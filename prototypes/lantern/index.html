@@ -78,6 +78,7 @@
 <div id="card" class="screen"><div><h1 id="title"></h1><p id="line"></p><p id="sub"></p><p><button id="go" class="main">Play again</button></p><p><button id="toMenu">Menu</button></p></div></div>
 <script type="module">
 import { create, step, centre, half, sight, fall, fog, wind, rain, dazzle, level, score, DT, GOAL, NIGHTS } from './sim.js?v=3'; // raise v when sim.js changes its exports, so a cached copy cannot break the page
+import { lab } from '../kit/lab.js'; // lab recording: the rec lines below
 
 const query = new URLSearchParams(location.search);
 const gain = Number(query.get('gain')) || 1.3; // boat travel per finger travel; ?gain= to compare
@@ -189,10 +190,12 @@ function begin() {
   s = create((Math.random() * 2 ** 31) | 0, endless ? 1 : stage, endless); target = s.x; playing = true; paused = false; acc = 0; streak = 0; sparks = []; lastLevel = 1; nearFall = false; weather = ''; drag = null; startTap = null;
   shown = ''; show('play'); hud();
   say(endless ? 'Endless river' : `Night ${stage}`, 1600);
+  rec.start({ night: endless ? 0 : stage, endless });
 }
 function bankRun() { bank += s.taken; store.set('lantern-bank', bank); }
 function finish() {
   playing = false; ended = performance.now(); drag = null; bankRun();
+  rec.end(s.over, { night: endless ? 0 : stage, endless, reached: Math.min(100, Math.floor(s.y / GOAL * 100)), score: endless ? score(s) : null, embers: s.taken, hearts: s.hearts, bank });
   $('hud').style.display = $('big').style.display = pauseButton.style.display = 'none'; $('warn').classList.remove('on');
   const won = s.over === 'dawn', why = { dark: 'The flame went out.', bank: 'You ran onto the bank.', ice: 'You struck the ice.', log: 'You struck a log.', pool: 'The whirlpool took you.', geyser: 'The geyser threw you over.', isle: 'You struck an island.' }[s.over] ?? 'You struck a rock.';
   const gained = `+${s.taken} embers. You have ${bank}.`;
@@ -252,6 +255,10 @@ for (const b of document.querySelectorAll('.back')) b.addEventListener('click', 
 $('go').addEventListener('click', () => { if (paused) resume(); else if (performance.now() - ended > 600) begin(); });
 // Leaving a paused run for the menu ends it and keeps its embers.
 $('toMenu').addEventListener('click', () => { if (paused) { paused = false; playing = false; bankRun(); if (ac) ac.resume(); } show('menu'); });
+// Lab recording (prototypes/kit/lab.js): the notice on the menu, the switch on the pause card, quits and purchases.
+const rec = lab('lantern'); rec.notice($('menu').firstElementChild); rec.toggle($('card').firstElementChild);
+document.addEventListener('click', e => { if (e.target.id === 'toMenu' && paused) rec.end('quit', { night: endless ? 0 : stage, endless, reached: Math.min(100, Math.floor(s.y / GOAL * 100)), embers: s.taken, hearts: s.hearts }); }, true);
+$('packs').addEventListener('click', e => { const pack = e.target.dataset?.pack; if (pack) rec.event('buy', { pack, got: $('got').textContent, bank }); });
 
 // Pause: the button, P or Escape, and whenever the page loses the screen (a phone call, another app).
 function pause() {
