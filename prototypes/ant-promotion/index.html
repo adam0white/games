@@ -127,7 +127,7 @@ let s = null, mode = 'menu', W = 0, H = 0, dpr = 1, zoom = 1, last = 0, acc = 0,
 const floats = [], bits = [], keys = new Set(); let joy = null, flash = 0, dying = 0;
 
 // ---------- sound
-const snd = sound({ on: () => save.sound });
+const snd = sound({ on: () => save.sound, floor: 0.001 });
 const blip = (freq, dur = 0.08, type = 'sine', vol = 0.12, slide = 0) => snd.tone(freq, dur, vol, type, slide);
 const crunch = (dur, vol, hz) => snd.noise(dur, vol, hz); // the crunch of a bite
 const unlock = () => snd.unlock(); // phones keep audio silent until it is started inside a tap
