@@ -29,3 +29,9 @@ The owner picked the garden look and asked for more variation and polish. The ga
 - The page is in the shared phone check (`kit/check/phone.mjs lab/thankful`) and carries the shared notes button.
 
 Not checked: a real phone, sound, the share sheet itself (the check only confirms a picture is made), a real second day.
+
+## 2026-11-24, round three
+
+The garden sky follows local time, with an hour override for checks. Flower labels name the species, and What grew counts each kind with its flower. Kept pictures have a title and a fuller garden. Butterflies mark every seventh completed day when motion is enabled.
+
+Not checked: browser rendering and screenshots in this sandbox, the look and legibility on a real phone, the share sheet, and a real second day.

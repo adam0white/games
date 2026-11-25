@@ -1,7 +1,19 @@
 // Deterministic rule checks. Run with Node; no dependencies.
 import assert from 'node:assert/strict';
+import { SPECIES, flowerName, palette } from './garden.js';
 import { KINDS, load, localDay, validDay, count, canAdd, addStar, counts, celebration, place, member, ROWS, demo } from './sim.js';
 const today = '2026-11-23';
+const names={bread:'wheat',water:'bluebell',home:'tulip',family:'daisy',friend:'cosmos',health:'rose',rain:'snowdrop',rest:'moonflower',work:'lavender',tree:'leafy sprig',light:'sunflower',spark:'star flower'};
+assert.deepEqual(Object.keys(SPECIES).sort(),Object.keys(names).sort(),'each kind has a species');
+for(const [kind,name] of Object.entries(names))assert.equal(flowerName(kind),name);
+for(const [old,kind] of Object.entries({heart:'health',moon:'rest',hands:'work',sun:'light'}))assert.equal(flowerName(old),names[kind],'saved legacy kinds retain their flower');
+assert.equal(palette(0).dark,1);assert.equal(palette(14).dark,0);
+assert.notDeepEqual(palette(7).top,palette(19).top,'dawn and dusk have distinct palettes');
+assert.deepEqual(palette(24),palette(0),'sky wraps at midnight');
+assert.deepEqual(palette(-.25),palette(23.75),'negative hours wrap');
+for(const hour of [NaN,Infinity,-Infinity])assert.deepEqual(palette(hour),palette(0),'non-finite hours fall back safely');
+for(const hour of [5,7,10,16,19,21,24]){const a=palette(hour-.001),b=palette(hour+.001);assert.ok(Math.abs(a.dark-b.dark)<.001 && a.top.every((v,i)=>Math.abs(v-b.top[i])<=1) && a.horizon.every((v,i)=>Math.abs(v-b.horizon[i])<=1),'palette transitions stay continuous');}
+
 assert.equal(validDay('2026-02-30'), false);
 assert.equal(validDay('2024-02-29'), true);
 for (const raw of [null, {}, [], {v:2}, {v:1, days:[]}, {v:1, days:{bad:[{k:'bread'}]}}]) assert.deepEqual(load(raw).days, {});
