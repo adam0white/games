@@ -1023,3 +1023,15 @@ sweep ratio now reads 1.77); the help line read as if Light had no lag at all an
 the walk had no assertions (it now fails on each pass-line item, switches the setting through the pause card and
 checks the menu); the 1.9 figure. Not fixed: a failed storage write leaves Heavy on while the record says Light,
 and two paused tabs can show different labels (both are the shared settings kit's behaviour).
+
+### A check mark on caught ingredients (2026-11-28)
+
+From the outside cold read of the tickets: a caught ingredient had a coloured fill and nothing else, which reads as
+a highlight, not as done. **Pass line, written before the change.** Each caught ingredient on a ticket carries a
+green check mark at its lower right, readable at 320 wide and on short phones; an ingredient not yet caught has
+none; the icons keep their sizes and the tickets keep their widths (the looks walk's numbers do not move).
+
+**Checked through the page** at 390 by 844 and 320 by 568: two caught ingredients each carry the mark, nine uncaught
+ones carry none, and the icon boxes are the sizes they were (27 and 24 px; 22 and 16 px on the short phone). The
+looks walk's rail numbers at 320 wide are unchanged (three chips, 8 to 312, bottom 140, 85% of the lane in view).
+No outside read for this change alone; it goes into the next cold read of the tickets.
