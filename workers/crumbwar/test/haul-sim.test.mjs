@@ -43,9 +43,10 @@ test('the slider accepts all 21 whole-ant targets; movement and deposit loss req
   assert.equal(s.grips[0], 0);
   assert.equal(s.crews[0].filter(a => a.job === 'haul').length, 1);
   setPull(s, 0, 1);
-  advance(s, () => s.banks[1] > 0);
-  assert.deepEqual(s.banks, [10,20]);
-  assert.deepEqual(s.deliveries.map(d => d.sugar), [10,20]);
+  advance(s, () => s.ledger[1] > 0);
+  assert.deepEqual(s.ledger, [10,20]);
+  assert.deepEqual(s.banks, [19,20]);
+  assert.deepEqual(s.deliveries.map(d => d.sugar), [19,20]);
   assert.equal(s.dust[0], 9);
 });
 
@@ -179,8 +180,8 @@ test('bot reacts to the previous public sample; changing the opposing thumb betw
   assert.notEqual(a.pull[0], b.pull[0]);
 });
 
-test('ten grains pay 10 points or 30 during the premium, at the tick the last grain arrives', () => {
-  for (const [tick,value] of [[359,10],[360,30],[599,30],[600,10]]) {
+test('each grain pays 1 point or 3 during the premium on arrival; the rival ledger settles in tens', () => {
+  for (const [tick,value] of [[359,1],[360,3],[599,3],[600,1]]) {
     const s = createHaul(1);
     s.tick = tick-1;
     s.dust[0] = 9;
@@ -188,9 +189,11 @@ test('ten grains pay 10 points or 30 during the premium, at the tick the last gr
     const events = [];
     stepHaul(s, e => events.push(e));
     assert.equal(s.banks[0], value);
-    assert.equal(s.dust[0], 0);
-    assert.equal(s.deliveries[0].sugar, 10);
+    assert.equal(s.deliveries[0].sugar, 1);
     assert.equal(events.find(e => e.type === 'bank').value, value);
+    // The tenth grain completes a load in the rival's coarse ledger.
+    assert.equal(s.dust[0], 0);
+    assert.equal(s.ledger[0], value * 10);
   }
 });
 
@@ -233,7 +236,7 @@ test('a late four-ant reinforcement still beats the competitive rival on seed 42
     botOrders(opening, 1);
     stepHaul(opening);
   }
-  // The two continuations were measured against the slider release (PR 475).
+  // The two continuations were measured with per-grain scoring; the cracker still lands at tick 886 as in PR 475.
   const finish = target => {
     const s = structuredClone(opening);
     setPull(s, 0, target);
@@ -244,8 +247,8 @@ test('a late four-ant reinforcement still beats the competitive rival on seed 42
     }
     return { banks: s.banks, winner: s.result.winner, bankTick };
   };
-  assert.deepEqual(finish(16), { banks: [110,120], winner: 1, bankTick: null });
-  assert.deepEqual(finish(20), { banks: [340,110], winner: 0, bankTick: 886 });
+  assert.deepEqual(finish(16), { banks: [104,127], winner: 1, bankTick: null });
+  assert.deepEqual(finish(20), { banks: [336,111], winner: 0, bankTick: 886 });
 });
 
 test('a new sugar payment after the sampled frame cannot fund the bot’s next decision', () => {
