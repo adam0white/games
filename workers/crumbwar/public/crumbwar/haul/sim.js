@@ -13,7 +13,7 @@ export function createHaul(seed = 1, { round = 1, layout, disableSpends = false 
   return {
     tick: 0, seed, layout, difficulty: haulDifficulty(round, layout),
     sugar: [0, 1].map(seat => ({ x: nest(seat) * (1 - distance * 0.6), y: distance * 0.8 })),
-    banks: [0, 0], grips: [0, 0], pull: [0, 0], assigned: [0, 0], dust: [0, 0],
+    banks: [0, 0], grips: [0, 0], pull: [0, 0], assigned: [0, 0], dust: [0, 0], ledger: [0, 0],
     effects: [{ rush: 0, grip: 0 }, { rush: 0, grip: 0 }],
     cracker: { x: 0, owner: null, dir: 0 },
     crews: [0, 1].map(seat => Array.from({ length: ANTS }, () => ({ x: nest(seat), y: 0, job: 'sugar', phase: 'out' }))),
@@ -35,6 +35,7 @@ export function spend(s, seat, effect, emit) {
   const { cost, ticks } = SPENDS[effect];
   const lead = Math.sign(s.banks[1] - s.banks[0]);
   s.banks[seat] -= cost;
+  if (s.ledger) s.ledger[seat] -= cost;
   if (Math.sign(s.banks[1] - s.banks[0]) !== lead) s.decisive = null;
   s.effects[seat][effect] = s.tick + ticks;
   emit?.({ type: 'spend', tick: s.tick, seat, effect, cost });
@@ -99,13 +100,19 @@ function forageAndAttach(s, seat, emit) {
         break;
     }
   }
+  // Every grain scores the moment it reaches the nest.
+  if (grains) {
+    s.deliveries[seat].sugar += grains;
+    bank(s, seat, 'sugar', grains * sugarValue(s), emit);
+  }
+  // The rival still counts food in loads of ten, as it did before grains
+  // scored singly. That coarse ledger keeps its judgement, including the
+  // horn estimate players learn to bait, exactly as it was.
   s.dust[seat] += grains;
-  // Each grain in a completed load earns the price at its settlement tick.
   const settled = s.dust[seat] - s.dust[seat] % SUGAR_BATCH;
   if (settled) {
     s.dust[seat] -= settled;
-    s.deliveries[seat].sugar += settled;
-    bank(s, seat, 'sugar', settled * sugarValue(s), emit);
+    s.ledger[seat] += settled * sugarValue(s);
   }
 }
 
@@ -132,6 +139,8 @@ function release(s, emit) {
 
 export function stepHaul(s, emit) {
   if (s.result) return;
+  // Unpacked frames and rooms saved before the ledger existed start it from the scores.
+  s.ledger ??= [...s.banks];
   s.tick++;
   for (let seat = 0; seat < 2; seat++) {
     const before = s.grips[seat];
@@ -148,6 +157,7 @@ export function stepHaul(s, emit) {
       const owner = Number(s.cracker.x > 0);
       s.cracker.owner = owner;
       s.deliveries[owner].cracker++;
+      s.ledger[owner] += CRACKER_VALUE;
       bank(s, owner, 'cracker', CRACKER_VALUE, emit);
       release(s, emit);
     }
@@ -163,7 +173,7 @@ export function stepHaul(s, emit) {
     // These are fields from a public 4 Hz frame. An unpublished slider move
     // cannot change the bot's answer to the frame it already saw.
     s.botView = { tick: s.tick, x: Math.round(s.cracker.x * 1000) / 1000,
-      pull: [...s.pull], grips: [...s.grips], banks: [...s.banks], effects: s.effects.map(e => ({ ...e })), owner: s.cracker.owner };
+      pull: [...s.pull], grips: [...s.grips], banks: [...s.ledger], effects: s.effects.map(e => ({ ...e })), owner: s.cracker.owner };
   }
 }
 
