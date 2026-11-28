@@ -300,47 +300,6 @@ export const labPages = {
     hint: { key: 'night-splitlight:hint', delay: 2200, play: '#angle', timing: { board: true },
       input: turnPrism, legacy: splitlightLegacy },
   },
-  // Cinderhill's tournament toy (lab page, unlisted): a seeded save survives, Send wave walks ants out, pause stops the contest.
-  'cinderhill-tournament': {
-    sound: '#sound', saveKey: 'cinderhill-tournament:save',
-    seeds: { 'cinderhill-tournament:save': JSON.stringify({ v: 1, sound: true, foe: 'jarkeepers', played: 2, won: { jarkeepers: 1 } }), 'cinderhill-tournament:hint': '1' },
-    state: () => { const s = window.tournamentState?.(); return s && { screen: s.screen, t: s.t, paused: s.paused }; },
-    verify: () => { const s = window.tournamentState(); return { foe: s.foe, played: s.played, sound: s.sound,
-      picked: document.querySelector('#foes [aria-pressed=true]')?.dataset.foe, buttons: [...document.querySelectorAll('#foes button')].every(b => b.getBoundingClientRect().height >= 44) }; },
-    expect: { foe: 'jarkeepers', played: 2, sound: true, picked: 'jarkeepers', buttons: true },
-    touch: async (page, { until }) => {
-      const before = await page.evaluate(() => window.tournamentState().me);
-      assert.equal(before.out + before.edge + before.ring, 0, 'nobody has left the nest yet');
-      const box = await page.locator('#send').boundingBox();
-      assert.ok(box.height >= 56 && box.width >= 96, `Send wave is a big target (${box.width} by ${box.height})`);
-      await page.tap('#send');
-      await until(page, () => { const m = window.tournamentState().me; return m.out + m.edge + m.ring === 10; }, 'Send wave walks ten ants out', 4000);
-      await page.tap('#hold');
-      await until(page, () => { const m = window.tournamentState().me; return m.out + m.edge === 0; }, 'Hold calls them back', 4000);
-    },
-  },
-  'cinderhill-battle': pageEntry('cinderhill-battle:save', { v: 1, foe: 'jarkeepers', played: 2, sound: true }, 'cinderhill-battle:hint', {
-    sound: '#sound', menu: '#quit',
-    state: () => { const s = window.battleState?.(); return s && { screen: s.screen, t: s.t, paused: s.paused }; },
-    verify: () => {
-      const { foe, played, sound } = window.battleState();
-      return { foe, played, sound, picked: document.querySelector('#foes [aria-pressed=true]')?.dataset.foe };
-    },
-    expect: { foe: 'jarkeepers', played: 2, sound: true, picked: 'jarkeepers' },
-    touch: async (page, checks) => {
-      await drawBattleTrail(page, checks);
-      await tapUntil(page, '#alarm', () => document.querySelector('#alarm').getAttribute('aria-pressed') === 'true', 'Alarm is the chosen order', checks.until);
-      const spot = await page.evaluate(() => window.battleState().point(7, 13));
-      await pointerDrag(page, spot, spot, {
-        beforeMove: () => checks.until(page, () => window.battleState().alarm >= 0, 'holding an Alarm spot calls guards'),
-      });
-      await tapUntil(page, '#recall', () => {
-        const s = window.battleState();
-        return s.trail.length === 0 && s.alarm < 0 && s.marching === 0;
-      }, 'recall clears attack and Alarm orders', checks.until);
-    },
-    hint: { timing: { start: '#play' }, input: drawBattleTrail },
-  }),
   // Pass the Flame, two builds of one brief (lab pages, unlisted). Both read the shared settings slug `flame` (flame:set:*) and
   // the nickname flame:name; each records under its own lab slug. The page opens on the arrival; a touch on the river takes the flame.
   'flame-a': {

@@ -6,8 +6,6 @@
     { "slug": "experiments", "name": "Experiments page", "fresh": true },
     { "slug": "flame-a", "name": "Pass the Flame A", "fresh": true },
     { "slug": "flame-b", "name": "Pass the Flame B", "fresh": true },
-    { "slug": "cinderhill-battle", "name": "Cinderhill battle", "fresh": true },
-    { "slug": "cinderhill-tournament", "name": "Cinderhill tournament", "fresh": true },
     { "slug": "lantern", "name": "Lantern" },
     { "slug": "ant-promotion", "name": "Ant Promotion" },
     { "slug": "boat", "name": "Paper Boat", "fresh": true },
