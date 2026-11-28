@@ -6,7 +6,7 @@
 //   node experiments/lantern/bots.mjs tide [seeds] [--mutate]   Tide's claims (modes/tide-bots.mjs)
 //   node experiments/lantern/bots.mjs duet [--mutate]   Duet's claims (modes/duet-bots.mjs)
 //   node experiments/lantern/bots.mjs race [--mutate]   Race's claims (modes/race-bots.mjs)
-import { create, step, centre, half, sight, score, progress, towerStage, GOAL, BOAT, DT } from './sim.js';
+import { create, step, centre, half, sight, score, progress, towerStage, GOAL, BOAT, DT } from './sim.js?v=18';
 if (process.argv[2] === 'ripples') { // the 3D view's water: its own claims (ripple-bots.mjs), in its own process
   const { spawnSync } = await import('node:child_process');
   process.exit(spawnSync(process.execPath, [new URL('./ripple-bots.mjs', import.meta.url).pathname, ...process.argv.slice(3)], { stdio: 'inherit' }).status ?? 1);
@@ -59,11 +59,13 @@ if (!SUB && process.argv[3] !== 'audit' && process.argv[3] !== 'music') for (con
 // each tick we measure the widest free gap across the river at the boat's row. A river is unfair if that gap closes.
 // Also prints where the hazards sit, by tenth of the river, to show the ramp.
 if (!SUB && process.argv[3] === 'audit') for (const stage of (process.argv[4] ? process.argv[4].split(',').map(Number) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 25, 30, 35, 40, 45, 50, 0, -3, -12, -101, -110, -125, -150, -151, -160, -175, -200])) { // a list after audit picks the stages // 0 is the endless river; -n is the tower with night n's things
-  let worst = Infinity, worstBig = Infinity, tight = 0, buried = 0, pickups = 0; const swing = Array(10).fill(0), all = Array(10).fill(0), seen = new Set();
+  const endlessTarget = 20_000;
+  let worst = Infinity, worstBig = Infinity, reached = Infinity, tight = 0, buried = 0, pickups = 0;
+  const swing = Array(10).fill(0), all = Array(10).fill(0), seen = new Set();
   for (let seed = 1; seed <= (stage ? runs : Math.ceil(runs / 10)); seed++) { // the endless river is ridden far past its last step harder, on fewer seeds
     for (const [set, stats] of [[[]], [['boost']], [['slow']], [undefined], [undefined, { calm: 3 }]]) { // powers and calm water shift when the boat meets each moving rock, so every river is ridden five ways
     const s = make(seed, stage, set, stats); let min = Infinity; seen.clear(); const checked = new Set();
-    while (!s.over && s.y < 30 * GOAL) {
+    while (!s.over && (s.y < 30 * GOAL || (s.endless && s.t * 10 < endlessTarget))) {
       s.safe = 1e9; s.light = 1; step(s, centre(s, s.y));
       // A pickup is buried if a boat sitting on it at the moment it comes level would touch a rock.
       for (const p of [...s.embers, ...s.powers]) if (!checked.has(p) && !p.pulled && p.y <= s.y) { checked.add(p); pickups++; if (s.rocks.some(k => Math.hypot(Math.max(0, Math.abs(k.x - p.x) - k.len), k.y - p.y) < k.rad + BOAT)) buried++; }
@@ -76,12 +78,19 @@ if (!SUB && process.argv[3] === 'audit') for (const stage of (process.argv[4] ? 
         for (const [a, b] of cuts) { gap = Math.max(gap, Math.min(a, c + e) - x); x = Math.max(x, b); }
         return Math.max(gap, c + e - x);
       };
-      min = Math.min(min, free(BOAT)); worstBig = Math.min(worstBig, free(BOAT * 1.4));
+      const gap = free(BOAT), big = free(BOAT * 1.4);
+      if ((gap <= 0 || big <= 0) && worstBig > 0) {
+        console.error(`${label(stage)} closed gap: seed ${seed}, distance ${s.y.toFixed(3)}, time ${s.t.toFixed(3)}s, gap ${gap.toFixed(6)}, big boat ${big.toFixed(6)}`);
+      }
+      min = Math.min(min, gap); worstBig = Math.min(worstBig, big);
     }
+    if (s.endless) reached = Math.min(reached, s.t * 10);
     worst = Math.min(worst, min); if (min < 0.03) tight++;
     }
   }
   console.log(`${label(stage)} narrowest gap ${worst.toFixed(3)} (big boat ${worstBig.toFixed(3)}) rides with a gap under 0.03: ${tight}; buried pickups ${buried}/${pickups};`, 'moving share by tenth', swing.map((n, i) => (all[i] ? Math.round(100 * n / all[i]) : 0)).join(' '));
+  if (stage === 0) console.log(`endless minimum progress audited: ${Math.floor(reached)} points`);
+  if (worst <= 0 || worstBig <= 0 || (stage === 0 && reached < endlessTarget)) process.exitCode = 1;
 }
 
 // Parity: with no mode chosen, Lantern's rules are main's. A copy of sim.js from origin/main (git show) and this checkout's sim.js
@@ -89,11 +98,8 @@ if (!SUB && process.argv[3] === 'audit') for (const stage of (process.argv[4] ? 
 // Then Spark's abilities: owned abilities lie in Spark's river, and the river (its rocks and embers) must not change with them.
 // --mutate nudges one boat by 1e-12 of a river width in one run; the check must catch it and fail.
 if (SUB === 'parity') {
-  const { execFileSync } = await import('node:child_process'), { writeFileSync, mkdtempSync } = await import('node:fs'), { tmpdir } = await import('node:os'), { join } = await import('node:path');
-  const here = new URL('.', import.meta.url).pathname;
-  const file = join(mkdtempSync(join(tmpdir(), 'lantern-parity-')), 'sim-main.mjs');
-  writeFileSync(file, execFileSync('git', ['show', 'origin/main:experiments/lantern/sim.js'], { cwd: here }));
-  const main = await import(file), now = await import('./sim.js?v=15');
+  const { simAt } = await import('./sim-at.mjs?v=1');
+  const main = await simAt('origin/main'), now = await import('./sim.js?v=18');
   const seeds = Number(process.argv.find((a, i) => i > 2 && /^\d+$/.test(a)) ?? 40), mutated = flags.includes('--mutate'); // flags were taken out of argv above
   const cases = [[1], [2], [3], [4], [5], [6], [12], [20], [30], [50], [0], [-101], [-151], [3, ['boost', 'slow', 'heart']], [8, ['size', 'magnet', 'flare', 'shield']], [5, undefined, { hearts: 2, calm: 3, pull: 2 }]];
   const build = (sim, seed, [stage, set, stats]) => stage <= -100 ? sim.create(seed, sim.towerStage(-stage - 100), 'tower', set, stats, -stage - 100) : sim.create(seed, stage || 1, !stage, set, stats);
@@ -109,7 +115,7 @@ if (SUB === 'parity') {
   }
   const ok1 = bad === 0;
   console.log(`${ok1 ? 'ok ' : 'FAIL'}  P1. this sim.js plays as origin/main's on ${cases.length} cases x ${seeds} seeds, ${ticks} ticks compared state by state: ${bad} differ`);
-  const { start, tick } = await import('./modes/spark-sim.js');
+  const { start, tick } = await import('./modes/spark-sim.js?v=3');
   let same = 0, runs = 0;
   for (let n = 1; n <= 6; n++) for (let seed = 1; seed <= seeds; seed++) {
     const lay = powers => { // each rock and ember as it is laid down, run to dawn; a rock by its x and kind (ice drifts in y)

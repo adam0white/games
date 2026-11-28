@@ -3,8 +3,8 @@
 // BOT_WORKERS=1 runs rate cases directly; the default uses at most four worker threads.
 // Bots use sim.js `view`, `stars`, fireflies and banks. The cue bot gets exact star-occlusion flags: its perception is idealized.
 // No bot reads Lantern's rock list directly. These measure strategies, not human cue recognition.
-import { start, tick, reach, view, stars, murmur, rating, centre, half, channel, boat, mutate, config, NIGHTS, TIN, REFILL, TIN_MAX, GLOW } from './spark-sim.js';
-import { create, step, speed, nightPace } from '../sim.js?v=15';
+import { start, tick, reach, view, stars, murmur, rating, centre, half, channel, boat, mutate, config, NIGHTS, TIN, REFILL, TIN_MAX, GLOW } from './spark-sim.js?v=3';
+import { create, step, speed, nightPace } from '../sim.js?v=18';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
 // MUTATION: the spark ring lights only what lies behind the point where it was struck (a sign error in the ring test),

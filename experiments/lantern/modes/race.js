@@ -5,9 +5,9 @@
 // main.js moved inside Lantern: the page draws the river and the player's boat, steers, plays the music and keeps the HUD; this
 // file runs the room, the lobby and the countdown, the bots and the results, and draws the other boats through the dark.
 // How a mode plugs in is in ../NOTES.md ("How a mode plugs in"); why Race is built this way is under "Race is a mode inside Lantern".
-import { create, step, progress, DT } from '../sim.js?v=17';
+import { create, step, progress, DT } from '../sim.js?v=18';
 import { hull } from '../looks.js?v=5';
-import { DISTANCE, SEND_MS, clamp, cleanName, roomCode, makeCode, dailySeed, countdown, decodeRoomFrame, position, ranking, ghostTrack, interpolate, nightForSeed, botControl, bytes } from './race-sim.js?v=2';
+import { DISTANCE, SEND_MS, clamp, cleanName, roomCode, makeCode, dailySeed, countdown, decodeRoomFrame, position, ranking, ghostTrack, interpolate, nightForSeed, botControl, bytes } from './race-sim.js?v=3';
 import { read, readJson, writeJson } from '../../kit/save.js';
 import { shareLink } from '../../kit/room.js';
 import { t } from '../words.js?v=3';

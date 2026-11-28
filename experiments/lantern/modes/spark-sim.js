@@ -7,7 +7,7 @@
 // (the run cannot end 'dark'); and on the short early nights `s.over` is set to 'dawn' when the boat has come the night's
 // share of the river (config().length). Everything else is Lantern's own step. The layer never draws from Lantern's random streams
 // (s.r, s.q), so a seed gives the same river here as in Lantern.
-import { create, step, centre, half, boat, progress, GOAL, DT } from '../sim.js?v=17';
+import { create, step, centre, half, boat, progress, nightPace, GOAL, DT } from '../sim.js?v=18';
 export { centre, half, boat, progress, GOAL, DT };
 
 export const NIGHTS = 6;
@@ -36,7 +36,9 @@ export function config(n) {
     n, stage: STAGE[n],
     hearts: n <= 5 ? 2 : 1,   // Lantern's 'hearts' stat: spare lives (3 lives on nights 1–5, then 2)
     length: [0, 0.5, 0.55, 0.6, 0.65, 0.75, 0.9][n], // share of Lantern's river before dawn: the first nights are short
-    flow: 0.75 + 0.25 * k,                  // scale calm once at start; keep the first night long without entering its moving-rock section
+    // Scale calm once at start; keep the first night long without entering its moving-rock section.
+    // Echo was tuned by ear at the story's old pace (3.5% a night), so it holds that pace while the story follows its gradient.
+    flow: (0.75 + 0.25 * k) * (1 + 0.035 * (STAGE[n] - 1)) / nightPace(STAGE[n]),
     calm: 3,                               // Lantern's base calm stat: 12% slower, before the flow multiplier
     fly: 0.55 + 0.2 * k,                   // river units between firefly rows
     empty: 0.5 + 0.1 * k,                 // share of star cells with no star

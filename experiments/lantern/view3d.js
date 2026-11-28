@@ -1,10 +1,10 @@
 // Lantern 3D renderer: draws one frame of the Lantern simulation with WebGL2.
 // It reads the simulation and never changes it. World axes: x is the sim's x (river units),
 // y is up, z points back toward the camera; the boat's row is always z = 0, so z = -(y - s.y).
-import { centre, half, fall, fog, wind, rain, sight, dazzle, boat, BOAT, DT } from './sim.js?v=17';
-import { poolLead } from './hazards.js?v=2';
-import { disturb, solids, riverOf, SPONGE } from './ripples.js?v=2';
-import { createWaterGL } from './ripples-gl.js?v=2';
+import { centre, half, fall, fog, wind, rain, sight, dazzle, boat, BOAT, DT } from './sim.js?v=18';
+import { poolLead } from './hazards.js?v=3';
+import { disturb, solids, riverOf, SPONGE } from './ripples.js?v=3';
+import { createWaterGL } from './ripples-gl.js?v=3';
 
 const ROWS = 256, DY = 0.05, BEHIND = 40; // river table: 256 rows, 0.05 apart, from 2 units behind the boat
 const NEAR = -1.2, FAR = 4.2, ROW_STEP = 0.025; // ground mesh rows, boat-relative
@@ -766,7 +766,7 @@ export function createRenderer(canvas) {
     sample: () => RIP.water?.sample() ?? null,
     // The GPU solver against the CPU one (the one bots.mjs checks): one ring by a straight bank, 30 ticks. Returns the largest difference and the highest wave.
     agree: async () => {
-      const { createField } = await import('./ripples.js?v=2'), level = RIP.water?.level || 2, a = createWaterGL(gl, level), b = createField(level), river = () => [0.5, 0.3], d = [{ x: 0.55, y: 11, r: 0.04, a: 1 }], rock = [{ x: 0.42, y: 11.12, rad: 0.03, len: 0 }];
+      const { createField } = await import('./ripples.js?v=3'), level = RIP.water?.level || 2, a = createWaterGL(gl, level), b = createField(level), river = () => [0.5, 0.3], d = [{ x: 0.55, y: 11, r: 0.04, a: 1 }], rock = [{ x: 0.42, y: 11.12, rad: 0.03, len: 0 }];
       a.step(10, river, rock, d, 0); b.step(10, river, rock, d, 0); a.step(10, river, rock, [], 30); b.step(10, river, rock, [], 30);
       const x = a.sample(); a.dispose(); let diff = 0, top = 0; for (let k = 0; k < x.h.length; k++) { diff = Math.max(diff, Math.abs(x.h[k] - b.h[k])); top = Math.max(top, Math.abs(b.h[k])); }
       return { path: a.path, diff, top };

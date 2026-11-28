@@ -3,8 +3,8 @@
 // Independent race-layer assertions. --mutate reverses distance ranking: the SAME checks must fail.
 // No alternate Lantern rules, artificial lives or disabled collisions are used.
 import assert from 'node:assert/strict';
-import { create, step, progress } from '../sim.js?v=15';
-import { ranking, interpolate, ghostTrack, position, decode, decodeRoomFrame, validMessage, bytes, botControl, botTarget, nightForSeed, NIGHTS, countdown, cleanName, roomCode, makeCode, dailySeed } from './race-sim.js';
+import { create, step, progress } from '../sim.js?v=18';
+import { ranking, interpolate, ghostTrack, position, decode, decodeRoomFrame, validMessage, bytes, botControl, botTarget, nightForSeed, NIGHTS, countdown, cleanName, roomCode, makeCode, dailySeed } from './race-sim.js?v=3';
 let failures = 0, checks = 0;
 const claim = (name, fn) => { checks++; try { fn(); console.log('ok  ' + name); } catch (e) { failures++; console.error('FAIL ' + name + ': ' + e.message); } };
 const rank = process.argv.includes('--mutate') ? entries => ranking(entries).reverse() : ranking;

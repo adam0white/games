@@ -1,5 +1,6 @@
 // Lantern Duet rules. Derived from experiments/lantern/sim.js (seed generator, river centre, width,
 // speed, waterfall). Pure fixed-step story simulation: no window, no document, no Math.random.
+import { nightPace } from '../sim.js?v=18';
 
 export const DT = 1 / 60;
 export const GOAL = 78; // river units from the start to dawn
@@ -77,7 +78,7 @@ export const progress = s => Math.min(1, s.y / GOAL);
 // Speed along the river. Duet tops out lower than the main game (0.99 instead of 1.24 on night 1),
 // so rocks can be shown 1.2 seconds ahead on a phone and two thumbs have time to react.
 export const speed = s =>
-  (0.62 + 0.372 * Math.min(1, s.y / GOAL)) * (1 + 0.08 * (s.night - 1)) * (1 + 0.7 * fall(s, s.y));
+  (0.62 + 0.372 * Math.min(1, s.y / GOAL)) * nightPace(s.night) * (1 + 0.7 * fall(s, s.y));
 
 // The rope's length follows the river's usual width, so in a narrow reach a wide rope meets the banks.
 export const ropeMax = s => ROPE_SHARE * 2 * baseHalf(s, s.y);

@@ -1096,3 +1096,61 @@ Exposed rocks have slate facets and broken upstream edges. The existing Outline 
 The compact menu shows the premise and keeps the recording controls together below the boat. The returning menu places Game mode and Shop under Play, with practice, Settings, Music and Credits under More. Story losses lead with progress, cause and action, and the banked amount. Their primary action retries the same seed. Melody progress is in Details.
 
 The 300-seed first-minute check measured a median first rock of 8.13 s and median passive survival of 32.68 s. Its delayed steering policy reached dawn 300/300 times. The eight-second gate passed across all 50 Gentle nights at maximum rebirth pace. A mocked DOM covered pause-to-Skip, arrow keys, Press and Tilt input, zero countdown payout, dawn dares, language switching and the menu link fallback. The canvas command check found the pickup spark, flare and gain at 150 ms. Chromium and WebKit phone checks stopped at the sandbox's loopback restriction. The 150 ms screenshot and rendered visual checks remain open.
+
+## One difficulty gradient (2026-11-28)
+
+The owner asked for one logarithmic difficulty gradient. The river starts easy, hardens fastest early, and keeps hardening as players progress. Rate multipliers still apply. `gradeOf(s)` uses the shared `grade(progress, half)` for story nights (`night - 1`, half 20), tower levels (`climb - 1`, half 40), or endless (`s.t * 10 / 300`, half 10). Endless uses continuous elapsed points. The displayed score can also include boost points. `toward` maps the grade to pace, row spacing divisor, extra narrowing and the across-run addition to swing chance. The run record stores the starting grade as a number rounded to three decimals.
+
+The table gives old → new values before Rebirth, Calm, powers and within-run effects. Narrowing is the amount subtracted from the river's half-width. Swing chance is the addition before the within-run term and its 0.7 cap. Story Night 50's addition rounds to 0.5000 in the table and is approximately 0.499975.
+
+| Progress | Pace | Row spacing divisor | Extra narrowing | Swing chance addition |
+|---|---:|---:|---:|---:|
+| Night 1 | 1.0000 → 1.0000 | 1.0000 → 1.0000 | 0.0000 → 0.0000 | 0.0000 → 0.0000 |
+| Night 2 | 1.0350 → 1.0872 | 1.0120 → 1.0323 | 0.0000 → 0.0008 | 0.1200 → 0.1616 |
+| Night 3 | 1.0700 → 1.1664 | 1.0240 → 1.0616 | 0.0000 → 0.0015 | 0.3000 → 0.2667 |
+| Night 5 | 1.1400 → 1.3051 | 1.0480 → 1.1129 | 0.0000 → 0.0028 | 0.3000 → 0.3837 |
+| Night 10 | 1.3150 → 1.5681 | 1.1080 → 1.2103 | 0.0000 → 0.0052 | 0.3000 → 0.4744 |
+| Night 20 | 1.6650 → 1.8918 | 1.2280 → 1.3301 | 0.0000 → 0.0082 | 0.3000 → 0.4976 |
+| Night 30 | 1.8543 → 2.0834 | 1.3524 → 1.4010 | 0.0040 → 0.0100 | 0.3000 → 0.4996 |
+| Night 50 | 2.3000 → 2.3000 | 1.4812 → 1.4812 | 0.0120 → 0.0120 | 0.3000 → 0.5000 |
+| Tower 1 | 1.2000 → 1.2000 | 1.0600 → 1.0600 | 0.0000 → 0.0000 | 0.3000 → 0.3000 |
+| Tower 10 | 1.3413 → 1.6642 | 1.1385 → 1.1993 | 0.0022 → 0.0022 | 0.3000 → 0.3367 |
+| Tower 20 | 1.5179 → 2.0139 | 1.2359 → 1.3042 | 0.0047 → 0.0039 | 0.3000 → 0.3644 |
+| Tower 50 | 2.2000 → 2.5914 | 1.4122 → 1.4775 | 0.0120 → 0.0066 | 0.3000 → 0.4101 |
+| Tower 100 | 3.0000 → 3.0000 | 1.6002 → 1.6002 | 0.0120 → 0.0085 | 0.3000 → 0.4424 |
+| Endless 0 | 1.0000 → 1.0000 | 1.0000 → 1.0000 | 0.0000 → 0.0000 | 0.0000 → 0.0000 |
+| Endless 900 | 1.1500 → 1.3923 | 1.0360 → 1.0942 | 0.0000 → 0.0000 | 0.3000 → 0.3249 |
+| Endless 1,800 | 1.3000 → 1.6375 | 1.0720 → 1.1530 | 0.0000 → 0.0000 | 0.3000 → 0.4237 |
+| Endless 3,600 | 1.6000 → 1.9273 | 1.1440 → 1.2225 | 0.0000 → 0.0000 | 0.3000 → 0.4787 |
+| Endless 7,200 | 2.2000 → 2.2000 | 1.2880 → 1.2880 | 0.0000 → 0.0000 | 0.3000 → 0.4963 |
+| Endless 20,000 | 2.2000 → 2.4783 | 1.2880 → 1.3548 | 0.0000 → 0.0000 | 0.3000 → 0.4999 |
+
+`level(s)`, night thresholds for content, `SPECIAL`, weather, `towerStage` and the endless “harder” call every 300 points still use steps. Rebirth still multiplies story pace. Calm, boost, slow and the waterfall keep their formulas. The within-run `y / GOAL` ramps stay for a later pass, including the endless half-width floor of 0.16.
+
+The modes use these base-pace changes against their own old rates.
+
+| Mode | Nights or stages in order | Pace change in that order |
+|---|---|---|
+| Tide | Stages 1–5 use Story 1, 1, 1, 1, 2 | 0%, 0%, 0%, 0%, +5.04% |
+| Spark | Nights 1–6 use Story 1–6 | 0% on every night: its `flow` divides the gradient back out (see below) |
+| Duet | Nights 1–3 use their own night number for pace | 0%, +0.66%, +0.55% |
+| Race | Story nights 1, 3, 6 | 0%, +9.01%, +16.27% |
+
+Duet previously used its own 8%-per-night linear pace. It now uses `nightPace` for its three nights and retains the authored river stages 1, 3 and 5 for content. The recorded grade follows the pace night.
+
+**Dares and bests.** The link carries the seed, score, `extra` bits and optional name. `dare-river.js` has no simulation version field. Its tower flag selects a bit layout, and the reader rejects unknown high bits. Old links still parse and use the new curve for the recorded seed and settings. Existing bests retain their values and can come from the earlier river rules.
+
+**Pass line.** The sources for the old values are `dist/review/curve/baseline-table.txt` and the pre-change formulas in `sim.js`. `scripts/lantern-curve.test.mjs` checks a–f, curve wiring, continuous elapsed points and stepped content.
+
+- **a.** The supplied table's ten Classic and Gentle Night 1 hashes match. Starting values in column order are 1.000, 1.000, 0, 0 for Night 1 and Endless 0, and 1.200, 1.060, 0, 0.300 for Tower 1.
+- **b.** All four scalars are non-decreasing over nights 1–50, tower levels 1–100 and 0–30,000 endless points, sampled every point in endless.
+- **c.** Every changing scalar moves more over the first five steps than over the five late steps in the brief. Pace gains are 0.3661 vs 0.0415 for story, 0.2808 vs 0.0271 for tower, and 0.5667 vs 0.0810 for endless. Endless extra narrowing changes by zero in both intervals, as required by its width rule.
+- **d.** Pace, spacing and swing still rise at Night 50 and Tower 100 and throughout 7,200–30,000 points. Story extra narrowing also rises. Endless pace reaches 2.5455, spacing reaches 1.3709 and swing reaches 0.499966 at 30,000 points.
+- **e.** Pace approaches 2.830612 for story before Rebirth, 3.727273 for tower and 2.7 for endless. Tower narrowing approaches 0.012 and is 0.008547 at level 100.
+- **f.** Pace is 2.300, 3.000 and 2.200 at Night 50, Tower 100 and Endless 7,200. The corresponding spacing divisors also match the old values.
+- **g.** The 200-seed gap audit found zero closed gaps. All 100 endless rides reached at least 20,000 points. Minimum normal and big-boat gaps were 0.038 and 0.020 in endless, and 0.030 and 0.012 overall. A forced big-boat closure made the audit exit 1.
+- **h.** The 30-seed bot report and first-minute checks passed. The latter matched the baseline output, including 300/300 delayed dawns and 22.28 s minimum passive survival. On Node 26.12.0 the scripts suite had 117 passes, zero failures and one live Lab registry check skipped after a failed fetch.
+
+**Decisions after the build (lead, 2026-11-28).** Spark (Echo) was tuned by ear at the story's old pace, and on the gradient its careful bot finished Night 6 in 95 of 150 runs against a floor of 105. Spark therefore holds its old pace: `config().flow` is multiplied by the old night pace over `nightPace`. Its rows and swinging rocks still follow the story's gradient. With that its checks pass unchanged (careful bot 124 of 150 on Night 6). Duet's ember check compared the thinnest Duet night with the busiest of story nights 1, 3 and 5, and fell to 1.58 against 1.6 because story night 5 now lays 47 embers a minute (38 before). The check now compares each Duet night with the story night whose things it holds; the pairs read 2.1, 2.2 and 2.0, inside the same 1.6 to 2.8 band. That is a changed assertion, made because the old pairing measured the story's ramp and not Duet's bank. Tide and Race bots pass untouched.
+
+**Play and browser coverage.** No person has played this curve. The lead ran the Lantern phone checks in Chromium (Pixel 7) and WebKit (iPhone 13) after the build. The tower card's words and a real run record were not looked at by a person.
