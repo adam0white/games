@@ -68,6 +68,11 @@ const storeStaff = () => writeJson(STAFF_KEY, staff.map(({ look, kind, name, fre
 let lookId = LOOK_IDS.includes(query.get('look')) ? query.get('look') : LOOK_IDS.includes(read(LOOK_KEY)) ? read(LOOK_KEY) : 'diner';
 if (LOOK_IDS.includes(query.get('look'))) write(LOOK_KEY, lookId);
 // Taste choices are player settings with a default; each change is recorded (from, to) so the default can follow players.
+// Styles open by rank (the owner, 2026-11-28). A style already selected is never taken away.
+const LOOK_NEED = { diorama: 1, comic: 2, night: 3, clay: 4, balloon: 5 };
+const lookKept = new Set();   // styles this visit arrived with: they stay in the cycle below their rank
+const lookOpen = id => save.tier >= (LOOK_NEED[id] ?? 0) || id === lookId || lookKept.has(id);
+lookKept.add(lookId);
 const LOOK_ORDER = ['diner', 'storybook', 'diorama', 'comic', 'toon', 'night', 'clay', 'balloon'].filter(id => LOOK_IDS.includes(id));
 // Recorded through the kit's settings (kit/settings.js): setting {id, value, from, def}.
 const settingChanged = (id, from, to) => opts.track(id, to, from);
@@ -127,6 +132,7 @@ let paceId = null, rushMul = null;   // rushMul: this Rush's multipliers, fixed 
 const paceNow = () => paceId ?? opts.get('pace'), pace = () => sim.paceOf(paceNow()), paceIn = () => (rush && rushMul) || pace().day, gradeNow = (extra = 0) => sim.gradeOf(save, paceNow(), extra);
 rec.notice($('menu').firstElementChild);
 rec.toggle($('paused').firstElementChild);
+rec.toggle($('menuSet'));   // the switch the notice names is also one tap away on the menu, behind the cog
 
 // ---------- run state
 let screen = 'menu', paused = false, before = 'play', clock = 0, last = performance.now();
@@ -168,6 +174,7 @@ function labels() {
   for (const id of ['sound1', 'sound2']) { $(id).textContent = t(save.sound ? 'soundOn' : 'soundOff'); $(id).setAttribute('aria-pressed', String(save.sound)); }
   for (const id of ['music1', 'music2']) { $(id).textContent = t(musicOn ? 'musicOn' : 'musicOff'); $(id).setAttribute('aria-pressed', String(musicOn)); }
   for (const id of ['look1', 'look2']) $(id).textContent = t('look', { name: t('looks_' + lookId) });
+  { const next = LOOK_ORDER.filter(id => save.tier < (LOOK_NEED[id] ?? 0)).sort((a, b) => LOOK_NEED[a] - LOOK_NEED[b])[0]; $('lookNext').textContent = next ? t('lookNext', { name: t('looks_' + next), rank: rankName(LOOK_NEED[next]) }) : t('lookAll'); $('cog').setAttribute('aria-label', t('settings')); $('menuCoins').setAttribute('aria-label', t('coinsN', { n: save.coins })); }
   $('people2').textContent = t(peopleOn() ? 'peopleOn' : 'peopleOff');
   $('pace2').textContent = t('pace_' + opts.get('pace'));
   $('lag2').textContent = t('lag_' + opts.get('lag'));
@@ -187,13 +194,16 @@ function menu() {
   $('rush').style.display = save.tutorial ? '' : 'none';
   nightMenu();
   $('menuLine').textContent = save.tutorial ? t('menuLine', { coins: save.coins, rank: rankName(save.tier) }) : '';
+  $('menuCoins').style.visibility = save.tutorial ? '' : 'hidden'; $('menuBal').textContent = save.coins; $('lockLine').textContent = ''; labels();
   art?.view('menu');
 }
 
 // ---------- the 3D view
 const canvas = $('c');
+const lookAtLoad = lookId;
 ready = createView(canvas, lookId).then(v => {
-  art = v; art.setRestaurant(save); art.view('menu', true); art.knife.setSkin(tools.use); earnTrays(); art.tray.setSkin(trays.use);   // earnTrays: stamps from before trays existed count at once
+  art = v; if (lookId !== lookAtLoad) art.setLook(lookId);   // the style changed while the view loaded
+  art.setRestaurant(save); art.view('menu', true); art.knife.setSkin(tools.use); earnTrays(); art.tray.setSkin(trays.use);   // earnTrays: stamps from before trays existed count at once
   // A guest at the counter on the menu: the restaurant is open.
   art.peopleReady.then(() => { peopleIn = true; $('play').disabled = false; $('play').classList.remove('loading'); });
   art.peopleReady.then(async () => { if (screen === 'menu' && !g) { const m = await art.guest(2); if (m) { m.g.position.set(1.6, 0, 1.7); m.play('idle'); m.face = 0.3; menuGuest = m; } } });
@@ -1147,7 +1157,7 @@ function nightMenu() {
   $('nights').querySelector('.at')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
 }
 $('nights').addEventListener('click', async ev => {
-  const lock = ev.target.closest('[data-lock]'); if (lock) { SFX.tap(); $('menuLine').textContent = t('shiftLock', { n: sh.rungsOpen(save) + 1, r: rankName(Number(lock.dataset.lock)) }); return; }
+  const lock = ev.target.closest('[data-lock]'); if (lock) { SFX.tap(); $('lockLine').textContent = t('shiftLock', { n: sh.rungsOpen(save) + 1, r: rankName(Number(lock.dataset.lock)) }); return; }
   const b = ev.target.closest('[data-rung]'); if (!b) return;
   const was = visits, i = Number(b.dataset.rung); snd.unlock(); await ready; await art.peopleReady; if (screen !== 'menu' || visits !== was || rush || !(i <= rushSave.rung && i < sh.rungsOpen(save))) return;
   rushRung = i; beginRush();
@@ -1719,10 +1729,12 @@ $('pace2').addEventListener('click', () => { const v = ['calm', 'lively', 'wild'
 $('lag2').addEventListener('click', () => { opts.set('lag', opts.get('lag') === 'heavy' ? 'light' : 'heavy'); SFX.tap(); labels(); });   // light: the tray follows as it does on day one, at any rank
 $('people2').addEventListener('click', () => { opts.set('people', peopleOn() ? 'off' : 'on'); if (!peopleOn()) clearPeople(); else if (rush) syncPeople(); SFX.tap(); labels(); });
 for (const id of ['look1', 'look2']) $(id).addEventListener('click', () => {
-  lookId = opts.set('look', LOOK_ORDER[(LOOK_ORDER.indexOf(lookId) + 1) % LOOK_ORDER.length]);
+  const open = LOOK_ORDER.filter(lookOpen);
+  lookId = opts.set('look', open[(open.indexOf(lookId) + 1) % open.length]);
   art?.setLook(lookId); SFX.tap(); labels();
 });
 
+$('cog').addEventListener('click', () => { const on = $('menuSet').hidden; $('menuSet').hidden = !on; $('cog').setAttribute('aria-expanded', String(on)); SFX.tap(); if (on) { $('menuSet').scrollIntoView?.({ block: 'nearest' }); $('look1').focus({ preventScroll: true }); } });
 $('lang').addEventListener('click', () => { const from = W.lang(); W.setLang(from === 'en' ? 'tr' : 'en'); settingChanged('lang', from, W.lang()); W.apply(); labels(); menu(); SFX.tap(); });
 
 // ---------- the frame
