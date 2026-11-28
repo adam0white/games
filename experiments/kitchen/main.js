@@ -119,7 +119,10 @@ const buzz = ms => { if (save.sound && navigator.vibrate) try { navigator.vibrat
 const rec = lab('kitchen', { lang: W.lang });
 const opts = settings('kitchen', { look: { values: LOOK_ORDER, def: 'diner', key: LOOK_KEY }, people: { values: ['on', 'off'], def: 'on', key: PEOPLE_KEY }, pace: { values: ['calm', 'lively', 'wild'], def: 'lively', key: PACE_KEY } }, { rec });
 // How fast things fall. Calm is the speed before 2026-11-28. Lively grows with the story on an ordinary day and is half as fast again in a Rush.
-const paceFor = where => { const p = opts.get('pace'); if (p === 'calm') return 1; const up = p === 'wild' ? 0.35 : 0; return where === 'rush' ? 1.5 + up : Math.min(1.5, 1.1 + 0.03 * (save.story?.seen?.length ?? 0)) + up; };
+// Difficulty: one gradient (sim.js gradeOf). Rank and days move along it; the Pace setting and a Rush multiply rates.
+// The pace is fixed when a day or a Rush begins (paceId): changing it in the pause card applies from the next one.
+let paceId = null;
+const paceNow = () => paceId ?? opts.get('pace'), pace = () => sim.paceOf(paceNow()), paceIn = () => pace()[rush ? 'rush' : 'day'], gradeNow = (extra = 0) => sim.gradeOf(save, paceNow(), extra);
 rec.notice($('menu').firstElementChild);
 rec.toggle($('paused').firstElementChild);
 
@@ -197,7 +200,7 @@ let menuGuest = null;
 
 // ---------- a day
 function beginDay() {
-  rush = null; clearRush(); $('nextDay').textContent = t('nextDay'); endMain(false);
+  paceId = opts.get('pace'); rush = null; clearRush(); $('nextDay').textContent = t('nextDay'); endMain(false);
   art.register.reset?.();
   if (menuGuest) { menuGuest.gone = true; menuGuest = null; }
   for (const m of art.guests) m.gone = true;
@@ -217,7 +220,7 @@ function beginDay() {
   staff.forEach(m => { m.model = null; if (m.kind === 'owed' && rr() < sim.REBEL_CHANCE) day.rebels.push({ at: 1 + Math.floor(rr() * Math.max(1, plan.length - 1)), who: m }); });
   staffIn();
   song?.start(seed);
-  rec.start({ day: save.day, tier: save.tier, tutorial: !save.tutorial, pace: opts.get('pace'), look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
+  rec.start({ day: save.day, tier: save.tier, grade: +gradeNow().toFixed(2), tutorial: !save.tutorial, pace: opts.get('pace'), look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
   paused = false; snd.release(); show('play'); hud();
   if (storyBook) { const d = story.due(save, storyBook.beats); storyQueue = d.cards.slice(); storyToasts = d.toasts.slice(); for (const b of d.toasts) story.see(save, b); store(); }
   nextStory(); missionChip();
@@ -269,7 +272,7 @@ const itemModel = id => (ING[id] ?? JUNK[id]).model;
 function startCatch() {
   phase = 'catch'; art.view('catch');
   const tutorial = g.tut === 0 ? 'first' : g.tut >= 1 ? true : false;
-  g.catch = sim.newCatch({ need: g.need, hard: sim.hardness(save) + (g.golden ? 2.5 : 0), trayLevel: save.built.tray, twist: sim.twistFor(save.tier), seed: day.seed + day.i * 101 + g.restarts * 7, tutorial, speed: paceFor('day') });
+  g.catch = sim.newCatch({ need: g.need, hard: sim.hardness(save) + (g.golden ? 2.5 : 0), trayLevel: save.built.tray, twist: sim.twistFor(save.tier), seed: day.seed + day.i * 101 + g.restarts * 7, tutorial, speed: pace().day.catch, ease: pace().x });
   g.catchT0 = clock;
   banner(g.golden ? t('golden') : t('catch'), g.golden ? t('goldenSub') : '');
   if (g.tut === 0) coach(t('t2'), 4); else if (g.tut === 1) coach(t('t6'), 6); else coach(null);
@@ -403,7 +406,7 @@ function startChop() {
     art.popIn(m, false);
     return { id, m, cuts: 0, x, z0: m.position.z, ph: Math.random() * 6.28, hw, s0 };
   });
-  cook = { kind: 'chop', pieces, t0: clock, cuts: sim.chopCuts(save), slide: sim.chopSlide(save) * sim.knifeCalm(save.built.knife), reach: sim.knifeReach(save.built.knife), bits: [] };
+  cook = { kind: 'chop', pieces, t0: clock, cuts: sim.chopCuts(save), slide: sim.chopSlide(save) * sim.knifeCalm(save.built.knife), reach: sim.knifeReach(save.built.knife, gradeNow()), slow: sim.knifeSlow(gradeNow()), bits: [] };
   banner(t('chop'), t('chopSub'));
   aim = 0; art.knife.position.x = 0.45;
   if (g.rush && (rushSave.plays ?? 0) < 2) coach(t('t3'), 5);
@@ -459,8 +462,9 @@ function stepKnife(dt) {
   let lift = 1; const s = cook?.kind === 'chop' ? cook.strike : null;
   if (s) {
     s.t += dt;
-    if (s.t < KNIFE.down) { const e = s.t / KNIFE.down; lift = 1 - e * e; }
-    else { if (!s.hit) { s.hit = true; land(s.x); } const e = Math.min(1, (s.t - KNIFE.down) / KNIFE.back); lift = e * (2 - e); if (s.t >= KNIFE.down + KNIFE.back && cook) cook.strike = null; }
+    const down = KNIFE.down * (cook.slow ?? 1), back = KNIFE.back * (cook.slow ?? 1);
+    if (s.t < down) { const e = s.t / down; lift = 1 - e * e; }
+    else { if (!s.hit) { s.hit = true; land(s.x); } const e = Math.min(1, (s.t - down) / back); lift = e * (2 - e); if (s.t >= down + back && cook) cook.strike = null; }
   }
   const x = s ? s.x : k.position.x + (aim - k.position.x) * (1 - Math.exp(-dt * 28));
   k.position.set(x, KNIFE.y + KNIFE.up * lift, 0.42); L.rotation.x = KNIFE.tilt * lift;
@@ -487,7 +491,7 @@ function startFry() {
   phase = 'fry'; art.view('fry');
   const items = cookItems(PAN.x, TOP + 0.07, PAN.z, art.panR * 2, 'fry');
   for (const m of items) m.traverse(o => { if (o.isMesh) o.material = [].concat(o.material).map(x => x.clone()).at(0); });
-  cook = { kind: 'fry', items, d: 0, held: false, band: sim.fryBand(save.built.stove, save.tier), t: 0, tick: 0, flips: 0 };
+  cook = { kind: 'fry', items, d: 0, held: false, band: sim.fryBand(save.built.stove, gradeNow()), rate: sim.fryRate(gradeNow(), paceIn().cook), t: 0, tick: 0, flips: 0 };
   banner(t('fry'), t('frySub')); gauge('fry');
   if ((g.tut >= 0 && !save.tutorial) || (g.rush && (rushSave.plays ?? 0) < 2)) coach(t('frySub'), g.rush ? 5 : 0);
 }
@@ -528,7 +532,7 @@ function flameRing() {
 }
 function stepFry(dt) {
   if (cook.over) return;
-  if (cook.held) cook.d = Math.min(1, cook.d + sim.FRY_RATE * dt);
+  if (cook.held) cook.d = Math.min(1, cook.d + cook.rate * dt);
   else if (cook.grace > 0 && (cook.grace -= dt) <= 0) { letGo(true); return; }   // lifted too early and did not press again in time
   cook.tick -= dt;
   art.panGlow.material.opacity = cook.held ? 0.55 * (0.8 + Math.random() * 0.2) : 0;
@@ -572,7 +576,7 @@ function letGo(late = false) {
 function startMicro() {
   phase = 'micro'; art.view('micro');
   const items = cookItems(1.02, TOP + 0.1, -0.05, 0.2, 'micro');
-  cook = { kind: 'micro', items, p: 0, dir: 1, band: sim.microBand(save.built.micro, save.tier), speed: sim.microSpeed(save.tier), tick: 0 };
+  cook = { kind: 'micro', items, p: 0, dir: 1, band: sim.microBand(save.built.micro, gradeNow()), speed: sim.microSpeed(gradeNow(), paceIn().cook), tick: 0 };
   art.microLight.intensity = 2.2; art.microGlass.material.opacity = 0.35;
   banner(t('micro'), t('microSub')); gauge('micro');
   if ((g.tut >= 0 && !save.tutorial) || (g.rush && (rushSave.plays ?? 0) < 2)) coach(t('microSub'), g.rush ? 5 : 0);
@@ -1157,7 +1161,7 @@ function clearRush() {
   $('rail').style.display = 'none'; $('rushHud').style.display = 'none'; $('rail').innerHTML = ''; $('acts').style.display = 'none'; actsFor = null; document.body.classList.remove('sky'); if (fight) { fight.over = true; fight = null; $('fight').style.display = 'none'; }
 }
 function beginRush() {
-  art.register.reset?.();
+  paceId = opts.get('pace'); art.register.reset?.();
   if (menuGuest) { menuGuest.gone = true; menuGuest = null; }
   for (const m of art.guests) m.gone = true;
   const seed = rushSeed ?? (query.has('seed') ? Number(query.get('seed')) >>> 0 : (Date.now() ^ 0x9e3779b1) >>> 0); rushSeed = null;
@@ -1170,14 +1174,14 @@ function beginRush() {
   const firstNight = night !== 'rush' && !rushSave.tried[night];
   const mission = R ? R.mission : rushMission !== undefined ? rushMission : sh.missionFor(save, rushSave.done, rushSave.turn); rushMission = undefined;
   gear = [...new Set([...readGear(), ...gear])];
-  rush = sh.newShift({ save, seed, night, mission, speed: paceFor('rush'), gear });
+  rush = sh.newShift({ save, seed, night, mission, speed: pace().rush.catch, ease: pace().x, gear });
   rush.rung = ri; rush.replay = lastReplay; rush.fails = ri != null ? rushSave.fails[ri] ?? 0 : 0;   // what it takes to move up is fixed here: a save merged from another tab mid-shift does not change it
   rush.need = ri != null ? (lastReplay ? 3 : rungNeedNow(ri)) : 0; rush.waived = ri != null && !lastReplay && !!R.mission && sh.rungWaived(rush.fails);
   if (!rushSave.tried[night]) { rushSave.tried[night] = 1; storeRush(); }
   day = { rush, plan: [], i: 0, served: 0, earned: 0, tips: 0, stars: [], seed, t0: clock, extras: 0, robbed: 0, rebels: [], line: null, next: 0, arriveT: 0, lost: 0, pickT: 0 };
   lastMode = 'rush';
   song?.start(seed);
-  rec.start({ mode: 'rush', night, gear: Object.keys(rush.G).join(' '), mission: rush.mission, rung: ri != null ? ri + 1 : 0, need: rush.need, fails: ri != null ? rushSave.fails[ri] ?? 0 : 0, people: opts.get('people'), pace: opts.get('pace'), day: save.day, tier: save.tier, tutorial: false, look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
+  rec.start({ mode: 'rush', night, grade: +gradeNow().toFixed(2), gear: Object.keys(rush.G).join(' '), mission: rush.mission, rung: ri != null ? ri + 1 : 0, need: rush.need, fails: ri != null ? rushSave.fails[ri] ?? 0 : 0, people: opts.get('people'), pace: opts.get('pace'), day: save.day, tier: save.tier, tutorial: false, look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
   paused = false; snd.release(); show('play'); hud();
   toSky();
   banner(ri != null ? t('shiftN', { n: ri + 1 }) : t(night === 'rush' ? 'rushGo' : 'night_' + night), ri != null && ri > 0 ? `${t('night_' + night)}${lastReplay ? '' : ` · ${t('shiftNeed', { s: '★'.repeat(rush.need) })}`}` : t(night === 'rush' ? 'rushGoSub' : 'nightGo_' + night));
@@ -1727,7 +1731,7 @@ function frame(now) {
     const kx = (keys.has('ArrowRight') || keys.has('d') || keys.has('D') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('a') || keys.has('A') ? 1 : 0);
     if (kx && phase === 'chop') aim = Math.max(-0.55, Math.min(0.55, aim + kx * 1.3 * dt));
     else if (kx) trayTarget = Math.max(-1, Math.min(1, trayTarget + kx * 2.4 * dt));
-    trayX += (trayTarget - trayX) * (1 - Math.exp(-dt * 45));
+    trayX += (trayTarget - trayX) * (1 - Math.exp(-dt * sim.trayEase(gradeNow())));
     { const lim = trayEdge(); trayX = Math.max(-lim, Math.min(lim, trayX)); }
     art.tray.setX(trayX);
     art.tray.group.visible = phase === 'catch' || phase === 'caught' || phase === 'order' || phase === 'enter' || phase === 'sky';
@@ -1773,7 +1777,7 @@ window.kitchenState = () => art && peopleIn && ({
   built: { ...save.built }, tutorial: save.tutorial, served: save.served, touched, ready: !!art, recipe: g?.recipe ?? null,
   guest: day?.i ?? -1, guests: day?.plan.length ?? 0, need: g?.catch ? { ...g.catch.need } : null, got: g?.catch ? { ...g.catch.got } : null,
   extra: g?.catch?.extra?.id ?? null, items: g?.catch ? g.catch.items.map(it => ({ id: it.id, x: it.x, y: it.y })) : [], half: g?.catch?.half ?? 0,
-  cook: cook ? { kind: cook.kind, over: !!cook.over, d: cook.d, p: cook.p, band: cook.band, fill: cook.fill, left: cook.pieces?.filter(p => !p.done).length, misses: cook.misses ?? 0, striking: !!cook.strike, cuts: cook.pieces?.reduce((n, p) => n + p.cuts, 0), xs: cook.pieces?.map(p => p.done ? null : [p.m.position.x, p.m.position.z]), aim } : null, q: g?.q,
+  grade: gradeNow(), cook: cook ? { kind: cook.kind, over: !!cook.over, d: cook.d, p: cook.p, band: cook.band, rate: cook.rate, speed: cook.speed, slow: cook.slow, reach: cook.reach, fill: cook.fill, left: cook.pieces?.filter(p => !p.done).length, misses: cook.misses ?? 0, striking: !!cook.strike, cuts: cook.pieces?.reduce((n, p) => n + p.cuts, 0), xs: cook.pieces?.map(p => p.done ? null : [p.m.position.x, p.m.position.z]), aim } : null, q: g?.q,
   look: lookId, hint: !!document.querySelector('.kit-hint.on'),
   line: day?.line ? day.line.map(e => ({ recipe: e.p.recipe, left: +e.left.toFixed(1) })) : null, lost: day?.lost ?? 0,
   mem: art.memory(), models: art.guests.length, trays: { ...trays, own: [...trays.own] },

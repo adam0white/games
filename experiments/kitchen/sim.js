@@ -1,5 +1,6 @@
 // Sky Kitchen: the rules. No window, no document: bots.mjs runs this file in Node.
 // Everything a difficulty change touches is in TUNE, RECIPES, TIERS and BUILDINGS.
+import { grade, toward } from '../kit/curve.js';
 
 export const DT = 1 / 60;
 
@@ -168,8 +169,9 @@ export const TUNE = {
   size: 0.15,           // an item's half width, in lane units
   trayHalf: [0, 0.27, 0.31, 0.35, 0.39, 0.43, 0.47, 0.5, 0.53, 0.56],   // by tray level
   traySpeed: 3.2,       // lane units a second a bot may move the tray (a finger is faster)
-  fall: { base: 0.42, perHard: 0.035, max: 0.75 },       // lane heights a second
-  every: { base: 1.0, perHard: -0.05, min: 0.55 },      // seconds between items
+  half: 6,              // the hardness at which the gradient is halfway (kit/curve.js): about rank 4
+  fall: { start: 0.42, limit: 0.95 },                  // lane heights a second: where the gradient starts, and what it nears
+  every: { start: 1.0, limit: 0.45, rate: 1.4 },       // seconds between items
   extra: { base: 0.2, perHard: 0.06, max: 0.5 },      // share of items nobody ordered
   junkFrom: 2,          // hardness at which junk starts to fall
   drift: { from: 4, amp: 0.12 },                       // sideways sway from this hardness
@@ -180,7 +182,26 @@ export const TUNE = {
   golden: 0.07,         // chance a guest (after the first, from the diner on) orders a golden recipe
   patience: 40,         // seconds a guest waits happily for the catch; then the tip shrinks
 };
-export const hardness = save => save.tier * 1.6 + Math.min(4, (save.dayAtTier ?? 0) * 0.4);
+// It never goes down: a rank is worth 1.6, the days at a rank climb to exactly that, and every day ever played adds a
+// little for good, so a promotion is never a step back and the top rank keeps hardening.
+export const hardness = save => save.tier * 1.6 + Math.min(1.6, (save.dayAtTier ?? 0) * 0.4) + 0.02 * Math.max(0, (save.day ?? 1) - 1);
+// The difficulty gradient (the owner, 2026-11-28): easy at the start, comfortably hard soon, harder for good.
+// One input, hardness. D is where a save sits on the gradient; every scalar below starts easy and nears a limit it
+// never reaches. Rank and days move D. A Rush, and the Wild pace, multiply rates (things a second) on top of it.
+// Pace: x scales progress (Calm climbs half as fast); catch multiplies fall speed and arrivals; cook multiplies
+// the pan's heat and the dial.
+export const PACES = {
+  calm: { x: 0.5, day: { catch: 1, cook: 1 }, rush: { catch: 1.25, cook: 1.1 } },
+  lively: { x: 1, day: { catch: 1, cook: 1 }, rush: { catch: 1.5, cook: 1.2 } },
+  wild: { x: 1, day: { catch: 1.25, cook: 1.1 }, rush: { catch: 1.85, cook: 1.35 } },
+};
+export const paceOf = id => PACES[id] ?? PACES.lively;
+export const gradeOf = (save, pace = 'lively', extra = 0) => !save.tutorial ? 0 : grade((hardness(save) + extra) * paceOf(pace).x, TUNE.half);
+export const fallSpeed = (D, twist = null) => toward(TUNE.fall.start, TUNE.fall.limit + (twist?.fall ?? 0), D);
+export const forkEvery = D => toward(1.0, 0.7, D);           // a Rush's sky: seconds between forks
+export const fallEvery = D => toward(TUNE.every.start, TUNE.every.limit, D, TUNE.every.rate);
+export const trayEase = D => toward(45, 24, D);              // how fast the tray follows the finger (1/s): 22 ms behind at first, never more than 42
+export const knifeSlow = D => toward(1, 1.4, D);             // a strike takes this many times 0.21 s
 export const payCost = save => TUNE.payBase + TUNE.payPerTier * save.tier;
 
 export function rng(seed) { let a = seed >>> 0 || 1; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -188,16 +209,17 @@ export function rng(seed) { let a = seed >>> 0 || 1; return () => { a = a + 0x6D
 // ---------- the catch
 // need: { id: count }. Options: hard, trayLevel, seed, tutorial (only needed items, slower).
 // speed: the Pace setting. Things fall this much faster and come this much sooner (a tutorial catch ignores it).
-export function newCatch({ need, hard = 0, trayLevel = 1, seed = 1, tutorial = false, pool = null, twist = null, speed = 1 }) {
+export function newCatch({ need, hard = 0, trayLevel = 1, seed = 1, tutorial = false, pool = null, twist = null, speed = 1, ease = 1 }) {
   if (tutorial) speed = 1;
-  const fall = Math.min(TUNE.fall.max + (twist?.fall ?? 0), TUNE.fall.base + TUNE.fall.perHard * hard) * (tutorial ? 0.8 : 1) * speed;
-  const every = Math.max(TUNE.every.min, TUNE.every.base + TUNE.every.perHard * hard) * (tutorial ? 1.1 : 1) / speed;
+  const D = tutorial ? 0 : grade(hard * ease, TUNE.half);   // a tutorial catch sits at the start of the gradient whatever the save says
+  const fall = fallSpeed(D, twist) * (tutorial ? 0.8 : 1) * speed;
+  const every = fallEvery(D) * (tutorial ? 1.1 : 1) / speed;
   const extraShare = tutorial === 'first' ? 0 : Math.min(TUNE.extra.max, TUNE.extra.base + TUNE.extra.perHard * hard);
   const others = (pool ?? Object.keys(ING)).filter(id => !(id in need));
   if (hard >= TUNE.junkFrom) others.push(...Object.keys(JUNK));
   return {
     need: { ...need }, got: {}, tray: [], items: [], t: 0, next: 0.6, seq: 0, r: rng(seed),
-    fall, every, extraShare, others, hard, half: TUNE.trayHalf[Math.min(TUNE.trayHalf.length - 1, trayLevel)],
+    fall, every, extraShare, others, hard, D, half: TUNE.trayHalf[Math.min(TUNE.trayHalf.length - 1, trayLevel)],
     x: 0, extra: null, done: false, spawned: 0, caught: 0, missedNeeded: 0, tutorial, twist,
   };
 }
@@ -275,16 +297,17 @@ export const chopCuts = save => (save.tier >= 2 ? 3 : save.tier >= 1 ? 2 : 1);
 export const chopSlide = save => (save.tier >= 1 ? Math.min(0.4, 0.12 + 0.05 * save.tier) : 0);
 // Par counts strikes (pieces x cuts): about half a second each to aim and drop the knife. A better knife does not
 // change par; it has a wider edge (knifeReach) and steadies the pieces (knifeCalm), so the same par is easier to make.
-export const knifeReach = knife => 0.02 + 0.005 * knife;
+export const knifeReach = (knife, D = 0) => toward(0.03, 0.012, D) + 0.001 * knife;   // how far off a piece the edge may land
 export const knifeCalm = knife => Math.max(0.6, 1 - 0.05 * (knife - 1));
 export function chopQuality(seconds, strikes, knife) { const par = strikes * 0.52 + 0.8; return seconds <= par ? 1 : Math.max(0.4, 1 - (seconds - par) / (par * 1.5)); }
 // Fry: hold to heat; doneness grows while held; let go inside the golden band.
-export function fryBand(stove, tier) { const w = 0.14 + 0.04 * stove - 0.015 * tier; return [0.62 - w / 2, 0.62 + w / 2]; }
-export const FRY_RATE = 0.42; // doneness a second while held
+export function fryBand(stove, D = 0) { const w = toward(0.22, 0.05, D) + 0.012 * (stove - 1); return [0.62 - w / 2, 0.62 + w / 2]; }
+export const FRY_RATE = 0.42; // doneness a second while held, at the start of the gradient
+export const fryRate = (D = 0, mul = 1) => FRY_RATE * toward(1, 1.5, D) * mul;
 export function fryQuality(d, band) { if (d >= band[0] && d <= band[1]) return 1; if (d > 0.95) return 0; return Math.max(0.35, 1 - Math.min(Math.abs(d - band[0]), Math.abs(d - band[1])) * 3); }
 // Microwave: a needle sweeps the dial; stop it in the green.
-export function microBand(micro, tier) { const w = 0.12 + 0.035 * micro - 0.012 * tier; return [0.7 - w / 2, 0.7 + w / 2]; }
-export const microSpeed = tier => 0.55 + 0.08 * tier; // dial turns a second
+export function microBand(micro, D = 0) { const w = toward(0.17, 0.11, D) + 0.015 * (Math.max(1, micro) - 1); return [0.7 - w / 2, 0.7 + w / 2]; }
+export const microSpeed = (D = 0, mul = 1) => toward(0.55, 1.05, D) * mul; // dial turns a second
 export function microQuality(p, band) { if (p >= band[0] && p <= band[1]) return 1; return Math.max(0.3, 1 - Math.min(Math.abs(p - band[0]), Math.abs(p - band[1])) * 3.5); }
 // Blend: tap to fill the jug before it settles back.
 export const blendTaps = (blender, tier) => Math.max(8, 16 + tier * 2 - blender * 3);

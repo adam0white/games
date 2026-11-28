@@ -63,15 +63,15 @@ export const GEAR = {
 export const GEAR_IDS = Object.keys(GEAR);
 // off: switches for measure.mjs (--off). drain: patience does not run down. cap: the tray holds everything.
 // scare: rob has no witnesses. buzz: no buzz pay.
-export function newShift({ save, seed = 1, off = {}, night = 'rush', mission = null, speed = 1, gear = [] }) {
+export function newShift({ save, seed = 1, off = {}, night = 'rush', mission = null, speed = 1, ease = 1, gear = [] }) {
   const N = NIGHTS[night] ?? NIGHTS.rush, G = Object.fromEntries((Array.isArray(gear) ? gear : []).filter(id => Object.hasOwn(GEAR, id)).map(id => [id, true]));
-  const sky = sim.newCatch({ need: {}, hard: sim.hardness(save), trayLevel: save.built.tray, seed: seed ^ 0x736b79, twist: sim.twistFor(save.tier), speed });
+  const sky = sim.newCatch({ need: {}, hard: sim.hardness(save), trayLevel: save.built.tray, seed: seed ^ 0x736b79, twist: sim.twistFor(save.tier), speed, ease });
   if (sky.twist?.gust) sky.twist = { ...sky.twist, gust: 0 };   // a gust slides the whole sky sideways, which carries one side of every pair onto a tray that never moved
   sky.shared = true; sky.next = 1e9;   // the shift drops its own forks (dropFork); the catch's own spawner stays off
   return {
     save, seed, off, night: NIGHTS[night] ? night : 'rush', N, G, secs: (N.secs ?? RUSH.secs) + (G.stopwatch ? 6 : 0), r: sim.rng(seed ^ 0x52757368), t: 0, doors: true, over: false,
     line: [], at: null, seq: 0, nextArrive: 0, seats: off.seats ?? seatsFor(save), menu: nightMenu(save, night), setPrice: N.setPrice ? setPriceFor(save) : null, sky, holds: off.cap ? 99 : trayHolds(save) + (G.lid ? 1 : 0),
-    skyNext: 0.5, coins: 0, tips: 0, served: 0, robbed: 0, strikes: 0, turned: 0, buzz: 0, bestBuzz: 0, stars: [], lastRecipe: null, clatters: 0, pushed: 0,
+    skyNext: 0.5, fork: RUSH.fork * sim.forkEvery(sky.D ?? 0), coins: 0, tips: 0, served: 0, robbed: 0, strikes: 0, turned: 0, buzz: 0, bestBuzz: 0, stars: [], lastRecipe: null, clatters: 0, pushed: 0,
     nerve: (off.nerve ?? RUSH.nerve) + (G.bell ? 1 : 0), calm: 0, locked: 0, hold: false, hired: false, acts: {}, won: 0, moody: 0, mission: typeof mission === 'string' && Object.hasOwn(MISSIONS, mission) ? mission : null,
   };
 }
@@ -161,7 +161,7 @@ export function stepShift(s, dt, trayX = 0) {
   // The sky stops while the cook is at the counter.
   if (!s.at && !s.hold && s.line.length) {
     const c = s.sky;
-    c.next = 1e9; if ((s.skyNext -= dt) <= 0) { s.skyNext += RUSH.fork; dropFork(s); }
+    c.next = 1e9; if ((s.skyNext -= dt) <= 0) { s.skyNext += s.fork; dropFork(s); }
     // stepCatch credits by the summed need; sort out here whose item it is.
     for (const x of sim.stepCatch(c, trayX, dt)) {
       if (x.type === 'done') continue;
@@ -283,9 +283,9 @@ export function act(s, e, id, won = false) {
 
 // The target: coins for one, two and three stars at each rank, set from `node measure.mjs lines 60` at the default pace
 // (NOTES.md): one star is 0.88 of a new cook's lower quarter, three stars a sharp cook's average, two a little past half way.
-export const TARGETS = [[155, 220, 275], [195, 315, 415], [190, 385, 545], [225, 510, 745], [285, 655, 955], [390, 945, 1400], [495, 1125, 1640], [515, 1225, 1810], [540, 1325, 1970], [600, 1470, 2185], [650, 1485, 2170]];
+export const TARGETS = [[155, 220, 275], [200, 315, 410], [190, 390, 550], [260, 530, 750], [310, 665, 955], [425, 985, 1440], [470, 1095, 1605], [470, 1175, 1750], [490, 1270, 1905], [530, 1360, 2035], [610, 1545, 2310]];
 export const NIGHT_TARGETS = {
-  lunch: [null, [165, 335, 470], [165, 340, 485], [195, 410, 585], [280, 575, 820], [435, 920, 1315], [495, 1090, 1575], [560, 1195, 1710], [605, 1290, 1850], [645, 1370, 1965], [690, 1470, 2105]],
+  lunch: [null, [185, 355, 495], [175, 360, 515], [205, 465, 680], [295, 620, 890], [465, 995, 1430], [465, 1080, 1580], [530, 1215, 1775], [560, 1270, 1850], [620, 1425, 2085], [720, 1625, 2365]],
 };
 export const targets = (save, night = 'rush') => { const t = Math.min(TARGETS.length - 1, save.tier); return NIGHT_TARGETS[night]?.[t] ?? TARGETS[t]; };
 // Rush coins are bigger than a day's. The save gets this share, so a Rush pays about what the same minutes of days pay.
