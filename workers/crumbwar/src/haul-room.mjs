@@ -2,7 +2,8 @@
 // A ghost reserves its seat for 12 seconds. Its rival can keep playing against a bot during the gap.
 import { createHaul, stepHaul, botOrders, setPull, spend, HZ } from '../public/crumbwar/haul/sim.js';
 import { ANTS, FRAME_EVERY, loserStart } from '../public/crumbwar/haul/rules.js';
-import { HAUL_VERSION, packFrame } from '../public/crumbwar/haul/wire.js';
+import { HAUL_VERSION, PRACTICE_MODE, packFrame } from '../public/crumbwar/haul/wire.js';
+import { practiceOrders } from '../public/crumbwar/haul/practice.js';
 import { STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
 import { ROOM_COUNTS, delta } from './metrics.mjs';
 
@@ -22,6 +23,7 @@ function scoreGame(series, winner) {
 export class HaulRoom {
   constructor(host) {
     this.host = host;
+    this.practice = host.mode === PRACTICE_MODE;
     this.clients = new Map();
     this.ghosts = new Map();
     this.events = [];
@@ -44,6 +46,7 @@ export class HaulRoom {
     this.state = createHaul(keepCloth ? previous.seed : seed(), {
       layout: keepCloth ? previous.layout : this.round % 2 ? 'short-haul' : 'short-sugar', round: this.round,
     });
+    this.state.mode = this.practice ? 'practice' : 'rival';
     if (cloth) {
       let series = emptySeries();
       if (keepCloth) {
@@ -66,6 +69,7 @@ export class HaulRoom {
 
   joinable() {
     if (!this.state) return true;
+    if (this.practice) return false;
     return !this.state.series && this.clients.size > 0 && this.clients.size + this.ghosts.size < 2 && this.state.tick < 10 * HZ && this.state.cracker.owner === null && !this.state.result;
   }
 
@@ -293,7 +297,8 @@ export class HaulRoom {
     const locked = s.cracker.owner !== null;
     if (!locked) {
       const humans = this.humans();
-      for (let seat = 0; seat < 2; seat++) if (!humans[seat]) botOrders(s, seat, this.emit);
+      const orders = this.practice ? practiceOrders : botOrders;
+      for (let seat = 0; seat < 2; seat++) if (!humans[seat]) orders(s, seat, this.emit);
     }
     // Once the cracker is home both teams must forage until the horn. Keep
     // every scoring tick but run that forced harvest in fewer wall ticks.
@@ -311,7 +316,7 @@ export class HaulRoom {
   }
 
   stats() {
-    return { ...this.host.stat, mode: 'haul', protocol: HAUL_VERSION, running: !!this.state, room: this.host.name,
-      tick: this.state?.tick ?? 0, people: this.clients.size, ants: this.state ? 40 : 0, cap: 2 };
+    return { ...this.host.stat, mode: this.host.mode, protocol: HAUL_VERSION, running: !!this.state, room: this.host.name,
+      tick: this.state?.tick ?? 0, people: this.clients.size, ants: this.state ? 40 : 0, cap: this.practice ? 1 : 2 };
   }
 }

@@ -3,7 +3,7 @@
 export { Room } from './room.mjs';
 export { Directory } from './directory.mjs';
 import { getMode } from '../public/crumbwar/shared/modes.js';
-import { HAUL_VERSION } from '../public/crumbwar/haul/wire.js';
+import { HAUL_VERSION, PRACTICE_MODE, isHaulMode } from '../public/crumbwar/haul/wire.js';
 import { PROTO } from '../public/crumbwar/shared/config.js';
 import { pageVerdict, UPDATE_CODE, STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
 import { summarize, HOUR, KEEP_HOURS, hourOf } from './metrics.mjs';
@@ -57,7 +57,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), q = url.searchParams, trusted = same(q.get('lt'), env.LOADTEST_KEY);
     const mode = q.has('mode') ? q.get('mode') : 'classic';
-    const haul = mode === 'haul', version = haul ? HAUL_VERSION : PROTO;
+    const haul = isHaulMode(mode), version = haul ? HAUL_VERSION : PROTO;
     if (!haul && (!getMode(mode) || getMode(mode).enabled === false)) return new Response('unknown mode', { status: 400 });
     if (url.pathname === '/crumbwar') return Response.redirect(url.origin + '/crumbwar/' + url.search, 301);
     if (url.pathname === '/crumbwar/api/status') {
@@ -120,9 +120,10 @@ export default {
       }
     }
     const dir = env.DIRECTORY.getByName(directoryName(mode, hint));
+    const seats = mode === PRACTICE_MODE ? 1 : haul ? 2 : cap - 2;
     for (let i = 0; i < 3; i++) {
       const reservation = crypto.randomUUID();
-      const name = await dir.assign(hint, haul ? 2 : cap - 2, tried, version, reservation);
+      const name = await dir.assign(hint, seats, tried, version, reservation);
       const r = await tryJoin(name, '&reservation=' + reservation);
       if (!r || r.status >= 400) ctx.waitUntil(dir.cancel(name, reservation).catch(error => console.error(error)));
       // 409: full. 421: the room runs another protocol (old code after a deploy); its players stay, new ones go elsewhere.

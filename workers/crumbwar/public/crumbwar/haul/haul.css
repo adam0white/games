@@ -109,10 +109,9 @@ header a { color: var(--muted); text-decoration: none; }
   background: #f3cc86;
 }
 #instruction { margin: 0; color: var(--muted); font-size: 12px; text-align: right; }
-.dust { font-size: 10px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
 .controls { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 12px; align-items: center; }
 .allocation-panel { min-width: 0; padding: 8px 12px; border: 1px solid var(--line); background: var(--panel); border-radius: 10px; }
-.allocation-heading, .scale-ends { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.allocation-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 #allocation-label { font-size: 13px; font-weight: 750; font-variant-numeric: tabular-nums; }
 #rival-allocation { color: var(--red); font-size: 11px; text-align: right; }
 .allocation-track { position: relative; }
@@ -120,7 +119,7 @@ header a { color: var(--muted); text-decoration: none; }
 #allocation:disabled { cursor: default; }
 .rival-rail { position: absolute; bottom: 3px; inset-inline: 9px; pointer-events: none; }
 #rival-marker { position: absolute; left: 0; border-inline: 4px solid transparent; border-bottom: 6px solid var(--red); transform: translateX(-50%); bottom: 0; }
-.scale-ends { color: var(--muted); font-size: 10px; }
+#allocation-help { margin: 2px 0 0; color: var(--muted); font-size: 11px; line-height: 1.25; min-height: 1.25em; }
 .spends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .spends button { min-height: 50px; padding: 5px; border: 1px solid #afc590; border-radius: 8px; background: #3b5032; color: var(--ink); }
 .spends button b, .spends button small { display: block; }
@@ -140,7 +139,7 @@ header a { color: var(--muted); text-decoration: none; }
 .card h2 { margin: 0; font: 700 clamp(26px, 4vw, 40px)/1.05 Georgia, serif; letter-spacing: -.035em; }
 .card p { margin: 6px 0; color: #dedecf; font-size: 13px; line-height: 1.35; }
 .start-actions { display: flex; align-items: stretch; gap: 8px; margin-top: 10px; }
-.primary, #gear {
+.primary, #practice, #gear {
   min-height: 44px;
   border-radius: 7px;
   font-size: 15px;
@@ -149,7 +148,8 @@ header a { color: var(--muted); text-decoration: none; }
 .primary { border: 1px solid #e4f6b8; padding: 0 15px; background: var(--green); color: #20311e; }
 .primary span { float: right; margin-left: 12px; }
 #play { flex: 1; text-align: left; }
-#gear { width: 46px; background: #374233; border: 1px solid var(--line); color: var(--ink); font-size: 21px; }
+#practice { padding: 0 10px; color: var(--ink); background: transparent; border: 1px solid #75826b; }
+#gear { width: 44px; background: #374233; border: 1px solid var(--line); color: var(--ink); font-size: 21px; }
 #gear[aria-expanded="true"] { border-color: var(--green); }
 #lab .lab-notice { font-size: 11px !important; opacity: 1 !important; }
 #lab a, .card nav a { color: var(--green); }
@@ -157,7 +157,7 @@ header a { color: var(--muted); text-decoration: none; }
 #settings .setting { display: flex; align-items: center; gap: 5px; margin: 4px 0; }
 #settings b { flex: 1; }
 #settings br { display: none; }
-#settings button, #cloth-vote {
+#settings button, #cloth-vote, #change-rival {
   border: 1px solid #75826b;
   border-radius: 6px;
   padding: 5px 10px;
@@ -192,10 +192,9 @@ header a { color: var(--muted); text-decoration: none; }
 .heaps > div + div { background: #513831; color: #ffcfba; }
 .heaps small { grid-column: span 2; font-weight: 750; font-size: 10px; }
 .heaps b { font: 700 23px/1 Georgia, serif; }
-.heap { min-width: 0; min-height: 16px; display: flex; flex-wrap: wrap; align-items: end; gap: 2px; }
-.heap .grain { width: 7px; height: 7px; background: #f2e6c9; border-radius: 2px; box-shadow: 1px 1px #8e7358; }
-.heap .banked-cracker { width: 22px; height: 16px; border: 2px dotted #ac7647; border-radius: 3px; background: #e7bd7c; }
-#cloth-vote { min-height: 40px; margin-top: auto; align-self: start; }
+.heap { min-width: 0; align-self: center; font-size: 12px; }
+.end-actions { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.end-actions button { min-height: 44px; }
 
 @media (max-width: 680px) {
   .controls { grid-template-columns: minmax(0, 1fr); gap: 5px; }
@@ -205,7 +204,6 @@ header a { color: var(--muted); text-decoration: none; }
 @media (max-width: 420px) {
   .score { gap: 4px; font-size: 10px; }
   .score strong { font-size: 26px; }
-  .dust { font-size: 9px; }
   #instruction { font-size: 11px; }
 }
 @media (max-height: 430px) and (orientation: landscape) {

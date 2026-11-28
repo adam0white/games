@@ -21,13 +21,13 @@
       <section class="scoreboard" aria-label="Score">
         <div class="score us">
           <span class="dot"></span><span id="your-label">YOU</span
-          ><strong id="your-score">0</strong><small class="dust" id="your-dust"></small>
+          ><strong id="your-score">0</strong>
         </div>
         <div class="clock">
           <span id="timer">0:45</span><small id="status">READY TO HAUL</small>
         </div>
         <div class="score them">
-          <small class="dust" id="their-dust"></small><strong id="their-score">0</strong><span id="rival-label">RIVAL</span
+          <strong id="their-score">0</strong><span id="rival-label">RIVAL</span
           ><span class="dot"></span>
         </div>
       </section>
@@ -53,10 +53,10 @@
                 <span id="rival-allocation">Rival · Pull 0</span>
               </div>
               <div class="allocation-track">
-                <input id="allocation" type="range" min="0" max="20" value="0" step="1" disabled />
+                <input id="allocation" type="range" min="0" max="20" value="0" step="1" aria-describedby="allocation-help" disabled />
                 <div class="rival-rail" aria-hidden="true"><i id="rival-marker"></i></div>
               </div>
-              <div class="scale-ends" aria-hidden="true"><span id="sugar-end">Sugar</span><span id="pull-end">Pull</span></div>
+              <p id="allocation-help">Slide right to send pullers.</p>
             </div>
             <div class="spends">
               <button id="rush" type="button" disabled><b id="rush-label">Sprint</b><small id="rush-detail"></small></button>
@@ -74,27 +74,31 @@
             <div class="heaps">
               <div>
                 <small id="tile-own">Your nest</small>
-                <span id="heap-own" class="heap">✦</span
+                <span id="heap-own" class="heap">Sugar 0</span
                 ><b id="heap-own-score">0</b>
               </div>
               <div>
                 <small id="tile-rival">Rival nest</small>
-                <span id="heap-rival" class="heap">◆</span
+                <span id="heap-rival" class="heap">Sugar 0</span
                 ><b id="heap-rival-score">0</b>
               </div>
             </div>
             <p id="end-detail"></p>
             <p id="series-score"></p>
-            <button id="cloth-vote" type="button" disabled hidden></button>
+            <div class="end-actions">
+              <button id="cloth-vote" type="button" disabled hidden></button>
+              <button id="change-rival" type="button" disabled hidden>Change rival</button>
+            </div>
             <p id="rematch-status"></p>
           </div>
         </div>
         <div id="welcome">
           <div class="card">
             <h2 id="welcome-title">One cracker. Twenty ants.</h2>
-            <p id="welcome-copy">Everyone starts on sugar. Slide ants onto the rope. Spend banked sugar to help pull the cracker home. Most food at the horn wins.</p>
+            <p id="welcome-copy">Each banked grain is 1 point. Slide ants from sugar to the rope. Bring the cracker home for 240 points. Most points at the horn wins.</p>
             <div class="start-actions">
               <button id="play" class="primary" disabled>Find a rival <span>→</span></button>
+              <button id="practice" type="button" disabled>Practice</button>
               <button id="gear" type="button" aria-controls="preferences" aria-expanded="false" aria-label="Settings and recording">⚙</button>
             </div>
             <div id="lab"></div>

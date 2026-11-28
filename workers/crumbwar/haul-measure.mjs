@@ -1,6 +1,8 @@
 // node measure.mjs haul [1,7,42] [--check] [--off] [--trace]
 import { pathToFileURL } from 'node:url';
-import { ANTS, HZ, botOrders, createHaul, loserStart, setPull, spend, stepHaul } from './public/crumbwar/haul/sim.js';
+import { createHash } from 'node:crypto';
+import { ANTS, HZ, SPENDS, botOrders, createHaul, loserStart, setPull, spend, stepHaul } from './public/crumbwar/haul/sim.js';
+import { practiceOrders } from './public/crumbwar/haul/practice.js';
 
 const referenceSeeds = [1, 7, 42, 73, 101, 211, 2, 3, 4, 5, 6, 8];
 const layouts = ['short-haul', 'short-sugar'];
@@ -22,7 +24,7 @@ function script(plan, allowSpend) {
     } else if (s.tick % (HZ / 2) === 0) {
       const rush = plan === 'rush-from-bank';
       if (!rush && s.tick === 2 * HZ) setPull(s, seat, 4, emit);
-      if (orderedAt === null && s.banks[seat] >= 2 && setPull(s, seat, rush ? 20 : 18, emit)) {
+      if (orderedAt === null && s.banks[seat] >= SPENDS.grip.cost && setPull(s, seat, rush ? 20 : 18, emit)) {
         orderedAt = s.tick;
       }
       if (orderedAt !== null && s.tick >= orderedAt + HZ/2 && allowSpend && !paid && (rush || s.grips[seat] >= 10)) {
@@ -32,18 +34,80 @@ function script(plan, allowSpend) {
   };
 }
 
-function play(seed, seat, round, layout, drive, { off = false, trace = false, previousLoser = null } = {}) {
+function play(seed, seat, round, layout, drive, { off = false, trace = false, previousLoser = null, rival = botOrders } = {}) {
   const s = createHaul(seed, { round, layout, disableSpends: off });
   s.cracker.x = loserStart(previousLoser);
   const events = [];
   const emit = trace ? e => events.push(e) : undefined;
   while (!s.result) {
     drive(s, seat, emit);
-    botOrders(s, 1 - seat, emit);
+    rival(s, 1 - seat, emit);
     stepHaul(s, emit);
   }
   return { seed, seat, margin: margin(s, seat), banks: s.banks, cracker: s.cracker.owner,
     ...(trace && { events }) };
+}
+
+function fixedPlan(at, pull, effects = []) {
+  return (s, seat) => {
+    if (s.tick === at * HZ) setPull(s, seat, pull);
+    if (s.tick > at * HZ && s.tick % (HZ / 2) === 0) {
+      for (const effect of effects) if (spend(s, seat, effect)) break;
+    }
+  };
+}
+
+function practiceTrial(makePlan, seeds, rival, off, round = 1) {
+  let wins = 0, losses = 0, totalMargin = 0, winningSeeds = 0, losingSeeds = 0;
+  for (const seed of seeds) {
+    let seedWins = 0, seedLosses = 0;
+    for (const layout of layouts) for (const seat of [0, 1]) {
+      const result = play(seed, seat, round, layout, makePlan(), { off, rival });
+      if (result.margin > 0) seedWins++;
+      if (result.margin < 0) seedLosses++;
+      totalMargin += result.margin;
+    }
+    wins += seedWins;
+    losses += seedLosses;
+    if (seedWins > 2) winningSeeds++;
+    if (seedLosses > 2) losingSeeds++;
+  }
+  return { matches: seeds.length * 4, wins, losses, totalMargin, seeds: seeds.length, winningSeeds, losingSeeds };
+}
+
+function measurePractice(seeds, off, check) {
+  const beginner = () => fixedPlan(4, ANTS / 2);
+  for (const round of [1, 8]) {
+    const beginnerPlay = practiceTrial(beginner, seeds, practiceOrders, off, round);
+    check(`round ${round} a beginner can send ten at four seconds and beat Practice on most seeds`,
+      beginnerPlay.winningSeeds > seeds.length / 2, beginnerPlay);
+  }
+
+  // Choose by Practice wins, then aggregate score margin. Hold out every
+  // evaluation seed and never use Rival results to choose between plans.
+  const trainingSeeds = [];
+  for (let seed = 1000; trainingSeeds.length < 8; seed++) {
+    if (!seeds.includes(seed)) trainingSeeds.push(seed);
+  }
+  let best, candidates = 0;
+  function consider(plan, makePlan) {
+    candidates++;
+    const { wins, totalMargin } = practiceTrial(makePlan, trainingSeeds, practiceOrders, off);
+    if (!best || wins > best.wins || (wins === best.wins && totalMargin > best.totalMargin)) {
+      best = { plan, makePlan, wins, totalMargin };
+    }
+  }
+  for (const plan of plans) consider(plan, () => script(plan, true));
+  for (const at of [1, 4, 7]) for (let pull = 0; pull <= ANTS; pull++) {
+    for (const effects of [[], ['rush'], ['grip'], ['grip', 'rush'], ['rush', 'grip']]) {
+      consider({ at, pull, effects }, () => fixedPlan(at, pull, effects));
+    }
+  }
+  const practice = practiceTrial(best.makePlan, seeds, practiceOrders, off);
+  const competitive = practiceTrial(best.makePlan, seeds, botOrders, off);
+  check('the strongest measured Practice plan wins in Practice and loses to Rival on most held-out seeds',
+    practice.winningSeeds > seeds.length / 2 && competitive.losingSeeds > seeds.length / 2,
+    { candidates, trainingSeeds, plan: best.plan, practice, competitive });
 }
 
 // Clone one ordinary bot match. Each contestant gets one continuation order.
@@ -82,6 +146,9 @@ export function measureHaul(args) {
   }
 
   const openingWins = Object.fromEntries(plans.map(p => [p, 0]));
+  // The PR 475 simulator (584f0cd6) produced these 480 paired seat scores.
+  // Its reference rows use the same fields below, with each old bank times ten.
+  const reference = !off && seeds === referenceSeeds ? createHash('sha256') : null;
   for (const round of [1, 8]) for (const layout of layouts) {
     const outcomes = {};
     for (const plan of plans) {
@@ -89,6 +156,9 @@ export function measureHaul(args) {
         off, trace: args.includes('--trace') && seed === seeds[0] && seat === 0,
       })));
       const rows = paired.flat();
+      if (reference) for (const { seed, seat, banks, cracker } of rows) {
+        reference.update(JSON.stringify([round, layout, plan, seed, seat, ...banks, cracker]) + '\n');
+      }
       const wins = rows.filter(r => r.margin > 0).length;
       const losses = rows.filter(r => r.margin < 0).length;
       if (round === 1) openingWins[plan] += wins;
@@ -112,6 +182,11 @@ export function measureHaul(args) {
       outcomes['late-reinforcement'].wins >= seeds.length, outcomes['late-reinforcement']);
   }
 
+  if (reference) {
+    const actual = reference.digest('hex');
+    check('480 Rival final score pairs and cracker owners match PR 475 at ten times the points',
+      actual === 'a2d6c4b4b369e9a83db75b496d2a4aee1aac259d6283cc4a31925e388dea0270', actual);
+  }
   check('every scripted first-round strategy can be beaten or held to a draw',
     Object.values(openingWins).every(wins => wins < 4 * seeds.length), openingWins);
 
@@ -163,12 +238,7 @@ export function measureHaul(args) {
   for (const at of [1, 4, 7]) {
     const best = { wins: -1 };
     for (const effects of [['grip'], ['rush'], ['grip','rush'], ['rush','grip']]) for (let n = 1; n <= ANTS; n++) {
-      const drive = (s, seat) => {
-        if (s.tick === at*HZ) setPull(s, seat, n);
-        if (s.tick > at*HZ && s.tick % (HZ/2) === 0) {
-          for (const effect of effects) if (spend(s, seat, effect)) break;
-        }
-      };
+      const drive = fixedPlan(at, n, effects);
       // Other gates test exact score reflection. Alternate the tested seat.
       let wins = 0;
       for (const [i,seed] of seeds.entries()) for (const layout of layouts)
@@ -189,6 +259,7 @@ export function measureHaul(args) {
     }));
     check(`series round ${round} mirrors scores after ${lost ? 'loss' : 'win'}`, mirrored, seeds.length);
   }
+  measurePractice(seeds, off, check);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) measureHaul(process.argv.slice(2));

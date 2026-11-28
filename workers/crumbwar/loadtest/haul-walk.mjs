@@ -6,8 +6,9 @@ import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { unpackFrame } from '../public/crumbwar/haul/wire.js';
-import { createHaul, botOrders, setPull, spend, stepHaul } from '../public/crumbwar/haul/sim.js';
+import { HAUL_VERSION, PRACTICE_MODE, unpackFrame } from '../public/crumbwar/haul/wire.js';
+import { practiceOrders } from '../public/crumbwar/haul/practice.js';
+import { SPENDS, createHaul, botOrders, setPull, spend, stepHaul } from '../public/crumbwar/haul/sim.js';
 
 if (process.argv.length !== 3) throw new Error('Usage: node loadtest/haul-walk.mjs OUTPUT_DIRECTORY');
 const output = resolve(process.argv[2]);
@@ -19,6 +20,7 @@ function replay(states, events, seat) {
   const first = states[0], end = states.at(-1);
   assert.equal(first.tick, 0, 'use a fresh local table');
   const s = createHaul(first.seed, { layout: first.layout, round: first.round });
+  const rival = first.mode === 'practice' ? practiceOrders : botOrders;
   const accepted = events.filter(e => e.seat === seat && (e.type === 'slider' || e.type === 'spend'));
   const observations = [];
   while (!s.result) {
@@ -26,7 +28,7 @@ function replay(states, events, seat) {
       const applied = e.type === 'slider' ? setPull(s, seat, e.pull) : spend(s, seat, e.effect);
       assert.ok(applied, 'a recorded decision must also be legal at its recorded tick');
     }
-    botOrders(s, 1 - seat);
+    rival(s, 1 - seat);
     stepHaul(s, e => { if (e.type === 'bank') observations.push(e); });
   }
   assert.deepEqual(observations, events.filter(e => e.type === 'bank'), 'deposits at exact authoritative ticks');
@@ -47,6 +49,8 @@ async function geometry(page, ids) {
 
 async function walk(browser, width, height, lang) {
   const touch = width < 1024;
+  const practice = width === 390;
+  const mode = practice ? 'practice' : 'rival';
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: touch ? 2 : 1,
     isMobile: touch, hasTouch: touch, locale: lang === 'tr' ? 'tr-TR' : 'en-US' });
   const errors = [], records = [], states = [], events = [];
@@ -113,7 +117,7 @@ async function walk(browser, width, height, lang) {
       const r = notice.getBoundingClientRect(), card = notice.closest('.card').getBoundingClientRect();
       return r.height > 0 && r.top >= Math.max(0, card.top) && r.bottom <= Math.min(innerHeight, card.bottom);
     }), 'the complete notice is visible before Play');
-    await geometry(page, ['play', 'gear', 'language']);
+    await geometry(page, ['play', 'practice', 'gear', 'language']);
     assert.equal(await page.locator('#preferences').isVisible(), false);
     await tap('gear');
     for (const control of ['[data-setting="grooves"]', '[data-setting="cloth"]', '.lab-toggle input']) {
@@ -121,7 +125,7 @@ async function walk(browser, width, height, lang) {
     }
     await tap('gear');
     await shot(1);
-    await tap('play');
+    await tap(practice ? 'practice' : 'play');
     await page.waitForFunction(() => document.body.dataset.seat !== undefined);
     assert.equal(seat, 0, 'start against a fresh room on port 8799');
     const waitForState = async (predicate, message) => {
@@ -130,13 +134,22 @@ async function walk(browser, width, height, lang) {
       assert.ok(predicate(latest), message);
     };
     const first = states[0];
+    assert.equal(first.mode, mode);
     assert.deepEqual(first.pull, [0, 0]);
     assert.ok(first.crews.flat().every(ant => ant.job === 'sugar'));
     await shot(2);
+    // The rival can bank the cracker within seconds, so record every helper text the page shows and check after the round.
+    await page.evaluate(() => {
+      window.__helpSeen = [];
+      const help = document.getElementById('allocation-help');
+      const note = () => { const t = help.textContent; if (t && window.__helpSeen.at(-1) !== t) window.__helpSeen.push(t); };
+      note();
+      new MutationObserver(note).observe(help, { childList: true, characterData: true, subtree: true });
+    });
 
     // Let the untouched colony fund its first purchase. Move the native thumb
     // through intermediate positions, using touch input on phone viewports.
-    await waitForState(s => s?.banks[seat] >= 1, 'the opening banks food before any input');
+    await waitForState(s => s?.banks[seat] >= SPENDS.rush.cost, 'the opening banks food before any input');
     const slider = page.locator('#allocation');
     const box = await slider.boundingBox();
     const y = box.y + box.height / 2;
@@ -178,7 +191,9 @@ async function walk(browser, width, height, lang) {
       return { left, right, top, bottom };
     }));
     await page.locator('#end').waitFor({ timeout: 60_000 });
-    await geometry(page, ['rematch', 'cloth-vote']);
+    const helpSeen = await page.evaluate(() => window.__helpSeen);
+    assert.ok(helpSeen.some(t => /~\d+| on the rope|İpte \d+/.test(t)), `the slider helper showed an arrival time or rope count; saw ${JSON.stringify(helpSeen)}`);
+    await geometry(page, ['rematch', 'cloth-vote', ...(practice ? ['change-rival'] : [])]);
     const overlapsOrders = await page.locator('#rematch').evaluate((button, rects) => {
       const r = button.getBoundingClientRect();
       return rects.some(c => r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top);
@@ -199,10 +214,15 @@ async function walk(browser, width, height, lang) {
     // Envelopes can contain a split trace. Match parts by runId, never by arrival order.
     const deadline = Date.now() + 5000;
     let final;
-    while (!(final = records.find(r => r.kind === 'run' && r.data.final && r.data.start?.mode === 'haul')) && Date.now() < deadline)
+    while (!(final = records.find(r => r.kind === 'run' && r.data.final && r.data.start?.mode === (practice ? PRACTICE_MODE : 'haul'))) && Date.now() < deadline)
       await new Promise(done => setTimeout(done, 50));
     assert.ok(final, 'actual kit sent the completed run to the intercepted receiver');
     assert.equal(final.runSource, 'agent');
+    for (const snapshot of [final.data.start, final.data.summary]) {
+      assert.equal(snapshot.rivalMode, mode);
+      assert.equal(snapshot.haulVersion, HAUL_VERSION);
+      if (practice) assert.equal(snapshot.ratingEligible, false);
+    }
     const logged = records.filter(r => r.runId === final.runId && r.kind === 'run')
       .sort((a, b) => a.data.part - b.data.part).flatMap(r => r.data.events);
     const end = states.at(-1);
@@ -214,6 +234,15 @@ async function walk(browser, width, height, lang) {
       .map(e => [e.type, e.tick, e.seat, e.pull ?? e.effect, e.cost]);
     assert.deepEqual(decisions(logged.map(e => ({ ...e.data, type: e.type }))), decisions(events),
       'the recorder kept each accepted decision from both seats');
+    if (practice) {
+      await tap('change-rival');
+      await geometry(page, ['play', 'practice', 'gear']);
+      latest = null;
+      await tap('play');
+      await waitForState(s => s?.mode === 'rival', 'Practice exits to competitive matchmaking');
+      assert.deepEqual(errors, []);
+      return;
+    }
     const series = lang === 'tr';
     if (series) await tap('cloth-vote');
     await tap('rematch');

@@ -195,10 +195,21 @@ for (const failure of ['throw', 'stale', 'gone']) {
   });
 }
 
-test('an empty Haul room of another protocol stays out of circulation', t => {
-  const { directory } = harness(t, 'haul');
+for (const mode of ['haul', 'haul-practice']) test('an empty ' + mode + ' room of another protocol stays out of circulation', t => {
+  const { directory } = harness(t, mode);
   directory.report('enam-0', 0, HAUL_VERSION + 1);
   assert.equal(directory.assign('enam', 2, [], HAUL_VERSION, 'fresh'), 'enam-1');
   directory.report('enam-0', 0, HAUL_VERSION);
   assert.equal(directory.rooms.has('enam-0'), false);
+});
+
+test('concurrent Practice joins reserve separate tables before either player arrives', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 100000 });
+  const { rooms, join } = harness(t, 'haul-practice');
+  assert.deepEqual(await Promise.all([join('first', '?mode=haul-practice'), join('second', '?mode=haul-practice')]), [101, 101]);
+  assert.equal(rooms.size, 2);
+  for (const room of rooms.values()) {
+    assert.equal(room.haul.state.mode, 'practice');
+    assert.equal(room.people(), 1);
+  }
 });

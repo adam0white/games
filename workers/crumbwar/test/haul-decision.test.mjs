@@ -15,7 +15,7 @@ for (const [own, rival, brace] of [[12,8,false], [14,3,true], [8,8,true], [3,17,
   test(`fixed-grip forecast matches simulated bank or horn: ${own}/${rival}, brace ${brace}`, () => {
     const s = atRope(own, rival);
     if (brace) {
-      s.banks[0] = 2;
+      s.banks[0] = 20;
       assert.equal(spend(s, 0, 'grip'), true);
     }
     const start = s.tick, forecast = fixedGripBankTicks(s);

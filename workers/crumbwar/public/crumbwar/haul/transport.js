@@ -1,9 +1,9 @@
 import { ANTS } from './rules.js';
-import { HAUL_VERSION, unpackFrame } from './wire.js';
+import { HAUL_VERSION, PRACTICE_MODE, unpackFrame } from './wire.js';
 import { REPEATED_LAG_CODE } from '../shared/config.js';
 import { lagCloseCode, UPDATE_CODE } from '../shared/version.js';
 
-export function connectHaul({ onState, onStatus, onEvent }) {
+export function connectHaul({ mode = 'rival', onState, onStatus, onEvent }) {
   let socket, seat, room, token, retry, watchdog, round, attempts = 0, closed = false;
   const session = { lagRetryUntil: 0 };
   const send = data => {
@@ -17,7 +17,7 @@ export function connectHaul({ onState, onStatus, onEvent }) {
     onStatus('connecting');
     const url = new URL('/crumbwar/play', location.href);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    url.searchParams.set('mode', 'haul');
+    url.searchParams.set('mode', mode === 'practice' ? PRACTICE_MODE : 'haul');
     url.searchParams.set('v', HAUL_VERSION);
     if (token) {
       url.searchParams.set('room', room);

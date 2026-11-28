@@ -2,7 +2,9 @@
 import { ANTS, haulDifficulty, encodeCoordinate as coordinate } from './rules.js';
 import { fixedGripBankTicks } from './decision.js';
 
-export const HAUL_VERSION = 5;
+export const HAUL_VERSION = 6;
+export const PRACTICE_MODE = 'haul-practice';
+export const isHaulMode = mode => mode === 'haul' || mode === PRACTICE_MODE;
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const phases = ['approach', 'grip', 'out', 'back'];
 const jobs = ['haul', 'haul', 'sugar', 'sugar'];
@@ -111,8 +113,8 @@ export function packFrame(s, round, humans, events) {
     [coordinate(c.x), c.owner, c.dir, fixedGripBankTicks(s)], packAnts(s.crews),
     s.sugar.map(p => [coordinate(p.x), coordinate(p.y)]),
     s.deliveries.map(d => [d.sugar, d.cracker]), packBank(s.lastBank), packBank(s.decisive),
-    s.result && [s.result.winner], Number(humans[0]) + Number(humans[1]) * 2, packEvents(events, s.tick),
-    [...s.pull, ...s.dust, s.effects[0].rush, s.effects[0].grip, s.effects[1].rush, s.effects[1].grip]];
+    s.result && [s.result.winner], Number(humans[0]) + Number(humans[1]) * 2 + Number(s.mode === 'practice') * 4,
+    packEvents(events, s.tick), [...s.pull, s.effects[0].rush, s.effects[0].grip, s.effects[1].rush, s.effects[1].grip]];
   if (s.series) {
     const { game, wins, draws, groove } = s.series;
     frame.push([game, ...wins, draws, coordinate(groove[0]), coordinate(groove[1])]);
@@ -125,10 +127,11 @@ export function unpackFrame(frame) {
   const layout = short ? 'short-haul' : 'short-sugar';
   const series = cloth && { game: cloth[0], wins: cloth.slice(1, 3), draws: cloth[3], groove: [cloth[4] / 1000, cloth[5] / 1000],
     finished: Boolean(result && (cloth[0] === 5 || cloth[1] === 3 || cloth[2] === 3)) };
-  return { state: { round, tick, seed, layout, difficulty: haulDifficulty(round, layout), banks, grips,
+  return { state: { round, tick, seed, layout, mode: occupied & 4 ? 'practice' : 'rival',
+    difficulty: haulDifficulty(round, layout), banks, grips,
     cracker: { x: c[0] / 1000, owner: c[1], dir: c[2], bankTicks: c[3] },
-    crews: unpackAnts(rows), pull: orders.slice(0, 2), dust: orders.slice(2, 4),
-    effects: [{ rush: orders[4], grip: orders[5] }, { rush: orders[6], grip: orders[7] }],
+    crews: unpackAnts(rows), pull: orders.slice(0, 2),
+    effects: [{ rush: orders[2], grip: orders[3] }, { rush: orders[4], grip: orders[5] }],
     sugar: sugar.map(([x, y]) => ({ x: x / 1000, y: y / 1000 })),
     deliveries: deliveries.map(([sugar, cracker]) => ({ sugar, cracker })),
     ...(series && { series }), lastBank: unpackBank(last), decisive: unpackBank(decisive), result: result && { winner: result[0] } },
