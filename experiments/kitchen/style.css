@@ -242,11 +242,13 @@ button.small { min-width: 0; font-size: 15px; }
 #rail .pat { width: 94%; height: 7px; border: 2px solid var(--ink); border-radius: 6px; overflow: hidden; background: #fff; } #rail .pat i { display: block; height: 100%; transform-origin: left; background: #6fd36f; }
 #rush small { color: #e89a00; }
 #rushRow { gap: 8px; flex-wrap: nowrap; }
+#menu .lane { margin: 8px 0 2px; font-size: 12px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; opacity: .62; } #menu .lane:empty { display: none; }
+#rush.main { background: #ffb347; } #rush.main small { color: #7a4300; text-shadow: none; }   /* the Rush lane: as wide as the Day button, its own colour */
 #rushRow button { position: relative; display: inline-flex; flex-direction: column; align-items: center; line-height: 1.15; } #rushRow small { color: #b96f00; font-size: .72em; }
 /* the ladder: one pip a shift, scrolled sideways when they do not fit */
 #nights { display: flex; gap: 4px; overflow-x: auto; justify-content: safe center; padding: 2px 4px 8px; scrollbar-width: none; } #nights::-webkit-scrollbar { display: none; } #nights:empty { display: none; }
 #dayEnd #nextDay.main { font-size: 1em; min-width: 7em; }   /* stays on one row with Menu */
-#nights .pip { flex: none; min-width: 34px; width: 34px; min-height: 48px; padding: 2px 0; margin: 0; border-radius: 12px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; font-size: 15px; box-shadow: 0 3px 0 var(--ink); }
+#nights .pip { flex: none; min-width: 30px; width: 30px; min-height: 36px; padding: 1px 0; margin: 0; border-radius: 12px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; font-size: 13px; box-shadow: 0 2px 0 var(--ink); }
 #nights .pip i { font-style: normal; font-size: 10px; color: #e89a00; letter-spacing: -1px; } #nights .pip.at { background: var(--accent); color: #fff; } #nights .pip.at i { color: #fff; }
 #nights .pip.lock { opacity: .5; background: #e9e2d6; }
 body.rush #banner { top: calc(var(--rb, 150px) + 12px); }   /* --rb: the ticket rail's bottom edge, set as the rail is drawn */

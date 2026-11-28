@@ -1035,3 +1035,20 @@ none; the icons keep their sizes and the tickets keep their widths (the looks wa
 ones carry none, and the icon boxes are the sizes they were (27 and 24 px; 22 and 16 px on the short phone). The
 looks walk's rail numbers at 320 wide are unchanged (three chips, 8 to 312, bottom 140, 85% of the lane in view).
 No outside read for this change alone; it goes into the next cold read of the tickets.
+
+### The menu's start controls in two lanes (2026-11-28)
+
+The menu showed a Day button, a Shift button and a row of numbered pips with nothing saying how they relate. Four
+layouts went to the owner on one sheet (today, two lanes, one button with a switch, two tiles); two lanes is the
+recommendation and is built here as the default while the pick is open. **Pass line, written before the change.**
+The menu has two labelled lanes, Story and Rush hour. The Rush label says which shift is next and out of how many.
+The Rush button is as wide as the Day button and a different colour. The pips stay under it and still do what they
+did (replay a cleared shift, say what opens a locked one) but are smaller, so they read as progress. Nothing about
+what a button starts changes. The card fits 320 by 568 in English and Turkish without the Day button leaving the
+screen.
+
+**Checked through the page** at 390 by 844 in English and 320 by 568 in Turkish, at rank 1 (shift 1) and rank 5
+(shift 5, four cleared): the Rush label reads "Rush hour · shift 5 of 12"; the Day button is 199 px wide and the
+Rush button 199 to 228 px; at 320 by 568 the Day button sits at 131 to 182 px and the Restaurant button ends at 404
+px; the card is not wider than the screen; the ladder walk still starts a shift from the button and reads a locked pip's line (it does not replay from a pip).
+**Unchecked.** The owner has not picked; this is the recommended layout, not a decision. No outside cold read yet.

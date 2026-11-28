@@ -1140,6 +1140,7 @@ const rungLabel = i => { const R = sh.LADDER[i]; return `${NIGHT_ICON[R.night]} 
 const rungGoal = i => { const R = sh.LADDER[i], n = rungNeedNow(i); return `${R.mission && !(sh.rungWaived(rushSave.fails[i] ?? 0)) ? missionText(R.mission) + ' · ' : ''}${'★'.repeat(n)}`; };
 function nightMenu() {
   const at = rungAt(), open = sh.rungsOpen(save);
+  $('laneRush').textContent = at == null ? t('rush') : t('laneRush', { n: at + 1, m: sh.LADDER.length });
   $('rush').innerHTML = at == null ? `🔥 ${esc(t('shiftOpen'))} <small>${starRow(rushSave.stars?.[save.tier] ?? 0)}</small>` : `${esc(rungLabel(at))} <small>${esc(rungGoal(at))}</small>`;
   const pips = sh.LADDER.slice(0, Math.min(sh.LADDER.length, open + 1)).map((R, i) => (i >= open ? `<button class="pip lock" data-lock="${R.from}">🔒</button>` : `<button class="pip${i === at ? ' at' : ''}${i > rushSave.rung ? ' lock' : ''}" data-rung="${i}"${i > rushSave.rung ? ' disabled' : ''}><b>${i + 1}</b><i>${i < rushSave.rung || rushSave.rungs[i] ? starRow(rushSave.rungs[i] ?? 0) : NIGHT_ICON[R.night]}</i></button>`)).join('');
   $('nights').innerHTML = save.tutorial && rushSave.plays ? pips : '';
