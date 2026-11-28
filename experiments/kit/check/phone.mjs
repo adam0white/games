@@ -1563,7 +1563,7 @@ const GAMES = {
 
 // Every new page has its own save seed, controls and first-time help contract beside its registration.
 for (const [slug, g] of Object.entries({ ...pages, ...labPages })) {
-  const path = `/${slug}/${g.page ?? ''}${g.query ? `?${g.query}` : ''}`;
+  const path = `/${g.at ?? slug}/${g.page ?? ''}${g.query ? `?${g.query}` : ''}`;
   GAMES[slug] = page => savedPhone(page, { ...g, path });
   for (const hint of g.hints ?? (g.hint ? [g.hint] : [])) {
     const name = hint.name ? `hint ${slug} ${hint.name}` : `hint ${slug}`;
@@ -1621,7 +1621,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen'], duel: ['duel friend'], cinderhill: ['cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';
