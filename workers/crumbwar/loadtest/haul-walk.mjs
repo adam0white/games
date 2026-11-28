@@ -99,14 +99,25 @@ async function walk(browser, width, height, lang) {
             const lines = [...range.getClientRects()].filter(r => r.height);
             return lines.some(r => r.top > lines[0].bottom - 1);
           }).map(el => el.textContent);
+        const panel = rect('.allocation-panel');
+        const clippedForecast = [...document.querySelectorAll('#allocation-preview, #allocation-load')]
+          .filter(el => el.checkVisibility({ visibilityProperty: true }) && el.textContent)
+          .filter(el => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return [...range.getClientRects()].some(r =>
+              r.left < panel.left - 1 || r.right > panel.right + 1 ||
+              r.top < panel.top - 1 || r.bottom > panel.bottom + 1);
+          }).map(el => el.textContent);
         return { width: document.documentElement.scrollWidth, top: rect('header').top,
-          bottom: rect('.command-region').bottom, board: rect('.arena').height, wraps };
+          bottom: rect('.command-region').bottom, board: rect('.arena').height, wraps, clippedForecast };
       });
       assert.ok(bounds.width <= width + 1, 'no horizontal scroll at frame ' + n);
       assert.ok(Math.abs(bounds.top) < 2 && Math.abs(bounds.bottom - height) <= 12,
         'header and controls reach the viewport edges at frame ' + n);
       assert.ok(bounds.board > height * .4, 'the board gets the available height at frame ' + n);
       assert.deepEqual(bounds.wraps, [], 'score, action and recording labels fit on one line');
+      assert.deepEqual(bounds.clippedForecast, [], 'both forecasts fit inside the allocation panel');
       await page.screenshot({ path: join(dir, '0' + n + '.png') });
     };
     await page.goto(origin + '/crumbwar/haul/?labRunSource=agent&lang=' + lang);
@@ -137,7 +148,24 @@ async function walk(browser, width, height, lang) {
     assert.equal(first.mode, mode);
     assert.deepEqual(first.pull, [0, 0]);
     assert.ok(first.crews.flat().every(ant => ant.job === 'sugar'));
+    const load = page.locator('#allocation-load');
+    const preview = page.locator('#allocation-preview');
+    const eta = lang === 'en' ? /\d+\s*s\b/ : /\d+\s*sn\b/;
+    await load.filter({ hasText: lang === 'en' ? /empty|no grain/i : /boş/i }).waitFor();
+    const openingPreview = await preview.innerText();
+    assert.match(openingPreview, eta, 'one more ant has a rope ETA before any input');
+    assert.match(openingPreview, lang === 'en' ? /rope/i : /ipe/i, 'the forecast identifies the rope');
+    assert.ok(await page.locator('#allocation').evaluate(slider => {
+      const description = slider.getAttribute('aria-describedby')?.split(/\s+/)
+        .map(id => document.getElementById(id)) || [];
+      return ['allocation-preview', 'allocation-load'].every(id =>
+        description.some(el => el?.contains(document.getElementById(id))));
+    }), 'focusing the slider gives access to both forecasts');
     await shot(2);
+    await load.filter({ hasText: eta }).waitFor();
+    assert.match(await load.innerText(), lang === 'en' ? /grain|sugar/i : /şeker|tane/i,
+      'keeping the loaded ant on sugar shows its cargo and time to deliver');
+    await shot('2b');
     // The rival can bank the cracker within seconds, so record every helper text the page shows and check after the round.
     await page.evaluate(() => {
       window.__helpSeen = [];

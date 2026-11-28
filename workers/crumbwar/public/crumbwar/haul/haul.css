@@ -120,6 +120,24 @@ header a { color: var(--muted); text-decoration: none; }
 .rival-rail { position: absolute; bottom: 3px; inset-inline: 9px; pointer-events: none; }
 #rival-marker { position: absolute; left: 0; border-inline: 4px solid transparent; border-bottom: 6px solid var(--red); transform: translateX(-50%); bottom: 0; }
 #allocation-help { margin: 2px 0 0; color: var(--muted); font-size: 11px; line-height: 1.25; min-height: 1.25em; }
+#allocation-preview, #allocation-load {
+  margin: 0;
+  min-height: 1.35em;
+  font-size: 12px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+#allocation-preview { margin-top: 4px; color: var(--ink); font-weight: 700; }
+#allocation-preview:not(:empty)::before {
+  content: "";
+  display: inline-block;
+  width: .72em;
+  height: .72em;
+  margin-right: .4em;
+  border: 2px solid #fff3aa;
+  border-radius: 50%;
+}
+#allocation-load { padding-inline-start: 1.12em; color: var(--muted); }
 .spends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .spends button { min-height: 50px; padding: 5px; border: 1px solid #afc590; border-radius: 8px; background: #3b5032; color: var(--ink); }
 .spends button b, .spends button small { display: block; }

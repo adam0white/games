@@ -53,10 +53,12 @@
                 <span id="rival-allocation">Rival · Pull 0</span>
               </div>
               <div class="allocation-track">
-                <input id="allocation" type="range" min="0" max="20" value="0" step="1" aria-describedby="allocation-help" disabled />
+                <input id="allocation" type="range" min="0" max="20" value="0" step="1" aria-describedby="allocation-help allocation-preview allocation-load" disabled />
                 <div class="rival-rail" aria-hidden="true"><i id="rival-marker"></i></div>
               </div>
               <p id="allocation-help">Slide right to send pullers.</p>
+              <p id="allocation-preview"></p>
+              <p id="allocation-load"></p>
             </div>
             <div class="spends">
               <button id="rush" type="button" disabled><b id="rush-label">Sprint</b><small id="rush-detail"></small></button>

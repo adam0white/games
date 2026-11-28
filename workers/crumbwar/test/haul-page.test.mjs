@@ -18,14 +18,20 @@ function storage(initial = {}) {
 async function page(t, { off = false, late = false } = {}) {
   let releaseKit, animationFrame;
   const fills = [], faces = [], labels = [], labelPositions = [], ants = [];
-  let lastRect;
+  const rings = [], loads = [], nests = [];
+  let lastRect, lastCircle;
   const drawing = new Proxy({
     translate(x, y) { this.origin = { x, y }; },
     rotate(angle) { this.heading = angle; },
     ellipse(x, y, rx) {
+      if (this.fillStyle === "#53694a" || this.fillStyle === "#925949")
+        nests.push({ x, y, radius: rx });
       // The abdomen ellipse spans 0.98 body units. Abdomen tip to head spans 1.78.
       if (this.fillStyle === "#473329") ants.push({ ...this.origin, angle: this.heading, length: rx / .49 * 1.78 });
     },
+    arc(x, y, radius) { lastCircle = { x, y, radius }; },
+    stroke() { if (this.strokeStyle === "#fff3aa") rings.push(lastCircle); },
+    fillRect(x, y, w, h) { if (this.fillStyle === "#5b4933") loads.push({ x, y, w, h }); },
     roundRect(x, y, w, h) { lastRect = { x, y, w, h }; },
     fillText(label, x, y) { labels.push(String(label)); labelPositions.push({ label, x, y }); },
     fill() {
@@ -294,11 +300,15 @@ async function page(t, { off = false, late = false } = {}) {
     sockets,
     received,
     releaseKit,
+    paintedRings: rings,
+    paintedLoads: loads,
+    paintedNests: nests,
     paintedFaces: faces,
     paintedLabels: labels,
     paintedAnts: ants,
     paintedLabelPositions: labelPositions,
     paint(time) {
+      rings.length = loads.length = nests.length = 0;
       fills.length = faces.length = labels.length = labelPositions.length = ants.length = 0;
       animationFrame(time);
       return [...fills];
@@ -457,7 +467,7 @@ test("a thumb drag samples the latest split and a spend needs banked sugar and a
   for (const ant of s.crews[1]) ant.phase = "back";
   frame(ws, s, 1);
   moveSlider(p, 1);
-  assert.match(p.doc.getElementById("allocation-help").textContent, /switching drops the grain/);
+  assert.match(p.doc.getElementById("allocation-help").textContent, /carrying sugar now · switching can drop the grain/);
   for (let i = 2; i <= 15; i++) moveSlider(p, i);
   moveSlider(p, 15, "change");
   assert.deepEqual(ws.sent, ['[1,"pull",1]']);
@@ -466,7 +476,7 @@ test("a thumb drag samples the latest split and a spend needs banked sugar and a
   frame(ws, s, 1);
   assert.equal(p.doc.getElementById("allocation").value, "15");
   assert.equal(p.doc.getElementById("rival-allocation").textContent, "Rival · Pull 4");
-  await new Promise(done => setTimeout(done, 270));
+  await new Promise(done => setTimeout(done, 325));
   assert.deepEqual(ws.sent, ['[1,"pull",1]', '[1,"pull",15]']);
   s.pull[1] = 15;
   s.banks[1] = SPENDS.rush.cost;
@@ -484,7 +494,7 @@ test("a thumb drag samples the latest split and a spend needs banked sugar and a
   assert.match(p.doc.getElementById("grip-label").textContent, /Asıl.*şeker/);
   moveSlider(p, 9);
   horn(ws, s);
-  await new Promise(done => setTimeout(done, 270));
+  await new Promise(done => setTimeout(done, 325));
   assert.equal(ws.sent.at(-1), '[1,"spend","rush"]', "a queued target cannot leave after the result");
 });
 
@@ -498,13 +508,13 @@ test("the slider forecasts the nearest inbound ant, includes Sprint expiry and c
   Object.assign(s.crews[0][0], { x: -0.9, job: "haul", phase: "approach" });
   Object.assign(s.crews[0][1], { x: -0.5, job: "haul", phase: "approach" });
   frame(ws, s, 1);
-  assert.equal(helper.textContent, "Next ant at rope in ~3s");
+  assert.equal(helper.textContent, "Already sent · rope in ~3s");
   s.effects[0].rush = s.tick + 2; // Two fast ticks, then ordinary walking.
   frame(ws, s, 1);
-  assert.equal(helper.textContent, "Next ant at rope in ~3s");
+  assert.equal(helper.textContent, "Already sent · rope in ~3s");
   s.effects[0].rush = s.tick + 80;
   frame(ws, s, 1);
-  assert.equal(helper.textContent, "Next ant at rope in ~2s");
+  assert.equal(helper.textContent, "Already sent · rope in ~2s");
   p.click("language");
   assert.match(helper.textContent, /~2 sn/);
   assert.match(p.doc.getElementById("grip-detail").textContent, /%35/);
@@ -514,6 +524,39 @@ test("the slider forecasts the nearest inbound ant, includes Sprint expiry and c
   s.cracker.owner = 1;
   frame(ws, s, 1);
   assert.equal(helper.textContent, "");
+});
+
+test("the +1 helper follows the thumb, prices the carried grain and clears when unavailable", async t => {
+  const p = await page(t);
+  const el = id => p.doc.getElementById(id);
+  p.click("play");
+  const ws = p.sockets[0], s = enter(p, ws);
+  s.tick = s.difficulty.sugarStart - 4;
+  Object.assign(s.crews[0][0], { x: -.918, phase: "back" });
+  frame(ws, s, 1);
+  assert.equal(el("allocation-preview").textContent, "Send ant 1 → rope in ~5s");
+  assert.equal(el("allocation-load").textContent, "Drops 1 grain · would score +3 in ~1s");
+  assert.equal(el("allocation-help").textContent, "Slide right to send pullers.");
+  p.click("language");
+  assert.match(el("allocation-preview").textContent, /^1\. karıncayı gönder/);
+  assert.match(el("allocation-load").textContent, /1 şeker düşer.*~1 sn.*\+3 puan/);
+  moveSlider(p, 1);
+  assert.equal(el("allocation-preview").textContent, "2. karınca · yeni emir bekleniyor");
+  assert.equal(el("allocation-load").textContent, "");
+  frame(ws, s, 1); // An earlier frame can arrive while the new order is in flight.
+  assert.equal(el("allocation-preview").textContent, "2. karınca · yeni emir bekleniyor");
+  s.pull[0] = 1;
+  frame(ws, s, 1);
+  assert.match(el("allocation-preview").textContent, /^2\. karıncayı gönder/);
+  assert.match(el("allocation-load").textContent, /eli boş/);
+  moveSlider(p, 20);
+  assert.equal(el("allocation-preview").textContent, "");
+  assert.equal(el("allocation-load").textContent, "");
+  moveSlider(p, 2);
+  s.cracker.owner = 0;
+  frame(ws, s, 1);
+  assert.equal(el("allocation-preview").textContent, "");
+  assert.equal(el("allocation-load").textContent, "");
 });
 
 test("the forecast labels the side that will bank after a temporary brace expires", async t => {
@@ -555,7 +598,7 @@ test("delayed kit allows unrecorded play after fallback and never arms the visit
   p.click("play");
   assert.equal(p.sockets.length, 0);
   assert.equal(p.received.length, 0);
-  await new Promise((resolve) => setTimeout(resolve, 1250));
+  await new Promise((resolve) => setTimeout(resolve, 1500));
   p.click("play");
   assert.equal(p.sockets.length, 1, "fallback opens an unrecorded match");
   const ws = p.sockets[0];
@@ -588,7 +631,7 @@ test("a replacement table starts a fresh visit even when the round number matche
   old.tick = 110;
   frame(first, old, 1);
   first.onclose({ code: 1006 });
-  await new Promise(resolve => setTimeout(resolve, 300));
+  await new Promise(resolve => setTimeout(resolve, 325));
   const other = p.sockets[1];
   other.receive({ kind: "welcome", room: "two", token: "private-two", seat: 0 });
   moveSlider(p, 17);
@@ -622,7 +665,7 @@ function key(p, code) {
 
 test("an armed reconnect excludes input made during an unarmed visit", async t => {
   const p = await page(t, { late: true });
-  await new Promise(resolve => setTimeout(resolve, 1250));
+  await new Promise(resolve => setTimeout(resolve, 1500));
   p.click("play");
   const ws = p.sockets[0];
   enter(p, ws);
@@ -698,11 +741,11 @@ test("Rematch waits for the result guard, a resumed frame and the server's vote 
   assert.deepEqual(ws.sent, [], "an order-area tap at the horn may not vote");
   await new Promise(resolve => setTimeout(resolve, 500));
   frame(ws, s, 1);
-  await new Promise(resolve => setTimeout(resolve, 320));
+  await new Promise(resolve => setTimeout(resolve, 500));
   ws.onclose({ code: 1006 });
   p.click("rematch");
   assert.equal(p.doc.getElementById("rematch-status").textContent, "");
-  await new Promise(resolve => setTimeout(resolve, 300));
+  await new Promise(resolve => setTimeout(resolve, 325));
   const next = p.sockets[1];
   next.receive({ kind: "welcome", room: "table", token: "token", seat: 0 });
   assert.equal(p.doc.getElementById("rematch").disabled, true);
@@ -725,7 +768,7 @@ test("a vote clicked while reconnecting never shows a waiting acknowledgement", 
   ws.onclose({ code: 1006 });
   p.click("rematch");
   assert.equal(p.doc.getElementById("rematch-status").textContent, "");
-  await new Promise(resolve => setTimeout(resolve, 300));
+  await new Promise(resolve => setTimeout(resolve, 325));
   p.sockets[1].onclose({ code: 4003 });
 });
 
@@ -786,13 +829,13 @@ test("a tab returning from hidden waits for a fresh frame even if recording turn
   assert.equal(run.data.start.tick, 52);
 });
 
-test("preview, orders, tug and result keep the same ant scale and track the food", async t => {
+test("the overview keeps the full routes and grip counts legible, then centers the winning nest", async t => {
   const p = await page(t);
   const field = p.doc.getElementById("field");
   field.getBoundingClientRect = () => ({ width: 294, height: 190 });
   p.paint(0);
   const size = p.paintedFaces[0].w;
-  assert.ok(size >= 294 * .45, "preview uses the tug close-up");
+  assert.ok(size >= 74 && size < 110, "the preview leaves room for both trips and the two numbered rope ends");
   assert.equal(p.paintedAnts.length, 40);
   const assertAntSize = () => assert.ok(p.paintedAnts.every(a => a.length >= 16));
   assertAntSize();
@@ -804,10 +847,13 @@ test("preview, orders, tug and result keep the same ant scale and track the food
   frame(ws, s, 1);
   p.paint(50);
   assert.equal(p.paintedFaces[0].w, size);
-  assert.deepEqual(p.paintedLabels.filter(l => l.includes("Sugar")), ["Sugar 20 ›", "‹ Sugar 20"]);
-  assert.equal(p.paintedAnts.length, 42, "two off-screen colonies each have a visible ant on their chip");
-  assert.ok(p.paintedLabels.some(l => l.includes("Sugar")));
+  assert.deepEqual(p.paintedLabels.filter(l => l === "Sugar"), ["Sugar", "Sugar"]);
+  const nestX = label => p.paintedLabelPositions.find(l => l.label === label).x;
+  assert.ok(nestX("Your nest") < 147 && nestX("Rival nest") > 147, "seat one also sees home on the left");
+  assert.equal(p.paintedAnts.length, 40);
+  assert.ok(p.paintedAnts.every(a => a.x > 8 && a.x < 286 && a.y > 8 && a.y < 182));
   assertAntSize();
+  s.pull = [9, 17];
   s.grips = [9, 17];
   for (const side of [0, 1])
     for (const ant of s.crews[side].slice(0, s.grips[side]))
@@ -824,7 +870,7 @@ test("preview, orders, tug and result keep the same ant scale and track the food
   for (const ant of grippers) {
     const nose = ant.length / 1.78 * .94;
     const dx = Math.abs(ant.x + nose * Math.cos(ant.angle) - 147) - (cw / 2 - radius);
-    const dy = Math.abs(ant.y + nose * Math.sin(ant.angle) - (190 * .47 - ch * .07)) - (ch * .43 - radius);
+    const dy = Math.abs(ant.y + nose * Math.sin(ant.angle) - (190 * .36 - ch * .07)) - (ch * .43 - radius);
     const distance = Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - radius;
     assert.ok(Math.abs(distance) < .1);
   }
@@ -834,9 +880,8 @@ test("preview, orders, tug and result keep the same ant scale and track the food
   s.banks = [CRACKER_VALUE, 10];
   frame(ws, s, 1);
   for (let time = 550; time <= 1550; time += 50) p.paint(time);
-  const sugarChips = p.paintedLabelPositions.filter(l => l.label.includes("Sugar"));
-  assert.equal(sugarChips.length, 2);
-  assert.ok(Math.abs(sugarChips[1].y - sugarChips[0].y) >= 21, "live targets at the same edge keep separate chips");
+  assert.equal(p.paintedRings.length, 0, "banking the cracker ends the allocation decision");
+  assert.equal(p.paintedFaces[0].origin.x, nestX("Rival nest"), "the banked cracker rests at the rival nest");
   s.result = { winner: 0 };
   s.tick = s.difficulty.roundTicks;
   s.decisive = { seat: 0, tick: 5, crew: 1, kind: "sugar", value: 10 };
@@ -844,10 +889,60 @@ test("preview, orders, tug and result keep the same ant scale and track the food
   p.paint(1600);
   assert.ok(p.paintedFaces[0].w >= size * .7, "the banked cracker retains its toasted face at the nest");
   assert.equal(p.paintedFaces[0].origin.x, 147, "camera centers the winning nest");
-  assert.equal(p.paintedLabels.length, 0, "the result clears off-screen targets");
+  assert.equal(p.paintedLabels.length, 0, "the result clears route labels");
   assertAntSize();
   assert.equal(p.doc.getElementById("status").textContent, "FINAL");
   assert.equal(p.doc.getElementById("end-detail").textContent, `Rival banked the cracker for ${CRACKER_VALUE}.`);
+});
+
+test("390px phone field shows both complete sugar trips, the moving tug and the marked carrier", async t => {
+  const p = await page(t);
+  const width = 372, height = 500; // 390px viewport less the page padding and arena border.
+  p.doc.getElementById("field").getBoundingClientRect = () => ({ width, height });
+  p.click("play");
+  const ws = p.sockets[0];
+  ws.receive({ kind: "welcome", room: "one", token: "token", seat: 0 });
+  let time = 0;
+  for (const [round, layout] of ["short-sugar", "short-haul"].entries()) {
+    const s = createHaul(1, { layout, round: round + 1 });
+    for (const phase of ["out", "back"]) {
+      s.tick += 50;
+      s.cracker.x = phase === "back" ? -.98 : .98;
+      for (const side of [0, 1]) {
+        for (const ant of s.crews[side])
+          Object.assign(ant, phase === "back" ? s.sugar[side] : { x: side * 2 - 1, y: 0 }, { phase });
+      }
+      frame(ws, s, round + 1);
+      for (let f = 0; f < 15; f++) p.paint(time += 50);
+      const inside = (x, y, pad) => x >= pad && x <= width - pad && y >= pad && y <= height - pad;
+      assert.equal(p.paintedNests.length, 2);
+      assert.ok(p.paintedNests.every(n => inside(n.x, n.y, n.radius)));
+      assert.ok(p.paintedFaces[0].w >= 94, "the cracker spans both numbered eyelets");
+      assert.ok(inside(p.paintedFaces[0].origin.x, p.paintedFaces[0].origin.y, p.paintedFaces[0].w / 2 + 17));
+      assert.equal(p.paintedAnts.length, 40);
+      assert.ok(p.paintedAnts.every(a => inside(a.x, a.y, a.length / 2 + 2)), "all bodies fit even at a route endpoint");
+      assert.equal(p.paintedLoads.length, phase === "back" ? 40 : 0);
+      assert.equal(p.paintedRings.length, 1);
+      const [ring] = p.paintedRings;
+      const marked = p.paintedAnts.at(-1);
+      assert.ok(inside(ring.x, ring.y, ring.radius + 2));
+      assert.equal(ring.x, marked.x);
+      assert.equal(ring.y, marked.y);
+      assert.ok(ring.x < width / 2, "the marker follows our own forager");
+      if (phase === "back") {
+        const load = p.paintedLoads.at(-1);
+        assert.ok(Math.hypot(load.x + load.w / 2 - ring.x, load.y + load.h / 2 - ring.y) < ring.radius);
+        for (let target = 0; target < 20; target++) {
+          s.pull[0] = target;
+          frame(ws, s, round + 1);
+          p.paint(time += 50);
+          const [candidate] = p.paintedRings;
+          const label = p.paintedLabelPositions.find(l => l.label === "Sugar" && l.x < width / 2);
+          assert.ok(candidate.y + candidate.radius + 2 < label.y - 12, "even the outer runner clears the sugar label");
+        }
+      }
+    }
+  }
 });
 
 test("cloth defaults off, locks with the vote, and reports preference and the actual series separately", async t => {
