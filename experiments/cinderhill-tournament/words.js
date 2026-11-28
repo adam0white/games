@@ -1,6 +1,6 @@
 // Every player-facing string, English and Turkish (kit/i18n.js). The Turkish was written by an AI and has not been
 // read by a native speaker.
-import { words } from '../../kit/i18n.js';
+import { words } from '../kit/i18n.js';
 
 export const W = words({
   en: {

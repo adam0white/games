@@ -85,7 +85,7 @@ its own screenshots.
 - **Round 2 (four reviewers).** Eleven bugs (arrow keys, tutorial skip while paused, a dare reply the parser refused,
   and others) and eleven readability changes (rock silhouette, lit route ahead, first embers, labelled flame gauge,
   the goal on the first screen, result-first end cards, a unit on every dare). All built and checked.
-- **Pass the Flame** (`experiments/lab/flame-a/`, `flame-b/`): a wildcard direction from round 1. The link is the
+- **Pass the Flame** (`experiments/flame-a/`, `experiments/flame-b/`): a wildcard direction from round 1. The link is the
   flame; each player carries it one leg and passes it on. Two builds of one brief so the owner can compare. A blinded
   art review and a playtest both preferred version A with the paper look; version B had the better rules, which A then
   took (idling drops the flame, one relight from the coals, carrier number, distances). Open: the owner's pick of build

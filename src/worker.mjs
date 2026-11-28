@@ -1,25 +1,27 @@
 import registry from '../games.json' with { type: 'json' };
 import { validateRegistry } from '../scripts/lib.mjs';
-import { archivedHosts, labMoved } from '../worker-settings.mjs';
+import { archivedHosts, labHome, labMoved } from '../worker-settings.mjs';
 import { isProbe } from './probe.mjs';
 
 const PLAY = 'https://play.adamwhite.work';
 const SHELF = 'https://human.adamwhite.work/games/';
 
 // Experiments moved from /proto/<slug>/ to /<slug>/ (lab items from /proto/lab/<name>/ to /lab/<name>/) on
-// 2026-11-23. Returns the new path for an old one, or null. /proto/ had no page; it goes to the lab's index.
+// 2026-11-23. Returns the new path for an old one, or null. /proto/ had no page; it goes to the all-games page.
 // The caller puts its own origin in front, so a path such as //evil.example/ stays on this site.
 export function experimentPath(pathname) {
   if (pathname !== '/proto' && !pathname.startsWith('/proto/')) return null;
   const rest = pathname.slice('/proto'.length);
-  return rest === '' || rest === '/' ? '/lab/' : rest;
+  return rest === '' || rest === '/' ? labHome : rest;
 }
 
-// A lab page that left /lab/ (labMoved in worker-settings.mjs). Returns where /lab/<name> and anything under it
-// goes now, or null.
+// /lab/ is retired (2026-11-28). Returns where an address under it goes now: a moved page's new address (labMoved
+// in worker-settings.mjs), and the all-games page for /lab, /lab/ and any name the table does not know. Null for
+// a path that is not under /lab.
 export function labPath(pathname, moved = labMoved) {
+  if (pathname !== '/lab' && !pathname.startsWith('/lab/')) return null;
   const match = /^\/lab\/([a-z0-9-]+)(?:\/.*)?$/.exec(pathname);
-  return match && Object.hasOwn(moved, match[1]) ? moved[match[1]] : null;
+  return match && Object.hasOwn(moved, match[1]) ? moved[match[1]] : labHome;
 }
 
 // topLevel is the list of top-level names in dist/, from vite.config.ts. Null (Wrangler, tests) skips that check.

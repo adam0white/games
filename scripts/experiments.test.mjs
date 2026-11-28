@@ -16,8 +16,8 @@ function checkout(t, pages) {
 }
 
 test('experiments in both prototypes/ and experiments/ are all built at the top level', t => {
-  const dir = checkout(t, ['prototypes/lantern/index.html', 'prototypes/lab/index.html', 'prototypes/lab/ant-nest/index.html', 'experiments/kit/index.html', 'prototypes/NOTES.md']);
-  assert.deepEqual(planExperiments(dir, registry), [{ slug: 'lab', from: 'prototypes/lab' }, { slug: 'lantern', from: 'prototypes/lantern' }, { slug: 'kit', from: 'experiments/kit' }]);
+  const dir = checkout(t, ['prototypes/lantern/index.html', 'prototypes/small/index.html', 'prototypes/small/ring/index.html', 'experiments/kit/index.html', 'prototypes/NOTES.md']);
+  assert.deepEqual(planExperiments(dir, registry), [{ slug: 'lantern', from: 'prototypes/lantern' }, { slug: 'small', from: 'prototypes/small' }, { slug: 'kit', from: 'experiments/kit' }]);
   assert.deepEqual(planExperiments(checkout(t, ['experiments/lantern/index.html']), registry), [{ slug: 'lantern', from: 'experiments/lantern' }], 'experiments/ alone');
   assert.deepEqual(planExperiments(checkout(t, []), registry), [], 'neither');
 });

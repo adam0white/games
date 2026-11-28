@@ -24,7 +24,7 @@ check('round trip', () => {
   for (const f of samples) {
     assert.ok(valid(f), 'sample is valid');
     assert.deepEqual(decode(encode(f)), f);
-    const url = linkFor(f, 'http://localhost:8931/lab/flame-b/?lang=tr&labRunSource=agent#x');
+    const url = linkFor(f, 'http://localhost:8931/flame-b/?lang=tr&labRunSource=agent#x');
     assert.ok(!url.includes('lang=') && !url.includes('labRunSource') && !url.includes('#'), 'only origin and path travel');
     assert.deepEqual(readLink(url), f);
     assert.ok(encode(f).includes('~'), 'every link made here is signed');

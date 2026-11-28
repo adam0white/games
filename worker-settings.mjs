@@ -14,10 +14,10 @@ export const observability = {
   issues: { enabled: true },
 };
 export const assets = { notFoundHandling: 'none', runWorkerFirst: true };
-// Top-level paths on play.adamwhite.work that are not games or experiments: /proto/ redirects old experiment
-// links (src/worker.mjs), /notes/ and /lab-api/ are other Workers' routes (workers/*/wrangler.jsonc), and
+// Top-level paths on play.adamwhite.work that are not games or experiments: /proto/ and /lab/ redirect old
+// experiment links (src/worker.mjs), /notes/ and /lab-api/ are other Workers' routes (workers/*/wrangler.jsonc), and
 // /cdn-cgi/ is Cloudflare's. An experiment or game slug may not take one; scripts/experiments.mjs checks.
-export const reservedPaths = ['proto', 'notes', 'lab-api', 'cdn-cgi', 'crumbwar'];
+export const reservedPaths = ['proto', 'lab', 'notes', 'lab-api', 'cdn-cgi', 'crumbwar'];
 // Legacy per-game origins that still route to this Worker. scripts/check-redirects.mjs verifies this list
 // against games.json before every build and deploy.
 export const legacyRoutes = [
@@ -29,17 +29,25 @@ export const legacyRoutes = [
 // keeps its host for a while. validateRegistry keeps it apart from games.json legacy origins.
 export const archivedHosts = [];
 export const archivedRoutes = archivedHosts.map(host => `${host}/*`);
-// Lab pages that left /lab/ (experiments/lab/NOTES.md, archive/README.md): the name under /lab/ and where its
+// /lab/ was retired on 2026-11-28: its index is /all/ now (labHome) and nothing is served under it.
+export const labHome = '/all/';
+// Lab pages that left /lab/ (experiments/all/NOTES.md, archive/README.md): the name under /lab/ and where its
 // old address goes. src/worker.mjs answers /lab/<name> and anything under it with a 302 that keeps the query, so
 // an entry can be changed or removed later. A page folded into a game points at that game; an archived page
 // points at the game it came from. scripts/redirects.test.mjs fails when a name here is still a folder in
 // experiments/lab/. One thread edits this list; a builder asks for an entry.
 export const labMoved = {
-  // Rejected small pages with no parent game go to the lab index.
-  'pisti': '/lab/',
-  'night-lamp-keeper': '/lab/',
-  'night-kite': '/lab/',
-  'night-loaves': '/lab/',
+  // The last four lab pages got their own addresses on 2026-11-28, when /lab/ was retired. Shared flame links keep
+  // their query and fragment.
+  'flame-a': '/flame-a/',
+  'flame-b': '/flame-b/',
+  'cinderhill-battle': '/cinderhill-battle/',
+  'cinderhill-tournament': '/cinderhill-tournament/',
+  // Rejected small pages with no parent game go to the all-games page.
+  'pisti': '/all/',
+  'night-lamp-keeper': '/all/',
+  'night-kite': '/all/',
+  'night-loaves': '/all/',
   'hub-a': '/small/',
   'hub-b': '/small/',
   'hub-c': '/small/',
