@@ -283,9 +283,9 @@ export function act(s, e, id, won = false) {
 
 // The target: coins for one, two and three stars at each rank, set from `node measure.mjs lines 60` at the default pace
 // (NOTES.md): one star is 0.88 of a new cook's lower quarter, three stars a sharp cook's average, two a little past half way.
-export const TARGETS = [[155, 220, 275], [200, 315, 410], [190, 390, 550], [260, 530, 750], [310, 665, 955], [425, 985, 1440], [470, 1095, 1605], [470, 1175, 1750], [490, 1270, 1905], [530, 1360, 2035], [610, 1545, 2310]];
+export const TARGETS = [[145, 205, 255], [200, 325, 425], [185, 395, 565], [260, 530, 750], [310, 680, 980], [385, 975, 1455], [410, 1065, 1605], [475, 1260, 1905], [530, 1430, 2170], [560, 1540, 2340], [635, 1670, 2520]];
 export const NIGHT_TARGETS = {
-  lunch: [null, [185, 355, 495], [175, 360, 515], [205, 465, 680], [295, 620, 890], [465, 995, 1430], [465, 1080, 1580], [530, 1215, 1775], [560, 1270, 1850], [620, 1425, 2085], [720, 1625, 2365]],
+  lunch: [null, [185, 350, 485], [170, 365, 520], [210, 470, 685], [300, 645, 930], [420, 990, 1455], [495, 1115, 1625], [530, 1275, 1880], [590, 1405, 2070], [630, 1605, 2400], [665, 1775, 2680]],
 };
 export const targets = (save, night = 'rush') => { const t = Math.min(TARGETS.length - 1, save.tier); return NIGHT_TARGETS[night]?.[t] ?? TARGETS[t]; };
 // Rush coins are bigger than a day's. The save gets this share, so a Rush pays about what the same minutes of days pay.

@@ -235,6 +235,8 @@ button.small { min-width: 0; font-size: 15px; }
 @media (prefers-reduced-motion: reduce) { #rail .chip.hot { animation: none; background: #ffd0d0; border-color: #d8262c; } } #rail .chip.ready { background: #d9ffd9; }
 #rail .top { display: flex; align-items: center; gap: 2px; width: 100%; justify-content: space-between; } #rail .top img { width: 28px; height: 28px; } #rail .top b { font-size: 13px; display: inline-flex; align-items: center; gap: 1px; } #rail .top .coin { width: 10px; height: 10px; }
 #rail .need { display: flex; flex-wrap: nowrap; justify-content: center; gap: 1px; min-height: 28px; align-items: center; } #rail .need img { width: 27px; height: 27px; opacity: .62; filter: grayscale(.45); } #rail .need.many img { width: 21px; height: 21px; } #rail .need.lots { flex-wrap: wrap; } #rail .need.lots img { width: 24px; height: 24px; } #rail .need img.got { opacity: 1; filter: none; background: var(--c); border-radius: 50%; }
+/* A short phone: smaller ingredients, one row always, so the tickets leave four fifths of the fall in view. */
+@media (max-height: 620px) { #rail .need { min-height: 22px; } #rail .need img { width: 22px; height: 22px; } #rail .need.many img { width: 20px; height: 20px; } #rail .need.lots { flex-wrap: nowrap; } #rail .need.lots img { width: 16px; height: 16px; } }
 #rail .pat { width: 94%; height: 7px; border: 2px solid var(--ink); border-radius: 6px; overflow: hidden; background: #fff; } #rail .pat i { display: block; height: 100%; transform-origin: left; background: #6fd36f; }
 #rush small { color: #e89a00; }
 #rushRow { gap: 8px; flex-wrap: nowrap; }

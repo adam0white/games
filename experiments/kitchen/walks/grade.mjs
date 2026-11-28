@@ -41,6 +41,6 @@ async function dayAt(T, pace) {
 }
 res.r0 = await dayAt(0, 'lively'); res.r6 = await dayAt(6, 'lively'); res.r6calm = await dayAt(6, 'calm'); res.r6wild = await dayAt(6, 'wild');
 await page.evaluate(() => localStorage.setItem('kitchen-pace', 'lively')); await page.reload(); await page.waitForFunction(() => window.kitchenState?.()?.screen === 'menu', null, { timeout: 60000 });
-await begin(21); res.rush = { grade: +(await st()).grade.toFixed(3) }; await shot('rush-r6');
+await begin(21); { const s = await st(); res.rush = { grade: +s.grade.toFixed(3), x: s.rushX }; } await shot('rush-r6');
 console.log(JSON.stringify(res, null, 1)); console.log('errors', errs);
 await browser.close(); server.close();

@@ -18,7 +18,7 @@ const nightArg = args.find(a => a.startsWith('--night=')), NIGHT = nightArg ? ni
 export const COOKS = { new: { react: 0.45, skill: 0.6, q: 0.74, slow: 1.45, fight: 0.6 }, good: { react: 0.25, skill: 0.9, q: 0.93, slow: 1, fight: 0.85 },
   // sharp: set so the two Rush shifts a person played at the second rank (427 and 400 coins, pace 1) fall in or just above its middle half
   sharp: { react: 0.18, skill: 0.97, q: 0.97, slow: 0.75, fight: 0.9 } };
-export const PACE = 1.5;   // the fall speed of a Rush at the default Pace setting (main.js paceFor)
+export const PACE = 'lively';   // a Rush at the default Pace setting: playShift turns a pace name into that save's multiplier (sim.js rushOf)
 export const OVERHEAD = 0.5; // seconds a dish costs besides its cooking steps. Checked against the page: ten dishes timed in a browser came within 1.2 s of cookSecs.
 
 export function saveAt(tier, tables = null) {
@@ -99,7 +99,8 @@ function missionPlans() {
   return { any, BUILT };
 }
 export function playShift({ save, seed, cook, who = 'greedy', use = null, random = false, once = false, trig = {}, off = {}, night = 'rush', mission = null, speed = 1, gear = [] }) {
-  const s = sh.newShift({ save, seed, off, night, mission, speed, gear }), c = s.sky;
+  let ease = 1; if (typeof speed === 'string') { ease = sim.paceOf(speed).x; speed = sim.rushOf(speed, sim.gradeOf(save, speed)).catch; }
+  const s = sh.newShift({ save, seed, off, night, mission, speed, ease, gear }), c = s.sky;
   const r = sim.rng(seed * 31 + 7), seen = []; let busy = 0, job = null, x = who === 'park' ? 0.8 : 0, step = 0, focus = null, think = 0, acted = false;
   const uses = use == null ? [] : [].concat(use);
   for (let i = 0; i < 60 * 600 && !s.over; i++) {
@@ -261,10 +262,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const least = (t, id) => Math.max(1, ...sim.TIERS.slice(0, t + 1).map(T => T.needs?.[id] ?? 0));
     const rows = [];
     for (const pace of (process.env.PACE_ID ? [process.env.PACE_ID] : ['lively'])) for (const t of [0, 1, 2, 3, 4, 6, 8, 10]) for (const mode of ['day', 'rush']) {
-      const save = { ...saveAt(t), dayAtTier: 3 }, D = sim.gradeOf(save, pace), P = sim.paceOf(pace)[mode];
+      const save = { ...saveAt(t), dayAtTier: 3 }, D = sim.gradeOf(save, pace), P = mode === 'rush' ? sim.rushOf(pace, D) : sim.paceOf(pace).day;
       const fall = sim.fallSpeed(D, sim.twistFor(t)) * P.catch, band = sim.fryBand(least(t, 'stove'), D), win = (band[1] - band[0]) / sim.fryRate(D, P.cook) * 1000;
       const mb = sim.microBand(least(t, 'micro'), D), dial = (mb[1] - mb[0]) / sim.microSpeed(D, P.cook) * 1000;
-      rows.push({ pace, rank: t, mode, D: +D.toFixed(2), fall_s: +(sim.TUNE.start / fall).toFixed(2), gap_s: +(mode === 'rush' ? sim.forkEvery(D) : sim.fallEvery(D) / P.catch).toFixed(2), fry_ms: Math.round(win), hit60: +(2 * phi(win / 2 / 60) - 1).toFixed(2), hit100: +(2 * phi(win / 2 / 100) - 1).toFixed(2), hit150: +(2 * phi(win / 2 / 150) - 1).toFixed(2), dial_ms: Math.round(dial), knife_edge: +sim.knifeReach(least(t, 'knife'), D).toFixed(3), strike_ms: Math.round(210 * sim.knifeSlow(D)), tray_ms: Math.round(1000 / sim.trayEase(D)) });
+      rows.push({ pace, rank: t, mode, D: +D.toFixed(2), x: +P.catch.toFixed(2), fall_s: +(sim.TUNE.start / fall).toFixed(2), gap_s: +(mode === 'rush' ? sim.forkEvery(D) : sim.fallEvery(D) / P.catch).toFixed(2), fry_ms: Math.round(win), hit60: +(2 * phi(win / 2 / 60) - 1).toFixed(2), hit100: +(2 * phi(win / 2 / 100) - 1).toFixed(2), hit150: +(2 * phi(win / 2 / 150) - 1).toFixed(2), dial_ms: Math.round(dial), knife_edge: +sim.knifeReach(least(t, 'knife'), D).toFixed(3), strike_ms: Math.round(210 * sim.knifeSlow(D)), tray_ms: Math.round(1000 / sim.trayEase(D)) });
     }
     console.table(rows);
   } else if (question === 'targets') {

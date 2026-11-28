@@ -187,15 +187,20 @@ export const TUNE = {
 export const hardness = save => save.tier * 1.6 + Math.min(1.6, (save.dayAtTier ?? 0) * 0.4) + 0.02 * Math.max(0, (save.day ?? 1) - 1);
 // The difficulty gradient (the owner, 2026-11-28): easy at the start, comfortably hard soon, harder for good.
 // One input, hardness. D is where a save sits on the gradient; every scalar below starts easy and nears a limit it
-// never reaches. Rank and days move D. A Rush, and the Wild pace, multiply rates (things a second) on top of it.
+// never reaches. Rank and days move D. A Rush, and the Wild pace, multiply rates (things a second) on top of it; a Rush's
+// multiplier is on the gradient too (rushOf).
 // Pace: x scales progress (Calm climbs half as fast); catch multiplies fall speed and arrivals; cook multiplies
 // the pan's heat and the dial.
 export const PACES = {
-  calm: { x: 0.5, day: { catch: 1, cook: 1 }, rush: { catch: 1.25, cook: 1.1 } },
-  lively: { x: 1, day: { catch: 1, cook: 1 }, rush: { catch: 1.5, cook: 1.2 } },
-  wild: { x: 1, day: { catch: 1.25, cook: 1.1 }, rush: { catch: 1.85, cook: 1.35 } },
+  calm: { x: 0.5, day: { catch: 1, cook: 1 }, rush: { catch: [1.15, 1.35], cook: [1.05, 1.15] } },
+  lively: { x: 1, day: { catch: 1, cook: 1 }, rush: { catch: [1.3, 1.7], cook: [1.1, 1.3] } },
+  wild: { x: 1, day: { catch: 1.25, cook: 1.1 }, rush: { catch: [1.5, 1.85], cook: [1.2, 1.36] } },
 };
 export const paceOf = id => PACES[id] ?? PACES.lively;
+// A Rush's multiplier is itself on the gradient (the owner, 2026-11-28). Each pace gives [start, limit]: mild for a new
+// cook, about half way by rank 1 (Lively: 1.5 for the catch, 1.2 for the cook, the old fixed figures), nearing the limit.
+// Wild's limits are what the floors allow: food still takes 0.55 s to cross the sky, the fry window stays over 140 ms.
+export const rushOf = (id, D) => { const p = paceOf(id).rush; return { catch: toward(p.catch[0], p.catch[1], D, 2), cook: toward(p.cook[0], p.cook[1], D, 2) }; };
 export const gradeOf = (save, pace = 'lively', extra = 0) => !save.tutorial ? 0 : grade((hardness(save) + extra) * paceOf(pace).x, TUNE.half);
 export const fallSpeed = (D, twist = null) => toward(TUNE.fall.start, TUNE.fall.limit + (twist?.fall ?? 0), D);
 export const forkEvery = D => toward(1.0, 0.7, D);           // a Rush's sky: seconds between forks
