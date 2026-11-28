@@ -13,10 +13,14 @@ export function assign(rooms, prefix, cap, exclude, now, proto, reservation) {
   let best = null, bestLoad = -1;
   for (const [name, r] of rooms) {
     clearReservations(r, now);
-    if (now - r.at > STALE && !r.pending.length) { rooms.delete(name); continue; }
+    if (now - r.at > STALE) {
+      // Keep in-flight reservations until they finish, but stop assigning the stale room.
+      if (!r.pending.length) rooms.delete(name);
+      continue;
+    }
     const load = r.people + r.pending.length;
-    // The fullest room with space wins: full rooms feel alive and need the fewest bots.
-    if (load < cap && load > bestLoad && !exclude.includes(name) && (proto === undefined || (r.proto ?? LEGACY_PROTO) === proto)) { best = name; bestLoad = load; }
+    // Reserve space for reconnects. Prefer the room with the most people playing or joining.
+    if (load + (r.heldSeats ?? 0) < cap && load > bestLoad && !exclude.includes(name) && (proto === undefined || (r.proto ?? LEGACY_PROTO) === proto)) { best = name; bestLoad = load; }
   }
   if (!best) {
     let n = 0;

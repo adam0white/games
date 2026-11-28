@@ -33,8 +33,8 @@ function harness(t) {
     constructor(body, init) { if (init?.status === 101) return { status: 101 }; super(body, init); }
   };
   t.after(() => { globalThis.Response = response; if (pair === undefined) delete globalThis.WebSocketPair; else globalThis.WebSocketPair = pair; });
-  async function join(ip) {
-    const res = await worker.fetch(new Request('https://game.test/crumbwar/play',
+  async function join(ip, query = '') {
+    const res = await worker.fetch(new Request('https://game.test/crumbwar/play' + query,
       { headers: { Upgrade: 'websocket', Origin: 'https://game.test', 'CF-Connecting-IP': ip } }), env, ctx);
     await Promise.all(tasks.splice(0));
     return res.status;
@@ -99,6 +99,30 @@ test('a late assignment survives the previous headcount going stale', async () =
   assert.equal(assign(rooms, 'enam', 2, ['enam-1'], 50_000, PROTO, 'after-timeout'), 'enam-0');
 });
 
+test('fresh reservations cannot keep a stale room eligible', async () => {
+  const { assign } = await import('../src/assign.mjs');
+  const rooms = new Map([['enam-0', { people: 1, at: 0, pending: [], proto: PROTO }]]);
+  assert.equal(assign(rooms, 'enam', 58, [], 44_999, PROTO, 'in-flight'), 'enam-0');
+  assert.equal(assign(rooms, 'enam', 58, [], 45_001, PROTO, 'next'), 'enam-1');
+  assert.equal(rooms.get('enam-0').pending[0].id, 'in-flight');
+});
+
+for (const resume of [false, true]) {
+  test(`a thrown ${resume ? 'resume' : 'assigned join'} RPC tries another room and preserves unrelated reservations`, async t => {
+    const { directory, rooms, join } = harness(t);
+    assert.equal(directory.assign('enam', 58, [], PROTO, 'unrelated'), 'enam-0');
+    let failures = 0;
+    rooms.set('enam-0', { async fetch() { failures++; throw new Error('room offline'); } });
+    const errors = t.mock.method(console, 'error', () => {});
+    const query = resume ? '?room=enam-0&resume=0123456789abcdef' : '';
+    assert.equal(await join('next', query), 101);
+    assert.equal(failures, 1);
+    assert.equal(errors.mock.callCount(), 1);
+    assert.equal(rooms.get('enam-1').people(), 1);
+    assert.deepEqual(directory.rooms.get('enam-0').pending.map(p => p.id), ['unrelated']);
+  });
+}
+
 test('directory status expires abandoned reservations without another join', t => {
   const { directory } = harness(t);
   t.mock.method(Date, 'now', () => 1_000_000);
@@ -106,4 +130,21 @@ test('directory status expires abandoned reservations without another join', t =
   assert.equal(directory.list()[0].pending, 1);
   Date.now.mock.mockImplementation(() => 1_005_000);
   assert.equal(directory.list()[0].pending, 0);
+});
+
+test('a room reserves disconnected seats while reporting only connected people', t => {
+  const { directory } = harness(t);
+  directory.report('enam-0', 0, PROTO, null, null, 2);
+  assert.equal(directory.assign('enam', 2, [], PROTO, 'newcomer'), 'enam-1');
+  assert.equal(directory.list().find(r => r.name === 'enam-0').people, 0);
+  assert.equal(directory.peak.peakPeople, 0);
+  directory.report('enam-0', 0, PROTO);
+  assert.ok(!directory.rooms.has('enam-0'), 'empty room disappears when the held seats expire');
+});
+
+test('new arrivals prefer a room with playing people over a room with more held seats', t => {
+  const { directory } = harness(t);
+  directory.report('enam-0', 0, PROTO, null, null, 2);
+  directory.report('enam-1', 1, PROTO);
+  assert.equal(directory.assign('enam', 58, [], PROTO, 'newcomer'), 'enam-1');
 });

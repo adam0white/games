@@ -102,6 +102,8 @@ export function snapshot(w, me, view, ackSeq) {
   out.v.setUint16(delAt, removed, true);
   if (w.rules.name !== 'classic') out.u8(w.rules.id).u16(Math.round(me.mass * 4)).u8(me.rank).u8(me.bestRank);
   if (w.rules.name === 'rush') out.u8(me.goal).u16(me.goalProgress).u8(Math.max(0,me.boostUntil-tick)).u8(Math.max(0,me.shieldUntil-tick)).u8(me.participation);
+  // Ticks until movement stops during play, or until the new spawn during a break.
+  if (w.rules.name !== 'classic') out.u16((w.breakUntil || w.roundEnd) - tick);
   return out.done();
 }
 
@@ -109,11 +111,11 @@ export function event(type, a, b, c) { return out.u8(P.EVENT).u8(type).u8(a).u8(
 export function pong(nonce) { return out.u8(P.PONG).u16(nonce).done(); }
 
 // One message a second. `top` is the five best ants in the room; each client gets its own "you" bit and rank.
-export function scores(w, ranked, me, people) {
+export function scores(w, ranked, me, people, bots = ranked.filter(a => a.bot).length) {
   const inBreak = w.breakUntil > 0, left = Math.max(0, ((inBreak ? w.breakUntil : w.roundEnd) - w.tick) / C.TICK_HZ | 0);
   out.u8(P.SCORES);
   for (const s of w.colonyScore) out.u16(Math.min(65535, s));
-  out.u16(left | (inBreak ? 0x8000 : 0)).u8(Math.min(255, people)).u8(Math.min(255, w.count));
+  out.u16(left | (inBreak ? 0x8000 : 0)).u8(Math.min(255, people)).u8(w.count).u8(bots);
   const n = Math.min(5, ranked.length);
   out.u8(n);
   for (let i = 0; i < n; i++) { const a = ranked[i]; out.u8(a.nameA).u8(a.nameB).u8(a.colony | (a.bot ? 4 : 0) | (a === me ? 8 : 0)).u16(Math.min(65535, a.score)); }

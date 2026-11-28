@@ -92,6 +92,25 @@ test('reconnect pings acknowledge only the new socket', async t => {
   assert.equal(r.u32(), 0, 'no new snapshot yet');
 });
 
+test('the page retries the first lag kick and returns to Play on repeated lag', async t => {
+  const { sockets, timers, doc, welcome } = await page(t);
+  sockets[0].onclose({ code: 4004 });
+  timers.get(400)();
+  timers.clear();
+  welcome();
+  sockets[1].onclose({ code: 4006 });
+  assert.equal(timers.has(400), false);
+  assert.equal(doc.getElementById('play').disabled, false);
+  assert.equal(doc.getElementById('card').hidden, false);
+});
+
+test('the HUD counts connected people and bots separately from disconnected ants', async t => {
+  const { doc, sockets: [ws], w, ant } = await page(t);
+  const absent = addAnt(w, 1, false, 1, 1), bot = addAnt(w, 2, true, 2, 2);
+  ws.receive(net.scores(w, [ant, absent, bot], ant, 1, 1));
+  assert.match(doc.getElementById('net').textContent, /^1 human · 1 bots ·/);
+});
+
 test('Feast banner names the departed winner even when the current top row says you', async t => {
   const { doc, sockets: [ws], w, ant } = await page(t, 'feast');
   const champion = addAnt(w, 0, false, 0, 0);

@@ -173,3 +173,94 @@ test('a Feast resume retains progress chewing the same cake', async t => {
   room.tick();
   assert.equal(again.ant.chew, progress + 1);
 });
+
+test('two lag evictions within the resume window end the session', async t => {
+  const room = mockRoom(t), first = await join(room);
+  function missPings() {
+    for (let i = 0; i < 9 * TICK_HZ; i++) t.mock.timers.tick(1000 / TICK_HZ);
+  }
+  missPings();
+  assert.equal(first.ws.closed, 4004);
+  const retry = await resume(room, first);
+  room.webSocketClose(retry.ws, 1006, '');
+  const again = await resume(room, retry);
+  missPings();
+  assert.equal(again.ws.closed, 4006);
+  const gone = await room.fetch(new Request('https://room/?explicit=1&resume=' + first.token));
+  assert.equal(gone.status, 410);
+});
+
+test('an ant disconnected during combat can be bitten and resumes with that death', async t => {
+  const room = mockRoom(t), target = await join(room), attacker = await join(room);
+  Object.assign(target.ant, { hp: 1, protectUntil: 0, x: 1220, y: 1200, heading: Math.PI, move: true, sprint: true });
+  Object.assign(attacker.ant, { protectUntil: 0, x: 1200, y: 1200, heading: 0 });
+  room.webSocketClose(target.ws, 1006, '');
+  room.tick();
+  assert.equal(attacker.ant.kills, 1);
+  assert.equal(attacker.ant.hp, 5, 'the disconnected ant cannot bite back');
+  const again = await resume(room, target);
+  assert.equal(again.ant.alive, false);
+  assert.equal(again.ant.deaths, 1);
+  assert.equal(again.ant.x, 1220);
+});
+
+test('a full room reserves a disconnected seat for the original player until expiry', async t => {
+  const room = mockRoom(t);
+  room.cap = 2;
+  const first = await join(room);
+  await join(room);
+  room.webSocketClose(first.ws, 1006, '');
+  const newcomer = await room.fetch(new Request('https://room/?ip=new'));
+  assert.equal(newcomer.status, 409);
+  const again = await resume(room, first);
+  assert.equal(room.people(), room.cap);
+  assert.equal(again.token, first.token);
+  room.webSocketClose(again.ws, 1006, '');
+  t.mock.timers.setTime(Date.now() + 30_000);
+  assert.notEqual((await join(room)).token, first.token);
+});
+
+test('a disconnected Rush carrier leaves the crumb and cannot hold or score the hill', async t => {
+  const room = mockRoom(t, 'rush'), carrier = await join(room), rival = await join(room);
+  Object.assign(carrier.ant, { x: 1600, y: 1600, carry: 1, goal: 1 });
+  Object.assign(rival.ant, { x: 1690, y: 1600 });
+  room.webSocketClose(carrier.ws, 1006, '');
+  room.world.tick = room.world.rules.hillEvery * TICK_HZ - 1;
+  room.tick();
+  assert.equal(room.world.colonyScore[rival.ant.colony], 2, 'only the rival holds the hill');
+  assert.equal(carrier.ant.goalProgress, 0);
+  rival.ant.colony = carrier.ant.colony;
+  room.world.tick += room.world.rules.hillEvery * TICK_HZ - 1;
+  room.tick();
+  const again = await resume(room, carrier);
+  assert.equal(again.ant.score, 0, 'only the connected hill holder earns personal points');
+  assert.equal(again.ant.carry, 0);
+  assert.equal(room.world.fkind[0], 1, 'the dropped crumb remains available');
+});
+
+test('a disconnected Feast ant can be eaten and cannot eat food or smaller ants', async t => {
+  const room = mockRoom(t, 'feast'), large = await join(room), small = await join(room);
+  Object.assign(large.ant, { x: 600, y: 600, mass: 40, protectUntil: 0 });
+  Object.assign(small.ant, { x: 620, y: 600, mass: 10, protectUntil: 0 });
+  const crumb = addFood(room.world, 590, 600, 1);
+  room.webSocketClose(large.ws, 1006, '');
+  room.tick();
+  assert.equal(small.ant.alive, true);
+  assert.equal(room.world.fkind[crumb], 1);
+  small.ant.mass = 100;
+  room.tick();
+  assert.equal((await resume(room, large)).ant.alive, false);
+});
+
+test('new admissions count held seats against the per-address limit', async t => {
+  const room = mockRoom(t), seats = [];
+  for (let i = 0; i < 4; i++) {
+    const c = await join(room, 'ip=home');
+    seats.push(c);
+    room.webSocketClose(c.ws, 1006, '');
+  }
+  const extra = await room.fetch(new Request('https://room/?ip=home'));
+  assert.equal(extra.status, 429);
+  assert.equal((await join(room, 'ip=home&explicit=1&resume=' + seats[0].token)).token, seats[0].token);
+  assert.ok(await join(room, 'ip=visitor'));
+});

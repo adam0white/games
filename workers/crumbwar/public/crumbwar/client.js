@@ -102,8 +102,8 @@ function connect() {
     if (s !== ws) return;
     ws = null; playing = false;
     if (e.code === UPDATE_CODE) return updated();
-    // 4001: the replacement socket already resumed. 4003: idle too long.
-    if (e.code !== 4001 && e.code !== 4003 && me && retries < 4) { say(t('reconnecting'), 60000); setTimeout(connect, 400 * 2 ** retries++); return; }
+    // A replacement socket, idle eviction, or repeated lag ends automatic retries.
+    if (![4001, 4003, C.REPEATED_LAG_CODE].includes(e.code) && me && retries < 4) { say(t('reconnecting'), 60000); setTimeout(connect, 400 * 2 ** retries++); return; }
     record.end(e.code === 4003 ? 'idle' : 'lost-connection');
     me = null; session = null; $('hud').hidden = true; $('card').hidden = false; $('play').disabled = false;
     if (e.code === 4003) setStatus('away'); else if (e.code === 1006 || !e.code) setStatus('unreachable'); else setStatus('disconnected', { code: e.code });
@@ -160,9 +160,9 @@ function receive(r) {
     // A promotion is announced once per climb: shrinking back under a threshold and growing over it again is not news.
     if (feast && snap && s.rank > peakRank && s.alive) { say(t(s.rank === 5 ? 'promotedQueen' : 'promoted', { rank: rankName(s.rank) }), 3000, 'good'); effect('ring', { r1: 190, color: '#a6e38b', dur: 1000, width: 7 }); effect('ring', { r1: 120, color: '#fff', dur: 700, width: 3 }); }
     if (feast && s.alive) peakRank = Math.max(peakRank, s.rank ?? 0);
-    record.snap(s, snap); pred.onSnap(s); snap = s; lastTick = s.tick;
+    record.snap(s, snap); const restart = pred.onSnap(s); snap = s; lastTick = s.tick;
     if (joined) $('self').hidden = false;
-    if (joined || s.frozen) { prevX = pred.me.x; prevY = pred.me.y; joined = false; } // first snapshot: no blend from a stale position
+    if (joined || s.frozen || restart) { prevX = pred.me.x; prevY = pred.me.y; joined = false; } // A new spawn has no previous position to blend from.
     // Where server time is, in this page's clock. The fastest arrivals are the truest, so lean toward them.
     const est = s.tick * TICK_MS - now;
     offset = offset === null ? est : est > offset ? est : offset * 0.98 + est * 0.02;
@@ -227,7 +227,7 @@ function hud() {
     $('summary').textContent = t('rushWin', { colony: colonyOf(order[0][1]), a: order[0][0], b: order[1][0] }) + (me && order[0][1] === me.colony ? ' · ' + t('yourColony') : '') +
       '\n' + t('rushYou', { delivered: s.delivered ?? 0, kills: s.kills ?? 0, deaths: s.deaths ?? 0 }) + award('awardDeliveries', awards[0]) + award('awardBiter', awards[1]);
   }
-  $('net').textContent = t(s.people === 1 ? 'netOne' : 'netOther', { n: s.people, bots: s.ants - s.people, ms: Math.round(rtt), kbps: number(kbps, 1) }) + (agent ? ' · agent' : '');
+  $('net').textContent = t(s.people === 1 ? 'netOne' : 'netOther', { n: s.people, bots: s.bots, ms: Math.round(rtt), kbps: number(kbps, 1) }) + (agent ? ' · agent' : '');
 }
 setInterval(() => {
   kbps = bytesIn / 2000; bytesIn = 0;

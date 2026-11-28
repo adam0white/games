@@ -39,17 +39,19 @@ export class Directory extends DurableObject {
   }
   // name '' carries only counts (the Worker's refusals); an `lt-` name carries only counts (load test rooms are
   // never offered). `proto` and `counts` are optional, so a room from before this change still reports.
-  report(name, people, proto, counts, reservation) {
+  report(name, people, proto, counts, reservation, heldSeats = 0) {
     const now = Date.now();
     if (name && !name.startsWith('lt-')) {
       // An empty room of another protocol stays listed (with no people) until it goes stale, so its name is not
       // handed out again while the old code may still be running there.
       const r = this.rooms.get(name);
       if (r) clearReservations(r, now, reservation);
-      if (people <= 0 && !r?.pending.length && (proto === undefined || proto === PROTO)) this.rooms.delete(name);
+      if (people <= 0 && !heldSeats && !r?.pending.length && (proto === undefined || proto === PROTO)) this.rooms.delete(name);
       else {
-        if (r) { r.people = Math.max(0, people); r.at = now; } else this.rooms.set(name, { people: Math.max(0, people), at: now, pending: [] });
-        if (proto !== undefined) this.rooms.get(name).proto = proto;
+        const room = r ?? { pending: [] };
+        room.people = Math.max(0, people); room.heldSeats = heldSeats; room.at = now;
+        if (proto !== undefined) room.proto = proto;
+        this.rooms.set(name, room);
       }
       // Peak people: the sum over this region's rooms that reported in the last 45 s, at the moment of a report.
       const hour = hourOf(now);
