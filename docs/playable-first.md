@@ -39,10 +39,12 @@ choice is necessary and it is not enough.
 - The practical facts, found in the repo before step 1: where play records are read, the game's test and phone-check
   commands, the screen sizes it supports, how a change reaches the live page (AGENTS.md and
   `experiments/kit/README.md` hold these for this repo).
-- Standing approval to merge and deploy the game's own folder.
+- Standing approval to merge and deploy the game's own folder. Without it the loop runs as far as an open pull
+  request, and each report says what is waiting on a merge.
 - The owner's target in the owner's words. If you only have adjectives ("ambitious", "more fun"), go to step 1. If the
   owner does not answer and there is no recorded play, write your own target rows, mark each "provisional, builder's",
-  and carry on; replace them when the owner or a record speaks.
+  and carry on; replace them when the owner or a record speaks. If there are records and no words, write the rows from
+  what the records show and mark them the same way.
 - One thread that owns the game, named in the launch prompt. If an earlier thread worked on the game, it writes a
   handoff note into the game's repository and stops before the new thread builds.
 - Reviewers on at least two other model families, each with its own lens (see Reviews).
@@ -53,16 +55,17 @@ choice is necessary and it is not enough.
 
 ## The loop
 
-**1. Get the target as things the player does.** Ship the smallest playable build that shows your reading of the
-brief, even a rough one, and ask what is missing. Write the answer down verbatim. Turn each word into a row: what the
+**1. Get the target as things the player does.** If a playable build exists, that is the build to ask about; read
+its records (step 2) first. If none exists, ship the smallest playable build that shows your reading of the brief,
+even a rough one. Ask what is missing. Write the answer down verbatim. Turn each word into a row: what the
 player decides, what the game must do for that decision to matter, what the current build does. That table is the
 first section of the design and the rubric for every later review. Treat a reviewed spec as background, never as the
 ceiling.
 
 **2. Read the actual play.** Before designing, read the owner's and any outside records: short exits, long sessions,
 a loss, a win, which options were used and which never. Say what happened before saying why. Design from those
-facts, not from the feature list. Write an anonymised digest that reviewers and a blind designer can be given; keep
-the records themselves private.
+facts, not from the feature list. Write an anonymised digest that reviewers and a blind designer can be given (no names, no times of day, players as
+letters); keep the records and the digest out of the repository.
 
 **3. Write the design in an hour, then ask what to build first.** Send it to reviewers on different models with the
 owner's words and one instruction: do not recommend cutting scope; say which choices are fake and what must be proven
@@ -73,11 +76,12 @@ announced it.
 
 **4. Build one complete situation.** An opening action, feedback, a choice with a cost, pressure, and an outcome the
 player can lose. Name two plans that should each win somewhere. If the game has an opponent, the opponent issues the
-same inputs a player can. If it has none, write a scripted player with adjustable skill, or a solver, that drives the
-same inputs. Keep the old build reachable. Send the owner the link and one specific question as soon as the situation
+same inputs a player can. If it has none, or its enemy is not a peer (waves, a raid, a clock), write a scripted player with adjustable
+skill, or a solver, that drives the same inputs, and treat the enemy as pressure to be measured. Keep the old build reachable. Send the owner the link and one specific question as soon as the situation
 can be judged.
 
-**5. Slice.** Each slice adds to the weakest row of the target table and nothing else. For each slice:
+**5. Slice.** Each slice adds to the weakest row of the target table and nothing else; the wildcard below is the one
+exception. A round is the slices between two stop-adding passes (step 7), usually three or four. For each slice:
 
 - write the pass line in the notes before the trial: only lines that could fail, in numbers, pixels and screen sizes
   by name (here: 320 by 568, 390 by 844, 768 by 1024 and 1280 by 720 unless the game says otherwise). A ten-minute
@@ -92,8 +96,8 @@ can be judged.
 - build and run the game's tests;
 - look at one screenshot of anything new on screen yourself before any outside read;
 - measure (step 6);
-- when the pull request opens, start the reviews (see Reviews): one adversarial code review, and one read by someone
-  who has not seen your intent;
+- when the pull request opens, start the reviews (see Reviews): one adversarial code review, and, if a screen changed,
+  one cold read by someone who has not seen your intent;
 - for anything that depends on the screen's shape, stage every common size, and each size arriving from the other
   shape (a turned phone, a resized window). A switch with two edges is checked against both edges;
 - for anything that opens over live play (a sheet, a menu, a mini-game), run the edges through the real client at the
@@ -107,7 +111,7 @@ can be judged.
 - write the numbers, the decision and anything dropped to the notes file;
 - post one short status line that says what no person has played.
 
-At least one slice in each round is a wildcard: an idea from a reviewer, a neighbouring game or the builder that
+One slice in each round is a wildcard: an idea from a reviewer, a neighbouring game or the builder that
 nobody asked for. It gets a pass line like any other, and ships as a setting or a trial page so it can be read in
 the records and removed cleanly.
 
@@ -150,8 +154,9 @@ park it in the notes with the condition that reopens it. Then give the whole jou
 outside readers at one phone size and one wide size, and a set of shots of one sitting to an outside art director
 (see Reviews); fix what they report in order of how many readers hit it, first screens first.
 
-**8. Taste choices are settings.** Ask the owner only for structure choices, as two to four options with a
-recommendation, and keep building on the recommendation. Read the owner's preference among settings from the records
+**8. Taste choices are settings.** A question about what the owner felt while playing is always allowed, one at a
+time. A decision goes to the owner only when it is a structure choice, as two to four options with a
+recommendation; keep building on the recommendation. Read the owner's preference among settings from the records
 (`scripts/lab-mine.mjs` prints the Settings table) before asking.
 
 **9. Cold first play, alongside the build.** Capture the real first screen, first input, a refused input, first
@@ -163,7 +168,7 @@ date, and fix the oldest ones in the next stop-adding pass, rechecking on the sa
 
 **10. A person plays, early and often.** Agents cannot pass this gate. State the human gate in numbers before asking
 (Cinderhill's: four of five fresh phone players finish the first chapter without help, each giving at least five
-orders, and finishing by waiting does not count). Until a person has played, every report says so.
+orders, and finishing by waiting does not count). The owner decides whether the gate is met. Until a person has played, every report says so.
 
 Work nobody has played is a guess, however well measured. So order the work to shorten the wait for a person:
 
@@ -176,8 +181,9 @@ Work nobody has played is a guess, however well measured. So order the work to s
 
 ## Roles: a coordinator and a builder
 
-One session can do everything. When the strongest model coordinates and another model builds in a sandbox, split the
-work by what each side can run:
+One session can do everything. When the strongest model coordinates and another model builds in a sandbox, the
+coordinator's thread owns the game and its outcome, and the builder owns the design and the code. Split the work by
+what each side can run:
 
 | The coordinator | The builder |
 |---|---|
@@ -206,14 +212,17 @@ Rules that each cost a round trip to learn:
 - **One process at a time on anything that cannot be shared** (an engine's project folder, a deploy). Fixes to an
   open pull request can run in a second clone while the next slice is built in the first.
 - **Let the builder go past the brief.** Say so in the brief. Record what it added unasked.
-
-Typical times from the third run: a build round ten to twenty-five minutes, a review two to six, the owner's note to
-a live rebuild about fifty.
+- **Pin everything to a build.** Each review, measurement and link sent to a person names the commit or the build
+  version it was made on. The game shows its version on screen and in its play records.
+- **The way back is a revert.** If the live check after a deploy fails, revert the merge and deploy that; do not fix
+  forward on the live page.
 
 ## Reviews
 
 Give each reviewer one lens, and no two the same. Keep reviewers blind by leaving things out, not by asking them to
-ignore things. Give each a role, an exact word limit, numbered questions, "no praise", and "only read files".
+ignore things. Give each a role, an exact word limit, numbered questions, "no praise", and, for a reviewer that reads a
+repository, "only read files". If a model you planned on is unavailable, give its lens to another and say so in
+the report; do not wait for it.
 
 | Lens | Sees | When |
 |---|---|---|
@@ -226,7 +235,8 @@ ignore things. Give each a role, an exact word limit, numbered questions, "no pr
 | Look (art director) | Shots of one sitting, no context | Step 7 |
 | Wildcard | A contact sheet and the target table | Once a round |
 
-Two lenses reporting the same fault independently puts it at the top of the next slice. Check each finding against
+Two lenses reporting the same fault independently puts it at the top of the next slice (the stop rule about
+reviewers repeating themselves applies only after a fix has been tried). Check each finding against
 the code or the build before acting on it. Do not commit raw reviewer output; record what was found and what changed.
 
 For an outside read of a screenshot: copy the files to neutral names, shuffle them, send one image in each request
@@ -261,7 +271,7 @@ Prompts that worked:
   remove it and record the numbers and the diff's location (step 6 names the one exception).
 - Three failed trials on one question parks it until a person's game can be read. Asking a different question about
   the same thing (why did the retunes fail?) is a new question; moving the same number again is not.
-- When reviewers repeat themselves on one row, move to the next weakest row.
+- When reviewers repeat themselves on one row after a fix has been tried, move to the next weakest row.
 - When a bot result and a person disagree, check they played the same situation, then believe the person.
 - A claim that later measures false is corrected in the notes and in the message where it was made.
 
@@ -293,11 +303,11 @@ Fill the brackets and hand this to the thread that will own the game.
 
 If you coordinate another builder, each brief to it has this shape:
 
-> You are the one builder that owns **[game]**. A coordinator handles git, pull requests, deploys and every check
+> You are the one builder for **[game]**. A coordinator handles git, pull requests, deploys and every check
 > your sandbox cannot run. Do not commit. **[Owner's words, verbatim.]** Read first: **[files]**. Hard limits:
 > **[forbidden paths; contracts such as storage keys, wire format, languages]**. This run: **[scope, numbered]**. You
 > may go past this brief where it serves the owner's words; say what you added. Report in under **[N]** words: what
-> you built, numbers, test results, for each claim whether you ran it in-process or inferred it, the exact commands
+> you built, numbers, test results, for each claim whether you ran it in-process, ran it in the real runtime or inferred it, the exact commands
 > the coordinator must run, one owner question with options and your recommendation, and what you would do next.
 
 ## Follow-ups this process asks for

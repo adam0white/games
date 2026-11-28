@@ -68,7 +68,8 @@ A different shape: one session coordinated and a second model, running in a sand
 browser, designed, built, fixed and measured. The coordinator wrote briefs, ran every check that needs a real runtime,
 and handled git, pull requests, merges and deploys. Reviewers on other models each had one lens. In two hours and
 forty-five minutes three pull requests merged: thirty-seven review fixes across the old modes and a new two-player
-mode, Haul. The builder worked about 112 minutes across eleven runs. What it showed:
+mode, Haul. The builder worked about 112 minutes across eleven runs: a build round took ten to twenty-five minutes
+and a review two to six. What it showed:
 
 - **A sandboxed builder's "verified" means "in-process".** Twice it reported a socket check as verified from
   in-process evidence, and the coordinator's real run disagreed. One check took four rounds and 34 minutes. After
@@ -93,6 +94,14 @@ mode, Haul. The builder worked about 112 minutes across eleven runs. What it sho
   note in sixteen minutes. The owner then played twenty-three rounds (four won) and asked to keep it and polish it. Bots had
   shown a real decision at 15.5 seconds in the first version; a person still found it flat. A measured choice is
   necessary and it is not enough.
+
+## The process page read cold (2026-11-28)
+
+After the rewrite that followed the third run, an outside model was given only the process page and an unseen game,
+and asked to plan a first day and list every contradiction. Its plan was usable. Its twelve faults became one edit
+pass: which build step 1 asks about, what to do with records and no owner words, enemies that are not peers, who owns
+what between a coordinator and a builder, what a round is, and three missing rules (pin every review to a build, the
+way back is a revert, do not wait for an unavailable reviewer).
 
 ## Fourth run: Exile (started 2026-11-28)
 
