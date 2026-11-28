@@ -1,5 +1,17 @@
 # Crumbwar · Haul
 
+## One more ant · protocol 7
+
+The slider shows two arrivals. “Already sent” times the first ant due from the current order. “Send ant 7” times the extra ant the next slider step would assign. Its ring follows the same body on the field. The line below says whether the ant switches empty-handed, drops a grain, or delivers it before its turn in the queue. For a dropped grain, it shows when that grain would have scored and its value at delivery, including the triple-sugar window. Times use the match clock and assume both players keep their other orders and purchases fixed.
+
+The simulation assigns a fixed prefix of each crew to the rope. At a target of six, the candidate is always ant seven. The stability test follows the same candidate across 35 public frames spanning 8.5 seconds while the nearest runner changes. A slider move selects the new candidate immediately. Its timing appears when the room confirms the order.
+
+Protocol 7 carries both forecasts for each seat. At seed 205, round 8, tick 70, replay from the rounded field coordinates predicted a dropped grain. The actual ant switched empty-handed. At seed 110, round 1, tick 360, rounding predicted the cracker would bank first. The actual ant attached 24 ticks later. The room now projects from its full-precision positions before encoding the frame. These cases and the 77-tick sugar delivery at seed 46 are in `test/haul-forecast.test.mjs`.
+
+The live camera fits both nests and both sugar piles. Dotted paths show the routes. Returning ants carry outlined grains. In the 372-pixel-wide field used for the 390 × 844 phone fixture, the cracker spans 97 pixels and the grip counts use 13-pixel type. The paint test checks all 20 candidate slots and keeps the sugar labels clear of the ring. The browser walk adds a frame of the first laden return before any input.
+
+In-process verification passed 272 Crumbwar tests, all 50 balance checks (including 480 pinned Rival outcomes), and all 17 transport workloads. The coordinator owns the browser walk, socket checks and deployment. No person has played this version.
+
 ## Whole points and Practice · protocol 6
 
 One banked grain earns one point, or three during the sugar bonus. Sprint costs 10 points, Brace costs 20, and the cracker scores 240. Both languages, the scoreboard, purchase events and final recording use those units. Every grain scores the moment it reaches the nest, so scores move one point at a time (owner request, 2026-11-28: scores that only moved in tens hid the per-grain rule). The rival still reads food from a coarse ledger that settles in loads of ten, as the whole game did before. Its orders matched the ten-grain simulator in all 720 compared matches (30 seeds, 2 layouts, rounds 1 and 8, 6 scripted plans), and every cracker owner matched, so the late-pull bait still works (seed 42: four more pullers at 38 s bank the cracker at tick 886, 336–111). What changed is sugar-only finishes: across those 720 matches, scripted plans won 80, tied 94 and lost 546 before; with per-grain scoring they win 33, tie 12 and lose 675. Most old ties and many old sugar wins came from up to nine unbanked grains being dropped at the horn.
@@ -35,7 +47,7 @@ The coordinator runs the browser walk and socket check against a fresh local Wor
 ```sh
 "$HOME/code/games/node_modules/.bin/wrangler" dev --config workers/crumbwar/wrangler.jsonc --local --port 8799 --var LOADTEST_KEY:local-review
 
-PLAYWRIGHT="$HOME/code/human-framework/node_modules" node workers/crumbwar/loadtest/haul-walk.mjs /tmp/crumbwar-haul-v6
+PLAYWRIGHT="$HOME/code/human-framework/node_modules" node workers/crumbwar/loadtest/haul-walk.mjs /tmp/crumbwar-haul-v7
 WS_DIR="$HOME/code/games/node_modules/.pnpm/ws@8.21.0" node workers/crumbwar/loadtest/review-sockets.mjs --packing
 ```
 

@@ -1,4 +1,3 @@
-import { stepHaul } from "./sim.js";
 import { HAUL_VERSION } from "./wire.js";
 import { connectHaul } from "./transport.js";
 import { pullForce } from "./decision.js";
@@ -17,10 +16,22 @@ const text = {
     shares: (sugar, pull) => `Sugar ${sugar} · Pull ${pull}`,
     rivalShare: pull => `Rival · Pull ${pull}`,
     slide: "Slide right to send pullers.", atRope: n => `${n} on the rope`,
-    arrival: s => `Next ant at rope in ~${s}s`, enRoute: "Walking to the rope", tooLate: "Next ant after the horn",
+    arrival: s => `Already sent · rope in ~${s}s`, enRoute: "Walking to the rope", tooLate: "Next ant after the horn",
     bankFirst: "Cracker home before next ant",
+    sendAnt: (n, s) => `Send ant ${n} → rope in ~${s}s`,
+    keepGrip: n => `Keep ant ${n} on the rope`,
+    sendLate: n => `Ant ${n} would miss the horn`,
+    sendAfterBank: n => `Cracker home before ant ${n} arrives`,
+    empty: "Walking to sugar empty-handed",
+    dropped: (s, p) => `Drops 1 grain · would score +${p} in ~${s}s`,
+    unbankable: "Carries 1 grain · too late to score",
+    keepHauling: "Cancels its return to sugar",
+    keeps: (s, p) => `Keeps 1 grain · +${p} in ~${s}s`,
+    thenDrops: (s, p) => `Next grain dropped (worth +${p} in ~${s}s)`,
+    keepsForaging: "Stays on sugar",
+    updatingAnt: n => `Ant ${n} · waiting for the new order`,
     rush: "Sprint", grip: "Brace", rushDetail: "Walk speed", gripDetail: "Pull strength",
-    dropping: n => `${n} carrying sugar · switching drops the grain`,
+    dropping: n => `${n} carrying sugar now · switching can drop the grain`,
     releasing: n => `${n} pulling · switching releases the rope`,
     opening: "Gathering sugar", countdown: "Rope opens in",
     collecting: "Collecting sugar", pulling: "Pulling home", rivalPulling: "Rival pulling",
@@ -65,10 +76,22 @@ const text = {
     shares: (sugar, pull) => `Şeker ${sugar} · Çekiş ${pull}`,
     rivalShare: pull => `Rakip · Çekiş ${pull}`,
     slide: "İpe göndermek için sağa kaydır.", atRope: n => `İpte ${n} karınca`,
-    arrival: s => `Sıradaki karınca ipe ~${s} sn içinde varır`, enRoute: "Karıncalar ipe gidiyor", tooLate: "Sıradaki karınca süreye yetişemez",
+    arrival: s => `Yoldaki karınca ipe ~${s} sn içinde varır`, enRoute: "Karıncalar ipe gidiyor", tooLate: "Sıradaki karınca süreye yetişemez",
     bankFirst: "Sıradaki karınca varmadan kraker yuvada",
+    sendAnt: (n, s) => `${n}. karıncayı gönder → ipe ~${s} sn`,
+    keepGrip: n => `${n}. karınca ipte kalsın`,
+    sendLate: n => `${n}. karınca süreye yetişemez`,
+    sendAfterBank: n => `${n}. karınca varmadan kraker yuvada`,
+    empty: "Şeker yolundan eli boş ayrılır",
+    dropped: (s, p) => `1 şeker düşer · kalsa ~${s} sn sonra +${p} puan`,
+    unbankable: "1 şeker taşıyor · puan için süre yetmez",
+    keepHauling: "Şekere dönüşü iptal olur",
+    keeps: (s, p) => `1 şeker yuvaya varır · ~${s} sn sonra +${p} puan`,
+    thenDrops: (s, p) => `Sonraki şeker düşer (~${s} sn sonra +${p} puan ederdi)`,
+    keepsForaging: "Şeker toplamaya devam eder",
+    updatingAnt: n => `${n}. karınca · yeni emir bekleniyor`,
     rush: "Koş", grip: "Asıl", rushDetail: "İpe gidiş hızı", gripDetail: "Çekiş gücü",
-    dropping: n => `${n} karınca şeker taşıyor · görev değişince şeker düşer`,
+    dropping: n => `${n} karınca şu an şeker taşıyor · görev değişince şeker düşebilir`,
     releasing: n => `${n} karınca çekiyor · görev değişince ipi bırakır`,
     opening: "Şeker toplanıyor", countdown: "Çekişe",
     collecting: "Şeker toplanıyor", pulling: "Yuvana doğru", rivalPulling: "Rakip çekiyor",
@@ -142,6 +165,7 @@ let connection = null,
   visualPoses = [[], []],
   lastFrameTime = null;
 let previousPull = 0, pulseStart = -Infinity, grooveFade = -Infinity;
+let previewAntIndex = null;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const t = () => text[lang];
 function translate() {
@@ -547,6 +571,7 @@ function sampleSlider() {
   showShare(stagedPull);
   const cost = switchCost(stagedPull);
   $("allocation-help").textContent = cost || (stagedPull ? t().enRoute : t().slide);
+  showPreview(stagedPull);
   const wait = lastSample + 250 - performance.now();
   if (wait <= 0) sendSample();
   else if (!sampleTimer) sampleTimer = setTimeout(sendSample, wait);
@@ -615,27 +640,43 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) endRecord("left");
   // A visible tab starts again on its next live frame.
 });
-// Read the next arrival from the public frame, assuming both sliders stay put.
-// Replaying movement includes queued ants, a moving cracker and Sprint expiry.
 function allocationHelp(target) {
   const w = t();
-  const cost = switchCost(target);
-  if (cost && target !== state.pull[seat]) return cost;
+  if (target !== state.pull[seat]) return switchCost(target) || w.enRoute;
   if (!target) return w.slide;
-  const team = state.crews[seat];
-  const inbound = [];
-  for (let i = 0; i < target; i++) if (team[i].phase !== "grip") inbound.push(i);
-  if (!inbound.length) return w.atRope(target);
-  const forecast = structuredClone(state);
-  forecast.pull[seat] = target;
-  forecast.assigned = forecast.crews.map(ants => ants.filter(a => a.job === "haul").length);
-  forecast.dust = [0, 0]; // The private deposit remainder does not affect movement.
-  while (forecast.tick < forecast.difficulty.roundTicks && forecast.cracker.owner === null) {
-    stepHaul(forecast);
-    if (inbound.some(i => forecast.crews[seat][i].phase === "grip"))
-      return w.arrival(Math.ceil((forecast.tick - state.tick) / HZ));
+  const arrival = state.sentAnt[seat];
+  if (arrival.ropeTicks === 0) return w.atRope(target);
+  if (arrival.ropeTicks !== null) return w.arrival(Math.ceil(arrival.ropeTicks / HZ));
+  return arrival.blockedBy === "bank" ? w.bankFirst : w.tooLate;
+}
+
+function showPreview(target) {
+  const available = target !== null && target < ANTS;
+  const pending = available && target !== state.pull[seat];
+  const next = available && !pending ? state.nextAnt[seat] : null;
+  previewAntIndex = pending ? target : next?.index ?? null;
+  const w = t();
+  let rope = "", load = "";
+  if (pending) rope = w.updatingAnt(target + 1);
+  else if (next) {
+    const n = next.index + 1;
+    if (next.ropeTicks === 0) rope = w.keepGrip(n);
+    else if (next.ropeTicks !== null) rope = w.sendAnt(n, Math.ceil(next.ropeTicks / HZ));
+    else rope = next.blockedBy === "bank" ? w.sendAfterBank(n) : w.sendLate(n);
+    if (next.load === "grain") load = next.deliveryTicks === null
+      ? w.unbankable : w.dropped(Math.ceil(next.deliveryTicks / HZ), next.points);
+    if (next.load === "empty") load = w.empty;
+    if (next.load === "hauling") load = w.keepHauling;
+    if (next.load === "none") load = w.keepsForaging;
+    if (next.keptGrain) {
+      const kept = next.keptGrain;
+      load = kept.deliveryTicks === null ? w.unbankable : w.keeps(Math.ceil(kept.deliveryTicks / HZ), kept.points);
+      if (next.load === "grain") load += " · " + (next.deliveryTicks === null ? w.unbankable
+        : w.thenDrops(Math.ceil(next.deliveryTicks / HZ), next.points));
+    }
   }
-  return forecast.cracker.owner !== null ? w.bankFirst : w.tooLate;
+  $("allocation-preview").textContent = rope;
+  $("allocation-load").textContent = load;
 }
 function update() {
   updateRematch();
@@ -662,6 +703,7 @@ function update() {
     $("rival-allocation").textContent = w.rivalShare(0);
     $("rival-marker").style.left = "0%";
     $("allocation-help").textContent = w.slide;
+    showPreview(null);
     $("callout").textContent = w.opening;
     $("instruction").textContent = "";
     $("your-score").textContent = $("their-score").textContent = "0";
@@ -687,6 +729,7 @@ function update() {
   $("rival-marker").style.left = `${100 * state.pull[1 - seat] / ANTS}%`;
   $("rival-allocation").textContent = w.rivalShare(state.pull[1 - seat]);
   $("allocation-help").textContent = live ? allocationHelp(target) : "";
+  showPreview(live ? target : null);
   const { unlockTick, sugarStart, sugarEnd } = state.difficulty;
   const secondsTo = tick => Math.ceil((tick - state.tick) / HZ);
   const bonus = sugarValue(state, sugarStart);
@@ -918,36 +961,13 @@ function sugarCube(x, y, size) {
   ctx.fillRect(x, y, size * .83, size * .72);
 }
 
-function edgeChip(w, h, x, y, side, isSugar, offscreenAnts, previous, tripProgress = 0) {
-  if (x >= 8 && x <= w - 8 && y >= 8 && y <= h - 8) return;
-  const own = side === seat;
-  const name = isSugar ? t().sugarFood : lang === "tr" ? "Yuva" : "Nest";
-  const arrow = x < 8 ? "‹" : x > w - 8 ? "›" : y < 8 ? "↑" : "↓";
-  const count = offscreenAnts ? name + " " + offscreenAnts : name;
-  const label = arrow === "‹" ? arrow + " " + count : count + " " + arrow;
+function fieldLabel(label, x, y, color) {
   ctx.font = "bold 11px system-ui";
-  const icon = offscreenAnts ? 24 : 0;
-  const width = ctx.measureText(label).width + 18 + icon;
-  const left = Math.min(w - width - 5, Math.max(5, x - width / 2));
-  const overlap = previous && left < previous.right + 3 && previous.left < left + width + 3;
-  const top = isSugar ? h - 26 - (overlap ? 24 : 0) : 5;
-  roundRect(left, top, width, 21, 9, own ? "#354530" : "#603d30");
   ctx.textAlign = "center";
-  ctx.fillStyle = "#fff3d9";
-  if (icon) {
-    ctx.beginPath();
-    ctx.arc(left + 14, top + 10.5, 9.5, 0, Math.PI * 2);
-    ctx.fillStyle = "#ddc59e";
-    ctx.fill();
-    ant(left + 14, top + 10, 9.5, own ? "#adc67a" : "#d78169", own ? -.3 : Math.PI + .3, 0, false);
-    ctx.fillStyle = "#fff3d9";
-  }
-  ctx.fillText(label, left + (width + icon) / 2, top + 14);
-  if (tripProgress > 0) {
-    ctx.fillStyle = "#f2d59d";
-    ctx.fillRect(left + 8, top + 17.5, (width - 16) * tripProgress, 2);
-  }
-  return { left, right: left + width };
+  const width = ctx.measureText(label).width + 12;
+  roundRect(x - width / 2, y - 10, width, 17, 6, color);
+  ctx.fillStyle = "#fff5dd";
+  ctx.fillText(label, x, y + 2);
 }
 
 // The preview shows a ten-ant pull and ten sugar runners on each side.
@@ -983,16 +1003,21 @@ function draw(now) {
   ctx.clearRect(0, 0, w, h);
   const s = state || preview;
   const target = s.cracker.x;
-  // A result belongs at the winner's nest, even when sugar beat the cracker.
-  const focus = s.result ? (s.result.winner ?? s.cracker.owner ?? seat) * 2 - 1 : target;
-  displayX += (focus - displayX) * (reducedMotion.matches || s.result || !state ? 1 : smoothing);
-  // The command and result sheets change the board height. Only the viewport sets zoom.
-  const maxScale = innerHeight <= 430 ? 246 : innerHeight <= 620 && w > innerHeight ? 370 : 464;
-  const scale = Math.max(246, Math.min(w * .47 / .53, maxScale));
+  displayX += (target - displayX) * (reducedMotion.matches || !state ? 1 : smoothing);
+  // Keep the entire race on the cloth. Reserve room beyond each nest for a
+  // cracker arriving at its lip, including the ants attached to its far rim.
+  const cw = Math.min(174, w * .26, h * .6), ch = cw * .66;
+  const size = Math.max(9.5, cw * .072);
+  const scale = Math.max(1, Math.min(420, (w - cw) / 2 - 2 * size - 5));
   const flip = seat === 1 ? -1 : 1;
-  const X = x => w / 2 + (x - displayX) * scale * flip;
-  const Y = y => h * .47 + y * scale;
-  const px = X(displayX), py = Y(0), cw = scale * .53, ch = cw * .66;
+  const focus = s.result ? (s.result.winner ?? s.cracker.owner ?? seat) * 2 - 1 : 0;
+  const X = x => w / 2 + (x - focus) * scale * flip;
+  // Use portrait height for the sugar routes. Both layouts use the same
+  // projection, so the short trip remains visibly shorter.
+  const labelClearance = size * 5 + 14; // Outermost runner, its ring and the label above its baseline.
+  const depth = Math.min(scale * 2.4, h * .74, h >= 160 ? (h * .64 - labelClearance - 9) / .63 : h);
+  const Y = y => h * .36 + y * depth;
+  const px = X(displayX), py = Y(0);
   const desired = (s.cracker.dir || 0) * flip * .085;
   tilt += (desired - tilt) * (reducedMotion.matches ? 1 : smoothing);
   // Woven gingham: narrow threads, translucent broad stripes and low afternoon light.
@@ -1115,8 +1140,23 @@ function draw(now) {
     }
     ctx.restore();
   }
+  // Name the two ends of the sugar trip on the board where the ants walk.
+  // A rotated phone has only a thin strip of field above the controls.
+  if (!s.result && h >= 160) {
+    for (const side of [0, 1]) {
+      const own = side === seat;
+      const home = lang === "tr" ? (own ? "Yuvan" : "Rakibin yuvası") : (own ? "Your nest" : "Rival nest");
+      const color = own ? "#354530" : "#603d30";
+      const sugar = s.sugar[side];
+      const margin = Math.max(ch * .54 + size * 2, size * 4.5);
+      fieldLabel(home, X(side * 2 - 1), Math.max(12, py - margin - 9), color);
+      fieldLabel(t().sugarFood, X(sugar.x), Math.min(h - 9, Y(sugar.y) + labelClearance), color);
+    }
+  }
   if (!s.result && s.cracker.owner === null) drawCracker(px, py, cw, ch, tilt);
-  // Each simulated ant gets one body. Distance walked drives its gait.
+  // Each simulated ant gets one body. Paint the marked body last so another
+  // runner cannot cover its load when the colony leaves the pile together.
+  let markedAnt;
   for (let side = 0; side < 2; side++) {
     let gripIndex = 0;
     for (const [ci, c] of s.crews[side].entries()) {
@@ -1140,14 +1180,13 @@ function draw(now) {
       const distance = Math.hypot(dx, dy);
       const walking = c.phase !== "ready" && distance > 0.00005;
       if (walking) {
-        if (!isGrip) pose.angle = Math.atan2(dy, dx);
+        if (!isGrip) pose.angle = Math.atan2(dy * depth, dx * scale);
         pose.gait += distance * 85;
       }
       const slipping =
         isGrip && s.grips[0] > 0 && s.grips[1] > 0 && s.cracker.dir === 0;
       if (slipping) pose.gait += elapsed * 12;
       if (isGrip) pose.angle = homeDir < 0 ? 0 : Math.PI;
-      const size = Math.max(9.5, scale * .036);
       const centerX = X(pose.x), centerY = Y(pose.y);
       const seed = 1 + ci + ANTS * side;
       let ax, ay, heading;
@@ -1158,46 +1197,50 @@ function draw(now) {
         heading = grip.heading;
       } else {
         const scatter = seed * 2.39996;
-        const r = Math.sqrt(ci + .6) * size;
-        const across = Math.cos(scatter) * r;
-        const along = Math.sin(scatter) * r * 1.6;
+        // Keep each runner in its lane on both legs. Turning around at a
+        // sugar pile changes the heading, not the location of its body.
+        const r = Math.sqrt(ci + .6) * size * .91;
         heading = pose.angle + Math.sin(seed * 7.1) * .20;
-        ax = centerX + along * Math.cos(pose.angle) - across * Math.sin(pose.angle);
-        ay = centerY + along * Math.sin(pose.angle) + across * Math.cos(pose.angle);
+        ax = centerX + Math.cos(scatter) * r;
+        ay = centerY + Math.sin(scatter) * r * .78;
       }
-      ant(ax, ay, size, side === seat ? "#adc67a" : "#d78169", heading,
-        walking || slipping ? pose.gait + ci * .7 : 0, slipping, isGrip);
-      if (c.phase === "back") {
-        roundRect(ax - size * .2, ay - size, size * .65, size * .65, 1, "#fff4d6");
+      const body = [ax, ay, size, side === seat ? "#adc67a" : "#d78169", heading,
+        walking || slipping ? pose.gait + ci * .7 : 0, slipping, isGrip];
+      if (state && side === seat && ci === previewAntIndex) {
+        markedAnt = { body, carrying: c.phase === "back" };
+      } else {
+        ant(...body);
+        if (c.phase === "back") carriedSugar(ax, ay, heading, size);
       }
     }
+  }
+  if (markedAnt) {
+    const [x, y, , , heading] = markedAnt.body;
+    ant(...markedAnt.body);
+    if (markedAnt.carrying) carriedSugar(x, y, heading, size);
   }
   if (!s.result && s.cracker.owner === null) {
     drawRope(px, py, cw, ch, tilt, s.grips[seat], s.grips[1 - seat], now - pulseStart < 200);
   }
-  requestAnimationFrame(draw);
-  if (s.result) return;
-  let lastSugarChip;
-  for (const side of [0, 1]) {
-    const absent = s.crews[side].filter(c =>
-      X(c.x) < 0 || X(c.x) > w || Y(c.y) < 0 || Y(c.y) > h);
-    const sugarCrews = absent.filter(c => c.job === "sugar");
-    edgeChip(w, h, X(side * 2 - 1), py, side, false, absent.length - sugarCrews.length);
-    let { x, y } = s.sugar[side];
-    // When the patch is visible, the arrow follows its off-screen runners instead.
-    if (sugarCrews.length && X(x) >= 8 && X(x) <= w - 8 && Y(y) <= h - 8) {
-      ({ x, y } = sugarCrews[0]);
-    }
-    // The close camera often puts the foragers off-screen. Show the progress
-    // of the next returning grain even before either nest has banked sugar.
-    const nestX = side * 2 - 1;
-    const trip = Math.hypot(s.sugar[side].x - nestX, s.sugar[side].y);
-    let progress = 0;
-    for (const runner of sugarCrews) {
-      const leg = Math.min(1, Math.hypot(runner.x - nestX, runner.y) / trip);
-      progress = Math.max(progress, runner.phase === "back" ? 1 - leg / 2 : leg / 2);
-    }
-    lastSugarChip = edgeChip(w, h, X(x), Y(y), side, true, sugarCrews.length, lastSugarChip, progress);
+  if (markedAnt) {
+    const [x, y] = markedAnt.body;
+    ctx.beginPath();
+    ctx.arc(x, y, size * 1.58, 0, Math.PI * 2);
+    ctx.strokeStyle = "#342b21";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.strokeStyle = "#fff3aa";
+    ctx.lineWidth = 2;
+    ctx.stroke();
   }
+  requestAnimationFrame(draw);
+}
+function carriedSugar(x, y, heading, size) {
+  const grain = size * .83;
+  const left = x + Math.cos(heading) * size * .88 - grain / 2;
+  const top = y + Math.sin(heading) * size * .88 - grain / 2;
+  ctx.fillStyle = "#5b4933";
+  ctx.fillRect(left - 1, top - 1, grain + 2, grain + 3);
+  sugarCube(left, top, grain);
 }
 requestAnimationFrame(draw);

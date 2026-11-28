@@ -68,6 +68,10 @@ function walk(ant, x, y, step) {
   return false;
 }
 
+export function walkToNest(ant, seat) {
+  return walk(ant, nest(seat), 0, WALK_PER_TICK);
+}
+
 function bank(s, seat, kind, value, emit) {
   const lead = Math.sign(s.banks[1] - s.banks[0]);
   s.banks[seat] += value;
@@ -93,7 +97,7 @@ function forageAndAttach(s, seat, emit) {
         if (walk(ant, pile.x, pile.y, WALK_PER_TICK)) ant.phase = 'back';
         break;
       case 'back':
-        if (walk(ant, nest(seat), 0, WALK_PER_TICK)) {
+        if (walkToNest(ant, seat)) {
           grains++;
           ant.phase = 'out';
         }
@@ -137,7 +141,7 @@ function release(s, emit) {
   majority(s, 0, emit);
 }
 
-export function stepHaul(s, emit) {
+export function stepHaul(s, emit, afterWalk) {
   if (s.result) return;
   // Unpacked frames and rooms saved before the ledger existed start it from the scores.
   s.ledger ??= [...s.banks];
@@ -148,6 +152,8 @@ export function stepHaul(s, emit) {
     forageAndAttach(s, seat, emit);
     if (s.grips[seat] !== before) emit?.({ type: 'grip', tick: s.tick, seat, count: s.grips[seat] });
   }
+  // A forecast can observe an attachment even when a bank or horn releases it on this tick.
+  afterWalk?.();
   if (s.cracker.owner === null) {
     const force = pullForce(s, s.tick);
     majority(s, force, emit);
