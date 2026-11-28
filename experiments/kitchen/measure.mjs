@@ -28,12 +28,12 @@ export function saveAt(tier, tables = null) {
   if (tables != null) s.built.tables = tables;
   return s;
 }
-export function cookSecs(save, recipe, cook) {
+export function cookSecs(save, recipe, cook, x = 1.2, D = sim.gradeOf(save)) {   // x: the Rush's cook multiplier; D: where the save sits at this pace
   const r = sim.RECIPES[recipe]; let t = 0;
   for (const s of r.steps) {
     if (s === 'chop') t += sim.chopsFor(recipe) * sim.chopCuts(save) * 0.52 + 0.8;
-    if (s === 'fry') t += 0.62 / sim.fryRate(sim.gradeOf(save), 1.2) + 1.2;
-    if (s === 'micro') t += 0.7 / sim.microSpeed(sim.gradeOf(save), 1.2) + 1.2;
+    if (s === 'fry') t += 0.62 / sim.fryRate(D, x) + 1.2;
+    if (s === 'micro') t += 0.7 / sim.microSpeed(D, x) + 1.2;
     if (s === 'blend') t += sim.blendTaps(save.built.blender, save.tier) / 6 + 1;
   }
   return t * cook.slow;
@@ -99,7 +99,7 @@ function missionPlans() {
   return { any, BUILT };
 }
 export function playShift({ save, seed, cook, who = 'greedy', use = null, random = false, once = false, trig = {}, off = {}, night = 'rush', mission = null, speed = 1, gear = [] }) {
-  let ease = 1; if (typeof speed === 'string') { ease = sim.paceOf(speed).x; speed = sim.rushOf(speed, sim.gradeOf(save, speed)).catch; }
+  let ease = 1, cx = 1.2, cD = sim.gradeOf(save); if (typeof speed === 'string') { cD = sim.gradeOf(save, speed); const m = sim.rushOf(speed, cD); ease = sim.paceOf(speed).x; cx = m.cook; speed = m.catch; }
   const s = sh.newShift({ save, seed, off, night, mission, speed, ease, gear }), c = s.sky;
   const r = sim.rng(seed * 31 + 7), seen = []; let busy = 0, job = null, x = who === 'park' ? 0.8 : 0, step = 0, focus = null, think = 0, acted = false;
   const uses = use == null ? [] : [].concat(use);
@@ -107,7 +107,7 @@ export function playShift({ save, seed, cook, who = 'greedy', use = null, random
     step++;
     if (busy > 0) { sh.stepShift(s, sim.DT, x); busy -= sim.DT; if (busy <= 0 && job) { job(); job = null; seen.length = 0; } continue; }
     const ready = s.line.filter(e => e.ready).sort((a, b) => a.left - b.left)[0];
-    if (ready) { sh.startCook(s, ready); const q = Math.max(0.3, Math.min(1, cook.q + (r() - 0.5) * 0.3)); busy = cookSecs(save, ready.recipe, cook) + OVERHEAD; job = () => sh.finish(s, q); continue; }
+    if (ready) { sh.startCook(s, ready); const q = Math.max(0.3, Math.min(1, cook.q + (r() - 0.5) * 0.3)); busy = cookSecs(save, ready.recipe, cook, cx, cD) + OVERHEAD; job = () => sh.finish(s, q); continue; }
     for (const use of (uses.length && s.nerve > 0 ? uses : [])) {
       if (once && s.acts[use]) continue;
       const e = random ? (r() < 0.004 && s.line.length ? s.line[Math.floor(r() * s.line.length)] : null) : (trig[use] ?? USE[use])(s, save, cook);

@@ -183,8 +183,9 @@ export const TUNE = {
   patience: 40,         // seconds a guest waits happily for the catch; then the tip shrinks
 };
 // It never goes down: a rank is worth 1.6, the days at a rank climb to exactly that, and every day ever played adds a
-// little for good, so a promotion is never a step back and the top rank keeps hardening.
-export const hardness = save => save.tier * 1.6 + Math.min(1.6, (save.dayAtTier ?? 0) * 0.4) + 0.02 * Math.max(0, (save.day ?? 1) - 1);
+// little for good, so a promotion is never a step back and the top rank keeps hardening. The lifetime term is a
+// logarithm too (day 100 adds 1.0, day 1000 adds 1.8): linear, it passed twelve ranks' worth by day 1000.
+export const hardness = save => save.tier * 1.6 + Math.min(1.6, (save.dayAtTier ?? 0) * 0.4) + 0.4 * Math.log1p(Math.max(0, (save.day ?? 1) - 1) / 10);
 // The difficulty gradient (the owner, 2026-11-28): easy at the start, comfortably hard soon, harder for good.
 // One input, hardness. D is where a save sits on the gradient; every scalar below starts easy and nears a limit it
 // never reaches. Rank and days move D. A Rush, and the Wild pace, multiply rates (things a second) on top of it; a Rush's
@@ -194,7 +195,7 @@ export const hardness = save => save.tier * 1.6 + Math.min(1.6, (save.dayAtTier 
 export const PACES = {
   calm: { x: 0.5, day: { catch: 1, cook: 1 }, rush: { catch: [1.15, 1.35], cook: [1.05, 1.15] } },
   lively: { x: 1, day: { catch: 1, cook: 1 }, rush: { catch: [1.3, 1.7], cook: [1.1, 1.3] } },
-  wild: { x: 1, day: { catch: 1.25, cook: 1.1 }, rush: { catch: [1.5, 1.85], cook: [1.2, 1.36] } },
+  wild: { x: 1, day: { catch: 1.25, cook: 1.1 }, rush: { catch: [1.5, 1.85], cook: [1.2, 1.35] } },
 };
 export const paceOf = id => PACES[id] ?? PACES.lively;
 // A Rush's multiplier is itself on the gradient (the owner, 2026-11-28). Each pace gives [start, limit]: mild for a new

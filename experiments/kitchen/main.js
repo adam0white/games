@@ -1222,7 +1222,8 @@ let peopleGen = 0, ringGeoP = null, haloGeo = null, TALL = 1.0;
 const haloMat = [];
 const peopleOn = () => opts.get('people') === 'on';
 // A turned phone or a resized window: guests are built at one height, so build them again.
-addEventListener('resize', () => { if (rush && people.size && TALL !== (art.wide() ? WIDE_TALL : 1.0)) { clearPeople(); syncPeople(); } });
+addEventListener('resize', () => { if (rush) rail();   // the tickets change height at 620 px tall: the mission chip and banner follow
+  if (rush && people.size && TALL !== (art.wide() ? WIDE_TALL : 1.0)) { clearPeople(); syncPeople(); } });
 function clearPeople() { peopleGen++; art.setRoom(1); for (const p of people.values()) { if (p.m) p.m.gone = true; dropSpot(p); } people.clear(); }
 function dropSpot(p) { if (p.ring) { art.world.remove(p.ring); p.ring.material.dispose(); p.ring = null; } }
 // Called whenever the line changes: new guests walk in, guests no longer in the line go.

@@ -886,7 +886,7 @@ the fry window is at least 150 ms and the dial window at least 110 ms. The multi
 Star lines are measured again at Lively; Calm and Wild are measured too or named as unmeasured.
 
 **What changed.** Each pace now gives a Rush a start and a limit instead of one figure: Calm 1.15 to 1.35 for the
-catch (1.05 to 1.15 for the cook), Lively 1.3 to 1.7 (1.1 to 1.3), Wild 1.5 to 1.85 (1.2 to 1.36). The multiplier
+catch (1.05 to 1.15 for the cook), Lively 1.3 to 1.7 (1.1 to 1.3), Wild 1.5 to 1.85 (1.2 to 1.35). The multiplier
 moves from start toward limit as `toward(start, limit, D, 2)`: half way by about rank 1, most of the way by rank 4.
 `sim.rushOf(pace, D)`; the page fixes it at the start of a shift and writes it to the run record as `x`.
 
@@ -897,14 +897,19 @@ moves from start toward limit as `toward(start, limit, D, 2)`: half way by about
 | Rush fry window, ms | 363 | 282 | 236 | 220 | 241 | 224 |
 | Rush dial window, ms | 218 | 176 | 154 | 159 | 145 | 182 |
 
-Before, at a fixed 1.5: rank 0 fell in 1.51 s and rank 10 in 0.84 s. A first-day cook (D 0) now meets 1.3.
+Before, at a fixed 1.5: rank 0 fell in 1.51 s and rank 10 in 0.84 s. The first Rush a save can open (day 2, the tutorial done) runs at 1.35.
 
 **Against the pass line.** Rank 1 Lively: 1.51 (an assert holds it within 1.45 to 1.55). Faster than a day and
-rising at every pace and D, under its limit (asserts on a grid). Worst reachable (top rank, forty days, Wild Rush):
-food is in view under the tickets for 0.46 s on a 320 by 568 phone; the assert fails at 0.409 s when Wild's limit is
-set to 2.1, so it does bite. The fry and dial floors from the first gradient pass still hold with the new worst
-multipliers. Wild's first limit, 1.9, failed the old 0.55 s crossing floor; 1.85 is the old fixed Wild figure, so
-Wild never runs faster than it already did, and is milder before the top ranks.
+rising at every pace and D, under its limit (asserts on a grid). Worst reachable (top rank, a thousand days played,
+Wild Rush, the fastest fork): food is in view under the tickets for 0.47 s on a 320 by 568 phone; the assert fails
+at 0.420 s when Wild's limit is set to 2.1, so it does bite. At rank 3 for a thousand days with the first stove and
+microwave, Wild Rush: fry window 170 ms, dial 122 ms. Wild's first limit, 1.9, failed the old 0.55 s crossing floor;
+1.85 and 1.35 are the old fixed Wild figures, so Wild never runs faster than it already did, and is milder before
+the top ranks.
+
+**Lifetime days are a logarithm now.** The outside review played a save to day 1000 and broke the floors: the
+lifetime term in `hardness` was linear (0.02 a day), worth twelve ranks by day 1000. It is `0.4 * log1p(days / 10)`
+now: 1.0 at day 100, 1.8 at day 1000. Promotion still never steps back and the top rank still hardens.
 
 **The tickets and the fall.** The in-view figure needed a measurement: how much of the lane the ticket rail covers.
 `walks/looks.mjs` now reports it. After looks pass 2 a five-item ticket covered 24% of the lane on a 320 by 568
@@ -912,18 +917,22 @@ phone (5% at 390 by 844). On screens under 620 px tall the ingredients now draw 
 rail ends at 140 px and 85% of the lane is in view, more than before pass 2.
 
 **Star lines, measured again** (`measure.mjs lines 60`). They rose at the top ranks (rank 10 three stars 2310 to
-2520): a faster Rush brings more food a second, so scripted cooks earn more. For these cooks the multiplier is not
-purely "harder"; a person's catching error is not in the model. Stars by pace, 40 shifts each, Rush hour:
+2545): scripted cooks earn more in the faster Rush. Forks come at the same rate, so the gain is not more food; the
+cause was not traced. For these cooks the multiplier is not purely "harder"; a person's catching error is not in the
+model. The cook-time model now uses the Rush's own cook multiplier (it used a fixed 1.2). Stars by pace, 40 shifts each, Rush hour:
 
 | rank | cook | Calm | Lively | Wild |
 |---|---|---|---|---|
-| 1 | new / good / sharp | 1.05 / 1.77 / 2.23 | 1.15 / 2.05 / 2.30 | 1.23 / 2.00 / 2.23 |
-| 5 | new / good / sharp | 0.88 / 1.38 / 2.10 | 0.93 / 1.77 / 2.45 | 0.90 / 1.98 / 2.63 |
-| 10 | new / good / sharp | 0.90 / 1.15 / 2.17 | 0.90 / 1.90 / 2.45 | 0.93 / 1.90 / 2.50 |
+| 1 | new / good / sharp | 1.18 / 1.77 / 2.20 | 1.15 / 2.10 / 2.25 | 1.27 / 2.13 / 2.15 |
+| 5 | new / good / sharp | 0.82 / 1.38 / 2.27 | 0.88 / 1.68 / 2.52 | 0.97 / 1.88 / 2.55 |
+| 10 | new / good / sharp | 0.88 / 1.48 / 1.95 | 0.85 / 1.77 / 2.40 | 0.88 / 1.80 / 2.48 |
 
-The lines are set at Lively. A Calm cook sees less food, so a good cook at Calm earns fewer stars at the top
-(1.15 against 1.90); the one-star line, which is what moves the ladder, is about as reachable at every pace.
+The lines are set at Lively. A Calm cook sees less food, so a good cook at Calm earns fewer stars
+(1.48 against 1.77 at rank 10); a new cook's stars are about the same at every pace. Some ladder shifts need two
+stars, so Calm is the harder pace to climb on for a middling cook.
 Not changed here: lines per pace.
+
+**Outside review.** Nine findings; fixed: the cook-time model's fixed multiplier, floors tested at too few days, Wild's cook limit over its old figure, tickets not redrawn on resize, and three wrong sentences here. Not fixed: no check ties the page's cook rate to the multiplier (a walk would have to cook in a Rush and read the rate).
 
 **Unchecked.** No person has played a scaled Rush. Lunch rush lines were measured, the other nights' rules ride on
 the same tables. The compact tickets were checked in one look at 320 by 568.
