@@ -59,7 +59,12 @@ export const GEAR = {
   stopwatch: { cost: 200, tier: 2, icon: '⏱️' },  // the doors stay open six seconds longer
   lid: { cost: 250, tier: 2, icon: '🍲' },        // the tray holds one more
   sign: { cost: 320, tier: 3, icon: '💡' },       // more big spenders come
+  // Relief (the owner, 2026-11-28): late gear that divides one scalar. The gradient still climbs under it.
+  fan: { cost: 450, tier: 5, icon: '🌀' },        // a third less unwanted food on the forks
+  mitts: { cost: 600, tier: 6, icon: '🧤' },      // the fry and dial windows are a fifth wider (the pan runs no slower)
 };
+export const RELIEF = { fan: 1.5, mitts: 1.2 };
+export const decoyShare = (hard, fan = false) => Math.min(0.4, RUSH.decoy + 0.02 * hard) / (fan ? RELIEF.fan : 1);
 export const GEAR_IDS = Object.keys(GEAR);
 // off: switches for measure.mjs (--off). drain: patience does not run down. cap: the tray holds everything.
 // scare: rob has no witnesses. buzz: no buzz pay.
@@ -102,8 +107,8 @@ function dropFork(s) {
   if (!open.length) return;
   const pickId = e => { const ids = Object.keys(e.need).filter(id => lacks(e, id)); return ids[Math.floor(r() * ids.length)]; };
   const a = open[Math.floor(r() * open.length)], rest = open.filter(e => e !== a), b = rest.length ? rest[Math.floor(r() * rest.length)] : null;
-  const decoyShare = s.calm > 0 ? 0 : Math.min(0.4, RUSH.decoy + 0.02 * c.hard);
-  const ids = [pickId(a), b ? pickId(b) : null].map(id => (id == null ? (s.calm > 0 ? pickId(a) : c.others[Math.floor(r() * c.others.length)]) : r() < decoyShare ? c.others[Math.floor(r() * c.others.length)] : id));
+  const decoy = s.calm > 0 ? 0 : decoyShare(c.hard, s.G.fan);
+  const ids = [pickId(a), b ? pickId(b) : null].map(id => (id == null ? (s.calm > 0 ? pickId(a) : c.others[Math.floor(r() * c.others.length)]) : r() < decoy ? c.others[Math.floor(r() * c.others.length)] : id));
   if (ids.every(id => !open.some(e => lacks(e, id)))) ids[0] = pickId(a);   // never two decoys
   // One falls each side of the middle, each farther out than a tray left in the middle can reach: every pair is a side to pick.
   const lim = sim.TUNE.lane - sim.TUNE.size, near = Math.min(lim - 0.04, c.half + sim.TUNE.size + 0.04);

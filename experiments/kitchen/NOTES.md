@@ -936,3 +936,52 @@ Not changed here: lines per pace.
 
 **Unchecked.** No person has played a scaled Rush. Lunch rush lines were measured, the other nights' rules ride on
 the same tables. The compact tickets were checked in one look at 320 by 568.
+
+### Relief gear: upgrades that subtract from the gradient (2026-11-28)
+
+The owner: at higher levels, unlock upgrades that divide or subtract a scalar to ease players.
+
+**Pass line, written before the change.** Two pieces of Rush gear open at ranks 5 and 6. Each moves one group of
+scalars back by a fixed 2.4 of hardness, which is one and a half ranks: the ceiling fan the fall speed, the oven
+mitts the fry and dial windows. With a piece owned the scalar is exactly what a save one and a half ranks earlier
+has, never easier, and it still hardens with every rank and day after. Neither piece costs time: the fan does not
+slow the forks, the mitts do not slow the pan. Scripted cooks see the fan (their catch is the real one) and it must
+not lower their takings by more than 3%; they do not see the mitts (cook quality is a fixed skill), so the mitts are
+arithmetic only. The `kitchen-save` shape does not change; both pieces live in `kitchen-gear`.
+
+**What happened to that pass line.** Two designs failed before the third held, and both failures are findings.
+
+1. *Subtract 2.4 from hardness.* It does what the line says, and it is worth nothing where it opens: the curve is
+   a logarithm, so one and a half ranks back from rank 8 is a 3% slower fall. Subtracting from the input fades
+   exactly where relief is wanted.
+2. *Divide the fall speed by 1.12.* Scripted cooks then earned 8 to 20% less at ranks 8 and 10. A slower fall is a
+   longer wait for each ingredient, so fall speed is throughput as well as difficulty. This also explains why the
+   star lines rose when the Rush multiplier grew.
+3. *Shipped.* The **ceiling fan** (rank 5, 450 coins) divides the roll for unwanted food on the forks by 1.5 (rank
+   10: 40% to 27% a side). A fork never holds two unwanted things and a lone guest's fork always holds one, so the
+   share that falls moves less than the roll: about 32% to 23% at rank 10. It costs no time. The **oven mitts** (rank 6, 600 coins) make the fry and dial windows a fifth
+   wider about their middle; the pan and dial run no slower. The windows keep narrowing with hardness underneath. The roll for unwanted food stops at 40% from hardness 11 (about rank 7) with or without the fan, so with the fan it stops at 27%.
+
+**Measured** (600 paired seeds a cell, Lively, ranks 5, 8, 10, Rush hour and Lunch rush, new and sharp cooks): the
+fan is worth +4.7 to +8.8% of takings to a new cook and +0.5 to +4.5% to a sharp one, each within about 2.5 points;
+no cell is negative. A first run of 80 shifts a cell was too noisy to say this (it showed one cell at -2.1%, and the
+outside review found -4.2% in another cell on other seeds). All eight pieces together are worth 17 to 24% at ranks 6
+to 10 (13 to 20% without the two new ones). The check on gear at rank 4 counts only gear a rank 4 save can own.
+
+**Mitts through the page** (`walks/mitts.mjs`): a rank 6 Rush played to the first fry reads a window of 0.504 to
+0.736 without the mitts and 0.481 to 0.759 with them, 1.2 times as wide about the same middle. The meter draws and
+the judge reads the same field.
+
+**Outside review (eight findings).** Fixed: the check on gear at rank 4 had been commented out by a `//` on its own
+line; the fan check used the code's own divisor and now uses plain numbers; buying gear from a stale tab wrote an
+old day and old coins back (the purchase now takes the whole stored save first); the `gear` measure equipped gear a
+rank could not own; the Turkish mitts line now names the green; the notes gave the roll as the share. Answered by
+measuring: the 3% loss (noise at 80 shifts). Kept: the roll stops at hardness 11, now said above.
+
+**Unchecked.** The dial with mitts through the page (the same one line of code as the fry, not walked). Prices are a
+guess against rank 5 and 6 takings (about 600 to 1500 a shift). No person has played with either piece. The kit's
+`relief` eases the hardness; these pieces divide the value instead, because easing a logarithmic hardness fades at
+high ranks (design 1 above).
+
+Shop, through the page: at rank 6 both cards show in English and Turkish at 390 and 320 wide with no clipped text, and buying the fan took 450 coins and wrote it to `kitchen-gear`.
+

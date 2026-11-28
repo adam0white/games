@@ -203,6 +203,7 @@ export const paceOf = id => PACES[id] ?? PACES.lively;
 // Wild's limits are what the floors allow: food still takes 0.55 s to cross the sky, the fry window stays over 140 ms.
 export const rushOf = (id, D) => { const p = paceOf(id).rush; return { catch: toward(p.catch[0], p.catch[1], D, 2), cook: toward(p.cook[0], p.cook[1], D, 2) }; };
 export const gradeOf = (save, pace = 'lively', extra = 0) => !save.tutorial ? 0 : grade((hardness(save) + extra) * paceOf(pace).x, TUNE.half);
+export const widen = (band, k) => { const c = (band[0] + band[1]) / 2, h = (band[1] - band[0]) / 2 * k; return [Math.max(0, c - h), Math.min(1, c + h)]; };   // relief gear: a window k times as wide about its middle
 export const fallSpeed = (D, twist = null) => toward(TUNE.fall.start, TUNE.fall.limit + (twist?.fall ?? 0), D);
 export const forkEvery = D => toward(1.0, 0.7, D);           // a Rush's sky: seconds between forks
 export const fallEvery = D => toward(TUNE.every.start, TUNE.every.limit, D, TUNE.every.rate);

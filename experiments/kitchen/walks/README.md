@@ -21,6 +21,7 @@ Run from anywhere, one at a time (two walks at once starve each other's frames):
 | `grade.mjs` | the difficulty gradient through the page: one day at rank 0 and rank 6, at three paces, reading the grade and the first cook step's numbers | |
 | `looks.mjs` | every look: the Rush ticket rail measured, a staged banner and reward badge shot | `LOOKS=diner,comic`, `BROWSER=webkit` |
 | `gear.mjs` | the shop: open buildings, the folded list, the hidden count, Rush gear, buying the bell and seeing 🎡4 in the next Rush | `RANK=n` for a higher rank |
+| `mitts.mjs` | a rank 6 Rush played to the first fry, without and with the oven mitts: the window the page uses | |
 
 Lessons that cost time: an ordinary-day walk must tap Play, tap the story card's button, and retry `kitchenCall(0)`
 until it returns true; frying needs Space held to the middle of the band; never edit game files while a walk is

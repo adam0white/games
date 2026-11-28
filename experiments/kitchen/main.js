@@ -26,8 +26,7 @@ W.apply();
 const KEY = 'kitchen-save', MUSIC_KEY = 'kitchen-music', LOOK_KEY = 'kitchen-look', PEOPLE_KEY = 'kitchen-people', PACE_KEY = 'kitchen-pace';
 const hadSave = readJson(KEY, null) !== null;
 const save = sim.newSave();
-{
-  const old = readJson(KEY, null);
+function adopt(old) {
   if (old && typeof old === 'object') {
     for (const k of ['coins', 'tier', 'day', 'served', 'best', 'dayAtTier']) if (Number.isFinite(old[k]) && old[k] >= 0) save[k] = Math.floor(old[k]);
     for (const k of ['tutorial', 'sound']) if (typeof old[k] === 'boolean') save[k] = old[k];
@@ -35,6 +34,7 @@ const save = sim.newSave();
     if (old.built && typeof old.built === 'object') for (const id of BUILDING_IDS) if (Number.isFinite(old.built[id])) save.built[id] = Math.max(0, Math.min(BUILDINGS[id].max.at(-1), Math.floor(old.built[id])));
   }
 }
+adopt(readJson(KEY, null));
 // The story's progress lives in its own key so the game save keeps its first shape.
 const STORY_KEY = 'kitchen-story';
 { const st = readJson(STORY_KEY, null); if (st && typeof st === 'object' && Array.isArray(st.seen)) save.story = st; }
@@ -121,6 +121,7 @@ const opts = settings('kitchen', { look: { values: LOOK_ORDER, def: 'diner', key
 // How fast things fall. Calm is the speed before 2026-11-28. Lively grows with the story on an ordinary day and is half as fast again in a Rush.
 // Difficulty: one gradient (sim.js gradeOf). Rank and days move along it; the Pace setting and a Rush multiply rates.
 // The pace is fixed when a day or a Rush begins (paceId): changing it in the pause card applies from the next one.
+const mitts = band => (rush?.G.mitts ? sim.widen(band, sh.RELIEF.mitts) : band);   // oven mitts: wider fry and dial windows in a Rush
 let paceId = null, rushMul = null;   // rushMul: this Rush's multipliers, fixed when the shift starts
 const paceNow = () => paceId ?? opts.get('pace'), pace = () => sim.paceOf(paceNow()), paceIn = () => (rush && rushMul) || pace().day, gradeNow = (extra = 0) => sim.gradeOf(save, paceNow(), extra);
 rec.notice($('menu').firstElementChild);
@@ -491,7 +492,7 @@ function startFry() {
   phase = 'fry'; art.view('fry');
   const items = cookItems(PAN.x, TOP + 0.07, PAN.z, art.panR * 2, 'fry');
   for (const m of items) m.traverse(o => { if (o.isMesh) o.material = [].concat(o.material).map(x => x.clone()).at(0); });
-  cook = { kind: 'fry', items, d: 0, held: false, band: sim.fryBand(save.built.stove, gradeNow()), rate: sim.fryRate(gradeNow(), paceIn().cook), t: 0, tick: 0, flips: 0 };
+  cook = { kind: 'fry', items, d: 0, held: false, band: mitts(sim.fryBand(save.built.stove, gradeNow())), rate: sim.fryRate(gradeNow(), paceIn().cook), t: 0, tick: 0, flips: 0 };
   banner(t('fry'), t('frySub')); gauge('fry');
   if ((g.tut >= 0 && !save.tutorial) || (g.rush && (rushSave.plays ?? 0) < 2)) coach(t('frySub'), g.rush ? 5 : 0);
 }
@@ -576,7 +577,7 @@ function letGo(late = false) {
 function startMicro() {
   phase = 'micro'; art.view('micro');
   const items = cookItems(1.02, TOP + 0.1, -0.05, 0.2, 'micro');
-  cook = { kind: 'micro', items, p: 0, dir: 1, band: sim.microBand(save.built.micro, gradeNow()), speed: sim.microSpeed(gradeNow(), paceIn().cook), tick: 0 };
+  cook = { kind: 'micro', items, p: 0, dir: 1, band: mitts(sim.microBand(save.built.micro, gradeNow())), speed: sim.microSpeed(gradeNow(), paceIn().cook), tick: 0 };
   art.microLight.intensity = 2.2; art.microGlass.material.opacity = 0.35;
   banner(t('micro'), t('microSub')); gauge('micro');
   if ((g.tut >= 0 && !save.tutorial) || (g.rush && (rushSave.plays ?? 0) < 2)) coach(t('microSub'), g.rush ? 5 : 0);
@@ -821,7 +822,7 @@ addEventListener('storage', e => { if (e.key === GEAR_KEY) { gear = [...new Set(
 let shopFold = false;   // the folded list of parked buildings stays as the player left it while the page lives
 function gearIt(id) {
   // Another tab may have bought or spent since this page read its save: take what is stored, then decide.
-  const there = readJson(KEY, null); if (Number.isFinite(there?.coins) && there.coins < save.coins) save.coins = there.coins;
+  adopt(readJson(KEY, null));   // the whole stored save, so a stale tab cannot write an old day or old coins back
   gear = [...new Set([...readGear(), ...gear])];
   const x = sh.GEAR[id], redraw = () => { const sc = $('builds').scrollTop; shop(); $('builds').scrollTop = sc; hud(); };
   if (!x || gear.includes(id) || save.tier < x.tier || save.coins < x.cost) { redraw(); return; }

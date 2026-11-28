@@ -261,10 +261,16 @@ console.log('ranks reachable: ok');
     assert.deepEqual(Object.keys(all.G).sort(), [...sh.GEAR_IDS].sort()); assert.equal(Object.keys(sh.newShift({ save: saveAt(4), seed: 9, gear: 'bell' }).G).length, 0);
     assert.equal(all.nerve, base.nerve + 1); assert.equal(all.holds, base.holds + 1); assert.equal(all.secs, base.secs + 6);
     base.buzz = all.buzz = 4; assert.ok(sh.buzzPay(all) > sh.buzzPay(base));
+    // Relief gear divides one scalar: the fan the share of unwanted food, the mitts widen a window about its middle.
+    assert.ok(Math.abs(sh.decoyShare(0) - 0.18) < 1e-9 && Math.abs(sh.decoyShare(0, true) - 0.12) < 1e-9 && Math.abs(sh.decoyShare(40, true) - 0.4 / 1.5) < 1e-9, 'the fan takes a third off the roll for unwanted food');
+    for (const h of [0, 5, 11, 18, 40]) { assert.ok(Math.abs(sh.decoyShare(h, true) * sh.RELIEF.fan - sh.decoyShare(h)) < 1e-9, 'the fan divides the unwanted share'); assert.ok(sh.decoyShare(h + 1, true) >= sh.decoyShare(h, true), 'and it still climbs with hardness'); }
+    assert.equal(sh.newShift({ save: saveAt(8), seed: 3, gear: ['fan'] }).sky.fall, sh.newShift({ save: saveAt(8), seed: 3 }).sky.fall, 'the fan costs no time');
+    { const b = sim.fryBand(2, 1), w = sim.widen(b, sh.RELIEF.mitts); assert.ok(Math.abs((w[1] - w[0]) / (b[1] - b[0]) - 1.2) < 1e-9 && Math.abs(w[0] + w[1] - b[0] - b[1]) < 1e-9, 'the mitts widen a window by a fifth about its middle'); const e = sim.widen([0.9, 1], 3); assert.ok(e[0] >= 0 && e[1] <= 1); }
     for (const id of sh.GEAR_IDS) assert.ok(sh.GEAR[id].cost > 0 && sh.GEAR[id].tier >= 0 && sh.GEAR[id].tier < sim.TIERS.length && sh.GEAR[id].icon);
     assert.equal(playShift({ save: saveAt(4), seed: 77, cook: COOKS.good, who: 'idle', gear: sh.GEAR_IDS, speed: 1.5 }).coins, 0, 'a still tray with all the gear takes nothing');
     const runs = Array.from({ length: 30 }, (_, i) => 101 + i * 37), avg = gear => runs.reduce((n, seed) => n + playShift({ save: saveAt(4), seed, cook: COOKS.sharp, who: 'greedy', gear, speed: 1.5 }).coins, 0) / runs.length;
-    const gain = avg(sh.GEAR_IDS) / avg([]) - 1; assert.ok(gain > 0.05 && gain < 0.25, `all the gear is worth 5 to 25% to a sharp cook on these shifts (${gain.toFixed(2)})`);
+    const gain = avg(sh.GEAR_IDS.filter(id => sh.GEAR[id].tier <= 4)) / avg([]) - 1;   /* the gear a rank 4 save can own */
+    assert.ok(gain > 0.05 && gain < 0.25, `all the gear is worth 5 to 25% to a sharp cook on these shifts (${gain.toFixed(2)})`);
     // The difficulty gradient (NOTES, 2026-11-28). Every scalar starts easy, hardens most in the first ranks, never
     // stops hardening, and never passes its floor in human units, even at the Wild pace in a Rush with no end of days.
     {

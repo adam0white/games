@@ -248,9 +248,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   } else if (question === 'gear') {
     // What each piece of Rush gear is worth: average takings with it against without, at the rank that opens it and at rank 4.
     const rows = [];
-    for (const [id, g] of [...Object.entries(sh.GEAR), ['all', { tier: 3 }]]) for (const t of [...new Set([g.tier, 4])]) for (const who of ['new', 'sharp']) for (const night of sh.nightsFor(saveAt(t))) {
+    for (const [id, g] of [...Object.entries(sh.GEAR), ['all', { tier: 3 }]]) for (const t of [...new Set([g.tier, Math.max(4, g.tier)])].concat(id === 'all' ? [6] : [])) for (const who of ['new', 'sharp']) for (const night of sh.nightsFor(saveAt(t))) {
       const o = { save: saveAt(t), cook: COOKS[who], who: 'greedy', night, speed: PACE, use: id === 'bell' || id === 'all' ? ['pan', 'fridge', 'slap', 'hire'] : null };
-      const [a, b] = table([['without', o], ['with', { ...o, gear: id === 'all' ? sh.GEAR_IDS : [id] }]], runs);
+      const [a, b] = table([['without', o], ['with', { ...o, gear: id === 'all' ? sh.GEAR_IDS.filter(x => sh.GEAR[x].tier <= t) : [id] }]], runs);
       rows.push({ gear: id, rank: t, cook: who, night, without: a.coins, with: b.coins, gain: `${((b.coins / a.coins - 1) * 100).toFixed(1)}%`, stars: `${a.stars} -> ${b.stars}` });
     }
     console.table(rows);
