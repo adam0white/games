@@ -22,6 +22,7 @@ Run from anywhere, one at a time (two walks at once starve each other's frames):
 | `looks.mjs` | every look: the Rush ticket rail measured, a staged banner and reward badge shot | `LOOKS=diner,comic`, `BROWSER=webkit` |
 | `gear.mjs` | the shop: open buildings, the folded list, the hidden count, Rush gear, buying the bell and seeing 🎡4 in the next Rush | `RANK=n` for a higher rank |
 | `mitts.mjs` | a rank 6 Rush played to the first fry, without and with the oven mitts: the window the page uses | |
+| `tilt.mjs` | the tray's lean at the start of the gradient, at rank 10, and at rank 10 with Tray: light: at rest, in a sweep, after a stop, against the edge | |
 
 Lessons that cost time: an ordinary-day walk must tap Play, tap the story card's button, and retry `kitchenCall(0)`
 until it returns true; frying needs Space held to the middle of the band; never edit game files while a walk is

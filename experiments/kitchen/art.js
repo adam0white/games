@@ -602,7 +602,7 @@ export async function createView(canvas, lookId) {
     for (const s of [-1, 1]) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.018, 8, 16, Math.PI), rim); h.position.set(s * 0.52, 0.05, 0); h.rotation.set(0, s > 0 ? Math.PI / 2 : -Math.PI / 2, 0); body.add(h); rims.push(h); }
     for (const m of [base, ...rims]) { m.userData.baseMats = [m.material]; m.userData.styled = true; }
     const load = new THREE.Group(); group.add(load);
-    let width = 0.6, squash = 0, tilt = 0, lastX = 0;
+    let width = 0.6, squash = 0, tilt = 0, want = 0;
     // Tray skins (cosmetic, earned with missions): body colour, rim colour, roughness, metalness.
     const SKINS = { wood: null, enamel: ['#2f9c95', '#f4efe6', 0.3, 0.1], golden: ['#f5c63a', '#d99a1c', 0.3, 0.25, 0.22] }, skinMats = { wood: [wood, rim] };
     return {
@@ -614,8 +614,10 @@ export async function createView(canvas, lookId) {
       },
       setLevel(l) { const half = TUNE.trayHalf[Math.min(TUNE.trayHalf.length - 1, l)]; width = half * 2 * LANE.s + 0.1; body.scale.set(width, 1, 1); rims.forEach((r, i) => { if (i >= 2) r.position.x = (i === 2 ? -1 : 1) * 0.52 * width; r.scale.x = i < 2 ? 1 : 1 / width; }); },
       setX(x) { group.position.x = x; },
+      setLean(a) { want = a; },   // the lean for how far the tray is behind the finger (sim.trayLean)
+      get lean() { return tilt; },
       bump() { squash = 1; },
-      step(dt) { squash = Math.max(0, squash - dt * 5); const vx = (group.position.x - lastX) / Math.max(dt, 1e-3); lastX = group.position.x; tilt += (Math.max(-0.25, Math.min(0.25, -vx * 0.04)) - tilt) * Math.min(1, dt * 12); group.rotation.z = tilt; group.scale.set(1 + squash * 0.12, 1 - squash * 0.25, 1); },
+      step(dt) { squash = Math.max(0, squash - dt * 5); tilt += (want - tilt) * Math.min(1, dt * 12); group.rotation.z = tilt; group.scale.set(1 + squash * 0.12, 1 - squash * 0.25, 1); },
       get width() { return width; },
     };
   }
