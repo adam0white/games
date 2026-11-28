@@ -1,6 +1,7 @@
 // node workers/crumbwar/measure.mjs rush-hill [1,7,42] [--off] [--trace] [--check]
 // A paired opening experiment. Each JSON line is a match or a summary.
 // --trace adds transitions for the first seed's hill player in seat zero.
+import { measureHaul } from './haul-measure.mjs';
 import { addAnt, createWorld, foodNear, setInput, step } from './src/sim.mjs';
 import { balance, pickColony, think } from './src/bots.mjs';
 import { NESTS, TICK_HZ, WORLD } from './public/crumbwar/shared/config.js';
@@ -85,7 +86,8 @@ function match(seed, plan, seat, off, trace) {
 }
 
 function main(args) {
-  const usage = 'Usage: node workers/crumbwar/measure.mjs rush-hill [1,7,42] [--off] [--trace] [--check]';
+  if (args[0] === 'haul') return measureHaul(args.slice(1));
+  const usage = 'Usage: node workers/crumbwar/measure.mjs <rush-hill|haul> [1,7,42] [--off] [--trace] [--check]';
   if (args.includes('--help')) { console.log(usage); return; }
   const positional = args.filter(arg => !['--off', '--trace', '--check'].includes(arg));
   if (positional[0] !== 'rush-hill' || positional.length > 2) throw new Error(usage);

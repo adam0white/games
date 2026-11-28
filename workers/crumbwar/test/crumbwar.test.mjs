@@ -530,7 +530,7 @@ test('a change to the wire format or the shared constants is a decision about PR
   const now = [C.PROTO, h.digest('hex').slice(0, 16)];
   assert.deepEqual(now, PROTO_FINGERPRINT, `shared code changed. Bump PROTO if old pages and new rooms (or the reverse) cannot play together, then set PROTO_FINGERPRINT to ${JSON.stringify(now)}`);
 });
-const PROTO_FINGERPRINT = [4, '6e44162799850ad1'];
+const PROTO_FINGERPRINT = [4, '978d53bee06cc6f5'];
 
 test('kick and refusal counters fold into hourly totals', () => {
   const room = readFileSync(new URL('../src/room.mjs', import.meta.url), 'utf8');

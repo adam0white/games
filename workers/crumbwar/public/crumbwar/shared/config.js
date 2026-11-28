@@ -30,4 +30,4 @@ export const FOOD_VALUE = [0, 1, 5];
 export const MAX_FOOD = 512;
 export const NAMES_A = ['Amber', 'Brisk', 'Clay', 'Dusty', 'Ember', 'Fern', 'Gilded', 'Hazel', 'Ivory', 'Jet', 'Keen', 'Loam', 'Mossy', 'Nimble', 'Ochre', 'Pale', 'Quick', 'Rusty', 'Sandy', 'Tawny', 'Umber', 'Velvet', 'Wiry', 'Young', 'Zesty', 'Bold', 'Calm', 'Deft', 'Eager', 'Fleet', 'Grim', 'Hardy'];
 export const NAMES_B = ['Mandible', 'Forager', 'Scout', 'Digger', 'Carrier', 'Sentry', 'Tunneler', 'Raider', 'Nurse', 'Harvester', 'Drifter', 'Climber', 'Biter', 'Hauler', 'Walker', 'Runner', 'Tracker', 'Gnawer', 'Weaver', 'Keeper', 'Rover', 'Lifter', 'Packer', 'Marcher', 'Picker', 'Stalker', 'Warden', 'Seeker', 'Burrower', 'Skitter', 'Crumbler', 'Nibbler'];
-export const COLONY_NAMES = ['Red', 'Blue', 'Green', 'Gold'];
+export const COLONY_NAMES = ['Red', 'Blue', 'Green', 'Yellow'];

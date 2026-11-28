@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { connectHaul } from '../public/crumbwar/haul/transport.js';
+import { packFrame } from '../public/crumbwar/haul/wire.js';
+import { createHaul } from '../public/crumbwar/haul/sim.js';
+
+test('opening commands wait for a seat; a one-way failure reconnects without replaying a command', t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 100000 });
+  const sockets = [], statuses = [];
+  class Socket {
+    static OPEN = 1;
+    readyState = 1;
+    sent = [];
+    constructor(url) { this.url = url; sockets.push(this); }
+    send(data) { this.sent.push(data); }
+    close(code) { this.code = code; this.readyState = 3; }
+    receive(data) { this.onmessage({ data }); }
+  }
+  for (const [name, value] of Object.entries({ WebSocket: Socket, location: new URL('http://localhost/crumbwar/haul/') })) {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+    t.after(() => descriptor ? Object.defineProperty(globalThis, name, descriptor) : delete globalThis[name]);
+  }
+  const peer = connectHaul({ onStatus: s => statuses.push(s), onState() {}, onEvent() {} });
+  t.after(() => peer.close());
+  const first = sockets[0];
+  peer.order(1, 'sugar');
+  assert.deepEqual(first.sent, []);
+  const welcome = JSON.stringify({ kind: 'welcome', room: 'enam-0', seat: 0, token: '1234567812345678' });
+  const frame = packFrame(createHaul(), 1, [true, false], []);
+  first.receive(welcome);
+  first.receive(frame);
+  assert.deepEqual(first.sent, ['[1,1,"sugar"]']);
+  for (let i = 0; i < 4; i++) t.mock.timers.tick(3000);
+  assert.equal(first.code, 4004);
+  t.mock.timers.tick(250);
+  assert.equal(sockets[1].url.searchParams.get('resume'), '1234567812345678');
+  first.onclose({ code: 1006 });
+  sockets[1].receive(welcome);
+  sockets[1].receive(frame);
+  for (let i = 0; i < 5; i++) {
+    t.mock.timers.tick(3000);
+    sockets[1].receive('{"kind":"pong"}');
+  }
+  assert.deepEqual(sockets[1].sent, Array(5).fill('p'));
+  assert.equal(sockets.length, 2);
+  assert.equal(statuses.at(-1), 'connected');
+});

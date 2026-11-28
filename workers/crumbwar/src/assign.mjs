@@ -16,7 +16,7 @@ export function assign(rooms, prefix, cap, exclude, now, proto, reservation) {
     if (now - r.at > STALE && !r.pending.length) { rooms.delete(name); continue; }
     const load = r.people + r.pending.length;
     // The fullest room with space wins: full rooms feel alive and need the fewest bots.
-    if (load < cap && load > bestLoad && !exclude.includes(name) && (proto === undefined || (r.proto ?? LEGACY_PROTO) === proto)) { best = name; bestLoad = load; }
+    if (!r.sealed && load < cap && load > bestLoad && !exclude.includes(name) && (proto === undefined || (r.proto ?? LEGACY_PROTO) === proto)) { best = name; bestLoad = load; }
   }
   if (!best) {
     let n = 0;

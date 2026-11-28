@@ -22,10 +22,19 @@ const $ = id => document.getElementById(id), canvas = $('view'), g = canvas.getC
 const COLORS = ['#e2574c', '#4c8fe2', '#5fbf6a', '#e8c84a'], TICK_MS = 1000 / C.TICK_HZ, DELAY = 3;
 const mode = getMode(location.pathname.split('/')[2] || 'classic');
 document.body.dataset.mode = mode.name;
-for (const a of document.querySelectorAll('[data-mode-link]')) if (a.dataset.modeLink === mode.name) a.setAttribute('aria-current', 'page');
+function modeLinks() {
+  for (const a of document.querySelectorAll('[data-mode-link]')) {
+    const url = new URL(a.href);
+    url.search = location.search;
+    a.href = url.href;
+    if (a.dataset.modeLink === mode.name) a.setAttribute('aria-current', 'page');
+  }
+}
+modeLinks();
 const agent = new URLSearchParams(location.search).get('labRunSource') === 'agent';
 let ws = null, me = null, pred = null, ants = new Map(), food = new Map(), scores = null, snap = null;
 let offset = null, acc = 0, last = 0, retries = 0, bytesIn = 0, kbps = 0, rtt = 0, pingAt = new Map(), nonce = 0, lastTick = 0, session = null;
+let waitingForRound = false, reconnectTimer = null;
 let prevX = 0, prevY = 0, joined = false, feedUntil = 0, playing = false, avoid = '', avoided = 0;
 const feast = mode.name === 'feast', rush = mode.name === 'rush';
 const goalText = i => t('goals')[i ?? 0];
@@ -45,14 +54,17 @@ function say(text, ms = 2500, kind = '') {
   const e = $('feed'); e.textContent = feedLine = text; feedUntil = performance.now() + ms;
   e.className = ''; void e.offsetWidth; e.className = 'pop' + (kind ? ' ' + kind : '');
 }
-// Short effects over the world: rings and bursts at the player's ant, and points that fly to the score. Each ends by itself.
+// Rings and bursts stay on the ant. Gains belong next to the player's score.
 const fx = [];
 function effect(kind, o) { fx.push({ kind, t0: performance.now(), dur: 700, ...o }); if (fx.length > 30) fx.shift(); }
+let gainAt = -Infinity, gainCount = 0;
 function points(n) {
-  const f = fx.findLast(f => f.kind === 'points' && performance.now() - f.t0 < 300);
-  if (f) { f.n += n; f.t0 = performance.now(); } else effect('points', { n, dur: 1000 });
+  const now = performance.now();
+  gainCount = now - gainAt < 300 ? gainCount + n : n;
+  gainAt = now;
+  $('gain').textContent = '+' + gainCount;
 }
-let peakRank = 0, hillPulse = -1e9, hudBottom = 0, selfTop = 1e9, lastFeature = null, lastLeft = -1, respawnAs = null;
+let peakRank = 0, hillPulse = -1e9, hudBottom = 0, selfTop = 1e9, lastFeature = null, lastLeft = -1;
 // Names, colonies and ranks arrive as indexes into the shared lists (config.js, modes.js); the words come from the table.
 const nameOf = (a, b) => a === 255 ? t('nestGuards') : `${t('namesA')[a] ?? C.NAMES_A[a]} ${t('namesB')[b] ?? C.NAMES_B[b]}`;
 const colonyOf = i => t('colonies')[i] ?? C.COLONY_NAMES[i];
@@ -79,7 +91,7 @@ function switchLanguage() {
   // Keep a ?lang= on the address in step with the choice, so a reload does not undo it.
   const url = new URL(location.href);
   if (url.searchParams.has('lang')) { url.searchParams.set('lang', i18n.lang()); history.replaceState(history.state, '', url); }
-  redraw();
+  modeLinks(); redraw();
 }
 $('language').addEventListener('click', switchLanguage);
 $('notes-script')?.addEventListener('load', () => $('notes-button')?.setAttribute('aria-label', t('notes')));
@@ -101,20 +113,29 @@ function connect() {
   s.onclose = e => {
     if (s !== ws) return;
     ws = null; playing = false;
+    releaseInput();
     if (e.code === UPDATE_CODE) return updated();
     // 4001: the replacement socket already resumed. 4003: idle too long.
-    if (e.code !== 4001 && e.code !== 4003 && me && retries < 4) { say(t('reconnecting'), 60000); setTimeout(connect, 400 * 2 ** retries++); return; }
+    if (e.code !== 4001 && e.code !== 4003 && me && retries < 4) { say(t('reconnecting'), 60000); reconnectTimer = setTimeout(connect, 400 * 2 ** retries++); return; }
     record.end(e.code === 4003 ? 'idle' : 'lost-connection');
-    me = null; session = null; $('hud').hidden = true; $('card').hidden = false; $('play').disabled = false;
+    leaveSeat(); $('play').disabled = false;
     if (e.code === 4003) setStatus('away'); else if (e.code === 1006 || !e.code) setStatus('unreachable'); else setStatus('disconnected', { code: e.code });
   };
+}
+
+function leaveSeat() {
+  clearTimeout(reconnectTimer); waitingForRound = false; retries = 0;
+  me = null; session = null; pred = null; snap = null; scores = null;
+  ants.clear(); food.clear(); fx.length = 0;
+  $('hud').hidden = true; $('card').hidden = false;
+  document.body.classList.remove('break', 'frenzy');
 }
 
 // The server runs another version of the game than this page. Reload once to fetch the page it serves. A second
 // ask within a minute means the reload did not help (a cache, or two versions served at once): say so and stop.
 function updated() {
   ws = null; playing = false; record.end('lost-connection');
-  me = null; session = null; $('hud').hidden = true; $('card').hidden = false;
+  leaveSeat();
   let store = null; try { store = sessionStorage; } catch {}
   if (mayReload(store, Date.now())) { $('play').disabled = true; setStatus('reloading'); location.reload(); return; }
   $('play').disabled = false; setStatus('updatedReload');
@@ -136,20 +157,21 @@ function receive(r) {
       if (avoided++ < 2) { avoid = hello.room; session = null; connect(); } else updated();
       return;
     }
+    if (hello.token !== me?.token || !hello.inBreak) waitingForRound = false;
     if (hello.token !== me?.token) peakRank = 0;
     me = hello; session = { room: me.room, token: me.token }; avoided = 0; lastTick = 0; pingAt.clear();
     pred = new Predictor(mode.name); ants = new Map(); food = new Map(); offset = null; acc = 0; retries = 0; playing = true; snap = null; joined = true;
     record.joined(); // finish any old record while its scoreboard counts are available
-    scores = null; lastLeft = -1; lastFeature = null; respawnAs = null; fx.length = 0; hillPulse = -1e9;
+    scores = null; lastLeft = -1; lastFeature = null; gainAt = -Infinity; fx.length = 0; hillPulse = -1e9;
     rtt = 0; kbps = 0; bytesIn = 0; hudBottom = 0; selfTop = 1e9;
-    for (const id of ['summary', 'clock', 'top', 'goal', 'rank', 'net', 'colonies']) $(id).replaceChildren();
-    $('summary').hidden = true; $('goal').hidden = true; $('self').hidden = true;
-    $('clock').classList.remove('tick', 'final'); document.body.classList.remove('frenzy');
+    for (const id of ['gain', 'carrying', 'summary', 'clock', 'top', 'goal', 'rank', 'net', 'colonies']) $(id).replaceChildren();
+    $('result').hidden = $('summary').hidden = true; $('goal').hidden = true; $('self').hidden = true;
+    $('clock').classList.remove('tick', 'final'); document.body.classList.remove('frenzy'); document.body.classList.toggle('break', me.inBreak);
     $('card').hidden = true; $('hud').hidden = false; say(feast ? t('feastWelcome') : t('welcome', { name: nameOf(me.nameA, me.nameB), colony: colonyOf(me.colony) }), 3500);
   } else if (type === P.SNAP && pred) {
     const s = P.readSnap(r, ants, food, C.POS_Q, C.OWN_Q), now = performance.now();
-    if (snap && s.alive && snap.alive) {
-      const gain = feast ? Math.floor(s.mass) - Math.floor(snap.mass) : s.score - snap.score;
+    if (snap && s.alive && snap.alive && !me.inBreak) {
+      const gain = s.score - snap.score;
       if (gain > 0) points(gain);
       if (rush && gain > 0 && !snap.carry === !s.carry && Math.hypot(s.x - 1600, s.y - 1600) < mode.hillRadius) hillPulse = now;
     }
@@ -158,9 +180,16 @@ function receive(r) {
     if (rush && snap && s.boostLeft && !snap.boostLeft) say(t('speedOn'), 1800, 'good');
     if (rush && snap && s.shieldLeft && !snap.shieldLeft) say(t('shieldOn'), 1800, 'good');
     // A promotion is announced once per climb: shrinking back under a threshold and growing over it again is not news.
-    if (feast && snap && s.rank > peakRank && s.alive) { say(t(s.rank === 5 ? 'promotedQueen' : 'promoted', { rank: rankName(s.rank) }), 3000, 'good'); effect('ring', { r1: 190, color: '#a6e38b', dur: 1000, width: 7 }); effect('ring', { r1: 120, color: '#fff', dur: 700, width: 3 }); }
+    if (feast && snap && !snap.alive && s.alive) {
+      // Catch-up depends on the living room at the instant of respawn.
+      peakRank = s.rank;
+      say(t('returned', { rank: rankName(s.rank), size: s.score }), 2500);
+    } else if (feast && snap && s.rank > peakRank && s.alive) { say(t(s.rank === 5 ? 'promotedQueen' : 'promoted', { rank: rankName(s.rank) }), 3000, 'good'); effect('ring', { r1: 190, color: '#a6e38b', dur: 1000, width: 7 }); effect('ring', { r1: 120, color: '#fff', dur: 700, width: 3 }); }
     if (feast && s.alive) peakRank = Math.max(peakRank, s.rank ?? 0);
+    if (!feast && (!snap || s.carry !== snap.carry)) $('carrying').textContent = s.carry ? t('carrying') : '';
+    const updateResult = scores?.inBreak && me.inBreak && snap?.score !== s.score;
     record.snap(s, snap); pred.onSnap(s); snap = s; lastTick = s.tick;
+    if (updateResult) hud();
     if (joined) $('self').hidden = false;
     if (joined || s.frozen) { prevX = pred.me.x; prevY = pred.me.y; joined = false; } // first snapshot: no blend from a stale position
     // Where server time is, in this page's clock. The fastest arrivals are the truest, so lean toward them.
@@ -175,25 +204,21 @@ function receive(r) {
     const kind = r.u8(), a = r.u8(), b = r.u8(), c = r.u8();
     if (kind === 1) { say(t(feast ? 'youAte' : 'youBit', { name: nameOf(a, b) }), 2000, 'good'); effect('burst', { color: feast ? '#78e9ed' : '#fff', dur: 550 }); effect('ring', { r1: 70, color: feast ? '#78e9ed' : '#fff', dur: 450 }); record.kill(); }
     else if (kind === 4) {
-      // Feast: say what the player keeps, in the rank words they see, so being eaten reads as a setback, not a reset.
-      const kept = Math.max(10, (snap?.mass ?? 10) * (mode.retain ?? 1));
-      peakRank = rankOf(kept);
-      respawnAs = feast ? { rank: rankOf(kept), size: Math.floor(kept) } : null;
       say(t(feast ? 'eatenBy' : 'bittenBy', { name: nameOf(a, b) }), 3000);
       record.death();
     }
-    else if (kind === 2) { me.inBreak = true; if (feast || rush) say(''); else say(t('roundWin', { colony: colonyOf(a) }), 8000); record.end('round', feast ? a === me?.id ? 1 : 0 : a === me?.colony ? 1 : 0); }
-    else if (kind === 3) { me.inBreak = false; say(t('newRound'), 2500, 'event'); peakRank = 0; record.round(); }
+    else if (kind === 2) { releaseInput(); me.inBreak = true; document.body.classList.add('break'); say(''); record.end('round', feast ? a === me?.id ? 1 : 0 : a === me?.colony ? 1 : 0); }
+    else if (kind === 3) { $('result').hidden = $('summary').hidden = true; me.inBreak = false; document.body.classList.remove('break'); say(t('newRound'), 2500, 'event'); peakRank = 0; record.round(); waitingForRound = false; }
   } else if (type === P.PONG) { const n = r.u16(), at = pingAt.get(n); if (at) { rtt = rtt ? rtt * 0.7 + (performance.now() - at) * 0.3 : performance.now() - at; pingAt.delete(n); record.rtt(performance.now() - at); } }
 }
 
 function hud() {
   const s = scores;
   $('colonies').hidden = feast;
-  $('colonies').replaceChildren(...s.colony.map((v, i) => { const e = document.createElement('span'); e.textContent = v; e.style.background = COLORS[i]; if (me && i === me.colony) e.className = 'mine'; return e; }));
+  $('colonies').replaceChildren(...s.colony.map((v, i) => { const e = document.createElement('span'); e.textContent = colonyOf(i) + ' ' + v; e.style.background = COLORS[i]; if (me && i === me.colony) e.className = 'mine'; return e; }));
   $('clock').textContent = t(s.inBreak ? 'nextRound' : 'clock', { mode: t('clock' + MODE_KEY), time: `${s.left / 60 | 0}:${String(s.left % 60).padStart(2, '0')}` });
   $('top').replaceChildren(...s.top.map(p => { const e = document.createElement('li'); e.textContent = `${p.bot ? t('topBot', { name: nameOf(p.nameA, p.nameB) }) : nameOf(p.nameA, p.nameB)}  ${p.score}`; e.style.color = feast ? '#a6e38b' : COLORS[p.colony]; if (p.you) e.className = 'you'; return e; }));
-  $('rank').textContent = feast && snap ? t('rankFeast', { rank: s.rank, ants: s.ants, title: rankName(snap.rank ?? rankOf(snap.mass)), size: Math.floor(snap.mass ?? 10) }) : snap ? t('rankLine', { rank: s.rank, ants: s.ants, score: snap.score, size: snap.tier + 1 }) : '';
+  $('rank').textContent = feast && snap ? t('rankFeast', { rank: s.rank, ants: s.ants, title: rankName(snap.rank ?? rankOf(snap.mass)), size: snap.score }) : snap ? t('rankLine', { rank: s.rank, ants: s.ants, score: snap.score, size: snap.tier + 1 }) : '';
   document.body.classList.toggle('frenzy', rush && !s.inBreak && s.left <= 20);
   $('goal').hidden = !rush || s.inBreak;
   if (rush && snap) $('goal').textContent = t('goalLine', { goal: goalText(snap.goal), got: Math.min(GOAL_NEED[snap.goal ?? 0], snap.goal === 1 ? Math.floor((snap.goalProgress ?? 0) / C.TICK_HZ) : snap.goalProgress ?? 0), need: GOAL_NEED[snap.goal ?? 0] }) + (snap.boostLeft ? ' · ' + t('goalSpeed') : '') + (snap.shieldLeft ? ' · ' + t('goalShield') : '');
@@ -211,21 +236,29 @@ function hud() {
   const clock = $('clock'); clock.classList.toggle('final', final);
   if (final && s.left !== lastLeft) { clock.classList.remove('tick'); void clock.offsetWidth; clock.classList.add('tick'); }
   lastLeft = s.left; lastFeature = s.feature ?? null;
+  $('net').hidden = !agent;
   hudBottom = Math.max(...['top', 'net', 'goal', 'clock'].map(id => { const e = $(id); return e.hidden || !e.textContent ? 0 : e.getBoundingClientRect().bottom; }));
   selfTop = $('self').getBoundingClientRect().top || 1e9;
-  $('summary').hidden = !s.inBreak || (!feast && !rush);
-  // The break is the results screen: who won, the player's own numbers, and (Rush) the two awards.
+  $('result').hidden = $('summary').hidden = !s.inBreak || waitingForRound;
+  document.body.classList.toggle('break', s.inBreak);
   $('summary').className = 'results';
-  if (s.inBreak && feast) {
-    const w = s.winner, win = w ? (w.you ? t('biggestYou', { score: w.score }) : t('biggest', { name: w.bot ? t('topBot', { name: nameOf(w.nameA, w.nameB) }) : nameOf(w.nameA, w.nameB), score: w.score })) : t('roundOver');
-    $('summary').textContent = `${win}\n${t('bestRank', { rank: rankName(s.bestRank ?? snap?.bestRank ?? 0) })}\n${plural(s.kills ?? 0, 'ateOne', 'ateOther')} · ${plural(s.deaths ?? 0, 'eatenOne', 'eatenOther')}`;
-  }
-  if (s.inBreak && rush) {
-    const awards = s.awards ?? [], order = s.colony.map((v, i) => [v, i]).sort((p, q) => q[0] - p[0]);
-    const you = a => a.you ? t('you') : nameOf(a.nameA, a.nameB);
-    const award = (label, a) => a ? '\n' + (a.count ? t('award', { label: t(label), who: you(a), n: a.count }) : t('awardNobody', { label: t(label) })) : '';
-    $('summary').textContent = t('rushWin', { colony: colonyOf(order[0][1]), a: order[0][0], b: order[1][0] }) + (me && order[0][1] === me.colony ? ' · ' + t('yourColony') : '') +
-      '\n' + t('rushYou', { delivered: s.delivered ?? 0, kills: s.kills ?? 0, deaths: s.deaths ?? 0 }) + award('awardDeliveries', awards[0]) + award('awardBiter', awards[1]);
+  if (s.inBreak && !waitingForRound) {
+    const placing = t('antPlace', { rank: s.rank, ants: s.ants });
+    if (feast) {
+      const w = s.winner, win = w ? (w.you ? t('biggestYou', { score: w.score }) : t('biggest', { name: w.bot ? t('topBot', { name: nameOf(w.nameA, w.nameB) }) : nameOf(w.nameA, w.nameB), score: w.score })) : t('roundOver');
+      $('summary').textContent = `${win}\n${placing}\n${t('bestRank', { rank: rankName(s.bestRank ?? snap?.bestRank ?? 0) })}\n${plural(s.kills ?? 0, 'ateOne', 'ateOther')} · ${plural(s.deaths ?? 0, 'eatenOne', 'eatenOther')}`;
+    } else {
+      const order = s.colony.map((v, i) => [v, i]).sort((p, q) => q[0] - p[0]);
+      const win = t(rush ? 'rushWin' : 'roundWin', { colony: colonyOf(order[0][1]), a: order[0][0], b: order[1][0] });
+      const team = t('colonyPlace', { colony: colonyOf(me.colony), place: 1 + s.colony.filter(v => v > s.colony[me.colony]).length });
+      const lines = [win, team, placing];
+      if (rush) {
+        if (snap) lines.push(t('rushYou', { points: snap.score, delivered: s.delivered, kills: s.kills, deaths: s.deaths }));
+        const award = (label, a) => a && (a.count ? t('award', { label: t(label), who: a.you ? t('you') : nameOf(a.nameA, a.nameB), n: a.count }) : t('awardNobody', { label: t(label) }));
+        lines.push(award('awardDeliveries', s.awards?.[0]), award('awardBiter', s.awards?.[1]));
+      }
+      $('summary').textContent = lines.filter(Boolean).join('\n');
+    }
   }
   $('net').textContent = t(s.people === 1 ? 'netOne' : 'netOther', { n: s.people, bots: s.ants - s.people, ms: Math.round(rtt), kbps: number(kbps, 1) }) + (agent ? ' · agent' : '');
 }
@@ -235,15 +268,18 @@ setInterval(() => {
 }, 2000);
 
 // Input. Touch: a stick that starts wherever the finger lands. Mouse: the ant walks toward the pointer.
+const maySteer = () => playing && me && !me.inBreak;
 const KEYS = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
 function readKeys() { let x = 0, y = 0; for (const k of input.keys) if (KEYS[k]) { x += KEYS[k][0]; y += KEYS[k][1]; } if (x || y) { input.angle = byteOf(Math.atan2(y, x)); input.move = true; } else if (!input.stick && !input.pointer) input.move = false; }
-addEventListener('keydown', e => { if (e.code === 'Space') { input.sprint = true; e.preventDefault(); } else if (KEYS[e.code]) { input.keys.add(e.code); readKeys(); e.preventDefault(); } });
+addEventListener('keydown', e => { if (!maySteer()) return; if (e.code === 'Space') { input.sprint = true; e.preventDefault(); } else if (KEYS[e.code]) { input.keys.add(e.code); readKeys(); e.preventDefault(); } });
 addEventListener('keyup', e => { if (e.code === 'Space') input.sprint = false; else if (KEYS[e.code]) { input.keys.delete(e.code); readKeys(); } });
 canvas.addEventListener('pointerdown', e => {
+  if (!maySteer()) return;
   if (e.pointerType === 'mouse') { input.sprint = true; return; }
   if (!input.stick) { input.stick = { id: e.pointerId, x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY }; canvas.setPointerCapture(e.pointerId); }
 });
 canvas.addEventListener('pointermove', e => {
+  if (!maySteer()) return;
   if (e.pointerType === 'mouse') {
     const dx = e.clientX - innerWidth / 2, dy = e.clientY - innerHeight / 2;
     input.pointer = true; input.move = Math.hypot(dx, dy) > 28; if (input.move) input.angle = byteOf(Math.atan2(dy, dx));
@@ -257,7 +293,7 @@ const lift = e => { if (e.pointerType === 'mouse') input.sprint = false; else if
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 const sprint = $('sprint');
-sprint.addEventListener('pointerdown', e => { input.sprint = true; sprint.classList.add('on'); sprint.setPointerCapture(e.pointerId); });
+sprint.addEventListener('pointerdown', e => { if (!maySteer()) return; input.sprint = true; sprint.classList.add('on'); sprint.setPointerCapture(e.pointerId); });
 for (const t of ['pointerup', 'pointercancel']) sprint.addEventListener(t, () => { input.sprint = false; sprint.classList.remove('on'); });
 function releaseInput() {
   input.keys.clear(); input.sprint = false; input.move = false; input.pointer = false; input.stick = null;
@@ -270,6 +306,20 @@ function releaseInput() {
 addEventListener('blur', releaseInput);
 $('play').addEventListener('click', () => { record.armed = record.noticed(); connect(); });
 
+$('again').addEventListener('click', () => {
+  if (!playing || !me?.inBreak) return;
+  waitingForRound = true;
+  $('result').hidden = $('summary').hidden = true;
+});
+$('choose').addEventListener('click', () => {
+  if (!me?.inBreak) return;
+  const socket = ws;
+  playing = false; ws = null;
+  record.end('left'); leaveSeat();
+  if (socket) socket.close(1000);
+  $('play').disabled = false; setStatus(null);
+});
+
 // A first-time player who does not touch for 3 s in play sees a see-through stick with a finger using it. The shared kit
 // serves it on this origin (/kit/hint.js, from the games-static site, not this Worker). Where it is not served (wrangler
 // dev, or before the site has it) the import fails and the page plays on without it. reach 38: the ring drawn above.
@@ -279,7 +329,7 @@ import('/kit/hint.js')
     label: t('hintDrag'),
     key: 'crumbwar:hint',
     reach: 38,
-    when: () => playing && $('card').hidden,
+    when: () => matchMedia('(pointer: coarse)').matches && playing && !me?.inBreak && $('card').hidden,
   });
   // The still label (shown when motion is reduced) follows a language switch like the card's text.
   document.querySelector('.kit-hint .label')?.setAttribute('data-i18n', 'hintDrag');
@@ -314,7 +364,7 @@ const record = {
   begin(fresh) {
     if (!rec || !this.armed || !me || me.inBreak || document.visibilityState === 'hidden') return;
     this.run = { at: performance.now(), token: me.token, score: 0, food: 0, trips: 0, kills: 0, deaths: 0, tier: 0, rtts: [], reconnects: 0 };
-    rec.start({ mode: mode.id, colony: me.colony, roundStart: fresh ? 1 : 0 });
+    rec.start({ mode: mode.id, colony: me.colony, roundStart: fresh ? 1 : 0, again: fresh && waitingForRound ? 1 : 0 });
   },
   joined() {
     // A resume (same token) carries on the open record and counts a reconnect; a new ant starts a new record.
@@ -381,7 +431,7 @@ function frame(now) {
   }
   const W = canvas.width, H = canvas.height;
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#4a3a2c'; g.fillRect(0, 0, W, H);
-  if (!pred || !snap) return;
+  if (!me || !pred || !snap || (me.inBreak && !waitingForRound)) return;
   // The same world on every screen: the longer side shows 1100 units, so no screen shape sees farther than VIEW.
   const k = acc / TICK_MS, mx = prevX + (pred.me.x - prevX) * k + pred.ex, my = prevY + (pred.me.y - prevY) * k + pred.ey, zoom = Math.max(W, H) / 1100;
   // One CSS pixel in world units: text drawn in the world uses it so it keeps its screen size at every zoom.
@@ -400,7 +450,12 @@ function frame(now) {
     const pulse = 1 + 0.5 * Math.max(0, 1 - ((now - hillPulse) / 600));
     g.strokeStyle = '#ffb06d'; g.lineWidth = 3 * pulse; g.setLineDash([18, 10]); g.beginPath(); g.arc(1600, 1600, 140, 0, 7); g.fill(); g.stroke(); g.setLineDash([]);
     g.fillStyle = '#ffdbb5'; g.font = `bold ${13 * px}px system-ui`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = 3 * px; g.strokeStyle = '#000a';
-    const hill = t('hill'); g.strokeText(hill, 1600, 1600 - 140 - 8 * px); g.fillText(hill, 1600, 1600 - 140 - 8 * px);
+    if (!feedLine) {
+      const hill = t('hill'), half = g.measureText(hill).width / 2;
+      if (Math.abs(1600 - mx) + half < W / (2 * zoom)) {
+        g.strokeText(hill, 1600, 1460 - 8 * px); g.fillText(hill, 1600, 1460 - 8 * px);
+      }
+    }
   }
   if (feast) for (const [x, y, r] of GRASS) {
     g.fillStyle = '#467049'; g.strokeStyle = '#b3e2a8'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke();
@@ -442,26 +497,31 @@ function frame(now) {
       g.fillStyle = g.strokeStyle; g.font = `bold ${15 * px}px system-ui`; g.fillText(safe ? '◇' : danger ? '!' : edible ? '+' : '=', x + 24 * sizeOf(a.mass), y + 5 * px);
       g.font = `${11 * px}px system-ui`;
     }
-    labels.push({ x, y: y - (feast ? 24 * sizeOf(a.mass) : 22 + a.tier * 3), d: (x - mx) ** 2 + (y - my) ** 2, text: a.bot ? t('tagBot', { name: nameOf(a.nameA, a.nameB) }) : nameOf(a.nameA, a.nameB), bot: a.bot, more: 0, bots: 0 });
+    labels.push({ x, y: y - (feast ? 24 * sizeOf(a.mass) : 22 + a.tier * 3), d: (x - mx) ** 2 + (y - my) ** 2, text: a.bot ? t('tagBot', { name: nameOf(a.nameA, a.nameB) }) : nameOf(a.nameA, a.nameB) });
     const max = C.TIER_HP[a.tier];
     if (!feast && a.hp < max) { g.fillStyle = '#0008'; g.fillRect(x - 14, y - 19 - a.tier * 3, 28, 3); g.fillStyle = '#e2574c'; g.fillRect(x - 14, y - 19 - a.tier * 3, 28 * a.hp / max, 3); }
   }
-  // A crowd's names would print on top of each other. Nearest first: a name that would overlap one already
-  // placed is not drawn, and that one says how many more ants stand there and how many of them are bots.
+  // Read the two nearest names that fit in the clear field. Keep a crowd or the screen
+  // edge from detaching a name from its ant. All bodies and Feast safety marks remain visible.
   labels.sort((p, q) => p.d - q.d);
+  const d = Math.min(2, devicePixelRatio || 1);
+  const feedBox = $('feed').textContent ? $('feed').getBoundingClientRect().bottom + 6 : 0;
+  const topY = my + (Math.max(feedBox, hudBottom + 4) * d - H / 2) / zoom;
+  const mapY = H - Math.min(W, H) * 0.16 - 12 - (matchMedia('(hover: hover) and (pointer: fine)').matches ? 0 : 110 * d);
+  const lowY = my + (Math.min(selfTop * d, mapY) - H / 2) / zoom;
   const placed = [];
-  for (const l of labels) {
-    const w = g.measureText(l.text).width / 2 + 3 * px, hit = placed.find(p => Math.abs(p.x - l.x) < p.w + w && Math.abs(p.y - l.y) < 13 * px);
-    if (hit) { hit.more++; if (l.bot) hit.bots++; } else { l.w = w; placed.push(l); }
-  }
   g.fillStyle = '#fffc';
-  // Names that would print under the score lists at the top, or over the own line and bars at the bottom left, are left
-  // out; the ants themselves still show.
-  const dpr = Math.min(2, devicePixelRatio || 1), topY = my + ((hudBottom + 4) * dpr - H / 2) / zoom;
-  const lowY = my + ((selfTop - 2) * dpr - H / 2) / zoom, lowX = mx + ((($('self').getBoundingClientRect().right || 0) + 8) * dpr - W / 2) / zoom;
-  for (const l of placed) if (l.y > topY && !(l.y > lowY && l.x - l.w < lowX)) g.fillText(!l.more ? l.text : t(l.bots === l.more ? (l.more > 1 ? 'crowdBotsOther' : 'crowdBotsOne') : l.bots ? (l.bots > 1 ? 'crowdSomeOther' : 'crowdSomeOne') : 'crowd', { name: l.text, n: l.more, b: l.bots }), l.x, l.y);
+  for (const l of labels) {
+    if (l.y < topY + 13 * px || l.y > lowY - 4 * px) continue;
+    l.w = g.measureText(l.text).width / 2 + 4 * px;
+    if (Math.abs(l.x - mx) + l.w > W / (2 * zoom)) continue;
+    if (placed.some(p => Math.abs(p.x - l.x) < p.w + l.w && Math.abs(p.y - l.y) < 14 * px)) continue;
+    g.fillText(l.text, l.x, l.y);
+    placed.push(l);
+    if (placed.length === 2) break;
+  }
   if (snap.alive) {
-    g.strokeStyle = '#fff9'; g.lineWidth = 1.5; g.beginPath(); g.arc(mx, my, feast ? 20 * sizeOf(snap.mass) : 20 + snap.tier * 3, 0, 7); g.stroke();
+    g.strokeStyle = '#fff'; g.lineWidth = 2.5 * px; g.beginPath(); g.arc(mx, my, feast ? 20 * sizeOf(snap.mass) : 20 + snap.tier * 3, 0, 7); g.stroke();
     ant(mx, my, pred.me.heading, feast ? '#a6e38b' : COLORS[me.colony], feast ? sizeOf(snap.mass) : 1 + snap.tier * 0.18, snap.carry, snap.prot ? 0.5 : 1);
   }
   // Rings and bursts around the player's own ant.
@@ -473,14 +533,7 @@ function frame(now) {
   }
   g.globalAlpha = 1;
   g.setTransform(1, 0, 0, 1, 0, 0);
-  const d = Math.min(2, devicePixelRatio || 1);
-  // Points fly from the ant up to the score line at the bottom left.
-  for (const f of fx) if (f.kind === 'points') {
-    const t = (now - f.t0) / f.dur, e = t * t, sx = W / 2 + (60 * d - W / 2) * e, sy = H / 2 - 30 * d + (H - 60 * d - (H / 2 - 30 * d)) * e;
-    g.globalAlpha = Math.min(1, 2.2 - 2 * t); g.font = `800 ${(17 - 5 * t) * d}px system-ui`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = 3 * d; g.strokeStyle = '#000b'; g.fillStyle = feast ? '#a6e38b' : '#ffe58a';
-    g.strokeText(`+${f.n}`, sx, sy); g.fillText(`+${f.n}`, sx, sy);
-  }
-  g.globalAlpha = 1;
+  if (now - gainAt >= 1000 && $('gain').textContent) $('gain').textContent = '';
   // Frenzy: a warm, pulsing frame around the whole field, so the last seconds look different, not only read different.
   if (rush && scores && !scores.inBreak && scores.left <= mode.frenzySeconds) {
     const p = 0.55 + 0.45 * Math.sin(now / 140);
@@ -488,10 +541,10 @@ function frame(now) {
     g.strokeStyle = `rgba(255, 150, 70, ${p})`; g.lineWidth = 10 * d; g.strokeRect(5 * d, 5 * d, W - 10 * d, H - 10 * d);
   }
   // Point toward the current event (food patch, cake, golden crumb, hill) from the edge of the screen, with its name.
-  const target = feast || rush ? scores?.feature ?? { x: C.WORLD / 2, y: C.WORLD / 2, kind: 1 } : { x: C.WORLD / 2, y: C.WORLD / 2 };
+  const home = !feast && snap.carry ? C.NESTS[me.colony] : null;
+  const target = home ? { x: home[0], y: home[1] } : feast || rush ? scores?.feature ?? { x: C.WORLD / 2, y: C.WORLD / 2, kind: 1 } : { x: C.WORLD / 2, y: C.WORLD / 2 };
   const dx = target.x - mx, dy = target.y - my, distance = Math.hypot(dx, dy);
-  const feedBox = $('feed').textContent ? $('feed').getBoundingClientRect().bottom + 26 : 0;
-  const top = Math.max(hudBottom + 34, feedBox) * d, bottom = H - 150 * d, left = 26 * d, right = W - 26 * d;
+  const top = Math.max(hudBottom + 34, feedBox + 20) * d, bottom = H - 150 * d, left = 26 * d, right = W - 26 * d;
   const onScreen = W / 2 + dx * zoom > left && W / 2 + dx * zoom < right && H / 2 + dy * zoom > top && H / 2 + dy * zoom < bottom;
   if (distance > 300 && !onScreen && !scores?.inBreak && bottom > top) {
     const heading = Math.atan2(dy, dx), c = Math.cos(heading), s = Math.sin(heading);
@@ -503,14 +556,14 @@ function frame(now) {
     g.save(); g.translate(ax + c * bob, ay + s * bob); g.rotate(heading); g.fillStyle = hue; g.strokeStyle = '#000a'; g.lineWidth = 2 * d;
     g.beginPath(); g.moveTo(16 * d, 0); g.lineTo(-8 * d, -11 * d); g.lineTo(-8 * d, 11 * d); g.closePath(); g.stroke(); g.fill(); g.restore();
     g.font = `600 ${13 * d}px system-ui`; g.lineJoin = 'round'; g.lineWidth = 3 * d; g.strokeStyle = '#000a'; g.fillStyle = '#fff';
-    const label = t(feast ? target.kind === 3 ? 'arrowCake' : 'freshCrumbs' : rush ? target.kind === 2 ? 'arrowGolden' : 'arrowHill' : 'arrowFood');
+    const label = home ? t('arrowHome') : t(feast ? target.kind === 3 ? 'arrowCake' : 'freshCrumbs' : rush ? target.kind === 2 ? 'arrowGolden' : 'arrowHill' : 'arrowFood');
     const lw = g.measureText(label).width, lx = Math.max(8 * d + lw / 2, Math.min(W - 8 * d - lw / 2, ax - c * 34 * d)), ly = ay - s * 26 * d + 5 * d;
     g.textAlign = 'center'; g.strokeText(label, lx, ly); g.fillText(label, lx, ly);
   }
   if (input.stick) { const s = input.stick, d = Math.min(2, devicePixelRatio || 1); g.strokeStyle = '#fff5'; g.lineWidth = 2 * d; g.beginPath(); g.arc(s.x * d, s.y * d, 38 * d, 0, 7); g.stroke(); g.fillStyle = '#fff5'; g.beginPath(); g.arc(s.cx * d, s.cy * d, 14 * d, 0, 7); g.fill(); }
   // A map of the field: nests, the public food patch and yourself.
-  const m = Math.min(W, H) * 0.16, ox = W - m - 12, oy = H - m - 12 - (matchMedia('(hover: hover) and (pointer: fine)').matches ? 0 : 110 * Math.min(2, devicePixelRatio || 1));
-  g.fillStyle = '#0005'; g.fillRect(ox, oy, m, m);
+  const m = Math.min(W, H) * 0.16, ox = W - m - 12, oy = mapY;
+  g.fillStyle = '#34291f'; g.fillRect(ox, oy, m, m);
   if (!feast) C.NESTS.forEach(([x, y], i) => { g.fillStyle = COLORS[i]; g.beginPath(); g.arc(ox + x / C.WORLD * m, oy + y / C.WORLD * m, m * 0.05, 0, 7); g.fill(); });
   if (feast) for (const [x, y, r] of GRASS) { g.fillStyle = '#a6e38b88'; g.beginPath(); g.arc(ox + x / C.WORLD * m, oy + y / C.WORLD * m, Math.max(3, r / C.WORLD * m), 0, 7); g.fill(); }
   if (rush) { g.strokeStyle = '#ffb06d'; g.lineWidth = 2; g.beginPath(); g.arc(ox + m / 2, oy + m / 2, Math.max(3, 140 / C.WORLD * m), 0, 7); g.stroke(); }
@@ -519,13 +572,12 @@ function frame(now) {
   if (feast) {
     const rank = snap.rank ?? rankOf(snap.mass), lo = RANK_AT[rank], hi = RANK_AT[rank + 1];
     $('hp').style.transform = `scaleX(${hi ? Math.max(0, Math.min(1, (snap.mass - lo) / (hi - lo))) : 1})`;
-    $('hp').parentElement.setAttribute('aria-label', hi ? t('promotion', { size: Math.floor(snap.mass), next: hi }) : t('topRank'));
-    $('stamina').parentElement.hidden = true;
+    $('hp').parentElement.setAttribute('aria-label', hi ? t('promotion', { size: snap.score, next: hi }) : t('topRank'));
   } else {
     $('hp').style.transform = `scaleX(${Math.max(0, snap.hp) / C.TIER_HP[snap.tier]})`;
     $('stamina').style.transform = `scaleX(${pred.me.stamina / C.STAMINA})`;
   }
-  if (!snap.alive && ((!feast && !rush) || !scores?.inBreak)) { const n = Math.ceil(snap.respawn / C.TICK_HZ); $('feed').textContent = `${feedLine}\n${respawnAs ? t('backInAs', { n, rank: rankName(respawnAs.rank), size: respawnAs.size }) : t('backIn', { n })}`; }
+  if (!snap.alive) { const n = Math.ceil(snap.respawn / C.TICK_HZ); $('feed').textContent = `${feedLine}\n${t('backIn', { n })}`; }
   else if (now > feedUntil) $('feed').textContent = feedLine = '';
   else if ($('feed').textContent !== feedLine) $('feed').textContent = feedLine;
 }
