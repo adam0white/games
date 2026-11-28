@@ -56,8 +56,12 @@ Rules that follow for this lab, as proposals for the owner:
   built to sell items (X13); a regulator has flagged it (X8). We do the opposite and say so.
 - We do not sell chance. If real money ever buys anything, the price is in real money at the point of choice (X2, X5).
 - Help that follows the player (`nudge`, `catchUp`) is bounded, is written in the game's notes, and may be shown.
-- A handicap such as lag is part of the gradient the player chose by playing on, is the same for everyone at that
-  point, and is never the thing an upgrade is sold against for money. Upgrades earned by play may ease it.
+- A handicap such as lag is the same for everyone at that point of the gradient, is never the thing an upgrade is
+  sold against for money, and may be eased by upgrades earned in play. Whether a lag the player is not told about
+  passes test 1 is **open, and the owner's call**: the scan's ethics reading puts undisclosed input lag on the
+  exploitative side, because a player who read "we slow your tray on purpose" may not thank us. Our proposal: lag
+  is allowed only with a visible cause in the game (the tray gets heavier, the wind rises) or a line in the game's
+  help. A lag with neither is not shipped.
 
 ### Each technique, both ways
 
@@ -91,20 +95,36 @@ gradient. Each scalar moves from an easy start toward a limit stated in human un
 in progress toward a floor.
 
 **Where it comes from.** The owner asked for it (2026-11-28). The scan found no source that names "logarithmic
-difficulty" as a rule. It found four things that support the shape:
+difficulty" as a rule. The evidence is mixed, and it is listed both ways.
 
-- People judge change by ratio, not by amount: equal felt steps need equal ratio steps in the stimulus (P2, P3). A
-  speed that adds a fixed amount each level feels like less and less.
-- Skill improves fast at first and then slowly, toward a floor. `T = a + b * N^(-c)` is the classic power law of
-  practice; fitted to one person at a time, `T = a + b * e^(-c * N)` fits better (P1). `toward` has the same form, so
-  the difficulty curve has the shape of the skill curve it is meant to stay ahead of.
-- Shipped games do it. One endless runner accelerates by 50, then 30, then 20, then 10 units as speed rises, toward a
-  stated top speed (G1). One falling-block game's first nine levels take equal steps off the fall time and then
-  flatten (G2). One maze game steps, plateaus, and puts easier levels back in at fixed points (G3).
-- A fixed limit is what lets a promise be made. Human reaction time has a floor near 200 ms (P4); a window can near
-  it and must not pass it.
+Supports the shape:
 
-**How sure.** The shape is well supported. The constants are each game's, and need a person's play.
+- One endless runner accelerates by 50, then 30, then 20, then 10 units as speed rises, toward a stated top speed
+  (G1). This is the one clean match: fast early, slower later, toward a limit.
+- Skill improves fast at first and then slowly, toward a floor (P1). A difficulty curve that does the same stays a
+  roughly steady distance ahead of the player. The match is to the pooled curve: averaged over people, practice
+  follows a power law `T = a + b * N^(-c)`, which is the form of `toward(grade(p))`. One person at a time is fitted
+  better by an exponential (P1), which our curve is not.
+- A stated limit is what lets a promise be made ("the window never goes under 110 ms"). A curve with no limit cannot
+  promise that.
+
+Cuts against it, or does not decide:
+
+- People judge change by ratio, not by amount (P2, P3). That argues against steps of a fixed amount. It does not
+  argue for this curve: it argues for steps of a fixed ratio, which is a geometric curve. It also means the late
+  steps of our curve, which are small next to the value, will go unfelt. The late game then gets harder through
+  modes, new parts and pace, not through this scalar.
+- Other shipped games speed up the other way. One falling-block game takes equal steps off the fall time for its
+  first nine levels, so each step is a larger ratio than the last, and the formula used by its modern versions
+  speeds up faster still (G2). Lantern's tower climbs geometrically. One maze game steps, plateaus, and puts easier
+  levels back in at fixed points (G3).
+- How fast people react (a mean near 230 ms to a simple signal, P4) does not set a floor for a window. A timing
+  window is hit by anticipating, not by reacting, and Sky Kitchen's floors are 110 to 150 ms.
+
+**How sure.** The shape is a sound choice with one clean precedent and a reason from learning curves. It is not the
+industry's rule, and games that people love use steeper curves. Where a game should feel like it runs away from the
+player, a geometric scalar may be right; say so in the game's notes. The constants are each game's, and need a
+person's play.
 
 ### 2. Modes multiply, upgrades divide or subtract, and the order is fixed
 
@@ -206,8 +226,9 @@ tier, and a reset with a carried bonus is the usual answer (E9). With a shop for
 long-run rate is `p`. One large game uses it: a nominal 25% has `C` near 0.0847 (E10, checked twice, and our test
 reproduces it). `bag(items, rand)` deals every item once before any repeats (E11).
 
-**Why.** A flat 25% misses ten times running about one time in eighteen. Fair luck cannot. It serves the player and
-passes test 1: the rule can be printed.
+**Why.** A flat 25% misses ten times running about one time in eighteen. Fair luck at a nominal 25% does so about
+one time in two thousand, and cannot miss twelve times running. It serves the player and passes test 1: the rule
+can be printed.
 
 ### 9. Feel: follow, forgive, answer every action
 
@@ -250,7 +271,8 @@ What follows for a game that uses lag:
 - Remember the device adds its own 50 to 125 ms (L2), which the game cannot see. The same setting feels worse on a
   slow phone.
 - Give the lag a visible cause: weight, a tilt, a spring. Designers present lag as intended motion for this reason
-  (L2).
+  (L2). We propose this as a condition, not a tip (see the lab rules above): Sky Kitchen's tray lag has no visible
+  cause today.
 - Whether Sky Kitchen's lag reads as broken, and whether players get sharper, are questions for a person's play and
   the lab records, not for the literature.
 
@@ -297,7 +319,8 @@ gradient"):
 
 1. Pick the one measure of progress. Make sure it never steps back.
 2. List the scalars, each with an easy start and a limit in human units.
-3. Write the pass line before changing the page, and have the game's bots assert it. `gradient().problems()` checks
+3. Write the pass line before changing the page, and have the game's bots assert it. Run `gradient().problems()`
+   with the hardest mode and the strongest upgrades as well as with none. `gradient().problems()` checks
    the common part: starts at the start, never eases, hardens most early, has not stopped, keeps its promises under
    the worst mode.
 4. Print the table in human units (`gradient().table`, `hitChance`) in the game's notes.

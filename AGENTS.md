@@ -17,6 +17,7 @@ Before you write input, sound, pause, menu, save, shop or feedback-button code i
 Run `node experiments/kit/check/phone.mjs` before and after your changes.
 A new experiment that records play adds its slug to `LAB_PROTOTYPES` in human-framework `apps/site/src/lab/games.ts`. A Worker route under play.adamwhite.work adds its path to `reservedPaths` in `worker-settings.mjs`.
 Storage keys and formats never change.
+Difficulty, prices, luck and feel have shared formulas (`curve.js`, `econ.js`, `feel.js`) and one page of principles with sources: `docs/design/principles.md`. Read it before you tune a scalar.
 Reuse before you build. When two games need the same thing, move it to the kit in the same change.
 Owner, 2026-11-23, revised 2026-11-28: the strongest sessions plan, review and decide, and may also build. Handing gameplay building, polish and ports to subagents or other models' agents is still fine; model strength matters, so give the hard core of a game (its first contested situation, its sim, a rebuild) to the strongest model available and say which model built what.
 

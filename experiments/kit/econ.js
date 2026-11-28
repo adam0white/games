@@ -18,7 +18,7 @@ export function bulkCost(base, rate, owned, n) {
   return rate === 1 ? base * n : base * Math.pow(rate, owned) * (Math.pow(rate, n) - 1) / (rate - 1);
 }
 export function maxBuy(base, rate, owned, coins) {
-  if (!(coins > 0) || !(base > 0)) return 0;
+  if (!(coins > 0) || !(base > 0) || !(rate >= 1) || !Number.isFinite(coins)) return 0;   // a price that grows, and a finite purse
   let n = rate === 1 ? Math.floor(coins / base)
     : Math.floor(Math.log(coins * (rate - 1) / (base * Math.pow(rate, owned)) + 1) / Math.log(rate));
   n = Math.max(0, n);                                         // the logarithm can land one off at a boundary: settle it by the price
@@ -29,6 +29,7 @@ export function maxBuy(base, rate, owned, coins) {
 
 export const xpFor = (level, base = 100, power = 2) => base * Math.pow(Math.max(0, level), power);
 export function levelAt(xp, base = 100, power = 2) {
+  if (!Number.isFinite(xp) || !(base > 0) || !(power > 0)) return 0;
   let n = Math.max(0, Math.floor(Math.pow(Math.max(0, xp) / base, 1 / power)));
   while (n > 0 && xpFor(n, base, power) > xp) n--;
   while (xpFor(n + 1, base, power) <= xp) n++;
@@ -48,6 +49,7 @@ function rateOf(C) {                                          // the long-run hi
 }
 export function fairC(p) {
   if (!(p > 0)) return 0; if (p >= 1) return 1;
+  if (p < 0.001) return p * p * Math.PI / 2;                  // rare events: the small-p limit, within 2%; the sum below would be slow
   let lo = 0, hi = p;
   for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (rateOf(mid) < p) lo = mid; else hi = mid; }
   return (lo + hi) / 2;

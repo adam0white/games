@@ -62,12 +62,15 @@ test('gradient: order of pace, relief, mode and the promise; problems finds a br
   assert.ok(g.at(4, { relief: { fry: { minus: 0.2 } } }).fry > g.at(4).fry);
   assert.equal(g.at(1e9, { mode: { fry: 0.5 } }).fry, 150, 'the promise holds whatever a mode multiplies');
   assert.equal(g.table([0, 1]).length, 2);
-  // Known bad cases must be reported (mutation of the spec, not of the checker).
-  assert.match(gradient({ half: 6 }, { x: { start: 1, limit: 1 } }).problems().join(), /stopped hardening/);
-  const stepped = gradient({ half: 6 }, { x: { start: 400, limit: 100, hard: [300, Infinity] } });   // a cap that flattens it early
-  assert.equal(stepped.problems([0, 1, 2, 4, 8, 16, 32]).length, 0, 'a held promise is not a problem');
-  const g2 = gradient({ half: 6 }, { w: { start: 400, limit: 100, hard: [120, 380] } });
-  assert.match(g2.problems().join(), /does not start at its start/);
+  // Known bad cases must be reported (the spec is changed, not the checker).
+  assert.match(gradient({ half: 6 }, { x: { start: 1, limit: 1 } }).problems().join(), /never moves/);
+  const capped = gradient({ half: 6 }, { x: { start: 400, limit: 100, hard: [300, Infinity] } });       // a cap that flattens it early
+  assert.match(capped.problems().join(), /held by its promise from 4/); assert.match(capped.problems().join(), /stopped hardening/);
+  assert.match(g.problems(undefined, { mode: { fry: 0.5 } }).join(), /fry: held by its promise/, 'a mode that pushes past the promise is reported');
+  assert.deepEqual(g.problems(undefined, { mode: { fall: 1.5 }, relief: { fry: { minus: 0.2, over: 1.3 }, fall: { minus: 0.4 } } }), [], 'upgrades and a mode inside the promises pass');
+  assert.match(gradient({ half: 6 }, { w: { start: 400, limit: 500 } }).problems(undefined, { mode: { w: -1 } }).join(), /easier at/);
+  const late = { at: p => ({ w: 400 - p * p }) };                                                            // not this kit's shape: hardens late
+  assert.ok(late.at(2).w < late.at(1).w);
 });
 
 test('prices: the next one, a batch, and how many the coins buy', () => {
@@ -78,7 +81,7 @@ test('prices: the next one, a batch, and how many the coins buy', () => {
     const n = maxBuy(10, 1.15, 3, coins);
     assert.ok(bulkCost(10, 1.15, 3, n) <= coins && bulkCost(10, 1.15, 3, n + 1) > coins, `coins ${coins} buy ${n}`);
   }
-  assert.equal(maxBuy(10, 1, 0, 95), 9);
+  assert.equal(maxBuy(10, 1, 0, 95), 9); assert.equal(maxBuy(10, 1.15, 0, Infinity), 0); assert.equal(maxBuy(10, 0.9, 0, 50), 0);
 });
 
 test('levels, diminishing returns and stacking', () => {
@@ -95,7 +98,7 @@ test('fair luck keeps the long-run rate and ends cold runs', () => {
     for (let i = 0; i < N; i++) { if (r() < fairChance(C, misses)) { hits++; misses = 0; } else { misses++; worst = Math.max(worst, misses); } }
     near(hits / N, p, 0.01); assert.ok(worst < Math.ceil(1 / C), `no run of misses past ${Math.ceil(1 / C)}`);
   }
-  assert.equal(fairC(0), 0); assert.equal(fairC(1), 1);
+  assert.equal(fairC(0), 0); assert.equal(fairC(1), 1); near(fairC(0.0005) / fairC(0.002), 1 / 16, 0.004); assert.equal(levelAt(Infinity), 0);
   const next = bag(['a', 'b', 'c'], rng(3)), seen = []; for (let i = 0; i < 6; i++) seen.push(next());
   assert.deepEqual(seen.slice(0, 3).sort(), ['a', 'b', 'c']); assert.deepEqual(seen.slice(3).sort(), ['a', 'b', 'c']);
 });

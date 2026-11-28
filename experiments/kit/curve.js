@@ -24,7 +24,8 @@ export const toward = (start, limit, D, rate = 1) => limit + (start - limit) * M
 export const relief = (D, { minus = 0, over = 1 } = {}) => Math.max(0, Math.max(0, +D || 0) - Math.max(0, minus)) / Math.max(1, over);
 
 // A breather: progress that climbs, then drops back by `drop` at the start of each `period`, so a peak is followed by
-// a rest and the trend still rises (keep drop under period). Feed the result to grade().
+// a rest and the trend still rises (keep drop under period). Feed the result to grade(). The result never goes
+// under 0, so the first part of the first period sits at the start of the gradient: the opening is the first rest.
 export function sawtooth(progress, period, drop) {
   const p = Math.max(0, +progress || 0); if (!(period > 0) || !(drop > 0)) return p;
   const into = p / period - Math.floor(p / period);          // 0 at the start of a period, nearly 1 at its peak
@@ -67,8 +68,10 @@ export const catchUp = (gap, max = 1.25, half = 1) => { const g = Math.max(0, +g
 // Per scalar: start, limit, rate (as in toward), and `hard`, the promise in human units, which holds whatever a mode
 // multiplies. Order: pace multiplies progress, relief eases D for one scalar, toward gives the value, mode multiplies
 // the value, hard bounds it.
-// g.problems(steps, mods) returns a list of broken promises (empty when all hold): a scalar that does not start at
-// its start, steps the wrong way, hardens less early than late, or has stopped moving at the last step.
+// g.problems(steps, mods) returns a list of findings (empty when all is well): a scalar that does not start at its
+// start, steps the wrong way, hardens less early than late, has stopped moving at the last step, or is being held by
+// its promise (the limit times the mode lies past `hard`, so the scalar would sit on the bound and stop hardening).
+// Run it with the worst mode a player can reach and with the strongest upgrades.
 export function gradient({ half = 1 } = {}, scalars = {}) {
   const names = Object.keys(scalars);
   function at(progress, { mode = {}, relief: eased = {}, pace = 1 } = {}) {
@@ -79,18 +82,22 @@ export function gradient({ half = 1 } = {}, scalars = {}) {
     }
     return out;
   }
-  function problems(steps = [0, 1, 2, 3, 4, 6, 8, 10], mods) {
-    const bad = [], rows = steps.map(p => at(p, mods));
+  function problems(steps = [0, 1, 2, 3, 4, 6, 8, 10], mods = {}) {
+    const bad = [], rows = steps.map(p => at(p, mods)), eased = mods.relief ?? {}, mode = mods.mode ?? {};
     for (const n of names) {
       const s = scalars[n], dir = Math.sign(s.limit - s.start), v = rows.map(r => r[n]);
-      if (steps[0] === 0 && !mods && Math.abs(v[0] - s.start) > 1e-9) bad.push(`${n}: does not start at its start`);
+      // The value before the promise bounds it: a promise that has to step in is itself a finding.
+      const raw = steps.map(p => toward(s.start, s.limit, relief(grade(Math.max(0, p) * (mods.pace ?? 1), half), eased[n]), s.rate ?? 1) * (mode[n] ?? 1));
+      if (steps[0] === 0 && Math.abs(raw[0] - s.start * (mode[n] ?? 1)) > 1e-9) bad.push(`${n}: does not start at its start`);
+      if (s.hard) { const i = raw.findIndex(x => x < s.hard[0] || x > s.hard[1]); if (i >= 0) bad.push(`${n}: held by its promise from ${steps[i]} (${raw[i]} is outside ${s.hard[0]} to ${s.hard[1]})`); }
       for (let i = 1; i < v.length; i++) if ((v[i] - v[i - 1]) * dir < 0) bad.push(`${n}: easier at ${steps[i]} than at ${steps[i - 1]}`);
-      if (v.length >= 3) {
-        const first = Math.abs(v[1] - v[0]) / (steps[1] - steps[0]), last = Math.abs(v.at(-1) - v.at(-2)) / (steps.at(-1) - steps.at(-2));
-        if (first < last) bad.push(`${n}: hardens less at the start than at the end`);
-        if (last === 0 && !s.hard) bad.push(`${n}: has stopped hardening by ${steps.at(-1)}`);
+      const k = raw.findIndex(x => x !== raw[0]);                            // an upgrade's `minus` may hold the first steps flat
+      if (k < 0) bad.push(`${n}: never moves`);
+      else {
+        const a = Math.min(k, v.length - 2), slope = i => Math.abs(raw[i + 1] - raw[i]) / (steps[i + 1] - steps[i]);
+        if (v.length - a >= 3 && slope(a) < slope(v.length - 2)) bad.push(`${n}: hardens less at the start than at the end`);
+        if (v.length >= 3 && v.at(-1) === v.at(-2)) bad.push(`${n}: has stopped hardening by ${steps.at(-1)}`);
       }
-      if (s.hard) for (let i = 0; i < v.length; i++) if (v[i] < s.hard[0] || v[i] > s.hard[1]) bad.push(`${n}: past its promise at ${steps[i]}`);
     }
     return bad;
   }
