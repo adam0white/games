@@ -1736,8 +1736,9 @@ for (const id of ['look1', 'look2']) $(id).addEventListener('click', () => {
 
 $('cog').addEventListener('click', () => {
   const set = $('menuSet'), on = !set.classList.contains('open');
+  if (!on && set.contains(document.activeElement)) $('cog').focus({ preventScroll: true });   // focus must not be left inside a closed panel
   set.classList.toggle('open', on); set.inert = !on; $('cog').setAttribute('aria-expanded', String(on)); SFX.tap();
-  if (on) { $('look1').focus({ preventScroll: true }); setTimeout(() => set.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }), 280); }
+  if (on) setTimeout(() => { if (set.classList.contains('open')) set.scrollIntoView?.({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 280);
 });
 $('lang').addEventListener('click', () => { const from = W.lang(); W.setLang(from === 'en' ? 'tr' : 'en'); settingChanged('lang', from, W.lang()); W.apply(); labels(); menu(); SFX.tap(); });
 

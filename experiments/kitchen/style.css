@@ -35,9 +35,9 @@ button.small { min-width: 0; font-size: 15px; }
 #menuSet.open { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition: grid-template-rows .26s cubic-bezier(.3,.9,.4,1), opacity .2s ease .05s, visibility 0s; }
 #menuSetIn { min-height: 0; overflow: hidden; }
 #cog { transition: transform .26s cubic-bezier(.3,.9,.4,1), background .2s; } #cog[aria-expanded="true"] { transform: rotate(90deg); }
-/* The static card is shorter than the filled one, so it stays unseen until the script has filled it (or 4 s pass). */
-#menu .card { opacity: 0; animation: cardLate .25s 4s forwards; } html.ready #menu .card { opacity: 1; animation: none; transition: opacity .18s ease; }
-@keyframes cardLate { to { opacity: 1; } }
+/* The static card is shorter than the filled one, so it stays unseen until the script has filled it (or 12 s pass, so a failed script still shows a page). Hidden, it takes no taps and no focus. */
+#menu .card { visibility: hidden; opacity: 0; animation: cardLate .25s 12s forwards; } html.ready #menu .card { visibility: visible; opacity: 1; animation: none; transition: opacity .18s ease; }
+@keyframes cardLate { to { visibility: visible; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #menuSet, #menuSet.open, #cog, html.ready #menu .card { transition: none; } } #menuCoins { font-size: 18px; } #lookNext { margin: 0 0 4px; opacity: .75; }
 .pill { display: inline-flex; align-items: center; gap: 6px; background: var(--paper); border: 2.5px solid var(--ink); border-radius: 99px; padding: 3px 12px 3px 5px; font-weight: bold; box-shadow: 0 3px 0 var(--shade); font-variant-numeric: tabular-nums; }
 #rank { padding-left: 10px; font-size: 14px; }

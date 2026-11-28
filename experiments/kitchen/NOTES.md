@@ -1129,5 +1129,5 @@ screen, so every control moves up by 145 px. On a phone the gap between the two 
 **Result.** The card stays unseen until the script has filled it, then fades in over 0.18 s; `walks/cog.mjs` logs the
 boxes of seven menu controls each frame and asserts one entry while the card is visible (main before this change
 logged two, 145 px apart). The settings open through a grid row that grows from 0 to its full height in about
-0.26 s (heights logged per frame: 0, 37, 72, 103, 129, 150 ... 194 px), the cog turns a quarter turn, and closed
-settings are `inert`. Not checked: a person on a slow phone connection; the 4 s fallback when the script fails.
+0.26 s where the browser can animate grid rows (it snaps on older ones) (heights logged per frame: 0, 37, 72, 103, 129, 150 ... 194 px), the cog turns a quarter turn, and closed
+settings are `inert`. Outside review: the unseen card now uses `visibility`, so it takes no taps or focus; the fallback moved to 12 s; focus returns to the cog on close. Not checked: a person on a slow phone connection; the 12 s fallback.
