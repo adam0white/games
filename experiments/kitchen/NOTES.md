@@ -680,3 +680,17 @@ fixed and re-shot. Phone check passes in both browsers.
 
 **Not checked.** No person has played the ladder. Shifts 3 to 12 were not played through the page, only by the scripted
 cooks. The walk's own player (it follows the lowest wanted item) took 278 to 388 coins at rank 1, one or two stars.
+
+**Outside reviews of the ladder (before merge).** An adversarial code review (ten findings) and a cold read of the
+screens (nine). Fixed: what it takes to move up is fixed when the shift starts, so a save merged from another tab
+mid-shift cannot change it; "Again" after a replayed shift is decided by a flag set at the start, not by comparing
+rungs afterwards; a replayed shift's chip says "Stars" and counts to three instead of promising to move up; the chip is
+green only when the mission and the stars are both met, and its completion sound plays once; past the last open shift
+the end button says "Open shift", which is what it starts; the test hook no longer stores a shift when it refuses; the
+locked pip names the shift number and says the restaurant must reach the rank. Not fixed, written down: a tab still
+running the build from before the ladder writes `kitchen-rush` without the new fields and so resets the ladder (the
+old stars and stamps survive); two tabs failing the same shift at once count one failure; a stale menu in a second tab
+shows the shift number from before the other tab's clear; a stale tab can write an older `kitchen-save` (older fault).
+From the cold read, not fixed: nothing on the menu says Day and Shift are two modes; the coin target in the bar
+(0/195) is the only sign of what earns a star; the pip stars are small; at 320 wide the end card's Menu button sits at
+the screen's bottom edge.
