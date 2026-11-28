@@ -331,7 +331,7 @@ async function main() {
   const timings = Array.from({ length: 3 }, () => timeDecisions(bots));
   console.log(JSON.stringify({ people: 1, bots: 31, decisionMeanMsPerTick: timings, lowest: Math.min(...timings) }));
   if (args.includes('--timing-only')) return;
-  console.log('people seed seconds cluster-median cluster-max >=6-percent food-points[Red,Blue,Green,Gold] bites deaths score-CV colony-deaths human-bitten-ticks human-killed human-nest-deaths');
+  console.log('people seed seconds cluster-median cluster-max >=6-percent food-points[Red,Blue,Green,Yellow] bites deaths score-CV colony-deaths human-bitten-ticks human-killed human-nest-deaths');
   for (const people of [1, 12]) {
     const runs = seeds.map(seed => measure(bots, people, seed));
     for (const r of runs) console.log(`${people} ${r.seed} ${r.seconds} ${r.median} ${r.max} ${r.crowdedPercent.toFixed(2)} ${r.foodPoints.join('/')} ${r.bites} ${r.deaths} ${r.scoreCV.toFixed(3)} ${r.colonyDeaths.join('/')} ${r.humanBittenTicks} ${r.humanKilled} ${r.humanNestDeaths}`);

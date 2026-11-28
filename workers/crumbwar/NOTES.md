@@ -1,9 +1,118 @@
+# Crumbwar · Haul
+
+The fourth mode is a 45-second, two-colony contest at `/crumbwar/haul/`. The following table is the current target. The one-ant proposal and its pass lines below are the design record from PR 463. The current rules and measurements for PR 466 are under **Late decisions and seat fairness** below. The later crew measurements and protocol 2 figures are the preceding build’s baseline.
+
 | Target and authority | What the player decides | What the game must do | What the current build does |
 |---|---|---|---|
-| Share an “ant.io” arena with other people and filler bots (owner) | Which other ant do I follow, challenge or avoid? | Put other ants within reach. Let my movement change what another ant can accomplish. Keep a room playable with one person. | Classic and Rush fill to 32 ants, Feast to 24. One player steers one ant. Other ants can take food first, bite or eat me. Classic and Rush score by colony. |
-| Move a load together (provisional, builder's) | Do I join the ants pulling one load or take a crumb I can bank myself? | My joining or leaving must visibly change the load's motion. A small delivery must sometimes decide the same contest. | One carrier takes a whole item. Empty mandibles can bite. Rush has a majority hill and a golden crumb. Allies cannot move one object together. |
-| Read the rival colony (provisional, builder's) | Can I finish this haul before their ants arrive? When should I let go? | Show the rival bodies, the remaining distance, both stakes and the deadline before commitment. Give a losing side time for an answer. | Carry and tier are visible. Rush marks the golden crumb. A dropped load can change hands. The scoreboard aggregates many sources. |
-| Choose another contest (provisional, builder's) | After a loss, would I change my route, change jobs or ask someone to join me? | Resolve one disputed prize in under a minute. Show the decisive delivery and the losing side's nearest alternative. Change the next opportunity in a way both sides can read. | Rooms cycle automatically. The player can stay, leave or switch modes. Results give totals. The client cannot distinguish wanting a rematch from simply staying connected. |
+| Share an “ant.io” arena with other people and filler bots (owner) | Which other ant do I follow, challenge or avoid? | Put other ants within reach. Let my movement change what another ant can accomplish. Keep a room playable with one person. | Classic and Rush fill to 32 ants, Feast to 24. In Haul each person orders two crews of ten. A bot takes the other side until another person joins. Both see the same table. |
+| Move a load together (provisional, builder's) | Do I join the ants pulling one load or take a crumb I can bank myself? | My joining or leaving must visibly change the load's motion. A small delivery must sometimes decide the same contest. | Haul advances one cracker by the difference in attached crews. A tap sends a named crew from its present position. Its feet must reach the rim before its weight counts. A sugar order repeats until redirected. |
+| Read the rival colony (provisional, builder's) | Can I finish this haul before their ants arrive? When should I let go? | Show the rival bodies, the remaining distance, both stakes and the deadline before commitment. Give a losing side time for an answer. | The wide view shows both nests. A contested grip zooms to the cracker, with counts at the rope and edge markers for sugar crews outside the frame. Both banks and the time to the horn stay on screen. |
+| Choose another contest (provisional, builder's) | After a loss, would I change my route, change jobs or ask someone to join me? | Resolve one disputed prize in under a minute. Show the largest delivery and a returning grain’s distance from home. Change the next opportunity in a way both sides can read. | Haul ends on the horn. The table waits for an explicit rematch. Ordinary rematches alternate sugar routes. Players may vote to keep the cloth for a series. |
+
+### Late decisions and seat fairness · PR 466, 2026-11-28
+
+The gate for this revision was a reachable state after 10 seconds where two player continuations each beat exactly one of two rival replies. For each plan, swapping seats on twelve seeds could change the number of wins by at most one. No person has played this build. The measurement, page, transport and room checks below ran in-process.
+
+**The 15.5-second decision.** On seed 1 the public bot opens at 0.5 seconds. The player sends one crew to each job at 5 seconds. At tick 310 the player trails 1–2, the grips are 1–1 and the cracker is 0.504 units toward the rival nest. Clone that state four times. The rival chooses its pulling crew’s next job. The player chooses its sugar crew’s next job. The other two crews keep their orders. Each cell shows the actual final bank. Continuing the current job requires no tap.
+
+| Player crew 2 | Rival crew 1 keeps pulling | Rival crew 1 switches to sugar |
+|---|---:|---:|
+| Switch to pull | **15–10** | 17–18 |
+| Keep collecting sugar | 9–10 | **23–18** |
+
+The crossover held on nine of the twelve reference seeds with both an immediate reply and a one-second response delay. On seed 1 it survived the delay at every broadcast from 14.75 to 16.25 seconds. With `--off` the player’s second crew still orders, walks and grips. Only its pulling force is removed. The four margins become −9, −1, −1, +5 and the crossover check exits 1. Removing only the sugar premium with both crews at full strength instead gives +9, +7, −1, +9. Against a bot that continues making decisions after the opening, switching from sugar to pull at 11 seconds converted 11 of 12 losses into wins.
+
+**Opening comparison.** Twelve seeds in both seats give 24 matches per cell. A cell gives outright wins and mean final margin. Both active plans send two orders once. After delivery every hauler automatically forages, including the opponent’s. The split control sends one of each order. One sugar order assigns a single crew for the whole match. See `haul-measure.mjs` for ties, arrivals, banks, 15-second checkpoints, round-eight comparisons and mid-round takeovers.
+
+| Round 1 layout / rival | Double haul | Double sugar | Split | One sugar order | Idle |
+|---|---:|---:|---:|---:|---:|
+| Short haul / split | 24, +8.00 | 0, −7.67 | 0, 0.00 | 0, −17.33 | 0, −27.00 |
+| Short haul / public bot | 24, +8.33 | 0, −7.33 | 0, −8.83 | 0, −17.00 | 0, −26.67 |
+| Short sugar / split | 24, +10.00 | 22, +3.08 | 0, 0.00 | 0, −33.67 | 0, −70.42 |
+| Short sugar / public bot | 0, −2.75 | 22, +3.00 | 0, −12.75 | 0, −33.75 | 0, −70.50 |
+
+Split versus split drew all 24 on each layout. Double haul also beats a fixed split on short sugar. Against the public opponent on that layout double haul loses all 24. At round eight the public opponent loses 24/24 to haul on short haul and to sugar on short sugar. Split also beats it 24/24 on short sugar there. Idle loses throughout.
+
+**Seats and difficulty.** Ordinary tables centre the cracker and mirror sugar geometry. Against the public bot the short-haul double-haul win counts in seats 0 and 1 were 12 and 12. On the live round-two short-sugar layout, double sugar won 12 and 12. Every other plan had equal counts across seats as well. Simultaneous double-haul mirrors drew all twelve on both layouts. The series checks repeat both previous-winner assignments on both retained layouts.
+
+Both seats use `D = 1 + 0.35 × log2(round)`. The clock remains `round(900 × (0.65 + 0.35 / D))` ticks at 20 Hz. Crews walk and may attach during the opening anchor. Motion starts after 7 seconds on short haul or 11 seconds on short sugar at round one. The anchor scales in proportion to the shorter round clock. Sugar banked from 40% of the clock through just before two thirds pays +3. Other deliveries pay +1. At round one the bonus lasts from 18 to 30 seconds. Redirecting a loaded crew drops its grain. Once the cracker banks, its crews switch to sugar from their current positions. The horn expires an undelivered cracker.
+
+Each net grip pulls at `0.105 / (1 + 0.6 × (D − 1))` units/s. The bot’s opening and reconsideration times are `10/D` and `40/D` ticks, each rounded to the nearest five-tick public frame, with a one-frame minimum. The reserve is `round(base / √D)` sugar deliveries, with base 3 on short haul and 1 on short sugar. Once it has that reserve, the bot uses the published, quantized positions and grip counts. It reinforces when it can intercept a losing tow or finish a stalled pull before the horn. It submits the same orders as a player.
+
+**What changed on the phone.** The wide view shows nests, sugar, crews and live deliveries. Opposed grips move the camera to the cracker. In a 366 CSS-pixel field its face spans 172 pixels. The braided rope shows each side’s grip count. Edge arrows locate off-screen sugar crews by direction, side and count. A reversal gives a 200 ms push-in and a short vibration on supporting devices. Reduced motion suppresses both. The field text shows the opening lock, the current deposit estimate or the stall. Crew labels describe their actual jobs, and an attached crew sees the bank estimate instead of a zero-second arrival. Orders show the current sugar price and repeat indicator. Results keep the nests visible above side-coloured, labelled delivery tiles. The largest delivery and any unfinished grain are explicit. Fresh rails fade after delivery. Rematch occupies the heading above the former order targets. Both result controls wait 800 ms and require an admitted result frame.
+
+**Same cloth** defaults off in kit settings. On a unanimous rematch vote, the just-finished game counts as game one. A solo player may choose it against the bot. Consenting seats keep the seed, route and worn threads. The next cracker begins 0.10 units toward the previous loser, or in the centre after a tie. The series closes at three wins or five games including draws. Each horn still requires an explicit rematch. Ordinary matchmaking excludes a series in progress. The room retains the series only for its participants and normal resume window. Kit snapshots record the local preference and the server-confirmed series separately. An admitted player can record a result-screen setting change after seeing the notice. Welcome preferences stay local until an armed run.
+
+The middle sugar window supplies the measured tradeoff without a new resource or control. We dropped the finite-cache proposal, the request-count bot trigger and manual sugar reorders. Old grooves mark prior travel without giving either direction extra force. Automatic rematches would reintroduce the cold-play failure of leaving a result before the player chooses.
+
+### Round-three code review verification
+
+All twelve reports reproduced. Each fix has a regression that failed with the prior code. Private source pointers are the four round-three reports and the standalone server log in `lab/crumbwar-ft/out/`. Finding 11 also appears in the previous Turkish 320 × 568 fifth frame.
+
+| # | Failing observation | Fix and regression |
+|---:|---|---|
+| 1 | A key from unarmed play appeared in a later linked run. | Preview the notice with tracing disabled. Arm only after visible notice at Play and a current frame. The delayed-kit page test inspects actual decompressed kit uploads. |
+| 2 | Changing grooves with the notice clipped sent a linked between-runs event. | Store welcome choices locally. The clipped-notice regression checks zero uploads and the later armed snapshot. |
+| 3 | A missing nonvoter could retain round one past 91 seconds by reconnecting. | Enforce the 90-second result deadline on live seats, late votes and reservations. Room tests exercise each path. |
+| 4 | Two accepted input streams used 2,325.7 B/client/s including framing. Replacing a socket reset its rate bucket. | Haul wire v3 packs orders, grips and majority changes as tuples. Preserve tokens/refill time across replacement and reserve. Test both the ceiling and bucket exhaustion. |
+| 5 | Returning to a tab after terminal loss reopened an abandoned snapshot. | End the run and clear admission and state. A page test follows loss, hide/show and a new room. |
+| 6 | A later opt-in uploaded the old tick-0 opening. | Begin only while recording is on, using a fresh admitted frame. A queued off/on and a hidden-tab opt-in each have a regression. |
+| 7 | The surviving seat got an empty result frame before the final bank and horn on a peer send failure. | Finish the current broadcast before dropping failed peers. The injected first-send failure asserts event order at the survivor. |
+| 8 | The directory still reported a held seat after a reservation expired on an occupied table. | Report an admission change on expiry. Exercise the early resume/expiry window in the real room handler. |
+| 9 | A disconnected Rematch click displayed a vote acknowledgement. Waiting could persist into the next round. | The current result and server acknowledgement govern waiting. Resume and the following round have page and transport regressions. |
+| 10 | A sugar bank followed by a same-tick cracker overwrote the bank that took the lead. | Update the lead after each individual bank. The regression checks 0–1 then 0–13. The end card separately names the largest delivery. |
+| 11 | The rival delivery tile crossed the sheet edge at 320 pixels. | Two shrinkable grid columns and wrapping heaps. The in-process CSS contract and the walk’s rendered tile-boundary assertion cover the fix. |
+| 12 | The horn left an unbanked cracker and live grips. | Release its crews, zero the grip force and draw no expired prize. Sim and paint regressions check the result and bank. |
+
+The two cold-load 404s were `/kit/lab.js` and `/kit/settings.js` (standalone Wrangler log, lines 209–210 and 221–222). The local assets now point to those canonical kit sources and their `save.js` dependency. The walk uses the server’s own modules and fails on HTTP failures, failed requests or uncaught page errors. The standalone asset manifest and in-process disk reads include all three modules.
+
+### PR 466 verification and coordinator commands
+
+The in-process benchmark runs eight rounds at six and thirty two-seat tables. Values below are rounded mean payload B/client/s. The peak is the busiest rolling one-second client window during the full-burst plus sustained-order workload, including WebSocket server frame headers. The final column is the slowest aggregate mean tick across the three workloads for that row, rounded up. Network, browser and platform RPC latency are outside this measurement.
+
+| Seats | Cloth | Contest | Sugar | Order ceiling | Peak B/client/s | Mean tick at most |
+|---:|---|---:|---:|---:|---:|---:|
+| 12 | Ordinary | 809 | 1,049 | 1,107 | 1,669 | 0.005 ms |
+| 60 | Ordinary | 809 | 1,055 | 1,108 | 1,669 | 0.020 ms |
+| 12 | Series | 894 | 1,134 | 1,191 | 1,753 | 0.005 ms |
+| 60 | Series | 894 | 1,139 | 1,193 | 1,753 | 0.017 ms |
+
+The six-table limit is 1 ms per aggregate tick. The normal mean payload budgets are 1,200 and 1,800 B/client/s at 12 and 60 seats. The stress gate limits the measured client peak to 2,000 B/s. Node 26.12.0 passed 230 Crumbwar tests. All 53 enabled Haul measurement gates and twelve benchmark workloads passed in-process. The force-disabled measurement exited 1 as required. The repository lane passed 107 checks and skipped the offline lab-slug lookup. The recorder tests use the actual kit with a simulated DOM and an in-memory receiver. The kit keeps small notice nodes for retranslation until navigation. A terminal reconnect or a rapid cross-tab privacy transition can allocate another notice. Ordinary rematches reuse it.
+
+From the checkout root:
+
+```sh
+node --test workers/crumbwar/test/
+node workers/crumbwar/measure.mjs haul --check
+node workers/crumbwar/measure.mjs haul --off --check  # expected exit 1
+node workers/crumbwar/loadtest/haul-bench.mjs
+```
+
+For the coordinator, start a fresh local server:
+
+```sh
+"$HOME/code/games/node_modules/.bin/wrangler" dev --config workers/crumbwar/wrangler.jsonc --local --port 8799 --var LOADTEST_KEY:local-review
+```
+
+In a second terminal at the checkout root:
+
+```sh
+export WS_DIR="$HOME/code/lab/crumbwar-ft/wsmod"
+export PLAYWRIGHT="$HOME/code/human-framework/node_modules"
+node workers/crumbwar/loadtest/haul-walk.mjs /tmp/crumbwar-haul-r3
+node workers/crumbwar/loadtest/review-sockets.mjs --packing
+node workers/crumbwar/loadtest/review-browser.mjs
+```
+
+The walk writes five frames per size/language, verifies deposit replay, tile and control geometry, rotates the viewport and rematches. The 320 × 568 Turkish walk also opts into a series. Socket delivery, browser layout, physical vibration and human play remain unverified on this revision. The existing human gate remains four of five new phone players issuing an order and moving the cracker or banking by 15 seconds, explaining the winner and naming their next order. No person has played it.
+
+### Why two crews
+
+Two independent reviewers identified the same decision. A second crew on the rim can turn one active grip against one into two against one. A second steering gesture cannot add a second body. A named order costs a sugar trip and takes travel time. The rival can see the order before the crew reaches the rim. Haul gives one person command of both crews in a colony. Both players can reverse their orders. The other three modes retain direct steering. Scent drawing and a second cracker would introduce another cause for a reversal before we know whether a new player can read this one.
+
+Two independent reviewers called for the same image, a heavy prize going backwards with the losing crew still attached. The client reconstructs the forty bodies, sliding feet, cloth and grooves from four crew positions. The simulation tracks four crews. One person against the public bot and two people in a room use the same simulation and order validator. A new person may take the bot seat during the first ten seconds. Later arrivals open another table, so their first order can still matter.
+
+Review sources are the four reports named in the coordinator's Nov 28 brief under `lab/crumbwar-ft/out/`. The earlier Rush measurements below are evidence about Rush only.
 
 ### Recorded play, then interpretation
 
@@ -11,13 +120,13 @@ The private, anonymised lab digest for Nov 23–28 excludes agents. Eight runs f
 
 People have seen different kinds of success in this arena. We cannot tell which route they intended, why they left, whether a fresh round was a deliberate retry, or what a phone player understood. The owner said “It has great potential.” The owner has not selected a shared haul. The proposal below tests it.
 
-### The next version
+### Original direction, before the crew reviews
 
 At ant height a sugar cube should look enormous. You see legs straining along its bottom edge and grooves in the dust behind it. You approach with empty mandibles, turn toward home and the cube slides. Across its far edge a rival hooks on. It stops. A teammate arrives and tips the count. Both of you can see the instant your colony starts moving it again. That change of direction is the first-minute spectacle. It tells the other side what to do too.
 
 Build toward several colonies harvesting one picnic. The picnic changes as food leaves it. Ants that carry small crumbs can feed the nest while their teammates risk a big prize. A last crumb can beat a showier haul. The return trip should offer a different decision because the food, the clock and the rival crews have changed. Let another person take any job mid-contest. Later, test two simultaneous loads with different travel distances, or a biscuit that breaks into individually stealable pieces at the first collision. Their value depends on the first haul making sense.
 
-### First situation for review — the sugar cube
+### Original one-ant proposal, superseded by Haul
 
 Stage a 45-second contest between two opposing colonies in a separate unlisted room. The original three mode paths remain playable. In a larger room several ants on either side can join. Each person still steers one ant. Start at a nest mouth with a loose crumb, the cube and the rival approach visible or indicated at the screen edge. Leave two clear paths from spawn. Steer past the crumb to reach the cube empty, or cross the crumb to pick it up. Turn home and watch it disappear into the nest as the colony score changes by one. A carrier must finish that short trip before it can pull.
 
@@ -25,7 +134,7 @@ An empty ant reaches the rim and steers toward its nest to latch. A line between
 
 Two openings use the same score. **Pull** when the cube is within one short haul and help is already approaching. **Shuttle crumbs** when the rival already has a crew and the loose food route is short. Spending eight seconds on a stalled cube should be enough for the other side to complete a trip. Both colonies use the same food values and movement rules. Mirror distances across paired trials. Bots and scripted players see the goal marker, the visible ants and food; each issues only heading, move and sprint. No direct assignment of position, latch, score or target ownership by a controller. A new arrival sees the score, deadline and current crews. Releasing the stick, a broken connection and death must each stop contributing force. Only a deliberate turn away, a timeout, disconnect or death clears the latch.
 
-### Pass lines fixed before trials (2026-11-28)
+### Original Rush and one-ant pass lines (2026-11-28)
 
 * **Current game, instrument only.** In bot-filled Rush compare going straight to the hill and holding it, carrying loose food home, and never moving. Use the same opposing forager, room seed and both assignments of the two player seats. Default seeds 1, 7, 42, 73, 101, 211. At 30 seconds after joining, the mean personal score of hill holders should exceed idle by at least four points. Disabling just the recurring hill payment should reduce the hill holders' mean at that tick by at least four points. Report both sides, colony wins and draws at the first round end even if team wins disagree with personal points. The result measures this opening in Rush. It cannot establish a preference for pulling.
 * **Proposed slice, simulation.** Same six seeds, both seats, both openings and idle against a fixed opposing plan within each layout. Mirror the layout when exchanging sides. In the near-cube layout with one friendly puller approaching and an uncommitted rival, pulling must win at least 8/12 and earn at least two more banked points on average than shuttling. In the contested layout with a rival crew and a short crumb route, shuttling must clear the same thresholds against pulling. Idle must lose at least 9/12 in each layout. Count draws separately. At 15 s print both banks, deliveries, crew counts, signed cube distance from centre, seconds stalled and time to first deposit. Disable the extra ant's pulling force but keep its inputs and feedback observable: the near-cube plan must lose at least four of its former wins. A timer or a scripted victory cannot pass this comparison.
@@ -34,7 +143,7 @@ Two openings use the same score. **Pull** when the cube is within one short haul
 * **People.** With the owner's go for recruitment, four of five fresh phone players must bank or move the cube in 15 seconds, then describe which side won and what they would try differently without prompting. Count voluntary repeat choices separately from automatic round starts. No person has played this situation.
 * Retain the budgets in DECISIONS.md. Classic/Rush and the proposed colony slice target <1200 and <1800 bytes/client/s at 12 and 60 people, and <1 ms mean full tick at 240 ants. Rush previously missed the tick gate. Feast's later paired gate is <1300/<2200 and at most 10% slower than its baseline at 240. Measure on the coordinator's quiet host. Carry one cube state per room, reuse interest-managed ants, and reconstruct grooves locally. Test both a dispersed room and a contested cube with the crowd in one interest region. Verify bytes before increasing update cadence.
 
-### Proposed recording
+### Original one-ant recording proposal
 
 Keep the visible notice, opt-out and armed-run checks in public/crumbwar/client.js. In record.begin add contest age and starting score deficit, crew counts and layout class, so a mid-contest join has a denominator. Wire optional trail appearance through /kit/settings.js with a recorded default (grooves or a plain outline, grooves by default). Spread snapshot() into rec.start. Put all UI text in both tables in words.js. Recording a setting change uses the kit's setting event.
 
@@ -44,7 +153,7 @@ Record the first attempt to latch and its refusal reason at the input decision b
 
 The existing build already tried global timed goals in Rush and individual growth in Feast. Those remain playable comparisons. I dropped a private delivery quota as the win condition for this proposal: the opposing crew could ignore it. I also dropped a button to summon helpers: movement by another player should be able to turn the cube. These were design alternatives only.
 
-Three independent read-only design reviews (Astra 6.2, Sol 6.2, Terra 6.1) identified the same problem: a last crumb cannot answer a cube that ends the contest. I dropped the instant ending and kept the 45-second horn. They also challenged the obvious opening in each layout. The pass line now requires matched winner flips and a mid-contest switch in an initially identical layout. The phone review separated lifting to regrip from turning away to detach. These proposals await play.
+Three independent read-only design reviews identified the same problem: a last crumb cannot answer a cube that ends the contest. I dropped the instant ending and kept the 45-second horn. They also challenged the obvious opening in each layout. The pass line now requires matched winner flips and a mid-contest switch in an initially identical layout. The phone review separated lifting to regrip from turning away to detach. These proposals await play.
 
 ### Rush measurement on the current build
 
@@ -78,7 +187,7 @@ Owner decision after review: should the first contest centre on a shared haul, s
 
 ### Review fixes — 2026-11-28
 
-Source: the coordinator’s twelve-item read-only review in `lab/crumbwar-ft/out/sol-adv-r1.md`, checked against this branch at `2f6db106`. Each regression below failed on the old behavior or with the fix temporarily removed. The room tests drive the actual room and directory methods with a mock Durable Object host. The page tests dispatch events to the actual client with a mock DOM, socket and frame clock.
+Source: the coordinator’s twelve-item read-only review in `lab/crumbwar-ft/out/*-adv-r1.md`, checked against this branch at `2f6db106`. Each regression below failed on the old behavior or with the fix temporarily removed. The room tests drive the actual room and directory methods with a mock Durable Object host. The page tests dispatch events to the actual client with a mock DOM, socket and frame clock.
 
 | # | Finding and verdict | Fix | Regression test in `test/` |
 |---|---|---|---|
@@ -153,7 +262,7 @@ The revised `--packing` probe passed both cases over anonymous OS streams with a
 
 #### Second review of PR 463 — 2026-11-28
 
-The coordinator supplied seven findings in `lab/crumbwar-ft/out/opus-code-r1.md`. The starting commit here was `4bd8be81`.
+The coordinator supplied seven findings in `lab/crumbwar-ft/out/*-code-r1.md`. The starting commit here was `4bd8be81`.
 
 | # | Finding and verdict | Fix or decision | Regression evidence |
 |---|---|---|---|
@@ -168,3 +277,103 @@ The coordinator supplied seven findings in `lab/crumbwar-ft/out/opus-code-r1.md`
 PROTO rose from 4 to 5. Feast/Rush SNAP adds two bytes for the phase deadline. SCORES adds one byte for the bot count in every mode. The shared-code fingerprint is `69c4f5dd7a83aee7`. The room retains the existing connection IP in memory for the same 30-second seat reservation. It sends only the number of reserved seats to the directory.
 
 Node 26.12.0 passed all 156 tests with `node --test workers/crumbwar/test/`. The six-seed, two-seat `rush-hill --check` passed both thresholds at 30 seconds. Holding the hill earned 5.25 more mean points than idle. Disabling hill payments reduced the hill score by 5.17. The room and page regression tests use simulated hosts. Loopback binding returned `EPERM` here. The coordinator's TCP packing probe, browser probe and kit phone run remain pending on this revision.
+
+### Haul crew acceptance, recorded before the first trial (2026-11-28)
+
+For the two-crew version, a colony commands two files of ten ants for 45 seconds. Test seeds 1, 7, 42, 73, 101 and 211 in both seats. Reflect the map when the actor changes seats. In each layout give the same opponent one crew on the cracker and one on repeated sugar trips. Compare both crews hauling, both crews repeatedly collecting sugar, a single sugar trip then stop, and no input. Require at least 8/12 outright wins for haul on the short haul and sugar on the short sugar route, at least +2 mean final margin over idle for each preferred plan, at least four paired switches from outright loss to outright win over the other active plan in each layout, and at least 9/12 idle losses per layout. Count ties separately. At 15 seconds print banks, deliveries, grips, signed cracker position, stalled seconds and time of first bank. Also report final margins, wins/losses/draws and sugar routes actually completed. With only the second ordered actor crew's cracker force disabled, retain its order, travel and visible grip. Require at least four lost short-haul wins. Running the enabled pass criteria under this intervention must fail.
+
+In a separate matched opening change only the timing of an opponent's second haul order. Compare a policy that reacts to the visible orders with fixed haul and fixed sugar in each condition. Require a loss-to-win switch over each fixed plan in at least one paired encounter, one actual reversal after rival contact, and one sugar delivery breaking a tie after the cracker was banked. Report the ticks and banks. An unattended colony may lose. The horn must consume the prize if it remains outside both nests. The first actual order must change authoritative crew intent before the next tick, and the crew must move on its next tick. The coordinator's screen checks are the small phone (320 × 568), phone (390 × 844), tablet (768 × 1024) and desktop (1280 × 720), including a fresh start and resize. No person has played the crew contest.
+
+**Haul transport budget, before the benchmark.** Keep <1,200 payload bytes per client per second at twelve seats and <1,800 at sixty. Keep <1 ms mean for one step of six full tables (240 drawn ants). Report thirty tables too. Time the 20 Hz production step, order validation, authoritative transitions, frame encoding and mock socket sends. Include the initial frame and horn. Exclude the network, browser and Durable Object RPC latency. Run a contested opening and a sugar-only workload. Each table holds two people by design. These loads occupy six and thirty independent objects.
+
+### Earlier Haul crew measurements (superseded by PR 466 round three)
+
+Run `node workers/crumbwar/measure.mjs haul --check`. Add `--off` to suppress only crew 2's pulling force. The latter command should exit 1. Add `--trace` for the first seed's seat-zero event sequences. Both seats play the same six reflected seeds at four order decisions per second. The opposing anchor is nearer the rival on each map. A sugar order buys a single round trip. The trip needs another order to repeat. A crew redirected while carrying abandons that grain at its current position.
+
+Each cell below gives outright wins out of 12 and mean final score margin. The split opponent always sends one crew to haul and repeats sugar with its other crew. The public bot can reinforce on a two-second decision cadence, finishes a sugar order already in progress, and collects with both crews after the cracker is banked.
+
+| Layout / opponent | Both haul | Both repeat sugar | Haul then both repeat sugar | One trip then stop | Idle |
+|---|---:|---:|---:|---:|---:|
+| Short haul / split | 12, +6.00 | 0, −6.00 | 12, +12.00 | 0, −17.00 | 0, −18.00 |
+| Short haul / public bot | 12, +4.83 | 0, −8.50 | 12, +10.83 | 0, −19.50 | 0, −20.50 |
+| Short sugar / split | 0, −6.33 | 12, +6.33 | 12, +14.67 | 0, −29.33 | 0, −30.33 |
+| Short sugar / public bot | 0, −1.00 | 12, +5.83 | 0, −1.00 | 0, −29.83 | 0, −30.83 |
+
+No layout comparison drew. Every pair flipped between the two pure strategies. In short sugar the split opponent leaves the cracker underdefended, so following the haul with sugar can also win. The public bot puts its second crew on the cracker after banking its first grain there. This holds a double haul to a one-point loss in all twelve games. Its longer-route opening requires a three-grain reserve. Disabling the second actor crew's force left both files visibly attached but removed all twelve short-haul wins. Earlier builds sent the bot reinforcement too soon on the long route and let it collect too quickly on the short route. Both pure plans then lost from the actual human starting seat. The gate also checks the public opponent and the stronger haul-then-sugar control.
+
+In the reinforcement fixture both fixed policies can collect once the cracker is gone. The actor's adaptive policy sends one file to haul, banks with its other file, and finishes that trip before reinforcing when the rival's orders reveal a second haul. The same starting state runs with the rival's second order at tick 80 or 180. Across 24 seed/seat/timing cases, the adaptive policy converted six fixed-haul losses and eight fixed-sugar losses to wins. On seed 1 in seat 0, the early cue produced 2–1 for the adaptive policy, 0–1 for fixed haul, and 36–41 for fixed sugar. Moving the cue to tick 180 produced 4–3 for adaptive. In a separate last-trip comparison the rival's cracker banked at tick 169, the sugar collector tied 12–12 at 596, and its last grain won 13–12 at 881. Skipping that last order yielded a draw.
+
+The public short-haul first round on seed 1 illustrates a reversal. Start seat 0 with crew 1 on the cracker and crew 2 on sugar. The rival starts moving the cracker at tick 89. Our first crew stops it at 117. Our first grain banks at 142. Order that crew to haul and it reverses the cracker at 259. Release it at 260 and the cracker stops immediately. Reorder at 280 and it must travel back, reattaching at 300. The cracker banks at 542. These are authoritative simulation ticks. Socket cadence, paint delay, phone comprehension and human enjoyment need independent evidence.
+
+The ordinary comparison mirrors the map when it exchanges seats. The live room always starts with the cracker nearer seat 1. Its first human gets seat 0 and an open seat plays the bot until a person takes it. The measurement also uses that fixed public geometry for six five-second takeovers in each layout. Seat 0 starts with the split human policy. Seat 1 takes over the bot's actual positions, orders, grips and banks at tick 100. On short haul the incoming double haul won 6/6, double sugar lost 6/6, and making no new orders lost 6/6 with one inherited grain. On short sugar double sugar won 5 and drew 1, double haul lost 6, and no further orders lost 6 with two grains on average. The entering player can redirect immediately. Both seats use the same walking speed (0.22 nest-to-centre distances per second), pulling speed (0.105 per net attached crew), bank values (12 cracker, 1 sugar), and horn. Seat 1 inherits the geometric head start and any elapsed bot work.
+
+For the public seed walk, insert 0, 5, 10 or 20 ticks of delay before the opening orders, before reinforcing after the first bank and before recalling after the reversal. Leave a full second of actual travel between recall and reassign. Initially seed 73 at the longest delay let the bot save the cracker within 0.10 of the nest and win 3–1. Limiting the short-haul opening offset to 0.15 nest-to-centre distances left all 24 seed/delay walks with a sugar delivery, an opposed reversal, a release, a regrip and a winning cracker. Seed 73 at the longest delay now banks the cracker at 656. The separate reinforcement reversal count requires nonzero opposite directions over time and both sides gripping at the actual reversal. All these checks use simulation time.
+
+### What the phone player can decide
+
+The first sugar trip from the nest takes 6.9–7.5 seconds on the long sugar route and 2.2–2.7 on the short route across the six seeds. Sending two new sugar orders on each return can therefore pay more than twelve before the horn. Doing nothing from a fresh seat banks zero. A sugar order has no automatic pickup on the way to the cracker. A redirection loses the carried grain and begins walking from the crew's actual position. A single additional grip changes 0:1 to a stall, 1:1 to motion at 0.105 nest-to-centre distances/s, or 1:0 to 0.210/s. A third crew per colony is unavailable. The page projects travel toward a moving rim at 20 Hz while the visible grips hold and checks whether a deposit or the horn beats arrival. The far nest, both approaches, each side's grips and both prices are visible before reinforcement. An unbanked cracker contributes zero.
+
+The result shows each nest's sugar and cracker deliveries, the delivery that set the final lead, and the next table's sugar distance or cracker placement. If a crew held a grain at the horn, the card also shows its remaining return time. This addresses the target table's rematch question using the player's own unfinished trip. A two-person rematch requires both votes. An interrupted voter retains its vote and seat through a 12-second resume window.
+
+A recorded visit stores mode, seat, layout, opening tick, both banks and grips, crew jobs, rival control and the groove setting. Ordered jobs, pickups, attachments, releases, changes of direction, deposits, the horn and explicit rematches have simulation ticks. Resume snapshots mark observation gaps. In a fresh room the rival bot and the player use the same order function. No Haul event contains a room name, token or generated ant name. The page uses the established Crumbwar lab notice, recording switch and device privacy controls. A slow or missing recorder leaves Play available. No new service or binding is needed.
+
+### Cold-play verification on the three older modes
+
+| Report from the Nov 28 cold play | Evidence and change |
+|---|---|
+| Roughly 40 null-colony errors/s after idle eviction | The page kept drawing old room data after clearing its seat. The regression draws consecutive frames after the actual socket close handler. Leaving now clears the room, prediction and controls together. |
+| Mode navigation dropped the run or language | The anchors contained bare paths. All four now carry the current query. Switching languages refreshes those links. |
+| Feast promised size 13 and returned size 27 | Retention alone predicted the smaller number. The live simulation also applies catch-up on respawn. During the wait the page gives the countdown. At respawn it displays the authoritative size and rank. |
+| Desktop got a touch instruction | The touch hint now requires a coarse pointer and active play. Both input classes are exercised in the page test. |
+| +1 lay beside an unrelated ant or name | Gains now appear by the player's score. A new seat clears them. |
+| Clipped names and competing labels | A test places a 132 px name at x=315 on a 320 px field. Keep the body visible and omit the name when its full bounds cannot fit. Keep HUD text and controls readable over field names. |
+| Gold won in a yellow colony | The score chips and results now name the fourth colony Yellow / Sarı. Serialized colony IDs and protocol 4 are unchanged. |
+| Rush end card showed 8 delivered vs 14 points | The delivery field holds points earned from deliveries. Show the total, delivery contribution, colony and placement. Reconcile a final scoring snapshot that arrives after standings. |
+| Rank jumped and size stalled in Feast | The source trace has #2 at size 27 and #24 at 22. A same-size jump was unconfirmed. The size-22/25 food soft caps and the central Classic food patch are deliberate rules. Empty Classic walks and Feast's uneven first encounters remain gameplay observations. |
+
+The old pages also label meters and carrying, mark the player's ant, suppress steering on the result, expose Play again and Modes, and show the destination language on the button. The seven original fault fixtures failed against the former page. Additional tests cover ordering of final packets and rejoining. Browser geometry and comprehension still need the coordinator's walk and a person.
+
+### Verification and handoff from the earlier crew build
+
+- The Haul pipeline benchmark ran eight 45-second rounds per workload. At 12 people, the contested and sugar tables used 965 and 1,070 B/client/s. At 60 people they used 964 and 1,070. Aggregate mean step time stayed below 0.004 ms at six two-seat tables (240 rendered ants), and 0.009 ms at thirty. The harness serializes the actual messages and counts bytes at a socket sink, including heartbeat replies. Network framing, drawing and platform latency are outside this measurement.
+- The legacy three-cycle benchmark passed the existing byte and tick checks. At 240 ants the pooled means were 0.621 ms Classic, 0.629 ms Feast and 0.821 ms Rush. Both cold and warm Feast fairness runs passed all eight aggregate checks at one and twelve people. The original Rush hill check still passed.
+- A temporary disk-backed workerd 2026-11-27 test bundled the Worker entrypoint and used its real Room and Directory objects. Two seats saw 2:1 grips at tick 135. Seat 1 resumed at 150, then replaced its old socket. Both seats saw 12–1 at tick 900 after 45.016 s. A finish-screen voter disconnected and resumed. Both votes opened the short-sugar rematch at 0–0. This exercised WebSocket pairs inside workerd. The coordinator owns Chromium, network ingress and deployment.
+- The page regression uses the actual UI, transport and kit recorder with a mock DOM/socket and an in-memory receiver for gzip POSTs. It reads both sides' orders, grip, bank, result and rematch. Opt-out and late-loading recorder paths also pass. Receipt by the production lab remains unverified.
+- The coordinator's walk accepts an output directory and writes 01–05.png per viewport and language. The order is first screen, first accepted order, first own sugar bank, contested reversal, result. It uses real local sockets, intercepts lab uploads, verifies the choices and final score in the recorded run, compares every deposit tick to a deterministic replay, checks resize and starts a rematch. It exercises the four sizes above and repeats the smallest in Turkish.
+- Human gate for this build: four of five new phone players give a crew order and get a bank or move the cracker within 15 seconds, explain the winner and identify their proposed next order. Count an explicit rematch separately. No person has played this situation. The remaining acceptance steps belong to the coordinator and the owner.
+
+From the checkout root, start a fresh server in one terminal and run the walk in another.
+
+```sh
+pnpm exec wrangler dev --config workers/crumbwar/wrangler.jsonc --local --port 8799
+```
+
+```sh
+export PLAYWRIGHT="$HOME/code/human-framework/node_modules"
+node workers/crumbwar/loadtest/haul-walk.mjs /tmp/crumbwar-haul-shots
+node workers/crumbwar/loadtest/review-browser.mjs
+```
+
+Final run on Node 26.12.0: all 171 Crumbwar tests passed. The repository lane passed 105 checks and skipped the offline lab slug lookup. The enabled Haul command exited 0. Its force-disabled counterpart exited 1 on the short-haul win, paired-switch, adaptive and opposed-reversal gates. The browser walk passed syntax verification. Screenshot geometry, real touch and the production recording receiver are still unverified. The pre/post kit phone command could not bind its local server in this sandbox. No browser was launched here.
+
+### Earlier Haul rematch difficulty and PR 463 integration (protocol 2 baseline)
+
+A new table starts at round 1. A rematch advances the table one round when its players agree. Returning to a reserved seat resumes the same contest. Both seats use the same deadline and load weight. This follows the owner's 2026-11-28 direction in `lab/crumbwar-ft/briefs/pending-for-next.md`.
+
+Haul uses `D = 1 + 0.35 × log2(round)`. Each doubling adds 0.35. The bot issues its first order after `10/D` ticks, reconsiders orders every `40/D` ticks, and reinforces after banking `baseReserve/√D` grains if the opposing orders call for it. Round to the nearest integer and allow at least one tick between decisions. These timings determine when the rival crews move and arrive. Unladen crews on both teams walk at 0.22 world units per second. A crew's net pull moves the cracker at `0.105 / (1 + 0.6 × (D−1))` units per second. The horn sounds at `round(900 × (0.65 + 0.35/D))` ticks. The simulation, HUD clock and intercept estimate use the same rules. Haul crews have fixed headcounts and no growth mechanic.
+
+| Haul rule or measured outcome | Round 1 | Round 8 |
+|---|---:|---:|
+| Difficulty | 1.00 | 2.05 |
+| Time to first bot order / time between decisions | 0.50 s / 2.00 s | 0.25 s / 1.00 s |
+| Reinforcement reserve on short haul / short sugar | 3 / 1 grains | 2 / 1 grains |
+| Load weight relative to round 1 | 1.00 | 1.63 |
+| Time to horn at 20 Hz | 45.00 s | 36.95 s |
+| Short haul, both crews haul against public bot | 12/12 wins, +4.83 mean margin | 8/12 wins, +4.67 mean margin |
+| Short sugar, both crews collect against public bot | 12/12 wins, +5.83 mean margin | 4/12 wins, −1.00 mean margin |
+
+`node workers/crumbwar/measure.mjs haul --check` holds layout, seed, seat and policy constant across rounds. It measures both layouts at round 8 to isolate difficulty from the alternating live schedule. Each layout's preferred policy still wins 12/12 against the split opponent at both steps. Against the public bot, idle loses 12/12 in each layout at each step. The round-one comparison reproduced all 403 measurement records from commit `6c6f30f4`, including both win tables, takeover matches and first-round walks. Disabling the second crew's force removes all twelve short-haul wins at round one. These are simulated matches.
+
+The shared protocol is 6 (fingerprint `15d88a3abda5a7fd`). Haul protocol 2 uses the round number to reconstruct the deadline and pulling speed. In all modes the directory accounts for pending joins and reserved seats separately from connected people. Haul retains its two-seat limit and 12-second seat reservation. Its crews stay on the table during a disconnect. A second lag kick within 30 seconds ends the resume. Held steering expires after 40 ticks in the three individual-ant modes. A Haul order gives a crew one job, which can take longer than 40 ticks to complete.
+
+On Node 26.12.0, all 200 Crumbwar tests passed. Rush beat idle by 5.25 hill points at 30 seconds. Disabling payments cost 5.17 points. Haul passed all 24 opening checks, and `haul --off --check` exited 1. The four bandwidth/step-time benchmarks passed across rounds 1–8. The repository lane passed 107 tests and skipped the offline lab-slug lookup. Room tests used simulated hosts. The kit phone check could not bind a loopback listener in this sandbox.

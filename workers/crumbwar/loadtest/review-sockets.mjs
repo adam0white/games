@@ -3,13 +3,14 @@
 // Needs the `ws` package, kept out of the workspace so the shared lockfile stays unchanged:
 // WS_DIR=<directory whose node_modules has ws> node workers/crumbwar/loadtest/review-sockets.mjs
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
+import { on, once } from 'node:events';
 import { setTimeout as wait } from 'node:timers/promises';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { PROTO } from '../public/crumbwar/shared/config.js';
 import { Reader, WELCOME, SNAP, writePing, readWelcome } from '../public/crumbwar/shared/proto.js';
+import { HAUL_VERSION, unpackFrame } from '../public/crumbwar/haul/wire.js';
 
 const WebSocket = createRequire(process.env.WS_DIR ? join(resolve(process.env.WS_DIR), 'x.js') : import.meta.url)('ws');
 
@@ -55,6 +56,46 @@ async function leave(t, socket) {
   socket.close();
   await closed;
 }
+
+test('two Haul sockets receive the same authoritative order changes', { timeout: 15_000 }, async t => {
+  const room = 'lt-h' + Date.now().toString(36);
+  async function seat() {
+    const url = new URL('/crumbwar/play', origin);
+    url.protocol = 'ws:';
+    url.search = new URLSearchParams({ v: HAUL_VERSION, mode: 'haul', room, lt: 'local-review' });
+    const socket = new WebSocket(url, { headers: { Origin: origin } });
+    t.after(() => {
+      if (socket.readyState === WebSocket.CONNECTING) socket.once('error', () => {});
+      socket.close();
+    });
+    const [data] = await once(socket, 'message', { signal: deadline(t, 5000) });
+    const welcome = JSON.parse(String(data));
+    assert.equal(welcome.kind, 'welcome');
+    assert.equal(welcome.room, room);
+    return { socket, seat: welcome.seat };
+  }
+  const a = await seat(), b = await seat();
+  assert.deepEqual([a.seat, b.seat], [0, 1]);
+  async function orders(c) {
+    const events = [];
+    for await (const [data] of on(c.socket, 'message', { signal: deadline(t, 4000) })) {
+      const message = JSON.parse(String(data));
+      if (!Array.isArray(message)) continue;
+      const frame = unpackFrame(message);
+      events.push(...frame.events.filter(e => e.type === 'order' && e.crew === 0 && e.job === 'sugar'));
+      if (events.length === 2) return { events, jobs: frame.state.crews.map(team => team[0].job) };
+    }
+  }
+  const received = Promise.all([orders(a), orders(b)]);
+  for (const c of [a, b]) {
+    c.socket.send('[1,0,"haul"]');
+    c.socket.send('[1,0,"sugar"]');
+  }
+  const [first, second] = await received;
+  assert.deepEqual(first, second);
+  assert.deepEqual(first.events.map(e => e.seat).sort(), [0, 1]);
+  assert.deepEqual(first.jobs, ['sugar', 'sugar']);
+});
 
 test('a short disconnect and lag eviction resume the ant, then its empty room expires', { timeout: 75_000 }, async t => {
   const step = steps('resume');

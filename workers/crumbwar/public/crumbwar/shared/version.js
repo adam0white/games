@@ -1,6 +1,16 @@
 // The version check at join, shared by the Worker, the page and the tests. PROTO (config.js) names what the page
 // and the server must agree on: the wire format and the shared constants. See DECISIONS.md, "Version check".
 
+import { REPEATED_LAG_CODE } from './config.js';
+
+// The first lag timeout permits one resume. A second within 30 seconds ends the session.
+export function lagCloseCode(session) {
+  const now = Date.now();
+  if (now < session.lagRetryUntil) return REPEATED_LAG_CODE;
+  session.lagRetryUntil = now + 30_000;
+  return 4004;
+}
+
 // The Worker closes a socket with this code when the page is not the version it serves. The page then reloads once.
 export const UPDATE_CODE = 4005;
 // A room refuses a join from a Worker of another protocol with this status. The Worker then asks for another room.

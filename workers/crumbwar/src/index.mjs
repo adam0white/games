@@ -3,6 +3,7 @@
 export { Room } from './room.mjs';
 export { Directory } from './directory.mjs';
 import { getMode } from '../public/crumbwar/shared/modes.js';
+import { HAUL_VERSION } from '../public/crumbwar/haul/wire.js';
 import { PROTO } from '../public/crumbwar/shared/config.js';
 import { pageVerdict, UPDATE_CODE, STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
 import { summarize, HOUR, KEEP_HOURS, hourOf } from './metrics.mjs';
@@ -56,8 +57,9 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), q = url.searchParams, trusted = same(q.get('lt'), env.LOADTEST_KEY);
     const mode = q.has('mode') ? q.get('mode') : 'classic';
-    if (!getMode(mode) || getMode(mode).enabled === false) return new Response('unknown mode', { status: 400 });
-    if (url.pathname === '/crumbwar') return Response.redirect(url.origin + '/crumbwar/', 301);
+    const haul = mode === 'haul', version = haul ? HAUL_VERSION : PROTO;
+    if (!haul && (!getMode(mode) || getMode(mode).enabled === false)) return new Response('unknown mode', { status: 400 });
+    if (url.pathname === '/crumbwar') return Response.redirect(url.origin + '/crumbwar/' + url.search, 301);
     if (url.pathname === '/crumbwar/api/status') {
       if (!trusted) return new Response('not found', { status: 404 });
       const region = q.get('region') || 'enam';
@@ -76,7 +78,7 @@ export default {
       if (!trusted) return new Response('not found', { status: 404 });
       const hours = Math.min(KEEP_HOURS, Math.max(1, Number(q.get('hours')) || KEEP_HOURS)), since = hourOf(Date.now()) - (hours - 1) * HOUR, byRegion = {};
       await Promise.all([...REGIONS, 'lt'].map(async r => { byRegion[r] = await env.DIRECTORY.getByName(directoryName(mode, r)).metrics(since).catch(() => []); }));
-      return Response.json({ now: Date.now(), hours, mode, protocol: PROTO, ...summarize(byRegion) }, { headers: { 'Cache-Control': 'no-store' } });
+      return Response.json({ now: Date.now(), hours, mode, protocol: version, ...summarize(byRegion) }, { headers: { 'Cache-Control': 'no-store' } });
     }
     if (url.pathname !== '/crumbwar/play') return new Response('not found', { status: 404 });
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected a WebSocket', { status: 426 });
@@ -86,7 +88,7 @@ export default {
     flush(env, ctx);
     if (!trusted && !sameSite(request.headers.get('Origin'), url)) { count(env, 'join', 'forbidden', where, mode); refuse(env, ctx, hint, 'refusedForbidden', mode); return new Response('forbidden', { status: 403 }); }
     // Version check, page side: before the rate limit, so the reload that follows is the join that counts.
-    if (pageVerdict(q.get('v'), PROTO) === 'reload') { count(env, 'join', 'stale-page', where, mode); refuse(env, ctx, hint, 'refusedStalePage', mode); return closeWith(UPDATE_CODE, 'game updated'); }
+    if (pageVerdict(q.get('v'), version) === 'reload') { count(env, 'join', 'stale-page', where, mode); refuse(env, ctx, hint, 'refusedStalePage', mode); return closeWith(UPDATE_CODE, 'game updated'); }
     const ip = request.headers.get('CF-Connecting-IP') || 'local';
     // Joins from one address are limited before the directory or any room does work. The count is kept per
     // Cloudflare location and is approximate (Cloudflare documentation). If the limiter fails, the join goes on.
@@ -95,9 +97,9 @@ export default {
       try { ok = (await env.JOIN_LIMIT.limit({ key: ip })).success; } catch {}
       if (!ok) { count(env, 'join', 'limited', where, mode); refuse(env, ctx, hint, 'refusedLimited', mode); return new Response('too many joins, wait a minute', { status: 429, headers: { 'Retry-After': '30' } }); }
     }
-    const resume = /^[0-9a-f]{16}$/.test(q.get('resume') || '') ? q.get('resume') : '';
+    let resume = /^[0-9a-f]{16}$/.test(q.get('resume') || '') ? q.get('resume') : '';
     const join = (name, extra = '') => env.ROOM.get(env.ROOM.idFromName(roomName(mode, name)), { locationHint: REGIONS.has(name.split('-')[0]) ? name.split('-')[0] : hint })
-      .fetch(new Request(`https://room/?name=${name}&mode=${mode}&v=${PROTO}&ip=${encodeURIComponent(ip)}${trusted ? '&trusted=1' : ''}${resume ? '&resume=' + resume : ''}${extra}`, request));
+      .fetch(new Request(`https://room/?name=${name}&mode=${mode}&v=${version}&ip=${encodeURIComponent(ip)}${trusted ? '&trusted=1' : ''}${resume ? '&resume=' + resume : ''}${extra}`, request));
     // A load test names its own room and size. Those rooms are never offered to anyone else.
     if (trusted && /^lt-[a-z0-9]{1,16}$/.test(q.get('room') || '')) return join(q.get('room'), (/^\d{1,3}$/.test(q.get('cap') || '') ? '&cap=' + q.get('cap') : '') + (/^\d{1,3}$/.test(q.get('burn') || '') ? '&burn=' + q.get('burn') : ''));
     // Coming back after a dropped connection: the same room, if it still remembers the token.
@@ -110,13 +112,17 @@ export default {
     };
     if (resume && back !== avoid && /^[a-z]{2,5}-\d{1,3}$/.test(back)) {
       const r = await tryJoin(back, '&explicit=1');
-      if (r?.status === 101) return r;
-      if (!r) tried.push(back);
+      if (r?.status === 101 || (haul && r && r.status !== STALE_ROOM_STATUS)) return r;
+      if (!r || r.status === STALE_ROOM_STATUS) {
+        tried.push(back);
+        // A different table cannot honor this table's seat token.
+        resume = '';
+      }
     }
     const dir = env.DIRECTORY.getByName(directoryName(mode, hint));
     for (let i = 0; i < 3; i++) {
       const reservation = crypto.randomUUID();
-      const name = await dir.assign(hint, cap - 2, tried, PROTO, reservation);
+      const name = await dir.assign(hint, haul ? 2 : cap - 2, tried, version, reservation);
       const r = await tryJoin(name, '&reservation=' + reservation);
       if (!r || r.status >= 400) ctx.waitUntil(dir.cancel(name, reservation).catch(error => console.error(error)));
       // 409: full. 421: the room runs another protocol (old code after a deploy); its players stay, new ones go elsewhere.
