@@ -1052,3 +1052,11 @@ screen.
 Rush button 199 to 228 px; at 320 by 568 the Day button sits at 131 to 182 px and the Restaurant button ends at 404
 px; the card is not wider than the screen; the ladder walk still starts a shift from the button and reads a locked pip's line (it does not replay from a pip).
 **Unchecked.** The owner has not picked; this is the recommended layout, not a decision. No outside cold read yet.
+
+**Outside cold read** (three unlabeled screenshots, old and new): the reader took the new layout as faster to
+understand, because the labels say there are two modes and what the numbered row belongs to. Its defects: the pip
+row runs off the side at 320 wide with nothing showing it scrolls (as before this change); cleared shifts in the
+fixture looked disabled (the fixture had stars on shifts the save had not reached, which a real save cannot have);
+the button's stars are what the shift needs while a pip's are what was earned, and nothing says so; the Turkish
+mission line "Çöpe kullan" did not parse (fixed: "… hamlesini kullan"). Not fixed: the scroll cue and the two
+meanings of the stars.
