@@ -3,11 +3,12 @@
 // ring passes keeps an afterglow for GLOW seconds. Between sparks the player steers by memory, by stars reflected in the water
 // (a rock blots out the stars under it), by fireflies that hover over safe water, by the sound of water on rocks, and by thunder.
 //
-// The writes into Lantern's state: `s.calm` is scaled once at start by config().flow for the early-night pace; `s.light` is held at 1 before every step, so Lantern's own flame never runs out
+// The writes into Lantern's state: `s.hard` restores the old story pace and `s.calm` keeps Echo's flow ramp.
+// `s.light` is held at 1 before every step, so Lantern's own flame never runs out
 // (the run cannot end 'dark'); and on the short early nights `s.over` is set to 'dawn' when the boat has come the night's
 // share of the river (config().length). Everything else is Lantern's own step. The layer never draws from Lantern's random streams
 // (s.r, s.q), so a seed gives the same river here as in Lantern.
-import { create, step, centre, half, boat, progress, nightPace, GOAL, DT } from '../sim.js?v=18';
+import { create, step, centre, half, boat, progress, nightPace, GOAL, DT } from '../sim.js?v=19';
 export { centre, half, boat, progress, GOAL, DT };
 
 export const NIGHTS = 6;
@@ -36,9 +37,7 @@ export function config(n) {
     n, stage: STAGE[n],
     hearts: n <= 5 ? 2 : 1,   // Lantern's 'hearts' stat: spare lives (3 lives on nights 1–5, then 2)
     length: [0, 0.5, 0.55, 0.6, 0.65, 0.75, 0.9][n], // share of Lantern's river before dawn: the first nights are short
-    // Scale calm once at start; keep the first night long without entering its moving-rock section.
-    // Echo was tuned by ear at the story's old pace (3.5% a night), so it holds that pace while the story follows its gradient.
-    flow: (0.75 + 0.25 * k) * (1 + 0.035 * (STAGE[n] - 1)) / nightPace(STAGE[n]),
+    flow: 0.75 + 0.25 * k,                  // keep the first night long without entering its moving-rock section
     calm: 3,                               // Lantern's base calm stat: 12% slower, before the flow multiplier
     fly: 0.55 + 0.2 * k,                   // river units between firefly rows
     empty: 0.5 + 0.1 * k,                 // share of star cells with no star
@@ -73,6 +72,8 @@ export function mutate(name) { mutant = name || ''; }
 export function start(seed, n = 1, powers = []) {
   const cf = config(n);
   const s = create(seed, cf.stage, false, powers, { hearts: cf.hearts, calm: cf.calm });
+  // Echo was tuned at the old story pace. Restore it wherever the simulation reads pace.
+  s.hard *= (1 + 0.035 * (cf.stage - 1)) / nightPace(cf.stage);
   s.calm *= cf.flow;
   const r = rng(seed ^ 0x51ab7e);
   const e = { seed, n: cf.n, cf, s, r, tin: TIN, used: 0, rings: [{ x: s.x, y: s.y, t: 0, r: 0 }], lit: new Map(), banks: new Map(), flies: [], nextFly: Math.ceil((s.y + 0.6) / cf.fly), nextThunder: 6 + r() * 6, flash: -9, hits: 0, refills: 0, events: [] };

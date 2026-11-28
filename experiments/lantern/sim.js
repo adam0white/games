@@ -47,14 +47,15 @@ export const FLOORS = 10;
 export const LEVELS = 50;
 export const SECTORS = 2;
 export const towerStage = climb => Math.min(20, 6 + Math.floor((climb - 1) / 2));
-export function gradeOf(s) {
+export function gradeOf(s, points = s.t * 10) {
   if (s.tower) return grade(s.climb - 1, 40);
-  if (s.endless) return grade(s.t * 10 / 300, 10);
+  if (s.endless) return grade(points / 300, 10);
   return grade(s.stage - 1, 20);
 }
 const storyPace = D => toward(1, 1 + 1.3 * 69 / 49, D);
 // Keep the exact initial pace. Subtracting the limit in toward rounds it up by one ULP at D = 0.
 const towerPace = D => D === 0 ? 1.2 : toward(1.2, 1.2 + 1.8 * 139 / 99, D);
+const endlessPace = D => toward(1, 2.7, D);
 export const nightPace = n => storyPace(gradeOf({ stage: n }));
 export const climbPace = climb => towerPace(gradeOf({ tower: true, climb }));
 
@@ -64,8 +65,7 @@ const STORY_SPACING_LIMIT = 1 + (1.288 * 1.15 - 1) * 69 / 49;
 const TOWER_SPACING_START = 1.06; // tower level 1 starts with night 6's things
 const TOWER_SPACING_LIMIT = TOWER_SPACING_START + (1.228 * (1 + 0.15 * 99 / 49) - TOWER_SPACING_START) * 139 / 99;
 const ENDLESS_SPACING_LIMIT = 1 + 0.288 * 34 / 24;
-export function spacingDivisor(s) {
-  const D = gradeOf(s);
+export function spacingDivisor(s, D = gradeOf(s)) {
   if (s.tower) return toward(TOWER_SPACING_START, TOWER_SPACING_LIMIT, D);
   if (s.endless) return toward(1, ENDLESS_SPACING_LIMIT, D);
   return toward(1, STORY_SPACING_LIMIT, D);
@@ -75,8 +75,7 @@ export function narrowing(s) {
   // The tower stays within the narrowing certified at level 50.
   return toward(0, s.tower ? 0.012 : 0.012 * 69 / 49, gradeOf(s));
 }
-export function swingChance(s) {
-  const D = gradeOf(s);
+export function swingChance(s, D = gradeOf(s)) {
   if (s.tower) return toward(0.3, 0.5, D);
   return toward(0, 0.5, D, s.endless ? 4 : 8);
 }
@@ -99,10 +98,34 @@ export function fall(s, y) {
 export function pace(s) {
   const D = gradeOf(s);
   if (s.tower) return towerPace(D);
-  if (s.endless) return toward(1, 2.7, D);
+  if (s.endless) return endlessPace(D);
   return storyPace(D) * s.hard;
 }
-export function speed(s) { return (0.62 + 0.62 * Math.min(1, s.y / GOAL)) * pace(s) * (1 + 0.7 * fall(s, s.y)) * (s.boost ? 1.8 : 1) * s.calm; }
+const forwardSpeed = (s, p) => (0.62 + 0.62 * Math.min(1, s.y / GOAL)) * p * (1 + 0.7 * fall(s, s.y));
+export function speed(s) { return forwardSpeed(s, pace(s)) * (s.boost ? 1.8 : 1) * s.calm; }
+
+// Tabulate the distance of a boat at normal speed, including waterfalls, using the same ticks as step.
+// Cache the distance once per second as needed and interpolate back to nominal points for each row.
+const nominal = { endless: true, t: 0, y: 0 };
+const nominalDistances = [0];
+function nominalPoints(y) {
+  while (nominal.y < y) {
+    for (let i = 0; i < 60; i++) {
+      nominal.t += DT;
+      nominal.y += forwardSpeed(nominal, endlessPace(gradeOf(nominal))) * DT;
+    }
+    if (!Number.isFinite(nominal.y) || nominal.y <= nominalDistances.at(-1)) throw new Error('Invalid nominal endless distance');
+    nominalDistances.push(nominal.y);
+  }
+  let lo = 0, hi = nominalDistances.length - 1;
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (nominalDistances[mid] < y) lo = mid; else hi = mid;
+  }
+  if (lo === hi) return 0;
+  return 10 * (lo + (y - nominalDistances[lo]) / (nominalDistances[hi] - nominalDistances[lo]));
+}
+
 export function reach(light) { return 0.17 + 0.6 * light; }
 // Stretches of weather, each a fixed length of river that comes round again. Night 7 fog, night 9 wind, night 13 rain.
 function zone(s, y, from, period, len, off) { return level(s) >= from && y > 8 && (y + off) % period < len; }
@@ -119,6 +142,7 @@ export function create(seed, stage = 1, mode = false, powers = ABILITIES, stats 
   const st = Object.fromEntries(Object.entries(STATS).map(([k, top]) => [k, Math.max(0, Math.min(top, Math.floor(stats[k] || 0)))]));
   const r = rng(seed), q = rng(seed ^ 0x9e3779b9); // powers draw from their own stream, so the rocks and embers of a seed never change
   const s = { seed, stage, endless, tower, climb: Math.max(1, Math.min(LEVELS * SECTORS, Math.floor(climb) || 1)), q, st, calm: 1 - 0.04 * st.calm, take: 0.05 + 0.012 * st.pull, on: powers.filter(k => POWERS.includes(k)), gifts: powers.filter(k => GIFTS.includes(k)), powers: [], nextPower: 10 + q() * 10, boost: 0, slow: 0, size: 0, magnet: 0, flare: 0, big: false, bonus: 0, extra: 0, hearts: 1 + st.hearts, ice: -9, iceSide: 1, isle: -9, warm: 0, shield: 0, field: 0, hard: mode ? 1 : 1 + REBORN_PACE * Math.max(0, Math.min(5, Math.floor(reborn) || 0)), safe: 0, nextGift: 9 + r() * 5, r, p1: r() * 6.28, p2: r() * 6.28, t: 0, y: 0, x: 0.5, light: 1, rocks: [], embers: [], next: FIRST_ROW, events: [], over: null, taken: 0, grazes: 0 };
+  if (endless) s.courseRocks = [];
   s.x = centre(s, 0);
   return s;
 }
@@ -130,8 +154,17 @@ function clearOf(x, y, k) {
   const dx = Math.max(0, Math.abs(x - k.x0) - k.a - k.len), dy = Math.max(0, Math.abs(y - k.y0) - k.b);
   return Math.hypot(dx, dy) > k.rad + 0.048;
 }
-const clear = (s, x, y) => s.rocks.every(k => Math.abs(k.y0 - y) > 4 || clearOf(x, y, k));
+const clear = (s, x, y) => (s.courseRocks ?? s.rocks).every(k => Math.abs(k.y0 - y) > 4 || clearOf(x, y, k));
 function rock(x, y, rad, kind = '') { return { x, x0: x, y, y0: y, rad, kind, len: 0, on: true, a: 0, w: 0, b: 0, wy: 0, ph: 0, phy: 0, vy: 0, ice: false, grazed: false }; }
+
+function layRocks(s, row, y) {
+  s.rocks.push(...row);
+  if (!s.endless) return;
+  // Pickup placement can consume different numbers of random draws. Check the seeded rock geometry
+  // so drifting ice, steering and shields cannot change the draws used by later rows.
+  s.courseRocks = s.courseRocks.filter(k => k.y0 >= y - 4);
+  s.courseRocks.push(...row.map(k => ({ ...k })));
+}
 
 // The new thing of each later night. A row of the river is sometimes given over to one of these.
 // log 6: a trunk lying out from one bank. pool 8: a whirlpool that pulls the boat in. gate 11: trunks from both banks with one gap.
@@ -190,7 +223,7 @@ function special(s, y, c, h, k, lv) {
     else if (kind === 'geyser') { const q = rock(c + u * (h - 0.07), y, 0.05, 'geyser'); q.ph = s.r() * 6.28; row.push(q); }
     else { if (!s.endless && k > 0.75) return false; s.isle = y + 2.4; row.push(rock(c, y, 0.035, 'isle')); }
   }
-  s.rocks.push(...row);
+  layRocks(s, row, y);
   cover(s, row);
   open(s, y, 'ember', 0.55);
   if (lv >= 10) open(s, y, 'wisp', 0.12);
@@ -244,11 +277,14 @@ function gentleRow(s, y, c, h) {
 
 function spawn(s) {
   if (s.gentle && !s.endless && !s.tower && s.next === FIRST_ROW) gentleOpening(s);
-  // Draw seeded rows one at a time, well ahead of the light. Endless also samples elapsed progress.
+  // Draw seeded rows one at a time, well ahead of the light.
   while (s.next < s.y + 2.4) {
-    const y = s.next, c = centre(s, y), h = half(s, y), k = Math.min(1, y / GOAL), lv = level(s);
+    const y = s.next, c = centre(s, y), h = half(s, y), k = Math.min(1, y / GOAL);
     if (gentleFirst(s)) { gentleRow(s, y, c, h); continue; }
-    s.next += (0.95 - 0.3 * k + s.r() * 0.35) / spacingDivisor(s);
+    const points = s.endless ? nominalPoints(y) : undefined;
+    const lv = points === undefined ? level(s) : 1 + Math.floor(points / 300);
+    const D = gradeOf(s, points);
+    s.next += (0.95 - 0.3 * k + s.r() * 0.35) / spacingDivisor(s, D);
     if (fall(s, y) > 0 || fall(s, y + 0.8) > 0) continue; // the waterfall itself is the hazard
     if (lv >= 6 && special(s, y, c, h, k, lv)) continue;
     const rad = 0.03 + s.r() * 0.03;
@@ -260,7 +296,7 @@ function spawn(s) {
     else if (lv >= 2 && s.r() < 0.3) { first.ice = true; first.rad = 0.05 + s.r() * 0.025; first.vy = 0.22; first.x0 = first.x = c + (s.r() * 2 - 1) * (h - first.rad - 0.01); s.ice = y; s.iceSide = first.x < c ? -1 : 1;
       if (lv >= 14 && s.r() < 0.4) { first.a = Math.min(0.07, Math.max(0, h - Math.abs(first.x0 - c) - first.rad - 0.01)); first.w = 1 + s.r(); first.ph = s.r() * 6.28; } // night 14: ice that slides from side to side
     }
-    else if (s.r() < Math.min(0.7, Math.max(0, (k - 0.5) * 1.1) + swingChance(s))) {
+    else if (s.r() < Math.min(0.7, Math.max(0, (k - 0.5) * 1.1) + swingChance(s, D))) {
       // Rocks that swing from side to side: past halfway on night 1, more of them every night after.
       first.a = Math.min(0.09, Math.max(0, h - Math.abs(off) - rad - 0.01)); first.w = 1.4 + s.r() * 1.2; first.ph = s.r() * 6.28;
     } else if (lv >= 4 && s.r() < 0.3) { first.b = 0.22; first.wy = 1.6 + s.r(); first.ph = s.r() * 6.28; } // rocks that ride up and down the current
@@ -270,7 +306,7 @@ function spawn(s) {
       const off2 = side * (0.08 + s.r() * (h - rad2 - 0.09));
       if (!iced && !first.ice && !first.a && !first.b && Math.abs(off2 - off) > rad + rad2 + 0.11) row.push(rock(c + off2, y + (s.r() - 0.5) * 0.2, rad2));
     }
-    s.rocks.push(...row);
+    layRocks(s, row, y);
     cover(s, row);
     if (s.r() < 0.62) {
       // Embers sit beside the rock more often than in open water: light costs nerve.

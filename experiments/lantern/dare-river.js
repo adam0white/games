@@ -1,4 +1,4 @@
-import { NIGHTS, REBORN_PACE, STATS, LEVELS, SECTORS, FLOORS } from './sim.js?v=18';
+import { NIGHTS, REBORN_PACE, STATS, LEVELS, SECTORS, FLOORS } from './sim.js?v=19';
 
 // The original link uses bits 0–6 for abilities. Zero in the remaining bits
 // means a Classic endless river. Bits 7–12 name a story night when nonzero,

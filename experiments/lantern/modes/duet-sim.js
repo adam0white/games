@@ -1,6 +1,6 @@
 // Lantern Duet rules. Derived from experiments/lantern/sim.js (seed generator, river centre, width,
 // speed, waterfall). Pure fixed-step story simulation: no window, no document, no Math.random.
-import { nightPace } from '../sim.js?v=18';
+import { nightPace } from '../sim.js?v=19';
 
 export const DT = 1 / 60;
 export const GOAL = 78; // river units from the start to dawn

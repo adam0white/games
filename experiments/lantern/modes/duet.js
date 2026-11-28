@@ -3,7 +3,7 @@
 // come from archive/lab/lantern-duet/sim.js and use Lantern's night pace. This file draws them as the lab page did, with its own
 // camera, steers each boat from its own half of the screen, and keeps Duet's own save. How a mode plugs in is in ../NOTES.md
 // ("How a mode plugs in"); why Duet is built this way is under "Duet is a mode inside Lantern".
-import { create, step, centre, half, fall, progress, speed, NIGHTS } from './duet-sim.js?v=3';
+import { create, step, centre, half, fall, progress, speed, NIGHTS } from './duet-sim.js?v=4';
 import { hull, wake, reeds, stone, stoneRim } from '../looks.js?v=5';
 import { drag } from '../../kit/drag.js';
 import { hint } from '../../kit/hint.js?v=3';

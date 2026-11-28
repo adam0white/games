@@ -1,14 +1,14 @@
 // Repeatable, delayed steering trials against the default Gentle Night 1.
 import assert from 'node:assert/strict';
 import { dareLink, dareRead } from '../kit/dare.js';
-import { readRiver, riverBits } from './dare-river.js?v=4';
+import { readRiver, riverBits } from './dare-river.js?v=5';
 import { simAt } from './sim-at.mjs?v=1';
 
 const SEEDS = 300;
 const firstSeed = Number(process.argv.find(arg => /^\d+$/.test(arg)) ?? 1);
 const baseline = process.argv.find(arg => arg.startsWith('--baseline='))?.slice('--baseline='.length);
 const { create, step, boat, centre, half, sight, speed, DT, NIGHTS, ABILITIES, STATS } =
-  await (baseline ? simAt(baseline) : import('./sim.js?v=18'));
+  await (baseline ? simAt(baseline) : import('./sim.js?v=19'));
 const DELAY = Math.round(0.25 / DT);
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
 

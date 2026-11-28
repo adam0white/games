@@ -3,8 +3,8 @@
 // BOT_WORKERS=1 runs rate cases directly; the default uses at most four worker threads.
 // Bots use sim.js `view`, `stars`, fireflies and banks. The cue bot gets exact star-occlusion flags: its perception is idealized.
 // No bot reads Lantern's rock list directly. These measure strategies, not human cue recognition.
-import { start, tick, reach, view, stars, murmur, rating, centre, half, channel, boat, mutate, config, NIGHTS, TIN, REFILL, TIN_MAX, GLOW } from './spark-sim.js?v=3';
-import { create, step, speed, nightPace } from '../sim.js?v=18';
+import { start, tick, reach, view, stars, murmur, rating, centre, half, channel, boat, mutate, config, NIGHTS, TIN, REFILL, TIN_MAX, GLOW } from './spark-sim.js?v=4';
+import { create, step, speed, nightPace } from '../sim.js?v=19';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
 // MUTATION: the spark ring lights only what lies behind the point where it was struck (a sign error in the ring test),
@@ -162,11 +162,12 @@ console.log(`Lantern: Spark bots, ${RUNS} seeds a row${MUTATE ? `, MUTATED (${MU
   let same = true;
   for (let seed = 1; seed <= 20; seed++) for (const n of [1, 4, 6]) {
     const e = start(seed, n), cf = config(n), s = create(seed, cf.stage, false, [], { hearts: cf.hearts, calm: cf.calm }), r = rng(seed);
+    s.hard = (1 + 0.035 * (cf.stage - 1)) / nightPace(cf.stage);
     s.calm *= cf.flow;
     for (let i = 0; i < 60 * 40 && !e.s.over; i++) { const x = centre(s, s.y + 0.1) + (r() - 0.5) * 0.2; tick(e, x, false); s.light = 1; step(s, x); }
     if (e.s.x !== s.x || e.s.y !== s.y || (e.s.over !== s.over && !(e.s.over === "dawn" && !s.over)) || e.s.rocks.length !== s.rocks.length) same = false;
   }
-  check(same, '2. river rules: 60 no-spark runs match lantern/sim.js at the configured flow step for step');
+  check(same, '2. river rules: 60 no-spark runs match lantern/sim.js at the configured pace and flow step for step');
 }
 // Tin bookkeeping, every run below: never negative, never more sparks used than TIN + refills.
 // 3 to 6. Night 1: the cues carry information, and sparks carry more.

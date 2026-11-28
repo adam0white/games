@@ -14,8 +14,8 @@ if (mutate) registerHooks({ load(url, context, next) {
   const src = String(out.source), from = 'const between = s.left < k.x - k.rad && s.right > k.x + k.rad;'; if (!src.includes(from)) throw new Error('mutation point moved');
   return { ...out, source: src.replace(from, 'const between = false;') };
 } });
-const { create, step, centre, half, baseHalf, fall, ropeMax, progress, speed, BOAT, NIGHTS, WARN_TIME, GOAL, DT } = await import('./duet-sim.js?v=3');
-const L = await import('../sim.js?v=18');
+const { create, step, centre, half, baseHalf, fall, ropeMax, progress, speed, BOAT, NIGHTS, WARN_TIME, GOAL, DT } = await import('./duet-sim.js?v=4');
+const L = await import('../sim.js?v=19');
 if (mutate) process.on('exit', code => console.log(code ? 'mutation caught: the claims failed, as they must' : 'MUTATION NOT CAUGHT'));
 
 const SEEDS = 30;
