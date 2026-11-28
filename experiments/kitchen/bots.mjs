@@ -264,7 +264,7 @@ console.log('ranks reachable: ok');
     for (const id of sh.GEAR_IDS) assert.ok(sh.GEAR[id].cost > 0 && sh.GEAR[id].tier >= 0 && sh.GEAR[id].tier < sim.TIERS.length && sh.GEAR[id].icon);
     assert.equal(playShift({ save: saveAt(4), seed: 77, cook: COOKS.good, who: 'idle', gear: sh.GEAR_IDS, speed: 1.5 }).coins, 0, 'a still tray with all the gear takes nothing');
     const runs = Array.from({ length: 30 }, (_, i) => 101 + i * 37), avg = gear => runs.reduce((n, seed) => n + playShift({ save: saveAt(4), seed, cook: COOKS.sharp, who: 'greedy', gear, speed: 1.5 }).coins, 0) / runs.length;
-    const gain = avg(sh.GEAR_IDS) / avg([]) - 1; assert.ok(gain > 0.05 && gain < 0.3, `all the gear is worth 5 to 30% to a sharp cook (${gain.toFixed(2)})`);
+    const gain = avg(sh.GEAR_IDS) / avg([]) - 1; assert.ok(gain > 0.05 && gain < 0.14, `all the gear is worth 5 to 14% to a sharp cook on these shifts (${gain.toFixed(2)}); the first, rejected sizes gave 0.16 or more`);
   }
   console.log('rush: ok');
 }

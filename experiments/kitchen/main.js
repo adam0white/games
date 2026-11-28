@@ -775,8 +775,8 @@ function shop(fresh = null) {
   $('builds').innerHTML = order.filter(id => kind(id) === 'open').map(id => {
     const lv = save.built[id], c = sim.canBuild(save, id);
     const pic = art ? `<img alt="" src="${art.thumb(THUMB[id], 64)}">` : '';
-    return `<div class="bld${fresh === id ? ' new' : ''}${goal(id) ? ' goal' : ''}">${pic}<div class="name">${t('b_' + id)}${goal(id) ? ` <small class="for">${t('forRank', { rank: rankName(save.tier + 1) })}</small>` : ''}</div><div class="lv">${lv ? t('lv', { n: lv }) : t('notBuilt')}</div><div class="what">${t('w_' + id)}</div><button data-b="${id}" ${c.ok ? '' : 'disabled'}>${lv ? '' : t('build') + ' '}${labelOf(id, c, lv)}</button></div>`;
-  }).join('') + (parked.length ? `<details class="fold"${shopFold ? ' open' : ''}><summary>✓ ${esc(t('foldDone', { n: parked.length }))}</summary>${parked.map(id => `<div class="line${fresh === id ? ' new' : ''}"><b>${t('b_' + id)}</b><span>${t('lv', { n: save.built[id] })}</span><small>${labelOf(id, sim.canBuild(save, id), save.built[id])}</small></div>`).join('')}</details>` : '');
+    return `<div class="bld${fresh === id ? ' new' : ''}${goal(id) ? ' goal' : ''}">${pic}<div class="name">${t('b_' + id)}${goal(id) ? ` <small class="for">${t('forRank', { rank: rankName(save.tier + 1) })}</small>` : ''}</div><div class="lv">${lv ? t('lv', { n: lv }) + (c.why === 'max' || c.why === 'star' ? '' : ` → ${lv + 1}`) : t('notBuilt')}</div><div class="what">${t('w_' + id)}</div><button data-b="${id}" ${c.ok ? '' : 'disabled'}>${lv ? '' : t('build') + ' '}${labelOf(id, c, lv)}</button></div>`;
+  }).join('') + (parked.length ? `<details class="fold"${shopFold ? ' open' : ''}><summary>✓ ${esc(t('foldDone', { n: parked.length }))}</summary>${parked.map(id => `<div class="line${fresh === id ? ' new' : ''}"><b>${t('b_' + id)}</b><span>${t('lv', { n: save.built[id] })}</span><small>${(l => l === t('maxed') ? l : t('foldNext', { x: l }))(labelOf(id, sim.canBuild(save, id), save.built[id]))}</small></div>`).join('')}</details>` : '');
   $('builds').querySelector('.fold')?.addEventListener('toggle', e => { shopFold = e.target.open; });
   for (const b of $('builds').querySelectorAll('button[data-b]')) b.addEventListener('click', () => buildIt(b.dataset.b));
   // Rush gear: shown once Rush hour has been played. Gear more than one rank away is hidden and counted.
@@ -813,10 +813,17 @@ function shop(fresh = null) {
   $('builds').insertAdjacentHTML('afterbegin', `<div class="jump">${boxes.map((b, i) => `<button type="button" data-j="${i}">${esc(b.querySelector('.name').textContent)} ↓</button>`).join('')}</div>`);
   for (const j of $('builds').querySelectorAll('.jump button')) j.addEventListener('click', () => { SFX.tap(); const b = boxes[j.dataset.j]; b.scrollIntoView({ block: 'start', behavior: 'smooth' }); b.querySelector('button:not(:disabled)')?.focus({ preventScroll: true }); });   // focus follows, so Tab carries on from there
 }
+addEventListener('storage', e => { if (e.key === GEAR_KEY) { gear = [...new Set([...readGear(), ...gear])]; if (screen === 'shop') shop(); } });   // gear bought in another tab shows here
 let shopFold = false;   // the folded list of parked buildings stays as the player left it while the page lives
 function gearIt(id) {
-  const x = sh.GEAR[id]; if (!x || gear.includes(id) || save.tier < x.tier || save.coins < x.cost) return;
-  save.coins -= x.cost; gear.push(id); store(); storeGear(); SFX.build(); rec.event('gear', { id, cost: x.cost });
+  // Another tab may have bought or spent since this page read its save: take what is stored, then decide.
+  const there = readJson(KEY, null); if (Number.isFinite(there?.coins) && there.coins < save.coins) save.coins = there.coins;
+  gear = [...new Set([...readGear(), ...gear])];
+  const x = sh.GEAR[id], redraw = () => { const sc = $('builds').scrollTop; shop(); $('builds').scrollTop = sc; hud(); };
+  if (!x || gear.includes(id) || save.tier < x.tier || save.coins < x.cost) { redraw(); return; }
+  gear.push(id); storeGear();
+  if (!readGear().includes(id)) { gear = gear.filter(g => g !== id); redraw(); return; }   // the write did not land: no charge
+  save.coins -= x.cost; store(); SFX.build(); rec.event('gear', { id, cost: x.cost });
   const sc = $('builds').scrollTop; shop(); $('builds').scrollTop = sc; hud();
 }
 function trayIt(id) {
@@ -1174,7 +1181,7 @@ function beginRush() {
   paused = false; snd.release(); show('play'); hud();
   toSky();
   banner(ri != null ? t('shiftN', { n: ri + 1 }) : t(night === 'rush' ? 'rushGo' : 'night_' + night), ri != null && ri > 0 ? `${t('night_' + night)}${lastReplay ? '' : ` · ${t('shiftNeed', { s: '★'.repeat(rush.need) })}`}` : t(night === 'rush' ? 'rushGoSub' : 'nightGo_' + night));
-  rushCaught = false; rushChip(); if (firstNight) coach(t('nightSub_' + night), 8); else if (rush.mission && !rush.waived && !lastReplay) coach(ri != null ? t('shiftGo', { m: missionText(rush.mission) + t('misHow'), s: '★'.repeat(rush.need) }) : t('misGo', { m: missionText(rush.mission) + (rush.mission === 'seat' ? '' : t('misHow')), n: sh.missionPay(save, night) }), 8); else if ((rushSave.plays ?? 0) < 2) coach(t(matchMedia('(pointer: coarse)').matches ? 'rushDrag' : 'rushDragKeys'));   // first the control, then the rules
+  rushCaught = false; rushChip(); if (firstNight) coach(t('nightSub_' + night, { s: rush.secs }), 8); else if (rush.mission && !rush.waived && !lastReplay) coach(ri != null ? t('shiftGo', { m: missionText(rush.mission) + t('misHow'), s: '★'.repeat(rush.need) }) : t('misGo', { m: missionText(rush.mission) + (rush.mission === 'seat' ? '' : t('misHow')), n: sh.missionPay(save, night) }), 8); else if ((rushSave.plays ?? 0) < 2) coach(t(matchMedia('(pointer: coarse)').matches ? 'rushDrag' : 'rushDragKeys'));   // first the control, then the rules
 }
 function toSky() {
   phase = 'sky'; g = null; cook = null; document.body.classList.add('sky'); art.view('catch'); $('ticket').style.display = 'none'; gauge(null);

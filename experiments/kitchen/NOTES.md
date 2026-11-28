@@ -716,8 +716,8 @@ the ordinary day does not read it.
 Measured with `node measure.mjs gear 60`: all six together are worth 15 to 20% more takings to the good and sharp
 scripted cooks (sharp cook's stars at rank 4 Rush: 2.37 without, 2.78 with). The first sizes tried (10 seconds, 30%
 rich, 25% buzz) were worth 27 to 32% and made three stars near certain, so they were cut. The bell and the deep
-tray measure as about zero because the scripted cooks never use the extra action or the extra slot; their worth to
-a person is unmeasured. The star lines were set without gear, so gear makes every line a little easier. That is the
+tray measure as about zero because the scripted cooks fire wheel actions rarely and seldom fill the tray; their worth
+to a person is unmeasured. The star lines were set without gear, so gear makes every line a little easier. That is the
 intent: it is the thing coins buy once the buildings are done.
 
 **Shop order.** Buildings now sit in three groups. Open: can be built or raised now, drawn as cards as before.
@@ -726,10 +726,23 @@ a tap and stays as the player left it while the page lives. Far: never built and
 drawn, only counted in one line ("N more open at higher ranks"), together with gear and knives more than one rank
 away. The Rush gear box appears once the player has played a Rush shift or owns gear.
 
-**Checked.** Bots assert the gear rules (unknown ids ignored, an idle cook still earns 0, all gear worth 5 to 30%
+**Checked.** Bots assert the gear rules (unknown ids ignored, an idle cook still earns 0, all gear worth 5 to 14%
 to a sharp cook). `walks/gear.mjs` at 390×844 in English at rank 1 and at 320×568 in Turkish at rank 3: groups,
 counts, buying the bell (coins 400 to 320, stored, the next Rush shows 🎡4), no page errors; shots looked at.
 
 **Not checked.** No person has bought gear. Only the bell was bought through the page; the other five are checked
 by rules and scripted cooks only. Gear at Calm pace is unmeasured. A tab left open from before this change does not
 know about gear and plays a Rush without it.
+
+**Outside reviews of the shop (before merge).** An adversarial code review (six findings) and a cold read of the
+shop shots. Fixed: a purchase now reads the stored coins and gear first, so a tab left open cannot buy the same
+piece twice or spend coins another tab already spent; the gear is written and read back before any coins are taken,
+so a failed write costs nothing; gear bought in another tab appears in an open shop; the first Lunch hint reads the
+shift's real length (96 seconds with the stopwatch). From the cold read: the folded list is now "Already built" and
+each row says "Next level: needs … rank" or "Top level"; an upgrade card says "Level 2 → 3"; the bell names the wheel.
+Not fixed: a save write that fails after the gear write gives the piece for free; a stale tab that writes
+`kitchen-save` for another reason (sound, a day's takings) can still restore spent coins, as before this change; the
+rank panel's big faded button sits above the card the player should press; the 320-wide Turkish rank panel takes half
+the screen. The gear assert band is now 5 to 14% on the bots' fixed shifts (measured 9%); putting the rejected sizes
+back fails the exact-rule asserts before it reaches the band. Also walked: a first-ever shop (no gear box, three
+folded, six counted) and a top-rank shop with everything built and all gear owned (no open cards, seven folded).

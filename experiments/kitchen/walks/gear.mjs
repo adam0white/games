@@ -28,8 +28,11 @@ const actOn = async (id, won, pick = 0) => { for (let i = 0; i < 200; i++) { con
 // The shop after the gear and the fold (2026-11-28): parked buildings fold into one closed list, far-off things are
 // hidden and counted, Rush gear can be bought, and a bought bell gives a fourth wheel action in the next Rush.
 const menu = () => page.waitForFunction(() => window.kitchenState?.()?.screen === 'menu', null, { timeout: 60000 });
-const T = +(process.env.RANK || 1);
+const T = +(process.env.RANK || 1), EDGE = process.env.EDGE;   // EDGE=new: a first-ever shop; EDGE=max: top rank, everything built
+const sim = await import('../sim.js');
 await page.evaluate(([SAVE, T]) => { localStorage.setItem('kitchen-save', JSON.stringify({ ...SAVE, tier: T, coins: 400, built: { tray: T + 1, knife: T + 1, stove: 1, micro: T >= 1 ? 1 : 0, blender: 0, tables: T + 1, decor: 1 } })); localStorage.setItem('kitchen-rush', JSON.stringify({ plays: 2 })); localStorage.removeItem('kitchen-gear'); }, [SAVE, T]);
+if (EDGE === 'new') await page.evaluate(SAVE => { localStorage.setItem('kitchen-save', JSON.stringify({ ...SAVE, tier: 0, coins: 30, day: 1, served: 3, dayAtTier: 0, built: { tray: 1 } })); localStorage.removeItem('kitchen-rush'); }, SAVE);
+if (EDGE === 'max') await page.evaluate(([SAVE, built, tier]) => { localStorage.setItem('kitchen-save', JSON.stringify({ ...SAVE, tier, coins: 5000, built })); localStorage.setItem('kitchen-gear', JSON.stringify({ own: ['bell', 'cushions', 'tipjar', 'stopwatch', 'lid', 'sign'] })); }, [SAVE, Object.fromEntries(Object.entries(sim.BUILDINGS).map(([k, b]) => [k, b.max.at(-1)])), sim.TIERS.length - 1]);
 await page.reload(); await menu(); await page.waitForTimeout(600);
 await page.tap('#toShop'); await page.waitForTimeout(900); await shot('1-shop-top');
 res.open = await page.$$eval('#builds .bld .name', b => b.map(x => x.innerText.replace(/\n+/g, ' ')));
@@ -37,6 +40,7 @@ res.fold = await page.$eval('#builds .fold summary', e => e.innerText).catch(() 
 res.far = await page.$eval('#builds .farLine', e => e.innerText).catch(() => null);
 res.jump = await page.$$eval('.jump button', b => b.map(x => x.innerText));
 if (res.fold) { await page.tap('#builds .fold summary'); await page.waitForTimeout(400); await shot('2-fold-open'); res.lines = await page.$$eval('#builds .fold .line', b => b.map(x => x.innerText.replace(/\s+/g, ' '))); }
+if (EDGE) { await page.$eval('#builds', e => { e.scrollTop = e.scrollHeight / 2; }); await shot('2-mid'); await page.$eval('#builds', e => { e.scrollTop = e.scrollHeight; }); await shot('3-end'); res.gear = await page.$$eval('[data-gear]', b => b.map(x => x.innerText.replace(/\s+/g, ' '))); console.log(JSON.stringify(res, null, 1)); console.log('errors', errs); await browser.close(); server.close(); process.exit(0); }
 res.gear = await page.$$eval('[data-gear]', b => b.map(x => `${x.innerText.replace(/\s+/g, ' ')}${x.disabled ? ' (off)' : ''}`));
 await page.$eval('[data-gear="bell"]', e => e.scrollIntoView({ block: 'center' })); await page.waitForTimeout(300); await shot('3-gear');
 await page.tap('[data-gear="bell"]'); await page.waitForTimeout(500); await shot('4-gear-bought');
