@@ -39,7 +39,7 @@ for (const k of ['play', 'rush', 'shop']) assert.ok(m[k].bottom <= m.vh && m[k].
 res.closed = { play: m.play.bottom, rush: m.rush.bottom, shop: m.shop.bottom, vh: m.vh, notice: m.notice };
 // Open the cog.
 await page.tap('#cog'); await page.waitForTimeout(250); m = await q(); await shot('2-open');
-assert.equal(m.set.shown, true); assert.equal(m.expanded, 'true'); assert.ok(m.look.shown && m.next.text.length > 5, 'next-style line shown');
+assert.equal(m.set.shown, true); assert.equal(m.expanded, 'true'); assert.ok(m.cog.top >= 0 && m.cog.bottom <= m.vh, 'the cog stays on screen while settings are open: ' + m.cog.top); assert.ok(await page.evaluate(() => !!document.querySelector('#menuSet input[type=checkbox]')), 'the record switch is behind the cog'); assert.ok(m.look.shown && m.next.text.length > 5, 'next-style line shown');
 res.open = { next: m.next.text, setBottom: m.set.bottom };
 // Rank 0 cycles three styles and returns.
 const seen = []; for (let i = 0; i < 4; i++) { await page.tap('#look1'); await page.waitForTimeout(150); seen.push((await q()).lookKey); }
@@ -52,7 +52,7 @@ await page.tap('#toShop'); await page.waitForTimeout(400); const title = await p
 // Rank 2 adds two; a kept style above rank stays.
 await menuAt(2); await page.tap('#cog'); const s2 = new Set(); for (let i = 0; i < 9; i++) { await page.tap('#look1'); await page.waitForTimeout(120); s2.add((await q()).lookKey); }
 assert.deepEqual([...s2].sort(), ['comic', 'diner', 'diorama', 'storybook', 'toon'], 'rank 2: ' + [...s2]); res.rank2 = [...s2];
-await menuAt(0, { ls: { 'kitchen-look': 'balloon' } }); await page.tap('#cog'); await page.waitForTimeout(200); m = await q(); assert.equal(m.lookKey, 'balloon', 'a style already chosen is kept'); res.kept = m.look.text;
+await menuAt(0, { ls: { 'kitchen-look': 'balloon' } }); await page.tap('#cog'); await page.waitForTimeout(200); m = await q(); assert.equal(m.lookKey, 'balloon', 'a style already chosen is kept'); assert.ok(m.next.text.length > 12 && !/(Every|Bütün)/.test(m.next.text), 'rank 0 still names a next style: ' + m.next.text); { const k = new Set(); for (let i = 0; i < 5; i++) { await page.tap('#look1'); await page.waitForTimeout(120); k.add((await q()).lookKey); } assert.deepEqual([...k].sort(), ['balloon', 'diner', 'storybook', 'toon'], 'the kept style stays in the cycle: ' + [...k]); } res.kept = m.look.text;
 await menuAt(5); await page.tap('#cog'); await page.waitForTimeout(200); m = await q(); const s5 = new Set(); for (let i = 0; i < 10; i++) { await page.tap('#look1'); await page.waitForTimeout(120); s5.add((await q()).lookKey); } assert.equal(s5.size, 8); res.all = (await q()).next.text;
 // Before the tutorial there is no balance to show.
 await menuAt(0, { save: { tutorial: false, coins: 0 } }); m = await q(); assert.equal(m.pill.shown, false, 'no pill before the tutorial'); assert.ok(m.cog.shown);

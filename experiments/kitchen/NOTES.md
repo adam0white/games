@@ -1102,3 +1102,13 @@ shop called Shop, and some styles locked behind progress. **Pass line, written b
 shift moved from the rank line to its own line under the shift row. Not checked: no person has used the cog; the
 style ranks are a first guess; WebKit ran the phone check only, not this walk. A style chosen with `?look=` or kept
 from before is usable below its rank by design.
+
+**Outside review at PR open (eight findings).** Fixed: at 320 wide the open settings pushed the cog off screen (the
+top bar now sticks to the top, and focus moves to the Style button); "Every style is open" could show while a style
+was still locked, and a kept style dropped out of the cycle after one tap (the line now goes by rank, and styles the
+visit arrived with stay in the cycle); a style changed while the view loaded was not applied; "Next style" read as
+what the next tap picks (reworded); the coin pill had no spoken label; the locked-shift line appeared and filled in
+one step; the open cog's glyph had low contrast; Turkish "Dükkânı aç" started a day, not the shop (now "Günü
+başlat"). The record switch is now also behind the cog, so it can be turned off before a first run. Not fixed: the
+rank is cut with an ellipsis when a long Turkish rank name meets a large balance at 320 wide; the star on the Rush
+button still reads as earned rather than needed.
