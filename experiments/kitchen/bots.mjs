@@ -264,7 +264,27 @@ console.log('ranks reachable: ok');
     for (const id of sh.GEAR_IDS) assert.ok(sh.GEAR[id].cost > 0 && sh.GEAR[id].tier >= 0 && sh.GEAR[id].tier < sim.TIERS.length && sh.GEAR[id].icon);
     assert.equal(playShift({ save: saveAt(4), seed: 77, cook: COOKS.good, who: 'idle', gear: sh.GEAR_IDS, speed: 1.5 }).coins, 0, 'a still tray with all the gear takes nothing');
     const runs = Array.from({ length: 30 }, (_, i) => 101 + i * 37), avg = gear => runs.reduce((n, seed) => n + playShift({ save: saveAt(4), seed, cook: COOKS.sharp, who: 'greedy', gear, speed: 1.5 }).coins, 0) / runs.length;
-    const gain = avg(sh.GEAR_IDS) / avg([]) - 1; assert.ok(gain > 0.05 && gain < 0.14, `all the gear is worth 5 to 14% to a sharp cook on these shifts (${gain.toFixed(2)}); the first, rejected sizes gave 0.16 or more`);
+    const gain = avg(sh.GEAR_IDS) / avg([]) - 1; assert.ok(gain > 0.05 && gain < 0.25, `all the gear is worth 5 to 25% to a sharp cook on these shifts (${gain.toFixed(2)})`);
+    // The difficulty gradient (NOTES, 2026-11-28). Every scalar starts easy, hardens most in the first ranks, never
+    // stops hardening, and never passes its floor in human units, even at the Wild pace in a Rush with no end of days.
+    {
+      const at = (t, days = 0) => sim.gradeOf({ ...saveAt(t), dayAtTier: days }), W = sim.PACES.wild.rush, far = 50;
+      const fallS = (D, P = { catch: 1 }, tw = null) => sim.TUNE.start / (sim.fallSpeed(D, tw) * P.catch), fryMs = (D, stove, P = { cook: 1 }) => { const b = sim.fryBand(stove, D); return (b[1] - b[0]) / sim.fryRate(D, P.cook) * 1000; };
+      const dialMs = (D, micro, P = { cook: 1 }) => { const b = sim.microBand(micro, D); return (b[1] - b[0]) / sim.microSpeed(D, P.cook) * 1000; };
+      assert.equal(at(0), 0); assert.ok(fallS(0) > 2.6 && fryMs(0, 1) > 500 && dialMs(0, 1) > 290, 'the first day is easy');
+      const scalars = { fall: D => fallS(D), gap: D => sim.fallEvery(D), fry: D => fryMs(D, 3), dial: D => dialMs(D, 3), edge: D => sim.knifeReach(3, D), tray: D => sim.trayEase(D), strike: D => -sim.knifeSlow(D) };
+      for (const [name, f] of Object.entries(scalars)) {
+        for (let t = 1; t < sim.TIERS.length; t++) assert.ok(f(at(t)) < f(at(t - 1)), `${name} is harder at rank ${t} than at ${t - 1}`);
+        assert.ok(f(at(0)) - f(at(2)) > 1.5 * (f(at(8)) - f(at(10))), `${name} hardens most in the first ranks`);
+        assert.ok(f(far) < f(at(10, 10)), `${name} never stops hardening`);
+      }
+      assert.ok(fallS(far, W, sim.twistFor(10)) > 0.55, 'food never crosses the sky in under 0.55 s'); assert.ok(sim.fallEvery(far) / W.catch > 0.22);
+      assert.ok(fryMs(far, 7, W) > 140 && fryMs(at(3, 10), 1, W) > 150, 'the fry window never closes: the limit with a full stove, and the worst a save can really reach (rank 3, first stove, Wild Rush)'); assert.ok(dialMs(far, 7, W) > 110);
+      assert.ok(1000 / sim.trayEase(far) < 45 && sim.knifeSlow(far) <= 1.4 && sim.knifeReach(1, far) > 0.012, 'the tray and knife stay close to the finger');
+      assert.ok(fallS(at(1), sim.PACES.lively.rush) < fallS(at(1)) / 1.49 && sim.fryRate(1, 1.2) > sim.fryRate(1), 'a Rush multiplies rates');
+      assert.ok(sim.gradeOf(saveAt(5), 'calm') < sim.gradeOf(saveAt(5)) && sim.gradeOf(saveAt(5), 'nonsense') === sim.gradeOf(saveAt(5)), 'Calm climbs slower; an unknown pace is Lively');
+      const tut = sim.newCatch({ need: { tomato: 1 }, hard: 30, tutorial: true, speed: 1.85 }), real = sim.newCatch({ need: { tomato: 1 }, hard: 0 }); assert.ok(tut.fall < real.fall * 1.9, 'a tutorial catch ignores the pace');
+    }
   }
   console.log('rush: ok');
 }

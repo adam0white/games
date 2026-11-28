@@ -18,6 +18,7 @@ Run from anywhere, one at a time (two walks at once starve each other's frames):
 | `shop.mjs` | the shop's tray box in two languages; the slap mission to its end card | |
 | `journey.mjs` | nine shots of one sitting for a cold outside read | |
 | `ladder.mjs` | the Rush ladder from a pre-ladder save: shift 1, shift 2 with its mission, pips, the locked pip, a replay | `FIRST=1` for a first-ever Rush |
+| `grade.mjs` | the difficulty gradient through the page: one day at rank 0 and rank 6, at three paces, reading the grade and the first cook step's numbers | |
 | `gear.mjs` | the shop: open buildings, the folded list, the hidden count, Rush gear, buying the bell and seeing 🎡4 in the next Rush | `RANK=n` for a higher rank |
 
 Lessons that cost time: an ordinary-day walk must tap Play, tap the story card's button, and retry `kitchenCall(0)`

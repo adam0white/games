@@ -32,8 +32,8 @@ export function cookSecs(save, recipe, cook) {
   const r = sim.RECIPES[recipe]; let t = 0;
   for (const s of r.steps) {
     if (s === 'chop') t += sim.chopsFor(recipe) * sim.chopCuts(save) * 0.52 + 0.8;
-    if (s === 'fry') t += 0.62 / sim.FRY_RATE + 1.2;
-    if (s === 'micro') t += 0.7 / sim.microSpeed(save.tier) + 1.2;
+    if (s === 'fry') t += 0.62 / sim.fryRate(sim.gradeOf(save), 1.2) + 1.2;
+    if (s === 'micro') t += 0.7 / sim.microSpeed(sim.gradeOf(save), 1.2) + 1.2;
     if (s === 'blend') t += sim.blendTaps(save.built.blender, save.tier) / 6 + 1;
   }
   return t * cook.slow;
@@ -251,6 +251,20 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       const o = { save: saveAt(t), cook: COOKS[who], who: 'greedy', night, speed: PACE, use: id === 'bell' || id === 'all' ? ['pan', 'fridge', 'slap', 'hire'] : null };
       const [a, b] = table([['without', o], ['with', { ...o, gear: id === 'all' ? sh.GEAR_IDS : [id] }]], runs);
       rows.push({ gear: id, rank: t, cook: who, night, without: a.coins, with: b.coins, gain: `${((b.coins / a.coins - 1) * 100).toFixed(1)}%`, stars: `${a.stars} -> ${b.stars}` });
+    }
+    console.table(rows);
+  } else if (question === 'feel') {
+    // The difficulty gradient in human units, by rank, for a day and a Rush at each pace. The stove and microwave
+    // are at the lowest level a save of that rank can have (what its rank needed), the knife too.
+    // hit: the chance a release lands in the fry window when a person's timing is off by sd milliseconds (normal).
+    const phi = z => 0.5 * (1 + Math.sign(z) * Math.sqrt(1 - Math.exp(-2 * z * z / Math.PI)));
+    const least = (t, id) => Math.max(1, ...sim.TIERS.slice(0, t + 1).map(T => T.needs?.[id] ?? 0));
+    const rows = [];
+    for (const pace of (process.env.PACE_ID ? [process.env.PACE_ID] : ['lively'])) for (const t of [0, 1, 2, 3, 4, 6, 8, 10]) for (const mode of ['day', 'rush']) {
+      const save = { ...saveAt(t), dayAtTier: 3 }, D = sim.gradeOf(save, pace), P = sim.paceOf(pace)[mode];
+      const fall = sim.fallSpeed(D, sim.twistFor(t)) * P.catch, band = sim.fryBand(least(t, 'stove'), D), win = (band[1] - band[0]) / sim.fryRate(D, P.cook) * 1000;
+      const mb = sim.microBand(least(t, 'micro'), D), dial = (mb[1] - mb[0]) / sim.microSpeed(D, P.cook) * 1000;
+      rows.push({ pace, rank: t, mode, D: +D.toFixed(2), fall_s: +(sim.TUNE.start / fall).toFixed(2), gap_s: +(sim.fallEvery(D) / P.catch).toFixed(2), fry_ms: Math.round(win), hit60: +(2 * phi(win / 2 / 60) - 1).toFixed(2), hit100: +(2 * phi(win / 2 / 100) - 1).toFixed(2), hit150: +(2 * phi(win / 2 / 150) - 1).toFixed(2), dial_ms: Math.round(dial), knife_edge: +sim.knifeReach(least(t, 'knife'), D).toFixed(3), strike_ms: Math.round(210 * sim.knifeSlow(D)), tray_ms: Math.round(1000 / sim.trayEase(D)) });
     }
     console.table(rows);
   } else if (question === 'targets') {
