@@ -1352,7 +1352,8 @@ const GAMES = {
     assert.equal((await response.request().redirectedFrom().response()).status(), 301, 'a permanent redirect');
     await page.click('#play'); await startedAtOnce(page); const t = (await page.evaluate(() => window.lanternState())).t;
     await page.waitForFunction(t => window.lanternState().playing && window.lanternState().t > t, t);
-    await page.goto(`${base}/proto/lab/`); assert.equal(page.url(), `${base}/lab/`, 'lab index');
+    // The lab index is retired: production sends /lab/ on to /all/ (src/worker.mjs), which this server does not copy, so read the first hop only.
+    const hop = await page.request.get(`${base}/proto/lab/`, { maxRedirects: 0 }); assert.deepEqual([hop.status(), hop.headers().location], [301, `${base}/lab/`], 'the old lab index address');
     await page.goto(`${base}/proto/`); assert.equal(page.url(), `${base}/all/`, '/proto/ goes to the hub of every game');
   },
   // The lab is down: every send fails, and the game plays on with no page error.
@@ -1502,7 +1503,7 @@ const GAMES = {
     await until(page, before => Number(document.getElementById('fuel').getAttribute('aria-valuenow')) > before, 'an ember lifts the gauge', 8000, before);
     // A story end card: Same river keeps the river; after a dawn, New river and Same river both.
     const seed = await page.evaluate(() => window.lanternSim().seed);
-    await page.evaluate(() => { const s = window.lanternSim(); s.safe = 0; s.hearts = 1; s.light = 0.0001; }); await until(page, () => window.lanternState().screen === 'card', 'the night ends', 15000);
+    await page.evaluate(() => { const s = window.lanternSim(); s.safe = 0; s.hearts = 1; s.light = 0.0001; s.rocks = []; }); await until(page, () => window.lanternState().screen === 'card', 'the night ends', 15000);
     assert.match(await page.textContent('#title'), /^Reached \d+% of the river$/);
     assert.equal(await page.textContent('#line'), 'The flame went out. Catch more embers.');
     assert.match(await page.textContent('#sub'), /^\+\d+ embers? · \d+ total$/);
