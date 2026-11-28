@@ -21,7 +21,7 @@ curve is attached to.
 |---|---|---|
 | The curve | A cost that grows by a fixed ratio against an income that grows slowly, so the wait for the next thing grows without limit (idle-game mathematics, sources E1, E2) | A difficulty that rises fast early and never stops (`grade`), toward limits a hand can still meet (`toward`) |
 | What rises | Friction: waiting, grinding, losing | Challenge: the thing the player came to get better at |
-| What relieves it | Payment, with each payment worth less (diminishing returns, sources E3, E4) | The player's own skill, and upgrades earned by play (`relief`) |
+| What relieves it | Payment, with each payment worth less (diminishing returns, source E4) | The player's own skill, and upgrades earned by play (`relief`) |
 | Who can see the rule | Nobody: prices behind a second currency, odds hidden | Anyone: the rule is in the notes and can be shown on screen |
 
 Practitioner writing describes the first column directly: put the player somewhere uncomfortable and sell the way
@@ -29,16 +29,21 @@ out (source X6), and reduce the player's ability to play "until payment is requi
 
 ## The line between ethical and exploitative
 
-Every regulator the scan read draws the same line: the player knows what is real, what is optional and what it
-costs, and says yes to each charge (sources X2 to X5). The research definition adds intent and consent: a dark
+The consumer-protection bodies and the one platform rule the scan read draw the line at disclosure and consent: the
+player knows what is real, what is optional and what it costs, and says yes to each charge (sources X2 to X5).
+That is their remit, so it is a selected view. Gambling regulators in two countries have drawn the line at the
+mechanic itself for some paid random rewards (X8, X22), and the consumer bodies also write about bundles, refunds
+and vulnerable players. A true price and a yes do not settle those. The research definition adds intent and consent: a dark
 pattern is one "used intentionally by a game creator to cause negative experiences" for players, against their
 interest and without their consent (source X1). A later paper argues that no mechanic is dark in itself; the context
 and the effect are (source X7). So the tests below ask about the use, not the mechanic.
 
-Eight tests. A design should pass all that apply.
+Nine tests. A design should pass all that apply.
 
-1. **Written down.** Would the player thank us if they read the rule? (From the disclosure principle quoted in X1.)
-2. **Never paying.** Can a player who never pays finish and enjoy the game they were shown? (X2, X8.)
+1. **Written down.** Would a player who read the rule object, or feel deceived? (From the disclosure principle
+   quoted in X1.)
+2. **Never paying.** Can a player who never pays finish and enjoy the game they were shown? (X2, X8. Applies only
+   when something is sold.)
 3. **Stepping away.** Does a week away cost anything the player earned? It must not. (X9, X10.)
 4. **Literally true.** Is every timer, scarcity, chance and price we show true, and in real money where money is
    involved? (X2, X3, X5.)
@@ -47,21 +52,31 @@ Eight tests. A design should pass all that apply.
 6. **Wanting, not having to.** After a session, does the player leave with energy, or tense? Low satisfaction of
    competence, choice and connection goes with "having to play", more hours and tension after play (X11, X12).
 7. **If nobody could pay.** Would we still build it this way if no payment could remove it? (Our own test, from X1
-   and X6.)
+   and X6. Applies only when something is sold.)
 8. **A parent watching.** Would we show this screen to a parent, unchanged? (Our own test, from X2 and X4.)
+9. **What we tune to.** Which measure is this change tuned to, and would the player endorse it? Time played and
+   return rate are not targets. (Added in the second review round. This lab sells nothing today, so its real risk
+   is the player's time and attention, not money: tests 3, 5, 6 and 9 are the ones that bite here.)
 
-Rules that follow for this lab, as proposals for the owner:
+These tests are a designer guessing a player's answer. Where a rule matters, show it to testers on the notes page
+and record whether they call it fair. Test 6 has no instrument yet; published questionnaires exist (named by a
+reviewer, not opened by us).
+
+Rules that follow for this lab. The lag rule is decided; the other three are proposals for the owner:
 
 - Difficulty, luck and help never read spending, and nothing bought changes them. A patent describes matchmaking
   built to sell items (X13); a regulator has flagged it (X8). We do the opposite and say so.
 - We do not sell chance. If real money ever buys anything, the price is in real money at the point of choice (X2, X5).
-- Help that follows the player (`nudge`, `catchUp`) is bounded, is written in the game's notes, and may be shown.
+- Help that follows the player (`nudge`, `catchUp`) is bounded and is written where a player can read it (the
+  game's help), not only in the repository's notes. Whether it is also shown during play is open.
 - A handicap such as lag is the same for everyone at that point of the gradient, is never the thing an upgrade is
-  sold against for money, and may be eased by upgrades earned in play. Whether a lag the player is not told about
-  passes test 1 is **open, and the owner's call**: the scan's ethics reading puts undisclosed input lag on the
-  exploitative side, because a player who read "we slow your tray on purpose" may not thank us. Our proposal: lag
-  is allowed only with a visible cause in the game (the tray gets heavier, the wind rises) or a line in the game's
-  help. A lag with neither is not shipped.
+  sold against for money, and may be eased by upgrades earned in play. **Decided by the owner
+  (2026-11-28): lag is added only with a visible cause** in the game (the tray gets heavier, the wind rises). The
+  scan's ethics reading puts undisclosed input lag on the exploitative side, because a player who read "we slow
+  your tray on purpose" may object. A lag with no visible cause is not shipped. Sky Kitchen's tray lag has no
+  visible cause as of this writing, so it is out of line with this rule until it gets one or is removed; that
+  work is in the tracker. Relief from a handicap that is earned by play has time as its price: keep such upgrades
+  within reach, or the pattern is the owner's scheme with hours in place of money.
 
 ### Each technique, both ways
 
@@ -69,7 +84,7 @@ Rules that follow for this lab, as proposals for the owner:
 |---|---|---|---|---|
 | Rising difficulty | Skill grows with practice, fast at first (P1) | Challenge rises with the player, toward limits a hand can meet | Difficulty raised to sell relief | 7 |
 | Variable rewards | Unpredictable rewards hold attention | Random finds from play; luck that cannot run cold (`fairChance`, `bag`) | Paid boxes, hidden odds (X14, X8) | 2, 4 |
-| Near misses | A near miss raises the wish to continue, when the player had control (X15) | Honest "so close" in a game of skill | A reveal rigged to stop one short | 4 |
+| Near misses | In a slot-machine study, a near miss raised the wish to continue when the player had picked a symbol, though it felt worse and the player controlled nothing (X15). Not shown for games of skill | Honest "so close" in a game of skill | A reveal rigged to stop one short | 4 |
 | Celebration | Sound and light mark a win | Celebrate real gains | Fanfare on a net loss (X16) | 4 |
 | Streaks | A visible record is hard to break (X17) | A record, with free repair | A reset that takes earned things; paid repair | 3 |
 | Timers and waits | Scarce time is a cost | A short wait that paces a session, with waiting shown as plainly as skipping (X2) | Waits that grow until paying is the only sane path (X1, X6) | 2, 7 |
@@ -79,16 +94,23 @@ Rules that follow for this lab, as proposals for the owner:
 | Catch-up | Close contests hold tension (C1) | A bounded boost for whoever is behind, visible | One that only works against non-payers | 1 |
 | Progress shown | Effort rises near a goal (X18); a head start raises completion (X19) | Honest bars on play goals | A bar that slows near the end to sell a boost | 4 |
 | Notifications | Unfinished tasks pull people back (X20) | A reminder the player asked for | Guilt, or a threat to a streak | 3 |
-| Imperfect controls, added lag | Felt competence depends on controls (X11) | A small, bounded part of a difficulty gradient, the same for all | Hidden degradation with a paid cure | 1, 7 |
+| Taking away what was given | A loss is felt more than an equal gain; people adapt to what they have (prospect theory, from memory, not opened) | A tutorial power that is labelled as temporary | An unlabelled early boost removed to create a felt loss, then sold back: the owner's scheme | 1, 7 |
+| Imperfect controls, added lag | Felt competence depends on controls (X11). This cuts against degrading them, which is why a visible cause is required | A small, bounded part of a difficulty gradient, the same for all | Hidden degradation with a paid cure | 1, 7 |
 
 ## The principles
 
 Each has the rule, the formula and its kit function, what the evidence is, and how sure we are.
 
-### 1. One gradient: easy at first, comfortably hard soon, harder for ever
+### 1. One gradient: easy at first, comfortably hard soon, always nearing its limit
 
 **Rule.** A game has one measure of how far the player has come. Every scalar that difficulty touches reads the same
-gradient. Each scalar moves from an easy start toward a limit stated in human units, and never reaches it.
+gradient. Each scalar moves from an easy start toward a limit stated in human units, and never reaches it. Late
+steps are too small to feel, so "harder and harder" in the late game comes from modes, new parts and pace, not
+from one scalar creeping.
+
+The gradient sets defaults. An assist for one mechanic (a wider window, no tray lag) is a separate setting that a
+player can change without lowering everything else; ship it through `settings.js` and record it (a reviewer points
+to a platform accessibility guideline that separates per-mechanic assists from presets; not opened by us).
 
 **Formula.** `D = grade(progress, half) = ln(1 + progress / half)` and `v = toward(start, limit, D, rate) = limit +
 (start - limit) * e^(-rate * D)`. Together, `v = limit + (start - limit) * (1 + progress / half)^(-rate)`: a power law
@@ -99,14 +121,14 @@ difficulty" as a rule. The evidence is mixed, and it is listed both ways.
 
 Supports the shape:
 
-- One endless runner accelerates by 50, then 30, then 20, then 10 units as speed rises, toward a stated top speed
-  (G1). This is the one clean match: fast early, slower later, toward a limit.
-- Skill improves fast at first and then slowly, toward a floor (P1). A difficulty curve that does the same stays a
-  roughly steady distance ahead of the player. The match is to the pooled curve: averaged over people, practice
-  follows a power law `T = a + b * N^(-c)`, which is the form of `toward(grade(p))`. One person at a time is fitted
-  better by an exponential (P1), which our curve is not.
-- A stated limit is what lets a promise be made ("the window never goes under 110 ms"). A curve with no limit cannot
-  promise that.
+- One endless runner accelerates by 50, then 30, then 20, then 10 units as speed rises, up to a top speed (G1).
+  This is the nearest match: fast early, slower later. Its top speed is reached, where ours is only neared.
+- Skill improves fast at first and then slowly, toward a floor (P1). Averaged over people, practice follows a power
+  law `T = a + b * N^(-c)`, which is the form of `toward(grade(p))`. This is a resemblance, not a result: nothing
+  shows that progress in a game tracks practice, the constants are not fitted to any player, and one person at a
+  time is fitted better by an exponential (P1), which is `toward(start, limit, progress / half)` with no `grade`.
+- A stated bound is what lets a promise be made ("the window never goes under 110 ms"). A curve with no bound
+  cannot promise that.
 
 Cuts against it, or does not decide:
 
@@ -116,15 +138,16 @@ Cuts against it, or does not decide:
   modes, new parts and pace, not through this scalar.
 - Other shipped games speed up the other way. One falling-block game takes equal steps off the fall time for its
   first nine levels, so each step is a larger ratio than the last, and the formula used by its modern versions
-  speeds up faster still (G2). Lantern's tower climbs geometrically. One maze game steps, plateaus, and puts easier
+  speeds up faster still (G2). Lantern's tower climbed geometrically until 2026-11-28. One maze game steps, plateaus, and puts easier
   levels back in at fixed points (G3).
 - How fast people react (a mean near 230 ms to a simple signal, P4) does not set a floor for a window. A timing
-  window is hit by anticipating, not by reacting, and Sky Kitchen's floors are 110 to 150 ms.
+  window is hit by anticipating, not by reacting, and Sky Kitchen's floors are 110 to 150 ms. (Those floors are
+  what its bots sampled, not bounds the game enforces: one of its terms keeps growing with the day.)
 
-**How sure.** The shape is a sound choice with one clean precedent and a reason from learning curves. It is not the
-industry's rule, and games that people love use steeper curves. Where a game should feel like it runs away from the
-player, a geometric scalar may be right; say so in the game's notes. The constants are each game's, and need a
-person's play.
+**How sure.** The shape is the owner's taste choice and the lab's default to test, with one near precedent. It is
+not the industry's rule, and games that people love use steeper curves. Where a game should feel like it runs away
+from the player, a geometric scalar may be right; say so in the game's notes. The exponential form above is the
+other candidate. Decide between them by play and by the lab records. The constants are each game's.
 
 ### 2. Modes multiply, upgrades divide or subtract, and the order is fixed
 
@@ -135,7 +158,9 @@ person's play.
    progress ago, and the gradient still wins in the end. `over` slows that scalar for good.
 3. `toward` gives the value.
 4. A mode multiplies the value (a rush makes food fall 1.5 times as fast).
-5. `hard` bounds it. This is the promise, and it holds whatever a mode multiplies.
+5. `hard` bounds it. This is the only promise that holds under a mode. `limit` is where the scalar heads, and a mode
+   moves it: a rush of 1.5 starts 1.5 times as hard and heads for 1.5 times the limit. A mode that reaches `hard`
+   stops that scalar hardening in that mode; `problems()` reports it.
 
 The owner said (2026-11-28) that a rush multiplier is another scalar, and that upgrades at higher levels can divide
 or subtract. Two earlier wordings disagreed on where a mode multiplies: it multiplies the scalar's value, not D,
@@ -155,13 +180,15 @@ price is money.
 **Rule.** A window is written in milliseconds, and its notes give the chance that a person lands in it.
 
 **Formula.** A release lands off the mark by a normal error with spread `sd`. `hitChance(width, sd, bias)` is the
-share inside the window; `windowFor(chance, sd)` is the inverse. The same model is standard for pointing: a target
+share inside the window; `windowFor(chance, sd, bias)` is the inverse for the same bias. Both are a model: report
+the figure as modelled until it is checked against the errors players make. The same model is standard for pointing: a target
 4.133 spreads wide takes about 96% of taps (P5).
 
-**What sd to use.** Measure it per game. Starting points from the scan: reaction to a signal varies by 40 to 53 ms
-from try to try within one person, around a mean near 230 ms (P4). For a timed release the spread grows with the
-interval waited, by very roughly a tenth of it (P6, weak: the constant varies threefold between studies). Rhythm
-games publish windows between 20 and 150 ms depending on difficulty (P7).
+**What sd to use.** Measure it per game. A timed release is anticipation, so start from interval timing: the spread
+grows with the interval waited, by very roughly a tenth of it (P6, weak: the constant varies threefold between
+studies), so `sd` depends on tempo. Reaction to a signal is a different thing: it varies by 40 to 53 ms from try to
+try within one person, around a mean near 230 ms (P4). One rhythm game publishes the error allowed either side of
+the beat, 20 to 150 ms by difficulty and judgment (P7); as a `hitChance` width that is twice the figure.
 
 **Pointing and choosing.** Time to reach a target grows with `log2(distance / width + 1)` (P5); time to choose among
 `n` equally likely, well-learned options grows with `log2(n + 1)` (P8). Both are in the doc for sizing buttons and
@@ -172,7 +199,9 @@ menus; neither is in the kit, because their constants are per device.
 **Rule.** When help follows the player, pick the win rate to aim at and write it down. No number is a law.
 
 **Formula.** `nudge(level, won, { target, step })` moves up by `step * (1 - target)` after a win and down by
-`step * target` after a loss, so it settles where the player wins `target` of the time. Psychophysics has used such
+`step * target` after a loss, so its drift is zero where the player wins `target` of the time. It gets there only
+if harder levels really are harder for this player and the point lies inside `lo` and `hi`, which a game must
+always pass. Psychophysics has used such
 staircases for decades: two wins to step up and one loss to step down settles at 70.7% (F2). A fuller version keeps
 a skill number and a difficulty number and updates both, as in chess ratings (F3).
 
@@ -183,14 +212,17 @@ popular form. One chess study found enjoyment highest in close games (F6, not op
 **Hidden or shown.** One small experiment found a hidden time adjustment raised immersion and nobody noticed (F4).
 Another found that telling players a game adapts raised immersion even when it did not (F5). A design text says to
 hide it; players who spot it may play badly on purpose (C2). The evidence is thin both ways. Our rule comes from the
-ethics tests, not from the evidence: write it down, bound it, never tie it to money.
+ethics tests, not from the evidence: write it down, bound it, never tie it to money. Neither study asked how
+players feel on finding out about an adjustment they were not told of.
 
 ### 5. Pace is not difficulty: build, peak, rest
 
 **Rule.** Difficulty is the trend. Pacing is the wave on top of it. After a peak, rest.
 
 **Formula.** `sawtooth(progress, period, drop)` climbs inside a period and drops back by `drop` at its edge; feed it
-to `grade`. Each rest is harder than the one before.
+to `grade`. Each rest is harder than the one before. This eases every scalar at each edge on purpose, the one
+allowed exception to "never eases": run `problems()` on the progress before the sawtooth. The drop is an instant
+followed by a climb. A held rest, as in C3, needs the game to hold it.
 
 **Where it comes from.** One co-operative shooter's director cycles build-up, a held peak of 3 to 5 s, a fade and a
 rest of 30 to 45 s, and its designer says it "adjusts pacing, not difficulty" (C3). A platformer's levels introduce,
@@ -207,41 +239,55 @@ experiment.
 **Where it comes from.** A framework paper shows how a leader's advantage compounds until "tension and agency are
 lost", and suggests helping those behind (C1). An endless runner cuts speed to 0.7 of itself on a stumble, which is
 a catch-up built into the rules (G1). Players call it cheating when a machine opponent's luck looks arranged (C6,
-opinion). We found no experiment on what makes a catch-up feel fair. "Bounded and visible" is our inference.
+opinion). That stumble is not help scaled to a gap, so it is a loose precedent. We opened no experiment on what
+makes a catch-up feel fair; reviewers name experiments on balancing in racing games and on aim assistance (not
+opened). "Bounded and visible" is our inference, and it does not promise that the leader finds it fair: to the
+leader, catch-up is a tax on skill. Feedback loops that widen or close a lead are standard design vocabulary
+(from memory, not opened).
 
 ### 7. Progression: prices by ratio, levels by power
 
 **Formulas.** `cost(base, rate, owned) = base * rate^owned`; `bulkCost` and `maxBuy` are its closed forms (E1, checked
 twice). One idle game uses a rate of 1.07 (E1); the range 1.07 to 1.15 often quoted is from memory. `xpFor(level,
-base, power) = base * level^power`: shipped level curves are mostly cubic (E6), quadratic (E7, from memory) or
-exponential (E8).
+base, power) = base * level^power`: three shipped examples are cubic (E6), quadratic (E7, from memory) and
+exponential (E8). They are examples, not a survey, and some are piecewise; the kit's one family is not a standard.
 
 **The warning.** An exponential price against income that grows as a polynomial means the wait for the next purchase
 grows without limit (E1, E2; the conclusion is ours). In a game with no shop for money that is a natural end to a
-tier, and a reset with a carried bonus is the usual answer (E9). With a shop for money it is the owner's scheme.
+tier, and a reset with a carried bonus is the usual answer (E9). The curve alone is not the scheme: a shop that
+sells only looks is harmless, and an unpaid grind can still press. The scheme is selling relief from a wait that
+was built to be sold.
 
 ### 8. Fair luck
 
-**Formula.** `fairChance(C, misses) = C * (misses + 1)`, reset by a hit, with `fairC(p)` finding the `C` whose
-long-run rate is `p`. One large game uses it: a nominal 25% has `C` near 0.0847 (E10, checked twice, and our test
-reproduces it). `bag(items, rand)` deals every item once before any repeats (E11).
+**Formula.** `fairChance(C, misses) = min(1, C * (misses + 1))`, reset by a hit, with `fairC(p)` finding the `C`
+whose long-run rate is `p`. One large game uses it: a nominal 25% has `C` near 0.0847 (E10, checked twice, and our
+test reproduces it). `bag(items, rand)` deals every item once per refill, and a refill does not open with the item
+just dealt (E11).
 
-**Why.** A flat 25% misses ten times running about one time in eighteen. Fair luck at a nominal 25% does so about
-one time in two thousand, and cannot miss twelve times running. It serves the player and passes test 1: the rule
-can be printed.
+**Why.** Counting from a hit, a flat 25% misses the next ten tries about one time in eighteen. Fair luck at a
+nominal 25% does so about one time in two thousand, and cannot miss twelve. It serves the player and passes test
+1: the rule can be printed.
+
+**Two cautions.** The chance right after a hit is `C`, 8.5% here, so a bare "25%" on screen fails test 4: show
+"about 25%, rising after each miss". And count a miss only on a try that matters, or players spend cheap tries to
+load the one that does (a known exploit, from memory).
 
 ### 9. Feel: follow, forgive, answer every action
 
 **Follow at any frame rate.** `follow(now, target, dt, rate)` is the exact step of "close the gap at `rate` a
-second". Adding a fixed share of the gap each frame is faster on a faster screen, so the same game would be easier
+second" toward a target that stays put. Adding a fixed share of the gap each frame is faster on a faster screen, so the same game would be easier
 on one phone than another (L5, L6). Against a steadily moving target the follower runs `1 / rate` seconds behind:
 `lagMs(rate)`. Stepped once a frame it runs a little less, `dt / (e^(rate * dt) - 1)`; at 60 frames a second a
-30 ms setting reads as 22 ms. `spring` is the exact step of a spring that settles without overshoot (L7).
+30 ms setting reads as 22 ms, and as 16 ms at 30 frames and 26 ms at 120, so a lag setting is not the same on
+every phone. `spring` is the exact step of a critically damped spring (L7): from rest it never passes the target;
+arriving with speed it passes once.
 
 **Forgive.** `forgive({ coyote, buffer })`: a press a little late or a little early still counts. One well-known
 platformer's published code allows 0.1 s after leaving a ledge, nudges the player 4 pixels round a corner, and makes
 the box that can be hurt smaller than the picture; its designer lists ten such helps and says the game "wants you
-to succeed" (L8, L9). Players do not see these. They pass test 1 easily: nobody objects on reading them.
+to succeed" (L8, L9). Players do not see these. They pass test 1 easily: nobody objects on reading them. The kit
+keeps a match once made, so a game that polls input a frame later does not lose a press that was in time.
 
 **Answer every action.** Sound and motion on every action (`fx.js`). One study found medium and high amounts of such
 feedback beat both none and extreme amounts (L10, second-hand). Shake comes from `shake(trauma)`, so small knocks
@@ -261,20 +307,26 @@ scan found:
 | Does it train timing? | Nothing opened tests this. One study of reaching found added delay moves learning from automatic to deliberate (L3); that points against, weakly |
 | Does it read as broken? | Nothing opened measures this |
 
-So lag works as a difficulty scalar: 22 to 42 ms is inside the range that costs performance. The claim that it
-sharpens players is unsupported, neither shown nor refuted. And the range is not invisible: where the tray sits
-under the finger most players could tell 42 ms from none side by side, which is not the same as noticing it in play.
+**How far those studies carry.** They inserted a pure delay between finger and picture. `follow` is smoothing: it
+trails a steady drag by a fixed time and also rounds off starts and stops. So the studies are an analogy for our
+tray, not a measurement of it. The costs in L2 were measured at 10 to 50 ms of total delay on a lab device; what
+20 ms more costs on top of a phone's own 50 to 125 ms (L1, L2) is not known. Sky Kitchen's setting reads as about
+15 to 34 ms at 60 frames a second.
+
+So lag plausibly works as a difficulty scalar, and plausibly can be seen where the tray sits under the finger;
+neither is shown for this tray. The claim that it sharpens players is unsupported, neither shown nor refuted.
 What follows for a game that uses lag:
 
 - State it as a time (`rateForLag(ms)`), step it with `follow`, and give it a `hard` limit. Sky Kitchen already does
   the first two.
-- Remember the device adds its own 50 to 125 ms (L2), which the game cannot see. The same setting feels worse on a
-  slow phone.
+- The device adds its own delay, which the game cannot see, and the frame rate changes what a setting means. The
+  same setting feels worse on a slow phone.
 - Give the lag a visible cause: weight, a tilt, a spring. Designers present lag as intended motion for this reason
-  (L2). We propose this as a condition, not a tip (see the lab rules above): Sky Kitchen's tray lag has no visible
-  cause today.
-- Whether Sky Kitchen's lag reads as broken, and whether players get sharper, are questions for a person's play and
-  the lab records, not for the literature.
+  (L2). This is a condition, not a tip (the owner's decision, see the lab rules above).
+- Whether the lag reads as broken is a question for a person's play. Whether it trains timing cannot be read from
+  ordinary play records, because lag rises with progress along with everything else and weaker players leave. It
+  needs two matched groups, one practising with lag and one without, tested afterwards on the same task with none.
+- Offer "no tray lag" as a setting (see principle 1 on assists).
 
 ## Claims that did not hold up
 
@@ -285,9 +337,9 @@ What follows for a game that uses lag:
 | "Flow is challenge equal to skill" | A meta-analysis found the balance only moderately related to flow (F10). Later models need both to be high (F11) |
 | "Power law of practice" | True of averages. One person's curve is closer to exponential (P1) |
 | "The shooter's director adjusts difficulty" | Its designer says pacing, not difficulty (C3) |
-| "Hidden difficulty adjustment makes players feel cheated" | No opened source shows harm. The little evidence there is points the other way (F4, F5) |
+| "Hidden difficulty adjustment makes players feel cheated" | **Untested, not refuted.** Two small studies measured immersion, not trust, and neither asked players who had found out (F4, F5). Design writing reports the opposite (C2, C6) |
 | "Unfinished tasks are remembered better" | A 2025 meta-analysis did not find it. The pull to resume them held (X20) |
-| "Loot boxes cause problem gambling" | The link is correlational (X14); one government said cause is not established (X21). Two regulators still class paid random rewards as gambling (X8, X22) |
+| "Loot boxes cause problem gambling" | **Mixed.** The link is correlational (X14); one government said cause is not established (X21). Two national regulators have classed some paid random rewards as gambling (X8, X22); a reviewer notes a 2022 court ruling reversed one such action (not opened) |
 
 ## The kit
 
@@ -298,18 +350,20 @@ What follows for a game that uses lag:
 | | `gradient(opts, scalars)` | Several scalars with modes, upgrades and promises; `at`, `table`, `problems` (1, 2) |
 | | `sawtooth` | Rests after peaks (5) |
 | | `hitChance`, `windowFor` | A window in ms as a chance, and back (3) |
-| | `nudge` | Help that settles at a chosen win rate (4) |
+| | `nudge` | Help that heads for a chosen win rate, inside stated bounds (4) |
 | | `catchUp` | A bounded boost for whoever is behind (6) |
 | `econ.js` | `cost`, `bulkCost`, `maxBuy` | Prices by ratio (7) |
 | | `xpFor`, `levelAt` | Levels by power (7) |
 | | `share`, `stack` | Diminishing returns; adding and multiplying bonuses (2) |
 | | `fairC`, `fairChance`, `bag` | Luck that cannot run cold (8) |
 | `feel.js` | `follow`, `lagMs`, `rateForLag` | Following at any frame rate; lag in ms (9) |
-| | `spring` | Motion that settles without overshoot (9) |
+| | `spring` | Motion that settles without swinging; no overshoot from rest (9) |
 | | `forgive` | A press a little early or late still counts (9) |
 | | `shake`, `cool` | Shake from trauma (9) |
 
-The kit holds formulas and no tuning (kit rule 2): every number is the game's. All three files are pure and run in
+The kit holds formulas and no tuning (kit rule 2): every number is the game's. A few functions have defaults
+(`nudge` target 0.8, `catchUp` max 1.25, `forgive` 0.1 s, `xpFor` 100 and 2, `shake` 2). They are placeholders so
+a first call runs, not recommendations; a game passes its own and says why in its notes. All three files are pure and run in
 Node, so a game's `sim.js` and its bots use the same code as the page. They are not for a sim that two phones run in
 lockstep, because `Math.exp`, `Math.log1p` and `Math.pow` may differ in the last bit between engines; there, one side
 works the numbers out before the match and sends them.
@@ -320,9 +374,10 @@ gradient"):
 1. Pick the one measure of progress. Make sure it never steps back.
 2. List the scalars, each with an easy start and a limit in human units.
 3. Write the pass line before changing the page, and have the game's bots assert it. Run `gradient().problems()`
-   with the hardest mode and the strongest upgrades as well as with none. `gradient().problems()` checks
-   the common part: starts at the start, never eases, hardens most early, has not stopped, keeps its promises under
-   the worst mode.
+   with the hardest mode and the strongest upgrades as well as with none, and out to the furthest progress a player
+   can reach. It checks the steps it is given, plus whether a mode carries a limit past `hard`: starts at the
+   start, never eases, hardens most early, has not stopped, is not held by its promise. It is a sampled check, not
+   a proof.
 4. Print the table in human units (`gradient().table`, `hitChance`) in the game's notes.
 5. Say what the bots cannot see, and ask a person to play.
 
@@ -334,11 +389,11 @@ first.
 | Game | Difficulty today | What the gradient would change | First step |
 |---|---|---|---|
 | Sky Kitchen | On the gradient since 2026-11-28 | Chop slide, blender taps, patience and arrivals still step by rank | Move those. Its notes give tray lag as 22 to 42 ms; stepped once a frame at 60 a second that reads as about 15 to 34 ms (principle 9). Give the lag a visible cause |
-| Lantern | Endless pace is `1 + 0.05 * min(24, level - 1)`: equal steps, then nothing after level 25. The tower's pace grows by a fixed ratio per climb | Endless would harden most in the first levels and never stop | A setting, so both can be played and counted; Lantern is behind a first-session gate, so not before that |
+| Lantern | On the gradient since 2026-11-28: story, endless and tower each read `grade` and `toward` | Done in its own change | A person's play; the old curves as a setting if the new ones feel wrong |
 | Paper Boat | Daily speed-up is linear to a cap of 0.6 | Same shape change | Bots first |
 | Night Flock | Bridge narrows by one unit a level, to a cap of 20 | A width that nears a stated least width | Bots first |
 | Ant Promotion | Size and reach step by level | Probably none: it is a ladder of creatures, not one scalar | Leave |
-| Crumbwar, Thumb Duel, Cinderhill | Lockstep or server sims | Only through numbers worked out before a match | `catchUp` is the candidate for Crumbwar; Cinderhill's rival strength per mission could read `grade` |
+| Crumbwar, Thumb Duel, Cinderhill | Lockstep or server sims | Where one server steps the world and sends it (Crumbwar), the server may use these during a match. Where peers each work out the same state, only numbers worked out before the match | `catchUp` is the candidate for Crumbwar; Cinderhill's rival strength per mission could read `grade` |
 | Small games | Mostly fixed levels | `fairChance` and `bag` where luck decides; `forgive` on timed taps | As each is next touched |
 
 ## What is not verified
@@ -350,8 +405,12 @@ first.
 - The research ran as six agents with separate briefs (flow and adaptation; practice and perception; progression
   mathematics; pacing; feel; monetisation and ethics). They did not see each other's work. It was not a blind test
   of one question by several readers.
-- The ethical rules for this lab are proposals. The owner's words cover the pay-to-win scheme and the wish to use
-  its roots for better purposes; the eight tests and the four rules are ours.
+- The lag rule is the owner's decision (2026-11-28). The other three lab rules and the nine tests are ours, and are
+  proposals. The owner's words cover the pay-to-win scheme and the wish to use its roots for better purposes.
+- Second review round (2026-11-28): two outside-model reviews (one of the code, one of this page) and one more
+  in-house review. A third outside model could not run (its quota was spent). Their findings are folded in above;
+  the code findings each have a test. Prior art the reviewers named and nobody here opened is marked "not opened"
+  where it appears, and has no entry in the source list.
 
 ## Sources
 

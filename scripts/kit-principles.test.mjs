@@ -54,7 +54,7 @@ test('catchUp is 1 with no gap, halfway at half, never past max', () => {
 });
 
 test('gradient: order of pace, relief, mode and the promise; problems finds a broken one', () => {
-  const spec = { fall: { start: 2.26, limit: 0.6 }, fry: { start: 420, limit: 140, rate: 1.2, hard: [150, Infinity] } };
+  const spec = { fall: { start: 2.26, limit: 0.6 }, fry: { start: 420, limit: 160, rate: 1.2, hard: [150, Infinity] } };
   const g = gradient({ half: 6 }, spec);
   assert.deepEqual(g.problems(), []);
   near(g.at(6).fall, (2.26 + 0.6) / 2); near(g.at(3, { pace: 2 }).fall, g.at(6).fall);
@@ -69,8 +69,6 @@ test('gradient: order of pace, relief, mode and the promise; problems finds a br
   assert.match(g.problems(undefined, { mode: { fry: 0.5 } }).join(), /fry: held by its promise/, 'a mode that pushes past the promise is reported');
   assert.deepEqual(g.problems(undefined, { mode: { fall: 1.5 }, relief: { fry: { minus: 0.2, over: 1.3 }, fall: { minus: 0.4 } } }), [], 'upgrades and a mode inside the promises pass');
   assert.match(gradient({ half: 6 }, { w: { start: 400, limit: 500 } }).problems(undefined, { mode: { w: -1 } }).join(), /easier at/);
-  const late = { at: p => ({ w: 400 - p * p }) };                                                            // not this kit's shape: hardens late
-  assert.ok(late.at(2).w < late.at(1).w);
 });
 
 test('prices: the next one, a batch, and how many the coins buy', () => {
@@ -129,4 +127,41 @@ test('forgive: a press a little early or a little late counts once', () => {
   f.able(3.0); f.press(3.2); assert.equal(f.take(3.2), false, 'late by 200 ms is a miss');
   f.press(4.0); f.able(4.2); assert.equal(f.take(4.2), false, 'early by 200 ms is a miss');
   near(shake(0.5), 0.25); assert.equal(shake(7), 1); near(cool(0.5, 0.25, 1), 0.25); assert.equal(cool(0.1, 1), 0);
+});
+
+// Second review round (2026-11-28): cases two outside reviewers showed the first tests let through.
+test('review round: edges and independent reference values', () => {
+  near(hitChance(200, 100, 60), 0.60062245, 2e-6);                       // Phi(0.4) - Phi(-1.6)
+  assert.equal(hitChance(100, 0, 50), 1); assert.equal(windowFor(0.5, 0, 50), 100);
+  near(sawtooth(43 * 0.1, 0.1, 0.05), 4.25, 1e-9);                        // 43 * 0.1 / 0.1 is not quite 43
+  assert.ok(catchUp(1e308, 3, 1) <= 3); near(catchUp(1, 3, 1), 2, 1e-12); assert.equal(catchUp(0), 1);
+  near(share(1e308, 1e308), 0.5, 1e-12); assert.equal(share(0), 0);
+  assert.throws(() => gradient({}, { D: { start: 1, limit: 2 } })); assert.throws(() => gradient({}, { progress: { start: 1, limit: 2 } }));
+  assert.match(gradient({}, { x: { start: 1, limit: 2, rate: NaN } }).problems().join(), /not a number/);
+  assert.match(gradient({ half: 6 }, { fry: { start: 420, limit: 140, hard: [150, Infinity] } }).problems().join(), /will be held by its promise later/);
+  assert.deepEqual(gradient({}, { x: { start: 0, limit: 1 } }).problems([0, 1, 2], { relief: { x: { minus: 0.69 } } }), [], 'an upgrade that holds the first steps flat is not a late-hardening curve');
+  const row = gradient({}, { x: { start: 4, limit: 2, rate: 2 } }).table([1], { mode: { x: 0.5 } })[0];
+  near(row.D, Math.LN2, 1e-12); near(row.x, 1.25, 1e-12); assert.equal(row.progress, 1);
+});
+
+test('review round: prices, levels and luck', () => {
+  const c = cost(3, 1.01, 11); assert.equal(bulkCost(3, 1.01, 11, 1), c); assert.equal(maxBuy(3, 1.01, 11, c), 1);
+  assert.ok(Number.isFinite(maxBuy(1, 1, 0, 2 ** 53))); assert.ok(Number.isFinite(maxBuy(1, 10, 0, 1e308))); assert.equal(maxBuy(1, 10, 0, 1e308), 308);
+  assert.ok(Number.isFinite(levelAt(2 ** 53, 1, 1)));
+  assert.equal(xpFor(3, 7, 3), 189); assert.equal(levelAt(188, 7, 3), 2); assert.equal(levelAt(189, 7, 3), 3);
+  assert.equal(fairChance(0.25, 4), 1); assert.equal(fairChance(0.25, 2), 0.75);
+  const t = performance.now(); fairC(0.001); assert.ok(performance.now() - t < 20, 'fairC just above the cut-off is quick');
+  const seq = seed => { let x = seed; return () => (x = (x * 1103515245 + 12345) % 2147483648) / 2147483648; };
+  const deal = seed => { const next = bag(['a', 'b', 'c', 'd', 'e'], seq(seed)); return Array.from({ length: 10 }, next).join(''); };
+  assert.notEqual(deal(1), deal(7), 'the bag uses the random source it is given');
+  assert.notEqual(deal(1).slice(0, 5), deal(1).slice(5), 'and uses it again on the refill');
+  const two = bag(['a', 'b'], seq(3)); let prev; for (let i = 0; i < 200; i++) { const x = two(); assert.notEqual(x, prev); prev = x; }
+});
+
+test('review round: spring path and a late press polled a frame later', () => {
+  const [x, v] = spring(0, 0, 1, 0.25, 4); near(x, 1 - 2 / Math.E, 1e-12); near(v, 4 / Math.E, 1e-12);
+  assert.ok(spring(0, 30, 1, 0.1, 12)[0] > 1, 'arriving with speed, it passes the target once (documented)');
+  const f = forgive(); f.able(1); f.press(1.095); assert.equal(f.take(1.11), true); assert.equal(f.take(1.12), false);
+  const g = forgive(); g.press(1); g.able(1.09); assert.equal(g.take(1.2), true);
+  const h = forgive(); h.able(1); h.press(1.2); assert.equal(h.take(1.2), false, 'a press too late still misses');
 });
