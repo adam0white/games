@@ -38,5 +38,15 @@ for (const [k, tier, day, lag] of [['start', 0, 1], ['rank10', 10, 60], ['rank10
   res[k] = r;
 }
 res.ratio = +(res.rank10.sweep.max / res.start.sweep.max).toFixed(2); res.lightRatio = +(res.rank10light.sweep.max / res.start.sweep.max).toFixed(2);
+// the setting through the pause card
+await page.tap('#pause'); await page.waitForTimeout(400); const b0 = await page.$eval('#lag2', e => e.innerText); await page.$eval('#lag2', e => e.click()); await page.waitForTimeout(200);
+res.toggle = { before: b0, after: await page.$eval('#lag2', e => e.innerText), stored: await page.evaluate(() => localStorage.getItem('kitchen-traylag')) };
+await page.tap('#quit').catch(() => page.$eval('#quit', e => e.click())); await page.waitForTimeout(900); res.menuLean = (await st()).lean;
 console.log(JSON.stringify(res)); console.log('errors', errs);
+const bad = [];
+for (const k of ['start', 'rank10', 'rank10light']) { const r = res[k]; if (Math.abs(r.rest) > 0.002) bad.push(`${k}: leans at rest`); if (!(r.sweep.max > 0.02 && r.sweep.max <= 0.25)) bad.push(`${k}: sweep lean ${r.sweep.max}`); if (Math.abs(r.afterStop) > 0.02) bad.push(`${k}: still leaning after a stop`); if (Math.abs(r.edge.lean) > 0.002) bad.push(`${k}: leans against the edge`); }
+if (!(res.ratio > 1.5)) bad.push('rank 10 does not lean further than the start'); if (Math.abs(res.lightRatio - 1) > 0.1) bad.push('light is not the first-day tray');
+if (res.toggle.before === res.toggle.after || res.toggle.stored !== 'heavy') bad.push('the pause card button does not switch the setting');
+if (Math.abs(res.menuLean) > 0.002) bad.push('a lean is left on the menu'); if (errs.length) bad.push('page errors');
+if (bad.length) { console.log('FAILED', bad); process.exitCode = 1; } else console.log('tilt: ok');
 await browser.close(); server.close();

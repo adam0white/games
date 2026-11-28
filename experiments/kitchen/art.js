@@ -617,7 +617,7 @@ export async function createView(canvas, lookId) {
       setLean(a) { want = a; },   // the lean for how far the tray is behind the finger (sim.trayLean)
       get lean() { return tilt; },
       bump() { squash = 1; },
-      step(dt) { squash = Math.max(0, squash - dt * 5); tilt += (want - tilt) * Math.min(1, dt * 12); group.rotation.z = tilt; group.scale.set(1 + squash * 0.12, 1 - squash * 0.25, 1); },
+      step(dt) { squash = Math.max(0, squash - dt * 5); tilt += (want - tilt) * Math.min(1, dt * 30); group.rotation.z = tilt; group.scale.set(1 + squash * 0.12, 1 - squash * 0.25, 1); },
       get width() { return width; },
     };
   }

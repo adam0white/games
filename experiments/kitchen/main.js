@@ -1730,6 +1730,7 @@ function frame(now) {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
   if (!art) return;
   const live = screen === 'play' && !paused;
+  if (!live) art.tray.setLean(0);   // no lean is left over on a card, a result or the menu
   if (live) {
     clock += dt;
     for (const w of waits.splice(0)) { if (w.g !== g) continue; if (clock >= w.at) w.fn(); else waits.push(w); }
@@ -1738,7 +1739,7 @@ function frame(now) {
     if (kx && phase === 'chop') aim = Math.max(-0.55, Math.min(0.55, aim + kx * 1.3 * dt));
     else if (kx) trayTarget = Math.max(-1, Math.min(1, trayTarget + kx * 2.4 * dt));
     trayX = follow(trayX, trayTarget, dt, sim.trayEase(opts.get('lag') === 'light' ? 0 : gradeNow()));
-    { const lim = trayEdge(); trayX = Math.max(-lim, Math.min(lim, trayX)); art.tray.setLean(sim.trayLean(Math.max(-lim, Math.min(lim, trayTarget)) - trayX)); }   // the lean is the lag, drawn; none against the edge
+    { const lim = trayEdge(); trayX = Math.max(-lim, Math.min(lim, trayX)); art.tray.setLean(phase === 'catch' || phase === 'sky' ? sim.trayLean(Math.max(-lim, Math.min(lim, trayTarget)) - trayX) : 0); }   // the lean is the lag, drawn; none against the edge
     art.tray.setX(trayX);
     art.tray.group.visible = phase === 'catch' || phase === 'caught' || phase === 'order' || phase === 'enter' || phase === 'sky';
     if (phase === 'catch' && g?.catch) stepCatch(dt);

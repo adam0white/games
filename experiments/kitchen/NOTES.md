@@ -1006,13 +1006,20 @@ about 14 to 34 ms behind (principle 9 in the shared principles).
 gap from the finger's place held inside the screen edge, so a tray against the edge does not lean. The follow step
 is the kit's `follow`. The pause card has the line and a new setting, **Tray: heavy / light** (`kitchen-traylag`,
 default heavy; the tracker item asked for it). Light keeps the tray at its first-day rate at any rank, so a player
-who dislikes the lag can turn it off. Play records carry `lag`.
+who dislikes the added lag can turn it off. The first-day lag (about 15 ms at 60 frames a second) stays, and with
+Light the tray is in a different place at high ranks than with Heavy, which is the point of the setting. Play records carry `lag`.
 
 **Measured through the page** (`walks/tilt.mjs`, a 0.6 s sweep across half the lane): lean at rest 0; during the
-sweep 0.042 rad at the start of the gradient and 0.076 rad at rank 10 (1.81 times; 1.9 is the limit the gradient
-never reaches); under 0.001 rad half a second after the finger stops; 0 held against the edge; with Tray: light
+sweep 0.042 rad at the start of the gradient and 0.076 rad at rank 10 (1.81 times; the pass line's 1.9 is 45 / 24 in continuous time, and stepped once a frame at 60 a second the limit is nearer 2.3); under 0.001 rad half a second after the finger stops; 0 held against the edge; with Tray: light
 at rank 10, 0.042 rad, the same as day one.
 
 **Unchecked.** Whether a person reads the lean as weight, or reads the lag as broken, needs a person on a phone.
 At slow finger speeds the lean is two to four degrees, which may be too little to notice. The pause card is the
 only place the line appears. The pause card scrolls at 320 by 568 (it did before this change).
+
+**Outside review (eight findings).** Fixed: a lean could be left over on the menu, a card or a result (it is now
+set to 0 outside the catch); the drawn lean trailed the gap (its easing is two and a half times quicker, so the
+sweep ratio now reads 1.77); the help line read as if Light had no lag at all and, in Turkish, as if the tray rose;
+the walk had no assertions (it now fails on each pass-line item, switches the setting through the pause card and
+checks the menu); the 1.9 figure. Not fixed: a failed storage write leaves Heavy on while the record says Light,
+and two paused tabs can show different labels (both are the shared settings kit's behaviour).
