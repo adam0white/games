@@ -239,7 +239,7 @@
   <div id="ask" hidden><p data-i18n="ask">Show your endless scores to everyone on the leaderboard? After a yes, every run from the next one goes up by itself.</p><p><input id="askName" maxlength="16" autocomplete="nickname" enterkeyhint="done" placeholder="Type a name"></p><p class="hint" id="askNote">Your name and your score are sent, and a signal when a run starts. Nothing else.</p><p><button id="askYes" data-i18n="askYes">Yes, show them</button><button id="askNo" data-i18n="askNo">No</button></p></div>
   <p><button id="toMenu">Menu</button><button class="music"></button></p><p><button id="viewNext" hidden></button></p><p class="steerRow" hidden><button class="steer"></button></p><div id="recordCard"></div></div></div>
 <script type="module">
-import { create, step, centre, half, sight, fall, fog, wind, rain, dazzle, level, score, boat, progress, DT, GOAL, BOAT, NIGHTS, STATS, POWERS, LAST, FLOORS, LEVELS, SECTORS, towerStage, climbPace, FIELD, REBORN_PACE, GIFTS, ABILITIES, startAt, pace } from './sim.js?v=17'; // raise v when sim.js changes its exports, so a cached copy cannot break the page
+import { create, step, centre, half, sight, fall, fog, wind, rain, dazzle, level, score, boat, progress, DT, GOAL, BOAT, NIGHTS, STATS, POWERS, LAST, FLOORS, LEVELS, SECTORS, towerStage, climbPace, FIELD, REBORN_PACE, GIFTS, ABILITIES, startAt, pace, gradeOf } from './sim.js?v=19';
 import { read, readNumber, readJson, write } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { music } from './music.js';
@@ -251,8 +251,8 @@ import { tiltSteer } from '../kit/tilt.js';
 import { hint } from '../kit/hint.js?v=3';
 import { feedback } from '../kit/fx.js';
 import { dareLink, dareRead, shareLink } from '../kit/dare.js?v=2'; // a dare by link: the same river for a friend, no account (dare below)
-import { readRiver, riverBits } from './dare-river.js?v=3';
-import { drawHazards, poolLead } from './hazards.js?v=2';
+import { readRiver, riverBits } from './dare-river.js?v=5';
+import { drawHazards, poolLead } from './hazards.js?v=4';
 import { lab } from '../kit/lab.js'; // lab recording: the rec lines below
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
 import { noZoom } from '../kit/zoom.js'; noZoom(); // no double-tap or pinch zoom (note #74)
@@ -414,7 +414,7 @@ window.lanternSim = () => s; // the browser checks use this to reach late stretc
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'perspective', 'tutor', 'mode', 'settings']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=3'), tide: () => import('./modes/tide.js?v=3'), duet: () => import('./modes/duet.js?v=3'), race: () => import('./modes/race.js?v=3') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=5'), tide: () => import('./modes/tide.js?v=5'), duet: () => import('./modes/duet.js?v=5'), race: () => import('./modes/race.js?v=5') }, made = {};
 let mod = null;
 const pct = () => mod ? mod.reach() : progress(s);
 async function chooseMode(id) {
@@ -459,7 +459,7 @@ function size3() { if (R3) { const k = Math.min(1.5, dpr) / dpr; R3.resize(Math.
 async function setView(v, keep = true) {
   if (!VIEWS.includes(v)) v = '2d';
   if (v !== '2d' && !R3) {
-    loading3 ??= import('./view3d.js?v=5').then(m => m.createRenderer(canvas3)).catch(() => null);
+    loading3 ??= import('./view3d.js?v=7').then(m => m.createRenderer(canvas3)).catch(() => null);
     const made = await loading3;
     if (!made || made.errors.length) { v = '2d'; loading3 = null; noteView('viewNoStart'); }
     else if (!R3) { R3 = made; canvas3.addEventListener('webglcontextlost', () => { setView('2d', false); R3 = null; noteView('viewStopped'); }); size3(); }
@@ -816,12 +816,13 @@ function begin({ replay, challenge = null } = {}) {
   impactFx = pickupFx = null; maxHearts = s.hearts; keys.clear();
   fuel.style.setProperty('--restored-alpha', 0);
   $('tip').textContent = ''; shown = ''; show('play'); hud();
-  if (tutor) { floor = 0; rec.start({ ...opts.snapshot(), view, mode: 'tutorial', night: 0 }); return; }
+  const grade = Number(gradeOf(mod?.id === 'duet' ? { stage: s.night } : s).toFixed(3));
+  if (tutor) { floor = 0; rec.start({ ...opts.snapshot(), view, mode: 'tutorial', night: 0, grade }); return; }
   if (s.gentle && s.stage === 1 && !introDone) $('say').style.opacity = 0;
   else say(mod ? mod.hello() : (tower ? t(climb > LEVELS ? (fromFloor ? 'saySectorFloor' : 'saySector') : (fromFloor ? 'sayTowerFloor' : 'sayTower'), { n: climb > LEVELS ? climb - LEVELS : climb, of: LEVELS, f: fromFloor }) : endless ? t(daily && !challenge ? 'daily' : 'endless') : t('sayNight', { n: runNight })) + (boosted && !challenge ? '. ' + t('statsOn') : waiting ? '. ' + t('statsWait') : ''), waiting ? 2800 : 1800);
   floor = fromFloor;
   const river = challenge || replay ? (s.gentle ? 'gentle' : 'classic') : opts.get('river');
-  rec.start({ ...opts.snapshot(), view, river, mode: mode(), night: runNightNumber(), ...(tower ? { level: climb, floor: fromFloor } : {}), gentle: !!s.gentle, ...(challenge ? { their: challenge.score } : {}) });
+  rec.start({ ...opts.snapshot(), view, river, mode: mode(), night: runNightNumber(), grade, ...(tower ? { level: climb, floor: fromFloor } : {}), gentle: !!s.gentle, ...(challenge ? { their: challenge.score } : {}) });
 }
 // The gentle river (the lab's own change, 2026-11-27; NOTES.md): play records showed new players ending their first runs on the bank
 // within seconds. On story nights a gentle river's banks push the boat back and dim the flame a little; rocks, ice and the dark are as

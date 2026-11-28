@@ -3,8 +3,8 @@
 // --mutate runs the claims three times more with the water broken on purpose (rocks let water through; the grid's ends throw waves back;
 // grid-sized ripples are not damped)
 // and must fail (exit 1 when each break is caught, 2 when one is not).
-import { createField, disturb, solids, riverOf, SPEED, BACK, CLAMP } from './ripples.js';
-import { create, step, centre, half, rain } from './sim.js?v=15';
+import { createField, disturb, solids, riverOf, SPEED, BACK, CLAMP } from './ripples.js?v=4';
+import { create, step, centre, half, rain } from './sim.js?v=19';
 
 const SY = 10; // the boat's river y while a claim runs on still water; the grid then spans SY - BACK to SY + AHEAD
 const open = () => [0.5, 0.5]; // a river as wide as the grid

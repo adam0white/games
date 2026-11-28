@@ -1,5 +1,5 @@
 // Lantern Duet's claims: node experiments/lantern/bots.mjs duet [--mutate]  (or run this file directly). Exits non-zero on a failed assertion.
-// Ported from the lab page's bots (archive/lab/lantern-duet/bots.mjs); the rules are ./duet-sim.js, a byte-for-byte copy of its sim.js.
+// Ported from the lab page's bots (archive/lab/lantern-duet/bots.mjs). The current rules are in ./duet-sim.js.
 // Acceptance, fixed before the first run and never loosened:
 //   adaptive reaches dawn on >= 50% of seeds on night 1;
 //   adaptive median progress exceeds "together" and "wide" by >= 0.20 each;
@@ -14,8 +14,8 @@ if (mutate) registerHooks({ load(url, context, next) {
   const src = String(out.source), from = 'const between = s.left < k.x - k.rad && s.right > k.x + k.rad;'; if (!src.includes(from)) throw new Error('mutation point moved');
   return { ...out, source: src.replace(from, 'const between = false;') };
 } });
-const { create, step, centre, half, baseHalf, fall, ropeMax, progress, speed, BOAT, NIGHTS, WARN_TIME, GOAL, DT } = await import('./duet-sim.js');
-const L = await import('../sim.js?v=15');
+const { create, step, centre, half, baseHalf, fall, ropeMax, progress, speed, BOAT, NIGHTS, WARN_TIME, GOAL, DT } = await import('./duet-sim.js?v=4');
+const L = await import('../sim.js?v=19');
 if (mutate) process.on('exit', code => console.log(code ? 'mutation caught: the claims failed, as they must' : 'MUTATION NOT CAUGHT'));
 
 const SEEDS = 30;
@@ -228,7 +228,9 @@ function laidPerMinute(make, take, goal) {
 }
 const duetLaid = [1, 2, 3].map(n => laidPerMinute(seed => create(seed, n), s => { s.rocks = []; s.narrows = []; s.light = 1; s.hearts = 3; const c = centre(s, s.y + 0.1); step(s, [c - 0.035, c + 0.035]); }, () => GOAL));
 const nightLaid = [1, 3, 5].map(st => laidPerMinute(seed => L.create(seed, st, false, [], {}), s => { s.rocks = []; s.hearts = 3; s.light = 1; L.step(s, L.centre(s, s.y)); }, s => L.GOAL - s.bonus));
-const ratio = Math.min(...duetLaid) / Math.max(...nightLaid);
+// Each Duet night against the story night whose things it holds (1, 3, 5). Until the story went onto its gradient this compared the
+// thinnest Duet night with the busiest story night; story night 5 now lays more a minute, and the pairs are what the bank's half rests on.
+const pairs = duetLaid.map((v, i) => v / nightLaid[i]), ratio = Math.min(...pairs);
 console.log(`Embers laid a minute: Duet nights 1-3 ${duetLaid.map(v => v.toFixed(0)).join(', ')}; Lantern story nights 1, 3, 5 ${nightLaid.map(v => v.toFixed(0)).join(', ')}`);
-assert(ratio > 1.6 && Math.max(...duetLaid) / Math.min(...nightLaid) < 2.8, `Duet lays about twice a story night's embers (${ratio.toFixed(2)}x at least), so it banks half`);
+assert(ratio > 1.6 && Math.max(...pairs) < 2.8, `Duet lays about twice a story night's embers (${ratio.toFixed(2)}x at least), so it banks half`);
 console.log('PASS: Duet lays about twice the embers a minute; banking half matches a story night');

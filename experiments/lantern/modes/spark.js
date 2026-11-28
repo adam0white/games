@@ -2,7 +2,7 @@
 // unchanged) under the spark layer (./spark-sim.js); this file draws the dark river, plays the spark sounds, reads the spark input
 // and keeps Spark's own save. index.html owns the run: steering, hearts, embers and the bank, the boat's looks, crashes, victories,
 // pause and the end card. How a mode plugs in is in ../NOTES.md ("How a mode plugs in").
-import { start, tick, view, stars, murmur, rating, reach, centre, half, NIGHTS, TIN_MAX, RING_MAX } from './spark-sim.js?v=2';
+import { start, tick, view, stars, murmur, rating, reach, centre, half, NIGHTS, TIN_MAX, RING_MAX } from './spark-sim.js?v=4';
 import { read, write, readJson, writeJson } from '../../kit/save.js';
 import { t } from '../words.js?v=3';
 import { mark, TINT, stone } from '../looks.js?v=5';

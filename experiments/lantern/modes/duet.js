@@ -1,9 +1,9 @@
 // Lantern Duet, a mode of Lantern. Two boats, one thumb each, joined by a rope of light. The rope takes the embers it sweeps over;
-// a rock that passes between the boats snags it, and after 0.5 s the snag costs a shared heart. The rules are the lab page's
-// (./duet-sim.js, a byte-for-byte copy of archive/lab/lantern-duet/sim.js). This file draws them as the lab page did, with its own
+// a rock that passes between the boats snags it, and after 0.5 s the snag costs a shared heart. The rules in ./duet-sim.js
+// come from archive/lab/lantern-duet/sim.js and use Lantern's night pace. This file draws them as the lab page did, with its own
 // camera, steers each boat from its own half of the screen, and keeps Duet's own save. How a mode plugs in is in ../NOTES.md
 // ("How a mode plugs in"); why Duet is built this way is under "Duet is a mode inside Lantern".
-import { create, step, centre, half, fall, progress, speed, NIGHTS } from './duet-sim.js?v=2';
+import { create, step, centre, half, fall, progress, speed, NIGHTS } from './duet-sim.js?v=4';
 import { hull, wake, reeds, stone, stoneRim } from '../looks.js?v=5';
 import { drag } from '../../kit/drag.js';
 import { hint } from '../../kit/hint.js?v=3';

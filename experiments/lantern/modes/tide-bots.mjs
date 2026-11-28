@@ -12,8 +12,8 @@ if (mutate) registerHooks({ load(url, context, next) { // the channel burns the 
   const src = String(out.source), from = 'cf.burn * (1 - 0.95 * flow.rush)'; if (!src.includes(from)) throw new Error('mutation point moved');
   return { ...out, source: src.replace(from, 'cf.burn * (0.1 + 1.9 * flow.rush)') };
 } });
-const { start, tick, current, jet, strength, reach, rating, config, centre, half, NIGHTS, NEW, CLEAR, GRACE, DT } = await import('./tide-sim.js');
-import { speed, nightPace, BOAT } from '../sim.js?v=15';
+const { start, tick, current, jet, strength, reach, rating, config, centre, half, NIGHTS, NEW, CLEAR, GRACE, DT } = await import('./tide-sim.js?v=4');
+import { speed, nightPace, BOAT } from '../sim.js?v=19';
 
 const args = process.argv.slice(2).filter(a => !a.startsWith('--') && a !== 'tide');
 const SEEDS = Number(args[0] ?? 120);

@@ -3,7 +3,7 @@
 // river, the boat, the dark and the embers as on a story night; this file draws the water on it (the channel, its flecks, the
 // lees) through the page's water() hook, plays the water's sounds and keeps Tide's own save. How a mode plugs in is in
 // ../NOTES.md ("How a mode plugs in"); why Tide is built this way is under "Tide is a mode inside Lantern".
-import { start, tick, jet, strength, rating, reach, centre, half, NIGHTS } from './tide-sim.js?v=2';
+import { start, tick, jet, strength, rating, reach, centre, half, NIGHTS } from './tide-sim.js?v=4';
 import { read, readJson, writeJson } from '../../kit/save.js';
 import { t } from '../words.js?v=3';
 
