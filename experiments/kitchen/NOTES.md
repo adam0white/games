@@ -1002,6 +1002,13 @@ lean so a walk can check all of this.
 Correction to the lag figures above: 22 to 42 ms is 1 / rate. Stepped once a frame at 60 a second the tray runs
 about 14 to 34 ms behind (principle 9 in the shared principles).
 
+**Raised to the stated range (owner, 2026-11-28: "Raise").** The page now steps the tray with the kit's `trail`,
+which settles exactly 1 / rate behind a steadily moving finger at any frame rate. So the tray is 22 ms behind at
+the start of the gradient and nears 42 ms, on a 60 Hz and a 120 Hz phone alike; before, a faster screen had more
+lag than a slower one. `trayEase` and its numbers are unchanged, the "light" setting still gives the day-one 22 ms
+at any rank, and the lean draws the larger gap (it is about 1.3 to 1.5 times what it was at 60 frames a second,
+still capped at 0.25 rad). Not played by a person.
+
 **Built.** `sim.trayLean(gap)` gives the lean (1.8 rad for each lane unit behind, at most 0.25); the page takes the
 gap from the finger's place held inside the screen edge, so a tray against the edge does not lean. The follow step
 is the kit's `follow`. The pause card has the line and a new setting, **Tray: heavy / light** (`kitchen-traylag`,

@@ -3,6 +3,7 @@
 // Principles and sources: docs/design/principles.md. Not for a lockstep sim (Math.exp differs between engines).
 //
 //   follow(now, target, dt, rate)       move toward a target; a fixed target is reached the same at any frame rate
+//   trail(now, target, dt, lag)        follow a moving target exactly `lag` seconds behind, at any frame rate
 //   lagMs(rate), rateForLag(ms)         how far behind a steadily moving target `follow` runs, in milliseconds
 //   spring(x, v, target, dt, omega)     a critically damped spring: [x, v] after dt; from rest it never passes the target
 //   forgive({ coyote, buffer })         a press a little early or a little late still counts
@@ -15,6 +16,10 @@
 // and 26 ms at 30, 60 and 120 frames a second. This is smoothing, not a pure delay: it also rounds off starts and
 // stops. The screen and the touch panel add their own delay on top, which the game cannot see.
 export const follow = (now, target, dt, rate) => target + (now - target) * Math.exp(-Math.max(0, rate) * Math.max(0, dt));
+// trail is for a lag the player is meant to feel (a difficulty scalar): against a target moving at a steady speed it
+// settles exactly `lag` seconds behind whatever the frame rate, where follow runs up to half a frame less. Use
+// follow for motion that should reach a resting target the same on every screen, trail for a stated lag.
+export const trail = (now, target, dt, lag) => { const d = Math.max(0, dt); return lag > 0 ? now + (target - now) * d / (d + lag) : target; };
 export const lagMs = rate => 1000 / rate;
 export const rateForLag = ms => 1000 / ms;
 

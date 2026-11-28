@@ -6,9 +6,9 @@
 // lags by 1/rate; a spring does not overshoot; forgive takes an early or a late press once.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { grade, toward, relief, sawtooth, hitChance, windowFor, nudge, catchUp, gradient } from '../experiments/kit/curve.js';
+import { grade, toward, relief, sawtooth, hitChance, windowFor, nudge, catchUp, gradient, geometric } from '../experiments/kit/curve.js';
 import { cost, bulkCost, maxBuy, xpFor, levelAt, share, stack, fairC, fairChance, bag } from '../experiments/kit/econ.js';
-import { follow, lagMs, rateForLag, spring, forgive, shake, cool } from '../experiments/kit/feel.js';
+import { follow, trail, lagMs, rateForLag, spring, forgive, shake, cool } from '../experiments/kit/feel.js';
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} is not within ${eps} of ${b}`);
 function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -164,4 +164,29 @@ test('review round: spring path and a late press polled a frame later', () => {
   const f = forgive(); f.able(1); f.press(1.095); assert.equal(f.take(1.11), true); assert.equal(f.take(1.12), false);
   const g = forgive(); g.press(1); g.able(1.09); assert.equal(g.take(1.2), true);
   const h = forgive(); h.able(1); h.press(1.2); assert.equal(h.take(1.2), false, 'a press too late still misses');
+});
+
+// Decisions round (2026-11-28): a geometric scalar where it is the better fit, and a lag that is the same on every screen.
+test('geometric: equal ratio steps, bounded inside a gradient', () => {
+  near(geometric(2, 1.5, 0), 2); near(geometric(2, 1.5, 3), 6.75); near(geometric(2, 1.5, 4, 2), 4.5);
+  near(geometric(1, 1.1, 7) / geometric(1, 1.1, 6), 1.1, 1e-12);
+  const g = gradient({ half: 6 }, { speed: { start: 1, ratio: 1.2, per: 2, hard: [0, 20] }, fry: { start: 420, limit: 160, hard: [150, Infinity] } });
+  near(g.at(4).speed, 1.44); near(g.at(4, { mode: { speed: 2 }, pace: 0.5 }).speed, 2.4); assert.equal(g.at(1e6).speed, 20);
+  assert.ok(g.at(4, { relief: { speed: { minus: 1 } } }).speed < g.at(4).speed);
+  assert.deepEqual(g.problems(), []);
+  assert.match(g.problems([0, 10, 20, 40]).join(), /speed: held by its promise from 40/);
+  assert.match(gradient({}, { s: { start: 1, ratio: 1.2 } }).problems().join(), /needs a hard bound/);
+  assert.match(gradient({}, { s: { start: 1, ratio: 1, hard: [0, 9] } }).problems().join(), /never moves/);
+});
+
+test('trail: the stated lag behind a steady target at 30, 60 and 120 frames a second', () => {
+  for (const fps of [30, 60, 120]) for (const lag of [0.022, 0.042]) {
+    let x = 0, t = 0; const dt = 1 / fps, speed = 3;
+    for (let i = 0; i < fps * 3; i++) { t += dt; x = trail(x, speed * t, dt, lag); }
+    near((speed * t - x) / speed, lag, 1e-9);
+    let y = 0; t = 0; for (let i = 0; i < fps * 3; i++) { t += dt; y = follow(y, speed * t, dt, 1 / lag); }
+    assert.ok((speed * t - y) / speed < lag - 0.002, 'follow runs short of the stated lag, which is why trail exists');
+  }
+  assert.equal(trail(1, 5, 0.016, 0), 5); assert.equal(trail(1, 5, 0, 0.03), 1);
+  let z = 0; for (let i = 0; i < 600; i++) z = trail(z, 1, 1 / 60, 0.042); near(z, 1, 1e-6);
 });

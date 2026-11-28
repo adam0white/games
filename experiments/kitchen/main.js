@@ -16,7 +16,7 @@ import * as sh from './shift.js';
 const storyData = Promise.all(['beats', 'specials'].map(n => fetch(`./story/${n}.json`).then(r => r.json()).catch(() => null))).then(([beats, sp]) => ({ beats: beats ?? [], specials: sp?.specials ?? [] }));
 import { hint } from '../kit/hint.js';
 import { noZoom } from '../kit/zoom.js'; noZoom();
-import { follow } from '../kit/feel.js';
+import { trail } from '../kit/feel.js';
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -1739,7 +1739,7 @@ function frame(now) {
     const kx = (keys.has('ArrowRight') || keys.has('d') || keys.has('D') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('a') || keys.has('A') ? 1 : 0);
     if (kx && phase === 'chop') aim = Math.max(-0.55, Math.min(0.55, aim + kx * 1.3 * dt));
     else if (kx) trayTarget = Math.max(-1, Math.min(1, trayTarget + kx * 2.4 * dt));
-    trayX = follow(trayX, trayTarget, dt, sim.trayEase(opts.get('lag') === 'light' ? 0 : gradeNow()));
+    trayX = trail(trayX, trayTarget, dt, 1 / sim.trayEase(opts.get('lag') === 'light' ? 0 : gradeNow()));   // the stated lag at any frame rate
     { const lim = trayEdge(); trayX = Math.max(-lim, Math.min(lim, trayX)); art.tray.setLean(phase === 'catch' || phase === 'sky' ? sim.trayLean(Math.max(-lim, Math.min(lim, trayTarget)) - trayX) : 0); }   // the lean is the lag, drawn; none against the edge
     art.tray.setX(trayX);
     art.tray.group.visible = phase === 'catch' || phase === 'caught' || phase === 'order' || phase === 'enter' || phase === 'sky';
