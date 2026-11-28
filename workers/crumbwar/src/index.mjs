@@ -106,7 +106,11 @@ export default {
     if (resume && back !== avoid && /^[a-z]{2,5}-\d{1,3}$/.test(back)) { const r = await join(back, '&explicit=1'); if (r.status === 101) return r; }
     const dir = env.DIRECTORY.getByName(directoryName(mode, hint)), tried = avoid ? [avoid] : [];
     for (let i = 0; i < 3; i++) {
-      const name = await dir.assign(hint, cap - 2, tried, PROTO), r = await join(name);
+      const reservation = crypto.randomUUID();
+      const name = await dir.assign(hint, cap - 2, tried, PROTO, reservation);
+      const r = await join(name, '&reservation=' + reservation);
+      // Failed RPCs have an unknown outcome. Their reservation expires after five seconds.
+      if (r.status >= 400) ctx.waitUntil(dir.cancel(name, reservation).catch(error => console.error(error)));
       // 409: full. 421: the room runs another protocol (old code after a deploy); its players stay, new ones go elsewhere.
       if (r.status !== 409 && r.status !== STALE_ROOM_STATUS) return r;
       tried.push(name);

@@ -530,7 +530,7 @@ test('a change to the wire format or the shared constants is a decision about PR
   const now = [C.PROTO, h.digest('hex').slice(0, 16)];
   assert.deepEqual(now, PROTO_FINGERPRINT, `shared code changed. Bump PROTO if old pages and new rooms (or the reverse) cannot play together, then set PROTO_FINGERPRINT to ${JSON.stringify(now)}`);
 });
-const PROTO_FINGERPRINT = [3, '0ef04c51a20ccc13'];
+const PROTO_FINGERPRINT = [4, '6e44162799850ad1'];
 
 test('kick and refusal counters fold into hourly totals', () => {
   const room = readFileSync(new URL('../src/room.mjs', import.meta.url), 'utf8');
@@ -788,7 +788,7 @@ test('rush: own goals, power timers, participation, results and awards decode fu
   w.breakUntil = w.tick + 160; w.lastWinner = 1; w.colonyScore = [9, 20, 12, 0];
   r = new P.Reader(net.scores(w, w.ants.filter(Boolean), me, 3)); r.u8(); const scores = P.readScores(r);
   assert.deepEqual([scores.mode, scores.inBreak, scores.left, scores.delivered, scores.kills, scores.deaths], [2, true, 8, 9, 2, 1]);
-  assert.deepEqual(scores.awards, [{ nameA: 3, nameB: 4, count: 12 }, { nameA: 5, nameB: 6, count: 8 }]); assert.equal(r.n, r.v.byteLength);
+  assert.deepEqual(scores.awards, [{ nameA: 3, nameB: 4, count: 12, you: false }, { nameA: 5, nameB: 6, count: 8, you: false }]); assert.equal(r.n, r.v.byteLength);
 });
 
 test('rush: bots return carried golden food, prefer a visible golden crumb and ignore hidden food', () => {

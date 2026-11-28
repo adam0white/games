@@ -1,6 +1,6 @@
 // One room: one world, one tick loop, up to HUMAN_CAP people. The Durable Object is the only writer of the
 // world, so there is no locking and no cheating by racing. Nothing is stored: a room's state lives in memory
-// and is thrown away when the last person leaves or the code is redeployed. See DECISIONS.md.
+// and is thrown away when the last resume window expires or the code is redeployed. See DECISIONS.md.
 import { DurableObject } from 'cloudflare:workers';
 import { getMode, snapshotEvery } from '../public/crumbwar/shared/modes.js';
 import * as C from '../public/crumbwar/shared/config.js';
@@ -14,12 +14,12 @@ import { ROOM_COUNTS, delta } from './metrics.mjs';
 const TICK_MS = 1000 / C.TICK_HZ;
 const PER_IP = 4, MSG_RATE = 1.5, MSG_BURST = 60; // messages: 30 a second sustained, per connection
 const MARK_TICKS = 60 * C.TICK_HZ, WINDOW_MS = 2000, SLOW_MS = 200, SLOW_EVERY_MS = 60_000;
-const IDLE_TICKS = 90 * C.TICK_HZ, LAG_TICKS = 8 * C.TICK_HZ, GHOST_TICKS = 30 * C.TICK_HZ, EMPTY_TICKS = 5 * C.TICK_HZ;
+const IDLE_TICKS = 90 * C.TICK_HZ, LAG_TICKS = 8 * C.TICK_HZ, RESUME_MS = 30_000;
 
 export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.world = null; this.clients = new Map(); this.ghosts = new Map(); this.timer = null; this.name = ''; this.mode = null; this.cap = 0; this.burn = 0;
+    this.world = null; this.clients = new Map(); this.ghosts = new Map(); this.timer = null; this.emptyTimer = null; this.name = ''; this.mode = null; this.cap = 0; this.burn = 0;
     this.stat = { wakes: 0, late10: 0, late50: 0, maxLate: 0, dropped: 0, bytesOut: 0, msgsOut: 0, msgsIn: 0, kicks: 0, quietMax: 0, stallMax: 0, slowWindows: 0 };
     for (const k of ROOM_COUNTS) this.stat[k] = 0; // joins, kicks by reason, refusals by reason: see metrics.mjs
     this.sent = {}; // the counts as last reported to the directory
@@ -72,23 +72,29 @@ export class Room extends DurableObject {
     // The Worker sends its protocol. A room still running other code after a deploy takes no new people; the
     // report tells the directory to stop offering it. People already here play on. See DECISIONS.md, "Version check".
     if (q.get('v') && Number(q.get('v')) !== C.PROTO) { this.stat.refusedProtocol++; this.report(); return new Response('protocol', { status: STALE_ROOM_STATUS }); }
-    if (this.people() >= this.cap) { this.stat.refusedFull++; return new Response('full', { status: 409 }); }
-    if (!trusted) { let n = 0; for (const c of this.clients.values()) if (c.ip === ip) n++; if (n >= PER_IP) { this.stat.refusedIp++; return new Response('too many from one address', { status: 429 }); } }
-    const saved = this.ghosts.get(q.get('resume') || '');
-    const ghost = saved && saved.round === this.world?.round ? saved : null;
+    const token = q.get('resume') || '';
+    const previous = token ? [...this.clients.values()].find(c => c.token === token) : null;
+    if (!previous && this.people() >= this.cap) { this.stat.refusedFull++; return new Response('full', { status: 409 }); }
+    if (!trusted) { let n = 0; for (const c of this.clients.values()) if (c !== previous && c.ip === ip) n++; if (n >= PER_IP) { this.stat.refusedIp++; return new Response('too many from one address', { status: 429 }); } }
+    // A browser can reconnect before its previous socket's close event reaches the room.
+    if (previous) { try { previous.ws.close(4001, 'replaced'); } catch {} this.drop(previous.ws); }
+    this.expireGhosts();
+    if (this.emptyTimer !== null && !this.ghosts.size) this.stopEmpty();
+    const ghost = this.ghosts.get(token);
     if (q.get('resume') && !ghost && q.get('explicit') === '1') { this.stat.refusedGone++; return new Response('gone', { status: 410 }); }
     const w = this.world ??= this.fresh();
     this.minuteTick ??= w.tick;
     const a = addAnt(w, ghost ? ghost.colony : pickColony(w), false, Math.random() * C.NAMES_A.length | 0, Math.random() * C.NAMES_B.length | 0);
     if (!a) return new Response('full', { status: 409 });
-    if (ghost) { this.ghosts.delete(q.get('resume')); Object.assign(a, ghost.keep); a.hp = C.TIER_HP[a.tier]; }
+    if (ghost) { this.ghosts.delete(token); Object.assign(a, ghost.keep); }
     balance(w);
-    const pair = new WebSocketPair(), ws = pair[1], t = crypto.getRandomValues(new Uint32Array(2));
+    const pair = new WebSocketPair(), ws = pair[1];
+    const t = ghost ? [parseInt(token.slice(0, 8), 16), parseInt(token.slice(8), 16)] : crypto.getRandomValues(new Uint32Array(2));
     this.ctx.acceptWebSocket(ws);
-    const client = { ws, ant: a, view: net.newView(), ackSeq: 0, tokens: MSG_BURST, tokenTick: w.tick, changed: w.tick, seen: w.tick, pinged: w.tick, joined: w.tick, ip, token: t[0].toString(16).padStart(8, '0') + t[1].toString(16).padStart(8, '0') };
+    const client = { ws, ant: a, view: net.newView(), ackSeq: 0, tokens: MSG_BURST, tokenTick: w.tick, changed: w.tick, seen: w.tick, sentTicks: new Uint32Array(LAG_TICKS + 1), pinged: w.tick, ip, token: t[0].toString(16).padStart(8, '0') + t[1].toString(16).padStart(8, '0') };
     a.client = client; this.clients.set(ws, client); this.stat.joins++;
-    this.send(client, net.welcome(a, w.tick, t[0], t[1], this.name, this.mode));
-    this.start(); this.report();
+    this.send(client, net.welcome(a, w.tick, t[0], t[1], this.name, this.mode, !!w.breakUntil));
+    this.start(); this.report(undefined, q.get('reservation'));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -100,26 +106,46 @@ export class Room extends DurableObject {
   }
 
   send(client, bytes) {
-    try { client.ws.send(bytes); this.stat.bytesOut += bytes.length; this.stat.msgsOut++; } catch { if (this.clients.has(client.ws)) this.stat.sendFailed++; this.drop(client.ws, 0); }
+    try { client.ws.send(bytes); this.stat.bytesOut += bytes.length; this.stat.msgsOut++; } catch { if (this.clients.has(client.ws)) this.stat.sendFailed++; this.drop(client.ws); }
   }
   // `reason` is one of the kick counters in metrics.mjs (kickIdle, kickNoPing, ...); the close code alone is shared by several.
-  kick(client, code, why, reason) { this.stat.kicks++; this.stat[reason]++; try { client.ws.close(code, why); } catch {} this.drop(client.ws, 0); }
+  kick(client, code, why, reason) { this.stat.kicks++; this.stat[reason]++; try { client.ws.close(code, why); } catch {} this.drop(client.ws, code === 4004); }
 
-  drop(ws, ghostFor = GHOST_TICKS) {
+  drop(ws, resumable = true) {
     const client = this.clients.get(ws);
     if (!client) return;
     this.clients.delete(ws);
     const w = this.world, a = client.ant;
     if (!w) return;
-    if (ghostFor) {
+    if (resumable) {
       const keep = {};
-      for (const key of ['score', 'delivered', 'kills', 'deaths', 'tier', 'nameA', 'nameB', 'mass', 'rank', 'bestRank', 'roundDelivered', 'deliveries', 'goal', 'goalProgress', 'goalIndex', 'goalSince', 'hillTicks', 'golden']) {
+      for (const key of ['entrant', 'x', 'y', 'heading', 'hp', 'alive', 'stamina', 'respawnAt', 'protectUntil', 'hurtAt', 'biteAt',
+        'boostUntil', 'shieldUntil', 'participation', 'score', 'delivered', 'kills', 'deaths', 'tier', 'nameA', 'nameB',
+        'mass', 'rank', 'bestRank', 'chew', 'chewId', 'chewGen', 'roundDelivered', 'deliveries', 'goal', 'goalProgress', 'goalIndex', 'goalSince']) {
         if (a[key] !== undefined) keep[key] = structuredClone(a[key]);
       }
-      this.ghosts.set(client.token, { colony: a.colony, round: w.round, until: w.tick + ghostFor, keep });
+      this.ghosts.set(client.token, { colony: a.colony, round: w.round, until: Date.now() + RESUME_MS, keep });
     }
     removeAnt(w, a); balance(w); this.report();
-    if (!this.people()) this.emptyAt = w.tick;
+    if (!this.people()) {
+      clearTimeout(this.timer); this.timer = null;
+      const now = Date.now();
+      let until = now;
+      for (const g of this.ghosts.values()) until = Math.max(until, g.until);
+      clearTimeout(this.emptyTimer);
+      this.emptyTimer = setTimeout(() => this.stopEmpty(), until - now);
+    }
+  }
+
+  expireGhosts() {
+    const now = Date.now();
+    for (const [token, g] of this.ghosts) if (g.until <= now || g.round !== this.world?.round) this.ghosts.delete(token);
+  }
+
+  stopEmpty() {
+    clearTimeout(this.emptyTimer); this.emptyTimer = null;
+    this.report({ roomMinutes: this.minutes(), ...delta(this.stat, this.sent) });
+    this.world = null; this.minuteTick = null; this.ghosts.clear(); this.mark();
   }
 
   webSocketMessage(ws, data) {
@@ -156,15 +182,25 @@ export class Room extends DurableObject {
       // Every input restarts the count of ticks it has applied to, which is what the page replays from.
       setInput(w, a, angle, move, sprint); client.ackSeq = b[1] | b[2] << 8;
     } else if (b[0] === P.PING && b.length === 7) {
-      client.seen = (b[3] | b[4] << 8 | b[5] << 16 | b[6] << 24) >>> 0; client.pinged = w.tick;
+      const seen = (b[3] | b[4] << 8 | b[5] << 16 | b[6] << 24) >>> 0;
+      if (seen > client.seen && client.sentTicks[seen % client.sentTicks.length] === seen) client.seen = seen;
+      client.pinged = w.tick;
       this.send(client, net.pong(b[1] | b[2] << 8));
     } else this.kick(client, 1008, 'bad message', 'kickType');
   }
-  webSocketClose(ws) { if (this.clients.has(ws)) this.stat.closedByClient++; this.drop(ws); }
+  webSocketClose(ws, code, reason) {
+    if (this.clients.has(ws)) this.stat.closedByClient++;
+    this.drop(ws);
+    // A hibernatable socket needs a reply to the peer's Close frame.
+    if (code === 1006) return; // transport loss: no frame to acknowledge
+    if (code === 1005) ws.close(); // peer sent a frame with no status
+    else ws.close(code, reason);
+  }
   webSocketError(ws) { if (this.clients.has(ws)) this.stat.socketErrors++; this.drop(ws); }
 
   start() {
-    if (this.timer !== null) return;
+    if (!this.people() || this.timer !== null) return;
+    clearTimeout(this.emptyTimer); this.emptyTimer = null;
     this.next = Date.now() + TICK_MS;
     this.t0 = Date.now(); this.tick0 = this.world.tick; // start() runs inside a join, where the clock is real
     this.winAt = 0; this.heardAt = 0; this.wasSlow = false;
@@ -172,16 +208,22 @@ export class Room extends DurableObject {
       const now = Date.now(), late = now - this.next, s = this.stat;
       s.wakes++; if (late > 10) s.late10++; if (late > 50) s.late50++; if (late > s.maxLate) s.maxLate = late;
       let steps = 0;
-      while (this.next <= now && steps < 3) { this.tick(); this.next += TICK_MS; steps++; }
+      while (this.people() && this.next <= now && steps < 3) { this.tick(); this.next += TICK_MS; steps++; }
       if (this.next <= now) { s.dropped += Math.ceil((now - this.next) / TICK_MS); this.next = now + TICK_MS; } // too far behind: skip, do not spiral
-      this.timer = this.world ? setTimeout(wake, Math.max(0, this.next - Date.now())) : null;
+      this.timer = this.people() ? setTimeout(wake, Math.max(0, this.next - Date.now())) : null;
     };
     this.timer = setTimeout(wake, TICK_MS);
   }
 
   tick() {
     const w = this.world;
-    if (!w) return;
+    if (!w || !this.people()) return;
+    for (const { ant } of this.clients.values()) {
+      if ((ant.move || ant.sprint) && w.tick - ant.inputTick >= C.INPUT_TIMEOUT) {
+        ant.move = false;
+        ant.sprint = false;
+      }
+    }
     for (const a of w.ants) if (a && a.bot) think(w, a);
     step(w);
     if (this.burn) { let x = 0; for (let i = 0; i < this.burn; i++) x += Math.sqrt(i); this.burned = x; }
@@ -193,16 +235,20 @@ export class Room extends DurableObject {
         if (victim?.client) this.send(victim.client, killer ? net.event(4, killer.nameA, killer.nameB, killer.colony) : net.event(4, 255, 255, 255));
       } else for (const c of this.clients.values()) this.send(c, net.event(type, x, 0, 0));
     }
-    for (const c of this.clients.values()) if ((tick + c.ant.id) % snapshotEvery(w.rules, w.count) === 0) this.send(c, net.snapshot(w, c.ant, c.view, c.ackSeq));
+    for (const c of this.clients.values()) if ((tick + c.ant.id) % snapshotEvery(w.rules, w.count) === 0) {
+      this.send(c, net.snapshot(w, c.ant, c.view, c.ackSeq));
+      c.sentTicks[tick % c.sentTicks.length] = tick;
+    }
     if (tick % C.TICK_HZ === 0) {
       const ranked = w.ants.filter(Boolean).sort((p, q) => q.score - p.score), people = this.people();
       for (const c of [...this.clients.values()]) {
         if (tick - c.changed > IDLE_TICKS) this.kick(c, 4003, 'idle', 'kickIdle');
         // It is not reading what it is sent: either its pings stopped, or they arrive and name a tick 8 s old.
-        else if (tick - c.joined > LAG_TICKS && tick - c.seen > LAG_TICKS) this.kick(c, 4004, 'lagging', tick - c.pinged > LAG_TICKS ? 'kickNoPing' : 'kickBehind');
+        else if (tick - c.pinged > LAG_TICKS) this.kick(c, 4004, 'lagging', 'kickNoPing');
+        else if (tick - c.seen > LAG_TICKS) this.kick(c, 4004, 'lagging', 'kickBehind');
         else this.send(c, net.scores(w, ranked, c.ant, people));
       }
-      for (const [token, g] of this.ghosts) if (tick > g.until) this.ghosts.delete(token);
+      this.expireGhosts();
       if (tick % MARK_TICKS === 0) {
         const s = this.stat, last = this.sampled || {}, d = k => (s[k] || 0) - (last[k] || 0);
         // Doubles 1-7 are unchanged from before; 8-14 were added for kick reasons. Each is a change over the minute
@@ -212,7 +258,6 @@ export class Room extends DurableObject {
         this.sampled = { ...s };
         this.report({ roomMinutes: this.minutes(), ...delta(s, this.sent) });
       } else if (tick % (15 * C.TICK_HZ) === 0) this.report();
-      if (!this.people() && tick - this.emptyAt > EMPTY_TICKS) { this.report({ roomMinutes: this.minutes(), ...delta(this.stat, this.sent) }); this.world = null; this.minuteTick = null; this.ghosts.clear(); this.mark(); } // the loop ends; the room costs nothing
     }
   }
 
@@ -223,14 +268,18 @@ export class Room extends DurableObject {
   // alert about a lost room says how many people it held). Once a minute and when the room stops, also the counts
   // since the last time (`counts`), which the directory adds to its hourly totals. A load test room sends only
   // counts, to `dir:lt`, which never offers rooms.
-  report(counts) {
+  report(counts, reservation) {
     this.mark();
     if (!this.name) return;
     const lt = this.name.startsWith('lt-');
     if (lt && !counts) return;
     const region = lt ? 'lt' : this.name.split('-')[0];
-    const dir = this.env.DIRECTORY.getByName(this.mode === 'classic' ? `dir:${region}` : `dir:${this.mode}:${region}`);
-    this.ctx.waitUntil(dir.report(this.name, this.people(), C.PROTO, counts && Object.keys(counts).length ? counts : null).catch(() => {}));
+    // Calls on one Durable Object stub arrive in order. Replace it only after a failure.
+    const dir = this.directory ??= this.env.DIRECTORY.getByName(this.mode === 'classic' ? `dir:${region}` : `dir:${this.mode}:${region}`);
+    this.ctx.waitUntil(dir.report(this.name, this.people(), C.PROTO, counts && Object.keys(counts).length ? counts : null, reservation).catch(error => {
+      if (this.directory === dir) this.directory = null;
+      console.error(error);
+    }));
   }
 
   stats() {

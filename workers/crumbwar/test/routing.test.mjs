@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 
 // No server runs. Cloudflare's DurableObject base is replaced; routing and room code are real.
-test('mode routing, protocol guards, metrics isolation and same-round recovery', async () => {
+test('mode routing, protocol guards, metrics isolation and same-round recovery', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const root = new URL('../', import.meta.url).pathname;
   let source = fs.readFileSync(root + 'src/index.mjs', 'utf8');
   source = source.replace(/export \{ (Room|Directory) \} from '[^']+';\n/g, '').replace(/from '([^']+)';/g, (_, spec) => `from '${pathToFileURL(root + 'src/' + spec).href}';`);

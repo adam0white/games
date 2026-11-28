@@ -2,14 +2,18 @@
 import { LEGACY_PROTO } from '../public/crumbwar/shared/version.js';
 const STALE = 45_000, PENDING = 5_000;
 
+export function clearReservations(room, now, completed) {
+  room.pending = room.pending.filter(p => now - p.at < PENDING && (!completed || p.id !== completed));
+}
+
 // `proto` is the asking Worker's protocol. A room that reports another one (old code still running after a deploy)
 // is not offered to anyone new; its players finish there, and it leaves the list when it reports that it is empty.
 // A room that never said is from before rooms reported it, so it ran LEGACY_PROTO. Without `proto`, no filter.
-export function assign(rooms, prefix, cap, exclude, now, proto) {
-  for (const [name, r] of rooms) if (now - r.at > STALE) rooms.delete(name);
+export function assign(rooms, prefix, cap, exclude, now, proto, reservation) {
   let best = null, bestLoad = -1;
   for (const [name, r] of rooms) {
-    r.pending = r.pending.filter(t => now - t < PENDING);
+    clearReservations(r, now);
+    if (now - r.at > STALE && !r.pending.length) { rooms.delete(name); continue; }
     const load = r.people + r.pending.length;
     // The fullest room with space wins: full rooms feel alive and need the fewest bots.
     if (load < cap && load > bestLoad && !exclude.includes(name) && (proto === undefined || (r.proto ?? LEGACY_PROTO) === proto)) { best = name; bestLoad = load; }
@@ -20,6 +24,6 @@ export function assign(rooms, prefix, cap, exclude, now, proto) {
     best = `${prefix}-${n}`;
     rooms.set(best, { people: 0, at: now, pending: [], proto });
   }
-  rooms.get(best).pending.push(now);
+  rooms.get(best).pending.push({ at: now, id: reservation });
   return best;
 }

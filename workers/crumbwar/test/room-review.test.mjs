@@ -1,0 +1,175 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mockRoom, join } from './helpers/room.mjs';
+import { writePing, SNAP, readWelcome, Reader } from '../public/crumbwar/shared/proto.js';
+import { TICK_HZ } from '../public/crumbwar/shared/config.js';
+import { addFood } from '../src/sim.mjs';
+
+const resume = (room, c) => join(room, 'explicit=1&resume=' + c.token);
+function welcomeToken(c) {
+  const r = new Reader(c.ws.sent[0].buffer);
+  r.u8();
+  return readWelcome(r).token;
+}
+
+for (const { code, reason, replies } of [
+  { code: 1005, reason: '', replies: [[]] }, // a Close frame with no status
+  { code: 1001, reason: 'leaving', replies: [[1001, 'leaving']] },
+  { code: 1006, reason: '', replies: [] }, // transport loss without a Close frame
+]) {
+  test(`peer close ${code} sends the expected close frames and preserves resume`, async t => {
+    const room = mockRoom(t), first = await join(room);
+    const close = t.mock.method(first.ws, 'close');
+    room.webSocketClose(first.ws, code, reason, code !== 1006);
+    assert.deepEqual(close.mock.calls.map(call => call.arguments), replies);
+    assert.equal(room.people(), 0);
+    assert.equal(welcomeToken(await resume(room, first)), first.token);
+  });
+}
+
+for (const alive of [true, false]) {
+  test(`same-round resume preserves ${alive ? 'wounds and cooldowns' : 'death and respawn deadline'}`, async t => {
+    const room = mockRoom(t, 'rush'), c = await join(room);
+    const state = { x: 1420, y: 1500, heading: 2, alive, hp: alive ? 2 : 0, stamina: 17,
+      protectUntil: 0, respawnAt: alive ? 0 : 55, hurtAt: -3, biteAt: 8, boostUntil: 10, shieldUntil: 15, participation: 6 };
+    Object.assign(c.ant, state, { carry: alive ? 1 : 0, move: true, sprint: true });
+    room.webSocketClose(c.ws);
+    const resumed = await resume(room, c);
+    for (const [key, value] of Object.entries(state)) assert.equal(resumed.ant[key], value, key);
+    assert.equal(resumed.ant.carry, 0, 'dropped food stays on the field');
+    assert.equal(room.world.foodCount, alive ? 1 : 0);
+    assert.equal(resumed.ant.move, false, 'the old steering command is released');
+  });
+}
+
+test('empty room pauses until its last 30-second resume window expires', async t => {
+  const room = mockRoom(t), first = await join(room);
+  first.ant.score = 17;
+  room.webSocketClose(first.ws);
+  const tick = room.world.tick;
+  t.mock.timers.tick(29_999);
+  assert.equal(room.world?.tick, tick);
+  const second = await resume(room, first);
+  assert.equal(second.ant.score, 17);
+  t.mock.timers.tick(50);
+  assert.equal(room.world.tick, tick + 1, 'room restarts at its normal pace');
+  room.webSocketClose(second.ws);
+  t.mock.timers.tick(30_000);
+  assert.equal(room.world, null);
+  assert.equal(room.ghosts.size, 0);
+});
+
+test('occupied room rejects an expired ghost even before its next timer runs', async t => {
+  const room = mockRoom(t), first = await join(room);
+  await join(room);
+  room.webSocketClose(first.ws);
+  t.mock.timers.setTime(Date.now() + 30_000);
+  const gone = await room.fetch(new Request('https://room/?explicit=1&resume=' + first.token));
+  assert.equal(gone.status, 410);
+});
+
+test('lag eviction preserves same-round progress', async t => {
+  const room = mockRoom(t), c = await join(room);
+  c.ant.score = 18;
+  room.world.tick = 9 * TICK_HZ - 1;
+  room.tick();
+  assert.equal(c.ws.closed, 4004);
+  assert.equal((await resume(room, c)).ant.score, 18);
+});
+
+test('a silent resume gets a fresh ping window and releases its seat on the room timer', async t => {
+  const room = mockRoom(t, 'rush');
+  const first = await join(room);
+  function advance(seconds) {
+    for (let i = 0; i < seconds * TICK_HZ; i++) t.mock.timers.tick(1000 / TICK_HZ);
+  }
+  advance(7);
+  room.webSocketClose(first.ws);
+  t.mock.timers.tick(9000);
+  const second = await resume(room, first);
+  advance(8);
+  assert.equal(room.people(), 1);
+  advance(1);
+  assert.equal(second.ws.closed, 4004);
+  assert.equal(room.stat.kickNoPing, 1);
+  assert.equal(room.people(), 0);
+  assert.equal(welcomeToken(await resume(room, first)), first.token);
+});
+
+test('failed send preserves the same resume opportunity as socketError', async t => {
+  const room = mockRoom(t), c = await join(room);
+  c.ant.score = 23;
+  c.ws.send = () => { throw Error('socket closed'); };
+  room.send(c, new Uint8Array());
+  assert.equal((await resume(room, c)).ant.score, 23);
+});
+
+test('successful resume keeps the welcome identity used by the visit recorder', async t => {
+  const room = mockRoom(t), c = await join(room);
+  room.webSocketClose(c.ws);
+  const again = await resume(room, c);
+  assert.equal(welcomeToken(again), welcomeToken(c));
+});
+
+test('resume can replace its previous socket before the close event arrives', async t => {
+  const room = mockRoom(t), first = await join(room);
+  first.ant.score = 22;
+  room.cap = 1;
+  const resumed = await resume(room, first);
+  room.webSocketClose(first.ws);
+  assert.equal(room.people(), 1);
+  assert.equal(resumed.ant.score, 22);
+  assert.equal(room.clients.has(resumed.ws), true);
+});
+
+test('snapshot acknowledgments advance only to snapshots sent on this socket', async t => {
+  const room = mockRoom(t), c = await join(room);
+  const joinTick = room.world.tick;
+  const ack = tick => room.webSocketMessage(c.ws, writePing(1, tick));
+  ack(19);
+  assert.equal(c.seen, joinTick, 'a previous room tick cannot advance this connection');
+  for (let i = 0; i < 7; i++) room.tick();
+  const ticks = c.ws.sent.filter(b => b[0] === SNAP).map(b => new DataView(b.buffer, b.byteOffset).getUint32(1, true));
+  assert.ok(ticks.length >= 2);
+  ack(ticks[0] + 1);
+  assert.equal(c.seen, joinTick, 'unsent tick between snapshots');
+  ack(ticks.at(-1));
+  assert.equal(c.seen, ticks.at(-1));
+  ack(ticks[0]);
+  assert.equal(c.seen, ticks.at(-1), 'an older ping cannot move the cursor back');
+});
+
+test('ping timeout is independent of the snapshot cursor', async t => {
+  const room = mockRoom(t), c = await join(room);
+  room.world.tick = 9 * TICK_HZ - 1;
+  c.seen = room.world.tick;
+  room.tick();
+  assert.equal(room.stat.kickNoPing, 1);
+});
+
+test('a failed resume welcome cannot leave an old cleanup timer in the next session', async t => {
+  const room = mockRoom(t), first = await join(room);
+  room.webSocketClose(first.ws);
+  t.mock.timers.tick(5_000);
+  room.ctx.acceptWebSocket = ws => { ws.send = () => { throw Error('socket closed during upgrade'); }; };
+  await room.fetch(new Request('https://room/?explicit=1&resume=' + first.token));
+  room.ctx.acceptWebSocket = () => {};
+  t.mock.timers.tick(20_000);
+  const resumed = await resume(room, first);
+  t.mock.timers.tick(5_000);
+  assert.ok(room.world);
+  assert.equal(room.clients.get(resumed.ws), resumed);
+});
+
+test('a Feast resume retains progress chewing the same cake', async t => {
+  const room = mockRoom(t, 'feast'), c = await join(room);
+  const cake = addFood(room.world, c.ant.x, c.ant.y, 3);
+  room.tick();
+  assert.equal(c.ant.chewId, cake);
+  const progress = c.ant.chew;
+  assert.ok(progress > 0);
+  room.webSocketClose(c.ws);
+  const again = await resume(room, c);
+  room.tick();
+  assert.equal(again.ant.chew, progress + 1);
+});

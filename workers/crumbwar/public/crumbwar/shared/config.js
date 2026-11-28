@@ -1,7 +1,8 @@
 // Constants shared by the server and the page. The page predicts its own ant with the same numbers and the
 // same movement function (move.js), so a change here changes both sides in one deploy.
-export const PROTO = 3;
+export const PROTO = 4;
 export const TICK_HZ = 20;
+export const INPUT_TIMEOUT = TICK_HZ; // active steering must be renewed within one second
 export const DT = 1 / TICK_HZ;
 export const SNAP_EVERY = 2; // a client gets a snapshot every 2nd tick: 10 a second
 export const WORLD = 3200; // square, in units; an ant is about 20 long

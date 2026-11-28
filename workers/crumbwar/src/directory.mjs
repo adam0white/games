@@ -6,7 +6,7 @@
 // It also keeps hourly totals for its region on disk (14 days), fed by the rooms' once-a-minute reports and by the
 // Worker's batched refusal counts. The object `dir:lt` holds load test totals only and never has rooms.
 import { DurableObject } from 'cloudflare:workers';
-import { assign } from './assign.mjs';
+import { assign, clearReservations } from './assign.mjs';
 import { PROTO } from '../public/crumbwar/shared/config.js';
 import { fold, hourOf, isPeak, HOUR, KEEP_HOURS } from './metrics.mjs';
 
@@ -32,17 +32,22 @@ export class Directory extends DurableObject {
       return { ...row, mode };
     });
   }
-  assign(prefix, cap, exclude, proto) { return assign(this.rooms, prefix, cap, exclude, Date.now(), proto); }
+  assign(prefix, cap, exclude, proto, reservation) { return assign(this.rooms, prefix, cap, exclude, Date.now(), proto, reservation); }
+  cancel(name, reservation) {
+    const room = this.rooms.get(name);
+    if (room) clearReservations(room, Date.now(), reservation);
+  }
   // name '' carries only counts (the Worker's refusals); an `lt-` name carries only counts (load test rooms are
   // never offered). `proto` and `counts` are optional, so a room from before this change still reports.
-  report(name, people, proto, counts) {
+  report(name, people, proto, counts, reservation) {
     const now = Date.now();
     if (name && !name.startsWith('lt-')) {
       // An empty room of another protocol stays listed (with no people) until it goes stale, so its name is not
       // handed out again while the old code may still be running there.
-      if (people <= 0 && (proto === undefined || proto === PROTO)) this.rooms.delete(name);
+      const r = this.rooms.get(name);
+      if (r) clearReservations(r, now, reservation);
+      if (people <= 0 && !r?.pending.length && (proto === undefined || proto === PROTO)) this.rooms.delete(name);
       else {
-        const r = this.rooms.get(name);
         if (r) { r.people = Math.max(0, people); r.at = now; } else this.rooms.set(name, { people: Math.max(0, people), at: now, pending: [] });
         if (proto !== undefined) this.rooms.get(name).proto = proto;
       }
@@ -74,5 +79,11 @@ export class Directory extends DurableObject {
     if (!sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'metrics'").toArray().length) return [];
     return sql.exec('SELECT hour, key, v FROM metrics WHERE hour >= ? ORDER BY hour', Number(since) || 0).toArray();
   }
-  list() { return [...this.rooms].map(([name, r]) => ({ name, people: r.people, proto: r.proto ?? null, pending: r.pending.length, age: Date.now() - r.at })); }
+  list() {
+    const now = Date.now();
+    return [...this.rooms].map(([name, r]) => {
+      clearReservations(r, now);
+      return { name, people: r.people, proto: r.proto ?? null, pending: r.pending.length, age: now - r.at };
+    });
+  }
 }

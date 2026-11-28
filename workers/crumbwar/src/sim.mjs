@@ -26,7 +26,7 @@ export function createWorld(seed, mode = 'classic') {
   const rules = getMode(mode) && { classic, feast, rush }[mode];
   if (!rules) throw new Error('unknown mode');
   const w = {
-    rules, seed, tick: 0, rand: rng(seed), ants: new Array(MAX_ANTS).fill(null), count: 0,
+    rules, seed, tick: 0, rand: rng(seed), ants: new Array(MAX_ANTS).fill(null), count: 0, nextEntrant: 0,
     colonyScore: [0, 0, 0, 0], roundStart: 0, roundEnd: rules.roundSeconds * C.TICK_HZ, feature: { x: 1600, y: 1600, kind: 1 }, breakUntil: 0, lastWinner: -1, round: 1,
     fx: new Float32Array(C.MAX_FOOD), fy: new Float32Array(C.MAX_FOOD), fkind: new Uint8Array(C.MAX_FOOD),
     fgen: new Uint16Array(C.MAX_FOOD), foodCount: 0, freeFood: [], foodSpread: 360,
@@ -42,9 +42,10 @@ const fcell = (x, y) => Math.min(FGRID - 1, x / FCELL | 0) + Math.min(FGRID - 1,
 const cell = (x, y) => Math.min(GRID - 1, x / CELL | 0) + Math.min(GRID - 1, y / CELL | 0) * GRID;
 
 export function addFood(w, x, y, kind) {
-  if (!w.freeFood.length || w.rules.name === 'feast' && inGrass(x,y)) return -1;
+  x = Math.fround(Math.min(C.WORLD - 12, Math.max(12, x)));
+  y = Math.fround(Math.min(C.WORLD - 12, Math.max(12, y)));
+  if (!w.freeFood.length || w.rules.name === 'feast' && inGrass(x, y)) return -1;
   const id = w.freeFood.pop();
-  x = Math.min(C.WORLD - 12, Math.max(12, x)); y = Math.min(C.WORLD - 12, Math.max(12, y));
   w.fx[id] = x; w.fy[id] = y; w.fkind[id] = kind; w.fgen[id] = w.fgen[id] + 1 & 0xffff; w.foodCount++;
   w.fgrid[fcell(x, y)].push(id);
   return id;
@@ -52,7 +53,8 @@ export function addFood(w, x, y, kind) {
 function takeFood(w, id) {
   if (w.rules.name === 'rush' && id === w.goldenId) { w.goldenId=-1; w.feature={x:1600,y:1600,kind:5}; }
   const list = w.fgrid[fcell(w.fx[id], w.fy[id])];
-  list[list.indexOf(id)] = list[list.length - 1]; list.pop();
+  const slot = list.indexOf(id);
+  if (slot >= 0) { list[slot] = list[list.length - 1]; list.pop(); }
   w.fkind[id] = 0; w.foodCount--; w.freeFood.push(id);
 }
 // Calls back with each food id inside the square around (x, y). Used for pickup, bots and client views.
@@ -61,7 +63,7 @@ export function foodNear(w, x, y, half, each) {
   const y0 = Math.max(0, (y - half) / FCELL | 0), y1 = Math.min(FGRID - 1, (y + half) / FCELL | 0);
   for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
     const list = w.fgrid[cx + cy * FGRID];
-    for (let i = 0; i < list.length; i++) { const id = list[i]; if (Math.abs(w.fx[id] - x) <= half && Math.abs(w.fy[id] - y) <= half) each(id); }
+    for (let i = 0; i < list.length; i++) { const id = list[i]; if (w.fkind[id] && Math.abs(w.fx[id] - x) <= half && Math.abs(w.fy[id] - y) <= half) each(id); }
   }
 }
 // Calls back with each living ant inside the square. The grid is rebuilt in every step, after movement.
@@ -103,7 +105,7 @@ export function addAnt(w, colony, bot, nameA, nameB) {
   const id = w.ants.indexOf(null);
   if (id < 0) return null;
   const a = {
-    id, colony: w.rules.colonies ? colony : 0, bot, nameA, nameB, mode: w.rules.name, mass: 10, rank: 0, bestRank: 0, x: 0, y: 0, heading: 0, hp: 0, tier: 0, carry: 0, stamina: 0, alive: true,
+    id, entrant: w.nextEntrant++, colony: w.rules.colonies ? colony : 0, bot, nameA, nameB, mode: w.rules.name, mass: 10, rank: 0, bestRank: 0, x: 0, y: 0, heading: 0, hp: 0, tier: 0, carry: 0, stamina: 0, alive: true,
     roundDelivered: 0, deliveries: 0, goal: 0, goalProgress: 0, goalIndex: 0, goalSince: w.tick, participation: 0, boostUntil: 0, shieldUntil: 0,
     respawnAt: 0, protectUntil: 0, biteAt: 0, hurtAt: -999, score: 0, delivered: 0, kills: 0, deaths: 0,
     angle: 0, move: false, sprint: false, inputTick: 0, // inputTick: the tick the current input first applied to
@@ -152,7 +154,19 @@ function spawnFood(w) {
   if (w.rules.name !== 'rush' && Math.abs(x - C.WORLD / 2) < C.WORLD / 5 && Math.abs(y - C.WORLD / 2) < C.WORLD / 5 && w.rand() < 0.5) addFood(w, x, y, 2);
 }
 
+// Snapshot award identities and counts. A socket may leave and its ant slot may be reused during the break.
+export function rushAwards(w) {
+  let courier = null, biter = null;
+  for (const a of w.ants) if (a) {
+    if (!courier || a.deliveries > courier.deliveries) courier = a;
+    if (!biter || a.kills > biter.kills) biter = a;
+  }
+  const result = (a, count) => ({ entrant: a?.entrant, nameA: a?.nameA ?? 0, nameB: a?.nameB ?? 0, count: a?.[count] ?? 0 });
+  return [result(courier, 'deliveries'), result(biter, 'kills')];
+}
+
 function newRound(w) {
+  w.feastWinner = null; w.rushAwards = null;
   w.colonyScore = [0, 0, 0, 0]; w.goldenId = -1; w.round++; w.roundStart = w.tick; w.roundEnd = w.tick + w.rules.roundSeconds * C.TICK_HZ; w.breakUntil = 0;
   for (let id = 0; id < C.MAX_FOOD; id++) if (w.fkind[id]) takeFood(w, id);
   for (const a of w.ants) if (a) { a.score = w.rules.name === 'feast' ? 10 : 0; a.delivered = 0; a.kills = 0; a.deaths = 0; a.tier = 0; a.mass = 10; a.rank = 0; a.bestRank = 0; a.chew = 0; a.roundDelivered = 0; a.deliveries = 0; a.goal = 0; a.goalProgress = 0; a.goalIndex = 0; a.goalSince = w.tick; a.participation = 0; a.boostUntil = 0; a.shieldUntil = 0; place(w, a, false); }
@@ -164,7 +178,19 @@ export function step(w) {
   let inBreak = w.breakUntil > 0;
   if (inBreak && w.tick >= w.breakUntil) { newRound(w); if (w.rules.name !== 'classic') inBreak = false; }
   else if (!inBreak && w.tick >= w.roundEnd) {
-    w.lastWinner = w.rules.colonies ? w.colonyScore.indexOf(Math.max(...w.colonyScore)) : w.ants.filter(Boolean).reduce((p,a)=>a.mass>p.mass?a:p, {id:255,mass:-1}).id; w.breakUntil = w.tick + w.rules.breakSeconds * C.TICK_HZ;
+    inBreak = true;
+    w.breakUntil = w.tick + w.rules.breakSeconds * C.TICK_HZ;
+    if (w.rules.colonies) {
+      w.lastWinner = w.colonyScore.indexOf(Math.max(...w.colonyScore));
+      if (w.rules.name === 'rush') w.rushAwards = rushAwards(w);
+    } else {
+      const winner = w.ants.reduce((best, a) => a && (!best || a.mass > best.mass) ? a : best, null);
+      w.lastWinner = winner?.id ?? 255;
+      if (winner) {
+        const { entrant, nameA, nameB, bot, mass } = winner;
+        w.feastWinner = { entrant, nameA, nameB, bot, score: Math.floor(mass) };
+      }
+    }
     w.events.push([2, w.lastWinner, 0]);
   }
   if (w.rules.name !== 'classic' && w.breakUntil) return;
@@ -230,11 +256,14 @@ export function step(w) {
         if (Math.hypot(b.x - C.NESTS[b.colony][0], b.y - C.NESTS[b.colony][1]) < C.NEST_R) return;
         bd = d; target = b;
       });
-      if (target) { a.biteAt = w.tick + BITE_EVERY; bites.push(a, target); }
+      if (target) {
+        a.biteAt = w.tick + BITE_EVERY;
+        bites.push(a, target, C.TIER_BITE[a.tier]);
+        if (w.rules.name === 'rush' && target.carry && w.tick >= target.shieldUntil) rushProgress(w, a, 3, 1);
+      }
     }
-    for (let i = 0; i < bites.length; i += 2) if (bites[i + 1].alive) {
-      if(w.rules.name==='rush' && bites[i+1].carry && w.tick>=bites[i+1].shieldUntil) rushProgress(w,bites[i],3,1);
-      hurt(w, bites[i + 1], C.TIER_BITE[bites[i].tier], bites[i]);
+    for (let i = 0; i < bites.length; i += 3) if (bites[i + 1].alive) {
+      hurt(w, bites[i + 1], bites[i + 2], bites[i]);
     }
   }
 }
@@ -264,9 +293,15 @@ function feastForage(w, a) {
   let best = -1, bd = 24 * 24;
   foodNear(w, a.x, a.y, 24, id => { const d=(w.fx[id]-a.x)**2+(w.fy[id]-a.y)**2; if(d<bd){best=id;bd=d;} });
   if (best >= 0) {
-    if (w.fkind[best] !== 3 || (a.chewId === best && ++a.chew >= 60)) {
+    if (w.fkind[best] === 3) {
+      if (a.chewId !== best || a.chewGen !== w.fgen[best]) {
+        a.chewId = best; a.chewGen = w.fgen[best]; a.chew = 0;
+      }
+      a.chew++;
+    }
+    if (w.fkind[best] !== 3 || a.chew >= 60) {
       a.mass = Math.min(500, a.mass + (w.fkind[best] === 3 ? w.rules.cakeGrowth : w.rules.crumbGrowth) * (a.bot ? w.rules.botGrowth : 1) * (a.mass >= (a.bot ? w.rules.botFoodSoftCap : w.rules.foodSoftCap) ? w.rules.foodAboveFactor : 1)); a.delivered++; takeFood(w,best); a.chew=0;
-    } else if (a.chewId !== best) { a.chewId=best; a.chew=1; }
+    }
   } else { a.chew=0; a.chewId=-1; }
   if (a.rank === 5 && w.tick % 40 === 0 && !inGrass(a.x,a.y)) { a.mass=Math.max(10,a.mass-1); addFood(w,a.x-25*Math.cos(a.heading),a.y-25*Math.sin(a.heading),1); }
   a.rank=rankOf(a.mass); a.bestRank=Math.max(a.bestRank,a.rank); a.score=Math.floor(a.mass); a.tier=Math.min(3,a.rank);

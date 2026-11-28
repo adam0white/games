@@ -1,5 +1,5 @@
 // Bots fill a room when people are few. A bot is an ordinary ant: it sees the same square a client is sent
-// (VIEW) and acts through setInput like a client. Feast bot growth is rules-scaled. It decides four times a
+// (VIEW), cropped in Feast to the reference phone camera, and acts through setInput like a client. Feast bot growth is rules-scaled. It decides four times a
 // second, on a tick staggered by its id, with a small aim error, so it reacts later and steers worse than a
 // practised person. Bots are marked as bots on the wire and the page labels them.
 import { inGrass } from '../public/crumbwar/shared/modes.js';
@@ -128,20 +128,33 @@ export function pickColony(w) {
   return best;
 }
 
+// The 390 × 844 reference camera shows 1100 world units on its long axis.
+const FEAST_HALF_HEIGHT = 550;
+const FEAST_HALF_WIDTH = FEAST_HALF_HEIGHT * 390 / 844;
+
 function feastThink(w,a) {
   let tx=1600,ty=1600,best=Infinity, danger=null, prey=null;
-  antsNear(w,a.x,a.y,C.VIEW,b=>{
-    if(b===a || w.tick<b.protectUntil) return;
-    const d=Math.hypot(b.x-a.x,b.y-a.y);
-    if(b.mass>=a.mass*w.rules.eatRatio && d<w.rules.botFleeRadius && (!danger || d<danger.d)) danger={a:b,d};
-    if(a.mass>=b.mass*w.rules.eatRatio && a.mass<=b.mass*w.rules.botPreyRatio && d<w.rules.botHuntRadius && !inGrass(b.x,b.y) && (!prey || d<prey.d)) prey={a:b,d};
+  // Match the conservative size cues drawn by the page. Own size is rounded to quarters;
+  // other ants' sizes are floored, so indistinguishable targets get the same decision.
+  const ownLow = Math.max(10, Math.round(a.mass * 4) / 4 - 0.125);
+  antsNear(w, a.x, a.y, FEAST_HALF_HEIGHT, b => {
+    if (b === a || w.tick < b.protectUntil || Math.abs(b.x - a.x) > FEAST_HALF_WIDTH) return;
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    const otherHigh = Math.floor(b.mass) + 1;
+    if (otherHigh >= ownLow * w.rules.eatRatio && d < w.rules.botFleeRadius && (!danger || d < danger.d)) danger = { a: b, d };
+    const edible = ownLow >= otherHigh * w.rules.eatRatio;
+    if (edible && ownLow <= otherHigh * w.rules.botPreyRatio && d < w.rules.botHuntRadius && !inGrass(b.x, b.y) && (!prey || d < prey.d)) prey = { a: b, d };
   });
-  if (!danger && !(prey && a.id%4!==2)) foodNear(w,a.x,a.y,C.VIEW,id=>{const d=(w.fx[id]-a.x)**2+(w.fy[id]-a.y)**2;if(d<best){best=d;tx=w.fx[id];ty=w.fy[id];}});
+  if (!danger && !(prey && a.id%4!==2)) foodNear(w, a.x, a.y, FEAST_HALF_HEIGHT, id => {
+    if (Math.abs(w.fx[id] - a.x) > FEAST_HALF_WIDTH) return;
+    const d = (w.fx[id] - a.x) ** 2 + (w.fy[id] - a.y) ** 2;
+    if (d < best) { best = d; tx = w.fx[id]; ty = w.fy[id]; }
+  });
   if(prey && a.id%4!==2){tx=prey.a.x;ty=prey.a.y;}
   if(danger){tx=a.x+(a.x-danger.a.x)*3;ty=a.y+(a.y-danger.a.y)*3;}
   const close=Math.hypot(tx-a.x,ty-a.y)<8;
   // Stable temperaments: hunter, grazer, wanderer, cautious. All use ordinary inputs.
-  const rest=!danger && ((Math.floor(w.tick/20)+a.id)% (a.id%4===2?3:6)===0);
+  const rest=!danger && !prey && ((Math.floor(w.tick/20)+a.id)% (a.id%4===2?3:6)===0);
   setInput(w,a,byteOf(Math.atan2(ty-a.y,tx-a.x)+(w.rand()-.5)*.35),!close&&!rest,danger ? feastSprint(w,a) : !!prey && a.id%4!==2);
 }
 
