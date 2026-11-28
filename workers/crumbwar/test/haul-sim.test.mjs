@@ -210,3 +210,40 @@ test('the horn releases active grips and spends an unbanked cracker without awar
   assert.equal(s.crews.flat().some(c => c.phase === 'grip'), false);
   assert.equal(s.cracker.dir, 0);
 });
+
+test('the bot starts and maintains a pull that banks one tick before the horn', () => {
+  const s = createHaul(1, { round: 8, layout: 'short-haul' });
+  s.cracker.x = -0.1;
+  orderCrew(s, 0, 0, 'haul');
+  orderCrew(s, 0, 1, 'sugar');
+  let orderAt305, bankTick;
+  while (!s.result) {
+    botOrders(s, 1);
+    if (s.tick === 305) orderAt305 = s.crews[1][1].job;
+    stepHaul(s, e => { if (e.type === 'bank' && e.kind === 'cracker') bankTick = e.tick; });
+  }
+  assert.equal(orderAt305, 'haul');
+  assert.equal(bankTick, s.difficulty.roundTicks - 1);
+  assert.deepEqual(s.banks, [7, 14]);
+});
+
+test('the bot budgets the anchor and accepts a delivery on the horn itself', () => {
+  for (const [horn, opening, winner] of [[125, 'sugar', null], [126, 'haul', 1]]) {
+    const s = createHaul(1, { layout: 'short-haul' });
+    Object.assign(s.difficulty, { unlockTick: 30, roundTicks: horn });
+    s.tick = 9;
+    s.cracker.x = 0.5;
+    for (const seat of [0, 1]) {
+      Object.assign(s.crews[seat][0], { x: 0.5, phase: 'grip', job: 'haul' });
+      s.grips[seat] = 1;
+    }
+    s.crews[1][1].x = 0.5;
+    s.deliveries[1].sugar = s.difficulty.reserve;
+    stepHaul(s);
+    botOrders(s, 1);
+    assert.equal(s.crews[1][1].job, opening);
+    while (!s.result) { stepHaul(s); botOrders(s, 1); }
+    assert.equal(s.cracker.owner, winner);
+    if (winner !== null) assert.equal(s.lastBank.tick, horn);
+  }
+});

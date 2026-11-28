@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readlink } from 'node:fs/promises';
 import test from 'node:test';
 
 // The phone walk measures the rendered tiles too. Keep the 320px layout
@@ -10,10 +10,11 @@ test('both delivery tiles share the sheet width and allow their grain piles to s
   assert.match(css, /\.heap\s*\{[^}]*min-width:\s*0/);
 });
 
-test('the standalone Haul asset root contains the real recording and settings modules', async () => {
-  for (const file of ['lab.js', 'settings.js', 'save.js']) {
+test('the standalone Haul asset root contains the shared recording, settings and difficulty modules', async () => {
+  for (const file of ['lab.js', 'settings.js', 'save.js', 'curve.js']) {
     const shared = new URL('../../../experiments/kit/' + file, import.meta.url);
     const local = new URL('../public/kit/' + file, import.meta.url);
+    assert.equal(new URL(await readlink(local), local).href, shared.href);
     assert.equal(await readFile(local, 'utf8'), await readFile(shared, 'utf8'));
   }
 });

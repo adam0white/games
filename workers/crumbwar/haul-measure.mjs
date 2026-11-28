@@ -16,9 +16,9 @@ function assign(s, seat, plan, emit) {
   for (const [crew, job] of jobs[plan].entries()) orderCrew(s, seat, crew, job, emit);
 }
 
-function play(seed, seat, layout, plan, { round = 1, off = false, opponent = 'split', takeoverTick = 0, trace = false, previousLoser = null } = {}) {
+function play(seed, seat, layout, plan, { round = 1, off = false, disabledSeat = seat, opponent = 'split', takeoverTick = 0, trace = false, previousLoser = null } = {}) {
   const foe = 1 - seat;
-  const s = createHaul(seed, { round, layout, disableCrewForce: off ? [seat, 1] : null });
+  const s = createHaul(seed, { round, layout, disableCrewForce: off ? [disabledSeat, 1] : null });
   if (previousLoser !== null) s.cracker.x = loserStart(previousLoser);
   const firstBankSeconds = [null, null], events = [];
   let checkpoint, inherited, stalled = 0;
@@ -164,14 +164,16 @@ export function measureHaul(args) {
 
   // Fixed twelve seeds, both real table layouts and all opening plans. Using the
   // actual first two rounds catches a seat bias even when the CLI sample is small.
+  // Pin the disabled crew to the left seat in these --off comparisons: moving
+  // the fault with the scripted player would preserve the very symmetry we test.
   for (const [round, layout] of [[1, 'short-haul'], [2, 'short-sugar']]) {
     for (const plan of Object.keys(jobs)) {
       const wins = [0, 1].map(seat => referenceSeeds.filter(seed =>
-        play(seed, seat, layout, plan, { round, opponent: 'bot', off }).margin > 0).length);
+        play(seed, seat, layout, plan, { round, opponent: 'bot', off, disabledSeat: 0 }).margin > 0).length);
       check('seat fairness over 12 seeds: ' + layout + ' ' + plan, Math.abs(wins[0] - wins[1]) <= 1, wins);
     }
     const mirrors = referenceSeeds.map(seed => {
-      const s = createHaul(seed, { round, layout });
+      const s = createHaul(seed, { round, layout, disableCrewForce: off ? [0, 1] : null });
       for (const seat of [0, 1]) assign(s, seat, 'haul');
       while (!s.result) stepHaul(s);
       return s.result.winner;
@@ -186,7 +188,7 @@ export function measureHaul(args) {
     for (const plan of Object.keys(jobs)) {
       winsByPlan[plan] = [0, 1].map(seat => referenceSeeds.filter(seed =>
         play(seed, seat, layout, plan, { round, opponent: 'bot',
-          previousLoser: actorLost ? seat : 1 - seat, off }).margin > 0).length);
+          previousLoser: actorLost ? seat : 1 - seat, off, disabledSeat: 0 }).margin > 0).length);
     }
     check('series seat fairness over 12 seeds, ' + layout + ', actor previously ' + (actorLost ? 'lost' : 'won'),
       Object.values(winsByPlan).every(([left,right]) => Math.abs(left - right) <= 1), winsByPlan);

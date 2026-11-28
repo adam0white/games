@@ -1,7 +1,7 @@
 // The authoritative room and paired measurements run this fixed-step simulation.
 // Signed world distance increases from the left nest (-1) to the right (+1).
 import { HZ, encodeCoordinate, WALK_PER_TICK, CRACKER_VALUE, haulDifficulty, sugarValue } from './rules.js';
-import { decision } from './decision.js';
+import { decision, fixedGripBankTicks } from './decision.js';
 export { HZ, ROUND_TICKS, CRACKER_VALUE, WALK_PER_TICK, PULL_PER_TICK, haulDifficulty, sugarValue } from './rules.js';
 
 const nest = seat => seat * 2 - 1;
@@ -163,7 +163,7 @@ export function stepHaul(s, emit) {
     const visible = n => encodeCoordinate(n) / 1000;
     s.botView = {
       tick: s.tick, difficulty: s.difficulty, grips: [...s.grips],
-      cracker: { ...s.cracker, x: visible(s.cracker.x) },
+      cracker: { ...s.cracker, x: visible(s.cracker.x), bankTicks: fixedGripBankTicks(s) },
       crews: s.crews.map(team => team.map(c => ({
         phase: c.phase, x: visible(c.x), y: visible(c.y),
       }))),
@@ -175,7 +175,7 @@ export function stepHaul(s, emit) {
 // Orders use only the clock, our banked trips, crew positions, visible grips
 // and the same intercept forecast shown to a player. The bot cannot see future orders.
 export function botOrders(s, seat, emit) {
-  const { botStart, botEvery, reserve, pullPerTick } = s.difficulty;
+  const { botStart, botEvery, reserve, pullPerTick, unlockTick, roundTicks } = s.difficulty;
   if (s.result || s.tick < botStart || (s.tick - botStart) % botEvery) return;
   const view = s.botView;
   if (!view || view.tick !== s.tick) return;
@@ -189,12 +189,15 @@ export function botOrders(s, seat, emit) {
     const forecast = decision(view, seat, 1);
     const leadCrewAttached = Number(view.crews[seat][0].phase === 'grip');
     const rivalGrips = view.grips[1 - seat];
-    const pullSeconds = (1 - nest(seat) * view.cracker.x) / (HZ * pullPerTick);
-    if (forecast.arrival !== null) {
-      const canDefend = rivalGrips > leadCrewAttached &&
-        forecast.arrival <= (forecast.bank ?? forecast.remaining);
-      const canBreakStall = leadCrewAttached && rivalGrips === leadCrewAttached &&
-        forecast.arrival + pullSeconds < forecast.remaining;
+    if (forecast.arrivalTicks !== null) {
+      // decision only reports intercepts up to and including a bank or horn.
+      const canDefend = rivalGrips > leadCrewAttached;
+      const pulling = view.crews[seat][1].phase === 'grip';
+      const firstPull = Math.max(unlockTick + 1, view.tick + Math.max(1, forecast.arrivalTicks));
+      const pullTicks = Math.ceil((1 - nest(seat) * view.cracker.x) / pullPerTick);
+      // On arrival the new grip pulls immediately. A bank on the horn scores.
+      const canFinish = pulling ? view.cracker.bankTicks !== null : firstPull + pullTicks - 1 <= roundTicks;
+      const canBreakStall = leadCrewAttached && rivalGrips === leadCrewAttached && canFinish;
       reinforce = canDefend || canBreakStall;
     }
   }

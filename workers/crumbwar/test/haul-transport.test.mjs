@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { connectHaul } from '../public/crumbwar/haul/transport.js';
-import { packFrame } from '../public/crumbwar/haul/wire.js';
+import { packFrame, unpackFrame } from '../public/crumbwar/haul/wire.js';
 import { createHaul } from '../public/crumbwar/haul/sim.js';
 
 for (const second of ['server kick', 'one-way timeout']) {
@@ -60,3 +60,23 @@ for (const second of ['server kick', 'one-way timeout']) {
     assert.equal(sockets.length, 2, 'a second lag kick requires explicit play');
   });
 }
+
+test('a complete packet replays every switch, grip, majority and bank in order', () => {
+  const state = createHaul(7);
+  state.tick = 105;
+  const events = [];
+  for (const tick of [100, 104, 105]) {
+    for (const seat of [0, 1]) for (const crew of [0, 1]) {
+      for (const previous of ['idle', 'haul', 'sugar']) for (const job of ['haul', 'sugar']) {
+        if (job !== previous) events.push({ tick, type: 'order', seat, crew, previous, job });
+      }
+      for (const attached of [true, false]) events.push({ tick, type: 'grip', seat, crew, attached });
+    }
+    for (const left of [0, 1, 2]) for (const right of [0, 1, 2]) {
+      events.push({ tick, type: 'majority', dir: Math.sign(right - left), grips: [left, right] });
+    }
+    events.push({ tick, type: 'bank', seat: 0, crew: 1, kind: 'sugar', value: 1, banks: [1, 0] });
+  }
+  const packet = JSON.parse(packFrame(state, 1, [true, false], events));
+  assert.deepEqual(unpackFrame(packet).events, events);
+});

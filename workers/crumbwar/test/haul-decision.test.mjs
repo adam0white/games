@@ -87,3 +87,18 @@ test('a late-round frame predicts the observed bank and horn from its round', ()
   assert.equal(forecast.remaining, Math.ceil((s.tick - start) / 20));
   assert.equal(s.tick, 739);
 });
+
+test('the frame keeps the fixed-grip bank forecast on the correct side of the horn', () => {
+  const s = createHaul(1, { round: 5, layout: 'short-haul' });
+  s.cracker.x = 0.1;
+  while (s.tick < 423) stepHaul(s);
+  orderCrew(s, 1, 0, 'haul');
+  while (s.tick < 505) stepHaul(s);
+  const { state } = unpackFrame(JSON.parse(packFrame(s, 5, [true, false], [])));
+  const forecast = decision(state, 1, 0);
+  while (!s.result) stepHaul(s);
+  assert.equal(s.cracker.owner, null);
+  assert.ok(s.cracker.x > 0.9999);
+  assert.equal(forecast.bankOutcome, 'horn');
+  assert.equal(forecast.bank, null);
+});

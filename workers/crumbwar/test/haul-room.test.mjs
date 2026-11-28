@@ -259,6 +259,41 @@ test('the directory learns an occupied early table is open when the other reserv
   assert.deepEqual(reports.at(-1).slice(5), [0, true]);
 });
 
+test('reservation expiry reaches the directory before the final admission tick', async t => {
+  const host = table(t), reports = [];
+  host.directory = { report: async (...args) => { reports.push(args); } };
+  const a = await enter(host), b = await enter(host), room = host.haul;
+  while (room.state.tick < 194) room.tick();
+  host.webSocketClose(a.ws, 1006);
+  host.webSocketClose(b.ws, 1006);
+  t.mock.timers.tick(11_800);
+  await enter(host, '&resume=' + a.token);
+  for (let i = 0; i < 3; i++) t.mock.timers.tick(50);
+  await enter(host, '&resume=' + a.token);
+  t.mock.timers.tick(49);
+  await enter(host, '&resume=' + a.token);
+  assert.deepEqual(reports.at(-1).slice(5), [1, false]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(reports.at(-1).slice(5), [0, true]);
+  t.mock.timers.tick(50);
+  assert.equal(room.state.tick, 199);
+  const newcomer = await enter(host);
+  assert.equal(newcomer.seat, b.seat);
+  assert.notEqual(newcomer.token, b.token);
+});
+
+test('a reservation timer that wakes before its wall-clock deadline rearms for the remainder', async t => {
+  const host = table(t), a = await enter(host);
+  host.webSocketClose(a.ws, 1006);
+  const readNow = Date.now;
+  const clock = t.mock.method(Date, 'now', () => readNow() - 1);
+  t.mock.timers.tick(12_000);
+  assert.equal(host.haul.ghosts.size, 1);
+  clock.mock.restore();
+  t.mock.timers.tick(1);
+  assert.equal(host.haul.state, null);
+});
+
 test('an unvoted live seat cannot beat the expiry timer with a late vote', async t => {
   const host = table(t), a = await enter(host), b = await enter(host);
   while (!host.haul.state.result) host.haul.tick();
@@ -367,7 +402,7 @@ test('solo cloth closes fresh matchmaking and a clinch starts a fresh cloth only
   assert.deepEqual(fresh.series, { game: 1, wins: [0, 0], draws: 0, groove: [0, 0], finished: false });
 });
 
-test('five ties complete a cloth; an expired absent seat releases the waiting vote', async t => {
+test('after a human reservation expires the survivor starts a fresh five-game solo cloth', async t => {
   const host = table(t), a = await enter(host), b = await enter(host), room = host.haul;
   finishRound(room, null);
   host.webSocketClose(b.ws, 1006);
@@ -378,7 +413,7 @@ test('five ties complete a cloth; an expired absent seat releases the waiting vo
     t.mock.timers.tick(1000);
   }
   assert.equal(room.round, 2);
-  for (let game = 2; game <= 5; game++) {
+  for (let game = 1; game <= 5; game++) {
     assert.equal(frame(a).state.series.game, game);
     assert.equal(frame(a).state.cracker.x, 0);
     finishRound(room, null);
@@ -389,6 +424,57 @@ test('five ties complete a cloth; an expired absent seat releases the waiting vo
   vote(host, a);
   assert.equal(frame(a).state.series, undefined);
   assert.equal((await request(host)).status, 101);
+});
+
+test('a departed ordinary voter cannot contribute the head-to-head result to a solo cloth', async t => {
+  const host = table(t), a = await enter(host), b = await enter(host), room = host.haul;
+  finishRound(room, a.seat);
+  vote(host, a);
+  host.webSocketClose(a.ws, 1006);
+  for (let i = 0; i < 12; i++) {
+    host.webSocketMessage(b.ws, 'p');
+    t.mock.timers.tick(1000);
+  }
+  vote(host, b, true);
+  const next = frame(b).state;
+  assert.equal(next.cracker.x, 0);
+  assert.deepEqual(next.series, { game: 1, wins: [0, 0], draws: 0, groove: [0, 0], finished: false });
+});
+
+test('a replacement human starts a fresh cloth and can retain subsequent results with the same opponent', async t => {
+  const host = table(t), a = await enter(host), b = await enter(host), room = host.haul;
+  host.webSocketMessage(a.ws, '[1,0,"haul"]');
+  room.tick();
+  host.webSocketClose(a.ws, 4006, 'timeout');
+  const replacement = await enter(host);
+  assert.equal(replacement.seat, a.seat);
+  finishRound(room, b.seat);
+  vote(host, b, true);
+  vote(host, replacement, true);
+  assert.deepEqual(frame(b).state.series, { game: 1, wins: [0, 0], draws: 0, groove: [0, 0], finished: false });
+  finishRound(room, replacement.seat);
+  vote(host, replacement, true);
+  vote(host, b, true);
+  assert.equal(frame(b).state.series.game, 2);
+  assert.deepEqual(frame(b).state.series.wins, [1, 0]);
+});
+
+test('a permanent departure during a live series ends its tally before the bot finishes the game', async t => {
+  const host = table(t), a = await enter(host), b = await enter(host), room = host.haul;
+  finishRound(room, b.seat);
+  vote(host, a, true);
+  vote(host, b, true);
+  assert.deepEqual(frame(b).state.series.wins, [0, 1]);
+  host.webSocketClose(a.ws, 1006);
+  for (let i = 0; i < 12; i++) {
+    host.webSocketMessage(b.ws, 'p');
+    t.mock.timers.tick(1000);
+  }
+  assert.equal(frame(b).state.series, undefined);
+  finishRound(room, b.seat);
+  assert.equal(frame(b).state.series, undefined);
+  vote(host, b, true);
+  assert.deepEqual(frame(b).state.series, { game: 1, wins: [0, 0], draws: 0, groove: [0, 0], finished: false });
 });
 
 test('a voter can withdraw cloth consent before the other vote, including across socket replacement', async t => {
