@@ -1,11 +1,12 @@
 // A two-seat game in the existing Room Durable Object. Both seats use the same order interface.
 // A ghost reserves its seat for 12 seconds. Its rival can keep playing against a bot during the gap.
-import { createHaul, stepHaul, botOrders, orderCrew, HZ } from '../public/crumbwar/haul/sim.js';
-import { FRAME_EVERY, loserStart } from '../public/crumbwar/haul/rules.js';
+import { createHaul, stepHaul, botOrders, setPull, spend, HZ } from '../public/crumbwar/haul/sim.js';
+import { ANTS, FRAME_EVERY, loserStart } from '../public/crumbwar/haul/rules.js';
 import { HAUL_VERSION, packFrame } from '../public/crumbwar/haul/wire.js';
 import { STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
 import { ROOM_COUNTS, delta } from './metrics.mjs';
 
+const FINAL_HARVEST_SPEED = 8;
 const STEP_MS = 1000 / HZ, RESUME_MS = 12_000, VOTE_MS = 90_000;
 const seed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 const token = () => crypto.randomUUID().replaceAll('-', '').slice(0, 16);
@@ -26,6 +27,7 @@ export class HaulRoom {
     this.events = [];
     this.emit = event => this.events.push(event);
     this.round = 0;
+    this.wallTicks = 0;
     this.timer = null;
     this.expiry = null;
   }
@@ -38,6 +40,7 @@ export class HaulRoom {
       roster.every((player, seat) => player === this.roster[seat]);
     this.roster = roster;
     this.round++;
+    this.wallTicks = 0;
     this.state = createHaul(keepCloth ? previous.seed : seed(), {
       layout: keepCloth ? previous.layout : this.round % 2 ? 'short-haul' : 'short-sugar', round: this.round,
     });
@@ -63,7 +66,7 @@ export class HaulRoom {
 
   joinable() {
     if (!this.state) return true;
-    return !this.state.series && this.clients.size > 0 && this.clients.size + this.ghosts.size < 2 && this.state.tick < 10 * HZ && !this.state.result;
+    return !this.state.series && this.clients.size > 0 && this.clients.size + this.ghosts.size < 2 && this.state.tick < 10 * HZ && this.state.cracker.owner === null && !this.state.result;
   }
 
   join(q) {
@@ -231,8 +234,10 @@ export class HaulRoom {
       c.cloth = cmd[2] === 1 && (!c.again || c.cloth);
       c.again = true;
       if (!this.maybeRematch()) this.send(c, '{"kind":"waiting"}');
-    } else if (cmd.length === 3 && (cmd[1] === 0 || cmd[1] === 1) && (cmd[2] === 'sugar' || cmd[2] === 'haul')) {
-      orderCrew(s, c.seat, cmd[1], cmd[2], this.emit);
+    } else if (cmd.length === 3 && cmd[1] === 'pull' && Number.isInteger(cmd[2]) && cmd[2] >= 0 && cmd[2] <= ANTS) {
+      setPull(s, c.seat, cmd[2], this.emit);
+    } else if (cmd.length === 3 && cmd[1] === 'spend' && (cmd[2] === 'grip' || cmd[2] === 'rush')) {
+      spend(s, c.seat, cmd[2], this.emit);
     } else kick('kickType');
   }
 
@@ -284,16 +289,25 @@ export class HaulRoom {
   tick() {
     const s = this.state;
     if (!s || s.result) return;
-    const humans = this.humans();
-    for (let seat = 0; seat < 2; seat++) if (!humans[seat]) botOrders(s, seat, this.emit);
-    stepHaul(s, this.emit);
+    const previousTick = s.tick;
+    const locked = s.cracker.owner !== null;
+    if (!locked) {
+      const humans = this.humans();
+      for (let seat = 0; seat < 2; seat++) if (!humans[seat]) botOrders(s, seat, this.emit);
+    }
+    // Once the cracker is home both teams must forage until the horn. Keep
+    // every scoring tick but run that forced harvest in fewer wall ticks.
+    const steps = locked ? FINAL_HARVEST_SPEED : 1;
+    for (let i = 0; i < steps && !s.result; i++) stepHaul(s, this.emit);
     this.trackGroove();
     if (s.result && s.series) scoreGame(s.series, s.result.winner);
-    this.activeSteps = (this.activeSteps || 0) + 1;
-    if (s.tick % FRAME_EVERY === 0 || s.result) this.broadcast();
+    this.wallTicks++;
+    this.activeSteps = (this.activeSteps || 0) + 1; // bill room-minutes in wall time
+    if (this.wallTicks % FRAME_EVERY === 0 || s.result) this.broadcast();
     if (s.result) this.lastResultReport = this.finishedAt = Date.now();
-    if (s.tick % HZ === 0) this.checkPeers(Date.now());
-    if (s.tick === 10 * HZ || s.tick % (15 * HZ) === 0 || s.result) this.report();
+    if (this.wallTicks % HZ === 0) this.checkPeers(Date.now());
+    const admissionClosed = !locked && previousTick < 10 * HZ && (s.tick >= 10 * HZ || s.cracker.owner !== null);
+    if (admissionClosed || this.wallTicks % (15 * HZ) === 0 || s.result) this.report();
   }
 
   stats() {

@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { unpackFrame } from '../public/crumbwar/haul/wire.js';
-import { createHaul, botOrders, orderCrew, stepHaul } from '../public/crumbwar/haul/sim.js';
+import { createHaul, botOrders, setPull, spend, stepHaul } from '../public/crumbwar/haul/sim.js';
 
 if (process.argv.length !== 3) throw new Error('Usage: node loadtest/haul-walk.mjs OUTPUT_DIRECTORY');
 const output = resolve(process.argv[2]);
@@ -19,11 +19,12 @@ function replay(states, events, seat) {
   const first = states[0], end = states.at(-1);
   assert.equal(first.tick, 0, 'use a fresh local table');
   const s = createHaul(first.seed, { layout: first.layout, round: first.round });
-  const accepted = events.filter(e => e.type === 'order' && e.seat === seat);
+  const accepted = events.filter(e => e.seat === seat && (e.type === 'slider' || e.type === 'spend'));
   const observations = [];
   while (!s.result) {
     for (const e of accepted.filter(e => e.tick === s.tick)) {
-      assert.ok(orderCrew(s, seat, e.crew, e.job), 'a recorded player order must also be legal in replay');
+      const applied = e.type === 'slider' ? setPull(s, seat, e.pull) : spend(s, seat, e.effect);
+      assert.ok(applied, 'a recorded decision must also be legal at its recorded tick');
     }
     botOrders(s, 1 - seat);
     stepHaul(s, e => { if (e.type === 'bank') observations.push(e); });
@@ -86,7 +87,7 @@ async function walk(browser, width, height, lang) {
       const bounds = await page.evaluate(() => {
         const rect = selector => document.querySelector(selector).getBoundingClientRect();
         // Range measures the painted text lines, including Turkish labels.
-        const wraps = [...document.querySelectorAll('.score span, .actions b, .lab-notice')]
+        const wraps = [...document.querySelectorAll('.score span, #rush b, #grip b, .lab-notice')]
           .filter(el => el.textContent && el.getBoundingClientRect().height)
           .filter(el => {
             const range = document.createRange();
@@ -123,24 +124,48 @@ async function walk(browser, width, height, lang) {
     await tap('play');
     await page.waitForFunction(() => document.body.dataset.seat !== undefined);
     assert.equal(seat, 0, 'start against a fresh room on port 8799');
-    const waitForTick = async tick => {
+    const waitForState = async (predicate, message) => {
       const deadline = Date.now() + 15_000;
-      while ((states.at(-1)?.tick ?? -1) < tick && Date.now() < deadline)
-        await new Promise(done => setTimeout(done, 25));
-      assert.ok(states.at(-1)?.tick >= tick, 'room reached tick ' + tick);
+      while (!predicate(latest) && Date.now() < deadline) await new Promise(done => setTimeout(done, 25));
+      assert.ok(predicate(latest), message);
     };
-    await tap('crew-1-sugar');
-    await page.waitForFunction(() => Number(document.body.dataset.accepted) === 1);
+    const first = states[0];
+    assert.deepEqual(first.pull, [0, 0]);
+    assert.ok(first.crews.flat().every(ant => ant.job === 'sugar'));
     await shot(2);
-    await waitForTick(100);
-    await tap('crew-0-pull');
-    await page.waitForFunction(() => Number(document.getElementById('your-score').textContent) > 0);
+
+    // Let the untouched colony fund its first purchase. Move the native thumb
+    // through intermediate positions, using touch input on phone viewports.
+    await waitForState(s => s?.banks[seat] >= 1, 'the opening banks food before any input');
+    const slider = page.locator('#allocation');
+    const box = await slider.boundingBox();
+    const y = box.y + box.height / 2;
+    const x = step => box.x + box.width * (0.03 + 0.77 * step / 8);
+    const input = touch ? await context.newCDPSession(page) : null;
+    if (touch) await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x(0), y }] });
+    else {
+      await page.mouse.move(x(0), y);
+      await page.mouse.down();
+    }
+    for (let step = 1; step <= 8; step++) {
+      if (touch) await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x(step), y }] });
+      else await page.mouse.move(x(step), y);
+      await new Promise(done => setTimeout(done, 35));
+    }
+    if (touch) {
+      await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await input.detach();
+    } else await page.mouse.up();
+    const target = Number(await slider.inputValue());
+    assert.ok(target > 10 && target < 20, 'the thumb chose a split between the two end stops');
+    await waitForState(s => s?.pull[seat] === target, 'the server accepted the final thumb position');
     await shot(3);
-    await waitForTick(220);
-    await tap('crew-1-pull');
-    await page.waitForFunction(() => document.body.dataset.grips === '2,1');
+    await tap('rush');
+    await waitForState(() => events.some(e => e.type === 'spend' && e.seat === seat && e.effect === 'rush'),
+      'the room charged sugar for the speed burst');
+    await waitForState(s => s?.grips.every(n => n > 0), 'both colonies reached the rope');
     await shot(4);
-    const controls = ['crew-0-pull', 'crew-0-sugar', 'crew-1-pull', 'crew-1-sugar'];
+    const controls = ['allocation', 'rush', 'grip'];
     await geometry(page, controls);
     const painted = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     await page.setViewportSize({ width: height, height: width });
@@ -148,7 +173,7 @@ async function walk(browser, width, height, lang) {
     await page.setViewportSize({ width, height });
     await painted();
     await geometry(page, controls);
-    const orderRects = await page.locator('[data-order]').evaluateAll(els => els.map(el => {
+    const orderRects = await page.locator('#allocation, #rush, #grip').evaluateAll(els => els.map(el => {
       const { left, right, top, bottom } = el.getBoundingClientRect();
       return { left, right, top, bottom };
     }));
@@ -168,8 +193,8 @@ async function walk(browser, width, height, lang) {
     });
     assert.deepEqual(clippedTiles, [], 'both labelled delivery tiles must fit in the sheet');
     await shot(5);
-    assert.ok(states.some(s => s.cracker.x > 0.02), 'rival moved the unlocked cracker');
-    assert.ok(events.some(e => e.type === 'majority' && e.dir === -1 && e.grips[1] > 0 && e.tick > 200), 'late reinforcement reversed an opposed pull');
+    assert.ok(states.some(s => Math.abs(s.cracker.x) > 0.02), 'the unlocked cracker moved');
+    assert.ok(states.some(s => s.pull[seat] > 0 && s.grips[seat] < s.pull[seat]), 'assigned ants had to walk');
     replay(states, events, seat);
     // Envelopes can contain a split trace. Match parts by runId, never by arrival order.
     const deadline = Date.now() + 5000;
@@ -183,10 +208,12 @@ async function walk(browser, width, height, lang) {
     const end = states.at(-1);
     assert.equal(final.data.outcome, end.result.winner === null ? 'tie' : end.result.winner === seat ? 'won' : 'lost');
     assert.equal(final.data.summary.score, end.banks[seat]);
-    for (const type of ['order', 'grip', 'bank', 'horn'])
+    for (const type of ['slider', 'spend', 'grip', 'bank', 'horn'])
       assert.ok(logged.some(e => e.type === type), 'missing recorded ' + type);
-    const mine = logged.filter(e => e.type === 'order' && e.data.seat === seat);
-    assert.deepEqual(mine.map(e => e.data.tick), events.filter(e => e.type === 'order' && e.seat === seat).map(e => e.tick));
+    const decisions = list => list.filter(e => e.type === 'slider' || e.type === 'spend')
+      .map(e => [e.type, e.tick, e.seat, e.pull ?? e.effect, e.cost]);
+    assert.deepEqual(decisions(logged.map(e => ({ ...e.data, type: e.type }))), decisions(events),
+      'the recorder kept each accepted decision from both seats');
     const series = lang === 'tr';
     if (series) await tap('cloth-vote');
     await tap('rematch');

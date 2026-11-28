@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { gunzipSync } from "node:zlib";
-import { createHaul } from "../public/crumbwar/haul/sim.js";
+import { CRACKER_VALUE, createHaul } from "../public/crumbwar/haul/sim.js";
 import { packFrame } from "../public/crumbwar/haul/wire.js";
 
 function storage(initial = {}) {
@@ -146,6 +146,8 @@ async function page(t, { off = false, late = false } = {}) {
       if (selector === "a") return walk(this, (e) => e.tagName === "A");
       return null;
     }
+    get href() { return this.link; }
+    set href(value) { this.link = new URL(value, "https://play.example/").href; }
     querySelectorAll(selector) {
       return selector === "a" ? links : [];
     }
@@ -174,16 +176,6 @@ async function page(t, { off = false, late = false } = {}) {
     },
   );
   doc.getElementById("play").disabled = true;
-  const buttons = [];
-  for (let crew = 0; crew < 2; crew++)
-    for (const job of ["haul", "sugar"]) {
-      const b = doc.getElementById(
-        `crew-${crew}-${job === "haul" ? "pull" : "sugar"}`,
-      );
-      b.dataset.crew = String(crew);
-      b.dataset.order = job;
-      buttons.push(b);
-    }
   doc.querySelector = (selector) =>
     ({
       ".brand b": brand,
@@ -191,12 +183,7 @@ async function page(t, { off = false, late = false } = {}) {
       ".arena-label.right": right,
       ".scoreboard": scoreboard,
     })[selector] ?? null;
-  doc.querySelectorAll = (selector) =>
-    selector === "[data-order]"
-      ? buttons
-      : selector === 'a[href^="/crumbwar/"]'
-        ? links
-        : [];
+  doc.querySelectorAll = selector => selector === 'a[href^="/crumbwar/"]' ? links : [];
   doc.documentElement = {};
   doc.body = new Element("body");
   doc.body.append(...elements.values());
@@ -343,10 +330,11 @@ test("real recorder records the visible notice, player and rival events, result 
   const s = createHaul(1);
   frame(ws, s, 1);
   const events = [
-    { type: "order", tick: 1, seat: 0, crew: 0, job: "haul" },
-    { type: "order", tick: 2, seat: 1, crew: 1, job: "sugar" },
-    { type: "grip", tick: 3, seat: 0, crew: 0, attached: true },
-    { type: "bank", tick: 4, seat: 1, crew: 1, kind: "sugar", value: 1 },
+    { type: "slider", tick: 1, seat: 0, pull: 9 },
+    { type: "slider", tick: 2, seat: 1, pull: 17 },
+    { type: "grip", tick: 3, seat: 0, count: 1 },
+    { type: "spend", tick: 3, seat: 1, effect: "grip", cost: 2 },
+    { type: "bank", tick: 4, seat: 1, kind: "sugar", value: 1, banks: [0, 1] },
   ];
   s.tick = 5;
   s.banks = [0, 1];
@@ -362,9 +350,10 @@ test("real recorder records the visible notice, player and rival events, result 
   assert.equal(first.data.start.mode, "haul");
   const gameEvents = first.data.events;
   assert.deepEqual(
-    gameEvents.filter((e) => e.type === "order").map((e) => e.data.seat),
-    [0, 1],
+    gameEvents.filter(e => e.type === "slider").map(e => [e.data.seat, e.data.pull]),
+    [[0, 9], [1, 17]],
   );
+  assert.deepEqual(gameEvents.find(e => e.type === "spend").data, { tick: 3, seat: 1, cost: 2, effect: "grip" });
   assert.ok(gameEvents.some((e) => e.type === "grip" && e.data.seat === 0));
   assert.ok(gameEvents.some((e) => e.type === "bank" && e.data.seat === 1));
   assert.ok(gameEvents.some((e) => e.type === "horn" && e.data.winner === 1));
@@ -384,6 +373,73 @@ test("real recorder records the visible notice, player and rival events, result 
   assert.ok(runs[1].data.events.some((e) => e.type === "rematch"));
 });
 
+function moveSlider(p, value, type = "input") {
+  const slider = p.doc.getElementById("allocation");
+  slider.value = String(value);
+  slider.dispatchEvent(new Event(type));
+}
+
+test("a thumb drag samples the latest split and a spend needs banked sugar and approaching ants", async t => {
+  const p = await page(t);
+  p.click("play");
+  const ws = p.sockets[0], s = enter(p, ws, 1);
+  assert.equal(p.doc.getElementById("allocation-label").textContent, "Sugar 20 · Pull 0");
+  assert.equal(p.doc.getElementById("rush").disabled, true);
+  assert.equal(p.doc.getElementById("grip").disabled, true);
+  for (const ant of s.crews[1]) ant.phase = "back";
+  frame(ws, s, 1);
+  moveSlider(p, 1);
+  assert.match(p.doc.getElementById("instruction").textContent, /switching drops the grain/);
+  for (let i = 2; i <= 15; i++) moveSlider(p, i);
+  moveSlider(p, 15, "change");
+  assert.deepEqual(ws.sent, ['[1,"pull",1]']);
+  s.pull = [4, 1];
+  s.tick = 5;
+  frame(ws, s, 1);
+  assert.equal(p.doc.getElementById("allocation").value, "15");
+  assert.equal(p.doc.getElementById("rival-allocation").textContent, "Rival · Pull 4");
+  await new Promise(done => setTimeout(done, 270));
+  assert.deepEqual(ws.sent, ['[1,"pull",1]', '[1,"pull",15]']);
+  s.pull[1] = 15;
+  s.banks[1] = 1;
+  frame(ws, s, 1);
+  assert.equal(p.doc.getElementById("rush").disabled, false);
+  p.click("rush");
+  assert.equal(ws.sent.at(-1), '[1,"spend","rush"]');
+  s.effects[1].rush = s.tick + 70;
+  s.banks[1] = 0;
+  frame(ws, s, 1);
+  assert.equal(p.doc.getElementById("rush").disabled, true);
+  assert.match(p.doc.getElementById("rush-label").textContent, /4s/);
+  p.click("language");
+  assert.equal(p.doc.getElementById("allocation-label").textContent, "Şeker 5 · Çekiş 15");
+  assert.match(p.doc.getElementById("grip-label").textContent, /Asıl.*şeker/);
+  moveSlider(p, 9);
+  horn(ws, s);
+  await new Promise(done => setTimeout(done, 270));
+  assert.equal(ws.sent.at(-1), '[1,"spend","rush"]', "a queued target cannot leave after the result");
+});
+
+test("the forecast labels the side that will bank after a temporary brace expires", async t => {
+  const p = await page(t);
+  p.click("play");
+  const ws = p.sockets[0], s = enter(p, ws);
+  s.tick = s.difficulty.unlockTick + 5;
+  s.cracker = { x: 0.85, dir: -1, owner: null };
+  s.grips = [11, 15];
+  s.effects[0].grip = s.tick + 10;
+  frame(ws, s, 1);
+  assert.match(p.doc.getElementById("callout").textContent, /^Rival nest ~/);
+  s.cracker.owner = 1;
+  frame(ws, s, 1);
+  assert.equal(p.doc.getElementById("instruction").textContent, "All ants gather sugar. The clock speeds up to the final tally.");
+  assert.ok(p.doc.getElementById("welcome-copy").textContent.includes(String(CRACKER_VALUE)));
+  p.click("language");
+  assert.match(p.doc.getElementById("instruction").textContent, /son sayıma kadar hızlanır/);
+  assert.ok(p.doc.getElementById("welcome-copy").textContent.includes(String(CRACKER_VALUE)));
+  assert.equal(p.doc.getElementById("allocation").disabled, true);
+});
+
 test("kit opt-out prevents posting the completed run", async (t) => {
   const p = await page(t, { off: true });
   p.click("play");
@@ -393,7 +449,7 @@ test("kit opt-out prevents posting the completed run", async (t) => {
   frame(ws, s, 1);
   s.tick = 900;
   s.result = { winner: null };
-  frame(ws, s, 1, [{ type: "horn", tick: 900, winner: null }]);
+  frame(ws, s, 1, [{ type: "horn", tick: 900, winner: null, banks: [0, 0] }]);
   const runs = await flush(p.received, 1);
   assert.equal(runs.length, 0);
 });
@@ -420,7 +476,7 @@ test("delayed kit allows unrecorded play after fallback and never arms the visit
   assert.ok(p.doc.getElementById("lab").querySelector(".lab-notice"));
   s.tick = 900;
   s.result = { winner: 0 };
-  frame(ws, s, 1, [{ type: "horn", tick: 900, winner: 0 }]);
+  frame(ws, s, 1, [{ type: "horn", tick: 900, winner: 0, banks: [0, 0] }]);
   assert.equal((await flush(p.received, 1)).length, 0);
 });
 
@@ -438,7 +494,8 @@ test("a replacement table starts a fresh visit even when the round number matche
   await new Promise(resolve => setTimeout(resolve, 300));
   const other = p.sockets[1];
   other.receive({ kind: "welcome", room: "two", token: "private-two", seat: 0 });
-  p.click("crew-0-pull");
+  moveSlider(p, 17);
+  p.click("rush");
   p.click("rematch");
   assert.deepEqual(other.sent, [], "no stale order can precede the new table's first frame");
   const next = createHaul(5);
@@ -649,24 +706,23 @@ test("preview, orders, tug and result keep the same ant scale and track the food
   frame(ws, s, 1);
   p.paint(50);
   assert.equal(p.paintedFaces[0].w, size);
-  assert.deepEqual(p.paintedLabels.filter(l => l.includes("Nest")), ["Nest 20 ›", "‹ Nest 20"]);
+  assert.deepEqual(p.paintedLabels.filter(l => l.includes("Sugar")), ["Sugar 20 ›", "‹ Sugar 20"]);
   assert.equal(p.paintedAnts.length, 42, "two off-screen colonies each have a visible ant on their chip");
   assert.ok(p.paintedLabels.some(l => l.includes("Sugar")));
   assertAntSize();
-  s.grips = [1, 2];
-  for (const side of [0, 1]) {
-    Object.assign(s.crews[side][0], { job: "haul", phase: "grip", x: 0 });
-    Object.assign(s.crews[side][1], side ? {job: "haul", phase: "grip", x: 0} : { job: "sugar", phase: "out" });
-  }
+  s.grips = [9, 17];
+  for (const side of [0, 1])
+    for (const ant of s.crews[side].slice(0, s.grips[side]))
+      Object.assign(ant, { job: "haul", phase: "grip", x: 0 });
   frame(ws, s, 1);
   for (let time = 100; time <= 500; time += 50) p.paint(time);
   assert.equal(p.paintedFaces[0].w, size);
-  assert.deepEqual(p.paintedLabels.filter(l => /^\d+$/.test(l)), ["20", "10"], "left is local ant count even in seat 1");
-  assert.ok(new Set(p.paintedAnts.slice(20).map(a => a.angle.toFixed(2))).size > 12, "individual ants brace around the rim");
+  assert.deepEqual(p.paintedLabels.filter(l => /^\d+$/.test(l)), ["17", "9"], "left is local ant count even in seat 1");
+  assert.ok(new Set(p.paintedAnts.slice(20, 37).map(a => a.angle.toFixed(2))).size > 12, "individual ants brace around the rim");
   assertAntSize();
   // Each attached jaw touches the rounded face. Its signed distance is zero at the rim.
   const cw = size, ch = cw * .66, radius = ch * .09;
-  const grippers = [...p.paintedAnts.slice(0, 10), ...p.paintedAnts.slice(20, 40)];
+  const grippers = [...p.paintedAnts.slice(0, 9), ...p.paintedAnts.slice(20, 37)];
   for (const ant of grippers) {
     const nose = ant.length / 1.78 * .94;
     const dx = Math.abs(ant.x + nose * Math.cos(ant.angle) - 147) - (cw / 2 - radius);
@@ -677,7 +733,7 @@ test("preview, orders, tug and result keep the same ant scale and track the food
   s.cracker.owner = 0;
   s.cracker.x = -1;
   s.deliveries[0].cracker = 1;
-  s.banks = [12, 1];
+  s.banks = [CRACKER_VALUE, 1];
   s.result = { winner: 0 };
   s.tick = s.difficulty.roundTicks;
   s.decisive = { seat: 0, tick: 5, crew: 1, kind: "sugar", value: 1 };
@@ -690,7 +746,7 @@ test("preview, orders, tug and result keep the same ant scale and track the food
   assert.ok(Math.abs(sugarChips[1].y - sugarChips[0].y) >= 21, "two targets at the same edge keep separate chips");
   assertAntSize();
   assert.equal(p.doc.getElementById("status").textContent, "FINAL");
-  assert.match(p.doc.getElementById("end-detail").textContent, /Rival banked the cracker for 12/);
+  assert.equal(p.doc.getElementById("end-detail").textContent, `Rival banked the cracker for ${CRACKER_VALUE}.`);
 });
 
 test("cloth defaults off, locks with the vote, and reports preference and the actual series separately", async t => {
