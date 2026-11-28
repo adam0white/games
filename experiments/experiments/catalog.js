@@ -1,11 +1,11 @@
-// The one list of what the all-games page (/all/) and the experiments page (/experiments/) show. Small games have their
+// The one list of what the all-games page (the site root, files in experiments/all/) and the experiments page (/experiments/) show. Small games have their
 // own list (experiments/small/catalog.js); the story games are listed on the Human Framework site.
 // One entry per game: [address, title, one line]. scripts/lab-catalog.test.mjs fails when a folder in experiments/
-// is on neither list, so a new game cannot be left off. /all/ was /lab/ until 2026-11-28, and the trials were /lab/<name>/.
+// is on neither list, so a new game cannot be left off. That page was /lab/ until 2026-11-28, and the trials were /lab/<name>/.
 // When a game is archived or folded, take its line out. When an experiment graduates to the small games, move it
 // to experiments/small/catalog.js.
 
-// The bigger games, linked straight from /all/.
+// The bigger games, linked straight from the all-games page.
 export const MAIN = [
   ['/lantern/', 'Lantern', 'Carry the light down the river to dawn. Spark, Tide, Duet and Race modes.'],
   ['/ant-promotion/', 'Ant Promotion', 'Start as an ant, eat what is weaker than you, and pick what you become next.'],
@@ -39,8 +39,8 @@ export const TRIALS = [
   ['/flame-b/', 'Pass the Flame B', 'The same relay, with the camera running back down the lights of everyone before you.', 'Lantern'],
 ];
 
-// Other pages /all/ links to as one card each.
-export const ALL_HOME = '/all/';
+// The all-games page's address, and the other pages it links to as one card each.
+export const ALL_HOME = '/';
 export const SMALL_HOME = '/small/';
 export const EXPERIMENTS_HOME = '/experiments/';
 export const STORY_HOME = 'https://human.adamwhite.work/games/';

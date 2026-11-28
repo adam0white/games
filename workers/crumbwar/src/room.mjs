@@ -8,7 +8,9 @@ import * as P from '../public/crumbwar/shared/proto.js';
 import { createWorld, step, addAnt, removeAnt, addFood, setInput } from './sim.mjs';
 import { think, balance, pickColony } from './bots.mjs';
 import * as net from './net.mjs';
-import { STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
+import { lagCloseCode, STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
+import { HaulRoom } from './haul-room.mjs';
+import { HAUL_VERSION } from '../public/crumbwar/haul/wire.js';
 import { ROOM_COUNTS, delta } from './metrics.mjs';
 
 const TICK_MS = 1000 / C.TICK_HZ;
@@ -40,7 +42,7 @@ export class Room extends DurableObject {
     for (const ws of ctx.getWebSockets()) try { ws.close(4002, 'restart'); } catch {}
   }
 
-  people() { return this.clients.size; }
+  people() { return this.haul ? this.haul.clients.size : this.clients.size; }
 
   // One line in Workers Logs, one point in Analytics Engine and, for the kinds a person should hear about, one row
   // in the alerts list that the watch job reads. Nothing here names a player or an address.
@@ -52,7 +54,7 @@ export class Room extends DurableObject {
     if (kind !== 'room_redeployed') this.ctx.waitUntil(this.env.DIRECTORY.getByName('alerts').alert(kind, room || '', test, JSON.stringify(detail)).catch(() => {}));
   }
   mark() {
-    const w = this.world;
+    const w = this.haul?.state ?? this.world;
     try {
       if (w) this.ctx.storage.sql.exec("INSERT OR REPLACE INTO mark VALUES ('run', ?)", JSON.stringify({ name: this.name, mode: this.mode, version: this.version, at: Date.now(), people: this.people(), rate: this.rate ?? C.TICK_HZ }));
       else this.ctx.storage.sql.exec('DELETE FROM mark');
@@ -62,6 +64,13 @@ export class Room extends DurableObject {
   async fetch(request) {
     const q = new URL(request.url).searchParams, trusted = q.get('trusted') === '1', ip = q.get('ip') || '?';
     const mode = q.has('mode') ? q.get('mode') : 'classic';
+    if (mode === 'haul') {
+      if (this.mode && this.mode !== mode) return new Response('mode', { status: STALE_ROOM_STATUS });
+      this.mode = mode;
+      this.name ||= q.get('name');
+      this.haul ??= new HaulRoom(this);
+      return this.haul.join(q);
+    }
     if (!getMode(mode) || getMode(mode).enabled === false) return new Response('unknown mode', { status: 400 });
     if (this.mode && this.mode !== mode) return new Response('mode', { status: STALE_ROOM_STATUS });
     this.mode ||= mode;
@@ -117,12 +126,12 @@ export class Room extends DurableObject {
   kick(client, code, why, reason) {
     this.stat.kicks++; this.stat[reason]++;
     if (code === 4004) {
-      const now = Date.now();
-      if (now < client.lagRetryUntil) { code = C.REPEATED_LAG_CODE; why = 'repeated lag'; }
-      else client.lagRetryUntil = now + RESUME_MS;
+      code = lagCloseCode(client);
+      if (code === C.REPEATED_LAG_CODE) why = 'repeated lag';
     }
     try { client.ws.close(code, why); } catch {}
-    this.drop(client.ws, code === 4004);
+    if (this.haul) this.haul.drop(client.ws, code === 4004);
+    else this.drop(client.ws, code === 4004);
   }
 
   drop(ws, resumable = true) {
@@ -166,6 +175,7 @@ export class Room extends DurableObject {
   }
 
   webSocketMessage(ws, data) {
+    if (this.haul) return this.haul.message(ws, data);
     const client = this.clients.get(ws), w = this.world;
     if (!client || !w) return;
     this.stat.msgsIn++;
@@ -206,14 +216,18 @@ export class Room extends DurableObject {
     } else this.kick(client, 1008, 'bad message', 'kickType');
   }
   webSocketClose(ws, code, reason) {
-    if (this.clients.has(ws)) this.stat.closedByClient++;
-    this.drop(ws);
+    if (this.clients.has(ws) || this.haul?.clients.has(ws)) this.stat.closedByClient++;
+    if (this.haul) {
+      const client = this.haul.clients.get(ws);
+      if (client && code === 4004) code = lagCloseCode(client); // peer watchdog detected the lost downlink
+      this.haul.drop(ws, code !== C.REPEATED_LAG_CODE && !(code === 1000 && this.haul.state?.result));
+    } else this.drop(ws);
     // A hibernatable socket needs a reply to the peer's Close frame.
     if (code === 1006) return; // transport loss: no frame to acknowledge
     if (code === 1005) ws.close(); // peer sent a frame with no status
     else ws.close(code, reason);
   }
-  webSocketError(ws) { if (this.clients.has(ws)) this.stat.socketErrors++; this.drop(ws); }
+  webSocketError(ws) { if (this.haul) { this.stat.socketErrors++; this.haul.drop(ws); return; } if (this.clients.has(ws)) this.stat.socketErrors++; this.drop(ws); }
 
   start() {
     if (!this.people() || this.timer !== null) return;
@@ -295,13 +309,16 @@ export class Room extends DurableObject {
     const region = lt ? 'lt' : this.name.split('-')[0];
     // Calls on one Durable Object stub arrive in order. Replace it only after a failure.
     const dir = this.directory ??= this.env.DIRECTORY.getByName(this.mode === 'classic' ? `dir:${region}` : `dir:${this.mode}:${region}`);
-    this.ctx.waitUntil(dir.report(this.name, this.people(), C.PROTO, counts && Object.keys(counts).length ? counts : null, reservation, this.ghosts.size).catch(error => {
+    const heldSeats = this.haul?.ghosts.size ?? this.ghosts.size;
+    this.ctx.waitUntil(dir.report(this.name, this.people(), this.haul ? HAUL_VERSION : C.PROTO,
+      counts && Object.keys(counts).length ? counts : null, reservation, heldSeats, this.haul?.joinable() ?? true).catch(error => {
       if (this.directory === dir) this.directory = null;
       console.error(error);
     }));
   }
 
   stats() {
+    if (this.haul) return this.haul.stats();
     const w = this.world;
     const s = this.stat, kicksByReason = {};
     for (const k of ROOM_COUNTS) if (k.startsWith('kick') || k === 'sendFailed') kicksByReason[k] = s[k];

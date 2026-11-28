@@ -524,13 +524,13 @@ test('the directory does not offer a room of another protocol to new people', ()
 // The page and the server mix only if these files agree. When one changes, decide whether a page and a room of
 // the two versions can still play together. If not, raise PROTO in config.js. Then record the new fingerprint here.
 test('a change to the wire format or the shared constants is a decision about PROTO', () => {
-  const files = ['public/crumbwar/shared/config.js', 'public/crumbwar/shared/proto.js', 'public/crumbwar/shared/move.js', 'public/crumbwar/shared/predict.js', 'src/net.mjs', 'public/crumbwar/shared/modes.js'];
+  const files = ['public/crumbwar/shared/config.js', 'public/crumbwar/shared/proto.js', 'public/crumbwar/shared/move.js', 'public/crumbwar/shared/predict.js', 'src/net.mjs', 'public/crumbwar/shared/modes.js', 'public/crumbwar/shared/version.js'];
   const h = createHash('sha256');
   for (const f of files) h.update(f).update('\0').update(readFileSync(new URL('../' + f, import.meta.url))).update('\0');
   const now = [C.PROTO, h.digest('hex').slice(0, 16)];
   assert.deepEqual(now, PROTO_FINGERPRINT, `shared code changed. Bump PROTO if old pages and new rooms (or the reverse) cannot play together, then set PROTO_FINGERPRINT to ${JSON.stringify(now)}`);
 });
-const PROTO_FINGERPRINT = [5, '69c4f5dd7a83aee7'];
+const PROTO_FINGERPRINT = [6, '15d88a3abda5a7fd'];
 
 test('kick and refusal counters fold into hourly totals', () => {
   const room = readFileSync(new URL('../src/room.mjs', import.meta.url), 'utf8');

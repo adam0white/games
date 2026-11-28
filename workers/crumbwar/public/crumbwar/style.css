@@ -46,7 +46,7 @@ body[data-mode="rush"] { --accent: #ffb06d; }
 #lab label { min-height: 44px; display: flex; align-items: center; }
 
 #clock { color: var(--accent); font-weight: 700; white-space: nowrap; }
-#summary { top: calc(144px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: calc(100% - 24px); max-width: 450px; text-align: center; color: var(--accent); font-weight: 700; }
+#result { top: calc(144px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: calc(100% - 24px); max-width: 450px; text-align: center; color: var(--accent); font-weight: 700; }
 #self { width: min(250px, calc(100vw - 128px)); }
 #rank { display: block; font-size: 12px; }
 @media (max-width: 640px) { #net { display: none; } #card h1 { font-size: 24px; } }
@@ -58,7 +58,7 @@ body[data-mode="feast"] #hp { background: var(--accent); }
 body[data-mode="rush"] #feed { top: 38%; max-width: calc(100vw - 24px); }
 body.frenzy #clock { color: #fff0bd; background: #a14221d9; border-radius: 8px; padding: 2px 8px; outline: 2px solid #ffb06d; }
 body.frenzy #view { box-shadow: inset 0 0 0 5px #ffb06d; }
-@media (min-width: 641px) { #goal { top: calc(64px + env(safe-area-inset-top)); } #summary { top: calc(92px + env(safe-area-inset-top)); } }
+@media (min-width: 641px) { #goal { top: calc(64px + env(safe-area-inset-top)); } #result { top: calc(92px + env(safe-area-inset-top)); } }
 
 /* The privacy link keeps a 44 px touch height through padding, which does not open a gap in the line. */
 #lab a { padding: 13px 2px; }
@@ -74,7 +74,7 @@ body.frenzy #view { box-shadow: inset 0 0 0 5px #ffb06d; }
 @keyframes beat { from { transform: translateX(-50%) scale(1.15); } to { transform: translateX(-50%) scale(1); } }
 @media (prefers-reduced-motion: reduce) { #feed.pop, #clock.tick { animation: none; } }
 /* The break: a results panel under the score lists. */
-#summary.results { box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 10px; background: #241b17e6; color: #f4ead8; font-weight: 600; line-height: 1.5; text-shadow: none; }
+#result { box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 10px; background: #241b17e6; color: #f4ead8; font-weight: 600; line-height: 1.5; text-shadow: none; }
 #summary.results::first-line { color: var(--accent); font-size: 17px; font-weight: 800; }
 /* In the frenzy the clock already has a box; it stays small enough to clear the lists under it on a phone. */
 body.frenzy #clock { padding: 0 8px; }
@@ -86,3 +86,21 @@ body.frenzy #clock.final { font-size: 16px; line-height: 20px; }
 #card .modes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
 #card .modes nav { margin: 0; }
 #card .language { margin-left: auto; min-width: 44px; min-height: 46px; padding: 0 9px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid #fff3; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 13px; font-weight: 700; }
+
+#card nav { flex-wrap: wrap; }
+#card summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 600; }
+#colonies { gap: 3px; width: max-content; max-width: 100%; }
+#colonies span { padding: 3px 6px; font-size: 12px; }
+#self { background: #2b2019; padding: 4px 7px; border-radius: 6px; box-sizing: border-box; }
+#rank { display: inline; white-space: normal; }
+#gain { color: #ffdc82; font-weight: 800; white-space: nowrap; margin-left: 4px; }
+#carrying { display: block; color: #ffdc82; font-size: 12px; }
+.meter { display: grid; grid-template-columns: minmax(5.5em, auto) 1fr; align-items: center; gap: 5px; font-size: 10px; }
+.meter .bar { margin-top: 0; }
+#feed:not(:empty) { box-sizing: border-box; width: max-content; max-width: 90vw; padding: 3px 8px; background: #2b2019; border-radius: 6px; }
+#top, #hud > #sprint { background-color: #30241d; }
+body.break #self, body.break #sprint, body.break #feed, body.break #top, body.break #net { display: none; }
+body.break #result { top: 50%; transform: translate(-50%, -50%); }
+.round-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; pointer-events: auto; }
+.round-actions button { min-height: 44px; padding: 4px 12px; border: 1px solid var(--accent); border-radius: 8px; background: #2b2019; color: inherit; font: inherit; }
+#again { background: var(--accent); color: #211a15; font-weight: bold; }

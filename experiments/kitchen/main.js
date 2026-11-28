@@ -660,7 +660,7 @@ function payUp() {
   phase = 'serve';
   {
     g.model?.play('emote-yes', true); g.model?.bubble.show(null, g.bill.thrown ? 'rude' : 'happy'); if (!g.bill.thrown) SFX.happy();
-    floater(worldPx(3.25, 1.9, 0.95), '★'.repeat(g.bill.stars), 'gold');
+    floater(worldPx(3.25, 1.9, 0.95), '★'.repeat(g.bill.stars), 'gold pay');
     if (g.golden) { banner(t(g.goldenWon ? 'goldenWon' : 'goldenLost')); if (g.goldenWon) { flash(); SFX.star(); } }
     // The total is keyed in digit by digit, a click a key.
     const digits = String(g.bill.total);
@@ -690,7 +690,7 @@ function openRegister() {
     const share = Math.round(b.total * (i + 1) / n) - Math.round(b.total * i / n);
     later(380 + i * 60, () => flyCoin(from, { x: to.left + 16, y: to.top + 14 }, () => { given += share; save.coins += share; hud(); SFX.coin(); $('coins').firstElementChild.classList.remove('bump'); void $('coins').offsetWidth; $('coins').firstElementChild.classList.add('bump'); }));
   }
-  floater(from, `+${b.total}`, 'gold');
+  floater(from, `+${b.total}`, 'gold pay');
   // The coins are the guest's: count them as served now, whatever happens next.
   save.served++; day.served++; day.earned += b.price; day.tips += b.tip; day.stars.push(b.stars);
   tally({ type: 'serve', recipe: g.recipe, stars: b.stars, tip: b.tip, coins: b.total, quick: g.wait <= TUNE.patience });
@@ -1205,11 +1205,11 @@ function rail() {
   const cols = Array.from({ length: Math.max(s.seats, ...s.line.map(e => seatOf(e) + 1)) }, (_, i) => s.line.find(e => seatOf(e) === i));
   $('rail').innerHTML = cols.map(e => {
     if (!e) return '<div class="chip gap"></div>';
-    const icons = Object.entries(e.need).flatMap(([id, n]) => Array.from({ length: n }, (_, i) => `<img alt="" class="${i < (e.got[id] ?? 0) ? 'got' : ''}" src="${art.thumb(itemModel(id))}">`)).join('');
-    return `<div class="chip${e.ready ? ' ready' : ''}${e.kind === 'rich' ? ' rich' : ''}" data-n="${e.n}" style="--c:${SEAT_COLOR[seatOf(e)]}"><div class="top"><img alt="" src="${art.thumb(dishModel(e.recipe))}"><b>${e.kind === 'rich' ? '💎' : ''}${e.mood ? MOOD_ICON[e.mood] : ''}${e.frozen > 0 ? '🧊' : ''}${e.self ? '👨‍🍳' : ''}<i class="coin"></i>${e.price}</b></div><div class="need">${icons}</div><div class="pat"><i></i></div></div>`;
+    const needN = Object.values(e.need).reduce((a, b) => a + b, 0), icons = Object.entries(e.need).flatMap(([id, n]) => Array.from({ length: n }, (_, i) => `<img alt="" class="${i < (e.got[id] ?? 0) ? 'got' : ''}" src="${art.thumb(itemModel(id))}">`)).join('');
+    return `<div class="chip${e.ready ? ' ready' : ''}${e.kind === 'rich' ? ' rich' : ''}" data-n="${e.n}" style="--c:${SEAT_COLOR[seatOf(e)]}"><div class="top"><img alt="" src="${art.thumb(dishModel(e.recipe))}"><b>${e.kind === 'rich' ? '💎' : ''}${e.mood ? MOOD_ICON[e.mood] : ''}${e.frozen > 0 ? '🧊' : ''}${e.self ? '👨‍🍳' : ''}<i class="coin"></i>${e.price}</b></div><div class="need${needN > 4 ? ' lots' : needN > 3 ? ' many' : ''}">${icons}</div><div class="pat"><i></i></div></div>`;
   }).join('');
   railBars(); syncPeople();
-  const rb = $('rail').getBoundingClientRect(); if (rb.height) $('rushMission').style.top = `${Math.round(rb.bottom + 7)}px`;   // the mission chip sits under the tickets, however tall they are
+  const rb = $('rail').getBoundingClientRect(); if (rb.height) { $('rushMission').style.top = `${Math.round(rb.bottom + 7)}px`; document.body.style.setProperty('--rb', `${Math.round(rb.bottom)}px`); }   // the mission chip sits under the tickets, however tall they are
 }
 // ---------- people in a Rush: every guest in the line stands in front of the counter, on a spot in their ticket's
 // colour. They only show what the shift (shift.js) already decided: nothing here changes a rule, a clock or a coin.
@@ -1484,7 +1484,7 @@ function rushServe() {
   const b = sh.finish(rush, q);
   phase = 'serve'; day.served++; save.served++; day.earned += b.price; day.tips += b.tip; day.stars.push(b.stars);
   const at = dish ? art.toScreen(dish.position.clone().add(new art.THREE.Vector3(0, 0.35, 0))) : { x: innerWidth / 2, y: innerHeight / 2 };
-  floater(at, `+${b.total}`, 'gold'); floater({ x: at.x, y: at.y - 34 }, '★'.repeat(b.stars), 'gold');
+  floater(at, `${'★'.repeat(b.stars)} +${b.total}`.trim(), 'gold pay');
   SFX.coin(); later(120, () => SFX.coin()); buzz(20);
   if (b.thrown) { later(200, () => { SFX.splat(); splat(); art.shake(0.9); }); }
   if (rush.buzz >= 2) floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, `🔥 ×${sh.buzzPay(rush).toFixed(2)}`, 'gold');
@@ -1577,12 +1577,12 @@ function missionChip() {
 let waits = [];
 function wait(sec, fn) { waits.push({ at: clock + sec, fn, g }); }
 function banner(text, sub = '') {
-  const b = $('banner'); b.innerHTML = text + (sub ? `<small>${sub}</small>` : ''); b.style.display = 'block';
+  const b = $('banner'); b.innerHTML = `<span class="plate">${text}${sub ? `<small>${sub}</small>` : ''}</span>`;   // on a plate: a banner must read over the sign, the awning and the sky b.style.display = 'block';
   b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
   clearTimeout(banner.t); banner.t = setTimeout(() => b.classList.remove('on'), sub ? 1800 : 1000);
 }
 function coach(text, secs = 0) { const c = $('coach'); clearTimeout(coach.t); if (!text) { c.style.display = 'none'; return; } if (secs) coach.t = setTimeout(() => { if ($('coachText').textContent === text) c.style.display = 'none'; }, secs * 1000); $('coachText').textContent = text; c.style.display = 'block'; $('coachText').style.animation = 'none'; void c.offsetWidth; $('coachText').style.animation = ''; }
-function floater(p, text, cls = '') { const el = document.createElement('div'); el.className = 'floater ' + cls; el.textContent = text; el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; $('float').append(el); setTimeout(() => el.remove(), 1100); }
+function floater(p, text, cls = '') { if (!text) return; const el = document.createElement('div'); el.className = 'floater ' + cls; el.textContent = text; el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; $('float').append(el); setTimeout(() => el.remove(), cls.includes('pay') ? 1300 : 1100); }
 function worldPx(x, y, z = LANE.z) { return art.toScreen(new art.THREE.Vector3(x, y, z)); }
 function flash() { $('flash').style.opacity = 0.8; setTimeout(() => { $('flash').style.opacity = 0; }, 120); }
 function gauge(kind) {

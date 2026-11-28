@@ -826,3 +826,42 @@ that rank); knife and tray follow the gradient only, a Rush does not multiply th
 toward a limit (the logarithm is in the progress), because each needs a floor a hand can still meet. Not fixed:
 Rush shifts played do not advance the gradient, only days and ranks do; the scripted cooks still take cook quality
 from a fixed skill.
+
+### Looks pass 1: a cold art critique, and the first fixes (2026-11-28)
+
+Eight shots of one sitting (`walks/journey.mjs`) went to an outside model as an art director with no context. Twenty
+ranked defects came back. The top ones: a banner ("Chop!", "Shift 1") printed straight over the restaurant sign;
+order tickets with the smallest type on screen; the sign and awning as the strongest band in the frame while food
+falls past them; the reward stars and coins floating over the awning in near the same colour; a wood tray that reads
+as a brown rail; the menu with three controls that all look like "start"; eleven equal-weight actions on the sheet;
+mixed icon families.
+
+**Fixed here.** Banners sit on a dark plate, so they read over anything. The end card's "Shift cleared" and the next
+shift are two lines. A rank price the player cannot afford yet stays legible.
+
+**Open, in order.** Ticket ingredients larger; reward pop on a dark badge by the guest; tray interior visible; one
+start control on the menu (a taste call: variants for the owner); action sheet grouped; one icon family. The
+critique's bold idea, a hot-air-balloon diner framing, is a candidate look.
+
+### Looks pass 2: tickets and the reward (2026-11-28)
+
+**Pass line, written before the change.** On a Rush ticket an ingredient of a three-item dish draws at 26 px or more
+(was 19) and of a four-item dish at 21 px or more. Three tickets fit a 320 px wide screen in Turkish with no clipping.
+A caught ingredient is still told from a missing one at a glance. The reward for a served dish (stars and coins)
+reads on the brightest look: light text on a dark badge, opaque for at least half its life. The ticket rail's bottom
+edge moves down by no more than 14 px, so the catch lane keeps its room. Checked in all seven looks, at 390 by 844
+in English and 320 by 568 in Turkish, in two browser engines.
+
+**What changed.** A ticket is 98 px wide (88 px on a 320 px screen; was 70). Ingredients draw at 27 px for up to three
+items, 21 px for four in one row, 24 px on two rows for five. Stars and coins for a served dish are one dark badge
+with a gold edge, solid for the first 72% of 1.25 s. The banner and the mission chip both sit under the rail's
+measured bottom edge, so taller tickets cannot run into them.
+
+**Checked.** `walks/looks.mjs` measures the rail in each of the seven looks: three tickets inside the screen at 390 px
+(28 to 362) and at 320 px in Turkish (8 to 312), no ingredient outside its ticket, the staged badge opaque at 0.6 s.
+The rail's bottom edge is 167 px with a five-item ticket (the old five-item ticket wrapped too; about 12 px lower
+now). Three looks ran in the second engine. One real serve in `walks/journey.mjs` showed the badge over the wall.
+The badge and the banner in the looks walk are staged with the page's own classes, not produced by play.
+
+**Seen and not fixed.** On a 320 px Turkish screen the Rush counters run under the pause button. The tray interior
+is still a brown rail from the play camera.

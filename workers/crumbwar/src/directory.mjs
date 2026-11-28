@@ -7,6 +7,7 @@
 // Worker's batched refusal counts. The object `dir:lt` holds load test totals only and never has rooms.
 import { DurableObject } from 'cloudflare:workers';
 import { assign, clearReservations } from './assign.mjs';
+import { HAUL_VERSION } from '../public/crumbwar/haul/wire.js';
 import { PROTO } from '../public/crumbwar/shared/config.js';
 import { fold, hourOf, isPeak, HOUR, KEEP_HOURS } from './metrics.mjs';
 
@@ -39,17 +40,19 @@ export class Directory extends DurableObject {
   }
   // name '' carries only counts (the Worker's refusals); an `lt-` name carries only counts (load test rooms are
   // never offered). `proto` and `counts` are optional, so a room from before this change still reports.
-  report(name, people, proto, counts, reservation, heldSeats = 0) {
+  report(name, people, proto, counts, reservation, heldSeats = 0, joinable = true) {
     const now = Date.now();
     if (name && !name.startsWith('lt-')) {
       // An empty room of another protocol stays listed (with no people) until it goes stale, so its name is not
       // handed out again while the old code may still be running there.
       const r = this.rooms.get(name);
       if (r) clearReservations(r, now, reservation);
-      if (people <= 0 && !heldSeats && !r?.pending.length && (proto === undefined || proto === PROTO)) this.rooms.delete(name);
+      const currentProto = this.ctx.id?.name?.startsWith('dir:haul:') ? HAUL_VERSION : PROTO;
+      if (people <= 0 && !heldSeats && !r?.pending.length && joinable && (proto === undefined || proto === currentProto)) this.rooms.delete(name);
       else {
         const room = r ?? { pending: [] };
         room.people = Math.max(0, people); room.heldSeats = heldSeats; room.at = now;
+        room.sealed = !joinable;
         if (proto !== undefined) room.proto = proto;
         this.rooms.set(name, room);
       }

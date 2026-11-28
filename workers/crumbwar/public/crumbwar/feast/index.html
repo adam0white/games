@@ -13,19 +13,27 @@
   <div id="colonies"></div>
   <div id="clock"></div>
   <ol id="top"></ol>
-  <div id="self"><span id="rank"></span><div class="bar"><i id="hp"></i></div><div class="bar thin"><i id="stamina"></i></div></div>
+  <div id="self"><span id="rank"></span><span id="gain"></span><span id="carrying"></span>
+    <div class="meter"><span data-i18n="promotionBar">Next rank</span><div class="bar"><i id="hp"></i></div></div>
+    <div class="meter" hidden><span data-i18n="staminaBar">Stamina</span><div class="bar thin"><i id="stamina"></i></div></div>
+  </div>
   <div id="feed"></div>
-  <div id="summary" hidden></div>
+  <div id="result" hidden>
+    <div id="summary" hidden></div>
+    <div class="round-actions"><button id="again" data-i18n="again">Play again</button><button id="choose" data-i18n="modes">Modes</button></div>
+  </div>
   <div id="goal" hidden></div>
   <div id="net"></div>
   <button id="sprint" type="button" data-i18n="sprint">Sprint</button>
 </div>
 <div id="card">
   <h1 id="title">Crumbwar · Feast</h1>
-  <div class="modes"><nav aria-label="Game mode" data-i18n-aria="gameMode"><a data-mode-link="classic" href="/crumbwar/" data-i18n="modeClassic">Classic</a><a data-mode-link="feast" href="/crumbwar/feast/" data-i18n="modeFeast">Feast</a><a data-mode-link="rush" href="/crumbwar/rush/" data-i18n="modeRush">Rush</a></nav><button id="language" class="language" type="button" hidden aria-label="Switch to Turkish" data-i18n-aria="language"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.5" ry="8"/><path d="M2 10h16"/></svg><span data-i18n="languageCode" aria-hidden="true">EN</span></button></div>
-  <p id="you"></p>
+  <div class="modes"><nav aria-label="Game mode" data-i18n-aria="gameMode"><a data-mode-link="classic" href="/crumbwar/" data-i18n="modeClassic">Classic</a><a data-mode-link="feast" href="/crumbwar/feast/" data-i18n="modeFeast">Feast</a><a data-mode-link="rush" href="/crumbwar/rush/" data-i18n="modeRush">Rush</a><a data-mode-link="haul" href="/crumbwar/haul/" data-i18n="modeHaul">Haul</a></nav><button id="language" class="language" type="button" hidden aria-label="Switch to Turkish" data-i18n-aria="language"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.5" ry="8"/><path d="M2 10h16"/></svg><span data-i18n="languageCode" aria-hidden="true">Türkçe</span></button></div>
+  <p data-i18n="startFeast">Eat crumbs, then hunt smaller ants.</p>
+  <details><summary data-i18n="howTo">How to play</summary>
   <p data-i18n="aboutFeast">Food grows you while below size 22. Hunt smaller ants to keep growing; keep away from bigger ones. Sprint after a fleeing bot: it runs briefly, then tires. Eaten? You keep at least 60% of your size and are back in 2 seconds. Grass is safe. Rise from Egg to Queen in four-minute rounds.</p>
   <p class="small" data-i18n-rich="controlsFeast"><b>+</b> you can eat it. <b>!</b> it can eat you. <b>=</b> too close in size. <b>◇</b> safe. Drag to steer on a phone, or point with the mouse. Hold Sprint, Space or the mouse button to run; it costs a little size. Ants marked <b>bot</b> grow more slowly. New and returning people get a size floor near the field’s middle.</p>
+  </details>
   <p id="status" class="small"></p>
   <button id="play" type="button" data-i18n="play">Play</button>
   <div id="lab"></div>

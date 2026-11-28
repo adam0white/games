@@ -51,7 +51,7 @@ test('every key the page and its three cards ask for is in the English table, an
   add(/data-i18n(?:-aria|-rich)?="(\w+)"/g, html);
   for (const m of ['Classic', 'Feast', 'Rush']) used.add('mode' + m).add('clock' + m); // t('mode' + MODE_KEY)
   for (const k of used) if (/^[a-z]+[A-Z]?\w*$/.test(k) && !['classic', 'feast', 'rush', 'good', 'event', 'round', 'idle', 'left', 'points', 'ring', 'burst', 'mouse', 'tier', 'death', 'stick'].includes(k)) assert.ok(Object.hasOwn(tables.en, k), `the page asks for "${k}"`);
-  for (const k of ['youAte', 'eatenBy', 'promotedQueen', 'nextRound', 'netOne', 'crowdSomeOther', 'arrowFood', 'away', 'disconnected']) assert.ok(used.has(k), `the scan finds ${k}`);
+  for (const k of ['youAte', 'eatenBy', 'promotedQueen', 'nextRound', 'netOne', 'colonyPlace', 'arrowFood', 'away', 'disconnected']) assert.ok(used.has(k), `the scan finds ${k}`);
   // The other way: a key nothing asks for is dead, or a typo on one side.
   for (const k of Object.keys(tables.en)) assert.ok(used.has(k), `"${k}" is in the table but the page never asks for it`);
 });

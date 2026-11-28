@@ -407,10 +407,11 @@ const smallSeed = {
 const smallState = page => page.evaluate(() => window.smallState());
 async function smallGo(page, until, base, query = `?lang=en&day=${DAY}`) { await page.goto(`${base}/small/${query}`); await until(page, () => window.smallState, 'home script'); }
 export const pageRuns = {
-  // The experiments page (/experiments/) and the all-games page (/all/) that links to it: every card on both leads to a page
+  // The experiments page (/experiments/) and the all-games page (the site root) that links to it: every card on both leads to a page
   // that answers, a card opened from the experiments page is marked and counted, and the filter hides it.
   async experiments(page, { base, until }) {
     await page.goto(`${base}/all/`); await page.waitForSelector('#main a.card');
+    assert.equal(new URL(page.url()).pathname, '/', 'the old /all/ address lands on the root');
     const lab = await page.$$eval('a.card', cards => cards.map(a => a.getAttribute('href')));
     for (const href of ['/exile/', '/cinderhill/', '/small/', '/experiments/', 'https://human.adamwhite.work/games/']) assert.ok(lab.includes(href), `the lab page links to ${href}`);
     assert.equal(lab.some(href => /^\/(murmur|stairwell|alibi)\//.test(href)), false, 'story games and experiments are one card each on the lab page');

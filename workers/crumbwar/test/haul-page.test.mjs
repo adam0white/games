@@ -1,0 +1,794 @@
+// Exercise the real page, transport and kit recorder; the receiver only keeps
+// decompressed records in memory. No network, browser, or replacement recorder.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { gunzipSync } from "node:zlib";
+import { createHaul } from "../public/crumbwar/haul/sim.js";
+import { packFrame } from "../public/crumbwar/haul/wire.js";
+
+function storage(initial = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+  };
+}
+async function page(t, { off = false, late = false } = {}) {
+  let releaseKit, animationFrame;
+  const fills = [], faces = [], labels = [], labelPositions = [], ants = [];
+  let lastRect;
+  const drawing = new Proxy({
+    translate(x, y) { this.origin = { x, y }; },
+    rotate(angle) { this.heading = angle; },
+    ellipse(x, y, rx) {
+      // The abdomen ellipse spans 0.98 body units. Abdomen tip to head spans 1.78.
+      if (this.fillStyle === "#473329") ants.push({ ...this.origin, angle: this.heading, length: rx / .49 * 1.78 });
+    },
+    roundRect(x, y, w, h) { lastRect = { x, y, w, h }; },
+    fillText(label, x, y) { labels.push(String(label)); labelPositions.push({ label, x, y }); },
+    fill() {
+      fills.push(this.fillStyle);
+      if (this.fillStyle === "#e4b970") faces.push({ ...lastRect, origin: { ...this.origin } });
+    },
+    measureText(label) { return { width: String(label).length * 7 }; },
+  }, { get: (target, key) => target[key] ?? (() => {}) });
+  const gate = new Promise((resolve) => {
+    releaseKit = resolve;
+  });
+  const win = new EventTarget(),
+    doc = new EventTarget(),
+    elements = new Map(),
+    received = [],
+    sockets = [];
+  class Element extends EventTarget {
+    constructor(tag = "div") {
+      super();
+      this.tagName = tag.toUpperCase();
+      this.nodeType = 1;
+      this.children = [];
+      this.dataset = {};
+      this.style = {};
+      this.classList = { add() {}, remove() {}, toggle() {} };
+      this.textContent = "";
+      this.hidden = false;
+      this.parentElement = null;
+    }
+    get isConnected() {
+      return this === doc.body || this.parentElement?.isConnected === true;
+    }
+    remove() {
+      if (this.parentElement) {
+        const siblings = this.parentElement.children;
+        siblings.splice(siblings.indexOf(this), 1);
+        this.parentElement = null;
+      }
+    }
+    replaceWith(next) {
+      next.remove();
+      const parent = this.parentElement;
+      parent.children[parent.children.indexOf(this)] = next;
+      next.parentElement = parent;
+      this.parentElement = null;
+    }
+    append(...children) {
+      for (const c of children) {
+        if (typeof c === "string") {
+          const text = {
+            nodeType: 3,
+            textContent: c,
+            replaceWith: (e) => {
+              this.children[this.children.indexOf(text)] = e;
+            },
+          };
+          this.children.push(text);
+        } else {
+          c.remove();
+          c.parentElement = this;
+          this.children.push(c);
+        }
+      }
+    }
+    replaceChildren(...children) {
+      this.children = [];
+      this.append(...children);
+    }
+    get lastChild() {
+      return this.children.at(-1);
+    }
+    setAttribute(k, v) {
+      this[k] = String(v);
+    }
+    getAttribute(k) {
+      return this[k] ?? null;
+    }
+    getBoundingClientRect() {
+      if (this.id === "field") return { top: 0, bottom: 216, height: 216, width: 366 };
+      return { top: 0, bottom: 100, height: 100, width: 300 };
+    }
+    scrollIntoView() {}
+    click() {
+      if (!this.disabled) {
+        this.onclick?.(new Event("click"));
+        this.dispatchEvent(new Event("click"));
+      }
+    }
+    getContext() {
+      return drawing;
+    }
+    querySelector(selector) {
+      if (selector === ".card") return card;
+      if (selector === ".eyebrow") return eyebrow;
+      if (selector === "b") return (this.bold ??= new Element("b"));
+      const walk = (e, fn) => {
+        for (const child of e.children ?? []) {
+          if (fn(child)) return child;
+          const found = walk(child, fn);
+          if (found) return found;
+        }
+        return null;
+      };
+      if (selector === ".lab-notice")
+        return walk(this, (e) => e.className === "lab-notice");
+      if (selector === ".lab-notice span") {
+        const p = this.querySelector(".lab-notice");
+        return p && walk(p, (e) => e.tagName === "SPAN");
+      }
+      if (selector === ".lab-notice a") {
+        const p = this.querySelector(".lab-notice");
+        return p && walk(p, (e) => e.tagName === "A");
+      }
+      if (selector === "label span") {
+        const label = walk(this, (e) => e.tagName === "LABEL");
+        return label && walk(label, (e) => e.tagName === "SPAN");
+      }
+      if (selector === "a") return walk(this, (e) => e.tagName === "A");
+      return null;
+    }
+    querySelectorAll(selector) {
+      return selector === "a" ? links : [];
+    }
+  }
+  doc.getElementById = (id) => {
+    if (!elements.has(id)) {
+      const e = new Element();
+      e.id = id;
+      elements.set(id, e);
+      doc.body?.append(e);
+    }
+    return elements.get(id);
+  };
+  doc.createElement = (tag) => new Element(tag);
+  const card = new Element(),
+    eyebrow = new Element(),
+    brand = new Element(),
+    left = new Element(),
+    right = new Element(),
+    scoreboard = new Element();
+  const links = ["/crumbwar/", "/crumbwar/feast/", "/crumbwar/rush/"].map(
+    (path) => {
+      const a = new Element("a");
+      a.href = "https://play.example" + path;
+      return a;
+    },
+  );
+  doc.getElementById("play").disabled = true;
+  const buttons = [];
+  for (let crew = 0; crew < 2; crew++)
+    for (const job of ["haul", "sugar"]) {
+      const b = doc.getElementById(
+        `crew-${crew}-${job === "haul" ? "pull" : "sugar"}`,
+      );
+      b.dataset.crew = String(crew);
+      b.dataset.order = job;
+      buttons.push(b);
+    }
+  doc.querySelector = (selector) =>
+    ({
+      ".brand b": brand,
+      ".arena-label.left": left,
+      ".arena-label.right": right,
+      ".scoreboard": scoreboard,
+    })[selector] ?? null;
+  doc.querySelectorAll = (selector) =>
+    selector === "[data-order]"
+      ? buttons
+      : selector === 'a[href^="/crumbwar/"]'
+        ? links
+        : [];
+  doc.documentElement = {};
+  doc.body = new Element("body");
+  doc.body.append(...elements.values());
+  doc.visibilityState = "visible";
+  doc.hidden = false;
+  const url = new URL("https://play.example/crumbwar/haul/");
+  class Socket {
+    static OPEN = 1;
+    readyState = 1;
+    sent = [];
+    constructor() {
+      sockets.push(this);
+    }
+    send(data) {
+      this.sent.push(data);
+    }
+    close() {
+      this.readyState = 3;
+    }
+    receive(data) {
+      this.onmessage({
+        data: typeof data === "string" ? data : JSON.stringify(data),
+      });
+    }
+  }
+  const originals = new Map();
+  const timers = new Set(), schedule = globalThis.setTimeout;
+  const globals = {
+    setTimeout(fn, delay, ...args) {
+      const timer = schedule(fn, delay, ...args);
+      timers.add(timer);
+      return timer;
+    },
+    __haulKitGate: gate,
+    window: win,
+    document: doc,
+    location: url,
+    navigator: { language: "en", languages: ["en"], maxTouchPoints: 1 },
+    history: { replaceState() {} },
+    localStorage: storage(off ? { "hf-lab-recording-off": "1" } : {}),
+    sessionStorage: storage(),
+    innerWidth: 320,
+    innerHeight: 568,
+    devicePixelRatio: 1,
+    WebSocket: Socket,
+    addEventListener: win.addEventListener.bind(win),
+    matchMedia: () => ({ matches: false }),
+    requestAnimationFrame: callback => { if (callback.name === "draw") animationFrame = callback; return 1; },
+    setInterval: () => 1,
+    clearInterval: () => {},
+    fetch: async (_url, opts) => {
+      received.push(JSON.parse(gunzipSync(Buffer.from(opts.body)).toString()));
+      return { status: 200 };
+    },
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    originals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      writable: true,
+      value,
+    });
+  }
+  const hooks = registerHooks({
+    resolve(spec, context, next) {
+      if (spec === "/kit/lab.js" && late) {
+        const path = new URL("../../../experiments/kit/lab.js", import.meta.url)
+          .href;
+        const source = `await globalThis.__haulKitGate; export { lab } from ${JSON.stringify(path)}; // ${t.name}`;
+        return {
+          shortCircuit: true,
+          url: "data:text/javascript," + encodeURIComponent(source),
+        };
+      }
+      if (spec.startsWith("/kit/"))
+        return next(
+          new URL("../../../experiments/kit/" + spec.slice(5), import.meta.url)
+            .href,
+          context,
+        );
+      return next(spec, context);
+    },
+  });
+  t.after(async () => {
+    // Each real kit POST is enqueued before asynchronous gzip. Finish those
+    // requests while this page still owns fetch, storage and the receiver.
+    for (let i = 0; i < 100 && localStorage.getItem("hf-lab-kit-queue"); i++)
+      await new Promise(resolve => schedule(resolve, 5));
+    const pendingUploads = localStorage.getItem("hf-lab-kit-queue");
+    for (const timer of timers) clearTimeout(timer);
+    hooks.deregister();
+    for (const [key, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+    assert.equal(pendingUploads, null);
+  });
+  await import(
+    "../public/crumbwar/haul/haul.js?test=" + encodeURIComponent(t.name)
+  );
+  if (!late)
+    for (let i = 0; i < 50 && doc.getElementById("play").disabled; i++)
+      await new Promise((resolve) => setImmediate(resolve));
+  return {
+    doc,
+    win,
+    sockets,
+    received,
+    releaseKit,
+    paintedFaces: faces,
+    paintedLabels: labels,
+    paintedAnts: ants,
+    paintedLabelPositions: labelPositions,
+    paint(time) {
+      fills.length = faces.length = labels.length = labelPositions.length = ants.length = 0;
+      animationFrame(time);
+      return [...fills];
+    },
+    click: (id) => doc.getElementById(id).click(),
+  };
+}
+async function flush(received, count) {
+  for (
+    let i = 0;
+    i < 100 &&
+    received.filter((r) => r.kind === "run" && r.data.final).length < count;
+    i++
+  )
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  return received.filter((r) => r.kind === "run" && r.data.final);
+}
+function frame(ws, s, round, events = []) {
+  ws.receive(packFrame(s, round, [true, true], events));
+}
+
+test("real recorder records the visible notice, player and rival events, result and next rematch", async (t) => {
+  const p = await page(t);
+  assert.ok(p.doc.getElementById("lab").querySelector(".lab-notice"));
+  assert.equal(p.doc.getElementById("play").disabled, false);
+  p.click("play");
+  const ws = p.sockets[0];
+  assert.ok(ws);
+  ws.receive({ kind: "welcome", room: "room", token: "private", seat: 0 });
+  const s = createHaul(1);
+  frame(ws, s, 1);
+  const events = [
+    { type: "order", tick: 1, seat: 0, crew: 0, job: "haul" },
+    { type: "order", tick: 2, seat: 1, crew: 1, job: "sugar" },
+    { type: "grip", tick: 3, seat: 0, crew: 0, attached: true },
+    { type: "bank", tick: 4, seat: 1, crew: 1, kind: "sugar", value: 1 },
+  ];
+  s.tick = 5;
+  s.banks = [0, 1];
+  frame(ws, s, 1, events);
+  s.tick = 900;
+  s.result = { winner: 1 };
+  frame(ws, s, 1, [{ type: "horn", tick: 900, winner: 1, banks: [0, 1] }]);
+  let runs = await flush(p.received, 1);
+  assert.equal(runs.length, 1);
+  const first = runs[0];
+  assert.equal(first.game, "crumbwar");
+  assert.equal(first.data.outcome, "lost");
+  assert.equal(first.data.start.mode, "haul");
+  const gameEvents = first.data.events;
+  assert.deepEqual(
+    gameEvents.filter((e) => e.type === "order").map((e) => e.data.seat),
+    [0, 1],
+  );
+  assert.ok(gameEvents.some((e) => e.type === "grip" && e.data.seat === 0));
+  assert.ok(gameEvents.some((e) => e.type === "bank" && e.data.seat === 1));
+  assert.ok(gameEvents.some((e) => e.type === "horn" && e.data.winner === 1));
+  await new Promise(resolve => setTimeout(resolve, 820));
+  p.click("rematch");
+  assert.ok(ws.sent.some((s) => s === '[1,"again"]'));
+  const next = createHaul(2, { round: 2 });
+  frame(ws, next, 2);
+  assert.equal(p.doc.getElementById("timer").textContent, "0:41");
+  next.tick = next.difficulty.roundTicks;
+  next.result = { winner: 0 };
+  frame(ws, next, 2, [{ type: "horn", tick: next.tick, winner: 0, banks: [0, 0] }]);
+  runs = await flush(p.received, 2);
+  assert.equal(runs.length, 2);
+  assert.equal(runs[1].data.outcome, "won");
+  assert.equal(runs[1].data.start.round, 2);
+  assert.ok(runs[1].data.events.some((e) => e.type === "rematch"));
+});
+
+test("kit opt-out prevents posting the completed run", async (t) => {
+  const p = await page(t, { off: true });
+  p.click("play");
+  const ws = p.sockets[0];
+  ws.receive({ kind: "welcome", room: "room", token: "private", seat: 0 });
+  const s = createHaul(1);
+  frame(ws, s, 1);
+  s.tick = 900;
+  s.result = { winner: null };
+  frame(ws, s, 1, [{ type: "horn", tick: 900, winner: null }]);
+  const runs = await flush(p.received, 1);
+  assert.equal(runs.length, 0);
+});
+
+test("delayed kit allows unrecorded play after fallback and never arms the visit", async (t) => {
+  const p = await page(t, { late: true });
+  p.click("play");
+  assert.equal(p.sockets.length, 0);
+  assert.equal(p.received.length, 0);
+  await new Promise((resolve) => setTimeout(resolve, 1250));
+  p.click("play");
+  assert.equal(p.sockets.length, 1, "fallback opens an unrecorded match");
+  const ws = p.sockets[0];
+  ws.receive({ kind: "welcome", room: "room", token: "private", seat: 0 });
+  const s = createHaul(1);
+  frame(ws, s, 1);
+  p.releaseKit();
+  for (
+    let i = 0;
+    i < 100 && !p.doc.getElementById("lab").querySelector(".lab-notice");
+    i++
+  )
+    await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(p.doc.getElementById("lab").querySelector(".lab-notice"));
+  s.tick = 900;
+  s.result = { winner: 0 };
+  frame(ws, s, 1, [{ type: "horn", tick: 900, winner: 0 }]);
+  assert.equal((await flush(p.received, 1)).length, 0);
+});
+
+test("a replacement table starts a fresh visit even when the round number matches", async t => {
+  const p = await page(t);
+  p.click("play");
+  const first = p.sockets[0];
+  first.receive({ kind: "welcome", room: "one", token: "private-one", seat: 1 });
+  const old = createHaul(1);
+  frame(first, old, 1);
+  old.banks[1] = 3;
+  old.tick = 110;
+  frame(first, old, 1);
+  first.onclose({ code: 1006 });
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const other = p.sockets[1];
+  other.receive({ kind: "welcome", room: "two", token: "private-two", seat: 0 });
+  p.click("crew-0-pull");
+  p.click("rematch");
+  assert.deepEqual(other.sent, [], "no stale order can precede the new table's first frame");
+  const next = createHaul(5);
+  frame(other, next, 1);
+  next.result = { winner: 0 };
+  frame(other, next, 1);
+  const runs = await flush(p.received, 2);
+  assert.deepEqual(runs.map(r => r.data.outcome), ["lost-connection", "won"]);
+  assert.deepEqual(runs.map(r => r.data.start.colony), [1, 0]);
+  assert.ok(runs.every(r => !r.data.events.some(e => e.type === "resync")));
+});
+
+function enter(p, ws, seat = 0) {
+  ws.receive({ kind: "welcome", room: "table", token: "token", seat });
+  const s = createHaul(17);
+  frame(ws, s, 1);
+  return s;
+}
+function horn(ws, s) {
+  s.tick = s.difficulty.roundTicks;
+  s.result = { winner: 0 };
+  frame(ws, s, 1);
+}
+function key(p, code) {
+  p.win.dispatchEvent(Object.assign(new Event("keydown"), { code }));
+}
+
+test("an armed reconnect excludes input made during an unarmed visit", async t => {
+  const p = await page(t, { late: true });
+  await new Promise(resolve => setTimeout(resolve, 1250));
+  p.click("play");
+  const ws = p.sockets[0];
+  enter(p, ws);
+  p.releaseKit();
+  while (!p.doc.getElementById("lab").querySelector(".lab-notice")) await new Promise(resolve => setImmediate(resolve));
+  key(p, "KeyU");
+  ws.onclose({ code: 4003 });
+  p.click("play");
+  const next = p.sockets[1], s = enter(p, next);
+  key(p, "KeyR");
+  horn(next, s);
+  const [run] = await flush(p.received, 1);
+  assert.deepEqual(run.data.trace.filter(entry => entry[1] === "k").map(entry => entry[2]), ["KeyR"]);
+});
+
+test("a setting selected above a clipped notice is saved without a linked event or trace", async t => {
+  const p = await page(t);
+  const notice = p.doc.getElementById("lab").querySelector(".lab-notice");
+  notice.getBoundingClientRect = () => ({ top: 140, bottom: 200, height: 60 });
+  const row = p.doc.getElementById("settings").children.find(el => el.dataset.setting === "grooves");
+  row.children.find(el => el.dataset?.value === "off").click();
+  key(p, "KeyB");
+  assert.equal(localStorage.getItem("crumbwar-haul:set:grooves"), "off");
+  notice.getBoundingClientRect = () => ({ top: 20, bottom: 80, height: 60 });
+  p.click("play");
+  const ws = p.sockets[0], s = enter(p, ws);
+  horn(ws, s);
+  const [run] = await flush(p.received, 1);
+  assert.equal(run.data.start.grooves, "off");
+  assert.deepEqual(p.received.filter(r => r.data.outcome === "between-runs"), []);
+  assert.ok(!run.data.trace.some(entry => entry[2] === "KeyB"));
+});
+
+test("visibility cannot reopen an abandoned table after terminal disconnect", async t => {
+  const p = await page(t);
+  p.click("play");
+  const ws = p.sockets[0], old = enter(p, ws, 1);
+  old.tick = 77;
+  frame(ws, old, 1);
+  ws.onclose({ code: 4003 });
+  p.doc.hidden = true;
+  p.doc.dispatchEvent(new Event("visibilitychange"));
+  p.doc.hidden = false;
+  p.doc.dispatchEvent(new Event("visibilitychange"));
+  p.click("play");
+  const next = p.sockets[1], s = enter(p, next, 0);
+  horn(next, s);
+  const runs = await flush(p.received, 2);
+  assert.deepEqual(runs.map(r => [r.data.start.colony, r.data.start.tick, r.data.outcome]), [[1, 0, "lost-connection"], [0, 0, "won"]]);
+});
+
+test("turning recording on mid-match uses the next admitted frame as its opening", async t => {
+  const p = await page(t, { off: true });
+  p.click("play");
+  const ws = p.sockets[0], s = enter(p, ws);
+  s.tick = 120;
+  s.banks = [3, 1];
+  localStorage.removeItem("hf-lab-recording-off");
+  p.win.dispatchEvent(new Event("storage"));
+  frame(ws, s, 1);
+  horn(ws, s);
+  const [run] = await flush(p.received, 1);
+  assert.equal(run.data.start.tick, 120);
+  assert.deepEqual(run.data.start.banks, [3, 1]);
+});
+
+test("Rematch waits for the result guard, a resumed frame and the server's vote acknowledgement", async t => {
+  const p = await page(t);
+  p.click("play");
+  const ws = p.sockets[0], s = enter(p, ws);
+  horn(ws, s);
+  p.click("rematch");
+  assert.deepEqual(ws.sent, [], "an order-area tap at the horn may not vote");
+  await new Promise(resolve => setTimeout(resolve, 500));
+  frame(ws, s, 1);
+  await new Promise(resolve => setTimeout(resolve, 320));
+  ws.onclose({ code: 1006 });
+  p.click("rematch");
+  assert.equal(p.doc.getElementById("rematch-status").textContent, "");
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const next = p.sockets[1];
+  next.receive({ kind: "welcome", room: "table", token: "token", seat: 0 });
+  assert.equal(p.doc.getElementById("rematch").disabled, true);
+  frame(next, s, 1);
+  p.click("rematch");
+  assert.deepEqual(next.sent, ['[1,"again"]']);
+  assert.equal(p.doc.getElementById("rematch-status").textContent, "");
+  next.receive({ kind: "waiting" });
+  assert.match(p.doc.getElementById("rematch-status").textContent, /Waiting/i);
+  frame(next, createHaul(17, { round: 2 }), 2);
+  assert.equal(p.doc.getElementById("rematch-status").textContent, "");
+  assert.equal(p.doc.getElementById("status").textContent, "MATCH LIVE");
+});
+
+test("a vote clicked while reconnecting never shows a waiting acknowledgement", async t => {
+  const p = await page(t);
+  p.click("play");
+  const ws = p.sockets[0], s = enter(p, ws);
+  horn(ws, s);
+  ws.onclose({ code: 1006 });
+  p.click("rematch");
+  assert.equal(p.doc.getElementById("rematch-status").textContent, "");
+  await new Promise(resolve => setTimeout(resolve, 300));
+  p.sockets[1].onclose({ code: 4003 });
+});
+
+test("an unbanked cracker disappears from the table on the horn frame", async t => {
+  const p = await page(t);
+  p.click("play");
+  const ws = p.sockets[0];
+  ws.receive({ kind: "welcome", room: "one", token: "token", seat: 0 });
+  const s = createHaul(1);
+  frame(ws, s, 1);
+  assert.ok(p.paint(0).includes("#e4b970"), "the live cracker face is painted");
+  s.tick = s.difficulty.roundTicks;
+  s.result = { winner: null };
+  frame(ws, s, 1);
+  assert.ok(!p.paint(50).includes("#e4b970"), "the expired cracker face is gone");
+});
+
+test("a queued cross-tab opt-out discards the old run even after the switch is on again", async t => {
+  const p = await page(t);
+  p.click("play");
+  const ws = p.sockets[0], s = enter(p, ws);
+  key(p, "KeyA");
+  localStorage.setItem("hf-lab-recording-off", "1");
+  key(p, "KeyB");
+  // Both changes can reach localStorage before this tab handles its first storage event.
+  localStorage.removeItem("hf-lab-recording-off");
+  for (const newValue of ["1", null]) {
+    p.win.dispatchEvent(Object.assign(new Event("storage"), { key: "hf-lab-recording-off", newValue }));
+  }
+  s.tick = 210;
+  frame(ws, s, 1);
+  key(p, "KeyC");
+  horn(ws, s);
+  const [run] = await flush(p.received, 1);
+  assert.equal(run.data.start.tick, 210);
+  assert.deepEqual(run.data.trace.filter(entry => entry[1] === "k").map(entry => entry[2]), ["KeyC"]);
+});
+
+test("a tab returning from hidden waits for a fresh frame even if recording turned on while hidden", async t => {
+  const p = await page(t, { off: true });
+  p.click("play");
+  const ws = p.sockets[0], s = enter(p, ws);
+  p.doc.hidden = true;
+  p.doc.visibilityState = "hidden";
+  p.doc.dispatchEvent(new Event("visibilitychange"));
+  localStorage.removeItem("hf-lab-recording-off");
+  p.win.dispatchEvent(new Event("storage"));
+  s.tick = 45;
+  frame(ws, s, 1);
+  p.doc.hidden = false;
+  p.doc.visibilityState = "visible";
+  p.doc.dispatchEvent(new Event("visibilitychange"));
+  s.tick = 52;
+  frame(ws, s, 1);
+  horn(ws, s);
+  const [run] = await flush(p.received, 1);
+  assert.equal(run.data.start.tick, 52);
+});
+
+test("preview, orders, tug and result keep the same ant scale and track the food", async t => {
+  const p = await page(t);
+  const field = p.doc.getElementById("field");
+  field.getBoundingClientRect = () => ({ width: 294, height: 190 });
+  p.paint(0);
+  const size = p.paintedFaces[0].w;
+  assert.ok(size >= 294 * .45, "preview uses the tug close-up");
+  assert.equal(p.paintedAnts.length, 40);
+  const assertAntSize = () => assert.ok(p.paintedAnts.every(a => a.length >= 16));
+  assertAntSize();
+  p.click("play");
+  const ws = p.sockets[0];
+  ws.receive({ kind: "welcome", room: "one", token: "token", seat: 1 });
+  const s = createHaul(1);
+  s.tick = 240;
+  frame(ws, s, 1);
+  p.paint(50);
+  assert.equal(p.paintedFaces[0].w, size);
+  assert.deepEqual(p.paintedLabels.filter(l => l.includes("Nest")), ["Nest 20 ›", "‹ Nest 20"]);
+  assert.equal(p.paintedAnts.length, 42, "two off-screen colonies each have a visible ant on their chip");
+  assert.ok(p.paintedLabels.some(l => l.includes("Sugar")));
+  assertAntSize();
+  s.grips = [1, 2];
+  for (const side of [0, 1]) {
+    Object.assign(s.crews[side][0], { job: "haul", phase: "grip", x: 0 });
+    Object.assign(s.crews[side][1], side ? {job: "haul", phase: "grip", x: 0} : { job: "sugar", phase: "out" });
+  }
+  frame(ws, s, 1);
+  for (let time = 100; time <= 500; time += 50) p.paint(time);
+  assert.equal(p.paintedFaces[0].w, size);
+  assert.deepEqual(p.paintedLabels.filter(l => /^\d+$/.test(l)), ["20", "10"], "left is local ant count even in seat 1");
+  assert.ok(new Set(p.paintedAnts.slice(20).map(a => a.angle.toFixed(2))).size > 12, "individual ants brace around the rim");
+  assertAntSize();
+  // Each attached jaw touches the rounded face. Its signed distance is zero at the rim.
+  const cw = size, ch = cw * .66, radius = ch * .09;
+  const grippers = [...p.paintedAnts.slice(0, 10), ...p.paintedAnts.slice(20, 40)];
+  for (const ant of grippers) {
+    const nose = ant.length / 1.78 * .94;
+    const dx = Math.abs(ant.x + nose * Math.cos(ant.angle) - 147) - (cw / 2 - radius);
+    const dy = Math.abs(ant.y + nose * Math.sin(ant.angle) - (190 * .47 - ch * .07)) - (ch * .43 - radius);
+    const distance = Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - radius;
+    assert.ok(Math.abs(distance) < .1);
+  }
+  s.cracker.owner = 0;
+  s.cracker.x = -1;
+  s.deliveries[0].cracker = 1;
+  s.banks = [12, 1];
+  s.result = { winner: 0 };
+  s.tick = s.difficulty.roundTicks;
+  s.decisive = { seat: 0, tick: 5, crew: 1, kind: "sugar", value: 1 };
+  frame(ws, s, 1);
+  p.paint(550);
+  assert.ok(p.paintedFaces[0].w >= size * .7, "the banked cracker retains its toasted face at the nest");
+  assert.equal(p.paintedFaces[0].origin.x, 147, "camera centers the winning nest");
+  const sugarChips = p.paintedLabelPositions.filter(l => l.label.includes("Sugar"));
+  assert.equal(sugarChips.length, 2);
+  assert.ok(Math.abs(sugarChips[1].y - sugarChips[0].y) >= 21, "two targets at the same edge keep separate chips");
+  assertAntSize();
+  assert.equal(p.doc.getElementById("status").textContent, "FINAL");
+  assert.match(p.doc.getElementById("end-detail").textContent, /Rival banked the cracker for 12/);
+});
+
+test("cloth defaults off, locks with the vote, and reports preference and the actual series separately", async t => {
+  const p = await page(t);
+  const rows = p.doc.getElementById("settings").children;
+  const cloth = rows.find(row => row.dataset.setting === "cloth");
+  assert.ok(cloth, "the kit panel offers the best-of-five preference");
+  assert.equal(cloth.children.find(b => b.dataset?.value === "off").getAttribute("aria-pressed"), "true");
+  p.click("play");
+  const ws = p.sockets[0], s = enter(p, ws);
+  horn(ws, s);
+  p.click("cloth-vote");
+  assert.equal(localStorage.getItem("crumbwar-haul:set:cloth"), null, "the 800ms result guard covers settings");
+  await new Promise(resolve => setTimeout(resolve, 820));
+  p.click("cloth-vote");
+  assert.equal(localStorage.getItem("crumbwar-haul:set:cloth"), "on");
+  p.click("rematch");
+  assert.deepEqual(ws.sent, ['[1,"again",1]']);
+  p.click("cloth-vote");
+  assert.equal(localStorage.getItem("crumbwar-haul:set:cloth"), "on", "a sent vote locks the preference");
+  const next = createHaul(2, { round: 2 });
+  next.series = { game: 2, wins: [0,1], draws: 0, groove: [-0.2,0.8], finished: false };
+  frame(ws, next, 2);
+  next.tick = next.difficulty.roundTicks;
+  next.result = { winner: 0 };
+  frame(ws, next, 2);
+  const runs = await flush(p.received, 2);
+  assert.deepEqual(runs.map(r => [r.data.start.cloth, r.data.start.clothActive]), [["off",false], ["on",true]]);
+  assert.equal(runs[1].data.start.seriesGame, 2);
+  assert.deepEqual(runs[1].data.start.seriesWins, [0,1]);
+  assert.equal(runs[1].data.start.seriesDraws, 0);
+  const changes = p.received.flatMap(r => r.data.events || []).filter(e => e.type === "setting");
+  assert.deepEqual(changes.map(e => e.data), [{ name: "cloth", from: "off", to: "on", def: "off" }]);
+});
+
+for (const off of [true, false]) test(`a result with ${off ? "recording off" : "a clipped notice"} can vote for cloth without posting`, async t => {
+  const p = await page(t, { off });
+  const notice = p.doc.getElementById("lab").querySelector(".lab-notice");
+  if (!off) notice.getBoundingClientRect = () => ({ top: 120, bottom: 160, height: 40 });
+  p.click("play");
+  const ws = p.sockets[0], s = enter(p, ws);
+  horn(ws, s);
+  await new Promise(resolve => setTimeout(resolve, 820));
+  p.click("cloth-vote");
+  p.click("rematch");
+  assert.deepEqual(ws.sent, ['[1,"again",1]']);
+  await flush(p.received, 1);
+  assert.deepEqual(p.received, []);
+});
+
+test("Rematch sends the cloth choice displayed for this result after another tab changes its preference", async t => {
+  const p = await page(t);
+  p.click("play");
+  const ws = p.sockets[0], s = enter(p, ws);
+  horn(ws, s);
+  await new Promise(resolve => setTimeout(resolve, 820));
+  const vote = p.doc.getElementById("cloth-vote");
+  assert.equal(vote.getAttribute("aria-pressed"), "false");
+  localStorage.setItem("crumbwar-haul:set:cloth", "on");
+  p.win.dispatchEvent(Object.assign(new Event("storage"), { key: "crumbwar-haul:set:cloth", newValue: "on" }));
+  p.click("rematch");
+  assert.deepEqual(ws.sent, ['[1,"again"]']);
+  assert.equal(vote.getAttribute("aria-pressed"), "false");
+});
+
+for (const lost of [false, true]) test(
+  `cross-tab opt-out discards the buffered cloth click ${lost ? "in the lobby after losing the seat" : "between results"}`, async t => {
+  const p = await page(t);
+  p.click("play");
+  const ws = p.sockets[0], s = enter(p, ws);
+  horn(ws, s);
+  await flush(p.received, 1);
+  await new Promise(resolve => setTimeout(resolve, 820));
+  const button = p.doc.getElementById("cloth-vote");
+  button.closest = () => button;
+  const click = new Event("click");
+  Object.defineProperty(click, "target", { value: button });
+  p.win.dispatchEvent(click);
+  p.click("cloth-vote");
+  if (lost) ws.onclose({ code: 4003 });
+  localStorage.setItem("hf-lab-recording-off", "1");
+  p.win.dispatchEvent(Object.assign(new Event("storage"), { key: "hf-lab-recording-off", newValue: "1" }));
+  localStorage.removeItem("hf-lab-recording-off");
+  p.win.dispatchEvent(Object.assign(new Event("storage"), { key: "hf-lab-recording-off", newValue: null }));
+  let socket = ws;
+  if (lost) {
+    p.click("play");
+    socket = p.sockets[1];
+    socket.receive({ kind: "welcome", room: "new", token: "new", seat: 0 });
+  } else p.click("rematch");
+  const next = createHaul(2, { round: 2 });
+  frame(socket, next, 2);
+  key(p, "KeyC");
+  next.tick = next.difficulty.roundTicks;
+  next.result = { winner: null };
+  frame(socket, next, 2);
+  const runs = await flush(p.received, 2);
+  assert.equal(runs.length, 2);
+  assert.ok(runs[1].data.trace.some(entry => entry[2] === "KeyC"));
+  assert.ok(!runs[1].data.trace.some(entry => entry.includes("cloth-vote")));
+});

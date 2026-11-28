@@ -19,8 +19,8 @@ export function assign(rooms, prefix, cap, exclude, now, proto, reservation) {
       continue;
     }
     const load = r.people + r.pending.length;
-    // Reserve space for reconnects. Prefer the room with the most people playing or joining.
-    if (load + (r.heldSeats ?? 0) < cap && load > bestLoad && !exclude.includes(name) && (proto === undefined || (r.proto ?? LEGACY_PROTO) === proto)) { best = name; bestLoad = load; }
+    // Held seats consume capacity. Pack new players with the most people playing or joining.
+    if (!r.sealed && load + (r.heldSeats ?? 0) < cap && load > bestLoad && !exclude.includes(name) && (proto === undefined || (r.proto ?? LEGACY_PROTO) === proto)) { best = name; bestLoad = load; }
   }
   if (!best) {
     let n = 0;
