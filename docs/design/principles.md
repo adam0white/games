@@ -211,7 +211,48 @@ passes test 1: the rule can be printed.
 
 ### 9. Feel: follow, forgive, answer every action
 
-FEEL_SECTION
+**Follow at any frame rate.** `follow(now, target, dt, rate)` is the exact step of "close the gap at `rate` a
+second". Adding a fixed share of the gap each frame is faster on a faster screen, so the same game would be easier
+on one phone than another (L5, L6). Against a steadily moving target the follower runs `1 / rate` seconds behind:
+`lagMs(rate)`. Stepped once a frame it runs a little less, `dt / (e^(rate * dt) - 1)`; at 60 frames a second a
+30 ms setting reads as 22 ms. `spring` is the exact step of a spring that settles without overshoot (L7).
+
+**Forgive.** `forgive({ coyote, buffer })`: a press a little late or a little early still counts. One well-known
+platformer's published code allows 0.1 s after leaving a ledge, nudges the player 4 pixels round a corner, and makes
+the box that can be hurt smaller than the picture; its designer lists ten such helps and says the game "wants you
+to succeed" (L8, L9). Players do not see these. They pass test 1 easily: nobody objects on reading them.
+
+**Answer every action.** Sound and motion on every action (`fx.js`). One study found medium and high amounts of such
+feedback beat both none and extreme amounts (L10, second-hand). Shake comes from `shake(trauma)`, so small knocks
+barely move the screen (L11, from memory). Accessibility rules: no more than three flashes in any second (L12);
+shake can be turned off, and is off when the device asks for reduced motion (L13, L14).
+
+**Lag as a difficulty scalar: what the evidence says.** The owner liked a slight lag on Sky Kitchen's tray that does
+not read as broken, on the idea that visible imperfection pushes players to sharpen their timing (2026-11-28). The
+scan found:
+
+| Question | Finding |
+|---|---|
+| Can people see it? | When the object is under the finger, people can tell 11 ms of drag lag from none in a side-by-side test. When the object is shown away from the finger, 55 ms. For a tap, 69 ms (L1, checked twice) |
+| On a real device? | Added to a device's own 50 to 100 ms, 17 ms more was picked out 63 to 75% of the time and 33 ms more 85 to 94% (chance is 50%) (L1) |
+| Does it make the task harder? | Yes. Dragging to a target is measurably slower at 25 ms total lag than at 10 ms, and slower again at 50 ms; lag hurts most for small and far targets (L2, checked twice) |
+| What do people do about it? | They slow down, or move fast and wait for the object to catch up (L2) |
+| Does it train timing? | Nothing opened tests this. One study of reaching found added delay moves learning from automatic to deliberate (L3); that points against, weakly |
+| Does it read as broken? | Nothing opened measures this |
+
+So lag works as a difficulty scalar: 22 to 42 ms is inside the range that costs performance. The claim that it
+sharpens players is unsupported, neither shown nor refuted. And the range is not invisible: where the tray sits
+under the finger most players could tell 42 ms from none side by side, which is not the same as noticing it in play.
+What follows for a game that uses lag:
+
+- State it as a time (`rateForLag(ms)`), step it with `follow`, and give it a `hard` limit. Sky Kitchen already does
+  the first two.
+- Remember the device adds its own 50 to 125 ms (L2), which the game cannot see. The same setting feels worse on a
+  slow phone.
+- Give the lag a visible cause: weight, a tilt, a spring. Designers present lag as intended motion for this reason
+  (L2).
+- Whether Sky Kitchen's lag reads as broken, and whether players get sharper, are questions for a person's play and
+  the lab records, not for the literature.
 
 ## Claims that did not hold up
 
@@ -269,7 +310,7 @@ first.
 
 | Game | Difficulty today | What the gradient would change | First step |
 |---|---|---|---|
-| Sky Kitchen | On the gradient since 2026-11-28 | Chop slide, blender taps, patience and arrivals still step by rank | Move those; show the stepped lag correction below |
+| Sky Kitchen | On the gradient since 2026-11-28 | Chop slide, blender taps, patience and arrivals still step by rank | Move those. Its notes give tray lag as 22 to 42 ms; stepped once a frame at 60 a second that reads as about 15 to 34 ms (principle 9). Give the lag a visible cause |
 | Lantern | Endless pace is `1 + 0.05 * min(24, level - 1)`: equal steps, then nothing after level 25. The tower's pace grows by a fixed ratio per climb | Endless would harden most in the first levels and never stop | A setting, so both can be played and counted; Lantern is behind a first-session gate, so not before that |
 | Paper Boat | Daily speed-up is linear to a cap of 0.6 | Same shape change | Bots first |
 | Night Flock | Bridge narrows by one unit a level, to a cap of 20 | A width that nears a stated least width | Bots first |
@@ -383,4 +424,19 @@ Status: **twice** = opened by a research agent and checked again; **agent** = op
 
 ### Feel
 
-FEEL_SOURCES
+| | Source | Status |
+|---|---|---|
+| L1 | Deber, Jota, Forlines and Wigdor 2015, "How Much Faster is Fast Enough?" (CHI). https://www.tactuallabs.com/papers/howMuchFasterIsFastEnoughCHI15.pdf | twice |
+| L2 | Jota, Ng, Dietz and Wigdor 2013, "How Fast is Fast Enough?" (CHI). https://www.tactuallabs.com/papers/howFastIsFastEnoughCHI13.pdf | twice |
+| L3 | Hadjiosif et al. 2025, feedback delay and motor learning (Scientific Reports). https://pmc.ncbi.nlm.nih.gov/articles/PMC12062458 | agent; a different task |
+| L4 | Claypool and Claypool 2006, "Latency and Player Actions in Online Games" (report version). https://ftp.cs.wpi.edu/pub/techreports/pdf/06-13.pdf . Network delay: about 100 ms hurts first-person play, 500 ms third-person, 1000 ms strategy | agent |
+| L5 | Driscoll, "Frame Rate Independent Damping using Lerp". https://www.rorydriscoll.com/2016/03/07/frame-rate-independent-damping-using-lerp/ | agent; our test shows the frame-rate claim |
+| L6 | "Exponential smoothing". https://lisyarus.github.io/blog/posts/exponential-smoothing.html | agent |
+| L7 | Holden, "Spring-It-On: The Game Developer's Spring-Roll-Call". https://theorangeduck.com/page/spring-roll-call | agent; our test shows no overshoot |
+| L8 | "Celeste and Forgiveness". https://maddymakesgames.com/articles/celeste_and_forgiveness/index.html | agent |
+| L9 | That game's published player code. https://raw.githubusercontent.com/NoelFB/Celeste/master/Source/Player/Player.cs | agent |
+| L10 | Kao 2020, "The effects of juiciness in an action RPG", as reported in a survey. https://ar5iv.labs.arxiv.org/html/2011.09201 | agent, second-hand |
+| L11 | Shake as the square of trauma (a conference talk on cameras); "Juice it or lose it" (2012); "The art of screenshake" | memory |
+| L12 | WCAG 2.3.1, three flashes. https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html | agent |
+| L13 | Xbox Accessibility Guideline 117. https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/117 | agent |
+| L14 | `prefers-reduced-motion`. https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion | agent |
