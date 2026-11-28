@@ -32,7 +32,11 @@ export class HaulRoom {
 
   reset(cloth = false) {
     const previous = this.state;
-    const keepCloth = cloth && previous && !previous.series?.finished;
+    const roster = [null, null];
+    for (const c of this.clients.values()) roster[c.seat] = c.token;
+    const keepCloth = cloth && previous && !previous.series?.finished &&
+      roster.every((player, seat) => player === this.roster[seat]);
+    this.roster = roster;
     this.round++;
     this.state = createHaul(keepCloth ? previous.seed : seed(), {
       layout: keepCloth ? previous.layout : this.round % 2 ? 'short-haul' : 'short-sugar', round: this.round,
@@ -84,8 +88,7 @@ export class HaulRoom {
       this.clients.delete(previous.ws);
       previous.ws.close(4001, 'replaced');
     }
-    this.ghosts.delete(resume);
-    clearTimeout(this.expiry);
+    if (this.ghosts.delete(resume)) this.scheduleExpiry();
     if (!this.state) this.reset();
     // Deliver accumulated transitions to their observers before the new seat starts its record.
     if (this.events.length) this.broadcast();
@@ -98,6 +101,9 @@ export class HaulRoom {
     const c = { seat, ws, token: resume || token(), heard: now, refill: returning?.refill ?? now, tokens: returning?.tokens ?? 20,
       again: returning?.again ?? false, cloth: returning?.cloth ?? false, lagRetryUntil: returning?.lagRetryUntil ?? 0 };
     this.clients.set(ws, c);
+    // A human may join a bot seat during the opening. A replacement after
+    // permanent departure cannot inherit that human's result or cloth.
+    this.roster[seat] ??= c.token;
     host.stat.joins++;
     this.send(c, JSON.stringify({ kind: 'welcome', room: host.name, seat, token: c.token }));
     this.broadcast();
@@ -109,16 +115,32 @@ export class HaulRoom {
 
   expire() {
     const now = Date.now();
-    const openBefore = this.joinable();
+    const held = this.ghosts.size;
     for (const [key, g] of this.ghosts) {
-      if (g.until <= now || this.voteExpired(g, now)) this.ghosts.delete(key);
+      if (g.until <= now) this.ghosts.delete(key);
     }
     if (this.state && !this.clients.size && !this.ghosts.size) {
       this.state = null;
       this.round = 0;
-      clearTimeout(this.expiry);
       this.report();
-    } else if (this.clients.size && openBefore !== this.joinable()) this.host.report();
+    } else if (held !== this.ghosts.size) {
+      if (this.endDepartedSeries()) this.broadcast();
+      if (!this.maybeRematch()) this.host.report();
+    }
+    this.scheduleExpiry();
+  }
+
+  scheduleExpiry() {
+    clearTimeout(this.expiry);
+    let next = Infinity;
+    for (const g of this.ghosts.values()) next = Math.min(next, g.until);
+    this.expiry = Number.isFinite(next) ? setTimeout(() => this.expire(), Math.max(0, next - Date.now())) : null;
+  }
+
+  endDepartedSeries() {
+    if (!this.state?.series || this.state.result) return false;
+    delete this.state.series;
+    return true;
   }
 
   report() {
@@ -159,16 +181,19 @@ export class HaulRoom {
     const c = this.clients.get(ws);
     if (!c) return;
     this.clients.delete(ws);
-    if (reserveSeat && !this.voteExpired(c, Date.now())) this.ghosts.set(c.token, {
-      seat: c.seat, again: c.again, cloth: c.cloth, lagRetryUntil: c.lagRetryUntil,
-      tokens: c.tokens, refill: c.refill, until: Date.now() + RESUME_MS,
-    });
+    const now = Date.now();
+    if (reserveSeat && !this.voteExpired(c, now)) {
+      const voteDeadline = c.again || this.finishedAt == null ? Infinity : this.finishedAt + VOTE_MS;
+      this.ghosts.set(c.token, {
+        seat: c.seat, again: c.again, cloth: c.cloth, lagRetryUntil: c.lagRetryUntil,
+        tokens: c.tokens, refill: c.refill, until: Math.min(now + RESUME_MS, voteDeadline),
+      });
+    } else this.endDepartedSeries();
+    this.scheduleExpiry();
     if (!this.clients.size) {
       clearTimeout(this.timer);
       this.timer = null;
-      clearTimeout(this.expiry);
-      if (this.ghosts.size) this.expiry = setTimeout(() => this.expire(), RESUME_MS);
-      else this.expire();
+      if (!this.ghosts.size) this.expire();
     } else if (!this.maybeRematch()) this.broadcast();
     this.report();
   }
@@ -217,7 +242,6 @@ export class HaulRoom {
     const wake = () => {
       const now = Date.now();
       if (this.state.result) {
-        this.expire();
         this.maybeRematch();
         this.checkPeers(now);
         if (this.clients.size && now - this.lastResultReport >= 15_000) {
@@ -268,10 +292,7 @@ export class HaulRoom {
     this.activeSteps = (this.activeSteps || 0) + 1;
     if (s.tick % FRAME_EVERY === 0 || s.result) this.broadcast();
     if (s.result) this.lastResultReport = this.finishedAt = Date.now();
-    if (s.tick % HZ === 0) {
-      this.expire();
-      this.checkPeers(Date.now());
-    }
+    if (s.tick % HZ === 0) this.checkPeers(Date.now());
     if (s.tick === 10 * HZ || s.tick % (15 * HZ) === 0 || s.result) this.report();
   }
 

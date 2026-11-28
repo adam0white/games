@@ -1,10 +1,10 @@
 import { connectHaul } from "./transport.js";
-import { HZ, WALK_PER_TICK, CRACKER_VALUE, sugarValue } from "./sim.js";
+import { HZ, CRACKER_VALUE, sugarValue } from "./sim.js";
 import { decision } from "./decision.js";
 const $ = (id) => document.getElementById(id);
 const text = {
   en: {
-    your: "YOUR COLONY",
+    your: "YOU",
     rival: "RIVAL",
     ready: "READY TO HAUL",
     connecting: "CONNECTING",
@@ -12,8 +12,6 @@ const text = {
     final: "FINAL",
     lost: "CONNECTION LOST",
     waiting: "WAITING FOR RIVAL",
-    orders: "YOUR ORDERS",
-    prompt: "Send a crew",
     instruction:
       "Sugar crews repeat until you switch.",
     crew: ["CREW ONE", "CREW TWO"],
@@ -25,14 +23,11 @@ const text = {
       back: "CARRYING SUGAR",
       home: "RETURNING",
     },
-    pull: "Pull cracker",
+    pull: "Pull",
     sugar: "Sugar trip",
     value: "THE CRACKER IS WORTH 12",
-    tie: "BOTH CREWS HOLDING",
-    left: "YOUR ANTS ARE PULLING",
-    right: "RIVAL ANTS ARE PULLING",
-    title: "One cracker.<br>Your twenty ants.",
-    copy: "Give each crew an order before the cracker unlocks. More grips pull it home for 12. Sugar crews keep collecting. Most food at the horn wins.",
+    title: "One cracker. Twenty ants.",
+    copy: "Pull it home for 12, or send a crew for sugar. Most food at the horn wins.",
     play: "Find a rival",
     end: "THE PICNIC IS OVER",
     win: "You win.",
@@ -41,12 +36,11 @@ const text = {
     rematch: "Rematch",
     again: "Waiting for rival…",
     retry: "Reconnect",
-    points: "food",
-    bot: "RIVAL · BOT",
-    human: "RIVAL · PLAYER",
+    bot: "BOT",
+    human: "RIVAL",
     notice:
-      "The game lab records play, links it to other lab play on this device, and keeps it for 180 days. Turn recording off with the switch below.",
-    record: "Record this play for the game lab",
+      "Lab records device-linked play for 180 days.",
+    record: "Record play", settingsLabel: "Settings and recording",
     updated: "UPDATE REQUIRED",
     update: "Reload game",
     loading: "Loading recording notice…",
@@ -55,28 +49,21 @@ const text = {
     on: "On",
     off: "Off",
     arrival: "Reach ~",
-    bankFirst: "Bank first",
     hornFirst: "Horn first",
-    bank: "Home ~",
+    bank: "Your nest ~", rivalBank: "Rival nest ~",
     stalled: "Stalled",
     spent: "Cracker delivered",
     lostGrain: "Changing order drops the grain",
     sent: "Order sent",
     accepted: "Order accepted",
-    ownHome: "← YOUR HOME",
-    enemyHome: "RIVAL HOME →",
     series: "Series", seriesFinal: "Series final", gamesTied: "draws",
-    sameNext: "Both votes keep the cloth. Last loser starts closer.",
-    biggest: "Largest delivery", cracker: "Cracker", sugarFood: "Sugar",
+    banked: ["You banked the cracker for", "Rival banked the cracker for"],
+    unbanked: "Neither side brought the cracker home.", sugarFood: "Sugar",
     locked: "Pull starts in", lifts: "Sugar bonus in", closes: "Bonus ends in",
-    tooLate: "Too late", crewsPull: "pull", crewsSugar: "sugar",
-
-    shortSugarNext: "Next table · short sugar route.",
-    shortHaulNext: "Next table · long sugar route.",
-    nearestGrain: "Last grain, time to nest",
+    tooLate: "Too late",
   },
   tr: {
-    your: "SENİN KOLONİN",
+    your: "SEN",
     rival: "RAKİP",
     ready: "HAZIR",
     connecting: "BAĞLANIYOR",
@@ -84,8 +71,6 @@ const text = {
     final: "SONUÇ",
     lost: "BAĞLANTI KESİLDİ",
     waiting: "RAKİP BEKLENİYOR",
-    orders: "EMİRLERİN",
-    prompt: "Bir ekip gönder",
     instruction:
       "Emri değiştirene kadar şeker taşınır.",
     crew: ["BİRİNCİ EKİP", "İKİNCİ EKİP"],
@@ -97,14 +82,11 @@ const text = {
       back: "ŞEKER TAŞIYOR",
       home: "DÖNÜYOR",
     },
-    pull: "Krakeri çek",
+    pull: "Çek",
     sugar: "Şeker topla",
     value: "KRAKER 12 PUAN",
-    tie: "İKİ EKİP DE ÇEKİYOR",
-    left: "KARINCALARIN ÇEKİYOR",
-    right: "RAKİP ÇEKİYOR",
-    title: "Bir kraker.<br>Senin yirmi karıncan.",
-    copy: "Kraker serbest kalmadan ekiplerine emir ver. Daha çok ekiple çekip yuvaya götüren 12 puan alır. Şeker ekipleri sefere devam eder. Süre bitince en çok yiyeceği olan kazanır.",
+    title: "Bir kraker. Yirmi karınca.",
+    copy: "Krakeri yuvaya çekip 12 puan al ya da şekere ekip gönder. Süre dolunca en çok yiyeceği olan kazanır.",
     play: "Rakip bul",
     end: "PİKNİK BİTTİ",
     win: "Kazandın.",
@@ -113,12 +95,11 @@ const text = {
     rematch: "Rövanş",
     again: "Rakip bekleniyor…",
     retry: "Yeniden bağlan",
-    points: "yiyecek",
-    bot: "RAKİP · BOT",
-    human: "RAKİP · OYUNCU",
+    bot: "BOT",
+    human: "RAKİP",
     notice:
-      "Oyun laboratuvarı oyunu kaydeder, bu cihazdaki diğer laboratuvar oyunlarına bağlar ve 180 gün saklar. Aşağıdaki düğmeden kaydı kapatabilirsin.",
-    record: "Bu oyunu laboratuvar için kaydet",
+      "Cihaza bağlı oyun kayıtları 180 gün saklanır.",
+    record: "Oyunu kaydet", settingsLabel: "Ayarlar ve oyun kaydı",
     updated: "GÜNCELLEME GEREKLİ",
     update: "Oyunu yenile",
     loading: "Kayıt bildirimi yükleniyor…",
@@ -127,25 +108,18 @@ const text = {
     on: "Açık",
     off: "Kapalı",
     arrival: "Krakere ~",
-    bankFirst: "Önce teslim",
     hornFirst: "Önce süre biter",
-    bank: "Yuvaya ~",
+    bank: "Yuvana ~", rivalBank: "Rakip yuvaya ~",
     stalled: "Dengede",
     spent: "Kraker teslim edildi",
     lostGrain: "Emir değişirse şeker düşer",
     sent: "Emir gönderildi",
     accepted: "Emir alındı",
-    ownHome: "← SENİN YUVAN",
-    enemyHome: "RAKİP YUVASI →",
     series: "Seri", seriesFinal: "Seri sonucu", gamesTied: "beraberlik",
-    sameNext: "İki oyla aynı örtüde devam. Kraker kaybedene yakın başlar.",
-    biggest: "En büyük teslimat", cracker: "Kraker", sugarFood: "Şeker",
+    banked: ["Krakeri sen taşıdın", "Krakeri rakip taşıdı"],
+    unbanked: "Kraker iki yuvaya da ulaşamadı.", sugarFood: "Şeker",
     locked: "Çekişe", lifts: "Şeker bonusuna", closes: "Bonusun bitişine",
-    tooLate: "Yetişemez", crewsPull: "çekişte", crewsSugar: "şekerde",
-
-    shortSugarNext: "Sonraki tur · kısa şeker yolu.",
-    shortHaulNext: "Sonraki tur · uzun şeker yolu.",
-    nearestGrain: "Son şekerin yuvaya kalan süresi",
+    tooLate: "Yetişemez",
   },
 };
 let lang =
@@ -184,10 +158,11 @@ let connection = null,
   showGrooves = true,
   recordFromOrder = 0,
   gapTick = null,
+  resultCloth = "off",
   pendingRematch = false,
   visualPoses = [[], []],
   lastFrameTime = null;
-let cameraBlend = 0, previousPull = 0, pulseStart = -Infinity, grooveFade = -Infinity;
+let previousPull = 0, pulseStart = -Infinity, grooveFade = -Infinity;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const t = () => text[lang];
 function translate() {
@@ -196,8 +171,6 @@ function translate() {
   document.title = lang === "tr" ? "Crumbwar · Çekiş" : "Crumbwar · Haul";
   document.querySelector(".brand b").textContent =
     lang === "tr" ? " / ÇEKİŞ" : " / HAUL";
-  $("welcome").querySelector(".eyebrow").textContent =
-    lang === "tr" ? "CRUMBWAR / ÇEKİŞ" : "CRUMBWAR / HAUL";
   document
     .querySelector(".scoreboard")
     .setAttribute("aria-label", lang === "tr" ? "Skor" : "Score");
@@ -218,8 +191,6 @@ function translate() {
   const privacy = $("lab").querySelector(".lab-notice a");
   if (privacy) privacy.textContent = lang === "tr" ? "Gizlilik" : "Privacy";
   $("back").textContent = "‹ Crumbwar";
-  document.querySelector(".arena-label.left").textContent = w.ownHome;
-  document.querySelector(".arena-label.right").textContent = w.enemyHome;
   settingsDraw?.();
   $("language").textContent = lang === "en" ? "TR" : "EN";
   $("language").setAttribute(
@@ -228,15 +199,15 @@ function translate() {
   );
   $("your-label").textContent = w.your;
   $("rival-label").textContent = humans[1 - seat] ? w.human : w.bot;
-  $("command-label").textContent = w.orders;
-  $("prompt").textContent = w.prompt;
+  $("gear").setAttribute("aria-label", w.settingsLabel);
+  $("gear").title = w.settingsLabel;
   $("instruction").textContent = w.instruction;
   for (let i = 0; i < 2; i++) {
     $("crew-" + i + "-label").textContent = w.crew[i];
     $("crew-" + i + "-pull").querySelector("b").textContent = w.pull;
     $("crew-" + i + "-sugar").querySelector("b").textContent = w.sugar;
   }
-  $("welcome-title").innerHTML = w.title;
+  $("welcome-title").textContent = w.title;
   $("welcome-copy").textContent = w.copy;
   $("play").innerHTML =
     (!kitReady
@@ -252,7 +223,7 @@ function translate() {
   $("rematch").innerHTML = w.rematch + " <span>→</span>";
   const notice = $("lab").querySelector(".lab-notice span");
   if (notice) notice.textContent = w.notice;
-  const toggle = $("lab").querySelector("label span");
+  const toggle = $("record-option").querySelector("label span");
   if (toggle) toggle.textContent = w.record;
   update();
 }
@@ -293,7 +264,7 @@ Promise.allSettled([import("/kit/lab.js"), import("/kit/settings.js")]).then(
     if (labModule.status === "fulfilled") {
       record = labModule.value.lab("crumbwar", { lang: () => lang });
       mountNotice(false);
-      const toggle = record.toggle($("lab"));
+      const toggle = record.toggle($("record-option"));
       if (toggle?.lastChild?.nodeType === 3) {
         const span = document.createElement("span");
         toggle.lastChild.replaceWith(span);
@@ -319,7 +290,6 @@ Promise.allSettled([import("/kit/lab.js"), import("/kit/settings.js")]).then(
         name: (_, value) => t()[value],
         onChange: (id, value) => {
           if (id === "grooves") showGrooves = value === "on";
-          if (id === "cloth" && state?.result) update();
         },
       });
     }
@@ -379,7 +349,6 @@ function endRecord(outcome) {
   run = false;
   record?.end(outcome, {
     mode: "haul",
-    orders: accepted - recordFromOrder,
     score: state?.banks?.[seat] ?? 0,
     opponentScore: state?.banks?.[1 - seat] ?? 0,
   });
@@ -406,7 +375,6 @@ function onState(next, s, h, reassigned) {
     if (status === "waiting") status = "connected";
     $("rematch-status").textContent = "";
     gapTick = null;
-    cameraBlend = 0;
     previousPull = 0;
     pulseStart = grooveFade = -Infinity;
     seenRound = next.round;
@@ -444,6 +412,7 @@ function onState(next, s, h, reassigned) {
     : "";
   if (next.result) {
     if (!old?.result || old.round !== next.round) {
+      resultCloth = setting?.get("cloth") ?? "off";
       rematchAfter = performance.now() + 800;
       clearTimeout(rematchTimer);
       rematchTimer = setTimeout(updateRematch, 801);
@@ -542,6 +511,8 @@ function start() {
   document.body.dataset.accepted = "0";
   document.body.dataset.firstBank = "false";
   document.body.dataset.result = "";
+  $("preferences").hidden = true;
+  $("gear").setAttribute("aria-expanded", "false");
   $("welcome").hidden = true;
   $("end").hidden = true;
   connection?.close();
@@ -549,6 +520,12 @@ function start() {
   status = "connecting";
   update();
 }
+$("gear").onclick = () => {
+  const panel = $("preferences");
+  panel.hidden = !panel.hidden;
+  $("gear").setAttribute("aria-expanded", String(!panel.hidden));
+  if (!panel.hidden) settingsDraw?.();
+};
 $("play").onclick = start;
 for (const b of document.querySelectorAll("[data-order]"))
   b.onclick = () => {
@@ -565,20 +542,19 @@ function updateRematch() {
   cloth.hidden = !setting;
   cloth.disabled = !setting || $("rematch").disabled;
   if (setting && state?.result) {
-    const value = setting.get("cloth");
-    cloth.textContent = `${t().cloth} · ${t()[value]}`;
-    cloth.setAttribute("aria-pressed", String(value === "on"));
+    cloth.textContent = `${t().cloth} · ${t()[resultCloth]}`;
+    cloth.setAttribute("aria-pressed", String(resultCloth === "on"));
   }
 }
 $("cloth-vote").onclick = () => {
   updateRematch();
   if ($("cloth-vote").disabled) return;
-  setting.set("cloth", setting.get("cloth") === "on" ? "off" : "on");
-  settingsDraw();
+  resultCloth = setting.set("cloth", resultCloth === "on" ? "off" : "on");
+  updateRematch();
 };
 $("rematch").onclick = () => {
   updateRematch();
-  if (!$("rematch").disabled && connection?.again(setting?.get("cloth") === "on")) pendingRematch = true;
+  if (!$("rematch").disabled && connection?.again(resultCloth === "on")) pendingRematch = true;
   updateRematch();
 };
 addEventListener("pagehide", () => endRecord("left"));
@@ -586,9 +562,15 @@ addEventListener("storage", e => {
   // The later value may already be in storage while the earlier off event is queued.
   const switchedOff = e.newValue === "1"
     && (e.key === "hf-lab-recording-off" || e.key === "hf-lab-events-off:crumbwar");
-  if (run && (switchedOff || !record.on)) {
-    if (record.on) mountNotice(false); // the queued off event outlived the off switch
-    endRecord("left");
+  if (record && (switchedOff || (captureAttached && !record.on))) {
+    if (captureAttached) mountNotice(false);
+    if (run) endRecord("left");
+    else {
+      // start consumes the kit's between-run input buffer. With the notice
+      // detached, end discards that input even if storage already says On.
+      record.start();
+      record.end("left");
+    }
   }
 });
 document.addEventListener("visibilitychange", () => {
@@ -604,7 +586,10 @@ function update() {
     b.disabled = !connection || Boolean(state?.result) || status === "lost" || status === "updated";
   if (!state) {
     $("callout").textContent = w.value;
-    $("rival-orders").textContent = "";
+    $("your-score").textContent = $("their-score").textContent = "0";
+    $("rival-label").textContent = w.rival;
+    $("timer").textContent = "0:45";
+    $("track-cracker").style.left = "50%";
     return;
   }
   const own = state.banks?.[seat] ?? 0,
@@ -615,15 +600,14 @@ function update() {
   $("timer").textContent =
     "0:" +
     String(Math.max(0, Math.ceil((state.difficulty.roundTicks - state.tick) / HZ))).padStart(2, "0");
+  const choices = state.crews[seat].map((_, index) => decision(state, seat, index));
   for (let i = 0; i < 2; i++) {
-    const crew = state.crews?.[seat]?.[i];
+    const crew = state.crews[seat][i];
     $("crew-" + i + "-state").textContent = w.states[crew.phase];
-    const d = decision(state, seat, i);
+    const d = choices[i];
     let eta;
-    if (state.result) eta = "";
-    else if (crew.phase === "grip") eta = d.force === 0 ? w.stalled : (d.bankOutcome === "bank" ? `${w.bank}${d.bank}s` : w.hornFirst);
-    else if (d.spent) eta = w.spent;
-    else if (d.arrivalOutcome === "bank") eta = `${w.tooLate} · ${w.bank}${d.bank}s`;
+    if (state.result || crew.phase === "grip" || d.spent) eta = "";
+    else if (d.arrivalOutcome === "bank") eta = w.tooLate;
     else if (d.arrivalOutcome === "horn") eta = w.hornFirst;
     else eta = `${w.arrival}${d.arrival}s`;
     $("crew-" + i + "-eta").textContent = d.losesGrain && !d.spent
@@ -637,7 +621,7 @@ function update() {
     }
   }
   const g = state.grips || [0, 0];
-  const d = decision(state, seat, 0);
+  const d = choices[0];
   const { unlockTick, sugarStart, sugarEnd } = state.difficulty;
   const secondsTo = tick => Math.ceil((tick - state.tick) / HZ);
   let hint = w.instruction;
@@ -649,12 +633,10 @@ function update() {
   if (d.spent) callout = w.spent;
   else if (state.tick < unlockTick) callout = `${w.locked} ${secondsTo(unlockTick)}s`;
   else if (g[0] + g[1] > 0) callout = d.force === 0 ? w.stalled :
-    (d.bankOutcome === "bank" ? `${w.bank}${d.bank}s` : w.hornFirst);
+    (d.bankOutcome === "bank" ? `${d.force > 0 ? w.bank : w.rivalBank}${d.bank}s` : w.hornFirst);
   $("callout").textContent = callout;
-  const rival = state.crews[1 - seat];
-  const pulls = rival.filter(c => c.job === "haul").length;
-  const sugars = rival.filter(c => c.job === "sugar").length;
-  $("rival-orders").textContent = `${w.rival} · ${pulls} ${w.crewsPull} / ${sugars} ${w.crewsSugar}`;
+  const toRival = (seat === 0 ? 1 : -1) * state.cracker.x;
+  $("track-cracker").style.left = `${50 + toRival * 50}%`;
   if (state.result) {
     $("result").textContent =
       state.result.winner === null
@@ -666,23 +648,14 @@ function update() {
     drawHeap($("heap-rival"), state.deliveries?.[1 - seat]);
     $("heap-own-score").textContent = own;
     $("heap-rival-score").textContent = other;
-    const returning = state.crews[seat].filter(c => c.phase === "back");
-    const home = seat ? 1 : -1;
-    const distance = Math.min(...returning.map(c => Math.hypot(home - c.x, c.y)));
-    const seconds = Math.ceil(distance / WALK_PER_TICK) / HZ;
     const series = state.series;
     $("series-score").textContent = series
       ? `${series.finished ? w.seriesFinal : w.series} · ${series.wins[seat]} – ${series.wins[1 - seat]}${series.draws ? " · " + series.draws + " " + w.gamesTied : ""}`
       : "";
-    const ordinaryNext = state.round % 2 === 1 ? w.shortSugarNext : w.shortHaulNext;
-    const nextTable = setting?.get("cloth") === "on" && !series?.finished ? w.sameNext : ordinaryNext;
-    $("next-table").textContent = Number.isFinite(seconds)
-      ? `${w.nearestGrain}: ~${seconds.toFixed(1)} s. ${nextTable}` : nextTable;
     const owner = state.cracker.owner;
-    $("end-detail").textContent = owner !== null
-      ? `${w.biggest} · ${w.cracker} +${CRACKER_VALUE} · ${owner === seat ? w.your : w.rival}`
-      : `${w.sugarFood} · ${own} – ${other}`;
-
+    $("end-detail").textContent = owner === null ? w.unbanked :
+      lang === "tr" ? `${w.banked[Number(owner !== seat)]}, ${CRACKER_VALUE} puan.` :
+        `${w.banked[Number(owner !== seat)]} ${CRACKER_VALUE}.`;
   }
 }
 function drawHeap(element, delivery) {
@@ -711,7 +684,7 @@ function roundRect(x, y, w, h, r, fill) {
   ctx.roundRect(x, y, w, h, r);
   ctx.fill();
 }
-function ant(x, y, size, color, angle, phase, slip) {
+function ant(x, y, size, color, angle, phase, slip, gripping = false) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
@@ -756,42 +729,171 @@ function ant(x, y, size, color, angle, phase, slip) {
     ctx.lineTo(size * 1.03, side * size * .34);
     ctx.stroke();
   }
+  if (gripping) {
+    ctx.lineWidth = Math.max(1, size * .12);
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(size * .65, side * size * .12);
+      ctx.lineTo(size * .84, side * size * .19);
+      ctx.lineTo(size * .98, side * size * .07);
+      ctx.stroke();
+    }
+  }
   ctx.restore();
 }
-function drawRope(x, y, crackerWidth, own, rival) {
-  const half = Math.max(34, Math.min(95, crackerWidth * 0.51));
-  const knot = x + (rival - own) * half * 0.27;
+function drawCracker(x, y, cw, ch, angle) {
   ctx.save();
-  ctx.lineCap = "round";
-  for (const [a, b, color] of [[x - half, knot, "#476037"], [knot, x + half, "#9a4938"]]) {
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.fillStyle = "#4a342e55";
+  ctx.beginPath();
+  ctx.ellipse(6, ch * .42, cw * .54, ch * .19, 0, 0, Math.PI * 2);
+  ctx.fill();
+  roundRect(-cw / 2, -ch * .36, cw, ch * .85, ch * .09, "#986139");
+  roundRect(-cw / 2, -ch * .42, cw, ch * .87, ch * .09, "#c99052");
+  roundRect(-cw / 2, -ch / 2, cw, ch * .86, ch * .09, "#e4b970");
+  for (let i = 0; i < 23; i++) {
+    const x = cw * (-.44 + .88 * i / 22);
+    ctx.fillStyle = i % 3 ? "#efca89" : "#cb954f";
+    ctx.fillRect(x, -ch * .49, cw * .018, ch * .036);
+    ctx.fillStyle = i % 4 ? "#b98048" : "#f1c580";
+    ctx.fillRect(x, ch * .37, cw * .022, ch * .04);
+  }
+  // Fine toasted specks and deep docking holes give the face scale as the camera moves.
+  for (let i = 1; i < 55; i++) {
+    const x = (((i * i * 13 + i * 7) % 97) / 97 - .5) * cw * .93;
+    const y = (((i * 23) % 61) / 61 - .5) * ch * .77 - ch * .06;
+    ctx.fillStyle = i % 3 ? "#f4d49b" : "#c99458";
+    ctx.fillRect(x, y, Math.max(1, cw * .011), Math.max(1, cw * .007));
+  }
+  for (let row = 0; row < 3; row++) for (let col = 0; col < 5; col++) {
+    const x = (col - 2) * cw * .174 + (row % 2) * cw * .032;
+    const y = (row - 1) * ch * .218 - ch * .06;
+    ctx.fillStyle = "#f9dda4";
     ctx.beginPath();
-    ctx.moveTo(a, y);
-    ctx.lineTo(b, y);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 7;
+    ctx.ellipse(x, y + cw * .009, cw * .022, cw * .017, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#9f693f";
+    ctx.beginPath();
+    ctx.ellipse(x, y, cw * .021, cw * .015, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Place each jaw on the rounded rim. Each crew occupies a quarter of its perimeter.
+function gripPose(index, crew, crews, outward, cw, ch, size, tilt, seed, strain) {
+  const vertical = crews === 1 ? (index < 5 ? -1 : 1) : (crew ? 1 : -1);
+  const top = -.50 * ch, bottom = .36 * ch, mid = (top + bottom) / 2;
+  const radius = ch * .09;
+  const side = (bottom - top) / 2 - radius;
+  const arc = radius * Math.PI / 2;
+  const quarter = side + arc + cw / 2 - radius;
+  const jitter = Math.sin(seed * 11.7) * Math.min(3, quarter * .022);
+  // A lone crew straddles the side edge. The second crew spreads both along the corners.
+  const slot = crews === 1 ? (index % 5 + .5) * .13 : (index + .5) * .1;
+  const d = slot * quarter + jitter;
+  let x = cw / 2, y = d, normal = 0;
+  if (d > side) {
+    normal = Math.min(Math.PI / 2, (d - side) / radius);
+    x -= radius * (1 - Math.cos(normal)) + Math.max(0, d - side - arc);
+    y = side + radius * Math.sin(normal);
+  }
+  const rimX = outward * x, rimY = mid + vertical * y;
+  const facing = Math.atan2(-vertical * Math.sin(normal), -outward * Math.cos(normal));
+  // Top and bottom rows lean toward their own nest while their jaws stay planted.
+  const lean = -vertical * outward * Math.sin(normal) * .67;
+  const heading = facing + tilt + lean + (.16 * Math.sin(seed * 7.1) + strain * .045);
+  const nose = size * .94;
+  return {
+    x: rimX * Math.cos(tilt) - rimY * Math.sin(tilt) - nose * Math.cos(heading),
+    y: rimX * Math.sin(tilt) + rimY * Math.cos(tilt) - nose * Math.sin(heading),
+    heading,
+  };
+}
+
+function drawRope(x, y, cw, ch, tilt, own, rival, pulse) {
+  // The two eyelets sit inside the near edge of the face. All rope marks end there.
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(tilt);
+  const half = cw * .34, height = ch * .19;
+  const knot = (rival - own) * half * .23;
+  roundRect(-half, height - 4, half + knot + 2, 8, 4, "#476037");
+  roundRect(knot, height - 4, half - knot, 8, 4, "#934736");
+  ctx.strokeStyle = "#e9d49f";
+  ctx.lineWidth = 1.5;
+  for (let p = -half + 5; p < half - 4; p += 6) {
+    ctx.beginPath();
+    ctx.moveTo(p - 1.5, height + 2.5);
+    ctx.lineTo(p + 1.5, height - 2.5);
     ctx.stroke();
   }
-  ctx.lineWidth = 1.6;
-  ctx.strokeStyle = "#e7c997";
-  for (let p = x - half + 4; p < x + half - 1; p += 6) {
-    ctx.beginPath();
-    ctx.moveTo(p - 1.5, y + 2.5);
-    ctx.lineTo(p + 1.5, y - 2.5);
-    ctx.stroke();
-  }
-  roundRect(knot - 3, y - 5, 6, 12, 2, "#fff0bc");
-  ctx.font = "bold 14px system-ui";
+  roundRect(knot - 3, height - 6, 6, 12, 2, pulse ? "#fff8dc" : "#f7dea3");
+  ctx.font = "bold 13px system-ui";
   ctx.textAlign = "center";
-  for (const [end, n, color] of [[x - half, own, "#364a2f"], [x + half, rival, "#783e32"]]) {
+  for (const [end, crews, color] of [[-half, own, "#344a2b"], [half, rival, "#773b30"]]) {
     ctx.beginPath();
-    ctx.arc(end, y, 10, 0, Math.PI * 2);
+    ctx.arc(end, height, 12, 0, Math.PI * 2);
+    ctx.fillStyle = "#b98748";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(end, height, 10.5, 0, Math.PI * 2);
     ctx.fillStyle = color;
     ctx.fill();
-    ctx.fillStyle = "#fff5dd";
-    ctx.fillText(String(n), end, y + 5);
+    ctx.fillStyle = "#fff4d6";
+    ctx.fillText(String(crews * 10), end, height + 4.5);
   }
   ctx.restore();
 }
+
+function sugarCube(x, y, size) {
+  ctx.fillStyle = "#9d7958";
+  ctx.fillRect(x + 1, y + 2, size, size);
+  ctx.fillStyle = "#dfcba9";
+  ctx.fillRect(x, y, size, size);
+  ctx.fillStyle = "#fff5d9";
+  ctx.fillRect(x, y, size * .83, size * .72);
+}
+
+function edgeChip(w, h, x, y, side, isSugar, offscreenAnts, previous) {
+  if (x >= 8 && x <= w - 8 && y >= 8 && y <= h - 8) return;
+  const own = side === seat;
+  const name = isSugar ? t().sugarFood : lang === "tr" ? "Yuva" : "Nest";
+  const arrow = x < 8 ? "‹" : x > w - 8 ? "›" : y < 8 ? "↑" : "↓";
+  const count = offscreenAnts ? name + " " + offscreenAnts : name;
+  const label = arrow === "‹" ? arrow + " " + count : count + " " + arrow;
+  ctx.font = "bold 11px system-ui";
+  const icon = offscreenAnts ? 24 : 0;
+  const width = ctx.measureText(label).width + 18 + icon;
+  const left = Math.min(w - width - 5, Math.max(5, x - width / 2));
+  const overlap = previous && left < previous.right + 3 && previous.left < left + width + 3;
+  const top = isSugar ? h - 26 - (overlap ? 24 : 0) : 5;
+  roundRect(left, top, width, 21, 9, own ? "#354530" : "#603d30");
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#fff3d9";
+  if (icon) {
+    ctx.beginPath();
+    ctx.arc(left + 14, top + 10.5, 9.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#ddc59e";
+    ctx.fill();
+    ant(left + 14, top + 10, 9.5, own ? "#adc67a" : "#d78169", own ? -.3 : Math.PI + .3, 0, false);
+    ctx.fillStyle = "#fff3d9";
+  }
+  ctx.fillText(label, left + (width + icon) / 2, top + 14);
+  return { left, right: left + width };
+}
+
+// The welcome illustration shows the same cracker and two ten-ant pulling parties.
+const preview = {
+  tick: 0, cracker: { x: 0, dir: 0, owner: null }, grips: [1, 1],
+  sugar: [{ x: -.55, y: .55 }, { x: .55, y: .55 }],
+  crews: [-1, 1].map(side => [
+    { x: 0, y: 0, phase: "grip" },
+    { x: side * .46, y: .28, phase: "out" },
+  ]),
+};
+
 function draw(now) {
   const elapsed =
     lastFrameTime === null ? 0 : Math.min(0.1, (now - lastFrameTime) / 1000);
@@ -814,39 +916,20 @@ function draw(now) {
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  const s = state || {
-    tick: 0,
-    cracker: { x: 0, dir: 0, owner: null },
-    sugar: [
-      { x: -0.55, y: 0.55 },
-      { x: 0.55, y: 0.55 },
-    ],
-    crews: [
-      [
-        { x: -1, y: 0, phase: "ready" },
-        { x: -1, y: 0, phase: "ready" },
-      ],
-      [
-        { x: 1, y: 0, phase: "ready" },
-        { x: 1, y: 0, phase: "ready" },
-      ],
-    ],
-    grips: [0, 0],
-    banks: [0, 0],
-  };
-  const contested = !s.result && s.grips.every(n => n > 0);
+  const s = state || preview;
   const target = s.cracker.x;
-  displayX += (target - displayX) * smoothing;
-  cameraBlend += (Number(contested) - cameraBlend) * (reducedMotion.matches ? 1 : smoothing);
-  const wide = Math.min(w / 2.65, h / 1.55);
-  const close = Math.max(wide, Math.min(w * 0.47, h * 0.90, 246) / 0.53);
-  const age = now - pulseStart;
-  const pulse = !reducedMotion.matches && age >= 0 && age < 200 ? 0.075 * Math.sin(Math.PI * age / 200) : 0;
-  const scale = (wide + (close - wide) * cameraBlend) * (1 + pulse);
+  // A result belongs at the winner's nest, even when sugar beat the cracker.
+  const focus = s.result ? (s.result.winner ?? s.cracker.owner ?? seat) * 2 - 1 : target;
+  displayX += (focus - displayX) * (reducedMotion.matches || s.result || !state ? 1 : smoothing);
+  // The command and result sheets change the board height. Only the viewport sets zoom.
+  const maxScale = innerHeight <= 430 ? 246 : innerHeight <= 620 && w > innerHeight ? 370 : 464;
+  const scale = Math.max(246, Math.min(w * .47 / .53, maxScale));
   const flip = seat === 1 ? -1 : 1;
-  const X = x => w / 2 + (x - displayX * cameraBlend) * scale * flip;
-  const Y = y => h * (0.41 + 0.06 * cameraBlend) + y * scale;
-  const px = X(displayX), py = Y(0), cw = scale * 0.53, ch = cw * 0.66;
+  const X = x => w / 2 + (x - displayX) * scale * flip;
+  const Y = y => h * .47 + y * scale;
+  const px = X(displayX), py = Y(0), cw = scale * .53, ch = cw * .66;
+  const desired = (s.cracker.dir || 0) * flip * .085;
+  tilt += (desired - tilt) * (reducedMotion.matches ? 1 : smoothing);
   // Woven gingham: narrow threads, translucent broad stripes and low afternoon light.
   ctx.fillStyle = "#d7c1a0";
   ctx.fillRect(0, 0, w, h);
@@ -896,8 +979,6 @@ function draw(now) {
     }
     ctx.restore();
   }
-  // The wide view includes both nests and sugar patches. A contested rim gets
-  // the close view; the edge counters keep the absent sugar crews legible.
   for (let side = 0; side < 2; side++) {
     const nx = X(side ? 1 : -1),
       ny = Y(0),
@@ -913,39 +994,42 @@ function draw(now) {
     ctx.lineTo(sx, sy);
     ctx.stroke();
     ctx.restore();
+    const mouth = s.deliveries?.[side].cracker ? .21 : .15;
     ctx.fillStyle = "#48332844";
     ctx.beginPath();
-    ctx.ellipse(nx + 5, ny + 9, scale * 0.16, scale * 0.09, 0, 0, Math.PI * 2);
+    ctx.ellipse(nx + 5, ny + 9, scale * (mouth + .01), scale * .10, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = side === seat ? "#53694a" : "#925949";
     ctx.beginPath();
-    ctx.ellipse(nx, ny, scale * 0.15, scale * 0.105, 0, 0, Math.PI * 2);
+    ctx.ellipse(nx, ny, scale * mouth, scale * .105, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "#322a20";
     ctx.beginPath();
-    ctx.ellipse(nx, ny + 1, scale * 0.085, scale * 0.055, 0, 0, Math.PI * 2);
+    ctx.ellipse(nx, ny + 1, scale * mouth * .79, scale * 0.055, 0, 0, Math.PI * 2);
     ctx.fill();
     const delivered = s.deliveries?.[side];
-    if (delivered && (delivered.sugar || delivered.cracker)) {
-      const hx = nx, hy = ny - scale * 0.13;
-      const grain = Math.max(3, Math.min(6, scale * .028));
+    if (delivered) {
+      const grain = Math.max(7, scale * .023);
       for (let j = 0; j < Math.min(delivered.sugar, 24); j++) {
-        const gx = hx + ((j % 6) - 2.5) * grain, gy = hy - Math.floor(j / 6) * grain;
-        ctx.fillStyle = "#9d8261";
-        ctx.fillRect(gx + 1, gy + 1, grain, grain);
-        ctx.fillStyle = "#fff4d6";
-        ctx.fillRect(gx, gy, grain - 1, grain - 1);
+        const row = Math.floor(j / 6);
+        const gx = nx + ((j % 6) - 2.5 + .35 * (row % 2)) * grain;
+        const gy = ny - scale * .095 - row * grain * .74;
+        sugarCube(gx, gy, grain);
       }
       if (delivered.cracker) {
-        roundRect(hx - 12, hy - 18, 24, 16, 3, "#a9693c");
-        roundRect(hx - 12, hy - 20, 24, 15, 3, "#efc384");
+        drawCracker(nx, ny - ch * .20, cw * .76, ch * .76, side === seat ? -.16 : .16);
+        // The front lip covers the lower edge where the cracker enters the nest.
+        ctx.fillStyle = side === seat ? "#53694a" : "#925949";
+        ctx.beginPath();
+        ctx.moveTo(nx - scale * mouth, ny);
+        ctx.bezierCurveTo(nx - scale * mouth, ny + scale * .14, nx + scale * mouth, ny + scale * .14, nx + scale * mouth, ny);
+        ctx.bezierCurveTo(nx + scale * mouth * .6, ny + scale * .058, nx - scale * mouth * .56, ny + scale * .077, nx - scale * mouth, ny);
+        ctx.fill();
       }
     }
-    for (let j = 0; j < 9; j++) {
-      const a = j * 2.4,
-        r = (j % 3) * 4;
-      ctx.fillStyle = j % 2 ? "#fff8e8" : "#e7dfce";
-      ctx.fillRect(sx + Math.cos(a) * r, sy + Math.sin(a) * r, 4, 4);
+    for (let j = 0; j < 11; j++) {
+      const angle = j * 2.4, r = Math.sqrt(j) * scale * .010;
+      sugarCube(sx + Math.cos(angle) * r, sy + Math.sin(angle) * r, Math.max(6, scale * .020));
     }
   }
   if (state) {
@@ -958,14 +1042,15 @@ function draw(now) {
     ctx.globalAlpha = grooveOpacity;
     ctx.strokeStyle = "#805f4c77";
     ctx.lineWidth = 2;
-    for (const offset of [-0.22, 0.23]) {
+    for (const offset of [-0.21, 0.26]) {
       ctx.beginPath();
-      ctx.moveTo(X(grooveMin), py + ch * (offset + 0.47));
-      ctx.lineTo(X(grooveMax), py + ch * (offset + 0.47));
+      ctx.moveTo(X(grooveMin), py + ch * offset);
+      ctx.lineTo(X(grooveMax), py + ch * offset);
       ctx.stroke();
     }
     ctx.restore();
   }
+  if (!s.result && s.cracker.owner === null) drawCracker(px, py, cw, ch, tilt);
   // Ease each crew between snapshots. Walking legs follow distance travelled;
   // only an attached crew in an equal contest slips while standing still.
   for (let side = 0; side < 2; side++) {
@@ -999,22 +1084,25 @@ function draw(now) {
         isGrip && s.grips[0] > 0 && s.grips[1] > 0 && s.cracker.dir === 0;
       if (slipping) pose.gait += elapsed * 12;
       if (isGrip) pose.angle = homeDir < 0 ? 0 : Math.PI;
-      const size = Math.max(3.6, scale * (0.031 + cameraBlend * 0.006)),
-        spacing = size * 2.35;
-      const baseX = X(pose.x),
-        baseY = Y(pose.y) + (ci ? 1 : -1) * spacing * 1.15;
+      const size = Math.max(9.5, scale * .036);
+      const centerX = X(pose.x), centerY = Y(pose.y);
       for (let a = 0; a < 10; a++) {
-        const row = Math.floor(a / 5),
-          col = a % 5;
-        let ax = baseX + (col - 2) * spacing;
-        let ay = baseY + (row - 0.5) * spacing;
-        let heading = pose.angle;
+        const seed = 1 + a + 10 * ci + 20 * side;
+        let ax, ay, heading;
         if (isGrip) {
-          const rank = Math.floor(a / 3), lane = a === 9 ? 0 : a % 3 - 1;
-          const brace = Math.sin(0.65 * pose.gait + a * 2.4);
-          ax = px + homeDir * (cw / 2 + size * (.74 + rank * 1.97 + .23 * Math.abs(lane)));
-          ay = py + (ci ? 1 : -1) * ch * .25 + lane * size * (1.42 + rank * .17) + brace * size * .12;
-          heading += homeDir * lane * .20 + brace * .09;
+          const grip = gripPose(a, ci, s.grips[side], homeDir, cw, ch, size, tilt, seed, Math.sin(pose.gait + seed));
+          ax = px + grip.x;
+          ay = py + grip.y;
+          heading = grip.heading;
+        } else {
+          // Broken files on the trail; a loose ring around the nest at rest.
+          const scatter = seed * 2.39996;
+          const r = Math.sqrt(a + .6) * size;
+          const across = Math.cos(scatter) * r + (ci ? 1 : -1) * size * 2.1;
+          const along = Math.sin(scatter) * r * 2.1;
+          heading = pose.angle + Math.sin(seed * 7.1) * .20;
+          ax = centerX + along * Math.cos(pose.angle) - across * Math.sin(pose.angle);
+          ay = centerY + along * Math.sin(pose.angle) + across * Math.cos(pose.angle);
         }
         ant(
           ax,
@@ -1024,7 +1112,7 @@ function draw(now) {
           heading,
           (walking || slipping ? pose.gait : 0) +
             (walking || slipping ? a * 0.7 : 0),
-          slipping,
+          slipping, isGrip,
         );
         if (c.phase === "back" && a === 2) {
           roundRect(ax - size * .2, ay - size, size * .9, size * .85, 1, "#fff4d6");
@@ -1032,76 +1120,21 @@ function draw(now) {
       }
     }
   }
-  if (!s.result && s.cracker?.owner === null) {
-    const desired = (s.cracker.dir || 0) * flip * 0.09;
-    tilt += (desired - tilt) * 0.12;
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(tilt);
-    ctx.fillStyle = "#4a342e55";
-    ctx.beginPath();
-    ctx.ellipse(6, ch * .42, cw * .54, ch * .19, 0, 0, Math.PI * 2);
-    ctx.fill();
-    roundRect(-cw / 2, -ch * .36, cw, ch * .85, ch * .09, "#986139");
-    roundRect(-cw / 2, -ch * .42, cw, ch * .87, ch * .09, "#c99052");
-    roundRect(-cw / 2, -ch / 2, cw, ch * .86, ch * .09, "#e4b970");
-    for (let i = 0; i < 23; i++) {
-      const x = cw * (-.44 + .88 * i / 22);
-      ctx.fillStyle = i % 3 ? "#efca89" : "#cb954f";
-      ctx.fillRect(x, -ch * .49, cw * .018, ch * .036);
-      ctx.fillStyle = i % 4 ? "#b98048" : "#f1c580";
-      ctx.fillRect(x, ch * .37, cw * .022, ch * .04);
-    }
-    // Fine toasted specks and deep docking holes give the face scale as the camera moves.
-    for (let i = 1; i < 55; i++) {
-      const x = (((i * i * 13 + i * 7) % 97) / 97 - .5) * cw * .93;
-      const y = (((i * 23) % 61) / 61 - .5) * ch * .77 - ch * .06;
-      ctx.fillStyle = i % 3 ? "#f4d49b" : "#c99458";
-      ctx.fillRect(x, y, Math.max(1, cw * .011), Math.max(1, cw * .007));
-    }
-    for (let row = 0; row < 3; row++) for (let col = 0; col < 5; col++) {
-      const x = (col - 2) * cw * .174 + (row % 2) * cw * .032;
-      const y = (row - 1) * ch * .218 - ch * .06;
-      ctx.fillStyle = "#f9dda4";
-      ctx.beginPath();
-      ctx.ellipse(x, y + cw * .009, cw * .022, cw * .017, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#9f693f";
-      ctx.beginPath();
-      ctx.ellipse(x, y, cw * .021, cw * .015, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
   if (state && !s.result && s.cracker.owner === null && s.grips.some(n => n > 0)) {
-    drawRope(px, Math.min(h - 33, py + ch * 0.64 + 12), cw, s.grips[seat], s.grips[1 - seat]);
+    drawRope(px, py, cw, ch, tilt, s.grips[seat], s.grips[1 - seat], now - pulseStart < 200);
   }
-  if (!s.result && cameraBlend > 0.2) {
-    for (const side of [0, 1]) {
-      const counts = { left: 0, right: 0, below: 0 };
-      for (const crew of s.crews[side]) {
-        if (crew.job !== "sugar") continue;
-        const x = X(crew.x), y = Y(crew.y);
-        if (x < 8) counts.left++;
-        else if (x > w - 8) counts.right++;
-        else if (y > h - 12) counts.below++;
-      }
-      for (const [edge, count] of Object.entries(counts)) {
-        if (!count) continue;
-        const own = side === seat;
-        const arrow = { left: "◂", right: "▸", below: "▾" }[edge];
-        const label = `${arrow} ✳ ×${count}`;
-        ctx.font = "bold 13px system-ui";
-        const width = ctx.measureText(label).width + 14;
-        const x = edge === "left" ? 5 : edge === "right" ? w - width - 5 :
-          (own ? w * .27 : w * .73) - width / 2;
-        const y = edge === "below" ? h - 28 : h * (own ? .62 : .77);
-        roundRect(x, y, width, 24, 5, own ? "#354530" : "#513831");
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#fff4d6";
-        ctx.fillText(label, x + width / 2, y + 16);
-      }
+  let lastSugarChip;
+  for (const side of [0, 1]) {
+    const absent = s.crews[side].filter(c =>
+      X(c.x) < 0 || X(c.x) > w || Y(c.y) < 0 || Y(c.y) > h);
+    const sugarCrews = absent.filter(c => c.job === "sugar");
+    edgeChip(w, h, X(side * 2 - 1), py, side, false, (absent.length - sugarCrews.length) * 10);
+    let { x, y } = s.sugar[side];
+    // When the patch is visible, the arrow follows its off-screen runners instead.
+    if (sugarCrews.length && X(x) >= 8 && X(x) <= w - 8 && Y(y) <= h - 8) {
+      ({ x, y } = sugarCrews[0]);
     }
+    lastSugarChip = edgeChip(w, h, X(x), Y(y), side, true, sugarCrews.length * 10, lastSugarChip);
   }
   requestAnimationFrame(draw);
 }

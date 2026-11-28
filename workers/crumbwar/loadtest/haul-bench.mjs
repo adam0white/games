@@ -1,5 +1,7 @@
 // Each table is a separate two-seat Room. Measure the aggregate cost of advancing them one tick.
 // Network and storage latency are excluded. The sockets consume exactly the strings the room sends.
+import assert from 'node:assert/strict';
+import { unpackFrame } from '../public/crumbwar/haul/wire.js';
 import { performance } from 'node:perf_hooks';
 import { HaulRoom } from '../src/haul-room.mjs';
 import { createHaul, HZ } from '../public/crumbwar/haul/sim.js';
@@ -84,11 +86,60 @@ function run(tables, scenario, cloth) {
     }
     const meanTickMs = (performance.now() - start) / steps;
     const bytesPerClientSecond = bytes / (tables * 2 * steps / HZ);
-    const withinBytes = scenario === 'ceiling' ? peakClientSecond < 2000 && rimSwitches > tables * 100 : bytesPerClientSecond < (tables === 6 ? 1200 : 1800);
+    const withinBytes = peakClientSecond < 2000 && (scenario === 'ceiling'
+      ? rimSwitches > tables * 100
+      : bytesPerClientSecond < (tables === 6 ? 1200 : 1800));
     const pass = withinBytes && (tables !== 6 || meanTickMs < 1);
     return { tables, people: tables * 2, ants: tables * 40, scenario, cloth, seconds: steps / HZ, bytesPerClientSecond, peakClientSecond, rimSwitches, meanTickMs, pass };
   } finally { Date.now = realNow; }
 }
+// Pace the burst so the redirected crew grips again between pairs. Each tick
+// exercises the real room's admission bucket, orders, simulation and encoding.
+function pacedSeries() {
+  let now = 0;
+  const realNow = Date.now;
+  Date.now = () => now;
+  try {
+    const received = [];
+    const room = new HaulRoom({ stat: { bytesOut: 0, msgsOut: 0, msgsIn: 0 }, report() {},
+      kick() { assert.fail('the paced workload must be accepted'); } });
+    room.round = 5;
+    room.state = createHaul(0xffffffff, { round: room.round, layout: 'short-haul' });
+    room.state.cracker.x = 0.1;
+    room.groove = [-1, 1];
+    room.state.series = { game: 5, wins: [2, 2], draws: 0, groove: room.groove, finished: false };
+    for (const seat of [0, 1]) {
+      const ws = { send(message) { if (seat === 0) received.push(message); } };
+      room.clients.set(ws, { ws, seat, tokens: 20, refill: now, heard: now });
+      for (const crew of [0, 1]) room.message(ws, JSON.stringify([room.round, crew, 'haul']));
+    }
+    const tick = () => { now += 1000 / HZ; room.tick(); };
+    for (let i = 0; i < 100; i++) tick();
+    received.length = 0;
+    for (let i = 0; i < HZ; i++) {
+      if (i < 12 || i === 15 || i === 19) {
+        assert.deepEqual(room.state.grips, [2, 2]);
+        for (const ws of room.clients.keys()) for (const job of ['sugar', 'haul']) {
+          room.message(ws, JSON.stringify([room.round, 1, job]));
+        }
+      }
+      tick();
+    }
+    const orders = received.flatMap(message => unpackFrame(JSON.parse(message)).events)
+      .filter(e => e.type === 'order').length;
+    assert.equal(orders, 56);
+    assert.equal(received.length, 4);
+    const peakClientSecond = received.reduce((sum, msg) => {
+      const length = Buffer.byteLength(msg);
+      return sum + length + (length < 126 ? 2 : 4);
+    }, 0);
+    return { scenario: 'paced', cloth: true, game: 5, orders, peakClientSecond, pass: peakClientSecond < 2000 };
+  } finally { Date.now = realNow; }
+}
+
+const paced = pacedSeries();
+console.log(JSON.stringify(paced));
+if (!paced.pass) process.exitCode = 1;
 for (const cloth of [false, true]) for (const tables of [6, 30]) {
   for (const scenario of ['contest', 'sugar', 'ceiling']) {
     const result = run(tables, scenario, cloth);

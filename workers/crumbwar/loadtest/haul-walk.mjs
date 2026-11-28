@@ -83,8 +83,25 @@ async function walk(browser, width, height, lang) {
     }));
     const tap = id => touch ? page.locator('#' + id).tap() : page.locator('#' + id).click();
     const shot = async n => {
-      const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-      assert.ok(pageWidth <= width + 1, 'no horizontal scroll at frame ' + n);
+      const bounds = await page.evaluate(() => {
+        const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        // Range measures the painted text lines, including Turkish labels.
+        const wraps = [...document.querySelectorAll('.score span, .actions b, .lab-notice')]
+          .filter(el => el.textContent && el.getBoundingClientRect().height)
+          .filter(el => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const lines = [...range.getClientRects()].filter(r => r.height);
+            return lines.some(r => r.top > lines[0].bottom - 1);
+          }).map(el => el.textContent);
+        return { width: document.documentElement.scrollWidth, top: rect('header').top,
+          bottom: rect('.command-region').bottom, board: rect('.arena').height, wraps };
+      });
+      assert.ok(bounds.width <= width + 1, 'no horizontal scroll at frame ' + n);
+      assert.ok(Math.abs(bounds.top) < 2 && Math.abs(bounds.bottom - height) <= 12,
+        'header and controls reach the viewport edges at frame ' + n);
+      assert.ok(bounds.board > height * .4, 'the board gets the available height at frame ' + n);
+      assert.deepEqual(bounds.wraps, [], 'score, action and recording labels fit on one line');
       await page.screenshot({ path: join(dir, '0' + n + '.png') });
     };
     await page.goto(origin + '/crumbwar/haul/?labRunSource=agent&lang=' + lang);
@@ -95,7 +112,13 @@ async function walk(browser, width, height, lang) {
       const r = notice.getBoundingClientRect(), card = notice.closest('.card').getBoundingClientRect();
       return r.height > 0 && r.top >= Math.max(0, card.top) && r.bottom <= Math.min(innerHeight, card.bottom);
     }), 'the complete notice is visible before Play');
-    await geometry(page, ['play', 'language']);
+    await geometry(page, ['play', 'gear', 'language']);
+    assert.equal(await page.locator('#preferences').isVisible(), false);
+    await tap('gear');
+    for (const control of ['[data-setting="grooves"]', '[data-setting="cloth"]', '.lab-toggle input']) {
+      assert.ok(await page.locator(control).isVisible(), control + ' is available in settings');
+    }
+    await tap('gear');
     await shot(1);
     await tap('play');
     await page.waitForFunction(() => document.body.dataset.seat !== undefined);

@@ -17,14 +17,20 @@ function storage(initial = {}) {
 }
 async function page(t, { off = false, late = false } = {}) {
   let releaseKit, animationFrame;
-  const fills = [], faces = [], labels = [];
+  const fills = [], faces = [], labels = [], labelPositions = [], ants = [];
   let lastRect;
   const drawing = new Proxy({
+    translate(x, y) { this.origin = { x, y }; },
+    rotate(angle) { this.heading = angle; },
+    ellipse(x, y, rx) {
+      // The abdomen ellipse spans 0.98 body units. Abdomen tip to head spans 1.78.
+      if (this.fillStyle === "#473329") ants.push({ ...this.origin, angle: this.heading, length: rx / .49 * 1.78 });
+    },
     roundRect(x, y, w, h) { lastRect = { x, y, w, h }; },
-    fillText(label) { labels.push(String(label)); },
+    fillText(label, x, y) { labels.push(String(label)); labelPositions.push({ label, x, y }); },
     fill() {
       fills.push(this.fillStyle);
-      if (this.fillStyle === "#e4b970") faces.push(lastRect);
+      if (this.fillStyle === "#e4b970") faces.push({ ...lastRect, origin: { ...this.origin } });
     },
     measureText(label) { return { width: String(label).length * 7 }; },
   }, { get: (target, key) => target[key] ?? (() => {}) });
@@ -302,8 +308,10 @@ async function page(t, { off = false, late = false } = {}) {
     releaseKit,
     paintedFaces: faces,
     paintedLabels: labels,
+    paintedAnts: ants,
+    paintedLabelPositions: labelPositions,
     paint(time) {
-      fills.length = faces.length = labels.length = 0;
+      fills.length = faces.length = labels.length = labelPositions.length = ants.length = 0;
       animationFrame(time);
       return [...fills];
     },
@@ -623,37 +631,66 @@ test("a tab returning from hidden waits for a fresh frame even if recording turn
   assert.equal(run.data.start.tick, 52);
 });
 
-test("an opposed pull fills the phone lens, shows the rope counts and locates the sugar runners", async t => {
+test("preview, orders, tug and result keep the same ant scale and track the food", async t => {
   const p = await page(t);
+  const field = p.doc.getElementById("field");
+  field.getBoundingClientRect = () => ({ width: 294, height: 190 });
+  p.paint(0);
+  const size = p.paintedFaces[0].w;
+  assert.ok(size >= 294 * .45, "preview uses the tug close-up");
+  assert.equal(p.paintedAnts.length, 40);
+  const assertAntSize = () => assert.ok(p.paintedAnts.every(a => a.length >= 16));
+  assertAntSize();
   p.click("play");
   const ws = p.sockets[0];
   ws.receive({ kind: "welcome", room: "one", token: "token", seat: 1 });
   const s = createHaul(1);
   s.tick = 240;
   frame(ws, s, 1);
-  p.paint(0);
-  const wide = p.paintedFaces[0].w;
-  s.grips = [1, 1];
+  p.paint(50);
+  assert.equal(p.paintedFaces[0].w, size);
+  assert.deepEqual(p.paintedLabels.filter(l => l.includes("Nest")), ["Nest 20 ›", "‹ Nest 20"]);
+  assert.equal(p.paintedAnts.length, 42, "two off-screen colonies each have a visible ant on their chip");
+  assert.ok(p.paintedLabels.some(l => l.includes("Sugar")));
+  assertAntSize();
+  s.grips = [1, 2];
   for (const side of [0, 1]) {
     Object.assign(s.crews[side][0], { job: "haul", phase: "grip", x: 0 });
-    Object.assign(s.crews[side][1], { job: "sugar", phase: "out" });
+    Object.assign(s.crews[side][1], side ? {job: "haul", phase: "grip", x: 0} : { job: "sugar", phase: "out" });
   }
   frame(ws, s, 1);
-  for (let time = 50; time <= 1000; time += 50) p.paint(time);
-  const close = p.paintedFaces[0].w;
-  assert.ok(close > 2 * wide && close >= 366 * .45 && close <= 366 * .50);
-  assert.deepEqual(p.paintedLabels, ["1", "1", "▸ ✳ ×1", "◂ ✳ ×1"]);
-  assert.doesNotMatch(p.doc.getElementById("crew-0-eta").textContent, /Reach/);
-  assert.match(p.doc.getElementById("rival-orders").textContent, /1 pull \/ 1 sugar/);
+  for (let time = 100; time <= 500; time += 50) p.paint(time);
+  assert.equal(p.paintedFaces[0].w, size);
+  assert.deepEqual(p.paintedLabels.filter(l => /^\d+$/.test(l)), ["20", "10"], "left is local ant count even in seat 1");
+  assert.ok(new Set(p.paintedAnts.slice(20).map(a => a.angle.toFixed(2))).size > 12, "individual ants brace around the rim");
+  assertAntSize();
+  // Each attached jaw touches the rounded face. Its signed distance is zero at the rim.
+  const cw = size, ch = cw * .66, radius = ch * .09;
+  const grippers = [...p.paintedAnts.slice(0, 10), ...p.paintedAnts.slice(20, 40)];
+  for (const ant of grippers) {
+    const nose = ant.length / 1.78 * .94;
+    const dx = Math.abs(ant.x + nose * Math.cos(ant.angle) - 147) - (cw / 2 - radius);
+    const dy = Math.abs(ant.y + nose * Math.sin(ant.angle) - (190 * .47 - ch * .07)) - (ch * .43 - radius);
+    const distance = Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - radius;
+    assert.ok(Math.abs(distance) < .1);
+  }
   s.cracker.owner = 0;
+  s.cracker.x = -1;
   s.deliveries[0].cracker = 1;
   s.banks = [12, 1];
   s.result = { winner: 0 };
   s.tick = s.difficulty.roundTicks;
   s.decisive = { seat: 0, tick: 5, crew: 1, kind: "sugar", value: 1 };
   frame(ws, s, 1);
+  p.paint(550);
+  assert.ok(p.paintedFaces[0].w >= size * .7, "the banked cracker retains its toasted face at the nest");
+  assert.equal(p.paintedFaces[0].origin.x, 147, "camera centers the winning nest");
+  const sugarChips = p.paintedLabelPositions.filter(l => l.label.includes("Sugar"));
+  assert.equal(sugarChips.length, 2);
+  assert.ok(Math.abs(sugarChips[1].y - sugarChips[0].y) >= 21, "two targets at the same edge keep separate chips");
+  assertAntSize();
   assert.equal(p.doc.getElementById("status").textContent, "FINAL");
-  assert.match(p.doc.getElementById("end-detail").textContent, /Cracker \+12 · RIVAL/);
+  assert.match(p.doc.getElementById("end-detail").textContent, /Rival banked the cracker for 12/);
 });
 
 test("cloth defaults off, locks with the vote, and reports preference and the actual series separately", async t => {
@@ -702,4 +739,56 @@ for (const off of [true, false]) test(`a result with ${off ? "recording off" : "
   assert.deepEqual(ws.sent, ['[1,"again",1]']);
   await flush(p.received, 1);
   assert.deepEqual(p.received, []);
+});
+
+test("Rematch sends the cloth choice displayed for this result after another tab changes its preference", async t => {
+  const p = await page(t);
+  p.click("play");
+  const ws = p.sockets[0], s = enter(p, ws);
+  horn(ws, s);
+  await new Promise(resolve => setTimeout(resolve, 820));
+  const vote = p.doc.getElementById("cloth-vote");
+  assert.equal(vote.getAttribute("aria-pressed"), "false");
+  localStorage.setItem("crumbwar-haul:set:cloth", "on");
+  p.win.dispatchEvent(Object.assign(new Event("storage"), { key: "crumbwar-haul:set:cloth", newValue: "on" }));
+  p.click("rematch");
+  assert.deepEqual(ws.sent, ['[1,"again"]']);
+  assert.equal(vote.getAttribute("aria-pressed"), "false");
+});
+
+for (const lost of [false, true]) test(
+  `cross-tab opt-out discards the buffered cloth click ${lost ? "in the lobby after losing the seat" : "between results"}`, async t => {
+  const p = await page(t);
+  p.click("play");
+  const ws = p.sockets[0], s = enter(p, ws);
+  horn(ws, s);
+  await flush(p.received, 1);
+  await new Promise(resolve => setTimeout(resolve, 820));
+  const button = p.doc.getElementById("cloth-vote");
+  button.closest = () => button;
+  const click = new Event("click");
+  Object.defineProperty(click, "target", { value: button });
+  p.win.dispatchEvent(click);
+  p.click("cloth-vote");
+  if (lost) ws.onclose({ code: 4003 });
+  localStorage.setItem("hf-lab-recording-off", "1");
+  p.win.dispatchEvent(Object.assign(new Event("storage"), { key: "hf-lab-recording-off", newValue: "1" }));
+  localStorage.removeItem("hf-lab-recording-off");
+  p.win.dispatchEvent(Object.assign(new Event("storage"), { key: "hf-lab-recording-off", newValue: null }));
+  let socket = ws;
+  if (lost) {
+    p.click("play");
+    socket = p.sockets[1];
+    socket.receive({ kind: "welcome", room: "new", token: "new", seat: 0 });
+  } else p.click("rematch");
+  const next = createHaul(2, { round: 2 });
+  frame(socket, next, 2);
+  key(p, "KeyC");
+  next.tick = next.difficulty.roundTicks;
+  next.result = { winner: null };
+  frame(socket, next, 2);
+  const runs = await flush(p.received, 2);
+  assert.equal(runs.length, 2);
+  assert.ok(runs[1].data.trace.some(entry => entry[2] === "KeyC"));
+  assert.ok(!runs[1].data.trace.some(entry => entry.includes("cloth-vote")));
 });
