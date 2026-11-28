@@ -2,7 +2,7 @@
 // Network and storage latency are excluded. The sockets consume exactly the strings the room sends.
 import { performance } from 'node:perf_hooks';
 import { HaulRoom } from '../src/haul-room.mjs';
-import { createHaul, HZ, ROUND_TICKS } from '../public/crumbwar/haul/sim.js';
+import { createHaul, HZ } from '../public/crumbwar/haul/sim.js';
 
 function run(tables, scenario) {
   let bytes = 0, steps = 0, simulatedMs = 0;
@@ -22,11 +22,11 @@ function run(tables, scenario) {
     for (let sample = 0; sample < 8; sample++) {
       for (const [i, r] of rooms.entries()) {
         r.round++;
-        r.state = createHaul(sample * 100 + i, { layout: 'short-sugar' });
+        r.state = createHaul(sample * 100 + i, { layout: 'short-sugar', round: r.round });
         r.finishedAt = null;
         r.broadcast();
       }
-      for (let tick = 0; tick < ROUND_TICKS; tick++) {
+      for (let tick = 0; tick < rooms[0].state.difficulty.roundTicks; tick++) {
         simulatedMs += 1000 / HZ;
         for (const room of rooms) {
           if (tick % 10 === 0) for (const c of room.clients.values()) {

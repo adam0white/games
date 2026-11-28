@@ -97,7 +97,7 @@ export default {
       try { ok = (await env.JOIN_LIMIT.limit({ key: ip })).success; } catch {}
       if (!ok) { count(env, 'join', 'limited', where, mode); refuse(env, ctx, hint, 'refusedLimited', mode); return new Response('too many joins, wait a minute', { status: 429, headers: { 'Retry-After': '30' } }); }
     }
-    const resume = /^[0-9a-f]{16}$/.test(q.get('resume') || '') ? q.get('resume') : '';
+    let resume = /^[0-9a-f]{16}$/.test(q.get('resume') || '') ? q.get('resume') : '';
     const join = (name, extra = '') => env.ROOM.get(env.ROOM.idFromName(roomName(mode, name)), { locationHint: REGIONS.has(name.split('-')[0]) ? name.split('-')[0] : hint })
       .fetch(new Request(`https://room/?name=${name}&mode=${mode}&v=${version}&ip=${encodeURIComponent(ip)}${trusted ? '&trusted=1' : ''}${resume ? '&resume=' + resume : ''}${extra}`, request));
     // A load test names its own room and size. Those rooms are never offered to anyone else.
@@ -105,16 +105,28 @@ export default {
     // Coming back after a dropped connection: the same room, if it still remembers the token.
     // `avoid`: a page that met a room of another protocol (one from before rooms could refuse) asks not to be sent there again.
     const back = q.get('room') || '', avoid = /^[a-z]{2,5}-\d{1,3}$/.test(q.get('avoid') || '') ? q.get('avoid') : '';
-    if (resume && back !== avoid && /^[a-z]{2,5}-\d{1,3}$/.test(back)) { const r = await join(back, '&explicit=1'); if (r.status === 101 || haul) return r; }
-    const dir = env.DIRECTORY.getByName(directoryName(mode, hint)), tried = avoid ? [avoid] : [];
+    const tried = avoid ? [avoid] : [];
+    const tryJoin = async (name, extra) => {
+      try { return await join(name, extra); }
+      catch (error) { console.error(error); return null; }
+    };
+    if (resume && back !== avoid && /^[a-z]{2,5}-\d{1,3}$/.test(back)) {
+      const r = await tryJoin(back, '&explicit=1');
+      if (r?.status === 101 || (haul && r && r.status !== STALE_ROOM_STATUS)) return r;
+      if (!r || r.status === STALE_ROOM_STATUS) {
+        tried.push(back);
+        // A different table cannot honor this table's seat token.
+        resume = '';
+      }
+    }
+    const dir = env.DIRECTORY.getByName(directoryName(mode, hint));
     for (let i = 0; i < 3; i++) {
       const reservation = crypto.randomUUID();
       const name = await dir.assign(hint, haul ? 2 : cap - 2, tried, version, reservation);
-      const r = await join(name, '&reservation=' + reservation);
-      // Failed RPCs have an unknown outcome. Their reservation expires after five seconds.
-      if (r.status >= 400) ctx.waitUntil(dir.cancel(name, reservation).catch(error => console.error(error)));
+      const r = await tryJoin(name, '&reservation=' + reservation);
+      if (!r || r.status >= 400) ctx.waitUntil(dir.cancel(name, reservation).catch(error => console.error(error)));
       // 409: full. 421: the room runs another protocol (old code after a deploy); its players stay, new ones go elsewhere.
-      if (r.status !== 409 && r.status !== STALE_ROOM_STATUS) return r;
+      if (r && r.status !== 409 && r.status !== STALE_ROOM_STATUS) return r;
       tried.push(name);
     }
     refuse(env, ctx, hint, 'refusedBusy', mode);

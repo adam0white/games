@@ -90,7 +90,7 @@ const flockHints = ['drag', 'hold', 'outrun'].map((name, index) => ({
 async function cinderhillOrders(page, { base, until }) {
   await page.goto(`${base}/notes/button.js`);
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem('cinderhill:hint', '1'); });
-  await page.goto(`${base}/cinderhill/?ants=500`);
+  await page.goto(`${base}/cinderhill/painter.html?ants=500`);
   await until(page, () => window.painter, 'painter script');
   await page.click('#play');
   await until(page, () => window.painter.state().screen === 'play', 'play');
@@ -344,8 +344,24 @@ export const pages = {
     hint: { key: 'kitchen:hint', delay: 1500, moved: () => window.kitchenState().touched, alive: () => window.kitchenAlive(), legacy: { 'kitchen-save': '{"v":1,"tutorial":true}' } },
     music: { button: '#music2', key: 'kitchen-music', on: 'Music: on', off: 'Music: off', hook: () => window.kitchenMusic?.() },
   },
-  // Cinderhill's trail painter: one finger on the canvas draws a trail; it becomes an order when the finger lifts.
+  // Cinderhill, the game (experiments/cinderhill/war/, served at /cinderhill/). Settings are kit/settings.js keys, the
+  // campaign has its own key; the Nest button is a touch that reaches the game, and a drag on the ground must not throw.
   cinderhill: {
+    seeds: { 'cinderhill:war:view': 'top', 'cinderhill:war:size': '1', 'cinderhill:war:guided': '1', 'cinderhill:war:campaign': JSON.stringify({ v: 1, done: { crossing: 1 }, forks: {} }) },
+    soundKey: 'cinderhill:war:sound', soundOff: 'off', sound: '#settings [data-setting="sound"] button[data-value="off"]', menu: '#toMenu',
+    state: () => { const s = window.game?.state(); return s && { screen: s.screen, t: s.t, paused: s.screen === 'paused' }; },
+    verify: () => { const s = window.game.state(); return [s.set.view, s.set.size, s.set.sound]; },
+    expect: ['top', '1', 'all'],
+    async touch(page, { finger, until }) {
+      const { w, h } = await page.evaluate(() => ({ w: innerWidth, h: innerHeight }));
+      await finger(page, '#c', [['pointerdown', w / 2, h / 2], ['pointermove', w / 2 + 20, h / 2 - 40], ['pointermove', w / 2 + 40, h / 2 - 90], ['pointerup', w / 2 + 40, h / 2 - 90]]);
+      await page.click('#nestBtn'); await until(page, () => window.game.state().nest === true, 'the Nest opens on a tap');
+      await page.click('#nestBtn'); await until(page, () => window.game.state().nest === false, 'the Nest closes on a tap');
+    },
+  },
+  // Cinderhill's trail painter: one finger on the canvas draws a trail; it becomes an order when the finger lifts.
+  'cinderhill painter': {
+    at: 'cinderhill', page: 'painter.html', // the game took /cinderhill/ on 2026-11-28; the painter runs nightly with the cinderhill extras
     seeds: saved('cinderhill:save', { v: 1, sound: true, ants: 500, tapTrail: false }, 'cinderhill:hint'),
     saveKey: 'cinderhill:save', sound: '#sound', menu: '#toMenu',
     state: () => { const s = window.painter?.state(); return s && { screen: s.screen, t: s.t, paused: s.paused }; },
@@ -391,6 +407,36 @@ const smallSeed = {
 const smallState = page => page.evaluate(() => window.smallState());
 async function smallGo(page, until, base, query = `?lang=en&day=${DAY}`) { await page.goto(`${base}/small/${query}`); await until(page, () => window.smallState, 'home script'); }
 export const pageRuns = {
+  // The experiments page (/experiments/) and the all-games page (/all/) that links to it: every card on both leads to a page
+  // that answers, a card opened from the experiments page is marked and counted, and the filter hides it.
+  async experiments(page, { base, until }) {
+    await page.goto(`${base}/all/`); await page.waitForSelector('#main a.card');
+    const lab = await page.$$eval('a.card', cards => cards.map(a => a.getAttribute('href')));
+    for (const href of ['/exile/', '/cinderhill/', '/small/', '/experiments/', 'https://human.adamwhite.work/games/']) assert.ok(lab.includes(href), `the lab page links to ${href}`);
+    assert.equal(lab.some(href => /^\/(murmur|stairwell|alibi)\//.test(href)), false, 'story games and experiments are one card each on the lab page');
+    await page.goto(`${base}/experiments/`); await page.waitForSelector('#own a.card');
+    const cards = await page.$$eval('a.card', cards => cards.map(a => a.getAttribute('href')));
+    assert.ok(cards.length >= 2 && new Set(cards).size === cards.length, 'cards, no address twice');
+    for (const href of [...lab, ...cards]) {
+      if (!href.startsWith('/') || href === '/crumbwar/') continue; // another site, and a Worker route the check server does not serve
+      const status = await page.evaluate(async href => (await fetch(href)).status, href);
+      assert.equal(status, 200, `${href} answers`);
+    }
+    assert.equal(await page.textContent('#count'), `Opened 0 of ${cards.length} on this device.`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
+    const first = cards[0];
+    await page.evaluate(() => document.querySelector('#own a.card').addEventListener('click', e => e.preventDefault())); // stay on the page
+    await page.click('#own a.card');
+    assert.deepEqual(Object.keys(await page.evaluate(() => JSON.parse(localStorage.getItem('exp:opened')))), [first]);
+    await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await until(page, () => document.querySelector('#own a.card').classList.contains('seen'), 'the opened card is marked after coming back');
+    assert.equal(await page.textContent('#count'), `Opened 1 of ${cards.length} on this device.`);
+    await page.click('#only');
+    assert.equal(await page.isHidden('#own a.card'), true, 'the filter hides an opened card');
+    await page.reload(); await page.waitForSelector('#own a.card', { state: 'attached' });
+    assert.equal(await page.getAttribute('#only', 'aria-pressed'), 'true', 'the filter is remembered');
+    assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('exp:')).join()), '', 'the page writes only its own keys');
+  },
   // Cinderhill's determinism check: the browser runs a short fixed game and must reach the hash Node computes
   // (experiments/cinderhill/quick.js). Then the long run a phone player sends as one line (S2's 12,000 ticks).
   async 'cinderhill check'(page, { base, until }) {
@@ -420,7 +466,7 @@ export const pageRuns = {
     await page.goto(`${base}/notes/button.js`);
     await page.evaluate(() => { localStorage.clear(); localStorage.setItem('cinderhill:hint', '1'); });
     for (const [q, want] of [['ember', 'ember'], ['field', 'field'], ['nope', 'ink']]) {
-      await page.goto(`${base}/cinderhill/?ants=500&look=${q}&labRunSource=agent`);
+      await page.goto(`${base}/cinderhill/painter.html?ants=500&look=${q}&labRunSource=agent`);
       await until(page, () => window.painter, 'painter script');
       await page.click('#play');
       await until(page, () => window.painter.state().screen === 'play' && window.painter.state().drawn > 5, `${q}: frames drawn`);
@@ -432,7 +478,7 @@ export const pageRuns = {
       await until(page, () => window.painter.state().gl && window.painter.state().glRestored === 1, `${q}: context restored`);
       assert.equal(await page.evaluate(() => window.painter.state().glFailed), '', `${q}: shaders compile again`);
     }
-    await page.goto(`${base}/cinderhill/?colony=1&look=ember&labRunSource=agent`);
+    await page.goto(`${base}/cinderhill/painter.html?colony=1&look=ember&labRunSource=agent`);
     await until(page, () => window.painter, 'painter script');
     assert.equal(await page.getAttribute('[data-look="ember"]', 'aria-pressed'), 'true');
     await page.click('#play'); // no days in a colony game (sim 8): no dawn card
@@ -458,7 +504,7 @@ export const pageRuns = {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${base}/notes/button.js`);
     await page.evaluate(() => { localStorage.clear(); localStorage.setItem('cinderhill:hint', '1'); });
-    await page.goto(`${base}/cinderhill/?ants=500&lang=en&labRunSource=agent`);
+    await page.goto(`${base}/cinderhill/painter.html?ants=500&lang=en&labRunSource=agent`);
     await until(page, () => window.painter, 'painter script');
     await page.click('#play');
     await until(page, () => window.painter.state().screen === 'play', 'play');
@@ -487,7 +533,7 @@ export const pageRuns = {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${base}/notes/button.js`);
     await page.evaluate(() => { localStorage.clear(); localStorage.setItem('cinderhill:hint', '1'); });
-    await page.goto(`${base}/cinderhill/?colony=1&lang=en&labRunSource=agent`);
+    await page.goto(`${base}/cinderhill/painter.html?colony=1&lang=en&labRunSource=agent`);
     await until(page, () => window.painter, 'painter script');
     await page.click('#play');
     await until(page, () => window.painter.state().screen === 'play', 'play');
@@ -512,7 +558,7 @@ export const pageRuns = {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${base}/notes/button.js`);
     await page.evaluate(() => { localStorage.clear(); localStorage.setItem('cinderhill:hint', '1'); });
-    await page.goto(`${base}/cinderhill/?colony=1&lang=en&labRunSource=agent`);
+    await page.goto(`${base}/cinderhill/painter.html?colony=1&lang=en&labRunSource=agent`);
     await until(page, () => window.painter, 'painter script');
     await page.click('#play'); // no days in a colony game (sim 8): no dawn card
     await until(page, () => window.painter.state().screen === 'play', 'play');
@@ -544,7 +590,7 @@ export const pageRuns = {
     await page.setViewportSize({ width: 360, height: 640 });
     await page.goto(`${base}/notes/button.js`);
     await page.evaluate(() => { localStorage.clear(); localStorage.setItem('cinderhill:hint', '1'); });
-    await page.goto(`${base}/cinderhill/?fps=1&ants=5000&lang=tr`);
+    await page.goto(`${base}/cinderhill/painter.html?fps=1&ants=5000&lang=tr`);
     await until(page, () => window.painter, 'painter script');
     await page.click('#play');
     await until(page, () => window.painter.state().screen === 'play', 'play');
@@ -570,7 +616,7 @@ export const pageRuns = {
     await page.setViewportSize({ width: 360, height: 640 });
     await page.goto(`${base}/notes/button.js`);
     await page.evaluate(() => { localStorage.clear(); localStorage.setItem('cinderhill:hint', '1'); localStorage.setItem('cinderhill:save', JSON.stringify({ v: 1, sound: true, ants: 500, tapTrail: false })); });
-    await page.goto(`${base}/cinderhill/?colony=1&lang=tr`);
+    await page.goto(`${base}/cinderhill/painter.html?colony=1&lang=tr`);
     await until(page, () => window.painter, 'painter script');
     assert.ok(await page.evaluate(() => [...document.querySelectorAll('.counts')].every(el => el.hidden)), 'no ant count buttons');
     await page.click('#play'); // no days in a colony game (sim 8): no dawn card
@@ -605,7 +651,7 @@ export const pageRuns = {
     await page.setViewportSize({ width: 360, height: 640 });
     await page.goto(`${base}/notes/button.js`);
     await page.evaluate(() => { localStorage.clear(); localStorage.setItem('cinderhill:hint', '1'); });
-    await page.goto(`${base}/cinderhill/?colony=1&day=200&labRunSource=agent`);
+    await page.goto(`${base}/cinderhill/painter.html?colony=1&day=200&labRunSource=agent`);
     await until(page, () => window.painter, 'painter script');
     const dawnHash = await page.evaluate(() => window.painter.hashes().total);
     await page.click('#play');

@@ -65,7 +65,7 @@ The outgoing link keeps only origin and path from the current address, so `lang`
 ## Verified (2026-11-27, after the round-2 fixes)
 
 - `node check.mjs` passes, now including: signed links refuse any edit (and a re-signed forgery passes, by design); unsigned links obey the strict ranges and the chain clamp.
-- `kit/check/phone.mjs lab/flame-b` passes on chromium and webkit (page and hint).
+- `kit/check/phone.mjs flame-b` passes on chromium and webkit (page and hint).
 - Playwright screenshots. On both Pixel 7 Chromium and iPhone 13 WebKit: arrival at 1 s and 3.5 s, landscape arrival and pull-back, handoff for chains 1 and 23, a drop for chain 23 in portrait and landscape, Turkish handoff and drop cards. Leg looks: paper, thermal and storm on Chromium; paper, thermal and storm on WebKit. Landscape leg shows about 100 m ahead. No console errors.
 - After pressing Pass, on both engines, for chains 1 and 23, in three branches (share sheet, clipboard, both refused, with stubs): the button reads "Pass it again", the status matches the branch, the shared text uses the singular for chain 1 ("I lit this flame and carried it 1,911 m."), and no "1 people" or "1 hands" appears. After a switch to Turkish both re-render ("Yeniden devret" and the branch's status).
 - Forged links in the page, both engines: a signed link with one name letter changed, and a signed link with its percent edited to 100, both play as the broken-link message and carrier 1. An unsigned `chain=99999` link with 2 names plays as "You are carrier 3". The good link plays as carrier 24.

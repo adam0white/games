@@ -22,7 +22,7 @@ test('mode routing, protocol guards, metrics isolation and same-round recovery',
    report: async () => {},
   }) } };
   const ctx = { waitUntil: p => p };
-  for (const mode of ['classic', 'feast', 'rush']) {
+  for (const mode of ['classic', 'feast', 'rush', 'haul']) {
    calls.length = 0;
    let r = await worker.fetch(new Request(`https://game.test/crumbwar/play?mode=${mode}&lt=test-key`, { headers: { Upgrade: 'websocket' } }), env, ctx);
    assert.equal(r.status, 200);
@@ -71,9 +71,10 @@ test('mode routing, protocol guards, metrics isolation and same-round recovery',
   ghostRoom.clients.set(socket, { ant, token: 'resume-token' });
   ghostRoom.drop(socket);
   const ghost = ghostRoom.ghosts.get('resume-token');
-  assert.deepEqual([ghost.keep.mass, ghost.keep.rank, ghost.keep.bestRank], [40, 3, 4]);
-  assert.notEqual(ghost.keep.goal, ant.goal, 'ghost copies mutable progress');
+  assert.equal(ghost.ant, ant, 'the room keeps simulating its disconnected ant');
+  assert.deepEqual([ant.mass, ant.rank, ant.bestRank, ant.goal], [40, 3, 4, { kind: 'deliver', progress: 2 }]);
   ghostRoom.world.round++;
   const oldRound = await ghostRoom.fetch(new Request('https://room/?mode=feast&name=enam-0&explicit=1&resume=resume-token'));
   assert.equal(oldRound.status, 410, 'old round progress cannot resume into the new round');
+  assert.equal(ghostRoom.world, null, 'a paused room releases the prior round');
 });

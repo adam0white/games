@@ -108,7 +108,7 @@ export function addAnt(w, colony, bot, nameA, nameB) {
     id, entrant: w.nextEntrant++, colony: w.rules.colonies ? colony : 0, bot, nameA, nameB, mode: w.rules.name, mass: 10, rank: 0, bestRank: 0, x: 0, y: 0, heading: 0, hp: 0, tier: 0, carry: 0, stamina: 0, alive: true,
     roundDelivered: 0, deliveries: 0, goal: 0, goalProgress: 0, goalIndex: 0, goalSince: w.tick, participation: 0, boostUntil: 0, shieldUntil: 0,
     respawnAt: 0, protectUntil: 0, biteAt: 0, hurtAt: -999, score: 0, delivered: 0, kills: 0, deaths: 0,
-    angle: 0, move: false, sprint: false, inputTick: 0, // inputTick: the tick the current input first applied to
+    disconnected: false, angle: 0, move: false, sprint: false, inputTick: 0, // inputTick: the tick the current input first applied to
   };
   if (w.rules.name === 'feast') a.score = 10;
   place(w, a); w.ants[id] = a; w.count++;
@@ -202,7 +202,7 @@ export function step(w) {
     if (w.rules.name === 'rush') a.boost = w.tick < a.boostUntil;
     stepMove(a, a.angle, a.move, a.sprint);
     if (w.rules.name === 'feast') { feastForage(w, a); continue; }
-    if (w.rules.name === 'rush') {
+    if (w.rules.name === 'rush' && !a.disconnected) {
       a.boost = w.tick < a.boostUntil;
       if (Math.hypot(a.x-1600,a.y-1600) < w.rules.hillRadius) { a.participation |= 8; rushProgress(w,a,1,1); }
       // A goal with no progress for this long moves on without a reward, so one hard goal cannot stall a player all round.
@@ -215,7 +215,7 @@ export function step(w) {
       if (w.rules.name === 'rush') { a.participation |= 1 | (rushMultiplier(w) === 2 ? 16 : 0); rushProgress(w,a,0,1); }
       while (a.tier < 3 && a.delivered >= C.TIER_AT[a.tier]) { a.tier++; a.hp = C.TIER_HP[a.tier]; }
     }
-    if (!a.carry && !inBreak) {
+    if (!a.disconnected && !a.carry && !inBreak) {
       let best = -1, bd = PICK_R * PICK_R;
       foodNear(w, a.x, a.y, PICK_R, id => { const d = (w.fx[id] - a.x) ** 2 + (w.fy[id] - a.y) ** 2; if (d < bd) { bd = d; best = id; } });
       if (best >= 0) {
@@ -246,7 +246,7 @@ export function step(w) {
   if (!inBreak) {
     const bites = [];
     for (const a of w.ants) {
-      if (!a || !a.alive || a.carry || w.tick < a.biteAt || w.tick < a.protectUntil) continue;
+      if (!a || !a.alive || a.disconnected || a.carry || w.tick < a.biteAt || w.tick < a.protectUntil) continue;
       let target = null, bd = BITE_RANGE * BITE_RANGE;
       const hx = Math.cos(a.heading), hy = Math.sin(a.heading);
       antsNear(w, a.x, a.y, BITE_RANGE, b => {
@@ -291,7 +291,7 @@ function feastForage(w, a) {
   a.mass = Math.max(10, a.mass - Math.max(0, a.mass - 16) * w.rules.shrink * C.DT - (a.bot ? Math.max(0, a.mass - w.rules.botShrinkAbove) * w.rules.botShrink * C.DT : 0));
   if (a.sprint && a.move) a.mass = Math.max(10, a.mass - (a.bot ? w.rules.botSprintCost : w.rules.sprintCost) * C.DT);
   let best = -1, bd = 24 * 24;
-  foodNear(w, a.x, a.y, 24, id => { const d=(w.fx[id]-a.x)**2+(w.fy[id]-a.y)**2; if(d<bd){best=id;bd=d;} });
+  if (!a.disconnected) foodNear(w, a.x, a.y, 24, id => { const d=(w.fx[id]-a.x)**2+(w.fy[id]-a.y)**2; if(d<bd){best=id;bd=d;} });
   if (best >= 0) {
     if (w.fkind[best] === 3) {
       if (a.chewId !== best || a.chewGen !== w.fgen[best]) {
@@ -302,7 +302,7 @@ function feastForage(w, a) {
     if (w.fkind[best] !== 3 || a.chew >= 60) {
       a.mass = Math.min(500, a.mass + (w.fkind[best] === 3 ? w.rules.cakeGrowth : w.rules.crumbGrowth) * (a.bot ? w.rules.botGrowth : 1) * (a.mass >= (a.bot ? w.rules.botFoodSoftCap : w.rules.foodSoftCap) ? w.rules.foodAboveFactor : 1)); a.delivered++; takeFood(w,best); a.chew=0;
     }
-  } else { a.chew=0; a.chewId=-1; }
+  } else if (!a.disconnected) { a.chew=0; a.chewId=-1; }
   if (a.rank === 5 && w.tick % 40 === 0 && !inGrass(a.x,a.y)) { a.mass=Math.max(10,a.mass-1); addFood(w,a.x-25*Math.cos(a.heading),a.y-25*Math.sin(a.heading),1); }
   a.rank=rankOf(a.mass); a.bestRank=Math.max(a.bestRank,a.rank); a.score=Math.floor(a.mass); a.tier=Math.min(3,a.rank);
 }
@@ -313,7 +313,7 @@ function feastContact(w) {
     if (!b?.alive || w.tick < b.protectUntil || inGrass(b.x,b.y)) continue;
     let eater=null;
     antsNear(w,b.x,b.y,100,a=>{
-      if(a===b || w.tick<a.protectUntil || inGrass(a.x,a.y) || a.mass < b.mass*w.rules.eatRatio) return;
+      if(a===b || a.disconnected || w.tick<a.protectUntil || inGrass(a.x,a.y) || a.mass < b.mass*w.rules.eatRatio) return;
       const reach=12+Math.sqrt(a.mass)*2;
       if((a.x-b.x)**2+(a.y-b.y)**2 < reach*reach && (!eater || a.mass>eater.mass)) eater=a;
     });
@@ -364,9 +364,9 @@ function rushProgress(w,a,kind,n) {
 function rushHill(w) {
   if((w.tick-w.roundStart)%(w.rules.hillEvery*C.TICK_HZ)) return;
   const counts=[0,0,0,0];
-  for(const a of w.ants) if(a?.alive && Math.hypot(a.x-1600,a.y-1600)<w.rules.hillRadius) counts[a.colony]++;
+  for(const a of w.ants) if(a?.alive && !a.disconnected && Math.hypot(a.x-1600,a.y-1600)<w.rules.hillRadius) counts[a.colony]++;
   const most=Math.max(...counts), winner=counts.indexOf(most);
   if(!most || counts.filter(n=>n===most).length>1) return;
   const reward=2*rushMultiplier(w);w.colonyScore[winner]+=reward;
-  for(const a of w.ants) if(a?.alive && a.colony===winner && Math.hypot(a.x-1600,a.y-1600)<w.rules.hillRadius) { a.score+=reward; if(rushMultiplier(w)===2) a.participation|=16; }
+  for(const a of w.ants) if(a?.alive && !a.disconnected && a.colony===winner && Math.hypot(a.x-1600,a.y-1600)<w.rules.hillRadius) { a.score+=reward; if(rushMultiplier(w)===2) a.participation|=16; }
 }

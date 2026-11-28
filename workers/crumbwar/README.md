@@ -2,7 +2,7 @@
 
 A many-player ant game. One Worker serves four modes:
 
-- Haul: `/crumbwar/haul/`. Two colonies order two crews each. Bank one cracker or make single sugar trips before the 45-second horn.
+- Haul: `/crumbwar/haul/`. Two colonies order two crews each. Bank one cracker or make single sugar trips before the horn. The first round lasts 45 seconds. Rematches get shorter.
 - Classic: `https://play.adamwhite.work/crumbwar/`. Four colonies carry food home and bite each other.
 - Feast: `https://play.adamwhite.work/crumbwar/feast/`. Eat crumbs and smaller ants. Grow through six ranks.
 - Rush: `https://play.adamwhite.work/crumbwar/rush/`. Two-minute colony rounds with goals, golden crumbs, seeds, a hill and frenzy.

@@ -7,11 +7,26 @@ export const WALK_PER_TICK = 0.22 / HZ;
 export const PULL_PER_TICK = 0.105 / HZ;
 const nest = seat => seat * 2 - 1;
 
+// Both seats play the table's round. Each doubling of the round adds the
+// same Haul difficulty increment; the first round retains the measured rules.
+export function haulDifficulty(round, layout) {
+  const value = 1 + 0.35 * Math.log2(round);
+  const reserve = layout === 'short-sugar' ? 1 : 3;
+  return {
+    value,
+    botStart: Math.max(1, Math.round(10 / value)),
+    botEvery: Math.max(1, Math.round(2 * HZ / value)),
+    reserve: Math.round(reserve / Math.sqrt(value)),
+    pullPerTick: PULL_PER_TICK / (1 + 0.6 * (value - 1)),
+    roundTicks: Math.round(ROUND_TICKS * (0.65 + 0.35 / value)),
+  };
+}
+
 function crewAt(x) {
   return { x, y: 0, job: 'idle', phase: 'ready' };
 }
 
-export function createHaul(seed = 1, { layout, nearSeat = 0, disableCrewForce = null } = {}) {
+export function createHaul(seed = 1, { round = 1, layout, nearSeat = 0, disableCrewForce = null } = {}) {
   // Vary route distances within each layout. A seat swap reflects all geometry.
   const hash = Math.imul((seed ^ 0x9e3779b9) >>> 0, 2654435761) >>> 0;
   const jitter = (hash / 0xffffffff - 0.5) * 0.07;
@@ -25,7 +40,7 @@ export function createHaul(seed = 1, { layout, nearSeat = 0, disableCrewForce = 
     y: distance * 0.8,
   }));
   return {
-    tick: 0, seed, layout, sugar, banks: [0, 0], grips: [0, 0],
+    tick: 0, seed, layout, difficulty: haulDifficulty(round, layout), sugar, banks: [0, 0], grips: [0, 0],
     cracker: { x: nest(nearSeat) * offset, owner: null, dir: 0 },
     crews: [0, 1].map(seat => [crewAt(nest(seat)), crewAt(nest(seat))]),
     deliveries: [{ sugar: 0, cracker: 0 }, { sugar: 0, cracker: 0 }],
@@ -125,7 +140,7 @@ export function stepHaul(s, emit) {
   }
   if (s.cracker.owner === null) {
     const force = majority(s, emit);
-    s.cracker.x = Math.max(-1, Math.min(1, s.cracker.x + PULL_PER_TICK * force));
+    s.cracker.x = Math.max(-1, Math.min(1, s.cracker.x + s.difficulty.pullPerTick * force));
     for (const team of s.crews) for (const c of team) if (c.phase === 'grip') c.x = s.cracker.x;
     if (Math.abs(s.cracker.x) === 1) {
       const owner = s.cracker.x > 0 ? 1 : 0;
@@ -145,21 +160,19 @@ export function stepHaul(s, emit) {
   }
   const lead = Math.sign(s.banks[1] - s.banks[0]);
   if (oldLead !== lead) s.decisive = lead === 0 ? null : deposits[lead > 0 ? 1 : 0];
-  if (s.tick === ROUND_TICKS) {
+  if (s.tick === s.difficulty.roundTicks) {
     const winner = lead === 0 ? null : lead > 0 ? 1 : 0;
     s.result = { winner };
     send(emit, s, 'horn', { winner, banks: [...s.banks] });
   }
 }
 
-// The lead file contests the prize. Its partner banks a reserve before
-// joining: one grain on the close sugar trail, three on the long trail.
-// A slow order cadence leaves a readable window
-// to intercept, bank another grain or force the other crew off the cracker.
+// The lead file contests the prize. Its partner banks a reserve before joining.
+// Later rounds let the bot react sooner and contest with fewer grains banked.
 export function botOrders(s, seat, emit) {
-  if (s.result || s.tick < 10 || (s.tick - 10) % (2 * HZ)) return;
+  const { botStart, botEvery, reserve } = s.difficulty;
+  if (s.result || s.tick < botStart || (s.tick - botStart) % botEvery) return;
   const enemy = s.crews[1 - seat];
-  const reserve = s.layout === 'short-sugar' ? 1 : 3;
   const reinforce = s.deliveries[seat].sugar >= reserve && enemy.every(c => c.job === 'haul');
   for (const [crew, c] of s.crews[seat].entries()) {
     if (c.job === 'sugar') continue;

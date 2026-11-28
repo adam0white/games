@@ -115,8 +115,8 @@ function connect() {
     ws = null; playing = false;
     releaseInput();
     if (e.code === UPDATE_CODE) return updated();
-    // 4001: the replacement socket already resumed. 4003: idle too long.
-    if (e.code !== 4001 && e.code !== 4003 && me && retries < 4) { say(t('reconnecting'), 60000); reconnectTimer = setTimeout(connect, 400 * 2 ** retries++); return; }
+    // A replacement socket, idle eviction, or repeated lag ends automatic retries.
+    if (![4001, 4003, C.REPEATED_LAG_CODE].includes(e.code) && me && retries < 4) { say(t('reconnecting'), 60000); reconnectTimer = setTimeout(connect, 400 * 2 ** retries++); return; }
     record.end(e.code === 4003 ? 'idle' : 'lost-connection');
     leaveSeat(); $('play').disabled = false;
     if (e.code === 4003) setStatus('away'); else if (e.code === 1006 || !e.code) setStatus('unreachable'); else setStatus('disconnected', { code: e.code });
@@ -188,10 +188,10 @@ function receive(r) {
     if (feast && s.alive) peakRank = Math.max(peakRank, s.rank ?? 0);
     if (!feast && (!snap || s.carry !== snap.carry)) $('carrying').textContent = s.carry ? t('carrying') : '';
     const updateResult = scores?.inBreak && me.inBreak && snap?.score !== s.score;
-    record.snap(s, snap); pred.onSnap(s); snap = s; lastTick = s.tick;
+    record.snap(s, snap); const restart = pred.onSnap(s); snap = s; lastTick = s.tick;
     if (updateResult) hud();
     if (joined) $('self').hidden = false;
-    if (joined || s.frozen) { prevX = pred.me.x; prevY = pred.me.y; joined = false; } // first snapshot: no blend from a stale position
+    if (joined || s.frozen || restart) { prevX = pred.me.x; prevY = pred.me.y; joined = false; } // A new spawn has no previous position to blend from.
     // Where server time is, in this page's clock. The fastest arrivals are the truest, so lean toward them.
     const est = s.tick * TICK_MS - now;
     offset = offset === null ? est : est > offset ? est : offset * 0.98 + est * 0.02;
@@ -260,7 +260,7 @@ function hud() {
       $('summary').textContent = lines.filter(Boolean).join('\n');
     }
   }
-  $('net').textContent = t(s.people === 1 ? 'netOne' : 'netOther', { n: s.people, bots: s.ants - s.people, ms: Math.round(rtt), kbps: number(kbps, 1) }) + (agent ? ' · agent' : '');
+  $('net').textContent = t(s.people === 1 ? 'netOne' : 'netOther', { n: s.people, bots: s.bots, ms: Math.round(rtt), kbps: number(kbps, 1) }) + (agent ? ' · agent' : '');
 }
 setInterval(() => {
   kbps = bytesIn / 2000; bytesIn = 0;

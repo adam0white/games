@@ -1,4 +1,4 @@
-// node --test experiments/lab/cinderhill-tournament/
+// node --test experiments/cinderhill-tournament/
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { create, step, command, play, hash, look, posture, tally, seen, CAP, WAVE, LENGTH, FULL, SAG, RING, DEAD, NEST } from './sim.js';

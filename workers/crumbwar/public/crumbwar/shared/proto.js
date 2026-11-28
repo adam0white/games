@@ -59,11 +59,12 @@ export function readSnap(r, ants, food, POS_Q, OWN_Q) {
   for (let n = r.u16(); n > 0; n--) { const id = r.u16(); food.set(id, { x: r.u16() / POS_Q, y: r.u16() / POS_Q, kind: r.u8() }); }
   for (let n = r.u16(); n > 0; n--) food.delete(r.u16());
   if (r.n < r.v.byteLength) { s.mode = r.u8(); s.mass = r.u16()/4; s.rank = r.u8(); s.bestRank = r.u8(); if(s.mode===2) { s.goal=r.u8(); s.goalProgress=r.u16(); s.boostLeft=r.u8(); s.shieldLeft=r.u8(); s.participation=r.u8(); } }
+  if (s.mode) s.phaseEnd = s.tick + r.u16();
   return s;
 }
 export function readScores(r) {
   const s = { colony: [r.u16(), r.u16(), r.u16(), r.u16()], left: 0, inBreak: false, people: 0, ants: 0, top: [], rank: 0 };
-  const t = r.u16(); s.left = t & 0x7fff; s.inBreak = !!(t & 0x8000); s.people = r.u8(); s.ants = r.u8();
+  const t = r.u16(); s.left = t & 0x7fff; s.inBreak = !!(t & 0x8000); s.people = r.u8(); s.ants = r.u8(); s.bots = r.u8();
   for (let n = r.u8(); n > 0; n--) { const nameA = r.u8(), nameB = r.u8(), f = r.u8(); s.top.push({ nameA, nameB, colony: f & 3, bot: !!(f & 4), you: !!(f & 8), score: r.u16() }); }
   s.rank = r.u8();
   if (r.n < r.v.byteLength) { s.mode = r.u8(); s.feature = { x: r.u16(), y: r.u16(), kind: r.u8() }; s.bestRank = r.u8(); s.delivered = r.u16(); s.kills = r.u16(); s.deaths = r.u16();

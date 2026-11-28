@@ -23,7 +23,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 W.apply();
 
 // ---------- the save: one JSON blob; fields only ever grow. Keys never change once shipped.
-const KEY = 'kitchen-save', MUSIC_KEY = 'kitchen-music', LOOK_KEY = 'kitchen-look', PEOPLE_KEY = 'kitchen-people';
+const KEY = 'kitchen-save', MUSIC_KEY = 'kitchen-music', LOOK_KEY = 'kitchen-look', PEOPLE_KEY = 'kitchen-people', PACE_KEY = 'kitchen-pace';
 const hadSave = readJson(KEY, null) !== null;
 const save = sim.newSave();
 {
@@ -112,7 +112,9 @@ const buzz = ms => { if (save.sound && navigator.vibrate) try { navigator.vibrat
 
 // ---------- lab recording
 const rec = lab('kitchen', { lang: W.lang });
-const opts = settings('kitchen', { look: { values: LOOK_ORDER, def: 'diner', key: LOOK_KEY }, people: { values: ['on', 'off'], def: 'on', key: PEOPLE_KEY } }, { rec });
+const opts = settings('kitchen', { look: { values: LOOK_ORDER, def: 'diner', key: LOOK_KEY }, people: { values: ['on', 'off'], def: 'on', key: PEOPLE_KEY }, pace: { values: ['calm', 'lively', 'wild'], def: 'lively', key: PACE_KEY } }, { rec });
+// How fast things fall. Calm is the speed before 2026-11-28. Lively grows with the story on an ordinary day and is half as fast again in a Rush.
+const paceFor = where => { const p = opts.get('pace'); if (p === 'calm') return 1; const up = p === 'wild' ? 0.35 : 0; return where === 'rush' ? 1.5 + up : Math.min(1.5, 1.1 + 0.03 * (save.story?.seen?.length ?? 0)) + up; };
 rec.notice($('menu').firstElementChild);
 rec.toggle($('paused').firstElementChild);
 
@@ -157,6 +159,7 @@ function labels() {
   for (const id of ['music1', 'music2']) { $(id).textContent = t(musicOn ? 'musicOn' : 'musicOff'); $(id).setAttribute('aria-pressed', String(musicOn)); }
   for (const id of ['look1', 'look2']) $(id).textContent = t('look', { name: t('looks_' + lookId) });
   $('people2').textContent = t(peopleOn() ? 'peopleOn' : 'peopleOff');
+  $('pace2').textContent = t('pace_' + opts.get('pace'));
   $('chopBtnText').textContent = t('chop'); $('wheelBtnText').textContent = t('wheelBtn');
 }
 const rankName = tier => t('rank_' + TIERS[tier].name);
@@ -189,7 +192,7 @@ let menuGuest = null;
 
 // ---------- a day
 function beginDay() {
-  rush = null; clearRush(); $('nextDay').textContent = t('nextDay');
+  rush = null; clearRush(); $('nextDay').textContent = t('nextDay'); endMain(false);
   art.register.reset?.();
   if (menuGuest) { menuGuest.gone = true; menuGuest = null; }
   for (const m of art.guests) m.gone = true;
@@ -209,7 +212,7 @@ function beginDay() {
   staff.forEach(m => { m.model = null; if (m.kind === 'owed' && rr() < sim.REBEL_CHANCE) day.rebels.push({ at: 1 + Math.floor(rr() * Math.max(1, plan.length - 1)), who: m }); });
   staffIn();
   song?.start(seed);
-  rec.start({ day: save.day, tier: save.tier, tutorial: !save.tutorial, look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
+  rec.start({ day: save.day, tier: save.tier, tutorial: !save.tutorial, pace: opts.get('pace'), look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
   paused = false; snd.release(); show('play'); hud();
   if (storyBook) { const d = story.due(save, storyBook.beats); storyQueue = d.cards.slice(); storyToasts = d.toasts.slice(); for (const b of d.toasts) story.see(save, b); store(); }
   nextStory(); missionChip();
@@ -261,7 +264,7 @@ const itemModel = id => (ING[id] ?? JUNK[id]).model;
 function startCatch() {
   phase = 'catch'; art.view('catch');
   const tutorial = g.tut === 0 ? 'first' : g.tut >= 1 ? true : false;
-  g.catch = sim.newCatch({ need: g.need, hard: sim.hardness(save) + (g.golden ? 2.5 : 0), trayLevel: save.built.tray, twist: sim.twistFor(save.tier), seed: day.seed + day.i * 101 + g.restarts * 7, tutorial });
+  g.catch = sim.newCatch({ need: g.need, hard: sim.hardness(save) + (g.golden ? 2.5 : 0), trayLevel: save.built.tray, twist: sim.twistFor(save.tier), seed: day.seed + day.i * 101 + g.restarts * 7, tutorial, speed: paceFor('day') });
   g.catchT0 = clock;
   banner(g.golden ? t('golden') : t('catch'), g.golden ? t('goldenSub') : '');
   if (g.tut === 0) coach(t('t2'), 4); else if (g.tut === 1) coach(t('t6'), 6); else coach(null);
@@ -294,7 +297,7 @@ function stepCatch(dt) {
       $('ticket').classList.remove('shake'); void $('ticket').offsetWidth; $('ticket').classList.add('shake');
       floater(worldPx(trayX, LANE.y0 + 0.35), '✗', 'bad');
       song?.hit();
-      later(500, () => { if (g?.catch === c && c.extra) extraCard(); });
+      wait(0.5, () => { if (g?.catch === c && c.extra) extraCard(); });   // on the game clock: a pause must not swallow it
     } else if (e.type === 'missed') {
       const m = meshes.get(e.it.n); meshes.delete(e.it.n); if (m) art.world.remove(m);
       if (!sim.isJunk(e.it.id) && g.need[e.it.id]) { SFX.miss(); song?.miss(); }
@@ -521,6 +524,7 @@ function flameRing() {
 function stepFry(dt) {
   if (cook.over) return;
   if (cook.held) cook.d = Math.min(1, cook.d + sim.FRY_RATE * dt);
+  else if (cook.grace > 0 && (cook.grace -= dt) <= 0) { letGo(true); return; }   // lifted too early and did not press again in time
   cook.tick -= dt;
   art.panGlow.material.opacity = cook.held ? 0.55 * (0.8 + Math.random() * 0.2) : 0;
   const fl = flameRing(); fl.visible = cook.held;
@@ -546,9 +550,14 @@ function stepFry(dt) {
   gaugeSet(cook.d, cook.band);
   if (cook.d >= 1) letGo();
 }
-function letGo() {
+// Lifting before the green does not serve it raw at once: a short moment to press again and keep cooking (the owner, 2026-11-28).
+const FRY_GRACE = 0.3;
+function letGo(late = false) {
   if (!cook || cook.kind !== 'fry' || cook.over || cook.d < 0.04) { if (cook) cook.held = false; return; }
   cook.held = false;
+  if (!late && (finger || keys.has(' ') || keys.has('Enter'))) { cook.held = true; return; }   // another finger or key still holds the pan
+  if (!late && cook.d < cook.band[0]) { if (!(cook.grace > 0)) cook.grace = FRY_GRACE; return; }
+  cook.grace = 0;
   const q = sim.fryQuality(cook.d, cook.band);
   art.panGlow.material.opacity = 0; if (flames) flames.visible = false; art.pan.rotation.x = 0;
   finishStep('fry', q);
@@ -602,13 +611,15 @@ function finishStep(kind, q) {
   banner(t(word)); coach(null); fingerOff();
   rec.event('cook', { step: kind, q: +q.toFixed(2) });
   const done = cook;
-  wait(1.0, () => { for (const m of done.items ?? []) art.world.remove(m); for (const b of done.bits ?? []) art.world.remove(b.m); gauge(null); nextStep(); });
+  wait(rush ? 0.55 : 1.0, () => { for (const m of done.items ?? []) art.world.remove(m); for (const b of done.bits ?? []) art.world.remove(b.m); gauge(null); nextStep(); });
 }
 
 // ---------- plate, serve, ring up
 let dish = null;
 function plate() {
-  phase = 'plate'; cook = null; art.view('serve');
+  phase = 'plate'; cook = null;
+  if (rush) { SFX.good(); wait(0.12, rushServe); return; }   // a Rush has no register stop (the owner, 2026-11-28): the pay floats up where the cook stands and the sky is back
+  art.view('serve');
   const r = RECIPES[g.recipe];
   dish = new art.THREE.Group();
   const p = art.item('plate', 0.42); dish.add(p);
@@ -617,7 +628,7 @@ function plate() {
   dish.position.set(1.75, TOP, 0.3); art.world.add(dish); art.popIn(dish);
   art.burst(new art.THREE.Vector3(1.75, TOP + 0.3, 0.3), { n: 20, color: '#ffe37a', speed: 1.4, up: 1.6, size: 0.025, life: 0.8, glow: true });
   SFX.good();
-  wait(rush ? 0.5 : 0.9, rush ? rushServe : serve);
+  wait(0.9, serve);
 }
 function serve() {
   phase = 'serve';
@@ -726,7 +737,7 @@ function endDay() {
   SFX.star(); art.view('room');
   show('dayEnd');
 }
-$('nextDay').addEventListener('click', () => { snd.unlock(); SFX.tap(); if (lastMode === 'rush') { rushNight = sh.nightsFor(save).includes(lastNight) ? lastNight : null; beginRush(); } else beginDay(); });
+$('nextDay').addEventListener('click', () => { snd.unlock(); SFX.tap(); if (lastMode === 'rush') { if (lastReplay) rushRung = lastRung; beginRush(); } else beginDay(); });
 $('dayMenu').addEventListener('click', () => { SFX.tap(); show('menu'); });
 $('toShop2').addEventListener('click', () => { SFX.tap(); show('shop'); });
 $('toShop').addEventListener('click', async () => { snd.unlock(); SFX.tap(); await ready; show('shop'); });
@@ -1044,7 +1055,7 @@ function rebel(who) {
 const RUSH_KEY = 'kitchen-rush';                       // { plays, best: { tier: coins }, stars: { tier: n } }; its own key
 // Read defensively: a damaged record must not break the menu or the end of a shift.
 const readRush = () => {
-  const raw = readJson(RUSH_KEY, null), ok = raw && typeof raw === 'object' && !Array.isArray(raw), out = { plays: 0, best: {}, stars: {}, nights: {}, night: 'rush', tried: {}, done: {}, turn: 0 };
+  const raw = readJson(RUSH_KEY, null), ok = raw && typeof raw === 'object' && !Array.isArray(raw), out = { plays: 0, best: {}, stars: {}, nights: {}, night: 'rush', tried: {}, done: {}, turn: 0, rung: 0, fails: {}, rungs: {} };   // rung: ladder shifts cleared; fails: tries lost at a shift; rungs: best stars at a shift
   if (!ok) return out;
   if (Number.isFinite(raw.plays)) out.plays = Math.max(0, Math.floor(raw.plays));
   for (const [k, v] of Object.entries(raw.best && typeof raw.best === 'object' ? raw.best : {})) if (Number.isFinite(v)) out.best[k] = Math.max(0, Math.floor(v));
@@ -1058,6 +1069,8 @@ const readRush = () => {
     for (const [k, v] of Object.entries(n.stars && typeof n.stars === 'object' ? n.stars : {})) if (Number.isFinite(v)) book.stars[k] = Math.max(0, Math.min(3, Math.floor(v)));
   }
   for (const id of Object.keys(sh.MISSIONS)) if (raw.done && typeof raw.done === 'object' && Number.isFinite(raw.done[id]) && raw.done[id] >= 1) out.done[id] = Math.min(999, Math.floor(raw.done[id]));   // missions done, by id
+  if (Number.isFinite(raw.rung)) out.rung = Math.max(0, Math.min(sh.LADDER.length, Math.floor(raw.rung)));
+  for (const f of ['fails', 'rungs']) for (const [k, v] of Object.entries(raw[f] && typeof raw[f] === 'object' ? raw[f] : {})) if (sh.LADDER[k] && Number.isFinite(v) && v >= 1) out[f][Number(k)] = Math.min(f === 'rungs' ? 3 : 99, Math.floor(v));
   if (Number.isFinite(raw.turn)) out.turn = Math.max(0, Math.floor(raw.turn) % 1e6);
   if (raw.seen && typeof raw.seen === 'object') out.seen = Object.fromEntries(['rich', 'rude', 'picky', 'sneaky'].filter(m => raw.seen[m]).map(m => [m, 1]));
   return out;
@@ -1067,35 +1080,45 @@ const rushSave = readRush();
 function storeRush() {
   const there = readRush(), up = (mine, theirs) => { for (const f of ['best', 'stars']) for (const [k, v] of Object.entries(theirs?.[f] ?? {})) mine[f][k] = Math.max(mine[f][k] ?? 0, v); };
   up(rushSave, there); for (const id of Object.keys(there.nights)) up(nightBook(id), there.nights[id]);
-  rushSave.plays = Math.max(rushSave.plays, there.plays); rushSave.turn = Math.max(rushSave.turn, there.turn); for (const [k, v] of Object.entries(there.done)) rushSave.done[k] = Math.max(rushSave.done[k] ?? 0, v); rushSave.tried = { ...there.tried, ...rushSave.tried }; if (there.seen || rushSave.seen) rushSave.seen = { ...there.seen, ...rushSave.seen };
+  rushSave.plays = Math.max(rushSave.plays, there.plays); rushSave.turn = Math.max(rushSave.turn, there.turn); rushSave.rung = Math.max(rushSave.rung, there.rung); for (const f of ['fails', 'rungs']) for (const [k, v] of Object.entries(there[f])) rushSave[f][k] = Math.max(rushSave[f][k] ?? 0, v); for (const [k, v] of Object.entries(there.done)) rushSave.done[k] = Math.max(rushSave.done[k] ?? 0, v); rushSave.tried = { ...there.tried, ...rushSave.tried }; if (there.seen || rushSave.seen) rushSave.seen = { ...there.seen, ...rushSave.seen };
   writeJson(RUSH_KEY, rushSave);
 }
 // Nights: Rush hour, and from the second rank a Lunch rush. Each keeps its own best and stars.
 const NIGHT_ICON = { rush: '🔥', lunch: '🥪' };
-const nightNow = () => (sh.nightsFor(save).includes(rushSave.night) ? rushSave.night : 'rush');
 const nightBook = id => (id === 'rush' ? rushSave : (rushSave.nights[id] ??= { best: {}, stars: {} }));
-// A mission inside a shift (shift.js MISSIONS): offered from the fourth Rush, so it never shares the screen with a first hint.
-const MISSION_AFTER = 3;
+// A mission inside a shift (shift.js MISSIONS). The first shift of the ladder has none, so it never shares the screen with the first hint.
 const missionText = id => (id === 'trio' || id === 'seat' ? t('mis_' + id) : id === 'use_fight' ? t('mis_fight') : t('mis_use', { a: `${WHEEL_ICON[id.slice(4)]} ${t('w_' + id.slice(4))}` }));
+const endMain = next => { $('nextDay').classList.toggle('main', next); $('toShop2').classList.toggle('main', !next); };
 const starRow = n => '★'.repeat(n) + '☆'.repeat(3 - n);
+// The ladder (shift.js LADDER): the Rush button plays the next shift not yet cleared. Under it one pip a shift: a cleared
+// one can be played again for its stars, the first locked one says which rank opens it.
+const rungAt = () => (rushSave.rung < sh.rungsOpen(save) ? rushSave.rung : null);   // null: every open shift is cleared, the button plays an open shift
+const rungNeedNow = i => sh.rungNeed(sh.LADDER[i], rushSave.fails[i] ?? 0);
+const rungLabel = i => { const R = sh.LADDER[i]; return `${NIGHT_ICON[R.night]} ${t('shiftN', { n: i + 1 })}`; };
+const rungGoal = i => { const R = sh.LADDER[i], n = rungNeedNow(i); return `${R.mission && !(sh.rungWaived(rushSave.fails[i] ?? 0)) ? missionText(R.mission) + ' · ' : ''}${'★'.repeat(n)}`; };
 function nightMenu() {
-  const more = rushSave.plays ? sh.nightsFor(save).filter(id => id !== 'rush') : [], btn   /* another night shows after one Rush hour */ = id => `${NIGHT_ICON[id]} ${esc(t('night_' + id))} <small>${starRow(nightBook(id).stars?.[save.tier] ?? 0)}</small>`;
-  $('rush').innerHTML = more.length ? btn('rush') : `${esc(t('rush'))} <small>${starRow(rushSave.stars?.[save.tier] ?? 0)}</small>`;
-  $('nights').innerHTML = save.tutorial ? more.map(id => `<button class="${rushSave.tried?.[id] ? '' : 'fresh'}" data-night="${id}">${btn(id)}</button>`).join('') : '';
+  const at = rungAt(), open = sh.rungsOpen(save);
+  $('rush').innerHTML = at == null ? `🔥 ${esc(t('shiftOpen'))} <small>${starRow(rushSave.stars?.[save.tier] ?? 0)}</small>` : `${esc(rungLabel(at))} <small>${esc(rungGoal(at))}</small>`;
+  const pips = sh.LADDER.slice(0, Math.min(sh.LADDER.length, open + 1)).map((R, i) => (i >= open ? `<button class="pip lock" data-lock="${R.from}">🔒</button>` : `<button class="pip${i === at ? ' at' : ''}${i > rushSave.rung ? ' lock' : ''}" data-rung="${i}"${i > rushSave.rung ? ' disabled' : ''}><b>${i + 1}</b><i>${i < rushSave.rung || rushSave.rungs[i] ? starRow(rushSave.rungs[i] ?? 0) : NIGHT_ICON[R.night]}</i></button>`)).join('');
+  $('nights').innerHTML = save.tutorial && rushSave.plays ? pips : '';
+  $('nights').querySelector('.at')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
 }
 $('nights').addEventListener('click', async ev => {
-  const b = ev.target.closest('[data-night]'); if (!b) return;
-  const was = visits; snd.unlock(); await ready; await art.peopleReady; if (screen !== 'menu' || visits !== was || rush || !sh.nightsFor(save).includes(b.dataset.night)) return;
-  rushSave.night = b.dataset.night; storeRush(); beginRush();
+  const lock = ev.target.closest('[data-lock]'); if (lock) { SFX.tap(); $('menuLine').textContent = t('shiftLock', { n: sh.rungsOpen(save) + 1, r: rankName(Number(lock.dataset.lock)) }); return; }
+  const b = ev.target.closest('[data-rung]'); if (!b) return;
+  const was = visits, i = Number(b.dataset.rung); snd.unlock(); await ready; await art.peopleReady; if (screen !== 'menu' || visits !== was || rush || !(i <= rushSave.rung && i < sh.rungsOpen(save))) return;
+  rushRung = i; beginRush();
 });
 const SEAT_COLOR = ['#ff7a4d', '#3fb6ff', '#a97bff', '#4fcf7a', '#ffc933'];
-let rush = null, lastMode = 'day', rushSeed = null, rushNight = null, lastNight = 'rush', rushMission;   // rushMission: a mission forced by the test hook (null forces none)
+let rush = null, lastMode = 'day', rushSeed = null, rushNight = null, lastNight = 'rush', rushMission, rushRung, lastRung = null, lastReplay = false;   // rushMission: a mission forced by the test hook (null forces none)
+const URGENT = 0.3;                                    // share of patience left at which a ticket, its guest's halo and its food's rings blink
+let spareRings = 0;
 const rings = new Map();                               // falling item n -> ring mesh
 let ringGeo = null;
 function clearRush() {
   clearPeople();
   for (const n of [...rings.keys()]) dropRing(n);
-  $('rushMission').style.display = 'none'; chipWas = ''; document.body.classList.remove('mis');
+  $('rushMission').style.display = 'none'; chipWas = ''; chipDone = false; document.body.classList.remove('mis', 'nerve');
   $('rail').style.display = 'none'; $('rushHud').style.display = 'none'; $('rail').innerHTML = ''; $('acts').style.display = 'none'; actsFor = null; document.body.classList.remove('sky'); if (fight) { fight.over = true; fight = null; $('fight').style.display = 'none'; }
 }
 function beginRush() {
@@ -1104,21 +1127,25 @@ function beginRush() {
   for (const m of art.guests) m.gone = true;
   const seed = rushSeed ?? (query.has('seed') ? Number(query.get('seed')) >>> 0 : (Date.now() ^ 0x9e3779b1) >>> 0); rushSeed = null;
   clearCatch(); clearRush(); cook = null; g = null; waits = [];
-  const night = rushNight ?? nightNow(); rushNight = null; lastNight = night;
+  storeRush();   // another tab may have played: take its plays, cleared shifts and done missions before choosing
+  // A forced night or mission (the test hook) is an open shift; otherwise the picked shift, or the next one to clear.
+  const ri = rushNight != null || rushMission !== undefined ? null : rushRung ?? rungAt(), R = ri != null ? sh.LADDER[ri] : null; rushRung = undefined; lastRung = ri; lastReplay = ri != null && ri < rushSave.rung;   // a cleared shift picked again: Again plays the same one
+  const night = R ? R.night : rushNight ?? 'rush'; rushNight = null; lastNight = night;
   trayX = trayTarget = 0;
-  storeRush();   // another tab may have played: take its plays and done missions before choosing
   const firstNight = night !== 'rush' && !rushSave.tried[night];
-  const mission = rushMission !== undefined ? rushMission : (rushSave.plays >= MISSION_AFTER && !firstNight ? sh.missionFor(save, rushSave.done, rushSave.turn) : null); rushMission = undefined;
-  rush = sh.newShift({ save, seed, night, mission });
+  const mission = R ? R.mission : rushMission !== undefined ? rushMission : sh.missionFor(save, rushSave.done, rushSave.turn); rushMission = undefined;
+  rush = sh.newShift({ save, seed, night, mission, speed: paceFor('rush') });
+  rush.rung = ri; rush.replay = lastReplay; rush.fails = ri != null ? rushSave.fails[ri] ?? 0 : 0;   // what it takes to move up is fixed here: a save merged from another tab mid-shift does not change it
+  rush.need = ri != null ? (lastReplay ? 3 : rungNeedNow(ri)) : 0; rush.waived = ri != null && !lastReplay && !!R.mission && sh.rungWaived(rush.fails);
   if (!rushSave.tried[night]) { rushSave.tried[night] = 1; storeRush(); }
   day = { rush, plan: [], i: 0, served: 0, earned: 0, tips: 0, stars: [], seed, t0: clock, extras: 0, robbed: 0, rebels: [], line: null, next: 0, arriveT: 0, lost: 0, pickT: 0 };
   lastMode = 'rush';
   song?.start(seed);
-  rec.start({ mode: 'rush', night, mission: rush.mission, people: opts.get('people'), day: save.day, tier: save.tier, tutorial: false, look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
+  rec.start({ mode: 'rush', night, mission: rush.mission, rung: ri != null ? ri + 1 : 0, need: rush.need, fails: ri != null ? rushSave.fails[ri] ?? 0 : 0, people: opts.get('people'), pace: opts.get('pace'), day: save.day, tier: save.tier, tutorial: false, look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
   paused = false; snd.release(); show('play'); hud();
   toSky();
-  banner(t(night === 'rush' ? 'rushGo' : 'night_' + night), t(night === 'rush' ? 'rushGoSub' : 'nightGo_' + night));
-  rushCaught = false; rushChip(); if (firstNight) coach(t('nightSub_' + night), 8); else if (rush.mission) coach(t('misGo', { m: missionText(rush.mission) + (rush.mission === 'seat' ? '' : t('misHow')), n: sh.missionPay(save, night) }), 8); else if ((rushSave.plays ?? 0) < 2) coach(t(matchMedia('(pointer: coarse)').matches ? 'rushDrag' : 'rushDragKeys'));   // first the control, then the rules
+  banner(ri != null ? t('shiftN', { n: ri + 1 }) : t(night === 'rush' ? 'rushGo' : 'night_' + night), ri != null && ri > 0 ? `${t('night_' + night)}${lastReplay ? '' : ` · ${t('shiftNeed', { s: '★'.repeat(rush.need) })}`}` : t(night === 'rush' ? 'rushGoSub' : 'nightGo_' + night));
+  rushCaught = false; rushChip(); if (firstNight) coach(t('nightSub_' + night), 8); else if (rush.mission && !rush.waived && !lastReplay) coach(ri != null ? t('shiftGo', { m: missionText(rush.mission) + t('misHow'), s: '★'.repeat(rush.need) }) : t('misGo', { m: missionText(rush.mission) + (rush.mission === 'seat' ? '' : t('misHow')), n: sh.missionPay(save, night) }), 8); else if ((rushSave.plays ?? 0) < 2) coach(t(matchMedia('(pointer: coarse)').matches ? 'rushDrag' : 'rushDragKeys'));   // first the control, then the rules
 }
 function toSky() {
   phase = 'sky'; g = null; cook = null; document.body.classList.add('sky'); art.view('catch'); $('ticket').style.display = 'none'; gauge(null);
@@ -1228,9 +1255,11 @@ function stepPeople() {
   for (const p of people.values()) {
     if (p.due && clock >= p.due.at) { const f = p.due.fn; p.due = null; f(); }
     if (p.m && (p.state === 'wait' || p.state === 'in')) p.m.g.position.y += (lift - p.m.g.position.y) * 0.2;
+    if (p.halo && p.state !== 'wait') p.halo.visible = true;
     if (p.state !== 'wait' || !p.m) continue;
     const low = p.e.left / p.e.full < 0.2 && !(p.e.frozen > 0);
     if (low !== p.low) { p.low = low; p.m.play(low ? 'emote-no' : 'idle'); }
+    if (p.halo) p.halo.visible = !(p.e.left / p.e.full < URGENT && !(p.e.frozen > 0)) || Math.sin(clock * 14) > -0.3;   // an urgent guest's halo blinks with the ticket
   }
 }
 // ---------- the wheel in a Rush: tap a guest's ticket. The rules and the prices are in shift.js (act).
@@ -1283,7 +1312,7 @@ function railBars() {
     const c = el.querySelector(`[data-n="${e.n}"]`); if (!c) return;
     const f = Math.max(0, e.left / e.full), bar = c.lastElementChild.firstElementChild;
     bar.style.transform = `scaleX(${f})`; bar.style.background = f < 0.2 ? '#ff5a5a' : f < 0.5 ? '#ffb347' : '#6fd36f';
-    c.classList.toggle('hot', f < 0.2 && !(e.frozen > 0)); c.classList.toggle('iced', e.frozen > 0);
+    c.classList.toggle('hot', f < URGENT && !(e.frozen > 0)); c.classList.toggle('iced', e.frozen > 0);
     if (f < 0.35 && s.nerve > 0 && !e.ready && !rushHinted && !actsFor && phase === 'sky' && !s.at && Object.keys(s.acts).length === 0 && rushSave.plays < 4) { rushHinted = true; const r = c.getBoundingClientRect(); floater({ x: r.left + r.width / 2, y: r.bottom + 26 }, t('actsHint'), 'gold'); }
   });
   const left = Math.max(0, s.secs - s.t), tg = sh.targets(save, s.night), next = tg.find(x => s.coins < x);
@@ -1299,15 +1328,26 @@ function railBars() {
   rushChip(); stepPeople();
 }
 // The mission chip under the tickets: what to do, a tick once it holds, struck out once it cannot be done.
-let chipWas = '';
+let chipWas = '', chipDone = false;
 function rushChip() {
   const s = rush, el = $('rushMission'), id = s?.mission;
   document.body.classList.toggle('mis', !!id);   // the banner sits a line lower while the chip is up
-  if (!id) { if (chipWas) { el.style.display = 'none'; chipWas = ''; } return; }
-  const M = sh.MISSIONS[id], holds = sh.missionHolds(s), star = s.coins >= sh.targets(save, s.night)[0], state = holds ? (M.keep ? 'keep' : 'done') : sh.missionLost(s) && !fight ? 'lost' : 'todo', key = id + state + (holds && star);
+  const have = s ? sh.targets(save, s.night).filter(x => s.coins >= x).length : 0;
+  const stars = s?.rung != null ? `${'★'.repeat(Math.min(have, s.need))}${'☆'.repeat(Math.max(0, s.need - have))}` : '';
+  if (s && s.rung != null && (!id || s.waived || s.replay)) {   // a ladder shift with no mission (or one played again): the chip is the stars
+    const key = 'need' + Math.min(have, s.need), done = have >= s.need;
+    document.body.classList.add('mis'); if (key === chipWas) return;
+    if (chipWas && done) SFX.star();
+    chipWas = key; el.className = done ? 'done' : 'todo'; el.style.display = 'block'; el.textContent = `${done ? '✓' : '🎯'} ${t(s.replay ? 'shiftStars' : 'shiftChip')} ${stars}`; return;
+  }
+  if (!id) { if (chipWas) { el.style.display = 'none'; chipWas = ''; chipDone = false; } return; }
+  const M = sh.MISSIONS[id], holds = sh.missionHolds(s), star = s.coins >= sh.targets(save, s.night)[0], lost = sh.missionLost(s) && !fight;
+  // On the ladder the chip is green only when the whole goal is met: the mission and the stars. The tick is the mission's own.
+  const all = holds && (s.rung != null ? have >= s.need : true), state = all ? (M.keep ? 'keep' : 'done') : lost ? 'lost' : 'todo', key = id + state + holds + (holds && star) + (s.rung != null ? have : '');
   if (key === chipWas) return;
-  if (chipWas && chipWas.startsWith(id) && state === 'done') { SFX.star(); const r = el.getBoundingClientRect(); floater({ x: r.left + r.width / 2, y: r.bottom + 18 }, '✓', 'gold'); }
-  chipWas = key; el.className = state; el.style.display = 'block'; el.textContent = `${state === 'done' ? '✓' : state === 'lost' ? '✗' : '🎯'} ${missionText(id)}${!holds ? '' : star ? ` · +${sh.missionPay(save, s.night)}` : ' · ☆'}`;   // ☆: the star it still needs
+  if (chipWas && holds && !chipDone && !M.keep) { SFX.star(); const r = el.getBoundingClientRect(); floater({ x: r.left + r.width / 2, y: r.bottom + 18 }, '✓', 'gold'); }   // once, when the mission itself is done
+  chipDone = holds;
+  chipWas = key; el.className = state; el.style.display = 'block'; el.textContent = `${holds ? '✓' : lost ? '✗' : '🎯'} ${missionText(id)}${s.rung != null ? ` · ${stars}` : !holds ? '' : star ? ` · +${sh.missionPay(save, s.night)}` : ' · ☆'}`;   // ☆: the star it still needs
 }
 function stepRush(dt) {
   const s = rush;
@@ -1348,6 +1388,23 @@ function stepRush(dt) {
   if (changed) rail();
   // Falling things and their rings.
   const live = new Set();
+  // Whose ring: the lowest of an ingredient is for the most urgent guest who lacks it, the next one for the next such guest.
+  // One more than anybody lacks is a spare: it only matters if the one under it is missed, so its ring is faint.
+  const claim = new Map();
+  if (phase === 'sky' && !s.at) {
+    const wants = {};
+    for (const e of s.line.slice().sort((a, b) => a.left - b.left)) if (!e.ready) for (const [id, n] of Object.entries(e.need)) for (let k = (e.got[id] ?? 0); k < n; k++) (wants[id] ??= []).push(e);
+    // Only what can still be caught claims; two of one thing falling level (the two sides of a pair) share the claim,
+    // because whichever is caught goes to the same guest.
+    const last = {};
+    for (const it of s.sky.items.filter(x => x.state === 'fall' && !sim.isJunk(x.id) && x.y > sim.TUNE.catchY - sim.TUNE.catchBand).sort((a, b) => a.y - b.y)) {
+      const q = wants[it.id], was = last[it.id];
+      if (was && Math.abs(was.y - it.y) < 0.03) claim.set(it.n, was.c);
+      else { const e = q?.length ? q.shift() : null, c = e ? { e, spare: false } : (() => { const o = sh.ownerOf(s, it.id); return o ? { e: o, spare: true } : null; })(); if (c) { claim.set(it.n, c); last[it.id] = { y: it.y, c }; } }
+    }
+  }
+  spareRings = [...claim.values()].filter(c => c.spare).length;
+  const blink = 0.55 + 0.45 * Math.sin(clock * 14);
   if (phase === 'sky' && !s.at) for (const it of s.sky.items) {
     if (it.state !== 'fall') continue;
     live.add(it.n);
@@ -1355,11 +1412,13 @@ function stepRush(dt) {
     if (!m) { m = art.item(itemModel(it.id), 0.27); m.userData.spin = (it.spin % 1) * 1.4 - 0.7; art.world.add(m); meshes.set(it.n, m); }
     m.position.set(it.x * LANE.s, LANE.y0 + it.y * LANE.h - 0.12, LANE.z);
     m.rotation.z += m.userData.spin * dt; m.rotation.y += dt * 0.5;
-    const owner = sim.isJunk(it.id) ? null : sh.ownerOf(s, it.id);
+    const cl = claim.get(it.n), owner = cl?.e ?? null;
     let r = rings.get(it.n);
     if (owner) {
       if (!r) { ringGeo ??= new art.THREE.TorusGeometry(0.2, 0.022, 8, 28); r = new art.THREE.Mesh(ringGeo, new art.THREE.MeshBasicMaterial({ color: SEAT_COLOR[seatOf(owner)], transparent: true, opacity: 0.95 })); art.world.add(r); rings.set(it.n, r); }
+      const urgent = !cl.spare && owner.left / owner.full < URGENT && !(owner.frozen > 0);
       r.visible = true; r.material.color.set(SEAT_COLOR[seatOf(owner)]); r.position.set(m.position.x, m.position.y + 0.12, LANE.z);
+      r.material.opacity = cl.spare ? 0.28 : urgent ? 0.35 + 0.6 * blink : 0.95; r.scale.setScalar(cl.spare ? 0.8 : urgent ? 1.05 + 0.2 * blink : 1);
     } else if (r) r.visible = false;
   }
   for (const n of [...meshes.keys()]) if (!live.has(n)) dropMesh(n);
@@ -1402,20 +1461,30 @@ function rushEnd() {
   const bonus = r.missionDone ? sh.missionPay(save, s.night) : 0;
   if (r.mission) { rushSave.turn++; if (r.missionDone) { rushSave.done[r.mission] = (rushSave.done[r.mission] ?? 0) + 1; save.coins += bonus; store(); } }
   const book = nightBook(s.night);
+  let cleared = false, rungUp = false; const ri = s.rung;
+  if (ri != null) {
+    const R = sh.LADDER[ri]; cleared = sh.rungCleared(R, r, s.replay ? 0 : s.fails);
+    rushSave.rungs[ri] = Math.max(rushSave.rungs[ri] ?? 0, r.stars);
+    if (ri === rushSave.rung && !s.replay) { if (cleared) { rushSave.rung = ri + 1; rungUp = true; } else rushSave.fails[ri] = (rushSave.fails[ri] ?? 0) + 1; }
+  }
   book.best = { ...book.best, [save.tier]: Math.max(book.best?.[save.tier] ?? 0, r.coins) };
   const newStars = r.stars > (book.stars?.[save.tier] ?? 0);
   book.stars = { ...book.stars, [save.tier]: Math.max(book.stars?.[save.tier] ?? 0, r.stars) };
   storeRush();
-  rec.end('rush', { mode: 'rush', night: s.night, mission: r.mission, missionDone: r.missionDone, missionHeld: r.mission ? sh.missionHolds(s) : false, acts: Object.keys(s.acts).join(' '), tier: save.tier, coins: r.coins, share: r.share, stars: r.stars, served: r.served, strikes: r.strikes, turned: r.turned, bestBuzz: r.bestBuzz, closedEarly: r.closedEarly, clatters: s.clatters, pushed: s.pushed, secs: Math.round(s.t) });
+  rec.end('rush', { mode: 'rush', night: s.night, rung: ri != null ? ri + 1 : 0, need: s.need, cleared, rungUp, mission: r.mission, missionDone: r.missionDone, missionHeld: r.mission ? sh.missionHolds(s) : false, acts: Object.keys(s.acts).join(' '), tier: save.tier, coins: r.coins, share: r.share, stars: r.stars, served: r.served, strikes: r.strikes, turned: r.turned, bestBuzz: r.bestBuzz, closedEarly: r.closedEarly, clatters: s.clatters, pushed: s.pushed, secs: Math.round(s.t) });
   clearRush(); clearCatch(); art.tray.load.clear();
   $('dayTitle').textContent = r.closedEarly ? t('rushOverClosed') : s.night === 'rush' ? t('rushOver') : `${NIGHT_ICON[s.night]} ${t('night_' + s.night)}`;
   $('dayStars').textContent = '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars);
   const next = r.targets.find(x => r.coins < x);
   $('ledger').innerHTML = `<tr><td>${t('served')}</td><td>${r.served}</td></tr><tr><td>${t('walkouts')}</td><td>${day.lost}</td></tr><tr><td>${t('rushTook')}</td><td>${r.coins}</td></tr><tr><td>${t('rushBest')}</td><td>${book.best[save.tier]}</td></tr><tr><td>${t('rushShare')}</td><td>+${r.share}</td></tr><tr class="total"><td><i class="coin"></i></td><td>${save.coins}</td></tr>`;
-  $('dayLine').textContent = next ? t('rushNext', { n: next - r.coins, s: r.stars + 1 }) : t('rushAll');
+  const nextAt = rungAt();
+  $('dayLine').textContent = rungUp ? (nextAt != null ? t('shiftUp', { n: ri + 1, next: `${rungLabel(nextAt)} · ${rungGoal(nextAt)}` }) : rushSave.rung >= sh.LADDER.length ? t('shiftTop') : t('shiftUpLock', { n: ri + 1, r: rankName(sh.LADDER[rushSave.rung].from) }))
+    : ri != null && ri === rushSave.rung && !s.replay ? t(rungNeedNow(ri) < s.need || (sh.rungWaived(rushSave.fails[ri]) && !s.waived && sh.LADDER[ri].mission) ? 'shiftEased' : 'shiftMiss', { g: rungGoal(ri) })
+    : next ? t('rushNext', { n: next - r.coins, s: r.stars + 1 }) : t('rushAll');
   const all = sh.missionsFor(save), got = all.filter(id => rushSave.done[id]).length, newTrays = earnTrays();
   $('dayMissions').innerHTML = (r.mission ? `<li class="rm ${r.missionDone ? 'won' : ''}">${r.missionDone ? '✓' : '✗'} ${esc(missionText(r.mission))}${r.missionDone ? ` <b>+${bonus}</b>` : sh.missionHolds(s) ? ` · ${esc(t('misNoStar'))}` : ''}</li><li class="rm count">🎯 ${esc(t('misCount', { n: got, m: all.length }))}</li>` : '') + newTrays.map(id => `<li class="rm won">🎁 ${esc(t('trayNew', { name: t('tray_' + id) }))}</li>`).join('');
-  $('nextDay').textContent = t('rushAgain');
+  $('nextDay').textContent = rungUp && nextAt != null ? t('shiftNext') : s.replay || nextAt != null ? t('rushAgain') : t('shiftOpen');
+  endMain(rungUp && nextAt != null);   // moved up: the next shift is the main button, not the shop
   coach(null); fingerOff(); gauge(null);
   SFX.star(); if (newStars && r.stars) flash(); art.view('room');
   rush = null; hud(); rushChip();
@@ -1478,6 +1547,7 @@ function worldPx(x, y, z = LANE.z) { return art.toScreen(new art.THREE.Vector3(x
 function flash() { $('flash').style.opacity = 0.8; setTimeout(() => { $('flash').style.opacity = 0; }, 120); }
 function gauge(kind) {
   const el = $('gauge');
+  document.body.classList.toggle('gauge', !!kind);
   if (!kind) { el.style.display = 'none'; return; }
   el.style.display = 'block'; el.classList.toggle('taps', kind === 'blend');
   $('gaugeLabel').textContent = kind === 'fry' ? t('hold') + '!' : kind === 'micro' ? t('tap') + '!' : t('blendSub');
@@ -1518,7 +1588,7 @@ canvas.addEventListener('pointerdown', e => {
   trayTarget = pointerX(e);
   if (phase === 'pick') { pickStart = { x: e.clientX, y: e.clientY, id: e.pointerId }; return; }
   if (phase === 'chop') { aimAt(e.clientX, e.clientY); if (e.pointerType === 'mouse') strike(); else tapStart = { at: performance.now(), x: e.clientX, y: e.clientY, id: e.pointerId }; }
-  else if (phase === 'fry' && cook && !cook.over) cook.held = true;
+  else if (phase === 'fry' && cook && !cook.over) { cook.held = true; cook.grace = 0; }
   else if (phase === 'micro') stopMicro();
   else if (phase === 'blend') tapBlend();
   else if (phase === 'ring') openRegister();
@@ -1557,7 +1627,7 @@ addEventListener('keydown', e => {
     e.preventDefault();
     if (fight) { fightTap(); return; }
     if (phase === 'pick' && day?.line?.length) { callGuest(sim.nextInLine(day.line)); return; }
-    if (phase === 'fry' && cook && !cook.over) cook.held = true;
+    if (phase === 'fry' && cook && !cook.over) { cook.held = true; cook.grace = 0; }
     else if (phase === 'micro') stopMicro();
     else if (phase === 'blend') tapBlend();
     else if (phase === 'chop') strike();
@@ -1573,7 +1643,7 @@ $('chopBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPr
 function pause() {
   if (paused || (screen !== 'play' && screen !== 'extra')) return;
   if (actsFor) closeActs();
-  before = screen; paused = true; snd.hold(); finger = null; tapStart = null; if (cook?.kind === 'fry') cook.held = false;
+  before = screen; paused = true; snd.hold(); finger = null; tapStart = null; if (cook?.kind === 'fry') { cook.held = false; if (cook.d >= 0.04 && !cook.over && !(cook.grace > 0)) cook.grace = FRY_GRACE; }   // a pause is a lift: the grace runs on the game clock after resume
   show('paused');
 }
 function resume() {
@@ -1599,6 +1669,7 @@ $('play').addEventListener('click', async () => { snd.unlock(); await ready; if 
 $('rush').addEventListener('click', async () => { const was = visits; snd.unlock(); await ready; await art.peopleReady; if (screen === 'menu' && visits === was && !rush) { if (rushSave.night !== 'rush') { rushSave.night = 'rush'; storeRush(); } beginRush(); } });
 for (const id of ['sound1', 'sound2']) $(id).addEventListener('click', () => { save.sound = !save.sound; store(); settingChanged('sound', !save.sound, save.sound); if (save.sound) { snd.unlock(); if (!paused) snd.release(); SFX.tap(); } labels(); });
 for (const id of ['music1', 'music2']) $(id).addEventListener('click', () => { musicOn = !musicOn; write(MUSIC_KEY, musicOn ? '1' : '0'); settingChanged('music', !musicOn, musicOn); labels(); });
+$('pace2').addEventListener('click', () => { const v = ['calm', 'lively', 'wild'], i = v.indexOf(opts.get('pace')); opts.set('pace', v[(i + 1) % v.length]); SFX.tap(); labels(); });   // takes effect at the next catch
 $('people2').addEventListener('click', () => { opts.set('people', peopleOn() ? 'off' : 'on'); if (!peopleOn()) clearPeople(); else if (rush) syncPeople(); SFX.tap(); labels(); });
 for (const id of ['look1', 'look2']) $(id).addEventListener('click', () => {
   lookId = opts.set('look', LOOK_ORDER[(LOOK_ORDER.indexOf(lookId) + 1) % LOOK_ORDER.length]);
@@ -1666,11 +1737,11 @@ window.kitchenState = () => art && peopleIn && ({
   built: { ...save.built }, tutorial: save.tutorial, served: save.served, touched, ready: !!art, recipe: g?.recipe ?? null,
   guest: day?.i ?? -1, guests: day?.plan.length ?? 0, need: g?.catch ? { ...g.catch.need } : null, got: g?.catch ? { ...g.catch.got } : null,
   extra: g?.catch?.extra?.id ?? null, items: g?.catch ? g.catch.items.map(it => ({ id: it.id, x: it.x, y: it.y })) : [], half: g?.catch?.half ?? 0,
-  cook: cook ? { kind: cook.kind, d: cook.d, p: cook.p, band: cook.band, fill: cook.fill, left: cook.pieces?.filter(p => !p.done).length, misses: cook.misses ?? 0, striking: !!cook.strike, cuts: cook.pieces?.reduce((n, p) => n + p.cuts, 0), xs: cook.pieces?.map(p => p.done ? null : [p.m.position.x, p.m.position.z]), aim } : null, q: g?.q,
+  cook: cook ? { kind: cook.kind, over: !!cook.over, d: cook.d, p: cook.p, band: cook.band, fill: cook.fill, left: cook.pieces?.filter(p => !p.done).length, misses: cook.misses ?? 0, striking: !!cook.strike, cuts: cook.pieces?.reduce((n, p) => n + p.cuts, 0), xs: cook.pieces?.map(p => p.done ? null : [p.m.position.x, p.m.position.z]), aim } : null, q: g?.q,
   look: lookId, hint: !!document.querySelector('.kit-hint.on'),
   line: day?.line ? day.line.map(e => ({ recipe: e.p.recipe, left: +e.left.toFixed(1) })) : null, lost: day?.lost ?? 0,
   mem: art.memory(), models: art.guests.length, trays: { ...trays, own: [...trays.own] },
-  rush: rush ? { people: [...people.values()].filter(p => p.m && p.state !== 'out').length, peopleAll: people.size, lift: +lift.toFixed(2), halos: [...people.values()].filter(p => p.halo && p.state === 'wait').map(p => { const h = art.toScreen(p.halo.getWorldPosition(new art.THREE.Vector3())); return { seat: p.seat, x: Math.round(h.x), y: Math.round(h.y) }; }), trayPx: Math.round(art.toScreen(new art.THREE.Vector3(0, LANE.y0 - 0.14, LANE.z)).y), mission: rush.mission, missionHolds: sh.missionHolds(rush), night: rush.night, secs: rush.secs, t: +rush.t.toFixed(2), coins: rush.coins, strikes: rush.strikes, buzz: rush.buzz, nerve: rush.nerve, acts: { ...rush.acts }, served: rush.served, turned: rush.turned, doors: rush.doors, over: rush.over, holds: rush.holds, at: rush.at?.recipe ?? null, tray: rush.sky.tray.map(it => it.id), line: rush.line.map(e => ({ n: e.n, recipe: e.recipe, kind: e.kind, left: +e.left.toFixed(1), full: e.full, need: { ...e.need }, got: { ...e.got }, ready: e.ready, price: e.price, mood: e.mood ?? null, frozen: e.frozen > 0, self: !!e.self })), sheet: !!actsFor, hold: rush.hold, calm: rush.calm > 0, locked: rush.locked > 0, items: rush.sky.items.map(it => ({ id: it.id, x: it.x, y: it.y, owner: sh.ownerOf(rush, it.id)?.n ?? null })) } : null,
+  rush: rush ? { rung: rush.rung, need: rush.need, mission: rush.mission, night: rush.night, spares: spareRings, people: [...people.values()].filter(p => p.m && p.state !== 'out').length, peopleAll: people.size, lift: +lift.toFixed(2), halos: [...people.values()].filter(p => p.halo && p.state === 'wait').map(p => { const h = art.toScreen(p.halo.getWorldPosition(new art.THREE.Vector3())); return { seat: p.seat, x: Math.round(h.x), y: Math.round(h.y) }; }), trayPx: Math.round(art.toScreen(new art.THREE.Vector3(0, LANE.y0 - 0.14, LANE.z)).y), mission: rush.mission, missionHolds: sh.missionHolds(rush), night: rush.night, secs: rush.secs, t: +rush.t.toFixed(2), coins: rush.coins, strikes: rush.strikes, buzz: rush.buzz, nerve: rush.nerve, acts: { ...rush.acts }, served: rush.served, turned: rush.turned, doors: rush.doors, over: rush.over, holds: rush.holds, at: rush.at?.recipe ?? null, tray: rush.sky.tray.map(it => it.id), line: rush.line.map(e => ({ n: e.n, recipe: e.recipe, kind: e.kind, left: +e.left.toFixed(1), full: e.full, need: { ...e.need }, got: { ...e.got }, ready: e.ready, price: e.price, mood: e.mood ?? null, frozen: e.frozen > 0, self: !!e.self })), sheet: !!actsFor, hold: rush.hold, calm: rush.calm > 0, locked: rush.locked > 0, items: rush.sky.items.map(it => ({ id: it.id, x: it.x, y: it.y, owner: sh.ownerOf(rush, it.id)?.n ?? null })) } : null,
   mood: g?.mood ?? null, staff: staff.map(m => m.kind), wheel: $('wheel').style.display === 'block', fight: fight ? { taps: fight.taps, need: fight.need } : null,
 });
 window.kitchenMusic = () => song && { ...song.melody, on: song.state.on, step: song.step, notes: song.log.length, kinds: song.log.map(l => l.kind) };
@@ -1684,7 +1755,7 @@ window.kitchenFight = win => { if (!fight) return false; if (win) { fight.taps =
 window.kitchenCall = i => { const e = day?.line?.[i]; if (e) callGuest(e); return !!e; };
 window.kitchenThrow = () => { throwNext = true; };
 window.kitchenMood = m => { if (g) g.mood = m; return !!g; };
-window.kitchenRush = (seed, night, mission) => { if (screen !== 'menu' && phase !== 'sky') return false; if (seed != null) rushSeed = seed; if (night && sh.nightsFor(save).includes(night)) rushNight = night; if (mission !== undefined) rushMission = typeof mission === 'string' && Object.hasOwn(sh.MISSIONS, mission) ? mission : null; beginRush(); return true; };
+window.kitchenRush = (seed, night, mission, rung) => { if (screen !== 'menu' && phase !== 'sky') return false; if (Number.isInteger(rung) && rung >= 0 && rung <= rushSave.rung && rung < sh.rungsOpen(save)) rushRung = rung; if (seed != null) rushSeed = seed; if (night && sh.nightsFor(save).includes(night)) rushNight = night; if (mission !== undefined) rushMission = typeof mission === 'string' && Object.hasOwn(sh.MISSIONS, mission) ? mission : null; beginRush(); return true; };
 window.kitchenRushAct = (n, id, won = true) => { const e = rush?.line.find(x => x.n === n); if (!e || phase !== 'sky' || actsFor) return false; openActs(e); if (actsFor !== e) return false; actsAt = 0; doAct(id); if (id === 'fight' && fight) window.kitchenFight(won); return true; };
 window.kitchenSkipCatch = () => { skipCatch = true; };
 window.kitchenGolden = () => { goldenNext = true; };

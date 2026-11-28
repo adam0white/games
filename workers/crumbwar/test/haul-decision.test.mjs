@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { decision } from "../public/crumbwar/haul/decision.js";
+import { packFrame, unpackFrame } from "../public/crumbwar/haul/wire.js";
 import {
   createHaul,
+  haulDifficulty,
   orderCrew,
   stepHaul,
 } from "../public/crumbwar/haul/sim.js";
@@ -10,6 +12,7 @@ import {
 function sample(grips, x = 0, tick = 0) {
   return {
     tick,
+    difficulty: haulDifficulty(1, "short-haul"),
     cracker: { x, owner: null },
     grips,
     crews: [[{ x: -1, y: 0, phase: "back" }], [{ x: 1, y: 0, phase: "ready" }]],
@@ -67,4 +70,19 @@ test('a crew returning from the sugar flank cannot cut ahead of the moving rim',
   assert.equal(reached, false);
   assert.equal(s.cracker.owner, 1);
   assert.equal(estimate.arrivalOutcome, 'bank');
+});
+
+test('a late-round frame predicts the observed bank and horn from its round', () => {
+  const round = 8;
+  const s = createHaul(7, { round });
+  orderCrew(s, 0, 0, 'haul');
+  while (!s.grips[0]) stepHaul(s);
+  const start = s.tick;
+  const { state } = unpackFrame(JSON.parse(packFrame(s, round, [true, false], [])));
+  const forecast = decision(state, 0, 0);
+  while (s.cracker.owner === null) stepHaul(s);
+  assert.equal(forecast.bank, Math.ceil((s.tick - start) / 20));
+  while (!s.result) stepHaul(s);
+  assert.equal(forecast.remaining, Math.ceil((s.tick - start) / 20));
+  assert.equal(s.tick, 739);
 });

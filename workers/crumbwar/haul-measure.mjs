@@ -1,13 +1,13 @@
-import { botOrders, createHaul, HZ, orderCrew, ROUND_TICKS, stepHaul } from './public/crumbwar/haul/sim.js';
+import { botOrders, createHaul, haulDifficulty, HZ, orderCrew, ROUND_TICKS, stepHaul } from './public/crumbwar/haul/sim.js';
 
 const layouts = ['short-haul', 'short-sugar'];
 const plans = ['haul', 'sugar', 'haul-then-sugar', 'one-trip', 'idle'];
 const defaultSeeds = '1,7,42,73,101,211';
 const print = record => console.log(JSON.stringify(record));
 
-function play(seed, seat, layout, plan, { off = false, opponent = 'split', cueTick, nearSeat = 1 - seat, takeoverTick = 0, trace = false } = {}) {
+function play(seed, seat, layout, plan, { round = 1, off = false, opponent = 'split', cueTick, nearSeat = 1 - seat, takeoverTick = 0, trace = false } = {}) {
   const foe = 1 - seat;
-  const s = createHaul(seed, { layout, nearSeat, disableCrewForce: off ? [seat, 1] : null });
+  const s = createHaul(seed, { round, layout, nearSeat, disableCrewForce: off ? [seat, 1] : null });
   const firstBank = [null, null];
   const events = [];
   let checkpoint, inherited, stalled = 0, direction = 0, reversalTick = null, cueSeen = null;
@@ -61,7 +61,7 @@ function play(seed, seat, layout, plan, { off = false, opponent = 'split', cueTi
     };
   }
   return {
-    seed, seat, layout, nearSeat, takeoverTick, inherited, plan, opponent, off, cueTick, cueSeen, checkpoint,
+    round, seed, seat, layout, nearSeat, takeoverTick, inherited, plan, opponent, off, cueTick, cueSeen, checkpoint,
     banks: s.banks, deliveries: s.deliveries, winner: s.result.winner,
     margin: s.banks[seat] - s.banks[foe], decisive: s.decisive, reversalTick,
     ...(trace ? { events } : {}),
@@ -148,14 +148,16 @@ export function measureHaul(args) {
     checks.push(pass);
     print({ check: name, pass, value });
   }
-  for (const layout of layouts) {
+  // Sample the same paired seats, policies and maps at the first and eighth round.
+  for (const round of [1, 8]) for (const layout of layouts) {
+    print({ round, layout, difficulty: haulDifficulty(round, layout) });
     const favoured = layout === 'short-haul' ? 'haul' : 'sugar';
     const other = favoured === 'haul' ? 'sugar' : 'haul';
     for (const opponent of ['split', 'bot']) {
       const outcomes = {};
       for (const plan of plans) {
         outcomes[plan] = seats.map(({ seed, seat }) => play(seed, seat, layout, plan, {
-          opponent, off, trace: trace && seed === seeds[0] && seat === 0 && plan === favoured,
+          round, opponent, off, trace: trace && seed === seeds[0] && seat === 0 && plan === favoured,
         }));
         outcomes[plan].forEach(print);
       }
@@ -163,7 +165,8 @@ export function measureHaul(args) {
       for (const plan of plans) summaries[plan] = summary(outcomes[plan], outcomes.idle);
       const winners = summaries[favoured];
       const flips = outcomes[favoured].filter((r, i) => r.margin > 0 && outcomes[other][i].margin < 0).length;
-      print({ summary: layout, opponent, off, matchesPerPlan: total, plans: summaries, pairedFlips: flips });
+      print({ round, summary: layout, opponent, off, matchesPerPlan: total, plans: summaries, pairedFlips: flips });
+      if (round !== 1) continue; // The established opening thresholds describe the first step.
       check(layout + ' ' + opponent + ' preferred wins >= 8/12', winners.wins >= total * 2 / 3, winners.wins);
       check(layout + ' ' + opponent + ' preferred mean margin gain over idle >= 2', winners.meanMarginOverIdle >= 2, winners.meanMarginOverIdle);
       check(layout + ' ' + opponent + ' paired active loss to win >= 4/12', flips >= total / 3, flips);

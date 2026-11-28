@@ -1563,7 +1563,7 @@ const GAMES = {
 
 // Every new page has its own save seed, controls and first-time help contract beside its registration.
 for (const [slug, g] of Object.entries({ ...pages, ...labPages })) {
-  const path = `/${slug}/${g.query ? `?${g.query}` : ''}`;
+  const path = `/${g.at ?? slug}/${g.page ?? ''}${g.query ? `?${g.query}` : ''}`;
   GAMES[slug] = page => savedPhone(page, { ...g, path });
   for (const hint of g.hints ?? (g.hint ? [g.hint] : [])) {
     const name = hint.name ? `hint ${slug} ${hint.name}` : `hint ${slug}`;
@@ -1572,6 +1572,7 @@ for (const [slug, g] of Object.entries({ ...pages, ...labPages })) {
 }
 
 for (const [slug, run] of Object.entries(pageRuns)) GAMES[slug] = page => run(page, { base, until }); // pages that are not games: the small games' home
+GAMES.all = GAMES.experiments; // the all-games page (experiments/all/) is checked by the same run as the experiments page
 // The small games' home, beyond its run in pages.mjs (both run for 'small'): the moving previews paint and move, and
 // stay still under reduced motion.
 GAMES['small live'] = async page => {
@@ -1620,7 +1621,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen'], duel: ['duel friend'], cinderhill: ['cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';
@@ -1670,7 +1671,8 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     // 2026-11-26). A missing file still fails through the 4xx response below.
     page.on('requestfailed', r => { const why = r.failure()?.errorText ?? ''; if (/cancel|ERR_ABORTED/i.test(why)) return; errors.push(`request failed: ${r.url()} (${why})`); }); page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
     // Lantern's check is the longest: its seven ability showings (note #123) took it past 150 s on WebKit.
-    try { await within(run(page), game === 'lantern' ? 240000 : 150000, 'the whole check'); assert.deepEqual(errors.filter(e => !(context.labDown && /human\.adamwhite\.work|Load failed|Failed to fetch|ERR_CONNECTION_REFUSED/.test(e))).filter(e => !(context.boardBad && /\/lab-api\/board\/|status of 401/.test(e))).filter(e => !(context.badFrame && /lab check: one bad frame/.test(e))).filter(e => !(context.viewBad && /view3d\.js|ripples(-gl)?\.js|net::ERR_FAILED|Failed to load resource|Importing a module/.test(e))), [], 'page errors'); console.log(`ok   ${game} on ${phone}`); }
+    // Cinderhill's ground shader on CI's software WebGL is the other slow one.
+    try { await within(run(page), game === 'lantern' || game === 'cinderhill' ? 240000 : 150000, 'the whole check'); assert.deepEqual(errors.filter(e => !(context.labDown && /human\.adamwhite\.work|Load failed|Failed to fetch|ERR_CONNECTION_REFUSED/.test(e))).filter(e => !(context.boardBad && /\/lab-api\/board\/|status of 401/.test(e))).filter(e => !(context.badFrame && /lab check: one bad frame/.test(e))).filter(e => !(context.viewBad && /view3d\.js|ripples(-gl)?\.js|net::ERR_FAILED|Failed to load resource|Importing a module/.test(e))), [], 'page errors'); console.log(`ok   ${game} on ${phone}`); }
     catch (e) { failed++; console.log(`FAIL ${game} on ${phone}: ${e.message}`); if (process.env.CHECK_STACK) console.log(e.stack); if (errors.length) console.log('     ' + errors.join('\n     ')); await shot(page, 'failure').catch(() => {}); }
     try { await within(context.close(), 15000, 'closing the page'); }
     catch (e) { console.log(`     ${e.message}; starting the browser again`); browser.close().catch(() => {}); browser = await engine.launch(); }

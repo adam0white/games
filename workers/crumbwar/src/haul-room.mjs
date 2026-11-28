@@ -24,7 +24,7 @@ export class HaulRoom {
   reset() {
     this.round++;
     // Each first round presents the drag from the other nest. A rematch changes the food route.
-    this.state = createHaul(seed(), { layout: this.round % 2 ? 'short-haul' : 'short-sugar', nearSeat: 1 });
+    this.state = createHaul(seed(), { layout: this.round % 2 ? 'short-haul' : 'short-sugar', nearSeat: 1, round: this.round });
     this.events = [];
     this.ghosts.clear();
     for (const c of this.clients.values()) c.again = false;
@@ -42,7 +42,11 @@ export class HaulRoom {
       host.stat[counter]++;
       return new Response(message, { status });
     };
-    if (Number(q.get('v')) !== HAUL_VERSION) return refuse('refusedProtocol', STALE_ROOM_STATUS, 'protocol');
+    if (Number(q.get('v')) !== HAUL_VERSION) {
+      host.stat.refusedProtocol++;
+      this.report();
+      return new Response('protocol', { status: STALE_ROOM_STATUS });
+    }
     this.expire();
     const resume = q.get('resume');
     const previous = resume && [...this.clients.values()].find(c => c.token === resume);
@@ -64,7 +68,9 @@ export class HaulRoom {
     const pair = new WebSocketPair(), ws = pair[1];
     host.ctx.acceptWebSocket(ws);
     const now = Date.now();
-    const c = { seat, ws, token: resume || token(), heard: now, refill: now, tokens: 20, again: previous?.again ?? reserved?.again ?? false };
+    const returning = previous || reserved;
+    const c = { seat, ws, token: resume || token(), heard: now, refill: now, tokens: 20,
+      again: returning?.again ?? false, lagRetryUntil: returning?.lagRetryUntil ?? 0 };
     this.clients.set(ws, c);
     host.stat.joins++;
     this.send(c, JSON.stringify({ kind: 'welcome', room: host.name, seat, token: c.token }));
@@ -120,7 +126,7 @@ export class HaulRoom {
     const c = this.clients.get(ws);
     if (!c) return;
     this.clients.delete(ws);
-    if (reserveSeat) this.ghosts.set(c.token, { seat: c.seat, again: c.again, until: Date.now() + RESUME_MS });
+    if (reserveSeat) this.ghosts.set(c.token, { seat: c.seat, again: c.again, lagRetryUntil: c.lagRetryUntil, until: Date.now() + RESUME_MS });
     if (!this.clients.size) {
       clearTimeout(this.timer);
       this.timer = null;
@@ -147,12 +153,7 @@ export class HaulRoom {
     c.tokens = Math.min(20, c.tokens + (now - c.refill) / 100) - 1;
     c.refill = now;
     this.host.stat.msgsIn++;
-    const kick = reason => {
-      this.host.stat.kicks++;
-      this.host.stat[reason]++;
-      ws.close(1008, 'input');
-      this.drop(ws, false);
-    };
+    const kick = reason => this.host.kick(c, 1008, 'input', reason);
     if (c.tokens < 0) return kick('kickRate');
     if (typeof data !== 'string' || data.length > 40) return kick('kickSize');
     c.heard = now;
@@ -201,10 +202,7 @@ export class HaulRoom {
     for (const c of this.clients.values()) {
       const idle = !c.again && this.finishedAt != null && now - this.finishedAt > 90_000;
       if (idle || now - c.heard > 12_000) {
-        this.host.stat.kicks++;
-        this.host.stat[idle ? 'kickIdle' : 'kickNoPing']++;
-        c.ws.close(idle ? 4003 : 4004, idle ? 'idle' : 'lagging');
-        this.drop(c.ws, !idle);
+        this.host.kick(c, idle ? 4003 : 4004, idle ? 'idle' : 'lagging', idle ? 'kickIdle' : 'kickNoPing');
       }
     }
   }

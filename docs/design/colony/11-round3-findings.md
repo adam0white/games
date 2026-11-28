@@ -96,7 +96,7 @@ A fresh reviewer, given 01, the revised 02 to 05 and the evidence but not this f
 
 ## Lab toys proposed alongside the rebuild
 
-From the wildcards lens, ranked by what they test and how cheap they are. Each is a page under `experiments/lab/` with an owner pass line.
+From the wildcards lens, ranked by what they test and how cheap they are. Each is a page at `experiments/<slug>/` (`experiments/lab/` was retired on 2026-11-28) with an owner pass line.
 
 1. **Founding runs.** A 20-minute roguelite run from sealing in to the wedding flight, seasons as phases, bloom kept between runs. Tests whether a run beats a chapter campaign (decision 1).
 2. **Fluid colony.** Far ants as a density field advected along the flow fields, near ants as individuals, on the Ember look. Tests scale as spectacle; 50,000 on a real phone is unmeasured.

@@ -1,5 +1,5 @@
 import { connectHaul } from "./transport.js";
-import { HZ, ROUND_TICKS, WALK_PER_TICK } from "./sim.js";
+import { HZ, WALK_PER_TICK } from "./sim.js";
 import { decision } from "./decision.js";
 const $ = (id) => document.getElementById(id);
 const text = {
@@ -31,7 +31,7 @@ const text = {
     left: "YOUR ANTS ARE PULLING",
     right: "RIVAL ANTS ARE PULLING",
     title: "One cracker.<br>Your twenty ants.",
-    copy: "Pull the cracker home for 12, or send a crew for sugar: +1 per trip. Most food after 45 seconds wins.",
+    copy: "Pull the cracker home for 12, or collect 1 sugar per trip. Most food at the horn wins. The first round lasts 45 seconds. Rematches are shorter.",
     play: "Find a rival",
     foot: "Send another order for each sugar trip.",
     end: "THE PICNIC IS OVER",
@@ -97,7 +97,7 @@ const text = {
     left: "KARINCALARIN ÇEKİYOR",
     right: "RAKİP ÇEKİYOR",
     title: "Bir kraker.<br>Senin yirmi karıncan.",
-    copy: "Krakeri yuvaya çek: 12 puan. Şeker seferi: +1 puan. 45 saniye sonunda en çok yiyeceği toplayan kazanır.",
+    copy: "Krakeri yuvaya çek: 12 puan. Şeker seferi: +1 puan. Süre dolduğunda en çok yiyeceği toplayan kazanır. İlk tur 45 saniye sürer. Sonraki turlar daha kısa.",
     play: "Rakip bul",
     foot: "Her şeker seferi için yeni bir emir ver.",
     end: "PİKNİK BİTTİ",
@@ -316,6 +316,7 @@ function beginRecord(resume = false) {
     mode: "haul",
     colony: seat,
     layout: state.layout,
+    round: state.round,
     tick: state.tick,
     banks: [...state.banks],
     grips: [...state.grips],
@@ -347,7 +348,13 @@ function endRecord(outcome) {
     opponentScore: state?.banks?.[1 - seat] ?? 0,
   });
 }
-function onState(next, s, h) {
+function onState(next, s, h, reassigned) {
+  if (reassigned) {
+    endRecord("lost-connection");
+    pendingRematch = false;
+    seenRound = null;
+    state = null;
+  }
   const old = state;
   const rivalWasHuman = humans[1 - seat];
   if (old && old.round !== next.round && run) endRecord("left");
@@ -506,7 +513,7 @@ function update() {
   $("rival-label").textContent = humans[1 - seat] ? w.human : w.bot;
   $("timer").textContent =
     "0:" +
-    String(Math.max(0, Math.ceil((ROUND_TICKS - state.tick) / HZ))).padStart(2, "0");
+    String(Math.max(0, Math.ceil((state.difficulty.roundTicks - state.tick) / HZ))).padStart(2, "0");
   for (let i = 0; i < 2; i++) {
     const crew = state.crews?.[seat]?.[i];
     $("crew-" + i + "-state").textContent =

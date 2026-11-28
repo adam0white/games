@@ -5,10 +5,10 @@ import { DurableObject } from 'cloudflare:workers';
 import { getMode, snapshotEvery } from '../public/crumbwar/shared/modes.js';
 import * as C from '../public/crumbwar/shared/config.js';
 import * as P from '../public/crumbwar/shared/proto.js';
-import { createWorld, step, addAnt, removeAnt, setInput } from './sim.mjs';
+import { createWorld, step, addAnt, removeAnt, addFood, setInput } from './sim.mjs';
 import { think, balance, pickColony } from './bots.mjs';
 import * as net from './net.mjs';
-import { STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
+import { lagCloseCode, STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
 import { HaulRoom } from './haul-room.mjs';
 import { HAUL_VERSION } from '../public/crumbwar/haul/wire.js';
 import { ROOM_COUNTS, delta } from './metrics.mjs';
@@ -83,24 +83,29 @@ export class Room extends DurableObject {
     if (q.get('v') && Number(q.get('v')) !== C.PROTO) { this.stat.refusedProtocol++; this.report(); return new Response('protocol', { status: STALE_ROOM_STATUS }); }
     const token = q.get('resume') || '';
     const previous = token ? [...this.clients.values()].find(c => c.token === token) : null;
-    if (!previous && this.people() >= this.cap) { this.stat.refusedFull++; return new Response('full', { status: 409 }); }
-    if (!trusted) { let n = 0; for (const c of this.clients.values()) if (c !== previous && c.ip === ip) n++; if (n >= PER_IP) { this.stat.refusedIp++; return new Response('too many from one address', { status: 429 }); } }
-    // A browser can reconnect before its previous socket's close event reaches the room.
-    if (previous) { try { previous.ws.close(4001, 'replaced'); } catch {} this.drop(previous.ws); }
     this.expireGhosts();
     if (this.emptyTimer !== null && !this.ghosts.size) this.stopEmpty();
+    if (!previous && !this.ghosts.has(token) && this.people() + this.ghosts.size >= this.cap) { this.stat.refusedFull++; return new Response('full', { status: 409 }); }
+    if (!trusted) {
+      let seats = 0;
+      for (const c of this.clients.values()) if (c !== previous && c.ip === ip) seats++;
+      for (const [key, g] of this.ghosts) if (key !== token && g.ip === ip) seats++;
+      if (seats >= PER_IP) { this.stat.refusedIp++; return new Response('too many from one address', { status: 429 }); }
+    }
+    // A browser can reconnect before its previous socket's close event reaches the room.
+    if (previous) { try { previous.ws.close(4001, 'replaced'); } catch {} this.drop(previous.ws); }
     const ghost = this.ghosts.get(token);
     if (q.get('resume') && !ghost && q.get('explicit') === '1') { this.stat.refusedGone++; return new Response('gone', { status: 410 }); }
     const w = this.world ??= this.fresh();
     this.minuteTick ??= w.tick;
-    const a = addAnt(w, ghost ? ghost.colony : pickColony(w), false, Math.random() * C.NAMES_A.length | 0, Math.random() * C.NAMES_B.length | 0);
+    const a = ghost?.ant ?? addAnt(w, pickColony(w), false, Math.random() * C.NAMES_A.length | 0, Math.random() * C.NAMES_B.length | 0);
     if (!a) return new Response('full', { status: 409 });
-    if (ghost) { this.ghosts.delete(token); Object.assign(a, ghost.keep); }
+    if (ghost) { this.ghosts.delete(token); a.disconnected = false; }
     balance(w);
     const pair = new WebSocketPair(), ws = pair[1];
     const t = ghost ? [parseInt(token.slice(0, 8), 16), parseInt(token.slice(8), 16)] : crypto.getRandomValues(new Uint32Array(2));
     this.ctx.acceptWebSocket(ws);
-    const client = { ws, ant: a, view: net.newView(), ackSeq: 0, tokens: MSG_BURST, tokenTick: w.tick, changed: w.tick, seen: w.tick, sentTicks: new Uint32Array(LAG_TICKS + 1), pinged: w.tick, ip, token: t[0].toString(16).padStart(8, '0') + t[1].toString(16).padStart(8, '0') };
+    const client = { ws, ant: a, view: net.newView(), ackSeq: 0, tokens: MSG_BURST, tokenTick: w.tick, changed: w.tick, seen: w.tick, sentTicks: new Uint32Array(LAG_TICKS + 1), pinged: w.tick, lagRetryUntil: ghost?.lagRetryUntil ?? 0, ip, token: t[0].toString(16).padStart(8, '0') + t[1].toString(16).padStart(8, '0') };
     a.client = client; this.clients.set(ws, client); this.stat.joins++;
     this.send(client, net.welcome(a, w.tick, t[0], t[1], this.name, this.mode, !!w.breakUntil));
     this.start(); this.report(undefined, q.get('reservation'));
@@ -118,7 +123,16 @@ export class Room extends DurableObject {
     try { client.ws.send(bytes); this.stat.bytesOut += bytes.length; this.stat.msgsOut++; } catch { if (this.clients.has(client.ws)) this.stat.sendFailed++; this.drop(client.ws); }
   }
   // `reason` is one of the kick counters in metrics.mjs (kickIdle, kickNoPing, ...); the close code alone is shared by several.
-  kick(client, code, why, reason) { this.stat.kicks++; this.stat[reason]++; try { client.ws.close(code, why); } catch {} this.drop(client.ws, code === 4004); }
+  kick(client, code, why, reason) {
+    this.stat.kicks++; this.stat[reason]++;
+    if (code === 4004) {
+      code = lagCloseCode(client);
+      if (code === C.REPEATED_LAG_CODE) why = 'repeated lag';
+    }
+    try { client.ws.close(code, why); } catch {}
+    if (this.haul) this.haul.drop(client.ws, code === 4004);
+    else this.drop(client.ws, code === 4004);
+  }
 
   drop(ws, resumable = true) {
     const client = this.clients.get(ws);
@@ -127,15 +141,13 @@ export class Room extends DurableObject {
     const w = this.world, a = client.ant;
     if (!w) return;
     if (resumable) {
-      const keep = {};
-      for (const key of ['entrant', 'x', 'y', 'heading', 'hp', 'alive', 'stamina', 'respawnAt', 'protectUntil', 'hurtAt', 'biteAt',
-        'boostUntil', 'shieldUntil', 'participation', 'score', 'delivered', 'kills', 'deaths', 'tier', 'nameA', 'nameB',
-        'mass', 'rank', 'bestRank', 'chew', 'chewId', 'chewGen', 'roundDelivered', 'deliveries', 'goal', 'goalProgress', 'goalIndex', 'goalSince']) {
-        if (a[key] !== undefined) keep[key] = structuredClone(a[key]);
-      }
-      this.ghosts.set(client.token, { colony: a.colony, round: w.round, until: Date.now() + RESUME_MS, keep });
-    }
-    removeAnt(w, a); balance(w); this.report();
+      // Keep simulating the body while other people play. A disconnect releases food and steering.
+      a.client = null; a.disconnected = true;
+      setInput(w, a, a.angle, false, false);
+      if (a.alive && a.carry) { addFood(w, a.x, a.y, a.carry); a.carry = 0; }
+      this.ghosts.set(client.token, { ant: a, ip: client.ip, round: w.round, until: Date.now() + RESUME_MS, lagRetryUntil: client.lagRetryUntil });
+    } else { removeAnt(w, a); balance(w); }
+    this.report();
     if (!this.people()) {
       clearTimeout(this.timer); this.timer = null;
       const now = Date.now();
@@ -146,15 +158,20 @@ export class Room extends DurableObject {
     }
   }
 
-  expireGhosts() {
-    const now = Date.now();
-    for (const [token, g] of this.ghosts) if (g.until <= now || g.round !== this.world?.round) this.ghosts.delete(token);
+  expireGhosts(round = this.world?.round) {
+    const now = Date.now(), before = this.ghosts.size;
+    for (const [token, g] of this.ghosts) if (g.until <= now || g.round !== round) {
+      removeAnt(this.world, g.ant);
+      this.ghosts.delete(token);
+    }
+    if (this.ghosts.size !== before) balance(this.world);
   }
 
   stopEmpty() {
     clearTimeout(this.emptyTimer); this.emptyTimer = null;
+    this.ghosts.clear();
     this.report({ roomMinutes: this.minutes(), ...delta(this.stat, this.sent) });
-    this.world = null; this.minuteTick = null; this.ghosts.clear(); this.mark();
+    this.world = null; this.minuteTick = null; this.mark();
   }
 
   webSocketMessage(ws, data) {
@@ -200,8 +217,11 @@ export class Room extends DurableObject {
   }
   webSocketClose(ws, code, reason) {
     if (this.clients.has(ws) || this.haul?.clients.has(ws)) this.stat.closedByClient++;
-    if (this.haul) this.haul.drop(ws, !(code === 1000 && this.haul.state?.result));
-    else this.drop(ws);
+    if (this.haul) {
+      const client = this.haul.clients.get(ws);
+      if (client && code === 4004) code = lagCloseCode(client); // peer watchdog detected the lost downlink
+      this.haul.drop(ws, code !== C.REPEATED_LAG_CODE && !(code === 1000 && this.haul.state?.result));
+    } else this.drop(ws);
     // A hibernatable socket needs a reply to the peer's Close frame.
     if (code === 1006) return; // transport loss: no frame to acknowledge
     if (code === 1005) ws.close(); // peer sent a frame with no status
@@ -229,6 +249,7 @@ export class Room extends DurableObject {
   tick() {
     const w = this.world;
     if (!w || !this.people()) return;
+    if (w.breakUntil === w.tick + 1) this.expireGhosts(w.round + 1);
     for (const { ant } of this.clients.values()) {
       if ((ant.move || ant.sprint) && w.tick - ant.inputTick >= C.INPUT_TIMEOUT) {
         ant.move = false;
@@ -252,12 +273,13 @@ export class Room extends DurableObject {
     }
     if (tick % C.TICK_HZ === 0) {
       const ranked = w.ants.filter(Boolean).sort((p, q) => q.score - p.score), people = this.people();
+      const bots = w.count - people - this.ghosts.size;
       for (const c of [...this.clients.values()]) {
         if (tick - c.changed > IDLE_TICKS) this.kick(c, 4003, 'idle', 'kickIdle');
         // It is not reading what it is sent: either its pings stopped, or they arrive and name a tick 8 s old.
         else if (tick - c.pinged > LAG_TICKS) this.kick(c, 4004, 'lagging', 'kickNoPing');
         else if (tick - c.seen > LAG_TICKS) this.kick(c, 4004, 'lagging', 'kickBehind');
-        else this.send(c, net.scores(w, ranked, c.ant, people));
+        else this.send(c, net.scores(w, ranked, c.ant, people, bots));
       }
       this.expireGhosts();
       if (tick % MARK_TICKS === 0) {
@@ -287,7 +309,9 @@ export class Room extends DurableObject {
     const region = lt ? 'lt' : this.name.split('-')[0];
     // Calls on one Durable Object stub arrive in order. Replace it only after a failure.
     const dir = this.directory ??= this.env.DIRECTORY.getByName(this.mode === 'classic' ? `dir:${region}` : `dir:${this.mode}:${region}`);
-    this.ctx.waitUntil(dir.report(this.name, this.people(), this.haul ? HAUL_VERSION : C.PROTO, counts && Object.keys(counts).length ? counts : null, reservation, this.haul?.joinable() ?? true).catch(error => {
+    const heldSeats = this.haul?.ghosts.size ?? this.ghosts.size;
+    this.ctx.waitUntil(dir.report(this.name, this.people(), this.haul ? HAUL_VERSION : C.PROTO,
+      counts && Object.keys(counts).length ? counts : null, reservation, heldSeats, this.haul?.joinable() ?? true).catch(error => {
       if (this.directory === dir) this.directory = null;
       console.error(error);
     }));

@@ -1,15 +1,15 @@
-// Pass the Flame (lab/flame-b). The link is the flame: arrival, one leg of river, the handoff or the drop.
-import { read, write } from '../../kit/save.js';
-import { sound } from '../../kit/audio.js';
-import { music } from '../../kit/music.js';
-import { onLeave, isPauseKey } from '../../kit/pause.js';
-import { noZoom } from '../../kit/zoom.js';
-import { words } from '../../kit/i18n.js';
-import { lab } from '../../kit/lab.js';
-import { settings } from '../../kit/settings.js';
-import { drag } from '../../kit/drag.js';
-import { hint } from '../../kit/hint.js';
-import { shareLink } from '../../kit/room.js';
+// Pass the Flame (flame-b). The link is the flame: arrival, one leg of river, the handoff or the drop.
+import { read, write } from '../kit/save.js';
+import { sound } from '../kit/audio.js';
+import { music } from '../kit/music.js';
+import { onLeave, isPauseKey } from '../kit/pause.js';
+import { noZoom } from '../kit/zoom.js';
+import { words } from '../kit/i18n.js';
+import { lab } from '../kit/lab.js';
+import { settings } from '../kit/settings.js';
+import { drag } from '../kit/drag.js';
+import { hint } from '../kit/hint.js';
+import { shareLink } from '../kit/room.js';
 import { WORDS } from './words.js';
 import { leg, step, DT, SPEED } from './sim.js';
 import { readLink, hasLink, linkFor, passOn, cleanName } from './link.js';

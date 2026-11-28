@@ -59,7 +59,7 @@ Round 3, 2026-11-26. Ranked by what the rebuild needs, in build order inside eac
 
 Seasons after Spring (old 31, 32, 39), the invading supercolony and allies (32, 36, 37), scent disguise (33), traits (38), wedding flight and New Hill+ (41, 43), more playable species (44), living bridges (45), quorum nest move (46), tournaments as an optional set piece (30), the Changeling (34, kept in 07), guest book (49), the 3D look (48), a many-player public hill (52). Bands stay out (old 21, 47b). Rescue of wounded ants stays out (old 47). Aphid herds return only without ladybirds (old 35).
 
-## Lab toys (one page each under `experiments/lab/`, each with an owner pass line)
+## Lab toys (one page each at `experiments/<slug>/`, listed under TRIALS in `experiments/experiments/catalog.js`; `experiments/lab/` was retired on 2026-11-28, each with an owner pass line)
 
 | Toy | Tests | Pass line |
 | --- | --- | --- |

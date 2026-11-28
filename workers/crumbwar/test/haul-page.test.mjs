@@ -307,14 +307,16 @@ test("real recorder records the visible notice, player and rival events, result 
   assert.ok(gameEvents.some((e) => e.type === "horn" && e.data.winner === 1));
   p.click("rematch");
   assert.ok(ws.sent.some((s) => s === '[1,"again"]'));
-  const next = createHaul(2);
+  const next = createHaul(2, { round: 2 });
   frame(ws, next, 2);
-  next.tick = 900;
+  assert.equal(p.doc.getElementById("timer").textContent, "0:41");
+  next.tick = next.difficulty.roundTicks;
   next.result = { winner: 0 };
-  frame(ws, next, 2, [{ type: "horn", tick: 900, winner: 0, banks: [0, 0] }]);
+  frame(ws, next, 2, [{ type: "horn", tick: next.tick, winner: 0, banks: [0, 0] }]);
   runs = await flush(p.received, 2);
   assert.equal(runs.length, 2);
   assert.equal(runs[1].data.outcome, "won");
+  assert.equal(runs[1].data.start.round, 2);
   assert.ok(runs[1].data.events.some((e) => e.type === "rematch"));
 });
 
@@ -356,4 +358,31 @@ test("delayed kit allows unrecorded play after fallback and never arms the visit
   s.result = { winner: 0 };
   frame(ws, s, 1, [{ type: "horn", tick: 900, winner: 0 }]);
   assert.equal((await flush(p.received, 1)).length, 0);
+});
+
+test("a replacement table starts a fresh visit even when the round number matches", async t => {
+  const p = await page(t);
+  p.click("play");
+  const first = p.sockets[0];
+  first.receive({ kind: "welcome", room: "one", token: "private-one", seat: 1 });
+  const old = createHaul(1);
+  frame(first, old, 1);
+  old.banks[1] = 3;
+  old.tick = 110;
+  frame(first, old, 1);
+  first.onclose({ code: 1006 });
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const other = p.sockets[1];
+  other.receive({ kind: "welcome", room: "two", token: "private-two", seat: 0 });
+  p.click("crew-0-pull");
+  p.click("rematch");
+  assert.deepEqual(other.sent, [], "no stale order can precede the new table's first frame");
+  const next = createHaul(5);
+  frame(other, next, 1);
+  next.result = { winner: 0 };
+  frame(other, next, 1);
+  const runs = await flush(p.received, 2);
+  assert.deepEqual(runs.map(r => r.data.outcome), ["lost-connection", "won"]);
+  assert.deepEqual(runs.map(r => r.data.start.colony), [1, 0]);
+  assert.ok(runs.every(r => !r.data.events.some(e => e.type === "resync")));
 });

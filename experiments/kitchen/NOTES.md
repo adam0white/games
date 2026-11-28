@@ -571,3 +571,126 @@ screen narrower than they are; keyboard focus follows a jump. Not fixed: resizin
 scrolled loses the place in the shop; buying the last level a rank needs moves that card to the end of the list
 (older than this pass).
 
+### The owner played two Rush shifts (2026-11-28): what the records say, and the first fixes
+
+**Records.** One Rush hour and one Lunch rush, on a phone, at rank 1, the first and second Rush shifts on that save. Both
+ended on three stars (427 and 400 coins against three-star lines of 385 and 300), 14 and 15 served, one walkout in all,
+three guests turned away at Lunch. No wheel action was used in either. Missions start at the fourth shift, so none was
+seen. So: the star lines set from the scripted player are too low for a person at rank 1, the wheel was not needed, and
+the two nights played alike. One fry in the Rush hour was lifted after a tenth of a second, pressed again a tenth later,
+and scored 0.35: the lift had ended the dish.
+
+**The owner's asks, and what changed here.**
+
+| ask | change |
+|---|---|
+| the register visit in a Rush feels redundant | a Rush dish no longer swings the camera to the register side: the pay floats up at the stove and the sky is back about 0.7 s sooner (the wait after a cooking step is 0.55 s, was 1.0 s; the plate pause is gone) |
+| dim the ring of the second one when catching the first makes it redundant | rings are claimed lowest first by the most urgent guest who lacks the ingredient; one more than anybody lacks is a spare and its ring is faint and smaller |
+| blink the urgent orders | under 30% patience a ticket blinks red, its guest's halo blinks and the rings on its food pulse (was a pulse on the ticket under 20%) |
+| catch two that land almost together | an item can be scooped for 0.07 of the lane's height under the tray top (`TUNE.catchBand`), about 0.1 s at Rush speed; applies to the ordinary day too |
+| the fry meter should be more prominent, at the top | every cooking meter sits at the top, wider, under the tickets in a Rush; the banner drops under it while it shows |
+| do not end the fry at once when undercooked | lifting before the green starts 0.3 s of grace; pressing again keeps cooking; left alone it ends as before. Lifting in or past the green ends at once, as before |
+| catching needs more speed, growing with the story, 1.5x in a Rush | a Pace setting (`kitchen-pace`): calm is the old speed; lively (default) is 1.1x on an ordinary day plus 0.03 a story beat seen up to 1.5x, and 1.5x in a Rush; wild adds 0.35. In a Rush only the fall is faster, not how often things drop, so the star lines do not inflate. Recorded at every run start as `pace` |
+
+**Checked.** `bots.mjs`: a tray that never moves takes nothing at pace 1.5 and 1.85 at every rank on both nights; the
+band scoops a late tray, not a later one, and an 83 ms frame does not tunnel. Through the real page at 390 by 844 and at
+320 by 568 in Turkish (`walks/fixes.mjs`): press again inside the grace keeps cooking, left alone it ends; an urgent
+ticket alternates two colours; a spare ring was seen; plate to sky 0.15 s; no page errors. Shots looked at.
+
+**Not done here.** The star lines are still the old ones, so a Rush is still too easy; they are retuned with the ladder
+(next). The scripted player has not been re-timed at the faster fall. No person has played this build.
+
+**Outside code review of these fixes (before merge).** Ten findings. Fixed: a second finger or key still holding the pan
+no longer starts the grace, and a pause counts as a lift; a ring now shows the guest who would really get the item (two
+of one thing falling level share a claim, and only what can still be caught claims); an urgent halo comes back on when
+its guest stops waiting; the meter no longer paints over the pause card; `body.nerve` is cleared on quit. Older faults
+fixed in passing: the card after an unwanted catch ran on a wall-clock timer that a pause could swallow, leaving an
+ordinary day stuck; it is on the game clock now. Not fixed, written down: a Pace change made in the pause card applies
+from the next shift, not the next pair; an unwanted item caught as the last guest walks out can be counted as missed;
+a rude guest's splat can land on the end card.
+
+
+### One Rush, a ladder of shifts (2026-11-28)
+
+The owner, after two Rush shifts: both nights look good but differ little; make it one continuous Rush with
+progressively harder missions that open with the story. Two outside designers, asked blind, both proposed the same
+shape: one two-minute format, about twelve rungs, clear the rung's goal to move up, gated by rank.
+
+**Pass line (written after the calibration below and before the page was built).**
+1. A still tray earns nothing and clears no shift, at any rank, at pace 1.5 and 1.85.
+2. A sharp scripted cook, without the wheel, gets three stars on some shifts and misses them on others: between 15% and
+   85% of shifts on both nights at ranks 0 to 4. The old lines failed this: the owner took three stars on both first tries.
+3. A new scripted cook gets one star on at least 75% of shifts and three on at most 10%.
+4. A new cook who means to do each mission clears every shift within six tries. Nothing blocks for good.
+5. A save from before the ladder (two plays, stars on both nights, no rung) loads, starts at shift 1 and keeps its
+   bests, stars, stamps and trays.
+
+**Calibration.** The owner's two shifts (rank 1, pace 1): 427 coins in a Rush hour and 400 in a Lunch rush. The old
+"good" scripted cook's middle half was 281 to 379 and 267 to 336, so both sat above it: the player model was too weak,
+and "three stars is a good cook's average" was too low. A `sharp` cook was added to `measure.mjs` (reacts in 0.18 s,
+cooks in 0.75 of the time); its middle half at pace 1 is 360 to 421 and 345 to 432. The 427 sits a little above it.
+Two shifts from one person, both from before the faster fall: nothing here is fitted tighter than a quartile.
+
+**Star lines** (`node measure.mjs lines 60`, at pace 1.5, the default): one star is 0.88 of a new cook's lower quarter,
+three stars a sharp cook's average, two a little past half way. At rank 1 a Rush hour went from 190/295/385 to
+195/315/415 and a Lunch rush from 150/225/300 to 165/335/470. The lines are measured at the default pace only: on Calm
+(pace 1) three stars is harder, which is not measured.
+
+**The ladder** (`shift.js` `LADDER`). Twelve shifts. A shift is a night (Rush hour or Lunch rush), a mission and the
+stars needed to move up. The Rush button plays the next shift not yet cleared; a row of pips under it replays a cleared
+one. Lunch is no longer a separate button: it is shifts 4, 6, 8, 10 and 12.
+
+| shift | night | mission | stars | opens at rank |
+|---|---|---|---|---|
+| 1 | rush | none (so the first hint is alone on the screen) | 1 | 0 |
+| 2 | rush | pan | 1 | 0 |
+| 3 | rush | slap | 2 | 0 |
+| 4 | lunch | fridge | 1 | 1 |
+| 5 | rush | swap the order (trash) | 2 | 1 |
+| 6 | lunch | hire | 2 | 1 |
+| 7 | rush | microwave | 2 | 2 |
+| 8 | lunch | kick out | 2 | 2 |
+| 9 | rush | make them cook | 3 | 2 |
+| 10 | lunch | lock the door | 2 | 3 |
+| 11 | rush | three different actions | 3 | 3 |
+| 12 | lunch | win a fist fight | 3 | 3 |
+
+Past the last open shift the button plays an open shift: a Rush hour with the next mission not yet done, as before, so
+the two missions not on the ladder (turn nobody away, rob) still come round and the golden tray's "all" is unchanged.
+A stuck player is let through: every two failed tries the stars needed drop by one, and after four the mission is
+waived. Measured (`node measure.mjs ladder 60`, a player who uses the mission's action the first time it is allowed):
+a good cook clears a two-star shift first try on 60 to 90% of shifts and a three-star shift on about 10%; a sharp cook
+28 to 57% on the three-star shifts; a new cook clears the one-star shifts first try and the others once eased.
+"Turn nobody away" was tried as shift 7 and dropped: a sharp cook held it on 18 to 55% of shifts, which is luck in who
+arrives, not skill.
+
+**What a rung does not do yet.** No new rules: every shift is one of the two existing nights. The consults' rule ideas
+(a marked guest who pays double if served first, a standby guest who takes a walkout's seat, a precision cooking bonus,
+double pay in the last twenty seconds) each need their own measurement and are not built.
+
+**Recording.** `start` and `end` carry `rung` (1 to 12, 0 for an open shift), `need`, and `end` adds `cleared` and
+`rungUp`. `kitchen-rush` gains `rung`, `fails` and `rungs`; nothing is renamed, and two tabs merge by the larger value.
+
+**Checked.** `bots.mjs` asserts the pass line. Through the real page (`walks/ladder.mjs`) at 390 by 844, at 320 by 568
+in Turkish and as a first-ever Rush: an old-shaped save starts at shift 1 with seven pips (six open, one locked) and
+keeps its bests and stars; shift 1 shows the drag hint alone on a first Rush; clearing it offers shift 2 with the pan
+mission; the pan mission clears shift 2; the locked pip says which rank opens it; a cleared pip replays its shift; no
+page errors. Shots looked at; at 320 wide the banner wrapped over the sign and the end card grew past the screen, both
+fixed and re-shot. Phone check passes in both browsers.
+
+**Not checked.** No person has played the ladder. Shifts 3 to 12 were not played through the page, only by the scripted
+cooks. The walk's own player (it follows the lowest wanted item) took 278 to 388 coins at rank 1, one or two stars.
+
+**Outside reviews of the ladder (before merge).** An adversarial code review (ten findings) and a cold read of the
+screens (nine). Fixed: what it takes to move up is fixed when the shift starts, so a save merged from another tab
+mid-shift cannot change it; "Again" after a replayed shift is decided by a flag set at the start, not by comparing
+rungs afterwards; a replayed shift's chip says "Stars" and counts to three instead of promising to move up; the chip is
+green only when the mission and the stars are both met, and its completion sound plays once; past the last open shift
+the end button says "Open shift", which is what it starts; the test hook no longer stores a shift when it refuses; the
+locked pip names the shift number and says the restaurant must reach the rank. Not fixed, written down: a tab still
+running the build from before the ladder writes `kitchen-rush` without the new fields and so resets the ladder (the
+old stars and stamps survive); two tabs failing the same shift at once count one failure; a stale menu in a second tab
+shows the shift number from before the other tab's clear; a stale tab can write an older `kitchen-save` (older fault).
+From the cold read, not fixed: nothing on the menu says Day and Shift are two modes; the coin target in the bar
+(0/195) is the only sign of what earns a star; the pip stars are small; at 320 wide the end card's Menu button sits at
+the screen's bottom edge.

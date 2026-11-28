@@ -2,13 +2,13 @@ import { AREAS, LENGTH, TPS, UNSEAL, areas, cell, command, create, snap, step, s
 import { RIVALS } from './pacers.js';
 import { W } from './words.js';
 import { field } from './field.js';
-import { readJson, writeJson } from '../../kit/save.js';
-import { sound } from '../../kit/audio.js';
-import { onLeave, isPauseKey } from '../../kit/pause.js';
-import { lab } from '../../kit/lab.js';
-import { screens } from '../../kit/screens.js';
-import { hint } from '../../kit/hint.js';
-import { noZoom } from '../../kit/zoom.js';
+import { readJson, writeJson } from '../kit/save.js';
+import { sound } from '../kit/audio.js';
+import { onLeave, isPauseKey } from '../kit/pause.js';
+import { lab } from '../kit/lab.js';
+import { screens } from '../kit/screens.js';
+import { hint } from '../kit/hint.js';
+import { noZoom } from '../kit/zoom.js';
 
 noZoom();
 

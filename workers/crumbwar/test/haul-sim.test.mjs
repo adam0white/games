@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createHaul, stepHaul, orderCrew, HZ, ROUND_TICKS, CRACKER_VALUE, WALK_PER_TICK,
+  botOrders, createHaul, stepHaul, orderCrew, HZ, ROUND_TICKS, CRACKER_VALUE, WALK_PER_TICK,
 } from '../public/crumbwar/haul/sim.js';
 
 function advance(s, until, capture) {
@@ -114,4 +114,24 @@ test('equal scores at the horn draw; a grain in transit is unpaid', () => {
   assert.deepEqual(s.banks, [0, 0]);
   assert.deepEqual(s.result, { winner: null });
   assert.equal(s.decisive, null);
+});
+
+test('doubling rounds adds equal pressure and the late bot reinforces before the bank', () => {
+  const openings = [1, 2, 4, 8].map(round => {
+    const s = createHaul(7, { round, nearSeat: 1, layout: 'short-haul' });
+    for (const crew of [0, 1]) orderCrew(s, 0, crew, 'haul');
+    const orders = [];
+    while (!s.result) {
+      botOrders(s, 1, e => { if (e.type === 'order') orders.push(e); });
+      stepHaul(s);
+    }
+    return { difficulty: s.difficulty.value, first: orders[0].tick,
+      reinforcement: orders.find(e => e.crew === 1 && e.job === 'haul')?.tick };
+  });
+  for (let i = 1; i < openings.length; i++) {
+    assert.ok(Math.abs(openings[i].difficulty - openings[i-1].difficulty - 0.35) < 1e-12);
+    assert.ok(openings[i].first < openings[i-1].first);
+  }
+  assert.equal(openings[0].reinforcement, undefined);
+  assert.equal(openings[3].reinforcement, 285);
 });
