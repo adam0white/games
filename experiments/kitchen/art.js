@@ -22,6 +22,8 @@ export const LOOKS = {
   diorama: { sky: ['#6ec6ff', '#e9f7ff'], wall: '#ffd27a', trim: '#ff6b5b', floor: ['#fffaf0', '#cfe9ff'], amb: 1.05, sun: 3.2, sunColor: '#fff4e2', toon: false, outline: false, fog: '#e9f7ff', exposure: 1.05, lamps: false, sat: 1.2, post: 2 },
   comic: { sky: ['#ffd23f', '#fff3c4'], wall: '#7fd1ff', trim: '#ff3d6e', floor: ['#ffffff', '#ffe3ef'], amb: 1.35, sun: 2.4, sunColor: '#ffffff', toon: true, outline: false, fog: '#fff3c4', exposure: 1.0, lamps: false, sat: 1.25, post: 3 },
   clay: { sky: ['#f3e4d7', '#e8d2c0'], wall: '#e9c9b4', trim: '#b98b73', floor: ['#efe2d6', '#e2cfbf'], amb: 1.6, sun: 1.5, sunColor: '#fff6ee', toon: false, outline: false, fog: '#efe2d6', exposure: 0.95, lamps: false, sat: 0.55, clay: true },
+  // A wildcard from the looks critique: a sunset with hot-air balloons among the sky gardens.
+  balloon: { sky: ['#ff9e7a', '#ffe9c0'], wall: '#fbd9a8', trim: '#d9534f', floor: ['#fff0d8', '#f6c98f'], amb: 1.2, sun: 2.6, sunColor: '#ffd9a8', toon: false, outline: false, fog: '#ffdcb0', exposure: 1.0, lamps: false, sat: 1.1, balloons: true },
 };
 export const LOOK_IDS = Object.keys(LOOKS);
 
@@ -247,6 +249,9 @@ export async function createView(canvas, lookId) {
   // Sky gardens: little floating islands with a tree, where the food falls from.
   const islands = new THREE.Group(); world.add(islands);
   for (const [x, y, z, s] of [[-2.2, 4.3, -3, 1], [1.8, 4.8, -4, 1.3], [0, 5.6, -6, 1.6], [3.6, 3.9, -3.5, 0.8], [-4, 5, -5, 1.1]]) islands.add(makeIsland(x, y, z, s));
+  // Hot-air balloons, far behind the play, for the Balloon festival look only.
+  const balloons = new THREE.Group(); balloons.visible = false; world.add(balloons);
+  for (const [x, y, z, s, a, b] of [[-3.1, 3.7, -8, 1.0, '#ff5d5d', '#fff3d6'], [2.7, 3.3, -9, 1.2, '#3fb6ff', '#ffe066'], [0.7, 4.5, -11, 1.5, '#a97bff', '#fff3d6'], [-1.1, 3.0, -10, 0.8, '#4fcf7a', '#ffe066'], [4.6, 4.4, -12, 1.3, '#ff9f43', '#fff3d6']]) balloons.add(makeBalloon(x, y, z, s, a, b));
 
   // ---------- particles: juice, steam, sparkles, coins
   const parts = [];
@@ -407,6 +412,7 @@ export async function createView(canvas, lookId) {
     floor.material.map = checker(look.floor[0], look.floor[1]); floor.material.needsUpdate = true;
     bulbs.visible = look.lamps; for (const p of lampGlow) p.intensity = look.lamps ? 6 : 0; fill.intensity = look.lamps ? 2.5 : 0;
     sun.shadow.radius = look.clay ? 10 : 4;
+    balloons.visible = !!look.balloons;
     scene.traverse(m => { if (m.isMesh && m.userData.baseMats) applyLook(m); });
     document.documentElement.style.setProperty('--page', look.sky[1]);
   }
@@ -544,6 +550,7 @@ export async function createView(canvas, lookId) {
     stepGuests(dt); stepStunts(dt); stepParts(dt); register.step(dt); tray.step(dt); sign.step(dt, clock.t);
     for (let i = pops.length - 1; i >= 0; i--) { const p = pops[i]; p.t += dt; const e = elasticOut(Math.min(1, p.t / 0.7)); p.o.scale.copy(p.s).multiplyScalar(Math.max(0.01, e)); if (p.t >= 0.7) { p.o.scale.copy(p.s); pops.splice(i, 1); } }
     islands.children.forEach((g, i) => { g.position.y = g.userData.y + Math.sin(clock.t * 0.6 + i) * 0.08; g.rotation.y += dt * 0.05; });
+    if (balloons.visible) balloons.children.forEach((g, i) => { g.position.y = g.userData.y + Math.sin(clock.t * 0.35 + i * 1.7) * 0.18; g.position.x = g.userData.x + Math.sin(clock.t * 0.12 + i) * 0.35; g.rotation.y += dt * 0.08; });
     for (const [i, b] of bulbs.children.entries()) b.material.color.offsetHSL(0, 0, Math.sin(clock.t * 3 + i) * 0.002);
     if (look.post) post.render(look.post); else renderer.render(scene, camera);
   }
@@ -725,6 +732,15 @@ export async function createView(canvas, lookId) {
       tex.needsUpdate = true; group.visible = true; group.scale.setScalar(0.01); const t0 = performance.now();
       const grow = () => { const k = Math.min(1, (performance.now() - t0) / 350); group.scale.setScalar(Math.max(0.01, elasticOut(k))); if (k < 1) requestAnimationFrame(grow); }; grow();
     }, hide() { group.visible = false; }, dispose() { tex.dispose(); sp.material.dispose(); } };
+  }
+  function makeBalloon(x, y, z, s, a, b) {
+    const g = new THREE.Group(); g.position.set(x, y, z); g.userData.y = y; g.userData.x = x; g.scale.setScalar(s);
+    for (let i = 0; i < 8; i++) { const gore = new THREE.Mesh(new THREE.SphereGeometry(0.6, 3, 8, i * Math.PI / 4, Math.PI / 4), mat(i % 2 ? a : b, 0.8)); gore.scale.y = 1.2; g.add(gore); }
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.12, 0.22, 8, 1, true), mat(a, 0.8)); skirt.position.y = -0.74; skirt.material.side = THREE.DoubleSide; g.add(skirt);
+    const basket = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.2), mat('#9a6a3c')); basket.position.y = -1.12; g.add(basket);
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.3, 4), mat('#5a4030')); r.position.set(dx * 0.1, -0.94, dz * 0.1); g.add(r); }
+    g.traverse(m => { if (m.isMesh) { m.userData.baseMats = [m.material]; m.userData.styled = true; } });
+    return g;
   }
   function makeIsland(x, y, z, s) {
     const g = new THREE.Group(); g.position.set(x, y, z); g.userData.y = y; g.scale.setScalar(s);

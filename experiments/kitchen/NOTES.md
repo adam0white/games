@@ -1060,3 +1060,18 @@ fixture looked disabled (the fixture had stars on shifts the save had not reache
 the button's stars are what the shift needs while a pip's are what was earned, and nothing says so; the Turkish
 mission line "Çöpe kullan" did not parse (fixed: "… hamlesini kullan"). Not fixed: the scroll cue and the two
 meanings of the stars.
+
+### A wildcard look: Balloon festival (2026-11-28)
+
+The looks critique's bold idea was a hot-air-balloon framing. It ships as an eighth choice of the Style setting, not
+as the default. **Pass line, written before the change.** Style has a new value, Balloon festival: a sunset sky
+with hot-air balloons drifting among the sky gardens. The balloons are behind the play (never in front of falling
+food, tickets or the tray) and are not drawn in any other look. The default look and the other six render as they
+did. The tickets, banner and reward badge pass the looks walk in the new look at 390 and 320 wide.
+
+**Built and checked.** `LOOKS.balloon` in `art.js` with five balloons 8 to 12 units behind the play, drawn only when
+the look asks (`balloons`). The looks walk in the new look and in the default at 390 by 844 and 320 by 568 gives
+the same rail, banner and reward numbers in both (three chips, icons 27 and 24 px, 95% and 85% of the lane in
+view), and the shots show the balloons behind the sign and the tickets. **Unchecked.** No outside read. Not walked
+in WebKit beyond the phone check's load. The sunset sky is strong near the top; whether it is too much is the
+owner's eye.
