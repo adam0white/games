@@ -261,6 +261,7 @@ console.log('ranks reachable: ok');
     assert.deepEqual(Object.keys(all.G).sort(), [...sh.GEAR_IDS].sort()); assert.equal(Object.keys(sh.newShift({ save: saveAt(4), seed: 9, gear: 'bell' }).G).length, 0);
     assert.equal(all.nerve, base.nerve + 1); assert.equal(all.holds, base.holds + 1); assert.equal(all.secs, base.secs + 6);
     base.buzz = all.buzz = 4; assert.ok(sh.buzzPay(all) > sh.buzzPay(base));
+    assert.ok(Math.abs(sim.trayLean(0)) === 0); assert.ok(sim.trayLean(0.05) < 0 && sim.trayLean(-0.05) > 0 && Math.abs(sim.trayLean(9)) === 0.25 && Math.abs(sim.trayLean(-9)) === 0.25, 'the tray leans back from its motion, never past a quarter of a radian');
     // Relief gear divides one scalar: the fan the share of unwanted food, the mitts widen a window about its middle.
     assert.ok(Math.abs(sh.decoyShare(0) - 0.18) < 1e-9 && Math.abs(sh.decoyShare(0, true) - 0.12) < 1e-9 && Math.abs(sh.decoyShare(40, true) - 0.4 / 1.5) < 1e-9, 'the fan takes a third off the roll for unwanted food');
     for (const h of [0, 5, 11, 18, 40]) { assert.ok(Math.abs(sh.decoyShare(h, true) * sh.RELIEF.fan - sh.decoyShare(h)) < 1e-9, 'the fan divides the unwanted share'); assert.ok(sh.decoyShare(h + 1, true) >= sh.decoyShare(h, true), 'and it still climbs with hardness'); }

@@ -207,6 +207,9 @@ export const widen = (band, k) => { const c = (band[0] + band[1]) / 2, h = (band
 export const fallSpeed = (D, twist = null) => toward(TUNE.fall.start, TUNE.fall.limit + (twist?.fall ?? 0), D);
 export const forkEvery = D => toward(1.0, 0.7, D);           // a Rush's sky: seconds between forks
 export const fallEvery = D => toward(TUNE.every.start, TUNE.every.limit, D, TUNE.every.rate);
+// The lean the tray is drawn with (rad) for a gap between finger and tray (lane units): the lag made visible.
+export const TRAY_LEAN = { per: 1.8, max: 0.25 };
+export const trayLean = gap => Math.max(-TRAY_LEAN.max, Math.min(TRAY_LEAN.max, -(+gap || 0) * TRAY_LEAN.per));
 export const trayEase = D => toward(45, 24, D);              // how fast the tray follows the finger (1/s): 22 ms behind at first, never more than 42
 export const knifeSlow = D => toward(1, 1.4, D);             // a strike takes this many times 0.21 s
 export const payCost = save => TUNE.payBase + TUNE.payPerTier * save.tier;
