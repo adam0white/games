@@ -1082,3 +1082,23 @@ the same rail, banner and reward numbers in both (three chips, icons 27 and 24 p
 view), and the shots show the balloons behind the sign and the tickets. **Unchecked.** No outside read. Not walked
 in WebKit beyond the phone check's load. The sunset sky is strong near the top; whether it is too much is the
 owner's eye.
+
+### Menu round 2: a cog, the balance, Shop, and styles earned by rank (2026-11-28)
+
+The owner picked the two-lane menu and asked for: settings under a cog at the top, the balance shown better, the
+shop called Shop, and some styles locked behind progress. **Pass line, written before the change.**
+- The menu card has a coin pill at its top left and a cog at its top right. Style, language, sound and music are
+  hidden until the cog is tapped, and tapping it again hides them. The lab's recording notice stays in view.
+- The button, the shop's title and the end-of-day button read Shop (Dükkân), not Restaurant.
+- Styles open by rank: Sunny diner, Watercolour and Cartoon from the start; Toy diorama at rank 1, Comic at 2,
+  Night market at 3, Clay at 4, Balloon festival at 5. The Style button steps through open styles only, and a line
+  under it names the next style and the rank that opens it. A style a player already has selected is not taken
+  away. Ranks never go down, so an opened style stays open.
+- The rank sits beside the balance instead of on a line of its own under the Shop button.
+- The card fits 320 by 568 in Turkish with the Day and Rush buttons and the Shop button on screen.
+
+**Result.** `walks/cog.mjs` asserts every line above at 390 by 844 in English and 320 by 568 in Turkish and prints
+`cog: ok`. Day, Rush and Shop buttons end at 226, 333 and 448 px of 568 with settings closed. The message for a locked
+shift moved from the rank line to its own line under the shift row. Not checked: no person has used the cog; the
+style ranks are a first guess; WebKit ran the phone check only, not this walk. A style chosen with `?look=` or kept
+from before is usable below its rank by design.

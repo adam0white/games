@@ -27,6 +27,11 @@ button.small { min-width: 0; font-size: 15px; }
 #pause { position: fixed; top: calc(8px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 48px; height: 48px; min-width: 0; min-height: 0; margin: 0; padding: 0; border-radius: 50%; display: none; place-items: center; background: var(--paper); box-shadow: 0 3px 0 var(--ink); }
 #pause::before { content: ''; width: 4px; height: 16px; border: solid var(--ink); border-width: 0 5px; }
 #hud { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); display: none; gap: 6px; flex-direction: column; align-items: flex-start; pointer-events: none; }
+.menuTop { display: flex; justify-content: space-between; align-items: center; margin: -4px -4px 0; min-height: 44px; }
+#cog { min-width: 44px; width: 44px; height: 44px; padding: 0; margin: 0; font-size: 22px; line-height: 1; } #cog[aria-expanded="true"] { background: var(--accent); color: #fff; }
+#menuLine { flex: 1; min-width: 0; margin: 0 8px; text-align: left; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#lockLine { margin: 2px 0 0; } #lockLine:empty { display: none; }
+#menuSet[hidden] { display: none; } #menuCoins { font-size: 18px; } #lookNext { margin: 0 0 4px; opacity: .75; }
 .pill { display: inline-flex; align-items: center; gap: 6px; background: var(--paper); border: 2.5px solid var(--ink); border-radius: 99px; padding: 3px 12px 3px 5px; font-weight: bold; box-shadow: 0 3px 0 var(--shade); font-variant-numeric: tabular-nums; }
 #rank { padding-left: 10px; font-size: 14px; }
 #rankStars { color: #e0a400; letter-spacing: 1px; margin-right: 6px; -webkit-text-stroke: .5px var(--ink); }

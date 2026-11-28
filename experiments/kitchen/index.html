@@ -38,6 +38,7 @@
 <div id="story"><div id="storyWho"></div><div id="storyLines"></div><div id="storyMission"></div><div id="storyBtns"></div></div>
 
 <div id="menu" class="screen on"><div class="card">
+  <div class="menuTop"><div class="pill" id="menuCoins"><i class="coin"></i><b id="menuBal">0</b></div><span id="menuLine" class="small"></span><button id="cog" class="small" aria-expanded="false" aria-controls="menuSet">⚙</button></div>
   <h1>Sky Kitchen</h1>
   <p class="sub" data-i18n="tagline">Catch what falls, cook it, serve it.</p>
   <p class="lane" data-i18n="laneStory">Story</p>
@@ -45,11 +46,14 @@
   <p class="lane" id="laneRush"></p>
   <p class="row" id="rushRow"><button id="rush" class="main"></button></p>
   <div id="nights"></div>
-  <p><button id="toShop" data-i18n="restaurant">Restaurant</button></p>
-  <p id="menuLine" class="small"></p>
+  <p id="lockLine" class="small" aria-live="polite"></p>
+  <p><button id="toShop" data-i18n="restaurant">Shop</button></p>
+  <div id="menuSet" hidden>
   <p class="row"><button id="look1" class="small"></button><button id="lang" class="small">EN / TR</button></p>
+  <p id="lookNext" class="small"></p>
   <p class="row"><button id="sound1" class="small">Sound: on</button><button id="music1" class="small">Music: on</button></p>
   <p class="desk small" data-i18n="desk">Mouse or arrow keys move the tray. Space for the stove and the microwave.</p>
+  </div>
 </div></div>
 
 <div id="paused" class="screen"><div class="card">
@@ -77,12 +81,12 @@
   <table class="ledger" id="ledger"></table>
   <p id="dayLine" class="sub"></p>
   <ul id="dayMissions"></ul>
-  <p><button id="toShop2" class="main" data-i18n="restaurant">Restaurant</button></p>
+  <p><button id="toShop2" class="main" data-i18n="restaurant">Shop</button></p>
   <p><button id="nextDay" data-i18n="nextDay">Next day</button><button id="dayMenu" data-i18n="toMenu">Menu</button></p>
 </div></div>
 
 <div id="shop" class="screen"><div class="card wide">
-  <div class="shopTop"><h2 data-i18n="restaurant">Restaurant</h2><div class="pill"><i class="coin"></i><b id="shopCoins">0</b></div></div>
+  <div class="shopTop"><h2 data-i18n="restaurant">Shop</h2><div class="pill"><i class="coin"></i><b id="shopCoins">0</b></div></div>
   <div id="starBox"></div>
   <div id="builds"></div>
   <p class="shopFoot"><button id="shopGo" class="main" data-i18n="open">Open for the day</button><button id="shopBack" data-i18n="back">Back</button></p>

@@ -42,7 +42,7 @@ if (!process.env.FIRST) {
   await play(200000); res.e2 = await endCard(); await shot('6-shift2-end');
   await page.reload(); await menu(); await page.waitForTimeout(800); await shot('7-menu-after');
   res.button2 = await page.$eval('#rush', e => e.innerText.replace(/\n+/g, ' | ')); res.pips2 = await page.$$eval('#nights .pip', b => b.map(x => x.innerText.replace(/\n+/g, ' ')));
-  await page.tap('#nights .pip[data-lock]'); await page.waitForTimeout(300); res.lockLine = await page.$eval('#menuLine', e => e.innerText); await shot('8-lock-tapped');
+  await page.tap('#nights .pip[data-lock]'); await page.waitForTimeout(300); res.lockLine = await page.$eval('#lockLine', e => e.innerText); await shot('8-lock-tapped');
   res.replay = await start(() => page.tap('#nights .pip[data-rung="0"]'));
   res.saved = await page.evaluate(() => JSON.parse(localStorage.getItem('kitchen-rush')));
 }
