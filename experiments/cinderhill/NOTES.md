@@ -1476,6 +1476,6 @@ Read by the owner's earlier use of the word (2026-11-24: "fold into the existing
 | Battle toy (`/cinderhill-battle/`) | Frontage: a gap admits two pairs, a tunnel mouth one | A sim rule. Not built here: it goes through the rule gate (mechanism measure, cost, a person's path). Filed. The game already has Rally and Recall. |
 | Tournament toy (`/cinderhill-tournament/`) | Border settled by display, paced waves | A sim rule. Filed, same gate. |
 
-The two toys are still pages under the trials list; retiring them is the hub owner's table, so it was proposed there and not done here.
+The two toys are archived (`archive/lab/`), off the trials list, and their addresses (`/cinderhill-battle/`, `/cinderhill-tournament/` and the older `/lab/` ones) go to `/cinderhill/` by a 302 (`pageMoved` and `labMoved` in `worker-settings.mjs`).
 
 Phone check evidence: `PHONE_QUICK=1 node experiments/kit/check/phone.mjs cinderhill chromium` and `webkit` pass locally. Known bad case: a wrong expected setting value fails "old save: loaded by the page".

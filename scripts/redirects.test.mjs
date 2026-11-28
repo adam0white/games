@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHandler } from '../src/worker.mjs';
 import { Script, runInNewContext } from 'node:vm';
 import { validateRegistry } from './lib.mjs';
-import { archivedHosts, labMoved } from '../worker-settings.mjs';
+import { archivedHosts, labMoved, pageMoved } from '../worker-settings.mjs';
 import { existsSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
 
@@ -51,7 +51,9 @@ test('a lab page that left the lab sends its old address on, with the query, by 
     '/lab/wild-pour/?from=small&lang=tr': '/small/wild-pour/?from=small&lang=tr', '/lab/night-sand/words.js': '/small/night-sand/', '/lab/ring': '/small/ring/',
     // /lab/ retired (2026-11-28): the last four pages have their own addresses, a shared flame link keeps its query,
     // and the old index and any unknown name go to the all-games page.
-    '/lab/flame-a/': '/flame-a/', '/lab/flame-b/?flame=1.abc&lang=tr': '/flame-b/?flame=1.abc&lang=tr', '/lab/cinderhill-battle/main.js': '/cinderhill-battle/', '/lab/cinderhill-tournament': '/cinderhill-tournament/',
+    '/lab/flame-a/': '/flame-a/', '/lab/flame-b/?flame=1.abc&lang=tr': '/flame-b/?flame=1.abc&lang=tr', '/lab/cinderhill-battle/main.js': '/cinderhill/', '/lab/cinderhill-tournament': '/cinderhill/',
+    // Folded into Cinderhill the same day: the addresses they held for a few hours go to the game too.
+    '/cinderhill-battle/': '/cinderhill/', '/cinderhill-tournament/main.js?x=1': '/cinderhill/?x=1', '/cinderhill-battle': '/cinderhill/',
     '/lab/': '/all/', '/lab': '/all/', '/lab/?x=1': '/all/?x=1', '/lab/thankfully/': '/all/', '/lab/night-vine-x/a.js': '/all/', '/lab//evil.example/': '/all/',
   };
   for (const [from, to] of Object.entries(cases)) {
@@ -65,6 +67,7 @@ test('a lab page that left the lab sends its old address on, with the query, by 
   for (const [name, to] of Object.entries(labMoved)) {
     assert.match(to, /^(?:\/[a-z0-9-]+)+\/(?:\?[a-z0-9=&-]+)?$/, name);
   }
+  for (const name of Object.keys(pageMoved)) assert.equal(existsSync(new URL(`../experiments/${name}`, import.meta.url)), false, `${name} is folded: experiments/${name} must not come back`);
   assert.equal(existsSync(new URL('../experiments/lab', import.meta.url)), false, '/lab/ is retired: experiments/lab must not come back');
 });
 test('old service worker is a same-origin non-cacheable tombstone', async () => {

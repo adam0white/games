@@ -41,8 +41,10 @@ export const labMoved = {
   // their query and fragment.
   'flame-a': '/flame-a/',
   'flame-b': '/flame-b/',
-  'cinderhill-battle': '/cinderhill-battle/',
-  'cinderhill-tournament': '/cinderhill-tournament/',
+  // Folded into Cinderhill on 2026-11-28 (owner: "Fold other work on cinder hill into this"); pageMoved below covers
+  // the addresses they held for a few hours after /lab/ was retired.
+  'cinderhill-battle': '/cinderhill/',
+  'cinderhill-tournament': '/cinderhill/',
   // Rejected small pages with no parent game go to the all-games page.
   'pisti': '/all/',
   'night-lamp-keeper': '/all/',
@@ -89,4 +91,11 @@ export const labMoved = {
   'night-saltplate': '/small/night-saltplate/',
   'night-rubbing': '/small/night-rubbing/',
   'thankful': '/small/thankful/',
+};
+// Top-level pages that were folded into a game after /lab/ was retired: the name and where it goes. src/worker.mjs
+// answers /<name> and anything under it with a 302 that keeps the query. scripts/redirects.test.mjs fails when a
+// name here is still a folder in experiments/.
+export const pageMoved = {
+  'cinderhill-battle': '/cinderhill/',
+  'cinderhill-tournament': '/cinderhill/',
 };

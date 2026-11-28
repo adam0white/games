@@ -1,6 +1,6 @@
 import registry from '../games.json' with { type: 'json' };
 import { validateRegistry } from '../scripts/lib.mjs';
-import { archivedHosts, labHome, labMoved } from '../worker-settings.mjs';
+import { archivedHosts, labHome, labMoved, pageMoved } from '../worker-settings.mjs';
 import { isProbe } from './probe.mjs';
 
 const PLAY = 'https://play.adamwhite.work';
@@ -24,6 +24,13 @@ export function labPath(pathname, moved = labMoved) {
   return match && Object.hasOwn(moved, match[1]) ? moved[match[1]] : labHome;
 }
 
+// A top-level page folded into a game (pageMoved in worker-settings.mjs): where /<name> and anything under it goes
+// now, or null.
+export function foldedPath(pathname, moved = pageMoved) {
+  const match = /^\/([a-z0-9-]+)(?:\/.*)?$/.exec(pathname);
+  return match && Object.hasOwn(moved, match[1]) ? moved[match[1]] : null;
+}
+
 // topLevel is the list of top-level names in dist/, from vite.config.ts. Null (Wrangler, tests) skips that check.
 export function createHandler(games, archived = archivedHosts, topLevel = null) {
   validateRegistry({ hfVersion: '0.0.0', games }, archived);
@@ -39,7 +46,7 @@ export function createHandler(games, archived = archivedHosts, topLevel = null) 
         if (url.pathname === '/') return Response.redirect(SHELF, 302);
         const moved = experimentPath(url.pathname);
         if (moved) return Response.redirect(`${PLAY}${moved}${url.search}`, 301);
-        const left = labPath(url.pathname);
+        const left = labPath(url.pathname) ?? foldedPath(url.pathname);
         if (left) return Response.redirect(`${PLAY}${left}${left.includes('?') ? url.search.replace(/^\?/, '&') : url.search}`, 302);
         if (isProbe(url.pathname, topLevel)) return new Response('Not found', { status: 404, headers: { 'X-Content-Type-Options': 'nosniff' } });
         if (/^\/lefthand\/engine\/game-[a-f0-9]+\.wasm$/.test(url.pathname)) {

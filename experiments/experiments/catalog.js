@@ -37,8 +37,6 @@ export const EXPERIMENTS = [
 export const TRIALS = [
   ['/flame-a/', 'Pass the Flame A', 'A friend’s link hands you a flame. Carry it one leg down the river and pass it on.', 'Lantern'],
   ['/flame-b/', 'Pass the Flame B', 'The same relay, with the camera running back down the lights of everyone before you.', 'Lantern'],
-  ['/cinderhill-battle/', 'Cinderhill battle', 'Two colonies meet head-on. Compare a held Alarm with a rally flag.', 'Cinderhill'],
-  ['/cinderhill-tournament/', 'Cinderhill tournament', 'Pace your waves in a border ring against three neighbours. Ninety seconds.', 'Cinderhill'],
 ];
 
 // Other pages /all/ links to as one card each.
