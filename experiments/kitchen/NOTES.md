@@ -826,3 +826,19 @@ that rank); knife and tray follow the gradient only, a Rush does not multiply th
 toward a limit (the logarithm is in the progress), because each needs a floor a hand can still meet. Not fixed:
 Rush shifts played do not advance the gradient, only days and ranks do; the scripted cooks still take cook quality
 from a fixed skill.
+
+### Looks pass 1: a cold art critique, and the first fixes (2026-11-28)
+
+Eight shots of one sitting (`walks/journey.mjs`) went to an outside model as an art director with no context. Twenty
+ranked defects came back. The top ones: a banner ("Chop!", "Shift 1") printed straight over the restaurant sign;
+order tickets with the smallest type on screen; the sign and awning as the strongest band in the frame while food
+falls past them; the reward stars and coins floating over the awning in near the same colour; a wood tray that reads
+as a brown rail; the menu with three controls that all look like "start"; eleven equal-weight actions on the sheet;
+mixed icon families.
+
+**Fixed here.** Banners sit on a dark plate, so they read over anything. The end card's "Shift cleared" and the next
+shift are two lines. A rank price the player cannot afford yet stays legible.
+
+**Open, in order.** Ticket ingredients larger; reward pop on a dark badge by the guest; tray interior visible; one
+start control on the menu (a taste call: variants for the owner); action sheet grouped; one icon family. The
+critique's bold idea, a hot-air-balloon diner framing, is a candidate look.

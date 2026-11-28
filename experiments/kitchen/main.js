@@ -1577,7 +1577,7 @@ function missionChip() {
 let waits = [];
 function wait(sec, fn) { waits.push({ at: clock + sec, fn, g }); }
 function banner(text, sub = '') {
-  const b = $('banner'); b.innerHTML = text + (sub ? `<small>${sub}</small>` : ''); b.style.display = 'block';
+  const b = $('banner'); b.innerHTML = `<span class="plate">${text}${sub ? `<small>${sub}</small>` : ''}</span>`;   // on a plate: a banner must read over the sign, the awning and the sky b.style.display = 'block';
   b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
   clearTimeout(banner.t); banner.t = setTimeout(() => b.classList.remove('on'), sub ? 1800 : 1000);
 }
