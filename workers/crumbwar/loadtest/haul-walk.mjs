@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { unpackFrame } from '../public/crumbwar/haul/wire.js';
 import { createHaul, botOrders, orderCrew, stepHaul } from '../public/crumbwar/haul/sim.js';
@@ -19,7 +18,7 @@ const origin = 'http://127.0.0.1:8799';
 function replay(states, events, seat) {
   const first = states[0], end = states.at(-1);
   assert.equal(first.tick, 0, 'use a fresh local table');
-  const s = createHaul(first.seed, { layout: first.layout, nearSeat: 1 });
+  const s = createHaul(first.seed, { layout: first.layout, round: first.round });
   const accepted = events.filter(e => e.type === 'order' && e.seat === seat);
   const observations = [];
   while (!s.result) {
@@ -54,11 +53,6 @@ async function walk(browser, width, height, lang) {
   await mkdir(dir, { recursive: true });
   try {
     await context.addInitScript(() => localStorage.setItem('hf-lab-send-localhost', '1'));
-    await context.route(origin + '/kit/*.js', route => {
-      const filename = new URL(route.request().url()).pathname.split('/').pop();
-      assert.match(filename, /^[a-z0-9-]+\.js$/);
-      return route.fulfill({ path: fileURLToPath(new URL('../../../experiments/kit/' + filename, import.meta.url)), contentType: 'text/javascript' });
-    });
     await context.route('https://human.adamwhite.work/**', async route => {
       const r = route.request();
       const headers = { 'access-control-allow-origin': origin, 'access-control-allow-methods': 'POST,OPTIONS',
@@ -72,41 +66,57 @@ async function walk(browser, width, height, lang) {
     const page = await context.newPage();
     page.setDefaultTimeout(12_000);
     page.on('pageerror', e => errors.push(String(e)));
-    let seat;
+    page.on('response', response => {
+      if (response.status() >= 400) errors.push(response.status() + ' ' + response.url());
+    });
+    page.on('requestfailed', request => errors.push(request.url() + ' ' + request.failure()?.errorText));
+    let seat, latest;
     page.on('websocket', ws => ws.on('framereceived', ({ payload }) => {
       const m = JSON.parse(String(payload));
       if (m.kind === 'welcome') seat = m.seat;
       if (!Array.isArray(m)) return;
       const f = unpackFrame(m);
+      latest = f.state;
       if (f.state.round !== 1) return;
       states.push(f.state);
       events.push(...f.events);
     }));
     const tap = id => touch ? page.locator('#' + id).tap() : page.locator('#' + id).click();
-    const shot = n => page.screenshot({ path: join(dir, '0' + n + '.png') });
+    const shot = async n => {
+      const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(pageWidth <= width + 1, 'no horizontal scroll at frame ' + n);
+      await page.screenshot({ path: join(dir, '0' + n + '.png') });
+    };
     await page.goto(origin + '/crumbwar/haul/?labRunSource=agent&lang=' + lang);
     await page.locator('.lab-notice').waitFor();
     await page.waitForFunction(() => !document.getElementById('play').disabled);
     assert.equal(await page.locator('html').getAttribute('lang'), lang);
+    assert.ok(await page.locator('.lab-notice').evaluate(notice => {
+      const r = notice.getBoundingClientRect(), card = notice.closest('.card').getBoundingClientRect();
+      return r.height > 0 && r.top >= Math.max(0, card.top) && r.bottom <= Math.min(innerHeight, card.bottom);
+    }), 'the complete notice is visible before Play');
     await geometry(page, ['play', 'language']);
     await shot(1);
     await tap('play');
     await page.waitForFunction(() => document.body.dataset.seat !== undefined);
     assert.equal(seat, 0, 'start against a fresh room on port 8799');
-    await tap('crew-0-pull');
+    const waitForTick = async tick => {
+      const deadline = Date.now() + 15_000;
+      while ((states.at(-1)?.tick ?? -1) < tick && Date.now() < deadline)
+        await new Promise(done => setTimeout(done, 25));
+      assert.ok(states.at(-1)?.tick >= tick, 'room reached tick ' + tick);
+    };
+    await tap('crew-1-sugar');
     await page.waitForFunction(() => Number(document.body.dataset.accepted) === 1);
     await shot(2);
-    await tap('crew-1-sugar');
-    await page.waitForFunction(() => Number(document.body.dataset.accepted) >= 2);
+    await waitForTick(100);
+    await tap('crew-0-pull');
     await page.waitForFunction(() => Number(document.getElementById('your-score').textContent) > 0);
     await shot(3);
+    await waitForTick(220);
     await tap('crew-1-pull');
     await page.waitForFunction(() => document.body.dataset.grips === '2,1');
     await shot(4);
-    await tap('crew-1-sugar');
-    await page.waitForFunction(() => document.body.dataset.grips === '1,1');
-    await tap('crew-1-pull');
-    await page.waitForFunction(() => document.body.dataset.grips === '2,1');
     const controls = ['crew-0-pull', 'crew-0-sugar', 'crew-1-pull', 'crew-1-sugar'];
     await geometry(page, controls);
     const painted = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -115,11 +125,28 @@ async function walk(browser, width, height, lang) {
     await page.setViewportSize({ width, height });
     await painted();
     await geometry(page, controls);
+    const orderRects = await page.locator('[data-order]').evaluateAll(els => els.map(el => {
+      const { left, right, top, bottom } = el.getBoundingClientRect();
+      return { left, right, top, bottom };
+    }));
     await page.locator('#end').waitFor({ timeout: 60_000 });
-    await geometry(page, ['rematch']);
+    await geometry(page, ['rematch', 'cloth-vote']);
+    const overlapsOrders = await page.locator('#rematch').evaluate((button, rects) => {
+      const r = button.getBoundingClientRect();
+      return rects.some(c => r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top);
+    }, orderRects);
+    assert.equal(overlapsOrders, false, 'a tap aimed at a live order can never hit Rematch');
+    const clippedTiles = await page.locator('.heaps').evaluate(row => {
+      const bounds = row.getBoundingClientRect();
+      return [...row.children].filter(tile => {
+        const r = tile.getBoundingClientRect();
+        return r.left < bounds.left - 1 || r.right > bounds.right + 1 || tile.scrollWidth > tile.clientWidth + 1;
+      }).map(tile => tile.textContent);
+    });
+    assert.deepEqual(clippedTiles, [], 'both labelled delivery tiles must fit in the sheet');
     await shot(5);
-    assert.ok(events.some(e => e.type === 'majority' && e.dir === 1), 'rival first moved the cracker');
-    assert.ok(events.some(e => e.type === 'majority' && e.dir === -1), 'reinforcement reversed it');
+    assert.ok(states.some(s => s.cracker.x > 0.02), 'rival moved the unlocked cracker');
+    assert.ok(events.some(e => e.type === 'majority' && e.dir === -1 && e.grips[1] > 0 && e.tick > 200), 'late reinforcement reversed an opposed pull');
     replay(states, events, seat);
     // Envelopes can contain a split trace. Match parts by runId, never by arrival order.
     const deadline = Date.now() + 5000;
@@ -137,8 +164,12 @@ async function walk(browser, width, height, lang) {
       assert.ok(logged.some(e => e.type === type), 'missing recorded ' + type);
     const mine = logged.filter(e => e.type === 'order' && e.data.seat === seat);
     assert.deepEqual(mine.map(e => e.data.tick), events.filter(e => e.type === 'order' && e.seat === seat).map(e => e.tick));
+    const series = lang === 'tr';
+    if (series) await tap('cloth-vote');
     await tap('rematch');
     await page.waitForFunction(() => document.body.dataset.round === '2' && document.getElementById('end').hidden);
+    assert.equal(Boolean(latest.series), series, 'the server applied the chosen rematch rules');
+    if (series) assert.equal(latest.series.game, 2);
     assert.deepEqual(errors, []);
     console.log(width + 'x' + height, lang, 'banks', states.at(-1).banks, 'first deposit tick', events.find(e => e.type === 'bank' && e.seat === seat)?.tick);
   } finally {

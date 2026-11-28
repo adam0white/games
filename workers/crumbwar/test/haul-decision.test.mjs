@@ -9,7 +9,7 @@ import {
   stepHaul,
 } from "../public/crumbwar/haul/sim.js";
 
-function sample(grips, x = 0, tick = 0) {
+function sample(grips, x = 0, tick = 200) {
   return {
     tick,
     difficulty: haulDifficulty(1, "short-haul"),
@@ -39,7 +39,7 @@ test("reports when bank or horn prevents interception", () => {
   assert.equal(decision(spent, 0, 0).arrivalOutcome, "spent");
 });
 test("prediction follows independent simulation when the current grip stays in place", () => {
-  const s = createHaul(1, { layout: "short-haul", nearSeat: 1 });
+  const s = createHaul(1, { layout: "short-haul" });
   orderCrew(s, 1, 0, "haul");
   while (s.grips[1] === 0) stepHaul(s);
   s.crews[0][0].x = s.cracker.x - 0.3;
@@ -57,6 +57,7 @@ test("prediction follows independent simulation when the current grip stays in p
 
 test('a crew returning from the sugar flank cannot cut ahead of the moving rim', () => {
   const s = createHaul(7);
+  s.tick = s.difficulty.unlockTick;
   Object.assign(s.cracker, { x: 0.2, dir: 1 });
   Object.assign(s.crews[1][0], { x: 0.2, y: 0, job: 'haul', phase: 'grip' });
   s.grips[1] = 1;

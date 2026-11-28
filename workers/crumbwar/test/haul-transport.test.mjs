@@ -29,6 +29,10 @@ for (const second of ['server kick', 'one-way timeout']) {
     assert.deepEqual(first.sent, []);
     const welcome = JSON.stringify({ kind: 'welcome', room: 'enam-0', seat: 0, token: '1234567812345678' });
     const frame = packFrame(createHaul(), 1, [true, false], []);
+    first.receive(frame);
+    first.receive('{"kind":"waiting"}');
+    assert.deepEqual(first.sent, [], 'no round exists before this socket admits our seat');
+    assert.deepEqual(statuses, ['connecting']);
     first.receive(welcome);
     first.receive(frame);
     assert.deepEqual(first.sent, ['[1,1,"sugar"]']);

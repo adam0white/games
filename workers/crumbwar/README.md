@@ -2,7 +2,7 @@
 
 A many-player ant game. One Worker serves four modes:
 
-- Haul: `/crumbwar/haul/`. Two colonies order two crews each. Bank one cracker or make single sugar trips before the horn. The first round lasts 45 seconds. Rematches get shorter.
+- Haul: `/crumbwar/haul/`. Two colonies order two crews each. Contest a centred cracker or send a crew on repeat sugar trips. Sugar banked in the middle of the round earns triple. The first round lasts 45 seconds. Rematches get shorter.
 - Classic: `https://play.adamwhite.work/crumbwar/`. Four colonies carry food home and bite each other.
 - Feast: `https://play.adamwhite.work/crumbwar/feast/`. Eat crumbs and smaller ants. Grow through six ranks.
 - Rush: `https://play.adamwhite.work/crumbwar/rush/`. Two-minute colony rounds with goals, golden crumbs, seeds, a hill and frenzy.
@@ -70,6 +70,6 @@ Metrics and status accept `mode=classic`, `mode=feast`, `mode=rush` or `mode=hau
 
 ### Haul verification
 
-From this directory, run `node measure.mjs haul --check` and `node loadtest/haul-bench.mjs`. Adding `--off` to the measurement must fail the short-haul win check. [NOTES.md](NOTES.md) has the pass line and results.
+From this directory, run `node measure.mjs haul --check` and `node loadtest/haul-bench.mjs`. Adding `--off` suppresses the second crew’s pulling force and must fail the late-decision crossover check. [NOTES.md](NOTES.md) has the pass line and results.
 
 Start a fresh local Wrangler instance on port 8799. Run `node loadtest/haul-walk.mjs /tmp/crumbwar-haul-shots` with `PLAYWRIGHT` pointing to a directory containing the Playwright package. The walk taps visible controls, intercepts the lab receiver and checks authoritative deposits against a replay of the recorded orders. It writes five numbered PNGs per viewport and language. The local receiver keeps the agent's records in memory.

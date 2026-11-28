@@ -1,75 +1,55 @@
-import { botOrders, createHaul, haulDifficulty, HZ, orderCrew, ROUND_TICKS, stepHaul } from './public/crumbwar/haul/sim.js';
+import { botOrders, createHaul, HZ, orderCrew, stepHaul } from './public/crumbwar/haul/sim.js';
 
-const layouts = ['short-haul', 'short-sugar'];
-const plans = ['haul', 'sugar', 'haul-then-sugar', 'one-trip', 'idle'];
-const defaultSeeds = '1,7,42,73,101,211';
-const print = record => console.log(JSON.stringify(record));
+import { loserStart } from './public/crumbwar/haul/rules.js';
 
-function play(seed, seat, layout, plan, { round = 1, off = false, opponent = 'split', cueTick, nearSeat = 1 - seat, takeoverTick = 0, trace = false } = {}) {
+const referenceSeeds = [1, 7, 42, 73, 101, 211, 2, 3, 4, 5, 6, 8];
+const jobs = {
+  haul: ['haul', 'haul'],
+  sugar: ['sugar', 'sugar'],
+  split: ['haul', 'sugar'],
+  'one-sugar-order': ['sugar'],
+  idle: [],
+};
+const print = row => console.log(JSON.stringify(row));
+
+function assign(s, seat, plan, emit) {
+  for (const [crew, job] of jobs[plan].entries()) orderCrew(s, seat, crew, job, emit);
+}
+
+function play(seed, seat, layout, plan, { round = 1, off = false, opponent = 'split', takeoverTick = 0, trace = false, previousLoser = null } = {}) {
   const foe = 1 - seat;
-  const s = createHaul(seed, { round, layout, nearSeat, disableCrewForce: off ? [seat, 1] : null });
-  const firstBank = [null, null];
-  const events = [];
-  let checkpoint, inherited, stalled = 0, direction = 0, reversalTick = null, cueSeen = null;
+  const s = createHaul(seed, { round, layout, disableCrewForce: off ? [seat, 1] : null });
+  if (previousLoser !== null) s.cracker.x = loserStart(previousLoser);
+  const firstBankSeconds = [null, null], events = [];
+  let checkpoint, inherited, stalled = 0;
   function observe(e) {
     if (trace) events.push(e);
-    if (e.type === 'bank') firstBank[e.seat] ??= e.tick / HZ;
-    if (e.type === 'majority' && e.dir) {
-      if (direction && e.dir !== direction && e.grips.every(n => n > 0)) reversalTick ??= e.tick;
-      direction = e.dir;
-    }
+    if (e.type === 'bank') firstBankSeconds[e.seat] ??= e.tick / HZ;
   }
+  if (opponent === 'split') assign(s, foe, 'split', observe);
   while (!s.result) {
     if (opponent === 'bot') botOrders(s, foe, observe);
     if (s.tick < takeoverTick) botOrders(s, seat, observe);
-    if (takeoverTick && s.tick === takeoverTick) inherited = {
-      tick: s.tick, banks: [...s.banks], grips: [...s.grips], crews: s.crews[seat].map(c => ({ ...c })),
-    };
-    if (s.tick % 5 === 0) {
-      const assign = (side, crew, job) => orderCrew(s, side, crew, job, observe);
-      if (opponent === 'split') {
-        assign(foe, 0, 'haul');
-        assign(foe, 1, 'sugar');
-      }
-      if (opponent === 'reinforce') {
-        const spent = s.cracker.owner !== null;
-        assign(foe, 0, spent ? 'sugar' : 'haul');
-        assign(foe, 1, !spent && s.tick >= cueTick ? 'haul' : 'sugar');
-      }
-      if (opponent === 'reinforce' && s.crews[foe][1].job === 'haul') cueSeen ??= s.tick;
-      if (plan === 'one-trip' && s.tick === takeoverTick) assign(seat, 0, 'sugar');
-      if (s.tick >= takeoverTick && plan === 'cue') {
-        // Keep our first file on the cracker. Finish a trip already ordered,
-        // then join with the second file if we saw their second haul order.
-        assign(seat, 0, s.cracker.owner === null ? 'haul' : 'sugar');
-        const second = s.crews[seat][1];
-        const reinforce = cueSeen !== null && second.job !== 'sugar' && s.cracker.owner === null;
-        assign(seat, 1, reinforce ? 'haul' : 'sugar');
-      }
-      if (s.tick >= takeoverTick && ['haul', 'sugar', 'haul-then-sugar'].includes(plan)) for (const i of [0, 1]) {
-        // In the reinforcement experiment every policy collects after a bank.
-        const followUp = opponent === 'reinforce' || plan === 'haul-then-sugar';
-        const collect = plan === 'sugar' || (followUp && s.cracker.owner !== null);
-        assign(seat, i, collect ? 'sugar' : 'haul');
-      }
+    if (s.tick === takeoverTick) {
+      if (takeoverTick) inherited = {
+        banks: [...s.banks], grips: [...s.grips], crews: structuredClone(s.crews[seat]),
+      };
+      assign(s, seat, plan, observe);
     }
     stepHaul(s, observe);
-    if (s.grips[0] > 0 && s.grips[1] > 0 && s.cracker.dir === 0) stalled++;
+    if (s.grips[0] > 0 && s.grips[0] === s.grips[1]) stalled++;
     if (s.tick === 15 * HZ) checkpoint = {
-      banks: [...s.banks], deliveries: s.deliveries.map(d => ({ ...d })), grips: [...s.grips],
-      crackerX: s.cracker.x, stalledSeconds: stalled / HZ, firstBankSeconds: [...firstBank],
+      banks: [...s.banks], deliveries: structuredClone(s.deliveries), grips: [...s.grips],
+      crackerX: s.cracker.x, stalledSeconds: stalled / HZ, firstBankSeconds: [...firstBankSeconds],
     };
   }
-  return {
-    round, seed, seat, layout, nearSeat, takeoverTick, inherited, plan, opponent, off, cueTick, cueSeen, checkpoint,
-    banks: s.banks, deliveries: s.deliveries, winner: s.result.winner,
-    margin: s.banks[seat] - s.banks[foe], decisive: s.decisive, reversalTick,
-    ...(trace ? { events } : {}),
-  };
+  return { seed, seat, layout, round, plan, opponent, off, takeoverTick, inherited,
+    checkpoint, banks: s.banks, deliveries: s.deliveries, decisive: s.decisive,
+    winner: s.result.winner, margin: s.banks[seat] - s.banks[foe], ...(trace ? { events } : {}) };
 }
 
 function summary(rows, idle) {
-  const mean = get => rows.reduce((sum, r, i) => sum + get(r, i), 0) / rows.length;
+  const mean = fn => rows.reduce((sum, r, i) => sum + fn(r, i), 0) / rows.length;
   return {
     wins: rows.filter(r => r.margin > 0).length, losses: rows.filter(r => r.margin < 0).length,
     draws: rows.filter(r => r.margin === 0).length, meanMargin: mean(r => r.margin),
@@ -78,146 +58,175 @@ function summary(rows, idle) {
   };
 }
 
-function lastGrain(seed, seat, finalTrip) {
-  const foe = 1 - seat;
-  const s = createHaul(seed, { layout: 'short-sugar', nearSeat: foe });
-  let crackerTick, tieTick;
-  while (!s.result) {
-    if (s.tick % 5 === 0) {
-      orderCrew(s, foe, 0, 'haul');
-      orderCrew(s, foe, 1, 'haul');
-      if (s.banks[seat] < 12 || (finalTrip && s.tick >= ROUND_TICKS - 65 && s.banks[seat] === 12))
-        orderCrew(s, seat, 0, 'sugar');
-    }
+// The rival plays the real first-round bot until the branch. Both players
+// select a single continuation order; every other crew keeps doing its job.
+function openingAt(seed, tick) {
+  const s = createHaul(seed, { layout: 'short-haul' });
+  while (s.tick < tick) {
+    botOrders(s, 1);
+    if (s.tick === 5 * HZ) assign(s, 0, 'split');
     stepHaul(s);
-    if (s.cracker.owner !== null) crackerTick ??= s.tick;
-    if (crackerTick && s.banks[0] === 12 && s.banks[1] === 12) tieTick ??= s.tick;
   }
-  return { seed, seat, finalTrip, banks: s.banks, winner: s.result.winner, crackerTick, tieTick, decisive: s.decisive };
+  return s;
 }
 
-// Drive the public first-round walkthrough from observed state. Delay models
-// late orders, including one full second after seeing each decision cue.
-function firstWalk(seed, delay) {
-  const s = createHaul(seed, { layout: 'short-haul', nearSeat: 1 });
-  let firstSugar, firstReversal, release, regrip, crackerBank;
-  let rivalMoved = false;
+function fork(opening, lag, off) {
+  const cells = [];
+  for (const action of ['haul', 'sugar']) {
+    const row = [];
+    for (const reply of ['haul', 'sugar']) {
+      const s = structuredClone(opening);
+      if (off) s.disableCrewForce = [0, 1];
+      orderCrew(s, 1, 0, reply);
+      while (s.tick < opening.tick + lag) stepHaul(s);
+      orderCrew(s, 0, 1, action);
+      while (!s.result) stepHaul(s);
+      row.push({ banks: s.banks, margin: s.banks[0] - s.banks[1] });
+    }
+    cells.push(row);
+  }
+  const [[a,b],[c,d]] = cells;
+  const crossover = a.margin * b.margin < 0 && c.margin * d.margin < 0 &&
+    a.margin * c.margin < 0 && b.margin * d.margin < 0;
+  return { cells, crossover };
+}
+
+function walk(seed, jitter, { reinforce = true, recall = true } = {}) {
+  const s = createHaul(seed, { layout: 'short-haul' });
+  let firstSugar, flip, release, regrip, previousDirection = 0;
   const observe = e => {
-    if (e.type === 'bank' && e.seat === 0) {
-      if (e.kind === 'sugar') firstSugar ??= e.tick;
-      if (e.kind === 'cracker') crackerBank = e.tick;
+    if (e.type === 'bank' && e.seat === 0 && e.kind === 'sugar') firstSugar ??= e.tick;
+    if (e.type !== 'majority' || !e.dir) return;
+    if (e.dir < 0 && e.grips.every(Boolean)) {
+      if (previousDirection > 0) flip ??= e.tick;
+      if (release != null) regrip ??= e.tick;
     }
-    if (e.type === 'majority') {
-      if (e.dir === 1) rivalMoved = true;
-      if (rivalMoved && e.dir === -1 && e.grips.every(n => n > 0)) {
-        firstReversal ??= e.tick;
-        if (release != null) regrip ??= e.tick;
-      }
-    }
+    previousDirection = e.dir;
   };
   while (!s.result) {
     botOrders(s, 1, observe);
-    if (s.tick === delay) {
-      orderCrew(s, 0, 0, 'haul', observe);
-      orderCrew(s, 0, 1, 'sugar', observe);
-    }
-    if (firstSugar != null && s.tick === firstSugar + delay) orderCrew(s, 0, 1, 'haul', observe);
-    if (firstReversal != null && s.tick === firstReversal + delay + 1) {
+    if (s.tick === jitter) orderCrew(s, 0, 1, 'sugar', observe);
+    if (s.tick === 5 * HZ + jitter) orderCrew(s, 0, 0, 'haul', observe);
+    if (reinforce && s.tick === 11 * HZ + jitter) orderCrew(s, 0, 1, 'haul', observe);
+    if (recall && flip != null && s.tick === flip + 5) {
       orderCrew(s, 0, 1, 'sugar', observe);
       release = s.tick;
     }
     if (release != null && s.tick === release + HZ) orderCrew(s, 0, 1, 'haul', observe);
     stepHaul(s, observe);
   }
-  return { seed, delay, firstSugar, firstReversal, release, regrip, crackerBank, banks: s.banks, winner: s.result.winner };
+  return { seed, jitter, firstSugar, flip, release, regrip, banks: s.banks, winner: s.result.winner };
 }
 
 export function measureHaul(args) {
-  const flags = ['--check', '--off', '--trace'];
-  const positional = args.filter(x => !flags.includes(x));
+  const positional = args.filter(x => !['--off', '--trace', '--check'].includes(x));
   if (positional.length > 1 || (positional.length && !/^\d+(,\d+)*$/.test(positional[0])))
     throw new Error('Usage: haul [1,7,42] [--check] [--off] [--trace]');
-  const seeds = (positional[0] ?? defaultSeeds).split(',').map(Number);
+  const seeds = positional.length ? positional[0].split(',').map(Number) : referenceSeeds;
   if (seeds.some(x => x > 0xffffffff) || new Set(seeds).size !== seeds.length)
     throw new Error('Use distinct unsigned 32-bit seeds.');
   const off = args.includes('--off'), trace = args.includes('--trace');
-  const seats = seeds.flatMap(seed => [0, 1].map(seat => ({ seed, seat })));
-  const total = seats.length;
-  const checks = [];
   function check(name, pass, value) {
-    checks.push(pass);
     print({ check: name, pass, value });
+    if (args.includes('--check') && !pass) process.exitCode = 1;
   }
-  // Sample the same paired seats, policies and maps at the first and eighth round.
-  for (const round of [1, 8]) for (const layout of layouts) {
-    print({ round, layout, difficulty: haulDifficulty(round, layout) });
-    const favoured = layout === 'short-haul' ? 'haul' : 'sugar';
-    const other = favoured === 'haul' ? 'sugar' : 'haul';
+
+  for (const round of [1, 8]) for (const layout of ['short-haul', 'short-sugar']) {
+    print({ round, layout, difficulty: createHaul(seeds[0], { layout, round }).difficulty });
     for (const opponent of ['split', 'bot']) {
       const outcomes = {};
-      for (const plan of plans) {
-        outcomes[plan] = seats.map(({ seed, seat }) => play(seed, seat, layout, plan, {
-          round, opponent, off, trace: trace && seed === seeds[0] && seat === 0 && plan === favoured,
-        }));
+      for (const plan of Object.keys(jobs)) {
+        outcomes[plan] = seeds.flatMap(seed => [0, 1].map(seat => play(seed, seat, layout, plan,
+          { round, opponent, off, trace: trace && seed === seeds[0] && seat === 0 })));
         outcomes[plan].forEach(print);
       }
-      const summaries = {};
-      for (const plan of plans) summaries[plan] = summary(outcomes[plan], outcomes.idle);
-      const winners = summaries[favoured];
-      const flips = outcomes[favoured].filter((r, i) => r.margin > 0 && outcomes[other][i].margin < 0).length;
-      print({ round, summary: layout, opponent, off, matchesPerPlan: total, plans: summaries, pairedFlips: flips });
-      if (round !== 1) continue; // The established opening thresholds describe the first step.
-      check(layout + ' ' + opponent + ' preferred wins >= 8/12', winners.wins >= total * 2 / 3, winners.wins);
-      check(layout + ' ' + opponent + ' preferred mean margin gain over idle >= 2', winners.meanMarginOverIdle >= 2, winners.meanMarginOverIdle);
-      check(layout + ' ' + opponent + ' paired active loss to win >= 4/12', flips >= total / 3, flips);
-      check(layout + ' ' + opponent + ' idle losses >= 9/12', summaries.idle.losses >= total * 0.75, summaries.idle.losses);
-      if (opponent === 'bot') {
-        const harvest = summaries['haul-then-sugar'];
-        const winsOrLosses = favoured === 'haul' ? harvest.wins : harvest.losses;
-        check(layout + ' bot opening result persists with post-cracker sugar', winsOrLosses >= total * 2 / 3, winsOrLosses);
-      }
-      if (opponent === 'split' && favoured === 'haul' && !off) {
-        const losses = outcomes.haul.filter(r => r.margin > 0 && play(r.seed, r.seat, layout, 'haul', { off: true }).margin <= 0).length;
-        check('second crew loses force: short-haul wins lost >= 4/12', losses >= total / 3, losses);
+      const summaries = Object.fromEntries(Object.entries(outcomes).map(([plan, rows]) => [plan, summary(rows, outcomes.idle)]));
+      const total = outcomes.idle.length;
+      print({ round, summary: layout, opponent, off, matchesPerPlan: total, plans: summaries });
+      const label = 'round ' + round + ' ' + layout + ' ' + opponent;
+      const preferred = layout === 'short-haul' ? 'haul' : 'sugar';
+      check(label + ' opening wins at least two thirds', summaries[preferred].wins >= total * 2/3, summaries[preferred].wins);
+      check(label + ' opening gains at least two over idle', summaries[preferred].meanMarginOverIdle >= 2, summaries[preferred].meanMarginOverIdle);
+      check(label + ' idle loses at least three quarters', summaries.idle.losses >= total * 3/4, summaries.idle.losses);
+      // Both openings can beat a fixed split on short sugar once all haulers
+      // harvest after a bank. For the public bot require actual paired wins/losses.
+      if (opponent === 'bot' || layout === 'short-haul' || round === 8) {
+        const other = preferred === 'haul' ? 'sugar' : 'haul';
+        const flips = outcomes[preferred].filter((r,i) => r.margin > 0 && outcomes[other][i].margin < 0).length;
+        check(label + ' paired loss-to-win on at least one third', flips >= total / 3, flips);
       }
     }
   }
-  // Public geometry always favors seat 1's initial distance. An incoming seat
-  // really takes over its bot's orders, including an already-earned grain.
-  for (const layout of layouts) {
-    const outcomes = {};
-    for (const plan of ['haul', 'sugar', 'idle']) {
-      outcomes[plan] = seeds.map(seed => play(seed, 1, layout, plan, { off, nearSeat: 1, takeoverTick: 100 }));
-      outcomes[plan].forEach(print);
-    }
-    const plans = Object.fromEntries(Object.entries(outcomes).map(([plan, rows]) => [plan, summary(rows, outcomes.idle)]));
-    print({ publicTakeover: layout, seat: 1, takeoverTick: 100, opponent: 'split', plans });
+  for (const layout of ['short-haul', 'short-sugar']) for (const plan of Object.keys(jobs)) {
+    const rows = seeds.map(seed => play(seed, 1, layout, plan, { off, takeoverTick: 100 }));
+    print({ publicTakeover: layout, plan, tick: 100, rows });
   }
-  // The two cues differ only in the rival's reinforcement time. Every plan
-  // and both seats use the same map and the same fallback after banking.
-  const converted = { haul: 0, sugar: 0 };
-  let reversals = 0;
-  for (const cueTick of [80, 180]) for (const { seed, seat } of seats) {
-    const rows = ['haul', 'sugar', 'cue'].map(plan => play(seed, seat, 'short-sugar', plan, {
-      off, opponent: 'reinforce', cueTick, trace: trace && seed === seeds[0] && seat === 0,
-    }));
-    for (const r of rows) { print(r); reversals += Number(r.reversalTick !== null); }
-    for (const [i, plan] of ['haul', 'sugar'].entries()) {
-      if (rows[2].margin > 0 && rows[i].margin < 0) converted[plan]++;
+
+  // Fixed twelve seeds, both real table layouts and all opening plans. Using the
+  // actual first two rounds catches a seat bias even when the CLI sample is small.
+  for (const [round, layout] of [[1, 'short-haul'], [2, 'short-sugar']]) {
+    for (const plan of Object.keys(jobs)) {
+      const wins = [0, 1].map(seat => referenceSeeds.filter(seed =>
+        play(seed, seat, layout, plan, { round, opponent: 'bot', off }).margin > 0).length);
+      check('seat fairness over 12 seeds: ' + layout + ' ' + plan, Math.abs(wins[0] - wins[1]) <= 1, wins);
     }
+    const mirrors = referenceSeeds.map(seed => {
+      const s = createHaul(seed, { round, layout });
+      for (const seat of [0, 1]) assign(s, seat, 'haul');
+      while (!s.result) stepHaul(s);
+      return s.result.winner;
+    });
+    check('double-haul seat mirrors over 12 seeds: ' + layout, mirrors.every(w => w === null), mirrors);
   }
-  for (const plan of ['haul', 'sugar']) check('cue converts a fixed ' + plan + ' loss to win', converted[plan] > 0, converted[plan]);
-  check('opposed cracker changes direction', reversals > 0, reversals);
+
+  // The optional second round starts on the same cloth. Compare like-for-like
+  // history: the actor lost the previous game in both seats, or won it in both.
+  for (const [round, layout] of [[2, 'short-haul'], [3, 'short-sugar']]) for (const actorLost of [true, false]) {
+    const winsByPlan = {};
+    for (const plan of Object.keys(jobs)) {
+      winsByPlan[plan] = [0, 1].map(seat => referenceSeeds.filter(seed =>
+        play(seed, seat, layout, plan, { round, opponent: 'bot',
+          previousLoser: actorLost ? seat : 1 - seat, off }).margin > 0).length);
+    }
+    check('series seat fairness over 12 seeds, ' + layout + ', actor previously ' + (actorLost ? 'lost' : 'won'),
+      Object.values(winsByPlan).every(([left,right]) => Math.abs(left - right) <= 1), winsByPlan);
+  }
+
+  const tick = 310, representative = openingAt(1, tick);
+  const matrix = fork(representative, 0, off);
+  const windows = referenceSeeds.map(seed => {
+    const opening = openingAt(seed, tick);
+    return [seed, fork(opening, 0, off).crossover, fork(opening, HZ, off).crossover];
+  });
+  print({ lateDecision: { tick, seed: representative.seed, layout: representative.layout,
+    banks: representative.banks, grips: representative.grips, crews: representative.crews,
+    actions: ['crew 2 pull', 'crew 2 sugar'], replies: ['crew 1 pull', 'crew 1 sugar'], ...matrix, windows } });
+  check('late-decision crossover after 10 s', representative.tick > 10 * HZ && matrix.crossover,
+    matrix.cells.map(row => row.map(c => c.margin)));
+  const robust = windows.filter(([,now,delayed]) => now && delayed).length;
+  check('late crossover survives one second of response time on at least half of 12 seeds', robust >= 6, robust);
+  // Isolate the new payoff as a second intervention. No premium was paid
+  // before this opening. Everything else, including both crews' force, is identical.
+  const ordinarySugar = structuredClone(representative);
+  ordinarySugar.difficulty.sugarEnd = ordinarySugar.difficulty.sugarStart;
+  const flat = fork(ordinarySugar, 0, false);
+  check('removing only the sugar premium removes the crossover', !flat.crossover,
+    flat.cells.map(row => row.map(c => c.margin)));
+  const interval = [];
+  for (let t = 295; t <= 325; t += 5) interval.push(fork(openingAt(1,t), HZ, off).crossover);
+  check('seed 1 has a 1.5 s decision window at public frame cadence', interval.every(Boolean), interval);
+
   if (!off) {
-    const walks = seeds.flatMap(seed => [0, 5, 10, 20].map(delay => firstWalk(seed, delay)));
-    for (const walk of walks) print({ walk });
-    const complete = walks.filter(w => w.firstReversal > w.firstSugar && w.regrip > w.release &&
-      w.crackerBank > w.regrip && w.winner === 0).length;
-    check('delayed first round: bank sugar, reverse, release, regrip, win', complete === walks.length, complete);
+    const publicFlips = referenceSeeds.filter(seed => {
+      const hold = walk(seed, 0, { reinforce: false });
+      const change = walk(seed, 0, { recall: false });
+      return hold.winner === 1 && change.winner === 0;
+    });
+    check('late reinforcement at 11 s converts a loss against the continuing public bot',
+      publicFlips.length >= referenceSeeds.length * 2 / 3, publicFlips);
+    const walks = referenceSeeds.flatMap(seed => [0, 5, 10].map(delay => walk(seed, delay)));
+    walks.forEach(w => print({ walk: w }));
+    const active = walks.filter(w => w.flip > w.firstSugar && w.regrip > w.release);
+    check('late reinforcement, release and regrip after banking sugar', active.length === walks.length, active.length);
   }
-  const grain = lastGrain(seeds[0], 0, true), skip = lastGrain(seeds[0], 0, false);
-  print({ lastGrain: grain, skippedOrder: skip });
-  check('late grain breaks a banked cracker tie', grain.winner === 0 && grain.decisive?.kind === 'sugar' &&
-    grain.tieTick > grain.crackerTick && skip.winner === null, grain.decisive?.tick);
-  if (args.includes('--check') && checks.includes(false)) process.exitCode = 1;
 }

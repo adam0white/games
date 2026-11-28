@@ -56,7 +56,8 @@ export function connectHaul({ onState, onStatus, onEvent }) {
         ({ room, token, seat } = message);
         admitted = true;
         onStatus('connected');
-      } else if (message.kind === 'waiting') onStatus('waiting');
+      } else if (!admitted) return;
+      else if (message.kind === 'waiting' && round != null) onStatus('waiting');
       else if (Array.isArray(message)) {
         const { state, events, humans } = unpackFrame(message);
         attempts = 0;
@@ -79,7 +80,10 @@ export function connectHaul({ onState, onStatus, onEvent }) {
       openingOrders.set(crew, job);
       return true;
     },
-    again() { return round != null && send(JSON.stringify([round, 'again'])); },
+    again(cloth = false) {
+      const vote = cloth ? [round, 'again', 1] : [round, 'again'];
+      return round != null && send(JSON.stringify(vote));
+    },
     close() { closed = true; clearTimeout(retry); clearInterval(watchdog); socket?.close(); },
   };
 }

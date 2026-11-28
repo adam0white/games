@@ -1,13 +1,22 @@
 // A two-seat game in the existing Room Durable Object. Both seats use the same order interface.
 // A ghost reserves its seat for 12 seconds. Its rival can keep playing against a bot during the gap.
 import { createHaul, stepHaul, botOrders, orderCrew, HZ } from '../public/crumbwar/haul/sim.js';
+import { FRAME_EVERY, loserStart } from '../public/crumbwar/haul/rules.js';
 import { HAUL_VERSION, packFrame } from '../public/crumbwar/haul/wire.js';
 import { STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
 import { ROOM_COUNTS, delta } from './metrics.mjs';
 
-const STEP_MS = 1000 / HZ, FRAME_EVERY = 5, RESUME_MS = 12_000;
+const STEP_MS = 1000 / HZ, RESUME_MS = 12_000, VOTE_MS = 90_000;
 const seed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 const token = () => crypto.randomUUID().replaceAll('-', '').slice(0, 16);
+
+const emptySeries = () => ({ game: 1, wins: [0, 0], draws: 0, groove: [0, 0], finished: false });
+
+function scoreGame(series, winner) {
+  if (winner === null) series.draws++;
+  else series.wins[winner]++;
+  series.finished = series.game === 5 || series.wins.includes(3);
+}
 
 export class HaulRoom {
   constructor(host) {
@@ -21,19 +30,36 @@ export class HaulRoom {
     this.expiry = null;
   }
 
-  reset() {
+  reset(cloth = false) {
+    const previous = this.state;
+    const keepCloth = cloth && previous && !previous.series?.finished;
     this.round++;
-    // Each first round presents the drag from the other nest. A rematch changes the food route.
-    this.state = createHaul(seed(), { layout: this.round % 2 ? 'short-haul' : 'short-sugar', nearSeat: 1, round: this.round });
+    this.state = createHaul(keepCloth ? previous.seed : seed(), {
+      layout: keepCloth ? previous.layout : this.round % 2 ? 'short-haul' : 'short-sugar', round: this.round,
+    });
+    if (cloth) {
+      let series = emptySeries();
+      if (keepCloth) {
+        const last = previous.series ?? series;
+        const winner = previous.result.winner;
+        // The first vote also counts the ordinary game just completed.
+        if (!previous.series) scoreGame(last, winner);
+        series = { ...last, game: last.game + 1, wins: [...last.wins], groove: [...this.groove] };
+        this.state.cracker.x = loserStart(winner === null ? null : 1 - winner);
+      }
+      this.state.series = series;
+    }
+    this.groove = this.state.series?.groove ?? [0, 0];
+    this.trackGroove();
     this.events = [];
     this.ghosts.clear();
-    for (const c of this.clients.values()) c.again = false;
+    for (const c of this.clients.values()) { c.again = false; c.cloth = false; }
     this.finishedAt = null;
   }
 
   joinable() {
     if (!this.state) return true;
-    return this.clients.size > 0 && this.clients.size + this.ghosts.size < 2 && this.state.tick < 10 * HZ && !this.state.result;
+    return !this.state.series && this.clients.size > 0 && this.clients.size + this.ghosts.size < 2 && this.state.tick < 10 * HZ && !this.state.result;
   }
 
   join(q) {
@@ -69,8 +95,8 @@ export class HaulRoom {
     host.ctx.acceptWebSocket(ws);
     const now = Date.now();
     const returning = previous || reserved;
-    const c = { seat, ws, token: resume || token(), heard: now, refill: now, tokens: 20,
-      again: returning?.again ?? false, lagRetryUntil: returning?.lagRetryUntil ?? 0 };
+    const c = { seat, ws, token: resume || token(), heard: now, refill: returning?.refill ?? now, tokens: returning?.tokens ?? 20,
+      again: returning?.again ?? false, cloth: returning?.cloth ?? false, lagRetryUntil: returning?.lagRetryUntil ?? 0 };
     this.clients.set(ws, c);
     host.stat.joins++;
     this.send(c, JSON.stringify({ kind: 'welcome', room: host.name, seat, token: c.token }));
@@ -83,13 +109,16 @@ export class HaulRoom {
 
   expire() {
     const now = Date.now();
-    for (const [key, g] of this.ghosts) if (g.until <= now) this.ghosts.delete(key);
+    const openBefore = this.joinable();
+    for (const [key, g] of this.ghosts) {
+      if (g.until <= now || this.voteExpired(g, now)) this.ghosts.delete(key);
+    }
     if (this.state && !this.clients.size && !this.ghosts.size) {
       this.state = null;
       this.round = 0;
       clearTimeout(this.expiry);
       this.report();
-    }
+    } else if (this.clients.size && openBefore !== this.joinable()) this.host.report();
   }
 
   report() {
@@ -100,12 +129,13 @@ export class HaulRoom {
     this.host.report(counts);
   }
 
-  send(c, message) {
+  send(c, message, failed) {
     try { c.ws.send(message); this.host.stat.bytesOut += message.length; this.host.stat.msgsOut++; }
     catch (error) {
       console.error(error);
       this.host.stat.sendFailed++;
-      this.drop(c.ws);
+      if (failed) failed.push(c.ws);
+      else this.drop(c.ws);
     }
   }
 
@@ -119,14 +149,20 @@ export class HaulRoom {
     const events = this.events;
     this.events = [];
     const frame = packFrame(this.state, this.round, this.humans(), events);
-    for (const c of this.clients.values()) this.send(c, frame);
+    // A drop can broadcast again. Finish delivering this frame and its ordered events first.
+    const failed = [];
+    for (const c of this.clients.values()) this.send(c, frame, failed);
+    for (const ws of failed) this.drop(ws);
   }
 
   drop(ws, reserveSeat = true) {
     const c = this.clients.get(ws);
     if (!c) return;
     this.clients.delete(ws);
-    if (reserveSeat) this.ghosts.set(c.token, { seat: c.seat, again: c.again, lagRetryUntil: c.lagRetryUntil, until: Date.now() + RESUME_MS });
+    if (reserveSeat && !this.voteExpired(c, Date.now())) this.ghosts.set(c.token, {
+      seat: c.seat, again: c.again, cloth: c.cloth, lagRetryUntil: c.lagRetryUntil,
+      tokens: c.tokens, refill: c.refill, until: Date.now() + RESUME_MS,
+    });
     if (!this.clients.size) {
       clearTimeout(this.timer);
       this.timer = null;
@@ -138,8 +174,9 @@ export class HaulRoom {
   }
 
   maybeRematch() {
-    if (!this.state?.result || !this.clients.size || this.ghosts.size || ![...this.clients.values()].every(c => c.again)) return false;
-    this.reset();
+    const voters = [...this.clients.values()];
+    if (!this.state?.result || !voters.length || this.ghosts.size || !voters.every(c => c.again)) return false;
+    this.reset(voters.every(c => c.cloth));
     this.broadcast();
     this.start();
     this.host.report();
@@ -162,8 +199,11 @@ export class HaulRoom {
     try { cmd = JSON.parse(data); } catch { return kick('kickType'); }
     if (!Array.isArray(cmd) || !Number.isSafeInteger(cmd[0])) return kick('kickType');
     if (cmd[0] !== this.round) return; // late packet from a completed round
-    if (cmd.length === 2 && cmd[1] === 'again') {
+    if (cmd[1] === 'again' && (cmd.length === 2 || (cmd.length === 3 && cmd[2] === 1))) {
       if (!s.result) return;
+      if (this.voteExpired(c, now)) return this.host.kick(c, 4003, 'idle', 'kickIdle');
+      // An ordinary vote vetoes the cloth for this rematch, even on a retry.
+      c.cloth = cmd[2] === 1 && (!c.again || c.cloth);
       c.again = true;
       if (!this.maybeRematch()) this.send(c, '{"kind":"waiting"}');
     } else if (cmd.length === 3 && (cmd[1] === 0 || cmd[1] === 1) && (cmd[2] === 'sugar' || cmd[2] === 'haul')) {
@@ -198,20 +238,33 @@ export class HaulRoom {
     this.timer = setTimeout(wake, STEP_MS);
   }
 
+  voteExpired(c, now) {
+    return !c.again && this.finishedAt != null && now - this.finishedAt >= VOTE_MS;
+  }
+
   checkPeers(now) {
     for (const c of this.clients.values()) {
-      const idle = !c.again && this.finishedAt != null && now - this.finishedAt > 90_000;
+      const idle = this.voteExpired(c, now);
       if (idle || now - c.heard > 12_000) {
         this.host.kick(c, idle ? 4003 : 4004, idle ? 'idle' : 'lagging', idle ? 'kickIdle' : 'kickNoPing');
       }
     }
   }
 
+  trackGroove() {
+    const x = this.state.cracker.x;
+    this.groove[0] = Math.min(this.groove[0], x);
+    this.groove[1] = Math.max(this.groove[1], x);
+  }
+
   tick() {
     const s = this.state;
+    if (!s || s.result) return;
     const humans = this.humans();
     for (let seat = 0; seat < 2; seat++) if (!humans[seat]) botOrders(s, seat, this.emit);
     stepHaul(s, this.emit);
+    this.trackGroove();
+    if (s.result && s.series) scoreGame(s.series, s.result.winner);
     this.activeSteps = (this.activeSteps || 0) + 1;
     if (s.tick % FRAME_EVERY === 0 || s.result) this.broadcast();
     if (s.result) this.lastResultReport = this.finishedAt = Date.now();

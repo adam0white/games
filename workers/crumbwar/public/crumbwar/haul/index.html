@@ -8,6 +8,7 @@
     />
     <meta name="theme-color" content="#2c3025" />
     <title>Crumbwar · Haul</title>
+    <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./haul.css" />
   </head>
   <body>
@@ -37,99 +38,106 @@
         ></canvas>
         <div class="arena-label left">✦</div>
         <div class="arena-label right">◆</div>
-        <div id="rival-orders" class="rival-orders"></div>
+
         <div id="callout" class="callout">THE CRACKER IS WORTH 12</div>
       </div>
-      <section class="command">
-        <div class="command-heading">
-          <div>
-            <span class="eyebrow" id="command-label">YOUR ORDERS</span>
-            <h1 id="prompt">Send a crew</h1>
+      <div class="command-region">
+        <section class="command">
+          <div class="command-heading">
+            <div>
+              <span class="eyebrow" id="command-label">YOUR ORDERS</span>
+              <h1 id="prompt">Send a crew</h1>
+            </div>
+            <p id="instruction">
+              Pull the cracker or take a sugar trip. Change an order at any time.
+            </p>
           </div>
-          <p id="instruction">
-            Pull the cracker or take a sugar trip. Change an order at any time.
-          </p>
-        </div>
-        <div class="crews">
-          <article class="crew" id="crew-0">
-            <div class="crew-label">
-              <span class="crew-number">01</span>
+          <div id="rival-orders" class="rival-orders"></div>
+          <div class="crews">
+            <article class="crew" id="crew-0">
+              <div class="crew-label">
+                <span class="crew-number">01</span>
+                <div>
+                  <b id="crew-0-label">CREW ONE</b
+                  ><small id="crew-0-state">10 ANTS · READY</small>
+                </div>
+              </div>
+              <div class="crew-actions">
+                <div id="crew-0-eta" class="eta"></div>
+                <div class="actions">
+                  <button id="crew-0-pull" data-crew="0" data-order="haul">
+                    <span>↖</span><b>Pull cracker</b></button
+                  ><button id="crew-0-sugar" data-crew="0" data-order="sugar">
+                    <span>✳</span><b>Sugar trip</b>
+                  </button>
+                </div>
+              </div>
+            </article>
+            <article class="crew" id="crew-1">
+              <div class="crew-label">
+                <span class="crew-number">02</span>
+                <div>
+                  <b id="crew-1-label">CREW TWO</b
+                  ><small id="crew-1-state">10 ANTS · READY</small>
+                </div>
+              </div>
+              <div class="crew-actions">
+                <div id="crew-1-eta" class="eta"></div>
+                <div class="actions">
+                  <button id="crew-1-pull" data-crew="1" data-order="haul">
+                    <span>↖</span><b>Pull cracker</b></button
+                  ><button id="crew-1-sugar" data-crew="1" data-order="sugar">
+                    <span>✳</span><b>Sugar trip</b>
+                  </button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+        <div id="end" class="overlay" hidden>
+          <div class="card end-card">
+            <p class="eyebrow" id="end-kicker">THE PICNIC IS OVER</p>
+            <div class="result-heading">
+              <h2 id="result">You win.</h2>
+              <button id="rematch" class="primary" disabled>Rematch <span>→</span></button>
+            </div>
+            <div class="heaps">
               <div>
-                <b id="crew-0-label">CREW ONE</b
-                ><small id="crew-0-state">10 ANTS · READY</small>
+                <small id="tile-own">Your nest</small>
+                <span id="heap-own" class="heap">✦</span
+                ><b id="heap-own-score">0</b>
               </div>
-            </div>
-            <div class="crew-actions">
-              <div id="crew-0-eta" class="eta"></div>
-              <div class="actions">
-                <button id="crew-0-pull" data-crew="0" data-order="haul">
-                  <span>↖</span><b>Pull cracker</b></button
-                ><button id="crew-0-sugar" data-crew="0" data-order="sugar">
-                  <span>✳</span><b>Sugar trip</b>
-                </button>
-              </div>
-            </div>
-          </article>
-          <article class="crew" id="crew-1">
-            <div class="crew-label">
-              <span class="crew-number">02</span>
               <div>
-                <b id="crew-1-label">CREW TWO</b
-                ><small id="crew-1-state">10 ANTS · READY</small>
+                <small id="tile-rival">Rival nest</small>
+                <span id="heap-rival" class="heap">◆</span
+                ><b id="heap-rival-score">0</b>
               </div>
             </div>
-            <div class="crew-actions">
-              <div id="crew-1-eta" class="eta"></div>
-              <div class="actions">
-                <button id="crew-1-pull" data-crew="1" data-order="haul">
-                  <span>↖</span><b>Pull cracker</b></button
-                ><button id="crew-1-sugar" data-crew="1" data-order="sugar">
-                  <span>✳</span><b>Sugar trip</b>
-                </button>
-              </div>
-            </div>
-          </article>
+            <p id="end-detail"></p>
+            <p id="series-score"></p>
+            <p id="next-table"></p>
+            <button id="cloth-vote" type="button" disabled hidden></button>
+            <p id="rematch-status"></p>
+          </div>
         </div>
-      </section>
+      </div>
       <div id="welcome" class="overlay">
         <div class="card">
           <p class="eyebrow">CRUMBWAR / HAUL</p>
           <h2 id="welcome-title">One cracker.<br />Your twenty ants.</h2>
           <p id="welcome-copy">
-            Pull the cracker home for 12, or collect 1 sugar per trip. Most food
-            at the horn wins. The first round lasts 45 seconds. Rematches are shorter.
+            Pull the cracker home for 12. Sugar crews keep making trips until you change their order.
+            Most food at the horn wins.
           </p>
           <div id="settings"></div>
           <div id="lab"></div>
           <button id="play" class="primary" disabled>
             Find a rival <span>→</span>
           </button>
-          <p id="welcome-foot">A quick match · no account</p>
           <nav id="modes">
             <a href="/crumbwar/">Classic</a><a href="/crumbwar/feast/">Feast</a
             ><a href="/crumbwar/rush/">Rush</a>
           </nav>
-        </div>
-      </div>
-      <div id="end" class="overlay" hidden>
-        <div class="card end-card">
-          <p class="eyebrow" id="end-kicker">THE PICNIC IS OVER</p>
-          <h2 id="result">You win.</h2>
-          <div class="heaps">
-            <div>
-              <span id="heap-own" class="heap">✦</span
-              ><b id="heap-own-score">0</b>
-            </div>
-            <div>
-              <span id="heap-rival" class="heap">◆</span
-              ><b id="heap-rival-score">0</b>
-            </div>
-          </div>
-          <p id="end-score"></p>
-          <p id="end-detail"></p>
-          <p id="next-table"></p>
-          <button id="rematch" class="primary">Rematch <span>→</span></button>
-          <p id="rematch-status"></p>
         </div>
       </div>
     </main>

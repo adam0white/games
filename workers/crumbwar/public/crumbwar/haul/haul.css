@@ -39,13 +39,12 @@ a:focus-visible {
   display: none !important;
 }
 .game {
-  height: 100dvh;
-  max-width: 1200px;
+  max-width: 1040px;
   margin: auto;
-  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   padding: 0 20px 20px;
+  width: 100%;
 }
 header {
   height: 54px;
@@ -130,9 +129,8 @@ header a {
 }
 .arena {
   position: relative;
-  flex: 1;
-  min-height: 230px;
-  max-height: 490px;
+  flex: none;
+  height: clamp(180px, min(60vw, 46dvh), 360px);
   overflow: hidden;
   border: 1px solid #cbbd9e44;
   border-radius: 12px;
@@ -339,7 +337,6 @@ header a {
 .card #lab a {
   color: #d7e8bb;
 }
-.card #welcome-foot,
 .card #rematch-status {
   font-size: 11px;
   color: #afb9aa;
@@ -366,10 +363,6 @@ header a {
   }
   .clock span {
     font-size: 20px;
-  }
-  .arena {
-    min-height: 170px;
-    max-height: none;
   }
   .command {
     padding-top: 10px;
@@ -418,9 +411,6 @@ header a {
   .game {
     padding-bottom: 6px;
   }
-  .arena {
-    min-height: 120px;
-  }
   .command-heading p {
     font-size: 10px;
   }
@@ -450,23 +440,11 @@ header a {
   }
 }
 /* Keep the backing canvas out of layout: its pixel dimensions track the arena. */
-.arena {
-  flex: 1 1 260px;
-}
 .arena canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-}
-.rival-orders {
-  position: absolute;
-  top: 15px;
-  right: 45px;
-  color: #392e24;
-  font-size: 10px;
-  font-weight: 800;
-  text-align: right;
 }
 .crew-actions {
   flex: 1;
@@ -529,18 +507,36 @@ header a {
   color: #20311e;
 }
 #settings .setting {
-  margin: 5px 0;
+  display: flex;
+  align-items: center;
+  margin: 4px 0;
 }
+#settings .setting br { display: none; }
+#settings .setting b { flex: 1; }
+#cloth-vote {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid #687660;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 650;
+  color: #dcf1bc;
+}
+#cloth-vote[aria-pressed="true"] { background: #354530; }
+#cloth-vote:disabled { opacity: .55; }
 #language {
   position: relative;
   z-index: 6;
 }
 .heaps {
-  display: flex;
-  gap: 20px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
   align-items: end;
 }
 .heaps > div {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -563,10 +559,6 @@ header a {
     font-size: 9px;
     min-height: 13px;
   }
-  .rival-orders {
-    top: 12px;
-    font-size: 9px;
-  }
 }
 .arena-label {
   font-size: 9px;
@@ -574,6 +566,8 @@ header a {
   letter-spacing: 0.06em;
 }
 .heap {
+  min-width: 0;
+  flex: 1;
   display: flex;
   flex-wrap: wrap;
   align-content: end;
@@ -598,8 +592,96 @@ header a {
   background: #e7bd7c;
   box-shadow: 2px 3px #8e6041;
 }
-.rival-orders {
-  top: 34px;
-}
 
 .actions button[aria-pressed="true"]:disabled { opacity: 1; }
+
+/* Keep the lens on the strip between the two nests. The result occupies the
+   command area so the table stays in view after the horn. */
+.arena-label { top: 10px; color: #39271c; text-shadow: none; }
+.arena-label.left { left: 10px; }
+.arena-label.right { right: 10px; }
+.callout {
+  bottom: 6px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 3px;
+  background: #eadac1eb;
+  color: #39271c;
+  letter-spacing: .04em;
+}
+.game:has(#welcome:not([hidden])) .callout, .game:has(#end:not([hidden])) .callout { visibility: hidden; }
+.command-region { display: grid; min-width: 0; width: 100%; grid-template-columns: minmax(0, 1fr); }
+.command, #end { grid-area: 1 / 1; min-width: 0; }
+.command { padding-top: 6px; }
+.command-heading { min-height: 48px; align-items: center; gap: 10px; }
+.crew-label b { white-space: nowrap; }
+.rival-orders {
+  color: #ffc5ad;
+  font-size: 12px;
+  font-weight: 650;
+  padding-bottom: 7px;
+}
+.eta { min-height: 15px; }
+#end {
+  position: relative;
+  inset: auto;
+  display: block;
+  padding: 0;
+  background: #171d18;
+  pointer-events: auto;
+}
+.game:has(#end:not([hidden])) .command { visibility: hidden; }
+.end-card {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 0 0 12px 12px;
+  max-height: none;
+  overflow: visible;
+  box-shadow: none;
+}
+.end-card .eyebrow { margin: 0; }
+.result-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.result-heading h2 { font-size: clamp(26px, 5vw, 38px); margin: 5px 0; }
+#rematch { width: auto; min-height: 44px; font-size: 14px; }
+#rematch span { margin-left: 6px; }
+#rematch:disabled { opacity: .55; }
+.end-card p { margin: 6px 0; font-size: 12px; }
+.end-card p:empty { display: none; }
+.heaps { margin-top: 5px; align-items: stretch; }
+.heaps > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 6px;
+  padding: 6px 9px;
+  background: #354530;
+  color: #dcf1bc;
+}
+.heaps > div + div { background: #513831; color: #ffcfba; }
+.heaps small { grid-column: span 2; font-weight: 750; font-size: 10px; }
+.heaps b { font: 700 24px Georgia, serif; }
+.heap { width: auto; min-height: 18px; }
+@media (max-width: 700px) {
+  .crew-label { flex-basis: 80px; gap: 5px; }
+  .crew-number { display: none; }
+  .crew-label b { font-size: 10px; }
+  .crew-label small { font-size: 9px; letter-spacing: 0; }
+  .command-heading p { max-width: 52%; }
+  .command .eyebrow { display: none; }
+  .command h1 { font-size: 20px; }
+  .actions button { padding-inline: 3px; }
+}
+@media (min-height: 700px) {
+  body { display: grid; align-content: center; }
+}
+@media (max-height: 430px) and (orientation: landscape) {
+  .game { padding-inline: 8px; }
+  header { height: 34px; }
+  .arena { height: 140px; }
+  .crews { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .crew-label { flex-basis: 50px; }
+}
+
+@media (max-height: 620px) {
+  .game:has(#end:not([hidden])) .arena { height: 112px; }
+  .end-card p { margin: 4px 0; }
+}
