@@ -57,7 +57,7 @@ async function leave(t, socket) {
   await closed;
 }
 
-test('two Haul sockets receive the same authoritative order changes', { timeout: 15_000 }, async t => {
+test('two Haul sockets receive the same authoritative allocations', { timeout: 15_000 }, async t => {
   const room = 'lt-h' + Date.now().toString(36);
   async function seat() {
     const url = new URL('/crumbwar/play', origin);
@@ -82,19 +82,18 @@ test('two Haul sockets receive the same authoritative order changes', { timeout:
       const message = JSON.parse(String(data));
       if (!Array.isArray(message)) continue;
       const frame = unpackFrame(message);
-      events.push(...frame.events.filter(e => e.type === 'order' && e.crew === 0 && e.job === 'sugar'));
-      if (events.length === 2) return { events, jobs: frame.state.crews.map(team => team[0].job) };
+      events.push(...frame.events.filter(e => e.type === 'slider' && e.pull === 7 + e.seat));
+      if (events.length === 2) return { events, pull: frame.state.pull };
     }
   }
   const received = Promise.all([orders(a), orders(b)]);
   for (const c of [a, b]) {
-    c.socket.send('[1,0,"haul"]');
-    c.socket.send('[1,0,"sugar"]');
+    c.socket.send(JSON.stringify([1, 'pull', 7 + c.seat]));
   }
   const [first, second] = await received;
   assert.deepEqual(first, second);
   assert.deepEqual(first.events.map(e => e.seat).sort(), [0, 1]);
-  assert.deepEqual(first.jobs, ['sugar', 'sugar']);
+  assert.deepEqual(first.pull, [7, 8]);
 });
 
 test('a short disconnect and lag eviction resume the ant, then its empty room expires', { timeout: 75_000 }, async t => {

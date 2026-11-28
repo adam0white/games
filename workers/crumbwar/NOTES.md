@@ -1,6 +1,78 @@
 # Crumbwar · Haul
 
-The fourth mode is a 45-second, two-colony contest at `/crumbwar/haul/`. The following table is the current target. The one-ant proposal and its pass lines below are the design record from PR 463. The current changes and measurements are under **Haul polish**. The PR 466 measurements follow under **Late decisions and seat fairness**. The later crew measurements and protocol 2 figures are the preceding build’s baseline.
+## The first human play · allocation and spending
+
+The owner played the live two-crew build from PRs 466 and 470.
+
+> Yeah it is flat, but has some potential. We just need to have the ability to make broader range of decisions. Sacrifice a sugar to speed up a crew for example. And instead of having 2 crews in bulk, have sliders on sugar vs pull. Start with everyone on sugar so we don't miss the first few seconds where rivals make a move quickly.
+
+Both colonies must forage immediately. A phone player can move one thumb to assign any number from zero to twenty pullers. A change takes travel time and can abandon a load or release a grip. Spending subtracts food from the score. The player can see what the rival has ordered and how many ants have actually reached the rope.
+
+The in-process balance gate requires three distinct winning plans against the continuing public bot, a loss for leaving the opening untouched, and a reachable mid-round position where the right continuation depends on the rival's reply. Swapping seats must preserve outcomes. Removing a decision must cause the measurement to fail. The previous byte and tick limits still apply. The coordinator runs the browser and socket checks. The owner's next play decides whether these decisions address the flatness.
+
+### What changed
+
+Haul protocol 5 carries one target from 0 through 20 per seat. The thumb sets how many ants should pull. The label and red marker show the rival's order on the same scale. The rope counts the ants actually attached at each end. One ant changes jobs every 100 ms and walks from its current position. Recalling a puller releases its grip. Redirecting a returning forager drops its grain. Ten returned grains bank one sugar, or three during the premium. The partial ten is visible beside the score.
+
+Both nests start foraging. At round one the cracker stays anchored for nine seconds on short haul and eleven on short sugar. The bot makes its first decision at three seconds. The cracker is worth 24 food. Sprint costs one banked sugar and doubles haulers' approach speed for four seconds. Brace costs two and increases attached pulling force by 35% for five seconds. Buying the same active effect again is disabled. The close camera, Turkish controls, cloth series, logarithmic difficulty and 800 ms result guard carry over. Each connected player sees the same authoritative decisions. The page samples the thumb at most four times per second, sends its final value, and records accepted changes and purchases with their simulation ticks.
+
+### What won in-process
+
+Each cell shows outright wins out of 24 first-round games against the continuing public bot. The twelve reference seeds run once in each seat. Short haul has the longer sugar route. See `haul-measure.mjs` for the scripts and `node measure.mjs haul --trace` for complete representative decision histories.
+
+| Player decisions | Short haul | Short sugar |
+|---|---:|---:|
+| Leave all 20 collecting sugar | 0 | 0 |
+| Send 16 to pull at 5 s, drop to 14 for triple sugar, then return to 16 | 8 | 24 |
+| Send 16 at 4 s, reinforce to 20 with 7 s left | 24 | 14 |
+| Bank 2, send all 20, then buy Sprint | 24 | 0 |
+| Send 4 at 2 s, bank 2, raise to 18, then buy Brace once 10 have attached | 0 | 18 |
+
+Sprint on the long sugar route wins by denying the rival the cracker and keeping a one-point food lead. Brace on the short route delivers the cracker in all 18 wins. Holding the opposing policy and slider script fixed, removing the player's purchase turns 24 Sprint wins and 16 Brace wins into losses or draws. On seed 1 a Sprint for five early marchers costs one point of margin. Buying Brace a second before the horn widens a two-point loss to four.
+
+At 17 seconds on short sugar, seed 1, the player trails 3–4 with 16 ants attached against 15. Four continuations start at that exact position. The following cells give the final player-minus-rival food margins. Both sides make one allocation choice and let it stand.
+
+| Player target | Rival chooses 16 | Rival chooses 20 |
+|---|---:|---:|
+| 14 pullers | +3 | −20 |
+| 18 pullers | −3 | +3 |
+
+Giving the rival one second to move before the player replies changes −20 to −22. The opposite winning replies survive the delay on all twelve reference seeds. The bot reads a published frame, waits half a second, and reconsiders every 2.5 seconds in round one. It also waits between changing the slider and spending. Its learnable habit is to defend a heavy pull with just enough ants to last until the horn. Keep some ants earning sugar, then reinforce as its margin for travel shrinks. A bot with enough food to protect a lead can now buy Brace in response.
+
+The earlier bot chased the rival's target by two ants. A single early order for 8, 10, 11 or 12 pullers beat it on every one of 64 extra layout/round/seed combinations per setting. We rejected that bot and a second version that always lost to the same two timed orders. Repeated Brace purchases at a fixed setting also swept an intermediate version. The bot now accounts for the visible boost when defending, and Brace adds 35% to attached force. Across 240 fixed-setting and purchase combinations, the best won 19 of 24 first-round matches. In the revised first-round check, none of the 21 settings chosen at one second wins on either layout. Scores reflect exactly when swapping seats on the tested ordinary tables and after a cloth-series head start. Leaving every ant on sugar loses all 96 games across rounds one and eight.
+
+A separate twelve-seed run passed all 46 checks. In a further twelve-seed run, Brace won 10 of 24 short-sugar games. That sample missed the check's 12-cracker threshold. It kept all four winning strategies, exact seat reflection, and the crossover on 12 of 12 seeds. Reproduce the latter sample with `node haul-measure.mjs 311,431,809,1231,12239,50821,65537,117101,209389,214001,271828,314159 --check`.
+
+With `--off`, both sides keep their slider and lose access to purchases. Sprint falls from 24 wins to zero on short haul and Brace delivers zero crackers on short sugar. Six balance checks fail and the command exits 1. The slider crossover still works. We kept two temporary purchases with different timing and gave up permanent recruitment and rival slowdowns. Twenty ants remain countable throughout, and every point spent comes directly out of the player's food.
+
+### Time, budgets and verification
+
+After the cracker reaches a nest, both teams return to foraging and the room advances the forced harvest at 8× speed. The server still runs every scoring tick and sends the remaining deposits through the original horn. It broadcasts at four frames per wall-clock second plus the result. On short-haul seed 1, an unattended player saw the cracker bank at 15.95 s. Counting the remaining 29.05 s took 3.65 s. The score was 20–42 at simulation tick 900 in both runs.
+
+On Node 26.12.0 all 251 Crumbwar tests and all 46 reference balance checks passed in-process. All 17 byte and tick workloads passed, including the accelerated tally, cloth game five and two players sending 56 accepted slider changes in one second. The busiest rolling second used 1,253 B/client including WebSocket headers (limit 2,000). The largest ordinary-workload mean was 976.6 B/client/s or less at both six and thirty tables (limits 1,200 and 1,800). Six tables took under 0.02 ms per aggregate tick on the verification run (limit 1 ms). A separate in-process two-human sweep replayed 3,947 accepted allocations and 303 spends in 40 matches. Every event and each final score matched. The repository lane passed 109 checks and skipped one offline check.
+
+The updated walk drives the native thumb, buys Sprint, checks both colonies reach the rope, and saves the same five frames per viewport/language. It compares every accepted decision with the intercepted lab record and replays the authoritative deposits through the horn. The socket check compares allocations across two connections. No person has played this version. Browser geometry, actual socket delivery and deployment are the coordinator's checks.
+
+Run these from the repository root.
+
+```sh
+node --test workers/crumbwar/test/
+node workers/crumbwar/haul-measure.mjs --check
+node workers/crumbwar/haul-measure.mjs --off --check  # expect exit 1
+node workers/crumbwar/loadtest/haul-bench.mjs
+"$HOME/code/games/node_modules/.bin/wrangler" dev --config workers/crumbwar/wrangler.jsonc --local --port 8799 --var LOADTEST_KEY:local-review
+```
+
+Open a second terminal while that server is running.
+
+```sh
+PLAYWRIGHT="$HOME/code/human-framework/node_modules" node workers/crumbwar/loadtest/haul-walk.mjs /tmp/crumbwar-haul-v5
+WS_DIR="$HOME/code/games/node_modules/.pnpm/ws@8.21.0" node workers/crumbwar/loadtest/review-sockets.mjs --packing
+```
+
+## Earlier builds
+
+The following table describes the two-crew build the owner played. The one-ant proposal and older measurements follow it in revision order.
 
 | Target and authority | What the player decides | What the game must do | What the current build does |
 |---|---|---|---|

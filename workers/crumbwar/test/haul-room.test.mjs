@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mockRoom } from './helpers/room.mjs';
 import { HAUL_VERSION, unpackFrame } from '../public/crumbwar/haul/wire.js';
-import { ROUND_TICKS } from '../public/crumbwar/haul/sim.js';
+import { GRAINS_PER_SUGAR, SPENDS } from '../public/crumbwar/haul/rules.js';
+import { HZ, ROUND_TICKS, createHaul, stepHaul, botOrders } from '../public/crumbwar/haul/sim.js';
 
 function table(t) {
   const host = mockRoom(t);
@@ -21,14 +22,15 @@ async function enter(host, extra) {
 test('two clients see the same grips, banks, result and consensual rematch', async t => {
   const host = table(t);
   const a = await enter(host);
-  host.webSocketMessage(a.ws, '[1,0,"haul"]');
+  host.webSocketMessage(a.ws, '[1,"pull",12]');
   for (let i = 0; i < 20; i++) host.haul.tick();
   const b = await enter(host);
   assert.deepEqual([a.seat, b.seat], [0, 1]);
   assert.equal((await request(host)).status, 409);
   assert.equal(frame(b).state.tick, 20);
-  assert.equal(frame(b).state.crews[1][0].job, 'haul', 'seat inherits the order the bot already gave');
-  host.webSocketMessage(a.ws, '[1,1,"haul"]');
+  assert.equal(frame(b).state.pull[b.seat], host.haul.state.pull[b.seat], 'seat inherits the bot allocation');
+  host.webSocketMessage(b.ws, '[1,"pull",4]');
+  host.webSocketMessage(a.ws, '[1,"pull",20]');
   let contested = false;
   while (!host.haul.state.result) {
     host.haul.tick();
@@ -38,7 +40,7 @@ test('two clients see the same grips, banks, result and consensual rematch', asy
   const end = frame(a).state;
   assert.deepEqual(end, frame(b).state);
   assert.equal(end.tick, ROUND_TICKS);
-  assert.equal(end.result.winner, 0);
+  assert.deepEqual(end.result, host.haul.state.result);
   assert.equal(end.deliveries[0].cracker, 1);
   assert.ok(end.decisive);
   host.webSocketMessage(a.ws, '[1,"again"]');
@@ -50,21 +52,21 @@ test('two clients see the same grips, banks, result and consensual rematch', asy
   assert.equal(frame(a).state.difficulty.value, host.haul.state.difficulty.value);
   assert.deepEqual(frame(b).state.banks, [0, 0]);
   assert.notEqual(frame(a).state.layout, end.layout);
-  host.webSocketMessage(a.ws, '[1,1,"haul"]');
-  assert.equal(host.haul.state.crews[0][1].job, 'idle', 'stale round cannot order');
+  host.webSocketMessage(a.ws, '[1,"pull",20]');
+  assert.equal(host.haul.state.pull[0], 0, 'stale round cannot order');
 });
 
 test('a paused Haul round retains the same seat and accepted job until resume expiry', async t => {
   const host = table(t);
   const c = await enter(host);
-  host.webSocketMessage(c.ws, '[1,1,"sugar"]');
+  host.webSocketMessage(c.ws, '[1,"pull",7]');
   host.webSocketClose(c.ws, 1000, '');
   assert.equal(host.haul.timer, null);
   assert.equal((await request(host)).status, 409);
   t.mock.timers.tick(5000);
   const resumed = await enter(host, '&resume=' + c.token);
   assert.deepEqual([resumed.token, resumed.seat], [c.token, c.seat]);
-  assert.equal(frame(resumed).state.crews[c.seat][1].job, 'sugar');
+  assert.equal(frame(resumed).state.pull[c.seat], 7);
   assert.equal(frame(resumed).state.tick, 0);
   host.webSocketError(resumed.ws);
   t.mock.timers.tick(12_001);
@@ -138,10 +140,10 @@ test('an occupied table keeps its crews and reserves the disconnected seat until
   const host = table(t), reports = [];
   host.directory = { report: async (...args) => { reports.push(args); } };
   const a = await enter(host), b = await enter(host);
-  host.webSocketMessage(b.ws, '[1,0,"haul"]');
+  host.webSocketMessage(b.ws, '[1,"pull",12]');
   for (let i = 0; i < 41; i++) host.haul.tick();
-  const crew = host.haul.state.crews[b.seat][0], before = crew.x;
-  assert.equal(crew.job, 'haul', 'a crew order persists beyond the steering timeout');
+  const team = host.haul.state.crews[b.seat], positions = team.map(c => c.x);
+  assert.equal(host.haul.state.pull[b.seat], 12, 'an allocation persists beyond the steering timeout');
   host.webSocketClose(b.ws, 1006);
   assert.deepEqual(reports.at(-1).slice(5), [1, false]);
   assert.equal(reports.at(-1)[1], 1);
@@ -149,8 +151,8 @@ test('an occupied table keeps its crews and reserves the disconnected seat until
   for (let i = 0; i < 20; i++) host.haul.tick();
   const back = await enter(host, '&resume=' + b.token);
   assert.equal(back.seat, b.seat);
-  assert.equal(host.haul.state.crews[back.seat][0], crew);
-  assert.notEqual(crew.x, before);
+  assert.equal(host.haul.state.crews[back.seat], team);
+  assert.notDeepEqual(team.map(c => c.x), positions);
   assert.equal(frame(back).state.difficulty.value, 1);
   assert.deepEqual(frame(back), frame(a));
   assert.deepEqual(reports.at(-1).slice(5), [0, false]);
@@ -207,7 +209,7 @@ test('accepted order traffic from two seats stays below 2000 bytes/client/s incl
   const host = table(t), a = await enter(host), b = await enter(host);
   const seconds = 10;
   for (let i = 0; i < 10 * seconds; i++) {
-    for (const c of [a, b]) host.webSocketMessage(c.ws, JSON.stringify([1, 0, i % 2 ? 'haul' : 'sugar']));
+    for (const c of [a, b]) host.webSocketMessage(c.ws, JSON.stringify([1, 'pull', i % 2 ? 20 : 1]));
     t.mock.timers.tick(50);
     t.mock.timers.tick(50);
   }
@@ -233,7 +235,8 @@ test('the same seat retains its input rate bucket on both replacement and reserv
 
 test('a failed first send cannot deliver an eventless horn ahead of the bank to the surviving seat', async t => {
   const host = table(t), a = await enter(host), b = await enter(host), room = host.haul;
-  while (room.state.tick < room.state.difficulty.roundTicks - 1) room.tick();
+  room.state.tick = room.state.difficulty.roundTicks - 1;
+  room.state.dust[b.seat] = GRAINS_PER_SUGAR - 1;
   Object.assign(room.state.crews[b.seat][0], { job: 'sugar', phase: 'back', x: 1, y: 0 });
   const before = b.ws.sent.length;
   t.mock.method(console, 'error', () => {});
@@ -310,6 +313,7 @@ function finishRound(room, winner) {
   const s = room.state;
   s.tick = s.difficulty.roundTicks - 1;
   if (winner !== null) {
+    s.dust[winner] = GRAINS_PER_SUGAR - 1;
     Object.assign(s.crews[winner][0], { x: 2 * winner - 1, y: 0, job: 'sugar', phase: 'back' });
   }
   room.tick();
@@ -443,7 +447,7 @@ test('a departed ordinary voter cannot contribute the head-to-head result to a s
 
 test('a replacement human starts a fresh cloth and can retain subsequent results with the same opponent', async t => {
   const host = table(t), a = await enter(host), b = await enter(host), room = host.haul;
-  host.webSocketMessage(a.ws, '[1,0,"haul"]');
+  host.webSocketMessage(a.ws, '[1,"pull",12]');
   room.tick();
   host.webSocketClose(a.ws, 4006, 'timeout');
   const replacement = await enter(host);
@@ -488,4 +492,69 @@ test('a voter can withdraw cloth consent before the other vote, including across
   assert.equal(frame(b).state.round, 2);
   assert.equal(frame(b).state.series, undefined);
   assert.deepEqual(frame(b).humans, [true, true]);
+});
+
+test('a seat pays once for an active effect, and reconnect sees its expiry and balance', async t => {
+  const host = table(t), a = await enter(host), b = await enter(host), room = host.haul;
+  room.state.banks[0] = SPENDS.grip.cost;
+  host.webSocketMessage(a.ws, '[1,"pull",12]');
+  for (let tick = 0; tick < 180 && !room.state.grips[0]; tick++) room.tick();
+  host.webSocketMessage(a.ws, '[1,"spend","grip"]');
+  host.webSocketMessage(a.ws, '[1,"spend","grip"]');
+  room.broadcast();
+  const accepted = frame(b).events.filter(e => e.type === 'spend');
+  assert.equal(accepted.length, 1);
+  assert.equal(accepted[0].cost, SPENDS.grip.cost);
+  const back = await enter(host, '&resume=' + a.token);
+  const resumed = frame(back).state;
+  assert.deepEqual(resumed.effects, room.state.effects);
+  assert.ok(resumed.effects[0].grip > resumed.tick);
+  assert.equal(resumed.effects[1].grip, 0);
+  assert.deepEqual(resumed.banks, room.state.banks);
+});
+
+for (const command of [[1, 'pull', -1], [1, 'pull', 21], [1, 'pull', 4.5], [1, 'spend', 'other'], [1, 1, 'sugar']]) {
+  test('invalid allocation or spend is refused: ' + JSON.stringify(command), async t => {
+    const host = table(t), a = await enter(host);
+    host.webSocketMessage(a.ws, JSON.stringify(command));
+    assert.equal(a.ws.closed, 1008);
+  });
+}
+
+test('forced harvest resolves at eightfold speed with normal deposits, horn, frame cadence and room-minutes', async t => {
+  const host = table(t);
+  const minutes = [];
+  t.mock.method(crypto, 'getRandomValues', bytes => { bytes[0] = 1; return bytes; });
+  host.report = counts => { if (counts?.roomMinutes) minutes.push(counts.roomMinutes); };
+  const a = await enter(host), room = host.haul;
+  const reference = createHaul(room.state.seed, { round: 1, layout: room.state.layout });
+  const normalEvents = [];
+  const record = event => normalEvents.push(event);
+  while (!reference.result) {
+    botOrders(reference, 1, record);
+    stepHaul(reference, record);
+  }
+  const capture = normalEvents.find(e => e.type === 'bank' && e.kind === 'cracker');
+  assert.ok(capture && ROUND_TICKS - capture.tick >= 10 * HZ, 'there was a long forced harvest to shorten');
+  let elapsed = 0, previousFrame = 0;
+  const observed = [];
+  while (!room.state.result) {
+    if (elapsed % 3000 === 0) host.webSocketMessage(a.ws, 'p');
+    const before = a.ws.sent.length;
+    t.mock.timers.tick(1000 / HZ);
+    elapsed += 1000 / HZ;
+    for (const packet of a.ws.sent.slice(before)) {
+      const decoded = unpackFrame(JSON.parse(packet));
+      if (!decoded.state.result) assert.ok(elapsed - previousFrame >= 250);
+      previousFrame = elapsed;
+      observed.push(...decoded.events);
+    }
+  }
+  assert.deepEqual(observed, normalEvents);
+  assert.deepEqual(room.state.banks, reference.banks);
+  assert.deepEqual(room.state.result, reference.result);
+  assert.equal(room.state.tick, ROUND_TICKS);
+  assert.equal(elapsed, 1000 / HZ * (capture.tick + Math.ceil((ROUND_TICKS - capture.tick) / 8)));
+  assert.ok(elapsed - capture.tick * 1000 / HZ < 5500, 'a player waits under 5.5 seconds from cracker to horn');
+  assert.ok(Math.abs(minutes.reduce((a, b) => a + b, 0) - elapsed / 60_000) < 1e-10);
 });

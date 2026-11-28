@@ -1,6 +1,6 @@
 import { connectHaul } from "./transport.js";
-import { HZ, CRACKER_VALUE, sugarValue } from "./sim.js";
-import { decision } from "./decision.js";
+import { pullForce } from "./decision.js";
+import { ANTS, GRAINS_PER_SUGAR, SPENDS, HZ, CRACKER_VALUE, sugarValue, canSpend } from "./rules.js";
 const $ = (id) => document.getElementById(id);
 const text = {
   en: {
@@ -12,22 +12,16 @@ const text = {
     final: "FINAL",
     lost: "CONNECTION LOST",
     waiting: "WAITING FOR RIVAL",
-    instruction:
-      "Sugar crews repeat until you switch.",
-    crew: ["CREW ONE", "CREW TWO"],
-    states: {
-      ready: "READY",
-      approach: "ON THE WAY",
-      grip: "PULLING",
-      out: "TO SUGAR",
-      back: "CARRYING SUGAR",
-      home: "RETURNING",
-    },
-    pull: "Pull",
-    sugar: "Sugar trip",
-    value: "THE CRACKER IS WORTH 12",
+    shares: (sugar, pull) => `Sugar ${sugar} · Pull ${pull}`,
+    rivalShare: pull => `Rival · Pull ${pull}`,
+    sugarEnd: "Sugar", pullEnd: "Pull",
+    rush: "Sprint", grip: "Brace", rushDetail: "Walk to rope", gripDetail: "Pull strength",
+    dropping: n => `${n} carrying sugar · switching drops the grain`,
+    releasing: n => `${n} pulling · switching releases the rope`,
+    grains: "grains", opening: "Gathering sugar", countdown: "Rope opens in",
+    collecting: "Collecting sugar", pulling: "Pulling home", rivalPulling: "Rival pulling",
     title: "One cracker. Twenty ants.",
-    copy: "Pull it home for 12, or send a crew for sugar. Most food at the horn wins.",
+    copy: `All 20 start on sugar. Slide ants onto the rope to pull the cracker home for ${CRACKER_VALUE}. Spend sugar to help them. Most food at the horn wins.`,
     play: "Find a rival",
     end: "THE PICNIC IS OVER",
     win: "You win.",
@@ -48,19 +42,13 @@ const text = {
     cloth: "Same cloth · best of 5",
     on: "On",
     off: "Off",
-    arrival: "Reach ~",
-    hornFirst: "Horn first",
     bank: "Your nest ~", rivalBank: "Rival nest ~",
     stalled: "Stalled",
-    spent: "Cracker delivered",
-    lostGrain: "Changing order drops the grain",
-    sent: "Order sent",
-    accepted: "Order accepted",
+    spent: "Cracker delivered", forage: "All ants gather sugar. The clock speeds up to the final tally.",
     series: "Series", seriesFinal: "Series final", gamesTied: "draws",
     banked: ["You banked the cracker for", "Rival banked the cracker for"],
     unbanked: "Neither side brought the cracker home.", sugarFood: "Sugar",
-    locked: "Pull starts in", lifts: "Sugar bonus in", closes: "Bonus ends in",
-    tooLate: "Too late",
+    lifts: (v, s) => `${v}× sugar in ${s}s`, closes: (v, s) => `${v}× sugar · ${s}s left`,
   },
   tr: {
     your: "SEN",
@@ -71,22 +59,16 @@ const text = {
     final: "SONUÇ",
     lost: "BAĞLANTI KESİLDİ",
     waiting: "RAKİP BEKLENİYOR",
-    instruction:
-      "Emri değiştirene kadar şeker taşınır.",
-    crew: ["BİRİNCİ EKİP", "İKİNCİ EKİP"],
-    states: {
-      ready: "HAZIR",
-      approach: "YOLDA",
-      grip: "ÇEKİYOR",
-      out: "ŞEKERE GİDİYOR",
-      back: "ŞEKER TAŞIYOR",
-      home: "DÖNÜYOR",
-    },
-    pull: "Çek",
-    sugar: "Şeker topla",
-    value: "KRAKER 12 PUAN",
+    shares: (sugar, pull) => `Şeker ${sugar} · Çekiş ${pull}`,
+    rivalShare: pull => `Rakip · Çekiş ${pull}`,
+    sugarEnd: "Şeker", pullEnd: "Çekiş",
+    rush: "Koş", grip: "Asıl", rushDetail: "İpe gidiş hızı", gripDetail: "Çekiş gücü",
+    dropping: n => `${n} karınca şeker taşıyor · görev değişince şeker düşer`,
+    releasing: n => `${n} karınca çekiyor · görev değişince ipi bırakır`,
+    grains: "tane", opening: "Şeker toplanıyor", countdown: "Çekişe",
+    collecting: "Şeker toplanıyor", pulling: "Yuvana doğru", rivalPulling: "Rakip çekiyor",
     title: "Bir kraker. Yirmi karınca.",
-    copy: "Krakeri yuvaya çekip 12 puan al ya da şekere ekip gönder. Süre dolunca en çok yiyeceği olan kazanır.",
+    copy: `Başta 20 karınca da şeker toplar. Kaydırarak ipe karınca gönder. Krakeri yuvaya çekmek ${CRACKER_VALUE} puan. Şeker harcayarak çekişi güçlendir. Süre dolunca en çok yiyeceği olan kazanır.`,
     play: "Rakip bul",
     end: "PİKNİK BİTTİ",
     win: "Kazandın.",
@@ -107,19 +89,13 @@ const text = {
     cloth: "Aynı örtü · 5 maç",
     on: "Açık",
     off: "Kapalı",
-    arrival: "Krakere ~",
-    hornFirst: "Önce süre biter",
     bank: "Yuvana ~", rivalBank: "Rakip yuvaya ~",
     stalled: "Dengede",
-    spent: "Kraker teslim edildi",
-    lostGrain: "Emir değişirse şeker düşer",
-    sent: "Emir gönderildi",
-    accepted: "Emir alındı",
+    spent: "Kraker teslim edildi", forage: "Hepsi şeker toplar. Saat son sayıma kadar hızlanır.",
     series: "Seri", seriesFinal: "Seri sonucu", gamesTied: "beraberlik",
     banked: ["Krakeri sen taşıdın", "Krakeri rakip taşıdı"],
     unbanked: "Kraker iki yuvaya da ulaşamadı.", sugarFood: "Şeker",
-    locked: "Çekişe", lifts: "Şeker bonusuna", closes: "Bonusun bitişine",
-    tooLate: "Yetişemez",
+    lifts: (v, s) => `${v}× şekere ${s} sn`, closes: (v, s) => `${v}× şeker · son ${s} sn`,
   },
 };
 let lang =
@@ -156,7 +132,6 @@ let connection = null,
   settingsDraw = null,
   kitReady = false,
   showGrooves = true,
-  recordFromOrder = 0,
   gapTick = null,
   resultCloth = "off",
   pendingRematch = false,
@@ -201,12 +176,8 @@ function translate() {
   $("rival-label").textContent = humans[1 - seat] ? w.human : w.bot;
   $("gear").setAttribute("aria-label", w.settingsLabel);
   $("gear").title = w.settingsLabel;
-  $("instruction").textContent = w.instruction;
-  for (let i = 0; i < 2; i++) {
-    $("crew-" + i + "-label").textContent = w.crew[i];
-    $("crew-" + i + "-pull").querySelector("b").textContent = w.pull;
-    $("crew-" + i + "-sugar").querySelector("b").textContent = w.sugar;
-  }
+  $("sugar-end").textContent = w.sugarEnd;
+  $("pull-end").textContent = w.pullEnd;
   $("welcome-title").textContent = w.title;
   $("welcome-copy").textContent = w.copy;
   $("play").innerHTML =
@@ -316,7 +287,6 @@ function beginRecord(resume = false, rematch = false) {
   if (!captureAttached) mountNotice(true);
   if (!record.on) return;
   gapTick = null;
-  recordFromOrder = accepted;
   record.start({
     mode: "haul",
     colony: seat,
@@ -325,7 +295,7 @@ function beginRecord(resume = false, rematch = false) {
     tick: state.tick,
     banks: [...state.banks],
     grips: [...state.grips],
-    jobs: state.crews.flat().map(c => c.job),
+    pull: [...state.pull], dust: [...state.dust], effects: state.effects,
     rivalHuman: Boolean(humans[1 - seat]),
     roundStart: state.tick < 10 ? 1 : 0,
     ...(setting?.snapshot() || { grooves: "on", cloth: "off" }),
@@ -375,6 +345,7 @@ function onState(next, s, h, reassigned) {
     if (status === "waiting") status = "connected";
     $("rematch-status").textContent = "";
     gapTick = null;
+    resetSlider();
     previousPull = 0;
     pulseStart = grooveFade = -Infinity;
     seenRound = next.round;
@@ -390,7 +361,7 @@ function onState(next, s, h, reassigned) {
     beginRecord(true);
   } else if (gapTick !== null) {
     record.event("resync", { from: gapTick, tick: next.tick, banks: next.banks, grips: next.grips,
-      jobs: next.crews.flat().map(c => c.job), rivalHuman: Boolean(humans[1 - seat]) });
+      pull: [...next.pull], dust: [...next.dust], effects: next.effects, rivalHuman: Boolean(humans[1 - seat]) });
     gapTick = null;
   } else if (run && rivalWasHuman !== humans[1 - seat]) {
     record.event("rival_change", { tick: next.tick, human: Boolean(humans[1 - seat]) });
@@ -410,6 +381,7 @@ function onState(next, s, h, reassigned) {
       ? "tie"
       : String(next.result.winner)
     : "";
+  if (next.result || next.cracker.owner !== null) resetSlider();
   if (next.result) {
     if (!old?.result || old.round !== next.round) {
       resultCloth = setting?.get("cloth") ?? "off";
@@ -437,10 +409,9 @@ function onEvent(e) {
     previousPull = e.dir;
   }
   if (e.type === "bank" && e.kind === "cracker") grooveFade = performance.now();
-  if (e.type === "order" && e.seat === seat) {
+  if ((e.type === "slider" || e.type === "spend") && e.seat === seat) {
     accepted++;
     document.body.dataset.accepted = String(accepted);
-    $("crew-" + e.crew + "-state").textContent = t().accepted;
   }
   if (e.type === "bank") {
     firstBank = true;
@@ -448,17 +419,15 @@ function onEvent(e) {
   }
   if (
     run &&
-    ["order", "pickup", "grip", "majority", "bank", "horn"].includes(e.type)
+    ["slider", "spend", "grip", "majority", "bank", "horn"].includes(e.type)
   ) {
     const data = { tick: e.tick };
-    for (const k of ["seat", "crew", "value", "dir", "winner"])
+    for (const k of ["seat", "pull", "cost", "count", "value", "dir", "winner"])
       if (typeof e[k] === "number") data[k] = e[k];
     if (e.grips) data.grips = e.grips;
     if (e.banks) data.banks = e.banks;
-    if (e.previous) data.previous = e.previous;
-    if (e.job) data.job = e.job === "haul" ? 1 : 2;
+    if (e.effect) data.effect = e.effect;
     if (e.kind) data.kind = e.kind === "cracker" ? 1 : 2;
-    if (typeof e.attached === "boolean") data.attached = Number(e.attached);
     record?.event(e.type, data);
   }
 }
@@ -469,6 +438,7 @@ function onStatus(s) {
   }
   status = s;
   if (s !== "waiting") {
+    resetSlider();
     admittedFrame = false;
     pendingRematch = false;
     $("rematch-status").textContent = "";
@@ -527,14 +497,58 @@ $("gear").onclick = () => {
   if (!panel.hidden) settingsDraw?.();
 };
 $("play").onclick = start;
-for (const b of document.querySelectorAll("[data-order]"))
-  b.onclick = () => {
-    if (!connection || status === "lost" || status === "updated") return;
-    const sent = connection.order(Number(b.dataset.crew), b.dataset.order);
-    if (sent) $("crew-" + b.dataset.crew + "-state").textContent = t().sent;
-    b.classList.add("sent");
-    setTimeout(() => b.classList.remove("sent"), 250);
+// A thumb can generate many input events per frame. Keep its latest whole-ant
+// target, send at most four times a second, and include the final released value.
+const slider = $("allocation");
+let sampleTimer, stagedPull = null, lastSample = -Infinity, sentPull = null;
+function resetSlider() {
+  clearTimeout(sampleTimer);
+  sampleTimer = null;
+  stagedPull = sentPull = null;
+  lastSample = -Infinity;
+}
+function showShare(pull) {
+  const label = t().shares(ANTS - pull, pull);
+  $("allocation-label").textContent = label;
+  slider.setAttribute("aria-valuetext", label);
+}
+function switchCost(pull) {
+  const ants = state.crews[seat];
+  const assigned = ants.filter(ant => ant.job === "haul").length;
+  if (pull > assigned) {
+    const carrying = ants.slice(assigned, pull).filter(ant => ant.phase === "back").length;
+    return carrying ? t().dropping(carrying) : "";
+  }
+  const attached = ants.slice(pull, assigned).filter(ant => ant.phase === "grip").length;
+  return attached ? t().releasing(attached) : "";
+}
+function sendSample() {
+  sampleTimer = null;
+  const pull = stagedPull;
+  stagedPull = null;
+  if (!admittedFrame || slider.disabled || pull === null || pull === (sentPull ?? state.pull[seat])) return;
+  if (connection?.allocate(pull)) {
+    sentPull = pull;
+    lastSample = performance.now();
+  }
+}
+function sampleSlider() {
+  if (!admittedFrame || slider.disabled) return;
+  stagedPull = Number(slider.value);
+  showShare(stagedPull);
+  const cost = switchCost(stagedPull);
+  if (cost) $("instruction").textContent = cost;
+  const wait = lastSample + 250 - performance.now();
+  if (wait <= 0) sendSample();
+  else if (!sampleTimer) sampleTimer = setTimeout(sendSample, wait);
+}
+slider.addEventListener("input", sampleSlider);
+slider.addEventListener("change", sampleSlider);
+for (const effect of ["rush", "grip"]) {
+  $(effect).onclick = () => {
+    if (admittedFrame && !$(effect).disabled) connection?.spend(effect);
   };
+}
 function updateRematch() {
   $("rematch").disabled = !admittedFrame || !state?.result || status !== "connected"
     || pendingRematch || performance.now() < rematchAfter;
@@ -582,10 +596,25 @@ function update() {
   const w = t();
   $("status").textContent = state?.result && status === "connected" ? w.final : (w[status] || w.ready);
   if (state?.series) $("status").textContent += ` · ${state.series.game}/5`;
-  for (const b of document.querySelectorAll("[data-order]"))
-    b.disabled = !connection || Boolean(state?.result) || status === "lost" || status === "updated";
+  const live = admittedFrame && status === "connected" && state && !state.result && state.cracker.owner === null;
+  slider.disabled = !live;
+  for (const effect of ["rush", "grip"]) {
+    const spec = SPENDS[effect];
+    const remaining = Math.max(0, (state?.effects[seat][effect] || 0) - (state?.tick || 0));
+    const active = Boolean(live && remaining);
+    $(effect).disabled = !live || !canSpend(state, seat, effect);
+    $(effect).classList.toggle("active", active);
+    $(effect + "-label").textContent = active ? `${w[effect]} · ${Math.ceil(remaining / HZ)}s` : `${w[effect]} · −${spec.cost} ${w.sugarFood.toLocaleLowerCase(lang)}`;
+    $(effect + "-detail").textContent = `${w[effect + "Detail"]} ${spec.multiplier.toLocaleString(lang)}× · ${spec.ticks / HZ}${lang === "tr" ? " sn" : "s"}`;
+  }
   if (!state) {
-    $("callout").textContent = w.value;
+    showShare(0);
+    slider.value = "0";
+    $("rival-allocation").textContent = w.rivalShare(0);
+    $("rival-marker").style.left = "0%";
+    $("your-dust").textContent = $("their-dust").textContent = "";
+    $("callout").textContent = w.opening;
+    $("instruction").textContent = "";
     $("your-score").textContent = $("their-score").textContent = "0";
     $("rival-label").textContent = w.rival;
     $("timer").textContent = "0:45";
@@ -600,40 +629,43 @@ function update() {
   $("timer").textContent =
     "0:" +
     String(Math.max(0, Math.ceil((state.difficulty.roundTicks - state.tick) / HZ))).padStart(2, "0");
-  const choices = state.crews[seat].map((_, index) => decision(state, seat, index));
-  for (let i = 0; i < 2; i++) {
-    const crew = state.crews[seat][i];
-    $("crew-" + i + "-state").textContent = w.states[crew.phase];
-    const d = choices[i];
-    let eta;
-    if (state.result || crew.phase === "grip" || d.spent) eta = "";
-    else if (d.arrivalOutcome === "bank") eta = w.tooLate;
-    else if (d.arrivalOutcome === "horn") eta = w.hornFirst;
-    else eta = `${w.arrival}${d.arrival}s`;
-    $("crew-" + i + "-eta").textContent = d.losesGrain && !d.spent
-      ? `${eta} · ${w.lostGrain}` : eta;
-    $("crew-" + i + "-sugar").querySelector("b").textContent = `${w.sugarFood} +${sugarValue(state)} ↻`;
-    $("crew-" + i + "-pull").disabled ||= d.spent;
-    for (const job of ["haul", "sugar"]) {
-      const button = $("crew-" + i + "-" + (job === "haul" ? "pull" : "sugar"));
-      button.setAttribute("aria-pressed", String(crew.job === job));
-      button.disabled ||= crew.job === job;
-    }
+  // Keep the thumb under the finger through a frame acknowledging an older
+  // sample. After a dropped command, the authoritative target wins again.
+  if (sentPull === state.pull[seat] || performance.now() - lastSample > 850) sentPull = null;
+  const target = stagedPull ?? sentPull ?? state.pull[seat];
+  slider.value = String(target);
+  showShare(target);
+  $("rival-marker").style.left = `${100 * state.pull[1 - seat] / ANTS}%`;
+  $("rival-allocation").textContent = w.rivalShare(state.pull[1 - seat]);
+  for (const [id, side] of [["your-dust", seat], ["their-dust", 1 - seat]]) {
+    const progress = `${state.dust[side]}/${GRAINS_PER_SUGAR}`;
+    $(id).textContent = progress;
+    $(id).title = `${progress} ${w.grains}`;
+    $(id).setAttribute("aria-label", $(id).title);
   }
-  const g = state.grips || [0, 0];
-  const d = choices[0];
   const { unlockTick, sugarStart, sugarEnd } = state.difficulty;
   const secondsTo = tick => Math.ceil((tick - state.tick) / HZ);
-  let hint = w.instruction;
   const bonus = sugarValue(state, sugarStart);
-  if (state.tick < sugarStart) hint = `${w.lifts} ${secondsTo(sugarStart)}s (+${bonus})`;
-  else if (state.tick < sugarEnd) hint = `${w.closes} ${secondsTo(sugarEnd)}s (+${bonus})`;
-  $("instruction").textContent = hint;
-  let callout = w.value;
-  if (d.spent) callout = w.spent;
-  else if (state.tick < unlockTick) callout = `${w.locked} ${secondsTo(unlockTick)}s`;
-  else if (g[0] + g[1] > 0) callout = d.force === 0 ? w.stalled :
-    (d.bankOutcome === "bank" ? `${d.force > 0 ? w.bank : w.rivalBank}${d.bank}s` : w.hornFirst);
+  let hint = `${GRAINS_PER_SUGAR} ${w.grains} = 1 ${w.sugarFood.toLocaleLowerCase(lang)}`;
+  if (state.tick >= unlockTick && state.tick < sugarStart) hint = w.lifts(bonus, secondsTo(sugarStart));
+  else if (state.tick >= sugarStart && state.tick < sugarEnd) hint = w.closes(bonus, secondsTo(sugarEnd));
+  if (state.cracker.owner !== null) hint = w.forage;
+  const rivalEffects = Object.keys(SPENDS).filter(effect => live && state.effects[1 - seat][effect] > state.tick);
+  $("instruction").textContent = rivalEffects.length
+    ? `${w.rival} · ${rivalEffects.map(effect => w[effect] + " " + secondsTo(state.effects[1 - seat][effect]) + "s").join(" · ")}`
+    : (live && switchCost(target)) || hint;
+  let callout = w.collecting;
+  if (state.cracker.owner !== null) callout = w.spent;
+  else if (state.tick < unlockTick) callout = `${w.countdown} ${secondsTo(unlockTick)}s`;
+  else if (state.grips.some(Boolean)) {
+    const dir = state.cracker.dir * (seat ? 1 : -1);
+    const bank = state.cracker.bankTicks;
+    if (bank !== null) {
+      // A temporary brace can reverse the lead and expire before delivery.
+      const atBank = pullForce(state, state.tick + bank) * (seat ? 1 : -1);
+      callout = `${atBank > 0 ? w.bank : w.rivalBank}${Math.ceil(bank / HZ)}s`;
+    } else callout = dir === 0 ? w.stalled : dir > 0 ? w.pulling : w.rivalPulling;
+  }
   $("callout").textContent = callout;
   const toRival = (seat === 0 ? 1 : -1) * state.cracker.x;
   $("track-cracker").style.left = `${50 + toRival * 50}%`;
@@ -781,17 +813,16 @@ function drawCracker(x, y, cw, ch, angle) {
   ctx.restore();
 }
 
-// Place each jaw on the rounded rim. Each crew occupies a quarter of its perimeter.
-function gripPose(index, crew, crews, outward, cw, ch, size, tilt, seed, strain) {
-  const vertical = crews === 1 ? (index < 5 ? -1 : 1) : (crew ? 1 : -1);
+// Alternate attached ants above and below the rope, spreading jaws over the rim.
+function gripPose(index, count, outward, cw, ch, size, tilt, seed, strain) {
+  const vertical = index % 2 ? 1 : -1;
   const top = -.50 * ch, bottom = .36 * ch, mid = (top + bottom) / 2;
   const radius = ch * .09;
   const side = (bottom - top) / 2 - radius;
   const arc = radius * Math.PI / 2;
   const quarter = side + arc + cw / 2 - radius;
   const jitter = Math.sin(seed * 11.7) * Math.min(3, quarter * .022);
-  // A lone crew straddles the side edge. The second crew spreads both along the corners.
-  const slot = crews === 1 ? (index % 5 + .5) * .13 : (index + .5) * .1;
+  const slot = (Math.floor(index / 2) + .5) / Math.max(3, Math.ceil(count / 2));
   const d = slot * quarter + jitter;
   let x = cw / 2, y = d, normal = 0;
   if (d > side) {
@@ -818,7 +849,7 @@ function drawRope(x, y, cw, ch, tilt, own, rival, pulse) {
   ctx.translate(x, y);
   ctx.rotate(tilt);
   const half = cw * .34, height = ch * .19;
-  const knot = (rival - own) * half * .23;
+  const knot = (rival - own) / ANTS * half * .76;
   roundRect(-half, height - 4, half + knot + 2, 8, 4, "#476037");
   roundRect(knot, height - 4, half - knot, 8, 4, "#934736");
   ctx.strokeStyle = "#e9d49f";
@@ -832,7 +863,7 @@ function drawRope(x, y, cw, ch, tilt, own, rival, pulse) {
   roundRect(knot - 3, height - 6, 6, 12, 2, pulse ? "#fff8dc" : "#f7dea3");
   ctx.font = "bold 13px system-ui";
   ctx.textAlign = "center";
-  for (const [end, crews, color] of [[-half, own, "#344a2b"], [half, rival, "#773b30"]]) {
+  for (const [end, count, color] of [[-half, own, "#344a2b"], [half, rival, "#773b30"]]) {
     ctx.beginPath();
     ctx.arc(end, height, 12, 0, Math.PI * 2);
     ctx.fillStyle = "#b98748";
@@ -842,7 +873,7 @@ function drawRope(x, y, cw, ch, tilt, own, rival, pulse) {
     ctx.fillStyle = color;
     ctx.fill();
     ctx.fillStyle = "#fff4d6";
-    ctx.fillText(String(crews * 10), end, height + 4.5);
+    ctx.fillText(String(count), end, height + 4.5);
   }
   ctx.restore();
 }
@@ -856,7 +887,7 @@ function sugarCube(x, y, size) {
   ctx.fillRect(x, y, size * .83, size * .72);
 }
 
-function edgeChip(w, h, x, y, side, isSugar, offscreenAnts, previous) {
+function edgeChip(w, h, x, y, side, isSugar, offscreenAnts, previous, tripProgress = 0) {
   if (x >= 8 && x <= w - 8 && y >= 8 && y <= h - 8) return;
   const own = side === seat;
   const name = isSugar ? t().sugarFood : lang === "tr" ? "Yuva" : "Nest";
@@ -881,17 +912,20 @@ function edgeChip(w, h, x, y, side, isSugar, offscreenAnts, previous) {
     ctx.fillStyle = "#fff3d9";
   }
   ctx.fillText(label, left + (width + icon) / 2, top + 14);
+  if (tripProgress > 0) {
+    ctx.fillStyle = "#f2d59d";
+    ctx.fillRect(left + 8, top + 17.5, (width - 16) * tripProgress, 2);
+  }
   return { left, right: left + width };
 }
 
-// The welcome illustration shows the same cracker and two ten-ant pulling parties.
+// The preview shows a ten-ant pull and ten sugar runners on each side.
 const preview = {
-  tick: 0, cracker: { x: 0, dir: 0, owner: null }, grips: [1, 1],
+  tick: 0, cracker: { x: 0, dir: 0, owner: null }, grips: [10, 10],
   sugar: [{ x: -.55, y: .55 }, { x: .55, y: .55 }],
-  crews: [-1, 1].map(side => [
-    { x: 0, y: 0, phase: "grip" },
-    { x: side * .46, y: .28, phase: "out" },
-  ]),
+  crews: [-1, 1].map(side => Array.from({ length: ANTS }, (_, i) =>
+    i < 10 ? { x: 0, y: 0, phase: "grip", job: "haul" } :
+    { x: side * (.29 + (i - 10) * .023), y: .28, phase: "out", job: "sugar" })),
 };
 
 function draw(now) {
@@ -1051,12 +1085,10 @@ function draw(now) {
     ctx.restore();
   }
   if (!s.result && s.cracker.owner === null) drawCracker(px, py, cw, ch, tilt);
-  // Ease each crew between snapshots. Walking legs follow distance travelled;
-  // only an attached crew in an equal contest slips while standing still.
+  // Each simulated ant gets one body. Distance walked drives its gait.
   for (let side = 0; side < 2; side++) {
-    for (let ci = 0; ci < 2; ci++) {
-      const c = s.crews?.[side]?.[ci];
-      if (!c) continue;
+    let gripIndex = 0;
+    for (const [ci, c] of s.crews[side].entries()) {
       const isGrip = c.phase === "grip";
       const homeDir = (side === 0 ? -1 : 1) * flip;
       const targetX = isGrip ? displayX : c.x;
@@ -1086,41 +1118,30 @@ function draw(now) {
       if (isGrip) pose.angle = homeDir < 0 ? 0 : Math.PI;
       const size = Math.max(9.5, scale * .036);
       const centerX = X(pose.x), centerY = Y(pose.y);
-      for (let a = 0; a < 10; a++) {
-        const seed = 1 + a + 10 * ci + 20 * side;
-        let ax, ay, heading;
-        if (isGrip) {
-          const grip = gripPose(a, ci, s.grips[side], homeDir, cw, ch, size, tilt, seed, Math.sin(pose.gait + seed));
-          ax = px + grip.x;
-          ay = py + grip.y;
-          heading = grip.heading;
-        } else {
-          // Broken files on the trail; a loose ring around the nest at rest.
-          const scatter = seed * 2.39996;
-          const r = Math.sqrt(a + .6) * size;
-          const across = Math.cos(scatter) * r + (ci ? 1 : -1) * size * 2.1;
-          const along = Math.sin(scatter) * r * 2.1;
-          heading = pose.angle + Math.sin(seed * 7.1) * .20;
-          ax = centerX + along * Math.cos(pose.angle) - across * Math.sin(pose.angle);
-          ay = centerY + along * Math.sin(pose.angle) + across * Math.cos(pose.angle);
-        }
-        ant(
-          ax,
-          ay,
-          size,
-          side === seat ? "#adc67a" : "#d78169",
-          heading,
-          (walking || slipping ? pose.gait : 0) +
-            (walking || slipping ? a * 0.7 : 0),
-          slipping, isGrip,
-        );
-        if (c.phase === "back" && a === 2) {
-          roundRect(ax - size * .2, ay - size, size * .9, size * .85, 1, "#fff4d6");
-        }
+      const seed = 1 + ci + ANTS * side;
+      let ax, ay, heading;
+      if (isGrip) {
+        const grip = gripPose(gripIndex++, s.grips[side], homeDir, cw, ch, size, tilt, seed, Math.sin(pose.gait + seed));
+        ax = px + grip.x;
+        ay = py + grip.y;
+        heading = grip.heading;
+      } else {
+        const scatter = seed * 2.39996;
+        const r = Math.sqrt(ci + .6) * size;
+        const across = Math.cos(scatter) * r;
+        const along = Math.sin(scatter) * r * 1.6;
+        heading = pose.angle + Math.sin(seed * 7.1) * .20;
+        ax = centerX + along * Math.cos(pose.angle) - across * Math.sin(pose.angle);
+        ay = centerY + along * Math.sin(pose.angle) + across * Math.cos(pose.angle);
+      }
+      ant(ax, ay, size, side === seat ? "#adc67a" : "#d78169", heading,
+        walking || slipping ? pose.gait + ci * .7 : 0, slipping, isGrip);
+      if (c.phase === "back") {
+        roundRect(ax - size * .2, ay - size, size * .65, size * .65, 1, "#fff4d6");
       }
     }
   }
-  if (state && !s.result && s.cracker.owner === null && s.grips.some(n => n > 0)) {
+  if (!s.result && s.cracker.owner === null) {
     drawRope(px, py, cw, ch, tilt, s.grips[seat], s.grips[1 - seat], now - pulseStart < 200);
   }
   let lastSugarChip;
@@ -1128,13 +1149,22 @@ function draw(now) {
     const absent = s.crews[side].filter(c =>
       X(c.x) < 0 || X(c.x) > w || Y(c.y) < 0 || Y(c.y) > h);
     const sugarCrews = absent.filter(c => c.job === "sugar");
-    edgeChip(w, h, X(side * 2 - 1), py, side, false, (absent.length - sugarCrews.length) * 10);
+    edgeChip(w, h, X(side * 2 - 1), py, side, false, absent.length - sugarCrews.length);
     let { x, y } = s.sugar[side];
     // When the patch is visible, the arrow follows its off-screen runners instead.
     if (sugarCrews.length && X(x) >= 8 && X(x) <= w - 8 && Y(y) <= h - 8) {
       ({ x, y } = sugarCrews[0]);
     }
-    lastSugarChip = edgeChip(w, h, X(x), Y(y), side, true, sugarCrews.length * 10, lastSugarChip);
+    // The close camera often puts the foragers off-screen. Show the progress
+    // of the next returning grain even before either nest has banked sugar.
+    const nestX = side * 2 - 1;
+    const trip = Math.hypot(s.sugar[side].x - nestX, s.sugar[side].y);
+    let progress = 0;
+    for (const runner of sugarCrews) {
+      const leg = Math.min(1, Math.hypot(runner.x - nestX, runner.y) / trip);
+      progress = Math.max(progress, runner.phase === "back" ? 1 - leg / 2 : leg / 2);
+    }
+    lastSugarChip = edgeChip(w, h, X(x), Y(y), side, true, sugarCrews.length, lastSugarChip, progress);
   }
   requestAnimationFrame(draw);
 }

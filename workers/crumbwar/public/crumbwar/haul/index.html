@@ -21,13 +21,13 @@
       <section class="scoreboard" aria-label="Score">
         <div class="score us">
           <span class="dot"></span><span id="your-label">YOU</span
-          ><strong id="your-score">0</strong>
+          ><strong id="your-score">0</strong><small class="dust" id="your-dust"></small>
         </div>
         <div class="clock">
           <span id="timer">0:45</span><small id="status">READY TO HAUL</small>
         </div>
         <div class="score them">
-          <strong id="their-score">0</strong><span id="rival-label">RIVAL</span
+          <small class="dust" id="their-dust"></small><strong id="their-score">0</strong><span id="rival-label">RIVAL</span
           ><span class="dot"></span>
         </div>
       </section>
@@ -46,52 +46,29 @@
             </div>
             <p id="instruction"></p>
           </div>
-          <div class="crews">
-            <article class="crew" id="crew-0">
-              <div class="crew-label">
-                <span class="crew-number">01</span>
-                <div>
-                  <b id="crew-0-label">CREW ONE</b
-                  ><small id="crew-0-state">READY</small>
-                </div>
+          <div class="controls">
+            <div class="allocation-panel">
+              <div class="allocation-heading">
+                <label id="allocation-label" for="allocation">Sugar 20 · Pull 0</label>
+                <span id="rival-allocation">Rival · Pull 0</span>
               </div>
-              <div class="crew-actions">
-                <div id="crew-0-eta" class="eta"></div>
-                <div class="actions">
-                  <button id="crew-0-pull" data-crew="0" data-order="haul">
-                    <span>↖</span><b>Pull</b></button
-                  ><button id="crew-0-sugar" data-crew="0" data-order="sugar">
-                    <span>✳</span><b>Sugar trip</b>
-                  </button>
-                </div>
+              <div class="allocation-track">
+                <input id="allocation" type="range" min="0" max="20" value="0" step="1" disabled />
+                <div class="rival-rail" aria-hidden="true"><i id="rival-marker"></i></div>
               </div>
-            </article>
-            <article class="crew" id="crew-1">
-              <div class="crew-label">
-                <span class="crew-number">02</span>
-                <div>
-                  <b id="crew-1-label">CREW TWO</b
-                  ><small id="crew-1-state">READY</small>
-                </div>
-              </div>
-              <div class="crew-actions">
-                <div id="crew-1-eta" class="eta"></div>
-                <div class="actions">
-                  <button id="crew-1-pull" data-crew="1" data-order="haul">
-                    <span>↖</span><b>Pull</b></button
-                  ><button id="crew-1-sugar" data-crew="1" data-order="sugar">
-                    <span>✳</span><b>Sugar trip</b>
-                  </button>
-                </div>
-              </div>
-            </article>
+              <div class="scale-ends" aria-hidden="true"><span id="sugar-end">Sugar</span><span id="pull-end">Pull</span></div>
+            </div>
+            <div class="spends">
+              <button id="rush" type="button" disabled><b id="rush-label">Sprint</b><small id="rush-detail"></small></button>
+              <button id="grip" type="button" disabled><b id="grip-label">Brace</b><small id="grip-detail"></small></button>
+            </div>
           </div>
         </section>
         <div id="end" hidden>
           <div class="card end-card">
-            <p class="eyebrow" id="end-kicker">THE PICNIC IS OVER</p>
             <div class="result-heading">
-              <h2 id="result">You win.</h2>
+              <div><p class="eyebrow" id="end-kicker">THE PICNIC IS OVER</p>
+                <h2 id="result">You win.</h2></div>
               <button id="rematch" class="primary" disabled>Rematch <span>→</span></button>
             </div>
             <div class="heaps">
@@ -115,7 +92,7 @@
         <div id="welcome">
           <div class="card">
             <h2 id="welcome-title">One cracker. Twenty ants.</h2>
-            <p id="welcome-copy">Pull it home for 12, or send a crew for sugar. Most food at the horn wins.</p>
+            <p id="welcome-copy">Everyone starts on sugar. Slide ants onto the rope. Spend banked sugar to help pull the cracker home. Most food at the horn wins.</p>
             <div class="start-actions">
               <button id="play" class="primary" disabled>Find a rival <span>→</span></button>
               <button id="gear" type="button" aria-controls="preferences" aria-expanded="false" aria-label="Settings and recording">⚙</button>

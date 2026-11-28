@@ -1,10 +1,10 @@
+import { ANTS } from './rules.js';
 import { HAUL_VERSION, unpackFrame } from './wire.js';
 import { REPEATED_LAG_CODE } from '../shared/config.js';
 import { lagCloseCode, UPDATE_CODE } from '../shared/version.js';
 
 export function connectHaul({ onState, onStatus, onEvent }) {
   let socket, seat, room, token, retry, watchdog, round, attempts = 0, closed = false;
-  const openingOrders = new Map();
   const session = { lagRetryUntil: 0 };
   const send = data => {
     if (socket?.readyState !== WebSocket.OPEN) return false;
@@ -32,7 +32,7 @@ export function connectHaul({ onState, onStatus, onEvent }) {
       clearInterval(watchdog);
       if (closed) return code;
       if (code === 4004) code = lagCloseCode(session);
-      openingOrders.clear(); // an uncertain order is never replayed
+      round = null; // Never replay an uncertain purchase or allocation on reconnect.
       if (code === UPDATE_CODE) onStatus('updated');
       else if (token && ![4001, 4003, REPEATED_LAG_CODE, 1008].includes(code) && attempts < 4) {
         onStatus('connecting');
@@ -65,20 +65,19 @@ export function connectHaul({ onState, onStatus, onEvent }) {
         for (const event of events) onEvent(event);
         onState(state, seat, humans, reassigned);
         reassigned = false;
-        for (const [crew, job] of openingOrders) send(JSON.stringify([round, crew, job]));
-        openingOrders.clear();
       }
     };
     current.onclose = e => ended(e.code);
   }
   dial();
   return {
-    order(crew, job) {
-      if (closed || ![0, 1].includes(crew) || !['haul', 'sugar'].includes(job)) return false;
-      if (round != null) return send(JSON.stringify([round, crew, job]));
-      if (token) return false; // await the resumed or replacement table's first frame
-      openingOrders.set(crew, job);
-      return true;
+    allocate(pull) {
+      return !closed && round != null && Number.isInteger(pull) && pull >= 0 && pull <= ANTS &&
+        send(JSON.stringify([round, 'pull', pull]));
+    },
+    spend(effect) {
+      return !closed && round != null && (effect === 'rush' || effect === 'grip') &&
+        send(JSON.stringify([round, 'spend', effect]));
     },
     again(cloth = false) {
       const vote = cloth ? [round, 'again', 1] : [round, 'again'];

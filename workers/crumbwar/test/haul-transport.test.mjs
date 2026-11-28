@@ -5,7 +5,7 @@ import { packFrame, unpackFrame } from '../public/crumbwar/haul/wire.js';
 import { createHaul } from '../public/crumbwar/haul/sim.js';
 
 for (const second of ['server kick', 'one-way timeout']) {
-  test(`opening commands wait for a seat; lag resumes once and stops on a second ${second}`, t => {
+  test(`commands require an admitted frame; lag resumes once and stops on a second ${second}`, t => {
     t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 100000 });
     const sockets = [], statuses = [];
     class Socket {
@@ -25,7 +25,8 @@ for (const second of ['server kick', 'one-way timeout']) {
     const peer = connectHaul({ onStatus: s => statuses.push(s), onState() {}, onEvent() {} });
     t.after(() => peer.close());
     const first = sockets[0];
-    peer.order(1, 'sugar');
+    assert.equal(peer.allocate(1), false);
+    assert.equal(peer.spend('grip'), false);
     assert.deepEqual(first.sent, []);
     const welcome = JSON.stringify({ kind: 'welcome', room: 'enam-0', seat: 0, token: '1234567812345678' });
     const frame = packFrame(createHaul(), 1, [true, false], []);
@@ -35,7 +36,12 @@ for (const second of ['server kick', 'one-way timeout']) {
     assert.deepEqual(statuses, ['connecting']);
     first.receive(welcome);
     first.receive(frame);
-    assert.deepEqual(first.sent, ['[1,1,"sugar"]']);
+    assert.deepEqual(first.sent, []);
+    assert.equal(peer.allocate(4.5), false);
+    assert.equal(peer.spend('__proto__'), false);
+    assert.equal(peer.allocate(17), true);
+    assert.equal(peer.spend('rush'), true);
+    assert.deepEqual(first.sent, ['[1,"pull",17]', '[1,"spend","rush"]']);
     for (let i = 0; i < 4; i++) t.mock.timers.tick(3000);
     assert.equal(first.code, 4004);
     t.mock.timers.tick(250);
@@ -61,22 +67,41 @@ for (const second of ['server kick', 'one-way timeout']) {
   });
 }
 
-test('a complete packet replays every switch, grip, majority and bank in order', () => {
+test('a self-contained frame restores every accepted decision, score, grip and quantized ant position', () => {
   const state = createHaul(7);
   state.tick = 105;
   const events = [];
   for (const tick of [100, 104, 105]) {
-    for (const seat of [0, 1]) for (const crew of [0, 1]) {
-      for (const previous of ['idle', 'haul', 'sugar']) for (const job of ['haul', 'sugar']) {
-        if (job !== previous) events.push({ tick, type: 'order', seat, crew, previous, job });
+    for (const seat of [0, 1]) {
+      for (let n = 0; n <= 20; n++) {
+        events.push({ tick, type: 'slider', seat, pull: n }, { tick, type: 'grip', seat, count: n });
       }
-      for (const attached of [true, false]) events.push({ tick, type: 'grip', seat, crew, attached });
+      for (const effect of ['rush', 'grip']) events.push({ tick, type: 'spend', seat, effect, cost: 3 });
     }
-    for (const left of [0, 1, 2]) for (const right of [0, 1, 2]) {
+    for (const left of [0, 1, 20]) for (const right of [0, 10, 20]) {
       events.push({ tick, type: 'majority', dir: Math.sign(right - left), grips: [left, right] });
     }
-    events.push({ tick, type: 'bank', seat: 0, crew: 1, kind: 'sugar', value: 1, banks: [1, 0] });
+    for (const kind of ['sugar', 'cracker']) {
+      events.push({ tick, type: 'bank', seat: 0, crew: null, kind, value: 12, banks: [63, 32] });
+    }
+    events.push({ tick, type: 'horn', winner: null, banks: [32, 32] });
   }
-  const packet = JSON.parse(packFrame(state, 1, [true, false], events));
-  assert.deepEqual(unpackFrame(packet).events, events);
+  state.pull = [4, 17];
+  state.effects = [{ rush: 0, grip: 446 }, { rush: 209, grip: 0 }];
+  state.dust = [0, 9];
+  for (const team of state.crews) for (let i = 2; i < team.length; i += 2) {
+    team[i] = { job: 'haul', phase: 'approach', x: 1 - i / 17, y: i / 23 };
+  }
+  const { state: decoded, events: decodedEvents } = unpackFrame(JSON.parse(packFrame(state, 1, [true, false], events)));
+  assert.deepEqual(decodedEvents, events);
+  for (const key of ['pull', 'effects', 'dust']) assert.deepEqual(decoded[key], state[key]);
+  for (const seat of [0, 1]) {
+    assert.equal(decoded.crews[seat].length, 20);
+    for (const [i, ant] of state.crews[seat].entries()) {
+      const restored = decoded.crews[seat][i];
+      assert.equal(restored.job, ant.job);
+      assert.equal(restored.phase, ant.phase);
+      assert.ok(Math.abs(restored.x - ant.x) <= 0.000501 && Math.abs(restored.y - ant.y) <= 0.000501);
+    }
+  }
 });
