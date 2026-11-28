@@ -280,6 +280,12 @@ console.log('ranks reachable: ok');
       }
       assert.ok(fallS(far, W, sim.twistFor(10)) > 0.55, 'food never crosses the sky in under 0.55 s'); assert.ok(sim.fallEvery(far) / W.catch > 0.22);
       assert.ok(fryMs(far, 7, W) > 140 && fryMs(at(3, 10), 1, W) > 150, 'the fry window never closes: the limit with a full stove, and the worst a save can really reach (rank 3, first stove, Wild Rush)'); assert.ok(dialMs(far, 7, W) > 110);
+      assert.ok(dialMs(at(3, 10), 1, W) > 110, 'the dial window in the worst state a save can reach');
+      // Progress never steps back: not on a promotion after any number of days, not with more days, not at the top.
+      for (let t = 0; t < sim.TIERS.length - 1; t++) for (const days of [0, 3, 10, 40]) { const a = { ...saveAt(t), dayAtTier: days, day: days + 5 }, b = { ...saveAt(t + 1), dayAtTier: 0, day: days + 5 }; assert.ok(sim.hardness(b) >= sim.hardness(a) - 1e-9, `promotion from rank ${t} after ${days} days`); assert.ok(sim.hardness({ ...a, dayAtTier: days + 1, day: days + 6 }) > sim.hardness(a)); }
+      assert.ok(sim.gradeOf({ ...saveAt(10), dayAtTier: 80, day: 200 }) > sim.gradeOf({ ...saveAt(10), dayAtTier: 79, day: 199 }), 'the top rank keeps hardening');
+      assert.equal(sim.gradeOf({ ...saveAt(6), tutorial: false }), 0, 'the tutorial sits at the start whatever the save says'); assert.ok(sim.forkEvery(far) >= 0.7 && sim.forkEvery(1) < sim.forkEvery(0));
+      for (const p of Object.values(sim.PACES)) assert.ok(p.rush.catch > p.day.catch && p.rush.cook > p.day.cook, 'a Rush multiplies at every pace');
       assert.ok(1000 / sim.trayEase(far) < 45 && sim.knifeSlow(far) <= 1.4 && sim.knifeReach(1, far) > 0.012, 'the tray and knife stay close to the finger');
       assert.ok(fallS(at(1), sim.PACES.lively.rush) < fallS(at(1)) / 1.49 && sim.fryRate(1, 1.2) > sim.fryRate(1), 'a Rush multiplies rates');
       assert.ok(sim.gradeOf(saveAt(5), 'calm') < sim.gradeOf(saveAt(5)) && sim.gradeOf(saveAt(5), 'nonsense') === sim.gradeOf(saveAt(5)), 'Calm climbs slower; an unknown pace is Lively');

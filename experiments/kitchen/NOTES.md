@@ -779,23 +779,23 @@ knife strike never takes more than 1.4 times its 0.21 s. `bots.mjs` asserts all 
 that rank must have). "hit" is the chance a release lands in the fry window when a person's timing is off by
 100 ms (normal error).
 
-| Rank | Fall, day / Rush (s) | Gap between items, day / Rush (s) | Fry window, day / Rush (ms) | hit, day / Rush | Dial window, day / Rush (ms) | Strike (ms) | Tray lag (ms) |
+| Rank | Fall, day / Rush (s) | Gap between items by day, between forks in a Rush (s) | Fry window, day / Rush (ms) | hit, day / Rush | Dial window, day / Rush (ms) | Strike (ms) | Tray lag (ms) |
 |---|---|---|---|---|---|---|---|
-| 0 | 2.26 / 1.51 | 0.88 / 0.58 | 421 / 351 | 0.97 / 0.93 | 247 / 206 | 224 | 24 |
-| 1 | 1.95 / 1.30 | 0.77 / 0.51 | 341 / 284 | 0.92 / 0.85 | 204 / 170 | 237 | 26 |
-| 2 | 1.79 / 1.19 | 0.70 / 0.47 | 291 / 243 | 0.86 / 0.78 | 179 / 149 | 246 | 28 |
-| 3 | 1.68 / 1.12 | 0.66 / 0.44 | 257 / 214 | 0.81 / 0.72 | 164 / 136 | 252 | 29 |
-| 4 | 1.61 / 1.07 | 0.62 / 0.42 | 277 / 231 | 0.84 / 0.76 | 188 / 156 | 257 | 30 |
-| 6 | 1.46 / 0.97 | 0.58 / 0.39 | 308 / 256 | 0.88 / 0.81 | 172 / 143 | 264 | 32 |
-| 8 | 1.35 / 0.90 | 0.55 / 0.37 | 284 / 237 | 0.85 / 0.77 | 210 / 175 | 269 | 33 |
-| 10 | 1.25 / 0.84 | 0.53 / 0.36 | 288 / 240 | 0.86 / 0.78 | 217 / 181 | 272 | 34 |
+| 0 | 2.26 / 1.51 | 0.88 / 0.95 | 421 / 351 | 0.97 / 0.93 | 253 / 211 | 224 | 24 |
+| 1 | 1.95 / 1.30 | 0.77 / 0.90 | 341 / 284 | 0.92 / 0.85 | 213 / 177 | 237 | 26 |
+| 2 | 1.79 / 1.19 | 0.70 / 0.87 | 291 / 243 | 0.86 / 0.78 | 190 / 158 | 246 | 28 |
+| 3 | 1.68 / 1.12 | 0.66 / 0.85 | 257 / 214 | 0.81 / 0.72 | 175 / 146 | 252 | 29 |
+| 4 | 1.61 / 1.07 | 0.62 / 0.83 | 277 / 231 | 0.84 / 0.76 | 201 / 167 | 257 | 30 |
+| 6 | 1.46 / 0.97 | 0.58 / 0.81 | 308 / 256 | 0.88 / 0.81 | 185 / 154 | 264 | 32 |
+| 8 | 1.35 / 0.90 | 0.55 / 0.79 | 284 / 237 | 0.85 / 0.77 | 226 / 188 | 269 | 33 |
+| 10 | 1.25 / 0.84 | 0.53 / 0.78 | 288 / 240 | 0.86 / 0.78 | 234 / 195 | 272 | 34 |
 
 The fry and dial columns rise at ranks 4 to 6 and 8 because those ranks require a better stove or microwave; at a
 fixed level every column only falls. Before this change a Rush at rank 1 fell in 1.6 s and the fry window was
 393 ms with no Rush multiplier; the catch stopped hardening at rank 6 (1.02 s).
 
 **Star lines.** Re-measured with `node measure.mjs lines 60` and written to `TARGETS` and `NIGHT_TARGETS`. They moved
-little (rank 1 Rush 195/315/415 to 215/320/410; top rank 650/1485/2170 to 650/1535/2260): the scripted cooks react
+little (rank 1 Rush 195/315/415 to 200/315/410; top rank 650/1485/2170 to 610/1545/2310): the scripted cooks react
 fast, so a faster sky feeds them more. The ladder asserts pass on the new lines. All gear together is still worth
 15 to 20% (`measure.mjs gear`); the bots' fixed thirty shifts now read 19%, so that band is 5 to 25%.
 
@@ -812,3 +812,17 @@ values are unchanged. `start` records carry `grade`.
 `ladder.mjs` with no page errors; `walks/grade.mjs` reads D 0.18 at rank 0 and 1.03 at rank 6 (0.64 on Calm) and
 the cook step's own numbers from the page (fry band 0.171 and heat 0.555 at rank 6; knife strike 1.07 times at rank
 0, 1.26 at rank 6).
+
+**Outside review of the gradient (before merge).** Eight findings. Fixed: `hardness` could step back on a promotion
+(days at a rank were worth up to 4, a rank 1.6) and froze at the top rank; it is now a rank's 1.6, days at the rank
+climbing to exactly 1.6, plus 0.02 for every day ever played, and bots assert every promotion and the top rank. The
+pace is fixed when a day or a Rush begins, so changing it in the pause card no longer splits one shift across two
+profiles. The dial's limit was raised (band 0.11, speed 1.05) so its worst reachable window is over 110 ms, asserted.
+A Rush multiplies at every pace, Calm included (1.25 and 1.1). A Rush's sky drops forks on its own timer, which the
+first table wrongly showed as the catch gap; the fork timer is now on the gradient too (1.0 s nearing 0.7) and the
+table shows it. A tutorial sits at the start of the gradient whatever the save says. Star lines measured again after
+these. Kept, as decisions: a rank that demands a better stove or microwave gives a breather (the window widens at
+that rank); knife and tray follow the gradient only, a Rush does not multiply them; the scalars follow a power law
+toward a limit (the logarithm is in the progress), because each needs a floor a hand can still meet. Not fixed:
+Rush shifts played do not advance the gradient, only days and ranks do; the scripted cooks still take cook quality
+from a fixed skill.

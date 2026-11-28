@@ -120,7 +120,9 @@ const rec = lab('kitchen', { lang: W.lang });
 const opts = settings('kitchen', { look: { values: LOOK_ORDER, def: 'diner', key: LOOK_KEY }, people: { values: ['on', 'off'], def: 'on', key: PEOPLE_KEY }, pace: { values: ['calm', 'lively', 'wild'], def: 'lively', key: PACE_KEY } }, { rec });
 // How fast things fall. Calm is the speed before 2026-11-28. Lively grows with the story on an ordinary day and is half as fast again in a Rush.
 // Difficulty: one gradient (sim.js gradeOf). Rank and days move along it; the Pace setting and a Rush multiply rates.
-const pace = () => sim.paceOf(opts.get('pace')), paceIn = () => pace()[rush ? 'rush' : 'day'], gradeNow = (extra = 0) => sim.gradeOf(save, opts.get('pace'), extra);
+// The pace is fixed when a day or a Rush begins (paceId): changing it in the pause card applies from the next one.
+let paceId = null;
+const paceNow = () => paceId ?? opts.get('pace'), pace = () => sim.paceOf(paceNow()), paceIn = () => pace()[rush ? 'rush' : 'day'], gradeNow = (extra = 0) => sim.gradeOf(save, paceNow(), extra);
 rec.notice($('menu').firstElementChild);
 rec.toggle($('paused').firstElementChild);
 
@@ -198,7 +200,7 @@ let menuGuest = null;
 
 // ---------- a day
 function beginDay() {
-  rush = null; clearRush(); $('nextDay').textContent = t('nextDay'); endMain(false);
+  paceId = opts.get('pace'); rush = null; clearRush(); $('nextDay').textContent = t('nextDay'); endMain(false);
   art.register.reset?.();
   if (menuGuest) { menuGuest.gone = true; menuGuest = null; }
   for (const m of art.guests) m.gone = true;
@@ -1159,7 +1161,7 @@ function clearRush() {
   $('rail').style.display = 'none'; $('rushHud').style.display = 'none'; $('rail').innerHTML = ''; $('acts').style.display = 'none'; actsFor = null; document.body.classList.remove('sky'); if (fight) { fight.over = true; fight = null; $('fight').style.display = 'none'; }
 }
 function beginRush() {
-  art.register.reset?.();
+  paceId = opts.get('pace'); art.register.reset?.();
   if (menuGuest) { menuGuest.gone = true; menuGuest = null; }
   for (const m of art.guests) m.gone = true;
   const seed = rushSeed ?? (query.has('seed') ? Number(query.get('seed')) >>> 0 : (Date.now() ^ 0x9e3779b1) >>> 0); rushSeed = null;

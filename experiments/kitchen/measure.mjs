@@ -264,7 +264,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       const save = { ...saveAt(t), dayAtTier: 3 }, D = sim.gradeOf(save, pace), P = sim.paceOf(pace)[mode];
       const fall = sim.fallSpeed(D, sim.twistFor(t)) * P.catch, band = sim.fryBand(least(t, 'stove'), D), win = (band[1] - band[0]) / sim.fryRate(D, P.cook) * 1000;
       const mb = sim.microBand(least(t, 'micro'), D), dial = (mb[1] - mb[0]) / sim.microSpeed(D, P.cook) * 1000;
-      rows.push({ pace, rank: t, mode, D: +D.toFixed(2), fall_s: +(sim.TUNE.start / fall).toFixed(2), gap_s: +(sim.fallEvery(D) / P.catch).toFixed(2), fry_ms: Math.round(win), hit60: +(2 * phi(win / 2 / 60) - 1).toFixed(2), hit100: +(2 * phi(win / 2 / 100) - 1).toFixed(2), hit150: +(2 * phi(win / 2 / 150) - 1).toFixed(2), dial_ms: Math.round(dial), knife_edge: +sim.knifeReach(least(t, 'knife'), D).toFixed(3), strike_ms: Math.round(210 * sim.knifeSlow(D)), tray_ms: Math.round(1000 / sim.trayEase(D)) });
+      rows.push({ pace, rank: t, mode, D: +D.toFixed(2), fall_s: +(sim.TUNE.start / fall).toFixed(2), gap_s: +(mode === 'rush' ? sim.forkEvery(D) : sim.fallEvery(D) / P.catch).toFixed(2), fry_ms: Math.round(win), hit60: +(2 * phi(win / 2 / 60) - 1).toFixed(2), hit100: +(2 * phi(win / 2 / 100) - 1).toFixed(2), hit150: +(2 * phi(win / 2 / 150) - 1).toFixed(2), dial_ms: Math.round(dial), knife_edge: +sim.knifeReach(least(t, 'knife'), D).toFixed(3), strike_ms: Math.round(210 * sim.knifeSlow(D)), tray_ms: Math.round(1000 / sim.trayEase(D)) });
     }
     console.table(rows);
   } else if (question === 'targets') {
