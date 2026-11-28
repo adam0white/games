@@ -62,7 +62,8 @@ These tests are a designer guessing a player's answer. Where a rule matters, sho
 and record whether they call it fair. Test 6 has no instrument yet; published questionnaires exist (named by a
 reviewer, not opened by us).
 
-Rules that follow for this lab. The lag rule is decided; the other three are proposals for the owner:
+Rules that follow for this lab. The owner accepted them on 2026-11-28 ("good recommendations overall"), and said
+some of these decisions are fine to reopen:
 
 - Difficulty, luck and help never read spending, and nothing bought changes them. A patent describes matchmaking
   built to sell items (X13); a regulator has flagged it (X8). We do the opposite and say so.
@@ -73,9 +74,8 @@ Rules that follow for this lab. The lag rule is decided; the other three are pro
   sold against for money, and may be eased by upgrades earned in play. **Decided by the owner
   (2026-11-28): lag is added only with a visible cause** in the game (the tray gets heavier, the wind rises). The
   scan's ethics reading puts undisclosed input lag on the exploitative side, because a player who read "we slow
-  your tray on purpose" may object. A lag with no visible cause is not shipped. Sky Kitchen's tray lag has no
-  visible cause as of this writing, so it is out of line with this rule until it gets one or is removed; that
-  work is in the tracker. Relief from a handicap that is earned by play has time as its price: keep such upgrades
+  your tray on purpose" may object. A lag with no visible cause is not shipped. Sky Kitchen's tray now leans by
+  how far it is behind the finger, says so on its pause card, and has a "light" setting. Relief from a handicap that is earned by play has time as its price: keep such upgrades
   within reach, or the pattern is the owner's scheme with hours in place of money.
 
 ### Each technique, both ways
@@ -107,6 +107,10 @@ Each has the rule, the formula and its kit function, what the evidence is, and h
 gradient. Each scalar moves from an easy start toward a limit stated in human units, and never reaches it. Late
 steps are too small to feel, so "harder and harder" in the late game comes from modes, new parts and pace, not
 from one scalar creeping.
+
+**Geometric where it is the better fit (owner, 2026-11-28).** The log gradient is the default. A scalar that
+should run away from the player may be geometric instead: `geometric(start, ratio, progress, per)`, or a scalar
+given to `gradient` as `{ start, ratio, per, hard }`. It needs a `hard` bound, and the game's notes say why.
 
 The gradient sets defaults. An assist for one mechanic (a wider window, no tray lag) is a separate setting that a
 player can change without lowering everything else; ship it through `settings.js` and record it (a reviewer points
@@ -165,7 +169,10 @@ other candidate. Decide between them by play and by the lab records. The constan
 The owner said (2026-11-28) that a rush multiplier is another scalar, and that upgrades at higher levels can divide
 or subtract. Two earlier wordings disagreed on where a mode multiplies: it multiplies the scalar's value, not D,
 because a mode that multiplied D would only move the player along the same curve, and a rush should feel different
-at every point.
+at every point. The owner is undecided on this (2026-11-28): a ratio that holds all game may make a mode too hard
+late on. It stands as a trial. What to watch: under a mode, how far players get before a scalar reaches `hard`,
+and where runs end, against the same figures without the mode. The other candidate is a mode that multiplies
+progress (`pace`), which is harder early and the same in the end.
 
 **Stacking.** Bonuses of one kind add; kinds multiply: `stack(base, adds, muls) = base * (1 + sum) * product` (E5).
 This is a common convention, not a law; each game says which bonuses are which kind.
@@ -281,7 +288,8 @@ on one phone than another (L5, L6). Against a steadily moving target the followe
 `lagMs(rate)`. Stepped once a frame it runs a little less, `dt / (e^(rate * dt) - 1)`; at 60 frames a second a
 30 ms setting reads as 22 ms, and as 16 ms at 30 frames and 26 ms at 120, so a lag setting is not the same on
 every phone. `spring` is the exact step of a critically damped spring (L7): from rest it never passes the target;
-arriving with speed it passes once.
+arriving with speed it passes once. `trail(now, target, dt, lag)` is for a lag the player is meant to feel: it
+settles exactly `lag` behind a steady target on every screen.
 
 **Forgive.** `forgive({ coyote, buffer })`: a press a little late or a little early still counts. One well-known
 platformer's published code allows 0.1 s after leaving a ledge, nudges the player 4 pixels round a corner, and makes
@@ -311,14 +319,15 @@ scan found:
 trails a steady drag by a fixed time and also rounds off starts and stops. So the studies are an analogy for our
 tray, not a measurement of it. The costs in L2 were measured at 10 to 50 ms of total delay on a lab device; what
 20 ms more costs on top of a phone's own 50 to 125 ms (L1, L2) is not known. Sky Kitchen's setting reads as about
-15 to 34 ms at 60 frames a second.
+15 to 34 ms at 60 frames a second. (The owner then asked for it to be raised to the stated range; since
+2026-11-28 it uses `trail` and is 22 to 42 ms at any frame rate.)
 
 So lag plausibly works as a difficulty scalar, and plausibly can be seen where the tray sits under the finger;
 neither is shown for this tray. The claim that it sharpens players is unsupported, neither shown nor refuted.
 What follows for a game that uses lag:
 
-- State it as a time (`rateForLag(ms)`), step it with `follow`, and give it a `hard` limit. Sky Kitchen already does
-  the first two.
+- State it as a time, step it with `trail` so it is that time on every screen, and bound it. Sky Kitchen does all
+  three.
 - The device adds its own delay, which the game cannot see, and the frame rate changes what a setting means. The
   same setting feels worse on a slow phone.
 - Give the lag a visible cause: weight, a tilt, a spring. Designers present lag as intended motion for this reason
@@ -347,6 +356,7 @@ What follows for a game that uses lag:
 |---|---|---|
 | `curve.js` | `grade`, `toward` | The gradient (principle 1) |
 | | `relief` | An upgrade eases one scalar (2) |
+| | `geometric` | A scalar that grows by a fixed ratio, where that fits better (1) |
 | | `gradient(opts, scalars)` | Several scalars with modes, upgrades and promises; `at`, `table`, `problems` (1, 2) |
 | | `sawtooth` | Rests after peaks (5) |
 | | `hitChance`, `windowFor` | A window in ms as a chance, and back (3) |
@@ -357,6 +367,7 @@ What follows for a game that uses lag:
 | | `share`, `stack` | Diminishing returns; adding and multiplying bonuses (2) |
 | | `fairC`, `fairChance`, `bag` | Luck that cannot run cold (8) |
 | `feel.js` | `follow`, `lagMs`, `rateForLag` | Following at any frame rate; lag in ms (9) |
+| | `trail` | A stated lag that is the same on every screen (9) |
 | | `spring` | Motion that settles without swinging; no overshoot from rest (9) |
 | | `forgive` | A press a little early or late still counts (9) |
 | | `shake`, `cool` | Shake from trauma (9) |
@@ -388,7 +399,7 @@ first.
 
 | Game | Difficulty today | What the gradient would change | First step |
 |---|---|---|---|
-| Sky Kitchen | On the gradient since 2026-11-28 | Chop slide, blender taps, patience and arrivals still step by rank | Move those. Its notes give tray lag as 22 to 42 ms; stepped once a frame at 60 a second that reads as about 15 to 34 ms (principle 9). Give the lag a visible cause |
+| Sky Kitchen | On the gradient since 2026-11-28. Tray lag has a visible cause and is 22 to 42 ms on every screen | Chop slide, blender taps, patience and arrivals still step by rank | Move those (first in the owner's agreed order, then Boat and Flock) |
 | Lantern | On the gradient since 2026-11-28: story, endless and tower each read `grade` and `toward` | Done in its own change | A person's play; the old curves as a setting if the new ones feel wrong |
 | Paper Boat | Daily speed-up is linear to a cap of 0.6 | Same shape change | Bots first |
 | Night Flock | Bridge narrows by one unit a level, to a cap of 20 | A width that nears a stated least width | Bots first |
@@ -405,8 +416,7 @@ first.
 - The research ran as six agents with separate briefs (flow and adaptation; practice and perception; progression
   mathematics; pacing; feel; monetisation and ethics). They did not see each other's work. It was not a blind test
   of one question by several readers.
-- The lag rule is the owner's decision (2026-11-28). The other three lab rules and the nine tests are ours, and are
-  proposals. The owner's words cover the pay-to-win scheme and the wish to use its roots for better purposes.
+- The lab rules are the owner's decisions (2026-11-28), open to being reopened. The nine tests are ours. The owner's words cover the pay-to-win scheme and the wish to use its roots for better purposes.
 - Second review round (2026-11-28): two outside-model reviews (one of the code, one of this page) and one more
   in-house review. A third outside model could not run (its quota was spent). Their findings are folded in above;
   the code findings each have a test. Prior art the reviewers named and nobody here opened is marked "not opened"

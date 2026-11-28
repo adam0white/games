@@ -72,6 +72,13 @@ export function nudge(level, won, { target = 0.8, step = 1, lo = -Infinity, hi =
 // A bounded catch-up for whoever is behind by `gap`: 1 with no gap, halfway to `max` at gap = half, never past max.
 export const catchUp = (gap, max = 1.25, half = 1) => { const g = Math.max(0, +gap || 0); return g > 0 ? 1 + (max - 1) / (1 + half / g) : 1; };
 
+// A geometric scalar, for a game that should run away from the player: start * ratio^(progress / per), so every
+// `per` of progress multiplies it by `ratio`. Each step is then the same felt size (people judge change by ratio).
+// It has no limit, so it can make no promise by itself: bound it (gradient's `hard`) and say in the game's notes why
+// this scalar is geometric. The owner allowed it where it is the better fit (2026-11-28); the log gradient stays
+// the default.
+export const geometric = (start, ratio, progress, per = 1) => start * Math.pow(ratio, Math.max(0, +progress || 0) / per);
+
 // Several scalars on one gradient, with their modes, upgrades and promises in one place.
 //   const g = gradient({ half: 6 }, { fall: { start: 0.42, limit: 1.1, hard: [0, 1.25] }, fry: { start: 420, limit: 140, rate: 1.2, hard: [140, Infinity] } });
 //   g.at(progress, { mode: { fall: 1.5 }, relief: { fry: { minus: 0.3 } }, pace: 1 })   ->  { D, fall, fry }
@@ -86,13 +93,17 @@ export const catchUp = (gap, max = 1.25, half = 1) => { const g = Math.max(0, +g
 // player can reach, with the strongest upgrades, and out to the furthest progress a player can reach. Under a mode
 // the promise is `hard`; `limit` is where the scalar heads, and it moves with the mode. Scalars may not be named
 // D or progress.
+// A scalar given as { start, ratio, per, hard } is geometric (see above): it reads progress, not D; relief eases
+// its progress / per the way it eases D; and `hard` is required, since nothing else bounds it. For such a scalar
+// problems() does not ask that it hardens most early or keeps moving past its bound.
 export function gradient({ half = 1 } = {}, scalars = {}) {
   const names = Object.keys(scalars);
   for (const n of names) if (n === 'D' || n === 'progress') throw new Error(`gradient: a scalar may not be named ${n}`);
   function at(progress, { mode = {}, relief: eased = {}, pace = 1 } = {}) {
     const D = grade(Math.max(0, +progress || 0) * pace, half), out = { D };
     for (const n of names) {
-      const s = scalars[n], v = toward(s.start, s.limit, relief(D, eased[n]), s.rate ?? 1) * (mode[n] ?? 1);
+      const s = scalars[n], p = Math.max(0, +progress || 0) * pace;
+      const v = (s.ratio != null ? geometric(s.start, s.ratio, relief(p / (s.per ?? 1), eased[n])) : toward(s.start, s.limit, relief(D, eased[n]), s.rate ?? 1)) * (mode[n] ?? 1);
       out[n] = s.hard ? Math.min(s.hard[1], Math.max(s.hard[0], v)) : v;
     }
     return out;
@@ -100,21 +111,22 @@ export function gradient({ half = 1 } = {}, scalars = {}) {
   function problems(steps = [0, 1, 2, 3, 4, 6, 8, 10], mods = {}) {
     const bad = [], rows = steps.map(p => at(p, mods)), eased = mods.relief ?? {}, mode = mods.mode ?? {};
     for (const n of names) {
-      const s = scalars[n], dir = Math.sign(s.limit - s.start), v = rows.map(r => r[n]);
+      const s = scalars[n], geo = s.ratio != null, dir = geo ? Math.sign((s.ratio - 1) * s.start) : Math.sign(s.limit - s.start), v = rows.map(r => r[n]);
+      if (geo && !s.hard) bad.push(`${n}: a geometric scalar needs a hard bound`);
       // The value before the promise bounds it: a promise that has to step in is itself a finding.
       const m = mode[n] ?? 1, pace = mods.pace ?? 1;
-      const rawAt = (p, e) => toward(s.start, s.limit, relief(grade(Math.max(0, p) * pace, half), e), s.rate ?? 1) * m;
+      const rawAt = (p, e) => (geo ? geometric(s.start, s.ratio, relief(Math.max(0, p) * pace / (s.per ?? 1), e)) : toward(s.start, s.limit, relief(grade(Math.max(0, p) * pace, half), e), s.rate ?? 1)) * m;
       const raw = steps.map(p => rawAt(p, eased[n]));
       if (![...raw, ...v].every(Number.isFinite)) { bad.push(`${n}: is not a number at some step`); continue; }
       if (steps[0] === 0 && Math.abs(raw[0] - s.start * m) > 1e-9) bad.push(`${n}: does not start at its start`);
       if (s.hard) {
-        const i = raw.findIndex(x => x < s.hard[0] || x > s.hard[1]), end = s.limit * m;
+        const i = raw.findIndex(x => x < s.hard[0] || x > s.hard[1]), end = geo ? raw.at(-1) : s.limit * m;
         if (i >= 0) bad.push(`${n}: held by its promise from ${steps[i]} (${raw[i]} is outside ${s.hard[0]} to ${s.hard[1]})`);
         else if (end < s.hard[0] || end > s.hard[1]) bad.push(`${n}: will be held by its promise later (it heads for ${end}, outside ${s.hard[0]} to ${s.hard[1]})`);
       }
       for (let i = 1; i < v.length; i++) if ((v[i] - v[i - 1]) * dir < 0) bad.push(`${n}: easier at ${steps[i]} than at ${steps[i - 1]}`);
       if (raw.every(x => x === raw[0])) bad.push(`${n}: never moves`);
-      else if (v.length >= 3) {
+      else if (v.length >= 3 && !geo) {
         // The shape is read without an upgrade's `minus`, which only holds the first steps flat and shifts the rest.
         const bare = steps.map(p => rawAt(p, { over: eased[n]?.over })), slope = i => Math.abs(bare[i + 1] - bare[i]) / (steps[i + 1] - steps[i]);
         if (slope(0) < slope(v.length - 2)) bad.push(`${n}: hardens less at the start than at the end`);
