@@ -121,6 +121,7 @@ const opts = settings('kitchen', { look: { values: LOOK_ORDER, def: 'diner', key
 // How fast things fall. Calm is the speed before 2026-11-28. Lively grows with the story on an ordinary day and is half as fast again in a Rush.
 // Difficulty: one gradient (sim.js gradeOf). Rank and days move along it; the Pace setting and a Rush multiply rates.
 // The pace is fixed when a day or a Rush begins (paceId): changing it in the pause card applies from the next one.
+const mitts = band => (rush?.G.mitts ? sim.widen(band, sh.RELIEF.mitts) : band);   // oven mitts: wider fry and dial windows in a Rush
 let paceId = null, rushMul = null;   // rushMul: this Rush's multipliers, fixed when the shift starts
 const paceNow = () => paceId ?? opts.get('pace'), pace = () => sim.paceOf(paceNow()), paceIn = () => (rush && rushMul) || pace().day, gradeNow = (extra = 0) => sim.gradeOf(save, paceNow(), extra);
 rec.notice($('menu').firstElementChild);
@@ -491,7 +492,7 @@ function startFry() {
   phase = 'fry'; art.view('fry');
   const items = cookItems(PAN.x, TOP + 0.07, PAN.z, art.panR * 2, 'fry');
   for (const m of items) m.traverse(o => { if (o.isMesh) o.material = [].concat(o.material).map(x => x.clone()).at(0); });
-  cook = { kind: 'fry', items, d: 0, held: false, band: sim.fryBand(save.built.stove, gradeNow()), rate: sim.fryRate(gradeNow(), paceIn().cook), t: 0, tick: 0, flips: 0 };
+  cook = { kind: 'fry', items, d: 0, held: false, band: mitts(sim.fryBand(save.built.stove, gradeNow())), rate: sim.fryRate(gradeNow(), paceIn().cook), t: 0, tick: 0, flips: 0 };
   banner(t('fry'), t('frySub')); gauge('fry');
   if ((g.tut >= 0 && !save.tutorial) || (g.rush && (rushSave.plays ?? 0) < 2)) coach(t('frySub'), g.rush ? 5 : 0);
 }
@@ -576,7 +577,7 @@ function letGo(late = false) {
 function startMicro() {
   phase = 'micro'; art.view('micro');
   const items = cookItems(1.02, TOP + 0.1, -0.05, 0.2, 'micro');
-  cook = { kind: 'micro', items, p: 0, dir: 1, band: sim.microBand(save.built.micro, gradeNow()), speed: sim.microSpeed(gradeNow(), paceIn().cook), tick: 0 };
+  cook = { kind: 'micro', items, p: 0, dir: 1, band: mitts(sim.microBand(save.built.micro, gradeNow())), speed: sim.microSpeed(gradeNow(), paceIn().cook), tick: 0 };
   art.microLight.intensity = 2.2; art.microGlass.material.opacity = 0.35;
   banner(t('micro'), t('microSub')); gauge('micro');
   if ((g.tut >= 0 && !save.tutorial) || (g.rush && (rushSave.plays ?? 0) < 2)) coach(t('microSub'), g.rush ? 5 : 0);

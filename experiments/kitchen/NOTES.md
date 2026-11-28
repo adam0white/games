@@ -936,3 +936,39 @@ Not changed here: lines per pace.
 
 **Unchecked.** No person has played a scaled Rush. Lunch rush lines were measured, the other nights' rules ride on
 the same tables. The compact tickets were checked in one look at 320 by 568.
+
+### Relief gear: upgrades that subtract from the gradient (2026-11-28)
+
+The owner: at higher levels, unlock upgrades that divide or subtract a scalar to ease players.
+
+**Pass line, written before the change.** Two pieces of Rush gear open at ranks 5 and 6. Each moves one group of
+scalars back by a fixed 2.4 of hardness, which is one and a half ranks: the ceiling fan the fall speed, the oven
+mitts the fry and dial windows. With a piece owned the scalar is exactly what a save one and a half ranks earlier
+has, never easier, and it still hardens with every rank and day after. Neither piece costs time: the fan does not
+slow the forks, the mitts do not slow the pan. Scripted cooks see the fan (their catch is the real one) and it must
+not lower their takings by more than 3%; they do not see the mitts (cook quality is a fixed skill), so the mitts are
+arithmetic only. The `kitchen-save` shape does not change; both pieces live in `kitchen-gear`.
+
+**What happened to that pass line.** Two designs failed before the third held, and both failures are findings.
+
+1. *Subtract 2.4 from hardness.* It does what the line says, and it is worth nothing where it opens: the curve is
+   a logarithm, so one and a half ranks back from rank 8 is a 3% slower fall. Subtracting from the input fades
+   exactly where relief is wanted.
+2. *Divide the fall speed by 1.12.* Scripted cooks then earned 8 to 20% less at ranks 8 and 10. A slower fall is a
+   longer wait for each ingredient, so fall speed is throughput as well as difficulty. This also explains why the
+   star lines rose when the Rush multiplier grew.
+3. *Shipped.* The **ceiling fan** (rank 5, 450 coins) divides the share of unwanted food on the forks by 1.5 (rank
+   10: 40% to 27%). It costs no time. The **oven mitts** (rank 6, 600 coins) make the fry and dial windows a fifth
+   wider about their middle; the pan and dial run no slower. Both scalars keep climbing with hardness underneath.
+
+**Measured** (80 shifts a cell, Lively, ranks 5, 8, 10, Rush hour and Lunch rush, three cooks): the fan is worth
++0.3 to +12% of takings, most to a new cook, with one cell at -2.1% (rank 8, sharp cook, Rush hour); 18 cells
+average about +3%. All eight pieces together are worth 17 to 24% at ranks 6 to 10 (13 to 20% without the two new
+ones). The check on gear at rank 4 now counts only gear a rank 4 save can own.
+
+**Unchecked.** The mitts through the page: no walk has fried or used the dial in a Rush with mitts owned and read the
+window. Scripted cooks do not see the mitts at all. Nobody has bought either piece through the page except in the
+shop walk below. Prices are a guess against rank 5 and 6 takings (about 600 to 1500 a shift).
+
+Shop, through the page: at rank 6 both cards show in English and Turkish at 390 and 320 wide with no clipped text, and buying the fan took 450 coins and wrote it to `kitchen-gear`.
+
