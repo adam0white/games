@@ -28,7 +28,9 @@ export function writePing(nonce, lastTick) { const w = new Writer(8); return w.u
 export function readWelcome(r) {
   const m = { proto: r.u8(), id: r.u8(), colony: r.u8(), nameA: r.u8(), nameB: r.u8(), tick: r.u32(), token: r.u32().toString(16).padStart(8, '0') + r.u32().toString(16).padStart(8, '0'), room: '' };
   for (let n = r.u8(); n > 0; n--) m.room += String.fromCharCode(r.u8());
-  if (r.n < r.v.byteLength) m.mode = r.u8();
+  if (r.n < r.v.byteLength) {
+    const flags = r.u8(); m.mode = flags & 127; m.inBreak = !!(flags & 128);
+  }
   return m;
 }
 
@@ -38,7 +40,7 @@ export function readWelcome(r) {
 export function readSnap(r, ants, food, POS_Q, OWN_Q) {
   const s = { tick: r.u32(), ackSeq: r.u16(), applied: r.u16(), x: r.u16() / OWN_Q, y: r.u16() / OWN_Q, heading: r.u8(), hp: r.u8(), stamina: r.u8() / 2 };
   const f = r.u8();
-  s.alive = !!(f & 1); s.carry = f >> 1 & 3; s.tier = f >> 3 & 3; s.prot = !!(f & 32);
+  s.alive = !!(f & 1); s.carry = f >> 1 & 3; s.tier = f >> 3 & 3; s.prot = !!(f & 32); s.frozen = !!(f & 64);
   s.score = r.u16(); s.respawn = r.u8();
   for (let n = r.u8(); n > 0; n--) ants.delete(r.u8());
   for (let n = r.u8(); n > 0; n--) {
@@ -57,13 +59,25 @@ export function readSnap(r, ants, food, POS_Q, OWN_Q) {
   for (let n = r.u16(); n > 0; n--) { const id = r.u16(); food.set(id, { x: r.u16() / POS_Q, y: r.u16() / POS_Q, kind: r.u8() }); }
   for (let n = r.u16(); n > 0; n--) food.delete(r.u16());
   if (r.n < r.v.byteLength) { s.mode = r.u8(); s.mass = r.u16()/4; s.rank = r.u8(); s.bestRank = r.u8(); if(s.mode===2) { s.goal=r.u8(); s.goalProgress=r.u16(); s.boostLeft=r.u8(); s.shieldLeft=r.u8(); s.participation=r.u8(); } }
+  if (s.mode) s.phaseEnd = s.tick + r.u16();
   return s;
 }
 export function readScores(r) {
   const s = { colony: [r.u16(), r.u16(), r.u16(), r.u16()], left: 0, inBreak: false, people: 0, ants: 0, top: [], rank: 0 };
-  const t = r.u16(); s.left = t & 0x7fff; s.inBreak = !!(t & 0x8000); s.people = r.u8(); s.ants = r.u8();
+  const t = r.u16(); s.left = t & 0x7fff; s.inBreak = !!(t & 0x8000); s.people = r.u8(); s.ants = r.u8(); s.bots = r.u8();
   for (let n = r.u8(); n > 0; n--) { const nameA = r.u8(), nameB = r.u8(), f = r.u8(); s.top.push({ nameA, nameB, colony: f & 3, bot: !!(f & 4), you: !!(f & 8), score: r.u16() }); }
   s.rank = r.u8();
-  if (r.n < r.v.byteLength) { s.mode = r.u8(); s.feature = { x: r.u16(), y: r.u16(), kind: r.u8() }; s.bestRank = r.u8(); s.delivered = r.u16(); s.kills = r.u16(); s.deaths = r.u16(); if(s.mode===2) s.awards=[{nameA:r.u8(),nameB:r.u8(),count:r.u8()},{nameA:r.u8(),nameB:r.u8(),count:r.u8()}]; }
+  if (r.n < r.v.byteLength) { s.mode = r.u8(); s.feature = { x: r.u16(), y: r.u16(), kind: r.u8() }; s.bestRank = r.u8(); s.delivered = r.u16(); s.kills = r.u16(); s.deaths = r.u16();
+    if (s.mode === 2) {
+      s.awards = [];
+      for (let i = 0; i < 2; i++) {
+        const name = r.u8();
+        s.awards.push({ nameA: name & 127, nameB: r.u8(), count: r.u8(), you: !!(name & 128) });
+      }
+    } else if (s.inBreak && r.n < r.v.byteLength) {
+      const nameA = r.u8(), nameB = r.u8(), flags = r.u8();
+      s.winner = { nameA, nameB, bot: !!(flags & 4), you: !!(flags & 8), score: r.u16() };
+    }
+  }
   return s;
 }

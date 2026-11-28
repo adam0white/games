@@ -102,8 +102,8 @@ function connect() {
     if (s !== ws) return;
     ws = null; playing = false;
     if (e.code === UPDATE_CODE) return updated();
-    // 4003: idle too long. Anything else is the network or a new version of the server: come back by itself.
-    if (e.code !== 4003 && me && retries < 4) { say(t('reconnecting'), 60000); setTimeout(connect, 400 * 2 ** retries++); return; }
+    // A replacement socket, idle eviction, or repeated lag ends automatic retries.
+    if (![4001, 4003, C.REPEATED_LAG_CODE].includes(e.code) && me && retries < 4) { say(t('reconnecting'), 60000); setTimeout(connect, 400 * 2 ** retries++); return; }
     record.end(e.code === 4003 ? 'idle' : 'lost-connection');
     me = null; session = null; $('hud').hidden = true; $('card').hidden = false; $('play').disabled = false;
     if (e.code === 4003) setStatus('away'); else if (e.code === 1006 || !e.code) setStatus('unreachable'); else setStatus('disconnected', { code: e.code });
@@ -136,9 +136,16 @@ function receive(r) {
       if (avoided++ < 2) { avoid = hello.room; session = null; connect(); } else updated();
       return;
     }
-    me = hello; session = { room: me.room, token: me.token }; avoided = 0;
+    if (hello.token !== me?.token) peakRank = 0;
+    me = hello; session = { room: me.room, token: me.token }; avoided = 0; lastTick = 0; pingAt.clear();
     pred = new Predictor(mode.name); ants = new Map(); food = new Map(); offset = null; acc = 0; retries = 0; playing = true; snap = null; joined = true;
-    record.joined(); $('card').hidden = true; $('hud').hidden = false; say(feast ? t('feastWelcome') : t('welcome', { name: nameOf(me.nameA, me.nameB), colony: colonyOf(me.colony) }), 3500);
+    record.joined(); // finish any old record while its scoreboard counts are available
+    scores = null; lastLeft = -1; lastFeature = null; respawnAs = null; fx.length = 0; hillPulse = -1e9;
+    rtt = 0; kbps = 0; bytesIn = 0; hudBottom = 0; selfTop = 1e9;
+    for (const id of ['summary', 'clock', 'top', 'goal', 'rank', 'net', 'colonies']) $(id).replaceChildren();
+    $('summary').hidden = true; $('goal').hidden = true; $('self').hidden = true;
+    $('clock').classList.remove('tick', 'final'); document.body.classList.remove('frenzy');
+    $('card').hidden = true; $('hud').hidden = false; say(feast ? t('feastWelcome') : t('welcome', { name: nameOf(me.nameA, me.nameB), colony: colonyOf(me.colony) }), 3500);
   } else if (type === P.SNAP && pred) {
     const s = P.readSnap(r, ants, food, C.POS_Q, C.OWN_Q), now = performance.now();
     if (snap && s.alive && snap.alive) {
@@ -153,8 +160,9 @@ function receive(r) {
     // A promotion is announced once per climb: shrinking back under a threshold and growing over it again is not news.
     if (feast && snap && s.rank > peakRank && s.alive) { say(t(s.rank === 5 ? 'promotedQueen' : 'promoted', { rank: rankName(s.rank) }), 3000, 'good'); effect('ring', { r1: 190, color: '#a6e38b', dur: 1000, width: 7 }); effect('ring', { r1: 120, color: '#fff', dur: 700, width: 3 }); }
     if (feast && s.alive) peakRank = Math.max(peakRank, s.rank ?? 0);
-    record.snap(s, snap); pred.onSnap(s); snap = s; lastTick = s.tick;
-    if (joined) { prevX = pred.me.x; prevY = pred.me.y; joined = false; } // first snapshot: no blend from a stale position
+    record.snap(s, snap); const restart = pred.onSnap(s); snap = s; lastTick = s.tick;
+    if (joined) $('self').hidden = false;
+    if (joined || s.frozen || restart) { prevX = pred.me.x; prevY = pred.me.y; joined = false; } // A new spawn has no previous position to blend from.
     // Where server time is, in this page's clock. The fastest arrivals are the truest, so lean toward them.
     const est = s.tick * TICK_MS - now;
     offset = offset === null ? est : est > offset ? est : offset * 0.98 + est * 0.02;
@@ -162,7 +170,7 @@ function receive(r) {
       if (a.fresh) { a.buf = []; a.fresh = false; }
       a.buf.push(s.tick, a.x, a.y, a.heading); if (a.buf.length > 16) a.buf.splice(0, 4);
     }
-  } else if (type === P.SCORES) { scores = P.readScores(r); hud(); }
+  } else if (type === P.SCORES) { scores = P.readScores(r); me.inBreak = scores.inBreak; hud(); }
   else if (type === P.EVENT) {
     const kind = r.u8(), a = r.u8(), b = r.u8(), c = r.u8();
     if (kind === 1) { say(t(feast ? 'youAte' : 'youBit', { name: nameOf(a, b) }), 2000, 'good'); effect('burst', { color: feast ? '#78e9ed' : '#fff', dur: 550 }); effect('ring', { r1: 70, color: feast ? '#78e9ed' : '#fff', dur: 450 }); record.kill(); }
@@ -174,8 +182,8 @@ function receive(r) {
       say(t(feast ? 'eatenBy' : 'bittenBy', { name: nameOf(a, b) }), 3000);
       record.death();
     }
-    else if (kind === 2) { if (feast || rush) say(''); else say(t('roundWin', { colony: colonyOf(a) }), 8000); record.end('round', feast ? a === me?.id ? 1 : 0 : a === me?.colony ? 1 : 0); }
-    else if (kind === 3) { say(t('newRound'), 2500, 'event'); peakRank = 0; record.round(); }
+    else if (kind === 2) { me.inBreak = true; if (feast || rush) say(''); else say(t('roundWin', { colony: colonyOf(a) }), 8000); record.end('round', feast ? a === me?.id ? 1 : 0 : a === me?.colony ? 1 : 0); }
+    else if (kind === 3) { me.inBreak = false; say(t('newRound'), 2500, 'event'); peakRank = 0; record.round(); }
   } else if (type === P.PONG) { const n = r.u16(), at = pingAt.get(n); if (at) { rtt = rtt ? rtt * 0.7 + (performance.now() - at) * 0.3 : performance.now() - at; pingAt.delete(n); record.rtt(performance.now() - at); } }
 }
 
@@ -209,21 +217,21 @@ function hud() {
   // The break is the results screen: who won, the player's own numbers, and (Rush) the two awards.
   $('summary').className = 'results';
   if (s.inBreak && feast) {
-    const w = s.top[0], win = w ? (w.you ? t('biggestYou', { score: w.score }) : t('biggest', { name: w.bot ? t('topBot', { name: nameOf(w.nameA, w.nameB) }) : nameOf(w.nameA, w.nameB), score: w.score })) : t('roundOver');
+    const w = s.winner, win = w ? (w.you ? t('biggestYou', { score: w.score }) : t('biggest', { name: w.bot ? t('topBot', { name: nameOf(w.nameA, w.nameB) }) : nameOf(w.nameA, w.nameB), score: w.score })) : t('roundOver');
     $('summary').textContent = `${win}\n${t('bestRank', { rank: rankName(s.bestRank ?? snap?.bestRank ?? 0) })}\n${plural(s.kills ?? 0, 'ateOne', 'ateOther')} · ${plural(s.deaths ?? 0, 'eatenOne', 'eatenOther')}`;
   }
   if (s.inBreak && rush) {
     const awards = s.awards ?? [], order = s.colony.map((v, i) => [v, i]).sort((p, q) => q[0] - p[0]);
-    const you = a => me && a.nameA === me.nameA && a.nameB === me.nameB ? t('you') : nameOf(a.nameA, a.nameB);
+    const you = a => a.you ? t('you') : nameOf(a.nameA, a.nameB);
     const award = (label, a) => a ? '\n' + (a.count ? t('award', { label: t(label), who: you(a), n: a.count }) : t('awardNobody', { label: t(label) })) : '';
     $('summary').textContent = t('rushWin', { colony: colonyOf(order[0][1]), a: order[0][0], b: order[1][0] }) + (me && order[0][1] === me.colony ? ' · ' + t('yourColony') : '') +
       '\n' + t('rushYou', { delivered: s.delivered ?? 0, kills: s.kills ?? 0, deaths: s.deaths ?? 0 }) + award('awardDeliveries', awards[0]) + award('awardBiter', awards[1]);
   }
-  $('net').textContent = t(s.people === 1 ? 'netOne' : 'netOther', { n: s.people, bots: s.ants - s.people, ms: Math.round(rtt), kbps: number(kbps, 1) }) + (agent ? ' · agent' : '');
+  $('net').textContent = t(s.people === 1 ? 'netOne' : 'netOther', { n: s.people, bots: s.bots, ms: Math.round(rtt), kbps: number(kbps, 1) }) + (agent ? ' · agent' : '');
 }
 setInterval(() => {
   kbps = bytesIn / 2000; bytesIn = 0;
-  if (ws?.readyState === 1 && pred) { nonce = nonce + 1 & 0xffff; pingAt.set(nonce, performance.now()); ws.send(P.writePing(nonce, lastTick)); if (pingAt.size > 8) pingAt.clear(); }
+  if (ws?.readyState === 1 && playing) { nonce = nonce + 1 & 0xffff; pingAt.set(nonce, performance.now()); ws.send(P.writePing(nonce, lastTick)); if (pingAt.size > 8) pingAt.clear(); }
 }, 2000);
 
 // Input. Touch: a stick that starts wherever the finger lands. Mouse: the ant walks toward the pointer.
@@ -251,7 +259,15 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 const sprint = $('sprint');
 sprint.addEventListener('pointerdown', e => { input.sprint = true; sprint.classList.add('on'); sprint.setPointerCapture(e.pointerId); });
 for (const t of ['pointerup', 'pointercancel']) sprint.addEventListener(t, () => { input.sprint = false; sprint.classList.remove('on'); });
-addEventListener('blur', () => { input.keys.clear(); input.sprint = false; input.move = false; input.stick = null; });
+function releaseInput() {
+  input.keys.clear(); input.sprint = false; input.move = false; input.pointer = false; input.stick = null;
+  sprint.classList.remove('on');
+  if (playing && ws?.readyState === 1) {
+    const out = pred.input(input.angle, false, false);
+    if (out) ws.send(out);
+  }
+}
+addEventListener('blur', releaseInput);
 $('play').addEventListener('click', () => { record.armed = record.noticed(); connect(); });
 
 // A first-time player who does not touch for 3 s in play sees a see-through stick with a finger using it. The shared kit
@@ -296,13 +312,17 @@ const record = {
     return n.height > 0 && n.top >= Math.max(0, c.top) && n.bottom <= Math.min(innerHeight, c.bottom);
   },
   begin(fresh) {
-    if (!rec || !this.armed || !me || document.visibilityState === 'hidden') return;
+    if (!rec || !this.armed || !me || me.inBreak || document.visibilityState === 'hidden') return;
     this.run = { at: performance.now(), token: me.token, score: 0, food: 0, trips: 0, kills: 0, deaths: 0, tier: 0, rtts: [], reconnects: 0 };
     rec.start({ mode: mode.id, colony: me.colony, roundStart: fresh ? 1 : 0 });
   },
   joined() {
     // A resume (same token) carries on the open record and counts a reconnect; a new ant starts a new record.
-    if (this.run && this.run.token === me.token) { this.run.reconnects++; return; }
+    if (this.run && this.run.token === me.token) {
+      this.run.reconnects++;
+      if (me.inBreak) this.end('round');
+      return;
+    }
     if (this.run) this.end('lost-connection');
     this.begin(false);
   },
@@ -328,10 +348,10 @@ const record = {
 // A record ended as the page unloads (a closed tab, a navigation) did not arrive in a headless Chromium test; the
 // cause is not confirmed (the kit compresses before it sends). A phone that switches app hides the page but keeps it running, so the record is ended
 // there, when the send still completes; coming back to a game still in play starts a new record.
-addEventListener('pagehide', () => record.end('left'));
-addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') record.end('left');
-  else if (playing && me && !record.run && !scores?.inBreak) record.begin(false);
+addEventListener('pagehide', () => { releaseInput(); record.end('left'); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { releaseInput(); record.end('left'); }
+  else if (playing && me && !record.run) record.begin(false);
 });
 
 function ant(x, y, heading, color, size, carry, alpha) {

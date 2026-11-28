@@ -103,12 +103,24 @@ export default {
     // Coming back after a dropped connection: the same room, if it still remembers the token.
     // `avoid`: a page that met a room of another protocol (one from before rooms could refuse) asks not to be sent there again.
     const back = q.get('room') || '', avoid = /^[a-z]{2,5}-\d{1,3}$/.test(q.get('avoid') || '') ? q.get('avoid') : '';
-    if (resume && back !== avoid && /^[a-z]{2,5}-\d{1,3}$/.test(back)) { const r = await join(back, '&explicit=1'); if (r.status === 101) return r; }
-    const dir = env.DIRECTORY.getByName(directoryName(mode, hint)), tried = avoid ? [avoid] : [];
+    const tried = avoid ? [avoid] : [];
+    const tryJoin = async (name, extra) => {
+      try { return await join(name, extra); }
+      catch (error) { console.error(error); return null; }
+    };
+    if (resume && back !== avoid && /^[a-z]{2,5}-\d{1,3}$/.test(back)) {
+      const r = await tryJoin(back, '&explicit=1');
+      if (r?.status === 101) return r;
+      if (!r) tried.push(back);
+    }
+    const dir = env.DIRECTORY.getByName(directoryName(mode, hint));
     for (let i = 0; i < 3; i++) {
-      const name = await dir.assign(hint, cap - 2, tried, PROTO), r = await join(name);
+      const reservation = crypto.randomUUID();
+      const name = await dir.assign(hint, cap - 2, tried, PROTO, reservation);
+      const r = await tryJoin(name, '&reservation=' + reservation);
+      if (!r || r.status >= 400) ctx.waitUntil(dir.cancel(name, reservation).catch(error => console.error(error)));
       // 409: full. 421: the room runs another protocol (old code after a deploy); its players stay, new ones go elsewhere.
-      if (r.status !== 409 && r.status !== STALE_ROOM_STATUS) return r;
+      if (r && r.status !== 409 && r.status !== STALE_ROOM_STATUS) return r;
       tried.push(name);
     }
     refuse(env, ctx, hint, 'refusedBusy', mode);

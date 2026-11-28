@@ -6,7 +6,7 @@ import { getMode } from '../public/crumbwar/shared/modes.js';
 import * as C from '../public/crumbwar/shared/config.js';
 import * as P from '../public/crumbwar/shared/proto.js';
 import { byteOf } from '../public/crumbwar/shared/move.js';
-import { antsNear, foodNear } from './sim.mjs';
+import { antsNear, foodNear, rushAwards } from './sim.mjs';
 
 const out = new P.Writer(8192);
 // Quantize once per ant per tick, rather than again for each observer. A weak key cannot retain departed ants.
@@ -23,10 +23,10 @@ function encoded(w, a) {
 }
 export function newView() { return { ants: new Array(250).fill(null), known: [], changed: [], food: new Int32Array(C.MAX_FOOD).fill(-1), list: [], pass: 0 }; }
 
-export function welcome(a, tick, tokenHi, tokenLo, room, mode = 'classic') {
+export function welcome(a, tick, tokenHi, tokenLo, room, mode = 'classic', inBreak = false) {
   out.u8(P.WELCOME).u8(C.PROTO).u8(a.id).u8(a.colony).u8(a.nameA).u8(a.nameB).u32(tick).u32(tokenHi).u32(tokenLo).u8(room.length);
   for (let i = 0; i < room.length; i++) out.u8(room.charCodeAt(i));
-  if (mode !== 'classic') out.u8(getMode(mode).id);
+  if (mode !== 'classic' || inBreak) out.u8(getMode(mode).id | (inBreak ? 128 : 0));
   return out.done();
 }
 
@@ -34,7 +34,8 @@ export function snapshot(w, me, view, ackSeq) {
   const pass = ++view.pass, tick = w.tick;
   out.u8(P.SNAP).u32(tick).u16(ackSeq).u16(Math.min(65535, tick - me.inputTick));
   out.u16(Math.round(me.x * C.OWN_Q)).u16(Math.round(me.y * C.OWN_Q)).u8(byteOf(me.heading)).u8(Math.max(0, me.hp)).u8(Math.round(me.stamina * 2));
-  out.u8((me.alive ? 1 : 0) | me.carry << 1 | me.tier << 3 | (tick < me.protectUntil ? 32 : 0)).u16(Math.min(65535, me.score)).u8(me.alive ? 0 : Math.min(255, Math.max(0, me.respawnAt - tick)));
+  const frozen = w.rules.name !== 'classic' && w.breakUntil > 0;
+  out.u8((frozen ? 64 : 0) | (me.alive ? 1 : 0) | me.carry << 1 | me.tier << 3 | (tick < me.protectUntil ? 32 : 0)).u16(Math.min(65535, me.score)).u8(me.alive ? 0 : Math.min(255, Math.max(0, me.respawnAt - tick)));
   // Ants. First pass finds who is in the square; the count bytes are patched in afterwards.
   const changed = view.changed; changed.length = 0;
   antsNear(w, me.x, me.y, C.VIEW_LEAVE, o => {
@@ -101,6 +102,8 @@ export function snapshot(w, me, view, ackSeq) {
   out.v.setUint16(delAt, removed, true);
   if (w.rules.name !== 'classic') out.u8(w.rules.id).u16(Math.round(me.mass * 4)).u8(me.rank).u8(me.bestRank);
   if (w.rules.name === 'rush') out.u8(me.goal).u16(me.goalProgress).u8(Math.max(0,me.boostUntil-tick)).u8(Math.max(0,me.shieldUntil-tick)).u8(me.participation);
+  // Ticks until movement stops during play, or until the new spawn during a break.
+  if (w.rules.name !== 'classic') out.u16((w.breakUntil || w.roundEnd) - tick);
   return out.done();
 }
 
@@ -108,30 +111,32 @@ export function event(type, a, b, c) { return out.u8(P.EVENT).u8(type).u8(a).u8(
 export function pong(nonce) { return out.u8(P.PONG).u16(nonce).done(); }
 
 // One message a second. `top` is the five best ants in the room; each client gets its own "you" bit and rank.
-export function scores(w, ranked, me, people) {
+export function scores(w, ranked, me, people, bots = ranked.filter(a => a.bot).length) {
   const inBreak = w.breakUntil > 0, left = Math.max(0, ((inBreak ? w.breakUntil : w.roundEnd) - w.tick) / C.TICK_HZ | 0);
   out.u8(P.SCORES);
   for (const s of w.colonyScore) out.u16(Math.min(65535, s));
-  out.u16(left | (inBreak ? 0x8000 : 0)).u8(Math.min(255, people)).u8(Math.min(255, w.count));
+  out.u16(left | (inBreak ? 0x8000 : 0)).u8(Math.min(255, people)).u8(w.count).u8(bots);
   const n = Math.min(5, ranked.length);
   out.u8(n);
   for (let i = 0; i < n; i++) { const a = ranked[i]; out.u8(a.nameA).u8(a.nameB).u8(a.colony | (a.bot ? 4 : 0) | (a === me ? 8 : 0)).u16(Math.min(65535, a.score)); }
   out.u8(Math.min(255, ranked.indexOf(me) + 1));
   if (w.rules.name !== 'classic') out.u8(w.rules.id).u16(w.feature.x).u16(w.feature.y).u8(w.feature.kind).u8(me.bestRank).u16(w.rules.name === 'rush' ? me.roundDelivered : me.delivered).u16(me.kills).u16(me.deaths);
-  if(w.rules.name==='rush') {
-    let awards = awardsCache.get(w);
-    if (awards?.tick !== w.tick) {
-      let deliveries = null, kills = null;
-      for (const a of w.ants) if (a) {
-        if (!deliveries || a.deliveries > deliveries.deliveries) deliveries = a;
-        if (!kills || a.kills > kills.kills) kills = a;
+  if (w.rules.name === 'feast' && inBreak && w.feastWinner) {
+    const a = w.feastWinner;
+    out.u8(a.nameA).u8(a.nameB).u8((a.bot ? 4 : 0) | (a.entrant === me.entrant ? 8 : 0)).u16(a.score);
+  }
+  if (w.rules.name === 'rush') {
+    let awards = w.rushAwards;
+    if (!awards) {
+      let cached = awardsCache.get(w);
+      if (cached?.tick !== w.tick) {
+        cached = { tick: w.tick, awards: rushAwards(w) };
+        awardsCache.set(w, cached);
       }
-      awards = { tick: w.tick, deliveries: deliveries ?? me, kills: kills ?? me };
-      awardsCache.set(w, awards);
+      awards = cached.awards;
     }
-    // Each award: the holder's names and the count it was won with (0 means nobody earned it this round).
-    out.u8(awards.deliveries.nameA).u8(awards.deliveries.nameB).u8(Math.min(255, awards.deliveries.deliveries));
-    out.u8(awards.kills.nameA).u8(awards.kills.nameB).u8(Math.min(255, awards.kills.kills));
+    // The high bit marks the receiving player. Names alone can collide.
+    for (const a of awards) out.u8(a.nameA | (a.entrant === me.entrant ? 128 : 0)).u8(a.nameB).u8(Math.min(255, a.count));
   }
   return out.done();
 }

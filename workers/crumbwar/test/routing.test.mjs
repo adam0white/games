@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 
 // No server runs. Cloudflare's DurableObject base is replaced; routing and room code are real.
-test('mode routing, protocol guards, metrics isolation and same-round recovery', async () => {
+test('mode routing, protocol guards, metrics isolation and same-round recovery', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const root = new URL('../', import.meta.url).pathname;
   let source = fs.readFileSync(root + 'src/index.mjs', 'utf8');
   source = source.replace(/export \{ (Room|Directory) \} from '[^']+';\n/g, '').replace(/from '([^']+)';/g, (_, spec) => `from '${pathToFileURL(root + 'src/' + spec).href}';`);
@@ -70,9 +71,10 @@ test('mode routing, protocol guards, metrics isolation and same-round recovery',
   ghostRoom.clients.set(socket, { ant, token: 'resume-token' });
   ghostRoom.drop(socket);
   const ghost = ghostRoom.ghosts.get('resume-token');
-  assert.deepEqual([ghost.keep.mass, ghost.keep.rank, ghost.keep.bestRank], [40, 3, 4]);
-  assert.notEqual(ghost.keep.goal, ant.goal, 'ghost copies mutable progress');
+  assert.equal(ghost.ant, ant, 'the room keeps simulating its disconnected ant');
+  assert.deepEqual([ant.mass, ant.rank, ant.bestRank, ant.goal], [40, 3, 4, { kind: 'deliver', progress: 2 }]);
   ghostRoom.world.round++;
   const oldRound = await ghostRoom.fetch(new Request('https://room/?mode=feast&name=enam-0&explicit=1&resume=resume-token'));
   assert.equal(oldRound.status, 410, 'old round progress cannot resume into the new round');
+  assert.equal(ghostRoom.world, null, 'a paused room releases the prior round');
 });
