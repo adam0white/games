@@ -176,7 +176,7 @@ async function drawBattleTrail(page, { until }) {
 
 const splitlightLegacy = { 'night-splitlight:plate': '2', 'night-splitlight:sound': 'on' };
 
-// Pass the Flame (lab/flame-a and lab/flame-b): the saves both pages read, in the formats they already use.
+// Pass the Flame (flame-a and flame-b): the saves both pages read, in the formats they already use.
 const flameSeeds = { 'flame:name': 'Sam', 'flame:set:look': 'thermal', 'flame:set:drop': 'ends', 'flame:set:retryRule': 'once', 'flame:set:sound': 'on', 'flame:set:haptics': 'off' };
 const flameVerify = () => ({
   // Only flame-a fills its nickname field at load (flame-b reads flame:name at the handoff); the harness checks the key is kept either way.
@@ -301,7 +301,7 @@ export const labPages = {
       input: turnPrism, legacy: splitlightLegacy },
   },
   // Cinderhill's tournament toy (lab page, unlisted): a seeded save survives, Send wave walks ants out, pause stops the contest.
-  'lab/cinderhill-tournament': {
+  'cinderhill-tournament': {
     sound: '#sound', saveKey: 'cinderhill-tournament:save',
     seeds: { 'cinderhill-tournament:save': JSON.stringify({ v: 1, sound: true, foe: 'jarkeepers', played: 2, won: { jarkeepers: 1 } }), 'cinderhill-tournament:hint': '1' },
     state: () => { const s = window.tournamentState?.(); return s && { screen: s.screen, t: s.t, paused: s.paused }; },
@@ -319,7 +319,7 @@ export const labPages = {
       await until(page, () => { const m = window.tournamentState().me; return m.out + m.edge === 0; }, 'Hold calls them back', 4000);
     },
   },
-  'lab/cinderhill-battle': pageEntry('cinderhill-battle:save', { v: 1, foe: 'jarkeepers', played: 2, sound: true }, 'cinderhill-battle:hint', {
+  'cinderhill-battle': pageEntry('cinderhill-battle:save', { v: 1, foe: 'jarkeepers', played: 2, sound: true }, 'cinderhill-battle:hint', {
     sound: '#sound', menu: '#quit',
     state: () => { const s = window.battleState?.(); return s && { screen: s.screen, t: s.t, paused: s.paused }; },
     verify: () => {
@@ -343,7 +343,7 @@ export const labPages = {
   }),
   // Pass the Flame, two builds of one brief (lab pages, unlisted). Both read the shared settings slug `flame` (flame:set:*) and
   // the nickname flame:name; each records under its own lab slug. The page opens on the arrival; a touch on the river takes the flame.
-  'lab/flame-a': {
+  'flame-a': {
     sound: '[data-setting=sound] [data-value=off]', soundKey: 'flame:set:sound', soundOff: 'off',
     seeds: { ...flameSeeds, 'flame:set:difficulty': 'fierce', 'flame:set:milestone': 'off' },
     state: () => { const s = window.flameState?.(); return s && { screen: s.screen === 'leg' ? 'play' : s.screen === 'arrival' ? 'menu' : s.screen, paused: s.paused, t: window.flameSim().elapsed }; },
@@ -353,7 +353,7 @@ export const labPages = {
     pause: '#gear', resumeWith: async page => { await page.click('#closeSettings'); },
     touch: steerFlame('#river'),
   },
-  'lab/flame-b': {
+  'flame-b': {
     sound: '[data-setting=sound] [data-value=off]', soundKey: 'flame:set:sound', soundOff: 'off',
     seeds: { ...flameSeeds, 'flame:hint': '1', 'flame:played': '1' },
     state: () => { const s = window.flameState?.(); return s && { screen: s.screen === 'leg' ? (s.taking ? 'take' : 'play') : s.screen === 'arrive' ? 'menu' : s.screen, paused: s.paused, t: window.flameSim().t }; },

@@ -1,4 +1,4 @@
-import { words } from '../../kit/i18n.js';
+import { words } from '../kit/i18n.js';
 
 export const W = words({
   en: {

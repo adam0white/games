@@ -1,11 +1,11 @@
-// The one list of what the lab page (/lab/) and the experiments page (/experiments/) show. Small games have their
+// The one list of what the all-games page (/all/) and the experiments page (/experiments/) show. Small games have their
 // own list (experiments/small/catalog.js); the story games are listed on the Human Framework site.
 // One entry per game: [address, title, one line]. scripts/lab-catalog.test.mjs fails when a folder in experiments/
-// or experiments/lab/ is on neither list, so a new game cannot be left off the lab page.
+// is on neither list, so a new game cannot be left off. /all/ was /lab/ until 2026-11-28, and the trials were /lab/<name>/.
 // When a game is archived or folded, take its line out. When an experiment graduates to the small games, move it
 // to experiments/small/catalog.js.
 
-// The bigger games, linked straight from the lab page.
+// The bigger games, linked straight from /all/.
 export const MAIN = [
   ['/lantern/', 'Lantern', 'Carry the light down the river to dawn. Spark, Tide, Duet and Race modes.'],
   ['/ant-promotion/', 'Ant Promotion', 'Start as an ant, eat what is weaker than you, and pick what you become next.'],
@@ -33,15 +33,16 @@ export const EXPERIMENTS = [
   ['/duel/', 'Thumb Duel', 'Two players, one phone, nine kinds of quick duels. Or play the bot.'],
 ];
 
-// Trial pages for a bigger game (experiments/lab/<name>/, notes in experiments/lab/NOTES.md). Fourth item: the game it is for.
+// Trial pages for a bigger game (notes in experiments/all/NOTES.md). Fourth item: the game it is for.
 export const TRIALS = [
-  ['/lab/flame-a/', 'Pass the Flame A', 'A friend’s link hands you a flame. Carry it one leg down the river and pass it on.', 'Lantern'],
-  ['/lab/flame-b/', 'Pass the Flame B', 'The same relay, with the camera running back down the lights of everyone before you.', 'Lantern'],
-  ['/lab/cinderhill-battle/', 'Cinderhill battle', 'Two colonies meet head-on. Compare a held Alarm with a rally flag.', 'Cinderhill'],
-  ['/lab/cinderhill-tournament/', 'Cinderhill tournament', 'Pace your waves in a border ring against three neighbours. Ninety seconds.', 'Cinderhill'],
+  ['/flame-a/', 'Pass the Flame A', 'A friend’s link hands you a flame. Carry it one leg down the river and pass it on.', 'Lantern'],
+  ['/flame-b/', 'Pass the Flame B', 'The same relay, with the camera running back down the lights of everyone before you.', 'Lantern'],
+  ['/cinderhill-battle/', 'Cinderhill battle', 'Two colonies meet head-on. Compare a held Alarm with a rally flag.', 'Cinderhill'],
+  ['/cinderhill-tournament/', 'Cinderhill tournament', 'Pace your waves in a border ring against three neighbours. Ninety seconds.', 'Cinderhill'],
 ];
 
-// Other pages the lab page links to as one card each.
+// Other pages /all/ links to as one card each.
+export const ALL_HOME = '/all/';
 export const SMALL_HOME = '/small/';
 export const EXPERIMENTS_HOME = '/experiments/';
 export const STORY_HOME = 'https://human.adamwhite.work/games/';

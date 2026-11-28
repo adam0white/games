@@ -20,7 +20,7 @@ test('scanner probes get a 404 from the Worker and never reach the assets', asyn
   for (const path of unknownTop) assert.deepEqual(await call(path, top), { status: 404, passed: false }, path);
 });
 test('real paths still reach the assets', async () => {
-  for (const path of ['/rope/', '/rope', '/rope/release.json', '/lantern/?x=1', '/lab/', '/small/night-sand/words.js', '/kit/save.js', '/lefthand/engine/game-abcd.js', '/rope/a%20b.png', '/rope/bad%zz.js', '/.well-known/security.txt']) assert.equal((await call(path, top)).passed, true, path);
+  for (const path of ['/rope/', '/rope', '/rope/release.json', '/lantern/?x=1', '/all/', '/small/night-sand/words.js', '/kit/save.js', '/lefthand/engine/game-abcd.js', '/rope/a%20b.png', '/rope/bad%zz.js', '/.well-known/security.txt']) assert.equal((await call(path, top)).passed, true, path);
   // Without the list (Wrangler rollback) an unknown top-level path passes as before.
   assert.equal((await call('/protocol/', null)).passed, true);
   assert.equal((await call('/protocol/', top)).passed, false);

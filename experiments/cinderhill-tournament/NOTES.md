@@ -1,11 +1,11 @@
 # Border Tournament (Cinderhill lab toy)
 
-A lab toy for one Cinderhill rule (docs/design/colony/02-spec.md, section 6.7): two colonies settle a border by display, not by fighting. Served at `/lab/cinderhill-tournament/`.
+A lab toy for one Cinderhill rule (docs/design/colony/02-spec.md, section 6.7): two colonies settle a border by display, not by fighting. Served at `/cinderhill-tournament/`.
 
 ## Where it lives, and why
 
-- `experiments/lab/<name>/` is the repo's place for experiments that test one idea. It is served at `/lab/<name>/` and imports `../../kit/`.
-- It is unlisted: it is not in `kit/games.json`, not in the `LIST` in `experiments/lab/index.html`, and not in `labMoved`. `kit/check/phone.mjs` exempts `lab/` from the games.json rule.
+- This page was built under `experiments/lab/` and moved to `experiments/cinderhill-tournament/` on 2026-11-28, when the `/lab/` address was retired. It is served at `/cinderhill-tournament/` and imports `../kit/`.
+- It is unlisted: it is not in `kit/games.json`, not in the `LIST` in `experiments/lab/index.html` (true when written; it is listed on `/experiments/` since 2026-11-28), and not in `labMoved`. `kit/check/phone.mjs` exempts `lab/` from the games.json rule.
 - It is not in `experiments/cinderhill/`. That folder is the game itself, built in parallel by another agent. This toy keeps its own copy of the rules so it can be thrown away.
 - The phone check entry is in `kit/check/lab-pages.mjs`, like the other lab pages.
 
@@ -16,7 +16,7 @@ A lab toy for one Cinderhill rule (docs/design/colony/02-spec.md, section 6.7): 
 | `sim.js` | The rules. Pure, integer, seeded (mulberry32). `play(seed, pacerA, pacerB)` runs a whole contest. Every command is logged, so a contest replays from its log. |
 | `pacers.js` | Rule-based minds: `allIn`, `careful`, `patient`, `mirror`, `idle`. The three neighbours use them. |
 | `bots.mjs` | `node bots.mjs [seeds] [--mutate=fresh\|cap]`. Prints a win matrix and asserts the claims below; exits 1 on a failed claim. |
-| `sim.test.mjs` | `node --test experiments/lab/cinderhill-tournament/` (11 tests). |
+| `sim.test.mjs` | `node --test experiments/cinderhill-tournament/` (11 tests). |
 | `main.js`, `index.html`, `words.js` | The page: Canvas 2D, procedural side-on ants, English and Turkish. |
 
 ## Rules in numbers

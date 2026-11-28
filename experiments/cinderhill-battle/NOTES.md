@@ -1,10 +1,10 @@
 # Cinderhill battle toy
 
-Two colonies fight across open ash, a two-cell rock gap and a one-cell tunnel mouth at `/lab/cinderhill-battle/`. The [colony spec](../../../docs/design/colony/02-spec.md) sets the scent controls and terrain rules in §§6.4–6.5. The earlier [tournament toy](../cinderhill-tournament/NOTES.md) tested §6.7. The owner called it “just a difficult, precisely timed puzzle. Not much fun to it.” This round asks whether drawing a route and choosing where to fight makes a head-on colony battle fun on a phone.
+Two colonies fight across open ash, a two-cell rock gap and a one-cell tunnel mouth at `/cinderhill-battle/`. The [colony spec](../../docs/design/colony/02-spec.md) sets the scent controls and terrain rules in §§6.4–6.5. The earlier [tournament toy](../cinderhill-tournament/NOTES.md) tested §6.7. The owner called it “just a difficult, precisely timed puzzle. Not much fun to it.” This round asks whether drawing a route and choosing where to fight makes a head-on colony battle fun on a phone.
 
 ## Where it lives
 
-- Unlisted at `experiments/lab/cinderhill-battle/`. The rules and assets are local to this experiment. The page uses the experiment kit for words, sound, pause, saves, first-gesture help and recording.
+- Unlisted at `experiments/cinderhill-battle/`. The rules and assets are local to this experiment. The page uses the experiment kit for words, sound, pause, saves, first-gesture help and recording.
 - `sim.js` runs at 10 integer ticks per second. The seed varies the openings, ground texture and wounded-ant outcomes. The ordered command log includes both colonies. `replay(seed, log, ticks, options)` runs without a clock, browser or pacer. Custom armies and arena runs need the original options.
 - `pacers.js` holds the three rivals and two benchmark policies. `bots.mjs` prints win rates. `sim.test.mjs` tests the rules. The Canvas page is `index.html`, `main.js`, `field.js` and `words.js`.
 
@@ -27,7 +27,7 @@ Both variants use the same map generator, armies and victory rules. Set `?seed=4
 
 ## Bot results
 
-`node experiments/lab/cinderhill-battle/bots.mjs 24` runs 24 seeds in both orientations, 48 rounds per pairing. Percentages are rounded independently. The isolated arenas use the same movement, damage, recovery and scoring rules with chamber capture and breaks disabled so the front can be measured for the full three minutes.
+`node experiments/cinderhill-battle/bots.mjs 24` runs 24 seeds in both orientations, 48 rounds per pairing. Percentages are rounded independently. The isolated arenas use the same movement, damage, recovery and scoring rules with chamber capture and breaks disabled so the front can be measured for the full three minutes.
 
 | Pairing | A wins | A loses | Draws | Median seconds |
 | --- | ---: | ---: | ---: | ---: |
@@ -45,6 +45,6 @@ Thornbacks rush the open lane with 50 minors and 10 majors. Jar-keepers post 43 
 
 ## Checks and open questions
 
-- Run `node --test experiments/lab/cinderhill-battle/` and `npm test`. Nine rules tests and 79 repository tests passed. Removing the frontage cap in a temporary copy made both the pin-count and terrain-result assertions fail. A Node smoke check with stub DOM and Canvas exercised drag, both Alarm variants, Recall, pause and the end card.
-- The [phone check](../../kit/check/lab-pages.mjs) has a saved-state, drag, held Alarm, Recall, pause, and hint entry. This workstation denied localhost listen with `EPERM` and denied headless browser launch. Phone readability, sound, Turkish wording and whether a person finds the battle fun remain open.
+- Run `node --test experiments/cinderhill-battle/` and `npm test`. Nine rules tests and 79 repository tests passed. Removing the frontage cap in a temporary copy made both the pin-count and terrain-result assertions fail. A Node smoke check with stub DOM and Canvas exercised drag, both Alarm variants, Recall, pause and the end card.
+- The [phone check](../kit/check/lab-pages.mjs) has a saved-state, drag, held Alarm, Recall, pause, and hint entry. This workstation denied localhost listen with `EPERM` and denied headless browser launch. Phone readability, sound, Turkish wording and whether a person finds the battle fun remain open.
 - The page sends under `cinderhill-battle` through `kit/lab.js`. The separate Human Framework checkout's `apps/site/src/lab/games.ts` lacked that slug when checked. Live receipt needs the slug registered and deployed there.

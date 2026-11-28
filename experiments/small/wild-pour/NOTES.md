@@ -77,7 +77,7 @@ Screenshots: `/private/tmp/night-wild/{webkit,chromium}-{1-menu,2-pouring,3-end-
 3. Rules with more personality per level: a second glass to fill at the same time, a fizzy drink that foams up past the line if poured fast, honey that pours slowly.
 4. A daily pour: one seeded level a day, with the closest-to-the-line score shared.
 
-Proposed row for `experiments/lab/NOTES.md` (not added here; the lab owns that file):
+Proposed row for `experiments/all/NOTES.md` (not added here; the lab owns that file):
 
 | 2026-11-24 | `wild-pour` | A particle liquid you pour from a jug to a line in a glass; finger slide or the phone's own tilt | see this file | Keep testing; needs a person and a real phone for the tilt |
 

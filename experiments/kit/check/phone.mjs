@@ -1572,6 +1572,7 @@ for (const [slug, g] of Object.entries({ ...pages, ...labPages })) {
 }
 
 for (const [slug, run] of Object.entries(pageRuns)) GAMES[slug] = page => run(page, { base, until }); // pages that are not games: the small games' home
+GAMES.all = GAMES.experiments; // the all-games page (experiments/all/) is checked by the same run as the experiments page
 // The small games' home, beyond its run in pages.mjs (both run for 'small'): the moving previews paint and move, and
 // stay still under reduced motion.
 GAMES['small live'] = async page => {

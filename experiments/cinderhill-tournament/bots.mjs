@@ -1,4 +1,4 @@
-// Measured play: node experiments/lab/cinderhill-tournament/bots.mjs [seeds] [--mutate=fresh|cap]
+// Measured play: node experiments/cinderhill-tournament/bots.mjs [seeds] [--mutate=fresh|cap]
 // Pits rule-based pacers against each other over many seeds, each pairing on both sides of the ring, and prints
 // win rates. Asserts the toy's question: a careful pacer with 60 ants beats an all-in pacer with 120 a good share
 // of the time, while numbers still help between equal pacers. --mutate breaks one rule and must make a line fail:

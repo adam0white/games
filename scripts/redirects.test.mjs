@@ -27,7 +27,7 @@ test('play root opens shelf and game paths reach assets', async () => {
 test('old experiment links move permanently to the top level and keep the query', async () => {
   const cases = {
     '/proto/lantern/?x=1': '/lantern/?x=1', '/proto/lantern/': '/lantern/', '/proto/kit/save.js': '/kit/save.js',
-    '/proto/lab/thankful/?a=b&c=d': '/lab/thankful/?a=b&c=d', '/proto/': '/lab/', '/proto': '/lab/', '/proto?x=1': '/lab/?x=1',
+    '/proto/lab/thankful/?a=b&c=d': '/lab/thankful/?a=b&c=d', '/proto/': '/all/', '/proto': '/all/', '/proto?x=1': '/all/?x=1',
     '/proto//evil.example/x': '//evil.example/x',
   };
   for (const [from, to] of Object.entries(cases)) {
@@ -49,19 +49,23 @@ test('a lab page that left the lab sends its old address on, with the query, by 
     '/lab/night-sand/?lang=tr': '/small/night-sand/?lang=tr', '/lab/thankful/': '/small/thankful/', '/lab/pitch/?room=ABCD': '/small/pitch/?room=ABCD',
     '/lab/night-splitlight/?daily&day=2026-11-25': '/small/night-splitlight/?daily&day=2026-11-25', '/lab/night-podwire/?daily': '/small/night-podwire/?daily',
     '/lab/wild-pour/?from=small&lang=tr': '/small/wild-pour/?from=small&lang=tr', '/lab/night-sand/words.js': '/small/night-sand/', '/lab/ring': '/small/ring/',
+    // /lab/ retired (2026-11-28): the last four pages have their own addresses, a shared flame link keeps its query,
+    // and the old index and any unknown name go to the all-games page.
+    '/lab/flame-a/': '/flame-a/', '/lab/flame-b/?flame=1.abc&lang=tr': '/flame-b/?flame=1.abc&lang=tr', '/lab/cinderhill-battle/main.js': '/cinderhill-battle/', '/lab/cinderhill-tournament': '/cinderhill-tournament/',
+    '/lab/': '/all/', '/lab': '/all/', '/lab/?x=1': '/all/?x=1', '/lab/thankfully/': '/all/', '/lab/night-vine-x/a.js': '/all/', '/lab//evil.example/': '/all/',
   };
   for (const [from, to] of Object.entries(cases)) {
     const response = await get(`https://play.adamwhite.work${from}`);
     assert.equal(response.status, 302, from);
     assert.equal(response.headers.get('location'), `https://play.adamwhite.work${to}`, from);
   }
-  // Pages still in the lab, the lab index and look-alike names reach the assets.
-  for (const path of ['/lab/', '/lab', '/small/thankful/', '/lab/thankfully/', '/lab/night-vines/', '/lab/night-vine-x/a.js', '/labs/night-vine/', '/flock/lab/night-vine/']) assert.equal(await (await get(`https://play.adamwhite.work${path}`)).text(), 'asset', path);
-  // Every target is a plain path on this site, and no moved name is still a folder in the lab.
+  // Look-alike names outside /lab/ reach the assets.
+  for (const path of ['/all/', '/flame-a/', '/small/thankful/', '/labs/night-vine/', '/lab-x/', '/flock/lab/night-vine/']) assert.equal(await (await get(`https://play.adamwhite.work${path}`)).text(), 'asset', path);
+  // Every target is a plain path on this site, and nothing is a folder under experiments/lab any more.
   for (const [name, to] of Object.entries(labMoved)) {
     assert.match(to, /^(?:\/[a-z0-9-]+)+\/(?:\?[a-z0-9=&-]+)?$/, name);
-    assert.equal(existsSync(new URL(`../experiments/lab/${name}`, import.meta.url)), false, `${name} is in labMoved and still in experiments/lab`);
   }
+  assert.equal(existsSync(new URL('../experiments/lab', import.meta.url)), false, '/lab/ is retired: experiments/lab must not come back');
 });
 test('old service worker is a same-origin non-cacheable tombstone', async () => {
   const response = await get('https://rope.adamwhite.work/sw.js');

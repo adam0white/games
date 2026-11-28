@@ -2,7 +2,7 @@
 
 The owner chose this build on 2026-11-28. The lab keeps `flame-b` only as the comparison.
 
-Serve the repository’s `experiments/` directory as the static root and open `/lab/flame-a/`. Touch the river to take the flame, then slide to steer. On a keyboard, use Space to take it, the arrow keys to steer, and P to pause. A fresh flame starts at 76%. A linked flame starts at the level in its fragment. A leg lasts 60 simulation seconds, plus the initial transfer. Actual distance depends on the seed.
+Serve the repository’s `experiments/` directory as the static root and open `/flame-a/`. Touch the river to take the flame, then slide to steer. On a keyboard, use Space to take it, the arrow keys to steer, and P to pause. A fresh flame starts at 76%. A linked flame starts at the level in its fragment. A leg lasts 60 simulation seconds, plus the initial transfer. Actual distance depends on the seed.
 
 At the buoy the carrier can sign with a nickname or leave it blank. The result lists each retained name and distance, the current leg, and the total through all hands. Earlier carriers share a row with their combined distance. The native share sheet receives the pitch and URL. Clipboard and manual-copy fallbacks include both on separate lines. Opening the link starts the recipient at the sender’s outgoing light. Sharing the same result again keeps the next seed.
 
@@ -49,7 +49,7 @@ The river, boats, wakes, light, rain and sounds are generated. The approaching b
 
 ## Verification
 
-Run `node experiments/lab/flame-a/check.mjs`. Across seeds 0–199, the same ember-steering policy and four idle starting lights (1%, 18%, 76%, 100%) produced these results.
+Run `node experiments/flame-a/check.mjs`. Across seeds 0–199, the same ember-steering policy and four idle starting lights (1%, 18%, 76%, 100%) produced these results.
 
 | Difficulty | Fresh legs finished | Idle drop time across 800 runs |
 | --- | ---: | ---: |
