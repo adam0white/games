@@ -1209,7 +1209,7 @@ function rail() {
   const cols = Array.from({ length: Math.max(s.seats, ...s.line.map(e => seatOf(e) + 1)) }, (_, i) => s.line.find(e => seatOf(e) === i));
   $('rail').innerHTML = cols.map(e => {
     if (!e) return '<div class="chip gap"></div>';
-    const needN = Object.values(e.need).reduce((a, b) => a + b, 0), icons = Object.entries(e.need).flatMap(([id, n]) => Array.from({ length: n }, (_, i) => `<img alt="" class="${i < (e.got[id] ?? 0) ? 'got' : ''}" src="${art.thumb(itemModel(id))}">`)).join('');
+    const needN = Object.values(e.need).reduce((a, b) => a + b, 0), icons = Object.entries(e.need).flatMap(([id, n]) => Array.from({ length: n }, (_, i) => `<span class="${i < (e.got[id] ?? 0) ? 'got' : ''}"><img alt="" class="${i < (e.got[id] ?? 0) ? 'got' : ''}" src="${art.thumb(itemModel(id))}"></span>`)).join('');
     return `<div class="chip${e.ready ? ' ready' : ''}${e.kind === 'rich' ? ' rich' : ''}" data-n="${e.n}" style="--c:${SEAT_COLOR[seatOf(e)]}"><div class="top"><img alt="" src="${art.thumb(dishModel(e.recipe))}"><b>${e.kind === 'rich' ? '💎' : ''}${e.mood ? MOOD_ICON[e.mood] : ''}${e.frozen > 0 ? '🧊' : ''}${e.self ? '👨‍🍳' : ''}<i class="coin"></i>${e.price}</b></div><div class="need${needN > 4 ? ' lots' : needN > 3 ? ' many' : ''}">${icons}</div><div class="pat"><i></i></div></div>`;
   }).join('');
   railBars(); syncPeople();
