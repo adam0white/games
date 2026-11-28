@@ -132,7 +132,7 @@ let paceId = null, rushMul = null;   // rushMul: this Rush's multipliers, fixed 
 const paceNow = () => paceId ?? opts.get('pace'), pace = () => sim.paceOf(paceNow()), paceIn = () => (rush && rushMul) || pace().day, gradeNow = (extra = 0) => sim.gradeOf(save, paceNow(), extra);
 rec.notice($('menu').firstElementChild);
 rec.toggle($('paused').firstElementChild);
-rec.toggle($('menuSet'));   // the switch the notice names is also one tap away on the menu, behind the cog
+rec.toggle($('menuSetIn'));   // the switch the notice names is also one tap away on the menu, behind the cog
 
 // ---------- run state
 let screen = 'menu', paused = false, before = 'play', clock = 0, last = performance.now();
@@ -1734,7 +1734,12 @@ for (const id of ['look1', 'look2']) $(id).addEventListener('click', () => {
   art?.setLook(lookId); SFX.tap(); labels();
 });
 
-$('cog').addEventListener('click', () => { const on = $('menuSet').hidden; $('menuSet').hidden = !on; $('cog').setAttribute('aria-expanded', String(on)); SFX.tap(); if (on) { $('menuSet').scrollIntoView?.({ block: 'nearest' }); $('look1').focus({ preventScroll: true }); } });
+$('cog').addEventListener('click', () => {
+  const set = $('menuSet'), on = !set.classList.contains('open');
+  if (!on && set.contains(document.activeElement)) $('cog').focus({ preventScroll: true });   // focus must not be left inside a closed panel
+  set.classList.toggle('open', on); set.inert = !on; $('cog').setAttribute('aria-expanded', String(on)); SFX.tap();
+  if (on) setTimeout(() => { if (set.classList.contains('open')) set.scrollIntoView?.({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 280);
+});
 $('lang').addEventListener('click', () => { const from = W.lang(); W.setLang(from === 'en' ? 'tr' : 'en'); settingChanged('lang', from, W.lang()); W.apply(); labels(); menu(); SFX.tap(); });
 
 // ---------- the frame
@@ -1782,6 +1787,7 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 labels(); hud(); menu();
+document.documentElement.classList.add('ready');   // the menu card is filled: show it (style.css keeps it unseen until now)
 
 // First-time help (kit/hint.js): a see-through finger slides side to side under the tray.
 hint(canvas, {

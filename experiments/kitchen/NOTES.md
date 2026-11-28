@@ -1112,3 +1112,22 @@ one step; the open cog's glyph had low contrast; Turkish "Dükkânı aç" starte
 başlat"). The record switch is now also behind the cog, so it can be turned off before a first run. Not fixed: the
 rank is cut with an ellipsis when a long Turkish rank name meets a large balance at 320 wide; the star on the Rush
 button still reads as earned rather than needed.
+
+### Menu: a steady load and an animated cog (2026-11-28)
+
+The owner: the menu's buttons jump while the page loads, and the settings should animate open and closed.
+Measured first: the static card paints with a Play button only (376 px tall), then the script fills in the day, the
+Rush lane, the shift row and the Shop button and the card grows to 521 px. The card sits at the bottom of the
+screen, so every control moves up by 145 px. On a phone the gap between the two is the script's download.
+**Pass line, written before the change.**
+- From the first frame the card is visible until 3 s after load, no menu control changes position or size
+  (a frame-by-frame log of their boxes has one entry while visible).
+- The card fades in once the script has filled it. If the script fails, the card still appears after a few seconds.
+- Tapping the cog grows the settings over about a quarter second and the card moves with it, with intermediate
+  heights on the way; tapping again shrinks it. Closed settings cannot be focused. Reduced motion skips the animation.
+
+**Result.** The card stays unseen until the script has filled it, then fades in over 0.18 s; `walks/cog.mjs` logs the
+boxes of seven menu controls each frame and asserts one entry while the card is visible (main before this change
+logged two, 145 px apart). The settings open through a grid row that grows from 0 to its full height in about
+0.26 s where the browser can animate grid rows (it snaps on older ones) (heights logged per frame: 0, 37, 72, 103, 129, 150 ... 194 px), the cog turns a quarter turn, and closed
+settings are `inert`. Outside review: the unseen card now uses `visibility`, so it takes no taps or focus; the fallback moved to 12 s; focus returns to the cog on close. Not checked: a person on a slow phone connection; the 12 s fallback.

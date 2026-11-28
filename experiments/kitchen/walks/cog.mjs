@@ -38,13 +38,19 @@ assert.equal(m.shop.text, tr ? 'Dükkân' : 'Shop'); assert.ok(!/180/.test(m.lin
 for (const k of ['play', 'rush', 'shop']) assert.ok(m[k].bottom <= m.vh && m[k].left >= 0 && m[k].right <= m.vw, k + ' on screen with settings closed');
 res.closed = { play: m.play.bottom, rush: m.rush.bottom, shop: m.shop.bottom, vh: m.vh, notice: m.notice };
 // Open the cog.
-await page.tap('#cog'); await page.waitForTimeout(250); m = await q(); await shot('2-open');
+assert.equal(await page.evaluate(() => document.getElementById('menuSet').inert), true, 'closed settings cannot be focused');
+{ // The settings grow over several frames and the card moves with them.
+  await page.evaluate(() => { window.__h = []; const f = () => { window.__h.push([Math.round(document.getElementById('menuSet').getBoundingClientRect().height), Math.round(document.getElementById('play').getBoundingClientRect().top)]); if (window.__h.length < 40) requestAnimationFrame(f); }; requestAnimationFrame(f); });
+  await page.tap('#cog'); await page.waitForTimeout(800); const h = await page.evaluate(() => window.__h); const hs = [...new Set(h.map(x => x[0]))], end = hs.at(-1);
+  assert.ok(end > 80 && hs.filter(v => v > 0 && v < end).length >= 3, 'intermediate heights while opening: ' + hs); assert.ok(new Set(h.map(x => x[1])).size >= 4 || VH < 600, 'the card moves with it'); res.grow = hs.slice(0, 12);
+}
+m = await q(); await shot('2-open'); assert.equal(await page.evaluate(() => document.getElementById('menuSet').inert), false);
 assert.equal(m.set.shown, true); assert.equal(m.expanded, 'true'); assert.ok(m.cog.top >= 0 && m.cog.bottom <= m.vh, 'the cog stays on screen while settings are open: ' + m.cog.top); assert.ok(await page.evaluate(() => !!document.querySelector('#menuSet input[type=checkbox]')), 'the record switch is behind the cog'); assert.ok(m.look.shown && m.next.text.length > 5, 'next-style line shown');
 res.open = { next: m.next.text, setBottom: m.set.bottom };
 // Rank 0 cycles three styles and returns.
 const seen = []; for (let i = 0; i < 4; i++) { await page.tap('#look1'); await page.waitForTimeout(150); seen.push((await q()).lookKey); }
 assert.deepEqual(seen.slice(0, 3).sort(), ['diner', 'storybook', 'toon'].sort(), 'rank 0 has the three free styles: ' + seen); assert.equal(seen[3], seen[0]); res.rank0 = seen;
-await page.tap('#cog'); await page.waitForTimeout(150); assert.equal((await q()).set.shown, false, 'cog closes');
+await page.tap('#cog'); await page.waitForTimeout(450); assert.equal((await q()).set.shown, false, 'cog closes');
 // A locked shift explains itself on its own line, not in the top bar.
 await page.tap('#nights .pip[data-lock]'); await page.waitForTimeout(200); { const l = await page.evaluate(() => ({ lock: document.getElementById('lockLine').textContent, w: document.getElementById('lockLine').scrollWidth <= innerWidth, line: document.getElementById('menuLine').textContent })); assert.ok(l.lock.length > 8 && l.w, 'lock line'); assert.equal(l.line, (await q()).line.text); res.lock = l.lock; }
 // Shop title.
@@ -54,6 +60,9 @@ await menuAt(2); await page.tap('#cog'); const s2 = new Set(); for (let i = 0; i
 assert.deepEqual([...s2].sort(), ['comic', 'diner', 'diorama', 'storybook', 'toon'], 'rank 2: ' + [...s2]); res.rank2 = [...s2];
 await menuAt(0, { ls: { 'kitchen-look': 'balloon' } }); await page.tap('#cog'); await page.waitForTimeout(200); m = await q(); assert.equal(m.lookKey, 'balloon', 'a style already chosen is kept'); assert.ok(m.next.text.length > 12 && !/(Every|Bütün)/.test(m.next.text), 'rank 0 still names a next style: ' + m.next.text); { const k = new Set(); for (let i = 0; i < 5; i++) { await page.tap('#look1'); await page.waitForTimeout(120); k.add((await q()).lookKey); } assert.deepEqual([...k].sort(), ['balloon', 'diner', 'storybook', 'toon'], 'the kept style stays in the cycle: ' + [...k]); } res.kept = m.look.text;
 await menuAt(5); await page.tap('#cog'); await page.waitForTimeout(200); m = await q(); const s5 = new Set(); for (let i = 0; i < 10; i++) { await page.tap('#look1'); await page.waitForTimeout(120); s5.add((await q()).lookKey); } assert.equal(s5.size, 8); res.all = (await q()).next.text;
+// Loading: while the card can be seen, nothing on it moves or changes size.
+for (const tier of [1]) { await page.addInitScript(() => { window.__log = []; let last = ''; const f = () => { const card = document.querySelector('#menu .card'); if (card && +getComputedStyle(card).opacity > 0 && performance.now() < 3000) { const s = ['menuCoins', 'menuLine', 'cog', 'play', 'rush', 'nights', 'toShop'].map(i => { const r = document.getElementById(i).getBoundingClientRect(); return [r.top, r.left, r.width, r.height].map(Math.round).join(','); }).join(' ') + ' ' + Math.round(card.getBoundingClientRect().height); if (s !== last) { window.__log.push(Math.round(performance.now()) + 'ms ' + s); last = s; } } requestAnimationFrame(f); }; requestAnimationFrame(f); });
+  await menuAt(tier); await page.waitForTimeout(3000); const log = await page.evaluate(() => window.__log); assert.equal(log.length, 1, 'the visible menu never shifts while loading:\n' + log.join('\n')); res.load = log[0].split(' ')[0]; }
 // Before the tutorial there is no balance to show.
 await menuAt(0, { save: { tutorial: false, coins: 0 } }); m = await q(); assert.equal(m.pill.shown, false, 'no pill before the tutorial'); assert.ok(m.cog.shown);
 console.log(JSON.stringify(res, null, 1)); assert.deepEqual(errs, []); console.log('cog: ok');
