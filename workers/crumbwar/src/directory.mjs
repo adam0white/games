@@ -7,7 +7,7 @@
 // Worker's batched refusal counts. The object `dir:lt` holds load test totals only and never has rooms.
 import { DurableObject } from 'cloudflare:workers';
 import { assign, clearReservations } from './assign.mjs';
-import { HAUL_VERSION } from '../public/crumbwar/haul/wire.js';
+import { HAUL_VERSION, isHaulMode } from '../public/crumbwar/haul/wire.js';
 import { PROTO } from '../public/crumbwar/shared/config.js';
 import { fold, hourOf, isPeak, HOUR, KEEP_HOURS } from './metrics.mjs';
 
@@ -47,7 +47,7 @@ export class Directory extends DurableObject {
       // handed out again while the old code may still be running there.
       const r = this.rooms.get(name);
       if (r) clearReservations(r, now, reservation);
-      const currentProto = this.ctx.id?.name?.startsWith('dir:haul:') ? HAUL_VERSION : PROTO;
+      const currentProto = isHaulMode(this.ctx.id?.name?.split(':')[1]) ? HAUL_VERSION : PROTO;
       if (people <= 0 && !heldSeats && !r?.pending.length && joinable && (proto === undefined || proto === currentProto)) this.rooms.delete(name);
       else {
         const room = r ?? { pending: [] };

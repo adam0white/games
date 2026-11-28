@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mockRoom } from './helpers/room.mjs';
 import { HAUL_VERSION, unpackFrame } from '../public/crumbwar/haul/wire.js';
-import { GRAINS_PER_SUGAR, SPENDS } from '../public/crumbwar/haul/rules.js';
+import { SUGAR_BATCH, SPENDS } from '../public/crumbwar/haul/rules.js';
 import { HZ, ROUND_TICKS, createHaul, stepHaul, botOrders } from '../public/crumbwar/haul/sim.js';
+import { practiceOrders } from '../public/crumbwar/haul/practice.js';
 
 function table(t) {
   const host = mockRoom(t);
@@ -75,6 +76,41 @@ test('a paused Haul round retains the same seat and accepted job until resume ex
   const fresh = await enter(host);
   assert.notEqual(fresh.token, c.token);
   assert.deepEqual(frame(fresh).state.banks, [0, 0]);
+});
+
+test('a Practice room keeps its bot across admission, reconnect and rematch', async t => {
+  const host = table(t);
+  const joinPractice = (extra = '') => host.fetch(new Request(
+    'https://room/?name=enam-0&mode=haul-practice&v=' + HAUL_VERSION + extra));
+  assert.equal((await joinPractice()).status, 101);
+  const room = host.haul, [client] = room.clients.values();
+  assert.equal(room.stats().cap, 1);
+  assert.equal((await joinPractice()).status, 409);
+  assert.equal((await request(host)).status, 421);
+  host.webSocketClose(client.ws, 1006);
+  assert.equal((await joinPractice()).status, 409);
+  assert.equal((await joinPractice('&resume=' + client.token)).status, 101);
+  const [resumed] = room.clients.values();
+  assert.equal(resumed.seat, client.seat);
+  const expected = createHaul(room.state.seed, { layout: room.state.layout });
+  const decisions = [];
+  while (!expected.result) {
+    practiceOrders(expected, 1, e => decisions.push(e));
+    stepHaul(expected);
+  }
+  while (!room.state.result) room.tick();
+  const observed = resumed.ws.sent.filter(s => s.startsWith('['))
+    .flatMap(s => unpackFrame(JSON.parse(s)).events)
+    .filter(e => e.seat === 1 && (e.type === 'slider' || e.type === 'spend'));
+  assert.ok(decisions.some(e => e.type === 'slider') && decisions.some(e => e.type === 'spend'));
+  assert.deepEqual(observed, decisions);
+  assert.deepEqual(frame(resumed).state.banks, expected.banks);
+  assert.equal(frame(resumed).state.mode, 'practice');
+  vote(host, resumed, true);
+  assert.equal(frame(resumed).state.round, 2);
+  assert.equal(frame(resumed).state.mode, 'practice');
+  assert.deepEqual(frame(resumed).humans, [true, false]);
+  assert.equal((await joinPractice()).status, 409);
 });
 
 test('late arrival opens another table; a human can replace a stale connection during a contest', async t => {
@@ -236,7 +272,7 @@ test('the same seat retains its input rate bucket on both replacement and reserv
 test('a failed first send cannot deliver an eventless horn ahead of the bank to the surviving seat', async t => {
   const host = table(t), a = await enter(host), b = await enter(host), room = host.haul;
   room.state.tick = room.state.difficulty.roundTicks - 1;
-  room.state.dust[b.seat] = GRAINS_PER_SUGAR - 1;
+  room.state.dust[b.seat] = SUGAR_BATCH - 1;
   Object.assign(room.state.crews[b.seat][0], { job: 'sugar', phase: 'back', x: 1, y: 0 });
   const before = b.ws.sent.length;
   t.mock.method(console, 'error', () => {});
@@ -313,7 +349,7 @@ function finishRound(room, winner) {
   const s = room.state;
   s.tick = s.difficulty.roundTicks - 1;
   if (winner !== null) {
-    s.dust[winner] = GRAINS_PER_SUGAR - 1;
+    s.dust[winner] = SUGAR_BATCH - 1;
     Object.assign(s.crews[winner][0], { x: 2 * winner - 1, y: 0, job: 'sugar', phase: 'back' });
   }
   room.tick();

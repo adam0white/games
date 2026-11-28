@@ -1,6 +1,8 @@
+import { stepHaul } from "./sim.js";
+import { HAUL_VERSION } from "./wire.js";
 import { connectHaul } from "./transport.js";
 import { pullForce } from "./decision.js";
-import { ANTS, GRAINS_PER_SUGAR, SPENDS, HZ, CRACKER_VALUE, sugarValue, canSpend } from "./rules.js";
+import { ANTS, SPENDS, HZ, CRACKER_VALUE, sugarValue, canSpend } from "./rules.js";
 const $ = (id) => document.getElementById(id);
 const text = {
   en: {
@@ -14,22 +16,23 @@ const text = {
     waiting: "WAITING FOR RIVAL",
     shares: (sugar, pull) => `Sugar ${sugar} · Pull ${pull}`,
     rivalShare: pull => `Rival · Pull ${pull}`,
-    sugarEnd: "Sugar", pullEnd: "Pull",
-    rush: "Sprint", grip: "Brace", rushDetail: "Walk to rope", gripDetail: "Pull strength",
+    slide: "Slide right to send pullers.", atRope: n => `${n} on the rope`,
+    arrival: s => `Next ant at rope in ~${s}s`, enRoute: "Walking to the rope", tooLate: "Next ant after the horn",
+    bankFirst: "Cracker home before next ant",
+    rush: "Sprint", grip: "Brace", rushDetail: "Walk speed", gripDetail: "Pull strength",
     dropping: n => `${n} carrying sugar · switching drops the grain`,
     releasing: n => `${n} pulling · switching releases the rope`,
-    grains: "grains", opening: "Gathering sugar", countdown: "Rope opens in",
+    opening: "Gathering sugar", countdown: "Rope opens in",
     collecting: "Collecting sugar", pulling: "Pulling home", rivalPulling: "Rival pulling",
     title: "One cracker. Twenty ants.",
-    copy: `All 20 start on sugar. Slide ants onto the rope to pull the cracker home for ${CRACKER_VALUE}. Spend sugar to help them. Most food at the horn wins.`,
-    play: "Find a rival",
+    copy: `Each banked grain is 1 point. Slide ants from sugar to the rope. Bring the cracker home for ${CRACKER_VALUE} points. Most points at the horn wins.`,
+    play: "Find a rival", practice: "Practice", practiceMatch: "PRACTICE", changeRival: "Change rival",
     end: "THE PICNIC IS OVER",
     win: "You win.",
     lose: "Rival wins.",
     draw: "A tie.",
     rematch: "Rematch",
     again: "Waiting for rival…",
-    retry: "Reconnect",
     bot: "BOT",
     human: "RIVAL",
     notice:
@@ -61,22 +64,23 @@ const text = {
     waiting: "RAKİP BEKLENİYOR",
     shares: (sugar, pull) => `Şeker ${sugar} · Çekiş ${pull}`,
     rivalShare: pull => `Rakip · Çekiş ${pull}`,
-    sugarEnd: "Şeker", pullEnd: "Çekiş",
+    slide: "İpe göndermek için sağa kaydır.", atRope: n => `İpte ${n} karınca`,
+    arrival: s => `Sıradaki karınca ipe ~${s} sn içinde varır`, enRoute: "Karıncalar ipe gidiyor", tooLate: "Sıradaki karınca süreye yetişemez",
+    bankFirst: "Sıradaki karınca varmadan kraker yuvada",
     rush: "Koş", grip: "Asıl", rushDetail: "İpe gidiş hızı", gripDetail: "Çekiş gücü",
     dropping: n => `${n} karınca şeker taşıyor · görev değişince şeker düşer`,
     releasing: n => `${n} karınca çekiyor · görev değişince ipi bırakır`,
-    grains: "tane", opening: "Şeker toplanıyor", countdown: "Çekişe",
+    opening: "Şeker toplanıyor", countdown: "Çekişe",
     collecting: "Şeker toplanıyor", pulling: "Yuvana doğru", rivalPulling: "Rakip çekiyor",
     title: "Bir kraker. Yirmi karınca.",
-    copy: `Başta 20 karınca da şeker toplar. Kaydırarak ipe karınca gönder. Krakeri yuvaya çekmek ${CRACKER_VALUE} puan. Şeker harcayarak çekişi güçlendir. Süre dolunca en çok yiyeceği olan kazanır.`,
-    play: "Rakip bul",
+    copy: `Yuvadaki her şeker tanesi 1 puan. Kaydırarak ipe karınca gönder. Krakeri yuvaya çekmek ${CRACKER_VALUE} puan. Süre dolunca en çok puanı olan kazanır.`,
+    play: "Rakip bul", practice: "Alıştırma", practiceMatch: "ALIŞTIRMA", changeRival: "Rakibi değiştir",
     end: "PİKNİK BİTTİ",
     win: "Kazandın.",
     lose: "Rakip kazandı.",
     draw: "Berabere.",
     rematch: "Rövanş",
     again: "Rakip bekleniyor…",
-    retry: "Yeniden bağlan",
     bot: "BOT",
     human: "RAKİP",
     notice:
@@ -176,8 +180,9 @@ function translate() {
   $("rival-label").textContent = humans[1 - seat] ? w.human : w.bot;
   $("gear").setAttribute("aria-label", w.settingsLabel);
   $("gear").title = w.settingsLabel;
-  $("sugar-end").textContent = w.sugarEnd;
-  $("pull-end").textContent = w.pullEnd;
+  $("practice").textContent = w.practice;
+  $("change-rival").textContent = w.changeRival;
+  $("practice").hidden = status === "updated";
   $("welcome-title").textContent = w.title;
   $("welcome-copy").textContent = w.copy;
   $("play").innerHTML =
@@ -185,9 +190,7 @@ function translate() {
       ? w.loading
       : status === "updated"
         ? w.update
-        : status === "lost"
-          ? w.retry
-          : w.play) + " <span>→</span>";
+        : w.play) + " <span>→</span>";
   $("tile-own").textContent = w.your;
   $("tile-rival").textContent = w.rival;
   $("end-kicker").textContent = w.end;
@@ -225,7 +228,7 @@ setLinks();
 // Keep an unavailable recorder from blocking play. Both imports normally finish before Play.
 function enablePlay() {
   kitReady = true;
-  $("play").disabled = false;
+  $("play").disabled = $("practice").disabled = false;
   translate();
 }
 // The optional site kit can be slow or absent. A player can still start an unrecorded round.
@@ -282,20 +285,25 @@ function mountNotice(capture) {
   else if (!capture) host.append(p);
   captureAttached = capture;
 }
+function recordingMode() {
+  return state.mode === "practice"
+    ? { mode: "haul-practice", rivalMode: "practice", ratingEligible: false }
+    : { mode: "haul", rivalMode: "rival" };
+}
 function beginRecord(resume = false, rematch = false) {
   if (!armed || !admittedFrame || run || !state || state.result || document.hidden) return;
   if (!captureAttached) mountNotice(true);
   if (!record.on) return;
   gapTick = null;
   record.start({
-    mode: "haul",
+    ...recordingMode(), haulVersion: HAUL_VERSION,
     colony: seat,
     layout: state.layout,
     round: state.round,
     tick: state.tick,
     banks: [...state.banks],
     grips: [...state.grips],
-    pull: [...state.pull], dust: [...state.dust], effects: state.effects,
+    pull: [...state.pull], effects: state.effects,
     rivalHuman: Boolean(humans[1 - seat]),
     roundStart: state.tick < 10 ? 1 : 0,
     ...(setting?.snapshot() || { grooves: "on", cloth: "off" }),
@@ -318,7 +326,7 @@ function endRecord(outcome) {
   if (!run) return;
   run = false;
   record?.end(outcome, {
-    mode: "haul",
+    ...recordingMode(), haulVersion: HAUL_VERSION,
     score: state?.banks?.[seat] ?? 0,
     opponentScore: state?.banks?.[1 - seat] ?? 0,
   });
@@ -361,7 +369,7 @@ function onState(next, s, h, reassigned) {
     beginRecord(true);
   } else if (gapTick !== null) {
     record.event("resync", { from: gapTick, tick: next.tick, banks: next.banks, grips: next.grips,
-      pull: [...next.pull], dust: [...next.dust], effects: next.effects, rivalHuman: Boolean(humans[1 - seat]) });
+      pull: [...next.pull], effects: next.effects, rivalHuman: Boolean(humans[1 - seat]) });
     gapTick = null;
   } else if (run && rivalWasHuman !== humans[1 - seat]) {
     record.event("rival_change", { tick: next.tick, human: Boolean(humans[1 - seat]) });
@@ -459,7 +467,7 @@ function onStatus(s) {
   }
   update();
 }
-function start() {
+function start(mode) {
   if (!kitReady) return;
   if (status === "updated") {
     location.reload();
@@ -486,7 +494,7 @@ function start() {
   $("welcome").hidden = true;
   $("end").hidden = true;
   connection?.close();
-  connection = connectHaul({ onState, onStatus, onEvent });
+  connection = connectHaul({ mode, onState, onStatus, onEvent });
   status = "connecting";
   update();
 }
@@ -496,7 +504,8 @@ $("gear").onclick = () => {
   $("gear").setAttribute("aria-expanded", String(!panel.hidden));
   if (!panel.hidden) settingsDraw?.();
 };
-$("play").onclick = start;
+$("play").onclick = () => start("rival");
+$("practice").onclick = () => start("practice");
 // A thumb can generate many input events per frame. Keep its latest whole-ant
 // target, send at most four times a second, and include the final released value.
 const slider = $("allocation");
@@ -537,7 +546,7 @@ function sampleSlider() {
   stagedPull = Number(slider.value);
   showShare(stagedPull);
   const cost = switchCost(stagedPull);
-  if (cost) $("instruction").textContent = cost;
+  $("allocation-help").textContent = cost || (stagedPull ? t().enRoute : t().slide);
   const wait = lastSample + 250 - performance.now();
   if (wait <= 0) sendSample();
   else if (!sampleTimer) sampleTimer = setTimeout(sendSample, wait);
@@ -552,6 +561,8 @@ for (const effect of ["rush", "grip"]) {
 function updateRematch() {
   $("rematch").disabled = !admittedFrame || !state?.result || status !== "connected"
     || pendingRematch || performance.now() < rematchAfter;
+  $("change-rival").hidden = state?.mode !== "practice";
+  $("change-rival").disabled = $("rematch").disabled;
   const cloth = $("cloth-vote");
   cloth.hidden = !setting;
   cloth.disabled = !setting || $("rematch").disabled;
@@ -560,6 +571,19 @@ function updateRematch() {
     cloth.setAttribute("aria-pressed", String(resultCloth === "on"));
   }
 }
+$("change-rival").onclick = () => {
+  updateRematch();
+  if ($("change-rival").disabled || state?.mode !== "practice") return;
+  connection.close();
+  connection = null;
+  armed = admittedFrame = pendingRematch = false;
+  if (captureAttached) mountNotice(false);
+  state = null;
+  status = "ready";
+  $("end").hidden = true;
+  $("welcome").hidden = false;
+  translate();
+};
 $("cloth-vote").onclick = () => {
   updateRematch();
   if ($("cloth-vote").disabled) return;
@@ -591,10 +615,33 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) endRecord("left");
   // A visible tab starts again on its next live frame.
 });
+// Read the next arrival from the public frame, assuming both sliders stay put.
+// Replaying movement includes queued ants, a moving cracker and Sprint expiry.
+function allocationHelp(target) {
+  const w = t();
+  const cost = switchCost(target);
+  if (cost && target !== state.pull[seat]) return cost;
+  if (!target) return w.slide;
+  const team = state.crews[seat];
+  const inbound = [];
+  for (let i = 0; i < target; i++) if (team[i].phase !== "grip") inbound.push(i);
+  if (!inbound.length) return w.atRope(target);
+  const forecast = structuredClone(state);
+  forecast.pull[seat] = target;
+  forecast.assigned = forecast.crews.map(ants => ants.filter(a => a.job === "haul").length);
+  forecast.dust = [0, 0]; // The private deposit remainder does not affect movement.
+  while (forecast.tick < forecast.difficulty.roundTicks && forecast.cracker.owner === null) {
+    stepHaul(forecast);
+    if (inbound.some(i => forecast.crews[seat][i].phase === "grip"))
+      return w.arrival(Math.ceil((forecast.tick - state.tick) / HZ));
+  }
+  return forecast.cracker.owner !== null ? w.bankFirst : w.tooLate;
+}
 function update() {
   updateRematch();
   const w = t();
   $("status").textContent = state?.result && status === "connected" ? w.final : (w[status] || w.ready);
+  if (state?.mode === "practice" && status === "connected") $("status").textContent = w.practiceMatch;
   if (state?.series) $("status").textContent += ` · ${state.series.game}/5`;
   const live = admittedFrame && status === "connected" && state && !state.result && state.cracker.owner === null;
   slider.disabled = !live;
@@ -604,15 +651,17 @@ function update() {
     const active = Boolean(live && remaining);
     $(effect).disabled = !live || !canSpend(state, seat, effect);
     $(effect).classList.toggle("active", active);
-    $(effect + "-label").textContent = active ? `${w[effect]} · ${Math.ceil(remaining / HZ)}s` : `${w[effect]} · −${spec.cost} ${w.sugarFood.toLocaleLowerCase(lang)}`;
-    $(effect + "-detail").textContent = `${w[effect + "Detail"]} ${spec.multiplier.toLocaleString(lang)}× · ${spec.ticks / HZ}${lang === "tr" ? " sn" : "s"}`;
+    $(effect + "-label").textContent = active ? `${w[effect]} · ${Math.ceil(remaining / HZ)}${lang === "tr" ? " sn" : "s"}` : `${w[effect]} · −${spec.cost} ${w.sugarFood.toLocaleLowerCase(lang)}`;
+    const percent = Math.round((spec.multiplier - 1) * 100);
+    const boost = effect === "rush" ? `${spec.multiplier}×` : lang === "tr" ? `+%${percent}` : `+${percent}%`;
+    $(effect + "-detail").textContent = `${w[effect + "Detail"]} ${boost} · ${spec.ticks / HZ}${lang === "tr" ? " sn" : "s"}`;
   }
   if (!state) {
     showShare(0);
     slider.value = "0";
     $("rival-allocation").textContent = w.rivalShare(0);
     $("rival-marker").style.left = "0%";
-    $("your-dust").textContent = $("their-dust").textContent = "";
+    $("allocation-help").textContent = w.slide;
     $("callout").textContent = w.opening;
     $("instruction").textContent = "";
     $("your-score").textContent = $("their-score").textContent = "0";
@@ -637,47 +686,46 @@ function update() {
   showShare(target);
   $("rival-marker").style.left = `${100 * state.pull[1 - seat] / ANTS}%`;
   $("rival-allocation").textContent = w.rivalShare(state.pull[1 - seat]);
-  for (const [id, side] of [["your-dust", seat], ["their-dust", 1 - seat]]) {
-    const progress = `${state.dust[side]}/${GRAINS_PER_SUGAR}`;
-    $(id).textContent = progress;
-    $(id).title = `${progress} ${w.grains}`;
-    $(id).setAttribute("aria-label", $(id).title);
-  }
+  $("allocation-help").textContent = live ? allocationHelp(target) : "";
   const { unlockTick, sugarStart, sugarEnd } = state.difficulty;
   const secondsTo = tick => Math.ceil((tick - state.tick) / HZ);
   const bonus = sugarValue(state, sugarStart);
-  let hint = `${GRAINS_PER_SUGAR} ${w.grains} = 1 ${w.sugarFood.toLocaleLowerCase(lang)}`;
+  const seconds = n => lang === "tr" ? `${n} sn` : `${n}s`;
+  let hint = "";
   if (state.tick >= unlockTick && state.tick < sugarStart) hint = w.lifts(bonus, secondsTo(sugarStart));
   else if (state.tick >= sugarStart && state.tick < sugarEnd) hint = w.closes(bonus, secondsTo(sugarEnd));
   if (state.cracker.owner !== null) hint = w.forage;
   const rivalEffects = Object.keys(SPENDS).filter(effect => live && state.effects[1 - seat][effect] > state.tick);
   $("instruction").textContent = rivalEffects.length
-    ? `${w.rival} · ${rivalEffects.map(effect => w[effect] + " " + secondsTo(state.effects[1 - seat][effect]) + "s").join(" · ")}`
-    : (live && switchCost(target)) || hint;
+    ? `${w.rival} · ${rivalEffects.map(effect => w[effect] + " " + seconds(secondsTo(state.effects[1 - seat][effect]))).join(" · ")}`
+    : hint;
   let callout = w.collecting;
   if (state.cracker.owner !== null) callout = w.spent;
-  else if (state.tick < unlockTick) callout = `${w.countdown} ${secondsTo(unlockTick)}s`;
+  else if (state.tick < unlockTick) callout = `${w.countdown} ${seconds(secondsTo(unlockTick))}`;
   else if (state.grips.some(Boolean)) {
     const dir = state.cracker.dir * (seat ? 1 : -1);
     const bank = state.cracker.bankTicks;
     if (bank !== null) {
       // A temporary brace can reverse the lead and expire before delivery.
       const atBank = pullForce(state, state.tick + bank) * (seat ? 1 : -1);
-      callout = `${atBank > 0 ? w.bank : w.rivalBank}${Math.ceil(bank / HZ)}s`;
+      callout = `${atBank > 0 ? w.bank : w.rivalBank}${seconds(Math.ceil(bank / HZ))}`;
     } else callout = dir === 0 ? w.stalled : dir > 0 ? w.pulling : w.rivalPulling;
   }
   $("callout").textContent = callout;
   const toRival = (seat === 0 ? 1 : -1) * state.cracker.x;
   $("track-cracker").style.left = `${50 + toRival * 50}%`;
   if (state.result) {
+    $("end-kicker").textContent = state.mode === "practice" ? w.practiceMatch : w.end;
     $("result").textContent =
       state.result.winner === null
         ? w.draw
         : state.result.winner === seat
           ? w.win
           : w.lose;
-    drawHeap($("heap-own"), state.deliveries?.[seat]);
-    drawHeap($("heap-rival"), state.deliveries?.[1 - seat]);
+    for (const [id, side] of [["heap-own", seat], ["heap-rival", 1 - seat]]) {
+      const sugar = state.banks[side] - (state.cracker.owner === side ? CRACKER_VALUE : 0);
+      $(id).textContent = `${w.sugarFood} ${sugar}`;
+    }
     $("heap-own-score").textContent = own;
     $("heap-rival-score").textContent = other;
     const series = state.series;
@@ -688,23 +736,6 @@ function update() {
     $("end-detail").textContent = owner === null ? w.unbanked :
       lang === "tr" ? `${w.banked[Number(owner !== seat)]}, ${CRACKER_VALUE} puan.` :
         `${w.banked[Number(owner !== seat)]} ${CRACKER_VALUE}.`;
-  }
-}
-function drawHeap(element, delivery) {
-  if (!delivery) return;
-  const signature = `${delivery.sugar}:${delivery.cracker}`;
-  if (element.dataset.signature === signature) return;
-  element.dataset.signature = signature;
-  element.replaceChildren();
-  for (let i = 0; i < Math.min(delivery.sugar, 30); i++) {
-    const grain = document.createElement("i");
-    grain.className = "grain";
-    element.append(grain);
-  }
-  for (let i = 0; i < delivery.cracker; i++) {
-    const cracker = document.createElement("i");
-    cracker.className = "banked-cracker";
-    element.append(cracker);
   }
 }
 translate();
@@ -1144,6 +1175,8 @@ function draw(now) {
   if (!s.result && s.cracker.owner === null) {
     drawRope(px, py, cw, ch, tilt, s.grips[seat], s.grips[1 - seat], now - pulseStart < 200);
   }
+  requestAnimationFrame(draw);
+  if (s.result) return;
   let lastSugarChip;
   for (const side of [0, 1]) {
     const absent = s.crews[side].filter(c =>
@@ -1166,6 +1199,5 @@ function draw(now) {
     }
     lastSugarChip = edgeChip(w, h, X(x), Y(y), side, true, sugarCrews.length, lastSugarChip, progress);
   }
-  requestAnimationFrame(draw);
 }
 requestAnimationFrame(draw);

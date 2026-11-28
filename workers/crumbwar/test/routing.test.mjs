@@ -22,7 +22,7 @@ test('mode routing, protocol guards, metrics isolation and same-round recovery',
    report: async () => {},
   }) } };
   const ctx = { waitUntil: p => p };
-  for (const mode of ['classic', 'feast', 'rush', 'haul']) {
+  for (const mode of ['classic', 'feast', 'rush', 'haul', 'haul-practice']) {
    calls.length = 0;
    let r = await worker.fetch(new Request(`https://game.test/crumbwar/play?mode=${mode}&lt=test-key`, { headers: { Upgrade: 'websocket' } }), env, ctx);
    assert.equal(r.status, 200);

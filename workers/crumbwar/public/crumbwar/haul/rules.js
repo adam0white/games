@@ -6,13 +6,13 @@ export const encodeCoordinate = n => Math.round(n * 1000);
 const frameTicks = n => FRAME_EVERY * Math.round(n / FRAME_EVERY);
 export const ROUND_TICKS = 45 * HZ;
 export const ANTS = 20;
-export const GRAINS_PER_SUGAR = 10;
-export const CRACKER_VALUE = 24;
+export const SUGAR_BATCH = 10;
+export const CRACKER_VALUE = 240;
 export const WALK_PER_TICK = 0.22 / HZ;
 export const PULL_PER_TICK = 0.016 / HZ;
 export const SPENDS = {
-  rush: { cost: 1, ticks: 4 * HZ, multiplier: 2 },
-  grip: { cost: 2, ticks: 5 * HZ, multiplier: 1.35 },
+  rush: { cost: 10, ticks: 4 * HZ, multiplier: 2 },
+  grip: { cost: 20, ticks: 5 * HZ, multiplier: 1.35 },
 };
 
 export function canSpend(s, seat, effect) {

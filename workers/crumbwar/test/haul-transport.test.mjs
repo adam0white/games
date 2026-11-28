@@ -88,13 +88,13 @@ test('a self-contained frame restores every accepted decision, score, grip and q
   }
   state.pull = [4, 17];
   state.effects = [{ rush: 0, grip: 446 }, { rush: 209, grip: 0 }];
-  state.dust = [0, 9];
+  state.mode = 'practice';
   for (const team of state.crews) for (let i = 2; i < team.length; i += 2) {
     team[i] = { job: 'haul', phase: 'approach', x: 1 - i / 17, y: i / 23 };
   }
   const { state: decoded, events: decodedEvents } = unpackFrame(JSON.parse(packFrame(state, 1, [true, false], events)));
   assert.deepEqual(decodedEvents, events);
-  for (const key of ['pull', 'effects', 'dust']) assert.deepEqual(decoded[key], state[key]);
+  for (const key of ['pull', 'effects', 'mode']) assert.deepEqual(decoded[key], state[key]);
   for (const seat of [0, 1]) {
     assert.equal(decoded.crews[seat].length, 20);
     for (const [i, ant] of state.crews[seat].entries()) {

@@ -1,5 +1,52 @@
 # Crumbwar · Haul
 
+## Whole points and Practice · protocol 6
+
+One banked grain earns one point, or three during the sugar bonus. Sprint costs 10 points, Brace costs 20, and the cracker scores 240. Both languages, the scoreboard, purchase events and final recording use those units. The room still settles sugar when ten returned grains reach the nest. The tenth arrival sets the bonus for that deposit. Up to nine grains can remain unbanked at the horn. Paying on every arrival would change winners. On short-sugar seed 8 the late-reinforcement plan ties 70–70 with six and eight grains pending. Paying those remainders at the horn would make the score 76–78.
+
+The competitive reference was the PR 475 simulator (`584f0cd6`). An in-process comparison covered all five existing scripted plans, twelve seeds, both seats, both layouts and rounds one and eight. All 480 matches had the same winner, including ties. Banks and scored events matched ×10 across 393,360 ticks and 27,660 events. The rival made the same purchases and slider moves on the same ticks. On short-sugar seed 42, holding 16 on the rope loses 110–120. Adding four pullers at 38 seconds banks the cracker at tick 886 and wins 340–110. The regression is in `test/haul-sim.test.mjs`.
+
+Rival remains the primary start button. Practice has its own matchmaking directory, permits one human per table, and keeps the same opponent on reconnect and rematch. Its bot starts on sugar. At 5 seconds it sends four ants to the rope. It tries Sprint at 8 seconds, raises its pull to six at 14 seconds, and tries Brace at 22 seconds. A purchase requires the usual points and a valid target. The schedule never reads the opponent or the horn. Practice runs and summaries carry `mode: "haul-practice"` and `ratingEligible: false`. Competitive recordings retain `mode: "haul"`. Protocol 6 marks the new point scale and the room supplies the mode in every frame.
+
+| Scripted player | Round | Practice | Rival |
+|---|---:|---:|---:|
+| Send ten pullers at 4 s. Never spend. | 1 | 48 wins | — |
+| Repeat the beginner plan on the shorter clock | 8 | 48 wins | — |
+| Send ten pullers at 7 s. Never spend. | 1 | 48 wins | 48 losses |
+
+Each row covers twelve seeds, both layouts and both seats. The last plan ranked first among 320 candidates on eight separate training seeds, by Practice wins and then total score margin. Rival results played no part in selection. An earlier Practice schedule sent five pullers and then eight. The beginner won only 24/48 on round eight, so we reduced the Practice allocations and kept the round clock.
+
+The slider helper estimates when the next assigned ant will reach the cracker. The tow track keeps the time home under the current grips. Sprint and Brace each show their price, effect and duration at the button. Reading five phone-sized previews in-process exposed overlapping edge markers after the horn and a result pile that still pictured one grain per ten. The final frame hides the markers. Each result tile shows the remaining sugar points beside the total, and the card identifies who banked the cracker. The walk covers the welcome, opening, first deposit, contested rope and result in English and Turkish, along with choosing and leaving Practice.
+
+In-process verification on Node 26.12.0 passed 260 Crumbwar tests, all 50 balance checks and all 17 transport workloads. The default measurement checks all 480 final score pairs and cracker owners against the PR 475 reference. A temporary 241-point cracker failed that check. The peak rolling second used 1,267 bytes per client including framing. Disabling spending failed six purchase checks. The repository lane passed 138 checks and skipped one. Browser layout, socket delivery and deployment remain for the coordinator. No person has played this revision.
+
+Run the in-process checks from the repo root:
+
+```sh
+node --test workers/crumbwar/test/
+node workers/crumbwar/haul-measure.mjs --check
+node workers/crumbwar/haul-measure.mjs --off --check  # expect six purchase checks to fail
+node workers/crumbwar/loadtest/haul-bench.mjs
+npm run check:lane
+```
+
+The coordinator runs the browser walk and socket check against a fresh local Worker. Start the Worker in one terminal, then run the two probes in order in another:
+
+```sh
+"$HOME/code/games/node_modules/.bin/wrangler" dev --config workers/crumbwar/wrangler.jsonc --local --port 8799 --var LOADTEST_KEY:local-review
+
+PLAYWRIGHT="$HOME/code/human-framework/node_modules" node workers/crumbwar/loadtest/haul-walk.mjs /tmp/crumbwar-haul-v6
+WS_DIR="$HOME/code/games/node_modules/.pnpm/ws@8.21.0" node workers/crumbwar/loadtest/review-sockets.mjs --packing
+```
+
+After merge and successful CI on the clean main commit, deploy the Crumbwar Worker from that commit. Compare the served protocol and page with the same checkout.
+
+```sh
+"$HOME/code/games/node_modules/.bin/wrangler" deploy --config workers/crumbwar/wrangler.jsonc
+curl -fsS https://play.adamwhite.work/crumbwar/haul/wire.js | cmp - workers/crumbwar/public/crumbwar/haul/wire.js
+curl -fsS https://play.adamwhite.work/crumbwar/haul/ | cmp - workers/crumbwar/public/crumbwar/haul/index.html
+```
+
 ## The first human play · allocation and spending
 
 The owner played the live two-crew build from PRs 466 and 470.

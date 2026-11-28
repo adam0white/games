@@ -4,8 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { gunzipSync } from "node:zlib";
-import { CRACKER_VALUE, createHaul } from "../public/crumbwar/haul/sim.js";
-import { packFrame } from "../public/crumbwar/haul/wire.js";
+import { CRACKER_VALUE, SPENDS, createHaul } from "../public/crumbwar/haul/sim.js";
+import { HAUL_VERSION, PRACTICE_MODE, packFrame } from "../public/crumbwar/haul/wire.js";
 
 function storage(initial = {}) {
   const map = new Map(Object.entries(initial));
@@ -194,7 +194,8 @@ async function page(t, { off = false, late = false } = {}) {
     static OPEN = 1;
     readyState = 1;
     sent = [];
-    constructor() {
+    constructor(url) {
+      this.url = new URL(url);
       sockets.push(this);
     }
     send(data) {
@@ -333,27 +334,31 @@ test("real recorder records the visible notice, player and rival events, result 
     { type: "slider", tick: 1, seat: 0, pull: 9 },
     { type: "slider", tick: 2, seat: 1, pull: 17 },
     { type: "grip", tick: 3, seat: 0, count: 1 },
-    { type: "spend", tick: 3, seat: 1, effect: "grip", cost: 2 },
-    { type: "bank", tick: 4, seat: 1, kind: "sugar", value: 1, banks: [0, 1] },
+    { type: "spend", tick: 3, seat: 1, effect: "grip", cost: 20 },
+    { type: "bank", tick: 4, seat: 1, kind: "sugar", value: 10, banks: [0, 10] },
   ];
   s.tick = 5;
-  s.banks = [0, 1];
+  s.banks = [0, 10];
   frame(ws, s, 1, events);
   s.tick = 900;
   s.result = { winner: 1 };
-  frame(ws, s, 1, [{ type: "horn", tick: 900, winner: 1, banks: [0, 1] }]);
+  frame(ws, s, 1, [{ type: "horn", tick: 900, winner: 1, banks: [0, 10] }]);
   let runs = await flush(p.received, 1);
   assert.equal(runs.length, 1);
   const first = runs[0];
   assert.equal(first.game, "crumbwar");
   assert.equal(first.data.outcome, "lost");
   assert.equal(first.data.start.mode, "haul");
+  assert.equal(first.data.start.rivalMode, "rival");
+  assert.equal(first.data.start.haulVersion, HAUL_VERSION);
+  assert.equal(first.data.summary.haulVersion, HAUL_VERSION);
+  assert.equal(first.data.summary.opponentScore, 10);
   const gameEvents = first.data.events;
   assert.deepEqual(
     gameEvents.filter(e => e.type === "slider").map(e => [e.data.seat, e.data.pull]),
     [[0, 9], [1, 17]],
   );
-  assert.deepEqual(gameEvents.find(e => e.type === "spend").data, { tick: 3, seat: 1, cost: 2, effect: "grip" });
+  assert.deepEqual(gameEvents.find(e => e.type === "spend").data, { tick: 3, seat: 1, cost: 20, effect: "grip" });
   assert.ok(gameEvents.some((e) => e.type === "grip" && e.data.seat === 0));
   assert.ok(gameEvents.some((e) => e.type === "bank" && e.data.seat === 1));
   assert.ok(gameEvents.some((e) => e.type === "horn" && e.data.winner === 1));
@@ -379,6 +384,69 @@ function moveSlider(p, value, type = "input") {
   slider.dispatchEvent(new Event(type));
 }
 
+test("Practice keeps its mode through a rematch and returns to the start card for Rival", async t => {
+  const p = await page(t);
+  const el = id => p.doc.getElementById(id);
+  p.click("language");
+  assert.equal(el("practice").textContent, "Alıştırma");
+  p.click("practice");
+  const ws = p.sockets[0];
+  assert.equal(ws.url.searchParams.get("mode"), PRACTICE_MODE);
+  ws.receive({ kind: "welcome", room: "table", token: "token", seat: 0 });
+  const s = createHaul(1);
+  s.mode = "practice";
+  frame(ws, s, 1);
+  assert.equal(el("status").textContent, "ALIŞTIRMA");
+  s.banks[0] = CRACKER_VALUE + 30;
+  s.cracker.owner = 0;
+  horn(ws, s);
+  assert.equal(el("heap-own-score").textContent, CRACKER_VALUE + 30);
+  assert.equal(el("heap-own").textContent, "Şeker 30");
+  assert.match(el("end-detail").textContent, /240 puan/);
+  assert.equal(el("end-kicker").textContent, "ALIŞTIRMA");
+  assert.equal(el("change-rival").hidden, false);
+  p.click("change-rival");
+  assert.equal(el("welcome").hidden, true, "the horn guard covers mode changes too");
+  await new Promise(resolve => setTimeout(resolve, 820));
+  p.click("rematch");
+  assert.deepEqual(ws.sent, ['[1,"again"]']);
+  const next = createHaul(2, { round: 2 });
+  next.mode = "practice";
+  frame(ws, next, 2);
+  next.result = { winner: null };
+  frame(ws, next, 2);
+  const runs = await flush(p.received, 2);
+  assert.equal(runs.length, 2);
+  for (const r of runs) for (const part of [r.data.start, r.data.summary]) {
+    assert.equal(part.mode, PRACTICE_MODE);
+    assert.equal(part.rivalMode, "practice");
+    assert.equal(part.ratingEligible, false);
+  }
+  await new Promise(resolve => setTimeout(resolve, 820));
+  p.click("change-rival");
+  assert.equal(ws.readyState, 3);
+  assert.equal(el("welcome").hidden, false);
+  assert.equal(el("end").hidden, true);
+  p.click("play");
+  const rival = p.sockets[1];
+  assert.equal(rival.url.searchParams.get("mode"), "haul");
+  const real = enter(p, rival);
+  horn(rival, real);
+  const three = await flush(p.received, 3);
+  assert.equal(three[2].data.start.mode, "haul");
+  assert.equal(three[2].data.start.rivalMode, "rival");
+});
+
+test("a lost Practice session returns to the two named choices", async t => {
+  const p = await page(t);
+  p.click("practice");
+  p.sockets[0].onclose({ code: 4003 });
+  assert.match(p.doc.getElementById("play").innerHTML, /Find a rival/);
+  assert.equal(p.doc.getElementById("practice").textContent, "Practice");
+  p.click("practice");
+  assert.equal(p.sockets[1].url.searchParams.get("mode"), PRACTICE_MODE);
+});
+
 test("a thumb drag samples the latest split and a spend needs banked sugar and approaching ants", async t => {
   const p = await page(t);
   p.click("play");
@@ -389,7 +457,7 @@ test("a thumb drag samples the latest split and a spend needs banked sugar and a
   for (const ant of s.crews[1]) ant.phase = "back";
   frame(ws, s, 1);
   moveSlider(p, 1);
-  assert.match(p.doc.getElementById("instruction").textContent, /switching drops the grain/);
+  assert.match(p.doc.getElementById("allocation-help").textContent, /switching drops the grain/);
   for (let i = 2; i <= 15; i++) moveSlider(p, i);
   moveSlider(p, 15, "change");
   assert.deepEqual(ws.sent, ['[1,"pull",1]']);
@@ -401,7 +469,7 @@ test("a thumb drag samples the latest split and a spend needs banked sugar and a
   await new Promise(done => setTimeout(done, 270));
   assert.deepEqual(ws.sent, ['[1,"pull",1]', '[1,"pull",15]']);
   s.pull[1] = 15;
-  s.banks[1] = 1;
+  s.banks[1] = SPENDS.rush.cost;
   frame(ws, s, 1);
   assert.equal(p.doc.getElementById("rush").disabled, false);
   p.click("rush");
@@ -418,6 +486,34 @@ test("a thumb drag samples the latest split and a spend needs banked sugar and a
   horn(ws, s);
   await new Promise(done => setTimeout(done, 270));
   assert.equal(ws.sent.at(-1), '[1,"spend","rush"]', "a queued target cannot leave after the result");
+});
+
+test("the slider forecasts the nearest inbound ant, includes Sprint expiry and clears at delivery", async t => {
+  const p = await page(t);
+  p.click("play");
+  const ws = p.sockets[0], s = enter(p, ws);
+  s.tick = 5;
+  const helper = p.doc.getElementById("allocation-help");
+  s.pull[0] = 2;
+  Object.assign(s.crews[0][0], { x: -0.9, job: "haul", phase: "approach" });
+  Object.assign(s.crews[0][1], { x: -0.5, job: "haul", phase: "approach" });
+  frame(ws, s, 1);
+  assert.equal(helper.textContent, "Next ant at rope in ~3s");
+  s.effects[0].rush = s.tick + 2; // Two fast ticks, then ordinary walking.
+  frame(ws, s, 1);
+  assert.equal(helper.textContent, "Next ant at rope in ~3s");
+  s.effects[0].rush = s.tick + 80;
+  frame(ws, s, 1);
+  assert.equal(helper.textContent, "Next ant at rope in ~2s");
+  p.click("language");
+  assert.match(helper.textContent, /~2 sn/);
+  assert.match(p.doc.getElementById("grip-detail").textContent, /%35/);
+  s.tick = s.difficulty.roundTicks - 1;
+  frame(ws, s, 1);
+  assert.match(helper.textContent, /süreye yetişemez/);
+  s.cracker.owner = 1;
+  frame(ws, s, 1);
+  assert.equal(helper.textContent, "");
 });
 
 test("the forecast labels the side that will bank after a temporary brace expires", async t => {
@@ -487,7 +583,8 @@ test("a replacement table starts a fresh visit even when the round number matche
   first.receive({ kind: "welcome", room: "one", token: "private-one", seat: 1 });
   const old = createHaul(1);
   frame(first, old, 1);
-  old.banks[1] = 3;
+  old.banks[1] = 30;
+  old.pull[1] = 3;
   old.tick = 110;
   frame(first, old, 1);
   first.onclose({ code: 1006 });
@@ -582,14 +679,14 @@ test("turning recording on mid-match uses the next admitted frame as its opening
   p.click("play");
   const ws = p.sockets[0], s = enter(p, ws);
   s.tick = 120;
-  s.banks = [3, 1];
+  s.banks = [30, 10];
   localStorage.removeItem("hf-lab-recording-off");
   p.win.dispatchEvent(new Event("storage"));
   frame(ws, s, 1);
   horn(ws, s);
   const [run] = await flush(p.received, 1);
   assert.equal(run.data.start.tick, 120);
-  assert.deepEqual(run.data.start.banks, [3, 1]);
+  assert.deepEqual(run.data.start.banks, [30, 10]);
 });
 
 test("Rematch waits for the result guard, a resumed frame and the server's vote acknowledgement", async t => {
@@ -644,6 +741,7 @@ test("an unbanked cracker disappears from the table on the horn frame", async t 
   s.result = { winner: null };
   frame(ws, s, 1);
   assert.ok(!p.paint(50).includes("#e4b970"), "the expired cracker face is gone");
+  assert.equal(p.paintedLabels.length, 0, "the result removes off-screen order markers");
 });
 
 test("a queued cross-tab opt-out discards the old run even after the switch is on again", async t => {
@@ -733,17 +831,20 @@ test("preview, orders, tug and result keep the same ant scale and track the food
   s.cracker.owner = 0;
   s.cracker.x = -1;
   s.deliveries[0].cracker = 1;
-  s.banks = [CRACKER_VALUE, 1];
-  s.result = { winner: 0 };
-  s.tick = s.difficulty.roundTicks;
-  s.decisive = { seat: 0, tick: 5, crew: 1, kind: "sugar", value: 1 };
+  s.banks = [CRACKER_VALUE, 10];
   frame(ws, s, 1);
-  p.paint(550);
-  assert.ok(p.paintedFaces[0].w >= size * .7, "the banked cracker retains its toasted face at the nest");
-  assert.equal(p.paintedFaces[0].origin.x, 147, "camera centers the winning nest");
+  for (let time = 550; time <= 1550; time += 50) p.paint(time);
   const sugarChips = p.paintedLabelPositions.filter(l => l.label.includes("Sugar"));
   assert.equal(sugarChips.length, 2);
-  assert.ok(Math.abs(sugarChips[1].y - sugarChips[0].y) >= 21, "two targets at the same edge keep separate chips");
+  assert.ok(Math.abs(sugarChips[1].y - sugarChips[0].y) >= 21, "live targets at the same edge keep separate chips");
+  s.result = { winner: 0 };
+  s.tick = s.difficulty.roundTicks;
+  s.decisive = { seat: 0, tick: 5, crew: 1, kind: "sugar", value: 10 };
+  frame(ws, s, 1);
+  p.paint(1600);
+  assert.ok(p.paintedFaces[0].w >= size * .7, "the banked cracker retains its toasted face at the nest");
+  assert.equal(p.paintedFaces[0].origin.x, 147, "camera centers the winning nest");
+  assert.equal(p.paintedLabels.length, 0, "the result clears off-screen targets");
   assertAntSize();
   assert.equal(p.doc.getElementById("status").textContent, "FINAL");
   assert.equal(p.doc.getElementById("end-detail").textContent, `Rival banked the cracker for ${CRACKER_VALUE}.`);

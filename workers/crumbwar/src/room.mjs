@@ -10,7 +10,7 @@ import { think, balance, pickColony } from './bots.mjs';
 import * as net from './net.mjs';
 import { lagCloseCode, STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
 import { HaulRoom } from './haul-room.mjs';
-import { HAUL_VERSION } from '../public/crumbwar/haul/wire.js';
+import { HAUL_VERSION, isHaulMode } from '../public/crumbwar/haul/wire.js';
 import { ROOM_COUNTS, delta } from './metrics.mjs';
 
 const TICK_MS = 1000 / C.TICK_HZ;
@@ -64,7 +64,7 @@ export class Room extends DurableObject {
   async fetch(request) {
     const q = new URL(request.url).searchParams, trusted = q.get('trusted') === '1', ip = q.get('ip') || '?';
     const mode = q.has('mode') ? q.get('mode') : 'classic';
-    if (mode === 'haul') {
+    if (isHaulMode(mode)) {
       if (this.mode && this.mode !== mode) return new Response('mode', { status: STALE_ROOM_STATUS });
       this.mode = mode;
       this.name ||= q.get('name');

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ANTS, CRACKER_VALUE, GRAINS_PER_SUGAR, HZ, ROUND_TICKS, SPENDS, WALK_PER_TICK,
+  ANTS, CRACKER_VALUE, HZ, ROUND_TICKS, SPENDS, WALK_PER_TICK,
   botOrders, canSpend, createHaul, setPull, spend, stepHaul,
 } from '../public/crumbwar/haul/sim.js';
 
@@ -44,9 +44,9 @@ test('the slider accepts all 21 whole-ant targets; movement and deposit loss req
   assert.equal(s.crews[0].filter(a => a.job === 'haul').length, 1);
   setPull(s, 0, 1);
   advance(s, () => s.banks[1] > 0);
-  assert.equal(s.banks[1], 2);
-  assert.equal(s.banks[0], 1);
-  assert.equal(s.dust[0], GRAINS_PER_SUGAR-1);
+  assert.deepEqual(s.banks, [10,20]);
+  assert.deepEqual(s.deliveries.map(d => d.sugar), [10,20]);
+  assert.equal(s.dust[0], 9);
 });
 
 test('recalling a tied grip releases ants one by one and reverses the pull', () => {
@@ -74,12 +74,12 @@ test('spends are atomic, reject unknown effects and spend only whole banked curr
     assert.equal(spend(s, seat, effect), false);
   assert.deepEqual(s.banks, [0,0]);
   assert.deepEqual(s.effects[0], { rush: 0, grip: 0 });
-  s.banks[0] = 2;
+  s.banks[0] = 20;
   const events = [];
   assert.equal(spend(s, 0, 'rush', e => events.push(e)), true);
   assert.equal(spend(s, 0, 'rush', e => events.push(e)), false);
-  assert.equal(s.banks[0], 2 - SPENDS.rush.cost);
-  assert.deepEqual(events, [{ type: 'spend', tick: 0, seat: 0, effect: 'rush', cost: 1 }]);
+  assert.equal(s.banks[0], 10);
+  assert.deepEqual(events, [{ type: 'spend', tick: 0, seat: 0, effect: 'rush', cost: 10 }]);
   assert.equal(s.effects[0].rush, SPENDS.rush.ticks);
   setPull(s, 0, 0);
   assert.equal(canSpend(s, 0, 'grip'), false);
@@ -87,7 +87,7 @@ test('spends are atomic, reject unknown effects and spend only whole banked curr
 
 test('rush shortens the approach, with no movement or score advantage for sugar workers', () => {
   const slow = createHaul(101);
-  slow.banks[0] = 1;
+  slow.banks[0] = 10;
   setPull(slow, 0, 10);
   const fast = structuredClone(slow);
   spend(fast, 0, 'rush');
@@ -95,7 +95,7 @@ test('rush shortens the approach, with no movement or score advantage for sugar 
   advance(slow, () => slow.tick === fast.tick);
   assert.equal(slow.grips[0], 0);
   assert.deepEqual(slow.crews[0][19], fast.crews[0][19]);
-  assert.equal(slow.banks[0]-fast.banks[0], 1);
+  assert.equal(slow.banks[0]-fast.banks[0], 10);
 });
 
 test('a paid grip moves a tied cracker only for the advertised number of ticks', () => {
@@ -103,7 +103,7 @@ test('a paid grip moves a tied cracker only for the advertised number of ticks',
   for (const seat of [0,1]) setPull(s, seat, 8);
   advance(s, () => s.tick === s.difficulty.unlockTick);
   const start = s.tick;
-  s.banks[0] = 2;
+  s.banks[0] = 20;
   spend(s, 0, 'grip');
   advance(s, () => s.tick === start + SPENDS.grip.ticks);
   assert.deepEqual(s.grips, [8,8]);
@@ -179,15 +179,18 @@ test('bot reacts to the previous public sample; changing the opposing thumb betw
   assert.notEqual(a.pull[0], b.pull[0]);
 });
 
-test('sugar premium applies when a complete unit reaches the nest, including its opening tick only', () => {
-  for (const [tick,value] of [[359,1],[360,3],[599,3],[600,1]]) {
+test('ten grains pay 10 points or 30 during the premium, at the tick the last grain arrives', () => {
+  for (const [tick,value] of [[359,10],[360,30],[599,30],[600,10]]) {
     const s = createHaul(1);
     s.tick = tick-1;
     s.dust[0] = 9;
     Object.assign(s.crews[0][0], { x: -1, phase: 'back' });
-    stepHaul(s);
+    const events = [];
+    stepHaul(s, e => events.push(e));
     assert.equal(s.banks[0], value);
     assert.equal(s.dust[0], 0);
+    assert.equal(s.deliveries[0].sugar, 10);
+    assert.equal(events.find(e => e.type === 'bank').value, value);
   }
 });
 
@@ -223,6 +226,28 @@ test('a bot recognizes a bank threat but separates a thumb move and a paid defen
   assert.notEqual(s.cracker.owner, 0);
 });
 
+test('a late four-ant reinforcement still beats the competitive rival on seed 42', () => {
+  const opening = createHaul(42, { layout: 'short-sugar' });
+  while (opening.tick < 38 * HZ) {
+    if (opening.tick === 4 * HZ) setPull(opening, 0, 16);
+    botOrders(opening, 1);
+    stepHaul(opening);
+  }
+  // The two continuations were measured against the slider release (PR 475).
+  const finish = target => {
+    const s = structuredClone(opening);
+    setPull(s, 0, target);
+    let bankTick = null;
+    while (!s.result) {
+      botOrders(s, 1);
+      stepHaul(s, e => { if (e.type === 'bank' && e.kind === 'cracker') bankTick = e.tick; });
+    }
+    return { banks: s.banks, winner: s.result.winner, bankTick };
+  };
+  assert.deepEqual(finish(16), { banks: [110,120], winner: 1, bankTick: null });
+  assert.deepEqual(finish(20), { banks: [340,110], winner: 0, bankTick: 886 });
+});
+
 test('a new sugar payment after the sampled frame cannot fund the bot’s next decision', () => {
   const s = createHaul(1, { layout: 'short-sugar' });
   const { botStart, botLag } = s.difficulty;
@@ -233,8 +258,8 @@ test('a new sugar payment after the sampled frame cannot fund the bot’s next d
   }
   stepHaul(s);
   const alreadyPaid = structuredClone(s);
-  s.banks[0] = alreadyPaid.banks[0] = 3;
-  alreadyPaid.botView.banks[0] = 3;
+  s.banks[0] = alreadyPaid.banks[0] = 30;
+  alreadyPaid.botView.banks[0] = 30;
   for (const state of [s,alreadyPaid]) {
     advance(state, () => state.tick === botStart);
     botOrders(state, 0);

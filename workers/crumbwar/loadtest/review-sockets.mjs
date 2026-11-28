@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { PROTO } from '../public/crumbwar/shared/config.js';
 import { Reader, WELCOME, SNAP, writePing, readWelcome } from '../public/crumbwar/shared/proto.js';
-import { HAUL_VERSION, unpackFrame } from '../public/crumbwar/haul/wire.js';
+import { HAUL_VERSION, PRACTICE_MODE, unpackFrame } from '../public/crumbwar/haul/wire.js';
 
 const WebSocket = createRequire(process.env.WS_DIR ? join(resolve(process.env.WS_DIR), 'x.js') : import.meta.url)('ws');
 
@@ -57,24 +57,39 @@ async function leave(t, socket) {
   await closed;
 }
 
+async function haulSeat(t, query) {
+  const url = new URL('/crumbwar/play', origin);
+  url.protocol = 'ws:';
+  url.search = new URLSearchParams({ v: HAUL_VERSION, ...query });
+  const socket = new WebSocket(url, { headers: { Origin: origin } });
+  t.after(() => {
+    if (socket.readyState === WebSocket.CONNECTING) socket.once('error', () => {});
+    socket.close();
+  });
+  const [data] = await once(socket, 'message', { signal: deadline(t, 5000) });
+  const welcome = JSON.parse(String(data));
+  assert.equal(welcome.kind, 'welcome');
+  return { socket, seat: welcome.seat, room: welcome.room };
+}
+
+test('simultaneous Practice joins each get their own bot', { timeout: 10_000 }, async t => {
+  const join = () => haulSeat(t, { mode: PRACTICE_MODE });
+  const players = await Promise.all([join(), join()]);
+  assert.notEqual(players[0].room, players[1].room);
+  await Promise.all(players.map(async ({ socket, seat }) => {
+    assert.equal(seat, 0);
+    const [data] = await once(socket, 'message', { signal: deadline(t, 3000) });
+    const frame = unpackFrame(JSON.parse(String(data)));
+    assert.deepEqual(frame.humans, [true, false]);
+    assert.equal(frame.state.mode, 'practice');
+  }));
+});
+
 test('two Haul sockets receive the same authoritative allocations', { timeout: 15_000 }, async t => {
   const room = 'lt-h' + Date.now().toString(36);
-  async function seat() {
-    const url = new URL('/crumbwar/play', origin);
-    url.protocol = 'ws:';
-    url.search = new URLSearchParams({ v: HAUL_VERSION, mode: 'haul', room, lt: 'local-review' });
-    const socket = new WebSocket(url, { headers: { Origin: origin } });
-    t.after(() => {
-      if (socket.readyState === WebSocket.CONNECTING) socket.once('error', () => {});
-      socket.close();
-    });
-    const [data] = await once(socket, 'message', { signal: deadline(t, 5000) });
-    const welcome = JSON.parse(String(data));
-    assert.equal(welcome.kind, 'welcome');
-    assert.equal(welcome.room, room);
-    return { socket, seat: welcome.seat };
-  }
+  const seat = () => haulSeat(t, { mode: 'haul', room, lt: 'local-review' });
   const a = await seat(), b = await seat();
+  assert.deepEqual([a.room, b.room], [room, room]);
   assert.deepEqual([a.seat, b.seat], [0, 1]);
   async function orders(c) {
     const events = [];

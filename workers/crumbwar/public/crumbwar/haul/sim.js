@@ -1,5 +1,5 @@
 // Signed world distance increases from the left nest (-1) to the right (+1).
-import { ANTS, CRACKER_VALUE, GRAINS_PER_SUGAR, SPENDS, WALK_PER_TICK, canSpend, haulDifficulty, sugarValue } from './rules.js';
+import { ANTS, CRACKER_VALUE, SUGAR_BATCH, SPENDS, WALK_PER_TICK, canSpend, haulDifficulty, sugarValue } from './rules.js';
 import { pullForce } from './decision.js';
 export * from './rules.js';
 
@@ -100,11 +100,12 @@ function forageAndAttach(s, seat, emit) {
     }
   }
   s.dust[seat] += grains;
-  const units = Math.floor(s.dust[seat] / GRAINS_PER_SUGAR);
-  if (units) {
-    s.dust[seat] %= GRAINS_PER_SUGAR;
-    s.deliveries[seat].sugar += units;
-    bank(s, seat, 'sugar', units * sugarValue(s), emit);
+  // Each grain in a completed load earns the price at its settlement tick.
+  const settled = s.dust[seat] - s.dust[seat] % SUGAR_BATCH;
+  if (settled) {
+    s.dust[seat] -= settled;
+    s.deliveries[seat].sugar += settled;
+    bank(s, seat, 'sugar', settled * sugarValue(s), emit);
   }
 }
 
@@ -180,7 +181,7 @@ export function botOrders(s, seat, emit) {
   const premium = v.tick >= sugarStart && v.tick < sugarEnd;
   // A short trip can fund a full rush before the band lifts. If the
   // opponent is still banking, stage enough guards to absorb its arrival.
-  const staging = s.layout === 'short-sugar' && v.pull[foe] === 0 && v.banks[foe] >= 2;
+  const staging = s.layout === 'short-sugar' && v.pull[foe] === 0 && v.banks[foe] >= 20;
   const base = staging ? 13 : s.layout === 'short-haul' ? 9 : 7;
   const remaining = s.difficulty.roundTicks - Math.max(v.tick, s.difficulty.unlockTick);
   // Leave enough margin for a few seconds of travel. An uncontested cracker
