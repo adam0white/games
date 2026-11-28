@@ -26,8 +26,7 @@ W.apply();
 const KEY = 'kitchen-save', MUSIC_KEY = 'kitchen-music', LOOK_KEY = 'kitchen-look', PEOPLE_KEY = 'kitchen-people', PACE_KEY = 'kitchen-pace';
 const hadSave = readJson(KEY, null) !== null;
 const save = sim.newSave();
-{
-  const old = readJson(KEY, null);
+function adopt(old) {
   if (old && typeof old === 'object') {
     for (const k of ['coins', 'tier', 'day', 'served', 'best', 'dayAtTier']) if (Number.isFinite(old[k]) && old[k] >= 0) save[k] = Math.floor(old[k]);
     for (const k of ['tutorial', 'sound']) if (typeof old[k] === 'boolean') save[k] = old[k];
@@ -35,6 +34,7 @@ const save = sim.newSave();
     if (old.built && typeof old.built === 'object') for (const id of BUILDING_IDS) if (Number.isFinite(old.built[id])) save.built[id] = Math.max(0, Math.min(BUILDINGS[id].max.at(-1), Math.floor(old.built[id])));
   }
 }
+adopt(readJson(KEY, null));
 // The story's progress lives in its own key so the game save keeps its first shape.
 const STORY_KEY = 'kitchen-story';
 { const st = readJson(STORY_KEY, null); if (st && typeof st === 'object' && Array.isArray(st.seen)) save.story = st; }
@@ -822,7 +822,7 @@ addEventListener('storage', e => { if (e.key === GEAR_KEY) { gear = [...new Set(
 let shopFold = false;   // the folded list of parked buildings stays as the player left it while the page lives
 function gearIt(id) {
   // Another tab may have bought or spent since this page read its save: take what is stored, then decide.
-  const there = readJson(KEY, null); if (Number.isFinite(there?.coins) && there.coins < save.coins) save.coins = there.coins;
+  adopt(readJson(KEY, null));   // the whole stored save, so a stale tab cannot write an old day or old coins back
   gear = [...new Set([...readGear(), ...gear])];
   const x = sh.GEAR[id], redraw = () => { const sc = $('builds').scrollTop; shop(); $('builds').scrollTop = sc; hud(); };
   if (!x || gear.includes(id) || save.tier < x.tier || save.coins < x.cost) { redraw(); return; }

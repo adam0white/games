@@ -957,18 +957,31 @@ arithmetic only. The `kitchen-save` shape does not change; both pieces live in `
 2. *Divide the fall speed by 1.12.* Scripted cooks then earned 8 to 20% less at ranks 8 and 10. A slower fall is a
    longer wait for each ingredient, so fall speed is throughput as well as difficulty. This also explains why the
    star lines rose when the Rush multiplier grew.
-3. *Shipped.* The **ceiling fan** (rank 5, 450 coins) divides the share of unwanted food on the forks by 1.5 (rank
-   10: 40% to 27%). It costs no time. The **oven mitts** (rank 6, 600 coins) make the fry and dial windows a fifth
-   wider about their middle; the pan and dial run no slower. Both scalars keep climbing with hardness underneath.
+3. *Shipped.* The **ceiling fan** (rank 5, 450 coins) divides the roll for unwanted food on the forks by 1.5 (rank
+   10: 40% to 27% a side). A fork never holds two unwanted things and a lone guest's fork always holds one, so the
+   share that falls moves less than the roll: about 32% to 23% at rank 10. It costs no time. The **oven mitts** (rank 6, 600 coins) make the fry and dial windows a fifth
+   wider about their middle; the pan and dial run no slower. The windows keep narrowing with hardness underneath. The roll for unwanted food stops at 40% from hardness 11 (about rank 7) with or without the fan, so with the fan it stops at 27%.
 
-**Measured** (80 shifts a cell, Lively, ranks 5, 8, 10, Rush hour and Lunch rush, three cooks): the fan is worth
-+0.3 to +12% of takings, most to a new cook, with one cell at -2.1% (rank 8, sharp cook, Rush hour); 18 cells
-average about +3%. All eight pieces together are worth 17 to 24% at ranks 6 to 10 (13 to 20% without the two new
-ones). The check on gear at rank 4 now counts only gear a rank 4 save can own.
+**Measured** (600 paired seeds a cell, Lively, ranks 5, 8, 10, Rush hour and Lunch rush, new and sharp cooks): the
+fan is worth +4.7 to +8.8% of takings to a new cook and +0.5 to +4.5% to a sharp one, each within about 2.5 points;
+no cell is negative. A first run of 80 shifts a cell was too noisy to say this (it showed one cell at -2.1%, and the
+outside review found -4.2% in another cell on other seeds). All eight pieces together are worth 17 to 24% at ranks 6
+to 10 (13 to 20% without the two new ones). The check on gear at rank 4 counts only gear a rank 4 save can own.
 
-**Unchecked.** The mitts through the page: no walk has fried or used the dial in a Rush with mitts owned and read the
-window. Scripted cooks do not see the mitts at all. Nobody has bought either piece through the page except in the
-shop walk below. Prices are a guess against rank 5 and 6 takings (about 600 to 1500 a shift).
+**Mitts through the page** (`walks/mitts.mjs`): a rank 6 Rush played to the first fry reads a window of 0.504 to
+0.736 without the mitts and 0.481 to 0.759 with them, 1.2 times as wide about the same middle. The meter draws and
+the judge reads the same field.
+
+**Outside review (eight findings).** Fixed: the check on gear at rank 4 had been commented out by a `//` on its own
+line; the fan check used the code's own divisor and now uses plain numbers; buying gear from a stale tab wrote an
+old day and old coins back (the purchase now takes the whole stored save first); the `gear` measure equipped gear a
+rank could not own; the Turkish mitts line now names the green; the notes gave the roll as the share. Answered by
+measuring: the 3% loss (noise at 80 shifts). Kept: the roll stops at hardness 11, now said above.
+
+**Unchecked.** The dial with mitts through the page (the same one line of code as the fry, not walked). Prices are a
+guess against rank 5 and 6 takings (about 600 to 1500 a shift). No person has played with either piece. The kit's
+`relief` eases the hardness; these pieces divide the value instead, because easing a logarithmic hardness fades at
+high ranks (design 1 above).
 
 Shop, through the page: at rank 6 both cards show in English and Turkish at 390 and 320 wide with no clipped text, and buying the fan took 450 coins and wrote it to `kitchen-gear`.
 
