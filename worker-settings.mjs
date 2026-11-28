@@ -29,8 +29,9 @@ export const legacyRoutes = [
 // keeps its host for a while. validateRegistry keeps it apart from games.json legacy origins.
 export const archivedHosts = [];
 export const archivedRoutes = archivedHosts.map(host => `${host}/*`);
-// /lab/ was retired on 2026-11-28: its index is /all/ now (labHome) and nothing is served under it.
-export const labHome = '/all/';
+// /lab/ was retired on 2026-11-28: its index is the site root now (labHome; it was /all/ for a day) and nothing is
+// served under it. The page's files are in experiments/all/; src/worker.mjs serves them at the root.
+export const labHome = '/';
 // Lab pages that left /lab/ (experiments/all/NOTES.md, archive/README.md): the name under /lab/ and where its
 // old address goes. src/worker.mjs answers /lab/<name> and anything under it with a 302 that keeps the query, so
 // an entry can be changed or removed later. A page folded into a game points at that game; an archived page
@@ -46,10 +47,10 @@ export const labMoved = {
   'cinderhill-battle': '/cinderhill/',
   'cinderhill-tournament': '/cinderhill/',
   // Rejected small pages with no parent game go to the all-games page.
-  'pisti': '/all/',
-  'night-lamp-keeper': '/all/',
-  'night-kite': '/all/',
-  'night-loaves': '/all/',
+  'pisti': '/',
+  'night-lamp-keeper': '/',
+  'night-kite': '/',
+  'night-loaves': '/',
   'hub-a': '/small/',
   'hub-b': '/small/',
   'hub-c': '/small/',

@@ -20,14 +20,29 @@ test('routes only enabled origins and preserves path and query', async () => {
   assert.equal((await get('https://unknown.example/a')).status, 404);
   assert.equal((await get('https://rope.adamwhite.work//evil.example/x')).headers.get('location'), 'https://play.adamwhite.work/rope//evil.example/x');
 });
-test('play root opens shelf and game paths reach assets', async () => {
-  assert.equal((await get('https://play.adamwhite.work/')).headers.get('location'), 'https://human.adamwhite.work/games/');
+test('play root is the all-games page and game paths reach assets', async () => {
+  // The root is answered with the asset in experiments/all/, with no redirect; the address that page held goes to the root.
+  const seen = [];
+  const hub = { ASSETS: { fetch: request => { seen.push(new URL(request.url).pathname + new URL(request.url).search); return new Response('hub'); } } };
+  for (const path of ['/', '/?x=1']) {
+    const response = await handler.fetch(new Request(`https://play.adamwhite.work${path}`), hub);
+    assert.equal(response.status, 200, path);
+    assert.equal(await response.text(), 'hub', path);
+  }
+  assert.deepEqual(seen, ['/all/', '/all/?x=1']);
+  for (const [from, to] of Object.entries({ '/all/': '/', '/all': '/', '/all/?x=1': '/?x=1' })) {
+    const response = await get(`https://play.adamwhite.work${from}`);
+    assert.equal(response.status, 302, from);
+    assert.equal(response.headers.get('location'), `https://play.adamwhite.work${to}`, from);
+  }
+  // Files beside the page and look-alike names are still assets.
+  for (const path of ['/all/NOTES.md', '/all-x/', '/alley/']) assert.equal(await (await get(`https://play.adamwhite.work${path}`)).text(), 'asset', path);
   assert.equal(await (await get('https://play.adamwhite.work/rope/')).text(), 'asset');
 });
 test('old experiment links move permanently to the top level and keep the query', async () => {
   const cases = {
     '/proto/lantern/?x=1': '/lantern/?x=1', '/proto/lantern/': '/lantern/', '/proto/kit/save.js': '/kit/save.js',
-    '/proto/lab/thankful/?a=b&c=d': '/lab/thankful/?a=b&c=d', '/proto/': '/all/', '/proto': '/all/', '/proto?x=1': '/all/?x=1',
+    '/proto/lab/thankful/?a=b&c=d': '/lab/thankful/?a=b&c=d', '/proto/': '/', '/proto': '/', '/proto?x=1': '/?x=1',
     '/proto//evil.example/x': '//evil.example/x',
   };
   for (const [from, to] of Object.entries(cases)) {
@@ -54,7 +69,7 @@ test('a lab page that left the lab sends its old address on, with the query, by 
     '/lab/flame-a/': '/flame-a/', '/lab/flame-b/?flame=1.abc&lang=tr': '/flame-b/?flame=1.abc&lang=tr', '/lab/cinderhill-battle/main.js': '/cinderhill/', '/lab/cinderhill-tournament': '/cinderhill/',
     // Folded into Cinderhill the same day: the addresses they held for a few hours go to the game too.
     '/cinderhill-battle/': '/cinderhill/', '/cinderhill-tournament/main.js?x=1': '/cinderhill/?x=1', '/cinderhill-battle': '/cinderhill/',
-    '/lab/': '/all/', '/lab': '/all/', '/lab/?x=1': '/all/?x=1', '/lab/thankfully/': '/all/', '/lab/night-vine-x/a.js': '/all/', '/lab//evil.example/': '/all/',
+    '/lab/': '/', '/lab': '/', '/lab/?x=1': '/?x=1', '/lab/thankfully/': '/', '/lab/night-vine-x/a.js': '/', '/lab//evil.example/': '/', '/lab/pisti/': '/', '/lab/night-kite/?x=1': '/?x=1',
   };
   for (const [from, to] of Object.entries(cases)) {
     const response = await get(`https://play.adamwhite.work${from}`);
@@ -62,10 +77,10 @@ test('a lab page that left the lab sends its old address on, with the query, by 
     assert.equal(response.headers.get('location'), `https://play.adamwhite.work${to}`, from);
   }
   // Look-alike names outside /lab/ reach the assets.
-  for (const path of ['/all/', '/flame-a/', '/small/thankful/', '/labs/night-vine/', '/lab-x/', '/flock/lab/night-vine/']) assert.equal(await (await get(`https://play.adamwhite.work${path}`)).text(), 'asset', path);
+  for (const path of ['/flame-a/', '/small/thankful/', '/labs/night-vine/', '/lab-x/', '/flock/lab/night-vine/']) assert.equal(await (await get(`https://play.adamwhite.work${path}`)).text(), 'asset', path);
   // Every target is a plain path on this site, and nothing is a folder under experiments/lab any more.
   for (const [name, to] of Object.entries(labMoved)) {
-    assert.match(to, /^(?:\/[a-z0-9-]+)+\/(?:\?[a-z0-9=&-]+)?$/, name);
+    assert.match(to, /^(?:\/|(?:\/[a-z0-9-]+)+\/(?:\?[a-z0-9=&-]+)?)$/, name);
   }
   for (const name of Object.keys(pageMoved)) assert.equal(existsSync(new URL(`../experiments/${name}`, import.meta.url)), false, `${name} is folded: experiments/${name} must not come back`);
   assert.equal(existsSync(new URL('../experiments/lab', import.meta.url)), false, '/lab/ is retired: experiments/lab must not come back');
@@ -170,7 +185,7 @@ test('archived game hosts send every path and query to the shelf with a 302', as
   assert.equal(old.status, 302);
   assert.equal(old.headers.get('location'), 'https://play.adamwhite.work/stairwell/a?x=1');
   assert.equal(await (await stairwell.fetch(new Request('https://play.adamwhite.work/stairwell/'), assets)).text(), 'asset');
-  assert.equal((await stairwell.fetch(new Request('https://play.adamwhite.work/'), assets)).headers.get('location'), 'https://human.adamwhite.work/games/');
+  assert.equal(await (await stairwell.fetch(new Request('https://play.adamwhite.work/'), assets)).text(), 'asset');
   // Look-alike hosts are not archived, and removing a host from the list is the rollback: the Worker then has
   // nothing to say about it.
   const fixture = createHandler(games, ['old.adamwhite.work', 'gone.adamwhite.work']);
