@@ -344,9 +344,24 @@ export const pages = {
     hint: { key: 'kitchen:hint', delay: 1500, moved: () => window.kitchenState().touched, alive: () => window.kitchenAlive(), legacy: { 'kitchen-save': '{"v":1,"tutorial":true}' } },
     music: { button: '#music2', key: 'kitchen-music', on: 'Music: on', off: 'Music: off', hook: () => window.kitchenMusic?.() },
   },
-  // Cinderhill's trail painter: one finger on the canvas draws a trail; it becomes an order when the finger lifts.
+  // Cinderhill, the game (experiments/cinderhill/war/, served at /cinderhill/). Settings are kit/settings.js keys, the
+  // campaign has its own key; the Nest button is a touch that reaches the game, and a drag on the ground must not throw.
   cinderhill: {
-    page: 'painter.html', // the game itself took /cinderhill/ on 2026-11-28; these checks are the painter's
+    seeds: { 'cinderhill:war:view': 'top', 'cinderhill:war:size': '1', 'cinderhill:war:guided': '1', 'cinderhill:war:campaign': JSON.stringify({ v: 1, done: { crossing: 1 }, forks: {} }) },
+    soundKey: 'cinderhill:war:sound', soundOff: 'off', sound: '#settings [data-setting="sound"] button[data-value="off"]', menu: '#toMenu',
+    state: () => { const s = window.game?.state(); return s && { screen: s.screen, t: s.t, paused: s.screen === 'paused' }; },
+    verify: () => { const s = window.game.state(); return [s.set.view, s.set.size, s.set.sound]; },
+    expect: ['top', '1', 'all'],
+    async touch(page, { finger, until }) {
+      const { w, h } = await page.evaluate(() => ({ w: innerWidth, h: innerHeight }));
+      await finger(page, '#c', [['pointerdown', w / 2, h / 2], ['pointermove', w / 2 + 20, h / 2 - 40], ['pointermove', w / 2 + 40, h / 2 - 90], ['pointerup', w / 2 + 40, h / 2 - 90]]);
+      await page.click('#nestBtn'); await until(page, () => window.game.state().nest === true, 'the Nest opens on a tap');
+      await page.click('#nestBtn'); await until(page, () => window.game.state().nest === false, 'the Nest closes on a tap');
+    },
+  },
+  // Cinderhill's trail painter: one finger on the canvas draws a trail; it becomes an order when the finger lifts.
+  'cinderhill painter': {
+    at: 'cinderhill', page: 'painter.html', // the game took /cinderhill/ on 2026-11-28; the painter runs nightly with the cinderhill extras
     seeds: saved('cinderhill:save', { v: 1, sound: true, ants: 500, tapTrail: false }, 'cinderhill:hint'),
     saveKey: 'cinderhill:save', sound: '#sound', menu: '#toMenu',
     state: () => { const s = window.painter?.state(); return s && { screen: s.screen, t: s.t, paused: s.paused }; },

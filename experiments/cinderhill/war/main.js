@@ -1170,7 +1170,10 @@ function frame(now) {
   drawOverlay(now);
   if (nestOpen) drawNest(now);
   if (now - lastHud > 250) { lastHud = now; if (screen !== 'menu') hud(); }
-  if (lastT && screen === 'play') { slow.sum += now - lastT; if (++slow.n >= 120) { const mean = slow.sum / slow.n; slow = { sum: 0, n: 0 }; if (mean > 24 && dprCap > 1) { dprCap = Math.max(1, dprCap - 0.5); resize(); rec.event('dpr', { at: sim.tick, cap: dprCap, ms: Math.round(mean) }); } } }
+  if (lastT && screen === 'play') { slow.sum += now - lastT; const n = ++slow.n, mean = slow.sum / n;
+    // A very slow graphics chip (over 70 ms a frame) gets the small picture after 12 frames, not after 120 of them.
+    if (n === 12 && mean > 70 && dprCap > 0.75) { dprCap = dprCap > 1 ? 1 : 0.75; slow = { sum: 0, n: 0 }; resize(); rec.event('dpr', { at: sim.tick, cap: dprCap, ms: Math.round(mean) }); }
+    else if (n >= 120) { slow = { sum: 0, n: 0 }; if (mean > 24 && dprCap > 1) { dprCap = Math.max(1, dprCap - 0.5); resize(); rec.event('dpr', { at: sim.tick, cap: dprCap, ms: Math.round(mean) }); } } }
   lastT = now;
 }
 requestAnimationFrame(frame);

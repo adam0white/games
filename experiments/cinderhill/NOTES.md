@@ -1461,6 +1461,21 @@ Owner: "drop /war/ route; this is the cinder hill."
 
 - `/cinderhill/` (`index.html`) is the game. Its code stays in `war/`; the page loads `./war/main.js`. No storage key, lab slug or room format changed, so saves, settings and room links carry over.
 - `/cinderhill/war/` is a redirect that keeps the query and the hash, so old links and room links still open.
-- The trail painter moved to `/cinderhill/painter.html` (same folder, so its imports hold). Its phone checks follow it (`page: 'painter.html'` in `kit/check/pages.mjs`). The one-colony page stays at `/cinderhill/game/`. Both are linked from the bottom of the game's menu as older builds and are not listed anywhere else.
+- The trail painter moved to `/cinderhill/painter.html` (same folder, so its imports hold). Its phone checks follow it (`page: 'painter.html'` in `kit/check/pages.mjs`). The one-colony page stays at `/cinderhill/game/`. Neither is linked from the game or listed anywhere (see the fold below).
 - Checked by touch at 414 by 774 on a local server: the old room link lands on `/cinderhill/` with its query and hash; the game starts; the painter and the one-colony page load; no failed requests.
-- Not verified: the game has no phone check of its own in CI (the `cinderhill` check is still the painter's).
+
+### The fold (owner: "Fold other work on cinder hill into this")
+
+Read by the owner's earlier use of the word (2026-11-24: "fold into the existing game and remove from the lab"): a folded page stops being a place to go, and what it had that is worth having moves into the game.
+
+| Older work | What it has that the game lacks | Decision |
+|---|---|---|
+| Trail painter (`painter.html`) | Turkish words; `?ants=` free-ant sandbox; `?fps=1` frame readout; three looks (`?look=`) | No longer linked. The file stays: nine nightly checks and the determinism check (`check.html`) run on it, and they guard `sim/`, which the game imports. Turkish is filed (beads). Sandbox, frame readout and the two extra looks are not carried: the game has Style, View and Light settings, and no player asked for the others. |
+| One-colony page (`game/`) | Low view with sky and fog; `?free=` sandbox | No longer linked. `game/gl.js` is the game's renderer, so the folder stays. Its view, light, style, size and sound settings were already carried into the game. |
+| Phone check | The `cinderhill` check in CI ran the painter | The game now has the `cinderhill` check (settings load from their keys, one audio context on Play, pause, resume, blur and page-hide pause, sound off kept over a reload, Nest opens by touch). It runs on every pull request that touches the game. The painter's check is `cinderhill painter` and runs nightly with the other painter checks. |
+| Battle toy (`/cinderhill-battle/`) | Frontage: a gap admits two pairs, a tunnel mouth one | A sim rule. Not built here: it goes through the rule gate (mechanism measure, cost, a person's path). Filed. The game already has Rally and Recall. |
+| Tournament toy (`/cinderhill-tournament/`) | Border settled by display, paced waves | A sim rule. Filed, same gate. |
+
+The two toys are still pages under the trials list; retiring them is the hub owner's table, so it was proposed there and not done here.
+
+Phone check evidence: `PHONE_QUICK=1 node experiments/kit/check/phone.mjs cinderhill chromium` and `webkit` pass locally. Known bad case: a wrong expected setting value fails "old save: loaded by the page".
