@@ -5,9 +5,11 @@ import { isProbe } from './probe.mjs';
 
 const PLAY = 'https://play.adamwhite.work';
 const SHELF = 'https://human.adamwhite.work/games/';
+// The folder the all-games page is built from. The page is served at the site root.
+const HUB = '/all/';
 
 // Experiments moved from /proto/<slug>/ to /<slug>/ (lab items from /proto/lab/<name>/ to /lab/<name>/) on
-// 2026-11-23. Returns the new path for an old one, or null. /proto/ had no page; it goes to the all-games page.
+// 2026-11-23. Returns the new path for an old one, or null. /proto/ had no page; it goes to the all-games page (the site root).
 // The caller puts its own origin in front, so a path such as //evil.example/ stays on this site.
 export function experimentPath(pathname) {
   if (pathname !== '/proto' && !pathname.startsWith('/proto/')) return null;
@@ -43,7 +45,10 @@ export function createHandler(games, archived = archivedHosts, topLevel = null) 
       const url = new URL(request.url);
       if (retired.has(url.hostname)) return Response.redirect(SHELF, 302);
       if (url.origin === PLAY) {
-        if (url.pathname === '/') return Response.redirect(SHELF, 302);
+        // The site root is the all-games page (owner, 2026-11-28: "I want it at the root"). Its file stays in
+        // experiments/all/, so the root is answered with that asset, and the address it held for a day goes to the root.
+        if (url.pathname === '/') return env.ASSETS.fetch(new Request(new URL(`${HUB}${url.search}`, url), request));
+        if (url.pathname === '/all' || url.pathname === HUB) return Response.redirect(`${PLAY}/${url.search}`, 302);
         const moved = experimentPath(url.pathname);
         if (moved) return Response.redirect(`${PLAY}${moved}${url.search}`, 301);
         const left = labPath(url.pathname) ?? foldedPath(url.pathname);

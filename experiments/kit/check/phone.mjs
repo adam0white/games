@@ -33,7 +33,9 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), moved = experimentPath(url.pathname);
   if (moved) { res.writeHead(301, { location: `${base}${moved}${url.search}` }); return res.end(); } // as src/worker.mjs does
-  let path = normalize(decodeURIComponent(url.pathname));
+  // The all-games page is served at the root from experiments/all/, and /all/ goes there (as src/worker.mjs does).
+  if (url.pathname === '/all' || url.pathname === '/all/') { res.writeHead(302, { location: `${base}/${url.search}` }); return res.end(); }
+  let path = url.pathname === '/' ? '/all/' : normalize(decodeURIComponent(url.pathname));
   const dir = experimentRoots.find(dir => existsSync(join(root, dir, path.split('/')[1] || '.', 'index.html')));
   let file = path === '/notes/button.js' ? join(root, 'workers/feedback/public/notes/button.js') : dir ? join(root, dir, path) : null;
   if (file && path.endsWith('/')) file = join(file, 'index.html');
