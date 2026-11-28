@@ -151,6 +151,10 @@ button.small { min-width: 0; font-size: 15px; }
 #shop .tool small { font-size: 11px; opacity: 0.85; }
 #shop .tool.on { border-color: var(--green); background: #e9f9ee; opacity: 1; }
 #shop .toolsBox { grid-column: 1 / -1; }
+#shop .tool em { font-style: normal; font-size: 11px; font-weight: 600; opacity: .8; } #shop .tool.gear.on { opacity: .75; }
+#shop .fold { grid-column: 1 / -1; border: 2.5px dashed #d9c7a8; border-radius: 16px; padding: 6px 10px; text-align: left; } #shop .fold summary { font-weight: 900; cursor: pointer; min-height: 32px; display: flex; align-items: center; } #shop .fold summary::after { content: '▾'; margin-left: auto; } #shop .fold[open] summary::after { content: '▴'; }
+#shop .fold .line { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; border-top: 1.5px solid #eadfcb; font-size: 14px; } #shop .fold .line small { margin-left: auto; opacity: .8; } #shop .fold .line b, #shop .fold .line span { white-space: nowrap; } #shop .fold .line small { text-align: right; } #shop .fold .line .coin { width: 12px; height: 12px; }
+#shop .farLine { grid-column: 1 / -1; text-align: center; font-size: 13px; opacity: .7; padding: 4px; }
 #shop .jump { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 #shop .jump button { margin: 0; padding: 4px 12px; min-height: 0; font-size: 13px; border-radius: 99px; }
 /* A short phone: the goal box left the list a strip 120 px tall. The whole card scrolls instead, with the buttons kept in reach. */

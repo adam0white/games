@@ -50,18 +50,29 @@ export function nightMenu(save, night) {
 export const setPriceFor = save => { const all = sim.menuFor(save); return Math.round(all.reduce((n, id) => n + priceOf(save, id), 0) / all.length); };
 export const priceOf = (save, recipe) => Math.round(sim.RECIPES[recipe].price * (1 + 0.15 * save.tier));
 
+// Rush gear: bought once in the shop (main.js keeps what is owned under its own key), each a small edge in every Rush.
+// The star lines are measured without any, so gear makes a star easier: that is what it is for (NOTES.md has the sizes).
+export const GEAR = {
+  bell: { cost: 80, tier: 0, icon: '🛎️' },        // one more wheel action a shift
+  cushions: { cost: 120, tier: 1, icon: '🛋️' },   // guests wait a tenth longer
+  tipjar: { cost: 160, tier: 1, icon: '🫙' },     // each step of buzz pays 15% more
+  stopwatch: { cost: 200, tier: 2, icon: '⏱️' },  // the doors stay open six seconds longer
+  lid: { cost: 250, tier: 2, icon: '🍲' },        // the tray holds one more
+  sign: { cost: 320, tier: 3, icon: '💡' },       // more big spenders come
+};
+export const GEAR_IDS = Object.keys(GEAR);
 // off: switches for measure.mjs (--off). drain: patience does not run down. cap: the tray holds everything.
 // scare: rob has no witnesses. buzz: no buzz pay.
-export function newShift({ save, seed = 1, off = {}, night = 'rush', mission = null, speed = 1 }) {
-  const N = NIGHTS[night] ?? NIGHTS.rush;
+export function newShift({ save, seed = 1, off = {}, night = 'rush', mission = null, speed = 1, gear = [] }) {
+  const N = NIGHTS[night] ?? NIGHTS.rush, G = Object.fromEntries((Array.isArray(gear) ? gear : []).filter(id => Object.hasOwn(GEAR, id)).map(id => [id, true]));
   const sky = sim.newCatch({ need: {}, hard: sim.hardness(save), trayLevel: save.built.tray, seed: seed ^ 0x736b79, twist: sim.twistFor(save.tier), speed });
   if (sky.twist?.gust) sky.twist = { ...sky.twist, gust: 0 };   // a gust slides the whole sky sideways, which carries one side of every pair onto a tray that never moved
   sky.shared = true; sky.next = 1e9;   // the shift drops its own forks (dropFork); the catch's own spawner stays off
   return {
-    save, seed, off, night: NIGHTS[night] ? night : 'rush', N, secs: N.secs ?? RUSH.secs, r: sim.rng(seed ^ 0x52757368), t: 0, doors: true, over: false,
-    line: [], at: null, seq: 0, nextArrive: 0, seats: off.seats ?? seatsFor(save), menu: nightMenu(save, night), setPrice: N.setPrice ? setPriceFor(save) : null, sky, holds: off.cap ? 99 : trayHolds(save),
+    save, seed, off, night: NIGHTS[night] ? night : 'rush', N, G, secs: (N.secs ?? RUSH.secs) + (G.stopwatch ? 6 : 0), r: sim.rng(seed ^ 0x52757368), t: 0, doors: true, over: false,
+    line: [], at: null, seq: 0, nextArrive: 0, seats: off.seats ?? seatsFor(save), menu: nightMenu(save, night), setPrice: N.setPrice ? setPriceFor(save) : null, sky, holds: off.cap ? 99 : trayHolds(save) + (G.lid ? 1 : 0),
     skyNext: 0.5, coins: 0, tips: 0, served: 0, robbed: 0, strikes: 0, turned: 0, buzz: 0, bestBuzz: 0, stars: [], lastRecipe: null, clatters: 0, pushed: 0,
-    nerve: off.nerve ?? RUSH.nerve, calm: 0, locked: 0, hold: false, hired: false, acts: {}, won: 0, moody: 0, mission: typeof mission === 'string' && Object.hasOwn(MISSIONS, mission) ? mission : null,
+    nerve: (off.nerve ?? RUSH.nerve) + (G.bell ? 1 : 0), calm: 0, locked: 0, hold: false, hired: false, acts: {}, won: 0, moody: 0, mission: typeof mission === 'string' && Object.hasOwn(MISSIONS, mission) ? mission : null,
   };
 }
 
@@ -70,7 +81,7 @@ function makeGuest(s) {
   const from = s.menu.filter(id => id !== s.lastRecipe);
   const recipe = (from.length ? from : s.menu)[Math.floor(r() * (from.length || s.menu.length))];
   s.lastRecipe = recipe;
-  const kind = r() < RUSH.richShare ? 'rich' : null;
+  const kind = r() < (s.G.sign ? 0.27 : RUSH.richShare) ? 'rich' : null;
   let mood = tier >= sim.MOOD_FROM && !kind && r() < 0.18 ? sim.MOODS[Math.floor(r() * sim.MOODS.length)] : null;
   // The Microwave mission needs a moody guest: if none has come yet, the second plain guest onward is one (no extra draw).
   if (!mood && !kind && s.mission === 'use_microwave' && !s.moody && s.seq >= 1 && tier >= sim.MOOD_FROM) mood = sim.MOODS[s.seq % sim.MOODS.length];
@@ -79,7 +90,7 @@ function makeGuest(s) {
   full += RUSH.perItem * Math.max(0, sim.chopsFor(recipe) - 3) + RUSH.perStep * (sim.RECIPES[recipe].steps.length - 1) + RUSH.perRank * tier;   // bigger dishes buy more patience
   if (kind === 'rich') full *= RUSH.richWait;
   if (mood === 'rude') full *= 0.8;
-  full *= s.N.patience ?? 1;
+  full *= (s.N.patience ?? 1) * (s.G.cushions ? 1.1 : 1);
   full = Math.round(full);
   return { n: s.seq++, recipe, kind, mood, look: Math.floor(r() * 8), full, left: full, need: { ...sim.RECIPES[recipe].need }, got: {}, ready: false,
     price: Math.round((s.setPrice ?? priceOf(s.save, recipe)) * (kind === 'rich' ? RUSH.richPay : 1)) };
@@ -191,7 +202,7 @@ export function startCook(s, e) {
   unseat(s, e); s.sky.items = s.sky.items.filter(it => it.y > 0.5); s.at = e; return true;
 }
 const tipFor = e => { const f = e.left / e.full; e.tipShare = RUSH.tipSteps.find(([min]) => f >= min)[1]; };
-export const buzzPay = s => (s.off.buzz ? 1 : 1 + RUSH.buzzStep * s.buzz);
+export const buzzPay = s => (s.off.buzz ? 1 : 1 + RUSH.buzzStep * (s.G.tipjar ? 1.15 : 1) * s.buzz);
 
 // What the guest at the counter would pay for a dish of this quality (0 to 1). Does not change the shift.
 export function quote(s, e, quality) {

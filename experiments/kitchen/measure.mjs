@@ -98,8 +98,8 @@ function missionPlans() {
     };
   return { any, BUILT };
 }
-export function playShift({ save, seed, cook, who = 'greedy', use = null, random = false, once = false, trig = {}, off = {}, night = 'rush', mission = null, speed = 1 }) {
-  const s = sh.newShift({ save, seed, off, night, mission, speed }), c = s.sky;
+export function playShift({ save, seed, cook, who = 'greedy', use = null, random = false, once = false, trig = {}, off = {}, night = 'rush', mission = null, speed = 1, gear = [] }) {
+  const s = sh.newShift({ save, seed, off, night, mission, speed, gear }), c = s.sky;
   const r = sim.rng(seed * 31 + 7), seen = []; let busy = 0, job = null, x = who === 'park' ? 0.8 : 0, step = 0, focus = null, think = 0, acted = false;
   const uses = use == null ? [] : [].concat(use);
   for (let i = 0; i < 60 * 600 && !s.over; i++) {
@@ -243,6 +243,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       const share = f => +(out.filter(f).length / out.length).toFixed(2);
       rows.push({ shift: i + 1, night: R.night, mission: R.mission ?? '-', need: R.need, rank: t, cook: who, clear: share(o => sh.rungCleared(R, o)), eased: share(o => sh.rungCleared(R, o, 2)), mission_done: R.mission ? share(o => o.missionDone) : 1, one: share(o => o.stars >= 1), three: share(o => o.stars >= 3) });
     } });
+    console.table(rows);
+  } else if (question === 'gear') {
+    // What each piece of Rush gear is worth: average takings with it against without, at the rank that opens it and at rank 4.
+    const rows = [];
+    for (const [id, g] of [...Object.entries(sh.GEAR), ['all', { tier: 3 }]]) for (const t of [...new Set([g.tier, 4])]) for (const who of ['new', 'sharp']) for (const night of sh.nightsFor(saveAt(t))) {
+      const o = { save: saveAt(t), cook: COOKS[who], who: 'greedy', night, speed: PACE, use: id === 'bell' || id === 'all' ? ['pan', 'fridge', 'slap', 'hire'] : null };
+      const [a, b] = table([['without', o], ['with', { ...o, gear: id === 'all' ? sh.GEAR_IDS : [id] }]], runs);
+      rows.push({ gear: id, rank: t, cook: who, night, without: a.coins, with: b.coins, gain: `${((b.coins / a.coins - 1) * 100).toFixed(1)}%`, stars: `${a.stars} -> ${b.stars}` });
+    }
     console.table(rows);
   } else if (question === 'targets') {
     const rows = [];

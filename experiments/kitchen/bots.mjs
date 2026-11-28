@@ -254,5 +254,17 @@ console.log('ranks reachable: ok');
       if (sh.rungCleared(R, o, fails)) break; assert.ok(++fails <= 6, `shift ${i + 1}: a new cook is through within six tries`);
     } });
   }
+  {
+    // Rush gear: each piece changes its one rule, an unknown id changes nothing, a still tray with all of it takes
+    // nothing, and all of it together is an edge, not a win (NOTES.md has the sizes).
+    const base = sh.newShift({ save: saveAt(4), seed: 9 }), all = sh.newShift({ save: saveAt(4), seed: 9, gear: [...sh.GEAR_IDS, 'bogus', 7] });
+    assert.deepEqual(Object.keys(all.G).sort(), [...sh.GEAR_IDS].sort()); assert.equal(Object.keys(sh.newShift({ save: saveAt(4), seed: 9, gear: 'bell' }).G).length, 0);
+    assert.equal(all.nerve, base.nerve + 1); assert.equal(all.holds, base.holds + 1); assert.equal(all.secs, base.secs + 6);
+    base.buzz = all.buzz = 4; assert.ok(sh.buzzPay(all) > sh.buzzPay(base));
+    for (const id of sh.GEAR_IDS) assert.ok(sh.GEAR[id].cost > 0 && sh.GEAR[id].tier >= 0 && sh.GEAR[id].tier < sim.TIERS.length && sh.GEAR[id].icon);
+    assert.equal(playShift({ save: saveAt(4), seed: 77, cook: COOKS.good, who: 'idle', gear: sh.GEAR_IDS, speed: 1.5 }).coins, 0, 'a still tray with all the gear takes nothing');
+    const runs = Array.from({ length: 30 }, (_, i) => 101 + i * 37), avg = gear => runs.reduce((n, seed) => n + playShift({ save: saveAt(4), seed, cook: COOKS.sharp, who: 'greedy', gear, speed: 1.5 }).coins, 0) / runs.length;
+    const gain = avg(sh.GEAR_IDS) / avg([]) - 1; assert.ok(gain > 0.05 && gain < 0.3, `all the gear is worth 5 to 30% to a sharp cook (${gain.toFixed(2)})`);
+  }
   console.log('rush: ok');
 }
