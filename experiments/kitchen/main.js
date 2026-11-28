@@ -50,6 +50,11 @@ const TOOLS = [
 const tools = (() => { const o = readJson(TOOLS_KEY, null), ids = TOOLS.map(x => x.id); const own = Array.isArray(o?.own) ? o.own.filter(x => ids.includes(x)) : []; if (!own.includes('chef')) own.unshift('chef'); return { own, use: ids.includes(o?.use) && own.includes(o.use) ? o.use : 'chef' }; })();
 const storeTools = () => writeJson(TOOLS_KEY, tools);
 // Tray skins (cosmetic; their own key): earned with Rush missions, never bought. need: stamps, or 'all' open missions.
+// Rush gear (own key): bought once with coins, each a small edge in every Rush (shift.js GEAR).
+const GEAR_KEY = 'kitchen-gear';
+const readGear = () => { const o = readJson(GEAR_KEY, null); return Array.isArray(o?.own) ? o.own.filter(id => typeof id === 'string') : []; };
+let gear = readGear();
+const storeGear = () => { gear = [...new Set([...readGear(), ...gear])]; writeJson(GEAR_KEY, { own: gear }); };   // another tab may have bought one: never write it away
 const TRAY_KEY = 'kitchen-tray';
 const TRAYS = [{ id: 'wood', need: 0, icon: '🟫' }, { id: 'enamel', need: 6, icon: '🟦' }, { id: 'golden', need: 'all', icon: '🟨' }];
 const trays = (() => { const o = readJson(TRAY_KEY, null), ids = TRAYS.map(x => x.id); const own = Array.isArray(o?.own) ? ids.filter(x => o.own.includes(x)) : []; if (!own.includes('wood')) own.unshift('wood'); return { own, use: ids.includes(o?.use) && own.includes(o.use) ? o.use : 'wood' }; })();
@@ -761,16 +766,32 @@ function shop(fresh = null) {
     $('starGo').addEventListener('click', starUp);
   }
   const goal = id => TIERS[save.tier + 1] && save.built[id] < (TIERS[save.tier + 1].needs[id] ?? 0);
-  const order = BUILDING_IDS.slice().sort((a, b) => goal(b) - goal(a));
-  $('builds').innerHTML = order.map(id => {
+  // Three kinds of building line. Open: it can be built now or with more coins. Parked: built, and done for good or
+  // waiting for a rank; these fold into one closed list. Far: never built and not buildable at this rank; hidden and counted.
+  const kind = id => { const c = sim.canBuild(save, id); return c.why !== 'max' && c.why !== 'star' ? 'open' : save.built[id] > 0 ? 'parked' : 'far'; };
+  const order = BUILDING_IDS.slice().sort((a, b) => goal(b) - goal(a)), labelOf = (id, c, lv) => (c.why === 'max' || (c.why === 'star' && BUILDINGS[id].max.at(-1) <= lv) ? t('maxed') : c.why === 'star' ? t('needStar', { stars: t('rank_' + TIERS[BUILDINGS[id].max.findIndex(m => m > lv)].name) }) : `<i class="coin"></i>${c.cost}`);
+  const parked = order.filter(id => kind(id) === 'parked');
+  let far = order.filter(id => kind(id) === 'far').length;
+  $('builds').innerHTML = order.filter(id => kind(id) === 'open').map(id => {
     const lv = save.built[id], c = sim.canBuild(save, id);
-    const label = c.why === 'max' || (c.why === 'star' && BUILDINGS[id].max.at(-1) <= lv) ? t('maxed') : c.why === 'star' ? t('needStar', { stars: t('rank_' + TIERS[BUILDINGS[id].max.findIndex(m => m > lv)].name) }) : `<i class="coin"></i>${c.cost}`;
     const pic = art ? `<img alt="" src="${art.thumb(THUMB[id], 64)}">` : '';
-    return `<div class="bld${fresh === id ? ' new' : ''}${goal(id) ? ' goal' : ''}">${pic}<div class="name">${t('b_' + id)}${goal(id) ? ` <small class="for">${t('forRank', { rank: rankName(save.tier + 1) })}</small>` : ''}</div><div class="lv">${lv ? t('lv', { n: lv }) : t('notBuilt')}</div><div class="what">${t('w_' + id)}</div><button data-b="${id}" ${c.ok ? '' : 'disabled'}>${lv ? '' : t('build') + ' '}${label}</button></div>`;
-  }).join('');
+    return `<div class="bld${fresh === id ? ' new' : ''}${goal(id) ? ' goal' : ''}">${pic}<div class="name">${t('b_' + id)}${goal(id) ? ` <small class="for">${t('forRank', { rank: rankName(save.tier + 1) })}</small>` : ''}</div><div class="lv">${lv ? t('lv', { n: lv }) + (c.why === 'max' || c.why === 'star' ? '' : ` → ${lv + 1}`) : t('notBuilt')}</div><div class="what">${t('w_' + id)}</div><button data-b="${id}" ${c.ok ? '' : 'disabled'}>${lv ? '' : t('build') + ' '}${labelOf(id, c, lv)}</button></div>`;
+  }).join('') + (parked.length ? `<details class="fold"${shopFold ? ' open' : ''}><summary>✓ ${esc(t('foldDone', { n: parked.length }))}</summary>${parked.map(id => `<div class="line${fresh === id ? ' new' : ''}"><b>${t('b_' + id)}</b><span>${t('lv', { n: save.built[id] })}</span><small>${(l => l === t('maxed') ? l : t('foldNext', { x: l }))(labelOf(id, sim.canBuild(save, id), save.built[id]))}</small></div>`).join('')}</details>` : '');
+  $('builds').querySelector('.fold')?.addEventListener('toggle', e => { shopFold = e.target.open; });
   for (const b of $('builds').querySelectorAll('button[data-b]')) b.addEventListener('click', () => buildIt(b.dataset.b));
+  // Rush gear: shown once Rush hour has been played. Gear more than one rank away is hidden and counted.
+  if (rushSave.plays > 0 || gear.length) {
+    const seen = sh.GEAR_IDS.filter(id => gear.includes(id) || sh.GEAR[id].tier <= save.tier + 1); far += sh.GEAR_IDS.length - seen.length;
+    $('builds').insertAdjacentHTML('beforeend', `<div class="toolsBox"><div class="name">${t('gearTitle')}</div><div class="tools">${seen.map(id => {
+      const x = sh.GEAR[id], own = gear.includes(id), locked = save.tier < x.tier;
+      const label = own ? `✓ ${t('gearOwn')}` : locked ? t('needStar', { stars: rankName(x.tier) }) : `<i class="coin"></i>${x.cost}`;
+      return `<button class="tool gear${own ? ' on' : ''}" data-gear="${id}" ${own || locked || save.coins < x.cost ? 'disabled' : ''}><span class="ic">${x.icon}</span><span>${t('gear_' + id)}</span><em>${t('gw_' + id)}</em><small>${label}</small></button>`;
+    }).join('')}</div></div>`);
+    for (const b of $('builds').querySelectorAll('button[data-gear]')) b.addEventListener('click', () => gearIt(b.dataset.gear));
+  }
   // Tools: pick what the glove holds. Buy once, switch any time.
-  $('builds').insertAdjacentHTML('beforeend', `<div class="toolsBox"><div class="name">${t('toolsTitle')}</div><div class="tools">${TOOLS.map(x => {
+  { const hid = TOOLS.filter(x => !tools.own.includes(x.id) && x.tier > save.tier + 1).length; far += hid; }
+  $('builds').insertAdjacentHTML('beforeend', `<div class="toolsBox"><div class="name">${t('toolsTitle')}</div><div class="tools">${TOOLS.filter(x => tools.own.includes(x.id) || x.tier <= save.tier + 1).map(x => {
     const own = tools.own.includes(x.id), on = tools.use === x.id, locked = save.tier < x.tier;
     const label = on ? t('toolOn') : own ? t('toolUse') : locked ? t('needStar', { stars: rankName(x.tier) }) : `<i class="coin"></i>${x.cost}`;
     return `<button class="tool${on ? ' on' : ''}" data-tool="${x.id}" ${on || (!own && (locked || save.coins < x.cost)) ? 'disabled' : ''}><span class="ic">${x.icon}</span><span>${t('tool_' + x.id)}</span><small>${label}</small></button>`;
@@ -786,10 +807,24 @@ function shop(fresh = null) {
     }).join('')}</div></div>`);
     for (const b of $('builds').querySelectorAll('button[data-tray]')) b.addEventListener('click', () => trayIt(b.dataset.tray));
   }
-  // The knives and trays sit under a long list: a row at the top jumps to them.
+  if (far > 0) $('builds').insertAdjacentHTML('beforeend', `<div class="farLine">🔒 ${esc(t('moreLater', { n: far }))}</div>`);
+  // The gear, knives and trays sit under a long list: a row at the top jumps to them.
   const boxes = [...$('builds').querySelectorAll('.toolsBox')];
   $('builds').insertAdjacentHTML('afterbegin', `<div class="jump">${boxes.map((b, i) => `<button type="button" data-j="${i}">${esc(b.querySelector('.name').textContent)} ↓</button>`).join('')}</div>`);
   for (const j of $('builds').querySelectorAll('.jump button')) j.addEventListener('click', () => { SFX.tap(); const b = boxes[j.dataset.j]; b.scrollIntoView({ block: 'start', behavior: 'smooth' }); b.querySelector('button:not(:disabled)')?.focus({ preventScroll: true }); });   // focus follows, so Tab carries on from there
+}
+addEventListener('storage', e => { if (e.key === GEAR_KEY) { gear = [...new Set([...readGear(), ...gear])]; if (screen === 'shop') shop(); } });   // gear bought in another tab shows here
+let shopFold = false;   // the folded list of parked buildings stays as the player left it while the page lives
+function gearIt(id) {
+  // Another tab may have bought or spent since this page read its save: take what is stored, then decide.
+  const there = readJson(KEY, null); if (Number.isFinite(there?.coins) && there.coins < save.coins) save.coins = there.coins;
+  gear = [...new Set([...readGear(), ...gear])];
+  const x = sh.GEAR[id], redraw = () => { const sc = $('builds').scrollTop; shop(); $('builds').scrollTop = sc; hud(); };
+  if (!x || gear.includes(id) || save.tier < x.tier || save.coins < x.cost) { redraw(); return; }
+  gear.push(id); storeGear();
+  if (!readGear().includes(id)) { gear = gear.filter(g => g !== id); redraw(); return; }   // the write did not land: no charge
+  save.coins -= x.cost; store(); SFX.build(); rec.event('gear', { id, cost: x.cost });
+  const sc = $('builds').scrollTop; shop(); $('builds').scrollTop = sc; hud();
 }
 function trayIt(id) {
   if (!trays.own.includes(id) || trays.use === id) return;
@@ -1134,18 +1169,19 @@ function beginRush() {
   trayX = trayTarget = 0;
   const firstNight = night !== 'rush' && !rushSave.tried[night];
   const mission = R ? R.mission : rushMission !== undefined ? rushMission : sh.missionFor(save, rushSave.done, rushSave.turn); rushMission = undefined;
-  rush = sh.newShift({ save, seed, night, mission, speed: paceFor('rush') });
+  gear = [...new Set([...readGear(), ...gear])];
+  rush = sh.newShift({ save, seed, night, mission, speed: paceFor('rush'), gear });
   rush.rung = ri; rush.replay = lastReplay; rush.fails = ri != null ? rushSave.fails[ri] ?? 0 : 0;   // what it takes to move up is fixed here: a save merged from another tab mid-shift does not change it
   rush.need = ri != null ? (lastReplay ? 3 : rungNeedNow(ri)) : 0; rush.waived = ri != null && !lastReplay && !!R.mission && sh.rungWaived(rush.fails);
   if (!rushSave.tried[night]) { rushSave.tried[night] = 1; storeRush(); }
   day = { rush, plan: [], i: 0, served: 0, earned: 0, tips: 0, stars: [], seed, t0: clock, extras: 0, robbed: 0, rebels: [], line: null, next: 0, arriveT: 0, lost: 0, pickT: 0 };
   lastMode = 'rush';
   song?.start(seed);
-  rec.start({ mode: 'rush', night, mission: rush.mission, rung: ri != null ? ri + 1 : 0, need: rush.need, fails: ri != null ? rushSave.fails[ri] ?? 0 : 0, people: opts.get('people'), pace: opts.get('pace'), day: save.day, tier: save.tier, tutorial: false, look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
+  rec.start({ mode: 'rush', night, gear: Object.keys(rush.G).join(' '), mission: rush.mission, rung: ri != null ? ri + 1 : 0, need: rush.need, fails: ri != null ? rushSave.fails[ri] ?? 0 : 0, people: opts.get('people'), pace: opts.get('pace'), day: save.day, tier: save.tier, tutorial: false, look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
   paused = false; snd.release(); show('play'); hud();
   toSky();
   banner(ri != null ? t('shiftN', { n: ri + 1 }) : t(night === 'rush' ? 'rushGo' : 'night_' + night), ri != null && ri > 0 ? `${t('night_' + night)}${lastReplay ? '' : ` · ${t('shiftNeed', { s: '★'.repeat(rush.need) })}`}` : t(night === 'rush' ? 'rushGoSub' : 'nightGo_' + night));
-  rushCaught = false; rushChip(); if (firstNight) coach(t('nightSub_' + night), 8); else if (rush.mission && !rush.waived && !lastReplay) coach(ri != null ? t('shiftGo', { m: missionText(rush.mission) + t('misHow'), s: '★'.repeat(rush.need) }) : t('misGo', { m: missionText(rush.mission) + (rush.mission === 'seat' ? '' : t('misHow')), n: sh.missionPay(save, night) }), 8); else if ((rushSave.plays ?? 0) < 2) coach(t(matchMedia('(pointer: coarse)').matches ? 'rushDrag' : 'rushDragKeys'));   // first the control, then the rules
+  rushCaught = false; rushChip(); if (firstNight) coach(t('nightSub_' + night, { s: rush.secs }), 8); else if (rush.mission && !rush.waived && !lastReplay) coach(ri != null ? t('shiftGo', { m: missionText(rush.mission) + t('misHow'), s: '★'.repeat(rush.need) }) : t('misGo', { m: missionText(rush.mission) + (rush.mission === 'seat' ? '' : t('misHow')), n: sh.missionPay(save, night) }), 8); else if ((rushSave.plays ?? 0) < 2) coach(t(matchMedia('(pointer: coarse)').matches ? 'rushDrag' : 'rushDragKeys'));   // first the control, then the rules
 }
 function toSky() {
   phase = 'sky'; g = null; cook = null; document.body.classList.add('sky'); art.view('catch'); $('ticket').style.display = 'none'; gauge(null);
