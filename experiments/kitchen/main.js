@@ -68,7 +68,7 @@ const storeStaff = () => writeJson(STAFF_KEY, staff.map(({ look, kind, name, fre
 let lookId = LOOK_IDS.includes(query.get('look')) ? query.get('look') : LOOK_IDS.includes(read(LOOK_KEY)) ? read(LOOK_KEY) : 'diner';
 if (LOOK_IDS.includes(query.get('look'))) write(LOOK_KEY, lookId);
 // Taste choices are player settings with a default; each change is recorded (from, to) so the default can follow players.
-const LOOK_ORDER = ['diner', 'storybook', 'diorama', 'comic', 'toon', 'night', 'clay'].filter(id => LOOK_IDS.includes(id));
+const LOOK_ORDER = ['diner', 'storybook', 'diorama', 'comic', 'toon', 'night', 'clay', 'balloon'].filter(id => LOOK_IDS.includes(id));
 // Recorded through the kit's settings (kit/settings.js): setting {id, value, from, def}.
 const settingChanged = (id, from, to) => opts.track(id, to, from);
 
