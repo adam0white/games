@@ -5,6 +5,7 @@ import { unpackFrame } from '../public/crumbwar/haul/wire.js';
 import { createHaul, stepHaul, setPull, ROUND_TICKS } from '../public/crumbwar/haul/sim.js';
 import { practiceOrders } from '../public/crumbwar/haul/practice.js';
 import { POOL } from '../src/arena-config.mjs';
+import { FINAL_HARVEST_SPEED } from '../public/crumbwar/haul/rules.js';
 
 const mockBase = 'export class DurableObject { constructor(ctx,env) { this.ctx=ctx; this.env=env; } }';
 const hook = registerHooks({ resolve(spec, context, next) {
@@ -233,10 +234,17 @@ test('a persisted horn survives a lost settlement acknowledgment, reset, retry a
   const direct = createHaul(1, { layout: 'short-haul' });
   setPull(direct, 0, 20);
   left.input('[1,"pull",20]');
-  for (let i = 0; i < ROUND_TICKS; i++) stepHaul(direct);
+  // Arena runs the forced harvest after a cracker bank at FINAL_HARVEST_SPEED ticks per wall tick.
+  let walls = 0;
+  while (!direct.result) {
+    const steps = direct.cracker.owner !== null ? FINAL_HARVEST_SPEED : 1;
+    for (let i = 0; i < steps && !direct.result; i++) stepHaul(direct);
+    walls++;
+  }
+  assert.ok(walls < ROUND_TICKS, 'a banked cracker speeds up the duel clock');
   a.ladder.loseAck = true;
   const logged = t.mock.method(console, 'error', () => {});
-  a.advance(45_000, [left, right]);
+  a.advance(walls * 50, [left, right]);
   await a.flush();
   const expected = { reason: 'horn', winner: direct.result.winner };
   assert.deepEqual(a.saved.result, expected);

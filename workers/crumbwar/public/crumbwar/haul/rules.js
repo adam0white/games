@@ -2,6 +2,8 @@ import { grade, toward } from '../../kit/curve.js';
 
 export const HZ = 20;
 export const FRAME_EVERY = 5;
+// Once the cracker is home both teams forage until the horn: keep every scoring tick, run them faster.
+export const FINAL_HARVEST_SPEED = 8;
 export const encodeCoordinate = n => Math.round(n * 1000);
 const frameTicks = n => FRAME_EVERY * Math.round(n / FRAME_EVERY);
 export const ROUND_TICKS = 45 * HZ;

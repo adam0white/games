@@ -1,6 +1,6 @@
 // Arena drives the same 20 Hz simulation, purchases and four novice orders as casual Haul.
 import { createHaul, setPull, spend, stepHaul } from '../public/crumbwar/haul/sim.js';
-import { HZ, FRAME_EVERY } from '../public/crumbwar/haul/rules.js';
+import { HZ, FRAME_EVERY, FINAL_HARVEST_SPEED } from '../public/crumbwar/haul/rules.js';
 import { packFrame } from '../public/crumbwar/haul/wire.js';
 import { practiceInput } from '../public/crumbwar/haul/practice.js';
 import { POOL } from './arena-config.mjs';
@@ -25,9 +25,14 @@ export const haulAdapter = {
     }
     return false;
   },
-  tick({ sim, emit }) {
-    stepHaul(sim, emit);
-    return sim.tick % FRAME_EVERY === 0 || !!sim.result;
+  tick(match) {
+    const { sim, emit } = match;
+    // Match casual Haul: after the cracker is banked, the forced harvest runs FINAL_HARVEST_SPEED
+    // scoring ticks per wall tick. Frames stay paced by wall ticks, as in casual rooms.
+    const steps = sim.cracker.owner !== null ? FINAL_HARVEST_SPEED : 1;
+    for (let i = 0; i < steps && !sim.result; i++) stepHaul(sim, emit);
+    match.wall = (match.wall || 0) + 1;
+    return match.wall % FRAME_EVERY === 0 || !!sim.result;
   },
   view({ sim, humans, events }, seat) {
     return packFrame(sim, 1, humans, events[seat].splice(0));

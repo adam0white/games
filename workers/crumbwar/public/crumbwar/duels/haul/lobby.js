@@ -57,6 +57,7 @@ function draw() {
   $('incoming').hidden = !initialized || !inviteToken || Boolean(waiting || invite || match);
   $('assigned').hidden = !match;
   $('queue').hidden = !waiting;
+  if (!waiting) stopQueuePractice();
   if (waiting) {
     $('wait').textContent = lobby.botOffered
       ? 'Keep waiting to retain your place, or leave the queue for Practice.'
@@ -166,10 +167,28 @@ $('share-invite').onclick = async () => {
 };
 $('resume').onclick = () => { noticeSeen = canRecord(); enter(lobby.match); };
 $('reload').onclick = refresh;
+// A queued player can practice and change settings in the casual page; the duel replaces it when paired.
+function stopQueuePractice() {
+  if (!$('queue-game').hidden) $('queue-game').replaceChildren();
+  $('queue-game').hidden = true;
+  $('queue-practice').textContent = 'Practice while you wait';
+}
+$('queue-practice').onclick = () => {
+  if (!$('queue-game').hidden) return stopQueuePractice();
+  const note = document.createElement('p');
+  note.textContent = 'Unrated practice. Your duel opens as soon as a rival is found.';
+  const frame = document.createElement('iframe');
+  frame.title = 'Practice Haul while you wait';
+  frame.src = '../../haul/?queued=1';
+  $('queue-game').replaceChildren(note, frame);
+  $('queue-game').hidden = false;
+  $('queue-practice').textContent = 'Stop practicing';
+};
 
 async function enter(match) {
   if (entering || !match) return;
   entering = true;
+  stopQueuePractice();
   clearTimeout(pollTimer); draw();
   try {
     const response = await fetch('/crumbwar/haul/', { signal: AbortSignal.timeout(8000) });
