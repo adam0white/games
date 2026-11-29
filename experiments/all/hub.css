@@ -1,0 +1,223 @@
+/* The all-games page. One stylesheet for the three looks; #main[data-look] and body[data-look] say which is on. */
+:root { --ink: #0b0d14; --paper: #efe8da; --amber: #ffd9a0; --dim: #b9b2a4; --line: #ffffff1f; --card: #ffffff0b; --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman', serif; color-scheme: dark; }
+* { box-sizing: border-box; }
+html { background: var(--ink); -webkit-text-size-adjust: 100%; }
+body { margin: 0; min-height: 100vh; color: var(--paper); font: 17px/1.5 var(--serif); background: radial-gradient(120% 60vh at 50% -10vh, #2a2238 0%, #141725 45%, var(--ink) 100%) no-repeat var(--ink); }
+[hidden] { display: none !important; }
+.skip { position: absolute; left: 12px; top: -80px; z-index: 5; padding: 15px 16px; border-radius: 10px; background: var(--amber); color: #1a1408; font: 600 15px/1 var(--sans); }
+.skip:focus { top: 12px; }
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+.top, main { width: min(100%, 1120px); margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
+@media (min-width: 1500px) { .top, main { width: min(100%, 1360px); } }
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 24px; padding-top: max(20px, env(safe-area-inset-top)); }
+/* The title and the language button share a row; the line under them has the full width. */
+.title { display: contents; }
+.title h1 { flex: 1 1 0; min-width: 0; }
+.title p { order: 3; flex-basis: 100%; text-wrap: balance; }
+h1 { margin: 0; font-weight: normal; font-size: clamp(30px, 5.2vw, 46px); line-height: 1.1; letter-spacing: .01em; color: var(--amber); }
+.title p { margin: 0; color: var(--dim); font-size: 16px; line-height: 1.4; }
+h2 { margin: 0; font: 600 12px/1.2 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
+main { padding-bottom: 56px; }
+.head, #h-more { margin: 24px 0 12px; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.head h2 { flex: 1; }
+#games:focus { outline: none; }
+footer { margin-top: 34px; display: flex; justify-content: center; }
+
+/* The filter: all, solo, with a friend, online. Only the pressed one is filled. */
+.who { display: flex; flex-wrap: wrap; gap: 6px; min-height: 44px; }
+.who button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; min-width: 44px; justify-content: center; padding: 0 14px; white-space: nowrap; border: 1px solid var(--line); border-radius: 99px; background: #0000002e; color: var(--paper); font: 500 14px/1 var(--sans); cursor: pointer; touch-action: manipulation; }
+.who button:hover { background: #ffffff14; }
+.who button[aria-pressed="true"] { background: var(--paper); border-color: var(--paper); color: #14151c; font-weight: 600; }
+.who .n { font-size: 12px; opacity: .65; font-variant-numeric: tabular-nums; }
+@media (max-width: 419px) { .who .n { display: none; } }
+/* The switch for the moving previews, with its word: two bars while they move, a triangle while they are still. */
+.motion { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; flex: none; padding: 0 14px 0 12px; border: 1px solid var(--line); border-radius: 99px; background: #0000002e; color: var(--paper); font: 500 14px/1 var(--sans); cursor: pointer; touch-action: manipulation; }
+.motion:hover { background: #ffffff14; }
+.motion .ico { width: 12px; height: 14px; background: currentColor; clip-path: polygon(0 0, 36% 0, 36% 100%, 0 100%, 0 0, 64% 0, 100% 0, 100% 100%, 64% 100%, 64% 0); }
+.motion.off .ico { clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.motion.off { color: var(--dim); }
+.motion[aria-disabled="true"] { opacity: .6; cursor: default; }
+.motion[aria-disabled="true"]:hover { background: #0000002e; }
+/* Before the script names them, the language and motion buttons hold their room but are out of sight and out of the
+   accessibility tree, so a visitor without the script meets no nameless button and nothing moves when they appear. */
+#lang[hidden], #motion[hidden] { display: inline-flex !important; visibility: hidden; }
+#motion[hidden] { width: 104px; }
+/* The look and the language. */
+.looks .setting { margin: 0; display: flex; align-items: center; border: 1px solid var(--line); border-radius: 14px; padding: 3px; background: #0000002e; }
+.looks .setting b { font: 600 11px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); padding: 0 8px 0 9px; }
+.looks button, .lang { min-height: 44px; min-width: 44px; padding: 0 13px; border: 0; border-radius: 11px; background: none; color: var(--paper); font: 500 14px/1 var(--sans); cursor: pointer; touch-action: manipulation; }
+.looks button:hover, .lang:hover { background: #ffffff14; }
+.looks button.on { background: var(--paper); color: #14151c; font-weight: 600; }
+.lang { flex: none; border: 1px solid var(--line); border-radius: 14px; background: #0000002e; }
+.lang:empty { min-width: 73px; }
+
+/* A card: a link with a picture and words. */
+.games { list-style: none; margin: 0; padding: 0; }
+.card { position: relative; display: flex; color: inherit; text-decoration: none; border: 1px solid var(--line); border-radius: 18px; background: var(--card); overflow: hidden; transition: border-color .15s, transform .15s, background-color .15s; }
+.card:hover { border-color: #ffd9a099; background: #ffffff12; }
+.card:active { transform: scale(.985); }
+.card:focus-visible { border-color: var(--amber); }
+.shot { position: relative; display: block; aspect-ratio: 4 / 5; overflow: hidden; background: #171a26; flex: none; }
+.shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.shot .loop { opacity: 0; transition: opacity .25s; }
+.shot.live .loop { opacity: 1; }
+.shot.bare { display: grid; place-items: center; background: linear-gradient(160deg, #2a2238, #141725); }
+.shot .initial { font-size: 64px; color: #ffd9a055; }
+/* A 4:5 picture in a wider box (the lead card from 700 px): the whole picture in the middle, over a blurred copy of
+   itself at the same height and place, stretched sideways and blurred so it fades into the card. Right at the picture's
+   edge the blur is of that same edge, so no band or seam shows where the picture fades into it. */
+@media (min-width: 700px) {
+  .shot.wide::before { content: ''; position: absolute; inset: -30px; background: var(--small) center / auto calc(100% - 60px) no-repeat; filter: blur(22px) brightness(.75) saturate(1.15); transform: scaleX(1.6); }
+  .shot.wide img { inset: 0 auto 0 50%; width: auto; height: 100%; aspect-ratio: 4 / 5; transform: translateX(-50%); -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); }
+}
+.text { display: flex; flex: 1; flex-direction: column; gap: 6px; padding: 14px 16px 16px; min-width: 0; }
+.name { font-weight: normal; font-size: 21px; line-height: 1.15; color: var(--amber); letter-spacing: .01em; }
+.line { font-size: 15px; line-height: 1.4; color: #ded7c9; }
+.startHere { order: -1; font: 500 12.5px/1.3 var(--sans); color: var(--dim); } /* after the name in the page, above it on screen */
+.startHere b { font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--amber); }
+/* Under the line: one fact, and who plays. Not buttons: an outline for the fact, plain words for the players. */
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: auto; padding-top: 6px; font: 500 12.5px/1.25 var(--sans); color: var(--dim); }
+.fact { border: 1px solid #ffffff2e; border-radius: 6px; padding: 3px 7px; }
+.fact.key { border-color: #ffd9a0aa; color: var(--amber); }
+.how { display: inline-flex; align-items: flex-start; gap: 5px; }
+.ways span { white-space: nowrap; }
+.how svg { flex: none; margin-top: 1px; opacity: .8; }
+.go { align-self: flex-start; margin-top: 10px; padding: 13px 26px; border-radius: 99px; background: var(--amber); color: #1a1408; font: 600 16px/1 var(--sans); }
+.card:hover .go { background: #ffe6bf; }
+
+/* Look: wall. Posters in a grid with a wide lead card. 2 columns on a phone, 3 on a tablet, 6 on a computer. */
+#main[data-look="wall"] .games { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#main[data-look="wall"] li { display: flex; }
+#main[data-look="wall"] .card { flex-direction: column; width: 100%; }
+#main[data-look="wall"] .card:hover { transform: translateY(-3px); }
+#main[data-look="wall"] .card:active { transform: scale(.985); }
+#main[data-look="wall"] .first { grid-column: 1 / -1; }
+#main[data-look="wall"] .first .name { font-size: clamp(30px, 4vw, 44px); }
+#main[data-look="wall"] .first .line { font-size: 16.5px; max-width: 30em; }
+#main[data-look="wall"] li:not(.first) .name { font-size: 19px; }
+#main[data-look="wall"] li:not(.first) .line { font-size: 14px; }
+#main[data-look="wall"] li:not(.first) .text { padding: 11px 12px 13px; }
+@media (max-width: 699px) {
+  .head { margin-top: 16px; }
+  .who { order: 3; flex-basis: 100%; }
+  /* The lead on a phone: a 4:3 cut of its picture with the name over the bottom of it, so the next games show too. */
+  #main[data-look="wall"] .first .card { --h: calc((100vw - 34px) * .75); }
+  #main[data-look="wall"] .first .shot { aspect-ratio: auto; height: var(--h); }
+  #main[data-look="wall"] .first .shot img { object-position: 50% 85%; }
+  #main[data-look="wall"] .first .shot::after{ content: ''; position: absolute; inset: 45% 0 0; background: linear-gradient(#0b0d1400, #0b0d14e0); }
+  #main[data-look="wall"] .first .name { position: absolute; left: 16px; right: 104px; top: calc(var(--h) - 12px); transform: translateY(-100%); text-shadow: 0 1px 8px #000; }
+  #main[data-look="wall"] .first .go { position: absolute; right: 12px; top: calc(var(--h) - 12px); transform: translateY(-100%); margin: 0; padding: 11px 20px; font-size: 15px; }
+  #main[data-look="wall"] .first .text { padding-top: 12px; }
+}
+@media (max-width: 359px) {
+  /* The title and the language button on one row, in both languages. */
+  h1 { font-size: 28px; } .lang { padding: 0 10px; }
+  /* A very narrow phone: one column, the picture beside the words. */
+  #main[data-look="wall"] .games { grid-template-columns: minmax(0, 1fr); }
+  #main[data-look="wall"] li:not(.first) .card { flex-direction: row; }
+  #main[data-look="wall"] li:not(.first) .shot { width: 96px; align-self: stretch; aspect-ratio: auto; min-height: 120px; }
+  /* The filter buttons on one row: tighter. */
+  .who { flex-wrap: nowrap; gap: 4px; }
+  .who button { padding: 0 9px; font-size: 13.5px; }
+}
+@media (min-width: 360px) { #main[data-look="wall"] li:not(.first) .meta { flex-direction: column; align-items: flex-start; } }
+@media (min-width: 700px) {
+  #main[data-look="wall"] .games { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  #main[data-look="wall"] .games.even { grid-template-columns: repeat(auto-fit, minmax(190px, 260px)); justify-content: center; }
+  #main[data-look="wall"] .first .card { flex-direction: row; align-items: stretch; }
+  #main[data-look="wall"] .first .shot { width: 46%; height: 330px; aspect-ratio: auto; }
+  #main[data-look="wall"] .first .text { justify-content: center; padding: 22px 30px; gap: 10px; }
+  #main[data-look="wall"] .first .meta { margin-top: 4px; }
+}
+@media (min-width: 1000px) { #main[data-look="wall"] .games:not(.even) { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+
+/* Look: list. A column to read, a small picture beside each game. */
+#main[data-look="list"] .games { border-top: 1px solid var(--line); }
+#main[data-look="list"] li { border-bottom: 1px solid var(--line); }
+#main[data-look="list"] .card { align-items: center; gap: 16px; padding: 14px 6px; border: 0; border-radius: 14px; background: none; }
+#main[data-look="list"] .card:hover { background: #ffffff0d; }
+#main[data-look="list"] .shot { width: 84px; border-radius: 12px; border: 1px solid var(--line); }
+#main[data-look="list"] .text { padding: 0; gap: 4px; }
+#main[data-look="list"] .name { font-size: 23px; }
+#main[data-look="list"] .meta { margin-top: 2px; }
+/* Two columns on a wide screen. With an odd count the first game takes the full first row, so no cell is left empty. */
+@media (min-width: 1000px) { #main[data-look="list"] .games { display: grid; grid-template-columns: 1fr 1fr; column-gap: 36px; } #main[data-look="list"] li:first-child:nth-last-child(odd) { grid-column: 1 / -1; } }
+@media (min-width: 700px) {
+  #main[data-look="list"] .card { gap: 26px; padding: 18px 10px; }
+  #main[data-look="list"] .shot { width: 120px; }
+  #main[data-look="list"] .name { font-size: 30px; }
+  #main[data-look="list"] .line { font-size: 17px; }
+}
+
+/* Look: trailer. One game at a time, as tall as the screen has room for; its words and Play lie over the picture. */
+.trailer { position: relative; max-width: 960px; margin: 0 auto; --h: clamp(232px, 100svh - 300px, 640px); }
+.trailer .slide { height: var(--h); border-radius: 22px; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.trailer .slide:hover { background: var(--card); }
+.trailer .shot { position: absolute; inset: 0; aspect-ratio: auto; }
+.trailer .shot img { object-position: 50% var(--focus, 50%); }
+.trailer .text { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 12px; padding: 56px 16px 14px; background: linear-gradient(#0b0d1400, #0b0d14d9 46%, #0b0d14f2); text-shadow: 0 1px 6px #000c; }
+.trailer .name { font-size: clamp(28px, 7vw, 46px); }
+.trailer .line { font-size: 15px; color: var(--paper); }
+.trailer .startHere, .trailer .line, .trailer .meta { grid-column: 1 / -1; }
+.trailer .name { grid-area: 2 / 1; }
+.trailer .go { grid-area: 2 / 2; margin: 0; padding: 12px 22px; text-shadow: none; }
+.trailer .meta { margin-top: 0; padding-top: 2px; color: #d6cfc1; }
+.trailer .line { grid-row: 3; } .trailer .meta { grid-row: 4; } /* fixed rows: the line stays under the name when "Start here" is left out */
+.trailer .startHere { grid-row: 1; color: #d6cfc1; }
+@media (max-height: 620px) and (max-width: 699px) { .trailer .startHere { display: none; } }
+.dots { display: flex; justify-content: center; margin-top: 4px; }
+@media (max-width: 359px) { .dots { margin: 4px -12px 0; } } /* seven 44 px dots fit at 320 px */
+.dot { position: relative; flex: 0 1 44px; min-width: 0; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+.dot::before { content: ''; position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: #ffffff47; transition: background-color .15s, transform .15s; }
+.dot:hover::before { background: #ffffff8a; }
+.dot[aria-pressed="true"]::before { background: var(--amber); transform: scale(1.3); }
+.turn { display: none; position: absolute; top: calc(var(--h) / 2 - 24px); width: 48px; height: 48px; border: 1px solid var(--line); border-radius: 50%; background: #0b0d14b3; color: var(--paper); cursor: pointer; }
+.turn::before { content: ''; position: absolute; left: 50%; top: 50%; width: 11px; height: 11px; border: solid currentColor; border-width: 0 0 2.5px 2.5px; transform: translate(-30%, -50%) rotate(45deg); }
+.turn.next::before { transform: translate(-70%, -50%) rotate(-135deg); }
+.turn:hover { background: #2a2238; }
+.turn.prev { left: 14px; } .turn.next { right: 14px; }
+.said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+@media (min-width: 700px) {
+  .turn { display: block; }
+  .trailer .text { inset: 0 auto 0 0; width: min(46%, 470px); display: flex; align-items: stretch; justify-content: flex-end; gap: 9px; padding: 28px 24px 28px 84px; background: linear-gradient(90deg, #0b0d14e6, #0b0d14b3 70%, #0b0d1400); }
+  .trailer .line { font-size: 17px; }
+  .trailer .go { align-self: flex-start; margin-top: 8px; padding: 13px 26px; }
+}
+/* A phone on its side: little height, so the page's head is small and the slide's line is left out. */
+@media (max-height: 500px) and (min-width: 560px) {
+  .top { padding-top: 10px; } .top h1 { font-size: 26px; } .title p { display: none; }
+  .head { margin: 8px 0; }
+  .trailer .line, .trailer .startHere { display: none; }
+  .trailer .text { padding-top: 16px; padding-bottom: 16px; }
+}
+/* Under "With a friend": the small games have two-player games too. */
+.also { display: block; margin: 14px 0 0; padding: 12px 2px; color: var(--amber); font: 500 15px/1.4 var(--sans); text-underline-offset: 3px; }
+
+/* The other pages: small games (with a strip of their own drawings), experiments, story games. */
+.more { display: grid; gap: 12px; }
+.side { flex-direction: column; }
+.side .name { font-size: 22px; }
+.side .name::after { content: ' ›'; color: var(--dim); }
+.side.out .name::after { content: ' ↗'; }
+.mosaic { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); grid-template-rows: 84px; grid-auto-rows: 0; gap: 0 3px; padding: 3px; height: 90px; overflow: hidden; background: #0000003d; }
+.mosaic .tile { position: relative; overflow: hidden; border-radius: 6px; opacity: 0; transition: opacity .4s; }
+.mosaic.on .tile { opacity: 1; }
+.mosaic .tile svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+@media (min-width: 700px) {
+  .more { grid-template-columns: 1.5fr 1fr; gap: 16px; }
+  .more .small { grid-row: span 2; }
+  .more[data-cards="2"] .small { grid-row: auto; }
+  .side:not(.small) .text { justify-content: center; padding: 16px 20px; }
+  .mosaic { grid-template-rows: 108px; height: 114px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } .card:hover, .card:active, #main[data-look="wall"] .card:hover { transform: none; } }
+
+/* Before the script draws the cards (or when it never arrives): a plain list of the games, in a box as tall as the screen so nothing jumps. */
+#main:not([data-look]) { min-height: 100vh; }
+/* What follows the games stays out of sight until the cards are drawn (their height is not known before), so it does
+   not jump into view. Should the script never arrive, it shows after four seconds. */
+section:has(#main:not([data-look])) ~ * { animation: late 0s 4s both; }
+@keyframes late { from { visibility: hidden; } to { visibility: visible; } }
+.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.plain a { display: flex; align-items: center; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; color: var(--amber); font: 500 20px/1.2 var(--serif); text-decoration: none; }
