@@ -16,7 +16,7 @@ const { ArenaMatch } = await import('../src/arena-match.mjs');
 hook.deregister();
 
 // Drive Worker upgrades, events and timers in-process. The simulation and wire codec are real.
-function arena(t, kind = 'ranked') {
+function arena(t, kind = 'ranked', settings = {}) {
   t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 100_000 });
   class Socket extends EventTarget {
     sent = [];
@@ -38,8 +38,8 @@ function arena(t, kind = 'ranked') {
     if (originalPair) globalThis.WebSocketPair = originalPair;
     else delete globalThis.WebSocketPair;
   });
-  const players = [crypto.randomUUID(), kind === 'practice' ? null : crypto.randomUUID()];
-  const claim = { id: crypto.randomUUID(), pool: POOL, season: 'opening', players, kind, expiresAt: Date.now() + 45_000 };
+  const players = [crypto.randomUUID(), ['practice', 'bot'].includes(kind) ? null : crypto.randomUUID()];
+  const claim = { id: crypto.randomUUID(), pool: POOL, season: 'opening', players, kind, expiresAt: Date.now() + 45_000, ...settings };
   let saved, alarmAt;
   const tasks = [];
   const ctx = { id: { name: claim.id }, waitUntil(promise) { tasks.push(promise); }, storage: {
@@ -188,6 +188,7 @@ test('a double drop waits for both reconnect windows and then voids', async t =>
 
 test('the later leaver can still reclaim their seat and win by forfeit', async t => {
   const a = arena(t), left = await a.enter(0), right = await a.enter(1);
+  left.input('[1,"pull",3]');
   left.close(1000);
   a.advance(8000, [right]);
   right.close(1000);
@@ -281,4 +282,91 @@ test('Practice keeps its novice seat, follows the casual preset and reports the 
   assert.equal(left.result().testRetryApplied, false);
   assert.equal(a.ladder.calls.length, 2);
   assert.equal(a.ladder.receipts.size, 1);
+});
+
+test('a queue bot uses its pinned layout, permits reconnect and wins after rated abandonment', async t => {
+  const a = arena(t, 'bot', { bot: { id: 'tug', k: 16 }, layout: 'short-sugar', seed: 499 });
+  const left = await a.enter(0);
+  assert.equal(left.sent[0].mode, 'practice');
+  assert.deepEqual(left.frames()[0].humans, [true, false]);
+  assert.equal(left.frames()[0].state.layout, 'short-sugar');
+  left.input('[1,"pull",4]');
+  a.advance(2000, [left]);
+  left.close(1000);
+  a.advance(2500);
+  const back = await a.enter(0);
+  assert.equal(back.frames()[0].state.tick, left.frames().at(-1).state.tick);
+  back.close(1000);
+  a.advance(16_000);
+  await a.flush();
+  assert.deepEqual(a.ladder.calls, [{ reason: 'forfeit', winner: 1 }]);
+  assert.equal((await a.enter(0)).result().reason, 'forfeit');
+});
+
+test('an abandoned unrated challenge voids after reconnect grace', async t => {
+  const a = arena(t, 'bot', { bot: { id: 'tug', k: 0 } });
+  const left = await a.enter(0);
+  left.close(1000);
+  a.advance(16_000);
+  await a.flush();
+  assert.deepEqual(a.ladder.calls, [{ reason: 'void', winner: null }]);
+});
+
+test('closing a ranked seat without an opening move voids for both seats', async t => {
+  const a = arena(t), left = await a.enter(0);
+  left.input('[1,"pull",20]'); // Before a live frame this cannot start a rated game.
+  const right = await a.enter(1);
+  right.input('p');
+  right.input('[1,"pull",0]'); // No change to the starting allocation.
+  right.close(1000);
+  a.advance(15_000, [left]);
+  await a.flush();
+  assert.deepEqual(a.ladder.calls, [{ reason: 'void', winner: null }]);
+  assert.equal((await a.enter(1)).result().reason, 'void');
+});
+
+for (const recovery of ['restart', 'timer', 'watchdog']) test('abandonment survives a failed terminal write and ' + recovery + ' retry', async t => {
+  const a = arena(t), left = await a.enter(0), right = await a.enter(1);
+  left.input('[1,"pull",5]');
+  right.close(1000);
+  const put = a.storage.kv.put;
+  let failures = recovery === 'restart' ? 1 : 2;
+  a.storage.kv.put = (key, value) => {
+    if (value.phase === 'terminal' && failures > 0) {
+      failures--;
+      throw new Error('write failed');
+    }
+    put(key, value);
+  };
+  t.mock.method(console, 'error', () => {});
+  a.advance(12_000, [left]);
+  if (recovery === 'restart') {
+    assert.deepEqual(a.saved.result, { reason: 'forfeit', winner: 0 });
+    await a.flush();
+    a.restart();
+    assert.equal((await a.enter(0)).result().reason, 'forfeit');
+    return;
+  }
+  assert.equal(a.saved.phase, 'running');
+  assert.deepEqual(a.ladder.calls, []);
+  if (recovery === 'timer') a.advance(50);
+  else {
+    t.mock.timers.setTime(a.alarmAt + 1);
+    await a.match.alarm();
+  }
+  await a.flush();
+  assert.deepEqual(a.ladder.calls, [{ reason: 'forfeit', winner: 0 }]);
+  assert.equal(left.result().reason, 'forfeit');
+});
+
+test('bot socket admission checks the reservation pinned on the first connection', async t => {
+  const bot = { id: 'tug', elo: 1500, version: 'test', k: 32, day: 42 };
+  const a = arena(t, 'bot', { bot });
+  const original = await a.enter(0);
+  for (const [key, value] of Object.entries({ id: 'pollen', elo: 1501, version: 'later', k: 0, day: 43 })) {
+    assert.equal((await a.upgrade(a.players[0], { ...a.claim, bot: { ...bot, [key]: value } })).status, 409);
+  }
+  a.advance(250);
+  assert.ok(original.frames().at(-1).state.tick > 0);
+  assert.equal(original.closed, undefined);
 });

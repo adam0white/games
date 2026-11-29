@@ -229,3 +229,22 @@ header a { color: var(--muted); text-decoration: none; }
   .controls { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 }
 
+.board-notes {
+  position: absolute;
+  inset: auto 4px 4px;
+  text-align: center;
+  pointer-events: none;
+}
+.board-notes p {
+  width: fit-content;
+  max-width: 100%;
+  margin: 2px auto 0;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: #293227ee;
+  font-size: 11px;
+}
+#score-cost { color: var(--red); font-size: 12px; }
+#rival-label { overflow: hidden; text-overflow: ellipsis; }
+.game:has(#end:not([hidden])) .arena { min-height: calc(40dvh + 2px); }
+.game:has(#end:not([hidden])) .command-region { flex-shrink: 1; min-height: 0; overflow: auto; }

@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { HAUL_VERSION, PRACTICE_MODE, unpackFrame } from '../public/haul/play/wire.js';
+import { tables } from '../public/haul/lobby-words.js';
 import { practiceOrders } from '../public/haul/play/practice.js';
 import { SPENDS, createHaul, botOrders, setPull, spend, stepHaul } from '../public/haul/play/sim.js';
 
@@ -72,8 +73,6 @@ async function walk(browser, width, height, lang) {
     page.setDefaultTimeout(12_000);
     page.on('pageerror', e => errors.push(String(e)));
     page.on('response', response => {
-      // A first visit has no ranked guest cookie.
-      if (response.status() === 401 && new URL(response.url()).pathname.endsWith('/status')) return;
       if (response.status() >= 400) errors.push(response.status() + ' ' + response.url());
     });
     page.on('requestfailed', request => {
@@ -124,7 +123,7 @@ async function walk(browser, width, height, lang) {
       assert.ok(bounds.width <= width + 1, 'no horizontal scroll at frame ' + n);
       assert.ok(Math.abs(bounds.top) < 2 && Math.abs(bounds.bottom - height) <= 12,
         'header and controls reach the viewport edges at frame ' + n);
-      assert.ok(bounds.board > height * .4, 'the board gets the available height at frame ' + n);
+      assert.ok(bounds.board > height * .4, `board ${bounds.board}px of ${width}×${height}, ${lang}, frame ${n}`);
       assert.deepEqual(bounds.wraps, [], 'score, action and recording labels fit on one line');
       assert.deepEqual(bounds.clippedForecast, [], 'both forecasts fit inside the allocation panel');
       await page.screenshot({ path: join(dir, '0' + n + '.png') });
@@ -140,7 +139,7 @@ async function walk(browser, width, height, lang) {
     await geometry(page, ['solo', 'casual', 'lobby-language']);
     const settings = page.locator('#options summary');
     await settings.click();
-    for (const control of ['[data-setting="grooves"]', '[data-setting="cloth"]', '.lab-toggle input']) {
+    for (const control of ['[data-setting="grooves"]', '[data-setting="cloth"]', '[data-setting="botTips"]', '.lab-toggle input']) {
       assert.ok(await page.locator(control).isVisible(), control + ' is available in settings');
     }
     await settings.click();
@@ -158,6 +157,10 @@ async function walk(browser, width, height, lang) {
     assert.equal(first.mode, mode);
     assert.deepEqual(first.pull, [0, 0]);
     assert.ok(first.crews.flat().every(ant => ant.job === 'sugar'));
+    assert.ok(await page.locator('#rules-strip').isVisible());
+    assert.match(await page.locator('#rules-strip').innerText(), /240/);
+    assert.ok(await page.locator('#bot-note').isVisible());
+    assert.equal(await page.locator('#rival-label').innerText(), tables[lang][practice ? 'name-practice' : 'name-rival']);
     const load = page.locator('#allocation-load');
     const preview = page.locator('#allocation-preview');
     const eta = lang === 'en' ? /\d+\s*s\b/ : /\d+\s*sn\b/;
@@ -261,6 +264,7 @@ async function walk(browser, width, height, lang) {
       assert.equal(snapshot.haulVersion, HAUL_VERSION);
       if (practice) assert.equal(snapshot.ratingEligible, false);
     }
+    assert.equal(final.data.start.botTips, 'on');
     const logged = records.filter(r => r.runId === final.runId && r.kind === 'run')
       .sort((a, b) => a.data.part - b.data.part).flatMap(r => r.data.events);
     const end = states.at(-1);

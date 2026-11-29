@@ -1,2 +1,17 @@
-// A rating becomes established after this many settled ranked rounds.
 export const PROVISIONAL_GAMES = 5;
+export const DAY_MS = 86_400_000;
+export const botUnlockElo = bot => bot.elo - 100;
+
+export function botListing(anchors, tier, { rating = 1500, provisional = true, earned = false, used = 0, day } = {}) {
+  const bot = anchors.bots[tier];
+  const unlockElo = botUnlockElo(bot);
+  const unlocked = tier < 3 || earned || rating >= unlockElo;
+  let reason = 'eligible';
+  if (bot.id === 'practice') reason = 'practice';
+  else if (!unlocked) reason = 'locked';
+  else if (used >= 3) reason = 'bot-cap';
+  else if (!provisional && Math.abs(bot.elo - rating) > 200) reason = 'range';
+  const rated = reason === 'eligible';
+  return { id: bot.id, version: anchors.version, elo: bot.elo, unlockElo, unlocked, rated, reason,
+    day, ratedLeft: bot.id === 'practice' ? 0 : Math.max(0, 3 - used), k: rated ? (provisional ? 32 : 16) : 0 };
+}

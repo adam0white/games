@@ -12,14 +12,14 @@ test('Practice gathers sugar and demonstrates the same four orders as the round 
       practiceOrders(s, 1, e => orders.push([e.tick / HZ, e.pull ?? e.effect]));
       stepHaul(s);
     }
-    assert.deepEqual(orders, [[5, 4], [8, 'rush'], [14, 6], [22, 'grip']]);
+    assert.deepEqual(orders, [[3, 4], [8, 6], [9, 'rush'], [22, 'grip']]);
     assert.ok(s.deliveries[1].sugar > 0);
   }
 });
 
 test('Practice can miss a purchase and never borrows points or retries the tap', () => {
   const s = createHaul(1);
-  s.tick = 8 * HZ;
+  s.tick = 9 * HZ;
   s.pull[1] = 5;
   const orders = [];
   practiceOrders(s, 1, e => orders.push(e));

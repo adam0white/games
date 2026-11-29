@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { tables } from '../public/haul/lobby-words.js';
+import { BOT_ANCHORS } from '../public/haul/bot-anchors.js';
+import { botListing } from '../public/haul/ratings.js';
 import { apiBase, connectDuel, recordingFields } from '../public/haul/ranked-transport.js';
 import { HAUL_VERSION, packFrame } from '../public/haul/play/wire.js';
 import { createHaul } from '../public/haul/play/sim.js';
@@ -30,7 +32,7 @@ function transport(t, kind = 'ranked') {
   const match = { id: crypto.randomUUID(), kind };
   const client = connectDuel(match, {
     onState: (state, seat) => states.push([state.tick, seat]), onStatus() {}, onEvent() {},
-  }, { phase: p => phases.push(p), result: (...args) => ended.push(args), lost: code => faults.push(code) });
+  }, { phase: (p, seconds) => phases.push(seconds === undefined ? p : [p, seconds]), result: (...args) => ended.push(args), lost: code => faults.push(code) });
   t.after(() => client.close());
   return { client, sockets, states, phases, ended, faults, match };
 }
@@ -51,10 +53,12 @@ test('the duel transport only accepts the assigned seat and round and reports a 
   assert.equal(client.allocate(5), true);
   assert.equal(client.spend('rush'), true);
   assert.deepEqual(ws.sent, ['[1,"pull",5]', '[1,"spend","rush"]']);
-  ws.receive({ kind: 'reconnecting' });
+  ws.receive({ kind: 'reconnecting', remainingMs: 2600 });
+  t.mock.timers.tick(1000);
   assert.equal(client.spend('rush'), false);
   ws.receive(frame);
-  assert.deepEqual(phases, ['waiting', 'playing', 'reconnecting', 'playing']);
+  assert.deepEqual(phases.slice(0, 3), ['waiting', 'playing', ['opponentAway', 3]]);
+  assert.deepEqual(phases.slice(-2), [['opponentAway', 2], 'playing']);
   ws.receive({ kind: 'result', reason: 'forfeit', winner: 1 });
   ws.receive({ kind: 'result', reason: 'forfeit', winner: 1 });
   assert.deepEqual(ended, [['forfeit', 1, 1]]);
@@ -96,11 +100,12 @@ class Element {
   constructor(tag) {
     this.tag = tag; this.children = []; this.dataset = {}; this.classList = { add() {} }; this.textContent = '';
   }
-  append(...children) { for (const child of children) { child.parent = this; this.children.push(child); } }
+  append(...children) { for (const child of children) { if (child.parent) child.parent.children = child.parent.children.filter(el => el !== child); child.parent = this; this.children.push(child); } }
   replaceChildren(...children) { this.children = []; this.append(...children); }
   before(child) { child.parent = this.parent; this.parent.children.splice(this.parent.children.indexOf(this), 0, child); }
   after(child) { child.parent = this.parent; this.parent.children.splice(this.parent.children.indexOf(this) + 1, 0, child); }
   focus() {}
+  addEventListener(name, handler) { this['on' + name] = handler; }
   setAttribute(k, v) { this[k] = v; }
   matches(selector) {
     if (selector.startsWith('#')) return this.id === selector.slice(1);
@@ -146,22 +151,24 @@ const lobbyHTML = readFileSync(new URL('../public/haul/index.html', import.meta.
 const playHTML = readFileSync(new URL('../public/haul/play/index.html', import.meta.url), 'utf8');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 let pageCount = 0;
-async function page(t, lang, { match = null, incoming = false, reloadQueue = false, offline = false } = {}) {
+async function page(t, lang, { match = null, incoming = false, reloadQueue = false, offline = false, board = [], bots,
+  now = Date.now(), resetInMs = 1000, saved = {} } = {}) {
   const doc = parsePage(lobbyHTML), get = id => doc.querySelector('#' + id);
   doc.documentElement = doc.querySelector('html');
   doc.body = doc.querySelector('body');
   doc.getElementById = get;
   doc.importNode = node => node.cloneNode();
   doc.createElement = tag => new Element(tag);
-  const calls = [], sockets = [], events = new EventTarget();
+  const calls = [], bodies = [], sockets = [], events = new EventTarget();
   const profile = { rating: 1500, games: 0, provisional: true };
-  const snap = { board: [], recent: [], queued: reloadQueue, match, profile, invite: null };
-  const network = { guest: Boolean(match || reloadQueue), fail: offline };
+  const listing = bots ?? BOT_ANCHORS.bots.map((_, i) => botListing(BOT_ANCHORS, i, { day: 20785 }));
+  const snap = { board, bots: listing, waitMs: 0, resetInMs, recent: [], queued: reloadQueue, match, profile, invite: null };
+  const network = { guest: Boolean(match || reloadQueue || bots), fail: offline };
   const url = new URL('https://example.org/haul/?lang=' + lang);
   if (incoming) url.hash = '#invite=' + crypto.randomUUID();
   globals(t, {
     location: url, document: doc, PORTAL: 'test', addEventListener: events.addEventListener.bind(events),
-    localStorage: { getItem() { return null; }, setItem() {} },
+    localStorage: { getItem(key) { return saved[key] ?? null; }, setItem(key, value) { saved[key] = value; } },
     history: { replaceState(_, __, value) { url.href = new URL(value, url); } },
     DOMParser: class { parseFromString(html) { return parsePage(html); } },
     WebSocket: class { static OPEN = 1; readyState = 1; constructor() { sockets.push(this); } close() {} },
@@ -170,14 +177,18 @@ async function page(t, lang, { match = null, incoming = false, reloadQueue = fal
       if (path === '/haul/play/') return new Response(playHTML);
       assert.ok(path.startsWith('/haul/api/arena/'));
       const action = path.slice(apiBase.length);
+      assert.equal(opts.headers['X-Haul-Bot-Terms'], '1');
       if (opts.method === 'POST') assert.equal(opts.referrerPolicy, 'same-origin');
       calls.push([opts.method, action]);
-      if (action === 'status' && !network.guest) return new Response(null, { status: 401 });
+      if (opts.body) bodies.push([action, JSON.parse(opts.body)]);
+      if (action === 'status' && !network.guest) return Response.json(null);
       if (action === 'guest') network.guest = true;
+      if (action === 'challenge' && network.staleChallenge) return new Response(null, { status: 409 });
+      if (action === 'challenge' && network.nextMatch) snap.match = network.nextMatch;
       if (action === 'join') snap.queued = true;
       if (action === 'cancel' || action === 'fallback') { snap.queued = false; snap.invite = null; }
       if (action === 'invite') snap.invite = { token: crypto.randomUUID(), expiresAt: Date.now() + 300000 };
-      return Response.json(action === 'board' ? { board: [] } : snap);
+      return Response.json(action === 'board' ? { board, bots: listing, resetInMs } : snap);
     },
   });
   const hooks = registerHooks({ resolve(spec, context, next) {
@@ -188,17 +199,199 @@ async function page(t, lang, { match = null, incoming = false, reloadQueue = fal
     return next(spec, context);
   } });
   t.after(() => hooks.deregister());
-  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now });
   await import('../public/haul/lobby.js?test=' + ++pageCount);
   await flush();
   const actions = (scope = get('play-card')) => [...scope.querySelectorAll('button'), ...scope.querySelectorAll('a')]
     .filter(el => el.visible).map(el => el.textContent).sort();
   const press = id => get(id).onclick({ currentTarget: get(id), preventDefault() {} });
   const poll = async () => { t.mock.timers.tick(1500); await flush(); };
-  return { doc, get, calls, snap, network, sockets, events, actions, press, poll };
+  return { doc, get, calls, bodies, snap, network, sockets, events, actions, press, poll };
 }
 
 for (const [lang, words] of Object.entries(tables)) {
+  test(lang + ' newcomer sees five challenges, their terms, and both ways to unlock Marshal', async t => {
+    const p = await page(t, lang);
+    const rows = p.get('bot-list').children;
+    assert.equal(rows.length, 6);
+    assert.equal(p.get('bot-ladder').open, true);
+    for (const [i, id] of ['practice','pollen','tug','tempo','rival','marshal'].entries()) {
+      assert.ok(rows[i].querySelector('strong').textContent.includes(words['name-' + id]));
+      assert.match(rows[i].querySelector('strong').textContent, /\d+ Elo/);
+      assert.equal(rows[i].querySelector('p').textContent, words['line-' + id]);
+      assert.equal(Boolean(rows[i].querySelector('button')), p.snap.bots[i].unlocked);
+      assert.equal(rows[i].querySelectorAll('small')[1].textContent, words.ratedLeft.replace('{n}', i ? '3' : '0'));
+    }
+    assert.equal(rows[0].querySelector('small').textContent, words.practice);
+    assert.equal(rows[1].querySelector('small').textContent, words.eligible);
+    assert.equal(rows[2].querySelector('small').textContent, words.eligible);
+    assert.equal(rows[5].querySelector('small').textContent, words.unlockBy.replace('{previous}', words['name-rival']).replace('{elo}', p.snap.bots[5].unlockElo));
+    await rows[2].querySelector('button').onclick();
+    assert.deepEqual(p.bodies.at(-1), ['challenge', { id: 'tug', version: BOT_ANCHORS.version, elo: p.snap.bots[2].elo, rated: true, k: 32, day: 20785 }]);
+    await p.press('ranked');
+    p.snap.botOffered = true;
+    p.snap.offer = { id: 'tempo', version: BOT_ANCHORS.version, elo: 1494, rated: true, k: 32, day: 20785, reason: 'eligible' };
+    await p.poll();
+    assert.equal(p.get('bot-ladder').hidden, true);
+    assert.ok(p.get('offer-terms').textContent.includes('Tempo · Bot · 1494 Elo'));
+    assert.ok(p.get('offer-terms').textContent.includes(words.counts));
+    assert.equal(p.get('fallback').textContent, words.playOffer.replace('{name}', 'Tempo'));
+    await p.press('fallback');
+    const { reason, ...terms } = p.snap.offer;
+    assert.deepEqual(p.bodies.at(-1), ['fallback', terms]);
+  });
+
+  test(lang + ' public board interleaves six fixed markers without consuming human places', async t => {
+    const tempo = BOT_ANCHORS.bots.find(bot => bot.id === 'tempo').elo;
+    const board = [{ alias: 'Clover', rating: tempo + 1, games: 4, botGames: 8 },
+      { alias: 'Spruce', rating: tempo, games: 1, botGames: 2 }, { alias: 'Elm', rating: tempo, games: 5, botGames: 3 }];
+    const p = await page(t, lang, { board });
+    const rows = p.get('board').children;
+    assert.deepEqual(rows.map(row => row.children[0].textContent), [
+      words['name-marshal'], words['name-rival'], '#1 Clover', words['name-tempo'], '#2 Spruce', '#3 Elm',
+      words['name-tug'], words['name-pollen'], words['name-practice'],
+    ]);
+    const markers = rows.filter(row => row.className === 'bot-marker');
+    assert.deepEqual(markers.map(row => Number(row.children[1].textContent)), BOT_ANCHORS.bots.map(bot => bot.elo).reverse());
+    for (const row of markers) {
+      assert.equal(row.children[2].textContent, words.fixedBot);
+      assert.equal(row.children[2].colSpan, 2);
+    }
+    assert.equal(rows[2].children[1].textContent, tempo + 1);
+    assert.equal(rows[4].children[1].textContent, tempo + ' · ' + words.provisional);
+    assert.equal(p.get('no-board').hidden, true);
+  });
+
+  test(lang + ' capped bot stays playable and its status refreshes at midnight UTC', async t => {
+    const bots = BOT_ANCHORS.bots.map((_, i) => botListing(BOT_ANCHORS, i, { used: [1, 2].includes(i) ? 3 : 0 }));
+    const p = await page(t, lang, { bots, now: Date.UTC(2026, 10, 28, 7), resetInMs: 1000 });
+    const tug = () => p.get('bot-list').children[2];
+    assert.equal(tug().querySelector('small').textContent, words['bot-cap']);
+    assert.equal(p.get('bot-list').children[1].querySelector('small').textContent, words['bot-cap']);
+    assert.match(tug().querySelector('small').textContent, /00:00 UTC/);
+    assert.ok(tug().querySelector('button'));
+    const challengeBeforeReset = tug().querySelector('button').onclick;
+    p.snap.resetInMs = 86400000;
+    await p.poll();
+    assert.equal(tug().querySelector('small').textContent, words['bot-cap']);
+    p.snap.bots[1] = botListing(BOT_ANCHORS, 1);
+    p.snap.bots[2] = botListing(BOT_ANCHORS, 2);
+    await p.poll();
+    assert.equal(tug().querySelector('small').textContent, words.eligible);
+    assert.equal(p.get('bot-list').children[1].querySelector('small').textContent, words.eligible);
+    assert.equal(p.get('board-table').hidden, false);
+    assert.equal(p.get('no-board').textContent, words.noBoard);
+    p.network.staleChallenge = true;
+    await challengeBeforeReset();
+    assert.deepEqual(p.calls.slice(-2), [['POST', 'challenge'], ['GET', 'status']]);
+    assert.equal(p.bodies.at(-1)[1].rated, false);
+    assert.equal(p.get('feedback').textContent, words.offerChanged);
+    assert.equal(tug().querySelector('small').textContent, words.eligible);
+  });
+
+  test(lang + ' losing to a named bot shows one counter in the settled match banner', async t => {
+    const match = { kind: 'bot', botId: 'tempo', botElo: 1300, rated: false, id: crypto.randomUUID() };
+    const p = await page(t, lang, { match });
+    await p.press('resume');
+    assert.ok(p.get('match-kind').textContent.includes(words.unrated));
+    assert.equal(p.get('match-cue').hidden, true);
+    const ws = p.sockets.at(-1);
+    ws.onmessage({ data: JSON.stringify({ kind: 'welcome', seat: 0, mode: 'practice' }) });
+    ws.onmessage({ data: JSON.stringify({ kind: 'result', reason: 'horn', winner: 1 }) });
+    assert.equal(p.get('match-cue').hidden, false);
+    assert.equal(p.get('match-cue').textContent, words['cue-tempo']);
+  });
+
+  test(lang + ' a stale challenge shows the assigned terms and waits for explicit Resume', async t => {
+    const p = await page(t, lang);
+    const stale = p.get('bot-list').children[2].querySelector('button');
+    p.snap.match = { kind: 'bot', botId: 'tug', botElo: p.snap.bots[2].elo, rated: true, k: 16,
+      botVersion: 'revised-policy', day: Date.UTC(2026, 10, 29) / 86400000, id: crypto.randomUUID() };
+    p.network.staleChallenge = true;
+    await stale.onclick();
+    await p.poll();
+    assert.equal(p.sockets.length, 0);
+    assert.deepEqual(p.actions(), [words.resume]);
+    assert.ok(p.get('feedback').textContent.includes(words.offerChanged));
+    const pinned = words.reservedTerms.replace('{k}', '16').replace('{date}', '2026-11-29').replace('{version}', 'revised-policy');
+    assert.ok(p.get('feedback').textContent.includes(pinned));
+    assert.ok(p.get('feedback').textContent.includes(words.counts));
+    await p.press('resume');
+    assert.equal(p.sockets.length, 1);
+    assert.ok(!p.get('match-kind').textContent.includes(pinned));
+  });
+
+  test(lang + ' settled result shows authoritative Elo, unlock and current rematch terms', async t => {
+    const match = { kind: 'bot', botId: 'tug', botElo: 1400, rated: true, id: crypto.randomUUID() };
+    const p = await page(t, lang, { match });
+    await p.press('resume');
+    const ws = p.sockets[0];
+    ws.onmessage({ data: JSON.stringify({ kind: 'welcome', seat: 0, mode: 'practice' }) });
+    p.snap.match = null;
+    p.snap.recent = [{ matchId: match.id, botId: 'tug', result: 'win', rated: true, delta: 11, unlockedBot: 'tempo' }];
+    p.snap.bots[2] = botListing(BOT_ANCHORS, 2, { used: 3, day: 20785 });
+    p.get('end').hidden = false;
+    ws.onmessage({ data: JSON.stringify({ kind: 'result', reason: 'horn', winner: 0 }) });
+    await flush();
+    assert.equal(p.get('end').querySelector('#bot-result').hidden, false);
+    assert.equal(p.get('settled-rating').textContent, '+11 Elo');
+    assert.equal(p.get('bot-unlocked').textContent, words.unlocked.replace('{name}', 'Tempo'));
+    assert.ok(p.get('rematch-terms').textContent.includes(words['bot-cap']));
+    assert.equal(p.get('bot-rematch').textContent, words.rematch);
+    p.network.nextMatch = { ...match, id: crypto.randomUUID(), rated: false, unratedReason: 'bot-cap' };
+    await p.press('bot-rematch');
+    assert.equal(p.sockets.length, 1, 'the final order cannot activate Rematch');
+    t.mock.timers.tick(1000);
+    await p.press('bot-rematch');
+    const [action, submitted] = p.bodies.at(-1);
+    assert.equal(action, 'challenge');
+    assert.deepEqual(submitted, { id: 'tug', elo: p.snap.bots[2].elo, version: BOT_ANCHORS.version, day: 20785, rated: false, k: 0 });
+    assert.equal(p.sockets.length, 2);
+    assert.equal(p.get('bot-result').hidden, true);
+    assert.ok(p.get('match-kind').textContent.includes(words['bot-cap']));
+  });
+
+  test(lang + ' a rematch conflict displays the reserved terms before resuming', async t => {
+    const match = { kind: 'bot', botId: 'tug', botElo: 1400, rated: true, id: crypto.randomUUID() };
+    const p = await page(t, lang, { match });
+    await p.press('resume');
+    const ws = p.sockets[0];
+    ws.onmessage({ data: JSON.stringify({ kind: 'welcome', seat: 0, mode: 'practice' }) });
+    p.snap.match = null;
+    p.snap.recent = [{ matchId: match.id, botId: 'tug', result: 'win', rated: true, delta: 10 }];
+    ws.onmessage({ data: JSON.stringify({ kind: 'result', reason: 'horn', winner: 0 }) });
+    await flush();
+    t.mock.timers.tick(1000);
+    p.network.staleChallenge = true;
+    p.snap.match = { ...match, id: crypto.randomUUID(), botVersion: 'reserved-policy', k: 16, day: 1 };
+    await p.press('bot-rematch');
+    const termsText = p.get('rematch-terms').textContent;
+    assert.ok(termsText.includes(words.offerChanged));
+    assert.ok(termsText.includes(words.reservedTerms.replace('{k}', '16').replace('{date}', '1970-01-02').replace('{version}', 'reserved-policy')));
+    assert.equal(p.get('bot-rematch').textContent, words.resume);
+    assert.equal(p.sockets.length, 1);
+    await p.press('bot-rematch');
+    assert.equal(p.sockets.length, 2);
+  });
+
+  test(lang + ' a void has no rating claim and disabling Bot tips hides the horn counter', async t => {
+    const match = { kind: 'bot', botId: 'rival', botElo: 1600, rated: true, id: crypto.randomUUID() };
+    const p = await page(t, lang, { match, saved: { 'haul:set:botTips': 'off' } });
+    const voidRow = { ...match, matchId: match.id, reason: 'void', result: 'void', delta: 0 };
+    p.snap.recent = [voidRow];
+    await p.poll();
+    assert.ok(!p.get('results').children[0].textContent.includes(words.counts));
+    await p.press('resume');
+    const ws = p.sockets[0];
+    ws.onmessage({ data: JSON.stringify({ kind: 'welcome', seat: 0, mode: 'practice' }) });
+    p.snap.match = null;
+    p.snap.recent = [{ ...voidRow, result: 'loss', reason: 'horn', rated: false, unratedReason: 'range' }];
+    ws.onmessage({ data: JSON.stringify({ kind: 'result', reason: 'horn', winner: 1 }) });
+    await flush();
+    assert.equal(p.get('match-cue').hidden, true);
+    assert.equal(p.get('settled-rating').textContent, words.range);
+  });
+
   test(lang + ' lobby renders idle, queue, offered, practicing, invite, and offline actions', async t => {
     const p = await page(t, lang);
     const check = (...keys) => assert.deepEqual(p.actions(), keys.map(k => words[k]).sort());
@@ -211,11 +404,11 @@ for (const [lang, words] of Object.entries(tables)) {
     await p.press('ranked');
     assert.deepEqual(p.calls.slice(-2), [['POST', 'guest'], ['POST', 'join']]);
     check('whileWaiting', 'leaveQueue');
-    assert.equal(p.get('feedback').textContent, words.searching);
+    assert.equal(p.get('feedback').textContent, words.searching.replace('{elapsed}', '0:00'));
     p.snap.botOffered = true;
     await p.poll();
-    check('whileWaiting', 'fallback', 'leaveQueue');
-    assert.equal(p.get('feedback').textContent, words.offered);
+    check('whileWaiting', 'leaveQueue'); // A legacy boolean alone is not an offer.
+    assert.equal(p.get('bot-offer').hidden, true);
     p.press('queue-practice');
     const frame = p.get('queue-game').children[0];
     assert.equal(new URL(frame.src).searchParams.get('queued'), '1');
@@ -240,8 +433,18 @@ for (const [lang, words] of Object.entries(tables)) {
     assert.equal(p.get('cancel-queue').disabled, false);
     assert.equal(p.get('feedback').textContent, words.practicing);
     assert.deepEqual(p.get('queue-game').children, [frame]);
+    p.snap.waitMs = 67000;
+    await p.poll();
     p.press('queue-practice');
-    check('whileWaiting', 'fallback', 'leaveQueue');
+    check('whileWaiting', 'leaveQueue');
+    assert.equal(p.get('feedback').textContent, words.searching.replace('{elapsed}', '1:07'));
+    assert.equal(p.calls.some(([_, action]) => action === 'cancel'), false);
+    p.press('queue-practice');
+    assert.equal(new URL(p.get('queue-game').children[0].src).searchParams.get('queued'), '1');
+    p.press('queue-practice');
+    p.snap.offer = p.snap.bots[2];
+    await p.poll();
+    assert.equal(p.get('bot-offer').hidden, false);
     await p.press('fallback');
     assert.deepEqual(p.calls.at(-1), ['POST', 'fallback']);
     check('solo', 'casual', 'ranked', 'invite');
@@ -269,7 +472,7 @@ for (const [lang, words] of Object.entries(tables)) {
   });
 
   test(lang + ' assigned, live and finished duel render only their own actions', async t => {
-    const p = await page(t, lang, { match: { kind: 'ranked', id: crypto.randomUUID() } });
+    const p = await page(t, lang, { match: { kind: 'ranked', opponent: 'Clover', id: crypto.randomUUID() } });
     assert.deepEqual(p.actions(), [words.resume]);
     await p.press('resume');
     assert.equal(p.get('duels').hidden, true);
@@ -282,6 +485,10 @@ for (const [lang, words] of Object.entries(tables)) {
     assert.equal(p.get('match-state').textContent, words.waiting);
     const ws = p.sockets.at(-1);
     ws.onmessage({ data: JSON.stringify({ kind: 'welcome', seat: 0, mode: 'ranked' }) });
+    ws.onmessage({ data: JSON.stringify({ kind: 'reconnecting', remainingMs: 11000 }) });
+    assert.equal(p.get('match-state').textContent, words.opponentAway.replace('{name}', 'Clover').replace('{seconds}', '11'));
+    t.mock.timers.tick(1000);
+    assert.equal(p.get('match-state').textContent, words.opponentAway.replace('{name}', 'Clover').replace('{seconds}', '10'));
     ws.onmessage({ data: JSON.stringify({ kind: 'result', reason: 'forfeit', winner: 0 }) });
     assert.deepEqual(gameButtons(), ['language']);
     assert.equal(link.textContent, words.back);
@@ -304,12 +511,23 @@ test('an assigned rival replaces embedded practice after polling a restored tick
   assert.equal(p.get('duels').hidden, true);
 });
 
+test('a profile response cannot open a bot match reserved on another tab', async t => {
+  const p = await page(t, 'en', { reloadQueue: true });
+  p.snap.queued = false;
+  p.snap.match = { kind: 'bot', botId: 'rival', botElo: 1600, rated: true, id: crypto.randomUUID() };
+  p.get('alias').value = 'Clover';
+  p.get('profile').onsubmit({ preventDefault() {} });
+  await flush();
+  assert.equal(p.sockets.length, 0);
+  assert.deepEqual(p.actions(), [tables.en.resume]);
+});
+
 test('an unavailable ranked service leaves casual play available and retries safely', async t => {
   const p = await page(t, 'en', { offline: true });
-  assert.deepEqual(p.actions(), ['Find a rival', 'Practice', 'Retry']);
+  assert.deepEqual(p.actions(), ['Practice', 'Quick play', 'Retry']);
   assert.equal(p.get('feedback').textContent, tables.en.offline);
   p.network.fail = false;
   await p.press('reload');
   assert.deepEqual(p.calls, [['GET', 'status'], ['GET', 'board']]);
-  assert.deepEqual(p.actions(), ['Find a rival', 'Invite a friend', 'Practice', 'Ranked']);
+  assert.deepEqual(p.actions(), ['Find a player', 'Invite a friend', 'Practice', 'Quick play']);
 });

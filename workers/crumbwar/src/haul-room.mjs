@@ -1,9 +1,9 @@
 // A two-seat game in the existing Room Durable Object. Both seats use the same order interface.
 // A ghost reserves its seat for 12 seconds. Its rival can keep playing against a bot during the gap.
-import { createHaul, stepHaul, botOrders, setPull, spend, HZ } from '../public/haul/play/sim.js';
+import { createHaul, stepHaul, HZ } from '../public/haul/play/sim.js';
 import { ANTS, FRAME_EVERY, FINAL_HARVEST_SPEED, loserStart } from '../public/haul/play/rules.js';
 import { HAUL_VERSION, PRACTICE_MODE, packFrame } from '../public/haul/play/wire.js';
-import { practiceOrders } from '../public/haul/play/practice.js';
+import { applyHaulInput, BotScheduler } from './haul-bot-scheduler.mjs';
 import { STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
 import { ROOM_COUNTS, delta } from './metrics.mjs';
 
@@ -26,7 +26,7 @@ export class HaulRoom {
     this.clients = new Map();
     this.ghosts = new Map();
     this.events = [];
-    this.emit = event => this.events.push(event);
+    this.emit = event => { this.events.push(event); this.bots.events.push(event); };
     this.round = 0;
     this.wallTicks = 0;
     this.timer = null;
@@ -58,6 +58,7 @@ export class HaulRoom {
       }
       this.state.series = series;
     }
+    this.bots = new BotScheduler(Array(2).fill(this.practice ? 'practice' : 'rival'), this.state, this.round);
     this.groove = this.state.series?.groove ?? [0, 0];
     this.trackGroove();
     this.events = [];
@@ -238,9 +239,9 @@ export class HaulRoom {
       c.again = true;
       if (!this.maybeRematch()) this.send(c, '{"kind":"waiting"}');
     } else if (cmd.length === 3 && cmd[1] === 'pull' && Number.isInteger(cmd[2]) && cmd[2] >= 0 && cmd[2] <= ANTS) {
-      setPull(s, c.seat, cmd[2], this.emit);
+      applyHaulInput(s, this.round, c.seat, cmd, this.emit);
     } else if (cmd.length === 3 && cmd[1] === 'spend' && (cmd[2] === 'grip' || cmd[2] === 'rush')) {
-      spend(s, c.seat, cmd[2], this.emit);
+      applyHaulInput(s, this.round, c.seat, cmd, this.emit);
     } else kick('kickType');
   }
 
@@ -294,15 +295,12 @@ export class HaulRoom {
     if (!s || s.result) return;
     const previousTick = s.tick;
     const locked = s.cracker.owner !== null;
-    if (!locked) {
-      const humans = this.humans();
-      const orders = this.practice ? practiceOrders : botOrders;
-      for (let seat = 0; seat < 2; seat++) if (!humans[seat]) orders(s, seat, this.emit);
-    }
+    if (!locked) this.bots.act(this.humans(), (seat, order) => applyHaulInput(s, this.round, seat, order, this.emit));
     // Once the cracker is home both teams must forage until the horn. Keep
     // every scoring tick but run that forced harvest in fewer wall ticks.
     const steps = locked ? FINAL_HARVEST_SPEED : 1;
     for (let i = 0; i < steps && !s.result; i++) stepHaul(s, this.emit);
+    this.bots.observe(s, this.round);
     this.trackGroove();
     if (s.result && s.series) scoreGame(s.series, s.result.winner);
     this.wallTicks++;

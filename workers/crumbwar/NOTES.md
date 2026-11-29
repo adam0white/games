@@ -1,5 +1,69 @@
 # Haul
 
+## Bot challenges and ranked fallback
+
+The entry ladder shows Coach (the Practice policy), Pollen and Tug immediately. Beat the previous bot in a completed round, or reach the new bot's Elo minus 100, to unlock a higher tier permanently. The reservation stores the successor's ID. Deploying a reordered ladder cannot change that reward.
+
+**Coordinator decision on Provisional.** Start at 1500. The first five rated results against people and bots combined use K = 32. An unlocked bot can rate a provisional player across any Elo distance. After placement, bot games use K = 16 within ±200 Elo inclusive. Human ranked games retain K = 32. Coach always plays unrated. The limit of three rated games per opponent per UTC day applies during placement too. A void consumes no allowance, changes no rating and never counts toward placement. The leaderboard keeps human and bot counts separate.
+
+At 15 seconds, a queued guest can accept a bot offer or keep searching. Stopping practice closes the embedded game and keeps the original queue ticket. A human pairing takes precedence over a bot fallback. A bot reservation pins the policy ID and version, Elo, K, rated status, UTC day, ruleset, layout, seed and successor. An identical retry returns the reservation, even after midnight. Different terms require an explicit Resume. A cached client can still accept the original empty, unrated Practice offer. A client without bot-term support must reload before entering a bot duel. Haul frames remain protocol 7. The reconnect control adds an optional remaining grace duration in milliseconds.
+
+**Rollback procedure.** Keep the Durable Object storage and schema when reverting the Worker. The database trigger rejects a nonvoid rated bot settlement until the ladder writes its settlement receipt in the same transaction. During rollback the match retains its terminal outcome and its alarm retries delivery. Restore the bot-aware ladder and allow the alarm to deliver it. Verify one result, one Elo change and one allowance charge. A reserved game whose policy version is no longer installed voids before play. The rollback regression in `test/arena-ladder.test.mjs` exercises the old terminal UPDATE followed by two deliveries.
+
+A forfeit requires a live frame and at least one accepted move. In a bot duel the bot's accepted move also counts. A terminal storage failure retries the chosen result before the timer stops. A second failure leaves the result pending for the timer or watchdog. Total storage loss before the first successful write cannot recover an in-memory outcome.
+
+**Play feedback.** The scoreboard uses the bot's name or the other player's published alias. A private alias displays as “Player.” Bot tips default on. The admitted run records the preference so taught and untaught losses can be compared. An unbanked cracker stays on screen at the horn and the card compares net sugar scores. Turkish Brace uses “Sıkı tut.” A native speaker still needs to check that label in play.
+
+**Browser verification.** On fresh local storage, run `loadtest/review-browser.mjs` for both queue languages and bot results, `loadtest/arena-round-robin.mjs` for socket settlement and `loadtest/haul-walk.mjs` alone for geometry. In 3ec3a88 a loss cue lengthened the end card; on a narrow viewport a wrapped cue could reduce board height at frame 5. The cue now uses a board overlay. The walk retains its board-height assertion and reports the measured dimensions.
+
+**Verified before delivery.** All 378 Worker tests passed on Node 26.12.0. Native workerd with SQLite rejected the pre-bot ladder’s settlement write during rollback, then applied the pending loss exactly once after restoring the new ladder. A separate workerd WebSocketPair check paired two guests and dropped one at the opening frame without an order. Both seats received a zero-delta void in their history. Haul and Rush Hill passed their balance checks. Disabling purchases made the Haul check fail as expected. The browser walk and external socket load tests still require a host with loopback access.
+
+### Current calibration · haul-bots-3
+
+Tug sends twelve at one second, changes its crew at seven seconds and braces once its crew grips. Tempo sends two at one second, reinforces at six seconds and buys Sprint when it can. Both choose their reinforcement size from the visible sugar pile. Coach sends four at three seconds and two more at eight, then demonstrates Sprint at nine seconds and Brace at twenty-two. Pollen starts with a small rope crew. Marshal scouts before committing. Rival matches all 48 reference order traces.
+
+| Bot | Elo | Fitted gap from preceding bot | Wins over preceding bot |
+| --- | ---: | ---: | ---: |
+| Coach (Practice) | 1200 | — | — |
+| Pollen | 1297 | 96.8 | 63.6% |
+| Tug | 1397 | 100.4 | 64.4% |
+| Tempo | 1491 | 94.2 | 64.7% |
+| Rival | 1599 | 108.0 | 63.8% |
+| Marshal | 1707 | 107.6 | 65.3% |
+
+Each win rate uses 8,192 grade-one games on held-out seeds, balanced across seats and layouts. Tempo drew 48 games against Tug, giving it a 65.0% expected score when draws count half. The other adjacent pairs had no draws. All five expected-score confidence intervals lie inside the 60–70% acceptance band. All six paired counters improved their bot matchup. These are simulated strengths. [Aggregate calibration evidence](calibration/haul-bots-3.json)
+
+### Earlier calibration · haul-bots-2
+
+The coordinator chose **Practice 1200** to put the initial human rating of **1500** in the middle of the ladder, six points above Tempo. The owner reported eight wins in thirteen games against Practice and one in sixteen against Rival. That ordering supports the choice of origin. The point estimates retain the measured gaps between bots. The intervals measure sampling uncertainty across simulation seeds. Population-level calibration against human players remains open. Every bot has a learnable counter. The repeat-farming proxies describe how often those counters win and have no role in rating eligibility.
+
+| Bot | Elo (95% interval) | Strongest repeatable proxy, wins in 512 | Paired counter gain in expected score |
+| --- | --- | --- | --- |
+| Practice | 1200 (fixed) | 512, ten pullers at four seconds | +100.0 points |
+| Pollen | 1295 (1283–1307) | 512, minimum defense | +29.3 points, commit early from four to twenty |
+| Tug | 1394 (1377–1410) | 512, minimum defense | +49.8 points, release the extra defenders for sugar |
+| Tempo | 1494 (1477–1511) | 506, one fewer puller after its commitment | +11.7 points, reinforce at Brace expiry |
+| Rival | 1597 (1589–1605) | 512, switch rush or harvest by layout | +50.0 points, renew the push after recalling for sugar |
+| Marshal | 1696 (1688–1704) | 512, draw its Brace | +50.0 points, harvest and renew while its Brace is still active |
+
+Each paired counter starts with the same opening in both conditions. The control omits the listed intervention. Rival's proxy sends twenty at three seconds, recalls to ten at sixteen seconds and returns to twenty at twenty-six seconds. Its control omits the last push. Each counter's lower 95% bound exceeds zero on the held-out sample.
+
+| Higher bot against preceding bot | Wins | Draws | Losses | Expected score (95% interval) |
+| --- | ---: | ---: | ---: | --- |
+| Pollen | 5,344 | 10 | 2,838 | 65.3% (64.4–66.2%) |
+| Tug | 5,344 | 0 | 2,848 | 65.2% (63.6–66.8%) |
+| Tempo | 5,190 | 0 | 3,002 | 63.4% (61.4–65.0%) |
+| Rival | 5,418 | 44 | 2,730 | 66.4% (65.4–67.5%) |
+| Marshal | 4,916 | 738 | 2,538 | 64.5% (63.6–65.4%) |
+
+The grade-1 round robin swaps seats and gives both layouts equal weight. The Bradley–Terry fit uses 1,024 training seeds and one pseudo-draw per pair to keep estimates finite. The direct matchups use 2,048 disjoint evaluation seeds. Each of 400 bootstrap resamples draws whole seeds, preserving paired seats, layouts and opponents. A draw scores one half. The neighboring fitted gaps are 95, 99, 100, 103 and 99 Elo.
+
+The farming and counter trials use 128 evaluation seeds. The score-following and single-Brace families were held out of strategy selection. A separate proxy chooses one named opening per visible layout on sixteen training seeds, then repeats those choices on evaluation seeds. Six of fifteen ranked matchups reverse by layout. In 4,168 of the 122,880 evaluation games the cracker remained unbanked and each side delivered at most twenty grains. The 16-seed robustness samples at grades 4 and 8 change the tier order. For example, Marshal scored 50% and 0% against Rival there. The published ratings apply to ranked grade 1.
+
+From the Worker directory at 3ec3a88, `node measure.mjs haul --calibrate --check` reproduces this earlier report and verifies the five adjacent bands and six paired counters. `node measure.mjs haul --check` checks the policy and rules digest, public anchors and an independent sample alongside the existing Haul checks. The order-trace parity check is in `test/haul-bots.test.mjs`. The aggregate results and the published anchors are versioned together. [Frozen evidence](calibration/haul-bots-2.json)
+
+Assign a new version before publishing a changed fit or policy with `--calibrate --write-anchors`. A future human calibration can compare predicted scores with observed results in a separate group of players before changing the origin.
+
 ## Standalone game and unified lobby · 2026-11-28
 
 The all-games page lists Haul at `/haul/`. Practice and Find a rival start a round in one tap. Ranked and Invite a friend share the same lobby, including Elo, recent results and the opt-in leaderboard. Crumbwar keeps Classic, Feast and Rush. Each Crumbwar menu links to Haul.

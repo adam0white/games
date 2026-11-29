@@ -49,6 +49,12 @@ export class ArenaMatch extends DurableObject {
       await this.ctx.storage.setAlarm(claim.expiresAt);
       if (!this.saved) this.write({ claim, phase: 'waiting' });
     }
+    const pinned = this.saved.claim;
+    if (claim.kind !== pinned.kind || (pinned.kind === 'bot' &&
+        ['id', 'version', 'elo', 'k', 'day'].some(key => claim.bot?.[key] !== pinned.bot?.[key]))) {
+      return new Response('reservation changed', { status: 409 });
+    }
+    if (this.pendingResult) this.finish(this.pendingResult);
     const { phase } = this.saved;
     const seat = this.saved.claim.players.indexOf(player), now = Date.now();
     if (seat < 0) return new Response('no seat', { status: 403 });
@@ -58,6 +64,7 @@ export class ArenaMatch extends DurableObject {
       if (this.saved.phase === 'running' && this.expired(seat, now)) return new Response('seat expired', { status: 410 });
     }
 
+    if (this.pendingResult) return new Response('settlement pending', { status: 503 });
     const pair = new WebSocketPair(), ws = pair[1], previous = this.peers[seat];
     // Standard sockets keep their event listeners and the short match in memory while connected.
     ws.accept();
@@ -72,7 +79,7 @@ export class ArenaMatch extends DurableObject {
       this.remaining[seat] -= now - this.missingSince[seat];
       this.missingSince[seat] = null;
     }
-    this.send(seat, JSON.stringify({ kind: 'welcome', seat, mode: this.saved.claim.kind }));
+    this.send(seat, JSON.stringify({ kind: 'welcome', seat, mode: this.saved.claim.kind === 'bot' ? 'practice' : this.saved.claim.kind }));
     switch (this.saved.phase) {
       case 'waiting':
         this.send(seat, '{"kind":"waiting"}');
@@ -87,7 +94,7 @@ export class ArenaMatch extends DurableObject {
             // Keep the clock unchanged when a second tab replaces a live socket.
             if (!previous) this.nextTick = now + game.stepMs;
             this.broadcast();
-          } else this.send(seat, '{"kind":"reconnecting"}');
+          } else this.notifyAbsence(1 - seat, now);
         }
         break;
       case 'terminal': this.requestDelivery(); break;
@@ -106,7 +113,7 @@ export class ArenaMatch extends DurableObject {
       if (this.saved.phase !== 'starting') return;
       this.checkHeartbeats(Date.now());
       if (!allowed || !this.ready()) return this.finish(VOID);
-      this.state = game.create(1, this.saved.claim);
+      this.state = game.create(this.saved.claim.seed ?? 1, this.saved.claim);
       this.write({ phase: 'running' });
       this.lastWake = Date.now();
       this.broadcast(); // Both players see the fixed opening before the first tick.
@@ -125,7 +132,7 @@ export class ArenaMatch extends DurableObject {
     peer.refill = peer.heard = now;
     if (peer.tokens < 0 || typeof data !== 'string' || data.length > 64) return this.disconnect(seat, peer, 1008, 'input');
     if (data === 'p') return this.send(seat, '{"kind":"pong"}');
-    if (this.saved.phase !== 'running' || !this.ready()) return;
+    if (this.pendingResult || this.saved.phase !== 'running' || !this.ready()) return;
     let input;
     try { input = JSON.parse(data); } catch { return this.disconnect(seat, peer, 1008, 'input'); }
     game.applyInput(this.state, seat, input);
@@ -149,18 +156,25 @@ export class ArenaMatch extends DurableObject {
     this.peers[seat] = null;
     if (this.saved.phase === 'running') {
       this.missingSince[seat] = Date.now();
-      this.send(1 - seat, '{"kind":"reconnecting"}');
+      this.notifyAbsence(seat, this.missingSince[seat]);
     }
   }
 
+  notifyAbsence(seat, now) {
+    const elapsed = now - (this.missingSince[seat] ?? now);
+    this.send(1 - seat, JSON.stringify({ kind: 'reconnecting', remainingMs: Math.max(0, this.remaining[seat] - elapsed) }));
+  }
+
   resolveDrops(now) {
+    if (this.pendingResult) return this.finish(this.pendingResult);
     // Heartbeat and reconnect deadlines are unreliable after a stalled server.
     // Check on admission too: a returning socket can precede the next timer callback.
     if (now - this.lastWake > MAX_CLOCK_STALL) return this.finish(VOID);
     const expired = [0, 1].filter(seat => this.expired(seat, now));
     if (!expired.length) return;
     const winner = this.peers.findIndex(Boolean);
-    if (winner >= 0) this.finish({ reason: 'forfeit', winner });
+    if (expired.includes(0) && this.saved.claim.bot?.k > 0) this.finish({ reason: 'forfeit', winner: 1 });
+    else if (winner >= 0) this.finish({ reason: 'forfeit', winner });
     // When both dropped, each gets their own remaining grace, including the later leaver.
     else if (this.saved.claim.players.every((p, seat) => !p || expired.includes(seat))) this.finish(VOID);
   }
@@ -175,33 +189,41 @@ export class ArenaMatch extends DurableObject {
     for (let seat = 0; seat < 2; seat++) {
       if (this.peers[seat]) this.send(seat, game.view(this.state, seat));
     }
+    if (this.ready()) this.sentOpening = true;
   }
 
   wake() {
+    if (this.pendingResult) return this.finish(this.pendingResult);
     if (this.saved.phase !== 'running') return;
     const now = Date.now();
     if (now - this.lastWake > MAX_CLOCK_STALL) return this.finish(VOID);
     this.lastWake = now;
     this.checkHeartbeats(now);
     this.resolveDrops(now);
-    if (this.saved.phase !== 'running' || !this.ready()) return;
+    if (this.pendingResult || this.saved.phase !== 'running' || !this.ready()) return;
     while (this.nextTick <= now && this.ready()) {
       this.nextTick += game.stepMs;
       const frame = game.tick(this.state), result = game.outcome(this.state);
-      if (result) this.finish(result); // persist the horn before publishing it
+      if (result) return this.finish(result);
       if (frame) this.broadcast();
-      if (result) break;
-      if (frame && this.saved.claim.kind === 'practice') {
-        const move = game.botInput(game.view(this.state, 1), 'novice');
-        if (move) game.applyInput(this.state, 1, move);
-      }
     }
   }
 
   finish(result) {
     if (this.saved.phase === 'terminal' || this.saved.phase === 'settled') return;
+    this.pendingResult ??= result.reason === 'forfeit' && !(this.sentOpening && this.state?.hadOrder) ? VOID : result;
+    try {
+      this.recordResult(this.pendingResult);
+    } catch {
+      console.error(new Error('Retrying Arena terminal write'));
+      // Persist a transient failure before yielding the object. A longer outage
+      // leaves the same outcome pending for the next tick or durable alarm.
+      try { this.recordResult(this.pendingResult); }
+      catch { return; }
+    }
+    this.pendingResult = null;
     clearInterval(this.timer);
-    this.recordResult(result);
+    if (this.saved.result.reason === 'horn') this.broadcast();
     this.requestDelivery();
   }
 
@@ -260,8 +282,9 @@ export class ArenaMatch extends DurableObject {
     if (!this.saved || this.saved.phase === 'settled') return;
     if (this.saved.phase !== 'terminal') {
       const until = this.saved.phase === 'waiting' ? this.saved.claim.expiresAt : this.saved.watchdog;
-      if (Date.now() < until) return this.ctx.storage.setAlarm(until);
-      this.finish(VOID);
+      if (!this.pendingResult && Date.now() < until) return this.ctx.storage.setAlarm(until);
+      this.finish(this.pendingResult ?? VOID);
+      if (this.pendingResult) throw new Error('Arena terminal write pending retry');
     }
     await this.deliver();
   }
