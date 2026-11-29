@@ -153,7 +153,7 @@ async function localizedScreens(page, goto, shot) {
   }
 
   await capture('tr', 'menu');
-  for (const [index, chapter] of ['road', 'garden', 'river'].entries()) {
+  for (const [index, chapter] of ['road', 'garden', 'river', 'marsh', 'lake'].entries()) {
     await page.locator('#chapters button').nth(index + 1).tap();
     await capture('tr', `map-${chapter}`);
   }
@@ -164,12 +164,17 @@ async function localizedScreens(page, goto, shot) {
   assert.equal(new URL(page.url()).searchParams.has('lang'), false);
   await page.reload();
   await capture('en', 'menu');
-  for (const [index, chapter] of ['road', 'garden', 'river'].entries()) {
+  for (const [index, chapter] of ['road', 'garden', 'river', 'marsh', 'lake'].entries()) {
     await page.locator('#chapters button').nth(index + 1).tap();
     await capture('en', `map-${chapter}`);
   }
   await page.locator('#chapters button').first().tap();
   for (const lang of ['en', 'tr']) {
+    // The settings card, in both languages.
+    await goto('', lang);
+    await page.locator('#settingsOpen').tap();
+    await capture(lang, 'settings');
+    await page.locator('#settingsBack').tap();
     await goto('?fast=2', lang);
     await page.locator('#chapters button').first().tap();
     await page.locator('#nodes button[data-level="1"]').tap();
@@ -515,9 +520,10 @@ async function run(name, engine, device, localizationOnly = false) {
     st = await state(page);
     assert.ok(st.screen === 'play' && !st.paused && st.stage === 10 && st.t < .5 && st.waiting, 'pause retry restarts the same swim');
     await leave();
-    // The last stage of a chapter names the next chapter, and the last nest opens the endless pond.
+    // The last stage of a chapter names the next chapter. The Marsh opens with stars (36 of the 72 on stages 1-24).
     const kept = await save();
-    await page.evaluate(old => localStorage.setItem('ducklings-save', JSON.stringify({ ...old, opened: 24 })), kept);
+    const allStars = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [i + 1, 3]));
+    await page.evaluate(old => localStorage.setItem('ducklings-save', JSON.stringify({ ...old, opened: 24 })), { ...kept, stars: allStars });
     await goto('?level=4');
     await tap(page, '#play');
     await follow(page, ROUTES[4]);
@@ -541,14 +547,71 @@ async function run(name, engine, device, localizationOnly = false) {
     await tap(page, '#play');
     await follow(page, ROUTES[24]);
     await end();
-    assert.equal((await state(page)).over, 'nest', 'the last stage is won by its route');
-    assert.equal((await state(page)).postcard, 'final', 'the final nest has its own picture');
-    await until(page, () => getComputedStyle(document.querySelector('#endlessNext')).display !== 'none', 'the last nest offers the endless pond');
+    assert.equal((await state(page)).over, 'nest', 'stage 24 is won by its route');
+    assert.equal((await state(page)).postcard, 'chapter', 'the River ends on a chapter card');
+    assert.equal(await page.textContent('#next'), 'Next: Marsh', 'with the stars, the River card opens the Marsh');
+    assert.equal((await state(page)).opened, 25);
     await assertTargets(page);
-    await shot('trail-complete');
-    await tap(page, '#endlessNext');
-    assert.equal((await state(page)).mode, 'endless', 'the endless button starts the endless pond');
+    await shot('river-complete');
+    await tap(page, '#next');
+    st = await state(page);
+    assert.ok(st.stage === 25 && st.lesson === 'log', 'the Marsh starts with the drifting logs');
+    await finger(page, [['pointerdown', st.mom.sx, st.mom.sy - 120]]);
+    await until(page, () => window.ducklingsState().intro === 'log', 'the lesson stage shows its new thing as it comes into view', 8000);
+    await shot('marsh-intro');
+    await finger(page, [['pointerup', 0, 0]]);
     await leave();
+    // Short of stars, the Marsh stays shut, says how many it needs, and the River card offers the endless pond instead.
+    await page.evaluate(old => localStorage.setItem('ducklings-save', JSON.stringify({ ...old, opened: 24, stars: { 1: 3 } })), kept);
+    await goto('?level=24');
+    await tap(page, '#play');
+    await follow(page, ROUTES[24]);
+    await end();
+    assert.equal(await page.locator('#next').isVisible(), false, 'no way on without the stars');
+    assert.match(await page.locator('#starTip .gate').getAttribute('aria-label'), /Marsh opens with 36 stars; you have \d+/);
+    await until(page, () => getComputedStyle(document.querySelector('#endlessNext')).display !== 'none', 'the shut chapter offers the endless pond');
+    await shot('marsh-gate-card');
+    await tap(page, '#endMenu');
+    await page.locator('#chapters button').nth(4).click();
+    assert.equal(await page.locator('#gate').isVisible(), true, 'the shut chapter shows the stars it needs');
+    assert.equal(await page.locator('#nodes button:disabled').count(), 8);
+    assert.match(await page.textContent('#play'), /River/, 'the play button names an open stage');
+    await shot('marsh-gate-map');
+    await page.evaluate(old => localStorage.setItem('ducklings-save', JSON.stringify(old)), kept);
+
+    // Today's pond: an endless pond laid from the date, with its own best.
+    await page.evaluate(old => localStorage.setItem('ducklings-save', JSON.stringify({ ...old, opened: 8 })), kept);
+    await goto('?fast=8');
+    await tap(page, '#daily');
+    st = await state(page);
+    assert.equal(st.mode, 'daily');
+    await finger(page, [['pointerdown', st.mom.sx, st.mom.sy - 90]]);
+    await end();
+    assert.equal((await save()).daily?.day, new Date().toISOString().slice(0, 10), 'today\'s best is kept under today\'s date');
+    assert.equal((await save()).endless, kept.endless ?? 0, 'today\'s pond leaves the endless best alone');
+    await tap(page, '#again');
+    assert.equal((await state(page)).mode, 'daily', 'again plays today\'s pond again');
+    await leave();
+    await page.evaluate(old => localStorage.setItem('ducklings-save', JSON.stringify(old)), kept);
+    // The small games' home: no way back without ?from=small; with it, on the menu and end cards, and a win is told to it.
+    await goto('');
+    assert.equal(await page.locator('.kit-home').count(), 0, 'no link to the small games without ?from=small');
+    await goto('?from=small');
+    assert.equal(await page.locator('#menu .kit-home').textContent(), '‹ Small games');
+    assert.equal(await page.locator('#end .kit-home').count(), 1);
+    await page.locator('#nodes button[data-level="1"]').tap();
+    st = await state(page);
+    await page.touchscreen.tap(Math.round(st.nest.sx), Math.round(st.nest.sy));
+    await end();
+    const hub = await page.evaluate(() => JSON.parse(localStorage.getItem('hub:results') || '{}').ducklings);
+    assert.ok(hub && hub.wins >= 1 && hub.last === 'won', `a won stage is told to the home as 'won' (${JSON.stringify(hub)})`);
+    await shot('home-link-end');
+    await page.evaluate(() => sessionStorage.clear());
+    // A save from before the Marsh that finished stage 24 opens stage 25; nothing else in it changes.
+    await page.evaluate(() => localStorage.setItem('ducklings-save', JSON.stringify({ v: 1, sound: true, opened: 24, stars: { 24: 2 }, best: {}, endless: 0, home: 3, album: {}, taught: true })));
+    await goto('');
+    assert.equal((await state(page)).opened, 25, 'a finished old trail opens the Marsh');
+    assert.equal((await save()).stars[24], 2);
     await page.evaluate(old => localStorage.setItem('ducklings-save', JSON.stringify(old)), kept);
 
     if (!process.env.VISUAL_ONLY) {

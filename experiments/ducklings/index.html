@@ -88,10 +88,14 @@
   #menu > div { width: min(340px, calc(100% - 28px)); }
   #menu h1 { margin: -.06em 0 .08em; color: #214e46; letter-spacing: -.06em; }
   #menu h1 + nav { margin-top: 10px; }
-  #chapters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  #chapters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  #chapters button { display: flex; align-items: center; justify-content: center; gap: 2px; min-height: 44px; }
+  #chapters button.shut { opacity: .7; border-style: dashed; }
   #chapters button { min-width: 0; margin: 0; padding: 3px 0; border: 1px solid #b7cab3; border-radius: 14px; background: #fffdf5; font-size: 12px; line-height: 1.2; }
   #chapters button[aria-pressed="true"] { background: var(--chapter); color: #fff; border-color: var(--chapter); }
-  #chapters canvas { display: block; width: 25px; height: 23px; margin: auto; }
+  #chapters canvas { display: block; width: 25px; height: 23px; margin: 0; flex: none; }
+  #gate { grid-column: 3; grid-row: 3; margin: 0; min-height: 44px; box-sizing: border-box; display: flex; justify-content: center; align-items: center; gap: 2px; white-space: nowrap; font-weight: 800; color: #5a3d10; background: #fff5c8; border: 1px dashed #b98230; border-radius: 12px; padding: 4px 6px; font-size: 14px; }
+  #gate .icon { width: 18px; height: 18px; }
   #map { position: relative; isolation: isolate; margin: 8px 0 0; padding: 10px 12px; background: linear-gradient(145deg, #a6d4ca, #c5e4c8); border: 1px solid #80b5aa; border-radius: 18px; }
   #mapPath { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
   #nodes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 12px; }
@@ -107,7 +111,15 @@
   #nodes:has(> :nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   #nodes > :nth-child(4):last-child { grid-column: auto; }
   #menu #play { display: block; width: 100%; margin: 8px 0 6px; border-radius: 16px; font-size: 18px; }
-  #menu .extras { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 6px; }
+  #menu .extras { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #menu .extras + .extras { grid-template-columns: 1fr 1fr 1fr; margin-top: 6px; }
+  #settingsCard.screen { background: #173d3d9c; }
+  #settingsCard > div { background: #fff9df; padding: 16px 12px; border: 2px solid #fffef0; border-radius: 27px; box-shadow: 0 9px 0 #265f5888; width: min(340px, calc(100% - 28px)); box-sizing: border-box; }
+  #settingsCard h2 { margin: 0 0 4px; font-size: 1.6em; }
+  #settingsCard .setting { margin: .35em 0; font-size: 14px; }
+  #settingsCard .setting button { min-width: 0; min-height: 44px; margin: 3px 2px; padding: .3em .8em; font-size: 14px; }
+  #settingsCard .setting button[aria-pressed="true"] { background: #ffd47d; border-color: #926133; }
+  .kit-home { margin-top: 4px; }
   #albumOpen { display: inline-flex; align-items: center; justify-content: center; gap: 3px; }
   #albumOpen .icon, #endAlbum .icon { width: 18px; height: 18px; }
   /* Endless: one compact row of counts, so the band it sits in stays shallow. Nothing playable is drawn under it. */
@@ -138,6 +150,20 @@
   @media (max-height: 690px) {
     #menuArt { height: 92px; width: 240px; }
     #menu > div { padding: 7px 0; }
+  }
+  @media (max-height: 720px) {
+    #menuArt { height: 70px; width: 182px; }
+    #menu h1 { font-size: 2.3em; }
+    #menu h1 + nav { margin-top: 6px; }
+    #map { padding: 6px 10px; margin-top: 6px; }
+    #nodes { gap: 4px 12px; }
+    #menu #play { margin: 6px 0 4px; }
+  }
+  @media (max-height: 600px) {
+    #menuArt { height: 70px; width: 182px; }
+    #menu h1 { font-size: 2.2em; }
+    #menu h1 + nav { margin-top: 4px; }
+    #nodes button { min-height: 44px; }
   }
   @media (prefers-reduced-motion: reduce) {
     #endStars span { transition: none; }
@@ -171,7 +197,8 @@
   <nav id="chapters" data-i18n-aria="chapters"></nav>
   <section id="map" data-i18n-aria="levelMap"><canvas id="mapPath" aria-hidden="true"></canvas><div id="nodes"></div></section>
   <button id="play" class="main"></button>
-  <div class="extras"><button id="endless"></button><button id="sound"></button><button id="albumOpen"></button></div>
+  <div class="extras"><button id="endless"></button><button id="daily"></button></div>
+  <div class="extras"><button id="sound"></button><button id="albumOpen"></button><button id="settingsOpen" data-i18n="settings"></button></div>
   <p id="album" role="img" hidden></p>
 </div></div>
 
@@ -181,7 +208,7 @@
   <p id="pausedLine"></p>
   <p><button id="resume" class="main" data-i18n="resume"></button></p>
   <p class="row"><button id="pauseRetry" data-i18n="retry"></button><button id="pauseMenu" data-i18n="leave"></button></p>
-  <p><button id="sound2"></button></p>
+  <p class="row"><button id="sound2"></button><button id="settings2" data-i18n="settings"></button></p>
   <div id="labSwitch"></div>
 </div></div>
 
@@ -196,6 +223,12 @@
   <div id="endActions"><button id="again" data-i18n="retry"></button><button id="endMenu" data-i18n="map"></button><button id="endAlbum" hidden></button></div>
 </div></div>
 
+<div id="settingsCard" class="screen"><div>
+  <h2 data-i18n="settings"></h2>
+  <div id="settingsPanel"></div>
+  <p><button id="settingsBack" class="main" data-i18n="back"></button></p>
+</div></div>
+
 <div id="albumCard" class="screen"><div>
   <h2 data-i18n="album"></h2>
   <canvas id="albumArt" width="600" height="600" role="img"></canvas>
@@ -203,10 +236,10 @@
 </div></div>
 
 <script type="module">
-import { create, step, stars, timeLeft, pathAt, view, DT, SPEED, R_MOM, hits, LAST_STAGE, ENDLESS_AFTER, ENDLESS_TIME, TRAITS, QUACK_COOL, HEARTS, duskRate, NAMES, NEST_R, SETTLE } from './sim.js?v=6';
+import { create, step, stars, timeLeft, pathAt, view, DT, SPEED, R_MOM, hits, LAST_STAGE, ENDLESS_AFTER, ENDLESS_TIME, TRAITS, QUACK_COOL, HEARTS, duskRate, NAMES, NEST_R, SETTLE } from './sim.js?v=7';
 import { starFeedback, warningOnScreen, nestMarkerShows, padCueShows, leafLeft, leafQuackCue, LEAF_QUACK, driftMarks } from './feedback.js?v=5';
-import { CHAPTERS, LEVELS, chapterOf } from './levels.js';
-import * as art from './art.js?v=5';
+import { CHAPTERS, LEVELS, chapterOf, starsToOpen, starsBefore } from './levels.js?v=7';
+import * as art from './art.js?v=6';
 import { icon } from './icons.js';
 import { t, lang, setLang, apply, langs, number } from './words.js';
 import * as save from '../kit/save.js';
@@ -214,6 +247,8 @@ import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
+import { home, homeResult } from '../kit/home.js';
+import { settings } from '../kit/settings.js';
 import { hint } from '../kit/hint.js';
 
 const $ = id => document.getElementById(id);
@@ -226,10 +261,21 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const KEY = 'ducklings-save';
 const data = { v: 1, sound: true, opened: 1, stars: {}, best: {}, endless: 0, home: 0, album: {}, looks: {}, taught: false, ...save.readJson(KEY, {}) };
 const store = () => save.writeJson(KEY, data);
+// A save from before the Marsh and Lake chapters that finished the old last stage (24) opens the next one. The format
+// is the same; only the value moves on, as winning stage 24 now does.
+if (Number(data.opened) === 24 && Number(data.stars?.[24]) > 0) { data.opened = 25; store(); }
 const preview = Math.min(LAST_STAGE, Math.max(0, Math.trunc(Number(query.get('level'))) || 0));
-let stage = preview || Math.max(1, Math.min(LAST_STAGE, Number(data.opened) || 1));
+// From the Marsh on, a chapter opens with stars: starsToOpen(n) of them on the stages before it (levels.js).
+const starsHeld = n => starsBefore(data.stars, CHAPTERS[chapterOf(n)].first);
+const gateOk = n => starsHeld(n) >= starsToOpen(n);
+const open = n => (n <= data.opened && gateOk(n)) || n === preview;
+const lastOpen = () => { for (let n = Math.min(LAST_STAGE, Number(data.opened) || 1); n > 1; n--) if (open(n)) return n; return 1; };
+let stage = preview || lastOpen();
 let tab = chapterOf(stage);
-const open = n => n <= data.opened || n === preview;
+// The daily pond: one endless pond a day, the same for every player, laid from the date (UTC).
+const today = () => new Date().toISOString().slice(0, 10);
+const dailySeed = day => { let h = 2166136261; for (const c of day) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+const dailyBest = () => data.daily?.day === today() ? Number(data.daily.best) || 0 : 0;
 
 // ---------------------------------------------------------------- sound, all made here
 let water = null;
@@ -264,6 +310,8 @@ const sfx = {
   touch() { tone(660, 0.05, 0.03, 'sine', 200); },
   star(i) { tone(1046.5 * 2 ** (i * 4 / 12), 0.4, 0.08, 'triangle'); },
   check() { [784, 988, 1175].forEach((f, i) => later(i * 80, () => tone(f, 0.3, 0.06, 'triangle'))); },
+  // everyone home: each duckling peeps in turn, rising, and she answers with a happy double quack
+  party(n) { for (let i = 0; i < n; i++) later(120 + i * 90, () => peep(note(i + 2) * 2, 0.05)); later(160 + n * 90, () => sfx.quack()); },
 };
 
 // ---------------------------------------------------------------- canvas and camera
@@ -293,7 +341,21 @@ let padGain = null;
 let sawCar = false;
 let caller = null, peepUntil = 0;
 const rec = lab('ducklings');
-const cards = screens(['menu', 'paused', 'end', 'albumCard']);
+// Opened from the small games' home (?from=small), the menu and end cards get the way back. A finished run is told to
+// the home here, with a win as 'won'; the lab keeps its own outcome words ('nest', 'lost-all', 'left').
+home(rec, { back: ['#menu > div', '#end > div'], slug: 'ducklings', lang });
+function endRun(outcome, summary) { rec.end(outcome, summary); homeResult('ducklings', outcome === 'nest' ? 'won' : outcome); }
+// Choices that could go either way, each with a default (kit/settings.js). Every run records the values in use.
+//   pace: how fast the pond runs against the clock on the wall; the game itself is the same tick for tick.
+//   look: daylight or an evening light over the pond.
+//   steer: 'keep' — she keeps swimming to the last spot touched; 'hold' — she stops when the finger lifts.
+const set = settings('ducklings', {
+  pace: { values: ['0.8', '1', '1.25'], def: '1' },
+  look: { values: ['day', 'evening'], def: 'day' },
+  steer: { values: ['keep', 'hold'], def: 'keep' },
+}, { rec });
+let pace = Number(set.get('pace')) || 1;
+const cards = screens(['menu', 'paused', 'end', 'albumCard', 'settingsCard']);
 
 function show(name) {
   screen = name; cards(name);
@@ -330,6 +392,8 @@ function menu() {
   $('endless').disabled = data.opened <= ENDLESS_AFTER;
   $('endless').textContent = data.opened <= ENDLESS_AFTER ? countText('endlessLocked', ENDLESS_AFTER)
     : data.endless ? countText('endlessBest', data.endless) : t('endless');
+  $('daily').disabled = data.opened <= ENDLESS_AFTER;
+  $('daily').textContent = dailyBest() ? countText('dailyBest', dailyBest()) : t('daily');
   const album = $('album');
   album.hidden = !data.home;
   album.setAttribute('aria-label', countText(data.home === 1 ? 'oneHome' : 'ducksHome', data.home));
@@ -348,11 +412,13 @@ function drawMap() {
     badge.width = 52; badge.height = 46; badge.setAttribute('aria-hidden', 'true');
     art.chapterBadge(badge.getContext('2d'), 26, 24, 91, c.icon);
     button.append(badge, chapterName(i));
+    button.classList.toggle('shut', !gateOk(c.first));
     button.style.setProperty('--chapter', c.color);
     button.setAttribute('aria-pressed', String(i === tab));
     button.addEventListener('click', () => {
       tab = i;
-      const candidate = Math.min(data.opened, c.last);
+      let candidate = Math.min(data.opened, c.last);
+      while (candidate >= c.first && !open(candidate)) candidate--;
       if (candidate >= c.first && chapterOf(stage) !== i) stage = candidate;
       drawMap();
       setPlayLabel();
@@ -372,9 +438,17 @@ function drawMap() {
     button.innerHTML = `${number(n)}<small aria-hidden="true">${open(n) ? starText(earned) : '🔒'}</small>`;
     button.addEventListener('click', () => {
       stage = n;
-      begin(false);
+      begin('stage');
     });
     grid.append(button);
+  }
+  // A chapter that waits for stars says how many it needs and how many the player holds.
+  const need = starsToOpen(chapter.first), held = starsHeld(chapter.first);
+  if (need && held < need) {
+    const gate = document.createElement('p');
+    gate.id = 'gate'; gate.setAttribute('role', 'img'); grid.append(gate);
+    gate.setAttribute('aria-label', t('gateNeed', { need: number(need), held: number(held), chapter: chapterName(tab) }));
+    gate.innerHTML = '<span aria-hidden="true">🔒 ★' + number(held) + ' / ' + number(need) + '</span>';
   }
   const map = $('mapPath');
   const layout = $('map').getBoundingClientRect();
@@ -384,7 +458,7 @@ function drawMap() {
   if (!map.width || !map.height) return;
   q.strokeStyle = '#fff5c6'; q.lineWidth = 5;
   q.setLineDash([9, 9]); q.lineCap = 'round'; q.beginPath();
-  [...grid.children].forEach((button, i) => {
+  [...grid.querySelectorAll('button')].forEach((button, i) => {
     const box = button.getBoundingClientRect();
     const x = (box.x - layout.x + box.width / 2) * 2;
     const y = (box.y - layout.y + box.height / 2) * 2;
@@ -399,10 +473,13 @@ for (const id of ['sound', 'sound2']) $(id).addEventListener('click', () => {
   if (data.sound) { snd.unlock(); if (!paused) snd.release(); sfx.touch(); } else snd.hold();
 });
 
-function begin(endless = false) {
+// kind: 'stage', 'endless' or 'daily' (the endless pond laid from today's date).
+function begin(kind = 'stage') {
   snd.unlock(); snd.release();
-  mode = endless ? 'endless' : 'stage';
-  s = create(endless ? { endless: true, seed: SEED ?? ((Math.random() * 2 ** 31) | 0) } : { stage, seed: SEED });
+  mode = kind === 'daily' ? 'daily' : kind === 'endless' ? 'endless' : 'stage';
+  const endless = mode !== 'stage';
+  dailyDay = mode === 'daily' ? today() : null;
+  s = create(endless ? { endless: true, seed: SEED ?? (mode === 'daily' ? dailySeed(dailyDay) : (Math.random() * 2 ** 31) | 0) } : { stage, seed: SEED });
   $('flockHud').classList.toggle('endless', s.endless);
   playTop = 0; setAnchor(); intro = null; introRun = [];
   cam = camShown = s.mom.y + (s.endless ? .20 : s.stage === 1 ? .32 : .27) * H / u; acc = 0; last = performance.now(); prevMom = { x: s.mom.x, y: s.mom.y }; momA = 0;
@@ -419,14 +496,16 @@ function begin(endless = false) {
     playTop = measureTop(); setAnchor();
     cam = camShown = s.mom.y + .20 * (H - playTop) / u;
   }
-  rec.start({ stage: s.stage, mode });
+  party = 0; wakeT = 0;
+  rec.start({ stage: s.stage, mode, ...set.snapshot() });
 }
+let dailyDay = null, party = 0, wakeT = 0;
 const note2 = (type, d) => { if (recCount < 150) { recCount++; rec.event(type, d); } };
 
 function finish() {
   playing = false;
   const won = s.over === 'nest', got = stars(s), n = s.arrived.length;
-  rec.end(won ? 'nest' : 'lost-all', { stage: s.stage, arrived: n, collected: s.joins, stars: got, score: s.score, why: s.why, mode });
+  endRun(won ? 'nest' : 'lost-all', { stage: s.stage, arrived: n, collected: s.joins, stars: got, score: s.score, why: s.why, mode });
   data.home += n; data.looks ||= {};
   for (const f of s.arrived) { data.album[f.name] = (data.album[f.name] || 0) + 1; data.looks[f.name.split(' ')[0]] = f.trait; }
   const chapter = chapterOf(s.stage), need = LEVELS[s.stage]?.need;
@@ -434,8 +513,13 @@ function finish() {
   endLine.replaceChildren();
   $('endScore').hidden = !won && !s.endless;
   let title, best, fresh;
+  if (mode === 'daily') {
+    // Today's pond keeps today's best; a new day starts from nothing. The all-time endless best is not touched.
+    const was = data.daily?.day === dailyDay ? Number(data.daily.best) || 0 : 0;
+    best = Math.max(was, s.score); fresh = s.score > was; data.daily = { day: dailyDay, best };
+  }
   if (s.endless) {
-    best = Math.max(data.endless, s.score); fresh = s.score > data.endless; data.endless = best;
+    if (mode !== 'daily') { best = Math.max(data.endless, s.score); fresh = s.score > data.endless; data.endless = best; }
     title = s.why === 'hearts' ? 'heartsLost' : 'sundown';
     const crossed = s.checkpoints.filter(pad => pad.got).length;
     endLine.append(graphic(countText('padsCrossed', crossed), icon('pad') + number(crossed)),
@@ -477,10 +561,16 @@ function finish() {
   $('endStars').style.display = s.endless ? 'none' : '';
   spans.forEach(sp => { sp.className = ''; });
   const nextOk = !s.endless && won && s.stage < LAST_STAGE && open(s.stage + 1);
+  // Won, but the next chapter waits for stars: say how many, so the map is not a dead end.
+  if (!s.endless && won && s.stage < LAST_STAGE && s.stage + 1 <= data.opened && !gateOk(s.stage + 1)) {
+    const need = starsToOpen(s.stage + 1), held = starsHeld(s.stage + 1);
+    tip.append(graphic(t('gateNeed', { need: number(need), held: number(held), chapter: chapterName(chapterOf(s.stage + 1)) }),
+      '🔒 ★' + number(held) + ' / ' + number(need), 'stat condition gate'));
+  }
   $('next').style.display = nextOk ? '' : 'none';
   if (nextOk) $('next').textContent = chapter === chapterOf(s.stage + 1) ? countText('next', s.stage + 1) : t('nextChapterName', { chapter: chapterName(chapterOf(s.stage + 1)) });
   // The last nest opens onto the endless pond instead of a dead end.
-  const onward = !s.endless && won && s.stage === LAST_STAGE;
+  const onward = !s.endless && won && (s.stage === LAST_STAGE || (s.stage + 1 <= data.opened && !gateOk(s.stage + 1)));
   $('endlessNext').style.display = onward ? '' : 'none';
   $('again').className = nextOk || onward ? '' : 'main';
   if (won) burst(s.nest.x, s.nest.y, 'spark', still ? 8 : 40);
@@ -490,6 +580,9 @@ function finish() {
   $('endAlbum').hidden = postcardKind === 'plain';
   $('endAlbum').innerHTML = icon('duck') + '<span>' + t('album') + '</span>';
   (won ? sfx.win : sfx.fail)();
+  // Everyone home: the nest has a little party before the card (the ducklings hop in turn and peep a chorus).
+  const allHome = won && !s.endless && n === s.total;
+  if (allHome) { party = performance.now(); sfx.party(n); burst(s.nest.x, s.nest.y, 'heart', still ? 4 : 14); }
   setTimeout(() => {
     if (playing) return;
     show('end');
@@ -498,7 +591,7 @@ function finish() {
       sp.classList.add('in');
       if (i < got) { sp.classList.add('got'); sfx.star(i); }
     }));
-  }, still ? 0 : won ? 520 : 310);
+  }, still ? 0 : allHome ? 1300 : won ? 520 : 310);
 }
 
 // ---------------------------------------------------------------- input
@@ -537,7 +630,7 @@ function rollCall(delay0) {
   });
 }
 canvas.addEventListener('pointermove', e => { if (e.pointerId === finger) aimAt(e); });
-canvas.addEventListener('pointerup', e => { if (e.pointerId === finger) finger = null; });
+canvas.addEventListener('pointerup', e => { if (e.pointerId === finger) { finger = null; if (set.get('steer') === 'hold') destination = null; } });
 for (const type of ['pointercancel', 'lostpointercapture']) canvas.addEventListener(type, e => {
   if (e.pointerId === finger) finger = destination = null;
 });
@@ -579,18 +672,27 @@ $('resume').addEventListener('click', resume);
 // Start the same swim over without the trip through the map; the abandoned run is recorded as left, as when leaving.
 $('pauseRetry').addEventListener('click', () => {
   if (!playing) return;
-  rec.end('left', { stage: s.stage, arrived: s.arrived.length, collected: s.joins, stars: 0, score: s.score, mode });
-  begin(mode === 'endless');
+  endRun('left', { stage: s.stage, arrived: s.arrived.length, collected: s.joins, stars: 0, score: s.score, mode });
+  begin(mode);
 });
 $('pauseMenu').addEventListener('click', () => {
-  if (playing) { rec.end('left', { stage: s.stage, arrived: s.arrived.length, collected: s.joins, stars: 0, score: s.score, mode }); playing = false; paused = false; snd.release(); }
+  if (playing) { endRun('left', { stage: s.stage, arrived: s.arrived.length, collected: s.joins, stars: 0, score: s.score, mode }); playing = false; paused = false; snd.release(); }
   show('menu');
 });
-$('play').addEventListener('click', () => begin(false));
-$('endless').addEventListener('click', () => begin(true));
-$('again').addEventListener('click', () => begin(mode === 'endless'));
-$('endlessNext').addEventListener('click', () => begin(true));
-$('next').addEventListener('click', () => { stage = Math.min(LAST_STAGE, s.stage + 1); tab = chapterOf(stage); begin(false); });
+$('play').addEventListener('click', () => begin('stage'));
+$('endless').addEventListener('click', () => begin('endless'));
+$('daily').addEventListener('click', () => begin('daily'));
+$('again').addEventListener('click', () => begin(mode));
+$('endlessNext').addEventListener('click', () => begin('endless'));
+$('next').addEventListener('click', () => { stage = Math.min(LAST_STAGE, s.stage + 1); tab = chapterOf(stage); begin('stage'); });
+// Settings: a card from the menu or the pause card, back to where it was opened.
+let settingsFrom = 'menu';
+const drawSettings = set.panel($('settingsPanel'), {
+  label: id => t('set_' + id), name: (id, v) => t('set_' + id + '_' + v.replace('.', '_')),
+  onChange: (id, v) => { if (id === 'pace') pace = Number(v) || 1; },
+});
+for (const [id, from] of [['settingsOpen', 'menu'], ['settings2', 'paused']]) $(id).addEventListener('click', () => { settingsFrom = from; drawSettings(); show('settingsCard'); });
+$('settingsBack').addEventListener('click', () => show(settingsFrom));
 $('endMenu').addEventListener('click', () => {
   if (s.stage && open(s.stage + 1) && s.stage < LAST_STAGE && s.over === 'nest') stage = s.stage + 1;
   tab = chapterOf(stage);
@@ -630,6 +732,7 @@ function refreshLanguage() {
   if (hintLabel) hintLabel.textContent = t('hint');
   if (screen === 'menu') menu();
   if (screen === 'paused') pauseLabel();
+  if (screen === 'settingsCard') drawSettings();
 }
 for (const id of ['menuLanguage', 'pauseLanguage']) $(id).addEventListener('click', () => {
   setLang(langs[(langs.indexOf(lang()) + 1) % langs.length]);
@@ -691,7 +794,10 @@ function tick() {
 }
 function burst(x, y, kind, n) {
   if (still && kind !== 'spark') n = Math.ceil(n / 2);
-  for (let i = 0; i < n; i++) { const a = Math.random() * 7, v = 0.15 + Math.random() * 0.25; parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.7 + Math.random() * 0.4, kind, r: Math.random() * 7 }); }
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 7, v = 0.15 + Math.random() * 0.25, heart = kind === 'heart';
+    parts.push({ x, y, vx: Math.cos(a) * v * (heart ? .5 : 1), vy: heart ? .25 + Math.random() * .3 : Math.sin(a) * v, life: (heart ? 1.4 : 0.7) + Math.random() * 0.4, kind, r: Math.random() * 7 });
+  }
 }
 
 // ---------------------------------------------------------------- drawing
@@ -720,6 +826,7 @@ function drawPond(now) {
   const waters = [
     ['#6bb7b3', '#a1d6c9'], ['#78a9ac', '#acd4c7'],
     ['#80a9ad', '#a7ccbf'], ['#5eafbf', '#9ed4cf'],
+    ['#7c9f86', '#a9c9a5'], ['#4f8fb0', '#8fc3d6'],
   ];
   const [edge, mid] = waters[s.endless ? 0 : chapterOf(s.stage)];
   gr.addColorStop(0, edge); gr.addColorStop(.48, mid); gr.addColorStop(1, edge);
@@ -886,7 +993,40 @@ function drawLine(now, alpha) {
     a = prev + da * 0.2; heads.set(f.id, a);
     const hop = hops.get(f.id), hk = hop ? (now - hop) / 260 : 2, lift = hk > 0 && hk < 1 ? Math.sin(hk * Math.PI) * 0.018 * u : 0;
     if (mv > 0.004 && Math.random() < 0.03) ripples.push({ x: d.x, y: d.y, t0: now, s: 0.7 });
-    art.duckling(g, sx(d.x), sy(d.y) - lift, a, u, t, f.id * 1.7, { trait: f.trait, moving: mv > 0.004 ? 1 : 0.2, open: hk > 0 && hk < 1, blink: (t + f.id) % 4 < 0.12 });
+    // A little character when the line stands still: the eager one bounces to go on, the sleepy one nods off,
+    // the loud one calls out now and then.
+    const still4 = mv <= 0.004, eagerHop = still4 && f.trait === 'eager' && !still ? Math.abs(Math.sin(t * 9 + f.id)) * .007 * u : 0;
+    const loudCall = f.trait === 'loud' && (t * .7 + f.id * .37) % 3 < .35;
+    art.duckling(g, sx(d.x), sy(d.y) - lift - eagerHop, a, u, t, f.id * 1.7, { trait: f.trait, moving: mv > 0.004 ? 1 : 0.2, open: (hk > 0 && hk < 1) || loudCall, blink: (t + f.id) % 4 < 0.12 });
+    if (loudCall && !still) art.soundWaves(g, sx(d.x), sy(d.y) - lift, a, u * .45, ((t * .7 + f.id * .37) % 3) / .35);
+    if (still4 && f.trait === 'sleepy') drawZ(sx(d.x), sy(d.y) - lift, t + f.id);
+  }
+}
+// Two small z's drifting up from a dozing duckling, drawn as strokes.
+function drawZ(x, y, t) {
+  g.save(); g.strokeStyle = '#ffffffd0'; g.lineWidth = Math.max(1.2, .004 * u); g.lineJoin = 'round';
+  for (let i = 0; i < 2; i++) {
+    const k = (t * .5 + i * .5) % 1, r = (.006 + .005 * k) * u, zx = x + (.02 + .015 * k) * u, zy = y - (.03 + .05 * k) * u;
+    g.globalAlpha = Math.sin(k * Math.PI);
+    g.beginPath(); g.moveTo(zx - r, zy - r); g.lineTo(zx + r, zy - r); g.lineTo(zx - r, zy + r); g.lineTo(zx + r, zy + r); g.stroke();
+  }
+  g.restore();
+}
+// The evening look: warm light at the top of the pond, a cool shade at the bottom.
+function drawEvening() {
+  const gr = g.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, 'rgba(255,150,80,.28)'); gr.addColorStop(.55, 'rgba(230,110,120,.10)'); gr.addColorStop(1, 'rgba(60,50,130,.30)');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+}
+// A straggler's reach: a faint dashed line across the water it paddles over, with its ends marked.
+function drawRoam() {
+  for (const l of s.lost) {
+    if (!l.roam || Math.abs(l.y - s.mom.y) > 1.4) continue;
+    const y = sy(l.y), a = sx(l.roam.cx - l.roam.ax), b = sx(l.roam.cx + l.roam.ax);
+    g.save(); g.strokeStyle = 'rgba(255,248,214,.75)'; g.lineWidth = 2.5 * dpr; g.setLineDash([6 * dpr, 7 * dpr]);
+    g.beginPath(); g.moveTo(a, y + .035 * u); g.lineTo(b, y + .035 * u); g.stroke(); g.setLineDash([]);
+    art.chevron(g, a, y + .035 * u, 6 * dpr, -Math.PI / 2); art.chevron(g, b, y + .035 * u, 6 * dpr, Math.PI / 2);
+    g.restore();
   }
 }
 function lerpMom(alpha) { return { x: prevMom.x + (s.mom.x - prevMom.x) * alpha, y: prevMom.y + (s.mom.y - prevMom.y) * alpha }; }
@@ -906,6 +1046,7 @@ function drawLost(now) {
     const hopping = Math.abs(Math.sin(t * 5 + l.id)) * 0.008 * u;
     art.duckling(g, px, py - lift - hopping, Math.sin(t * 2 + l.id) * 0.6 + (l.x < s.mom.x ? 0.4 : -0.4), u, t, l.id, { trait: l.trait, scared: !!l.scared, open: Math.sin(t * 5 + l.id) > 0.6 });
     art.alert(g, px, py - lift, u, t + l.id, l.scared ? '#ff6a3d' : '#f29a1a');
+    if (l.trait === 'sleepy' && !l.scared && !l.roam) drawZ(px, py - lift, t + l.id);
   }
   // the ones who give up and hide: they run off to the bank and fade
   for (const r of runners) if (r.gone) {
@@ -931,7 +1072,9 @@ function drawNest(now) {
   // the ducklings already home, each hopping in from where it reached the nest
   nestDucks.forEach((d, i) => {
     const a = i / Math.max(6, nestDucks.length) * Math.PI * 2 - Math.PI / 2, tx = s.nest.x + Math.cos(a) * 0.075, ty = s.nest.y + Math.sin(a) * 0.065;
-    const k = Math.min(1, (now - d.t0) / 450), x = d.x + (tx - d.x) * k, y = d.y + (ty - d.y) * k, lift = Math.sin(k * Math.PI) * 0.05 * u;
+    const k = Math.min(1, (now - d.t0) / 450), x = d.x + (tx - d.x) * k, y = d.y + (ty - d.y) * k;
+    const pk = party && !still ? (now - party) / 1000 : -1, wave = pk >= 0 && pk < 1.6 ? Math.max(0, Math.sin(pk * 9 - i * .7)) * .035 * u : 0;
+    const lift = Math.sin(k * Math.PI) * 0.05 * u + wave;
     art.duckling(g, sx(x), sy(y) - lift, Math.atan2(s.nest.x - x, s.nest.y - y) + Math.PI, u, now / 1000, d.id, { trait: d.trait, moving: 0.2, blink: k >= 1 && (now / 1000 + d.id) % 3 < 0.2 });
     if (k < 1) { g.fillStyle = `rgba(47,107,94,${1 - k})`; g.font = `bold ${Math.round(0.07 * u)}px system-ui, sans-serif`; g.textAlign = 'center'; g.fillText(number(d.k), sx(tx), sy(ty) - 0.07 * u - k * 0.05 * u); }
   });
@@ -940,6 +1083,19 @@ function drawNest(now) {
 function drawMother(now, alpha) {
   const m = lerpMom(alpha), sp = Math.hypot(s.mom.vx, s.mom.vy);
   if (sp > 0.02) { const a = Math.atan2(s.mom.vx, s.mom.vy); let da = a - momA; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; momA += da * 0.25; }
+  // her wake: a V that opens behind her, longer the faster she swims
+  const k = Math.min(1, sp / SPEED);
+  if (k > .15) {
+    const bx = -Math.sin(momA), by = Math.cos(momA), L = (.05 + .1 * k) * u, x0 = sx(m.x) + bx * .03 * u, y0 = sy(m.y) + by * .03 * u;
+    g.lineCap = 'round';
+    for (const side of [-1, 1]) {
+      const c = Math.cos(side * .42), sn = Math.sin(side * .42), dx = bx * c - by * sn, dy = bx * sn + by * c;
+      const grad = g.createLinearGradient(x0, y0, x0 + dx * L, y0 + dy * L);
+      grad.addColorStop(0, `rgba(255,255,255,${.55 * k})`); grad.addColorStop(1, 'rgba(255,255,255,0)');
+      g.strokeStyle = grad; g.lineWidth = Math.max(1.5, .007 * u); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + dx * L, y0 + dy * L); g.stroke();
+    }
+    g.lineCap = 'butt';
+  }
   const blinking = s.safe > 0 && !s.home && Math.floor(now / 110) % 2;
   if (blinking) g.globalAlpha = 0.45;
   art.mother(g, sx(m.x), sy(m.y), momA, u, now / 1000, Math.min(1, sp / SPEED), (now / 1000) % 3.5 < 0.12, hurtT > 0);
@@ -979,6 +1135,7 @@ function drawGuide(now) {
     watchIntro(now); drawPadGain(now);
     return;
   }
+  if (s.stage > 24) { watchIntro(now); drawRoam(); }
   if (s.stage === 5) {
     drawRoadGuide(now);
     return;
@@ -1205,6 +1362,12 @@ function drawParts(dt) {
     const a = Math.max(0, Math.min(1, p.life));
     if (p.kind === 'feather') { g.fillStyle = `rgba(255,236,150,${a})`; g.beginPath(); g.ellipse(sx(p.x), sy(p.y), 0.012 * u, 0.005 * u, p.r, 0, 7); g.fill(); }
     else if (p.kind === 'drop') { g.fillStyle = `rgba(255,255,255,${a})`; g.beginPath(); g.arc(sx(p.x), sy(p.y), 0.006 * u, 0, 7); g.fill(); }
+    else if (p.kind === 'heart') {
+      const r = 0.011 * u, x = sx(p.x), y = sy(p.y);
+      g.fillStyle = `rgba(255,110,140,${a})`; g.beginPath(); g.moveTo(x, y + r);
+      g.bezierCurveTo(x - 1.6 * r, y - .2 * r, x - .7 * r, y - 1.4 * r, x, y - .5 * r);
+      g.bezierCurveTo(x + .7 * r, y - 1.4 * r, x + 1.6 * r, y - .2 * r, x, y + r); g.fill();
+    }
     else { g.fillStyle = `rgba(255,230,120,${a})`; g.beginPath(); g.arc(sx(p.x), sy(p.y), 0.008 * u * a, 0, 7); g.fill(); }
   }
   parts = parts.filter(p => p.life > 0);
@@ -1232,7 +1395,7 @@ function frame(now) {
     return;
   }
   if (playing && !paused) {
-    if (!waitTouch) { acc += dt * FAST; while (acc >= DT && playing) { tick(); acc -= DT; } alpha = Math.min(1, acc / DT); }
+    if (!waitTouch) { acc += dt * FAST * pace; while (acc >= DT && playing) { tick(); acc -= DT; } alpha = Math.min(1, acc / DT); }
     trailT = Math.max(0, trailT - dt); quackShow = Math.max(0, quackShow - dt); hurtT = Math.max(0, hurtT - dt); homeGlow = Math.max(0, homeGlow - dt * 0.3);
     peepT -= dt;
     if (peepT <= 0) {
@@ -1274,10 +1437,11 @@ function frame(now) {
   const k = still ? 0 : shake * 10 * dpr;
   g.setTransform(1, 0, 0, 1, (Math.random() - 0.5) * k, (Math.random() - 0.5) * k);
   drawPond(now); drawHazards(now); drawNest(now);
-  if (screen === 'play' && s.endless) drawIntro(now); // under the birds, so the picture never hides one
+  if (screen === 'play') drawIntro(now); // under the birds, so the picture never hides one
   drawLost(now); drawLine(now, alpha); drawMother(now, alpha); drawParts(paused ? 0 : dt);
   g.setTransform(1, 0, 0, 1, 0, 0);
   if (s.endless && playTop) drawBand();
+  if (set.get('look') === 'evening') drawEvening();
   if (flash > 0) { g.fillStyle = `rgba(255,90,80,${flash * 0.4})`; g.fillRect(0, 0, W, H); }
   if (screen === 'play') { drawGuide(now); drawHud(now); }
   requestAnimationFrame(frame);
@@ -1429,14 +1593,16 @@ const INTRO_KINDS = ['log', 'pike', 'turtle', 'bike', 'heron', 'gust'], INTRO_MS
 let intro = null, introRun = [];
 const introSpot = h => h.kind === 'pike' ? [h.cx, h.cy, h.R + .05] : h.kind === 'heron' ? [h.px, h.py, .12]
   : h.kind === 'turtle' ? [h.x, h.y, h.r + .03] : h.kind === 'gust' ? [.5, (h.y0 + h.y1) / 2, 0] : [.5, h.y, 0];
-// The first time each kind comes into view in the endless pond, ring it and play a small picture of what it does.
+// The first time each kind comes into view in the endless pond or a Marsh or Lake stage, ring it and play a small picture of what it does.
 // Play goes on: nothing pauses or slows. Seen kinds are saved under the same key as everything else.
 function watchIntro(now) {
   if (intro && now - intro.t0 > INTRO_MS) intro = null;
   showGuideLabel(intro ? 'introLabel' : null);
   if (intro || waitTouch) return;
   for (const h of s.hazards) {
-    if (!INTRO_KINDS.includes(h.kind) || data.met?.[h.kind]) continue;
+    // In the endless pond each kind is shown once ever; on a lesson stage its own kind is shown on every try.
+    const lessonKind = !s.endless && LEVELS[s.stage].lesson === h.kind;
+    if (!INTRO_KINDS.includes(h.kind) || (lessonKind ? introRun.includes(h.kind) : data.met?.[h.kind])) continue;
     const [, hy, hr] = introSpot(h), y = sy(hy);
     if (y - (hr || .08) * u < playTop + 10 * dpr || y > H * .75) continue; // as soon as all of it is in view
     intro = { kind: h.kind, h, t0: now }; introRun.push(h.kind);

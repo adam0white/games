@@ -96,11 +96,11 @@ export const LEVELS = [
   rows('Snapper', 3, 3, [R('turtle', 1)], { lesson: 'turtle', seed: 16 }),
   rows('Bell on the bridge', 3, 4, [R('bike', 1), R('bend', 1, true)], { lesson: 'bike', seed: 1 }),
   rows('Grey watcher', 3, 4, [R('heron', 1), R('bend', 1)], { lesson: 'heron', seed: 8 }),
-  rows('Wind on the lake', 4, 5, [R('gust', 1), R('bend', 1, true)], { lesson: 'gust', seed: 19 }),
+  rows('Wind on the lake', 4, 5, [R('gust', 1), R('bend', 1, true)], { lesson: 'gust', seed: 8 }),
   rows('Big family', 5, 6, [R('log2', 1), R('turtle', 1), R('bike', 1)]),
   rows('Shadow and fin', 5, 7, [R('heron', 1), R('pike', 1, true), R('log', 1)]),
   rows('Storm', 5, 7, [R('gust', 1), R('log2', 1), R('heron', 1, true), R('turtle', 1)]),
-  rows('The long way home', 4, 7, [R('log', 1), R('bike', 1), R('pike', 1, true), R('heron', 1), R('log2', 1)]),
+  rows('The long way home', 4, 7, [R('log', 1), R('bike', 1), R('pike', 1, true), R('heron', 1), R('log2', 1)], { seed: 17 }),
 ];
 
 export const LAST_STAGE = LEVELS.length - 1;

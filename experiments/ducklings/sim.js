@@ -329,7 +329,7 @@ function layRow(s, kind, v, n, lostHere, roam = false) {
     const spot = safeSpot(s, 0.2 + 0.6 * g(), s.top + 0.1 + 0.08 * i);
     const l = { ...duck(s), x: spot.x, y: spot.y, flee: 0, fromX: spot.x, fromY: spot.y, born: true };
     // A straggler paddles to and fro across the free water above the row until she reaches it.
-    if (roam && i === 0) { l.roam = { cx: 0.5, ax: 0.3, w: 1.1 + 0.4 * g(), ph: g() * 6.3 }; l.x = roamX(l.roam, 0); }
+    if (roam && i === 0) { l.roam = { cx: 0.5, ax: 0.3, w: 0.7 + 0.3 * g(), ph: g() * 6.3 }; l.x = roamX(l.roam, 0); }
     s.lost.push(l);
     s.top = Math.max(s.top, spot.y);
   }

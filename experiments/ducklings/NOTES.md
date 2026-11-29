@@ -12,6 +12,8 @@ The original inspiration was the archived “What the Child Saw,” a game about
 | Road | 5–8 | Cross between cars, stop on an island, collect on the other side |
 | Garden | 9–15 | Slip around a sleeping cat, keep the line out of sticky water |
 | River | 16–24 | Folding leaves, fast water, a timed dash, and combinations |
+| Marsh | 25–32 | Drifting logs, the straggler who paddles to and fro, the pike, reed patches (opens with 36★) |
+| Lake | 33–40 | The snapper, the bell rider on the bridge, the heron, the gust, families of up to 9 (opens with 66★) |
 
 - Each level requires a displayed number of ducklings home. The dash also has a 7.5-second clock. Level clocks and hazards wait for the first steering input.
 - A clear earns at least one star. Two stars require everybody home or all but one above the minimum. Three require everybody home with no hits or scares. An unlocked level can be replayed directly from the map.
@@ -321,3 +323,77 @@ Difficulty: stars, the straight-bot table, the naive table and the Endless table
 - No real phone was used.
 - The Turkish was not checked by a native speaker.
 - Whether a first-time player reads the orange settle ring as "staying here ends the level" is untested.
+
+## Marsh, Lake, settings and today's pond — 2026-11-28
+
+What the owner's records say (private files, not quoted): three players, 30 runs, 27 nests. One cleared stages 1–24 in about 17 minutes, almost all first try at about 15 s a stage, played one endless run and stopped. The campaign never pushed back and the content ran out at 24. Stages 1–24 are protected: the planner's trace on each is byte-identical before and after this work (sha1 of every mother position, `hash.mjs` in the builder's scratch; 24/24 equal).
+
+### First minute, as a new player (390x844, pointer)
+
+- 0–4 s: the menu says Play 1. One tap on the nest clears stage 1 in 3.4 s, 3★. No decision yet.
+- Stages 2–4: a waiting duckling off the straight line; the decision is "detour for it or not". No cost to detour.
+- Stage 5 (road, about 40 s in): the first decision with a cost: cross now or wait for the car; the line has to clear too.
+- Where it repeats: stages 9–24 recombine the same four things (cars, cat, weed, leaves, current). The records say the same: nothing new after the river.
+
+### Pass lines for this slice (written before the build)
+
+- Content: 16 new stages (25–40) in two chapters, each new thing on its own lesson stage first: log, straggler, pike, snapper, bell rider, heron, gust; reeds as a slow patch. A planner using only the player's input (a target point and the quack) earns 3★ on all 16; idle brings 0 home on all 16; straight for the nest earns fewer stars than the planner on at least 13.
+- Each new thing changes an outcome: on 12 layouts of its lesson stage, a plain sweeper is harmed at least 3 more times with it than with it switched off; on the shipped layout it is harmed with it and unharmed without it.
+- The straggler: a player who swims to where it was at the start misses it at least 4 more times in 12 than when it is held still.
+- Difficulty: the endless pond and stages 25–40 read one gradient (`difficulty.js`, kit `curve.js`): `G.problems()` empty; log speed never above 0.21 pond widths/s (mother 0.28); the pike lap never under 4.5 s; drain never above 9/s. Endless medians stay where they were (competent about 71 s, average about 42 s).
+- Stars mean something: the Marsh opens with 36 of the 72 stars on 1–24, the Lake with 66 of the 96 on 1–32. A shut chapter and the end card that meets it say how many are needed and held.
+- Screens: menu fits without scrolling to Play at 320x568; check.mjs `fits the viewport` holds at 390x664 (iPhone 13) in English and Turkish on every chapter tab; every target at least 44 px.
+- Home: with `?from=small` the menu and end cards show "‹ Small games"; without it, none. A won stage writes `hub:results.ducklings` with outcome 'won'.
+
+### Bot numbers (`node bots.mjs`, all pass)
+
+| Stage | Name | Start + waiting | Planner | Seconds | Straight |
+| ---: | --- | ---: | --- | ---: | --- |
+| 25 | Drifting logs | 2+1 | 3★ 3/3 | 8.3 | 0★ |
+| 26 | The straggler | 2+1 | 3★ 3/3 | 9.3 | 0★ |
+| 27 | Two lanes | 3+2 | 3★ 5/5 | 17.3 | 0★ |
+| 28 | Pike pool | 3+1 | 3★ 4/4 | 9.2 | 0★ |
+| 29 | Log and loop | 3+2 | 3★ 5/5 | 16.0 | 0★ |
+| 30 | Reed maze | 3+2 | 3★ 5/5 | 22.7 | 0★ |
+| 31 | Hungry water | 4+3 | 3★ 7/7 | 23.2 | 0★ |
+| 32 | Marsh end | 4+4 | 3★ 8/8 | 27.3 | 0★ |
+| 33 | Snapper | 3+1 | 3★ 4/4 | 8.6 | 0★ |
+| 34 | Bell on the bridge | 3+2 | 3★ 5/5 | 14.4 | 0★ |
+| 35 | Grey watcher | 3+2 | 3★ 5/5 | 15.4 | 0★ |
+| 36 | Wind on the lake | 4+2 | 3★ 6/6 | 15.0 | 1★ |
+| 37 | Big family | 5+3 | 3★ 8/8 | 21.2 | 0★ |
+| 38 | Shadow and fin | 5+3 | 3★ 8/8 | 24.2 | 0★ |
+| 39 | Storm | 5+4 | 3★ 9/9 | 31.9 | 0★ |
+| 40 | The long way home | 4+5 | 3★ 9/9 | 32.7 | 0★ |
+
+Idle: 0 home on every stage. Each thing switched off on its lesson stage, 12 layouts, sweeper harmed with / without: log 7/0, pike 4/0, snapper 3/0, bell rider 4/0, heron 5/0, gust 3/0. Straggler, 12 layouts: taken 5/12 moving, 12/12 held still.
+
+Endless on the gradient (12 seeds; before → after): competent median 71.6 → 70.0 s, range 60.2–90.7 → 47.0–88.5 s; average median 42.3 → 43.5 s, range 35.7–59.8 → 35.8–60.8 s. The competent floor in bots.mjs moved from 60 to 45 s because one layout (seed 707) now ends at 47 s; the average ceiling moved from 60 to 65 s. Medians did not move.
+
+The measurement can fail, and did: the first off-test on one fixed seed failed for five kinds (the plain player never met the thing); the heron and gust failed while their lesson stages also held logs and riders (those did the harm); a slower straggler (0.7–1.0 rad/s) let the first straggler test pass by chance, so it now counts 12 layouts.
+
+### Settings (kit/settings.js; snapshot in every rec.start)
+
+| Setting | Values | Default | What it changes |
+| --- | --- | --- | --- |
+| pace | 0.8, 1, 1.25 | 1 | Game seconds per wall second. Same tick for tick, so bots and stars are unchanged; only reaction time changes. |
+| look | day, evening | day | An evening light over the pond. |
+| steer | keep, hold | keep | Lifting the finger: she swims on to the last spot (as before), or she stops. |
+
+### Today's pond
+
+An endless pond laid from the UTC date (FNV-1a of `YYYY-MM-DD`), the same for every player that day. Its best is kept as `daily: { day, best }` inside `ducklings-save` (a new field; old fields untouched); the endless best is not touched. Retry plays the same pond.
+
+### Juice
+
+A wake behind the mother, longer with speed. The eager duckling bounces when the line stops, the sleepy one dozes (z's), the loud one calls with its own sound rings. Everyone home: the nest ducklings hop in a wave, hearts rise, each peeps in turn and she quacks; the card waits 1.3 s for it. Lesson stages ring the new thing and play its little picture on every try; the straggler's reach is a dashed line under it.
+
+### Tried and dropped
+
+- Reeds as a lesson. They slow her to 45%, but a sweeper's time with them was 13.1–14.8 s against 13.0–13.3 s without; only a 14 s clock would make that cost anything, and that clock would be fiddly and unfair. Reeds stay as slow patches on 30 and 32.
+- The first stage 40 (start 5, six rows, 11 birds): the planner got 0★ with 13 scatters. Now 4+5 birds on five rows, seed 17: 3★ in 32.7 s.
+- A straggler at 1.1–1.5 rad/s: its peak speed (0.45 widths/s) beat the mother's 0.28, so it could only be intercepted, never chased. Now 0.7–1.0 rad/s (peak 0.21–0.30).
+
+### Not verified
+
+No person has played stages 25–40, today's pond, the settings or the star gates. The final postcard after stage 40 is checked by the bots' planner only (no scripted browser route reaches it). Real-phone touch, audio and performance remain unverified.

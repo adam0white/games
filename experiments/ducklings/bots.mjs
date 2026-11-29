@@ -330,8 +330,7 @@ function marshLake() {
       straight: `${stars(d)}★ ${d.arrived.length}`, idle: i.arrived.length, ps: stars(p), ds: stars(d) });
   }
   console.table(table.map(({ ps, ds, ...row }) => row));
-  assert.ok(table.every(r => r.ps >= 2), 'the planner clears every Marsh and Lake stage with at least two stars');
-  assert.ok(table.filter(r => r.ps === 3).length >= 14, 'the planner finds the whole flock unharmed on nearly all of them');
+  assert.ok(table.every(r => r.ps === 3), 'the planner brings the whole flock home unharmed on every Marsh and Lake stage: three stars are possible');
   assert.ok(table.every(r => r.idle === 0), 'an idle player brings nobody home');
   assert.ok(table.filter(r => r.ds < r.ps).length >= 13, 'holding straight for the nest is worse than choosing a route');
   // Difficulty: every scalar on the one gradient is sane from the first row to far past the last stage.
@@ -360,6 +359,9 @@ function marshLake() {
       const harmed = s.hits + s.scatters > 0 ? 1 : 0;
       if (cut) { harmOff += harmed; tOff += s.t; } else { harmOn += harmed; tOn += s.t; }
     }
+    // The layout the stage ships with (its own seed): the sweeper is harmed with the thing, unharmed without it.
+    const own = cut => { const s = create({ stage }); if (cut) off[kind](s); while (!s.over && s.t < 40) step(s, sweep(s).target); return s.hits + s.scatters; };
+    assert.ok(own(false) > 0 && own(true) === 0, `stage ${stage}: on its own layout, the ${kind} is what costs the plain player`);
     rows.push({ stage, kind, harmedOn: `${harmOn}/12`, harmedOff: `${harmOff}/12`, secondsOn: +(tOn / 12).toFixed(1), secondsOff: +(tOff / 12).toFixed(1),
       moved: harmOn - harmOff >= 3 });
   }
@@ -372,10 +374,15 @@ function marshLake() {
     if (!spot) { const l = s.lost.find(l => l.roam) ?? s.lost[0]; spot = { x: l.x, y: l.y }; }
     if (there == null && Math.hypot(s.mom.x - spot.x, s.mom.y - spot.y) < .03) there = s.t;
     return { target: there == null || s.t - there < .5 ? spot : s.nest }; }; };
-  const moving = play({ stage }, aimFirst(), 40).s;
-  const held = (() => { const s = create({ stage }); for (const l of s.lost) delete l.roam; const act = aimFirst(); while (!s.over && s.t < 40) step(s, act(s).target); return s; })();
-  console.log(`straggler stage ${stage}: aim at its first spot -> ${moving.arrived.length}/${moving.total} home; held still -> ${held.arrived.length}/${held.total}`);
-  assert.ok(held.arrived.length > moving.arrived.length, 'a straggler that paddles away is missed by a player who aims where it was');
+  // Over 12 layouts of the stage: how often the straggler came home with this player, moving and held still.
+  let moving = 0, held = 0;
+  for (let seed = 1; seed <= 12; seed++) for (const hold of [false, true]) {
+    const s = create({ stage, seed }), id = s.lost.find(l => l.roam)?.id; if (hold) for (const l of s.lost) delete l.roam;
+    const act = aimFirst(); while (!s.over && s.t < 40) step(s, act(s).target);
+    const home = s.arrived.some(f => f.id === id) ? 1 : 0; if (hold) held += home; else moving += home;
+  }
+  console.log(`straggler stage ${stage}, 12 layouts: aim at its first spot -> taken ${moving}/12; held still -> ${held}/12`);
+  assert.ok(held - moving >= 4, 'a straggler that paddles away is missed by a player who aims where it was');
   assert.ok(Math.abs(roamX({ cx: .5, ax: .3, w: 1, ph: 0 }, Math.PI / 2) - .8) < 1e-9, 'roamX swings to the far side');
 }
 
