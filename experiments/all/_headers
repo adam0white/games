@@ -1,0 +1,3 @@
+# Lifted by scripts/build.mjs into the site's _headers, scoped to /all/. The preview names carry no hash, so the cache is short.
+/previews/*
+  Cache-Control: public, max-age=3600

@@ -17,6 +17,16 @@ Files: `index.html` (shell, with a plain list of the games for when the script d
 - Added after round 1: the first game's name is on the first screen at 320x568 and its name and Play at 1280x720; the filter is one row at 320 px in English and Turkish; a pressed control keeps the keyboard focus; without the script every game is still linked.
 - Added for round 2: the filter (All, Solo, With a friend, Online) is one row with every button at least 44 px at 320 and 390 px in both languages; the lead's Play is on the first screen on a phone; the filter survives a reload and Back (`?who=`); a stored `stage` opens Trailer; the preload equals the first card's `srcset` and `sizes` in every look; a slow scroll fetches at most one loop; the motion switch stays focusable and says why when the device forces stills; no "0 trials" anywhere.
 
+- Added for round 3 (written before the round 3 changes): from 700 px the Trailer shows the 4:5 picture whole (not cropped), no wider than 0.8 times the slide height and no wider than 56% of the slide, with the words in the other column and no word over the picture. Below 700 px only the name and Play lie over the picture, on a gradient at most 80 px tall; at 320 and 390 px in English and Turkish the words cover at most 30% of the picture. The Trailer turns when its loop has played once (twice when a loop is under 4.5 s): Sky Kitchen after about 6.7 s, Lantern after about 8.1 s, never before the loop's end; the look-ahead loop is fetched once, not twice. Under a filter with an odd count below 700 px the first card spans both columns. At 1280x720 the names of the six other games in Wall are on the first screen. `?who=single` and `?who=multi` open Solo and With a friend and the address says so. The Trailer's game survives a filter change, a reload and Back.
+
+### Decisions
+
+- Crumbwar stays in MAIN on the root page. `scripts/lab-catalog.test.mjs` requires it there; "unlisted" refers to the Human Framework site list and `noindex`, not to this page.
+- Trailer replaced the Stage look on 2026-11-29. A stored `stage` maps to `trailer` (in `hub.js` and in the preload script of `index.html`).
+- Round 3 (2026-11-29) reverses round 2's "cover with a per-game focus" from 700 px: the cover cut made a 312 to 480 px loop into a 960x478 slide, upscaled two to three times, with the words over 46% of it. The picture is now whole beside the words, over a blurred copy of itself.
+- The Trailer reads each loop's length from the loop file itself (the WebP frame durations), so a recapture cannot leave a stale number in the page. `previews/sizes.json` also records it (`ms`) for people and for the check.
+- Previews are served with `Cache-Control: public, max-age=3600` (`experiments/all/_headers`, lifted to the site's `_headers` by `scripts/build.mjs`). The file names carry no hash, so the cache is short.
+
 ### Previews
 
 `capture.mjs` plays each game on the live site with pointer and keyboard input and writes, per game, `previews/<slug>.webp` (still, 640x800), `-m.webp` (320x400), `-s.webp` (200x250), `-loop.webp` (about 5 s), and for a game in `large` `-l.webp` (960x1200, only when the 2x screenshot is at least 960 px wide; Lantern, used by the lead and Trailer). Run it again after a game's look changes:

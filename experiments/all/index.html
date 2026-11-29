@@ -15,16 +15,18 @@
 <link rel="stylesheet" href="/all/hub.css">
 <!-- The first picture on the page, asked for before the stylesheet and scripts: the first game of MAIN in the catalog,
      at the sizes the stored look gives it (hub.js: LEAD_SIZES, TRAILER_SIZES, LIST_SIZES; the phone check compares the
-     preload with the first card in every look). A filtered address (?who=) starts with another card, so it preloads nothing. -->
+     preload with the first card in every look). A filtered address (?who=), and a Trailer brought back on another game
+     (history.state.featured), start with another card, so they preload nothing. -->
 <script>
 (() => {
   let look = 'wall'; try { look = localStorage.getItem('all:set:look') || 'wall'; } catch {}
   if (look === 'stage') look = 'trailer';
   const q = new URLSearchParams(location.search).get('who'); if (q && q !== 'all') return;
+  let f = null; try { f = history.state && history.state.featured; } catch {} if (look === 'trailer' && f && f !== 'lantern') return;
   const p = '/all/previews/lantern', big = look !== 'list';
   const l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.fetchPriority = 'high'; l.href = p + '.webp';
   l.imageSrcset = `${p}-s.webp 200w, ${p}-m.webp 320w, ${p}.webp 640w` + (big ? `, ${p}-l.webp 960w` : '');
-  l.imageSizes = look === 'list' ? '(min-width: 700px) 120px, 84px' : look === 'trailer' ? '(min-width: 700px) 960px, 94vw' : '(min-width: 700px) 300px, 94vw';
+  l.imageSizes = look === 'list' ? '(min-width: 700px) 120px, 84px' : look === 'trailer' ? '(min-width: 700px) 512px, 94vw' : '(min-width: 700px) 300px, 94vw';
   document.head.append(l);
 })();
 </script>

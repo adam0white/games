@@ -94,6 +94,10 @@ test('headers and redirects are constrained to game prefix', () => {
   assert.throws(() => scopedHeaders('rope', '/../other\n  X: y\n'));
   assert.throws(() => scopedRedirects('rope', '/old https://evil.example 302\n'));
 });
+test('the root page previews get a short cache under /all/ (build.mjs lifts an experiment\'s _headers)', () => {
+  assert.match(scopedHeaders('all', readFileSync('experiments/all/_headers', 'utf8')), /^\/all\/previews\/\*\n  Cache-Control: public, max-age=3600$/m);
+  assert.match(readFileSync('scripts/build.mjs', 'utf8'), /headers\.push\(scopedHeaders\(slug, readFileSync\(own/);
+});
 test('release rejects mismatched lineage, version or redirected response', () => {
   const expected=manifest(registry, game, 'b'.repeat(40), false, '0.5.8', '0.2.0');
   assert.equal(expected.framework, '4.17.0');

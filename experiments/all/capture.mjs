@@ -396,9 +396,12 @@ async function captureOnce(slug) {
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(dir, 'f%03d.jpg'), '-vf', `crop=iw*${game.clip.width / game.view.width}:ih*${game.clip.height / game.view.height}:iw*${game.clip.x / game.view.width}:ih*${game.clip.y / game.view.height},scale=${loopW}:${loopW * 5 / 4}:flags=lanczos`, '-start_number', '0', join(dir, 's%03d.png')]);
     const loop = join(OUT, `${slug}-loop.webp`), tmpLoop = join(dir, 'loop.webp');
     let loopQ;
+    // How long each frame shows, in ms. Their sum is the loop's length (`ms` in sizes.json); the Trailer reads the same
+    // number from the file itself and turns when the loop ends.
+    const shows = times.map((t, i) => Math.round(clamp(i + 1 < frames ? times[i + 1] - t : iv, iv * 0.6, 300)));
     for (const q of game.quality || [62, 54, 46, 38, 30, 22]) {
       const args = ['-loop', '0', '-lossy', '-q', String(q), '-m', String(game.method || 4), '-min_size', '-kmax', '0'];
-      for (let i = 0; i < frames; i++) args.push('-d', String(Math.round(clamp(i + 1 < frames ? times[i + 1] - times[i] : iv, iv * 0.6, 300))), name('s', i));
+      for (let i = 0; i < frames; i++) args.push('-d', String(shows[i]), name('s', i));
       execFileSync('img2webp', [...args, '-o', tmpLoop], { stdio: 'ignore' });
       loopQ = q;
       if (size(tmpLoop) <= LOOP_MAX) break;
@@ -426,7 +429,7 @@ async function captureOnce(slug) {
     const seconds = ((times.at(-1) - times[0]) / 1000 + 1 / fps).toFixed(1);
     console.log(`${slug}: still ${size(still)} bytes, loop ${size(loop)} bytes (q ${loopQ}), ${frames} frames over ${seconds} s at ${fps} a second${large ? `, large ${large} bytes` : ''}${process.env.KEEP ? `, frames in ${dir}` : ''}`);
     if (before) console.log(`${slug}: as the loop started ${JSON.stringify(before)}, as it ended ${JSON.stringify(after)}`);
-    return { slug, still: size(still), loop: size(loop), seconds: Number(seconds), fps, ...(large ? { large } : {}) };
+    return { slug, still: size(still), loop: size(loop), seconds: Number(seconds), ms: shows.reduce((a, b) => a + b, 0), fps, ...(large ? { large } : {}) };
   } finally {
     await browser.close();
     if (!process.env.KEEP) rmSync(dir, { recursive: true, force: true });

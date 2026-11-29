@@ -54,8 +54,11 @@ for (const game of registry.games) {
 // Experiment lane: static directories served at /<slug>/. No registry entry, HF pin or release manifest.
 for (const { slug, from } of experiments) {
   rejectRootWorker(from);
+  // An experiment's own _headers file applies under its address, as a game's does; it is not served as a file.
+  const own = `${from}/_headers`;
+  if (existsSync(own)) headers.push(scopedHeaders(slug, readFileSync(own, 'utf8')));
   // Dotfiles (.gitignore) are for the repository, not for players.
-  cpSync(from, `dist/${slug}`, { recursive: true, filter: source => !/[/\\]\.[^/\\]+$/.test(source) });
+  cpSync(from, `dist/${slug}`, { recursive: true, filter: source => source !== own && !/[/\\]\.[^/\\]+$/.test(source) });
 }
 // Every built file must be one the Worker serves (src/probe.mjs), checked as the Worker would see it.
 const topLevel = readdirSync('dist');
