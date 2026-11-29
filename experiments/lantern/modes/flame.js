@@ -127,6 +127,7 @@ export function mode(page) {
   // ------------------------------------------------------------ the flame that arrived
   // A link is read once, here. arrived.chain is null for no link and for a link refused whole (arrived.refused says which).
   const arrived = link.read({ hash: location.hash, search: location.search });
+  addEventListener('hashchange', () => { if (location.hash.startsWith('#f=')) location.reload(); }); // another flame's link opened in this tab
   let chain = arrived.chain, refused = Boolean(arrived.refused), fresh = null; // chain: the flame a link brought; fresh: one nobody has carried
   let opt = prefs.snapshot(), run = null, preview = null, s = null, active = false;
   let phase = 'arrive', source = chain ? 'link' : 'new', relit = false, relights = 0; // phase: arrive, take, leg, handoff, drop
@@ -437,7 +438,7 @@ export function mode(page) {
     const h = el('h2', 'flame', chain ? t('flameLinkedTitle', { n: num(b.count) }) : t('modeFlame')); h.id = 'flameTitle';
     const line = el('p', 'flame', story()); line.id = 'flameStory';
     box.append(h, line);
-    if (chain && !relit && opt.flameBrighter === 'on') { const ask = el('p', 'flame flameAsk', t('flameArrives', { p: b.flame })); ask.id = 'flameAsk'; box.append(ask); }
+    if (chain && !relit && opt.flameBrighter === 'on') { const ask = el('p', 'flame flameAsk', t(b.flame >= 100 ? 'flameArrivesFull' : 'flameArrives', { p: b.flame })); ask.id = 'flameAsk'; box.append(ask); }
     const cue = el('p', '', t(relit ? 'flameTouchRetry' : chain ? 'flameTouch' : 'flameTouchNew')); cue.id = 'flameCue';
     const bar = el('p'); bar.id = 'flameBar';
     const gear = el('button', '', t('settings')); gear.id = 'flameGear'; gear.addEventListener('click', () => openSet());
@@ -523,7 +524,7 @@ export function mode(page) {
   // The card opens on the level this carrier was handed and counts to the level they hand on: the leg, once more, in a second.
   let counting = 0;
   function countUp() {
-    const to = passLevel(), from = received() ?? Math.round(startFlame()), node = document.getElementById('flameLevel')?.firstChild;
+    const to = passLevel(), from = opt.flameBrighter === 'on' ? received() ?? Math.round(startFlame()) : 0, node = document.getElementById('flameLevel')?.firstChild;
     cancelAnimationFrame(counting);
     if (!node || phase !== 'handoff' || from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const began = performance.now(); let last = from;
@@ -584,7 +585,9 @@ export function mode(page) {
   const rowsDraw = prefs.panel(setRows, {
     label: id => t(id), name: (id, v) => t(`${id}_${v}`), what: (id, v) => WHAT.has(`${id}_${v}`) ? t(`${id}_${v}_what`) : null,
     onChange() {
-      opt = prefs.snapshot();
+      // view, pace and difficulty belong to the leg: off the arrival they wait for the next one (the scene is built for one view)
+      const next = prefs.snapshot();
+      opt = phase === 'arrive' ? next : { ...next, flameView: opt.flameView, flamePace: opt.flamePace, flameDifficulty: opt.flameDifficulty };
       if (phase === 'arrive' && active) { if (!chain && fresh) fresh = newChain(fresh.seed, opt.flamePace); age = 0; scene(); card(document.getElementById('modePanel')); }
     },
   });

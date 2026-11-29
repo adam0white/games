@@ -220,8 +220,11 @@ export function decodeHash(hash) {
 export function read({ hash = '', search = '' } = {}) {
   if (typeof hash === 'string' && hash.startsWith('#f=')) {
     const chain = decodeHash(hash), from = hash.startsWith('#f=3~') ? '3' : 'a';
-    return chain ? { chain, from } : { chain: null, from, refused: true };
+    if (chain) return { chain, from };
+    const other = read({ search }); // an old ?flame= beside a fragment that does not read
+    return other.chain ? other : { chain: null, from, refused: true };
   }
+  if (typeof search === 'string' && search.length > 4096) return { chain: null, from: 'b', refused: true };
   let value = null;
   try { value = new URLSearchParams(typeof search === 'string' ? search : '').get('flame'); } catch { value = null; }
   if (value === null) return { chain: null, from: null };

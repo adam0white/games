@@ -1262,9 +1262,9 @@ Measured in the records: `flameBrighter` in the run's start, `gain` (handed on m
 - One touch takes the flame and the same finger steers: no second touch. 0.8 s from the touch to a boat that steers.
 - An idle boat never hands on (0 of 200 seeds, every pace and difficulty). A boat that steers for embers hands on in at least 199 of 200 on gentle and steady; fierce is allowed to fail (at least 100 of 200).
 - Pace and difficulty each change the leg's outcome numbers (table below).
-- The handoff is seen and heard: in the horizon view the flame leaves the boat's lantern at 0.2 s, lands on the buoy at 0.82 s with four rising notes and a ring, and burns there; the pass card then counts from the level received to the level handed on in under a second (not under reduced motion). The view from above keeps the from-above page's own handoff (see `topFrame` in `modes/flame.js`) with the same notes; it was not polished further.
+- The handoff is seen and heard: in the horizon view the flame leaves the boat's lantern at 0.2 s, lands on the buoy at 0.82 s, four notes rising while it crosses (0.45 to 0.78 s), a ring opens on the buoy and the flame burns there; the pass card then counts from the level received to the level handed on in under a second (not under reduced motion). The view from above keeps the from-above page's own handoff (see `topFrame` in `modes/flame.js`) with the same notes; it was not polished further.
 - The pass card is up 1.25 s after the buoy; after a drop, when the last light of the chain is out (0.8 s plus at most 2.6 s).
-- The pass card's main button is at least 44 px high and on screen without scrolling at 320x568; nothing overlaps at any size.
+- The pass card's main button is at least 44 px high and on screen without scrolling at 320x568; nothing overlaps at any size. On a screen under 620 px high the card lists two earlier carriers, not five, and folds the rest into the "Earlier carriers" line: with five, a 24-hand flame pushed the button off a 320x568 screen.
 - A name from a link or the input never becomes markup; a refused link shows nothing of itself.
 - The record of a leg has a start (settings, link format, carrier number), events (`flame_ember`, `flame_hit`, `flame_end`) and an end (`relay`, `distance`, `light`, `passable`, `gain`).
 - English and Turkish for every string, the kit's notice and switch included.
@@ -1273,9 +1273,9 @@ Measured in the records: `flameBrighter` in the run's start, `gain` (handed on m
 
 | pace / difficulty | steering boat hands on | mean flame handed on | embers a leg | rock hits a leg | an idle boat drops at |
 | --- | --- | --- | --- | --- | --- |
-| calm / gentle | 200 of 200 | 91% | 18.6 | 0.1 | 39.3 to 43.9 s |
+| calm / gentle | 200 of 200 | 91% | 18.6 | 0.1 | 39.4 to 44.0 s |
 | calm / steady (default) | 200 of 200 | 73% | 18.6 | 0.2 | 27.3 to 35.6 s |
-| calm / fierce | 185 of 200 | 20% | 18.2 | 0.4 | 21.3 to 28.5 s |
+| calm / fierce | 185 of 200 | 21% | 18.2 | 0.4 | 21.3 to 28.6 s |
 | brisk / gentle | 200 of 200 | 72% | 10.9 | 0.8 | 45.9 to 50.5 s |
 | brisk / steady | 200 of 200 | 45% | 10.9 | 1.3 | 30.1 to 37.8 s |
 | brisk / fierce | 136 of 200 | 24% | 10.4 | 3.2 | 20.9 to 24.2 s |
@@ -1284,6 +1284,22 @@ Measured in the records: `flameBrighter` in the run's start, `gain` (handed on m
 | short / fierce | 122 of 200 | 25% | 10.3 | 3.3 | 14.0 to 16.2 s |
 
 An idle boat hands on in no cell. The scripted player steers for the next ember and leaves a rock's line late; it is not a person.
+
+### Outside review of the commit (lens: link decoding, old links, Lantern regressions)
+
+Fixed:
+- Changing River view on the pass card threw on every frame (the scene is built for one view). View, pace and difficulty now wait for the next leg when changed off the arrival.
+- On Calm a flame arriving at 1 to 6% died before the first ember (the drain ran from the first tick). Calm's drain now starts after the first ember (2.3 s). `bots.mjs flame` has the case: a 1% flame takes the first ember on every pace and difficulty; with the old drain the check fails.
+- A second flame link opened in the same tab (only the fragment changes) kept the first flame. The page reloads on such a change.
+- A fragment that does not read no longer hides a good old `?flame=` beside it. A query over 4096 characters is refused before it is parsed.
+- With Brighter off the pass card's count started from the level received. It starts from 0 then.
+- A flame that arrives at 100% is asked to be handed on "just as bright", not brighter.
+
+Left, and why:
+- Taking the flame disposes Story's moving steering hint for that tab (the page's own canvas listener; every mode that plays does the same). A new player who then opens Night 1 in the same tab gets the words, not the moving hint. A reload brings it back; nothing is saved. Changing that listener touches the main game's first minute.
+- The portal copy with `?mode=flame` in its address opens flat even with a saved 3D view (the same is true of `?mode=race` today).
+- Kilometre marks and Brighter change words and goals, not rules; they are recorded so the records can say whether they change passing.
+- Old from-above links whose carriers went past this game's per-carrier cap show the capped distance.
 
 ### Tried and dropped
 

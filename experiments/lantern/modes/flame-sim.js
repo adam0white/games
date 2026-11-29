@@ -9,7 +9,8 @@
 //   calm   flame-b's cadence: an ember every 2.3 to 3.8 s worth 8.5, blows scaled by how strong the flame is, and a slow
 //          steady drain. flame-b drained 0.7 a second and lost idle boats to its bends; this river has no drift, so the
 //          drain is 3 a second (2.4 gentle, 3.8 fierce): an idle boat drops in about 28 to 45 s, and a boat that steers
-//          for the embers about holds its flame.
+//          for the embers about holds its flame. The drain waits for the first ember (2.2 s, dead ahead), so the
+//          faintest flame a link can bring (1%) still reaches it.
 export const PACES = ['brisk', 'short', 'calm'];
 export const DIFFICULTIES = ['gentle', 'steady', 'fierce'];
 export const LEG_SECONDS = { brisk: 60, short: 40, calm: 60 };
@@ -41,7 +42,7 @@ const riverRules = {
 const paceRules = {
   brisk: { k: 1, emberEvery: [4.8, 1.5], firstWarmth: 22, earlyWarmth: 10, rock: 12, bank: 8, cling: false, drainFrom: 3 },
   short: { k: 2 / 3, emberEvery: [4.8, 1.5], firstWarmth: 22, earlyWarmth: 10, rock: 12, bank: 8, cling: false, drainFrom: 3 },
-  calm: { k: 1, emberEvery: [2.3, 1.5], firstWarmth: 8.5, earlyWarmth: 8.5, warmth: 8.5, rock: 20, bank: 7, cling: true, drainFrom: 0,
+  calm: { k: 1, emberEvery: [2.3, 1.5], firstWarmth: 8.5, earlyWarmth: 8.5, warmth: 8.5, rock: 20, bank: 7, cling: true, drainFrom: 2.3,
     drain: { gentle: 2.4, steady: 3, fierce: 3.8 } },
 };
 // A guttering flame clings (flame-b): a blow takes less from a weak flame than from a strong one.

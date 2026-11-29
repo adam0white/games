@@ -238,6 +238,15 @@ check("flame-a's frozen numbers hold on brisk", () => {
 });
 
 // 6. each choice changes an outcome
+check('the faintest flame a link can bring still reaches the first ember', () => {
+  for (const pace of PACES) for (const difficulty of DIFFICULTIES) for (let seed = 1; seed <= 20; seed++) {
+    const run = createRun({ ...newChain(seed, pace), flame: 1 }, difficulty, pace);
+    let took = false;
+    while (!run.outcome && run.elapsed < 3) took = step(run, 1 / 60, 0).some(e => e.type === 'ember') || took;
+    assert.ok(took && !run.outcome, `${pace} ${difficulty} seed ${seed}: a 1% flame takes the first ember`);
+  }
+});
+
 check('pace and difficulty each change the leg', () => {
   const n = k => numbers[k];
   assert.ok(n('brisk/gentle').finished >= n('brisk/steady').finished && n('brisk/steady').finished > n('brisk/fierce').finished, 'harder hands on less often');
