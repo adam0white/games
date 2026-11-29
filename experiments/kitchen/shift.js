@@ -5,7 +5,7 @@
 import * as sim from './sim.js';
 
 export const RUSH = {
-  secs: 120,               // doors open this long; whoever is seated at the bell can still be served
+  secs: 90,                // doors open this long (120 until 2026-11-29: the owner found a shift too long); whoever is seated at the bell can still be served
   open: 2,                 // guests already seated when the doors open
   arrive: [7, 11],         // seconds between arrivals (drawn evenly), shorter at higher ranks (arriveCut a rank)
   arriveCut: 0.25,
@@ -36,7 +36,7 @@ export const seatsFor = () => 3;
 //            guests come faster and wait less
 export const NIGHTS = {
   rush: { from: 0 },
-  lunch: { from: 1, secs: 90, menu: 'quick', arrive: 0.6, patience: 0.62, setPrice: true },
+  lunch: { from: 1, secs: 70, menu: 'quick', arrive: 0.6, patience: 0.62, setPrice: true },
 };
 export const NIGHT_IDS = Object.keys(NIGHTS);
 export const nightsFor = save => NIGHT_IDS.filter(id => NIGHTS[id].from <= save.tier);
@@ -288,9 +288,9 @@ export function act(s, e, id, won = false) {
 
 // The target: coins for one, two and three stars at each rank, set from `node measure.mjs lines 60` at the default pace
 // (NOTES.md): one star is 0.88 of a new cook's lower quarter, three stars a sharp cook's average, two a little past half way.
-export const TARGETS = [[145, 205, 255], [195, 320, 425], [190, 395, 560], [250, 525, 750], [310, 675, 970], [410, 990, 1460], [435, 1070, 1585], [495, 1240, 1850], [505, 1390, 2110], [570, 1545, 2340], [600, 1670, 2545]];
+export const TARGETS = [[110, 160, 205], [160, 245, 310], [150, 305, 430], [195, 400, 570], [255, 525, 750], [305, 785, 1180], [375, 870, 1275], [400, 980, 1455], [465, 1120, 1655], [440, 1215, 1845], [510, 1350, 2035]];
 export const NIGHT_TARGETS = {
-  lunch: [null, [185, 355, 490], [170, 355, 510], [205, 470, 690], [300, 645, 930], [430, 995, 1455], [485, 1120, 1635], [555, 1285, 1885], [590, 1430, 2120], [625, 1575, 2355], [670, 1765, 2660]],
+  lunch: [null, [145, 285, 400], [160, 305, 420], [180, 395, 570], [245, 525, 750], [340, 790, 1155], [405, 940, 1375], [455, 1075, 1580], [460, 1170, 1750], [515, 1300, 1940], [535, 1420, 2140]],
 };
 export const targets = (save, night = 'rush') => { const t = Math.min(TARGETS.length - 1, save.tier); return NIGHT_TARGETS[night]?.[t] ?? TARGETS[t]; };
 // Rush coins are bigger than a day's. The save gets this share, so a Rush pays about what the same minutes of days pay.
