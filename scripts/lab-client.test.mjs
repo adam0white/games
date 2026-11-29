@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gunzipSync } from 'node:zlib';
+import { readFileSync } from 'node:fs';
 
 function page() {
   const store = (m = new Map()) => ({ getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), m });
@@ -199,4 +200,158 @@ test('an expired queued record is removed without being sent', async () => {
   await settle(() => localStorage.getItem('hf-lab-kit-queue') === null);
   await settle();
   assert.equal(up.seen.length, 0, 'nothing expired or worn out was sent');
+});
+
+// At most two sends at once per page (2026-11-29: one phone sent ~13 records within 3 s and the lab's counters answered
+// four of them 503). Loaded from source so the hung-send test can shorten the 30 s timeout.
+const SOURCE = readFileSync(new URL('../experiments/kit/lab.js', import.meta.url), 'utf8');
+const load = (source = SOURCE) => import(`data:text/javascript;base64,${Buffer.from(source + `\n//${Math.random()}`).toString('base64')}`);
+function slowLab(ms, hang = () => false) {
+  const seen = [];
+  let now = 0, most = 0;
+  const fetch = async (_url, init) => {
+    const record = JSON.parse(gunzipSync(Buffer.from(init.body)).toString());
+    seen.push(record); now++; most = Math.max(most, now);
+    if (hang(record, seen.length)) return new Promise(() => {});
+    await new Promise(done => setTimeout(done, ms));
+    now--;
+    return { status: 200, json: async () => null };
+  };
+  return { seen, fetch, most: () => most };
+}
+
+test('twelve records made at once are sent at most two at a time, all of them, each run in order', async () => {
+  page();
+  const { lab } = await load();
+  const up = slowLab(40);
+  const rec = lab('lantern', { fetch: up.fetch });
+  rec.notice(document.createElement('div'));
+  // A run in several parts (game events past MAX_BYTES spill into parts) and records between runs: 12 at once.
+  const big = 'x'.repeat(4000);
+  rec.start({});
+  for (let i = 0; i < 60; i++) rec.event('big', { i, big });
+  rec.end('dawn', {});
+  const ofRun = JSON.parse(localStorage.getItem('hf-lab-kit-queue')).length;
+  for (let i = 0; i < 12 - ofRun; i++) rec.event('buy', { i });
+  const made = JSON.parse(localStorage.getItem('hf-lab-kit-queue')).length;
+  assert.equal(made, 12, 'twelve records made');
+  await settle(() => rec.sent === 12);
+  assert.equal(rec.sent, 12, 'all twelve delivered');
+  assert.equal(new Set(up.seen.map(r => r.id)).size, 12, 'each once');
+  assert.equal(localStorage.getItem('hf-lab-kit-queue'), null, 'queue emptied');
+  assert.ok(up.most() <= 2, `at most two sends at once, saw ${up.most()}`);
+  assert.equal(up.most(), 2, 'and two do go together');
+  const parts = up.seen.filter(r => r.kind === 'run' && r.data.outcome !== 'between-runs').map(r => r.data.part);
+  assert.ok(parts.length >= 2, 'the run has several parts');
+  assert.deepEqual(parts, parts.map((_, i) => i), 'parts arrive in order');
+});
+
+test('a hung send gives its place up after the timeout, and the records behind it still go', async () => {
+  page();
+  assert.equal(SOURCE.split('30000').length, 2, 'the 30 s send timeout is still the one 30000 in lab.js');
+  const source = SOURCE.replace('30000', '300');
+  const { lab } = await load(source);
+  const up = slowLab(10, (_r, n) => n <= 2); // the first two sends never answer
+  const rec = lab('lantern', { fetch: up.fetch });
+  rec.notice(document.createElement('div'));
+  for (let i = 0; i < 4; i++) rec.event('buy', { i });
+  await settle(() => up.seen.length >= 2);
+  await new Promise(done => setTimeout(done, 100));
+  assert.equal(up.seen.length, 2, 'the others wait while both places are taken');
+  assert.equal(JSON.parse(localStorage.getItem('hf-lab-kit-queue')).length, 4, 'all four are queued meanwhile');
+  await settle(() => rec.sent >= 2);
+  assert.deepEqual(up.seen.slice(2, 4).map(r => r.data.events[0].data.i).sort(), [2, 3], 'the two behind the hung sends go after the timeout');
+  await settle(() => localStorage.getItem('hf-lab-kit-queue') === null);
+  // The lab answering again sends the queue: the two hung records once more, and nothing twice.
+  assert.deepEqual(up.seen.map(r => r.data.events[0].data.i).sort(), [0, 0, 1, 1, 2, 3], 'each record posted once after the timeout');
+  assert.equal(rec.sent, 4);
+});
+
+// Held answers: a fake lab whose every answer the test gives by hand.
+function handLab() {
+  const calls = [];
+  const fetch = (_url, init) => new Promise(answer => calls.push({ r: JSON.parse(gunzipSync(Buffer.from(init.body)).toString()), answer }));
+  return { calls, fetch };
+}
+const until = async (ready, ms = 3000) => { for (let t = 0; t < ms && !ready(); t += 5) await new Promise(done => setTimeout(done, 5)); assert.ok(ready()); };
+
+test('two recorders on one page share the two places', async () => {
+  page();
+  const { lab } = await load();
+  const up = handLab();
+  const a = lab('game-a', { fetch: up.fetch }), b = lab('game-b', { fetch: up.fetch });
+  a.notice(document.createElement('div')); b.notice(document.createElement('div'));
+  a.event('x'); a.event('y'); b.event('x'); b.event('y');
+  await until(() => up.calls.length === 2);
+  await new Promise(done => setTimeout(done, 50));
+  assert.equal(up.calls.length, 2, 'two posts at once for the whole page');
+  up.calls[0].answer({ status: 200 });
+  await until(() => up.calls.length === 3);
+});
+
+test('a record waiting for a place is not sent once recording is switched off, even if switched on again', async () => {
+  page();
+  const { lab } = await load();
+  const up = handLab();
+  const rec = lab('lantern', { fetch: up.fetch });
+  rec.notice(document.createElement('div'));
+  const card = document.createElement('div'); rec.toggle(card);
+  rec.event('a'); rec.event('b'); rec.event('c');
+  await until(() => up.calls.length === 2);
+  // Off, then on again before a place opens: c was made before the switch-off and stays unsent.
+  const input = card.children[0].children[0]; input.checked = false; input.listeners.change();
+  input.checked = true; input.listeners.change();
+  assert.equal(rec.on, true);
+  up.calls[0].answer({ status: 200 }); up.calls[1].answer({ status: 200 });
+  await new Promise(done => setTimeout(done, 80));
+  assert.deepEqual(up.calls.map(c => c.r.data.events[0].type).sort(), ['a', 'b'], 'c is never posted');
+});
+
+test('a drained record that answers after the timeout is settled by that answer; a lab reason named "gone" still counts a try', async () => {
+  page();
+  const source = SOURCE.replace('30000', '100');
+  const { lab } = await load(source);
+  const old = { r: { v: 2, id: 'a'.repeat(32), player: 'b'.repeat(32), session: 'c'.repeat(32), runId: 'd'.repeat(32), game: 'game-a', kind: 'run', at: Date.now(), data: { events: [{ type: 'q' }] } }, n: 0 };
+  const next = { r: { ...old.r, id: 'f'.repeat(32) }, n: 0 };
+  localStorage.setItem('hf-lab-kit-queue', JSON.stringify([old, next]));
+  const up = handLab();
+  const rec = lab('game-a', { fetch: up.fetch });
+  rec.notice(document.createElement('div'));
+  await until(() => up.calls.length === 1);
+  await new Promise(done => setTimeout(done, 200)); // past the timeout
+  assert.equal(JSON.parse(localStorage.getItem('hf-lab-kit-queue'))[0].n, 0, 'giving up waiting is not a failed try');
+  assert.equal(up.calls.length, 1, 'the drain still sends one at a time');
+  up.calls[0].answer({ status: 200 });
+  await until(() => up.calls.length === 2); // the late 200 lets the drain go on to the next record
+  assert.equal(up.calls[1].r.id, next.r.id);
+  up.calls[1].answer({ status: 200 });
+  await until(() => localStorage.getItem('hf-lab-kit-queue') === null);
+
+  localStorage.setItem('hf-lab-kit-queue', JSON.stringify([old]));
+  const rec2 = lab('game-a', { fetch: up.fetch });
+  rec2.notice(document.createElement('div'));
+  await until(() => up.calls.length === 3);
+  up.calls[2].answer({ status: 503, json: async () => ({ error: 'gone' }) });
+  await until(() => JSON.parse(localStorage.getItem('hf-lab-kit-queue'))[0].n === 1);
+  // Nothing was released twice (the late answer came after the place was given up): three new records start two posts.
+  rec2.event('x'); rec2.event('y'); rec2.event('z');
+  await until(() => up.calls.length === 5);
+  await new Promise(done => setTimeout(done, 50));
+  assert.equal(up.calls.length, 5, 'still two at a time');
+});
+
+test('a drained record that hangs gives its place up after the timeout', async () => {
+  page();
+  const { lab } = await load(SOURCE.replace('30000', '1000'));
+  const old = { r: { v: 2, id: 'a'.repeat(32), player: 'b'.repeat(32), session: 'c'.repeat(32), runId: 'd'.repeat(32), game: 'game-a', kind: 'run', at: Date.now(), data: { events: [{ type: 'q' }] } }, n: 0 };
+  localStorage.setItem('hf-lab-kit-queue', JSON.stringify([old]));
+  const up = handLab();
+  const rec = lab('game-a', { fetch: up.fetch });
+  rec.notice(document.createElement('div'));
+  await until(() => up.calls.length === 1);
+  await new Promise(done => setTimeout(done, 1100)); // past the timeout; the drain still waits for its answer
+  rec.event('x'); rec.event('y'); rec.event('z');
+  await until(() => up.calls.length === 3, 800); // well before x's own timeout could free a place
+  await new Promise(done => setTimeout(done, 50));
+  assert.equal(up.calls.length, 3, 'both places are free for new records, and only two go');
 });

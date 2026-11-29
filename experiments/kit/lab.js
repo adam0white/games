@@ -59,6 +59,34 @@ const isHex = v => typeof v === 'string' && /^[a-f0-9]{32}$/.test(v);
 const local = () => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.hostname.endsWith('.localhost');
 const signal = () => navigator.globalPrivacyControl === true || navigator.doNotTrack === '1';
 
+// At most SENDS posts at once per page, shared by every lab() on it, drain included (2026-11-29: one phone sent ~13
+// records within 3 s; the lab's counters commit about one write per round trip, so four got 503). A send waits for a
+// place, first come first served, and its LATE_MS timer starts only once it has one. still() is checked once it has its
+// place: false gives the place back unsent (GONE). A send that hangs gives its place up after LATE_MS, once, so the
+// parts and records behind it still go. With wait, the caller still gets the late answer (drain, which sends one at a
+// time and waited for it before); without, it gets 'timeout' at once and late() gets the answer if one comes.
+const SENDS = 2, LATE_MS = 30000, GONE = Symbol('gone'), LATE = Symbol('late');
+let sending = 0; const waiting = [];
+const place = () => sending < SENDS ? (sending++, Promise.resolve()) : new Promise(go => waiting.push(go));
+const free = () => { const go = waiting.shift(); if (go) go(); else sending--; };
+const inFlight = new Set(); // ids this page is sending now, by any lab(); the queue holds them too, and drain leaves them alone
+async function limited(send, still, { wait = false, late = () => {} } = {}) {
+  await place();
+  let go = false; try { go = still(); } catch {}
+  if (!go) { free(); return GONE; }
+  let timer, freed = false;
+  const release = () => { if (!freed) { freed = true; free(); } };
+  const sent = Promise.resolve().then(send);
+  const gaveUp = new Promise(done => { timer = setTimeout(() => { release(); done(LATE); }, LATE_MS); timer?.unref?.(); });
+  try {
+    const first = await Promise.race([sent, gaveUp]);
+    if (first !== LATE) return first;
+    if (wait) return await sent;
+    sent.then(late, () => late('network')).catch(() => {});
+    return 'timeout';
+  } finally { clearTimeout(timer); release(); }
+}
+
 // options: { version, endpoint, fetch } — fetch and endpoint are for tests; version goes in build.a.
 export function lab(game, options = {}) {
   const none = { notice() {}, toggle() {}, retext() {}, start() {}, event() {}, end() {}, get on() { return false; }, sent: 0 };
@@ -125,7 +153,6 @@ export function lab(game, options = {}) {
   };
   const enqueue = r => { if (JSON.stringify(r).length > QUEUE_BYTES / 4) return; const q = readQueue(); if (!q.some(x => x.r?.id === r.id)) q.push({ r, n: 0 }); writeQueue(q); };
   let draining = false;
-  const inFlight = new Set(); // ids this page is sending now; the queue holds them too, and drain leaves them alone
   async function drain() {
     if (draining || !on()) return; draining = true;
     try {
@@ -135,34 +162,43 @@ export function lab(game, options = {}) {
         if (!fresh(item) || !allowedFor(item.r.game)) { dequeue(item.r.id); continue; }
         // The privacy flag says what holds now, not what held when the record was made.
         const out = { ...item.r }; delete out.privacyOverride; if (signal()) out.privacyOverride = true;
-        const answer = await post(out);
-        const q = readQueue(), i = q.findIndex(x => x.r?.id === item.r.id);
-        if (i < 0) continue;
-        if (answer === 'ok' || answer === 'skip') q.splice(i, 1); else q[i].n = (q[i].n ?? 0) + 1;
-        writeQueue(q);
+        // The list was read before the wait for a place: by then a send of this page may have taken the record, or
+        // recording may be off for this game or that one.
+        const id = item.r.id, game = item.r.game;
+        const still = () => on() && allowedFor(game) && !inFlight.has(id) && readQueue().some(x => x.r?.id === id);
+        const answer = await limited(() => post(out), still, { wait: true });
+        if (answer === GONE || !settle(id, answer)) continue;
         if (answer !== 'ok' && answer !== 'skip') { warn(answer); break; }
       }
     } finally { draining = false; }
   }
+  // A drained record's answer: stored or never retried leaves the queue, anything else counts one try. False when the
+  // record has left the queue meanwhile.
+  const settle = (id, answer) => {
+    const q = readQueue(), i = q.findIndex(x => x.r?.id === id);
+    if (i < 0) return false;
+    if (answer === 'ok' || answer === 'skip') q.splice(i, 1); else q[i].n = (q[i].n ?? 0) + 1;
+    writeQueue(q); return true;
+  };
   const dequeue = id => { const q = readQueue(), i = q.findIndex(x => x.r?.id === id); if (i >= 0) { q.splice(i, 1); writeQueue(q); } };
   // Queued before sending, so a page closed before the answer arrives still has it. The parts of one run are sent one
-  // at a time, in order; other records go at once, as before parts, so a record is not left waiting behind another when
+  // at a time, in order; other records go at once (at most SENDS at a time), as before parts, so a record is not left waiting behind another when
   // the player leaves the page. A record made while holding (the page is being put away) is only queued; the page's show
   // posts it, in order, once the page is back. If the page never comes back, the next kit page's drain sends it.
-  const chains = new Map(); let holding = false, held = [];
+  const chains = new Map(); let holding = false, held = [], offs = 0;
   function deliver(r, again = false) {
     if (!again && on()) enqueue(r);
     // A later part of a run whose earlier part is held waits with it, so parts still arrive in order.
     if (holding || (!again && held.some(h => h.kind === r.kind && h.runId === r.runId))) { held.push(r); return Promise.resolve(); }
     if (again && !readQueue().some(x => x.r?.id === r.id)) return Promise.resolve(); // a drain sent it meanwhile, or it was dropped
     inFlight.add(r.id);
-    const key = `${r.kind}:${r.runId}`;
+    const key = `${r.kind}:${r.runId}`, was = offs;
     const next = (chains.get(key) ?? Promise.resolve()).then(async () => {
       let answer;
-      // A send that hangs gives way after 30 s, so the parts behind it still go (the record stays in the queue).
-      let timer;
-      const late = new Promise(done => { timer = setTimeout(() => done('timeout'), 30000); timer?.unref?.(); });
-      try { answer = await Promise.race([post(r), late]); } catch { answer = 'network'; } finally { clearTimeout(timer); inFlight.delete(r.id); }
+      // Not sent if recording was switched off while it waited for a place (even if switched on again since).
+      const still = () => on() && offs === was;
+      try { answer = await limited(() => post(r), still, { late: a => { if (a === 'ok' || a === 'skip') dequeue(r.id); } }); } catch { answer = 'network'; } finally { inFlight.delete(r.id); }
+      if (answer === GONE) return;
       if (answer === 'ok' || answer === 'skip') dequeue(r.id);
       if (answer === 'ok') { clearWarn(); drain().catch(() => {}); return; }
       if (answer !== 'skip') warn(answer);
@@ -355,7 +391,7 @@ export function lab(game, options = {}) {
     const sync = () => { input.checked = get('localStorage', OFF) !== '1' && get('localStorage', eventsOff) !== '1' && (!signal() || override()); };
     input.addEventListener('change', () => {
       if (input.checked) { set('localStorage', OFF, null); set('localStorage', eventsOff, null); if (signal()) { set('localStorage', OVERRIDE_ALL, '1'); set('localStorage', overrideKey, '1'); } clearWarn(); drain().catch(() => {}); }
-      else { set('localStorage', OFF, '1'); set('localStorage', PLAYER, null); set('localStorage', OVERRIDE_ALL, null); set('localStorage', overrideKey, null); set('localStorage', QUEUE, null); forget(); clearWarn(); }
+      else { offs++; set('localStorage', OFF, '1'); set('localStorage', PLAYER, null); set('localStorage', OVERRIDE_ALL, null); set('localStorage', overrideKey, null); set('localStorage', QUEUE, null); forget(); clearWarn(); }
       sync();
     });
     addEventListener('storage', sync); sync(); // another tab or game may change the switch
