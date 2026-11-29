@@ -518,14 +518,17 @@ export const pageRuns = {
       await page.waitForTimeout(Math.max(0, ms - 700 - (Date.now() - t0)));
       assert.equal((await page.evaluate(() => window.hubState())).featured, 'kitchen', `the Trailer does not turn before the loop ends (${ms} ms)`);
       await until(page, next => window.hubState().featured === next, 'the Trailer turns when the loop ends', 2500, next);
+      assert.ok(await page.evaluate(next => { const e = performance.getEntriesByType('resource').find(r => r.name.endsWith(`/${next}-loop.webp`)); return !!e && e.startTime < performance.now() - 900; }, next), 'the next loop was asked for about 1.4 s before the turn');
       await until(page, () => document.querySelector('.trailer .shot.live'), 'the next loop plays', 5000);
       assert.equal(await page.evaluate(next => performance.getEntriesByType('resource').filter(r => r.name.endsWith(`/${next}-loop.webp`)).length, next), 1, 'the loop fetched ahead is fetched once');
       await page.reload(); await page.waitForSelector('#main a.card');
       assert.equal((await page.evaluate(() => window.hubState())).featured, next, 'a reload keeps the game the Trailer turned to');
-      // A filter without that game starts at its first game, and the page says so.
-      await page.click('#who [data-who="friend"]');
-      assert.equal(await page.evaluate(() => window.hubState().featured === document.querySelector('#main a.card').dataset.slug), true, 'under a filter the featured game is the one shown');
-      await page.click('#who [data-who="all"]'); await page.evaluate(() => localStorage.removeItem('all:set:look')); await page.reload(); await page.waitForSelector('#main a.card');
+      // A filter without that game shows its own first game, and All brings the game back.
+      const without = Object.keys({ online: 1, solo: 1, friend: 1 }).find(w => !MAIN.some(([href, , , more]) => href === `/${next}/` && (more?.players ?? []).some(p => w === 'online' ? p === 'online' : w === 'solo' ? p === 'solo' : p === 'same-phone' || p === 'friend-link')));
+      await page.click(`#who [data-who="${without}"]`);
+      assert.equal(await page.evaluate(() => window.hubState().featured === document.querySelector('#main a.card').dataset.slug), true, `under ${without} the featured game is the one shown`);
+      await page.click('#who [data-who="all"]');
+      assert.equal((await page.evaluate(() => window.hubState())).featured, next, 'back to All, the Trailer shows the game it showed before the filter'); await page.evaluate(() => localStorage.removeItem('all:set:look')); await page.reload(); await page.waitForSelector('#main a.card');
     }
     // Two phone widths, in both languages: the filter is one row inside the screen with each button at least 44 px,
     // the title is one line, and the first game is named and its Play shown on the first screen.
