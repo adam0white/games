@@ -292,8 +292,10 @@ The ladder, 40 seeds per rank, the same seeds at every rank (fair bot; best of 5
 - Human pace (slow-human, 0.35 s reaction): against itself median 75 s, against the old easy bot 70 s, against rank 0
   57 s. The pass line said 60-180 s; rank 0 misses it by 3 s because it is the easiest bot, so a first win comes
   sooner. The claim for rank 0 is 40-180 s; the other two keep 60-180 s.
-- `--mutate=rank --quick` (ranks served in reverse) fails the order claim (pool 3% at rank 0 rising to 99% at rank 9),
-  the rank-0 claim (clumsy 0%) and the Bot option claim. The quick run also fails the tug seat share (38% of 53), the
+- `--mutate=rank --quick` (ranks served in reverse) fails the order claim (pool 3% at rank 0 rising to 99% at rank 9)
+  and the rank-0 claim (clumsy 0%). It failed the Bot option claim too while that claim measured a medium player at
+  rank 2; measured at rank 5 it holds under this mutation (100/94/88%), which is right: the option shifts a rank either
+  way, whatever order the ranks are in. The quick run also fails the tug seat share (38% of 53), the
   known small-sample miss of `--quick`; the full run passes it (51% of 171).
 - Parity: the seven duels this change did not touch step exactly as on main 1281167c (hash 1264999271 over 941108
   ticks, each alone, seeds 1-40). The whole-deck hash moved from 3675900658/1364242 to 3277862346/1771824 because the
@@ -327,8 +329,12 @@ Fixed:
   with both paddles are now measured on the same puck and added, so neither resolves first: 47 bottom, 52 top, 1 undecided
   (scratch reproduction, seeds 1-100). The whole-deck parity hash moved to 89572490 over 1773384 ticks; the seven
   untouched duels still match main.
-- Balloon: two fingers landing on one tick pumped twice. Now one pump per side per tick.
+- Balloon: two fingers landing on one tick pumped twice. Now one pump per side per tick. This removes only same-tick
+  doubles: two fingers drummed a few milliseconds apart still pump about twice as fast (as in tug). Side effect: when a
+  link stall hands two queued taps to one tick, the second is dropped.
 - A contact the system cancels (palm, edge swipe) took a tap; now its tap is taken back if no tick used it.
+  check.mjs section 4b proves both: two pointerdowns in one task pump once, a pointerdown then pointercancel pumps
+  nothing; with either fix reverted the same page gives 2 and 1.
 - Hot seed: the throw arc bent toward the top of the glass, so the seed could look past the middle line when the rules
   said it was not. It now bends sideways only.
 - Snap: the intro picture tapped two different cards; it now taps only on the match. Between turns the cards dim and
@@ -344,7 +350,8 @@ Fixed:
 Left, with reasons:
 - Catch and Hot seed: with perfect or idle play the seat that serves first wins 5-4 or 3-2. The serving seat is drawn
   from the seed, so across matches it evens out (seat share 43% and 58% of 60 in the quick run). Not changed here.
-- Tug, catch and other untouched duels still count every finger; changing them would move the duels kept identical
+- Two-finger drumming (any tap duel, Balloon included) doubles the tap rate. Tug, catch and other untouched duels
+  still count every finger; changing them would move the duels kept identical
   to main for link play.
 - One player's first touch retires the tap hint for both; sumo's hold-and-shove and catch's "any tap on your half"
   are explained by the cue lines, not by a separate move picture. No person has judged these yet.

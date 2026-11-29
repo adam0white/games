@@ -402,6 +402,22 @@ async function run(page, phone, engine) {
   assert.deepEqual(st.held, [true, false], 'lifting the top finger frees only the top');
   await f.clear();
 
+  // 4b. Balloon: two fingers landing in one task (one tick) pump once; a contact the system cancels before the next
+  // tick takes its tap back.
+  await page.goto(`${base}/duel/?seed=5&only=pump&fast=1`);
+  await press('#play');
+  await until(page, () => window.duelState().phase === 'play' && window.duelState().d.st === 'pump', 'balloon starts');
+  st = await state();
+  const pumps = (type2, [x, y]) => page.evaluate(([type2, x, y]) => {
+    const c = document.getElementById('c'), before = window.duelState().d.taps[0];
+    const ev = (t, id) => c.dispatchEvent(new PointerEvent(t, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    ev('pointerdown', 41); ev(type2 === 'cancel' ? 'pointercancel' : 'pointerdown', type2 === 'cancel' ? 41 : 42);
+    return new Promise(done => setTimeout(() => { ev('pointerup', 41); ev('pointerup', 42); done(window.duelState().d.taps[0] - before); }, 120));
+  }, [type2, x, y]);
+  assert.equal(await pumps('two', at(st, 0.5, 0.6)), 1, 'two fingers on one tick pump the balloon once');
+  assert.equal(await pumps('cancel', at(st, 0.5, 0.6)), 0, 'a cancelled contact pumps nothing');
+  await f.clear();
+
   // 5. Two paddles dragged at once to different places; a top finger that wanders into the bottom half stays the top's.
   await page.goto(`${base}/duel/?seed=5&only=hockey&fast=1`);
   await press('#play');
