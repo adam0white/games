@@ -283,7 +283,8 @@ export function consistent(faces, known) {
 // ---------------------------------------------------------------- the puzzles: which picture lies?
 // A picture (fragment) is { dims, vals }: two kinds of you and a value for each. Exactly one picture of a puzzle lies:
 // it does not fit the true you. Every other picture fits.
-export const fits = (face, frag) => frag.dims.every((d, k) => face[d] === frag.vals[k]);
+// A "never" photo (frag.never) is crossed out: it says you never had that one thing, so it fits a face without it.
+export const fits = (face, frag) => frag.never ? face[frag.dims[0]] !== frag.vals[0] : frag.dims.every((d, k) => face[d] === frag.vals[k]);
 // The picture that would lie if this face were you: its index, or -1 when no picture or more than one would lie
 // (then this face cannot be you).
 export function liarFor(face, frags) {
@@ -325,7 +326,7 @@ const otherValue = (r, value) => shuffle(r, KINDS.filter(v => v !== value))[0];
 // (counted as the pairs of values the faces show), so a guess after the first memory gets harder chapter by chapter.
 // Each other kind comes from a paid memory. A rival agrees with the answer on both entry kinds; the dependent photo
 // stays plausible for the rival until the parent tells the first kind they disagree on.
-function entryOf(r, ch, faces, self) {
+function entryOf(r, ch, faces, self, at) {
   const options = [];
   const used = d => KINDS.filter(v => faces.some(f => f[d] === v));
   for (const [a, x] of shuffle(r, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]])) {
@@ -342,12 +343,14 @@ function entryOf(r, ch, faces, self) {
   }
   if (!options.length) return null;
   options.sort((p, q) => p.left - q.left);
+  // A case can set how much the entry tells: at is a fraction of the way from the most telling option to the least.
+  if (at !== undefined) return options[Math.round(Math.max(0, Math.min(1, at)) * (options.length - 1))];
   return ch.id === 'child' ? options[0] : ch.id === 'old' ? options.at(-1) : options[options.length >> 1];
 }
-function makePuzzles(r, ch, faces, answer, dimsOf) {
+function makePuzzles(r, ch, faces, answer, dimsOf, at) {
   const self = faces[answer];
   const entry = ch.id === 'old' ? 'push' : 'free';
-  const two = entryOf(r, ch, faces, self);
+  const two = entryOf(r, ch, faces, self, at);
   const anchor = two ? two.anchor : dimsOf[entry][0];
   // Rarely no second kind works; the entry then shows the one kind with a value no face has, as before.
   const x = two ? two.x : null;
@@ -407,6 +410,28 @@ function makePuzzles(r, ch, faces, answer, dimsOf) {
   }
   return out;
 }
+// A case's "never" photos: a plain two-photo puzzle may swap one photo for a crossed-out one ("never had a cat"). The
+// swap is made only when every face of the cast points at the same lie as before (liarFor unchanged face by face), so
+// every proof about the puzzles holds as it did. The swap draws from its own stream; share is the chance per puzzle.
+const liarMap = (faces, frags) => faces.map(f => liarFor(f, frags)).join();
+function neverPhotos(r, faces, answer, puzzles, share) {
+  const self = faces[answer];
+  for (const lock of Object.keys(puzzles).sort()) {
+    const z = puzzles[lock];
+    if (z.form !== 'lie' || r() >= share) continue;
+    const before = liarMap(faces, z.frags), options = [];
+    for (let i = 0; i < z.frags.length; i++) for (let d = 0; d < 4; d++) for (let v = 0; v < 4; v++) {
+      if (!faces.some(f => f[d] === v)) continue; // a thing nobody in the cast had says nothing
+      const frag = { dims: [d], vals: [v], never: true };
+      const frags = z.frags.map((f, j) => j === i ? frag : f);
+      // the lie stays a lie for you and the true photo stays true
+      if ((i === z.liar) === fits(self, frag)) continue;
+      if (liarMap(faces, frags) === before) options.push(frags);
+    }
+    if (options.length) z.frags = options[pick(r, options.length)];
+  }
+  return puzzles;
+}
 
 // A run: its three islands are drawn from the seed; each chapter is drawn from its own seed, so a chapter is the same
 // whatever happened before it. opts.order forces the island order, opts.answers forces the answer of each chapter,
@@ -416,7 +441,9 @@ export function newRun(seed, opts = {}) {
   const order = opts.order ?? shuffle(r, ISLANDS.map((_, i) => i)).slice(0, CHAPTERS.length);
   const s = {
     seed: seed >>> 0, order, opts: { answers: opts.answers ?? null }, lies: opts.lies !== false, chapter: 0, chapters: [],
-    life: LIFE, t: 0, status: 'play', score: 0, right: 0,
+    // A case of the case book (opts.plan): fewer chapters, its own candle, burn, entry and share of "never" photos.
+    plan: opts.plan ?? null, last: (opts.plan?.chapters ?? CHAPTERS.length) - 1,
+    life: opts.plan?.life ?? LIFE, t: 0, status: 'play', score: 0, right: 0,
     used: { glow: 0, push: 0, leap: 0, rewind: 0 }, spent: 0, found: 0, tiles: 0, events: [],
     puzzles: { found: 0, wrong: 0, shown: 0, later: 0, years: 0 }, open: null,
   };
@@ -461,7 +488,9 @@ function buildChapter(s, k) {
   if (ch.id === 'old') dimsOf.push = [lockDims[0], lockDims[3]].sort();
   if (s.opts.answers) answer = s.opts.answers[k];
   // The puzzles come after the answer is fixed and use their own random stream.
-  const puzzles = s.lies ? makePuzzles(rng(chapterSeed(s.seed, k) ^ 0x2f6b1d37), ch, faces, answer, dimsOf) : null;
+  const plan = s.plan;
+  let puzzles = s.lies ? makePuzzles(rng(chapterSeed(s.seed, k) ^ 0x2f6b1d37), ch, faces, answer, dimsOf, plan?.entry?.[k]) : null;
+  if (puzzles && plan?.never) puzzles = neverPhotos(rng(chapterSeed(s.seed, k) ^ 0x1b873593), faces, answer, puzzles, plan.never);
 
   const rows = ISLANDS[tpl].map(row => (flip ? [...row].reverse().join('') : row).replaceAll(ch.drop || '@', '.'));
   const h = rows.length, w = rows[0].length;
@@ -492,7 +521,7 @@ function buildChapter(s, k) {
     }
   }
   Object.assign(s, {
-    chapter: k, island: tpl, flip, w, h, grid, dark, lit, spots, pad, landing, burn: BURN * ch.burn,
+    chapter: k, island: tpl, flip, w, h, grid, dark, lit, spots, pad, landing, burn: BURN * ch.burn * (plan?.burn ?? 1),
     faces, answer, known: [null, null, null, null], exposed: [], guessed: -1, status: 'play', open: null,
     px: start.x + 0.5, py: start.y + 0.5, path: [], target: null, face: 1, anim: null, bridge: false,
     chapterStart: { life: s.life, t: s.t, spent: s.spent, found: s.found, uses: usesOf(s), puzzles: { ...s.puzzles } },
@@ -701,7 +730,7 @@ export function keepsake(s, right) {
   return {
     portrait: right ? [...s.faces[s.answer]] : null,
     photos: s.spots.filter(p => p.taken).flatMap(p => p.puzzle
-      ? p.puzzle.frags.filter((_, i) => i !== p.puzzle.liar).map(({ dims, vals }) => ({ dims, vals }))
+      ? p.puzzle.frags.filter((_, i) => i !== p.puzzle.liar).map(({ dims, vals, never }) => (never ? { dims, vals, never } : { dims, vals }))
       : [{ dims: p.dims, vals: p.dims.map(d => s.known[d]) }]),
   };
 }
@@ -710,7 +739,7 @@ function record(s, right) {
   const c = s.chapterStart, z = s.puzzles, z0 = c.puzzles;
   s.chapters.push({
     chapter: s.chapter, id: CHAPTERS[s.chapter].id, island: s.island, face: [...s.faces[s.answer]],
-    guessed: s.guessed, named: s.guessed >= 0 ? [...s.faces[s.guessed]] : null, right,
+    guessed: s.guessed, named: s.guessed >= 0 ? [...s.faces[s.guessed]] : null, right, proven: right === true && !!s.proven,
     yearsSpent: Math.round((c.life - Math.max(0, s.life)) * 10) / 10, uses: usesOf(s) - c.uses,
     ...keepsake(s, right),
     found: s.found - c.found, seconds: Math.round((s.t - c.t) / 6) / 10,
@@ -752,18 +781,20 @@ export function guess(s, i) {
   if (s.status !== 'play') return false;
   s.guessed = i; s.open = null;
   const right = i === s.answer;
+  // Proven: the memories found leave only this face. A right name that was not proven was a lucky guess.
+  s.proven = consistent(s.faces, s.known).length === 1 && consistent(s.faces, s.known)[0] === i;
   s.path = []; s.anim = null;
   if (right) s.right++;
   else s.life -= wrongCost(s);
-  s.events.push({ type: 'guess', i, right, chapter: s.chapter, cost: right ? 0 : wrongCost(s) });
+  s.events.push({ type: 'guess', i, right, proven: s.proven, chapter: s.chapter, cost: right ? 0 : wrongCost(s) });
   if (s.life <= 0) { fade(s, right); return right; }
   record(s, right);
-  if (s.chapter < CHAPTERS.length - 1) s.status = 'named';
+  if (s.chapter < (s.last ?? CHAPTERS.length - 1)) s.status = 'named';
   else {
-    s.status = s.right === CHAPTERS.length ? 'remembered' : 'mistaken';
+    s.status = s.right === (s.last ?? CHAPTERS.length - 1) + 1 ? 'remembered' : 'mistaken';
     s.score = score(s);
   }
   return right;
 }
-export const score = s => s.right * SELF_POINTS + Math.floor(Math.ceil(Math.max(0, s.life)) * 10 * s.right / CHAPTERS.length);
+export const score = s => s.right * SELF_POINTS + Math.floor(Math.ceil(Math.max(0, s.life)) * 10 * s.right / ((s.last ?? CHAPTERS.length - 1) + 1));
 export const years = s => Math.max(0, Math.ceil(s.life));

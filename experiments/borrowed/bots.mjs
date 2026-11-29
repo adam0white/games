@@ -21,6 +21,8 @@ import {
   LIFE, BURN, SPEED, FACES, WRONG, PICK, SHOW, CHAPTERS, roleId, score, solvePuzzle, liarFor, fits, pickLie, showMe, later, rng,
   ISLANDS, NEAR,
 } from './sim.js';
+import { createHash } from 'node:crypto';
+import { CASES, CURVE, planOf, caseSeed, starsOf, solvedRun, NEVER_FROM, PAR } from './cases.js';
 
 const t0 = Date.now(), cpu0 = process.cpuUsage();
 let failures = 0;
@@ -255,6 +257,24 @@ function peek(seed) {
   });
 }
 function idle(seed) { const s = newRun(seed); let n = 0; while (s.status === 'play' && n++ < MAX_TICKS * 2) step(s); return s; }
+
+// ---------------------------------------------------------------- 0. the classic deal is frozen
+// The classic life (Daily, ?seed=, a continued run) deals exactly what it dealt before the case book: islands, faces,
+// answers and every photograph, for 300 seeds with and without lies. A case's own options draw from streams of their own.
+function classicDeal(newRunFn, nextChapterFn) {
+  const h = createHash('sha256');
+  for (let seed = 1; seed <= 300; seed++) for (const lies of [true, false]) {
+    const s = newRunFn(seed, { lies });
+    for (let k = 0; k < CHAPTERS.length; k++) {
+      if (k) { s.status = 'named'; nextChapterFn(s); }
+      h.update(JSON.stringify([s.order, s.island, s.flip, s.faces, s.answer, s.grid, s.spots]));
+    }
+  }
+  return h.digest('hex').slice(0, 16);
+}
+const CLASSIC_DEAL = '9306ec98fdbffaa8';
+const dealt = classicDeal(newRun, nextChapter);
+check(dealt === CLASSIC_DEAL, `the classic deal is unchanged (hash ${dealt}, frozen ${CLASSIC_DEAL})`);
 
 // ---------------------------------------------------------------- 1. determinism
 const snapshot = s => JSON.stringify({ ...s, dark: [...s.dark], lit: [...s.lit], bot: undefined });
@@ -724,6 +744,128 @@ check(usage.rewind >= 0.25, `careful bot uses Rewind on at least 25% of runs (${
 // ---------------------------------------------------------------- 8. doing nothing
 const still = idle(5);
 check(still.status === 'faded', 'a bot that does nothing fades');
+
+
+// ---------------------------------------------------------------- 10. the case book
+// Every case deal is checked by a solver written apart from sim.js's own: it enumerates every face as "you" and keeps
+// the faces for which every memory has exactly one photograph that does not fit (a torn photo is settled by its edge,
+// a signed one may be settled by an exposed seal). Exactly one face may survive, and it is the answer. Then a player who
+// knows only what is on screen settles the memories one by one, in some order, with no paid help; they must end
+// with one face left. A deal mutated on purpose must be caught.
+const own = {
+  fits: (f, fr) => fr.never ? f[fr.dims[0]] !== fr.vals[0] : fr.dims.every((d, k) => f[d] === fr.vals[k]),
+  misfits: (f, z) => z.frags.map((fr, i) => own.fits(f, fr) ? -1 : i).filter(i => i >= 0),
+  // the photo a face says lies, or -1 when this face cannot be you
+  says(f, z) { const m = own.misfits(f, z); return m.length === 1 ? m[0] : -1; },
+  worlds: s => s.faces.map((f, i) => i).filter(i => s.spots.every(p => !p.puzzle || own.says(s.faces[i], p.puzzle) >= 0)),
+  settle(s) {
+    const known = [null, null, null, null], seals = [], left = s.spots.filter(p => p.puzzle).map(p => p.puzzle);
+    const alive = () => s.faces.map((f, i) => i).filter(i => s.faces[i].every((v, d) => known[d] === null || known[d] === v));
+    for (let moved = true; moved && left.length;) {
+      moved = false;
+      for (const z of [...left]) {
+        let lie = -1;
+        if (z.form === 'torn') lie = z.frags.findIndex(fr => fr.edge !== z.edge);
+        else if (z.frags.some(fr => fr.seal !== undefined && seals.includes(fr.seal))) lie = z.frags.findIndex(fr => seals.includes(fr.seal));
+        else {
+          const says = [...new Set(alive().map(i => own.says(s.faces[i], z)).filter(l => l >= 0))];
+          if (says.length === 1) lie = says[0];
+        }
+        if (lie < 0) continue;
+        if (lie !== z.liar) return { ok: false, why: 'settled to the wrong photo' };
+        z.dims.forEach(d => { known[d] = s.faces[s.answer][d]; });
+        if (z.frags[lie].seal !== undefined) seals.push(z.frags[lie].seal);
+        left.splice(left.indexOf(z), 1); moved = true;
+      }
+    }
+    const a = alive();
+    return { ok: !left.length && a.length === 1 && a[0] === s.answer, why: left.length ? `${left.length} memories never settle` : `${a.length} faces left` };
+  },
+  check(s) {
+    const w = own.worlds(s);
+    if (!(w.length === 1 && w[0] === s.answer)) return `${w.length} faces fit every memory`;
+    const r = own.settle(s);
+    return r.ok ? null : r.why;
+  },
+};
+const deals = [];
+let caseDeals = 0, caseBad = 0, neverSeen = 0, neverLies = 0;
+for (let n = 1; n <= CASES + 2; n++) for (let attempt = 0; attempt < 120; attempt++) {
+  const s = newRun(caseSeed(n, attempt), { plan: planOf(n) });
+  for (;;) {
+    caseDeals++;
+    const bad = own.check(s);
+    if (bad && caseBad++ < 3) fail(`case ${n} attempt ${attempt} chapter ${s.chapter}: ${bad}`);
+    for (const p of s.spots) for (const fr of p.puzzle.frags) if (fr.never) { neverSeen++; if (fr === p.puzzle.frags[p.puzzle.liar]) neverLies++; }
+    if (n === NEVER_FROM && attempt < 40) deals.push(s);
+    if (s.chapter >= s.last) break;
+    s.status = 'named'; nextChapter(s);
+  }
+}
+check(caseBad === 0, `every case deal has exactly one answer and settles with no paid help (${caseBad} of ${caseDeals} did not)`);
+check(neverSeen > 0 && neverLies > 0 && neverLies < neverSeen, `"never" photos are dealt, as lies and as true photos (${neverSeen}, ${neverLies} lies)`);
+check(planOf(1).never === 0 && planOf(NEVER_FROM - 1).never === 0 && planOf(NEVER_FROM).never > 0, '"never" photos join at case ' + NEVER_FROM);
+// The measurement can fail: swap the lie and a true photo, or make the true photo lie too.
+{
+  const s = newRun(caseSeed(NEVER_FROM, 3), { plan: planOf(NEVER_FROM) });
+  const z = s.spots.find(p => p.puzzle.form === 'lie').puzzle;
+  const swapped = { ...s, spots: s.spots.map(p => p.puzzle === z ? { ...p, puzzle: { ...z, liar: 1 - z.liar } } : p) };
+  check(own.check(swapped) !== null, 'the case solver catches a deal whose lie is the other photo');
+  const good = z.frags[1 - z.liar];
+  const twice = { ...s, spots: s.spots.map(p => p.puzzle === z ? { ...p, puzzle: { ...z, frags: z.frags.map(fr => fr === good ? { ...fr, never: !fr.never } : fr) } } : p) };
+  check(own.check(twice) !== null, 'the case solver catches a deal with two lies in one memory');
+}
+check(CURVE.problems([0, 1, 2, 3, 4, 6, 8, 11, 20, 50]).length === 0, 'the case gradient hardens, fastest first, and keeps nearing its limits: ' + CURVE.problems([0, 1, 2, 3, 4, 6, 8, 11, 20, 50]).join('; '));
+check(planOf(200).life >= 30 && planOf(200).burn <= 1.5, 'far past the last case the candle and burn stay inside their floors');
+
+// Bots on every case: careful (names only when one face is left), slow first-timer (half speed, one wrong photo a
+// chapter), gambler (names with two left), guess at once, idle, and the buyer (always pays to be shown).
+const caseRows = [];
+const CASE_SEEDS = 40;
+for (let n = 1; n <= CASES; n++) {
+  const plan = planOf(n), opts = k => ({ plan, order: undefined, k });
+  const runsN = [], slowN = [], gambleN = [], quickN = [], buyN = [];
+  for (let a = 0; a < CASE_SEEDS; a++) {
+    const seed = caseSeed(n, a);
+    runsN.push(careful(seed, { plan }));
+    slowN.push(careful(seed, { plan, slow: true, think: 8, blunder: true }));
+    gambleN.push(gambler(seed, { plan }));
+    buyN.push(careful(seed, { plan, puzzle: 'buyer' }));
+    const q = newRun(seed, { plan });
+    for (;;) { guess(q, a % 6); if (q.status !== 'named') break; nextChapter(q); }
+    quickN.push(q);
+  }
+  const idleRun = newRun(caseSeed(n, 0), { plan });
+  for (let i = 0; i < MAX_TICKS * 2 && idleRun.status === 'play'; i++) step(idleRun);
+  const share = list => list.filter(solvedRun).length / list.length;
+  const st = list => (list.map(starsOf).reduce((a, b) => a + b, 0) / list.length).toFixed(2);
+  const left = list => Math.min(...list.map(s => s.life));
+  caseRows.push({
+    case: n, chapters: plan.chapters, candle: plan.life, burn: plan.burn.toFixed(2), never: plan.never.toFixed(2),
+    careful: `${(100 * share(runsN)).toFixed(0)}% ${st(runsN)}*`, 'careful min left': left(runsN).toFixed(0),
+    firstTimer: `${(100 * share(slowN)).toFixed(0)}% ${st(slowN)}*`, buyer: `${(100 * share(buyN)).toFixed(0)}% ${st(buyN)}*`,
+    gambler: `${(100 * share(gambleN)).toFixed(0)}%`, 'gambler right': `${(100 * gambleN.filter(s => s.status === 'remembered').length / CASE_SEEDS).toFixed(0)}%`,
+    guess: `${(100 * share(quickN)).toFixed(0)}%`, idle: idleRun.status,
+  });
+  check(share(runsN) === 1, `case ${n}: the careful bot solves every deal`);
+  // The gambler names with two faces left; it solves only when its last memory happened to leave one face.
+  const lucky = gambleN.flatMap(s => s.chapters).filter(c => c.right && !c.proven).length;
+  check(share(quickN) === 0 && share(gambleN) <= 0.1 && gambleN.every(s => !solvedRun(s) || s.chapters.every(c => c.proven)),
+    `case ${n}: a name made while two or more faces fit never solves a case (guess at once ${share(quickN)}, gambler ${share(gambleN)}, ${lucky} lucky right names)`);
+  check(idleRun.status === 'faded' && starsOf(idleRun) === 0, `case ${n}: doing nothing fades with no stars`);
+  if (n <= 3) check(share(slowN) >= 0.9, `case ${n}: a slow first-timer solves at least 9 in 10 (${share(slowN)})`);
+  if (n >= 3) check(+st(runsN) > +st(buyN), `case ${n}: paying for every photo earns fewer stars than deducing`);
+}
+// Pace 'relaxed' (a setting) halves the burn: the slow first-timer on the last case.
+{
+  const relaxed = planOf(CASES, { pace: 'relaxed' }), normal = planOf(CASES);
+  const solve = plan => Array.from({ length: CASE_SEEDS }, (_, a) => careful(caseSeed(CASES, a), { plan, slow: true, think: 8, blunder: true })).filter(solvedRun).length / CASE_SEEDS;
+  const r = solve(relaxed), q = solve(normal);
+  check(r > q, `relaxed pace helps a slow first-timer on case ${CASES} (${r} against ${q})`);
+  console.log(`slow first-timer on case ${CASES}: solves ${(100 * q).toFixed(0)}% at normal pace, ${(100 * r).toFixed(0)}% at relaxed pace`);
+}
+console.log('the case book (' + CASE_SEEDS + ' deals a case; solved share, mean stars; * = stars out of 3):');
+console.table(caseRows);
 
 // ---------------------------------------------------------------- report
 console.table(rows);
