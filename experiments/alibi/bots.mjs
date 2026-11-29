@@ -550,6 +550,15 @@ assert.ok(row('guesser, new rules')['case after 108'] < row('guesser, old rules'
 
 // The night shift. Its gradient keeps every promise at both paces.
 for (const pace of [1, 1.5]) assert.deepEqual(SHIFT.problems([0, 1, 2, 4, 8, 16, 32, 64, 128], { pace }), [], `shift gradient at pace ${pace}`);
+// A lamp comes back after four clean solves; a solve after a miss is not clean.
+{
+  let s = { n: 0, lives: 3, clean: 0 };
+  s = shiftStep(s, false); s = shiftStep(s, true, true);
+  for (let i = 0; i < 3; i++) s = shiftStep(s, true);
+  assert.equal(s.lives, 2, 'a salvaged case does not count toward the refill');
+  s = shiftStep(s, true);
+  assert.equal(s.lives, 3, 'the fourth clean solve relights a lamp');
+}
 let shiftCases = 0;
 const buckets = [[0, 4], [5, 9], [10, 19], [20, 39]].map(([from, to]) => ({ from, to, count: 0, beats: 0, kinds: 0, n: 0 }));
 const kindNames = SHIFT_KINDS.map(([kind]) => kind);
@@ -592,7 +601,7 @@ function shift(pick, seed, cap = 30) {
       const id = pick(c, left, draw);
       if (id === null) return { reached: state.n, accusations };
       accusations++;
-      if (id === c.culprit) { state = shiftStep(state, true); break; }
+      if (id === c.culprit) { state = shiftStep(state, true, rejected.length > 0); break; }
       rejected.push(id);
       state = shiftStep(state, false);
       if (!state.lives) break;

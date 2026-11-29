@@ -101,7 +101,7 @@ const options = settings('alibi', {
 const brisk = () => options.get('pace') === 'brisk';
 const applyLook = () => { canvas.style.filter = options.get('look') === 'bright' ? 'brightness(1.2) saturate(1.08)' : ''; };
 const snd = sound({ on: () => profile.sound });
-const { fx, log: fxLog } = feedback({ canSound: () => profile.sound });
+const { fx, bump, log: fxLog } = feedback({ canSound: () => profile.sound });
 // The night shift (sim.js SHIFT): endless generated cases, three lives. Its
 // own key; nothing in alibi-save changes. alibi-shift: { best, runs }.
 const SHIFT_KEY = 'alibi-shift';
@@ -423,9 +423,12 @@ function start(isDaily, level = profile.level, isHard = false, dailyDate = dayKe
   shake = null;
   falling = null;
   rankAtStart = rank();
-  rec.start({ ...options.snapshot(), level: runLevel() });
+  runLabel = runLevel();
+  rec.start({ ...options.snapshot(), level: runLabel });
   if (!restoredCase) snd.tone(494, .15, .09, 'triangle', 160);
 }
+// The label is fixed at the start: a solved stakeout case moves the counter on before the run ends.
+let runLabel = null;
 const runLevel = () => c.practice ? 'practice' : inShift() ? `shift-${shiftRun.n + 1}` : daily ? `${hard ? 'hard-daily' : 'daily'}-${day}` : c.level;
 
 // One night-shift case: the next generated case on the gradient, checked by the solver.
@@ -457,13 +460,15 @@ const STEPS = [
   { say: 'learnStory', tap: true, done: () => pointer !== null || phase - stepAt > STORY_SECONDS },
   { say: 'learnDrag', done: () => time >= c.beatCount - 1.02 && !pointer },
   { say: 'learnAsk', who: 0, done: () => selected === 0 },
-  { say: 'learnJump', who: 0, done: () => beatNow() === c.incident && !pointer },
+  { say: 'learnJump', who: 0, done: () => selected === 0 && beatNow() === c.incident && !pointer },
   { say: 'learnTrue', who: 0, tap: true, done: () => selected === 1 },
   { say: 'learnOther', who: 1, done: () => selected === 1 && beatNow() === c.incident },
   { say: 'learnLie', who: 1, tap: true, done: () => stampArmed || pointer?.type === 'stamp' },
   { say: 'learnStamp' },
 ];
 const STORY_SECONDS = 3.2;
+// How long a lost case's last wrong stamp shows its shake and fall before the result card.
+const LOSS_PAUSE_MS = 750;
 // How long a step that shows a comparison waits before the finger moves on.
 const LOOK_SECONDS = 1.4;
 // The stamp appears with the lie, so picking it up is the move that ends that step.
@@ -515,12 +520,21 @@ function resume() {
 }
 
 function endSummary() {
-  return { level: runLevel(), stars: run.stars, marks: scrolled.size, ...(inShift() ? { lives: shiftRun.lives, shift: shiftRun.n } : {}),
+  return { level: runLabel ?? runLevel(), stars: run.stars, marks: scrolled.size, ...(inShift() ? { lives: shiftRun.lives, shift: shiftRun.n } : {}),
     statements: seen.size, guesses: run.rejected.length + Number(run.outcome === 'solved') };
 }
 
 function menu() {
-  if (screen === 'paused' || playing()) rec.end('left', endSummary());
+  if ((screen === 'paused' || playing()) && !run.outcome) {
+    rec.end('left', endSummary());
+    // Leaving a campaign case after a wrong stamp counts as losing it, so
+    // walking away cannot buy back the stars a miss cost (2026-11-29).
+    if (!c.practice && !daily && !inShift() && run.rejected.length) {
+      if (save.readJson(KEY) !== null) syncProfile();
+      recordLoss(profile, c.level, variant);
+      persist();
+    }
+  }
   pointer = null;
   selected = null;
   notebook = false;
@@ -588,7 +602,8 @@ const drawOptions = options.panel($('options'), {
   name: (id, value) => t(`set_${id}_${value}`),
   onChange: (id, value) => {
     if (id === 'look') applyLook();
-    fx(`setting-${id}`, () => snd.tone(600, .07, .05, 'triangle', 40));
+    // Audio is held while paused, so a setting answers with motion; the tone would only sound on Resume.
+    fx(`setting-${id}`, null, () => bump($('options')));
   },
 });
 applyLook();
@@ -821,7 +836,7 @@ function saveWin() {
 function shiftAccuse(id) {
   if (run.outcome || !c.cast[id] || run.rejected.includes(id)) return run;
   const right = id === c.culprit;
-  shiftRun = { ...shiftRun, ...shiftStep(shiftRun, right) };
+  shiftRun = { ...shiftRun, ...shiftStep(shiftRun, right, run.rejected.length > 0) };
   if (right) return { ...run, outcome: 'solved' };
   return { ...run, rejected: [...run.rejected, id], outcome: shiftRun.lives ? null : 'wrong' };
 }
@@ -876,7 +891,9 @@ function accuseId(id) {
       recordLoss(profile, c.level, variant);
       persist();
     }
-    showResult(false);
+    // Let the shake and the falling star or lamp play before the card covers them.
+    const lost = run;
+    setTimeout(() => { if (run === lost && (playing() || screen === 'paused')) showResult(false); }, calm.matches ? 0 : LOSS_PAUSE_MS);
   }
 }
 
@@ -1550,9 +1567,20 @@ function drawCoaching() {
 }
 
 function drawTeaching(frame, cue) {
-  if (!cue || pointer) return;
+  // A lost case's last moments show only the fall; no finger points at a next suspect.
+  if (!cue || pointer || run.outcome === 'wrong') return;
   if (step !== null) { drawCoaching(); return; }
   const pulse = calm.matches ? .55 : .5 - .5 * Math.cos(phase * 5);
+  // hints off: the question and the wrong-stamp cost stay; no finger points anywhere.
+  if (options.get('hints') === 'off' && !notebook) {
+    if (cue === 'wrong') drawWrongCue();
+    else if (cue === 'armed') stamp(g, 180, 411, .67, true);
+    else if (cue === 'inspect') {
+      rect(g, 89, 63, 182, 35, 12, '#3b2c43', '#c39480');
+      text(g, t('objective'), 180, 81, 17, CREAM, 'Georgia');
+    }
+    return;
+  }
   if (notebook) { drawNotebookHint(cue, pulse); return; }
   if (cue === 'wrong') {
     drawWrongCue();
@@ -2038,16 +2066,17 @@ function animate(now) {
 // A reload can resume this tab. Durable progress stays in the original local save.
 addEventListener('pagehide', () => {
   try {
-    if (c.practice || !playing() && screen !== 'paused') {
+    const between = inShift() && run.outcome === 'solved';
+    if (c.practice || run.outcome && !between || !playing() && screen !== 'paused' && !between) {
       sessionStorage.removeItem(KEY);
       return;
     }
     sessionStorage.setItem(KEY, JSON.stringify({
       version: 1,
-      seed, level: c.level, variant, daily, hard, day, frame: beatNow(), selected, rejected: run.rejected,
+      seed, level: c.level, variant, daily, hard, day, frame: between ? 0 : beatNow(), selected: between ? null : selected, rejected: between ? [] : run.rejected,
       ...(inShift() ? { shift: shiftRun } : {}),
       notes, notebook, seen: [...seen], scrolled: [...scrolled],
-      elapsed: playedMs + (playing() ? performance.now() - activeSince : 0),
+      elapsed: between ? 0 : playedMs + (playing() ? performance.now() - activeSince : 0),
     }));
   } catch { /* Storage can be unavailable in private browsing. */ }
 });

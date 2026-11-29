@@ -761,6 +761,21 @@ reports two liars on a planted second lie.
 - A new kind of contradiction for the stakeout: not built. It reuses the six existing kinds (staggered, two marks,
   masks, the dark, floors, carrier), one joining at cases 2, 4, 6, 9, 12, 15 and then mixing.
 
+### Review fixes (outside review, first-ten-seconds lens)
+
+- Leaving a campaign case after a wrong stamp now records a loss (new draw, first solve scores one star). Before,
+  Pause > Menu > Play brought the same case back with three stars. Checked in `check.mjs`.
+- Practice: the "jump to 7:10" step needs the fox selected; switching to the rabbit skipped two steps.
+- The last wrong stamp holds the board 750 ms (0 with reduced motion) so the shake and fall play before the card;
+  no finger is drawn in that pause.
+- Hints off draws no pointing finger anywhere outside practice; "Who lied?" and the wrong-stamp cost stay.
+- A setting tap answers with motion: audio is held while paused, so its tone used to sound on Resume.
+- Stakeout: a solve after a miss resets the clean count (and `clean 0` no longer counts as a refill); a reload on the
+  reveal or result card between cases resumes the next case; the recorded level is the case played, not the next.
+- Left open from the review: cases 1 and 2 can be solved from the crime room alone and cases 3 to 7 by room outline
+  (fixed campaign content, the contract keeps it); a stakeout case where every alibi sits at the blackout mark can
+  be solved by sound alone, so the mask exchange in it adds no deduction; the menu shows modes before the game.
+
 ### Not verified
 
 - No person has played the new practice, the cost rules, the gate or the stakeout. The bots are the only players.

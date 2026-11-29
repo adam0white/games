@@ -396,7 +396,7 @@ async function checkFirstPlay(page, url) {
     }
     await touchAt(buttons.suspects[id]);
   }
-  await delay(300);
+  await delay(1100); // the last wrong stamp's fall plays for 750 ms before the card (2026-11-29)
   expect((await state(page)).screen === 'done' && await page.locator('#resultArt').isVisible(),
     'releasing the third accusation leaves the loss visible');
   expect(!await page.evaluate(() => window.lossTapClicked), 'the final tap dispatches no compatibility click');
@@ -1166,6 +1166,24 @@ async function checkProgress(page, profile, url) {
   await see(page, 'done');
   assert.equal((await state(page)).stars, 1, 'the first solve after a loss scores one star');
   assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('alibi-save'))).stars[9], 1);
+  // Leaving after a wrong stamp counts as a loss: the case comes back as a new draw worth one star.
+  await begin(10, {});
+  await press(page, '#play');
+  await see(page, 'play');
+  const left = createCase({ seed, level: 10 });
+  await accuse(page, left.cast.find(p => p.id !== left.culprit).id);
+  await press(page, '#pause');
+  await press(page, '#toMenu');
+  await see(page, 'menu');
+  assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('alibi-save'))).retries[10], 1, 'leaving after a miss records the loss');
+  await press(page, '#play');
+  await see(page, 'play');
+  assert.equal((await state(page)).variant, 1, 'and deals a fresh draw');
+  await accuse(page, (await shownCase(page)).culprit);
+  await see(page, 'reveal');
+  await press(page, '#skipReveal');
+  await see(page, 'done');
+  assert.equal((await state(page)).stars, 1, 'which scores one star');
 }
 
 // The owl must read as an owl at the small portrait size (24 px at 3x): big
@@ -1401,6 +1419,7 @@ async function checkLanguages(page, profile, url) {
     const retried = await shownCase(page);
     for (const person of retried.cast.filter(person => person.id !== retried.culprit).slice(0, 3)) await accuse(page, person.id);
     assert.equal((await state(page)).outcome, 'wrong');
+    await see(page, 'done'); // the last wrong stamp's fall plays before the card (2026-11-29)
     // The loss card now replays the liar's contradiction (≠) in place of the
     // last wrong accusation's matching alibi (=).
     assert.ok((await capture(language, 'loss')).includes('≠'), 'loss shows the liar’s same-time contradiction');

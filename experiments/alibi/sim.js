@@ -495,10 +495,11 @@ export function shiftCase(n, seed, opts = {}) {
   throw new Error(`shift case ${n} has no fair draw`);
 }
 // A shift step: a solved case moves on and may refill a life; a miss costs one.
-export function shiftStep(state, solved) {
+// `missed`: this case already cost a lamp, so its solve is not a clean one.
+export function shiftStep(state, solved, missed = false) {
   if (solved) {
-    const clean = state.clean + 1;
-    const refill = clean % SHIFT_REFILL === 0 && state.lives < SHIFT_LIVES;
+    const clean = missed ? 0 : state.clean + 1;
+    const refill = clean > 0 && clean % SHIFT_REFILL === 0 && state.lives < SHIFT_LIVES;
     return { ...state, n: state.n + 1, clean, lives: state.lives + Number(refill) };
   }
   return { ...state, lives: state.lives - 1, clean: 0 };
