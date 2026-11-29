@@ -171,6 +171,20 @@ test('bot routes authenticate the guest, bound the offer and retain the empty le
   assert.deepEqual(calls.at(-1).body, {});
 });
 
+test('tester unlock requires a same-origin guest POST and shares the write rate limit', async () => {
+  const { call, enroll, calls, env } = harness();
+  const Cookie = await enroll();
+  assert.equal((await call('tester-unlock', 'GET', { Cookie })).status, 405);
+  assert.equal((await call('tester-unlock', 'POST')).status, 401);
+  assert.equal((await call('tester-unlock', 'POST', { Cookie, Origin: 'https://other.test' })).status, 403);
+  env.JOIN_LIMIT = { limit: async () => ({ success: false }) };
+  assert.equal((await call('tester-unlock', 'POST', { Cookie })).status, 429);
+  assert.equal(calls.length, 1);
+  env.JOIN_LIMIT = { limit: async () => ({ success: true }) };
+  assert.equal((await call('tester-unlock', 'POST', { Cookie })).status, 200);
+  assert.deepEqual(calls.at(-1), { player: calls[0].player, action: 'tester-unlock', body: {} });
+});
+
 test('cached pre-bot lobbies cannot enter a bot or throw while reading history', async () => {
   const { call, enroll, env } = harness();
   const Cookie = await enroll();

@@ -23,6 +23,8 @@
 #your-rating strong { color: var(--green); font: 700 26px/1.1 Georgia, serif; }
 #lobby-settings .on { color: var(--green); border-color: var(--green); }
 #lobby-settings button { margin-right: 5px; }
+#tester-tools { border-top: 1px dashed #ff7a7a88; margin-top: 12px; padding-top: 12px; }
+#tester-tools button { margin-top: 8px; }
 #ranked-details section { padding: 14px 0; }
 .lobby input:not([type=checkbox]) { width: 100%; max-width: 420px; display: block; padding: 9px; margin: 5px 0 8px; border: 1px solid #697663; border-radius: 6px; background: #1c241d; color: var(--ink); font: inherit; }
 .lobby .check { display: flex; align-items: center; gap: 6px; min-height: 44px; }

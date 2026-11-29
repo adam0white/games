@@ -4,6 +4,7 @@ import { tables } from './lobby-words.js';
 import { BOT_ANCHORS } from './bot-anchors.js';
 import { rememberPlayNotice, rememberBotTipChange } from './play/entry.js';
 import { words } from '/kit/i18n.js';
+import { read } from '/kit/save.js';
 
 const $ = id => document.getElementById(id);
 const { t, lang, setLang, apply } = words(tables);
@@ -127,6 +128,19 @@ function drawStandings() {
   }));
 }
 
+function drawTesterTools() {
+  if (!read('notes.k')) {
+    $('tester-tools')?.remove();
+    return;
+  }
+  if (!$('tester-tools')) {
+    $('options').append($('tester-template').content.cloneNode(true));
+    apply($('tester-tools'));
+    $('tester-unlock').onclick = () => act('tester-unlock');
+  }
+  $('tester-unlock').disabled = !initialized || offline || busy || entering;
+}
+
 function draw() {
   const match = lobby?.match;
   const queued = !match && lobby?.queued;
@@ -173,6 +187,7 @@ function draw() {
   drawStandings();
   for (const button of $('duels').querySelectorAll('button')) button.disabled = busy || entering;
   $('cancel-queue').disabled = busy || entering || offline;
+  drawTesterTools();
 }
 
 function clearLink() {
@@ -253,7 +268,13 @@ async function act(action, body = {}) {
   draw();
   try {
     if (!lobby) lobby = await api('guest', {});
+    if (action === 'tester-unlock' && !read('notes.k')) return;
     if (action !== 'guest') lobby = await api(action, body);
+    if (action === 'tester-unlock') {
+      const result = $('tester-result');
+      if (result && read('notes.k')) result.hidden = false;
+      recorder?.event('test', { tool: 'unlock-all' });
+    }
     if (action === 'profile') message = 'saved';
     if (action === 'claim') clearLink();
     if (playing) following = true;
@@ -491,6 +512,7 @@ async function enter(match) {
   }
 }
 addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+addEventListener('storage', e => { if (e.key === null || e.key === 'notes.k') drawTesterTools(); });
 apply($('duels'));
 draw();
 prepareNotice();
