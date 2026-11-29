@@ -110,6 +110,12 @@ function parFor(s) {
 }
 
 // mode: 'bed' (the fifteen), 'endless' (level is the span) or 'daily' (seed is the day). pace: 'brisk' or 'calm'.
+// The seed the page plants each numbered bed with (growth noise; the layout is fixed per bed). Every player meets these
+// fifteen, so bots.mjs holds each to its own line: the skilled gardener takes three stars at three reaction speeds on
+// both nights, and the casual one opens the next bed most of the time. Picked by search, not by hand.
+const PLANTED = [9002, 9273, 9544, 9815, 10086, 10357, 10628, 121765, 11170, 90631, 11712, 11983, 28092, 12525, 68229];
+export const bedSeed = level => PLANTED[level - 1] ?? 8731 + level * 271;
+
 export function createBed(level = 1, seed = 1, mode = 'bed', { pace = 'brisk' } = {}) {
   if (mode === true) mode = 'endless'; else if (!mode) mode = 'bed';
   level = Math.max(1, Math.trunc(level) || 1);

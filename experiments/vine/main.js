@@ -120,7 +120,7 @@ function objective() {
 function begin(level, how = 'bed') {
   mode = how;
   const pace = set.get('pace');
-  let seed = 8731 + level * 271;
+  let seed = sim.bedSeed(level);
   if (mode === 'endless') seed = fairSeed(sim, level, (arbourSeed + Math.imul(level, 65537)) >>> 0, mode, pace);
   if (mode === 'daily') seed = fairSeed(sim, 1, Number(today().replaceAll('-', '')), mode, pace);
   s = createBed(level, seed, mode, { pace });
@@ -171,21 +171,21 @@ function markOutcome() {
   reveal = elapsed + (won ? 1.2 : 1);
 }
 // A won bed leads on only with two stars (the daily bed leads nowhere).
-const through = () => s.status === 'won' && mode !== 'daily' && (stars(s) >= 2 || (mode === 'bed' && garden.unlocked > s.level));
+const through = () => s.status === 'won' && mode !== 'daily' && (stars(s) >= 2 || (mode === 'bed' && (garden.unlocked > s.level || garden.stars[s.level] >= 2)));
 function result() {
   const won = s.status === 'won', last = s.level === BEDS && mode === 'bed', n = stars(s);
-  setText('resultTitle', t(won ? (last ? 'bloomed' : 'reached') : s.status));
+  setText('resultTitle', t(won ? (last && n >= 2 ? 'bloomed' : 'reached') : s.status));
   el('finishIcon').setAttribute('href', won ? (s.arms.length ? '#i-grapes' : '#i-window') : s.status === 'dawn' ? '#i-lamp' : '#i-cut');
   el('starRow').innerHTML = won ? starRow(n) : '';
   el('starRow').setAttribute('aria-label', won ? t('starsLabel', { n }) : '');
   const kept = s.arms.every(a => a.ripe) && s.flowers.every(f => !f.dead);
   let line = won ? (n === 3 ? t('starAll') : kept ? t('starMoon') : t('starTreasure')) : t(s.status === 'dawn' ? 'whyDawn' : 'whyChoked');
   if (mode === 'endless') line = t('endlessOver', { n: score, best: saved.best }) + (won ? '' : ' · ' + line);
-  else if (won && last) line = t('allBeds') + ' · ' + t('total', { n: Object.values(garden.stars).reduce((a, b) => a + b, 0) });
+  else if (won && last && n >= 2) line = t('allBeds') + ' · ' + t('total', { n: Object.values(garden.stars).reduce((a, b) => a + b, 0) });
   setText('outcome', line);
   if (!storageAvailable) el('outcome').textContent += ' ' + t('noStorage');
   const again = mode === 'endless' ? t('newArbour') : t('replant'), on = through();
-  if (won && !on && mode !== 'daily') setText('outcome', t('needTwo') + ' ' + (kept ? '' : t('starTreasure')) + (mode === 'endless' ? ' · ' + t('endlessOver', { n: score, best: saved.best }) : ''));
+  if (won && !on && mode !== 'daily') setText('outcome', (mode === 'endless' ? t('needTwoSpan') + ' ' : last ? '' : t('needTwo') + ' ') + (kept ? '' : t('starTreasure')) + (mode === 'endless' ? ' · ' + t('endlessOver', { n: score, best: saved.best }) : ''));
   setText('next', on ? (last ? t('enterEndless') : t('next')) : again);
   el('replay').title = again;
   el('replay').setAttribute('aria-label', again);
@@ -293,8 +293,8 @@ function dragPoint(e) {
 const place = p => aim(s, p.x, p.y);
 // A lamp set down where it lights no tip is answered at once: a low tone, and the finger shows the carry without waiting.
 function dark() {
-  const tip = leader(s);
-  if (!tip || sim.lightAt(s, tip) > 0) return;
+  const own = s.tips.filter(tip => !tip.weed);
+  if (!own.length || own.some(tip => sim.lightAt(s, tip) > 0)) return;
   idle = CUE.leadIdle;
   fx('dark', () => audio.tone(196,.16,.03,'sine'), () => bump('#frame'));
 }

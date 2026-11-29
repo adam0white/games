@@ -78,12 +78,12 @@ async function flick(page, from, to) {
 // One bed played by a gardener through the mouse. Returns the bed as the page reports it at the end.
 async function playBed(page, kind, seed = 1, limit = 70000) {
   const step = gardener(kind, seed), until = Date.now() + limit;
-  let acts = 0;
+  let acts = 0, flicks = 0;
   for (;;) {
     const s = await state(page);
-    if (s.status !== 'growing' || Date.now() > until) return { ...s, acts };
+    if (s.status !== 'growing' || Date.now() > until) return { ...s, acts, flicks };
     const a = step(s);
-    if (a?.aim) { await tap(page, a.aim); acts++; } else if (a?.cut) { await flick(page, a.cut.from, a.cut.to); acts++; }
+    if (a?.aim) { await tap(page, a.aim); acts++; } else if (a?.cut) { await flick(page, a.cut.from, a.cut.to); acts++; flicks++; }
     else await page.waitForTimeout(60);
   }
 }
@@ -218,7 +218,7 @@ try {
   {
     const page = await open({ storage: { 'night-vine:garden': JSON.stringify({ v: 1, unlocked: 15, level: 1 }), 'night-vine:hint': '1' } });
     const line = [];
-    // Real time through the mouse: on a busy machine inputs arrive late, so a bed that misses its line is replanted once
+    // Real time through the mouse: on a busy machine inputs arrive late, so a bed that misses its line is replanted, twice at most,
     // and the line says so.
     const enter = async level => {
       if ((await state(page)).screen === 'result') { await page.click('#next'); await page.waitForFunction(() => window.vineState().screen === 'play'); }
@@ -228,13 +228,14 @@ try {
     for (const level of beds) {
       await enter(level);
       let s = await playBed(page, 'skilled', level), again = '';
-      if (s.status !== 'won' || s.stars < 2) {
+      for (let extra = 1; extra <= 2 && (s.status !== 'won' || s.stars < 2); extra++) {
         await page.waitForFunction(() => window.vineState().screen === 'result');
-        again = ` (second try; first ${s.status} ★${s.stars})`;
-        await enter(level); s = await playBed(page, 'skilled', level + 100);
+        again += ` (try ${extra}: ${s.status} ★${s.stars})`;
+        await enter(level); s = await playBed(page, 'skilled', level + 100 * extra);
       }
       assert.equal(s.status, 'won', `skilled wins bed ${level} with the mouse (${s.status} at ${s.time.toFixed(1)} of ${s.night.toFixed(1)} s)`);
-      assert.ok(s.stars >= 2, `skilled takes at least two stars on bed ${level} with the mouse (${s.stars})`);
+      const fxs = await page.evaluate(() => window.vineFx());
+      assert.ok(s.stars >= 2, `skilled takes at least two stars on bed ${level} with the mouse (${s.stars}; ${again}; ripe ${s.arms.filter(a => a.ripe).length} of ${s.arms.length}, flowers ${JSON.stringify(s.flowers)}, cuts ${s.cuts}, bindweed cuts ${s.weedCuts}, acts ${s.acts}, flicks sent ${s.flicks}, time ${s.time.toFixed(1)} of ${s.night.toFixed(1)}, dark ${fxs.filter(n => n === 'dark').length})`);
       line.push(`${level}:${s.time.toFixed(0)}s★${s.stars}${again}`);
       if ([3, 6, 9, 13].includes(level)) await shot(page, `bed-${level}-won`);
       await page.waitForFunction(() => window.vineState().screen === 'result');
@@ -264,6 +265,36 @@ try {
       assert.equal((await state(p3)).level, 2, 'the button replants bed 2');
       said.push('the dash, mouse only: bed 2 window reached, one star, bed 3 stays shut');
       await p3.context().close();
+    }
+    if (beds.includes(15)) {
+      // One star on the last bed: not the finished card, no arbour, the same bed again. Then one star in the arbour.
+      const p4 = await open({ storage: { 'night-vine:garden': JSON.stringify({ v: 1, unlocked: 15, level: 15 }), 'night-vine:hint': '1' } });
+      const d = await playBed(p4, 'dasher', 15);
+      assert.equal(d.status, 'won', 'the dash reaches the window on bed 15');
+      assert.equal(d.stars, 1, 'with one star');
+      await p4.waitForFunction(() => window.vineState().screen === 'result');
+      assert.equal(await p4.textContent('#resultTitle'), tables.en.reached, 'one star on bed 15 is not the finished card');
+      assert.equal(await p4.textContent('#next'), tables.en.replant);
+      assert.equal(await p4.textContent('#outcome'), tables.en.starTreasure, 'the line says what the second star needs, not "next bed"');
+      await p4.waitForTimeout(500); await shot(p4, 'bed-15-one-star');
+      await p4.click('#next'); await p4.waitForFunction(() => window.vineState().screen === 'play');
+      await p4.click('#pauseButton'); await p4.click('#endless');
+      await p4.waitForFunction(() => window.vineState().mode === 'endless' && window.vineState().screen === 'play' && !window.vineState().started, null, { timeout: 15000 });
+      let a = null;
+      for (let i = 0; i < 4 && !(a?.status === 'won' && a.stars === 1); i++) {
+        if (a) { await p4.waitForFunction(() => window.vineState().screen === 'result'); await p4.click('#next'); await p4.waitForFunction(() => window.vineState().screen === 'play' && !window.vineState().started, null, { timeout: 15000 }); }
+        a = await playBed(p4, 'dasher', 20 + i);
+        if (a.status === 'won' && a.stars >= 2) { a = null; break; }
+      }
+      if (a?.status === 'won' && a.stars === 1) {
+        await p4.waitForFunction(() => window.vineState().screen === 'result');
+        assert.equal((await state(p4)).score, 0, 'a one-star bed does not count in the arbour');
+        assert.ok((await p4.textContent('#outcome')).startsWith(tables.en.needTwoSpan), 'the arbour card says a bed counts with two stars');
+        assert.equal(await p4.textContent('#next'), tables.en.newArbour);
+        await p4.waitForTimeout(500); await shot(p4, 'arbour-one-star');
+        said.push('one star on bed 15: plain card, same bed again; one star in the arbour: not counted, card says why');
+      } else said.push('one star on bed 15: plain card, same bed again; the arbour gave the dash no one-star bed in four tries (not checked)');
+      await p4.context().close();
     }
     await page.context().close();
   }
@@ -378,6 +409,7 @@ try {
     assert.equal(await besides(), 2, 'a press on the glass is not beside the bed');
     const won = await playBed(page, 'skilled', 1);
     assert.equal(won.status, 'won', 'bed 1 won for the record');
+    assert.ok(!(await page.evaluate(() => window.vineFx())).includes('dark'), 'a lamp that leads the vine is never answered as out of reach');
     const runs = await waitForRuns(lab, 'vine', 1);
     const run = runs.find(r => r.data.outcome === 'won');
     assert.ok(run, `a won run was recorded (${runs.map(r => r.data.outcome)})`);

@@ -237,7 +237,7 @@ Cutting late: a gardener who waits until the bindweed is 45 units from the windo
 - 320x568, 390x844, 393x695, 768x1024, 1280x720: the opening, the first touch, bed 1 won within 20 s, the result card and the pause card fit with no page scroll. Screenshots of each were looked at. Found and fixed this way: the page scrolled 11 px at 320x568 and 21 px at 1280x720, the pause card was wider than a 320 px screen, the bed label ran under the language button at 320 px, the result card scrolled 4 px at 393x695.
 - One tap on the window, then nothing: the tap is answered (tone, pulse, finger), dawn at 20.7 s, nothing unlocked. A page nobody touches waits: the night starts on the first touch, so an untouched page earns nothing and loses nothing.
 - A slow drag carries the lamp and cuts nothing; a quick drag across the player's own stem dropped 22 pieces (the accidental cut is real and is the cost of the gesture).
-- Skilled gardener through the mouse: all 15 beds, three stars each, 6 to 22 s a bed. The check replants a bed once if it misses two stars, because mouse input arrives late on a busy machine; one run on an idle machine needed no second try, the last run (load average over 200) needed it on beds 14 and 15. Never cutting through the mouse: bed 3 choked at 5.9 s. The dash on bed 2: window reached, one star, bed 3 stays shut, the card offers the same bed.
+- Skilled gardener through the mouse: all 15 beds, three stars each on the first try, 6 to 19 s a bed. (The check may replant a bed twice if it misses two stars, because mouse input arrives late on a busy machine. Earlier runs needed that on beds 14 and 15; the cause turned out to be bed 15's planted seed, below, not the machine.) Never cutting through the mouse: bed 3 choked at 5.9 s. The dash on bed 2: window reached, one star, bed 3 stays shut, the card offers the same bed. One star on bed 15 shows the plain card and the same bed, not the finished card. One star in the arbour is not counted and the card says a bed counts with two stars.
 - A press on the page around the book and one on the footer are each answered and recorded as `beside` and do not start the night; the pause button, the pause card and the glass do not count as beside.
 - One won run reached a stand-in recorder (kit/check/lab-record.mjs), marked as an agent run, with `pace` and `guide` on it.
 - Pause freezes the night; leaving the page pauses; turning the phone to 844x390 and back keeps taps on target.
@@ -258,6 +258,12 @@ Ran on 1281167c..05057c8a. Findings and what was done:
 - The flick finger kept its place when the bindweed to cut changed from one root to the other. Fixed: the finger's key includes where it points.
 - A frost pane looked thawed when the lamp was near the pane's centre; the rule measures from the tip. Fixed: the pane is drawn thawed only when every tip inside it has the lamp within 32 units.
 - Left as it is: on bed 1 the first-time hand (kit/hint.js, 3.1 s) is a tap at a fixed spot; a player who copies only that gets about 2 s of growth, then the finger shows the carry.
+
+### The beds as planted
+
+The page plants each numbered bed with one seed (growth noise; the layout is fixed). The gardener rows above use seeds 1 to 12, so they did not play the fifteen beds a player meets. The mouse check found it: on bed 15's page seed the skilled gardener lost a flower every time, in the simulation too. `sim.js bedSeed` now holds a searched seed per bed and `bots.mjs` holds each to a line: skilled takes three stars at an input every 0.2, 0.3 and 0.45 s on both nights; casual opens the next bed 12 12 12 12 11 12 11 11 12 12 12 10 7 12 9 times of 12; idle and the dash open nothing.
+
+Two stars to open the next bed is a rule decided here, not a setting. The casual numbers above are the evidence that it does not close the game; no person has confirmed it. A one-star win is still recorded as outcome `won` (with `stars: 1`) and written to `hub:results` as a win.
 
 ### Tried and dropped
 

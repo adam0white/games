@@ -101,10 +101,10 @@ if (musicOnly) {
 
 // ---------- The rules
 // One gardener on one bed. kind: a name from gardener.js WHO, or 'name:option=value'.
-function play(rules, level, seed, kind, mode = 'bed', pace = 'brisk') {
-  const [name, ...kv] = kind.split(':');
-  const spec = kv.length ? { ...WHO[name], ...Object.fromEntries(kv.map(x => x.split('=')).map(([a, b]) => [a, Number(b)])) } : name;
-  const s = rules.createBed(level, seed, mode, { pace }), step = gardener(spec, seed + level);
+function play(rules, level, seed, kind, mode = 'bed', pace = 'brisk', hand = seed + level) {
+  const [name, ...kv] = typeof kind === 'string' ? kind.split(':') : [kind];
+  const spec = typeof kind !== 'string' ? kind : kv.length ? { ...WHO[name], ...Object.fromEntries(kv.map(x => x.split('=')).map(([a, b]) => [a, Number(b)])) } : name;
+  const s = rules.createBed(level, seed, mode, { pace }), step = gardener(spec, hand);
   while (s.status === 'growing' && s.time < 200) {
     const a = step(s);
     if (a?.aim) rules.aim(s, a.aim.x, a.aim.y); else if (a?.cut) rules.prune(s, a.cut.from.x, a.cut.from.y, a.cut.to.x, a.cut.to.y);
@@ -200,6 +200,23 @@ assert.ok(calm.reduce((a, c) => a + c.wins, 0) >= casual.reduce((a, c) => a + c.
 assert.ok(casual.slice(0, 10).every(c => c.opens >= N - 3) && casual.every(c => c.opens >= 3), `casual opens the next bed: ${casual.map(c => c.opens)}`);
 say('casual', casual, `; opens the next bed: ${casual.map(c => c.opens).join(' ')}; stars: ${casual.map(c => c.stars.toFixed(1)).join(' ')}`);
 say('casual, long night', calm);
+
+// 10b. The beds as planted. The rows above use seeds 1 to N; the page plants each numbered bed with one seed of its own
+// (sim.js bedSeed), so that exact bed is held to its own line. (The first table of seeds failed this: on bed 15's page
+// seed the skilled gardener lost a flower every time.)
+{
+  const one = (level, kind, seed, pace) => { const s = play(sim, level, sim.bedSeed(level), kind, 'bed', pace, seed); return s.status === 'won' ? stars(s) : 0; };
+  const opens = [];
+  for (let level = 1; level <= BEDS; level++) {
+    for (const every of [0.2, 0.3, 0.45]) for (const pace of ['brisk', 'calm'])
+      assert.equal(one(level, { ...WHO.skilled, every }, 1, pace), 3, `planted bed ${level}: skilled, an input every ${every} s, ${pace} night`);
+    opens.push(Array.from({ length: N }, (_, i) => one(level, 'casual', i + 1, 'brisk')).filter(n => n >= 2).length);
+    assert.equal(one(level, 'idle', 1, 'brisk'), 0, `planted bed ${level}: idle`);
+    if (createBed(level, 1).arms.length) assert.ok(one(level, 'dasher', 1, 'brisk') < 2, `planted bed ${level}: the dash opens nothing`);
+  }
+  assert.ok(opens.slice(0, 11).every(n => n >= N - 2) && opens.every(n => n >= N / 2), `planted beds: casual opens the next bed ${opens}`);
+  report.push(`as planted            skilled three stars on all ${BEDS} at an input every 0.2, 0.3 and 0.45 s, both nights; casual opens the next bed, of ${N}: ${opens.join(' ')}`);
+}
 
 // 10. Something new keeps arriving: bindweed on bed 3, a flower under an old bough on 4, frost on 6, a second plant on 7,
 // two bindweed roots by 9, a third plant on 10.
