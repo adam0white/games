@@ -2,39 +2,154 @@
 
 Served at `/harvest/`. It rebuilds the archived "The Valley" idea as a fresh game; no code was taken from it.
 
+**Read the section "2026-11-28 — the storm, the market, the season" first. It describes the game as it is.** The
+sections after it (baseline, 2026-11-24 retune, music) are history: their field numbers, quotas and bot tables describe
+rules that no longer exist. The music section is still current except where the new section says otherwise.
+
 ## Files
 
 | File | What it is |
 |---|---|
-| `index.html` | the page and its cards (menu, fields, paused, end) |
-| `main.js` | view, input, sound, save, lab recording, hint |
-| `art.js` | everything drawn in code: people, sheaves, cart, crows, hare, whetstone, reason pictures |
-| `sim.js` | the rules: pure, fixed step `DT = 1/30`, seeded mulberry32, no `Date.now` or `Math.random` |
-| `brain.js` | the careful and clumsy players, used by `bots.mjs` and to steer the finger in `check.mjs` |
-| `bots.mjs` | rule tests and balance proof; `--mutate` breaks the pay rule and must fail |
-| `check.mjs` | Playwright phone check (WebKit iPhone 13, Chromium Pixel 7, plus 360x640 and desktop) |
-| `song.js` | what the music hears: preset and volume, the run's mood, and which events play, miss or thin the tune (2026-11-24) |
-| `words.js` | English and Turkish words, so far only the Music switch (2026-11-24) |
+| `index.html` | the page and its cards (menu, days, market, options, paused, end) |
+| `main.js` | view, input, sound, save, barn and market, settings, lab recording, hint |
+| `art.js` | everything drawn in code: people, sheaves, golden wheat, cart, ox, tools, crows, hare, reason pictures |
+| `sim.js` | the rules: pure, fixed step `DT = 1/30`, seeded, no `Date.now` or `Math.random`; `CURVE`, `dayLevel`, `TOOLS` |
+| `brain.js` | the careful player (orders `storm`, `near`, `gold`; load size) and the clumsy one |
+| `measure.mjs` | quick questions about the balance: `node measure.mjs storm|idle|tools|days|season [seeds] [--off]` |
+| `bots.mjs` | rule tests, the gradient's promises, the player claims, the music claims; `--mutate` must fail |
+| `check.mjs` | Playwright check (WebKit iPhone 13, Chromium Pixel 7, 320x568 and turned, 768x1024, 1280x720) |
+| `song.js` | what the music hears |
+| `words.js` | every word the player sees, English and Turkish |
 
-## Rules
+## 2026-11-28 — the storm, the market, the season
 
-- Top-down golden field that sways. Hold and move: the farmer walks to the point under the finger. The touch target is 34 px above the finger, so the thumb does not hide the farmer.
-- Standing wheat near the scythe is cut and lies as a sheaf. Walking over sheaves picks them up, up to 3 (6 with Grandma hired). Walking to the cart in the lane below unloads.
-- The sky bar: a storm cloud crosses from left to right over the morning (50 to 115 s per field). When it arrives, rain sweeps the field left to right in 5 s. Anything still in the field, standing or lying, is lost.
-- Neighbours wait on the verge with a price bubble (grain icon and number) and a picture of what they want. Tap to hire. Tap again to send home. A second tap within 1 s is ignored.
-  - Strong one (22, a bowl): carries 10 sheaves to the cart.
-  - Child (6, a sweet): chases crows.
-  - Grandma (10, a loaf): ties bundles, so you carry double.
-  - Fast one (8, a ring): cuts fast, ignores flattening, bundles up to 3 sheaves and carries them to the cart, but tramples 12% of the cells he cuts. Offered from field 7 alongside double bundles.
-  - The fast one refuses (a crossed-out picture of the strong one) if the strong one was hired this morning.
-- Pay comes out of the cart at the end, pro rata for time worked: `ceil(price * min(1, worked / morning))`. "Stop here" on the pause card ends the morning now and pays what was earned. The score is grain kept.
-- Hazards:
-  - crows land on sheaves and eat them; walking near scares them off;
-  - a hidden stone blunts the scythe (cutting 0.3x) until you tap Sharpen (1 s, standing still);
-  - wind flattens a patch (slower to cut);
-  - a hare's nest pays +12 if all its cells are still standing at the end. It can be cut only from inside it, and crows ignore it.
-- 12 fields. The early fields introduce hazards; the late fields give shorter mornings and more hiring choices. Stars are set by grain kept: field 1 needs 15/21/25. A field opens when the one before has a star.
-- Today's field: a seed from the UTC date (`sim.dateSeed`), the same on every device. The device keeps its best per day, and a device-only board holds the top 10 mornings. The shared board (`/lab-api/board/harvest`) is not available, so it is not used.
+### What a new player did before this change (honest read)
+
+Played in a browser and read against the lab's play records (3 people, 5 runs, 2.3 minutes in all; no ids here).
+
+- First ten seconds: hold and move, wheat falls, sheaves follow. This part was understood without reading.
+- First minute: no decision. Field 1 gave 90 s for a job that takes 25 s; the person who finished it kept 25 of 25 with
+  three stars in about half a minute. The storm was a clock in the sky bar and never took anything. The order of
+  cutting did not matter, the size of a load did not matter, and nobody was offered until field 3.
+- After that: one person played 25 s of field 2 and left; one opened field 2 and went back to the menu inside 2 s.
+  Nobody hired anyone, ever. People cleared a field and did not come back for more.
+- Missing: something to lose in the first minute, a reason to choose where to cut, anything to spend grain on, a
+  reason to open the next morning, Turkish, and any option.
+
+### Pass lines (written before the slices)
+
+| Slice | Pass line |
+|---|---|
+| Storm | From second 0 the storm's side is on screen. On day 1 the rain reaches the field inside 15 s and a player who cuts the near rows first loses at least 4 grain of 30 to it; one who goes to the storm's side first keeps 3 stars. With the rain switched off the same two players swap places (the measure can fail). An idle player keeps 0. |
+| First minute | First cart load inside 20 s. Day 1 ends inside 50 s. Something new on day 2 (crows) and day 3 (a neighbour, golden wheat, the storm from the side). |
+| Gradient | Every scalar that difficulty touches comes from `sim.CURVE` (kit/curve.js): seconds per grain 1.5 falling to 0.8 (never under 0.5), crows every 14 s falling to 4.6 s, first star at 40% of the field rising to 78%, field 30 cells rising to 150, golden share 0 to 20%. No field wider than 10 cells or longer than 14 (320 px wide phone, cell at least 28 px). No morning over 3 minutes. |
+| Market | Two stars on day 1 buy a first tool. Each tool changes what is kept by at least 4 grain on one of days 5, 12, 30 and by 0 with tools switched off. A skilled player who buys reaches day 30; the same player without tools sticks between day 6 and 16. The last tool is bought after day 10. |
+| Choices | Storm-first beats near-first by more than 6% over days 1 to 12; full loads beat loads of two; each neighbour is worth the pay on some day; one well-chosen neighbour beats hiring everyone on days 7, 9, 12. |
+| Screens | 320x568, 390x844, 768x1024, 1280x720, and 568x320 turned: field inside the screen, slots at least 48 px, nothing overlapping the HUD. No console errors. |
+| Save | `harvest-save` loads as before: `stars` and `best` stay 12 long. New progress lives in new fields. |
+
+### Rules now
+
+- **The storm is on the field, not on a clock.** Each morning it comes from one side (top, left or right; the banner
+  and a cloud bank on that side say which from the first second). After a short lead (30% of the morning) the rain
+  crosses the field line by line for the rest of it. A line the rain has reached is lost: standing wheat and lying
+  sheaves. Behind the rain the farmer walks at 0.72 speed and the load on the back loses 0.3 grain per sheaf each
+  second. The morning ends when the rain has the whole field, or at once when nothing is left in it.
+- **So the first decision is where to cut.** The cart is at the bottom. The wheat nearest the cart is the cheapest to
+  bring in and (with the storm from the top) the last to be lost. The wheat on the storm's side is the dearest and goes
+  first. Cut more or carry now is the second: three sheaves on the back (each slows the walk 5%), more lying behind
+  you for the crows and the rain.
+- **Golden wheat** (from day 3): three grain in a sheaf, slower to cut (0.45), grown on the storm's side.
+- **Showers** (from day 9): announced 6 s ahead; a band crosses and halves every sheaf left lying.
+- **Stars** are marks on grain kept; the first star opens the next day. A morning without a star pays nothing.
+- **The barn and the market.** A starred morning pays its kept grain into the barn (a replay pays only the
+  improvement over that day's best payment). The market sells, with prices rising through `kit/econ.js cost`:
+  boots (4 levels, 20 first; faster walk, up to +50% by `share`), straps (3; one more sheaf each, 30 first), weather
+  glass (3; a longer morning, up to +24%, 24 first), oilskin (60; no mud, no spoiling), ox (80; the cart comes
+  toward a loaded back). Tools also apply on Today's field.
+- **Days.** Twelve named days teach one thing each (cut, crows, the strong one, the stone, the child, wind, the fast
+  one, the nest, a shower, a pond, a far cart, all of it). After twelve the season goes on without end: `sim.dayLevel`
+  builds any day from the curve, a shape and a storm side.
+- **Neighbours** as before, with new prices: strong 18, child 6 (now also runs single sheaves to the cart between
+  crows), old woman 10, fast one 14.
+- **Settings** (kit/settings.js, recorded in every run's start): pace calm / **steady** / brisk (seconds per grain
+  x1.3 / 1 / 0.82); finger aim **above** / under (34 px lift or none); look **morning** / dusk; shake **on** / off.
+- **Language**: English and Turkish, switch on the options card.
+- **Way back**: `kit/home.js`; opened with `?from=small` the menu and end cards show "‹ Small games". A starred
+  morning is reported with outcome `won` (the reason, `rain` or `cleared`, is in the summary).
+
+### Save (`harvest-save`)
+
+Unchanged: `v, sound, stars[12], best[12], runs, daily, board`. Added: `more: {stars: {day: n}, best: {day: n}}` for
+days 13 and later, `bank`, `paid` (what each day has already paid the barn; keys `'<day>'` or `'d<date>'`), `tools`.
+An old save without `bank` gets a barn equal to the best of each starred day, and `paid` to match, so replaying old
+days does not pay twice. A finished first season is `stars` with twelve values of 1 or more.
+
+### Numbers (`node measure.mjs`, `node bots.mjs`; 6 seeds unless said)
+
+Kept grain and stars, no tools, no hires:
+
+| Day | Field | Near-first | Storm-first | Gold-first | Clumsy |
+|---|---:|---|---|---|---|
+| 1 | 30 | 21.0 (2.0★) | 26.0 (3.0★) | | 16.0 (1.0★) |
+| 3 | 71 | 42.3 (1.0★) | 60.5 (2.5★) | | |
+| 6 | 98 | 59.2 (0.3★) | 68.8 (1.0★) | | |
+| 10 | 127 | 66.0 (0★) | 84.7 (0.5★) | 87.2 (0.7★) | |
+| 16 | 153 | 70.8 | 88.2 | 90.2 | |
+| 40 | 172 | 73.2 | 95.7 | | |
+
+- With the rain switched off (`--off`, mutation `no-storm`) near-first keeps more than storm-first (day 6: 63.5
+  against 43.8). The order matters only because of the storm.
+- Idle and tap-only players (hire and never move): no star and no barn grain on days 1 to 40 and on 40 daily fields,
+  with and without every tool. A tap-only player with the fast neighbour does put about 40 grain in the cart on days
+  7 and 12; it earns no star, and it does appear on the device's daily board.
+- First cart load: about 2 s for the bot on day 1 (asserted under 20 s).
+- Season (stars by day): storm-first buying the cheapest tool it can afford `323222223312232222232232111222`
+  (reaches day 30; first tool on day 2; last on day 13); storm-first with no tools `32211111-` (sticks on day 9);
+  near-first with tools sticks on day 15; clumsy with tools sticks on day 4.
+- Tools, kept on days 5 / 12 / 30 against 61.0 / 74.7 / 89.5 with none: glass 1 65.0 / 78.7 / 96.3; boots 1 67.7 /
+  82.2 / 94.2; straps 1 65.0 / 82.3 / 97.5; oilskin 74.3 / 77.7 / 89.5; ox 75.3 / 74.8 / 88.8; boots 4 73.8 / 86.0 /
+  104.0; straps 3 79.0 / 94.2 / 110.8; everything 85.7 / 108.0 / 131.3. Oilskin and ox earn their price on
+  side-storm days and little elsewhere; that is said on their stalls only by the effect line.
+- Neighbours, kept after wages (4 seeds): day 7 alone 73, strong 83, child 81, old 85, fast 74; day 9 alone 80,
+  strong 87, child 88, old 94, fast 82; day 12 alone 70, strong 88, child 75, old 83, fast 78; day 20 alone 89, strong
+  106, child 99, old 101, fast 95. On day 3 the strong one is a loss (47 against 54): he is offered there to be met,
+  not because he pays.
+- `bots.mjs --mutate` (wages never taken): fails, 8 failures.
+
+Mornings last 45 s (day 1), 63 s (day 2), 90 s (day 3), 109 s (day 6), 129 s (day 10), 144 s (day 16) and about 150 s
+from day 30 at the steady pace, unless the field is brought in sooner.
+
+### Decisions
+
+| Decision | Taken | Other option |
+|---|---|---|
+| A morning without a star | pays nothing; the end card points to the calm pace | pay a part |
+| Stars under calm or brisk pace | saved the same as steady; the pace is in the run record | separate stars per pace |
+| Tools on Today's field | apply | bare-handed daily |
+| Daily board | still records a morning without a star | only starred mornings |
+| Lab outcome word | `won` for a starred morning, else the reason | keep `rain` / `cleared` |
+| `LEVELS` | still 12 entries, so anything that counts levels is unchanged | grow it |
+| Storm lead | 30% of the morning before the first line is lost | storm only at the end |
+
+### Tried and dropped
+
+- **Storm as a short sweep at the end of the clock** (rain starts at 77 s and crosses in 18 s): with the rain switched
+  off the bots kept the same, so the front added nothing. Replaced by rain from 30% of the morning.
+- **Scythe tool** (cuts 40 to 80% faster; second try also a wider reach): flat or worse (day 4: 46.0 against 50.3;
+  day 30: 76.3 against 85.8). Cutting is not the bottleneck, carrying is. One retune, then removed.
+- **Scarecrow tool** (crows less often): 49.3 against 49.3. Removed.
+- **Rake tool** (wider pick-up): 52.2 / 74.5 / 90.8 against 50.7 / 74.7 / 89.5. Removed.
+- **A child who only chases crows**: a net loss of about 4 grain a morning, even after crows were made to eat faster.
+  The child now also carries single sheaves.
+- **An ox that follows the farmer all the time**: flat or worse. It now moves only toward a loaded back.
+- **Thistle patches** as an obstacle: considered, not built.
+
+### What no person has played
+
+All of it. Every number above is from the two scripted players. In particular nobody has felt whether the storm side
+is understood in the first ten seconds without reading the banner, whether losing rows on day 1 reads as fair, whether
+days 6 to 9 without tools feel like a wall or a nudge to the market, or heard any of the new sounds.
 
 ## Baseline bot results (before the 2026-11-24 retune)
 

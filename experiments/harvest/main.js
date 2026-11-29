@@ -139,7 +139,7 @@ function fit() {
   const top = st + 8 + 36 + 6 + 30 + 4, bottom = vergeTop - 6;
   // the cart may stand past the field's edge: leave room for it
   const padL = Math.max(0, 1.4 - s.cart.x), padR = Math.max(0, s.cart.x + 1.2 - s.cols);
-  c = Math.max(14, Math.min(64, (Math.min(W, 560) - 16) / (s.cols + padL + padR), (bottom - top) / (s.rows + LANE + AIR * 0.6)));
+  c = Math.max(H < 440 ? 6 : 14, Math.min(64, (Math.min(W, 560) - 16) / (s.cols + padL + padR), (bottom - top) / (s.rows + LANE + AIR * 0.6)));
   ox = (W - (s.cols + padL + padR) * c) / 2 + padL * c; oy = top + AIR * 0.6 * c + Math.max(0, (bottom - top - (s.rows + LANE + AIR * 0.6) * c) / 2);
   placeSlots();
 }
@@ -248,7 +248,7 @@ function begin(lv, isDaily) {
   s = sim.create({ level: lv, seed, L, tools: save.tools }); prev = null;
   prepare(); fit();
   playing = true; paused = false; acc = 0; last = performance.now(); finger = null; keys.clear(); endAt = 0; ending = null; hireGuard = {}; gain = 0; thunderAt = 0; dashed = false;
-  banner = { t: 0, long: 3.2, title: daily ? t('daily') : t('day', { n: lv + 1 }), word: `${t('b_' + L.learn)} · ${t('from_' + s.dir)}` };
+  banner = { t: 0, long: 3.2, mid: true, title: daily ? t('daily') : t('day', { n: lv + 1 }), word: `${t('b_' + L.learn)} · ${t('from_' + s.dir)}` };
   rec.start({ ...set.snapshot(), level: daily ? 0 : lv + 1, daily: daily ? today : null, seed, cols: s.cols, rows: s.rows, dir: s.dir, tools: TOOL_IDS.map(id => save.tools[id] ?? 0).join('') });
   show('play');
   draw(1);
@@ -745,7 +745,7 @@ function drawVerge() {
 }
 function fitText(str, wide, size) { g.font = `bold ${size}px ui-rounded, 'Arial Rounded MT Bold', system-ui, sans-serif`; const w = g.measureText(str).width; return w > wide ? Math.max(11, Math.floor(size * wide / w)) : size; }
 function drawBanner() {
-  const b = banner, k = Math.min(1, b.t * 4) * Math.min(1, ((b.long ?? 2.4) - b.t) * 3), y = st + 8 + 36 + 6 + 30 + 40;
+  const b = banner, k = Math.min(1, b.t * 4) * Math.min(1, ((b.long ?? 2.4) - b.t) * 3), y = b.mid && s ? Math.max(st + 8 + 36 + 6 + 30 + 40, oy + s.rows * c * 0.5) : st + 8 + 36 + 6 + 30 + 40;
   g.save(); g.globalAlpha = Math.max(0, k); g.translate(W / 2, y); g.scale(0.8 + 0.2 * k, 0.8 + 0.2 * k);
   const bw = Math.min(W - 16, 330), big = 26, small = fitText(b.word, bw - 20, 18);
   g.fillStyle = '#3b2a1acc'; rrect(g, -bw / 2, -34, bw, 68, 20); g.fill();
