@@ -1230,3 +1230,26 @@ checked: how the progress reads on a slow phone network (it counts model files, 
 the picked number undoes it); the rank button and the picked number said nothing to a screen reader (the button is
 described by the next-step line, which now reads what is still needed after a press and is announced; numbers carry
 aria-pressed); a pick outlived a Story day (it lasts one visit to the menu).
+
+## Tester note of 2026-11-27 (t1, note #275): the wheel on phones, exploring, picking the dish
+
+The tester played a build from before the Rush rebuild (2026-11-27). They said that the action wheel is not part of mobile play, that the
+kitchen is "not explorable like I said it should be", that they want to pick the dish they make, and that they want to explore their own
+kitchen in a third-person view. No earlier note from this tester about Sky Kitchen is in the notes database, so "like I said" points at
+something the lab has no record of; it is not reconstructed here.
+
+**Reproduced on 2026-11-29, current main, WebKit at iPhone 13 size.**
+- From a Bistro save (rank 2, `MOOD_FROM`), the pink Wheel button shows when a guest orders. It stays up for about 1.6 s of game time on a calm guest and 3.2 s on a moody one, then the catch starts by itself.
+- Before the Bistro it never shows.
+- In a Rush, a tap on a guest's ticket opens it (since 2026-11-28, after the tester's build).
+- Nothing here is specific to phones. The likely causes are not yet having the Bistro rank, or the short window. Not changed in this run: the owner is reworking this game today, and the window's length is part of the order flow.
+
+### Left as a proposal (2026-11-29)
+- **Walk your own kitchen in third person.** The room already has five focus views (dining room, the line, counter, front door, kitchen) and guest models. The slice would be:
+  - a chef model the player steers with the kit's stick between those spots, with a follow camera;
+  - each spot works like a station: the counter calls a guest, the stove cooks, the shop is the pass.
+  - It changes what the game is, so it needs the owner's word before it is built.
+- **Pick the dish.** Today the guest's order picks the dish. Two forms that keep the order loop:
+  - a "chef's special" on the menu card that the player sets before a day, which guests order more often;
+  - in a Rush, choosing which guest's ticket to cook first. The ticket tap already does part of this.
+- **The Wheel window.** Keep the Wheel button up until the player starts the catch (a Catch button beside it) rather than for 1.6 s. Or show it locked, with "Bistro", before rank 2, so players know it exists.
