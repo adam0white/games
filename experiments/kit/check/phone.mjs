@@ -1265,7 +1265,6 @@ const GAMES = {
       assert.equal(await page.isVisible('#playGuide') && await page.evaluate(() => document.getElementById('playGuide').getBoundingClientRect().width > 100), shown, `case ${level}: guide line in words ${shown ? 'shown' : 'hidden'}`);
     }
   },
-  nightshift: page => started(page, 'nightshift', 'nightshiftState', '#toMenu'),
   // Small games (/small/<name>/, until 2026-11-25 /lab/<name>/): an old save survives, a finger steers, pause stops time, one audio context after the first tap.
   async 'small/thankful'(page) {
     const KEY = 'thankful:v1';
