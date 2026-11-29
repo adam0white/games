@@ -1,56 +1,59 @@
 [
  {
   "slug": "lantern",
-  "still": 10300,
-  "loop": 363236,
-  "seconds": 4,
-  "ms": 4050,
-  "fps": 20,
-  "large": 16900
+  "still": 22134,
+  "loop": 398998,
+  "seconds": 5.0,
+  "ms": 4975,
+  "fps": 8,
+  "large": 34490
  },
  {
   "slug": "ant-promotion",
-  "still": 8802,
-  "loop": 145786,
-  "seconds": 5.1,
-  "ms": 5083,
-  "fps": 10
+  "still": 13098,
+  "loop": 385290,
+  "seconds": 6.3,
+  "ms": 6323,
+  "fps": 9
  },
  {
   "slug": "kitchen",
-  "still": 15936,
-  "loop": 321950,
-  "seconds": 6.7,
-  "ms": 6683,
+  "still": 17658,
+  "loop": 375786,
+  "seconds": 5.6,
+  "ms": 5583,
   "fps": 10
  },
  {
   "slug": "cinderhill",
-  "still": 31984,
-  "loop": 228796,
-  "seconds": 5,
-  "ms": 5008
+  "still": 32188,
+  "loop": 363248,
+  "seconds": 5.9,
+  "ms": 5883,
+  "fps": 10
  },
  {
   "slug": "haul",
   "still": 20120,
   "loop": 387196,
-  "seconds": 5.1,
-  "ms": 5020
- },
- {
-  "slug": "crumbwar",
-  "still": 8170,
-  "loop": 172738,
-  "seconds": 5.1,
-  "ms": 5083,
+  "seconds": 5.0,
+  "ms": 5020,
   "fps": 10
  },
  {
+  "slug": "crumbwar",
+  "still": 11754,
+  "loop": 141772,
+  "seconds": 5.0,
+  "ms": 4987,
+  "fps": 9
+ },
+ {
   "slug": "exile",
-  "still": 8846,
-  "loop": 223534,
-  "seconds": 5.1,
-  "ms": 5019
+  "still": 14420,
+  "loop": 305214,
+  "seconds": 5.0,
+  "ms": 4983,
+  "fps": 10
  }
 ]
