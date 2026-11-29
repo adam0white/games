@@ -77,8 +77,12 @@ fi
 find "$STATE/work" -mindepth 1 -maxdepth 1 -type d -mtime +2 -exec rm -rf {} + 2>/dev/null
 RUN="$STATE/work/games-$(date +%s)"
 SOURCE="$(git -C "$HERE" rev-parse --show-toplevel)"
+# The run clone copies this checkout's objects, then fetches what is newer. Keep the pinned checkout's objects
+# current (fetch only; its working tree stays pinned), so that fetch stays small. On 2026-11-27 the pin was five
+# days behind, every run's 120 s fetch timed out, and notes waited for two and a half days.
+perl -e 'alarm 900; exec @ARGV' git -C "$SOURCE" fetch -q origin main 2>/dev/null || log "could not refresh the pinned checkout's objects"
 if ! { git clone -q --no-hardlinks "$SOURCE" "$RUN" && git -C "$RUN" remote set-url origin git@github.com:adam0white/games.git \
-  && perl -e 'alarm 120; exec @ARGV' git -C "$RUN" fetch -q origin main && git -C "$RUN" checkout -q -B main origin/main; }; then
+  && perl -e 'alarm 600; exec @ARGV' git -C "$RUN" fetch -q origin main && git -C "$RUN" checkout -q -B main origin/main; }; then
   log "could not prepare a clone; will try again"
   rm -rf "$RUN"
   exit 1
