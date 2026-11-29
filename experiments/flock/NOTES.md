@@ -269,9 +269,9 @@ Played in Chromium at 390x844 with pointer input, from a fresh save. Evening 1 c
 
 ### Checks
 
-- `node bots.mjs` exits 0; `node bots.mjs --mutate` exits 1 (BOTS_LINE).
+- `node bots.mjs` exits 0; `node bots.mjs --mutate` exits 1 (evenings won by the careful bot on at least 85% of 60 fresh seeds each; the music claims 0 failures over 192 evenings).
 - The music claims: a second loss inside a thinned stretch adds no second blow (`song?.hit()` only when the music is not already bare), on the page and in the bench. Before 2026-11-29 a loss ended the evening, so two never came close together.
-- `check.mjs` (WebKit iPhone 13, Chromium Pixel 7) and `kit/check/phone.mjs flock`: CHECK_LINE.
+- `check.mjs` (WebKit iPhone 13, Chromium Pixel 7) and `kit/check/phone.mjs flock`: pass on both (WebKit iPhone 13, Chromium Pixel 7); phone.mjs all ok, exit 0.
 - check.mjs changes: every run's start names its options; the old `?look=heather` link becomes the look setting; the lie-down lesson stands the dog up first if a drive laid it down near the gate. pages.mjs seeds `flock:set:look` and `flock:set:pace` and expects a returning player to get them back.
 - Driven by hand-written Playwright with pointer input (careful policy via the real canvas, not the sim): 390x844 English evening 2 (won 16/16, wolf eyes, fold-ready chime), 320x568 Turkish evening 2 (won 16/16 in 24.1 s), 1280x720 evenings 4 and 9 (won all home). Pause and options in Turkish at 320x568, English at 390x844, Turkish at 1280x720: nothing overflows; an option persists over a reload; the "‹ Small games" link shows with `?from=small` and not without; no page errors (a 404 for `/notes/button.js` is the local static server, not the game).
 
