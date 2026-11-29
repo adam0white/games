@@ -1,7 +1,7 @@
-import { ANTS } from '../../haul/rules.js';
-import { HAUL_VERSION, unpackFrame } from '../../haul/wire.js';
+import { ANTS } from './play/rules.js';
+import { HAUL_VERSION, unpackFrame } from './play/wire.js';
 
-export const apiBase = '/crumbwar/api/arena/haul/';
+export const apiBase = '/haul/api/arena/';
 
 export function recordingFields(kind) {
   switch (kind) {

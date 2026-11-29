@@ -1,7 +1,5 @@
 {
-  // Crumbwar: a many-player ant game. A separate Worker so games-static keeps no server bindings. Its routes
-  // are more specific than the games-static custom domain, so they run first on /crumbwar. Removing this
-  // Worker removes the game and leaves everything else as it was.
+  // Haul and Crumbwar share one Worker and retain their existing rooms and ladder.
   "name": "games-crumbwar",
   "account_id": "a20259cba74e506296745f9c67c1f3bc",
   "main": "./src/index.mjs",
@@ -10,10 +8,22 @@
   "preview_urls": false,
   "routes": [
     { "pattern": "play.adamwhite.work/crumbwar", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/crumbwar/*", "zone_name": "adamwhite.work" }
+    { "pattern": "play.adamwhite.work/crumbwar/*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/haul", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/haul/*", "zone_name": "adamwhite.work" }
   ],
-  // The page and the shared modules are static. Only the socket and the status endpoint run code.
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/crumbwar", "/crumbwar/play", "/crumbwar/api/*"], "not_found_handling": "none" },
+  // The pages and modules are static. The Worker handles APIs, sockets and legacy links.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/crumbwar", "/crumbwar/play", "/crumbwar/api/*",
+      "/crumbwar/haul", "/crumbwar/haul/*",
+      "/crumbwar/duels/haul", "/crumbwar/duels/haul/*", "/crumbwar/duels/ratings.js",
+      "/haul", "/haul/socket", "/haul/api/*"
+    ],
+    "not_found_handling": "none"
+  },
   "durable_objects": { "bindings": [
     { "name": "ROOM", "class_name": "Room" }, { "name": "DIRECTORY", "class_name": "Directory" },
     { "name": "ARENA", "class_name": "Arena" }, { "name": "ARENA_MATCH", "class_name": "ArenaMatch" }

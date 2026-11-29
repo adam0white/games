@@ -7,15 +7,15 @@
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
     <meta name="theme-color" content="#2c3025" />
-    <title>Crumbwar · Haul</title>
+    <title>Haul</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./haul.css" />
   </head>
   <body>
     <main class="game">
       <header>
-        <a id="back" href="/crumbwar/">‹ Crumbwar</a
-        ><span class="brand">CRUMBWAR <b> / HAUL</b></span
+        <a id="back" href="/haul/">‹ Lobby</a
+        ><span class="brand"><b>HAUL</b></span
         ><button id="language" class="text-button" type="button">TR</button>
       </header>
       <section class="scoreboard" aria-label="Score">
@@ -94,7 +94,7 @@
             <p id="rematch-status"></p>
           </div>
         </div>
-        <div id="welcome">
+        <div id="welcome" hidden>
           <div class="card">
             <h2 id="welcome-title">One cracker. Twenty ants.</h2>
             <p id="welcome-copy">Each banked grain is 1 point. Slide ants from sugar to the rope. Bring the cracker home for 240 points. Most points at the horn wins.</p>
@@ -107,9 +107,6 @@
             <div id="preferences" hidden>
               <div id="settings"></div>
               <div id="record-option"></div>
-              <nav id="modes">
-                <a href="/crumbwar/">Classic</a><a href="/crumbwar/feast/">Feast</a><a href="/crumbwar/rush/">Rush</a>
-              </nav>
             </div>
           </div>
         </div>

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mockRoom } from './helpers/room.mjs';
-import { HAUL_VERSION, unpackFrame } from '../public/crumbwar/haul/wire.js';
-import { SUGAR_BATCH, SPENDS } from '../public/crumbwar/haul/rules.js';
-import { HZ, ROUND_TICKS, createHaul, stepHaul, botOrders } from '../public/crumbwar/haul/sim.js';
-import { practiceOrders } from '../public/crumbwar/haul/practice.js';
+import { HAUL_VERSION, unpackFrame } from '../public/haul/play/wire.js';
+import { SUGAR_BATCH, SPENDS } from '../public/haul/play/rules.js';
+import { HZ, ROUND_TICKS, createHaul, stepHaul, botOrders } from '../public/haul/play/sim.js';
+import { practiceOrders } from '../public/haul/play/practice.js';
 
 function table(t) {
   const host = mockRoom(t);

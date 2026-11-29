@@ -10,7 +10,7 @@ import { think, balance, pickColony } from './bots.mjs';
 import * as net from './net.mjs';
 import { lagCloseCode, STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
 import { HaulRoom } from './haul-room.mjs';
-import { HAUL_VERSION, isHaulMode } from '../public/crumbwar/haul/wire.js';
+import { HAUL_VERSION, isHaulMode } from '../public/haul/play/wire.js';
 import { ROOM_COUNTS, delta } from './metrics.mjs';
 
 const TICK_MS = 1000 / C.TICK_HZ;

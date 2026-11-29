@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { unpackFrame } from '../public/crumbwar/haul/wire.js';
-import { createHaul, stepHaul, setPull, ROUND_TICKS } from '../public/crumbwar/haul/sim.js';
-import { practiceOrders } from '../public/crumbwar/haul/practice.js';
+import { unpackFrame } from '../public/haul/play/wire.js';
+import { createHaul, stepHaul, setPull, ROUND_TICKS } from '../public/haul/play/sim.js';
+import { practiceOrders } from '../public/haul/play/practice.js';
 import { POOL } from '../src/arena-config.mjs';
-import { FINAL_HARVEST_SPEED } from '../public/crumbwar/haul/rules.js';
+import { FINAL_HARVEST_SPEED } from '../public/haul/play/rules.js';
 
 const mockBase = 'export class DurableObject { constructor(ctx,env) { this.ctx=ctx; this.env=env; } }';
 const hook = registerHooks({ resolve(spec, context, next) {

@@ -1,9 +1,9 @@
 // A two-seat game in the existing Room Durable Object. Both seats use the same order interface.
 // A ghost reserves its seat for 12 seconds. Its rival can keep playing against a bot during the gap.
-import { createHaul, stepHaul, botOrders, setPull, spend, HZ } from '../public/crumbwar/haul/sim.js';
-import { ANTS, FRAME_EVERY, FINAL_HARVEST_SPEED, loserStart } from '../public/crumbwar/haul/rules.js';
-import { HAUL_VERSION, PRACTICE_MODE, packFrame } from '../public/crumbwar/haul/wire.js';
-import { practiceOrders } from '../public/crumbwar/haul/practice.js';
+import { createHaul, stepHaul, botOrders, setPull, spend, HZ } from '../public/haul/play/sim.js';
+import { ANTS, FRAME_EVERY, FINAL_HARVEST_SPEED, loserStart } from '../public/haul/play/rules.js';
+import { HAUL_VERSION, PRACTICE_MODE, packFrame } from '../public/haul/play/wire.js';
+import { practiceOrders } from '../public/haul/play/practice.js';
 import { STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
 import { ROOM_COUNTS, delta } from './metrics.mjs';
 

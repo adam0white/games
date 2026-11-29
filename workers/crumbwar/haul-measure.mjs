@@ -1,8 +1,8 @@
 // node measure.mjs haul [1,7,42] [--check] [--off] [--trace]
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
-import { ANTS, HZ, SPENDS, botOrders, createHaul, loserStart, setPull, spend, stepHaul } from './public/crumbwar/haul/sim.js';
-import { practiceOrders } from './public/crumbwar/haul/practice.js';
+import { ANTS, HZ, SPENDS, botOrders, createHaul, loserStart, setPull, spend, stepHaul } from './public/haul/play/sim.js';
+import { practiceOrders } from './public/haul/play/practice.js';
 
 const referenceSeeds = [1, 7, 42, 73, 101, 211, 2, 3, 4, 5, 6, 8];
 const layouts = ['short-haul', 'short-sugar'];

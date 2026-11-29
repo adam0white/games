@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import { HAUL_VERSION } from '../public/crumbwar/haul/wire.js';
+import { HAUL_VERSION } from '../public/haul/play/wire.js';
 import { PROTO } from '../public/crumbwar/shared/config.js';
 
 // Exercise both RPC callers and the directory. Only Workers platform objects are replaced.

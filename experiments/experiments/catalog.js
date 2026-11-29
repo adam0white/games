@@ -12,7 +12,8 @@ export const MAIN = [
   ['/kitchen/', 'Sky Kitchen', 'Catch falling ingredients, cook them, serve guests and grow a food cart into a restaurant.'],
   ['/cinderhill/', 'Cinderhill', 'Ant colony strategy: dig a nest, raise castes, hold trails and outlast a rival colony. Missions, a tree to grow, rooms with a friend.'],
   ['/exile/', 'Exile', 'A banished heir founds his own kingdom in a forest camp. Third person, made in Unity, best on a computer.'],
-  ['/crumbwar/', 'Crumbwar', 'Ant colonies against other players online. Classic, Feast and Rush.'],
+  ['/haul/', 'Haul', 'Split twenty ants between hauling a cracker and banking sugar to outscore your rival.'],
+  ['/crumbwar/', 'Crumbwar', 'Join a room of ant colonies in Classic, Feast or Rush.'],
 ];
 
 // Stand-alone experiments, each waiting for a play and a decision: fold into a bigger game, move to small games, or drop.

@@ -2,6 +2,11 @@ import { HAUL_VERSION } from "./wire.js";
 import { connectHaul } from "./transport.js";
 import { pullForce } from "./decision.js";
 import { ANTS, SPENDS, HZ, CRACKER_VALUE, sugarValue, canSpend } from "./rules.js";
+import { takePlayNotice } from "./entry.js";
+const params = new URLSearchParams(location.search);
+const isPlayPage = location.pathname === "/haul/play/";
+const queuedPractice = isPlayPage && params.has("queued");
+const entryMode = queuedPractice ? "practice" : params.get("mode");
 const $ = (id) => document.getElementById(id);
 const text = {
   en: {
@@ -42,7 +47,7 @@ const text = {
     win: "You win.",
     lose: "Rival wins.",
     draw: "A tie.",
-    rematch: "Rematch",
+    rematch: "Rematch", practiceAgain: "Practice again", retryPractice: "Retry practice", retry: "Retry",
     again: "Waiting for rival…",
     bot: "BOT",
     human: "RIVAL",
@@ -102,7 +107,7 @@ const text = {
     win: "Kazandın.",
     lose: "Rakip kazandı.",
     draw: "Berabere.",
-    rematch: "Rövanş",
+    rematch: "Rövanş", practiceAgain: "Tekrar alıştırma yap", retryPractice: "Alıştırmayı yeniden başlat", retry: "Tekrar dene",
     again: "Rakip bekleniyor…",
     bot: "BOT",
     human: "RAKİP",
@@ -168,12 +173,18 @@ let previousPull = 0, pulseStart = -Infinity, grooveFade = -Infinity;
 let previewAntIndex = null;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const t = () => text[lang];
+function lobbyUrl() {
+  const url = new URL(location.href);
+  url.pathname = "/haul/";
+  url.searchParams.delete("mode");
+  url.searchParams.delete("queued");
+  url.searchParams.set("lang", lang);
+  return url;
+}
 function translate() {
   const w = t();
   document.documentElement.lang = lang;
-  document.title = lang === "tr" ? "Crumbwar · Çekiş" : "Crumbwar · Haul";
-  document.querySelector(".brand b").textContent =
-    lang === "tr" ? " / ÇEKİŞ" : " / HAUL";
+  document.title = "Haul";
   document
     .querySelector(".scoreboard")
     .setAttribute("aria-label", lang === "tr" ? "Skor" : "Score");
@@ -183,17 +194,15 @@ function translate() {
       ? "İki karınca kolonisi ve bir krakerin olduğu piknik masası"
       : "Picnic table with two ant colonies and a cracker",
   );
-  const modes = $("modes").querySelectorAll("a");
-  const modeNames =
-    lang === "tr"
-      ? ["Klasik", "Ziyafet", "Hücum"]
-      : ["Classic", "Feast", "Rush"];
-  modes.forEach((a, i) => {
-    a.textContent = modeNames[i];
-  });
   const privacy = $("lab").querySelector(".lab-notice a");
   if (privacy) privacy.textContent = lang === "tr" ? "Gizlilik" : "Privacy";
-  $("back").textContent = "‹ Crumbwar";
+  const back = $("back");
+  if (!back.dataset.ranked) {
+    back.textContent = lang === "tr" ? "‹ Lobi" : "‹ Lobby";
+    back.href = lobbyUrl().href;
+    back.hidden = queuedPractice;
+  }
+  $("language").hidden = queuedPractice;
   settingsDraw?.();
   $("language").textContent = lang === "en" ? "TR" : "EN";
   $("language").setAttribute(
@@ -204,9 +213,10 @@ function translate() {
   $("rival-label").textContent = humans[1 - seat] ? w.human : w.bot;
   $("gear").setAttribute("aria-label", w.settingsLabel);
   $("gear").title = w.settingsLabel;
-  $("practice").textContent = w.practice;
+  $("practice").textContent = status === "lost" ? w.retryPractice : w.practice;
+  $("play").hidden = entryMode === "practice" && status !== "updated";
   $("change-rival").textContent = w.changeRival;
-  $("practice").hidden = status === "updated";
+  $("practice").hidden = entryMode === "rival" || status === "updated";
   $("welcome-title").textContent = w.title;
   $("welcome-copy").textContent = w.copy;
   $("play").innerHTML =
@@ -214,11 +224,11 @@ function translate() {
       ? w.loading
       : status === "updated"
         ? w.update
-        : w.play) + " <span>→</span>";
+        : status === "lost" ? w.retry : w.play) + " <span>→</span>";
   $("tile-own").textContent = w.your;
   $("tile-rival").textContent = w.rival;
   $("end-kicker").textContent = w.end;
-  $("rematch").innerHTML = w.rematch + " <span>→</span>";
+  $("rematch").innerHTML = (queuedPractice ? w.practiceAgain : w.rematch) + " <span>→</span>";
   const notice = $("lab").querySelector(".lab-notice span");
   if (notice) notice.textContent = w.notice;
   const toggle = $("record-option").querySelector("label span");
@@ -235,20 +245,9 @@ $("language").onclick = () => {
     u.searchParams.set("lang", lang);
     history.replaceState(null, "", u);
   }
-  setLinks();
   translate();
+  window.dispatchEvent(new CustomEvent("haul-language", { detail: lang }));
 };
-function setLinks() {
-  for (const a of document.querySelectorAll('a[href^="/crumbwar/"]')) {
-    const u = new URL(a.href);
-    for (const [k, v] of new URL(location.href).searchParams)
-      u.searchParams.set(k, v);
-    if (new URL(location.href).searchParams.has("lang"))
-      u.searchParams.set("lang", lang);
-    a.href = u.pathname + u.search;
-  }
-}
-setLinks();
 // Keep an unavailable recorder from blocking play. Both imports normally finish before Play.
 let resolveReady;
 export const haulReady = new Promise(resolve => { resolveReady = resolve; });
@@ -260,7 +259,8 @@ function enablePlay() {
 }
 // The optional site kit can be slow or absent. A player can still start an unrecorded round.
 const fallback = setTimeout(enablePlay, 1200);
-Promise.allSettled([import("/kit/lab.js"), import("/kit/settings.js")]).then(
+const loadSettings = Promise.all([import("/kit/settings.js"), import("./options.js")]);
+Promise.allSettled([import("/kit/lab.js"), loadSettings]).then(
   ([labModule, settingsModule]) => {
     if (labModule.status === "fulfilled") {
       record = labModule.value.lab("crumbwar", { lang: () => lang });
@@ -272,19 +272,15 @@ Promise.allSettled([import("/kit/lab.js"), import("/kit/settings.js")]).then(
       }
     }
     if (settingsModule.status === "fulfilled") {
-      setting = settingsModule.value.settings(
-        "crumbwar-haul",
-        {
-          grooves: { values: ["on", "off"], def: "on" },
-          cloth: { values: ["off", "on"], def: "off" },
-        },
-        { rec: { event(type, data) {
+      const [{ settings }, { haulSettings }] = settingsModule.value;
+      setting = haulSettings(settings, {
+        event(type, data) {
           // The welcome panel only saves locally. An admitted player's result
           // toggle is an explicit, post-notice, between-runs settings change.
           if (armed && admittedFrame && state?.result && !document.hidden && record?.on)
             record.event(type, data);
-        } } },
-      );
+        },
+      });
       showGrooves = setting.get("grooves") === "on";
       settingsDraw = setting.panel($("settings"), {
         label: id => t()[id],
@@ -496,6 +492,7 @@ function onStatus(s) {
   update();
 }
 export function start(mode, duel) {
+  if (queuedPractice && mode !== "practice" && status !== "updated") return;
   if (!kitReady) return;
   if (status === "updated") {
     location.reload();
@@ -542,10 +539,11 @@ $("gear").onclick = () => {
 };
 $("play").onclick = () => start("rival");
 $("practice").onclick = () => start("practice");
-// Duels embeds this page as practice while a player waits in the ranked queue.
-if (new URLSearchParams(location.search).has("queued")) {
-  document.documentElement.classList.add("queued");
-  haulReady.then(() => { if (!state) start("practice"); });
+if (isPlayPage && (entryMode === "practice" || entryMode === "rival")) {
+  const noticeSeen = takePlayNotice(entryMode);
+  haulReady.then(() => start(entryMode, { noticeSeen }));
+} else if (isPlayPage) {
+  location.replace(lobbyUrl().href);
 }
 // A thumb can generate many input events per frame. Keep its latest whole-ant
 // target, send at most four times a second, and include the final released value.
@@ -603,11 +601,11 @@ for (const effect of ["rush", "grip"]) {
 function updateRematch() {
   $("rematch").disabled = !admittedFrame || !state?.result || status !== "connected"
     || pendingRematch || performance.now() < rematchAfter;
-  $("change-rival").hidden = state?.mode !== "practice";
-  $("change-rival").disabled = $("rematch").disabled;
+  $("change-rival").hidden = queuedPractice || state?.mode !== "practice";
+  $("change-rival").disabled = $("change-rival").hidden || $("rematch").disabled;
   const cloth = $("cloth-vote");
-  cloth.hidden = !setting;
-  cloth.disabled = !setting || $("rematch").disabled;
+  cloth.hidden = queuedPractice || !setting;
+  cloth.disabled = cloth.hidden || $("rematch").disabled;
   if (setting && state?.result) {
     cloth.textContent = `${t().cloth} · ${t()[resultCloth]}`;
     cloth.setAttribute("aria-pressed", String(resultCloth === "on"));
@@ -617,14 +615,7 @@ $("change-rival").onclick = () => {
   updateRematch();
   if ($("change-rival").disabled || state?.mode !== "practice") return;
   connection.close();
-  connection = null;
-  armed = admittedFrame = pendingRematch = false;
-  if (captureAttached) mountNotice(false);
-  state = null;
-  status = "ready";
-  $("end").hidden = true;
-  $("welcome").hidden = false;
-  translate();
+  location.assign(lobbyUrl().href);
 };
 $("cloth-vote").onclick = () => {
   updateRematch();
@@ -634,7 +625,7 @@ $("cloth-vote").onclick = () => {
 };
 $("rematch").onclick = () => {
   updateRematch();
-  if (!$("rematch").disabled && connection?.again?.(resultCloth === "on")) pendingRematch = true;
+  if (!$("rematch").disabled && connection?.again?.(!queuedPractice && resultCloth === "on")) pendingRematch = true;
   updateRematch();
 };
 addEventListener("pagehide", () => endRecord("left"));

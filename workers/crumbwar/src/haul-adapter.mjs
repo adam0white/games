@@ -1,8 +1,8 @@
 // Arena drives the same 20 Hz simulation, purchases and four novice orders as casual Haul.
-import { createHaul, setPull, spend, stepHaul } from '../public/crumbwar/haul/sim.js';
-import { HZ, FRAME_EVERY, FINAL_HARVEST_SPEED } from '../public/crumbwar/haul/rules.js';
-import { packFrame } from '../public/crumbwar/haul/wire.js';
-import { practiceInput } from '../public/crumbwar/haul/practice.js';
+import { createHaul, setPull, spend, stepHaul } from '../public/haul/play/sim.js';
+import { HZ, FRAME_EVERY, FINAL_HARVEST_SPEED } from '../public/haul/play/rules.js';
+import { packFrame } from '../public/haul/play/wire.js';
+import { practiceInput } from '../public/haul/play/practice.js';
 import { POOL } from './arena-config.mjs';
 
 export const haulAdapter = {

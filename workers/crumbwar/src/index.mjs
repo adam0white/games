@@ -4,10 +4,10 @@ export { Room } from './room.mjs';
 export { Directory } from './directory.mjs';
 export { Arena } from './arena-ladder.mjs';
 export { ArenaMatch } from './arena-match.mjs';
-import { ARENA_API } from './arena-config.mjs';
+import { ARENA_API, LEGACY_ARENA_API } from './arena-config.mjs';
 import { arenaFetch } from './arena-http.mjs';
 import { getMode } from '../public/crumbwar/shared/modes.js';
-import { HAUL_VERSION, PRACTICE_MODE, isHaulMode } from '../public/crumbwar/haul/wire.js';
+import { HAUL_VERSION, PRACTICE_MODE, isHaulMode } from '../public/haul/play/wire.js';
 import { PROTO } from '../public/crumbwar/shared/config.js';
 import { pageVerdict, UPDATE_CODE, STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
 import { summarize, HOUR, KEEP_HOURS, hourOf } from './metrics.mjs';
@@ -57,15 +57,49 @@ function closeWith(code, why) {
   return new Response(null, { status: 101, webSocket: pair[0] });
 }
 
+function moved(url, pathname, headers) {
+  url.pathname = pathname;
+  return new Response(null, { status: 301, headers: { Location: url.href, ...headers } });
+}
+
+// A pre-move ranked tab fetches the old game page as HTML to mount its match.
+// Navigating to that same address opens the unified lobby. A fragment that did
+// not reach the Worker is inherited by the browser when following the redirect.
+function oldHaulPage(request, url) {
+  const path = url.pathname;
+  if (/^\/crumbwar\/haul(?:\/(?:index\.html)?)?$/.test(path)) {
+    const dest = request.headers.get('Sec-Fetch-Dest');
+    const shell = dest === 'empty' || (dest === 'iframe' && url.searchParams.has('queued'));
+    return moved(url, shell ? '/haul/play/' : '/haul/', { Vary: 'Sec-Fetch-Dest', 'Cache-Control': 'private, no-store' });
+  }
+  if (/^\/crumbwar\/duels\/haul(?:\/(?:index\.html)?)?$/.test(path)) return moved(url, '/haul/');
+  if (path === '/crumbwar/duels/haul/lobby.js' || path === '/crumbwar/haul/haul.js') {
+    url.searchParams.set('entry', path.endsWith('/lobby.js') ? 'lobby' : 'play');
+    return moved(url, '/haul/legacy-entry.js');
+  }
+  if (path === '/crumbwar/duels/ratings.js') return moved(url, '/haul/ratings.js');
+  if (path === '/crumbwar/duels/haul/transport.js') return moved(url, '/haul/ranked-transport.js');
+  if (path.startsWith('/crumbwar/duels/haul/')) return moved(url, path.replace('/crumbwar/duels/haul/', '/haul/'));
+  if (path.startsWith('/crumbwar/haul/')) return moved(url, path.replace('/crumbwar/haul/', '/haul/play/'));
+  return null;
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), q = url.searchParams, trusted = same(q.get('lt'), env.LOADTEST_KEY);
-    if (url.pathname.startsWith(ARENA_API)) return arenaFetch(request, env);
-    const mode = q.has('mode') ? q.get('mode') : 'classic';
+    const path = url.pathname;
+    if (path === '/haul' || path === '/crumbwar') return moved(url, path + '/');
+    if (path.startsWith(ARENA_API) || path.startsWith(LEGACY_ARENA_API)) return arenaFetch(request, env);
+    if (path.startsWith('/crumbwar/')) {
+      const redirect = oldHaulPage(request, url);
+      if (redirect) return redirect;
+    }
+    const standalone = path.startsWith('/haul/');
+    const base = standalone ? '/haul' : '/crumbwar';
+    const mode = q.get('mode') ?? (standalone ? 'haul' : 'classic');
     const haul = isHaulMode(mode), version = haul ? HAUL_VERSION : PROTO;
-    if (!haul && (!getMode(mode) || getMode(mode).enabled === false)) return new Response('unknown mode', { status: 400 });
-    if (url.pathname === '/crumbwar') return Response.redirect(url.origin + '/crumbwar/' + url.search, 301);
-    if (url.pathname === '/crumbwar/api/status') {
+    if (!haul && (standalone || !getMode(mode) || getMode(mode).enabled === false)) return new Response('unknown mode', { status: 400 });
+    if (path === base + '/api/status') {
       if (!trusted) return new Response('not found', { status: 404 });
       const region = q.get('region') || 'enam';
       const body = q.get('room') ? await env.ROOM.getByName(roomName(mode, q.get('room'))).stats() : await env.DIRECTORY.getByName(directoryName(mode, region)).list();
@@ -73,19 +107,19 @@ export default {
     }
     // The watch job reads this. It needs no key: an alert names a room, a head count and a tick rate, nothing about a
     // player, and only the last six hours are shown. Alerts from load test rooms are shown to the load test key only.
-    if (url.pathname === '/crumbwar/api/health') {
+    if (path === base + '/api/health') {
       const alerts = await env.DIRECTORY.getByName('alerts').alerts(Date.now() - 6 * 3600_000, trusted);
       return Response.json({ now: Date.now(), alerts }, { headers: { 'Cache-Control': trusted ? 'no-store' : 'public, max-age=60' } });
     }
     // Hourly totals for the last 14 days (or ?hours=N), per region, from each regional directory. Numbers only.
     // `lt` holds load test rooms and is left out of the totals. Same key check as the status call.
-    if (url.pathname === '/crumbwar/api/metrics') {
+    if (path === base + '/api/metrics') {
       if (!trusted) return new Response('not found', { status: 404 });
       const hours = Math.min(KEEP_HOURS, Math.max(1, Number(q.get('hours')) || KEEP_HOURS)), since = hourOf(Date.now()) - (hours - 1) * HOUR, byRegion = {};
       await Promise.all([...REGIONS, 'lt'].map(async r => { byRegion[r] = await env.DIRECTORY.getByName(directoryName(mode, r)).metrics(since).catch(() => []); }));
       return Response.json({ now: Date.now(), hours, mode, protocol: version, ...summarize(byRegion) }, { headers: { 'Cache-Control': 'no-store' } });
     }
-    if (url.pathname !== '/crumbwar/play') return new Response('not found', { status: 404 });
+    if (path !== (standalone ? '/haul/socket' : '/crumbwar/play')) return new Response('not found', { status: 404 });
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected a WebSocket', { status: 426 });
     // A browser on another site sends that site's Origin. Refuse it, so nobody can embed the game's sockets.
     const where = request.cf?.continent || '';
