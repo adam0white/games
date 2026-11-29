@@ -81,8 +81,8 @@ Each has `of` in `catalog.js`, a count read from its own code in `COUNTS` (`scri
 | Follow Me | 40: `LAST_STAGE`, `ducklings/levels.js` (index 0 is no stage) | `ducklings-save` `stars` 1..40 above 0 (`opened` is only open) | all 40 |
 | Alibi | 36: `CASES.length`, `alibi/sim.js` | `alibi-save` `stars` 1..36 (a lost case keeps `retries`, no stars) | all 36 |
 | Borrowed Time | 12: `CASES`, `borrowed/cases.js` | `borrowed-save` `book.stars` 1..12 above 0 (0 is tried, unsolved) | all 12 |
-| Grapevine | 60: `LEVELS.length`, `grapevine/levels.js` | `grapevine-save`: the larger of `best` keys and `opened` - 1 | `opened: 61` |
-| Thumb Duel | 8: `RANKS`, `duel/ladder.js` (ranks 0..7; the crowns after the final never end) | `duel-ladder` `ranks[r].won`: the highest rank won, + 1 (a first-version player starts at rank 3 by `topFromOld`, so ranks under the highest won count) | rank 7 (the final) won |
+| Grapevine | 60: `LEVELS.length`, `grapevine/levels.js` | `grapevine-save` `best` keys 1..60 (`opened` is not read: a `?level=` link can win a later level and raise it) | all 60 in `best` |
+| Thumb Duel | 8: `RANKS`, `duel/ladder.js` (ranks 0..7; the crowns after the final never end) | `duel-ladder` ranks with `ranks[r].won` above 0 (a first-version player starts at rank 3 by `topFromOld` and never plays the ranks under it) | rank 7 (the final) won counts as all 8 |
 | Harvest Morning | 12: `LEVELS.length`, `harvest/sim.js` | `harvest-save` `stars` (an array of 12) above 0; days after 12 (`harvest-barn`) are endless | all 12 |
 | Night Flock | 20: `LIMIT_LEVEL`, `flock/sim.js` | `night-flock-2:stars` `{ n: bit mask }`, a key per evening won (0 is a win with no star), or `night-flock-2:save` `unlocked` - 1 | a key for 20 (`unlocked` stops at 20) |
 | Night Vine | 15: `BEDS`, `vine/sim.js` | `night-vine:garden` `stars` at 2 or 3 (one star reaches the window but does not open the next bed), or `unlocked` - 1 there or in the first version's `night-vine:save` | 2 or more stars on bed 15 |

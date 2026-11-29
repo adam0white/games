@@ -65,12 +65,13 @@ const P = {
   ducklings() { return levels('ducklings', won(J('ducklings-save')?.stars, OF.ducklings)); }, // stages 1..40; 0 is no stage
   alibi() { return levels('alibi', won(J('alibi-save')?.stars, OF.alibi)); },
   borrowed() { return levels('borrowed', won(J('borrowed-save')?.book?.stars, OF.borrowed)); }, // the case book; 0 stars is unsolved
-  // opened is the next level to play, and of + 1 once the last is won
-  grapevine() { const s = J('grapevine-save') || {}; return levels('grapevine', Math.max(won(s.best, OF.grapevine), num(s.opened, OF.grapevine + 1) - 1)); },
+  // best stars per level won (there since the first version); opened is not read: a ?level= link can win a later level
+  // and raise it past levels never played
+  grapevine() { return levels('grapevine', won(J('grapevine-save')?.best, OF.grapevine)); },
   harvest() { return levels('harvest', count(J('harvest-save')?.stars)); }, // fields 1..12 as an array; later fields are endless
-  // The ladder's ranks 0..7 in their own key; a rank counts once a match against it was won. A first-version player can
-  // start above rank 0 (ladder.js topFromOld), so the highest rank won counts the ranks under it too.
-  duel() { const r = J('duel-ladder')?.ranks || {}; let top = 0; for (let n = 0; n < OF.duel; n++) if (Number(r[n]?.won) > 0) top = n + 1; return levels('duel', top); },
+  // The ladder's ranks 0..7 in their own key; a rank counts once a match against it was won. A first-version player
+  // starts above rank 0 (ladder.js topFromOld) and never plays the ranks under it; winning the final (rank 7) finishes.
+  duel() { const of = OF.duel, r = J('duel-ladder')?.ranks || {}, ok = o => Number(o?.won) > 0; return levels('duel', ok(r[of - 1]) ? of : won(r, of, ok, 0)); },
   // unlocked stops at 20, so the last evening shows only in the stars key: { <n>: bit mask }, written on a win (0 is a win
   // with no star)
   flock() { const of = OF.flock, st = J('night-flock-2:stars') || {}, ok = v => Number.isInteger(v); return levels('flock', ok(st[of]) ? of : Math.max(won(st, of, ok), num(J('night-flock-2:save')?.unlocked, of) - 1)); },

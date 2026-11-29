@@ -103,10 +103,16 @@ test('partial saves count what was done, in the formats players have', () => {
   assert.equal(progress('borrowed').score, 1, 'Borrowed Time: case 2 tried, not solved');
   seed({ 'grapevine-save': { v: 1, opened: 8, best: { 1: 3, 2: 2, 3: 3, 4: 1, 5: 1, 6: 2, 7: 1 } } });
   assert.equal(progress('grapevine').score, 7, 'Grapevine: level 8 open, seven won');
+  seed({ 'grapevine-save': { v: 1, opened: 61, best: { 1: 2, 60: 1 } } });
+  assert.equal(progress('grapevine').score, 2, 'Grapevine: a ?level=60 link won opens 61 but plays only that level');
   seed({ 'duel-ladder': { top: 3, crowns: 0, ranks: { 0: { won: 2, run: 0, best: 1 }, 1: { won: 1, run: 1, best: 1 }, 2: { won: 1, run: 1, best: 1 }, 3: { won: 0, run: 0, best: 0 } } } });
   assert.equal(progress('duel').score, 3, 'Thumb Duel: three ranks beaten, the fourth lost to');
   seed({ 'duel-ladder': { top: 3, crowns: 0, ranks: {} }, 'duel-save': { v: 1, solo: { hard: { won: 1, run: 1, best: 1 } } } });
   assert.equal(progress('duel').score, 0, 'Thumb Duel: a first-version player starts at rank 3 but has won no rank');
+  seed({ 'duel-ladder': { top: 4, crowns: 0, ranks: { 3: { won: 1, run: 1, best: 1 } } } });
+  assert.equal(progress('duel').score, 1, 'Thumb Duel: a first-version player who won rank 3 has won one rank');
+  seed({ 'duel-ladder': { top: 8, crowns: 1, ranks: Object.fromEntries([3, 4, 5, 6, 7].map(n => [n, { won: 1, run: 1, best: 1 }])) } });
+  assert.deepEqual(progress('duel'), { score: 8, of: 8, finished: true }, 'Thumb Duel: the final won finishes the ladder');
   seed({ 'harvest-save': { v: 1, stars: [3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0] } });
   assert.equal(progress('harvest').score, 3, 'Harvest Morning: three fields');
   seed({ 'night-flock-2:save': { v: 1, unlocked: 4 }, 'night-flock-2:stars': { 1: 7, 2: 0, 3: 1 } });
