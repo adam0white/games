@@ -17,16 +17,24 @@ export function linkClaims({ claim, quick = false, late = false }) {
   const skew = late ? -1 : 0;
   if (late) console.log('MUTATION (late): one phone files the friend\'s inputs at the wrong tick\n');
 
-  // 8a. With the friend mode not chosen, the rules are exactly main's. The hash is of every tick of 400 bot matches
-  // (seeds 1-40, the full deck and each duel alone, medium v hard), taken on main (295d12a3) before this change.
+  // 8a. With the friend mode not chosen, the rules are exactly as recorded. The hash is of every tick of bot matches
+  // (seeds 1-40, the full deck and each duel alone, medium v hard). Baselines: main 295d12a3 gave 3675900658 over
+  // 1364242 ticks; the 2026-11-29 change (three new duels, a bigger hockey puck, five launch shots, the decider flag)
+  // gives 3277862346 over 1771824. The seven duels that change did not touch (tug, draw, sumo, catch, memory, balance,
+  // swipe) still step exactly as on main 1281167c: 1264999271 over 941108 ticks, alone.
   {
-    let h = 0x811c9dc5, ticks = 0;
+    const SAME = ['tug', 'draw', 'sumo', 'catch', 'memory', 'balance', 'swipe'];
+    let h = 0x811c9dc5, ticks = 0, h7 = 0x811c9dc5, t7 = 0;
     for (let seed = 1; seed <= 40; seed++) for (const only of [null, ...KINDS]) {
-      const s = createMatch({ seed, only }), a = makeBot('medium', seed), b = makeBot('hard', seed + 7);
-      while (!s.over && s.t < 400) { step(s, [a.act(s, 0), b.act(s, 1)]); s.events.length = 0; ticks++; if (s.d) h = fnv(h, JSON.stringify([s.d, s.score])); }
-      h = fnv(h, JSON.stringify(s.duels));
+      const s = createMatch({ seed, only }), a = makeBot('medium', seed), b = makeBot('hard', seed + 7), old = SAME.includes(only);
+      while (!s.over && s.t < 400) {
+        step(s, [a.act(s, 0), b.act(s, 1)]); s.events.length = 0; ticks++; if (old) t7++;
+        if (s.d) { const j = JSON.stringify([s.d, s.score]); h = fnv(h, j); if (old) h7 = fnv(h7, j); }
+      }
+      const j = JSON.stringify(s.duels); h = fnv(h, j); if (old) h7 = fnv(h7, j);
     }
-    claim(h === 3675900658 && ticks === 1364242, `parity: one-phone and bot play step exactly as on main (hash ${h} over ${ticks} ticks; main 3675900658 over 1364242)`);
+    claim(h === 3277862346 && ticks === 1771824, `parity: one-phone and bot play step exactly as recorded (hash ${h} over ${ticks} ticks; recorded 3277862346 over 1771824)`);
+    claim(h7 === 1264999271 && t7 === 941108, `parity: the seven unchanged duels step exactly as on main (hash ${h7} over ${t7} ticks; main 1264999271 over 941108)`);
   }
 
   // 8b. The wire: a tick's input survives the codec, and decoding is a fixed point (what both phones apply is the same).

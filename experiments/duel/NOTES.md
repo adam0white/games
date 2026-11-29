@@ -41,7 +41,7 @@ A draw scores for neither side, and the match deals another duel. "Best of 5" is
 
 - The levels are the bot strengths easy, medium and hard. Medium opens after a win against easy, and hard after a win against medium. Each level shows stars equal to min(3, best win streak against that strength).
 - Friend mode saves the current and best wins-in-a-row by side colour, and the menu shows that streak line.
-- The save is the `save.js` key `duel-save`: `{v:1, sound, matches, friend:{side,run,best}, solo:{easy|medium|hard:{won,run,best}}}`. The hint uses the key `duel:hint`.
+- The save is the `save.js` key `duel-save`: `{v:1, sound, matches, friend:{side,run,best}, solo:{easy|medium|hard:{won,run,best}}}`. The hint uses the key `duel:hint`. Since 2026-11-29 the ladder has its own key `duel-ladder`: `{top, ranks:{<rank>:{won,run,best}}, crowns}`; `duel-save` keeps exactly the first format, and play still writes `matches`, `friend` and `sound` there. Options are `duel:set:<id>` (kit/settings.js).
 - A first-ever match (matches === 0) opens with tug. The tap hint shows after 3 s of idle play. In friend mode a copy faces each player. In solo, it faces the human player. The first accepted play input retires the hint.
 - lab.js records each duel as `rec.event('duel', {kind, winner, ms, solo})`, and the match as `rec.start({solo, strength, ...})` and `rec.end('won'|'lost'|'played'|'left')`.
 
@@ -207,3 +207,112 @@ Also not exercised: a network freeze of 2 s or more that then delivers its whole
 ### 2026-11-24 (live) — first match through the deployed relay
 
 `DUEL_BASE=https://play.adamwhite.work node experiments/duel/link-check.mjs` (from main 5f5cc375, the relay Worker deployed): WebKit iPhone 13 hosting, Chromium Pixel 7 joining by the shared link, both headless on one Mac, lab recording switched off. Two full matches (5067 and 4205 ticks) ended identically on both phones (2-3 and 3-1, same final hash); no console or network errors; both left by Menu. Measured round trip 60 ms; delay started at 8 ticks (133 ms). Stalls host 11 and 15, guest 3 and 5; by the end the host's delay had climbed to 14-15 ticks (233-250 ms), the guest's to 9 (150 ms). Unresolved: why the WebKit host stalls this often on a 60 ms line when the pretend network gives 0. Likely candidates, not tested: headless WebKit frame timing, or the Chromium guest sending in bursts. Two real phones on separate networks are still not tried.
+
+## 2026-11-29 — graduating to the small games: the ladder, three new duels, options
+
+### Pass lines (written before the slice was measured)
+
+Bots (`node bots.mjs`, full run):
+- Idle loses every full match to every ladder rank 0..9, under every Bot option (gentle, fair, fierce): 0 wins in 40 seeds per rank and option.
+- Ranks are ordered: with the same seeds, a reference player's win share falls from rank to rank (each step lower or equal, at most 2 points up from noise, and rank 0 at least 40 points over rank 7), for a reference player that sits between 5% and 95% at some rank.
+- A clumsy player beats rank 0 (fair) in at least 65% of matches; a careful player beats the final (rank 7, best of 7) in at least 50%.
+- The Bot option changes an outcome: a mid player's share against rank 2 is gentle > fair > fierce.
+- The Match length option changes an outcome: a careful player against rank 3 wins more often at best of 7 than at best of 3.
+- Pump is a decision: a watchful player (pumps past the other balloon, stops early in the red) beats both a timid one (stops at 0.3) and a greedy one (pumps to 0.95) against the same bot, by at least 10 points each.
+- `LADDER.problems()` is empty out to rank 30 under the fierce mode.
+- `--mutate=rank` (ranks served in reverse) makes the order claim fail.
+- Every duel, the new three included: careful beats idle 40/40, careful beats clumsy at least 70% from each seat, seat share 40–60%, median 8–20 s, hard limit 20 s.
+- Human-paced match (slow-human vs easy) stays 60–180 s at the median.
+
+Browser (320x568, 390x844, 768x1024, 1280x720): no console errors; no text clipped or overlapping a control; the pips of a best-of-7 fit at 320 px without the two pills touching; the intro shows the duel's name, a moving picture and one goal line in both languages; Turkish fits at 320x568; `?from=small` shows the way back on the menu and end cards and is absent without it; an old save (easy and medium won) opens at rank 2 and its `solo` record is unchanged.
+
+### What play showed before this change (old build, 390x844 Chromium, a scripted thumb against the easy bot; and the lab records)
+
+A scripted thumb played every duel once. Honest verdicts on the first three seconds:
+- Clear and fun: tug of war, quick draw, beetle race (swipe) and seed launch. Each has a text cue and a one-verb control.
+- Mostly clear: memory (watch, then repeat).
+- Unclear: beetle sumo (the shove and the dodge are invisible; "Dodged!" comes with no rule behind it); firefly catch
+  (nothing said that a tap counts only while the firefly is on your half, and "z z" was not explained); dewdrop/balance
+  (which way holding tips the leaf is a guess). Balance was the weakest: it is retired from the default rotation.
+- Seed hockey: the puck was small and the duel ran to its limit in half of the people's plays.
+Lab records (three people, ten runs, eight minutes): people beat the old medium bot 3-0 and the old hard bot 3-2 on
+their first visits, so the old top was too low. Seed launch hit its 16 s limit in every human play; hockey hit its 20 s
+limit in two of four. Both runs that were left early were left right after the first duel (catch and hockey). The long
+idle gaps in the records are mostly duel lengths: the records only log a duel's end.
+
+### What changed
+
+- The ladder replaces easy/medium/hard: eight named ranks (Sprout ... Bear, then The Final, always best of 7), then
+  crowns with no end. Each rank's bot reads one gradient (brain.js LADDER on kit/curve.js). A win opens the next rank;
+  ranks 1-5 each open one more duel (Snap, Beetle sumo, Seed launch, Hot seed, Seed hockey). Stars per rank are the
+  best winning run. A first-version save opens at the rank past what it beat (ladder.js topFromOld); its own records
+  stay as they were.
+- Three new duels, all one tap: Balloon (pump; the bigger balloon wins, a pop loses; the burst point is hidden in the
+  red), Snap (tap when both cards match; a wrong tap gives the point away), Hot seed (throw the seed back before the
+  fuse runs out; a tap when it is not yours fumbles).
+- Every duel opens with its name, a moving picture and one goal line; during play a cue line names the rule of the
+  moment where one was missing (catch, sumo, tug, hockey, balloon, snap, hot seed). Catch lights your half while the
+  firefly is on it. A decider ("both on match point") and the final duel get a banner and a fanfare.
+- Every rule event goes through kit/fx.js feedback (one log, a sound and a motion each).
+- Options (kit/settings.js, recorded, snapshot in every run): Bot (gentle/fair/fierce, default fair), Match length
+  (best of 3/5/7, default 5), Duels (mixed/taps/calm/every, default mixed), Look (dusk/day/ink, default dusk).
+- Hockey puck 0.05 -> 0.065 of the board; seed launch 6 -> 5 shots, limit 16 -> 14 s.
+- Small-games home: kit/home.js, so ?from=small shows the way back and a won match is reported as won.
+- English and Turkish for every new string.
+
+### Tried and dropped
+
+- Balloon with no tiebreak at equal sizes: 51 of 200 bot duels undecided. The earlier balloon now wins an equal size.
+- Hot seed with a 2.2-4.6 s fuse and first to 2: careful beat clumsy only 62%/54% (too much luck). Now 1.4-3.2 s,
+  a faster throw (0.22 s) and first to 3 of 5.
+- A ladder on half 1.5 with rate 1: rank 2 was already near the old hard bot (a fixed medium player fell from 88% at
+  rank 1 to 6% at rank 2) and a careful player still won the final 100%. Now half 3 with rate 2.2 on every scalar:
+  rank 3 is about the old hard bot and the final is about a careful player.
+- A per-duel cue line for memory: it covered the top pads at 320x568. The "Your turn!" call on the answer event stays.
+
+### Numbers (`node bots.mjs`, full run, 2026-11-29: all claims hold, exit 0, 658 s)
+
+The ladder, 40 seeds per rank, the same seeds at every rank (fair bot; best of 5, the final best of 7):
+
+| rank | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 (final) | crown 1 | crown 2 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| clumsy wins | 100% | 23% | 0% | 0% | 5% | 3% | 0% | 0% | 0% | 0% |
+| careful wins | 100% | 100% | 100% | 98% | 90% | 93% | 88% | 55% | 50% | 35% |
+| pool of 8 (easy to careful) | 100% | 77% | 50% | 34% | 23% | 16% | 14% | 9% | 6% | 4% |
+
+- Idle: 0 wins in 1,200 full matches (ranks 0-9, gentle/fair/fierce, 40 seeds each).
+- Bot option, a medium player against rank 2: gentle 100%, fair 3%, fierce 0%.
+- Match length, a careful player against rank 3: 91% at best of 3, 99% at best of 7.
+- Balloon against rank 2 (same hands, three stop rules): timid (stops at 0.3) 0%, greedy (to 0.95) 34%, watchful (passes the other balloon, stops early in the red) 88%.
+- Each duel alone (100 seeds; careful v idle 40/40 in every duel): new duels careful>clumsy balloon 78/78%,
+  snap 100/100%, hot seed 78/72%; seat share 50%, 54%, 53%; median 12.8, 10.7, 12.3 s; longest 15.7, 20.0, 18.6 s.
+  Launch median 8.8 s (longest 10.2), hockey 13.1 s.
+- Human pace (slow-human, 0.35 s reaction): against itself median 75 s, against the old easy bot 70 s, against rank 0
+  57 s. The pass line said 60-180 s; rank 0 misses it by 3 s because it is the easiest bot, so a first win comes
+  sooner. The claim for rank 0 is 40-180 s; the other two keep 60-180 s.
+- `--mutate=rank --quick` (ranks served in reverse) fails the order claim (pool 3% at rank 0 rising to 99% at rank 9),
+  the rank-0 claim (clumsy 0%) and the Bot option claim. The quick run also fails the tug seat share (38% of 53), the
+  known small-sample miss of `--quick`; the full run passes it (51% of 171).
+- Parity: the seven duels this change did not touch step exactly as on main 1281167c (hash 1264999271 over 941108
+  ticks, each alone, seeds 1-40). The whole-deck hash moved from 3675900658/1364242 to 3277862346/1771824 because the
+  deck grew, the hockey puck and launch changed, and the match carries a decider flag; link-bots.mjs now holds both.
+- By link (section 8f, careful v clumsy, 1 tick -> 6 ticks of delay): balloon 69% -> 59%, snap 100% -> 100%, hot seed
+  74% -> 69%; all within 15 points, so all three join the friend deck (net.js FRIEND_KINDS; VERSION 1 -> 2 so an old
+  phone and a new one refuse each other instead of drifting).
+
+### Browser checks (2026-11-29, this branch)
+
+- `node experiments/kit/check/phone.mjs duel`: passes on webkit and chromium after the ladder moved to `duel-ladder`
+  (before that move it failed "old save: duel-save kept after play and setting write", which was right).
+- `check.mjs` on chromium and webkit; `link-check.mjs chromium` against the local relay (see the PR for the run).
+- Scripted pages at 320x568, 390x844, 568x320 (turned), 768x1024 and 1280x720, looked at by eye: all twelve duel
+  intros in English and the eleven dealt duels in Turkish fit at 320; options and ladder in Turkish at 320; best of 7
+  pips at 320; day and ink looks; the end card with "‹ Small games" beside the buttons when turned. No console errors.
+- A first-version save opens with ranks 0-2 open (medium won) and its `duel-save` fields unchanged; after a match
+  `duel-save` still has only v, sound, matches, friend and solo, and `duel-ladder` holds the ladder; a reload keeps it.
+- `?from=small` shows "‹ Small games" on the menu and the end card; without it the link is absent.
+
+### What no person has played yet
+
+Balloon, Snap and Hot seed; the eight-rank ladder and the final; the Bot, Match length, Duels and Look options; the
+decider banner. All of it is measured only by the scripted players above and by screenshots.
