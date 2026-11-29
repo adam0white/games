@@ -104,7 +104,12 @@
   #grid button.prerequisite { border-color: #ffd98a; box-shadow: inset 0 0 0 2px #ffd98a; }
   #grid button.locked small { font-size: 11px; letter-spacing: 0; }
   #menu h1 { font-size: clamp(32px, 9.5vw, 43px); }
-  #menu .lab-notice a { display: inline-grid; place-items: center; min-height: 44px; min-width: 52px; }
+  /* The privacy link sits on its own line: as an inline 44 px box it opened a blank line inside the notice's sentence. */
+  #menu .lab-notice a { display: grid; place-items: center; width: max-content; margin: 0 auto; min-height: 44px; min-width: 52px; }
+  #options .setting { margin: .15em 0; font-size: 14px; line-height: 1.2; }
+  #options .setting b { font-weight: 700; color: #ffd98a; }
+  #options .setting button { min-width: 0; min-height: 44px; margin: 2px; padding: .2em .7em; font-size: 14px; }
+  #options .setting button.on { background: #ffb34733; border-color: #ffb347; }
   @media (max-height: 720px) {
     #menu > div { padding-block: calc(4px + env(safe-area-inset-top)) calc(4px + env(safe-area-inset-bottom)); }
     #grid { gap: 4px; margin: 6px 0; }
@@ -134,6 +139,7 @@
   <h2 data-i18n="paused"></h2>
   <p><button id="resume" class="main" data-i18n="resume"></button></p>
   <p><button id="restart" data-i18n="restart"></button><button id="toMenu" data-i18n="menu"></button></p>
+  <div id="options"></div>
   <div class="settings">
     <button id="sound2"></button>
     <button id="language-pause" class="language" data-i18n-aria="switchLanguage"><span aria-hidden="true">🌐</span><span class="language-code" data-i18n="languageCode"></span></button>
@@ -165,12 +171,14 @@
 <script type="module">
 import { LEVELS, CHAPTERS } from './levels.js';
 import { MAX_HOPS, walk, refuse, hint as hintRoute, stars as starsFor, same, daily, dailySeed, DAILY_TIERS, ONEWAY, isGate, gateOpen, lane, tierFor, fromKey, SHAPES, COLOURS } from './sim.js';
-import { token, villager, badge, bubble, backdrop, lanterns, barrier, look, emblem, sun, change, shape, tapHand, WIDE, BOARD_HALF, COLOUR, INK, CREAM, roundRect } from './art.js';
+import { token, villager, badge, bubble, backdrop, lanterns, barrier, look, emblem, sun, change, shape, tapHand, WIDE, BOARD_HALF, COLOUR, INK, CREAM, roundRect, setMarks } from './art.js';
 import { readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
+import { home } from '../kit/home.js';
+import { settings } from '../kit/settings.js';
 import { hint as firstHint } from '../kit/hint.js';
 import { i18n } from './words.js';
 
@@ -239,7 +247,20 @@ const voice = kind => { // each kind of villager says something as they pass it 
 };
 
 // ---------------------------------------------------------------- lab recording
-const rec = lab('grapevine');
+// Opened from the small games' home (?from=small), the menu and result cards get the way back, and a won village is
+// reported there (kit/home.js).
+const rec = home(lab('grapevine', { lang }), { slug: 'grapevine', back: ['#menu > div', '#done .result-actions'], lang });
+// Options a player can change (kit/settings.js), each with a default; every run records the values in use.
+//   pace: how fast the news travels from villager to villager (ticks per hop: calm 24, normal 18, quick 10);
+//   hints: after how many wrong deliveries the hint button appears ('off': never);
+//   marks: the second cue on each colour (a dot, ring, bar or cross), soft, bold or off.
+const set = settings('grapevine', {
+  pace: { values: ['calm', 'normal', 'quick'], def: 'normal' },
+  hints: { values: ['1', '3', 'off'], def: '3' },
+  marks: { values: ['soft', 'bold', 'off'], def: 'soft' },
+}, { rec });
+const PACE = { calm: 24, normal: 18, quick: 10 };
+setMarks(set.get('marks'));
 const notice = rec.notice($('menu').firstElementChild);
 const recording = rec.toggle($('paused').firstElementChild);
 const noticeText = document.createElement('span');
@@ -319,13 +340,17 @@ function ghostSpot(v) {
 }
 
 // ---------------------------------------------------------------- game state
-const DT = 1 / 60, HOP = 18; // ticks per hop of the message
+const DT = 1 / 60;
+let HOP = PACE[set.get('pace')] ?? 18; // ticks per hop of the message (the `pace` setting)
 let screen = 'menu', paused = false, t = 0, acc = 0, last = performance.now();
 let mode = 'level', index = 0, dailyKey = null; // index: 0-based level
 let route = [], trail = null, sends = 0, fails = 0, hints = 0, hintAt = 0, touched = false, startT = 0;
 let sending = null, result = null, wrong = null, lastStars = 0;
 let react = [], refuseT = [], happyT = 0, puzzledT = 0, particles = [], shake = 0, ripples = [], grow = 0, gone = [];
 let endTimer = -1, stripT = 0, sentRoute = null;
+// Juice while the news travels: a trail of sparks behind the flying token, the old news popping away where a villager
+// changed it (with a ring in the new colour), and a ring that sweeps out from the listener when the news arrives right.
+let sparks = [], morphs = [], waves = [];
 let keepers = [], gateT = [], laneFlash = null, introT = 0, bannerT = 0, payoff = 0, tier = 0;
 // The last refused touch: why, the villager or path that said no, and how much of the feedback is left (1 to 0).
 // It lasts REFUSE_TICKS so a player whose thumb covered the spot still sees it after lifting. `lesson` is the picture
@@ -372,11 +397,11 @@ function begin(i, how = 'level', day = null) {
   sends = 0; fails = 0; hints = 0; hintAt = 0; touched = false; startT = t;
   sending = null; result = null; wrong = null; endTimer = -1; sentRoute = null;
   react = level.nodes.map(() => 0); refuseT = level.nodes.map(() => 0); gone = level.nodes.map(() => 0);
-  happyT = 0; puzzledT = 0; particles = []; ripples = []; grow = 1;
+  happyT = 0; puzzledT = 0; particles = []; ripples = []; grow = 1; sparks = []; morphs = []; waves = [];
   $('hint').style.display = 'none';
   layout(); paused = false; snd.release(); show('play');
   checkpoint();
-  rec.start({ level: how === 'daily' ? `daily-${dailyKey}` : i + 1 });
+  rec.start({ level: how === 'daily' ? `daily-${dailyKey}` : i + 1, ...set.snapshot() });
 }
 
 // ---------------------------------------------------------------- route editing (shared by tap and drag)
@@ -500,8 +525,10 @@ function send() {
 }
 function arrive(s) {
   const v = s.route[s.i], node = level.nodes[v], p = pos[v];
+  const before = s.msgs[s.i - 1] ?? s.msgs[0];
   s.shown = s.msgs[s.i]; s.squash = 1;
   react[v] = 1;
+  if (v !== level.to && !same(before, s.shown)) morphs.push({ m: before, now: s.shown, x: p.x, y: p.y - R * 1.9, t: 1 });
   if (v !== level.to) {
     tone(SCALE[Math.min(SCALE.length - 1, s.i + 1)], 0.3, 0.08, 'triangle');
     voice(node.kind === 'parrot' ? kindOfChange(s.changes[s.i]) || 'parrot' : node.kind);
@@ -523,6 +550,7 @@ function win() {
   happyT = 1;
   const p = pos[level.to];
   for (let i = 0; i < 4; i++) burst(p.x, p.y - R, COLOUR[i], 14);
+  waves.push({ x: p.x, y: p.y, t: 0, col: COLOUR[level.want.c] }, { x: p.x, y: p.y, t: -0.25, col: '#ffd98a' });
   [0, 4, 7, 12].forEach((k, i) => setTimeout(() => tone(SCALE[2] * 2 ** (k / 12), 0.6, 0.07, 'triangle'), i * 90));
   sentRoute.forEach(v => { react[v] = 1; });
   if (mode === 'daily') {
@@ -538,7 +566,7 @@ function win() {
     if (index + 1 >= LEVELS.length) save.opened = LEVELS.length + 1;
   }
   store();
-  rec.end('solved', { level: mode === 'daily' ? `daily-${dailyKey}` : index + 1, stars: lastStars, sends, hints });
+  rec.end('won', { level: mode === 'daily' ? `daily-${dailyKey}` : index + 1, stars: lastStars, sends, hints });
   endTimer = 70;
 }
 function miss(heard) {
@@ -547,7 +575,8 @@ function miss(heard) {
   updateBoardCue();
   tone(311, 0.25, 0.07, 'sawtooth', -20); setTimeout(() => tone(293.7, 0.45, 0.06, 'sawtooth', -40), 160);
   if (!reduced) shake = 5;
-  if (fails >= 3) $('hint').style.display = 'block';
+  const after = set.get('hints');
+  if (after !== 'off' && fails >= Number(after)) $('hint').style.display = 'block';
 }
 function burst(x, y, col, n) {
   if (reduced) n = Math.ceil(n / 4);
@@ -579,6 +608,12 @@ function tick() {
   for (const p of particles) { p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.life -= 1 / 45; }
   particles = particles.filter(p => p.life > 0);
   for (const r of ripples) r.t += 1 / 20;
+  for (const k of sparks) k.life -= 1 / 24;
+  sparks = sparks.filter(k => k.life > 0);
+  for (const k of morphs) k.t -= 1 / 30;
+  morphs = morphs.filter(k => k.t > 0);
+  for (const k of waves) k.t += 1 / 50;
+  waves = waves.filter(k => k.t < 1);
   ripples = ripples.filter(r => r.t < 1);
   if (sending) {
     sending.squash = Math.max(0, sending.squash - 1 / 12);
@@ -638,6 +673,7 @@ function draw(alpha) {
   readyRing(time);
   refusalCue(time);
   cutCue();
+  juice();
   if (sending) flying(alpha);
   else if (route.length && !result && !(mode === 'level' && index === 0)) headRing(time);
   for (const p of particles) { g.globalAlpha = Math.max(0, p.life); g.fillStyle = p.col; g.beginPath(); g.arc(p.x, p.y, p.size, 0, Math.PI * 2); g.fill(); }
@@ -885,6 +921,25 @@ function flying(alpha) {
   const x = a.x + dx * p + nx * bow, y = a.y + dy * p - R * 1.9 + ny * bow;
   const stretch = reduced ? 1 : 1 + Math.sin(p * Math.PI) * 0.18, sq = reduced ? 0 : s.squash;
   token(g, s.shown, x, y, R * 0.85, { sx: (1 / stretch) * (1 + sq * 0.35), sy: stretch * (1 - sq * 0.3) });
+  if (!reduced && !paused && sparks.length < 60) sparks.push({ x: x + (Math.random() - 0.5) * R * 0.4, y: y + (Math.random() - 0.5) * R * 0.4, life: 1, col: COLOUR[s.shown.c] });
+}
+// The sparks behind the token, the old news popping off where it changed, and the rings from the listener.
+function juice() {
+  for (const k of sparks) { g.globalAlpha = Math.max(0, k.life) * 0.8; g.fillStyle = k.col; g.beginPath(); g.arc(k.x, k.y, 1 + 2.5 * k.life, 0, Math.PI * 2); g.fill(); }
+  g.globalAlpha = 1;
+  for (const k of morphs) {
+    const q = 1 - k.t; // 0 when it changed, 1 when gone
+    g.beginPath(); g.arc(k.x, k.y, R * (0.9 + q * 1.4), 0, Math.PI * 2);
+    g.strokeStyle = COLOUR[k.now.c]; g.globalAlpha = k.t * 0.9; g.lineWidth = 3 + 4 * k.t; g.stroke();
+    if (!reduced) { g.globalAlpha = 1; token(g, k.m, k.x + q * R * 1.6, k.y - q * R * 1.2, R * 0.7 * (1 - q * 0.6), { alpha: k.t }); }
+  }
+  g.globalAlpha = 1;
+  for (const k of waves) {
+    if (k.t < 0) continue;
+    g.beginPath(); g.arc(k.x, k.y, R + k.t * Math.min(W, H) * 0.55, 0, Math.PI * 2);
+    g.strokeStyle = k.col; g.globalAlpha = (1 - k.t) * 0.7; g.lineWidth = 6 * (1 - k.t) + 1; g.stroke();
+  }
+  g.globalAlpha = 1;
 }
 function listenerBubble(time) {
   const p = pos[level.to];
@@ -1561,7 +1616,8 @@ const help = firstHint(canvas, {
   label: word('drag'),
   reach: 40,
   bottom: hintBottom,
-  when: () => screen === 'play' && !paused && !sending && result !== 'won',
+  // not on the first village, whose own pointing finger already shows the tap (two hands at once was confusing)
+  when: () => screen === 'play' && !paused && !sending && result !== 'won' && !(mode === 'level' && index === 0),
   played: readJson(KEY) !== null,
 });
 const hintLabel = document.querySelector('.kit-hint .label');
@@ -1570,8 +1626,16 @@ if (hintLabel) hintLabel.dataset.i18n = 'drag';
 function notesLabel() {
   $('notes-button')?.setAttribute('aria-label', word('notes'));
 }
+// The options panel in the pause card (kit/settings.js draws a row of buttons per option, in the page's words).
+const OPT_LABEL = { pace: 'optPace', hints: 'optHints', marks: 'optMarks' };
+const optionsPanel = set.panel($('options'), {
+  label: id => word(OPT_LABEL[id]),
+  name: (id, v) => word(`opt_${id}_${v}`),
+  onChange: (id, v) => { if (id === 'pace') HOP = PACE[v] ?? 18; if (id === 'marks') setMarks(v); },
+});
 function staticWords() {
   applyWords();
+  optionsPanel();
   noticeText.textContent = word('privacyNotice', { days: number(180) });
   notesLabel();
 }

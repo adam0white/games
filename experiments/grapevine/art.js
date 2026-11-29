@@ -43,12 +43,15 @@ function piece(g, s, c, x, y, r) {
 }
 // A second cue for each colour, for players who cannot tell red from green:
 // red a dot, yellow a ring, blue a bar, green a cross. Drawn small and soft in the middle of a colour patch of radius r.
+// The player picks how they look (the `marks` setting): 'soft' (the default), 'bold' (bigger and darker) or 'off'.
+let marks = 'soft';
+export const setMarks = v => { marks = v === 'bold' || v === 'off' ? v : 'soft'; };
 export function mark(g, c, x, y, r) {
-  if (r < 3.5) return;
-  const m = r * 0.3;
+  if (r < 3.5 || marks === 'off') return;
+  const bold = marks === 'bold', m = r * (bold ? 0.4 : 0.3);
   g.save();
-  g.fillStyle = g.strokeStyle = 'rgba(43,24,48,.58)';
-  g.lineCap = 'round'; g.lineWidth = Math.max(1.1, m * 0.5);
+  g.fillStyle = g.strokeStyle = bold ? 'rgba(30,14,34,.9)' : 'rgba(43,24,48,.58)';
+  g.lineCap = 'round'; g.lineWidth = Math.max(1.1, m * (bold ? 0.6 : 0.5));
   g.beginPath();
   if (c === 0) { g.arc(x, y, m * 0.72, 0, Math.PI * 2); g.fill(); }
   else if (c === 1) { g.arc(x, y, m * 0.78, 0, Math.PI * 2); g.stroke(); }

@@ -759,3 +759,109 @@ Each run alone.
 | `bots.mjs` | All passed. Output identical to the run before this section except the wall-clock columns (`slowestMs` of the daily tiers and the total seconds); every level, ramp and daily row is the same. |
 | `check.mjs` | ok on webkit, chromium, chromium 360x640, colour cues, chromium desktop 1280x800; English and Turkish screens ok on webkit-iphone13 and chromium-360x640. |
 | `kit/check/phone.mjs grapevine` | grapevine and hint grapevine ok on webkit and chromium. |
+
+## 2026-11-29 — Hub refresh: harder villages on one gradient, options, small-games link
+
+The game moves into the small-games collection. The bar: understood in ten seconds, a real decision with a cost in
+the first minute, comfortably hard soon and changing, every action answered with sound and motion.
+
+### Evidence before the change
+
+- People's play records (private, mined by the lead; no ids here): 4 players, 25 runs, about 5 minutes in all,
+  23 solved and 2 left, median run 9.8 s. One player went 1 to 18 in order at about 3 to 15 s and one send per level,
+  then spent 49 s on level 18 (a 12-hop route, one star), replayed 16 and 17 and left 18. Nobody reached chapter 2.
+- A new scripted player, `greedy` in sim.js, takes the legal next step that brings the news closest to what the
+  listener wants and goes to the listener when it is right (one send). On the old villages it won 100% of levels 4 to
+  10, 12 to 14, 17, 22, 24 and 26. A player who only looks one step ahead did not need a plan. That matches the
+  records: too easy for too long.
+- First play at 390x844 (chromium): level 1 teaches by itself (blue token, a painter in a red hat, a pointing hand,
+  the listener thinking red; two taps, about 5 s). Two faults: the recording notice broke into "Turn recording /
+  (blank line) / off in the pause menu", and after 3 s the kit's generic drag hint appeared beside level 1's own
+  pointing hand, with dots that point at nothing in the village.
+
+### Pass lines (written before the slice)
+
+- bots.mjs: from level 8 on, leaving out hand-made lessons, random routing (three sends) wins at most 30% of any
+  level (40% on the first level of a new idea), the one-step player wins at most 25% of any level, and random routing
+  averages under 20% over levels 4 to 60. Each check fails on the old levels.js.
+- Every generated level (4 to 60, not only chapter 2 on) has no decoy villager and no forced filler; the parrot's
+  levels show a parrot copying a real change on the best route.
+- The sawtooth holds: each group no easier than the one before (5 points), breathers at most 25 points easier.
+- Level 1 is still solved by two taps inside 20 s with no reading; no kit hint on level 1.
+- Options panel fits the pause card at 320x568 with 44 px targets; Turkish strings fit.
+- ?from=small shows "‹ Small games" on the menu and end cards; without it, no link.
+
+### What changed
+
+- **Villages.** Levels 4 to 60 were picked again by make-levels.mjs on one gradient from kit/curve.js:
+  `D(n) = relief(grade(max(0, n-3), 6), { minus: 0.35 on the first level of each idea })`, the random-routing aim
+  `toward(0.45, 0.04, D, 1.5)` and the one-step cap `toward(0.6, 0, D, 2.2)`. 72 seeds per level; the pick is the
+  village nearest the aim, with a penalty for beating the cap. Every generated level must be tight (no decoys, no
+  filler) and the base `maxMin` dropped from 4 to 3 hops of slack. Slots, kinds, names, chapters and the three
+  hand-made lessons (and 31, 36, 46) are unchanged. Run time 2 min 20 s.
+- **Saved stars.** Stars are keyed by level number in `grapevine-save`, as before. The format is unchanged, so old
+  saves load; a returning player's stars on levels 4 to 60 now stand on the new village with that number, and
+  `opened` still opens the same levels. Decided: accept this rather than add a second key; the stars stay earned.
+- **Options** (kit/settings.js, pause card, recorded in `rec.start` with `snapshot()`):
+  - `pace` calm / **normal** / quick: 24 / 18 / 10 ticks per hop at 60 Hz (0.40 / 0.30 / 0.17 s). Normal is the old speed.
+  - `hints` after 1 miss / **after 3 misses** / never: when the hint button appears. 3 is the old rule.
+  - `marks` **soft** / bold / off: the colour-blind marks on tokens. Soft is the old look.
+- **Juice.** The flying token leaves a spark trail; when a villager changes the news, the old token pops off with a
+  ring in the new colour; the listener sends two rings out on a win. Reduced motion turns off the sparks.
+- **Small games.** kit/home.js wraps the recorder: with ?from=small the menu and end cards show "‹ Small games",
+  and a solved level reports outcome `won` (was `solved`) so the hub counts it.
+- **First seconds.** The recording notice is one line with a 44 px link; level 1 shows only its own pointing hand.
+
+### Bot results after the change (`node bots.mjs`, 1.9 s, all checks pass)
+
+| | old levels | new levels |
+| --- | --- | --- |
+| random routing, all 60 levels (three sends) | 43.8%, 1.07 stars/attempt | 21.0%, 0.57 stars/attempt |
+| random routing, levels 4 to 60 mean | | 13% |
+| one-step player wins, levels 8 to 60 (50 levels) | 100% on most of 4 to 26 | on 2 of 50 levels (10 at 20%, 25 at 24%) |
+| solver | 60/60, 180 stars | 60/60, 180 stars |
+| do-nothing | 0/60 | 0/60 |
+| ramp ch1 by group 4-6 … 28-30 | 70 60 57 51 47 38 33 21 24 | 36 27 18 22 13 11 10 14 8 |
+| ramp ch2 / ch3 by group | 52 34 20 / 47 34 17 | 13 11 8 / 9 8 5 |
+
+The measurement can fail: run on the old levels.js, the new checks give 81 failures (levels 8 to 26 won by the
+one-step player, chapter starts 50 points easier than the chapter before, decoy timid, sleepy and parrot villagers
+in 20 to 30, forced filler on 29).
+
+Shortest routes now run 3 to 5 hops in levels 4 to 19 and 6 to 8 from level 20; the old curve had 12-hop routes by 18.
+
+### Tried and dropped
+
+- A neighbour-median ramp check over every level: it fights the sawtooth on purpose (each new idea starts with a
+  breather), so breathers are checked against the group before instead.
+- Holding levels 1 to 30 unchanged by hash (the old rule, so saved stars meant the same village): the records say
+  those levels were the problem; keeping them would keep the game too easy where people actually play.
+- A fourth chapter with a second listener, and an endless generated mode under a new key: not built this round.
+
+### Known weaknesses
+
+- Level 13 (the carver's first village) lets random routing win 34%; none of 72 seeds came nearer the aim of 20%.
+- Levels 4 and 5 are both near 45% random wins (the warm-up); 5 is not harder than 4.
+- The late game sits at 5 to 8% random wins with 7-hop shortest routes; no person has played it.
+
+### Not verified
+
+- No person has played the new villages. Times per level are the bots' and mine, not players'.
+- The late-game curve (5 to 8% random wins) was tuned against bots only; whether a person finds levels 40 to 60
+  comfortably hard or unfair is open.
+
+### Checks after all changes
+
+- `node bots.mjs`: all checks pass (1.9 s; 16 s when the machine is busy).
+- `check.mjs chromium` and `check.mjs webkit`: pass. New: `hubRefresh` (the small-games link only with ?from=small,
+  44 px, on the menu and the end card; `hub:results` counts the win; the three options and their defaults; hints after
+  1 miss brings the button after one wrong send; calm news takes longer than quick news). Changed: the swap, grump,
+  exaggerator and parrot board-feedback tests now find their case in the shipped villages (`draftWhere`) instead of
+  naming a hop of the old levels; level 1 asserts no kit hint; the run outcome is `won`.
+- `kit/check/phone.mjs grapevine`: pass on webkit and chromium; the hint check starts on level 2, since level 1 has its own finger.
+- `node --test scripts/*.test.mjs`: 134 of 140 pass; the 6 failures need games/ (absent in this sparse clone) and fail on origin/main too.
+- Driven by hand in Playwright (chromium, pointer taps): 390x844 level 1 by two taps, the spark trail and the
+  pop-off ring mid-flight, the win rings and end card with "‹ Small games"; levels 4 and 8 read as one real choice
+  each (8: the grump before the painter, or the count comes out wrong); 320x568 pause card in English and Turkish
+  fits without scrolling (558 of 568 px) after shortening the hint labels; 1280x720 level 20; turning the phone to
+  844x390 mid-level keeps the board.

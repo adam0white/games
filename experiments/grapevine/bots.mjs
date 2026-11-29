@@ -1,6 +1,6 @@
 // Proves the rules: node bots.mjs  (exits non-zero on any failure)
 //  1. determinism: the generator, the route walk and the daily village give the same result twice;
-//     levels 1 to 30 are unchanged (a hash), because saved stars are kept by level number;
+//     the hand-made teaching levels 1 to 3 are unchanged (a hash);
 //  2. small hand-made cases for each newer element (one-way lane, gate and bell ringer, keeper), next to the
 //     older rules (U-turn, sleepy, timid, parrot, loops);
 //  3. every shipped level is solvable; its stored shortest length is the solver's; a brute-force search
@@ -12,13 +12,16 @@
 //  6. daily villages: each one generates, is solvable, and is the same on a second run, for every tier;
 //  7. the ramp, chapter by chapter;
 //  8. after the keeper's teaching level, no keeper starts with the listener's news;
-//  9. from chapter 2 on, no decoy bells, keepers, parrots, timid or sleepy villagers or gates, and no forced filler.
+//  9. after the teaching levels, no decoy bells, keepers, parrots, timid or sleepy villagers or gates, and no forced filler;
+// 10. the hub refresh (2026-11-29): random routing does not win, a player who only looks one step ahead (sim.js greedy)
+//     rarely wins, and the parrot's levels show a parrot copying a real change.
 import { createHash } from 'node:crypto';
 import { LEVELS, CHAPTERS } from './levels.js';
 import { walk, solve, straightPaths, essential, generate, daily, dailySeed, wander, stars, rng, step, startState,
-  DAILY_SPEC, DAILY_TIERS, KINDS, ONEWAY, GATE_OPEN, GATE_SHUT, tierFor, decoys, filler } from './sim.js';
+  DAILY_SPEC, DAILY_TIERS, KINDS, ONEWAY, GATE_OPEN, GATE_SHUT, tierFor, decoys, filler, greedyRate } from './sim.js';
 
 const t0 = Date.now();
+const OPENING_HASH = '239f4f3b079579d1f33ba032ed3dea2cde915bb6e92cdac2af70351221c27f08';
 let failures = 0;
 const fail = text => { failures++; console.log('FAIL ' + text); };
 const check = (ok, text) => { if (!ok) fail(text); };
@@ -31,8 +34,10 @@ const check = (ok, text) => { if (!ok) fail(text); };
   check(JSON.stringify(walk(lv, route)) === JSON.stringify(walk(lv, route)), 'walk is deterministic');
   const r1 = rng(7), r2 = rng(7);
   check([1, 2, 3, 4].every(() => r1() === r2()), 'rng is deterministic');
-  const hash = createHash('sha256').update(JSON.stringify(LEVELS.slice(0, 30))).digest('hex');
-  check(hash === 'e969104f75586f0d91c6af19e5b7b5a09a9b79bb2c07fa7e7d1002c98c628ffa', `levels 1 to 30 unchanged (hash ${hash.slice(0, 12)})`);
+  // Levels 4 to 60 were picked again on one difficulty gradient in the hub refresh (make-levels.mjs); the three
+  // hand-made opening lessons stay as they were.
+  const hash = createHash('sha256').update(JSON.stringify(LEVELS.slice(0, 3))).digest('hex');
+  check(hash === OPENING_HASH, `levels 1 to 3 unchanged (hash ${hash.slice(0, 12)})`);
   check(CHAPTERS.length === 3 && CHAPTERS[CHAPTERS.length - 1][1] === LEVELS.length, 'chapters cover every level');
 }
 
@@ -105,7 +110,7 @@ const randomBot = (level, r) => { const res = wander(level, r); return res.won ?
 const chapterOf = n => CHAPTERS.findIndex(([a, b]) => n >= a && n <= b) + 1;
 const HANDMADE = new Set([1, 2, 3, 31, 36, 46]);
 
-const rows = [], rates = [];
+const rows = [], rates = [], greedy = [];
 let solverStars = 0, randomStars = 0, randomWins = 0, randomTrials = 0, straightWins = 0;
 LEVELS.forEach((level, i) => {
   const n = i + 1, sol = solve(level);
@@ -124,10 +129,11 @@ LEVELS.forEach((level, i) => {
   const trials = 400;
   for (let t = 0; t < trials; t++) { const res = randomBot(level, r); if (res.won) { wins++; starSum += res.stars; } }
   randomWins += wins; randomTrials += trials; rates[n] = wins / trials;
+  greedy[n] = greedyRate(level, n * 17);
   randomStars += starSum;
   const lanes = level.edges.filter(e => e[2] === ONEWAY).length, gates = level.edges.filter(e => e[2] >= 2).length;
   rows.push({ n, ch: chapterOf(n), name: level.name, villagers: level.nodes.length, paths: level.edges.length, lanes, gates, min: sol.min, shortest: sol.countMin, upTo2: sol.countUpTo,
-    straight: straightOk ? 'solves' : 'fails', random: (100 * wins / trials).toFixed(0) + '%', newIdea: [level.must ?? (n <= 3 ? 'paint' : 'mix'), ...(level.also ?? [])].join('+') });
+    straight: straightOk ? 'solves' : 'fails', random: (100 * wins / trials).toFixed(0) + '%', oneStep: (100 * greedy[n]).toFixed(0) + '%', newIdea: [level.must ?? (n <= 3 ? 'paint' : 'mix'), ...(level.also ?? [])].join('+') });
 });
 
 // Random villages with every element: the solver and the brute-force walk() agree.
@@ -181,26 +187,37 @@ console.log(`random bot (three sends a level): won ${(100 * randomWins / randomT
 console.log(`do-nothing bot: won ${nothingWins}/${LEVELS.length}`);
 console.log(`levels a shortest-by-distance path solves: ${straightWins} (only levels 1 to 3 and the keeper's first level, 46, may)`);
 
-// 7. The ramp, chapter by chapter, on the random bot's win rate, leaving out the hand-made teaching levels.
-//    Each level is within RAMP_TOL of the median of the five levels around it in its chapter, and each group
-//    (one idea) is no easier on average than the group before, give or take RAMP_STEP.
-//    Chapter 1 keeps its old groups of three from level 4. Chapters 2 and 3 use the groups in make-levels.mjs.
-const RAMP_TOL = 0.12, RAMP_STEP = 0.05;
+// 7. The ramp, on the random bot's win rate, leaving out the hand-made teaching levels. The levels form a sawtooth
+//    (make-levels.mjs `relief`): the first level of each idea is a breather, at most BREATHER easier than the group
+//    before it; every other level is within RAMP_TOL of the median of its non-breather neighbours (two each side in
+//    its chapter; levels 4 to 7 are the warm-up and only need to stay under WARMUP_MAX); and each group is no easier on average than the group before, give or take RAMP_STEP. A chapter's
+//    first group may be easier than the last group before it by at most CHAPTER_STEP.
+const RAMP_TOL = 0.12, RAMP_STEP = 0.05, CHAPTER_STEP = 0.1, BREATHER = 0.25, WARMUP_MAX = 0.5;
+for (let n = 4; n <= 7; n++) check(rates[n] <= WARMUP_MAX, `warm-up level ${n}: random routing wins ${(100 * rates[n]).toFixed(0)}% (at most ${100 * WARMUP_MAX}%)`);
+const BREATHERS = new Set([4, 7, 10, 13, 16, 19, 22, 25, 28, 32, 37, 41, 47, 51, 56]);
 const GROUPS = [
   Array.from({ length: 9 }, (_, i) => [4 + 3 * i, 6 + 3 * i]),
   [[32, 35], [37, 40], [41, 45]],
   [[47, 50], [51, 55], [56, 60]],
 ];
+const range = ([a, b]) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
+const median = list => { const l = [...list].sort((a, b) => a - b); return l.length % 2 ? l[(l.length - 1) / 2] : (l[l.length / 2 - 1] + l[l.length / 2]) / 2; };
+let lastMean = null;
 GROUPS.forEach((groups, c) => {
-  const levels = [];
-  for (const [a, b] of groups) for (let n = a; n <= b; n++) levels.push(n);
-  levels.forEach((n, i) => {
-    const near = levels.slice(Math.max(0, i - 2), i + 3).map(k => rates[k]).sort((a, b) => a - b);
-    const med = near.length % 2 ? near[(near.length - 1) / 2] : (near[near.length / 2 - 1] + near[near.length / 2]) / 2;
+  const means = groups.map(g => avg(range(g).map(n => rates[n])));
+  const plain = groups.flatMap(range).filter(n => !BREATHERS.has(n));
+  plain.forEach((n, i) => {
+    if (n < 8) return;
+    const med = median(plain.slice(Math.max(0, i - 2), i + 3).map(k => rates[k]));
     check(Math.abs(rates[n] - med) <= RAMP_TOL, `ramp: level ${n} random win ${(100 * rates[n]).toFixed(0)}% is within ${100 * RAMP_TOL} points of its neighbours' median ${(100 * med).toFixed(0)}%`);
   });
-  const means = groups.map(([a, b]) => avg(Array.from({ length: b - a + 1 }, (_, k) => rates[a + k])));
+  groups.forEach(([a], i) => {
+    const before = i ? means[i - 1] : lastMean;
+    if (before !== null) check(rates[a] <= before + BREATHER, `ramp: breather level ${a} random win ${(100 * rates[a]).toFixed(0)}% is at most ${100 * BREATHER} points easier than the group before (${(100 * before).toFixed(0)}%)`);
+  });
   means.forEach((m, i) => { if (i) check(m <= means[i - 1] + RAMP_STEP, `ramp: chapter ${c + 1} levels ${groups[i].join('-')} average ${(100 * m).toFixed(0)}% is not easier than the group before (${(100 * means[i - 1]).toFixed(0)}%)`); });
+  if (lastMean !== null) check(means[0] <= lastMean + CHAPTER_STEP, `ramp: chapter ${c + 1} starts within ${100 * CHAPTER_STEP} points of where chapter ${c} ended (${(100 * means[0]).toFixed(0)}% after ${(100 * lastMean).toFixed(0)}%)`);
+  lastMean = means[means.length - 1];
   console.log(`ramp, chapter ${c + 1}: random-bot win rate by group (${groups.map(g => g.join('-')).join(', ')}): ${means.map(m => (100 * m).toFixed(0) + '%').join(' ')}`);
 });
 // 8. Middle and late game audit: after the keeper's teaching level (46), no keeper starts out holding the
@@ -213,11 +230,32 @@ for (let n = 47; n <= LEVELS.length; n++) {
 //    gate matters to the best route or spoils a route that would otherwise be good (no decoys), and no route opens
 //    with two or more forced hops that do nothing (sim.js decoys and filler). Levels 37, 40, 42, 44 and 57 had
 //    decoy bells or gates, and 47 opened with two forced hops into a keeper who swallowed their news.
-for (let n = 31; n <= LEVELS.length; n++) {
+for (let n = 4; n <= LEVELS.length; n++) {
+  if (HANDMADE.has(n)) continue;
   const lv = LEVELS[n - 1], d = decoys(lv), f = filler(lv);
   check(!d.length, `level ${n}: no decoys (${d.join(', ')})`);
   check(!f, `level ${n}: no forced filler at the start (${f} hops)`);
 }
+// 10. Random routing does not win, and a plan is needed. From level 8 on (leaving out the hand-made lessons) a player
+//     who walks at random with three sends wins at most RANDOM_MAX of the time on any level, and a player who takes
+//     the best-looking next step wins at most GREEDY_MAX on the first send. A breather level (the first of a new idea)
+//     may let the random player win up to BREATHER_MAX. Over levels 4 to 60 the random player
+//     averages under RANDOM_MEAN. The parrot's levels (25 to 27) show a parrot copying a real change on the best route.
+const RANDOM_MAX = 0.3, BREATHER_MAX = 0.4, GREEDY_MAX = 0.25, RANDOM_MEAN = 0.2;
+const late = LEVELS.map((_, i) => i + 1).filter(n => n >= 8 && !HANDMADE.has(n));
+for (const n of late) {
+  const max = BREATHERS.has(n) ? BREATHER_MAX : RANDOM_MAX;
+  check(rates[n] <= max, `level ${n}: random routing wins ${(100 * rates[n]).toFixed(0)}% (at most ${100 * max}%)`);
+  check(greedy[n] <= GREEDY_MAX, `level ${n}: the one-step player wins ${(100 * greedy[n]).toFixed(0)}% (at most ${100 * GREEDY_MAX}%)`);
+}
+const generated = LEVELS.map((_, i) => i + 1).filter(n => n >= 4 && !HANDMADE.has(n));
+const randomMean = avg(generated.map(n => rates[n]));
+check(randomMean < RANDOM_MEAN, `random routing averages ${(100 * randomMean).toFixed(0)}% over the generated levels (under ${100 * RANDOM_MEAN}%)`);
+for (const n of [25, 26, 27]) {
+  const lv = LEVELS[n - 1], best = solve(lv, { extra: 0 }).best, w = walk(lv, best);
+  check(best.some((v, i) => lv.nodes[v].kind === 'parrot' && w.changes[i] !== 0), `level ${n}: a parrot copies a real change on the best route`);
+}
+console.log(`random routing over levels 4 to 60: ${(100 * randomMean).toFixed(0)}% on average; the one-step player wins on ${late.filter(n => greedy[n] > 0).length} of ${late.length} levels from 8 on`);
 for (const n of HANDMADE) check(rates[n] >= 0.5, `teaching level ${n} is easy for a wanderer (${(100 * rates[n]).toFixed(0)}%)`);
 check(randomWins / randomTrials < 0.6 && randomStars / randomTrials < 1.5, 'the random bot does clearly worse than the solver bot');
 check(Date.now() - t0 < 60000, 'bots finish in under 60 seconds');

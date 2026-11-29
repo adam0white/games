@@ -250,6 +250,34 @@ export function wander(level, r, sends = 3) {
   }
   return { won: false, sends };
 }
+// A player who looks one step ahead and no further: at each villager it takes the next step that brings the news
+// closest to what the listener wants (shape, colour and count each count one, the count by how far off it is),
+// going to the listener as soon as the news is right; ties are broken at random. One send. A level this player
+// solves is one a person solves without planning (see greedyRate and bots.mjs).
+const gap = (m, w) => (m.s !== w.s) + (m.c !== w.c) + Math.abs(m.n - w.n);
+export function greedy(level, r) {
+  const adj = adjacency(level);
+  let st = startState(level);
+  while (st.node !== level.to && st.hops < MAX_HOPS) {
+    const options = [];
+    for (const [v] of adj[st.node]) { const n = step(level, st, v); if (typeof n !== 'string') options.push(n); }
+    if (!options.length) return false;
+    const done = options.find(n => n.node === level.to && same(n.m, level.want));
+    if (done) return true;
+    const away = options.filter(n => n.node !== level.to);
+    if (!away.length) return false;
+    const best = Math.min(...away.map(n => gap(n.m, level.want)));
+    const pick = away.filter(n => gap(n.m, level.want) === best);
+    st = pick[Math.floor(r() * pick.length)];
+  }
+  return st.node === level.to && same(st.m, level.want);
+}
+export function greedyRate(level, seed = 1, trials = 200) {
+  const r = rng(seed);
+  let wins = 0;
+  for (let t = 0; t < trials; t++) if (greedy(level, r)) wins++;
+  return wins / trials;
+}
 export function wanderRate(level, seed = 1, trials = 300) {
   const r = rng(seed);
   let wins = 0;

@@ -1,13 +1,15 @@
 // Writes levels.js: hand-made teaching levels, then villages from the generator in sim.js, one spec per level.
-// Run: node make-levels.mjs   (then node bots.mjs to verify every level).
+// Run: node make-levels.mjs   (then node bots.mjs to verify every level). About ten minutes.
 // The spec list is the curation: each new idea gets a hand-made level that teaches it, then generated levels
 // where it matters, with the hop range climbing.
-// Levels 1 to 30 (chapter 1) are frozen: saved stars are kept by level number. The generator draws the newer
-// board elements only when a spec asks for them, so these specs still make the same villages; bots.mjs checks
-// a hash of levels 1 to 30.
+// Hub refresh, 2026-11-29: the play records showed every chapter 1 village solved in about ten seconds with one send,
+// and a player who looks one step ahead (sim.js greedy) solved most of them outright. Levels 4 to 60 are now picked
+// on one difficulty gradient from kit/curve.js (see `aim` and `greedyCap` below). Saved stars are still kept by level
+// number, so a returning player's stars now stand on the new village with that number; `opened` is unchanged.
 // A level's seed is searched from its base seed upward; an entry in PICK fixes the seed after a look.
 import { writeFileSync } from 'node:fs';
-import { generate, solve, wanderRate, decoys, filler, ONEWAY, GATE_OPEN, GATE_SHUT } from './sim.js';
+import { generate, solve, walk, wanderRate, greedyRate, decoys, filler, ONEWAY, GATE_OPEN, GATE_SHUT } from './sim.js';
+import { grade, toward, relief } from '../kit/curve.js';
 
 const C = { circle: 0, square: 1, triangle: 2, star: 3 }, K = { red: 0, yellow: 1, blue: 2, green: 3 };
 const m = (shape, colour, n = 1) => ({ s: C[shape], c: K[colour], n });
@@ -46,7 +48,7 @@ const HAND = {
     edges: [[0, 2], [0, 3], [1, 2], [1, 3]], from: 0, to: 1, start: m('circle', 'yellow'), want: m('star', 'green', 2) },
 };
 
-const base = { rows: [4, 4], straight: true, maxMin: 4 };
+const base = { rows: [4, 4], straight: true, maxMin: 3 };
 const k = (...list) => list.map(x => (Array.isArray(x) ? x : [x, 1]));
 const ALL1 = k(['paint', 2], 'more', 'less', 'swap', 'carve', 'flip', 'timid', 'parrot');
 const SPECS = {
@@ -126,62 +128,55 @@ export const CHAPTERS = [[1, 30], [31, 45], [46, 60]];
 const LAST = 60;
 // Seeds fixed after looking at the level in the page; a level not listed searches from its base seed.
 const PICK = {};
-// Levels that search more seeds. Follow-up of 2026-11-23: levels 16, 23, 25 and 26 sat off the ramp with eight seeds.
-// The first eight seeds are the same as before, so every other level is unchanged.
-const MORE_SEEDS = { 16: 48, 23: 48, 25: 48, 26: 48, 47: 48, 48: 48, 51: 48 };
-// Middle and late game audit, 2026-11-24: after the keeper's teaching level, a keeper who starts out holding the
-// listener's news makes the level "walk to the keeper, deliver" and wastes every hop before her (levels 47, 48
-// and 51 were like that). Such villages are skipped; levels where no candidate was like that are unchanged.
+// After the keeper's teaching level, a keeper who starts out holding the listener's news makes the level "walk to the
+// keeper, deliver" and wastes every hop before her (middle and late game audit, 2026-11-24): such villages are skipped.
 const handsOver = (lv, n) => n > 46 && lv.nodes.some(v => v.kind === 'keeper'
   && v.memo.s === lv.want.s && v.memo.c === lv.want.c && v.memo.n === lv.want.n);
-
-// The ramp: how often a player with no plan (wanderRate in sim.js) should still win, by level.
-// Eight villages that meet each spec are made; the one closest to the target is kept.
-// Chapter 1 falls from 75% at level 4 to 15% at level 30. Each later chapter starts easier again after its
-// teaching level and falls to a lower floor.
-const target = n => n <= 30 ? 0.75 - 0.6 * (n - 4) / 26
-  : n <= 45 ? 0.6 - 0.48 * (n - 32) / 13
-  : 0.55 - 0.47 * (n - 47) / 13;
-// Level 47 after the audit: the old target picked a village a wanderer wins as often as the teaching level,
-// out of line with its neighbours; it aims a little lower.
-const TARGET = { 47: 0.47 };
-const aim = n => TARGET[n] ?? target(n);
-// Open items after the audits, 2026-11-24: from chapter 2 on, every bell, keeper, parrot, timid or sleepy villager and
-// every gate must matter (sim.js decoys), and the route must not open with two or more forced hops that do nothing
-// (sim.js filler). A level whose village fails is made again from more seeds with that test inside the generator;
-// a level whose village passes is made exactly as before, so its saved stars still belong to the same puzzle.
+// The difficulty gradient (kit/curve.js). Progress is the level number since the opening lessons. Two scalars read it:
+//   aim(n): how often a player with no plan (sim.js wanderRate: walks at random, three sends) should still win,
+//     from 45% at level 4 toward a limit of 4%, never under it;
+//   greedyCap(n): the most often a player who looks one step ahead (sim.js greedyRate) may win on the first send,
+//     from 60% toward 0%: from about level 8 a village needs a plan, not a string of good next steps.
+// A new villager kind or board element gets a breather on its first level (`relief`), so it is learnt on an easier
+// village, and the gradient carries on after it. Chapters 2 and 3 do not start again from easy: their first generated
+// levels are breathers on the same gradient.
+const FIRST = new Set([4, 7, 10, 13, 16, 19, 22, 25, 28, 32, 37, 41, 47, 51, 56]);
+const D = n => relief(grade(Math.max(0, n - 3), 6), { minus: FIRST.has(n) ? 0.35 : 0 });
+const aim = n => toward(0.45, 0.04, D(n), 1.5);
+const greedyCap = n => toward(0.6, 0, D(n), 2.2);
+// Every generated level, not only those from chapter 2 on: no decoys and no forced filler (sim.js decoys, filler).
 const tight = lv => !decoys(lv).length && !filler(lv);
-const STRICT_SEEDS = 96;
-// Villages made again that left the first-time hint (kit/hint.js, centred on the screen) no spot clear of the
-// villagers on a 360 x 640 phone, found with check.mjs hintClear: the next best seed is taken instead.
-const AVOID = { 37: [332051], 45: [8138962], 52: [4439255] };
+// The parrot's levels show what a parrot does: on the best route a parrot copies a real change.
+const parrotWorks = lv => { const best = solve(lv, { extra: 0 }).best, w = walk(lv, best);
+  return best.some((v, i) => lv.nodes[v].kind === 'parrot' && w.changes[i] !== 0); };
+const SEEDS = 72;
+// Seeds skipped after a look (none yet in this curation).
+const AVOID = {};
 function pick(n, spec, seeds) {
   let best = null;
+  const keep = lv => tight(lv) && (!spec.must || spec.must !== 'parrot' || parrotWorks(lv)) && (!spec.keep || spec.keep(lv));
   for (const seed of seeds) {
-    const lv = generate(seed, spec, 3000);
+    const lv = generate(seed, { ...spec, keep }, 3000);
     if (!lv || handsOver(lv, n) || AVOID[n]?.includes(lv.seed)) continue;
-    const rate = wanderRate(lv, n);
-    if (!best || Math.abs(rate - aim(n)) < Math.abs(best.rate - aim(n))) best = { lv, rate };
+    const g = greedyRate(lv, n), rate = wanderRate(lv, n);
+    // over the greedy cap counts as far off the aim, so a village a step-by-step player solves is the last resort
+    const off = Math.abs(rate - aim(n)) + Math.max(0, g - greedyCap(n)) * 2;
+    if (!best || off < best.off) best = { lv, rate, g, off };
   }
   return best;
 }
-const out = [], remade = [];
+const out = [];
 for (let n = 1; n <= LAST; n++) {
   if (HAND[n]) { out.push({ ...HAND[n], min: solve(HAND[n]).min }); continue; }
   const spec = SPECS[n];
   if (!spec) throw new Error(`level ${n} has no spec`);
-  const seeds = count => PICK[n] ? [PICK[n]] : Array.from({ length: count }, (_, j) => 1000 * n + 17 + j * 100003);
-  let best = pick(n, spec, seeds(MORE_SEEDS[n] ?? 8));
-  if (n > 31 && best && !tight(best.lv)) {
-    remade.push(`${n} (${[...decoys(best.lv), ...(filler(best.lv) ? ['forced start'] : [])].join(', ')})`);
-    best = pick(n, { ...spec, keep: tight }, seeds(STRICT_SEEDS));
-  }
+  const seeds = PICK[n] ? [PICK[n]] : Array.from({ length: SEEDS }, (_, j) => 1000 * n + 17 + j * 100003);
+  const best = pick(n, spec, seeds);
   if (!best) { console.error(`level ${n} (${spec.name}): no seed met the spec`); process.exitCode = 1; continue; }
-  const { lv, rate } = best;
+  const { lv, rate, g } = best;
   out.push({ name: spec.name, must: spec.must ?? null, ...(spec.also ? { also: spec.also } : {}), ...lv });
-  console.log(`level ${n} ${spec.name}: seed ${lv.seed}, ${lv.nodes.length} villagers, shortest ${lv.min}, wanderer wins ${(rate * 100).toFixed(0)}% (target ${(aim(n) * 100).toFixed(0)}%)`);
+  console.log(`level ${n} ${spec.name}: seed ${lv.seed}, ${lv.nodes.length} villagers, shortest ${lv.min}, wanderer wins ${(rate * 100).toFixed(0)}% (aim ${(aim(n) * 100).toFixed(0)}%), one-step player ${(g * 100).toFixed(0)}% (cap ${(greedyCap(n) * 100).toFixed(0)}%)`);
 }
-if (remade.length) console.log(`made again without decoys or a forced start: ${remade.join('; ')}`);
 const text = '// Made by make-levels.mjs from the specs there; verified by bots.mjs. Do not edit by hand.\n' +
   `export const CHAPTERS = ${JSON.stringify(CHAPTERS)};\n` +
   'export const LEVELS = [\n' + out.map(l => '  ' + JSON.stringify(l)).join(',\n') + '\n];\n';
