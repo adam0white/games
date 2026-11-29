@@ -73,6 +73,11 @@
   @media (prefers-reduced-motion: reduce) { #startLevel .tap-wave { animation: none; } }
   #openLine, #dailyLine { margin: .13em 0; }
   #menu .utility { margin: .2em 0; }
+  .prefs { text-align: start; margin: .4em 0; }
+  button.opts, #menu .utility button.opts { min-width: 48px; padding-inline: .4em; font-size: 1.5em; line-height: 1; }
+  .prefs .setting { margin: .3em 0; }
+  .prefs .setting button { min-height: 44px; min-width: 0; padding: .18em .8em; font-size: .87em; margin: .15em .25em 0 0; }
+  .prefs .setting button.on { outline: 3px solid currentColor; }
   #menu .utility button { margin-block: .1em; min-height: 44px; min-width: 0; padding: .18em .7em; font-size: .87em; }
   #menu .lab-notice { line-height: 1.24 !important; margin: .2em 0 0 !important; }
   #menu .lab-notice > span { min-width: 0; }
@@ -161,7 +166,8 @@
     <div><button id="daily" data-i18n="daily"></button><p id="dailyLine" class="sub"></p></div>
   </div>
   <p class="desk sub" data-i18n="keyboard"></p>
-  <p class="utility"><button id="toShop" data-i18n="shop"></button><button id="sound1" class="small"></button></p>
+  <p class="utility"><button id="toShop" data-i18n="shop"></button><button id="sound1" class="small"></button><button id="optsMenu" class="small opts" data-i18n-aria="options" data-i18n-title="options" aria-expanded="false" aria-controls="prefsMenu">⚙</button></p>
+  <div id="prefsMenu" class="prefs" hidden></div>
 </div></div>
 
 <div id="shop" class="screen"><div class="card">
@@ -174,7 +180,8 @@
 <div id="paused" class="screen"><div class="card">
   <h2 data-i18n="paused"></h2><button id="langPause" class="language" data-i18n-aria="switchLanguage"></button>
   <p><button id="resume" class="main" data-i18n="resume"></button></p>
-  <p><button id="quit" data-i18n="menu"></button><button id="sound2" class="small"></button></p>
+  <p><button id="quit" data-i18n="menu"></button><button id="sound2" class="small"></button><button id="optsPause" class="small opts" data-i18n-aria="options" data-i18n-title="options" aria-expanded="false" aria-controls="prefsPause">⚙</button></p>
+  <div id="prefsPause" class="prefs" hidden></div>
 </div></div>
 
 <div id="end" class="screen"><div class="card">

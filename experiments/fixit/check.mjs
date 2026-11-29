@@ -81,7 +81,7 @@ async function playJob(page, label, pointerType) {
   await until(page, ([job]) => { const s = window.fixitState(); return s.job !== job || s.over || s.screen === 'end'; }, `job ${label} to finish`, 15000, [before.job]);
   const after = await state();
   assert.ok(after.served + after.lost > before.served + before.lost || after.over, `${label}: job finished`);
-  assert.equal(after.lost, before.lost, `${label}: done before the customer walked off`);
+  assert.equal(after.lost - after.walked, before.lost - before.walked, `${label}: done before the customer walked off`); // a hurried customer walking off from the queue is not this job's loss
   return after;
 }
 
@@ -344,8 +344,8 @@ async function run(page, phone) {
   assert.equal(st.bank, st.coins + st.stars * 5, 'coins and the star bonus banked');
   await page.screenshot({ path: join(SHOTS, `${phone}-4-cleared.png`) });
   await sleep(300);
-  const r1 = runs(ctx, 'closed');
-  assert.equal(r1.length, 1, 'the level sent once, as closed');
+  const r1 = runs(ctx, 'won');
+  assert.equal(r1.length, 1, 'the cleared level sent once, as won (kit/home.js counts it as a win)');
   assert.ok(r1[0].data.summary.level === 1 && r1[0].data.summary.cleared === true && r1[0].data.summary.stars === st.stars, 'the run summary names the level, the clear and the stars');
   assert.ok(r1[0].data.events.filter(e => e.type === 'repair').length === 3, 'repairs recorded');
 
@@ -437,7 +437,7 @@ async function run(page, phone) {
   assert.ok(st.clock > 0 && st.customer.patience - st.customer.left < st.t * 0.9, 'assistance slows the patience clock');
   st = await playOut(page, 'assisted level 19');
   assert.ok(st.cleared && st.stars >= 1 && st.stars <= 2, 'the assisted clear awards at most two stars');
-  const helped = runs(ctx, 'closed').at(-1);
+  const helped = runs(ctx, 'won').at(-1);
   assert.equal(helped.data.summary.assisted, true, 'the closed lab summary identifies the helper');
   assert.ok(helped.data.events.some(e => e.type === 'assist'), 'the lab run records choosing the helper');
   await page.reload();
@@ -726,8 +726,7 @@ async function lateShift(browser, device) {
   await page.screenshot({ path: join(SHOTS, 'regular.png') });
   await playJob(page, 'the regular');
   st = await state();
-  const lostBefore = st.lost;
-  assert.equal(lostBefore, 0);
+  assert.equal(st.lost - st.walked, 0, 'no customer at the counter was lost while played'); // hurried customers may walk off from the queue
   // Hands off: every customer from here walks off.
   await until(page, () => window.fixitState().screen === 'end', 'the hearts to run out', 90000);
   st = await state();
@@ -857,7 +856,7 @@ async function dailyStall(browser, device, phone) {
   assert.match(await page.textContent('#shareStatus'), /canceled/i, 'dismissing the share sheet changes the feedback');
   await page.screenshot({ path: join(SHOTS, `${phone}-daily-end.png`) });
   await sleep(300);
-  const run = context.labSent.filter(r => r.game === 'fixit' && r.kind === 'run' && r.data.outcome === 'closed').at(-1);
+  const run = context.labSent.filter(r => r.game === 'fixit' && r.kind === 'run' && r.data.outcome === 'won').at(-1);
   assert.equal(run?.data.summary.daily, '2026-11-20', 'the lab run names the day');
   await page.click('#toMenu');
   assert.match(await page.textContent('#dailyLine'), new RegExp(`best[\\s:]+${end.coins}`, 'i'), 'the menu shows today\'s best');

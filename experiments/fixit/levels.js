@@ -196,10 +196,14 @@ export function levelDef(n) {
   if (shape.coinJobs) goal.coins = tune.coins ?? shape.coinJobs * 3;
   if (shape.time) goal.time = tune.time ?? 999;
   if (shape.safe) goal.safe = true;
+  const rival = n >= 8 && !!(shape.fix && shape.time && !shape.coinJobs);
+  // Hurried customers (the queue choice) come from level 2, on levels where a walk-off costs a heart but not the level,
+  // and not in races. Level 2 sends its fourth customer in a hurry, so the first one is met early and on purpose.
+  const hurry = n === 2 ? 'teach' : n > 2 && !shape.list && !shape.safe && !rival;
   return {
     n, intro, pool, goal, seed: 1000 + n * 7919,
     stars: tune.stars ?? [goal.time ? goal.time * 0.6 : 60, goal.time ? goal.time * 0.8 : 90],
-    shape, rival: n >= 8 && !!(shape.fix && shape.time && !shape.coinJobs), ...pace(n),
+    shape, rival, hurry, ...pace(n),
   };
 }
 export const MAP = Array.from({ length: COUNT }, (_, i) => levelDef(i + 1));
