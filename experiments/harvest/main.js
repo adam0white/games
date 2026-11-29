@@ -700,7 +700,7 @@ function drawHud() {
   const pay = paySoFar(); if (pay) text(`−${pay}`, x + Math.min(w + 56, 230) - 10, ry + 1, 15, '#ffb3a3', 'right');
   if (banner === null && !daily && level === 0 && s.t < 1 && !hadSave) {}
 }
-function paySoFar() { let p = 0; for (const id of HELPERS) { const h = s.helpers[id]; if (h.worked > 0) p += Math.ceil(HELP[id].price * Math.min(1, h.worked / s.L.time) - 1e-9); } return p; }
+function paySoFar() { let p = 0; for (const id of HELPERS) { const h = s.helpers[id]; if (h.worked > 0) p += Math.ceil(HELP[id].price * Math.min(1, h.worked / sim.morning(s)) - 1e-9); } return p; }
 function drawVerge() {
   if (!slots.length) return;
   for (const sl of slots) {
@@ -724,7 +724,7 @@ function drawVerge() {
     if (working) {
       // at work in the field: show what they do, and the pay so far
       job(g, sl.id, 0, -h * 0.12, Math.min(w, h) * 0.5);
-      const paid = Math.ceil(HELP[sl.id].price * Math.min(1, hlp.worked / s.L.time) - 1e-9);
+      const paid = Math.ceil(HELP[sl.id].price * Math.min(1, hlp.worked / sim.morning(s)) - 1e-9);
       grain(g, -w * 0.18, h * 0.3, 14); text(`−${paid}`, w * 0.08, h * 0.31, 15, '#ffb3a3');
     } else {
       person(g, -w * 0.13, h * 0.14, Math.min(w, h) * 0.2, sl.id, { bob: gone ? 0 : clock * 0.6 + sl.x, face: Math.PI / 2 });

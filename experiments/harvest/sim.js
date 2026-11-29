@@ -206,6 +206,8 @@ const idx = (s, x, y) => (x < 0 || y < 0 || x >= s.cols || y >= s.rows) ? -1 : M
 export const limit = s => (s.helpers.old.hired ? 2 : 1) * (CARRY + s.mod.carry);
 export const timeLeft = s => s.L.time - s.t;
 export const raining = s => s.t >= s.L.time;
+// The working morning: from the start until the rain takes the last line. Pay is a share of this.
+export const morning = s => s.L.time + s.sweep * (s.lines - 1) / s.lines;
 export const endTime = s => s.L.time + s.sweep + GRACE;
 // The storm. The rain front crosses the field line by line from the side named by s.dir: 'n' from the far rows down to
 // the lane, 'w' from the left, 'e' from the right. frontAt: how many lines (a fraction) are in the rain at time t.
@@ -293,7 +295,10 @@ export function hire(s, id) {
 }
 export function wages(s) {
   let pay = 0; const each = {};
-  for (const id of HELPERS) { const h = s.helpers[id]; const w = Math.ceil(HELP[id].price * Math.min(1, h.worked / s.L.time) - 1e-9); each[id] = w; pay += w; }
+  // A share of the morning for the time worked. A field finished early is a whole morning's work: full pay for whoever
+  // stayed to the end. "Stop here" sends everyone home at that moment, pro rata.
+  const whole = s.over && s.why !== 'stopped' ? Math.min(morning(s), s.t) : morning(s);
+  for (const id of HELPERS) { const h = s.helpers[id]; const w = Math.ceil(HELP[id].price * Math.min(1, h.worked / whole) - 1e-9); each[id] = w; pay += w; }
   return { pay: MUT === 'free-help' ? 0 : pay, each };
 }
 

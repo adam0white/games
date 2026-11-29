@@ -130,6 +130,7 @@ from day 30 at the steady pace, unless the field is brought in sooner.
 | Daily board | still records a morning without a star | only starred mornings |
 | Lab outcome word | `won` for a starred morning, else the reason | keep `rain` / `cleared` |
 | `LEVELS` | still 12 entries, so anything that counts levels is unchanged | grow it |
+| Wages | a share of the working morning (start until the rain takes the last line) for the time worked; a field finished early counts as a whole morning; "Stop here" pays pro rata | pro rata always (a tap-only player with three neighbours and every tool then earned a star on 1 of 480 fields) |
 | Storm lead | 30% of the morning before the first line is lost | storm only at the end |
 
 ### Tried and dropped

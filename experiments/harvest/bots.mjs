@@ -174,7 +174,7 @@ const { STAND, LYING, GONE } = sim;
   // Pay for time worked: half a morning costs half the price.
   const u = sim.create({ level: 8, seed: 1 });
   sim.hire(u, 'old');
-  run(u, ticks(u.L.time / 2));
+  run(u, ticks(sim.morning(u) / 2));
   check(sim.hire(u, 'old') === 'home', 'tap again: sent home');
   u.cart.grain = 20; sim.stop(u);
   const want = Math.ceil(sim.HELP.old.price / 2);
