@@ -355,3 +355,18 @@ test('a drained record that hangs gives its place up after the timeout', async (
   await new Promise(done => setTimeout(done, 50));
   assert.equal(up.calls.length, 3, 'both places are free for new records, and only two go');
 });
+
+test('switching off in one recorder stops the waiting sends of another on the page', async () => {
+  page();
+  const { lab } = await load();
+  const up = handLab();
+  const a = lab('game-a', { fetch: up.fetch }), b = lab('game-b', { fetch: up.fetch });
+  a.notice(document.createElement('div')); b.notice(document.createElement('div'));
+  const card = document.createElement('div'); a.toggle(card);
+  a.event('a1'); a.event('a2'); b.event('b1');
+  await until(() => up.calls.length === 2);
+  const input = card.children[0].children[0]; input.checked = false; input.listeners.change(); input.checked = true; input.listeners.change();
+  up.calls[0].answer({ status: 200 }); up.calls[1].answer({ status: 200 });
+  await new Promise(done => setTimeout(done, 80));
+  assert.deepEqual(up.calls.map(c => c.r.data.events[0].type).sort(), ['a1', 'a2'], 'b1 is never posted');
+});

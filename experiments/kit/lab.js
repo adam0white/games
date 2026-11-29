@@ -69,7 +69,11 @@ const SENDS = 2, LATE_MS = 30000, GONE = Symbol('gone'), LATE = Symbol('late');
 let sending = 0; const waiting = [];
 const place = () => sending < SENDS ? (sending++, Promise.resolve()) : new Promise(go => waiting.push(go));
 const free = () => { const go = waiting.shift(); if (go) go(); else sending--; };
-const inFlight = new Set(); // ids this page is sending now, by any lab(); the queue holds them too, and drain leaves them alone
+// Page-wide, for every lab() on the page: ids being sent now and ids held while the page was put away (the queue holds
+// both, and drain leaves them alone), and how many times recording was switched off.
+const inFlight = new Set(), helds = new Set();
+const isHeld = id => [...helds].some(list => list().some(h => h.id === id));
+let offs = 0;
 async function limited(send, still, { wait = false, late = () => {} } = {}) {
   await place();
   let go = false; try { go = still(); } catch {}
@@ -158,15 +162,15 @@ export function lab(game, options = {}) {
     try {
       for (const item of readQueue()) {
         if (!on()) break;
-        if (inFlight.has(item.r?.id) || held.some(h => h.id === item.r?.id)) continue; // held: posted when the page is back
+        if (inFlight.has(item.r?.id) || isHeld(item.r?.id)) continue; // held: posted when the page is back
         if (!fresh(item) || !allowedFor(item.r.game)) { dequeue(item.r.id); continue; }
-        // The privacy flag says what holds now, not what held when the record was made.
-        const out = { ...item.r }; delete out.privacyOverride; if (signal()) out.privacyOverride = true;
         // The list was read before the wait for a place: by then a send of this page may have taken the record, or
         // recording may be off for this game or that one.
         const id = item.r.id, game = item.r.game;
         const still = () => on() && allowedFor(game) && !inFlight.has(id) && readQueue().some(x => x.r?.id === id);
-        const answer = await limited(() => post(out), still, { wait: true });
+        // The privacy flag says what holds when it is sent, not what held when the record was made.
+        const out = () => { const o = { ...item.r }; delete o.privacyOverride; if (signal()) o.privacyOverride = true; return o; };
+        const answer = await limited(() => post(out()), still, { wait: true });
         if (answer === GONE || !settle(id, answer)) continue;
         if (answer !== 'ok' && answer !== 'skip') { warn(answer); break; }
       }
@@ -185,7 +189,7 @@ export function lab(game, options = {}) {
   // at a time, in order; other records go at once (at most SENDS at a time), as before parts, so a record is not left waiting behind another when
   // the player leaves the page. A record made while holding (the page is being put away) is only queued; the page's show
   // posts it, in order, once the page is back. If the page never comes back, the next kit page's drain sends it.
-  const chains = new Map(); let holding = false, held = [], offs = 0;
+  const chains = new Map(); let holding = false, held = []; helds.add(() => held);
   function deliver(r, again = false) {
     if (!again && on()) enqueue(r);
     // A later part of a run whose earlier part is held waits with it, so parts still arrive in order.
