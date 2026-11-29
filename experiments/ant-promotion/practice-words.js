@@ -11,6 +11,7 @@ const en = {
   'practice.full': 'Bar full. In practice you stay {a}.',
   'practice.hud': 'Practice · {name}',
   'practice.other': 'Try another animal',
+  'practice.hunter': ' A stronger animal comes for you in a few seconds.',
 };
 const tr = {
   'practice.button': 'Alıştırma çayırı',
@@ -22,6 +23,7 @@ const tr = {
   'practice.full': 'Çubuk doldu. Alıştırmada {name} olarak kalırsın.',
   'practice.hud': 'Alıştırma · {name}',
   'practice.other': 'Başka bir hayvan dene',
+  'practice.hunter': ' Birkaç saniye içinde güçlü bir hayvan sana gelecek.',
 };
 Object.assign(tables.en, en);
 Object.assign(tables.tr, tr);

@@ -1210,6 +1210,11 @@ const GAMES = {
     assert.deepEqual(await page.evaluate(() => [window.__ant.me(window.__ant.s).name, !!window.__ant.s.nemesis]), ['Wolf', false], 'still a Wolf, and no new rival');
     await page.click('#pause'); assert.ok(await page.isVisible('#practiceOther')); await page.click('#practiceOther'); await page.click('#practiceList [data-name="Dragon"]');
     assert.equal(await page.evaluate(() => window.__ant.level(window.__ant.s)), 18, 'a Dragon at the top');
+    // Note #274: a skill that acts on a hunter gets one. As a Wasp, the staged hunter rests, walks in, and the sting finds it.
+    await page.click('#pause'); await page.click('#practiceOther'); await page.click('#practiceList [data-name="Wasp"]');
+    await until(page, () => { const { s } = window.__ant, h = s.mobs.find(m => m.id === s.practiceHunter); return h && h.walk && Math.hypot(h.x - s.player.x, h.y - s.player.y) < 150; }, 'the staged hunter walks in at the Wasp', 60000);
+    assert.ok(await page.evaluate(() => document.getElementById('power').classList.contains('now')), 'the skill button pulses as it walks in');
+    await page.click('#power', { force: true }); await until(page, () => window.__ant.s.powers > 0, 'the Wasp sting finds the hunter', 10000); // force: a pulsing button is never "stable"
     await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))); assert.deepEqual(await pk(), pBefore, 'pagehide in practice writes nothing');
     await toMenu();
     assert.deepEqual(await pk(), pBefore, 'practice changed no saved key'); assert.equal(await page.textContent('#continue'), pMenu, 'the menu offers the real climb');

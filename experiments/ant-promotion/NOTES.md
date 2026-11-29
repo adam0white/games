@@ -950,3 +950,42 @@ The note picked "a practice meadow to try every ability" from the lab's question
 ### Left as a proposal (2026-11-25)
 - A row of small arrows in practice to step to the next or the previous animal without the pause card.
 - A target dummy for each skill type, for example a hunter that walks at you for the escape skills.
+
+## 2026-11-29: practice skills that did nothing (tester t1, note #274, answering #271)
+
+The tester picked "Some skills did nothing when I tried them" from the lab's question about the practice meadow.
+
+### What was wrong (measured before the change)
+- The practice stage put the stronger animal 300 away, side-on and looking away, and the weaker one 140 ahead, also looking away. Many skills had no target.
+- `practice-bots.mjs --dir=<main's copy>` (8 seeds per animal, press as soon as the skill would not miss) exits 1 with 61 failed lines:
+  - 7 skills could rarely fire. Each said "Nothing is close enough": Wasp 0/8, Crocodile 1/8, Scorpion and Crab 2/8, Pterodactyl 3/8, Dog and Raptor 4/8.
+  - Every escape or hiding skill fired, but no hunter ever came. The Mole's dig, the Owl's darkness and the Turtle's shell had nothing to show.
+- `sim.js` and `skills.js` are right. The rules of the real game are unchanged.
+
+### Done (page only: `practice.js`, two lines in `index.html`, one word in `practice-words.js`)
+- **Staged by what the skill needs.** `PREY_SKILLS` (the list `index.html` already used for the button's pulse, now kept in `practice.js`) are skills that help near prey. Every other skill acts on a hunter or on being seen.
+  - **Prey skills:** the weaker animal is placed close enough for the shortest reach (the Crocodile's 80). For the Raptor it is already running. For the Bat it faces you and stands until you can be seen, so it notices you unless the skill is on.
+  - **Hunter skills:** a stronger animal faces you at 1.5 times the distance it sees you from. It rests `HUNTER_WAIT` = 4 s, then walks in (`practiceTick`, once a step in practice). When it sees you, it charges. It starts fed, so it does not go after the staged prey instead.
+  - The meadow's own stronger animals are cleared from within 900 at the start. Before this, a wild one caught a still player in the first 5 s in about one start in eight.
+- **The skill button pulses** while the staged hunter walks in, not only once it has seen you. The Crab noticed a Wasp from inside the sting's reach and caught it in a fraction of a second, so the alert-only pulse left no time.
+- The first line adds "A stronger animal comes for you in a few seconds." for hunter skills, in English and Turkish.
+
+### Checks
+- `node experiments/ant-promotion/practice-bots.mjs` exits 0. It runs these lines for all 51 animals on 8 seeds; the lines were written before the change:
+  1. the skill fires within 8 s in 7 of 8 seeds or more;
+  2. within 5 s of firing, the world differs from a twin that never pressed in 6 of 8 or more;
+  3. the twin that never presses is not caught in its first 5 s;
+  4. for a hunter skill, the staged hunter chases within 12 s in 7 of 8 or more.
+  - The scripted player presses a hunter skill as the button asks (when the hunter has come), then runs, keeps still for an ambush, or walks at what it can now eat.
+  - Against main's copy it exits 1 (61 failed lines, above).
+- `kit/check/phone.mjs ant-promotion` has a new line: as a Wasp, the staged hunter walks in, the button pulses, and the sting finds it.
+  - It passes on WebKit iPhone 13 and Chromium Pixel 7.
+  - The click needs `force`, because Playwright waits for a pulsing button to stop moving.
+  - The webkit "hint: hidden under the pause card" check fails on main as well as on this branch. It is not from this change.
+- Looked at in WebKit at iPhone 13 size: Wasp and Owl practice with the hunter resting and walking in. No page errors.
+- `sim.js` is unchanged, so `bots.mjs` was not run.
+
+### Not verified
+- How the walk-in feels to a person on a real phone, and whether 4 s is the right wait.
+- Line 2 checks that the world changes, not that the change can be seen. A skill whose whole effect is on you (the Giraffe's view, the Cheetah's speed) passes on its own effect.
+- Whether a real hunt (not the staged one) should also pulse the button earlier. That is the real game, and it is left as it is.

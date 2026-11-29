@@ -1,6 +1,6 @@
 // The practice meadow (tester t1, note #261, 2026-11-25): be any of the 51 animals and try its skill. Page only; the rules are sim.js's own.
 // Nothing here saves: index.html keeps a copy of the save while practice runs, writes nothing, and puts the copy back at the menu.
-import { FORMS, ANT, WORLD, skillFor } from './sim.js';
+import { FORMS, ANT, WORLD, skillFor, sightOf } from './sim.js';
 import { t, animal, skill } from './words.js';
 import './practice-words.js';
 
@@ -15,15 +15,43 @@ export function practiceStack(F) {
   stack.push(F.id); return stack;
 }
 
-// One weaker animal just ahead and one stronger animal off to the side, both looking away, so a skill that needs a target has one at once.
+// What each skill is tried on (note #274, 2026-11-29: "some skills did nothing"). A skill in PREY_SKILLS helps when prey is close;
+// every other skill acts on a hunter or on how you are seen, so for those a stronger animal faces you, rests for HUNTER_WAIT
+// seconds (time to read the first line), then charges. Before this, the stronger animal stood out of reach and looking away,
+// so 9 skills found nothing to act on and most escape skills had nothing to escape. index.html reads the same list for the button's pulse.
+export const PREY_SKILLS = new Set(['Fire Ant', 'Mouse', 'Frog', 'Snake', 'Squirrel', 'Wolf', 'Panther', 'Python', 'Tiger', 'Hippo', 'Sabertooth', 'Raptor', 'Dragon', 'Thunderbird', 'Hydra', 'Bat']);
+export const HUNTER_WAIT = 4;
+const ALERT_PREY = new Set(['Raptor']); // its skill turns prey that is already running
+const FACING_PREY = new Set(['Bat']); // its skill keeps prey from noticing you, so the prey looks your way
+
+// One weaker animal just ahead, close enough for the shortest reach (the Crocodile's 80). For a hunter skill, a stronger animal
+// ahead and to one side (inside the narrowest "ahead" test, the Elephant's), near enough to notice you once it has rested.
+// For a prey skill, the stronger animal stays off to the side, looking away, as before.
 export function practiceStage(s, F) {
   const p = s.player; p.a = 0;
   const weak = FORMS.find(f => f.level === F.level - 1 && f.power < F.power);
   const strong = FORMS.find(f => f.level > F.level && f.level <= F.level + 2 && f.power > F.power) || FORMS.find(f => f.level === F.level && f.power > F.power);
-  const put = (M, dx, dy, a) => { if (!M) return; const x = Math.max(40, Math.min(WORLD - 40, p.x + dx)), y = Math.max(40, Math.min(WORLD - 40, p.y + dy));
-    s.mobs = s.mobs.filter(m => Math.hypot(m.x - x, m.y - y) > 120); s.mobs.push({ id: s.nextId++, f: M.id, x, y, a, alert: false, lost: 0, timer: 0, want: a, walk: false, ph: 0 }); };
-  put(weak, 140 + F.r, 0, 0);
-  put(strong, 0, 300 + F.r, Math.PI / 2);
+  const put = (M, dx, dy, a, more) => { if (!M) return; const x = Math.max(40, Math.min(WORLD - 40, p.x + dx)), y = Math.max(40, Math.min(WORLD - 40, p.y + dy));
+    s.mobs = s.mobs.filter(m => Math.hypot(m.x - x, m.y - y) > 120); s.mobs.push({ id: s.nextId++, f: M.id, x, y, a, alert: false, lost: 0, timer: 0, want: a, walk: false, ph: 0, ...more }); };
+  // The meadow's own hunters start well away, so the staged one is the first to come (they caught a still player within 5 s
+  // in about one start in eight before).
+  s.mobs = s.mobs.filter(m => !(FORMS[m.f].power > F.power && Math.hypot(m.x - p.x, m.y - p.y) < 900));
+  const facing = FACING_PREY.has(F.name); // close and standing until you can be seen (2.5 s), so it notices you unless the skill is on
+  if (weak) put(weak, F.r + weak.r + (facing ? 15 : 40), 0, facing ? Math.PI : 0, ALERT_PREY.has(F.name) ? { alert: true } : facing ? { timer: 3 } : {});
+  if (!strong) return;
+  if (PREY_SKILLS.has(F.name)) { put(strong, 0, 300 + F.r, Math.PI / 2); return; }
+  // It stands still for HUNTER_WAIT seconds, then practiceTick walks it toward you until it sees you and charges. It starts
+  // half again as far as it sees you, so a skill that shrinks that (the Owl's) or hides you has a walk-in to work on, and fed,
+  // so it does not go after the staged prey instead.
+  const [far] = sightOf(strong), d = Math.max(F.r + strong.r + 60, (strong.range * far * F.stealth + F.r) * 1.5), a = -0.55;
+  put(strong, Math.cos(a) * d, Math.sin(a) * d, a + Math.PI, { timer: HUNTER_WAIT + 1, fed: 60 });
+  s.practiceHunter = s.mobs[s.mobs.length - 1].id;
+}
+// Once a step in practice, after the rules: the staged hunter, once rested, walks at you until it notices you.
+export function practiceTick(s) {
+  const m = s.practiceHunter && s.mobs.find(o => o.id === s.practiceHunter);
+  if (!m || m.alert || s.t < HUNTER_WAIT) return;
+  m.walk = true; m.timer = 1; m.fed = 60; m.want = Math.atan2(s.player.y - m.y, s.player.x - m.x);
 }
 
 // The picker: every animal with its skill, a row per level.
