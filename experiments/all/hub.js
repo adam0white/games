@@ -96,7 +96,10 @@ const games = MAIN.map(([href, title, line, more]) => { const slug = slugOf(href
 // link), and the games against strangers online. It is a view of the list, not a taste setting; it is kept in the
 // address (?who=friend) so it survives Play and Back.
 const WHO = { all: () => true, solo: g => g.players.includes('solo'), friend: g => g.players.some(p => p === 'same-phone' || p === 'friend-link'), online: g => g.players.includes('online') };
-let who = (w => Object.hasOwn(WHO, w) ? w : 'all')(new URLSearchParams(location.search).get('who') || 'all');
+// The filter's values before round 2 (Single player, Multiplayer) still open the nearest filter; the address is rewritten below.
+const OLD_WHO = { single: 'solo', multi: 'friend' };
+const asked = new URLSearchParams(location.search).get('who') || 'all';
+let who = (w => Object.hasOwn(WHO, w) ? w : 'all')(OLD_WHO[asked] || asked);
 const shown = () => games.filter(WHO[who]);
 const tr = () => W.lang() === 'tr';
 // A game reads the language from its address, so a Turkish visitor gets Turkish there even where storage is blocked.
@@ -105,6 +108,7 @@ const langQuery = () => W.lang() === 'en' ? '' : `?lang=${W.lang()}`;
 function address() {
   try { const u = new URL(location.href); if (W.lang() === 'en') u.searchParams.delete('lang'); else u.searchParams.set('lang', W.lang()); if (who === 'all') u.searchParams.delete('who'); else u.searchParams.set('who', who); history.replaceState(history.state, '', u); } catch { /* the choice still holds for this visit */ }
 }
+if (Object.hasOwn(OLD_WHO, asked)) address(); // ?who=single opens Solo, and the address says so
 const lineOf = (game, short) => short ? (tr() && game.trShort) || (!tr() && game.short) || lineOf(game) : (tr() && game.tr) || game.line;
 // Who plays, one piece per way the catalog lists: "Solo", "2 on one phone", "Friends by link", "Online". A duel
 // played alone is against a bot and says so.
@@ -117,7 +121,10 @@ const playersOf = game => {
   if (tr() && game.enOnly) parts.push(t('enOnly'));
   return parts;
 };
-let featured = games[0]?.slug; // the game showing in the Trailer look
+// The game showing in the Trailer look. It is kept in the history entry, so a reload or Back returns to the same game.
+// `wanted` is the game the visitor last saw turn up; a filter without it shows its own first game but keeps `wanted`.
+let featured = (s => games.some(g => g.slug === s) ? s : games[0]?.slug)(history.state?.featured), wanted = featured;
+const keepFeatured = () => { wanted = featured; try { history.replaceState({ ...history.state, featured }, ''); } catch { /* the game still shows for this visit */ } };
 
 // ---------- the pictures ----------
 // A still that holds its place before it loads (width and height set, a fixed box in the stylesheet). The loop is added
@@ -158,6 +165,29 @@ const words3 = (game, { big = false, short = false, lead = false } = {}) => {
   return s;
 };
 
+// How long an animated WebP runs once, in ms: the sum of its frames' durations (24 bits at byte 12 of each ANMF
+// chunk). 0 when the bytes are not an animated WebP.
+function loopMs(buffer) {
+  const v = new DataView(buffer), tag = p => String.fromCharCode(v.getUint8(p), v.getUint8(p + 1), v.getUint8(p + 2), v.getUint8(p + 3));
+  if (v.byteLength < 12 || tag(0) !== 'RIFF' || tag(8) !== 'WEBP') return 0;
+  let ms = 0;
+  for (let p = 12; p + 8 <= v.byteLength;) {
+    const len = v.getUint32(p + 4, true);
+    if (tag(p) === 'ANMF' && p + 23 <= v.byteLength) ms += v.getUint8(p + 20) | v.getUint8(p + 21) << 8 | v.getUint8(p + 22) << 16;
+    p += 8 + len + (len & 1);
+  }
+  return ms;
+}
+// A loop fetched ahead of its turn (the Trailer's next game): { url, ctrl, done }. play() takes it instead of fetching again.
+let early = null;
+function fetchEarly(url) {
+  if (early?.url === url) return;
+  early?.ctrl.abort(); const ctrl = new AbortController();
+  early = { url, ctrl, done: fetch(url, { signal: ctrl.signal }).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); }) };
+  early.done.catch(() => {});
+}
+const dropEarly = () => { early?.ctrl.abort(); early = null; };
+
 let live = null, hot = null, hotBy = null; const seen = new Set();
 // How long a card must stay the pick before its loop is asked for: under the keyboard 200 ms; under a mouse 200 ms and
 // on a touch screen 400 ms, both counted only from when the page has stopped scrolling for REST ms. So a slow scroll
@@ -172,17 +202,23 @@ function play(box) {
   live = box || null;
   if (!box) return;
   const keyed = box.closest('.card') === hot && hotBy === 'key', wait = keyed || box.closest('.trailer') ? KEYS : box.closest('.card') === hot ? MOUSE : DWELL;
-  const ctrl = new AbortController(); let timer = 0;
+  // A loop already fetched ahead for this card is used, not fetched again.
+  const got = early?.url === box.dataset.loop ? early : null; if (got) early = null;
+  const ctrl = got?.ctrl || new AbortController(); let timer = 0;
   const mine = { box, abort: () => { clearTimeout(timer); ctrl.abort(); } }; ask = mine;
   const go = (ms = wait) => { timer = setTimeout(() => {
     if (ask !== mine || live !== box || !box.dataset.loop) return;
     const rest = keyed ? 0 : REST + wait - (performance.now() - scrolled); if (rest > 20) return go(rest);
     // fetch, not img.src: a fetch can be cancelled when the card stops being the pick.
-    fetch(box.dataset.loop, { signal: ctrl.signal }).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then(blob => {
+    const fresh = () => fetch(box.dataset.loop, { signal: ctrl.signal }).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); });
+    // A fetch ahead that failed is tried once more in the open, as any loop is.
+    (got ? got.done.catch(error => { if (error?.name === 'AbortError') throw error; return fresh(); }) : fresh()).then(async blob => {
+      const ms = loopMs(await blob.arrayBuffer());
+      if (ctrl.signal.aborted) return; // stopped while the bytes were read: a later pick of the same card fetches its own
       if (ask === mine) ask = null;
       if (live !== box) return;
-      const img = el('img', 'loop'); img.alt = ''; img.width = 480; img.height = 600; img.decoding = 'async';
-      img.addEventListener('load', () => { if (live === box && img.isConnected) { box.classList.add('live'); box.dispatchEvent(new CustomEvent('looping', { bubbles: true })); } }, { once: true });
+      const img = el('img', 'loop'); if (ms) img.dataset.ms = String(ms); img.alt = ''; img.width = 480; img.height = 600; img.decoding = 'async';
+      img.addEventListener('load', () => { if (live === box && img.isConnected) { img.dataset.from = String(performance.now()); box.classList.add('live'); box.dispatchEvent(new CustomEvent('looping', { bubbles: true })); } }, { once: true });
       // Bytes that arrive but do not decode: the same as a loop that does not arrive.
       img.addEventListener('error', () => { URL.revokeObjectURL(img.src); img.remove(); delete box.dataset.loop; watch.unobserve(box); seen.delete(box); if (live === box) { live = null; choose(); } }, { once: true });
       img.src = URL.createObjectURL(blob); box.append(img);
@@ -214,7 +250,7 @@ function choose() {
 const watch = new IntersectionObserver(entries => { for (const e of entries) { if (e.isIntersecting && e.intersectionRatio >= (e.target.closest('.trailer') ? 0.3 : 0.5)) seen.add(e.target); else seen.delete(e.target); } choose(); }, { threshold: [0.3, 0.5] });
 let queued = false, scrolled = -1e9; // when the page last scrolled
 addEventListener('scroll', () => { scrolled = performance.now(); if (queued || fine.matches) return; queued = true; requestAnimationFrame(() => { queued = false; choose(); }); }, { passive: true });
-document.addEventListener('visibilitychange', choose);
+document.addEventListener('visibilitychange', () => { if (document.hidden) dropEarly(); choose(); });
 for (const q of [...less, fine, roomy]) q.addEventListener('change', choose);
 function heat(card) {
   card.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { hot = card; hotBy = 'mouse'; choose(); } });
@@ -230,7 +266,10 @@ function card(game, i, sizes, opts) {
   if (game.focus != null) pic.style.setProperty('--focus', `${game.focus}%`);
   a.append(pic, words3(game, opts)); heat(a); return a;
 }
-const TRAILER_SIZES = '(min-width: 700px) 960px, 94vw', SLIDE = 5200; // TRAILER_SIZES: also in index.html
+// TRAILER_SIZES: also in index.html. From 700 px the picture is whole beside the words, at most 512 px wide.
+// SLIDE: how long a game shows when its loop's length cannot be read. A loop under TWICE ms plays twice.
+const TRAILER_SIZES = '(min-width: 700px) 512px, 94vw', SLIDE = 5200, TWICE = 4500, AHEAD = 1400;
+const OVER = 64; // on a phone, the height of the Trailer's name and Play row over the bottom of the picture (hub.css)
 let endTrailer = null; // stops the Trailer look's timer and listeners when the page is drawn again
 const LOOKS = {
   // A wall of posters. With every game showing, the first is the lead: wide, with Play. Under a filter the cards are
@@ -238,9 +277,12 @@ const LOOKS = {
   wall(box) {
     const ul = el('ul', 'games'), list = shown(), lead = who === 'all' && list.length > 3; ul.setAttribute('role', 'list'); // Safari drops list semantics under list-style: none
     ul.classList.toggle('even', !lead);
+    // Equal cards in two columns on a phone: with an odd count the first takes the whole first row (a row card, picture
+    // beside the words), so no cell is left empty.
+    const span = !lead && list.length % 2 === 1 && list.length > 1;
     list.forEach((game, i) => {
-      const first = lead && i === 0, li = el('li', first ? 'first' : '');
-      li.append(card(game, i, first ? LEAD_SIZES : '(min-width: 1000px) 200px, (min-width: 700px) 31vw, (min-width: 360px) 46vw, 96px', { big: first, lead: first, wide: first, short: !first })); ul.append(li);
+      const first = lead && i === 0, wide = span && i === 0, li = el('li', first ? 'first' : wide ? 'span' : '');
+      li.append(card(game, i, first ? LEAD_SIZES : `(min-width: 1000px) 200px, (min-width: 700px) 31vw, (min-width: 360px) ${wide ? 42 : 46}vw, 96px`, { big: first, lead: first, wide: first, short: !first })); ul.append(li);
     });
     box.append(ul);
   },
@@ -250,13 +292,16 @@ const LOOKS = {
     shown().forEach((game, i) => { const li = el('li'); li.append(card(game, i, LIST_SIZES)); ul.append(li); });
     box.append(ul);
   },
-  // One game at a time, as large as the screen allows, with its name, line and Play over the picture. The loop plays,
-  // and when it has run about five seconds the next game comes in. Any press, key or swipe that changes the game stops
-  // the turns for good; a pointer over the picture or the keyboard inside it holds them. With stills only (less
-  // motion, less data, the Motion switch) nothing turns by itself.
+  // One game at a time, as large as the screen allows. From 700 px the 4:5 picture is whole on the right, over a
+  // blurred copy of itself, and the name, line and Play are on the left; on a phone only the name and Play lie over the
+  // bottom of the picture, and the line and who plays are under it. The loop plays to its end (twice when it is short),
+  // then the next game comes in. Any press, key or swipe that changes the game stops the turns for good; a pointer over
+  // the picture or the keyboard inside it holds them. With stills only (less motion, less data, the Motion switch)
+  // nothing turns by itself.
   trailer(box) {
     const list = shown(); if (!list.length) return;
-    let at = Math.max(0, list.findIndex(g => g.slug === featured)), auto = true, timer = 0, held = false, ahead = null; // ahead: the next loop's fetch
+    let at = Math.max(0, list.findIndex(g => g.slug === wanted)), auto = true, timer = 0, held = false;
+    featured = list[at].slug; // a filter without the wanted game starts at its first, and remembers the wanted one
     const wrap = el('div', 'trailer'); wrap.setAttribute('role', 'group'); wrap.setAttribute('aria-roledescription', 'carousel'); wrap.setAttribute('aria-label', t('trailerLabel'));
     const slide = g => { const a = card(g, 0, TRAILER_SIZES, { big: true, lead: true, short: true }); a.classList.add('slide'); a.draggable = false; return a; };
     const stage = el('div', 'slidebox'); stage.append(slide(list[at]));
@@ -264,10 +309,10 @@ const LOOKS = {
     const dots = el('div', 'dots'); dots.setAttribute('role', 'group'); dots.setAttribute('aria-label', t('others'));
     const mark = () => dots.querySelectorAll('.dot').forEach((d, i) => { d.setAttribute('aria-pressed', String(i === at)); d.tabIndex = i === at ? 0 : -1; });
     const show = (i, manual) => {
-      i = (i + list.length) % list.length; clearTimeout(timer); if (manual) { auto = false; ahead?.abort(); }
+      i = (i + list.length) % list.length; clearTimeout(timer); if (manual) { auto = false; dropEarly(); }
       if (i === at) return;
       const inCard = stage.contains(document.activeElement), inDots = dots.contains(document.activeElement);
-      at = i; featured = list[at].slug; const next = slide(list[at]), old = stage.firstChild.querySelector('.shot');
+      at = i; featured = list[at].slug; keepFeatured(); const next = slide(list[at]), old = stage.firstChild.querySelector('.shot');
       if (old === live) play(null); watch.unobserve(old); seen.delete(old); stage.firstChild.replaceWith(next);
       const s = next.querySelector('.shot[data-loop]'); if (s) watch.observe(s);
       mark(); if (inCard) next.focus(); else if (inDots) dots.querySelector('[tabindex="0"]').focus();
@@ -280,19 +325,23 @@ const LOOKS = {
     });
     mark();
     const arrow = (cls, key, step) => { const b = el('button', `turn ${cls}`); b.type = 'button'; b.setAttribute('aria-label', t(key)); b.addEventListener('click', () => show(at + step, true)); return b; };
-    // The loop has loaded: let it run, fetch the next game's loop near the end, then turn.
+    // The loop has loaded: let it play to its end (twice when it is short), fetch the next game's loop AHEAD ms before,
+    // then turn. After a hold the turn waits for the next end of the loop, so the game never changes mid-loop.
     const turn = () => {
       clearTimeout(timer); if (!auto || held || list.length < 2 || still()) return;
       // The loop element itself marks this playing: a loop stopped and started again is a new element, so an old timer lapses.
       const loopNow = stage.querySelector('img.loop'), nextGame = list[(at + 1) % list.length], playing = () => auto && !held && !still() && loopNow?.isConnected;
+      if (!loopNow) return;
+      const ms = Number(loopNow.dataset.ms) || SLIDE, ran = performance.now() - Number(loopNow.dataset.from || performance.now());
+      const end = Math.max(ms < TWICE ? 2 * ms : ms, Math.ceil(ran / ms) * ms), due = performance.now() + end - ran; // the next end of the loop
       timer = setTimeout(() => {
         if (!playing()) return;
-        if (nextGame.has) { ahead?.abort(); ahead = new AbortController(); fetch(`/all/previews/${nextGame.slug}-loop.webp`, { signal: ahead.signal }).catch(() => {}); } // into the cache before its turn
-        timer = setTimeout(() => { if (playing()) show(at + 1, false); }, 1400);
-      }, SLIDE - 1400);
+        if (nextGame.has) fetchEarly(`/all/previews/${nextGame.slug}-loop.webp`); // play() takes it at the turn
+        timer = setTimeout(() => { if (playing()) show(at + 1, false); }, Math.max(0, due - performance.now()));
+      }, Math.max(0, end - ran - AHEAD));
     };
     wrap.addEventListener('looping', turn);
-    const hold = on => { held = on; if (on) { clearTimeout(timer); ahead?.abort(); } else if (live && stage.contains(live) && live.classList.contains('live')) turn(); };
+    const hold = on => { held = on; if (on) { clearTimeout(timer); dropEarly(); } else if (live && stage.contains(live) && live.classList.contains('live')) turn(); };
     wrap.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') hold(true); });
     wrap.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hold(wrap.contains(document.activeElement)); });
     wrap.addEventListener('focusin', () => hold(true));
@@ -310,10 +359,22 @@ const LOOKS = {
     });
     stage.addEventListener('pointercancel', () => { down = null; });
     stage.addEventListener('click', e => { if (swiped) { e.preventDefault(); swiped = false; } }, true);
-    // The slide is as tall as the screen has room for under the page's head, so Play is on the first screen.
-    const fit = () => { const top = wrap.getBoundingClientRect().top + scrollY; wrap.style.setProperty('--h', `${Math.round(Math.min(640, Math.max(232, innerHeight - top - 62)))}px`); };
+    // The picture is as tall as the screen has room for under the page's head, so Play is on the first screen. On a
+    // phone the words under the picture get the room of the tallest game's words (measured once per drawing), so the
+    // dots do not move when the game turns, and the picture gets the rest, never less than 232 px.
+    const fit = () => {
+      const top = wrap.getBoundingClientRect().top + scrollY; let below = 0;
+      wrap.style.removeProperty('--text');
+      if (!roomy.matches) {
+        const probe = el('div', 'card slide probe'); probe.setAttribute('aria-hidden', 'true');
+        for (const g of list) probe.append(words3(g, { big: true, lead: true, short: true }));
+        wrap.append(probe); const tallest = Math.max(...[...probe.children].map(t => t.offsetHeight)); probe.remove();
+        wrap.style.setProperty('--text', `${tallest}px`); below = tallest - OVER;
+      }
+      wrap.style.setProperty('--h', `${Math.round(Math.min(640, Math.max(232, innerHeight - top - 62 - below)))}px`);
+    };
     addEventListener('resize', fit);
-    endTrailer = () => { clearTimeout(timer); auto = false; ahead?.abort(); removeEventListener('resize', fit); };
+    endTrailer = () => { clearTimeout(timer); auto = false; dropEarly(); removeEventListener('resize', fit); };
     wrap.append(stage, arrow('prev', 'prev', -1), arrow('next', 'next', 1), dots, said); box.append(wrap); fit();
   },
 };
@@ -400,7 +461,7 @@ function drawMotion() {
   if (forced()) { b.setAttribute('aria-disabled', 'true'); b.setAttribute('aria-label', `${t('motion')}: ${t('motionForced')}`); b.title = t('motionForced'); }
   else { b.removeAttribute('aria-disabled'); b.removeAttribute('aria-label'); b.removeAttribute('title'); }
 }
-$('motion').addEventListener('click', () => { if (forced()) return; pick('previews', val('previews') === 'still' ? 'moving' : 'still'); drawMotion(); choose(); });
+$('motion').addEventListener('click', () => { if (forced()) return; pick('previews', val('previews') === 'still' ? 'moving' : 'still'); if (still()) dropEarly(); drawMotion(); choose(); });
 for (const q of less) q.addEventListener('change', drawMotion);
 function text() {
   document.documentElement.lang = W.lang(); W.apply(); document.title = t('title');
@@ -413,4 +474,4 @@ $('lang').addEventListener('click', () => {
 });
 text(); mosaic.observe($('small'));
 // For the checks: what the page is showing.
-window.hubState = () => ({ look: val('look'), previews: val('previews'), forced: forced(), still: still(), lang: W.lang(), cards: document.querySelectorAll('#main a.card').length, playing: live ? live.closest('[data-slug]')?.dataset.slug ?? null : null, loops: document.querySelectorAll('img.loop').length, featured, who, shown: shown().map(g => g.slug), experiments: !$('experiments').hidden });
+window.hubState = () => ({ look: val('look'), previews: val('previews'), forced: forced(), still: still(), lang: W.lang(), cards: document.querySelectorAll('#main a.card').length, playing: live ? live.closest('[data-slug]')?.dataset.slug ?? null : null, loopMs: Number(live?.querySelector('img.loop')?.dataset.ms) || null, loops: document.querySelectorAll('img.loop').length, featured, who, shown: shown().map(g => g.slug), experiments: !$('experiments').hidden });

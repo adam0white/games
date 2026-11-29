@@ -51,6 +51,7 @@ test('a change inside one experiment runs only that experiment\'s phone checks',
   // A small game is its own check; a file of the home itself is the home's check ('small').
   assert.equal(phoneChecks(['experiments/small/night-sand/main.js', 'experiments/small/pitch/sim.js']), 'small/night-sand,small/pitch');
   assert.equal(phoneChecks(['experiments/small/catalog.js', 'experiments/small/index.html']), 'small');
+  assert.equal(phoneChecks(['experiments/all/hub.js', 'experiments/all/previews/sizes.json']), 'experiments', 'the root page folder is never the every-check argument');
   assert.equal(phoneChecks(['experiments/small/thankful/a/b.js', 'experiments/small/marks.js']), 'small,small/thankful');
   // Shared code picks the quick smoke set on a pull request, never every check (that runs nightly).
   for (const path of ['experiments/kit/save.js', 'prototypes/x/index.html', 'workers/feedback/public/notes/button.js', 'src/worker.mjs', 'scripts/experiments.mjs', '.github/workflows/ci.yml']) assert.equal(phoneChecks(['experiments/lantern/index.html', path]), [...PHONE_SMOKE, 'lantern'].sort().join(), path);
@@ -93,6 +94,10 @@ test('headers and redirects are constrained to game prefix', () => {
   assert.match(scopedRedirects('rope', '/old /new 302\n'), /^\/rope\/old \/rope\/new 302/m);
   assert.throws(() => scopedHeaders('rope', '/../other\n  X: y\n'));
   assert.throws(() => scopedRedirects('rope', '/old https://evil.example 302\n'));
+});
+test('the root page previews get a short cache under /all/ (build.mjs lifts an experiment\'s _headers)', () => {
+  assert.match(scopedHeaders('all', readFileSync('experiments/all/_headers', 'utf8')), /^\/all\/previews\/\*\n  Cache-Control: public, max-age=3600$/m);
+  assert.match(readFileSync('scripts/build.mjs', 'utf8'), /headers\.push\(scopedHeaders\(slug, readFileSync\(own/);
 });
 test('release rejects mismatched lineage, version or redirected response', () => {
   const expected=manifest(registry, game, 'b'.repeat(40), false, '0.5.8', '0.2.0');

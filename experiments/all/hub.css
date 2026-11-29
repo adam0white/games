@@ -110,6 +110,14 @@ footer { margin-top: 34px; display: flex; justify-content: center; }
   #main[data-look="wall"] .first .go { position: absolute; right: 12px; top: calc(var(--h) - 12px); transform: translateY(-100%); margin: 0; padding: 11px 20px; font-size: 15px; }
   #main[data-look="wall"] .first .text { padding-top: 12px; }
 }
+/* Equal cards under a filter, two columns on a phone: with an odd count the first card takes the whole first row,
+   its picture beside its words (hub.js marks it .span). */
+@media (min-width: 360px) and (max-width: 699px) {
+  #main[data-look="wall"] .span { grid-column: 1 / -1; }
+  #main[data-look="wall"] .span .card { flex-direction: row; }
+  #main[data-look="wall"] .span .shot { width: 42%; }
+  #main[data-look="wall"] .span .text { justify-content: center; }
+}
 @media (max-width: 359px) {
   /* The title and the language button on one row, in both languages. */
   h1 { font-size: 28px; } .lang { padding: 0 10px; }
@@ -131,6 +139,13 @@ footer { margin-top: 34px; display: flex; justify-content: center; }
   #main[data-look="wall"] .first .meta { margin-top: 4px; }
 }
 @media (min-width: 1000px) { #main[data-look="wall"] .games:not(.even) { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+/* A short wide screen (1280x720): a lower lead, so the other six games' names are on the first screen too. */
+@media (min-width: 700px) and (max-height: 800px) {
+  #main[data-look="wall"] .first .shot { height: 260px; }
+  #main[data-look="wall"] .first .text { padding: 14px 30px; gap: 7px; }
+  #main[data-look="wall"] .first .name { font-size: clamp(30px, 3.4vw, 40px); }
+  #main[data-look="wall"] .first .go { margin-top: 4px; }
+}
 
 /* Look: list. A column to read, a small picture beside each game. */
 #main[data-look="list"] .games { border-top: 1px solid var(--line); }
@@ -150,22 +165,23 @@ footer { margin-top: 34px; display: flex; justify-content: center; }
   #main[data-look="list"] .line { font-size: 17px; }
 }
 
-/* Look: trailer. One game at a time, as tall as the screen has room for; its words and Play lie over the picture. */
+/* Look: trailer. One game at a time. On a phone the picture fills the slide's width, only the name and Play lie over its
+   bottom (on a short gradient), and the line and who plays are under it. From 700 px the 4:5 picture is whole on the
+   right over a blurred copy of itself, and the words are on the left, off the picture. */
 .trailer { position: relative; max-width: 960px; margin: 0 auto; --h: clamp(232px, 100svh - 300px, 640px); }
-.trailer .slide { height: var(--h); border-radius: 22px; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.trailer .slide { flex-direction: column; border-radius: 22px; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .trailer .slide:hover { background: var(--card); }
-.trailer .shot { position: absolute; inset: 0; aspect-ratio: auto; }
+.trailer .probe { position: absolute; inset: 0 0 auto; visibility: hidden; pointer-events: none; }
+.trailer .shot { position: relative; width: 100%; height: var(--h); aspect-ratio: auto; }
 .trailer .shot img { object-position: 50% var(--focus, 50%); }
-.trailer .text { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 12px; padding: 56px 16px 14px; background: linear-gradient(#0b0d1400, #0b0d14d9 46%, #0b0d14f2); text-shadow: 0 1px 6px #000c; }
-.trailer .name { font-size: clamp(28px, 7vw, 46px); }
-.trailer .line { font-size: 15px; color: var(--paper); }
+.trailer .shot::after { content: ''; position: absolute; inset: auto 0 0; height: 80px; background: linear-gradient(#0b0d1400, #0b0d14d0); }
+/* OVER in hub.js is the first row's height: the name and Play sit over the bottom of the picture. */
+.trailer .text { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 64px; align-content: start; align-items: center; gap: 4px 12px; margin-top: -64px; padding: 0 14px 14px; min-height: var(--text, 0px); }
+.trailer .name { grid-area: 1 / 1; font-size: clamp(28px, 7vw, 46px); text-shadow: 0 1px 8px #000; }
+.trailer .go { grid-area: 1 / 2; margin: 0; padding: 12px 22px; }
 .trailer .startHere, .trailer .line, .trailer .meta { grid-column: 1 / -1; }
-.trailer .name { grid-area: 2 / 1; }
-.trailer .go { grid-area: 2 / 2; margin: 0; padding: 12px 22px; text-shadow: none; }
-.trailer .meta { margin-top: 0; padding-top: 2px; color: #d6cfc1; }
-.trailer .line { grid-row: 3; } .trailer .meta { grid-row: 4; } /* fixed rows: the line stays under the name when "Start here" is left out */
-.trailer .startHere { grid-row: 1; color: #d6cfc1; }
-@media (max-height: 620px) and (max-width: 699px) { .trailer .startHere { display: none; } }
+.trailer .startHere { grid-row: 2; margin-top: 6px; } .trailer .line { grid-row: 3; } .trailer .meta { grid-row: 4; margin-top: 0; padding-top: 2px; }
+.trailer .line { font-size: 15px; color: var(--paper); }
 .dots { display: flex; justify-content: center; margin-top: 4px; }
 @media (max-width: 359px) { .dots { margin: 4px -12px 0; } } /* seven 44 px dots fit at 320 px */
 .dot { position: relative; flex: 0 1 44px; min-width: 0; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
@@ -180,7 +196,14 @@ footer { margin-top: 34px; display: flex; justify-content: center; }
 .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
 @media (min-width: 700px) {
   .turn { display: block; }
-  .trailer .text { inset: 0 auto 0 0; width: min(46%, 470px); display: flex; align-items: stretch; justify-content: flex-end; gap: 9px; padding: 28px 24px 28px 84px; background: linear-gradient(90deg, #0b0d14e6, #0b0d14b3 70%, #0b0d1400); }
+  .trailer { --pic: min(calc(var(--h) * .8), 56%); }
+  .trailer .slide { height: var(--h); }
+  .trailer .shot { position: absolute; inset: 0; height: auto; }
+  .trailer .shot::before { content: ''; position: absolute; inset: -40px; background: var(--small) center / cover no-repeat; filter: blur(26px) brightness(.45) saturate(1.1); }
+  .trailer .shot::after { content: none; }
+  .trailer .shot img { inset: 0 0 0 auto; width: var(--pic); height: 100%; object-fit: contain; object-position: 50% 50%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%); mask-image: linear-gradient(90deg, transparent, #000 7%); }
+  .trailer .text { position: absolute; inset: 0 auto 0 0; width: calc(100% - var(--pic)); display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 9px; margin: 0; padding: 28px 28px 28px 84px; min-height: 0; text-shadow: 0 1px 6px #000a; }
+  .trailer .startHere { order: -1; margin: 0; }
   .trailer .line { font-size: 17px; }
   .trailer .go { align-self: flex-start; margin-top: 8px; padding: 13px 26px; }
 }
@@ -189,7 +212,6 @@ footer { margin-top: 34px; display: flex; justify-content: center; }
   .top { padding-top: 10px; } .top h1 { font-size: 26px; } .title p { display: none; }
   .head { margin: 8px 0; }
   .trailer .line, .trailer .startHere { display: none; }
-  .trailer .text { padding-top: 16px; padding-bottom: 16px; }
 }
 /* Under "With a friend": the small games have two-player games too. */
 .also { display: block; margin: 14px 0 0; padding: 12px 2px; color: var(--amber); font: 500 15px/1.4 var(--sans); text-underline-offset: 3px; }
