@@ -1,3 +1,5 @@
+import { gradient } from '../kit/curve.js';
+
 export const SPECIES = ['rabbit', 'fox', 'bear', 'owl', 'frog', 'cat', 'mouse', 'hedgehog'];
 export const PLACES = ['house', 'bakery', 'ship', 'greenhouse'];
 // Crimes 0–2 belong to the house, 3 and 6 to the bakery, 4 and 7 to the ship,
@@ -81,14 +83,15 @@ const openingCastSwaps = { 4: ['owl', 'rabbit'], 6: ['owl', 'bear'] };
 const range = size => Array.from({ length: size }, (_, i) => i);
 const pick = (list, draw) => list[Math.floor(draw() * list.length)];
 
-export function createCase({ seed = campaignSeed, level = 1, culpritOverride, flipRooms = [], hard = false } = {}) {
-  const base = CASES[level - 1];
+export function createCase({ seed = campaignSeed, level = 1, culpritOverride, flipRooms = [], hard = false, spec: custom = null } = {}) {
+  // A generated case (the night shift) brings its own spec; `level` then only salts the draws.
+  const base = custom ?? CASES[level - 1];
   if (!base) throw new RangeError('Unknown case');
   const spec = hard ? {
     ...base, count: 8, rooms: 6, beats: 12, masks: true, blackout: true, staggered: true, carrier: true,
     twoMarks: false, floors: false,
   } : base;
-  const tutorial = level < 3 && !hard;
+  const tutorial = level < 3 && !hard && !custom;
   const draw = random((seed >>> 0) ^ Math.imul(level, 0x85ebca6b));
   // Streams for the later mechanics. Their draws never shift the main stream.
   const salted = salt => random((seed >>> 0) ^ Math.imul(level, 0x165667b1) ^ salt);
@@ -106,7 +109,7 @@ export function createCase({ seed = campaignSeed, level = 1, culpritOverride, fl
     otherRooms = [top[0], bottom[0], top[1], bottom[1]];
   }
   const species = shuffle(SPECIES, draw);
-  const swap = seed === campaignSeed && openingCastSwaps[level];
+  const swap = !custom && seed === campaignSeed && openingCastSwaps[level];
   if (swap) {
     const [a, b] = swap.map(face => species.indexOf(face));
     [species[a], species[b]] = [species[b], species[a]];
@@ -383,3 +386,163 @@ export function aids(c, { daily = false, hard = false, progress = 1 } = {}) {
     trail: daily ? hard && progress <= CARRIER_LESSON : lesson === 'carrier',
   };
 }
+
+// ---- The solver (2026-11-29). It reads only what the player can see: the
+// replay frames, the lineup and the alibis. Each mark it rebuilds who stood
+// where: a portrait names itself, a sound names its owner, a mask keeps the
+// identity of whoever sat in that seat a mark earlier, and an exchange swaps
+// two masks' owners. It returns the suspects whose alibi the replay
+// contradicts, and `open` lists alibis it could not check. A fair case has
+// exactly one liar and nothing open. bots.mjs proves the same thing with
+// assertions; this copy never throws, so the game can check a generated case.
+export function solve(c) {
+  const cards = dossiers(c);
+  const voices = new Map(cards.map(card => [card.sound, card.id]));
+  const identities = new Map();
+  const at = [];
+  let previous = new Map();
+  for (let beat = 0; beat < c.beatCount; beat++) {
+    const frame = observe(c, beat);
+    const here = new Map();
+    const seats = new Map();
+    if (frame.exchange) {
+      const [left, right] = frame.exchange;
+      const owner = identities.get(left);
+      identities.set(left, identities.get(right));
+      identities.set(right, owner);
+    }
+    for (const actor of frame.blackout ? frame.sounds : frame.actors) {
+      const seat = `${actor.room}/${actor.slot}`;
+      if (actor.mask != null && !identities.has(actor.mask) && previous.has(seat)) identities.set(actor.mask, previous.get(seat));
+      const id = frame.blackout ? voices.get(actor.sound) : actor.portrait ?? identities.get(actor.mask);
+      if (id == null) continue;
+      here.set(id, actor.room);
+      seats.set(seat, id);
+    }
+    for (const { floor, sound } of frame.heard ?? []) here.set(voices.get(sound), { floor });
+    at.push(here);
+    previous = seats;
+  }
+  const liars = [];
+  const open = [];
+  for (const card of cards) {
+    let lied = false;
+    for (const claim of claims(card)) {
+      const seen = at[claim.beat].get(card.id);
+      if (seen === undefined) { open.push(card.id); continue; }
+      if (typeof seen === 'object' ? floorOf(c.spec.rooms, claim.room) !== seen.floor : seen !== claim.room) lied = true;
+    }
+    if (lied) liars.push(card.id);
+  }
+  return { liars, open };
+}
+export const fair = c => { const { liars, open } = solve(c); return liars.length === 1 && liars[0] === c.culprit && !open.length; };
+
+// ---- The night shift (2026-11-29): generated cases, one after another, on
+// one difficulty gradient (kit/curve.js). Progress is the number of cases the
+// shift has solved. Each scalar starts easy and nears a limit it never passes
+// (the promise, in suspects, clock marks and rooms). A new kind of
+// contradiction joins every few cases; once all have joined, more of them mix
+// into each case. Three lives: a wrong accusation costs one, and four clean
+// solves in a row give one back. Every case is checked by solve() before it is
+// dealt, so each has exactly one answer.
+export const SHIFT_LIVES = 3;
+export const SHIFT_REFILL = 4;
+export const SHIFT = gradient({ half: 5 }, {
+  count: { start: 5, limit: 8, hard: [5, 8] },
+  beats: { start: 7, limit: 12, rate: .9, hard: [7, 12] },
+  rooms: { start: 5, limit: 6, rate: .8, hard: [5, 6] },
+  mix: { start: .25, limit: .85, hard: [0, .85] },
+});
+// The kinds of contradiction, in the order they join, and the case that brings each.
+export const SHIFT_KINDS = [
+  ['staggered', 2], ['twoMarks', 4], ['masks', 6], ['blackout', 9], ['floors', 12], ['carrier', 15],
+];
+const SHIFT_LESSONS = { masks: 'masks', blackout: 'blackout', floors: 'floors', carrier: 'carrier' };
+const crimesAt = site => CRIME_ROOM.map((_, crime) => crime).filter(crime => [[0, 1, 2], [3, 6], [4, 7], [5, 8]][site].includes(crime));
+export function shiftSpec(n, seed, { pace = 1 } = {}) {
+  const g = SHIFT.at(n, { pace });
+  const draw = random((seed >>> 0) ^ Math.imul(n + 1, 0x2c1b3c6d));
+  const open = SHIFT_KINDS.filter(([, from]) => n * pace >= from).map(([kind]) => kind);
+  const fresh = SHIFT_KINDS.find(([, from]) => Math.floor(n * pace) === from || (n * pace >= from && (n - 1) * pace < from))?.[0];
+  const on = new Set(open.filter(kind => kind === fresh || draw() < g.mix));
+  if (on.has('floors')) on.add('blackout');
+  // Two marks do not mix with a staggered clock or the dark; the newest kind wins.
+  if (on.has('twoMarks') && (on.has('staggered') || on.has('blackout'))) {
+    if (fresh === 'twoMarks') { on.delete('staggered'); on.delete('blackout'); on.delete('floors'); } else on.delete('twoMarks');
+  }
+  const site = n % PLACES.length;
+  const crimes = crimesAt(site);
+  // Masks and the dark need marks before the claims start, two marks need two to choose from.
+  const need = on.has('masks') || on.has('blackout') ? 9 : 7;
+  return {
+    chapter: 6, site, crime: crimes[Math.floor(draw() * crimes.length)],
+    count: Math.round(g.count), beats: Math.max(need, Math.round(g.beats)), rooms: Math.round(g.rooms),
+    staggered: on.has('staggered'), twoMarks: on.has('twoMarks'), masks: on.has('masks'),
+    blackout: on.has('blackout'), floors: on.has('floors'), carrier: on.has('carrier'),
+    // The case that brings a kind teaches it the way the campaign's lesson does
+    // (the same aids), for a player who has not reached that chapter yet.
+    ...(fresh ? { fresh } : {}), ...(SHIFT_LESSONS[fresh] && on.has(fresh) ? { tutorial: SHIFT_LESSONS[fresh] } : {}),
+  };
+}
+// The n-th case of a shift. Draws that fail the solver are replaced by the next salt.
+export function shiftCase(n, seed, opts = {}) {
+  const spec = shiftSpec(n, seed, opts);
+  for (let k = 0; k < 64; k++) {
+    const c = createCase({ seed: (seed ^ Math.imul(k + 1, 0x7feb352d)) >>> 0, level: 100 + n, spec });
+    if (fair(c)) return { ...c, shift: n, salt: k };
+  }
+  throw new Error(`shift case ${n} has no fair draw`);
+}
+// A shift step: a solved case moves on and may refill a life; a miss costs one.
+export function shiftStep(state, solved) {
+  if (solved) {
+    const clean = state.clean + 1;
+    const refill = clean % SHIFT_REFILL === 0 && state.lives < SHIFT_LIVES;
+    return { ...state, n: state.n + 1, clean, lives: state.lives + Number(refill) };
+  }
+  return { ...state, lives: state.lives - 1, clean: 0 };
+}
+
+// ---- The campaign's star rules (2026-11-29). A wrong accusation costs a star
+// and a lost case costs more: the first solve after a loss scores one star. A
+// chapter opens the next only with two and a half stars a case on average (18
+// of 21 in a chapter of seven), so guessing through a chapter stops at its end; replaying a case for stars deals a fresh
+// draw of it, so a remembered answer does not help.
+export const chapterCases = n => CASES.flatMap((spec, i) => spec.chapter === n ? [i + 1] : []);
+export const chapterNeed = n => Math.ceil(2.5 * chapterCases(n).length);
+export const chapterStars = (stars, n) => chapterCases(n).reduce((sum, level) => sum + (stars[level] ?? 0), 0);
+// The stars a solve scores: the run's stars, or one when the case was lost and is not yet solved.
+export const solveStars = (runStars, { lost = false, solvedBefore = false } = {}) => lost && !solvedBefore ? Math.min(1, runStars) : runStars;
+// May the campaign move from `level` to the next case? Only a chapter's last case is gated.
+export function opens(level, stars) {
+  const spec = CASES[level - 1];
+  const next = CASES[level];
+  if (!spec || !next) return false;
+  return next.chapter === spec.chapter || chapterStars(stars, spec.chapter) >= chapterNeed(spec.chapter);
+}
+
+// One solved campaign case, applied to a profile { level, stars, retries } in
+// place; game.js and the bots both use it. Returns the stars the solve scored.
+// `rules` exists for the bots' mutation check: { cap: false, gate: false } is
+// the economy before 2026-11-29, under which guessing cleared the campaign.
+export function recordSolve(profile, level, variant, runStars, rules = {}) {
+  const { cap = true, gate = true } = rules;
+  const solvedBefore = Boolean(profile.stars[level]);
+  const stars = cap ? solveStars(runStars, { lost: (profile.retries[level] ?? 0) > 0, solvedBefore }) : runStars;
+  profile.stars[level] = Math.max(profile.stars[level] ?? 0, stars);
+  if (cap && stars < 3) profile.retries[level] = Math.max(profile.retries[level] ?? 0, variant) + 1;
+  const at = profile.level;
+  if (profile.stars[at] && at < CASES.length && (!gate || opens(at, profile.stars))) profile.level = at + 1;
+  return stars;
+}
+// One lost campaign case: the next run deals a fresh variant.
+export function recordLoss(profile, level, variant) {
+  profile.retries[level] = Math.max(profile.retries[level] ?? 0, variant) + 1;
+}
+
+// Ranks from the campaign's stars and the best shift. Each rank needs about
+// half again what the last needed (people judge steps by ratio).
+export const RANKS = [0, 12, 30, 55, 90, 140, 200];
+export const rankPoints = (stars, shiftBest = 0) => Object.values(stars).reduce((a, b) => a + b, 0) + 3 * shiftBest;
+export const rankOf = points => RANKS.reduce((rank, need, i) => points >= need ? i : rank, 0);

@@ -3,12 +3,16 @@ import * as save from '../kit/save.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
+import { home, homeResult } from '../kit/home.js';
+import { settings } from '../kit/settings.js';
+import { feedback } from '../kit/fx.js';
 import { hint } from '../kit/hint.js';
 import { noZoom } from '../kit/zoom.js';
 import { t, lang, setLang, apply } from './words.js';
 import {
   CASES, CHAPTER_TWO_END, CLOCK_START, CLOCK_STEP, aids, caseVariant, claims, createCase, dailyCase, dailyWin, dayKey, offsetDay, dossiers,
-  floorOf, freshRun, accuse, observe, practiceCase,
+  floorOf, freshRun, accuse, observe, practiceCase, recordSolve, recordLoss, opens, chapterStars, chapterNeed, chapterCases as chapterCasesOf,
+  SHIFT_LIVES, shiftCase, shiftStep, rankPoints, rankOf, RANKS,
 } from './sim.js';
 import {
   W, H, INK, CREAM, GOLD, rect, text, star, clock, place, animal, costume, signature,
@@ -66,16 +70,56 @@ function readDaily(value) {
 function readProfile(value) {
   const { level, stars, sound, daily, hardDaily, campaignVersion, retries } = value ?? {};
   const best = Object.fromEntries(Object.entries(stars ?? {}).filter(([key, stars]) => validLevel(Number(key)) && validStars(stars)));
-  // Losses per campaign case. Each loss shows the liar, so the next run of
-  // that case deals a fresh variant (sim.js `caseVariant`).
+  // Draws used per campaign case: a loss (which shows the liar) or, since
+  // 2026-11-29, a solve under three stars. The next run deals a fresh variant
+  // (sim.js `caseVariant`). The shape of the save is unchanged.
   const lost = Object.fromEntries(Object.entries(retries ?? {}).filter(([key, n]) => validLevel(Number(key)) && validTime(n) && n > 0));
   const nextLevel = campaignVersion == null && level === 21 && best[21] ? 22 : level;
   return { level: validLevel(nextLevel) ? nextLevel : 1, campaignVersion: 2, stars: best, retries: lost, sound: sound !== false,
     daily: readDaily(daily), hardDaily: readDaily(hardDaily) };
 }
 const profile = readProfile(loaded);
-const rec = lab('alibi');
+// The small-games home (kit/home.js): a "‹ Small games" link on the menu and end
+// cards when the page came from there, and each finished case reported to it.
+// Alibi's own lab outcomes stay 'solved', 'wrong' and 'left'; the home counts
+// a win only as 'won', so a solve is passed on under that word.
+const labRec = lab('alibi');
+const rec = home(labRec, { slug: 'alibi', back: ['#menu .panel', '#done .panel'], lang });
+rec.end = (outcome, summary) => {
+  if (!c.practice) homeResult('alibi', outcome === 'solved' ? 'won' : outcome);
+  return labRec.end(outcome, summary);
+};
+// Options (kit/settings.js), each with a recorded default. hints: the guide
+// line in words and the drag hand (auto: cases 1 to 7, as before); pace: brisk
+// plays the reveal faster and walks the night shift's gradient 1.5 times as
+// fast; look: bright lifts the evening palette for a dim screen.
+const options = settings('alibi', {
+  hints: { values: ['auto', 'always', 'off'], def: 'auto' },
+  pace: { values: ['calm', 'brisk'], def: 'calm' },
+  look: { values: ['lamplit', 'bright'], def: 'lamplit' },
+}, { rec: labRec });
+const brisk = () => options.get('pace') === 'brisk';
+const applyLook = () => { canvas.style.filter = options.get('look') === 'bright' ? 'brightness(1.2) saturate(1.08)' : ''; };
 const snd = sound({ on: () => profile.sound });
+const { fx, log: fxLog } = feedback({ canSound: () => profile.sound });
+// The night shift (sim.js SHIFT): endless generated cases, three lives. Its
+// own key; nothing in alibi-save changes. alibi-shift: { best, runs }.
+const SHIFT_KEY = 'alibi-shift';
+const readShift = value => ({ best: validTime(value?.best) ? value.best : 0, runs: validTime(value?.runs) ? value.runs : 0 });
+const shiftSave = readShift(save.readJson(SHIFT_KEY));
+const syncShift = () => { const latest = readShift(save.readJson(SHIFT_KEY)); shiftSave.best = Math.max(shiftSave.best, latest.best); shiftSave.runs = Math.max(shiftSave.runs, latest.runs); };
+const persistShift = () => save.writeJson(SHIFT_KEY, shiftSave);
+let shiftRun = null;
+const inShift = () => shiftRun !== null;
+const SHIFT_OPENS = 7;
+const shiftUnlocked = () => profile.level > SHIFT_OPENS || Boolean(profile.stars[SHIFT_OPENS]);
+const rank = () => rankOf(rankPoints(profile.stars, shiftSave.best));
+let rankAtStart = 0;
+const rankUp = () => rank() > rankAtStart ? [t('rankUp', { rank: t(`rank${rank()}`) })] : [];
+// Motion that answers a wrong stamp: the board shakes and a star (a lamp in
+// the shift) drops from the heading.
+let shake = null;
+let falling = null;
 const showCards = screens(['menu', 'cases', 'paused', 'done', 'sharing', 'calendar']);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const replay = { x: 42, endX: 318, y: 553 };
@@ -125,6 +169,7 @@ let playedMs = 0;
 let solvedSeconds = 0;
 let revealStart = 0;
 let revealSound = false;
+let revealThump = false;
 let seen = new Set();
 let scrolled = new Set();
 let phase = 0;
@@ -138,7 +183,7 @@ const minute = beat => CLOCK_START + beat * CLOCK_STEP;
 const clockLabel = value => `${number(Math.floor(value / 60))}:${twoDigits(value % 60)}`;
 const formatTime = beat => clockLabel(minute(beat));
 const dailyProfile = () => hard ? profile.hardDaily : profile.daily;
-const hardUnlocked = () => profile.level > CHAPTER_TWO_END;
+const hardUnlocked = () => profile.level > CHAPTER_TWO_END || Boolean(profile.stars[CHAPTER_TWO_END]);
 const activeStreak = (summary, today) => summary.last >= offsetDay(today, -1) ? summary.streak : 0;
 // Training aids retire once their rule is taught (sim.js `aids`, which the
 // bots read too). The scene circle and the claimed-room outline stay through
@@ -216,11 +261,11 @@ const setScreen = next => {
   $('skipReveal').hidden = next !== 'reveal';
 };
 
-// The campaign's long goal: every star in every case.
-const starTotal = () => t('starTotal', {
+// The campaign's long goal: every star in every case, and the rank they add up to.
+const starTotal = () => `${t('starTotal', {
   n: number(CASES.reduce((sum, _, i) => sum + (profile.stars[i + 1] ?? 0), 0)),
   total: number(CASES.length * 3),
-});
+})} · ${t(`rank${rank()}`)}`;
 
 function updateMenu() {
   const current = validLevel(forceLevel) ? forceLevel : profile.level;
@@ -232,6 +277,11 @@ function updateMenu() {
   const streak = activeStreak(profile.daily, today);
   $('streak').textContent = streak ? `✦${number(streak)}` : '';
   $('daily').setAttribute('aria-label', t('dailyStreak', { n: number(streak) }));
+  $('shift').disabled = !shiftUnlocked();
+  $('shift').replaceChildren(t('shift'));
+  const shiftNote = document.createElement('small');
+  shiftNote.textContent = shiftUnlocked() ? (shiftSave.best ? t('shiftBest', { n: number(shiftSave.best) }) : '') : t('unlockCase', { n: number(SHIFT_OPENS) });
+  if (shiftNote.textContent) $('shift').append(shiftNote);
   $('hardDaily').disabled = !hardUnlocked();
   $('hardDaily').textContent = t('hardDaily');
   if (!hardUnlocked()) {
@@ -261,6 +311,7 @@ function switchLanguage() {
     history.replaceState(history.state, '', url);
   }
   apply();
+  drawOptions();
   localizeNotesButton();
   updateMenu();
   draw();
@@ -293,6 +344,11 @@ function openCases(chapter = CASES[profile.level - 1].chapter) {
     return button;
   });
   $('caseGrid').replaceChildren(...choices);
+  // A chapter that has not yet opened the next one says how many stars it needs.
+  const last = chapterCasesOf(chapter).at(-1);
+  if (last < CASES.length && profile.level <= last && profile.stars[last] && !opens(last, profile.stars)) {
+    $('caseStars').textContent = t('gateNeed', { have: number(chapterStars(profile.stars, chapter)), need: number(chapterNeed(chapter)) });
+  }
   setScreen('cases');
 }
 
@@ -363,23 +419,55 @@ function start(isDaily, level = profile.level, isHard = false, dailyDate = dayKe
   hintReady = phase;
   setScreen('play');
   step = null;
-  rec.start({ level: c.practice ? 'practice' : daily ? `${hard ? 'hard-daily' : 'daily'}-${day}` : c.level });
+  if (!restoredCase?.shift) shiftRun = null;
+  shake = null;
+  falling = null;
+  rankAtStart = rank();
+  rec.start({ ...options.snapshot(), level: runLevel() });
   if (!restoredCase) snd.tone(494, .15, .09, 'triangle', 160);
+}
+const runLevel = () => c.practice ? 'practice' : inShift() ? `shift-${shiftRun.n + 1}` : daily ? `${hard ? 'hard-daily' : 'daily'}-${day}` : c.level;
+
+// One night-shift case: the next generated case on the gradient, checked by the solver.
+function dealShift(state, restored = false) {
+  shiftRun = state;
+  start(false, 1, false, '', { case: shiftCase(state.n, state.seed, { pace: state.pace ?? 1 }), variant: 0, shift: true });
+  if (!restored) {
+    snd.release();
+    snd.unlock();
+    snd.tone(392, .14, .08, 'triangle', 120);
+    snd.tone(523, .16, .06, 'triangle', 90);
+  }
+}
+function startShift() {
+  if (!shiftUnlocked()) return;
+  syncShift();
+  shiftSave.runs++;
+  persistShift();
+  dealShift({ n: 0, lives: SHIFT_LIVES, clean: 0, seed: (Date.now() ^ Math.imul(shiftSave.runs, 0x9e3779b1)) >>> 0, pace: brisk() ? 1.5 : 1 });
 }
 
 // The practice case teaches one move per step, in words. A step ends when the
 // player has done it. Nothing here is saved or scored, and nobody can lose.
+// Every step also ends by the player's own move, so nobody has to read to go on
+// (2026-11-29): the story ends at the first touch or after a few seconds, the
+// true alibi when the player taps the next portrait, the lie when they pick up
+// the stamp. OK stays for a reader who wants it.
 const STEPS = [
-  { say: 'learnStory', tap: true },
+  { say: 'learnStory', tap: true, done: () => pointer !== null || phase - stepAt > STORY_SECONDS },
   { say: 'learnDrag', done: () => time >= c.beatCount - 1.02 && !pointer },
   { say: 'learnAsk', who: 0, done: () => selected === 0 },
   { say: 'learnJump', who: 0, done: () => beatNow() === c.incident && !pointer },
-  { say: 'learnTrue', who: 0, tap: true },
+  { say: 'learnTrue', who: 0, tap: true, done: () => selected === 1 },
   { say: 'learnOther', who: 1, done: () => selected === 1 && beatNow() === c.incident },
-  { say: 'learnLie', who: 1, tap: true },
+  { say: 'learnLie', who: 1, tap: true, done: () => stampArmed || pointer?.type === 'stamp' },
   { say: 'learnStamp' },
 ];
-const canAccuse = () => step === null || step === STEPS.length - 1;
+const STORY_SECONDS = 3.2;
+// How long a step that shows a comparison waits before the finger moves on.
+const LOOK_SECONDS = 1.4;
+// The stamp appears with the lie, so picking it up is the move that ends that step.
+const canAccuse = () => step === null || step >= STEPS.length - 2;
 let stepAt = 0;
 function learn() {
   save.write(PRACTICE_KEY, '1');
@@ -393,7 +481,7 @@ function learn() {
 function nextStep() {
   step++;
   stepAt = phase;
-  stampArmed = false;
+  if (step !== STEPS.length - 1) stampArmed = false;
   snd.tone(660, .16, .07, 'triangle', 180);
 }
 function updateCoach() {
@@ -427,7 +515,7 @@ function resume() {
 }
 
 function endSummary() {
-  return { level: c.practice ? 'practice' : daily ? `${hard ? 'hard-daily' : 'daily'}-${day}` : c.level, stars: run.stars, marks: scrolled.size,
+  return { level: runLevel(), stars: run.stars, marks: scrolled.size, ...(inShift() ? { lives: shiftRun.lives, shift: shiftRun.n } : {}),
     statements: seen.size, guesses: run.rejected.length + Number(run.outcome === 'solved') };
 }
 
@@ -439,6 +527,7 @@ function menu() {
   step = null;
   daily = false;
   hard = false;
+  shiftRun = null;
   day = '';
   notes = [];
   loadBoard(createCase({ seed, level: 1 }));
@@ -461,6 +550,7 @@ $('play').onclick = () => newcomer() ? learn() : start(false, validLevel(forceLe
 $('learn').onclick = learn;
 $('coachOk').onclick = () => { if (playing() && STEPS[step]?.tap) nextStep(); };
 $('daily').onclick = () => start(true);
+$('shift').onclick = startShift;
 $('hardDaily').onclick = () => start(true, profile.level, true);
 $('openCalendar').onclick = openCalendar;
 $('calendarMenu').onclick = menu;
@@ -471,8 +561,9 @@ $('pause').onclick = pause;
 $('resume').onclick = resume;
 $('toMenu').onclick = menu;
 $('endMenu').onclick = menu;
-$('again').onclick = () => c.practice ? learn() : start(daily, c.level, hard, day);
-$('next').onclick = () => start(false, c.practice ? profile.level : Math.min(CASES.length, c.level + 1));
+$('again').onclick = () => c.practice ? learn() : inShift() ? startShift() : start(daily, c.level, hard, day);
+$('next').onclick = () => inShift() ? dealShift(shiftRun) : gated() ? openCases(c.spec.chapter)
+  : start(false, c.practice ? profile.level : Math.min(CASES.length, c.level + 1));
 $('menuSound').onclick = toggleSound;
 $('pauseSound').onclick = toggleSound;
 $('menuLanguage').onclick = switchLanguage;
@@ -492,7 +583,17 @@ if (recordingToggle) {
   recording.addEventListener('change', updateRecordingNotice);
   addEventListener('storage', updateRecordingNotice);
 }
+const drawOptions = options.panel($('options'), {
+  label: id => t(`set_${id}`),
+  name: (id, value) => t(`set_${id}_${value}`),
+  onChange: (id, value) => {
+    if (id === 'look') applyLook();
+    fx(`setting-${id}`, () => snd.tone(600, .07, .05, 'triangle', 40));
+  },
+});
+applyLook();
 apply();
+drawOptions();
 localizeNotesButton();
 addEventListener('DOMContentLoaded', localizeNotesButton);
 onLeave(pause);
@@ -512,7 +613,12 @@ addEventListener('resize', layout);
 layout();
 
 const help = hint(canvas, {
-  kind: 'drag', key: 'kit-hint:alibi', played: Boolean(loaded), when: () => playing() && step === null,
+  // The drag hand waits until the player has opened one alibi, so it never
+  // competes with "tap a portrait" (2026-11-29).
+  kind: 'drag', key: 'kit-hint:alibi', played: Boolean(loaded),
+  // The cases with the words line have their own finger on the alibi, so the
+  // hand helps only where the words are gone.
+  when: () => playing() && step === null && seen.size > 0 && options.get('hints') !== 'off' && !wordsShown(),
   delay: 1700, reach: 64, label: t('dragHint'),
   bottom: () => {
     const box = canvas.getBoundingClientRect();
@@ -598,8 +704,10 @@ function scrub(value, snap = false) {
   scrolled.add(beat);
   if (old === beat) return;
   hintReady = phase;
-  snd.noise(.035, .085, beat % 2 ? 2000 : 1450);
-  snd.tone(760 + beat * 23, .028, .036, 'triangle', -220);
+  fx('scrub', () => {
+    snd.noise(.035, .085, beat % 2 ? 2000 : 1450);
+    snd.tone(760 + beat * 23, .028, .036, 'triangle', -220);
+  });
   if (board[beat].blackout) snd.noise(.14, .065, 2350);
   if (board[beat].incident && !board[old].incident) snd.tone(535, .13, .045, 'sine', -180);
 }
@@ -625,6 +733,14 @@ function finishReveal() {
 // A solved campaign case names what it completed and the star total.
 function updateGoal() {
   const goal = $('goal');
+  if (inShift()) {
+    goal.hidden = false;
+    const head = document.createElement('span');
+    head.textContent = run.outcome === 'solved' ? t('shiftSolved', { n: number(shiftRun.n) }) : t('shiftOver', { n: number(shiftRun.n) });
+    goal.replaceChildren(head, ...rankUp().map(line => Object.assign(document.createElement('span'), { textContent: line })),
+      t('shiftBest', { n: number(shiftSave.best) }), ' · ', t(`rank${rank()}`));
+    return;
+  }
   if (c.practice && run.outcome === 'solved') {
     goal.hidden = false;
     const head = document.createElement('span');
@@ -632,23 +748,35 @@ function updateGoal() {
     goal.replaceChildren(head, t('learnRule'));
     return;
   }
+  if (lossReveal && !profile.stars[c.level]) {
+    goal.hidden = false;
+    goal.replaceChildren(t('lossCost'));
+    return;
+  }
   goal.hidden = daily || run.outcome !== 'solved';
   if (goal.hidden) return;
   const last = c.level === CASES.length;
   const chapterEnd = last || CASES[c.level].chapter !== c.spec.chapter;
   const done = last ? t('allSolved', { n: number(CASES.length) })
-    : chapterEnd ? [t('chapterSolved', { n: number(c.spec.chapter) }), c.level === CHAPTER_TWO_END ? t('hardOpen') : ''].join(' ').trim()
-      : '';
+    : gated() ? t('gateNeed', { have: number(chapterStars(profile.stars, c.spec.chapter)), need: number(chapterNeed(c.spec.chapter)) })
+      : chapterEnd ? [t('chapterSolved', { n: number(c.spec.chapter) }), c.level === CHAPTER_TWO_END ? t('hardOpen') : ''].join(' ').trim()
+        : '';
   const head = document.createElement('span');
-  head.textContent = done;
-  goal.replaceChildren(...(done ? [head] : []), starTotal());
+  head.textContent = [...rankUp(), done].join(' ').trim();
+  goal.replaceChildren(...(head.textContent ? [head] : []), starTotal());
 }
+
+// A solved chapter end whose chapter has too few stars: the next case stays shut.
+const gated = () => !daily && !c.practice && !inShift() && run.outcome === 'solved' && c.level < CASES.length && profile.level <= c.level
+  && !opens(c.level, profile.stars);
 
 function showResult(solved) {
   $('result').textContent = t(solved ? 'caught' : 'retry');
   updateGoal();
-  $('next').hidden = daily || !solved || (!c.practice && c.level >= CASES.length);
-  $('next').textContent = t(c.practice ? 'play' : 'next');
+  $('next').hidden = inShift() ? !solved : daily || !solved || (!c.practice && c.level >= CASES.length);
+  $('next').textContent = t(c.practice ? 'play' : gated() ? 'cases' : 'next');
+  $('again').textContent = t(inShift() && !solved ? 'shiftAgain' : 'again');
+  $('again').hidden = inShift() && solved;
   $('share').hidden = !daily || !solved;
   $('next').classList.toggle('primary', !$('next').hidden);
   $('again').classList.toggle('primary', !solved);
@@ -663,6 +791,12 @@ function showResult(solved) {
 
 function saveWin() {
   if (c.practice) return;
+  if (inShift()) {
+    syncShift();
+    shiftSave.best = Math.max(shiftSave.best, shiftRun.n);
+    persistShift();
+    return;
+  }
   if (save.readJson(KEY) !== null) syncProfile();
   if (daily) {
     const summary = dailyProfile();
@@ -674,15 +808,27 @@ function saveWin() {
     extendStreak(summary);
     for (const date of Object.keys(summary.days).sort().slice(0, -HISTORY_LIMIT)) delete summary.days[date];
   } else {
-    profile.stars[c.level] = Math.max(profile.stars[c.level] ?? 0, run.stars);
-    if (c.level === profile.level) profile.level = Math.min(c.level + 1, CASES.length);
+    // sim.js `recordSolve`: a lost case solved for the first time scores one
+    // star; fewer than three stars deal a fresh draw next time; a chapter's
+    // last case opens the next chapter only at two stars a case on average.
+    run = { ...run, stars: recordSolve(profile, c.level, variant, run.stars) };
   }
   persist();
 }
 
+// The night shift's accusation: a wrong stamp costs a life and the case goes
+// on with that suspect crossed out; the shift ends at no lives.
+function shiftAccuse(id) {
+  if (run.outcome || !c.cast[id] || run.rejected.includes(id)) return run;
+  const right = id === c.culprit;
+  shiftRun = { ...shiftRun, ...shiftStep(shiftRun, right) };
+  if (right) return { ...run, outcome: 'solved' };
+  return { ...run, rejected: [...run.rejected, id], outcome: shiftRun.lives ? null : 'wrong' };
+}
+
 function accuseId(id) {
   if (!canAccuse()) return;
-  const next = accuse(c, run, id);
+  const next = inShift() ? shiftAccuse(id) : accuse(c, run, id);
   if (next === run) return;
   if (c.practice && next.outcome !== 'solved') {
     // Practice costs nothing: say that this alibi was true and keep going.
@@ -695,15 +841,26 @@ function accuseId(id) {
   run = next;
   wrongNotice = !run.outcome;
   lastShot = { at: phase, id, solved: run.outcome === 'solved' };
-  rec.event('accuse', { suspect: id, correct: lastShot.solved, stars: run.stars });
-  snd.noise(.105, .16, 465);
-  snd.tone(132, .18, .14, 'triangle', -73);
+  rec.event('accuse', { suspect: id, correct: lastShot.solved, stars: run.stars, ...(inShift() ? { lives: shiftRun.lives } : {}) });
+  if (lastShot.solved) fx('stamp', () => { snd.noise(.105, .16, 465); snd.tone(132, .18, .14, 'triangle', -73); });
+  else {
+    fx('wrong', () => {
+      snd.noise(.105, .16, 465);
+      snd.tone(196, .22, .12, 'sawtooth', -90);
+      snd.tone(147, .3, .1, 'triangle', -60);
+    }, () => {
+      shake = { at: phase, size: 5 };
+      falling = { at: phase, index: inShift() ? shiftRun.lives : run.stars, life: inShift() };
+      try { navigator.vibrate?.(35); } catch { /* not every browser allows it */ }
+    });
+  }
   if (lastShot.solved) {
     solvedSeconds = Math.floor((playedMs + performance.now() - activeSince) / 1000);
     saveWin();
     rec.end('solved', endSummary());
     revealStart = phase;
     revealSound = false;
+    revealThump = false;
     time = c.incident;
     selected = null;
     notebook = false;
@@ -714,9 +871,9 @@ function accuseId(id) {
     // a fresh variant. A lost Daily can be retried for full credit, so it
     // keeps the old card and does not show the liar.
     lossReveal = !daily;
-    if (lossReveal) {
+    if (lossReveal && !inShift()) {
       if (save.readJson(KEY) !== null) syncProfile();
-      profile.retries[c.level] = Math.max(profile.retries[c.level] ?? 0, variant) + 1;
+      recordLoss(profile, c.level, variant);
       persist();
     }
     showResult(false);
@@ -901,12 +1058,18 @@ function heading(frame) {
   rect(g, 67, 13, 125, 44, 14, '#412f46', '#b4808180');
   eventIcon(g, 88, 34, 33, c.crime, false);
   if (c.practice) text(g, '?', 117, 35, 22, GOLD);
-  else if (daily) text(g, hard ? '◆' : '✦', 119, 35, 22, GOLD);
+  else if (inShift()) {
+    text(g, '☾', 112, 27, 11, GOLD);
+    text(g, number(shiftRun.n + 1), 112, 44, 15, CREAM, 'Georgia');
+  } else if (daily) text(g, hard ? '◆' : '✦', 119, 35, 22, GOLD);
   else {
-    text(g, chapters[c.spec.chapter - 1], 105, 28, 8, GOLD, 'system-ui', 'left');
-    text(g, twoDigits(c.level), 105, 44, 15, CREAM, 'Georgia', 'left');
+    // The chapter numeral sits over the case number, large enough to read as one.
+    text(g, chapters[c.spec.chapter - 1], 115, 25, 11, GOLD, 'Georgia');
+    text(g, twoDigits(c.level), 115, 44, 15, CREAM, 'Georgia');
   }
-  if (!c.practice) for (let i = 0; i < 3; i++) star(g, 146 + i * 16, 37, 6.3, i < run.stars ? GOLD : '#594054', '#cf936d', 1);
+  // Stars in the campaign and the Daily; lamps (lives) in the night shift.
+  if (inShift()) for (let i = 0; i < SHIFT_LIVES; i++) lamp(146 + i * 16, 36, i < shiftRun.lives);
+  else if (!c.practice) for (let i = 0; i < 3; i++) star(g, 146 + i * 16, 37, 6.3, i < run.stars ? GOLD : '#594054', '#cf936d', 1);
   rect(g, 208, 13, 140, 44, 14, '#412f46', '#b4808180');
   clock(g, 232, 35, 13, minute(frame.beat));
   text(g, formatTime(frame.beat), 278, 35, 22, CREAM, 'Georgia');
@@ -914,6 +1077,38 @@ function heading(frame) {
     dot(328, 35, 8.5, '#6c5368', '#ad7889');
     line([[324, 39], [332, 31]], '#efd2ac', 2.1);
   }
+}
+
+function lamp(x, y, lit, size = 1) {
+  g.save();
+  g.translate(x, y);
+  g.scale(size, size);
+  if (lit) dot(0, 1, 9, '#f6c17b30');
+  rect(g, -4, -8, 8, 3, 1.5, '#cf936d');
+  g.beginPath();
+  g.ellipse(0, 1, 5.2, 6.6, 0, 0, Math.PI * 2);
+  g.fillStyle = lit ? GOLD : '#594054';
+  g.fill();
+  g.lineWidth = 1;
+  g.strokeStyle = '#cf936d';
+  g.stroke();
+  g.restore();
+}
+
+// A star (or lamp) that a wrong stamp knocks out of the heading.
+function drawFalling() {
+  if (!falling || calm.matches) return;
+  const t = (phase - falling.at) / .9;
+  if (t >= 1) { falling = null; return; }
+  const x = 146 + falling.index * 16 + t * 20;
+  const y = 37 + t * t * 160;
+  g.save();
+  g.globalAlpha = 1 - t;
+  g.translate(x, y);
+  g.rotate(t * 4);
+  if (falling.life) lamp(0, 0, true);
+  else star(g, 0, 0, 6.3, GOLD, '#cf936d', 1);
+  g.restore();
 }
 
 function drawClaim(frame) {
@@ -1238,14 +1433,16 @@ function teachingCue(frame) {
 
 // The guide line in words on screen, in campaign cases 1 to WORDS_UNTIL (tester t1, note #268). Later cases and the Daily keep it for screen readers.
 const WORDS_UNTIL = 7;
+// hints: auto shows the words in cases 1 to 7, always in every case, off never.
+const wordsShown = () => !c.practice && (options.get('hints') === 'always' || options.get('hints') === 'auto' && !daily && !inShift() && WORDS_UNTIL >= c.level);
 function updateGuide(cue) {
-  const key = cue === 'wrong' ? (run.stars === 1 ? 'wrongOneCue' : 'wrongManyCue') : `${cue}Cue`;
-  const vars = cue === 'jump' ? { time: formatTime(jumpMark(cast[selected], beatNow()).beat) } : { n: number(run.stars) };
+  const key = cue === 'wrong' ? (inShift() ? (shiftRun.lives === 1 ? 'wrongLifeCue' : 'wrongLivesCue') : run.stars === 1 ? 'wrongOneCue' : 'wrongManyCue') : `${cue}Cue`;
+  const vars = cue === 'jump' ? { time: formatTime(jumpMark(cast[selected], beatNow()).beat) } : { n: number(inShift() ? shiftRun.lives : run.stars) };
   const message = t(key, vars);
   const guide = $('playGuide');
   if (guide.textContent !== message) guide.textContent = message;
   guide.dataset.cue = cue;
-  guide.classList.toggle('shown', WORDS_UNTIL >= c.level && !daily && !c.practice);
+  guide.classList.toggle('shown', wordsShown());
 }
 
 function ghostTap(x, y, pulse) {
@@ -1314,17 +1511,9 @@ function drawWrongCue() {
   rect(g, 68, 116, 224, 42, 12, '#3d2d46', '#e9b18e', 1.4);
   drawEvidencePair(g, 151, 137, lastShot.id);
   line([[237, 124], [237, 150]], '#ae7b83', 1);
-  text(g, number(run.stars), 252, 137, 15, CREAM);
-  star(g, 271, 137, 8, GOLD, '#80566d');
-  if (!calm.matches) {
-    const fall = (phase - lastShot.at) / .65;
-    if (fall < 1) {
-      g.save();
-      g.globalAlpha = 1 - fall;
-      star(g, 146 + run.stars * 16, 37 + 42 * fall, 8, GOLD, '#80566d');
-      g.restore();
-    }
-  }
+  text(g, number(inShift() ? shiftRun.lives : run.stars), 252, 137, 15, CREAM);
+  if (inShift()) lamp(271, 137, true);
+  else star(g, 271, 137, 8, GOLD, '#80566d');
 }
 
 // The practice case points at exactly one thing: what the step asks for.
@@ -1345,6 +1534,11 @@ function drawCoaching() {
     ghostTap(p.x, p.y, pulse);
     markTick(c.incident);
   } else if (now.say === 'learnTrue' || now.say === 'learnLie') {
+    // After a look, the finger shows the next move: the other portrait, or the stamp.
+    if (phase - stepAt > LOOK_SECONDS) {
+      const next = now.say === 'learnTrue' ? portraitPoints()[1] : homeStamp;
+      ghostTap(next.x, next.y, pulse);
+    }
     // The alibi's picture, the same picture in the house, and where they are.
     const actor = board[beatNow()].actors.find(entry => entry.portrait === selected);
     const room = rooms[cast[selected].claim.room];
@@ -1377,7 +1571,8 @@ function drawTeaching(frame, cue) {
     stamp(g, 180, 411, .67, true);
     return;
   }
-  if (cue === 'inspect') {
+  // The words line already asks "Who lied?" when it shows; one cue at a time.
+  if (cue === 'inspect' && !wordsShown()) {
     rect(g, 89, 63, 182, 35, 12, '#3b2c43', '#c39480');
     text(g, t('objective'), 180, 81, 17, CREAM, 'Georgia');
   }
@@ -1584,7 +1779,8 @@ function drawReveal() {
   clock(g, 148, 93, 13, minute(c.incident));
   text(g, '↶', 181, 92, 24, GOLD);
   eventIcon(g, 215, 92, 28, c.crime, after);
-  for (let i = 0; i < 3; i++) star(g, 155 + i * 25, 497, 9, i < run.stars ? GOLD : '#584054', '#a87372');
+  if (inShift()) for (let i = 0; i < SHIFT_LIVES; i++) lamp(155 + i * 25, 497, i < shiftRun.lives, 1.3);
+  else for (let i = 0; i < 3; i++) star(g, 155 + i * 25, 497, 9, i < run.stars ? GOLD : '#584054', '#a87372');
 }
 
 function drawShot() {
@@ -1622,6 +1818,11 @@ function draw() {
   g.fillRect(0, 0, canvas.width / dpr, canvas.height / dpr);
   g.translate(originX, originY);
   g.scale(scale, scale);
+  if (shake && !calm.matches) {
+    const k = 1 - (phase - shake.at) / .35;
+    if (k <= 0) shake = null;
+    else g.translate(Math.sin(phase * 90) * shake.size * k, Math.cos(phase * 70) * shake.size * .4 * k);
+  }
   g.lineJoin = 'round';
   g.lineCap = 'round';
   const frame = board[beatNow()];
@@ -1639,6 +1840,7 @@ function draw() {
   drawTeaching(frame, cue);
   drawLoupe();
   drawShot();
+  drawFalling();
   if (pointer?.type === 'stamp') {
     g.save();
     g.globalAlpha = .8;
@@ -1708,7 +1910,7 @@ function drawResult() {
     drawEvidencePair(context, 120, 62, run.rejected.at(-1));
   }
   const solved = run.outcome === 'solved';
-  if (lossReveal) return;
+  if (lossReveal || inShift()) return;
   for (let i = 0; i < 3; i++) star(context, (solved ? 132 : 96) + i * 24, solved ? 76 : 87, 8, i < run.stars ? GOLD : '#6e4b64', '#dc9d81');
 }
 
@@ -1802,13 +2004,16 @@ window.alibiState = () => ({
     signs: rooms.map(room => ({ ...cssPoint({ x: room.x + SIGN.x, y: room.y + SIGN.y }), size: SIGN.size * scale })),
   },
   loupeOpen: Boolean(loupe), trailBack, step,
+  shift: shiftRun && { ...shiftRun }, shiftBest: shiftSave.best, rank: rank(), options: options.snapshot(),
+  words: $('playGuide').classList.contains('shown'), fx: fxLog(),
 });
 
 let last = performance.now();
 function animate(now) {
   const dt = Math.min(.1, Math.max(0, (now - last) / 1000));
   last = now;
-  if (!document.hidden && screen !== 'paused' && screen !== 'done' && screen !== 'sharing') phase += dt;
+  // A brisk pace plays the reveal 1.7 times as fast.
+  if (!document.hidden && screen !== 'paused' && screen !== 'done' && screen !== 'sharing') phase += dt * (screen === 'reveal' && brisk() ? 1.7 : 1);
   if (playing() && pointer?.type === 'suspect' && !c.practice && phase - pointer.at >= HOLD) {
     markNote(pointer.suspect);
     pointer.type = 'pinned';
@@ -1816,7 +2021,12 @@ function animate(now) {
   if (screen === 'reveal') {
     if (!revealSound && phase - revealStart >= 1.28) {
       revealSound = true;
-      for (const frequency of [392, 523, 659]) snd.tone(frequency, .34, .052, 'triangle', 23);
+      fx('reveal', () => { for (const frequency of [392, 523, 659]) snd.tone(frequency, .34, .052, 'triangle', 23); });
+    }
+    // The stamp lands on the liar: a thump and a small jolt.
+    if (!revealThump && phase - revealStart >= 2.16) {
+      revealThump = true;
+      fx('reveal-stamp', () => { snd.tone(98, .2, .16, 'sine', -40); snd.noise(.06, .12, 300); }, () => { shake = { at: phase, size: 3 }; });
     }
     if (phase - revealStart >= REVEAL_DURATION) finishReveal();
   }
@@ -1835,11 +2045,27 @@ addEventListener('pagehide', () => {
     sessionStorage.setItem(KEY, JSON.stringify({
       version: 1,
       seed, level: c.level, variant, daily, hard, day, frame: beatNow(), selected, rejected: run.rejected,
+      ...(inShift() ? { shift: shiftRun } : {}),
       notes, notebook, seen: [...seen], scrolled: [...scrolled],
       elapsed: playedMs + (playing() ? performance.now() - activeSince : 0),
     }));
   } catch { /* Storage can be unavailable in private browsing. */ }
 });
+
+// A reload in the middle of a night shift deals the same case again, with the
+// lives the shift had; the clues looked at are not kept.
+function reopenShift(saved) {
+  const state = saved.shift;
+  const whole = (value, low, high) => Number.isSafeInteger(value) && value >= low && value <= high;
+  if (!state || !whole(state.n, 0, 9999) || !whole(state.lives, 1, SHIFT_LIVES) || !whole(state.clean, 0, 9999)
+    || !whole(state.seed, 0, 2 ** 32 - 1) || ![1, 1.5].includes(state.pace ?? 1) || !shiftUnlocked()) return;
+  const rejected = Array.isArray(saved.rejected) ? saved.rejected : [];
+  dealShift(state, true);
+  if (!rejected.every(id => Number.isInteger(id) && c.cast[id] && id !== c.culprit) || rejected.length > 7) return setScreen('paused');
+  run = { ...run, rejected };
+  if (Number.isFinite(saved.elapsed) && saved.elapsed >= 0) playedMs = saved.elapsed;
+  setScreen('paused');
+}
 
 function reopenInvestigation() {
   let saved;
@@ -1849,6 +2075,7 @@ function reopenInvestigation() {
     saved = JSON.parse(raw);
   } catch { return; }
   if (saved?.version !== 1 || performance.getEntriesByType('navigation')[0]?.type !== 'reload') return;
+  if (saved.shift) { reopenShift(saved); return; }
   if (saved.seed !== seed || !validLevel(saved.level) || (saved.daily && !validDay(saved.day))
     || (saved.hard && !hardUnlocked())) return;
   // Checkpoints from before retry variants have none: the case itself.

@@ -256,8 +256,9 @@ async function checkMenus(page, url) {
   expect(!revealedWins, 'accusing the revealed portrait does not win the retry');
   await accuse(page, variant.culprit);
   await press(page, '#skipReveal');
-  expect(JSON.parse(await page.evaluate(() => localStorage.getItem('alibi-save'))).stars[1] === (revealedWins ? 3 : 2),
-    'the variant win earns the case stars');
+  // 2026-11-29: the first solve after a loss scores one star (the loss has a cost that lasts).
+  expect(JSON.parse(await page.evaluate(() => localStorage.getItem('alibi-save'))).stars[1] === 1,
+    'the first win after a loss scores one star');
   expect(await page.locator('#next').evaluate(button => button.classList.contains('primary')), 'Next is the primary campaign action');
   await press(page, '#endMenu');
   await press(page, '#daily');
@@ -650,7 +651,13 @@ async function runHardDaily(page, profile, url) {
   await accuse(page, createCase({ seed, level: 14 }).culprit);
   await see(page, 'reveal');
   await press(page, '#skipReveal');
+  // 2026-11-29: the thin legacy chapter II keeps chapter III shut, but solving
+  // case 14 still opens the Hard Daily.
+  assert.match(await page.locator('#goal').innerText(), /^The next chapter opens at ★18\./, 'thin legacy chapter shows the gate');
+  assert.equal(await page.locator('#next').innerText(), 'Cases');
   await press(page, '#endMenu');
+  assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('alibi-save')))).level, 14, 'the gate keeps the level');
+  assert.equal(await page.locator('#hardDaily').isDisabled(), false, 'solving case 14 opens the Hard Daily');
   await press(page, '#hardDaily');
   await see(page, 'play');
   let st = await state(page);
@@ -1098,7 +1105,7 @@ async function checkProgress(page, profile, url) {
   assert.equal(await page.locator('#progress').innerText(), '36/36', 'Play shows the case count without a stray space');
   await press(page, '#pickCase');
   await see(page, 'cases');
-  assert.equal(await page.locator('#caseStars').innerText(), 'Stars 8 of 108');
+  assert.equal(await page.locator('#caseStars').innerText(), 'Stars 8 of 108 · Rookie');
   const current = page.locator('#caseGrid button.primary');
   assert.equal(await current.locator('span').innerText(), '★★★');
   const [ink, paper] = await current.evaluate(button => [
@@ -1127,12 +1134,38 @@ async function checkProgress(page, profile, url) {
     assert.equal((await state(page)).screen !== 'menu', resumes, `checkpoint with rejected ${rejected} resumes: ${resumes}`);
   }
 
-  await begin(7, { 7: 1 });
-  assert.match(await solve(7), /^Chapter 1 solved\.\s+Stars 3 of 108$/);
-  await begin(14, {});
-  assert.match(await solve(14), /^Chapter 2 solved\. Hard Daily is open\.\s+Stars 3 of 108$/);
+  // 2026-11-29: a chapter opens the next at two and a half stars a case (18 of 21).
+  const full = (from, to, stars = 3) => Object.fromEntries(Array.from({ length: to - from + 1 }, (_, i) => [from + i, stars]));
+  await begin(7, full(1, 6));
+  assert.match(await solve(7), /^Chapter 1 solved\.\s+Stars 21 of 108 · Constable$/);
+  await begin(7, full(1, 6, 2));
+  assert.match(await solve(7), /^The next chapter opens at ★18\. This one has ★15: replay a case for more\./, 'a thin chapter keeps the next shut');
+  assert.equal(await page.locator('#next').innerText(), 'Cases', 'and Next opens the case picker');
+  await press(page, '#next');
+  await see(page, 'cases');
+  assert.match(await page.locator('#caseStars').innerText(), /★18.*★15/, 'the picker says what the chapter needs');
+  assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('alibi-save'))).level, 7, 'the campaign stays on case 7');
+  await begin(14, full(8, 13));
+  assert.match(await solve(14), /^Chapter 2 solved\. Hard Daily is open\.\s+Stars 21 of 108 · Constable$/);
   await begin(9, {});
-  assert.equal(await solve(9), 'Stars 3 of 108', 'a mid-chapter case shows only the star total');
+  assert.equal(await solve(9), 'Stars 3 of 108 · Rookie', 'a mid-chapter case shows only the star total');
+  // A lost case says what the loss cost, and its first solve scores one star.
+  await begin(9, {});
+  await press(page, '#play');
+  await see(page, 'play');
+  const lost = createCase({ seed, level: 9 });
+  for (const id of lost.cast.map(p => p.id).filter(id => id !== lost.culprit).slice(0, 3)) await accuse(page, id);
+  await see(page, 'done');
+  assert.equal(await page.locator('#goal').innerText(), 'Next try: a new version of this case. Solving it scores ★1.');
+  await press(page, '#again');
+  await see(page, 'play');
+  const again = await shownCase(page);
+  await accuse(page, again.culprit);
+  await see(page, 'reveal');
+  await press(page, '#skipReveal');
+  await see(page, 'done');
+  assert.equal((await state(page)).stars, 1, 'the first solve after a loss scores one star');
+  assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('alibi-save'))).stars[9], 1);
 }
 
 // The owl must read as an owl at the small portrait size (24 px at 3x): big
@@ -1340,7 +1373,11 @@ async function checkLanguages(page, profile, url) {
     // The first language's loss below moves case 1 to a retry variant.
     const opened = await shownCase(page);
     const innocent = opened.cast.find(person => person.id !== opened.culprit);
-    assert.ok((await capture(language, 'first-level')).includes(table.objective), 'opening objective is painted on canvas');
+    // The question shows once: in the words line while it shows (cases 1 to 7), else on the canvas (2026-11-29).
+    const painted = (await capture(language, 'first-level')).includes(table.objective);
+    const worded = await page.evaluate(() => document.getElementById('playGuide').classList.contains('shown')
+      && document.getElementById('playGuide').textContent);
+    assert.ok(worded ? worded.startsWith(table.objective) && !painted : painted, 'the opening question shows once, in words or on the canvas');
     await tap(page, points.suspects[innocent.id]);
     await capture(language, 'alibi-time');
     await tapClaim();
