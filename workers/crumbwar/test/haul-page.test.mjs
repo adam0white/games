@@ -1215,3 +1215,21 @@ test("a reserved bot has its own scoreboard name and opening habit before the fi
   assert.match(el("bot-note").textContent, /Pollen · I send a small crew/);
   assert.equal(el("rules-strip").hidden, false);
 });
+
+for (const tapped of [false, true]) test(`a socket close ${tapped ? "after a Lobby tap is a leave, not" : "without a tap is"} a connection gap`, async t => {
+  // Firefox for Android closes the socket 20-60 ms after the tap, before pagehide (lab runs 2026-11-29).
+  const p = await page(t);
+  p.click("play");
+  const ws = p.sockets[0];
+  ws.receive({ kind: "welcome", room: "one", token: "private-one", seat: 0 });
+  const s = createHaul(1);
+  frame(ws, s, 1);
+  s.tick = 40;
+  frame(ws, s, 1);
+  if (tapped) p.click("back");
+  ws.onclose({ code: 1001 });
+  if (!tapped) p.click("back");
+  const runs = await flush(p.received, 1);
+  assert.equal(runs[0].data.outcome, "left");
+  assert.equal(runs[0].data.events.some(e => e.type === "connection_gap"), !tapped);
+});
