@@ -49,7 +49,9 @@ export function phoneChecks(paths) {
     if (!phoneCheckNeeded([path]) || path.endsWith('.md')) continue;
     if (path.startsWith('experiments/kit/check/') || path === 'experiments/kit/games.json') continue;
     const own = /^experiments\/((?:lab|small)\/[^/]+(?=\/.)|(?!kit\/|lab\/)[^/]+(?=\/.))/.exec(path);
-    if (own) slugs.add(own[1]);
+    // The root page lives in experiments/all/, and 'all' as an argument means every check (about 30 min, over the
+    // job's limit); its own check is 'experiments' (PR 516, 2026-11-29).
+    if (own) slugs.add(own[1] === 'all' ? 'experiments' : own[1]);
     else if (!/^experiments\/(lab\/)?[^/]+$/.test(path)) for (const slug of PHONE_SMOKE) slugs.add(slug);
   }
   return [...slugs].sort().join(',');
