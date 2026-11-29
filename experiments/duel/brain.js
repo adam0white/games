@@ -1,7 +1,8 @@
 // Thumb Duel: the bots. Pure, like sim.js: the page's solo opponent and the test bots in bots.mjs are the same code.
 // A bot sees the duel late (its reaction time), through the same view a person has, and answers with the same input
 // a finger gives. Its own seeded stream decides its lapses and mistakes, apart from the rules' RNG.
-import { DT, rand, mirror, blank, PADS, HOCKEY } from './sim.js';
+import { DT, rand, mirror, blank, PADS, HOCKEY, PUMP } from './sim.js';
+import { gradient } from '../kit/curve.js';
 
 // The fastest a thumb taps (per second) and the quickest reaction (s). No bot goes past these.
 export const THUMB = { rate: 8.5, react: 0.18 };
@@ -16,7 +17,33 @@ export const SKILLS = {
   careful: { react: 0.21, jit: 0.07, rate: 8.0, early: 0.015, miss: 0.01, err: 0.012, speed: 5.6, lead: 0.38, smart: 0.95, lapse: 0.02 },
   'slow-human': { react: 0.35, jit: 0.25, rate: 3.9, early: 0.22, miss: 0.25, err: 0.12, speed: 1.8, lead: 0.12, smart: 0.24, lapse: 0.35 },
 };
-export const STRENGTHS = ['easy', 'medium', 'hard']; // the page's three bots, in order: the solo levels
+export const STRENGTHS = ['easy', 'medium', 'hard']; // the first three bots (2026-11-24); their saves still load
+
+// The ladder (2026-11-29). A bot's skill at progress p (the rank) reads one gradient (kit/curve.js): easy at rank 0,
+// comfortably hard by rank 3, and nearing a thumb's limits from there on, with no ceiling on p. Every scalar has
+// rate 2.2 on half 3: the hardening is front-loaded (ranks 0-3 cover most of it) and the final still moves. Each
+// scalar's `hard` is its promise in human units: no bot reacts under 0.18 s or taps faster than 8.5 a second (THUMB),
+// whatever the rank or the Bot option. By reaction time the old easy bot sits at p = 0.35, the old medium at 1.2 and
+// the old hard at 2.6; the final (rank 7, react 0.23 s) is past anything the first version had. Tuning: NOTES.md.
+const R = 2.2;
+export const LADDER = gradient({ half: 3 }, {
+  react: { start: 0.74, limit: 0.19, rate: R, hard: [0.18, 2] },
+  jit:   { start: 0.28, limit: 0.05, rate: R, hard: [0.02, 1] },
+  rate:  { start: 3.3, limit: 8.4, rate: R, hard: [1, 8.5] },
+  early: { start: 0.26, limit: 0.004, rate: R, hard: [0, 1] },
+  miss:  { start: 0.3, limit: 0.004, rate: R, hard: [0, 1] },
+  err:   { start: 0.15, limit: 0.004, rate: R, hard: [0, 1] },
+  speed: { start: 1.4, limit: 6.2, rate: R, hard: [0.5, 7] },
+  lead:  { start: 0.1, limit: 0.42, rate: R, hard: [0, 1] },
+  smart: { start: 0.08, limit: 1.0, rate: R, hard: [0, 1] },
+  lapse: { start: 0.42, limit: 0.008, rate: R, hard: [0, 1] },
+});
+// The bot setting: 'gentle' plays a rank and a half lower and a little slower, 'fierce' two ranks higher. Never below rank 0.
+export const BOT_MODS = { gentle: { shift: -1.5, mode: { react: 1.12, rate: 0.9 } }, fair: { shift: 0, mode: {} }, fierce: { shift: 2, mode: {} } };
+export function rankSkill(rank, bot = 'fair') {
+  const m = BOT_MODS[bot] ?? BOT_MODS.fair, v = LADDER.at(Math.max(0, rank + m.shift), { mode: m.mode });
+  return { react: v.react, jit: v.jit, rate: v.rate, early: v.early, miss: v.miss, err: v.err, speed: v.speed, lead: v.lead, smart: v.smart, lapse: v.lapse };
+}
 
 // What a player on `side` sees of the duel, in that side's own frame (y > 0 is toward them).
 const VIEW = {
@@ -33,6 +60,9 @@ const VIEW = {
   balance: (d, side) => ({ x: d.x[side], v: d.v[side], fall: d.fall[side] > 0 }),
   swipe: () => ({}),
   launch: (d, side) => ({ shot: d.shots[side], target: d.targets[d.shots[side]] }),
+  pump: (d, side) => ({ st: d.st, round: d.round, me: d.size[side], opp: d.size[1 - side], timer: d.timer }),
+  snap: (d) => ({ st: d.st, turns: d.turns, same: d.same }),
+  potato: (d, side) => ({ st: d.st, mine: d.st === 'hold' && d.at === side, coming: d.st === 'fly' && d.at === side, passes: d.passes, round: d.round }),
 };
 
 export function makeBot(skill, seed = 1) {
@@ -179,6 +209,43 @@ export function makeBot(skill, seed = 1) {
       return inp;
     },
   };
+  Object.assign(POLICY, {
+    // Pump past what the other balloon showed a moment ago, up to a size this bot dares; a cleverer bot dares less
+    // far into the red, and a careless one now and then forgets to stop.
+    pump(s, side) {
+      const v = seen(), d = s.d;
+      if (!v || d.st !== 'pump') { m.round = -1; return out(side, false, null); }
+      if (m.round !== d.round) {
+        m.round = d.round; m.next = react + rand(box) * skill.jit;
+        m.cap = rand(box) < (1 - skill.smart) * 0.25 ? 0.95 : PUMP.pop[0] - 0.05 + 0.13 * skill.smart + (rand(box) - 0.5) * 0.08 * (1 - skill.smart);
+      }
+      m.next -= DT;
+      if (lapsing() || m.next > 0) return out(side, false, null);
+      const want = Math.min(m.cap, Math.max(0.2 + 0.15 * skill.smart, v.opp + PUMP.add * 1.5));
+      if (v.me >= want && !(v.timer < 0.6 + react && v.opp >= v.me && v.me + PUMP.add < m.cap + 0.08)) return out(side, false, null);
+      m.next = (0.75 + 0.5 * rand(box)) / rate;
+      return out(side, false, true);
+    },
+    snap(s, side) {
+      const v = seen(m.extra ?? 0), now = s.d;
+      if (m.turn !== now.turns) { m.turn = now.turns; m.fired = false; m.extra = jitter(); m.skip = rand(box) < skill.miss; m.jump = !now.same && rand(box) < skill.early * 0.7; m.jumpAt = 0.25 + rand(box) * 0.4; m.age = 0; }
+      m.age += DT;
+      if (m.fired || now.st !== 'turn') return out(side, false, null);
+      if (m.jump && m.age >= m.jumpAt) { m.fired = true; return out(side, false, true); }
+      if (v && v.turns === now.turns && v.st === 'turn' && v.same && !m.skip) { m.fired = true; return out(side, false, true); }
+      return out(side, false, null);
+    },
+    potato(s, side) {
+      const v = seen(m.extra ?? 0);
+      if (!v) return out(side, false, null);
+      const key = `${v.round}:${v.passes}`;
+      if (m.key !== key) { m.key = key; m.extra = jitter(); m.done = false; m.jump = rand(box) < skill.early * 1.5; }
+      if (m.done || s.d.fumble[side] > 0 || lapsing()) return out(side, false, null);
+      if (v.coming && m.jump) { m.done = true; return out(side, false, true); } // too eager: tapped before it landed
+      if (v.mine) { m.done = true; return out(side, false, true); }
+      return out(side, false, null);
+    },
+  });
   return {
     skill,
     act(s, side) {

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
-import { KINDS } from './sim.js';
+import { KINDS, LAUNCH } from './sim.js';
 
 const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '..');
 const SHOTS = process.env.SHOTS || '/private/tmp/night-duel';
@@ -192,7 +192,7 @@ async function tapControl(page, selector) {
 }
 const localSend = page => page.evaluate(() => localStorage.setItem('hf-lab-send-localhost', '1'));
 
-// A solo match against the easy bot, played by one thumb through real touch input, duel by duel the way a person would:
+// A solo match against the first rank (Sprout), played by one thumb through real touch input, duel by duel the way a person would:
 // tap fast at tug, tap when the lantern lights, tap when the firefly is on this side, repeat the lights, hold at sumo,
 // hold and let go to keep the drop in the middle, chase the seed with the paddle. Returns the final state.
 const PADXY = [[0.29, 0.36], [0.71, 0.36], [0.29, 0.72], [0.71, 0.72]];
@@ -209,6 +209,9 @@ async function soloByThumb(page, f, label, shot) {
       else if (kind === 'catch') { if (d.mode !== 'hidden' && d.y > 0.06 && d.stun[0] <= 0) await f.tap(2, cx, cy); }
       else if (kind === 'memory') { if (d.st === 'answer' && !d.out[0] && d.idx[0] < d.seq.length) { const [x, y] = PADXY[d.seq[d.idx[0]]]; await f.tap(2, ...at(st, x, y)); } }
       else if (kind === 'sumo') await hold(true, cx, cy);
+      else if (kind === 'pump') { if (d.st === 'pump' && !d.popped[0] && d.size[0] < 0.5) await f.tap(2, cx, cy); }
+      else if (kind === 'snap') { if (d.st === 'turn' && d.same && tapped !== d.turns) { tapped = d.turns; await f.tap(2, cx, cy); } }
+      else if (kind === 'potato') { if (d.st === 'hold' && d.at === 0 && d.fumble[0] <= 0) await f.tap(2, cx, cy); }
       else if (kind === 'balance') await hold(d.x[0] + d.v[0] * 0.35 < 0, cx, cy);
       else if (kind === 'swipe' && Date.now() - lastSwipe >= 230) {
         await swipeByThumb(f, st, 0, 1); lastSwipe = Date.now();
@@ -257,13 +260,13 @@ async function run(page, phone, engine) {
   await sleep(300);
   await capture(page, join(SHOTS, `${phone}-1-menu.png`));
   await press('#toSolo');
-  assert.ok(await page.isDisabled('[data-level="medium"]'), 'medium is locked before easy is beaten');
+  assert.ok(await page.isDisabled('[data-rank="1"]'), 'rank 1 is locked before rank 0 is beaten');
   await capture(page, join(SHOTS, `${phone}-1b-levels.png`));
 
-  // 1. A first-ever match against the easy bot, by thumb taps. It opens with tug of war; the countdown shows the picture.
-  await press('[data-level="easy"]');
+  // 1. A first-ever match against the first rank (Sprout), by thumb taps. It opens with tug of war; the countdown shows the picture.
+  await press('[data-rank="0"]');
   st = await state();
-  assert.ok(st.screen === 'play' && st.solo === 'easy' && st.phase === 'intro', 'solo match starts with a countdown');
+  assert.ok(st.screen === 'play' && st.solo === 'r0' && st.phase === 'intro', 'solo match starts with a countdown');
   assert.equal(st.kind, 'tug', 'a first-ever match opens with tug of war');
   await sleep(1300);
   await capture(page, join(SHOTS, `${phone}-2-countdown.png`));
@@ -272,12 +275,14 @@ async function run(page, phone, engine) {
   await until(page, () => document.querySelector('#hint-bottom .kit-hint.on'), 'the first duel shows the solo hint');
   assert.equal(await page.locator('#hint-top .kit-hint.on').count(), 0, 'the bot seat does not show a hint');
   await press('#pause'); await press('#quit');
-  await press('#toSolo'); await press('[data-level="easy"]');
+  await press('#toSolo'); await press('[data-rank="0"]');
   await until(page, () => document.querySelector('#hint-bottom .kit-hint.on'), 'leaving and restarting before any gameplay input keeps the hint');
-  st = await soloByThumb(page, f, 'solo vs easy', `${phone}-3-mid-tug.png`);
+  st = await soloByThumb(page, f, 'solo vs rank 0', `${phone}-3-mid-tug.png`);
   assert.equal(await page.evaluate(() => localStorage.getItem('duel:hint')), '1', 'the first tap in play retires the hint');
-  assert.equal(st.winner, 0, `the thumb beats the easy bot (${st.score.join('-')}, duels ${st.duels.map(d => d.kind).join(' ')})`);
-  assert.equal(st.save.solo.easy.won, 1, 'the win is saved');
+  assert.equal(st.winner, 0, `the thumb beats the rank-0 bot (${st.score.join('-')}, duels ${st.duels.map(d => d.kind).join(' ')})`);
+  assert.equal(st.save.ladder.ranks[0]?.won, 1, 'the win is saved on the ladder');
+  assert.equal(st.save.ladder.top, 1, 'the win opens the next rank');
+  assert.deepEqual(st.save.solo.easy, { won: 0, run: 0, best: 0 }, 'the first version\'s records stay as they were');
   await sleep(700);
   await capture(page, join(SHOTS, `${phone}-4-end-solo.png`));
   assert.ok(await page.isVisible('#re0'), 'rematch button on the bottom');
@@ -307,7 +312,7 @@ async function run(page, phone, engine) {
   st = await state();
   assert.equal(st.screen, 'menu', 'Menu from the pause card');
   await press('#toSolo');
-  assert.ok(!(await page.isDisabled('[data-level="medium"]')), 'beating easy opens medium');
+  assert.ok(!(await page.isDisabled('[data-rank="1"]')), 'beating rank 0 opens rank 1');
   await press('#solo .back');
 
   // 3. Two players, two thumbs at once: tug of war, both tapping together; the bottom taps twice as often.
@@ -395,6 +400,22 @@ async function run(page, phone, engine) {
   await f.up(30); await sleep(100);
   st = await state();
   assert.deepEqual(st.held, [true, false], 'lifting the top finger frees only the top');
+  await f.clear();
+
+  // 4b. Balloon: two fingers landing in one task (one tick) pump once; a contact the system cancels before the next
+  // tick takes its tap back.
+  await page.goto(`${base}/duel/?seed=5&only=pump&fast=1`);
+  await press('#play');
+  await until(page, () => window.duelState().phase === 'play' && window.duelState().d.st === 'pump', 'balloon starts');
+  st = await state();
+  const pumps = (type2, [x, y]) => page.evaluate(([type2, x, y]) => {
+    const c = document.getElementById('c'), before = window.duelState().d.taps[0];
+    const ev = (t, id) => c.dispatchEvent(new PointerEvent(t, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    ev('pointerdown', 41); ev(type2 === 'cancel' ? 'pointercancel' : 'pointerdown', type2 === 'cancel' ? 41 : 42);
+    return new Promise(done => setTimeout(() => { ev('pointerup', 41); ev('pointerup', 42); done(window.duelState().d.taps[0] - before); }, 120));
+  }, [type2, x, y]);
+  assert.equal(await pumps('two', at(st, 0.5, 0.6)), 1, 'two fingers on one tick pump the balloon once');
+  assert.equal(await pumps('cancel', at(st, 0.5, 0.6)), 0, 'a cancelled contact pumps nothing');
   await f.clear();
 
   // 5. Two paddles dragged at once to different places; a top finger that wanders into the bottom half stays the top's.
@@ -502,7 +523,7 @@ async function run(page, phone, engine) {
       assert.deepEqual((await state()).d.shots, [1, 1], 'lifting after rotation cannot fire either interrupted shot');
       await capture(page, join(SHOTS, `${phone}-landscape-launch.png`));
       st = await state();
-      for (let shot = 1; shot < 6; shot++) {
+      for (let shot = 1; shot < LAUNCH.shots; shot++) {
         await f.downTogether([66, ...at(st, 0.22, 0.73)], [67, ...at(st, 0.78, -0.73)]);
         await until(page, i => {
           const { d } = window.duelState();
@@ -512,7 +533,7 @@ async function run(page, phone, engine) {
         await until(page, n => window.duelState().d.shots.every(v => v === n), 'both releases score once', 3000, shot + 1);
       }
       const finished = await state(), art = await presentation(page);
-      assert.equal(finished.phase, 'result', 'six shots from each seat finish Seed Launch');
+      assert.equal(finished.phase, 'result', `${LAUNCH.shots} shots from each seat finish Seed Launch`);
       for (const [i, points] of finished.d.scores.entries()) {
         const direction = i === 0 ? 1 : -1;
         const score = art.labels.find(label => label.text === `${points} pts` && label.direction === direction);
@@ -571,7 +592,7 @@ async function run(page, phone, engine) {
   }
   // A memory duel answered correctly by thumb wins the round.
   await page.goto(`${base}/duel/?seed=9&only=memory&fast=1`);
-  await press('#toSolo'); await press('[data-level="easy"]');
+  await press('#toSolo'); await press('[data-rank="0"]');
   for (let guard = 0; guard < 300; guard++) {
     st = await state();
     if (st.phase === 'result' || st.screen !== 'play') break;
@@ -582,7 +603,7 @@ async function run(page, phone, engine) {
     await sleep(60);
   }
   st = await state();
-  assert.equal(st.duels[0]?.winner, 0, 'repeating the lights by thumb wins the memory duel against the easy bot');
+  assert.equal(st.duels[0]?.winner, 0, 'repeating the lights by thumb wins the memory duel against the first rank (Sprout)');
 }
 
 // A small screen and a desktop window with a mouse and the keyboard.
@@ -606,12 +627,12 @@ async function desktop(browser) {
   const { context, page, errors } = await open(browser, { viewport: { width: 1280, height: 800 } });
   await page.goto(`${base}/duel/?seed=3&only=tug&fast=1`);
   assert.ok(await page.isVisible('text=Space is your thumb'), 'the menu tells a computer player about the keyboard');
-  await page.click('#toSolo'); await page.click('[data-level="easy"]');
+  await page.click('#toSolo'); await page.click('[data-rank="0"]');
   await until(page, () => window.duelState().phase === 'play', 'desktop tug starts');
   for (let i = 0; i < 400; i++) { const st = await state(page); if (st.screen !== 'play') break; if (st.phase === 'play') await page.keyboard.press('Space'); await sleep(60); }
   const st = await state(page);
   assert.equal(st.screen, 'end', 'the keyboard plays a match to the end');
-  assert.equal(st.winner, 0, 'Space taps beat the easy bot at tug');
+  assert.equal(st.winner, 0, 'Space taps beat the rank-0 bot at tug');
   await sleep(500);
   await capture(page, join(SHOTS, 'desktop-end.png'));
   // the mouse drags a paddle

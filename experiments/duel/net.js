@@ -6,11 +6,13 @@
 // so the rounding is the same on both and the duel stays identical tick for tick.
 import { blank, step, DT, KINDS } from './sim.js';
 
-export const VERSION = 1;         // raise when the rules, the codec or the messages change: two versions are not seated together
+export const VERSION = 2;         // 2 (2026-11-29): new duels, hockey and launch retuned, balance out of the deck. Raise when the rules, the codec or the messages change: two versions are not seated together
 // The duels a match by link deals. Hockey is left out: it is decided by reacting to the puck within a few ticks, and a
 // network delay takes that away. In bots.mjs a careful bot wins 98% of hockey duels against a clumsy one with 1 tick of
 // delay, 53% with 6 (the smallest a link uses) and 45% with 14 (150 ms one way); every other duel keeps its order.
-export const FRIEND_KINDS = KINDS.filter(k => k !== 'hockey');
+// An explicit list (2026-11-29), so a new duel joins a match by link only after bots.mjs section 8 shows it keeps its
+// skill at 6 ticks of delay. Balance is retired from every default deck (it was the least clear duel; NOTES.md).
+export const FRIEND_KINDS = ['tug', 'draw', 'sumo', 'catch', 'memory', 'swipe', 'launch', 'pump', 'snap', 'potato'].filter(k => KINDS.includes(k));
 export const MSG = { input: 1, hello: 2, go: 3, again: 4, bye: 5, ping: 6, pong: 7 };
 
 const q = v => Math.max(-100000, Math.min(100000, Math.round(v * 1000)));
