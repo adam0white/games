@@ -30,3 +30,8 @@ export function heard(ev) {
     blows: count(ev, e => e.type === 'stone' || e.type === 'storm'),
   };
 }
+// Two blows close together (a stone found as the rain starts) are one blow to the music: the layers drop for two bars
+// and a second blow inside them would cut that short. spaced() returns a function that lets a step's blows through as
+// one, and only when the last one is two bars and a beat behind (seconds of the morning's own clock).
+export const BLOW_GAP = (60 / SONG.bpm) * 9;
+export function spaced() { let last = -99; return (blows, t) => { if (!blows || t - last < BLOW_GAP) return 0; last = t; return 1; }; }

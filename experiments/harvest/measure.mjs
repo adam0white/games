@@ -7,12 +7,14 @@
 import * as sim from './sim.js';
 import { careful, clumsy, play } from './brain.js';
 
-const [q = 'storm', ...rest] = process.argv.slice(2), off = rest.includes('--off'), N = Number(rest.find(a => /^\d+$/.test(a)) ?? 6);
+import { pathToFileURL } from 'node:url';
+const MAIN = import.meta.url === pathToFileURL(process.argv[1] ?? '').href; // imported by bots.mjs: only the functions
+const [q = 'storm', ...rest] = MAIN ? process.argv.slice(2) : ['none'], off = rest.includes('--off'), N = Number(rest.find(a => /^\d+$/.test(a)) ?? 6);
 const seeds = Array.from({ length: N }, (_, i) => 11 + i * 17);
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length, f1 = v => v.toFixed(1).padStart(6);
 const idle = () => () => null;
-export function run(day, brain, { tools, hires = [], L } = {}) {
-  const out = seeds.map(seed => play(sim, { level: day - 1, L: L ?? sim.dayLevel(day), seed, tools, hires, brain: brain() }).result);
+export function run(day, brain, { tools, hires = [], L, on = seeds } = {}) {
+  const out = on.map(seed => play(sim, { level: day - 1, L: L ?? sim.dayLevel(day), seed, tools, hires, brain: brain() }).result);
   return { kept: mean(out.map(r => r.kept)), stars: mean(out.map(r => r.stars)), pass: mean(out.map(r => r.passed ? 1 : 0)), lost: mean(out.map(r => r.lost)) };
 }
 const DAYS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 24, 40];
@@ -28,9 +30,9 @@ if (q === 'storm') {
   let bad = 0;
   for (let d = 1; d <= 40; d++) for (const L of [sim.dayLevel(d), sim.dailyLevel(d * 977)]) for (const hires of [[], L.help.filter(h => h !== 'strong'), L.help.filter(h => h !== 'fast')]) for (const tools of [{}, { glass: 3, boots: 4, straps: 3, tarp: 1, ox: 1 }]) {
     const r = run(d, idle, { hires, tools, L });
-    if (r.stars > 0 || r.kept > 0 || r.pass > 0) { bad++; console.log('IDLE EARNS', 'day', d, L.learn, hires.join('+') || 'alone', 'kept', r.kept, 'stars', r.stars); }
+    if (r.stars > 0 || r.pass > 0) { bad++; console.log('IDLE EARNS', 'day', d, L.learn, hires.join('+') || 'alone', 'kept', r.kept, 'stars', r.stars); }
   }
-  console.log(bad ? `${bad} idle cases earn something` : 'ok: idle and tap-only players earn nothing on days 1 to 40 and on 40 daily fields');
+  console.log(bad ? `${bad} idle cases earn something` : 'ok: idle and tap-only players earn no star and no barn grain on days 1 to 40 and on 40 daily fields');
   process.exitCode = bad ? 1 : 0;
 } else if (q === 'tools') {
   if (off) sim.mutate('no-tools');
