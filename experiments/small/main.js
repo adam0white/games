@@ -169,7 +169,7 @@ function drawDeck() {
   // In three rows by kind (quick, think, calm), each in deck order, so a game is found by what it is like.
   const tile = game => { const i = order.indexOf(game); return `<button type="button" class="tile${tried(game) ? ' lit' : ''}" data-i="${i}" data-slug="${game.slug}" aria-label="${esc(nameOf(game))}${tried(game) ? '' : ' · ' + esc(t('new'))}">${artOf(game.slug)}</button>`; };
   // A fourth row, the games to play with someone else (two on one phone, a friend by link, online); they also stay in their kind's row.
-  const row = (cls, label, games) => `<div class="kindRow ${cls}"><div class="kindName">${esc(label)} <span>${games.filter(tried).length} / ${games.length}</span></div><div class="tiles">${games.map(tile).join('')}</div></div>`;
+  const row = (cls, label, games) => `<div class="kindRow ${cls}"><div class="kindName">${esc(label)} <span>${esc(t('rowTried', { n: games.filter(tried).length, of: games.length }))}</span></div><div class="tiles">${games.map(tile).join('')}</div></div>`;
   const withOthers = order.filter(together);
   $('tiles').innerHTML = KINDS.map(kind => row(kind, t(LABEL[kind]), order.filter(game => game.kind === kind))).join('') + (withOthers.length ? row('together', t('together'), withOthers) : '');
   show(at, false);
@@ -223,6 +223,7 @@ $('next').onclick = () => show(at + 1);
 $('tiles').addEventListener('click', e => {
   const b = e.target.closest('.tile'); if (!b) return; show(Number(b.dataset.i));
   deck.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+  cards()[Number(b.dataset.i)]?.querySelector('a.play')?.focus({ preventScroll: true }); // keyboard focus follows the chosen card
 });
 deck.addEventListener('keydown', e => { if (e.key === 'ArrowRight') { e.preventDefault(); show(at + 1); } if (e.key === 'ArrowLeft') { e.preventDefault(); show(at - 1); } });
 // Surprise me: a game not played yet if there is one, never the card on screen.

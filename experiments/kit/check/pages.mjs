@@ -381,7 +381,7 @@ export const pageRuns = {
     const lab = await page.$$eval('a.card', cards => cards.map(a => a.getAttribute('href')));
     for (const href of ['/exile/', '/cinderhill/', '/small/', '/experiments/', 'https://human.adamwhite.work/games/']) assert.ok(lab.includes(href), `the lab page links to ${href}`);
     assert.equal(lab.some(href => /^\/(murmur|stairwell|alibi)\//.test(href)), false, 'story games and experiments are one card each on the lab page');
-    await page.goto(`${base}/experiments/`); await page.waitForSelector('#own a.card');
+    await page.goto(`${base}/experiments/`); await page.waitForSelector('#trials a.card'); // #own is empty since the ten moved to the small games (2026-11-29)
     const cards = await page.$$eval('a.card', cards => cards.map(a => a.getAttribute('href')));
     assert.ok(cards.length >= 2 && new Set(cards).size === cards.length, 'cards, no address twice');
     for (const href of [...lab, ...cards]) {
@@ -392,15 +392,15 @@ export const pageRuns = {
     assert.equal(await page.textContent('#count'), `Opened 0 of ${cards.length} on this device.`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
     const first = cards[0];
-    await page.evaluate(() => document.querySelector('#own a.card').addEventListener('click', e => e.preventDefault())); // stay on the page
-    await page.click('#own a.card');
+    await page.evaluate(() => document.querySelector('#trials a.card').addEventListener('click', e => e.preventDefault())); // stay on the page
+    await page.click('#trials a.card');
     assert.deepEqual(Object.keys(await page.evaluate(() => JSON.parse(localStorage.getItem('exp:opened')))), [first]);
     await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-    await until(page, () => document.querySelector('#own a.card').classList.contains('seen'), 'the opened card is marked after coming back');
+    await until(page, () => document.querySelector('#trials a.card').classList.contains('seen'), 'the opened card is marked after coming back');
     assert.equal(await page.textContent('#count'), `Opened 1 of ${cards.length} on this device.`);
     await page.click('#only');
-    assert.equal(await page.isHidden('#own a.card'), true, 'the filter hides an opened card');
-    await page.reload(); await page.waitForSelector('#own a.card', { state: 'attached' });
+    assert.equal(await page.isHidden('#trials a.card'), true, 'the filter hides an opened card');
+    await page.reload(); await page.waitForSelector('#trials a.card', { state: 'attached' });
     assert.equal(await page.getAttribute('#only', 'aria-pressed'), 'true', 'the filter is remembered');
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('exp:')).join()), '', 'the page writes only its own keys');
   },

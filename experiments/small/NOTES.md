@@ -113,3 +113,12 @@ Morning's board are score lists, not play with others.
 The home shows it in two places: a line under each card (green with a ring when the game is not solo only), and a
 fourth collection row, "Play together", that repeats those games (they also stay in their kind's row). A filter was
 not added: with three such games a row shows all of them without a control to learn.
+
+Review fixes the same day: each row's count says what it counts ("0 of 3 tried"); a tile tap moves keyboard focus
+to the chosen card's Play button; the Alibi preview now drags the stamp onto the suspect (a bare tap only inspects
+in the game); Turkish lines for Alibi, Borrowed Time, Grapevine, Follow Me and Thumb Duel and the "friend by link"
+label were made more natural. The experiments phone check waits for the trial cards, since `#own` is empty.
+
+Left open: the daily pick and three change on the day this ships (a longer list reseeds them), so a player who
+started that night sees a different three. Fix-It Stall's "friend by link" is a race against a friend's recorded
+run, not live play.

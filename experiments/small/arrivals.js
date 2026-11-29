@@ -144,8 +144,12 @@ export const LIVE = {
         g.beginPath(); g.arc(0, 0, 10, 0, TAU); g.lineWidth = 2.4; g.strokeStyle = '#e8483b'; g.stroke(); line(g, [[-6, -6], [6, 6]], '#e8483b', 2.4); line(g, [[6, -6], [-6, 6]], '#e8483b', 2.4); g.restore();
         sparks(g, fx, 32, seg(p, 0.74, 0.92), '#f7be69', 10, 20);
       }
-      const tapAt = seg(p, 0.58, 0.7), ux = kx + 4 + (fx + 3 - kx - 4) * ease(tapAt), uy = 109 + (38 - 109) * ease(tapAt);
-      finger(g, p < 0.58 ? kx + 4 : ux, p < 0.58 ? 109 : uy, (p > 0.08 && p < 0.5) || (p > 0.7 && p < 0.76), seg(p, 0, 0.08) * (1 - seg(p, 0.8, 0.9)));
+      // In the game a bare tap on a suspect only inspects; the accusation is the stamp dragged onto them, so the finger
+      // goes from the clock to the stamp, then carries it to the fox.
+      const reach = ease(seg(p, 0.56, 0.63)), carry = ease(seg(p, 0.64, 0.7));
+      const ux = p < 0.64 ? kx + 4 + (113 - kx - 4) * reach : 113 + (fx + 3 - 113) * carry, uy = p < 0.64 ? 109 + (12 - 109) * reach : 12 + (38 - 12) * carry;
+      if (p > 0.64 && p < 0.7) { g.save(); g.globalAlpha = 0.8 * fade; g.beginPath(); g.arc(ux - 3, uy - 6, 8, 0, TAU); g.lineWidth = 2; g.strokeStyle = '#e8483b'; g.stroke(); g.restore(); }
+      finger(g, p < 0.56 ? kx + 4 : ux, p < 0.56 ? 109 : uy, (p > 0.08 && p < 0.5) || (p > 0.62 && p < 0.72), seg(p, 0, 0.08) * (1 - seg(p, 0.8, 0.9)));
     };
   },
   // A tap on the island: the borrowed child walks there, the candle burns down as they go, and the memory opens.
