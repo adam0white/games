@@ -18,7 +18,7 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   outline-offset: 2px;
 }
 .game {
-  width: min(100%, 1040px);
+  width: min(100%, 1400px);
   margin: 0 auto;
   padding: 0 clamp(8px, 2vw, 20px) max(8px, env(safe-area-inset-bottom));
   height: 100vh;
@@ -230,3 +230,6 @@ header a { color: var(--muted); text-decoration: none; }
   .command-heading { min-height: 36px; }
   .controls { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 }
+
+/* Practice inside the Duels queue: no casual matchmaking or page links. */
+.queued #play, .queued header > a { display: none; }

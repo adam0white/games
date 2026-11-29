@@ -542,6 +542,11 @@ $("gear").onclick = () => {
 };
 $("play").onclick = () => start("rival");
 $("practice").onclick = () => start("practice");
+// Duels embeds this page as practice while a player waits in the ranked queue.
+if (new URLSearchParams(location.search).has("queued")) {
+  document.documentElement.classList.add("queued");
+  haulReady.then(() => { if (!state) start("practice"); });
+}
 // A thumb can generate many input events per frame. Keep its latest whole-ant
 // target, send at most four times a second, and include the final released value.
 const slider = $("allocation");
@@ -1018,9 +1023,10 @@ function draw(now) {
   displayX += (target - displayX) * (reducedMotion.matches || !state ? 1 : smoothing);
   // Keep the entire race on the cloth. Reserve room beyond each nest for a
   // cracker arriving at its lip, including the ants attached to its far rim.
-  const cw = Math.min(174, w * .26, h * .6), ch = cw * .66;
+  // The view scales with the window: a larger window shows a larger cracker and longer rope.
+  const cw = Math.min(214, w * .27, h * .62), ch = cw * .66;
   const size = Math.max(9.5, cw * .072);
-  const scale = Math.max(1, Math.min(420, (w - cw) / 2 - 2 * size - 5));
+  const scale = Math.max(1, Math.min(560, (w - cw) / 2 - 2 * size - 5));
   const flip = seat === 1 ? -1 : 1;
   const focus = s.result ? (s.result.winner ?? s.cracker.owner ?? seat) * 2 - 1 : 0;
   const X = x => w / 2 + (x - focus) * scale * flip;

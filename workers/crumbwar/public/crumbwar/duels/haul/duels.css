@@ -39,3 +39,6 @@
 .lobby-brand { font-weight: 850; letter-spacing: .16em; }
 .lobby-brand b { color: var(--green); }
 .duel-game #back { display: none; }
+#queue-game { margin-top: 12px; }
+#queue-game p { font-size: 13px; margin: 0 0 6px; }
+#queue-game iframe { display: block; width: 100%; height: min(78vh, 720px); border: 1px solid var(--line); border-radius: 10px; background: #293227; }
