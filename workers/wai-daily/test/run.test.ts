@@ -1,6 +1,6 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { LEDGER_KEY, type Ledger } from '../src/ledger.ts';
-import { CEILINGS, dayPrefix, RUN_DEADLINE_MS, type RunDeps, runScheduled } from '../src/run.ts';
+import { BROWSER_FAILURE, CEILINGS, dayPrefix, RUN_DEADLINE_MS, type RunDeps, runScheduled } from '../src/run.ts';
 import { ai, bucket, op, page, stopOp } from './fakes.ts';
 
 const protocol = 'PROTOCOL';
@@ -217,4 +217,59 @@ it('halts the day as a budget stop when the ledger cannot be written', async () 
   const outcome = await runScheduled(d.value);
   expect(outcome).toMatchObject({ status: 'ran', halted: true, sessions: [{ status: 'incomplete' }] });
   expect(d.fake.calls).toHaveLength(0);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+it('logs a fixed error with the game and status when a browser cannot be opened, and nothing else', async () => {
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const b = bucket();
+  const d = deps(b, [stopOp('Control report.')]);
+  const open = d.value.openPage;
+  let calls = 0;
+  d.value.openPage = async () => {
+    if (calls++ === 0) throw new Error('SENTINEL session 0f9e page text');
+    return open();
+  };
+  const outcome = await runScheduled(d.value);
+  if (outcome.status !== 'ran') throw new Error('unreachable');
+  expect(outcome.sessions.map((s) => s.status)).toEqual(['incomplete', 'model-report']);
+  expect(errors).toHaveBeenCalledTimes(1);
+  const [error, detail] = errors.mock.calls[0] ?? [];
+  expect(error).toBeInstanceOf(Error);
+  expect((error as Error).message).toBe(BROWSER_FAILURE);
+  expect(detail).toEqual({ game: outcome.sessions[0]?.game, status: 'incomplete', browser: 'unavailable' });
+  expect(JSON.stringify(errors.mock.calls)).not.toContain('SENTINEL');
+});
+
+it('logs the error when the browser disconnected before the session ended, even after a report', async () => {
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const b = bucket();
+  const d = deps(b, [...play, stopOp('Control report.')]);
+  const open = d.value.openPage;
+  let calls = 0;
+  d.value.openPage = async () => ({ ...(await open()), connected: () => calls++ !== 0 });
+  const outcome = await runScheduled(d.value);
+  if (outcome.status !== 'ran') throw new Error('unreachable');
+  expect(outcome.sessions.map((s) => s.status)).toEqual(['model-report', 'model-report']);
+  expect(errors.mock.calls).toEqual([
+    [
+      new Error(BROWSER_FAILURE),
+      { game: outcome.sessions[0]?.game, status: 'model-report', browser: 'disconnected' },
+    ],
+  ]);
+});
+
+it('logs no error for a connected browser, whether the session reported or not', async () => {
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const b = bucket();
+  const d = deps(b, [stopOp(''), stopOp('Control report.')]);
+  const open = d.value.openPage;
+  d.value.openPage = async () => ({ ...(await open()), connected: () => true });
+  const outcome = await runScheduled(d.value);
+  if (outcome.status !== 'ran') throw new Error('unreachable');
+  expect(outcome.sessions.map((s) => s.status)).toEqual(['incomplete', 'model-report']);
+  expect(errors).not.toHaveBeenCalled();
 });

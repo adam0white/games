@@ -76,3 +76,5 @@ Cloudflare Issues reports a request for a known probe path (`/.env`, `/.git/conf
 ## Ignored on purpose
 
 Dated lines: the issue, the Worker, and why it is working as designed.
+
+- 2026-11-29: `b3070fe1-e1d1-4d10-b408-f72e2712b63c`, `games-wai-daily`, "Websocket error: SessionID: <id> [object ErrorEvent]". `@cloudflare/playwright` 1.4.0 logs it at every normal `browser.close()` ([cloudflare/playwright#230](https://github.com/cloudflare/playwright/issues/230), open). Workers Logs show it once per session on every run from 2026-11-24 to 11-28, including the 2026-11-25 to 11-28 sessions that all ended with a model report; on 2026-11-28 it came 179 and 147 ms after each session's recorded end. A browser that fails to open or disconnects before its session ends now logs `wai-daily: a session lost its browser`, a separate issue (games#235).

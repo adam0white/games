@@ -89,7 +89,7 @@ let frame = 0, soundAt = -Infinity, buzzAt = -Infinity, shade = null, toastTimer
 const show = screens(['paused', 'choose', 'shelf'], next => { el('cabinet').inert = ['paused', 'choose', 'shelf'].includes(next); });
 let song = null;
 const audio = sound({ on: () => soundOn, setup: ac => {
-  try { song = music(ac, { preset: 'flute' }); song.volume(0.28); song.start(s?.seed ?? 1); } catch { song = null; }
+  try { song = music(ac, { preset: 'flute' }); song.volume(0.7); song.start(s?.seed ?? 1); } catch { song = null; }
 } });
 const { fx, bump, log: fxLog } = feedback({ canSound: () => soundOn });
 const buzz = pattern => { try { if (soundOn && navigator.vibrate) navigator.vibrate(pattern); } catch {} };

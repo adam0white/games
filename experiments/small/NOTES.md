@@ -122,3 +122,7 @@ label were made more natural. The experiments phone check waits for the trial ca
 Left open: the daily pick and three change on the day this ships (a longer list reseeds them), so a player who
 started that night sees a different three. Fix-It Stall's "friend by link" is a race against a friend's recorded
 run, not live play.
+
+## 2026-11-29: the ♪ switch plays music
+
+The owner's words: "seeing the music button on the small games page made me think there's something there I can't hear." Until now the home had no music: ♪ switched only the short notes. It was on by default, so a first tap muted the page. Now the first touch anywhere starts a quiet bell bed (kit `sound({ music })`, `bell` at 60 a minute, volume 0.45, about 6 dB under Lantern's score above 300 Hz). The switch says what it does: "♪ Music: on" / "♪ Music: off" ("♪ Müzik: açık" / "♪ Müzik: kapalı"). It uses the same key as before (`hub:small:sound`) and still covers the notes and the buzz. Check: `phone.mjs small` runs 'small music'. Not yet heard by a person on a phone.

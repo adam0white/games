@@ -16,6 +16,7 @@ Each day at 16:00 America/Chicago it plays one rotating game and the A Dark Room
 | Budget         | `ai-budget/cron-ledger-v1.json` in the private `hf-lab` bucket. It continues the archived Mac ledger from $1.68 of the $4 envelope. A missing or unreadable ledger refuses inference. Never delete it to recover capacity.                                                          |
 | Daily ceilings | 8,000 neurons on this ledger, because the Worker cannot read account analytics. The shared 12,000-neuron counter (`ai-budget/daily-v1/<date>.json`) still bounds this ledger and the translator together.                         |
 | Receipts       | `private/wai-daily/<UTC-date>/`: `plan.json`, `<n>-<game>/{report.json,turns/*.json,wall-clock.jsonl}`, `inference.jsonl` (rewritten after every request), `live-text.jsonl`, `skipped.jsonl`, `summary.json`. Reports are not submitted as feedback.             |
+| Errors         | A session whose browser could not be opened, or had disconnected when the session ended, logs `console.error` with the fixed message `wai-daily: a session lost its browser`, the game, the session status and which of the two happened. No page text and no browser session id. The library's own `Websocket error: SessionID: ...` line fires at every normal `browser.close()` ([cloudflare/playwright#230](https://github.com/cloudflare/playwright/issues/230)) and its Cloudflare issue is ignored; see `workers/OBSERVABILITY.md`. |
 
 Bindings: `AI` (Workers AI), `BROWSER` (Browser Rendering), `LAB` (R2 bucket `hf-lab`).
 

@@ -26,7 +26,11 @@ export default {
           colorScheme: 'light',
           deviceScaleFactor: 1,
         });
-        return { page: page as unknown as Page, close: () => browser.close() };
+        return {
+          page: page as unknown as Page,
+          close: () => browser.close(),
+          connected: () => browser.isConnected(),
+        };
       },
     });
     console.log(JSON.stringify({ wai_daily: outcome }));

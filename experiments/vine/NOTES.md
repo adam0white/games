@@ -282,3 +282,7 @@ Two stars to open the next bed is a rule decided here, not a setting. The casual
 - No person has played these rules. Every number above is a scripted player. The casual gardener is a model (0.55 s between inputs, 1 in 8 off target), not a measured person.
 - Sound was triggered and logged, not heard.
 - Phone hardware: checked in Playwright's Chromium and WebKit with touch emulation, not on a device.
+
+## 2026-11-29: music louder
+
+The owner heard no music in the small games. Measured offline (kit/music.js alone, calm mid-run mood, RMS above 300 Hz, where a phone speaker plays): Lantern's score at its volume 0.8 is -37.2 dB; this game's was -45.7 dB at volume 0.3. Volume is now 0.8, which puts it at about -37.3 dB, within 2 dB of Lantern's. The worst-case peak stays under 0.3. The effects are now relatively quieter against the bed than the earlier rule ("bed under a quarter of the quietest effect") allowed. Nobody has listened yet: check that the cues still cut through.

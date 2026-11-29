@@ -1,0 +1,59 @@
+name: CodeQL
+
+# Code scanning for games. Deliberately not run on pull requests, so PR CI stays fast: it runs after a push to main
+# (code changes only) and weekly, and it is not a required check. Findings land in Security > Code scanning.
+# Advanced setup on purpose: do not also enable CodeQL "default setup" in the repository settings, because GitHub
+# rejects uploads from this workflow while default setup is on. Mirrors human-framework's codeql.yml.
+# Python (games/neighbours, a large research fork) is scanned only on the weekly run.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**/*.md", "docs/**", "archive/**", ".beads/**", "**/*.png", "**/*.jpg", "**/*.webp", "**/*.ogg", "**/*.mp3"]
+  schedule:
+    - cron: "41 7 * * 1" # Mondays 07:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# main is pushed often by several threads; cancelling would stop most scans before they finish. Without cancel,
+# at most one run is active and one waits (GitHub replaces an older waiting run with the newest).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  analyze:
+    name: analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, actions, python]
+    env:
+      # matrix is not available in a job-level `if`, so the push-time Python skip is per step.
+      RUN: ${{ matrix.language != 'python' || github.event_name != 'push' }}
+    steps:
+      - if: env.RUN == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: env.RUN == 'true'
+        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          config: |
+            paths-ignore:
+              - archive
+              - '**/dist'
+              - '**/node_modules'
+              - '**/*.min.js'
+      - if: env.RUN == 'true'
+        uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          category: /language:${{ matrix.language }}
