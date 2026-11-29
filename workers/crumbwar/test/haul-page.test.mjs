@@ -374,7 +374,7 @@ test("real recorder records the visible notice, player and rival events, result 
   assert.ok(gameEvents.some((e) => e.type === "grip" && e.data.seat === 0));
   assert.ok(gameEvents.some((e) => e.type === "bank" && e.data.seat === 1));
   assert.ok(gameEvents.some((e) => e.type === "horn" && e.data.winner === 1));
-  await new Promise(resolve => setTimeout(resolve, 1000));
+  await new Promise(resolve => setTimeout(resolve, 1600));
   p.click("rematch");
   assert.ok(ws.sent.some((s) => s === '[1,"again"]'));
   const next = createHaul(2, { round: 2 });
@@ -419,7 +419,7 @@ test("Practice keeps its mode through a rematch and returns to the unified lobby
   assert.equal(el("change-rival").hidden, false);
   p.click("change-rival");
   assert.equal(el("welcome").hidden, true, "the horn guard covers mode changes too");
-  await new Promise(resolve => setTimeout(resolve, 1000));
+  await new Promise(resolve => setTimeout(resolve, 1600));
   p.click("rematch");
   assert.deepEqual(ws.sent, ['[1,"again"]']);
   const next = createHaul(2, { round: 2 });
@@ -434,7 +434,7 @@ test("Practice keeps its mode through a rematch and returns to the unified lobby
     assert.equal(part.rivalMode, "practice");
     assert.equal(part.ratingEligible, false);
   }
-  await new Promise(resolve => setTimeout(resolve, 1000));
+  await new Promise(resolve => setTimeout(resolve, 1600));
   p.click("change-rival");
   assert.equal(ws.readyState, 3);
   assert.deepEqual(p.visits, ["https://play.example/haul/?lang=tr"]);
@@ -959,7 +959,7 @@ test("cloth defaults off, locks with the vote, and reports preference and the ac
   horn(ws, s);
   p.click("cloth-vote");
   assert.equal(localStorage.getItem("haul:set:cloth"), null, "the 800ms result guard covers settings");
-  await new Promise(resolve => setTimeout(resolve, 1000));
+  await new Promise(resolve => setTimeout(resolve, 1600));
   p.click("cloth-vote");
   assert.equal(localStorage.getItem("haul:set:cloth"), "on");
   p.click("rematch");
@@ -988,7 +988,7 @@ for (const off of [true, false]) test(`a result with ${off ? "recording off" : "
   p.click("play");
   const ws = p.sockets[0], s = enter(p, ws);
   horn(ws, s);
-  await new Promise(resolve => setTimeout(resolve, 1000));
+  await new Promise(resolve => setTimeout(resolve, 1600));
   p.click("cloth-vote");
   p.click("rematch");
   assert.deepEqual(ws.sent, ['[1,"again",1]']);
@@ -1001,7 +1001,7 @@ test("Rematch sends the cloth choice displayed for this result after another tab
   p.click("play");
   const ws = p.sockets[0], s = enter(p, ws);
   horn(ws, s);
-  await new Promise(resolve => setTimeout(resolve, 1000));
+  await new Promise(resolve => setTimeout(resolve, 1600));
   const vote = p.doc.getElementById("cloth-vote");
   assert.equal(vote.getAttribute("aria-pressed"), "false");
   localStorage.setItem("haul:set:cloth", "on");
@@ -1018,7 +1018,7 @@ for (const lost of [false, true]) test(
   const ws = p.sockets[0], s = enter(p, ws);
   horn(ws, s);
   await flush(p.received, 1);
-  await new Promise(resolve => setTimeout(resolve, 1000));
+  await new Promise(resolve => setTimeout(resolve, 1600));
   const button = p.doc.getElementById("cloth-vote");
   button.closest = () => button;
   const click = new Event("click");
@@ -1105,7 +1105,7 @@ for (const [lang, again] of [["en", "Practice again"], ["tr", "Tekrar alıştır
     const [run] = await flush(p.received, 1);
     assert.equal(run.data.start.cloth, "on");
     assert.equal(localStorage.getItem("haul:set:cloth"), "on");
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    await new Promise(resolve => setTimeout(resolve, 1600));
     p.click("change-rival");
     p.click("cloth-vote");
     p.click("rematch");
