@@ -7,6 +7,7 @@ import { cost, share } from '../kit/econ.js';
 export const DT = 1 / 30;
 export const SWEEP = 5; // seconds the rain takes to cross a field whose level names no sweep
 export const GRACE = 2; // seconds after the rain has crossed the field before the cart leaves: the last dash, in the rain
+export const IDLE = 5; // seconds the farmer may stand still before hired neighbours stop working
 export const MUD = 0.72, SPOIL = 0.3; // in the rain: walking speed times MUD; each sheaf on the back loses SPOIL grain a second
 export const GOLD = 3, GOLD_CUT = 0.45; // golden wheat: grain in a sheaf, and how fast it cuts against plain wheat
 export const SOGGY = 0.5; // a shower halves the grain of a sheaf left lying
@@ -75,7 +76,7 @@ export const DIRS = ['n', 'w', 'e']; // where the rain comes from: the far side 
 const FIRST = [
   { shape: 'rect', dir: 'n', cart: 0.5, learn: 'cut' },
   { shape: 'oval', dir: 'n', cart: 0.3, learn: 'crows' },
-  { shape: 'rect', dir: 'w', cart: 0.85, learn: 'strong' },
+  { shape: 'rect', dir: 'w', cart: 0.5, learn: 'strong' },
   { shape: 'oval', dir: 'n', cart: 0.2, learn: 'stone' },
   { shape: 'rect', dir: 'e', cart: 0.75, learn: 'child' },
   { shape: 'L', dir: 'n', cart: 0.3, learn: 'wind' },
@@ -163,7 +164,8 @@ export function create({ level = 0, seed = 1, L = null, tools = null } = {}) {
   // the hare's nest: a plus of five standing cells away from the cart
   let nest = [];
   if (L.nest) {
-    const ok = i => { const x = i % cols, y = Math.floor(i / cols); return x > 0 && x < cols - 1 && y > 0 && y < rows - 1 && far(i) && [i, i - 1, i + 1, i - cols, i + cols].every(j => st[j] === STAND); };
+    const nd = L.dir ?? 'w', dry = i => { const x = i % cols, y = Math.floor(i / cols); return (nd === 'n' ? y / rows : nd === 'e' ? (cols - 1 - x) / cols : x / cols) >= 0.45; };
+    const ok = i => { const x = i % cols, y = Math.floor(i / cols); return x > 0 && x < cols - 1 && y > 0 && y < rows - 1 && far(i) && dry(i) && [i, i - 1, i + 1, i - cols, i + cols].every(j => st[j] === STAND); };
     const can = cells.filter(ok); const c = can[Math.floor(r() * can.length)];
     if (c !== undefined) nest = [c, c - 1, c + 1, c - cols, c + cols];
   }
@@ -194,10 +196,10 @@ export function create({ level = 0, seed = 1, L = null, tools = null } = {}) {
   return {
     L, level, seed, r, t: 0, cols, rows, st, grain, prog, flat, gold, soggy, nest, nestAlive: nest.length > 0, stones, found: [],
     total: cells.length, value, cart, mod, dir, lines, sweep: L.sweep ?? SWEEP,
-    me: { x: cart.x, y: cart.y - 0.3, carry: 0, carryN: 0, blunt: false, whet: 0, face: 0, moving: false, cutting: 0, wet: false },
+    me: { x: cart.x, y: cart.y - 0.3, carry: 0, carryN: 0, blunt: false, whet: 0, face: 0, moving: false, cutting: 0, wet: false, still: 0 },
     helpers, crows: [], nextCrow: L.crows ? 4 + L.crows * 0.5 : Infinity, winds: (L.wind ?? []).slice(), front: -1,
     showers: (L.showers ?? []).slice(), shower: null, warned: 0,
-    over: false, why: null, result: null, ev: [], stats: { cut: 0, eaten: 0, trampled: 0, soaked: 0, scared: 0, hires: 0, spoiled: 0, soggy: 0, loads: 0, firstLoad: null },
+    lazy: false, over: false, why: null, result: null, ev: [], stats: { cut: 0, eaten: 0, trampled: 0, soaked: 0, scared: 0, hires: 0, spoiled: 0, soggy: 0, loads: 0, firstLoad: null },
   };
 }
 
@@ -217,7 +219,11 @@ export const lineOf = (s, x, y) => s.dir === 'n' ? y : s.dir === 'e' ? s.cols - 
 export const lineAt = (s, i) => Math.floor(lineOf(s, s.dir === 'e' ? (i % s.cols) + 1 - 1e-9 : i % s.cols, Math.floor(i / s.cols)));
 export const soakAt = (s, i) => MUT === 'no-storm' ? Infinity : s.L.time + Math.floor(lineOf(s, s.dir === 'e' ? (i % s.cols) + 1 - 1e-9 : i % s.cols, Math.floor(i / s.cols))) / s.lines * s.sweep;
 // Is a point in the rain now? After the front has crossed the field it rains everywhere, the lane included.
-export const inRain = (s, x, y) => s.t >= s.L.time && (s.t >= s.L.time + s.sweep || lineOf(s, x, y) < frontAt(s));
+// The edge of the rain, in lines from the storm's side. It enters a line as that line's time comes and the line is lost
+// when the edge has crossed it, so what the player sees coming is what takes the wheat.
+export const edgeAt = (s, t = s.t) => Math.max(0, Math.min(s.lines, (t - s.L.time) / s.sweep * s.lines + 1));
+// Is a point on soaked ground now? The lines the rain has taken; after the last one, everywhere, the lane included.
+export const inRain = (s, x, y) => s.t >= s.L.time && (s.t >= s.L.time + s.sweep || lineOf(s, x, y) < Math.min(s.lines, Math.ceil(frontAt(s) - 1e-9)));
 
 function emit(s, type, data = {}) { if (s.ev.length < 400) s.ev.push({ type, t: s.t, ...data }); }
 
@@ -295,9 +301,8 @@ export function hire(s, id) {
 }
 export function wages(s) {
   let pay = 0; const each = {};
-  // A share of the morning for the time worked. A field finished early is a whole morning's work: full pay for whoever
-  // stayed to the end. "Stop here" sends everyone home at that moment, pro rata.
-  const whole = s.over && s.why !== 'stopped' ? Math.min(morning(s), s.t) : morning(s);
+  // A share of the working morning for the time worked, the same however the morning ends.
+  const whole = morning(s);
   for (const id of HELPERS) { const h = s.helpers[id]; const w = Math.ceil(HELP[id].price * Math.min(1, h.worked / whole) - 1e-9); each[id] = w; pay += w; }
   return { pay: MUT === 'free-help' ? 0 : pay, each };
 }
@@ -336,7 +341,13 @@ export function step(s, inp = null) {
     s.cart.vx = want; s.cart.x = Math.max(0.6, Math.min(s.cols - 0.6, s.cart.x + want * DT));
   }
   // The neighbours
-  for (const id of HELPERS) { const h = s.helpers[id]; if (h.hired) { h.worked += DT; ACT[id](s, h); } }
+  // Neighbours work beside the farmer, not for an idle one: when the farmer has stood still for IDLE seconds they stop
+  // (and are still paid) until the farmer moves again.
+  me.still = me.moving || me.cutting || me.whet > 0 ? 0 : me.still + DT;
+  const lazy = me.still >= IDLE;
+  if (lazy && !s.lazy && HELPERS.some(id => s.helpers[id].hired)) emit(s, 'lazy');
+  s.lazy = lazy;
+  for (const id of HELPERS) { const h = s.helpers[id]; if (h.hired) { h.worked += DT; if (!lazy) ACT[id](s, h); else h.cutting = 0; } }
   // Crows
   crows(s);
   // Wind
@@ -361,6 +372,7 @@ export function step(s, inp = null) {
       const line = s.front++;
       for (let k = 0; k < (s.dir === 'n' ? s.cols : s.rows); k++) {
         const i = s.dir === 'n' ? line * s.cols + k : k * s.cols + (s.dir === 'e' ? s.cols - 1 - line : line);
+        if (MUT !== 'no-storm' && s.nestAlive && s.nest.includes(i)) { s.nestAlive = false; emit(s, 'hare', { x: cx(s, i), y: cy(s, i), rain: true }); }
         if (MUT !== 'no-storm' && (s.st[i] === STAND || s.st[i] === LYING)) { s.st[i] = GONE; s.stats.soaked += s.grain[i]; s.grain[i] = 0; }
       }
       emit(s, 'soak', { line, dir: s.dir, col: s.dir === 'n' ? -1 : s.dir === 'e' ? s.cols - 1 - line : line, row: s.dir === 'n' ? line : -1 });

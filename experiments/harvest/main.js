@@ -20,13 +20,15 @@ const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// ---------- the save: one JSON blob; fields only ever grow. stars and best hold days 1 to 12 (the old twelve fields);
-// later days are in `more`, the barn in `bank`, what each day has already paid in `paid`, the tools in `tools`.
-const KEY = 'harvest-save';
+// ---------- the save. `harvest-save` keeps the format it always had (v, sound, stars and best for days 1 to 12, runs,
+// daily, board). Everything newer lives beside it in `harvest-barn`: later days in `more`, the barn in `bank`, what each
+// day has already paid in `paid`, the tools in `tools`, the resting ox in `stable`.
+const KEY = 'harvest-save', BARN = 'harvest-barn';
 const hadSave = readJson(KEY, null) !== null;
-const save = { v: 1, sound: true, stars: Array(LEVELS.length).fill(0), best: Array(LEVELS.length).fill(0), runs: 0, daily: {}, board: [], more: { stars: {}, best: {} }, bank: 0, paid: {}, tools: {} };
+const save = { v: 1, sound: true, stars: Array(LEVELS.length).fill(0), best: Array(LEVELS.length).fill(0), runs: 0, daily: {}, board: [], more: { stars: {}, best: {} }, bank: 0, paid: {}, tools: {}, stable: false };
 {
   const old = readJson(KEY, null);
+  const barn = (b => b && typeof b === 'object' ? b : null)(readJson(BARN, null));
   const num = v => Number.isFinite(v) && v >= 0;
   if (old && typeof old === 'object') {
     if (typeof old.sound === 'boolean') save.sound = old.sound;
@@ -34,16 +36,22 @@ const save = { v: 1, sound: true, stars: Array(LEVELS.length).fill(0), best: Arr
     for (const k of ['stars', 'best']) if (Array.isArray(old[k])) old[k].forEach((v, i) => { if (i < LEVELS.length && num(v)) save[k][i] = v; });
     if (old.daily && typeof old.daily === 'object' && !Array.isArray(old.daily)) save.daily = Object.fromEntries(Object.entries(old.daily).filter(([d, v]) => /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(v)).sort().slice(-30));
     if (Array.isArray(old.board)) save.board = old.board.filter(e => e && /^\d{4}-\d{2}-\d{2}$/.test(e.d) && Number.isFinite(e.k)).slice(0, 10);
-    for (const k of ['stars', 'best']) if (old.more?.[k] && typeof old.more[k] === 'object') for (const [d, v] of Object.entries(old.more[k])) if (/^\d{1,4}$/.test(d) && Number(d) > LEVELS.length && num(v)) save.more[k][d] = k === 'stars' ? Math.min(3, Math.floor(v)) : v;
-    if (old.tools && typeof old.tools === 'object') for (const id of TOOL_IDS) if (num(old.tools[id])) save.tools[id] = Math.min(TOOLS[id].max, Math.floor(old.tools[id]));
-    if (old.paid && typeof old.paid === 'object' && !Array.isArray(old.paid)) for (const [d, v] of Object.entries(old.paid)) if (/^(\d{1,4}|d\d{4}-\d{2}-\d{2})$/.test(d) && num(v)) save.paid[d] = v;
-    if (num(old.bank)) save.bank = Math.floor(old.bank);
-    else { // a save from before the market: the barn holds what the starred fields kept, and those days have paid it
-      save.stars.forEach((n, i) => { if (n > 0 && save.best[i] > 0) { save.bank += Math.floor(save.best[i]); save.paid[i + 1] = save.best[i]; } });
-    }
+  }
+  if (barn) {
+    for (const k of ['stars', 'best']) if (barn.more?.[k] && typeof barn.more[k] === 'object') for (const [d, v] of Object.entries(barn.more[k])) if (/^\d{1,4}$/.test(d) && Number(d) > LEVELS.length && num(v)) save.more[k][d] = k === 'stars' ? Math.min(3, Math.floor(v)) : v;
+    if (barn.tools && typeof barn.tools === 'object') for (const id of TOOL_IDS) if (num(barn.tools[id])) save.tools[id] = Math.min(TOOLS[id].max, Math.floor(barn.tools[id]));
+    if (barn.paid && typeof barn.paid === 'object' && !Array.isArray(barn.paid)) for (const [d, v] of Object.entries(barn.paid)) if (/^(\d{1,4}|d\d{4}-\d{2}-\d{2})$/.test(d) && num(v)) save.paid[d] = v;
+    if (barn.stable === true) save.stable = true;
+  }
+  if (barn && num(barn.bank)) save.bank = Math.floor(barn.bank);
+  else { // a save from before the market: the barn holds what the starred fields kept, and those days have paid it
+    save.stars.forEach((n, i) => { if (n > 0 && save.best[i] > 0) { save.bank += Math.floor(save.best[i]); save.paid[i + 1] = save.best[i]; } });
   }
 }
-const store = () => writeJson(KEY, save);
+const store = () => {
+  const { more, bank, paid, tools, stable, ...old } = save;
+  writeJson(KEY, old); writeJson(BARN, { v: 1, more, bank, paid, tools, stable });
+};
 const starsOf = d => d <= LEVELS.length ? save.stars[d - 1] : save.more.stars[d] ?? 0;
 const bestOf = d => d <= LEVELS.length ? save.best[d - 1] : save.more.best[d] ?? 0;
 const unlocked = () => { let d = 1; while (d < 9999 && starsOf(d) > 0) d++; return d; }; // the first day without a star
@@ -153,9 +161,10 @@ let dashed = false;
 let finger = null, keys = new Set(), parts = [], floats = [], shake = 0, flash = 0, banner = null, cartBounce = 0, endAt = 0, hireGuard = {}, lastTouched = 0, swing = 0, bob = 0, hares = [], gusts = [], ending = null, ripple = [], soakedWheat = [];
 let ears = null; // per cell: ear offsets, so the field looks hand-made but stays the same
 const seedQ = query.has('seed') ? Number(query.get('seed')) >>> 0 : null;
-const levelQ = query.has('level') ? Math.max(1, Math.min(999, Number(query.get('level')) || 1)) - 1 : null;
+const levelQ = query.has('level') ? Math.max(1, Math.min(999, Math.floor(Number(query.get('level')) || 1))) - 1 : null;
 const timeQ = Number(query.get('time')) > 0 ? Number(query.get('time')) : null; // a shorter morning, for checks
 let runN = 0;
+const hooked = timeQ !== null || query.has('date');
 
 let optionsFrom = 'menu', marketFrom = 'menu';
 const show = screens(['menu', 'levels', 'market', 'options', 'paused', 'end'], name => {
@@ -171,6 +180,7 @@ const show = screens(['menu', 'levels', 'market', 'options', 'paused', 'end'], n
 function musicLabels() { for (const id of ['music1', 'music2']) { $(id).textContent = t(musicOn ? 'musicOn' : 'musicOff'); $(id).setAttribute('aria-pressed', String(musicOn)); } }
 musicLabels();
 const price = id => sim.price(id, save.tools[id] ?? 0);
+const toolsNow = () => save.stable ? { ...save.tools, ox: 0 } : save.tools; // the ox can be left in the stable for a morning
 const canBuy = () => TOOL_IDS.some(id => price(id) <= save.bank);
 
 function menu() {
@@ -206,8 +216,10 @@ function market() {
     mid.innerHTML = `<b></b><small></small><span class="pips">${'●'.repeat(own)}${'○'.repeat(max - own)}</span>`;
     mid.querySelector('b').textContent = t('t_' + id); mid.querySelector('small').textContent = t('w_' + id);
     const b = document.createElement('button');
-    b.textContent = own >= max ? t('owned') : t('buy', { n: p }); b.disabled = own >= max; b.classList.toggle('can', own < max && p <= save.bank);
+    const swap = id === 'ox' && own >= max; // an owned ox works or rests: one tap
+    b.textContent = swap ? t(save.stable ? 'oxOff' : 'oxOn') : own >= max ? t('owned') : t('buy', { n: p }); b.disabled = own >= max && !swap; b.classList.toggle('can', own < max && p <= save.bank);
     b.addEventListener('click', () => {
+      if (swap) { save.stable = !save.stable; store(); rec.event('ox', { stable: save.stable }); fx('ox', SFX.tap); market(); return; }
       if (price(id) > save.bank) { fx('buy-no', SFX.no, () => bump($('bankLine'))); return; }
       save.bank -= price(id); save.tools[id] = (save.tools[id] ?? 0) + 1; store();
       rec.event('buy', { id, level: save.tools[id], bank: save.bank });
@@ -245,11 +257,11 @@ function begin(lv, isDaily) {
   let L = daily ? sim.dailyLevel(dateSeed(today), { pace }) : pace === 1 && LEVELS[lv] ? { ...LEVELS[lv] } : sim.dayLevel(lv + 1, { pace });
   if (timeQ) L = { ...L, time: timeQ, sweep: 5 };
   const seed = daily ? dateSeed(today) : seedQ ?? ((lv + 1) * 7919 + runN * 104729) >>> 0;
-  s = sim.create({ level: lv, seed, L, tools: save.tools }); prev = null;
+  s = sim.create({ level: lv, seed, L, tools: toolsNow() }); prev = null;
   prepare(); fit();
   playing = true; paused = false; acc = 0; last = performance.now(); finger = null; keys.clear(); endAt = 0; ending = null; hireGuard = {}; gain = 0; thunderAt = 0; dashed = false;
   banner = { t: 0, long: 3.2, mid: true, title: daily ? t('daily') : t('day', { n: lv + 1 }), word: `${t('b_' + L.learn)} · ${t('from_' + s.dir)}` };
-  rec.start({ ...set.snapshot(), level: daily ? 0 : lv + 1, daily: daily ? today : null, seed, cols: s.cols, rows: s.rows, dir: s.dir, tools: TOOL_IDS.map(id => save.tools[id] ?? 0).join('') });
+  rec.start({ ...set.snapshot(), level: daily ? 0 : lv + 1, daily: daily ? today : null, seed, cols: s.cols, rows: s.rows, dir: s.dir, tools: TOOL_IDS.map(id => toolsNow()[id] ?? 0).join('') });
   show('play');
   draw(1);
   fx('begin', SFX.tap);
@@ -269,10 +281,10 @@ function finish() {
   }
   // The barn: a morning with a star pays what it adds to that day's best paid. Replaying a day never pays twice.
   gain = 0;
-  if (r.passed) {
+  if (r.passed && !hooked) { // a morning bent by a check's ?time= or ?date= pays nothing
     const k = dayKey(); gain = Math.max(0, r.kept - (save.paid[k] ?? 0));
     if (gain) { save.paid[k] = r.kept; save.bank += gain; }
-    const days = Object.keys(save.paid).filter(x => x[0] === 'd').sort(); for (const x of days.slice(0, -30)) delete save.paid[x];
+    const days = Object.keys(save.paid).filter(x => x[0] === 'd').sort(); for (const x of days.slice(0, -60)) delete save.paid[x];
   }
   save.runs++; store();
   // The outcome is 'won' for a morning with a star (the word the small games' home counts), else how it ended.
@@ -323,6 +335,7 @@ $('resume').addEventListener('click', resume);
 $('stopHere').addEventListener('click', () => { paused = false; snd.release(); sim.stop(s); drain(); show('play'); });
 $('quit').addEventListener('click', () => {
   paused = false; snd.release();
+  if (playing && s?.over) { ending = null; finish(); show('menu'); return; } // the morning has ended: save it before leaving
   if (playing && s) rec.end('left', { level: daily ? 0 : level + 1, daily: daily ? today : null, cart: Math.floor(s.cart.grain), seconds: Math.round(s.t), hired: HELPERS.filter(id => s.helpers[id].ever) });
   playing = false; show('menu');
 });
@@ -333,8 +346,8 @@ $('levelsBack').addEventListener('click', () => show('menu'));
 $('barn1').addEventListener('click', () => { snd.unlock(); fx('market', SFX.tap); marketFrom = 'menu'; show('market'); });
 $('barn2').addEventListener('click', () => { snd.unlock(); fx('market', SFX.tap); marketFrom = 'end'; show('market'); });
 $('marketBack').addEventListener('click', () => { show(marketFrom); if (marketFrom === 'end') endText(); });
-$('options1').addEventListener('click', () => { snd.unlock(); fx('options', SFX.tap); optionsFrom = 'menu'; show('options'); });
-$('options2').addEventListener('click', () => { fx('options', SFX.tap); optionsFrom = 'paused'; show('options'); });
+$('options1').addEventListener('click', () => { snd.unlock(); fx('options', SFX.tap); optionsFrom = 'menu'; $('paceNote').hidden = true; show('options'); });
+$('options2').addEventListener('click', () => { fx('options', SFX.tap); optionsFrom = 'paused'; $('paceNote').hidden = false; show('options'); });
 $('optionsBack').addEventListener('click', () => show(optionsFrom));
 $('next').addEventListener('click', () => { snd.unlock(); begin(level + 1, false); });
 $('again').addEventListener('click', () => { snd.unlock(); begin(level, daily); });
@@ -458,6 +471,7 @@ function drain() {
       case 'hare': SFX.hare(); hares.push({ x: e.x, y: e.y, t: 0, dir: e.x < s.cols / 2 ? -1 : 1 }); floats.push({ x: X, y: Y - c * 0.6, text: t('ohNo'), t: 0, col: '#ffb3a3' }); break;
       case 'hire': SFX.hire(); popSlot(e.id, '#7fd36a'); break;
       case 'refuse': SFX.refuse(); popSlot(e.id, '#d0523f'); shakeSlot(e.id); break;
+      case 'lazy': banner = { t: 0, long: 2.6, title: t('lazy'), word: t('lazyWord') }; fx('lazy', SFX.refuse); break;
       case 'home': SFX.home(); popSlot(e.id, '#fff4dc'); break;
       case 'storm': banner = { t: 0, title: t('rain'), word: t('rainWord') }; fx('storm', SFX.storm, () => { flash = 1; shake = Math.max(shake, 12); }); buzz(80); break;
       case 'soak':
@@ -543,7 +557,7 @@ function drawPart(p) {
 function drawField(alpha) {
   const L = s.L, cols = s.cols, rows = s.rows, t = clock;
   const storm = Math.max(0, 1 - (L.time - s.t) / 12);
-  const F = sim.frontAt(s), rect = f => s.dir === 'n' ? [sx(0), sy(0), cols * c, f * c] : s.dir === 'e' ? [sx(cols - f), sy(0), f * c, rows * c] : [sx(0), sy(0), f * c, rows * c];
+  const F = sim.edgeAt(s), rect = f => s.dir === 'n' ? [sx(0), sy(0), cols * c, f * c] : s.dir === 'e' ? [sx(cols - f), sy(0), f * c, rows * c] : [sx(0), sy(0), f * c, rows * c];
   // soil and cut ground
   g.fillStyle = '#00000022'; rrect(g, sx(0) - 4, sy(0) + 5, cols * c + 8, rows * c + 6, c * 0.4); g.fill();
   for (let i = 0; i < cols * rows; i++) {
@@ -608,6 +622,7 @@ function drawField(alpha) {
     const hx = sx(prev ? lerp(prev.h[id].x, h.x, alpha) : h.x), hy = sy(prev ? lerp(prev.h[id].y, h.y, alpha) : h.y);
     const moving = prev && Math.hypot(prev.h[id].x - h.x, prev.h[id].y - h.y) > 1e-3;
     person(g, hx, hy, c * 0.42, id, { bob: moving ? clock * 3 + id.length : 0, face: h.face, scythe: id === 'fast', swing: h.cutting ? clock * 2.6 : 0, sheaves: Math.min(9, h.carryN) });
+    if (s.lazy) text('…', hx, hy - c * 0.62, Math.max(14, c * 0.5), '#fff4dc');
     if (id === 'old') { const p = (clock * 0.8) % 1; sheaf(g, hx + c * 0.5, hy + c * 0.1, c * 0.6, 0.3 + Math.sin(p * TAU) * 0.2); }
   }
   // the farmer
@@ -628,7 +643,7 @@ function drawField(alpha) {
 // rain front crosses the field. The line the rain reaches next blinks pale blue, so the edge can be read without motion.
 function drawStorm(F, rect) {
   const L = s.L, cols = s.cols, rows = s.rows, before = L.time - s.t, all = s.t >= L.time + s.sweep;
-  if (s.t >= L.time) {
+  if (F > 0) {
     const [rx, ry, rw, rh] = all ? [sx(0) - c, sy(0), cols * c + 2 * c, (rows + LANE) * c] : rect(F);
     g.fillStyle = '#3c435240'; g.fillRect(rx, ry, rw, rh);
     g.strokeStyle = '#cfe4f5aa'; g.lineWidth = 1.5; g.beginPath();
@@ -640,13 +655,13 @@ function drawStorm(F, rect) {
   // the edge of the rain (or, before it starts, the field's edge on the storm's side)
   const f = Math.max(0, F), edge = s.dir === 'n' ? sy(f) : s.dir === 'e' ? sx(cols - f) : sx(f), along = s.dir === 'n';
   // the next line to be lost blinks
-  const nextIn = s.t < L.time ? before : (Math.floor(f) + 1 - f) / s.lines * s.sweep;
-  if (nextIn < 3 && Math.floor(f) < s.lines) {
-    const k = Math.floor(f), a = (0.16 + 0.2 * (calm ? 0.5 : 0.5 + 0.5 * Math.sin(clock * (nextIn < 1.2 ? 18 : 9)))) * Math.min(1, (3 - nextIn) / 1.5);
+  const k = Math.max(0, s.front), nextIn = L.time + k / s.lines * s.sweep - s.t;
+  if (nextIn < 3 && k < s.lines) {
+    const  a = (0.16 + 0.2 * (calm ? 0.5 : 0.5 + 0.5 * Math.sin(clock * (nextIn < 1.2 ? 18 : 9)))) * Math.min(1, (3 - nextIn) / 1.5);
     g.fillStyle = `rgba(120,200,255,${a})`;
     if (along) g.fillRect(sx(0), sy(k), cols * c, c); else g.fillRect(s.dir === 'e' ? sx(cols - k - 1) : sx(k), sy(0), c, rows * c);
   }
-  if (s.t >= L.time) {
+  if (f > 0) {
     g.fillStyle = '#b7e9ff77'; g.strokeStyle = '#e4f7ff'; g.lineWidth = 2; g.beginPath();
     if (along) { g.fillRect(sx(0), edge - 4, cols * c, 8); g.moveTo(sx(0), edge); g.lineTo(sx(cols), edge); } else { g.fillRect(edge - 4, sy(0), 8, rows * c); g.moveTo(edge, sy(0)); g.lineTo(edge, sy(rows)); }
     g.stroke();
@@ -656,8 +671,17 @@ function drawStorm(F, rect) {
   const dark = before < 10, len = along ? cols : rows, n = Math.max(3, Math.ceil(len / 1.6));
   for (let k = 0; k < n; k++) {
     const u = (k + 0.5) / n * len, wob = calm ? 0 : Math.sin(clock * 0.9 + k * 1.7) * c * 0.12;
-    const x = along ? sx(u) + wob : s.dir === 'e' ? edge + off + wob : edge - off + wob, y = along ? edge - off + wob * 0.5 : sy(u);
+    const x0 = along ? sx(u) + wob : s.dir === 'e' ? edge + off + wob : edge - off + wob, y = along ? edge - off + wob * 0.5 : sy(u);
+    const x = along ? x0 : Math.max(size * 0.45, Math.min(W - size * 0.45, x0)); // a side storm stays on a narrow screen
     cloud(g, x, y, size * (0.9 + 0.2 * hash(k, 21)), dark);
+  }
+  if (f === 0) { // before the rain: arrows along the storm's edge of the field point the way it will come
+    const a = 0.45 + (calm ? 0 : 0.3 * Math.sin(clock * 4)), dx = along ? 0 : s.dir === 'e' ? -1 : 1, dy = along ? 1 : 0, r = c * 0.2;
+    g.fillStyle = `rgba(70,84,112,${a})`;
+    for (let k = 0; k < len; k++) {
+      const px = along ? sx(k + 0.5) : edge + dx * c * 0.3, py = along ? edge + c * 0.3 : sy(k + 0.5);
+      g.beginPath(); g.moveTo(px + dx * r, py + dy * r); g.lineTo(px - dx * r + dy * r, py - dy * r + dx * r); g.lineTo(px - dx * r - dy * r, py - dy * r - dx * r); g.closePath(); g.fill();
+    }
   }
   if (before < 10 && before > 0 && Math.sin(clock * 20) > 0.75 && !calm) { // lightning in the bank
     const k = Math.floor(clock * 3) % n, u = (k + 0.5) / n * len, x = along ? sx(u) : s.dir === 'e' ? edge + off : edge - off, y = along ? edge - off : sy(u);
@@ -667,7 +691,7 @@ function drawStorm(F, rect) {
   if (s.shower) { const u = Math.min(1, (s.t - s.shower.t0) / sim.SHOWER_T), x = sx(u * cols); g.fillStyle = '#9fd3ef55'; g.fillRect(x - c * 1.2, sy(0), c * 1.2, rows * c); cloud(g, x - c * 0.5, sy(0) - c * 0.2, c * 0.8, false); cloud(g, x - c * 0.6, sy(rows / 2), c * 0.7, false); }
 }
 function arrow(x0, y0, x1, y1) {
-  const d = Math.hypot(x1 - x0, y1 - y0); if (d < c * 1.2) return;
+  const d = Math.hypot(x1 - x0, y1 - y0); if (d < c * 0.9) return;
   const a = Math.atan2(y1 - y0, x1 - x0), p = (clock * 1.4) % 1, from = c * 0.8, to = d - c * 0.5;
   g.save(); g.translate(x0, y0); g.rotate(a); g.globalAlpha = 0.85;
   g.strokeStyle = '#fff4dc'; g.lineWidth = 4; g.lineCap = 'round'; g.setLineDash([2, 10]); g.lineDashOffset = -p * 12; g.beginPath(); g.moveTo(from, 0); g.lineTo(to - 8, 0); g.stroke(); g.setLineDash([]);
@@ -695,9 +719,10 @@ function drawHud() {
   g.fillStyle = '#fff4dccc'; rrect(g, x, ry - 14, Math.min(w + 56, 230), 28, 14); g.fill(); g.strokeStyle = C.ink; g.lineWidth = 2; g.stroke();
   grain(g, x + 16, ry, 16);
   const need = L.stars ? L.stars[0] : null;
-  text(need ? `${cartN} / ${need}` : `${cartN}`, x + 32, ry + 1, 17, cartN >= (need ?? 1e9) ? '#ffe08a' : '#fff4dc', 'left');
-  if (L.stars) for (let k = 0; k < 3; k++) star(g, x + 128 + k * 22, ry, 8, cartN >= L.stars[k]);
-  const pay = paySoFar(); if (pay) text(`−${pay}`, x + Math.min(w + 56, 230) - 10, ry + 1, 15, '#ffb3a3', 'right');
+  text(need ? `${cartN} / ${need}` : `${cartN}`, x + 32, ry + 1, 17, cartN - paySoFar() >= (need ?? 1e9) ? '#ffe08a' : '#fff4dc', 'left');
+  const pay = paySoFar(); // the stars light for what would be kept now: the cart less the pay owed so far
+  if (L.stars) for (let k = 0; k < 3; k++) star(g, x + 128 + k * 22, ry, 8, cartN - pay >= L.stars[k]);
+  if (pay) text(`−${pay}`, x + Math.min(w + 56, 230) - 10, ry + 1, 15, '#ffb3a3', 'right');
   if (banner === null && !daily && level === 0 && s.t < 1 && !hadSave) {}
 }
 function paySoFar() { let p = 0; for (const id of HELPERS) { const h = s.helpers[id]; if (h.worked > 0) p += Math.ceil(HELP[id].price * Math.min(1, h.worked / sim.morning(s)) - 1e-9); } return p; }

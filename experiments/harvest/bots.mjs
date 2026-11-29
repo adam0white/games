@@ -155,9 +155,15 @@ const { STAND, LYING, GONE } = sim;
 {
   // The hare's nest: left standing on a worked field it pays a bonus; cut into, the hare runs and the bonus is gone;
   // on a field nobody worked it pays nothing.
-  const all = { boots: 4, straps: 3, glass: 3 };
-  const left = play(sim, { level: 7, seed: 5, brain: careful(), tools: all });
-  check(left.result.bonus === sim.NEST_BONUS && left.nestAlive, `the nest left standing pays ${sim.NEST_BONUS} (got ${left.result.bonus}, cart ${left.result.cart})`);
+  // The rain takes the nest like any wheat: the bonus is for a field brought in before the rain reaches it.
+  const done = sim.create({ level: 7, seed: 5 });
+  for (let i = 0; i < done.st.length; i++) if (done.st[i] === STAND && !done.nest.includes(i)) done.st[i] = GONE;
+  done.cart.grain = done.L.stars[0]; sim.step(done);
+  check(done.over && done.result.bonus === sim.NEST_BONUS && done.nestAlive, `everything else in the cart before the rain reaches the nest: +${sim.NEST_BONUS} (got ${done.result.bonus})`);
+  const late = sim.create({ level: 7, seed: 5 }); late.cart.grain = late.L.stars[0];
+  check(late.nest.every(i => sim.lineAt(late, i) >= Math.floor(late.lines * 0.45) - 1), 'the hare nests on the half the rain reaches last');
+  let fled = false; while (!late.over) { sim.step(late); if (late.ev.some(e => e.type === 'hare' && e.rain)) fled = true; late.ev.length = 0; }
+  check(fled && !late.nestAlive && late.result.bonus === 0, 'the rain reaches the nest: the hare runs and the bonus is gone');
   const s = sim.create({ level: 7, seed: 5 }), p = sim.center(s, s.nest[0]);
   s.me.x = p.x; s.me.y = p.y; run(s, ticks(1.5));
   check(!s.nestAlive, 'cutting into the nest loses the hare');
@@ -233,15 +239,26 @@ const { STAND, LYING, GONE } = sim;
   for (const id of sim.TOOL_IDS) { const p = Array.from({ length: sim.TOOLS[id].max }, (_, k) => sim.price(id, k)); check(p.every((v, k) => k === 0 || v > p[k - 1]) && sim.price(id, sim.TOOLS[id].max) === Infinity, `${id}: each level costs more (${p.join(', ')}) and there is a last one`); }
   check(Math.min(...sim.TOOL_IDS.map(id => sim.price(id, 0))) <= sim.LEVELS[0].stars[1], 'two stars on day 1 buy a first tool');
 }
-// The fast neighbour must put grain in the cart while the player stays still.
+// The fast neighbour cuts, bundles and delivers on his own while the farmer works elsewhere; when the farmer stands
+// still for sim.IDLE seconds every neighbour stops, and starts again when the farmer moves.
 {
   const s = sim.create({ level: 6, seed: 7 });
   sim.hire(s, 'fast');
   let maxLoad = 0;
-  for (let n = 0; n < ticks(25); n++) { sim.step(s); maxLoad = Math.max(maxLoad, s.helpers.fast.carryN); }
-  check(s.cart.grain >= 6, `the fast neighbour cuts, bundles and delivers without the player (${s.cart.grain.toFixed(1)})`);
+  const pace = n => ({ x: s.cart.x + (Math.floor(n / 20) % 2 ? 0.6 : -0.6), y: s.cart.y + 0.6 }); // the farmer walks up and down the lane
+  for (let n = 0; n < ticks(25); n++) { sim.step(s, pace(n)); maxLoad = Math.max(maxLoad, s.helpers.fast.carryN); }
+  check(s.cart.grain >= 6 && s.stats.cut >= 6, `the fast neighbour cuts, bundles and delivers on his own (${s.cart.grain.toFixed(1)} in the cart)`);
   check(maxLoad === sim.HELP.fast.carry, `the fast neighbour carries at most ${sim.HELP.fast.carry} sheaves (${maxLoad})`);
   check(s.ev.some(e => e.type === 'drop' && e.who === 'fast'), 'fast deliveries use the ordinary cart ledger');
+  s.ev.length = 0;
+  run(s, ticks(sim.IDLE + 0.5));
+  const at = { x: s.helpers.fast.x, y: s.helpers.fast.y, cut: s.stats.cut, cart: s.cart.grain, worked: s.helpers.fast.worked };
+  check(s.lazy && s.ev.some(e => e.type === 'lazy'), `the farmer stands still for ${sim.IDLE} s: the neighbours notice`);
+  run(s, ticks(4));
+  check(s.helpers.fast.x === at.x && s.helpers.fast.y === at.y && s.stats.cut === at.cut && s.cart.grain === at.cart, 'while the farmer stands still the neighbour does nothing');
+  check(s.helpers.fast.worked > at.worked + 3.9, 'and is still paid for the time');
+  for (let n = 0; n < ticks(6); n++) sim.step(s, pace(n));
+  check(!s.lazy && s.stats.cut > at.cut, 'the farmer moves: the neighbour works again');
 }
 
 // ---------------------------------------------------------------- 2. determinism
@@ -308,7 +325,14 @@ const { STAND, LYING, GONE } = sim;
   // Each neighbour is worth the pay somewhere, and hiring everyone is never the best plan.
   const H = [5, 7, 9, 12, 20], alone = Object.fromEntries(H.map(d => [d, run(d, () => careful(), opt).kept]));
   for (const id of sim.HELPERS) { const g = H.filter(d => sim.dayLevel(d).help.includes(id)).map(d => [d, run(d, () => careful(), { ...opt, hires: [id] }).kept - alone[d]]); const top = g.sort((a, b) => b[1] - a[1])[0]; check(top[1] >= 4, `${id}: worth the pay on day ${top[0]} (+${top[1].toFixed(1)} kept after wages)`); }
-  for (const d of [7, 9, 12]) { const L = sim.dayLevel(d), every = run(d, () => careful(), { ...opt, hires: L.help.filter(h => h !== 'fast') }).kept, best = Math.max(...L.help.map(h => run(d, () => careful(), { ...opt, hires: [h] }).kept)); check(best > every, `day ${d}: one well-chosen neighbour beats hiring everyone (${best.toFixed(0)} against ${every.toFixed(0)})`); }
+  // Whom to hire is a choice that changes with the day: the strong one pays on the day he is first offered; on days 7
+  // and 9 a pair beats both trios (the fast one and the strong one never work together); the best single neighbour is
+  // not the same on every day.
+  check(run(3, () => careful(), { ...opt, hires: ['strong'] }).kept >= run(3, () => careful(), opt).kept + 4, 'day 3: the strong one is worth his pay on the day he is first offered');
+  const keptWith = (d, hires) => run(d, () => careful(), { ...opt, hires }).kept;
+  for (const d of [7, 9]) { const pairs = [['strong', 'child'], ['child', 'old'], ['strong', 'old'], ['fast', 'old']].map(h => keptWith(d, h)), trios = [['strong', 'child', 'old'], ['child', 'old', 'fast']].map(h => keptWith(d, h)); check(Math.max(...pairs) > Math.max(...trios), `day ${d}: the best pair beats hiring everyone who will come (${Math.max(...pairs).toFixed(0)} against ${Math.max(...trios).toFixed(0)})`); }
+  const bestOne = d => sim.HELPERS.map(h => [keptWith(d, [h]), h]).sort((a, b) => b[0] - a[0])[0][1], picks = [7, 12, 20].map(bestOne);
+  check(new Set(picks).size > 1, `the best single neighbour changes with the day (days 7, 12, 20: ${picks.join(', ')})`);
   // A whole season: tools carry a skilled player on; without them the days stop; the careless order stops sooner.
   const skilled = season(() => careful({ order: 'storm' }), { buy: 'cheap' }), bare = season(() => careful({ order: 'storm' }), { buy: 'none' }), lazy = season(() => careful({ order: 'near' }), { buy: 'cheap' }), weak = season(() => clumsy(3), { buy: 'cheap' });
   console.log(`season, storm-first with tools: ${skilled.row} ${skilled.bought.join(' ')}`);

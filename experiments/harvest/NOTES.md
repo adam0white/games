@@ -17,7 +17,7 @@ rules that no longer exist. The music section is still current except where the 
 | `brain.js` | the careful player (orders `storm`, `near`, `gold`; load size) and the clumsy one |
 | `measure.mjs` | quick questions about the balance: `node measure.mjs storm|idle|tools|days|season [seeds] [--off]` |
 | `bots.mjs` | rule tests, the gradient's promises, the player claims, the music claims; `--mutate` must fail |
-| `check.mjs` | Playwright check (WebKit iPhone 13, Chromium Pixel 7, 320x568 and turned, 768x1024, 1280x720) |
+| `check.mjs` | Playwright check (WebKit iPhone 13, Chromium Pixel 7, 320x568 and turned, 768x1024, 1280x720); about 5 minutes a browser |
 | `song.js` | what the music hears |
 | `words.js` | every word the player sees, English and Turkish |
 
@@ -46,7 +46,7 @@ Played in a browser and read against the lab's play records (3 people, 5 runs, 2
 | Market | Two stars on day 1 buy a first tool. Each tool changes what is kept by at least 4 grain on one of days 5, 12, 30 and by 0 with tools switched off. A skilled player who buys reaches day 30; the same player without tools sticks between day 6 and 16. The last tool is bought after day 10. |
 | Choices | Storm-first beats near-first by more than 6% over days 1 to 12; full loads beat loads of two; each neighbour is worth the pay on some day; one well-chosen neighbour beats hiring everyone on days 7, 9, 12. |
 | Screens | 320x568, 390x844, 768x1024, 1280x720, and 568x320 turned: field inside the screen, slots at least 48 px, nothing overlapping the HUD. No console errors. |
-| Save | `harvest-save` loads as before: `stars` and `best` stay 12 long. New progress lives in new fields. |
+| Save | `harvest-save` loads as before and keeps its format: `stars` and `best` stay 12 long. New progress lives in a second key, `harvest-barn`. |
 
 ### Rules now
 
@@ -71,54 +71,87 @@ Played in a browser and read against the lab's play records (3 people, 5 runs, 2
   one, the nest, a shower, a pond, a far cart, all of it). After twelve the season goes on without end: `sim.dayLevel`
   builds any day from the curve, a shape and a storm side.
 - **Neighbours** as before, with new prices: strong 18, child 6 (now also runs single sheaves to the cart between
-  crows), old woman 10, fast one 14.
+  crows), old woman 10, fast one 14. They stop when the farmer stands still for 5 s. The hare's nest pays only if
+  everything else is in before the rain reaches it.
 - **Settings** (kit/settings.js, recorded in every run's start): pace calm / **steady** / brisk (seconds per grain
   x1.3 / 1 / 0.82); finger aim **above** / under (34 px lift or none); look **morning** / dusk; shake **on** / off.
 - **Language**: English and Turkish, switch on the options card.
 - **Way back**: `kit/home.js`; opened with `?from=small` the menu and end cards show "‹ Small games". A starred
   morning is reported with outcome `won` (the reason, `rain` or `cleared`, is in the summary).
 
-### Save (`harvest-save`)
+### Save (`harvest-save` and `harvest-barn`)
 
-Unchanged: `v, sound, stars[12], best[12], runs, daily, board`. Added: `more: {stars: {day: n}, best: {day: n}}` for
-days 13 and later, `bank`, `paid` (what each day has already paid the barn; keys `'<day>'` or `'d<date>'`), `tools`.
-An old save without `bank` gets a barn equal to the best of each starred day, and `paid` to match, so replaying old
-days does not pay twice. A finished first season is `stars` with twelve values of 1 or more.
+`harvest-save` keeps the format it always had: `v, sound, stars[12], best[12], runs, daily, board`. The kit phone check
+compares it field by field after play, so nothing is added to it. Everything new is in a second key, `harvest-barn`:
+`v`, `more: {stars: {day: n}, best: {day: n}}` for days 13 and later, `bank`, `stable` (the ox rests), `paid` (what
+each day has already paid the barn; keys `'<day>'` or `'d<date>'`), `tools`. Without `harvest-barn` the barn starts
+as the best of each starred day, and `paid` to match, so replaying old days does not pay twice. A finished first
+season is `stars` with twelve values of 1 or more.
 
-### Numbers (`node measure.mjs`, `node bots.mjs`; 6 seeds unless said)
+### Numbers (`node measure.mjs`, `node bots.mjs`; 6 seeds; after the review fixes below)
 
 Kept grain and stars, no tools, no hires:
 
-| Day | Field | Near-first | Storm-first | Gold-first | Clumsy |
-|---|---:|---|---|---|---|
-| 1 | 30 | 21.0 (2.0★) | 26.0 (3.0★) | | 16.0 (1.0★) |
-| 3 | 71 | 42.3 (1.0★) | 60.5 (2.5★) | | |
-| 6 | 98 | 59.2 (0.3★) | 68.8 (1.0★) | | |
-| 10 | 127 | 66.0 (0★) | 84.7 (0.5★) | 87.2 (0.7★) | |
-| 16 | 153 | 70.8 | 88.2 | 90.2 | |
-| 40 | 172 | 73.2 | 95.7 | | |
+| Day | Field | Storm side | Near-first | Storm-first | Gold-first | Loads of two | Clumsy |
+|---|---:|---|---|---|---|---|---|
+| 1 | 30 | far | 21.0 (2.0★) | 26.0 (3.0★) | 26.0 | 24.0 (2.0★) | 16.0 (1.0★) |
+| 2 | 46 | far | 29.8 (1.0★) | 33.5 (2.0★) | 33.5 | 30.3 (1.0★) | 21.0 |
+| 3 | 71 | left | 47.2 (1.0★) | 51.3 (1.5★) | 55.5 (2.0★) | 47.0 | 26.7 |
+| 4 | 84 | far | 43.5 | 54.3 (1.0★) | 54.0 | 48.2 | 29.8 |
+| 5 | 96 | right, by the cart | 55.3 | 55.7 (0.5★) | 53.0 | 49.5 | 35.2 |
+| 6 | 98 | far | 59.2 | 68.8 (1.0★) | 70.7 (1.2★) | 64.5 | 39.3 |
+| 10 | 127 | far | 59.2 | 74.0 | 72.0 | 65.5 | 41.8 |
+| 12 | 122 | right | 63.7 | 56.7 | 56.7 | 55.7 | 29.5 |
+| 24 | 140 | side | 56.5 | 45.5 | 43.5 | 42.8 | 30.2 |
+| 40 | 172 | right | 67.3 | 81.0 | 81.7 | 71.5 | 46.0 |
 
-- With the rain switched off (`--off`, mutation `no-storm`) near-first keeps more than storm-first (day 6: 63.5
-  against 43.8). The order matters only because of the storm.
+- Days 1 to 12 summed: storm-first 705, near-first 620, storm-first with loads of two 637. With the rain switched
+  off (mutation `no-storm`): storm-first 584, near-first 712. The order matters only because of the storm.
+- Storm-first is the better opening when the storm comes from the far side. When it comes from the cart's side (days
+  5, 12, 24) near-first keeps as much or more, and golden wheat pulls a third way on days 3 and 6. No one order wins
+  every day; storm-first is the best single rule.
+- From day 7 no bare-handed solo player earns a star: tools or neighbours are needed.
 - Idle and tap-only players (hire and never move): no star and no barn grain on days 1 to 40 and on 40 daily fields,
-  with and without every tool. A tap-only player with the fast neighbour does put about 40 grain in the cart on days
-  7 and 12; it earns no star, and it does appear on the device's daily board.
+  with and without every tool. Neighbours stop working when the farmer has stood still for 5 s.
 - First cart load: about 2 s for the bot on day 1 (asserted under 20 s).
-- Season (stars by day): storm-first buying the cheapest tool it can afford `323222223312232222232232111222`
-  (reaches day 30; first tool on day 2; last on day 13); storm-first with no tools `32211111-` (sticks on day 9);
-  near-first with tools sticks on day 15; clumsy with tools sticks on day 4.
-- Tools, kept on days 5 / 12 / 30 against 61.0 / 74.7 / 89.5 with none: glass 1 65.0 / 78.7 / 96.3; boots 1 67.7 /
-  82.2 / 94.2; straps 1 65.0 / 82.3 / 97.5; oilskin 74.3 / 77.7 / 89.5; ox 75.3 / 74.8 / 88.8; boots 4 73.8 / 86.0 /
-  104.0; straps 3 79.0 / 94.2 / 110.8; everything 85.7 / 108.0 / 131.3. Oilskin and ox earn their price on
-  side-storm days and little elsewhere; that is said on their stalls only by the effect line.
-- Neighbours, kept after wages (4 seeds): day 7 alone 73, strong 83, child 81, old 85, fast 74; day 9 alone 80,
-  strong 87, child 88, old 94, fast 82; day 12 alone 70, strong 88, child 75, old 83, fast 78; day 20 alone 89, strong
-  106, child 99, old 101, fast 95. On day 3 the strong one is a loss (47 against 54): he is offered there to be met,
-  not because he pays.
-- `bots.mjs --mutate` (wages never taken): fails, 8 failures.
+- Season (stars by day): storm-first buying the cheapest tool it can afford `323222223211222122222131121222`
+  (reaches day 30; first tool on day 2; last on day 13); storm-first with no tools `322111-` (sticks on day 7);
+  near-first with tools sticks on day 15; clumsy with tools sticks on day 3.
+- Tools, kept on days 5 / 12 / 30 against 55.7 / 56.7 / 79.3 with none: glass 1 60.7 / 63.7 / 85.5; boots 1 64.3 /
+  65.2 / 88.3; straps 1 62.3 / 65.2 / 89.3; oilskin 78.2 / 68.8 / 80.3; ox 76.0 / 61.5 / 75.8; boots 4 72.0 / 70.0 /
+  91.0; straps 3 78.8 / 70.7 / 103.3; everything 83.8 / 109.0 / 128.7. Oilskin and ox pay on days when the storm
+  comes from the cart's side and little elsewhere; the ox costs 3.5 grain on day 30, so an owned ox can be left in
+  the stable (one tap on its stall).
+- Neighbours, kept after wages: day 3 alone 51, strong 60; day 5 alone 56, strong 82, child 63; day 7 alone 70,
+  strong 92, child 82, old 78, fast 82; day 9 alone 72, strong 96, child 88, old 89, fast 86; day 12 alone 57, strong
+  86, child 66, old 61, fast 89; day 20 alone 79, strong 106, child 98, old 85, fast 113. Pairs beat both trios on
+  days 7 and 9 (strong+child 94 and 100 against 89 and 98); the fast one's trio is best on days 12 and 20.
+- The hare's nest bonus (12) is paid only when everything else is in before the rain reaches the nest: 0 of 24
+  mornings bare-handed, 5 of 24 with three cheap tools, 23 of 24 with every tool.
+- `bots.mjs --mutate` (wages never taken): fails, 5 failures.
 
 Mornings last 45 s (day 1), 63 s (day 2), 90 s (day 3), 109 s (day 6), 129 s (day 10), 144 s (day 16) and about 150 s
-from day 30 at the steady pace, unless the field is brought in sooner.
+from day 30 at the steady pace, unless the field is brought in sooner. Calm pace with every weather glass on day 40
+runs 193 s.
+
+### Second-family review (pace and pressure), 2026-11-28
+
+Twelve findings; what was done:
+
+| Finding | Done |
+|---|---|
+| `?level=1.5` and old daily dates could be replayed for barn grain | level is floored; a morning opened with `?time=` or `?date=` pays nothing; paid dates kept for 60 days |
+| Two taps (child and fast) and no movement earned a star on a daily field | neighbours stop when the farmer stands still for 5 s, with a banner and a sound; wages still run |
+| Pause then Menu during the 1.6 s ending threw away a won morning | Menu saves the ended morning first (checked in `check.mjs`) |
+| "Stop here" one tick before the end paid lower wages than finishing | one wage rule for every ending: a share of the working morning; the HUD stars light for cart less pay owed |
+| The opening guide arrow was hidden (target 1.05 cells away, arrows under 1.2 suppressed); a side storm's cloud sat off a 390 px screen | arrow shown from 0.9 cells; side clouds clamped on screen; arrows along the storm's edge of the field before the rain |
+| A row vanished as the drawn front touched it | the drawn edge (`sim.edgeAt`) now crosses a line during the seconds before it is lost and the line goes when the edge has crossed it; mud and spoiling apply on lost lines |
+| Storm-first the obvious default | partly: see the table (cart-side storms, golden wheat). Left as the best single rule |
+| The strong one lost grain on day 3, the day he is offered | day 3's cart moved to the middle: alone 51, with him 60 |
+| A dismissed helper's load appears in the cart from a distance | left as it is |
+| The ox could be a permanent downgrade | an owned ox can rest in the stable |
+| Pace changed from Pause applies next morning without saying so; calm + glass exceeds 3 minutes | a line on the options card says so; the length is left (193 s at most) |
+| The nest bonus was paid even when the rain took the nest | the rain takes the nest; the bonus is for finishing before it; the hare nests on the half the rain reaches last |
 
 ### Decisions
 
@@ -130,8 +163,14 @@ from day 30 at the steady pace, unless the field is brought in sooner.
 | Daily board | still records a morning without a star | only starred mornings |
 | Lab outcome word | `won` for a starred morning, else the reason | keep `rain` / `cleared` |
 | `LEVELS` | still 12 entries, so anything that counts levels is unchanged | grow it |
-| Wages | a share of the working morning (start until the rain takes the last line) for the time worked; a field finished early counts as a whole morning; "Stop here" pays pro rata | pro rata always (a tap-only player with three neighbours and every tool then earned a star on 1 of 480 fields) |
+| Wages | a share of the working morning (start until the rain takes the last line) for the time worked, the same for every ending | full pay when a field is finished early (then "Stop here" a moment sooner was cheaper) |
+| Idle farmer | neighbours stop after 5 s of standing still | let neighbours win a field alone |
 | Storm lead | 30% of the morning before the first line is lost | storm only at the end |
+| Mornings opened with `?time=` or `?date=` | pay nothing into the barn (they are test and replay hooks) | pay as usual (replayable for grain) |
+| Ox | owned ox can rest in the stable (`save.stable`) | always in harness (a loss on some fields) |
+| Rain and mud | apply on lost lines only; the drawn edge runs ahead of them | follow the drawn edge (tried: a player without tools then sticks on day 5, not day 7) |
+| New save fields | a second key `harvest-barn`; `harvest-save` is written as before | grow `harvest-save` (tried: `kit/check/phone.mjs harvest` failed its old-save comparison) |
+| `check.mjs` field digest | compares field shape and golden cells | whole grid (flaked when one cell was cut before the read) |
 
 ### Tried and dropped
 
