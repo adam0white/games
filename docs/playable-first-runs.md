@@ -107,33 +107,31 @@ way back is a revert, do not wait for an unavailable reviewer).
 
 A compiled game: a Unity project in its own repository, served here as build output. One session coordinated. A
 builder ran in a sandbox that could compile code and run Node, but could not run the engine or a browser. Stand-in
-reviewers each had one lens. The job was a new opening, built from the owners' words. The owner said to keep the
-game and push it further, and that difficulty is fine. The second owner said it is too easy, and that people should
-come to the player with their needs.
+reviewers each had one lens. The owners differed on difficulty. One found it fine. The other found the game too easy
+and wanted people to come to the player with requests.
 
-What was built. The page now opens on a dark camp. The first key or tap lights the fire. A grain carter's wagon
-has lost a wheel on the road. The player can build a farm, which feeds haulers, or a watchtower, which covers the
-wagon. Riders come by a long road or a short one. A lance captain charges the grain pile, and a strike cannot stop
-the charge; a block or a roll can. The shipment is saved only if all seven sacks reach the fire and the fire
-survives. After the opening, the old raid, fort, keep and reign still follow. Optional ideas shipped as settings
+What was built. The page now opens on a dark camp. The first key or tap lights the fire. A grain carter asks for
+help. The player can build a farm or a tower. The farm feeds haulers. The tower covers the near road. Riders come by a long road or a short one.
+A lance captain charges the grain pile. A block or a roll stops the charge. A strike fails to stop it.
+Saving the shipment requires all seven sacks at the fire and the fire still burning. After the opening, the old raid, fort, keep and reign still follow. Optional ideas shipped as settings
 that default off and record when they are changed, among them footprints, riders that remember, last embers after a
 lost camp, and a journey chronicle with a code that replays the same start.
 
 Releases. Version 0.7 went live on 2026-11-29. The live file was fetched and its hash matched the tested build. The
 owner was sent the 0.7 link with one question: does Block work on a phone while a finger holds the stick? Version
-0.8 was deployed on 2026-11-29 (exile-unity PR 19 at 66739e8; games PR 537). It adds the fixes of rounds 7 to 10 on
-top of the build the last cold player tested; no cold player played 0.8 itself. This record has no play of 0.7 or
-0.8 by a person.
+0.8 went live on 2026-11-29 (exile-unity PR 19 at 66739e8, games PR 537). Its live file matched the recorded hash.
+There was no completed pre-release cold play of 0.8. A cold review of the live release then won all four tallied openings (two by keyboard, two by touch) and found no defect that needed an immediate fix. Its worst finding: after about 10 seconds the opening result moves to camp by itself, and a notice then hides the objective and drops the trade line until the player presses OK.
+The record contains no play of either release by a person.
 
 Rounds. Round 1 was a smoke brief (two and a half minutes), a first builder run, a blind design, a depth review, a
-look review, a cold play of the old build, and a red team that compared three first situations and proposed merging
-two. The coordinator took the merge. Rounds 2 to 10 ran as a pipeline: the builder edits, a script compiles, makes the
-macOS and WebGL builds, runs the checks and commits, and the next iteration starts from those results. An iteration
-took about an hour: fifteen to thirty-three minutes of building, one to twelve minutes of engine builds, and
-twenty-three to thirty-eight minutes of checks. After rounds 2 and 6 a stand-in closed each earlier review. After
-rounds 3 and 4 only cold play was closed. Rounds 7 to 10 had one or two iterations each. Round 7 fixed the round 6
-closures. Round 8 fixed a flawed check. Round 9 fixed a regression that a code re-close found. Round 10 built and
-checked round 9's edits with no builder.
+look review, a cold play of the old build and a review comparing three openings. Rounds 2 to 10 used a script
+to compile the code, package the macOS and WebGL builds, run checks and commit the edits.
+Completed builder stages took 3–33 minutes. Packaging took 25 seconds to 11½ minutes. Checks took 23–38 minutes.
+Two iterations reused earlier edits and skipped the builder. The first iteration of round 6 used round 5 edits.
+Round 10 used round 9 edits. Rounds 2 and 6 had follow-up reviews of code, depth, look and cold play.
+Neither round records a follow-up on blind design. Rounds 3 and 4 had follow-up reviews of cold play only.
+Rounds 7 to 10 had one or two iterations each. Round 7 addressed the round 6 findings. Round 8 fixed a check.
+Round 9 fixed both findings from the next code review. Round 10 built and checked those fixes.
 
 The numbers:
 
@@ -143,35 +141,36 @@ The numbers:
 | 3 (second iteration) | 245 of 245 | 1 of 6 | not built |
 | 4 | 258 of 280, then 269 of 276 | 6 of 6 (on the second build) | 2 of 5 on the long road, then 5 of 5 |
 | 5 | 319 of 325 (62 native lines ran on round 4's player), then 336 of 336 | not run | 5 of 5 on each road and input |
-| 6 (last iteration) | 396 of 396 | 6 of 6 | not recorded here |
-| 7 to 10 | 427 of 433, then 443 of 443 (the 0.8 build) | not run | not recorded here |
+| 6 (last iteration) | 396 of 396 | 6 of 6 | 5 of 5 in all four groups |
+| 7 to 10 | 427 of 433, then 443 of 443 (the 0.8 build) | no completed pre-release play | 5 of 5 in all four groups on the final build |
 
-The cold players were stand-in reviewers driving the real WebGL build in a headless browser, with real keys and
-touch events, no source and no autoplay. They are not people.
+The cold reviewers drove the WebGL build in a headless browser with key and touch events. They played without
+source code or autoplay. The four browser groups covered both roads with keyboard and touch input.
 
-Closing reviews of round 6: look GO, depth GO, cold play GO (6 of 6 openings, three on keys and three on touch), code
-NO-GO (a shipment-loss objective stayed pinned after the raid, and the version still read 0.7.0). Round 7 fixed
-those. A code re-close then found one more narrow regression: the retry objective after a fall from the keep
-overrode the build objective. Round 9 fixed it, and the final check was 443 PASS, 0 FAIL.
+In round 6 the look, depth and cold-play reviewers gave a GO. The cold reviewer won three openings on keys and
+three on touch. Code gave a NO-GO. A shipment loss hid the next objective after the raid. The build still reported
+0.7.0. The receipt check could pass with the benefit text missing. Round 7 fixed all three. The next code review
+found two faults. After a fall from the keep, retry directions hid the build objective. The receipt check accepted
+“16 of 7” when six sacks arrived. Round 9 fixed both. The final build passed all 443 checks.
 
 Caveats on the cold wins:
 
-- In round 4 all three touch tries drew the short road.
-- In round 4 both picks against the game's advice brought home 7 of 7 sacks. The stand-in reported that as 7 of 7
-  wins; the builder checked and found it counted sacks, not wins. In round 6 both picks against the advice were easy
-  wins. The cold player never felt the cost of the choice; the game told them it mattered.
+- In round 4 the three scored touch trials drew the short road. Two separate touch probes drew the long road.
+- The round 4 cold reviewer recorded two wins against the advice, with all seven sacks home each time.
+  The round 6 depth reviewer misread that sack count as seven wins. The builder checked the original tally.
+- In round 6 both choices against the advice won. The cold reviewer felt no cost with the farm on the short road.
+  The tower on the long road took extra hauling, but the reviewer never felt at risk of losing.
 - Touch was a conditional GO. Holding the stick and Block with two fingers worked once and failed once in round 4,
   and worked on one probe in round 6. It needs a real phone.
 - The method changed between rounds. The round 3 cold player said its slow tool calls made it react later than a
-  person. Later cold players paused the game and acted about 0.5 s after each prompt.
-- The round 4 cold player ran on the same model as the round 4 builder. A cold reviewer should not share the
-  builder's model; this round broke that. Round 6 did not.
+  person. In rounds 4 and 6 the cold reviewers paused to read the screen. They waited about 0.5 seconds after
+  unpausing before acting. The round 6 reviewer read the earlier findings after scoring all six openings and completing the two-finger probe.
+- In round 4 the cold reviewer used the same model as the builder. In round 6 they used different models.
 
 What went wrong:
 
-- **A session ended mid-run and nothing resumed it for eight hours.** The first round's reviews finished, and the
-  next builder iteration started eight hours later. Nothing ran in between. The pipeline that followed runs detached
-  and keeps its state on disk (see what worked).
+- **After round 1 there were 7h43m between logged events.** The last review ended at 20:46 UTC.
+  The next logged event was the start of the round 2 builder at 04:29 UTC.
 - **The builder hit its usage limit mid-iteration.** It stopped halfway through an edit and left code that did not
   compile. The script went on to the next iteration, which failed in three seconds, and marked the round done. A
   second builder of another make took over with a short note on top of the same brief: the unfinished diff, the
@@ -179,20 +178,21 @@ What went wrong:
 - **The usage-limit check matched itself, twice.** The pipeline found the builder's usage-limit stop by searching the builder's
   log for the limit message. The builder read the pipeline script during its work, so the message appeared in its log,
   and the pipeline stopped a healthy round. A first fix did not hold; the second false stop came when the builder
-  printed the script. The check now runs only when the builder's report is empty or under 200 bytes.
-- **Scripted checks passed while cold play failed.** At the end of round 2 all 178 lines passed and the cold player
-  lost the opening 4 of 4: no pickup prompt on keyboard, a silent loss at 6 of 7 sacks, no marker to the fire. In
-  round 3 all 245 lines passed and the cold player won 1 of 6. The game's own prompt sent the player to the wagon
-  just before the captain struck at the fire, so a player who obeyed it lost. The scripted arm read the game's
-  state and won 10 of 10.
-- **Pass lines turned a crossed-plan choice into a lookup.** A design review sharpened the opening's line to "the
-  favoured building wins at least 7 of 10, and the other at most 3 of 10". The builder met it as the favoured
-  building winning 10 of 10 and the other losing 10 of 10, on every road and rank: one right answer per road. The
-  depth closure called it a lookup that a newcomer could not read. The next brief asked for the other building to
-  win 3 to 7 of 10 with a visible extra cost. The bots then measured 5 of 10.
-- **A band in the bots is not a felt cost.** At 10 of 10 for the favoured building and 5 of 10 for the other, cold
-  players in rounds 4 and 6 still felt no cost in the farm-or-tower choice. The fix that shipped in 0.8 makes the
-  result screen name what the other choice would have given. Whether newcomers notice it is unmeasured.
+  printed the script. The check now requires matching limit text and a report under 200 bytes.
+- **Scripted checks passed while cold play found problems.** Round 2 passed all 178 checks. The cold reviewer had
+  zero wins in four attempts. The touch attempt was still unresolved at 96 seconds. The reviewer found no pickup key
+  in the wagon prompt, no marker for the fire and no loss message with six of seven sacks safe. Round 3 passed all 245
+  checks. The cold reviewer won one of six openings. The wagon prompt appeared before the theft message.
+  The order of the underlying game events was uncertain. The native prompt-following arm first recorded 10 of 10
+  wins in round 3.
+- **The opening's pass line rewarded one right answer per road.** It required the favoured building to win at
+  least 7 of 10 and the other at most 3 of 10. On every road and rank the favoured building won 10 of 10 and the
+  other lost 10 of 10. The depth reviewer found that a newcomer could not tell which building to choose. The next
+  brief asked for the other building to win 3 to 7 of 10 with a visible cost. The bots then measured 5 of 10.
+- **The win rates missed what the choice felt like.** The bots won 10 of 10 with the favoured building and 5 of 10
+  with the other. The round 4 cold reviewer felt no cost for choosing the farm on the short road. In round 6 the extra hauling
+  with the tower caused little trouble. In 0.8 the result screen says what the other building would have given.
+  Whether newcomers notice that line is unmeasured.
 - **The `--off` counters counted inside their gates, so "off" was zero by construction.** The check that a switched
   off effect stays off read a counter that was only incremented when the effect was on. It could not fail. The code
   review in round 1 found it, and the fix counted the chance outside the gate. Round 2 then wrote the same pattern
@@ -207,41 +207,38 @@ What went wrong:
   as the six FAIL lines. The coordinator and the builder each read the build identity and found the stale player.
   The pipeline now retries the macOS build once, keeps the engine logs of a failed build and skips the checks on it.
   The check script now confirms that the packaged WebGL build id matches the coordinator's receipt.
-- **A check that needed one run of an outcome that happens about half the time.** In round 7 a check asked for one scripted run of the off-advice
-  tower to win. That path wins about half the time, so the check failed three lines on a sound build. Round 8 changed
-  the check, not the game.
-- **A sentinel read as a regression.** In round 8 a label-position line failed with -1 px. The game build was
-  identical to round 7's, where the same line measured 15.0 px. The -1 was the measurement's "not found" value, an
-  instrument flake. The next run passed.
+- **One check assumed the tower would win.** Against the advice, the tower won about half the time. In round 7
+  the check reported three false failures on a valid shipment loss. Round 8 changed it to score the outcome that
+  occurred. The same build also had the keep regression found in the next code review.
+- **A label measurement returned −1.** The round 8 game build was identical to round 7's, where the same label
+  measured 15.0 px. The value −1 meant the check could not find the label. The next run passed.
 
 What worked:
 
-- **A detached pipeline with state on disk and a timed self-check.** After the eight-hour gap, the loop ran as a
-  script started with `nohup`. It wrote a line to a private log at every step and a marker file at the end of a
-  round, and stopped when a STOP file appeared. A state file said what was running and what to do on each wake. A
-  timed self-check read the log and restarted the script if it had died. The coordinator's session could end without
-  stopping the work.
-- **The builder wrote and kept its own check script, and the coordinator's script ran it.** The brief fixed only the
-  shape: plain shell around the game's measure and bot tools, a fifty-minute limit, a PASS or FAIL table, and
-  screenshots at both sizes. The check grew from 15 lines (8 passing) to 443. The builder read the previous results
-  at the start of each iteration and fixed failures first. That is how a timed-out screenshot and a phone capture
-  with blank rows were caught and fixed without the coordinator.
-- **Closure by stand-in reviewers, one per original lens, with GO or NO-GO, then checked by the builder.** At the
-  owner's request, a stand-in got one original reviewer's report plus the new build, diff and shots. It marked each
-  concern FIXED, PARTLY or NOT FIXED, with evidence, and gave a verdict. A round stayed open until each stand-in said
-  GO or its open items went into the next brief. In round 2 all four said NO-GO while every scripted line passed.
-  The code stand-in confirmed all ten round 1 findings fixed and found seven new faults. After round 6, three said GO
-  and code said NO-GO. Then the builder confirmed or corrected the stand-ins' claims. It confirmed most and caught one
-  error: a stand-in had counted sacks as wins. One code re-close after the fixes found one more regression. After its
-  fix the coordinator stopped the reviews, because the remaining findings were not regressions a new player hits.
-- **A person-like browser arm bracketed the bot against cold players.** It drives the real build with real keys and
-  touch events, acts only on a prompt that has been on screen for at least 500 ms, steers relative to the camera, and
-  never reads the game's timers. On the round 4 build it won the long road 2 of 5 on both inputs and the short road 5
-  of 5, while the native prompt-following arm still said 10 of 10. The cold player had won 1 of 6 on the round 3
-  build. That is a lead across two builds, not a match: the arm's six misses timed out with all sacks home and the
-  captain stopped, because the riders came a minute later. On the same build, the second round 4 build, the arm won
-  5 of 5 in every group and the cold player won 6 of 6. The arm needed two fixes on the way: its trial window, and a
-  scoring rule that accepted a save without a delivery or a defence.
+- **The pipeline ran separately from the coordinator's session.** A script started with `nohup` logged each step,
+  wrote a marker at the end of each round and stopped when a STOP file appeared. A state file told the coordinator
+  how to check progress and when to restart the script.
+- **The builder kept the check script. The coordinator ran it.** The brief called for shell commands around the
+  game's measure and bot tools, a PASS or FAIL table and screenshots at both sizes. The checks grew from 15 lines
+  (8 passing) to 443. The coordinator flagged the screenshot timeout for the builder. A phone capture also had
+  blank rows. Both were fixed.
+- **Follow-up reviews kept separate verdicts.** Each reviewer checked earlier findings against the new build,
+  diff or screenshots. Open findings went into the next brief. The round 2 code reviewer approved merging and
+  withheld approval for playability claims and outside play. All ten earlier code findings were fixed. The reviewer
+  listed five confirmed findings and two plausible risks. Depth, look and cold play gave a NO-GO that round.
+  After round 6 the builder checked the reviews and corrected several claims, including the depth reviewer's sack
+  count, the reported sword points and the claim that drop instructions appeared without a sack.
+- **The browser arm and cold reviewer played the same build in round 4.** The arm used real keys and touch events,
+  steered relative to the camera and followed visible prompts. On the first build it won 2 of 5 on the long road
+  and 5 of 5 on the short road with each input. The native arm won 10 of 10. Six browser attempts timed out with
+  seven sacks home and the captain stopped. The trials ended before the raid resolved the shipment. The builder brought the riders in
+  sooner and extended the trial. On the second build the browser arm won 5 of 5 in all four groups.
+  The cold reviewer won 6 of 6 on that build.
+- **The browser arm's scoring and cue timing also needed fixes.** Later scoring required evidence that the
+  player delivered a sack and defended the fire. All ten earlier keyboard wins passed that check. The old touch
+  logs lacked the times needed to rescore them fully. A later audit found that 13 of 20 shield inputs came less
+  than 500 ms after the photographed cue. The builder changed the timer to start once the photograph showed the
+  instruction to hold the shield.
 - **A second builder covered a usage-limit stop, and the first builder reviewed its work.** When the original builder hit
   its usage limit, a second builder of another make continued on the same brief. When the original builder's limit
   reset, its first iteration reviewed the second builder's round 4 work before adding anything. It confirmed most
