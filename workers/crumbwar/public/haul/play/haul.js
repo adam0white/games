@@ -168,6 +168,7 @@ let connection = null,
   pendingRematch = false,
   visualPoses = [[], []],
   lastFrameTime = null;
+let leaving = false; // set when the player taps Lobby / Leave duel, before the browser closes the socket
 let previousPull = 0, pulseStart = -Infinity, grooveFade = -Infinity;
 let previewAntIndex = null, pinnedBot, opponent, activeMode, spendTimer;
 let previousBotTips = null, previousHome = null;
@@ -505,7 +506,7 @@ function onEvent(e) {
   }
 }
 function onStatus(s) {
-  if (run && s === "connecting" && gapTick === null) {
+  if (run && !leaving && s === "connecting" && gapTick === null) {
     gapTick = state.tick;
     record.event("connection_gap", { tick: gapTick });
   }
@@ -682,6 +683,10 @@ $("rematch").onclick = () => {
   updateRematch();
 };
 addEventListener("pagehide", () => endRecord("left"));
+// Some browsers (Firefox for Android) close the socket as soon as a navigation starts, 20-60 ms
+// before pagehide. End the run on the tap itself so a deliberate leave is not logged as a connection gap.
+$("back").addEventListener("click", () => { leaving = true; endRecord("left"); });
+addEventListener("pageshow", e => { if (e.persisted) leaving = false; });
 addEventListener("storage", e => {
   // The later value may already be in storage while the earlier off event is queued.
   const switchedOff = e.newValue === "1"
