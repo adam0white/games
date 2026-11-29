@@ -783,7 +783,7 @@ function react(e) {
       else tone(150, 0.5, 0.05, 'triangle', -50);
       break;
     case 'call': {
-      save.seen.call = (save.seen.call ?? 0) + 1;
+      if (e.hurry) save.seen.call = (save.seen.call ?? 0) + 1; // only calls of a hurried customer use up the hint
       tone(990, 0.08, 0.08, 'triangle'); later(90, () => tone(1320, 0.12, 0.07, 'triangle'));
       const sp = spots.get(e.n); if (sp) sp.base -= calm ? 0 : 14;
       buzz(12);
@@ -811,13 +811,16 @@ function sparks(x, y, n, col) { for (let i = 0; i < n; i++) bits.push({ x, y, vx
 const toLocal = e => ({ x: (e.clientX - boxX) / unit, y: (e.clientY - boxY) / unit });
 cv.addEventListener('pointerdown', e => {
   if (playing && !paused && card > 0) { e.preventDefault(); startNow(); return; } // a tap on the goal card starts the level
-  if (!playing || paused || finger || kb) return;
-  e.preventDefault();
+  if (!playing || paused) return;
+  // A tap on a queued person calls them, even while another finger holds a repair. The hit areas are cleared after a
+  // call so a second tap before the next frame cannot use the old places.
   if (s.hurry && !s.choosing) {
     const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
     const hit = queueHits.find(q => Math.hypot(px - q.x, py - q.y) <= q.r);
-    if (hit) { if (callNext(s, hit.i)) drain(); else { tone(150, 0.08, 0.06); } return; }
+    if (hit) { e.preventDefault(); queueHits = []; if (callNext(s, hit.i)) drain(); else tone(150, 0.08, 0.06); return; }
   }
+  if (finger || kb) return;
+  e.preventDefault();
   finger = { id: e.pointerId };
   try { cv.setPointerCapture(e.pointerId); } catch {}
   if (s.choosing) {
@@ -883,6 +886,7 @@ function translatePage() {
   updateSound();
   updateRecording();
   syncNotes();
+  for (const d of prefsPanels) d?.();
   for (const button of document.querySelectorAll('.language')) {
     button.lastElementChild.textContent = translate(lang() === 'en' ? 'enCode' : 'trCode');
   }
@@ -1149,7 +1153,7 @@ function people(t, dt) {
     if (c.regular) { g.fillStyle = C.ink; g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.fillText('!', sp.x + sp.R * 1.2, sp.base - sp.R * 3); }
     if (c.hurry && i < QUEUE_SEEN) hurriedMarks(c, hx, hy, sp.R, qf, t);
     // a tap anywhere on this person calls them to the counter (only someone behind the first in line can be called)
-    if (s.hurry && i >= 1 && i < QUEUE_SEEN) queueHits.push({ i, x: sp.x, y: sp.base - sp.R * 1.6, r: Math.max(26, sp.R * 2.1) });
+    if (s.hurry && i >= 1 && i < QUEUE_SEEN) queueHits.push({ i, x: sp.x, y: sp.base - sp.R * 1.8, r: Math.max(28, sp.R * 2.5) }); // covers the head, the ring and the +2 coin
   }
   // people walking off, all at one pace so they never catch each other up
   for (const l of leaving) {
@@ -1204,7 +1208,7 @@ function hurriedMarks(c, hx, hy, R, frac, t) {
   coin(g, bx, by, cr);
   ink('+' + HURRY_TIP, bx + cr + 1, by + 1, Math.max(11, R * 0.55), '#ffe27a');
   const hint = prefs.get('callHint');
-  if (s.queue[0] !== c && !s.lanes.length && (hint === 'always' || hint === 'first' && (save.seen.call ?? 0) < 3)) tapFinger(g, hx + R * 0.3, hy + R * 1.7, Math.max(18, R * 0.9), t);
+  if (s.queue[0] !== c && !s.lanes.length && (hint === 'always' || hint === 'first' && (save.seen.call ?? 0) < 3)) tapFinger(g, hx + R * 0.3, hy + R * 1.7, Math.max(18, R * 0.9), calm ? 0.2 : t);
 }
 function rushPeople(t) {
   const R = Math.min(27, (benchTop - top - 90) / 3.35);

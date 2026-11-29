@@ -728,6 +728,23 @@ Disclosure: the first pass lines asked for walk-offs cut to a quarter and coins 
 - Hurried wait 40% of patience with no floor: at low patience (3.3 s) it was shorter than a competent serve, and the competent bot failed level 29. Now 50% with a 6 s floor.
 - The level 2 lesson on the third customer with an 8 s wait: an average bot serving in order did not lose them, so the lesson taught nothing. Now the fourth customer with 5.5 s.
 
+### Second-family review (2026-11-29)
+
+Fixed:
+- A second thumb could not call while the first held a repair. The queue tap is now tested before the one-finger guard (checked: a held bench finger plus a tap on the queue gives one call).
+- Two taps before the next frame reused the old queue places and swapped back. The hit areas are cleared after a call (checked: a double tap gives one call).
+- The +2 coin sat outside the tap area at 390 px. The area now covers the head, ring and coin (radius 2.5 R, at least 28 px).
+- Calm motion still animated the tapping finger. It is now still.
+- Calls of a calm customer used up the "first times" hint. Only calls of a hurried customer count now.
+- The options kept the old language after EN/TR. They are redrawn.
+- The tea urn did not say it is off in races and the daily stall. It says so now.
+
+Left:
+- The opening still spends its first ten seconds on three screws, and level 3 goes back to plain repairs. Not changed this round.
+- On level 4 the call changes little for an average or competent player. The 12-level numbers above show the effect across levels; level 4 alone is mild.
+- The cost of a call (75% patience for the one jumped) shows only when that customer reaches the counter, not before the tap.
+- Fix-It is not in the small games catalogue. That is the lead's file.
+
 ### Gaps
 
 - `kit/curve.js` is not used. Level pace still comes from the measured `TUNE` table and `pace(n)` in levels.js, and the open stall from `PATIENCE`. The hurried wait is a fraction of those. Moving levels onto one gradient would change every star time; not done this round.

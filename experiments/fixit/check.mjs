@@ -726,8 +726,7 @@ async function lateShift(browser, device) {
   await page.screenshot({ path: join(SHOTS, 'regular.png') });
   await playJob(page, 'the regular');
   st = await state();
-  const lostBefore = st.lost;
-  assert.equal(lostBefore, 0);
+  assert.equal(st.lost - st.walked, 0, 'no customer at the counter was lost while played'); // hurried customers may walk off from the queue
   // Hands off: every customer from here walks off.
   await until(page, () => window.fixitState().screen === 'end', 'the hearts to run out', 90000);
   st = await state();
