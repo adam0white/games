@@ -117,9 +117,12 @@ export function launch(s, dx, dy) {
   if (!s.left[s.kind]) { const k = KIND_IDS.find(k => s.left[k]); if (!k) return false; s.kind = k; }
   const factor = d > MAX_PULL ? MAX_PULL / d : 1, K = KINDS[s.kind], f = s.flowers[s.selected];
   s.seeds++; s.left[s.kind]--; s.chain = 0;
-  s.seed = { x: f.x, y: f.y - 9, vx: -dx * factor * GAIN * K.gain, vy: -dy * factor * GAIN * K.gain, kind: s.kind, age: 0, bounces: 0, carried: 0, bee: -1, scared: false };
+  const thrown = s.kind;
+  s.seed = { x: f.x, y: f.y - 9, vx: -dx * factor * GAIN * K.gain, vy: -dy * factor * GAIN * K.gain, kind: thrown, age: 0, bounces: 0, carried: 0, bee: -1, scared: false };
   s.phase = 'fly';
-  s.events.push({ e: 'launch', from: s.selected, kind: s.kind, dx: dx * factor, dy: dy * factor });
+  s.events.push({ e: 'launch', from: s.selected, kind: thrown, dx: dx * factor, dy: dy * factor });
+  // The seed in hand is always one the pouch still holds, so the arc and the pouch show the next throw.
+  if (!s.left[s.kind]) s.kind = KIND_IDS.find(k => s.left[k]) || s.kind;
   return true;
 }
 
@@ -238,21 +241,29 @@ function retarget(s) {
   const l = s.level;
   if (s.rootDead || !l.thistle) return;
   const plants = [l.thistle.platform, ...s.weeds];
-  let pick = null;
+  const picks = [];
   for (let i = 0; i < l.platforms.length; i++) {
     const p = l.platforms[i];
     if (!p.target || flowerOn(s, i) || weedOn(s, i)) continue;
     for (const from of plants) {
       const a = centre(l.platforms[from]), c = centre(p), d = Math.hypot(a.x - c.x, a.y - c.y);
-      if (d <= l.thistle.reach && (!pick || d < pick.d - 1e-9)) pick = { d, from, to: i };
+      if (d <= l.thistle.reach) picks.push({ d, from, to: i });
     }
   }
-  if (!pick) return;
-  const a = centre(l.platforms[pick.from]), c = centre(l.platforms[pick.to]);
-  for (const n of [70, 84, 56, 98, 112]) {
-    const t = n * DT, vy = (c.y - RADIUS - (a.y - 9) - GRAVITY * DT * DT * n * (n + 1) / 2) / t, vx = (c.x - a.x) / t;
-    const dx = -vx / GAIN, dy = -vy / GAIN;
-    if (Math.hypot(dx, dy) <= MAX_PULL) { s.weedAim = { from: pick.from, to: pick.to, dx, dy }; return; }
+  // Nearest first, and only a throw that the rules carry to its patch from here: a ring on a patch the thistle
+  // cannot hit would be a threat that never comes.
+  picks.sort((p, q) => p.d - q.d || p.to - q.to || p.from - q.from);
+  for (const pick of picks) {
+    const a = centre(l.platforms[pick.from]), c = centre(l.platforms[pick.to]);
+    for (const n of [70, 84, 56, 98, 112]) {
+      const t = n * DT, vy = (c.y - RADIUS - (a.y - 9) - GRAVITY * DT * DT * n * (n + 1) / 2) / t, vx = (c.x - a.x) / t;
+      const dx = -vx / GAIN, dy = -vy / GAIN;
+      if (Math.hypot(dx, dy) > MAX_PULL) continue;
+      const sim = copy(s), b = { x: a.x, y: a.y - 9, vx: -dx * GAIN, vy: -dy * GAIN, kind: 'd', age: 0, bounces: 0, carried: 0, bee: -1, scared: false, weed: true, to: pick.to };
+      let r = null;
+      for (let k = 0; k < 400 && !r; k++) { sim.tick++; r = advance(sim, b); }
+      if (r && !r.lost && r.land === pick.to) { s.weedAim = { from: pick.from, to: pick.to, dx, dy }; return; }
+    }
   }
 }
 

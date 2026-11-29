@@ -148,8 +148,8 @@ thumb runs per garden, 10 daily dates; `--full` runs 60 thumb runs and 45 dates.
 | 20 siege | 6 | 8 | 100% | 45% | 1.4 | 6 won | 4 lost | 7 won |
 | 21 hive | 3 | 5 | 100% | 70% | 1.8 | 3 won | 5 lost | 5 lost |
 | 22 cross | 5 | 7 | 100% | 35% | 1.7 | 5 won | 6 won | |
-| 23 thicket | 6 | 8 | 95% | 40% | 2.0 | 6 won | 7 won | 8 won |
-| 24 full | 5 | 8 | 100% | 35% | 1.0 | 6 won | 8 lost | 8 lost |
+| 23 thicket | 6 | 8 | 90% | 40% | 2.0 | 6 won | 7 won | 8 won |
+| 24 full | 5 | 9 | 100% | 40% | 1.0 | 6 won | 9 lost | 9 lost |
 
 The thumb players follow the par route with every pull off by up to 3 or 7 units on each axis, and plan again with
 the greedy guide after a miss. They measure how much a slip costs, not how a person plays. Clumsy thumb: first
@@ -176,7 +176,7 @@ Pass lines that moved, and why:
 In browsers (`PLAYWRIGHT=~/code/human-framework/node_modules node experiments/sling/check.mjs`), with pointer input:
 
 - WebKit as iPhone 13 (390×844 CSS px) and Chromium as Pixel 7: gardens 1 to 3 from the stored routes; garden 1
-  won in 2.2 to 3.2 s of the page's own clock (two throws, no aiming time); a pull cancelled by pause; page-hide
+  won in 1.8 to 3.2 s of the page's own clock (two throws, no aiming time); a pull cancelled by pause; page-hide
   pauses; a garden lost by an empty pouch and retried; today's garden with a stubbed board (read once, one POST on
   Share, 404 and offline readable); the three settings change the pouch, the pace and the run record; Turkish
   across menu, play and end card and kept over a reload; the acorn breaks the fence; the thistle takes the patch it
@@ -190,6 +190,32 @@ In browsers (`PLAYWRIGHT=~/code/human-framework/node_modules node experiments/sl
 - `node experiments/kit/check/phone.mjs sling` passes on WebKit and Chromium before and after, with
   `sling-gardens` added to its seeded keys.
 - No console or page errors in any of the above.
+
+## Review (one outside read of the diff, lens: first ten seconds and fake choices)
+
+Fixed after it:
+- The wind sock and streaks pointed the wrong way in gardens whose wind starts leftward (the strength was divided
+  by a signed number).
+- The thistle ringed a patch its throw could not reach (its seed hit its own ledge), said "Blocked!" and ringed
+  the same patch again. It now rings only a patch the rules carry its throw to. Gardens 23 and 24 got new routes
+  (same pars), and garden 24 one more seed after the clumsy thumb fell to 25%.
+- After the last acorn or puff the pouch kept showing it as the seed in hand. The hand now moves to a seed that is
+  left as soon as the throw leaves.
+- A seed on a patch that already blooms, and a bee letting go, had no sound or motion.
+- A tap with no pull showed "Release to sling". The line now waits for a real pull.
+- The first garden pulls the sling itself, with its arc, until the first throw (the kit hint goes away on the
+  first touch).
+- Quick pace made the same throws score higher on today's board. Flight now counts in garden time.
+- The lily's line promised an easier route in a garden that needs the lily.
+
+Left, and why:
+- Gardens 9 and 12 need their acorn and puff; gardens 1, 2, 4 to 7, 10 and 15 have one productive order. They are
+  lessons; the table above already counts them as "no choice".
+- In garden 8 either pod wins in two; in garden 14 a dandelion on the ringed patch does what the acorn does.
+- Fades and Full draw the same arc in the first four gardens (the gradient has not shortened it yet). Roomy
+  applies from the next garden or restart.
+- Reading without words: the pod's ledge (not its bud) is the target; water, stone and the lily look like
+  shelves; the bird's track does not say that it eats seeds; the root looks like scenery. Not redrawn.
 
 ## Tried and dropped
 

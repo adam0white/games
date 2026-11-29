@@ -167,7 +167,7 @@ function updateHud() {
   const all = s.level.platforms.filter(p => p.target).length, f = $('footer');
   const idea = !threw && s.level.idea ? t('i_' + s.level.idea) : '';
   f.classList.toggle('idea', !!idea && !finger);
-  f.textContent = finger ? t('release') : s.phase === 'weed' ? t('weedTurn') : s.seed || s.pending.length ? t('flying')
+  f.textContent = finger && Math.hypot(finger.dx, finger.dy) >= 8 ? t('release') : s.phase === 'weed' ? t('weedTurn') : s.seed || s.pending.length ? t('flying')
     : idea || (total(s) === 1 ? t('lastSeed') + ' ' : '') + t('patches', { a: all - remaining(s), b: all });
 }
 
@@ -189,7 +189,7 @@ function warm(key) {
   try {
     worker ||= new Worker(new URL('./daily-worker.js', import.meta.url), { type: 'module' });
     worker.onmessage = e => { if (e.data?.garden) keepDaily(e.data.garden); if (waiting === e.data?.key) startDaily(); };
-    worker.onerror = () => { worker = null; if (waiting) startDaily(); };
+    worker.onerror = e => { e.preventDefault?.(); worker = null; if (waiting) startDaily(); };
     asked = key; worker.postMessage(key);
   } catch { worker = null; }
 }
@@ -243,7 +243,9 @@ function pull(p) {
   // A soft tick each time the pull grows by a notch, so the sling is felt as well as seen.
   const notch = Math.floor(Math.hypot(dx, dy) / 12);
   if (notch !== finger.notch) { finger.notch = notch; if (notch > 0) fx('stretch', () => tone(180 + notch * 22, 0.03, 0.012, 'triangle')); }
+  const armed = Math.hypot(dx, dy) >= 8, was = Math.hypot(finger.dx, finger.dy) >= 8;
   finger.dx = dx; finger.dy = dy;
+  if (armed !== was) updateHud();
 }
 cv.addEventListener('pointerdown', e => {
   if (screen !== 'play' || s.status !== 'play' || finger) return;
@@ -269,13 +271,13 @@ cv.addEventListener('pointerup', e => {
 });
 cv.addEventListener('pointercancel', () => { finger = null; updateHud(); });
 function fling(dx, dy) {
-  const kind = s.kind;
   if (launch(s, dx, dy) === false) return;
+  const kind = s.seed ? s.seed.kind : s.kind;
   keyAim = { dx, dy }; threw = true;
   const f = s.flowers[s.selected];
   fx('sling', () => { tone(kind === 'a' ? 250 : 370, 0.18, 0.065, 'triangle', kind === 'p' ? 620 : 420); snd.noise(0.07, 0.03, 2600); });
   burst(f.x, f.y - 18, '#fffbea', 8); blooms.set('k' + s.selected, clock);
-  rec.event('sling', { from: s.selected, kind: s.seed.kind, dx: Math.round(dx), dy: Math.round(dy), seeds: s.seeds });
+  rec.event('sling', { from: s.selected, kind, dx: Math.round(dx), dy: Math.round(dy), seeds: s.seeds });
   updateHud(); pouch();
 }
 addEventListener('keydown', e => {
@@ -337,6 +339,12 @@ function events() {
       burst(e.x, e.y, col, 12);
       if (e.reason === 'water') ring(e.x, e.y, '#d4ece0', 22);
       if (WORDS.en['e_' + e.reason]) say(e.x, e.y - 18, t('e_' + e.reason), '#7a4b4b');
+    } else if (e.e === 'land') {
+      // A seed on a patch that already blooms: spent, and the sling moves there.
+      const f = s.flowers[e.index];
+      fx('land', () => tone(330, 0.1, 0.04, 'sine', -60)); burst(f.x, f.y - 20, '#e7d6ab', 7, 0.7); blooms.set('k' + e.index, clock);
+    } else if (e.e === 'bee-release') {
+      fx('beeOff', () => tone(620, 0.12, 0.03, 'sawtooth', -220)); burst(e.x, e.y, '#e7b96a', 6, 0.6);
     } else if (e.e === 'bee') {
       fx('bee', () => tone(300, 0.4, 0.035, 'sawtooth', 320)); burst(e.x, e.y, '#e7b96a', 10);
     } else if (e.e === 'scare') {
@@ -559,7 +567,7 @@ function draw() {
   // The garden's frame, so the edges a seed can fly out of are seen.
   g.strokeStyle = '#25493e14'; g.lineWidth = 1.5; g.beginPath(); g.roundRect(-4, -4, 368, 568, 14); g.stroke();
   if (l.wind) {
-    const wt = windAt(l, s.tick), dir = Math.sign(wt) || 1, k = Math.abs(wt) / l.wind;
+    const wt = windAt(l, s.tick), dir = Math.sign(wt) || 1, k = Math.abs(wt) / Math.abs(l.wind);
     for (let j = 0; j < 9; j++) {
       const xx = (((clock * 60 * wt / 30 + j * 47) % 360) + 360) % 360, yy = 30 + j * 58, len = 6 + 22 * k;
       line(xx, yy, xx - dir * len, yy + 1, '#71907d88', 1.4);
@@ -602,7 +610,16 @@ function draw() {
     for (const [i, p] of weedLine.entries()) if ((i + Math.floor(clock * 6)) % 2 === 0) ellipse(p.x, p.y, 2, 2, '#8b5fa8aa');
   }
   // The aim arc: the rules' own flight for this pull, as far as the guide setting shows.
-  const aim = finger && Math.hypot(finger.dx, finger.dy) > 7 ? finger : matchMedia('(pointer:fine)').matches && !finger ? keyAim : null;
+  // Before the first throw of the first garden the page pulls the sling itself, slowly, over and over.
+  const show = !finger && !threw && !isDaily && at === 0 && screen === 'play' && !busy(s) && s.status === 'play';
+  const demo = show ? (u => ({ dx: -38 * u, dy: 82 * u, u }))(Math.min(1, (clock % 2.6) / 1.5)) : null;
+  if (demo && demo.u > 0.1) {
+    const f = s.flowers[s.selected], hx = f.x + demo.dx * 0.42, hy = f.y - 20 + demo.dy * 0.42;
+    line(f.x - 5, f.y - 20, hx, hy, '#b8905699', 2); line(f.x + 5, f.y - 20, hx, hy, '#b8905699', 2);
+    ellipse(hx, hy, 9, 9, '#28645044'); ellipse(hx, hy, 4, 4, '#286450aa');
+    for (const [i, p] of preview(s, demo.dx, demo.dy, 46).entries()) ellipse(p.x, p.y, 2, 2, `rgba(40,100,80,${0.4 * demo.u * Math.max(0.3, 1 - i / 50)})`);
+  }
+  const aim = finger && Math.hypot(finger.dx, finger.dy) > 7 ? finger : matchMedia('(pointer:fine)').matches && !finger && !demo ? keyAim : null;
   if (aim && screen === 'play' && !busy(s) && s.status === 'play') {
     const guide = set.get('guide'), max = guide === 'full' ? 150 : guide === 'short' ? 9 : l.dots;
     const pts = preview(s, aim.dx, aim.dy, max), alpha = finger ? 1 : 0.35;
@@ -639,7 +656,9 @@ function frame(now) {
   for (const k of sparks) k.t += dt; sparks = sparks.filter(k => k.t < k.life + 0.1);
   if (screen === 'play' && s) {
     if (s.status === 'play') {
-      seconds += dt; acc += dt * (set.get('pace') === 'quick' ? 1.35 : 1);
+      // The clock counts flight in garden time, so the quick pace buys no place on today's board.
+      const fast = set.get('pace') === 'quick' ? 1.35 : 1;
+      seconds += dt * (busy(s) ? fast : 1); acc += dt * fast;
       while (acc >= DT) { step(s); acc -= DT; if (s.events.length) events(); if (s.status !== 'play') break; }
     } else {
       if (!endDelay) {

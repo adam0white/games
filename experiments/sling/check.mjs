@@ -68,9 +68,14 @@ async function open(browser, device) {
     return route.fulfill({ status: 200, headers: { ...headers, 'content-type': 'application/json' }, body: '{"ok":true}' });
   });
   page.on('pageerror', e => errors.push(String(e)));
+  let cutLoad = false;
   page.on('console', m => {
     const expectedNetworkError = fault && (/Failed to load resource|net::ERR_INTERNET_DISCONNECTED/i.test(m.text()) || m.location().url.includes('/lab-api/board/sling'));
-    if (m.type() === 'error' && !expectedNetworkError) errors.push(m.text());
+    // WebKit words a worker module load cancelled by a reload as an access control error, then a failed import.
+    const cut = /^Cannot load \S+\/(sling\/(sim|levels|daily-worker)|kit\/curve)\.js due to access control checks\.$/.test(m.text());
+    const after = cutLoad && m.text() === 'Importing a module script failed.';
+    cutLoad = cut;
+    if (m.type() === 'error' && !expectedNetworkError && !cut && !after) errors.push(m.text());
   });
   // A reload or a new address while the daily worker is still loading its modules cancels those loads. That is not a fault.
   const workerLoad = r => /\/(sling\/(sim|levels|daily-worker)|kit\/curve)\.js$/.test(r.url()) && /cancel|abort/i.test(r.failure()?.errorText || '');
