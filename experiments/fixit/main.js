@@ -1725,10 +1725,14 @@ function restoreAfterReload() {
   if (checkpoint.mode === 'daily' && checkpoint.today !== today) return false;
   const state = checkpoint.state;
   if (!Array.isArray(state?.lanes) || !Array.isArray(state.log) || !Array.isArray(state.queue)) return false;
-  // Reconnect the active repair and lane to the objects the simulation updates.
+  // Reconnect the active repair and lane to the objects the simulation updates. Indexes must be whole numbers and every
+  // repair a known kind, so a stored record can only name objects the simulation made.
+  if (state.lanes.length && !Number.isInteger(state.station)) return false;
+  if (!Number.isInteger(state.stepN)) return false;
   state.cust = state.lanes.length ? state.lanes[state.station] : state.cust;
   state.reps = state.cust?.reps;
-  state.rep = state.reps?.[state.stepN];
+  if (!Array.isArray(state.reps) || !state.reps.every(r => KINDS.includes(r?.kind))) return false;
+  state.rep = state.reps[state.stepN];
   if (!KINDS.includes(state.rep?.kind)) return false;
   if (state.lv) state.day = Infinity;
   ({ mode, lvN, card, seenBase, jobKey } = checkpoint);
