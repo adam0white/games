@@ -225,6 +225,7 @@ let menuGuest = null;
 
 // ---------- a day
 function beginDay() {
+  pickRung = null;   // a picked shift lasts for one visit to the menu
   paceId = opts.get('pace'); rush = null; clearRush(); $('nextDay').textContent = t('nextDay'); endMain(false);
   art.register.reset?.();
   if (menuGuest) { menuGuest.gone = true; menuGuest = null; }
@@ -802,7 +803,7 @@ function shop(fresh = null) {
     // One clear next step: the cheapest building the next rank still needs, else the coins to save, else the rank itself.
     const missing = Object.entries(next.needs).filter(([k, v]) => save.built[k] < v).map(([k]) => ({ k, cost: sim.canBuild(save, k).cost ?? 1e9 })).sort((a, b) => a.cost - b.cost);
     const step = c.ok ? t('rankReady') : missing.length ? t('nextUp', { what: `${t('b_' + missing[0].k)} ${t('lv', { n: save.built[missing[0].k] + 1 })}` }) : t('saveFor', { n: next.cost - save.coins });
-    $('starBox').innerHTML = `<div class="title">${starText(save.tier + 1)} ${t('starUp', { rank: rankName(save.tier + 1) })}</div><div class="need">${needs}</div><div class="nextStep">➜ ${step}</div>${sim.twistFor(save.tier + 1) && sim.twistFor(save.tier + 1) !== sim.twistFor(save.tier) ? `<div class="twist">🌬 ${t('twistNew')}: ${t('tw_' + sim.twistFor(save.tier + 1).id)}</div>` : ''}<button id="starGo" class="main${c.ok ? ' ready' : ' locked'}"><i class="coin"></i> ${next.cost}</button>`;
+    $('starBox').innerHTML = `<div class="title">${starText(save.tier + 1)} ${t('starUp', { rank: rankName(save.tier + 1) })}</div><div class="need">${needs}</div><div class="nextStep" id="nextStep" aria-live="polite">➜ ${step}</div>${sim.twistFor(save.tier + 1) && sim.twistFor(save.tier + 1) !== sim.twistFor(save.tier) ? `<div class="twist">🌬 ${t('twistNew')}: ${t('tw_' + sim.twistFor(save.tier + 1).id)}</div>` : ''}<button id="starGo" class="main${c.ok ? ' ready' : ' locked'}" aria-describedby="nextStep"><i class="coin"></i> ${next.cost}</button>`;
     $('starGo').addEventListener('click', () => (sim.canStar(save).ok ? starUp() : showNeed()));
   }
   const goal = id => TIERS[save.tier + 1] && save.built[id] < (TIERS[save.tier + 1].needs[id] ?? 0);
@@ -903,6 +904,7 @@ function showNeed() {
   els.push(...$('starBox').querySelectorAll('.need span:not(.ok)'));
   if (save.coins < next.cost) els.push($('shopCoins').parentElement);
   for (const el of els) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+  { const miss = Object.keys(next.needs).filter(k => save.built[k] < next.needs[k]).map(k => `${t('b_' + k)} ${t('lv', { n: next.needs[k] })}`); if (save.coins < next.cost) miss.push(`🪙 ${next.cost}`); $('nextStep').textContent = `➜ ${t('stillNeed', { what: miss.join(', ') })}`; }   // said as well as shown
   $('builds').querySelector('.bld.flash')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
   rec.event('rankTry', { need: Object.keys(next.needs).filter(k => save.built[k] < next.needs[k]).join(' '), coins: save.coins < next.cost ? 1 : 0 });
 }
@@ -1188,7 +1190,7 @@ function nightMenu() {
   const at = pickRung ?? rungAt();
   $('laneRush').textContent = at == null ? t('rush') : t('laneRush', { n: at + 1, m: sh.LADDER.length });
   $('rush').innerHTML = at == null ? `🔥 ${esc(t('shiftOpen'))} <small>${starRow(rushSave.stars?.[save.tier] ?? 0)}</small>` : `${esc(rungLabel(at))} <small>${esc(rungGoal(at))}</small>`;
-  const pips = sh.LADDER.slice(0, Math.min(sh.LADDER.length, open + 1)).map((R, i) => (i >= open ? `<button class="pip lock" data-lock="${R.from}">🔒</button>` : `<button class="pip${i === at ? ' at' : ''}${i > rushSave.rung ? ' lock' : ''}" data-rung="${i}"${i > rushSave.rung ? ' disabled' : ''}><b>${i + 1}</b><i>${i < rushSave.rung || rushSave.rungs[i] ? starRow(rushSave.rungs[i] ?? 0) : NIGHT_ICON[R.night]}</i></button>`)).join('');
+  const pips = sh.LADDER.slice(0, Math.min(sh.LADDER.length, open + 1)).map((R, i) => (i >= open ? `<button class="pip lock" data-lock="${R.from}">🔒</button>` : `<button aria-pressed="${i === pickRung}" class="pip${i === at ? ' at' : ''}${i > rushSave.rung ? ' lock' : ''}" data-rung="${i}"${i > rushSave.rung ? ' disabled' : ''}><b>${i + 1}</b><i>${i < rushSave.rung || rushSave.rungs[i] ? starRow(rushSave.rungs[i] ?? 0) : NIGHT_ICON[R.night]}</i></button>`)).join('');
   $('nights').innerHTML = save.tutorial && rushSave.plays ? pips : '';
   $('nights').querySelector('.at')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
 }
@@ -1196,7 +1198,8 @@ $('nights').addEventListener('click', ev => {
   const lock = ev.target.closest('[data-lock]'); if (lock) { SFX.tap(); $('lockLine').textContent = t('shiftLock', { n: sh.rungsOpen(save) + 1, r: rankName(Number(lock.dataset.lock)) }); return; }
   const b = ev.target.closest('[data-rung]'); if (!b) return;
   const i = Number(b.dataset.rung); snd.unlock(); if (screen !== 'menu' || rush || !(i <= rushSave.rung && i < sh.rungsOpen(save))) return;
-  pickRung = i === rungAt() ? null : i; SFX.tap(); nightMenu();   // a number picks the shift; the Rush button plays it
+  pickRung = i === pickRung || i === rungAt() ? null : i; SFX.tap(); nightMenu();   // a second tap puts the button back on the next shift
+  $('nights').querySelector(`[data-rung="${i}"]`)?.focus({ preventScroll: true });   // a number picks the shift; the Rush button plays it
   $('rush').classList.remove('pop'); void $('rush').offsetWidth; $('rush').classList.add('pop');
 });
 const SEAT_COLOR = ['#ff7a4d', '#3fb6ff', '#a97bff', '#4fcf7a', '#ffc933'];

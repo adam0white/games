@@ -1224,3 +1224,9 @@ and stays a Diner; tapping shift 1 under "Shift 3" changes the button to "Shift 
 plays shift 1; the pause card shows the setting's line. `walks/cog.mjs` still finds the card frozen while loading,
 in English and Turkish, at 390 by 844 and 320 by 568 (the Play button now has one width in both states). Not
 checked: how the progress reads on a slow phone network (it counts model files, not bytes).
+
+**Outside review (Opus, four findings, all fixed).** Keyboard focus fell to the page after picking a shift number
+(it now stays on the number); with every shift cleared there was no way back to the open shift (a second tap on
+the picked number undoes it); the rank button and the picked number said nothing to a screen reader (the button is
+described by the next-step line, which now reads what is still needed after a press and is announced; numbers carry
+aria-pressed); a pick outlived a Story day (it lasts one visit to the menu).
