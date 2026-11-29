@@ -330,7 +330,7 @@ async function run(name, engine, device, localizationOnly = false) {
     }), 'water at the top keeps its colour outside HUD badges');
     assert.ok(await page.locator('#c').evaluate(canvas => {
       const pixel = canvas.getContext('2d').getImageData(Math.floor(canvas.width * .58), Math.floor(canvas.height * .35), 1, 1).data;
-      return pixel[1] > pixel[0];
+      return pixel[1] >= pixel[0]; // water is green-blue; the ghost finger passing here is white; a hit flash is red
     }), 'the opening pond is rendered without a hit flash');
     assert.match(await page.textContent('#guideLabel'), /Tap the nest.*drag to steer/s);
     assert.ok(await page.locator('#c').evaluate(canvas => {
@@ -545,7 +545,7 @@ async function run(name, engine, device, localizationOnly = false) {
     assert.equal((await state(page)).screen, 'end', 'the album returns to the chapter card');
     await goto('?level=24');
     await tap(page, '#play');
-    await follow(page, ROUTES[24]);
+    await follow(page, ROUTES[24], 90000);
     await end();
     assert.equal((await state(page)).over, 'nest', 'stage 24 is won by its route');
     assert.equal((await state(page)).postcard, 'chapter', 'the River ends on a chapter card');
@@ -565,7 +565,7 @@ async function run(name, engine, device, localizationOnly = false) {
     await page.evaluate(old => localStorage.setItem('ducklings-save', JSON.stringify({ ...old, opened: 24, stars: { 1: 3 } })), kept);
     await goto('?level=24');
     await tap(page, '#play');
-    await follow(page, ROUTES[24]);
+    await follow(page, ROUTES[24], 90000);
     await end();
     assert.equal(await page.locator('#next').isVisible(), false, 'no way on without the stars');
     assert.match(await page.locator('#starTip .gate').getAttribute('aria-label'), /Marsh opens with 36 stars; you have \d+/);

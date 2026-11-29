@@ -165,6 +165,10 @@
     #menu h1 + nav { margin-top: 4px; }
     #nodes button { min-height: 44px; }
   }
+  @media (max-height: 660px) {
+    #menuArt { height: 52px; width: 136px; }
+    #menu h1 { font-size: 2.1em; }
+  }
   @media (prefers-reduced-motion: reduce) {
     #endStars span { transition: none; }
     #quackDemo .icon:nth-child(2) { animation: none; transform: translateX(6px); }
@@ -393,7 +397,7 @@ function menu() {
   $('endless').textContent = data.opened <= ENDLESS_AFTER ? countText('endlessLocked', ENDLESS_AFTER)
     : data.endless ? countText('endlessBest', data.endless) : t('endless');
   $('daily').disabled = data.opened <= ENDLESS_AFTER;
-  $('daily').textContent = dailyBest() ? countText('dailyBest', dailyBest()) : t('daily');
+  $('daily').textContent = data.opened <= ENDLESS_AFTER ? countText('dailyLocked', ENDLESS_AFTER) : dailyBest() ? countText('dailyBest', dailyBest()) : t('daily');
   const album = $('album');
   album.hidden = !data.home;
   album.setAttribute('aria-label', countText(data.home === 1 ? 'oneHome' : 'ducksHome', data.home));
@@ -504,6 +508,7 @@ const note2 = (type, d) => { if (recCount < 150) { recCount++; rec.event(type, d
 
 function finish() {
   playing = false;
+  $('pause').style.display = 'none'; $('quack').style.display = 'none';
   const won = s.over === 'nest', got = stars(s), n = s.arrived.length;
   endRun(won ? 'nest' : 'lost-all', { stage: s.stage, arrived: n, collected: s.joins, stars: got, score: s.score, why: s.why, mode });
   data.home += n; data.looks ||= {};
@@ -630,7 +635,12 @@ function rollCall(delay0) {
   });
 }
 canvas.addEventListener('pointermove', e => { if (e.pointerId === finger) aimAt(e); });
-canvas.addEventListener('pointerup', e => { if (e.pointerId === finger) { finger = null; if (set.get('steer') === 'hold') destination = null; } });
+canvas.addEventListener('pointerup', e => {
+  if (e.pointerId !== finger) return;
+  finger = null;
+  // 'She stops': lifting a held finger stops her; a quick tap still sends her to the spot, as the first stages teach.
+  if (set.get('steer') === 'hold' && lastTap && performance.now() - lastTap.t > 300) destination = null;
+});
 for (const type of ['pointercancel', 'lostpointercapture']) canvas.addEventListener(type, e => {
   if (e.pointerId === finger) finger = destination = null;
 });
@@ -1598,7 +1608,7 @@ const introSpot = h => h.kind === 'pike' ? [h.cx, h.cy, h.R + .05] : h.kind === 
 function watchIntro(now) {
   if (intro && now - intro.t0 > INTRO_MS) intro = null;
   showGuideLabel(intro ? 'introLabel' : null);
-  if (intro || waitTouch) return;
+  if (intro || (waitTouch && s.endless)) return;
   for (const h of s.hazards) {
     // In the endless pond each kind is shown once ever; on a lesson stage its own kind is shown on every try.
     const lessonKind = !s.endless && LEVELS[s.stage].lesson === h.kind;
@@ -1624,13 +1634,15 @@ function drawIntro(now) {
   const toX = hr ? sx(hx) : Math.min(sx(.9), px + pw / 2), toY = sy(hy) + (hr ? hr * u + 6 * dpr : half * u);
   if (toY < py) { g.beginPath(); g.moveTo(px + pw / 2, py); g.lineTo(toX, toY); g.stroke(); }
   g.setLineDash([]);
-  introScene(g, intro.kind, px, py, pw, ph, still ? 1.6 : (now - intro.t0) / 1000);
+  introScene(g, intro.kind, px, py, pw, ph, still ? 1.6 : (now - intro.t0) / 1000, intro.h.dir ?? 1);
   g.restore();
 }
 // A looping picture, a little under three seconds: the warning, the thing itself, and a duckling jumping clear.
-function introScene(q, kind, x, y, w, h, time) {
+function introScene(q, kind, x, y, w, h, time, dir = 1) {
   const p = time % 2.8, S = w * 2.2, X = f => x + f * w, Y = f => y + f * h;
   q.save();
+  // The wind in the picture blows the way this gust blows.
+  if (kind === 'gust' && dir < 0) { q.translate(2 * x + w, 0); q.scale(-1, 1); }
   q.fillStyle = '#fff9df'; q.beginPath(); q.roundRect(x, y, w, h, 16 * dpr); q.fill();
   q.beginPath(); q.roundRect(x + 4 * dpr, y + 4 * dpr, w - 8 * dpr, h - 8 * dpr, 12 * dpr); q.fillStyle = '#86c2bd'; q.fill(); q.clip();
   const warn = p < 1, act = p >= 1, f = Math.min(1, (p - 1) / .5);

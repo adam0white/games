@@ -342,7 +342,7 @@ What the owner's records say (private files, not quoted): three players, 30 runs
 - The straggler: a player who swims to where it was at the start misses it at least 4 more times in 12 than when it is held still.
 - Difficulty: the endless pond and stages 25–40 read one gradient (`difficulty.js`, kit `curve.js`): `G.problems()` empty; log speed never above 0.21 pond widths/s (mother 0.28); the pike lap never under 4.5 s; drain never above 9/s. Endless medians stay where they were (competent about 71 s, average about 42 s).
 - Stars mean something: the Marsh opens with 36 of the 72 stars on 1–24, the Lake with 66 of the 96 on 1–32. A shut chapter and the end card that meets it say how many are needed and held.
-- Screens: menu fits without scrolling to Play at 320x568; check.mjs `fits the viewport` holds at 390x664 (iPhone 13) in English and Turkish on every chapter tab; every target at least 44 px.
+- Screens: menu fits without scrolling to Play at 320x568; check.mjs `fits the viewport` holds at 390x664 (iPhone 13) in English and Turkish on every chapter tab; every target at least 44 px. At 360x640 the Turkish privacy notice runs to four lines, so under 660 px tall the menu picture and title shrink, and the locked endless and daily labels read "Sonsuz · 3. etaptan" / "Bugün · 3. etaptan" to stay on one line.
 - Home: with `?from=small` the menu and end cards show "‹ Small games"; without it, none. A won stage writes `hub:results.ducklings` with outcome 'won'.
 
 ### Bot numbers (`node bots.mjs`, all pass)
@@ -387,6 +387,12 @@ An endless pond laid from the UTC date (FNV-1a of `YYYY-MM-DD`), the same for ev
 ### Juice
 
 A wake behind the mother, longer with speed. The eager duckling bounces when the line stops, the sleepy one dozes (z's), the loud one calls with its own sound rings. Everyone home: the nest ducklings hop in a wave, hearts rise, each peeps in turn and she quacks; the card waits 1.3 s for it. Lesson stages ring the new thing and play its little picture on every try; the straggler's reach is a dashed line under it.
+
+### Second-model review (lens: content variety, level fairness, touch input)
+
+Fixed: the gust picture blew the wrong way on stage 36 (it now follows the gust's direction); on a lesson stage the new thing is ringed and shown before the first touch, not only after it comes into view (the heron could cost a heart before its picture showed); with "She stops", a quick tap still sends her to the spot, so stages 1–2 still teach; Pause and Quack hide once a run ends (they ignored taps during the full-nest party); Today's pond says it opens after stage 3.
+
+Left, with reasons: the straggler on 26 can be met by waiting in the middle of its reach (3★ in 9.7 s). That is the intended answer (read its reach and wait where it will be); chasing where it was fails 7 of 12 layouts. Reeds on 30 and 32 change no clear time for the planner (see the dropped reeds lesson); they stay as scenery with a real slow-down. Fixed routes clear 28, 33 and 35 across start delays: these are route-choice stages, not timing stages.
 
 ### Tried and dropped
 
