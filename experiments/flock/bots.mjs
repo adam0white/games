@@ -11,92 +11,19 @@ if (mutation && !musicOnly) {
   const broken = 'vy -= dogY * force;';
   const code = await readFile(source, 'utf8');
   assert.ok(code.includes(normal), 'mutation target exists');
-  simulation = await import('data:text/javascript;base64,' + Buffer.from(code.replace(normal, broken)).toString('base64'));
+  // sim.js imports the kit by a relative path, which a data: URL cannot resolve: point it at the real file.
+  const kit = new URL('../kit/curve.js', import.meta.url).href;
+  assert.ok(code.includes("'../kit/curve.js'"), 'kit import target exists');
+  simulation = await import('data:text/javascript;base64,' + Buffer.from(code.replace(normal, broken).replace("'../kit/curve.js'", `'${kit}'`)).toString('base64'));
 }
 const { createGame, step, command, leftEdge, rightEdge, GATE, PEN, HOME_POINTS, RESCUE_POINTS } = simulation;
 const { cue, steerable } = await import('./teach.js');
+const { players } = await import('./players.mjs');
 const FRAME = 1 / 30;
 
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 
-function sweep(game, speed = 26, x = 180) {
-  return { x, y: Math.max(148, 414 - game.time * speed) };
-}
-
-function distance(a, b) {
-  return Math.hypot(a.x - b.x, a.y - b.y);
-}
-
-// What the careful shepherd wants to do now. careful() acts on it directly; the clumsy bot passes it through a finger.
-function intent(game, {wide = true, lie = true, park = false} = {}) {
-  const {outrun, gate} = game.terrain;
-  if (game.dog.mode === 'outrun') return {kind: 'wait'};
-  if (outrun && !outrun.gathered && wide) return {kind: 'outrun', dir: Math.sign(outrun.x - 180)};
-  if (gate && !gate.open && (lie || park)) {
-    const atGate = game.sheep.some(s => s.status === 'field' && s.y < gate.y + 19 &&
-      s.y > gate.y && Math.abs(s.x - gate.x) < gate.width / 2);
-    if (atGate) {
-      if (park) return {kind: 'run', target: {x: gate.x - 108, y: gate.y - 22}};
-      if (Math.hypot(game.dog.x - gate.x, game.dog.y - gate.y) >= 110) return {kind: 'run', target: {x:gate.x, y:gate.y + 59}};
-      return {kind: 'hold'};
-    }
-  }
-  if (game.level === 1) return {kind: 'run', target: sweep(game)};
-  const field = game.sheep.filter(sheep => sheep.status === 'field');
-  if (!field.length) return {kind: 'wait'};
-  if (game.wolf?.active || game.wolf?.phase === 'eyes' && game.wolf.age > 1.7) {
-    if (field.some(animal => distance(animal, game.wolf) < 92)) return {kind: 'run', target: game.wolf};
-  }
-  const priority = animal => {
-    const edge = Math.min(animal.x - leftEdge(animal.y), rightEdge(animal.y) - animal.x);
-    return animal.y + Math.max(0, 21 - edge) * 6;
-  };
-  const anchor = field.reduce((best, animal) => priority(animal) > priority(best) ? animal : best);
-  const group = field.filter(animal => distance(animal, anchor) < 53 && animal.y > anchor.y - 40);
-  const barrier = [game.terrain.bridge, game.terrain.gate, game.terrain.lane]
-    .find(b => b && anchor.y >= b.y + b.height - .1);
-  return {kind: 'run', target: drive(group, barrier ?? GATE)};
-}
-
-function careful(game, options) {
-  const want = intent(game, options);
-  if (want.kind === 'outrun') command(game, 'outrun', want.dir);
-  if (want.kind === 'hold' && game.dog.mode !== 'hold') command(game, 'hold');
-  return want.kind === 'run' ? want.target : null;
-}
-
-function drive(group, gate = GATE) {
-  const x = group.reduce((sum, animal) => sum + animal.x, 0) / group.length;
-  const y = group.reduce((sum, animal) => sum + animal.y, 0) / group.length;
-  const gateDx = gate.x - x;
-  const aimX = Math.abs(gateDx) < 24 ? x : gate.x - Math.sign(gateDx) * 8;
-  const aimY = gate.y - 21;
-  const dx = aimX - x;
-  const dy = aimY - y;
-  const length = Math.hypot(dx, dy);
-  const offset = group.length > 3 ? 37 : 31;
-  const goalY = clamp(y - dy / length * offset, GATE.y + 8, 502);
-  const goalX = clamp(x - dx / length * offset, leftEdge(goalY) - 25, rightEdge(goalY) + 25);
-  return { x: goalX, y: goalY };
-}
-
-function bulk(game) {
-  if (game.level === 1) return sweep(game);
-  const field = game.sheep.filter(animal => animal.status === 'field' && !animal.stray);
-  const groups = field.map(anchor => field.filter(animal => distance(animal, anchor) < 49));
-  const biggest = groups.reduce((best, group) => group.length > best.length ? group : best, []);
-  return biggest.length > 2 ? drive(biggest) : null;
-}
-
-function play(level, seed, policy, pace = 3) {
-  const game = createGame(level, seed);
-  let target = game.dog;
-  for (let frame = 0; game.status === 'play' && frame <= (game.limit + 1) / FRAME; frame++) {
-    if (frame % pace === 0) target = policy(game);
-    step(game, FRAME, target);
-  }
-  return game;
-}
+const { sweep, distance, intent, careful, drive, bulk, play } = players(simulation);
 
 function penCount(game) {
   return game.sheep.filter(animal => animal.status === 'home').length;
@@ -122,7 +49,7 @@ function checkPen(game) {
 // The careful shepherd and two clumsy ones (a quarter, then three fifths, of their targets a random spot) play evenings on a stand-in audio clock
 // that runs with the sim. Claims: each sheep into the fold plays exactly one note of the evening's tune (or waits when four
 // notes already wait) and nothing else plays one; a sheep breaking away is a missed note; a sheep lost is a blow that thins
-// the music for two bars; every note is on the score's grid, in its chord and in the tune's order (kit/check/music-claims.mjs);
+// the music for two bars (a loss while it is already thin adds nothing, as on the page); every note is on the score's grid, in its chord and in the tune's order (kit/check/music-claims.mjs);
 // the heartbeat sounds while the wolf runs; the chords turn major only once four fifths of the flock is home; the high note
 // sounds only in the last of the light; and the music never changes the rules (a twin evening without it ends the same).
 // --mutate runs twice with song.js broken on purpose (a stray plays a note; notes on a clock instead of on the fold) and must fail.
@@ -146,7 +73,7 @@ async function musicClaims(mutate) {
       const before = look(game), home = game.home, lost = game.lost, strays = game.sheep.filter(s => s.stray).length;
       step(game, FRAME, steerable(game) ? target : null); step(twin, FRAME, steerable(twin) ? twinTarget : null);
       const m = mood(game); b.mood({ on: game.status === 'play', ...m });
-      const h = heard(before, game), got = b.heard(h);
+      const h = heard(before, game), got = b.heard({ ...h, blows: b.song.bare ? 0 : Math.min(1, h.blows) });
       if (h.notes !== game.home - home) fail.push(`evening ${level} seed ${seed}: ${h.notes} notes for ${game.home - home} sheep into the fold`);
       if (h.misses !== game.sheep.filter(s => s.stray).length - strays) fail.push(`evening ${level} seed ${seed}: a stray is not a missed note`);
       if (h.blows !== game.lost - lost) fail.push(`evening ${level} seed ${seed}: a lost sheep is not a blow`);
@@ -202,6 +129,7 @@ checkPen(tutorial);
 function singleSheep(kind, dogY) {
   const game = createGame(2, 20);
   game.sheep.length = 1;
+  game.leadId = 1; game.nextWolf = Infinity; // one sheep alone: no bellwether to follow, no wolf
   Object.assign(game.sheep[0], { x: 180, y: 305, kind });
   Object.assign(game.dog, { x: 180, y: dogY });
   step(game, 1, { x: 180, y: dogY });
@@ -246,7 +174,9 @@ for (const [hazard, edge, sign] of [['woods', leftEdge, -1], ['stream', rightEdg
   step(game, 1.35, { ...game.dog });
   assert.equal(animal.status, 'lost');
   assert.equal(animal.lostTo, hazard);
-  assert.equal(game.status, 'lost', 'one sheep lost ends the run');
+  // Since 2026-11-29 a lost sheep costs the "none lost" star, not the evening: the fold must still reach its need.
+  assert.equal(game.status, 'play', 'one sheep lost leaves the evening running');
+  assert.ok(game.need < game.sheep.length, 'the fold can still reach its need');
   checkPen(game);
 }
 
@@ -264,31 +194,47 @@ for (let i = 0; i < 500 && !risk.wolf; i++) step(risk, FRAME, stationary);
 assert.equal(risk.wolf?.phase, 'eyes', 'eyes appear at the forest before the wolf runs');
 assert.ok(risk.wolf.x < leftEdge(risk.wolf.y));
 risk.sheep.length = 2;
+risk.need = 1;
 const flank = risk.wolf.y;
 const front = risk.wolf.x + 68;
 Object.assign(risk.sheep[0], { x: front, y: flank - 24, vx: 0, vy: 0, kind: 'ewe' });
 Object.assign(risk.sheep[1], { x: front, y: flank + 24, vx: 0, vy: 0, kind: 'ewe' });
 const control = structuredClone(risk);
 control.wolf = null;
+control.wolves = [];
 control.nextWolf = Infinity;
 step(risk, 0.7, stationary);
 step(control, 0.7, stationary);
 assert.deepEqual(risk.sheep, control.sheep, 'eyes alone do not change animal motion');
-// Sample late in the crossing after the two ewes have had time to diverge.
-step(risk, 4.9, stationary);
-step(control, 4.9, stationary);
-assert.equal(risk.wolf?.phase, 'run');
-const spread = distance(...risk.sheep);
-const controlSpread = distance(...control.sheep);
-assert.ok(spread > controlSpread + 15, 'the active wolf scatters nearby sheep');
-assert.ok(risk.sheep.every((animal, i) => animal.panic > 0 && animal.x > control.sheep[i].x + 20));
-console.log(`Wolf crossing at ${risk.wolf.age.toFixed(1)} s: ${spread.toFixed(2)} units apart vs ${controlSpread.toFixed(2)} without a wolf.`);
-const uninterrupted = structuredClone(risk);
-const threat = { x: risk.wolf.x, y: risk.wolf.y };
-step(risk, 0.65, threat);
-step(uninterrupted, 0.65, stationary);
-assert.equal(uninterrupted.wolf?.phase, 'run', 'the wolf would still be running without the dog');
-assert.equal(risk.wolf?.phase, 'leave', 'the dog ends the crossing early');
+// Since 2026-11-29 the running wolf hunts the most separated sheep and takes one it reaches alone.
+const hunt = structuredClone(risk);
+for (let i = 0; i < 6 / FRAME && !hunt.taken; i++) step(hunt, FRAME, stationary);
+assert.equal(hunt.taken, 1, 'a wolf left alone takes a separated sheep');
+assert.equal(hunt.sheep.filter(s => s.status === 'lost' && s.lostTo === 'wolf').length, 1);
+assert.equal(hunt.status, 'play', 'a sheep taken costs the star, not the evening');
+for (let i = 0; i < 4 / FRAME && hunt.wolves.length; i++) step(hunt, FRAME, stationary);
+assert.equal(hunt.wolves.length, 0, 'the wolf leaves with what it took');
+assert.ok(hunt.nextWolf > hunt.time + 6, 'and the next one waits its gap');
+// The same two ewes packed among six flock-mates: nobody is apart, so the wolf scatters but takes nothing in its run.
+const packed = createGame(4, 4);
+for (let i = 0; i < 500 && !packed.wolf; i++) step(packed, FRAME, stationary);
+packed.sheep.length = 8;
+packed.need = 1;
+packed.sheep.forEach((s, i) => Object.assign(s, { x: packed.wolf.x + 150 + (i % 3) * 9, y: packed.wolf.y - 9 + Math.floor(i / 3) * 9, vx: 0, vy: 0, kind: 'ewe', status: 'field' }));
+const packedHome = packed.sheep.map(s => ({ x: s.x, y: s.y }));
+while (!packed.wolf.active) step(packed, FRAME, stationary);
+for (let i = 0; i < 3 / FRAME; i++) step(packed, FRAME, stationary);
+assert.equal(packed.taken, 0, 'a packed flock is not taken in the first 3 s of the run');
+const scattered = packed.sheep.reduce((m, s, i) => Math.max(m, distance(s, packedHome[i])), 0);
+assert.ok(scattered > 8, 'the running wolf still scatters the sheep it runs at');
+console.log(`Wolf: a separated ewe is taken at ${hunt.sheep.find(s => s.lostTo === 'wolf').lostAt.toFixed(1)} s; a packed eight lose none in the first 3 s of its run and spread ${scattered.toFixed(1)} units.`);
+// The dog sent at the wolf ends its run early.
+const chased = structuredClone(risk), uninterrupted = structuredClone(risk);
+for (let i = 0; i < 2 / FRAME; i++) { step(chased, FRAME, stationary); step(uninterrupted, FRAME, stationary); }
+assert.equal(chased.wolf?.phase, 'run');
+for (let i = 0; i < 0.9 / FRAME; i++) { step(chased, FRAME, { x: chased.wolf.x, y: chased.wolf.y }); step(uninterrupted, FRAME, stationary); }
+assert.equal(chased.wolf?.phase, 'leave', 'the dog ends the run early');
+assert.equal(chased.taken, 0, 'and nothing was taken');
 
 const tutorialSeeds = [1, 2, 3, 4, 5, 23, 55, 100, 846];
 for (const speed of [10, 26, 80, 200]) {
@@ -309,7 +255,7 @@ const seeds = [1, 23, 55, 846];
 for (let level = 1; level <= 20; level++) {
   const rounds = [...new Set([level, ...seeds])].map(seed => play(level, seed, careful));
   assert.ok(rounds.every(game => game.status === 'won'), `careful bot should win level ${level} on all tested seeds`);
-  assert.ok(rounds.every(game => game.sheep.filter(animal => animal.kind === 'ram').length === (level >= 3 ? 1 : 0)));
+  assert.ok(rounds.every(game => game.sheep.filter(animal => animal.kind === 'ram').length === (level >= 17 ? 3 : level >= 3 ? 1 : 0)));
   rounds.forEach(checkPen);
   campaign.push(...rounds);
   const times = rounds.map(game => game.time);
@@ -328,10 +274,10 @@ console.log(`Level 5 rescue: ${herd.home}/${herd.sheep.length}, ${herd.rescued} 
 const endless = [21, 22, 25, 28, 50].flatMap(level => seeds.map(seed => play(level, seed, careful)));
 for (const [level, count] of [[21, 32], [22, 36], [25, 48], [28, 60], [50, 60]]) {
   const rounds = endless.filter(game => game.level === level);
-  assert.ok(rounds.every(game => game.status === 'won' && game.home === count));
+  assert.ok(rounds.every(game => game.status === 'won' && game.sheep.length === count && game.home >= game.need));
   assert.ok(rounds.every(game => game.sheep.filter(animal => animal.kind === 'ram').length === 1));
   rounds.forEach(checkPen);
-  console.log(`Endless wave ${level - 20}: ${rounds.length}/${rounds.length}, ${count} sheep`);
+  console.log(`Endless wave ${level - 20}: ${rounds.length}/${rounds.length}, ${count} sheep, ${rounds.map(g => g.home).join(' ')} home`);
 }
 console.log(`${campaign.length}/${campaign.length} campaign runs, ${endless.length}/${endless.length} sampled endless runs. Movement, timer, hazards, pen, rescue, wolf and determinism checks passed.`);
 
@@ -446,8 +392,10 @@ for (const [feature, ability] of [['outrun', 'wide'], ['gate', 'lie']]) {
     if (!createGame(level).terrain[feature]) continue;
     const runs = [...new Set([level, ...seeds])].map(seed => play(level, seed, g => careful(g, {[ability]: false})));
     console.log(`Without ${ability}, evening ${level}: ${runs.filter(g => g.status === 'won').length}/${runs.length} cleared.`);
-    assert.ok(runs.every(g => g.status === 'lost' &&
-      (feature === 'outrun' ? g.lost > 0 : !g.terrain.gate.open)), 'restricted policy should fail the field');
+    // Since 2026-11-29 the fold needs only its share, so skipping the flick can still win at dark: it never brings every
+    // sheep home (the bellwether and her lambs stay out). Without the lie-down the gate never opens and nothing gets home.
+    assert.ok(runs.every(g => feature === 'outrun' ? g.home < g.sheep.length && !g.terrain.outrun.gathered
+      : g.status === 'lost' && !g.terrain.gate.open), 'restricted policy should fail the field');
   }
 }
 
@@ -484,10 +432,10 @@ for (const level of wideFields) {
     for (const contact of [.10, .20, .30]) oneFlick(level, seed, contact);
   }
   const led = play(level, level, leadFirst, 1);
-  assert.ok(led.status === 'lost' && !led.terrain.outrun.gathered,
+  assert.ok(led.home < led.sheep.length && !led.terrain.outrun.gathered,
     'driving the uncalled bellwether first cannot take it beyond the grazing strip');
 }
-console.log(`Lead-first drag: 0/${wideFields.length} outrun fields cleared.`);
+console.log(`Lead-first drag: 0/${wideFields.length} outrun fields brought every sheep home.`);
 
 const median = values => values.toSorted((a,b) => a - b)[Math.floor(values.length / 2)];
 const stages = [[1,6], [7,13], [14,20]];

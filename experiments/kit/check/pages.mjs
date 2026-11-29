@@ -298,13 +298,16 @@ export const pages = {
       'night-flock-2:stars': JSON.stringify(flockStars),
       'night-flock-2:daily': JSON.stringify(flockDaily),
       ...Object.fromEntries(flockHints.map(({ key }) => [key, '1'])),
+      // Options (kit/settings.js, 2026-11-29): a returning player's look and pace come back as they left them.
+      'flock:set:look': 'heather', 'flock:set:pace': 'calm',
     },
     state: () => { const s = window.flockState?.(); return s && { screen: s.screen, t: s.game.time }; },
     verify: () => {
-      const { saved, stars, mode, game } = window.flockState();
-      return { saved, stars, mode, level: game.level, play: document.querySelector('#play').textContent };
+      const { saved, stars, mode, game, options } = window.flockState();
+      return { saved, stars, mode, level: game.level, play: document.querySelector('#play').textContent, options, pace: game.pace };
     },
-    expect: { saved: flockSave, stars: flockStars, mode: 'campaign', level: 2, play: 'Play · Evening 2' },
+    expect: { saved: flockSave, stars: flockStars, mode: 'campaign', level: 2, play: 'Play · Evening 2',
+      options: { look: 'heather', pace: 'calm', press: 'standard', aim: 'finger' }, pace: 'calm' },
     verifyPaused: async page => {
       await page.click('#evenings');
       assert.equal(await page.textContent('#record'), 'Daily 2/3 stars · Endless · device best 31');

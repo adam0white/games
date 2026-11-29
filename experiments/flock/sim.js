@@ -1,3 +1,5 @@
+import { gradient } from '../kit/curve.js';
+
 export const WORLD = Object.freeze({ width: 360, height: 520 });
 export const LIMIT_LEVEL = 20;
 export const GATE = Object.freeze({ x: 180, y: 118, width: 86 });
@@ -8,6 +10,24 @@ export const RESCUE_POINTS = 2500;
 export const HAZARD_TIME = 1.15;
 
 const TICK = 1 / 60;
+
+// One gradient for every scalar the evenings harden (kit/curve.js, docs/design/principles.md). Progress is the evening
+// index from 0 (endless wave w sits at 19 + w), times the pace setting. Each bound is a promise in human units:
+//   wolfSpeed  world units/s while it runs; a panicked ewe tops out at 67, so a running wolf gains on a lone sheep; the dog runs 188, so a dog sent at it always catches it (hard 90).
+//   wolfGap    seconds of quiet after a wolf leaves before the next eyes show (never under 7).
+//   keep       the share of the flock the fold must hold to win the evening (never under 60%, never over all).
+//   grab       how close (world units) the running wolf must get to a separated sheep to take it.
+//   alone      a sheep with fewer than this many flock-mates within 24 units is separated and can be taken.
+export const CURVE = gradient({ half: 3 }, {
+  wolfSpeed: { start: 58, limit: 78, hard: [52, 90] },
+  wolfGap: { start: 22, limit: 8, hard: [7, 30] },
+  keep: { start: 0.72, limit: 0.97, hard: [0.6, 1] },
+  grab: { start: 10, limit: 14, hard: [6, 16] },
+  alone: { start: 3, limit: 5, hard: [2, 6] },
+});
+export const PACES = Object.freeze({ calm: 0.5, standard: 1, brisk: 1.6 });
+export function progressOf(level) { return Math.max(0, level - 1); }
+export function knobs(level, pace = 'standard') { return CURVE.at(progressOf(level), { pace: PACES[pace] ?? 1 }); }
 const TAU = Math.PI * 2;
 const DOG_SPEED = 188;
 const FIRST_DRIVE_SPEED = 42;
@@ -23,7 +43,7 @@ const TYPES = {
 // groups require a different approach even with the same animals.
 const LEVELS = [
   { flock: [[12, 180, 347, 28]], lambs: 0, limit: 50 },
-  { flock: [[13, 155, 357, 40], [3, 217, 405, 17]], lambs: 4, limit: 62 },
+  { flock: [[13, 155, 357, 40], [3, 236, 420, 15]], lambs: 4, limit: 62, eyes: 16 },
   { flock: [[15, 197, 350, 43], [5, 111, 375, 19]], lambs: 4, limit: 65 },
   { flock: [[16, 180, 349, 44], [8, 251, 400, 27]], lambs: 5, limit: 71, eyes: 8 },
   { flock: [[13, 121, 313, 33], [14, 234, 374, 34], [1, 95, 442, 0]], lambs: 6, limit: 77, eyes: 11 },
@@ -73,14 +93,43 @@ function course(level) {
   };
 }
 
+// Evenings 11 to 20: each has its own layout and one thing the valley has not shown before (NEWS, below).
+const LATER = {
+  11: [[0.5, 170, 300, 46], [0.25, 120, 420, 30], [0.25, 240, 420, 30]],
+  12: [[0.68, 171, 295, 51], [0.32, 215, 364, 44]],
+  13: [[0.55, 175, 300, 50], [0.45, 175, 430, 40]],
+  14: [[0.5, 120, 300, 40], [0.5, 245, 425, 38]],
+  15: [[0.36, 171, 295, 51], [0.32, 215, 364, 44], [0.32, 137, 430, 37]],
+  16: [[0.4, 120, 300, 40], [0.3, 245, 330, 34], [0.3, 175, 450, 34]],
+  17: [[0.6, 180, 330, 52], [0.2, 100, 455, 22], [0.2, 260, 455, 22]],
+  18: [[0.5, 250, 290, 40], [0.5, 110, 440, 40]],
+  19: [[0.4, 171, 295, 46], [0.3, 230, 380, 40], [0.3, 120, 440, 34]],
+  20: [[0.36, 171, 295, 51], [0.32, 215, 364, 44], [0.32, 137, 430, 37]],
+};
 function laterEvening(level) {
   const count = 60 + 2 * (level - 10);
-  const side = Math.floor(count * .32);
+  const bands = LATER[level] ?? LATER[20];
+  let left = count;
+  const flock = bands.map(([share, x, y, spread], i) => {
+    const n = i === bands.length - 1 ? left : Math.round(count * share);
+    left -= n;
+    return [n, x, y, spread];
+  });
   return {
-    flock: [[count - side * 2, 171, 295, 51], [side, 215, 364, 44], [side, 137, 430, 37]],
-    lambs: Math.floor(count * .24), limit: 110 + 2 * (level - 10), eyes: 8
+    flock, lambs: Math.floor(count * (level === 13 ? .4 : .24)), limit: 110 + 2 * (level - 10), eyes: 8,
+    rams: level >= 17 ? 3 : 1
   };
 }
+
+// What is new on each evening, by its key in words.js. The page shows it as the evening opens.
+export const NEWS = {
+  1: 'newDrive', 2: 'newWolf', 3: 'newBell', 4: 'newBridge', 5: 'newBog', 6: 'newMist', 7: 'newTwo', 8: 'newWind',
+  9: 'newBig', 10: 'newBoth', 11: 'newStream', 12: 'newPack', 13: 'newLambs', 14: 'newSplit', 15: 'newLate',
+  16: 'newThree', 17: 'newRams', 18: 'newFar', 19: 'newAll', 20: 'newLast'
+};
+// The wolf also comes out of the stream side from evening 11 (every other wolf); from 12 two can hunt at once.
+const streamWolf = level => level >= 11;
+const pack = level => level >= 12 && level !== 13 && level !== 17 ? 2 : 1;
 
 function endless(wave, random) {
   const count = Math.min(60, 32 + (wave - 1) * 4);
@@ -98,8 +147,9 @@ function endless(wave, random) {
   };
 }
 
-export function createGame(level = 1, seed = 1) {
+export function createGame(level = 1, seed = 1, { pace = 'standard' } = {}) {
   level = Number.isFinite(level) ? Math.max(1, Math.trunc(level)) : 1;
+  const knob = knobs(level, pace);
   seed = Number(seed) >>> 0;
   const random = randomFrom(seed ^ Math.imul(level, 0x9E3779B1));
   const wave = Math.max(0, level - LIMIT_LEVEL);
@@ -134,8 +184,10 @@ export function createGame(level = 1, seed = 1) {
   byAge.sort((a, b) => b.position - a.position);
   for (const { animal } of byAge.slice(0, rules.lambs)) animal.kind = 'lamb';
   if (level >= 3) {
-    const ramIndex = Math.floor((byAge.length + rules.lambs) / 2);
-    byAge[ramIndex].animal.kind = 'ram';
+    for (let r = 0; r < (rules.rams ?? 1); r++) {
+      const ramIndex = Math.floor((byAge.length + rules.lambs) / 2) + r * 7;
+      byAge[Math.min(byAge.length - 1, ramIndex)].animal.kind = 'ram';
+    }
   }
 
   const adults = sheep.filter(s => s.kind === 'ewe');
@@ -160,12 +212,13 @@ export function createGame(level = 1, seed = 1) {
     terrain, weather: {mist, wind}, leadId: lead.id, calm: 1, minCalm: 1,
     lesson: terrain.outrun ? 'outrun' : terrain.gate ? 'hold' : level === 1 ? 'drag' : null,
     par: parTimes[level - 1] ?? 45,
-    level, wave, seed, status: 'play', started: false, time: 0, limit: rules.limit,
+    level, wave, seed, pace: PACES[pace] ? pace : 'standard', knob, status: 'play', started: false, time: 0, limit: rules.limit,
+    need: Math.min(sheep.length, Math.ceil(sheep.length * knob.keep - 1e-9)), taken: 0, wolves: [],
     dog: { mode: 'run', route: [], x: 180, y: 414, vx: 0, vy: 0, angle: -Math.PI / 2 },
     gate: GATE, pen: PEN, sheep, wolf: null, home: 0, lost: 0, rescued: 0, score: 0,
     required: sheep.length, accumulator: 0,
     nextWolf: rules.eyes ? rules.eyes + random() * 2 : Infinity,
-    wolfCount: 0, wolfOffset: random() * TAU
+    wolfCount: 0, wolfOffset: random() * TAU, streamWolf: !wave && streamWolf(level), pack: wave ? (wave >= 3 ? 2 : 1) : pack(level)
   };
 }
 
@@ -232,47 +285,80 @@ function moveDog(game, target) {
   if (Math.abs(dog.vx) + Math.abs(dog.vy) > 1) dog.angle = Math.atan2(dog.vy, dog.vx);
 }
 
-function moveWolf(game) {
+// A wolf shows its eyes at a bank, then runs at the most separated sheep. If it reaches a sheep that is apart from the
+// flock (fewer than `alone` flock-mates within 24 units) it takes it and leaves. The dog within 43 units sends it off.
+// game.wolf is the first wolf (the page, the pictures and the music read it); game.wolves holds every wolf out.
+function spawnWolf(game) {
+  const right = game.streamWolf && game.wolfCount % 2 === 1;
+  const y = 290 + Math.sin(game.wolfOffset + game.wolfCount * 2.4) * 67;
+  const wolf = { x: right ? rightEdge(y) + 12 : leftEdge(y) - 12, y, side: right ? 1 : -1, phase: 'eyes', active: false,
+    age: 0, angle: right ? Math.PI : 0, pathY: y, prey: -1, carry: -1 };
+  game.wolves.push(wolf);
+  game.wolfCount++;
+}
+function separated(game, field, animal) {
+  let mates = 0;
+  for (const other of field) if (other !== animal && Math.hypot(other.x - animal.x, other.y - animal.y) < 24) mates++;
+  return mates < game.knob.alone;
+}
+function moveWolf(game, field) {
   const { dog, time } = game;
-  let wolf = game.wolf;
-  if (!wolf && time >= game.nextWolf) {
-    const y = 290 + Math.sin(game.wolfOffset + game.wolfCount * 2.4) * 67;
-    wolf = { x: leftEdge(y) - 12, y, phase: 'eyes', active: false, age: 0, angle: 0, pathY: y };
-    game.wolf = wolf;
-    game.wolfCount++;
+  // Evening 2 teaches the lie-down at the cross gate: its wolf waits until that gate is open, so the two lessons do not
+  // land in the same seconds. It still comes inside the evening's first minute.
+  const gate = game.terrain.gate;
+  if (game.level === 2 && !game.wave && gate && !gate.open) game.nextWolf = Math.max(game.nextWolf, time + 3);
+  if (!game.wolves.length && time >= game.nextWolf) {
+    spawnWolf(game);
+    if (game.pack > 1) spawnWolf(game);
   }
-  if (!wolf) return;
-
-  wolf.age += TICK;
-  if (wolf.phase === 'eyes') {
-    if (wolf.age >= 2.3) {
-      wolf.phase = 'run';
-      wolf.active = true;
-      wolf.age = 0;
+  for (const wolf of [...game.wolves]) {
+    wolf.age += TICK;
+    if (wolf.phase === 'eyes') {
+      if (wolf.age >= 2.3) { wolf.phase = 'run'; wolf.active = true; wolf.age = 0; }
+      continue;
     }
-    return;
-  }
-
-  if (wolf.phase === 'run') {
-    if (Math.hypot(dog.x - wolf.x, dog.y - wolf.y) < 43 || wolf.age >= 4.0) {
-      wolf.phase = 'leave';
-      wolf.active = false;
-      wolf.age = 0;
-      wolf.angle = Math.PI;
-    } else {
-      wolf.x += (game.level >= 8 ? 51 : 43) * TICK;
-      const nextY = wolf.pathY + 29 * Math.sin(wolf.age);
-      wolf.angle = Math.atan2(nextY - wolf.y, 43 * TICK);
-      wolf.y = nextY;
+    if (wolf.phase === 'run') {
+      if (Math.hypot(dog.x - wolf.x, dog.y - wolf.y) < 43 || wolf.age >= 6 || !field.length) {
+        wolf.phase = 'leave'; wolf.active = false; wolf.age = 0; wolf.angle = wolf.side < 0 ? Math.PI : 0;
+        continue;
+      }
+      // The hunt: the sheep with the fewest flock-mates near it, nearest first.
+      let prey = game.sheep[wolf.prey];
+      if (!prey || prey.status !== 'field' || wolf.age % 1 < TICK) {
+        let best = Infinity;
+        for (const s of field) {
+          let mates = 0;
+          for (const o of field) if (o !== s && Math.abs(o.x - s.x) < 24 && Math.hypot(o.x - s.x, o.y - s.y) < 24) mates++;
+          const score = mates * 60 + Math.hypot(s.x - wolf.x, s.y - wolf.y);
+          if (score < best) { best = score; prey = s; }
+        }
+        wolf.prey = prey.id;
+      }
+      const dx = prey.x - wolf.x, dy = prey.y - wolf.y, gap = Math.hypot(dx, dy) || 1;
+      const speed = game.knob.wolfSpeed;
+      wolf.x += dx / gap * speed * TICK;
+      wolf.y += dy / gap * speed * TICK;
+      wolf.angle = Math.atan2(dy, dx);
+      if (gap < game.knob.grab && separated(game, field, prey)) {
+        prey.status = 'lost'; prey.lostTo = 'wolf'; prey.lostAt = time; prey.vx = prey.vy = 0;
+        game.lost++; game.taken++;
+        wolf.carry = prey.id; wolf.phase = 'leave'; wolf.active = false; wolf.age = 0;
+        wolf.angle = wolf.side < 0 ? Math.PI : 0;
+      }
+      continue;
     }
-    return;
+    // Leaving: back to its own bank, carrying what it took.
+    const home = wolf.side < 0 ? leftEdge(wolf.y) - 19 : rightEdge(wolf.y) + 19;
+    wolf.x += Math.sign(home - wolf.x) * 94 * TICK;
+    const carried = game.sheep[wolf.carry];
+    if (carried) { carried.x = wolf.x - wolf.side * 8; carried.y = wolf.y + 3; }
+    if (wolf.side < 0 ? wolf.x <= home : wolf.x >= home) {
+      if (carried) carried.gone = true;
+      game.wolves.splice(game.wolves.indexOf(wolf), 1);
+      if (!game.wolves.length) game.nextWolf = time + game.knob.wolfGap;
+    }
   }
-
-  wolf.x -= 94 * TICK;
-  if (wolf.x <= leftEdge(wolf.y) - 19) {
-    game.wolf = null;
-    game.nextWolf = time + Math.max(9, 23 - game.level * 0.85);
-  }
+  game.wolf = game.wolves[0] ?? null;
 }
 
 function enterPen(game, animal) {
@@ -346,7 +432,7 @@ function guideSheep(game, field, index, barriers, out) {
     }
   }
 
-  const { dog, wolf } = game;
+  const { dog } = game;
   const dogX = x - dog.x;
   const dogY = y - dog.y;
   const dogDistance = Math.hypot(dogX, dogY);
@@ -360,9 +446,10 @@ function guideSheep(game, field, index, barriers, out) {
     vy += dogY * force;
   }
 
-  if (wolf?.active) {
-    const dx = x - wolf.x;
-    const dy = y - wolf.y;
+  for (const hunter of game.wolves) {
+    if (!hunter.active) continue;
+    const dx = x - hunter.x;
+    const dy = y - hunter.y;
     const distance = Math.hypot(dx, dy);
     if (distance < 87 && distance > 0.001) {
       const force = 160 * (1 - distance / 87) / distance;
@@ -417,7 +504,7 @@ function guideSheep(game, field, index, barriers, out) {
     vy += (groupY * cohesion + alignY * 0.16) / neighbours;
   }
 
-  if (dog.mode === 'hold' && dogDistance < 104 && !wolf?.active) {
+  if (dog.mode === 'hold' && dogDistance < 104 && !game.wolves.some(w => w.active)) {
     // Dropping the dog's eye releases the nearest sheep from flight.
     vx *= .48;
     vy *= .48;
@@ -533,6 +620,18 @@ function advanceSheep(game) {
   }
 }
 
+// The shepherd may shut the fold once it holds the evening's need: a win now, without the sheep still out (they cost the
+// "every sheep home" star). A choice with a cost: the par star and safety from the next wolf, or the last sheep.
+export function canClose(game) {
+  return game.status === 'play' && game.started && game.home >= Math.min(game.need, game.sheep.length) && game.home < game.sheep.length;
+}
+export function closeFold(game) {
+  if (!canClose(game)) return false;
+  game.status = 'won';
+  game.closed = true;
+  return true;
+}
+
 export function step(game, dt, target = null) {
   if (game.status !== 'play' || !Number.isFinite(dt) || dt <= 0) return game;
   if (target && (!Number.isFinite(target.x) || !Number.isFinite(target.y))) target = null;
@@ -546,7 +645,7 @@ export function step(game, dt, target = null) {
     game.accumulator -= TICK;
     game.time = Math.min(game.limit, game.time + TICK);
     moveDog(game, target);
-    moveWolf(game);
+    moveWolf(game, game.sheep.filter(s => s.status === 'field'));
     advanceSheep(game);
     const field = game.sheep.filter(s => s.status === 'field');
     const panic = field.reduce((sum, s) => sum + s.panic, 0);
@@ -565,11 +664,15 @@ export function step(game, dt, target = null) {
       gate.progress = clamp(gate.progress + TICK * (settled && watching ? .52 : -.25), 0, 1);
       gate.open = gate.progress >= 1;
     }
-    if (game.home === game.sheep.length) game.status = 'won';
-    else if (game.lost) game.status = 'lost';
+    // A lost sheep no longer ends the evening: the fold must hold `need` by dark. Once every sheep is home or lost,
+    // or too many are lost to reach `need`, the evening ends at once.
+    const total = game.sheep.length, need = Math.min(game.need, total);
+    if (game.home === total) game.status = 'won';
+    else if (total - game.lost < need) game.status = 'lost';
+    else if (game.home + game.lost === total) game.status = game.home >= need ? 'won' : 'lost';
     else if (game.time + 1e-9 >= game.limit) {
       game.time = game.limit;
-      game.status = 'lost';
+      game.status = game.home >= need ? 'won' : 'lost';
     }
   }
   return game;

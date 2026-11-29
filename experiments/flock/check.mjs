@@ -546,7 +546,12 @@ async function finishLesson(page, input, atGate) {
       if (queue && Math.hypot(game.dog.x - gate.x, game.dog.y - gate.y) < 105) {
         if (down) await input.up(1);
         down = false;
-        if (atGate && !heldAtGate) await atGate(game);
+        if (atGate && !heldAtGate) {
+          // A drive that stood still near the gate may already have laid the dog down; the lesson asks a standing dog.
+          const lying = (await state(page)).game.dog;
+          if (lying.mode === 'hold') { await input.down(1, lying.x, lying.y); await input.move(1, lying.x, lying.y + 24); await sleep(180); await input.up(1); }
+          await atGate(game);
+        }
         const dog = (await state(page)).game.dog;
         await input.down(1, dog.x, dog.y);
         await page.waitForFunction(() => window.flockState().game.dog.mode === 'hold');
@@ -1298,8 +1303,11 @@ async function run({ name, engine, device }) {
     await screenshot(page, name, '07-heather-wolf');
     const newFields = await valleyChecks(page, name);
     assert.ok(assets.has('/notes/button.js'), 'the real notes button was served');
-    assert.ok(runs(lab).every(r => Number.isInteger(r.data.start?.level) && typeof r.data.start.mode === 'string'),
-      'every recorded run names its evening and mode');
+    // The old ?look=heather link becomes the look setting, and the runs after it say so (options in every run's start).
+    assert.ok(runs(lab).some(r => r.data.start?.look === 'heather') && runs(lab).filter(r => r.data.start).at(-1).data.start.look === 'heather', 'the old look link is kept as the look setting');
+    assert.ok(runs(lab).filter(r => r.data.outcome !== 'between-runs').every(r => Number.isInteger(r.data.start?.level) && typeof r.data.start.mode === 'string'
+      && ['look', 'pace', 'press', 'aim'].every(k => typeof r.data.start[k] === 'string')),
+      'every recorded run names its evening, mode and options');
     assert.ok(runs(lab, 'left').length > 0, 'an evening abandoned from the map is recorded as left');
     assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('night-flock:'))), [],
       'the original flock keeps its own storage namespace');

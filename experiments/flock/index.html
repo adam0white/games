@@ -21,11 +21,13 @@
     <div class="plate">
       <canvas id="field" width="360" height="520" data-i18n-aria="field"></canvas>
       <span id="hint-drag"></span><span id="hint-hold"></span><span id="hint-outrun"></span>
+      <div id="news" hidden><span class="smallcaps" data-i18n="newTonight"></span><span id="news-line"></span></div>
+      <button id="close" type="button" hidden></button>
     </div>
     <footer>
       <div class="measure">
         <span class="smallcaps" data-i18n="fold"></span>
-        <span class="tally"><b id="home">0</b><span class="divider"> / </span><span id="total">12</span></span>
+        <span class="tally"><b id="home">0</b><span class="divider"> / </span><span id="total">12</span> <small id="need"></small></span>
       </div>
       <div class="composure">
         <div class="dusk-label"><label for="calm" class="smallcaps" data-i18n="calm"></label><span id="calm-value">100%</span></div>
@@ -43,6 +45,7 @@
     <button class="language" id="lang-start"></button>
     <div class="smallcaps" id="start-chapter"></div>
     <h2 id="start-title" data-i18n="title"></h2>
+    <p id="start-news"></p>
     <button class="primary" id="play"></button>
   </div></section>
   <section id="paused" class="sheet" aria-labelledby="pause-title"><div class="card">
@@ -52,7 +55,12 @@
     <div id="pause-stars" class="goals"></div>
     <button class="primary" id="resume" data-i18n="resume"></button>
     <div class="pair"><button id="evenings" data-i18n="map"></button><button id="sound"></button></div>
-    <div class="pair"><button id="music"></button></div>
+    <div class="pair"><button id="music"></button><button id="options-open" data-i18n="options"></button></div>
+  </div></section>
+  <section id="options" class="sheet" aria-labelledby="options-title"><div class="card">
+    <h2 id="options-title" data-i18n="options"></h2>
+    <div id="settings"></div>
+    <button class="primary" id="options-done" data-i18n="done"></button>
   </div></section>
   <section id="evenings-screen" class="sheet" aria-labelledby="fields-title"><div class="card atlas">
     <div class="atlas-title"><div><div class="smallcaps" data-i18n="farms"></div><h2 id="fields-title" data-i18n="valley"></h2></div><span id="total-stars"></span></div>

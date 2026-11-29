@@ -1,4 +1,4 @@
-import { command, createGame, LIMIT_LEVEL, RESCUE_POINTS, step } from './sim.js';
+import { canClose, closeFold, command, createGame, LIMIT_LEVEL, NEWS, RESCUE_POINTS, step } from './sim.js';
 import { farm, valley } from './valley.js';
 import { draw } from './art.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
@@ -10,6 +10,9 @@ import { noZoom } from '../kit/zoom.js';
 import { screens } from '../kit/screens.js';
 import { hint } from '../kit/hint.js';
 import { lab } from '../kit/lab.js';
+import { home } from '../kit/home.js';
+import { settings } from '../kit/settings.js';
+import { feedback } from '../kit/fx.js';
 import { cue, steerable } from './teach.js';
 import { t, lang, apply, setLang, num } from './words.js';
 
@@ -18,7 +21,6 @@ const el = id => document.getElementById(id);
 const canvas = el('field');
 const ctx = canvas.getContext('2d');
 const query = new URLSearchParams(location.search);
-const look = query.get('look') === 'heather' ? 'heather' : 'pine';
 const key = 'night-flock-2:save';
 const old = readJson(key);
 const saved = {
@@ -61,19 +63,33 @@ let gesture = null, tutorialMoved = false;
 let dailyDate = '', dailySeed = 0;
 const starNames = ['noneLost', 'calmKept', 'underPar'];
 // Play recording for the game lab: one run for each evening the player touches.
-const rec = lab('flock');
+// Opened from the small games' home (?from=small), the first and end cards get the way back, and a won run is reported there.
+const rec = home(lab('flock', { lang }), { slug: 'flock', back: ['#start .card', '#end .card'], lang });
+// Options (kit/settings.js, owner 2026-11-27): each with a recorded default; snapshot() goes into every run's start.
+const options = settings('flock', {
+  look: { values: ['pine', 'heather'], def: 'pine' },
+  pace: { values: ['calm', 'standard', 'brisk'], def: 'standard' },
+  press: { values: ['quick', 'standard', 'long'], def: 'standard' },
+  aim: { values: ['finger', 'above'], def: 'finger' },
+}, { rec });
+// An old link with ?look=heather still opens on that look, and keeps it as the setting.
+if (['pine', 'heather'].includes(query.get('look'))) options.set('look', query.get('look'));
+const PRESS = { quick: .3, standard: .43, long: .6 };
+const AIM_ABOVE = 34; // world units above the contact: about a thumb's width at 320 CSS px
+const { fx, bump, log: fxLog } = feedback({ canSound: () => saved.sound });
 let running = false, tally = null, picture = null;
 function summary() {
   const missing = game.sheep.find(sheep => sheep.status === 'lost');
   return { level: game.level, mode, home: game.home, sheep: game.sheep.length, lost: game.lost, rescued: game.rescued,
     t: Math.round(game.time * 10) / 10, calm: Math.round(game.minCalm * 100), stars: countStars(resultStars()),
+    need: game.need, taken: game.taken, closed: !!game.closed,
     ...tally, ...(missing ? { lostTo: missing.lostTo } : {}) };
 }
 function began() {
   if (running || !game.started) return;
   running = true;
   tally = { holds: 0, flicks: 0, wrongFlicks: 0, gateAt: null, gatheredAt: null };
-  rec.start({ level: game.level, mode, wave: mode === 'endless' ? wave : undefined, seed: game.seed, sheep: game.sheep.length, lang: lang() });
+  rec.start({ ...options.snapshot(), level: game.level, mode, wave: mode === 'endless' ? wave : undefined, seed: game.seed, sheep: game.sheep.length, need: game.need, lang: lang() });
 }
 function ended(outcome) {
   if (!running) return;
@@ -90,8 +106,9 @@ function release() {
   gesture = null;
   if (previous !== null && canvas.hasPointerCapture(previous)) canvas.releasePointerCapture(previous);
 }
-const display = screens(['start', 'paused', 'evenings-screen', 'end'], id => {
+const display = screens(['start', 'paused', 'evenings-screen', 'end', 'options'], id => {
   screen = id === 'evenings-screen' ? 'evenings' : id;
+  if (screen !== 'play') el('close').hidden = true;
   document.querySelector('.folio').inert = screen !== 'play';
   if (screen !== 'play') (el(id).querySelector('button.primary:not([hidden])') ?? el(id).querySelector('button:not([hidden]):not(:disabled)'))?.focus({preventScroll: true});
   lastFrame = null;
@@ -109,6 +126,15 @@ function relabel() {
   el('weather').textContent = [mist ? t('mist') : '', wind ? t('wind', { arrow: wind < 0 ? '←' : '→' }) : ''].filter(Boolean).join(' · ') || t('still');
   for (const id of ['chapter', 'start-chapter', 'pause-chapter']) el(id).textContent = describe();
   el('play').textContent = mode === 'campaign' ? t('playEvening', { n: level }) : t('play');
+  const news = newsKey();
+  el('news-line').textContent = news ? t(news) : '';
+  el('start-news').replaceChildren(...(news ? [Object.assign(document.createElement('b'), { textContent: t('newTonight') }), t(news)] : []));
+  el('need').textContent = t('need', { n: game.need });
+}
+// What is new tonight: each campaign evening names its one new thing; the daily names its evening's; endless its rule.
+function newsKey() {
+  if (mode === 'endless') return wave === 1 ? 'newEndless' : null;
+  return NEWS[level] ?? null;
 }
 function fresh() {
   if (game?.status === 'play') ended('left');
@@ -118,7 +144,9 @@ function fresh() {
   let seed = level;
   if (mode === 'endless') seed = (endlessSeed + Math.imul(wave, 2654435761)) >>> 0;
   if (mode === 'daily') seed = dailySeed;
-  game = createGame(mode === 'endless' ? LIMIT_LEVEL + wave : level, seed);
+  game = createGame(mode === 'endless' ? LIMIT_LEVEL + wave : level, seed, { pace: options.get('pace') });
+  el('close').hidden = true;
+  wolfSeen = 0; bellAt = 0; bleatAt = 0;
   el('hint-outrun').classList.toggle('left', (game.terrain.outrun?.x ?? 180) < 180);
   message = null;
   endWait = 0;
@@ -151,9 +179,11 @@ function daily() {
   carried = 0;
   fresh();
 }
+// Three stars, each one a separate test that can be missed on a win: every sheep home (none taken, none left out), the
+// flock kept calm, and the evening under par. Until 2026-11-29 a lost sheep ended the evening, so the first was free.
 function resultStars() {
   if (game.status !== 'won') return 0;
-  return (game.lost === 0 ? 1 : 0) | (game.minCalm >= calmStar ? 2 : 0) | (game.time <= game.par ? 4 : 0);
+  return (game.home === game.sheep.length ? 1 : 0) | (game.minCalm >= calmStar ? 2 : 0) | (game.time <= game.par ? 4 : 0);
 }
 function award() {
   if (game.status !== 'won' || mode === 'endless') return;
@@ -229,8 +259,10 @@ function renderEnd() {
   el('end').classList.toggle('finale', last);
   el('end-caption').textContent = describe();
   const missing = game.sheep.find(sheep => sheep.status === 'lost');
-  el('end-title').textContent = t(last ? 'finale' : won ? 'won' : missing ? (missing.lostTo === 'woods' ? 'woods' : 'stream') : 'night');
-  el('end-line').textContent = last ? t('finaleLine') : t('inFold', { home: game.home, total: game.sheep.length }) +
+  const out = game.sheep.length - game.home;
+  const tooFew = !won && game.sheep.length - game.lost < Math.min(game.need, game.sheep.length);
+  el('end-title').textContent = t(last ? 'finale' : won ? (out ? 'shut' : 'won') : tooFew ? (missing?.lostTo === 'woods' ? 'woods' : missing?.lostTo === 'stream' ? 'stream' : 'tooFew') : 'night');
+  el('end-line').textContent = last ? t('finaleLine') : won && out ? t('shutLine', { home: game.home, total: game.sheep.length, out }) : t('inFold', { home: game.home, total: game.sheep.length }) +
     (game.rescued ? ' · ' + t(game.rescued === 1 ? 'stray' : 'strays', { n: game.rescued }) : '') + '.';
   el('end-score').textContent = (mode === 'endless'
     ? t('endlessScore', { points: num(game.score), count: carried + game.home, best: saved.best }) : t('points', { n: num(game.score) })) +
@@ -257,9 +289,15 @@ function finish() {
   renderEnd();
   display('end');
   const won = game.status === 'won';
-  if (won && mode === 'campaign' && level === LIMIT_LEVEL) chime([392, 494, 587, 784, 587, 784, 988], 150);
-  else if (won) chime([523, 659, 784]);
-  else audio.tone(196, .5, .04, 'sine', -40);
+  const fanfare = () => {
+    if (won && mode === 'campaign' && level === LIMIT_LEVEL) chime([392, 494, 587, 784, 587, 784, 988], 150);
+    else if (won) chime([523, 659, 784]);
+    else audio.tone(196, .5, .04, 'sine', -40);
+  };
+  fx(won ? 'evening-won' : 'evening-lost', fanfare, () => {
+    // The stars land one at a time; each earned one rings.
+    if (won) el('stars').querySelectorAll('.star.earned').forEach((star, i) => setTimeout(() => { if (screen === 'end' && saved.sound) audio.tone(880 + i * 220, .12, .02, 'triangle'); }, 380 + i * 260));
+  });
 }
 function renderPause() {
   el('pause-stars').hidden = mode === 'endless';
@@ -310,6 +348,25 @@ el('play').onclick = () => {
   audio.tone(523, .14, .03);
 };
 el('pause').onclick = pause;
+let drawOptions = null;
+function optionsPanel() {
+  const names = { look: ['pine', 'heather'], pace: ['paceCalm', 'paceStandard', 'paceBrisk'], press: ['pressQuick', 'pressStandard', 'pressLong'], aim: ['aimFinger', 'aimAbove'] };
+  const values = { look: ['pine', 'heather'], pace: ['calm', 'standard', 'brisk'], press: ['quick', 'standard', 'long'], aim: ['finger', 'above'] };
+  drawOptions = options.panel(el('settings'), {
+    label: id => t(id),
+    name: (id, v) => t(names[id][values[id].indexOf(v)]),
+    what: (id) => id === 'pace' ? t('paceLine') : id === 'aim' ? t('aimLine') : null,
+    onChange: (id) => { fx('setting-' + id, () => audio.tone(660, .08, .02)); if (id === 'look') paint(); },
+  });
+}
+el('options-open').onclick = () => { if (screen !== 'paused') return; if (!drawOptions) optionsPanel(); else drawOptions(); display('options'); };
+el('options-done').onclick = () => { renderPause(); display('paused'); };
+// The pace applies from the next evening: the one under way keeps the gradient it started on.
+el('close').onclick = () => {
+  if (screen !== 'play' || !closeFold(game)) return;
+  began();
+  fx('fold-shut', () => { audio.noise(.09, .16, 420); audio.tone(147, .35, .05, 'triangle', -30); }, () => { el('close').hidden = true; bump(el('home')); document.querySelector('.plate').classList.remove('fold-shut'); void document.querySelector('.plate').offsetWidth; document.querySelector('.plate').classList.add('fold-shut'); });
+};
 el('resume').onclick = resume;
 el('evenings').onclick = fields;
 el('end-evenings').onclick = fields;
@@ -354,15 +411,17 @@ addEventListener('keydown', event => {
   if (screen === 'play') pause();
   else if (screen === 'paused') resume();
   else if (screen === 'evenings') closeMap();
+  else if (screen === 'options') { renderPause(); display('paused'); }
   event.preventDefault();
 });
 
 // The dog's destination is the absolute contact position on the pasture.
 function point(event) {
   const r = canvas.getBoundingClientRect();
+  const lift = options.get('aim') === 'above' ? AIM_ABOVE : 0;
   return {
     x: 360 * Math.min(1, Math.max(0, (event.clientX - r.left) / r.width)),
-    y: 520 * Math.min(1, Math.max(0, (event.clientY - r.top) / r.height))
+    y: Math.max(0, 520 * Math.min(1, Math.max(0, (event.clientY - r.top) / r.height)) - lift)
   };
 }
 canvas.addEventListener('pointerdown', event => {
@@ -433,7 +492,7 @@ function holdIfStill(dt) {
   if (!steerable(game)) { gesture.stillFor = 0; return; }
   // A blocked display can also delay pointer events. Missing frames cannot certify a hold.
   gesture.stillFor += Math.min(dt, .05);
-  if (gesture.stillFor < .43) return;
+  if (gesture.stillFor < (PRESS[options.get('press')] ?? .43)) return;
   // A distant press also lets the dog catch up to the point before it lies down.
   if (target && Math.hypot(target.x - game.dog.x, target.y - game.dog.y) > 14 &&
       Math.hypot(target.x - gesture.start.x, target.y - gesture.start.y) >= 14) return;
@@ -481,8 +540,30 @@ function paint() {
     plate.style.setProperty('--cue-x', shown.x / 3.6 + '%');
     plate.style.setProperty('--cue-y', shown.y / 5.2 + '%');
   }
-  draw(ctx, game, { clock: reducedMotion.matches && (!game.started || guide) ? 1.7 : clock, look, pressed: target, guide,
+  draw(ctx, game, { clock: reducedMotion.matches && (!game.started || guide) ? 1.7 : clock, look: options.get('look'), pressed: target, guide,
     picture: shown, hand: !hints.hold.shown && !hints.outrun.shown });
+}
+// Sound for what the flock does (kit/fx.js names each one in a log a check can read): a bleat when a sheep takes
+// fright, the bellwether's bell while she walks, and a low howl when eyes show at a bank.
+let wolfSeen = 0, bellAt = 0, bleatAt = 0;
+function juice() {
+  if (game.wolfCount > wolfSeen) {
+    wolfSeen = game.wolfCount;
+    fx('wolf-eyes', () => audio.tone(262, 1.1, .022, 'sine', 90));
+  }
+  if (game.time > bleatAt) {
+    const fright = game.sheep.find(s => s.status === 'field' && s.panic > .55);
+    if (fright) {
+      bleatAt = game.time + .7;
+      const pitch = fright.kind === 'lamb' ? 620 : fright.kind === 'ram' ? 300 : 440;
+      fx('bleat', () => { audio.tone(pitch, .2, .018, 'sawtooth', -70); audio.tone(pitch * 1.01, .2, .012, 'square', -60); });
+    }
+  }
+  const lead = game.sheep[game.leadId];
+  if (lead?.status === 'field' && Math.hypot(lead.vx, lead.vy) > 14 && game.time > bellAt) {
+    bellAt = game.time + .55;
+    fx('bell', () => { audio.tone(1568, .32, .01, 'sine'); audio.tone(2349, .2, .005, 'sine'); });
+  }
 }
 function frame(now) {
   const dt = lastFrame === null ? 0 : Math.min(.12, (now - lastFrame) / 1000);
@@ -515,13 +596,32 @@ function frame(now) {
       let sung = false;
       if (musicOn && song) for (let i = 0; i < heardNow.notes; i++) sung = !!song.ember() || sung;
       for (let i = 0; i < heardNow.misses; i++) song?.miss();
-      for (let i = 0; i < heardNow.blows; i++) song?.hit();
+      // A blow thins the music for two bars; a second loss inside that stretch adds nothing (the music is already bare).
+      if (heardNow.blows && !song?.bare) song?.hit();
       if (game.home > home) {
         recordCount();
         if (!sung) audio.tone(musicOn && song ? song.chime(game.home - 1) : [392, 494, 587, 659][(game.home - 1) % 4], .24, .035, 'sine');
       }
       if (game.rescued > rescued) say('rescued', { n: num(RESCUE_POINTS) });
-      else if (game.lost > lost) say('lostOne');
+      else if (game.lost > lost) {
+        const gone = game.sheep.filter(s => s.status === 'lost').at(-1);
+        if (gone?.lostTo === 'wolf') { say('takenOne'); fx('taken', () => { audio.tone(740, .16, .03, 'sawtooth', -420); audio.noise(.12, .08, 900); }); }
+        else { say('lostOne'); fx('lost', () => audio.tone(330, .3, .03, 'sine', -160)); }
+      }
+      if (game.home > home) bump(el('home'));
+      juice(dt);
+      const closable = canClose(game);
+      if (el('close').hidden === closable) {
+        el('close').hidden = !closable;
+        if (closable) {
+          el('close').textContent = t('closeFold', { home: game.home, total: game.sheep.length });
+          fx('fold-ready', () => audio.tone(988, .14, .02, 'triangle'));
+        }
+      } else if (closable) el('close').textContent = t('closeFold', { home: game.home, total: game.sheep.length });
+      if (closable) el('close').setAttribute('aria-label', t('closeLabel', { home: game.home, total: game.sheep.length }));
+      const news = el('news'), showNews = !!newsKey() && game.time < 3.2;
+      if (news.hidden === showNews) news.hidden = !showNews && game.time > 3.8;
+      news.classList.toggle('fade', game.time > 2.6);
       if (game.status !== 'play') {
         ended(game.status === 'won' ? 'won' : game.lost ? 'lost' : 'dark');
         award();
@@ -564,6 +664,7 @@ function translatePage() {
   if (screen === 'paused') renderPause();
   if (screen === 'end') renderEnd();
   if (screen === 'evenings') fields();
+  if (drawOptions) drawOptions();
   syncSound();
 }
 for (const id of ['lang-start', 'lang-pause']) {
@@ -590,5 +691,6 @@ requestAnimationFrame(frame);
 
 // Read-only snapshot for phone checks. It cannot steer the dog or advance time.
 window.flockState = () => structuredClone({game, screen, mode, wave, saved, stars, dailyDate, pressed: owner !== null,
-  lang: lang(), picture: picture?.kind ?? null, recording: rec.on, sent: rec.sent, music: musicOn});
+  lang: lang(), picture: picture?.kind ?? null, recording: rec.on, sent: rec.sent, music: musicOn, options: options.snapshot(),
+  closable: !el('close').hidden, fx: fxLog()});
 window.flockMusic = () => song && { ...song.melody, on: song.state.on, step: song.step, notes: song.log.length, kinds: song.log.map(l => l.kind) }; // read by the phone check
