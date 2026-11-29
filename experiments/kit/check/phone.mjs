@@ -1505,7 +1505,7 @@ const GAMES = {
     // The lab index is retired: production sends /lab/ on to /all/ (src/worker.mjs), which this server does not copy, so read the first hop only.
     const hop = await page.request.get(`${base}/proto/lab/`, { maxRedirects: 0 }); assert.deepEqual([hop.status(), hop.headers().location], [301, `${base}/lab/`], 'the old lab index address');
     const hub = await page.goto(`${base}/proto/`);
-    assert.equal(page.url(), `${base}/all/`, '/proto/ goes to the hub of every game');
+    assert.equal(page.url(), `${base}/`, '/proto/ goes to the hub of every game (the root; /all/ goes on to it)');
     assert.equal(hub.status(), 200, 'the hub responds successfully');
   },
   // The lab is down: every send fails, and the game plays on with no page error.

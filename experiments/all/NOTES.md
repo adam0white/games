@@ -1,3 +1,190 @@
+# The root page (all games)
+
+## 2026-11-29: rebuilt with real previews, three looks and a players filter
+
+The owner's words: "Rebuild the root page to have better presentation of the main games, maybe with webp gifs or images or animations.", "categorize the multiplayer and single player ones somehow" and "Get various reviews from Opus subagents to improve the page in multiple rounds."
+
+Files: `index.html` (shell, with a plain list of the games for when the script does not arrive), `hub.js`, `hub.css`, `capture.mjs`, `previews/`. The check is the `experiments` run in `../kit/check/pages.mjs` (`node experiments/kit/check/phone.mjs experiments`); it covers this page and `/experiments/`.
+
+### Pass lines (written before the build)
+
+- Every MAIN game in `../experiments/catalog.js` has a card with a picture taken from the real game, its name, a line, who plays it, and at most one fact.
+- Still under 60,000 bytes at 640x800; loop 4 to 6 s, under 400,000 bytes.
+- First load fetches at most one loop. A visitor with less motion, Save-Data or the previews switched off fetches none.
+- No sideways scroll and every control at least 44 px at 320x568, 390x844, 768x1024, 1280x720, in each look.
+- Layout shift under 0.1 in each look at each size.
+- Counts on the Small games and Experiments cards come from the catalogs. With no experiments the card is gone and `/experiments/` says so.
+- Added after round 1: the first game's name is on the first screen at 320x568 and its name and Play at 1280x720; the filter is one row at 320 px in English and Turkish; a pressed control keeps the keyboard focus; without the script every game is still linked.
+- Added for round 2: the filter (All, Solo, With a friend, Online) is one row with every button at least 44 px at 320 and 390 px in both languages; the lead's Play is on the first screen on a phone; the filter survives a reload and Back (`?who=`); a stored `stage` opens Trailer; the preload equals the first card's `srcset` and `sizes` in every look; a slow scroll fetches at most one loop; the motion switch stays focusable and says why when the device forces stills; no "0 trials" anywhere.
+
+### Previews
+
+`capture.mjs` plays each game on the live site with pointer and keyboard input and writes, per game, `previews/<slug>.webp` (still, 640x800), `-m.webp` (320x400), `-s.webp` (200x250), `-loop.webp` (about 5 s), and for a game in `large` `-l.webp` (960x1200, only when the 2x screenshot is at least 960 px wide; Lantern, used by the lead and Trailer). Run it again after a game's look changes:
+
+    PLAYWRIGHT=~/code/human-framework/node_modules node experiments/all/capture.mjs            # all
+    PLAYWRIGHT=~/code/human-framework/node_modules node experiments/all/capture.mjs kitchen    # one game
+    KEEP=1 ...   # keeps the raw frames and prints their folder
+
+It needs ffmpeg, img2webp and cwebp. Every address carries `?labRunSource=agent`. Run one copy at a time. Look at every file before committing: timing differs between runs. `sizes.json` is merged per game on every run.
+
+Method: headless Chromium (`--use-angle=metal --ignore-gpu-blocklist`, which is what lets the Unity build of Exile draw). The loop frames come from the browser's own screencast (CDP `Page.startScreencast`), at most 10 a second, each shown for as long as it was on screen. The screencast gives one pixel per CSS pixel, so a loop is as wide as the part of the screen it shows and is never scaled up. The still is a 2x screenshot taken just before the screencast starts, so the loop fades in over nearly the same picture (not the identical frame). Quality steps down until a file is under its limit. Every preview is the same 4:5 shape.
+
+Tighter pictures (round 1): most games draw for a fixed camera, so the script enlarges the game's canvas with a CSS transform before recording (`zoomOn`; the canvases have two pixels per CSS pixel, so they stay sharp) and cuts the picture from the middle of the play. Lantern runs in a 480 px wide window so its loop is a true 480x600. For Haul the practice coach's caption is hidden (one element's `visibility`), because it covers the bottom of the board; nothing else in any game is hidden or changed. A game's `ready` test holds the recording until play has started (Sky Kitchen: an item is falling and the first-time hint is gone).
+
+Round 2 changes to the method: per-game frame rate, length, wait, trim and quality; up to three takes, each checked against a `verify` test (Ant Promotion: an eat happened; Sky Kitchen: a guest was served; Crumbwar: at least two colonies on screen), and the take that passes is kept; a steady frame clock (each frame shown for 1/fps). Crumbwar: the capture fetches the live `client.js` through a Playwright route and removes the one call that draws name tags (`g.fillText(l.text, l.x, l.y);`); the run fails if that text is not found exactly once, and the service worker is blocked so the patched file is the one used. Visitors' copies are unchanged. Sky Kitchen chops through the game's own `window.kitchenAim()` hook.
+
+What each scripted player does: Lantern steers the boat with the sim's own centre line; Ant Promotion pushes the stick toward weaker animals and picks a promotion; Sky Kitchen holds the tray under the falling thing the recipe needs and chops; Cinderhill skips the guide and sends two forage trails; Haul plays Practice and moves the slider; Crumbwar walks to the nearest crumb, else to the middle, and carries back; Exile presses Enter, walks and swings.
+
+Bytes on 2026-11-29 after round 2 (still and loop also in `previews/sizes.json`; Lantern, Ant Promotion, Sky Kitchen and Crumbwar recaptured, the other three from 2026-11-28):
+
+| Game | Still 640 | Still 320 | Still 200 | Loop | Loop size | Loop |
+| --- | --- | --- | --- | --- | --- | --- |
+| lantern | 10,300 (960: 16,900) | 3,394 | 1,682 | 363,236 | 480x600 | 20 fps, 4.0 s: weaves bank to bank |
+| ant-promotion | 8,802 | 3,532 | 1,948 | 145,786 | 384x480 | 10 fps, 5.1 s: an eat ("+3") at about 0.6 s |
+| kitchen | 15,936 | 6,222 | 3,514 | 321,950 | 384x480 | 10 fps, 6.7 s: a banana lands, is chopped and plated, guest 3 shows a heart and three stars |
+| cinderhill | 31,984 | 11,190 | 5,976 | 228,796 | 384x480 | 2026-11-28 |
+| haul | 20,120 | 6,922 | 3,518 | 387,196 | 328x410 | 2026-11-28 |
+| crumbwar | 8,170 | 4,072 | 2,704 | 172,738 | 312x390 | 10 fps, 5.1 s: blue, green and yellow ants, no name tags |
+| exile | 8,846 | 3,246 | 1,788 | 223,534 | 480x600 | 2026-11-28 |
+
+Round 2 shortfalls: Lantern is 20 fps, not 24 (24 fps fit under 400,000 bytes only at quality 30, which blocked); Sky Kitchen's loop is 6.7 s, over the 4 to 6 s line, so the serve fits, its order ticket is mostly out of the picture, and the guest is cut at the right edge by the game's own camera; in Crumbwar about one second shows the other colony only at the edge and a white fragment sits top right in the last two frames. The loops were checked by the capture's own `verify` tests and the stills on the page were looked at; the loop frames were not looked at frame by frame in this round.
+
+Every still and five frames of every loop were looked at as contact sheets after the last capture: no black frame, no menu, no tutorial hint. Known weak points (round 1; Crumbwar's names, Sky Kitchen's guest and Ant Promotion's eat were fixed in round 2): Crumbwar draws bot names inside its canvas, so they are in the picture (smaller than before, not gone); the Sky Kitchen picture shows the bottom of the order ticket and has no guest (guests are on another screen); Ant Promotion shows the player among weaker animals, not the moment of eating; Exile shows a swing in the forest, not a building; the Haul and Crumbwar loops are 328 and 312 px wide. The 320 px stills of this round were made from the 640 px files; the next capture makes them from the screenshot.
+
+### The page
+
+- Header: the title, one line saying what the site is, and the language button. Under it the "Main games" heading with the filter and the switch that stops the moving pictures.
+- Loading: the first still is preloaded by a small inline script in `index.html` that reads the stored look (`stage` read as `trailer`) and writes the `<link rel="preload">` with the same `srcset` and `sizes` the first card will have (the check compares them in every look); under `?who=` it preloads nothing, because another card may come first. Stills are `<img>` with width, height and three sizes in `srcset` (four for the lead and Trailer, with the 960 px file), lazy except the first. A loop is fetched only for the one card that is playing: the card with keyboard focus after 200 ms; under the pointer after 200 ms; else the first card at least half on screen, or on a touch screen the one nearest the middle after 400 ms. Pointer and touch waits count only from when the page has stopped scrolling for 300 ms, so a slow scroll fetches nothing (the check scrolls 60 px every 250 ms and allows at most one loop). Loops are fetched with `fetch` and an `AbortController` into a blob URL: a loop on its way for a card that stops being the pick is cancelled, and the blob URL is revoked when the loop is removed. The List look below 700 px plays no loops. Leaving the tab stops the loop. `prefers-reduced-motion`, `prefers-reduced-data`, Save-Data and the switch mean no loop is ever fetched; where the device asks, the switch is `aria-disabled` (still in the Tab order), shows as dimmed, and its name says why ("Motion: Previews are still: your device asks for less motion or less data"). A still or loop that fails to load is removed (the card falls back to the game's initial). The language and motion buttons are `hidden` in the HTML and shown by the script, so without the script there is no empty button.
+- Players: each MAIN entry in `../experiments/catalog.js` has an optional fourth item `{ players: [...] }` with the small games' words: `solo`, `same-phone`, `friend-link`, `online`. Checked in each game's code or live menu: Lantern has all four (Duet is two thumbs on one phone; Race is an open room or a room code); Ant Promotion, Sky Kitchen and Exile are solo; Cinderhill is solo and with a friend by link; Haul is practice, a friend by link, or a rival found online; Crumbwar is online (bots fill the room; an invite link was not verified). Every card says who plays in one quiet line, one piece per way the catalog lists: "Solo · 2 on one phone · Friends by link · Online"; in Turkish Exile adds "Yalnızca İngilizce" (Haul and Crumbwar have Turkish). Lantern's ways include Pass the Flame (a relay by link, a Lantern mode since PR 507). The filter has four buttons: All, Solo (`solo`), With a friend (`same-phone` or `friend-link`), Online (`online`); a button no game matches is left out. It is kept in the address (`?who=`), so a reload, Play and Back return to it; it is not stored. Under With a friend a line links to the small games and names up to three two-player ones from the small catalog's `players`. A filtered grid is centred.
+- One fact per game at most, and only where it sets the game apart: 52 animals, Cook and serve, Real-time strategy, Best on a computer (Exile; shown in every look), 45-second duel, Many-player room. Lantern is marked "Start here" with the reason.
+- Settings (`../kit/settings.js`, slug `all`): `look` = `wall` (default), `trailer`, `list` (a stored `stage`, the look before Trailer, is rewritten to `trailer` on load); `previews` = `moving` (default), `still`. Keys `all:set:look` and `all:set:previews`. They are local only: the lab does not accept the slug `all` (not in LAB_PROTOTYPES), so nothing is recorded and the page shows no recording notice. The page draws its own buttons for them (the look at the foot of the page, labelled "Page look"; the previews switch above the pictures, with the word "Motion") so that a press changes the buttons in place.
+- The three looks. Wall: every game as a picture card; with all games showing the first is the lead (on a phone a 4:3 picture with the name over it, from 700 px a row with the picture, the reason, the line and Play); under a filter the cards are equal. Below 360 px the cards are rows. From 700 px the lead's 4:5 picture sits over a blurred copy of itself (one copy, no repeat, stretched sideways, so there are no seams). Trailer: one game at a time, the picture full-bleed (cover, up to 960 px wide, with a per-game focus point), name, line, who plays and Play over it; dots for every game, back and next buttons from 700 px, arrow keys and a sideways swipe. After a game's loop has played about five seconds the next one comes in; pointer hover or focus holds it, a manual change stops it for good, and with stills only nothing turns by itself. List: rows with a small picture and the full line, two columns from 1000 px; with an odd number of games the first spans both columns (Lantern under All).
+- Why Wall is the default: all seven games are on the page with their pictures and each is one tap away. Trailer shows one game at a time. List is the calmest, but its pictures are small, which wastes the previews.
+- More to play: Small games (count from `SMALL`, a strip of up to twelve of the games' own drawings from `../small/art.js`, fetched when the card is near the screen), Experiments (count of `EXPERIMENTS` plus `TRIALS`; hidden when both are empty, and `/experiments/` then says nothing is waiting and links to the small games and the main games), Story games (marked as leaving the site).
+- Turkish: page words are in `hub.js`. A game's English long line comes from the catalog; the short English line and both Turkish lines are in `FACTS` in `hub.js` and have to be changed by hand when the catalog line changes. The language button rewrites `?lang=` in the address, and in Turkish the cards carry `?lang=tr` into the games. Exile has no Turkish and its card says "Yalnızca İngilizce". No Turkish speaker has read these.
+- Without the script: `index.html` holds a plain list of the seven games (the check compares it with MAIN) and real addresses on the three other cards.
+
+### Numbers (2026-11-28, before round 2: Stage, not Trailer; not measured again after round 2)
+
+First load, bytes: `index.html` 3,334, `hub.css` 16,651, `hub.js` 23,832; page, style and scripts with the catalogs and kit 62,647; one loop (Lantern) 250,358.
+
+| Size | Look | Requests | Total with motion | Total with less motion |
+| --- | --- | --- | --- | --- |
+| 390x844 | wall | 16 | 346,101 | 95,743 |
+| 390x844 | stage | 17 | 381,976 | 131,618 |
+| 390x844 | list | 15 | 95,743 | 95,743 |
+| 1280x720 | wall | 18 | 374,646 | 124,288 |
+| 1280x720 | stage | 19 | 389,346 | 138,988 |
+| 1280x720 | list | 17 | 372,230 | 121,872 |
+
+The larger totals include `small/art.js` (35,875) when the Small games card is near the first screen. A phone with three device pixels per CSS pixel takes the 640 px stills (104,592 for all seven) where this measurement took smaller ones. Layout shift (Chromium, the four sizes in each look): 0.000 in Wall and List, at most 0.004 in Stage.
+
+Checked in a real browser, round 2 (2026-11-29): `phone.mjs experiments` passes on WebKit (iPhone 13) and Chromium (Pixel 7); with the stage-to-trailer line removed it fails ("a stored "stage" opens the Trailer look"). Screenshots at 320x568, 390x844 and 1280x720 in each look, English and Turkish, with less motion, were looked at. Round 1: `phone.mjs experiments` passed on WebKit and Chromium (2026-11-28). Screenshots in each look at 320x568, 390x844, 768x1024 and 1280x720 in English with motion were read after the round 1 changes, and Stage at 844x390; in Turkish with less motion the 320 Wall, 320 Stage, 390 List and 1280 List. No console errors. `node --test scripts/*.test.mjs`: four tests fail only because this clone has no `games/` folder.
+
+Not verified: no person has used the page; no real phone; the third round-1 reviewer's Slow 4G timing was not re-measured after the preload was added; "Start here: the quickest to learn" and the facts rest on what the games showed during capture, not on a documented source.
+
+### Tried and dropped
+
+- A screenshot per frame (PNG or JPEG): 3 to 5 frames a second when the machine was busy. The screencast replaced it.
+- Loops scaled up from 390 to 480 px wide: bigger files, no more detail.
+- Touch-stick input for Crumbwar: Playwright's pointer is a mouse there, and the game follows a mouse relative to the middle of the screen.
+- A different shape per game: uniform 4:5 keeps the grid steady and the code small.
+- Stage with the strip under the stage: the strip fell off the first screen.
+- Stage (one game large and a strip of buttons for the others), round 1: replaced by Trailer on the lead's round 2 ruling. Its known costs were two taps for six of the seven games and seven Tab stops before the stage.
+- Single player / Multiplayer filter, round 1: replaced by Solo / With a friend / Online on the lead's round 2 ruling.
+- Trailer with the 4:5 picture centred over a blur at 1280: not full-bleed. Cover with a per-game focus replaced it.
+- A blurred lead backdrop repeated sideways: visible bands where the copies met.
+- A still chosen by frame number, and a still taken as the loop ends: the fade from still to loop jumped.
+- The kit's settings panel for the look and previews: at the time a press redrew the panel and dropped the keyboard focus (fixed in the kit since; the page keeps its own buttons because they sit in two places).
+- A five-button filter (one per way of playing): clipped at 320 px and more than a visitor needs.
+- Who-plays as filled chips, and two or three fact chips per card: they looked like pressed filter buttons and repeated the line.
+- Wall with a 2x2 lead card in a five-column grid: the lead's name and Play fell below the first screen at 1280x720, and a filtered grid had holes.
+- Numbers 01 to 07 in the List look: they implied a ranking.
+- Cinderhill zoom with the mouse wheel: no visible change in a headless run. The canvas transform replaced it.
+- `page.addStyleTag` on `/haul/` and `/crumbwar/`: refused by those routes' content security policy; an element's own style is allowed.
+- Sky Kitchen recording that waited for the second guest: it stalled on the pay tutorial.
+- Crumbwar enlarged 1.7 times: the player alone on brown ground with large bot names. 1.3 times with a 312 px cut shows several ants and the crumbs.
+- The List look narrowed to 840 px by a class on `body`: the header moved when the script set it (layout shift 0.09). Two columns at full width replaced it.
+- A `noscript` paragraph for the no-script case: it did nothing when the script was blocked or failed, so the list is now in the page itself.
+
+### Review rounds
+
+**Second-model review (Codex, gpt-6.2-sol, read-only; lens: performance and accessibility of an image-heavy landing page, and anything that breaks at 320 px). Twelve findings.**
+
+1. Wall: the lead's name is below the first screen at 320. Fixed: 4:3 lead picture with the name over it (checked by the 320 px case in the check).
+2. Filter buttons clipped at 320. Fixed: three buttons, one row, no counts below 360 px (checked in English and Turkish).
+3. Settings do nothing when storage is blocked. Fixed in the kit by the lead (PR 505).
+4. The motion control is buried and shows the wrong state when the device forces stills. Fixed: one switch above the pictures that shows the real state and is disabled when forced.
+5. Look and Previews presses drop the keyboard focus. Fixed: buttons updated in place (checked).
+6. Loops fetched too early and for cards barely on screen. Fixed: half the picture on screen, the still loaded, and a wait of 200 ms (pointer or focus) or 700 ms (scrolling). Left: a card focused while off screen starts its loop.
+7. A failed script removes all navigation. Fixed: plain list and real addresses in the page.
+8. Small pictures download the full still. Fixed: 200, 320 and 640 px files in `srcset`.
+9. "Online" label unclear and Duet not surfaced. Replaced by the Single player / Multiplayer filter and the who-plays line. Left: no direct link to a mode.
+10. Stage strip names cut and the tab order long. Names fixed (88 px picks, two lines). Left: the strip is seven tab stops before the stage.
+11. The Turkish Exile line lost the "best on a computer" warning. Fixed, and the badge shows in every look.
+12. The check missed the narrow failures. Fixed: the check now has a 320 px case in both languages, focus, the switch, the fallback list, the preload and the language address.
+
+**Round 1, reviewer 1 (cold first impression), twelve items ruled "do" by the lead.**
+
+1. Lead card's name and Play below the first screen at 1280x720, loop soft. Done: the lead is a row with name and Play at about y 300 and 460; Lantern's loop is a true 480x600 shown at about 264x330.
+2. Header says nothing about the site. Done: one line in English and Turkish; Lantern marked "Start here · the quickest to learn: one thumb steers the boat".
+3. Look switch out of the header. Done: at the foot of the page. Deviation: the previews switch is not beside it; it stays above the pictures, because a control that stops motion should come before the motion (second-model finding 4).
+4. Four ant games look alike. Done: Cinderhill and Crumbwar recaptured closer; each card's fact says what sets it apart. Not done: bot names are still in the Crumbwar picture (drawn by the game inside its canvas).
+5. Filter reduced to All / Single player / Multiplayer. Done.
+6. "More" copy. Done: "More to play", "12 short games, a few minutes each.", "N unfinished ideas you can try." (hidden at zero), story games marked as leaving the site.
+7. Lines clamped mid-thought; Exile's badge hidden. Done: a short line per game for the small cards (in `hub.js`, the catalog lines are unchanged), no clamp; the badge is in every look.
+8. Too many chips. Done: who-plays line plus at most one fact.
+9. Stage on a phone. Done: name and Play over the bottom of the picture, picture `max(240px, 50vh)`.
+10. Focus lost after switching look. Done (checked).
+11. Sky Kitchen recaptured after the first-time hint. Done.
+12. List numbers. Removed.
+
+**Round 1, reviewer 2 (visual design), items A to I.**
+
+- A. Assets. Done: all seven recaptured closer (see Previews). Deviations: the still is taken just before the loop starts, not cut from loop frame 0; Lantern's loop is 480x600, not 768x960 and not a video; Ant Promotion is not at the moment of eating; Sky Kitchen has no guest bubble; Exile is not near a structure; Crumbwar bot names remain.
+- B. Hero. Phone: done (4:3, name over the picture, a second row of games on the first screen at 390x844, the name on the first screen at 320x568). Desktop: a row card (picture left over a blurred copy, words and Play right) instead of words over a wide picture, because the pictures are 4:5.
+- C. Holes in a filtered grid. Done: under a filter there is no lead and the tracks auto-fill.
+- D. Who-plays must not look like a pressed filter. Done: a small figure and text, at the card's foot.
+- E. Short line per game. Done, English and Turkish.
+- F. Stage from 700 px. Done: picture panel 62% wide over a blurred copy, height `min(52vh, 400px)`, Play at about y 660 at 1280x720; strip centred, two-line names. Stage is judged finished at the four sizes and at 844x390.
+- G. Wide screens. Done: Wall caps at 1360 px from 1500 px. List: two columns from 1000 px instead of a sticky preview pane.
+- H. More section. Done: the drawings are whole tiles in one row; Experiments and Story are compact cards beside it, without pictures.
+- I. Pressed state, 19 px names, single column under 360 px. Done.
+
+**Round 1, reviewer 3 (bugs, phone, speed, access), eleven items.**
+
+1. A failed import leaves a blank page with dead links. Done (list and addresses in `index.html`; the lower sections show after four seconds at the latest).
+2. `?lang=tr` overrides a later English choice. Done: the language button rewrites the address; cards carry `?lang=tr` (checked).
+3. "English only" on Haul, Crumbwar and Exile. Done for Exile only. Haul and Crumbwar do have Turkish: both live pages loaded with `?lang=tr` on 2026-11-28 showed `lang="tr"` and Turkish menus, and their word lists have a `tr` block.
+4. Scrolling a phone downloads many loops. Done: 700 ms as the pick before a loop is asked for; no loops in List below 700 px. Not done: aborting a loop already in flight.
+5. Preload the first image. Done, with a check.
+6. Focus rings clipped in the scrollers. Done for the strip (8 px padding); the filter no longer scrolls.
+7. Strip names cut. Done.
+8. `sizes` without `srcset`. Done: 200, 320 and 640 px.
+9. Stage on a phone held sideways. Done: below 500 px high the strip is names only, the header is smaller, and the stage counts as on screen at a third.
+10. Loop or still that fails. Done: removed, with the initial as the fallback.
+11. Settings group name. The look group has `role="group"` and a name.
+
+Rulings from the lead after round 1: the kit fix (PR 505) is merged and the page's own in-memory copy of the settings was removed.
+
+**Round 2 rulings from the lead, and what was done.**
+
+1. Blur seams behind the lead. Done: one stretched, unrepeated, blurred copy (see The page).
+2. Previews. Done: Ant Promotion eats, Sky Kitchen lands food and serves a guest, Crumbwar shows three colonies without name tags (capture-only route patch), Lantern 20 fps with steering. Shortfalls under Previews.
+3. Who-plays lines accurate; "English only" only on Exile. Done, checked.
+4. Filter All / Solo / With a friend / Online, one row at 320 and 390 in both languages, pressed style, centred filtered grid, link to the small games, `?who=` kept. Done, checked.
+5. Phone lead has a visible Play. Done, checked on the first screen.
+6. "Page look" label; the motion switch has a word. Done.
+7. Trailer replaces Stage; `stage` maps to `trailer`; Wall stays default; Lantern spans both columns in List. Done, checked (List spans only when the count is odd).
+8. Subtitle and Turkish filter wrap. Done; at 320 px the title is 28 px so "Bütün oyunlar" and the language button share a row (checked).
+9. Pass the Flame in Lantern's line (English from main, Turkish "Alevi Devret" from `../lantern/words.js`); Lantern is With a friend; empty TRIALS and EXPERIMENTS headings hidden on `/experiments/`; the root's Experiments card is hidden while both lists are empty (the page itself still answers and says so). Done, checked.
+
+Technical findings (a) to (h): (a) filter buttons `min-width: 44px`, checked at 320 and 390; (b) the preload is written by an inline script with the look's `sizes`; (c) `#lang` and `#motion` are `hidden` until the script fills them; (d) loop waits count from scroll rest and fetches are aborted; (e) the lead link's text starts with the name, "Start here" moved by CSS `order`; (f) a 960 px Lantern still for the lead and Trailer; (g) forced stills use `aria-disabled` with the reason in the name; (h) the check's filter values were `single`/`multi`; it now reads the page's four values from the catalog, and both engines pass.
+
+**Round 2 second-model review (Codex, gpt-6.2-sol, read-only, after the round 2 commit; lens: phone, keyboard and loop bugs).** Fixed: a focused card scrolled off screen kept playing (now it plays only while on screen); the Trailer's fetch of the next loop is aborted on a manual turn, hold or redraw; an old Trailer timer could turn after Motion was switched off and on (the timer is now tied to the loop element); a loop that arrives but does not decode is removed and its blob URL revoked; a swipe could cancel a later Enter (the flag now clears after 500 ms); Trailer dots were 41 px at 320 (the row widens into the gutter below 360 px; checked); the game lists have `role="list"` for Safari; with no experiments the check still asks every root link for a 200. Not fixed, left for a later round: on a phone the Motion switch sits above the filter but comes after it in Tab order; Safari before 17.2 ignores `imagesizes` on a preload, so in List it fetches the 640 px still; `/experiments/` without its script shows empty headings instead of the empty-state text; the experiments-page count assertion expects "Opened 1 of 1" where the page says "All 1 opened" (from main, not reached while the lists are empty).
+
+---
+
 # Lab experiments log
 
 > 2026-11-28: the `/lab/` address was retired. This file moved here from `experiments/lab/NOTES.md`. The last four lab pages are at `/flame-a/`, `/flame-b/`, `/cinderhill-battle/` and `/cinderhill-tournament/`; links below to `flame-a/NOTES.md` and the like now mean `../flame-a/NOTES.md`. Older entries keep the addresses they had when written.
