@@ -21,9 +21,10 @@ Shown by the record of the four runs:
    Kitchen the instrument was at fault more often than the game.
 4. **Reviewers with one lens each, on other models, find what the builder cannot.** A second look at "fixed" claims
    found two of twelve still open. The strongest signal is two lenses reporting the same fault independently.
-5. **Scripted checks that pass do not show that a newcomer can play (one run).** On Exile all 178 lines passed and
-   a cold player lost the opening 4 of 4; later 245 passed and a cold player won 1 of 6. The cold players were
-   stand-in reviewers, not people. An arm that read the game's state won 10 of 10 throughout.
+5. **Passing scripted checks leaves a newcomer's play untested.** In round 2 Exile passed all 178 checks.
+   The cold reviewer had zero wins in four attempts. The touch attempt was still unresolved at 96 seconds.
+   In round 3 the build passed 245 checks. The cold reviewer won 1 of 6. The native prompt-following arm first
+   recorded 10 of 10 that round. The cold reviewers were stand-ins.
 
 Not shown:
 
@@ -51,7 +52,7 @@ choice is necessary and it is not enough.
   what the records show and mark them the same way.
 - One thread that owns the game, named in the launch prompt. If an earlier thread worked on the game, it writes a
   handoff note into the game's repository and stops before the new thread builds.
-- Reviewers on at least two other model families, each with its own lens (see Reviews).
+- Aim for reviewers from at least two other model families, each with its own lens. Disclose any fallback (see Reviews).
 - The strongest available model on the hard core of the game. It may build directly or coordinate another builder
   (see Roles). Say which model built what, so the next trace can tell process from model.
 - A notes file for the game (`experiments/<slug>/NOTES.md`) with a "tried and dropped" section.
@@ -84,8 +85,8 @@ same inputs a player can. If it has none, or its enemy is not a peer (waves, a r
 skill, or a solver, that drives the same inputs, and treat the enemy as pressure to be measured. Keep the old build reachable. Send the owner the link and one specific question as soon as the situation
 can be judged.
 
-**5. Slice.** Each slice adds to the weakest row of the target table and nothing else; the wildcard below is the one
-exception. A round is the slices between two stop-adding passes (step 7), usually three or four. For each slice:
+**5. Slice.** Work on the weakest row of the target table unless the slice is a wildcard or the cap in step 10 applies.
+A round is the slices between two stop-adding passes (step 7), usually three or four. For each slice:
 
 - write the pass line in the notes before the trial: only lines that could fail, in numbers, pixels and screen sizes
   by name (here: 320 by 568, 390 by 844, 768 by 1024 and 1280 by 720 unless the game says otherwise). A ten-minute
@@ -93,14 +94,15 @@ exception. A round is the slices between two stop-adding passes (step 7), usuall
   nothing else. If the slice creates and removes objects during play, add a resource line (counts level from the
   first round to the third); for a choice where each plan should win somewhere, do not write "the other plan wins
   at most 3 of 10": a builder meets it as 10 against 0, and the choice becomes a lookup. Write a band: the plan that
-  does not fit wins 3 to 7 of 10. A band in the bots is not a cost the player feels: on Exile cold players felt no
-  cost at 10 of 10 against 5 of 10. Make the cost visible where the result is shown, for example a result line that
-  names what the other choice would have given (one run; whether newcomers notice it is not shown);
+  does not fit wins 3 to 7 of 10. Compare those rates with what a cold player feels. On Exile the bots won 10 of 10
+  against 5 of 10. In round 6 the cold reviewer felt the extra hauling with the tower and still felt safe.
+  Show the cost on the result screen. Exile names what the other building would have given. Whether newcomers
+  notice that line is unmeasured.
 - check the slice against the principles: every scalar that difficulty touches reads the game's one gradient
   (`experiments/kit/curve.js`) and has a floor in human units, tested far past the top rank; a handicap such as input
   lag ships only with a visible cause; relief from an upgrade is measured at the high end, where it is wanted; any
   choice that could go more than one way (a look, a pace, a control scheme, a difficulty) is a setting through
-  `experiments/kit/settings.js` with a recorded default, not a query parameter and not a question to the owner;
+  `experiments/kit/settings.js` with a recorded default. Keep it out of query parameters. You can ask how it felt to play (step 8).
 - build and run the game's tests;
 - look at one screenshot of anything new on screen yourself before any outside read;
 - measure (step 6);
@@ -133,7 +135,7 @@ inside the gate reads zero when off by construction. (Exile wrote this pattern t
 needs, fix the bot before tuning the game. A run must be repeatable from a seed before any number from it is
 written down; if it is not, making it so is the first slice.
 
-The instrument fails more often than the game. Checks on the scripted player itself:
+On Sky Kitchen the instrument failed more often than the game. Check the scripted player itself.
 
 - Before setting any target from it, time the same actions in the real client and compare. Fix the model until they
   agree.
@@ -148,20 +150,19 @@ The instrument fails more often than the game. Checks on the scripted player its
 - Measure a new mode or option at the lowest rank where it opens and at the highest, not only in the middle.
 - Before reading a stuck walk as a game fault, play that step by hand or check the script's input against the
   control's rule (a tap where a person holds, a card that needs dismissing).
-- Keep one arm that sees only the screen: it drives the real client with real keys and touch events, acts only on
-  a prompt that has been painted for at least 500 ms, steers relative to the camera, and never reads the game's
-  state or timers. Bracket it against cold players on the same build as soon as there are any. On Exile it lost where
-  the arm that read state said 10 of 10, and on the same build it agreed with the cold player (5 of 5 in every
-  group against 6 of 6). Its misses had a different cause from the cold player's, and it needed two fixes of its
-  own, so read its odd runs like any other (one run).
-- An input the script sends on the game's own event (a block fired on an aim event in the play record) tests the
-  input path. It does not test whether a person sees the cue. Report its timing as information, not as a pass line.
-- A pass line must not depend on one run of an outcome that happens about half the time. Check the outcome that
-  occurred, or pin a seed whose outcome is written down. (On Exile one run of the off-advice choice failed three lines
-  on a sound build; one run.)
-- When a line returns the measurement's "not found" value (such as -1) on a build that did not change, it is an
-  instrument flake, not a regression. Compare with the earlier run of the identical build before touching the game
-  (one run).
+- Keep one browser arm that follows visible prompts. Use real keys and touch events. Steer relative to the camera.
+  Keep game state and timers hidden. Wait at least 500 ms from the photographed cue to the input. Check both times.
+  Compare the arm with a cold reviewer on the same build. In Exile six browser attempts timed out with seven sacks
+  home. The builder changed game pacing and trial duration. On the next build the arm won 5 of 5 in each of four
+  groups and the cold reviewer won 6 of 6. Later scoring required a delivery and a defence. Only the keyboard wins
+  had enough data to rescore fully. A later audit found 13 of 20 shield inputs came less than 500 ms after the
+  photographed cue. The builder corrected when the timer started.
+- A scripted input triggered by a game event tests the input path. Report its timing as information.
+  Exile's final checks still scored shield timing from the aim event as PASS. That check cannot show whether a person saw the cue.
+- If either outcome is valid, score the outcome that occurred or pin a seed with a known outcome.
+  In Exile a valid shipment loss caused three false failures. The same build had a separate gameplay regression.
+- Investigate a “not found” value before assigning a cause. In Exile the same binary gave 15.0 px in one run and
+  −1 in the next. Check the saved evidence and repeat the measurement.
 
 Write the pass line before running a trial: which player should gain, which should not, and by how much. A trial that
 misses its line gets the one retune of the stop rules and is then removed. The one exception: the builder may keep it
@@ -231,16 +232,15 @@ Rules that each cost a round trip to learn:
 - **Name the forbidden paths in every brief**: shared configuration, lockfiles, other games, anything that starts the
   slow checks.
 - **A brief carries the owner's words verbatim, the files to read first, the hard limits, this run's scope, and the
-  shape of the report** (word limit, numbers, test results, commands for the coordinator, one owner question with
-  options and a recommendation, and what it would do next unasked).
+  shape of the report** (word limit, numbers, test results, commands for the coordinator, one question about play
+  or a structural decision, and what the builder would do next). Give options and a recommendation for a structural decision.
 - **Run builders and reviewers from one script that logs start, end, model and exit code to a private log**, and
   keep briefs and reports beside it, outside the repository. The log is what the next trace reads.
 - **Run the loop detached from the coordinator's session.** Start the script with `nohup`; it runs build, compile,
   checks and commit for each iteration, writes a marker when a round ends, and stops when a STOP file appears.
   Keep a state file that says what is running and what to do on each wake, and schedule a self-check that reads
-  the log and restarts the script if it died. On Exile a session ended after round 1 and nothing ran for eight
-  hours. A loop that runs unattended does not lift the cap in step 10: after three slices on a situation no
-  person has played, the brief turns to a different kind of slice.
+  the log and restarts the script if it died. On Exile there were 7h43m between logged events after round 1.
+  The cap in step 10 still applies when the loop runs unattended.
 - **The builder writes and keeps the check script; the coordinator's script runs it.** The brief fixes the shape:
   plain shell around the game's measure and bot tools, a time limit, a PASS or FAIL table on stdout, and
   screenshots at the named sizes. Each iteration starts by reading the last results and fixing failures first.
@@ -251,12 +251,12 @@ Rules that each cost a round trip to learn:
   run).** Give it a short note on top of the brief: the partial diff, the error and the last good results. When the
   first builder returns, its first iteration reviews the second builder's commits before adding anything (on Exile:
   most confirmed, six corrected, two reverted).
-- **Detect a usage-limit stop only when the builder's report is empty or tiny.** On Exile a search of the builder's
+- **Detect a usage-limit stop only when the log contains the limit message and the report is under 200 bytes.** On Exile a search of the builder's
   log for the limit message matched twice on healthy rounds, because the builder had read the pipeline script and
   the message was in it (one run).
 - **One process at a time on anything that cannot be shared** (an engine's project folder, a deploy). Fixes to an
   open pull request can run in a second clone while the next slice is built in the first.
-- **Let the builder go past the brief.** Say so in the brief. Record what it added unasked.
+- **Keep unrequested work within the slice chosen under steps 5 and 10.** Say so in the brief. Record what it added unasked.
 - **Pin everything to a build.** Each review, measurement and link sent to a person names the commit or the build
   version it was made on. The game shows its version on screen and in its play records. Each check confirms the
   build it ran is the one just made (a build id in the build log, the package and the running player). On Exile a
@@ -268,15 +268,15 @@ Rules that each cost a round trip to learn:
 
 Give each reviewer one lens, and no two the same. Keep reviewers blind by leaving things out, not by asking them to
 ignore things. Give each a role, an exact word limit, numbered questions, "no praise", and, for a reviewer that reads a
-repository, "only read files". If a model you planned on is unavailable, give its lens to another and say so in
-the report; do not wait for it.
+repository, "only read files". If a planned model is unavailable, give its lens to another. Disclose the fallback in the report,
+including use of the builder's model, as in Exile round 4.
 
 | Lens | Sees | When |
 |---|---|---|
 | Blind design | Premise, constraints, play digest. No spec, no repo | Step 3 |
 | Depth (red team) | The design or the notes, the owner's words | Step 3, then each new mode |
 | Adversarial code | The diff | Each pull request, when it opens |
-| Closure | One stand-in per earlier lens, not on the builder's model: that reviewer's report, the new build, diff and shots | After each round of fixes; GO or NO-GO |
+| Closure | One stand-in per lens under review. Prefer a different model from the builder's. Use the earlier report and new build, diff or shots. For cold play, show earlier findings after scoring. | After each round of fixes; GO or NO-GO |
 | Cold read | Screenshots under neutral names, no intent | Each pull request that changes a screen |
 | Cold play | The real client, driven in a browser | Step 9 |
 | Look (art director) | Shots of one sitting, no context | Step 7 |
@@ -301,13 +301,13 @@ Prompts that worked:
 - **Adversarial code.** "Hunt for real bugs only: determinism breaks, save and load mismatches, states the player
   cannot leave, exploits. At most twelve findings ranked by severity, each with file, line, the failing scenario and
   a fix."
-- **Closure.** One stand-in for each earlier reviewer, with the same lens, given that reviewer's findings numbered
-  and the new build, diff or shots. "For each finding say FIXED, PARTLY or NOT FIXED, with the line, the shot or the
-  scenario that shows it. Then list any new fault the fixes introduced. End with GO or NO-GO and what would turn a
-  NO-GO into GO." A round is closed when each stand-in says GO or its open items are in the next brief. A cold-play
-  stand-in plays the new build, not the old report. Then the builder confirms or corrects each stand-in's claims
-  against the code and the results; on Exile it caught a stand-in counting sacks as wins. (Exile closed every lens
-  after rounds 2 and 6, and only cold play after rounds 3 and 4; one run.)
+- **Closure.** Give each stand-in the new build, diff or shots for its lens. Give the cold reviewer the earlier
+  findings after scoring. Give the other reviewers their numbered findings at the start. "For each finding say
+  FIXED, PARTLY or NOT FIXED. Name the line, shot or scenario that shows it. List any new fault. End with GO or
+  NO-GO and say what would change a NO-GO." Close the round when each reviewer gives a GO or its open items are in
+  the next brief. The builder checks the claims against the code and results. In Exile the round 6 depth reviewer
+  misread a sack count as wins. Rounds 2 and 6 had follow-up reviews of code, depth, look and cold play.
+  Neither records a blind design follow-up. Rounds 3 and 4 had follow-ups on cold play only.
 - **Contact sheet.** Nine frames of the first minute. "Say what you think the game is and what you would do first.
   Then list, most damaging first, the ten things that make it look like a prototype, each with a concrete fix."
 - **Look.** Shots of one sitting. "You are the art director. Rank the defects, most damaging first, each with the
@@ -325,8 +325,8 @@ Prompts that worked:
   the same thing (why did the retunes fail?) is a new question; moving the same number again is not.
 - When reviewers repeat themselves on one row after a fix has been tried, move to the next weakest row.
 - After the fixes for a code NO-GO, one code re-close is worth running. Stop reviewing when the remaining findings are
-  not regressions a new player hits; write them down and release (Exile, one run: the re-close found one narrow
-  regression, and after its fix the release went ahead).
+  not regressions a new player hits. Record them before release. In Exile the review found a keep objective that hid
+  the next build instruction and a receipt check that accepted “16 of 7”. Both were fixed before release.
 - When a bot result and a person disagree, check they played the same situation, then believe the person.
 - A claim that later measures false is corrected in the notes and in the message where it was made.
 
@@ -344,15 +344,16 @@ Fill the brackets and hand this to the thread that will own the game.
 > playable from first input to result, with pressure that can beat the player. Send the first link as soon as that
 > situation can be judged, and ask one specific question.
 >
-> You may merge and deploy **[folder]** without asking. Ship taste choices as settings with a recorded default.
-> Decide technical questions yourself. Ask the owner only for structure choices, as two to four options with your
-> recommendation, and keep building on it.
+> Merge and deploy **[folder]** only with standing approval. Otherwise open a pull request and report what awaits merge.
+> Ship taste choices as settings with a recorded default. Decide technical questions yourself. Ask how play felt.
+> For a structural decision, give two to four options and a recommendation. Keep building on the recommendation.
 >
-> Before every slice, write its pass line. After every slice: measure the choice against its alternative and against
-> doing neither; get one adversarial code review and one outside read from models other than your own, each with its
-> own lens, read both before you merge, and have "fixed" claims checked by a second reader; write numbers and dropped
-> ideas to the notes file; keep the scripts behind your evidence in the game's folder. Every few slices stop adding
-> and measure what is already there. Run the cold first-play check alongside the build. Include one wildcard a round.
+> Before every slice, write its pass line. After every slice, measure the choice against its alternative and against
+> doing neither. Get an adversarial code review for each pull request. If it changes a screen, get an outside
+> read of that screen too. Use other models when available and disclose any fallback. Read the reviews before merging. Have a
+> second reader check "fixed" claims. Write numbers and dropped ideas to the notes file. Keep the scripts in
+> the game's folder. Every few slices stop adding and measure what is already there. Run the cold first-play
+> check alongside the build. Include one wildcard a round.
 > When a person's note arrives, it outranks your plan. In every report, separate what was built, what bots measured,
 > what the owner played and what an outside person played. Correct disproved claims where you made them.
 
@@ -361,9 +362,10 @@ If you coordinate another builder, each brief to it has this shape:
 > You are the one builder for **[game]**. A coordinator handles git, pull requests, deploys and every check
 > your sandbox cannot run. Do not commit. **[Owner's words, verbatim.]** Read first: **[files]**. Hard limits:
 > **[forbidden paths; contracts such as storage keys, wire format, languages]**. This run: **[scope, numbered]**. You
-> may go past this brief where it serves the owner's words; say what you added. Report in under **[N]** words: what
-> you built, numbers, test results, for each claim whether you ran it in-process, ran it in the real runtime or inferred it, the exact commands
-> the coordinator must run, one owner question with options and your recommendation, and what you would do next.
+> may go past this brief within the slice chosen under steps 5 and 10 where it serves the owner's words. Say what you added.
+> Report in under **[N]** words. Include what you built, numbers, test results and the exact commands the coordinator
+> must run. Say which claims you checked in-process or in the real runtime and which you inferred. Give one question
+> about play or a structural decision. Only a structural decision needs options and a recommendation. Say what you would do next.
 
 ## Follow-ups this process asks for
 
@@ -375,4 +377,5 @@ If you coordinate another builder, each brief to it has this shape:
 - A worked example for a compiled game, where the real client is a build that takes minutes. The fourth run's
   pipeline (builder, compile, engine builds, the builder's check script, commit, next iteration) is the shape; a
   copy without private paths belongs in `experiments/kit/` or the game's repository, with the pipeline fixes the
-  run found (stop on a failed build, keep engine logs, check build ids, detect a usage limit only on an empty report).
+  run found (stop on a failed build, keep engine logs, check build ids, and detect a usage limit only when the log
+  contains the limit message and the report is under 200 bytes).
