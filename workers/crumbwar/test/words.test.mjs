@@ -9,6 +9,12 @@ import { RANKS } from '../public/crumbwar/shared/modes.js';
 
 const holes = s => [...String(s).matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort().join(',');
 
+test('the player count advertised in both languages matches the room configuration', () => {
+  const config = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
+  const cap = /"HUMAN_CAP":\s*"(\d+)"/.exec(config)[1];
+  for (const language of Object.values(tables)) assert.match(language.homeIntro, new RegExp(`\\b${cap}\\b`));
+});
+
 test('the English and Turkish tables have the same keys, the same blanks, and no empty Turkish words', () => {
   const { en, tr } = tables;
   assert.deepEqual(Object.keys(tr).sort(), Object.keys(en).sort());
@@ -47,9 +53,13 @@ test('every key the page and its three cards ask for is in the English table, an
   add(/\?\s*'(\w+)'\s*:\s*'(\w+)'/g, client);                             // t(cond ? 'a' : 'b'), nested too
   add(/: '(\w+)'(?=\)|, \{)/g, client);                                         // the last branch of a nested ternary
   add(/award\('(\w+)'/g, client);
-  add(/dataset\.i18n = '(\w+)'|'data-i18n', '(\w+)'/g, client);          // the lab notice, switch and hint label
+  add(/dataset\.i18n = '(\w+)';|'data-i18n', '(\w+)'/g, client);          // the lab notice, switch and hint label
   add(/data-i18n(?:-aria|-rich)?="(\w+)"/g, html);
-  for (const m of ['Classic', 'Feast', 'Rush']) used.add('mode' + m).add('clock' + m); // t('mode' + MODE_KEY)
+  // Mode-specific labels appear in the card template, the page title and the game clock.
+  for (const m of ['Classic', 'Feast', 'Rush']) {
+    used.add('mode' + m).add('clock' + m);
+    for (const match of client.matchAll(/data-i18n="(\w+)\$\{key\}"/g)) used.add(match[1] + m);
+  }
   for (const k of used) if (/^[a-z]+[A-Z]?\w*$/.test(k) && !['classic', 'feast', 'rush', 'good', 'event', 'round', 'idle', 'left', 'points', 'ring', 'burst', 'mouse', 'tier', 'death', 'stick'].includes(k)) assert.ok(Object.hasOwn(tables.en, k), `the page asks for "${k}"`);
   for (const k of ['youAte', 'eatenBy', 'promotedQueen', 'nextRound', 'netOne', 'colonyPlace', 'arrowFood', 'away', 'disconnected']) assert.ok(used.has(k), `the scan finds ${k}`);
   // The other way: a key nothing asks for is dead, or a typo on one side.

@@ -223,6 +223,7 @@ function challenge(guest, { id, version, elo, rated, k, day }) {
 async function verifyUnlocks() {
   const guest = { rating: 1500, games: 0 };
   const fresh = await api(guest, 'guest');
+  assert.ok(fresh.bots.every(b => b.beaten === false), 'fresh guests have no horn wins');
   assert.deepEqual(fresh.bots.map(b => b.elo), BOT_ANCHORS.bots.map(b => b.elo));
   assert.deepEqual(fresh.bots.filter(b => b.unlocked).map(b => b.id), ['practice', 'pollen', 'tug', 'tempo', 'rival']);
   assert.deepEqual(fresh.bots.filter(b => b.rated).map(b => b.id), ['pollen', 'tug', 'tempo', 'rival']);
@@ -236,6 +237,7 @@ async function verifyUnlocks() {
   const settled = await api(guest, 'status');
   assert.equal(settled.recent[0].unlockedBot, 'marshal');
   assert.ok(bot(settled, 'marshal').unlocked);
+  assert.deepEqual(settled.bots.filter(b => b.beaten).map(b => b.id), ['rival']);
   const rematch = await challenge(guest, bot(settled, 'rival'));
   assert.notEqual(rematch.id, rival.id);
   await verifyBotGame(guest, rematch, 32);
