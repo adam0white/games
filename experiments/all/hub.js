@@ -350,7 +350,7 @@ const LOOKS = {
     stage.addEventListener('click', e => { if (swiped) { e.preventDefault(); swiped = false; } }, true);
     // The picture is as tall as the screen has room for under the page's head, so Play is on the first screen. On a
     // phone the words under the picture get the room of the tallest game's words (measured once per drawing), so the
-    // dots do not move when the game turns, and the picture gets the rest, never less than 232 px.
+    // dots do not move when the game turns, and the picture gets the rest, never less than 232 px (150 px on a phone held sideways).
     const fit = () => {
       const top = wrap.getBoundingClientRect().top + scrollY; let below = 0;
       wrap.style.removeProperty('--text');
@@ -360,7 +360,7 @@ const LOOKS = {
         wrap.append(probe); const tallest = Math.max(...[...probe.children].map(t => t.offsetHeight)); probe.remove();
         wrap.style.setProperty('--text', `${tallest}px`); below = tallest - OVER;
       }
-      wrap.style.setProperty('--h', `${Math.round(Math.min(640, Math.max(232, innerHeight - top - STRIP - below)))}px`);
+      wrap.style.setProperty('--h', `${Math.round(Math.min(640, Math.max(innerHeight < 500 ? 150 : 232, innerHeight - top - STRIP - below)))}px`); // a phone on its side: a lower floor, so Play stays on the first screen
     };
     // Measured again a frame after a resize too: a phone that turns, or a resized window, can report the new height late.
     let refit = 0; const resized = () => { fit(); cancelAnimationFrame(refit); refit = requestAnimationFrame(fit); };
@@ -449,6 +449,7 @@ function drawMotion() {
 }
 $('motion').addEventListener('click', () => { pressed = still() ? 'moving' : 'still'; pick('previews', pressed); if (still()) dropEarly(); drawMotion(); choose(); });
 for (const q of less) q.addEventListener('change', drawMotion);
+navigator.connection?.addEventListener?.('change', () => { drawMotion(); choose(); }); // Save-Data turned on or off
 function text() {
   document.documentElement.lang = W.lang(); W.apply(); document.title = t('title');
   const b = $('lang'); b.hidden = false; b.textContent = t('langTo'); b.setAttribute('aria-label', t('langAria')); b.lang = tr() ? 'en' : 'tr';

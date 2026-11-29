@@ -43,8 +43,9 @@
   <section id="games" aria-labelledby="h-main" tabindex="-1">
     <div class="head">
       <h2 id="h-main" data-i18n="main">Main games</h2>
-      <div id="who" class="who" role="group"></div>
       <div class="tools"><button type="button" id="view" class="motion view" hidden></button><button type="button" id="motion" class="motion" hidden></button></div>
+      <!-- After List and Motion in the page, so the Tab order follows a phone's rows; from 700 px it is drawn before them (hub.css). -->
+      <div id="who" class="who" role="group"></div>
     </div>
     <p id="count" class="count" role="status"></p>
     <!-- The script replaces this list with the cards. It is what a visitor has when the script does not arrive. -->

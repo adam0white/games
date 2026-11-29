@@ -226,6 +226,18 @@ All candidates, with writers and points:
 
 Not checked: a real iPhone with Reduce Motion on (the owner's case) and a real Android with Save-Data.
 
+### Second-model review of the diff
+
+Fixed after the review:
+- On a phone, Tab reached the filter before List and Motion. The DOM now puts List and Motion first; from 700 px a CSS `order` keeps them on the right.
+- Turning Save-Data on or off did not update Motion. The page now listens for `navigator.connection` changes.
+- On a phone held sideways (667x375), Play sat below the first screen. This was also true on main. In landscape the picture's minimum height is now 150 px, so Play ends at 318 px. Measured in Chromium only; the check does not cover it.
+
+Left as they are:
+- Below 700 px, the List look plays no loops, but Motion still reads On. This is how it already worked.
+- At 320 px the strip of thumbnails is below the first screen. Moving from With a friend to Online reads "3 of 7" both times. The count still changes when moving from All.
+- The check does not cover Save-Data, blocked storage, landscape or the 700 px breakpoint.
+
 ## 2026-11-29: rebuilt with real previews, three looks and a players filter
 
 The owner's words: "Rebuild the root page to have better presentation of the main games, maybe with webp gifs or images or animations.", "categorize the multiplayer and single player ones somehow" and "Get various reviews from Opus subagents to improve the page in multiple rounds."

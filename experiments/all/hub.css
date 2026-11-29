@@ -39,6 +39,7 @@ main { padding-bottom: 56px; }
 .motion[aria-pressed="true"]:not(#motion) { background: var(--paper); border-color: var(--paper); color: #14151c; font-weight: 600; }
 /* List and Motion side by side, the same pill. List's mark is three lines; pressed, it is filled like a pressed filter. */
 .tools { display: flex; gap: 6px; flex: none; }
+@media (min-width: 700px) { .tools { order: 1; } }
 .view .ico { clip-path: none; background: linear-gradient(currentColor 0 0) 0 1px / 100% 2.5px no-repeat, linear-gradient(currentColor 0 0) 0 6px / 100% 2.5px no-repeat, linear-gradient(currentColor 0 0) 0 11px / 100% 2.5px no-repeat; }
 .view.off .ico { clip-path: none; }
 .view.off { color: var(--paper); }
