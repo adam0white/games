@@ -890,6 +890,7 @@ export const pageRuns = {
     const before = await gameKeys();
     let state = await smallState(page);
     assert.equal(state.lang, 'en');
+    assert.equal(await page.textContent('#sound'), '♪ Music: on', 'the ♪ switch says it is music (owner, 2026-11-29); phone.mjs \'small music\' checks that it plays');
     assert.deepEqual(state.three, ['wild-pour', 'night-sand', 'thankful'], 'tonight is seeded by the day');
     assert.equal(state.pick, 'night-podwire', 'so is the pick');
     assert.deepEqual(state.three.map(slug => SMALL.find(game => game.slug === slug).kind), ['quick', 'think', 'calm'], 'one of each kind');

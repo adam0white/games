@@ -2135,6 +2135,28 @@ GAMES['small tried'] = async page => {
   await page.click('#lang'); await until(page, () => document.documentElement.lang === 'tr', 'Turkish');
   assert.equal(await page.textContent('#triedText'), `${SMALL.length} oyunun 4 tanesini denedin`);
 };
+// Music (2026-11-29, owner: the home's ♪ "made me think there's something there I can't hear"): the switch says it is
+// music, the first touch anywhere starts a bed under the home, the switch silences it, and a context iOS reports as
+// 'interrupted' is resumed on the next touch. A graduated game (Seed Sling) has its bed from Play.
+const oscGrowth = async (page, ms) => { const a = await page.evaluate(() => window.audioLog.osc); await sleep(ms); return (await page.evaluate(() => window.audioLog.osc)) - a; };
+GAMES['small music'] = async page => {
+  await page.goto(`${base}/notes/button.js`); await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('hf-lab-send-localhost', '1'); localStorage.setItem('hub:small:intro', '1'); });
+  await page.goto(`${base}/small/?lang=en&day=2026-11-24`); await until(page, () => window.smallState, 'home script');
+  assert.equal(await page.textContent('#sound'), '♪ Music: on', 'the switch says what it switches');
+  assert.equal(await page.evaluate(() => window.audioLog.made), 0, 'no audio before a touch');
+  await page.click('#tonightTitle');
+  assert.equal(await page.evaluate(() => window.audioLog.made), 1, 'a touch anywhere starts the audio');
+  assert.ok(await oscGrowth(page, 5000) >= 2, 'the home plays music after a touch');
+  await page.evaluate(() => { window.audioLog.fake = 'interrupted'; window.audioLog.resume = 0; });
+  await page.click('#tonightTitle');
+  assert.ok(await page.evaluate(() => window.audioLog.resume) >= 1, 'an interrupted context is resumed on the next touch');
+  await page.evaluate(() => { window.audioLog.fake = null; });
+  await page.click('#sound'); assert.equal(await page.textContent('#sound'), '♪ Music: off');
+  await sleep(800); assert.equal(await oscGrowth(page, 2500), 0, 'Music: off is silent');
+  await page.goto(`${base}/sling/?lang=en`); await until(page, () => window.slingState, 'Seed Sling');
+  await page.evaluate(() => { localStorage.setItem('sling:hint', '1'); }); await page.reload(); await until(page, () => window.slingState, 'Seed Sling again');
+  await page.click('#play'); assert.ok(await oscGrowth(page, 5000) >= 2, 'Seed Sling plays music after Play');
+};
 const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' reads it: its check must then fail
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
@@ -2147,7 +2169,7 @@ const picked = game => !onlyGame || onlyGame === 'all' || onlyGame.split(',').so
 // A check that never answers becomes a FAIL line naming it, not a job that runs until its time limit.
 const within = (p, ms, what) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(`no answer in ${ms / 1000}s: ${what}`)), ms); })]).finally(() => clearTimeout(t)); };
 let failed = 0;
-WITH.small = ['small live', 'small tried']; // the small games' home: its extra checks run with 'small'
+WITH.small = ['small live', 'small tried', 'small music']; // the small games' home: its extra checks run with 'small'
 for (const [phone, [engine, device]] of Object.entries(PHONES)) {
   if (onlyPhone && onlyPhone !== phone) continue;
   // Headless macOS WebKit still needs a display link to schedule animation frames.
@@ -2175,10 +2197,14 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     // Count audio contexts and their suspend and resume calls, so the checks can see what the sound code did.
     await page.addInitScript(() => {
       const Real = window.AudioContext || window.webkitAudioContext; if (!Real) return;
-      window.audioLog = { made: 0, suspend: 0, resume: 0 };
+      // osc: oscillators made (a music bed keeps making them). fake: a state to report instead of the real one, such as
+      // iOS Safari's 'interrupted', which headless engines never reach.
+      window.audioLog = { made: 0, suspend: 0, resume: 0, osc: 0, fake: null };
       if (!navigator.audioSession) Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' }, configurable: true }); // a stand-in where the browser has none
       window.AudioContext = window.webkitAudioContext = class extends Real {
         constructor(...a) { super(...a); window.audioLog.made++; }
+        get state() { return window.audioLog.fake ?? super.state; }
+        createOscillator() { window.audioLog.osc++; return super.createOscillator(); }
         suspend() { window.audioLog.suspend++; return super.suspend(); }
         resume() { window.audioLog.resume++; return super.resume(); }
       };

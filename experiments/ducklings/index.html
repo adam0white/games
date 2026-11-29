@@ -283,7 +283,7 @@ const dailyBest = () => data.daily?.day === today() ? Number(data.daily.best) ||
 
 // ---------------------------------------------------------------- sound, all made here
 let water = null;
-const snd = sound({ on: () => data.sound, setup: ac => {
+const snd = sound({ on: () => data.sound, music: { preset: 'river', bpm: 80, volume: 0.9 }, setup: ac => {
   // a soft lapping of water under everything
   const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
   let v = 0; for (let i = 0; i < len; i++) { v = v * 0.97 + (Math.random() * 2 - 1) * 0.03; d[i] = v; }

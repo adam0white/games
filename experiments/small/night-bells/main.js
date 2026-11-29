@@ -60,7 +60,7 @@ const costs = new Float32Array(240); let costAt = 0;
 const cv = $('c'), g = cv.getContext('2d'), objective = $('objective');
 // Sound: the kit's song (preset 'bell') plays under a night; each strike is a note in the song's chord.
 let song = null;
-const snd = sound({ on: () => save.sound, setup: ac => { try { song = music(ac, { preset: 'bell' }); song.volume(.5); } catch { song = null; } } });
+const snd = sound({ on: () => save.sound, setup: ac => { try { song = music(ac, { preset: 'bell' }); song.volume(.9); } catch { song = null; } } });
 
 const show = screens(['menu','paused','end'], name => {
   mode = name; $('pause').style.display = name === 'play' ? 'block' : 'none';

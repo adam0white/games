@@ -261,7 +261,7 @@ const DAILY_LOOK = [1, 2, 2, 3]; // by daily tier
 const INTRO = { 31: 'lane', 36: 'bell', 46: 'keeper' };
 
 // ---------------------------------------------------------------- sound
-const snd = sound({ on: () => save.sound });
+const snd = sound({ on: () => save.sound, music: { preset: 'flute', bpm: 84, volume: 0.8 } });
 let lastTone = null; // for the browser check: the pitch of the last tone sent to a live audio context
 const tone = (f, d, v, type = 'triangle', slide = 0) => { if (snd.ctx) { lastTone = f; snd.tone(f, d, v, type, slide); } };
 const SCALE = [392, 440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5, 1567.98, 1760, 2093, 2349.3, 2637];
@@ -1602,7 +1602,7 @@ function levelGrid() {
   showPrerequisite();
 }
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = word(save.sound ? 'soundOn' : 'soundOff'); };
-const toggleSound = () => { save.sound = !save.sound; store(); soundLabel(); if (save.sound) { snd.unlock(); snd.release(); tone(660, 0.1, 0.06); } else snd.hold(); };
+const toggleSound = () => { save.sound = !save.sound; store(); soundLabel(); if (save.sound) { snd.unlock(); if (!paused) snd.release(); tone(660, 0.1, 0.06); } else snd.hold(); };
 $('sound').addEventListener('click', toggleSound);
 $('sound2').addEventListener('click', toggleSound);
 $('play').addEventListener('click', () => {

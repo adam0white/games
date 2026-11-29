@@ -47,7 +47,7 @@ const show = screens(['paused', 'result'], next => {
 });
 let song = null;
 const audio = sound({ on: () => soundOn, setup: ac => {
-  try { song = music(ac, { preset: 'flute' }); song.volume(0.32); song.start(s?.seed ?? 1); } catch { song = null; }
+  try { song = music(ac, { preset: 'flute' }); song.volume(0.8); song.start(s?.seed ?? 1); } catch { song = null; }
 } });
 const { fx, bump, log: fxLog } = feedback({ canSound: () => soundOn });
 // Play recording for the game lab (kit/lab.js): one run for each plate the player starts to rub, the daily plate too.

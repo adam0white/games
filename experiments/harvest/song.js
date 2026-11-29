@@ -4,7 +4,7 @@
 // instead of Lantern's night. Written in D like the kit's (D add9, Bm7, G, A sus4 while the field stands, then the kit's
 // bright D, G maj7, A, D once four fifths of it is cleared); the flute preset plays them a fourth up, in G. Volume from measuring the rendered mix (NOTES.md, 2026-11-24).
 export const MORNING = [[50, 54, 57, 64], [47, 50, 54, 57], [43, 50, 55, 59], [45, 50, 52, 57]];
-export const SONG = { preset: 'flute', bpm: 88, minor: MORNING, turn: 0.8, volume: 0.4 };
+export const SONG = { preset: 'flute', bpm: 88, minor: MORNING, turn: 0.8, volume: 0.8 };
 const clamp = n => Math.max(0, Math.min(1, n));
 // Each frame: progress is the share of the field cleared (cut and carried off, or lost); danger is crows eating sheaves,
 // the last ten seconds before the rain, and the rain itself; light is the time left before the rain.
