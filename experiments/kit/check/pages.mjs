@@ -274,12 +274,14 @@ export const pages = {
     music: { button: '#music', key: 'night-flock-2:music', on: 'Music on', off: 'Music off', hook: () => window.flockMusic?.() },
   },
   // Night Vine (was /lab/night-vine/): the bed waits for the first touch, which places the lamp and starts growth.
+  // night-vine:save is the first format (ten beds); night-vine:garden (2026-11-28) adds stars, beds 11 to 15 and tonight's bed.
   vine: {
-    seeds: saved('night-vine:save', { v: 1, unlocked: 3, level: 2, best: 7, sound: true, look: 'cobalt' }, 'night-vine:hint'),
+    seeds: saved('night-vine:save', { v: 1, unlocked: 3, level: 2, best: 7, sound: true, look: 'cobalt' }, 'night-vine:hint',
+      { 'night-vine:garden': JSON.stringify({ v: 1, unlocked: 3, level: 2, stars: { 1: 3, 2: 2 }, daily: null }), 'vine:set:pace': 'calm' }),
     saveKey: 'night-vine:save', startsOnBoard: true, pause: '#pauseButton', sound: '#sound',
     state: () => { const s = window.vineState?.(); return s && { screen: s.screen === 'pause' ? 'paused' : s.screen, t: s.time }; },
-    verify: () => { const { level, unlocked, best } = window.vineState(); return { level, unlocked, best, look: document.body.dataset.look }; },
-    expect: { level: 2, unlocked: 3, best: 7, look: 'cobalt' },
+    verify: () => { const { level, unlocked, best, garden, settings } = window.vineState(); return { level, unlocked, best, look: document.body.dataset.look, stars: garden.stars, pace: settings.pace }; },
+    expect: { level: 2, unlocked: 3, best: 7, look: 'cobalt', stars: { 1: 3, 2: 2 }, pace: 'calm' },
     touch: moveVineLamp,
     music: { button: '#music', key: 'night-vine:music', on: 'Music on', off: 'Music off', hook: () => window.vineMusic?.() },
     hint: { key: 'night-vine:hint', delay: 3100, play: '#field', timing: { board: true }, input: moveVineLamp, legacy: { 'night-vine:save': '{"v":1,"unlocked":3,"level":2,"best":7,"sound":true,"look":"cobalt"}' } },
