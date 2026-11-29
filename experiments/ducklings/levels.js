@@ -18,7 +18,18 @@ export const CHAPTERS = [
   { name: 'Road', first: 5, last: 8, icon: 'car', color: '#96604a' },
   { name: 'Garden', first: 9, last: 15, icon: 'cat', color: '#6b6895' },
   { name: 'River', first: 16, last: 24, icon: 'current', color: '#327b91' },
+  // From here, stars open the way: each new chapter asks for a share of the stars on the stages before it.
+  { name: 'Marsh', first: 25, last: 32, icon: 'log', color: '#7a6a3a', stars: 36 },
+  { name: 'Lake', first: 33, last: 40, icon: 'heron', color: '#3b5f8a', stars: 66 },
 ];
+// Marsh and Lake stages are rows from the endless pond's builder (sim.js row()), laid from the stage's fixed seed.
+// A row may hold waiting ducklings (lost) and a straggler that paddles to and fro (roam). A lesson stage names the
+// seed it is laid from: one where sweeping up the birds without a look at the new thing costs a bird or a heart, and
+// the bots' planner still brings everyone home (bots.mjs marshLake).
+const R = (kind, lost = 0, roam = false) => ({ kind, lost, roam });
+function rows(name, start, need, list, more = {}) {
+  return { name, start, need, rows: list, lost: [], rocks: [], hazards: [], ...more };
+}
 
 export const LEVELS = [
   null,
@@ -72,7 +83,28 @@ export const LEVELS = [
     { lost: [[.73, .76], [.24, 2.73]], hazards: [
       road(1.13, -1, .78, 5.9), bridge(.65, 1.76, .15), cat(.72, 2.30, .19), flow(.36, 2.65, 3.26, .19, .05),
     ] }),
+  // Marsh: logs, reeds, the pike and the straggler.
+  rows('Drifting logs', 2, 2, [R('log1', 1)], { lesson: 'log', seed: 3 }),
+  rows('The straggler', 2, 3, [R('bend', 1, true)], { lesson: 'roam' }),
+  rows('Two lanes', 3, 4, [R('log2', 1), R('bend', 1)]),
+  rows('Pike pool', 3, 3, [R('pike', 1)], { lesson: 'pike', seed: 13 }),
+  rows('Log and loop', 3, 4, [R('log', 1), R('pike', 1, true)]),
+  rows('Reed maze', 3, 4, [R('log2', 1), R('reeds', 1, true), R('log2')]),
+  rows('Hungry water', 4, 5, [R('pike', 1), R('log2', 1), R('pike', 1, true)]),
+  rows('Marsh end', 4, 6, [R('log', 1), R('reeds', 1, true), R('pike', 1), R('log2', 1)]),
+  // Lake: the turtle, riders on the bridge, the heron, the wind, and bigger families.
+  rows('Snapper', 3, 3, [R('turtle', 1)], { lesson: 'turtle', seed: 16 }),
+  rows('Bell on the bridge', 3, 4, [R('bike', 1), R('bend', 1, true)], { lesson: 'bike', seed: 1 }),
+  rows('Grey watcher', 3, 4, [R('heron', 1), R('bend', 1)], { lesson: 'heron', seed: 8 }),
+  rows('Wind on the lake', 4, 5, [R('gust', 1), R('bend', 1, true)], { lesson: 'gust', seed: 19 }),
+  rows('Big family', 5, 6, [R('log2', 1), R('turtle', 1), R('bike', 1)]),
+  rows('Shadow and fin', 5, 7, [R('heron', 1), R('pike', 1, true), R('log', 1)]),
+  rows('Storm', 5, 7, [R('gust', 1), R('log2', 1), R('heron', 1, true), R('turtle', 1)]),
+  rows('The long way home', 4, 7, [R('log', 1), R('bike', 1), R('pike', 1, true), R('heron', 1), R('log2', 1)]),
 ];
 
 export const LAST_STAGE = LEVELS.length - 1;
 export const chapterOf = n => CHAPTERS.findIndex(chapter => n <= chapter.last);
+// Stars needed to play stage n (0 for the first 24), and the stars a save holds on the stages before it.
+export const starsToOpen = n => CHAPTERS[chapterOf(n)]?.stars ?? 0;
+export const starsBefore = (saved, n) => { let k = 0; for (let i = 1; i < n; i++) k += Math.max(0, Math.min(3, Number(saved?.[i]) || 0)); return k; };

@@ -3,6 +3,9 @@ import { create, step, stars, LAST_STAGE, DT, SPEED, GAP, R_MOM, R_DUCK, LINE_MA
   hitAny, moveMom, pathAt, stepDelay, duskRate, WAIT_APART, SETTLE } from './sim.js';
 import { bands, routeCheck } from './route.mjs';
 import { LEVELS } from './levels.js';
+import { G, stageRows } from './difficulty.js';
+import { roamX } from './sim.js';
+export const HAND_TUNED = 24; // stages 1-24 are hand-placed; 25 on are rows from the endless builder
 import { starFeedback, warningOnScreen, nestMarkerShows, padCueShows, leafLeft, leafQuackCue, LEAF_QUACK, driftMarks } from './feedback.js';
 
 assert.equal(warningOnScreen(-450, 640), false, 'a distant upstream hazard stays quiet');
@@ -233,7 +236,7 @@ export function ghostHarm(stage) {
 
 function campaign() {
   const table = [];
-  for (let stage = 1; stage <= LAST_STAGE; stage++) {
+  for (let stage = 1; stage <= HAND_TUNED; stage++) {
     const points = ROUTES[stage], { s } = play({ stage }, waypoints(points), 28);
     const direct = play({ stage }, straight, 28).s;
     table.push({
@@ -306,12 +309,74 @@ function campaign() {
   assert.equal(dash.why, 'dusk', 'the direct dash times out without the current');
 
   nestDropOff();
+  marshLake();
 
   const opts = { stage: 24, seed: 0xffffffff };
   const a = play(opts, waypoints(ROUTES[24]));
   const b = play(opts, waypoints(ROUTES[24]));
   assert.equal(a.trace, b.trace, 'campaign fixed-tick determinism');
   assert.deepEqual(a.s, b.s, 'campaign resulting state');
+}
+
+// Marsh and Lake (stages 25-40). Each must be finishable by the search planner using the player's own input (a
+// target point and the quack), an idle player must bring nobody home, and holding straight for the nest must do
+// worse than the planner on most stages. Each new idea is then switched off (--off) on its lesson stage, and the
+// outcome for a plain player must move: the idea changes what happens, it is not scenery.
+function marshLake() {
+  const table = [], first = HAND_TUNED + 1;
+  for (let stage = first; stage <= LAST_STAGE; stage++) {
+    const p = play({ stage }, planner(true), 90).s, d = play({ stage }, straight, 90).s, i = play({ stage }, idle, 60).s;
+    table.push({ stage, need: LEVELS[stage].need, total: p.total, planner: `${stars(p)}★ ${p.arrived.length}/${p.total}`, seconds: +p.t.toFixed(1),
+      straight: `${stars(d)}★ ${d.arrived.length}`, idle: i.arrived.length, ps: stars(p), ds: stars(d) });
+  }
+  console.table(table.map(({ ps, ds, ...row }) => row));
+  assert.ok(table.every(r => r.ps >= 2), 'the planner clears every Marsh and Lake stage with at least two stars');
+  assert.ok(table.filter(r => r.ps === 3).length >= 14, 'the planner finds the whole flock unharmed on nearly all of them');
+  assert.ok(table.every(r => r.idle === 0), 'an idle player brings nobody home');
+  assert.ok(table.filter(r => r.ds < r.ps).length >= 13, 'holding straight for the nest is worse than choosing a route');
+  // Difficulty: every scalar on the one gradient is sane from the first row to far past the last stage.
+  assert.deepEqual(G.problems([0, 1, 2, 4, 6, 10, 15, 20, 40, 80]), [], 'the gradient hardens early, keeps moving and keeps its promises');
+  assert.ok(G.at(stageRows(LAST_STAGE)).logSpeed <= 0.21 && G.at(1e6).pikeW <= 1.4, 'promises hold far past the top');
+
+  // Each idea switched off on its lesson stage. A plain player (straight for the nest) must fare differently.
+  const off = {
+    log: s => { s.hazards = s.hazards.filter(h => h.kind !== 'log'); },
+    pike: s => { s.hazards = s.hazards.filter(h => h.kind !== 'pike'); },
+    turtle: s => { s.hazards = s.hazards.filter(h => h.kind !== 'turtle'); },
+    bike: s => { s.hazards = s.hazards.filter(h => h.kind !== 'bike'); },
+    heron: s => { s.hazards = s.hazards.filter(h => h.kind !== 'heron'); },
+    gust: s => { s.hazards = s.hazards.filter(h => h.kind !== 'gust'); s.gusts = []; },
+  };
+  // Across 12 layouts of each lesson stage (seeds 1-12), a plain player who sweeps up the waiting birds by height and
+  // then swims home is harmed (a hit or a scare) far more often with the new thing than with it switched off.
+  const sweep = s => { const l = [...s.lost].sort((a, b) => a.y - b.y)[0]; return { target: l ? { x: l.x, y: l.y } : s.nest }; };
+  const rows = [];
+  for (let stage = first; stage <= LAST_STAGE; stage++) {
+    const kind = LEVELS[stage].lesson; if (!off[kind]) continue;
+    let harmOn = 0, harmOff = 0, tOn = 0, tOff = 0;
+    for (let seed = 1; seed <= 12; seed++) for (const cut of [false, true]) {
+      const s = create({ stage, seed }); if (cut) off[kind](s);
+      while (!s.over && s.t < 40) step(s, sweep(s).target);
+      const harmed = s.hits + s.scatters > 0 ? 1 : 0;
+      if (cut) { harmOff += harmed; tOff += s.t; } else { harmOn += harmed; tOn += s.t; }
+    }
+    rows.push({ stage, kind, harmedOn: `${harmOn}/12`, harmedOff: `${harmOff}/12`, secondsOn: +(tOn / 12).toFixed(1), secondsOff: +(tOff / 12).toFixed(1),
+      moved: harmOn - harmOff >= 3 });
+  }
+  console.table(rows);
+  assert.deepEqual(rows.filter(r => !r.moved).map(r => r.kind), [], 'every new hazard changes a plain player\'s outcome on its lesson stage');
+  // The straggler: a player who swims to where it was at the start, looks for half a second, then heads home,
+  // misses it while it paddles; with it held still the same player takes it.
+  const stage = LEVELS.findIndex(l => l?.lesson === 'roam');
+  const aimFirst = () => { let spot = null, there = null; return s => {
+    if (!spot) { const l = s.lost.find(l => l.roam) ?? s.lost[0]; spot = { x: l.x, y: l.y }; }
+    if (there == null && Math.hypot(s.mom.x - spot.x, s.mom.y - spot.y) < .03) there = s.t;
+    return { target: there == null || s.t - there < .5 ? spot : s.nest }; }; };
+  const moving = play({ stage }, aimFirst(), 40).s;
+  const held = (() => { const s = create({ stage }); for (const l of s.lost) delete l.roam; const act = aimFirst(); while (!s.over && s.t < 40) step(s, act(s).target); return s; })();
+  console.log(`straggler stage ${stage}: aim at its first spot -> ${moving.arrived.length}/${moving.total} home; held still -> ${held.arrived.length}/${held.total}`);
+  assert.ok(held.arrived.length > moving.arrived.length, 'a straggler that paddles away is missed by a player who aims where it was');
+  assert.ok(Math.abs(roamX({ cx: .5, ax: .3, w: 1, ph: 0 }, Math.PI / 2) - .8) < 1e-9, 'roamX swings to the far side');
 }
 
 // Second cold play: the level ended the moment she brushed the nest, while the player was steering past it
@@ -396,7 +461,9 @@ function endless() {
   assert.equal(rejoinPoints, 0, 're-rescuing a scattered duckling scores nothing');
   const idleRun = play({ endless: true, seed: 101 }, idle).s;
   assert.equal(idleRun.score, 0);
-  for (const [label, lo, hi] of [['competent', 60, 120], ['average', 25, 60]]) {
+  // On the curve (difficulty.js) the medians are where the old linear rule left them (competent 71.6 s before, 70.0 s
+  // now; average 42.3 s before, 43.5 s now) but the spread is wider: one hard layout (seed 707) ends at 47 s.
+  for (const [label, lo, hi] of [['competent', 45, 120], ['average', 25, 65]]) {
     const runs = totals[label];
     assert.ok(runs.every(s => s.over), `${label}: runs reach an ending`);
     assert.ok(runs.every(s => s.t >= lo && s.t <= hi), `${label}: all 12 runs inside the duration range`);

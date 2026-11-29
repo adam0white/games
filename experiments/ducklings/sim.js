@@ -1,4 +1,5 @@
 import { LEVELS, LAST_STAGE } from './levels.js';
+import { at, stageRows, drain, DUSK } from './difficulty.js';
 export { LEVELS as STAGES, LAST_STAGE } from './levels.js';
 
 // Follow Me: pure, seeded simulation. No DOM; runs in Node for the bots.
@@ -48,6 +49,8 @@ export function rng(seed) {
   };
 }
 const mod = (a, n) => ((a % n) + n) % n;
+// A straggler's place across the pond at time t: it paddles to and fro and never waits for her.
+export const roamX = (r, t) => r.cx + r.ax * Math.sin(r.w * t + r.ph);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 // endless: each lily-pad checkpoint adds time, more for a longer line, so losing ducklings shortens the run
@@ -56,7 +59,9 @@ export const DUSK_ONSET = 18;
 const PAD_REFILL = [1, 2, 4, 7, 13, 16, 19];
 export const checkGain = n => PAD_REFILL[Math.min(n, PAD_REFILL.length - 1)];
 // The sunset accelerates after a gentle opening. It never changes hazard warnings.
-export const duskRate = t => 1 + Math.max(0, t - DUSK_ONSET) / 36;
+// The drain reads the game's one gradient (difficulty.js): one extra unit per 36 s at first, never past DUSK.limit.
+export const duskRate = t => drain(t - DUSK_ONSET);
+export { DUSK };
 export const ENDLESS_AFTER = 3; // endless opens when stage 3 is done
 export const stageSeed = n => 7919 * n + 13;
 
@@ -190,10 +195,10 @@ export function hitAny(s, t, x, y, r, follower = false) {
 // ---------------------------------------------------------------- stage building
 // Each row returns its hazards, rocks and reeds and how tall it is. `n` is the longest line the row must let
 // through: crossing windows are sized from it, because duckling n crosses n gaps after the mother does.
-function row(kind, g, y0, d, n, s) {
+function row(kind, g, y0, v, n, s) {
   const H = [], need = n * GAP; // seconds the whole line needs to pass one point
   const add = h => { H.push(h); s.hazards.push(h); return h; };
-  const ease = Math.max(0, 1 - d * 0.12); // later rows leave less spare time
+  const ease = v.spare; // later rows leave less spare time (difficulty.js)
   if (kind === 'bend') { // two rocks to swim round: the first curve the ducklings copy
     s.rocks.push({ x: 0.36 + g() * 0.06, y: y0 + 0.35, r: 0.1 }, { x: 0.66 + g() * 0.06, y: y0 + 0.85, r: 0.1 });
     return 1.25;
@@ -201,7 +206,7 @@ function row(kind, g, y0, d, n, s) {
   if (kind === 'log1' || kind === 'log' || kind === 'log2') {
     const lanes = kind === 'log2' ? 2 : 1, slow = kind === 'log1';
     for (let i = 0; i < lanes; i++) {
-      const speed = slow ? 0.075 : 0.1 + 0.015 * d + g() * 0.02, half = slow ? 0.14 : 0.1 + g() * 0.06;
+      const speed = slow ? 0.075 : v.logSpeed + g() * 0.02, half = slow ? 0.14 : 0.1 + g() * 0.06;
       const open = need + 0.6 + 0.9 * ease + (slow ? 2.5 : 0); // the free window at any one point
       const P = open + (2 * half + 2 * 0.04) / speed;
       add({ kind: 'log', y: y0 + 0.3 + i * 0.32, dir: i % 2 ? -1 : 1, speed, half, r: 0.04, P, phase: g() * P, warn: 1.0 });
@@ -215,7 +220,7 @@ function row(kind, g, y0, d, n, s) {
     return 1.0;
   }
   if (kind === 'pike') {
-    const R = 0.17 + g() * 0.05, w = (g() < 0.5 ? -1 : 1) * (0.75 + 0.08 * d + g() * 0.2);
+    const R = 0.17 + g() * 0.05, w = (g() < 0.5 ? -1 : 1) * (v.pikeW + g() * 0.2);
     add({ kind: 'pike', cx: 0.3 + g() * 0.4, cy: y0 + 0.5, R, w, phase: g() * 6.3 });
     return 1.05;
   }
@@ -231,7 +236,7 @@ function row(kind, g, y0, d, n, s) {
   }
   if (kind === 'bike') {
     const y = y0 + 0.35, riders = [];
-    const speed = 0.55 + 0.04 * d, cross = 1.25 / speed, band = 0.16 / SPEED; // a rider's crossing and the line's
+    const speed = v.bikeSpeed, cross = 1.25 / speed, band = 0.16 / SPEED; // a rider's crossing and the line's
     for (let i = 0; i < 2; i++) riders.push({ dir: i ? -1 : 1, speed, warn: 1.1, P: 0, phase: 0 });
     const P = 2 * (need + band + 0.6 + 0.8 * ease) + 2 * 0.25; // two riders take turns
     riders[0].P = riders[1].P = Math.max(P, 1.1 + cross + 0.2); riders[0].phase = g() * P; riders[1].phase = riders[0].phase + P / 2;
@@ -313,16 +318,19 @@ function duck(s) {
 
 // Lay rows from y upward. For the endless pond, rows are made as she nears them, each from its own seed,
 // so the pond is the same however fast she swims.
-function layRow(s, kind, d, n, lostHere) {
+function layRow(s, kind, v, n, lostHere, roam = false) {
   const g = rng(s.seed * 31 + s.rowCount * 977 + 5);
   const y0 = s.top, before = s.hazards.length;
-  const height = row(kind, g, y0, d, n, s);
+  const height = row(kind, g, y0, v, n, s);
   for (let i = before; i < s.hazards.length; i++) bounds(s.hazards[i]);
   s.rowCount++; s.top = y0 + height;
   // the waiting ducklings sit in the pocket just above this row
   for (let i = 0; i < lostHere; i++) {
     const spot = safeSpot(s, 0.2 + 0.6 * g(), s.top + 0.1 + 0.08 * i);
-    s.lost.push({ ...duck(s), x: spot.x, y: spot.y, flee: 0, fromX: spot.x, fromY: spot.y, born: true });
+    const l = { ...duck(s), x: spot.x, y: spot.y, flee: 0, fromX: spot.x, fromY: spot.y, born: true };
+    // A straggler paddles to and fro across the free water above the row until she reaches it.
+    if (roam && i === 0) { l.roam = { cx: 0.5, ax: 0.3, w: 1.1 + 0.4 * g(), ph: g() * 6.3 }; l.x = roamX(l.roam, 0); }
+    s.lost.push(l);
     s.top = Math.max(s.top, spot.y);
   }
   s.top += 0.15 + 0.08 * lostHere;
@@ -331,7 +339,7 @@ function layRow(s, kind, d, n, lostHere) {
 export function create({ stage = 1, endless = false, seed } = {}) {
   stage = clamp(Math.trunc(stage) || 1, 1, LAST_STAGE);
   const spec = endless ? null : LEVELS[stage];
-  seed = (seed ?? (endless ? 4242 : stageSeed(stage))) >>> 0;
+  seed = (seed ?? (endless ? 4242 : spec.seed ?? stageSeed(stage))) >>> 0;
   const s = {
     seed, stage: endless ? 0 : stage, endless, t: 0, tick: 0,
     mom: { x: 0.5, y: 0.35, vx: 0, vy: 0 }, hearts: HEARTS, stun: 0, safe: 0,
@@ -349,13 +357,24 @@ export function create({ stage = 1, endless = false, seed } = {}) {
   for (let i = 0; i < startCount; i++) { const d = duck(s); s.line.push({ ...d, delay: 0 }); }
   setDelays(s, true);
   if (spec) {
-    s.nest = { ...spec.nest };
-    s.hazards = spec.hazards.map(h => ({ ...h, triggeredAt: null }));
-    s.rocks = spec.rocks;
-    s.lost = spec.lost.map(([x, y]) => ({
-      ...duck(s), x, y, flee: 0, fromX: x, fromY: y, born: true,
-    }));
-    s.total = spec.start + spec.lost.length;
+    if (spec.rows) {
+      // Marsh and Lake: rows from the endless pond's own builder, laid from the stage's fixed seed, with each
+      // crossing window sized for the whole flock and every scalar read from the gradient at this stage.
+      const v = at(stageRows(stage)), n = spec.start + spec.rows.reduce((a, r) => a + (r.lost ?? 0), 0);
+      s.rocks = []; s.reeds = [];
+      for (const r of spec.rows) layRow(s, r.kind, v, n, r.lost ?? 0, !!r.roam);
+      s.gusts = s.hazards.filter(h => h.kind === 'gust');
+      s.nest = { x: spec.nestX ?? 0.5, y: s.top + 0.3 };
+      s.total = spec.start + s.lost.length;
+    } else {
+      s.nest = { ...spec.nest };
+      s.hazards = spec.hazards.map(h => ({ ...h, triggeredAt: null }));
+      s.rocks = spec.rocks;
+      s.lost = spec.lost.map(([x, y]) => ({
+        ...duck(s), x, y, flee: 0, fromX: x, fromY: y, born: true,
+      }));
+      s.total = spec.start + spec.lost.length;
+    }
   } else {
     s.total = startCount;
     endlessAhead(s);
@@ -365,7 +384,7 @@ export function create({ stage = 1, endless = false, seed } = {}) {
 const ENDLESS_POOL = [['log', 'pike', 'log2', 'reeds'], ['turtle', 'bike', 'log2', 'pike'], ['gust', 'heron', 'bike', 'turtle', 'log2', 'pike']];
 export function endlessAhead(s) {
   while (s.top < s.mom.y + 3.5) {
-    const d = 3 * Math.log2(1 + s.rowCount / 6);
+    const v = at(s.rowCount);
     const g = rng(s.seed + s.rowCount * 131);
     const pool = ENDLESS_POOL[Math.min(2, Math.floor(s.rowCount / 4))].concat(s.rowCount >= 8 ? ENDLESS_POOL[2] : []);
     const kind = s.rowCount === 0 ? 'log' : pool[Math.floor(g() * pool.length)];
@@ -373,7 +392,7 @@ export function endlessAhead(s) {
     const nearbyLost = s.lost.filter(l => l.y >= s.mom.y - 1.6).length;
     const room = LINE_MAX - s.line.length - nearbyLost;
     const lostHere = room > 0 ? (g() < 0.75 ? 1 : 0) + (g() < 0.25 && room > 1 ? 1 : 0) : 0;
-    layRow(s, kind, d, LINE_MAX, lostHere);
+    layRow(s, kind, v, LINE_MAX, lostHere);
     s.total += lostHere;
     if (s.rowCount % 2 === 0) { s.checkpoints.push({ y: s.top, got: false }); s.top += 0.25; }
   }
@@ -490,6 +509,7 @@ export function step(s, target, quack = false) {
     }
   }
   // waiting ducklings: the mother takes them when she touches them
+  for (const l of s.lost) if (l.roam) l.x = roamX(l.roam, t);
   for (let i = 0; i < s.lost.length; i++) {
     const l = s.lost[i]; l.flee = Math.max(0, l.flee - DT);
     if (l.flee > 0 || s.home || s.line.length >= LINE_MAX) continue;
