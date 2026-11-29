@@ -312,3 +312,17 @@ body.rush.mis #banner { top: calc(var(--rb, 150px) + 46px); }
 @keyframes swapCook { to { transform: scale(1.06); } }
 @keyframes swapBurn { 50% { border-color: #d63b2f; } }
 @media (prefers-reduced-motion: reduce) { #swap.cook, #swap.burn { animation: none; } }
+
+/* Loading: the Play button fills as the models arrive, with moving stripes, and is not greyed like a dead button. */
+button.main.loading, button.main.loading:disabled { opacity: 1; cursor: progress; position: relative; overflow: hidden; background: linear-gradient(90deg, var(--accent) var(--load, 0%), #b9a58c var(--load, 0%)); }
+button.main.loading::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(-45deg, #ffffff38 0 10px, #0000 10px 20px); background-size: 28.28px 28.28px; animation: loadStripe .9s linear infinite; pointer-events: none; }
+@keyframes loadStripe { to { background-position: 28.28px 0; } }
+@media (prefers-reduced-motion: reduce) { button.main.loading::after { animation: none; } }
+/* A rank that is not ready can still be pressed: it lights up what it needs. */
+#starGo.locked { opacity: .6; }
+.flash { animation: needFlash .4s ease-in-out 4 alternate; }
+@keyframes needFlash { to { box-shadow: 0 0 0 4px #ff5b5b, 0 0 16px #ff5b5baa; background-color: #ffe3dc; } }
+#rush.pop { animation: pickPop .35s ease-out; }
+@keyframes pickPop { 50% { transform: scale(1.06); } }
+.juggleNote { margin: 2px 6px 6px; opacity: .8; }
+#play.main { width: 9.6em; white-space: nowrap; overflow: hidden; text-overflow: clip; }   /* one size loading and ready, so nothing on the card moves when it turns */

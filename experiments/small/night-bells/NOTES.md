@@ -214,3 +214,7 @@ Already wired to the home. The way back and the recording notice and switch now 
 Checks: `bots.mjs` 0 failed (rules untouched). `check.mjs` PASS on WebKit iPhone 13 and Chromium Pixel 7. A probe on Pixel 7 tapped the pad 260 ms into the ready window and captured "Perfect" above the bell. First minute (Pixel 7, empty storage): menu ready at ~0.1 s, one tap (Play) to the run start, night 1 in about 16 s of play; unchanged by this pass.
 
 Not verified: how the vibration feels on a real Android phone (headless browsers have no motor); whether "Tam vaktinde" reads well to a native speaker.
+
+## 2026-11-29: music louder
+
+The owner heard no music in the small games. Measured offline (kit/music.js alone, calm mid-run mood, RMS above 300 Hz, where a phone speaker plays): Lantern's score at its volume 0.8 is -37.2 dB; this game's was -42.4 dB at volume 0.5. Volume is now 0.9, which puts it at about -37.3 dB, within 2 dB of Lantern's. The worst-case peak stays under 0.3. The effects are now relatively quieter against the bed than the earlier rule ("bed under a quarter of the quietest effect") allowed. Nobody has listened yet: check that the cues still cut through.

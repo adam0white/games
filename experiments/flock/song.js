@@ -2,7 +2,7 @@
 // calls it. The page and bots.mjs both use it, so the bots check the same mapping the player hears.
 // The 'bell' preset (a soft bell over a pasture), in the dusk: minor chords while the flock is out, turning major once
 // four fifths of it is in the fold. Volume from measuring the rendered mix (NOTES.md, 2026-11-24).
-export const SONG = { preset: 'bell', volume: 0.22 };
+export const SONG = { preset: 'bell', volume: 0.9 };
 const clamp = n => Math.max(0, Math.min(1, n));
 // Each frame: progress is the share of the flock in the fold; danger is the wolf (its eyes, then its run) or a flock that has
 // lost its calm; light is the evening's light, which runs out with the time.

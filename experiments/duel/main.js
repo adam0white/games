@@ -80,7 +80,7 @@ const toBoard = (sx, sy) => [(sx - bx) / k, (sy - cy) / k];
 function withSide(i, fn) { if (i === 0) return fn(); g.save(); g.translate(2 * (bx + k / 2), 2 * cy); g.scale(-1, -1); fn(); g.restore(); }
 
 // ---------------------------------------------------------------- sound: all synthesized through the kit
-const snd = sound({ on: () => save.sound });
+const snd = sound({ on: () => save.sound, music: { preset: 'lantern', bpm: 100, key: 3, volume: 0.8 } });
 const tone = (f, d, v, type = 'sine', slide = 0) => { if (snd.ctx) snd.tone(f, d, v, type, slide); };
 const noise = (d, v, hz) => { if (snd.ctx) snd.noise(d, v, hz); };
 const later = (ms, fn) => setTimeout(() => { if (!paused) fn(); }, ms);

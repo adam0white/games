@@ -1206,3 +1206,27 @@ blender timers (the clock is moved on by the time away); red on the button came 
 patience (the fridge time is used first); a tap on a guest while away did nothing silently (it now says to go back
 to the dish first: the wheel is for a cook with no dish at the counter); a Rush started from the test hook while away
 left the old dish in the scene.
+
+## Owner notes of 2026-11-29 afternoon: loading button, rank needs, picking a shift, the switching setting
+The owner: the greyed Play button while loading should show that things are loading; pressing the Bistro rank-up
+before its needs are met should highlight what is missing; a Rush shift number should not start the shift, only the
+Rush button; "switch freely" adds nice difficulty but can confuse unless explained, so it stays an option.
+
+**Pass lines.** While the guest models load, Play reads "Loading N%" with N rising, full colour, moving stripes,
+and nothing on the menu card moves when it turns into Play. Pressing an unready rank lights up every missing
+building (and the coins when short) and buys nothing. Pressing a shift number leaves the menu as it is, marks the
+number and puts that shift on the Rush button; the Rush button then plays it. The switching setting has a line
+under it in the menu and the pause card saying what it does.
+
+**Results.** `walks/menu3.mjs` holds the guest models back and reads "Loading 93%" in full colour with stripes, then
+the ready label; a Diner with 40 coins pressing "Become a Bistro" lights Tray, Microwave and Tables and the coins,
+and stays a Diner; tapping shift 1 under "Shift 3" changes the button to "Shift 1", starts nothing, and Rush then
+plays shift 1; the pause card shows the setting's line. `walks/cog.mjs` still finds the card frozen while loading,
+in English and Turkish, at 390 by 844 and 320 by 568 (the Play button now has one width in both states). Not
+checked: how the progress reads on a slow phone network (it counts model files, not bytes).
+
+**Outside review (Opus, four findings, all fixed).** Keyboard focus fell to the page after picking a shift number
+(it now stays on the number); with every shift cleared there was no way back to the open shift (a second tap on
+the picked number undoes it); the rank button and the picked number said nothing to a screen reader (the button is
+described by the next-step line, which now reads what is still needed after a press and is announced; numbers carry
+aria-pressed); a pick outlived a Story day (it lasts one visit to the menu).

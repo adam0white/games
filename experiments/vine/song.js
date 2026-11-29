@@ -2,7 +2,7 @@
 // calls it. The page and bots.mjs both use it, so the bots check the same mapping the player hears.
 // The 'flute' preset (a garden at night): minor chords while the vine climbs, turning major near the window.
 // Volume from measuring the rendered mix (NOTES.md, 2026-11-24).
-export const SONG = { preset: 'flute', volume: 0.3 };
+export const SONG = { preset: 'flute', volume: 0.8 };
 const clamp = n => Math.max(0, Math.min(1, n));
 const worst = s => s.flowers.reduce((m, f) => Math.max(m, f.stress), 0);
 // Each frame: progress is the bed's own count of steps (tendrils caught, bunches ripe, the window) out of all of them;
