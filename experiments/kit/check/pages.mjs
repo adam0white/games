@@ -419,7 +419,7 @@ export const pageRuns = {
     const cards = await page.$$eval('a.card', cards => cards.map(a => a.getAttribute('href')));
     assert.ok(cards.length >= 2 && new Set(cards).size === cards.length, 'cards, no address twice');
     for (const href of [...lab, ...cards]) {
-      if (!href.startsWith('/') || href === '/crumbwar/') continue; // another site, and a Worker route the check server does not serve
+      if (!href.startsWith('/') || ['/crumbwar/', '/haul/'].includes(href)) continue; // another site, and Worker routes the check server does not serve
       const status = await page.evaluate(async href => (await fetch(href)).status, href);
       assert.equal(status, 200, `${href} answers`);
     }
