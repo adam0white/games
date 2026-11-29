@@ -382,9 +382,16 @@ export const pageRuns = {
     const lab = await page.$$eval('a.card', cards => cards.map(a => a.getAttribute('href')));
     for (const href of ['/exile/', '/cinderhill/', '/small/', '/experiments/', 'https://human.adamwhite.work/games/']) assert.ok(lab.includes(href), `the lab page links to ${href}`);
     assert.equal(lab.some(href => /^\/(murmur|stairwell|alibi)\//.test(href)), false, 'story games and experiments are one card each on the lab page');
-    await page.goto(`${base}/experiments/`); await page.waitForSelector('#trials a.card'); // #own is empty since the ten moved to the small games (2026-11-29)
+    // Since 2026-11-29 both lists can be empty: the ten moved to the small games and the trial pages retired (Pass the
+    // Flame became a Lantern mode). The page must still load and say so; the marking part runs when there is a card.
+    await page.goto(`${base}/experiments/`); await page.waitForFunction(() => document.getElementById('count').textContent !== '');
     const cards = await page.$$eval('a.card', cards => cards.map(a => a.getAttribute('href')));
-    assert.ok(cards.length >= 2 && new Set(cards).size === cards.length, 'cards, no address twice');
+    assert.equal(new Set(cards).size, cards.length, 'no address twice');
+    if (!cards.length) {
+      for (const href of lab) if (href.startsWith('/') && !['/crumbwar/', '/haul/'].includes(href)) assert.equal(await page.evaluate(async href => (await fetch(href)).status, href), 200, `${href} answers`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
+      return;
+    }
     for (const href of [...lab, ...cards]) {
       if (!href.startsWith('/') || ['/crumbwar/', '/haul/'].includes(href)) continue; // another site, and Worker routes the check server does not serve
       const status = await page.evaluate(async href => (await fetch(href)).status, href);
@@ -393,15 +400,15 @@ export const pageRuns = {
     assert.equal(await page.textContent('#count'), `Opened 0 of ${cards.length} on this device.`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
     const first = cards[0];
-    await page.evaluate(() => document.querySelector('#trials a.card').addEventListener('click', e => e.preventDefault())); // stay on the page
-    await page.click('#trials a.card');
+    await page.evaluate(() => document.querySelector('a.card').addEventListener('click', e => e.preventDefault())); // stay on the page
+    await page.click('a.card');
     assert.deepEqual(Object.keys(await page.evaluate(() => JSON.parse(localStorage.getItem('exp:opened')))), [first]);
     await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-    await until(page, () => document.querySelector('#trials a.card').classList.contains('seen'), 'the opened card is marked after coming back');
+    await until(page, () => document.querySelector('a.card').classList.contains('seen'), 'the opened card is marked after coming back');
     assert.equal(await page.textContent('#count'), `Opened 1 of ${cards.length} on this device.`);
     await page.click('#only');
-    assert.equal(await page.isHidden('#trials a.card'), true, 'the filter hides an opened card');
-    await page.reload(); await page.waitForSelector('#trials a.card', { state: 'attached' });
+    assert.equal(await page.isHidden('a.card'), true, 'the filter hides an opened card');
+    await page.reload(); await page.waitForSelector('a.card', { state: 'attached' });
     assert.equal(await page.getAttribute('#only', 'aria-pressed'), 'true', 'the filter is remembered');
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('exp:')).join()), '', 'the page writes only its own keys');
   },
