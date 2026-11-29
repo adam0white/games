@@ -19,12 +19,22 @@ export const RUN_DEADLINE_MS = 13 * 60_000;
 /** A session that cannot get at least this long is skipped instead of started. */
 const MINIMUM_SESSION_MS = 2 * 60_000;
 export const dayPrefix = (day: string) => `private/wai-daily/${day}/`;
+/**
+ * Logged at error level when a session's browser could not be opened or had already disconnected when
+ * the session ended. The text never varies, so Cloudflare Issues keeps one issue for it. It replaces the
+ * library's own "Websocket error" line, which also fires at every normal close (cloudflare/playwright#230)
+ * and is therefore ignored. No page text and no browser session id are logged.
+ */
+export const BROWSER_FAILURE = 'wai-daily: a session lost its browser';
 
 export interface RunDeps {
   LAB: Bucket;
   AI: Ai;
-  /** A fresh browser page per session, so no session sees another's storage. */
-  openPage(): Promise<{ page: Page; close(): Promise<void> }>;
+  /**
+   * A fresh browser page per session, so no session sees another's storage. `connected` reports whether
+   * the browser's socket is still open; it is read just before the runner closes the browser.
+   */
+  openPage(): Promise<{ page: Page; close(): Promise<void>; connected?(): boolean }>;
   protocol: string;
   panel: string;
   now?: () => number;
@@ -91,6 +101,7 @@ export async function runScheduled(deps: RunDeps): Promise<RunOutcome> {
       }
       let browser: Awaited<ReturnType<RunDeps['openPage']>> | undefined;
       let result: Awaited<ReturnType<typeof playSession>>;
+      let browserLost: 'unavailable' | 'disconnected' | null = null;
       try {
         browser = await deps.openPage();
         result = await playSession({
@@ -111,6 +122,7 @@ export async function runScheduled(deps: RunDeps): Promise<RunOutcome> {
       } catch (error) {
         const at = new Date(now()).toISOString();
         const reason = error instanceof Error ? error.message : 'Session failed';
+        browserLost = 'unavailable';
         result = {
           stop: null,
           failure: `Browser unavailable: ${reason}`,
@@ -121,6 +133,9 @@ export async function runScheduled(deps: RunDeps): Promise<RunOutcome> {
           liveText: [],
         };
       } finally {
+        // The driver hands page errors to the model, so a socket that dies mid-session can still end in
+        // a report. Whether the browser is still connected is read before the runner closes it.
+        if (browser && browserLost === null && browser.connected?.() === false) browserLost = 'disconnected';
         await browser?.close().catch(() => {});
       }
       // A stop without a written report is not a model report: the evidence the task asked for is missing.
@@ -128,6 +143,8 @@ export async function runScheduled(deps: RunDeps): Promise<RunOutcome> {
       const failure = result.failure ?? (result.stop && !reported ? 'Model stopped without a final report' : null);
       const status = !failure && reported ? 'model-report' : 'incomplete';
       sessions.push({ game: session.game, status });
+      if (browserLost)
+        console.error(new Error(BROWSER_FAILURE), { game: session.game, status, browser: browserLost });
       for (const entry of result.liveText) liveText.push({ game: session.game, url: session.url, ...entry });
       await put(
         `${out}report.json`,
