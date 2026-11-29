@@ -687,20 +687,25 @@ const GAMES = {
     if (page.context().browser().browserType().name() === 'chromium') { assert.equal(tune.ctx, 'running', 'the audio clock runs after Play'); assert.equal(embers.length, 4, 'four embers, four melody notes'); }
     if (tune.ctx === 'running' && ticks.length) { const a = ticks[0].at - ticks[0].step * tune.STEP; assert.ok(embers.length >= 1 && embers.every(l => { const g = (l.at - a) / tune.HALF; return Math.abs(g - Math.round(g)) < 1e-3; }), `ember notes on the sixteenth grid (${embers.length})`); }
     await page.evaluate(() => { const s = window.lanternSim(); s.safe = 0; s.light = 0.0001; s.warm = 0; }); await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'end card after the melody');
-    await page.click('#resultDetails summary'); assert.match(await page.textContent('#resultMelody'), /Melody played: 100%\./, 'details show how much of the melody was played'); await page.click('#toMenu');
+    assert.ok(await page.isVisible('#resultMelody'), 'melody stats are visible immediately'); assert.match(await page.textContent('#resultMelody'), /Melody played: 100%\./, 'details show how much of the melody was played'); await page.click('#toMenu');
     await sleep(400); await page.reload(); st = await state(); assert.equal(st.name, 'Rio <b>river</b'); assert.equal(st.board.length, 5, 'the board is kept');
     await page.evaluate(() => localStorage.setItem('hf-lab-recording-off', '1')); await page.reload(); // recording off again, as the steps below expect
-    // Views (notes #158, #159): 2D, 3D and first person, saved under lantern-view. First person steers by pressing a side; a drag does not.
+    // Views (notes #158, #159): 2D, 3D and first person, saved under lantern-view.
     assert.equal((await state()).view, '2d', 'a save without lantern-view is 2D'); assert.equal((await saved())['lantern-view'], undefined);
     // ?view=3d (the lab's old ripples address, with its own query joined by the Worker) opens this visit in 3D and saves nothing.
     await page.goto(`${base}/lantern/?view=3d&x=1`); await until(page, () => window.lanternState().view === '3d' && window.lanternState().viewReady, '?view=3d opens 3D', 20000);
     assert.equal((await saved())['lantern-view'], undefined, '?view=3d does not change the saved view');
     await page.goto(`${base}/lantern/`); assert.equal((await state()).view, '2d', 'without ?view the saved view (2D) comes back');
-    await page.route('**/view3d.js*', r => r.abort()); page.context().viewBad = true; await page.click('#moreOptions'); await page.click('#toSettings'); await page.click('#toView'); await page.click('[data-view="3d"]'); await until(page, () => !document.querySelector('#perspective .viewNote').hidden, 'a failed 3D load says so'); assert.equal((await state()).view, '2d', 'no 3D: the river stays 2D'); await page.unroute('**/view3d.js*');
-    await page.reload(); await page.click('#moreOptions'); await page.click('#toSettings'); await page.click('#toView'); await page.click('[data-view="3d"]'); await until(page, () => window.lanternState().view === '3d' && window.lanternState().viewReady, '3D starts', 20000); assert.equal((await saved())['lantern-view'], '3d'); assert.equal(await page.isDisabled('[data-steer="tilt"]'), true, 'tilt is for first person'); await page.click('#perspective .back');
+    await page.route('**/view3d.js*', r => r.abort()); page.context().viewBad = true; await page.click('#moreOptions'); await page.click('#toSettings'); await page.click('#toView'); await page.click('[data-view="3d"]'); await until(page, () => !document.querySelector('#controls .viewNote').hidden, 'a failed 3D load says so'); assert.equal((await state()).view, '2d', 'no 3D: the river stays 2D'); await page.unroute('**/view3d.js*');
+    await page.reload(); await page.click('#moreOptions'); await page.click('#toSettings'); await page.click('#toView'); await page.click('[data-view="3d"]'); await until(page, () => window.lanternState().view === '3d' && window.lanternState().viewReady, '3D starts', 20000); assert.equal((await saved())['lantern-view'], '3d');
+    assert.ok(await page.isEnabled('[data-steer="tilt"]'), 'tilt is offered in 3D');
+    await page.click('#controls .back'); await page.click('#settings .back');
     await page.click('#play'); await page.evaluate(() => { const s = window.lanternSim(); s.safe = 60; s.light = 1; }); const v0 = (await state()).target;
     await finger(page, '#c', [['pointerdown', 200, 400], ['pointermove', 215, 400]]); assert.ok((await state()).target > v0, '3D steers by a drag'); await finger(page, '#c', [['pointerup', 215, 400]]);
-    await finger(page, '#pause', [['pointerdown', 0, 0]]); assert.equal(await page.isVisible('#viewNext'), true, 'the pause card changes the view'); await page.click('#viewNext'); assert.equal((await state()).view, 'first'); assert.equal((await saved())['lantern-view'], 'first');
+    await finger(page, '#pause', [['pointerdown', 0, 0]]); await page.click('#pauseControls');
+    await page.click('[data-view="first"]'); assert.equal((await state()).view, 'first'); assert.equal((await saved())['lantern-view'], 'first');
+    assert.equal((await state()).steering, 'slide', 'the new view preserves the steering choice');
+    await page.click('[data-steer="press"]'); await page.click('#controls .back'); assert.equal((await state()).screen, 'card');
     await page.click('#go'); await page.evaluate(() => { const s = window.lanternSim(); s.safe = 60; s.light = 1; });
     for (const [x, sign] of [[40, -1], [340, 1]]) {
       await page.evaluate(() => { const s = window.lanternSim(); s.x = 0.5; s.rocks = []; s.safe = 60; }); await finger(page, '#c', [['pointerdown', x, 600]]);
@@ -711,19 +716,13 @@ const GAMES = {
     const calm = () => page.evaluate(() => { const s = window.lanternSim(); s.rocks = []; s.safe = 0; s.light = 1; s.x = window.lanternCentre(); });
     const presses = await page.evaluate(() => window.lanternTicks([[8, 1], [30, 0]])); assert.ok(presses.step > 0.002 && presses.step < 0.05, `a short press is a small step (${presses.step})`); assert.ok(presses.last < 0.002, `the boat stops after the finger lifts (${presses.last})`);
     const held = await page.evaluate(() => window.lanternTicks([[240, 1]])); assert.equal(held.hearts, 0, 'a held press does not push the boat into the bank');
-    // A phone that says no, then (after a reload) one that says yes.
-    const answer = a => page.evaluate(a => { if (window.DeviceOrientationEvent) DeviceOrientationEvent.requestPermission = () => Promise.resolve(a); }, a);
-    const lean = (gamma, beta = 45) => page.evaluate(([g, b]) => { for (let i = 0; i < 3; i++) dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: b, gamma: g })); }, [gamma, beta]);
-    await finger(page, '#pause', [['pointerdown', 0, 0]]); assert.equal(await page.isVisible('#card button.steer'), true, 'the pause card changes the steering'); await page.click('#card button.steer'); assert.equal((await saved())['lantern-steer'], 'press'); await page.click('#card button.steer'); assert.equal((await saved())['lantern-steer'], 'slide', 'sliding a finger is the third way (note #239)');
-    await page.click('#go'); await until(page, () => !window.lanternState().paused, 'resume to slide'); { const to = await page.evaluate(() => { const s = window.lanternSim(), c = document.querySelector('#c'), ev = (type, x) => c.dispatchEvent(new PointerEvent(type, { pointerId: 6, pointerType: 'touch', clientX: x, clientY: 500, bubbles: true })); s.safe = 60; s.light = 1; s.hearts = 3; window.lanternTicks([[1, 0]]); const x = s.x; ev('pointerdown', 100); ev('pointermove', 160); const t = window.lanternState().target; ev('pointerup', 160); return t - x; }); assert.ok(to > 0.02, `a slide steers first person: ${to}`); }
-    await finger(page, '#pause', [['pointerdown', 0, 0]]); await page.click('#card button.steer'); assert.equal((await saved())['lantern-steer'], 'tilt');
-    await page.reload(); await until(page, () => window.lanternState().view === 'first', 'first person after a reload'); await answer('denied'); await page.click('#play'); await lean(25); assert.equal((await state()).tilting, false, 'no permission: no tilt');
-    assert.ok((await page.evaluate(() => window.lanternTicks([[8, -1]]))).step > 0.002, 'no permission: pressing still steers');
-    await page.reload(); await until(page, () => window.lanternState().view === 'first', 'first person after a reload'); await answer('granted'); await page.click('#play'); await until(page, () => window.lanternState().playing, 'play'); await page.evaluate(() => { window.lanternSim().safe = 60; }); await lean(0); await lean(0); assert.equal((await state()).tilting, true, 'readings turn tilt on');
-    for (const sign of [-1, 1]) { await calm(); await lean(sign * 25); await until(page, g => { for (let i = 0; i < 2; i++) dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 45, gamma: g * 25 })); return Math.sign(window.lanternState().slide) === g; }, `leaning steers (${sign})`, 8000, sign); }
-    await until(page, () => { dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 45, gamma: 0 })); return window.lanternState().slide === 0; }, 'level stops the boat');
-    await sleep(1700); assert.equal((await state()).tilting, false, 'no readings: pressing steers again');
-    await page.reload(); await until(page, () => window.lanternState().view === 'first', 'the view is kept'); await page.click('#moreOptions'); await page.click('#toSettings'); await page.click('#toView'); await page.click('[data-view="2d"]'); assert.equal((await state()).view, '2d'); await page.click('#perspective .back');
+    assert.equal((await saved())['lantern-steer'], 'press');
+    await page.reload(); await until(page, () => window.lanternState().view === 'first', 'the view is kept');
+    assert.equal((await state()).steering, 'press', 'the steering is kept');
+    await page.click('#moreOptions'); await page.click('#toSettings'); await page.click('#toView');
+    await page.click('[data-view="2d"]'); assert.equal((await state()).view, '2d');
+    await page.click('[data-steer="slide"]'); assert.equal((await saved())['lantern-steer'], 'slide');
+    await page.click('#controls .back'); await page.click('#settings .back');
     // A look on the whole screen (notes #73 and #112): tapping an owned boat shows it and hides every button; a tap brings the shop back,
     // and the button under the pack wears it.
     await page.click('#toShop'); await page.click('[data-item="red"]'); st = await state();
@@ -781,7 +780,7 @@ const GAMES = {
       await page.keyboard.press(' '); await until(page, () => window.lanternMode().used === 2, 'Space strikes a spark');
       await page.click('#sparkBtn'); await until(page, () => window.lanternMode().used === 3, 'the button strikes a spark');
       await page.keyboard.press('p'); assert.ok((await state()).paused, 'P pauses Spark');
-      assert.match(await page.textContent('#line'), /^Spark, night 3, \d+% of the way\.$/); assert.ok(await page.evaluate(() => document.getElementById('viewNext').hidden), 'no view switch while Spark is on');
+      assert.match(await page.textContent('#line'), /^Spark, night 3, \d+% of the way\.$/); assert.ok(await page.evaluate(() => document.getElementById('pauseControls').hidden), 'Spark keeps its own controls');
       await page.keyboard.press('p'); assert.ok(!(await state()).paused);
       await page.evaluate(() => { const e = window.lanternSpark(), s = e.s; s.rocks = []; s.embers = [{ x: s.x, y: s.y + 0.02, got: false }]; s.bonus = e.cf.length * 78 - s.y - 0.05; }); // an ember just ahead, then dawn
       await until(page, () => window.lanternState().screen === 'card', 'the end card', 12000);
@@ -820,7 +819,7 @@ const GAMES = {
       const l0 = (await state()).light; await sleep(1500); const l1 = (await state()).light;
       assert.ok(l0 - l1 < 0.12 * 1.5 * 0.5, `in the channel the flame holds (${l0.toFixed(3)} to ${l1.toFixed(3)} in 1.5 s)`);
       await page.keyboard.press('p'); assert.ok((await state()).paused, 'P pauses Tide');
-      assert.match(await page.textContent('#line'), /^Tide 2, \d+% of the way\.$/); assert.ok(await page.evaluate(() => document.getElementById('viewNext').hidden), 'no view switch while Tide is on');
+      assert.match(await page.textContent('#line'), /^Tide 2, \d+% of the way\.$/); assert.ok(await page.evaluate(() => document.getElementById('pauseControls').hidden), 'Tide keeps its own controls');
       await page.keyboard.press('p');
       await page.evaluate(() => { const s = window.lanternSim(); s.rocks = []; s.embers = [{ x: s.x, y: s.y + 0.02, got: false, kind: 'ember' }]; s.bonus = 78 - s.y - 0.05; }); // an ember just ahead, then dawn
       await until(page, () => window.lanternState().screen === 'card', 'the end card', 12000);
@@ -1356,7 +1355,7 @@ const GAMES = {
     // The lab index is retired: production sends /lab/ on to /all/ (src/worker.mjs), which this server does not copy, so read the first hop only.
     const hop = await page.request.get(`${base}/proto/lab/`, { maxRedirects: 0 }); assert.deepEqual([hop.status(), hop.headers().location], [301, `${base}/lab/`], 'the old lab index address');
     const hub = await page.goto(`${base}/proto/`);
-    assert.equal(page.url(), `${base}/all/`, '/proto/ goes to the hub of every game');
+    assert.equal(page.url(), `${base}/`, '/proto/ goes to the hub of every game, at the site root');
     assert.equal(hub.status(), 200, 'the hub responds successfully');
   },
   // The lab is down: every send fails, and the game plays on with no page error.
@@ -1470,6 +1469,67 @@ const GAMES = {
 
   },
   // Lantern's first screen and story card (share loop, 2026-11-27).
+  async 'lantern tutorial retry'(page) {
+    await page.goto(`${base}/lantern/?lang=en&labRunSource=agent`);
+    await page.evaluate(LAB_LOCAL);
+    await page.reload();
+    await until(page, () => window.lanternState?.().screen === 'menu', 'practice menu');
+    await page.click('#moreOptions');
+    await page.evaluate(() => {
+      const random = Math.random;
+      Math.random = () => 2026 / 2 ** 31;
+      try { document.getElementById('toTutor').click(); }
+      finally { Math.random = random; }
+    });
+    const practice = await page.evaluate(async () => {
+      const { centre, half } = await import('/lantern/sim.js?v=19');
+      const river = window.lanternSim(), firstX = river.x, limit = performance.now() + 65000;
+      const keyEvent = (type, key) => window.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
+      let held = '', failure, passed, rockAt;
+      const steer = x => {
+        const dx = x - river.x;
+        const key = dx > 0.016 ? 'ArrowRight' : dx < -0.016 ? 'ArrowLeft' : '';
+        if (key === held) return;
+        if (held) keyEvent('keyup', held);
+        if (key) keyEvent('keydown', key);
+        held = key;
+      };
+      try {
+        while (performance.now() < limit) {
+          const state = window.lanternState();
+          if (state.screen !== 'play') return { failure, passed, end: state.screen };
+          const rock = river.rocks.find(r => r.on && r.y >= river.y - 0.1);
+          const pickup = river.embers.find(e => !e.got && e.y >= river.y - 0.1);
+          let goal = pickup?.x ?? river.x;
+          if (state.tutor === 0) goal = firstX + 0.19;
+          if (state.tutor === 4 && state.tutorRepeats[4] > 0 && !failure) {
+            const line = document.getElementById('tip').textContent;
+            failure = { tutor: state.tutor, screen: state.screen, hearts: state.hearts, line, sameRiver: river === window.lanternSim(), advanced: river.t > rockAt && river.y > 0, crashed: Boolean(state.crash) };
+          }
+          if (state.tutor === 4 && rock) {
+            rockAt ??= river.t;
+            const c = centre(river, rock.y);
+            goal = failure ? c + (rock.x > c ? -1 : 1) * half(river, rock.y) * 0.51 : rock.x;
+          }
+          if (state.tutor === 5) {
+            passed ??= state.tutorRepeats;
+            if (rock && river.field) goal = rock.x;
+          }
+          steer(goal);
+          await new Promise(done => requestAnimationFrame(done));
+        }
+        throw new Error(`practice stalled at lesson ${window.lanternState().tutor}`);
+      } finally { if (held) keyEvent('keyup', held); }
+    });
+    assert.deepEqual(practice.failure, { tutor: 4, screen: 'play', hearts: 2, line: 'Steer round the rock on the side with more water.', sameRiver: true, advanced: true, crashed: false }, 'a rock costs a heart and the same lesson continues on the river');
+    assert.deepEqual(practice.passed, [0, 0, 0, 0, 1, 0], 'three dodges complete the repeated step');
+    assert.equal(practice.end, 'card');
+    for (let i = 0; i < 80 && !labRuns(page, 'lantern').length; i++) await sleep(100);
+    const runs = labRuns(page, 'lantern');
+    assert.equal(runs.length, 1, 'a retry keeps the same recorded practice run');
+    assert.equal(runs[0].data.outcome, 'done');
+    assert.deepEqual(runs[0].data.summary.repeats, [0, 0, 0, 0, 1, 0]);
+  },
   async 'lantern first screen'(page) {
     await page.goto(`${base}/lantern/?lang=en`); await page.evaluate(() => localStorage.clear()); await page.reload(); await until(page, () => window.lanternState, 'load');
     // No save: the compact first screen; the recording notice and its switch inside the viewport before any run.
@@ -1484,7 +1544,7 @@ const GAMES = {
     // A returning player: the full menu.
     await page.evaluate(() => { localStorage.setItem('lantern-night', '2'); localStorage.setItem('lantern-tutorial', '1'); localStorage.setItem('lantern-hint', '1'); }); await page.reload(); await until(page, () => window.lanternState, 'reload');
     assert.equal(await page.evaluate(() => document.getElementById('menu').classList.contains('compact')), false, 'a returning player gets the full menu');
-    assert.ok(await page.isVisible('#toModes') && await page.isVisible('#toShop'), 'Game mode and Shop are visible'); assert.ok(await page.isHidden('#toSettings'), 'Settings is under More'); assert.ok(await page.isHidden('#toView'), 'Perspective is in Settings, not on the menu');
+    assert.ok(await page.isVisible('#toModes') && await page.isVisible('#toShop'), 'Game mode and Shop are visible'); assert.ok(await page.isHidden('#toSettings'), 'Settings is under More'); assert.ok(await page.isHidden('#toView'), 'Controls is in Settings');
     // Settings: outline and haptics, each with a default, saved under their own keys and in the run snapshot.
     await page.click('#moreOptions'); await page.click('#toSettings'); assert.ok(await page.isVisible('#toView'), 'steering and view from Settings');
     assert.deepEqual(await page.evaluate(() => { const v = window.lanternSet(); return [v.outline, v.haptics]; }), ['1', '1'], 'outline and haptics are on by default');
@@ -1517,6 +1577,234 @@ const GAMES = {
     assert.ok(await page.isVisible('#wonSameRiver') && await page.isVisible('#wonNewRiver'), 'after a dawn: New river and Same river');
     await page.click('#wonNewRiver'); await until(page, () => window.lanternState().playing, 'a new river'); const fresh = await page.evaluate(() => ({ seed: window.lanternSim().seed, stage: window.lanternSim().stage }));
     assert.notEqual(fresh.seed, seed, 'New river is a new river'); assert.equal(fresh.stage, 2, 'on the same night');
+  },
+  async 'lantern controls'(page) {
+    // Six of the nine pairs play in 3D, which headless Chromium draws at about ten frames a second; ?ripples=0 holds the water still,
+    // which this check does not look at ('lantern ripples' does), so each step costs less.
+    await page.goto(`${base}/lantern/?lang=en&ripples=0`);
+    const state = () => page.evaluate(() => window.lanternState());
+    const open = async () => {
+      if (!(await page.isVisible('#toSettings'))) await page.click('#moreOptions');
+      await page.click('#toSettings');
+      await page.click('#toView');
+    };
+    const menu = async () => {
+      await page.click('#controls .back');
+      await page.click('#settings .back');
+    };
+    const seedLegacy = async (view, steer) => {
+      await page.evaluate(([view, steer]) => {
+        localStorage.setItem('lantern-view', view);
+        localStorage.setItem('lantern-tutorial', '1');
+        localStorage.removeItem('lantern-steer-independent');
+        if (steer) localStorage.setItem('lantern-steer', steer);
+        else localStorage.removeItem('lantern-steer');
+      }, [view, steer]);
+      await page.reload();
+      await until(page, v => window.lanternState?.().view === v, `restored ${view}`, 20000, view);
+    };
+    assert.equal((await state()).steering, 'slide', 'a fresh game slides');
+    for (const [view, old, expected] of [['2d', 'tilt', 'slide'], ['3d', 'press', 'slide'], ['first', null, 'tilt'], ['first', 'press', 'press']]) {
+      await seedLegacy(view, old);
+      assert.equal((await state()).steering, expected, `old ${view}/${old}`);
+      assert.equal(await page.evaluate(() => localStorage.getItem('lantern-steer-independent')), '1', 'the migration is marked');
+    }
+
+    const set = (group, value) => page.click(`#controls [data-${group}="${value}"]`);
+    const pause = () => finger(page, '#pause', [['pointerdown', 0, 0]]);
+    const lean = gamma => page.evaluate(gamma => {
+      dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 0, gamma }));
+    }, gamma);
+    const requests = () => page.evaluate(() => window.motionRequests);
+    await page.evaluate(() => {
+      window.motionRequests = 0;
+      window.motionAnswer = 'denied';
+      Object.defineProperty(window, 'DeviceOrientationEvent', {
+        configurable: true,
+        value: { requestPermission() { window.motionRequests++; return Promise.resolve(window.motionAnswer); } },
+      });
+    });
+    await open();
+    await set('view', '2d');
+    assert.equal(await requests(), 0, 'choosing a view asks for no permission');
+    await set('steer', 'tilt');
+    assert.equal(await requests(), 1, 'choosing Tilt asks for permission');
+    await until(page, () => /Tilt is unavailable/.test(document.getElementById('motionNote').textContent), 'denial says slide is active');
+    assert.equal((await state()).activeSteering, 'slide');
+    assert.equal((await state()).view, '2d', 'denial preserves the view');
+    await menu();
+    await page.click('#play');
+    await lean(25);
+    assert.equal((await state()).tilting, false, 'a denied permission never starts tilt');
+    assert.equal(await requests(), 1, 'Play does not ask again');
+    await page.evaluate(() => { window.lanternSim().safe = 60; });
+    const deniedX = (await state()).x;
+    await finger(page, '#c', [['pointerdown', 100, 400], ['pointermove', 155, 400], ['pointerup', 155, 400]]);
+    await until(page, x => window.lanternState().x > x + 0.03, 'slide steers after permission is denied', 8000, deniedX);
+    await pause();
+    await page.locator('#pauseControls').focus();
+    await page.keyboard.press('Enter');
+    assert.equal((await state()).screen, 'controls', 'Controls opens by keyboard from a paused run');
+    await set('steer', 'press');
+    await page.click('#controls .back');
+    assert.equal((await state()).paused, true, 'Back returns to the same pause');
+    assert.match(await page.textContent('#sub'), /Press left or right/);
+    await page.click('#toMenu');
+
+    await open();
+    await page.evaluate(() => { window.motionAnswer = 'granted'; });
+    await set('steer', 'tilt');
+    await until(page, () => /Tilt is unavailable/.test(document.getElementById('motionNote').textContent), 'a grant without a sensor still says to slide');
+    assert.equal((await state()).activeSteering, 'slide');
+    await menu();
+
+    await page.evaluate(LAB_LOCAL);
+    for (const view of ['2d', '3d', 'first']) for (const steer of ['slide', 'press', 'tilt']) {
+      await open();
+      const oldView = (await state()).view;
+      await set('steer', steer);
+      assert.equal((await state()).view, oldView, 'steering leaves the view selected');
+      await set('view', view);
+      await until(page, v => window.lanternState().view === v, `${view} selected`, 20000, view);
+      assert.equal((await state()).steering, steer, 'view leaves steering selected');
+      assert.equal(await page.getAttribute(`[data-steer="${steer}"]`, 'aria-pressed'), 'true');
+      assert.equal(await page.evaluate(() => window.lanternSet().steering), steer, 'steering is an option recorded at run start');
+      if (steer === 'tilt') await lean(0);
+      await menu();
+      await page.click('#play');
+      await page.evaluate(() => {
+        const s = window.lanternSim();
+        s.next = Infinity; s.rocks = []; s.embers = []; s.safe = 60;
+      });
+      if (steer === 'tilt') await lean(0);
+      assert.equal((await state()).activeSteering, steer);
+      const x0 = (await state()).x;
+      const right = await page.evaluate(() => innerWidth * 0.78);
+      if (steer === 'slide') await finger(page, '#c', [['pointerdown', 100, 400], ['pointermove', 155, 400], ['pointerup', 155, 400]]);
+      if (steer === 'press') await finger(page, '#c', [['pointerdown', right, 400]]);
+      await until(page, ({ steer, x0 }) => {
+        if (steer === 'tilt') dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 0, gamma: 25 }));
+        return window.lanternState().x > x0 + 0.03;
+      }, `${view}/${steer} moves the boat right`, 12000, { steer, x0 });
+      if (steer === 'press') await finger(page, '#c', [['pointerup', right, 400]]);
+      if (steer === 'tilt') {
+        await until(page, () => {
+          dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 0, gamma: 0 }));
+          return window.lanternState().slide === 0;
+        }, 'a level phone stops turning');
+        const x1 = (await state()).x;
+        await until(page, x => {
+          dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 0, gamma: -25 }));
+          return window.lanternState().x < x - 0.03;
+        }, 'tilt steers left too', 12000, x1);
+      }
+      await pause();
+      await page.click('#toMenu');
+    }
+    const quit = () => labRuns(page, 'lantern').filter(r => r.data.outcome === 'quit');
+    for (let i = 0; i < 80 && quit().length < 9; i++) await sleep(100);
+    assert.deepEqual(quit().map(r => `${r.data.start.view}/${r.data.start.steering}`).sort(),
+      ['2d', '3d', 'first'].flatMap(view => ['press', 'slide', 'tilt'].map(steer => `${view}/${steer}`)).sort(),
+      'the run records contain each chosen pair');
+    await until(page, () => window.lanternState().activeSteering === 'slide', 'missing motion readings fall back to slide');
+    await page.reload();
+    await until(page, () => window.lanternState?.().view === 'first', 'view is saved', 20000);
+    assert.equal((await state()).steering, 'tilt', 'the migration does not re-run and the explicit choice is saved');
+    // A new player has nothing to migrate: no marker at boot, and First person chosen afterwards keeps slide after a reload.
+    await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('lantern-')) localStorage.removeItem(k); });
+    await page.reload(); await until(page, () => window.lanternState, 'a new player boots');
+    assert.equal(await page.evaluate(() => localStorage.getItem('lantern-steer-independent')), null, 'a new player gets no migration marker at boot');
+    await open(); await set('view', 'first'); await until(page, () => window.lanternState().view === 'first', 'a new player picks first person', 20000);
+    await page.reload(); await until(page, () => window.lanternState?.().view === 'first', 'first person is kept', 20000);
+    assert.equal((await state()).steering, 'slide', 'First person chosen by a new player keeps slide');
+  },
+  async 'lantern compact menu and results'(page) {
+    await page.goto(`${base}/lantern/`);
+    const defaultSize = page.viewportSize();
+    const sizes = [{ width: 360, height: 640 }, { width: 390, height: 844 }, { width: 844, height: 390 }, defaultSize];
+    const returning = {
+      'lantern-night': '50', 'lantern-tutorial': '1', 'lantern-bank': '120', 'lantern-best-50': '96', 'lantern-rebirths': '2',
+      'lantern-stats': '{"hearts":1,"barrier":1,"calm":1,"wick":1,"pull":1}',
+      'notes.k': 'check',
+    };
+    const dareSeed = 'k2j9x', dareName = 'AlexandertheWide';
+    const dare = `${dareSeed}.99999.1.${dareName}`;
+    const dareDone = JSON.stringify({ k: `${parseInt(dareSeed, 36)}.99999.1.${dareName}`, n: 100000, seed: parseInt(dareSeed, 36), extra: 1 });
+    const seed = entries => page.evaluate(entries => {
+      localStorage.clear();
+      for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
+    }, entries);
+    for (const size of new Map(sizes.map(size => [`${size.width}x${size.height}`, size])).values()) {
+      await page.setViewportSize(size);
+      for (const lang of ['en', 'tr']) {
+        for (const kind of ['first', 'returning', 'dare']) {
+          const label = `${size.width}x${size.height} ${lang} ${kind}`;
+          await seed(kind === 'first' ? {} : kind === 'returning' ? returning : { ...returning, 'lantern-dare-done': dareDone });
+          await page.goto(`${base}/lantern/?lang=${lang}${kind === 'dare' ? `&dare=${dare}` : ''}`);
+          await until(page, () => window.lanternState, 'Lantern menu loads');
+          if (kind !== 'first') await until(page, () => document.getElementById('notes-button'), 'feedback button');
+          await page.click('#moreOptions');
+          assert.equal(await page.getAttribute('#moreOptions', 'aria-expanded'), 'true', label);
+          for (const control of ['#toTutor', '#toSettings', '#menu button.music', '#toCredits', '#toModes', '#toShop', '#recordMenu input', '#recordMenu a']) {
+            assert.ok(await page.isVisible(control), `${label}: ${control}`);
+          }
+          if (kind === 'returning') assert.ok(await page.isVisible('#less') && await page.isVisible('#more'), `${label}: night arrows`);
+          if (kind === 'dare') assert.ok(await page.isVisible('#dareGo') && await page.isVisible('#dareAgain'), `${label}: dare actions`);
+          const problems = await page.evaluate(() => {
+            const problems = [];
+            const checkScroll = (name, node) => {
+              if (node.scrollHeight > node.clientHeight) problems.push(`${name} scrolls (${node.scrollHeight} > ${node.clientHeight})`);
+            };
+            checkScroll('document', document.scrollingElement);
+            checkScroll('menu', document.getElementById('menu'));
+            checkScroll('menu content', document.getElementById('menuContent'));
+            const controls = [...document.querySelectorAll('#menu button, #ordinaryPlay, #recordMenu .lab-toggle, #notes-button')].filter(el => el.getClientRects().length);
+            const content = [...document.querySelectorAll('#menuMain h1, #menuMain > p:not(:has(button)), #dareText, #recordMenu .lab-notice')].filter(el => el.getClientRects().length);
+            const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+            const { x, unit } = window.lanternState();
+            const boatX = innerWidth / 2 + (x - 0.5) * unit, boatY = innerHeight * 0.76;
+            const boat = { left: boatX - unit * 0.05, right: boatX + unit * 0.05, top: boatY - unit * 0.09, bottom: boatY + unit * 0.045 };
+            const targets = controls.map(el => ({ name: el.id || el.className, box: el.getBoundingClientRect() }));
+            for (const [i, { name, box }] of targets.entries()) {
+              if (box.width < 44 || box.height < 44) problems.push(`${name} is smaller than 44px`);
+              for (const other of targets.slice(i + 1)) if (overlaps(box, other.box)) problems.push(`${name} overlaps ${other.name}`);
+            }
+            for (const { name, box } of [...targets, ...content.map(el => ({ name: el.id || el.className, box: el.getBoundingClientRect() }))]) {
+              if (box.top < 0 || box.bottom > innerHeight || box.left < 0 || box.right > innerWidth) problems.push(`${name} leaves the screen`);
+              if (overlaps(box, boat)) problems.push(`${name} overlaps the boat`);
+            }
+            return problems;
+          });
+          assert.deepEqual(problems, [], label);
+        }
+      }
+    }
+
+    await page.setViewportSize({ width: 360, height: 640 });
+    await seed({ 'lantern-night': '3', 'lantern-best-3': '40', 'lantern-music': '0', 'hf-lab-send-localhost': '1' });
+    await page.goto(`${base}/lantern/?lang=en`);
+    await page.click('#play');
+    await until(page, () => window.lanternState().playing, 'a story run starts');
+    await page.evaluate(() => {
+      const s = window.lanternSim();
+      Object.assign(s, { y: 20, t: 12, taken: 7, embersMissed: 0, grazes: 3, hearts: 2, safe: 5, light: 0.00001, warm: 0, next: Infinity, rocks: [] });
+      s.embers = [0.45, 0.5].map(delta => ({ x: s.x, y: s.y - delta, got: false, kind: 'ember' }));
+    });
+    await until(page, () => window.lanternState().screen === 'card', 'the story run ends');
+    assert.ok(await page.isVisible('#resultDetails') && await page.isVisible('#dareRow'), 'stats and the dare appear without a tap');
+    assert.deepEqual(await page.locator('#resultDetails li:not([hidden])').allTextContents(), [
+      'Time on river: 12s', 'Embers caught: 7/9', 'Near misses: 3', 'Hearts left: 2', 'Night best: 40%',
+    ]);
+    assert.ok(await page.locator('#card > div').evaluate(card => {
+      const r = card.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight && card.scrollHeight <= card.clientHeight && document.scrollingElement.scrollHeight <= document.scrollingElement.clientHeight;
+    }), 'the result fits 360x640 with the dare');
+    for (let i = 0; i < 40 && !labRuns(page, 'lantern').length; i++) await sleep(50);
+    const [{ data: { summary } }] = labRuns(page, 'lantern');
+    const { riverSeconds, embersCaught, embersPassed, grazes, hearts, bestNightPct } = summary;
+    assert.deepEqual({ riverSeconds, embersCaught, embersPassed, grazes, hearts, bestNightPct }, {
+      riverSeconds: 12, embersCaught: 7, embersPassed: 9, grazes: 3, hearts: 2, bestNightPct: 40,
+    }, 'the record carries the numbers shown on the card');
   },
   async 'lantern ripples'(page) {
     if (MUTATE) await page.route(/\/lantern\/view3d\.js/, async route => { const r = await route.fetch(), body = (await r.text()).replace('* uRip.w, c) * k;', '* uRip.w, c) * 0.;'); return route.fulfill({ response: r, body }); });
@@ -1561,7 +1849,7 @@ const GAMES = {
     await page.evaluate(() => window.lanternRipples.feed(10, 400)); await sleep(300);
     r = await rip(); assert.equal(r.level, 0, 'short frames do not bring the ripples back'); assert.deepEqual(r.fell, [40, 40]);
     // The pause card still comes up over the 3D view.
-    await page.evaluate(() => window.lanternRipples.still(false)); await finger(page, '#pause', [['pointerdown', 0, 0]]); assert.equal(await page.isVisible('#viewNext'), true, 'the pause card comes up over the rippled view');
+    await page.evaluate(() => window.lanternRipples.still(false)); await finger(page, '#pause', [['pointerdown', 0, 0]]); assert.equal(await page.isVisible('#pauseControls'), true, 'the pause card comes up over the rippled view');
   },
 };
 
@@ -1625,7 +1913,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern controls', 'lantern tutorial retry', 'lantern compact menu and results'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';
@@ -1675,8 +1963,8 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     // 2026-11-26). A missing file still fails through the 4xx response below.
     page.on('requestfailed', r => { const why = r.failure()?.errorText ?? ''; if (/cancel|ERR_ABORTED/i.test(why)) return; errors.push(`request failed: ${r.url()} (${why})`); }); page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
     // Lantern's check is the longest: its seven ability showings (note #123) took it past 150 s on WebKit.
-    // Cinderhill's ground shader on CI's software WebGL is the other slow one.
-    try { await within(run(page), game === 'lantern' || game === 'cinderhill' ? 240000 : 150000, 'the whole check'); assert.deepEqual(errors.filter(e => !(context.labDown && /human\.adamwhite\.work|Load failed|Failed to fetch|ERR_CONNECTION_REFUSED/.test(e))).filter(e => !(context.boardBad && /\/lab-api\/board\/|status of 401/.test(e))).filter(e => !(context.badFrame && /lab check: one bad frame/.test(e))).filter(e => !(context.viewBad && /view3d\.js|ripples(-gl)?\.js|net::ERR_FAILED|Failed to load resource|Importing a module/.test(e))), [], 'page errors'); console.log(`ok   ${game} on ${phone}`); }
+    // Cinderhill's ground shader on CI's software WebGL is another slow one, and 'lantern controls' plays six runs in 3D.
+    try { await within(run(page), ['lantern', 'cinderhill', 'lantern controls'].includes(game) ? 240000 : 150000, 'the whole check'); assert.deepEqual(errors.filter(e => !(context.labDown && /human\.adamwhite\.work|Load failed|Failed to fetch|ERR_CONNECTION_REFUSED/.test(e))).filter(e => !(context.boardBad && /\/lab-api\/board\/|status of 401/.test(e))).filter(e => !(context.badFrame && /lab check: one bad frame/.test(e))).filter(e => !(context.viewBad && /view3d\.js|ripples(-gl)?\.js|net::ERR_FAILED|Failed to load resource|Importing a module/.test(e))), [], 'page errors'); console.log(`ok   ${game} on ${phone}`); }
     catch (e) { failed++; console.log(`FAIL ${game} on ${phone}: ${e.message}`); if (process.env.CHECK_STACK) console.log(e.stack); if (errors.length) console.log('     ' + errors.join('\n     ')); await shot(page, 'failure').catch(() => {}); }
     try { await within(context.close(), 15000, 'closing the page'); }
     catch (e) { console.log(`     ${e.message}; starting the browser again`); browser.close().catch(() => {}); browser = await engine.launch(); }
