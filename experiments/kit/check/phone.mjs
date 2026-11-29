@@ -687,7 +687,7 @@ const GAMES = {
     if (page.context().browser().browserType().name() === 'chromium') { assert.equal(tune.ctx, 'running', 'the audio clock runs after Play'); assert.equal(embers.length, 4, 'four embers, four melody notes'); }
     if (tune.ctx === 'running' && ticks.length) { const a = ticks[0].at - ticks[0].step * tune.STEP; assert.ok(embers.length >= 1 && embers.every(l => { const g = (l.at - a) / tune.HALF; return Math.abs(g - Math.round(g)) < 1e-3; }), `ember notes on the sixteenth grid (${embers.length})`); }
     await page.evaluate(() => { const s = window.lanternSim(); s.safe = 0; s.light = 0.0001; s.warm = 0; }); await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'end card after the melody');
-    assert.ok(await page.isVisible('#resultMelody'), 'melody stats are visible immediately'); assert.match(await page.textContent('#resultMelody'), /Melody played: 100%\./, 'details show how much of the melody was played'); await page.click('#toMenu');
+    assert.ok(await page.isVisible('#resultMelody'), 'melody stats are visible immediately'); assert.equal(await page.textContent('#resultMelody'), 'Melody played: 100%', 'details show how much of the melody was played'); await page.click('#toMenu');
     await sleep(400); await page.reload(); st = await state(); assert.equal(st.name, 'Rio <b>river</b'); assert.equal(st.board.length, 5, 'the board is kept');
     await page.evaluate(() => localStorage.setItem('hf-lab-recording-off', '1')); await page.reload(); // recording off again, as the steps below expect
     // Views (notes #158, #159): 2D, 3D and first person, saved under lantern-view.
@@ -1504,7 +1504,7 @@ const GAMES = {
           if (state.tutor === 0) goal = firstX + 0.19;
           if (state.tutor === 4 && state.tutorRepeats[4] > 0 && !failure) {
             const line = document.getElementById('tip').textContent;
-            failure = { tutor: state.tutor, screen: state.screen, hearts: state.hearts, line, sameRiver: river === window.lanternSim(), advanced: river.t > rockAt && river.y > 0, crashed: Boolean(state.crash) };
+            failure = { tutor: state.tutor, screen: state.screen, hearts: state.hearts, line, said: document.getElementById('say').textContent, sameRiver: river === window.lanternSim(), advanced: river.t > rockAt && river.y > 0, crashed: Boolean(state.crash) };
           }
           if (state.tutor === 4 && rock) {
             rockAt ??= river.t;
@@ -1521,7 +1521,7 @@ const GAMES = {
         throw new Error(`practice stalled at lesson ${window.lanternState().tutor}`);
       } finally { if (held) keyEvent('keyup', held); }
     });
-    assert.deepEqual(practice.failure, { tutor: 4, screen: 'play', hearts: 2, line: 'Steer round the rock on the side with more water.', sameRiver: true, advanced: true, crashed: false }, 'a rock costs a heart and the same lesson continues on the river');
+    assert.deepEqual(practice.failure, { tutor: 4, screen: 'play', hearts: 2, line: 'The river slows down. Steer round the rock on the side with more water.', said: 'That cost a heart!', sameRiver: true, advanced: true, crashed: false }, 'a rock costs a heart and the same lesson continues on the river');
     assert.deepEqual(practice.passed, [0, 0, 0, 0, 1, 0], 'three dodges complete the repeated step');
     assert.equal(practice.end, 'card');
     for (let i = 0; i < 80 && !labRuns(page, 'lantern').length; i++) await sleep(100);
@@ -1577,6 +1577,29 @@ const GAMES = {
     assert.ok(await page.isVisible('#wonSameRiver') && await page.isVisible('#wonNewRiver'), 'after a dawn: New river and Same river');
     await page.click('#wonNewRiver'); await until(page, () => window.lanternState().playing, 'a new river'); const fresh = await page.evaluate(() => ({ seed: window.lanternSim().seed, stage: window.lanternSim().stage }));
     assert.notEqual(fresh.seed, seed, 'New river is a new river'); assert.equal(fresh.stage, 2, 'on the same night');
+  },
+  async 'lantern tilt asks in the Play tap'(page) {
+    // An iPhone shows the motion prompt only inside a tap: a saved Tilt must not ask at boot, and must ask in the Play click.
+    await page.addInitScript(() => {
+      window.motionCalls = [];
+      Object.defineProperty(window, 'DeviceOrientationEvent', {
+        configurable: true,
+        value: { requestPermission() { window.motionCalls.push(window.event ? window.event.type : 'none'); return Promise.resolve('granted'); } },
+      });
+    });
+    await page.goto(`${base}/lantern/?lang=en`);
+    await page.evaluate(() => { localStorage.setItem('lantern-tutorial', '1'); localStorage.setItem('lantern-steer', 'tilt'); localStorage.setItem('lantern-steer-independent', '1'); });
+    await page.reload();
+    await until(page, () => window.lanternState?.().screen === 'menu', 'menu with a saved Tilt');
+    await sleep(500);
+    assert.equal((await page.evaluate(() => window.lanternState())).steering, 'tilt', 'the saved steering is Tilt');
+    assert.deepEqual(await page.evaluate(() => window.motionCalls), [], 'a saved Tilt does not ask at boot, outside a tap');
+    await page.click('#play');
+    assert.deepEqual(await page.evaluate(() => window.motionCalls), ['click'], 'the Play click asks once, inside the click');
+    await until(page, () => window.lanternState().playing, 'the run starts');
+    await until(page, () => { dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 0, gamma: 0 })); return window.lanternState().tilting; }, 'a granted permission steers by tilt');
+    await finger(page, '#c', [['pointerdown', 100, 400], ['pointerup', 100, 400]]);
+    assert.equal((await page.evaluate(() => window.motionCalls)).length, 1, 'later taps do not ask again');
   },
   async 'lantern controls'(page) {
     // Six of the nine pairs play in 3D, which headless Chromium draws at about ten frames a second; ?ripples=0 holds the water still,
@@ -1718,6 +1741,60 @@ const GAMES = {
     await page.reload(); await until(page, () => window.lanternState?.().view === 'first', 'first person is kept', 20000);
     assert.equal((await state()).steering, 'slide', 'First person chosen by a new player keeps slide');
   },
+  async 'lantern cards fit sideways'(page) {
+    // Settings, Controls and the end cards fit a phone held either way, in both languages: nothing scrolls the page, nothing is clipped,
+    // and every button is on the screen and at least 44 px tall. A card too tall for the screen must scroll, with Menu reachable.
+    const returning = { 'lantern-night': '3', 'lantern-tutorial': '1', 'lantern-bank': '120', 'lantern-best-3': '40', 'lantern-music': '0', 'notes.k': 'check' };
+    const open = async (lang, entries = returning) => {
+      await page.goto(`${base}/lantern/?lang=${lang}`);
+      await page.evaluate(entries => { localStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, entries);
+      await page.goto(`${base}/lantern/?lang=${lang}`);
+      await until(page, () => window.lanternState?.().screen === 'menu', 'menu');
+    };
+    const fit = (sel, scrollOk = false) => page.evaluate(([sel, scrollOk]) => {
+      const box = document.querySelector(sel), problems = [], doc = document.scrollingElement;
+      if (doc.scrollHeight > doc.clientHeight) problems.push(`the page scrolls (${doc.scrollHeight} > ${doc.clientHeight})`);
+      const tall = box.scrollHeight > box.clientHeight + 1, scrolls = tall && ['auto', 'scroll'].includes(getComputedStyle(box).overflowY);
+      if (tall && !(scrollOk && scrolls)) problems.push(`${sel} ${scrolls ? 'scrolls' : 'clips'} (${box.scrollHeight} > ${box.clientHeight})`);
+      if (scrolls) box.scrollTop = box.scrollHeight;
+      for (const el of [...box.querySelectorAll('button')].filter(el => el.getClientRects().length)) {
+        const r = el.getBoundingClientRect(), name = el.id || el.textContent.trim().slice(0, 16);
+        if (r.height < 44) problems.push(`${name} is ${Math.round(r.height)} px tall`);
+        if (r.top < 0 || r.bottom > innerHeight + 0.5 || r.left < 0 || r.right > innerWidth + 0.5) problems.push(`${name} is off the screen`);
+        else if (!el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) problems.push(`${name} is covered`);
+      }
+      box.scrollTop = 0;
+      return problems;
+    }, [sel, scrollOk]);
+    for (const size of [{ width: 844, height: 390 }, { width: 360, height: 640 }]) {
+      await page.setViewportSize(size);
+      for (const lang of ['en', 'tr']) {
+        const label = `${size.width}x${size.height} ${lang}`;
+        await open(lang);
+        await page.click('#moreOptions'); await page.click('#toSettings');
+        assert.match(await page.textContent('#controlsNow'), /^2D · /, `${label}: Controls names the view and steering in use`);
+        assert.deepEqual(await fit('#settings > div'), [], `${label} Settings`);
+        await page.click('#toView');
+        assert.deepEqual(await fit('#controls > div'), [], `${label} Controls`);
+        await page.click('[data-steer="tilt"]');
+        await until(page, () => !document.getElementById('motionNote').hidden, 'the motion note');
+        assert.deepEqual(await fit('#controls > div'), [], `${label} Controls with the motion note`);
+        await page.click('[data-steer="slide"]');
+        // A lost story night, then the endless river with the leaderboard question.
+        await open(lang);
+        await page.click('#play'); await until(page, () => window.lanternState().playing, 'a story run');
+        await page.evaluate(() => { Object.assign(window.lanternSim(), { y: 20, t: 12, taken: 7, embersMissed: 2, grazes: 3, hearts: 2, safe: 5, light: 0.00001, warm: 0, next: Infinity, rocks: [] }); });
+        await until(page, () => window.lanternState().screen === 'card', 'the lost card');
+        assert.deepEqual(await fit('#card > div'), [], `${label} lost card`);
+        await page.click('#toMenu');
+        await page.click('#toModes'); await page.click('#endless'); await until(page, () => window.lanternState().playing, 'an endless run');
+        await page.evaluate(() => { Object.assign(window.lanternSim(), { t: 40, taken: 9, embersMissed: 2, grazes: 2, extra: 80, safe: 5, light: 0.00001, warm: 0 }); });
+        await until(page, () => window.lanternState().screen === 'card', 'the endless card');
+        assert.ok(await page.isVisible('#ask'), `${label}: the leaderboard question`);
+        assert.deepEqual(await fit('#card > div', true), [], `${label} endless card with the question`);
+      }
+    }
+  },
   async 'lantern compact menu and results'(page) {
     await page.goto(`${base}/lantern/`);
     const defaultSize = page.viewportSize();
@@ -1758,7 +1835,7 @@ const GAMES = {
             checkScroll('document', document.scrollingElement);
             checkScroll('menu', document.getElementById('menu'));
             checkScroll('menu content', document.getElementById('menuContent'));
-            const controls = [...document.querySelectorAll('#menu button, #ordinaryPlay, #recordMenu .lab-toggle, #notes-button')].filter(el => el.getClientRects().length);
+            const controls = [...document.querySelectorAll('#menu button, #ordinaryPlay, #recordMenu .lab-toggle, #recordMenu .lab-notice a, #notes-button')].filter(el => el.getClientRects().length);
             const content = [...document.querySelectorAll('#menuMain h1, #menuMain > p:not(:has(button)), #dareText, #recordMenu .lab-notice')].filter(el => el.getClientRects().length);
             const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
             const { x, unit } = window.lanternState();
@@ -1793,7 +1870,7 @@ const GAMES = {
     await until(page, () => window.lanternState().screen === 'card', 'the story run ends');
     assert.ok(await page.isVisible('#resultDetails') && await page.isVisible('#dareRow'), 'stats and the dare appear without a tap');
     assert.deepEqual(await page.locator('#resultDetails li:not([hidden])').allTextContents(), [
-      'Time on river: 12s', 'Embers caught: 7/9', 'Near misses: 3', 'Hearts left: 2', 'Night best: 40%',
+      'Time on river: 12s', 'Embers: caught 7 of 9', 'Near misses: 3', 'Hearts left: 2', 'Night best: 40%',
     ]);
     assert.ok(await page.locator('#card > div').evaluate(card => {
       const r = card.getBoundingClientRect();
@@ -1913,7 +1990,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern controls', 'lantern tutorial retry', 'lantern compact menu and results'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern compact menu and results'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';

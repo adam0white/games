@@ -21,7 +21,7 @@
   canvas { display: block; width: 100vw; height: 100dvh; } #c3 { position: fixed; inset: 0; } #c3[hidden] { display: none; } #c { position: relative; }
   #menu > div { max-height: 100dvh; box-sizing: border-box; overflow-y: auto; touch-action: pan-y; } #menu p { margin: .2em 0; } #menu button:not(.small) { margin: .15em; min-height: 44px; padding: .35em 1em; } #menu h1 { font-size: 2.2em; margin: 0; }
   .groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: .35em 0; } #menu .groups button { width: 100%; min-width: 0; max-width: 100%; min-height: 54px; margin: 0; padding: .3em 1em; border-radius: 18px; background: #ffffff18; } .groups b { display: block; font-weight: normal; font-size: 1.1em; color: #ffd9a0; } .groups small { display: block; font-size: .72em; opacity: .75; line-height: 1.2; }
-  #menu .foot button { min-width: 7.6em; font-size: .85em; border-color: #ffd9a044; }
+  #menu .foot button, #menu #moreOptions { min-width: 7.6em; font-size: .85em; border-color: #ffd9a044; } /* More and Less match Leaderboard beside them */
   .opt { margin: .55em 0; } .opt button, .opt a.mode { display: inline-block; box-sizing: border-box; width: 100%; max-width: 17em; margin: 0; } .opt a.mode { font-size: 1em; color: #ffe6bd; background: #ffffff10; border: 1.5px solid #ffd9a088; padding: .55em 1.2em; } .opt small { display: block; font-size: .78em; opacity: .75; line-height: 1.25; margin: .2em auto 0; max-width: 20em; } .opt #anew { margin-top: .3em; font-size: .85em; min-height: 40px; } .opt button[hidden] { display: none; }
   .more { display: grid; grid-template-columns: 1fr 1fr; gap: .45em .5em; margin: .55em auto 0; max-width: var(--opt-w, 17em); align-items: start; } .more .opt { margin: 0; min-width: 0; } .more .opt button, .more .opt a.mode { display: flex; align-items: center; justify-content: center; } .more .opt button, .more .opt a.mode { padding: .5em .25em; font-size: .92em; min-height: 44px; } .more .opt small { font-size: .72em; } /* the modes inside Lantern, two to a row so the card fits a small phone; as wide as the buttons above */
   #modes > div, #controls > div { max-height: 100dvh; box-sizing: border-box; overflow-y: auto; touch-action: pan-y; } #modes h2, #controls h2 { margin: 0; }
@@ -29,6 +29,7 @@
   .controlChoices { display: flex; flex-wrap: wrap; justify-content: center; gap: .3em; margin: .35em 0; }
   .controlChoices button { min-width: 44px; min-height: 44px; margin: 0; padding: .4em .8em; font-size: .85em; }
   .controlChoices button.on { color: #2a1606; background: #ffb45a; border-color: #ffb45a; }
+  #toView b { display: block; font-weight: normal; } #toView small { display: block; font-size: .72em; opacity: .75; line-height: 1.2; } /* Controls shows the view and steering in use under its name */
   #settings > div { max-height: 100dvh; box-sizing: border-box; overflow-y: auto; touch-action: pan-y; } #settings h2 { margin: 0; } .setting { margin: .7em 0; } .setting b { font-weight: normal; letter-spacing: .06em; color: #ffd9a0; } .setting small { display: inline-block; opacity: .75; font-size: .82em; line-height: 1.3; max-width: 19em; }
   #settings .setting { margin: .35em 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: .25em; } #settings .setting br { display: none; } #settings .setting b { margin-right: .35em; } #settings .setting button { padding: .35em .6em; margin: .1em; font-size: .85em; } #settings .setting b { letter-spacing: .02em; font-size: .95em; } #settings .setting small { flex-basis: 100%; font-size: .78em; line-height: 1.25; } #settings h2 { line-height: 1.2; }
   .setting button { min-width: 0; min-height: 44px; margin: .15em; padding: .4em .9em; font-size: .9em; } .setting button.on { color: #2a1606; background: #ffb45a; border-color: #ffb45a; }
@@ -54,7 +55,7 @@
   #menu .language { top: .8em; right: .2em; }
   #menu.compact h1 { margin-bottom: .5em; }
   #menu .lab-toggle { font-size: .82em; }
-  #menu .lab-notice a { display: inline-block; padding: .15em .35em; }
+  .lab-notice a { display: inline-flex; align-items: flex-end; box-sizing: border-box; min-width: 44px; min-height: 44px; justify-content: center; margin-top: -28px; padding: 0 .35em; } /* a 44 px touch target for Privacy that grows upward, clear of the switch below; the negative margin keeps the notice's line height */
   #ordinaryPlay { color: #ffe6bd; display: flex; width: fit-content; margin: auto; align-items: center; min-height: 44px; padding: 0 .5em; touch-action: manipulation; }
   #skipCrash { position: fixed; bottom: calc(16px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); }
   #card.on { background: radial-gradient(ellipse at center, #05080fee 0%, #05080fd9 64%, #05080fc8 100%); } /* WebKit draws no backdrop filter over the 3D canvas, so the colour alone must dim it */
@@ -176,13 +177,35 @@
     #menu.expanded #recordMenu { width: var(--menu-column); justify-self: end; margin-inline-end: var(--menu-edge); }
   }
 
-  #card.result > div { width: min(calc(100% - 20px), 22em); max-width: none; max-height: none; padding: .5em .7em; overflow: visible; line-height: 1.25; }
+  #card.result > div { width: min(calc(100% - 20px), 22em); max-width: none; max-height: 100dvh; box-sizing: border-box; padding: .5em .7em; overflow-y: auto; line-height: 1.25; } /* fits a phone; anything that still cannot fit scrolls, never clips */
   #card.result h1 { font-size: clamp(1.6rem, 7vw, 2.35rem); line-height: 1.1; }
   #card.result p { margin: .2em 0; }
   #card.result button { min-width: 0; min-height: 44px; margin: .12em; padding: .25em .85em; }
   #card.result #ask { font-size: .88em; }
   #resultDetails { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .2em .6em; margin: .45em 0; padding: .4em .55em; border-block: 1px solid #ffd9a033; list-style: none; color: #e7cba9; font-size: .86em; font-variant-numeric: tabular-nums; }
   #dareRow > br { display: none; }
+  @media (orientation: landscape) and (max-height: 500px) { /* a phone on its side: the result on the left, every button on the right */
+    #card.result > div { --edge: max(12px, env(safe-area-inset-left), env(safe-area-inset-right)); width: min(calc(100% - 2 * var(--edge) - 88px), 48em); display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); column-gap: 1.4em; align-items: center; padding-block: max(.4em, env(safe-area-inset-top)) max(.4em, env(safe-area-inset-bottom)); }
+    body:has(#notes-button) #card.result #line, body:has(#notes-button) #card.result #title { padding-inline: 0; }
+    #card.result h1 { font-size: clamp(1.4rem, 7vh, 2.1rem); }
+    #card.result #resultDetails { margin: .35em 0 0; }
+    #card.result #resultActions p { margin: .1em 0; }
+    #card.result #ask { font-size: .8em; line-height: 1.2; padding: .2em .4em; }
+    #card.result #ask p { margin: .15em 0; }
+    #card.result #ask #askName { margin: 0; padding-block: .3em; }
+    /* Settings: two settings to a row, Controls first and Back last. Controls: View on the left, Steering on the right. */
+    #settings > div, #controls > div { width: min(calc(100% - 2 * max(12px, env(safe-area-inset-left), env(safe-area-inset-right)) - 88px), 46em); max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 1.2em; align-items: center; padding-block: max(.3em, env(safe-area-inset-top)) max(.3em, env(safe-area-inset-bottom)); }
+    #settings h2, #controls h2 { grid-column: 1 / -1; }
+    #settings #setRows { display: contents; }
+    #settings > div > p, #controls > div > p { margin: .15em 0; }
+    #settings .setting { margin: .2em 0; }
+    #settings > div > p:last-child { grid-column: 1 / -1; }
+    #controls #viewHead { grid-area: 2 / 1; } #controls #steerHead { grid-area: 2 / 2; }
+    #controls #views { grid-area: 3 / 1; } #controls #steers { grid-area: 3 / 2; }
+    #controls #viewDescription { grid-area: 4 / 1; align-self: start; } #controls #motionNote { grid-area: 4 / 2; align-self: start; }
+    #controls .viewNote { grid-area: 5 / 1; align-self: start; }
+    #controls > div > p:last-child { grid-area: 6 / 1 / 7 / -1; }
+  }
   #dareSame, #resultDareShare { display: block; }
 </style>
 </head>
@@ -254,7 +277,7 @@
 </div></div>
 <div id="settings" class="screen veil"><div>
   <h2 data-i18n="settings">Settings</h2>
-  <p><button id="toView" data-i18n="controls">Controls</button></p>
+  <p><button id="toView"><b data-i18n="controls">Controls</b><small id="controlsNow"></small></button></p>
   <div id="setRows"></div>
   <p><button class="back" data-i18n="back">Back</button></p>
 </div></div>
@@ -281,19 +304,19 @@
   <p><button id="boardPlay" class="main">Play the endless river</button></p>
   <p><button class="back" data-i18n="back">Back</button></p>
 </div></div>
-<div id="card" class="screen"><div><button id="pauseLanguage" class="language" hidden></button><h1 id="title"></h1><p id="line"></p><p id="sub"></p>
+<div id="card" class="screen"><div><button id="pauseLanguage" class="language" hidden></button><div id="resultInfo"><h1 id="title"></h1><p id="line"></p><p id="sub"></p>
   <ul id="resultDetails" hidden data-i18n-aria="resultDetails">
     <li id="resultTime"></li><li id="resultEmbers"></li><li id="resultGrazes"></li>
     <li id="resultHearts"></li><li id="resultMelody"></li><li id="resultBest"></li>
-  </ul>
+  </ul></div><div id="resultActions">
   <p id="primaryRetry"><button id="sameRiver" hidden data-i18n="sameRiver">Same river</button><button id="go" class="main">Play again</button></p>
   <p id="riverRetries" hidden><button id="wonNewRiver" data-i18n="newRiver">New river</button><button id="wonSameRiver" data-i18n="sameRiver">Same river</button></p>
   <p id="dareRow" hidden><span id="resultDareAsk"></span><span id="dareAsk" hidden><label for="dareName" data-i18n="dareYou">Your name (optional)</label><br><input id="dareName" maxlength="16" autocomplete="nickname" enterkeyhint="send"><br></span><button id="dareSend" aria-describedby="dareSame">Dare a friend</button><br><span class="hint" id="dareSame" data-i18n="dareSame">Same river, same hearts.</span><br><span id="resultDareShare"></span><span class="hint" id="dareNote" aria-live="polite"></span><input id="dareUrl" readonly hidden aria-label="Dare link" data-i18n-aria="dareLinkLabel"></p>
   <div id="ask" hidden><p data-i18n="ask">Show your endless scores to everyone on the leaderboard? After a yes, every run from the next one goes up by itself.</p><p><input id="askName" maxlength="16" autocomplete="nickname" enterkeyhint="done" placeholder="Type a name"></p><p class="hint" id="askNote">Your name and your score are sent, and a signal when a run starts. Nothing else.</p><p><button id="askYes" data-i18n="askYes">Yes, show them</button><button id="askNo" data-i18n="askNo">No</button></p></div>
-  <p><button id="toMenu">Menu</button><button class="music"></button></p><p><button id="pauseControls" data-i18n="controls" hidden>Controls</button></p><div id="recordCard"></div></div></div>
+  <p><button id="toMenu">Menu</button><button class="music"></button></p><p><button id="pauseControls" data-i18n="controls" hidden>Controls</button></p><div id="recordCard"></div></div></div></div>
 <script type="module">
 import { create, step, centre, half, sight, fall, fog, wind, rain, dazzle, level, score, boat, progress, DT, GOAL, BOAT, NIGHTS, STATS, POWERS, LAST, FLOORS, LEVELS, SECTORS, towerStage, climbPace, FIELD, REBORN_PACE, GIFTS, ABILITIES, startAt, pace, gradeOf } from './sim.js?v=19';
-import { TUTOR, rock, createTutor, startTutor, stepTutor, tutorCanSkip } from './tutorial.js?v=1';
+import { TUTOR, rock, createTutor, startTutor, stepTutor, tutorCanSkip, againKey, whyKey } from './tutorial.js?v=2';
 import { read, readNumber, readJson, write } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { music } from './music.js';
@@ -311,7 +334,7 @@ import { lab } from '../kit/lab.js'; // lab recording: the rec lines below
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
 import { noZoom } from '../kit/zoom.js'; noZoom(); // no double-tap or pinch zoom (note #74)
 import { hull, wake, stone as drawStone, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=5';
-import { t, lang, setLang, apply, langs } from './words.js?v=4'; // every word the player sees, in English and Turkish
+import { t, lang, setLang, apply, langs } from './words.js?v=5'; // every word the player sees, in English and Turkish
 
 const query = new URLSearchParams(location.search);
 const dare = readRiver(dareRead());
@@ -468,7 +491,7 @@ window.lanternSim = () => s; // the browser checks use this to reach late stretc
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=6'), tide: () => import('./modes/tide.js?v=6'), duet: () => import('./modes/duet.js?v=6'), race: () => import('./modes/race.js?v=6') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=7'), tide: () => import('./modes/tide.js?v=7'), duet: () => import('./modes/duet.js?v=7'), race: () => import('./modes/race.js?v=7') }, made = {};
 let mod = null;
 const pct = () => mod ? mod.reach() : progress(s);
 async function chooseMode(id) {
@@ -506,7 +529,7 @@ function show(name) {
   $('tip').style.display = play ? 'block' : 'none';
   $('pauseLanguage').hidden = !paused; // the card is also the end of a run, which has no language button
   mod?.screen(name, $('modePanel')); if (name === 'menu' && mod) { if (mod.own) { s = create(1, stage); target = s.x; } mod = null; if (read('lantern-view', '2d') !== '2d') setView(read('lantern-view'), false); }
-  if (name === 'menu' || name === 'modes') menu(); if (name === 'controls') controls(); if (name === 'shop') shop(); if (name === 'board') boardShow(); if (name === 'settings') setDraw();
+  if (name === 'menu' || name === 'modes') menu(); if (name === 'controls') controls(); if (name === 'shop') shop(); if (name === 'board') boardShow(); if (name === 'settings') { setDraw(); controls(); }
 }
 // Three ways to see the same river (notes #158, #159): 2d is this page's own drawing; 3d and first are drawn by view3d.js on a WebGL
 // canvas under this one, which then draws only what lies on top. lantern-view: '2d', '3d' or 'first'. The rules do not know the view.
@@ -523,6 +546,7 @@ function markChoice(group, key, value) {
 function controls() {
   markChoice('views', 'view', view);
   markChoice('steers', 'steer', steering);
+  $('controlsNow').textContent = `${t(`view_${view}`)} · ${t(`steer_${steering}`)}`;
   $('viewDescription').textContent = t(`viewWhat_${view}`);
   noteView(viewNote);
   motionNote();
@@ -793,6 +817,7 @@ function say(text, ms = 2200) {
   $('warn').classList.remove('on');
   if (!tutor) $('tip').textContent = '';
   const el = $('say');
+  if (!tutor) el.style.top = '';
   el.textContent = text;
   el.style.opacity = 1;
   clearTimeout(sayTimer);
@@ -830,17 +855,20 @@ function tutorial() {
   tutor = createTutor();
   begin();
 }
+// A repeated lesson says a new line on each of its first three repeats: what to do differently and the help the river now gives.
 function tutorInstruction() {
-  const again = tutor.repeats[tutor.at] > 0;
+  const repeats = tutor.repeats[tutor.at];
   if (tutor.at === 0) {
     const control = tilting() ? 'tutTilt' : dragging() ? 'tutSteer' : 'tutPress';
-    return t(again ? `${control}Again` : control);
+    return t(repeats ? againKey(`${control}Again`, repeats) : control);
   }
   if (tutor.field) return t('tutFieldRock');
-  return t(TUTOR[tutor.at][again ? 'again' : 'say']);
+  return t(repeats ? againKey(TUTOR[tutor.at].again, repeats) : TUTOR[tutor.at].say);
 }
 function tutorTick(lesson) {
   if (lesson) clearTutorHelp();
+  // Every miss and every blow is named, the first missed ember too.
+  if ((lesson === 'retry' || lesson === 'miss') && tutor.why) say(t(whyKey(tutor.why)), 1800);
   if (lesson === 'next' || lesson === 'done') {
     tone(660, 0.25, 0.09, 'triangle');
     setTimeout(() => tone(990, 0.4, 0.09, 'triangle'), 110);
@@ -850,8 +878,13 @@ function tutorTick(lesson) {
   if (tutor.at === 0 && s.t - tutor.began > cueAfter && !tutorHelp && dragging() && !steerHint.shown) tutorFinger();
   const skip = tutorCanSkip(s, tutor);
   if ($('tutSkip').hidden === skip) $('tutSkip').hidden = !skip;
-  const words = tutorInstruction();
-  if ($('tip').textContent !== words) $('tip').textContent = words;
+  const words = tutorInstruction(), tip = $('tip');
+  if (tip.textContent !== words) tip.textContent = words;
+  if (lesson) {
+    // A lesson's line can take three or four lines on a small phone: the spoken line goes under it, never over it.
+    const box = tip.getBoundingClientRect();
+    $('say').style.top = box.height && !tip.classList.contains('ember') ? `${Math.max(innerHeight * 0.31, box.bottom + 6)}px` : '';
+  }
 }
 function tutorEnd(why = 'done') {
   if (paused) snd.release();
@@ -1307,11 +1340,17 @@ function motionNote() {
   if (note.textContent !== text) note.textContent = text;
   note.hidden = !key;
 }
+// iPhones show the motion prompt only inside a tap (kit/tilt.js). A saved Tilt asks in the page's first tap (Play, More, or the first touch
+// on the river), once a page load; choosing Tilt in Controls asks too. Where no prompt is needed, a saved Tilt starts listening at boot.
+let motionAsked = false;
+const motionNeedsTap = () => typeof window.DeviceOrientationEvent?.requestPermission === 'function';
 function enableTilt() {
+  motionAsked = true;
   tilt.zero();
   motionUntil = window.DeviceOrientationEvent ? performance.now() + 1500 : 0;
   tilt.ask();
 }
+for (const type of ['click', 'touchend']) addEventListener(type, () => { if (steering === 'tilt' && !motionAsked && !tilt.live()) enableTilt(); }, true);
 function resetSteer() {
   steer.reset();
   pads.drop();
@@ -2054,8 +2093,8 @@ redraw();
 const askedMode = (query.get('mode') ?? '').split('?')[0]; // the worker's lab redirect adds the old address's own query after ?mode=spark
 const askedView = (query.get('view') ?? '').split('?')[0]; // /lantern/?view=3d opens this visit in 3D (the lab's old ripples address); the saved choice is kept
 const startView = VIEWS.includes(askedView) ? askedView : read('lantern-view', '2d');
-// Restore an existing tilt selection outside a user gesture. A fresh permission prompt requires choosing Tilt.
-if (steering === 'tilt') enableTilt();
+// A saved Tilt: start listening now where no prompt is needed; an iPhone asks in the first tap instead (enableTilt above).
+if (steering === 'tilt' && !motionNeedsTap()) enableTilt();
 if (startView !== '2d' && !Object.hasOwn(MODES, askedMode)) setView(startView, false);
 show('menu'); if (!dare) chooseMode(askedMode); // /lantern/?mode=spark opens with Spark chosen
 requestAnimationFrame(frame);

@@ -8,7 +8,7 @@ import { hull, wake, reeds, stone, stoneRim } from '../looks.js?v=5';
 import { drag } from '../../kit/drag.js';
 import { hint } from '../../kit/hint.js?v=3';
 import { read, readJson, writeJson } from '../../kit/save.js';
-import { t } from '../words.js?v=4';
+import { t } from '../words.js?v=5';
 
 // Save. lantern-mode-duet:save is { v: 1, best: { night, pct }, unlocked: nights open, played: runs }.
 // The lab page's save (lantern-duet:v1, { best, unlocked, sound }) is read once for its best and its nights, and never written.

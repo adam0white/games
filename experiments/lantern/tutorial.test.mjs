@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { centre, create, DT, half } from './sim.js?v=19';
-import { createTutor, startTutor, stepTutor, tutorCanSkip } from './tutorial.js?v=1';
+import { againKey, createTutor, startTutor, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=2';
 
 function practice(seed = 2026) {
   const s = create(seed, 1, false, []), tutor = createTutor();
@@ -132,4 +132,61 @@ test('a rock passed without steering and an expired field both require another a
   assert.equal(tutor.at, 5);
   until(run, () => tutor.at === 6);
   assert.ok(s.events.includes('push'));
+});
+
+test('the field rock gives at least two seconds to read, and passes head on at every assist level', () => {
+  for (const assist of [0, 3]) {
+    const run = practice(), { s, tutor } = run;
+    until(run, () => tutor.at === 5 && tutor.item);
+    tutor.repeats[5] = assist;
+    tutor.assist = assist;
+    s.calm = 0.75 - 0.075 * assist;
+    until(run, () => tutor.field);
+    const laid = s.t, rock = tutor.item;
+    assert.ok(rock.y > s.y, 'the rock is ahead');
+    until(run, () => tutor.at === 6, ({ s }) => s.x, 8);
+    assert.ok(s.t - laid >= 2, `assist ${assist}: the rock met the field ${(s.t - laid).toFixed(2)} s after the pickup`);
+    assert.ok(s.field > 0, 'the field was still on at contact');
+    assert.equal(tutor.repeats[5], assist, 'holding course passes the lesson');
+  }
+});
+
+test('steering away from the field rock repeats the lesson, even when the field grazes it', () => {
+  const run = practice(), { s, tutor } = run;
+  until(run, () => tutor.at === 5 && tutor.field);
+  const lane = tutor.item.x, c = centre(s, s.y);
+  // Steer away late, so the field still brushes the rock's side.
+  const away = ({ s }) => (tutor.item && tutor.item.y - s.y < 0.16 ? lane + (lane > c ? -0.07 : 0.07) : lane);
+  let result = null;
+  for (let i = 0; i < 8 / DT && !result; i++) result = takeStep(run, away);
+  assert.equal(result, 'retry');
+  assert.equal(tutor.why, 'swerve');
+  assert.equal(tutor.at, 5);
+  assert.equal(tutor.repeats[5], 1);
+});
+
+test('the first missed ember is a miss the page can name, and each repeat has its own line', () => {
+  const run = practice(), { s, tutor } = run;
+  until(run, () => tutor.at === 1 && tutor.item);
+  let result = null;
+  for (let i = 0; i < 8 / DT && !result; i++) result = takeStep(run, stopped);
+  assert.equal(result, 'miss');
+  assert.equal(tutor.why, 'missed');
+  assert.equal(tutor.repeats[1], 0, 'one miss does not repeat the lesson yet');
+  result = null;
+  for (let i = 0; i < 8 / DT && !result; i++) result = takeStep(run, stopped);
+  assert.equal(result, 'retry');
+  assert.ok(WHY.includes(tutor.why));
+  assert.deepEqual([1, 2, 3, 4].map(n => againKey('tutRockAgain', n)), ['tutRockAgain', 'tutRockAgain2', 'tutRockAgain3', 'tutRockAgain3']);
+  assert.equal(s.over, null);
+});
+
+test('every retry and miss names a cause the page has words for', async () => {
+  const { tables: words } = await import('./words.js?v=5');
+  for (const lang of Object.keys(words)) for (const why of WHY) assert.ok(words[lang][whyKey(why)], `${lang} ${whyKey(why)}`);
+  for (const lang of Object.keys(words)) for (const key of ['tutSteerAgain', 'tutTiltAgain', 'tutPressAgain', 'tutEmberAgain', 'tutFadeAgain', 'tutHeartAgain', 'tutRockAgain', 'tutFieldAgain']) {
+    const lines = [1, 2, 3].map(n => words[lang][againKey(key, n)]);
+    assert.ok(lines.every(Boolean), `${lang} ${key}`);
+    assert.equal(new Set(lines).size, 3, `${lang} ${key}: three distinct lines`);
+  }
 });

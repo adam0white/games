@@ -1,4 +1,4 @@
-import { boat, centre, half, step } from './sim.js?v=19';
+import { boat, centre, half, speed, step } from './sim.js?v=19';
 
 export const TUTOR = [
   {},
@@ -8,12 +8,21 @@ export const TUTOR = [
   { say: 'tutRock', again: 'tutRockAgain', rocks: 3 },
   { say: 'tutField', again: 'tutFieldAgain', pickup: 'shield', need: 1 },
 ];
+// The line for a repeated lesson: the first repeat uses `again`, the second and third add 2 and 3 to that key, and later repeats keep the third.
+export function againKey(key, repeats) {
+  return repeats <= 1 ? key : `${key}${Math.min(3, repeats)}`;
+}
+// Why a lesson repeated, or why an ember did not count: the page says one short line for each (tutWhy_<why> in words.js).
+export const WHY = ['hit', 'idle', 'luck', 'missed', 'dark', 'wait', 'expired', 'swerve'];
+export const whyKey = why => (why === 'hit' ? 'tutHurt' : `tutWhy_${why}`);
 
 const STEER = 0.16;
 const APPROACH = 0.06;
 const CLEAR = 0.10;
 const WAIT = 20;
 const ASSIST_CAP = 3;
+// The practice rock after the field is taken arrives in FIELD_READ seconds, more on a repeat, so the line can be read; the field lasts 4 s.
+const FIELD_READ = 2.5, FIELD_MORE = 0.25;
 
 export function rock(x, y, rad) {
   return { x, x0: x, y, y0: y, rad, kind: '', len: 0, on: true, a: 0, w: 0, b: 0, wy: 0, ph: 0, phy: 0, vy: 0, ice: false, grazed: false };
@@ -39,6 +48,7 @@ function reset(s, tutor, again = false) {
   tutor.began = s.t;
   tutor.ready = s.t + (lesson.fade ? 1.4 : again ? 0.85 : 0.45);
   tutor.item = null;
+  tutor.why = again ? tutor.why : '';
   tutor.caught = tutor.missed = tutor.passed = 0;
   tutor.field = false;
   resetSteering(tutor);
@@ -56,14 +66,17 @@ function resetSteering(tutor) {
   tutor.motion = tutor.left = tutor.right = 0;
 }
 
-function lay(s, tutor, kind) {
-  const dy = kind === 'fieldRock' ? 0.48 : kind === 'rock' ? 0.75 : 0.9;
-  const y = s.y + dy + 0.08 * tutor.assist, c = centre(s, y), h = half(s, y) - 0.08;
-  // Rock starts on the boat's course where possible. Pickups always start across from the boat.
-  const x = kind === 'rock' || kind === 'fieldRock' ? Math.max(c - h, Math.min(c + h, s.x)) : c + (s.x <= c ? h : -h);
+function lay(s, tutor, kind, aim = s.x) {
+  // The field rock is laid by time, so a slower river on a repeat still gives the reading time and still meets the field before it fades.
+  const y = kind === 'fieldRock' ? s.y + speed(s) * (FIELD_READ + FIELD_MORE * tutor.assist) : s.y + (kind === 'rock' ? 0.75 : 0.9) + 0.08 * tutor.assist;
+  const c = centre(s, y), h = half(s, y) - 0.08;
+  // A rock starts on the boat's course where possible (the field rock where the player is steering to). Pickups always start across from the boat.
+  const x = kind === 'rock' ? Math.max(c - h, Math.min(c + h, s.x)) : kind === 'fieldRock' ? Math.max(c - h, Math.min(c + h, aim)) : c + (s.x <= c ? h : -h);
   resetSteering(tutor);
   if (kind === 'rock' || kind === 'fieldRock') {
     tutor.item = rock(x, y, 0.049);
+    tutor.lane = x;
+    tutor.laid = s.t;
     s.rocks.push(tutor.item);
   } else {
     tutor.item = { x, y, got: false, kind };
@@ -73,7 +86,8 @@ function lay(s, tutor, kind) {
   }
 }
 
-function retry(s, tutor) {
+function retry(s, tutor, why) {
+  tutor.why = why;
   // A missed item stays behind as the river moves on. A rock already hit cannot take a second heart.
   if (tutor.item?.on) tutor.item.on = false;
   else if (tutor.item && !tutor.item.got && tutor.item.y >= s.y) s.embers = s.embers.filter(e => e !== tutor.item);
@@ -102,7 +116,9 @@ export function stepTutor(s, tutor, target) {
   if (!lesson.fade) s.light = Math.max(0.76, s.light);
   step(s, target);
   const events = s.events;
-  if (s.over || events.includes('hurt') || (lesson.fade && s.light < 0.12) || s.t - tutor.began >= WAIT) return retry(s, tutor);
+  if (s.over || events.includes('hurt')) return retry(s, tutor, 'hit');
+  if (lesson.fade && s.light < 0.12) return retry(s, tutor, 'dark');
+  if (s.t - tutor.began >= WAIT) return retry(s, tutor, 'wait');
 
   const wanted = target - was, moved = s.x - was;
   const atBank = Math.abs(s.x - centre(s, s.y)) >= half(s, s.y) - boat(s) - 1e-9;
@@ -123,30 +139,37 @@ export function stepTutor(s, tutor, target) {
   } else if (lesson.rocks) {
     if (s.y - item.y > CLEAR) {
       const away = Math.sign(s.x - item.x) * tutor.motion;
-      if (away < APPROACH) return retry(s, tutor);
+      if (away < APPROACH) return retry(s, tutor, 'idle');
       if (++tutor.passed === lesson.rocks) return complete(s, tutor);
       tutor.item = null;
       tutor.ready = s.t + 0.30;
     }
   } else if (tutor.field) {
     if (item.pushed) {
+      // Contact counts only head on: the boat still in the rock's lane, not a graze while steering away.
       item.on = false;
-      return complete(s, tutor);
+      return Math.abs(s.x - tutor.lane) <= item.rad ? complete(s, tutor) : retry(s, tutor, 'swerve');
     }
-    if (!s.field || s.y - item.y > CLEAR) return retry(s, tutor);
+    if (!s.field) return retry(s, tutor, 'expired');
+    if (s.y - item.y > CLEAR) return retry(s, tutor, 'swerve');
   } else if (item.got || s.y - item.y > CLEAR) {
     const approach = tutor.direction * tutor.motion;
     if (item.got && approach >= tutor.approach) {
       if (++tutor.caught === lesson.need) {
         if (lesson.pickup !== 'shield') return complete(s, tutor);
         tutor.field = true;
-        lay(s, tutor, 'fieldRock');
+        lay(s, tutor, 'fieldRock', target);
         return null;
       }
     } else {
       // A shield caught without steering cannot carry over to the next attempt.
       if (item.got && lesson.pickup === 'shield') s.field = 0;
-      if (++tutor.missed >= 2) return retry(s, tutor);
+      const why = item.got ? 'luck' : 'missed';
+      if (++tutor.missed >= 2) return retry(s, tutor, why);
+      tutor.why = why;
+      tutor.item = null;
+      tutor.ready = s.t + 0.30;
+      return 'miss';
     }
     tutor.item = null;
     tutor.ready = s.t + 0.30;
