@@ -45,7 +45,11 @@ const finger = (page, sel, steps) => page.evaluate(([sel, steps]) => {
   const el = document.querySelector(sel);
   for (const [type, x, y] of steps) el.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, pressure: type === 'pointerup' ? 0 : 0.5, bubbles: true, cancelable: true }));
 }, [sel, steps]);
-const tap = (page, p) => finger(page, '#c', [['pointerdown', p.x, p.y], ['pointerup', p.x, p.y]]);
+// A tap on the opening's cast only ends the opening, so a scripted tap waits for the opening to pass (at most 3.4 s).
+const tap = async (page, p) => {
+  if (await page.evaluate(() => !!window.borrowedState?.().intro)) await page.waitForFunction(() => !window.borrowedState().intro, null, { timeout: 6000 });
+  return finger(page, '#c', [['pointerdown', p.x, p.y], ['pointerup', p.x, p.y]]);
+};
 const state = page => page.evaluate(() => window.borrowedState());
 const shot = (page, phone, name) => page.screenshot({ scale: 'css', path: join(SHOTS, `${phone}-${name}.png`) });
 

@@ -16,7 +16,7 @@ The owner's bar for a graduating game: understood in ten seconds with no reading
 
 ### What changed for the player
 
-- **Case book.** Play deals the next case of twelve (`CASES` in `cases.js`). Case 1 is the child alone, case 2 child and grown-up, case 3 the whole life. New lie kinds join: plain lies at 1, torn photos at 2, signed photos at 3, "never" photos (a crossed-out thing: "never had a cat") from case 4. The menu shows a row of six cases with stars; the Play button names the case. Daily and `?seed=` still deal the classic life.
+- **Case book.** Play deals the next case of twelve (`CASES` in `cases.js`). Case 1 is the child alone, case 2 child and grown-up, case 3 the whole life. New lie kinds join: plain lies at 1, torn photos at 2, signed photos at 3, "never" photos (a crossed-out thing: "never had a cat") from case 4. The menu shows all twelve cases with stars in a row that scrolls sideways, opened at the next case; the Play button names the case. Daily and `?seed=` still deal the classic life.
 - **Stars.** A case is solved only when every self was named right AND proven: the memories found left only that face. Two stars at 30% of the candle left, three at 50% (`PAR`). A lucky right name says "guessed" and leaves the case unsolved.
 - **One gradient** (`CURVE` in `cases.js`, kit `curve.js`, read at case − 1): candle slack 1.5 → 0.78 of the classic 45 years a chapter, burn 1 → 1.5, first memory less telling (subtle 0 → 1), share of plain lies that become "never" photos 0.35 → 1 from case 4. All with hard floors.
 - **Face row.** Six small faces under the HUD. Each found memory crosses out the faces it rules out, with a slash and a sound; one face left glows gold, says "One face left" and lights Who?. Tapping the row opens the line-up. This is the deduction made visible.
@@ -52,13 +52,25 @@ The owner's bar for a graduating game: understood in ten seconds with no reading
 - **A first gradient with slack 0.72 and burn 1.7.** The slow first-timer solved 3 to 15% from case 7. Eased to 0.78 and 1.5.
 - **A smaller cast in early cases.** Dropped; six faces keep the face row the same in every case.
 - **The Who? hand drawn with the tutorial.** The ability bar covered it; it is drawn after the bar.
-- **Twelve cases in two rows on the menu.** Overflowed 320x568. One row of six (the page with the next case), and the hero picture hides under 600 px height.
+- **Twelve cases in two rows on the menu.** Overflowed 320x568.
+- **One row of six, showing the page with the next case.** After case 7 the first six could not be reached. Replaced by one row of twelve that scrolls sideways; the hero picture hides under 600 px height.
+- **Counting photograph pairs looked at but left unsolved as proof** (`stillPossible`, built after the review). Sound (on 2,880 chapters with every pair marked seen the answer was never excluded), but seen pairs alone settle the face in 2,583 of those 2,880 chapters, while the face row and the line-up count only memories. A player could open pairs, tap Later and guess among the faces the row still shows, and that guess would count as proven. Not measured with a bot; dropped on that reasoning. Proof stays "memories found leave one face", which the screen shows.
+
+### Browser checks (Playwright, by hand, 2026-11-28)
+
+- 390x844: case 1 played through with touch: intro, practice, puzzle, the face row crossing out faces, "One face left", named, "Case 1 solved" with three stars, about 40 s to the accusation. A never practice and a live never photo render.
+- 320x568: menu, line-up, a case-1 end card (unsolved), pause card with options, Turkish menu and options. The end card fits after the album picture was made shorter for one- and two-chapter cases. The menu is 594 px tall with the "‹ Small games" link, against a 568 px screen: every game button shows, and only the lab privacy link needs a short scroll. With options open the menu scrolls.
+- 768x1024 and 1280x720: menu and a case-4 start (face row, HUD, bar).
+- Turned phone: 844x390 during play, and 568x320 through the intro (it used to stop the frame; fixed).
+- A returning save from before the case book (no `book`) loads with Case 1 next. The album and share card of a one- and two-chapter case show only those chapters.
+- `?from=small`: "‹ Small games" on the menu and the end card; none without it in a new tab (it is remembered for the tab by design). A solved case wrote `won` to the hub results; an unsolved one wrote `mistaken` and left Best at 0.
+- Console: no errors from the game; the only errors are 404s for `/notes/button.js` and the lab endpoint, which the local static server does not have.
+- Not checked by hand: leaving the page (the visibility change was not really triggered); `check.mjs` covers pause and reload.
 
 ### Second-model review (lens: first ten seconds, and whether deduction is real or guessable)
 
 Fixed:
 - The intro could compute a negative portrait size on a landscape phone (568x320) and `arcTo` throws on a negative radius. The size has a floor and `roundRect` clamps the radius at 0.
-- A correct deduction from photograph pairs looked at but deferred was scored as a guess. "Proven" now reads `stillPossible(s)` in `sim.js`: the faces that fit the memories found and, for every plain or torn pair seen, keep exactly one picture as the lie. Checked on 2,880 chapters (every case, 60 deals each, plus 300 classic seeds, every pair marked seen): the answer is never excluded.
 - Tapping the big faces of the intro ended it and also walked toward the tile under the finger. A tap on the cast now only ends the intro.
 - A stuck puzzle ("A clue is still missing") hid the −12 price of a wrong tap. Both lines show now.
 - A lucky right name in a case could set Best. In the case book only a solved case sets Best.
@@ -67,6 +79,7 @@ Fixed:
 - Who? glowed after two memories while several faces still fit; in the case book it glows only when one face is left.
 
 Left, with reasons:
+- A correct deduction made across photograph pairs looked at but left unsolved is scored as a guess. Proof counts only memories found. The line-up says so before the name ("3 faces still fit: naming now is a guess"), and the face row shows the faces left. Counting seen pairs was built and dropped (see "Tried and dropped").
 - Buying every answer ("Show me") still solves early cases with three stars. Each purchase costs years; the buyer earns fewer stars than the careful player from case 3 (2.05 against 3.00) and loses cases from case 7. Early cases are meant to be generous.
 - In late cases two faces can predict the same lie in a pair; the pair is still settled (the lie is the same) and the memory then tells the never kind, which separates them. The independent solver counts the memory's content and finds one answer in every deal.
 - After the free memory, most case-1 locks settle the same face: case 1 is the teaching case. Later cases need two or three memories (bot table).

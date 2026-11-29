@@ -800,30 +800,14 @@ export function step(s) {
   }
 }
 
-// The faces a careful player can still hold possible: those that fit the memories found and, for every plain or torn
-// photograph pair seen but not settled, agree with the rule that exactly one picture lies (never one already shown
-// true). A torn pair's true half is known by its edge alone, so it must fit. Signed pairs are left out: their lie may
-// agree with the face and is told by a seal.
-export function stillPossible(s) {
-  return consistent(s.faces, s.known).filter(i => s.spots.every(p => {
-    const z = p.puzzle;
-    if (!z || !z.seen || z.solved) return true;
-    const f = s.faces[i];
-    if (z.form === 'torn') return z.frags.every(fr => fr.edge !== z.edge || fits(f, fr));
-    if (z.form !== 'lie') return true;
-    const l = liarFor(f, z.frags);
-    return l >= 0 && !z.tried[l];
-  }));
-}
-
 export function guess(s, i) {
   if (s.status !== 'play') return false;
   s.guessed = i; s.open = null;
   const right = i === s.answer;
-  // Proven: what the player has seen (memories found, and photograph pairs looked at) leaves only this face. A right
-  // name that was not proven was a lucky guess.
-  const left = stillPossible(s);
-  s.proven = left.length === 1 && left[0] === i;
+  // Proven: the memories found leave only this face (the face row shows it, and the line-up says when more than one
+  // face still fits). A right name that was not proven was a lucky guess. Photograph pairs looked at but left unsolved
+  // do not count: a player could open them, tap Later and guess among the faces left (NOTES, tried and dropped).
+  s.proven = consistent(s.faces, s.known).length === 1 && consistent(s.faces, s.known)[0] === i;
   s.path = []; s.anim = null;
   if (right) s.right++;
   else s.life -= wrongCost(s);

@@ -329,7 +329,7 @@ function continueRun() {
   s = life.s; seed = s.seed; mode = life.mode; dayKey = life.dayKey;
   s.dark = Uint8Array.from(s.dark); s.lit = Uint8Array.from(s.lit);
   s.open = s.spots.find(spot => spot.lock === s.open) ?? null;
-  touched = life.touched; newRoles = life.newRoles; counting = !!life.counting; shownLife = s.life;
+  touched = life.touched; newRoles = life.newRoles; counting = !!life.counting; shownLife = s.life; scoringLine();
   snd.unlock(); snd.release(); paused = false;
   enterChapter();
   selected = life.selected; vignette = life.vignette; pz = life.pz;
@@ -362,7 +362,7 @@ function begin(kind = 'case', n = 0) {
   const plan = mode === 'case' ? planOf(caseN, { pace: opts.get('pace') }) : undefined;
   s = newRun(seed, { lies: LIES, plan });
   if (mode === 'case') { save.book.tries[caseN] = tries + 1; store(); }
-  shownLife = s.life; touched = false; newRoles = 0; counting = false;
+  shownLife = s.life; touched = false; newRoles = 0; counting = false; scoringLine();
   hints.ability = {};
   paused = false; snd.release();
   enterChapter();
@@ -1220,6 +1220,8 @@ function showEnd() {
   // Stars: one for a case solved (every self named right and proven), two and three for years kept.
   const stars = starsOf(s), lucky = s.chapters.filter(c => c.right && !c.proven).length;
   $('doneStars').hidden = false;
+  // the picture holds one row a chapter: a one- or two-chapter case gets a shorter one, so the card fits a small phone
+  $('doneArt').style.height = total() === 1 ? '96px' : total() === 2 ? '150px' : '';
   $('doneStars').replaceChildren(...[0, 1, 2].map(k => { const e = document.createElement('span'); e.textContent = '★'; if (k >= stars) e.className = 'off'; return e; }));
   $('doneStars').setAttribute('aria-label', t('starsLine', { n: num(stars) }));
   const parLine = t('parLine', { a: num(Math.ceil(PAR[0] * fullLife())), b: num(Math.ceil(PAR[1] * fullLife())) });
@@ -2275,6 +2277,8 @@ function bookRow() {
     book.scrollLeft = Math.max(0, (next - 3) * step);
   });
 }
+// the pause card's scoring line divides by the chapters of this life (one, two or three)
+const scoringLine = () => { $('scoring').textContent = t('scoring', { base: num(SELF_POINTS), years: t('remainingYears'), rate: num(10), count: num(total()) }); };
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(save.sound ? 'soundOn' : 'soundOff'); };
 
 function localize() {
@@ -2282,7 +2286,7 @@ function localize() {
   document.title = t('title');
   menuLabels();
   soundLabel();
-  $('scoring').textContent = t('scoring', { base: num(SELF_POINTS), years: t('remainingYears'), rate: num(10), count: num(CHAPTERS.length) });
+  scoringLine();
   if (recordingNotice) recordingNotice.firstChild.nodeValue = t('notice', { days: num(180) }) + ' ';
   if (recordingToggle) recordingToggle.lastChild.nodeValue = ' ' + t('record');
   const hintLabel = document.querySelector('.kit-hint[data-kind="tap"] .label');
