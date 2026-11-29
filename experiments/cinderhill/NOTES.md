@@ -1479,3 +1479,16 @@ Read by the owner's earlier use of the word (2026-11-24: "fold into the existing
 The two toys are archived (`archive/lab/`), off the trials list, and their addresses (`/cinderhill-battle/`, `/cinderhill-tournament/` and the older `/lab/` ones) go to `/cinderhill/` by a 302 (`pageMoved` and `labMoved` in `worker-settings.mjs`).
 
 Phone check evidence: `PHONE_QUICK=1 node experiments/kit/check/phone.mjs cinderhill chromium` and `webkit` pass locally. Known bad case: a wrong expected setting value fails "old save: loaded by the page".
+
+## 2026-11-29: why first sessions stop (lab records 26 to 29 November, people only)
+
+29 runs in the window. By page: solo game 14 (all one phone on 27 November, 23:08 to 23:51: 9 restarts, 4 losses, 1 win; the restarts came before the opening pause of PR 458), painter 8 (the 222 s idle gap of run 36a01f07 and four short "hide" endings are painter runs, one player comparing looks), the old one-colony page 3 (now unlinked), unknown page 2, automated 1, room 1. No person has played since the game moved to `/cinderhill/` (28 November, about 15:40 UTC), so the drop-off numbers describe pages that are now folded or the pre-pause opening.
+
+What shipped from it:
+- The Play button sits at the foot of the screen while the mission list scrolls (it was at 1302 px on a 664 px phone screen, below six mission cards).
+- A `menu` event when the menu shows, sent at once outside a run, so a visit that never taps Play now shows in the lab (records began at Play before).
+
+Found, not fixed here: a run left open when the page goes away sends only its input trace, without its start and game events (`kit/lab.js` holds those for the final part). The room run of 28 November (bb382bd6) has 273 trace items and no start or orders for that reason. Filed for the recorder's owner as lab-5w7.83.
+
+Checked and left: a quick flick in Forage does not replace a trail. A new trail takes a free slot of six or is refused when all are full.
+Not built on this evidence: save and continue for an interrupted match (no run shows a player coming back for one).

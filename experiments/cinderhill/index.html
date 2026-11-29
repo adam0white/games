@@ -104,6 +104,8 @@ body.room #roomPause { display: block; margin: 8px 4px 2px; font-size: 13px; col
   #menu { background: radial-gradient(ellipse at 50% 38%, rgba(20, 12, 8, 0.15), rgba(10, 6, 4, 0.82)); }
   #paused, #over { background: rgba(8, 5, 4, 0.62); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
   .card { width: min(370px, 100%); text-align: center; }
+  /* The mission list is long on a phone: Play stays in reach at the foot of the screen while the list scrolls under it. */
+  #menu #play { position: sticky; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 3; margin-top: 14px; }
   h1 { font: 800 44px/1 ui-serif, "New York", Georgia, serif; margin: 0 0 4px; color: #ffe2b8; text-shadow: 0 0 22px rgba(255, 130, 40, 0.75), 0 2px 0 #3a1806; }
   h2 { font: 800 34px/1.05 ui-serif, "New York", Georgia, serif; margin: 0 0 6px; color: #ffe2b8; text-shadow: 0 0 22px rgba(255, 130, 40, 0.6); }
   h2.lost { color: #c9d6ff; text-shadow: 0 0 22px rgba(90, 120, 255, 0.5); }

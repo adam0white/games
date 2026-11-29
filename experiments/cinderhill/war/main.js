@@ -126,7 +126,7 @@ const FALLS = { lean: 2, fair: 3, rich: 4.5 };
 const longOpts = id => { const m = MISSIONS[id]; if (!m.long) return {}; const duskTick = +set.get('day') * 1200, f = FALLS[set.get('falls')] / 3, fl = m.kit.falls; return { duskTick, truce: Math.round(duskTick * 0.4), falls: { ...fl, amount: Math.round(fl.amount * f), mid: Math.round(fl.mid * f) } }; };
 const newHost = () => NET ? new NetHost(roomOptions({ code: NET, mission: missionId, bot: NET_BOT, botSide: query.get('botSide') === '0' ? 0 : 1 }), { team: ME, onStart: () => netStarted(), onSeats: s => netSeats(s) }) : new Host({ seed, mission: missionId, ...lateOpts(missionId), ...longOpts(missionId), ...(visitorOf(missionId) ? { pest: visitorOf(missionId) } : {}), ...(hillOf(missionId) ? { nests: hillOf(missionId).nests } : {}), ...(sidesOf(missionId) ? { sides: sidesOf(missionId) } : {}), antsBy: startAnts(), traits: traitsNow(), tiers: set.get('growth') !== 'deeds', ai: { [FOE]: MOOD[set.get('rival')] } });
 let host = newHost(), sim = host.sim;
-let screen = 'menu', tool = 'trail', nestOpen = false, running = false, speed = 1, lastT = 0;
+let shownMenu = 'menu', screen = 'menu', tool = 'trail', nestOpen = false, running = false, speed = 1, lastT = 0;
 const Gs = makeGestures();
 const L0 = sim.L;
 const doorXY = t => { const c = sim.door[t]; return { x: c % L0.sw + 0.5, y: Math.floor(c / L0.sw) + 0.5 }; };
@@ -231,6 +231,9 @@ function toast(text, ms = 2400, bad = false, act = null) { const t = performance
 // ---- screens ----
 function setScreen(s) {
   screen = s;
+  // A menu view: outside a run it is its own small record, so a page left at the menu (before Play) still shows in the lab.
+  if (s === 'menu' && s !== shownMenu) rec.event('menu', { done: Object.keys(camp.done).length, room: NET ? 1 : 0, at: Math.round(performance.now() / 1000) });
+  shownMenu = s;
   for (const id of ['menu', 'paused', 'over']) $(id).classList.toggle('on', s === id);
   document.body.classList.toggle('playing', s !== 'menu');
   tuneSong();
@@ -1193,4 +1196,6 @@ window.game = {
   order, marks: () => { const n = [0, 0]; for (let k = 0; k < sim.mark.length; k++) if (sim.mark[k]) n[sim.mark[k] - 1]++; return n; },
   setTool, setNest, setNestTool, canPaint: (x, y) => sim.owner(y * L0.nw + x) === ME && sim.mat[L0.nestBase + y * L0.nw + x] === MAT.CLAY && !sim.mark[y * L0.nw + x], nestXY: (x, y) => { const r = nestCanvas.getBoundingClientRect(); return [r.left + (x + 0.5 - nestCam.x) * nestCam.z + NW / 2, r.top + (y + 0.5 - nestCam.y) * nestCam.z + 26]; }, setSpeed, order, run: n => { host.run(n); news(); uploadAnts(); }, log: () => JSON.parse(JSON.stringify(host.log)), hash: () => sim.hash(),
 };
+// The page opens at the menu without a setScreen call: record that view too.
+rec.event('menu', { done: Object.keys(camp.done).length, room: NET ? 1 : 0, at: 0 });
 void TASK;
