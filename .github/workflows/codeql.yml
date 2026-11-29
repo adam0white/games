@@ -16,9 +16,11 @@ on:
 permissions:
   contents: read
 
+# main is pushed often by several threads; cancelling would stop most scans before they finish. Without cancel,
+# at most one run is active and one waits (GitHub replaces an older waiting run with the newest).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   analyze:
