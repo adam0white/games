@@ -293,6 +293,6 @@ body.rush.mis #banner { top: calc(var(--rb, 150px) + 46px); }
 #shop #starBox { padding: 6px 8px; margin: 4px 0 6px; } #shop #starBox .title { font-size: 1em; line-height: 1.2; }
 #shop #starBox .need { font-size: 12px; margin: 2px 0; } #shop #starBox .need span { margin: 1px 2px; padding: 0 7px; }
 #shop #starBox .nextStep { margin: 0 0 4px; font-size: 14px; } #shop #starBox .twist { margin: 0 0 4px; font-size: 13px; }
-#shop #starBox button { min-height: 0; min-width: 0; padding: 6px 22px; font-size: 17px; margin: 2px 0; }
+#shop #starBox button { min-height: 44px; min-width: 0; padding: 6px 22px; font-size: 17px; margin: 2px 0; }
 #shop .shopFoot { display: flex; gap: 8px; align-items: center; margin: 6px 0 0; } #shop .shopFoot button { margin: 0; min-width: 0; } #shop #shopGo { flex: 1; padding-left: 8px; padding-right: 8px; } #shop #shopBack { flex: none; }
 @media (max-width: 520px) { #shop .card.wide { width: calc(100% - 12px); padding-left: 10px; padding-right: 10px; } }

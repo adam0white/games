@@ -202,7 +202,7 @@ function menu() {
 const canvas = $('c');
 const lookAtLoad = lookId;
 ready = createView(canvas, lookId).then(v => {
-  art = v; if (lookId !== lookAtLoad) art.setLook(lookId);   // the style changed while the view loaded
+  art = v; if (lookId !== lookAtLoad) art.setLook(lookId); KNIFE.y = boardTop() - 0.01;   // the blade's rest follows the board's real top   // the style changed while the view loaded
   art.setRestaurant(save); art.view('menu', true); art.knife.setSkin(tools.use); earnTrays(); art.tray.setSkin(trays.use);   // earnTrays: stamps from before trays existed count at once
   // A guest at the counter on the menu: the restaurant is open.
   art.peopleReady.then(() => { peopleIn = true; $('play').disabled = false; $('play').classList.remove('loading'); });
@@ -436,11 +436,11 @@ function lie(g) {
 // whose origin is not at its base used to sit inside the board.
 let boardTopY = null;
 const boardTop = () => (boardTopY ??= new art.THREE.Box3().setFromObject(art.board).max.y);
-const lowOf = m => { m.updateMatrixWorld(true); return new art.THREE.Box3().setFromObject(m).min.y; };
+const lowOf = m => { m.updateMatrixWorld(true); return new art.THREE.Box3().setFromObject(m, true).min.y; };   // precise: a spun bit's loose box sits too low
 function seat(m) { m.position.y += boardTop() + 0.004 - lowOf(m); return m; }
 // A bit that lands on the board rests on it, whatever angle its spin left it at (it is never lowered).
 function settle(m) { const bb = new art.THREE.Box3().setFromObject(art.board), x = m.position.x, z = m.position.z; if (x < bb.min.x || x > bb.max.x || z < bb.min.z || z > bb.max.z) return; const d = boardTop() + 0.003 - lowOf(m); if (d > 0) m.position.y += d; }
-const restY = m => m.position.y + boardTop() + 0.012 - lowOf(m);   // where a flying bit comes to rest (it spins, so a little clear)
+const restY = m => m.position.y + boardTop() + 0.003 - lowOf(m);   // where a flying bit comes to rest (it spins, so a little clear)
 function cutAt(p, x = p.m.position.x) {
   p.cuts++;
   SFX.chop(); SFX.toolCut(); buzz(15); art.shake(0.4);
@@ -450,8 +450,8 @@ function cutAt(p, x = p.m.position.x) {
     // A slice falls off on the knife's side, and the piece gets shorter.
     const side = x >= p.m.position.x ? 1 : -1, half = ING[p.id]?.chop;
     const sl = art.item(half ?? itemModel(p.id), half ? 0.1 : 0.08); if (!half) sl.scale.x *= 0.4;
-    sl.position.set(x + side * 0.03, TOP + 0.05, p.m.position.z); art.world.add(sl);
-    cook.bits.push({ m: sl, v: new art.THREE.Vector3(side * 0.6, 0.9, (Math.random() - 0.5) * 0.3), y0: restY(sl), t: 0 });
+    sl.position.set(x + side * 0.03, 0, p.m.position.z); const rest = restY(sl); sl.position.y = rest + 0.025; art.world.add(sl);
+    cook.bits.push({ m: sl, v: new art.THREE.Vector3(side * 0.6, 0.9, (Math.random() - 0.5) * 0.3), y0: rest, t: 0 });
     p.m.scale.multiplyScalar(0.88); seat(p.m); return;
   }
   // Two halves fly apart and settle.
@@ -472,7 +472,7 @@ function cutAt(p, x = p.m.position.x) {
 }
 let aim = 0, tapStart = null;
 const KNIFE = { y: TOP + 0.035, up: 0.26, tilt: 0.45, hitW: 0.025, down: 0.07, back: 0.14 };
-function aimAt(cx, cy) { const w = art.toY(cx, cy, TOP + 0.05); if (Number.isFinite(w.x)) aim = Math.max(-0.55, Math.min(0.55, w.x)); }
+function aimAt(cx, cy) { const w = art.toY(cx, cy, boardTop() + 0.005); if (Number.isFinite(w.x)) aim = Math.max(-0.55, Math.min(0.55, w.x)); }
 function strike() {
   if (phase !== 'chop' || !cook || cook.kind !== 'chop' || cook.over || cook.strike) return;
   cook.strike = { t: 0, x: aim }; SFX.swish();
@@ -1747,10 +1747,17 @@ $('cog').addEventListener('click', () => {
   const set = $('menuSet'), on = !set.classList.contains('open');
   if (!on && set.contains(document.activeElement)) $('cog').focus({ preventScroll: true });   // focus must not be left inside a closed panel
   set.classList.toggle('open', on); set.inert = !on; $('cog').setAttribute('aria-expanded', String(on)); SFX.tap();
+  if (on) $('look1').focus({ preventScroll: true });
   if (on) setTimeout(() => { if (set.classList.contains('open')) set.scrollIntoView?.({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 280);
 });
 // A tap anywhere else on the menu closes the panel.
-$('menu').addEventListener('pointerdown', ev => { if ($('menuSet').classList.contains('open') && !ev.target.closest('#menuSet, #cog')) $('cog').click(); }, true);
+// The dismissing tap is used up: it does not also press what it landed on.
+const setOpen = () => $('menuSet').classList.contains('open');
+$('menu').addEventListener('click', ev => { if (setOpen() && !ev.target.closest('#menuSet, #cog')) { ev.preventDefault(); ev.stopPropagation(); $('cog').click(); } }, true);
+let pointing = false;   // a tap focuses before it clicks: the click decides, not the focus
+$('menu').addEventListener('pointerdown', () => { pointing = true; setTimeout(() => { pointing = false; }, 700); }, true);
+$('menu').addEventListener('focusin', ev => { if (!pointing && setOpen() && !ev.target.closest('#menuSet, #cog')) $('cog').click(); });
+addEventListener('keydown', ev => { if (ev.key === 'Escape' && setOpen()) { ev.stopImmediatePropagation(); $('cog').click(); $('cog').focus(); } }, true);
 $('lang').addEventListener('click', () => { const from = W.lang(); W.setLang(from === 'en' ? 'tr' : 'en'); settingChanged('lang', from, W.lang()); W.apply(); labels(); menu(); SFX.tap(); });
 
 // ---------- the frame
@@ -1838,7 +1845,7 @@ window.kitchenSkipCatch = () => { skipCatch = true; };
 window.kitchenGolden = () => { goldenNext = true; };
 window.kitchenAlive = () => { if (g?.catch) { g.catch.got = {}; g.catch.tray = []; g.catch.done = false; } };
 // For checks: how far the lowest chop piece or settled bit sits above the board's top (negative is inside the board).
-window.kitchenChopLow = () => cook?.kind === 'chop' ? { pieces: cook.pieces.filter(p => !p.done).map(p => ({ id: p.id, low: +(lowOf(p.m) - boardTop()).toFixed(4) })), bits: cook.bits.filter(b => { if (b.t < 1) return false; const bb = new art.THREE.Box3().setFromObject(art.board); return b.m.position.x > bb.min.x && b.m.position.x < bb.max.x && b.m.position.z > bb.min.z && b.m.position.z < bb.max.z; }).map(b => +(lowOf(b.m) - boardTop()).toFixed(4)) } : null;
+window.kitchenChopLow = () => cook?.kind === 'chop' ? { flying: cook.bits.filter(b => b.t > 0 && b.t < 1 && b.m.position.y > b.y0 + 0.005).length, pieces: cook.pieces.filter(p => !p.done).map(p => ({ id: p.id, low: +(lowOf(p.m) - boardTop()).toFixed(4) })), bits: cook.bits.filter(b => { if (b.t < 1) return false; const bb = new art.THREE.Box3().setFromObject(art.board); return b.m.position.x > bb.min.x && b.m.position.x < bb.max.x && b.m.position.z > bb.min.z && b.m.position.z < bb.max.z; }).map(b => +(lowOf(b.m) - boardTop()).toFixed(4)) } : null;
 // For checks: every ingredient laid on the board the old way (a fixed height) and seated; lowest point above the board top.
 window.kitchenBoardFit = () => Object.keys(ING).map(id => { const m = lie(art.item(itemModel(id), 0.24)); m.position.set(0, TOP + 0.045, 0.12); const old = +(lowOf(m) - boardTop()).toFixed(4); seat(m); return { id, old, now: +(lowOf(m) - boardTop()).toFixed(4) }; });
 window.kitchenScreen = (x, y, z) => art && art.toScreen(new art.THREE.Vector3(x, y, z));

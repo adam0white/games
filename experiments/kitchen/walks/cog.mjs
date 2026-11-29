@@ -55,6 +55,8 @@ const seen = []; for (let i = 0; i < 4; i++) { await page.tap('#look1'); await p
 assert.deepEqual(seen.slice(0, 3).sort(), ['diner', 'storybook', 'toon'].sort(), 'rank 0 has the three free styles: ' + seen); assert.equal(seen[3], seen[0]); res.rank0 = seen;
 await page.tap('#cog'); await page.waitForTimeout(450); assert.equal((await q()).set.shown, false, 'cog closes');
 await page.tap('#cog'); await page.waitForTimeout(400); await page.mouse.click(5, 5); await page.tap('h1', { force: true }).catch(() => {}); await page.waitForTimeout(400); assert.equal((await q()).set.shown, false, 'a tap outside the panel closes it');
+await page.tap('#cog'); await page.waitForTimeout(400); await page.tap('#toShop', { force: true }); await page.waitForTimeout(400); { const z = await page.evaluate(() => [window.kitchenState().screen, document.getElementById('menuSet').classList.contains('open')]); assert.deepEqual(z, ['menu', false], 'the dismissing tap closes the panel and does not also open the shop'); }
+await page.tap('#cog'); await page.waitForTimeout(400); await page.keyboard.press('Escape'); await page.waitForTimeout(300); assert.equal((await q()).set.shown, false, 'Escape closes the panel');
 // A locked shift explains itself on its own line, not in the top bar.
 await page.tap('#nights .pip[data-lock]'); await page.waitForTimeout(200); { const l = await page.evaluate(() => ({ lock: document.getElementById('lockLine').textContent, w: document.getElementById('lockLine').scrollWidth <= innerWidth, line: document.getElementById('menuLine').textContent })); assert.ok(l.lock.length > 8 && l.w, 'lock line'); assert.equal(l.line, (await q()).line.text); res.lock = l.lock; }
 // Shop title.

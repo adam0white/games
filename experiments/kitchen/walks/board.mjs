@@ -25,7 +25,7 @@ const geom = async () => { const s = await st(); return { people: s.rush.people,
 let sx = null;
 const calib = async () => { await page.mouse.move(60, y); await page.waitForTimeout(400); const a = (await st()).tray; await page.mouse.move(VW - 60, y); await page.waitForTimeout(400); const b = (await st()).tray; sx = t => 60 + (t - a) / (b - a) * (VW - 120); };
 import assert from 'node:assert/strict';
-const seen = {}; let worst = 9, worstBit = 9, chops = 0, radishShot = false;
+const seen = {}; let worst = 9, worstBit = 9, chops = 0, radishShot = false, flew = 0;
 const fit = await page.evaluate(() => window.kitchenBoardFit()); const sunk = fit.filter(f => f.old < 0); console.log('sunk the old way:', JSON.stringify(sunk.map(f => f.id + ' ' + f.old)));
 assert.ok(sunk.some(f => f.id === 'radish'), 'the old placement put the radish inside the board (the reported bug)'); assert.ok(fit.every(f => f.now >= 0 && f.now < 0.01), 'every ingredient now sits on the board: ' + JSON.stringify(fit.filter(f => !(f.now >= 0 && f.now < 0.01))));
 await begin(5); await calib();
@@ -38,9 +38,11 @@ while (Date.now() - t0 < 150000 && chops < 10) {
     const low = await page.evaluate(() => window.kitchenChopLow());
     if (low && low.pieces.length && last !== s.t) { if (!low.pieces.some(p => p.id in seen && false)) chops++; for (const p of low.pieces) { seen[p.id] = Math.min(seen[p.id] ?? 9, p.low); worst = Math.min(worst, p.low); } if (!radishShot && low.pieces.some(p => p.id === 'radish')) { radishShot = true; await page.waitForTimeout(400); await shot('radish'); } for (const b of low.bits) worstBit = Math.min(worstBit, b); }
     await page.evaluate(() => window.kitchenAim?.()); await page.keyboard.press('Space');
+    for (let f = 0; f < 4; f++) { await page.waitForTimeout(40); flew = Math.max(flew, (await page.evaluate(() => window.kitchenChopLow()))?.flying ?? 0); }
   } else await page.keyboard.press('Space');
   await page.waitForTimeout(45);
 }
-console.log(JSON.stringify({ seen, worst, worstBit, chops }));
+console.log(JSON.stringify({ seen, worst, worstBit, chops, flew }));
+assert.ok(flew > 0, 'cut slices fly up before they settle');
 assert.ok(Object.keys(seen).length >= 2, 'pieces were chopped'); assert.ok(worst >= -0.001, 'no piece inside the board: ' + worst); assert.ok(worstBit === 9 || worstBit >= -0.001, 'no settled bit inside the board: ' + worstBit);
 assert.deepEqual(errs, []); console.log('board: ok'); await browser.close(); server.close();

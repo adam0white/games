@@ -1154,3 +1154,12 @@ onto it. `walks/board.mjs` asserts the old placement sank every ingredient and t
 plays a Rush and checks pieces and settled bits. Rush: new star lines from `node measure.mjs lines` (rank 0 one star
 110, was 145); rank 1 Lively Rush multiplier 1.60 (was 1.50). Not checked: how a person feels the shorter,
 faster shift.
+
+**Outside review (Opus, eight findings).** Fixed: cut slices had stopped flying (spawned under their new rest height,
+so they landed on the first frame; the board walk now asserts slices fly); a tap outside the settings panel also
+pressed what it landed on (now used up, as a popover does; the walk taps Shop through it and stays on the menu);
+Escape did not close the panel and focus could wander behind it (Escape closes, focus moves into the panel, and
+focus leaving by keyboard closes it); the shop's rank button was 38 px tall (now 44); settled bits hovered up to a
+centimetre (precise boxes, rest offset 3 mm); the knife and the aim plane were still at the old board height (both
+follow the measured top). Not fixed: a Rush best score earned on 120 s shifts stays as the best to beat; pieces that
+slide past the board's ends at high ranks hang beside it, as before this change.
