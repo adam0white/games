@@ -16,7 +16,7 @@ export function recordingFields(kind, match) {
 export function connectDuel(match, { onState, onEvent, onStatus }, { phase, result, lost }) {
   const recordingMode = recordingFields(match.kind, match);
   const wireMode = match.kind === 'bot' ? 'practice' : match.kind;
-  let socket, seat, retryTimer, heartbeat, deadline, round, closed = false;
+  let socket, seat, retryTimer, heartbeat, countdown, deadline, round, closed = false;
   const send = data => {
     if (socket?.readyState !== WebSocket.OPEN) return false;
     socket.send(data);
@@ -24,6 +24,7 @@ export function connectDuel(match, { onState, onEvent, onStatus }, { phase, resu
   };
   function detach() {
     clearInterval(heartbeat);
+    clearInterval(countdown);
     clearTimeout(retryTimer);
     round = null;
     seat = null;
@@ -73,10 +74,17 @@ export function connectDuel(match, { onState, onEvent, onStatus }, { phase, resu
         running = false;
         round = null;
         onStatus('connecting');
-        phase(data.kind);
+        clearInterval(countdown);
+        if (data.kind === 'reconnecting') {
+          const until = Date.now() + (data.remainingMs ?? 12_000);
+          const remaining = () => phase('opponentAway', Math.max(0, Math.ceil((until - Date.now()) / 1000)));
+          remaining();
+          countdown = setInterval(remaining, 250);
+        } else phase(data.kind);
       } else if (Array.isArray(data)) {
         const { state, events, humans } = unpackFrame(data);
         if (!running) {
+          clearInterval(countdown);
           onStatus('connected');
           phase('playing');
         }

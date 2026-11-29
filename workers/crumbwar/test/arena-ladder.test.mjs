@@ -317,6 +317,9 @@ test('queue metrics count each committed transition once and contain only a pool
     ({ indexes: ['arena'], blobs: [pool, event], doubles: [value] })));
 });
 
+function terms(h, id) { return h.lobby(0).bots.find(bot => bot.id === id); }
+function challenge(h, id) { return h.lobby(0, 'challenge', terms(h, id)).match; }
+
 function nextOffer(h) {
   assert.ok(h.lobby(0, 'join').queued);
   h.advance(10_000);
@@ -344,7 +347,7 @@ test('a direct challenge uses current terms; only a horn win permanently unlocks
   let settled = 0;
   for (const [reason, winner] of [['forfeit', 0], ['void', null], ['horn', null], ['horn', 0]]) {
     const { match } = h.lobby(0, 'challenge', terms);
-    assert.deepEqual([match.kind, match.botElo, match.k], ['bot', terms.elo, 16]);
+    assert.deepEqual([match.kind, match.botElo, match.k], ['bot', terms.elo, 32]);
     assert.deepEqual(h.lobby(0, 'challenge', terms).match, match);
     assert.equal(h.lobby(0, 'fallback', terms).status, 409);
     settleBot(h, match, reason, winner);
@@ -364,8 +367,8 @@ test('a provisional rating unlocks exactly 100 below the anchor and the unlock s
   setRating(marshal.elo - 101);
   assert.equal(h.lobby(0, 'challenge', { id: 'marshal' }).status, 409);
   setRating(marshal.elo - 100);
-  const { match } = h.lobby(0, 'challenge', { id: 'marshal' });
-  assert.equal(match.k, 16);
+  const match = challenge(h, 'marshal');
+  assert.equal(match.k, 32);
   settleBot(h, match, 'horn', 1);
   const { bots, profile } = h.make().lobby(h.ids[0]);
   assert.ok(profile.rating < marshal.elo - 100);
@@ -376,12 +379,13 @@ test('a provisional rating unlocks exactly 100 below the anchor and the unlock s
 test('the inclusive 200 point range applies to direct challenges; Practice is always unrated', t => {
   const h = setup(t);
   const bots = h.lobby(0).bots;
+  h.db.prepare('UPDATE players SET games=5 WHERE id=?').run(h.ids[0]);
   for (const [id, gap, expectedK] of [
     ['practice', 0, 0], ['tug', -201, 0], ['tug', -200, 16], ['tug', 200, 16], ['tug', 201, 0],
   ]) {
     const bot = bots.find(b => b.id === id);
     h.db.prepare('UPDATE players SET rating=? WHERE id=?').run(bot.elo + gap, h.ids[0]);
-    const match = h.lobby(0, 'challenge', { id }).match;
+    const match = challenge(h, id);
     assert.deepEqual([match.rated, match.k], [expectedK > 0, expectedK]);
     settleBot(h, match, 'void', null);
   }
@@ -399,10 +403,14 @@ test('rated fallback requires the offered terms and pins them through restart, v
   const claim = h.arena.roster(match.id, h.ids[0]);
   assert.ok(Number.isInteger(claim.seed));
   assert.ok(['short-haul', 'short-sugar'].includes(claim.layout));
-  assert.deepEqual(claim.bot, { id: offer.id, version: offer.version, elo: offer.elo, k: 16 });
-  assert.deepEqual(h.lobby(0, 'fallback', {}).match, match);
+  assert.deepEqual(claim.bot, { id: offer.id, version: offer.version, elo: offer.elo, k: 32, day: offer.day });
+  assert.deepEqual(h.lobby(0, 'fallback', offer).match, match);
+  assert.equal(h.lobby(0, 'fallback', {}).status, 409);
+  for (const diff of [{ id: 'other' }, { version: 'old' }, { elo: offer.elo + 1 }, { k: 16 }, { day: offer.day - 1 }]) {
+    assert.equal(h.lobby(0, 'fallback', { ...offer, ...diff }).status, 409);
+  }
   for (const change of [{ seed: claim.seed + 1 }, { ruleset: 'stale' }, { layout: '' },
-    ...[{ id: 'tug' }, { elo: offer.elo + 1 }, { k: 0 }, { version: 'stale' }].map(bot => ({ bot: { ...claim.bot, ...bot } }))]) {
+    ...[{ id: 'tug' }, { elo: offer.elo + 1 }, { k: 0 }, { version: 'stale' }, { day: 1 }].map(bot => ({ bot: { ...claim.bot, ...bot } }))]) {
     assert.equal(h.arena.start({ ...claim, ...change }), false);
     assert.equal(h.arena.settle({ ...claim, ...change }, { reason: 'void', winner: null }).ok, false);
   }
@@ -420,35 +428,34 @@ test('rated fallback requires the offered terms and pins them through restart, v
   assert.equal(h.arena.settle(running, result).applied, true);
   assert.equal(h.make().settle(running, result).applied, false);
   const { profile, recent } = h.lobby(0);
-  assert.equal(profile.rating, 1500 + eloDelta(1500, offer.elo, 0, 16));
+  assert.equal(profile.rating, 1500 + eloDelta(1500, running.bot.elo, 0, running.bot.k));
   assert.deepEqual([profile.games, profile.botGames, profile.provisional], [0, 1, true]);
   assert.equal(recent[0].botElo, offer.elo);
 });
 
 test('both entry points share three rated games per bot per UTC day; a midnight finish uses its reservation day', t => {
   const h = setup(t);
-  const challenge = () => h.lobby(0, 'challenge', { id: 'tempo' }).match;
   for (const winner of [0, 1]) {
-    const match = challenge();
-    assert.equal(match.k, 16);
+    const match = challenge(h, 'tempo');
+    assert.equal(match.k, 32);
     settleBot(h, match, 'horn', winner);
   }
   const third = nextOffer(h);
   assert.equal(third.id, 'tempo');
   const match = h.lobby(0, 'fallback', third).match;
-  assert.equal(match.k, 16);
+  assert.equal(match.k, 32);
   settleBot(h, match, 'horn', null);
   const used = h.lobby(0).bots.find(b => b.id === 'tempo');
   assert.equal(used.reason, 'bot-cap');
   assert.equal(h.lobby(0, 'challenge', third).status, 409);
-  assert.equal(h.lobby(1).bots.find(b => b.id === 'tempo').k, 16);
-  assert.equal(h.lobby(0).bots.find(b => b.id === 'rival').k, 16);
-  const fourth = challenge();
+  assert.equal(h.lobby(1).bots.find(b => b.id === 'tempo').k, 32);
+  assert.equal(h.lobby(0).bots.find(b => b.id === 'rival').k, 32);
+  const fourth = challenge(h, 'tempo');
   assert.equal(fourth.k, 0);
   settleBot(h, fourth, 'horn', 0);
   h.advance(86_400_000 - Date.now() - 1000);
   assert.equal(h.lobby(0).bots.find(b => b.id === 'tempo').reason, 'bot-cap');
-  const late = h.lobby(0, 'challenge', { id: 'rival' }).match;
+  const late = challenge(h, 'rival');
   const claim = h.arena.roster(late.id, h.ids[0]);
   assert.ok(h.arena.start(claim));
   h.advance(1000);
@@ -456,8 +463,8 @@ test('both entry points share three rated games per bot per UTC day; a midnight 
   assert.ok(h.lobby(0).bots.find(b => b.id === 'tempo').rated);
   assert.equal(h.lobby(0, 'challenge', used).status, 409); // Yesterday's unrated terms.
   for (let i = 0; i < 3; i++) {
-    const same = h.lobby(0, 'challenge', { id: 'rival' }).match;
-    assert.equal(same.k, 16);
+    const same = challenge(h, 'rival');
+    assert.equal(same.k, i === 0 ? 32 : 16);
     settleBot(h, same, 'horn', null);
   }
   assert.equal(h.lobby(0).bots.find(b => b.id === 'rival').reason, 'bot-cap');
@@ -465,17 +472,18 @@ test('both entry points share three rated games per bot per UTC day; a midnight 
 
 test('a guest can play nine rated bot games in one day across three bots', t => {
   const h = setup(t);
+  let played = 0;
   for (const id of ['tug', 'tempo', 'rival']) {
     for (let i = 0; i < 3; i++) {
-      const match = h.lobby(0, 'challenge', { id }).match;
-      assert.equal(match.k, 16);
+      const match = challenge(h, id);
+      assert.equal(match.k, played++ < 5 ? 32 : 16);
       settleBot(h, match, 'horn', null);
     }
     h.advance(76_000);
   }
   const status = h.lobby(0, 'profile', { alias: 'Clover', publicAlias: true });
   assert.deepEqual(status.board[0], { alias: 'Clover', rating: status.profile.rating, games: 0, botGames: 9 });
-  assert.equal(status.profile.provisional, true);
+  assert.equal(status.profile.provisional, false);
 });
 
 test('pre-upgrade reserved games still admit and settle with their original claim', t => {
@@ -486,4 +494,120 @@ test('pre-upgrade reserved games still admit and settle with their original clai
   assert.deepEqual(h.arena.roster(c.id, h.ids[1]), legacy);
   assert.equal(h.arena.start(legacy), true);
   assert.ok(h.arena.settle(legacy, { reason: 'horn', winner: 0 }).applied);
+});
+
+test('the rollback ladder cannot write a nonvoid result without the atomic bot settlement receipt', t => {
+  const h = setup(t);
+  const match = challenge(h, 'pollen');
+  const claim = h.arena.roster(match.id, h.ids[0]);
+  assert.ok(h.arena.start(claim));
+  // The exact UPDATE issued by the pre-bot ladder after its kind switch falls through.
+  const oldEnd = h.db.prepare('UPDATE matches SET ended=?,reason=?,winner=?,delta=? WHERE id=?');
+  assert.throws(() => oldEnd.run(Date.now(), 'forfeit', 1, 0, match.id), /Pending bot settlement/);
+  const pending = h.lobby(0);
+  assert.equal(pending.match.id, match.id);
+  assert.equal(pending.recent.length, 0);
+  const result = { reason: 'forfeit', winner: 1 };
+  assert.ok(h.make().settle(claim, result).applied);
+  assert.deepEqual(h.make().settle(claim, result), { ok: true, applied: false });
+  assert.equal(h.lobby(0).profile.rating, 1500 + eloDelta(1500, match.botElo, 0, 32));
+  assert.equal(h.lobby(0).profile.botGames, 1);
+});
+
+test('retry checks every consent term against the reservation and stale UTC-day terms cannot start a match', t => {
+  const h = setup(t);
+  const bot = terms(h, 'pollen');
+  assert.equal(bot.k, 32);
+  assert.equal(h.lobby(0, 'challenge', { id: bot.id }).status, 409);
+  const match = h.lobby(0, 'challenge', bot).match;
+  assert.deepEqual([match.botId, match.botVersion, match.botElo, match.k, match.day],
+    [bot.id, bot.version, bot.elo, bot.k, bot.day]);
+  for (const change of [{ id: 'practice' }, { version: '' }, { elo: 0 }, { k: 0 }, { rated: false }, { day: 1 }]) {
+    assert.equal(h.lobby(0, 'challenge', { ...bot, ...change }).status, 409);
+  }
+  const claim = h.arena.roster(match.id, h.ids[0]);
+  assert.ok(h.arena.start(claim));
+  const { resetInMs } = h.lobby(0);
+  h.advance(resetInMs);
+  assert.deepEqual(h.lobby(0, 'challenge', bot).match, match);
+  assert.equal(h.lobby(0, 'challenge', terms(h, bot.id)).status, 409);
+  h.arena.settle(claim, { reason: 'void', winner: null });
+  const next = h.lobby(0);
+  assert.equal(next.recent[0].rated, false);
+  assert.equal(next.profile.finishedGames, 0);
+  assert.equal(next.bots.find(b => b.id === bot.id).ratedLeft, 3);
+  assert.equal(h.lobby(0, 'challenge', bot).status, 409);
+});
+
+test('successor is reserved before the policy changes and its unlock receipt survives retry', t => {
+  const h = setup(t);
+  const match = challenge(h, 'rival');
+  const claim = h.arena.roster(match.id, h.ids[0]);
+  assert.ok(h.arena.start(claim));
+  h.arena.anchors = { ...h.arena.anchors, bots: h.arena.anchors.bots.filter(b => b.id !== 'rival') };
+  const result = { reason: 'horn', winner: 0 };
+  assert.ok(h.arena.settle(claim, result).applied);
+  assert.equal(h.make().settle(claim, result).applied, false);
+  const next = h.lobby(0);
+  assert.equal(next.bots.find(b => b.id === 'marshal').unlocked, true);
+  assert.equal(next.recent[0].unlockedBot, 'marshal');
+  assert.equal(next.profile.finishedGames, 1);
+});
+
+test('published aliases reach the opposite seat only while published', t => {
+  const { lobby, pair } = setup(t);
+  lobby(0, 'profile', { publicAlias: true, alias: 'Scout' });
+  pair(0, 1);
+  assert.equal(lobby(1).match.opponent, 'Scout');
+  assert.equal(lobby(0).match.opponent, undefined);
+  lobby(0, 'profile', { publicAlias: false, alias: 'Hidden' });
+  assert.equal(lobby(1).match.opponent, undefined);
+});
+
+test('a saved bot claim without a UTC day keeps its original settlement terms', t => {
+  const h = setup(t);
+  const match = challenge(h, 'rival');
+  h.db.prepare('DELETE FROM bot_terms WHERE match=?').run(match.id);
+  const recovered = h.make();
+  const claim = recovered.roster(match.id, h.ids[0]);
+  assert.equal(claim.bot.day, undefined);
+  assert.ok(recovered.start(claim));
+  h.advance(86_400_000);
+  const active = recovered.lobby(h.ids[0]).match;
+  assert.equal(active.day, 0, "a pre-upgrade reservation keeps yesterday's day for display");
+  assert.equal(active.botVersion, claim.bot.version);
+  assert.ok(recovered.settle(claim, { reason: 'horn', winner: 0 }).applied);
+  assert.equal(h.lobby(0).recent[0].unlockedBot, 'marshal');
+});
+
+test('the fifth rated result can cross entry points; an unrated finish never advances placement', t => {
+  const h = setup(t);
+  for (const opponent of [1, 2, 3, 4]) {
+    const claim = h.pair(0, opponent);
+    h.arena.start(claim);
+    h.arena.settle(claim, { reason: 'horn', winner: null });
+  }
+  settleBot(h, h.lobby(0, 'practice').match, 'horn', 0);
+  assert.equal(h.lobby(0).profile.provisional, true);
+  assert.equal(terms(h, 'pollen').k, 32);
+  settleBot(h, challenge(h, 'pollen'), 'horn', 1);
+  const profile = h.lobby(0).profile;
+  assert.deepEqual([profile.games, profile.botGames, profile.finishedGames, profile.provisional], [4, 1, 6, false]);
+  assert.equal(terms(h, 'tug').k, 16);
+  assert.equal(terms(h, 'pollen').ratedLeft, 2);
+});
+
+test('a newly eligible human takes precedence over a fallback request with stale bot terms', t => {
+  const h = setup(t);
+  h.lobby(1);
+  h.db.prepare('UPDATE players SET rating=1750 WHERE id=?').run(h.ids[1]);
+  h.lobby(0, 'join');
+  h.lobby(1, 'join');
+  h.advance(15_000);
+  assert.ok(h.lobby(0).offer);
+  assert.ok(h.lobby(1).queued);
+  h.advance(6_000);
+  const { match } = h.lobby(0, 'fallback', { version: 'outdated' });
+  assert.equal(match.kind, 'ranked');
+  assert.deepEqual(h.lobby(1).match, match);
 });

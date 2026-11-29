@@ -15,21 +15,21 @@
         <h1>Haul</h1>
         <button id="lobby-language" class="text-button" type="button" data-i18n="language" data-i18n-aria="switchLanguage">TR</button>
       </header>
-      <p class="pitch" data-i18n="pitch">Bank sugar or pull the cracker home. Score the most points in 45 seconds.</p>
+      <p class="pitch" data-i18n="pitch">Bank sugar or pull the cracker home. Spending sugar subtracts from your score. Most points after 45 seconds wins.</p>
       <section class="play-card" id="play-card" aria-label="Play Haul" data-i18n-aria="play">
         <p id="feedback" role="status" aria-live="polite"></p>
         <div id="choices" class="actions">
           <a id="solo" class="primary" href="./play/?mode=practice" data-i18n="solo">Practice</a>
-          <a id="casual" href="./play/?mode=rival" data-i18n="casual">Find a rival</a>
-          <button id="ranked" hidden data-i18n="ranked">Ranked</button>
+          <a id="casual" href="./play/?mode=rival" data-i18n="casual">Quick play</a>
+          <button id="ranked" hidden data-i18n="ranked" title="Ranked Haul">Find a player</button>
           <button id="invite-host" hidden data-i18n="invite">Invite a friend</button>
         </div>
         <div id="queue" hidden>
           <div class="actions">
-            <button id="queue-practice" data-i18n="whileWaiting">Practice while waiting</button>
-            <button id="fallback" hidden data-i18n="fallback">Leave queue for bot match</button>
+            <button id="queue-practice" data-i18n="whileWaiting">Practice while you wait</button>
             <button id="cancel-queue" data-i18n="leaveQueue">Leave queue</button>
           </div>
+          <div id="bot-offer" hidden><p id="offer-terms"></p><button id="fallback" type="button"></button></div>
           <div id="queue-game" hidden></div>
         </div>
         <div id="open-invite" hidden>
@@ -41,13 +41,13 @@
           <button id="claim" class="primary" data-i18n="accept">Accept invite</button>
           <button id="dismiss" data-i18n="dismiss">Dismiss</button>
         </div>
-        <div id="assigned" hidden><button id="resume" class="primary" data-i18n="resume">Return to duel</button></div>
+        <div id="assigned" hidden><button id="resume" class="primary" data-i18n="resume">Resume</button></div>
         <button id="reload" hidden data-i18n="retry">Retry</button>
       </section>
       <div id="duel-notice"></div>
-      <details id="bot-ladder" hidden>
+      <details id="bot-ladder" open hidden>
         <summary data-i18n="bots">Bots</summary>
-        <p data-i18n="challengeRules">Challenge a bot directly or accept one from the queue. Your first three games within 200 Elo of that bot each UTC day are rated. Games outside that range leave your allowance intact. Practice is always unrated.</p>
+        <p data-i18n="challengeRules">Challenge a bot directly or accept one from the queue. Your first three games against each bot per UTC day can count toward Elo. After five rated games, only bots within 200 Elo count. Coach games are always unrated.</p>
         <ul id="bot-list"></ul>
       </details>
       <details id="options">
@@ -91,6 +91,10 @@
       <aside class="duel-banner">
         <strong id="match-kind"></strong><span id="match-state" role="status" aria-live="polite"></span>
         <span id="match-cue" hidden></span>
+        <section id="bot-result" hidden aria-live="polite">
+          <strong id="settled-rating"></strong><p id="bot-unlocked"></p>
+          <p id="rematch-terms"></p><button id="bot-rematch" class="primary" type="button" hidden></button>
+        </section>
       </aside>
     </template>
     <script type="module" src="./lobby.js"></script>

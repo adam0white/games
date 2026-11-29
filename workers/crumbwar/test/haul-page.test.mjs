@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { rememberPlayNotice } from "../public/haul/play/entry.js";
+import { rememberBotTipChange, rememberPlayNotice } from "../public/haul/play/entry.js";
 import { registerHooks } from "node:module";
 import { gunzipSync } from "node:zlib";
 import { CRACKER_VALUE, SPENDS, createHaul } from "../public/haul/play/sim.js";
@@ -17,7 +17,7 @@ function storage(initial = {}) {
     removeItem: (k) => map.delete(k),
   };
 }
-async function page(t, { off = false, late = false, search = "", saved = {}, lobbyClick, noSettings = false } = {}) {
+async function page(t, { off = false, late = false, search = "", saved = {}, lobbyClick, changedTips = false, noSettings = false } = {}) {
   let releaseKit, animationFrame;
   const fills = [], faces = [], labels = [], labelPositions = [], ants = [];
   const rings = [], loads = [], nests = [];
@@ -287,6 +287,7 @@ async function page(t, { off = false, late = false, search = "", saved = {}, lob
     }
     assert.equal(pendingUploads, null);
   });
+  if (changedTips) rememberBotTipChange("on", "off");
   if (lobbyClick) rememberPlayNotice(lobbyClick, true);
   await import(
     "../public/haul/play/haul.js?test=" + encodeURIComponent(t.name)
@@ -467,7 +468,7 @@ test("a thumb drag samples the latest split and a spend needs banked sugar and a
   s.tick = 5;
   frame(ws, s, 1);
   assert.equal(p.doc.getElementById("allocation").value, "15");
-  assert.equal(p.doc.getElementById("rival-allocation").textContent, "Rival · Pull 4");
+  assert.equal(p.doc.getElementById("rival-allocation").textContent, "Player · Pull 4");
   await new Promise(done => setTimeout(done, 325));
   assert.deepEqual(ws.sent, ['[1,"pull",1]', '[1,"pull",15]']);
   s.pull[1] = 15;
@@ -478,12 +479,13 @@ test("a thumb drag samples the latest split and a spend needs banked sugar and a
   assert.equal(ws.sent.at(-1), '[1,"spend","rush"]');
   s.effects[1].rush = s.tick + 70;
   s.banks[1] = 0;
-  frame(ws, s, 1);
+  frame(ws, s, 1, [{ type: "spend", seat: 1, effect: "rush", cost: 10, tick: s.tick }]);
+  assert.equal(p.doc.getElementById("score-cost").textContent, "−10");
   assert.equal(p.doc.getElementById("rush").disabled, true);
   assert.match(p.doc.getElementById("rush-label").textContent, /4s/);
   p.click("language");
   assert.equal(p.doc.getElementById("allocation-label").textContent, "Şeker 5 · Çekiş 15");
-  assert.match(p.doc.getElementById("grip-label").textContent, /Asıl.*şeker/);
+  assert.match(p.doc.getElementById("grip-label").textContent, /Sıkı tut.*−20 puan/);
   moveSlider(p, 9);
   horn(ws, s);
   await new Promise(done => setTimeout(done, 325));
@@ -551,7 +553,7 @@ test("the +1 helper follows the thumb, prices the carried grain and clears when 
   assert.equal(el("allocation-load").textContent, "");
 });
 
-test("the forecast labels the side that will bank after a temporary brace expires", async t => {
+test("a nest estimate appears for an unopposed pull and disappears when both sides grip", async t => {
   const p = await page(t);
   p.click("play");
   const ws = p.sockets[0], s = enter(p, ws);
@@ -560,7 +562,10 @@ test("the forecast labels the side that will bank after a temporary brace expire
   s.grips = [11, 15];
   s.effects[0].grip = s.tick + 10;
   frame(ws, s, 1);
-  assert.match(p.doc.getElementById("callout").textContent, /^Rival nest ~/);
+  assert.doesNotMatch(p.doc.getElementById("callout").textContent, /~/);
+  s.grips[0] = 0;
+  frame(ws, s, 1);
+  assert.match(p.doc.getElementById("callout").textContent, /^Player’s nest ~/);
   s.cracker.owner = 1;
   frame(ws, s, 1);
   assert.equal(p.doc.getElementById("instruction").textContent, "All ants gather sugar. The clock speeds up to the final tally.");
@@ -764,7 +769,7 @@ test("a vote clicked while reconnecting never shows a waiting acknowledgement", 
   p.sockets[1].onclose({ code: 4003 });
 });
 
-test("an unbanked cracker disappears from the table on the horn frame", async t => {
+test("an unbanked cracker stays centered at the horn and the end card explains the sugar result", async t => {
   const p = await page(t);
   p.click("play");
   const ws = p.sockets[0];
@@ -775,7 +780,13 @@ test("an unbanked cracker disappears from the table on the horn frame", async t 
   s.tick = s.difficulty.roundTicks;
   s.result = { winner: null };
   frame(ws, s, 1);
-  assert.ok(!p.paint(50).includes("#e4b970"), "the expired cracker face is gone");
+  assert.ok(p.paint(50).includes("#e4b970"), "the unbanked cracker is still visible");
+  assert.equal(p.paintedFaces[0].origin.x, 183);
+  assert.match(p.doc.getElementById("end-detail").textContent, /same sugar/);
+  s.result.winner = 0;
+  s.banks[0] = 50;
+  frame(ws, s, 1);
+  assert.match(p.doc.getElementById("end-detail").textContent, /You won on sugar, 50–0/);
   assert.equal(p.paintedLabels.length, 0, "the result removes off-screen order markers");
 });
 
@@ -841,7 +852,7 @@ test("the overview keeps the full routes and grip counts legible, then centers t
   assert.equal(p.paintedFaces[0].w, size);
   assert.deepEqual(p.paintedLabels.filter(l => l === "Sugar"), ["Sugar", "Sugar"]);
   const nestX = label => p.paintedLabelPositions.find(l => l.label === label).x;
-  assert.ok(nestX("Your nest") < 147 && nestX("Rival nest") > 147, "seat one also sees home on the left");
+  assert.ok(nestX("Your nest") < 147 && nestX("Other nest") > 147, "seat one also sees home on the left");
   assert.equal(p.paintedAnts.length, 40);
   assert.ok(p.paintedAnts.every(a => a.x > 8 && a.x < 286 && a.y > 8 && a.y < 182));
   assertAntSize();
@@ -873,7 +884,7 @@ test("the overview keeps the full routes and grip counts legible, then centers t
   frame(ws, s, 1);
   for (let time = 550; time <= 1550; time += 50) p.paint(time);
   assert.equal(p.paintedRings.length, 0, "banking the cracker ends the allocation decision");
-  assert.equal(p.paintedFaces[0].origin.x, nestX("Rival nest"), "the banked cracker rests at the rival nest");
+  assert.equal(p.paintedFaces[0].origin.x, nestX("Other nest"), "the banked cracker rests at the rival nest");
   s.result = { winner: 0 };
   s.tick = s.difficulty.roundTicks;
   s.decisive = { seat: 0, tick: 5, crew: 1, kind: "sugar", value: 10 };
@@ -884,7 +895,7 @@ test("the overview keeps the full routes and grip counts legible, then centers t
   assert.equal(p.paintedLabels.length, 0, "the result clears route labels");
   assertAntSize();
   assert.equal(p.doc.getElementById("status").textContent, "FINAL");
-  assert.equal(p.doc.getElementById("end-detail").textContent, `Rival banked the cracker for ${CRACKER_VALUE}.`);
+  assert.equal(p.doc.getElementById("end-detail").textContent, `Player banked the cracker for ${CRACKER_VALUE}.`);
 });
 
 test("390px phone field shows both complete sugar trips, the moving tug and the marked carrier", async t => {
@@ -1134,4 +1145,39 @@ test("unavailable settings never block a one-tap game", async t => {
   horn(p.sockets[0], s);
   assert.equal(p.doc.getElementById("end").hidden, false);
   assert.equal(p.doc.getElementById("cloth-vote").hidden, true);
+});
+
+for (const tips of ["on", "off"]) test("Rival is named during play and its horn tip follows Bot tips " + tips, async t => {
+  const p = await page(t, { search: "?mode=rival", lobbyClick: "rival", changedTips: tips === "off",
+    saved: { "haul:set:botTips": tips, "haul:finished-casual": "2" } });
+  const el = id => p.doc.getElementById(id), [ws] = p.sockets;
+  assert.equal(el("rules-strip").hidden, false);
+  assert.match(el("rules-strip").textContent, /240 points/);
+  ws.receive({ kind: "welcome", seat: 0 });
+  const sim = createHaul(1);
+  ws.receive(packFrame(sim, 1, [true, false], []));
+  assert.equal(el("rival-label").textContent, "Rival");
+  assert.match(el("bot-note").textContent, /I can win at the horn/);
+  sim.tick = sim.difficulty.roundTicks;
+  sim.result = { winner: 1 };
+  ws.receive(packFrame(sim, 1, [true, false], []));
+  assert.equal(localStorage.getItem("haul:finished-casual"), "3");
+  assert.equal(el("bot-note").hidden, tips === "off");
+  if (tips === "on") assert.match(el("bot-note").textContent, /recall for sugar/);
+  const [{ data }] = await flush(p.received, 1);
+  assert.equal(data.start.botTips, tips);
+  assert.deepEqual(data.events.filter(e => e.type === "setting").map(e => e.data),
+    tips === "off" ? [{ name: "botTips", from: "on", to: "off", def: "on" }] : []);
+  ws.receive(packFrame(createHaul(2), 2, [true, false], []));
+  assert.equal(el("rules-strip").hidden, true);
+});
+
+test("a reserved bot has its own scoreboard name and opening habit before the first order", async t => {
+  const p = await page(t);
+  const { start } = await import("../public/haul/play/haul.js?test=" + encodeURIComponent(t.name));
+  start("bot", { botId: "pollen", finishedGames: 1, connect: () => ({ close() {} }) });
+  const el = id => p.doc.getElementById(id);
+  assert.equal(el("rival-label").textContent, "Pollen");
+  assert.ok(el("bot-note").textContent.startsWith("Pollen · "));
+  assert.equal(el("rules-strip").hidden, false);
 });

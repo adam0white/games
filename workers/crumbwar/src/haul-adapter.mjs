@@ -16,10 +16,12 @@ export const haulAdapter = {
     const events = [[], []];
     const bots = botId && new BotScheduler([null, botId], sim, 1);
     const humans = [true, !botId];
-    return { sim, bots, humans, events, emit(event) {
+    const match = { sim, bots, humans, events, hadOrder: false, emit(event) {
+      if (event.type === 'slider' || event.type === 'spend') match.hadOrder = true;
       for (const [seat, queue] of events.entries()) if (humans[seat]) queue.push(event);
       if (bots) bots.events.push(event);
     } };
+    return match;
   },
   applyInput({ sim, emit }, seat, input) {
     return applyHaulInput(sim, 1, seat, input, emit);

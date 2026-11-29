@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { BOTS } from '../public/haul/play/bots.js';
-import { botOrders, createHaul, setPull, spend, stepHaul } from '../public/haul/play/sim.js';
+import { FRAME_EVERY, HZ, botOrders, createHaul, setPull, spend, stepHaul } from '../public/haul/play/sim.js';
 import { packFrame, unpackFrame } from '../public/haul/play/wire.js';
 import { BotScheduler, applyHaulInput, botFrame } from '../src/haul-bot-scheduler.mjs';
 
@@ -41,6 +41,56 @@ test('public Rival matches the original accepted order trace in both seats acros
     }
   }
   assert.equal(digest.digest('hex'), '0a79c2a783dc5c81f505bf1b795d4d27967664af491fea233f4ce553fd55a3b9');
+});
+
+test('every bot sends pullers within three seconds on both layouts', () => {
+  for (const seed of Array.from({ length: 32 }, (_, i) => i + 1)) {
+    for (const layout of ['short-haul', 'short-sugar']) for (const round of [1, 4, 8]) {
+      for (const [id, bot] of Object.entries(BOTS)) {
+        const s = createHaul(seed, { layout, round });
+        let memory, firstOrder;
+        while (!firstOrder && s.tick <= 3 * HZ) {
+          if (s.tick % FRAME_EVERY === 0) {
+            const result = bot.decide(botFrame(s, round, []), memory, 1, seed);
+            memory = result.memory;
+            if (result.order && applyHaulInput(s, round, 1, result.order)) firstOrder = result.order;
+          }
+          stepHaul(s);
+        }
+        assert.equal(firstOrder?.[1], 'pull', [id, layout, round, seed].join(' '));
+        assert.ok(firstOrder[2] > 0);
+        if (id === 'marshal') assert.equal(firstOrder[2], 1, 'Marshal sends one scout');
+        if (id === 'pollen') assert.ok(firstOrder[2] <= 8, 'Pollen leaves most ants on sugar');
+      }
+    }
+  }
+});
+
+test('Tug chooses its final crew at seven seconds and Tempo reinforces at six on every board', () => {
+  for (const id of ['tug', 'tempo']) for (const layout of ['short-haul', 'short-sugar']) {
+    const opening = id === 'tug' ? 12 : 2;
+    const beat = (id === 'tug' ? 7 : 6) * HZ;
+    for (let seed = 0; seed < 32; seed++) {
+      const s = createHaul(seed, { layout });
+      let memory;
+      const pulls = [];
+      while (!s.result && s.cracker.owner === null) {
+        if (s.tick % FRAME_EVERY === 0) {
+          const view = botFrame(s, 1, []);
+          const next = BOTS[id].decide(view, memory, 0, seed);
+          assert.deepEqual(next, BOTS[id].decide(view, memory, 0, ~seed), 'same visible pile, different seed');
+          memory = next.memory;
+          if (next.order && applyHaulInput(s, 1, 0, next.order) && next.order[1] === 'pull') {
+            pulls.push([s.tick, next.order[2]]);
+          }
+        }
+        stepHaul(s);
+      }
+      assert.deepEqual(pulls[0], [HZ, opening]);
+      assert.ok(pulls.slice(1).every(([tick]) => tick === beat));
+      if (id === 'tempo') assert.ok(pulls[1]?.[1] > opening);
+    }
+  }
 });
 
 test('every policy repeats the same order and memory from the same decoded public history', () => {

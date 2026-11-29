@@ -25,7 +25,7 @@ function choose(seed, salt, openings) {
 }
 
 // Cumulative frequency, starting guard, response to rope pressure.
-const pollenOpenings = [[0.432, 2, 'late'], [0.729, 5, 'deny'], [1, 8, 'deny']];
+const pollenOpenings = [[0.45, 2, 'late'], [0.71, 5, 'deny'], [1, 8, 'deny']];
 function pollen({ state: s }, previous, seat, seed) {
   const [, guard, response] = choose(seed, 71, pollenOpenings);
   const enemy = s.pull[1 - seat];
@@ -41,37 +41,35 @@ function pollen({ state: s }, previous, seat, seed) {
   return { order, memory: Boolean(reinforce) };
 }
 
-// Cumulative frequency, opening time in seconds, pullers, purchases.
-const tugOpenings = [[0.34, 16, 16, null], [0.628, 6, 16, 'rush'], [0.908, 6, 18, 'rush'], [1, 8, 16, 'both']];
-function tug({ state: s }, memory, seat, seed) {
-  const [, wait, strength, purchase] = choose(seed, 97, tugOpenings);
+// On either layout a farther sugar pile means a larger rope crew. Base the
+// decision on the same published coordinates the player sees.
+function sugarOffset(s, seat) {
+  return s.sugar[seat].y - (s.layout === 'short-haul' ? .564 : .244);
+}
+
+function tug({ state: s }, memory, seat) {
+  if (s.tick === HZ) return { order: pull(s, seat, 12), memory };
+  const distance = sugarOffset(s, seat);
+  const crew = distance < .020 ? 2 : distance < .054 ? 16 : ANTS;
   let order = null;
-  if (s.tick >= wait * HZ) order = pull(s, seat, strength);
-  if (!order && s.tick > wait * HZ && s.tick % (HZ / 2) === 0) {
-    if (purchase === 'rush' || purchase === 'both') order = spend(s, seat, 'rush');
-    if (!order && purchase === 'both' && s.pull[1 - seat] >= strength) {
-      order = spend(s, seat, 'grip');
-    }
+  if (s.tick === 7 * HZ) order = pull(s, seat, crew);
+  if (s.tick > 7 * HZ && s.tick % (HZ / 2) === 0 && s.grips[seat] >= crew - 2) {
+    order = spend(s, seat, 'grip');
   }
   return { order, memory };
 }
 
-// Cumulative frequency, push size, earliest funded push in seconds.
-const tempoOpenings = [[0.061, 16, 0], [0.268, 16, 21], [0.295, 18, 0], [1, 20, 5]];
-function tempo({ state: s }, stage = 0, seat, seed) {
-  const [, strength, wait] = choose(seed, 53, tempoOpenings);
-  if (stage === 0 && s.tick >= wait * HZ && s.banks[seat] >= SPENDS.rush.cost) {
-    return { order: pull(s, seat, strength), memory: 1 };
+function tempo({ state: s }, memory, seat) {
+  if (s.tick === HZ) return { order: pull(s, seat, 2), memory };
+  const distance = sugarOffset(s, seat);
+  const crew = distance < .012 ? 4 : distance < .022 ? 10 : distance < .028 ? 12 : ANTS;
+  let order = null;
+  if (s.tick === 6 * HZ) order = pull(s, seat, crew);
+  if (s.tick > 6 * HZ && s.tick % (HZ / 2) === 0) {
+    order = spend(s, seat, 'rush');
+    if (!order && s.grips[seat] >= crew - 2) order = spend(s, seat, 'grip');
   }
-  if (stage === 1) {
-    const order = spend(s, seat, 'rush');
-    return { order, memory: (order || s.grips[seat] >= strength) ? 2 : stage };
-  }
-  if (stage === 2 && s.grips[seat] >= strength - 2) {
-    const order = spend(s, seat, 'grip');
-    return { order, memory: order ? 3 : stage };
-  }
-  return { order: null, memory: stage };
+  return { order, memory };
 }
 
 function countFood(s, events, memory) {
@@ -114,13 +112,14 @@ function rival({ state: s, events, humans }, previous, seat) {
 
 // Compare the horn margin of harvesting, holding enough rope to deny a bank,
 // and attacking. Travel consumes the first part of the available pulling time.
-const marshalOpenings = [[0.63, 16], [1, 20]];
+const marshalOpenings = [[0.90, 16], [1, 20]];
 function marshal({ state: s }, memory = {}, seat, seed) {
   const [, strength] = choose(seed, 131, marshalOpenings);
   const foe = 1 - seat, side = 2 * seat - 1;
   const advantage = side * s.cracker.x;
   const long = s.layout === 'short-haul';
   if (memory.started === undefined) {
+    if (s.tick === 2 * HZ) return { order: pull(s, seat, 1), memory };
     if (s.tick < 4 * HZ || (long && s.banks[seat] < SPENDS.rush.cost)) return { order: null, memory };
     return { order: pull(s, seat, long ? strength : Math.min(16, strength)), memory: { started: s.tick } };
   }

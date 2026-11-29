@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { HAUL_VERSION, unpackFrame } from '../public/haul/play/wire.js';
+import { BOT_ANCHORS } from '../public/haul/bot-anchors.js';
+import { botUnlockElo } from '../public/haul/ratings.js';
 import { HZ } from '../public/haul/play/rules.js';
 import { ARENA_API } from '../src/arena-config.mjs';
 
@@ -9,10 +11,11 @@ const origin = process.env.ARENA_ORIGIN ?? 'http://127.0.0.1:8799';
 const sockets = new Set();
 const apiTimeout = 15_000;
 const utcDay = 86_400_000;
+const marshalThreshold = botUnlockElo(BOT_ANCHORS.bots.find(b => b.id === 'marshal'));
 
 async function api(guest, action, data) {
   const post = !['status', 'board'].includes(action);
-  const headers = { Origin: origin };
+  const headers = { Origin: origin, 'X-Haul-Bot-Terms': '1' };
   if (guest.cookie) headers.Cookie = guest.cookie;
   if (post) headers['Content-Type'] = 'application/json';
   const response = await fetch(origin + ARENA_API + action, {
@@ -39,7 +42,7 @@ function rivalPull(state) {
   return 0;
 }
 
-function play(guest, match, { dropAfterTick, openingPull } = {}) {
+function play(guest, match, { dropAfterTick, openingPull, idle = false } = {}) {
   return new Promise((resolve, reject) => {
     const url = new URL(ARENA_API + 'play', origin);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -78,6 +81,7 @@ function play(guest, match, { dropAfterTick, openingPull } = {}) {
             finish(null, { seat, tick: state.tick });
             return;
           }
+          if (idle) return;
           if (match.botId === 'rival') {
             const pull = rivalPull(state);
             if (!state.result && state.cracker.owner === null && pull !== state.pull[seat]) {
@@ -93,6 +97,12 @@ function play(guest, match, { dropAfterTick, openingPull } = {}) {
           if (events.some(event => event.type === 'slider' && event.seat === seat)) accepted = true;
           if (state.result) horn = state.result;
         } else if (message.kind === 'result') {
+          if (idle) {
+            assert.equal(message.reason, 'void');
+            assert.equal(message.winner, null);
+            assert.equal(message.testRetryApplied, false);
+            return finish(null, { seat });
+          }
           assert.equal(message.reason, 'horn');
           assert.equal(message.testRetryApplied, false, 'start Wrangler with ARENA_TEST_RETRY:1');
           assert.ok(moved && accepted, 'authoritative frame confirmed the socket input');
@@ -206,24 +216,29 @@ async function verifyBotGame(guest, match, expectedK, abandon = false) {
 
 const bot = (state, id) => state.bots.find(entry => entry.id === id);
 
-function challenge(guest, { id, version, elo, rated, k }) {
-  return api(guest, 'challenge', { id, version, elo, rated, k }).then(reply => reply.match);
+function challenge(guest, { id, version, elo, rated, k, day }) {
+  return api(guest, 'challenge', { id, version, elo, rated, k, day }).then(reply => reply.match);
 }
 
 async function verifyUnlocks() {
   const guest = { rating: 1500, games: 0 };
   const fresh = await api(guest, 'guest');
-  assert.deepEqual(fresh.bots.map(b => b.elo), [1200, 1295, 1394, 1494, 1597, 1696]);
+  assert.deepEqual(fresh.bots.map(b => b.elo), BOT_ANCHORS.bots.map(b => b.elo));
   assert.deepEqual(fresh.bots.filter(b => b.unlocked).map(b => b.id), ['practice', 'pollen', 'tug', 'tempo', 'rival']);
-  assert.deepEqual(fresh.bots.filter(b => b.rated).map(b => b.id), ['tug', 'tempo', 'rival']);
+  assert.deepEqual(fresh.bots.filter(b => b.rated).map(b => b.id), ['pollen', 'tug', 'tempo', 'rival']);
   // Rival opens on Elo alone. A horn win opens Marshal below its Elo threshold.
   const rival = await challenge(guest, bot(fresh, 'rival'));
   assert.equal(rival.botId, 'rival');
-  assert.equal(rival.botElo, 1597);
-  const direct = await verifyBotGame(guest, rival, 16);
+  assert.equal(rival.botElo, bot(fresh, 'rival').elo);
+  const direct = await verifyBotGame(guest, rival, 32);
   assert.equal(direct.winner, direct.seat);
-  assert.ok(guest.rating < 1596);
-  assert.ok(bot(await api(guest, 'status'), 'marshal').unlocked);
+  assert.ok(guest.rating < marshalThreshold);
+  const settled = await api(guest, 'status');
+  assert.equal(settled.recent[0].unlockedBot, 'marshal');
+  assert.ok(bot(settled, 'marshal').unlocked);
+  const rematch = await challenge(guest, bot(settled, 'rival'));
+  assert.notEqual(rematch.id, rival.id);
+  await verifyBotGame(guest, rematch, 32);
 }
 
 async function dailyTerms(guest) {
@@ -238,7 +253,7 @@ async function dailyTerms(guest) {
 }
 
 async function verifyDailyCap(guest, fallback, reservationDay) {
-  await verifyBotGame(guest, fallback, 16, true);
+  await verifyBotGame(guest, fallback, 32, true);
   let used = 1;
   for (;;) {
     const { day, state } = await dailyTerms(guest);
@@ -247,7 +262,7 @@ async function verifyDailyCap(guest, fallback, reservationDay) {
       reservationDay = day;
     }
     const tempo = bot(state, 'tempo');
-    const k = used < 3 ? 16 : 0;
+    const k = used < 3 ? (state.profile.provisional ? 32 : 16) : 0;
     assert.equal(tempo.reason, k ? 'eligible' : 'bot-cap');
     const match = await challenge(guest, tempo);
     assert.equal(match.botId, 'tempo');
@@ -258,14 +273,13 @@ async function verifyDailyCap(guest, fallback, reservationDay) {
   const final = await api(guest, 'status');
   assert.ok(bot(final, 'tug').rated, 'a different opponent keeps its daily allowance');
   assert.equal(final.profile.games, 0);
-  assert.equal(final.profile.provisional, true);
+  assert.equal(final.profile.provisional, final.profile.botGames < 5);
 }
 
 // Cross Marshal's threshold using only human wins. Reserve this extra pair
 // before starting any wait for a fallback, so the queues stay independent.
 async function reserveClimb(climber) {
-  assert.ok(climber.rating < 1596);
-  assert.equal(bot(await api(climber, 'status'), 'marshal').unlocked, false);
+  assert.equal(bot(await api(climber, 'status'), 'marshal').unlocked, climber.rating >= marshalThreshold);
   const opponent = { rating: 1500, games: 0 };
   await api(opponent, 'guest');
   const match = await reservePair(climber, opponent);
@@ -278,7 +292,18 @@ async function playClimb(climber, { opponent, match }) {
   assert.ok(climber.rating > before);
   const status = await api(climber, 'status');
   assert.equal(status.profile.botGames, 0);
-  assert.equal(bot(status, 'marshal').unlocked, climber.rating >= 1596);
+  assert.equal(bot(status, 'marshal').unlocked, climber.rating >= marshalThreshold);
+}
+
+async function verifyNoInputForfeit() {
+  const a = {}, b = {};
+  await Promise.all([api(a, 'guest'), api(b, 'guest')]);
+  const match = await reservePair(a, b);
+  await Promise.all([play(a, match, { idle: true, dropAfterTick: 0 }), play(b, match, { idle: true })]);
+  for (const guest of [a, b]) {
+    const { profile, recent } = await api(guest, 'status');
+    assert.deepEqual([profile.rating, profile.games, recent[0].result, recent[0].delta], [1500, 0, 'void', 0]);
+  }
 }
 
 async function humanRoundRobin(climber) {
@@ -307,7 +332,7 @@ async function humanRoundRobin(climber) {
     const climb = await reserveClimb(climber);
     const results = await Promise.all([
       ...reserved.map(({ guests: pair, match }) => playPair(pair, match)),
-      index === 0 ? oddGuest(guests[4]) : Promise.resolve(),
+      index === 0 ? verifyNoInputForfeit().then(() => oddGuest(guests[4])) : Promise.resolve(),
       playClimb(climber, climb),
     ]);
     transfers += results.slice(0, 2).filter(Boolean).length;
@@ -325,7 +350,8 @@ async function humanRoundRobin(climber) {
   assert.deepEqual((await api(guests[0], 'status')).match, match);
   const finalClimb = await reserveClimb(climber);
   await Promise.all([playPair(guests.slice(0, 2), match), playClimb(climber, finalClimb)]);
-  assert.ok(climber.rating >= 1596);
+  while (climber.rating < marshalThreshold) await playClimb(climber, await reserveClimb(climber));
+  assert.ok(bot(await api(climber, 'status'), 'marshal').unlocked);
 }
 
 async function reserveFallback(guest) {
@@ -333,7 +359,7 @@ async function reserveFallback(guest) {
   await awaitOffer(guest);
   const { state, day } = await dailyTerms(guest);
   const { offer } = state;
-  assert.deepEqual([offer.id, offer.elo, offer.k, offer.rated], ['tempo', 1494, 16, true]);
+  assert.deepEqual([offer.id, offer.elo, offer.k, offer.rated], ['tempo', bot(state, 'tempo').elo, 32, true]);
   const fallback = (await api(guest, 'fallback', offer)).match;
   assert.equal(fallback.botId, offer.id);
   assert.equal(fallback.botElo, offer.elo);

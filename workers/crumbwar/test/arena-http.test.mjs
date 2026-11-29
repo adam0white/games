@@ -60,10 +60,19 @@ function harness() {
 
 test('public standings work without creating a guest, private routes require deliberate enrollment', async () => {
   const { call, env, calls } = harness();
-  const board = await call('board');
-  assert.deepEqual(await board.json(), { board: [] });
+  const legacy = await call('board');
+  assert.deepEqual(await legacy.json(), { board: [] });
+  const board = await call('board', 'GET', { 'X-Haul-Bot-Terms': '1' });
+  const publicState = await board.json();
+  assert.deepEqual(publicState.board, []);
+  assert.ok(Number.isInteger(publicState.bots[0].day));
+  assert.ok(publicState.resetInMs > 0 && publicState.resetInMs <= 86_400_000);
   assert.equal(board.headers.get('Set-Cookie'), null);
-  assert.equal((await call('status')).status, 401);
+  const initial = await call('status');
+  assert.equal(initial.status, 200);
+  assert.equal(await initial.json(), null);
+  assert.equal(initial.headers.get('Set-Cookie'), null);
+  assert.equal((await call('join', 'POST')).status, 401);
   assert.equal((await call('guest')).status, 405);
   assert.equal((await call('guest', 'POST', { Origin: 'https://other.test' })).status, 403);
   env.JOIN_LIMIT = { limit: async () => ({ success: false }) };
@@ -149,7 +158,7 @@ test('an existing guest moving paths keeps the signed identity, its expiry and i
 test('bot routes authenticate the guest, bound the offer and retain the empty legacy fallback', async () => {
   const { call, enroll, calls } = harness();
   const Cookie = await enroll();
-  const headers = { Cookie, 'Content-Type': 'application/json' };
+  const headers = { Cookie, 'Content-Type': 'application/json', 'X-Haul-Bot-Terms': '1' };
   const offer = { id: 'tug', version: 'fixture', elo: 1500, rated: true, k: 16 };
   for (const [action, body] of [['challenge', { id: 'tug' }], ['challenge', offer], ['fallback', offer]]) {
     assert.equal((await call(action, 'GET', headers)).status, 405);
@@ -160,4 +169,19 @@ test('bot routes authenticate the guest, bound the offer and retain the empty le
   }
   assert.equal((await call('fallback', 'POST', { Cookie })).status, 200);
   assert.deepEqual(calls.at(-1).body, {});
+});
+
+test('cached pre-bot lobbies cannot enter a bot or throw while reading history', async () => {
+  const { call, enroll, env } = harness();
+  const Cookie = await enroll();
+  let active = true;
+  env.ARENA.getByName = () => ({
+    lobby: () => ({ match: active ? { kind: 'bot' } : null, recent: [{ kind: 'bot' }] }),
+  });
+  assert.equal((await call('status', 'GET', { Cookie })).status, 409);
+  const current = await call('status', 'GET', { Cookie, 'X-Haul-Bot-Terms': '1' });
+  assert.equal((await current.json()).match.kind, 'bot');
+  active = false;
+  const history = await call('status', 'GET', { Cookie });
+  assert.equal((await history.json()).recent[0].kind, 'practice');
 });

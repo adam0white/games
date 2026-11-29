@@ -9,7 +9,7 @@ import { BOT_ANCHORS } from './public/haul/bot-anchors.js';
 
 const ids = ['practice', 'pollen', 'tug', 'tempo', 'rival', 'marshal'];
 const layouts = ['short-haul', 'short-sugar'];
-const version = 'haul-bots-2';
+const version = 'haul-bots-3';
 const practiceElo = 1200;
 const ruleset = 'haul:opening-v2';
 const evidenceUrl = new URL(`./calibration/${version}.json`, import.meta.url);
@@ -73,6 +73,10 @@ function proxy(id, counter = true) {
         }
         break;
       }
+      case 'answer-tug':
+        if (t === HZ) order = pull(12);
+        if (counter && t === 7.5*HZ) order = pull(s.pull[foe] <= 12 ? 20 : 16);
+        break;
       case 'brace-expiry':
         if (t === HZ) order = pull(18);
         if (s.effects[foe].grip > t) m.bracedUntil = s.effects[foe].grip;
@@ -141,9 +145,9 @@ function proxy(id, counter = true) {
 }
 
 const rushProxy = proxy('rush-from-bank'), sugarProxy = proxy('sugar-timing');
-const counters = ['novice','early-bank','minimum-defense','brace-expiry','horn-bait','draw-brace'];
+const counters = ['novice','early-bank','answer-tug','brace-expiry','horn-bait','draw-brace'];
 const heldOutFamilies = ['scoreboard','single-brace'];
-const farmFamilies = [...counters, 'sugar-timing','staged-spends','layout-farmer','match-commitment','one-fewer', ...heldOutFamilies];
+const farmFamilies = [...counters, 'minimum-defense','sugar-timing','staged-spends','layout-farmer','match-commitment','one-fewer', ...heldOutFamilies];
 
 function match(seed, round, layout, firstSeat, first, second) {
   const sim = createHaul(seed, {round, layout});
@@ -354,6 +358,8 @@ export function runCalibration(args) {
     JSON.stringify(manifest,null,2)+';\n';
   const evidence = JSON.stringify(report,null,2)+'\n';
   if (args.includes('--write-anchors')) {
+    const failed = releaseChecks(report).filter(check => !check.pass);
+    if (failed.length) throw new Error('Calibration failed: ' + failed.map(check => check.check).join(', '));
     // Each artifact is immutable once it exists. Change the policy version and
     // evidence filename together for a refit; keep outstanding claims pinned.
     if (BOT_ANCHORS.version === version && BOT_ANCHORS.policyDigest &&
@@ -379,6 +385,7 @@ export function runCalibration(args) {
 export function ladderRegressions(check) {
   const digest = quickDigest();
   const evidence = JSON.parse(readFileSync(evidenceUrl, 'utf8'));
+  check('all frozen adjacent bands and paired counters passed', releaseChecks(evidence).every(c => c.pass));
   check('lobby ratings, intervals and version match frozen measurements',
     JSON.stringify(BOT_ANCHORS) === JSON.stringify(toManifest(evidence,digest)));
   check('frozen policy and rules match calibration inputs', BOT_ANCHORS.policyDigest===fingerprint());

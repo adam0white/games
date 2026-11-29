@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { BOT_ANCHORS } from '../public/haul/bot-anchors.js';
 import { POOL } from './arena-config.mjs';
-import { botListing, botUnlockElo, PROVISIONAL_GAMES } from '../public/haul/ratings.js';
+import { botListing, botUnlockElo, DAY_MS, PROVISIONAL_GAMES } from '../public/haul/ratings.js';
 
 const SEASON = 'opening';
 const K = 32;
@@ -15,8 +15,7 @@ const JOIN_WINDOW = 60_000;
 const JOIN_LIMIT = 6;
 const PAIR_WINDOW = 86_400_000;
 const PAIR_LIMIT = 2;
-const DAY_MS = 86_400_000;
-const botTermsMatch = (body, bot) => ['id', 'version', 'elo', 'rated', 'k'].every(key => body[key] === bot[key]);
+const botTermsMatch = (body, bot) => ['id', 'version', 'elo', 'rated', 'k', 'day'].every(key => body[key] === bot[key]);
 
 export function eloDelta(rating, opponent, score, k = K) {
   const expected = 1 / (1 + 10 ** ((opponent - rating) / 400));
@@ -34,7 +33,8 @@ function claimFor(row) {
   return { id: row.id, pool: row.pool, season: row.season, players: [row.a, row.b],
     kind: row.kind, expiresAt: row.expires,
     ...(row.ruleset && { ruleset: row.ruleset, seed: row.seed, layout: row.layout }),
-    ...(row.bot_id && { bot: { id: row.bot_id, version: row.version, elo: row.elo, k: row.k } }) };
+    ...(row.bot_id && { bot: { id: row.bot_id, version: row.version, elo: row.elo, k: row.k,
+      ...(row.day != null && { day: row.day }) } }) };
 }
 
 function matchesClaim(row, claim) {
@@ -43,7 +43,7 @@ function matchesClaim(row, claim) {
     claim.seed === (row.seed ?? undefined) && claim.layout === (row.layout ?? undefined) &&
     claim.ruleset === (row.ruleset ?? undefined) &&
     (row.bot_id ? claim.bot?.id === row.bot_id && claim.bot.version === row.version &&
-      claim.bot.elo === row.elo && claim.bot.k === row.k : claim.bot === undefined) &&
+      claim.bot.elo === row.elo && claim.bot.k === row.k && claim.bot.day === (row.day ?? undefined) : claim.bot === undefined) &&
     claim.players?.length === 2 && claim.players[0] === row.a && claim.players[1] === row.b;
 }
 
@@ -77,6 +77,15 @@ export class Arena extends DurableObject {
         bot_id TEXT, version TEXT, elo INTEGER, k INTEGER, source TEXT,
         player_rating INTEGER, human_games INTEGER, bot_games INTEGER
       );
+      CREATE TABLE IF NOT EXISTS bot_terms (
+        match TEXT PRIMARY KEY, day INTEGER, successor TEXT, reason TEXT, unlocked TEXT,
+        settled INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TRIGGER IF NOT EXISTS require_bot_settlement BEFORE UPDATE OF ended ON matches
+        WHEN NEW.ended IS NOT NULL AND NEW.reason <> 'void'
+          AND EXISTS (SELECT 1 FROM match_settings WHERE match=NEW.id AND k>0)
+          AND NOT EXISTS (SELECT 1 FROM bot_terms WHERE match=NEW.id AND settled=1)
+        BEGIN SELECT RAISE(ABORT, 'Pending bot settlement'); END;
       CREATE TABLE IF NOT EXISTS bot_unlocks (
         player TEXT NOT NULL, bot TEXT NOT NULL, PRIMARY KEY(player,bot)
       );
@@ -91,6 +100,12 @@ export class Arena extends DurableObject {
       CREATE UNIQUE INDEX IF NOT EXISTS open_invite ON invites(host) WHERE claimant IS NULL;
       CREATE INDEX IF NOT EXISTS invite_expiry ON invites(expires);
     `);
+    // The original ladder did not store a successor. Its published order was fixed.
+    this.sql.exec(`INSERT OR IGNORE INTO bot_terms(match,successor)
+      SELECT s.match,CASE s.bot_id WHEN 'practice' THEN 'pollen' WHEN 'pollen' THEN 'tug'
+        WHEN 'tug' THEN 'tempo' WHEN 'tempo' THEN 'rival' WHEN 'rival' THEN 'marshal' END
+      FROM matches m JOIN match_settings s ON s.match=m.id
+      WHERE m.ended IS NULL AND s.bot_id IS NOT NULL`);
   }
 
   #rows(query, ...args) {
@@ -102,8 +117,9 @@ export class Arena extends DurableObject {
   }
 
   #match(id) {
-    return this.#rows(`SELECT m.*,s.ruleset,s.seed,s.layout,s.bot_id,s.version,s.elo,s.k,s.source
-      FROM matches m LEFT JOIN match_settings s ON s.match=m.id WHERE m.id=?`, id)[0];
+    return this.#rows(`SELECT m.*,s.ruleset,s.seed,s.layout,s.bot_id,s.version,s.elo,s.k,s.source,
+      t.day,t.successor,t.reason AS terms_reason FROM matches m LEFT JOIN match_settings s ON s.match=m.id
+      LEFT JOIN bot_terms t ON t.match=m.id WHERE m.id=?`, id)[0];
   }
 
   #ticket(id) {
@@ -158,10 +174,12 @@ export class Arena extends DurableObject {
     this.sql.exec('INSERT OR IGNORE INTO bot_unlocks(player,bot) VALUES(?,?)', id, bot);
   }
 
-  #bots(p, usage) {
+  #bots(p, usage, now) {
+    const provisional = p.games + usage.reduce((n, row) => n + row.games, 0) < PROVISIONAL_GAMES;
     const unlocked = this.#unlocks(p);
     return this.anchors.bots.map((bot, tier) => botListing(this.anchors, tier, {
-      rating: p.rating, earned: unlocked.has(bot.id), used: usage.find(row => row.bot_id === bot.id)?.today ?? 0,
+      rating: p.rating, provisional, day: Math.floor(now / DAY_MS), earned: unlocked.has(bot.id),
+      used: usage.find(row => row.bot_id === bot.id)?.today ?? 0,
     }));
   }
 
@@ -174,20 +192,28 @@ export class Arena extends DurableObject {
   #status(id, now, samples) {
     const p = this.#player(id);
     const usage = this.#botUsage(id, now);
-    const bots = this.#bots(p, usage);
+    const bots = this.#bots(p, usage, now);
+    const botGames = usage.reduce((n, row) => n + row.games, 0);
+    const { finishedGames } = this.#rows(`SELECT count(*) AS finishedGames FROM matches
+      WHERE (a=? OR b=?) AND ended IS NOT NULL AND reason <> 'void'`, id, id)[0];
     const profile = { alias: p.alias, publicAlias: Boolean(p.published), rating: p.rating,
-      games: p.games, botGames: usage.reduce((n, row) => n + row.games, 0), provisional: p.games < PROVISIONAL_GAMES };
-    const recent = this.#rows(`SELECT m.id AS matchId,kind,reason,ended AS at,s.bot_id AS botId,s.elo AS botElo,s.k,
-        CASE WHEN reason='void' THEN 'void' WHEN winner IS NULL THEN 'draw'
+      games: p.games, botGames, finishedGames, provisional: p.games + botGames < PROVISIONAL_GAMES };
+    const recent = this.#rows(`SELECT m.id AS matchId,kind,m.reason,ended AS at,s.bot_id AS botId,
+        s.elo AS botElo,s.k,t.reason AS unratedReason,t.unlocked AS unlockedBot,
+        CASE WHEN m.reason='void' THEN 'void' WHEN winner IS NULL THEN 'draw'
           WHEN (a=? AND winner=0) OR (b=? AND winner=1) THEN 'win' ELSE 'loss' END AS result,
         CASE WHEN a=? THEN delta ELSE -delta END AS delta
-      FROM matches m LEFT JOIN match_settings s ON s.match=m.id WHERE (a=? OR b=?) AND ended IS NOT NULL
+      FROM matches m LEFT JOIN match_settings s ON s.match=m.id LEFT JOIN bot_terms t ON t.match=m.id
+      WHERE (a=? OR b=?) AND ended IS NOT NULL
       ORDER BY ended DESC,m.rowid DESC LIMIT 10`, id, id, id, id, id)
-      .map(({ botId, botElo, k, ...row }) => botId ? { ...row, botId, botElo, rated: k > 0 } : row);
+      .map(({ botId, botElo, k, unratedReason, unlockedBot, ...row }) => botId ? { ...row, botId, botElo,
+        rated: k > 0 && row.result !== 'void', ...(unratedReason && { unratedReason }), ...(unlockedBot && { unlockedBot }) } : row);
     const active = p.active && this.#match(p.active);
-    const match = active ? { id: active.id, kind: active.kind, ...(active.bot_id && {
-      botId: active.bot_id, botElo: active.elo, rated: active.k > 0, k: active.k,
-    }) } : null;
+    const other = active?.b && this.#player(active.a === id ? active.b : active.a);
+    const match = active ? { id: active.id, kind: active.kind, ...(other?.published && { opponent: other.alias }),
+      ...(active.bot_id && { botId: active.bot_id, botVersion: active.version, botElo: active.elo, rated: active.k > 0,
+        k: active.k, day: active.day ?? Math.floor(active.created / DAY_MS) }),
+      ...(active.terms_reason && { unratedReason: active.terms_reason }) } : null;
     const ticket = this.#ticket(id);
     const waitMs = ticket ? now - ticket.joined : 0;
     const botOffered = Boolean(ticket) && waitMs >= OFFER_MS;
@@ -196,7 +222,8 @@ export class Arena extends DurableObject {
       samples.push(['offer', 1]);
     }
     return { profile, recent, board: this.board(), queued: Boolean(ticket),
-      bots, waitMs, botOffered, offer: botOffered ? this.#offer(bots, p.rating) : null, match, invite: this.#invite(id) ?? null };
+      bots, resetInMs: DAY_MS - now % DAY_MS, waitMs, botOffered,
+      offer: botOffered ? this.#offer(bots, p.rating) : null, match, invite: this.#invite(id) ?? null };
   }
 
   #allowAdmission(p, now) {
@@ -220,6 +247,11 @@ export class Arena extends DurableObject {
         VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, id, this.anchors.ruleset, practice ? 1 : seed, layout,
         bot?.id ?? null, bot?.version ?? null, bot?.elo ?? null, bot?.k ?? null, source, player?.rating ?? null,
         player?.games ?? null, games);
+      if (bot) {
+        const tier = this.anchors.bots.findIndex(entry => entry.id === bot.id);
+        this.sql.exec('INSERT INTO bot_terms(match,day,successor,reason) VALUES(?,?,?,?)',
+          id, bot.day, this.anchors.bots[tier + 1]?.id ?? null, bot.rated ? null : bot.reason);
+      }
     }
     this.sql.exec('UPDATE players SET active=? WHERE id IN (?,?)', id, a, b);
     this.sql.exec('DELETE FROM tickets WHERE player IN (?,?)', a, b);
@@ -283,9 +315,17 @@ export class Arena extends DurableObject {
     if (p.active) {
       const running = this.#match(p.active);
       if (action === 'join' && running.kind === 'ranked') return;
-      if (action === 'fallback' && (running.kind === 'ranked' || running.source === 'fallback' ||
-          (!running.source && running.kind === 'practice'))) return;
-      if (action === 'challenge' && running.source === 'challenge' && running.bot_id === body.id) return;
+      if (action === 'fallback' && running.kind === 'ranked') return;
+      if (action === 'fallback' || action === 'challenge') {
+        const empty = Object.keys(body).length === 0;
+        if (action === 'fallback' && empty && running.kind === 'practice' &&
+            (!running.source || running.source === 'fallback')) return;
+        if (running.kind === 'bot' && running.source === action && botTermsMatch(body, {
+          id: running.bot_id, version: running.version, elo: running.elo, k: running.k,
+          rated: running.k > 0, day: running.day ?? Math.floor(running.created / DAY_MS),
+        })) return;
+        return refused(409, 'Different match terms are already reserved.');
+      }
       if (action === 'practice' && running.kind === 'practice') return;
       if (action === 'invite' && running.kind === 'invite') return;
       return inProgress();
@@ -294,7 +334,7 @@ export class Arena extends DurableObject {
     if (action === 'fallback') {
       if (!ticket?.offered || now - ticket.joined < OFFER_MS) return refused(409, 'Bot offer is unavailable.');
       if (this.#pair(p, ticket, now, samples)) return;
-      const bots = this.#bots(p, this.#botUsage(id, now));
+      const bots = this.#bots(p, this.#botUsage(id, now), now);
       if (Object.keys(body).length === 0) {
         // Older lobbies offered only the original unrated Practice.
         this.#reserve(id, null, 'practice', now, { bot: { ...bots[0], k: 0 }, source: 'fallback' });
@@ -317,10 +357,10 @@ export class Arena extends DurableObject {
     let bot;
     if (action === 'challenge' || action === 'practice') {
       const botId = action === 'practice' ? 'practice' : body.id;
-      bot = this.#bots(p, this.#botUsage(id, now)).find(candidate => candidate.id === botId);
+      bot = this.#bots(p, this.#botUsage(id, now), now).find(candidate => candidate.id === botId);
       if (!bot) return refused(400, 'Unknown bot.');
       if (!bot.unlocked) return refused(409, 'This bot is locked.');
-      if (action === 'challenge' && Object.keys(body).length > 1 && !botTermsMatch(body, bot)) {
+      if (action === 'challenge' && !botTermsMatch(body, bot)) {
         return refused(409, 'Bot terms changed. Refresh the challenge.');
       }
     }
@@ -397,16 +437,16 @@ export class Arena extends DurableObject {
         this.#unlocks(this.#player(row.b));
       }
       if (row.bot_id && reason !== 'void') {
+        const previous = this.#unlocks(this.#player(row.a));
         if (row.k > 0) {
           delta = eloDelta(this.#player(row.a).rating, row.elo, winner === null ? 0.5 : Number(winner === 0), row.k);
           this.sql.exec('UPDATE players SET rating=rating+? WHERE id=?', delta, row.a);
-          this.#unlocks(this.#player(row.a));
         }
-        if (reason === 'horn' && winner === 0) {
-          const tier = this.anchors.bots.findIndex(bot => bot.id === row.bot_id);
-          const next = this.anchors.bots[tier + 1];
-          if (tier >= 0 && next) this.#unlock(row.a, next.id);
-        }
+        if (reason === 'horn' && winner === 0 && row.successor) this.#unlock(row.a, row.successor);
+        const earned = [...this.#unlocks(this.#player(row.a))].find(bot =>
+          !previous.has(bot) && !this.anchors.bots.slice(0, 3).some(starter => starter.id === bot));
+        this.sql.exec('UPDATE bot_terms SET settled=1, unlocked=? WHERE match=?',
+          earned ?? null, row.id);
       }
       this.sql.exec('UPDATE matches SET ended=?,reason=?,winner=?,delta=? WHERE id=?',
         Date.now(), reason, winner, delta, row.id);

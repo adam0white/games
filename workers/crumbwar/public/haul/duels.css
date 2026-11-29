@@ -53,3 +53,11 @@
 #queue-game iframe { display: block; width: 100%; height: min(78vh, 720px); border: 1px solid var(--line); border-radius: 8px; background: #293227; }
 
 #choices a { display: grid; place-items: center; text-align: center; text-decoration: none; }
+
+#bot-offer { margin-top: 12px; border-top: 1px solid var(--line); }
+#bot-result { width: 100%; }
+#bot-result p:empty { display: none; }
+#bot-result p { margin: 4px 0; }
+#bot-rematch { min-height: 44px; }
+/* A published alias may be 24 unbroken characters. Keep it within the phone card. */
+.duel-game :is(#result, #tile-rival, #end-detail, #rival-allocation, #match-state) { overflow-wrap: anywhere; }

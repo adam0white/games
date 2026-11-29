@@ -1,5 +1,7 @@
 import { ARENA_API, LEGACY_ARENA_API, POOL } from './arena-config.mjs';
 import { guestCookie, LEGACY_COOKIE_PATH, newGuest, readGuest, UUID } from './arena-identity.mjs';
+import { BOT_ANCHORS } from '../public/haul/bot-anchors.js';
+import { botListing, DAY_MS } from '../public/haul/ratings.js';
 import { HAUL_VERSION } from '../public/haul/play/wire.js';
 
 const reads = new Set(['status', 'board', 'play']);
@@ -46,8 +48,15 @@ export async function arenaFetch(request, env) {
   if ((method === 'POST' || action === 'play') && origin !== url.origin) {
     return fail(403, 'Use the Arena on this site.');
   }
+  const supportsBots = request.headers.get('X-Haul-Bot-Terms') === '1';
   const ladder = env.ARENA.getByName(POOL);
-  if (action === 'board') return json({ board: await ladder.board() });
+  if (action === 'board') {
+    const board = await ladder.board();
+    if (!supportsBots) return json({ board });
+    const now = Date.now(), day = Math.floor(now / DAY_MS);
+    return json({ board, bots: BOT_ANCHORS.bots.map((_, i) => botListing(BOT_ANCHORS, i, { day })),
+      resetInMs: DAY_MS - now % DAY_MS });
+  }
   if (!env.ARENA_SECRET) return fail(503, 'Guest sign-in is unavailable.');
 
   let guest = await readGuest(request.headers.get('Cookie'), env.ARENA_SECRET);
@@ -61,6 +70,7 @@ export async function arenaFetch(request, env) {
     url.search = '?copyGuest=1';
     return new Response(null, { status: 307, headers: { Location: url.href, 'Cache-Control': 'private, no-store' } });
   }
+  if (!guest.id && action === 'status') return json(null);
   if (!guest.id && action !== 'guest') return fail(401, 'Join as a guest first.');
   if ((limited.has(action) || !guest.id) && env.JOIN_LIMIT) {
     // Only the rate limiter sees the address. A guest can clear their cookie.
@@ -87,8 +97,18 @@ export async function arenaFetch(request, env) {
     body = await readBody(request);
     if (!body) return fail(400, 'Expected a small JSON object.');
   }
+  if (!supportsBots && action === 'challenge') return fail(409, 'Reload to review the current bot terms.');
+  // A cached lobby can echo an entire offer. It can still take a human pair,
+  // but it cannot attest to bot terms it doesn't understand.
+  if (!supportsBots && action === 'fallback' && Object.keys(body).length) body.day = null;
   const reply = await ladder.lobby(guest.id, action === 'guest' ? 'status' : action, body);
   if (reply.error) return fail(reply.status, reply.error);
+  // A cached pre-ladder client throws on an unknown duel mode. Require a reload
+  // before it can enter a reservation whose rating terms it cannot display.
+  if (!supportsBots && reply.match?.kind === 'bot') return fail(409, 'Reload to resume the bot match.');
+  if (!supportsBots && reply.recent) {
+    reply.recent = reply.recent.map(row => row.kind === 'bot' ? { ...row, kind: 'practice' } : row);
+  }
   const response = json(reply);
   if (creating) response.headers.append('Set-Cookie', guestCookie(guest, LEGACY_COOKIE_PATH));
   if (creating || (legacy && url.searchParams.get('copyGuest') === '1')) {
