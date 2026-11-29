@@ -38,6 +38,8 @@ const count = a => (Array.isArray(a) ? a.filter(n => Number(n) > 0).length : 0);
 const num = (v, max) => (Number.isFinite(v) ? Math.max(0, Math.min(max, Math.trunc(v))) : 0);
 // Totals come from the catalogue (`of`), which a test keeps equal to each game's own level count.
 const OF = Object.fromEntries(SMALL.filter(game => game.of).map(game => [game.slug, game.of]));
+// How many of levels 1..of (from: 0 for a list counted from 0) pass ok, in an object or array keyed by level number.
+const won = (saved, of, ok = v => Number(v) > 0, from = 1) => { let k = 0; if (saved && typeof saved === 'object') for (let n = from; n < from + of; n++) if (ok(saved[n])) k++; return k; };
 const levels = (slug, n) => { const of = OF[slug]; const score = num(n, of); return { score, of, finished: score >= of }; };
 const P = {
   thankful() { const d = J('thankful:v1')?.days || {}; const n = Object.keys(d).filter(k => Array.isArray(d[k]) && d[k].length).length; const now = d[localDay()]?.length || 0; return { score: n * 3 + Math.min(3, now), today: now >= 3 }; },
@@ -57,6 +59,27 @@ const P = {
   'wild2-face-shift'() { const s = J('wild2-face-shift:save') || {}, b = J('wild2-face-shift:booth') || {}; return { score: num(s.runs, 1e6) + num(b.runs, 1e6), finished: count(s.stars) >= 4 }; },
   // a filed print keeps its pigment under night-rubbing:proof:<n>, so the last print's filing shows too
   'night-rubbing'() { const of = OF['night-rubbing']; let filed = 0; for (let n = 1; n <= of; n++) if (read('night-rubbing:proof:' + n) !== null) filed++; return levels('night-rubbing', Math.max(filed, num(J('night-rubbing:save')?.unlocked, of) - 1)); },
+  // The ten that joined on 2026-11-29, read 2026-11-29 from each game's code. A level counts when it was won, never
+  // when it is only open. Stars are 1..3 per level number unless said otherwise.
+  fixit() { return levels('fixit', won(J('fixit-save')?.levels, OF.fixit)); },
+  ducklings() { return levels('ducklings', won(J('ducklings-save')?.stars, OF.ducklings)); }, // stages 1..40; 0 is no stage
+  alibi() { return levels('alibi', won(J('alibi-save')?.stars, OF.alibi)); },
+  borrowed() { return levels('borrowed', won(J('borrowed-save')?.book?.stars, OF.borrowed)); }, // the case book; 0 stars is unsolved
+  // best stars per level won (there since the first version); opened is not read: a ?level= link can win a later level
+  // and raise it past levels never played
+  grapevine() { return levels('grapevine', won(J('grapevine-save')?.best, OF.grapevine)); },
+  harvest() { return levels('harvest', count(J('harvest-save')?.stars)); }, // fields 1..12 as an array; later fields are endless
+  // The ladder's ranks 0..7 in their own key; a rank counts once a match against it was won. A first-version player
+  // starts above rank 0 (ladder.js topFromOld) and never plays the ranks under it; winning the final (rank 7) finishes.
+  duel() { const of = OF.duel, r = J('duel-ladder')?.ranks || {}, ok = o => Number(o?.won) > 0; return levels('duel', ok(r[of - 1]) ? of : won(r, of, ok, 0)); },
+  // unlocked stops at 20, so the last evening shows only in the stars key: { <n>: bit mask }, written on a win (0 is a win
+  // with no star)
+  flock() { const of = OF.flock, st = J('night-flock-2:stars') || {}, ok = v => Number.isInteger(v); return levels('flock', ok(st[of]) ? of : Math.max(won(st, of, ok), num(J('night-flock-2:save')?.unlocked, of) - 1)); },
+  // night-vine:save is the first version's ten beds; night-vine:garden the fifteen. A bed is through at 2 stars (one star
+  // reaches the window but does not open the next bed); unlocked stops at 15.
+  vine() { const of = OF.vine, g = J('night-vine:garden') || {}, ok = v => Number(v) >= 2; return levels('vine', ok(g.stars?.[of]) ? of : Math.max(won(g.stars, of, ok), num(g.unlocked, of) - 1, num(J('night-vine:save')?.unlocked, 10) - 1)); },
+  // sling-gardens { g: stars per garden from 0, at }; sling-save's stars are the first version's fifteen lessons, not these
+  sling() { return levels('sling', won(J('sling-gardens')?.g, OF.sling, undefined, 0)); },
 };
 export function progress(slug) { try { return { score: 0, of: null, ...P[slug]?.() }; } catch { return { score: 0, of: null }; } }
 export const results = () => { const r = readJson('hub:results', {}); return r && typeof r === 'object' ? r : {}; };

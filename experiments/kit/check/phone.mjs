@@ -15,7 +15,8 @@ import { gunzipSync } from 'node:zlib';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { experimentPath } from '../../../src/worker.mjs';
 import { experimentRoots } from '../../../scripts/experiments.mjs';
-import { pages, pageRuns } from './pages.mjs';
+import { pages, pageRuns, smallPath } from './pages.mjs';
+import { SMALL } from '../../small/catalog.js';
 import { labPages } from './lab-pages.mjs';
 import { NOTICE } from '../lab.js';
 import { pinClock } from './clock.mjs';
@@ -1732,22 +1733,22 @@ GAMES['small tried'] = async page => {
   assert.equal(st.order[0], st.pick, 'the deck starts on the pick');
   assert.deepEqual(st.tried.sort(), ['night-bells', 'night-saltplate', 'wild-pour'], 'played and opened games count as tried');
   assert.deepEqual(st.order.slice(-3).sort(), ['night-bells', 'night-saltplate', 'wild-pour'], 'tried games come last');
-  assert.equal(await page.textContent('#triedText'), 'You have tried 3 of 12');
+  assert.equal(await page.textContent('#triedText'), `You have tried 3 of ${SMALL.length}`);
   assert.equal(await page.locator('.tile.lit').count(), 3);
   // A tile brings its card to the middle; that card's game, new until now, is opened and the player comes back.
   await page.click('.tile[data-i="1"]'); await until(page, () => window.smallState().at === 1, 'a tile brings its card');
   await page.waitForTimeout(600);
   const slug = st.order[1];
-  await page.click(`.card.${slug} a.play`); await page.waitForURL(url => url.pathname === `/small/${slug}/`); await page.waitForLoadState("networkidle"); // WebKit counts module requests cut off by an early goBack as failed requests
+  await page.click(`.card.${slug} a.play`); await page.waitForURL(url => url.pathname === smallPath(slug)); await page.waitForLoadState("networkidle"); // WebKit counts module requests cut off by an early goBack as failed requests
   await page.goBack(); await until(page, () => window.smallState, 'back on the home');
   await until(page, s => document.querySelector(`.tile[data-slug="${s}"]`)?.classList.contains('lit'), 'its tile lights', 4000, slug);
-  assert.equal(await page.textContent('#toast'), 'New one tried · 4 of 12');
+  assert.equal(await page.textContent('#toast'), `New one tried · 4 of ${SMALL.length}`);
   assert.deepEqual((await page.evaluate(() => window.smallState())).order, st.order, 'the deck keeps its order through the visit');
   await page.click('#sound'); assert.equal(await page.evaluate(() => localStorage.getItem('hub:small:sound')), '0');
   await page.reload(); await until(page, () => window.smallState, 'home script again');
   assert.equal((await page.evaluate(() => window.smallState())).sound, false, 'sound off is remembered');
   await page.click('#lang'); await until(page, () => document.documentElement.lang === 'tr', 'Turkish');
-  assert.equal(await page.textContent('#triedText'), '12 oyunun 4 tanesini denedin');
+  assert.equal(await page.textContent('#triedText'), `${SMALL.length} oyunun 4 tanesini denedin`);
 };
 const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' reads it: its check must then fail
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate');
