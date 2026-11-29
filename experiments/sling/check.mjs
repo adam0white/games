@@ -1,6 +1,8 @@
-// Phone acceptance: PLAYWRIGHT=<directory containing playwright> node experiments/sling/check.mjs [webkit|chromium]
-// Uses real pointer gestures and the rules solver, never changes the page's simulation.
-// Serves experiments/ and stubs the notes, recording and daily-board endpoints.
+// Browser acceptance: PLAYWRIGHT=<directory containing playwright> SHOTS=<folder> node experiments/sling/check.mjs [webkit|chromium]
+// Plays the page with real pointer gestures: the first three gardens from the stored par routes (timed from the
+// tap on Play), a lost garden, the acorn and the thistle, today's garden with a stubbed board, the settings, Turkish,
+// a save from before the rebuild, the way back to the small games, pause, leaving the page and turning the phone.
+// Serves experiments/ on its own free port and stubs the notes, recording and daily-board endpoints.
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -9,10 +11,11 @@ import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
-import { level, daily, solve, guide } from './sim.js';
+import { LEVELS, level, daily, solve } from './sim.js';
+import { ROUTES } from './routes.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SHOTS = process.env.SHOTS || '/private/tmp/night-sling/screenshots';
+const SHOTS = process.env.SHOTS || '/private/tmp/sling-check/screenshots';
 await mkdir(SHOTS, { recursive: true });
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 const server = createServer(async (req, res) => {
@@ -34,7 +37,8 @@ const playwright = process.env.PLAYWRIGHT
   : require.resolve('playwright', { paths: [join(root, 'sling'), join(homedir(), 'code/human-framework/node_modules')] });
 const { webkit, chromium, devices } = require(playwright);
 const PHONES = { webkit: [webkit, devices['iPhone 13']], chromium: [chromium, devices['Pixel 7']] };
-const DATE = '2026-11-23';
+// A date whose garden has no wind and no bird: its route then plays the same whenever the finger lets go.
+const DATE = (() => { for (let d = new Date('2026-11-23T00:00:00Z'), n = 0; n < 60; n++, d = new Date(d.getTime() + 86400000)) { const key = d.toISOString().slice(0, 10), l = daily(key); if (!l.wind && !l.birds.length) return key; } throw new Error('no still daily in sixty days'); })();
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 const state = page => page.evaluate(() => window.slingState());
 const shot = (page, phone, name) => page.screenshot({ path: join(SHOTS, `${phone}-${name}.png`) });
@@ -73,249 +77,345 @@ async function open(browser, device) {
   return { context, page, errors, requests, labSent, setFault(value) { fault = value; } };
 }
 
-// Select a flower, then pull from clear space. The move and release are browser mouse events,
-// which produce trusted PointerEvents even in the phone contexts.
-async function readyGuide(page) {
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const st = await state(page), move = guide(st.state);
-    assert.ok(move, 'current garden has a route');
-    if (!move.wait) return move;
-    await until(page, tick => window.slingState().state.tick >= tick, 'a usable gust arrives', 7000, st.state.tick + move.wait);
-  }
-  throw new Error('no launchable wind phase after eight waits');
-}
-async function pull(page, move, preview = null, retry = 0) {
-  const st = await state(page), flower = st.state.flowers[move.from];
-  assert.ok(flower, `flower ${move.from} exists`);
-  const point = p => ({ x: st.map.x + p.x * st.map.scale, y: st.map.y + p.y * st.map.scale });
-  const f = point(flower);
-  await page.mouse.click(f.x, f.y);
-  const start = point({ x: 180, y: 460 });
-  const end = { x: start.x + move.dx * st.map.scale, y: start.y + move.dy * st.map.scale };
-  const viewport = page.viewportSize();
-  assert.ok(end.x > 0 && end.x < viewport.width && end.y > 0 && end.y < viewport.height, 'pull release stays on screen');
-  await page.mouse.move(start.x, start.y); await page.mouse.down();
-  await page.mouse.move(end.x, end.y, { steps: 8 });
-  if (preview) await preview();
-  // Account for the wind at the actual release time. Rules run in Node against
-  // a read-only snapshot; the page still receives only real pointer input.
-  if (st.state.level.wind) {
-    const adjusted = await readyGuide(page);
-    if (adjusted.from !== move.from) {
-      assert.ok(retry < 5, 'wind guidance settles on a launch flower');
-      await page.evaluate(() => document.querySelector('#c').dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, pointerType: 'mouse', bubbles: true })));
-      await page.mouse.up();
-      return pull(page, adjusted, null, retry + 1);
-    }
-    await page.mouse.move(start.x + adjusted.dx * st.map.scale, start.y + adjusted.dy * st.map.scale);
-  }
-  await page.mouse.up();
-}
-async function finish(page, definition, phone, name) {
-  const solution = solve(definition);
-  assert.ok(solution?.shots?.length, 'rules solver supplies a route');
-  let i = 0;
-  for (let attempt = 0; attempt < solution.par + 6; attempt++) {
-    const before = await state(page);
-    if (before.screen === 'done' || before.state.status === 'won') break;
-    assert.ok(!before.state.seed, 'previous seed settled before the next pull');
-    const liveMove = await readyGuide(page);
-    await pull(page, liveMove, i === 0 && name ? () => shot(page, phone, `${name}-aim`) : null);
-    await until(page, () => { const s = window.slingState(); return s.screen === 'done' || !s.state.seed; }, 'launched seed settles', 16000);
-    const after = await state(page);
-    assert.equal(after.state.seeds, before.state.seeds + 1, 'one real pull spends one seed');
-    assert.ok(after.state.flowers.length >= before.state.flowers.length, 'grown flowers persist after every flight');
-    i++;
-  }
-  await until(page, () => window.slingState().screen === 'done', 'solved garden reaches its end card', 3000);
+// One throw: press on the flower (that selects it), pull by the route's vector, let go. The moves are browser mouse
+// events, which arrive as trusted PointerEvents in the phone contexts too.
+async function sling(page, shot, { hold = null, kind = true } = {}) {
+  await until(page, () => { const s = window.slingState(); return s.screen !== 'play' || (s.state.phase === 'aim' && !s.state.seed); }, 'the garden is ready for a throw', 16000);
   const st = await state(page);
-  assert.ok(await page.isVisible('#done'), 'end card visible');
-  assert.ok(st.score > 0, 'a completed garden earns a score');
-  const targets = st.state.level.platforms.map((p, index) => p.target ? index : null).filter(index => index !== null);
-  assert.ok(targets.every(index => st.state.flowers.some(f => f.platform === index)), 'real pointer throws grew every required flower');
-  console.log(`result ${phone} ${name || 'daily-replay'}: ${st.state.seeds} seeds, par ${st.par}, ${Math.floor(st.seconds)} seconds`);
-  const layout = await page.evaluate(() => {
-    const card = document.querySelector('#done > .card'), rect = selector => { const r = document.querySelector(selector).getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; };
-    return { scrollTop: card.scrollTop, screenScrollTop: document.querySelector('#done').scrollTop, height: innerHeight, date: rect('#doneKicker'), title: rect('#done h2'), stars: rect('#stars'), starsText: document.querySelector('#stars').textContent, again: rect('#again'), menu: rect('#doneMenu') };
-  });
-  const expectedStars = Math.max(0, 3 - Math.max(0, st.state.seeds - st.par));
-  assert.equal(layout.starsText, '★'.repeat(expectedStars) + '☆'.repeat(3 - expectedStars), 'end card displays earned stars');
-  for (const id of ['date', 'title', 'stars', 'again', 'menu']) assert.ok(layout[id].top >= 0 && layout[id].bottom <= layout.height, `${id} is visible at the win celebration: ${JSON.stringify(layout)}`);
-  if (name) { console.log(`layout ${phone} ${name}: ${JSON.stringify(layout)}`); await shot(page, phone, `${name}-end`); }
+  if (st.screen !== 'play') return st;
+  if (kind && (shot.kind || 'd') !== st.state.kind) await page.click(`#pouch button[data-kind="${shot.kind}"]`);
+  const f = st.state.flowers[shot.from];
+  assert.ok(f, `flower ${shot.from} exists`);
+  const x = st.map.x + f.x * st.map.scale, y = st.map.y + (f.y - 19) * st.map.scale;
+  await page.mouse.move(x, y); await page.mouse.down();
+  await page.mouse.move(x + shot.dx * st.map.scale, y + shot.dy * st.map.scale, { steps: 5 });
+  if (hold) await hold();
+  await page.mouse.up();
   return st;
 }
-async function menu(page) {
-  await page.goto(`${base}/sling/?level=1&date=${DATE}&labRunSource=agent`);
+async function settle(page) { await until(page, () => { const s = window.slingState(); return s.screen === 'done' || (s.state.phase === 'aim' && !s.state.seed); }, 'the throw settles', 16000); }
+async function playRoute(page, shots) {
+  for (const shot of shots) {
+    const before = await sling(page, shot);
+    if (before.screen !== 'play') break;
+    await settle(page);
+    const after = await state(page);
+    assert.equal(after.state.seeds, before.state.seeds + 1, 'one pull spends one seed');
+  }
+  await until(page, () => window.slingState().screen === 'done', 'the garden reaches its end card', 5000);
+  return state(page);
+}
+const fits = (page, selector) => page.evaluate(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return r.width > 0 && r.top >= -0.5 && r.left >= -0.5 && r.bottom <= innerHeight + 0.5 && r.right <= innerWidth + 0.5; }, selector);
+async function menu(page, extra = '') {
+  await page.goto(`${base}/sling/?date=${DATE}&labRunSource=agent&hint=0${extra}`);
   await until(page, () => window.slingState?.().screen === 'menu', 'menu');
 }
+const still = i => { const l = level(i); return !l.wind && !l.birds.length; };
+
 async function run(test, phone) {
   const { page, requests, errors, labSent } = test;
   await menu(page);
-  assert.match(await page.textContent('#menu'), /The game lab records play/, 'recording notice precedes play');
-  assert.equal(requests.length, 0, 'menu sends no board request');
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'menu has no horizontal scroll');
-  await shot(page, phone, '1-menu');
+  assert.match(await page.textContent('#menu'), /The game lab records play/, 'the recording notice comes before play');
+  assert.equal(await page.locator('.kit-home').count(), 0, 'no link to the small games when the page was opened directly');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'menu has no sideways scroll');
+  await shot(page, phone, '01-menu');
+
+  // The first garden, timed from the tap on Play to the end card. Pass line: 15 seconds.
+  const t0 = Date.now();
   await page.click('#play');
   let st = await state(page);
-  assert.equal(st.screen, 'play'); assert.equal(st.daily, false); assert.equal(st.levelIndex, 0);
-  await shot(page, phone, '2-level-mid');
+  assert.equal(st.screen, 'play'); assert.equal(st.levelIndex, 0); assert.equal(st.state.seeds, 0);
+  assert.equal(await page.textContent('#footer'), 'Pull back from the flower. Let go.', 'the first garden says the one thing to do');
+  await sling(page, ROUTES[0][0], { hold: async () => { assert.equal(await page.textContent('#footer'), 'Release to sling'); await shot(page, phone, '02-first-aim'); } });
+  await settle(page);
+  st = await state(page);
+  assert.equal(st.state.flowers.length, 2, 'the first throw grows a flower');
+  assert.ok(st.fx.includes('sling') && st.fx.includes('bloom'), 'the throw and the bloom are answered with feedback');
+  await shot(page, phone, '03-first-bloom');
+  st = await playRoute(page, ROUTES[0].slice(1));
+  const firstMs = Date.now() - t0;
+  assert.ok(firstMs <= 15000, `the first garden is won ${firstMs} ms after the tap on Play (15 s at most)`);
+  assert.equal(st.state.status, 'won'); assert.equal(st.gardens.g[0], 3, 'par earns three stars'); assert.equal(st.gardens.at, 1);
+  await sleep(900);
+  for (const sel of ['#doneTitle', '#stars', '#next', '#again', '#doneMenu']) assert.ok(await fits(page, sel), `${sel} is on screen on the end card`);
+  assert.equal(await page.locator('#stars i.in:not(.off)').count(), 3, 'three stars pop on the end card');
+  await shot(page, phone, '04-first-won');
+  assert.equal(requests.length, 0, 'a garden never touches the daily board');
 
-  // A held pull is cancelled by pausing. Releasing it cannot launch a seed on resume.
-  const first = solve(level(0)).shots[0];
-  const f = st.state.flowers[first.from], scale = st.map.scale;
-  await page.mouse.click(st.map.x + f.x * scale, st.map.y + f.y * scale);
-  const start = { x: st.map.x + 180 * scale, y: st.map.y + 300 * scale };
-  await page.mouse.move(start.x, start.y); await page.mouse.down();
-  await page.mouse.move(start.x + first.dx * scale, start.y + first.dy * scale, { steps: 4 });
+  // Something new by garden 3: the pod. One seed on it blooms several patches.
+  await page.click('#next');
+  st = await playRoute(page, ROUTES[1]);
+  assert.equal(st.levelIndex, 1); assert.equal(st.state.status, 'won');
+  await page.click('#next');
+  st = await state(page);
+  assert.equal(st.levelIndex, 2);
+  assert.ok(st.state.level.platforms.some(p => p.pod), 'the third garden has a pod');
+  await shot(page, phone, '05-pod');
+  st = await playRoute(page, ROUTES[2]);
+  assert.ok(st.state.best >= 3 && st.fx.includes('burst'), `one seed on the pod bloomed ${st.state.best} patches and was answered`);
+  const minute = Date.now() - t0;
+  console.log(`result ${phone}: garden 1 in ${(firstMs / 1000).toFixed(1)} s, gardens 1 to 3 in ${(minute / 1000).toFixed(1)} s`);
+  assert.ok(minute <= 60000, 'three gardens inside the first minute');
+
+  // A held pull is cancelled by pausing; letting go afterwards slings nothing. Leaving the page pauses too.
+  await page.click('#next');
+  st = await state(page);
+  const f = st.state.flowers[0], sx = st.map.x + f.x * st.map.scale, sy = st.map.y + (f.y - 19) * st.map.scale;
+  await page.mouse.move(sx, sy); await page.mouse.down(); await page.mouse.move(sx - 40, sy + 70, { steps: 4 });
   await page.keyboard.press('p'); await page.mouse.up();
   st = await state(page);
-  assert.ok(['pause', 'paused'].includes(st.screen), 'P pauses a held pull');
-  const frozen = JSON.stringify(st.state), seconds = st.seconds;
-  await sleep(250);
-  assert.equal(JSON.stringify((await state(page)).state), frozen, 'pause freezes the simulation');
-  assert.equal((await state(page)).seconds, seconds, 'pause freezes the score clock');
-  await shot(page, phone, '3-paused');
+  assert.equal(st.screen, 'paused', 'P pauses a held pull');
+  const frozen = JSON.stringify(st.state);
+  await sleep(300);
+  st = await state(page);
+  assert.equal(JSON.stringify(st.state), frozen, 'pause freezes the garden'); assert.equal(st.state.seeds, 0, 'the paused pull slung nothing');
+  for (const sel of ['#resume', '#retry', '#quit', '#sound', '#options2']) assert.ok(await fits(page, sel), `${sel} is on screen on the pause card`);
+  await shot(page, phone, '06-paused');
   await page.click('#resume');
-  assert.ok(!(await state(page)).state.seed, 'release of a paused pull did not launch');
-  await page.click('#pause'); await page.click('#retry');
-  assert.equal((await state(page)).screen, 'play', 'Retry restarts the level');
-  await pull(page, first, () => page.evaluate(() => document.querySelector('#c').dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, pointerType: 'mouse', bubbles: true, cancelable: true }))));
-  assert.equal((await state(page)).state.seeds, 0, 'pointer cancellation never spends a seed');
-  assert.ok(!(await state(page)).state.seed, 'pointer cancellation never launches');
-  await finish(page, level(0), phone, '4-level');
-  assert.equal(requests.length, 0, 'ordinary levels never fetch or post the daily board');
-  await page.click('#again');
-  assert.equal((await state(page)).levelIndex, 0, 'Replay repeats the same level');
-  await page.click('#pause'); await page.click('#quit');
-  assert.equal((await state(page)).screen, 'menu', 'Quit returns to the menu');
+  assert.equal((await state(page)).state.seeds, 0);
+  await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+  assert.equal((await state(page)).screen, 'paused', 'leaving the page pauses');
+  await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.click('#resume');
 
+  // A garden can be lost: seeds thrown away empty the pouch. The end card says so and offers the same garden again.
+  st = await state(page);
+  const pouch = Object.values(st.state.left).reduce((a, b) => a + b, 0);
+  for (let n = 0; n < pouch; n++) { await sling(page, { from: 0, dx: 95, dy: -20 }, { kind: false }); await settle(page); }
+  await until(page, () => window.slingState().screen === 'done', 'the lost garden reaches its end card', 5000);
+  st = await state(page);
+  assert.equal(st.state.status, 'lost'); assert.equal(st.state.reason, 'empty'); assert.equal(st.gardens.g[3], 0); assert.equal(st.gardens.at, 3, 'a lost garden opens nothing');
+  assert.equal(await page.textContent('#next'), 'Try again'); assert.ok(await page.isHidden('#stars'));
+  await shot(page, phone, '07-lost');
+  await page.click('#next');
+  st = await state(page);
+  assert.equal(st.levelIndex, 3); assert.equal(st.state.seeds, 0, 'Try again starts the same garden with a full pouch');
+  await page.click('#pause'); await page.click('#quit');
+  assert.equal((await state(page)).screen, 'menu');
+  assert.equal(await page.textContent('#play'), 'Play garden 4', 'the menu offers the furthest garden');
+
+  // Today's garden and its board.
   await page.click('#daily');
   st = await state(page); assert.equal(st.daily, true); assert.equal(st.date, DATE);
-  assert.equal(requests.length, 0, 'starting a daily run sends no board request');
-  assert.equal(await page.evaluate(() => localStorage.getItem('sling-board-id')), null, 'no board identity before Share');
-  await shot(page, phone, '5-daily-mid');
-  st = await finish(page, daily(DATE), phone, '6-daily');
+  assert.equal(requests.length, 0, 'starting today\'s garden sends no board request');
+  await shot(page, phone, '08-daily');
+  st = await playRoute(page, solve(daily(DATE)).shots);
+  assert.equal(st.state.status, 'won'); assert.ok(st.score > 0 && st.save.days[DATE]?.score === st.score, 'the daily result is stored');
   await until(page, () => document.querySelector('#rows').textContent.includes('Moss'), 'daily board rows');
-  assert.equal(requests.filter(r => r.method === 'GET').length, 1, 'one board read after daily completion');
-  assert.equal(requests.filter(r => r.method === 'POST').length, 0, 'completion never automatically shares');
-  assert.equal(await page.evaluate(() => localStorage.getItem('sling-board-id')), null, 'daily win creates no board identity');
-  assert.equal(await page.getAttribute('#name', 'maxlength'), '16', 'board names have a sixteen-character limit');
-  assert.ok(st.save.days[DATE]?.score > 0, 'daily result stored locally');
+  assert.equal(requests.filter(r => r.method === 'GET').length, 1, 'one board read after the daily win');
+  assert.equal(requests.filter(r => r.method === 'POST').length, 0, 'nothing is shared without the Share button');
+  assert.equal(await page.evaluate(() => localStorage.getItem('sling-board-id')), null, 'no board identity before Share');
   await page.fill('#name', '🌱🌱'); await page.click('#share');
-  await until(page, () => /name|letter|number/i.test(document.querySelector('#boardStatus').textContent), 'emoji-only name gets a validation message');
-  assert.equal(requests.filter(r => r.method === 'POST').length, 0, 'an empty normalized name sends no POST');
-  assert.equal(await page.evaluate(() => localStorage.getItem('sling-board-id')), null, 'an invalid name creates no board identity');
+  await until(page, () => /name|letter|number/i.test(document.querySelector('#boardStatus').textContent), 'a name of only emoji gets a message');
+  assert.equal(requests.filter(r => r.method === 'POST').length, 0);
   await page.fill('#name', '  Ｆｅｒｎ 🌱  '); await page.click('#share');
-  await until(page, () => document.querySelector('#rows').textContent.includes('Fern'), 'explicitly shared row');
+  await until(page, () => document.querySelector('#rows').textContent.includes('Fern'), 'the shared row');
   const posts = requests.filter(r => r.method === 'POST');
-  assert.equal(posts.length, 1, 'one explicit Share makes one POST');
-  assert.deepEqual(Object.keys(posts[0].body).sort(), ['id', 'n', 's'], 'the board sends only identity, chosen name and score');
-  assert.equal(await page.inputValue('#name'), 'Fern', 'the input shows the canonical shared name');
-  assert.equal(posts[0].body.n, 'Fern'); assert.equal(posts[0].body.s, st.score);
-  assert.match(posts[0].body.id, /^[0-9a-f-]{36}$/i, 'board identity is a UUID');
-  assert.equal(await page.evaluate(() => localStorage.getItem('sling-board-id')), posts[0].body.id);
+  assert.equal(posts.length, 1); assert.deepEqual(Object.keys(posts[0].body).sort(), ['id', 'n', 's'], 'the board gets only identity, name and score');
+  assert.equal(posts[0].body.n, 'Fern'); assert.equal(posts[0].body.s, st.score); assert.match(posts[0].body.id, /^[0-9a-f-]{36}$/i);
   assert.equal(await page.evaluate(() => localStorage.getItem('sling-name')), 'Fern');
-  await shot(page, phone, '7-daily-shared');
-  await page.click('#doneMenu'); await page.reload();
-  await until(page, () => window.slingState?.().screen === 'menu', 'menu after reload');
-  assert.ok((await state(page)).save.days[DATE]?.score > 0, 'daily history survives reload');
-  assert.deepEqual(errors, [], 'normal endpoint produces no page, console or network errors');
-
-  // Both failure modes remain usable. These requests intentionally fail, so their browser network
-  // diagnostics are expected; page exceptions and unrelated failures remain errors.
+  await shot(page, phone, '09-daily-shared');
   for (const fault of ['404', 'offline']) {
     test.setFault(fault);
-    await page.click('#daily'); await finish(page, daily(DATE), phone, null);
-    await until(page, () => /offline|unavailable|couldn.t|could not|cannot|not available|try again/i.test(document.querySelector('#boardStatus').textContent), `${fault} board has a readable unavailable state`);
-    const count = requests.filter(r => r.method === 'POST').length;
-    await page.click('#share');
-    await until(page, () => /offline|unavailable|couldn.t|could not|cannot|not available|try again/i.test(document.querySelector('#boardStatus').textContent), `${fault} share failure is readable`);
-    assert.equal(requests.filter(r => r.method === 'POST').length, count + 1, 'one failed share is not retried automatically');
-    await sleep(250);
-    assert.equal(requests.filter(r => r.method === 'POST').length, count + 1, 'failed share stays without automatic retry');
-    await shot(page, phone, `8-board-${fault}`); await page.click('#doneMenu');
+    await page.click('#again'); await playRoute(page, solve(daily(DATE)).shots);
+    await until(page, () => /offline|unavailable|try again/i.test(document.querySelector('#boardStatus').textContent), `${fault}: the board says it is unavailable`);
   }
+  test.setFault('');
+  await page.click('#doneMenu');
+  assert.deepEqual(errors, [], 'no page, console or network errors so far');
+
+  // Settings. Each one changes what happens and is stored and recorded.
+  await page.click('#options');
+  for (const sel of ['#settings', '#looks', '#langs']) assert.ok(await page.isVisible(sel));
+  await shot(page, phone, '10-options');
+  await page.click('#settings button:has-text("Roomy")'); await page.click('#settings button:has-text("Quick")'); await page.click('#settings button:has-text("Short")');
+  await page.click('[data-look=dusk]');
+  await page.click('#optsBack'); await page.click('#gardens');
+  await shot(page, phone, '11-gardens');
+  assert.equal(await page.locator('#levelPicker button').count(), LEVELS);
+  assert.equal(await page.locator('#levelPicker button:not([disabled])').count(), 4, 'gardens open one at a time');
+  await page.click('#levelPicker button:nth-child(1)');
+  st = await state(page);
+  assert.deepEqual(st.settings, { guide: 'short', pace: 'quick', pouch: 'roomy' });
+  assert.equal(st.state.left.d, level(0).pouch.d + 2, 'a roomy pouch holds two more dandelions');
+  assert.equal(st.save.look, 'dusk');
+  await shot(page, phone, '12-dusk-roomy');
+  const q0 = Date.now(); st = await playRoute(page, ROUTES[0]); const quickMs = Date.now() - q0;
+  assert.equal(st.state.status, 'won'); assert.equal(st.gardens.g[0], 3);
+  console.log(`result ${phone}: garden 1 at quick pace in ${(quickMs / 1000).toFixed(1)} s`);
+  await page.click('#doneMenu');
   await sleep(300);
-  assert.ok(labSent.some(r => r.game === 'sling' && r.kind === 'run'), 'recording endpoint received a run');
-  assert.deepEqual(errors, [], 'no page exception or unrelated failure during board outages');
+  const starts = labSent.filter(r => r.game === 'sling' && r.kind === 'run').map(r => r.start || {});
+  assert.ok(starts.some(s => s.pouch === 'roomy' && s.pace === 'quick' && s.guide === 'short' && s.look === 'dusk'), `the run record carries the settings in force: ${JSON.stringify(starts.at(-1))}`);
+
+  // Turkish: every screen's text changes, and it stays after a reload.
+  await page.click('#options'); await page.click('[data-lang=tr]'); await page.click('#optsBack');
+  assert.equal(await page.textContent('#daily'), 'Günün bahçesi');
+  await shot(page, phone, '13-menu-tr');
+  await page.reload(); await until(page, () => window.slingState?.().screen === 'menu', 'menu after reload');
+  st = await state(page);
+  assert.equal(st.lang, 'tr'); assert.deepEqual(st.settings, { guide: 'short', pace: 'quick', pouch: 'roomy' }, 'settings stay after a reload');
+  assert.equal(st.gardens.g[0], 3); assert.equal(st.gardens.at, 3); assert.ok(st.save.days[DATE], 'progress and the daily stay after a reload');
+  await page.click('#gardens'); await page.click('#levelPicker button:nth-child(3)');
+  await shot(page, phone, '14-play-tr');
+  assert.match(await page.textContent('#footer'), /tomurcu/i, 'the idea line is Turkish');
+  st = await playRoute(page, ROUTES[2]);
+  await sleep(900); await shot(page, phone, '15-won-tr');
+  for (const sel of ['#doneTitle', '#next', '#again', '#doneMenu']) assert.ok(await fits(page, sel), `${sel} is on screen on the Turkish end card`);
+  await page.click('#doneMenu'); await page.click('#options'); await page.click('[data-lang=en]');
+  await page.click('#settings button:has-text("Tight")'); await page.click('#settings button:has-text("Steady")'); await page.click('#settings button:has-text("Auto")'); await page.click('[data-look=dawn]');
+  await page.click('#optsBack');
+  assert.deepEqual(errors, [], 'no page, console or network errors');
 }
-async function extraSmoke(browser) {
+
+// The acorn and the thistle, with the pointer: the chip changes the seed, an acorn breaks the fence, and the
+// thistle takes the patch it announced when the player throws a seed away.
+async function kinds(test, phone) {
+  const { page, errors } = test;
+  await menu(page, '&level=9');
+  await page.click('#play');
+  let st = await state(page);
+  assert.equal(st.state.level.key, 'acorn'); assert.equal(st.state.kind, 'd');
+  assert.ok(await fits(page, '#pouch button[data-kind=a]'), 'the acorn chip is on screen');
+  await page.click('#pouch button[data-kind=a]');
+  assert.equal((await state(page)).state.kind, 'a', 'a tap on the chip loads the acorn');
+  await page.click('#pouch button[data-kind=d]');
+  st = await playRoute(page, ROUTES[8]);
+  assert.equal(st.state.status, 'won'); assert.ok(st.state.broken.length === 1 && st.fx.includes('break'), 'the acorn broke the fence and it was answered');
+  await shot(page, phone, '16-acorn-won');
+
+  await menu(page, '&level=14');
+  await page.click('#play');
+  st = await state(page);
+  assert.equal(st.state.level.key, 'thistle'); assert.ok(st.state.weedAim, 'the thistle announces a patch');
+  const aimed = st.state.weedAim.to;
+  await shot(page, phone, '17-thistle');
+  await sling(page, { from: 0, dx: 95, dy: -20 }, { kind: false }); await settle(page);
+  st = await state(page);
+  assert.ok(st.state.weeds.includes(aimed) && st.fx.includes('taken'), 'a wasted throw lets the thistle take the patch it announced');
+  await shot(page, phone, '18-thistle-took');
+  await page.click('#restart');
+  st = await playRoute(page, ROUTES[13]);
+  assert.equal(st.state.status, 'won', 'the par route beats the thistle');
+  await page.click('#doneMenu');
+  assert.deepEqual(errors, [], 'no errors in the acorn and thistle gardens');
+  console.log(`ok   sling acorn and thistle on ${phone}`);
+}
+
+// A save from before the rebuild, the plain legacy save, and the way back to the small games.
+async function returning(test, phone) {
+  const { page, errors } = test;
+  const before = { v: 1, stars: [3, 3, 2, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], best: 997981, days: { '2026-11-20': { seeds: 2, seconds: 19, score: 997981 } }, sound: false, look: 'dusk', level: 5, runs: 12 };
+  await menu(page);
+  await page.evaluate(v => { localStorage.clear(); localStorage.setItem('hf-lab-send-localhost', '1'); localStorage.setItem('sling-save', JSON.stringify(v)); }, before);
+  await page.reload(); await until(page, () => window.slingState?.().screen === 'menu', 'menu with an old save');
+  let st = await state(page);
+  for (const k of Object.keys(before)) assert.deepEqual(st.save[k], before[k], `the old save's ${k} is kept as it was`);
+  assert.deepEqual(st.gardens.g, Array(LEVELS).fill(0)); assert.equal(st.gardens.at, 0);
+  assert.equal(await page.evaluate(() => document.body.dataset.look), 'dusk');
+  await page.click('#gardens');
+  assert.equal(await page.locator('#levelPicker button:not([disabled])').count(), 6, 'a player who had reached lesson 6 finds six gardens open');
+  await shot(page, phone, '19-old-save-gardens');
+  await page.click('#levelPicker button:nth-child(1)');
+  st = await playRoute(page, ROUTES[0]);
+  for (const k of ['stars', 'level', 'best', 'days', 'look', 'sound']) assert.deepEqual(st.save[k], before[k], `a win leaves the old ${k} alone`);
+  assert.equal(st.gardens.g[0], 3); assert.equal(st.gardens.at, 1); assert.equal(st.save.runs, 13);
+  assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('sling-save'))), { ...before, runs: 13 }, 'the old save is stored with the fields it always had and nothing more');
+  assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('sling-gardens'))), st.gardens, 'the gardens are stored under their own key');
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('sling-save', '{"v":1,"runs":4}'); });
+  await page.reload(); await until(page, () => window.slingState?.().screen === 'menu', 'menu with the plain legacy save');
+  st = await state(page); assert.equal(st.save.runs, 4); assert.equal(st.gardens.at, 0);
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('sling-save', 'not json'); });
+  await page.reload(); await until(page, () => window.slingState?.().screen === 'menu', 'menu with a broken save');
+
+  await menu(page, '&from=small');
+  assert.equal(await page.locator('#menu .card > .kit-home').count(), 1, 'opened from the small games, the menu has the way back');
+  assert.match(await page.textContent('#menu .kit-home'), /Small games/); assert.ok(await fits(page, '#menu .kit-home'), 'the way back is on screen');
+  await shot(page, phone, '20-from-small');
+  await page.click('#play'); await playRoute(page, ROUTES[0]);
+  assert.equal(await page.locator('#done .card > .kit-home').count(), 1, 'the end card has the way back too');
+  await sleep(900); assert.ok(await fits(page, '#done .kit-home') || await page.evaluate(() => { const c = document.querySelector('#done .card'); return c.scrollHeight > c.clientHeight; }), 'the way back can be reached on the end card');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('hub:results')).sling.wins), 1, 'the win is reported to the small games');
+  await shot(page, phone, '21-from-small-won');
+  await page.evaluate(() => sessionStorage.clear());
+  assert.deepEqual(errors, [], 'no errors with old saves or the way back');
+  console.log(`ok   sling old saves and the way back on ${phone}`);
+}
+
+// Other sizes: the small phone, the tablet, the desktop (with the keyboard), and a phone turned on its side mid-garden.
+async function sizes(browser) {
   for (const [name, device] of [
-    ['small', { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }],
-    ['desktop', { viewport: { width: 1280, height: 800 } }],
+    ['320x568', { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }],
+    ['768x1024', { viewport: { width: 768, height: 1024 }, hasTouch: true }],
+    ['1280x720', { viewport: { width: 1280, height: 720 } }],
   ]) {
-    const test = await open(browser, device), { page } = test;
+    const test = await open(browser, device), { page } = test, { width, height } = device.viewport;
     try {
-      await menu(page);
-      const play = await page.locator('#play').boundingBox();
-      assert.ok(play.y >= 0 && play.y + play.height <= device.viewport.height, `${name}: Play is visible`);
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: no horizontal scroll`);
-      await shot(page, name, '1-menu'); await page.click('#play');
-      const st = await state(page);
-      assert.ok(st.map.x >= 0 && st.map.x + 360 * st.map.scale <= device.viewport.width, `${name}: garden fits across`);
-      await shot(page, name, '2-mid');
-      if (name === 'desktop') {
-        // Start with the documented keyboard aim, change it by the documented 3-unit keys,
-        // and verify a seed actually completes the first garden through the real rules.
-        const move = solve(level(0)).shots[0];
-        const adjust = async (delta, positive, negative) => { for (let n = 0; n < Math.abs(Math.round(delta / 3)); n++) await page.keyboard.press(delta > 0 ? positive : negative); };
-        await adjust(move.dx + 44, 'ArrowLeft', 'ArrowRight');
-        await adjust(move.dy - 80, 'ArrowUp', 'ArrowDown');
-        await page.keyboard.press('Space');
-        await until(page, () => window.slingState().screen === 'done', 'desktop keyboard completes garden', 16000);
-        await shot(page, name, '3-end');
-        await page.click('#next');
-        assert.equal((await state(page)).levelIndex, 1, 'Next opens garden two');
-        await pull(page, guide((await state(page)).state));
-        await until(page, () => !window.slingState().state.seed, 'garden two first flower', 16000);
-        const grown = await state(page);
-        assert.ok(grown.state.flowers.length > 1, 'a second flower grew');
+      for (const lang of ['en', 'tr']) {
+        await menu(page, `&lang=${lang}`);
+        for (const sel of ['#play', '#daily', '#gardens', '#options']) assert.ok(await fits(page, sel), `${name} ${lang}: ${sel} is on screen`);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: no sideways scroll`);
+        await shot(page, name, `1-menu-${lang}`);
+        await page.click('#options'); await shot(page, name, `2-options-${lang}`); assert.ok(await fits(page, '#optsBack') || await page.evaluate(() => { const c = document.querySelector('#opts .card'); return c.scrollHeight > c.clientHeight; }), `${name}: options can be closed`);
+        await page.evaluate(() => document.querySelector('#optsBack').click());
+        await page.click('#gardens'); await shot(page, name, `3-gardens-${lang}`); await page.evaluate(() => document.querySelector('#levelsBack').click());
+      }
+      await menu(page, '&level=24&lang=en');
+      await page.click('#play');
+      let st = await state(page);
+      assert.ok(st.map.x >= 0 && st.map.x + 360 * st.map.scale <= width + 0.5 && st.map.y >= 0 && st.map.y + 560 * st.map.scale <= height + 0.5, `${name}: the whole garden is on screen`);
+      for (const sel of ['#pause', '#restart', '#footer', '#pouch button[data-kind=d]', '#pouch button[data-kind=a]', '#pouch button[data-kind=p]']) assert.ok(await fits(page, sel), `${name}: ${sel} is on screen`);
+      const clash = await page.evaluate(() => { const a = document.querySelector('#footer').getBoundingClientRect(), b = document.querySelector('#hud').getBoundingClientRect(); return a.top < b.bottom - 1; });
+      assert.ok(!clash, `${name}: the idea line sits under the top bar`);
+      await shot(page, name, '4-last-garden');
+      await menu(page, '&level=1');
+      await page.click('#play');
+      if (name === '1280x720') {
+        const move = ROUTES[0][0];
+        const adjust = async (delta, more, less) => { for (let n = 0; n < Math.abs(Math.round(delta / 3)); n++) await page.keyboard.press(delta > 0 ? more : less); };
+        await adjust(move.dx + 44, 'ArrowLeft', 'ArrowRight'); await adjust(move.dy - 80, 'ArrowUp', 'ArrowDown');
+        await shot(page, name, '5-keyboard-aim');
+        await page.keyboard.press('Space'); await settle(page);
+        st = await state(page);
+        assert.equal(st.state.flowers.length, 2, 'the keyboard slings and grows a flower');
         await page.keyboard.press('Tab');
-        assert.equal((await state(page)).state.selected, (grown.state.selected + 1) % grown.state.flowers.length, 'Tab cycles grown flowers');
+        assert.equal((await state(page)).state.selected, (st.state.selected + 1) % 2, 'Tab changes the flower');
         await page.keyboard.press('Escape');
-      } else await page.click('#pause');
-      await shot(page, name, '4-paused');
-      const card = await page.locator('#paused > div').boundingBox();
-      assert.ok(card.y >= 0 && card.y + card.height <= device.viewport.height + 1, `${name}: pause card fits`);
-      await page.click('#quit'); await sleep(300);
+        assert.equal((await state(page)).screen, 'paused'); await page.click('#resume');
+        await page.keyboard.press('r');
+        assert.equal((await state(page)).state.seeds, 0, 'R restarts');
+      }
+      st = await playRoute(page, ROUTES[0]);
+      assert.equal(st.state.status, 'won', `${name}: the first garden is won with the pointer`);
+      await sleep(900); await shot(page, name, '6-won');
+      for (const sel of ['#doneTitle', '#stars', '#next', '#again', '#doneMenu']) assert.ok(await fits(page, sel), `${name}: ${sel} is on screen on the end card`);
       assert.deepEqual(test.errors, [], `${name}: no page, console or network errors`);
-      console.log(`ok   sling on ${name} ${device.viewport.width}x${device.viewport.height}`);
+      console.log(`ok   sling at ${name}`);
     } finally { await test.context.close(); }
   }
+  // Turning the phone during a garden: the garden is laid out again, stays whole on screen, and still plays.
+  const test = await open(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }), { page } = test;
+  try {
+    await menu(page, '&level=2'); await page.click('#play');
+    await sling(page, ROUTES[1][0]); await settle(page);
+    await page.setViewportSize({ width: 844, height: 390 }); await sleep(200);
+    let st = await state(page);
+    assert.equal(st.state.flowers.length, 2, 'the grown flower is still there after the turn');
+    assert.ok(st.map.x >= 0 && st.map.x + 360 * st.map.scale <= 844.5 && st.map.y >= 0 && st.map.y + 560 * st.map.scale <= 390.5, 'on its side the whole garden is still on screen');
+    for (const sel of ['#pause', '#restart', '#pouch button[data-kind=d]']) assert.ok(await fits(page, sel), `on its side ${sel} is on screen`);
+    await shot(page, 'turned', '1-landscape');
+    st = await playRoute(page, ROUTES[1].slice(1));
+    assert.equal(st.state.status, 'won', 'the garden is finished on its side');
+    await sleep(900); await shot(page, 'turned', '2-landscape-won');
+    assert.ok(await fits(page, '#next') || await page.evaluate(() => { const c = document.querySelector('#done .card'); return c.scrollHeight > c.clientHeight; }), 'on its side the end card can be used');
+    await page.setViewportSize({ width: 390, height: 844 }); await sleep(200);
+    assert.ok(await fits(page, '#next'), 'turned back, Next is on screen');
+    assert.deepEqual(test.errors, [], 'no errors while turning');
+    console.log('ok   sling turned on its side and back');
+  } finally { await test.context.close(); }
 }
-async function lilySmoke(test, phone) {
-  const { page } = test;
-  await page.goto(`${base}/sling/?level=7&date=${DATE}&labRunSource=agent`);
-  await until(page, () => window.slingState?.().screen === 'menu', 'lily lesson menu');
-  await page.click('#play');
-  const st = await state(page), platforms = st.state.level.platforms;
-  const lily = platforms.find(p => p.type === 'lily');
-  assert.ok(lily && platforms.some(p => p.type === 'water' && p.x <= lily.x && p.x + p.w >= lily.x + lily.w && Math.abs(p.y - lily.y) <= 12), 'lesson seven shows the lily above water');
-  await shot(page, phone, '9-lily-on-water');
-  await page.click('#pause'); await page.click('#quit'); await sleep(300);
-  assert.deepEqual(test.errors, [], 'lily lesson has no page, console or network errors');
-  console.log(`ok   sling lily lesson on ${phone}`);
-}
-// Review regressions: a pause during the win delay must not drop the win, and replaying an early
-// garden must not move the Play button back.
-async function reviewSmoke(test, phone) {
-  const { page } = test;
-  await page.goto(`${base}/sling/?hint=0&labRunSource=agent`);
-  await page.evaluate(() => localStorage.setItem('sling-save', JSON.stringify({ stars: [3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0], level: 8, runs: 9 })));
-  await page.reload();
-  await until(page, () => window.slingState?.().screen === 'menu', 'review menu');
-  await page.click('#gardens'); await page.click('#levelPicker button:nth-child(1)');
-  const shotOne = solve(level(0)).shots[0], st = await state(page);
-  await page.evaluate(([dx, dy]) => { const c = document.getElementById('c'), fire = (type, x, y) => c.dispatchEvent(new PointerEvent(type, { pointerId: 7, clientX: x, clientY: y, bubbles: true, cancelable: true, pointerType: 'touch' })); fire('pointerdown', 200, 300); fire('pointermove', 200 + dx, 300 + dy); fire('pointerup', 200 + dx, 300 + dy); }, [shotOne.dx * st.map.scale, shotOne.dy * st.map.scale]);
-  await until(page, () => window.slingState().state.status === 'won', 'review garden one won');
-  await page.evaluate(() => document.getElementById('pause').click());
-  assert.notEqual((await state(page)).screen, 'paused', 'pause during the win delay does not open the pause card');
-  await until(page, () => window.slingState().screen === 'done', 'review done card');
-  assert.equal((await state(page)).save.level, 8, 'replaying garden 1 keeps the saved next garden');
-  const sizes = await page.evaluate(() => { document.getElementById('doneMenu').click(); return ['daily', 'gardens'].map(id => document.getElementById(id).getBoundingClientRect().height); });
-  assert.equal(sizes[0], sizes[1], 'menu row buttons have one height');
-  console.log(`ok   sling review regressions on ${phone}`);
-}
+
+for (const i of [0, 1, 2, 8, 13]) assert.ok(still(i) && ROUTES[i]?.length, `garden ${i + 1} has a stored route that does not depend on the release tick`);
 let failed = 0;
 try {
   for (const [phone, [engine, device]] of Object.entries(PHONES)) {
@@ -324,9 +424,10 @@ try {
     const browser = await engine.launch();
     const test = await open(browser, device);
     try {
-      if (!process.argv.includes('--lily')) { await run(test, phone); console.log(`ok   sling on ${phone}`); if (phone === 'chromium') await extraSmoke(browser); }
-      await lilySmoke(test, phone);
-      await reviewSmoke(test, phone);
+      await run(test, phone); console.log(`ok   sling first minute, loss, daily, settings and Turkish on ${phone}`);
+      await kinds(test, phone);
+      await returning(test, phone);
+      if (phone === 'chromium') await sizes(browser);
     }
     catch (e) { failed++; console.error(`FAIL sling on ${phone}: ${e.stack}`); if (test.errors.length) console.error(test.errors.join('\n')); await shot(test.page, phone, 'failure').catch(() => {}); }
     finally { await test.context.close(); await browser.close(); }

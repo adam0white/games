@@ -1,149 +1,314 @@
-// The same fixed-tick rules as the page. No browser and no test-only game mode.
-// --mutate loads a genuinely broken water rule; the independent collision probe
-// must then fail and the process must exit nonzero.
-import { readFile } from 'node:fs/promises';
-const mutated = process.argv.includes('--mutate');
+// Scripted players and rule probes for Seed Sling. They run sim.js, the same fixed-tick rules as the page, and only
+// ever select a flower, choose a seed kind and pull: the player's own inputs.
+//   node experiments/sling/bots.mjs               probes, stored routes, idle / one-throw / random / clumsy players, choices, dailies
+//   node experiments/sling/bots.mjs --search      search every garden's par again (slow: the last gardens take minutes)
+//   node experiments/sling/bots.mjs --search --write   and store the routes found in routes.js
+//   node experiments/sling/bots.mjs --mutate      water stops taking seeds: the water probe must fail, exit 1
+//   node experiments/sling/bots.mjs --off pods    pods stop bursting: the pod checks must fail, exit 1
+//   node experiments/sling/bots.mjs --off pouch   the pouch never empties: the random-player and loss checks must fail, exit 1
+import { readFile, writeFile } from 'node:fs/promises';
+const arg = name => process.argv.includes(name);
+const off = process.argv.includes('--off') ? process.argv[process.argv.indexOf('--off') + 1] : '';
+let source = await readFile(new URL('./sim.js', import.meta.url), 'utf8');
+const swap = (from, to) => { if (!source.includes(from)) throw new Error('mutation did not apply: ' + from); source = source.replace(from, to); };
+if (arg('--mutate')) swap("p.type === 'water' || p.type === 'thorn'", "p.type === 'thorn'");
+if (off === 'pods') swap('if (d <= p.pod) near.push', 'if (d < 0) near.push');
+if (off === 'pouch') swap("if (!total(s)) return fail(s, 'empty');", "if (!total(s)) s.left.d = 1;");
+const changed = arg('--mutate') || !!off;
 let sim;
-if (mutated) {
-  const source = await readFile(new URL('./sim.js', import.meta.url), 'utf8');
-  const bad = source.replace("p.type === 'water' || p.type === 'thorn'", "p.type === 'thorn'");
-  if (bad === source) throw new Error('water mutation did not apply');
-  sim = await import('data:text/javascript;base64,' + Buffer.from(bad).toString('base64'));
+if (changed) {
+  // A broken copy of the rules, loaded from memory. The file on disk is untouched.
+  const dir = new URL('.', import.meta.url).href;
+  source = source.replace("'../kit/curve.js'", `'${new URL('../kit/curve.js', import.meta.url).href}'`).replace("'./levels.js'", `'${dir}levels.js'`);
+  sim = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 } else sim = await import('./sim.js');
-const { DT, GAIN, MAX_PULL, LEVELS, level, daily, create, select, launch, step, resolve, solve, guide, windAt, preview, score } = sim;
+const { DT, GAIN, MAX_PULL, LEVELS, KINDS, level, build, tune, daily, create, select, choose, launch, step, resolve, apply, copy, sig, options, guide, solve, preview, score, starsFor, total, remaining, busy, birdAt } = sim;
+const { ROUTES } = await import('./routes.js');
+
 let failures = 0, assertions = 0;
 const check = (ok, name) => { assertions++; if (!ok) { failures++; console.error('FAIL ' + name); } };
 const wait = (s, n) => { for (let i = 0; i < n; i++) step(s); };
-function replay(l, shots) {
-  const s = create(l);
-  for (const shot of shots) { wait(s, shot.wait || 0); select(s, shot.from); launch(s, shot.dx, shot.dy); resolve(s); }
-  return s;
-}
-const rng = seed => {
-  let r = seed >>> 0;
-  return () => { r = (Math.imul(r, 1664525) + 1013904223) >>> 0; return r / 4294967296; };
-};
+const rng = seed => { let r = seed >>> 0; return () => { r = (Math.imul(r, 1664525) + 1013904223) >>> 0; return r / 4294967296; }; };
+const garden = raw => build({ k: 'probe', ...raw }, 0, 'probe');
+const throwAt = (s, dx, dy, kind = 'd') => { choose(s, kind); launch(s, dx, dy); return resolve(s); };
 
-// A deliberately imprecise thumb: 3 s of looking before every throw, independent
-// errors in both gesture axes, and a small seed allowance. It replans only from
-// the flowers it really grew, never teleports or receives a forced loss.
-function clumsy(l, seed, jitter = 7) {
-  const r = rng(seed), s = create(l), budget = l.par + 2;
-  while (s.status === 'play' && s.seeds < budget) {
-    wait(s, 180);
-    const a = guide(s);
-    if (!a) break;
-    wait(s, a.wait || 0);
-    select(s, a.from);
-    const dx = a.dx + (r() * 2 - 1) * jitter;
-    const dy = a.dy + (r() * 2 - 1) * jitter;
-    launch(s, dx, dy); resolve(s);
-  }
-  return s;
-}
-
-// Collision probes are explicit geometries with externally stated outcomes.
-// Their launch is a short downward toss except the upward thorn test.
-function probe(type, upward = false) {
-  const l = { name: 'probe', platforms: [
-    { x: 0, y: upward ? 350 : 250, w: 10, type: 'soil' },
-    { x: 0, y: 300, w: 360, type },
-    { x: 280, y: 80, w: 50, type: 'soil', target: true },
-  ], start: { x: 65, y: upward ? 350 : 250 }, bees: [], wind: 0 };
-  const s = create(l); launch(s, 0, upward ? 70 : -15);
-  for (let n = 0; n < 90 && s.seed; n++) {
-    step(s);
-    if (s.events.some(e => e.e === 'bounce')) break;
-  }
-  return s;
-}
+// ---- 1. Rule probes: explicit small gardens with outcomes stated here, not read from the rules.
 {
-  const water = probe('water');
+  const drop = (type, upward = false) => {
+    const l = garden({ start: [0, upward ? 350 : 250, 130], soil: [[280, 80, 50]], [type]: [[0, 300, 360]] });
+    const s = create(l); launch(s, 0, upward ? 70 : -15);
+    for (let n = 0; n < 90 && s.seed; n++) { step(s); if (s.events.some(e => e.e === 'bounce')) break; }
+    return s;
+  };
+  const water = drop('water');
   check(!water.seed && water.flowers.length === 1 && water.events.some(e => e.reason === 'water'), 'water loses a seed and grows no flower');
-  check(water.status === 'play' && launch(water, -20, 70) && water.seeds === 2, 'a lost seed allows a new throw and preserves the seed cost');
-  const thorn = probe('thorn', true);
-  check(!thorn.seed && thorn.events.some(e => e.reason === 'thorn'), 'thorns lose an upward-crossing seed');
-  const rock = probe('rock');
-  check(rock.seed?.vy < 0 && rock.flowers.length === 1 && rock.events.some(e => e.e === 'bounce'), 'rock reverses downward velocity without growing a flower');
-  const lily = probe('lily');
-  check(!lily.seed && lily.flowers.length === 2 && lily.flowers[1].platform === 1, 'lily catches a seed and creates a selectable flower');
-  const soil = probe('soil');
-  check(soil.flowers.length === 2 && select(soil, 1), 'soil grows a selectable launch point');
-  check(launch(soil, -30, 65) && !select(soil, 0), 'cannot switch flower during flight');
-  const beeLevel = { ...level(0), bees: [{ x: 65, y: 494, r: 15, vx: 96, vy: -120 }] };
-  const bee = create(beeLevel); launch(bee, 0, 20); step(bee);
-  check(bee.seed?.carried === 24 && bee.seed.vx === 96 && bee.seed.vy === -120, 'bee contact sets the advertised fixed velocity');
-  const bx = bee.seed?.x, by = bee.seed?.y; wait(bee, 24);
-  check(Math.abs(bee.seed.x - bx - 96 * 24 * DT) < 1e-8 && Math.abs(bee.seed.y - by + 120 * 24 * DT) < 1e-8 && bee.seed.carried === 0, 'bee carries at its fixed vector for exactly 24 ticks');
+  check(water.status === 'play' && water.seeds === 1 && total(water) === create(water.level).left.d - 1, 'a lost seed is spent from the pouch');
+  const thorn = drop('thorn', true);
+  check(!thorn.seed && thorn.events.some(e => e.reason === 'thorn'), 'thorns take a seed crossing upward');
+  const rock = drop('rock');
+  check(rock.seed?.vy < 0 && rock.flowers.length === 1 && rock.events.some(e => e.e === 'bounce'), 'stone turns a falling seed upward and grows nothing');
+  const lily = drop('lily');
+  check(!lily.seed && lily.flowers.length === 2 && lily.status === 'play', 'a lily holds a flower and does not finish the garden');
+  // A wall: a level throw to the right comes back.
+  const wl = garden({ soil: [[300, 300, 40]], walls: [[200, 300, 260]] }), w = create(wl); launch(w, -60, 20);
+  let back = false; for (let n = 0; n < 200 && w.seed; n++) { step(w); if (w.seed && w.seed.vx < 0) back = true; }
+  check(back && w.events.concat([]).length >= 0 && w.flowers.length === 1, 'a wall sends a dandelion back');
+  // A twig fence: an acorn breaks it and it stays broken; a dandelion does not.
+  const tl = garden({ a: 1, soil: [[300, 300, 40]], walls: [[200, 300, 260, 1]] });
+  const t1 = create(tl); throwAt(t1, -60, 20, 'd'); check(t1.broken.length === 0, 'a dandelion does not break a twig fence');
+  const t2 = create(tl); throwAt(t2, -60, 20, 'a'); check(t2.broken.length === 1 && t2.left.a === 0, 'an acorn breaks a twig fence and is spent');
+  // A bird over the start eats a dandelion thrown straight up and leaves an acorn.
+  const bl = garden({ a: 1, soil: [[300, 300, 40]], birds: [[65, 66, 400]] });
+  const b1 = create(bl); launch(b1, 0, 60); let eaten = false; for (let n = 0; n < 60 && b1.seed; n++) { step(b1); if (b1.events.some(e => e.reason === 'bird')) eaten = true; }
+  check(eaten && !b1.seed, 'a bird eats a dandelion');
+  const b2 = create(bl); choose(b2, 'a'); launch(b2, 0, 60); for (let n = 0; n < 30; n++) step(b2);
+  check(!!b2.seed && b2.events.some(e => e.e === 'scare'), 'a bird leaves an acorn alone');
+  // Kinds: at the same full pull the puff rises higher than the dandelion, the acorn lower.
+  const apex = kind => { const s = create(garden({ a: 1, p: 1, soil: [[300, 300, 40]], start: [130, 540, 100] })); choose(s, kind); launch(s, 0, 100); let top = 999; for (let n = 0; n < 400 && s.seed; n++) { step(s); if (s.seed) top = Math.min(top, s.seed.y); } return top; };
+  check(apex('p') < apex('d') - 60 && apex('a') > apex('d') + 30, 'a puff floats higher than a dandelion and an acorn lower');
+  // A pod blooms what is inside its ring, chains through a second pod, and leaves a patch outside the ring.
+  const pl = garden({ start: [20, 400, 95], pods: [[150, 400, 60, 110], [240, 400, 60, 80]], soil: [[60, 330, 60], [300, 350, 50], [300, 100, 50]] });
+  const p = create(pl); const shot = options(p).find(o => { const c = copy(p); apply(c, o); return c.flowers.some(f => f.platform === 3); });
+  if (shot) apply(p, shot);
+  check(!!shot && [1, 2, 3, 4].every(i => p.flowers.some(f => f.platform === i)) && !p.flowers.some(f => f.platform === 5) && p.seeds === 1, 'one seed on a pod blooms its ring and chains through the next pod, and no further');
+  check(p.best >= 4, 'the chain is counted');
+  // The pouch: when it is empty with patches bare the garden is lost.
+  const e = create(garden({ soil: [[300, 100, 40]] })); let guard = 0;
+  while (e.status === 'play' && guard++ < 20) throwAt(e, 60, 10);
+  check(e.status === 'lost' && e.reason === 'empty' && total(e) === 0, 'an empty pouch with bare patches loses the garden');
+  check(launch(e, -30, 60) === false, 'no throw after the garden is lost');
+  // The thistle: it takes the patch it announced after the player's throw; a dandelion cannot retake it; an acorn can; an acorn on the root ends it.
+  const hl = garden({ a: 1, thistle: [300, 420, 150], soil: [[190, 400, 90], [40, 300, 90]] });
+  const h = create(hl); const aimed = h.weedAim?.to; throwAt(h, 60, 10);
+  check(aimed === 1 && h.weeds.includes(1), 'the thistle takes the patch it announced when the player misses');
+  const h2 = copy(h); const before = h2.flowers.length; const on = options(h2, { waits: [0] }).filter(o => o.kind === 'd'); 
+  check(!on.some(o => { const c = copy(h2); apply(c, o); return c.flowers.some(f => f.platform === 1); }), 'a dandelion cannot bloom a thistle patch');
+  const ac = options(h2, { waits: [0] }).find(o => o.kind === 'a' && (() => { const c = copy(h2); apply(c, o); return c.flowers.some(f => f.platform === 1); })());
+  check(!!ac && before === 1, 'an acorn clears a thistle patch and blooms it');
+  const root = options(create(hl), { waits: [0] }).find(o => { const c = create(hl); apply(c, o); return c.rootDead; });
+  check(!!root && root.kind === 'a', 'an acorn on the root ends the thistle');
+  const deny = create(hl); const first = options(deny, { waits: [0] }).find(o => { const c = copy(deny); apply(c, o); return c.flowers.some(f => f.platform === 1); });
+  apply(deny, first); check(deny.weeds.length === 0 && deny.events.some(e => e.e === 'weed-miss'), 'blooming the announced patch first wastes the thistle\'s throw');
+  const og = create(garden({ thistle: [300, 420, 150], soil: [[190, 400, 90], [40, 300, 90]] })); throwAt(og, 60, 10);
+  check(og.status === 'lost' && og.reason === 'overgrown', 'a thistle patch with no acorn or pod left loses the garden');
   const cap = create(level(0)); launch(cap, 0, 1000);
-  check(Math.abs(cap.seed.vy) === GAIN * MAX_PULL && cap.seeds === 1, 'pull caps at 100 units and spends one seed');
-  const aiming = create(level(0)), before = JSON.stringify(aiming), points = preview(aiming, -30, 70);
-  check(points.length > 5 && JSON.stringify(aiming) === before, 'nonempty trajectory preview does not change the idle real run');
-  const gust = level(8), idle = create(gust); wait(idle, 60);
-  check(Math.abs(windAt(gust, idle.tick) - gust.wind) < 1e-8 && windAt(gust, 180) < 0, 'wind changes direction on a visible global rhythm while idle');
-  check(score(3, 100000) > score(4, 0) && score(2, 3) > score(2, 4) && score(999, 100000) === 1, 'fewer seeds always beat any time; time breaks a seed tie');
-  check(!launch(create(level(0)), NaN, 30) && !launch(create(level(0)), 1, 1), 'invalid and tiny gestures spend no seed');
+  check(Math.abs(Math.abs(cap.seed.vy) - GAIN * MAX_PULL) < 1e-9 && cap.seeds === 1, 'the pull caps at 100 units and spends one seed');
+  const aiming = create(level(6)), was = JSON.stringify(aiming), points = preview(aiming, -30, 70);
+  check(points.length > 5 && JSON.stringify(aiming) === was, 'the aim arc is drawn from the rules and leaves the run untouched');
+  wait(aiming, 60); const later = preview(aiming, -30, 70);
+  check(Math.abs(later.at(-1).x - points.at(-1).x) > 0.5, 'in wind the aim arc moves with the gust');
 }
 
-if (mutated) {
-  console.log(`${assertions} independent probes; ${failures} failures after disabling the actual water-loss branch.`);
-  process.exit(failures ? 1 : 0);
+// ---- 2. The gradient: every scalar hardens one way and keeps its floor far past the last garden.
+{
+  let prev = tune(0), ok = true;
+  for (const p of [1, 2, 5, 10, 23, 50, 1000, 1e6, 1e9]) {
+    const t = tune(p);
+    ok &&= t.width <= prev.width && t.spare <= prev.spare && t.wind >= prev.wind && t.bird <= prev.bird && t.dots <= prev.dots;
+    ok &&= t.width >= 0.6 && t.spare >= 1 && t.wind <= 64 && t.bird >= 300 && t.dots >= 9;
+    prev = t;
+  }
+  check(ok, 'every difficulty scalar moves one way along the gradient and keeps its floor at any progress');
+  check(tune(0).spare === 3 && tune(0).width === 1, 'the first garden is the easy end of the gradient');
+  for (let i = 0; i < LEVELS; i++) check(level(i).platforms.every(p => !p.target || p.w >= 30), `garden ${i + 1}: no patch narrower than 30 units`);
 }
 
+// ---- 3. Par: search and stored routes.
+function search(l, { maxDepth = 10, budget = 6000 } = {}) {
+  const cache = new Map(); let nodes = 0;
+  const timed = l.wind || l.birds.length;
+  const opts = s => { const k = sig(s) + '@' + (timed ? s.tick : 0); if (!cache.has(k)) cache.set(k, options(s, { rich: true, robustOnly: true })); return cache.get(k); };
+  for (let depth = 1; depth <= maxDepth; depth++) {
+    const dead = new Set();
+    const dfs = (s, left) => {
+      if (s.status === 'won') return [];
+      if (s.status !== 'play' || left === 0 || nodes > budget) return null;
+      const key = sig(s) + '@' + left + '@' + (timed ? s.tick % 1200 : 0); if (dead.has(key)) return null;
+      nodes++;
+      for (const o of opts(s)) { const c = copy(s); apply(c, o); const r = dfs(c, left - 1); if (r) return [o, ...r]; }
+      dead.add(key); return null;
+    };
+    const r = dfs(create(l, { extra: 20 }), depth);
+    if (r) return { par: depth, shots: r, nodes };
+  }
+  return { par: null, nodes };
+}
+const round = o => ({ from: o.from, kind: o.kind, wait: o.wait, dx: Math.round(o.dx * 100) / 100, dy: Math.round(o.dy * 100) / 100 });
+function replay(l, shots, extra = 0) { const s = create(l, { extra }); for (const o of shots) { if (s.status !== 'play') break; apply(s, o); } return s; }
+if (arg('--search')) {
+  const found = [];
+  for (let i = 0; i < LEVELS; i++) {
+    const l = level(i), t = Date.now(), r = search(l);
+    const shots = r.shots ? r.shots.map(round) : null;
+    const ok = !!shots && replay(l, shots).status === 'won';
+    check(ok, `garden ${i + 1} ${l.key}: a route of throws that each survive a 3-unit slip exists and replays after rounding`);
+    check(r.par === l.par, `garden ${i + 1} ${l.key}: stored par ${l.par} equals the searched par ${r.par}`);
+    console.log(`search ${String(i + 1).padStart(2)} ${l.key.padEnd(8)} par ${r.par} (stored ${l.par}) nodes ${r.nodes} ${Date.now() - t} ms`);
+    found.push(shots);
+  }
+  if (arg('--write') && !changed && found.every(Boolean)) {
+    await writeFile(new URL('./routes.js', import.meta.url), '// Written by `node experiments/sling/bots.mjs --search --write`. One par route per garden: each throw is a flower,\n// a seed kind, ticks to wait first, and a pull. bots.mjs replays them through the rules on every run.\nexport const ROUTES = [\n' + found.map(r => '  ' + JSON.stringify(r) + ',').join('\n') + '\n];\n');
+    console.log('routes.js written');
+  }
+}
+const routes = ROUTES;
 const rows = [];
-let slowSeconds = 0, allPar = 0, bestFlight = 0;
-for (let k = 0; k < LEVELS; k++) {
-  const l = level(k), answer = solve(l);
-  check(!!answer, `lesson ${k + 1} has a collision-checked solution`);
-  if (!answer) continue;
-  const a = replay(l, answer.shots), b = replay(l, answer.shots);
-  check(a.status === 'won' && a.seeds === l.par && answer.par === l.par, `lesson ${k + 1} finishes at stated par ${l.par}`);
-  check(JSON.stringify(a) === JSON.stringify(b), `lesson ${k + 1} is deterministic through its complete event log`);
-  const targetCount = l.platforms.filter(p => p.target).length;
-  check(a.flowers.filter(f => l.platforms[f.platform].target).length === targetCount, `lesson ${k + 1} fills every required patch`);
-  // All but the lily lesson attain the counting lower bound: one seed per target.
-  check(k === 6 || a.seeds === targetCount, `lesson ${k + 1} par attains the target-count lower bound`);
-  for (const phase of [0, 53, 137]) {
-    const s = create(l); wait(s, phase);
-    for (let n = 0; n < l.par + 1 && s.status === 'play'; n++) {
-      const g = guide(s); if (!g) break;
-      wait(s, g.wait || 0);
-      select(s, g.from); launch(s, g.dx, g.dy); resolve(s);
-    }
-    check(s.status === 'won', `lesson ${k + 1} can be solved after ${phase} idle ticks`);
+if (!off && !arg('--mutate')) {
+  check(routes.length === LEVELS, `a stored route for each of the ${LEVELS} gardens`);
+  for (let i = 0; i < Math.min(LEVELS, routes.length); i++) {
+    const l = level(i), s = replay(l, routes[i]);
+    check(s.status === 'won' && s.seeds === l.par, `garden ${i + 1} ${l.key}: the stored route wins in par ${l.par} (got ${s.status} in ${s.seeds})`);
+    check(total(create(l)) >= l.par + 1, `garden ${i + 1}: the pouch holds par and at least one spare`);
+    const again = replay(l, routes[i]);
+    check(JSON.stringify(again.flowers) === JSON.stringify(s.flowers) && again.tick === s.tick, `garden ${i + 1}: the route replays to the same tick`);
   }
-  let wins = 0, seconds = 0;
-  const N = 400;
-  for (let n = 1; n <= N; n++) {
-    const s = clumsy(l, n * 7919);
-    if (s.status === 'won') wins++;
-    seconds += s.tick * DT;
-  }
-  rows.push({ lesson: k + 1, par: l.par, 'clumsy won / 400': wins, '%': +(100 * wins / N).toFixed(1), 'mean seconds': +(seconds / N).toFixed(1) });
-  slowSeconds += a.tick * DT + 3 * a.seeds;
-  allPar += a.seeds; bestFlight += a.tick * DT;
 }
-check(rows[0]['clumsy won / 400'] === 400, 'first lesson is forgiving enough for every clumsy bot');
-const band = start => rows.slice(start, start + 5).reduce((n, x) => n + x['clumsy won / 400'], 0) / 20;
-for (let k = 1; k < rows.length; k++) check(rows[k]['clumsy won / 400'] < rows[k - 1]['clumsy won / 400'], `clumsy completion strictly decreases from lesson ${k} to ${k + 1}`);
-check(rows[14]['clumsy won / 400'] < rows[0]['clumsy won / 400'] * 0.8, 'final lesson is materially harder than the first');
-check(slowSeconds >= 60 && slowSeconds <= 240, `15-garden progression has 1–4 minutes of flight and 3-second aiming decisions (${slowSeconds.toFixed(1)} s)`);
 
-let retryCount = 0, maxRetry = 0;
-for (let d = 0; d < 120; d++) {
-  const date = new Date(Date.UTC(2026, 0, 1 + d)).toISOString().slice(0, 10);
-  const l = daily(date), answer = solve(l);
-  check(l.platforms.filter(p => p.target).length === 9 && l.par === 9, `daily ${date} has nine targets and a no-miss par`);
-  check(!!answer && replay(l, answer.shots).status === 'won', `daily ${date} is solver-checked and finishable`);
-  check(JSON.stringify(l) === JSON.stringify(daily(date)), `daily ${date} is deterministic`);
-  retryCount += l.attempt; maxRetry = Math.max(maxRetry, l.attempt);
+// ---- 4. Players who do not play. Idle: no input for 2 minutes. One throw: the route's first throw, then nothing.
+// Random: random flower, random kind, random pull until the garden ends.
+function randomRun(l, seed) {
+  const r = rng(seed), s = create(l);
+  let guard = 0;
+  while (s.status === 'play' && guard++ < 60) {
+    wait(s, Math.floor(r() * 90));
+    select(s, Math.floor(r() * s.flowers.length));
+    choose(s, ['d', 'a', 'p'][Math.floor(r() * 3)]);
+    const a = Math.PI * r(), m = 20 + r() * 80;
+    launch(s, Math.cos(a) * m, Math.sin(a) * m * (r() < 0.85 ? 1 : -1)); resolve(s);
+  }
+  return s;
 }
-check(JSON.stringify(daily('2026-11-23')) !== JSON.stringify(daily('2026-11-24')), 'different UTC dates produce different daily gardens');
-let rejected = false; try { daily('2026-02-30'); } catch { rejected = true; }
-check(rejected, 'invalid calendar date is rejected');
-console.table(rows);
-console.log(`15 lessons: ${allPar} par seeds; flights and gust waits ${bestFlight.toFixed(1)} s; with 3-second aiming ${slowSeconds.toFixed(1)} s.`);
-console.log(`Clumsy lesson completion: ${rows.map(r => r['%'] + '%').join(', ')}. Same ±7-unit pull error and par+2 seed cap at every level.`);
-console.log(`120 UTC dailies solved and deterministic; ${retryCount} discarded candidates, maximum ${maxRetry} retries.`);
-console.log(`${assertions} checks; ${failures ? failures + ' FAILED' : 'all passed'}${mutated ? ' (actual water-rule mutation)' : ''}.`);
-process.exitCode = failures ? 1 : 0;
+const RANDOM_RUNS = 200;
+let idleWins = 0, oneWins = 0, randomWins = [], randomLost = 0, randomAll = 0;
+for (let i = 0; i < LEVELS; i++) {
+  const l = level(i), idle = create(l); wait(idle, 7200);
+  if (idle.status === 'won' || idle.flowers.length > 1) idleWins++;
+  if (routes[i]) { const one = create(l); apply(one, routes[i][0]); wait(one, 7200); if (one.status === 'won') oneWins++; }
+  let wins = 0;
+  for (let k = 0; k < RANDOM_RUNS; k++) { const s = randomRun(l, 7919 * (i + 1) + k); randomAll++; if (s.status === 'won') wins++; else if (s.status === 'lost') randomLost++; }
+  randomWins.push(wins);
+}
+check(idleWins === 0, `an idle player wins nothing and grows nothing in any garden (${idleWins} gardens)`);
+check(oneWins === 0, `a player who throws once and stops finishes no garden (${oneWins} gardens)`);
+// Pass lines, written in NOTES.md before the first run: a random player finishes garden 1 less than half the time,
+// gardens 2 and 3 less than 15% of the time, any later garden less than 3% of the time, and loses (the pouch
+// empties) in more than 90% of all its runs.
+check(randomWins[0] < RANDOM_RUNS * 0.5, `random player, garden 1: ${randomWins[0]} / ${RANDOM_RUNS} wins, under half`);
+check(randomWins[1] < RANDOM_RUNS * 0.15 && randomWins[2] < RANDOM_RUNS * 0.15, `random player, gardens 2 and 3: ${randomWins[1]} and ${randomWins[2]} / ${RANDOM_RUNS}, under 15%`);
+check(randomWins.slice(3).every(w => w < RANDOM_RUNS * 0.03), `random player, gardens 4 on: at most ${Math.max(...randomWins.slice(3))} / ${RANDOM_RUNS}, under 3%`);
+check(randomLost > randomAll * 0.9, `random player loses ${randomLost} of ${randomAll} runs, over 90%`);
+
+// ---- 5. A clumsy thumb. It follows the par route; every pull is off by up to `jitter` units on each axis. After a
+// miss or a different result it plans again from the garden as it really is (the greedy guide, cached per position).
+const plans = new Map();
+function plan(s) {
+  const key = s.level.id + '|' + sig(s) + '|' + s.flowers.map(f => Math.round(f.x / 6)).join('.') + '|' + (s.level.wind || s.level.birds.length ? s.tick % 60 : 0);
+  if (!plans.has(key)) plans.set(key, guide(s, { robustOnly: true }) || guide(s));
+  return plans.get(key);
+}
+function clumsy(l, route, seed, jitter) {
+  const r = rng(seed), s = create(l);
+  let k = 0, onRoute = true, guard = 0;
+  while (s.status === 'play' && guard++ < 40) {
+    let shot = onRoute && route[k] ? route[k] : plan(s);
+    if (!shot) { wait(s, 30); if (guard > 30) break; continue; }
+    let want = null;
+    if (onRoute) { const c = copy(s); apply(c, shot); want = sig(c); }
+    wait(s, shot.wait || 0); select(s, shot.from); choose(s, shot.kind || 'd');
+    launch(s, shot.dx + (r() * 2 - 1) * jitter, shot.dy + (r() * 2 - 1) * jitter); resolve(s);
+    if (onRoute && sig(s) === want) k++; else onRoute = false;
+  }
+  return s;
+}
+const CLUMSY_RUNS = arg('--quick') ? 20 : 60;
+if (!off && !arg('--mutate') && routes.length === LEVELS) {
+  console.log('\nGarden            par pouch  careful(±3)  clumsy(±7)  random  stars(clumsy)');
+  const careful = [], rough = [];
+  for (let i = 0; i < LEVELS; i++) {
+    const l = level(i); let a = 0, b = 0, stars = 0;
+    for (let n = 0; n < CLUMSY_RUNS; n++) {
+      if (clumsy(l, routes[i], 1000 * i + n, 3).status === 'won') a++;
+      const s = clumsy(l, routes[i], 5000 * i + n, 7); if (s.status === 'won') { b++; stars += starsFor(s.seeds, l.par); }
+    }
+    careful.push(a / CLUMSY_RUNS); rough.push(b / CLUMSY_RUNS);
+    const row = { garden: i + 1, key: l.key, par: l.par, pouch: total(create(l)), careful: a / CLUMSY_RUNS, clumsy: b / CLUMSY_RUNS, random: randomWins[i] / RANDOM_RUNS, stars: b ? stars / b : 0 };
+    rows.push(row);
+    console.log(`${String(i + 1).padStart(2)} ${l.key.padEnd(10)} ${String(l.par).padStart(6)} ${String(row.pouch).padStart(5)} ${(row.careful * 100).toFixed(0).padStart(10)}% ${(row.clumsy * 100).toFixed(0).padStart(10)}% ${(row.random * 100).toFixed(1).padStart(6)}% ${row.stars.toFixed(1).padStart(8)}`);
+  }
+  // Pass lines (NOTES.md): the careful thumb finishes every garden at least 80% of the time; the clumsy thumb
+  // finishes the first three at least 85% and no garden under 30%; the last eight gardens average at least 15
+  // points under the first eight for the clumsy thumb (the set gets harder, and not only by one garden).
+  const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+  check(careful.every(v => v >= 0.8), `careful thumb: every garden at least 80% (lowest ${(Math.min(...careful) * 100).toFixed(0)}%)`);
+  check(rough.slice(0, 3).every(v => v >= 0.85), `clumsy thumb: the first three gardens at least 85% (${rough.slice(0, 3).map(v => (v * 100).toFixed(0)).join(', ')})`);
+  check(rough.every(v => v >= 0.3), `clumsy thumb: no garden under 30% (lowest ${(Math.min(...rough) * 100).toFixed(0)}%)`);
+  check(mean(rough.slice(0, 8)) - mean(rough.slice(-8)) >= 0.15, `clumsy thumb: last eight gardens ${(mean(rough.slice(-8)) * 100).toFixed(0)}% against first eight ${(mean(rough.slice(0, 8)) * 100).toFixed(0)}%`);
+}
+
+// ---- 6. Is each choice real? Three plans on every garden, each a rule for picking among the throws that work:
+//   route    the par route;   greedy   the throw worth most now (pods first);   near   the closest patch first, pods last.
+// And the garden with its pods switched to plain soil ("no pods"). A choice is real where two plans both finish
+// with different seed counts, or one finishes and the other loses.
+function policy(l, pickFn) {
+  const s = create(l); let guard = 0;
+  while (s.status === 'play' && guard++ < 30) {
+    const list = options(s, { robustOnly: true });
+    const o = list.length ? pickFn(s, list) : null;
+    if (!o) break;
+    apply(s, o);
+  }
+  return s;
+}
+const greedyPick = (s, list) => list.slice().sort((a, b) => b.value - a.value || a.wait - b.wait)[0];
+const landing = (s, o) => { const c = copy(s); apply(c, o); const f = c.flowers.find(f => !s.flowers.some(g => g.platform === f.platform)); return f || null; };
+const nearPick = (s, list) => {
+  let best = null;
+  for (const o of list) {
+    const f = landing(s, o); if (!f) continue;
+    const from = s.flowers[o.from], pod = s.level.platforms[f.platform].pod ? 1000 : 0;
+    const cost = Math.hypot(f.x - from.x, f.y - from.y) + pod + (o.kind === 'd' ? 0 : 500);
+    if (!best || cost < best.cost) best = { o, cost };
+  }
+  return best ? best.o : list[0];
+};
+if (!arg('--mutate') && off !== 'pouch') {
+  console.log('\nGarden            par pouch   greedy     near     no-pods');
+  let differ = 0, podGardens = 0, podCost = 0, podLose = 0, nearLose = 0;
+  const show = s => s.status === 'won' ? `${s.seeds} won` : `${s.seeds} ${s.status === 'lost' ? 'lost' : 'stuck'}`;
+  for (let i = 0; i < LEVELS; i++) {
+    const l = level(i), g = policy(l, greedyPick), n = policy(l, nearPick);
+    const hasPods = l.platforms.some(p => p.pod);
+    let np = null;
+    if (hasPods) { const plain = { ...l, platforms: l.platforms.map(p => ({ ...p, pod: 0 })) }; np = policy(plain, greedyPick); podGardens++; if (np.status !== 'won') podLose++; if (np.status !== 'won' || np.seeds > g.seeds) podCost++; }
+    if (g.status !== n.status || g.seeds !== n.seeds) differ++;
+    if (n.status !== 'won') nearLose++;
+    console.log(`${String(i + 1).padStart(2)} ${l.key.padEnd(10)} ${String(l.par).padStart(6)} ${String(total(create(l))).padStart(5)} ${show(g).padStart(9)} ${show(n).padStart(9)} ${(np ? show(np) : '-').padStart(10)}`);
+  }
+  // Pass lines (NOTES.md): the two plans end differently in at least 8 gardens; the closest-first plan loses at
+  // least 4 gardens (order matters enough to lose); in every garden with pods, switching them off costs seeds or the
+  // garden, and in at least half of them it loses the garden.
+  check(differ >= 8, `greedy and closest-first end differently in ${differ} gardens (at least 8)`);
+  check(nearLose >= 4, `closest-first loses ${nearLose} gardens (at least 4)`);
+  check(podCost === podGardens && podGardens >= 8, `pods off costs seeds or the garden in ${podCost} of ${podGardens} pod gardens`);
+  check(podLose * 2 >= podGardens, `pods off loses ${podLose} of ${podGardens} pod gardens (at least half)`);
+}
+
+// ---- 7. Today's garden: every date builds, solves, and builds the same again.
+if (!off && !arg('--mutate')) {
+  let t0 = Date.now(), n = 0, retries = 0, parSum = 0, worst = 0;
+  for (let d = new Date('2026-11-01T00:00:00Z'); n < (arg('--quick') ? 10 : 45); d = new Date(d.getTime() + 86400000), n++) {
+    const key = d.toISOString().slice(0, 10), t = Date.now(), l = daily(key); worst = Math.max(worst, Date.now() - t);
+    const again = daily(key);
+    check(JSON.stringify(l) === JSON.stringify(again), `daily ${key} builds the same garden twice`);
+    const answer = solve(l);
+    check(!!answer && replay(l, answer.shots).status === 'won' && answer.par === l.par && total(create(l)) === l.par + 2, `daily ${key} is finished by its own route inside its pouch`);
+    retries += l.attempt; parSum += l.par;
+  }
+  check(JSON.stringify(daily('2026-11-22').platforms) !== JSON.stringify(daily('2026-11-23').platforms), 'two dates give two gardens');
+  let threw = false; try { daily('2026-02-30'); } catch { threw = true; } check(threw, 'an impossible date is refused');
+  console.log(`\n${n} dailies: mean par ${(parSum / n).toFixed(1)} for 9 patches, ${retries} discarded candidates, slowest build ${worst} ms, ${Date.now() - t0} ms in all (Node; the page builds one).`);
+}
+check(score(3, 19) === 1000000 - 3000 - 19, 'the board score formula is unchanged');
+
+console.log(`\n${assertions} checks; ${failures ? failures + ' FAILED' : 'all passed'}.`);
+process.exit(failures ? 1 : 0);
