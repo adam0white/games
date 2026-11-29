@@ -31,9 +31,11 @@ button.small { min-width: 0; font-size: 15px; }
 #cog { min-width: 44px; width: 44px; height: 44px; padding: 0; margin: 0; font-size: 22px; line-height: 1; } #cog[aria-expanded="true"] { background: #ffd9a0; }
 #menuLine { flex: 1; min-width: 0; margin: 0 8px; text-align: left; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #lockLine { margin: 0; }
-#menuSet { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows .26s cubic-bezier(.3,.9,.4,1), opacity .2s ease, visibility 0s .26s; }
-#menuSet.open { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition: grid-template-rows .26s cubic-bezier(.3,.9,.4,1), opacity .2s ease .05s, visibility 0s; }
-#menuSetIn { min-height: 0; overflow: hidden; }
+/* Settings open as a panel over the card, from the cog's corner, so no button under it moves (the owner, 2026-11-29). */
+#menu .card { position: relative; }
+#menuSet { position: absolute; left: 8px; right: 8px; top: 64px; z-index: 3; box-sizing: border-box; padding: 10px 8px 6px; background: var(--paper); border: 3px solid var(--ink); border-radius: 20px; box-shadow: 0 6px 0 var(--shade), 0 14px 30px #2b1d1455; transform-origin: calc(100% - 22px) -10px; transform: scale(.55); opacity: 0; visibility: hidden; transition: transform .22s cubic-bezier(.3,1.3,.5,1), opacity .16s ease, visibility 0s .22s; }
+#menuSet.open { transform: none; opacity: 1; visibility: visible; transition: transform .22s cubic-bezier(.3,1.3,.5,1), opacity .16s ease, visibility 0s; }
+#menuSet p { margin: 4px 0; }
 #cog { transition: transform .26s cubic-bezier(.3,.9,.4,1), background .2s; } #cog[aria-expanded="true"] { transform: rotate(90deg); }
 /* The static card is shorter than the filled one, so it stays unseen until the script has filled it (or 12 s pass, so a failed script still shows a page). Hidden, it takes no taps and no focus. */
 #menu .card { visibility: hidden; opacity: 0; animation: cardLate .25s 12s forwards; } html.ready #menu .card { visibility: visible; opacity: 1; animation: none; transition: opacity .18s ease; }
@@ -286,3 +288,11 @@ body.rush.sky #coach { top: 47vh; }
 #rushMission.done, #rushMission.keep { background: #d9ffd9; } #rushMission.lost { background: #eee; color: #777; text-decoration: line-through; }
 #dayMissions li.rm { text-align: center; } #dayMissions li.count { font-size: 13px; opacity: .8; }
 body.rush.mis #banner { top: calc(var(--rb, 150px) + 46px); }
+
+/* The shop's scrolling list gets the room (the owner, 2026-11-29): a tighter rank box and the two foot buttons on one row. */
+#shop #starBox { padding: 6px 8px; margin: 4px 0 6px; } #shop #starBox .title { font-size: 1em; line-height: 1.2; }
+#shop #starBox .need { font-size: 12px; margin: 2px 0; } #shop #starBox .need span { margin: 1px 2px; padding: 0 7px; }
+#shop #starBox .nextStep { margin: 0 0 4px; font-size: 14px; } #shop #starBox .twist { margin: 0 0 4px; font-size: 13px; }
+#shop #starBox button { min-height: 0; min-width: 0; padding: 6px 22px; font-size: 17px; margin: 2px 0; }
+#shop .shopFoot { display: flex; gap: 8px; align-items: center; margin: 6px 0 0; } #shop .shopFoot button { margin: 0; min-width: 0; } #shop #shopGo { flex: 1; padding-left: 8px; padding-right: 8px; } #shop #shopBack { flex: none; }
+@media (max-width: 520px) { #shop .card.wide { width: calc(100% - 12px); padding-left: 10px; padding-right: 10px; } }

@@ -39,10 +39,13 @@ for (const k of ['play', 'rush', 'shop']) assert.ok(m[k].bottom <= m.vh && m[k].
 res.closed = { play: m.play.bottom, rush: m.rush.bottom, shop: m.shop.bottom, vh: m.vh, notice: m.notice };
 // Open the cog.
 assert.equal(await page.evaluate(() => document.getElementById('menuSet').inert), true, 'closed settings cannot be focused');
-{ // The settings grow over several frames and the card moves with them.
-  await page.evaluate(() => { window.__h = []; const f = () => { window.__h.push([Math.round(document.getElementById('menuSet').getBoundingClientRect().height), Math.round(document.getElementById('play').getBoundingClientRect().top)]); if (window.__h.length < 40) requestAnimationFrame(f); }; requestAnimationFrame(f); });
-  await page.tap('#cog'); await page.waitForTimeout(800); const h = await page.evaluate(() => window.__h); const hs = [...new Set(h.map(x => x[0]))], end = hs.at(-1);
-  assert.ok(end > 80 && hs.filter(v => v > 0 && v < end).length >= 3, 'intermediate heights while opening: ' + hs); assert.ok(new Set(h.map(x => x[1])).size >= 4 || VH < 600, 'the card moves with it'); res.grow = hs.slice(0, 12);
+{ // The settings open as a panel over the card: it scales in over several frames, and no menu button moves.
+  const before = await q();
+  await page.evaluate(() => { window.__h = []; const f = () => { const r = document.getElementById('menuSet').getBoundingClientRect(); window.__h.push([Math.round(r.width), ['play', 'rush', 'toShop', 'menuCoins'].map(i => Math.round(document.getElementById(i).getBoundingClientRect().top)).join(',')]); if (window.__h.length < 40) requestAnimationFrame(f); }; requestAnimationFrame(f); });
+  await page.tap('#cog'); await page.waitForTimeout(800); const h = await page.evaluate(() => window.__h); const ws = [...new Set(h.map(x => x[0]))], end = ws.at(-1);
+  assert.ok(ws.filter(v => v > 0 && v < end).length >= 3, 'the panel grows over frames: ' + ws); assert.equal(new Set(h.map(x => x[1])).size, 1, 'no menu button moves while the panel opens: ' + [...new Set(h.map(x => x[1]))]);
+  const after = await q(); for (const k of ['play', 'rush', 'shop']) assert.equal(after[k].top, before[k].top, k + ' stays put'); res.grow = ws.slice(0, 10);
+  const set = after.set; assert.ok(set.top >= 0 && set.bottom <= after.vh && set.left >= 0 && set.right <= after.vw, 'the panel fits on screen: ' + JSON.stringify(set));
 }
 m = await q(); await shot('2-open'); assert.equal(await page.evaluate(() => document.getElementById('menuSet').inert), false);
 assert.equal(m.set.shown, true); assert.equal(m.expanded, 'true'); assert.ok(m.cog.top >= 0 && m.cog.bottom <= m.vh, 'the cog stays on screen while settings are open: ' + m.cog.top); assert.ok(await page.evaluate(() => !!document.querySelector('#menuSet input[type=checkbox]')), 'the record switch is behind the cog'); assert.ok(m.look.shown && m.next.text.length > 5, 'next-style line shown');
@@ -51,6 +54,7 @@ res.open = { next: m.next.text, setBottom: m.set.bottom };
 const seen = []; for (let i = 0; i < 4; i++) { await page.tap('#look1'); await page.waitForTimeout(150); seen.push((await q()).lookKey); }
 assert.deepEqual(seen.slice(0, 3).sort(), ['diner', 'storybook', 'toon'].sort(), 'rank 0 has the three free styles: ' + seen); assert.equal(seen[3], seen[0]); res.rank0 = seen;
 await page.tap('#cog'); await page.waitForTimeout(450); assert.equal((await q()).set.shown, false, 'cog closes');
+await page.tap('#cog'); await page.waitForTimeout(400); await page.mouse.click(5, 5); await page.tap('h1', { force: true }).catch(() => {}); await page.waitForTimeout(400); assert.equal((await q()).set.shown, false, 'a tap outside the panel closes it');
 // A locked shift explains itself on its own line, not in the top bar.
 await page.tap('#nights .pip[data-lock]'); await page.waitForTimeout(200); { const l = await page.evaluate(() => ({ lock: document.getElementById('lockLine').textContent, w: document.getElementById('lockLine').scrollWidth <= innerWidth, line: document.getElementById('menuLine').textContent })); assert.ok(l.lock.length > 8 && l.w, 'lock line'); assert.equal(l.line, (await q()).line.text); res.lock = l.lock; }
 // Shop title.
