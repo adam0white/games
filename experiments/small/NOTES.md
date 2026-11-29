@@ -115,7 +115,7 @@ fourth collection row, "Play together", that repeats those games (they also stay
 not added: with three such games a row shows all of them without a control to learn.
 
 Review fixes the same day: each row's count says what it counts ("0 of 3 tried"); a tile tap moves keyboard focus
-to the chosen card's Play button; the Alibi preview now drags the stamp onto the suspect (a bare tap only inspects
+to the chosen card's Play button; the Alibi preview now takes the stamp from the bottom right and drags it onto the suspect (a bare tap only inspects
 in the game); Turkish lines for Alibi, Borrowed Time, Grapevine, Follow Me and Thumb Duel and the "friend by link"
 label were made more natural. The experiments phone check waits for the trial cards, since `#own` is empty.
 
