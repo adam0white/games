@@ -156,6 +156,23 @@ if (arg('--search')) {
   }
 }
 const rows = [];
+// The thistle rings only a patch its throw reaches. A player who wastes every seed (a short throw onto the own
+// ledge) must see each thistle throw end in a take, in the gardens with no wind and no bird to turn its seed.
+if (!off && !arg('--mutate')) {
+  let throws = 0, takes = 0;
+  for (let i = 0; i < LEVELS; i++) {
+    const l = level(i);
+    if (!l.thistle || l.wind || l.birds.length) continue;
+    const s = create(l);
+    for (let n = 0; n < 12 && s.status === 'play'; n++) {
+      s.events.length = 0;
+      if (launch(s, 0, -40) === false) break;
+      resolve(s);
+      for (const e of s.events) { if (e.e === 'weed-launch') throws++; if (e.e === 'weed-take') takes++; }
+    }
+  }
+  check(throws >= 10 && takes === throws, `a thistle throw at a patch nobody bloomed takes it (${takes} of ${throws})`);
+}
 if (!off && !arg('--mutate')) {
   check(routes.length === LEVELS && routes.every(Boolean), `a stored route for each of the ${LEVELS} gardens`);
   for (let i = 0; i < LEVELS; i++) {

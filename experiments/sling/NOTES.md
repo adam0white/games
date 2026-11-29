@@ -153,7 +153,7 @@ thumb runs per garden, 10 daily dates; `--full` runs 60 thumb runs and 45 dates.
 
 The thumb players follow the par route with every pull off by up to 3 or 7 units on each axis, and plan again with
 the greedy guide after a miss. They measure how much a slip costs, not how a person plays. Clumsy thumb: first
-eight gardens average 91%, last eight 48%. The two plans end differently in 12 gardens; closest-first loses 7.
+eight gardens average 91%, last eight 49%. The two plans end differently in 12 gardens; closest-first loses 7.
 With pods switched to plain soil every one of the 10 pod gardens costs more seeds and 6 are lost.
 
 The checks can fail. `--mutate` (water takes nothing): 1 check fails. `--off pods`: 4 fail (the pod probe, the

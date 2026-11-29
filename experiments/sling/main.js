@@ -52,7 +52,7 @@ const set = settings('sling', {
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let screen = 'menu', s = null, isDaily = false, date = '', at = 0, par = 1, seconds = 0, finalScore = 0, acc = 0, last = performance.now(), clock = 0, endDelay = 0;
-let finger = null, keyAim = { dx: -44, dy: 80 }, shake = 0, boardEpoch = 0, boardRequest = 0, threw = false, optsFrom = 'menu', running = false, flash = 0;
+let finger = null, keyAim = { dx: -44, dy: 80 }, shake = 0, boardEpoch = 0, boardRequest = 0, threw = false, keyed = false, optsFrom = 'menu', running = false, flash = 0;
 let particles = [], rings = [], texts = [], sparks = [], blooms = new Map(), wilt = new Map(), weedLine = null, weedLineFor = null;
 const cv = $('c'), g = cv.getContext('2d');
 let W = 360, H = 640, dpr = 1;
@@ -118,7 +118,7 @@ function begin(d = false, index = prog.at) {
   date = sameDay ? date : dayKey();   // a retry keeps the date the run began with, across midnight
   const l = d ? dailyGarden(date) : level(at);
   s = create(l, { extra: set.get('pouch') === 'roomy' ? 2 : 0 });
-  par = l.par; seconds = 0; acc = 0; endDelay = 0; finalScore = 0; threw = false; keyAim = { dx: -44, dy: 80 };
+  par = l.par; seconds = 0; acc = 0; endDelay = 0; finalScore = 0; threw = false; keyed = false; keyAim = { dx: -44, dy: 80 };
   save.runs++; store();
   show('play');
   running = true;
@@ -292,6 +292,7 @@ addEventListener('keydown', e => {
   else if (k === 'r' || k === 'R') begin(isDaily, at);
   else if ('123'.includes(k)) pick(KIND_IDS[Number(k) - 1]);
   else {
+    keyed = true;
     if (k === 'ArrowLeft') keyAim.dx += 3; if (k === 'ArrowRight') keyAim.dx -= 3;
     if (k === 'ArrowUp') keyAim.dy += 3; if (k === 'ArrowDown') keyAim.dy -= 3;
     const m = Math.hypot(keyAim.dx, keyAim.dy);
@@ -611,7 +612,7 @@ function draw() {
   }
   // The aim arc: the rules' own flight for this pull, as far as the guide setting shows.
   // Before the first throw of the first garden the page pulls the sling itself, slowly, over and over.
-  const show = !finger && !threw && !isDaily && at === 0 && screen === 'play' && !busy(s) && s.status === 'play';
+  const show = !finger && !threw && !keyed && !isDaily && at === 0 && screen === 'play' && !busy(s) && s.status === 'play';
   const demo = show ? (u => ({ dx: -38 * u, dy: 82 * u, u }))(Math.min(1, (clock % 2.6) / 1.5)) : null;
   if (demo && demo.u > 0.1) {
     const f = s.flowers[s.selected], hx = f.x + demo.dx * 0.42, hy = f.y - 20 + demo.dy * 0.42;
