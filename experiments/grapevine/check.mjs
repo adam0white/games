@@ -521,7 +521,7 @@ async function hubRefresh(page) {
 // a hint ends the run even after a restart; Again on a solved village changes nothing; a reload keeps the route;
 // the last level's card goes on to it once every village has three stars; each win is recorded as more-<n>, won.
 async function moreVillages(page) {
-  const sent = page.context().labSent;
+  const sent = page.context().labSent, sentAt = sent.length;
   const moreKey = () => page.evaluate(() => JSON.parse(localStorage.getItem('grapevine-more') || 'null'));
   const solveNow = async what => {
     const st = await state(page), lv = await levelNow(page);
@@ -558,7 +558,7 @@ async function moreVillages(page) {
   st = await state(page); assert.equal(st.moreN, 2);
   const lv2 = await levelNow(page);
   await page.evaluate(() => document.querySelector('#hint').click()); // as after three misses, without waiting for them
-  assert.equal((await moreKey()).hinted, 2, 'the hint is kept against village 2');
+  assert.deepEqual([(await moreKey()).hinted, (await moreKey()).run], [2, 0], 'the hint is kept against village 2 and ends the run at once');
   // Restart: the hint still counts against the run.
   await finger(page, '#pause', [['pointerdown', 0, 0]]);
   await page.click('#restart');
@@ -579,10 +579,13 @@ async function moreVillages(page) {
   const lv3 = await levelNow(page), part = solve(lv3).best.slice(0, 3);
   await finger(page, '#c', dragSteps(st.nodes, part, true));
   await finger(page, '#c', [['pointerup', st.nodes[part[2]].x, st.nodes[part[2]].y]]);
+  // Meanwhile the player learns one-way lanes (another tab): the village keeps the tier it opened with.
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('grapevine-save')); s.opened = 32; localStorage.setItem('grapevine-save', s && JSON.stringify(s)); });
   await page.reload(); await until(page, () => window.grapevineState, 'state hook');
   st = await state(page);
   assert.equal(st.mode, 'more', 'a reload goes back to the More village'); assert.equal(st.moreN, 3);
-  assert.deepEqual(st.route, part, 'with the route drawn so far');
+  assert.deepEqual(st.route, part, 'with the route drawn so far'); assert.equal(st.tier, 0, 'on the tier it opened with');
+  assert.deepEqual(await levelNow(page), lv3, 'the same village');
   assert.ok(st.paused, 'paused');
   await page.click('#resume');
   await finger(page, '#pause', [['pointerdown', 0, 0]]);
@@ -590,7 +593,7 @@ async function moreVillages(page) {
   assert.match(await page.textContent('#more small'), /#3/, 'the menu button names the next village');
   // Recorded: each More win is a run with its own level name and outcome won.
   for (let i = 0; i < 100 && !sent.some(r => r.game === 'grapevine' && r.data?.start?.level === 'more-3' && r.data.outcome === 'left'); i++) await sleep(50);
-  const runs = sent.filter(r => r.game === 'grapevine' && r.kind === 'run' && String(r.data.start.level).startsWith('more-'));
+  const runs = sent.filter(r => r.game === 'grapevine' && r.kind === 'run' && String(r.data.start?.level).startsWith('more-'));
   assert.deepEqual(runs.filter(r => r.data.outcome === 'won').map(r => r.data.start.level), ['more-1', 'more-2', 'more-2'], 'More wins are recorded per village');
   assert.ok(runs.some(r => r.data.start.level === 'more-3' && r.data.outcome === 'left'), 'leaving a More village is recorded');
   // The last level: with every village at three stars, its card goes on to More villages.
@@ -598,10 +601,12 @@ async function moreVillages(page) {
   await page.goto(`${base}/grapevine/?level=60`); await until(page, () => window.grapevineState, 'state hook');
   await page.click('#play');
   await solveNow('level 60 solved');
+  for (let i = 0; i < 100 && !sent.some(r => r.kind === 'run' && r.data.start?.level === 60 && r.data.outcome === 'won'); i++) await sleep(50);
+  sent.splice(sentAt); // run() later counts the records of the levels; these were this section's
   await sleep(1200);
   assert.match(await page.textContent('#next'), /More villages/, 'the last card offers More villages');
   await page.click('#next');
-  st = await state(page); assert.equal(st.mode, 'more'); assert.equal(st.moreN, 3); assert.equal(st.tier, 3, 'tier 3 after the keeper');
+  st = await state(page); assert.equal(st.mode, 'more'); assert.equal(st.moreN, 3); assert.equal(st.tier, 0, 'village 3 keeps the tier it opened with, though the player now has the keeper');
   await page.evaluate(() => localStorage.clear());
 }
 
@@ -819,7 +824,7 @@ async function run(page, phone) {
 
   // Lab recording: solved runs with their summary; a left run when the player went to the menu.
   await sleep(400);
-  const runs = sent.filter(r => r.game === 'grapevine' && r.kind === 'run');
+  const runs = sent.filter(r => r.game === 'grapevine' && r.kind === 'run' && !String(r.data.start?.level).startsWith('more-')); // More villages have their own section
   const outcomes = runs.map(r => r.data.outcome);
   assert.ok(outcomes.filter(o => o === 'won').length >= 4, `solved runs sent (${outcomes})`);
   assert.ok(outcomes.includes('left'), 'leaving a level is sent');

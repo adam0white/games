@@ -283,7 +283,7 @@ const rises = (mins, rand) => {
 const LAST = LEVELS[LEVELS.length - 1];
 let moreSlow = 0, moreIdle = 0;
 for (let tier = 0; tier < DAILY_TIERS.length; tier++) {
-  const mins = [], rand = [], flatMins = [], flatRand = [];
+  const mins = [], rand = [], flatMins = [], flatRand = [], boards = new Set();
   let ok = 0, fallback = 0;
   for (let n = 1; n <= MORE_N; n++) {
     const t = Date.now(), a = moreVillage(n, tier, LAST); moreSlow = Math.max(moreSlow, Date.now() - t);
@@ -294,7 +294,7 @@ for (let tier = 0; tier < DAILY_TIERS.length; tier++) {
     const plain = sol.solvable && w.correct && stars(sol.best.length - 1, a.min) === 3 && JSON.stringify(a) === JSON.stringify(b)
       && straightPaths(a).every(p => !walk(a, p).correct) && (a.fallback || greedyRate(a, n, 200) <= MORE_GREEDY);
     if (plain) ok++; else fail(`more village ${n} at tier ${tier} (seed ${moreSeed(n, tier)})`);
-    mins.push(a.min); rand.push(wanderRate(a, n, 200));
+    mins.push(a.min); rand.push(wanderRate(a, n, 200)); boards.add(JSON.stringify([a.nodes, a.edges, a.want]));
     if (tier === 0) {
       const f = generate(moreSeed(n, tier), moreSpec(1, tier), 200);
       flatMins.push(f.min); flatRand.push(wanderRate(f, n, 200));
@@ -302,6 +302,8 @@ for (let tier = 0; tier < DAILY_TIERS.length; tier++) {
   }
   check(fallback <= MORE_N * MORE_FALLBACK, `more villages tier ${tier}: ${fallback} of ${MORE_N} fall back to the daily village`);
   const far = [500, 2000, 100000].map(n => moreVillage(n, tier, LAST));
+  for (const lv of far) boards.add(JSON.stringify([lv.nodes, lv.edges, lv.want]));
+  check(boards.size === MORE_N + far.length, `more villages tier ${tier}: ${boards.size} different boards in ${MORE_N + far.length} villages`);
   check(far.every(lv => solve(lv).solvable && lv.min >= avg(mins.slice(-MORE_BLOCK)) - 1), `more villages tier ${tier}: villages 500, 2000 and 100000 are solvable and as long as 41 to 60`);
   check(avg(mins.slice(0, 10)) >= LAST.min, `more villages tier ${tier}: villages 1 to 10 average ${avg(mins.slice(0, 10)).toFixed(1)} hops, no shorter than level 60 (${LAST.min})`);
   check(rises(mins, rand), `more villages tier ${tier}: the curve rises (shortest ${mins.length} villages in blocks of ${MORE_BLOCK})`);

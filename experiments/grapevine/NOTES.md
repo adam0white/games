@@ -959,3 +959,30 @@ The owner asked for more content: 60 fixed villages and one daily a day run out 
 ### Not verified
 
 - No person has played More villages. The difficulty is the bots' measure only.
+
+### Codex review (read-only, second model family) and what changed
+
+Ran once on commit 5c0909e1 with the lens "a player who has cleared the 60 levels and wants more". Fixed:
+
+- Another tab could roll the run back: each tab held its own copy of `grapevine-more` and wrote it whole. Every
+  change now reads the key again first (`freshMore`), and so does the menu button.
+- A village changed under a drawn route when the player's tier rose in another session (a reload showed a new
+  board). The current village now pins the tier it first opened with (`pin` in `grapevine-more`); reload and Again use
+  it. check.mjs raises `opened` to 32 between drawing and reloading and asserts the same village and route.
+- A hint left the old run on the menu until the village was won. A hint now sets the run to 0 at once.
+- Records name the board: `rec.start` for a More village carries `tier` and `board` (the seed); `rec.end` carries
+  `run` (whether the win added to the run).
+- PR CI runs phone.mjs with PHONE_QUICK=1, which skipped the separate 'grapevine more' entry. The More check is now
+  part of the `grapevine` entry.
+- The lantern on a More board shows ∞ under the number, so village 1 does not read as level 1.
+
+Left, with reasons:
+
+- After all 180 stars the menu's Play button still points at the campaign; making More the primary button is a taste
+  call for the owner.
+- Again on a solved village is practice only: it cannot repair a run. Kept on purpose (otherwise the run is free).
+- A fallback village (random cap dropped) can be easier than the curve: tier 1 village 1 is won by the random
+  player 22.5% of the time. Fallbacks are under 5% per tier (bots).
+- bots.mjs section 11 passed a generator that returned one board for every village past 60. Added: villages 1 to 60
+  and the three far ones are all different boards, per tier.
+- In Turkish at 320x568 the last lines of the kit's recording notice need a small scroll (26 px); English fits.
