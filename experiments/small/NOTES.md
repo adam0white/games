@@ -62,31 +62,31 @@ The owner picked the deck on 2026-11-26. The `?v=grid` variant (all games at onc
 The owner, 2026-11-29: "Other experiments can be moved into small games, but polish each nicely". Alibi, Borrowed Time, Grapevine, Fix-It Stall, Follow Me, Night Vine, Night Flock, Harvest Morning, Seed Sling and Thumb Duel moved from the experiments page (`EXPERIMENTS` in `experiments/experiments/catalog.js`, now empty) to `SMALL`.
 
 - **Addresses did not move.** Each keeps `/<slug>/` (its folder `experiments/<slug>/`), so shared links, saves and lab record slugs stay. `href` in `catalog.js` says so; the slug is the folder name. `kit/home.js` takes the slug from the last part of the address, so it works at `/<slug>/` with no change and no `{ slug }` option. On this branch none of the ten imports `kit/home.js` yet; their builders were told to wire it (`home(lab('<slug>'), { back: [...] })`). Until a game does, its card says Opened after a visit from the home, never Played or a win.
-- **Kinds.** Warm up (quick): Fix-It Stall, Follow Me, Harvest Morning, Thumb Duel. Think: Alibi, Grapevine, Borrowed Time, Night Flock. Wind down (calm): Seed Sling (no clock, the pause card says "Take your time"), Night Vine. Now 8 quick, 9 think, 5 calm.
-- **`tr`.** Harvest Morning (only its music switch has Turkish), Seed Sling (no Turkish) and Thumb Duel (Turkish only in its friend-by-link screens) have no `tr`, so a Turkish player sees "İngilizce" on their cards. Set `tr: true` when a game plays in Turkish.
-- **Picks change.** The seeds run over the whole list, so with twenty-two games every day's pick and three changed from 2026-11-29 on (a night begun before the deploy may show a different three). The checks' day moved from 2026-11-24 to 2041-09-23, the first later day with the same pick (Podwire) and three (Pour, Night Sand, Thankful Garden), so the check's story did not change.
+- **Kinds.** Warm up (quick): Fix-It Stall, Follow Me, Harvest Morning, Thumb Duel. Think: Alibi, Grapevine, Borrowed Time, Night Flock, Night Vine (calm until its rebuild added dawn and the bindweed; think since). Wind down (calm): Seed Sling (no clock; a finite pouch). Now 8 quick, 10 think, 4 calm.
+- **`tr`.** After their rebuilds all ten play in Turkish (each `words.js` uses `kit/i18n.js` with a `tr` table), so all ten have `tr: true`. Harvest Morning and Seed Sling also have Turkish names (Hasat Sabahı, Tohum Sapanı), taken from their own `words.js`.
+- **Picks change.** The seeds run over the whole list, so with twenty-two games every day's pick and three changed from 2026-11-29 on (a night begun before the deploy may show a different three). The checks' day moved from 2026-11-24 to 2041-09-23, the first later day with the same pick (Podwire) and three (Pour, Night Sand, Thankful Garden), so the check's story did not change; when Night Vine became think it moved again, to 2029-04-24, for the same reason.
 - **The collection in three rows** (Warm up, Think, Wind down), each with "n / of" tried, in deck order; a tile still brings its card to the middle. Twenty-two tiles in one grid gave no way to find "a calm one".
 - **Dots to a count.** More than twelve cards (`DOTS` in `main.js`) show "3 / 22 · Think" between the arrows instead of a dot per card: twenty-two dots and two arrows do not fit 320 px.
 - **No "new arrival" badge.** A card's mark already says New until the player tries the game, and the deck puts untried games right after today's pick, so a returning player meets the ten first. A second badge would say the same thing.
-- **Lines and hooks.** English lines are the games' own from the experiments page, shortened to fit a 320 px card in Turkish; no level counts in the lines, since the games were being changed. Hooks are in `words.js`.
+- **Lines and hooks.** The lines were rewritten after the rebuilds to say how each game plays now (Night Vine's and Night Flock's are their builders'), still with no level counts. Hooks are in `words.js`.
 - **Previews.** Each of the ten has a still and a moving preview in `arrivals.js`, drawn from screenshots of the game at 390 x 844 (2026-11-29, on the games as they were on main; their builders may change their look).
 
-### Level counts and saves of the ten, for adding `of` (read 2026-11-29 on main; the games were being changed)
+### Level counts and saves of the ten (read 2026-11-29 on main, after each builder's rebuild merged)
 
-All ten are in `UNCOUNTED` (`scripts/small-catalog.test.mjs`, `ARRIVALS`) and have no reader in `marks.js`. To count one: add its count to `COUNTS` in the test, `of` in `catalog.js`, a reader in `marks.js` `P`, and a finished save in the test's `finished`. Re-read each game first.
+Each has `of` in `catalog.js`, a count read from its own code in `COUNTS` (`scripts/small-catalog.test.mjs`), a reader in `marks.js` `P`, a finished save and a partial one in the test. A level counts once won, never because it is open.
 
-| Game | Count today, where | Save key, and a finished save |
-| --- | --- | --- |
-| Alibi | 36 cases: `CASES.length`, `alibi/sim.js` (plus daily and hard daily) | `alibi-save`: `{ level, campaignVersion: 2, stars: { <n>: 1..3 } }`; finished: `stars` has 1..36, `level` 36 (clamped, so `level` alone cannot say finished) |
-| Borrowed Time | no levels: one life of 3 chapters (`CHAPTERS`, `borrowed/sim.js`); a gallery of 16 roles | `borrowed-save`: `{ runs, best, gallery: { <role 0..15>: n } }`; nearest to finished: 16 gallery keys. Likely stays uncounted, or counts roles |
-| Grapevine | 60 levels: `LEVELS.length`, `grapevine/levels.js` | `grapevine-save`: `{ best: { <n>: 1..3 }, opened }`; finished: `opened: 61` |
-| Fix-It Stall | 44 levels: `MAP.length` (`COUNT`), `fixit/levels.js` (plus open stall, daily) | `fixit-save`: `{ levels: { <n>: 1..3 } }`; finished: keys 1..44 |
-| Follow Me | 24 stages: `LEVELS.length - 1` (index 0 is null; `LAST_STAGE`), `ducklings/levels.js` | `ducklings-save`: `{ opened, stars: { <n>: 0..3 } }`; finished: stars 1..24 at 1 or more (`opened` caps at 24) |
-| Night Vine | 10 beds, a literal 10 in `vine/sim.js` and `vine/main.js` (no export), then an endless arbour | `night-vine:save`: `{ unlocked, level, best }`; `unlocked: 10` means bed 10 is open, not cleared; the game would need to save or export a cleared mark |
-| Night Flock | 20 evenings: `LIMIT_LEVEL`, `flock/sim.js` | `night-flock-2:save` `{ unlocked }` and `night-flock-2:stars` `{ <n>: bit mask }`; finished: a stars key for 20 |
-| Harvest Morning | 12 fields: `LEVELS.length`, `harvest/sim.js` (plus a daily field) | `harvest-save`: `{ stars: [12] }`; finished: every entry 1 or more |
-| Seed Sling | 15 gardens: `LEVELS` (a number), `sling/sim.js` (plus a daily) | `sling-save`: `{ stars: [15], level: 0..14 }`; finished: every star entry 1 or more |
-| Thumb Duel | no levels: 3 bot strengths, `STRENGTHS`, `duel/brain.js` | `duel-save`: `{ matches, solo: { easy, medium, hard: { won, best } } }`; nearest to finished: `solo.hard.won > 0`. Likely stays uncounted |
+| Game | `of`, where the game says it | What `marks.js` counts (save key) | Finished |
+| --- | --- | --- | --- |
+| Fix-It Stall | 44: `COUNT`, `fixit/levels.js` | `fixit-save` `levels` keys 1..44 with stars | all 44 |
+| Follow Me | 40: `LAST_STAGE`, `ducklings/levels.js` (index 0 is no stage) | `ducklings-save` `stars` 1..40 above 0 (`opened` is only open) | all 40 |
+| Alibi | 36: `CASES.length`, `alibi/sim.js` | `alibi-save` `stars` 1..36 (a lost case keeps `retries`, no stars) | all 36 |
+| Borrowed Time | 12: `CASES`, `borrowed/cases.js` | `borrowed-save` `book.stars` 1..12 above 0 (0 is tried, unsolved) | all 12 |
+| Grapevine | 60: `LEVELS.length`, `grapevine/levels.js` | `grapevine-save`: the larger of `best` keys and `opened` - 1 | `opened: 61` |
+| Thumb Duel | 8: `RANKS`, `duel/ladder.js` (ranks 0..7; the crowns after the final never end) | `duel-ladder` `ranks[r].won`: the highest rank won, + 1 (a first-version player starts at rank 3 by `topFromOld`, so ranks under the highest won count) | rank 7 (the final) won |
+| Harvest Morning | 12: `LEVELS.length`, `harvest/sim.js` | `harvest-save` `stars` (an array of 12) above 0; days after 12 (`harvest-barn`) are endless | all 12 |
+| Night Flock | 20: `LIMIT_LEVEL`, `flock/sim.js` | `night-flock-2:stars` `{ n: bit mask }`, a key per evening won (0 is a win with no star), or `night-flock-2:save` `unlocked` - 1 | a key for 20 (`unlocked` stops at 20) |
+| Night Vine | 15: `BEDS`, `vine/sim.js` | `night-vine:garden` `stars` at 2 or 3 (one star reaches the window but does not open the next bed), or `unlocked` - 1 there or in the first version's `night-vine:save` | 2 or more stars on bed 15 |
+| Seed Sling | 24: `LEVELS`, `sling/sim.js` | `sling-gardens` `g` (stars per garden from 0) above 0; `sling-save` `stars` are the first version's fifteen lessons and do not count | all 24 |
 
 Minutes on the cards are from each game's NOTES (mostly bot or modelled times; no person timed): 1 to 3.
 

@@ -14,6 +14,7 @@ const { SMALL, PLAYERS, playersOf } = await import('../experiments/small/catalog
 const { progress } = await import('../experiments/small/marks.js');
 
 const lab = path => import(new URL(`../experiments/small/${path}`, import.meta.url).href);
+const top = path => import(new URL(`../experiments/${path}`, import.meta.url).href);
 // Where each game keeps its level count. Exported by the game wherever it is; Night Sand's BEDS has the endless
 // garden as bed 0 before its ten numbered beds (night-sand/sim.js), which is how its save counts them.
 const COUNTS = {
@@ -25,14 +26,22 @@ const COUNTS = {
   'night-splitlight': async () => (await lab('night-splitlight/levels.js')).LEVELS.length,
   'wild-pour': async () => (await lab('wild-pour/sim.js')).LEVELS,
   'night-rubbing': async () => (await lab('night-rubbing/plates.js')).PLATES.length,
+  // The ten that joined on 2026-11-29 live at experiments/<slug>/, not under small/.
+  fixit: async () => (await top('fixit/levels.js')).COUNT,
+  ducklings: async () => { const { LEVELS, LAST_STAGE } = await top('ducklings/levels.js'); assert.equal(LEVELS[0], null, 'Follow Me: stage 0 is no stage'); return LAST_STAGE; },
+  alibi: async () => (await top('alibi/sim.js')).CASES.length,
+  borrowed: async () => (await top('borrowed/cases.js')).CASES,
+  grapevine: async () => (await top('grapevine/levels.js')).LEVELS.length,
+  duel: async () => (await top('duel/ladder.js')).RANKS, // ranks 0..7; the crowns after the final have no end
+  harvest: async () => (await top('harvest/sim.js')).LEVELS.length,
+  flock: async () => (await top('flock/sim.js')).LIMIT_LEVEL,
+  vine: async () => (await top('vine/sim.js')).BEDS,
+  sling: async () => (await top('sling/sim.js')).LEVELS,
 };
 // Games with no fixed number of levels: the card says "Played" or "Finished", never "n / of".
 const UNCOUNTED = new Set(['thankful', 'pitch', 'ring', 'wild2-face-shift']);
-// The ten games that joined on 2026-11-29 were being changed by their own builders when they joined, so none has `of`
-// yet: their cards say Played (from hub:results, kit/home.js) until each gets a count here, an `of` in catalog.js and
-// a reader in marks.js. Where each keeps its count and save today: experiments/small/NOTES.md, 2026-11-29.
+// The ten games that joined on 2026-11-29 and kept their own addresses.
 const ARRIVALS = ['alibi', 'borrowed', 'grapevine', 'fixit', 'ducklings', 'vine', 'flock', 'harvest', 'sling', 'duel'];
-for (const slug of ARRIVALS) UNCOUNTED.add(slug);
 
 test('every small game with levels has the same total in the catalogue as in its own code', async () => {
   for (const game of SMALL) {
@@ -45,6 +54,7 @@ test('every small game with levels has the same total in the catalogue as in its
 });
 
 const ones = n => Array(n).fill(1);
+const byLevel = (n, value) => Object.fromEntries(ones(n).map((_, i) => [i + 1, value(i + 1)]));
 // A save with every level done, in each game's own format (keys as in the games' main.js).
 const finished = {
   'night-bells': { 'night-bells:save': { v: 1, stars: ones(8) }, 'night-bells:more': { v: 1, stars: ones(16) } },
@@ -55,6 +65,16 @@ const finished = {
   'night-splitlight': { 'night-splitlight:plate': 18, 'night-splitlight:done': '1' },
   'wild-pour': { 'wild-pour:save': { v: 1, stars: ones(8) } },
   'night-rubbing': { 'night-rubbing:save': { level: 6, unlocked: 6 }, 'night-rubbing:more': { v: 1, level: 12, unlocked: 12 }, ...Object.fromEntries(ones(12).map((_, i) => [`night-rubbing:proof:${i + 1}`, {}])) },
+  fixit: { 'fixit-save': { v: 1, bank: 900, unlocked: ['dent'], levels: byLevel(44, n => 1 + (n % 3)), times: {} } },
+  ducklings: { 'ducklings-save': { v: 1, opened: 40, stars: byLevel(40, () => 3), best: {} } },
+  alibi: { 'alibi-save': { level: 36, campaignVersion: 2, stars: byLevel(36, () => 2), retries: {} } },
+  borrowed: { 'borrowed-save': { v: 1, runs: 20, best: 0, book: { stars: byLevel(12, () => 1), tries: {} } } },
+  grapevine: { 'grapevine-save': { v: 1, opened: 61, best: byLevel(60, () => 3) } },
+  duel: { 'duel-save': { v: 1, matches: 30 }, 'duel-ladder': { top: 8, crowns: 1, ranks: Object.fromEntries(ones(8).map((_, i) => [i, { won: 1, run: 1, best: 1 }])) } },
+  harvest: { 'harvest-save': { v: 1, stars: ones(12), best: ones(12).map(() => 25), runs: 12 } },
+  flock: { 'night-flock-2:save': { v: 1, unlocked: 20, best: 0 }, 'night-flock-2:stars': byLevel(20, n => n % 8) },
+  vine: { 'night-vine:save': { v: 1, unlocked: 10, level: 10 }, 'night-vine:garden': { v: 1, unlocked: 15, level: 15, stars: byLevel(15, n => 2 + (n % 2)) } },
+  sling: { 'sling-gardens': { v: 1, g: ones(24), at: 23 } },
 };
 const seed = saves => { store.clear(); for (const [k, v] of Object.entries(saves)) store.set(k, typeof v === 'string' ? v : JSON.stringify(v)); };
 
@@ -72,6 +92,35 @@ test('partial saves count what was done, in the formats players have', () => {
   assert.equal(progress('night-rubbing').score, 1, 'Carbon Cabinet: one print filed');
   seed({ 'wild2-face-shift:save': { v: 1, runs: 2, stars: [1, 0, 0, 0] }, 'wild2-face-shift:booth': { v: 1, runs: 3 } });
   assert.equal(progress('wild2-face-shift').score, 5, 'Face Shift: classic and booth runs both count');
+  // The ten of 2026-11-29: a level counts once won, never because it is open.
+  seed({ 'fixit-save': { v: 1, levels: { 1: 3, 2: 1, 3: 2 } } });
+  assert.equal(progress('fixit').score, 3, 'Fix-It Stall: three levels starred');
+  seed({ 'ducklings-save': { v: 1, opened: 6, stars: { 1: 3, 2: 2, 3: 1, 4: 1, 5: 1 } } });
+  assert.equal(progress('ducklings').score, 5, 'Follow Me: five stages home, the sixth only open');
+  seed({ 'alibi-save': { level: 4, campaignVersion: 2, stars: { 1: 3, 2: 3, 3: 1 }, retries: { 4: 2 } } });
+  assert.equal(progress('alibi').score, 3, 'Alibi: three cases solved; case 4 lost twice does not count');
+  seed({ 'borrowed-save': { v: 1, runs: 3, book: { stars: { 1: 2, 2: 0 }, tries: { 1: 1, 2: 2 } } } });
+  assert.equal(progress('borrowed').score, 1, 'Borrowed Time: case 2 tried, not solved');
+  seed({ 'grapevine-save': { v: 1, opened: 8, best: { 1: 3, 2: 2, 3: 3, 4: 1, 5: 1, 6: 2, 7: 1 } } });
+  assert.equal(progress('grapevine').score, 7, 'Grapevine: level 8 open, seven won');
+  seed({ 'duel-ladder': { top: 3, crowns: 0, ranks: { 0: { won: 2, run: 0, best: 1 }, 1: { won: 1, run: 1, best: 1 }, 2: { won: 1, run: 1, best: 1 }, 3: { won: 0, run: 0, best: 0 } } } });
+  assert.equal(progress('duel').score, 3, 'Thumb Duel: three ranks beaten, the fourth lost to');
+  seed({ 'duel-ladder': { top: 3, crowns: 0, ranks: {} }, 'duel-save': { v: 1, solo: { hard: { won: 1, run: 1, best: 1 } } } });
+  assert.equal(progress('duel').score, 0, 'Thumb Duel: a first-version player starts at rank 3 but has won no rank');
+  seed({ 'harvest-save': { v: 1, stars: [3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0] } });
+  assert.equal(progress('harvest').score, 3, 'Harvest Morning: three fields');
+  seed({ 'night-flock-2:save': { v: 1, unlocked: 4 }, 'night-flock-2:stars': { 1: 7, 2: 0, 3: 1 } });
+  assert.equal(progress('flock').score, 3, 'Night Flock: three evenings won, one with no star; evening 4 open');
+  seed({ 'night-flock-2:save': { v: 1, unlocked: 20 }, 'night-flock-2:stars': byLevel(19, () => 1) });
+  assert.deepEqual(progress('flock'), { score: 19, of: 20, finished: false }, 'Night Flock: evening 20 open, not won');
+  seed({ 'night-vine:garden': { v: 1, unlocked: 4, stars: { 1: 3, 2: 2, 3: 2, 4: 1 } } });
+  assert.equal(progress('vine').score, 3, 'Night Vine: one star on bed 4 reaches the window but does not get through');
+  seed({ 'night-vine:save': { v: 1, unlocked: 7, level: 7 } });
+  assert.equal(progress('vine').score, 6, 'Night Vine: a first-version save with bed 7 open');
+  seed({ 'night-vine:garden': { v: 1, unlocked: 15, stars: { ...byLevel(14, () => 2), 15: 1 } } });
+  assert.deepEqual(progress('vine'), { score: 14, of: 15, finished: false }, 'Night Vine: one star on the last bed is not through');
+  seed({ 'sling-gardens': { v: 1, g: [3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], at: 3 }, 'sling-save': { v: 1, stars: ones(15), level: 14 } });
+  assert.equal(progress('sling').score, 3, 'Seed Sling: three gardens; the first version\'s lessons are not these gardens');
   seed({});
   for (const game of SMALL) assert.equal(progress(game.slug).score, 0, `${game.slug}: nothing saved, nothing counted`);
 });

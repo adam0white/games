@@ -361,8 +361,9 @@ const json = JSON.stringify;
 // cleared (1 / 24). The rest is what the drafts left: Saltplate opened, a two-night streak up to yesterday, and
 // tonight's first stop opened on a draft (no time, so a win reported later can never be counted for it).
 // It was 2026-11-24 with twelve games; the seeds run over the whole catalogue, so with twenty-two (2026-11-29) the
-// same night falls on 2041-09-23, the first day after that with this pick and these three.
-const DAY = '2041-09-23', YESTERDAY = '2041-09-22';
+// same night fell on 2041-09-23; with Night Vine moved from calm to think (as its 2026-11-29 rebuild plays) it falls on
+// 2029-04-24, the first day after 2026-11-24 with this pick and these three.
+const DAY = '2029-04-24', YESTERDAY = '2029-04-23';
 const smallSeed = {
   'night-bells:save': json({ v: 1, stars: [2, 0, 0, 0, 0, 0, 0, 0], best: 0, sound: true, tries: 1, look: 'amber' }), 'night-bells:hint': '1',
   'hub:opened': json({ 'night-saltplate': '2026-11-20', 'wild-pour': DAY }),
