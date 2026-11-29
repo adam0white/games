@@ -28,10 +28,10 @@
   #grid button small { display: block; font-size: 9px; letter-spacing: -1px; color: #ffd24a; margin-top: 2px; height: 10px; }
   #grid button.locked { border-style: dashed; color: #fff4dc66; background: transparent; }
   #grid button.next { border-color: #ffb347; background: #ffb34733; box-shadow: 0 0 10px #ffb34788; }
-  #daily small { color: #ffd24a; }
+  #daily small, #more small { color: #ffd24a; }
   /* Locked until the village that teaches the daily's last piece: dimmed, a padlock and that village's number. */
-  #daily.locked { opacity: .5; border-style: dashed; }
-  #daily.locked small { color: #fff4dc; }
+  #daily.locked, #more.locked { opacity: .5; border-style: dashed; }
+  #daily.locked small, #more.locked small { color: #fff4dc; }
   .stars { font-size: 46px; line-height: 1; letter-spacing: 4px; margin: .1em 0 .2em; }
   .stars span { display: inline-block; color: #ffffff22; transform: scale(.4); transition: transform .35s cubic-bezier(.3,1.8,.5,1), color .2s; }
   .stars span.on { color: #ffd24a; text-shadow: 0 0 14px #ffb347; transform: scale(1); }
@@ -92,7 +92,8 @@
   .start-actions { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 8px 0; }
   .start-actions button { min-width: 0; margin: 0; padding-inline: .7em; }
   .start-actions #play { flex: 1 0 auto; font-size: clamp(16px, 5vw, 21px); white-space: nowrap; }
-  .start-actions #daily { flex: 0 1 auto; }
+  .start-actions #daily, .start-actions #more { flex: 0 1 auto; }
+  .start-actions.more-row { margin-top: 0; }
   .start-actions #play.chase { font-size: clamp(15px, 4.4vw, 17px); white-space: nowrap; }
   .settings { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 6px 0; }
   .settings button { margin: 0; }
@@ -115,7 +116,19 @@
     #grid { gap: 4px; margin: 6px 0; }
     #grid button { height: 44px; }
   }
-  @media (max-height: 600px) { h1 { font-size: 2.1em; } }
+  @media (max-height: 600px) {
+    h1 { font-size: 2.1em; }
+    /* The More villages row: the two start rows share one gap, so the menu still fits 320x568 without scrolling. */
+    .start-actions { margin: 4px 0; }
+    .start-actions.more-row { margin: 0 0 4px; }
+    .start-actions button { min-height: 44px; padding-block: 0; }
+    #grid { margin: 4px 0; }
+    #menu h1 { margin: 0; }
+    #tabs { margin-top: 2px; }
+    #menu .settings { margin: 2px 0; }
+    #tabs button { min-height: 44px; }
+    #menu .lab-notice { line-height: 1.2 !important; margin-top: 4px !important; }
+  }
 </style>
 </head>
 <body>
@@ -126,6 +139,7 @@
 <div id="menu" class="screen veil on"><div>
   <h1 data-i18n="title"></h1>
   <div class="start-actions"><button id="play" class="main"></button><button id="daily"><span aria-hidden="true">☀</span> <span data-i18n="daily"></span> <small aria-hidden="true"></small></button></div>
+  <div class="start-actions more-row"><button id="more"><span aria-hidden="true">∞</span> <span data-i18n="moreVillages"></span> <small aria-hidden="true"></small></button></div>
   <div id="tabs"></div>
   <div id="grid"></div>
   <p id="unlockCue" aria-hidden="true"></p>
@@ -170,7 +184,7 @@
 </dialog>
 <script type="module">
 import { LEVELS, CHAPTERS } from './levels.js';
-import { MAX_HOPS, walk, refuse, hint as hintRoute, stars as starsFor, same, daily, dailySeed, DAILY_TIERS, ONEWAY, isGate, gateOpen, lane, tierFor, fromKey, SHAPES, COLOURS } from './sim.js';
+import { MAX_HOPS, walk, refuse, hint as hintRoute, stars as starsFor, same, daily, dailySeed, moreVillage, DAILY_TIERS, ONEWAY, isGate, gateOpen, lane, tierFor, fromKey, SHAPES, COLOURS } from './sim.js';
 import { token, villager, badge, bubble, backdrop, lanterns, barrier, look, emblem, sun, change, shape, tapHand, WIDE, BOARD_HALF, COLOUR, INK, CREAM, roundRect, setMarks } from './art.js';
 import { readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
@@ -202,6 +216,24 @@ const KEY = 'grapevine-save';
 // `daily` keeps only villages solved on their own day, so the streak counts days played on the day.
 const save = { v: 1, sound: true, best: {}, opened: 1, daily: {}, dailyHops: {}, dailyTier: {}, bestStreak: 0, dailyLate: {}, ...readJson(KEY, {}) };
 const store = () => writeJson(KEY, save);
+// More villages, the endless run after the levels, keeps its own key so grapevine-save never changes shape.
+// at: the next village; run: villages solved in a row, each the first time, without a hint; best: the longest run;
+// solved: villages solved; hinted: the village a hint was last used on (a hint there ends the run, even after a restart).
+const MORE_KEY = 'grapevine-more';
+// pin: { n, t } the tier the current village was first opened at, so a reload or Again after the player learns a new
+// piece shows the same board. Another tab may have moved on: every change reads the key again first (freshMore).
+const moreSave = { v: 1, at: 1, run: 0, best: 0, solved: 0, hinted: 0, pin: null, ...readJson(MORE_KEY, {}) };
+const freshMore = () => Object.assign(moreSave, readJson(MORE_KEY, {}));
+const storeMore = () => writeJson(MORE_KEY, moreSave);
+// The tier of More village n: the pinned one for the current village, else the player's daily tier now.
+function moreTier(n) {
+  if (urlTier !== null) return urlTier;
+  freshMore();
+  if (moreSave.pin?.n === n) return moreSave.pin.t;
+  const t = tierFor(save.opened);
+  if (n >= moreSave.at) { moreSave.pin = { n, t }; storeMore(); }
+  return t;
+}
 const dateKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const today = () => dateKey(new Date());
 const daysAgo = k => { const d = new Date(); d.setDate(d.getDate() - k); return dateKey(d); };
@@ -343,7 +375,10 @@ function ghostSpot(v) {
 const DT = 1 / 60;
 let HOP = PACE[set.get('pace')] ?? 18; // ticks per hop of the message (the `pace` setting)
 let screen = 'menu', paused = false, t = 0, acc = 0, last = performance.now();
-let mode = 'level', index = 0, dailyKey = null; // index: 0-based level
+let moreClean = false; // the last More win added to the run
+let mode = 'level', index = 0, dailyKey = null, moreN = 0; // index: 0-based level; moreN: the More village
+// The level name the play records use: a number, daily-<date> or more-<village>.
+const recLevel = () => mode === 'daily' ? `daily-${dailyKey}` : mode === 'more' ? `more-${moreN}` : index + 1;
 let route = [], trail = null, sends = 0, fails = 0, hints = 0, hintAt = 0, touched = false, startT = 0;
 let sending = null, result = null, wrong = null, lastStars = 0;
 let react = [], refuseT = [], happyT = 0, puzzledT = 0, particles = [], shake = 0, ripples = [], grow = 0, gone = [];
@@ -387,6 +422,12 @@ function begin(i, how = 'level', day = null) {
     const lv = daily(seed, LEVELS[20], tier);
     level = { ...lv, name: 'Daily village' };
     setChapter(DAILY_LOOK[lv.tier ?? tier] ?? 1);
+  } else if (how === 'more') {
+    moreN = Math.max(1, Math.floor(i) || 1); late = false;
+    tier = moreTier(moreN);
+    const lv = moreBoard(moreN, tier);
+    level = { ...lv, name: 'More village' };
+    setChapter(DAILY_LOOK[lv.tier ?? tier] ?? 1);
   } else { index = i; level = LEVELS[i]; late = false; setChapter(chapterOf(i)); }
   keepers = level.nodes.map((n, v) => (n.kind === 'keeper' ? v : -1)).filter(v => v >= 0);
   gateT = level.edges.map(([, , type]) => (isGate(type) && gateOpen(type, 0) ? 1 : 0));
@@ -401,7 +442,14 @@ function begin(i, how = 'level', day = null) {
   $('hint').style.display = 'none';
   layout(); paused = false; snd.release(); show('play');
   checkpoint();
-  rec.start({ level: how === 'daily' ? `daily-${dailyKey}` : i + 1, ...set.snapshot() });
+  rec.start({ level: recLevel(), ...(mode === 'more' ? { tier, board: level.seed ?? null } : {}), ...set.snapshot() });
+}
+// More villages are made on the phone (sim.js moreVillage, tens of milliseconds); the last few are kept for Again.
+const moreBoards = new Map();
+function moreBoard(n, t) {
+  const key = `${n}:${t}`;
+  if (!moreBoards.has(key)) { moreBoards.set(key, moreVillage(n, t, LEVELS[LEVELS.length - 1])); if (moreBoards.size > 4) moreBoards.delete(moreBoards.keys().next().value); }
+  return moreBoards.get(key);
 }
 
 // ---------------------------------------------------------------- route editing (shared by tap and drag)
@@ -562,14 +610,25 @@ function win() {
     else save.daily[dailyKey] = Math.max(save.daily[dailyKey] || 0, lastStars);
     save.dailyHops[dailyKey] = Math.min(save.dailyHops[dailyKey] ?? Infinity, hops);
     save.bestStreak = Math.max(save.bestStreak || 0, streak());
+  } else if (mode === 'more') {
+    // Only the first win of a village moves the run: Again on a solved village changes nothing.
+    freshMore();
+    moreClean = moreN >= moreSave.at && hints === 0 && moreSave.hinted !== moreN;
+    if (moreN >= moreSave.at) {
+      moreSave.solved++;
+      moreSave.run = moreClean ? moreSave.run + 1 : 0;
+      moreSave.best = Math.max(moreSave.best, moreSave.run);
+      moreSave.at = moreN + 1;
+    }
+    storeMore(); // grapevine-save is not written: More villages never change it
   } else {
     payoff = CHAPTERS.findIndex(([, b]) => b === index + 1) + 1; // the last level of a chapter
     save.best[index + 1] = Math.max(save.best[index + 1] || 0, lastStars);
     save.opened = Math.max(save.opened, Math.min(LEVELS.length, index + 2));
     if (index + 1 >= LEVELS.length) save.opened = LEVELS.length + 1;
   }
-  store();
-  rec.end('won', { level: mode === 'daily' ? `daily-${dailyKey}` : index + 1, stars: lastStars, sends, hints });
+  if (mode !== 'more') store();
+  rec.end('won', { level: recLevel(), stars: lastStars, sends, hints, ...(mode === 'more' ? { run: moreClean } : {}) });
   endTimer = 70;
 }
 function miss(heard) {
@@ -592,6 +651,7 @@ function burst(x, y, col, n) {
 $('hint').addEventListener('click', () => {
   if (screen !== 'play' || paused || sending) return;
   hintAt++; hints++;
+  if (mode === 'more') { freshMore(); if (moreN >= moreSave.at) { moreSave.hinted = moreN; moreSave.run = 0; storeMore(); } } // a hint ends the run at once
   setRoute(hintRoute(level, hintAt)); grow = 0;
   const v = route[route.length - 1]; react[v] = 1;
   tone(SCALE[Math.min(SCALE.length - 1, route.length)], 0.25, 0.07, 'sine');
@@ -977,7 +1037,12 @@ function hud(time) {
   g.beginPath(); g.arc(lx, ly, 19, 0, Math.PI * 2); g.fillStyle = '#ffb347'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = INK; g.stroke();
   g.fillStyle = '#3a1a10'; g.textAlign = 'center'; g.font = '800 17px ui-rounded, system-ui, sans-serif';
   if (mode === 'daily') sun(g, lx, ly, 10);
-  else g.fillText(word('number', { n: number(index + 1) }), lx, ly + 1);
+  else {
+    const shown = mode === 'more' ? moreN : index + 1;
+    if (shown > 99) g.font = '800 12px ui-rounded, system-ui, sans-serif';
+    g.fillText(word('number', { n: number(shown) }), lx, ly + 1);
+    if (mode === 'more') { g.font = '800 13px ui-rounded, system-ui, sans-serif'; g.fillStyle = '#ffd98a'; g.fillText('∞', lx, ly + 29); } // a More village, not level n
+  }
   // now -> wanted. Three pictures: an arrow (not yet), an equals sign in a dashed frame (the news is right but the
   // listener cannot be reached from here), a green tick in a green pill (right, and one more hop delivers it).
   const now = trail.msgs.at(-1);
@@ -1249,7 +1314,7 @@ function resultWords() {
   const last = mode === 'level' && index + 1 >= LEVELS.length;
   $('doneTitle').textContent = word(payoff ? 'chapterDone' : ['heard', 'spotOn', 'justRight'][lastStars - 1]);
   $('stars').setAttribute('aria-label', word('stars', { n: number(lastStars), total: number(3) }));
-  const best = mode === 'daily' ? dayStars(dailyKey) : save.best[index + 1];
+  const best = mode === 'daily' ? dayStars(dailyKey) : mode === 'more' ? 0 : save.best[index + 1];
   const hopScore = hops === level.min ? `${n} ✓` : `${n} / ${min}`;
   const lines = [labelledPicture(`👣 ${hopScore}`, word(hops === level.min ? 'shortest' : 'hops', { n, min }))];
   if (best > lastStars) lines.push(labelledPicture(`🏅 ${'★'.repeat(best)}`, word('bestStars', { stars: '★'.repeat(best) })));
@@ -1257,6 +1322,11 @@ function resultWords() {
     const fewest = number(save.dailyHops[dailyKey]), days = number(streak());
     lines.push(labelledPicture(`🏅 ${fewest}`, late ? word('fewestOn', { n: fewest, date: date(dailyKey) }) : word('fewestToday', { n: fewest })));
     if (!late) lines.push(labelledPicture(`🔥 ${days}`, word(streak() === 1 ? 'streakOne' : 'streak', { n: days })));
+  }
+  if (mode === 'more') {
+    const run = number(moreSave.run), top = number(moreSave.best);
+    lines.push(labelledPicture(`🔥 ${run}`, word(moreSave.run === 1 ? 'moreRunOne' : 'moreRun', { n: run })));
+    if (moreSave.best > moreSave.run) lines.push(labelledPicture(`🏅 ${top}`, word('moreBest', { n: top })));
   }
   week();
   $('doneLine').replaceChildren(...lines);
@@ -1279,14 +1349,19 @@ function resultWords() {
     $('next').textContent = !day ? word('tomorrow') : day === today() ? word('daily')
       : day === daysAgo(1) ? word('yesterday') : word('dayVillage', { day: weekday(day, 'long') });
     $('next').disabled = !day;
+  } else if (mode === 'more') {
+    $('next').textContent = word('moreNext', { n: number(moreSave.at) });
+    $('next').disabled = false;
   } else {
-    $('next').textContent = word(more ? 'chase' : last ? 'allDone' : payoff ? 'nextChapter' : 'next', { n: number(more) });
-    $('next').disabled = last && !more;
+    // Every village at three stars: the button goes on to More villages.
+    const onward = last && !more && moreOpen();
+    $('next').textContent = word(more ? 'chase' : onward ? 'moreVillages' : last ? 'allDone' : payoff ? 'nextChapter' : 'next', { n: number(more) });
+    $('next').disabled = last && !more && !onward;
   }
 
   // Draw the picture before the Share tap. The plain-text copy includes the same route and result.
   const run = walk(level, sentRoute);
-  const where = word(mode === 'daily' ? 'dailyDate' : 'level', { n: number(index + 1), date: dailyKey ? date(dailyKey) : '' });
+  const where = word(mode === 'daily' ? 'dailyDate' : mode === 'more' ? 'moreVillage' : 'level', { n: number(mode === 'more' ? moreN : index + 1), date: dailyKey ? date(dailyKey) : '' });
   const title = word('shareTitle', { title: word('title'), where, stars: '★'.repeat(lastStars) });
   const comic = sentRoute.map((_, k) => word(receiptKey(k, run.msgs, run.changes))).join(' → ');
   const ending = word('shareHops', { from: messageText(run.msgs[0]), to: messageText(run.msgs.at(-1)), n });
@@ -1424,6 +1499,7 @@ function menu() {
   tab = chapterOf(n - 1) - 1;
   prerequisite = null;
   dailyLabel();
+  moreLabel();
   levelGrid();
   soundLabel();
 }
@@ -1456,6 +1532,22 @@ function dailyLabel() {
 const DAILY_AT = Math.max(...[...DAILY_TIERS[0].kinds.map(([kind]) => kind), ...(DAILY_TIERS[0].sleepy?.[1] ? ['once'] : [])]
   .map(kind => LEVELS.findIndex(lv => lv.nodes.some(n => (kind === 'once' ? n.once : n.kind === kind))) + 1));
 const dailyOpen = () => save.opened > DAILY_AT || Object.keys(save.daily).length > 0 || Object.keys(save.dailyLate).length > 0;
+// More villages open with the daily village (same pieces, same unlock).
+const moreOpen = () => dailyOpen();
+function moreLabel() {
+  freshMore();
+  const button = $('more'), open = moreOpen();
+  button.classList.toggle('locked', !open);
+  if (open) button.removeAttribute('aria-disabled'); else button.setAttribute('aria-disabled', 'true');
+  if (!open) {
+    button.querySelector('small').textContent = `🔒\u00a0${number(DAILY_AT)}`;
+    button.setAttribute('aria-label', `${word('moreVillages')} · ${word('unlock', { n: number(DAILY_AT) })}`);
+    return;
+  }
+  const at = number(moreSave.at), run = moreSave.run > 0 ? `🔥\u00a0${number(moreSave.run)}` : '';
+  button.querySelector('small').textContent = [`#${at}`, run].filter(Boolean).join(' · ');
+  button.setAttribute('aria-label', [word('moreVillages'), word('moreNext', { n: at }), moreSave.run > 0 ? word('moreRun', { n: number(moreSave.run) }) : ''].filter(Boolean).join(' · '));
+}
 const dailyTarget = () => (save.daily[today()] || save.dailyLate[today()] ? nextDayFrom(null) : null) ?? today();
 const openTo = i => i + 1 <= save.opened || i + 1 === urlLevel; // can the player start 0-based level i?
 function showPrerequisite() {
@@ -1517,16 +1609,23 @@ $('play').addEventListener('click', () => {
   const n = Number($('play').dataset.level) || 1;
   begin(n - 1);
 });
-// A tap on the locked daily button stays on the menu: a low tone, and the Play button nudges.
+// A tap on the locked daily or More button stays on the menu: a low tone, and the Play button nudges.
 let dailyNudges = 0;
 $('daily').addEventListener('click', () => {
   if (dailyOpen()) return begin(0, 'daily', dailyTarget());
+  nudgePlay();
+});
+$('more').addEventListener('click', () => {
+  if (moreOpen()) return begin(moreSave.at, 'more');
+  nudgePlay();
+});
+function nudgePlay() {
   dailyNudges++;
   snd.unlock(); tone(130, 0.18, 0.06, 'square', -20);
   $('play').animate?.(reduced
     ? [{ boxShadow: '0 4px 0 #b8642a, 0 0 0 0 #ffd24a' }, { boxShadow: '0 4px 0 #b8642a, 0 0 0 5px #ffd24a' }, { boxShadow: '0 4px 0 #b8642a, 0 0 0 0 #ffd24a' }]
     : [{ transform: 'none' }, { transform: 'scale(1.1)' }, { transform: 'scale(.97)' }, { transform: 'none' }], { duration: 520, easing: 'ease-out' });
-});
+}
 function pause() {
   if (screen !== 'play' || paused) return;
   paused = true; finger = null; show('paused'); snd.hold();
@@ -1537,21 +1636,24 @@ function resume() {
 }
 $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
 $('resume').addEventListener('click', resume);
+const replay = () => begin(mode === 'more' ? moreN : index, mode, dailyKey);
 $('restart').addEventListener('click', () => {
-  rec.end('left', { level: mode === 'daily' ? `daily-${dailyKey}` : index + 1, stars: 0, sends, hints });
-  begin(index, mode, dailyKey);
+  rec.end('left', { level: recLevel(), stars: 0, sends, hints });
+  replay();
 });
 $('toMenu').addEventListener('click', () => {
-  rec.end('left', { level: mode === 'daily' ? `daily-${dailyKey}` : index + 1, stars: 0, sends, hints });
+  rec.end('left', { level: recLevel(), stars: 0, sends, hints });
   paused = false; snd.release(); show('menu');
 });
 $('next').addEventListener('click', () => {
   if (mode === 'daily') { const day = nextDay(); if (day) begin(0, 'daily', day); return; }
+  if (mode === 'more') return begin(moreSave.at, 'more');
   if (mode !== 'level') return;
   if (index + 1 < LEVELS.length) begin(index + 1);
   else if (chase()) begin(chase() - 1);
+  else if (moreOpen()) begin(moreSave.at, 'more');
 });
-$('again').addEventListener('click', () => begin(index, mode, dailyKey));
+$('again').addEventListener('click', replay);
 $('doneMenu').addEventListener('click', () => show('menu'));
 onLeave(pause);
 addEventListener('keydown', e => {
@@ -1563,18 +1665,18 @@ addEventListener('keydown', e => {
 
 // For browser checks: a small picture of the state.
 window.grapevineState = () => ({
-  screen: paused ? 'paused' : screen, paused, t, mode, level: mode === 'daily' ? 'daily' : index + 1, opened: save.opened,
+  screen: paused ? 'paused' : screen, paused, t, mode, level: mode === 'daily' ? 'daily' : mode === 'more' ? `more-${moreN}` : index + 1, opened: save.opened,
   route: [...route], hops: route.length - 1, min: level?.min ?? null, sending: !!sending, hop: sending ? sending.i + sending.p : null,
   result, stars: lastStars, sends, fails, hints, sound: save.sound,
   now: level ? (sending ? sending.shown : trail.msgs[trail.msgs.length - 1]) : null, want: level?.want ?? null,
   nodes: level ? pos.map((p, i) => ({ x: Math.round(p.x), y: Math.round(p.y), kind: level.nodes[i].kind })) : [],
   from: level?.from ?? null, to: level?.to ?? null, hintShown: $('hint').style.display === 'block', touched,
-  R, chapter, tab, tier: mode === 'daily' ? tier : null, phase: level ? nowPhase() : null,
+  R, chapter, tab, tier: mode === 'daily' || mode === 'more' ? tier : null, phase: level ? nowPhase() : null,
   memo: level ? nowMemo().map(fromKey) : [], gates: [...gateT], streak: streak(), bestStreak: save.bestStreak,
   dailyHops: save.dailyHops[today()] ?? null, shareText, shared, payoff, hintClear,
   day: mode === 'daily' ? dailyKey : null, late: mode === 'daily' && late, dailyLate: { ...save.dailyLate },
   refusal: refusal && { why: refusal.why, v: refusal.v, from: refusal.from, t: +refusal.t.toFixed(3) },
-  dailyOpen: dailyOpen(), dailyAt: DAILY_AT, dailyNudges, lastTone,
+  dailyOpen: dailyOpen(), dailyAt: DAILY_AT, dailyNudges, lastTone, moreOpen: moreOpen(), more: { ...moreSave }, moreN: mode === 'more' ? moreN : null,
   cut: cut && { v: cut.v, tail: [...cut.tail], t: +cut.t.toFixed(3) }, hopDots: level ? hopDots() : null,
   lesson: lesson && lesson.kind, right: level ? same(trail.msgs.at(-1), level.want) : null, deliver: level ? deliverable() : null,
 });
@@ -1644,7 +1746,7 @@ function staticWords() {
 function localize() {
   staticWords();
   soundLabel();
-  if (screen === 'menu') { dailyLabel(); levelGrid(); }
+  if (screen === 'menu') { dailyLabel(); moreLabel(); levelGrid(); }
   updateBoardCue();
 }
 function switchLanguage() {
@@ -1667,7 +1769,7 @@ function checkpoint() {
   const editing = level && (screen === 'play' || paused) && result !== 'won';
   // A delivery in flight can be sent again after reload. Never award it twice.
   const unfinished = editing && route.at(-1) === level.to ? route.slice(0, -1) : route;
-  const draft = editing ? { mode, index, date: dailyKey, route: unfinished, board: boardId() } : null;
+  const draft = editing ? { mode, index, n: moreN, date: dailyKey, route: unfinished, board: boardId() } : null;
   try { history.replaceState({ ...history.state, grapevineRoute: draft }, ''); } catch {}
 }
 
@@ -1676,8 +1778,10 @@ const boardId = () => level ? `${level.seed ?? level.name}:${level.nodes.length}
 function resumeReload() {
   const draft = history.state?.grapevineRoute;
   if (!draft || !Array.isArray(draft.route) || draft.route.length > MAX_HOPS + 1) return;
-  if (draft.mode === 'daily' ? !inWeek(draft.date) : draft.mode !== 'level' || !LEVELS[draft.index] || !openTo(draft.index)) return;
-  begin(draft.index, draft.mode, draft.date);
+  if (draft.mode === 'more') {
+    if (!moreOpen() || !Number.isInteger(draft.n) || draft.n < 1 || draft.n > moreSave.at) return;
+  } else if (draft.mode === 'daily' ? !inWeek(draft.date) : draft.mode !== 'level' || !LEVELS[draft.index] || !openTo(draft.index)) return;
+  begin(draft.mode === 'more' ? draft.n : draft.index, draft.mode, draft.date);
   if (draft.board === boardId() && draft.route.every(v => Number.isInteger(v) && level.nodes[v]) && walk(level, draft.route).valid) {
     setRoute(draft.route);
     touched = route.length > 1;

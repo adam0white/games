@@ -1213,7 +1213,27 @@ const GAMES = {
   // The three games of 2026-11-23. Each has its own full check (experiments/<slug>/check.mjs); this is the shared part:
   // the page loads through the kit with no error, a run starts from Play, pause holds it, and leaving for the menu
   // sends one lab record marked as an agent run. Run a game's own check after changing that game.
-  grapevine: page => started(page, 'grapevine', 'grapevineState', '#toMenu'),
+  // Grapevine, then its More villages (2026-11-29): with village 25 cleared, the button opens village 1 of the endless
+  // run; leaving it sends one run named more-1; grapevine-save is untouched and the run's own key holds no progress yet.
+  async grapevine(page) {
+    await started(page, 'grapevine', 'grapevineState', '#toMenu');
+    const save = JSON.stringify({ v: 1, sound: true, best: Object.fromEntries(Array.from({ length: 25 }, (_, k) => [k + 1, 3])), opened: 26, daily: {} });
+    await page.goto(`${base}/grapevine/?labRunSource=agent`); await page.evaluate(LAB_LOCAL);
+    await page.evaluate(s => { localStorage.setItem('grapevine-save', s); localStorage.removeItem('grapevine-more'); }, save);
+    await page.reload(); await until(page, () => window.grapevineState?.().screen === 'menu', 'menu');
+    await page.click('#more'); await until(page, () => window.grapevineState().mode === 'more', 'a More village starts');
+    assert.equal((await page.evaluate(() => window.grapevineState().moreN)), 1, 'village 1');
+    await page.evaluate(() => { const el = document.querySelector('#pause'); el.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, pointerType: 'touch', bubbles: true, cancelable: true })); el.click(); });
+    await page.click('#toMenu'); await until(page, () => window.grapevineState().screen === 'menu', 'back on the menu');
+    const moreRuns = () => labRuns(page, 'grapevine').filter(r => String(r.data.start?.level).startsWith('more-'));
+    for (let i = 0; i < 80 && !moreRuns().length; i++) await sleep(100);
+    const runs = moreRuns();
+    assert.equal(runs.length, 1, 'one run sent'); assert.deepEqual([runs[0].data.start.level, runs[0].data.outcome], ['more-1', 'left']);
+    assert.equal(await page.evaluate(() => localStorage.getItem('grapevine-save')), save, 'grapevine-save untouched');
+    const more = await page.evaluate(() => JSON.parse(localStorage.getItem('grapevine-more') || '{}'));
+    assert.deepEqual([more.at ?? 1, more.run ?? 0, more.solved ?? 0], [1, 0, 0], 'no More progress from leaving');
+    await page.evaluate(() => { localStorage.removeItem('grapevine-save'); localStorage.removeItem('grapevine-more'); });
+  },
   ducklings: page => started(page, 'ducklings', 'ducklingsState', '#pauseMenu'),
   async fixit(page) {
     await started(page, 'fixit', 'fixitState', '#quit');
