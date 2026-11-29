@@ -11,6 +11,46 @@ Protocol 7 carries both forecasts for each seat. At seed 205, round 8, tick 70, 
 The live camera fits both nests and both sugar piles. Dotted paths show the routes. Returning ants carry outlined grains. In the 372-pixel-wide field used for the 390 × 844 phone fixture, the cracker spans 97 pixels and the grip counts use 13-pixel type. The paint test checks all 20 candidate slots and keeps the sugar labels clear of the ring. The browser walk adds a frame of the first laden return before any input.
 
 In-process verification passed 272 Crumbwar tests, all 50 balance checks (including 480 pinned Rival outcomes), and all 17 transport workloads. The coordinator owns the browser walk, socket checks and deployment. No person has played this version.
+||||||| Stash base
+
+## Haul Duels · first Arena ruleset
+
+The unlisted entry is `/crumbwar/duels/haul/`. It offers a ranked human duel, immediate novice Practice and an unrated private invite. A queued player sees the Practice offer after 15 seconds. Continuing to wait keeps their original place. The private invitation expires after five minutes and admits one other guest. The casual page at `/crumbwar/haul/` and its `/crumbwar/play?mode=haul` socket still use the existing room directory.
+
+| Decision | First slice |
+| --- | --- |
+| Game | Every duel uses Haul round one, seed 1, short-haul, 20 Hz and a 45-second simulation clock. Both seats are fixed before tick one. The adapter uses the existing Haul simulation, input validation, wire frames and novice orders. |
+| Identity | Choosing a guest action creates an opaque guest ID and a generated alias. The HMAC-SHA256 cookie is host-only, scoped to the Arena API, HttpOnly, Secure and SameSite=Strict. It expires after a year. Clearing the cookie or changing the signing key loses access to the old identity. |
+| Queue | One pool named `haul:opening-v1`. The mutual Elo band starts at 100 points and widens by 100 every ten seconds to 800. Within the band the oldest eligible ticket wins. A ticket expires after 30 seconds without a poll. Seat reservations last 45 seconds before start. Cross-region latency has not been measured. |
+| Ladder | Guests start at 1500, K is 32, and the rating becomes established after five scored ranked games. Each guest has one active match. The ladder admits six new entries per guest per minute and two ranked starts per unordered pair per rolling 24 hours. The Worker also uses its existing per-address join limiter. |
+| Disconnect | The clock pauses if a player drops. Each seat has 12 seconds of cumulative reconnect time during a round. A clear leaver forfeits. If both players exhaust their time offline, the round is void. An interrupted simulation with no durable terminal result also voids. |
+| Settlement | The match saves its terminal outcome before delivery. Its alarm retries delivery after a lost acknowledgment. The ladder validates the starting roster, ruleset and season, records the result, transfers a single rounded Elo delta and releases both seats in one SQLite transaction. Duplicate delivery returns the existing decision. Only a ranked horn or forfeit changes the ladder. |
+
+The Worker exposes lobby actions under `/crumbwar/api/arena/haul/` and its authenticated socket at `play` under that prefix. Migration `v2-arena` adds the SQLite classes `Arena` (binding `ARENA`) and `ArenaMatch` (binding `ARENA_MATCH`). Every match has a separate object. The API obtains the roster from the ladder before forwarding a socket.
+
+**Stored data.** The ladder stores the private guest ID, alias, publication choice, Elo, ranked count, admission counters, active reservation, queue times, expiring invitation and match history. The match stores its roster, phase and terminal result for recovery. The public board shows up to 50 opted-in aliases with Elo and ranked games. Guests can unpublish their entry and still read their own rating and ten most recent results. Ranked lab starts and summaries carry `mode: "haul-ranked"` and `ratingEligible: true`. Arena IDs, aliases, invite tokens and Elo stay out of lab records.
+
+**Trial measurements.** The existing Analytics Engine dataset uses index `arena` and the ruleset in `blob1`. For `blob2 = 'paired'`, `double1` is one seat’s queue time in milliseconds. Its median and p95 describe paired players. Compare paired seats with new `queued` tickets for the human match rate. Compare `fallback` with `offer` for bot take-up. Match events record reconnects, terminal reason, winning seat and absolute score margin when available. Count unordered pairs in the private ranked match table to measure repeat-pair concentration. Report aggregate measurements.
+
+**Coordinator acceptance.** Run a scheduled five-player round robin. Every participant must finish a human duel. The odd player must be able to choose clearly labeled solo play. Claim an invite and finish it unrated. Replay a ranked settlement and verify both ratings and game counts change exactly once. The script plays all ten pairings, one fallback and one invite through normal client inputs. It checks the authoritative horn, each guest’s result, Elo and game count, every duplicate acknowledgment, and a total of 7500 Elo after every round.
+
+From the repo root, start Wrangler on fresh local storage. Keep this server running while the second command runs in another terminal. Both variables below belong to this local run.
+
+```sh
+arena_store=$(mktemp -d)
+pnpm exec wrangler dev --config workers/crumbwar/wrangler.jsonc --local --port 8799 \
+  --persist-to "$arena_store" --var "ARENA_SECRET:$(openssl rand -hex 32)" --var ARENA_TEST_RETRY:1
+```
+
+```sh
+node workers/crumbwar/loadtest/arena-round-robin.mjs
+```
+
+Stop the local server and remove its temporary storage after the trial. Before deployment, the coordinator sets a stable production `ARENA_SECRET` with `pnpm exec wrangler secret put ARENA_SECRET --config workers/crumbwar/wrangler.jsonc`. The production configuration omits `ARENA_TEST_RETRY`.
+
+**Verification on Node 26.12.0.** In-process, `node --test workers/crumbwar/test/` passed 298 tests, including 38 new Arena cases. Injecting a storage error on the second player’s rating update rolled back both seats. Disabling the duplicate-result guard made the retry regression fail. The round-robin script also passed in-process against both DO classes with SQLite, simulated sockets and an accelerated clock. The existing 50 Haul balance checks passed. The repository lane passed 138 checks and skipped its offline lab-slug lookup. Wrangler 4.164.0 bundled both DO bindings and the static assets in a dry run. The kit phone check requires a loopback listener, which the sandbox denied.
+
+**Remaining acceptance.** Verify browser enrollment, opt-in, reconnect and recording, the real-socket round robin, a deployment with legacy Haul clients connected, and the scheduled five-person trial. No person has played this Arena slice. Accounts and passkeys, seasons, leagues, calibrated bot tiers, a second title and the separate Arena Worker wait. Classic, Feast and Rush remain in the Worlds family.
 
 ## Whole points and Practice · protocol 6
 

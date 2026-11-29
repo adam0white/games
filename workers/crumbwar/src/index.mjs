@@ -2,6 +2,10 @@
 // for a WebSocket and hands the socket to that room's Durable Object.
 export { Room } from './room.mjs';
 export { Directory } from './directory.mjs';
+export { Arena } from './arena-ladder.mjs';
+export { ArenaMatch } from './arena-match.mjs';
+import { ARENA_API } from './arena-config.mjs';
+import { arenaFetch } from './arena-http.mjs';
 import { getMode } from '../public/crumbwar/shared/modes.js';
 import { HAUL_VERSION, PRACTICE_MODE, isHaulMode } from '../public/crumbwar/haul/wire.js';
 import { PROTO } from '../public/crumbwar/shared/config.js';
@@ -56,6 +60,7 @@ function closeWith(code, why) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), q = url.searchParams, trusted = same(q.get('lt'), env.LOADTEST_KEY);
+    if (url.pathname.startsWith(ARENA_API)) return arenaFetch(request, env);
     const mode = q.has('mode') ? q.get('mode') : 'classic';
     const haul = isHaulMode(mode), version = haul ? HAUL_VERSION : PROTO;
     if (!haul && (!getMode(mode) || getMode(mode).enabled === false)) return new Response('unknown mode', { status: 400 });

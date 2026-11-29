@@ -1044,3 +1044,26 @@ for (const lost of [false, true]) test(
   assert.ok(runs[1].data.trace.some(entry => entry[2] === "KeyC"));
   assert.ok(!runs[1].data.trace.some(entry => entry.includes("cloth-vote")));
 });
+
+test("a settled Arena round records ranked eligibility without its match or lobby profile", async t => {
+  const p = await page(t);
+  const { start, finishDuel } = await import("../public/crumbwar/haul/haul.js?test=" + encodeURIComponent(t.name));
+  const { connectDuel } = await import("../public/crumbwar/duels/haul/transport.js");
+  const match = { id: crypto.randomUUID(), kind: "ranked" };
+  start("ranked", { noticeSeen: true, connect: callbacks => connectDuel(match, callbacks, {
+    phase() {}, result() { finishDuel("won"); }, lost() { assert.fail("unexpected disconnect"); },
+  }) });
+  const ws = p.sockets[0], state = createHaul(1);
+  ws.receive({ kind: "welcome", seat: 0, mode: "ranked" });
+  frame(ws, state, 1);
+  ws.receive({ kind: "result", reason: "forfeit", winner: 0 });
+  assert.equal(p.doc.getElementById("status").textContent, "FINAL");
+  const [run] = await flush(p.received, 1);
+  assert.equal(run.data.outcome, "won");
+  for (const part of [run.data.start, run.data.summary]) {
+    assert.equal(part.mode, "haul-ranked");
+    assert.equal(part.ratingEligible, true);
+    assert.ok(!Object.keys(part).some(k => /alias|elo|playerId|matchId|^rating$/i.test(k)));
+  }
+  assert.ok(!JSON.stringify(p.received).includes(match.id));
+});

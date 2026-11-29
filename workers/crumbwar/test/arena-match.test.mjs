@@ -1,0 +1,276 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { unpackFrame } from '../public/crumbwar/haul/wire.js';
+import { createHaul, stepHaul, setPull, ROUND_TICKS } from '../public/crumbwar/haul/sim.js';
+import { practiceOrders } from '../public/crumbwar/haul/practice.js';
+import { POOL } from '../src/arena-config.mjs';
+
+const mockBase = 'export class DurableObject { constructor(ctx,env) { this.ctx=ctx; this.env=env; } }';
+const hook = registerHooks({ resolve(spec, context, next) {
+  if (spec === 'cloudflare:workers') return { url: 'data:text/javascript,' + encodeURIComponent(mockBase), shortCircuit: true };
+  return next(spec, context);
+} });
+const { ArenaMatch } = await import('../src/arena-match.mjs');
+hook.deregister();
+
+// Drive Worker upgrades, events and timers in-process. The simulation and wire codec are real.
+function arena(t, kind = 'ranked') {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 100_000 });
+  class Socket extends EventTarget {
+    sent = [];
+    accept() {}
+    send(text) { this.sent.push(JSON.parse(text)); }
+    close(code) { this.closed = code; this.dispatchEvent(new Event('close')); }
+    input(data) { this.dispatchEvent(new MessageEvent('message', { data })); }
+    frames() { return this.sent.filter(Array.isArray).map(unpackFrame); }
+    result() { return this.sent.find(frame => frame.kind === 'result'); }
+  }
+  const originalResponse = globalThis.Response, originalPair = globalThis.WebSocketPair;
+  let last;
+  globalThis.WebSocketPair = class { 0 = {}; 1 = last = new Socket(); };
+  globalThis.Response = class extends originalResponse {
+    constructor(body, init) { if (init.status === 101) return init; super(body, init); }
+  };
+  t.after(() => {
+    globalThis.Response = originalResponse;
+    if (originalPair) globalThis.WebSocketPair = originalPair;
+    else delete globalThis.WebSocketPair;
+  });
+  const players = [crypto.randomUUID(), kind === 'practice' ? null : crypto.randomUUID()];
+  const claim = { id: crypto.randomUUID(), pool: POOL, season: 'opening', players, kind, expiresAt: Date.now() + 45_000 };
+  let saved, alarmAt;
+  const tasks = [];
+  const ctx = { id: { name: claim.id }, waitUntil(promise) { tasks.push(promise); }, storage: {
+    kv: { get: () => structuredClone(saved), put(_key, data) { saved = structuredClone(data); } },
+    async setAlarm(at) { alarmAt = at; }, async deleteAlarm() { alarmAt = null; },
+  } };
+  const ladder = {
+    starts: 0, calls: [], receipts: new Map(), allow: true,
+    async start(issued) {
+      assert.deepEqual(issued, claim);
+      assert.ok(alarmAt > Date.now(), 'durable recovery was armed before ladder confirmed start');
+      this.starts++;
+      return this.allow && Date.now() < issued.expiresAt;
+    },
+    async settle(issued, outcome) {
+      assert.deepEqual(issued, claim);
+      assert.deepEqual(saved.result, outcome, 'persist before delivery');
+      this.calls.push(structuredClone(outcome));
+      const prior = this.receipts.get(issued.id);
+      if (prior) assert.deepEqual(outcome, prior, 'a retry cannot change a committed result');
+      else this.receipts.set(issued.id, structuredClone(outcome));
+      if (this.loseAck) { this.loseAck = false; throw new Error('lost ack'); }
+      return { ok: true, applied: !prior };
+    },
+  };
+  const metrics = [];
+  const env = { METRICS: { writeDataPoint: point => metrics.push(point) },
+    ARENA: { getByName: name => { assert.equal(name, POOL); return ladder; } } };
+  let match = new ArenaMatch(ctx, env);
+  return {
+    players, claim, ladder, env, metrics, storage: ctx.storage,
+    get match() { return match; }, get saved() { return saved; }, get alarmAt() { return alarmAt; },
+    restart() { clearInterval(match.timer); match = new ArenaMatch(ctx, env); },
+    async flush() { while (tasks.length) await Promise.all(tasks.splice(0)); },
+    async upgrade(player, candidate = claim) {
+      const response = await match.fetch(new Request('https://match/play', { headers: {
+        Upgrade: 'websocket', 'x-arena-match': claim.id, 'x-arena-claim': JSON.stringify(candidate), 'x-arena-player': player,
+      } }));
+      return { status: response.status, socket: last };
+    },
+    async enter(seat) {
+      const res = await this.upgrade(players[seat]);
+      assert.equal(res.status, 101);
+      await this.flush();
+      return res.socket;
+    },
+    advance(ms, sockets = []) {
+      // Keep virtual time and timer callbacks in step, independent of wall-clock scheduling.
+      for (let elapsed = 0; elapsed < ms; elapsed += 50) {
+        if (elapsed % 3000 === 0) for (const ws of sockets) ws.input('p');
+        t.mock.timers.tick(Math.min(50, ms - elapsed));
+      }
+    },
+  };
+}
+
+test('only reserved guests enter, and both must connect before the ladder confirms tick zero', async t => {
+  const a = arena(t);
+  assert.equal((await a.upgrade(crypto.randomUUID())).status, 403);
+  assert.equal(a.saved, undefined);
+  const left = await a.enter(0);
+  left.input('[1,"pull",20]');
+  a.advance(5000, [left]);
+  assert.equal(left.frames().length, 0);
+  assert.equal(a.ladder.starts, 0);
+  const right = await a.enter(1);
+  assert.equal(a.ladder.starts, 1);
+  assert.equal(left.frames()[0].state.tick, 0);
+  assert.deepEqual(right.frames()[0].state.pull, [0, 0]);
+  assert.deepEqual(right.frames()[0].humans, [true, true]);
+  assert.equal((await a.upgrade(crypto.randomUUID())).status, 403);
+  left.input('[1,"pull",7]');
+  right.input('[1,"pull",12]');
+  a.advance(250);
+  assert.deepEqual(left.frames().at(-1).state.pull, [7, 12]);
+});
+
+test('a rejected start produces a void without any simulation ticks', async t => {
+  const a = arena(t);
+  const left = await a.enter(0);
+  a.ladder.allow = false;
+  await a.enter(1);
+  assert.equal(left.frames().length, 0);
+  assert.deepEqual(left.result(), { kind: 'result', reason: 'void', winner: null });
+});
+
+test('an expired pre-start roster never launches and clears the waiting seat', async t => {
+  const a = arena(t), left = await a.enter(0);
+  a.advance(57_000);
+  await a.match.alarm();
+  assert.equal(a.ladder.starts, 0);
+  assert.equal(left.frames().length, 0);
+  assert.equal(left.result().reason, 'void');
+  assert.equal(a.alarmAt, null);
+});
+
+test('a silent waiting connection must return before the other player can start', async t => {
+  const a = arena(t), abandoned = await a.enter(0);
+  a.advance(16_000);
+  const right = await a.enter(1);
+  assert.equal(abandoned.closed, 4004);
+  assert.equal(a.ladder.starts, 0);
+  assert.equal(right.frames().length, 0);
+  const back = await a.enter(0);
+  assert.equal(a.ladder.starts, 1);
+  assert.equal(back.frames()[0].state.tick, 0);
+});
+
+test('reconnect resumes the same seat and allocation; replacing a socket ignores stale input and close', async t => {
+  const a = arena(t), left = await a.enter(0), right = await a.enter(1);
+  right.input('[1,"pull",12]');
+  a.advance(1500, [left, right]);
+  const frame = left.frames().at(-1);
+  right.close(1000);
+  a.advance(8000, [left]);
+  assert.equal(left.frames().at(-1).state.tick, frame.state.tick);
+  const back = await a.enter(1), replacement = await a.enter(1);
+  assert.equal(back.closed, 4001);
+  back.input('[1,"pull",0]');
+  back.close(1000);
+  assert.deepEqual(replacement.frames()[0].state, frame.state);
+  a.advance(250, [left, replacement]);
+  assert.equal(replacement.frames().at(-1).state.tick, frame.state.tick + 5);
+  assert.deepEqual(replacement.frames().at(-1).state.pull, [0, 12]);
+  replacement.close(1000);
+  a.advance(5050, [left]); // 8s + 5.05s exceeds this seat's cumulative 12s.
+  await a.flush();
+  assert.deepEqual(left.result(), { kind: 'result', reason: 'forfeit', winner: 0 });
+  assert.deepEqual(a.metrics.map(point => point.blobs), [
+    [POOL, 'reconnect', 'ranked'], [POOL, 'terminal', 'ranked', 'forfeit', 'left'],
+  ]);
+});
+
+test('a double drop waits for both reconnect windows and then voids', async t => {
+  const a = arena(t), left = await a.enter(0), right = await a.enter(1);
+  left.close(1000);
+  a.advance(5000, [right]);
+  right.close(1000);
+  a.advance(8000);
+  assert.equal(a.ladder.calls.length, 0);
+  assert.equal((await a.upgrade(a.players[0])).status, 410);
+  a.advance(5500);
+  await a.flush();
+  assert.deepEqual(a.ladder.calls, [{ reason: 'void', winner: null }]);
+});
+
+test('the later leaver can still reclaim their seat and win by forfeit', async t => {
+  const a = arena(t), left = await a.enter(0), right = await a.enter(1);
+  left.close(1000);
+  a.advance(8000, [right]);
+  right.close(1000);
+  a.advance(5500);
+  const back = await a.enter(1);
+  assert.deepEqual(back.result(), { kind: 'result', reason: 'forfeit', winner: 1 });
+});
+
+test('an interrupted running round is voided even when the object wakes only for its alarm', async t => {
+  const a = arena(t);
+  await a.enter(0); await a.enter(1);
+  a.advance(1000);
+  a.restart();
+  await a.match.alarm();
+  assert.deepEqual(a.ladder.calls, [{ reason: 'void', winner: null }]);
+  assert.deepEqual(a.saved.result, { reason: 'void', winner: null });
+});
+
+test('a missing initial watchdog leaves the guest able to retry admission', async t => {
+  const a = arena(t);
+  const arm = a.storage.setAlarm;
+  a.storage.setAlarm = async () => { throw new Error('storage unavailable'); };
+  await assert.rejects(a.upgrade(a.players[0]), /storage unavailable/);
+  assert.equal(a.saved, undefined);
+  assert.equal(a.ladder.starts, 0);
+  a.storage.setAlarm = arm;
+  await a.enter(0); await a.enter(1);
+  assert.equal(a.ladder.starts, 1);
+});
+
+test('a server stall beyond the heartbeat timeout voids before either guest can forfeit', async t => {
+  const a = arena(t), left = await a.enter(0), right = await a.enter(1);
+  left.close(1000);
+  t.mock.timers.setTime(Date.now() + 16_000);
+  // A message can reach the remaining socket before the delayed server timer runs.
+  right.input('p');
+  a.match.wake();
+  await a.flush();
+  assert.deepEqual(right.result(), { kind: 'result', reason: 'void', winner: null });
+});
+
+test('a persisted horn survives a lost settlement acknowledgment, reset, retry and terminal reconnect', async t => {
+  const a = arena(t), left = await a.enter(0), right = await a.enter(1);
+  const direct = createHaul(1, { layout: 'short-haul' });
+  setPull(direct, 0, 20);
+  left.input('[1,"pull",20]');
+  for (let i = 0; i < ROUND_TICKS; i++) stepHaul(direct);
+  a.ladder.loseAck = true;
+  const logged = t.mock.method(console, 'error', () => {});
+  a.advance(45_000, [left, right]);
+  await a.flush();
+  const expected = { reason: 'horn', winner: direct.result.winner };
+  assert.deepEqual(a.saved.result, expected);
+  assert.deepEqual(left.frames().at(-1).state.banks, direct.banks);
+  assert.equal(left.frames().at(-1).state.tick, ROUND_TICKS);
+  assert.equal(left.result(), undefined);
+  assert.equal(a.saved.phase, 'terminal');
+  assert.equal(logged.mock.calls[0].arguments[0].message, 'Arena settlement pending retry');
+  assert.ok(a.alarmAt > Date.now());
+  a.restart();
+  await a.match.alarm();
+  assert.deepEqual(a.ladder.calls, [expected, expected]);
+  assert.equal(a.ladder.receipts.size, 1);
+  assert.deepEqual(a.metrics, [{ indexes: ['arena'], blobs: [POOL, 'terminal', 'ranked', 'horn',
+    ['left', 'right'][expected.winner] ?? 'draw'], doubles: [1, Math.abs(direct.banks[0] - direct.banks[1]), 1] }]);
+  const back = await a.enter(0);
+  assert.deepEqual(back.sent, [{ kind: 'welcome', mode: 'ranked', seat: 0 }, { kind: 'result', ...expected }]);
+});
+
+test('Practice keeps its novice seat, follows the casual preset and reports the verified test retry', async t => {
+  const a = arena(t, 'practice');
+  a.env.ARENA_TEST_RETRY = '1';
+  const left = await a.enter(0);
+  assert.equal((await a.upgrade(crypto.randomUUID())).status, 403);
+  assert.equal(left.sent[0].mode, 'practice');
+  const expected = createHaul(1, { layout: 'short-haul' });
+  for (let i = 0; i < ROUND_TICKS; i++) { practiceOrders(expected, 1); stepHaul(expected); }
+  a.advance(45_000, [left]);
+  await a.flush();
+  const end = left.frames().at(-1);
+  assert.deepEqual(end.state.banks, expected.banks);
+  assert.deepEqual(end.humans, [true, false]);
+  assert.deepEqual(end.state.result, expected.result);
+  assert.equal(left.result().testRetryApplied, false);
+  assert.equal(a.ladder.calls.length, 2);
+  assert.equal(a.ladder.receipts.size, 1);
+});

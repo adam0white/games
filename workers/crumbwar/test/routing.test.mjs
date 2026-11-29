@@ -8,7 +8,7 @@ test('mode routing, protocol guards, metrics isolation and same-round recovery',
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const root = new URL('../', import.meta.url).pathname;
   let source = fs.readFileSync(root + 'src/index.mjs', 'utf8');
-  source = source.replace(/export \{ (Room|Directory) \} from '[^']+';\n/g, '').replace(/from '([^']+)';/g, (_, spec) => `from '${pathToFileURL(root + 'src/' + spec).href}';`);
+  source = source.replace(/export \{ (Room|Directory|Arena|ArenaMatch) \} from '[^']+';\n/g, '').replace(/from '([^']+)';/g, (_, spec) => `from '${pathToFileURL(root + 'src/' + spec).href}';`);
   const worker = (await import('data:text/javascript,' + encodeURIComponent(source))).default;
   const calls = [], points = [];
   const env = { LOADTEST_KEY: 'test-key', METRICS: { writeDataPoint: x => points.push(x) }, ROOM: {
