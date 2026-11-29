@@ -207,33 +207,6 @@ async function cinderhillOrders(page, { base, until }) {
 }
 
 export const pages = {
-  breath: {
-    seeds: saved('breath-save', { v: 1, stars: { 1: 2 }, opened: 2, best: 730, daily: { '2026-11-20': 620 }, runs: 4, sound: true, look: 'paper' }, 'breath:hint'),
-    saveKey: 'breath-save', sound: '#sound', menu: '#toMenu',
-    state: () => { const s = window.breathState?.(); return s && { ...s, paused: s.screen === 'paused' }; },
-    verify: () => { const s = window.breathState(); return [s.opened, s.best, s.sound, document.querySelector('#play').textContent]; },
-    expect: [2, 730, true, 'Play level 2'],
-    async touch(page, { finger }) {
-      await finger(page, '#c', [['pointerdown', 150, 400]]);
-      assert.equal(await page.evaluate(() => window.breathState().held), true, 'holding runs');
-      await finger(page, '#c', [['pointerup', 150, 400]]);
-      assert.equal(await page.evaluate(() => window.breathState().held), false, 'lifting shelters');
-    },
-    hint: { key: 'breath:hint', delay: 3000, moved: () => window.breathState().held, legacy: { 'breath-save': '{"v":1,"runs":4,"opened":2}' } },
-  },
-  matchmaker: {
-    seeds: saved('matchmaker-save', { v: 1, stars: stars(20), best: 2, sound: true, reputation: [], daily: { '2026-11-20': 3 }, streak: 1, bestStreak: 3, palette: 'night' }, 'matchmaker:hint'),
-    saveKey: 'matchmaker-save', sound: '#sound', menu: '#toMenu',
-    state: () => { const s = window.matchmakerState?.(); return s && { ...s, t: s.clock }; },
-    verify: () => { const s = window.matchmakerState(); return [s.stars, s.best, s.dailyBest, s.sound]; },
-    expect: [stars(20), 2, 3, true],
-    async touch(page, { finger }) {
-      const [a, b] = await page.evaluate(() => { const s = window.matchmakerState(); return [s.boxes[0], s.targets[0]]; });
-      await finger(page, '#game', [['pointerdown', a.x + a.w / 2, a.y + a.h / 2], ['pointermove', b.x + b.w / 2, b.y + b.h / 2], ['pointerup', b.x + b.w / 2, b.y + b.h / 2]]);
-      assert.equal(await page.evaluate(() => window.matchmakerState().placements[0]), 0, 'a drag places a helper');
-    },
-    hint: { key: 'matchmaker:hint', delay: 2600, canvas: '#game', moved: () => document.querySelector('#game').hasPointerCapture(1), legacy: { 'matchmaker-save': '{"v":1,"sound":true}' } },
-  },
   sling: {
     seeds: saved('sling-save', { v: 1, stars: stars(15), best: 840, days: { '2026-11-20': { seeds: 3, seconds: 19, score: 840 } }, sound: true, look: 'dusk', level: 1, runs: 4 }, 'sling:hint', { 'sling-name': 'seed-check', 'sling-board-id': '11111111-1111-4111-8111-111111111111' }),
     saveKey: 'sling-save', changed: { 'sling-save': { runs: 1 } }, sound: '#sound', menu: '#quit',
@@ -275,21 +248,6 @@ export const pages = {
     },
     hint: { key: 'harvest:hint', delay: 3000, moved: () => window.harvestState().finger, legacy: { 'harvest-save': '{"v":1,"runs":4}' } },
     music: { button: '#music2', key: 'harvest-music', on: 'Music: on', off: 'Music: off', hook: () => window.harvestMusic?.() },
-  },
-  boat: {
-    seeds: saved('boat-save', { v: 1, stars: { 1: 2 }, opened: 2, sound: true, daily: { '2026-11-20': 430 }, best: 430, runs: 4 }, 'boat:hint'),
-    saveKey: 'boat-save', changed: { 'boat-save': { runs: 1 } }, sound: '#sound', menu: '#toMenu',
-    state: () => { const s = window.boatState?.(); return s && { ...s, paused: s.screen === 'paused' }; },
-    verify: () => [document.querySelector('#play').textContent, document.querySelector('#bestLine').textContent, window.boatState().sound],
-    expect: ['Street 2', '★ 2 / 30  ·  Best stream 430', true],
-    async touch(page, { finger }) {
-      const p = await page.evaluate(() => window.boatState().boat);
-      await finger(page, '#c', [['pointerdown', p.x - 60, p.y - 10], ['pointermove', p.x + 60, p.y - 10], ['pointerup', p.x + 60, p.y - 10]]);
-      // The stroke is queued and becomes a ripple on the next simulation step.
-      await page.waitForFunction(() => window.boatState().ripples > 0, null, { timeout: 3000 }).catch(() => assert.fail('a swipe makes a ripple'));
-    },
-    hint: { key: 'boat:hint', delay: 2500, releaseInput: true, before: () => window.boatState().ripples, moved: n => window.boatState().ripples > n, legacy: { 'boat-save': '{"v":1,"opened":2,"best":430}' } },
-    music: { button: '#music', key: 'boat-music', on: 'Music: on', off: 'Music: off', hook: () => window.boatMusic?.() },
   },
   flock: {
     clock: true, sound: '#sound', saveKey: 'night-flock-2:save', pausePosition: { x: 8, y: 23 },

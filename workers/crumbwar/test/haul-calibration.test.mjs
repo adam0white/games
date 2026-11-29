@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BOT_ANCHORS } from '../public/haul/bot-anchors.js';
+import { fitRatings, releaseChecks } from '../haul-calibration.mjs';
+
+test('paired draws have equal fitted Elo and Practice fixes the origin', () => {
+  const row = Array(15).fill(2);
+  assert.deepEqual(fitRatings([row]), Array(6).fill(1200));
+  const gains = row.slice();
+  // In the five Practice pairings the other bot wins three out of four.
+  gains.fill(1,0,5);
+  const ratings = fitRatings(Array(200).fill(gains));
+  assert.equal(ratings[0], 1200);
+  for (const rating of ratings.slice(1)) {
+    assert.ok(Math.abs((rating - 1200) - 400*Math.log10(3)) < 1);
+  }
+});
+
+test('published anchors put a newcomer near Tempo and keep Practice unrated', () => {
+  assert.deepEqual(BOT_ANCHORS.bots.map(b=>[b.id,b.elo,b.rated]), [
+    ['practice',1200,false], ['pollen',1297,true], ['tug',1397,true],
+    ['tempo',1491,true], ['rival',1599,true], ['marshal',1707,true],
+  ]);
+});
+
+test('calibration gates reject band drift and counter loss even when a repeatable opening wins every game', () => {
+  const report = {
+    adjacent:[{pair:['practice','pollen'],gap:100,interval:[.61,.68]}],
+    counters:[{family:'novice',interval:[.02,.2]}],
+    farming:[{novice:{wins:512,draws:0,losses:0}}],
+  };
+  const passes = () => releaseChecks(report).map(c=>c.pass);
+  assert.deepEqual(passes(),[true,true]);
+  report.counters[0].interval[0]=0;
+  report.adjacent[0].gap=79.9;
+  assert.deepEqual(passes(),[false,false]);
+  report.adjacent[0].gap=100;
+  report.adjacent[0].interval=[.59,.65];
+  assert.deepEqual(passes(),[false,false]);
+});

@@ -17,3 +17,26 @@ export function takePlayNotice(mode) {
     return notice.mode === mode && age >= 0 && age < 30000;
   } catch { return false; }
 }
+
+// Carry only the net menu preference into the next admission in this tab.
+// The detached lobby notice never attaches a recorder.
+const tipKey = 'haul:pending-bot-tip';
+export function rememberBotTipChange(from, to) {
+  try {
+    if (localStorage.getItem('hf-lab-recording-off') === '1' ||
+        localStorage.getItem('hf-lab-events-off:crumbwar') === '1') {
+      sessionStorage.removeItem(tipKey);
+      return;
+    }
+    const initial = sessionStorage.getItem(tipKey) ?? from;
+    if (initial === to) sessionStorage.removeItem(tipKey);
+    else sessionStorage.setItem(tipKey, initial);
+  } catch { /* Settings still work without tab storage. */ }
+}
+export function takeBotTipChange() {
+  try {
+    const from = sessionStorage.getItem(tipKey);
+    sessionStorage.removeItem(tipKey);
+    return ['on', 'off'].includes(from) ? from : null;
+  } catch { return null; }
+}

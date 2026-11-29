@@ -66,7 +66,13 @@
   #playGuide.shown { position: absolute; left: 16px; right: 16px; top: 113px; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; margin: 0; padding: 7px 12px; border: 2px solid #f6c17b; border-radius: 13px; background: #2c2337e6; font-size: 14.5px; line-height: 1.17; pointer-events: none; }
   #coachCount { color: #f6c17b; font-size: 11px; }
   #coachOk { pointer-events: auto; padding: 6px 12px; }
-  #hardDaily small { display: block; margin-top: 2px; font-size: 12px; }
+  #hardDaily small, #shift small { display: block; margin-top: 2px; font-size: 12px; }
+  #shift, #hardDaily { line-height: 1.15; }
+  #options { margin-top: 8px; }
+  #options .setting { margin: 6px 0 0; font-size: 12px; color: #ecd8c7; }
+  #options .setting b { font-weight: 700; }
+  #options .setting button { min-height: 36px; padding: 4px 9px; margin: 3px 2px 0; font-size: 13px; }
+  #options .setting button.on { background: #f6c17b; border-color: #ffdda1; color: #39253a; }
   #shareStatus { margin: 0; color: #f5d9b5; }
   #shareStatus svg { display: block; margin: 0 auto 12px; }
   /* The Daily, Cases and sound row keeps one line in both languages at 360 px,
@@ -105,7 +111,8 @@
           <button id="pickCase" data-i18n="cases"></button>
           <button id="menuSound"></button>
         </div>
-        <div class="row">
+        <div class="row tight">
+          <button id="shift"></button>
           <button id="hardDaily"></button>
           <button id="openCalendar" data-i18n="calendar" data-i18n-aria="streakCalendar"></button>
         </div>
@@ -129,6 +136,7 @@
           <button id="pauseSound"></button>
           <button id="pauseLanguage" class="language" data-i18n-aria="switchLanguage"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.5" ry="8"/><path d="M2 10h16"/></svg><span data-i18n="languageCode"></span></button>
         </div>
+        <div id="options"></div>
       </div>
     </section>
     <section id="done" class="screen" aria-labelledby="result">

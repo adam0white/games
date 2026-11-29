@@ -23,13 +23,9 @@ export const EXPERIMENTS = [
   ['/grapevine/', 'Grapevine', 'Route the news through villagers who each change it, so it arrives right.'],
   ['/fixit/', 'Fix-It Stall', 'Mend toys, doors and zips at a market stall before the customer gives up.'],
   ['/ducklings/', 'Follow Me', 'Lead a mother duck home. Each duckling swims exactly where she swam.'],
-  ['/nightshift/', 'Tiptoe Museum', 'Freeze runaway exhibits with your torch until they return to their plinths.'],
   ['/vine/', 'Night Vine', 'Grow a vine in a glasshouse with a lamp and a pruning flick.'],
-  ['/boat/', 'Paper Boat', 'You never steer the boat. You move the water.'],
   ['/flock/', 'Night Flock', 'Bring the sheep into the fold over twenty evenings in the valley.'],
   ['/harvest/', 'Harvest Morning', 'Cut the wheat and get it to the cart before the storm reaches the field.'],
-  ['/breath/', 'Hold Your Breath', 'Run a smoky building floor by floor, breathing only where the air is clean.'],
-  ['/matchmaker/', 'Good Match', 'Match each helper on the street to the home that needs them.'],
   ['/sling/', 'Seed Sling', 'Sling seeds from flower to flower until every patch blooms.'],
   ['/duel/', 'Thumb Duel', 'Two players, one phone, nine kinds of quick duels. Or play the bot.'],
 ];

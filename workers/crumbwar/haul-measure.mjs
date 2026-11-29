@@ -1,4 +1,5 @@
 // node measure.mjs haul [1,7,42] [--check] [--off] [--trace]
+import { runCalibration, ladderRegressions } from './haul-calibration.mjs';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { ANTS, HZ, SPENDS, botOrders, createHaul, loserStart, setPull, spend, stepHaul } from './public/haul/play/sim.js';
@@ -133,6 +134,7 @@ function crossover(seed, off, delay) {
 }
 
 export function measureHaul(args) {
+  if (args.includes('--calibrate')) return runCalibration(args);
   const positional = args.filter(x => !['--off', '--trace', '--check'].includes(x));
   if (positional.length > 1 || (positional.length && !/^\d+(,\d+)*$/.test(positional[0])))
     throw new Error('Usage: haul [1,7,42] [--check] [--off] [--trace]');
@@ -145,6 +147,7 @@ export function measureHaul(args) {
     if (!pass && args.includes('--check')) process.exitCode = 1;
   }
 
+  if (args.includes('--check') && !off) ladderRegressions(check);
   const openingWins = Object.fromEntries(plans.map(p => [p, 0]));
   // Pinned after per-grain scoring. The rival's orders and every cracker owner
   // matched the ten-grain simulator in 720 compared matches; only sugar totals moved.

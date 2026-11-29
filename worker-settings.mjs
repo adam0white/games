@@ -78,7 +78,7 @@ export const labMoved = {
   'night-flock': '/flock/',
   'night-flock-2': '/flock/',
   'night-vine': '/vine/',
-  'boat-b': '/boat/',
+  'boat-b': '/',
   // The small games moved to /small/<name>/ on 2026-11-25, under the home that lists them (experiments/small/).
   'night-bells': '/small/night-bells/',
   'wild-pour': '/small/wild-pour/',
@@ -103,4 +103,10 @@ export const pageMoved = {
   // and /flame-b/?flame=... on /lantern/?mode=flame&flame=... (the old query joins the target's with "&").
   'flame-a': '/lantern/?mode=flame',
   'flame-b': '/lantern/?mode=flame',
+  // Folded on 2026-11-29 (owner: "too elementary", "too basic", "I don't understand Good match"). They had no
+  // parent game, so their addresses go to the all-games page. The code is in archive/experiments/.
+  'nightshift': '/',
+  'boat': '/',
+  'breath': '/',
+  'matchmaker': '/',
 };

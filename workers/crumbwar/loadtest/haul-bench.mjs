@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { unpackFrame } from '../public/haul/play/wire.js';
 import { performance } from 'node:perf_hooks';
 import { HaulRoom } from '../src/haul-room.mjs';
+import { BotScheduler } from '../src/haul-bot-scheduler.mjs';
 import { createHaul, HZ } from '../public/haul/play/sim.js';
 
 function run(tables, scenario, cloth) {
@@ -50,6 +51,7 @@ function run(tables, scenario, cloth) {
         r.groove = cloth ? [-1, 1] : [0, 0];
         // Largest cloth snapshot: a fifth game with grooves reaching both nests.
         if (cloth) r.state.series = { game: 5, wins: [2, 2], draws: 0, groove: r.groove, finished: false };
+        r.bots = new BotScheduler(['rival', 'rival'], r.state, r.round);
         r.finishedAt = null;
         r.broadcast();
       }
@@ -121,6 +123,7 @@ function pacedSeries() {
     room.state.cracker.x = 0.1;
     room.groove = [-1, 1];
     room.state.series = { game: 5, wins: [2, 2], draws: 0, groove: room.groove, finished: false };
+    room.bots = new BotScheduler(['rival', 'rival'], room.state, room.round);
     for (const seat of [0, 1]) {
       const ws = { send(message) { if (seat === 0) received.push(message); } };
       room.clients.set(ws, { ws, seat, tokens: 20, refill: now, heard: now });

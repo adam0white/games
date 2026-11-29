@@ -3,18 +3,20 @@ import { HAUL_VERSION, unpackFrame } from './play/wire.js';
 
 export const apiBase = '/haul/api/arena/';
 
-export function recordingFields(kind) {
+export function recordingFields(kind, match) {
   switch (kind) {
     case 'ranked': return { mode: 'haul-ranked', rivalMode: 'rival', ratingEligible: true };
     case 'invite': return { mode: 'haul-invite', rivalMode: 'rival', ratingEligible: false };
     case 'practice': return { mode: 'haul-practice', rivalMode: 'practice', ratingEligible: false };
+    case 'bot': return { mode: 'haul-bot', rivalMode: match.botId, ratingEligible: match.rated === true };
     default: throw new Error('Unknown duel mode');
   }
 }
 
 export function connectDuel(match, { onState, onEvent, onStatus }, { phase, result, lost }) {
-  const recordingMode = recordingFields(match.kind);
-  let socket, seat, retryTimer, heartbeat, deadline, round, closed = false;
+  const recordingMode = recordingFields(match.kind, match);
+  const wireMode = match.kind === 'bot' ? 'practice' : match.kind;
+  let socket, seat, retryTimer, heartbeat, countdown, deadline, round, closed = false;
   const send = data => {
     if (socket?.readyState !== WebSocket.OPEN) return false;
     socket.send(data);
@@ -22,6 +24,7 @@ export function connectDuel(match, { onState, onEvent, onStatus }, { phase, resu
   };
   function detach() {
     clearInterval(heartbeat);
+    clearInterval(countdown);
     clearTimeout(retryTimer);
     round = null;
     seat = null;
@@ -61,7 +64,7 @@ export function connectDuel(match, { onState, onEvent, onStatus }, { phase, resu
       received = Date.now();
       const data = JSON.parse(e.data);
       if (data.kind === 'welcome') {
-        if (![0, 1].includes(data.seat) || data.mode !== match.kind) {
+        if (![0, 1].includes(data.seat) || data.mode !== wireMode) {
           disconnected(1008);
           return;
         }
@@ -71,10 +74,17 @@ export function connectDuel(match, { onState, onEvent, onStatus }, { phase, resu
         running = false;
         round = null;
         onStatus('connecting');
-        phase(data.kind);
+        clearInterval(countdown);
+        if (data.kind === 'reconnecting') {
+          const until = Date.now() + (data.remainingMs ?? 12_000);
+          const remaining = () => phase('opponentAway', Math.max(0, Math.ceil((until - Date.now()) / 1000)));
+          remaining();
+          countdown = setInterval(remaining, 250);
+        } else phase(data.kind);
       } else if (Array.isArray(data)) {
         const { state, events, humans } = unpackFrame(data);
         if (!running) {
+          clearInterval(countdown);
           onStatus('connected');
           phase('playing');
         }

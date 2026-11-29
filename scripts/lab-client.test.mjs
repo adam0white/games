@@ -109,7 +109,7 @@ test('a privacy signal without the tick says so instead of recording nothing sil
   rec.start({}); rec.end('quit', {});
   await settle();
   assert.equal(lab1.seen.length, 0, 'nothing sent without the tick');
-  assert.deepEqual(warnings(body), ['Lab not recording: privacy-signal (tick the switch to record)']);
+  assert.deepEqual(warnings(body), ['Lab not recording: privacy-signal (tick the switch once to record in every lab game on this device)']);
   const input = pause.children[0].children[0];
   input.checked = true; input.listeners.change();
   assert.deepEqual(warnings(body), []);
@@ -118,6 +118,34 @@ test('a privacy signal without the tick says so instead of recording nothing sil
   assert.equal(rec.sent, 2);
   assert.equal(lab1.seen.length, 2, 'each record sent once');
   assert.ok(lab1.seen.every(r => r.privacyOverride === true));
+  // One tick for the device (owner, 2026-11-29): another game records at once, with no tick of its own and no warning.
+  const lab2 = await server(() => [200]);
+  const other = lab('game-z', { fetch: lab2.fetch });
+  other.notice(document.createElement('div'));
+  const card = document.createElement('div'); other.toggle(card);
+  assert.equal(other.on, true, 'the second game is on without its own tick');
+  assert.equal(card.children[0].children[0].checked, true, 'and its switch shows ticked');
+  assert.deepEqual(warnings(body), []);
+  other.start({}); other.end('quit', {});
+  await settle(() => other.sent === 2);
+  assert.equal(lab2.seen.length, 2); assert.ok(lab2.seen.every(r => r.game === 'game-z' && r.privacyOverride === true));
+  // Unticking in the second game switches the first off too, and a new page of the first stays off.
+  const off = card.children[0].children[0]; off.checked = false; off.listeners.change();
+  assert.equal(localStorage.getItem('hf-lab-privacy-override'), null);
+  assert.equal(rec.on, false, 'the first game is off'); assert.equal(other.on, false);
+  rec.start({}); rec.end('quit', {}); await settle();
+  assert.equal(lab1.seen.length, 2, 'nothing more sent by the first game');
+});
+
+test('an older per-game tick still covers only its own game', async () => {
+  page();
+  navigator.globalPrivacyControl = true;
+  localStorage.setItem('hf-lab-privacy-override:game-b', '1');
+  const { lab } = await import(`../experiments/kit/lab.js?${Math.random()}`);
+  const up = await server(() => [200]);
+  const b = lab('game-b', { fetch: up.fetch }), a = lab('game-a', { fetch: up.fetch });
+  b.notice(document.createElement('div')); a.notice(document.createElement('div'));
+  assert.equal(b.on, true); assert.equal(a.on, false, 'a game ticked before the device-wide tick does not switch the others on');
 });
 
 test('a record is queued before it is sent, so a page closed before the answer keeps it', async () => {
