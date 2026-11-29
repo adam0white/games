@@ -270,18 +270,20 @@ idle gaps in the records are mostly duel lengths: the records only log a duel's 
   rank 3 is about the old hard bot and the final is about a careful player.
 - A per-duel cue line for memory: it covered the top pads at 320x568. The "Your turn!" call on the answer event stays.
 
-### Numbers (`node bots.mjs`, full run, 2026-11-29: all claims hold, exit 0, 658 s)
+### Numbers (`node bots.mjs`, full run, 2026-11-29: all claims hold, exit 0; rerun after the review fixes, all hold, 137 s on an idle machine)
 
 The ladder, 40 seeds per rank, the same seeds at every rank (fair bot; best of 5, the final best of 7):
 
 | rank | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 (final) | crown 1 | crown 2 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | clumsy wins | 100% | 23% | 0% | 0% | 5% | 3% | 0% | 0% | 0% | 0% |
-| careful wins | 100% | 100% | 100% | 98% | 90% | 93% | 88% | 55% | 50% | 35% |
-| pool of 8 (easy to careful) | 100% | 77% | 50% | 34% | 23% | 16% | 14% | 9% | 6% | 4% |
+| careful wins | 100% | 100% | 100% | 98% | 90% | 90% | 93% | 53% | 50% | 28% |
+| pool of 8 (easy to careful) | 100% | 77% | 50% | 34% | 23% | 16% | 13% | 8% | 6% | 5% |
 
 - Idle: 0 wins in 1,200 full matches (ranks 0-9, gentle/fair/fierce, 40 seeds each).
-- Bot option, a medium player against rank 2: gentle 100%, fair 3%, fierce 0%.
+- Bot option, a careful player against rank 5: gentle 100%, fair 90%, fierce 70% (first measured as a medium player
+  against rank 2: gentle 100%, fair 3%, fierce 0%; fair and fierce tied at 0% in a quick run). Hockey seat share after
+  the fair contact: 53% of 192.
 - Match length, a careful player against rank 3: 91% at best of 3, 99% at best of 7.
 - Balloon against rank 2 (same hands, three stop rules): timid (stops at 0.3) 0%, greedy (to 0.95) 34%, watchful (passes the other balloon, stops early in the red) 88%.
 - Each duel alone (100 seeds; careful v idle 40/40 in every duel): new duels careful>clumsy balloon 78/78%,
