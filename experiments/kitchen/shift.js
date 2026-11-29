@@ -162,7 +162,7 @@ export function stepShift(s, dt, trayX = 0) {
       if (s.doors && s.strikes >= RUSH.strikes) { s.doors = false; s.closedEarly = true; ev.push({ type: 'closed' }); }
     }
   }
-  if (s.juggle && s.at && !s.off.drain) s.at.left = Math.max(0, s.at.left - dt);   // switching freely: the guest at the counter keeps waiting, for the tip only
+  if (s.juggle && s.at && !s.off.drain) { if (s.at.frozen > 0) s.at.frozen -= dt; else s.at.left = Math.max(0, s.at.left - dt); }   // switching freely: the guest at the counter keeps waiting, for the tip only
   // An empty room has nothing falling: what was in the air belonged to guests who are gone.
   if (!s.line.length && s.sky.items.length) { for (const it of s.sky.items) ev.push({ type: 'missed', it }); s.sky.items = []; }
   // The sky stops while the cook is at the counter. Switching freely (s.juggle), it falls again while they are away from a dish (s.away).

@@ -154,6 +154,7 @@ addEventListener('pointerdown', e => { if (e.pointerType === 'touch') touchSeen 
 const show = screens(['menu', 'paused', 'extra', 'dayEnd', 'shop'], name => {
   screen = name === 'dayEnd' ? 'dayend' : name; visits++;
   const playing = name === 'play' || name === 'extra';
+  if (name !== 'play') { $('swap').style.display = 'none'; swapWas = ''; }   // only stepRush draws it, and it does not run off the play screen
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
   $('hud').style.display = playing || name === 'paused' ? 'flex' : 'none';
   for (const id of ['ticket', 'gauge', 'coach', 'banner', 'finger', 'mission']) if (!playing && name !== 'paused') $(id).style.display = 'none';
@@ -586,6 +587,7 @@ function stepFry(dt) {
 const FRY_GRACE = 0.3;
 function letGo(late = false) {
   if (rush?.away) { if (cook) cook.held = false; return; }   // a key or finger lifted after leaving the dish: nothing to judge until the cook is back
+  if (!late && cook?.kind === 'fry' && !cook.held) return;   // a lift that did not hold the pan (a thumb that went down in the sky, before Back) judges nothing
   if (!cook || cook.kind !== 'fry' || cook.over || cook.d < 0.04) { if (cook) cook.held = false; return; }
   cook.held = false;
   if (!late && (finger || keys.has(' ') || keys.has('Enter'))) { cook.held = true; return; }   // another finger or key still holds the pan
@@ -1180,7 +1182,7 @@ let spareRings = 0;
 const rings = new Map();                               // falling item n -> ring mesh
 let ringGeo = null;
 function clearRush() {
-  clearPeople();
+  clearPeople(); $('swap').style.display = 'none'; swapWas = '';
   for (const n of [...rings.keys()]) dropRing(n);
   $('rushMission').style.display = 'none'; chipWas = ''; chipDone = false; document.body.classList.remove('mis', 'nerve');
   $('rail').style.display = 'none'; $('rushHud').style.display = 'none'; $('rail').innerHTML = ''; $('acts').style.display = 'none'; actsFor = null; document.body.classList.remove('sky'); if (fight) { fight.over = true; fight = null; $('fight').style.display = 'none'; }
@@ -1190,7 +1192,7 @@ function beginRush() {
   if (menuGuest) { menuGuest.gone = true; menuGuest = null; }
   for (const m of art.guests) m.gone = true;
   const seed = rushSeed ?? (query.has('seed') ? Number(query.get('seed')) >>> 0 : (Date.now() ^ 0x9e3779b1) >>> 0); rushSeed = null;
-  clearCatch(); clearRush(); cook = null; g = null; waits = [];
+  clearCatch(); clearRush(); for (const m of cook?.items ?? []) art.world.remove(m); for (const b of cook?.bits ?? []) art.world.remove(b.m); for (const p of cook?.pieces ?? []) art.world.remove(p.m); cook = null; g = null; waits = [];
   storeRush();   // another tab may have played: take its plays, cleared shifts and done missions before choosing
   // A forced night or mission (the test hook) is an open shift; otherwise the picked shift, or the next one to clear.
   const ri = rushNight != null || rushMission !== undefined ? null : rushRung ?? rungAt(), R = ri != null ? sh.LADDER[ri] : null; rushRung = undefined; lastRung = ri; lastReplay = ri != null && ri < rushSave.rung;   // a cleared shift picked again: Again plays the same one
@@ -1344,7 +1346,8 @@ addEventListener('pointerup', ev => {
 }, true);
 addEventListener('pointercancel', () => { chipDown = null; }, true);
 function openActs(e) {
-  const s = rush; if (!s || phase !== 'sky' || s.at || paused || fight || actsFor) return;
+  const s = rush; if (s?.away && phase === 'sky') { floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, t('awayNoActs'), 'bad'); SFX.wrong(); return; }   // the wheel is for a cook with no dish at the counter
+  if (!s || phase !== 'sky' || s.at || paused || fight || actsFor) return;
   if (s.nerve <= 0) { floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, t('actsNone'), 'bad'); SFX.wrong(); return; }
   if (e.ready) return;
   actsFor = e; actsAt = performance.now(); s.hold = true; SFX.spin(); coach(null);
@@ -1512,12 +1515,12 @@ function swapState() {
 let swapWas = '';
 function swapBtn() {
   const el = $('swap'), st = swapState();
-  let heat = 0, burn = false, good = false;
-  if (st === 'back' && cook?.kind === 'fry' && cook.d > 0.04) { heat = cook.d; burn = cook.d > cook.band[1]; good = !burn && cook.d >= cook.band[0]; }
-  const key = `${st}${heat ? Math.round(heat * 40) : ''}${burn}${good}${st ? t('swap_' + st) : ''}`;
+  let heat = 0, burn = false, good = false, over = false;   // green: in the band; amber: past it (overcooked); red: burnt (sim.fryQuality is 0 past 0.95)
+  if (st === 'back' && cook?.kind === 'fry' && cook.d > 0.04) { heat = cook.d; burn = cook.d > 0.95; over = !burn && cook.d > cook.band[1]; good = cook.d >= cook.band[0] && cook.d <= cook.band[1]; }
+  const key = `${st}${heat ? Math.round(heat * 40) : ''}${burn}${good}${over}${st ? t('swap_' + st) : ''}`;
   if (key === swapWas) return; swapWas = key;
   el.style.display = st ? 'flex' : 'none'; if (!st) return;
-  el.className = `${st}${heat ? ' heat' : ''}${good ? ' good' : ''}${burn ? ' burn' : ''}`;
+  el.className = `${st}${heat ? ' heat' : ''}${good ? ' good' : ''}${over ? ' over' : ''}${burn ? ' burn' : ''}`;
   el.style.bottom = st === 'sky' ? `calc(${$('ticket').offsetHeight + 30}px + env(safe-area-inset-bottom))` : '';   // above the ticket at a station
   el.style.setProperty('--heat', (heat * 100).toFixed(1) + '%');
   el.firstElementChild.textContent = t('swap_' + st);
@@ -1534,13 +1537,15 @@ function leaveDish() {
   const s = rush;
   if (cook.kind === 'fry') { cook.held = false; cook.grace = 0; art.panGlow.material.opacity = 0; if (flames) flames.visible = false; art.pan.rotation.x = 0; }
   fingerOff(); coach(null);
-  s.away = phase; phase = 'sky'; document.body.classList.add('sky'); art.view('catch'); $('ticket').style.display = 'none'; gauge(null);
+  s.away = phase; s.awayAt = clock; phase = 'sky'; document.body.classList.add('sky'); art.view('catch'); $('ticket').style.display = 'none'; gauge(null);
   redrawTray(); rail();
   rec.event('away', { step: cook.kind, d: cook.d != null ? +cook.d.toFixed(2) : undefined });
 }
 function backToDish() {
   const s = rush;
   phase = s.away; s.away = false;
+  if (cook.t0 != null) cook.t0 += clock - s.awayAt;   // time away does not count against the chop or the blender
+  if (cook.kind === 'fry') cook.grace = 0;
   for (const n of [...meshes.keys()]) dropMesh(n);
   art.tray.load.clear(); document.body.classList.remove('sky'); art.view(phase); $('ticket').style.display = 'block';
   if (phase !== 'chop') gauge(phase);
@@ -1765,7 +1770,7 @@ $('chopBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPr
 function pause() {
   if (paused || (screen !== 'play' && screen !== 'extra')) return;
   if (actsFor) closeActs();
-  before = screen; paused = true; snd.hold(); finger = null; tapStart = null; if (cook?.kind === 'fry') { cook.held = false; if (cook.d >= 0.04 && !cook.over && !(cook.grace > 0)) cook.grace = FRY_GRACE; }   // a pause is a lift: the grace runs on the game clock after resume
+  before = screen; paused = true; snd.hold(); finger = null; tapStart = null; if (cook?.kind === 'fry') { const was = cook.held; cook.held = false; if (was && !rush?.away && cook.d >= 0.04 && !cook.over && !(cook.grace > 0)) cook.grace = FRY_GRACE; }   // a pause is a lift: the grace runs on the game clock after resume
   show('paused');
 }
 function resume() {

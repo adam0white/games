@@ -305,6 +305,7 @@ body.rush.mis #banner { top: calc(var(--rb, 150px) + 46px); }
 #swap.back { background: #ffcf4a; }
 #swap.heat::before { content: ''; position: absolute; inset: 0; width: var(--heat); background: #ff9a3c; }
 #swap.good::before { background: #5fcf6a; }
+#swap.over::before { background: #f2a33a; }
 #swap.burn { animation: swapBurn .3s steps(1) infinite; }
 #swap.burn::before { background: #d63b2f; }
 #swap:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--shade); }

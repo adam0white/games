@@ -88,4 +88,5 @@ assert.ok(r.waited && r.back >= 2 && r.untouched >= 2, 'left and came back at le
 assert.ok(r.fell, 'the sky fell while the dish was left');
 assert.ok(r.burnt, 'a fry was left to burn'); assert.ok(r.good, 'the button turned green in the band before it turned red');
 assert.ok(r.served0 >= 1, 'dishes are still served');
+await page.keyboard.press('Escape'); await page.waitForTimeout(300); assert.equal((await st()).screen, 'paused'); assert.equal(await page.locator('#swap').evaluate(b => getComputedStyle(b).display), 'none', 'no switch button over the pause card');
 assert.deepEqual(errs, []); console.log('juggle: ok'); await browser.close(); server.close();

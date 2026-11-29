@@ -1174,8 +1174,8 @@ Rules in the switch-freely mode: going to the stove is the player's choice (a Co
 all on the tray; nothing happens by itself). At any live station a Sky button leaves the dish where it is; the sky,
 frozen while you were at the stove, falls again from where it stopped; a Back button returns to the same station.
 The guest at the counter keeps waiting while you are away, and their tip is set when the dish is served, not when
-it starts. Food already frying keeps frying while you are away (the Back button fills as it heats and turns red
-in the burn zone), and it is judged when you return if it reached the green (the button turns green in the band). One dish at a time.
+it starts. Food already frying keeps frying while you are away (the Back button fills as it heats: green in the
+band, amber past it, red once it is burnt), and it is judged when you return if it reached the green. One dish at a time.
 
 **Pass lines, written before the change.**
 - Default mode: `node bots.mjs` still ends `rush: ok` with the same numbers, and no switch button ever shows.
@@ -1184,7 +1184,7 @@ in the burn zone), and it is judged when you return if it reached the green (the
 - A tap on the switch button during the microwave step does not stop the needle; one during the chop step does not
   strike.
 - The doors can close while a dish is left, and the shift ends only after that dish is served.
-- A fry left on the heat reaches the burn zone with the button red, and is judged burnt on return.
+- A fry left on the heat reaches the burn zone with the button red, and is judged on return.
 
 **Results.** `node bots.mjs`: the default mode is unchanged (`rush: ok`); new checks show the sky frozen while the
 cook is at a station and falling while away, the counter guest's patience draining and the tip set at the serve, a
@@ -1196,3 +1196,13 @@ returns to the same station and dish each time, and leaves a fry until the butto
 which the fry is judged on return. A lifted key or finger while away no longer starts the fry's grace timer (it
 would have served the fry raw a moment after the return). Not checked: the microwave and blender stations in this
 mode, and how it feels to a person. Juggle shifts use the same targets and ladder as one dish at a time.
+
+**Outside review (Opus, eight findings, all fixed).** A thumb or key that went down in the sky and lifted after Back
+started the fry's grace and served it under the band (a lift now judges only a pan that was held); a pause while away
+did the same (no grace while away, and Back clears it); the switch button stayed drawn over the pause card, the menu
+and later days (hidden off the play screen and when a Rush is cleared); time away counted against the chop and
+blender timers (the clock is moved on by the time away); red on the button came before the fry was actually burnt
+(now green, amber past the band, red past 0.95, where it is judged burnt); a fridged guest at the counter lost
+patience (the fridge time is used first); a tap on a guest while away did nothing silently (it now says to go back
+to the dish first: the wheel is for a cook with no dish at the counter); a Rush started from the test hook while away
+left the old dish in the scene.
