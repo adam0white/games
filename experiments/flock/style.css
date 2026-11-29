@@ -202,3 +202,6 @@ header {margin-bottom:9px}
 /* Wide screens: the "until dark" label and its clock need more than 28% of the column (at 1280x720 the clock ran 20px
    past the field's edge, before 2026-11-29 too). */
 @media (orientation:landscape) and (min-height:581px) {.daylight {min-width:max-content}}
+/* Short screens (320x568): "need N" goes back beside the tally so the ledger stays on screen. */
+#need .short {display:none}
+@media (max-height:600px) {#need {display:inline;margin:0 0 0 3px} #need .long {display:none} #need .short {display:inline}}

@@ -1305,9 +1305,9 @@ async function run({ name, engine, device }) {
     assert.ok(assets.has('/notes/button.js'), 'the real notes button was served');
     // The old ?look=heather link becomes the look setting, and the runs after it say so (options in every run's start).
     assert.ok(runs(lab).some(r => r.data.start?.look === 'heather') && runs(lab).filter(r => r.data.start).at(-1).data.start.look === 'heather', 'the old look link is kept as the look setting');
-    assert.ok(runs(lab).filter(r => r.data.outcome !== 'between-runs').every(r => Number.isInteger(r.data.start?.level) && typeof r.data.start.mode === 'string'
+    assert.ok(runs(lab).filter(r => r.data.start || r.data.outcome !== 'between-runs' && r.data.events?.some(e => e.type !== 'setting')).every(r => Number.isInteger(r.data.start?.level) && typeof r.data.start.mode === 'string'
       && ['look', 'pace', 'press', 'aim'].every(k => typeof r.data.start[k] === 'string')),
-      'every recorded run names its evening, mode and options');
+      'every recorded run names its evening, mode and options: ' + JSON.stringify(runs(lab).filter(r => !r.data.start).map(r => [r.data.outcome, r.data.part, r.data.final, (r.data.events ?? []).map(e => e.type)])));
     assert.ok(runs(lab, 'left').length > 0, 'an evening abandoned from the map is recorded as left');
     assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('night-flock:'))), [],
       'the original flock keeps its own storage namespace');

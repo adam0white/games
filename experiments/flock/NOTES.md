@@ -275,6 +275,21 @@ Played in Chromium at 390x844 with pointer input, from a fresh save. Evening 1 c
 - check.mjs changes: every run's start names its options; the old `?look=heather` link becomes the look setting; the lie-down lesson stands the dog up first if a drive laid it down near the gate. pages.mjs seeds `flock:set:look` and `flock:set:pace` and expects a returning player to get them back.
 - Driven by hand-written Playwright with pointer input (careful policy via the real canvas, not the sim): 390x844 English evening 2 (won 16/16, wolf eyes, fold-ready chime), 320x568 Turkish evening 2 (won 16/16 in 24.1 s), 1280x720 evenings 4 and 9 (won all home). Pause and options in Turkish at 320x568, English at 390x844, Turkish at 1280x720: nothing overflows; an option persists over a reload; the "‹ Small games" link shows with `?from=small` and not without; no page errors (a 404 for `/notes/button.js` is the local static server, not the game).
 
+### Second-family review (Codex, read-only, lens: do evenings differ, herding on a small phone, concrete bugs)
+
+Fixed:
+- Shutting the fold showed the win card but did not unlock, award or record it (the click set `won` before the frame's end handling). The end handling is now `settle()`, called by the frame and by the button. Checked in Chromium at 390x844: evening 7 shut at 37/40 saved stars 6 (calm, par).
+- Two wolves in one step could take and count the same sheep. A taken sheep now leaves the step's field list.
+- The pictures and music followed `wolves[0]` even when the second wolf was the one running. `game.wolf` is now the running wolf, if any.
+- "Above the finger" capped the dog at y 486, so the rear of the field (sheep reach 500) was unreachable. The lift now eases to none over the bottom 60 units.
+- The loss sound picked the highest-numbered lost sheep, and a rescue in the same step hid the loss. Now each newly lost sheep is matched, and both cues play.
+
+Left, with reasons:
+- Evening 1: the pace setting changes nothing (progress 0) and shutting the fold saves a fraction of a second. Evening 1 is the drive lesson; the first real cost is evening 2 (shutting at 13/16 earns par, waiting earns all home).
+- With "above the finger", the evening-1 guide hand still shows the dog's destination, not where to put the thumb.
+- The first-ten-seconds critique (the demo hides on any touch, the reason to stop at "need" needs the words) is not changed; no person has played it.
+- The careful policy wins every sampled evening while ignoring wolves; the wolf costs stars for a skilled player (see Measurements).
+
 ### Tried and dropped
 
 - First wolf tuning, 40–64 u/s with `alone` 2 and grab 10: it never caught a lone ewe, because a panicked ewe runs 67 u/s. Raised to 58–78 with grab 10–14 and `alone` 3–5.

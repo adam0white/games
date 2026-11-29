@@ -129,7 +129,9 @@ function relabel() {
   const news = newsKey();
   el('news-line').textContent = news ? t(news) : '';
   el('start-news').replaceChildren(...(news ? [Object.assign(document.createElement('b'), { textContent: t('newTonight') }), t(news)] : []));
-  el('need').textContent = t('need', { n: game.need });
+  el('need').firstElementChild.textContent = t('need', { n: game.need });
+  el('need').lastElementChild.textContent = '≥' + num(game.need);
+  el('need').setAttribute('aria-label', t('need', { n: game.need }));
 }
 // What is new tonight: each campaign evening names its one new thing; the daily names its evening's; endless its rule.
 function newsKey() {
@@ -146,7 +148,7 @@ function fresh() {
   if (mode === 'daily') seed = dailySeed;
   game = createGame(mode === 'endless' ? LIMIT_LEVEL + wave : level, seed, { pace: options.get('pace') });
   el('close').hidden = true;
-  wolfSeen = 0; bellAt = 0; bleatAt = 0;
+  wolfSeen = 0; bellAt = 0; bleatAt = 0; lostSeen.clear();
   el('hint-outrun').classList.toggle('left', (game.terrain.outrun?.x ?? 180) < 180);
   message = null;
   endWait = 0;
@@ -363,8 +365,10 @@ el('options-open').onclick = () => { if (screen !== 'paused') return; if (!drawO
 el('options-done').onclick = () => { renderPause(); display('paused'); };
 // The pace applies from the next evening: the one under way keeps the gradient it started on.
 el('close').onclick = () => {
-  if (screen !== 'play' || !closeFold(game)) return;
+  if (screen !== 'play' || game.status !== 'play' || !closeFold(game)) return;
   began();
+  settle();
+  updateLedger();
   fx('fold-shut', () => { audio.noise(.09, .16, 420); audio.tone(147, .35, .05, 'triangle', -30); }, () => { el('close').hidden = true; bump(el('home')); document.querySelector('.plate').classList.remove('fold-shut'); void document.querySelector('.plate').offsetWidth; document.querySelector('.plate').classList.add('fold-shut'); });
 };
 el('resume').onclick = resume;
@@ -418,11 +422,12 @@ addEventListener('keydown', event => {
 // The dog's destination is the absolute contact position on the pasture.
 function point(event) {
   const r = canvas.getBoundingClientRect();
-  const lift = options.get('aim') === 'above' ? AIM_ABOVE : 0;
-  return {
-    x: 360 * Math.min(1, Math.max(0, (event.clientX - r.left) / r.width)),
-    y: Math.max(0, 520 * Math.min(1, Math.max(0, (event.clientY - r.top) / r.height)) - lift)
-  };
+  const x = 360 * Math.min(1, Math.max(0, (event.clientX - r.left) / r.width));
+  const y = 520 * Math.min(1, Math.max(0, (event.clientY - r.top) / r.height));
+  // Above the finger: the dog goes 34 units above the contact, easing to none over the bottom strip of the field so
+  // the rear (sheep reach y 500) stays reachable. The mapping still rises steadily with the finger.
+  const lift = options.get('aim') === 'above' ? AIM_ABOVE * Math.min(1, Math.max(0, (500 - y) / 60)) : 0;
+  return { x, y: Math.max(0, y - lift) };
 }
 canvas.addEventListener('pointerdown', event => {
   if (screen !== 'play' || game.status !== 'play' || owner !== null || !event.isPrimary || event.button !== 0) return;
@@ -546,6 +551,7 @@ function paint() {
 // Sound for what the flock does (kit/fx.js names each one in a log a check can read): a bleat when a sheep takes
 // fright, the bellwether's bell while she walks, and a low howl when eyes show at a bank.
 let wolfSeen = 0, bellAt = 0, bleatAt = 0;
+const lostSeen = new Set();
 function juice() {
   if (game.wolfCount > wolfSeen) {
     wolfSeen = game.wolfCount;
@@ -564,6 +570,13 @@ function juice() {
     bellAt = game.time + .55;
     fx('bell', () => { audio.tone(1568, .32, .01, 'sine'); audio.tone(2349, .2, .005, 'sine'); });
   }
+}
+// The evening is over (the field ended it, or the player shut the fold): record it, award it, let go of the dog.
+function settle() {
+  ended(game.status === 'won' ? 'won' : game.lost ? 'lost' : 'dark');
+  award();
+  release();
+  endWait = .65;
 }
 function frame(now) {
   const dt = lastFrame === null ? 0 : Math.min(.12, (now - lastFrame) / 1000);
@@ -603,9 +616,11 @@ function frame(now) {
         if (!sung) audio.tone(musicOn && song ? song.chime(game.home - 1) : [392, 494, 587, 659][(game.home - 1) % 4], .24, .035, 'sine');
       }
       if (game.rescued > rescued) say('rescued', { n: num(RESCUE_POINTS) });
-      else if (game.lost > lost) {
-        const gone = game.sheep.filter(s => s.status === 'lost').at(-1);
-        if (gone?.lostTo === 'wolf') { say('takenOne'); fx('taken', () => { audio.tone(740, .16, .03, 'sawtooth', -420); audio.noise(.12, .08, 900); }); }
+      if (game.lost > lost) {
+        // The sheep lost in this step (not the highest-numbered lost one): a wolf's take or a bank.
+        const gone = game.sheep.filter(s => s.status === 'lost' && !(lostSeen.has(s.id)));
+        gone.forEach(s => lostSeen.add(s.id));
+        if (gone.some(s => s.lostTo === 'wolf')) { say('takenOne'); fx('taken', () => { audio.tone(740, .16, .03, 'sawtooth', -420); audio.noise(.12, .08, 900); }); }
         else { say('lostOne'); fx('lost', () => audio.tone(330, .3, .03, 'sine', -160)); }
       }
       if (game.home > home) bump(el('home'));
@@ -622,12 +637,7 @@ function frame(now) {
       const news = el('news'), showNews = !!newsKey() && game.time < 3.2;
       if (news.hidden === showNews) news.hidden = !showNews && game.time > 3.8;
       news.classList.toggle('fade', game.time > 2.6);
-      if (game.status !== 'play') {
-        ended(game.status === 'won' ? 'won' : game.lost ? 'lost' : 'dark');
-        award();
-        release();
-        endWait = .65;
-      }
+      if (game.status !== 'play') settle();
       updateLedger();
     } else if ((endWait -= dt) <= 0) finish();
     paint();

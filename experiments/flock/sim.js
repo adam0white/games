@@ -343,6 +343,7 @@ function moveWolf(game, field) {
         prey.status = 'lost'; prey.lostTo = 'wolf'; prey.lostAt = time; prey.vx = prey.vy = 0;
         game.lost++; game.taken++;
         wolf.carry = prey.id; wolf.phase = 'leave'; wolf.active = false; wolf.age = 0;
+        field.splice(field.indexOf(prey), 1); // a second wolf in the same step cannot take (or count) it again
         wolf.angle = wolf.side < 0 ? Math.PI : 0;
       }
       continue;
@@ -358,7 +359,8 @@ function moveWolf(game, field) {
       if (!game.wolves.length) game.nextWolf = time + game.knob.wolfGap;
     }
   }
-  game.wolf = game.wolves[0] ?? null;
+  // The wolf the page, the pictures and the music follow: the one running, if any.
+  game.wolf = game.wolves.find(w => w.active) ?? game.wolves[0] ?? null;
 }
 
 function enterPen(game, animal) {
