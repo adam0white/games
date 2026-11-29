@@ -528,7 +528,7 @@ export const pageRuns = {
       assert.equal((await hubState()).who, now, `?who=${old} opens ${now}`);
       assert.equal(new URL(page.url()).searchParams.get('who'), now, `?who=${old}: the address becomes ?who=${now}`);
     }
-    // The Trailer turns when its loop ends, not on a fixed timer. Sky Kitchen's loop (sizes.json `ms`) is the longest:
+    // The Trailer turns when its loop ends, not on a fixed timer, here on Sky Kitchen's loop (sizes.json `ms`):
     // still on Sky Kitchen shortly before its end, on the next game soon after. The page comes back to Sky Kitchen from
     // the history entry, and the next game's loop, fetched ahead, is fetched once.
     {
@@ -609,8 +609,11 @@ export const pageRuns = {
     await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.reload(); await ready();
     assert.equal((await hubState()).still, false, 'without less motion and without a choice, the loops play');
     // Turkish: the address follows the choice, the cards carry it into the games, and the one game with no Turkish says so.
+    assert.deepEqual(await page.evaluate(() => { const b = document.querySelector('#lang'), r = b.getBoundingClientRect(); return { code: b.textContent.trim(), name: b.getAttribute('aria-label'), globe: !!b.querySelector('svg'), tip: !!b.title, big: r.width >= 44 && r.height >= 44 }; }),
+      { code: 'TR', name: 'Türkçe', globe: true, tip: true, big: true }, 'the language button is a globe with the code of the language it switches to, named in full');
     await page.click('#lang'); assert.equal(await page.textContent('h1'), TITLE.tr, 'Turkish');
     assert.equal(new URL(page.url()).searchParams.get('lang'), 'tr', 'the address follows the language');
+    assert.deepEqual(await page.evaluate(() => [document.querySelector('#lang').textContent.trim(), document.querySelector('#lang').getAttribute('aria-label')]), ['EN', 'English'], 'in Turkish the button offers English');
     await page.click('#view');
     assert.deepEqual(await cardHrefs(), MAIN.map(([href]) => `${href}?lang=tr`), 'the cards carry the language into the games');
     assert.match(await page.textContent('#main a.card[href^="/exile/"] .how'), /Yalnızca İngilizce/, 'Exile says it is in English only');
