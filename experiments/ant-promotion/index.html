@@ -222,7 +222,7 @@ import { hint } from '../kit/hint.js';
 import { lab } from '../kit/lab.js'; // lab recording: the rec lines below
 import { noZoom } from '../kit/zoom.js'; noZoom(); // no double-tap or pinch zoom (note #74)
 import { t, lang, setLang, apply, animal, skill, trait, line, title as titleOf, sight as sightText, tx, rivalName, tables, EPITHETS, TITLES, LINES, FEAR, KIN } from './words.js'; // English and Turkish
-import { practiceStack, practiceStage, practicePicker, PRACTICE_CD } from './practice.js'; // the practice meadow: any animal, any skill, nothing saved
+import { practiceStack, practiceStage, practicePicker, practiceTick, PRACTICE_CD, PREY_SKILLS, HUNTER_WAIT } from './practice.js'; // the practice meadow: any animal, any skill, nothing saved
 import { meadowPage, formOf } from './meadow-page.js'; // the meadow evolves with how you play (meadow.js); its words are in meadow-words.js
 
 const $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d');
@@ -437,7 +437,7 @@ function practiceStart(F, words) {
   s = create(Number(query.get('seed')) || (Math.random() * 1e9 | 0), practiceStack(F), 0, SPAWN_WEIGHTS, !!save.wild, null, [], { cover: query.get('cover') !== '0', teach: false });
   practiceStage(s, F);
   L4.clear(); floats.length = 0; bits.length = 0; flash = 0; glow = 0; beam = 0; bubble = null; noticeAt = -99; riseNow = false; pendingOffer = false; offerAt = 0; skillTip = 0; hud(); show('play');
-  say(words || t('practice.start', { name: animal(F.name), label: skill(skillFor(F).label), does: t('does.' + F.name) }), words ? 2.6 : 5);
+  say(words || t('practice.start', { name: animal(F.name), label: skill(skillFor(F).label), does: t('does.' + F.name) }) + (PREY_SKILLS.has(F.name) ? '' : t('practice.hunter')), words ? 2.6 : 5);
 }
 const practicePick = () => { practicePicker($('practiceList'), portrait, F => { unlock(); rec.event('practice', { form: F.name }); practiceStart(F); }); show('practice'); };
 $('toPractice').onclick = practicePick; $('practiceOther').onclick = practicePick;
@@ -475,9 +475,9 @@ addEventListener('keydown', e => { if (e.key === ' ' && mode === 'play') { wantP
 // What each kind of skill does, said once after a promotion. The button pulses when the skill would help right now.
 // The words are 'does.Frog' and so on in words.js.
 let skillTip = 0;
-const HUNTS = new Set(['Fire Ant', 'Mouse', 'Frog', 'Snake', 'Squirrel', 'Wolf', 'Panther', 'Python', 'Tiger', 'Hippo', 'Sabertooth', 'Raptor', 'Dragon', 'Thunderbird', 'Hydra', 'Bat']); // these help when prey is close; the others when a hunter is
-function powerHelps(W) {
-  if (!W.kept) { const p = s.player, F = me(s); let near = 0; for (const m of s.mobs) { const d = Math.hypot(m.x - p.x, m.y - p.y), pw = powerOf(m); if (pw > F.power && m.alert && d < 170 && !HUNTS.has(W.name)) return true; if (pw < F.power && d < (W.reach || 160)) near++; } return HUNTS.has(W.name) && near > 0; }
+const HUNTS = PREY_SKILLS; // these help when prey is close; the others when a hunter is (the list is in practice.js)
+function powerHelps(W) { // in practice, the staged hunter counts as coming once it walks in
+  if (!W.kept) { const p = s.player, F = me(s); let near = 0; for (const m of s.mobs) { const d = Math.hypot(m.x - p.x, m.y - p.y), pw = powerOf(m); if (pw > F.power && (m.alert || practice && m.id === s.practiceHunter && s.t >= HUNTER_WAIT) && d < 170 && !HUNTS.has(W.name)) return true; if (pw < F.power && d < (W.reach || 160)) near++; } return HUNTS.has(W.name) && near > 0; }
   const p = s.player, F = me(s); let prey = 0;
   for (const m of s.mobs) { const d = Math.hypot(m.x - p.x, m.y - p.y), pw = powerOf(m); if (W.name !== 'Lion' && pw > F.power && m.alert && d < 170) return true; if (pw < F.power && d < 230) prey++; }
   return W.name === 'Lion' && prey >= 2;
@@ -892,7 +892,7 @@ function frame(now) {
   if (mode === 'play' && s) {
     acc += dt; const inp = input(); inp.power = wantPower; powerButton();
     while (acc >= 1 / 60 && mode === 'play') {
-      acc -= 1 / 60; step(s, inp); inp.power = wantPower = false; if (practice && s.player.cd > PRACTICE_CD) s.player.cd = PRACTICE_CD; // a tap between two steps waits for the next one
+      acc -= 1 / 60; step(s, inp); inp.power = wantPower = false; if (practice) { if (s.player.cd > PRACTICE_CD) s.player.cd = PRACTICE_CD; practiceTick(s); } // a tap between two steps waits for the next one
       if (isLiving()) { for (const e of s.events) L4.event(e, s); L4.step(s, W / zoom / 2 + 300, H / zoom / 2 + 300); } // the rigs walk at the sim's own step
       if (!practice) mp.tick(s); // the meadow watches the run; a death or a long life ends it. Practice is not a run.
       for (const e of s.events) {
