@@ -357,14 +357,16 @@ export function linkTarget(href) {
   return existsSync(new URL(file, checkoutRoot)) ? file : null;
 }
 const json = JSON.stringify;
-// 2026-11-24: today's pick is Podwire; tonight is Pour, Night Sand, Thankful Garden. Night Bells has one level
+// The checked day: today's pick is Podwire; tonight is Pour, Night Sand, Thankful Garden. Night Bells has one level
 // cleared (1 / 24). The rest is what the drafts left: Saltplate opened, a two-night streak up to yesterday, and
 // tonight's first stop opened on a draft (no time, so a win reported later can never be counted for it).
-const DAY = '2026-11-24';
+// It was 2026-11-24 with twelve games; the seeds run over the whole catalogue, so with twenty-two (2026-11-29) the
+// same night falls on 2041-09-23, the first day after that with this pick and these three.
+const DAY = '2041-09-23', YESTERDAY = '2041-09-22';
 const smallSeed = {
   'night-bells:save': json({ v: 1, stars: [2, 0, 0, 0, 0, 0, 0, 0], best: 0, sound: true, tries: 1, look: 'amber' }), 'night-bells:hint': '1',
   'hub:opened': json({ 'night-saltplate': '2026-11-20', 'wild-pour': DAY }),
-  'hub:c:streak': json({ last: '2026-11-23', run: 2, best: 2 }),
+  'hub:c:streak': json({ last: YESTERDAY, run: 2, best: 2 }),
   'hub:c:night': json({ day: DAY, stops: { 'wild-pour': { before: 0 } } }),
   'hf-lab-send-localhost': '1',
 };
@@ -781,8 +783,10 @@ export const pageRuns = {
     assert.equal(await page.getAttribute('#stops li:nth-child(1)', 'class'), 'opened', 'the home shows the stop opened');
   },
 };
+// A game's address comes from the catalogue: most are /small/<slug>/, the ten of 2026-11-29 are /<slug>/.
+export const smallPath = slug => SMALL.find(game => game.slug === slug).href;
 async function smallOpen(page, until, selector, slug) {
   await page.click(selector);
-  await page.waitForURL(url => url.pathname === `/small/${slug}/`);
+  await page.waitForURL(url => url.pathname === smallPath(slug));
   await page.goBack(); await until(page, () => window.smallState, 'back on the home');
 }

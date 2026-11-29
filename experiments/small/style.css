@@ -75,7 +75,11 @@ li.opened .stop .pic, li.moved .stop .pic, li.won .stop .pic { opacity: .75; }
 /* the collection: every game as a tile, grey until tried */
 .tried { margin-top: .8em; }
 .tried p { margin: 0 0 .5em; font: 13px/1.3 -apple-system, system-ui, sans-serif; color: var(--gold); }
+.kinds { display: grid; gap: 8px; }
+.kindName { margin: 0 0 4px; font: 11px/1.2 -apple-system, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.kindName span { letter-spacing: .04em; color: var(--gold); margin-left: .3em; }
 .tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+@media (min-width: 560px) { .tiles { grid-template-columns: repeat(9, 1fr); } }
 .tile { position: relative; aspect-ratio: 4 / 3; border-radius: 9px; overflow: hidden; padding: 0; border: 1px solid var(--line); background: #151823; cursor: pointer; }
 .tile .art { position: absolute; inset: 0; width: 100%; height: 100%; filter: grayscale(1) brightness(.65); transition: filter .4s; }
 .tile .art * { animation: none !important; }
@@ -107,6 +111,10 @@ li.opened .stop .pic, li.moved .stop .pic, li.won .stop .pic { opacity: .75; }
 .card b { font-weight: normal; font-size: 1.5em; color: var(--gold); line-height: 1.1; }
 .card .line { font-size: .95em; opacity: .9; }
 .card small { font: 12px/1.3 -apple-system, system-ui, sans-serif; color: var(--dim); }
+.card small.who::before { content: '◦ '; }
+.card small.who.with { color: var(--green); }
+.card small.who.with::before { content: '◎ '; }
+.kindRow.together { padding-top: 6px; border-top: 1px dotted var(--line); }
 .play { margin-top: 8px; display: block; text-align: center; padding: .72em; border-radius: 14px; background: var(--gold); color: var(--bg); text-decoration: none; font-size: 1.08em; letter-spacing: .04em; }
 .card.away { cursor: pointer; }
 .card.away .play { pointer-events: none; }
@@ -117,6 +125,7 @@ li.opened .stop .pic, li.moved .stop .pic, li.won .stop .pic { opacity: .75; }
 .dots i { width: 7px; height: 7px; border-radius: 4px; background: #efe8da40; transition: width .2s, background .2s; }
 .dots i.pk { background: #ffd9a080; }
 .dots i.on { width: 20px; background: var(--gold); }
+.dots .count { font: 13px/1 -apple-system, system-ui, sans-serif; letter-spacing: .04em; color: var(--gold); min-width: 9em; text-align: center; white-space: nowrap; }
 .more { display: flex; gap: 10px; justify-content: center; padding: 10px 16px 0; }
 .more button { min-height: 44px; padding: 0 1.1em; border-radius: 22px; border: 1px solid var(--gold); background: none; color: var(--gold); cursor: pointer; }
 .more button.quiet { border-color: var(--line); color: var(--ink); }

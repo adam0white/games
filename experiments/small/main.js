@@ -6,7 +6,7 @@ import { shareLink } from '../kit/room.js';
 import { lab } from '../kit/lab.js';
 import { sound } from '../kit/audio.js';
 import { read, write } from '../kit/save.js';
-import { SMALL } from './catalog.js';
+import { SMALL, playersOf } from './catalog.js';
 import { WORDS } from './words.js';
 import { artOf, svgOf, liveOf, groundOf } from './art.js';
 import { today, pickFor, threeFor, KINDS, mark, markOpened, openStop, status, SIGN, signs, streak, introSeen, seeIntro, night } from './marks.js';
@@ -17,10 +17,14 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const L = o => (o && typeof o === 'object' ? o[W.lang()] ?? o.en : o);
 const nameOf = game => L(game.name), lineOf = game => L(game.line);
 const timeOf = game => t(game.time[0], { n: game.time[1] });
+// How a game is played, in the order its catalogue entry gives (the first is the main way).
+const playersText = game => playersOf(game).map(p => t('players:' + p)).join(' · ');
+const together = game => playersOf(game).some(p => p !== 'solo');
 const englishOnly = game => W.lang() !== 'en' && !game.tr;
 const hrefOf = game => `${game.href}?from=small`;
 const dayLabel = day => new Date(day + 'T12:00:00Z').toLocaleDateString(W.lang(), { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const LABEL = { quick: 'warm', think: 'think', calm: 'calm' };
+const DOTS = 12;
 // A preview that moves: the drawing, a canvas the loop below paints over it once it runs, and the game's hook.
 const livePic = game => `${artOf(game.slug)}<canvas class="live" data-live="${game.slug}" aria-hidden="true"></canvas><span class="hook">${esc(t('hook:' + game.slug))}</span>`;
 const homeUrl = () => { const u = new URL(location.href); u.search = ''; u.hash = ''; if (W.lang() !== 'en') u.searchParams.set('lang', W.lang()); return u.href; };
@@ -82,7 +86,7 @@ function drawTonight() {
       <div class="pic">${i === now ? livePic(game) : artOf(game.slug)}</div>
       <div class="txt"><span class="kind">${esc(t('stop', { n: i + 1 }))} · ${esc(t(LABEL[game.kind]))}</span><b>${esc(nameOf(game))}</b>
       ${i === now ? `<span class="line">${esc(lineOf(game))}</span>` : ''}
-      <small>${esc(timeOf(game))}${englishOnly(game) ? ' · ' + esc(t('english')) : ''}${state}</small>
+      <small>${esc(timeOf(game))} · ${esc(playersText(game))}${englishOnly(game) ? ' · ' + esc(t('english')) : ''}${state}</small>
       ${i === now ? `<span class="go">${esc(t('play'))} ›</span>` : ''}</div></a></li>`;
   }).join('');
   if (!done) { $('result').innerHTML = ''; return; }
@@ -154,14 +158,20 @@ function drawDeck() {
     const m = mark(game.slug);
     return `<article class="card ${game.slug}" data-i="${i}" aria-label="${esc(t('nOf', { n: i + 1, of: order.length }))}">
       <div class="pic">${livePic(game)}<div class="badge">${game === pick ? `<span class="pickTag">${esc(t('pick'))}</span>` : ''}<span class="mark ${m.cls}">${esc(t(m.key, m))}</span></div></div>
-      <div class="body"><b>${esc(nameOf(game))}</b><span class="line">${esc(lineOf(game))}</span><small>${esc(timeOf(game))}${englishOnly(game) ? ' · ' + esc(t('english')) : ''}</small>
+      <div class="body"><b>${esc(nameOf(game))}</b><span class="line">${esc(lineOf(game))}</span><small>${esc(timeOf(game))}${englishOnly(game) ? ' · ' + esc(t('english')) : ''}</small><small class="who${together(game) ? ' with' : ''}">${esc(playersText(game))}</small>
       <a class="play" href="${hrefOf(game)}" data-slug="${game.slug}" data-where="deck">${esc(t('play'))} ›</a></div></article>`;
   }).join('');
-  $('dots').innerHTML = order.map(game => `<i class="${game === pick ? 'pk' : ''}"></i>`).join('');
+  // Up to twelve cards a dot each; more than that do not fit a 320 px phone beside the arrows, so a count says where the deck is.
+  $('dots').innerHTML = order.length > DOTS ? '<span class="count"></span>' : order.map(game => `<i class="${game === pick ? 'pk' : ''}"></i>`).join('');
   // The collection: every game as a small tile, in colour once tried. A tile brings its card to the middle.
   const n = order.filter(tried).length, of = order.length;
   $('triedText').textContent = n === of ? t('triedAll', { of }) : n ? t('tried', { n, of }) : t('triedNone', { of });
-  $('tiles').innerHTML = order.map((game, i) => `<button type="button" class="tile${tried(game) ? ' lit' : ''}" data-i="${i}" data-slug="${game.slug}" aria-label="${esc(nameOf(game))}${tried(game) ? '' : ' · ' + esc(t('new'))}">${artOf(game.slug)}</button>`).join('');
+  // In three rows by kind (quick, think, calm), each in deck order, so a game is found by what it is like.
+  const tile = game => { const i = order.indexOf(game); return `<button type="button" class="tile${tried(game) ? ' lit' : ''}" data-i="${i}" data-slug="${game.slug}" aria-label="${esc(nameOf(game))}${tried(game) ? '' : ' · ' + esc(t('new'))}">${artOf(game.slug)}</button>`; };
+  // A fourth row, the games to play with someone else (two on one phone, a friend by link, online); they also stay in their kind's row.
+  const row = (cls, label, games) => `<div class="kindRow ${cls}"><div class="kindName">${esc(label)} <span>${games.filter(tried).length} / ${games.length}</span></div><div class="tiles">${games.map(tile).join('')}</div></div>`;
+  const withOthers = order.filter(together);
+  $('tiles').innerHTML = KINDS.map(kind => row(kind, t(LABEL[kind]), order.filter(game => game.kind === kind))).join('') + (withOthers.length ? row('together', t('together'), withOthers) : '');
   show(at, false);
 }
 // A card the page is scrolling to (arrows, Surprise me, a side card's tap). While it is set, the deck's position does
@@ -187,8 +197,9 @@ function show(i, smooth = true) {
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function sync() {
   cards().forEach((c, i) => { c.classList.toggle('away', i !== at); c.setAttribute('aria-hidden', String(i !== at)); c.querySelector('.play').tabIndex = i === at ? 0 : -1; });
-  [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i === at));
-  [...$('tiles').children].forEach((d, i) => d.classList.toggle('on', i === at));
+  [...$('dots').querySelectorAll('i')].forEach((d, i) => d.classList.toggle('on', i === at));
+  const count = $('dots').querySelector('.count'); if (count) count.textContent = `${t('of', { n: at + 1, of: order.length })} · ${t(LABEL[order[at].kind])}`;
+  $('tiles').querySelectorAll('.tile').forEach(d => d.classList.toggle('on', Number(d.dataset.i) === at));
   if (lastAt !== null && lastAt !== at) sfx.card(at);
   lastAt = at;
   $('prev').disabled = at === 0; $('next').disabled = at === order.length - 1;

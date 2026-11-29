@@ -10,7 +10,7 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
   getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k),
   clear: () => store.clear(), key: i => [...store.keys()][i] ?? null, get length() { return store.size; },
 } });
-const { SMALL } = await import('../experiments/small/catalog.js');
+const { SMALL, PLAYERS, playersOf } = await import('../experiments/small/catalog.js');
 const { progress } = await import('../experiments/small/marks.js');
 
 const lab = path => import(new URL(`../experiments/small/${path}`, import.meta.url).href);
@@ -28,6 +28,11 @@ const COUNTS = {
 };
 // Games with no fixed number of levels: the card says "Played" or "Finished", never "n / of".
 const UNCOUNTED = new Set(['thankful', 'pitch', 'ring', 'wild2-face-shift']);
+// The ten games that joined on 2026-11-29 were being changed by their own builders when they joined, so none has `of`
+// yet: their cards say Played (from hub:results, kit/home.js) until each gets a count here, an `of` in catalog.js and
+// a reader in marks.js. Where each keeps its count and save today: experiments/small/NOTES.md, 2026-11-29.
+const ARRIVALS = ['alibi', 'borrowed', 'grapevine', 'fixit', 'ducklings', 'vine', 'flock', 'harvest', 'sling', 'duel'];
+for (const slug of ARRIVALS) UNCOUNTED.add(slug);
 
 test('every small game with levels has the same total in the catalogue as in its own code', async () => {
   for (const game of SMALL) {
@@ -69,4 +74,26 @@ test('partial saves count what was done, in the formats players have', () => {
   assert.equal(progress('wild2-face-shift').score, 5, 'Face Shift: classic and booth runs both count');
   seed({});
   for (const game of SMALL) assert.equal(progress(game.slug).score, 0, `${game.slug}: nothing saved, nothing counted`);
+});
+
+test('every small game has a page at its address, and the ten arrivals kept theirs', async () => {
+  const { existsSync } = await import('node:fs');
+  for (const game of SMALL) assert.ok(existsSync(new URL(`../experiments${game.href}index.html`, import.meta.url)), `${game.slug}: ${game.href} has a page`);
+  for (const slug of ARRIVALS) assert.equal(SMALL.find(game => game.slug === slug)?.href, `/${slug}/`, `${slug} stays at /${slug}/`);
+  assert.equal(new Set(SMALL.map(game => game.slug)).size, SMALL.length, 'no game twice');
+  for (const game of SMALL) assert.ok(['quick', 'think', 'calm'].includes(game.kind) && game.name.en && game.line.en && game.line.tr, `${game.slug}: kind, name and both lines`);
+});
+
+test('every small game says how it is played, in the shared words', () => {
+  for (const game of SMALL) {
+    assert.ok(game.players !== undefined, `${game.slug}: add players (${PLAYERS.join(', ')}) to its catalog.js entry`);
+    const list = playersOf(game);
+    assert.ok(list.length > 0 && list.every(p => PLAYERS.includes(p)) && new Set(list).size === list.length, `${game.slug}: players ${JSON.stringify(game.players)}`);
+  }
+  // Read from the games' code on 2026-11-29: Paper Pitch has the computer, two on one phone and a friend's table by link;
+  // Thumb Duel two on one phone, the bot and a friend by link; Fix-It Stall races a friend's run sent by link.
+  assert.deepEqual(playersOf(SMALL.find(game => game.slug === 'pitch')), ['solo', 'same-phone', 'friend-link']);
+  assert.deepEqual(playersOf(SMALL.find(game => game.slug === 'duel')), ['same-phone', 'solo', 'friend-link']);
+  assert.deepEqual(playersOf(SMALL.find(game => game.slug === 'fixit')), ['solo', 'friend-link']);
+  assert.equal(SMALL.find(game => game.slug === 'pitch').friend, 'byLink', 'the older field stays');
 });
