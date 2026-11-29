@@ -39,6 +39,10 @@ export const WORDS = {
 export const NOTICE = WORDS.en.notice;
 export const PRIVACY = 'https://human.adamwhite.work/lab/privacy/';
 const PLAYER = 'hf-lab-player', OFF = 'hf-lab-recording-off', QUEUE = 'hf-lab-kit-queue';
+// One tick for every lab game on this device (owner, 2026-11-29: "I like consistency on privacy tick across games"). Under a
+// browser privacy signal the switch used to be per game (hf-lab-privacy-override:<game>, still honoured for the game it was
+// made in); a tick made now sets this key, and every kit page reads it. Unticking clears it and switches every game off.
+const OVERRIDE_ALL = 'hf-lab-privacy-override';
 // A run's game events stay together in its last record while they are within MAX_EVENTS and MAX_BYTES (a game such as
 // Cinderhill keeps its own records under these and reads them back whole). A run that goes past them carries its game
 // events in its parts from then on, so none is lost. The trace goes in a part once what is waiting passes PART_BYTES of
@@ -74,7 +78,7 @@ export function lab(game, options = {}) {
   // Recording is on when the notice is on the page, nobody switched it off, the browser sends no
   // Do Not Track or Global Privacy Control signal (unless the player switched recording on here),
   // and the page is not a local development copy (a check can allow that with hf-lab-send-localhost).
-  const override = () => get('localStorage', overrideKey) === '1';
+  const override = () => get('localStorage', OVERRIDE_ALL) === '1' || get('localStorage', overrideKey) === '1';
   const on = () => { try {
     return noticed && get('localStorage', OFF) !== '1' && get('localStorage', eventsOff) !== '1' && (!signal() || override()) &&
       (!local() || options.fetch !== undefined || get('localStorage', 'hf-lab-send-localhost') === '1');
@@ -111,9 +115,9 @@ export function lab(game, options = {}) {
   const fresh = x => x && x.r && Number.isFinite(x.r.at) && Date.now() - x.r.at < QUEUE_DAYS * 86400000 && (x.n ?? 0) < QUEUE_TRIES;
   const readQueue = () => { try { const q = JSON.parse(get('localStorage', QUEUE) ?? '[]'); return Array.isArray(q) ? q.filter(fresh) : []; } catch { return []; } };
   // A queued record may come from another game. It is sent only while recording is on for that game now:
-  // not switched off, its events not switched off, and under a privacy signal only with that game's own tick.
+  // not switched off, its events not switched off, and under a privacy signal only with the device's tick (or that game's own older one).
   const allowedFor = g => typeof g === 'string' && /^[a-z0-9-]{1,40}$/.test(g) && get('localStorage', OFF) !== '1' &&
-    get('localStorage', `hf-lab-events-off:${g}`) !== '1' && (!signal() || get('localStorage', `hf-lab-privacy-override:${g}`) === '1');
+    get('localStorage', `hf-lab-events-off:${g}`) !== '1' && (!signal() || get('localStorage', OVERRIDE_ALL) === '1' || get('localStorage', `hf-lab-privacy-override:${g}`) === '1');
   const writeQueue = q => {
     const kept = q.filter(x => fresh(x) && allowedFor(x.r.game));
     while (kept.length > QUEUE_MAX || (kept.length && JSON.stringify(kept).length > QUEUE_BYTES)) kept.shift();
@@ -170,7 +174,7 @@ export function lab(game, options = {}) {
   // A browser privacy signal stops recording on this page until the player ticks its switch; say so rather than
   // record nothing silently. Not shown when the player switched recording off.
   const signalOnly = () => { try {
-    if (noticed && signal() && !override() && get('localStorage', OFF) !== '1' && get('localStorage', eventsOff) !== '1') warn('privacy-signal (tick the switch to record)');
+    if (noticed && signal() && !override() && get('localStorage', OFF) !== '1' && get('localStorage', eventsOff) !== '1') warn('privacy-signal (tick the switch once to record in every lab game on this device)');
   } catch {} };
 
   // One small line at the bottom of the page while the lab is not storing this page's play.
@@ -350,8 +354,8 @@ export function lab(game, options = {}) {
     Object.assign(input.style, { width: '22px', height: '22px', margin: '0' });
     const sync = () => { input.checked = get('localStorage', OFF) !== '1' && get('localStorage', eventsOff) !== '1' && (!signal() || override()); };
     input.addEventListener('change', () => {
-      if (input.checked) { set('localStorage', OFF, null); set('localStorage', eventsOff, null); if (signal()) set('localStorage', overrideKey, '1'); clearWarn(); drain().catch(() => {}); }
-      else { set('localStorage', OFF, '1'); set('localStorage', PLAYER, null); set('localStorage', overrideKey, null); set('localStorage', QUEUE, null); forget(); clearWarn(); }
+      if (input.checked) { set('localStorage', OFF, null); set('localStorage', eventsOff, null); if (signal()) { set('localStorage', OVERRIDE_ALL, '1'); set('localStorage', overrideKey, '1'); } clearWarn(); drain().catch(() => {}); }
+      else { set('localStorage', OFF, '1'); set('localStorage', PLAYER, null); set('localStorage', OVERRIDE_ALL, null); set('localStorage', overrideKey, null); set('localStorage', QUEUE, null); forget(); clearWarn(); }
       sync();
     });
     addEventListener('storage', sync); sync(); // another tab or game may change the switch
