@@ -535,6 +535,7 @@ function menu() {
       persist();
     }
   }
+  snd.release(); // the pause held the sound; the menu has its music again
   pointer = null;
   selected = null;
   notebook = false;

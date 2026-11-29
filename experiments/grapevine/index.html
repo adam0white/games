@@ -1602,7 +1602,7 @@ function levelGrid() {
   showPrerequisite();
 }
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = word(save.sound ? 'soundOn' : 'soundOff'); };
-const toggleSound = () => { save.sound = !save.sound; store(); soundLabel(); if (save.sound) { snd.unlock(); snd.release(); tone(660, 0.1, 0.06); } else snd.hold(); };
+const toggleSound = () => { save.sound = !save.sound; store(); soundLabel(); if (save.sound) { snd.unlock(); if (!paused) snd.release(); tone(660, 0.1, 0.06); } else snd.hold(); };
 $('sound').addEventListener('click', toggleSound);
 $('sound2').addEventListener('click', toggleSound);
 $('play').addEventListener('click', () => {

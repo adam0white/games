@@ -20,11 +20,14 @@ import { music } from './music.js';
 
 const asleep = c => c.state === 'suspended' || c.state === 'interrupted';
 export function sound({ on = () => true, setup = null, floor = 0.0001, music: bed = null } = {}) {
-  let ctx = null, held = false, song = null, since = 0;
+  let ctx = null, held = false, song = null, since = 0, seed = 1, playing = false;
+  const wake = () => { try { ctx.resume().catch(() => {}); } catch {} }; // a refused resume is tried again on the next touch
   function conduct() {
     if (!song) return;
     try {
       const play = on() && (bed.on?.() ?? true) && !held && !document.hidden && ctx.state === 'running';
+      if (play && !playing) song.start(seed); // from the top of a chord: the clock may have run past it while off
+      playing = play;
       const t = (performance.now() - since) / 1000, wave = 0.5 - 0.5 * Math.cos(2 * Math.PI * t / 240); // 0 to 1 and back over four minutes
       song.set({ on: play, progress: 0.1 + 0.65 * wave, danger: 0, light: 1 });
     } catch {}
@@ -37,25 +40,26 @@ export function sound({ on = () => true, setup = null, floor = 0.0001, music: be
         ctx = new (window.AudioContext || window.webkitAudioContext)(); setup?.(ctx);
         if (bed) startBed();
       }
-      if (asleep(ctx) && !held) ctx.resume();
+      if (asleep(ctx) && !held) wake();
     } catch { return null; }
     return ctx;
   }
   function startBed() {
     try {
-      const { on: _, volume = 0.5, seed = 1 + Math.floor(Math.random() * 1e6), ...opts } = bed;
-      song = music(ctx, opts); song.volume(volume); song.start(seed); since = performance.now();
-      setInterval(conduct, 250); addEventListener('visibilitychange', conduct); conduct();
+      const { on: _, volume = 0.5, seed: first = 1 + Math.floor(Math.random() * 1e6), ...opts } = bed;
+      seed = first; song = music(ctx, opts); song.volume(volume); since = performance.now();
+      setInterval(conduct, 250); addEventListener('visibilitychange', conduct); ctx.addEventListener?.('statechange', conduct); conduct();
     } catch { song = null; }
   }
-  // With a bed, the first touch anywhere starts it (a touch is the only moment a phone lets audio begin).
-  for (const type of ['pointerup', 'touchend', 'click']) addEventListener(type, () => { try { if (bed && !ctx && !held) get(); else if (ctx && asleep(ctx) && !held && on()) ctx.resume(); } catch {} });
+  // With a bed, the first tap anywhere starts it (a tap is the only moment a phone lets audio begin). Only on 'click':
+  // it comes after the tapped button's own handler, so a first tap on a Sound switch that turns sound off starts nothing.
+  for (const type of ['pointerup', 'touchend', 'click']) addEventListener(type, () => { try { if (bed && !ctx && !held && type === 'click') get(); else if (ctx && asleep(ctx) && !held && on()) wake(); } catch {} });
   return {
     get ctx() { return ctx; },
     get song() { return song; },
     unlock: get,
-    hold() { held = true; conduct(); try { ctx?.suspend(); } catch {} },
-    release() { held = false; try { if (on()) ctx?.resume(); } catch {} conduct(); },
+    hold() { held = true; conduct(); try { ctx?.suspend().catch(() => {}); } catch {} },
+    release() { held = false; if (ctx && on()) wake(); conduct(); },
     // A note that fades out. `slide` moves the pitch by that many hertz over the note.
     tone(freq, dur = 0.08, vol = 0.12, type = 'sine', slide = 0) {
       const ac = get(); if (!ac) return;
