@@ -307,6 +307,23 @@ test('a record waiting for a place is not sent once recording is switched off, e
   assert.deepEqual(up.calls.map(c => c.r.data.events[0].type).sort(), ['a', 'b'], 'c is never posted');
 });
 
+test('a record accepted while the notice showed still goes when the page swaps in a detached notice', async () => {
+  page();
+  const { lab } = await load();
+  const up = handLab();
+  const rec = lab('lantern', { fetch: up.fetch });
+  rec.notice(document.createElement('div'));
+  rec.event('a'); rec.event('b'); rec.event('c');
+  // Like Haul at a run's end: the notice is replaced by one built detached, so the recorder is no longer noticed.
+  const detached = document.createElement('div'); detached.append = (...c) => c.forEach(x => { x.isConnected = false; });
+  rec.notice(detached);
+  assert.equal(rec.on, false);
+  await until(() => up.calls.length === 2);
+  up.calls[0].answer({ status: 200 }); up.calls[1].answer({ status: 200 });
+  await until(() => up.calls.length === 3);
+  assert.deepEqual(up.calls.map(c => c.r.data.events[0].type).sort(), ['a', 'b', 'c'], 'c, made before the swap, is posted');
+});
+
 test('a drained record that answers after the timeout is settled by that answer; a lab reason named "gone" still counts a try', async () => {
   page();
   const source = SOURCE.replace('30000', '100');

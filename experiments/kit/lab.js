@@ -199,8 +199,11 @@ export function lab(game, options = {}) {
     const key = `${r.kind}:${r.runId}`, was = offs;
     const next = (chains.get(key) ?? Promise.resolve()).then(async () => {
       let answer;
-      // Not sent if recording was switched off while it waited for a place (even if switched on again since).
-      const still = () => on() && offs === was;
+      // Not sent if recording was switched off while it waited for a place (even if switched on again since), or is now
+      // off for this game. on() is not asked again: a page that swaps its notice for a detached one as a run ends (Haul)
+      // leaves noticed false, and the final record, accepted while the notice showed, still goes (before the cap it was
+      // posted in the same tick).
+      const still = () => offs === was && allowedFor(r.game);
       try { answer = await limited(() => post(r), still, { late: a => { if (a === 'ok' || a === 'skip') dequeue(r.id); } }); } catch { answer = 'network'; } finally { inFlight.delete(r.id); }
       if (answer === GONE) return;
       if (answer === 'ok' || answer === 'skip') dequeue(r.id);
