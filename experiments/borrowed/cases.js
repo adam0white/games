@@ -44,8 +44,6 @@ export function planOf(n, { pace = 'normal' } = {}) {
     never: n >= NEVER_FROM ? v.never : 0,
   };
 }
-// What a case introduces, for the case card: 'lie', 'torn', 'signed', 'never', or null.
-export const newIn = n => ({ 1: 'lie', 2: 'torn', 3: 'signed', [NEVER_FROM]: 'never' })[n] ?? null;
 
 // Stars. Solved (one star) needs every self named right AND proven: the memories found left only that face. A lucky
 // right name does not solve a case, so guessing never moves the book on. Two and three stars: years left at the end,

@@ -54,6 +54,24 @@ The owner's bar for a graduating game: understood in ten seconds with no reading
 - **The Who? hand drawn with the tutorial.** The ability bar covered it; it is drawn after the bar.
 - **Twelve cases in two rows on the menu.** Overflowed 320x568. One row of six (the page with the next case), and the hero picture hides under 600 px height.
 
+### Second-model review (lens: first ten seconds, and whether deduction is real or guessable)
+
+Fixed:
+- The intro could compute a negative portrait size on a landscape phone (568x320) and `arcTo` throws on a negative radius. The size has a floor and `roundRect` clamps the radius at 0.
+- A correct deduction from photograph pairs looked at but deferred was scored as a guess. "Proven" now reads `stillPossible(s)` in `sim.js`: the faces that fit the memories found and, for every plain or torn pair seen, keep exactly one picture as the lie. Checked on 2,880 chapters (every case, 60 deals each, plus 300 classic seeds, every pair marked seen): the answer is never excluded.
+- Tapping the big faces of the intro ended it and also walked toward the tile under the finger. A tap on the cast now only ends the intro.
+- A stuck puzzle ("A clue is still missing") hid the −12 price of a wrong tap. Both lines show now.
+- A lucky right name in a case could set Best. In the case book only a solved case sets Best.
+- Cases 1 to 6 could not be reached from the menu after case 7. The book row now holds all twelve and scrolls sideways, opened at the next case.
+- "Try again" after failing a replayed case started the book's next case. It now retries the same case.
+- Who? glowed after two memories while several faces still fit; in the case book it glows only when one face is left.
+
+Left, with reasons:
+- Buying every answer ("Show me") still solves early cases with three stars. Each purchase costs years; the buyer earns fewer stars than the careful player from case 3 (2.05 against 3.00) and loses cases from case 7. Early cases are meant to be generous.
+- In late cases two faces can predict the same lie in a pair; the pair is still settled (the lie is the same) and the memory then tells the never kind, which separates them. The independent solver counts the memory's content and finds one answer in every deal.
+- After the free memory, most case-1 locks settle the same face: case 1 is the teaching case. Later cases need two or three memories (bot table).
+- The practice asks about one kind and the live puzzle shows two. Kept from earlier rounds; the practice is the smallest example.
+
 ### Not verified
 
 - No person has played the case book, never photos, the face row or the intro.
