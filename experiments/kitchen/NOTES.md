@@ -1163,3 +1163,36 @@ focus leaving by keyboard closes it); the shop's rank button was 38 px tall (now
 centimetre (precise boxes, rest offset 3 mm); the knife and the aim plane were still at the old board height (both
 follow the measured top). Not fixed: a Rush best score earned on 120 s shifts stays as the best to beat; pieces that
 slide past the board's ends at high ranks hang beside it, as before this change.
+
+## Owner note of 2026-11-29: a Rush where you switch freely (a setting to try)
+The owner: Rush could differ more, "letting you switch between collecting and cutting and cooking arbitrarily,
+making that the challenge", unsure. Built as a setting, **Rush: switch freely** (key `kitchen-juggle`, values
+`one` and `juggle`, default `one`), fixed when a shift starts and sent with the shift's record, so it can be tried
+and compared without changing the default.
+
+Rules in the switch-freely mode: going to the stove is the player's choice (a Cook button when a guest's food is
+all on the tray; nothing happens by itself). At any live station a Sky button leaves the dish where it is; the sky,
+frozen while you were at the stove, falls again from where it stopped; a Back button returns to the same station.
+The guest at the counter keeps waiting while you are away, and their tip is set when the dish is served, not when
+it starts. Food already frying keeps frying while you are away (the Back button fills as it heats and turns red
+in the burn zone), and it is judged when you return if it reached the green (the button turns green in the band). One dish at a time.
+
+**Pass lines, written before the change.**
+- Default mode: `node bots.mjs` still ends `rush: ok` with the same numbers, and no switch button ever shows.
+- Switch-freely mode: a walk starts a fry, goes to the sky, catches at least one item there, returns to the same
+  dish, serves it, and the shift can still end. The sky does not move while the player is at a station.
+- A tap on the switch button during the microwave step does not stop the needle; one during the chop step does not
+  strike.
+- The doors can close while a dish is left, and the shift ends only after that dish is served.
+- A fry left on the heat reaches the burn zone with the button red, and is judged burnt on return.
+
+**Results.** `node bots.mjs`: the default mode is unchanged (`rush: ok`); new checks show the sky frozen while the
+cook is at a station and falling while away, the counter guest's patience draining and the tip set at the serve, a
+guest who serves themselves while a dish is left not taking the dish's place, and a shift whose doors closed ending
+only after the left dish is served. Making the sky run at the stove fails the frozen-sky check. `walks/juggle.mjs`
+(English and Turkish, 390 by 844) turns the setting on from the menu, sees that nothing goes to the stove by itself,
+leaves a fry and a chop step three times without finishing them, sees the sky fall and items caught while away,
+returns to the same station and dish each time, and leaves a fry until the button turns green and then red, after
+which the fry is judged on return. A lifted key or finger while away no longer starts the fry's grace timer (it
+would have served the fry raw a moment after the return). Not checked: the microwave and blender stations in this
+mode, and how it feels to a person. Juggle shifts use the same targets and ladder as one dish at a time.
