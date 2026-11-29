@@ -29,45 +29,68 @@
   a.card.new i { color: #ffd9a0; opacity: 1; }
   a.card.seen { background: #ffffff05; }
   a.card.seen b { color: #efe8da; opacity: .85; }
+  .none { margin-top: 1.2em; padding: 1.1em 1em 1.2em; border: 1.5px solid #ffd9a055; border-radius: 14px; background: #ffffff0a; }
+  .none a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1.1em; border-radius: 22px; border: 1.5px solid #ffd9a055; font: 15px/1 -apple-system, system-ui, sans-serif; color: #efe8da; text-decoration: none; }
+  .none a.go { background: #ffd9a0; color: #1a1408; border-color: #ffd9a0; }
+  .none a:hover, .none a:focus-visible { border-color: #ffd9a0; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <main>
-  <a class="back" href="/">‹ All games</a>
-  <h1>Experiments</h1>
-  <p>Games we are still trying. After a play, each one is folded into a bigger game, moved to the small games, or dropped.</p>
+  <a class="back" href="/" data-i18n="back">‹ All games</a>
+  <h1 data-i18n="title">Experiments</h1>
+  <p data-i18n="intro">Games we are still trying. After a play, each one is folded into a bigger game, moved to the small games, or dropped.</p>
   <p id="count" role="status"></p>
-  <div class="bar">
-    <button type="button" class="go" id="next">Play one I have not opened</button>
-    <button type="button" id="only" aria-pressed="false">Show only unopened</button>
+  <div id="none" class="none" hidden>
+    <p data-i18n="none">Nothing is waiting right now. Every experiment has been folded into a bigger game, moved to the small games, or dropped.</p>
+    <p class="bar"><a class="go" href="/small/" data-i18n="small">Small games</a><a class="plain" href="/" data-i18n="main">Main games</a></p>
   </div>
-  <h2 id="h-own">On their own</h2>
+  <div class="bar" id="bar">
+    <button type="button" class="go" id="next" data-i18n="next">Play one I have not opened</button>
+    <button type="button" id="only" aria-pressed="false" data-i18n="only">Show only unopened</button>
+  </div>
+  <h2 id="h-own" data-i18n="own">On their own</h2>
   <div class="grid" id="own"></div>
-  <h2 id="h-trials">Trials for a bigger game</h2>
+  <h2 id="h-trials" data-i18n="trials">Trials for a bigger game</h2>
   <div class="grid" id="trials"></div>
 </main>
 <script type="module">
 // The experiments page: every stand-alone experiment and every trial page, with a mark on the ones this browser has
 // opened from here. The list is catalog.js. The page saves one key, exp:opened { <address>: 'YYYY-MM-DD' }, and one
 // switch, exp:only ('1' shows only unopened). It reads and writes no game's own keys and records nothing.
+// Both lists can be empty (every experiment decided): the page then says so and links to the small and main games.
 import { EXPERIMENTS, TRIALS } from './catalog.js';
+import { words } from '/kit/i18n.js';
+// The page's own words in English and Turkish (?lang=tr, or the language chosen on the all-games page). A game's
+// title and line come from the catalog and are English.
+const W = words({
+  en: { title: 'Experiments', back: '‹ All games', intro: 'Games we are still trying. After a play, each one is folded into a bigger game, moved to the small games, or dropped.',
+    none: 'Nothing is waiting right now. Every experiment has been folded into a bigger game, moved to the small games, or dropped.', small: 'Small games', main: 'Main games',
+    next: 'Play one I have not opened', only: 'Show only unopened', own: 'On their own', trials: 'Trials for a bigger game',
+    opened: 'Opened {d}', notOpened: 'Not opened', forGame: 'For {game}', count: 'Opened {n} of {all} on this device.', countAll: 'All {all} opened on this device.' },
+  tr: { title: 'Denemeler', back: '‹ Bütün oyunlar', intro: 'Hâlâ denediğimiz oyunlar. Oynandıktan sonra her biri daha büyük bir oyuna katılır, küçük oyunlara taşınır ya da bırakılır.',
+    none: 'Şu anda bekleyen deneme yok. Her deneme daha büyük bir oyuna katıldı, küçük oyunlara taşındı ya da bırakıldı.', small: 'Küçük oyunlar', main: 'Ana oyunlar',
+    next: 'Açmadığım birini oyna', only: 'Yalnızca açılmamışları göster', own: 'Tek başına', trials: 'Daha büyük bir oyun için denemeler',
+    opened: '{d} açıldı', notOpened: 'Açılmadı', forGame: '{game} için', count: 'Bu cihazda {all} denemeden {n} tanesi açıldı.', countAll: 'Bu cihazda {all} denemenin hepsi açıldı.' },
+});
+const t = W.t; document.documentElement.lang = W.lang(); W.apply(); document.title = t('title');
 const KEY = 'exp:opened', ONLY = 'exp:only';
 const get = () => { try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
 const put = o => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch {} };
 const only = () => { try { return localStorage.getItem(ONLY) === '1'; } catch { return false; } };
 const day = () => new Date().toISOString().slice(0, 10);
-const label = d => { try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en', { day: 'numeric', month: 'short', timeZone: 'UTC' }); } catch { return d; } };
+const label = d => { try { return new Date(d + 'T12:00:00Z').toLocaleDateString(W.lang(), { day: 'numeric', month: 'short', timeZone: 'UTC' }); } catch { return d; } };
 const ALL = [...EXPERIMENTS, ...TRIALS];
 function open(href) { const o = get(); o[href] = day(); put(o); }
 function card([href, title, line, parent]) {
   const seen = get()[href];
   const a = document.createElement('a'); a.className = `card ${seen ? 'seen' : 'new'}`; a.href = href; a.dataset.href = href;
   const b = document.createElement('b'); b.textContent = title;
-  const i = document.createElement('i'); i.textContent = seen ? `Opened ${label(seen)}` : 'Not opened';
+  const i = document.createElement('i'); i.textContent = seen ? t('opened', { d: label(seen) }) : t('notOpened');
   const s = document.createElement('span'); s.textContent = line;
   a.append(b, i, s);
-  if (parent) { const e = document.createElement('em'); e.textContent = `For ${parent}`; a.append(e); }
+  if (parent) { const e = document.createElement('em'); e.textContent = t('forGame', { game: parent }); a.append(e); }
   a.addEventListener('click', () => open(href));
   a.hidden = Boolean(seen) && only();
   return a;
@@ -76,8 +99,12 @@ function draw() {
   const o = get(), left = ALL.filter(([href]) => !o[href]);
   document.getElementById('own').replaceChildren(...EXPERIMENTS.map(card));
   document.getElementById('trials').replaceChildren(...TRIALS.map(card));
-  for (const [h, list] of [['h-own', EXPERIMENTS], ['h-trials', TRIALS]]) document.getElementById(h).hidden = only() && list.every(([href]) => o[href]);
-  document.getElementById('count').textContent = left.length ? `Opened ${ALL.length - left.length} of ${ALL.length} on this device.` : `All ${ALL.length} opened on this device.`;
+  // A list with nothing in it has no heading, and when both are empty the page says so and points to the other games.
+  for (const [h, list] of [['h-own', EXPERIMENTS], ['h-trials', TRIALS]]) document.getElementById(h).hidden = !list.length || (only() && list.every(([href]) => o[href]));
+  const none = !ALL.length; document.getElementById('none').hidden = !none;
+  for (const id of ['count', 'bar']) document.getElementById(id).hidden = none;
+  if (none) return;
+  document.getElementById('count').textContent = left.length ? t('count', { n: ALL.length - left.length, all: ALL.length }) : t('countAll', { all: ALL.length });
   const next = document.getElementById('next'); next.disabled = !left.length;
   const b = document.getElementById('only'); b.setAttribute('aria-pressed', String(only()));
 }
@@ -88,7 +115,7 @@ document.getElementById('next').onclick = () => {
 document.getElementById('only').onclick = () => { try { localStorage.setItem(ONLY, only() ? '0' : '1'); } catch {} draw(); };
 // Safari restores this page from its cache on Back; read the marks again.
 addEventListener('pageshow', draw);
-window.experimentsState = () => ({ total: ALL.length, opened: Object.keys(get()).filter(href => ALL.some(([h]) => h === href)).length, only: only() });
+window.experimentsState = () => ({ empty: !ALL.length, total: ALL.length, opened: Object.keys(get()).filter(href => ALL.some(([h]) => h === href)).length, only: only() });
 draw();
 </script>
 <script src="/notes/button.js" defer></script>
