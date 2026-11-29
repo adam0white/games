@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="theme-color" content="#293227">
+    <title>Haul Duels · Crumbwar</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="../../haul/haul.css">
+    <link rel="stylesheet" href="./duels.css">
+  </head>
+  <body>
+    <main class="lobby" id="duels">
+      <header><a href="../../haul/">‹ Casual Haul</a><span class="lobby-brand">CRUMBWAR <b> / DUELS</b></span></header>
+      <section class="entry">
+        <div>
+          <h1>Haul Duels</h1>
+          <p>One cracker, twenty ants and 45 seconds. Bank sugar or pull the cracker home. Most points wins.</p>
+        </div>
+        <div id="your-rating" hidden>
+          <span>Your Elo</span><strong id="rating"></strong><small id="rank-label"></small>
+        </div>
+      </section>
+      <section class="play-card" aria-label="Start a duel">
+        <div class="actions" id="choices" hidden>
+          <button id="ranked" class="primary">Find a ranked rival</button>
+          <button id="solo">Practice bot · unrated</button>
+          <button id="invite-host">Invite a friend · unrated</button>
+        </div>
+        <div id="queue" hidden>
+          <strong>Finding a ranked rival</strong>
+          <p id="wait"></p>
+          <div class="actions">
+            <button id="fallback" hidden>Play the Practice bot · unrated</button>
+            <button id="cancel-queue">Leave queue</button>
+          </div>
+        </div>
+        <div id="open-invite" hidden>
+          <label for="invite-url">Single-use invite · unrated</label>
+          <input id="invite-url" type="url" readonly>
+          <p id="invite-expiry"></p>
+          <div class="actions"><button id="share-invite">Share link</button><button id="cancel-invite">Cancel invite</button></div>
+        </div>
+        <div id="incoming" hidden>
+          <strong>You have a Haul invite</strong>
+          <div class="actions"><button id="claim" class="primary">Accept invite · unrated</button><button id="dismiss">Dismiss</button></div>
+        </div>
+        <div id="assigned" hidden><button id="resume" class="primary">Return to your duel</button></div>
+        <p id="feedback" role="status" aria-live="polite">Loading standings…</p>
+        <button id="reload" hidden>Retry</button>
+        <div id="duel-notice"></div><div id="duel-record"></div>
+      </section>
+      <section aria-labelledby="guest-heading">
+        <h2 id="guest-heading">Guest profile</h2>
+        <p>Your guest cookie keeps your rating in this browser. Clearing it loses access to your results.</p>
+        <button id="new-guest" hidden>Get a guest alias</button>
+        <form id="profile" hidden>
+          <label for="alias">Your alias</label>
+          <input id="alias" name="alias" autocomplete="off" maxlength="24" required aria-describedby="alias-help">
+          <p id="alias-help">Up to 24 letters, digits, spaces or hyphens. Start with a letter or digit.</p>
+          <label class="check"><input id="public-alias" type="checkbox"> Show my alias, Elo and ranked games on the leaderboard</label>
+          <button type="submit">Save profile</button>
+        </form>
+      </section>
+      <div class="standings">
+        <section aria-labelledby="board-title">
+          <h2 id="board-title">Leaderboard</h2>
+          <table id="board-table" hidden>
+            <thead><tr><th scope="col">Alias</th><th scope="col">Elo</th><th scope="col">Games</th></tr></thead>
+            <tbody id="board"></tbody>
+          </table>
+          <p id="no-board">Loading leaderboard…</p>
+        </section>
+        <section aria-labelledby="results-title">
+          <h2 id="results-title">Your recent results</h2>
+          <ul id="results"></ul><p id="no-results">Play a duel to see your results.</p>
+        </section>
+      </div>
+    </main>
+    <template id="match-banner">
+      <aside class="duel-banner" aria-label="Duel status">
+        <strong id="match-kind"></strong><span id="match-state" role="status" aria-live="polite"></span>
+      </aside>
+    </template>
+    <script type="module" src="./lobby.js"></script>
+  </body>
+</html>

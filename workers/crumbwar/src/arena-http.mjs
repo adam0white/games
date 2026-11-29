@@ -1,0 +1,82 @@
+import { ARENA_API, POOL } from './arena-config.mjs';
+import { clearGuest, newGuest, readGuest, UUID } from './arena-identity.mjs';
+import { HAUL_VERSION } from '../public/crumbwar/haul/wire.js';
+
+const reads = new Set(['status', 'board', 'play']);
+const writes = new Set(['guest', 'profile', 'join', 'cancel', 'practice', 'fallback', 'invite', 'claim']);
+const limited = new Set(['join', 'practice', 'fallback', 'invite', 'claim']);
+const json = (value, status = 200, headers) => Response.json(value, {
+  status, headers: { 'Cache-Control': 'private, no-store', ...headers },
+});
+const fail = (status, error, headers) => json({ error }, status, headers);
+
+async function readBody(request) {
+  // Bound chunked requests too. Profile and claim are the only actions with input.
+  if (!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const decoder = new TextDecoder();
+  let size = 0, text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > 1024) { void reader.cancel(); return null; }
+    text += decoder.decode(value, { stream: true });
+  }
+  try {
+    const body = JSON.parse(text + decoder.decode());
+    return body && typeof body === 'object' && !Array.isArray(body) ? body : null;
+  } catch { return null; }
+}
+
+export async function arenaFetch(request, env) {
+  const url = new URL(request.url);
+  const action = url.pathname.slice(ARENA_API.length);
+  if (!reads.has(action) && !writes.has(action)) return fail(404, 'Unknown Arena route.');
+  const method = writes.has(action) ? 'POST' : 'GET';
+  if (request.method !== method) return fail(405, 'Method not allowed.', { Allow: method });
+  const origin = request.headers.get('Origin');
+  const fetchSite = request.headers.get('Sec-Fetch-Site');
+  // A status poll renews a queue ticket. A sibling origin must not keep it alive.
+  if (action === 'status' && ((origin && origin !== url.origin) || ['same-site', 'cross-site'].includes(fetchSite))) {
+    return fail(403, 'Use the Arena on this site.');
+  }
+  if ((method === 'POST' || action === 'play') && origin !== url.origin) {
+    return fail(403, 'Use the Arena on this site.');
+  }
+  const ladder = env.ARENA.getByName(POOL);
+  if (action === 'board') return json({ board: await ladder.board() });
+  if (!env.ARENA_SECRET) return fail(503, 'Guest sign-in is unavailable.');
+
+  let guest = await readGuest(request.headers.get('Cookie'), env.ARENA_SECRET);
+  if (guest.invalid) return fail(401, 'Guest cookie expired or invalid.', { 'Set-Cookie': clearGuest });
+  if (!guest.id && action !== 'guest') return fail(401, 'Join as a guest first.');
+  if ((limited.has(action) || !guest.id) && env.JOIN_LIMIT) {
+    // Only the rate limiter sees the address. A guest can clear their cookie.
+    const key = 'arena:' + (request.headers.get('CF-Connecting-IP') || 'local');
+    if (!(await env.JOIN_LIMIT.limit({ key })).success) {
+      return fail(429, 'Too many joins. Try again in a minute.', { 'Retry-After': '60' });
+    }
+  }
+  if (!guest.id) guest = await newGuest(env.ARENA_SECRET);
+  if (action === 'play') {
+    if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return fail(426, 'WebSocket upgrade required.');
+    if (url.searchParams.get('v') !== String(HAUL_VERSION)) return fail(409, 'Reload for the current Haul rules.');
+    const id = url.searchParams.get('match');
+    if (!UUID.test(id)) return fail(404, 'Match unavailable.');
+    const claim = await ladder.roster(id, guest.id);
+    if (!claim) return fail(404, 'Match unavailable.');
+    return env.ARENA_MATCH.getByName(id).fetch(new Request('https://match/play', {
+      headers: { Upgrade: 'websocket', 'x-arena-player': guest.id, 'x-arena-match': id, 'x-arena-claim': JSON.stringify(claim) },
+    }));
+  }
+  let body = {};
+  if (action === 'profile' || action === 'claim') {
+    body = await readBody(request);
+    if (!body) return fail(400, 'Expected a small JSON object.');
+  }
+  const reply = await ladder.lobby(guest.id, action === 'guest' ? 'status' : action, body);
+  if (reply.error) return fail(reply.status, reply.error);
+  return json(reply, 200, guest.cookie ? { 'Set-Cookie': guest.cookie } : undefined);
+}

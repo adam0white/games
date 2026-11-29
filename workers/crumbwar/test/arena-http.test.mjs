@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { arenaFetch } from '../src/arena-http.mjs';
+import { ARENA_API, POOL } from '../src/arena-config.mjs';
+import { newGuest, readGuest } from '../src/arena-identity.mjs';
+import { HAUL_VERSION } from '../public/crumbwar/haul/wire.js';
+
+const origin = 'https://arena.test';
+const request = (path, init) => new Request(origin + ARENA_API + path, init);
+const cookiePair = cookie => cookie.split(';')[0];
+
+test('a signed guest cookie authenticates only its original id, expiry and key', async () => {
+  const key = crypto.randomUUID();
+  const guest = await newGuest(key);
+  const cookie = cookiePair(guest.cookie);
+  assert.match(guest.cookie, /; HttpOnly; Secure; SameSite=Strict;/);
+  assert.match(guest.cookie, /Path=\/crumbwar\/api\/arena\//);
+  assert.deepEqual(await readGuest('other=x; ' + cookie, key), { id: guest.id });
+  const [prefix, expiry, mac] = cookie.split('.');
+  for (const altered of [
+    cookie.replace(guest.id, crypto.randomUUID()),
+    [prefix, Number(expiry) + 1, mac].join('.'),
+    [prefix, expiry, (mac[0] === '0' ? '1' : '0') + mac.slice(1)].join('.'),
+    cookie + '; ' + cookie,
+  ]) assert.deepEqual(await readGuest(altered, key), { invalid: true });
+  assert.deepEqual(await readGuest(cookie, crypto.randomUUID()), { invalid: true });
+  assert.deepEqual(await readGuest(cookie, key, Number(expiry) * 1000), { invalid: true });
+});
+
+function harness() {
+  const calls = [], matches = new Set();
+  const ladder = {
+    board: () => [],
+    roster: (id, player) => matches.has(id + player) ? { id, players: [player, null] } : null,
+    lobby: (player, action, body) => {
+      calls.push({ player, action, body });
+      return { queued: action === 'join' };
+    },
+  };
+  const env = {
+    ARENA_SECRET: crypto.randomUUID(),
+    ARENA: { getByName(name) { assert.equal(name, POOL); return ladder; } },
+    ARENA_MATCH: { getByName: id => ({ fetch(req) { calls.push({ id, req }); return new Response('socket'); } }) },
+  };
+  async function call(action, method = 'GET', headers = {}, body) {
+    return arenaFetch(request(action, { method, headers: { Origin: origin, ...headers }, body }), env);
+  }
+  async function enroll() {
+    const res = await call('guest', 'POST');
+    assert.equal(res.status, 200);
+    return cookiePair(res.headers.get('Set-Cookie'));
+  }
+  return { env, call, enroll, calls, matches };
+}
+
+test('public standings work without creating a guest, private routes require deliberate enrollment', async () => {
+  const { call, env, calls } = harness();
+  const board = await call('board');
+  assert.deepEqual(await board.json(), { board: [] });
+  assert.equal(board.headers.get('Set-Cookie'), null);
+  assert.equal((await call('status')).status, 401);
+  assert.equal((await call('guest')).status, 405);
+  assert.equal((await call('guest', 'POST', { Origin: 'https://other.test' })).status, 403);
+  env.JOIN_LIMIT = { limit: async () => ({ success: false }) };
+  assert.equal((await call('guest', 'POST')).status, 429);
+  delete env.ARENA_SECRET;
+  assert.equal((await call('guest', 'POST')).status, 503);
+  assert.deepEqual(calls, []);
+});
+
+test('guest enrollment reuses the signature, invalid cookies cannot join and profile input is bounded', async () => {
+  const { call, enroll, calls } = harness();
+  const Cookie = await enroll();
+  const id = calls[0].player;
+  const res = await call('guest', 'POST', { Cookie });
+  assert.equal(calls.at(-1).player, id);
+  assert.equal(res.headers.get('Set-Cookie'), null);
+  assert.equal((await call('join', 'POST', { Cookie: Cookie + 'x' })).status, 401);
+  assert.equal((await call('profile', 'POST', { Cookie, 'Content-Type': 'application/json' }, ' '.repeat(1025))).status, 400);
+  assert.equal(calls.length, 2);
+  const data = { alias: 'Copper fern', publicAlias: true };
+  assert.equal((await call('profile', 'POST', { Cookie, 'Content-Type': 'application/json' }, JSON.stringify(data))).status, 200);
+  assert.deepEqual(calls.at(-1), { player: id, action: 'profile', body: data });
+});
+
+test('the socket route forwards only the authenticated seat, confirmed claim and current wire version', async () => {
+  const { call, enroll, calls, matches } = harness();
+  const Cookie = await enroll(), player = calls[0].player;
+  const match = crypto.randomUUID(), path = 'play?match=' + match + '&v=';
+  const headers = { Cookie, Upgrade: 'websocket', 'x-arena-player': crypto.randomUUID(), 'x-arena-claim': 'untrusted' };
+  assert.equal((await call(path + HAUL_VERSION, 'GET', headers)).status, 404);
+  matches.add(match + player);
+  assert.equal((await call(path + (HAUL_VERSION + 1), 'GET', headers)).status, 409);
+  assert.equal((await call(path + HAUL_VERSION, 'GET', { ...headers, Origin: 'https://other.test' })).status, 403);
+  assert.equal((await call(path + HAUL_VERSION, 'GET', { Cookie })).status, 426);
+  const response = await call(path + HAUL_VERSION, 'GET', headers);
+  assert.equal(await response.text(), 'socket');
+  const { id, req } = calls.at(-1);
+  assert.equal(id, match);
+  assert.equal(req.headers.get('Cookie'), null);
+  assert.equal(req.headers.get('x-arena-player'), player);
+  assert.deepEqual(JSON.parse(req.headers.get('x-arena-claim')), { id: match, players: [player, null] });
+});
+
+test('a status poll from a sibling site cannot renew a private queue ticket', async () => {
+  const { call, enroll, calls } = harness();
+  const Cookie = await enroll();
+  for (const headers of [{ Origin: 'https://other.arena.test' }, { 'Sec-Fetch-Site': 'same-site' }, { 'Sec-Fetch-Site': 'cross-site' }]) {
+    assert.equal((await call('status', 'GET', { Cookie, ...headers })).status, 403);
+  }
+  assert.equal(calls.length, 1);
+  assert.equal((await call('status', 'GET', { Cookie, 'Sec-Fetch-Site': 'same-origin' })).status, 200);
+});

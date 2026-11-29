@@ -250,7 +250,10 @@ function setLinks() {
 }
 setLinks();
 // Keep an unavailable recorder from blocking play. Both imports normally finish before Play.
+let resolveReady;
+export const haulReady = new Promise(resolve => { resolveReady = resolve; });
 function enablePlay() {
+  resolveReady();
   kitReady = true;
   $("play").disabled = $("practice").disabled = false;
   translate();
@@ -310,6 +313,7 @@ function mountNotice(capture) {
   captureAttached = capture;
 }
 function recordingMode() {
+  if (connection?.recordingMode) return connection.recordingMode;
   return state.mode === "practice"
     ? { mode: "haul-practice", rivalMode: "practice", ratingEligible: false }
     : { mode: "haul", rivalMode: "rival" };
@@ -491,7 +495,7 @@ function onStatus(s) {
   }
   update();
 }
-function start(mode) {
+export function start(mode, duel) {
   if (!kitReady) return;
   if (status === "updated") {
     location.reload();
@@ -501,7 +505,7 @@ function start(mode) {
   const notice = $("lab").querySelector(".lab-notice");
   const bounds = notice?.getBoundingClientRect();
   const card = $("welcome").querySelector(".card").getBoundingClientRect();
-  armed = Boolean(record && bounds && bounds.height > 0 && bounds.top >= Math.max(0, card.top)
+  armed = duel ? Boolean(record && duel.noticeSeen) : Boolean(record && bounds && bounds.height > 0 && bounds.top >= Math.max(0, card.top)
     && bounds.bottom <= Math.min(innerHeight, card.bottom));
   pendingRematch = false;
   admittedFrame = false;
@@ -518,8 +522,16 @@ function start(mode) {
   $("welcome").hidden = true;
   $("end").hidden = true;
   connection?.close();
-  connection = connectHaul({ mode, onState, onStatus, onEvent });
+  connection = (duel?.connect ?? connectHaul)({ mode, onState, onStatus, onEvent });
   status = "connecting";
+  update();
+}
+export function finishDuel(outcome) {
+  endRecord(outcome);
+  armed = admittedFrame = false;
+  status = outcome === "lost-connection" ? "lost" : "final";
+  if (captureAttached) mountNotice(false);
+  connection?.close();
   update();
 }
 $("gear").onclick = () => {
@@ -617,7 +629,7 @@ $("cloth-vote").onclick = () => {
 };
 $("rematch").onclick = () => {
   updateRematch();
-  if (!$("rematch").disabled && connection?.again(resultCloth === "on")) pendingRematch = true;
+  if (!$("rematch").disabled && connection?.again?.(resultCloth === "on")) pendingRematch = true;
   updateRematch();
 };
 addEventListener("pagehide", () => endRecord("left"));
