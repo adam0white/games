@@ -7,7 +7,7 @@
 
 // The bigger games, linked straight from the all-games page.
 export const MAIN = [
-  ['/lantern/', 'Lantern', 'Carry the light down the river to dawn. Spark, Tide, Duet and Race modes.'],
+  ['/lantern/', 'Lantern', 'Carry the light down the river to dawn. Spark, Tide, Duet and Race modes, and Pass the Flame, a relay by link.'],
   ['/ant-promotion/', 'Ant Promotion', 'Start as an ant, eat what is weaker than you, and pick what you become next.'],
   ['/kitchen/', 'Sky Kitchen', 'Catch falling ingredients, cook them, serve guests and grow a food cart into a restaurant.'],
   ['/cinderhill/', 'Cinderhill', 'Ant colony strategy: dig a nest, raise castes, hold trails and outlast a rival colony. Missions, a tree to grow, rooms with a friend.'],
@@ -32,8 +32,6 @@ export const EXPERIMENTS = [
 
 // Trial pages for a bigger game (notes in experiments/all/NOTES.md). Fourth item: the game it is for.
 export const TRIALS = [
-  ['/flame-a/', 'Pass the Flame A', 'A friend’s link hands you a flame. Carry it one leg down the river and pass it on.', 'Lantern'],
-  ['/flame-b/', 'Pass the Flame B', 'The same relay, with the camera running back down the lights of everyone before you.', 'Lantern'],
 ];
 
 // The all-games page's address, and the other pages it links to as one card each.

@@ -64,9 +64,11 @@ test('a lab page that left the lab sends its old address on, with the query, by 
     '/lab/night-sand/?lang=tr': '/small/night-sand/?lang=tr', '/lab/thankful/': '/small/thankful/', '/lab/pitch/?room=ABCD': '/small/pitch/?room=ABCD',
     '/lab/night-splitlight/?daily&day=2026-11-25': '/small/night-splitlight/?daily&day=2026-11-25', '/lab/night-podwire/?daily': '/small/night-podwire/?daily',
     '/lab/wild-pour/?from=small&lang=tr': '/small/wild-pour/?from=small&lang=tr', '/lab/night-sand/words.js': '/small/night-sand/', '/lab/ring': '/small/ring/',
-    // /lab/ retired (2026-11-28): the last four pages have their own addresses, a shared flame link keeps its query,
-    // and the old index and any unknown name go to the all-games page.
-    '/lab/flame-a/': '/flame-a/', '/lab/flame-b/?flame=1.abc&lang=tr': '/flame-b/?flame=1.abc&lang=tr', '/lab/cinderhill-battle/main.js': '/cinderhill/', '/lab/cinderhill-tournament': '/cinderhill/',
+    // /lab/ retired (2026-11-28): the old index and any unknown name go to the all-games page. Pass the Flame A and B
+    // are one mode of Lantern (2026-11-29): a shared flame link keeps its query after the mode's own, at both old addresses.
+    '/lab/flame-a/': '/lantern/?mode=flame', '/lab/flame-b/?flame=1.abc&lang=tr': '/lantern/?mode=flame&flame=1.abc&lang=tr',
+    '/flame-a/': '/lantern/?mode=flame', '/flame-a': '/lantern/?mode=flame', '/flame-a/main.js': '/lantern/?mode=flame', '/flame-b/?flame=1.23.64.41200.93ci.Sam*1840~pw2m1ui0': '/lantern/?mode=flame&flame=1.23.64.41200.93ci.Sam*1840~pw2m1ui0',
+    '/lab/cinderhill-battle/main.js': '/cinderhill/', '/lab/cinderhill-tournament': '/cinderhill/',
     // Folded into Cinderhill the same day: the addresses they held for a few hours go to the game too.
     '/cinderhill-battle/': '/cinderhill/', '/cinderhill-tournament/main.js?x=1': '/cinderhill/?x=1', '/cinderhill-battle': '/cinderhill/',
     // Folded with no parent game (2026-11-29): the all-games page, query kept.
@@ -79,7 +81,7 @@ test('a lab page that left the lab sends its old address on, with the query, by 
     assert.equal(response.headers.get('location'), `https://play.adamwhite.work${to}`, from);
   }
   // Look-alike names outside /lab/ reach the assets.
-  for (const path of ['/flame-a/', '/small/thankful/', '/labs/night-vine/', '/lab-x/', '/flock/lab/night-vine/']) assert.equal(await (await get(`https://play.adamwhite.work${path}`)).text(), 'asset', path);
+  for (const path of ['/flame-ab/', '/small/thankful/', '/labs/night-vine/', '/lab-x/', '/flock/lab/night-vine/']) assert.equal(await (await get(`https://play.adamwhite.work${path}`)).text(), 'asset', path);
   // Every target is a plain path on this site, and nothing is a folder under experiments/lab any more.
   for (const [name, to] of Object.entries(labMoved)) {
     assert.match(to, /^(?:\/|(?:\/[a-z0-9-]+)+\/(?:\?[a-z0-9=&-]+)?)$/, name);

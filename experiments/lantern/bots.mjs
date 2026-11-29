@@ -6,13 +6,14 @@
 //   node experiments/lantern/bots.mjs tide [seeds] [--mutate]   Tide's claims (modes/tide-bots.mjs)
 //   node experiments/lantern/bots.mjs duet [--mutate]   Duet's claims (modes/duet-bots.mjs)
 //   node experiments/lantern/bots.mjs race [--mutate]   Race's claims (modes/race-bots.mjs)
+//   node experiments/lantern/bots.mjs flame [--mutate]   Pass the Flame's link and leg (modes/flame-bots.mjs)
 import { create, step, centre, half, sight, score, progress, towerStage, GOAL, BOAT, DT } from './sim.js?v=19';
 if (process.argv[2] === 'ripples') { // the 3D view's water: its own claims (ripple-bots.mjs), in its own process
   const { spawnSync } = await import('node:child_process');
   process.exit(spawnSync(process.execPath, [new URL('./ripple-bots.mjs', import.meta.url).pathname, ...process.argv.slice(3)], { stdio: 'inherit' }).status ?? 1);
 }
-const SUB = ['parity', 'spark', 'tide', 'duet', 'race'].includes(process.argv[2]) ? process.argv[2] : '';
-if (SUB === 'spark' || SUB === 'tide' || SUB === 'duet' || SUB === 'race') { // its own process: the mode's bots read their own arguments (spark-bots.mjs runs worker threads)
+const SUB = ['parity', 'spark', 'tide', 'duet', 'race', 'flame'].includes(process.argv[2]) ? process.argv[2] : '';
+if (SUB === 'spark' || SUB === 'tide' || SUB === 'duet' || SUB === 'race' || SUB === 'flame') { // its own process: the mode's bots read their own arguments (spark-bots.mjs runs worker threads)
   const { spawnSync } = await import('node:child_process');
   const out = spawnSync(process.execPath, [new URL(`./modes/${SUB}-bots.mjs`, import.meta.url).pathname, ...process.argv.slice(3)], { stdio: 'inherit' });
   process.exit(out.status ?? 1);

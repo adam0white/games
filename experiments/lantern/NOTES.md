@@ -766,7 +766,7 @@ Not verified: tilt, slide and the tutorial on a real phone; whether a new player
 ## How a mode plugs in
 
 A mode is a way to play Lantern's river with other rules on top, chosen in the "Game mode" group and played inside `/lantern/`.
-Spark is the first, Tide the second, Duet the third, Race the fourth.
+Spark is the first, Tide the second, Duet the third, Race the fourth, Pass the Flame the fifth.
 
 **Files.** A mode is `modes/<id>.js`, plus any rules of its own (`modes/<id>-sim.js`) and bots (`modes/<id>-bots.mjs`).
 A mode's rules wrap Lantern's `sim.js` state. They never edit `sim.js`.
@@ -802,6 +802,8 @@ With `mod === null`, every line of index.html runs as it did before modes. `bots
 | `go()` | optional (Race): the end card's main button. Returning `true` means the mode handled it (Race's Rematch goes to its lobby) |
 | `top(now)` | optional (Race): each frame of a mode run, after the page's own drawing and before the sparks; Race draws the other boats there |
 | `screen(name, box)` | when the page changes screens (show or hide the mode's own buttons; going to `menu` ends the mode) |
+| `record()`, `summary()` | optional (Pass the Flame, 2026-11-29): plain objects the page spreads into `rec.start` and `rec.end`, for what only the mode knows (its settings, the link, the outcome) |
+| `endDelay()` | optional (Pass the Flame): milliseconds from the end of a run to the end card, in place of the page's 2600 (dawn), 1300 (crash) or 700 |
 | `state()`, `game()` | for the browser checks (`window.lanternMode()`, `window.lanternSpark()`) |
 
 | The page lends (`page.…`) | What it is |
@@ -812,6 +814,7 @@ With `mod === null`, every line of index.html runs as it did before modes. `bots
 | `say`, `tone`, `noise`, `ctx()` | the page's spoken line, sounds and audio context (from the kit's `audio.js`) |
 | `live()`, `paused()`, `resume()`, `play()` | run state; start a run |
 | `card()`, `screen()`, `unlock()` | show the mode's card (`show('mode')`); the name of the screen on show; `unlock()`, the audio context, from a tap (Race, 2026-11-24: a live round starts from the socket, not a tap) |
+| `rec`, `notice(host)`, `toggle(host)`, `haptic(ms)` | (Pass the Flame, 2026-11-29) the page's recorder (`rec.event`, and `kit/settings.js` records a changed setting through it); the recording notice and switch for a mode's own card, because a link opens on that card and never on the menu; a buzz that obeys the Settings switch |
 
 **What a mode may change:** its drawing (flat), the light, extra input (its own listeners, which act only while a run of the mode is on), extra sounds, its own save keys (`lantern-mode-<id>:*`), its end card lines.
 **What it may not:** `sim.js`, Lantern's save keys, the shared leaderboard (a mode's runs never post), `lantern-night`, `lantern-best-*`, stats (a mode neither uses nor spends them, as on the endless river).
@@ -1160,3 +1163,166 @@ Duet previously used its own 8%-per-night linear pace. It now uses `nightPace` f
 **Race rollout.** The Worker keys each room by its WebSocket pathname. Existing pages can join `open` or any four-letter code and the handshake has no version field. Isolating old and new rules requires a Worker change, so both page versions can still meet during rollout. The Race bots passed all 10 checks.
 
 **Play and browser coverage.** No person has played this curve. The first round had Chromium (Pixel 7) and WebKit (iPhone 13) phone checks. This round's runner could not bind to localhost in the sandbox. Live Race, the tower card's words and a real run record had no manual verification in this round.
+
+## 2026-11-29: Pass the Flame is a mode inside Lantern (owner: "it'll be confusing if we present both as separate")
+
+Owner, 2026-11-29: "Pass the flame A has good speed, B has looks and options. I'm not sure if we can embed this into Lantern. But it'll be confusing if we present both as separate."
+Asked which page he meant by each letter, because the page at `/flame-a/` had more options (7 against 4) and the page at `/flame-b/` had the steadier pace, he answered: "Yes names were crossed."
+So his sentence reads: the page at `/flame-b/` (seen from above, a pool of light) has the good speed; the page at `/flame-a/` (toward the horizon, moon and hills) has the looks and the options.
+The merged default follows that: `/flame-b/`'s pace, `/flame-a/`'s horizon view and its fuller set of options. The other view and the other paces are settings.
+
+The two trial pages are in `archive/lab/flame-a/` and `archive/lab/flame-b/`. One game took their place: `/lantern/?mode=flame`.
+
+### The two pages, measured (Chromium, 390x844, device pixel ratio 2, before the merge)
+
+| | page at `/flame-a/` | page at `/flame-b/` |
+| --- | --- | --- |
+| View | toward the horizon: moon, hills, a straight river | from above: a pool of light, bends, banks, rocks with wakes |
+| Boat speed | 28 to 34 m/s (fierce 32 to 34) | 30 m/s |
+| Leg | 60 s of play, 1,680 to 2,040 m | 1,700 to 1,960 m, 57 to 65 s |
+| A flame nobody has carried | 76% | 100% |
+| Drain | 1.1 a second from 3 s to 21 s, then 4.65 a second (steady): only embers keep it lit | 0.7 a second throughout |
+| Embers | every 4.8 to 6.3 s from 6 s; +10 early, +22 late; the first at 2.2 s on the boat's line (+22) | every 68 to 113 m (2.3 to 3.8 s); +8.5 |
+| Blows | rock -12, bank -8; rocks from 12 s, every 3.2 to 5.7 s | rock -20 and bank -7, each scaled by how strong the flame is; no rocks in the first 8 s |
+| Seen ahead | 8 s | 96 m, about 3.2 s |
+| Page ready | 185 ms | 68 ms |
+| Touch to a boat that steers | 0.77 to 1.02 s | 0.78 s |
+| End of the leg to the card | 1.37 s | 1.70 s (handoff); 4.66 s (a drop on a chain of 23) |
+| Arrival | the last carrier's boat ahead with a name | the camera runs back down the named lights of the chain |
+| Handoff | a card | the flame jumps to a buoy, then a card |
+| Drop | the lights of the chain go out one by one with falling notes | the same, seen from above |
+| Options | look (cut paper, thermal, storm), difficulty (gentle, steady, fierce), kilometre marks, drop rule (pass the ember or the chain ends), relight (once at 25%, or one try), sound, vibration: 7 | look, drop rule (unlimited "Try again" at 12 to 25%, or the chain ends), sound, vibration: 4 |
+| Language | English and Turkish | English and Turkish |
+| Link | `#f=2~checksum~count~flame~total~seed~rows` | `?flame=1.count.flame.total.seed.rows~checksum` |
+| Storage | `flame:name`, `flame:set:*` | `flame:name`, `flame:played`, `flame:hint`, `flame:set:*` |
+| Records | lab slug `flame-a`; start, events and end did not reach the lab in the runs on file | lab slug `flame-b` |
+
+Play records (private; nothing quoted here): the runs on the horizon page have no start and no events, so "unfinished" there is no evidence about its leg length. On the page seen from above one person finished a 60 s leg and at once took a second one. So the leg stays a minute, and the merged game is checked for a start, events and an end in the record (`lantern flame` in `kit/check/phone.mjs`).
+
+### Mode or stand-alone: a mode
+
+A mode is sound here, for these reasons, each checked:
+
+- **A link arrival skips the menu.** `/lantern/?mode=<id>` already opened a mode's card at load. For `mode=flame` a one-line inline script marks the body before the menu is drawn, a style rule hides the menu while the mark is on, and the page takes the mark off when the mode's card is up (or when the mode fails to load, so the menu is never lost). `lantern flame` in the phone check fails if the menu is on screen at any moment of an arrival (proved: without the style rule it fails).
+- **The flame's rules fit how a mode owns its run.** Duet set the precedent (`own: true`: the run's state is the mode's). The relay hands the page a plain night-1 state with no rocks and no embers, never calls Lantern's `step()`, and writes its own flame, place and ember count onto that state each tick. The page's flame bar, ember count, music, pause and bank then work as in any run. Hearts do not exist in the relay (the HUD hides them). Bank: the page's own rule (the embers of a leg, at least 3).
+- **Nothing in the main game's first minute changes.** With no mode chosen every line runs as before: `bots.mjs parity`, `first-minute.mjs`, `scripts/lantern-curve.test.mjs` pass, and the phone check for `lantern` is no worse than before the change (see Not verified for the Chromium lines that fail on this machine with and without it). The only bytes a plain visit to `/lantern/` runs that it did not run before: the inline script's one regular expression test, and one `classList.remove`.
+- **The portal copy hides it**, as it hides Race: a portal copy cannot pass links to this site. `PORTAL` removes the button and `chooseMode('flame')` does nothing there (`scripts/portal-zip.test.mjs` passes).
+- **No new lab slug.** Legs are recorded under `lantern` with `mode: 'flame'`.
+- **Both old link formats arrive intact.** `src/worker.mjs` joins the old query to a target that already has one with `&`, and a browser carries a fragment across a redirect. `scripts/redirects.test.mjs` holds the cases.
+
+Where old links land:
+
+| Old address | Now |
+| --- | --- |
+| `/flame-a/#f=…` and `/lab/flame-a/#f=…` | `/lantern/?mode=flame#f=…` |
+| `/flame-b/?flame=…` and `/lab/flame-b/?flame=…` | `/lantern/?mode=flame&flame=…` |
+
+New links have one format: `/lantern/?mode=flame#f=3~<checksum>~count~flame~total~seed~rows`, each row `distance[-difficulty]:name`, at most eight names (`modes/flame-link.js`). A link that fails any check is refused whole and the page shows a flame nobody has carried. Everything read from a link reaches the page as text (`textContent`, canvas text, an input's value).
+
+### Files
+
+- `modes/flame.js`: the page side (arrival, take, steering, handoff, drop, the pass card, settings, what is recorded).
+- `modes/flame-sim.js`: one leg, pure and seeded. The horizon page's lane rules with pace as a parameter. With pace Brisk a leg is the horizon page's, state for state (`flame-bots.mjs`: 1,021,412 ticks, 0 differ).
+- `modes/flame-link.js`: the new format, and readers for both old formats that agree with the archived pages' own readers (6,115 links compared, each also with one character changed).
+- `modes/flame-horizon.js`, `modes/flame-top.js`: the two pages' drawings, copied, as the two views.
+- `modes/flame-bots.mjs`: both pages' `check.mjs` suites, ported. `node experiments/lantern/bots.mjs flame`, and `--mutate` (five planted faults, each must be caught).
+
+### Settings (kit/settings.js, slug `lantern-mode-flame`; each default is one word in `DEFS` in `modes/flame.js`; all are in `rec.start`)
+
+| Setting | Values | Default | Came from |
+| --- | --- | --- | --- |
+| `flameView` | horizon, top | horizon | the two pages' drawings; the owner's pick for looks |
+| `flameLook` | paper, thermal, storm | paper | both pages |
+| `flamePace` | calm, brisk, short | calm | calm is the from-above page's cadence, the owner's pick for speed; brisk is the horizon page's leg; short is brisk in 40 s |
+| `flameDifficulty` | gentle, steady, fierce | steady | the horizon page |
+| `flameMilestone` | on, off | on | the horizon page's kilometre marks |
+| `flameDrop` | dims, ends | dims | both pages |
+| `flameRetry` | allow, once, always | allow | allow and once from the horizon page; always is the from-above page's "Try again" |
+| `flameBrighter` | on, off | on | new: the wildcard, below |
+
+Sound and vibration follow Lantern's own switches; the two pages' own sound and vibration settings are not carried.
+To flip a default, change its `def` in `DEFS` and the expectation in the phone check.
+
+**Pace Calm is not the from-above page's sim.** That page ran on metres with bends that push an idle boat into a bank. The merged game has one sim (the lane rules), so Calm copies that page's cadence onto it: a full flame, an ember every 2.3 to 3.8 s worth 8.5, blows scaled by the flame's strength, a 60 s leg. Its drain is 3 a second (2.4 gentle, 3.8 fierce), not 0.7: with no bends to lose an idle boat, 0.7 would hand every idle boat to the buoy. No person has played Calm on these rules.
+
+### Storage
+
+The mode writes only `lantern-mode-flame:*`: `:name`, `:played`, `:hint`, `:carried`, and `:set:<setting>`.
+On its first load it reads the lab pages' keys once and copies what still means the same: `flame:name`, and `flame:set:look`, `difficulty`, `milestone`, `drop`, `retryRule` (when the value is one the mode offers). `flame:played` and `flame:hint` are read so a returning carrier is not shown the first-time hint. No `flame:*` key is written or removed (`lantern flame` compares them before and after).
+
+### The wildcard: brighter than you got it (`flameBrighter`, default on)
+
+A link brings a percentage. The arrival now says it ("It reached you at 47%. Hand it on brighter."), the HUD keeps it beside your own flame (which turns orange while it is below), and the pass card says which way it went ("Brighter than you got it: 47% to 63%").
+It gives a carrier a goal with a cost: an ember off the line is worth a risk only if the flame is behind.
+Measured in the records: `flameBrighter` in the run's start, `gain` (handed on minus received) in the run's end and in each `pass_send` event. Whether it changes how often a flame is passed on is a question for the records; nothing is known yet.
+
+### Pass lines (written with the build, not before it; the sizes are 320x568, 390x844, 768x1024, 1280x720)
+
+- A link of either old format opens on the handoff: mode ready, the menu never visible, at every size. Measured locally 0.6 to 0.9 s to ready.
+- One touch takes the flame and the same finger steers: no second touch. 0.8 s from the touch to a boat that steers.
+- An idle boat never hands on (0 of 200 seeds, every pace and difficulty). A boat that steers for embers hands on in at least 199 of 200 on gentle and steady; fierce is allowed to fail (at least 100 of 200).
+- Pace and difficulty each change the leg's outcome numbers (table below).
+- The handoff is seen and heard: in the horizon view the flame leaves the boat's lantern at 0.2 s, lands on the buoy at 0.82 s, four notes rising while it crosses (0.45 to 0.78 s), a ring opens on the buoy and the flame burns there; the pass card then counts from the level received to the level handed on in under a second (not under reduced motion). The view from above keeps the from-above page's own handoff (see `topFrame` in `modes/flame.js`) with the same notes; it was not polished further.
+- The pass card is up 1.25 s after the buoy; after a drop, when the last light of the chain is out (0.8 s plus at most 2.6 s).
+- The pass card's main button is at least 44 px high and on screen without scrolling at 320x568; nothing overlaps at any size. On a screen under 620 px high the card lists two earlier carriers, not five, and folds the rest into the "Earlier carriers" line: with five, a 24-hand flame pushed the button off a 320x568 screen.
+- A name from a link or the input never becomes markup; a refused link shows nothing of itself.
+- The record of a leg has a start (settings, link format, carrier number), events (`flame_ember`, `flame_hit`, `flame_end`) and an end (`relay`, `distance`, `light`, `passable`, `gain`).
+- English and Turkish for every string, the kit's notice and switch included.
+
+### Scripted players (200 seeds each; `node experiments/lantern/bots.mjs flame`)
+
+| pace / difficulty | steering boat hands on | mean flame handed on | embers a leg | rock hits a leg | an idle boat drops at |
+| --- | --- | --- | --- | --- | --- |
+| calm / gentle | 200 of 200 | 91% | 18.6 | 0.1 | 39.4 to 44.0 s |
+| calm / steady (default) | 200 of 200 | 73% | 18.6 | 0.2 | 27.3 to 35.6 s |
+| calm / fierce | 185 of 200 | 21% | 18.2 | 0.4 | 21.3 to 28.6 s |
+| brisk / gentle | 200 of 200 | 72% | 10.9 | 0.8 | 45.9 to 50.5 s |
+| brisk / steady | 200 of 200 | 45% | 10.9 | 1.3 | 30.1 to 37.8 s |
+| brisk / fierce | 136 of 200 | 24% | 10.4 | 3.2 | 20.9 to 24.2 s |
+| short / gentle | 200 of 200 | 72% | 10.9 | 0.8 | 30.6 to 33.6 s |
+| short / steady | 200 of 200 | 44% | 10.9 | 1.4 | 20.1 to 25.2 s |
+| short / fierce | 122 of 200 | 25% | 10.3 | 3.3 | 14.0 to 16.2 s |
+
+An idle boat hands on in no cell. The scripted player steers for the next ember and leaves a rock's line late; it is not a person.
+
+### Outside review of the commit (lens: link decoding, old links, Lantern regressions)
+
+Fixed:
+- Changing River view on the pass card threw on every frame (the scene is built for one view). View, pace and difficulty now wait for the next leg when changed off the arrival.
+- On Calm a flame arriving at 1 to 6% died before the first ember (the drain ran from the first tick). Calm's drain now starts after the first ember (2.3 s). `bots.mjs flame` has the case: a 1% flame takes the first ember on every pace and difficulty; with the old drain the check fails.
+- A second flame link opened in the same tab (only the fragment changes) kept the first flame. The page reloads on such a change.
+- A fragment that does not read no longer hides a good old `?flame=` beside it. A query over 4096 characters is refused before it is parsed.
+- With Brighter off the pass card's count started from the level received. It starts from 0 then.
+- A flame that arrives at 100% is asked to be handed on "just as bright", not brighter.
+
+Left, and why:
+- Taking the flame disposes Story's moving steering hint for that tab (the page's own canvas listener; every mode that plays does the same). A new player who then opens Night 1 in the same tab gets the words, not the moving hint. A reload brings it back; nothing is saved. Changing that listener touches the main game's first minute.
+- The portal copy with `?mode=flame` in its address opens flat even with a saved 3D view (the same is true of `?mode=race` today).
+- Kilometre marks and Brighter change words and goals, not rules; they are recorded so the records can say whether they change passing.
+- Old from-above links whose carriers went past this game's per-carrier cap show the capped distance.
+
+### Tried and dropped
+
+- **A stand-alone merged page.** Not needed: every check for a mode passed.
+- **Wrapping Lantern's own sim for the relay** (as Spark and Tide do): it loses both pages' pace and looks.
+- **The whole relay on the mode's card, never calling the page's run:** it would bypass pause, the HUD, the bank and the recorder.
+- **A shorter default leg** from the play records: the records do not support it.
+- **`settings('flame', …)` writing `flame:set:*`:** the two pages shared those keys with different meanings; they must not be rewritten.
+- **The from-above page's metric sim as a second sim:** two sims times two views is four adapters; its bends are kept as looks only.
+- **Calm with a drain of 1.7 / 2 / 2.6 a second:** idle boats handed on (gentle 65 of 200). Now 2.4 / 3 / 3.8.
+- **Steering through the page's own drag:** the page clamps to Lantern's river; the mode has its own drag on the same canvas.
+- **Two pads, as Duet has:** the finger that takes the flame is already down on the canvas.
+- **A touch cue fixed low on the screen:** it sat on the boat at 320x568. It is in the card now, under the story.
+- **Defaults Brisk and From above** (the first reading of the owner's sentence): flipped on his answer.
+- **A tick on the flame bar at the received level:** the HUD line says the number; the bar is 72 px wide.
+
+### Not verified
+
+- No person has played the merged game, in either view or at any pace.
+- The Turkish was not read by a native speaker.
+- Sounds were not heard, only called.
+- The share sheet (`navigator.share`) was not exercised: the browsers under test copy the link instead.
+- The redirect from the old addresses: `scripts/redirects.test.mjs` runs the Worker's handler, and a Chromium page was sent through the Worker's own `labPath` and `foldedPath` with its query join, for all four old addresses, and arrived with the flame intact. Not run against the deployed Worker, and not in WebKit (the test tool cannot answer with a redirect there).
+- The full `lantern` phone check on this machine: WebKit passes every Lantern line before and after. Chromium fails `lantern` before and after (its 3D view does not start: `view3d.js` fails to load in headless Chromium here) and `lantern ripples` before and after. `lantern first screen` on Chromium failed once in the full run after the change (the run was 240 s over time on the 3D line) and passed three times of three alone. `old links` fails before and after on both ("/proto/ goes to the hub"), which is not this change's.
+- The buoy in the horizon view now arrives by the leg's own length; before, on pace Short it would have appeared 20 s early. Looked at on Calm only.
+- `lantern flame` runs with the nightly phone check and by hand (`node experiments/kit/check/phone.mjs "lantern flame"`); a pull request's quick run does not include it.
