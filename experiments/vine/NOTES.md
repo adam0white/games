@@ -145,3 +145,134 @@ The owner moved Lantern's music into the kit for this game. Night Vine now has a
 - `check.mjs` passes on both phones (English and Turkish).
 
 **Not verified.** Nobody has listened; all of this was measured, not heard. Things to listen for: whether a note on each tendril, bunch and window feels like the gardener playing (or like random chimes); whether a cut's note sits well on top of the snip; whether the heartbeat under a shaded flower helps or nags (it starts early, at 0.15 stress); whether the high note before a wilt is noticed; whether the flute's vibrato is pleasant on a phone speaker; whether the music at 0.3 hides the first-touch tone. The music is quiet on purpose; a phone speaker may lose the bass.
+
+## 2026-11-28 · A night that ends, bindweed, frost, stars (hub-vine)
+
+Asked for: before the game joins the small games, make it a game with a real decision. The review question was "is there a real decision, or does the vine win on its own".
+
+### What a new player decided in the first minute, before this change
+
+Played in a real browser (Chromium, 390x844) and with scripted players on the old rules:
+
+- The vine grew toward the lamp from any distance. One tap on the window won bed 1; the bed-1 tap even snapped to the window. Tapping each marked arm, then the window, won every bed.
+- Nothing could be lost on beds 1 to 5. A player who never touched stayed on a still screen for ever. Only beds 6, 8 and 10 could wilt.
+- The finger showed every move, so following it was the whole game. The old bots proved the game could be finished, not that a choice mattered.
+- Decisions in the first minute: none. The vine won on its own.
+- Play records for 23 to 29 November, people only: one run, which ended on the first screen with no game event. Nobody has played past the first screen.
+
+### What changed
+
+Rules (sim.js):
+
+- **The lamp leads.** A tip grows only inside the lamp's pool of light: full inside 66 units, nothing past 118 (drawn as the dashed ring). The lamp has to be carried ahead of the vine the whole way. A lamp parked on the goal lights nothing.
+- **The night ends.** Each bed has a night of `slack × par` seconds, where par is the route length at the plant's speed plus ripening time. The moon walks along the shelf to dawn. Dawn loses the bed.
+- **Bindweed** (bed 3 on) roots at the edge and runs for the window. It takes free trellis eyes on the way. It runs faster in lamplight, so where the lamp stands feeds it. A flick cuts it back; it rests, then regrows from the cut. Each cut makes it 1.22 times faster with a shorter rest, up to 3 times. Bindweed at the window loses the bed.
+- **Frost panes** (bed 6 on) slow a tip to a fifth unless the lamp is within 32 units of it. Ivy ignores frost; bindweed does not.
+- **Three plants**: grape (35 units/s), jasmine (47, turns slowly, small leaves), ivy (29, turns sharply, big leaves, hardy).
+- **Stars**: one for the window; two with every bunch ripe and every flower alive; three with those before the moon's mark. A wilted flower no longer ends the bed, it costs the stars. **Two stars open the next bed** and count an arbour span; one star offers the same bed again and says why.
+- **Fifteen beds**, an endless arbour that ends at the first lost span, and tonight's glasshouse (one generated bed a day, the same for everyone on that date). Generated beds are offered only if the skilled gardener takes two stars on them (`fairSeed`).
+- One gradient (`CURVE`, kit/curve.js, half 3) drives the night's slack 2.4 → 1.12 (floor 1.08), bindweed speed 0.6 → 0.9 of 35 units/s, its speed in the dark 0.42 → 0.56 of that, its rest 3.2 → 1.5 s (floor 0.9 s) and wilting 11 → 5.5 s (floor 5 s). Beds read progress `level − 1`, the arbour `span + 1`, the daily bed 9.
+
+Page:
+
+- Opening: within 0.7 s the bed's finger drags from the tip toward the window. The first touch moves the lamp, plays a tone and the vine grows at once. The recording notice now keeps its room when it leaves, so the bed no longer moves under the first drag (before, the book re-centred by 44 px and a first drag was dropped).
+- A press anywhere beside the bed is answered: the bed pulses, a tone plays and the finger starts again. Before the first touch it is recorded as `beside`.
+- The bed-1 window snap is gone. The moth is gone; the finger replaced it.
+- The footer names the next thing: lead the lamp, cut the bindweed, warm the frost, ripen, window.
+- Feedback through kit/fx.js: lamp tone, a pluck per new internode (pitch rises with height), sparks at a lit tip, a grey drooping bud out of the light, falling leaves and a shake on a cut, bindweed reddening as it angers, grip, ripe burst, choke, frost crackle, the glass paling toward dawn, star pops.
+- Result card: stars, and one line that says why the bed was lost or which star is missing.
+
+Options (kit/settings.js, recorded on every run):
+
+| Option | Values | Default | Why the default |
+| --- | --- | --- | --- |
+| Night (`pace`) | brisk, calm | brisk | calm multiplies the night by 1.3 and bindweed speed by 0.85; brisk is the tuned game |
+| Finger (`guide`) | teach, always, off | teach | teach shows the finger on beds 1 to 7 until each is won once, on the first bed of a player with no stars yet (an older save opens as high as bed 10), and anywhere after 8 s with nothing growing |
+
+Ink, sound and music stay in the save and are reported with `track()`.
+
+Saves: `night-vine:save` keeps its format and its numbers stay within beds 1 to 10, so the page before this change still reads it. `night-vine:garden` (new) holds `{ v, unlocked 1..15, level, stars: { bed: 1..3 }, daily: { date, stars } }`. Settings live under `vine:set:pace` and `vine:set:guide`.
+
+Small games home: `home(lab('vine'), { slug: 'vine', back: ['#pause .pause-actions', '#result'], lang })`. With `?from=small` the pause card and the result card carry the link back; a won bed is written to `hub:results` as a win.
+
+### Reproduce
+
+```sh
+fnm exec --using=26.12.0 -- node experiments/vine/bots.mjs                 # every row of the table below; prints "bots ok"
+fnm exec --using=26.12.0 -- node experiments/vine/bots.mjs --mutate        # light everywhere: must exit 1
+fnm exec --using=26.12.0 -- node experiments/vine/bots.mjs music --mutate  # must exit 1
+fnm exec --using=26.12.0 -- node experiments/vine/measure.mjs skilled,casual,cutter:guard=999 12 [--off=light|weed|dawn|anger] [--pace=calm] [--mode=endless|daily]
+PLAYWRIGHT=~/code/human-framework/node_modules fnm exec --using=26.12.0 -- node experiments/vine/check.mjs [webkit] [--shots=dir] [--beds=1,3,6]
+PLAYWRIGHT=~/code/human-framework/node_modules fnm exec --using=26.12.0 -- node experiments/kit/check/phone.mjs vine
+```
+
+check.mjs plays through the mouse in real time. Run it alone: on a loaded machine its quick drags arrive slower than the 320 ms a cut allows and the page, correctly, reads them as lamp moves.
+
+### Pass lines, written before each slice, and what was measured
+
+Scripted gardeners (gardener.js) use the player's two inputs and never read the finger (`cue`). 12 seeds a bed, brisk night. `node experiments/vine/bots.mjs` asserts every row.
+
+| Pass line | Measured |
+| --- | --- |
+| Idle wins nothing, any mode, either pace | 0 of 12 on all 15 beds; ends dawn or choked. Arbour and daily: 0 |
+| One tap on the window wins nothing, bed 1 included | 0 of 12 on all 15 beds |
+| Lamp parked on each goal wins nothing | 0 of 12 on all 15 beds |
+| Skilled wins every bed, ≥ 2.5 stars, first window ≤ 20 s | 12 of 12 on all 15; bed 1 in 6.5 s; beds take 6 to 19 s of nights of 16 to 34 s |
+| Never cutting loses every bed with bindweed | 0 of 12 on beds 3, 5, 7 to 15; 12 of 12 on beds 1, 2, 4, 6 |
+| Cutting at once, always, loses the beds with two roots | 0 of 12 on beds 9, 13, 14, 15 (41 to 61 cuts, dawn). With the anger rule off: 12 of 12. So the measure can fail |
+| A dash for the window earns one star and opens nothing | 12 of 12 wins, 1.0 star, 0 of 12 open the next bed on every bed with grapes. Without a single cut the dash still reaches the window on beds 7, 9 and 11 to 15 in about 7 s; it opens nothing there either |
+| Lamplight feeding bindweed changes outcomes | never-cutter wins 48 bed-plays of 180 with the rule and 77 with it off (beds 3 and 11 turn from 0 to 12 of 12, bed 12 from 0 to 5) |
+| Ignoring frost costs more than 1 s | beds 6, 12, 15 lost to dawn; beds 8 and 13 cost 5.0 and 5.8 s |
+| Casual gardener (input every 0.55 s, 1 in 8 off target): ≥ 10 of 12 on beds 1 to 10, ≥ 6 of 12 after | 12 12 12 12 12 12 12 10 12 10 · 9 10 8 11 7; opens the next bed 12 12 12 12 12 12 12 10 12 10 9 10 8 11 6; stars fall to 1.3 on bed 15. Long night: 12 on beds 1 to 11, then 11 10 12 11 |
+| Something new by bed 3 | bindweed 3, flower under a bough 4, frost 6, jasmine 7, two roots 9, ivy 10 |
+| Gradient sound to progress 400, both paces; floors hold | `CURVE.problems()` empty |
+| Generated beds fair | skilled takes two stars on 84 of 84 offered arbour spans; casual arbour wins per span 12 12 12 12 11 4 4 3 5 5 3 4 2 4; daily: casual 5 of 12 |
+| Following only the finger wins beds 1 to 7 | yes (this found a bug: the finger stopped 18 units short of the window on bed 4) |
+| Mutations | `bots.mjs --mutate` (light everywhere) exits 1; `bots.mjs music --mutate` exits 1 |
+
+Cutting late: a gardener who waits until the bindweed is 45 units from the window still wins every bed. At 25 units it loses 5 to 11 of 12 on beds 3, 5, 8, 9, 12, 13 and 15. So the cut has a window: too early and too often runs the night out, too late loses the window.
+
+### Real browser (check.mjs, Chromium, mouse input in real time; phone.mjs on WebKit and Chromium)
+
+- 320x568, 390x844, 393x695, 768x1024, 1280x720: the opening, the first touch, bed 1 won within 20 s, the result card and the pause card fit with no page scroll. Screenshots of each were looked at. Found and fixed this way: the page scrolled 11 px at 320x568 and 21 px at 1280x720, the pause card was wider than a 320 px screen, the bed label ran under the language button at 320 px, the result card scrolled 4 px at 393x695.
+- One tap on the window, then nothing: the tap is answered (tone, pulse, finger), dawn at 20.7 s, nothing unlocked. A page nobody touches waits: the night starts on the first touch, so an untouched page earns nothing and loses nothing.
+- A slow drag carries the lamp and cuts nothing; a quick drag across the player's own stem dropped 22 pieces (the accidental cut is real and is the cost of the gesture).
+- Skilled gardener through the mouse: all 15 beds, three stars each, 6 to 22 s a bed. The check replants a bed once if it misses two stars, because mouse input arrives late on a busy machine; one run on an idle machine needed no second try, the last run (load average over 200) needed it on beds 14 and 15. Never cutting through the mouse: bed 3 choked at 5.9 s. The dash on bed 2: window reached, one star, bed 3 stays shut, the card offers the same bed.
+- A press on the page around the book and one on the footer are each answered and recorded as `beside` and do not start the night; the pause button, the pause card and the glass do not count as beside.
+- One won run reached a stand-in recorder (kit/check/lab-record.mjs), marked as an agent run, with `pace` and `guide` on it.
+- Pause freezes the night; leaving the page pauses; turning the phone to 844x390 and back keeps taps on target.
+- An older save (unlocked 10) opens on bed 10, wins it, and the old key still says 10 while the new key holds bed 11 and the stars; all of it survives a reload. Found and fixed this way: the new key's bed was overwritten by the old key's on every load.
+- `?from=small` shows the link on the pause and result cards; without it there is none; a win is written to `hub:results`.
+- Turkish board, pause and result cards match the table. No console error in any of it.
+- `check.mjs webkit --beds=1,3,6`: the same sections pass on WebKit with beds 1, 3 and 6.
+- `phone.mjs vine`: ok on WebKit and Chromium, vine and hint.
+- `node --test scripts/*.test.mjs` in this sparse clone: 136 of 140 pass. The 4 that fail are about `games/` suites and deploy entries (two stop on a missing `games/rope` file; the clone holds no `games/`). None reads `experiments/vine`. Not compared against a full checkout.
+
+### Review (Codex, one lens: is there a real decision, or does the vine win on its own)
+
+Ran on 1281167c..05057c8a. Findings and what was done:
+
+- One star opened the same next bed as three, and a dash with no cut at all won beds 7, 9 and 11 to 15 in about 7 s, so grapes, flowers and bindweed could all be ignored on the way through. Confirmed with `measure.mjs dasher:cuts=0`. Fixed: two stars open the next bed and count an arbour span. bots.mjs asserts the dash opens nothing; check.mjs plays the dash on bed 2 by mouse.
+- A tap on the bright window started the night and grew nothing, with no answer for 2.2 s. Fixed: a lamp set down where it lights no tip gets a low tone, a pulse of the frame and the finger at once. The night still starts on the first touch (the shared phone check and the first-time hand rely on that); bed 1's night is 21 s against 6.5 s of route.
+- The demonstrated flick took 418 ms; a cut allows 320 ms. Fixed: the demonstration crosses in 266 ms.
+- The flick finger kept its place when the bindweed to cut changed from one root to the other. Fixed: the finger's key includes where it points.
+- A frost pane looked thawed when the lamp was near the pane's centre; the rule measures from the tip. Fixed: the pane is drawn thawed only when every tip inside it has the lamp within 32 units.
+- Left as it is: on bed 1 the first-time hand (kit/hint.js, 3.1 s) is a tap at a fixed spot; a player who copies only that gets about 2 s of growth, then the finger shows the carry.
+
+### Tried and dropped
+
+- Anger ×1.14 capped at 1.7: cutting the bindweed at its root every time it moved still won every bed with three stars. Raised to ×1.22 capped at 3, and the rest divides by anger.
+- Bindweed keeping 14% of its speed in the dark: it never arrived; never cutting won. Now 42% rising to 56%.
+- A third star for speed alone: the window dash took two stars without a single grape. The third star now needs the second.
+- Wilting ends the bed: with a night that ends as well, two ways to lose in the first beds read as noise. A dead flower costs stars.
+- Frost thawed by a lamp within 50 units: the normal lead of 56 units already thawed it and ignoring frost cost 0.3 s. Now 32 units, and the frost panes sit on the last leg of beds 6, 12 and 15.
+- Bindweed roots far from the window on beds 8, 10 and 12 (more than 230 units): never cutting won them. Moved to within 110 to 140 units.
+- Bed 14's flower directly under a trellis eye: the skilled gardener lost it 5 times in 12 with no cut that saved both. Moved the flower.
+- Bindweed speed limit 1.05 with a 1.2 s rest: the casual gardener won 0 of 12 on beds 13 and 15 and 1 of 12 in the arbour from span 6. Now 0.9 and 1.5 s.
+- Hiding the recording notice on the first touch: the book re-centred and the drag was dropped.
+
+### Not verified
+
+- No person has played these rules. Every number above is a scripted player. The casual gardener is a model (0.55 s between inputs, 1 in 8 off target), not a measured person.
+- Sound was triggered and logged, not heard.
+- Phone hardware: checked in Playwright's Chromium and WebKit with touch emulation, not on a device.

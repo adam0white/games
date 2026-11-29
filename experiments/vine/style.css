@@ -29,7 +29,7 @@ header { border-top: 3px double var(--line); padding: 10px 2px 9px; display: fle
 
 .small { font: 650 10px/1.35 ui-monospace,monospace; letter-spacing:.13em; color:var(--accent); text-transform:uppercase }
 h1,h2,#goal { font-family: "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif; font-weight: 400; margin:0 }
-h1 { font-size:clamp(36px,10.2vw,66px); letter-spacing:-.055em; line-height:.99; margin-top:4px }
+h1 { font-size:clamp(30px,min(10.2vw,(100svh - 208px) * .078),66px); letter-spacing:-.055em; line-height:.99; margin-top:4px }
 h1 em { font-weight:400 }
 svg.sprig,svg.sign { fill:none; stroke:currentColor; stroke-width:1.4; stroke-linejoin:round; stroke-linecap:round }
 .sprig { width:53px; height:53px; color:var(--accent); margin:4px auto 0 0 }
@@ -47,11 +47,12 @@ canvas { display:block; width:100%; height:auto; aspect-ratio:3/4; touch-action:
 footer { display:flex; align-items:center; gap:12px; padding:11px 3px 10px; border-bottom:3px double var(--line) }
 .sign { width:34px; height:34px; flex:none; color:var(--accent) }
 .brief { border-left:1px solid var(--line); padding-left:12px }
-#goal { font-size:clamp(19px,5.5vw,26px); line-height:1.1; letter-spacing:-.025em }
+#goal { font-size:clamp(18px,min(5.5vw,(100svh - 208px) * .042),26px); line-height:1.1; letter-spacing:-.025em }
 #steps { display:flex; align-items:center; gap:3px; margin-top:4px; color:var(--detail); min-height:20px }
 #steps svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linejoin:round; stroke-linecap:round; opacity:.45 }
 #steps svg.held { opacity:.85 }
 #steps svg.done { opacity:1; color:var(--accent); fill:#cf9fab66 }
+#steps svg.lost { opacity:.3; text-decoration:line-through }
 #steps svg.warn { opacity:1; color:#a3452c; animation:warn 1s ease-in-out infinite alternate }
 #steps i { font-style:normal; opacity:.5; font-size:12px }
 @keyframes warn { to { opacity:.45 } }
@@ -76,17 +77,25 @@ h2 { font-size:35px; line-height:1.05; letter-spacing:-.045em; margin:7px 0 10px
 .pair { display:flex; gap:6px }
 #record { font-size:12px; margin:5px 0 8px; text-align:center }
 #beds { display:grid; grid-template-columns:repeat(5,1fr); gap:4px; margin-top:6px }
-#beds button { margin:0; font:15px Georgia,serif }
+#beds button { margin:0; padding:2px 0; font:15px Georgia,serif; display:grid; justify-items:center; line-height:1.1 }
+#beds small { font-size:9px; letter-spacing:1px; min-height:10px; color:var(--accent) }
 #beds button:disabled { opacity:.38; cursor:default }
 #endless span { padding-left:5px }
 #result { display:none; border-bottom:3px double var(--line); padding:9px 2px 7px }
 #result.on { display:block }
-.finished-bed { width:min(100vw - 24px, (100svh - 217px) * .75, 530px) !important }
+.finished-bed { width:min(100vw - 24px, (100svh - 244px) * .75, 530px) !important }
 .finished-bed footer { display:none }
 .finished-bed .pause-button { visibility:hidden }
 .finished { display:flex; align-items:center; gap:10px }
 .finished h2 { font-size:24px; letter-spacing:-.035em; margin:0 }
 .finished p { font-size:12px; margin:2px 0 0; color:var(--detail) }
+#starRow { display:flex; gap:2px; margin:2px 0 }
+#starRow:empty { display:none }
+#starRow svg { width:22px; height:22px; fill:none; stroke:var(--line); stroke-width:1.600; stroke-linejoin:round }
+#starRow svg.done { fill:#d9a441; stroke:#8a6420; animation:pop .45s cubic-bezier(.2,1.6,.4,1) backwards }
+#starRow svg.done:nth-child(2) { animation-delay:.18s } #starRow svg.done:nth-child(3) { animation-delay:.36s }
+@keyframes pop { from { transform:scale(.2); opacity:0 } }
+@media (prefers-reduced-motion: reduce) { #starRow svg.done { animation:none } }
 .actions { display:flex; gap:6px; margin-top:7px }
 #next { flex:1; border-color:var(--ink); border-radius:2px; color:var(--paper); background:var(--ink); font-size:14px; font-weight:600 }
 #replay { width:44px; font:23px Georgia,serif; border-radius:2px }
@@ -104,3 +113,21 @@ h2 { font-size:35px; line-height:1.05; letter-spacing:-.045em; margin:7px 0 10px
   .pause-actions { grid-area:1/2/3/3 }
   .settings { grid-area:2/1; align-self:end }
 }
+/* The recording notice keeps its room after it leaves, so the bed never moves under a finger. */
+#notice.gone { visibility:hidden }
+@media (max-width:340px) {
+  #book { width: min(100vw - 24px, (100svh - 224px) * .75, 530px) }
+  #notice .lab-notice { font-size:9.5px !important }
+}
+/* Pause card at 320 px: nothing in it may be wider than the card. */
+.card { min-width:0; max-width:100% }
+.pair > * { flex:1 1 0; min-width:0 }
+.card button { overflow-wrap:anywhere; line-height:1.15 }
+.settings { display:grid; grid-template-columns:1fr 1fr; gap:0 6px; margin-top:8px }
+.settings .pair { display:contents }
+.settings .language { width:100% }
+.how { display:flex; flex-wrap:wrap; gap:6px 16px }
+.how > div { gap:3px }
+.how svg { width:27px; height:27px }
+@media (max-width:360px) { .card { padding:16px } h2 { font-size:30px } }
+@media (max-width:360px) { #edition { letter-spacing:.02em; font-size:9px } }

@@ -1,30 +1,39 @@
+// fnm exec --using=26.12.0 -- node experiments/vine/bots.mjs [--mutate] | music [--mutate]
+// Scripted gardeners (gardener.js) play the rules (sim.js) with the inputs a person has: carry the lamp, flick to cut.
+// None of them reads cue(), the finger the page draws. The claims are at the bottom of the file, each with its number.
+// --mutate turns the lamp's light into daylight everywhere (the vine grows without being led) and must exit 1.
+// music --mutate breaks the music two ways and must exit 1.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { WHO, gardener, fairSeed } from './gardener.js';
 
 const source = new URL('./sim.js', import.meta.url);
-let sim = await import(source);
-// node bots.mjs music [--mutate]: only the music claims (below), and --mutate then breaks the music, not the rules.
-const musicOnly = process.argv.includes('music');
-if (process.argv.includes('--mutate') && !musicOnly) {
-  const normal = 'const dx = s.lamp.x - tip.x;';
-  const reversed = 'const dx = tip.x - s.lamp.x;';
-  const code = await readFile(source, 'utf8');
-  assert.ok(code.includes(normal), 'phototropism mutation target exists');
-  sim = await import('data:text/javascript;base64,' + Buffer.from(code.replace(normal, reversed)).toString('base64'));
+const curveUrl = JSON.stringify(new URL('../kit/curve.js', import.meta.url).href);
+const SWAP = {
+  light: ['const light = lightAt(s, tip);', 'const light = 1;'],
+  anger: ['s.anger * 1.22', 's.anger * 1'],
+  feed: ['(s.tune.creep + (1 - s.tune.creep) * light)', 's.tune.creep'],
+  dawn: ["else if (s.time >= s.night) s.status = 'dawn';", ''],
+};
+async function load(off) {
+  let code = await readFile(source, 'utf8');
+  if (off) { assert.ok(code.includes(SWAP[off][0]), `rule switch "${off}" still matches sim.js`); code = code.replace(SWAP[off][0], SWAP[off][1]); }
+  return import('data:text/javascript;base64,' + Buffer.from(code.replace("'../kit/curve.js'", curveUrl)).toString('base64'));
 }
-const { aim, createBed, prune, shadeAt, tick, cue, CUE } = sim;
-const seeds = Array.from({ length: 24 }, (_, i) => Math.imul(i + 1, 2654435761) >>> 0);
-const round = n => Number(n.toFixed(2));
+const musicOnly = process.argv.includes('music');
+const sim = await load(process.argv.includes('--mutate') && !musicOnly ? 'light' : null);
+const { aim, createBed, prune, tick, cue, stars, BEDS, CURVE, PACE } = sim;
+const seeds = Array.from({ length: 12 }, (_, i) => Math.imul(i + 1, 2654435761) >>> 0);
 
 // ---------- Music (kit/music.js through song.js, 2026-11-24): node bots.mjs music [--mutate]
 // Gardeners play beds on a stand-in audio clock that runs with the sim: one follows the bed's finger (cue), two others put a
 // quarter, then three fifths, of their inputs somewhere random (a tap or a cut across a random spot), and one leaves the lamp
-// on the window and never cuts (beds that open in shade then wilt). Claims: each tendril caught, bunch ripened, window reached
-// and cut plays exactly one note of the bed's tune (or waits when four notes already wait) and nothing else plays one; a cut
-// that drops a held tendril plays no note and is a missed note; a wilted flower is a blow that thins the music; every note is
-// on the score's grid, in its chord and in the tune's order (kit/check/music-claims.mjs); the heartbeat sounds only while a
-// flower is under stress and the high note only when one is about to wilt; the chords turn major only past four fifths of
-// the bed's steps; and the music never changes the bed (a twin bed without it ends the same).
+// on the window and never cuts. Claims: each tendril caught, bunch ripened, window reached and cut plays exactly one note of
+// the bed's tune (or waits when four notes already wait) and nothing else plays one; a cut that drops a held tendril plays no
+// note and is a missed note; a wilted flower, and a bed lost to dawn or bindweed, is a blow that thins the music; every note
+// is on the score's grid, in its chord and in the tune's order (kit/check/music-claims.mjs); the heartbeat sounds only while
+// a flower is under stress or the night is running out, the high note only when one of those is nearly over; the chords
+// turn major only past four fifths of the bed's steps; and the music never changes the bed (a twin bed without it ends the same).
 // --mutate runs twice with song.js broken on purpose (a cut that drops a tendril still plays; notes on a clock) and must fail.
 async function musicClaims(mutate) {
   const { bench } = await import('../kit/check/music-claims.mjs');
@@ -36,13 +45,13 @@ async function musicClaims(mutate) {
   const { SONG, mood, look, heard } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
   const fail = [], sum = { beds: 0, minutes: 0, notes: 0, waits: 0, misses: 0, blows: 0, pulses: 0, highs: 0, worst: 0 };
   const count = g => ({ grips: g.arms.filter(a => a.grip >= 0).length, ripe: g.arms.filter(a => a.ripe).length, window: g.window.reached ? 1 : 0 });
-  for (let level = 1; level <= 10; level++) for (let k = 0; k < 6; k++) for (const who of ['follow', 'quarter', 'most', 'neglect']) {
+  for (let level = 1; level <= BEDS; level++) for (let k = 0; k < 4; k++) for (const who of ['follow', 'quarter', 'most', 'neglect']) {
     const seed = 8731 + level * 271 + k, bed = createBed(level, seed), twin = createBed(level, seed), b = bench({ preset: SONG.preset }, seed);
     let r = (seed * 2654435761) >>> 0; const rnd = () => (r = (Math.imul(1664525, r) + 1013904223) >>> 0) / 4294967296;
     const wrong = { follow: 0, quarter: .25, most: .6, neglect: 0 }[who];
     let cuts = 0;
     for (let f = 0; f < 90 * 30 && bed.status === 'growing'; f++) {
-      const before = look(bed, cuts), was = count(bed);
+      const before = look(bed, cuts), was = count(bed), deadBefore = bed.flowers.filter(x => x.dead).length;
       let cutNow = false;
       if (f % 15 === 0) {
         if (who === 'neglect') { aim(bed, bed.window.x, bed.window.y); aim(twin, twin.window.x, twin.window.y); }
@@ -51,7 +60,7 @@ async function musicClaims(mutate) {
           if (rnd() < .5) { aim(bed, x, y); aim(twin, x, y); } else { cutNow = prune(bed, x - 25, y, x + 25, y) > 0; prune(twin, x - 25, y, x + 25, y); }
         } else {
           const c = cue(bed);
-          if (c?.kind === 'tap') { aim(bed, c.at.x, c.at.y); aim(twin, c.at.x, c.at.y); }
+          if (c && c.kind !== 'flick') { aim(bed, c.at.x, c.at.y); aim(twin, c.at.x, c.at.y); }
           else if (c) { cutNow = prune(bed, c.from.x, c.from.y, c.to.x, c.to.y) > 0; prune(twin, c.from.x, c.from.y, c.to.x, c.to.y); }
         }
       }
@@ -63,12 +72,12 @@ async function musicClaims(mutate) {
       if (h.notes !== earned) fail.push(`bed ${level} seed ${seed} (${who}): ${h.notes} notes for ${earned} steps and cuts`);
       if (h.misses !== dropped) fail.push(`bed ${level} seed ${seed} (${who}): a dropped tendril is not a missed note`);
       if (dropped && got.length > Math.max(0, now.grips - was.grips) + Math.max(0, now.ripe - was.ripe) + Math.max(0, now.window - was.window)) fail.push(`bed ${level} seed ${seed} (${who}): a cut that dropped a tendril played a note`);
-      if (h.blows !== (bed.status === 'wilted' ? 1 : 0)) fail.push(`bed ${level} seed ${seed} (${who}): a wilt is not a blow`);
+      if (h.blows !== bed.flowers.filter(x => x.dead).length - deadBefore + (bed.status === 'dawn' || bed.status === 'choked' ? 1 : 0)) fail.push(`bed ${level} seed ${seed} (${who}): a wilted flower or a lost bed is not exactly one blow`);
       const n = b.song.log.length; b.advance(1 / 30);
       for (const l of b.song.log.slice(n)) {
         if (l.kind === 'pad' && l.major && m.progress <= b.P.turn) fail.push(`bed ${level} seed ${seed} (${who}): the chords turned major before four fifths of the bed`);
-        if (l.kind === 'pulse' && m.danger <= .15) fail.push(`bed ${level} seed ${seed} (${who}): a heartbeat with no flower under stress`);
-        if (l.kind === 'high' && m.light >= .28) fail.push(`bed ${level} seed ${seed} (${who}): the high note with no flower about to wilt`);
+        if (l.kind === 'pulse' && m.danger <= .15) fail.push(`bed ${level} seed ${seed} (${who}): a heartbeat with no flower under stress and the night not running out`);
+        if (l.kind === 'high' && m.light >= .28) fail.push(`bed ${level} seed ${seed} (${who}): the high note with no flower about to wilt and dawn not near`);
       }
     }
     const log = b.close();
@@ -78,6 +87,7 @@ async function musicClaims(mutate) {
     for (const key of ['notes', 'waits', 'misses', 'blows']) sum[key] += b.n[key]; sum.worst = Math.max(sum.worst, b.n.worst);
   }
   console.log(`music${mutate ? ` (mutate ${mutate})` : ''}: ${sum.beds} beds, ${sum.minutes.toFixed(1)} minutes: ${sum.notes} tune notes (${(sum.notes / sum.minutes).toFixed(1)} a minute), ${sum.waits} with no note (four waiting), ${sum.misses} dropped tendrils (missed notes), ${sum.blows} wilts (blows), ${sum.pulses} heartbeat pulses, ${sum.highs} high notes; latest note ${(sum.worst * 1000).toFixed(0)} ms after its moment; ${fail.length} failures${fail.length ? ': ' + [...new Set(fail)].slice(0, 4).join('; ') : ''}`);
+  return fail.length;
   return fail.length;
 }
 if (musicOnly) {
@@ -89,260 +99,181 @@ if (musicOnly) {
   process.exit(await musicClaims() ? 1 : 0);
 }
 
-function advance(s, seconds, stop = () => false) {
-  for (let i = 0; i < Math.round(seconds * 30) && s.status === 'growing' && !stop(s); i++) tick(s);
-}
-
-function harvest(level, seed, endless = false, trim = true) {
-  const s = createBed(level, seed, endless);
-  for (let frame = 0; frame < 90 * 30 && s.status === 'growing'; frame++) {
-    // Follow the markers. Cut across an overhanging bough if its flower darkens.
-    if (trim && frame % 30 === 0) {
-      for (const f of s.flowers) {
-        if (f.stress < 0.25 || f.shade < 0.65) continue;
-        const cutX = f.x + 38 * Math.sign(s.nodes[0].x - f.x);
-        prune(s, cutX, 353, cutX, 408);
-      }
-    }
-    const target = s.arms.find(arm => !arm.ripe) || s.window;
-    aim(s, target.x, target.y);
-    tick(s);
+// ---------- The rules
+// One gardener on one bed. kind: a name from gardener.js WHO, or 'name:option=value'.
+function play(rules, level, seed, kind, mode = 'bed', pace = 'brisk') {
+  const [name, ...kv] = kind.split(':');
+  const spec = kv.length ? { ...WHO[name], ...Object.fromEntries(kv.map(x => x.split('=')).map(([a, b]) => [a, Number(b)])) } : name;
+  const s = rules.createBed(level, seed, mode, { pace }), step = gardener(spec, seed + level);
+  while (s.status === 'growing' && s.time < 200) {
+    const a = step(s);
+    if (a?.aim) rules.aim(s, a.aim.x, a.aim.y); else if (a?.cut) rules.prune(s, a.cut.from.x, a.cut.from.y, a.cut.to.x, a.cut.to.y);
+    rules.tick(s);
   }
   return s;
 }
-
-function checkTree(s) {
-  s.nodes.forEach((n, i) => {
-    assert.ok(Number.isFinite(n.x) && Number.isFinite(n.y));
-    assert.ok(n.x >= 0 && n.x <= 360 && n.y >= 0 && n.y <= 440);
-    assert.ok(i === 0 ? n.parent === -1 : n.parent >= 0 && n.parent < i);
-    if (n.alive && i > 0) assert.ok(s.nodes[n.parent].alive, 'a living shoot connects to its root');
+function row(kind, { rules = sim, mode = 'bed', pace = 'brisk', levels = BEDS } = {}) {
+  return Array.from({ length: levels }, (_, i) => {
+    const runs = seeds.map(seed => play(rules, i + 1, seed, kind, mode, pace)), won = runs.filter(s => s.status === 'won');
+    return { level: i + 1, wins: won.length, opens: runs.filter(s => rules.stars(s) >= 2).length, stars: runs.reduce((a, s) => a + rules.stars(s), 0) / runs.length,
+      time: won.length ? won.reduce((a, s) => a + s.time, 0) / won.length : null, night: runs[0].night,
+      cuts: runs.reduce((a, s) => a + s.weedCuts, 0) / runs.length, why: [...new Set(runs.filter(s => s.status !== 'won').map(s => s.status))].join('+') };
   });
-  for (const t of s.tips) assert.ok(s.nodes[t.node].alive, 'a growing tip has living wood');
-  for (const a of s.arms) {
-    if (a.grip !== -1) {
-      const n = s.nodes[a.grip];
-      assert.ok(n.alive && Math.hypot(a.x - n.x, a.y - n.y) <= 25, 'tendril contacts its eye');
-    }
-    if (a.ripe) assert.ok(a.grip >= 0 && a.fruit === 1, 'ripe fruit hangs from an attached shoot');
-  }
+}
+const N = seeds.length, show = r => r.map(c => `${c.wins}`).join(' ');
+const report = [];
+const say = (name, r, extra = '') => report.push(`${name.padEnd(22)} wins of ${N} per bed: ${show(r)}${extra}`);
+const withWeed = [], bare = [];
+for (let level = 1; level <= BEDS; level++) (createBed(level, 1).roots.length ? withWeed : bare).push(level);
+
+// 1. A player who does nothing loses every bed, in every mode and at both paces: dawn comes, or the bindweed takes the window.
+for (const pace of ['brisk', 'calm']) {
+  const idle = row('idle', { pace });
+  assert.ok(idle.every(c => c.wins === 0), `idle (${pace}) never wins: ${show(idle)}`);
+  if (pace === 'brisk') say('idle', idle, `; ends: ${idle.map(c => c.why).join(' ')}`);
+}
+assert.ok(row('idle', { mode: 'endless', levels: 14 }).every(c => c.wins === 0), 'idle never wins an arbour span');
+assert.ok(row('idle', { mode: 'daily', levels: 1 })[0].wins === 0, 'idle never wins the daily glasshouse');
+
+// 2. One input is not enough: a single tap that puts the lamp on the window wins nothing, on bed 1 or any other.
+const oneTap = row('oneTap');
+assert.ok(oneTap.every(c => c.wins === 0), `one tap never wins: ${show(oneTap)}`);
+say('one tap on the window', oneTap);
+// 3. Nor is parking the lamp on each goal and waiting: the light does not reach the vine from there.
+const parker = row('parker');
+assert.ok(parker.every(c => c.wins === 0), `parking the lamp on the goals never wins: ${show(parker)}`);
+say('lamp parked on goals', parker);
+
+// 4. A skilled gardener (leads the lamp, ripens every bunch, cuts when it matters) wins every bed with three stars
+// nearly always, and reaches the first window within 20 seconds.
+const skilled = row('skilled');
+assert.ok(skilled.every(c => c.wins === N), `skilled wins every bed: ${show(skilled)}`);
+assert.ok(skilled.every(c => c.stars >= 2.5), `skilled keeps at least 2.5 stars a bed: ${skilled.map(c => c.stars.toFixed(1))}`);
+assert.ok(skilled[0].time <= 20, `first window within 20 s (${skilled[0].time.toFixed(1)} s)`);
+assert.ok(skilled.every(c => c.time < c.night - 1.5), 'skilled finishes each bed at least 1.5 s before dawn');
+say('skilled', skilled, `; seconds: ${skilled.map(c => c.time.toFixed(0)).join(' ')}; nights: ${skilled.map(c => c.night.toFixed(0)).join(' ')}`);
+
+// 5. Choice: cut or not. A gardener who never cuts loses every bed that has bindweed and wins beds that have none.
+const walker = row('walker');
+for (const level of withWeed) assert.equal(walker[level - 1].wins, 0, `never cutting loses bed ${level}`);
+for (const level of [1, 2, 6]) assert.equal(walker[level - 1].wins, N, `never cutting still wins bed ${level}, which has no bindweed`);
+say('never cuts', walker);
+
+// 6. Choice: when to cut. Every cut makes the bindweed faster and its rest shorter. Cutting it the moment it moves
+// runs the night out on the beds with two roots; holding the cut until it is close wins them.
+const mower = row('skilled:guard=999');
+const twoRoots = Array.from({ length: BEDS }, (_, i) => i + 1).filter(level => createBed(level, 1).roots.length >= 2);
+for (const level of twoRoots) assert.equal(mower[level - 1].wins, 0, `cutting at once, always, loses bed ${level}`);
+say('cuts at once, always', mower, `; bindweed cuts: ${mower.map(c => c.cuts.toFixed(0)).join(' ')}`);
+// The measurement can fail: with the anger rule switched off the same gardener wins those beds.
+const tame = row('skilled:guard=999', { rules: await load('anger') });
+for (const level of twoRoots) assert.ok(tame[level - 1].wins >= N - 1, `with no anger, cutting at once wins bed ${level} (${tame[level - 1].wins})`);
+say('  same, anger off', tame);
+
+// 7. Choice: grapes or the window. A dash for the window alone finishes sooner and earns one star; the bunches and
+// flowers are the second star, and the third needs them and the moon's mark.
+const dasher = row('dasher');
+for (const c of dasher) {
+  const s = createBed(c.level, 1);
+  if (s.arms.length && c.wins) assert.ok(c.stars <= 1.3, `a dash earns about one star on bed ${c.level} (${c.stars})`);
+  if (s.arms.length >= 2) assert.ok(c.time < skilled[c.level - 1].time - 1, `a dash is quicker on bed ${c.level}`);
+}
+// Two stars open the next bed (main.js), so the dash opens nothing where there are grapes, cuts or no cuts.
+const blind = row('dasher:cuts=0');
+for (const c of [...dasher, ...blind]) if (createBed(c.level, 1).arms.length) assert.equal(c.opens, 0, `a dash opens nothing on bed ${c.level}`);
+say('dash, never cutting', blind, `; opens the next bed: ${blind.map(c => c.opens).join(' ')}`);
+say('dash for the window', dasher, `; stars: ${dasher.map(c => c.stars.toFixed(1)).join(' ')}`);
+
+// 8. Where the lamp stands matters twice: the vine grows only in its light, and bindweed runs faster in it.
+// With that second rule off, the gardener who never cuts gets further.
+const unfed = row('walker', { rules: await load('feed') });
+const walked = walker.reduce((a, c) => a + c.wins, 0), unfedWins = unfed.reduce((a, c) => a + c.wins, 0);
+assert.ok(unfedWins > walked, `bindweed feeding on lamplight costs the never-cutter beds (${walked} wins with it, ${unfedWins} without)`);
+say('  never cuts, feed off', unfed);
+
+// 9. A slower, less exact gardener (an input every 0.55 s, one in eight off target) clears the early beds and is
+// stretched by the late ones; the longer night (the Night setting) helps.
+const casual = row('casual'), calm = row('casual', { pace: 'calm' });
+for (const c of casual) assert.ok(c.wins >= (c.level <= 10 ? N - 2 : N / 2), `casual on bed ${c.level}: ${c.wins} of ${N}`);
+assert.ok(casual.slice(10).some(c => c.stars < 2.5), 'the last beds cost the casual gardener stars');
+assert.ok(calm.reduce((a, c) => a + c.wins, 0) >= casual.reduce((a, c) => a + c.wins, 0), 'the long night is no harder');
+assert.ok(casual.slice(0, 10).every(c => c.opens >= N - 3) && casual.every(c => c.opens >= 3), `casual opens the next bed: ${casual.map(c => c.opens)}`);
+say('casual', casual, `; opens the next bed: ${casual.map(c => c.opens).join(' ')}; stars: ${casual.map(c => c.stars.toFixed(1)).join(' ')}`);
+say('casual, long night', calm);
+
+// 10. Something new keeps arriving: bindweed on bed 3, a flower under an old bough on 4, frost on 6, a second plant on 7,
+// two bindweed roots by 9, a third plant on 10.
+assert.ok(createBed(3, 1).roots.length === 1 && !createBed(2, 1).roots.length, 'bindweed arrives on bed 3');
+assert.ok(createBed(4, 1).flowers.length === 1, 'a flower arrives on bed 4');
+assert.ok(createBed(6, 1).frost.length === 1, 'frost arrives on bed 6');
+assert.ok(createBed(7, 1).kind !== createBed(1, 1).kind && createBed(10, 1).kind !== createBed(7, 1).kind, 'three plants');
+assert.ok(createBed(9, 1).roots.length === 2, 'two bindweed roots on bed 9');
+// Frost is a rule, not a picture: a gardener who keeps leading from far off in a cold pane takes longer, or loses.
+{
+  const near = row('skilled'), far = row('skilled:thaw=0');
+  const frosty = near.filter(c => { const s = createBed(c.level, 1); return s.frost.length && !s.plant.hardy; }).map(c => c.level);
+  const cost = frosty.map(l => far[l - 1].wins < N ? Infinity : far[l - 1].time - near[l - 1].time);
+  assert.ok(cost.every(c => c > 1), `leading from far off in frost costs more than a second on beds ${frosty}: ${cost.map(c => c.toFixed(1))}`);
+  report.push(`frost (beds ${frosty.join(' ')}): seconds lost by not bringing the lamp close: ${cost.map(c => c.toFixed(1)).join(' ')}`);
 }
 
-const left = createBed(1, 41), right = createBed(1, 41);
-aim(left, 30, 190);
-aim(right, 320, 190);
-advance(left, 2.5);
-advance(right, 2.5);
-assert.ok(right.tips[0].x - left.tips[0].x > 50, 'tips bend toward opposing lamps');
-const parked = createBed(1, 41);
-advance(parked, 60);
-assert.equal(parked.status, 'growing', 'an unattended lamp cannot finish the first bed');
+// 11. The gradient (kit/curve.js) is sound far past the last bed, at both paces, and its floors hold: the night is never
+// shorter than 1.08 times the skilled route.
+const far = [0, 1, 2, 3, 4, 6, 8, 10, 14, 20, 40, 100, 400];
+for (const pace of ['brisk', 'calm']) assert.deepEqual(CURVE.problems(far, { mode: PACE[pace] }), [], `the gradient has no problems (${pace})`);
+assert.ok(CURVE.at(1e6).slack >= 1.08 && CURVE.at(1e6).wilt >= 5 && CURVE.at(1e6).regrow >= 0.9, 'floors in human units hold');
+for (let level = 2; level <= BEDS; level++) assert.ok(createBed(level, 1).tune.slack < createBed(level - 1, 1).tune.slack, 'each bed has a tighter night than the last');
 
-const offsets = [-14, -7, 0, 7, 14];
-const first = [];
-for (const dx of offsets) for (const dy of offsets) {
-  const s = createBed(1, 41);
-  aim(s, s.window.x + dx, s.window.y + dy);
-  advance(s, 59);
-  if (s.status === 'won') first.push(s.time);
-}
-assert.ok(first.length >= 22, 'a thumb landing around the first window can finish in under a minute');
-console.log('Opening taps in a 28 by 28 square:', first.length, '/ 25; slowest', round(Math.max(...first)), 's');
-console.log('Opposing lamps, 2.5 s:', round(right.tips[0].x - left.tips[0].x), 'units apart');
-
-const maxima = [], untrimmedLosses = [];
-for (let level = 1; level <= 10; level++) {
-  let slowest = 0, losses = 0;
-  for (const seed of seeds) {
-    const s = harvest(level, seed);
-    checkTree(s);
-    assert.equal(s.status, 'won', 'careful bot finishes bed ' + level + ' on seed ' + seed);
-    assert.ok(s.window.reached && s.arms.every(a => a.ripe));
-    assert.ok(!s.flowers.some(f => f.stress >= 1));
-    assert.ok(s.nodes.some((n, i) => i > 14 && n.depth > 0 && n.leaf), 'new laterals put out leaves');
-    slowest = Math.max(slowest, s.time);
-    if ([6, 8, 10].includes(level)) {
-      const untrimmed = harvest(level, seed, false, false);
-      if (untrimmed.status === 'wilted') losses++;
-    }
+// 12. The arbour and tonight's glasshouse are generated; a bed is offered only if the skilled gardener can take two
+// stars on it (fairSeed). The arbour ends for the casual gardener somewhere: it is a run, not a walk.
+{
+  let fair = 0, total = 0;
+  for (let level = 1; level <= 14; level++) for (const seed of seeds.slice(0, 6)) {
+    const use = fairSeed(sim, level, seed, 'endless'); total++;
+    if (stars(play(sim, level, use, 'skilled', 'endless')) >= 2) fair++;
   }
-  maxima.push(round(slowest));
-  if ([6, 8, 10].includes(level)) {
-    assert.equal(losses, seeds.length, 'an untrimmed canopy wilts a neighbour in bed ' + level);
-    untrimmedLosses.push(losses);
-  }
-}
-console.log('Campaign:', seeds.length, 'wins per bed; slowest seconds:', maxima.join(', '));
-console.log('Following the same marks without pruning; wilts in beds 6, 8, 10:', untrimmedLosses.join(', '));
-
-const fruit = createBed(2, 41), arm = fruit.arms[0];
-const wood = fruit.nodes.map(n => [n.x, n.y]);
-aim(fruit, arm.x, arm.y);
-advance(fruit, 30, () => arm.grip >= 0);
-assert.ok(arm.grip >= 0 && !arm.ripe, 'the tendril catches before the grapes ripen');
-for (const [i, [x, y]] of wood.entries()) assert.deepEqual([fruit.nodes[i].x, fruit.nodes[i].y], [x, y]);
-aim(fruit, 35, 55);
-const bud = arm.fruit;
-advance(fruit, 2);
-assert.equal(arm.fruit, bud, 'a distant lamp cannot ripen the grapes');
-aim(fruit, arm.x, arm.y);
-advance(fruit, 3, () => arm.ripe);
-assert.ok(arm.ripe && fruit.status === 'growing', 'ripe grapes still require reaching the window');
-assert.equal(prune(fruit, 100, 363, 105, 363), 0, 'a tap does not prune');
-const removed = prune(fruit, 24, 365, 337, 365);
-assert.ok(removed > 0);
-checkTree(fruit);
-assert.ok(!arm.ripe && arm.grip === -1 && arm.fruit === 0, 'cut wood loses its tendril and fruit');
-aim(fruit, arm.x, arm.y);
-advance(fruit, 30, () => arm.ripe);
-assert.ok(arm.ripe, 'a new shoot can recover the same trellis');
-aim(fruit, fruit.window.x, fruit.window.y);
-advance(fruit, 30);
-assert.equal(fruit.status, 'won', 'even a low cut supports a full harvest');
-console.log('Low flick removed', removed, 'segments; regrown bed finished at', round(fruit.time), 's');
-
-const canopy = createBed(6, 41), flower = canopy.flowers[0];
-const shadeBefore = shadeAt(canopy, flower.x, flower.y);
-assert.equal(shadeAt(canopy, flower.x, 20), 0, 'leaves do not shade a point above the canopy');
-prune(canopy, 226, 353, 226, 408);
-const shadeAfter = shadeAt(canopy, flower.x, flower.y);
-assert.ok(shadeBefore > 0.75 && shadeAfter < 0.25, 'clearing overhead leaves restores light to the flower');
-const stressed = flower.stress;
-advance(canopy, 3);
-assert.ok(flower.stress < stressed, 'a lit flower recovers');
-console.log('Flower shade before and after a flick:', round(shadeBefore), round(shadeAfter));
-
-const spans = [];
-for (let span = 1; span <= 12; span++) {
-  for (const seed of seeds) {
-    const s = harvest(span, (seed + span) >>> 0, true);
-    assert.equal(s.status, 'won', 'endless span ' + span + ' on seed ' + seed);
-    checkTree(s);
-    spans.push(s.time);
-  }
-}
-console.log('Endless:', spans.length, 'spans harvested;', round(Math.min(...spans)), 'to', round(Math.max(...spans)), 's');
-const replay = harvest(7, 65537);
-assert.deepEqual(replay, harvest(7, 65537), 'identical seed and input reproduce the whole vine');
-assert.notDeepEqual(replay.nodes, harvest(7, 65538).nodes, 'the seed changes branching');
-console.log('Deterministic replay matched. A different seed grew a different vine.');
-
-// ---- Players. Each sees the bed only through cue(s), the finger the page draws, at 30 ticks a second.
-// careful: does what the finger shows at once. naive: waits until the page would show the finger, takes a
-// second to react, and once a kind of finger has worked it does that kind as soon as the situation is back,
-// without waiting for the finger again. clumsy: reacts 150 ms late, and 15% of its inputs go wrong (a tap
-// lands up to 90 units off; a flick is too slow, so the page reads it as a lamp move to where it ended).
-const FPS = 30, campaignSeed = level => 8731 + level * 271;
-const fresh = Array.from({ length: 60 }, (_, i) => Math.imul(i + 101, 2246822519) >>> 0);
-function lcg(seed) { let x = seed >>> 0 || 1; return () => (x = (Math.imul(1664525, x) + 1013904223) >>> 0) / 4294967296; }
-const progress = s => s.arms.filter(a => a.grip >= 0).length + s.arms.filter(a => a.ripe).length + (s.window.reached ? 1 : 0);
-
-function player(kind, seed) {
-  const rnd = lcg(seed ^ 0x5bd1e995), learned = new Set(), seen = [];
-  let idle = 0, shaded = 0, ready = 0, wait = null, last = null;
-  return {
-    learned,
-    step(s) {
-      const c = cue(s);
-      seen.push(c);
-      if (seen.length > 6) seen.shift();
-      idle += 1 / FPS;
-      shaded = c?.kind === 'flick' ? shaded + 1 / FPS : 0;
-      if (kind === 'careful') return act(s, c);
-      if (kind === 'clumsy') {
-        // One input at most every 0.6 s, aimed at what the bed showed five ticks (about 150 ms) ago.
-        const late = seen[0];
-        if (!late || (last && s.time - last.at < 0.6)) return;
-        if (late.kind === 'tap' && last?.kind === 'tap' && !last.missed &&
-          Math.hypot(late.at.x - last.to.x, late.at.y - last.to.y) < 1) return;
-        return act(s, late, rnd() < 0.15);
-      }
-      // naive
-      if (!c) { ready = 0; return; }
-      const shown = c.kind === 'flick' ? shaded >= CUE.flickAfter : idle >= CUE.tapIdle;
-      ready = shown || learned.has(c.kind) ? ready + 1 / FPS : 0;
-      if (ready < 1) return;
-      ready = 0;
-      act(s, c);
-    },
-    check(s) {
-      if (!wait) return;
-      if (wait.kind === 'tap' && progress(s) > wait.before) { learned.add('tap'); wait = null; }
-      else if (wait.kind === 'flick' && s.flowers.every(f => f.shade <= 0.38)) { learned.add('flick'); wait = null; }
-      else if (s.time > wait.until) wait = null;
-    },
-  };
-  function act(s, c, wrong = false) {
-    if (!c) return;
-    idle = 0;
-    if (c.kind === 'tap') {
-      const x = c.at.x + (wrong ? (rnd() * 2 - 1) * 90 : 0), y = c.at.y + (wrong ? (rnd() * 2 - 1) * 90 : 0);
-      aim(s, x, y);
-      last = { kind: 'tap', to: c.at, missed: wrong, at: s.time };
-      wait = { kind: 'tap', before: progress(s), until: s.time + 8 };
-    } else if (wrong) {
-      aim(s, c.to.x, c.to.y);
-      last = { kind: 'flick', missed: true, at: s.time };
-    } else {
-      prune(s, c.from.x, c.from.y, c.to.x, c.to.y);
-      last = { kind: 'flick', at: s.time };
-      wait = { kind: 'flick', until: s.time + 3 };
-    }
-  }
+  assert.ok(fair >= total - 1, `arbour spans the skilled gardener takes two stars on: ${fair} of ${total}`);
+  const daily = seeds.map(seed => fairSeed(sim, 1, seed, 'daily')).map(seed => [stars(play(sim, 1, seed, 'skilled', 'daily')), play(sim, 1, seed, 'casual', 'daily').status === 'won']);
+  assert.ok(daily.every(d => d[0] >= 2), 'every daily glasshouse can be won with two stars');
+  const casualDaily = daily.filter(d => d[1]).length;
+  assert.ok(casualDaily >= 3 && casualDaily < N, `the daily glasshouse is hard but not closed to a casual gardener (${casualDaily} of ${N})`);
+  const deep = row('casual', { mode: 'endless', levels: 14 });
+  assert.ok(deep.slice(0, 4).every(c => c.wins >= N - 2) && deep.slice(7).some(c => c.wins <= N / 2), 'the arbour starts kind and ends runs');
+  report.push(`arbour: skilled two stars on ${fair} of ${total} offered spans; casual wins per span ${show(deep)}; daily: casual wins ${casualDaily} of ${N}`);
 }
 
-function attempt(level, seed, who, limit = 120) {
-  const s = createBed(level, seed);
-  for (let f = 0; f < limit * FPS && s.status === 'growing'; f++) {
-    who.step(s);
+// 13. The same seed grows the same bed, and the bed stays a tree.
+for (const level of [1, 5, 9, 15]) {
+  const a = play(sim, level, 99, 'casual'), b = play(sim, level, 99, 'casual');
+  assert.equal(JSON.stringify(a), JSON.stringify(b), 'deterministic');
+  a.nodes.forEach((n, i) => {
+    assert.ok(Number.isFinite(n.x) && Number.isFinite(n.y) && n.x >= 0 && n.x <= 360 && n.y >= 0 && n.y <= 440);
+    assert.ok(n.parent < i);
+    if (n.alive && n.parent >= 0) assert.ok(a.nodes[n.parent].alive, 'living wood connects to its root');
+  });
+  for (const t of a.tips) assert.ok(a.nodes[t.node].alive, 'a growing tip has living wood');
+}
+
+// 14. The teaching is sound, and the gardeners above do not lean on it: a player who only does what the finger shows
+// (cue) wins beds 1 to 7, and gardener.js never calls cue.
+assert.ok(!/\bcue\s*\(/.test((await readFile(new URL('./gardener.js', import.meta.url), 'utf8')).replace(/\/\/.*$/gm, '')), 'gardener.js does not read the cue');
+for (let level = 1; level <= 7; level++) {
+  const s = createBed(level, 8731 + level * 271);
+  for (let f = 0; s.status === 'growing'; f++) {
+    if (f % 9 === 0) { const c = cue(s); if (c?.kind === 'flick') prune(s, c.from.x, c.from.y, c.to.x, c.to.y); else if (c) aim(s, c.at.x, c.at.y); }
     tick(s);
-    who.check(s);
   }
-  return s;
+  assert.equal(s.status, 'won', `following the finger wins bed ${level}`);
 }
-const rate = (kind, level) => fresh.concat(campaignSeed(level)).filter(seed =>
-  attempt(level, seed, player(kind, seed + level)).status === 'won').length / (fresh.length + 1);
-const pct = r => Math.round(r * 100) + '%';
 
-const careful = [], clumsy = [], naive = [];
-for (let level = 1; level <= 10; level++) {
-  careful.push(rate('careful', level));
-  clumsy.push(rate('clumsy', level));
-  naive.push(rate('naive', level));
+// 15. A careless cut costs: a flick across the player's own stem under a held bunch drops the bunch.
+{
+  const s = createBed(2, 5), step = gardener('skilled', 5);
+  while (s.status === 'growing' && !s.arms[0].ripe) { const a = step(s); if (a?.aim) aim(s, a.aim.x, a.aim.y); tick(s); }
+  const n = s.nodes[2];
+  assert.ok(prune(s, n.x - 30, n.y, n.x + 30, n.y) > 0 && s.arms[0].grip === -1 && !s.arms[0].ripe, 'cutting the stem drops the bunch');
 }
-console.log('Careful bot, 61 seeds per bed (60 fresh and the page seed):', careful.map(pct).join(' '));
-console.log('Clumsy bot (150 ms late, 15% wrong inputs):', clumsy.map(pct).join(' '));
-console.log('Naive bot, following only the finger:', naive.map(pct).join(' '));
-careful.forEach((r, i) => assert.ok(r >= 0.85, 'no wall: the careful bot wins bed ' + (i + 1) + ' on 85% of seeds, got ' + pct(r)));
-for (let level = 1; level <= 3; level++) assert.ok(clumsy[level - 1] >= 0.85, 'the clumsy bot finishes bed ' + level);
 
-// The naive bot on the page's own beds, in order, with up to three tries a bed and what it learned kept.
-let reach = 0, tries = [];
-{
-  const who = player('naive', 7);
-  for (let level = 1; level <= 10; level++) {
-    let n = 0, won = false;
-    while (n < 3 && !won) { n++; won = attempt(level, campaignSeed(level), who).status === 'won'; }
-    tries.push(n);
-    if (!won) break;
-    reach = level;
-  }
-  console.log('Naive bot on the page beds: reached bed', reach, 'of 10; tries per bed', tries.join(', '), '; learned', [...who.learned].join(' and '));
-}
-assert.ok(reach >= 3, 'a player who only follows the finger finishes the first three beds');
-for (let level = 1; level <= 10; level++) {
-  const who = player('careful', 1);
-  assert.equal(attempt(level, campaignSeed(level), who).status, 'won', 'the careful bot finishes page bed ' + level);
-}
-{
-  // How long a beginner has on the beds that open in shade before the first flower wilts, lamp on the window.
-  const deadline = [6, 8, 10].map(level => {
-    const s = createBed(level, campaignSeed(level));
-    aim(s, s.window.x, s.window.y);
-    advance(s, 60);
-    return level + ': ' + (s.status === 'wilted' ? round(s.time) + ' s' : 'no wilt');
-  });
-  console.log('Time to wilt with no cut, beds', deadline.join(', '));
-}
-// The music claims (above) run with the rest; `node bots.mjs music` runs them alone.
+console.log(report.join('\n'));
 assert.equal(await musicClaims(), 0, 'the music claims hold');
+console.log('bots ok');

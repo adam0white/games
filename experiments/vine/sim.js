@@ -1,22 +1,56 @@
-const DT = 1 / 30;
+// Night Vine's rules. Pure: runs in the page and in Node (bots.mjs). 30 ticks a second, one seed per bed.
+// The vine grows only in lamplight and bends toward the lamp. A night ends at dawn. Bindweed heads for the same
+// window, creeps in the dark and runs in the light, and comes back faster after each cut.
+import { gradient } from '../kit/curve.js';
+
+export const DT = 1 / 30;
+export const REACH = 118;        // the lamp lights this far; full strength inside CORE
+export const CORE = 66;
+export const WARM = 32;          // a lamp this near a tip thaws frost for it
+export const BEDS = 15;
 const INTERNODE = 11;
-const SHADE_TIME = 12;
+const FROST = 0.2;               // growth through an unwarmed frosted pane
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clampAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-// Each bed specifies its window, productive trellis eyes and neighbouring flowers.
+// One gradient for every scalar difficulty touches (kit/curve.js). progress = bed number - 1; the endless arbour
+// keeps counting. The bounds are promises: a night is never shorter than 1.08 times the bed's par (the time a
+// direct, well-lit route takes), bindweed never outgrows the fastest plant in light, a cut always buys 0.9 s.
+export const CURVE = gradient({ half: 3 }, {
+  slack: { start: 2.4, limit: 1.12, hard: [1.08, 3.4] },   // night length as a multiple of par
+  weed: { start: 0.6, limit: 0.9, hard: [0, 1.2] },      // bindweed speed in full light, as a share of 35 units/s
+  creep: { start: 0.42, limit: 0.56, hard: [0, 0.8] },    // the share of that speed it keeps in the dark
+  regrow: { start: 3.2, limit: 1.5, hard: [0.9, 4] },     // seconds a cut bindweed waits before it shoots again
+  wilt: { start: 11, limit: 5.5, hard: [5, 12] },         // seconds of full shade a flower survives
+});
+export const PACE = { calm: { slack: 1.3, weed: 0.85 }, brisk: {} };   // a setting (kit/settings.js): multiplies values
+
+// Three plants. rate: units/s in full light. turn: radians a tick. leaf: leaf size. hardy: frost does not slow it.
+export const PLANTS = {
+  grape: { rate: 35, turn: 0.105, leaf: 1, hardy: false },
+  jasmine: { rate: 47, turn: 0.07, leaf: 0.72, hardy: false },
+  ivy: { rate: 29, turn: 0.15, leaf: 1.12, hardy: true },
+};
+
+// The fifteen beds. w: window. arms: trellis eyes that bear grapes. flowers: x of each pot on the bench.
+// weeds: [x, y] where bindweed roots. frost: [x, y, r] cold panes. bough: an old branch already shading flower 0.
 const beds = [
-  [[240, 95], [], []],
-  [[126, 86], [[222, 249]], []],
-  [[273, 105], [], [86]],
-  [[235, 81], [[106, 273]], [279]],
-  [[133, 87], [[232, 295], [190, 190]], []],
-  [[81, 103], [[104, 267], [186, 176]], [275]],
-  [[260, 96], [[202, 297], [260, 217]], [76, 300]],
-  [[102, 85], [[93, 264], [210, 191]], [63, 286]],
-  [[252, 89], [[214, 290], [115, 223], [220, 163]], [84, 291]],
-  [[114, 77], [[102, 300], [233, 235], [141, 162]], [68, 278]]
+  { w: [240, 95] },
+  { w: [126, 86], arms: [[222, 249]] },
+  { w: [262, 100], weeds: [[338, 196]] },
+  { w: [235, 81], arms: [[106, 273]], flowers: [279], bough: true },
+  { w: [112, 92], arms: [[236, 236]], weeds: [[26, 180]] },
+  { w: [176, 70], arms: [[262, 262]], frost: [[222, 170, 54]] },
+  { w: [262, 92], arms: [[232, 292], [120, 205]], weeds: [[338, 210]], plant: 'jasmine' },
+  { w: [96, 84], arms: [[236, 276]], flowers: [262], weeds: [[30, 176]], frost: [[120, 190, 50]] },
+  { w: [180, 66], arms: [[100, 258], [252, 196]], weeds: [[22, 190], [338, 300]] },
+  { w: [252, 86], arms: [[110, 262], [226, 222]], weeds: [[338, 196]], frost: [[196, 150, 62]], plant: 'ivy' },
+  { w: [108, 80], arms: [[230, 290], [112, 226], [228, 168]], flowers: [84], weeds: [[338, 250]], bough: true },
+  { w: [258, 98], arms: [[96, 280], [238, 240]], flowers: [70, 296], weeds: [[338, 214]], frost: [[250, 170, 46]], plant: 'jasmine' },
+  { w: [180, 62], arms: [[92, 250], [268, 250], [180, 170]], weeds: [[22, 230], [338, 180]], frost: [[180, 118, 44]] },
+  { w: [92, 96], arms: [[250, 286], [246, 180], [130, 196]], flowers: [322], weeds: [[338, 160], [22, 300]], plant: 'ivy', frost: [[150, 140, 52]] },
+  { w: [246, 72], arms: [[100, 290], [240, 250], [108, 178]], flowers: [72, 290], weeds: [[338, 240], [22, 140]], frost: [[236, 150, 48]], bough: true },
 ];
 
 function random(s) {
@@ -24,16 +58,16 @@ function random(s) {
   return s.random / 4294967296;
 }
 
-function node(s, parent, x, y, depth, leaf) {
-  const n = { x, y, parent, alive: true, born: s.time, depth, leaf,
-    size: (depth ? 12 : 16) + random(s) * 8, phase: random(s) * 2 * Math.PI };
+function node(s, parent, x, y, depth, leaf, weed = false) {
+  const n = { x, y, parent, alive: true, born: s.time, depth, leaf, weed,
+    size: (weed ? 9 + random(s) * 4 : ((depth ? 12 : 16) + random(s) * 8) * s.plant.leaf), phase: random(s) * 2 * Math.PI };
   s.nodes.push(n);
   return s.nodes.length - 1;
 }
 
-function shoot(s, i, depth, angle, budget = Infinity) {
+function shoot(s, i, depth, angle, budget = Infinity, weed = false) {
   const n = s.nodes[i];
-  return { node: i, x: n.x, y: n.y, depth, angle, budget, length: 0,
+  return { node: i, x: n.x, y: n.y, depth, angle, budget, length: 0, weed, sleep: 0, lit: 0,
     count: 0, fork: 3 + Math.floor(random(s) * 3), lean: random(s) < 0.5 ? -1 : 1 };
 }
 
@@ -53,28 +87,48 @@ function plant(s) {
   for (const n of s.nodes) n.born = -3;
 }
 
-export function createBed(level = 1, seed = 1, endless = false) {
-  const s = { level, seed: seed >>> 0, random: seed >>> 0, endless, time: 0, status: 'growing',
-    nodes: [], tips: [], lamp: { x: 137, y: 297 }, window: null, arms: [], flowers: [] };
-  let layout = beds[clamp(Math.trunc(level) || 1, 1, 10) - 1];
-  if (endless) {
-    // Add one fruitful eye in the first span, then alternate between two and three.
-    const count = level <= 1 ? 1 : 2 + (level % 3 === 0 ? 1 : 0);
-    const right = random(s) < 0.5;
-    const eyes = Array.from({ length: count }, (_, i) => [
-      95 + (((i % 2 === 0) === right) ? 110 : 0) + 38 * random(s),
-      300 - (i * 65) + 16 * random(s)
-    ]);
-    layout = [[94 + 172 * random(s), 77 + 23 * random(s)], eyes, level < 3 ? [right ? 58 : 302] : [55, 300]];
-  }
-  const [[x, y], eyes, flowers] = layout;
+// A generated bed for the endless arbour and the daily glasshouse: more on it as the gradient rises.
+function generate(s, progress) {
+  const right = random(s) < 0.5, side = on => (on === right ? 1 : -1);
+  const armCount = progress < 1 ? 1 : 2 + (random(s) < Math.min(0.6, progress / 14) ? 1 : 0);
+  const arms = Array.from({ length: armCount }, (_, i) => [180 + side(i % 2 === 0) * (62 + 34 * random(s)), 292 - i * 58 + 14 * random(s)]);
+  const w = [96 + 168 * random(s), 68 + 26 * random(s)];
+  const weeds = [];
+  const weedCount = progress < 2 ? 0 : progress < 7 ? 1 : 2;
+  for (let i = 0; i < weedCount; i++) weeds.push([i % 2 === (w[0] > 180 ? 0 : 1) ? 22 : 338, 110 + 150 * random(s)]);
+  const frost = progress >= 4 && random(s) < 0.6 ? [[120 + 120 * random(s), 130 + 60 * random(s), 42 + 14 * random(s)]] : [];
+  const flowers = progress < 3 ? [right ? 62 : 298] : random(s) < 0.5 ? [60, 300] : [right ? 62 : 298];
+  const roll = random(s), plantKind = progress < 3 || roll < 0.5 ? 'grape' : roll < 0.75 ? 'jasmine' : 'ivy';
+  return { w, arms, flowers, weeds, frost, plant: plantKind };
+}
+
+// The time a direct, fully lit route takes: pot to each trellis eye from the lowest up, then the window.
+function parFor(s) {
+  let at = { x: 158, y: 330 }, length = 0;
+  for (const stop of [...s.arms].sort((a, b) => b.y - a.y).concat(s.window)) { length += dist(at, stop); at = stop; }
+  return length / s.plant.rate + 1.5 * s.arms.length + 1.5;
+}
+
+// mode: 'bed' (the fifteen), 'endless' (level is the span) or 'daily' (seed is the day). pace: 'brisk' or 'calm'.
+export function createBed(level = 1, seed = 1, mode = 'bed', { pace = 'brisk' } = {}) {
+  if (mode === true) mode = 'endless'; else if (!mode) mode = 'bed';
+  level = Math.max(1, Math.trunc(level) || 1);
+  const s = { level, seed: seed >>> 0, random: seed >>> 0, mode, endless: mode === 'endless', pace, time: 0, status: 'growing',
+    nodes: [], tips: [], lamp: { x: 150, y: 300 }, window: null, arms: [], flowers: [], frost: [], anger: 1, weedCuts: 0, grown: 0 };
+  const progress = mode === 'bed' ? Math.min(level, BEDS) - 1 : mode === 'daily' ? 9 : level + 1;
+  s.progress = progress;
+  s.tune = CURVE.at(progress, { mode: PACE[pace] ?? {} });
+  const layout = mode === 'bed' ? beds[Math.min(level, BEDS) - 1] : generate(s, progress);
+  s.kind = layout.plant ?? 'grape';
+  s.plant = PLANTS[s.kind];
+  const [x, y] = layout.w;
   s.window = { x, y, reached: false };
-  s.arms = eyes.map(([x, y]) => ({ x, y, grip: -1, fruit: 0, ripe: false }));
-  s.flowers = flowers.map(x => ({ x, y: 426, shade: 0, stress: 0 }));
+  s.arms = (layout.arms ?? []).map(([x, y]) => ({ x, y, grip: -1, fruit: 0, ripe: false, choked: -1 }));
+  s.flowers = (layout.flowers ?? []).map(x => ({ x, y: 426, shade: 0, stress: 0, dead: false }));
+  s.frost = (layout.frost ?? []).map(([x, y, r]) => ({ x, y, r }));
   plant(s);
-  // Three mature beds inherit a bough that already shades a neighbour.
-  // The spent wood bears no growing tip until the player prunes it.
-  if (!endless && [6, 8, 10].includes(level)) {
+  if (layout.bough && s.flowers.length) {
+    // An old bough already shades the first flower. It bears no growing tip until the player prunes it.
     const flower = s.flowers[0];
     const direction = Math.sign(flower.x - s.nodes[4].x);
     const reach = flower.x - direction * 10;
@@ -82,8 +136,7 @@ export function createBed(level = 1, seed = 1, endless = false) {
     const joints = Math.round(Math.abs(reach - s.nodes[parent].x) / INTERNODE);
     for (let i = 1; i <= joints; i++) {
       const f = i / joints;
-      parent = node(s, parent, 155 + (reach - 155) * f, 396 - 24 * Math.sin(f * 1.6),
-        1, i % 2 || i === joints ? direction : -direction);
+      parent = node(s, parent, 155 + (reach - 155) * f, 396 - 24 * Math.sin(f * 1.6), 1, i % 2 || i === joints ? direction : -direction);
       s.nodes[parent].born = -3;
     }
     for (let i = 1; i <= 3; i++) {
@@ -91,8 +144,18 @@ export function createBed(level = 1, seed = 1, endless = false) {
       s.nodes[parent].born = -3;
     }
     flower.shade = shadeAt(s, flower.x, flower.y);
-    flower.stress = 0.35;
+    flower.stress = 0.3;
   }
+  s.roots = [];
+  for (const [wx, wy] of layout.weeds ?? []) {
+    const root = node(s, -1, wx, wy, 0, 0, true);
+    s.nodes[root].born = -3;
+    s.roots.push(root);
+    s.tips.push(shoot(s, root, 0, Math.atan2(s.window.y - wy, s.window.x - wx), Infinity, true));
+  }
+  s.par = parFor(s);
+  s.night = s.par * s.tune.slack;
+  s.mark = s.par * (1 + 0.2 * (s.tune.slack - 1));   // home before the moon passes this: the third star
   return s;
 }
 
@@ -103,11 +166,16 @@ export function aim(s, x, y) {
   }
 }
 
+// Lamplight at a point: 1 inside CORE, fading to nothing at REACH.
+export const lightAt = (s, p) => clamp((REACH - dist(s.lamp, p)) / (REACH - CORE), 0, 1);
+export const frostAt = (s, p) => s.frost.some(f => dist(f, p) < f.r);
+
 // Overlapping leaf silhouettes intercept successive fractions of the overhead light.
-export function shadeAt(s, x, y) {
+function shadeFrom(s, x, y, gone) {
   let sunlight = 1;
-  for (const n of s.nodes) {
-    if (!n.alive || !n.leaf || n.y >= y - 4) continue;
+  for (let i = 0; i < s.nodes.length; i++) {
+    const n = s.nodes[i];
+    if (!n.alive || !n.leaf || n.y >= y - 4 || gone?.[i]) continue;
     const size = n.size * clamp((s.time - n.born) / 0.95, 0, 1);
     if (!size) continue;
     const centre = n.x + n.leaf * size * 0.53;
@@ -116,31 +184,40 @@ export function shadeAt(s, x, y) {
   }
   return 1 - sunlight;
 }
+export const shadeAt = (s, x, y) => shadeFrom(s, x, y, null);
 
 function grow(s, tip) {
-  const dx = s.lamp.x - tip.x;
-  const dy = s.lamp.y - tip.y;
+  if (tip.sleep > 0) { tip.sleep -= DT; tip.lit = 0; return; }
+  const goal = tip.weed ? s.window : s.lamp;
+  const dx = goal.x - tip.x;
+  const dy = goal.y - tip.y;
   const distance = Math.hypot(dx, dy);
-  if (distance < 8) return;
+  const light = lightAt(s, tip);
+  tip.lit = light;
+  if (!tip.weed && (distance < 8 || light <= 0)) return;
   const n = s.nodes[tip.node];
   const lateral = tip.depth ? tip.lean * (0.25 + 0.55 * tip.budget / 7) : 0;
-  const heading = Math.atan2(dy, dx) + lateral + Math.sin(n.phase + tip.length / 18) * 0.09;
-  const turn = clamp(clampAngle(heading - tip.angle), -0.105, 0.105);
-  tip.angle += turn;
-  // Light at the tip sustains extension. Old wood stays where it formed.
-  const light = (0.7 + 0.3 * Math.exp(-distance / 130)) * (1 - 0.38 * shadeAt(s, tip.x, tip.y));
-  const rate = (s.endless ? 19 : 35) * (tip.depth ? 0.62 : 1);
-  const step = DT * rate * light * clamp((distance - 6) / 14, 0.14, 1);
+  const heading = Math.atan2(dy, dx) + lateral + Math.sin(n.phase + tip.length / 18) * (tip.weed ? 0.5 : 0.09);
+  const turn = tip.weed ? 0.09 : s.plant.turn;
+  tip.angle += clamp(clampAngle(heading - tip.angle), -turn, turn);
+  // Light at the tip drives extension. Old wood stays where it formed.
+  const cold = frostAt(s, tip) && !(s.plant.hardy && !tip.weed) && dist(s.lamp, tip) > WARM ? FROST : 1;
+  const rate = tip.weed
+    ? 35 * s.tune.weed * s.anger * (s.tune.creep + (1 - s.tune.creep) * light)
+    : s.plant.rate * (tip.depth ? 0.62 : 1) * light * (1 - 0.3 * shadeAt(s, tip.x, tip.y)) * clamp((distance - 6) / 14, 0.14, 1);
+  const step = DT * rate * cold;
+  tip.cold = cold < 1;
   tip.x = clamp(tip.x + step * Math.cos(tip.angle), 10, 350);
   tip.y = clamp(tip.y + step * Math.sin(tip.angle), 25, 435);
   tip.length = dist(tip, n);
+  if (!tip.weed) s.grown += step;
   if (tip.length < INTERNODE) return;
   tip.count++;
   const leaf = tip.count % 2 ? (tip.count % 4 === 1 ? 1 : -1) : 0;
-  tip.node = node(s, tip.node, tip.x, tip.y, tip.depth, leaf);
+  tip.node = node(s, tip.node, tip.x, tip.y, tip.depth, leaf, tip.weed);
   tip.length = 0;
   tip.budget--;
-  if (tip.depth === 0 && tip.count >= tip.fork) {
+  if (!tip.weed && tip.depth === 0 && tip.count >= tip.fork) {
     // Lateral buds inherit the parent's heading, then curve toward the lamp.
     const angle = tip.angle + tip.lean * 1.25;
     const offshoot = shoot(s, tip.node, 1, angle, 4 + Math.floor(random(s) * 4));
@@ -153,9 +230,10 @@ function grow(s, tip) {
 
 function tend(s) {
   for (const arm of s.arms) {
-    if (arm.grip === -1) {
+    if (arm.grip === -1 && arm.choked === -1) {
       const tip = s.tips.find(t => dist(t, arm) <= 19 && dist(s.nodes[t.node], arm) <= 25);
-      if (tip) arm.grip = tip.node;
+      if (tip?.weed) arm.choked = tip.node;
+      else if (tip) arm.grip = tip.node;
     }
     if (arm.grip >= 0 && !arm.ripe) {
       const illumination = clamp(1 - dist(s.lamp, arm) / 100, 0, 1);
@@ -164,12 +242,18 @@ function tend(s) {
     }
   }
   for (const flower of s.flowers) {
+    if (flower.dead) continue;
     flower.shade = shadeAt(s, flower.x, flower.y);
-    flower.stress = clamp(flower.stress + DT * (flower.shade - 0.38) / (SHADE_TIME * 0.62), 0, 1);
-    if (flower.stress >= 1) s.status = 'wilted';
+    flower.stress = clamp(flower.stress + DT * (flower.shade - 0.38) / (s.tune.wilt * 0.62), 0, 1);
+    if (flower.stress >= 1) flower.dead = true;
   }
-  if (!s.window.reached && s.tips.some(tip => dist(tip, s.window) < 22)) s.window.reached = true;
-  if (s.status === 'growing' && s.window.reached && s.arms.every(arm => arm.ripe)) s.status = 'won';
+  for (const tip of s.tips) {
+    if (dist(tip, s.window) >= 22) continue;
+    if (tip.weed) { s.status = 'choked'; return; }
+    s.window.reached = true;
+  }
+  if (s.window.reached) s.status = 'won';
+  else if (s.time >= s.night) s.status = 'dawn';
 }
 
 export function tick(s) {
@@ -179,6 +263,14 @@ export function tick(s) {
   for (const tip of tips) grow(s, tip);
   s.tips = s.tips.filter(t => t.budget > 0);
   tend(s);
+}
+
+// Stars for a finished bed: the window; every bunch ripe and every flower alive; and, with those, home before
+// the moon's mark. Dashing for the window alone is one star.
+export function stars(s) {
+  if (s.status !== 'won') return 0;
+  const kept = s.arms.every(a => a.ripe) && s.flowers.every(f => !f.dead);
+  return 1 + (kept ? 1 : 0) + (kept && s.time <= s.mark ? 1 : 0);
 }
 
 function pointDistance(p, a, b) {
@@ -193,107 +285,137 @@ function crosses(a, b, c, d) {
   return Math.min(pointDistance(c, a, b), pointDistance(d, a, b),
     pointDistance(a, c, d), pointDistance(b, c, d)) <= 4;
 }
+const rooted = (s, n) => n.parent < 0 || (!n.weed && n.parent < 1);
 
+// A flick from (x1, y1) to (x2, y2) cuts every stem it crosses, the player's and the bindweed's alike.
+// Returns the number of pieces that fell. s.lastCut says how many were bindweed.
 export function prune(s, x1, y1, x2, y2) {
   const a = { x: x1, y: y1 }, b = { x: x2, y: y2 };
+  s.lastCut = { vine: 0, weed: 0 };
   if (s.status !== 'growing' || dist(a, b) < 15) return 0;
   const buds = new Map();
   let removed = 0;
   // Parents always precede their children. One pass severs every descendant.
   for (const n of s.nodes) {
-    if (!n.alive || n.parent < 1) continue;
+    if (!n.alive || rooted(s, n)) continue;
     const p = s.nodes[n.parent];
     if (p.alive && !crosses(a, b, p, n)) continue;
     n.alive = false;
     removed++;
-    if (p.alive) buds.set(n.parent, n.depth);
+    s.lastCut[n.weed ? 'weed' : 'vine']++;
+    if (p.alive) buds.set(n.parent, n);
   }
   // A flick through the unfinished last internode also trims that shoot.
   for (const t of s.tips) {
     const p = s.nodes[t.node];
-    if (p.alive && t.length > 1 && crosses(a, b, p, t)) {
+    if (p.alive && t.length > 1 && t.sleep <= 0 && crosses(a, b, p, t)) {
       t.budget = 0;
-      buds.set(t.node, t.depth);
+      buds.set(t.node, { depth: t.depth, weed: t.weed });
       removed++;
+      s.lastCut[t.weed ? 'weed' : 'vine']++;
     }
   }
   s.tips = s.tips.filter(t => s.nodes[t.node].alive && t.budget > 0);
-  for (const [i, depth] of buds) {
+  let angered = false;
+  for (const [i, { depth, weed }] of buds) {
     const p = s.nodes[i];
-    const base = s.nodes[p.parent];
-    if (!s.tips.some(t => t.node === i)) {
-      const angle = Math.atan2(p.y - base.y, p.x - base.x);
-      s.tips.push(shoot(s, i, depth, angle, depth ? 5 : Infinity));
+    if (s.tips.some(t => t.node === i)) continue;
+    if (weed) {
+      // Cut bindweed rests, then shoots again from the cut, faster than before.
+      const bud = shoot(s, i, 0, Math.atan2(s.window.y - p.y, s.window.x - p.x), Infinity, true);
+      s.tips.push(bud);
+      angered = true;
+    } else {
+      const base = s.nodes[p.parent] ?? p;
+      s.tips.push(shoot(s, i, depth, Math.atan2(p.y - base.y, p.x - base.x), depth ? 5 : Infinity));
     }
+  }
+  if (angered) {
+    // Every cut makes the bindweed angrier: it rests for less time and runs faster, up to three times its speed.
+    s.weedCuts++; s.anger = Math.min(3, s.anger * 1.22);
+    for (const t of s.tips) if (t.weed && t.count === 0 && t.sleep <= 0 && t.length === 0) t.sleep = s.tune.regrow / s.anger;
   }
   for (const arm of s.arms) {
     if (arm.grip >= 0 && !s.nodes[arm.grip].alive) Object.assign(arm, { grip: -1, fruit: 0, ripe: false });
-  }
-  if (removed && s.window.reached) {
-    s.window.reached = s.nodes.some(n => n.alive && dist(n, s.window) < 25) ||
-      s.tips.some(t => dist(t, s.window) < 22);
+    if (arm.choked >= 0 && !s.nodes[arm.choked].alive) arm.choked = -1;
   }
   return removed;
 }
 
-// How long the page waits before it shows each finger: a tap after this much time with no touch, a flick
-// once a flower has been in shade this long. The bots read the same numbers.
-export const CUE = { tapIdle: 4, flickAfter: 1 };
+// ---- What the screen teaches. The page draws it as a finger while a rule is new (the Guide setting).
+export const CUE = { leadIdle: 2.2, flickAfter: 1 };
 
-// ---- What the screen teaches. The page draws it as a finger; the naive bot reads nothing else.
-// A cut that the page would make from a flick from a to b, without changing the bed: which wood falls,
-// how much shade each flower keeps, and whether a tendril would let go.
+// What a flick from a to b would do, without changing the bed.
 export function previewCut(s, x1, y1, x2, y2) {
   const a = { x: x1, y: y1 }, b = { x: x2, y: y2 };
   const gone = new Uint8Array(s.nodes.length);
-  let removed = 0;
+  let removed = 0, weed = 0;
   s.nodes.forEach((n, i) => {
-    if (!n.alive || n.parent < 1) return;
+    if (!n.alive || rooted(s, n)) return;
     const p = s.nodes[n.parent];
-    if (gone[n.parent] || crosses(a, b, p, n)) { gone[i] = 1; removed++; }
+    if (gone[n.parent] || crosses(a, b, p, n)) { gone[i] = 1; removed++; if (n.weed) weed++; }
   });
-  const shade = s.flowers.map(f => {
-    let sunlight = 1;
-    s.nodes.forEach((n, i) => {
-      if (gone[i] || !n.alive || !n.leaf || n.y >= f.y - 4) return;
-      const size = n.size * clamp((s.time - n.born) / 0.95, 0, 1);
-      if (!size) return;
-      const cover = 1 - Math.abs(f.x - (n.x + n.leaf * size * 0.53)) / (size * 0.78);
-      if (cover > 0) sunlight *= 1 - 0.72 * cover;
-    });
-    return 1 - sunlight;
-  });
+  const shade = s.flowers.map(f => shadeFrom(s, f.x, f.y, gone));
   const fruit = s.arms.some(arm => arm.grip >= 0 && gone[arm.grip]);
-  return { removed, shade, fruit };
+  return { removed, weed, shade, fruit };
+}
+function across(s, i, half = 22) {
+  const n = s.nodes[i], p = s.nodes[n.parent];
+  const mx = (n.x + p.x) / 2, my = (n.y + p.y) / 2, len = Math.hypot(n.x - p.x, n.y - p.y) || 1;
+  const ux = -(n.y - p.y) / len * half, uy = (n.x - p.x) / len * half;
+  // Both ends stay on the bed, where a finger can start and end.
+  const sx = clamp(mx, 8 + Math.abs(ux), 352 - Math.abs(ux)), sy = clamp(my, 8 + Math.abs(uy), 472 - Math.abs(uy));
+  return { from: { x: sx - ux, y: sy - uy }, to: { x: sx + ux, y: sy + uy } };
 }
 
 // The cut that clears every shaded flower while dropping the least wood, as a flick across one stem.
 function shadeCut(s) {
-  const shaded = s.flowers.filter(f => f.shade > 0.38);
-  if (!shaded.length) return null;
+  if (!s.flowers.some(f => !f.dead && f.shade > 0.38)) return null;
   let best = null;
   for (let i = 1; i < s.nodes.length; i++) {
-    const n = s.nodes[i], p = s.nodes[n.parent];
-    if (!n.alive || n.parent < 1 || !p.alive) continue;
-    const mx = (n.x + p.x) / 2, my = (n.y + p.y) / 2;
-    const len = Math.hypot(n.x - p.x, n.y - p.y) || 1;
-    const ux = -(n.y - p.y) / len * 22, uy = (n.x - p.x) / len * 22;
-    const from = { x: mx - ux, y: my - uy }, to = { x: mx + ux, y: my + uy };
+    const n = s.nodes[i];
+    if (!n.alive || rooted(s, n) || !s.nodes[n.parent].alive) continue;
+    const { from, to } = across(s, i);
     const view = previewCut(s, from.x, from.y, to.x, to.y);
-    if (!view.removed || view.shade.some(v => v > 0.3)) continue;
-    const cost = view.removed + (view.fruit ? 1000 : 0) + (n.depth === 0 ? 40 : 0);
+    if (!view.removed || view.shade.some((v, k) => !s.flowers[k].dead && v > 0.3)) continue;
+    const cost = view.removed - 2 * view.weed + (view.fruit ? 1000 : 0) + (n.depth === 0 && !n.weed ? 40 : 0);
     if (!best || cost < best.cost) best = { cost, from, to };
   }
-  return best && { kind: 'flick', from: best.from, to: best.to };
+  return best && { kind: 'flick', why: 'shade', from: best.from, to: best.to };
 }
 
-// The next thing to do, as the screen shows it: a flick across the stem that shades a flower, else a tap
-// on the next unripe trellis arm, else a tap on the window. Null while the lamp already sits on the goal.
+// The first cuttable piece of the bindweed whose tip is nearest its prize: a flick there sets it back furthest.
+export function weedCut(s, within = 110) {
+  let worst = null;
+  for (const t of s.tips) {
+    if (!t.weed || t.sleep > 0) continue;
+    const prize = Math.min(dist(t, s.window), ...s.arms.filter(a => a.grip < 0 && a.choked < 0).map(a => dist(t, a) + 30));
+    if (prize < within && (!worst || prize < worst.prize)) worst = { prize, t };
+  }
+  const choke = s.arms.find(a => a.choked >= 0);
+  let i = worst ? worst.t.node : choke ? choke.choked : -1;
+  if (i < 0) return null;
+  while (s.nodes[i].parent >= 0 && s.nodes[s.nodes[i].parent].parent >= 0) i = s.nodes[i].parent;
+  if (s.nodes[i].parent < 0) return null;   // nothing has grown from the root yet
+  return { kind: 'flick', why: 'weed', ...across(s, i, 24) };
+}
+export const leader = s => s.tips.find(t => !t.weed && t.depth === 0) ?? s.tips.find(t => !t.weed) ?? null;
+
+// The next thing to do, as the screen shows it: a flick that saves a flower or sets the bindweed back, else where
+// to carry the lamp. Null while the lamp is already doing its job.
 export function cue(s) {
   if (s.status !== 'growing') return null;
-  const cut = shadeCut(s);
+  const cut = shadeCut(s) ?? weedCut(s);
   if (cut) return cut;
-  const target = s.arms.find(arm => !arm.ripe) ?? (s.window.reached ? null : s.window);
-  if (!target || dist(s.lamp, target) < 18) return null;
-  return { kind: 'tap', at: { x: target.x, y: target.y } };
+  const ripening = s.arms.find(a => a.grip >= 0 && !a.ripe);
+  if (ripening) return dist(s.lamp, ripening) < 30 ? null : { kind: 'tap', at: { x: ripening.x, y: ripening.y } };
+  const tip = leader(s);
+  if (!tip) return null;
+  const target = [...s.arms].filter(a => a.grip < 0 && a.choked < 0).sort((a, b) => dist(tip, a) - dist(tip, b))[0] ?? s.window;
+  // In a cold pane the lamp has to stay close to thaw the tip.
+  const chill = frostAt(s, tip) && !s.plant.hardy;
+  const gap = dist(tip, target), lead = Math.min(gap, chill ? 26 : 62);
+  const to = { x: tip.x + (target.x - tip.x) / (gap || 1) * lead, y: tip.y + (target.y - tip.y) / (gap || 1) * lead };
+  if (dist(s.lamp, to) < (lead === gap ? 6 : chill ? 10 : 26) && tip.lit > 0.5) return null;
+  return { kind: 'lead', from: { x: tip.x, y: tip.y }, to, at: to };
 }
