@@ -13,7 +13,7 @@ import { hint } from '../../kit/hint.js?v=3';
 import { read, write } from '../../kit/save.js';
 import { settings } from '../../kit/settings.js';
 import { shareLink } from '../../kit/room.js';
-import { t, lang } from '../words.js?v=6';
+import { t, lang } from '../words.js?v=7';
 import * as link from './flame-link.js';
 import { createRun, step, newChain, followEmbers, PACES, DIFFICULTIES } from './flame-sim.js';
 import { createView } from './flame-top.js';

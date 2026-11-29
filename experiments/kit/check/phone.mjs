@@ -401,8 +401,12 @@ const GAMES = {
   async lantern(page) {
     const ABILITY = ['boost', 'slow', 'size', 'magnet', 'flare', 'heart', 'shield'];
     const state = () => page.evaluate(() => window.lanternState());
-    // Since note #112 a tap on an owned thing shows it on the whole screen; the button under its pack switches it.
-    const pick = async (page, id) => { await page.click(`[data-item="${id}"]`); await page.click('#look'); await page.click(`[data-switch="${id}"]`); };
+    // Since the owner's note of 2026-11-29 the first tap on an owned thing uses it or switches it and marks it chosen; a second tap
+    // shows it on the whole screen. On a thing already chosen, the button under its pack switches it.
+    const pick = async (page, id) => {
+      const again = await page.$eval(`[data-item="${id}"]`, b => b.classList.contains('chosen'));
+      await page.click(again ? `[data-switch="${id}"]` : `[data-item="${id}"]`); assert.equal((await state()).looking, '', `a switch on ${id} shows nothing`);
+    };
     const audioLog = () => page.evaluate(() => window.audioLog);
     const saved = () => page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith('lantern-')).map(k => [k, localStorage.getItem(k)])));
     // A save in the format players already have.
@@ -675,8 +679,8 @@ const GAMES = {
     await page.unroute('**/lab-api/board/lantern');
     // The Music switch (the score from the lab's Lantern Song): on at first, kept when turned off, and the same switch on the menu and the card.
     assert.equal((await state()).music, true); assert.equal(await page.textContent('#menu button.music'), 'Music: on');
-    await page.click('#moreOptions'); await page.click('#menu button.music'); assert.equal((await state()).music, false); assert.equal((await saved())['lantern-music'], '0'); assert.equal(await page.textContent('#card button.music'), 'Music: off');
-    await page.reload(); assert.equal((await state()).music, false, 'off is kept'); await page.click('#moreOptions'); await page.click('#menu button.music'); assert.equal((await saved())['lantern-music'], '1'); assert.equal((await state()).music, true);
+    await page.click('#menu button.music'); assert.equal((await state()).music, false); assert.equal((await saved())['lantern-music'], '0'); assert.equal(await page.textContent('#card button.music'), 'Music: off');
+    await page.reload(); assert.equal((await state()).music, false, 'off is kept'); await page.click('#menu button.music'); assert.equal((await saved())['lantern-music'], '1'); assert.equal((await state()).music, true);
     // The ember melody (kit/music.js, 2026-11-24): with the music on, each ember plays the next note of the night's melody, on the score's
     // sixteenth grid when the audio clock runs; the end card says how much of the melody was played.
     await page.click('#play'); await page.evaluate(() => { const s = window.lanternSim(); s.safe = 60; s.light = 1; });
@@ -697,8 +701,8 @@ const GAMES = {
     await page.goto(`${base}/lantern/?view=3d&x=1`); await until(page, () => window.lanternState().view === '3d' && window.lanternState().viewReady, '?view=3d opens 3D', 20000);
     assert.equal((await saved())['lantern-view'], undefined, '?view=3d does not change the saved view');
     await page.goto(`${base}/lantern/`); assert.equal((await state()).view, '2d', 'without ?view the saved view (2D) comes back');
-    await page.route('**/view3d.js*', r => r.abort()); page.context().viewBad = true; await page.click('#moreOptions'); await page.click('#toSettings'); await page.click('#toView'); await page.click('[data-view="3d"]'); await until(page, () => !document.querySelector('#controls .viewNote').hidden, 'a failed 3D load says so'); assert.equal((await state()).view, '2d', 'no 3D: the river stays 2D'); await page.unroute('**/view3d.js*');
-    await page.reload(); await page.click('#moreOptions'); await page.click('#toSettings'); await page.click('#toView'); await page.click('[data-view="3d"]'); await until(page, () => window.lanternState().view === '3d' && window.lanternState().viewReady, '3D starts', 20000); assert.equal((await saved())['lantern-view'], '3d');
+    await page.route('**/view3d.js*', r => r.abort()); page.context().viewBad = true; await page.click('#toSettings'); await page.click('#toView'); await page.click('[data-view="3d"]'); await until(page, () => !document.querySelector('#controls .viewNote').hidden, 'a failed 3D load says so'); assert.equal((await state()).view, '2d', 'no 3D: the river stays 2D'); await page.unroute('**/view3d.js*');
+    await page.reload(); await page.click('#toSettings'); await page.click('#toView'); await page.click('[data-view="3d"]'); await until(page, () => window.lanternState().view === '3d' && window.lanternState().viewReady, '3D starts', 20000); assert.equal((await saved())['lantern-view'], '3d');
     assert.ok(await page.isEnabled('[data-steer="tilt"]'), 'tilt is offered in 3D');
     await page.click('#controls .back'); await page.click('#settings .back');
     await page.click('#play'); await page.evaluate(() => { const s = window.lanternSim(); s.safe = 60; s.light = 1; }); const v0 = (await state()).target;
@@ -720,28 +724,31 @@ const GAMES = {
     assert.equal((await saved())['lantern-steer'], 'press');
     await page.reload(); await until(page, () => window.lanternState().view === 'first', 'the view is kept');
     assert.equal((await state()).steering, 'press', 'the steering is kept');
-    await page.click('#moreOptions'); await page.click('#toSettings'); await page.click('#toView');
+    await page.click('#toSettings'); await page.click('#toView');
     await page.click('[data-view="2d"]'); assert.equal((await state()).view, '2d');
     await page.click('[data-steer="slide"]'); assert.equal((await saved())['lantern-steer'], 'slide');
     await page.click('#controls .back'); await page.click('#settings .back');
-    // A look on the whole screen (notes #73 and #112): tapping an owned boat shows it and hides every button; a tap brings the shop back,
-    // and the button under the pack wears it.
+    // A look on the whole screen (notes #73 and #112; owner, 2026-11-29): the first tap on an owned boat wears it; a second tap shows it
+    // and hides every button; a tap brings the shop back. Showing changes no save.
     await page.click('#toShop'); await page.click('[data-item="red"]'); st = await state();
-    assert.equal(st.looking, 'boat'); assert.equal(st.peek, 'red'); assert.equal(st.worn.boat, 'oak', 'showing a boat does not wear it'); assert.equal(await page.isVisible('#shop'), false, 'the shop hides'); assert.equal(await page.isVisible('#notes-button'), false, 'the notes button hides');
+    assert.equal(st.looking, '', 'the first tap shows nothing'); assert.equal(st.worn.boat, 'red', 'the first tap wears the boat'); assert.equal(await page.isDisabled('[data-switch="red"]'), true, 'Use it is greyed on the boat in use');
+    const wornSave = await saved(); await page.click('[data-item="red"]'); st = await state();
+    assert.equal(st.looking, 'boat'); assert.equal(st.peek, 'red'); assert.equal(await page.isVisible('#shop'), false, 'the shop hides'); assert.equal(await page.isVisible('#notes-button'), false, 'the notes button hides');
     const y0 = (await state()).y; await page.waitForFunction(y => window.lanternSim().y > y + 0.05, y0);
     await page.click('#look'); st = await state(); assert.equal(st.looking, ''); assert.equal(st.screen, 'shop'); assert.equal(await page.isVisible('#shop'), true, 'the shop comes back');
-    await page.click('[data-switch="red"]'); assert.equal((await state()).worn.boat, 'red', 'Use it wears the boat'); assert.equal(await page.isDisabled('[data-switch="red"]'), true);
+    assert.deepEqual(await saved(), wornSave, 'showing the boat changes no save');
     // Crashes, victories and abilities play on the whole screen (note #112), over and over, change nothing and send nothing.
     for (const [id, field] of [['bolt', 'crash'], ['vbow', 'win']]) {
-      const before = await saved(); await page.locator(`[data-item="${id}"]`).scrollIntoViewIfNeeded(); const top = await page.evaluate(() => document.querySelector('#shop > div').scrollTop);
-      await page.click(`[data-item="${id}"]`); assert.equal(await page.isVisible('#shop'), false);
+      await page.locator(`[data-item="${id}"]`).scrollIntoViewIfNeeded(); await page.click(`[data-item="${id}"]`); assert.equal(await page.isVisible('#shop'), true, `the first tap on ${id} switches it and shows nothing`);
+      await sleep(300); const before = await saved(), sent = labSent(page).length; await page.locator(`[data-item="${id}"]`).scrollIntoViewIfNeeded(); const top = await page.evaluate(() => document.querySelector('#shop > div').scrollTop);
+      await page.click(`[data-item="${id}"]`); assert.equal(await page.isVisible('#shop'), false, `the second tap shows ${id}`);
       await until(page, x => window.lanternState()[x[1]] === x[0], `${id} plays in the shop`, 4000, [id, field]);
       await until(page, x => window.lanternState()[x[1]] !== x[0], `${id} ends`, 5000, [id, field]); await until(page, x => window.lanternState()[x[1]] === x[0], `${id} plays again`, 5000, [id, field]);
       await page.click('#look'); st = await state(); assert.equal(st.crash, null, 'no wreck is left after a look'); assert.equal(st.win, null);
-      assert.deepEqual(await saved(), before, 'showing changes no save'); assert.ok(Math.abs(await page.evaluate(() => document.querySelector('#shop > div').scrollTop) - top) < 2, 'the shop comes back where it was');
+      assert.deepEqual(await saved(), before, 'showing changes no save'); assert.equal(labSent(page).length, sent, 'showing sends nothing'); assert.ok(Math.abs(await page.evaluate(() => document.querySelector('#shop > div').scrollTop) - top) < 2, 'the shop comes back where it was');
     }
-    // Each ability is shown doing its work (note #123): staged on a short real river, by the clock. Nothing is saved or sent.
-    const saves0 = await saved(), sent0 = labSent(page).length;
+    // Each ability is shown doing its work (note #123): staged on a short real river, by the clock. Nothing is saved or sent. The first
+    // tap switches it (or says only two can be on); the second shows it.
     for (const [id, done, what] of [
       ['boost', () => window.lanternSim().boost > 0 && window.lanternSim().y > 2.1, 'boost: taken, and the boat passes the rock in its path'],
       ['slow', () => window.lanternSim().slow > 0, 'slow water taken'],
@@ -752,12 +759,14 @@ const GAMES = {
       ['heart', () => window.__hearts2 && window.lanternSim().hearts === 1 && !window.lanternSim().over, 'the heart is taken, then takes the hit'],
     ]) {
       await page.evaluate(() => { window.__hearts2 = false; });
+      await page.locator(`[data-item="${id}"]`).scrollIntoViewIfNeeded(); await page.click(`[data-item="${id}"]`); assert.equal((await state()).looking, '', `the first tap on ${id} shows nothing`);
+      await sleep(300); const saves0 = await saved(), sent0 = labSent(page).length;
       await page.locator(`[data-item="${id}"]`).scrollIntoViewIfNeeded(); await page.click(`[data-item="${id}"]`);
       assert.equal((await state()).scene, id); if (id === 'flare') assert.ok((await state()).light < 0.3, 'the flare starts on a low flame');
       if (id === 'heart') await until(page, () => (window.__hearts2 = window.__hearts2 || window.lanternSim().hearts === 2), 'the heart is taken', 6000);
       await until(page, done, what, 8000); await page.click('#look');
+      assert.deepEqual(await saved(), saves0, `showing ${id} changes no save`); assert.equal(labSent(page).length, sent0, `showing ${id} sends nothing`);
     }
-    assert.deepEqual(await saved(), saves0, 'showing an ability changes no save'); assert.equal(labSent(page).length, sent0, 'showing an ability sends nothing');
     // Lantern Spark, a mode inside Lantern (modes/spark.js). The deep link opens it; the lab page's save carries over once; it is drawn
     // flat; a second finger, Space and the button strike sparks; embers go to the bank; nothing else of Lantern's save changes; no board call.
     {
@@ -1693,9 +1702,12 @@ const GAMES = {
     // A returning player: the full menu.
     await page.evaluate(() => { localStorage.setItem('lantern-night', '2'); localStorage.setItem('lantern-tutorial', '1'); localStorage.setItem('lantern-hint', '1'); }); await page.reload(); await until(page, () => window.lanternState, 'reload');
     assert.equal(await page.evaluate(() => document.getElementById('menu').classList.contains('compact')), false, 'a returning player gets the full menu');
-    assert.ok(await page.isVisible('#toModes') && await page.isVisible('#toShop'), 'Game mode and Shop are visible'); assert.ok(await page.isHidden('#toSettings'), 'Settings is under More'); assert.ok(await page.isHidden('#toView'), 'Controls is in Settings');
+    assert.ok(await page.isVisible('#toModes') && await page.isVisible('#toShop'), 'Game mode and Shop are visible'); assert.ok(await page.isHidden('#toView'), 'Controls is in Settings');
+    // Every tool is in view at once, with no More and no Less (owner, 2026-11-29: "Don't move buttons between views").
+    for (const tool of ['#toBoard', '#toTutor', '#toSettings', '#menu button.music', '#toCredits']) assert.ok(await page.isVisible(tool), `${tool} is on the full menu`);
+    assert.ok(await page.isHidden('#moreOptions'), 'the full menu has no More or Less');
     // Settings: outline and haptics, each with a default, saved under their own keys and in the run snapshot.
-    await page.click('#moreOptions'); await page.click('#toSettings'); assert.ok(await page.isVisible('#toView'), 'steering and view from Settings');
+    await page.click('#toSettings'); assert.ok(await page.isVisible('#toView'), 'steering and view from Settings');
     assert.deepEqual(await page.evaluate(() => { const v = window.lanternSet(); return [v.outline, v.haptics]; }), ['1', '1'], 'outline and haptics are on by default');
     await page.click('[data-setting="outline"] [data-value="0"]'); await page.click('[data-setting="haptics"] [data-value="0"]');
     assert.deepEqual(await page.evaluate(() => [localStorage.getItem('lantern:set:outline'), localStorage.getItem('lantern:set:haptics'), window.lanternSet().outline, window.lanternSet().haptics]), ['0', '0', '0', '0'], 'both are kept and read back');
@@ -1920,7 +1932,7 @@ const GAMES = {
       for (const lang of ['en', 'tr']) {
         const label = `${size.width}x${size.height} ${lang}`;
         await open(lang);
-        await page.click('#moreOptions'); await page.click('#toSettings');
+        await page.click('#toSettings');
         assert.match(await page.textContent('#controlsNow'), /^2D · /, `${label}: Controls names the view and steering in use`);
         assert.deepEqual(await fit('#settings > div'), [], `${label} Settings`);
         await page.click('#toView');
@@ -1943,6 +1955,51 @@ const GAMES = {
         assert.deepEqual(await fit('#card > div', true), [], `${label} endless card with the question`);
       }
     }
+  },
+  async 'lantern shop taps'(page) {
+    // The owner's shop notes (2026-11-29). The first tap on an owned thing uses it or switches it and marks it chosen, with a cue that
+    // a second tap shows it; the second tap shows it. The tap that closes a showing reaches nothing under it. A rainbow opens from
+    // nothing: it never flashes as a whole ring first.
+    const state = () => page.evaluate(() => window.lanternState());
+    const saved = () => page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith('lantern-')).map(k => [k, localStorage.getItem(k)])));
+    const chosen = id => page.$eval(`[data-item="${id}"]`, b => b.classList.contains('chosen'));
+    await page.goto(`${base}/lantern/?lang=en`);
+    await page.evaluate(() => { localStorage.clear(); for (const [k, v] of Object.entries({ 'lantern-night': '2', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-owned': '["red","vbow","burst"]' })) localStorage.setItem(k, v); });
+    await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'menu');
+    await page.click('#toShop');
+    assert.match(await page.textContent('#packs'), /Tap one to use it\. Tap it again to see it\./, 'the hint under a pack says what each tap does');
+    // The first tap wears the boat and marks it chosen; nothing is shown yet. The chosen tile carries a badge, and the line under the pack says to tap again.
+    await page.click('[data-item="red"]'); let st = await state();
+    assert.equal(st.looking, '', 'the first tap shows nothing'); assert.equal(st.worn.boat, 'red', 'the first tap wears the boat'); assert.equal(JSON.parse((await saved())['lantern-worn']).boat, 'red'); assert.ok(await chosen('red'), 'the boat is chosen');
+    const cue = await page.evaluate(() => { const b = document.querySelector('[data-item="red"]'), a = getComputedStyle(b, '::after'), line = b.closest('.pack').querySelector('.again'), r = line?.getBoundingClientRect(); return { badge: a.content, size: parseFloat(a.width), line: line?.textContent, font: line && parseFloat(getComputedStyle(line).fontSize), shown: Boolean(r && r.height && r.bottom <= innerHeight + 400) }; });
+    assert.match(cue.badge, /▶/, 'the chosen tile carries a ▶ badge'); assert.ok(cue.size >= 18, `the badge is ${cue.size} px`);
+    assert.ok(cue.shown && cue.line === 'Tap it again to see it', `the line under the pack says to tap again: ${cue.line}`); assert.ok(cue.font >= 14, `the cue is ${cue.font} px`);
+    // A crash: the first tap switches it on; the button under the pack switches it off without showing it.
+    await page.click('[data-item="burst"]'); assert.equal((await state()).looking, ''); assert.deepEqual(JSON.parse((await saved())['lantern-crash']), ['burst'], 'the first tap switches a crash on');
+    await page.click('[data-switch="burst"]'); assert.deepEqual(JSON.parse((await saved())['lantern-crash']), [], 'the button under the pack switches it off'); assert.equal((await state()).looking, '', 'the switch shows nothing');
+    // The second tap on the chosen boat shows it.
+    await page.locator('[data-item="oak"]').scrollIntoViewIfNeeded(); const box = await page.locator('[data-item="oak"]').boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const before = await saved();
+    await page.click('[data-item="red"]'); st = await state(); assert.equal(st.looking, 'boat', 'the second tap shows it'); assert.equal(st.peek, 'red');
+    // The tap that closes it, right over the oak boat's tile, reaches nothing: by finger, by mouse, and as a click that follows the
+    // pointerdown at once (as iOS sends a tap's click to whatever is under the finger by then).
+    for (const how of ['finger', 'mouse', 'click after pointerdown']) {
+      if (!(await state()).looking) await page.click('[data-item="red"]');
+      assert.equal((await state()).looking, 'boat', `${how}: showing`);
+      if (how === 'finger') await page.touchscreen.tap(x, y); else if (how === 'mouse') await page.mouse.click(x, y);
+      else await page.evaluate(([x, y]) => { document.getElementById('look').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerType: 'touch', isPrimary: true })); document.elementFromPoint(x, y).click(); }, [x, y]);
+      await until(page, () => !window.lanternState().looking, `${how}: the showing closes`, 4000); await sleep(500); st = await state(); // then time for a stray click to land
+      assert.equal(st.looking, '', `${how}: no other showing opens`); assert.equal(st.screen, 'shop', `${how}: the shop is back`); assert.equal(st.worn.boat, 'red', `${how}: the boat under the tap is not worn`);
+      assert.ok(await chosen('red') && !(await chosen('oak')), `${how}: nothing new is chosen`); assert.deepEqual(await saved(), before, `${how}: no save changes`);
+    }
+    // The rainbow: every arc of the bow runs forwards from the left bank, over two showings, so no frame draws a whole ring.
+    await page.evaluate(() => { window.__backwards = []; window.__bows = 0; const arc = CanvasRenderingContext2D.prototype.arc; CanvasRenderingContext2D.prototype.arc = function (x, y, r, a, b, ccw) { if (this.canvas.id === 'c' && a === Math.PI && !ccw) { window.__bows++; if (b < a) window.__backwards.push(b - a); } return arc.apply(this, arguments); }; });
+    await page.locator('[data-item="vbow"]').scrollIntoViewIfNeeded(); await page.click('[data-item="vbow"]'); assert.equal((await state()).looking, '', 'the first tap switches the rainbow');
+    await page.click('[data-item="vbow"]'); assert.equal((await state()).looking, 'win', 'the second tap shows it');
+    await until(page, () => window.lanternState().win === 'vbow', 'the rainbow plays', 4000);
+    await until(page, () => window.lanternState().win !== 'vbow', 'the rainbow ends', 5000); await until(page, () => window.lanternState().win === 'vbow', 'the rainbow plays again', 5000);
+    await sleep(300); assert.deepEqual(await page.evaluate(() => window.__backwards), [], 'no frame draws the rainbow backwards as a whole ring'); assert.ok(await page.evaluate(() => window.__bows > 30), 'the bow was drawn');
+    await page.click('#look'); assert.equal((await state()).looking, '');
   },
   async 'lantern compact menu and results'(page) {
     await page.goto(`${base}/lantern/`);
@@ -1969,8 +2026,9 @@ const GAMES = {
           await page.goto(`${base}/lantern/?lang=${lang}${kind === 'dare' ? `&dare=${dare}` : ''}`);
           await until(page, () => window.lanternState, 'Lantern menu loads');
           if (kind !== 'first') await until(page, () => document.getElementById('notes-button'), 'feedback button');
-          await page.click('#moreOptions');
-          assert.equal(await page.getAttribute('#moreOptions', 'aria-expanded'), 'true', label);
+          // The compact first screen and a dare link reach the full menu through More, one way; a returning player sees it at once.
+          if (kind === 'returning') assert.ok(await page.isHidden('#moreOptions'), `${label}: no More on the full menu`);
+          else { await page.click('#moreOptions'); assert.ok(await page.isHidden('#moreOptions'), `${label}: More leads one way, with no Less`); }
           for (const control of ['#toTutor', '#toSettings', '#menu button.music', '#toCredits', '#toModes', '#toShop', '#recordMenu input', '#recordMenu a']) {
             assert.ok(await page.isVisible(control), `${label}: ${control}`);
           }
@@ -2002,6 +2060,16 @@ const GAMES = {
             return problems;
           });
           assert.deepEqual(problems, [], label);
+          if (kind !== 'returning') continue;
+          // One layout every time (owner, 2026-11-29): no button moves when the night changes, the music switches, Settings opens and
+          // closes, or the page loads again.
+          const rects = () => page.evaluate(() => [...document.querySelectorAll('#menu button, #recordMenu .lab-toggle')].filter(el => el.getClientRects().length).map(el => { const r = el.getBoundingClientRect(); return `${el.id || el.className} ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`; }));
+          const first = await rects();
+          await page.click('#less'); assert.deepEqual(await rects(), first, `${label}: an earlier night moves no button`); await page.click('#more');
+          await page.click('#menu button.music'); assert.deepEqual(await rects(), first, `${label}: the music switch moves no button`); await page.click('#menu button.music');
+          await page.click('#toSettings'); await page.click('#settings .back'); assert.deepEqual(await rects(), first, `${label}: Settings and back moves no button`);
+          await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu again'); await until(page, () => document.getElementById('notes-button'), 'feedback button');
+          assert.deepEqual(await rects(), first, `${label}: the same layout after a reload`);
         }
       }
     }
@@ -2139,7 +2207,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern compact menu and results', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern compact menu and results', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';
