@@ -1162,6 +1162,35 @@ function outrunMarks(ctx, game, clock) {
   ctx.restore();
 }
 
+// Dust kicked up behind anything running hard: the dog at speed, a sheep in a panic, a wolf on its run. No state: the
+// puffs hang at fixed offsets behind the runner and breathe with the clock.
+function dust(ctx, actors, clock) {
+  ctx.save();
+  for (const { animal, index = 99 } of actors) {
+    const vx = animal.vx ?? Math.cos(animal.angle ?? 0) * (animal.active ? 70 : 0);
+    const vy = animal.vy ?? Math.sin(animal.angle ?? 0) * (animal.active ? 70 : 0);
+    const speed = Math.hypot(vx, vy);
+    if (speed < 55 || animal.status === 'home' || animal.status === 'lost') continue;
+    const ux = vx / speed, uy = vy / speed, strength = Math.min(1, (speed - 55) / 60);
+    for (let i = 0; i < 3; i++) {
+      const t = (clock * 3.1 + i / 3 + index * .13) % 1;
+      ctx.globalAlpha = .34 * strength * (1 - t);
+      ellipse(ctx, '#d9c79f', animal.x - ux * (6 + 16 * t) + Math.sin(i * 2.1 + index) * 2, animal.y + 1 - uy * (4 + 10 * t) - 3 * t, 2 + 4 * t, 1.2 + 2.2 * t);
+    }
+  }
+  ctx.restore();
+}
+
+// The fold gate swung shut across the opening: the player shut it on the sheep that are home, or every sheep is in.
+function shutGate(ctx, gate) {
+  const { x, y, width: opening } = gate;
+  const left = x - opening / 2 + 1, right = x + opening / 2 - 1;
+  line(ctx, '#3f2f26', 3.4, `M${left} ${y - 3}H${right}M${left} ${y + 4}H${right}`);
+  line(ctx, '#b98a55', 2.2, `M${left} ${y - 3}H${right}M${left} ${y + 4}H${right}`);
+  line(ctx, '#8d6740', 1.8, `M${left + 3} ${y + 4}L${right - 3} ${y - 3}`);
+  for (const post of [left, x, right]) line(ctx, '#5b4532', 2.4, `M${post} ${y - 7}V${y + 8}`);
+}
+
 const cast = new WeakMap();
 const raddle = ['#a5655b', '#708c82', '#937887', '#ab895a'];
 function visibleAnimals(game) {
@@ -1173,16 +1202,18 @@ function visibleAnimals(game) {
       return { animal, index, paint: sheep, color: mother >= 0 ? raddle[mother % raddle.length] : null };
     });
     actors.push({ animal: game.dog, paint: collie });
-    herd = { actors, wolf: null };
+    herd = { actors, wolves: [] };
     cast.set(game, herd);
   }
-  if (game.wolf !== (herd.wolf?.animal ?? null)) {
-    if (herd.wolf) herd.actors.splice(herd.actors.indexOf(herd.wolf), 1);
-    herd.wolf = game.wolf ? { animal: game.wolf, paint: wolf } : null;
-    if (herd.wolf) herd.actors.push(herd.wolf);
+  // Every wolf out (two on the pack evenings); a sheep a wolf carried off the field is not drawn once it is gone.
+  const out = game.wolves ?? (game.wolf ? [game.wolf] : []);
+  if (out.length !== herd.wolves.length || out.some((w, i) => herd.wolves[i].animal !== w)) {
+    herd.actors = herd.actors.filter(a => a.paint !== wolf);
+    herd.wolves = out.map(animal => ({ animal, paint: wolf }));
+    herd.actors.push(...herd.wolves);
   }
   herd.actors.sort((a, b) => a.animal.y - b.animal.y);
-  return herd.actors;
+  return herd.actors.filter(a => !a.animal.gone);
 }
 
 export function draw(ctx, game, { clock = 0, look = 'pine', guide = false, pressed = false, picture = null, hand = true } = {}) {
@@ -1216,7 +1247,10 @@ export function draw(ctx, game, { clock = 0, look = 'pine', guide = false, press
     ctx.stroke();
     ellipse(ctx, '#f3dfb4c9', pressed.x, pressed.y, 1, 1);
   }
-  for (const { animal, index, paint, color } of visibleAnimals(game)) {
+  if (game.closed || (game.status === 'won' && game.home < game.sheep.length)) shutGate(ctx, game.gate);
+  const actors = visibleAnimals(game);
+  dust(ctx, actors, clock);
+  for (const { animal, index, paint, color } of actors) {
     paint(ctx, animal, clock, index, color);
     if (paint === sheep) arrival(ctx, animal, game.time, index);
   }

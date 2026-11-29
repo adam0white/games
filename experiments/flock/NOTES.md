@@ -211,3 +211,95 @@ Not verified: any of it by ear. Nobody has listened. What a person should listen
 - Is the heartbeat while the wolf runs, or while the flock is unsettled, helpful or nagging? It starts when calm falls under 74%.
 - The turn to major when four fifths are in, and the high held note as the light runs out.
 - Whether the whistle (0.025, the quietest sound) and the end-of-evening chimes still stand out over the bed at 0.22.
+
+## 2026-11-29 — Hub refresh: a wolf that takes, a fold you can shut, news every evening
+
+Goal (owner, 2026-11-29): polish the page "nicely with gameplay, progression speed, content" before it moves into the small games. Sibling pages were called "too elementary" and "too basic". The bar used here: understood in ten seconds, a real decision with a cost inside the first minute, hard soon and still changing, and every action answered with sound and motion.
+
+### First minute, as a new player (before this change)
+
+Played in Chromium at 390x844 with pointer input, from a fresh save. Evening 1 cleared in 6.3 s with three stars; the first sheep was home at 5.9 s. There was no decision in it: drag up behind the flock and wait. A contact sheet of evenings 2, 3, 4, 5, 9, 12, 16 and 20 showed the same picture each time: one blob of sheep at the bottom, a fold at the top. Evenings 12, 16 and 20 looked nearly identical. In the code, any lost sheep ended the evening, so the "none lost" star was free on every clear, and the wolf only scattered sheep. The old notes record a picture-following bot that won 20 of 20. Where evenings felt alike: everything after evening 9 (more sheep, same shape).
+
+### Pass lines (written before the slices)
+
+- Idle player (one touch, then nothing): wins 0 of 96 (evenings 1–20 and endless waves 1, 2, 5, 10; 4 seeds each).
+- Careful player: wins every evening on at least 85% of 60 fresh seeds (bots.mjs), and the campaign as dealt.
+- First sheep home: under 20 s on evenings 1–5 for the careful player.
+- The wolf: switched off (`measure.mjs wolf --off`), nothing is ever taken; switched on, never chasing it costs sheep on evenings 4 and later.
+- Shutting the fold early and bringing every sheep must each win a different star more often than the other.
+- Fetching the stray band first and driving the main band first must differ in time or sheep lost.
+- Every difficulty scalar reads `CURVE` (kit/curve.js) with floors in world units; `CURVE.problems()` is empty at every pace.
+- Screens: 320x568, 390x844, 768x1024 (via phone.mjs), 1280x720 — nothing clipped, the pause card and the options sheet fit in Turkish at 320x568.
+
+### What changed for the player
+
+- **The wolf takes.** It shows its eyes at a bank for 2.3 s, then runs at the sheep with the fewest flock-mates near it. A sheep with fewer than `alone` mates within 24 units, reached within `grab` units, is carried off the field. The dog within 43 units sends the wolf away. Packed sheep scatter but are not taken. From evening 11 wolves also come from the stream side; from evening 12 two hunt at once (not on 13 and 17, which bring lambs and rams instead).
+- **A loss no longer ends the evening.** The fold needs a share of the flock (`keep`, 72% on evening 1 rising toward 97%); the evening is lost only when too few are left to reach it, or at dark with too few in.
+- **Shut the fold.** Once enough are in, a button at the top of the field ("Shut the fold · 15/16") ends the evening at once. Shutting early is faster (the par star, more light left), bringing every sheep is the "every sheep home" star. That star used to be "none lost" and was free.
+- **News every evening.** The start card and a short banner on the field name what is new tonight (20 lines, plus one for endless). New content on evenings 11–20: a stream-side wolf, the pack, a lamb-heavy flock, a split field, three bands in little light, three rams, two bands at opposite corners, everything at once.
+- **Evening 2** brings the wolf, but only after the cross gate is open, so the lie-down lesson and the wolf do not land in the same seconds. Evening 2 also has a separated band of three, so the first choice (fetch them or drive the main band) comes inside the first minute.
+- **Juice** (kit/fx.js, names in `flockState().fx`): a bleat when a sheep takes fright (pitch by lamb, ewe or ram, at most every 0.7 s), the bellwether's bell while she walks, a low howl when eyes show, a yelp when a sheep is taken, a chime when the fold can be shut, a thunk and chord when it shuts (the field plate jolts and the tally bumps), the tally bumps for each sheep home, stars ring in one at a time. Dust puffs behind the running dog, a panicked sheep and a running wolf. The fold gate is drawn shut across the opening when the player shut it.
+- **Options** (kit/settings.js, keys `flock:set:*`, `snapshot()` in every run's start): Look pine (default) or heather (the old `?look=heather` link still works and now sets the option); Pace calm, standard (default) or brisk (the gradient's pace: 0.5, 1, 1.6); Lie-down press quick 0.3 s, standard 0.43 s (default) or long 0.6 s; Dog goes to the finger (default) or 34 world units above it, so a thumb on a 320-wide phone does not cover the dog. The pace applies from the next evening.
+- **Small games home**: opened with `?from=small`, the start and end cards carry "‹ Small games" / "‹ Küçük oyunlar" (kit/home.js); without it there is no link. A finished run is reported there.
+- Save keys and formats are unchanged. The stars bit that meant "none lost" now means "every sheep home"; old saves keep the stars they earned.
+
+### Difficulty (kit/curve.js)
+
+`CURVE = gradient({ half: 3 }, …)` in sim.js, progress = evening − 1 (endless wave w = 19 + w), times the pace. Every value at standard pace (`node measure.mjs curve`):
+
+| | start | evening 2 | evening 5 | evening 10 | evening 20 | limit | hard floor/ceiling |
+|---|---|---|---|---|---|---|---|
+| wolf run speed (u/s) | 58 | 63.0 | 69.4 | 73.0 | 75.3 | 78 | 52–90 (a panicked ewe tops out at 67, the dog runs 188) |
+| gap between wolves (s) | 22 | 18.5 | 14.0 | 11.5 | 9.9 | 8 | 7–30 |
+| share the fold needs | 72% | 78% (13/16) | 86% (25/28) | 91% (55/60) | 94% (75/80) | 97% | 60–100% |
+| grab reach (u) | 10 | 11.0 | 12.3 | 13.0 | 13.5 | 14 | 6–16 |
+| "alone" below (mates within 24 u) | 3 | 3.5 | 4.1 | 4.5 | 4.7 | 5 | 2–6 |
+
+`CURVE.problems()` is empty at calm, standard and brisk.
+
+### Measurements (`node measure.mjs <question> 8`, seeds 5000 + 37i, careful player unless named)
+
+- **Idle**: won 0/96. Exit code 1 if any idle win.
+- **All evenings**: every evening won 100%. First sheep home: 8.6 s (evening 1), 17.0, 13.0, 13.7, 16.7 s (evenings 2–5), 21.9 s on 6, 20–34 s on 7–20 (bigger flocks, longer fields). All home: 100% on most evenings, 25% on 14, 38% on 20, 50% on 12.
+- **Wolf** (chase always / near / never): evening 4 all home 100 / 100 / 75%; evening 9 100 / 100 / 13% (1.38 taken when never chasing); evening 16 100 / 75 / 0% (1.75 taken); evening 20 50 / 38 / 25%. Evening 2: the careful player is done (19.9 s) before its wolf comes; a slower player meets it (main-band-first never-chase: 0.5 taken).
+- **Wolf --off** (taking disabled): taken 0.00 on every row — the measurement can fail.
+- **Stray** (fetch the band first / main band first / main band and never chase): evening 2 19.9 s vs 37.4 s, all home 100 / 100 / 50%; evening 17 42.5 s vs 79.2 s, all home 100 / 88 / 13%; evening 14 the main band first keeps more home (63% vs 25%) at 11 s more.
+- **Shut** (bring every sheep / shut at enough / main band and shut): evening 7 under par 50 / 75 / 0%, all home 75 / 0 / 0%; evening 20 under par 38 / 75 / 38%, all home 38 / 0 / 0%. Shutting buys the par star with the all-home star.
+- **Weak spot, honest**: the careful player still wins 100% of evenings without ever chasing a wolf. The wolf costs stars and points, not evenings, for a skilled player; for the clumsy and naive bots (bots.mjs tables) it does cost evenings late on.
+
+### Checks
+
+- `node bots.mjs` exits 0; `node bots.mjs --mutate` exits 1 (evenings won by the careful bot on at least 85% of 60 fresh seeds each; the music claims 0 failures over 192 evenings).
+- The music claims: a second loss inside a thinned stretch adds no second blow (`song?.hit()` only when the music is not already bare), on the page and in the bench. Before 2026-11-29 a loss ended the evening, so two never came close together.
+- `check.mjs` (WebKit iPhone 13, Chromium Pixel 7) and `kit/check/phone.mjs flock`: pass on both (WebKit iPhone 13, Chromium Pixel 7); phone.mjs all ok, exit 0.
+- check.mjs changes: every run's start names its options; the old `?look=heather` link becomes the look setting; the lie-down lesson stands the dog up first if a drive laid it down near the gate. pages.mjs seeds `flock:set:look` and `flock:set:pace` and expects a returning player to get them back.
+- Driven by hand-written Playwright with pointer input (careful policy via the real canvas, not the sim): 390x844 English evening 2 (won 16/16, wolf eyes, fold-ready chime), 320x568 Turkish evening 2 (won 16/16 in 24.1 s), 1280x720 evenings 4 and 9 (won all home). Pause and options in Turkish at 320x568, English at 390x844, Turkish at 1280x720: nothing overflows; an option persists over a reload; the "‹ Small games" link shows with `?from=small` and not without; no page errors (a 404 for `/notes/button.js` is the local static server, not the game).
+
+### Second-family review (Codex, read-only, lens: do evenings differ, herding on a small phone, concrete bugs)
+
+Fixed:
+- Shutting the fold showed the win card but did not unlock, award or record it (the click set `won` before the frame's end handling). The end handling is now `settle()`, called by the frame and by the button. Checked in Chromium at 390x844: evening 7 shut at 37/40 saved stars 6 (calm, par).
+- Two wolves in one step could take and count the same sheep. A taken sheep now leaves the step's field list.
+- The pictures and music followed `wolves[0]` even when the second wolf was the one running. `game.wolf` is now the running wolf, if any.
+- "Above the finger" capped the dog at y 486, so the rear of the field (sheep reach 500) was unreachable. The lift now eases to none over the bottom 60 units.
+- The loss sound picked the highest-numbered lost sheep, and a rescue in the same step hid the loss. Now each newly lost sheep is matched, and both cues play.
+
+Left, with reasons:
+- Evening 1: the pace setting changes nothing (progress 0) and shutting the fold saves a fraction of a second. Evening 1 is the drive lesson; the first real cost is evening 2 (shutting at 13/16 earns par, waiting earns all home).
+- With "above the finger", the evening-1 guide hand still shows the dog's destination, not where to put the thumb.
+- The first-ten-seconds critique (the demo hides on any touch, the reason to stop at "need" needs the words) is not changed; no person has played it.
+- The careful policy wins every sampled evening while ignoring wolves; the wolf costs stars for a skilled player (see Measurements).
+
+### Tried and dropped
+
+- First wolf tuning, 40–64 u/s with `alone` 2 and grab 10: it never caught a lone ewe, because a panicked ewe runs 67 u/s. Raised to 58–78 with grab 10–14 and `alone` 3–5.
+- Evening 14 as two far bands (`[0.5, 110, 290]`, `[0.5, 255, 450]`): the median drive rose 45 s over evening 13, past the 16 s rise bots.mjs allows. Softened to `[0.5, 120, 300]`, `[0.5, 245, 425]`.
+- The wolf on evening 2 at 5 s: it arrived during the lie-down lesson and took a sheep while the hint asked the player to hold still. Now it waits for the open gate.
+- The shut button over the fold opening (21.5% down the field): it hid the last sheep at the gate. Moved to the sky strip at the top.
+- "need N" inline after the tally: it wrapped differently as the count grew. Now on its own line.
+
+Found and fixed on the way: at 1280x720 the "until dark" clock ran 20 px past the field's right edge, on main before this change too (measured against a copy of origin/main). On landscape screens taller than 580 px the column now takes its content's width.
+
+### Not played by a person
+
+Nobody has played any of this. Unverified by a person: whether the wolf reads as a threat or as noise; whether "Shut the fold" is understood without reading; whether the bleats and bell are pleasant or nagging; the options' words in Turkish; whether "above the finger" helps on a real small phone.
