@@ -411,24 +411,47 @@ function makePuzzles(r, ch, faces, answer, dimsOf, at) {
   return out;
 }
 // A case's "never" photos: a plain two-photo puzzle may swap one photo for a crossed-out one ("never had a cat"). The
-// swap is made only when every face of the cast points at the same lie as before (liarFor unchanged face by face), so
-// every proof about the puzzles holds as it did. The swap draws from its own stream; share is the chance per puzzle.
-const liarMap = (faces, frags) => faces.map(f => liarFor(f, frags)).join();
+// lie must stay a lie for you and the true photo true (a true one then opens a memory of its own kind), and the swap is kept only when the whole chapter still settles
+// as before: from nothing known, memory after memory can be decided with no paid help, and one face is left. (bots.mjs
+// checks every case deal again with a solver of its own.) The swap draws from its own stream; share is the chance per
+// puzzle.
+function settles(faces, answer, puzzles) {
+  const known = [null, null, null, null], exposed = [];
+  const left = Object.values(puzzles).map(z => ({ ...z, tried: z.frags.map(() => false) }));
+  for (let moved = true; moved && left.length;) {
+    moved = false;
+    for (const z of [...left]) {
+      const l = solvePuzzle(faces, known, z, exposed);
+      if (l < 0) continue;
+      if (l !== z.liar) return false;
+      z.dims.forEach(d => { known[d] = faces[answer][d]; });
+      const seal = z.frags[l].seal;
+      if (seal !== undefined && !exposed.includes(seal)) exposed.push(seal);
+      left.splice(left.indexOf(z), 1); moved = true;
+    }
+  }
+  return !left.length && consistent(faces, known).length === 1;
+}
 function neverPhotos(r, faces, answer, puzzles, share) {
   const self = faces[answer];
   for (const lock of Object.keys(puzzles).sort()) {
     const z = puzzles[lock];
     if (z.form !== 'lie' || r() >= share) continue;
-    const before = liarMap(faces, z.frags), options = [];
+    const options = [];
     for (let i = 0; i < z.frags.length; i++) for (let d = 0; d < 4; d++) for (let v = 0; v < 4; v++) {
       if (!faces.some(f => f[d] === v)) continue; // a thing nobody in the cast had says nothing
       const frag = { dims: [d], vals: [v], never: true };
-      const frags = z.frags.map((f, j) => j === i ? frag : f);
-      // the lie stays a lie for you and the true photo stays true
-      if ((i === z.liar) === fits(self, frag)) continue;
-      if (liarMap(faces, frags) === before) options.push(frags);
+      if ((i === z.liar) === fits(self, frag)) continue; // the lie stays a lie for you, the true photo true
+      // A true "never" photo opens a memory of that kind: it shows what you did have there.
+      options.push({ frags: z.frags.map((f, j) => j === i ? frag : f), dims: i === z.liar ? z.dims : [d] });
     }
-    if (options.length) z.frags = options[pick(r, options.length)];
+    shuffle(r, options);
+    const keep = { frags: z.frags, dims: z.dims };
+    for (const o of options) {
+      Object.assign(z, o);
+      if (settles(faces, answer, puzzles)) break;
+      Object.assign(z, keep);
+    }
   }
   return puzzles;
 }

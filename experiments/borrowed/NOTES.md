@@ -1,5 +1,65 @@
 # Borrowed Time
 
+## 2026-11-28 · Graduation to small games: the case book
+
+### Why
+
+The owner's bar for a graduating game: understood in ten seconds with no reading, a real decision with a cost inside the first minute, comfortably hard soon and changing, every action answered with sound and motion. Private play records showed the gap: one phone player tapped the top of the screen, paused and quit within five seconds; two players quit right after the free memory; a winner sat 14 to 19 s at each puzzle. The old life was one long three-chapter run with no steps between "first time" and "mastered".
+
+### Pass lines (written before the slices)
+
+- A first accusation inside 60 s for a careful first-timer on case 1 (measured in the browser: about 40 s).
+- Guessing never solves a case: the "guess at once" bot solves 0% of every case; a lucky right name does not count.
+- Every case has exactly one answer, checked by an independent solver in `bots.mjs`, and the check fails when a liar is swapped or a true photo is flipped to "never".
+- Difficulty rises: the careful bot's minimum years left falls from case 4 to case 12 and the slow first-timer's solve rate falls from 100% to near 20%, while the careful bot still solves 100%.
+- Layout: menu, intro, face row, puzzle, line-up and end card fit with no scroll and no overlap at 320x568, 390x844, 768x1024 and 1280x720.
+
+### What changed for the player
+
+- **Case book.** Play deals the next case of twelve (`CASES` in `cases.js`). Case 1 is the child alone, case 2 child and grown-up, case 3 the whole life. New lie kinds join: plain lies at 1, torn photos at 2, signed photos at 3, "never" photos (a crossed-out thing: "never had a cat") from case 4. The menu shows a row of six cases with stars; the Play button names the case. Daily and `?seed=` still deal the classic life.
+- **Stars.** A case is solved only when every self was named right AND proven: the memories found left only that face. Two stars at 30% of the candle left, three at 50% (`PAR`). A lucky right name says "guessed" and leaves the case unsolved.
+- **One gradient** (`CURVE` in `cases.js`, kit `curve.js`, read at case − 1): candle slack 1.5 → 0.78 of the classic 45 years a chapter, burn 1 → 1.5, first memory less telling (subtle 0 → 1), share of plain lies that become "never" photos 0.35 → 1 from case 4. All with hard floors.
+- **Face row.** Six small faces under the HUD. Each found memory crosses out the faces it rules out, with a slash and a sound; one face left glows gold, says "One face left" and lights Who?. Tapping the row opens the line-up. This is the deduction made visible.
+- **Opening.** A 3.4 s intro on a first run (1.9 s after): "Who were you?" over the six faces, which fly to the row. The candle is frozen during it; any tap ends it and still acts. A hand points at Who? once one face is left (hints on, first four runs).
+- **Wrong name cost** is said on the line-up before the tap: "Ends this chapter −30". When more than one face still fits, the line-up says so above the buttons.
+- **Never photos** have their own practice and a red ring and bar on the photo, with a subtitle in the puzzle.
+- **End card.** Stars, solved or unsolved, case and par line; the button says Next case, Try again or Again. Album pages and the share card show only the chapters the case had.
+- **Options** (`kit/settings.js`, in the menu and pause card): look rain/clear (default rain), pace normal/relaxed (default normal; relaxed halves the burn in cases, Daily ignores it), hints on/off (default on). `snapshot()` goes into `rec.start`.
+- **Small hub.** `kit/home.js`: with `?from=small` the menu and end cards show "‹ Small games"; a solved case reports `won`.
+
+### Bot results (`bots.mjs`, section 10; 40 deals a case)
+
+| Case | Candle | Careful solves | Careful min years left | Slow first-timer solves | Buyer stars |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 68 | 100%, 3.00 stars | 54 | 100% | 3.00 |
+| 2 | 112 | 100% | 71 | 100%, 1.98 stars | 2.88 |
+| 3 | 151 | 100% | 76 | 100%, 1.07 stars | 2.05 |
+| 4 | 141 | 100%, 2.65 stars | 45 | 83% | 1.68 |
+| 8 | 124 | 100%, 2.13 stars | 27 | 30% | 1.10 |
+| 12 | 118 | 100%, 2.13 stars | 12 | 20% (65% at relaxed pace) | 1.07 |
+
+- Guess at once: 0% solved in every case. Gambler (names a face while two still fit): 0 to 10% solved, although its right-name rate is 20 to 45%.
+- Idle: the candle runs out in every case.
+- The buyer (buys every memory) earns fewer stars than the careful player from case 3: buying is a real choice.
+- The classic deal is frozen by hash (`9306ec98fdbffaa8`), so Daily and `?seed=` are unchanged and old saves load.
+- `CURVE.problems(...)` is empty; `planOf(200)` sits on the floors.
+
+### Tried and dropped
+
+- **Never photos only where the liar map allowed them.** About 4.5% of puzzles had one. Replaced by a closure check (`settles()` in `sim.js`): a swap is kept only when the found memories still leave one face.
+- **A never photo keeping the true photo's two kinds.** The independent solver found 631 of 4,680 deals with two answers. The memory now reveals the never kind only.
+- **Careful bot naming a face when no plan was finite** on never deals. It now pays the wrong-name price in its planner instead.
+- **A first gradient with slack 0.72 and burn 1.7.** The slow first-timer solved 3 to 15% from case 7. Eased to 0.78 and 1.5.
+- **A smaller cast in early cases.** Dropped; six faces keep the face row the same in every case.
+- **The Who? hand drawn with the tutorial.** The ability bar covered it; it is drawn after the bar.
+- **Twelve cases in two rows on the menu.** Overflowed 320x568. One row of six (the page with the next case), and the hero picture hides under 600 px height.
+
+### Not verified
+
+- No person has played the case book, never photos, the face row or the intro.
+- A real phone and real audio.
+
+
 ## 2026-11-24 · Second cold play
 
 A first-time player who cannot read English, played by touch before reading any source: WebKit with the iPhone 13 profile and Chromium at 360 × 640, locale tr-TR, an empty save, a screenshot after every tap. Evidence filenames are relative to `scratchpad/shots/cold2-borrowed/` in this pass's task directory (`w` WebKit, `c` Chromium). Played: three free lives and one Daily in WebKit (one won with 51 years left and 810 points, one with a reload mid-chapter and two deliberate wrong names, one lost by letting the candle run out), one life in Chromium (lost the same way), and every menu, pause, the language button, the album, the share card and the role gallery.

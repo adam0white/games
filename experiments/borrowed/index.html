@@ -75,6 +75,8 @@
   .opts .setting button.on { background: #ffb347; color: #3a1a10; border-color: #ffb347; }
   .opts small { opacity: .75; }
   #menuOpts[hidden] { display: none; }
+  #menu.optsOpen #gallery, #menu.optsOpen #galleryPick, #menu.optsOpen #bestLine { display: none; }
+  @media (max-height: 600px) { #menu #hero { display: none; } }
   @media (max-height: 720px) { #menu:has(#continueRun:not([hidden])) #hero { height: 52px; } }
   .lab-notice { max-width: 26em; margin-left: auto !important; margin-right: auto !important; }
   @media (max-height: 660px) { #hero { height: 72px; } #gallery { height: 80px; } h1 { font-size: 2.1em; } button { min-height: 44px; } #doneArt { height: 181px; } #done h2 { font-size: 1.7em; } #done p { margin: .25em 0; } }
@@ -519,7 +521,11 @@ const PRACTICE = {
   lie: { form: 'lie', frags: [{ dims: [2], vals: [1] }, { dims: [2], vals: [0] }], pick: 0, clue: [2, 0] },
   torn: { form: 'torn', frags: [{ dims: [3], vals: [2], edge: 0 }, { dims: [3], vals: [0], edge: 2 }], edge: 2, pick: 1 },
   signed: { form: 'signed', frags: [{ dims: [1], vals: [2], seal: 2 }, { dims: [1], vals: [1], seal: 0 }], pick: 0, seal: 2 },
+  // a crossed-out photo says "never had this": you had the cat, so "never a cat" lies and "never a bird" is true
+  never: { form: 'lie', frags: [{ dims: [2], vals: [1], never: true }, { dims: [2], vals: [0], never: true }], pick: 1, clue: [2, 0] },
 };
+const practiceKey = () => pz.practice.key ?? pz.spot.puzzle.form;
+const hasNever = z => z.frags.some(f => f.never);
 const practiceFaces = [[0, 2, 0, 1], [3, 3, 2, 3], [1, 0, 3, 2]];
 let puzzleCards = [], puzzleButtons = {}, puzzleFaces = null, puzzleTop = 0, reference = null;
 const FX_TEAR = 1.05;
@@ -533,14 +539,14 @@ function selectPhoto(i) {
   if (!pz || !puzzleCards[i] || !settled()) return;
   if (pz.practice) {
     if (pz.practice.result) return;
-    if (PRACTICE[pz.spot.puzzle.form].pick !== i) {
+    if (PRACTICE[practiceKey()].pick !== i) {
       pz.practice.wrong = i;
       tone(220, 0.14, 0.06, 'triangle', -70);
       return;
     }
     pz.practice.result = true;
     pz.practice.t = 0;
-    save.practice |= PRACTICED[pz.spot.puzzle.form];
+    save.practice |= PRACTICED[practiceKey()];
     store();
     tone(784, 0.22, 0.07, 'triangle', 130);
     return;
@@ -558,7 +564,8 @@ function openPuzzle() {
   const spot = s.open;
   if (!spot) return;
   const form = spot.puzzle.form;
-  const practice = (save.practice & PRACTICED[form]) ? null : { t: 0, wrong: -1, result: false };
+  const key = form === 'lie' && hasNever(spot.puzzle) ? 'never' : form;
+  const practice = (save.practice & PRACTICED[key]) ? null : { key, t: 0, wrong: -1, result: false };
   pz = { spot, practice, wrong: [], repeat: null, fx: null, then: null, age: 0 };
   layoutPuzzle();
   screen = 'puzzle'; finger = null; selected = -1;
@@ -668,6 +675,15 @@ function photo(fr, x, y, w, h, time, frame = '#efe4c8', ctx = g) {
     thing(d, v, cx, cy, R, time, ctx);
   });
   ctx.fillStyle = 'rgba(255,190,110,.10)'; ctx.fillRect(ix, iy, iw, ih); // an old photograph's warmth
+  if (fr.never) { // "never had this": a red ring and bar over the thing
+    const cx = ix + iw / 2, cy = iy + ih * (pi >= 0 && !objs.length ? 0.5 : 0.55), rr = Math.min(iw, ih) * 0.38;
+    ctx.lineCap = 'round';
+    for (const [col, wdt] of [['rgba(255,250,235,.9)', Math.max(7, rr * 0.2)], ['#e34b61', Math.max(4, rr * 0.12)]]) {
+      ctx.strokeStyle = col; ctx.lineWidth = wdt;
+      ctx.beginPath(); ctx.arc(cx, cy, rr, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx - rr * 0.7, cy - rr * 0.7); ctx.lineTo(cx + rr * 0.7, cy + rr * 0.7); ctx.stroke();
+    }
+  }
   ctx.restore();
   ctx.strokeStyle = 'rgba(27,20,48,.6)'; ctx.lineWidth = 1.5; ctx.strokeRect(ix, iy, iw, ih);
 }
@@ -778,7 +794,7 @@ function edgeCue(card, edge, top, color) {
 function puzzleScene(time) {
   layoutPuzzle();
   const actual = pz.spot.puzzle, practice = pz.practice;
-  const z = practice ? PRACTICE[actual.form] : actual;
+  const z = practice ? PRACTICE[practiceKey()] : actual;
   const torn = z.form === 'torn', signed = z.form === 'signed';
   const target = practice ? z.pick : targetOf(z), fx = pz.fx;
   const cx = W / 2, ty = puzzleTop + 20;
@@ -796,6 +812,7 @@ function puzzleScene(time) {
   const stuck = stuckPuzzle();
   if (!practice && !fx) {
     puzzleText(t(torn ? 'matchEdge' : 'findLie'), cx, ty, 23);
+    if (hasNever(z)) puzzleText(t('neverNote'), cx, ty + 50, 12, CREAM);
     if (stuck) puzzleText(t('needClue'), cx, ty + 28, 14, GOOD);
     else {
       puzzleText(t('wrongTap'), cx - 13, ty + 28, 13, BAD);
@@ -809,6 +826,7 @@ function puzzleScene(time) {
     puzzleText(title, left, ty, 21, '#ffd98a', 'left');
     if (practice.result) trueMark(left + tw + 16, ty, 11);
     else candleCost(0, left + tw + 30, ty + 1, time);
+    if (hasNever(z)) puzzleText(t('neverNote'), cx, ty + 30, 14, CREAM);
   } else if (fx.how === 'shown') {
     abilityIcon(g, 'who', cx - 33, ty + 3, 14, CREAM);
     candleCost(SHOW, cx + 11, ty + 4, time);
@@ -999,7 +1017,7 @@ function openLineup() {
   layoutLineup();
 }
 function layoutLineup() {
-  const top = safe.t + 137, bottom = H - safe.b - 76, gap = 10;
+  const top = safe.t + 137, bottom = H - safe.b - 92, gap = 10;
   const cw = Math.min((Math.min(W, 520) - 3 * gap) / 2, 230), ch = Math.min((bottom - top - 2 * gap) / 3, cw * 0.95);
   const x0 = (W - (2 * cw + gap)) / 2, y0 = top + ((bottom - top) - (3 * ch + 2 * gap)) / 2;
   cards = Array.from({ length: FACES }, (_, i) => ({ x: x0 + (i % 2) * (cw + gap), y: y0 + Math.floor(i / 2) * (ch + gap), w: cw, h: ch }));
@@ -1845,8 +1863,9 @@ function lineup(time) {
   const candidates = consistent(s.faces, s.known);
   if (!rv && candidates.length > 1) {
     // naming now is a guess: it can be right, but it does not solve a case
-    puzzleText(t('stillFit', { n: num(candidates.length) }), W / 2, safe.t + 117, 14, GOOD);
-  } else if (!rv) {
+    puzzleText(t('stillFit', { n: num(candidates.length) }), W / 2, lineupButtons.back.y - 13, 14, GOOD);
+  }
+  if (!rv) {
     const y = safe.t + 117, x = W / 2;
     cross(x - 118, y, 5, BAD, 3);
     candleCost(wrongCost(s), x - 82, y, time);
@@ -1991,8 +2010,8 @@ function chapterScene(time) {
 // One life in three pictures: the self of each chapter, framed gold when named right; a red mark when named wrong;
 // a dark card with a question mark for a chapter not reached (or, between chapters, still to come).
 function lifeRow(c, w, cx, y, h, time, upTo = 3) {
-  const gap = 10, pw = (w - 2 * gap) / 3, ph = h - 20, x0 = cx - w / 2;
-  for (let k = 0; k < 3; k++) {
+  const n = total(), gap = 10, pw = Math.min((w - 2 * gap) / 3, (w - (n - 1) * gap) / n), ph = h - 20, x0 = cx - (n * pw + (n - 1) * gap) / 2;
+  for (let k = 0; k < n; k++) {
     const x = x0 + k * (pw + gap), r = s.chapters[k];
     const named = r && r.guessed >= 0 && k < upTo;
     if (named) {
@@ -2010,7 +2029,7 @@ function lifeRow(c, w, cx, y, h, time, upTo = 3) {
     }
     c.font = '700 12px ui-rounded, system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillStyle = named ? '#fff3dc' : 'rgba(255,243,220,.5)'; c.fillText(ageLabel(k), x + pw / 2, y + ph + 11);
-    if (k < 2) { // the thread of one life
+    if (k < n - 1) { // the thread of one life
       c.strokeStyle = 'rgba(255,233,168,.6)'; c.lineWidth = 2; c.beginPath(); c.moveTo(x + pw + 2, y + ph / 2); c.lineTo(x + pw + gap - 2, y + ph / 2); c.stroke();
     }
   }
@@ -2093,7 +2112,8 @@ let albumIndex = 0, albumFrom = 'menu';
 function savePage(outcome) {
   const chapters = s.chapters.map(c => ({ portrait: c.portrait, photos: c.photos }));
   if (outcome === 'left' && chapters.length === s.chapter) chapters.push(keepsake(s, false));
-  save.album = [...save.album, { outcome, chapters }].slice(-ALBUM_LIMIT);
+  // size: how many chapters the life had (a case may be one or two); pages from before the case book have three.
+  save.album = [...save.album, { outcome, chapters, ...(total() < 3 ? { size: total() } : {}) }].slice(-ALBUM_LIMIT);
   store();
 }
 let paintedAlbum = null;
@@ -2111,12 +2131,12 @@ function drawAlbum(canvas, page) {
   const ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  const row = (h - 12) / 3, gap = 4;
+  const size = page.size ?? 3, row = (h - 12) / size, gap = 4;
   ctx.beginPath(); roundRect(ctx, 0, 0, w, h, 10); const paper = ctx.createLinearGradient(0, 0, w, 0);
   paper.addColorStop(0, '#281b30'); paper.addColorStop(.11, '#4f3745');
   paper.addColorStop(.14, '#493343'); paper.addColorStop(1, '#342438');
   ctx.fillStyle = paper; ctx.fill();
-  CHAPTERS.forEach((_, i) => {
+  CHAPTERS.slice(0, size).forEach((_, i) => {
     const c = page.chapters[i], y = 6 + i * row;
     const count = 1 + (c?.photos.length ?? 0);
     const width = Math.min((w - 20 - gap * (count - 1)) / count, row - 8);
@@ -2150,7 +2170,7 @@ function updateAlbum(index) {
   $('albumCount').textContent = count(index + 1, save.album.length);
   const page = save.album[index];
   const n = page.chapters.filter(c => c.portrait).length;
-  $('albumCaption').textContent = details(lifeTitle(page.outcome, n), t('result', { n: num(n), total: num(CHAPTERS.length) }));
+  $('albumCaption').textContent = details(lifeTitle(page.outcome, n), t('result', { n: num(n), total: num(page.size ?? CHAPTERS.length) }));
   $('albumPrev').disabled = index === 0;
   $('albumNext').disabled = index === save.album.length - 1;
 }
@@ -2172,8 +2192,10 @@ $('shareCard').addEventListener('click', () => {
   ctx.fillText(t('title'), 360, 102, 650);
   ctx.font = '600 28px system-ui'; ctx.fillStyle = '#ecdbd2';
   if (mode === 'daily') ctx.fillText(t('dailyDate', { date: dateLabel(dayKey) }), 360, 158);
-  CHAPTERS.forEach((_, i) => {
-    const x = 27 + i * 225, face = s.chapters[i]?.portrait;
+  const size = total(), left = 360 - (size * 216 + (size - 1) * 9) / 2;
+  if (mode === 'case') ctx.fillText(t('caseOf', { n: num(caseN), total: num(CASES) }), 360, 158);
+  CHAPTERS.slice(0, size).forEach((_, i) => {
+    const x = left + i * 225, face = s.chapters[i]?.portrait;
     if (face) portrait(ctx, face, x, 220, 216, 216, 0, { age: i });
     else {
       ctx.fillStyle = '#362842'; ctx.beginPath(); roundRect(ctx, x, 220, 216, 216, 14); ctx.fill();
@@ -2229,8 +2251,10 @@ function menuLabels() {
 function bookRow() {
   const next = nextCase(save.book), open = n => n <= next || !!save.book.stars[n] || !!save.book.stars[n - 1];
   $('book').hidden = urlSeed !== null;
-  $('book').replaceChildren(...Array.from({ length: CASES }, (_, i) => {
-    const n = i + 1, st = save.book.stars[n] ?? 0, b = document.createElement('button');
+  // one row of six: the page of the book that holds the next case
+  const first = next > 6 ? 7 : 1;
+  $('book').replaceChildren(...Array.from({ length: 6 }, (_, i) => {
+    const n = first + i, st = save.book.stars[n] ?? 0, b = document.createElement('button');
     b.type = 'button'; b.dataset.case = n; b.disabled = !open(n);
     b.className = n === next ? 'next' : '';
     b.setAttribute('aria-label', t('caseOf', { n: num(n), total: num(CASES) }) + (st ? ' · ' + t('starsLine', { n: num(st) }) : ''));
@@ -2273,6 +2297,9 @@ $('book').addEventListener('click', e => { const b = e.target.closest('button[da
 $('optsButton').addEventListener('click', () => {
   const open = $('menuOpts').hidden;
   $('menuOpts').hidden = !open; $('optsButton').setAttribute('aria-expanded', String(open));
+  // Open options take the gallery's place, so the menu still fits a small phone without scrolling.
+  $('menu').classList.toggle('optsOpen', open);
+  if (!open) drawGallery();
 });
 const optWords = { label: id => t('set_' + id), name: (id, v) => t('set_' + id + '_' + v), what: id => id === 'pace' ? t('paceNote') : null };
 const redraw = [opts.panel($('menuOpts'), { ...optWords, onChange: () => { applyLook(); redrawAll(); } }), opts.panel($('pauseOpts'), optWords)];

@@ -170,6 +170,9 @@ function plan(s, opts = {}) {
       }
       if (cost < best.cost) best = { cost, spot: p };
     }
+    // A case's "never" memories show one kind, so on some branch the faces still in the running may be ones no memory
+    // left can tell apart; the planner scores that branch as a guess (its price) rather than an impasse.
+    if (best.cost === Infinity && s.plan) best = { cost: WRONG, spot: null };
     if (choices === left) memo.set(key, best);
     return best;
   }
@@ -757,7 +760,10 @@ const own = {
   misfits: (f, z) => z.frags.map((fr, i) => own.fits(f, fr) ? -1 : i).filter(i => i >= 0),
   // the photo a face says lies, or -1 when this face cannot be you
   says(f, z) { const m = own.misfits(f, z); return m.length === 1 ? m[0] : -1; },
-  worlds: s => s.faces.map((f, i) => i).filter(i => s.spots.every(p => !p.puzzle || own.says(s.faces[i], p.puzzle) >= 0)),
+  // a face is a world when every memory has exactly one misfit photo for it, and it agrees with what each memory shows
+  // once won (for a plain photo that is the photo itself; a true "never" photo's memory shows what you had there)
+  worlds: s => s.faces.map((f, i) => i).filter(i => s.spots.every(p => !p.puzzle ||
+    (own.says(s.faces[i], p.puzzle) >= 0 && p.puzzle.dims.every(d => s.faces[i][d] === s.faces[s.answer][d])))),
   settle(s) {
     const known = [null, null, null, null], seals = [], left = s.spots.filter(p => p.puzzle).map(p => p.puzzle);
     const alive = () => s.faces.map((f, i) => i).filter(i => s.faces[i].every((v, d) => known[d] === null || known[d] === v));
@@ -847,7 +853,8 @@ for (let n = 1; n <= CASES; n++) {
     gambler: `${(100 * share(gambleN)).toFixed(0)}%`, 'gambler right': `${(100 * gambleN.filter(s => s.status === 'remembered').length / CASE_SEEDS).toFixed(0)}%`,
     guess: `${(100 * share(quickN)).toFixed(0)}%`, idle: idleRun.status,
   });
-  check(share(runsN) === 1, `case ${n}: the careful bot solves every deal`);
+  const miss = runsN.filter(s => !solvedRun(s));
+  check(share(runsN) === 1, `case ${n}: the careful bot solves every deal` + (miss.length ? ` (${miss.length} not: ${JSON.stringify(miss.slice(0, 2).map(s => ({ status: s.status, life: Math.round(s.life), ch: s.chapters.map(c => [c.right, c.proven]) })))})` : ''));
   // The gambler names with two faces left; it solves only when its last memory happened to leave one face.
   const lucky = gambleN.flatMap(s => s.chapters).filter(c => c.right && !c.proven).length;
   check(share(quickN) === 0 && share(gambleN) <= 0.1 && gambleN.every(s => !solvedRun(s) || s.chapters.every(c => c.proven)),

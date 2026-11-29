@@ -1362,6 +1362,9 @@ async function dailyTour(page, phone) {
 async function reloadTour(page) {
   for (const button of ['#play', '#daily']) {
     await page.goto(base + '/borrowed/');
+    // Case 1 is the child alone; with it solved, Play deals case 2 (child and grown-up), which has a chapter card.
+    if (button === '#play') await page.evaluate(() => { const v = JSON.parse(localStorage.getItem('borrowed-save') || '{}'); v.book = { stars: { 1: 3 }, tries: {} }; localStorage.setItem('borrowed-save', JSON.stringify(v)); });
+    await page.reload();
     await page.locator(button).tap();
     const first = await state(page);
     const spot = first.spots.find(p => p.lock === 'free');
