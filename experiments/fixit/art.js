@@ -555,10 +555,16 @@ function note(g, x, y, a) {
 // How far along the teddy's seam a corner of it is.
 function pathLen(q) { let len = 0; for (let i = 1; i < SEAM_POINTS.length; i++) { len += Math.hypot(SEAM_POINTS[i][0] - SEAM_POINTS[i - 1][0], SEAM_POINTS[i][1] - SEAM_POINTS[i - 1][1]); if (SEAM_POINTS[i] === q) return len; } return 0; }
 
+// Draws one object by its kind; an unknown kind draws nothing.
+function drawObject(g, rep, t, works) {
+  const draw = Object.prototype.hasOwnProperty.call(OBJ, rep.kind) ? OBJ[rep.kind] : null;
+  if (typeof draw === 'function') return draw(g, rep, t, works);
+}
+
 // The job on the bench: the main object, then a second repair (a screw, or dents on the bell) drawn on top.
 export function drawJob(g, reps, stepN, t, works) {
   const main = reps[0], second = reps[1];
-  OBJ[main.kind](g, main, t, stepN === 0 || !second ? works : 0);
+  drawObject(g, main, t, stepN === 0 || !second ? works : 0);
   if (second) {
     if (stepN === 0) g.globalAlpha = 0.5; // the second repair waits its turn: shown, but quieter than the job at hand
     if (second.kind === 'screw') screwHead(g, second.cx, second.cy, second.p, second.slot, 0.85);
@@ -571,7 +577,7 @@ export function drawJob(g, reps, stepN, t, works) {
 // A small picture of one step of a job, drawn in a 100 x 100 box: the object for the first repair, the part itself for
 // the second (a screw head or a dent), so a two-step job reads as "this, then that".
 export function stepIcon(g, rep, i, t = 0) {
-  if (i === 0) return OBJ[rep.kind](g, { ...rep, grab: false }, t, 0);
+  if (i === 0) return drawObject(g, { ...rep, grab: false }, t, 0);
   if (rep.kind === 'screw') { circle(g, 50, 50, 44, '#c98a5a'); return screwHead(g, 50, 62, 0, 30, 2.4); }
   circle(g, 50, 50, 44, C.brassLt); shine(g, 34, 34, 10, 0.5); // a dent in bright metal
   g.save(); g.translate(50, 50); g.scale(2.6, 2.6); g.translate(-50, -50);

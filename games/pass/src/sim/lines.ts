@@ -327,7 +327,7 @@ export function changeLine(name: string, kind: string, subject: string): string 
   if (kind === 'unprompted' && doing[action]) return `${name} now ${doing[action]} without being told.`;
   if (kind === 'started' && began[action]) return `${name} ${began[action]}.`;
   if (kind === 'stopped' && doing[action])
-    return `${name} hardly ${doing[action].replace(/^goes/, 'goes')} any more.`;
+    return `${name} hardly ${doing[action]} any more.`;
   if (kind === 'mood') return null;
   if (kind === 'trust') return null;
   return null;
