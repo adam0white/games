@@ -58,7 +58,7 @@ test('old experiment links move permanently to the top level and keep the query'
 test('a lab page that left the lab sends its old address on, with the query, by a 302', async () => {
   const cases = {
     '/lab/night-vine/?lang=tr': '/vine/?lang=tr', '/lab/ant-creatures/?lang=tr': '/ant-promotion/?look=4&lang=tr', '/lab/ant-creatures/': '/ant-promotion/?look=4', '/lab/night-flock-2/': '/flock/', '/lab/night-flock-2': '/flock/',
-    '/lab/lantern-echo/echo.js': '/lantern/', '/lab/ant-nest/?a=b&c=d': '/ant-promotion/?a=b&c=d', '/lab/boat-b/': '/boat/',
+    '/lab/lantern-echo/echo.js': '/lantern/', '/lab/ant-nest/?a=b&c=d': '/ant-promotion/?a=b&c=d', '/lab/boat-b/': '/',
     // The small games (2026-11-25): shared links keep their query (a Paper Pitch room, a Splitlight or Podwire daily,
     // the way back to the home); a deeper path goes to the page, as for every moved name.
     '/lab/night-sand/?lang=tr': '/small/night-sand/?lang=tr', '/lab/thankful/': '/small/thankful/', '/lab/pitch/?room=ABCD': '/small/pitch/?room=ABCD',
@@ -69,6 +69,8 @@ test('a lab page that left the lab sends its old address on, with the query, by 
     '/lab/flame-a/': '/flame-a/', '/lab/flame-b/?flame=1.abc&lang=tr': '/flame-b/?flame=1.abc&lang=tr', '/lab/cinderhill-battle/main.js': '/cinderhill/', '/lab/cinderhill-tournament': '/cinderhill/',
     // Folded into Cinderhill the same day: the addresses they held for a few hours go to the game too.
     '/cinderhill-battle/': '/cinderhill/', '/cinderhill-tournament/main.js?x=1': '/cinderhill/?x=1', '/cinderhill-battle': '/cinderhill/',
+    // Folded with no parent game (2026-11-29): the all-games page, query kept.
+    '/nightshift/': '/', '/boat/?lang=tr': '/?lang=tr', '/breath/main.js': '/', '/matchmaker': '/',
     '/lab/': '/', '/lab': '/', '/lab/?x=1': '/?x=1', '/lab/thankfully/': '/', '/lab/night-vine-x/a.js': '/', '/lab//evil.example/': '/', '/lab/pisti/': '/', '/lab/night-kite/?x=1': '/?x=1',
   };
   for (const [from, to] of Object.entries(cases)) {
