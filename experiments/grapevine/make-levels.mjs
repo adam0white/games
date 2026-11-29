@@ -8,7 +8,7 @@
 // number, so a returning player's stars now stand on the new village with that number; `opened` is unchanged.
 // A level's seed is searched from its base seed upward; an entry in PICK fixes the seed after a look.
 import { writeFileSync } from 'node:fs';
-import { generate, solve, walk, wanderRate, greedyRate, decoys, filler, ONEWAY, GATE_OPEN, GATE_SHUT } from './sim.js';
+import { generate, solve, walk, same, wanderRate, greedyRate, decoys, filler, ONEWAY, GATE_OPEN, GATE_SHUT } from './sim.js';
 import { grade, toward, relief } from '../kit/curve.js';
 
 const C = { circle: 0, square: 1, triangle: 2, star: 3 }, K = { red: 0, yellow: 1, blue: 2, green: 3 };
@@ -147,14 +147,20 @@ const greedyCap = n => toward(0.6, 0, D(n), 2.2);
 // Every generated level, not only those from chapter 2 on: no decoys and no forced filler (sim.js decoys, filler).
 const tight = lv => !decoys(lv).length && !filler(lv);
 // The parrot's levels show what a parrot does: on the best route a parrot copies a real change.
-const parrotWorks = lv => { const best = solve(lv, { extra: 0 }).best, w = walk(lv, best);
-  return best.some((v, i) => lv.nodes[v].kind === 'parrot' && w.changes[i] !== 0); };
+// The level's new villager acts: on the best route a villager of that kind changes the news (a grump at one, a
+// painter on its own colour or a parrot with nothing new to copy do not count). For the kinds that change news.
+const ACTS = new Set(['more', 'less', 'swap', 'carve', 'flip', 'parrot']);
+const mustActs = (lv, kind) => { const best = solve(lv, { extra: 0 }).best, w = walk(lv, best);
+  return best.some((v, i) => i > 0 && lv.nodes[v].kind === kind && !same(w.msgs[i], w.msgs[i - 1])); };
 const SEEDS = 72;
+// Breathers whose 72 seeds all came out far easier than the aim (13: 36% against 20%; 25: 27% against 11%, and the
+// one-step player won 24%; 26: 13% against 8%) look further.
+const MORE_SEEDS = { 13: 400, 25: 400, 26: 400 };
 // Seeds skipped after a look (none yet in this curation).
 const AVOID = {};
 function pick(n, spec, seeds) {
   let best = null;
-  const keep = lv => tight(lv) && (!spec.must || spec.must !== 'parrot' || parrotWorks(lv)) && (!spec.keep || spec.keep(lv));
+  const keep = lv => tight(lv) && (!ACTS.has(spec.must) || mustActs(lv, spec.must)) && (!spec.keep || spec.keep(lv));
   for (const seed of seeds) {
     const lv = generate(seed, { ...spec, keep }, 3000);
     if (!lv || handsOver(lv, n) || AVOID[n]?.includes(lv.seed)) continue;
@@ -170,7 +176,7 @@ for (let n = 1; n <= LAST; n++) {
   if (HAND[n]) { out.push({ ...HAND[n], min: solve(HAND[n]).min }); continue; }
   const spec = SPECS[n];
   if (!spec) throw new Error(`level ${n} has no spec`);
-  const seeds = PICK[n] ? [PICK[n]] : Array.from({ length: SEEDS }, (_, j) => 1000 * n + 17 + j * 100003);
+  const seeds = PICK[n] ? [PICK[n]] : Array.from({ length: MORE_SEEDS[n] ?? SEEDS }, (_, j) => 1000 * n + 17 + j * 100003);
   const best = pick(n, spec, seeds);
   if (!best) { console.error(`level ${n} (${spec.name}): no seed met the spec`); process.exitCode = 1; continue; }
   const { lv, rate, g } = best;

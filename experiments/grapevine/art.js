@@ -47,7 +47,7 @@ function piece(g, s, c, x, y, r) {
 let marks = 'soft';
 export const setMarks = v => { marks = v === 'bold' || v === 'off' ? v : 'soft'; };
 export function mark(g, c, x, y, r) {
-  if (r < 3.5 || marks === 'off') return;
+  if (r < (marks === 'bold' ? 2.2 : 3.5) || marks === 'off') return; // bold also marks the small pieces in keeper badges
   const bold = marks === 'bold', m = r * (bold ? 0.4 : 0.3);
   g.save();
   g.fillStyle = g.strokeStyle = bold ? 'rgba(30,14,34,.9)' : 'rgba(43,24,48,.58)';

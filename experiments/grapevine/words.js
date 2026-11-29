@@ -25,7 +25,7 @@ export const tables = {
     opt_pace_calm: 'Calm',
     opt_pace_normal: 'Normal',
     opt_pace_quick: 'Quick',
-    optHints: 'Hint button after',
+    optHints: 'Hint button',
     opt_hints_1: '1 miss',
     opt_hints_3: '3 misses',
     opt_hints_off: 'Never',

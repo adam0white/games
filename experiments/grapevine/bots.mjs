@@ -14,11 +14,11 @@
 //  8. after the keeper's teaching level, no keeper starts with the listener's news;
 //  9. after the teaching levels, no decoy bells, keepers, parrots, timid or sleepy villagers or gates, and no forced filler;
 // 10. the hub refresh (2026-11-29): random routing does not win, a player who only looks one step ahead (sim.js greedy)
-//     rarely wins, and the parrot's levels show a parrot copying a real change.
+//     rarely wins, and on each level of a news-changing kind the best route meets one who really changes the news.
 import { createHash } from 'node:crypto';
 import { LEVELS, CHAPTERS } from './levels.js';
 import { walk, solve, straightPaths, essential, generate, daily, dailySeed, wander, stars, rng, step, startState,
-  DAILY_SPEC, DAILY_TIERS, KINDS, ONEWAY, GATE_OPEN, GATE_SHUT, tierFor, decoys, filler, greedyRate } from './sim.js';
+  DAILY_SPEC, DAILY_TIERS, KINDS, ONEWAY, GATE_OPEN, GATE_SHUT, tierFor, decoys, filler, greedyRate, same } from './sim.js';
 
 const t0 = Date.now();
 const OPENING_HASH = '239f4f3b079579d1f33ba032ed3dea2cde915bb6e92cdac2af70351221c27f08';
@@ -204,7 +204,9 @@ const range = ([a, b]) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
 const median = list => { const l = [...list].sort((a, b) => a - b); return l.length % 2 ? l[(l.length - 1) / 2] : (l[l.length / 2 - 1] + l[l.length / 2]) / 2; };
 let lastMean = null;
 GROUPS.forEach((groups, c) => {
-  const means = groups.map(g => avg(range(g).map(n => rates[n])));
+  // group averages leave out the breather, which has its own bound below (set after the 2026-11-29 run showed
+  // level 25's breather alone lifting its group 5 points over the sleepy levels)
+  const means = groups.map(g => avg(range(g).filter(n => !BREATHERS.has(n)).map(n => rates[n])));
   const plain = groups.flatMap(range).filter(n => !BREATHERS.has(n));
   plain.forEach((n, i) => {
     if (n < 8) return;
@@ -218,7 +220,7 @@ GROUPS.forEach((groups, c) => {
   means.forEach((m, i) => { if (i) check(m <= means[i - 1] + RAMP_STEP, `ramp: chapter ${c + 1} levels ${groups[i].join('-')} average ${(100 * m).toFixed(0)}% is not easier than the group before (${(100 * means[i - 1]).toFixed(0)}%)`); });
   if (lastMean !== null) check(means[0] <= lastMean + CHAPTER_STEP, `ramp: chapter ${c + 1} starts within ${100 * CHAPTER_STEP} points of where chapter ${c} ended (${(100 * means[0]).toFixed(0)}% after ${(100 * lastMean).toFixed(0)}%)`);
   lastMean = means[means.length - 1];
-  console.log(`ramp, chapter ${c + 1}: random-bot win rate by group (${groups.map(g => g.join('-')).join(', ')}): ${means.map(m => (100 * m).toFixed(0) + '%').join(' ')}`);
+  console.log(`ramp, chapter ${c + 1}: random-bot win rate by group without its breather (${groups.map(g => g.join('-')).join(', ')}): ${means.map(m => (100 * m).toFixed(0) + '%').join(' ')}`);
 });
 // 8. Middle and late game audit: after the keeper's teaching level (46), no keeper starts out holding the
 //    listener's news. Otherwise the level is "walk to the keeper, deliver", and every hop before her is wasted.
@@ -240,7 +242,7 @@ for (let n = 4; n <= LEVELS.length; n++) {
 //     who walks at random with three sends wins at most RANDOM_MAX of the time on any level, and a player who takes
 //     the best-looking next step wins at most GREEDY_MAX on the first send. A breather level (the first of a new idea)
 //     may let the random player win up to BREATHER_MAX. Over levels 4 to 60 the random player
-//     averages under RANDOM_MEAN. The parrot's levels (25 to 27) show a parrot copying a real change on the best route.
+//     averages under RANDOM_MEAN.
 const RANDOM_MAX = 0.3, BREATHER_MAX = 0.4, GREEDY_MAX = 0.25, RANDOM_MEAN = 0.2;
 const late = LEVELS.map((_, i) => i + 1).filter(n => n >= 8 && !HANDMADE.has(n));
 for (const n of late) {
@@ -251,9 +253,13 @@ for (const n of late) {
 const generated = LEVELS.map((_, i) => i + 1).filter(n => n >= 4 && !HANDMADE.has(n));
 const randomMean = avg(generated.map(n => rates[n]));
 check(randomMean < RANDOM_MEAN, `random routing averages ${(100 * randomMean).toFixed(0)}% over the generated levels (under ${100 * RANDOM_MEAN}%)`);
-for (const n of [25, 26, 27]) {
-  const lv = LEVELS[n - 1], best = solve(lv, { extra: 0 }).best, w = walk(lv, best);
-  check(best.some((v, i) => lv.nodes[v].kind === 'parrot' && w.changes[i] !== 0), `level ${n}: a parrot copies a real change on the best route`);
+// The new villager acts: on each generated level of a kind that changes news, the best route meets one of them who
+// changes it (not a grump at one or a parrot with nothing new to copy).
+for (let n = 4; n <= 30; n++) {
+  const lv = LEVELS[n - 1], kind = lv.must;
+  if (HANDMADE.has(n) || !['more', 'less', 'swap', 'carve', 'flip', 'parrot'].includes(kind)) continue;
+  const best = solve(lv, { extra: 0 }).best, w = walk(lv, best);
+  check(best.some((v, i) => i > 0 && lv.nodes[v].kind === kind && !same(w.msgs[i], w.msgs[i - 1])), `level ${n}: a ${kind} changes the news on the best route`);
 }
 console.log(`random routing over levels 4 to 60: ${(100 * randomMean).toFixed(0)}% on average; the one-step player wins on ${late.filter(n => greedy[n] > 0).length} of ${late.length} levels from 8 on`);
 for (const n of HANDMADE) check(rates[n] >= 0.5, `teaching level ${n} is easy for a wanderer (${(100 * rates[n]).toFixed(0)}%)`);

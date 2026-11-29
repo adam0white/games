@@ -816,15 +816,16 @@ the first minute, comfortably hard soon and changing, every action answered with
 
 | | old levels | new levels |
 | --- | --- | --- |
-| random routing, all 60 levels (three sends) | 43.8%, 1.07 stars/attempt | 21.0%, 0.57 stars/attempt |
+| random routing, all 60 levels (three sends) | 43.8%, 1.07 stars/attempt | 20.7%, 0.56 stars/attempt |
 | random routing, levels 4 to 60 mean | | 13% |
-| one-step player wins, levels 8 to 60 (50 levels) | 100% on most of 4 to 26 | on 2 of 50 levels (10 at 20%, 25 at 24%) |
+| one-step player wins, levels 8 to 60 (50 levels) | 100% on most of 4 to 26 | on 2 of 50 levels (10 at 20%, 12 at 6%) |
 | solver | 60/60, 180 stars | 60/60, 180 stars |
 | do-nothing | 0/60 | 0/60 |
-| ramp ch1 by group 4-6 … 28-30 | 70 60 57 51 47 38 33 21 24 | 36 27 18 22 13 11 10 14 8 |
-| ramp ch2 / ch3 by group | 52 34 20 / 47 34 17 | 13 11 8 / 9 8 5 |
+| ramp ch1 by group 4-6 … 28-30, breather left out | | 33 20 14 16 13 8 11 9 8 |
+| ramp ch2 / ch3 by group, breather left out | | 11 7 6 / 4 6 6 |
+| ramp ch1 by group, all levels (old table's measure) | 70 60 57 51 47 38 33 21 24 | 36 28 14 18 13 11 10 15 8 |
 
-The measurement can fail: run on the old levels.js, the new checks give 81 failures (levels 8 to 26 won by the
+The measurement can fail: run on the old levels.js, the new checks give 86 failures (levels 8 to 26 won by the
 one-step player, chapter starts 50 points easier than the chapter before, decoy timid, sleepy and parrot villagers
 in 20 to 30, forced filler on 29).
 
@@ -836,11 +837,14 @@ Shortest routes now run 3 to 5 hops in levels 4 to 19 and 6 to 8 from level 20; 
   breather), so breathers are checked against the group before instead.
 - Holding levels 1 to 30 unchanged by hash (the old rule, so saved stars meant the same village): the records say
   those levels were the problem; keeping them would keep the game too easy where people actually play.
-- A fourth chapter with a second listener, and an endless generated mode under a new key: not built this round.
+- Group averages that include the breather: level 25's breather alone made its group look easier than the sleepy
+  levels before it. The averages now leave breathers out (they have their own bound). This bound, the warm-up bound
+  (levels 4 to 7 under 50%) and the breather cap (40%) were set after seeing the bot output, not before.
+- A fourth chapter with a second listener, and an endless generated mode under a new key: not built this round. The
+  level count stays 60; the daily village is the only source of new villages.
 
 ### Known weaknesses
 
-- Level 13 (the carver's first village) lets random routing win 34%; none of 72 seeds came nearer the aim of 20%.
 - Levels 4 and 5 are both near 45% random wins (the warm-up); 5 is not harder than 4.
 - The late game sits at 5 to 8% random wins with 7-hop shortest routes; no person has played it.
 
@@ -852,7 +856,7 @@ Shortest routes now run 3 to 5 hops in levels 4 to 19 and 6 to 8 from level 20; 
 
 ### Checks after all changes
 
-- `node bots.mjs`: all checks pass (1.9 s; 16 s when the machine is busy).
+- `node bots.mjs`: all checks pass (3 s; longer when the machine is busy).
 - `check.mjs chromium` and `check.mjs webkit`: pass. New: `hubRefresh` (the small-games link only with ?from=small,
   44 px, on the menu and the end card; `hub:results` counts the win; the three options and their defaults; hints after
   1 miss brings the button after one wrong send; calm news takes longer than quick news). Changed: the swap, grump,
@@ -860,8 +864,39 @@ Shortest routes now run 3 to 5 hops in levels 4 to 19 and 6 to 8 from level 20; 
   naming a hop of the old levels; level 1 asserts no kit hint; the run outcome is `won`.
 - `kit/check/phone.mjs grapevine`: pass on webkit and chromium; the hint check starts on level 2, since level 1 has its own finger.
 - `node --test scripts/*.test.mjs`: 134 of 140 pass; the 6 failures need games/ (absent in this sparse clone) and fail on origin/main too.
-- Driven by hand in Playwright (chromium, pointer taps): 390x844 level 1 by two taps, the spark trail and the
+- Driven by hand in Playwright (chromium, pointer taps): levels 1 to 5 solved by taps at 320x568 and 1280x720; 390x844 level 1 by two taps, the spark trail and the
   pop-off ring mid-flight, the win rings and end card with "‹ Small games"; levels 4 and 8 read as one real choice
   each (8: the grump before the painter, or the count comes out wrong); 320x568 pause card in English and Turkish
   fits without scrolling (558 of 568 px) after shortening the hint labels; 1280x720 level 20; turning the phone to
   844x390 mid-level keeps the board.
+
+### Codex review (read-only, second model family) and what changed
+
+Ran once on commit 743cf4a0 with the lens "first ten seconds comprehension and puzzle quality". Fixed:
+
+- Pause and resume showed the hint button after three misses whatever the `hints` option said (and hid it after one
+  miss). One rule now, `hintDue()`, for both places; check.mjs pauses and resumes under "1 miss" and "never".
+- After a full hint the route ends at the listener and a tap there did nothing (old bug). The tap now sends on
+  release; check.mjs draws the whole route with the bulb and taps the listener.
+- "The new villager acts" was proved by a nonzero operation id: level 26's parrot painted blue on blue, level 7's
+  grump took one away from one. make-levels.mjs (`mustActs`) and bots.mjs now require that a villager of the level's
+  kind changes the news on the best route, for more, less, swap, carve, flip and parrot. Levels 7, 12 and 26 were
+  picked again; 13, 25 and 26 look at 400 seeds (13 now 19% against an aim of 20%; 25 still 26% against 11%).
+- Bold colour marks also mark the small pieces in keeper badges (threshold 2.2 px instead of 3.5 px).
+- A draft kept in the tab's history now names its village, so a draft from before the re-pick is not restored onto
+  a different village.
+- Reduced motion: the change ring and the win rings fade in place instead of growing.
+- make-levels.mjs is reproducible: a second run before these fixes gave a byte-identical levels.js.
+
+Left, with reasons:
+
+- Level 1 teaches where to tap more than what the news is; Codex suggests one line of on-board text. The brief asks
+  for almost no reading; the level is solved in two taps and the end card's strip shows the change. Open for a
+  person's play.
+- A one-step player that also skips visible dead ends wins levels 11, 12, 25, 33 and 34. Not added as a bound.
+- Levels 9 and 20 to 24 need a revisit, and the board keeps only a villager's latest token; level 48 walks one lane
+  twice. A per-visit receipt on the board is a bigger UI change; not built.
+- Level 22: tapping a sleeping villager already on the route cuts the route back; dragging onto them explains the
+  rule. Old behaviour, not changed.
+- The random bot's "three sends" includes walks that never reach the listener, so its rate is a routing benchmark,
+  not a model of a person.

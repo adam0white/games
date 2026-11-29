@@ -491,7 +491,8 @@ canvas.addEventListener('pointerdown', e => {
     cut = { v, tail: route.slice(at), t: 1 }; react[v] = 0.8;
     setRoute(route.slice(0, at + 1)); tone(SCALE[Math.max(0, at - 1)] / 2, 0.1, 0.05, 'sine'); return;
   }
-  if (at === route.length - 1) { react[v] = 0.4; tone(SCALE[Math.min(SCALE.length - 1, at)], 0.06, 0.04); return; }
+  // the route already ends here; at the listener (a full hint leaves it there) a tap sends it on release
+  if (at === route.length - 1) { if (v === level.to) finger.reached = true; react[v] = 0.4; tone(SCALE[Math.min(SCALE.length - 1, at)], 0.06, 0.04); return; }
   enter(v);
 });
 canvas.addEventListener('pointermove', e => {
@@ -523,6 +524,8 @@ function send() {
   rec.event('send', { route: sentRoute, ok: trail.correct });
   tone(SCALE[0], 0.2, 0.08, 'triangle');
 }
+// The hint button is offered after the number of wrong sends the `hints` option names, or never.
+const hintDue = () => { const after = set.get('hints'); return after !== 'off' && fails >= Number(after); };
 function arrive(s) {
   const v = s.route[s.i], node = level.nodes[v], p = pos[v];
   const before = s.msgs[s.i - 1] ?? s.msgs[0];
@@ -575,8 +578,7 @@ function miss(heard) {
   updateBoardCue();
   tone(311, 0.25, 0.07, 'sawtooth', -20); setTimeout(() => tone(293.7, 0.45, 0.06, 'sawtooth', -40), 160);
   if (!reduced) shake = 5;
-  const after = set.get('hints');
-  if (after !== 'off' && fails >= Number(after)) $('hint').style.display = 'block';
+  if (hintDue()) $('hint').style.display = 'block';
 }
 function burst(x, y, col, n) {
   if (reduced) n = Math.ceil(n / 4);
@@ -929,14 +931,14 @@ function juice() {
   g.globalAlpha = 1;
   for (const k of morphs) {
     const q = 1 - k.t; // 0 when it changed, 1 when gone
-    g.beginPath(); g.arc(k.x, k.y, R * (0.9 + q * 1.4), 0, Math.PI * 2);
+    g.beginPath(); g.arc(k.x, k.y, R * (reduced ? 1.2 : 0.9 + q * 1.4), 0, Math.PI * 2); // reduced motion: it fades in place
     g.strokeStyle = COLOUR[k.now.c]; g.globalAlpha = k.t * 0.9; g.lineWidth = 3 + 4 * k.t; g.stroke();
     if (!reduced) { g.globalAlpha = 1; token(g, k.m, k.x + q * R * 1.6, k.y - q * R * 1.2, R * 0.7 * (1 - q * 0.6), { alpha: k.t }); }
   }
   g.globalAlpha = 1;
   for (const k of waves) {
     if (k.t < 0) continue;
-    g.beginPath(); g.arc(k.x, k.y, R + k.t * Math.min(W, H) * 0.55, 0, Math.PI * 2);
+    g.beginPath(); g.arc(k.x, k.y, R * 1.4 + (reduced ? 0 : k.t * Math.min(W, H) * 0.55), 0, Math.PI * 2);
     g.strokeStyle = k.col; g.globalAlpha = (1 - k.t) * 0.7; g.lineWidth = 6 * (1 - k.t) + 1; g.stroke();
   }
   g.globalAlpha = 1;
@@ -1412,7 +1414,7 @@ function show(name) {
   updateBoardCue();
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
   if (name !== 'play') $('hint').style.display = 'none';
-  else if (fails >= 3) $('hint').style.display = 'block';
+  else $('hint').style.display = hintDue() ? 'block' : 'none';
   if (name === 'menu') { menu(); checkpoint(); }
 }
 let tab = 0, prerequisite = null; // the chapter (0-based) whose levels the menu shows
@@ -1665,16 +1667,18 @@ function checkpoint() {
   const editing = level && (screen === 'play' || paused) && result !== 'won';
   // A delivery in flight can be sent again after reload. Never award it twice.
   const unfinished = editing && route.at(-1) === level.to ? route.slice(0, -1) : route;
-  const draft = editing ? { mode, index, date: dailyKey, route: unfinished } : null;
+  const draft = editing ? { mode, index, date: dailyKey, route: unfinished, board: boardId() } : null;
   try { history.replaceState({ ...history.state, grapevineRoute: draft }, ''); } catch {}
 }
 
+// Which village a draft was drawn on: a level number can stand for a new village after the levels are picked again.
+const boardId = () => level ? `${level.seed ?? level.name}:${level.nodes.length}:${level.edges.length}` : '';
 function resumeReload() {
   const draft = history.state?.grapevineRoute;
   if (!draft || !Array.isArray(draft.route) || draft.route.length > MAX_HOPS + 1) return;
   if (draft.mode === 'daily' ? !inWeek(draft.date) : draft.mode !== 'level' || !LEVELS[draft.index] || !openTo(draft.index)) return;
   begin(draft.index, draft.mode, draft.date);
-  if (draft.route.every(v => Number.isInteger(v) && level.nodes[v]) && walk(level, draft.route).valid) {
+  if (draft.board === boardId() && draft.route.every(v => Number.isInteger(v) && level.nodes[v]) && walk(level, draft.route).valid) {
     setRoute(draft.route);
     touched = route.length > 1;
   }

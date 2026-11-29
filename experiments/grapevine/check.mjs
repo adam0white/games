@@ -403,6 +403,7 @@ async function secondColdPlay(page) {
 // A draft route (valid, not reaching the listener, at most 8 villagers) on one of the levels ns that passes test(lv,
 // route, run). Breadth-first, so the shortest such draft. The tests below find their case in the shipped villages
 // instead of naming a hop, so they hold whichever villages make-levels.mjs picks.
+const withKind = kind => LEVELS.map((lv, i) => i + 1).filter(n => n > 3 && LEVELS[n - 1].nodes.some(v => v.kind === kind)).slice(0, 12);
 function draftWhere(ns, test) {
   for (const n of ns) {
     const lv = LEVELS[n - 1], next = v => lv.edges.flatMap(([a, b]) => (a === v ? [b] : b === v ? [a] : [])).filter(u => u !== lv.to);
@@ -468,6 +469,8 @@ async function hubRefresh(page) {
   await until(page, () => window.grapevineState().fails === 1, 'a wrong send', 6000);
   const quick = Date.now() - t0;
   assert.ok((await state(page)).hintShown, 'with hints after 1 miss, one wrong send brings the hint button');
+  await pause(); await page.keyboard.press('p');
+  assert.ok((await state(page)).hintShown, 'with hints after 1 miss, the hint button is still there after a pause');
   // The same wrong send at calm pace takes longer: the pace option reaches the flying news.
   await pause();
   await page.click('#options [data-setting=pace] button[data-value=calm]');
@@ -477,6 +480,39 @@ async function hubRefresh(page) {
   await until(page, () => window.grapevineState().fails === 2, 'a second wrong send', 6000);
   const calm = Date.now() - t1;
   assert.ok(calm > quick + 150, `calm news is slower than quick news (${calm} ms against ${quick} ms)`);
+  // Colour marks: a token drawn by the page's own art.js after each press of the option differs in its pixels.
+  const tokenInk = () => page.evaluate(async () => {
+    const { token } = await import('/grapevine/art.js');
+    const c = new OffscreenCanvas(80, 80), g = c.getContext('2d');
+    token(g, { s: 0, c: 0, n: 1 }, 40, 40, 30);
+    const d = g.getImageData(0, 0, 80, 80).data;
+    let sum = 0; for (let i = 0; i < d.length; i += 4) sum += d[i] + 3 * d[i + 1] + 7 * d[i + 2];
+    return sum;
+  });
+  const ink = {};
+  for (const v of ['soft', 'bold', 'off']) {
+    await pause(); await page.click(`#options [data-setting=marks] button[data-value=${v}]`); await page.keyboard.press('p');
+    ink[v] = await tokenInk();
+  }
+  assert.equal(new Set(Object.values(ink)).size, 3, `colour marks: soft, bold and off draw three different tokens (${JSON.stringify(ink)})`);
+  // Hints off: no number of wrong sends brings the button.
+  await pause(); await page.click('#options [data-setting=hints] button[data-value=off]');
+  await page.goto(`${base}/grapevine/?level=3&off=1`); await until(page, () => window.grapevineState, 'state hook');
+  await page.click('#play'); st = await state(page);
+  for (let i = 0; i < 4; i++) {
+    await finger(page, '#c', dragSteps(st.nodes, short));
+    await until(page, n => window.grapevineState().fails === n, 'a wrong send', 6000, i + 1);
+  }
+  assert.ok(!(await state(page)).hintShown, 'with hints off, four wrong sends bring no hint button');
+  await pause(); await page.keyboard.press('p');
+  assert.ok(!(await state(page)).hintShown, 'with hints off, a pause does not bring the hint button either');
+  // A full hint leaves the route at the listener; a tap on the listener then sends it.
+  await pause(); await page.click('#options [data-setting=hints] button[data-value="3"]'); await page.keyboard.press('p');
+  const full = solve(lv).best;
+  for (let i = 1; i < full.length; i++) await page.click('#hint', { force: true });
+  assert.deepEqual((await state(page)).route, full, 'the hint presses draw the whole route');
+  await tap(page, st.nodes[lv.to]);
+  await until(page, () => window.grapevineState().screen === 'done', 'a tap on the listener sends the hinted route');
   await page.evaluate(() => localStorage.clear());
 }
 
@@ -713,7 +749,7 @@ async function lateGame(page) {
   const expect = (condition, message) => { if (!condition) misses.push(message); };
   const plate = [69, 51, 80], center = page.viewportSize().width / 2;
   const painted = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-  for (const [n, kind, cue] of [[[7, 8, 9, 11], 'less', /one is the least/i], [[4, 5, 6, 17], 'more', /three is the most/i], [[25, 26, 27], 'parrot', /nothing to repeat/i]]) {
+  for (const [n, kind, cue] of [[withKind('less'), 'less', /one is the least/i], [withKind('more'), 'more', /three is the most/i], [withKind('parrot'), 'parrot', /nothing to repeat/i]]) {
     // a draft that ends on a villager of this kind who changes nothing
     const d = draftWhere(n, (lv, route, run) => {
       const k = route.length - 1;
