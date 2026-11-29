@@ -188,7 +188,7 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 const urlSeed = query.has('seed') ? Number(query.get('seed')) >>> 0 : null;
 
 // ---------------------------------------------------------------- sound
-const snd = sound({ on: () => save.sound });
+const snd = sound({ on: () => save.sound, music: { preset: 'bell', bpm: 56, key: 2, volume: 0.9 } });
 const tone = (f, d, v, type = 'triangle', slide = 0) => { if (snd.ctx) snd.tone(f, d, v, type, slide); };
 const noise = (d, v, hz) => { if (snd.ctx) snd.noise(d, v, hz); };
 const SCALE = [392, 440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5];

@@ -381,3 +381,7 @@ The kit's score (`kit/music.js`, Lantern's music) now plays under a morning, and
   - `check.mjs`: exit 0 on both phones (field 1 by touch kept 25, 3 stars, 25 s and 26 s).
   - Looked at: the pause card (Sound and Music side by side, WebKit iPhone 13) and the Turkish menu at Pixel 7 size.
 - **Not verified.** Nobody has listened: every number above is measured, none heard. What to listen for: does each sheaf picked up sound like a note of a tune rather than a blip, and does a quick run of pickups sound like a phrase; does a crow taking a sheaf leave a gap you notice; do the stone and the rain make the music drop out for a moment and come back; does the heartbeat with one crow down feel too much (it starts with a single eating crow); do the chords brighten near the end of a good morning; are the cut swish and the footsteps still heard under the music; is the volume right on a phone speaker.
+
+## 2026-11-29: music louder
+
+The owner heard no music in the small games. Measured offline (kit/music.js alone, calm mid-run mood, RMS above 300 Hz, where a phone speaker plays): Lantern's score at its volume 0.8 is -37.2 dB; this game's was -43.4 dB at volume 0.4. Volume is now 0.8, which puts it at about -37.4 dB, within 2 dB of Lantern's. The worst-case peak stays under 0.3. The effects are now relatively quieter against the bed than the earlier rule ("bed under a quarter of the quietest effect") allowed. Nobody has listened yet: check that the cues still cut through.

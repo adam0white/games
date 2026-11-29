@@ -303,3 +303,7 @@ Found and fixed on the way: at 1280x720 the "until dark" clock ran 20 px past th
 ### Not played by a person
 
 Nobody has played any of this. Unverified by a person: whether the wolf reads as a threat or as noise; whether "Shut the fold" is understood without reading; whether the bleats and bell are pleasant or nagging; the options' words in Turkish; whether "above the finger" helps on a real small phone.
+
+## 2026-11-29: music louder
+
+The owner heard no music in the small games. Measured offline (kit/music.js alone, calm mid-run mood, RMS above 300 Hz, where a phone speaker plays): Lantern's score at its volume 0.8 is -37.2 dB; this game's was -49.5 dB at volume 0.22. Volume is now 0.9, which puts it at about -37.3 dB, within 2 dB of Lantern's. The worst-case peak stays under 0.3. The effects are now relatively quieter against the bed than the earlier rule ("bed under a quarter of the quietest effect") allowed. Nobody has listened yet: check that the cues still cut through.

@@ -100,7 +100,7 @@ const options = settings('alibi', {
 }, { rec: labRec });
 const brisk = () => options.get('pace') === 'brisk';
 const applyLook = () => { canvas.style.filter = options.get('look') === 'bright' ? 'brightness(1.2) saturate(1.08)' : ''; };
-const snd = sound({ on: () => profile.sound });
+const snd = sound({ on: () => profile.sound, music: { preset: 'bell', bpm: 62, key: -3, volume: 0.9 } });
 const { fx, bump, log: fxLog } = feedback({ canSound: () => profile.sound });
 // The night shift (sim.js SHIFT): endless generated cases, three lives. Its
 // own key; nothing in alibi-save changes. alibi-shift: { best, runs }.

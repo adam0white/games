@@ -39,7 +39,7 @@ const store = () => writeJson('sling-save', save), keep = () => writeJson('sling
 const open = () => Math.max(prog.at, Math.min(save.level, LEVELS - 1));   // the furthest garden that may be played
 const starSum = () => prog.g.reduce((a, b) => a + b, 0);
 
-const snd = sound({ on: () => save.sound });
+const snd = sound({ on: () => save.sound, music: { preset: 'flute', bpm: 76, key: -2, volume: 0.8 } });
 const rec = home(lab('sling', { lang }), { slug: 'sling', back: ['#menu .card', '#done .card'], lang });
 rec.notice($('menu').firstElementChild); rec.toggle($('paused').firstElementChild);
 const { fx, log: fxLog } = feedback({ canSound: () => save.sound });

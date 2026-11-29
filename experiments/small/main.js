@@ -51,10 +51,13 @@ const order = deckOrder();
 
 // ---------- sound and touch ----------
 // Short notes on the page's own moves: a card coming to the middle, a game opened, Surprise me, a new game tried.
-// One switch (hub:small:sound, '0' is off) covers the notes and the phone's buzz where the browser has one.
+// One switch (hub:small:sound, '0' is off) covers the notes, the music and the phone's buzz where the browser has one.
+// Music (2026-11-29): a quiet bell bed from kit/music.js under the page, from the first touch. Until then the ♪ alone
+// promised music the page did not have (owner: "made me think there's something there I can't hear"). The switch now
+// says what it does in words: "♪ Music: on".
 const SOUND = 'hub:small:sound';
 const soundOn = () => read(SOUND) !== '0';
-const snd = sound({ on: soundOn });
+const snd = sound({ on: soundOn, music: { preset: 'bell', bpm: 60, volume: 0.45 } });
 const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
 // Only after the player has touched the page: Chromium logs a warning for a buzz before that.
 const buzz = ms => { try { if (soundOn() && (navigator.userActivation?.hasBeenActive ?? true)) navigator.vibrate?.(ms); } catch {} };
@@ -65,8 +68,8 @@ const sfx = {
   surprise: () => { notes([523.25, 659.25, 783.99, 1046.5], 60, 0.12, 0.05); buzz([8, 40, 8]); },
   tried: () => { notes([783.99, 1046.5, 1318.5], 90, 0.35, 0.05, 'sine'); buzz([10, 50, 10]); },
 };
-function drawSound() { const b = $('sound'); b.classList.toggle('off', !soundOn()); b.setAttribute('aria-pressed', String(soundOn())); b.setAttribute('aria-label', t(soundOn() ? 'soundOn' : 'soundOff')); }
-$('sound').onclick = () => { write(SOUND, soundOn() ? '0' : '1'); drawSound(); if (soundOn()) sfx.card(at); };
+function drawSound() { const b = $('sound'); b.classList.toggle('off', !soundOn()); b.setAttribute('aria-pressed', String(soundOn())); b.textContent = t(soundOn() ? 'musicOn' : 'musicOff'); b.setAttribute('aria-label', b.textContent); }
+$('sound').onclick = () => { write(SOUND, soundOn() ? '0' : '1'); drawSound(); if (soundOn()) { snd.unlock(); sfx.card(at); } };
 
 // ---------- tonight ----------
 let picture = null; // the share picture for tonight, made when the result card first shows

@@ -192,3 +192,7 @@ Three loops, behind `?v=`, for a pick:
 **Not verified.** No person has played the deep page; whether pressure-by-speed reads on a real finger, whether 30-90 s feels good rather than slow, and which loop is best are Adam's call. Firefox (Adam's browser) is not in the checks. Tears were seen only from bots. Sound and haptics were not heard or felt.
 
 **Reproduce.** `node experiments/small/night-rubbing/deep-bots.mjs` and `--mutate`; screenshots with the phone check above.
+
+## 2026-11-29: music louder
+
+The owner heard no music in the small games. Measured offline (kit/music.js alone, calm mid-run mood, RMS above 300 Hz, where a phone speaker plays): Lantern's score at its volume 0.8 is -37.2 dB; this game's was -45.2 dB at volume 0.32 (deep sheet 0.28). Volume is now 0.8 (deep sheet 0.7), which puts it at about -37.2 dB (deep sheet -38.4 dB), within 2 dB of Lantern's. The worst-case peak stays under 0.3. The effects are now relatively quieter against the bed than the earlier rule ("bed under a quarter of the quietest effect") allowed. Nobody has listened yet: check that the cues still cut through.
