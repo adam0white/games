@@ -22,23 +22,51 @@ test('mode routing, protocol guards, metrics isolation and same-round recovery',
    report: async () => {},
   }) } };
   const ctx = { waitUntil: p => p };
-  for (const mode of ['classic', 'feast', 'rush', 'haul', 'haul-practice']) {
+  for (const [base, socket, mode] of [
+    ...['classic', 'feast', 'rush', 'haul', 'haul-practice'].map(mode => ['/crumbwar', '/crumbwar/play', mode]),
+    ...['haul', 'haul-practice'].map(mode => ['/haul', '/haul/socket', mode]),
+  ]) {
    calls.length = 0;
-   let r = await worker.fetch(new Request(`https://game.test/crumbwar/play?mode=${mode}&lt=test-key`, { headers: { Upgrade: 'websocket' } }), env, ctx);
+   let r = await worker.fetch(new Request(`https://game.test${socket}?mode=${mode}&lt=test-key`, { headers: { Upgrade: 'websocket' } }), env, ctx);
    assert.equal(r.status, 200);
    assert.deepEqual(calls[0], ['dir', mode === 'classic' ? 'dir:enam' : `dir:${mode}:enam`]);
    assert.equal(calls[1][1], mode === 'classic' ? 'enam-0' : `${mode}:enam-0`);
    assert.equal(calls[1][2].get('name'), 'enam-0');
    assert.equal(calls[1][2].get('mode'), mode);
    calls.length = 0;
-   r = await worker.fetch(new Request(`https://game.test/crumbwar/api/metrics?mode=${mode}&lt=test-key`), env, ctx);
+   r = await worker.fetch(new Request(`https://game.test${base}/api/metrics?mode=${mode}&lt=test-key`), env, ctx);
    assert.equal((await r.json()).mode, mode);
    assert.equal(calls.length, 7);
    assert.ok(calls.every(([, name]) => mode === 'classic' ? /^dir:[a-z]+$/.test(name) : name.startsWith(`dir:${mode}:`)));
    calls.length = 0;
-   await worker.fetch(new Request(`https://game.test/crumbwar/api/status?mode=${mode}&lt=test-key&room=enam-0`), env, ctx);
+   await worker.fetch(new Request(`https://game.test${base}/api/status?mode=${mode}&lt=test-key&room=enam-0`), env, ctx);
    assert.equal(calls[0][1], mode === 'classic' ? 'enam-0' : `${mode}:enam-0`);
   }
+  for (const [from, to, dest] of [
+    ['/haul?lang=tr', '/haul/?lang=tr'],
+    ['/crumbwar/haul?lang=tr', '/haul/?lang=tr'],
+    ['/crumbwar/haul/', '/haul/', 'document'],
+    ['/crumbwar/duels/haul/?lang=tr#invite=test', '/haul/?lang=tr#invite=test', 'document'],
+    ['/crumbwar/haul/', '/haul/play/', 'empty'],
+    ['/crumbwar/haul/?queued=1', '/haul/play/?queued=1', 'iframe'],
+    ['/crumbwar/haul/haul.js', '/haul/legacy-entry.js?entry=play', 'script'],
+    ['/crumbwar/duels/haul/lobby.js', '/haul/legacy-entry.js?entry=lobby', 'script'],
+    ['/crumbwar/duels/haul/transport.js', '/haul/ranked-transport.js', 'script'],
+    ['/crumbwar/duels/ratings.js', '/haul/ratings.js', 'script'],
+  ]) {
+    const response = await worker.fetch(new Request('https://game.test' + from, {
+      headers: dest ? { 'Sec-Fetch-Dest': dest } : {},
+    }), env, ctx);
+    assert.equal(response.status, 301, from);
+    assert.equal(response.headers.get('Location'), 'https://game.test' + to, from);
+  }
+  for (const prefix of ['/haul/api/arena/', '/crumbwar/api/arena/haul/']) {
+    const rankedEnv = { ARENA: { getByName: () => ({ board: () => [] }) } };
+    const res = await worker.fetch(new Request('https://game.test' + prefix + 'board'), rankedEnv, ctx);
+    assert.deepEqual(await res.json(), { board: [] });
+  }
+  assert.equal((await worker.fetch(new Request('https://game.test/haul/api/metrics?lt=test-key'), env, ctx)).status, 200);
+  assert.equal((await worker.fetch(new Request('https://game.test/haul/socket?mode=feast'), env, ctx)).status, 400);
   calls.length = 0;
   const bad = await worker.fetch(new Request('https://game.test/crumbwar/play?mode=unknown', { headers: { Upgrade: 'websocket' } }), env, ctx);
   assert.equal(bad.status, 400);
@@ -77,4 +105,64 @@ test('mode routing, protocol guards, metrics isolation and same-round recovery',
   const oldRound = await ghostRoom.fetch(new Request('https://room/?mode=feast&name=enam-0&explicit=1&resume=resume-token'));
   assert.equal(oldRound.status, 410, 'old round progress cannot resume into the new round');
   assert.equal(ghostRoom.world, null, 'a paused room releases the prior round');
+});
+
+test('Haul publishes both Worker routes and has its own indexable asset policy', () => {
+  const configText = fs.readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
+  const config = JSON.parse(configText.replace(/^\s*\/\/.*$/gm, ''));
+  const routes = config.routes.map(route => route.pattern);
+  for (const suffix of ['/haul', '/haul/*', '/crumbwar', '/crumbwar/*']) {
+    assert.ok(routes.includes('play.adamwhite.work' + suffix), suffix);
+  }
+  for (const path of ['/haul', '/haul/socket', '/haul/api/*', '/crumbwar/play', '/crumbwar/api/*']) {
+    assert.ok(config.assets.run_worker_first.includes(path), path);
+  }
+  const headers = fs.readFileSync(new URL('../public/_headers', import.meta.url), 'utf8');
+  const blocks = Object.fromEntries(headers.trim().split(/\n\s*\n/).map(rule => {
+    const [path, ...lines] = rule.split('\n');
+    return [path, lines.join('\n')];
+  }));
+  assert.match(blocks['/crumbwar/*'], /X-Robots-Tag: noindex/i);
+  assert.doesNotMatch(blocks['/haul/*'], /noindex/i);
+  assert.match(blocks['/haul/*'], /frame-src 'self'/);
+  assert.match(blocks['/haul/*'], /frame-ancestors 'self'/);
+});
+
+test('legacy entry modules rescue partly loaded pages and hand a running ranked lobby its game exports', async t => {
+  // Execute the real entry module. Only the game body is stubbed because it
+  // needs a full game DOM. A previously loaded lobby awaits haulReady, then
+  // calls start(), and later finishDuel() on the same module.
+  const entry = fs.readFileSync(new URL('../public/haul/legacy-entry.js', import.meta.url), 'utf8');
+  const game = 'data:text/javascript,' + encodeURIComponent(
+    "export const haulReady = Promise.resolve('ready'), start = () => 'started', finishDuel = () => 'finished';");
+  const source = entry.replace("import('./play/haul.js')", 'import(' + JSON.stringify(game) + ')');
+  const visits = [];
+  const oldLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  const oldWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  t.after(() => {
+    if (oldLocation) Object.defineProperty(globalThis, 'location', oldLocation); else delete globalThis.location;
+    if (oldWindow) Object.defineProperty(globalThis, 'window', oldWindow); else delete globalThis.window;
+  });
+  for (const [page, module, framed, expected] of [
+    ['/crumbwar/duels/haul/', 'lobby', false, '/haul/'],
+    ['/crumbwar/haul/', 'play', false, '/haul/'],
+    ['/crumbwar/haul/', 'play', true, '/haul/play/'],
+    ['/crumbwar/duels/haul/', 'play', false, null],
+  ]) {
+    globalThis.window = {};
+    window.top = framed ? {} : window;
+    globalThis.location = { pathname: page, search: '?lang=tr&queued=1', hash: '#invite=test', replace: url => visits.push(url) };
+    visits.length = 0;
+    const moduleUrl = 'https://game.test/haul/legacy-entry.js?entry=' + module;
+    const loaded = source.replace('import.meta.url', JSON.stringify(moduleUrl));
+    const entryModule = await import('data:text/javascript,' + encodeURIComponent(loaded) + '#' + page + framed);
+    if (expected) {
+      assert.deepEqual(visits, [expected + location.search + location.hash]);
+    } else {
+      assert.deepEqual(visits, []);
+      assert.equal(await entryModule.haulReady, 'ready');
+      assert.equal(entryModule.start(), 'started');
+      assert.equal(entryModule.finishDuel(), 'finished');
+    }
+  }
 });

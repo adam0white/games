@@ -2,7 +2,7 @@
 // All five browser-equivalent guests and their cookies live only in memory.
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { HAUL_VERSION, unpackFrame } from '../public/crumbwar/haul/wire.js';
+import { HAUL_VERSION, unpackFrame } from '../public/haul/play/wire.js';
 import { ARENA_API } from '../src/arena-config.mjs';
 
 const origin = process.env.ARENA_ORIGIN ?? 'http://127.0.0.1:8799';

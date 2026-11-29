@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="theme-color" content="#293227">
+    <title>Haul</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./play/haul.css">
+    <link rel="stylesheet" href="./duels.css">
+  </head>
+  <body>
+    <main class="lobby" id="duels">
+      <header class="entry">
+        <h1>Haul</h1>
+        <button id="lobby-language" class="text-button" type="button" data-i18n="language" data-i18n-aria="switchLanguage">TR</button>
+      </header>
+      <p class="pitch" data-i18n="pitch">Bank sugar or pull the cracker home. Score the most points in 45 seconds.</p>
+      <section class="play-card" id="play-card" aria-label="Play Haul" data-i18n-aria="play">
+        <p id="feedback" role="status" aria-live="polite"></p>
+        <div id="choices" class="actions">
+          <a id="solo" class="primary" href="./play/?mode=practice" data-i18n="solo">Practice</a>
+          <a id="casual" href="./play/?mode=rival" data-i18n="casual">Find a rival</a>
+          <button id="ranked" hidden data-i18n="ranked">Ranked</button>
+          <button id="invite-host" hidden data-i18n="invite">Invite a friend</button>
+        </div>
+        <div id="queue" hidden>
+          <div class="actions">
+            <button id="queue-practice" data-i18n="whileWaiting">Practice while waiting</button>
+            <button id="fallback" hidden data-i18n="fallback">Leave queue for bot match</button>
+            <button id="cancel-queue" data-i18n="leaveQueue">Leave queue</button>
+          </div>
+          <div id="queue-game" hidden></div>
+        </div>
+        <div id="open-invite" hidden>
+          <label for="invite-url" data-i18n="singleUse">Single-use invite · unrated</label>
+          <input id="invite-url" type="url" readonly>
+          <div class="actions"><button id="share-invite" data-i18n="share">Share link</button><button id="cancel-invite" data-i18n="cancelInvite">Cancel invite</button></div>
+        </div>
+        <div id="incoming" class="actions" hidden>
+          <button id="claim" class="primary" data-i18n="accept">Accept invite</button>
+          <button id="dismiss" data-i18n="dismiss">Dismiss</button>
+        </div>
+        <div id="assigned" hidden><button id="resume" class="primary" data-i18n="resume">Return to duel</button></div>
+        <button id="reload" hidden data-i18n="retry">Retry</button>
+      </section>
+      <div id="duel-notice"></div>
+      <details id="options">
+        <summary data-i18n="settings">Settings and recording</summary>
+        <div id="lobby-settings"></div><div id="duel-record"></div>
+      </details>
+      <details id="ranked-details">
+        <summary data-i18n="standings">Ranked standings and results</summary>
+        <div id="your-rating" hidden>
+          <span data-i18n="yourRating">Your Elo</span><strong id="rating"></strong><span id="rank-label"></span>
+        </div>
+        <div class="standings">
+          <section aria-labelledby="board-title">
+            <h2 id="board-title" data-i18n="board">Leaderboard</h2>
+            <table id="board-table" hidden>
+              <thead><tr><th scope="col" data-i18n="alias">Alias</th><th scope="col">Elo</th><th scope="col" data-i18n="games">Games</th></tr></thead>
+              <tbody id="board"></tbody>
+            </table>
+            <p id="no-board"></p>
+          </section>
+          <section aria-labelledby="results-title">
+            <h2 id="results-title" data-i18n="recent">Your recent results</h2>
+            <ul id="results"></ul><p id="no-results" data-i18n="noResults">Play a duel to see your results.</p>
+          </section>
+        </div>
+        <section aria-labelledby="guest-heading">
+          <h2 id="guest-heading" data-i18n="profile">Guest profile</h2>
+          <p data-i18n="cookie">Your guest cookie keeps your rating in this browser. Clearing it loses access to your results.</p>
+          <button id="new-guest" hidden data-i18n="newGuest">Get a guest alias</button>
+          <form id="profile" hidden>
+            <label for="alias" data-i18n="yourAlias">Your alias</label>
+            <input id="alias" name="alias" autocomplete="off" maxlength="24" required aria-describedby="alias-help">
+            <p id="alias-help" data-i18n="aliasHelp">Up to 24 letters, digits, spaces or hyphens. Start with a letter or digit.</p>
+            <label class="check"><input id="public-alias" type="checkbox"><span data-i18n="publish">Show my alias, Elo and ranked games on the leaderboard</span></label>
+            <button type="submit" data-i18n="save">Save profile</button>
+          </form>
+        </section>
+      </details>
+    </main>
+    <template id="match-banner">
+      <aside class="duel-banner">
+        <strong id="match-kind"></strong><span id="match-state" role="status" aria-live="polite"></span>
+      </aside>
+    </template>
+    <script type="module" src="./lobby.js"></script>
+  </body>
+</html>

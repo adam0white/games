@@ -1,0 +1,43 @@
+.lobby { width: min(100% - 32px, 650px); margin: 0 auto; padding: clamp(16px, 4vh, 38px) 0 35px; }
+.lobby .entry { display: flex; align-items: center; justify-content: space-between; height: auto; border: 0; gap: 16px; }
+.entry h1, .lobby h2 { font-family: Georgia, serif; letter-spacing: -.03em; margin: 0; }
+.entry h1 { font-size: clamp(40px, 8vw, 64px); }
+.lobby h2 { font-size: 22px; }
+.lobby p { line-height: 1.45; color: var(--muted); margin: .5em 0; }
+.lobby .pitch { margin: .35em 0 1em; max-width: 42ch; }
+.lobby .play-card { padding: clamp(12px, 3vw, 20px); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lobby button, #choices a { min-height: 44px; border: 1px solid var(--line); border-radius: 7px; padding: 8px 12px; color: var(--ink); background: #343f32; font-weight: 650; }
+.lobby button.primary, #choices a.primary { background: var(--green); color: #20311e; border-color: #e4f6b8; }
+.lobby button:disabled { opacity: .55; }
+.lobby .text-button { background: transparent; }
+.lobby a { color: var(--green); }
+#feedback:empty { display: none; }
+#feedback { margin-top: 0; }
+#reload { margin-top: 8px; }
+.lobby details { border-bottom: 1px solid var(--line); padding: .5em 0; }
+.lobby summary { padding: 12px 0; cursor: pointer; font-weight: 650; }
+#duel-notice { margin: .75em 0; }
+#your-rating { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+#your-rating strong { color: var(--green); font: 700 26px/1.1 Georgia, serif; }
+#lobby-settings .on { color: var(--green); border-color: var(--green); }
+#lobby-settings button { margin-right: 5px; }
+#ranked-details section { padding: 14px 0; }
+.lobby input:not([type=checkbox]) { width: 100%; max-width: 420px; display: block; padding: 9px; margin: 5px 0 8px; border: 1px solid #697663; border-radius: 6px; background: #1c241d; color: var(--ink); font: inherit; }
+.lobby .check { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+.lobby input[type=checkbox] { accent-color: var(--green); }
+.standings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 0 24px; }
+.standings table { border-collapse: collapse; width: 100%; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.standings td, .standings th { padding: 7px 4px; border-bottom: 1px solid var(--line); text-align: end; }
+.standings tr > :first-child { text-align: start; overflow-wrap: anywhere; }
+#results { padding: 0; list-style: none; }
+#results li { padding: 7px 0; border-bottom: 1px solid var(--line); }
+.duel-banner { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 5px 0; font-size: 13px; }
+.duel-banner strong { color: var(--green); }
+.duel-game #welcome, .duel-game .end-actions, .duel-game #rematch, .duel-game #status { display: none !important; }
+.duel-game[data-terminal] .command { visibility: hidden; }
+#queue-game { margin-top: 10px; }
+#queue-game iframe { display: block; width: 100%; height: min(78vh, 720px); border: 1px solid var(--line); border-radius: 8px; background: #293227; }
+
+#choices a { display: grid; place-items: center; text-align: center; text-decoration: none; }

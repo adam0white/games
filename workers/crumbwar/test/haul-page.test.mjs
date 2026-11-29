@@ -2,10 +2,12 @@
 // decompressed records in memory. No network, browser, or replacement recorder.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { rememberPlayNotice } from "../public/haul/play/entry.js";
 import { registerHooks } from "node:module";
 import { gunzipSync } from "node:zlib";
-import { CRACKER_VALUE, SPENDS, createHaul } from "../public/crumbwar/haul/sim.js";
-import { HAUL_VERSION, PRACTICE_MODE, packFrame } from "../public/crumbwar/haul/wire.js";
+import { CRACKER_VALUE, SPENDS, createHaul } from "../public/haul/play/sim.js";
+import { HAUL_VERSION, PRACTICE_MODE, packFrame } from "../public/haul/play/wire.js";
 
 function storage(initial = {}) {
   const map = new Map(Object.entries(initial));
@@ -15,7 +17,7 @@ function storage(initial = {}) {
     removeItem: (k) => map.delete(k),
   };
 }
-async function page(t, { off = false, late = false } = {}) {
+async function page(t, { off = false, late = false, search = "", saved = {}, lobbyClick, noSettings = false } = {}) {
   let releaseKit, animationFrame;
   const fills = [], faces = [], labels = [], labelPositions = [], ants = [];
   const rings = [], loads = [], nests = [];
@@ -154,9 +156,7 @@ async function page(t, { off = false, late = false } = {}) {
     }
     get href() { return this.link; }
     set href(value) { this.link = new URL(value, "https://play.example/").href; }
-    querySelectorAll(selector) {
-      return selector === "a" ? links : [];
-    }
+
   }
   doc.getElementById = (id) => {
     if (!elements.has(id)) {
@@ -174,13 +174,6 @@ async function page(t, { off = false, late = false } = {}) {
     left = new Element(),
     right = new Element(),
     scoreboard = new Element();
-  const links = ["/crumbwar/", "/crumbwar/feast/", "/crumbwar/rush/"].map(
-    (path) => {
-      const a = new Element("a");
-      a.href = "https://play.example" + path;
-      return a;
-    },
-  );
   doc.getElementById("play").disabled = true;
   doc.querySelector = (selector) =>
     ({
@@ -189,13 +182,18 @@ async function page(t, { off = false, late = false } = {}) {
       ".arena-label.right": right,
       ".scoreboard": scoreboard,
     })[selector] ?? null;
-  doc.querySelectorAll = selector => selector === 'a[href^="/crumbwar/"]' ? links : [];
+  doc.querySelectorAll = () => [];
   doc.documentElement = {};
   doc.body = new Element("body");
   doc.body.append(...elements.values());
   doc.visibilityState = "visible";
   doc.hidden = false;
-  const url = new URL("https://play.example/crumbwar/haul/");
+  // Use the mounted game shell for manual-entry tests. Direct play URLs exercise
+  // the real one-tap path and its redirect when the mode is missing.
+  const url = new URL((search ? "/haul/play/" : "/haul/") + search, "https://play.example");
+  const visits = [];
+  url.assign = value => visits.push(value);
+  url.replace = value => visits.push(value);
   class Socket {
     static OPEN = 1;
     readyState = 1;
@@ -230,7 +228,7 @@ async function page(t, { off = false, late = false } = {}) {
     location: url,
     navigator: { language: "en", languages: ["en"], maxTouchPoints: 1 },
     history: { replaceState() {} },
-    localStorage: storage(off ? { "hf-lab-recording-off": "1" } : {}),
+    localStorage: storage({ ...saved, ...(off ? { "hf-lab-recording-off": "1" } : {}) }),
     sessionStorage: storage(),
     innerWidth: 320,
     innerHeight: 568,
@@ -256,6 +254,7 @@ async function page(t, { off = false, late = false } = {}) {
   }
   const hooks = registerHooks({
     resolve(spec, context, next) {
+      if (noSettings && spec === "./options.js") throw new Error("settings unavailable");
       if (spec === "/kit/lab.js" && late) {
         const path = new URL("../../../experiments/kit/lab.js", import.meta.url)
           .href;
@@ -288,8 +287,9 @@ async function page(t, { off = false, late = false } = {}) {
     }
     assert.equal(pendingUploads, null);
   });
+  if (lobbyClick) rememberPlayNotice(lobbyClick, true);
   await import(
-    "../public/crumbwar/haul/haul.js?test=" + encodeURIComponent(t.name)
+    "../public/haul/play/haul.js?test=" + encodeURIComponent(t.name)
   );
   if (!late)
     for (let i = 0; i < 50 && doc.getElementById("play").disabled; i++)
@@ -300,6 +300,7 @@ async function page(t, { off = false, late = false } = {}) {
     sockets,
     received,
     releaseKit,
+    visits,
     paintedRings: rings,
     paintedLoads: loads,
     paintedNests: nests,
@@ -394,7 +395,7 @@ function moveSlider(p, value, type = "input") {
   slider.dispatchEvent(new Event(type));
 }
 
-test("Practice keeps its mode through a rematch and returns to the start card for Rival", async t => {
+test("Practice keeps its mode through a rematch and returns to the unified lobby for Rival", async t => {
   const p = await page(t);
   const el = id => p.doc.getElementById(id);
   p.click("language");
@@ -435,24 +436,15 @@ test("Practice keeps its mode through a rematch and returns to the start card fo
   await new Promise(resolve => setTimeout(resolve, 1000));
   p.click("change-rival");
   assert.equal(ws.readyState, 3);
-  assert.equal(el("welcome").hidden, false);
-  assert.equal(el("end").hidden, true);
-  p.click("play");
-  const rival = p.sockets[1];
-  assert.equal(rival.url.searchParams.get("mode"), "haul");
-  const real = enter(p, rival);
-  horn(rival, real);
-  const three = await flush(p.received, 3);
-  assert.equal(three[2].data.start.mode, "haul");
-  assert.equal(three[2].data.start.rivalMode, "rival");
+  assert.deepEqual(p.visits, ["https://play.example/haul/?lang=tr"]);
 });
 
-test("a lost Practice session returns to the two named choices", async t => {
-  const p = await page(t);
-  p.click("practice");
+test("a lost Practice session offers retry in the chosen mode", async t => {
+  const p = await page(t, { search: "?mode=practice&labRunSource=agent" });
   p.sockets[0].onclose({ code: 4003 });
-  assert.match(p.doc.getElementById("play").innerHTML, /Find a rival/);
-  assert.equal(p.doc.getElementById("practice").textContent, "Practice");
+  assert.equal(p.doc.getElementById("play").hidden, true);
+  assert.equal(p.doc.getElementById("practice").textContent, "Retry practice");
+  assert.equal(p.doc.getElementById("back").href, "https://play.example/haul/?labRunSource=agent&lang=en");
   p.click("practice");
   assert.equal(p.sockets[1].url.searchParams.get("mode"), PRACTICE_MODE);
 });
@@ -688,7 +680,7 @@ test("a setting selected above a clipped notice is saved without a linked event 
   const row = p.doc.getElementById("settings").children.find(el => el.dataset.setting === "grooves");
   row.children.find(el => el.dataset?.value === "off").click();
   key(p, "KeyB");
-  assert.equal(localStorage.getItem("crumbwar-haul:set:grooves"), "off");
+  assert.equal(localStorage.getItem("haul:set:grooves"), "off");
   notice.getBoundingClientRect = () => ({ top: 20, bottom: 80, height: 60 });
   p.click("play");
   const ws = p.sockets[0], s = enter(p, ws);
@@ -955,14 +947,14 @@ test("cloth defaults off, locks with the vote, and reports preference and the ac
   const ws = p.sockets[0], s = enter(p, ws);
   horn(ws, s);
   p.click("cloth-vote");
-  assert.equal(localStorage.getItem("crumbwar-haul:set:cloth"), null, "the 800ms result guard covers settings");
+  assert.equal(localStorage.getItem("haul:set:cloth"), null, "the 800ms result guard covers settings");
   await new Promise(resolve => setTimeout(resolve, 1000));
   p.click("cloth-vote");
-  assert.equal(localStorage.getItem("crumbwar-haul:set:cloth"), "on");
+  assert.equal(localStorage.getItem("haul:set:cloth"), "on");
   p.click("rematch");
   assert.deepEqual(ws.sent, ['[1,"again",1]']);
   p.click("cloth-vote");
-  assert.equal(localStorage.getItem("crumbwar-haul:set:cloth"), "on", "a sent vote locks the preference");
+  assert.equal(localStorage.getItem("haul:set:cloth"), "on", "a sent vote locks the preference");
   const next = createHaul(2, { round: 2 });
   next.series = { game: 2, wins: [0,1], draws: 0, groove: [-0.2,0.8], finished: false };
   frame(ws, next, 2);
@@ -1001,8 +993,8 @@ test("Rematch sends the cloth choice displayed for this result after another tab
   await new Promise(resolve => setTimeout(resolve, 1000));
   const vote = p.doc.getElementById("cloth-vote");
   assert.equal(vote.getAttribute("aria-pressed"), "false");
-  localStorage.setItem("crumbwar-haul:set:cloth", "on");
-  p.win.dispatchEvent(Object.assign(new Event("storage"), { key: "crumbwar-haul:set:cloth", newValue: "on" }));
+  localStorage.setItem("haul:set:cloth", "on");
+  p.win.dispatchEvent(Object.assign(new Event("storage"), { key: "haul:set:cloth", newValue: "on" }));
   p.click("rematch");
   assert.deepEqual(ws.sent, ['[1,"again"]']);
   assert.equal(vote.getAttribute("aria-pressed"), "false");
@@ -1047,8 +1039,8 @@ for (const lost of [false, true]) test(
 
 test("a settled Arena round records ranked eligibility without its match or lobby profile", async t => {
   const p = await page(t);
-  const { start, finishDuel } = await import("../public/crumbwar/haul/haul.js?test=" + encodeURIComponent(t.name));
-  const { connectDuel } = await import("../public/crumbwar/duels/haul/transport.js");
+  const { start, finishDuel } = await import("../public/haul/play/haul.js?test=" + encodeURIComponent(t.name));
+  const { connectDuel } = await import("../public/haul/ranked-transport.js");
   const match = { id: crypto.randomUUID(), kind: "ranked" };
   start("ranked", { noticeSeen: true, connect: callbacks => connectDuel(match, callbacks, {
     phase() {}, result() { finishDuel("won"); }, lost() { assert.fail("unexpected disconnect"); },
@@ -1066,4 +1058,80 @@ test("a settled Arena round records ranked eligibility without its match or lobb
     assert.ok(!Object.keys(part).some(k => /alias|elo|playerId|matchId|^rating$/i.test(k)));
   }
   assert.ok(!JSON.stringify(p.received).includes(match.id));
+  const back = p.doc.getElementById("back");
+  back.dataset.ranked = "true";
+  back.textContent = "Return to standings";
+  back.href = "/haul/?lang=en#standings";
+  p.click("language");
+  assert.equal(back.textContent, "Return to standings");
+  assert.equal(back.href, "https://play.example/haul/?lang=en#standings", "the lobby owns the ranked link");
+});
+
+for (const [lang, again] of [["en", "Practice again"], ["tr", "Tekrar alıştırma yap"]]) {
+  test(`queued practice in ${lang} offers just a practice replay, even with a saved cloth preference`, async t => {
+    const p = await page(t, { search: "?queued=1&lang=" + lang, lobbyClick: "practice",
+      saved: { "crumbwar-haul:set:cloth": "on" } });
+    const el = id => p.doc.getElementById(id);
+    assert.equal(p.sockets.length, 1);
+    const [ws] = p.sockets;
+    assert.equal(ws.url.pathname, "/haul/socket");
+    assert.equal(ws.url.searchParams.get("mode"), PRACTICE_MODE);
+    const s = enter(p, ws);
+    s.mode = "practice";
+    horn(ws, s);
+    assert.equal(el("end").hidden, false);
+    assert.equal(el("welcome").hidden, true);
+    assert.equal(el("back").hidden, true);
+    const html = readFileSync(new URL("../public/haul/play/index.html", import.meta.url), "utf8");
+    const card = html.slice(html.indexOf('<div id="end"'), html.indexOf('<div id="welcome"'));
+    const actions = [...card.matchAll(/<(?:a|button)\b([^>]*)>/g)].map(([, attrs]) => {
+      const id = attrs.match(/\bid="([^"]+)"/)?.[1];
+      assert.ok(id, "each end-card action has an id");
+      return id;
+    });
+    assert.deepEqual(actions.filter(id => !el(id).hidden), ["rematch"]);
+    assert.ok(el("rematch").innerHTML.startsWith(again));
+    const [run] = await flush(p.received, 1);
+    assert.equal(run.data.start.cloth, "on");
+    assert.equal(localStorage.getItem("haul:set:cloth"), "on");
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    p.click("change-rival");
+    p.click("cloth-vote");
+    p.click("rematch");
+    assert.deepEqual(ws.sent, ['[1,"again"]']);
+    ws.onclose({ code: 4003 });
+    assert.equal(el("play").hidden, true);
+    p.click("practice");
+    assert.equal(p.sockets[1].url.searchParams.get("mode"), PRACTICE_MODE);
+  });
+}
+
+for (const [mode, click, recorded] of [["practice", null, false], ["rival", "practice", false], ["rival", "rival", true]]) {
+  test(`one-tap ${mode} with ${click || "no"} lobby notice records ${recorded}`, async t => {
+    const p = await page(t, { search: "?mode=" + mode, lobbyClick: click,
+      saved: { "crumbwar-haul:set:grooves": "off", "haul:set:grooves": "on" } });
+    const [ws] = p.sockets;
+    assert.equal(ws.url.searchParams.get("mode"), mode === "rival" ? "haul" : PRACTICE_MODE);
+    assert.equal(sessionStorage.getItem("haul:play-notice"), null);
+    assert.equal(localStorage.getItem("haul:set:grooves"), "on", "existing Haul setting takes precedence");
+    const s = enter(p, ws);
+    horn(ws, s);
+    const runs = await flush(p.received, 1);
+    assert.equal(runs.length, Number(recorded));
+  });
+}
+
+test("opening the game shell without a mode goes to the lobby with the original query and hash", async t => {
+  const p = await page(t, { search: "?lang=tr&labRunSource=agent#invite=example" });
+  assert.deepEqual(p.visits, ["https://play.example/haul/?lang=tr&labRunSource=agent#invite=example"]);
+  assert.equal(p.sockets.length, 0);
+});
+
+test("unavailable settings never block a one-tap game", async t => {
+  const p = await page(t, { search: "?mode=practice", noSettings: true });
+  assert.equal(p.sockets.length, 1);
+  const s = enter(p, p.sockets[0]);
+  horn(p.sockets[0], s);
+  assert.equal(p.doc.getElementById("end").hidden, false);
+  assert.equal(p.doc.getElementById("cloth-vote").hidden, true);
 });

@@ -7,7 +7,7 @@
 // Worker's batched refusal counts. The object `dir:lt` holds load test totals only and never has rooms.
 import { DurableObject } from 'cloudflare:workers';
 import { assign, clearReservations } from './assign.mjs';
-import { HAUL_VERSION, isHaulMode } from '../public/crumbwar/haul/wire.js';
+import { HAUL_VERSION, isHaulMode } from '../public/haul/play/wire.js';
 import { PROTO } from '../public/crumbwar/shared/config.js';
 import { fold, hourOf, isPeak, HOUR, KEEP_HOURS } from './metrics.mjs';
 

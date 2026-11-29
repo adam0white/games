@@ -1,21 +1,22 @@
-# Crumbwar
+# Crumbwar and Haul
 
-A many-player ant game. One Worker serves four modes:
+One Worker serves Haul and the three Crumbwar modes.
 
-- Haul: `/crumbwar/haul/`. Each colony starts with 20 ants foraging. The slider assigns ants to the cracker one at a time. Spend banked sugar to get haulers to the rope faster or strengthen the ants already pulling. Sugar banked in the middle of the round earns triple. The first-round clock starts at 45 seconds. Once the cracker is home, the remaining sugar runs play out at 8× speed. Rematches have shorter clocks.
+- Haul: `/haul/`. The lobby offers Practice, casual rivals, ranked duels and private invites. Each colony starts with 20 ants foraging. The slider assigns ants to the cracker one at a time. Spend banked sugar to get haulers to the rope faster or strengthen the ants already pulling. Sugar banked in the middle of the round earns triple. The first-round clock starts at 45 seconds. Once the cracker is home, the remaining sugar runs play out at 8× speed. Rematches have shorter clocks.
 - Classic: `https://play.adamwhite.work/crumbwar/`. Four colonies carry food home and bite each other.
 - Feast: `https://play.adamwhite.work/crumbwar/feast/`. Eat crumbs and smaller ants. Grow through six ranks.
 - Rush: `https://play.adamwhite.work/crumbwar/rush/`. Two-minute colony rounds with goals, golden crumbs, seeds, a hill and frenzy.
 
-One Durable Object runs each room. Haul defaults to Rival, with up to two human seats. Practice has a separate directory and one human seat per table. Both use Haul's order protocol. The other modes stream individual ant movement. Modes have separate rooms and directories. "Crumbwar" is a working name.
+One Durable Object runs each room. Casual Haul admits up to two human seats. Practice has a separate directory and one human seat per table. Both use Haul's order protocol. The other modes stream individual ant movement. Modes have separate rooms and directories.
 
-**Owner decision (2026-11-23).** The owner asked for this game: massively multiplayer, built on Cloudflare with Durable Objects, with bots to fill rooms. That is the owner decision that `AGENTS.md` requires for multiplayer and for new server infrastructure. It covers this Worker only. The page is unlisted and `noindex`; outside publishing stays paused.
+**Owner decision (2026-11-23).** The owner asked for this game: massively multiplayer, built on Cloudflare with Durable Objects, with bots to fill rooms. That is the owner decision that `AGENTS.md` requires for multiplayer and for new server infrastructure. It covers this Worker only. Crumbwar sends `noindex`. Haul is listed on the site and allows indexing.
 
 This is a technical base. The design choices and their costs are in [DECISIONS.md](DECISIONS.md). Art and game feel come later.
 
 ## Layout
 
-- `public/crumbwar/` is the page. `shared/` holds the code that the page and the server both run: constants, movement, the wire format and prediction.
+- `public/haul/` holds the Haul lobby and `play/` holds the gameplay page.
+- `public/crumbwar/` holds the Crumbwar pages. `shared/` holds the code that the page and the server both run: constants, movement, the wire format and prediction.
 - `src/sim.mjs` is the game. It is pure and seeded. `src/bots.mjs` drives bots. `src/net.mjs` writes messages.
 - `src/room.mjs` is the `Room` Durable Object. `src/directory.mjs` is the `Directory` Durable Object, one per region, which picks a room. `src/index.mjs` is the Worker.
 - `test/` are unit tests. `loadtest/bench.mjs` times the room pipeline in Node. `loadtest/load.mjs` connects simulated clients to a running server.
@@ -56,7 +57,7 @@ Lab recording: the page loads the shared kit recorder (`/kit/lab.js`) the same w
 
 Watching it: `GET /crumbwar/api/health` lists rooms that were lost or ran slow in the last 6 hours, and the workflow `.github/workflows/crumbwar-watch.yml` turns new entries into a GitHub issue labelled `crumbwar-alert`. Joins are limited to 60 a minute per address. Both are described in [DECISIONS.md](DECISIONS.md) under "Alerts" and "Rooms and scaling".
 
-`npx wrangler rollback` returns to the previous version. To remove the game, run `npx wrangler delete`: the routes go with the Worker, and `/crumbwar/` then falls through to the static site, which has no such path. Rooms store nothing, so there is no data to migrate or restore. A deploy does not close open sockets at once: an occupied room can run the old code for minutes (seen 2026-11-24). Pages and rooms of another `PROTO` are kept apart by the version check. A rollback past the version check removes it.
+`npx wrangler rollback` returns to the previous version. To remove the game, run `npx wrangler delete`: the routes go with the Worker, and `/crumbwar/` then falls through to the static site, which has no such path. The Arena ladder persists ranked profiles and results. Preserve its bindings and migrations. A deploy does not close open sockets at once: an occupied room can run the old code for minutes (seen 2026-11-24). Pages and rooms of another `PROTO` are kept apart by the version check. A rollback past the version check removes it.
 
 ## Mode checks
 
@@ -72,4 +73,4 @@ Metrics and status accept `mode=classic`, `mode=feast`, `mode=rush`, `mode=haul`
 
 From this directory, run `node measure.mjs haul --check` and `node loadtest/haul-bench.mjs`. Adding `--off` disables sugar purchases in the simulation and must make the balance check exit 1. [NOTES.md](NOTES.md) has the pass line and results.
 
-Start a fresh local Wrangler instance on port 8799. Run `node loadtest/haul-walk.mjs /tmp/crumbwar-haul-shots` with `PLAYWRIGHT` pointing to a directory containing the Playwright package. The walk drags the slider, buys Sprint, checks both colonies reached the rope, and replays the accepted decisions against the room’s deposits and score. It compares those decisions with the intercepted recording. It writes five numbered PNGs per viewport and language. The local receiver keeps the agent's records in memory.
+Start a fresh local Wrangler instance on port 8799 with a local `ARENA_SECRET`. Run `node loadtest/haul-walk.mjs /tmp/crumbwar-haul-shots` with `PLAYWRIGHT` pointing to a directory containing the Playwright package. The walk drags the slider, buys Sprint, checks both colonies reached the rope, and replays the accepted decisions against the room’s deposits and score. It compares those decisions with the intercepted recording. It writes five numbered PNGs per viewport and language. The local receiver keeps the agent's records in memory.

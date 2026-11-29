@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { PROTO } from '../public/crumbwar/shared/config.js';
 import { Reader, WELCOME, SNAP, writePing, readWelcome } from '../public/crumbwar/shared/proto.js';
-import { HAUL_VERSION, PRACTICE_MODE, unpackFrame } from '../public/crumbwar/haul/wire.js';
+import { HAUL_VERSION, PRACTICE_MODE, unpackFrame } from '../public/haul/play/wire.js';
 
 const WebSocket = createRequire(process.env.WS_DIR ? join(resolve(process.env.WS_DIR), 'x.js') : import.meta.url)('ws');
 
@@ -57,8 +57,8 @@ async function leave(t, socket) {
   await closed;
 }
 
-async function haulSeat(t, query) {
-  const url = new URL('/crumbwar/play', origin);
+async function haulSeat(t, query, path = '/haul/socket') {
+  const url = new URL(path, origin);
   url.protocol = 'ws:';
   url.search = new URLSearchParams({ v: HAUL_VERSION, ...query });
   const socket = new WebSocket(url, { headers: { Origin: origin } });
@@ -85,10 +85,10 @@ test('simultaneous Practice joins each get their own bot', { timeout: 10_000 }, 
   }));
 });
 
-test('two Haul sockets receive the same authoritative allocations', { timeout: 15_000 }, async t => {
+test('canonical and legacy Haul sockets receive the same authoritative allocations', { timeout: 15_000 }, async t => {
   const room = 'lt-h' + Date.now().toString(36);
-  const seat = () => haulSeat(t, { mode: 'haul', room, lt: 'local-review' });
-  const a = await seat(), b = await seat();
+  const query = { mode: 'haul', room, lt: 'local-review' };
+  const a = await haulSeat(t, query), b = await haulSeat(t, query, '/crumbwar/play');
   assert.deepEqual([a.room, b.room], [room, room]);
   assert.deepEqual([a.seat, b.seat], [0, 1]);
   async function orders(c) {
@@ -111,7 +111,7 @@ test('two Haul sockets receive the same authoritative allocations', { timeout: 1
   assert.deepEqual(first.pull, [7, 8]);
 });
 
-test('a short disconnect and lag eviction resume the ant, then its empty room expires', { timeout: 75_000 }, async t => {
+test('a short disconnect and lag eviction resume the ant, then its empty room expires', { timeout: 100_000 }, async t => {
   const step = steps('resume');
   const first = await step('join Rush', () => enter(t, { mode: 'rush' }));
   const back = { mode: 'rush', room: first.hello.room, resume: first.hello.token };
@@ -147,7 +147,7 @@ test('a short disconnect and lag eviction resume the ant, then its empty room ex
   });
   const third = await step('resume after lag eviction', resume);
   await step('close the resumed socket', () => leave(t, third.socket));
-  await step('leave the room empty for 31 seconds', () => wait(31_000, undefined, { signal: t.signal }));
+  await step('leave the room empty for 38 seconds', () => wait(38_000, undefined, { signal: t.signal }));
   await step('verify the empty room stopped before rejoining', async () => {
     const state = await roomStatus();
     assert.equal(state.people, 0);

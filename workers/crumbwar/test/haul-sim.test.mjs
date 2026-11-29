@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   ANTS, CRACKER_VALUE, HZ, ROUND_TICKS, SPENDS, WALK_PER_TICK,
   botOrders, canSpend, createHaul, setPull, spend, stepHaul,
-} from '../public/crumbwar/haul/sim.js';
+} from '../public/haul/play/sim.js';
 
 function advance(s, until, emit) {
   while (!s.result && !until(s)) stepHaul(s, emit);

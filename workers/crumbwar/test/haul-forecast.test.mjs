@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { forecastNextAnt, forecastSentAnt } from '../public/crumbwar/haul/forecast.js';
-import { ANTS, botOrders, createHaul, setPull, spend, stepHaul } from '../public/crumbwar/haul/sim.js';
-import { packFrame, unpackFrame } from '../public/crumbwar/haul/wire.js';
+import { forecastNextAnt, forecastSentAnt } from '../public/haul/play/forecast.js';
+import { ANTS, botOrders, createHaul, setPull, spend, stepHaul } from '../public/haul/play/sim.js';
+import { packFrame, unpackFrame } from '../public/haul/play/wire.js';
 
 const frame = (s, round = 1) => unpackFrame(JSON.parse(packFrame(s, round, [true, true], []))).state;
 

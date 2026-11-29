@@ -1,14 +1,14 @@
 // Against a fresh local wrangler dev on port 8799. Geometry, input, timing, recorder and sockets are real.
-// Wrangler serves Crumbwar assets; the production site's kit files come from this checkout.
+// Wrangler serves Haul assets; the production site's kit files come from this checkout.
 // The lab endpoint is intercepted before transmission. Files are numbered for blind review.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { HAUL_VERSION, PRACTICE_MODE, unpackFrame } from '../public/crumbwar/haul/wire.js';
-import { practiceOrders } from '../public/crumbwar/haul/practice.js';
-import { SPENDS, createHaul, botOrders, setPull, spend, stepHaul } from '../public/crumbwar/haul/sim.js';
+import { HAUL_VERSION, PRACTICE_MODE, unpackFrame } from '../public/haul/play/wire.js';
+import { practiceOrders } from '../public/haul/play/practice.js';
+import { SPENDS, createHaul, botOrders, setPull, spend, stepHaul } from '../public/haul/play/sim.js';
 
 if (process.argv.length !== 3) throw new Error('Usage: node loadtest/haul-walk.mjs OUTPUT_DIRECTORY');
 const output = resolve(process.argv[2]);
@@ -72,9 +72,18 @@ async function walk(browser, width, height, lang) {
     page.setDefaultTimeout(12_000);
     page.on('pageerror', e => errors.push(String(e)));
     page.on('response', response => {
+      // A first visit has no ranked guest cookie.
+      if (response.status() === 401 && new URL(response.url()).pathname.endsWith('/status')) return;
       if (response.status() >= 400) errors.push(response.status() + ' ' + response.url());
     });
-    page.on('requestfailed', request => errors.push(request.url() + ' ' + request.failure()?.errorText));
+    page.on('requestfailed', request => {
+      const path = new URL(request.url()).pathname;
+      const failure = request.failure()?.errorText;
+      // One-tap play may navigate away before the lobby finishes its read.
+      if (failure === 'net::ERR_ABORTED' && request.method() === 'GET' &&
+          /\/api\/arena\/(?:haul\/)?(?:board|status)$/.test(path)) return;
+      errors.push(path + ' ' + failure);
+    });
     let seat, latest;
     page.on('websocket', ws => ws.on('framereceived', ({ payload }) => {
       const m = JSON.parse(String(payload));
@@ -120,23 +129,24 @@ async function walk(browser, width, height, lang) {
       assert.deepEqual(bounds.clippedForecast, [], 'both forecasts fit inside the allocation panel');
       await page.screenshot({ path: join(dir, '0' + n + '.png') });
     };
-    await page.goto(origin + '/crumbwar/haul/?labRunSource=agent&lang=' + lang);
-    await page.locator('.lab-notice').waitFor();
-    await page.waitForFunction(() => !document.getElementById('play').disabled);
+    await page.goto(origin + '/haul/?labRunSource=agent&lang=' + lang);
+    const notice = page.locator('#duel-notice .lab-notice');
+    await notice.waitFor();
     assert.equal(await page.locator('html').getAttribute('lang'), lang);
-    assert.ok(await page.locator('.lab-notice').evaluate(notice => {
-      const r = notice.getBoundingClientRect(), card = notice.closest('.card').getBoundingClientRect();
-      return r.height > 0 && r.top >= Math.max(0, card.top) && r.bottom <= Math.min(innerHeight, card.bottom);
+    assert.ok(await notice.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight;
     }), 'the complete notice is visible before Play');
-    await geometry(page, ['play', 'practice', 'gear', 'language']);
-    assert.equal(await page.locator('#preferences').isVisible(), false);
-    await tap('gear');
+    await geometry(page, ['solo', 'casual', 'lobby-language']);
+    const settings = page.locator('#options summary');
+    await settings.click();
     for (const control of ['[data-setting="grooves"]', '[data-setting="cloth"]', '.lab-toggle input']) {
       assert.ok(await page.locator(control).isVisible(), control + ' is available in settings');
     }
-    await tap('gear');
-    await shot(1);
-    await tap(practice ? 'practice' : 'play');
+    await settings.click();
+    await page.screenshot({ path: join(dir, '01.png') });
+    await tap(practice ? 'solo' : 'casual');
+    await page.waitForURL(url => url.pathname === '/haul/play/' && url.searchParams.get('mode') === mode);
     await page.waitForFunction(() => document.body.dataset.seat !== undefined);
     assert.equal(seat, 0, 'start against a fresh room on port 8799');
     const waitForState = async (predicate, message) => {
@@ -264,9 +274,10 @@ async function walk(browser, width, height, lang) {
       'the recorder kept each accepted decision from both seats');
     if (practice) {
       await tap('change-rival');
-      await geometry(page, ['play', 'practice', 'gear']);
+      await page.waitForURL(url => url.pathname === '/haul/');
+      await geometry(page, ['casual', 'solo']);
       latest = null;
-      await tap('play');
+      await tap('casual');
       await waitForState(s => s?.mode === 'rival', 'Practice exits to competitive matchmaking');
       assert.deepEqual(errors, []);
       return;

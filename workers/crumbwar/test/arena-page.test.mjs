@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { apiBase, connectDuel, recordingFields } from '../public/crumbwar/duels/haul/transport.js';
-import { HAUL_VERSION, packFrame } from '../public/crumbwar/haul/wire.js';
-import { createHaul } from '../public/crumbwar/haul/sim.js';
+import { readFileSync } from 'node:fs';
+import { tables } from '../public/haul/lobby-words.js';
+import { apiBase, connectDuel, recordingFields } from '../public/haul/ranked-transport.js';
+import { HAUL_VERSION, packFrame } from '../public/haul/play/wire.js';
+import { createHaul } from '../public/haul/play/sim.js';
 
 function globals(t, values) {
   for (const [key, value] of Object.entries(values)) {
@@ -23,7 +25,7 @@ function transport(t, kind = 'ranked') {
     send(data) { this.sent.push(data); }
     receive(data) { this.onmessage({ data: typeof data === 'string' ? data : JSON.stringify(data) }); }
   }
-  globals(t, { location: new URL('https://example.org/crumbwar/duels/haul/'), WebSocket: Socket });
+  globals(t, { location: new URL('https://example.org/haul/'), WebSocket: Socket });
   t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 10000 });
   const match = { id: crypto.randomUUID(), kind };
   const client = connectDuel(match, {
@@ -88,52 +90,226 @@ test('a Practice seat cannot become a ranked recording', t => {
   assert.deepEqual(recordingFields('invite'), { mode: 'haul-invite', rivalMode: 'rival', ratingEligible: false });
 });
 
-test('opening the lobby reads the board without creating a guest, and the queue retains priority through the bot offer', async t => {
-  const elements = new Map(), calls = [];
-  function element() {
-    return {
-      hidden: false, value: '', children: [],
-      append(...children) { this.children.push(...children); },
-      replaceChildren(...children) { this.children = children; },
-      querySelectorAll() { return []; }, querySelector() { return null; },
-    };
+// Parse the shipped HTML so an extra button, a missing hidden attribute, or a
+// control moved to a visible parent changes the in-process page assertions.
+class Element {
+  constructor(tag) {
+    this.tag = tag; this.children = []; this.dataset = {}; this.classList = { add() {} }; this.textContent = '';
   }
-  function get(id) { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); }
-  const snap = { profile: { alias: 'Sugar Ant', publicAlias: false, rating: 1500, games: 0, provisional: true },
-    board: [], recent: [], queued: false, waitMs: 0, botOffered: false, match: null, invite: null };
-  let guest = false;
-  globals(t, { location: new URL('https://example.org/crumbwar/duels/haul/'), addEventListener() {},
-    document: { getElementById: get, createElement: element, hidden: false }, fetch: async (url, opts) => {
-      const action = url.slice(apiBase.length);
+  append(...children) { for (const child of children) { child.parent = this; this.children.push(child); } }
+  replaceChildren(...children) { this.children = []; this.append(...children); }
+  before(child) { child.parent = this.parent; this.parent.children.splice(this.parent.children.indexOf(this), 0, child); }
+  after(child) { child.parent = this.parent; this.parent.children.splice(this.parent.children.indexOf(this) + 1, 0, child); }
+  focus() {}
+  setAttribute(k, v) { this[k] = v; }
+  matches(selector) {
+    if (selector.startsWith('#')) return this.id === selector.slice(1);
+    if (selector.startsWith('[')) return this[selector.slice(1, -1)] !== undefined;
+    if (selector.includes('.')) {
+      const [tag, name] = selector.split('.');
+      return (!tag || tag === this.tag) && this.className?.split(' ').includes(name);
+    }
+    return this.tag === selector;
+  }
+  querySelectorAll(selector) {
+    return this.children.flatMap(child => [...(child.matches(selector) ? [child] : []),
+      ...(child.tag === 'template' ? [] : child.querySelectorAll(selector))]);
+  }
+  querySelector(selector) { return this.querySelectorAll(selector)[0]; }
+  cloneNode() {
+    const node = Object.assign(new Element(this.tag), this, { children: [], parent: null });
+    node.append(...this.children.map(child => child.cloneNode())); return node;
+  }
+  get visible() { return !this.hidden && (!this.parent || this.parent.visible && (this.parent.tag !== 'details' || this.parent.open)); }
+}
+function parsePage(html) {
+  const root = new Element('document'), stack = [root];
+  for (const [token] of html.matchAll(/<![^>]*>|<[^>]+>|[^<]+/g)) {
+    const parent = stack.at(-1);
+    if (token.startsWith('<!')) continue;
+    if (token.startsWith('</')) { stack.pop(); continue; }
+    if (!token.startsWith('<')) { parent.textContent += token.trim(); continue; }
+    const tag = /^<(\w+)/.exec(token)[1], node = new Element(tag);
+    for (const [, key, value] of token.slice(tag.length + 1).matchAll(/([\w-]+)(?:="([^"]*)")?/g)) {
+      node[key === 'class' ? 'className' : key] = value ?? true;
+      if (key.startsWith('data-')) node.dataset[key.slice(5).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = value;
+    }
+    parent.append(node);
+    if (!['input', 'br', 'link', 'meta'].includes(tag)) stack.push(node);
+    if (tag === 'template') node.content = { cloneNode() {
+      const fragment = new Element('fragment'); fragment.append(...node.children.map(child => child.cloneNode())); return fragment;
+    } };
+  }
+  return root;
+}
+const lobbyHTML = readFileSync(new URL('../public/haul/index.html', import.meta.url), 'utf8');
+const playHTML = readFileSync(new URL('../public/haul/play/index.html', import.meta.url), 'utf8');
+const flush = () => new Promise(resolve => setImmediate(resolve));
+let pageCount = 0;
+async function page(t, lang, { match = null, incoming = false, reloadQueue = false, offline = false } = {}) {
+  const doc = parsePage(lobbyHTML), get = id => doc.querySelector('#' + id);
+  doc.documentElement = doc.querySelector('html');
+  doc.body = doc.querySelector('body');
+  doc.getElementById = get;
+  doc.importNode = node => node.cloneNode();
+  doc.createElement = tag => new Element(tag);
+  const calls = [], sockets = [], events = new EventTarget();
+  const profile = { rating: 1500, games: 0, provisional: true };
+  const snap = { board: [], recent: [], queued: reloadQueue, match, profile, invite: null };
+  const network = { guest: Boolean(match || reloadQueue), fail: offline };
+  const url = new URL('https://example.org/haul/?lang=' + lang);
+  if (incoming) url.hash = '#invite=' + crypto.randomUUID();
+  globals(t, {
+    location: url, document: doc, PORTAL: 'test', addEventListener: events.addEventListener.bind(events),
+    localStorage: { getItem() { return null; }, setItem() {} },
+    history: { replaceState(_, __, value) { url.href = new URL(value, url); } },
+    DOMParser: class { parseFromString(html) { return parsePage(html); } },
+    WebSocket: class { static OPEN = 1; readyState = 1; constructor() { sockets.push(this); } close() {} },
+    fetch: async (path, opts) => {
+      if (network.fail) throw new Error('No network');
+      if (path === '/haul/play/') return new Response(playHTML);
+      assert.ok(path.startsWith('/haul/api/arena/'));
+      const action = path.slice(apiBase.length);
+      if (opts.method === 'POST') assert.equal(opts.referrerPolicy, 'same-origin');
       calls.push([opts.method, action]);
-      if (action === 'status' && !guest) return new Response(null, { status: 401 });
-      if (action === 'guest') guest = true;
+      if (action === 'status' && !network.guest) return new Response(null, { status: 401 });
+      if (action === 'guest') network.guest = true;
       if (action === 'join') snap.queued = true;
-      if (action === 'fallback') snap.queued = false;
+      if (action === 'cancel' || action === 'fallback') { snap.queued = false; snap.invite = null; }
+      if (action === 'invite') snap.invite = { token: crypto.randomUUID(), expiresAt: Date.now() + 300000 };
       return Response.json(action === 'board' ? { board: [] } : snap);
     },
   });
   const hooks = registerHooks({ resolve(spec, context, next) {
     if (spec.startsWith('/kit/')) return next(new URL('../../../experiments' + spec, import.meta.url).href, context);
+    if (spec === './play/haul.js') return next('data:text/javascript,' + encodeURIComponent(
+      'export const haulReady = Promise.resolve(); export function start(mode, duel) { duel.connect({ onState() {}, onEvent() {}, onStatus() {} }); } export function finishDuel() {}'
+    ), context);
     return next(spec, context);
   } });
   t.after(() => hooks.deregister());
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  await import('../public/crumbwar/duels/haul/lobby.js');
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(calls, [['GET', 'status'], ['GET', 'board']]);
-  assert.equal(get('choices').hidden, false);
-  assert.equal(get('your-rating').hidden, true);
-  await get('ranked').onclick();
-  assert.deepEqual(calls.slice(-2), [['POST', 'guest'], ['POST', 'join']]);
-  assert.equal(get('queue').hidden, false);
-  assert.equal(get('fallback').hidden, true);
-  snap.waitMs = 16000; snap.botOffered = true;
-  t.mock.timers.tick(1500);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(get('fallback').hidden, false);
-  assert.deepEqual(calls.slice(-1), [['GET', 'status']]);
-  await get('fallback').onclick();
-  assert.deepEqual(calls.slice(-1), [['POST', 'fallback']]);
-  assert.equal(get('queue').hidden, true);
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  await import('../public/haul/lobby.js?test=' + ++pageCount);
+  await flush();
+  const actions = (scope = get('play-card')) => [...scope.querySelectorAll('button'), ...scope.querySelectorAll('a')]
+    .filter(el => el.visible).map(el => el.textContent).sort();
+  const press = id => get(id).onclick({ currentTarget: get(id), preventDefault() {} });
+  const poll = async () => { t.mock.timers.tick(1500); await flush(); };
+  return { doc, get, calls, snap, network, sockets, events, actions, press, poll };
+}
+
+for (const [lang, words] of Object.entries(tables)) {
+  test(lang + ' lobby renders idle, queue, offered, practicing, invite, and offline actions', async t => {
+    const p = await page(t, lang);
+    const check = (...keys) => assert.deepEqual(p.actions(), keys.map(k => words[k]).sort());
+    check('solo', 'casual', 'ranked', 'invite');
+    assert.deepEqual(p.calls, [['GET', 'status'], ['GET', 'board']]);
+    for (const [id, mode] of [['solo', 'practice'], ['casual', 'rival']]) {
+      p.press(id);
+      assert.match(p.get(id).href, new RegExp('^https://example.org/haul/play/\\?lang=' + lang + '&mode=' + mode + '$'));
+    }
+    await p.press('ranked');
+    assert.deepEqual(p.calls.slice(-2), [['POST', 'guest'], ['POST', 'join']]);
+    check('whileWaiting', 'leaveQueue');
+    assert.equal(p.get('feedback').textContent, words.searching);
+    p.snap.botOffered = true;
+    await p.poll();
+    check('whileWaiting', 'fallback', 'leaveQueue');
+    assert.equal(p.get('feedback').textContent, words.offered);
+    p.press('queue-practice');
+    const frame = p.get('queue-game').children[0];
+    assert.equal(new URL(frame.src).searchParams.get('queued'), '1');
+    for (let i = 0; i < 2; i++) {
+      await p.poll();
+      check('stop', 'leaveQueue');
+      const visibleLines = ['p', 'div', 'label', 'strong', 'span'].flatMap(tag => p.get('play-card').querySelectorAll(tag))
+        .filter(el => el.visible && el.textContent.trim());
+      assert.deepEqual(visibleLines.map(el => el.textContent), [words.practicing]);
+      assert.deepEqual(p.get('queue-game').children, [frame]);
+    }
+    p.network.fail = true;
+    await p.poll();
+    check('stop', 'leaveQueue');
+    assert.equal(p.get('feedback').textContent, words.queueReconnecting);
+    assert.equal(p.get('cancel-queue').disabled, true);
+    assert.equal(p.get('queue-practice').disabled, false);
+    assert.deepEqual(p.get('queue-game').children, [frame]);
+    p.network.fail = false;
+    await p.poll();
+    check('stop', 'leaveQueue');
+    assert.equal(p.get('cancel-queue').disabled, false);
+    assert.equal(p.get('feedback').textContent, words.practicing);
+    assert.deepEqual(p.get('queue-game').children, [frame]);
+    p.press('queue-practice');
+    check('whileWaiting', 'fallback', 'leaveQueue');
+    await p.press('fallback');
+    assert.deepEqual(p.calls.at(-1), ['POST', 'fallback']);
+    check('solo', 'casual', 'ranked', 'invite');
+    await p.press('invite-host');
+    check('share', 'cancelInvite');
+    assert.match(p.get('invite-url').value, /\/haul\/#invite=/);
+    p.network.fail = true;
+    await p.poll();
+    check('retry');
+    assert.equal(p.get('feedback').textContent, words.offline);
+    p.network.fail = false;
+    await p.press('reload');
+    check('share', 'cancelInvite');
+    await p.press('cancel-invite');
+    check('solo', 'casual', 'ranked', 'invite');
+  });
+
+  test(lang + ' incoming invite shows accept and dismiss, and dismiss restores idle', async t => {
+    const p = await page(t, lang, { incoming: true });
+    assert.deepEqual(p.actions(), [words.accept, words.dismiss].sort());
+    assert.equal(p.get('feedback').textContent, words.incoming);
+    p.press('dismiss');
+    assert.deepEqual(p.actions(), [words.solo, words.casual, words.ranked, words.invite].sort());
+    assert.equal(location.hash, '');
+  });
+
+  test(lang + ' assigned, live and finished duel render only their own actions', async t => {
+    const p = await page(t, lang, { match: { kind: 'ranked', id: crypto.randomUUID() } });
+    assert.deepEqual(p.actions(), [words.resume]);
+    await p.press('resume');
+    assert.equal(p.get('duels').hidden, true);
+    const game = p.doc.querySelector('main.game');
+    const gameButtons = () => game.querySelectorAll('button').filter(el => el.visible).map(el => el.id).sort();
+    assert.deepEqual(gameButtons(), ['grip', 'language', 'rush']);
+    assert.deepEqual(game.querySelectorAll('a').filter(el => el.visible).map(el => el.id), ['back']);
+    const link = p.get('back');
+    assert.equal(link.textContent, words.leave);
+    assert.equal(p.get('match-state').textContent, words.waiting);
+    const ws = p.sockets.at(-1);
+    ws.onmessage({ data: JSON.stringify({ kind: 'welcome', seat: 0, mode: 'ranked' }) });
+    ws.onmessage({ data: JSON.stringify({ kind: 'result', reason: 'forfeit', winner: 0 }) });
+    assert.deepEqual(gameButtons(), ['language']);
+    assert.equal(link.textContent, words.back);
+    assert.equal(p.get('match-state').textContent, words.forfeit + ' · ' + words.won);
+    const other = lang === 'tr' ? 'en' : 'tr';
+    p.doc.documentElement.lang = other;
+    p.events.dispatchEvent(new Event('haul-language'));
+    assert.deepEqual(game.querySelectorAll('a').filter(el => el.visible).map(el => el.textContent), [tables[other].back]);
+  });
+}
+
+test('an assigned rival replaces embedded practice after polling a restored ticket', async t => {
+  const p = await page(t, 'en', { reloadQueue: true });
+  p.press('queue-practice');
+  p.snap.queued = false;
+  p.snap.match = { kind: 'ranked', id: crypto.randomUUID() };
+  await p.poll();
+  assert.deepEqual(p.get('queue-game').children, []);
+  assert.equal(p.sockets.length, 1);
+  assert.equal(p.get('duels').hidden, true);
+});
+
+test('an unavailable ranked service leaves casual play available and retries safely', async t => {
+  const p = await page(t, 'en', { offline: true });
+  assert.deepEqual(p.actions(), ['Find a rival', 'Practice', 'Retry']);
+  assert.equal(p.get('feedback').textContent, tables.en.offline);
+  p.network.fail = false;
+  await p.press('reload');
+  assert.deepEqual(p.calls, [['GET', 'status'], ['GET', 'board']]);
+  assert.deepEqual(p.actions(), ['Find a rival', 'Invite a friend', 'Practice', 'Ranked']);
 });

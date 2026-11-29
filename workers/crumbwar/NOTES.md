@@ -1,4 +1,23 @@
-# Crumbwar · Haul
+# Haul
+
+## Standalone game and unified lobby · 2026-11-28
+
+The all-games page lists Haul at `/haul/`. Practice and Find a rival start a round in one tap. Ranked and Invite a friend share the same lobby, including Elo, recent results and the opt-in leaderboard. Crumbwar keeps Classic, Feast and Rush. Each Crumbwar menu links to Haul.
+
+| Request | Destination |
+| --- | --- |
+| `/haul` | 301 to `/haul/` |
+| Navigating to `/crumbwar/haul/` or `/crumbwar/duels/haul/` | 301 to `/haul/`, including the query. Browsers inherit the fragment. |
+| Old ranked tab fetching the game shell or opening its queue iframe | `/haul/play/` |
+| Casual and Practice sockets | `/haul/socket` and the existing `/crumbwar/play` |
+| Ranked and invite actions and sockets | `/haul/api/arena/`, with `play` for the socket. The original `/crumbwar/api/arena/haul/` prefix also works. |
+| Haul status, metrics and health | `/haul/api/` and the existing `/crumbwar/api/` |
+
+Both games use the same Worker. The existing room names, ladder pool, Durable Object classes and migrations carry over. Haul still uses protocol 7. The Worker copies a valid legacy guest cookie onto the new Arena API path so a returning player keeps their Elo and active ticket. Haul reads existing groove and cloth preferences when initializing its settings.
+
+The kit accepts a supplied game slug. The Human Framework receiver checks `LAB_GAME_IDS` in `apps/site/src/lab/linked.ts`. To switch recording to `haul`, add it to `LAB_PROTOTYPES` in `apps/site/src/lab/games.ts`, deploy the receiver, then update Haul's recorder and per-game opt-out handling. Until then Haul sends `crumbwar` with its existing mode field. The site's route-collision check in `scripts/experiments.test.mjs` requires the coordinator to add `haul` to `reservedPaths` in `worker-settings.mjs`.
+
+All 327 Worker tests and three catalog tests passed in-process. Restoring the extra bot offer failed the queue state tests in English and Turkish. The Haul and Rush Hill measurements exited 0. Haul with spending disabled exited 1, as required. The simulation, rival orders, scoring, clock and wire modules matched their source before the move byte for byte. The coordinator runs `loadtest/review-browser.mjs` on a fresh local ladder to check the 390 px lobby, a complete queued Practice round and the handoff when a second browser joins. Run `haul-walk.mjs` for live input and recording, `review-sockets.mjs` for old/new client interoperability, and `arena-round-robin.mjs` for ranked settlement. Use fresh local state for each run. After deployment, verify both game addresses, redirect queries and invite fragments, cache and robots headers, and a guest returning with only the old cookie.
 
 ## One more ant · protocol 7
 
@@ -11,11 +30,10 @@ Protocol 7 carries both forecasts for each seat. At seed 205, round 8, tick 70, 
 The live camera fits both nests and both sugar piles. Dotted paths show the routes. Returning ants carry outlined grains. In the 372-pixel-wide field used for the 390 × 844 phone fixture, the cracker spans 97 pixels and the grip counts use 13-pixel type. The paint test checks all 20 candidate slots and keeps the sugar labels clear of the ring. The browser walk adds a frame of the first laden return before any input.
 
 In-process verification passed 272 Crumbwar tests, all 50 balance checks (including 480 pinned Rival outcomes), and all 17 transport workloads. The coordinator owns the browser walk, socket checks and deployment. No person has played this version.
-||||||| Stash base
 
 ## Haul Duels · first Arena ruleset
 
-The unlisted entry is `/crumbwar/duels/haul/`. It offers a ranked human duel, immediate novice Practice and an unrated private invite. A queued player sees the Practice offer after 15 seconds. Continuing to wait keeps their original place. The private invitation expires after five minutes and admits one other guest. The casual page at `/crumbwar/haul/` and its `/crumbwar/play?mode=haul` socket still use the existing room directory.
+The original unlisted entry at `/crumbwar/duels/haul/` offered a ranked human duel, immediate novice Practice and an unrated private invite. A queued player sees the Practice offer after 15 seconds. Continuing to wait keeps their original place. The private invitation expires after five minutes and admits one other guest. Before the move, the casual page at `/crumbwar/haul/` used the room directory through `/crumbwar/play?mode=haul`.
 
 | Decision | First slice |
 | --- | --- |

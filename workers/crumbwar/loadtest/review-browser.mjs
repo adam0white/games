@@ -1,5 +1,5 @@
 // Start a local Wrangler server on port 8799. Run with PLAYWRIGHT=<directory with playwright>
-// node workers/crumbwar/loadtest/review-browser.mjs. Uses a disposable mobile Chromium context.
+// node workers/crumbwar/loadtest/review-browser.mjs. Use a fresh dev ladder with ARENA_SECRET set.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
@@ -72,6 +72,72 @@ try {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   }
   console.log('PASS blur and pagehide sent neutral synchronously and the local room acknowledged each input');
+
+  await context.close();
+  for (const lang of ['en', 'tr']) {
+    const mobile = { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } };
+    const host = await browser.newContext(mobile);
+    const rival = await browser.newContext(mobile);
+    try {
+      const a = await host.newPage(), b = await rival.newPage();
+      for (const p of [a, b]) {
+        p.setDefaultTimeout(12_000);
+        await p.route('https://human.adamwhite.work/**', route => route.abort());
+      }
+      // Exercise the real browser cookie jar with only the path that pre-move guests had.
+      const enrolled = await host.request.post(base + '/crumbwar/api/arena/haul/guest', {
+        headers: { Origin: base }, data: {},
+      });
+      assert.equal(enrolled.status(), 200);
+      const alias = (await enrolled.json()).profile.alias;
+      await host.clearCookies({ path: '/haul/api/arena/' });
+      const old = '/crumbwar/duels/haul/?lang=' + lang;
+      const redirect = await host.request.get(base + old, { maxRedirects: 0 });
+      assert.equal(redirect.status(), 301);
+      const lobby = await a.goto(base + old + '#kept');
+      assert.equal(new URL(a.url()).pathname, '/haul/');
+      assert.equal(new URL(a.url()).hash, '#kept');
+      assert.doesNotMatch(lobby.headers()['x-robots-tag'] || '', /noindex/i);
+      const crumbwar = await host.request.get(base + '/crumbwar/');
+      assert.match(crumbwar.headers()['x-robots-tag'] || '', /noindex/i);
+      assert.equal(await a.title(), 'Haul');
+      await a.locator('#ranked').waitFor();
+      await a.locator('#ranked-details summary').click();
+      assert.equal(await a.locator('#alias').inputValue(), alias, 'returning guest retains their original profile');
+      await a.locator('#ranked-details summary').click();
+      for (const id of ['solo', 'casual', 'ranked', 'invite-host']) {
+        const r = await a.locator('#' + id).boundingBox();
+        assert.ok(r && r.x >= 0 && r.x + r.width <= 391 && r.y >= 0 && r.y + r.height <= 844,
+          id + ' must fit on opening the 390 px lobby');
+      }
+      await a.locator('#ranked').click();
+      await a.locator('#queue-practice').click();
+      const practice = a.frameLocator('#queue-game iframe');
+      await practice.locator('#end').waitFor({ timeout: 65_000 });
+      const queueButtons = a.locator('#play-card button:visible');
+      assert.deepEqual((await queueButtons.evaluateAll(els => els.map(el => el.id))).sort(), ['cancel-queue', 'queue-practice']);
+      assert.equal(await a.locator('#feedback').isVisible(), true);
+      const endActions = practice.locator('#end').locator('button:visible, a:visible');
+      assert.equal(await endActions.count(), 1);
+      assert.equal(await endActions.first().getAttribute('id'), 'rematch');
+      await endActions.first().click();
+      await practice.locator('#end').waitFor({ state: 'hidden' });
+      await b.goto(base + '/haul/?lang=' + lang);
+      await b.locator('#ranked').click();
+      await Promise.all([a, b].map(async p => {
+        await p.waitForFunction(() => document.body.dataset.seat !== undefined &&
+          document.querySelector('main.duel-game') && !document.querySelector('#queue-game iframe'));
+        const back = p.locator('.duel-game header a:visible');
+        assert.equal(await back.count(), 1);
+        await p.locator('.duel-game[data-terminal]').waitFor({ timeout: 65_000 });
+        assert.equal(await back.count(), 1);
+      }));
+      console.log('PASS 390 px ' + lang + ' lobby, archived URL, queue practice end, replay and automatic ranked handoff');
+    } finally {
+      await host.close();
+      await rival.close();
+    }
+  }
 } finally {
   await browser.close();
 }

@@ -38,7 +38,7 @@ async function page(t, mode = 'classic', recorder, { search = '', coarse = true 
   doc.createElement = () => new Element();
   const links = ['classic', 'feast', 'rush', 'haul'].map(mode => {
     const a = new Element();
-    a.href = 'http://local/crumbwar/' + (mode === 'classic' ? '' : mode + '/');
+    a.href = mode === 'haul' ? 'http://local/haul/' : 'http://local/crumbwar/' + (mode === 'classic' ? '' : mode + '/');
     a.dataset.modeLink = mode;
     return a;
   });

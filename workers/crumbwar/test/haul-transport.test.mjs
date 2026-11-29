@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { connectHaul } from '../public/crumbwar/haul/transport.js';
-import { packFrame, unpackFrame } from '../public/crumbwar/haul/wire.js';
-import { createHaul } from '../public/crumbwar/haul/sim.js';
+import { connectHaul } from '../public/haul/play/transport.js';
+import { packFrame, unpackFrame } from '../public/haul/play/wire.js';
+import { createHaul } from '../public/haul/play/sim.js';
 
 for (const second of ['server kick', 'one-way timeout']) {
   test(`commands require an admitted frame; lag resumes once and stops on a second ${second}`, t => {
@@ -17,7 +17,7 @@ for (const second of ['server kick', 'one-way timeout']) {
       close(code) { this.code = code; this.readyState = 3; }
       receive(data) { this.onmessage({ data }); }
     }
-    for (const [name, value] of Object.entries({ WebSocket: Socket, location: new URL('http://localhost/crumbwar/haul/') })) {
+    for (const [name, value] of Object.entries({ WebSocket: Socket, location: new URL('http://localhost/haul/play/') })) {
       const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
       Object.defineProperty(globalThis, name, { value, configurable: true });
       t.after(() => descriptor ? Object.defineProperty(globalThis, name, descriptor) : delete globalThis[name]);

@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { POOL } from './arena-config.mjs';
-import { PROVISIONAL_GAMES } from '../public/crumbwar/duels/ratings.js';
+import { PROVISIONAL_GAMES } from '../public/haul/ratings.js';
 
 const SEASON = 'opening';
 const K = 32;

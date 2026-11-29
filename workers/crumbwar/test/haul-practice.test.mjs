@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { practiceOrders } from '../public/crumbwar/haul/practice.js';
-import { HZ, createHaul, setPull, stepHaul } from '../public/crumbwar/haul/sim.js';
+import { practiceOrders } from '../public/haul/play/practice.js';
+import { HZ, createHaul, setPull, stepHaul } from '../public/haul/play/sim.js';
 
 test('Practice gathers sugar and demonstrates the same four orders as the round clock shortens', () => {
   for (const layout of ['short-haul', 'short-sugar']) for (const round of [1, 8]) {

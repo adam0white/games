@@ -1,10 +1,10 @@
 // Each table is a separate two-seat Room. Measure the aggregate cost of advancing them one tick.
 // Network and storage latency are excluded. The sockets consume exactly the strings the room sends.
 import assert from 'node:assert/strict';
-import { unpackFrame } from '../public/crumbwar/haul/wire.js';
+import { unpackFrame } from '../public/haul/play/wire.js';
 import { performance } from 'node:perf_hooks';
 import { HaulRoom } from '../src/haul-room.mjs';
-import { createHaul, HZ } from '../public/crumbwar/haul/sim.js';
+import { createHaul, HZ } from '../public/haul/play/sim.js';
 
 function run(tables, scenario, cloth) {
   let bytes = 0, steps = 0, liveRoomSteps = 0, lockedRoomSteps = 0, simulatedMs = 0, peakClientSecond = 0;

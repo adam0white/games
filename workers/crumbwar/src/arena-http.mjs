@@ -1,6 +1,6 @@
-import { ARENA_API, POOL } from './arena-config.mjs';
-import { clearGuest, newGuest, readGuest, UUID } from './arena-identity.mjs';
-import { HAUL_VERSION } from '../public/crumbwar/haul/wire.js';
+import { ARENA_API, LEGACY_ARENA_API, POOL } from './arena-config.mjs';
+import { guestCookie, LEGACY_COOKIE_PATH, newGuest, readGuest, UUID } from './arena-identity.mjs';
+import { HAUL_VERSION } from '../public/haul/play/wire.js';
 
 const reads = new Set(['status', 'board', 'play']);
 const writes = new Set(['guest', 'profile', 'join', 'cancel', 'practice', 'fallback', 'invite', 'claim']);
@@ -32,7 +32,8 @@ async function readBody(request) {
 
 export async function arenaFetch(request, env) {
   const url = new URL(request.url);
-  const action = url.pathname.slice(ARENA_API.length);
+  const legacy = url.pathname.startsWith(LEGACY_ARENA_API);
+  const action = url.pathname.slice((legacy ? LEGACY_ARENA_API : ARENA_API).length);
   if (!reads.has(action) && !writes.has(action)) return fail(404, 'Unknown Arena route.');
   const method = writes.has(action) ? 'POST' : 'GET';
   if (request.method !== method) return fail(405, 'Method not allowed.', { Allow: method });
@@ -50,7 +51,16 @@ export async function arenaFetch(request, env) {
   if (!env.ARENA_SECRET) return fail(503, 'Guest sign-in is unavailable.');
 
   let guest = await readGuest(request.headers.get('Cookie'), env.ARENA_SECRET);
-  if (guest.invalid) return fail(401, 'Guest cookie expired or invalid.', { 'Set-Cookie': clearGuest });
+  if (guest.invalid) {
+    return fail(401, 'Guest cookie expired or invalid.', { 'Set-Cookie': guestCookie(null, legacy ? LEGACY_COOKIE_PATH : ARENA_API) });
+  }
+  // Only the old path receives a pre-move cookie. Check there before a guest
+  // can acquire a second profile or lose a pending ticket on the new page.
+  if (!legacy && !guest.id && (action === 'status' || action === 'guest')) {
+    url.pathname = LEGACY_ARENA_API + action;
+    url.search = '?copyGuest=1';
+    return new Response(null, { status: 307, headers: { Location: url.href, 'Cache-Control': 'private, no-store' } });
+  }
   if (!guest.id && action !== 'guest') return fail(401, 'Join as a guest first.');
   if ((limited.has(action) || !guest.id) && env.JOIN_LIMIT) {
     // Only the rate limiter sees the address. A guest can clear their cookie.
@@ -59,7 +69,8 @@ export async function arenaFetch(request, env) {
       return fail(429, 'Too many joins. Try again in a minute.', { 'Retry-After': '60' });
     }
   }
-  if (!guest.id) guest = await newGuest(env.ARENA_SECRET);
+  const creating = !guest.id;
+  if (creating) guest = await newGuest(env.ARENA_SECRET);
   if (action === 'play') {
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return fail(426, 'WebSocket upgrade required.');
     if (url.searchParams.get('v') !== String(HAUL_VERSION)) return fail(409, 'Reload for the current Haul rules.');
@@ -78,5 +89,10 @@ export async function arenaFetch(request, env) {
   }
   const reply = await ladder.lobby(guest.id, action === 'guest' ? 'status' : action, body);
   if (reply.error) return fail(reply.status, reply.error);
-  return json(reply, 200, guest.cookie ? { 'Set-Cookie': guest.cookie } : undefined);
+  const response = json(reply);
+  if (creating) response.headers.append('Set-Cookie', guestCookie(guest, LEGACY_COOKIE_PATH));
+  if (creating || (legacy && url.searchParams.get('copyGuest') === '1')) {
+    response.headers.append('Set-Cookie', guestCookie(guest));
+  }
+  return response;
 }

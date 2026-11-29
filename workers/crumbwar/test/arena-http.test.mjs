@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { arenaFetch } from '../src/arena-http.mjs';
-import { ARENA_API, POOL } from '../src/arena-config.mjs';
-import { newGuest, readGuest } from '../src/arena-identity.mjs';
-import { HAUL_VERSION } from '../public/crumbwar/haul/wire.js';
+import { ARENA_API, LEGACY_ARENA_API, POOL } from '../src/arena-config.mjs';
+import { guestCookie, LEGACY_COOKIE_PATH, newGuest, readGuest } from '../src/arena-identity.mjs';
+import { HAUL_VERSION } from '../public/haul/play/wire.js';
 
 const origin = 'https://arena.test';
 const request = (path, init) => new Request(origin + ARENA_API + path, init);
@@ -12,10 +12,9 @@ const cookiePair = cookie => cookie.split(';')[0];
 test('a signed guest cookie authenticates only its original id, expiry and key', async () => {
   const key = crypto.randomUUID();
   const guest = await newGuest(key);
-  const cookie = cookiePair(guest.cookie);
-  assert.match(guest.cookie, /; HttpOnly; Secure; SameSite=Strict;/);
-  assert.match(guest.cookie, /Path=\/crumbwar\/api\/arena\//);
-  assert.deepEqual(await readGuest('other=x; ' + cookie, key), { id: guest.id });
+  const cookie = guest.pair;
+  assert.ok(guestCookie(guest).includes('Path=' + ARENA_API + '; HttpOnly; Secure; SameSite=Strict;'));
+  assert.deepEqual(await readGuest('other=x; ' + cookie, key), guest);
   const [prefix, expiry, mac] = cookie.split('.');
   for (const altered of [
     cookie.replace(guest.id, crypto.randomUUID()),
@@ -43,7 +42,13 @@ function harness() {
     ARENA_MATCH: { getByName: id => ({ fetch(req) { calls.push({ id, req }); return new Response('socket'); } }) },
   };
   async function call(action, method = 'GET', headers = {}, body) {
-    return arenaFetch(request(action, { method, headers: { Origin: origin, ...headers }, body }), env);
+    const init = { method, headers: { Origin: origin, ...headers }, body };
+    const result = await arenaFetch(request(action, init), env);
+    if (result.status !== 307) return result;
+    const destination = new URL(result.headers.get('Location'));
+    assert.equal(destination.origin, origin);
+    assert.equal(destination.pathname, LEGACY_ARENA_API + action);
+    return arenaFetch(new Request(destination, init), env);
   }
   async function enroll() {
     const res = await call('guest', 'POST');
@@ -110,4 +115,33 @@ test('a status poll from a sibling site cannot renew a private queue ticket', as
   }
   assert.equal(calls.length, 1);
   assert.equal((await call('status', 'GET', { Cookie, 'Sec-Fetch-Site': 'same-origin' })).status, 200);
+});
+
+test('an existing guest moving paths keeps the signed identity, its expiry and its queue ticket', async () => {
+  const { env, calls } = harness();
+  const guest = await newGuest(env.ARENA_SECRET);
+  const response = await arenaFetch(request('status'), env);
+  assert.equal(response.status, 307);
+  assert.match(response.headers.get('Cache-Control'), /no-store/);
+  const migration = new URL(response.headers.get('Location'));
+  assert.equal(migration.origin, origin);
+  assert.equal(migration.pathname, LEGACY_ARENA_API + 'status');
+  const recovered = await arenaFetch(new Request(migration, { headers: { Cookie: guest.pair } }), env);
+  const migratedCookie = recovered.headers.getSetCookie();
+  assert.equal(migratedCookie.length, 1);
+  assert.ok(migratedCookie[0].includes('Path=' + ARENA_API + ';'));
+  assert.equal(cookiePair(migratedCookie[0]), guest.pair);
+  assert.deepEqual(calls.map(c => [c.player, c.action]), [[guest.id, 'status']]);
+  for (const prefix of [ARENA_API, LEGACY_ARENA_API]) {
+    const res = await arenaFetch(new Request(origin + prefix + 'status', { headers: { Cookie: guest.pair } }), env);
+    assert.equal(res.status, 200);
+    assert.equal(calls.at(-1).player, guest.id);
+  }
+
+  const enrolled = await arenaFetch(new Request(origin + LEGACY_ARENA_API + 'guest', { method: 'POST', headers: { Origin: origin } }), env);
+  const cookies = enrolled.headers.getSetCookie();
+  assert.equal(cookies.length, 2);
+  assert.equal(cookiePair(cookies[0]), cookiePair(cookies[1]));
+  assert.ok(cookies[0].includes('Path=' + LEGACY_COOKIE_PATH + ';'));
+  assert.ok(cookies[1].includes('Path=' + ARENA_API + ';'));
 });

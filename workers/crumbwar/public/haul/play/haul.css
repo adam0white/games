@@ -170,7 +170,7 @@ header a { color: var(--muted); text-decoration: none; }
 #gear { width: 44px; background: #374233; border: 1px solid var(--line); color: var(--ink); font-size: 21px; }
 #gear[aria-expanded="true"] { border-color: var(--green); }
 #lab .lab-notice { font-size: 11px !important; opacity: 1 !important; }
-#lab a, .card nav a { color: var(--green); }
+#lab a { color: var(--green); }
 #preferences { margin-top: 8px; padding-top: 5px; border-top: 1px solid var(--line); }
 #settings .setting { display: flex; align-items: center; gap: 5px; margin: 4px 0; }
 #settings b { flex: 1; }
@@ -187,8 +187,6 @@ header a { color: var(--muted); text-decoration: none; }
 #settings button.on, #cloth-vote[aria-pressed="true"] { background: #405636; border-color: var(--green); }
 .lab-toggle { font-size: 12px; }
 .lab-toggle input { accent-color: #8eb761; }
-.card nav { display: flex; gap: 18px; }
-.card nav a { padding-block: 8px; font-size: 12px; }
 .card .eyebrow { margin: 0 0 3px; color: var(--green); font-size: 9px; letter-spacing: .15em; font-weight: 800; }
 .result-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 #rematch { flex: none; background: #f4ce7e; border-color: #ffe7a5; color: #34280e; }
@@ -231,5 +229,3 @@ header a { color: var(--muted); text-decoration: none; }
   .controls { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 }
 
-/* Practice inside the Duels queue: no casual matchmaking or page links. */
-.queued #play, .queued header > a { display: none; }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fixedGripBankTicks } from '../public/crumbwar/haul/decision.js';
-import { createHaul, setPull, spend, stepHaul } from '../public/crumbwar/haul/sim.js';
+import { fixedGripBankTicks } from '../public/haul/play/decision.js';
+import { createHaul, setPull, spend, stepHaul } from '../public/haul/play/sim.js';
 
 function atRope(own, rival) {
   const s = createHaul(1);
