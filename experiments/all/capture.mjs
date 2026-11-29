@@ -12,14 +12,14 @@
 // commit it: a run can die early, a dialog can cover the shot, and a WebGL game can come back black.
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const require = createRequire(process.env.PLAYWRIGHT ? process.env.PLAYWRIGHT + '/' : import.meta.url);
 const { chromium } = require('playwright');
-const HERE = dirname(fileURLToPath(import.meta.url)), OUT = join(HERE, 'previews');
+const HERE = dirname(fileURLToPath(import.meta.url)), OUT = process.env.OUT ? resolve(process.env.OUT) : join(HERE, 'previews');
 const SITE = process.env.SITE || 'https://play.adamwhite.work';
 const POSTER = [640, 800], LOOP = [480, 600], LARGE = [960, 1200], POSTER_MAX = 60e3, LOOP_MAX = 400e3, LARGE_MAX = 150e3;
 // Frames a second and seconds of a loop, unless a game sets its own `fps` or `seconds`.
@@ -51,185 +51,479 @@ const zoomOn = (page, sel, k, x, y) => page.evaluate(([sel, k, x, y]) => { const
 // method: the loop encoder's quality steps and effort. The still is taken just before the loop starts.
 const PHONE = { width: 390, height: 844 };
 const GAMES = {
-  // Lantern leads the page and is shown largest, so it is played on a wider phone: its loop is a true 480x600.
   lantern: {
-    view: { width: 480, height: 1040 }, scale: 2, clip: { x: 0, y: 370, width: 480, height: 600 }, warm: 9, fps: 20, seconds: 4, large: true,
-    // Below about q 60 the light's flash after an ember leaves square ghosts in the water and steps in the dark banks;
-    // the slower encoder (m 6) keeps 80 frames at q 62 under 400 kB on the runs tried.
-    method: 6, quality: [62, 58, 54, 50, 46, 42],
-    probe: page => page.evaluate(() => ({ hearts: window.lanternSim().hearts, over: window.lanternSim().over || null, x: window.lanternSim().x })),
-    // The boat still has every heart, the run goes on, and the boat crossed the river's middle at least twice.
-    verify: (a, b, my) => b.hearts >= a.hearts && !b.over && (my.crossings || 0) >= 2,
+    view: { width: 480, height: 670 }, scale: 2, large: true,
+    clip: { x: 0, y: 53, width: 480, height: 600 },
+    warm: .2, fps: 8, seconds: 4.8, method: 5, quality: [60, 52, 46],
     async start(page) {
-      await page.click('#play'); await sleep(800);
+      await page.click('#moreOptions');
+      await page.click('#toSettings');
+      await page.click('#toView');
+      await page.click('[data-view="3d"]');
+      await page.waitForFunction(() => window.lanternState().view === '3d', null, { timeout: 12000 });
+      await page.click('#controls .back');
+      await page.click('#settings .back');
+      await page.evaluate(() => {
+        for (const id of ['hud', 'big', 'pause', 'tip', 'say', 'warn']) document.getElementById(id).style.visibility = 'hidden';
+      });
+      await page.click('#play');
+      await sleep(800);
       if (await page.isVisible('#tutorNo')) await page.click('#tutorNo');
       await sleep(400);
       if (await page.isVisible('#tutSkip')) await page.click('#tutSkip');
     },
-    // Slide steering: the boat moves as far as the finger does. The boat weaves from bank to bank so the steering shows:
-    // it crosses to the other side about every 1.1 s (22 steps), goes for an ember ahead on the side it is heading to,
-    // and keeps to that side but nearer the middle when a rock lies on its line.
+    ready: page => page.evaluate(() => {
+      const s = window.lanternSim();
+      return !s.over && s.t >= 1 && s.t < 2 && !s.taken;
+    }),
     async step(page, my) {
-      my.n = (my.n || 0) + 1;
-      if (my.n % 22 === 0) my.side = -(my.side || 1);
-      const r = await page.evaluate(side => {
-        const s = window.lanternSim(), c = window.lanternCentre(), h = 0.24; // about half the river's width early in a night
-        const X = k => k.x ?? k.x0, Y = k => k.y0 ?? k.y;
-        let goal = c + side * 0.85 * h;
-        const ember = (s.embers || []).filter(k => !k.got && Y(k) - s.y > 0.15 && Y(k) - s.y < 1.2 && (X(k) - c) * side > 0.03 && Math.abs(X(k) - c) < h)[0];
-        if (ember) goal = X(ember);
-        const blocks = g => (s.rocks || []).some(k => k.on !== false && Y(k) - s.y > -0.05 && Y(k) - s.y < 1.3 && Math.abs(X(k) - g) < (k.rad || 0.03) + 0.07);
-        if (blocks(goal)) goal = [c + side * 0.5 * h, c + side * 0.2 * h, c - side * 0.3 * h, c - side * 0.85 * h].find(g => !blocks(g)) ?? c;
-        return { want: goal - s.x, off: s.x - c };
-      }, my.side || 1).catch(() => null);
-      const want = r ? r.want : 0;
-      // Count the crossings during the loop: from one side of the river's middle to the other (0.05 either way).
-      if (my.rec && r && Math.abs(r.off) > 0.05) { const at = Math.sign(r.off); if (my.at && at !== my.at) my.crossings = (my.crossings || 0) + 1; my.at = at; }
-      if (!my.down) { my.x = 240; await page.mouse.move(my.x, 640); await page.mouse.down(); my.down = true; }
-      // The finger moves at up to 320 CSS pixels a second (the step runs 20 times a second).
-      my.x = clamp(my.x + clamp(want * 480, -16, 16), 30, 450);
-      await page.mouse.move(my.x, 640, { steps: 1 });
-      if (my.x <= 31 || my.x >= 449) { await page.mouse.up(); my.down = false; }
+      const returning = my.rec && my.startTime && Date.now() - my.startTime > 3550;
+      const move = await page.evaluate(opening => {
+        const s = window.lanternSim(), c = window.lanternCentre();
+        const ember = s.embers.find(e => !e.got && e.kind === 'ember' && e.y > s.y - .01);
+        const side = Math.sign((ember?.x ?? c) - c) || 1;
+        let target = !ember || ember.y - s.y > .68 ? c - .095 * side : ember.x;
+        if (opening && s.taken >= opening.taken + 2) target = c + opening.off;
+        return { dx: target - s.x, off: s.x - c, taken: s.taken };
+      }, returning ? my.opening : null);
+      if (my.rec) {
+        my.startTime ??= Date.now();
+        my.opening ??= { off: move.off, taken: move.taken };
+      }
+      const dx = move.dx;
+      if (Math.abs(dx) > .018) await page.keyboard.press(dx > 0 ? 'ArrowRight' : 'ArrowLeft', { delay: Math.min(82, Math.round(Math.abs(dx) * 1000)) });
     },
+    probe: page => page.evaluate(() => {
+      const s = window.lanternSim(), p = window.lanternState();
+      return { taken: s.taken, x: s.x, y: s.y, off: s.x - window.lanternCentre(), hearts: s.hearts, over: s.over, view: p.view, play: p.playing && !p.paused };
+    }),
+    verify: (a, b) => a.play && b.play && a.view === '3d' && b.view === '3d' &&
+      !b.over && b.hearts === a.hearts && b.taken - a.taken >= 2 && Math.abs(b.off - a.off) < .095,
   },
   'ant-promotion': {
-    view: PHONE, scale: 2, clip: { x: 0, y: 178, width: 390, height: 487.5 }, warm: 3,
-    // The player's animal is in the middle of the screen; the picture is enlarged around it.
-    async start(page) { await page.click('#continue'); await sleep(600); await zoomOn(page, '#c', 1.6, 195, 422); },
-    // The loop starts when an animal the player can eat is close (inside the picture, one to two seconds away) and no
-    // stronger one is near, so the eat falls inside the loop. The player's own count of eaten animals (s.eaten) proves it.
-    ready: page => page.evaluate(() => {
-      const a = window.__ant, s = a.s; if (!s || a.mode !== 'play' || s.choosing || s.dead) return false;
-      // Still the first animal (no promotion beam or new-power lines) and no line of the game's text on the screen.
-      if (s.player.stack.length > 1 || document.getElementById('say')?.classList.contains('on')) return false;
-      if (s.player.xp + 3 >= 8 + a.level(s)) return false; // one more eat would not fill the bar (sim.js needFor), so no promotion card
-      const p = s.player, mine = a.me(s).power;
-      if (s.mobs.some(m => a.powerOf(m) > mine && Math.hypot(m.x - p.x, m.y - p.y) < 260)) return false;
-      // Catchable, by the game's rule: weaker, and either not alert or not faster.
-      const F = a.me(s);
-      return s.mobs.some(m => { const d = Math.hypot(m.x - p.x, m.y - p.y); return a.powerOf(m) < mine && (!m.alert || a.FORMS[m.f].speed <= F.speed) && d > 60 && d < 130; });
-    }),
-    probe: page => page.evaluate(() => { const s = window.__ant.s; return { eaten: s.eaten, deaths: s.deaths, mode: window.__ant.mode, choosing: !!s.choosing }; }),
-    // At least one animal eaten, no death and no promotion card during the loop.
-    verify: (a, b, my) => b.eaten > a.eaten && b.deaths === a.deaths && b.mode === 'play' && !b.choosing && !my.menu,
-    // Chase the nearest animal we can catch (weaker, and not both alert and faster); run from a stronger one that is close.
-    // During the loop, after one eat, keep clear of every animal, so a second and third eat do not bring the promotion card.
-    async step(page, my) {
-      my.stick ??= stick({ x: 300, y: 730 });
-      const r = await page.evaluate(rec => {
-        const a = window.__ant, s = a.s; if (!s || a.mode !== 'play') return null;
-        const p = s.player, mine = a.me(s).power; let best = null, bd = 1e9, fx = 0, fy = 0;
-        const done = rec.e0 != null && s.eaten > rec.e0;
-        for (const m of s.mobs) {
-          const d = Math.hypot(m.x - p.x, m.y - p.y), pw = a.powerOf(m);
-          if (pw < mine && (!m.alert || a.FORMS[m.f].speed <= a.me(s).speed) && d < bd) { bd = d; best = m; }
-          if ((pw > mine || done) && d < (done ? 120 : 150)) { fx += (p.x - m.x) / d; fy += (p.y - m.y) / d; }
-        }
-        const dir = fx || fy ? [fx, fy] : done ? [Math.cos(s.t / 2), Math.sin(s.t / 2)] : best ? [best.x - p.x, best.y - p.y] : [1, 0];
-        return { dir, eaten: s.eaten };
-      }, { e0: my.rec ? my.e0 ?? null : null }).catch(() => null);
-      if (my.rec && r) my.e0 ??= r.eaten;
-      const dir = r?.dir;
-      if (dir) await my.stick.push(page, dir[0], dir[1]);
-      // A promotion: take the first animal offered, then carry on.
-      for (const id of ['#opts .opt', '#goOn']) if (await page.locator(id).first().isVisible().catch(() => false)) { my.menu = true; await page.mouse.up(); my.stick.down = false; await page.locator(id).first().click().catch(() => {}); }
-    },
-  },
-  kitchen: {
-    view: PHONE, scale: 2, clip: { x: 0, y: 200, width: 390, height: 487.5 }, warm: 2.5, seconds: 7, readyWait: 100,
-    // The picture runs from under the title cards to above the order ticket: the tray, the board, the register and the
-    // guest's face with the bubble and stars over it are all inside it.
-    // One guest from the last catch to the guest served: the last thing the order needs lands on the tray, the food goes
-    // to the board and is chopped, the dish goes to the guest, who is happy. The first day's first two guests come with
-    // the coach's lines and a pointing finger, so the loop is the third guest's (the coach is silent from then on). It
-    // starts when the last missing thing is under a second above the tray and stops as the register is to be rung (that
-    // step shows a pointing finger on the first two days).
-    ready: page => page.evaluate(() => {
-      const s = window.kitchenState(); if (!s || s.phase !== 'catch' || s.guest < 2 || s.hint || !s.need) return false;
-      const sum = o => Object.values(o || {}).reduce((a, b) => a + b, 0);
-      if (sum(s.got) !== sum(s.need) - 1) return false;
-      const id = Object.keys(s.need).find(k => (s.got[k] || 0) < s.need[k]);
-      return s.items.some(it => it.id === id && it.y < 0.085 + 0.4 && it.y > 0.085 + 0.15);
-    }),
-    until: page => page.evaluate(() => window.kitchenState()?.phase === 'ring'), trim: 0.35,
-    probe: page => page.evaluate(() => { const s = window.kitchenState(); return { phase: s.phase, guest: s.guest, served: s.served, coach: getComputedStyle(document.getElementById('coach')).display !== 'none' }; }),
-    // The loop starts in the catch and ends with the guest served, with no coach line; the step saw the dish go out.
-    verify: (a, b, my) => a.phase === 'catch' && my.phases?.includes('chop') && my.phases?.includes('serve') && !my.coach,
-    async start(page) { await page.click('#play'); },
-    // Close what the game says, then hold the tray under the lowest falling thing the recipe still needs, and keep it out
-    // from under a thing the order does not want that would land first. If one lands anyway, "Catch again" (free) starts
-    // the order over.
-    async step(page, my) {
-      const st = await page.evaluate(() => {
-        const s = window.kitchenState(); if (!s) return null;
-        const coach = getComputedStyle(document.getElementById('coach')).display !== 'none';
-        const ok = [...document.querySelectorAll('button')].find(b => b.offsetParent && /^(OK|Got it|Next|Catch again)$/i.test(b.textContent.trim()));
-        if (ok) { const r = ok.getBoundingClientRect(); return { coach, tap: [r.x + r.width / 2, r.y + r.height / 2] }; }
-        const needed = it => s.need && (s.need[it.id] || 0) > ((s.got || {})[it.id] || 0);
-        const low = (a, b) => a.y - b.y, above = it => it.y > -0.05;
-        const want = s.items.filter(it => needed(it) && above(it)).sort(low)[0];
-        const bad = s.items.filter(it => !needed(it) && above(it) && it.y < 0.5 && (!want || it.y < want.y)).sort(low)[0];
-        const px = it => window.kitchenScreen(it.x, 1, 0).x;
-        if (!want && !bad) return { phase: s.phase, coach };
-        return { phase: s.phase, coach, x: want ? px(want) : null, avoid: bad ? px(bad) : null };
-      }).catch(() => null);
-      if (!st) return;
-      if (my.rec) { (my.phases ??= []).push(st.phase); my.coach ||= st.coach || !!st.tap; }
-      // Ring the register (after the loop ends) so the day goes on.
-      if (st.phase === 'ring' || st.phase === 'close') {
-        if (my.down) { await page.mouse.up(); my.down = false; }
-        my.n = (my.n || 0) + 1; if (my.n % 5 === 0) await page.mouse.click(195, 500);
-        return;
-      }
-      // The chopping board: aim the knife at the next piece and strike, about twice a second.
-      if (st.phase === 'chop') {
-        if (my.down) { await page.mouse.up(); my.down = false; }
-        my.n = (my.n || 0) + 1;
-        if (my.n % 5 === 0 && await page.evaluate(() => window.kitchenAim())) await page.dispatchEvent('#chopBtn', 'pointerdown');
-        return;
-      }
-      if (st.tap) { if (my.down) { await page.mouse.up(); my.down = false; } await page.mouse.click(st.tap[0], st.tap[1]); return; }
-      if (st.x == null && st.avoid == null) return;
-      if (!my.down) { await page.mouse.move(195, 700); await page.mouse.down(); my.down = true; my.x = 195; }
-      let goal = st.x ?? my.x;
-      if (st.avoid != null && Math.abs(st.avoid - goal) < 70) {
-        const side = (st.x ?? my.x) >= st.avoid ? 1 : -1, g = st.avoid + side * 90;
-        goal = g > 20 && g < 370 ? g : st.avoid - side * 90;
-      }
-      my.x += clamp(goal - my.x, -40, 40);
-      await page.mouse.move(clamp(my.x, 20, 370), 700, { steps: 2 });
-    },
-  },
-  cinderhill: {
-    view: PHONE, scale: 2, clip: { x: 0, y: 236, width: 390, height: 487.5 }, warm: 30,
+    view: { width: 480, height: 800 }, scale: 2,
+    clip: { x: 0, y: 100, width: 480, height: 600 },
+    warm: 0, readyWait: 8, fps: 9, seconds: 6.2,
+    method: 4, quality: [62, 58, 54, 50, 46],
     async start(page) {
-      await page.click('#play'); await sleep(1500);
-      if (await page.isVisible('#guideSkip')) await page.click('#guideSkip');
-      await sleep(500);
-      // Forage: drag from the hill to each pile of food on the screen, as the first mission asks.
-      const spots = await page.evaluate(() => {
-        const g = window.game, d = g.door(0), a = g.toScreen(d.x, d.y, 0);
-        const piles = g.piles().map(p => ({ ...g.toScreen(p.x, p.y, 0), far: Math.hypot(p.x - d.x, p.y - d.y) }))
-          .filter(p => p.x > 20 && p.x < innerWidth - 20 && p.y > 140 && p.y < innerHeight - 140).sort((p, q) => p.far - q.far);
-        return { a, piles: piles.slice(0, 2) };
-      });
-      for (const pile of spots.piles) {
-        await page.click('button:has-text("Forage")');
-        await page.mouse.move(spots.a.x, spots.a.y); await page.mouse.down();
-        await page.mouse.move(pile.x, pile.y, { steps: 14 }); await page.mouse.up(); await sleep(600);
-      }
-      // The camera's own zoom stops short of a close view, so the whole page is enlarged around the hill.
-      const at = spots.a; await zoomOn(page, 'body', 1.7, at.x, at.y);
-      this.clip = { x: 0, y: clamp(at.y - 244, 120, 844 - 487.5 - 90), width: 390, height: 487.5 };
+      const url = new URL(page.url());
+      url.searchParams.set('seed', '11');
+      await page.goto(url.href);
+      await page.addStyleTag({ content: `
+        #say, #power, .kit-hint, .lab-notice, #labNotice, [data-lab-notice], #notes-button,
+        #who, #rival { visibility: hidden !important; }
+        #hud { top: 119px; left: 68px; right: 68px; }
+      ` });
+      await zoomOn(page, '#c', 1.64, 240, 400);
+      await page.click('#toPractice');
+      await page.click('.practiceOpt[data-name="Crocodile"]');
     },
-    async step() {},
+    probe(page, priorId = null) {
+      return page.evaluate(priorId => {
+        const a = window.__ant, s = a.s, p = s.player, f = a.me(s);
+        let prey = null, distance = Infinity;
+        for (const m of s.mobs) {
+          if (a.powerOf(m) >= f.power || (m.alert && a.FORMS[m.f].speed > f.speed)) continue;
+          const d = Math.hypot(m.x - p.x, m.y - p.y);
+          if (d < distance) { prey = m; distance = d; }
+        }
+        const held = p.fx?.name === 'Crocodile' ? p.fx.at : null;
+        return {
+          t: s.t, form: f.name, level: f.level, mode: a.mode, dead: !!s.dead,
+          deaths: s.deaths, eaten: s.eaten, xp: p.xp, powers: s.powers, cd: p.cd || 0,
+          held: held ? a.FORMS[held.f].name : null, heldId: held?.id,
+          priorGone: priorId != null && !s.mobs.some(m => m.id === priorId),
+          prey: prey ? a.FORMS[prey.f].name : null, distance,
+          dx: prey ? prey.x - p.x : 0, dy: prey ? prey.y - p.y : 0,
+        };
+      }, priorId);
+    },
+    async ready(page) {
+      const s = await this.probe(page);
+      return s.mode === 'play' && s.eaten === 0 && s.prey === 'Gorilla' &&
+        s.distance >= 82 && s.distance <= 109;
+    },
+    async step(page, my) {
+      const s = await this.probe(page, my.grab?.id);
+      my.pad ??= stick({ x: 150, y: 740 }, 55);
+      if (my.rec) {
+        my.broken ||= s.mode !== 'play' || s.dead || s.t < (my.lastT || 0);
+        my.lastT = s.t;
+        if (my.grab && s.priorGone && s.eaten > my.grab.eaten) {
+          (my.meals ??= []).push(my.grab.name);
+          my.grab = null;
+        }
+      }
+      if (s.held) {
+        if (my.rec) {
+          my.firstGrab ??= s.t;
+          my.grab ??= { id: s.heldId, name: s.held, eaten: s.eaten };
+        }
+        // With the stick released, the game's Death roll turns the animal for the full hold.
+        if (my.pad.down) { await page.mouse.up(); my.pad.down = false; }
+        return;
+      }
+      if (s.mode !== 'play' || s.dead) return;
+      await my.pad.push(page, s.dx, s.dy);
+      if (my.rec && s.distance < 56 && s.cd <= 0) await page.keyboard.press('Space');
+    },
+    verify(a, b, my) {
+      return a.form === 'Crocodile' && a.level === 12 && a.prey === 'Gorilla' &&
+        b.form === a.form && b.mode === 'play' && !b.dead && !my.broken &&
+        b.deaths === a.deaths && b.eaten - a.eaten >= 2 && b.xp > a.xp &&
+        my.firstGrab - a.t <= 1.5 && b.powers - a.powers >= 2 &&
+        my.meals?.length >= 2 && my.meals[0] === 'Gorilla' && b.t - a.t > 4.5;
+    },
+  },
+  // The runner-up of the 2026-11-29 judging (see previews/NOTES.md): eat until the promotion card, pick, play on as the
+  // new animal. Not run by default (a key with a colon); run it with `node capture.mjs ant-promotion:evolve`.
+  'ant-promotion:evolve': {
+    view: { width: 480, height: 800 }, scale: 2,
+    clip: { x: 0, y: 100, width: 480, height: 600 },
+    warm: 0, readyWait: 13, fps: 10, seconds: 6.8,
+    method: 6, quality: [72, 66, 60, 54, 50, 46],
+    async start(page) {
+      // This is the game's own seed parameter. Earn every point from the starting ant.
+      const url = new URL(page.url());
+      url.searchParams.set('seed', '42');
+      await page.goto(url.href);
+      await page.addStyleTag({ content: `
+        #say, #power, .kit-hint, .lab-notice, #labNotice, [data-lab-notice], #notes-button,
+        #who, #rival, body:has(#evolve.on) #hud { visibility: hidden !important; }
+        #evolveSay, #opts small { display: none; }
+        #hud { top: 119px; left: 68px; right: 68px; }
+        #evolve > div { transform: scale(1.16); }
+        #evolve h2 { font-size: 2em; }
+        #opts .opt { background-color: #344b30; }
+        #opts .opt b { font-size: 1.34em; }
+        #opts .opt canvas { width: 100%; height: auto; }
+      ` });
+      await zoomOn(page, '#c', 2.05, 240, 400);
+      await page.click('#continue');
+    },
+    // The game centers the camera on the player. Track the closest animal the player can eat.
+    probe(page) {
+      return page.evaluate(() => {
+        const a = window.__ant, s = a.s, p = s.player, f = a.me(s);
+        let prey = null, distance = Infinity;
+        for (const m of s.mobs) {
+          if (a.powerOf(m) >= f.power || (m.alert && a.FORMS[m.f].speed > f.speed)) continue;
+          const d = Math.hypot(m.x - p.x, m.y - p.y);
+          if (d < distance) { prey = m; distance = d; }
+        }
+        return {
+          t: s.t, xp: p.xp, eaten: s.eaten, deaths: s.deaths, form: f.name, mode: a.mode,
+          power: f.power, dead: !!s.dead, beam: a.beam, choosing: !!s.choosing,
+          offers: s.choosing?.map(o => o.name) || [], x: p.x, y: p.y,
+          distance, dx: prey ? prey.x - p.x : 0, dy: prey ? prey.y - p.y : 0,
+        };
+      });
+    },
+    async ready(page) {
+      const s = await this.probe(page);
+      return s.form === 'Ant' && s.xp === 3 && s.distance >= 50 && s.distance <= 88 && !s.dead;
+    },
+    async step(page, my) {
+      const s = await this.probe(page);
+      my.pad ??= stick({ x: 150, y: 740 }, 55);
+      if (my.rec && s.form === 'Ant' && s.xp === 6) my.firstBite ??= s.t;
+      if (s.mode === 'evolve') {
+        if (my.pad.down) { await page.mouse.up(); my.pad.down = false; }
+        if (!my.rec || my.picked) return;
+        my.cardAt ??= Date.now();
+        my.full = s.xp >= 9 && s.choosing && s.offers.join('|') === 'Beetle|Fire Ant|Spider';
+        my.eatenAtCard = s.eaten;
+        if (Date.now() - my.cardAt < 1050) return;
+        const button = page.locator('#opts .opt').filter({ hasText: 'Beetle' });
+        const box = await button.boundingBox();
+        if (!box) return;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down(); await sleep(280); await page.mouse.up();
+        my.picked = true;
+        return;
+      }
+      if (s.mode !== 'play' || s.dead) return;
+      if (my.rec && my.picked && s.form === 'Beetle') {
+        my.sawBeam ||= s.beam > 0;
+        my.afterPick ??= { x: s.x, y: s.y };
+      }
+      await my.pad.push(page, s.dx, s.dy);
+    },
+    verify(a, b, my) {
+      return a.mode === 'play' && a.form === 'Ant' && a.xp === 3 &&
+        my.firstBite - a.t <= 1.8 && my.full && my.eatenAtCard === a.eaten + 2 && my.picked && my.sawBeam &&
+        b.form === 'Beetle' && b.power > a.power && b.eaten > my.eatenAtCard &&
+        b.mode === 'play' && !b.choosing && !b.dead && b.deaths === a.deaths &&
+        my.afterPick && Math.hypot(b.x - my.afterPick.x, b.y - my.afterPick.y) > 40;
+    },
+  },
+  // The Rush shift's Juggle control lets the player keep catching for several guests before taking a dish to the board.
+  kitchen: {
+    view: { width: 500, height: 780 }, clip: { x: 10, y: 176, width: 480, height: 600 }, scale: 2,
+    touch: false, warm: 0.1, fps: 10, seconds: 5.5, method: 4, quality: [66, 56, 46],
+    async start(page) {
+      // The Rush button unlocks after serving all three first-day guests. Play that day at normal speed.
+      await page.click('#play');
+      const deadline = Date.now() + 150000;
+      while (!await page.locator('#dayMenu').isVisible()) {
+        if (Date.now() > deadline) throw new Error('Day one did not finish before the Rush setup deadline');
+        const action = await page.evaluate(() => {
+          const s = window.kitchenState();
+          if (!s) return null;
+          const button = [...document.querySelectorAll('#storyBtns button, #restart')].find(el => el.offsetWidth);
+          if (button) {
+            const r = button.getBoundingClientRect();
+            return { click: true, x: r.x + r.width / 2, y: r.y + r.height / 2 };
+          }
+          if (s.phase === 'ring') return { click: true, x: 250, y: 390 };
+          if (s.phase === 'chop' && !s.cook?.striking && !s.cook?.over) {
+            const piece = s.cook.xs.find(Boolean);
+            if (piece) return { click: true, ...window.kitchenScreen(piece[0], 1.035, piece[1]) };
+          }
+          if (s.phase !== 'catch' || s.extra) return null;
+          const items = s.items.filter(it => it.y > 0.015).sort((a, b) => a.y - b.y);
+          const needed = it => (s.need[it.id] || 0) > (s.got[it.id] || 0);
+          const want = items.find(needed), bad = items.find(it => !needed(it) && it.y < 0.40 && (!want || it.y < want.y));
+          let goal = want?.x ?? s.tray;
+          if (bad && Math.abs(goal - bad.x) < 0.42) goal = bad.x + (bad.x > 0 ? -0.48 : 0.48);
+          return window.kitchenScreen(goal, 1.22, 0.62);
+        });
+        if (action) {
+          if (action.click) await page.mouse.click(action.x, action.y);
+          else await page.mouse.move(action.x, action.y);
+        }
+        await sleep(90);
+      }
+      await page.click('#dayMenu');
+      await page.click('#cog');
+      await page.click('#juggle1');
+      await page.click('#cog');
+      await page.click('#rush');
+      await page.waitForFunction(() => window.kitchenState()?.rush?.juggle);
+      await page.evaluate(() => {
+        for (const id of ['coach', 'finger', 'banner', 'rushMission', 'swap', 'rail', 'rushHud']) document.getElementById(id).style.visibility = 'hidden';
+      });
+    },
+    ready: page => page.evaluate(() => {
+      const s = window.kitchenState(), r = s?.rush;
+      return s?.phase === 'sky' && r?.juggle && r.people >= 2 && !s.hint
+        && r.items.some(it => it.owner != null && it.y > 0.29 && it.y < 0.56);
+    }),
+    async step(page, my) {
+      const p = await page.evaluate(() => {
+        const s = window.kitchenState(), r = s?.rush;
+        if (!r) return null;
+        const items = r.items.filter(it => it.owner != null && it.y > 0.087).sort((a, b) => a.y - b.y);
+        // The two ingredients in a fork share a height. Alternate sides when a new fork becomes the lowest.
+        const pair = items.filter(it => it.y < (items[0]?.y ?? 0) + 0.09);
+        return { phase: s.phase, x: s.tray, y: items[0]?.y,
+          targets: pair.map(it => ({ side: Math.sign(it.x), pos: window.kitchenScreen(it.x, 1.22, 0.62) })),
+          got: Object.fromEntries(r.line.flatMap(e => Object.entries(e.got).map(([id, n]) => [e.n + ':' + id, n]))),
+          coach: ['coach', 'finger'].some(id => document.getElementById(id).checkVisibility({ visibilityProperty: true })) || s.hint,
+          people: r.people };
+      });
+      if (!p) return;
+      if (my.rec) {
+        my.t0 ??= Date.now();
+        my.minX = Math.min(my.minX ?? p.x, p.x);
+        my.maxX = Math.max(my.maxX ?? p.x, p.x);
+        my.bad ||= p.coach || p.phase !== 'sky';
+        if (my.got) for (const [id, n] of Object.entries(p.got)) if (n > (my.got[id] || 0)) {
+          my.catches = (my.catches || 0) + n - (my.got[id] || 0);
+          my.firstCatch ??= (Date.now() - my.t0) / 1000;
+        }
+        my.got = p.got;
+      }
+      my.side ??= 1;
+      if (p.y == null) return;
+      if (my.lastY != null && p.y > my.lastY + 0.19) my.side *= -1;
+      my.lastY = p.y;
+      const target = (p.targets.find(t => t.side === my.side) || p.targets[0]).pos;
+      my.pointer ??= 250;
+      my.pointer += clamp(target.x - my.pointer, -64, 64);
+      await page.mouse.move(clamp(my.pointer, 8, 492), target.y);
+    },
+    probe: page => page.evaluate(() => {
+      const s = window.kitchenState(), r = s.rush;
+      return { phase: s.phase, t: s.t, tray: r.tray, orders: r.line.map(e => ({ id: e.n, recipe: e.recipe, ready: e.ready })),
+        people: r.people, strikes: r.strikes, x: s.tray };
+    }),
+    verify: (a, b, my) => a.phase === 'sky' && b.phase === 'sky' && a.people >= 2 && b.people >= 2
+      && b.strikes === a.strikes && my.catches >= 3 && my.firstCatch <= 2 && my.maxX - my.minX > 0.55 && !my.bad,
+  },
+  // Half the soldiers hold the north meat ford against the steady rival.
+  cinderhill: {
+    view: { width: 560, height: 840 }, scale: 2,
+    clip: { x: 40, y: 120, width: 480, height: 600 }, warm: 0, readyWait: 100,
+    seconds: 5.8, fps: 10, quality: [78, 72, 66, 60, 54, 50, 46], method: 5,
+    async center(page, at) {
+      const p = await page.evaluate(at => {
+        const m = document.querySelector('#mini'), r = m.getBoundingClientRect(), c = m.querySelector('canvas');
+        return [r.x + at.x / c.width * r.width, r.y + at.y / c.height * r.height];
+      }, at);
+      await page.mouse.click(...p);
+    },
+    async start(page) {
+      this.framed = false;
+      this.combat = {};
+      const url = new URL(page.url());
+      url.searchParams.set('seed', '7');
+      await page.evaluate(() => {
+        for (const [name, value] of Object.entries({ rival: 'steady', guide: 'off', idle: 'quiet', light: 'day', sound: 'off' }))
+          localStorage.setItem('cinderhill:war:' + name, value);
+      });
+      await page.goto(url.href);
+      await page.click('#play');
+      this.playAt = Date.now();
+      await page.click('#nestBtn');
+      await page.click('#diets [data-diet="3"]');
+      await page.click('#nestBtn');
+      // A meal for the soldiers and seeds for the hill. A tap on a pile is the game's short forage order.
+      const food = await page.evaluate(() => {
+        const g = window.game, d = g.door(0);
+        return [1, 0].map(kind => g.piles().filter(p => p.kind === kind)
+          .sort((a, b) => Math.hypot(a.x - d.x, a.y - d.y) - Math.hypot(b.x - d.x, b.y - d.y))[0]);
+      });
+      const tapWorld = async at => {
+        await this.center(page, at);
+        const p = await page.evaluate(({ x, y }) => window.game.toScreen(x, y, 0), at);
+        await page.mouse.click(p.x, p.y);
+      };
+      // Wait for the terrain camera to return from the nest before projecting the taps.
+      await sleep(750);
+      for (const [n, pile] of food.entries()) {
+        await tapWorld({ x: pile.x + 0.5, y: pile.y + 0.5 });
+        await page.waitForFunction(n => window.game.trails() === n + 1, n, { timeout: 3500 });
+      }
+      // Collect a read-only reference to the running sim. The public state exposes deaths for the whole
+      // map. The instance lets us reject a death behind the camera or under ground.
+      const cdp = await page.context().newCDPSession(page);
+      try {
+        const proto = await cdp.send('Runtime.evaluate', {
+          expression: "import(new URL('/cinderhill/war/sim.js', location.href).href).then(m => m.Sim.prototype)", awaitPromise: true,
+        });
+        const found = await cdp.send('Runtime.queryObjects', { prototypeObjectId: proto.result.objectId });
+        const bound = await cdp.send('Runtime.callFunctionOn', {
+          objectId: found.objects.objectId, returnByValue: true,
+          functionDeclaration: function () {
+            const g = window.game.state();
+            const s = this.find(s => s.tick === g.t && s.n === g.ants && s.tick > 0);
+            if (!s) return false;
+            window.previewAnts = () => Array.from({ length: s.n }, (_, i) => ({
+              id: s.id[i], t: s.team[i], hp: s.hp[i], major: s.caste[i] > 0,
+              surface: s.layer[i] === 0, x: s.x[i] / 256, y: s.y[i] / 256,
+            }));
+            return true;
+          }.toString(),
+        });
+        if (!bound.result?.value) throw new Error('Could not identify the playing colony');
+      } finally { await cdp.detach(); }
+      await page.click('#speed');
+      await page.click('#speed');
+      const target = await page.evaluate(() => {
+        const p = window.game.piles().find(p => p.kind === 1 && p.amount >= 150);
+        return { x: p.x + 0.5, y: p.y + 0.5 };
+      });
+      await page.click('[data-tool="raid"]');
+      await tapWorld(target);
+      await page.waitForFunction(() => window.game.trails() === 3 && document.querySelector('#routeName').textContent === 'Raid', null, { timeout: 4000 });
+      this.goal = target;
+      // Only the transparent UI layer is hidden. The ant bodies, trails, particles and landscape are drawn on #gl.
+      await page.evaluate(() => {
+        for (const id of ['c', 'toast', 'guide', 'route', 'mini', 'top', 'versus', 'bar']) {
+          const el = document.getElementById(id);
+          if (el) el.style.opacity = '0';
+        }
+      });
+    },
+    async ready(page) {
+      if (!this.framed) {
+        const at = await page.evaluate(goal => {
+          const ants = window.previewAnts().filter(a => a.surface && Math.hypot(a.x - goal.x, a.y - goal.y) < 9);
+          const own = ants.filter(a => a.t === 0), rival = ants.filter(a => a.t === 1);
+          let best, distance = 6;
+          for (const a of own) for (const b of rival) {
+            const d = Math.hypot(a.x - b.x, a.y - b.y);
+            if (d < distance) { distance = d; best = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+          }
+          return own.length && rival.length >= 2 && best;
+        }, this.goal);
+        if (!at) return false;
+        await page.click('#speed'); // 4× to 1× for the fight.
+        // Put the meeting point and the objective in the same picture as the column closes.
+        const weight = 0.32;
+        await this.center(page, { x: at.x + weight * (this.goal.x - at.x), y: at.y + weight * (this.goal.y - at.y) });
+        const z = await page.evaluate(() => window.game.camera().z);
+        await page.mouse.move(this.view.width / 2, this.view.height / 2);
+        await page.mouse.wheel(0, -Math.log(32 / z) / 0.0015);
+        await sleep(100);
+        this.framed = true;
+      }
+      const s = await this.sample(page);
+      return s.us >= 1 && s.them >= 2 && s.gap < 1.8 && Date.now() - this.playAt <= 120000;
+    },
+    async sample(page) {
+      return page.evaluate(clip => {
+        const g = window.game, state = g.state(), ants = window.previewAnts();
+        const seen = ants.filter(a => {
+          if (!a.surface) return false;
+          const p = g.toScreen(a.x, a.y, 0.18), m = 12;
+          return p.s > 0 && p.x > clip.x + m && p.x < clip.x + clip.width - m && p.y > clip.y + m && p.y < clip.y + clip.height - m;
+        });
+        const own = seen.filter(a => !a.t), foes = seen.filter(a => a.t);
+        let gap = 999;
+        for (const a of own) for (const b of foes) gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y));
+        return { tick: state.t, us: own.length, them: foes.length, soldiers: own.filter(a => a.major).length, gap,
+          kills: state.kills, died: state.died, gl: state.gl, playing: state.screen === 'play',
+          seen: seen.map(a => {
+            const near = (a.t ? own : foes).filter(b => Math.hypot(a.x - b.x, a.y - b.y) < 1.6);
+            return [a.id, a.hp, near.length > 0, a.major || near.some(b => b.major)];
+          }), alive: ants.map(a => a.id) };
+      }, this.clip);
+    },
+    async step(page, my) {
+      if (!my.rec) return;
+      const s = await this.sample(page);
+      my.samples = (my.samples || 0) + 1;
+      if (s.us && s.them) my.together = (my.together || 0) + 1;
+      my.firstSample ??= Date.now();
+      const current = new Map(s.seen.map(row => [row[0], row])), alive = new Set(s.alive);
+      for (const [id, old, contact, soldier] of my.last || []) {
+        const now = current.get(id);
+        if (now && now[1] < old && (contact || now[2])) {
+          my.bites = (my.bites || 0) + 1;
+          my.firstBiteMS ??= Date.now() - my.firstSample;
+          if (soldier || now[3]) my.soldierBites = (my.soldierBites || 0) + 1;
+        }
+        if (contact && !alive.has(id)) (my.fallen ??= new Set()).add(id);
+      }
+      my.last = s.seen;
+      this.combat = { localDeaths: my.fallen?.size || 0, hpDrops: my.bites || 0, soldierHits: my.soldierBites || 0, firstBiteMS: my.firstBiteMS ?? null, both: my.together || 0, samples: my.samples };
+    },
+    async probe(page) {
+      const { seen, alive, ...s } = await this.sample(page);
+      return { ...s, ...this.combat, goal: this.goal, playSeconds: Math.round((Date.now() - this.playAt) / 1000) };
+    },
+    verify(a, b, my) {
+      return a.gl && b.gl && a.playing && b.playing && a.us > 0 && a.them > 0 &&
+        (my.together || 0) >= my.samples * 0.65 && b.localDeaths >= 1 && b.hpDrops >= 1 && b.firstBiteMS < 2000 &&
+        b.soldierHits > 0 &&
+        (b.kills > a.kills || b.died > a.died);
+    },
   },
   haul: {
-    view: PHONE, scale: 2, clip: { x: 30, y: 203, width: 328, height: 410 }, warm: 7,
-    // The board is enlarged around the cracker so its border is outside the picture.
-    async start(page) { await page.click('text=Practice'); await page.waitForSelector('#allocation:not([disabled])', { timeout: 20000 }); await zoomOn(page, 'canvas', 1.65, 195, 276);
-      // The practice coach's caption sits over the bottom of the board; the picture is of the tug, so it is hidden.
-      await page.evaluate(() => { for (const e of document.querySelectorAll('body *')) if (!e.children.length && /^Coach\b/.test(e.textContent.trim())) e.style.visibility = 'hidden'; }); },
+    // The loop in previews/ (judged best on 2026-11-29) is from an earlier run. On 2026-11-29 the old start (a
+    // "Practice" button, then a canvas) timed out on the live game; practice now starts from #solo and the board is #field.
+    // A run of this recipe that day gave the same tug (8 to 12 green ants against 4 to 6 red).
+    view: PHONE, scale: 2, clip: { x: 31, y: 0, width: 328, height: 410 }, warm: 7,
+    // The board is enlarged around the cracker so its border is outside the picture, and the coach's notes are hidden.
+    async start(page) {
+      await page.locator('#solo').click(); await page.waitForSelector('#allocation:enabled', { timeout: 20000 });
+      await page.evaluate(() => { const n = document.querySelector('.board-notes'); if (n) n.style.visibility = 'hidden'; window.scrollTo(0, 0); });
+      const field = await page.locator('#field').boundingBox(), cx = field.x + field.width / 2, cy = field.y + field.height * 0.36;
+      await zoomOn(page, '#field', 1.65, cx, cy);
+      this.clip = { x: clamp(Math.round(cx - 164), 0, PHONE.width - 328), y: clamp(Math.round(cy - 200), Math.ceil(field.y), PHONE.height - 410), width: 328, height: 410 };
+    },
     // Send eight of the twenty ants to pull the cracker, then move two more across every few seconds.
     async step(page, my) {
       my.n = (my.n || 0) + 1;
@@ -241,72 +535,204 @@ const GAMES = {
     },
   },
   crumbwar: {
-    view: PHONE, scale: 2, clip: { x: 39, y: 226, width: 312, height: 390 }, warm: 30, touch: false, readyWait: 90,
-    // Capture only: the game writes the names of the two nearest ants over the field ("Nurse · bot"). The client file is
-    // fetched from the live site and only the line that draws those names is taken out before the page runs it. Nothing
-    // else in the game's picture changes. If the line is not found the capture stops rather than show the names.
+    scale: 2, touch: false,
+    mode: 'classic', fieldScale: 1.14, view: { width: 1000, height: 1120 },
+    clip: { x: 260, y: 260, width: 480, height: 600 },
+    warm: 2, readyWait: 74, fps: 9, seconds: 6.4, method: 4, quality: [74, 66, 58, 50, 46],
     async route(context, my) {
-      const target = 'g.fillText(l.text, l.x, l.y);';
+      const label = 'g.fillText(l.text, l.x, l.y);';
       await context.route(/\/crumbwar\/client\.js(\?|$)/, async route => {
         const res = await route.fetch(), body = await res.text();
-        if (body.split(target).length !== 2) { my.patch = 'missing'; await route.fulfill({ response: res, body }); return; }
-        my.patch = 'done'; await route.fulfill({ response: res, body: body.replace(target, '/* capture: names hidden */') });
+        my.patch = body.split(label).length === 2 ? 'done' : 'missing';
+        await route.fulfill({ response: res, body: my.patch === 'done' ? body.replace(label, '/* capture: names hidden */') : body });
       });
     },
-    // Two colonies in the picture: an ant of another colony as well as the player's colour, three ants at least.
-    // The picture is about 300 x 380 of the game's units around the player's ant.
-    ready: page => page.evaluate(() => {
-      const c = window.crumbwar, s = c.state; if (!s.playing || s.x == null || !s.alive) return false;
-      const near = c.view.ants.filter(a => Math.abs(a.x - s.x) < 140 && Math.abs(a.y - s.y) < 170);
-      return near.length >= 3 && near.some(a => a.colony !== s.me.colony);
-    }),
-    probe: page => page.evaluate(() => {
-      const c = window.crumbwar, s = c.state, near = c.view.ants.filter(a => Math.abs(a.x - s.x) < 150 && Math.abs(a.y - s.y) < 190);
-      return { colonies: [...new Set([s.me.colony, ...near.map(a => a.colony)])], ants: near.length };
-    }),
-    verify: (a, b) => a.colonies.length >= 2 && b.colonies.length >= 2,
-    // The game's camera is fixed for a screen size, so the picture is enlarged around the player's ant (the canvas has two
-    // pixels per CSS pixel, so it stays sharp).
-    async start(page) { await page.click('#play'); await sleep(1500); await zoomOn(page, 'canvas', 1.3, 195, 422); },
-    // With a mouse the ant walks toward the pointer. Walk to the food patch in the middle of the field, where the colonies
-    // meet, and stay there: take the nearest crumb within reach of the middle, and with a crumb in the jaws (or none
-    // left) walk slowly round the middle among the other ants. Once in the middle, the nearest ant of another colony
-    // is followed whenever it is a little away, so that colour stays in the picture.
-    async step(page, my) {
-      my.n = (my.n || 0) + 1;
-      const dir = await page.evaluate(n => {
-        const c = window.crumbwar, s = c.state; if (!s.playing || s.x == null) return null;
-        const M = 1600, toMid = Math.hypot(M - s.x, M - s.y);
-        if (toMid > 260) return [M - s.x, M - s.y];
-        const other = c.view.ants.filter(a => a.colony !== s.me.colony).map(a => ({ a, d: Math.hypot(a.x - s.x, a.y - s.y) })).sort((p, q) => p.d - q.d)[0];
-        if (other && other.d > 60 && other.d < 450 && Math.hypot(other.a.x - M, other.a.y - M) < 380) return [other.a.x - s.x, other.a.y - s.y];
-        if (!s.carry) {
-          let best = null, bd = 1e9;
-          for (const f of c.view.food) { const d = Math.hypot(f.x - s.x, f.y - s.y); if (d < bd && Math.hypot(f.x - M, f.y - M) < 260) { bd = d; best = f; } }
-          if (best) return [best.x - s.x, best.y - s.y];
+    async start(page) {
+      this.finished = false;
+      await page.click('[data-play="' + this.mode + '"]');
+      await page.waitForFunction(() => window.crumbwar?.state.x != null, null, { timeout: 30000 });
+      await page.evaluate(({ clip, scale }) => {
+        for (const id of ['hud', 'notes-button']) {
+          const el = document.getElementById(id);
+          if (el) el.style.visibility = 'hidden';
         }
-        const a = n / 25, gx = M + Math.cos(a) * 90, gy = M + Math.sin(a) * 90;
-        return [gx - s.x, gy - s.y];
-      }, my.n).catch(() => null);
-      if (!dir) return;
-      const n = Math.hypot(dir[0], dir[1]) || 1;
-      await page.mouse.move(195 + dir[0] / n * 120, 422 + dir[1] / n * 120, { steps: 2 });
+        // A fixed crop of the original field. Apply the pan in the camera matrix so stationary
+        // crumbs land on exactly the same pixels in every frame. Player physics and input use
+        // the original camera centre. Only the drawing's screen translation changes.
+        const canvas = document.querySelector('#view'), ctx = canvas.getContext('2d');
+        const nativeTransform = ctx.setTransform, nativeEllipse = ctx.ellipse, nativeRect = ctx.fillRect;
+        const colours = ['#e2574c', '#4c8fe2', '#5fbf6a', '#e8c84a'];
+        const camera = {};
+        ctx.setTransform = function (a, b, c, d, e, f) {
+          if (a !== Math.max(canvas.width, canvas.height) / 1100 || a !== d || b || c)
+            return nativeTransform.apply(this, arguments);
+          const x = (canvas.width / 2 - e) / a, y = (canvas.height / 2 - f) / a;
+          const k = a * innerWidth / canvas.width * scale;
+          // Look down the home colony's approach to the pile, where couriers pass one another.
+          const colony = window.crumbwar.state.me?.colony ?? 0;
+          const focusX = (colony === 0 || colony === 3) ? 1510 : 1690, focusY = colony < 2 ? 1510 : 1690;
+          const dx = (x - focusX) * k, dy = (y - focusY) * k;
+          const ox = canvas.width / 2 - focusX * a, oy = canvas.height / 2 - focusY * a;
+          nativeTransform.call(this, a, b, c, d, ox, oy);
+          canvas.style.transform = 'scale(' + scale + ')';
+          Object.assign(camera, { x, y, k, dx, dy, zoom: a, ox, oy, ants: [], food: [] });
+        };
+        // Count the bodies and the crumbs actually painted. Rival positions in the public
+        // network snapshot lead the painting by three ticks. All original calls draw as usual.
+        ctx.ellipse = function (x, y, rx, ry) {
+          if (camera.ants && x === -8 && y === 0 && rx === 7 && ry === 5) {
+            const m = this.getTransform(), colony = colours.indexOf(this.fillStyle);
+            if (colony >= 0) camera.ants.push({ x: (m.e - camera.ox) / camera.zoom,
+              y: (m.f - camera.oy) / camera.zoom, colony, carry: 0 });
+          }
+          return nativeEllipse.apply(this, arguments);
+        };
+        ctx.fillRect = function (x, y, w, h) {
+          if (camera.food && w === h) {
+            if ((w === 6 && this.fillStyle === '#ecd9a4') || (w === 11 && this.fillStyle === '#ffffff'))
+              camera.food.push({ x: x + w / 2, y: y + w / 2 });
+            if (x === 12 && (w === 5 || w === 9) && y === -w / 2 && camera.ants.length)
+              camera.ants.at(-1).carry = w === 5 ? 1 : 2;
+          }
+          return nativeRect.apply(this, arguments);
+        };
+        window.captureCrumbwar = () => {
+          const s = window.crumbwar.state;
+          if (!s.playing || !s.alive || s.me?.inBreak || s.scores?.inBreak || !camera.k) return { live: false };
+          const { x, y, k, dx, dy } = camera;
+          const inClip = (p, pad) => {
+            const i = innerWidth / 2 + dx + (p.x - x) * k - clip.x;
+            const j = innerHeight / 2 + dy + (p.y - y) * k - clip.y;
+            return i > pad && i < clip.width - pad && j > pad && j < clip.height - pad;
+          };
+          const me = camera.ants.at(-1);
+          if (me?.colony !== s.me.colony || Math.hypot(me.x - x, me.y - y) > 1) return { live: false };
+          const ants = camera.ants.filter(p => inClip(p, 24));
+          const food = camera.food.filter(f => inClip(f, 8));
+          const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+          let best = { colonies: [], ants: 0, crumbs: 0, carriers: 0, otherHaulers: 0 };
+          // All counted colours converge on ONE actual crumb with at least three neighbours.
+          // The player must be in the group. Leave room at the crop edges for ant bodies
+          // so a sliver of a third colour at the edge never qualifies.
+          for (const f of food) {
+            if (dist(me, f) > 190 || !inClip(me, 30)) continue;
+            const near = ants.filter(a => dist(a, f) < 190);
+            const colonies = [...new Set(near.map(a => a.colony))].sort();
+            if (colonies.length < best.colonies.length || (colonies.length === best.colonies.length && near.length <= best.ants)) continue;
+            const crumbs = food.filter(p => dist(p, f) < 82).length;
+            if (crumbs >= 4) best = { colonies, ants: near.length, crumbs, pileX: Math.round(f.x), pileY: Math.round(f.y), carriers: near.filter(a => a.carry).length, otherHaulers: near.filter(a => a.carry && a.colony !== me.colony).length };
+          }
+          return { live: true, ...best, visible: ants.length, x: Math.round(x), y: Math.round(y),
+            carry: me.carry, playerVisible: inClip(me, 31), colony: me.colony, tick: s.tick, left: s.scores?.left,
+            deaths: s.scores?.deaths, nearest: Math.round(food.reduce((n, f) => Math.min(n, dist(me, f)), 1000)) };
+        };
+      }, { clip: this.clip, scale: this.fieldScale });
+    },
+    probe(page) { return page.evaluate(() => window.captureCrumbwar()); },
+    async ready(page) {
+      const s = await this.probe(page);
+      return s.live && s.left > 28 && !s.carry && s.playerVisible && s.colonies.length >= 3 &&
+        s.ants >= 4 && s.otherHaulers >= 1 && Math.hypot(s.x - 1600, s.y - 1600) < 295 && s.nearest >= 30 && s.nearest <= 125;
+    },
+    async step(page, my) {
+      const s = await this.probe(page);
+      if (!s.live) { if (my.rec) my.lost = true; return; }
+      const homeX = s.colony === 0 || s.colony === 3 ? 1000 : 2200;
+      const homeY = s.colony < 2 ? 1000 : 2200;
+      let dx = 1600 - s.x, dy = 1600 - s.y;
+      if (my.rec) {
+        my.first ??= { ...s, at: Date.now() };
+        my.samples = (my.samples || 0) + 1;
+        if (!s.playerVisible || (my.got != null && !s.carry)) my.lost = true;
+        if (s.colonies.length >= 3) my.busy = (my.busy || 0) + 1;
+        const age = Date.now() - my.first.at;
+        if (s.carry) {
+          if (s.otherHaulers) my.withCourier = (my.withCourier || 0) + 1;
+          my.got ??= age;
+          // Cross the pile, then swing towards the nest and leave on the lane we came in by.
+          if (age < 2300) {
+            dx = 1600 - homeX; dy = 1600 - homeY;
+          } else {
+            my.turnHome ??= Math.hypot(homeX - s.x, homeY - s.y);
+            dx = my.first.x - s.x; dy = my.first.y - s.y;
+            if (Math.hypot(dx, dy) < 13) { dx = 0; dy = 0; }
+            my.homeward = my.turnHome - Math.hypot(homeX - s.x, homeY - s.y);
+          }
+          if (age > 4670 && Math.hypot(s.x - my.first.x, s.y - my.first.y) < 36 &&
+              s.colonies.length >= 3 && my.busy >= my.samples * 0.55 && my.homeward > 100) this.finished = true;
+        } else {
+          const f = await page.evaluate(() => {
+            const c = window.crumbwar, s = c.state;
+            return c.view.food.filter(f => f.kind <= 2).sort((a, b) =>
+              Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
+          });
+          if (f) { dx = f.x - s.x; dy = f.y - s.y; }
+        }
+      } else if (s.carry) {
+        // A pickup before the three-colony opening: bank it, then make another approach.
+        dx = homeX - s.x; dy = homeY - s.y;
+      }
+      const n = Math.hypot(dx, dy) || 1;
+      await page.mouse.move(500 + 85 * dx / n, 560 + 85 * dy / n);
+    },
+    async until() { return this.finished; },
+    verify(a, b, my) {
+      return a.live && b.live && a.playerVisible && b.playerVisible && !a.carry && b.carry &&
+        a.colonies.length >= 3 && b.colonies.length >= 3 && b.tick > a.tick && a.deaths === b.deaths &&
+        !my.lost && my.got <= 1750 && my.withCourier >= 2 && my.homeward > 100 && my.busy >= my.samples * 0.55 &&
+        Math.hypot(a.x - b.x, a.y - b.y) < 50;
     },
   },
-  // Unity WebGL, made for a keyboard and mouse. Run to the trees and strike. The preview is the middle of a wide screen.
   exile: {
-    view: { width: 1280, height: 1000 }, scale: 2, clip: { x: 400, y: 300, width: 480, height: 600 }, warm: 5, touch: false,
-    args: ['--use-angle=metal', '--ignore-gpu-blocklist'],
+    // Unity WebGL, made for a keyboard and mouse: a wide screen, the preview a 4:5 part of its middle.
+    view: { width: 1280, height: 1000 }, touch: false, args: ['--use-angle=metal', '--ignore-gpu-blocklist'],
+    scale: 1.5, clip: { x: 510, y: 137, width: 544, height: 680 },
+    fps: 10, seconds: 4.9, warm: 0, readyWait: 135, method: 4, quality: [64, 55, 46],
     async start(page) {
-      await page.waitForFunction(() => document.querySelector('canvas') && document.querySelector('canvas').width > 300, null, { timeout: 90000 });
-      await sleep(9000); await page.mouse.click(150, 250); await page.keyboard.press('Enter'); await sleep(1500);
+      await page.waitForFunction(() => document.querySelector('#card')?.style.display === 'none' &&
+        typeof window.exileEvent === 'function', null, { timeout: 120000 });
+      await page.evaluate(() => {
+        const original = window.exileEvent, ledger = {};
+        window.exileEvent = (name, json) => {
+          if (['fireLit', 'carterArrival', 'carterOrder', 'carterLance', 'carterLanceAim', 'carterLanceResult', 'end'].includes(name))
+            ledger[name] = { at: performance.now(), ...JSON.parse(json) };
+          return original(name, json);
+        };
+        window.exileCapture = ledger;
+      });
+      for (let i = 0; i < 25 && !await page.evaluate(() => !!window.exileCapture.fireLit); i++) {
+        await page.keyboard.press('Enter', { delay: 100 });
+        await sleep(400);
+      }
+      // From the southwest both the lowered lance and the shield show in profile.
+      await page.keyboard.down('KeyE'); await sleep(225); await page.keyboard.up('KeyE');
+      for (let i = 0; i < 12 && !await page.evaluate(() => !!window.exileCapture.carterOrder); i++) {
+        await page.keyboard.press('Digit3', { delay: 100 });
+        await sleep(350);
+      }
     },
+    ready: page => page.evaluate(() => {
+      const s = window.exileCapture;
+      return !!s.carterOrder && !!s.carterLanceAim && !s.carterLanceResult && performance.now() - s.carterLanceAim.at >= 65;
+    }),
     async step(page, my) {
-      my.n = (my.n || 0) + 1;
-      if (my.n === 1) await page.keyboard.down('KeyW');
-      if (my.n % 30 === 0) { await page.keyboard.down('KeyD'); await sleep(250); await page.keyboard.up('KeyD'); }
-      if (my.n % 4 === 0) await page.mouse.click(640, 500);
+      if (!my.rec) return;
+      const stage = await page.evaluate(() => window.exileCapture.carterLanceResult ? 'past' : window.exileCapture.carterLanceAim ? 'aim' : '');
+      if (stage === 'aim' && !my.guarding) {
+        await page.keyboard.down('KeyK'); my.guarding = true;
+      }
+      if (stage === 'past' && my.guarding && !my.released) {
+        await page.keyboard.up('KeyK'); my.released = true;
+      }
     },
+    probe: page => page.evaluate(() => {
+      const s = window.exileCapture;
+      return { road: s.carterArrival?.road, order: s.carterOrder?.choice, lance: s.carterLance?.ms,
+        aim: !!s.carterLanceAim, result: s.carterLanceResult?.response || null,
+        rendered: document.querySelector('#game').getContext('webgl2')?.isContextLost() === false, ended: !!s.end };
+    }),
+    verify: (a, b, my) => a.rendered && b.rendered && !!a.order && a.lance > 0 && !a.result &&
+      b.aim && b.result === 'guard' && my.guarding && !b.ended,
   },
 };
 
@@ -334,8 +760,12 @@ async function capture(slug) {
   }
 }
 
-async function captureOnce(slug) {
-  const game = GAMES[slug], dir = mkdtempSync(join(tmpdir(), `hub-capture-${slug}-`));
+async function captureOnce(key) {
+  // A candidate (`slug:name`, from VARIANTS) writes its own full set of files to OUT/<slug>-<name>/, so a loop and its
+  // still always come from the same run.
+  const game = GAMES[key], slug = key.split(':')[0], out = key.includes(':') ? join(OUT, key.replace(':', '-')) : OUT;
+  mkdirSync(out, { recursive: true });
+  const dir = mkdtempSync(join(tmpdir(), `hub-capture-${slug}-`));
   const fps = game.fps || FPS, seconds0 = game.seconds || SECONDS;
   const browser = await chromium.launch({ args: game.args || ['--use-angle=metal', '--ignore-gpu-blocklist'] });
   try {
@@ -394,7 +824,7 @@ async function captureOnce(slug) {
     await context.close();
     // Loop: frames at the loop's size, quality lowered until the file fits.
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(dir, 'f%03d.jpg'), '-vf', `crop=iw*${game.clip.width / game.view.width}:ih*${game.clip.height / game.view.height}:iw*${game.clip.x / game.view.width}:ih*${game.clip.y / game.view.height},scale=${loopW}:${loopW * 5 / 4}:flags=lanczos`, '-start_number', '0', join(dir, 's%03d.png')]);
-    const loop = join(OUT, `${slug}-loop.webp`), tmpLoop = join(dir, 'loop.webp');
+    const loop = join(out, `${slug}-loop.webp`), tmpLoop = join(dir, 'loop.webp');
     let loopQ;
     // How long each frame shows, in ms. Their sum is the loop's length (`ms` in sizes.json); the Trailer reads the same
     // number from the file itself and turns when the loop ends.
@@ -404,28 +834,36 @@ async function captureOnce(slug) {
       for (let i = 0; i < frames; i++) args.push('-d', String(shows[i]), name('s', i));
       execFileSync('img2webp', [...args, '-o', tmpLoop], { stdio: 'ignore' });
       loopQ = q;
-      if (size(tmpLoop) <= LOOP_MAX) break;
+      if (size(tmpLoop) <= (game.max || LOOP_MAX)) break;
     }
-    if (size(tmpLoop) > LOOP_MAX) throw new Error(`loop is ${size(tmpLoop)} bytes at the lowest quality, over ${LOOP_MAX}`);
+    if (size(tmpLoop) > (game.max || LOOP_MAX)) throw new Error(`loop is ${size(tmpLoop)} bytes at the lowest quality, over ${game.max || LOOP_MAX}`);
     writeFileSync(loop, readFileSync(tmpLoop));
-    const still = join(OUT, `${slug}.webp`), from = still0;
+    const still = join(out, `${slug}.webp`), from = still0;
     for (const q of [82, 76, 70, 62, 54, 46]) {
       execFileSync('cwebp', ['-quiet', '-q', String(q), '-m', '6', '-resize', String(POSTER[0]), String(POSTER[1]), from, '-o', still]);
       if (size(still) <= POSTER_MAX) break;
     }
     // A small copy for the small pictures (the List look, the Stage strip, phone tiles).
-    execFileSync('cwebp', ['-quiet', '-q', '72', '-m', '6', '-resize', '200', '250', from, '-o', join(OUT, `${slug}-s.webp`)]);
-    execFileSync('cwebp', ['-quiet', '-q', '76', '-m', '6', '-resize', '320', '400', from, '-o', join(OUT, `${slug}-m.webp`)]);
+    execFileSync('cwebp', ['-quiet', '-q', '72', '-m', '6', '-resize', '200', '250', from, '-o', join(out, `${slug}-s.webp`)]);
+    execFileSync('cwebp', ['-quiet', '-q', '76', '-m', '6', '-resize', '320', '400', from, '-o', join(out, `${slug}-m.webp`)]);
     // The large still, for the card shown largest: only from a screenshot at least that wide (never scaled up).
     let large;
     if (game.large && pngWidth(from) >= LARGE[0]) {
-      const file = join(OUT, `${slug}-l.webp`);
+      const file = join(out, `${slug}-l.webp`);
       for (const q of [80, 74, 68, 60, 52]) {
         execFileSync('cwebp', ['-quiet', '-q', String(q), '-m', '6', '-resize', String(LARGE[0]), String(LARGE[1]), from, '-o', file]);
         if (size(file) <= LARGE_MAX) break;
       }
       large = size(file);
     } else if (game.large) console.log(`${slug}: no large still, the screenshot is ${pngWidth(from)} px wide`);
+    // SHEET=1: a contact sheet for judging (six frames evenly through the loop, then the last and first frames side by
+    // side, which is the seam) in the candidate's folder.
+    if (process.env.SHEET) {
+      const pick = [0, 1, 2, 3, 4, 5].map(i => name('s', Math.round(i * (frames - 1) / 5)));
+      execFileSync('montage', [...pick, '-tile', '6x1', '-geometry', '240x300+4+4', '-background', '#222', join(dir, 'row1.png')]);
+      execFileSync('montage', [name('s', frames - 1), name('s', 0), '-tile', '2x1', '-geometry', '240x300+4+4', '-background', '#222', join(dir, 'row2.png')]);
+      execFileSync('magick', [join(dir, 'row1.png'), join(dir, 'row2.png'), '-background', '#222', '-append', join(out, 'sheet.png')]);
+    }
     const seconds = ((times.at(-1) - times[0]) / 1000 + 1 / fps).toFixed(1);
     console.log(`${slug}: still ${size(still)} bytes, loop ${size(loop)} bytes (q ${loopQ}), ${frames} frames over ${seconds} s at ${fps} a second${large ? `, large ${large} bytes` : ''}${process.env.KEEP ? `, frames in ${dir}` : ''}`);
     if (before) console.log(`${slug}: as the loop started ${JSON.stringify(before)}, as it ended ${JSON.stringify(after)}`);
@@ -437,13 +875,25 @@ async function captureOnce(slug) {
 }
 
 mkdirSync(OUT, { recursive: true });
-const asked = process.argv.slice(2), slugs = asked.length ? asked : Object.keys(GAMES);
+// VARIANTS=file.mjs: more entries, keyed `slug:name` (its default export is an object like GAMES). Helpers the entries
+// may use are passed to the module's `make` export when it has one.
+if (process.env.VARIANTS) {
+  const mod = await import(pathToFileURL(resolve(process.env.VARIANTS)).href);
+  Object.assign(GAMES, typeof mod.make === 'function' ? mod.make({ sleep, clamp, stick, zoomOn, PHONE, GAMES }) : mod.default);
+}
+// LOCK=dir: one capture at a time across processes (a loaded machine drops screencast frames).
+async function locked(fn) {
+  const lock = process.env.LOCK; if (!lock) return fn();
+  for (;;) { try { mkdirSync(lock); break; } catch { await sleep(2000); } }
+  try { return await fn(); } finally { rmSync(lock, { recursive: true, force: true }); }
+}
+const asked = process.argv.slice(2), slugs = asked.length ? asked : Object.keys(GAMES).filter(k => !k.includes(':'));
 const done = [];
 for (const slug of slugs) {
   if (!GAMES[slug]) { console.error(`no such game: ${slug}`); process.exitCode = 1; continue; }
-  try { done.push(await capture(slug)); } catch (error) { console.error(`${slug}: ${error.message}`); process.exitCode = 1; }
+  try { const d = await locked(() => capture(slug)); if (!slug.includes(':')) done.push(d); } catch (error) { console.error(`${slug}: ${error.message}`); process.exitCode = 1; }
 }
 // sizes.json keeps the last numbers of every game; a run of some games replaces only theirs.
 let old = []; try { old = JSON.parse(readFileSync(join(OUT, 'sizes.json'), 'utf8')); } catch { /* first run */ }
-const all = Object.keys(GAMES).map(slug => done.find(d => d.slug === slug) || old.find(d => d.slug === slug)).filter(Boolean);
+const all = Object.keys(GAMES).filter(k => !k.includes(':')).map(slug => done.find(d => d.slug === slug) || old.find(d => d.slug === slug)).filter(Boolean);
 writeFileSync(join(OUT, 'sizes.json'), JSON.stringify(all, null, 1) + '\n');
