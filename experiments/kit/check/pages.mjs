@@ -374,6 +374,8 @@ const smallSeed = {
 };
 const smallState = page => page.evaluate(() => window.smallState());
 async function smallGo(page, until, base, query = `?lang=en&day=${DAY}`) { await page.goto(`${base}/small/${query}`); await until(page, () => window.smallState, 'home script'); }
+// The root page's title (experiments/all/hub.js W.title), chosen by the process in experiments/all/NOTES.md.
+const TITLE = { en: 'Pick a game', tr: 'Bir oyun seç' };
 export const pageRuns = {
   // The all-games page (the site root, files in experiments/all/) and the experiments page (/experiments/) it links to.
   // The root: every main game is a card with a sized picture in the default look, the filter by how a game is played
@@ -383,208 +385,240 @@ export const pageRuns = {
   // the filter hides it; with both lists empty it says so and links onward.
   async experiments(page, { base, until }) {
     const waiting = EXPERIMENTS.length + TRIALS.length;
+    const hubState = () => page.evaluate(() => window.hubState());
+    const ready = async () => { await page.waitForSelector('#main a.card'); };
     // The page as it arrives, before any script: a plain link to every main game, real addresses on the other cards,
-    // the language and motion buttons hidden (empty without the script), and a preload of the first main game's picture.
+    // the language, list and motion buttons hidden (empty without the script), and a preload of the first main game's picture.
     const raw = await (await page.request.get(`${base}/all/index.html`)).text();
     assert.deepEqual([...raw.match(/<ul class="plain">.*?<\/ul>/s)[0].matchAll(/href="([^"]+)"/g)].map(m => m[1]), MAIN.map(([href]) => href), 'without the script the page still links every main game, in the catalog order');
     for (const href of ['/small/', '/experiments/', 'https://human.adamwhite.work/games/']) assert.ok(raw.includes(`href="${href}"`), `without the script the page still links ${href}`);
-    for (const id of ['lang', 'motion']) assert.match(raw, new RegExp(`<button [^>]*id="${id}"[^>]* hidden>`), `without the script #${id} is hidden, not an empty button`);
+    for (const id of ['lang', 'view', 'motion']) assert.match(raw, new RegExp(`<button [^>]*id="${id}"[^>]* hidden>`), `without the script #${id} is hidden, not an empty button`);
     assert.ok(raw.includes(`const p = '/all/previews${MAIN[0][0].replace(/\/$/, '')}'`), 'the preloaded picture is the first main game');
+    // The Wall look is gone (owner, 2026-11-29: "Delete Wall"): not in the page, the script or the stylesheet, and no footer look switch.
+    // A stored 'wall' is still read (as 'trailer'), so the words may name it only in that line.
+    for (const file of ['index.html', 'hub.js', 'hub.css']) assert.doesNotMatch(await (await page.request.get(`${base}/all/${file}`)).text(), /look\.wall|Duvar|\bwall\(|data-look="wall"|def: 'wall'|\|\| 'wall'|'wall', 'trailer'/, `${file} has no Wall look`);
+    assert.doesNotMatch(await (await page.request.get(`${base}/all/hub.css`)).text(), /wall/i, 'hub.css has no Wall rules');
     const cardHrefs = () => page.$$eval('#main a.card', cards => cards.map(a => a.getAttribute('href')));
-    // The preload asks for the same file the first card does, in every look (the inline script and hub.js agree).
+    const stripSlugs = () => page.$$eval('.trailer .dot', dots => dots.map(d => d.dataset.slug));
+    // The preload asks for the same file the first card does, in each look (the inline script and hub.js agree).
     const preloadMatches = () => page.evaluate(() => { const link = document.querySelector('link[rel=preload][as=image]'), img = document.querySelector('#main a.card img'); return !!link && link.imageSrcset === img.getAttribute('srcset') && link.imageSizes === img.sizes; });
-    for (const look of ['list', 'trailer', 'wall']) {
+    for (const look of ['list', 'trailer']) {
       await page.goto(`${base}/all/?lang=en`); await page.evaluate(look => localStorage.setItem('all:set:look', look), look);
-      await page.reload(); await page.waitForSelector('#main a.card');
+      await page.reload(); await ready();
       assert.equal(await preloadMatches(), true, `${look}: the preload asks for the same file the first card does`);
     }
-    // An old stored "stage" (the look before Trailer) opens as Trailer, and the stored value follows.
-    await page.evaluate(() => localStorage.setItem('all:set:look', 'stage')); await page.reload(); await page.waitForSelector('#main a.card');
-    assert.equal((await page.evaluate(() => window.hubState())).look, 'trailer', 'a stored "stage" opens the Trailer look');
-    assert.equal(await page.evaluate(() => localStorage.getItem('all:set:look')), 'trailer', 'and is stored as "trailer"');
-    assert.equal(await preloadMatches(), true, 'stage: the preload follows it');
+    // An old stored "stage" (the look before Trailer) and "wall" (deleted) open as Trailer, and the stored value follows.
+    for (const old of ['stage', 'wall']) {
+      await page.evaluate(old => localStorage.setItem('all:set:look', old), old); await page.reload(); await ready();
+      assert.equal((await hubState()).look, 'trailer', `a stored "${old}" opens the Trailer look`);
+      assert.equal(await page.evaluate(() => localStorage.getItem('all:set:look')), 'trailer', `and "${old}" is stored as "trailer"`);
+      assert.equal(await preloadMatches(), true, `${old}: the preload follows it`);
+    }
     await page.evaluate(() => localStorage.removeItem('all:set:look'));
-    await page.goto(`${base}/all/?lang=en`); await page.waitForSelector('#main a.card');
+    await page.goto(`${base}/all/?lang=en`); await ready();
     assert.equal(new URL(page.url()).pathname, '/', 'the old /all/ address lands on the root');
-    let hub = await page.evaluate(() => window.hubState());
-    assert.equal(hub.look, 'wall', 'the default look'); assert.equal(hub.cards, MAIN.length, 'one card for each main game');
+    let hub = await hubState();
+    assert.equal(hub.look, 'trailer', 'Trailer is the default look'); assert.equal(hub.cards, 1, 'the Trailer shows one game');
+    assert.equal(await page.$('#looks'), null, 'no look switch at the foot of the page');
+    assert.doesNotMatch(await page.innerText('body'), /\bWall\b/, 'no Wall on the page');
+    assert.equal(await preloadMatches(), true, 'default: the preload asks for the same file the first card does');
+    // The List switch sits beside Motion: same row, same height, a pressed state, reached by the keyboard, kept on a reload.
+    const pair = await page.evaluate(() => { const v = document.querySelector('#view'), m = document.querySelector('#motion'), a = v.getBoundingClientRect(), b = m.getBoundingClientRect();
+      return { sibling: v.parentElement === m.parentElement, row: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 1, height: Math.abs(a.height - b.height) <= 1, cls: getComputedStyle(v).borderRadius === getComputedStyle(m).borderRadius, word: v.innerText.trim(), pressed: v.getAttribute('aria-pressed') }; });
+    assert.deepEqual(pair, { sibling: true, row: true, height: true, cls: true, word: 'List', pressed: 'false' }, 'the List switch is beside Motion, in the same style, not pressed by default');
+    await page.focus('#view'); await page.keyboard.press('Enter');
+    hub = await hubState(); assert.equal(hub.look, 'list', 'the List switch shows the list'); assert.equal(hub.cards, MAIN.length, 'List: one card for each main game');
+    assert.equal(await page.getAttribute('#view', 'aria-pressed'), 'true'); assert.equal(await page.evaluate(() => document.activeElement?.id), 'view', 'the switch keeps the keyboard focus');
+    await page.reload(); await ready(); assert.equal((await hubState()).look, 'list', 'List is remembered');
+    // In List every game shows: its picture, name, line and who plays.
     const lab = await page.$$eval('a.card:not([hidden])', cards => cards.map(a => a.getAttribute('href')));
     for (const href of [...MAIN.map(([href]) => href), '/small/', 'https://human.adamwhite.work/games/']) assert.ok(lab.includes(href), `the all-games page links to ${href}`);
     assert.equal(lab.includes('/experiments/'), waiting > 0, 'the experiments card is there only while something waits');
-    assert.equal(hub.experiments, waiting > 0);
+    assert.equal((await hubState()).experiments, waiting > 0);
     assert.equal(lab.some(href => /^\/(murmur|stairwell|alibi)\//.test(href)), false, 'story games and experiments are one card each on the all-games page');
     assert.match(await page.textContent('#smallLine'), new RegExp(`^${SMALL.length} `), 'the small games are counted from their catalog');
     if (waiting) assert.match(await page.textContent('#experimentsLine'), new RegExp(`^(${waiting}|One) `), 'the experiments are counted from the catalog');
+    assert.doesNotMatch(await page.textContent('#story'), /other site|another site|leaves this site/i, 'the story card says what is there, not that it is another site');
     const pics = await page.$$eval('#main a.card img:not(.loop)', imgs => imgs.map(i => [i.getAttribute('width'), i.getAttribute('height'), i.alt, new URL(i.src).pathname]));
     assert.equal(pics.length, MAIN.length, 'each main game has a picture');
     for (const [w, h, alt, src] of pics) { assert.ok(w && h, `${src} has its size set, so the page does not jump`); assert.equal(alt, '', `${src} is decoration; the name is beside it`); assert.equal(await page.evaluate(async src => (await fetch(src)).status, src), 200, `${src} answers`); }
-    assert.equal(await page.evaluate(() => [...document.querySelectorAll('#main a.card')].every(a => a.querySelector('.name').textContent.trim() && a.querySelector('.meta .how').textContent.trim())), true, 'each card names the game and says how it is played');
-    // The lead: its link is named by the game first (the "Start here" tag comes after the name in the text; on a wide
-    // screen the stylesheet moves it above), and its Play pill is on the first screen.
-    assert.ok((await page.textContent('#main .first a.card')).trim().startsWith(MAIN[0][1]), 'the lead link is named by the game first');
-    assert.equal(await page.evaluate(() => { const go = document.querySelector('#main .first .go').getBoundingClientRect(); return go.width > 0 && go.top >= 0 && go.bottom <= innerHeight; }), true, 'the lead shows Play on the first screen');
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('#main a.card')].every(a => a.querySelector('.name').textContent.trim() && a.querySelector('.line').textContent.trim() && a.querySelector('.meta .how').textContent.trim())), true, 'each card names the game, has a line and says how it is played');
+    assert.equal(await page.isVisible('#main a.card[href="/exile/"] .fact.key'), true, 'List: Exile says it is best on a computer');
+    await page.click('#view'); assert.equal((await hubState()).look, 'trailer', 'a second press brings the Trailer back');
+    assert.equal(await page.getAttribute('#view', 'aria-pressed'), 'false');
+    // The Trailer: its link is named by the game first (the "Start here" tag comes after the name in the text; the
+    // stylesheet moves it above), and its Play is on the first screen.
+    assert.ok((await page.textContent('#main a.card')).trim().startsWith(MAIN[0][1]), 'the first game\'s link is named by the game first');
+    assert.equal(await page.evaluate(() => { const go = document.querySelector('#main .go').getBoundingClientRect(); return go.width > 0 && go.top >= 0 && go.bottom <= innerHeight; }), true, 'the Trailer shows Play on the first screen');
     // The filter, from the catalog's players: Solo lists 'solo', With a friend 'same-phone' or 'friend-link', Online 'online'.
+    // Its effect shows at once even where the first game (Lantern) is in every filter: a count in words that is on the
+    // screen, and the strip of games under the Trailer holds only the games that match.
     const WHO = { all: () => true, solo: p => p.includes('solo'), friend: p => p.some(way => way === 'same-phone' || way === 'friend-link'), online: p => p.includes('online') };
     const offered = await page.$$eval('#who button', bs => bs.map(b => b.dataset.who));
     assert.deepEqual(offered, Object.keys(WHO).filter(w => MAIN.some(([, , , more]) => WHO[w](more?.players ?? []))), 'one button for each way some game is played');
+    const counted = async () => page.evaluate(() => { const c = document.querySelector('#count'), r = c.getBoundingClientRect(); return { seen: r.height > 8 && r.width > 8 && getComputedStyle(c).visibility === 'visible' && r.bottom <= innerHeight, text: c.textContent }; });
+    assert.deepEqual(await counted(), { seen: true, text: `All ${MAIN.length} games` }, 'All: the count is on the screen');
+    assert.deepEqual(await stripSlugs(), MAIN.map(([href]) => href.replace(/\//g, '')), 'All: the strip holds every game');
     for (const who of [...offered.slice(1), 'all']) {
       const want = MAIN.filter(([, , , more]) => WHO[who](more?.players ?? [])).map(([href]) => href);
       await page.focus(`#who [data-who="${who}"]`); await page.keyboard.press('Enter');
       assert.equal(await page.evaluate(() => document.activeElement?.dataset.who), who, `filter ${who}: the pressed button keeps the keyboard focus`);
-      assert.deepEqual(await cardHrefs(), want, `filter ${who}`);
+      assert.deepEqual(await stripSlugs(), want.map(href => href.replace(/\//g, '')), `filter ${who}: the strip holds only the matching games`);
+      const c = await counted(); assert.equal(c.seen, true, `filter ${who}: the count is on the screen`);
+      assert.equal(c.text, who === 'all' ? `All ${MAIN.length} games` : `${want.length} of ${MAIN.length} games`, `filter ${who}: the count`);
       assert.equal(await page.getAttribute(`#who [data-who="${who}"]`, 'aria-pressed'), 'true');
       assert.equal(new URL(page.url()).searchParams.get('who'), who === 'all' ? null : who, `filter ${who}: the address carries it`);
       assert.equal(await page.isVisible('#also'), who === 'friend' && SMALL.length > 0, `filter ${who}: the small games' two-player line only under With a friend`);
-      if (who !== 'all') assert.equal(await page.evaluate(() => { const r = [...document.querySelectorAll('#main a.card')].map(a => a.getBoundingClientRect()), box = document.querySelector('#main').getBoundingClientRect(); const left = Math.min(...r.map(x => x.left)) - box.left, right = box.right - Math.max(...r.map(x => x.right)); return Math.abs(left - right) <= 2; }), true, `filter ${who}: the cards sit in the middle`);
+      await page.click('#view'); assert.deepEqual(await cardHrefs(), want, `filter ${who}, List`); await page.click('#view');
     }
     // The filter survives a reload and a trip away and Back.
-    await page.click('#who [data-who="online"]'); await page.reload(); await page.waitForSelector('#main a.card');
-    assert.equal((await page.evaluate(() => window.hubState())).who, 'online', 'a reload keeps the filter');
-    await page.goto(`${base}/small/`); await page.goBack(); await page.waitForSelector('#main a.card');
-    assert.equal((await page.evaluate(() => window.hubState())).who, 'online', 'Back keeps the filter');
+    await page.click('#who [data-who="online"]'); await page.reload(); await ready();
+    assert.equal((await hubState()).who, 'online', 'a reload keeps the filter');
+    await page.goto(`${base}/small/`); await page.goBack(); await ready();
+    assert.equal((await hubState()).who, 'online', 'Back keeps the filter');
     assert.equal(await page.getAttribute('#who [data-who="online"]', 'aria-pressed'), 'true');
     await page.click('#who [data-who="all"]');
-    // The three looks. Trailer shows one game at a time, with dots for the others.
-    for (const look of ['list', 'trailer', 'wall']) {
-      await page.focus(`#looks [data-value="${look}"]`); await page.keyboard.press('Enter');
-      hub = await page.evaluate(() => window.hubState()); assert.equal(hub.look, look);
-      assert.equal(await page.evaluate(() => document.activeElement?.dataset.value), look, `${look}: the pressed look button keeps the keyboard focus`);
+    // The two looks lay out without a sideways scroll and with every control at least 44 px.
+    for (const look of ['list', 'trailer']) {
+      if ((await hubState()).look !== look) await page.click('#view');
+      hub = await hubState(); assert.equal(hub.look, look);
       assert.equal(hub.cards, look === 'trailer' ? 1 : MAIN.length, `${look}: cards`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${look}: no sideways scroll`);
-      assert.equal(await page.evaluate(() => [...document.querySelectorAll('a.card, #looks button, #who button, #motion, .turn, #lang')].filter(e => e.offsetParent).every(e => { const r = e.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })), true, `${look}: every control is at least 44 px`);
+      assert.equal(await page.evaluate(() => [...document.querySelectorAll('a.card, #who button, #view, #motion, .turn, .dot, #lang')].filter(e => e.offsetParent).every(e => { const r = e.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })), true, `${look}: every control is at least 44 px`);
       if (look === 'trailer') {
-        assert.equal(await page.locator('.trailer .dot').count(), MAIN.length, 'a dot for every main game');
+        assert.equal(await page.locator('.trailer .dot').count(), MAIN.length, 'a pick in the strip for every main game');
         assert.equal(await page.getAttribute('.trailer', 'aria-roledescription'), 'carousel');
         assert.equal(await page.locator('.trailer .turn').count(), 2, 'a back and a next button');
-        const before = (await page.evaluate(() => window.hubState())).featured;
+        const before = (await hubState()).featured;
         await page.focus('#main a.card'); await page.keyboard.press('ArrowRight');
         const at = MAIN.findIndex(([href]) => href.replace(/\//g, '') === before);
-        assert.equal((await page.evaluate(() => window.hubState())).featured, MAIN[(at + 1) % MAIN.length][0].replace(/\//g, ''), 'the arrow keys turn to the next game');
+        assert.equal((await hubState()).featured, MAIN[(at + 1) % MAIN.length][0].replace(/\//g, ''), 'the arrow keys turn to the next game');
         assert.equal(await page.evaluate(() => document.activeElement?.matches('#main a.card')), true, 'and the keyboard stays on the game');
         await page.click(`.trailer .dot[data-slug="exile"]`);
-        assert.equal(await page.getAttribute('#main a.card', 'href'), '/exile/', 'a dot shows its game');
+        assert.equal(await page.getAttribute('#main a.card', 'href'), '/exile/', 'a pick in the strip shows its game');
         assert.equal(await page.getAttribute('.trailer .dot[data-slug="exile"]', 'aria-pressed'), 'true');
+        assert.equal(await page.isVisible('#main a.card[href="/exile/"] .fact.key'), true, 'Trailer: Exile says it is best on a computer');
       }
-      if (look !== 'trailer') assert.equal(await page.isVisible('#main a.card[href="/exile/"] .fact.key'), true, `${look}: Exile says it is best on a computer`);
     }
-    await page.reload(); await page.waitForSelector('#main a.card');
-    assert.equal((await page.evaluate(() => window.hubState())).look, 'wall', 'the look is remembered');
+    await page.reload(); await ready();
+    assert.equal((await hubState()).look, 'trailer', 'the look is remembered');
     // Loops: one at most, fetched only when a card is on screen; none for a visitor who asks for less motion.
-    await until(page, () => window.hubState().loops === 1, 'the card on screen plays its loop');
+    await until(page, () => window.hubState().loops === 1, 'the game on screen plays its loop');
     await page.evaluate(() => scrollTo(0, document.body.scrollHeight)); await page.waitForTimeout(400);
-    assert.ok((await page.evaluate(() => window.hubState())).loops <= 1, 'never two loops at once');
-    // A slow scroll down the page, a step every 250 ms: no card is still long enough to fetch its loop.
-    await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(900);
+    assert.ok((await hubState()).loops <= 1, 'never two loops at once');
+    // A slow scroll down the List, a step every 250 ms: no card is still long enough to fetch its loop.
+    await page.click('#view'); await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(900);
     const loopsBefore = await page.evaluate(() => performance.getEntriesByType('resource').filter(r => /-loop\.webp/.test(r.name)).length);
     await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 60) { scrollTo(0, y); await new Promise(r => setTimeout(r, 250)); } });
     const loopsAfter = await page.evaluate(() => performance.getEntriesByType('resource').filter(r => /-loop\.webp/.test(r.name)).length);
     assert.ok(loopsAfter - loopsBefore <= 1, `a slow scroll fetches at most one loop (fetched ${loopsAfter - loopsBefore})`);
-    // The switch above the pictures stops them, and starts them again.
-    await page.evaluate(() => scrollTo(0, 0)); await page.focus('#motion'); await page.keyboard.press('Enter');
-    hub = await page.evaluate(() => window.hubState());
+    await page.evaluate(() => scrollTo(0, 0)); await page.click('#view');
+    // The switch above the pictures stops them, and starts them again; a stop is kept on a reload.
+    await page.focus('#motion'); await page.keyboard.press('Enter');
+    hub = await hubState();
     assert.equal(hub.still, true, 'the motion switch stops the pictures'); assert.equal(hub.loops, 0, 'and no loop is left on the page');
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'motion', 'the switch keeps the keyboard focus');
     assert.ok((await page.innerText('#motion')).trim().length > 0, 'the switch has a visible word');
-    await page.keyboard.press('Enter'); assert.equal((await page.evaluate(() => window.hubState())).still, false, 'and starts them again');
+    await page.reload(); await ready(); assert.equal((await hubState()).still, true, 'a stop is kept on a reload');
+    await page.focus('#motion'); await page.keyboard.press('Enter'); assert.equal((await hubState()).still, false, 'and starts them again');
+    await page.evaluate(() => localStorage.removeItem('all:set:previews'));
     // Old filter values open the nearest filter, and the address says so.
     for (const [old, now] of [['single', 'solo'], ['multi', 'friend']]) {
-      await page.goto(`${base}/?who=${old}&lang=en`); await page.waitForSelector('#main a.card');
-      assert.equal((await page.evaluate(() => window.hubState())).who, now, `?who=${old} opens ${now}`);
+      await page.goto(`${base}/?who=${old}&lang=en`); await ready();
+      assert.equal((await hubState()).who, now, `?who=${old} opens ${now}`);
       assert.equal(new URL(page.url()).searchParams.get('who'), now, `?who=${old}: the address becomes ?who=${now}`);
-    }
-    // Equal cards on a phone with an odd count: the first spans both columns, so no cell is empty.
-    {
-      const size0 = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 });
-      for (const who of ['friend', 'online', 'solo']) {
-        await page.goto(`${base}/?who=${who}&lang=en`); await page.waitForSelector('#main a.card');
-        const r = await page.evaluate(() => { const ul = document.querySelector('#main .games').getBoundingClientRect(), li = [...document.querySelectorAll('#main .games > li')].map(l => l.getBoundingClientRect()); return { n: li.length, full: Math.abs(li[0].width - ul.width) <= 2, rows: li.slice(1).every((x, i, a) => i % 2 || !a[i + 1] || Math.abs(x.top - a[i + 1].top) <= 1) }; });
-        if (r.n % 2) assert.deepEqual(r, { n: r.n, full: true, rows: true }, `${who} (${r.n} games) at 390 px: the first card spans both columns and the rest pair up`);
-        else assert.equal(r.full, false, `${who} (${r.n} games) at 390 px: an even count leaves the first card in one column`);
-      }
-      await page.setViewportSize(size0);
     }
     // The Trailer turns when its loop ends, not on a fixed timer. Sky Kitchen's loop (sizes.json `ms`) is the longest:
     // still on Sky Kitchen shortly before its end, on the next game soon after. The page comes back to Sky Kitchen from
     // the history entry, and the next game's loop, fetched ahead, is fetched once.
     {
       const ms = JSON.parse(await (await page.request.get(`${base}/all/previews/sizes.json`)).text()).find(s => s.slug === 'kitchen').ms;
-      await page.goto(`${base}/?lang=en`); await page.evaluate(() => localStorage.setItem('all:set:look', 'trailer'));
-      await page.evaluate(() => history.replaceState({ featured: 'kitchen' }, '')); await page.reload(); await page.waitForSelector('#main a.card');
-      assert.equal((await page.evaluate(() => window.hubState())).featured, 'kitchen', 'a reload returns to the game in the history entry');
+      await page.goto(`${base}/?lang=en`);
+      await page.evaluate(() => history.replaceState({ featured: 'kitchen' }, '')); await page.reload(); await ready();
+      assert.equal((await hubState()).featured, 'kitchen', 'a reload returns to the game in the history entry');
       await until(page, () => window.hubState().loopMs > 0 && document.querySelector('.trailer .shot.live'), 'the Trailer plays Sky Kitchen', 10000);
       const t0 = Date.now();
-      assert.equal((await page.evaluate(() => window.hubState())).loopMs, ms, 'the page reads the loop length from the file, as sizes.json records it');
+      assert.equal((await hubState()).loopMs, ms, 'the page reads the loop length from the file, as sizes.json records it');
       const next = MAIN[(MAIN.findIndex(([href]) => href === '/kitchen/') + 1) % MAIN.length][0].replace(/\//g, '');
       await page.waitForTimeout(Math.max(0, ms - 700 - (Date.now() - t0)));
-      assert.equal((await page.evaluate(() => window.hubState())).featured, 'kitchen', `the Trailer does not turn before the loop ends (${ms} ms)`);
+      assert.equal((await hubState()).featured, 'kitchen', `the Trailer does not turn before the loop ends (${ms} ms)`);
       await until(page, next => window.hubState().featured === next, 'the Trailer turns when the loop ends', 2500, next);
       assert.ok(await page.evaluate(next => { const e = performance.getEntriesByType('resource').find(r => r.name.endsWith(`/${next}-loop.webp`)); return !!e && e.startTime < performance.now() - 900; }, next), 'the next loop was asked for about 1.4 s before the turn');
       await until(page, () => document.querySelector('.trailer .shot.live'), 'the next loop plays', 5000);
       assert.equal(await page.evaluate(next => performance.getEntriesByType('resource').filter(r => r.name.endsWith(`/${next}-loop.webp`)).length, next), 1, 'the loop fetched ahead is fetched once');
-      await page.reload(); await page.waitForSelector('#main a.card');
-      assert.equal((await page.evaluate(() => window.hubState())).featured, next, 'a reload keeps the game the Trailer turned to');
-      // A filter without that game shows its own first game, and All brings the game back.
-      const without = Object.keys({ online: 1, solo: 1, friend: 1 }).find(w => !MAIN.some(([href, , , more]) => href === `/${next}/` && (more?.players ?? []).some(p => w === 'online' ? p === 'online' : w === 'solo' ? p === 'solo' : p === 'same-phone' || p === 'friend-link')));
-      await page.click(`#who [data-who="${without}"]`);
-      assert.equal(await page.evaluate(() => window.hubState().featured === document.querySelector('#main a.card').dataset.slug), true, `under ${without} the featured game is the one shown`);
+      await page.reload(); await ready();
+      assert.equal((await hubState()).featured, next, 'a reload keeps the game the Trailer turned to');
+      // A filter without the game showing starts at its own first game, and All brings the game back. Ant Promotion is
+      // Solo only, so the Online filter leaves it out.
+      await page.evaluate(() => history.replaceState({ featured: 'ant-promotion' }, '')); await page.reload(); await ready();
+      await page.click('#who [data-who="online"]');
+      assert.equal(await page.evaluate(() => window.hubState().featured === document.querySelector('#main a.card').dataset.slug && window.hubState().featured !== 'ant-promotion'), true, 'under Online the featured game is the one shown');
       await page.click('#who [data-who="all"]');
-      assert.equal((await page.evaluate(() => window.hubState())).featured, next, 'back to All, the Trailer shows the game it showed before the filter'); await page.evaluate(() => localStorage.removeItem('all:set:look')); await page.reload(); await page.waitForSelector('#main a.card');
+      assert.equal((await hubState()).featured, 'ant-promotion', 'back to All, the Trailer shows the game it showed before the filter');
+      await page.evaluate(() => history.replaceState({}, '')); await page.reload(); await ready();
     }
     // Two phone widths, in both languages: the filter is one row inside the screen with each button at least 44 px,
-    // the title is one line, and the first game is named and its Play shown on the first screen.
+    // the title is one line, List and Motion share a row inside the screen, the count shows, and the first game is
+    // named and its Play shown on the first screen with only the name and Play over the picture.
     const size = page.viewportSize();
     for (const width of [320, 390]) {
-      await page.setViewportSize({ width, height: 568 });
+      await page.setViewportSize({ width, height: 568 }); await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); // the Trailer measures again a frame after a resize
       for (const lang of ['en', 'tr']) {
-        const narrow = await page.evaluate(() => { const rows = [...document.querySelectorAll('#who button')].map(b => b.getBoundingClientRect()), lead = document.querySelector('#main .first'), name = lead.querySelector('.name').getBoundingClientRect(), go = lead.querySelector('.go').getBoundingClientRect(), h1 = document.querySelector('h1');
-          return { wide: document.documentElement.scrollWidth > innerWidth, inside: rows.every(r => r.left >= 0 && r.right <= innerWidth), oneRow: new Set(rows.map(r => Math.round(r.top))).size === 1, big: rows.every(r => r.width >= 44 && r.height >= 44), title: h1.getBoundingClientRect().height < parseFloat(getComputedStyle(h1).lineHeight) * 1.5, name: name.bottom <= innerHeight, play: go.bottom <= innerHeight, lang: document.documentElement.lang }; });
-        assert.deepEqual(narrow, { wide: false, inside: true, oneRow: true, big: true, title: true, name: true, play: true, lang }, `${width} px wide, ${lang}`);
-        await page.click('#looks [data-value="trailer"]');
-        assert.equal(await page.evaluate(() => [...document.querySelectorAll('.trailer .dot')].every(e => { const r = e.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth; }) && document.documentElement.scrollWidth <= innerWidth), true, `${width} px wide, ${lang}, Trailer: every dot at least 44 px, inside the screen (Play is part of the card link)`);
-        // Only the name and Play lie over the picture: the words cover at most 30% of it, and Play is on the first screen.
+        const narrow = await page.evaluate(() => { const rows = [...document.querySelectorAll('#who button')].map(b => b.getBoundingClientRect()), name = document.querySelector('.trailer .slide .name').getBoundingClientRect(), go = document.querySelector('.trailer .slide .go').getBoundingClientRect(), h1 = document.querySelector('h1'), pair = ['#view', '#motion'].map(s => document.querySelector(s).getBoundingClientRect()), c = document.querySelector('#count').getBoundingClientRect();
+          return { wide: document.documentElement.scrollWidth > innerWidth, inside: rows.every(r => r.left >= 0 && r.right <= innerWidth), oneRow: new Set(rows.map(r => Math.round(r.top))).size === 1, big: rows.every(r => r.width >= 44 && r.height >= 44), title: h1.getBoundingClientRect().height < parseFloat(getComputedStyle(h1).lineHeight) * 1.5, pair: Math.abs(pair[0].top - pair[1].top) <= 1 && pair.every(r => r.left >= 0 && r.right <= innerWidth && r.height >= 44), count: c.height > 8 && c.bottom <= innerHeight, name: name.bottom <= innerHeight, play: go.bottom <= innerHeight, lang: document.documentElement.lang }; });
+        assert.deepEqual(narrow, { wide: false, inside: true, oneRow: true, big: true, title: true, pair: true, count: true, name: true, play: true, lang }, `${width} px wide, ${lang}`);
+        assert.equal(await page.evaluate(() => [...document.querySelectorAll('.trailer .dot')].every(e => { const r = e.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth; }) && document.documentElement.scrollWidth <= innerWidth), true, `${width} px wide, ${lang}, Trailer: every pick in the strip at least 44 px, inside the screen (Play is part of the card link)`);
         const cover = await page.evaluate(() => { const s = document.querySelector('.trailer .slide .shot').getBoundingClientRect(), t = document.querySelector('.trailer .slide .text').getBoundingClientRect(), go = document.querySelector('.trailer .slide .go').getBoundingClientRect();
           const w = Math.max(0, Math.min(s.right, t.right) - Math.max(s.left, t.left)), h = Math.max(0, Math.min(s.bottom, t.bottom) - Math.max(s.top, t.top)); return { share: w * h / (s.width * s.height), play: go.bottom <= innerHeight }; });
         assert.ok(cover.share <= 0.3 && cover.play, `${width} px wide, ${lang}, Trailer: the words cover ${Math.round(cover.share * 100)}% of the picture (at most 30%) and Play is on the first screen`);
-        await page.click('#looks [data-value="wall"]');
+        await page.click('#view');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#main a.card .name').getBoundingClientRect().bottom <= innerHeight), true, `${width} px wide, ${lang}, List: the first game is named on the first screen`);
+        await page.click('#view');
         await page.click('#lang');
       }
     }
-    // A short wide screen. Wall: the six other games' names are on the first screen. Trailer: the 4:5 picture is whole
-    // (contained, in a box no wider than 0.8 times its height, so it is near its own size), no more than 56% of the slide, and no word lies over it.
+    // A short wide screen. Trailer: the 4:5 picture is whole (contained, in a box no wider than 0.8 times its height,
+    // so it is near its own size), no more than 56% of the slide, and no word lies over it.
     await page.setViewportSize({ width: 1280, height: 720 });
-    assert.equal(await page.evaluate(() => [...document.querySelectorAll('#main li:not(.first) .name')].every(n => n.getBoundingClientRect().bottom <= innerHeight)), true, '1280x720, Wall: every other game is named on the first screen');
-    await page.click('#looks [data-value="trailer"]');
     for (const slug of ['lantern', 'kitchen', 'crumbwar']) {
       await page.click(`.trailer .dot[data-slug="${slug}"]`);
       const r = await page.evaluate(() => { const slide = document.querySelector('.trailer .slide').getBoundingClientRect(), img = document.querySelector('.trailer .slide .shot img').getBoundingClientRect(), t = [...document.querySelectorAll('.trailer .slide .text > *')].map(e => e.getBoundingClientRect());
         return { whole: getComputedStyle(document.querySelector('.trailer .slide .shot img')).objectFit === 'contain' && img.width <= img.height * 0.8 + 3, narrow: img.width <= slide.width * 0.56 + 1, clear: t.every(e => e.right <= img.left + 1), inside: t.every(e => e.top >= slide.top && e.bottom <= slide.bottom), size: `${Math.round(img.width)}x${Math.round(img.height)} in ${Math.round(slide.width)}x${Math.round(slide.height)}` }; });
       assert.deepEqual(r, { whole: true, narrow: true, clear: true, inside: true, size: r.size }, `1280x720, Trailer, ${slug}: the picture is whole beside the words`);
     }
-    await page.click('#looks [data-value="wall"]');
+    assert.equal(await page.evaluate(() => document.querySelector('.trailer .slide .go').getBoundingClientRect().bottom <= innerHeight), true, '1280x720, Trailer: Play on the first screen');
     await page.setViewportSize(size);
-    await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload(); await page.waitForSelector('#main a.card'); await page.waitForTimeout(500);
-    hub = await page.evaluate(() => window.hubState());
-    assert.equal(hub.still, true); assert.equal(hub.loops, 0, 'less motion: stills only');
-    // The switch stays in the Tab order and says why the pictures are still; a press changes nothing.
-    assert.equal(await page.getAttribute('#motion', 'aria-disabled'), 'true', 'less motion: the switch is marked unavailable');
-    assert.equal(await page.evaluate(() => document.querySelector('#motion').hasAttribute('disabled')), false, 'but not disabled, so the keyboard reaches it');
-    assert.match(await page.getAttribute('#motion', 'aria-label'), /less motion/, 'and its name says why');
-    await page.focus('#motion'); assert.equal(await page.evaluate(() => document.activeElement?.id), 'motion');
-    await page.keyboard.press('Enter'); assert.equal((await page.evaluate(() => window.hubState())).still, true, 'a press changes nothing');
-    // Trailer with less motion: nothing turns by itself.
-    await page.click('#looks [data-value="trailer"]'); const held = (await page.evaluate(() => window.hubState())).featured;
-    await page.waitForTimeout(9000); assert.equal((await page.evaluate(() => window.hubState())).featured, held, 'less motion: the Trailer look does not turn by itself');
-    await page.click('#looks [data-value="wall"]');
+    // Less motion (the owner's own phone): stills by default, no loop fetched, but the switch is a plain switch. A press
+    // plays the loops, and that choice is kept on later visits; a second press goes back to stills, also kept.
+    await page.evaluate(() => { localStorage.removeItem('all:set:previews'); history.replaceState({}, ''); });
+    await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload(); await ready(); await page.waitForTimeout(500);
+    hub = await hubState();
+    assert.equal(hub.still, true); assert.equal(hub.loops, 0, 'less motion: stills by default');
     assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').some(r => /-loop\.webp/.test(r.name))), false, 'less motion: no loop is fetched');
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    assert.deepEqual(await page.evaluate(() => { const m = document.querySelector('#motion'); return { pressed: m.getAttribute('aria-pressed'), disabled: m.hasAttribute('disabled') || m.getAttribute('aria-disabled') === 'true' }; }), { pressed: 'false', disabled: false }, 'less motion: the switch is off and can be pressed');
+    // Trailer with stills: nothing turns by itself.
+    const held = (await hubState()).featured;
+    await page.waitForTimeout(7000); assert.equal((await hubState()).featured, held, 'stills: the Trailer does not turn by itself');
+    await page.focus('#motion'); await page.keyboard.press('Enter');
+    assert.equal((await hubState()).still, false, 'less motion: a press turns the loops on');
+    assert.equal(await page.getAttribute('#motion', 'aria-pressed'), 'true');
+    await until(page, () => window.hubState().loops === 1, 'less motion, switched on: the loop plays', 8000);
+    await page.reload(); await ready(); assert.equal((await hubState()).still, false, 'less motion: the choice to play is kept on a reload');
+    await page.click('#motion'); await page.reload(); await ready(); assert.equal((await hubState()).still, true, 'and the choice to stop is kept too');
+    await page.evaluate(() => localStorage.removeItem('all:set:previews'));
+    await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.reload(); await ready();
+    assert.equal((await hubState()).still, false, 'without less motion and without a choice, the loops play');
     // Turkish: the address follows the choice, the cards carry it into the games, and the one game with no Turkish says so.
-    await page.click('#lang'); assert.equal(await page.textContent('h1'), 'Bütün oyunlar', 'Turkish');
+    await page.click('#lang'); assert.equal(await page.textContent('h1'), TITLE.tr, 'Turkish');
     assert.equal(new URL(page.url()).searchParams.get('lang'), 'tr', 'the address follows the language');
+    await page.click('#view');
     assert.deepEqual(await cardHrefs(), MAIN.map(([href]) => `${href}?lang=tr`), 'the cards carry the language into the games');
     assert.match(await page.textContent('#main a.card[href^="/exile/"] .how'), /Yalnızca İngilizce/, 'Exile says it is in English only');
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('#main a.card:not([href^="/exile/"]) .how')].some(h => /İngilizce/.test(h.textContent))), false, 'and no other game does');
+    await page.click('#view');
     await page.click('#lang'); assert.equal(new URL(page.url()).searchParams.has('lang'), false, 'back to English: the address drops the language');
-    await page.reload(); await page.waitForSelector('#main a.card'); assert.equal(await page.textContent('h1'), 'All games', 'and a reload stays in English');
+    await page.reload(); await ready(); assert.equal(await page.textContent('h1'), TITLE.en, 'and a reload stays in English');
+    assert.equal(await page.evaluate(() => document.title), TITLE.en, 'the tab says the title too');
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('all:set:') && k !== 'kit:lang').join()), '', 'the all-games page writes only its own keys and the language');
 
     await page.goto(`${base}/experiments/`); await until(page, () => window.experimentsState, 'the experiments page script');

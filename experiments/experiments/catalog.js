@@ -5,19 +5,20 @@
 // When a game is archived or folded, take its line out. When an experiment graduates to the small games, move it
 // to experiments/small/catalog.js (its href can stay a top-level address, as the ten of 2026-11-29 did).
 
-// The bigger games, linked straight from the all-games page. An optional fourth item holds facts for that page:
+// The bigger games, linked straight from the all-games page, in the order it shows them (lines and order chosen
+// 2026-11-29 by blind judging; experiments/all/NOTES.md). An optional fourth item holds facts for that page:
 // players, how the game is played, in the words experiments/small/catalog.js uses: 'solo' (one player), 'same-phone'
 // (two on one phone), 'friend-link' (a friend by link or room code), 'online' (strangers matched online). List every
 // way the game offers; the page shows them on the card and filters by them: Solo ('solo'), With a friend ('same-phone'
 // or 'friend-link') and Online ('online').
 export const MAIN = [
-  ['/lantern/', 'Lantern', 'Carry the light down the river to dawn. Spark, Tide, Duet and Race modes, and Pass the Flame, a relay by link.', { players: ['solo', 'same-phone', 'friend-link', 'online'] }], // Duet: two thumbs on one phone; Race: a quick race or a room code; Pass the Flame: a relay handed on by link
-  ['/ant-promotion/', 'Ant Promotion', 'Start as an ant, eat what is weaker than you, and pick what you become next.', { players: ['solo'] }],
-  ['/kitchen/', 'Sky Kitchen', 'Catch falling ingredients, cook them, serve guests and grow a food cart into a restaurant.', { players: ['solo'] }],
-  ['/cinderhill/', 'Cinderhill', 'Ant colony strategy: dig a nest, raise castes, hold trails and outlast a rival colony. Missions, a tree to grow, rooms with a friend.', { players: ['solo', 'friend-link'] }],
-  ['/exile/', 'Exile', 'A banished heir founds his own kingdom in a forest camp. Third person, made in Unity, best on a computer.', { players: ['solo'] }],
-  ['/haul/', 'Haul', 'Split twenty ants between hauling a cracker and banking sugar to outscore your rival.', { players: ['solo', 'friend-link', 'online'] }], // Practice against a bot, Invite a friend, Find a rival and Ranked
-  ['/crumbwar/', 'Crumbwar', 'Join a room of ant colonies in Classic, Feast or Rush.', { players: ['online'] }], // bots fill an empty room
+  ['/lantern/', 'Lantern', 'Steer a little boat down a dark river and keep its flame lit until dawn.', { players: ['solo', 'same-phone', 'friend-link', 'online'] }], // Duet: two thumbs on one phone; Race: a quick race or a room code; Pass the Flame: a relay handed on by link
+  ['/ant-promotion/', 'Ant Promotion', 'Start as an ant, eat weaker animals, and pick what you become next.', { players: ['solo'] }],
+  ['/kitchen/', 'Sky Kitchen', 'Catch falling food on a tray and cook it to fill guests’ orders.', { players: ['solo'] }],
+  ['/haul/', 'Haul', 'Split 20 ants between pulling a cracker home and gathering sugar.', { players: ['solo', 'friend-link', 'online'] }], // Practice against a bot, Invite a friend, Find a rival and Ranked
+  ['/cinderhill/', 'Cinderhill', 'Dig a nest, draw scent trails to food, and outlast a rival ant colony.', { players: ['solo', 'friend-link'] }],
+  ['/exile/', 'Exile', 'Build a forest camp, fend off a raid, then march on your brother’s keep.', { players: ['solo'] }],
+  ['/crumbwar/', 'Crumbwar', 'Lead a colony in a busy room: carry food home, bite rivals, grow.', { players: ['online'] }], // bots fill an empty room
 ];
 
 // Stand-alone experiments, each waiting for a play and a decision: fold into a bigger game, move to small games, or drop.
