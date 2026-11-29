@@ -238,7 +238,10 @@ for (const [lang, words] of Object.entries(tables)) {
       assert.match(rows[i].querySelector('strong').textContent, /\d+ Elo/);
       assert.equal(rows[i].querySelector('p').textContent, id === 'practice' ? words['line-practice'] : words.hiddenHabit);
       assert.equal(Boolean(rows[i].querySelector('button')), p.snap.bots[i].unlocked);
-      assert.equal(rows[i].querySelectorAll('small')[1].textContent, words.ratedLeft.replace('{n}', i ? '3' : '0'));
+      const allowance = rows[i].querySelectorAll('small')[1];
+      assert.equal(allowance?.textContent, i ? words.ratedLeft.replace('{n}', '3') : undefined);
+      if (p.snap.bots[i].unlocked) assert.equal(rows[i].querySelector('button').textContent,
+        words.challengeBot.replace('{name}', words['name-' + id]));
     }
     assert.equal(rows[0].querySelector('small').textContent, words.practice);
     assert.equal(rows[1].querySelector('small').textContent, words.eligible);
@@ -312,6 +315,14 @@ for (const [lang, words] of Object.entries(tables)) {
     assert.equal(rows[2].children[1].textContent, tempo + 1);
     assert.equal(rows[4].children[1].textContent, tempo + ' · ' + words.provisional);
     assert.equal(p.get('no-board').hidden, true);
+  });
+
+  test(lang + ' Climb shows the published rank and total', async t => {
+    const p = await page(t, lang);
+    await p.press('new-guest');
+    Object.assign(p.snap.profile, { publishedRank: 4, publishedTotal: 12 });
+    await p.press('reload');
+    assert.equal(p.get('published-rank').textContent, words.publishedRank.replace('{n}', '4').replace('{total}', '12'));
   });
 
   test(lang + ' capped bot stays playable and its status refreshes at midnight UTC', async t => {
@@ -459,15 +470,18 @@ for (const [lang, words] of Object.entries(tables)) {
       assert.equal(p.get('next-bot').visible, home === 'climb');
       assert.equal(p.get('pick-bot').visible, home === 'doors');
       assert.equal(p.get('preview').visible, home === 'arena');
+      assert.equal(p.get('ranked').parent, p.get('main-actions'));
+      assert.equal(p.get('casual'), undefined);
+      if (home === 'climb') assert.equal(p.get('published-rank').textContent, words.unpublished);
       if (home === 'doors') p.press('pick-bot');
-      if (home === 'arena') p.press('tab-bots');
+      if (home === 'arena') assert.equal(p.get('tab-bots')['aria-expanded'], 'true');
       assert.ok(p.get('bot-ladder').visible);
       const ladder = p.get('bot-list').children;
       const position = ladder.findIndex(row => row.className === 'ladder-player');
       assert.equal(ladder[position - 1].dataset.bot, 'tempo');
       assert.equal(ladder[position + 1].dataset.bot, 'rival');
-      assert.equal(ladder[position + 1].className, 'next');
-      if (home === 'climb') assert.ok(p.get('next-bot').textContent.includes(words['name-rival']));
+      assert.equal(ladder.find(row => row.className === 'next').dataset.bot, 'pollen');
+      if (home === 'climb') assert.ok(p.get('next-bot').textContent.includes(words['name-pollen']));
       await p.press('ranked');
       assert.deepEqual(p.calls.slice(-2), [['POST', 'guest'], ['POST', 'join']]);
       check('whileWaiting', 'leaveQueue');
@@ -516,7 +530,6 @@ for (const [lang, words] of Object.entries(tables)) {
       assert.deepEqual(p.calls.at(-1), ['POST', 'fallback']);
       assert.ok(p.get('ranked').visible);
       assert.ok(p.get('your-rating').visible);
-      if (!p.get('invite-host').visible && home === 'arena') p.press('tab-you');
       assert.ok(p.get('invite-host').visible);
       await p.press('invite-host');
       check('share', 'cancelInvite');
@@ -594,14 +607,21 @@ test('a profile response cannot open a bot match reserved on another tab', async
   assert.deepEqual(p.actions(), [tables.en.resume]);
 });
 
-test('an unavailable ranked service leaves casual play available and retries safely', async t => {
-  const p = await page(t, 'en', { offline: true });
-  assert.ok(p.get('solo').visible && p.get('casual').visible && p.get('reload').visible);
+test('an unavailable ranked service leaves Coach available and restores the Arena ladder on retry', async t => {
+  const p = await page(t, 'en', { home: 'arena', offline: true });
+  assert.ok(p.get('solo').visible && p.get('reload').visible);
+  assert.equal(p.get('tab-bots').visible, false);
+  p.press('solo');
+  const url = new URL(p.get('solo').href);
+  assert.equal(url.pathname, '/haul/play/');
+  assert.equal(url.searchParams.get('mode'), 'practice');
   assert.equal(p.get('feedback').textContent, tables.en.offline);
   p.network.fail = false;
   await p.press('reload');
   assert.deepEqual(p.calls, [['GET', 'status'], ['GET', 'board']]);
   assert.ok(p.get('ranked').visible && p.get('invite-host').visible);
+  assert.equal(p.get('tab-bots')['aria-expanded'], 'true');
+  assert.ok(p.get('bot-ladder').visible);
 });
 
 test('Arena Play accepts one rated fallback using the current offer terms', async t => {
@@ -632,13 +652,8 @@ test('a restored Arena queue waits for the player to accept its offer', async t 
   assert.equal(p.calls.some(([, action]) => action === 'fallback'), false);
 });
 
-test('online Coach uses an unrated ladder match, while an open match retains its own mode', async t => {
+test('online Coach uses an unrated ladder match', async t => {
   const p = await page(t, 'tr');
-  p.press('casual');
-  const link = new URL(p.get('casual').href);
-  assert.equal(link.pathname, '/haul/play/');
-  assert.equal(link.searchParams.get('lang'), 'tr');
-  assert.equal(link.searchParams.get('mode'), 'rival');
   await p.press('solo');
   assert.deepEqual(p.bodies.at(-1), ['challenge', {
     id: 'practice', version: BOT_ANCHORS.version, elo: p.snap.bots[0].elo, rated: false, k: 0, day: 20785,
@@ -664,6 +679,25 @@ test('an invalid screenshot parameter preserves the saved home choice', async t 
   const p = await page(t, 'en', { home: 'wrong', saved: { 'haul:set:home': 'doors' } });
   assert.equal(p.get('duels').dataset.home, 'doors');
   assert.ok(p.get('pick-bot').visible);
+});
+
+test('the recommended challenge advances on wins and offers the strongest unlocked rematch', async t => {
+  const p = await page(t, 'en');
+  for (const [wins, marshalUnlocked, expected] of [
+    [0, false, 'pollen'], [1, false, 'tug'], [2, false, 'tempo'], [3, false, 'rival'],
+    [4, false, 'rival'], [4, true, 'marshal'], [5, true, 'marshal'],
+  ]) {
+    p.snap.bots = BOT_ANCHORS.bots.map((_, i) => botListing(BOT_ANCHORS, i, {
+      won: i > 0 && i <= wins, earned: marshalUnlocked, used: 3, testerUnlock: true, day: 20785,
+    }));
+    p.network.guest = true;
+    await p.press('reload');
+    assert.equal(p.botRows().find(row => row.className === 'next').dataset.bot, expected);
+    assert.ok(p.get('next-bot').textContent.includes(tables.en['name-' + expected]));
+    await p.press('next-bot');
+    const [action, terms] = p.bodies.at(-1);
+    assert.deepEqual([action, terms.id, terms.rated], ['challenge', expected, false]);
+  }
 });
 
 test('the ladder and result history reveal exactly the defeated bot', async t => {

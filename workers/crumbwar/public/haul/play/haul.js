@@ -593,8 +593,10 @@ $("practice").onclick = () => start("practice");
 if (isPlayPage && (entryMode === "practice" || entryMode === "rival")) {
   const noticeSeen = takePlayNotice(entryMode);
   haulReady.then(() => start(entryMode, { noticeSeen }));
-} else if (isPlayPage) {
+} else if (isPlayPage && (entryMode !== null || new URLSearchParams(location.hash.slice(1)).has("invite"))) {
   location.replace(lobbyUrl().href);
+} else if (isPlayPage) {
+  $("welcome").hidden = false;
 }
 // A thumb can generate many input events per frame. Keep its latest whole-ant
 // target, send at most four times a second, and include the final released value.

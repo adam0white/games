@@ -21,13 +21,13 @@
           <div class="tug"><i class="rope"></i><i class="crew left"></i><i class="crew right"></i><i class="cracker"></i></div>
         </div>
         <div id="your-rating">
-          <div class="rating-meta"><b id="card-alias"></b><span data-i18n="yourRating">Your Elo</span></div>
+          <div class="alias-line" id="card-identity" hidden><span data-i18n="alias">Alias</span> <b id="card-alias"></b></div>
+          <span class="elo-label" data-i18n="yourRating">Your Elo</span>
           <strong id="rating">—</strong>
           <span id="rank-label"></span><span id="published-rank"></span><span id="last-result" hidden></span>
         </div>
         <p class="pitch" data-i18n="pitch">Bank sugar or pull the cracker home. Most points after 45 seconds wins.</p>
       </section>
-      <div id="duel-notice"></div>
       <section class="play-card" id="play-card" aria-label="Play Haul" data-i18n-aria="play">
         <p id="feedback" role="status" aria-live="polite"></p>
         <div id="choices">
@@ -40,7 +40,6 @@
           <div id="secondary" class="secondary">
             <button id="invite-host" hidden data-i18n="invite">Invite a friend · unrated</button>
             <a id="solo" href="./play/?mode=practice" data-i18n="solo">Learn with Coach · unrated</a>
-            <a id="casual" href="./play/?mode=rival" data-i18n="casual">Open match · unrated</a>
           </div>
         </div>
         <div id="queue" hidden>
@@ -63,6 +62,7 @@
         <div id="assigned" hidden><button id="resume" class="primary" data-i18n="resume">Resume</button></div>
         <button id="reload" hidden data-i18n="retry">Retry</button>
       </section>
+      <div id="duel-notice"></div>
       <div id="before-ladder"></div>
       <section id="bot-ladder" hidden aria-labelledby="ladder-title">
         <h2 id="ladder-title" data-i18n="botLadder"></h2>
@@ -78,7 +78,6 @@
           <button type="button" id="tab-options" data-i18n="tabOptions" aria-controls="options"></button>
         </nav>
       </div>
-      <div id="arena-secondary"></div>
       <section id="ranked-details">
         <section class="standings" id="board-panel" hidden aria-labelledby="board-title">
           <h2 id="board-title" data-i18n="board">Leaderboard</h2>
@@ -94,7 +93,6 @@
         </section>
         <section id="you-panel" hidden aria-labelledby="guest-heading">
           <h2 id="guest-heading" data-i18n="profile">Guest profile</h2>
-          <div class="secondary" id="arena-invite"></div>
           <p data-i18n="cookie">Your guest cookie keeps your rating in this browser. Clearing it loses access to your results.</p>
           <button id="new-guest" hidden data-i18n="newGuest">Get a guest alias</button>
           <form id="profile" hidden>

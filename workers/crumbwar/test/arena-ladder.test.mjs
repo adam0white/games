@@ -279,11 +279,24 @@ test('public board requires opt-in, hides identity, and removal takes effect imm
   assert.deepEqual(published.board, [{ alias: body.alias, rating: 1500, games: 0, botGames: 0 }]);
   assert.ok(!JSON.stringify(published).includes(ids[0]));
   assert.equal(published.profile.publishedRank, 1);
+  assert.equal(published.profile.publishedTotal, 1);
   lobby(1, 'profile', { alias: 'Ash', publicAlias: true });
   assert.equal(lobby(0).profile.publishedRank, 2);
+  assert.equal(lobby(0).profile.publishedTotal, 2);
   lobby(1, 'profile', { alias: 'Ash', publicAlias: false });
+  assert.equal(lobby(0).profile.publishedTotal, 1);
   lobby(0, 'profile', { ...body, publicAlias: false });
   assert.deepEqual(arena.board(), []);
+});
+
+test('a published player outside the first 50 sees their rank among all published players', t => {
+  const { db, lobby } = setup(t);
+  const other = db.prepare('INSERT INTO players(id,alias,rating,published) VALUES(?,?,1600,1)');
+  for (let i = 0; i < 50; i++) other.run(crypto.randomUUID(), 'Scout ' + i);
+  const { profile, board } = lobby(0, 'profile', { alias: 'Spruce', publicAlias: true });
+  assert.equal(board.length, 50);
+  assert.equal(profile.publishedRank, 51);
+  assert.equal(profile.publishedTotal, 51);
 });
 
 test('five ranked results end the provisional label; unrated and void games do not', t => {

@@ -549,3 +549,7 @@ Pressing Play in Arena allows the client to accept the server's nearest rated bo
 An Arena horn win against a named bot reveals its habit and, with Bot tips enabled, its after-loss cue. This applies at any rating allowance. Coach always teaches its habit. A tester unlock persists for that guest. The ladder marks only actual horn wins as beaten. Prior tester actions did not record a separate flag. The anonymous open-match and queue-practice rooms can read a guest's earned helpers but have no guest match history of their own.
 
 The server calculation is in `src/arena-ladder.mjs`. The page state and recording checks are in `test/arena-page.test.mjs` and `test/haul-page.test.mjs`.
+
+The lobby suggests the first unlocked ladder opponent the player has yet to beat, starting with Pollen. When the player has beaten every unlocked opponent, it suggests the strongest unlocked opponent for a rematch. Coach remains available for practice. The published rank counts every published player, including those beyond the 50 visible leaderboard entries.
+
+Crumbwar keeps the home layout setting below the recording notice. The notice scrolls with the cards. The selected card shows connection status when the player presses Play. Live population arrives from the joined room and appears in its diagnostics HUD. See `public/crumbwar/client.js` and `test/page-review.test.mjs`.

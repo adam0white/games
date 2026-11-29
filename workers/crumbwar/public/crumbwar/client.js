@@ -56,7 +56,11 @@ import('/kit/settings.js').then(({ settings }) => {
     rec: { event(type, change) {
       // A screenshot URL can override the saved layout. Record what the person actually changed.
       const from = $('card').dataset.home;
-      if (from !== change.to && record.noticed()) rec.event(type, { ...change, from });
+      if (from !== change.to && record.noticed()) {
+        mountNotice(true);
+        try { rec.event(type, { ...change, from }); }
+        finally { mountNotice(false); }
+      }
     } },
   });
   showLayout(previewHome ?? prefs.get('home'));
@@ -435,15 +439,27 @@ import('/kit/hint.js')
 // per visit, whichever ends first. A record holds numbers only: no room, no ant name, no free text.
 // A record starts only if the notice was on the card when Play was pressed.
 let rec = null;
+// The kit checks whether the parent is connected when notice() runs. A notice
+// built detached stays readable on the home without starting its input buffer.
+function mountNotice(capture) {
+  const box = $('lab'), previous = box.querySelector('.lab-notice');
+  const p = rec.notice(capture ? box : document.createElement('div'));
+  if (!p) return;
+  const text = document.createElement('span'), link = p.querySelector('a');
+  text.dataset.i18n = 'notice';
+  text.textContent = t('notice');
+  if (link) { link.dataset.i18n = 'privacy'; link.textContent = t('privacy'); }
+  p.replaceChildren(text, ' ', ...(link ? [link] : []));
+  if (previous) previous.replaceWith(p);
+  else if (!capture) box.append(p);
+}
 import('/kit/lab.js')
   .then(({ lab }) => {
-    const r = lab('crumbwar'), box = $('lab'), p = r.notice(box);
-    // The notice and the switch take their words from this page's table. The kit's notice points to a pause menu;
-    // this game has none, so the table's notice points to the switch under it.
-    if (p) { const text = document.createElement('span'), link = p.querySelector('a'); text.dataset.i18n = 'notice'; if (link) link.dataset.i18n = 'privacy'; p.replaceChildren(text, ' ', ...(link ? [link] : [])); }
-    const toggle = r.toggle(box);
+    rec = lab('crumbwar');
+    mountNotice(false);
+    const toggle = rec.toggle($('lab'));
     if (toggle?.lastChild?.nodeType === 3) { const text = document.createElement('span'); text.dataset.i18n = 'recordPlay'; toggle.lastChild.replaceWith(text); }
-    rec = r; redraw();
+    redraw();
   })
   .catch(() => {});
 const median = v => { if (!v.length) return 0; const s = [...v].sort((a, b) => a - b), h = s.length >> 1; return Math.round(s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2); };
@@ -451,12 +467,13 @@ const record = {
   armed: false, home: null, run: null,
   noticed() {
     const card = $('card'), notice = $('lab').querySelector('.lab-notice');
-    if (!rec || card.hidden || !notice) return false;
+    if (!rec || document.visibilityState === 'hidden' || card.hidden || !notice) return false;
     const n = notice.getBoundingClientRect(), c = card.getBoundingClientRect();
     return n.height > 0 && n.top >= Math.max(0, c.top) && n.bottom <= Math.min(innerHeight, c.bottom);
   },
   begin(fresh) {
     if (!rec || !this.armed || !me || me.inBreak || document.visibilityState === 'hidden') return;
+    mountNotice(true);
     this.run = { at: performance.now(), token: me.token, score: 0, food: 0, trips: 0, kills: 0, deaths: 0, tier: 0, rtts: [], reconnects: 0 };
     rec.start({ ...prefs?.snapshot(), home: this.home, mode: mode.id, colony: me.colony, roundStart: fresh ? 1 : 0, again: fresh && waitingForRound ? 1 : 0 });
   },
@@ -487,6 +504,7 @@ const record = {
       tier: r.tier + 1, people: scores?.people ?? 0, ants: scores?.ants ?? 0, rttMedianMs: median(r.rtts), reconnects: r.reconnects };
     if (won !== undefined) summary.won = won;
     rec.end(outcome, summary);
+    mountNotice(false);
   },
 };
 // A record ended as the page unloads (a closed tab, a navigation) did not arrive in a headless Chromium test; the

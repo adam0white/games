@@ -18,13 +18,15 @@
 .lobby a { color: var(--green); }
 .hero { padding: clamp(16px, 3vw, 32px) 0 14px; position: relative; }
 #your-rating { display: grid; justify-items: start; gap: 2px; font-variant-numeric: tabular-nums; }
-.rating-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 14px; }
-.rating-meta b { font-size: 20px; overflow-wrap: anywhere; }
+.alias-line, .elo-label { font-size: 14px; }
+.alias-line { margin-bottom: 6px; }
+.alias-line b { margin-inline-start: 4px; font-size: 20px; overflow-wrap: anywhere; }
 #rating { color: var(--green); font: 700 clamp(48px, 7vw, 76px)/1 Georgia, serif; letter-spacing: -.06em; }
 #rank-label, #published-rank, #last-result { color: var(--muted); font-size: 14px; }
 .lobby .pitch { max-width: 51ch; margin: 12px 0 0; font-size: 15px; }
 .actions, .action-row, .secondary { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
 .action-row button { flex: 1 1 auto; min-height: 52px; font-size: 17px; }
+[data-home=climb] #next-bot { flex-grow: 2; }
 .secondary { margin: 4px 0; gap: 0 16px; }
 .secondary a, .lobby .secondary button { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 0; border: 0; background: transparent; color: var(--green); font-size: 14px; text-align: start; font-weight: 550; text-decoration: underline; text-underline-offset: .2em; }
 #feedback:empty { display: none; }
@@ -48,6 +50,7 @@
 .standings tr > :first-child { text-align: start; overflow-wrap: anywhere; }
 .standings .bot-marker { color: var(--muted); }
 .bot-marker th { font-weight: normal; }
+.bot-marker td[colspan] { text-align: center; }
 #results { padding: 0; list-style: none; }
 #results li { padding: 7px 0; border-bottom: 1px solid var(--line); }
 #bot-list { padding: 0 0 0 7px; margin: 16px 0 0; list-style: none; }
@@ -69,8 +72,7 @@
 #arena-terms { font-size: 14px; }
 [data-home=arena] .hero { margin-top: 12px; }
 [data-home=arena] .hero:has(#preview:not([hidden])) { padding-top: 0; }
-[data-home=arena] #preview:not([hidden]) + #your-rating { position: absolute; inset: 8px 8px auto auto; max-width: calc(100% - 16px); }
-[data-home=arena] #your-rating { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); }
+[data-home=arena] #your-rating { display: flex; width: fit-content; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; margin-top: 8px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); }
 [data-home=arena] #rating { font: 700 19px Georgia, serif; }
 [data-home=arena] #rank-label { font-size: 12px; }
 #preview { position: relative; overflow: hidden; height: clamp(142px, 21vw, 224px); border-radius: 10px; border: 1px solid var(--line); background-color: #d1b98f; background-image: repeating-linear-gradient(0deg, transparent 0 3px, #7e643124 3px 4px), repeating-linear-gradient(90deg, transparent 0 3px, #ffeed240 3px 4px); }

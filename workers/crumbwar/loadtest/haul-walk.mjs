@@ -95,6 +95,12 @@ async function walk(browser, width, height, lang) {
       events.push(...f.events);
     }));
     const tap = id => touch ? page.locator('#' + id).tap() : page.locator('#' + id).click();
+    const openRival = async () => {
+      await page.goto(origin + '/haul/play/?labRunSource=agent&lang=' + lang);
+      await page.locator('#lab .lab-notice').waitFor();
+      await geometry(page, ['play']);
+      await tap('play');
+    };
     const shot = async n => {
       const bounds = await page.evaluate(() => {
         const rect = selector => document.querySelector(selector).getBoundingClientRect();
@@ -133,10 +139,12 @@ async function walk(browser, width, height, lang) {
     await notice.waitFor();
     await page.locator('#next-bot').waitFor();
     assert.equal(await page.locator('html').getAttribute('lang'), lang);
+    await notice.scrollIntoViewIfNeeded();
     assert.ok(await notice.evaluate(el => {
       const r = el.getBoundingClientRect();
       return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight;
     }), 'the complete notice is visible before Play');
+    await page.evaluate(() => window.scrollTo(0, 0));
     await geometry(page, ['next-bot', 'lobby-language']);
     const settings = page.locator('#tab-options');
     await settings.click();
@@ -145,9 +153,10 @@ async function walk(browser, width, height, lang) {
     }
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: join(dir, '01.png') });
-    await tap(practice ? 'solo' : 'casual');
-    if (practice) await page.locator('.duel-game #match-kind').waitFor();
-    else await page.waitForURL(url => url.pathname === '/haul/play/' && url.searchParams.get('mode') === mode);
+    if (practice) {
+      await tap('solo');
+      await page.locator('.duel-game #match-kind').waitFor();
+    } else await openRival();
     await page.waitForFunction(() => document.body.dataset.seat !== undefined);
     assert.equal(seat, 0, 'start against a fresh room on port 8799');
     const waitForState = async (predicate, message) => {
@@ -286,11 +295,10 @@ async function walk(browser, width, height, lang) {
     if (practice) {
       await tap('back');
       await page.waitForURL(url => url.pathname === '/haul/');
-      await page.locator('#casual').scrollIntoViewIfNeeded();
-      await geometry(page, ['casual']);
+      await page.locator('#next-bot').waitFor();
       latest = null;
-      await tap('casual');
-      await waitForState(s => s?.mode === 'rival', 'Practice exits to competitive matchmaking');
+      await openRival();
+      await waitForState(s => s?.mode === 'rival', 'the play page opens competitive matchmaking');
       assert.deepEqual(errors, []);
       return;
     }

@@ -21,8 +21,7 @@ const challengeLabel = bot => t('botTerms', { challenge: t('challengeBot', { nam
 
 function nextBot() {
   const available = botRows().filter(bot => bot.unlocked && bot.id !== 'practice');
-  return available.find(bot => bot.elo > myElo() && !bot.won && bot.rated)
-    ?? available.slice().sort((a, b) => Number(b.rated) - Number(a.rated) || Math.abs(a.elo - myElo()) - Math.abs(b.elo - myElo()))[0];
+  return available.find(bot => !bot.won) ?? available.at(-1);
 }
 
 let inviteToken = new URLSearchParams(location.hash.slice(1)).get('invite');
@@ -76,13 +75,16 @@ function drawBots() {
     const availability = document.createElement('small');
     availability.textContent = bot.unlocked ? t(bot.reason)
       : t('unlockBy', { previous: botName(rows[i - 1].id), elo: bot.unlockElo });
-    const allowance = document.createElement('small');
-    allowance.textContent = t('ratedLeft', { n: bot.ratedLeft });
-    row.append(title, line, availability, allowance);
+    row.append(title, line, availability);
+    if (bot.id !== 'practice') {
+      const allowance = document.createElement('small');
+      allowance.textContent = t('ratedLeft', { n: bot.ratedLeft });
+      row.append(allowance);
+    }
     if (bot.unlocked) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = challengeLabel(bot);
+      button.textContent = t('challengeBot', { name: botName(bot.id) });
       button.onclick = () => act('challenge', terms(bot));
       row.append(button);
     }
@@ -106,8 +108,13 @@ function drawStandings() {
   $('rank-label').textContent = !known ? '' : profile?.provisional === false ? t('established')
     : t('provisionalCount', { n: (profile?.games ?? 0) + (profile?.botGames ?? 0), total: PROVISIONAL_GAMES });
   $('published-rank').hidden = home() !== 'climb' || !known;
-  $('published-rank').textContent = profile?.publishedRank ? t('publishedRank', { n: profile.publishedRank }) : t('unpublished');
-  $('card-alias').hidden = $('last-result').hidden = home() !== 'doors' || !known;
+  let standing = t('unpublished');
+  if (profile?.publishedRank) {
+    standing = profile.publishedTotal == null ? '#' + profile.publishedRank
+      : t('publishedRank', { n: profile.publishedRank, total: profile.publishedTotal });
+  }
+  $('published-rank').textContent = standing;
+  $('card-identity').hidden = $('last-result').hidden = home() !== 'doors' || !known;
   $('card-alias').textContent = profile?.alias || t('guest');
   const last = lobby?.recent?.[0];
   $('last-result').textContent = last ? t('lastResult', { result: [t(last.result), matchLabel(last)].join(' · ') }) : t('noLastResult');
@@ -175,17 +182,9 @@ function drawHome(idle) {
   const view = home(), arena = view === 'arena', doors = view === 'doors';
   if (drawnHome !== view) {
     doorPicker = false;
-    if (tab !== 'options') tab = doors ? 'board' : '';
+    if (tab !== 'options') tab = doors ? 'board' : arena ? 'bots' : '';
     arenaFallback = false;
     $(arena ? 'before-ladder' : 'after-ladder').append($('home-tabs'));
-    $(arena ? 'arena-secondary' : 'choices').append($('secondary'));
-    if (view === 'climb') {
-      $('secondary').append($('ranked'), $('invite-host'), $('solo'), $('casual'));
-    } else {
-      $('main-actions').append($('ranked'), $('pick-bot'));
-    }
-    if (arena) $('arena-invite').append($('invite-host'));
-    if (doors) $('secondary').append($('invite-host'), $('solo'), $('casual'));
     $('tab-you').setAttribute('aria-controls', arena ? 'you-panel results-panel' : 'you-panel');
     drawnHome = view;
   }
@@ -202,9 +201,7 @@ function drawHome(idle) {
   const ladderOpen = view === 'climb' || (doors ? doorPicker : tab === 'bots');
   $('bot-ladder').hidden = !idle || !initialized || offline || !ladderOpen;
   if (!$('bot-ladder').hidden) drawBots();
-  $('arena-secondary').hidden = !arena || !idle || (tab !== 'bots' && !offline);
-  $('secondary').inert = busy || entering;
-  $('tab-bots').hidden = !arena || !idle;
+  $('tab-bots').hidden = !arena || !idle || !initialized || offline;
   $('tab-results').hidden = arena || !idle || offline;
   $('tab-board').hidden = $('tab-you').hidden = !idle || offline;
   $('ranked-details').hidden = !idle || offline;
@@ -213,12 +210,13 @@ function drawHome(idle) {
   $('you-panel').hidden = tab !== 'you';
   $('options').hidden = tab !== 'options';
   for (const id of ['bots','board','results','you','options']) {
-    $('tab-' + id).setAttribute('aria-expanded', String(tab === id));
+    const button = $('tab-' + id);
+    button.setAttribute('aria-expanded', String(tab === id && !button.hidden));
   }
 }
 
 for (const id of ['bots','board','results','you','options']) {
-  $('tab-' + id).onclick = () => { doorPicker = false; tab = tab === id ? '' : id; draw(); };
+  $('tab-' + id).onclick = () => { doorPicker = false; tab = tab === id && home() !== 'arena' ? '' : id; draw(); };
 }
 $('pick-bot').onclick = () => { doorPicker = !doorPicker; if (doorPicker) tab = ''; draw(); };
 $('next-bot').onclick = () => { const bot = nextBot(); if (bot) return act('challenge', terms(bot)); };
@@ -418,17 +416,16 @@ function playURL() {
   if (lobby?.profile?.finishedGames != null) url.searchParams.set('finished', lobby.profile.finishedGames);
   return url;
 }
-function prepareCasual(event, mode) {
-  if (busy || entering) { event.preventDefault(); return; }
-  const url = playURL();
-  url.searchParams.set('mode', mode);
-  rememberPlayNotice(mode, canRecord());
-  event.currentTarget.href = url.href;
-}
-$('casual').onclick = event => prepareCasual(event, 'rival');
 $('solo').onclick = event => {
+  if (busy || entering) { event.preventDefault(); return; }
   const coach = botRows().find(bot => bot.id === 'practice' && bot.unlocked);
-  if (offline || !coach || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return prepareCasual(event, 'practice');
+  if (offline || !coach || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+    const url = playURL();
+    url.searchParams.set('mode', 'practice');
+    rememberPlayNotice('practice', canRecord());
+    event.currentTarget.href = url.href;
+    return;
+  }
   event.preventDefault();
   return act('challenge', terms(coach));
 };

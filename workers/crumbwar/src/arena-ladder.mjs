@@ -204,11 +204,12 @@ export class Arena extends DurableObject {
     const { finishedGames } = this.#rows(`SELECT count(*) AS finishedGames FROM matches
       WHERE (a=? OR b=?) AND ended IS NOT NULL AND reason <> 'void'`, id, id)[0];
     // Apply the same tie-breaks as the public board, including ranks beyond its first 50.
-    const publishedRank = p.published ? this.#rows(`SELECT count(*) + 1 AS rank FROM players
-      WHERE published=1 AND (rating>? OR (rating=? AND games>?) OR
-        (rating=? AND games=? AND (alias,id)<(?,?)))`,
-      p.rating, p.rating, p.games, p.rating, p.games, p.alias, id)[0].rank : null;
-    const profile = { publishedRank, alias: p.alias, publicAlias: Boolean(p.published), rating: p.rating,
+    const standing = p.published ? this.#rows(`SELECT count(*) AS publishedTotal,
+      1 + count(*) FILTER (WHERE rating>? OR (rating=? AND games>?) OR
+        (rating=? AND games=? AND (alias,id)<(?,?))) AS publishedRank
+      FROM players WHERE published=1`,
+      p.rating, p.rating, p.games, p.rating, p.games, p.alias, id)[0] : { publishedRank: null, publishedTotal: null };
+    const profile = { ...standing, alias: p.alias, publicAlias: Boolean(p.published), rating: p.rating,
       games: p.games, botGames, finishedGames, provisional: p.games + botGames < PROVISIONAL_GAMES };
     const recent = this.#rows(`SELECT m.id AS matchId,kind,m.reason,ended AS at,s.bot_id AS botId,
         s.elo AS botElo,s.k,t.reason AS unratedReason,t.unlocked AS unlockedBot,

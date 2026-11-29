@@ -189,7 +189,7 @@ async function page(t, { off = false, late = false, search = "", saved = {}, lob
   doc.visibilityState = "visible";
   doc.hidden = false;
   // Use the mounted game shell for manual-entry tests. Direct play URLs exercise
-  // the real one-tap path and its redirect when the mode is missing.
+  // the welcome panel, one-tap modes, and the invite redirect.
   const url = new URL((search ? "/haul/play/" : "/haul/") + search, "https://play.example");
   const visits = [];
   url.assign = value => visits.push(value);
@@ -717,6 +717,10 @@ test("visibility cannot reopen an abandoned table after terminal disconnect", as
   p.doc.dispatchEvent(new Event("visibilitychange"));
   p.doc.hidden = false;
   p.doc.dispatchEvent(new Event("visibilitychange"));
+  // Independent runs can finish uploading in either order. Verify the abandoned
+  // table's terminal record before starting the replacement game.
+  const [abandoned] = await flush(p.received, 1);
+  assert.equal(abandoned.data.outcome, "lost-connection");
   p.click("play");
   const next = p.sockets[1], s = enter(p, next, 0);
   horn(next, s);
@@ -1142,10 +1146,19 @@ for (const [mode, click, recorded] of [["practice", null, false], ["rival", "pra
   });
 }
 
-test("opening the game shell without a mode goes to the lobby with the original query and hash", async t => {
+test("opening an invite on the play page goes to the lobby with the original query and hash", async t => {
   const p = await page(t, { search: "?lang=tr&labRunSource=agent#invite=example" });
   assert.deepEqual(p.visits, ["https://play.example/haul/?lang=tr&labRunSource=agent#invite=example"]);
   assert.equal(p.sockets.length, 0);
+});
+
+test("the play page offers an unrated rival and waits for the player to choose", async t => {
+  const p = await page(t, { search: "?lang=en" });
+  assert.deepEqual(p.visits, []);
+  assert.equal(p.sockets.length, 0);
+  assert.equal(p.doc.getElementById("welcome").hidden, false);
+  p.click("play");
+  assert.equal(p.sockets[0].url.searchParams.get("mode"), "haul");
 });
 
 test("the first admitted run records the home choice and its pending switch", async t => {

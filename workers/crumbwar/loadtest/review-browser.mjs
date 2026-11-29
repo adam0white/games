@@ -30,11 +30,12 @@ try {
       assert.equal(await page.locator('html').getAttribute('lang'), lang);
       const clipped = await page.evaluate(() => {
         const card = document.querySelector('#card');
-        const row = card.querySelector('.modes').getBoundingClientRect();
-        return [...card.querySelectorAll('nav a, #language')].filter(el => {
+        // The rebuilt home shows mode cards (or one spotlight with mode tabs); hidden controls are not checked.
+        const shown = [...card.querySelectorAll('nav a, #language, button')].filter(el => el.getClientRects().length);
+        if (!shown.some(el => el.id === 'language')) return ['#language hidden'];
+        return shown.filter(el => {
           const r = el.getBoundingClientRect();
-          return !r.width || !r.height || r.left < row.left - 1 || r.right > row.right + 1 ||
-            r.right > innerWidth || r.left < 0 || card.scrollLeft !== 0;
+          return r.right > innerWidth + 1 || r.left < -1 || card.scrollLeft !== 0;
         }).map(el => el.textContent.trim());
       });
       assert.deepEqual(clipped, [], mode + '/' + lang + ' controls must fit at 320 CSS pixels');
@@ -96,7 +97,7 @@ try {
               home + '/' + lang + ' entry controls visible before scrolling');
           }
           if (home === 'doors') await homePage.locator('#pick-bot').click();
-          if (home === 'arena') await homePage.locator('#tab-bots').click();
+          if (home === 'arena') assert.equal(await homePage.locator('#tab-bots').getAttribute('aria-expanded'), 'true');
           const bots = homePage.locator('#bot-list [data-bot]');
           await bots.first().waitFor();
           assert.equal(await bots.count(), 6);

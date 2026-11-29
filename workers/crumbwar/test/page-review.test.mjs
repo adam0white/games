@@ -323,6 +323,39 @@ test('the saved layout applies when a screenshot URL supplies an unknown value',
   assert.equal(doc.getElementById('card').dataset.home, 'spotlight');
 });
 
+test('the kit receives a connected notice only for disclosed games and layout changes', async t => {
+  const starts = [], changes = [];
+  let capture;
+  const recorder = {
+    notice(parent) { capture = parent.id === 'lab'; }, toggle() {},
+    start() { starts.push(capture); }, end() {},
+    event(type) { changes.push([type, capture]); },
+  };
+  const { doc, sockets, welcome } = await page(t, 'classic', recorder, { join: false });
+  const visible = { top: 0, bottom: 10, height: 10 };
+  const clipped = { top: 5, bottom: 15, height: 10 };
+  const lab = doc.getElementById('lab');
+  const click = element => element.dispatchEvent(new Event('click'));
+
+  assert.equal(capture, false, 'home previews cannot buffer input');
+  lab.getBoundingClientRect = () => clipped;
+  click(doc.querySelector('[data-home-choice="spotlight"]'));
+  assert.deepEqual(changes, []);
+  for (const [bounds, armed] of [[clipped, false], [visible, true], [clipped, false]]) {
+    lab.getBoundingClientRect = () => bounds;
+    click(doc.getElementById('play'));
+    welcome();
+    assert.equal(capture, armed);
+    sockets.at(-1).onclose({ code: 4003 });
+    assert.equal(capture, false, 'returning to the home disables buffering');
+  }
+  assert.deepEqual(starts, [true]);
+  lab.getBoundingClientRect = () => visible;
+  click(doc.querySelector('[data-home-choice="cards"]'));
+  assert.deepEqual(changes, [['setting', true]]);
+  assert.equal(capture, false, 'a layout change does not arm the home');
+});
+
 test('a screenshot URL changes the visible layout and its run snapshot without changing the saved choice', async t => {
   const starts = [], events = [];
   const recorder = { notice() {}, toggle() {}, event: (...args) => events.push(args), start: info => starts.push(info), end() {} };

@@ -6,7 +6,7 @@ import { think } from '../src/bots.mjs';
 
 test('home controls wrap, mode cards stack on phones and previews honor reduced motion', () => {
   const css = readFileSync(new URL('../public/crumbwar/style.css', import.meta.url), 'utf8');
-  const controls = css.match(/\.home-header,\s*\.home-toolbar,\s*\.home-layout,\s*\.mode-tabs\s*\{([^}]+)\}/)?.[1];
+  const controls = css.match(/\.home-header,\s*\.home-layout,\s*\.mode-tabs\s*\{([^}]+)\}/)?.[1];
   assert.match(controls, /flex-wrap:\s*wrap\b/);
   assert.match(css, /\.mode-grid\s*\{[^}]*grid-template-columns:\s*repeat\(3,/);
   const phone = css.match(/@media\s*\(max-width:\s*(\d+)px\)\s*\{([^@]+?\.mode-grid\s*\{[^}]+)\}/g);
