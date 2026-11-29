@@ -74,7 +74,8 @@ for (const button of layouts) button.addEventListener('click', () => {
   prefs?.set('home', value);
   showLayout(value);
   const url = new URL(location.href);
-  if (url.searchParams.has('home') || prefs?.get('home') !== value) {
+  // Always carry an explicit choice in the URL: blocked storage may keep it only in memory.
+  {
     url.searchParams.set('home', value);
     history.replaceState(history.state, '', url);
     modeLinks();
