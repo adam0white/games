@@ -12,6 +12,10 @@ A third-person prototype made in Unity, to decide whether the idea is worth more
 
 Not checked by `kit/check/phone.mjs`. Touch play was checked by hand-written Playwright runs with a phone profile, not on a real phone.
 
+## 0.7: the carter at the fire (2026-11-29)
+
+Play now opens at the fire with no title screen. A carter's wagon has stalled on the road and raiders are visible coming; the player picks one building (a farm feeds more carriers, a watchtower covers the near road), carries sacks, and blocks the rider captain's lance. Saving all seven sacks with the fire alight wins the opening; the normal raid, fort, keep and reign follow. The source project has a scripted check (`tools/check.sh`, about 270 pass lines, including a bot that reacts like a person through real keys and touch) and seeded headless runs. A cold first-time player won the opening 6 of 6 on this build. Not yet checked on a real phone: touch Block while the movement finger is down.
+
 ## The Banished layer (2026-11-25)
 
 Built from the second owner's two design sheets: title menu (Play, Shop, Customize, Credits, Sounds and options), XP and five stats (P), stamina, strangers with six choices (V), three rulers, a horse (G), wolves and hogs, coins and a coins-only shop, items, equip and travel menu (M). The hero wakes by the fire after falling; the game is lost only when the fire dies. Nothing takes payment. Not built: bow, PvP, Mountains region, orbs, real animal models (the horse and animals are boxes made in code).
