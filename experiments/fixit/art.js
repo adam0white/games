@@ -639,6 +639,15 @@ export function drawGhost(g, gd, t, alpha, still = false) {
   ghostFinger(g, x, press || still ? y : y - 6, press ? 1 : 0.74);
   g.restore();
 }
+// A finger tapping at (x, y) in screen pixels, `size` about a fingertip's width: the cue to tap a person in the queue.
+export function tapFinger(g, x, y, size, t) {
+  const k = size / 14, beat = (t * 1.6) % 1, press = beat < 0.35;
+  g.save(); g.translate(x, y); g.scale(k, k);
+  g.strokeStyle = `rgba(255,255,255,${0.9 - beat * 0.8})`; g.lineWidth = 2.5 / k * 1.2;
+  g.beginPath(); g.arc(0, 0, 8 + beat * 14, 0, TAU); g.stroke();
+  ghostFinger(g, -2, press ? -2 : -7, 1);
+  g.restore();
+}
 function ghostFinger(g, x, y, opacity) {
   g.save();
   g.globalAlpha *= opacity;

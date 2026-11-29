@@ -1,8 +1,9 @@
 // Fix-It Stall: the page. View, input, sound, save, cards. The rules are in sim.js.
-import { create, step, input, guide, hint, multiplier, goalState, stars, selectLane, chooseTicket, lampAt, DAY, RAMP, DT, KINDS, TUTOR, OBJECT, HIT, zipStuck, WORKS, LEAVE, LEVELS } from './sim.js';
+import { create, step, input, guide, hint, multiplier, goalState, stars, selectLane, chooseTicket, lampAt, DAY, RAMP, DT, KINDS, TUTOR, OBJECT, HIT, zipStuck, WORKS, LEAVE, LEVELS, callNext, HURRY_TIP, QUEUE_SEEN, TEA_STEP, TEA_MAX } from './sim.js';
+import { cost } from '../kit/econ.js';
 import { COUNT, ORDER, OPEN_ORDER, INTRO, BUSY_END, CHAPTERS, ASSIST_RATE, STAR_BONUS, canAssist, levelDef, goalLine, levelReward, resultSeconds, raceText, raceFrom } from './levels.js';
 import { plan, SKILLS } from './moves.js';
-import { drawJob, drawGhost, stepIcon, person, looks, REGULAR, cat, heart, coin, sillyList, drawSilly, goalIcon, symbol, starShape, C, circle, rrect, star, wage } from './art.js';
+import { drawJob, drawGhost, stepIcon, person, looks, REGULAR, cat, heart, coin, sillyList, drawSilly, goalIcon, symbol, starShape, C, circle, rrect, star, wage, tapFinger } from './art.js';
 import { readJson, writeJson } from '../kit/save.js';
 import { shareLink } from '../kit/room.js';
 import { sound } from '../kit/audio.js';
@@ -11,17 +12,19 @@ import { screens } from '../kit/screens.js';
 import { hint as kitHint } from '../kit/hint.js';
 import { noZoom } from '../kit/zoom.js';
 import { lab } from '../kit/lab.js';
+import { home } from '../kit/home.js';
+import { settings } from '../kit/settings.js';
 import { t as translate, lang, apply, setLang, num, seconds, starsLabel, dateLabel } from './words.js';
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
 // ORDER (levels.js) is the order new jobs come: one per level on the map, and the open stall's unlock order.
 noZoom();
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let calm = matchMedia('(prefers-reduced-motion: reduce)').matches; // replaced by the motion setting once it is read (below)
 
 // ---------- the save: one JSON blob. Fields are listed in NOTES.md and only ever grow.
 const KEY = 'fixit-save';
-const save = { v: 1, bank: 0, best: 0, shifts: 0, unlocked: TUTOR.slice(), seen: {}, owned: ['teal'], awning: 'teal', sound: true, regular: 0, pending: null, bestStreak: 0, served: 0, days: {}, levels: {}, times: {}, attempts: {}, assists: {} };
+const save = { v: 1, bank: 0, best: 0, shifts: 0, unlocked: TUTOR.slice(), seen: {}, owned: ['teal'], awning: 'teal', sound: true, regular: 0, pending: null, bestStreak: 0, served: 0, days: {}, levels: {}, times: {}, attempts: {}, assists: {}, tools: {} };
 let migrated = 0; // levels given to an old save this load (shown once on the menu)
 {
   const old = readJson(KEY, null);
@@ -34,6 +37,9 @@ let migrated = 0; // levels given to an old save this load (shown once on the me
   if (!save.owned.includes('teal')) save.owned.push('teal');
   if (save.pending !== null && !KINDS.includes(save.pending)) save.pending = null;
   if (!save.seen || typeof save.seen !== 'object' || Array.isArray(save.seen)) save.seen = {};
+  // tools (2026-11-29): levels of shop tools that change play, today only tea (0..TEA_MAX)
+  const tools = save.tools && typeof save.tools === 'object' && !Array.isArray(save.tools) ? save.tools : {};
+  save.tools = { tea: Number.isInteger(tools.tea) ? Math.max(0, Math.min(TEA_MAX, tools.tea)) : 0 };
   // days: the best daily-stall coins for each UTC date, newest 30 kept
   const days = save.days && typeof save.days === 'object' && !Array.isArray(save.days) ? save.days : {};
   save.days = Object.fromEntries(Object.entries(days).filter(([d, v]) => /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(v) && v >= 0).sort().slice(-30));
@@ -302,6 +308,7 @@ function translateTile(n, open, st) {
 function shop() {
   $('bank2').textContent = num(save.bank);
   const box = $('items'); box.textContent = '';
+  box.append(toolRow());
   for (const it of ITEMS) {
     const row = document.createElement('div'); row.className = 'item';
     const pic = document.createElement('canvas'); pic.width = pic.height = 96; icon(pic.getContext('2d'), it.id);
@@ -329,12 +336,38 @@ function shop() {
     row.append(pic, txt, b); box.append(row);
   }
 }
+// The tea urn: a tool with levels, each dearer than the last (kit/econ.js cost), that buys hurried customers time.
+const TEA_PRICE = [80, 2.2]; // base coins, growth per level owned
+const teaPrice = () => Math.round(cost(TEA_PRICE[0], TEA_PRICE[1], save.tools.tea));
+function toolRow() {
+  const row = document.createElement('div'); row.className = 'item tool';
+  const pic = document.createElement('canvas'); pic.width = pic.height = 96; icon(pic.getContext('2d'), 'tea');
+  const txt = document.createElement('div'); txt.textContent = translate('tea');
+  const sm = document.createElement('small');
+  sm.textContent = translate('teaWhat', { n: num(Math.round(TEA_STEP * 100)), lv: num(save.tools.tea), max: num(TEA_MAX) });
+  txt.append(sm);
+  const b = document.createElement('button'); b.dataset.item = 'tea';
+  const full = save.tools.tea >= TEA_MAX, price = teaPrice();
+  if (full) { b.textContent = translate('full'); b.classList.add('on'); b.disabled = true; }
+  else { b.textContent = translate('buy', { n: num(price) }); b.disabled = save.bank < price; }
+  b.addEventListener('click', () => {
+    snd.unlock();
+    if (full || save.bank < price) return;
+    save.bank -= price; save.tools.tea++; store();
+    rec.event('buy', { item: 'tea', level: save.tools.tea, price });
+    [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.2, 0.08, 'triangle'), i * 80));
+    shop();
+  });
+  row.append(pic, txt, b);
+  return row;
+}
 function icon(q, id) {
   q.scale(2, 2);
   if (AWNING[id]) { const [a, b] = AWNING[id]; for (let i = 0; i < 4; i++) { q.fillStyle = i % 2 ? b : a; q.fillRect(i * 12, 6, 12, 24); q.beginPath(); q.arc(i * 12 + 6, 30, 6, 0, Math.PI); q.fill(); } q.strokeStyle = C.ink; q.lineWidth = 2; q.strokeRect(0, 6, 48, 24); return; }
   if (id === 'lights') { q.strokeStyle = C.ink; q.lineWidth = 1.5; q.beginPath(); q.moveTo(2, 12); q.quadraticCurveTo(24, 26, 46, 12); q.stroke(); for (let i = 0; i < 4; i++) circle(q, 8 + i * 11, 16 + (i === 1 || i === 2 ? 4 : 0), 4, [C.amber, C.red, C.tealLt, C.glow][i], 1.4); return; }
   if (id === 'radio') { rrect(q, 6, 16, 36, 24, 5, C.copper, 2); circle(q, 18, 28, 7, C.cream, 1.6); rrect(q, 28, 22, 10, 4, 1, C.ink, 0); rrect(q, 28, 30, 10, 4, 1, C.ink, 0); q.strokeStyle = C.ink; q.lineWidth = 2; q.beginPath(); q.moveTo(12, 16); q.lineTo(30, 4); q.stroke(); return; }
   if (id === 'cat') { cat(q, 24, 40, 0.85, 1, false); return; }
+  if (id === 'tea') { rrect(q, 10, 14, 26, 28, 6, C.copper, 2); rrect(q, 14, 8, 18, 7, 3, C.brassLt ?? C.amber, 1.6); q.strokeStyle = C.ink; q.lineWidth = 2; q.beginPath(); q.moveTo(36, 24); q.quadraticCurveTo(46, 26, 40, 36); q.stroke(); for (let i = 0; i < Math.max(1, save.tools.tea); i++) { q.strokeStyle = 'rgba(255,255,255,.8)'; q.beginPath(); q.moveTo(17 + i * 6, 6); q.quadraticCurveTo(20 + i * 6, 2, 17 + i * 6, -2); q.stroke(); } return; }
   if (id === 'charm') { q.strokeStyle = C.ink; q.lineWidth = 9; q.lineCap = 'round'; q.beginPath(); q.arc(24, 22, 12, Math.PI * 0.85, Math.PI * 2.15, true); q.stroke(); q.strokeStyle = C.steel; q.lineWidth = 5.5; q.stroke(); return; }
 }
 
@@ -347,7 +380,7 @@ function begin(how = 'level', n = null, assisted = false, ghost = null) {
   card = 0; cardFade = 0;
   if (mode === 'level') {
     lvN = n ?? nextLevel();
-    s = create({ lv: levelDef(lvN), hearts, assisted: assisted && canAssist(save.attempts[lvN]), ghost: racing });
+    s = create({ lv: levelDef(lvN), hearts, assisted: assisted && canAssist(save.attempts[lvN]), ghost: racing, tools: racing ? {} : { ...save.tools } });
     card = 1;
     newJob = null;
   } else {
@@ -357,7 +390,7 @@ function begin(how = 'level', n = null, assisted = false, ghost = null) {
     const gold = goldenQ ? { golden: 1, goldenFrom: 0 } : {};
     s = daily
       ? create({ seed, unlocked: KINDS, hearts, two: true, day: dayLen, startLevel, ...gold })
-      : create({ seed, unlocked: save.unlocked, tutorial: false, hearts, newJob, only, regular: !only ? save.regular : -1, two: twoQ !== null ? twoQ : !only, day: dayLen, startLevel, ...gold });
+      : create({ seed, unlocked: save.unlocked, tutorial: false, hearts, newJob, only, regular: !only ? save.regular : -1, two: twoQ !== null ? twoQ : !only, day: dayLen, startLevel, hurry: !only, tools: { ...save.tools }, ...gold });
     if (newJob) { save.pending = null; store(); }
   }
   benchControls = ['order', 'rush', 'boss'].includes(s.lv?.rule);
@@ -367,7 +400,7 @@ function begin(how = 'level', n = null, assisted = false, ghost = null) {
   ripples = []; bits = []; flying = []; confetti = []; shownCoins = 0; wages = []; shownWage = 0; payTags = []; lastPay = null; leaving = []; spots = new Map(); feedback = null; banner = null; recCount = 0; multWas = 1; multPop = 0; finger = null; kb = null; jobKey = null; prev = null; counterReset();
   show('play');
   if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); // so Space drives the bench, not the last button
-  rec.start(runMetadata());
+  rec.start({ ...prefs.snapshot(), tea: save.tools.tea, ...runMetadata() });
   if (s.assisted) {
     save.assists[lvN] = (save.assists[lvN] ?? 0) + 1;
     store();
@@ -396,7 +429,7 @@ function finish() {
   if (daily) { dayBest = !(today in save.days) || s.coins > save.days[today]; save.days[today] = Math.max(save.days[today] ?? 0, s.coins); save.days = Object.fromEntries(Object.entries(save.days).sort().slice(-30)); }
   unlocked = earnJob();
   store();
-  rec.end('closed', { ...summary(), why, ...(daily ? { daily: today } : {}) });
+  rec.end(why === 'time' ? 'won' : 'closed', { ...summary(), why, ...(daily ? { daily: today } : {}) });
   const title = daily ? (why === 'hearts' ? 'dailyHearts' : 'dailyClosed') : why === 'hearts' ? 'outOfHearts' : 'closed';
   const line = daily ? [translate('dailyBest') + ' ', metric('coins', num(save.days[today]))]
     : [metric('coins', num(save.bank), translate('coinCount', { n: num(save.bank) }))];
@@ -428,7 +461,7 @@ function finishLevel() {
     save.attempts[n] = Math.min(2, (save.attempts[n] ?? 0) + 1);
   }
   store();
-  rec.end('closed', { ...summary(), why, bonus, reward });
+  rec.end(s.cleared ? 'won' : 'closed', { ...summary(), why, bonus, reward });
   const added = MILESTONES.filter(([id]) => !beforeGrowth.includes(id) && stallGrowth().includes(id));
   const upNext = levelDef(n + 1);
   if (st) {
@@ -462,7 +495,7 @@ function raceOffer() { // after a won race without the slower clock: a link that
   raceLink = s.lv.rival && s.cleared && !s.assisted && s.times?.length >= s.lv.goal.fix ? `${location.origin}${location.pathname}?race=${raceText(lvN, s.times.slice(0, s.lv.goal.fix))}` : '';
 }
 function finishPractice() {
-  store(); rec.end('closed', { ...summary(), why: s.over, race: true });
+  store(); rec.end(s.cleared ? 'won' : 'closed', { ...summary(), why: s.over, race: true });
   const st = stars(s); if (st) raceOffer();
   endCard({ title: translate(st ? 'beatFriend' : lostTitle(s.over)), stars: null, coins: 0,
     stats: [['fixed', num(s.served)], ['friendFixed', num(s.rival?.n ?? 0)], ['time', seconds(resultSeconds(s.clearT ?? s.clock))]], line: [], note: [translate('racePractice')], again: 'retry', next: false });
@@ -749,6 +782,19 @@ function react(e) {
       else if (e.what === 'sneeze') { noise(0.16, 0.12, 3200); tone(700, 0.12, 0.05, 'triangle', -300); }
       else tone(150, 0.5, 0.05, 'triangle', -50);
       break;
+    case 'call': {
+      save.seen.call = (save.seen.call ?? 0) + 1;
+      tone(990, 0.08, 0.08, 'triangle'); later(90, () => tone(1320, 0.12, 0.07, 'triangle'));
+      const sp = spots.get(e.n); if (sp) sp.base -= calm ? 0 : 14;
+      buzz(12);
+      break;
+    }
+    case 'walked': {
+      const sp = spots.get(e.n);
+      if (sp) leaving.push({ n: e.n, x: sp.x, base: sp.base, R: sp.R, L: looks(e.look ?? e.n), happy: false, t: 0, dir: -1 });
+      tone(200, 0.35, 0.12, 'sawtooth', -80); heartFlash = 1; feedback = { kind: 'lost', t: 0 }; if (!calm) shake = 0.6; buzz(60); multWas = 1;
+      break;
+    }
     case 'over': finish(); break;
   }
 }
@@ -767,6 +813,11 @@ cv.addEventListener('pointerdown', e => {
   if (playing && !paused && card > 0) { e.preventDefault(); startNow(); return; } // a tap on the goal card starts the level
   if (!playing || paused || finger || kb) return;
   e.preventDefault();
+  if (s.hurry && !s.choosing) {
+    const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+    const hit = queueHits.find(q => Math.hypot(px - q.x, py - q.y) <= q.r);
+    if (hit) { if (callNext(s, hit.i)) drain(); else { tone(150, 0.08, 0.06); } return; }
+  }
   finger = { id: e.pointerId };
   try { cv.setPointerCapture(e.pointerId); } catch {}
   if (s.choosing) {
@@ -794,7 +845,22 @@ for (const type of ['pointerup', 'pointercancel']) cv.addEventListener(type, e =
 });
 
 // ---------- buttons, pause, keys
-const rec = lab('fixit');
+const rec = home(lab('fixit', { lang }), { slug: 'fixit', back: ['#menu > .card', '#end > .card'], lang });
+// Options (kit/settings.js), recorded with each run. motion: 'calm' stills shakes, bobbing and most confetti; its default
+// follows the system's reduced-motion choice. callHint: the tapping finger on a hurried customer who can be called.
+const prefs = settings('fixit', {
+  motion: { values: ['full', 'calm'], def: () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'calm' : 'full' },
+  callHint: { values: ['first', 'always', 'off'], def: 'first' },
+}, { rec });
+calm = prefs.get('motion') === 'calm';
+const prefsPanels = ['prefsMenu', 'prefsPause'].map(id => prefs.panel($(id), {
+  label: id => translate('opt_' + id), name: (id, v) => translate(`opt_${id}_${v}`),
+  onChange: (id, v) => { if (id === 'motion') calm = v === 'calm'; for (const d of prefsPanels) d?.(); },
+}));
+for (const [btn, panel] of [['optsMenu', 'prefsMenu'], ['optsPause', 'prefsPause']]) $(btn).addEventListener('click', () => {
+  const open = $(panel).hidden; $(panel).hidden = !open; $(btn).setAttribute('aria-expanded', String(open));
+  if (open) $(panel).scrollIntoView({ block: 'nearest' });
+});
 const notice = rec.notice($('menu').firstElementChild);
 const recordingToggle = rec.toggle($('paused').firstElementChild);
 const recordingChoice = recordingToggle.querySelector('input');
@@ -942,7 +1008,7 @@ window.fixitState = () => ({
   bank: save.bank, best: save.best, shifts: save.shifts, unlocked: [...save.unlocked], owned: [...save.owned], awning: save.awning, sound: save.sound, pending: save.pending,
   customer: s?.cust ? { n: s.cust.n, kinds: s.cust.kinds, regular: s.cust.regular, golden: s.cust.golden, left: s.cust.left, patience: s.cust.patience } : null,
   cue: s?.rep && s.phase === 'work' && !s.choosing ? (['zipStuck', 'balanceHold'].includes(repairCue(s.rep)) ? repairCue(s.rep) : guide(s.rep).type) : null,
-  introCue: !!(card && s?.lv?.intro && !cleared(s.lv.n) || banner?.kind === 'new'), confetti: confetti.length, golden: !!s?.cust?.golden, queue: s ? s.queue.map(c => c.kinds[0]) : [], daily, today, days: { ...save.days }, keyboard: !!kb, alpha: Math.min(1, acc / DT),
+  introCue: !!(card && s?.lv?.intro && !cleared(s.lv.n) || banner?.kind === 'new'), confetti: confetti.length, golden: !!s?.cust?.golden, queue: s ? s.queue.map(c => c.kinds[0]) : [], waiting: s ? s.queue.slice(0, QUEUE_SEEN).map(c => ({ n: c.n, hurry: !!c.hurry, wait: c.hurry ? c.wait : null, skips: c.skips ?? 0 })) : [], calls: s?.calls ?? 0, tips: s?.tips ?? 0, walked: s?.walked ?? 0, queueHits: queueHits.map(q => ({ ...q })), daily, today, days: { ...save.days }, keyboard: !!kb, alpha: Math.min(1, acc / DT),
   people: drawn.map(p => ({ x: Math.round(p.x * 10) / 10, R: Math.round(p.R * 10) / 10, who: p.who, ...(p.base ? { base: p.base } : {}) })),
   mode, level: mode === 'level' ? lvN : null, card, goal: s ? goalState(s) : null, cleared: !!s?.cleared, stars: s ? stars(s) : 0, clearT: s?.clearT ?? null,
   assisted: !!s?.assisted, attempts: { ...save.attempts }, assists: { ...save.assists }, growth: stallGrowth(),
@@ -1058,8 +1124,8 @@ function people(t, dt) {
   const c = s.cust, csp = spots.get(c.n) ?? { x: custTarget(0).x, R: custTarget(0).R, base: custTarget(0).base };
   csp.x += (W / 2 - csp.x) * ease(9); csp.R += (R - csp.R) * ease(9); csp.base += (benchTop + 4 - csp.base) * ease(9);
   spots.set(c.n, csp);
-  for (const l of leaving) { l.t += dt; l.x += 280 * dt; }
-  leaving = leaving.filter(l => l.x < W + 80);
+  for (const l of leaving) { l.t += dt; l.x += (l.dir === -1 ? -110 : 280) * dt; }
+  leaving = leaving.filter(l => l.x < W + 80 && l.x > -80);
   const order = [];
   for (let i = Math.min(2, s.queue.length - 1); i >= 0; i--) {
     const c = s.queue[i], tg = custTarget(i), sp = spots.get(c.n) ?? { x: -60, R: tg.R, base: tg.base };
@@ -1069,16 +1135,21 @@ function people(t, dt) {
   }
   // nobody stands inside anybody: each person keeps a body's width from the one ahead (bodies are 1.5 R each side)
   const apart = (a, b) => 1.5 * (a.R + b.R) + 2;
-  const front = Math.min(Infinity, ...leaving.map(l => l.x - apart(l, csp)));
+  const front = Math.min(Infinity, ...leaving.filter(l => l.dir !== -1).map(l => l.x - apart(l, csp)));
   csp.x = Math.min(csp.x, front);
   for (let i = 0; i < order.length; i++) if (order[i]) order[i].x = Math.min(order[i].x, (i ? order[i - 1] : csp).x - apart(order[i], i ? order[i - 1] : csp));
+  queueHits = [];
   for (let i = order.length - 1; i >= 0; i--) {
     const c = s.queue[i], sp = order[i];
     if (!sp) continue;
     if (c.golden) aura(sp.x, sp.base - sp.R * 1.3, sp.R * 2.2, t);
-    person(g, sp.x, sp.base, sp.R, c.regular ? REGULAR : looks(c.look), 'ok', t, { blinkSeed: c.n, bob: Math.abs(Math.sin(t * 4 + c.n)) * 2 });
-    drawn.push({ x: sp.x, R: sp.R, who: 'queue', base: Math.round(sp.base) });
+    const qf = c.hurry ? Math.max(0, c.wait / c.waitFull) : 1, qmood = qf > 0.5 ? 'ok' : qf > 0.25 ? 'wait' : 'cross';
+    const { hx, hy } = person(g, sp.x, sp.base, sp.R, c.regular ? REGULAR : looks(c.look), qmood, t, { blinkSeed: c.n, bob: c.hurry && !calm ? Math.abs(Math.sin(t * (qf < 0.4 ? 16 : 8) + c.n)) * 3 : Math.abs(Math.sin(t * 4 + c.n)) * 2 });
+    drawn.push({ x: sp.x, R: sp.R, who: 'queue', base: Math.round(sp.base), hurry: !!c.hurry });
     if (c.regular) { g.fillStyle = C.ink; g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.fillText('!', sp.x + sp.R * 1.2, sp.base - sp.R * 3); }
+    if (c.hurry && i < QUEUE_SEEN) hurriedMarks(c, hx, hy, sp.R, qf, t);
+    // a tap anywhere on this person calls them to the counter (only someone behind the first in line can be called)
+    if (s.hurry && i >= 1 && i < QUEUE_SEEN) queueHits.push({ i, x: sp.x, y: sp.base - sp.R * 1.6, r: Math.max(26, sp.R * 2.1) });
   }
   // people walking off, all at one pace so they never catch each other up
   for (const l of leaving) {
@@ -1122,6 +1193,19 @@ function people(t, dt) {
   else if (s.phase === 'leave' || frac < 0.2) reactionMark(hx + sp.R * 1.54, hy - sp.R * 0.67, 0.8, false);
   counter = { n: c.n, x: sp.x, base: sp.base, R: sp.R, L, happy: s.phase === 'works' || (counter?.n === c.n && counter.happy) };
 }
+// A hurried customer: a wait ring that drains while they queue, a coin badge for the tip they pay if served, and a
+// tapping finger (the first few times) that shows a tap calls them to the counter.
+function hurriedMarks(c, hx, hy, R, frac, t) {
+  const rr = R * 1.42, col = frac > 0.5 ? '#3f9e6a' : frac > 0.25 ? C.amber : C.red, pulse = frac < 0.25 && !calm ? 1 + 0.1 * Math.sin(t * 18) : 1;
+  g.lineCap = 'round';
+  g.strokeStyle = 'rgba(58,34,22,.25)'; g.lineWidth = 6; g.beginPath(); g.arc(hx, hy, rr * pulse, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = col; g.lineWidth = 5; g.beginPath(); g.arc(hx, hy, rr * pulse, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac); g.stroke();
+  const cr = Math.max(7, R * 0.38), bx = hx - cr * 0.9, by = hy - rr - cr * 0.6;
+  coin(g, bx, by, cr);
+  ink('+' + HURRY_TIP, bx + cr + 1, by + 1, Math.max(11, R * 0.55), '#ffe27a');
+  const hint = prefs.get('callHint');
+  if (s.queue[0] !== c && !s.lanes.length && (hint === 'always' || hint === 'first' && (save.seen.call ?? 0) < 3)) tapFinger(g, hx + R * 0.3, hy + R * 1.7, Math.max(18, R * 0.9), t);
+}
 function rushPeople(t) {
   const R = Math.min(27, (benchTop - top - 90) / 3.35);
   const meters = $('tickets').querySelectorAll('.lane i');
@@ -1159,6 +1243,7 @@ function aura(x, y, r, t) {
   g.fillStyle = gl; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
   for (let i = 0; i < 4; i++) { const a = t * (calm ? 0.5 : 2) + i * Math.PI / 2; star(g, x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.6, 5 + 2 * Math.sin(t * 6 + i), '#fff3a8'); }
 }
+let queueHits = []; // where a tap calls a queued customer, in CSS pixels, rebuilt each frame
 let counter = null; // the customer last drawn at the counter; they walk off when the next one steps up
 function walkOff() { if (counter && s.cust && counter.n !== s.cust.n && !leaving.some(l => l.n === counter.n)) leaving.push({ ...counter, t: 0 }); }
 function awning(t, growth) {
@@ -1651,7 +1736,7 @@ function restoreAfterReload() {
   layout();
   recCount = s.log.length;
   shownCoins = s.coins;
-  rec.start({ ...runMetadata(), resumed: true });
+  rec.start({ ...prefs.snapshot(), tea: save.tools.tea, ...runMetadata(), resumed: true });
   renderTickets();
   show(paused ? 'paused' : 'play');
   return true;

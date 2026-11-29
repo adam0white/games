@@ -34,6 +34,22 @@ export const GOLDEN_CHANCE = 0.025;
 export const GOLDEN_PATIENCE = 1.45; // times the level's patience (an ordinary two-repair job gets TWO_PATIENCE)
 export const GOLDEN_PAY = 4;
 export const GOLDEN_FROM = 6; // no golden customer among the first six of a shift
+// The hurried customer (2026-11-29, the queue choice): about one in four customers is in a hurry. While they stand in
+// the two visible places of the queue their own small clock runs (HURRY_WAIT of the one-repair patience); when it runs
+// out they walk off, which costs a heart like any walk-off. Tap them to call them up next: they tip HURRY_TIP coins
+// (before the streak multiplier; never toward a coin goal), and each customer they jump ahead of arrives at the
+// counter with SKIP_COST less of their patience. Being in a hurry is read from the customer's look number, so no new
+// random draw shifts any seeded queue.
+export const HURRY_EVERY = 4;
+export const HURRY_WAIT = 0.5;
+export const HURRY_FLOOR = 6;
+export const HURRY_TEACH = 5.5; // seconds: a hurried clock never starts under this, however short patience gets
+export const HURRY_TIP = 2;
+export const SKIP_COST = 0.25;
+// The tea urn (a shop tool, bought with coins at prices from kit/econ.js): each of its TEA_MAX levels lets a hurried
+// customer wait TEA_STEP longer. Not used in races or the daily stall, so those stay equal for everybody.
+export const TEA_STEP = 0.25, TEA_MAX = 3;
+export const QUEUE_SEEN = 2; // places of the queue that stand on screen, and the only ones a hurried clock runs in
 // Touch radii in local units. index.html scales 100 units to at least 300 px, so the smallest (dent, 17) is 51 px.
 export const HIT = { screw: 60, pin: 32, dent: 17, wheel: 52, rub: 38, clock: 54, chain: 26, glue: 30, sharpen: 36, sew: 26, pump: 26, oil: 30, zip: 22, spring: 26, thread: 22, ...repairMeta('hit') };
 
@@ -528,11 +544,11 @@ export const level = s => s.lv ? s.lv.ramp : Math.min(LEVELS - 1, Math.floor(s.c
 export const multiplier = s => 1 + Math.min(2, Math.floor(s.streak / 4)); // x2 after four quick jobs in a row, x3 after eight
 
 // ---------- the shift: the open stall (a day of random customers) or a map level (levels.js) when `lv` is given
-export function create({ seed = 1, unlocked = TUTOR, tutorial = false, hearts = 3, newJob = null, only = null, regular = -1, two = true, day = DAY, startLevel = 0, golden = GOLDEN_CHANCE, goldenFrom = GOLDEN_FROM, lv = null, assisted = false, ghost = null } = {}) {
+export function create({ seed = 1, unlocked = TUTOR, tutorial = false, hearts = 3, newJob = null, only = null, regular = -1, two = true, day = DAY, startLevel = 0, golden = GOLDEN_CHANCE, goldenFrom = GOLDEN_FROM, lv = null, assisted = false, ghost = null, hurry = false, patience = null, tools = null } = {}) {
   if (lv) { // a map level brings its own seed, jobs, pace and goal
     if (lv.goal.safe || lv.goal.list) hearts = 1;
     seed = lv.seed; unlocked = lv.pool; tutorial = false; newJob = lv.intro; two = lv.two; day = Infinity; startLevel = 0;
-    golden = lv.golden; goldenFrom = 4; regular = lv.regular && !lv.goal.list ? 0 : -1;
+    golden = lv.golden; goldenFrom = 4; regular = lv.regular && !lv.goal.list ? 0 : -1; hurry = lv.hurry ?? false;
   }
   const s = {
     seed, r: seed | 0, t: 0, clock: startLevel * RAMP, day, over: null, events: [],
@@ -543,6 +559,7 @@ export function create({ seed = 1, unlocked = TUTOR, tutorial = false, hearts = 
     lv, cleared: false, clearT: null,
     assisted: !!(lv && assisted), lanes: [], station: null, choosing: false,
     deadline: lv?.goal.time ? lv.goal.time / (assisted ? ASSIST_RATE : 1) : null, times: [],
+    hurry: hurry && !lv?.tickets && lv?.rule !== 'rush' ? hurry : false, patience, tools: tools ?? {}, tips: 0, calls: 0, walked: 0,
   };
   s.rival = makeRival(lv, s.deadline, ghost);
   if (!s.unlocked.length) s.unlocked = TUTOR.slice();
@@ -573,6 +590,13 @@ function customer(s) {
   }
   if (s.regular >= 0 && n === (s.tutorial ? TUTOR.length : 0) + REGULAR_AT) c.regular = true;
   else if (!c.tutor && !c.fresh && n >= (s.tutorial ? TUTOR.length : 0) + s.goldenFrom && g < s.golden) c.golden = true;
+  // In a hurry: one in four from the look number. A level marked 'teach' sends only its fourth customer in a hurry, with
+  // a clock (HURRY_TEACH) that lasts through one repair but not two, so serving in order loses them and calling them saves them.
+  const teach = s.hurry === 'teach';
+  if (s.hurry && !c.tutor && !c.fresh && !c.regular && !c.golden && n >= 1 && (teach ? n === 3 : (c.look >>> 7) % HURRY_EVERY === 0)) {
+    c.hurry = true; c.wait = c.waitFull = (teach ? HURRY_TEACH : Math.max(HURRY_FLOOR, basePatience(s) * HURRY_WAIT)) * (1 + TEA_STEP * Math.min(TEA_MAX, s.tools.tea || 0));
+  }
+  c.skips = 0;
   s.lastKind = c.kinds[0];
   return c;
 }
@@ -584,18 +608,42 @@ function takeCustomer(s) {
   const L = level(s), lv = s.lv;
   const chance = lv ? lv.two : typeof s.two === 'number' ? s.two : s.two ? TWO_CHANCE[L] : 0;
   if ((!c.tutor && !c.fresh && c.roll < chance) || c.golden) c.kinds = [c.kinds[0], c.kinds[0] === 'screw' ? 'dent' : 'screw'];
-  const base = lv ? lv.patience : PATIENCE[L];
+  const base = basePatience(s);
   const factor = lv?.tickets && c.kinds.length > 1 ? 1 + 0.75 * (c.kinds.length - 1) : c.kinds.length > 1 ? TWO_PATIENCE : 1;
   c.patience = c.tutor ? TUTOR_PATIENCE : c.fresh ? NEW_PATIENCE : c.golden ? base * GOLDEN_PATIENCE : base * factor * (c.regular ? 1.4 : 1);
   // In the rush, the second customer has the tighter deadline.
   if (lv?.rule === 'rush' && c.n % 2) c.patience *= 0.75;
-  c.left = c.patience;
+  c.left = c.patience * Math.pow(1 - SKIP_COST, c.skips || 0); // jumped by a hurried customer: they arrive already cross
   const queueR = s.r, current = s.cust;
   s.r = c.rs; s.cust = c; // repairs draw from the customer's own numbers
   c.reps = c.kinds.map((k, i) => makeRepair(s, k, i > 0 && k === 'screw' && !lv?.tickets ? SCREW_SPOT[c.kinds[0]] : undefined));
   s.r = queueR; s.cust = current;
   c.stepN = 0; c.done = false; c.elapsed = 0;
   return c;
+}
+
+function basePatience(s) {
+  return s.lv ? s.lv.patience : s.patience ? s.patience[level(s)] : PATIENCE[level(s)];
+}
+
+// Call the customer in queue place i up next, ahead of those in front of them. Each one jumped loses SKIP_COST of
+// their patience when their turn comes. Only the places on screen can be called, and only where customers hurry.
+export function callNext(s, i) {
+  if (s.over || !s.hurry || s.lanes.length || !(i >= 1 && i < Math.min(QUEUE_SEEN, s.queue.length))) return false;
+  const [c] = s.queue.splice(i, 1);
+  for (let k = 0; k < i; k++) s.queue[k].skips++;
+  s.queue.unshift(c); s.calls++;
+  s.events.push({ e: 'call', n: c.n, hurry: !!c.hurry, from: i });
+  return true;
+}
+
+// A hurried customer whose clock ran out in the queue walks off without reaching the counter.
+function walkOut(s, i) {
+  const [c] = s.queue.splice(i, 1);
+  s.hearts--; s.lost++; s.walked++; s.streak = 0;
+  s.log.push({ kind: c.kinds.join('+'), ms: 0, ok: false, queue: true });
+  const more = customer(s); if (more) s.queue.push(more);
+  s.events.push({ e: 'walked', n: c.n, look: c.look, from: i, hearts: s.hearts });
 }
 
 function activate(s, c) {
@@ -715,7 +763,8 @@ function settle(s) {
 function pay(s) {
   const c = s.cust;
   let base = c.kinds.reduce((a, k) => a + COIN[k], 0);
-  const wage = base; // the repair's price: the part of the pay that counts toward a level's coin goal
+  const wage = base;
+  if (c.hurry) { base += HURRY_TIP; s.tips++; } // the repair's price: the part of the pay that counts toward a level's coin goal
   s.goalCoins += wage;
   c.done = true;
   const quick = s.assisted ? c.elapsed <= c.patience * 0.5 : c.left / c.patience >= 0.5;
@@ -725,7 +774,7 @@ function pay(s) {
   s.coins += coins; s.served++; s.times?.push(s.clock);
   s.log.push({ kind: c.kinds.join('+'), ms: Math.round(c.elapsed * 1000), ok: true, ...(c.golden ? { golden: true } : {}) });
   s.phase = 'works'; s.phaseT = WORKS;
-  s.events.push({ e: 'paid', coins, wage, quick, kinds: c.kinds, mult: multiplier(s), regular: c.regular, golden: c.golden, streak: s.streak });
+  s.events.push({ e: 'paid', coins, wage, quick, kinds: c.kinds, mult: multiplier(s), regular: c.regular, golden: c.golden, hurry: !!c.hurry, streak: s.streak });
   if (s.lv && !s.cleared && goalState(s).met) { // the level's clock stops the moment the goal is met
     s.cleared = true; s.clearT = s.clock;
     s.events.push({ e: 'goal', secs: s.clearT, stars: stars(s) });
@@ -763,6 +812,14 @@ export function step(s) {
     if (s.rival.n >= s.rival.goal) { end(s, 'rival'); return; }
   }
 
+  if (s.hurry && !s.cleared && !c.tutor) { // the hurried clocks in the places on screen
+    for (let i = 0; i < Math.min(QUEUE_SEEN, s.queue.length); i++) {
+      const q = s.queue[i];
+      if (!q.hurry) continue;
+      q.wait -= DT * (s.assisted ? ASSIST_RATE : 1);
+      if (q.wait <= 0) { walkOut(s, i); if (s.hearts <= 0) { end(s, 'hearts'); return; } break; }
+    }
+  }
   if (s.phase !== 'leave') {
     for (const lane of s.lanes) {
       if (lane === c || lane.done) continue;

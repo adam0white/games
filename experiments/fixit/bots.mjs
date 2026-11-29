@@ -1,7 +1,7 @@
 // Proves the rules of Fix-It Stall: node experiments/fixit/bots.mjs
 // Bots play through the same input interface the page uses (down/move/up in object-local units), one step per tick,
 // with finger speeds capped at what a thumb can do (moves.js SKILLS). Exits non-zero when a claim fails.
-import { create, step, input, guide, rand, stars, chooseTicket, selectLane, goalState, DT, KINDS, TUTOR, PATIENCE, LEVELS, HIT, RAMP, TWO_PATIENCE, THREAD_UP, THREAD_EYE, COIN } from './sim.js';
+import { create, step, input, guide, rand, stars, chooseTicket, selectLane, callNext, HURRY_WAIT, HURRY_TIP, SKIP_COST, goalState, DT, KINDS, TUTOR, PATIENCE, LEVELS, HIT, RAMP, TWO_PATIENCE, THREAD_UP, THREAD_EYE, COIN } from './sim.js';
 import { ghost, plan, SKILLS, THUMB_MAX } from './moves.js';
 import { drawGhost } from './art.js';
 import { MAP, COUNT, INTRO, BUSY_END, OPEN_ORDER, levelDef, goalLine, canAssist, levelReward, RIVAL, makeRival, stepRival, raceText, raceFrom } from './levels.js';
@@ -11,23 +11,26 @@ function claim(ok, text) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if (!
 
 // A skilled bot: wait its reaction time on every new job, then play the plan from the job's guide; if the
 // plan runs out before the job is done, pause briefly and plan again from the job's current state.
-function skilled(skill) {
+// calls: how the bot treats a hurried customer in the queue (the queue choice). 'smart' calls a hurried customer up
+// past a calm one once it has seen them for its reaction time, 'fifo' never calls, 'wrong' calls the calm one past a
+// hurried one. A skilled player is 'smart' unless told otherwise.
+function skilled(skill, calls = 'smart') {
   const playJob = s => {
     const steps = [...Array(Math.round(skill.react / DT)).fill(null), ...plan(guide(s.rep), skill, [50, 110], Math.round(skill.react / DT) * DT)];
     return { steps, again: () => [...Array(Math.round(0.15 / DT)).fill(null), ...plan(guide(s.rep), skill, [50, 50], Math.round(0.15 / DT) * DT)] };
   };
-  playJob.usesTickets = true;
+  playJob.usesTickets = true; playJob.calls = calls; playJob.react = skill.react;
   return playJob;
 }
 // A skilled bot with a human wobble: each job its reaction time and finger speed vary (react x0.75..1.25, speed
 // x0.9..1.1), drawn from its own seed, so a level can be played many slightly different ways.
-function noisy(skill, seed) {
+function noisy(skill, seed, calls = 'smart') {
   const box = { r: seed * 7 + 3 };
   const playJob = s => {
     const k = { ...skill, react: skill.react * (0.75 + 0.5 * rand(box)), speed: skill.speed * (0.9 + 0.2 * rand(box)) };
     return skilled(k)(s);
   };
-  playJob.usesTickets = true;
+  playJob.usesTickets = true; playJob.calls = calls; playJob.react = skill.react;
   return playJob;
 }
 // A bot that never touches anything.
@@ -60,6 +63,10 @@ function play(opts, policy, maxSeconds = 400) {
       if (rep && rep.done) (times[rep.kind] ??= []).push(s.t - started);
       if (down) { input(s, { type: 'up', x: last.x, y: last.y }); down = false; }
       rep = s.rep; started = s.t; ctl = policy(s); steps = ctl.steps; i = 0; last = null;
+    }
+    if (s.hurry && policy.calls && policy.calls !== 'fifo' && s.queue.length > 1) {
+      const [a, b] = s.queue, seen = q => q.hurry && q.waitFull - q.wait >= policy.react;
+      if (policy.calls === 'smart' ? !a.hurry && b.hurry && seen(b) : a.hurry && !b.hurry && seen(a)) callNext(s, 1);
     }
     if (s.choosing && policy.usesTickets && i === Math.round(0.35 / DT)) {
       chooseTicket(s, s.stepN);
@@ -404,14 +411,15 @@ claim(fastest <= THUMB_MAX + 1, `no bot finger moved faster than ${THUMB_MAX} un
 }
 
 levels();
+queueChoice();
 
 console.log(`\n${failed ? failed + ' claim(s) FAILED' : 'all claims hold'} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 process.exit(failed ? 1 : 0);
 
 // ---------- the map levels (levels.js)
 // Plays one level to its end; returns what a player would see: cleared, stars, the seconds the goal took, the whole length.
-function level(def, policy, assisted = false) {
-  const { s } = play({ lv: def, assisted }, policy, 400);
+function level(def, policy, assisted = false, tools = null) {
+  const { s } = play({ lv: def, assisted, tools }, policy, 400);
   return { cleared: s.over === 'clear', why: s.over, stars: stars(s), secs: s.clearT, len: s.t, coins: s.coins, served: s.served, lost: s.lost, s };
 }
 // Measures the time limits, coin targets and star times for every level and prints them as TUNE for levels.js.
@@ -566,4 +574,63 @@ function levels() {
   const baseWage = create({ lv: MAP[3] });
   Object.assign(baseWage, { coins: 1000, goalCoins: 2 });
   claim(goalState(baseWage).parts[0].have === 2 && !goalState(baseWage).met, 'coin goals ignore quick and combo bonuses');
+}
+
+// ---------- the queue choice (2026-11-29): call a hurried customer up, or serve in order.
+// Every level with hurried customers, played by each skill with three ways of treating the queue, plain and 6 wobbles.
+// `--off` plays the same runs with nobody in a hurry, which must make the three ways the same: the measure can fail.
+function queueChoice() {
+  const off = process.argv.includes('--off'), wob = 6;
+  const defs = MAP.filter(d => d.hurry).map(d => off ? { ...d, hurry: false } : d);
+  console.log(`\nThe queue choice${off ? ' (--off: nobody hurries)' : ''}: ${defs.length} levels (${defs.map(d => d.n).join(', ')}), ${wob + 1} runs each`);
+  console.log('skill      calls  cleared  stars  hearts lost  walked off in queue  tips  coins');
+  const R = {};
+  for (const skill of ['slow', 'average', 'competent']) for (const calls of ['smart', 'fifo', 'wrong']) {
+    const r = { cleared: 0, stars: 0, lost: 0, walked: 0, tips: 0, coins: 0, n: 0 };
+    for (const d of defs) for (let k = 0; k <= wob; k++) {
+      const run = level(d, k ? noisy(SKILLS[skill], k, calls) : skilled(SKILLS[skill], calls));
+      r.cleared += run.cleared; r.stars += run.stars; r.lost += run.lost; r.walked += run.s.walked; r.tips += run.s.tips; r.coins += run.coins; r.n++;
+    }
+    R[skill + calls] = r;
+    console.log(`${skill.padEnd(10)} ${calls.padEnd(6)} ${String(r.cleared).padStart(3)}/${r.n}  ${(r.stars / r.n).toFixed(2)}   ${(r.lost / r.n).toFixed(2).padStart(6)}      ${(r.walked / r.n).toFixed(2).padStart(6)}             ${(r.tips / r.n).toFixed(1).padStart(4)}  ${(r.coins / r.n).toFixed(0).padStart(4)}`);
+  }
+  const idleRuns = defs.map(d => level(d, idle));
+  console.log(`idle: cleared ${idleRuns.filter(r => r.cleared).length}/${defs.length}, coins ${idleRuns.reduce((a, r) => a + r.coins, 0)}`);
+  if (off) {
+    claim(['slow', 'average', 'competent'].every(k => R[k + 'smart'].walked === 0 && R[k + 'fifo'].lost === R[k + 'smart'].lost && R[k + 'fifo'].coins === R[k + 'smart'].coins), '--off: with nobody in a hurry, calling changes nothing');
+    return;
+  }
+  for (const k of ['average', 'competent']) {
+    claim(R[k + 'fifo'].walked > 0.5 && R[k + 'smart'].walked < R[k + 'fifo'].walked / 2, `${k}: serving in order lets hurried customers walk off (${(R[k + 'fifo'].walked / R[k + 'fifo'].n).toFixed(2)} a level), calling them up mostly saves them (${(R[k + 'smart'].walked / R[k + 'smart'].n).toFixed(2)})`);
+    claim(R[k + 'smart'].coins > R[k + 'fifo'].coins * 1.03 && R[k + 'fifo'].coins > R[k + 'wrong'].coins, `${k}: calling earns more coins than serving in order, and calling the wrong one earns no more than order (${(R[k + 'smart'].coins / R[k + 'smart'].n).toFixed(0)} / ${(R[k + 'fifo'].coins / R[k + 'fifo'].n).toFixed(0)} / ${(R[k + 'wrong'].coins / R[k + 'wrong'].n).toFixed(0)})`);
+  }
+  claim(R.averagesmart.cleared > R.averagefifo.cleared && R.averagefifo.cleared > R.averagewrong.cleared, `average: levels cleared calling / in order / calling wrongly: ${R.averagesmart.cleared} / ${R.averagefifo.cleared} / ${R.averagewrong.cleared} of ${R.averagesmart.n}`);
+  claim(idleRuns.every(r => !r.cleared && r.coins === 0), 'an idle player clears no level with hurried customers and earns nothing');
+  // The first minute: level 2 sends a hurried customer fourth. Served in order an average player loses them; called up, they tip.
+  const two = MAP[1], inOrder = level(two, skilled(SKILLS.average, 'fifo')), called = level(two, skilled(SKILLS.average, 'smart'));
+  console.log(`level 2 in order: walked ${inOrder.s.walked}, ${inOrder.why}; called: walked ${called.s.walked}, calls ${called.s.calls}, tips ${called.s.tips}, ${called.why}`);
+  claim(inOrder.s.walked >= 1 && called.s.walked === 0 && called.s.tips >= 1 && called.s.calls >= 1, `level 2: an average player who serves in order loses the hurried customer (${inOrder.s.walked} walked off, ${inOrder.s.clock.toFixed(0)} s); one who calls them up keeps them and is tipped (${called.s.tips} tips)`);
+  { // the cost of a call: the customer jumped arrives with less patience
+    const t = create({ lv: two }); let guard = 0;
+    const finish = () => { if (t.phase === 'work') { t.rep.p = 1; input(t, { type: 'down', x: -999, y: -999 }); input(t, { type: 'up', x: -999, y: -999 }); } step(t); };
+    while (!(t.queue[1]?.hurry && !t.queue[0].hurry) && guard++ < 6000 && !t.over) finish();
+    const jumped = t.queue[0], ok = callNext(t, 1);
+    while (t.cust !== jumped && guard++ < 12000 && !t.over) finish();
+    claim(ok && t.cust === jumped && jumped.left / jumped.patience < 0.9 && Math.abs(jumped.left / jumped.patience - (1 - SKIP_COST)) < 0.02, `a customer who was jumped arrives with ${(100 * (1 - SKIP_COST)).toFixed(0)}% of their patience`);
+  }
+  // The shop choice: the tea urn (hurried customers wait longer) against keeping the coins. Played by a slow player
+  // who serves in order, the one it is for.
+  console.log('\nThe tea urn, slow and average bots serving in order, same levels and runs:');
+  const teaRows = [0, 1, 2, 3].map(tea => {
+    const r = { tea, walked: 0, cleared: 0, coins: 0, n: 0 };
+    for (const skill of ['slow', 'average']) for (const d of defs) for (let k = 0; k <= wob; k++) {
+      const run = level(d, k ? noisy(SKILLS[skill], k, 'fifo') : skilled(SKILLS[skill], 'fifo'), false, { tea });
+      r.walked += run.s.walked; r.cleared += run.cleared; r.coins += run.coins; r.n++;
+    }
+    console.log(`tea ${tea}: walked off ${(r.walked / r.n).toFixed(2)} a level, cleared ${r.cleared}/${r.n}, coins ${(r.coins / r.n).toFixed(0)}`);
+    return r;
+  });
+  claim(teaRows[1].walked < teaRows[0].walked && teaRows[3].walked < teaRows[1].walked && teaRows[3].cleared > teaRows[0].cleared, `each tea level saves hurried customers for a player who serves in order (walk-offs ${teaRows.map(r => (r.walked / r.n).toFixed(2)).join(' > ')}), and more levels are cleared (${teaRows[0].cleared} → ${teaRows[3].cleared})`);
+  const smartTea = defs.reduce((a, d) => a + level(d, skilled(SKILLS.competent, 'smart'), false, { tea: 3 }).s.walked, 0);
+  claim(smartTea <= R.competentsmart.walked / (wob + 1) + 1, `tea does not replace calling: a competent caller loses about as few with it (${smartTea}) as without`);
 }
