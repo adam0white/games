@@ -1,21 +1,24 @@
 // Where a player's finger goes. Used by bots.mjs (to prove the rules) and check.mjs (to play with real pointer events).
 // A brain is called every tick and returns { x, y } (finger down there), null (finger up) or { whet: true }.
-import { STAND, LYING, SPEED, SWEEP, SCARE, limit, center } from './sim.js';
+import { STAND, LYING, SPEED, limit, center, soakAt, lineAt, endTime, inRain } from './sim.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-// When the rain front reaches column x (seconds into the morning).
-const soakAt = (s, x) => s.L.time + Math.floor(x) / s.cols * SWEEP;
 
-// The careful player: cuts near the cart first, gathers what lies close, goes to the cart when full or when time is short,
-// scares crows off the sheaves, sharpens at once, leaves the hare's nest standing.
-export function careful() {
+// The careful player: gathers what lies close, goes to the cart when full or when time is short, scares crows off the
+// sheaves, sharpens at once, leaves the hare's nest standing. Its plan is the part a person chooses:
+//   order  'near'  cut what is close to the cart first (short walks; the storm takes the far side)
+//          'storm' cut what the rain reaches first (long walks early; nothing is left for the storm)
+//          'gold'  like 'storm', but the golden wheat comes before everything
+//   load   how many sheaves on the back before walking to the cart (default: as many as the back holds)
+export function careful(plan = {}) {
+  const order = plan.order ?? 'storm', load = plan.load ?? 99;
   let next = 0, goal = null, via = null;
   return s => {
     const me = s.me;
     if (me.blunt) return me.whet ? null : { whet: true };
     if (s.t < next && goal) return goal;
     next = s.t + 0.2;
-    goal = carefulGoal(s);
+    goal = carefulGoal(s, order, load);
     if (via && (dist(me, via) < 0.35 || !s.nestAlive)) via = null;
     if (goal && s.nestAlive) { if (via) return (goal = via); const g = around(s, goal); if (g !== goal) { via = g; goal = g; } } // keep to a corner once chosen
     return goal;
@@ -42,10 +45,11 @@ function crosses(s, a, b) { // does the segment a-b pass within reach of a nest 
   }
   return false;
 }
-function carefulGoal(s) {
-  const me = s.me, cart = s.cart, lim = limit(s);
+function carefulGoal(s, order, load) {
+  const me = s.me, cart = s.cart, lim = Math.min(limit(s), load);
   const toCart = dist(me, cart) / SPEED + 0.8;
-  const end = s.L.time + SWEEP;
+  const end = endTime(s);
+  if (me.carryN > 0 && inRain(s, me.x, me.y) && !s.mod.tarp) return { x: cart.x, y: cart.y }; // a load in the rain spoils: run
   const nest = new Set(s.nestAlive ? s.nest : []);
   // With the strong one carrying, the player keeps cutting when full and leaves the sheaves to him.
   const standLeft = s.st.some((v, i) => v === STAND && !nest.has(i));
@@ -53,7 +57,16 @@ function carefulGoal(s) {
   if ((me.carryN >= lim && !cutter) || (me.carryN > 0 && end - s.t < toCart + 0.5)) return { x: cart.x, y: cart.y };
   // a crow on a sheaf close by: chase it off
   for (const c of s.crows) if (!c.flee && c.eating && dist(c, me) < 3.2 && s.st[c.target] === LYING) return { x: c.x, y: c.y };
-  const reach = (i, extra = 0) => { const p = center(s, i); return s.t + dist(me, p) / SPEED + extra < soakAt(s, p.x); };
+  const reach = (i, extra = 0) => { const p = center(s, i); return s.t + dist(me, p) / SPEED + extra < soakAt(s, i); };
+  // Storm-first: wheat the rain will reach within a few seconds comes before sheaves that are safe for longer.
+  if (order !== 'near' && me.carryN < lim) {
+    let u = -1, ud = Infinity;
+    for (let i = 0; i < s.st.length; i++) if ((s.st[i] === STAND || s.st[i] === LYING) && !nest.has(i)) {
+      const p = center(s, i), d = dist(me, p), slack = soakAt(s, i) - (s.t + d / SPEED);
+      if (slack > 1.2 && slack < 6 + 1.2 * (lim - me.carryN) && d < ud) { ud = d; u = i; }
+    }
+    if (u >= 0) return center(s, u);
+  }
   let best = -1, bs = Infinity;
   if (me.carryN < lim) for (let i = 0; i < s.st.length; i++) if (s.st[i] === LYING && reach(i)) { const p = center(s, i), sc = dist(me, p); if (sc < bs) { bs = sc; best = i; } }
   // With the strong one carrying, the player cuts and leaves the sheaves to him, unless they lie close.
@@ -63,8 +76,9 @@ function carefulGoal(s) {
     if (me.carryN > 0 && best >= 0) return { x: cart.x, y: cart.y };
   }
   best = -1; bs = Infinity;
-  for (let i = 0; i < s.st.length; i++) if (s.st[i] === STAND && !nest.has(i) && reach(i, 2 + dist(center(s, i), cart) / SPEED)) {
-    const p = center(s, i), sc = dist(me, p) + 0.45 * dist(p, cart);
+  for (let i = 0; i < s.st.length; i++) if (s.st[i] === STAND && !nest.has(i) && reach(i, 1.2)) {
+    const p = center(s, i), d = dist(me, p);
+    const sc = order === 'near' ? d + 0.45 * dist(p, cart) : lineAt(s, i) * 1.6 + d * 0.5 - (order === 'gold' && s.gold[i] ? 40 : 0);
     if (sc < bs) { bs = sc; best = i; }
   }
   if (best >= 0) return center(s, best);
@@ -97,8 +111,8 @@ export function clumsy(seed = 1) {
 }
 
 // Play a whole morning with a brain and a hiring list (hired at 1 s, in this order). Returns the state at the end.
-export function play(sim, { level, seed, L, brain, hires = [], hireAt = 1, onTick }) {
-  const s = sim.create({ level, seed, L });
+export function play(sim, { level, seed, L, tools, brain, hires = [], hireAt = 1, onTick }) {
+  const s = sim.create({ level, seed, L, tools });
   let hired = false;
   for (let n = 0; !s.over && n < 30 * 400; n++) {
     if (!hired && s.t >= hireAt) { hired = true; for (const id of hires) sim.hire(s, id); }
