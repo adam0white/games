@@ -87,7 +87,7 @@ function match(seed, plan, seat, off, trace) {
 
 function main(args) {
   if (args[0] === 'haul') return measureHaul(args.slice(1));
-  const usage = 'Usage: node workers/crumbwar/measure.mjs <rush-hill|haul> [1,7,42] [--off] [--trace] [--check]';
+  const usage = 'Usage: measure.mjs <rush-hill|haul> [1,7,42] [--off] [--trace] [--check]\n       measure.mjs haul --calibrate [--check] [--write-anchors]';
   if (args.includes('--help')) { console.log(usage); return; }
   const positional = args.filter(arg => !['--off', '--trace', '--check'].includes(arg));
   if (positional[0] !== 'rush-hill' || positional.length > 2) throw new Error(usage);

@@ -145,3 +145,19 @@ test('an existing guest moving paths keeps the signed identity, its expiry and i
   assert.ok(cookies[0].includes('Path=' + LEGACY_COOKIE_PATH + ';'));
   assert.ok(cookies[1].includes('Path=' + ARENA_API + ';'));
 });
+
+test('bot routes authenticate the guest, bound the offer and retain the empty legacy fallback', async () => {
+  const { call, enroll, calls } = harness();
+  const Cookie = await enroll();
+  const headers = { Cookie, 'Content-Type': 'application/json' };
+  const offer = { id: 'tug', version: 'fixture', elo: 1500, rated: true, k: 16 };
+  for (const [action, body] of [['challenge', { id: 'tug' }], ['challenge', offer], ['fallback', offer]]) {
+    assert.equal((await call(action, 'GET', headers)).status, 405);
+    assert.equal((await call(action, 'POST', {}, JSON.stringify(body))).status, 401);
+    assert.equal((await call(action, 'POST', headers, 'x'.repeat(1025))).status, 400);
+    assert.equal((await call(action, 'POST', headers, JSON.stringify(body))).status, 200);
+    assert.deepEqual(calls.at(-1).body, body);
+  }
+  assert.equal((await call('fallback', 'POST', { Cookie })).status, 200);
+  assert.deepEqual(calls.at(-1).body, {});
+});

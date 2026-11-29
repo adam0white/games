@@ -3,15 +3,15 @@ import { guestCookie, LEGACY_COOKIE_PATH, newGuest, readGuest, UUID } from './ar
 import { HAUL_VERSION } from '../public/haul/play/wire.js';
 
 const reads = new Set(['status', 'board', 'play']);
-const writes = new Set(['guest', 'profile', 'join', 'cancel', 'practice', 'fallback', 'invite', 'claim']);
-const limited = new Set(['join', 'practice', 'fallback', 'invite', 'claim']);
+const writes = new Set(['guest', 'profile', 'join', 'cancel', 'challenge', 'practice', 'fallback', 'invite', 'claim']);
+const limited = new Set(['join', 'challenge', 'practice', 'fallback', 'invite', 'claim']);
 const json = (value, status = 200, headers) => Response.json(value, {
   status, headers: { 'Cache-Control': 'private, no-store', ...headers },
 });
 const fail = (status, error, headers) => json({ error }, status, headers);
 
 async function readBody(request) {
-  // Bound chunked requests too. Profile and claim are the only actions with input.
+  // Bound chunked requests too.
   if (!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) return null;
   const reader = request.body?.getReader();
   if (!reader) return null;
@@ -83,7 +83,7 @@ export async function arenaFetch(request, env) {
     }));
   }
   let body = {};
-  if (action === 'profile' || action === 'claim') {
+  if (['profile', 'claim', 'challenge'].includes(action) || (action === 'fallback' && request.body)) {
     body = await readBody(request);
     if (!body) return fail(400, 'Expected a small JSON object.');
   }

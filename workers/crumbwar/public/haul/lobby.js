@@ -1,6 +1,7 @@
 import { apiBase, connectDuel } from './ranked-transport.js';
-import { PROVISIONAL_GAMES } from './ratings.js';
+import { botListing, PROVISIONAL_GAMES } from './ratings.js';
 import { tables } from './lobby-words.js';
+import { BOT_ANCHORS } from './bot-anchors.js';
 import { rememberPlayNotice } from './play/entry.js';
 import { words } from '/kit/i18n.js';
 
@@ -11,6 +12,11 @@ let initialized = false, offline = false, entering = false, noticeSeen = false, 
 let message = '', game, practiceFrame, settingsDraw, recorder;
 let inviteToken = new URLSearchParams(location.hash.slice(1)).get('invite');
 const kind = value => t(value + 'Kind');
+const botName = id => t('name-' + id);
+const botLabel = (id, elo) => t('botLabel', { name: botName(id), elo });
+const matchLabel = match => match.botId
+  ? botLabel(match.botId, match.botElo) + ' · ' + t(match.rated ? 'counts' : 'unrated')
+  : kind(match.kind);
 
 async function api(action, body) {
   const response = await fetch(apiBase + action, {
@@ -22,11 +28,35 @@ async function api(action, body) {
   if (response.status === 401 && action === 'status') return null;
   if (!response.ok) {
     const key = response.status === 429 ? 'limited'
+      : ['fallback', 'challenge'].includes(action) && response.status === 409 ? 'offerChanged'
       : action === 'claim' && response.status === 409 ? 'unavailable'
       : action === 'profile' && response.status === 400 ? 'invalidAlias' : 'failed';
     throw new Error(key);
   }
   return response.json();
+}
+
+function drawBots() {
+  const rows = lobby?.bots ?? BOT_ANCHORS.bots.map((_, tier) => botListing(BOT_ANCHORS, tier));
+  $('bot-list').replaceChildren(...rows.map((bot, i) => {
+    const row = document.createElement('li');
+    const title = document.createElement('strong');
+    title.textContent = botLabel(bot.id, bot.elo);
+    const line = document.createElement('p');
+    line.textContent = t('line-' + bot.id);
+    const availability = document.createElement('small');
+    availability.textContent = bot.unlocked ? t(bot.reason)
+      : t('unlockBy', { previous: botName(rows[i - 1].id), elo: bot.unlockElo });
+    row.append(title, line, availability);
+    if (bot.unlocked) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = t('challengeBot', { name: botName(bot.id) });
+      button.onclick = () => act('challenge', { id: bot.id, version: bot.version, elo: bot.elo, rated: bot.rated, k: bot.k });
+      row.append(button);
+    }
+    return row;
+  }));
 }
 
 function drawStandings() {
@@ -35,31 +65,49 @@ function drawStandings() {
   $('your-rating').hidden = $('profile').hidden = !profile;
   if (profile) {
     $('rating').textContent = profile.rating;
-    $('rank-label').textContent = [profile.provisional && t('provisional'), t.plural(profile.games, 'rankedGame', 'rankedGames')].filter(Boolean).join(' · ');
+    $('rank-label').textContent = [profile.provisional && t('provisional'), t('gameCounts', { human: profile.games, bot: profile.botGames ?? 0 })].filter(Boolean).join(' · ');
     if (!lastProfile || profile.alias !== lastProfile.alias || profile.publicAlias !== lastProfile.publicAlias) {
       $('alias').value = profile.alias; $('public-alias').checked = profile.publicAlias;
     }
   }
   lastProfile = profile;
-  const rows = lobby?.board ?? board;
+  const people = lobby?.board ?? board;
+  const markers = (lobby?.bots ?? BOT_ANCHORS.bots).map(bot => ({ botId: bot.id, rating: bot.elo }));
+  // A player passes a marker by exceeding its Elo. Preserve the server's order for tied players.
+  const rows = [...markers, ...people.map((person, i) => ({ ...person, place: i + 1 }))]
+    .sort((a, b) => b.rating - a.rating);
   $('board').replaceChildren(...rows.map(item => {
     const tr = document.createElement('tr');
+    const name = document.createElement('th');
+    name.scope = 'row';
+    name.textContent = item.botId ? botName(item.botId) : '#' + item.place + ' ' + item.alias;
+    tr.append(name);
+    if (item.botId) {
+      tr.className = 'bot-marker';
+      const elo = document.createElement('td'), label = document.createElement('td');
+      elo.textContent = item.rating;
+      label.colSpan = 2;
+      label.textContent = t('fixedBot');
+      tr.append(elo, label);
+      return tr;
+    }
     const rating = item.games < PROVISIONAL_GAMES ? item.rating + ' · ' + t('provisional') : item.rating;
-    for (const value of [item.alias, rating, item.games]) {
+    for (const value of [rating, item.games, item.botGames ?? 0]) {
       const td = document.createElement('td'); td.textContent = value; tr.append(td);
     }
     return tr;
   }));
-  $('board-table').hidden = !rows.length;
-  $('no-board').hidden = rows.length > 0 || offline;
+  $('board-table').hidden = !initialized || offline;
+  $('no-board').hidden = people.length > 0 || offline;
   $('no-board').textContent = t(initialized ? 'noBoard' : 'loading');
   const recent = lobby?.recent ?? [];
   $('no-results').hidden = recent.length > 0 || offline;
   $('results').replaceChildren(...recent.map(item => {
     const li = document.createElement('li');
-    const fields = [t(item.result), kind(item.kind)];
+    const fields = [t(item.result), matchLabel(item)];
     if (item.reason === 'forfeit') fields.push(t('forfeit'));
-    if (item.kind === 'ranked' && item.result !== 'void') fields.push((item.delta > 0 ? '+' : '') + item.delta + ' Elo');
+    if ((item.kind === 'ranked' || item.rated) && item.result !== 'void') fields.push((item.delta > 0 ? '+' : '') + item.delta + ' Elo');
+    if (item.botId && item.result === 'loss') fields.push(t('cue-' + item.botId));
     li.textContent = fields.join(' · '); return li;
   }));
 }
@@ -80,13 +128,19 @@ function draw() {
   $('incoming').hidden = !incoming || !initialized || offline;
   $('reload').hidden = !offline || queuePractice;
   $('ranked-details').hidden = !idle || offline;
+  $('bot-ladder').hidden = !idle || offline || !initialized;
+  if (!$('bot-ladder').hidden) drawBots();
   if (!queued) stopQueuePractice();
   $('fallback').hidden = !lobby?.botOffered || Boolean(practiceFrame);
+  const offer = lobby?.offer;
+  $('fallback').textContent = offer ? t('playOffer', { name: botName(offer.id) }) : t('fallback');
   $('queue-practice').textContent = t(practiceFrame ? 'stop' : 'whileWaiting');
 
   let status = message ? t(message) : '';
   if (offline) status = t(queuePractice ? 'queueReconnecting' : 'offline');
-  else if (queued && !message) status = t(practiceFrame ? 'practicing' : lobby.botOffered ? 'offered' : 'searching');
+  else if (queued && !practiceFrame && offer) {
+    status = [status, t('offeredBot', { label: botLabel(offer.id, offer.elo), status: t(offer.reason) })].filter(Boolean).join(' ');
+  } else if (queued && !message) status = t(practiceFrame ? 'practicing' : lobby.botOffered ? 'offered' : 'searching');
   else if (invite) {
     const url = new URL('/haul/', location.origin);
     url.hash = new URLSearchParams({ invite: invite.token });
@@ -131,7 +185,12 @@ async function prepareNotice() {
 
 function schedule() {
   clearTimeout(pollTimer);
-  if (!entering && (lobby?.queued || lobby?.invite || lobby?.match)) pollTimer = setTimeout(refresh, 1000);
+  if (entering) return;
+  if (lobby?.queued || lobby?.invite || lobby?.match) pollTimer = setTimeout(refresh, 1000);
+  else if (lobby?.bots?.some(bot => bot.reason === 'bot-cap')) {
+    const utcDay = 24 * 60 * 60 * 1000;
+    pollTimer = setTimeout(refresh, utcDay - Date.now() % utcDay);
+  }
 }
 
 async function refresh() {
@@ -159,7 +218,7 @@ async function act(action, body = {}) {
   busy = true; message = '';
   clearTimeout(pollTimer);
   if (action === 'cancel') following = false;
-  const playing = ['join', 'invite', 'claim', 'fallback'].includes(action);
+  const playing = ['join', 'invite', 'claim', 'fallback', 'challenge'].includes(action);
   if (playing) noticeSeen = canRecord();
   draw();
   try {
@@ -173,7 +232,7 @@ async function act(action, body = {}) {
     // A lost response may have created a ticket or match. Read before offering a retry.
     try {
       lobby = await api('status');
-      message = error.name === 'TimeoutError' ? 'timeout' : ['limited', 'unavailable', 'invalidAlias'].includes(error.message) ? error.message : 'failed';
+      message = error.name === 'TimeoutError' ? 'timeout' : ['limited', 'unavailable', 'invalidAlias', 'offerChanged'].includes(error.message) ? error.message : 'failed';
       if (action === 'claim' && (lobby?.match || message === 'unavailable')) clearLink();
       if (playing && (lobby?.queued || lobby?.invite || lobby?.match)) following = true;
       if (lobby?.match && following) await enter(lobby.match);
@@ -181,8 +240,9 @@ async function act(action, body = {}) {
   } finally { busy = false; draw(); schedule(); }
 }
 
-for (const [button, action] of Object.entries({ ranked: 'join', fallback: 'fallback', 'invite-host': 'invite',
+for (const [button, action] of Object.entries({ ranked: 'join', 'invite-host': 'invite',
   'cancel-queue': 'cancel', 'cancel-invite': 'cancel', 'new-guest': 'guest' })) $(button).onclick = () => act(action);
+$('fallback').onclick = () => act('fallback', lobby.offer ?? {});
 $('profile').onsubmit = e => {
   e.preventDefault();
   act('profile', { alias: $('alias').value.trim(), publicAlias: $('public-alias').checked });
@@ -280,9 +340,12 @@ async function enter(match) {
     await haul.haulReady;
     let phaseName = 'waiting', terminal = null;
     function translateMatch() {
-      $('match-kind').textContent = kind(match.kind);
+      $('match-kind').textContent = matchLabel(match);
       const label = terminal?.forfeit ? t('forfeit') + ' · ' : '';
       $('match-state').textContent = label + t(terminal?.label ?? phaseName);
+      const cue = $('match-cue');
+      cue.hidden = !match.botId || terminal?.label !== 'lost';
+      cue.textContent = cue.hidden ? '' : t('cue-' + match.botId);
       back.textContent = t(terminal ? 'back' : 'leave');
       back.href = location.pathname + location.search;
     }

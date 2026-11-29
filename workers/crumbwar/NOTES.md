@@ -1,5 +1,50 @@
 # Haul
 
+## Bot challenges and ranked fallback
+
+Practice, Pollen and Tug open immediately. Tempo, Rival and Marshal each open permanently on a horn win over the preceding bot or when the player's Elo reaches 1394, 1497 or 1596 respectively (the bot's Elo minus 100). A newcomer at 1500 can challenge five bots immediately. Tug, Tempo and Rival can change that newcomer's Elo.
+
+After 15 seconds in the human queue, the lobby offers the nearest eligible rated bot. If none qualifies it offers the closest unlocked bot unrated. Ignoring the offer preserves the ticket. A direct challenge and a queue offer show the same rating terms. The reservation checks the displayed bot, version, Elo, rated status and K. If the terms have changed, the lobby refreshes them for a new choice. Older queue clients accepting the empty-body offer still get their four-move unrated Practice. Instant Practice and casual rooms retain their rematches. The socket protocol is 7.
+
+Each unlocked opponent within **±200 Elo inclusive** has three rated games per player each UTC day, shared between queue fallback and direct challenges. Practice is always unrated. Bot games use **K=16** for wins, draws and losses. Only the player's rating moves. Elo's expected score reduces the reward for beating a lower-rated opponent. Games outside the band and games after the daily allowance are playable for zero Elo. The cap message gives the reset time, 00:00 UTC. There is no season cap.
+
+The reservation fixes the UTC day, bot ID and version, Elo, K, ruleset, seed and layout. A result delivered after midnight counts against its reservation day. A void consumes no allowance. Running out of reconnect grace during a rated bot game settles one loss. Retries acknowledge the stored result without applying it again. Human games use K=32. Five human results establish a rating. The opt-in leaderboard shows separate human and bot game counts. Six labelled bot markers sit in Elo order among the numbered human rows. A human passes a marker by exceeding its Elo.
+
+**Coordinator acceptance.** Start the ordinary Worker on fresh local storage using the round-robin commands below. The socket test uses the published anchors. It checks all ten human pairings, legacy Practice, an invite, a rated direct challenge and the shared daily limit across queue and direct games. One guest unlocks Marshal at the horn against Rival. Another unlocks Marshal by crossing 1596 Elo using only human matches. The rated fallback also exercises reconnect and a single abandonment loss. On a fresh ladder, `loadtest/review-browser.mjs` checks the English and Turkish 390 px lobbies, marker order and numbering, offer terms, queued Practice, human handoff and a direct challenge through its loss cue. `loadtest/review-sockets.mjs` covers casual socket compatibility. After deployment, check the live board and challenge terms.
+
+**Verified in-process.** All 351 Worker tests passed in 21.3 seconds on Node 26.12.0. The round robin passed using the Worker HTTP handler, both Arena objects, SQLite, simulated sockets and an accelerated clock, including a run across midnight UTC. Restoring a two-game allowance failed the daily-cap regression. The full seeded calibration, Haul and Rush Hill balance checks, and all 17 Haul transport workloads passed. Disabling purchases failed the Haul balance check as expected. The Worker bundled in a Wrangler dry run. The repository lane passed 139 tests and skipped the offline lab-slug lookup. The sandbox denied the loopback listener required by the phone, browser and real-socket checks.
+
+### Frozen bot calibration
+
+The coordinator chose **Practice 1200** to put the initial human rating of **1500** in the middle of the ladder, six points above Tempo. The owner reported eight wins in thirteen games against Practice and one in sixteen against Rival. That ordering supports the choice of origin. The point estimates retain the measured gaps between bots. The intervals measure sampling uncertainty across simulation seeds. Population-level calibration against human players remains open. Every bot has a learnable counter. The repeat-farming proxies describe how often those counters win and have no role in rating eligibility.
+
+| Bot | Elo (95% interval) | Strongest repeatable proxy, wins in 512 | Paired counter gain in expected score |
+| --- | --- | --- | --- |
+| Practice | 1200 (fixed) | 512, ten pullers at four seconds | +100.0 points |
+| Pollen | 1295 (1283–1307) | 512, minimum defense | +29.3 points, commit early from four to twenty |
+| Tug | 1394 (1377–1410) | 512, minimum defense | +49.8 points, release the extra defenders for sugar |
+| Tempo | 1494 (1477–1511) | 506, one fewer puller after its commitment | +11.7 points, reinforce at Brace expiry |
+| Rival | 1597 (1589–1605) | 512, switch rush or harvest by layout | +50.0 points, renew the push after recalling for sugar |
+| Marshal | 1696 (1688–1704) | 512, draw its Brace | +50.0 points, harvest and renew while its Brace is still active |
+
+Each paired counter starts with the same opening in both conditions. The control omits the listed intervention. Rival's proxy sends twenty at three seconds, recalls to ten at sixteen seconds and returns to twenty at twenty-six seconds. Its control omits the last push. Each counter's lower 95% bound exceeds zero on the held-out sample.
+
+| Higher bot against preceding bot | Wins | Draws | Losses | Expected score (95% interval) |
+| --- | ---: | ---: | ---: | --- |
+| Pollen | 5,344 | 10 | 2,838 | 65.3% (64.4–66.2%) |
+| Tug | 5,344 | 0 | 2,848 | 65.2% (63.6–66.8%) |
+| Tempo | 5,190 | 0 | 3,002 | 63.4% (61.4–65.0%) |
+| Rival | 5,418 | 44 | 2,730 | 66.4% (65.4–67.5%) |
+| Marshal | 4,916 | 738 | 2,538 | 64.5% (63.6–65.4%) |
+
+The grade-1 round robin swaps seats and gives both layouts equal weight. The Bradley–Terry fit uses 1,024 training seeds and one pseudo-draw per pair to keep estimates finite. The direct matchups use 2,048 disjoint evaluation seeds. Each of 400 bootstrap resamples draws whole seeds, preserving paired seats, layouts and opponents. A draw scores one half. The neighboring fitted gaps are 95, 99, 100, 103 and 99 Elo.
+
+The farming and counter trials use 128 evaluation seeds. The score-following and single-Brace families were held out of strategy selection. A separate proxy chooses one named opening per visible layout on sixteen training seeds, then repeats those choices on evaluation seeds. Six of fifteen ranked matchups reverse by layout. In 4,168 of the 122,880 evaluation games the cracker remained unbanked and each side delivered at most twenty grains. The 16-seed robustness samples at grades 4 and 8 change the tier order. For example, Marshal scored 50% and 0% against Rival there. The published ratings apply to ranked grade 1.
+
+From the Worker directory, `node measure.mjs haul --calibrate --check` reproduces the frozen report and verifies the five adjacent bands and six paired counters. `node measure.mjs haul --check` checks the policy and rules digest, public anchors and an independent sample alongside the existing Haul checks. The order-trace parity check is in `test/haul-bots.test.mjs`. The aggregate results and the published anchors are versioned together. [Frozen evidence](calibration/haul-bots-2.json) · [Published anchors](public/haul/bot-anchors.js)
+
+Assign a new version before publishing a changed fit or policy with `--calibrate --write-anchors`. A future human calibration can compare predicted scores with observed results in a separate group of players before changing the origin.
+
 ## Standalone game and unified lobby · 2026-11-28
 
 The all-games page lists Haul at `/haul/`. Practice and Find a rival start a round in one tap. Ranked and Invite a friend share the same lobby, including Elo, recent results and the opt-in leaderboard. Crumbwar keeps Classic, Feast and Rush. Each Crumbwar menu links to Haul.

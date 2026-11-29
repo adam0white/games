@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { tables } from '../public/haul/lobby-words.js';
+import { BOT_ANCHORS } from '../public/haul/bot-anchors.js';
+import { botListing } from '../public/haul/ratings.js';
 import { apiBase, connectDuel, recordingFields } from '../public/haul/ranked-transport.js';
 import { HAUL_VERSION, packFrame } from '../public/haul/play/wire.js';
 import { createHaul } from '../public/haul/play/sim.js';
@@ -146,17 +148,18 @@ const lobbyHTML = readFileSync(new URL('../public/haul/index.html', import.meta.
 const playHTML = readFileSync(new URL('../public/haul/play/index.html', import.meta.url), 'utf8');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 let pageCount = 0;
-async function page(t, lang, { match = null, incoming = false, reloadQueue = false, offline = false } = {}) {
+async function page(t, lang, { match = null, incoming = false, reloadQueue = false, offline = false, board = [], bots,
+  now = Date.now() } = {}) {
   const doc = parsePage(lobbyHTML), get = id => doc.querySelector('#' + id);
   doc.documentElement = doc.querySelector('html');
   doc.body = doc.querySelector('body');
   doc.getElementById = get;
   doc.importNode = node => node.cloneNode();
   doc.createElement = tag => new Element(tag);
-  const calls = [], sockets = [], events = new EventTarget();
+  const calls = [], bodies = [], sockets = [], events = new EventTarget();
   const profile = { rating: 1500, games: 0, provisional: true };
-  const snap = { board: [], recent: [], queued: reloadQueue, match, profile, invite: null };
-  const network = { guest: Boolean(match || reloadQueue), fail: offline };
+  const snap = { board, bots, recent: [], queued: reloadQueue, match, profile, invite: null };
+  const network = { guest: Boolean(match || reloadQueue || bots), fail: offline };
   const url = new URL('https://example.org/haul/?lang=' + lang);
   if (incoming) url.hash = '#invite=' + crypto.randomUUID();
   globals(t, {
@@ -172,12 +175,14 @@ async function page(t, lang, { match = null, incoming = false, reloadQueue = fal
       const action = path.slice(apiBase.length);
       if (opts.method === 'POST') assert.equal(opts.referrerPolicy, 'same-origin');
       calls.push([opts.method, action]);
+      if (opts.body) bodies.push([action, JSON.parse(opts.body)]);
       if (action === 'status' && !network.guest) return new Response(null, { status: 401 });
       if (action === 'guest') network.guest = true;
+      if (action === 'challenge' && network.staleChallenge) return new Response(null, { status: 409 });
       if (action === 'join') snap.queued = true;
       if (action === 'cancel' || action === 'fallback') { snap.queued = false; snap.invite = null; }
       if (action === 'invite') snap.invite = { token: crypto.randomUUID(), expiresAt: Date.now() + 300000 };
-      return Response.json(action === 'board' ? { board: [] } : snap);
+      return Response.json(action === 'board' ? { board } : snap);
     },
   });
   const hooks = registerHooks({ resolve(spec, context, next) {
@@ -188,17 +193,101 @@ async function page(t, lang, { match = null, incoming = false, reloadQueue = fal
     return next(spec, context);
   } });
   t.after(() => hooks.deregister());
-  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now });
   await import('../public/haul/lobby.js?test=' + ++pageCount);
   await flush();
   const actions = (scope = get('play-card')) => [...scope.querySelectorAll('button'), ...scope.querySelectorAll('a')]
     .filter(el => el.visible).map(el => el.textContent).sort();
   const press = id => get(id).onclick({ currentTarget: get(id), preventDefault() {} });
   const poll = async () => { t.mock.timers.tick(1500); await flush(); };
-  return { doc, get, calls, snap, network, sockets, events, actions, press, poll };
+  return { doc, get, calls, bodies, snap, network, sockets, events, actions, press, poll };
 }
 
 for (const [lang, words] of Object.entries(tables)) {
+  test(lang + ' newcomer sees five challenges, their terms, and both ways to unlock Marshal', async t => {
+    const p = await page(t, lang);
+    const rows = p.get('bot-list').children;
+    assert.equal(rows.length, 6);
+    for (const [i, id] of ['practice','pollen','tug','tempo','rival','marshal'].entries()) {
+      assert.ok(rows[i].querySelector('strong').textContent.includes(words['name-' + id]));
+      assert.match(rows[i].querySelector('strong').textContent, /\d+ Elo/);
+      assert.equal(rows[i].querySelector('p').textContent, words['line-' + id]);
+      assert.equal(Boolean(rows[i].querySelector('button')), i < 5);
+    }
+    assert.equal(rows[0].querySelector('small').textContent, words.practice);
+    assert.equal(rows[1].querySelector('small').textContent, words.range);
+    assert.equal(rows[2].querySelector('small').textContent, words.eligible);
+    assert.equal(rows[5].querySelector('small').textContent, words.unlockBy.replace('{previous}', words['name-rival']).replace('{elo}', '1596'));
+    await rows[2].querySelector('button').onclick();
+    assert.deepEqual(p.bodies.at(-1), ['challenge', { id: 'tug', version: BOT_ANCHORS.version, elo: 1394, rated: true, k: 16 }]);
+    await p.press('ranked');
+    p.snap.botOffered = true;
+    p.snap.offer = { id: 'tempo', version: BOT_ANCHORS.version, elo: 1494, rated: true, k: 16, reason: 'eligible' };
+    await p.poll();
+    assert.equal(p.get('bot-ladder').hidden, true);
+    assert.ok(p.get('feedback').textContent.includes('Tempo · Bot · 1494 Elo'));
+    assert.ok(p.get('feedback').textContent.includes(words.counts));
+    assert.equal(p.get('fallback').textContent, words.playOffer.replace('{name}', 'Tempo'));
+    await p.press('fallback');
+    assert.deepEqual(p.bodies.at(-1), ['fallback', p.snap.offer]);
+  });
+
+  test(lang + ' public board interleaves six fixed markers without consuming human places', async t => {
+    const board = [{ alias: 'Clover', rating: 1500, games: 4, botGames: 8 },
+      { alias: 'Spruce', rating: 1494, games: 6, botGames: 2 }, { alias: 'Elm', rating: 1494, games: 5, botGames: 3 }];
+    const p = await page(t, lang, { board });
+    const rows = p.get('board').children;
+    assert.deepEqual(rows.map(row => row.children[0].textContent), [
+      words['name-marshal'], words['name-rival'], '#1 Clover', words['name-tempo'], '#2 Spruce', '#3 Elm',
+      words['name-tug'], words['name-pollen'], words['name-practice'],
+    ]);
+    const markers = rows.filter(row => row.className === 'bot-marker');
+    assert.deepEqual(markers.map(row => Number(row.children[1].textContent)), [1696, 1597, 1494, 1394, 1295, 1200]);
+    for (const row of markers) {
+      assert.equal(row.children[2].textContent, words.fixedBot);
+      assert.equal(row.children[2].colSpan, 2);
+    }
+    assert.equal(rows[2].children[1].textContent, '1500 · ' + words.provisional);
+    assert.equal(p.get('no-board').hidden, true);
+  });
+
+  test(lang + ' capped bot stays playable and its status refreshes at midnight UTC', async t => {
+    const bots = BOT_ANCHORS.bots.map((_, i) => botListing(BOT_ANCHORS, i, { used: [1, 2].includes(i) ? 3 : 0 }));
+    const p = await page(t, lang, { bots, now: Date.UTC(2026, 10, 28, 23, 59, 59) });
+    const tug = () => p.get('bot-list').children[2];
+    assert.equal(tug().querySelector('small').textContent, words['bot-cap']);
+    assert.equal(p.get('bot-list').children[1].querySelector('small').textContent, words['bot-cap']);
+    assert.match(tug().querySelector('small').textContent, /00:00 UTC/);
+    assert.ok(tug().querySelector('button'));
+    const challengeBeforeReset = tug().querySelector('button').onclick;
+    p.snap.bots[1] = botListing(BOT_ANCHORS, 1);
+    p.snap.bots[2] = botListing(BOT_ANCHORS, 2);
+    await p.poll();
+    assert.equal(tug().querySelector('small').textContent, words.eligible);
+    assert.equal(p.get('bot-list').children[1].querySelector('small').textContent, words.range);
+    assert.equal(p.get('board-table').hidden, false);
+    assert.equal(p.get('no-board').textContent, words.noBoard);
+    p.network.staleChallenge = true;
+    await challengeBeforeReset();
+    assert.deepEqual(p.calls.slice(-2), [['POST', 'challenge'], ['GET', 'status']]);
+    assert.equal(p.bodies.at(-1)[1].rated, false);
+    assert.equal(p.get('feedback').textContent, words.offerChanged);
+    assert.equal(tug().querySelector('small').textContent, words.eligible);
+  });
+
+  test(lang + ' losing to a named bot shows one counter in the settled match banner', async t => {
+    const match = { kind: 'bot', botId: 'tempo', botElo: 1300, rated: false, id: crypto.randomUUID() };
+    const p = await page(t, lang, { match });
+    await p.press('resume');
+    assert.ok(p.get('match-kind').textContent.includes(words.unrated));
+    assert.equal(p.get('match-cue').hidden, true);
+    const ws = p.sockets.at(-1);
+    ws.onmessage({ data: JSON.stringify({ kind: 'welcome', seat: 0, mode: 'practice' }) });
+    ws.onmessage({ data: JSON.stringify({ kind: 'result', reason: 'horn', winner: 1 }) });
+    assert.equal(p.get('match-cue').hidden, false);
+    assert.equal(p.get('match-cue').textContent, words['cue-tempo']);
+  });
+
   test(lang + ' lobby renders idle, queue, offered, practicing, invite, and offline actions', async t => {
     const p = await page(t, lang);
     const check = (...keys) => assert.deepEqual(p.actions(), keys.map(k => words[k]).sort());

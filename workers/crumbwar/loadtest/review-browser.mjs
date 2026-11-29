@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { INPUT, SNAP } from '../public/crumbwar/shared/proto.js';
+import { tables } from '../public/haul/lobby-words.js';
 
 const require = createRequire(process.env.PLAYWRIGHT ? join(resolve(process.env.PLAYWRIGHT), 'x.js') : import.meta.url);
 const { chromium, devices } = require('playwright');
@@ -102,8 +103,39 @@ try {
       assert.match(crumbwar.headers()['x-robots-tag'] || '', /noindex/i);
       assert.equal(await a.title(), 'Haul');
       await a.locator('#ranked').waitFor();
+      await a.locator('#bot-ladder summary').click();
+      const bots = a.locator('#bot-list li');
+      assert.equal(await bots.count(), 6);
+      assert.equal(await bots.locator('button').count(), 5);
+      assert.ok((await bots.first().innerText()).includes(lang === 'en' ? 'Practice' : 'Alıştırma'));
+      assert.equal(await bots.first().locator('small').innerText(), tables[lang].practice);
+      assert.equal(await bots.nth(2).locator('small').innerText(), tables[lang].eligible);
+      for (const row of await bots.all()) {
+        assert.match(await row.innerText(), /\d+ Elo/);
+        assert.ok(await row.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      }
+      await a.locator('#bot-ladder summary').click();
       await a.locator('#ranked-details summary').click();
       assert.equal(await a.locator('#alias').inputValue(), alias, 'returning guest retains their original profile');
+      await a.locator('#public-alias').check();
+      await a.locator('#profile button').click();
+      await a.locator('#board tr:not(.bot-marker)').first().waitFor();
+      const standings = await a.locator('#board tr').evaluateAll(rows => rows.map(row => ({
+        bot: row.classList.contains('bot-marker'), label: row.cells[0].textContent,
+        elo: Number.parseInt(row.cells[1].textContent), detail: row.cells[2].textContent,
+      })));
+      assert.equal(standings.filter(row => row.bot).length, 6);
+      let place = 0;
+      for (const [index, row] of standings.entries()) {
+        if (index) assert.ok(row.elo <= standings[index - 1].elo);
+        if (row.bot) {
+          assert.equal(row.detail, tables[lang].fixedBot);
+          assert.doesNotMatch(row.label, /^#/);
+        } else assert.ok(row.label.startsWith('#' + ++place + ' '));
+      }
+      await a.locator('#public-alias').uncheck();
+      await a.locator('#profile button').click();
+      await a.locator('#board tr:not(.bot-marker)').first().waitFor({ state: 'hidden' });
       await a.locator('#ranked-details summary').click();
       for (const id of ['solo', 'casual', 'ranked', 'invite-host']) {
         const r = await a.locator('#' + id).boundingBox();
@@ -111,6 +143,13 @@ try {
           id + ' must fit on opening the 390 px lobby');
       }
       await a.locator('#ranked').click();
+      await a.locator('#fallback').waitFor({ timeout: 25_000 });
+      const offer = (await (await host.request.get(base + '/haul/api/arena/status')).json()).offer;
+      assert.ok(offer);
+      const feedback = await a.locator('#feedback').innerText();
+      assert.ok(feedback.includes(tables[lang]['name-' + offer.id]));
+      assert.ok(feedback.includes(offer.elo + ' Elo'));
+      assert.ok(feedback.includes(tables[lang][offer.reason]));
       await a.locator('#queue-practice').click();
       const practice = a.frameLocator('#queue-game iframe');
       await practice.locator('#end').waitFor({ timeout: 65_000 });
@@ -132,7 +171,16 @@ try {
         await p.locator('.duel-game[data-terminal]').waitFor({ timeout: 65_000 });
         assert.equal(await back.count(), 1);
       }));
-      console.log('PASS 390 px ' + lang + ' lobby, archived URL, queue practice end, replay and automatic ranked handoff');
+      await a.locator('.duel-game #back').click();
+      await a.locator('#bot-ladder summary').click();
+      await a.locator('#bot-list li').first().locator('button').click();
+      await a.locator('.duel-game[data-terminal]').waitFor({ timeout: 65_000 });
+      assert.ok((await a.locator('#match-kind').innerText()).includes(tables[lang].unrated));
+      assert.equal(await a.locator('#match-cue:visible').innerText(), tables[lang]['cue-practice']);
+      await a.locator('.duel-game #back').click();
+      await a.locator('#ranked-details summary').click();
+      assert.ok((await a.locator('#results li').first().innerText()).includes(tables[lang]['cue-practice']));
+      console.log('PASS 390 px ' + lang + ' lobby, named offer, queued Practice, ranked handoff and direct bot loss cue');
     } finally {
       await host.close();
       await rival.close();

@@ -3,17 +3,19 @@ import { HAUL_VERSION, unpackFrame } from './play/wire.js';
 
 export const apiBase = '/haul/api/arena/';
 
-export function recordingFields(kind) {
+export function recordingFields(kind, match) {
   switch (kind) {
     case 'ranked': return { mode: 'haul-ranked', rivalMode: 'rival', ratingEligible: true };
     case 'invite': return { mode: 'haul-invite', rivalMode: 'rival', ratingEligible: false };
     case 'practice': return { mode: 'haul-practice', rivalMode: 'practice', ratingEligible: false };
+    case 'bot': return { mode: 'haul-bot', rivalMode: match.botId, ratingEligible: match.rated === true };
     default: throw new Error('Unknown duel mode');
   }
 }
 
 export function connectDuel(match, { onState, onEvent, onStatus }, { phase, result, lost }) {
-  const recordingMode = recordingFields(match.kind);
+  const recordingMode = recordingFields(match.kind, match);
+  const wireMode = match.kind === 'bot' ? 'practice' : match.kind;
   let socket, seat, retryTimer, heartbeat, deadline, round, closed = false;
   const send = data => {
     if (socket?.readyState !== WebSocket.OPEN) return false;
@@ -61,7 +63,7 @@ export function connectDuel(match, { onState, onEvent, onStatus }, { phase, resu
       received = Date.now();
       const data = JSON.parse(e.data);
       if (data.kind === 'welcome') {
-        if (![0, 1].includes(data.seat) || data.mode !== match.kind) {
+        if (![0, 1].includes(data.seat) || data.mode !== wireMode) {
           disconnected(1008);
           return;
         }

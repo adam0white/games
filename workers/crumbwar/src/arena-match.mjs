@@ -72,7 +72,7 @@ export class ArenaMatch extends DurableObject {
       this.remaining[seat] -= now - this.missingSince[seat];
       this.missingSince[seat] = null;
     }
-    this.send(seat, JSON.stringify({ kind: 'welcome', seat, mode: this.saved.claim.kind }));
+    this.send(seat, JSON.stringify({ kind: 'welcome', seat, mode: this.saved.claim.kind === 'bot' ? 'practice' : this.saved.claim.kind }));
     switch (this.saved.phase) {
       case 'waiting':
         this.send(seat, '{"kind":"waiting"}');
@@ -106,7 +106,7 @@ export class ArenaMatch extends DurableObject {
       if (this.saved.phase !== 'starting') return;
       this.checkHeartbeats(Date.now());
       if (!allowed || !this.ready()) return this.finish(VOID);
-      this.state = game.create(1, this.saved.claim);
+      this.state = game.create(this.saved.claim.seed ?? 1, this.saved.claim);
       this.write({ phase: 'running' });
       this.lastWake = Date.now();
       this.broadcast(); // Both players see the fixed opening before the first tick.
@@ -160,7 +160,8 @@ export class ArenaMatch extends DurableObject {
     const expired = [0, 1].filter(seat => this.expired(seat, now));
     if (!expired.length) return;
     const winner = this.peers.findIndex(Boolean);
-    if (winner >= 0) this.finish({ reason: 'forfeit', winner });
+    if (expired.includes(0) && this.saved.claim.bot?.k > 0) this.finish({ reason: 'forfeit', winner: 1 });
+    else if (winner >= 0) this.finish({ reason: 'forfeit', winner });
     // When both dropped, each gets their own remaining grace, including the later leaver.
     else if (this.saved.claim.players.every((p, seat) => !p || expired.includes(seat))) this.finish(VOID);
   }
@@ -191,10 +192,6 @@ export class ArenaMatch extends DurableObject {
       if (result) this.finish(result); // persist the horn before publishing it
       if (frame) this.broadcast();
       if (result) break;
-      if (frame && this.saved.claim.kind === 'practice') {
-        const move = game.botInput(game.view(this.state, 1), 'novice');
-        if (move) game.applyInput(this.state, 1, move);
-      }
     }
   }
 

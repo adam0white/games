@@ -16,7 +16,7 @@ const { ArenaMatch } = await import('../src/arena-match.mjs');
 hook.deregister();
 
 // Drive Worker upgrades, events and timers in-process. The simulation and wire codec are real.
-function arena(t, kind = 'ranked') {
+function arena(t, kind = 'ranked', settings = {}) {
   t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 100_000 });
   class Socket extends EventTarget {
     sent = [];
@@ -38,8 +38,8 @@ function arena(t, kind = 'ranked') {
     if (originalPair) globalThis.WebSocketPair = originalPair;
     else delete globalThis.WebSocketPair;
   });
-  const players = [crypto.randomUUID(), kind === 'practice' ? null : crypto.randomUUID()];
-  const claim = { id: crypto.randomUUID(), pool: POOL, season: 'opening', players, kind, expiresAt: Date.now() + 45_000 };
+  const players = [crypto.randomUUID(), ['practice', 'bot'].includes(kind) ? null : crypto.randomUUID()];
+  const claim = { id: crypto.randomUUID(), pool: POOL, season: 'opening', players, kind, expiresAt: Date.now() + 45_000, ...settings };
   let saved, alarmAt;
   const tasks = [];
   const ctx = { id: { name: claim.id }, waitUntil(promise) { tasks.push(promise); }, storage: {
@@ -281,4 +281,31 @@ test('Practice keeps its novice seat, follows the casual preset and reports the 
   assert.equal(left.result().testRetryApplied, false);
   assert.equal(a.ladder.calls.length, 2);
   assert.equal(a.ladder.receipts.size, 1);
+});
+
+test('a queue bot uses its pinned layout, permits reconnect and wins after rated abandonment', async t => {
+  const a = arena(t, 'bot', { bot: { id: 'tug', k: 16 }, layout: 'short-sugar', seed: 499 });
+  const left = await a.enter(0);
+  assert.equal(left.sent[0].mode, 'practice');
+  assert.deepEqual(left.frames()[0].humans, [true, false]);
+  assert.equal(left.frames()[0].state.layout, 'short-sugar');
+  a.advance(2000, [left]);
+  left.close(1000);
+  a.advance(2500);
+  const back = await a.enter(0);
+  assert.equal(back.frames()[0].state.tick, left.frames().at(-1).state.tick);
+  back.close(1000);
+  a.advance(16_000);
+  await a.flush();
+  assert.deepEqual(a.ladder.calls, [{ reason: 'forfeit', winner: 1 }]);
+  assert.equal((await a.enter(0)).result().reason, 'forfeit');
+});
+
+test('an abandoned unrated challenge voids after reconnect grace', async t => {
+  const a = arena(t, 'bot', { bot: { id: 'tug', k: 0 } });
+  const left = await a.enter(0);
+  left.close(1000);
+  a.advance(16_000);
+  await a.flush();
+  assert.deepEqual(a.ladder.calls, [{ reason: 'void', winner: null }]);
 });

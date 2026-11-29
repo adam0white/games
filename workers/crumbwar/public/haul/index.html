@@ -45,6 +45,11 @@
         <button id="reload" hidden data-i18n="retry">Retry</button>
       </section>
       <div id="duel-notice"></div>
+      <details id="bot-ladder" hidden>
+        <summary data-i18n="bots">Bots</summary>
+        <p data-i18n="challengeRules">Challenge a bot directly or accept one from the queue. Your first three games within 200 Elo of that bot each UTC day are rated. Games outside that range leave your allowance intact. Practice is always unrated.</p>
+        <ul id="bot-list"></ul>
+      </details>
       <details id="options">
         <summary data-i18n="settings">Settings and recording</summary>
         <div id="lobby-settings"></div><div id="duel-record"></div>
@@ -58,7 +63,7 @@
           <section aria-labelledby="board-title">
             <h2 id="board-title" data-i18n="board">Leaderboard</h2>
             <table id="board-table" hidden>
-              <thead><tr><th scope="col" data-i18n="alias">Alias</th><th scope="col">Elo</th><th scope="col" data-i18n="games">Games</th></tr></thead>
+              <thead><tr><th scope="col" data-i18n="playerOrBot">Player / bot</th><th scope="col">Elo</th><th scope="col" data-i18n="humans">Rated vs people</th><th scope="col" data-i18n="botGames">Rated vs bots</th></tr></thead>
               <tbody id="board"></tbody>
             </table>
             <p id="no-board"></p>
@@ -85,6 +90,7 @@
     <template id="match-banner">
       <aside class="duel-banner">
         <strong id="match-kind"></strong><span id="match-state" role="status" aria-live="polite"></span>
+        <span id="match-cue" hidden></span>
       </aside>
     </template>
     <script type="module" src="./lobby.js"></script>

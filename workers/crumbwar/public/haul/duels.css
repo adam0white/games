@@ -31,8 +31,20 @@
 .standings table { border-collapse: collapse; width: 100%; margin-top: 8px; font-variant-numeric: tabular-nums; }
 .standings td, .standings th { padding: 7px 4px; border-bottom: 1px solid var(--line); text-align: end; }
 .standings tr > :first-child { text-align: start; overflow-wrap: anywhere; }
+.standings .bot-marker { color: var(--muted); }
+.bot-marker th { font-weight: normal; }
 #results { padding: 0; list-style: none; }
 #results li { padding: 7px 0; border-bottom: 1px solid var(--line); }
+#bot-list { padding: 0; margin: 0; list-style: none; }
+#bot-list li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
+#bot-list li > :not(button) { grid-column: 1; }
+#bot-list p { margin: 0; }
+#bot-list small { color: var(--muted); }
+#bot-list button { grid-column: 2; grid-row: 1 / 4; align-self: center; }
+@media (max-width: 420px) {
+  #bot-list button { grid-column: 1 / -1; grid-row: auto; justify-self: start; }
+}
+#match-cue { flex-basis: 100%; }
 .duel-banner { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 5px 0; font-size: 13px; }
 .duel-banner strong { color: var(--green); }
 .duel-game #welcome, .duel-game .end-actions, .duel-game #rematch, .duel-game #status { display: none !important; }

@@ -1,4 +1,5 @@
 import { HAUL_VERSION } from "./wire.js";
+import { tables as lobbyWords } from "../lobby-words.js";
 import { connectHaul } from "./transport.js";
 import { pullForce } from "./decision.js";
 import { ANTS, SPENDS, HZ, CRACKER_VALUE, sugarValue, canSpend } from "./rules.js";
@@ -787,6 +788,10 @@ function update() {
     $("end-detail").textContent = owner === null ? w.unbanked :
       lang === "tr" ? `${w.banked[Number(owner !== seat)]}, ${CRACKER_VALUE} puan.` :
         `${w.banked[Number(owner !== seat)]} ${CRACKER_VALUE}.`;
+    if (state.result.winner === 1 - seat && !humans[1 - seat] && !connection?.recordingMode) {
+      const id = state.mode === "practice" ? "practice" : "rival";
+      $("end-detail").textContent += " " + lobbyWords[lang]["cue-" + id];
+    }
   }
 }
 translate();
