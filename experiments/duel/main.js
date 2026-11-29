@@ -164,7 +164,7 @@ cv.addEventListener('pointerdown', e => {
   if (screen !== 'play' || paused) return;
   if (!local(side)) return; // the bot or the friend plays the top half
   if (hintFor(side)) for (const copy of help) copy.done();
-  pending[side].push({ x, y });
+  pending[side].push({ x, y, id: e.pointerId });
   ring(vx, vy, side);
   voice.tap(side);
 });
@@ -178,7 +178,8 @@ cv.addEventListener('pointerup', e => {
   releases[p.side].push({ x0: p.x0, y0: p.y0, x, y, seconds: (performance.now() - p.at) / 1000 });
 });
 const forgetPointer = e => { pointers.delete(e.pointerId); };
-cv.addEventListener('pointercancel', forgetPointer);
+// A contact the system cancels (a palm, an edge swipe) takes back its tap if no tick has used it yet (2026-11-29).
+cv.addEventListener('pointercancel', e => { forgetPointer(e); for (const q of pending) { const n = q.findIndex(t => t.id === e.pointerId); if (n >= 0) q.splice(n, 1); } });
 cv.addEventListener('lostpointercapture', forgetPointer);
 cv.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -260,13 +261,13 @@ function start(mode) {
   const seedValue = query.has('seed') ? (Number(query.get('seed')) >>> 0) + seedNo++ : (crypto.getRandomValues(new Uint32Array(1))[0] || 1);
   const deck = deckFor(set.get('rotation'), rank, save.ladder.top), win = ONLY ? WIN : winFor(rank, set.get('series'));
   match = { rank, win, deck };
-  s = createMatch({ seed: seedValue, only: ONLY, first: save.matches === 0 && deck.includes('tug') ? 'tug' : null, intro: FAST ? 1 : undefined, kinds: deck, win });
+  s = createMatch({ seed: seedValue, only: ONLY, first: save.matches === 0 && deck.includes('tug') ? 'tug' : null, second: rank === 0 || save.matches === 0 ? 'pump' : null, intro: FAST ? 1 : undefined, kinds: deck, win });
   bot = solo ? makeBot(rankSkill(rank, set.get('bot')), seedValue ^ 0x5bd1e995) : null;
   clearInput();
   ready = [false, false]; fx = []; texts = []; confetti = 0; acc = 0; paused = false; lastBeep = -1; banner = null;
   screen = 'play'; show('play');
   snd.unlock(); snd.release();
-  rec.start({ ...set.snapshot(), solo: !!solo, strength: solo, rank, win, deck: deck.length, only: ONLY, first: s.first });
+  rec.start({ ...set.snapshot(), solo: !!solo, strength: solo, rank, win, deck: deck.length, only: ONLY, first: s.first, second: s.second });
 }
 function endMatch() {
   const w = s.winner;
@@ -526,7 +527,7 @@ function handle(e) {
   const F = (sound, motion) => feel(e.e, sound, motion);
   switch (e.e) {
     case 'go': F(() => voice.beep(0), () => { flash = [0.5, 0.5]; }); break;
-    case 'decider': F(() => voice.decider(), () => { banner = { text: solo && match.rank === FINAL ? tr('finalDuel') : tr('decider'), life: 2.4, max: 2.4 }; hitShake(4); }); break;
+    case 'decider': F(() => voice.decider(), () => { banner = { text: solo && match.rank === FINAL ? tr('finalDuel') : tr('decider'), life: 1.8, max: 1.8 }; hitShake(4); }); break;
     case 'pull': F(() => voice.pull(e.side), () => { const [x, y] = P(0.5, (e.side === 0 ? 1 : -1) * 0.82 + d.p * 0.6); sparks(x, y, C.rope, 4, 120); }); break;
     case 'lit': F(() => voice.lit(), () => { flash = [0.8, 0.8]; }); break;
     case 'shot': F(() => voice.shot(), () => { const [x, y] = P(0.5, e.side === 0 ? 0.55 : -0.55); sparks(x, y, C.gold, 22, 380); say(e.side, `${e.ms} ms`, C.gold, 0.76, 22); hitShake(5); }); break;
@@ -545,7 +546,7 @@ function handle(e) {
     case 'pad': F(() => voice.pad(e.pad, e.ok), () => { const [x, y] = seat(e.side, PADS[e.pad].x, PADS[e.pad].y); if (e.ok) sparks(x, y, C.pads[e.pad], 8, 200); else hitShake(3); }); break;
     case 'round':
       if (s.kind === 'memory') F(() => voice.round(), () => { if (e.side >= 0) { say(e.side, tr('gotIt'), C.gold, 0.2, 28); flash[e.side] = 0.5; } else for (const i of [0, 1]) say(i, tr('again'), C.cream, 0.2, 26); });
-      else F(() => voice.round(), () => { if (e.side >= 0) { say(e.side, tr(s.kind === 'pump' && !d.popped?.[1 - e.side] ? 'bigger' : 'gotIt'), C.gold, 0.2, 28); flash[e.side] = 0.5; } else for (const i of [0, 1]) say(i, tr('again'), C.cream, 0.2, 26); });
+      else F(() => voice.round(), () => { if (e.side >= 0) { say(e.side, tr(s.kind === 'pump' && !d.popped?.[1 - e.side] ? (d.size?.[0] === d.size?.[1] ? 'sooner' : 'bigger') : 'gotIt'), C.gold, 0.2, 28); flash[e.side] = 0.5; } else for (const i of [0, 1]) say(i, tr('again'), C.cream, 0.2, 26); });
       break;
     case 'fall': F(() => voice.fall(), () => { const [x, y] = e.side === 0 ? P(0.5 + e.dir * 0.42, 0.6) : P(0.5 - e.dir * 0.42, -0.6); sparks(x, y, '#bfefff', 14, 240); }); break;
     case 'back': F(() => voice.back(), null); break;
@@ -557,8 +558,8 @@ function handle(e) {
     case 'snap':
       F(() => e.why === 'snap' ? voice.shot() : e.why === 'wrong' ? voice.early() : voice.soft(), () => {
         if (e.why === 'snap') { const [x, y] = P(0.5, 0); sparks(x, y, C.gold, 24, 380); say(e.side, tr('snapYes'), C.gold, 0.3, 34); hitShake(5); }
-        else if (e.why === 'wrong') { say(1 - e.side, tr('snapWrong'), '#ff6b6b', 0.3, 28); hitShake(3); }
-        else for (const i of [0, 1]) say(i, e.why === 'void' ? tr('tooSlow') : tr('tie'), C.cream, 0.3, 28);
+        else if (e.why === 'wrong') { say(1 - e.side, tr('snapWrong'), '#ff6b6b', 0.3, 28); say(e.side, tr('snapGift'), C.gold, 0.3, 26); hitShake(3); }
+        else for (const i of [0, 1]) say(i, e.why === 'void' ? tr('tooSlow') : e.why === 'early-both' ? tr('snapWrong') : tr('tie'), C.cream, 0.3, 28);
       });
       break;
     case 'throw': F(() => voice.toss(), () => { const [x, y] = seat(e.side, 0.5, 0.45); sparks(x, y, '#ffb36b', 8, 220); }); break;
@@ -640,10 +641,10 @@ function draw(t) {
   });
   if (banner && s) for (const i of [0, 1]) withSide(i, () => {
     if (!local(i)) return;
-    const age = banner.max - banner.life, pop = Math.min(1, age * 6), a = Math.min(1, banner.life / 0.4), [x, y] = P(0.5, 0.36);
+    const age = banner.max - banner.life, pop = Math.min(1, age * 6), a = Math.min(1, banner.life / 0.4), [x, y] = P(0.5, 0.15); // in the count's place, clear of the duel's name and picture
     g.globalAlpha = a; g.save(); g.translate(x, y); g.scale(0.7 + 0.3 * pop, 0.7 + 0.3 * pop);
-    shadow(g, 12, 4); rrect(g, -k * 0.42, -30, k * 0.84, 60, 30); g.fillStyle = C.gold; g.fill(); noShadow(g); g.lineWidth = 3; g.strokeStyle = C.ink; g.stroke();
-    text(banner.text, 0, 0, Math.min(32, k * 0.085), C.ink, C.cream); g.restore(); g.globalAlpha = 1;
+    shadow(g, 12, 4); rrect(g, -k * 0.42, -24, k * 0.84, 48, 24); g.fillStyle = C.gold; g.fill(); noShadow(g); g.lineWidth = 3; g.strokeStyle = C.ink; g.stroke();
+    text(banner.text, 0, 0, fit(banner.text, Math.min(28, k * 0.075), k * 0.78), C.ink, C.cream); g.restore(); g.globalAlpha = 1;
   });
   g.restore();
   for (const p of fx) {
@@ -737,7 +738,7 @@ function intro(t) {
     if (!local(i)) return;
     const [x, y] = P(0.5, 0.15);
     const sc = 1 + 0.5 * Math.max(0, frac - 0.75) / 0.25;
-    if (n >= 1 && n <= 3) text(String(n), x, y, Math.min(52, k * 0.15) * sc, cols(i)[0]);
+    if (n >= 1 && n <= 3 && !banner) text(String(n), x, y, Math.min(52, k * 0.15) * sc, cols(i)[0]);
     text(tr(`n-${s.kind}`), ...P(0.5, 0.3), Math.min(30, k * 0.085), C.cream);
     pictogram(s.kind, (s.intro - left), i);
     text(tr(`g-${s.kind}`), ...P(0.5, 0.9), fit(tr(`g-${s.kind}`), Math.min(19, k * 0.052), k * 0.9), C.gold);
@@ -764,6 +765,7 @@ function pictogram(kind, t, i) {
   const ix = cx - w * 0.22, fx2 = cx + w * 0.22, r = h * 0.28;
   const ctl = CONTROL[kind], beat = (t * 2.2) % 1;
   const drawLit = beat >= 0.6;
+  const snapLoop = calm ? 0.6 : (t / 1.6) % 1; // Snap's picture: two different cards, then a match, and the tap only on the match
   // the duel
   if (kind === 'tug') { g.lineWidth = 9; g.strokeStyle = C.rope; g.beginPath(); g.moveTo(ix, cyy - r * 1.3); g.lineTo(ix, cyy + r * 1.3); g.stroke(); g.lineWidth = 2; g.strokeStyle = C.ropeDark; g.stroke(); const ry = cyy + Math.sin(t * 6) * r * 0.4; star(g, ix, ry, r * 0.35, '#ff6b6b'); }
   if (kind === 'draw') lantern(g, ix, cyy, r * 0.75, drawLit ? 1 : 0, t);
@@ -775,11 +777,11 @@ function pictogram(kind, t, i) {
   if (kind === 'swipe') beetle(g, ix, cyy + r * (0.55 - (calm ? 0.5 : beat)), r * 0.53, c, { t: 0 });
   if (kind === 'launch') seed(g, ix, cyy + r * (0.55 - (calm ? 0.5 : beat)), r * 0.5, -Math.PI / 2);
   if (kind === 'pump') { const grow = calm ? 0.6 : (t * 0.9) % 1.3; if (grow < 1) balloon(ix, cyy - r * 0.1, r * (0.35 + 0.6 * grow), grow > 0.7 ? '#ff6b6b' : c[0]); else for (let n = 0; n < 6; n++) { const a = n / 6 * TAU; g.strokeStyle = c[0]; g.lineWidth = 4; g.beginPath(); g.moveTo(ix + Math.cos(a) * r * 0.3, cyy + Math.sin(a) * r * 0.3); g.lineTo(ix + Math.cos(a) * r * 0.7, cyy + Math.sin(a) * r * 0.7); g.stroke(); } }
-  if (kind === 'snap') { const same = Math.floor(t * 1.2) % 2 === 1; for (const [n, dx] of [[0, -0.42], [1, 0.42]]) { const x = ix + dx * r * 1.3; rrect(g, x - r * 0.4, cyy - r * 0.55, r * 0.8, r * 1.1, 8); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = C.ink; g.stroke(); cardFace(n === 1 && !same ? 3 : 0, x, cyy, r * 0.28, t); } }
+  if (kind === 'snap') { const same = snapLoop >= 0.5; for (const [n, dx] of [[0, -0.42], [1, 0.42]]) { const x = ix + dx * r * 1.3; rrect(g, x - r * 0.4, cyy - r * 0.55, r * 0.8, r * 1.1, 8); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = C.ink; g.stroke(); cardFace(n === 1 && !same ? 3 : 0, x, cyy, r * 0.28, t); } }
   if (kind === 'potato') { const u = calm ? 0.5 : (t * 1.1) % 1, yy = cyy + r * 1.1 * Math.cos(u * TAU); seed(g, ix, yy, r * 0.35, t * 8); }
   // the thumb
   if (ctl === 'tap') {
-    const tapBeat = kind === 'draw' ? (drawLit ? (beat - 0.6) / 0.4 : 1) : beat;
+    const tapBeat = kind === 'draw' ? (drawLit ? (beat - 0.6) / 0.4 : 1) : kind === 'snap' ? (snapLoop >= 0.5 ? (snapLoop - 0.5) / 0.5 * 0.8 : 1) : beat;
     const press = tapBeat < 0.2 ? Math.sin(tapBeat / 0.2 * Math.PI) : 0;
     if (tapBeat < 0.55) { g.strokeStyle = c[2]; g.lineWidth = 3; g.globalAlpha = 1 - tapBeat / 0.55; circle(g, fx2, cyy + r * 0.2, 10 + tapBeat * 70); g.stroke(); g.globalAlpha = 1; }
     finger(g, fx2, cyy + r * 0.2 - (1 - press) * 14, r * 1.3, press);
@@ -1032,13 +1034,15 @@ const DRAW_KIND = {
         const [x, y] = P(cx2, 0.42), face = d.cards[n];
         g.save(); g.translate(x, y); g.scale(flipX, 1);
         shadow(g, 10, 4); rrect(g, -w / 2, -h / 2, w, h, 14); g.fillStyle = C.cream; g.fill(); noShadow(g); g.lineWidth = 3; g.strokeStyle = C.ink; g.stroke();
+        if (d.st === 'gap') g.globalAlpha = 0.45; // between turns the cards rest: a tap now does nothing
         if (d.st !== 'gap' || d.last) cardFace(face, 0, 0, w * 0.32, t);
+        g.globalAlpha = 1;
         g.restore();
       }
       const lastMine = d.st === 'gap' && d.last?.winner === i;
       if (lastMine) { const [x, y] = P(0.5, 0.42); g.strokeStyle = C.gold; g.lineWidth = 4; rrect(g, x - k * 0.36, y - h * 0.62, k * 0.72, h * 1.24, 18); g.stroke(); }
       for (let n = 0; n < SNAP.need; n++) { const [sx2, sy2] = P(0.38 + n * 0.12, 0.9); if (n < d.wins[i]) star(g, sx2, sy2, 12, C.gold); else { circle(g, sx2, sy2, 6); g.fillStyle = '#ffffff22'; g.fill(); } }
-      if (s.phase === 'play') cue(i, tr('snapCue'), C.cream, 0.74);
+      if (s.phase === 'play' && d.st !== 'gap') cue(i, tr('snapCue'), C.cream, 0.74);
     });
   },
   potato(d, t) {
@@ -1055,8 +1059,10 @@ const DRAW_KIND = {
       if (s.phase === 'play' && d.st !== 'gap') cue(i, fumbling ? tr('fumble') : mine ? tr('potatoMine') : tr('potatoWait'), mine ? C.gold : '#cfd8ff', 0.2);
     });
     if (d.st !== 'gap') {
-      const [x, y] = P(0.5, sy), heat = Math.min(1, d.lit / POTATO.fuse[1]), jig = calm ? 0 : Math.sin(t * (20 + heat * 30)) * heat * 4;
-      seed(g, x + jig, y - (d.st === 'fly' ? Math.sin(Math.PI * d.fly) * k * 0.08 : 0), k * 0.075, t * (d.st === 'fly' ? 12 : 0.6));
+      // The throw bends sideways, never up or down, so the seed crosses the middle line exactly when the rules say it
+      // does (past half way the far side owns it).
+      const [x0, y] = P(0.5, sy), x = x0 + (d.st === 'fly' ? Math.sin(Math.PI * d.fly) * k * 0.12 : 0), heat = Math.min(1, d.lit / POTATO.fuse[1]), jig = calm ? 0 : Math.sin(t * (20 + heat * 30)) * heat * 4;
+      seed(g, x + jig, y, k * 0.075, t * (d.st === 'fly' ? 12 : 0.6));
       g.globalAlpha = 0.35 + 0.5 * heat; g.fillStyle = '#ff8a3c'; circle(g, x + jig + k * 0.05, y - k * 0.06, 4 + 5 * heat * (0.6 + 0.4 * Math.sin(t * 30))); g.fill(); g.globalAlpha = 1;
     }
   },

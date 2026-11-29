@@ -41,11 +41,13 @@ const sideOfY = y => y > 0.04 ? 0 : y < -0.04 ? 1 : -1;
 // options: seed; only (every duel is that kind); first (the first duel's kind; the page uses 'tug' for a first-ever match,
 // so the tap hint never meets quick draw, where an early tap loses); intro and result (seconds, shortened only by tests).
 // kinds: the deck to deal from (by default every kind; a match by link leaves out the duels a network delay spoils).
-// win: duels to win the match (2, 3 or 4: best of 3, 5 or 7).
-export function createMatch({ seed = 1, only = null, first = null, intro = INTRO, result = RESULT, kinds = null, win = WIN } = {}) {
+// win: duels to win the match (2, 3 or 4: best of 3, 5 or 7). second: the second duel's kind (the page deals Balloon,
+// the duel with the clearest stop-or-risk choice, second to a new player, so that choice comes inside the first minute).
+export function createMatch({ seed = 1, only = null, first = null, second = null, intro = INTRO, result = RESULT, kinds = null, win = WIN } = {}) {
   const deck = Array.isArray(kinds) && kinds.some(k => KINDS.includes(k)) ? KINDS.filter(k => kinds.includes(k)) : null;
   const s = { seed, box: { r: (seed >>> 0) || 1 }, score: [0, 0], duels: [], pool: [], kind: null, d: null, phase: 'intro', timer: intro,
-    t: 0, over: false, winner: -1, events: [], intro, result, win: [2, 3, 4].includes(win) ? win : WIN, decider: false, only: KINDS.includes(only) ? only : null, first: KINDS.includes(first) && (!deck || deck.includes(first)) ? first : null, kinds: deck };
+    t: 0, over: false, winner: -1, events: [], intro, result, win: [2, 3, 4].includes(win) ? win : WIN, decider: false, only: KINDS.includes(only) ? only : null, first: KINDS.includes(first) && (!deck || deck.includes(first)) ? first : null,
+    second: KINDS.includes(second) && second !== first && (!deck || deck.includes(second)) ? second : null, kinds: deck };
   nextKind(s);
   return s;
 }
@@ -55,6 +57,7 @@ function nextKind(s) {
     if (!s.pool.length) {
       const p = shuffle((s.kinds ?? KINDS).slice(), s.box);
       if (!s.duels.length && s.first) { p.splice(p.indexOf(s.first), 1); p.unshift(s.first); }
+      if (!s.duels.length && s.second && p.indexOf(s.second) > 0) { p.splice(p.indexOf(s.second), 1); p.splice(1, 0, s.second); }
       if (p[0] === s.kind) p.push(p.shift()); // a fresh deck never repeats the duel just played
       s.pool = p;
     }
@@ -287,15 +290,19 @@ const hockey = {
       if (Math.abs(pk.y) > 1 - H.puck && !inMouth) { pk.y = Math.sign(pk.y) * (1 - H.puck); pk.vy = -pk.vy * H.e; ev.push({ e: 'wall' }); }
       if (pk.y < -1 - H.puck) { d.goals[0]++; ev.push({ e: 'goal', side: 0 }); resetPuck(d, 1); break; }
       if (pk.y > 1 + H.puck) { d.goals[1]++; ev.push({ e: 'goal', side: 1 }); resetPuck(d, 0); break; }
+      // Both paddles meet the same puck: each contact is measured on the puck as it was before either, and the two
+      // pushes are added, so neither side resolves first (2026-11-29: bottom-first handed the top a pinned puck).
+      const at = { x: pk.x, y: pk.y, vx: pk.vx, vy: pk.vy }, push = [0, 0, 0, 0];
       for (const i of [0, 1]) {
-        const p = d.pads[i], dx = pk.x - p.x, dy = pk.y - p.y, dist = M.hypot(dx, dy), min = H.pad + H.puck;
+        const p = d.pads[i], dx = at.x - p.x, dy = at.y - p.y, dist = M.hypot(dx, dy), min = H.pad + H.puck;
         if (dist < min && dist > 1e-6) {
           const nx = dx / dist, ny = dy / dist;
-          pk.x = p.x + nx * min; pk.y = p.y + ny * min;
-          const rv = (pk.vx - p.vx) * nx + (pk.vy - p.vy) * ny;
-          if (rv < 0) { pk.vx -= (1 + H.e) * rv * nx; pk.vy -= (1 + H.e) * rv * ny; d.hits[i]++; ev.push({ e: 'hit', side: i, power: Math.min(1, -rv / 3) }); }
+          push[0] += nx * (min - dist); push[1] += ny * (min - dist);
+          const rv = (at.vx - p.vx) * nx + (at.vy - p.vy) * ny;
+          if (rv < 0) { push[2] -= (1 + H.e) * rv * nx; push[3] -= (1 + H.e) * rv * ny; d.hits[i]++; ev.push({ e: 'hit', side: i, power: Math.min(1, -rv / 3) }); }
         }
       }
+      pk.x += push[0]; pk.y += push[1]; pk.vx += push[2]; pk.vy += push[3];
       const sp = M.hypot(pk.vx, pk.vy);
       if (sp > H.max) { pk.vx *= H.max / sp; pk.vy *= H.max / sp; }
     }
@@ -460,7 +467,8 @@ const pump = {
       return null;
     }
     d.timer -= DT;
-    for (const i of [0, 1]) for (let n = 0; n < inp[i].taps.length; n++) {
+    // One pump per side per tick: a second finger landing on the same tick adds nothing (2026-11-29).
+    for (const i of [0, 1]) for (let n = 0; n < Math.min(1, inp[i].taps.length); n++) {
       if (d.popped[i]) break;
       d.size[i] = Math.round((d.size[i] + PUMP.add) * 1000) / 1000; d.taps[i]++; d.at[i] = d.t;
       ev.push({ e: 'pump', side: i, size: d.size[i] });

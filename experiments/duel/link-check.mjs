@@ -126,6 +126,9 @@ async function run(hostEngine, guestEngine) {
     await A.page.goto(`${base}/duel/?fast=1&seed=${hostEngine === 'webkit' ? 11 : 12}&lang=en`);
     await until(A.page, () => window.duelState?.().screen === 'menu', 'host menu');
     await B.page.addInitScript(() => localStorage.setItem('duel-save', JSON.stringify({ v: 1, sound: true, matches: 4, friend: { side: 1, run: 2, best: 3 }, solo: { easy: { won: 2, run: 1, best: 2 }, medium: { won: 0, run: 0, best: 0 }, hard: { won: 0, run: 0, best: 0 } } })));
+    // The friend's own options differ from the host's (best of 7, calm duels, ink): a match by link must ignore them,
+    // or the two phones would deal and end differently. The equal hashes and scores below prove it.
+    await B.page.addInitScript(() => { localStorage.setItem('duel:set:series', '7'); localStorage.setItem('duel:set:rotation', 'calm'); localStorage.setItem('duel:set:look', 'ink'); });
     assert.equal(await A.page.locator('#toFriend').textContent(), 'Play a friend');
     await A.page.click('#toFriend');
     await until(A.page, () => window.duelState().link?.state === 'alone', 'host room open, nobody there yet');
@@ -172,8 +175,10 @@ async function run(hostEngine, guestEngine) {
     assert.deepEqual(summary(b1), summary(a1), 'both phones end the match identically');
     assert.equal(a1.link.mismatch, null); assert.equal(b1.link.mismatch, null);
     assert.ok(a1.winner === 0 || a1.winner === 1 || a1.winner === -1);
+    // The host plays in English, the guest in Turkish (the end card is translated since 2026-11-29).
     const word = (p, w) => w < 0 ? 'Draw!' : w === p ? 'You win!' : 'So close!';
-    assert.equal(await A.page.locator('#endT0').textContent(), word(0, a1.winner)); assert.equal(await B.page.locator('#endT0').textContent(), word(1, a1.winner));
+    const kelime = (p, w) => w < 0 ? 'Berabere!' : w === p ? 'Kazandın!' : 'Az kalsın!';
+    assert.equal(await A.page.locator('#endT0').textContent(), word(0, a1.winner)); assert.equal(await B.page.locator('#endT0').textContent(), kelime(1, a1.winner));
     const kinds = new Set(a1.duels.map(d => d.kind));
     console.log(`     ${tag}: match 1 ${a1.score.join('-')} after ${a1.link.tick} ticks, identical on both; duels ${a1.duels.map(d => d.kind).join(', ')}; stalls host ${a1.link.stalls}, guest ${b1.link.stalls}; delay now ${a1.link.delayNow}/${b1.link.delayNow}`);
     await shot(B.page, `${tag}-guest-end`);
@@ -209,8 +214,9 @@ async function run(hostEngine, guestEngine) {
     const b2 = await state(B.page);
     assert.equal(b2.flip, false); assert.equal(b2.link, null);
     assert.deepEqual(b2.save.solo.easy, { won: 2, run: 1, best: 2 });
-    await B.page.click('[data-level="easy"]');
-    await until(B.page, () => window.duelState().screen === 'play' && window.duelState().solo === 'easy', 'a bot match starts');
+    assert.equal(b2.top, 1, 'a first-version save that beat the easy bot opens rank 1 of the ladder');
+    await B.page.click('[data-rank="0"]');
+    await until(B.page, () => window.duelState().screen === 'play' && window.duelState().solo === 'r0', 'a bot match starts');
     await stopThumb(A.page); await stopThumb(B.page);
 
     // A phone that vanishes (closed, no goodbye): the other one waits, then offers the bot.

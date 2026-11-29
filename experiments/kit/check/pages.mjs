@@ -248,11 +248,12 @@ export const pages = {
     hint: { key: 'sling:hint', delay: 3000, moved: () => document.querySelector('#footer').textContent === 'Release to sling', legacy: { 'sling-save': '{"v":1,"runs":4}' } },
   },
   duel: {
-    seeds: saved('duel-save', { v: 1, sound: true, matches: 4, friend: { side: 1, run: 2, best: 3 }, solo: { easy: { won: 2, run: 1, best: 2 }, medium: { won: 1, run: 0, best: 1 }, hard: { won: 0, run: 0, best: 0 } } }, 'duel:hint'),
+    seeds: saved('duel-save', { v: 1, sound: true, matches: 4, friend: { side: 1, run: 2, best: 3 }, solo: { easy: { won: 2, run: 1, best: 2 }, medium: { won: 1, run: 0, best: 1 }, hard: { won: 0, run: 0, best: 0 } } }, 'duel:hint',
+      { 'duel-ladder': JSON.stringify({ top: 3, ranks: { 2: { won: 1, run: 1, best: 1 } }, crowns: 0 }) }),
     saveKey: 'duel-save', sound: '#sound2', menu: '#quit',
     state: () => window.duelState?.(),
-    verify: () => { const s = window.duelState(); return [s.save.matches, s.save.friend, s.save.solo.easy, s.save.solo.medium, s.sound]; },
-    expect: [4, { side: 1, run: 2, best: 3 }, { won: 2, run: 1, best: 2 }, { won: 1, run: 0, best: 1 }, true],
+    verify: () => { const s = window.duelState(); return [s.save.matches, s.save.friend, s.save.solo.easy, s.save.solo.medium, s.sound, s.top, s.save.ladder.ranks[2]]; },
+    expect: [4, { side: 1, run: 2, best: 3 }, { won: 2, run: 1, best: 2 }, { won: 1, run: 0, best: 1 }, true, 3, { won: 1, run: 1, best: 1 }],
     async touch(page, { finger }) {
       await finger(page, '#c', [['pointerdown', 150, 600]]);
       assert.equal(await page.evaluate(() => window.duelState().held[0]), true, 'bottom finger held');

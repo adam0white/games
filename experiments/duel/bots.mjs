@@ -199,8 +199,9 @@ console.log(`\nThe ladder: full matches, ${RANK_SEEDS} seeds per rank, the same 
   claim(ordered, `ranks are ordered by win rate: the pool's share falls rank by rank (${pool.map(v => pct(v * 100, 100)).join(' ')}; each step at most 2 points up, rank 0 at least 40 points over the final)`);
   claim(table.clumsy[0] >= 0.65, `a clumsy player gets off rank 0: wins ${pct(table.clumsy[0] * 100, 100)}`);
   claim(table.careful[FINAL] >= 0.5, `a careful player can win the final (best of 7): ${pct(table.careful[FINAL] * 100, 100)}`);
-  const g = ['gentle', 'fair', 'fierce'].map(opt => shareAt(2, 'medium', { bot: opt }));
-  claim(g[0] > g[1] && g[1] > g[2], `the Bot option changes the outcome: a medium player against rank 2 wins gentle ${pct(g[0] * 100, 100)} > fair ${pct(g[1] * 100, 100)} > fierce ${pct(g[2] * 100, 100)}`);
+  // Measured where no share sits at 0% or 100% under the fair bot (a medium player at rank 2 is near 0% already).
+  const g = ['gentle', 'fair', 'fierce'].map(opt => shareAt(5, 'careful', { bot: opt }));
+  claim(g[0] > g[1] && g[1] > g[2], `the Bot option changes the outcome: a careful player against rank 5 wins gentle ${pct(g[0] * 100, 100)} > fair ${pct(g[1] * 100, 100)} > fierce ${pct(g[2] * 100, 100)}`);
   const ser = ['3', '7'].map(series => shareAt(3, 'careful', { series }, 2 * RANK_SEEDS));
   claim(ser[1] > ser[0], `the Match length option changes the outcome: a careful player against rank 3 wins ${pct(ser[0] * 100, 100)} at best of 3, ${pct(ser[1] * 100, 100)} at best of 7`);
   const decks = Object.keys(ROTATION).map(r => deckFor(r).join(','));

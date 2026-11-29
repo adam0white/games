@@ -303,8 +303,14 @@ The ladder, 40 seeds per rank, the same seeds at every rank (fair bot; best of 5
 ### Browser checks (2026-11-29, this branch)
 
 - `node experiments/kit/check/phone.mjs duel`: passes on webkit and chromium after the ladder moved to `duel-ladder`
-  (before that move it failed "old save: duel-save kept after play and setting write", which was right).
-- `check.mjs` on chromium and webkit; `link-check.mjs chromium` against the local relay (see the PR for the run).
+  (before that move it failed "old save: duel-save kept after play and setting write", which was right). Its duel
+  section in kit/check/pages.mjs now also seeds a `duel-ladder` save and checks that the rank and its stars come back.
+- `check.mjs` passes on chromium and webkit. `link-check.mjs chromium` (chromium hosts, webkit joins, local relay)
+  passes after two stale expectations were updated: the guest's end card is now Turkish, and the bot card has ranks
+  instead of easy/medium/hard. The guest there now has different options (best of 7, calm duels, ink) and both phones
+  still end identically, so a match by link ignores local options. One run timed out waiting for the reconnect while
+  another long job loaded the machine (round trip 525 ms); the rerun passed. The live check (`DUEL_BASE`) tests the
+  deployed page, which is main, not this branch.
 - Scripted pages at 320x568, 390x844, 568x320 (turned), 768x1024 and 1280x720, looked at by eye: all twelve duel
   intros in English and the eleven dealt duels in Turkish fit at 320; options and ladder in Turkish at 320; best of 7
   pips at 320; day and ink looks; the end card with "‹ Small games" beside the buttons when turned. No console errors.
@@ -312,7 +318,36 @@ The ladder, 40 seeds per rank, the same seeds at every rank (fair bot; best of 5
   `duel-save` still has only v, sound, matches, friend and solo, and `duel-ladder` holds the ladder; a reload keeps it.
 - `?from=small` shows "‹ Small games" on the menu and the end card; without it the link is absent.
 
+### Review after the first push (a second model, read-only, lens: fairness of the two seats, multi-touch, clarity)
+
+Fixed:
+- Seed hockey: with both paddles held at the middle the top seat won 99 of 100 duels (on main too). The puck's contacts
+  with both paddles are now measured on the same puck and added, so neither resolves first: 47 bottom, 52 top, 1 undecided
+  (scratch reproduction, seeds 1-100). The whole-deck parity hash moved to 89572490 over 1773384 ticks; the seven
+  untouched duels still match main.
+- Balloon: two fingers landing on one tick pumped twice. Now one pump per side per tick.
+- A contact the system cancels (palm, edge swipe) took a tap; now its tap is taken back if no tick used it.
+- Hot seed: the throw arc bent toward the top of the glass, so the seed could look past the middle line when the rules
+  said it was not. It now bends sideways only.
+- Snap: the intro picture tapped two different cards; it now taps only on the match. Between turns the cards dim and
+  the cue line hides. Both tapping on different cards says "Not a match!", and the side given a point is told why.
+- The decider banner covered the duel's name and picture at 320 wide; it now sits in the count's place for 1.8 s.
+- Balloon at equal sizes said "Bigger!"; it now says "Same size: first!".
+- A new player (rank 0, or a first-ever match) is dealt Balloon second, so the stop-or-risk choice comes in the first
+  minute.
+- The options card says a match by link is always best of 5 with a fixed set of duels.
+- The Bot option claim now measures a careful player at rank 5 (gentle/fair/fierce all strictly between 0 and 100%);
+  at rank 2 a medium player was already near 0% under fair, so fair and fierce tied at 0% in the quick run.
+
+Left, with reasons:
+- Catch and Hot seed: with perfect or idle play the seat that serves first wins 5-4 or 3-2. The serving seat is drawn
+  from the seed, so across matches it evens out (seat share 43% and 58% of 60 in the quick run). Not changed here.
+- Tug, catch and other untouched duels still count every finger; changing them would move the duels kept identical
+  to main for link play.
+- One player's first touch retires the tap hint for both; sumo's hold-and-shove and catch's "any tap on your half"
+  are explained by the cue lines, not by a separate move picture. No person has judged these yet.
+
 ### What no person has played yet
 
 Balloon, Snap and Hot seed; the eight-rank ladder and the final; the Bot, Match length, Duels and Look options; the
-decider banner. All of it is measured only by the scripted players above and by screenshots.
+decider banner; the fair hockey contact. All of it is measured only by the scripted players above and by screenshots.
