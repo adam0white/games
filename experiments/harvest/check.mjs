@@ -212,6 +212,7 @@ async function firstMorning(page, phone, labSent) {
   await page.click('#language');
   assert.equal((await state()).lang, 'tr', 'the language button switches to Turkish');
   assert.match(await page.textContent('#options'), /Ayarlar/, 'the options card is in Turkish');
+  assert.ok(!(await page.isVisible('#paceNote')), 'from the menu the pace note is hidden');
   await page.click('#settings [data-setting="pace"] button[data-value="calm"]');
   await page.click('#settings [data-setting="look"] button[data-value="dusk"]');
   assert.deepEqual([(await state()).settings.pace, (await state()).settings.look], ['calm', 'dusk'], 'settings change');
@@ -227,6 +228,10 @@ async function firstMorning(page, phone, labSent) {
   await page.click('#pause');
   assert.match(await page.textContent('#paused'), /Devam|Sürdür|Dur/, 'the pause card is in Turkish');
   await page.click('#options2');
+  assert.ok(await page.isVisible('#paceNote'), 'from the pause card the options say a new pace starts next morning');
+  assert.match(await page.textContent('#paceNote'), /sabah/, 'and say it in Turkish');
+  await sleep(250);
+  await page.screenshot({ path: join(SHOTS, `${phone}-4e-options-paused-tr.png`) });
   await page.click('#settings [data-setting="pace"] button[data-value="steady"]');
   await page.click('#settings [data-setting="look"] button[data-value="morning"]');
   await page.click('#language');
