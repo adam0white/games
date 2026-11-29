@@ -19,17 +19,20 @@
   html, body { margin: 0; height: 100%; background: #05080f; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   body { font: 16px/1.5 Georgia, 'Times New Roman', serif; color: #f3e6cf; }
   canvas { display: block; width: 100vw; height: 100dvh; } #c3 { position: fixed; inset: 0; } #c3[hidden] { display: none; } #c { position: relative; }
-  #menu > div { max-height: 100dvh; box-sizing: border-box; overflow-y: auto; touch-action: pan-y; } #menu p { margin: .2em 0; } #menu button:not(.small) { margin: .15em; min-height: 42px; padding: .35em 1em; } #menu h1 { font-size: 2.2em; margin: 0; } /* a full menu fits a phone, and scrolls on the smallest */
+  #menu > div { max-height: 100dvh; box-sizing: border-box; overflow-y: auto; touch-action: pan-y; } #menu p { margin: .2em 0; } #menu button:not(.small) { margin: .15em; min-height: 44px; padding: .35em 1em; } #menu h1 { font-size: 2.2em; margin: 0; }
   .groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: .35em 0; } #menu .groups button { width: 100%; min-width: 0; max-width: 100%; min-height: 54px; margin: 0; padding: .3em 1em; border-radius: 18px; background: #ffffff18; } .groups b { display: block; font-weight: normal; font-size: 1.1em; color: #ffd9a0; } .groups small { display: block; font-size: .72em; opacity: .75; line-height: 1.2; }
   body.flame-arriving #menu { visibility: hidden; } /* a Pass the Flame link opens on the handoff, never on this menu */
-  #menu .foot button { min-width: 7.6em; font-size: .85em; border-color: #ffd9a044; }
+  #menu .foot button, #menu #moreOptions { min-width: 7.6em; font-size: .85em; border-color: #ffd9a044; } /* More and Less match Leaderboard beside them */
   .opt { margin: .55em 0; } .opt button, .opt a.mode { display: inline-block; box-sizing: border-box; width: 100%; max-width: 17em; margin: 0; } .opt a.mode { font-size: 1em; color: #ffe6bd; background: #ffffff10; border: 1.5px solid #ffd9a088; padding: .55em 1.2em; } .opt small { display: block; font-size: .78em; opacity: .75; line-height: 1.25; margin: .2em auto 0; max-width: 20em; } .opt #anew { margin-top: .3em; font-size: .85em; min-height: 40px; } .opt button[hidden] { display: none; }
   .more { display: grid; grid-template-columns: 1fr 1fr; gap: .45em .5em; margin: .55em auto 0; max-width: var(--opt-w, 17em); align-items: start; } .more .opt { margin: 0; min-width: 0; } .more .opt button, .more .opt a.mode { display: flex; align-items: center; justify-content: center; } .more .opt button, .more .opt a.mode { padding: .5em .25em; font-size: .92em; min-height: 44px; } .more .opt small { font-size: .72em; } /* the modes inside Lantern, two to a row so the card fits a small phone; as wide as the buttons above */
-  #modes > div, #perspective > div { max-height: 100dvh; box-sizing: border-box; overflow-y: auto; touch-action: pan-y; } #modes h2, #perspective h2 { margin: 0; }
+  #modes > div, #controls > div { max-height: 100dvh; box-sizing: border-box; overflow-y: auto; touch-action: pan-y; } #modes h2, #controls h2 { margin: 0; }
   h3 { font-weight: normal; font-size: 1.1em; letter-spacing: .06em; color: #ffd9a0; margin: .6em 0 0; }
-  #steers button { min-width: 0; min-height: 44px; margin: .15em; padding: .4em .8em; font-size: .85em; } #steers button.on { color: #2a1606; background: #ffb45a; border-color: #ffb45a; }
-  #views button.on { color: #2a1606; background: #ffb45a; border-color: #ffb45a; }
+  .controlChoices { display: flex; flex-wrap: wrap; justify-content: center; gap: .3em; margin: .35em 0; }
+  .controlChoices button { min-width: 44px; min-height: 44px; margin: 0; padding: .4em .8em; font-size: .85em; }
+  .controlChoices button.on { color: #2a1606; background: #ffb45a; border-color: #ffb45a; }
+  #toView b { display: block; font-weight: normal; } #toView small { display: block; font-size: .72em; opacity: .75; line-height: 1.2; } /* Controls shows the view and steering in use under its name */
   #settings > div { max-height: 100dvh; box-sizing: border-box; overflow-y: auto; touch-action: pan-y; } #settings h2 { margin: 0; } .setting { margin: .7em 0; } .setting b { font-weight: normal; letter-spacing: .06em; color: #ffd9a0; } .setting small { display: inline-block; opacity: .75; font-size: .82em; line-height: 1.3; max-width: 19em; }
+  #settings .setting { margin: .35em 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: .25em; } #settings .setting br { display: none; } #settings .setting b { margin-right: .35em; } #settings .setting button { padding: .35em .6em; margin: .1em; font-size: .85em; } #settings .setting b { letter-spacing: .02em; font-size: .95em; } #settings .setting small { flex-basis: 100%; font-size: .78em; line-height: 1.25; } #settings h2 { line-height: 1.2; }
   .setting button { min-width: 0; min-height: 44px; margin: .15em; padding: .4em .9em; font-size: .9em; } .setting button.on { color: #2a1606; background: #ffb45a; border-color: #ffb45a; }
   .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; }
   .screen.on { display: grid; }
@@ -53,15 +56,16 @@
   #menu .language { top: .8em; right: .2em; }
   #menu.compact h1 { margin-bottom: .5em; }
   #menu .lab-toggle { font-size: .82em; }
-  #menu .lab-notice a { display: inline-block; padding: .15em .35em; }
+  .lab-notice a { display: inline-flex; align-items: flex-end; box-sizing: border-box; min-width: 44px; min-height: 44px; justify-content: center; margin-top: -28px; padding: 0 .35em; } /* a 44 px touch target for Privacy that grows upward, clear of the switch below; the negative margin keeps the notice's line height */
   #ordinaryPlay { color: #ffe6bd; display: flex; width: fit-content; margin: auto; align-items: center; min-height: 44px; padding: 0 .5em; touch-action: manipulation; }
   #skipCrash { position: fixed; bottom: calc(16px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); }
   #card.on { background: radial-gradient(ellipse at center, #05080fee 0%, #05080fd9 64%, #05080fc8 100%); } /* WebKit draws no backdrop filter over the 3D canvas, so the colour alone must dim it */
+  body:has(#notes-button) #card #line, body:has(#notes-button) #card #title { padding-inline: 44px; box-sizing: border-box; } /* the tester notes button sits at the top right; tester-only, gone before launch */
   #card > div { max-height: 100dvh; box-sizing: border-box; overflow-y: auto; touch-action: pan-y; }
   #card h1 { font-size: clamp(1.65em, 8vw, 2.6em); letter-spacing: .05em; }
   #card #pauseLanguage { top: 0; right: 0; }
   #card.result > div { pointer-events: auto; }
-  #card.result .music, #card.result .steerRow { display: none; }
+  #card.result .music, #card.result #pauseControls { display: none; }
   #primaryRetry, #riverRetries:not([hidden]) { display: flex; justify-content: center; }
   #primaryRetry #go { min-width: min(9.5em, 50%); }
   #riverRetries button, #sameRiver { min-width: 0; padding-inline: 1em; }
@@ -121,7 +125,6 @@
   #count { display: inline-block; }
   #rival { position: fixed; top: calc(6px + clamp(22px, 7vw, 36px) * 1.15 + env(safe-area-inset-top)); left: calc(108px + env(safe-area-inset-left)); right: calc(60px + env(safe-area-inset-right)); text-align: center; font-size: 15px; line-height: 1.2; color: #ffd9a0; pointer-events: none; text-shadow: 0 1px 6px #000; font-variant-numeric: tabular-nums; } #rival.passed { color: #b8f0c0; } #rival.passed::before { content: '✓ '; }
   #tutSkip { position: fixed; z-index: 2; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
-  #toView b, #toView small { display: block; } /* in Settings, as it was in the menu's row: the name over what is chosen */
   #dareAsk input { box-sizing: border-box; width: 100%; max-width: 14em; padding: .5em; color: inherit; background: #070b14; border: 1px solid #ffd9a088; border-radius: 8px; }
   #big { position: fixed; top: calc(6px + env(safe-area-inset-top)); left: 0; right: 0; display: none; text-align: center; font-size: clamp(22px, 7vw, 36px); line-height: 1.1; color: #fff3dc; pointer-events: none; text-shadow: 0 1px 8px #000; font-variant-numeric: tabular-nums; }
   #warn, #say { position: fixed; left: 0; right: 0; text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s; text-shadow: 0 1px 8px #000; padding: 0 1em; }
@@ -138,6 +141,73 @@
   body.looking #notes-button { visibility: hidden; }
   #menu > div, #card > div { position: relative; } /* the language button sits in the card's top right corner */
   .language { position: absolute; top: 0; right: 0; min-width: 0; min-height: 44px; margin: 0; padding: 0 .6em; display: inline-flex; align-items: center; gap: 4px; font-size: .8em; letter-spacing: .05em; } .language[hidden] { display: none; } .language svg { width: 18px; height: 18px; } #pauseLanguage { top: -56px; }
+
+  #menu.expanded #menuContent { width: min(calc(100% - 24px), 26em); max-width: none; max-height: none; padding: max(4px, env(safe-area-inset-top)) 0 0; overflow: visible; }
+  #menu.expanded #menuMain { position: relative; display: flow-root; }
+  #menu.expanded h1 { font-size: 1.9em; line-height: 44px; }
+  #menu.expanded .language { top: 0; right: 0; }
+  body:has(#menu.on.expanded) #notes-button {
+    top: max(4px, env(safe-area-inset-top)) !important;
+    right: auto !important;
+    left: max(12px, env(safe-area-inset-left)) !important;
+    width: 44px !important;
+    height: 44px !important;
+    box-sizing: border-box;
+  }
+  #menu.expanded p { margin: 2px 0; line-height: 1.2; }
+  #menu.expanded button:not(.language) { min-width: 44px; min-height: 44px; margin: 0; padding: .22em .6em; line-height: 1.15; }
+  #menu.expanded button.main { font-size: 1.05em; }
+  #menu.expanded .groups { gap: 5px; padding: 0; }
+  #menu.expanded .groups button { min-height: 48px; padding-inline: .35em; }
+  #menu.expanded #about, #menu.expanded #ready { font-size: .8em; }
+  #menu.expanded :is(#about, #ready):empty,
+  #menu.expanded:has(#dareCard:not([hidden])) :is(#about, #ready) { display: none; }
+  #menu.expanded #dareText { overflow-wrap: anywhere; font-size: .9em; }
+  #menu.expanded .dareActions { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+  #menu.expanded .dareActions > * { flex: 1; min-width: 0; justify-content: center; font-size: .9em; overflow-wrap: anywhere; }
+  #menu.expanded #menuDareAsk #dareAsk { display: flex; align-items: center; gap: .4em; margin-bottom: 3px; font-size: .88em; }
+  #menu.expanded #menuDareAsk #dareAsk br { display: none; }
+  #menu.expanded .menuLinks, #menu.expanded #menuOptions .foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  #menu.expanded .menuLinks button { width: 100%; }
+  #menu.expanded #menuOptions { padding: 0; background: none; }
+  #menu.expanded .lab-notice { font-size: 11px !important; margin: 0 !important; }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #menu.expanded { --menu-column: min(34vw, 23em); --menu-edge: max(12px, env(safe-area-inset-left), env(safe-area-inset-right)); }
+    #menu.expanded #menuContent { width: calc(100% - 2 * var(--menu-edge)); display: grid; grid-template-columns: var(--menu-column) 1fr var(--menu-column); }
+    #menu.expanded #menuTools { grid-column: 3; }
+    #menu.expanded #recordMenu { width: var(--menu-column); justify-self: end; margin-inline-end: var(--menu-edge); }
+  }
+
+  #card.result > div { width: min(calc(100% - 20px), 22em); max-width: none; max-height: 100dvh; box-sizing: border-box; padding: .5em .7em; overflow-y: auto; line-height: 1.25; } /* fits a phone; anything that still cannot fit scrolls, never clips */
+  #card.result h1 { font-size: clamp(1.6rem, 7vw, 2.35rem); line-height: 1.1; }
+  #card.result p { margin: .2em 0; }
+  #card.result button { min-width: 0; min-height: 44px; margin: .12em; padding: .25em .85em; }
+  #card.result #ask { font-size: .88em; }
+  #resultDetails { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .2em .6em; margin: .45em 0; padding: .4em .55em; border-block: 1px solid #ffd9a033; list-style: none; color: #e7cba9; font-size: .86em; font-variant-numeric: tabular-nums; }
+  #dareRow > br { display: none; }
+  @media (orientation: landscape) and (max-height: 500px) { /* a phone on its side: the result on the left, every button on the right */
+    #card.result > div { --edge: max(12px, env(safe-area-inset-left), env(safe-area-inset-right)); width: min(calc(100% - 2 * var(--edge) - 88px), 48em); display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); column-gap: 1.4em; align-items: center; padding-block: max(.4em, env(safe-area-inset-top)) max(.4em, env(safe-area-inset-bottom)); }
+    body:has(#notes-button) #card.result #line, body:has(#notes-button) #card.result #title { padding-inline: 0; }
+    #card.result h1 { font-size: clamp(1.4rem, 7vh, 2.1rem); }
+    #card.result #resultDetails { margin: .35em 0 0; }
+    #card.result #resultActions p { margin: .1em 0; }
+    #card.result #ask { font-size: .8em; line-height: 1.2; padding: .2em .4em; }
+    #card.result #ask p { margin: .15em 0; }
+    #card.result #ask #askName { margin: 0; padding-block: .3em; }
+    /* Settings: two settings to a row, Controls first and Back last. Controls: View on the left, Steering on the right. */
+    #settings > div, #controls > div { width: min(calc(100% - 2 * max(12px, env(safe-area-inset-left), env(safe-area-inset-right)) - 88px), 46em); max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 1.2em; align-items: center; padding-block: max(.3em, env(safe-area-inset-top)) max(.3em, env(safe-area-inset-bottom)); }
+    #settings h2, #controls h2 { grid-column: 1 / -1; }
+    #settings #setRows { display: contents; }
+    #settings > div > p, #controls > div > p { margin: .15em 0; }
+    #settings .setting { margin: .2em 0; }
+    #settings > div > p:last-child { grid-column: 1 / -1; }
+    #controls #viewHead { grid-area: 2 / 1; } #controls #steerHead { grid-area: 2 / 2; }
+    #controls #views { grid-area: 3 / 1; } #controls #steers { grid-area: 3 / 2; }
+    #controls #viewDescription { grid-area: 4 / 1; align-self: start; } #controls #motionNote { grid-area: 4 / 2; align-self: start; }
+    #controls .viewNote { grid-area: 5 / 1; align-self: start; }
+    #controls > div > p:last-child { grid-area: 6 / 1 / 7 / -1; }
+  }
+  #dareSame, #resultDareShare { display: block; }
 </style>
 </head>
 <body>
@@ -153,23 +223,24 @@
 <button id="pause" aria-label="Pause" data-i18n-aria="pause"></button>
 <button id="skipCrash" hidden data-i18n="skipCrash">Show result</button>
 <script>if (/[?&]mode=flame(&|$|\?)/.test(location.search)) document.body.classList.add('flame-arriving'); // a Pass the Flame link never shows the menu: the class is on before the menu is drawn, and the page takes it off again</script>
-<div id="menu" class="screen veil on"><div>
+<div id="menu" class="screen veil on"><div id="menuContent"><div id="menuMain">
   <button id="menuLanguage" class="language"></button>
   <h1 data-i18n="title">Lantern</h1>
   <p data-i18n="tagline">Carry the light down the river to dawn.</p>
   <p class="bank menuOption"><span class="dot"></span><span id="bank">0</span> <span data-i18n="embers">embers</span><span id="stars"></span></p>
   <p id="storyStart"><button id="less" class="small menuOption" aria-label="Earlier night" data-i18n-aria="earlier">&lsaquo;</button><button id="play" class="main">Play</button><button id="more" class="small menuOption" aria-label="Later night" data-i18n-aria="later">&rsaquo;</button></p>
-  <div id="dareCard" hidden><p id="dareText"></p><div id="menuDareAsk"></div><button id="dareGo" class="main"></button><button id="dareAgain" class="main" hidden data-i18n="dareAgain">Play the dare again</button><div id="menuDareShare"></div><a id="ordinaryPlay" href="./" data-i18n="ordinaryPlay">Play Lantern</a></div>
+  <div id="dareCard" hidden><p id="dareText"></p><div id="menuDareAsk"></div><div class="dareActions"><button id="dareGo" class="main"></button><button id="dareAgain" class="main" hidden data-i18n="dareAgain">Play the dare again</button><a id="ordinaryPlay" href="./" data-i18n="ordinaryPlay">Play Lantern</a></div><div id="menuDareShare"></div></div>
   <p class="groups menuOption"><button id="toModes"><b data-i18n="modes">Game mode</b><small id="modesNow"></small></button><button id="toShop"><b data-i18n="shop">Shop</b><small id="shopNow"></small></button></p>
   <p id="about" class="menuOption"></p>
   <p id="ready" class="menuOption"></p>
-  <p class="foot menuOption"><button id="toBoard" data-i18n="board">Leaderboard</button></p>
-  <p><button id="moreOptions" aria-controls="menuOptions" aria-expanded="false" data-i18n="moreOptions">More</button></p>
+  </div><div id="menuTools">
+  <div class="menuLinks"><p class="foot menuOption"><button id="toBoard" data-i18n="board">Leaderboard</button></p>
+  <p><button id="moreOptions" aria-controls="menuOptions" aria-expanded="false" data-i18n="moreOptions">More</button></p></div>
   <div id="menuOptions" class="menuOption" hidden>
     <p class="foot"><button id="toTutor" data-i18n="howTo">How to play</button><button id="toSettings" data-i18n="settings">Settings</button><button class="music"></button><button id="toCredits" data-i18n="credits">Credits</button></p>
     <p class="hint viewNote" id="viewNote" hidden></p>
   </div>
-</div><div id="recordMenu"></div></div>
+</div></div><div id="recordMenu"></div></div>
 <div id="shop" class="screen veil"><div>
   <h2 data-i18n="shop">Shop</h2>
   <p class="bank"><span class="dot"></span><span id="bank2">0</span> <span data-i18n="embers">embers</span></p>
@@ -192,23 +263,25 @@
   <p><button class="back" data-i18n="back">Back</button></p>
 </div></div>
 <div id="mode" class="screen veil"><div><div id="modePanel"></div><p><button class="back" data-i18n="back">Back</button></p></div></div>
-<div id="perspective" class="screen veil"><div>
-  <h2 data-i18n="perspective">Perspective</h2>
-  <div id="views">
-    <p class="opt"><button data-view="2d">2D</button><small data-i18n="viewWhat_2d"></small></p>
-    <p class="opt"><button data-view="3d">3D</button><small data-i18n="viewWhat_3d"></small></p>
-    <p class="opt"><button data-view="first" data-i18n="view_first">First person</button><small data-i18n="viewWhat_first"></small></p>
+<div id="controls" class="screen veil"><div>
+  <h2 data-i18n="controls">Controls</h2>
+  <h3 id="viewHead" data-i18n="viewHead">View</h3>
+  <div id="views" class="controlChoices" role="group" aria-labelledby="viewHead">
+    <button data-view="2d">2D</button><button data-view="3d">3D</button><button data-view="first" data-i18n="view_first">First person</button>
   </div>
+  <p class="hint" id="viewDescription"></p>
   <p class="hint viewNote" hidden></p>
-  <h3 data-i18n="steerHead">Steering</h3>
-  <p class="hint" id="steerNote"></p>
-  <p id="steers"><button data-steer="tilt" data-i18n="steer_tilt">Tilt the phone</button><button data-steer="slide" data-i18n="steer_slide">Slide a finger</button><button data-steer="press" data-i18n="steer_press">Press a side</button></p>
+  <h3 id="steerHead" data-i18n="steerHead">Steering</h3>
+  <div id="steers" class="controlChoices" role="group" aria-labelledby="steerHead">
+    <button data-steer="slide" data-i18n="steer_slide">Slide a finger</button><button data-steer="press" data-i18n="steer_press">Press a side</button><button data-steer="tilt" data-i18n="steer_tilt">Tilt the phone</button>
+  </div>
+  <p class="hint" id="motionNote" role="status" hidden></p>
   <p><button class="back" data-i18n="back">Back</button></p>
 </div></div>
 <div id="settings" class="screen veil"><div>
   <h2 data-i18n="settings">Settings</h2>
+  <p><button id="toView"><b data-i18n="controls">Controls</b><small id="controlsNow"></small></button></p>
   <div id="setRows"></div>
-  <p><button id="toView"><b data-i18n="steerHead">Steering</b><small id="viewNow"></small></button></p>
   <p><button class="back" data-i18n="back">Back</button></p>
 </div></div>
 <div id="tutor" class="screen veil"><div>
@@ -234,15 +307,19 @@
   <p><button id="boardPlay" class="main">Play the endless river</button></p>
   <p><button class="back" data-i18n="back">Back</button></p>
 </div></div>
-<div id="card" class="screen"><div><button id="pauseLanguage" class="language" hidden></button><h1 id="title"></h1><p id="line"></p><p id="sub"></p>
+<div id="card" class="screen"><div><button id="pauseLanguage" class="language" hidden></button><div id="resultInfo"><h1 id="title"></h1><p id="line"></p><p id="sub"></p>
+  <ul id="resultDetails" hidden data-i18n-aria="resultDetails">
+    <li id="resultTime"></li><li id="resultEmbers"></li><li id="resultGrazes"></li>
+    <li id="resultHearts"></li><li id="resultMelody"></li><li id="resultBest"></li>
+  </ul></div><div id="resultActions">
   <p id="primaryRetry"><button id="sameRiver" hidden data-i18n="sameRiver">Same river</button><button id="go" class="main">Play again</button></p>
   <p id="riverRetries" hidden><button id="wonNewRiver" data-i18n="newRiver">New river</button><button id="wonSameRiver" data-i18n="sameRiver">Same river</button></p>
-  <details id="resultDetails" hidden><summary data-i18n="resultDetails">Details</summary><p id="resultMelody"></p></details>
   <p id="dareRow" hidden><span id="resultDareAsk"></span><span id="dareAsk" hidden><label for="dareName" data-i18n="dareYou">Your name (optional)</label><br><input id="dareName" maxlength="16" autocomplete="nickname" enterkeyhint="send"><br></span><button id="dareSend" aria-describedby="dareSame">Dare a friend</button><br><span class="hint" id="dareSame" data-i18n="dareSame">Same river, same hearts.</span><br><span id="resultDareShare"></span><span class="hint" id="dareNote" aria-live="polite"></span><input id="dareUrl" readonly hidden aria-label="Dare link" data-i18n-aria="dareLinkLabel"></p>
   <div id="ask" hidden><p data-i18n="ask">Show your endless scores to everyone on the leaderboard? After a yes, every run from the next one goes up by itself.</p><p><input id="askName" maxlength="16" autocomplete="nickname" enterkeyhint="done" placeholder="Type a name"></p><p class="hint" id="askNote">Your name and your score are sent, and a signal when a run starts. Nothing else.</p><p><button id="askYes" data-i18n="askYes">Yes, show them</button><button id="askNo" data-i18n="askNo">No</button></p></div>
-  <p><button id="toMenu">Menu</button><button class="music"></button></p><p><button id="viewNext" hidden></button></p><p class="steerRow" hidden><button class="steer"></button></p><div id="recordCard"></div></div></div>
+  <p><button id="toMenu">Menu</button><button class="music"></button></p><p><button id="pauseControls" data-i18n="controls" hidden>Controls</button></p><div id="recordCard"></div></div></div></div>
 <script type="module">
 import { create, step, centre, half, sight, fall, fog, wind, rain, dazzle, level, score, boat, progress, DT, GOAL, BOAT, NIGHTS, STATS, POWERS, LAST, FLOORS, LEVELS, SECTORS, towerStage, climbPace, FIELD, REBORN_PACE, GIFTS, ABILITIES, startAt, pace, gradeOf } from './sim.js?v=19';
+import { TUTOR, rock, createTutor, startTutor, stepTutor, tutorCanSkip, againKey, whyKey } from './tutorial.js?v=2';
 import { read, readNumber, readJson, write } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { music } from './music.js';
@@ -260,7 +337,7 @@ import { lab } from '../kit/lab.js'; // lab recording: the rec lines below
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
 import { noZoom } from '../kit/zoom.js'; noZoom(); // no double-tap or pinch zoom (note #74)
 import { hull, wake, stone as drawStone, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=5';
-import { t, lang, setLang, apply, langs } from './words.js?v=4'; // every word the player sees, in English and Turkish
+import { t, lang, setLang, apply, langs } from './words.js?v=6'; // every word the player sees, in English and Turkish
 
 const query = new URLSearchParams(location.search);
 const dare = readRiver(dareRead());
@@ -404,7 +481,7 @@ addEventListener('resize', () => { resize(); size3(); }); resize();
 
 let s = create(1, stage), playing = false, paused = false, target = 0.5, acc = 0, last = 0, shake = 0, glow = 0, sparks = [], ended = -1e9, screen = 'menu', lastLevel = 1, nearFall = false, sayTimer = 0, shown = '', weather = '';
 const sx = x => left + x * unit, sy = y => H * 0.76 - (y - s.y) * unit;
-window.lanternState = () => ({ tutor: tutor ? tutor.at : -1, steering, pressing: steering === 'press', tilting: tilting(), lean: tilt.lean(), slide, music: musicOn, songStep: song ? song.step : -1, daily, view, viewReady: !!R3, sharing, tab, asked, shared: shared ? shared.length : -1, x: s.x, y: s.y, t: s.t, over: s.over, target, playing, paused, stage, opened, endless, tower, climb, screen, hearts: s.hearts, shield: s.shield, light: s.light, taken: s.taken, stats, on: s.on, busy, boost: s.boost, slow: s.slow, size: s.size, big: s.big, progress: progress(s), score: score(s), bank, owned: [...owned], worn, looking, towerAt: towerAt(), reborn, peek: peek && peek[0], field: s.field, crashOn, crash: crash && crash.how, winOn, win: victory && victory.how, name: playerName(), board, unit: unit / dpr, start, magnet: s.magnet, flare: s.flare, scene: scene && scene.kind }); // read by the browser checks
+window.lanternState = () => ({ tutor: tutor ? tutor.at : -1, tutorRepeats: tutor ? [...tutor.repeats] : [], steering, activeSteering: activeSteering(), pressing: steering === 'press', tilting: tilting(), lean: tilt.lean(), slide, music: musicOn, songStep: song ? song.step : -1, daily, view, viewReady: !!R3, sharing, tab, asked, shared: shared ? shared.length : -1, x: s.x, y: s.y, t: s.t, over: s.over, target, playing, paused, stage, opened, endless, tower, climb, screen, hearts: s.hearts, shield: s.shield, light: s.light, taken: s.taken, stats, on: s.on, busy, boost: s.boost, slow: s.slow, size: s.size, big: s.big, progress: progress(s), score: score(s), bank, owned: [...owned], worn, looking, towerAt: towerAt(), reborn, peek: peek && peek[0], field: s.field, crashOn, crash: crash && crash.how, winOn, win: victory && victory.how, name: playerName(), board, unit: unit / dpr, start, magnet: s.magnet, flare: s.flare, scene: scene && scene.kind });
 window.lanternCentre = () => centre(s, s.y);
 window.lanternTicks = plan => { // the checks steer some ticks by real presses, [ticks, side] each: how far the boat went from the middle, its last tick's move, hearts lost
   const tap = (type, side) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: 'touch', clientX: innerWidth * (0.5 + 0.3 * side), clientY: innerHeight * 0.7, bubbles: true }));
@@ -414,10 +491,10 @@ window.lanternTicks = plan => { // the checks steer some ticks by real presses, 
 };
 window.lanternSim = () => s; // the browser checks use this to reach late stretches quickly
 
-const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'perspective', 'tutor', 'mode', 'settings']);
+const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=6'), tide: () => import('./modes/tide.js?v=6'), duet: () => import('./modes/duet.js?v=6'), race: () => import('./modes/race.js?v=6'), flame: () => import('./modes/flame.js?v=1') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=8'), tide: () => import('./modes/tide.js?v=8'), duet: () => import('./modes/duet.js?v=8'), race: () => import('./modes/race.js?v=8'), flame: () => import('./modes/flame.js?v=2') }, made = {};
 let mod = null;
 const pct = () => mod ? mod.reach() : progress(s);
 async function chooseMode(id) {
@@ -433,7 +510,7 @@ function show(name) {
   cards(name);
   $('skipCrash').hidden = true;
   $('card').classList.toggle('result', name === 'card' && !paused);
-  if (name !== 'card' || paused) { $('resultDetails').hidden = true; $('resultDetails').open = false; }
+  if (name !== 'card' || paused) $('resultDetails').hidden = true;
   if (recording) $(name === 'card' && paused ? 'recordCard' : 'recordMenu').append(recording);
   const menuDare = name === 'menu' && dare;
   if (menuDare) {
@@ -447,33 +524,72 @@ function show(name) {
 
   const play = name === 'play';
   $('hud').style.display = $('big').style.display = play ? 'block' : 'none'; pauseButton.style.display = play ? 'grid' : 'none';
-  if (!play) { $('warn').classList.remove('on'); $('warn').textContent = ''; document.body.classList.remove('ember-instruction'); } $('tip').style.display = play ? 'block' : 'none';
+  if (!play) {
+    $('warn').classList.remove('on');
+    $('warn').textContent = '';
+    $('tip').classList.remove('ember');
+    document.body.classList.remove('ember-instruction');
+  }
+  $('tip').style.display = play ? 'block' : 'none';
   $('pauseLanguage').hidden = !paused; // the card is also the end of a run, which has no language button
   mod?.screen(name, $('modePanel')); if (name === 'menu' && mod) { if (mod.own) { s = create(1, stage); target = s.x; } mod = null; if (read('lantern-view', '2d') !== '2d') setView(read('lantern-view'), false); }
-  if (name === 'menu' || name === 'modes') menu(); if (name === 'perspective') views(); if (name === 'shop') shop(); if (name === 'board') boardShow(); if (name === 'settings') setDraw();
+  if (name === 'menu' || name === 'modes') menu(); if (name === 'controls') controls(); if (name === 'shop') shop(); if (name === 'board') boardShow(); if (name === 'settings') { setDraw(); controls(); }
 }
 // Three ways to see the same river (notes #158, #159): 2d is this page's own drawing; 3d and first are drawn by view3d.js on a WebGL
 // canvas under this one, which then draws only what lies on top. lantern-view: '2d', '3d' or 'first'. The rules do not know the view.
 const VIEWS = ['2d', '3d', 'first'];
-let view = '2d', R3 = null, snap3 = true, loading3 = null, viewNote = ''; // viewNote: the key of the note under the view buttons
+let view = '2d', R3 = null, snap3 = true, loading3 = null, viewNote = '', viewPick = 0;
 const canvas3 = $('c3');
-function views() { for (const b of document.querySelectorAll('#views button')) b.className = b.dataset.view === view ? 'on' : ''; $('viewNext').textContent = t('viewName', { name: t(`view_${view}`) }); $('viewNow').textContent = t(`view_${view}`); steerShow(); }
-function noteView(key) { viewNote = key; for (const n of document.querySelectorAll('.viewNote')) { n.hidden = false; n.textContent = t(key); } }
+function markChoice(group, key, value) {
+  for (const b of $(group).querySelectorAll('button')) {
+    const selected = b.dataset[key] === value;
+    b.classList.toggle('on', selected);
+    b.setAttribute('aria-pressed', selected);
+  }
+}
+function controls() {
+  markChoice('views', 'view', view);
+  markChoice('steers', 'steer', steering);
+  $('controlsNow').textContent = `${t(`view_${view}`)} · ${t(`steer_${steering}`)}`;
+  $('viewDescription').textContent = t(`viewWhat_${view}`);
+  noteView(viewNote);
+  motionNote();
+}
+function noteView(key) {
+  viewNote = key;
+  for (const n of document.querySelectorAll('.viewNote')) {
+    n.hidden = !key;
+    n.textContent = key ? t(key) : '';
+  }
+}
 function size3() { if (R3) { const k = Math.min(1.5, dpr) / dpr; R3.resize(Math.round(W * k), Math.round(H * k)); } } // fewer pixels than the flat page: 3D costs more
 async function setView(v, keep = true) {
+  const pick = ++viewPick;
   if (!VIEWS.includes(v)) v = '2d';
+  if (keep) noteView('');
   if (v !== '2d' && !R3) {
     loading3 ??= import('./view3d.js?v=7').then(m => m.createRenderer(canvas3)).catch(() => null);
     const made = await loading3;
-    if (!made || made.errors.length) { v = '2d'; loading3 = null; noteView('viewNoStart'); }
-    else if (!R3) { R3 = made; canvas3.addEventListener('webglcontextlost', () => { setView('2d', false); R3 = null; noteView('viewStopped'); }); size3(); }
+    if (pick !== viewPick) return;
+    if (!made || made.errors.length) { loading3 = null; noteView('viewNoStart'); return; }
+    R3 = made;
+    canvas3.addEventListener('webglcontextlost', () => {
+      R3 = loading3 = null;
+      setView('2d', false);
+      noteView('viewStopped');
+    }, { once: true });
+    size3();
   }
-  view = v; snap3 = true; canvas3.hidden = v === '2d'; pads.drop(); steer.drop(); if (keep) store.set('lantern-view', v); views();
+  view = v; snap3 = true; canvas3.hidden = v === '2d';
+  if (keep) { markSteer(); opts.set('view', v); }
+  controls();
 }
 function menu() {
   const compact = !landingMore && (Boolean(dare) || newcomer());
   $('menu').classList.toggle('compact', compact);
+  $('menu').classList.toggle('expanded', moreOpen);
   $('moreOptions').setAttribute('aria-expanded', String(moreOpen));
+  $('moreOptions').textContent = t(moreOpen ? 'lessOptions' : 'moreOptions');
   $('menuOptions').hidden = !moreOpen;
   $('dareCard').hidden = !dare;
   $('storyStart').hidden = Boolean(dare);
@@ -705,6 +821,7 @@ function say(text, ms = 2200) {
   $('warn').classList.remove('on');
   if (!tutor) $('tip').textContent = '';
   const el = $('say');
+  if (!tutor) el.style.top = '';
   el.textContent = text;
   el.style.opacity = 1;
   clearTimeout(sayTimer);
@@ -731,53 +848,54 @@ window.lanternMusic = () => song && { ...song.melody, bare: song.bare, step: son
 const tone = (freq, dur, vol, type = 'sine', slide = 0) => { if (snd.ctx) snd.tone(freq, dur, vol, type, slide); }; // slide was dropped here before, so the crash sounds never slid
 const scale = [392, 440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5];
 
-// How to play is a calm practice river. Nobody can lose here, and nothing is banked or scored.
-// lantern-tutorial keeps its existing format and is set when practice starts or finishes.
-// Each step: the words, what it lays in the river (again whenever it has drifted past), and when it is done.
-const rock = (x, y, rad) => ({ x, x0: x, y, y0: y, rad, kind: '', len: 0, on: true, a: 0, w: 0, b: 0, wy: 0, ph: 0, phy: 0, vy: 0, ice: false, grazed: false });
+// Practice uses the same river and keeps its state and score separate from a night.
 let tutor = null;
 const newcomer = () => read('lantern-tutorial') === null && read('lantern-bank') === null && read('lantern-night') === null;
-const ahead1 = (off, dy = 1.3) => { const y = s.y + dy, c = centre(s, y), h = half(s, y) - 0.06; return { x: c + off * h, y }; };
-const lay = (kind, off, dy) => s.embers.push({ ...ahead1(off, dy), got: false, kind });
-const stone = (off, dy = 1.3) => { const p = ahead1(off, dy); s.rocks.push(rock(p.x, p.y, 0.05)); };
-const waiting1 = kind => s.embers.some(e => !e.got && e.kind === kind && e.y > s.y - 0.1);
-const side1 = () => (s.x > centre(s, s.y) ? -0.75 : 0.75); // the far side, so the player has to steer
-const TUTOR = [
-  { say: () => tilting() ? 'tutTilt' : dragging() ? 'tutSteer' : 'tutPress', lay() { s.light = Math.max(s.light, 0.8); }, done: () => tutor.moved > 0.25 },
-  { say: () => 'tutEmber', lay() { s.light = Math.max(s.light, 0.5); if (!waiting1('ember')) lay('ember', side1()); }, done: () => s.taken >= 2 },
-  { say: () => 'tutFade', lay() { if (tutor.age < 0.1) s.light = Math.min(s.light, 0.35); if (tutor.age > 2.2 && !waiting1('ember')) lay('ember', side1(), 1); }, done: () => tutor.age > 2.2 && s.taken > tutor.from },
-  { say: () => 'tutHeart', lay() { if (!waiting1('heart')) lay('heart', side1()); }, done: () => s.events.includes('heart') },
-  { say: () => 'tutRock', lay() { if (tutor.age > 1 && tutor.laid < 3 && !s.rocks.some(k => k.y > s.y)) { tutor.laid++; const c = centre(s, s.y); stone(Math.max(-0.8, Math.min(0.8, (s.x - c) / half(s, s.y))), 1.5); } }, done: () => tutor.laid >= 3 && !s.rocks.some(k => k.y > s.y - 0.1) },
-  { say: () => 'tutField', lay() { if (!s.field && !waiting1('shield')) lay('shield', side1()); if (s.field && tutor.laid < 4 && !s.rocks.some(k => k.y > s.y + 0.7)) { tutor.laid++; stone(0, 1.3); stone(0.7, 1.45); stone(-0.7, 1.45); } }, done: () => s.events.includes('fieldEnd') },
-];
-// Practice shows one drag after six seconds of inactivity on its first step. Skip becomes available after 20 seconds on a step.
 let tutorHelp = null;
 function clearTutorHelp() { tutorHelp?.dispose(); tutorHelp = null; }
 function tutorFinger() { write('lantern-tutor-hint', '0'); tutorHelp = hint(canvas, { kind: 'hand-drag', once: true, key: 'lantern-tutor-hint', delay: 100, reach: 35, bottom: demoBottom, played: false, when: () => playing && !paused && tutor?.at === 0 && dragging() }); }
 function tutorial() {
   store.set('lantern-tutorial', '1'); endless = tower = daily = false;
-  tutor = { at: 0, age: 0, moved: 0, from: 0, laid: 0 };
+  tutor = createTutor();
   begin();
 }
-function tutorTick(was) {
-  tutor.age += DT; tutor.moved += Math.abs(s.x - was); s.bonus = -s.y; // the river has no end while a step is unfinished
-  if (s.events.includes('hurt')) say(t('tutHurt'), 2200);
-  const step1 = TUTOR[tutor.at]; step1.lay();
-  if (tutor.at === 0 && tutor.age > 6 && !tutorHelp && dragging() && !steerHint.shown) tutorFinger();
-  if (tutor.age > 20) $('tutSkip').hidden = false;
-  if (step1.done()) {
-    $('tutSkip').hidden = true;
-    clearTutorHelp();
-    tutor.at++; tutor.age = 0; tutor.laid = 0; tutor.from = s.taken; s.rocks = []; s.embers = s.embers.filter(e => e.got); tone(660, 0.25, 0.09, 'triangle'); setTimeout(() => tone(990, 0.4, 0.09, 'triangle'), 110);
-    if (tutor.at >= TUTOR.length) { tutorEnd(); return; }
+// A repeated lesson says a new line on each of its first three repeats: what to do differently and the help the river now gives.
+function tutorInstruction() {
+  const repeats = tutor.repeats[tutor.at];
+  if (tutor.at === 0) {
+    const control = tilting() ? 'tutTilt' : dragging() ? 'tutSteer' : 'tutPress';
+    return t(repeats ? againKey(`${control}Again`, repeats) : control);
   }
-  const words = t(TUTOR[tutor.at].say()); if ($('tip').textContent !== words) $('tip').textContent = words;
+  if (tutor.field) return t('tutFieldRock');
+  return t(repeats ? againKey(TUTOR[tutor.at].again, repeats) : TUTOR[tutor.at].say);
+}
+function tutorTick(lesson) {
+  if (lesson) clearTutorHelp();
+  // Every miss and every blow is named, the first missed ember too.
+  if ((lesson === 'retry' || lesson === 'miss') && tutor.why) say(t(whyKey(tutor.why)), 1800);
+  if (lesson === 'next' || lesson === 'done') {
+    tone(660, 0.25, 0.09, 'triangle');
+    setTimeout(() => tone(990, 0.4, 0.09, 'triangle'), 110);
+  }
+  if (lesson === 'done') { tutorEnd(); return; }
+  const cueAfter = tutor.repeats[0] ? 1 : 6;
+  if (tutor.at === 0 && s.t - tutor.began > cueAfter && !tutorHelp && dragging() && !steerHint.shown) tutorFinger();
+  const skip = tutorCanSkip(s, tutor);
+  if ($('tutSkip').hidden === skip) $('tutSkip').hidden = !skip;
+  const words = tutorInstruction(), tip = $('tip');
+  if (tip.textContent !== words) tip.textContent = words;
+  if (lesson) {
+    // A lesson's line can take three or four lines on a small phone: the spoken line goes under it, never over it.
+    const box = tip.getBoundingClientRect();
+    $('say').style.top = box.height && !tip.classList.contains('ember') ? `${Math.max(innerHeight * 0.31, box.bottom + 6)}px` : '';
+  }
 }
 function tutorEnd(why = 'done') {
   if (paused) snd.release();
   paused = false; keys.clear(); clearTutorHelp();
-  playing = false; ended = performance.now(); tutor = null; steer.drop(); pads.drop(); $('tip').textContent = ''; $('tutSkip').hidden = true; rec.end(why, { mode: 'tutorial', night: 0 });
-  $('toMenu').textContent = t('menu'); $('ask').hidden = $('viewNext').hidden = true; $('title').textContent = t('tutDone');
+  rec.end(why, { mode: 'tutorial', night: 0, repeats: [...tutor.repeats] });
+  playing = false; ended = performance.now(); tutor = null; steer.drop(); pads.drop(); $('tip').textContent = ''; $('tutSkip').hidden = true;
+  $('toMenu').textContent = t('menu'); $('ask').hidden = $('pauseControls').hidden = true; $('title').textContent = t('tutDone');
   $('line').textContent = t(dare ? 'tutDoneDare' : 'tutDoneLine'); $('sub').textContent = '';
   $('go').textContent = dare ? t('dareGo') : t('playNight', { n: stage });
   practiceFinished = true;
@@ -800,6 +918,7 @@ function begin({ replay, challenge = null } = {}) {
   const runNight = tower ? towerStage(climb) : endless || tutor ? 1 : challenge?.night ?? stage;
   const abilities = tutor ? [] : challenge?.abilities ?? (replay ? [...replay.on, ...replay.gifts] : powersOwned());
   s = mod ? mod.start(abilities) : create(runSeed, runNight, tower ? 'tower' : endless, abilities, runStats, climb, tutor ? 0 : challenge?.reborn ?? reborn);
+  s.embersMissed = 0;
   if (challenge) s.dare = challenge;
   s.fromFloor = tower ? fromFloor : 0; rivalPassed = false; $('tutSkip').hidden = true;
   $('rival').hidden = !challenge; $('rival').classList.remove('passed');
@@ -812,7 +931,7 @@ function begin({ replay, challenge = null } = {}) {
   if (endless && !tower && !challenge) boardTicket(); else ticket = null; // a dare never takes a board ticket
   const boosted = fresh && Object.values(runStats).some(v => v > 0);
   target = s.x; crash = null; victory = null; playing = true; paused = false; acc = 0; streak = 0; sparks = []; lastLevel = 1; size = 1; fire0 = flame(); nearFall = false; weather = ''; steer.reset(); pads.drop(); snap3 = true; slide = 0; tilt.zero();
-  if (tutor) { s.next = Infinity; s.rocks = []; s.embers = []; s.powers = []; s.calm = 0.75; s.hearts = 2; } // an empty, slow river
+  if (tutor) startTutor(s, tutor);
   if (challenge?.gentle ?? (replay ? Boolean(replay.gentle) : gentleRun())) { s.gentle = true; s.hearts = Math.max(s.hearts, 2); }
   lowSaid = false;
   clearTimeout(lowTimer);
@@ -898,12 +1017,31 @@ async function dareSend(fromMenu = false) {
 // Finished runs pay at least LEAST once the boat starts moving. Leaving from a pause pays only what the boat collected.
 const LEAST = 3;
 function bankRun(least = 0) { const got = Math.round(s.taken * boon() * (mod?.share ?? 1)); s.banked = Math.max(least, got); s.least = s.banked > got; bank += s.banked; store.set('lantern-bank', bank); } // a rebirth's bonus is added as the run banks; a mode can bank a share (Duet's rope takes about twice a night's embers)
+function resultStats({ riverSeconds, embersCaught, embersPassed, grazes, hearts, melodyPct, personalBest, bestNightPct, bestDareScore }) {
+  const rows = {
+    resultTime: riverSeconds > 0 ? t('resultTime', { n: riverSeconds }) : '',
+    resultEmbers: embersPassed > 0 ? t('resultEmbers', { n: embersCaught, of: embersPassed }) : '',
+    resultGrazes: grazes > 0 ? t('resultGrazes', { n: grazes }) : '',
+    resultHearts: hearts > 0 ? t('resultHearts', { n: hearts }) : '',
+    resultMelody: melodyPct > 0 ? t('melodyPlayed', { pct: melodyPct }) : '',
+    resultBest: personalBest && (!endless || s.dare) ? t('resultPersonalBest') :
+      bestNightPct > 0 ? t('resultBestNight', { n: bestNightPct }) :
+      bestDareScore > 0 ? t(pctDare(s.dare) ? 'resultBestDarePct' : 'resultBestDarePoints', { n: bestDareScore }) : '',
+  };
+  $('resultDetails').hidden = !Object.values(rows).some(Boolean);
+  for (const [id, value] of Object.entries(rows)) {
+    $(id).hidden = !value;
+    $(id).textContent = value;
+  }
+}
 function finish() {
+  const embersCaught = s.taken;
   const paid = s.over === 'dawn' && !tower && !endless && !mod && !s.dare && reborn ? 10 * Math.min(5, reborn) : 0; s.taken += paid; // a reborn night pays more at dawn
   playing = false; ended = performance.now(); steer.drop(); pads.drop();
   if (mod?.started?.() === false) s.banked = 0; else bankRun(LEAST);
   $('rival').hidden = true;
-  rec.end(s.over, { mode: mode(), night: runNightNumber(), reached: Math.floor(pct() * 100), score: endless ? score(s) : null, embers: s.taken, hearts: s.hearts, bank, ...(mod?.summary?.() ?? {}) });
+  const summary = { mode: mode(), night: runNightNumber(), reached: Math.floor(pct() * 100), score: endless ? score(s) : null, embers: s.taken, hearts: s.hearts, bank, ...(mod?.summary?.() ?? {}) };
+  let personalBest = false, bestNightPct = 0, bestDareScore = 0;
   pauseButton.style.display = 'none';
   if (!crash) $('hud').style.display = $('big').style.display = 'none';
   $('warn').classList.remove('on');
@@ -911,12 +1049,15 @@ function finish() {
   const gained = t(s.least ? 'gainedLeast' : s.banked > s.taken ? 'gainedBonus' : s.banked === 1 ? 'gained1' : 'gained', { n: s.banked, taken: s.taken, bank, least: LEAST });
   const story = !mod && !tower && !endless && !s.dare;
   const nextNight = story && won && s.stage < NIGHTS ? s.stage + 1 : 0;
-  $('toMenu').textContent = t('menu'); $('ask').hidden = $('viewNext').hidden = true;
+  $('toMenu').textContent = t('menu'); $('ask').hidden = $('pauseControls').hidden = true;
   $('card').classList.toggle('story-loss', story && !won);
   if (mod) { const c = mod.end(); $('title').textContent = c.title; $('line').textContent = c.line; $('go').textContent = c.go; } // a mode keeps its own save: no board, no night, no best
   else if (tower && !s.dare) { // after each level: climb on to a harder one, or stop. The next climb goes on where this one left off (tester t1, note #73)
-    const at = Math.min(FLOORS, Math.floor(progress(s) * FLOORS)); store.set('lantern-best-tower', Math.max(at, store.get('lantern-best-tower'))); // the old best floor, still kept
-    const cleared = won ? climb : climb - 1, best = Math.max(cleared, store.get('lantern-best-level')); store.set('lantern-best-level', best);
+    const at = Math.min(FLOORS, Math.floor(progress(s) * FLOORS)), priorFloor = store.get('lantern-best-tower');
+    store.set('lantern-best-tower', Math.max(at, priorFloor)); // the old best floor, still kept
+    const cleared = won ? climb : climb - 1, priorLevel = store.get('lantern-best-level'), best = Math.max(cleared, priorLevel);
+    store.set('lantern-best-level', best);
+    personalBest = (won && cleared > priorLevel) || (at > s.fromFloor && at > priorFloor);
     climbNext = won && climb < TOP ? climb + 1 : won ? 1 : climb; store.set('lantern-tower-at', climbNext); // a lost level is tried again
     const back = won ? 0 : Math.max(0, Math.min(FLOORS - 1 - BACK, at - BACK)); store.set('lantern-tower-floor', back); // three floors below the floor reached (note #142)
     if (won && climb >= TOP) { $('title').textContent = t('top'); $('line').textContent = t('topLine', { n: TOP }); $('go').textContent = t('climbAgain'); }
@@ -931,24 +1072,34 @@ function finish() {
     $('title').textContent = ownDareScore(n, s.dare);
     $('line').textContent = [dareCaption(s.dare), dareGap(n, s.dare), why].filter(Boolean).join(' ');
     $('go').textContent = t('sameRiver');
-    if (dare && dareKey(s.dare) === dareKey(dare)) store.set('lantern-dare-done', JSON.stringify({ k: dareKey(dare), n: Math.max(n, dareDone()?.n ?? 0), seed: s.seed, extra: riverBits(s, s.fromFloor) }));
+    if (dare && dareKey(s.dare) === dareKey(dare)) {
+      const prior = dareDone()?.n ?? 0;
+      personalBest = n > prior;
+      if (!won && !personalBest) bestDareScore = prior;
+      store.set('lantern-dare-done', JSON.stringify({ k: dareKey(dare), n: Math.max(n, prior), seed: s.seed, extra: riverBits(s, s.fromFloor) }));
+    }
   } else if (endless && daily) {
     // A run that ends after midnight UTC was on yesterday's river: it counts for neither day and is not sent.
     const late = ranDay !== today(), pts = score(s), was = plain(store.json('lantern-daily', {})), prior = was.d === today() ? Math.floor(was.s) || 0 : 0, best = Math.max(late ? 0 : pts, prior); if (!late) store.set('lantern-daily', JSON.stringify({ d: today(), s: best }));
     if (!late) boardSend(pts, ticket); ticket = null;
     if (!decided && pts > 0) { $('ask').hidden = false; $('askName').value = playerName(); $('askNote').textContent = t('askNote'); }
-    $('title').textContent = !late && pts > prior ? t('scorePersonalBest', { n: pts }) : String(pts);
+    personalBest = !late && pts > prior;
+    $('title').textContent = personalBest ? t('scorePersonalBest', { n: pts }) : String(pts);
     $('line').textContent = t(late ? 'dailyLate' : 'dailyLine', { why, best }); $('go').textContent = t('playAgain');
   } else if (endless) {
     const pts = score(s), prior = store.get('lantern-best-endless'), best = Math.max(pts, prior); store.set('lantern-best-endless', best);
     const place = onBoard(pts);
     boardSend(pts, ticket); ticket = null;
     if (!decided && pts > 0) { $('ask').hidden = false; $('askName').value = playerName(); $('askNote').textContent = t('askNote'); }
-    $('title').textContent = pts > prior ? t('scorePersonalBest', { n: pts }) : String(pts);
+    personalBest = pts > prior;
+    $('title').textContent = personalBest ? t('scorePersonalBest', { n: pts }) : String(pts);
     $('line').textContent = t(place === 1 && board.length === 1 ? 'endlessFirst' : place ? 'endlessPlace' : 'endlessLine', { why, best, place }); $('go').textContent = t('playAgain');
   } else {
     const night = s.stage, key = `lantern-best-${night}`, reached = dareResult(s);
-    store.set(key, Math.max(reached, store.get(key)));
+    const prior = store.get(key);
+    personalBest = reached > prior;
+    if (!won && !personalBest) bestNightPct = prior;
+    store.set(key, Math.max(reached, prior));
     $('title').textContent = t('riverResult', { n: reached });
     const action = ['dark', 'bank', 'ice', 'log', 'pool', 'geyser', 'isle'].includes(s.over) ? s.over : 'rock';
     $('line').textContent = won ? t(night >= NIGHTS ? 'allNights' : 'clearedNight', { n: night }) : why + ' ' + t(`next_${action}`);
@@ -966,8 +1117,10 @@ function finish() {
   $('dareUrl').hidden = true; $('dareNote').textContent = '';
   $('sub').textContent = story || s.banked === 0 ? t(s.banked === 1 ? 'bankLine1' : 'bankLine', { n: s.banked, bank }) : gained;
   const tune = song?.melody;
-  $('resultDetails').hidden = !musicOn || !tune || tune.played + tune.missed < 4;
-  $('resultMelody').textContent = $('resultDetails').hidden ? '' : t('melodyPlayed', { pct: Math.round(tune.share * 100) });
+  const melodyPct = musicOn && tune && tune.played + tune.missed >= 4 ? Math.round(tune.share * 100) : null;
+  const extra = mod ? {} : { riverSeconds: Math.max(0, Math.floor(s.t)), embersCaught, embersPassed: embersCaught + s.embersMissed, grazes: s.grazes, melodyPct, personalBest, bestNightPct, bestDareScore };
+  if (!mod) resultStats({ ...extra, hearts: s.hearts });
+  rec.end(s.over, { ...summary, ...extra });
   const ran = s;
   const isEnding = () => s === ran && !playing && screen === 'play';
   if (crash) setTimeout(() => { if (isEnding()) $('skipCrash').hidden = false; }, 260);
@@ -1168,31 +1321,59 @@ let floor = 0;
 let size = 1, fire0 = flame();
 function aim(x) { const c = centre(s, s.y), h = view === 'first' ? Math.max(0, half(s, s.y) - boat(s) - 0.01) : half(s, s.y) + 0.02; target = Math.max(c - h, Math.min(c + h, x)); }
 // The tap that ends a pause does not steer until that finger has moved a clear distance (experiments/kit/drag.js).
-// First person takes the same drag when the player chose to slide; there the bank holds the boat, as with the other two ways.
-const dragging = () => view !== 'first' || steering === 'slide';
+const STEERS = ['slide', 'press', 'tilt'];
+const tilt = tiltSteer();
+let steering = 'slide', slide = 0, motionUntil = 0, lastMotion = false;
+const tilting = () => !mod && steering === 'tilt' && tilt.live();
+const activeSteering = () => mod ? 'slide' : steering === 'tilt' && !tilting() ? 'slide' : steering;
+const dragging = () => activeSteering() === 'slide';
+const canResumeFromRiver = () => paused && screen === 'card';
 function steerTo(x) { if (Math.abs(x - s.x) > 0.014) deliberateSteer(); aim(x); }
-const steer = drag(canvas, { playing: () => playing && dragging(), paused: () => paused && dragging(), resume: () => resume(), from: () => s.x, travel: dx => dx * dpr / unit * gain, aim: steerTo, mouse: e => steerTo(mouseX(e)), settle: 12 });
+const steer = drag(canvas, { playing: () => playing && !paused && dragging(), paused: () => canResumeFromRiver() && dragging(), resume: () => resume(), from: () => s.x, travel: dx => dx * dpr / unit * gain, aim: steerTo, mouse: e => steerTo(mouseX(e)), settle: 12 });
 const mouseX = e => { if (view === 'first') return centre(s, s.y) + (e.clientX / innerWidth - 0.5) * 2 * half(s, s.y); if (view === '2d' || !R3) return (e.clientX * dpr - left) / unit; const row = R3.boatRow(), k = canvas3.width / innerWidth; return (e.clientX * k - row.left) / row.unit; };
-// First person: press the left or right half of the screen; hold to keep turning (experiments/kit/sides.js, note #159).
-const pads = sides(canvas, { on: () => view === 'first' && steering !== 'slide', playing: () => playing, paused: () => paused, resume: () => resume() });
-// Tilting the phone steers first person (note #203); pressing a side is the other choice, and takes over when the phone sends no tilt.
-// Both set how fast the boat slides, and the boat stops when the player does. lantern-steer: 'press', 'slide' (a drag, as in 2D and 3D; note #239) or 'tilt'; absent means tilt.
-const tilt = tiltSteer(); const STEERS = ['tilt', 'press', 'slide'], cleanSteer = v => STEERS.includes(v) ? v : 'tilt'; let steering = cleanSteer(read('lantern-steer')), slide = 0;
-const tilting = () => view === 'first' && steering === 'tilt' && tilt.live();
+const pads = sides(canvas, { on: () => activeSteering() === 'press', playing: () => playing && !paused, paused: canResumeFromRiver, resume: () => resume() });
+canvas.addEventListener('pointerdown', () => { if (canResumeFromRiver() && tilting()) resume(); });
 const PRESS = 0.55, TILT = 0.5, REST = 3, FULL = 26; // top sideways speeds (the rules allow 0.95); degrees ignored, degrees for top speed
-function steerShow() { for (const p of document.querySelectorAll('.steerRow')) p.hidden = view !== 'first'; for (const b of document.querySelectorAll('button.steer')) b.textContent = t(steering === 'press' ? 'steerPress' : steering === 'slide' ? 'steerSlide' : 'steerTilt');
-  for (const b of document.querySelectorAll('[data-steer]')) { b.className = b.dataset.steer === (view === 'first' ? steering : 'slide') ? 'on' : ''; b.disabled = view !== 'first' && b.dataset.steer !== 'slide'; } $('steerNote').textContent = t(view === 'first' ? 'steerNoteFirst' : 'steerNoteFlat'); }
-function setSteer(v) { steering = cleanSteer(v); store.set('lantern-steer', steering); steer.drop(); pads.drop(); slide = 0; target = s.x; if (steering === 'tilt') tilt.ask(); steerShow(); if (paused) pauseText(); }
-for (const b of document.querySelectorAll('[data-steer]')) b.addEventListener('click', () => { if (view === 'first') setSteer(b.dataset.steer); });
-for (const b of document.querySelectorAll('button.steer')) b.addEventListener('click', () => setSteer(STEERS[(STEERS.indexOf(steering) + 1) % 3]));
-// Asked inside the click that picks first person or starts a run in it: an iPhone shows its prompt only from a click.
-addEventListener('click', e => { if (steering === 'tilt' && e.target.closest?.('button') && (e.target.id === 'viewNext' ? VIEWS[(VIEWS.indexOf(view) + 1) % 3] === 'first' : view === 'first' || e.target.dataset.view === 'first')) tilt.ask(); }, true);
-function glide() { if (steering === 'slide') { slide = 0; aim(target); return; } // a drag sets the target itself; the bank holds it
-  // first person: the next target, a little to one side; steering into a bank slides along it, so a held press never drives the boat through (a boat nobody steers can still drift into a bend)
-  const lean = tilting() ? tilt.lean() : 0, push = Math.min(1, Math.max(0, Math.abs(lean) - REST) / (FULL - REST)), side = tilting() ? 0 : pads.side();
-  const want = (tilting() ? Math.sign(lean) * push ** 1.3 * TILT : side * PRESS) * pace(s);
+function motionNote() {
+  const note = $('motionNote');
+  let key = '';
+  if (steering === 'tilt' && !tilt.live()) {
+    key = tilt.asking() || performance.now() < motionUntil ? 'motionChecking' : 'motionUnavailable';
+  }
+  const text = key ? t(key) : '';
+  if (note.textContent !== text) note.textContent = text;
+  note.hidden = !key;
+}
+// iPhones show the motion prompt only inside a tap (kit/tilt.js). A saved Tilt asks in the page's first tap (Play, More, or the first touch
+// on the river), once a page load; choosing Tilt in Controls asks too. Where no prompt is needed, a saved Tilt starts listening at boot.
+let motionAsked = false;
+const motionNeedsTap = () => typeof window.DeviceOrientationEvent?.requestPermission === 'function';
+function enableTilt() {
+  motionAsked = true;
+  tilt.zero();
+  motionUntil = window.DeviceOrientationEvent ? performance.now() + 1500 : 0;
+  tilt.ask();
+}
+for (const type of ['click', 'touchend']) addEventListener(type, () => { if (steering === 'tilt' && !motionAsked && !tilt.live()) enableTilt(); }, true);
+function resetSteer() {
+  steer.reset();
+  pads.drop();
+  slide = 0;
+  target = s.x;
+}
+for (const b of $('steers').querySelectorAll('button')) b.addEventListener('click', () => {
+  markSteer();
+  steering = opts.set('steering', b.dataset.steer);
+  resetSteer();
+  if (steering === 'tilt') enableTilt();
+  controls();
+});
+function glide() {
+  const useTilt = tilting(), lean = useTilt ? tilt.lean() : 0;
+  const push = Math.min(1, Math.max(0, Math.abs(lean) - REST) / (FULL - REST));
+  const want = (useTilt ? Math.sign(lean) * push ** 1.3 * TILT : pads.side() * PRESS) * pace(s);
   if (want) deliberateSteer();
-  slide += (want - slide) * (want ? (tilting() ? 0.3 : 0.1) : 0.3); // a press builds up over about a quarter of a second
+  slide += (want - slide) * (want && !useTilt ? 0.1 : 0.3);
   if (Math.abs(slide) < 0.01) slide = 0;
   const room = Math.max(0, half(s, s.y) - boat(s) - 0.01), c = centre(s, s.y), to = s.x + slide * DT;
   target = slide > 0 ? Math.min(to, c + room) : slide < 0 ? Math.max(to, c - room) : s.x;
@@ -1206,6 +1387,7 @@ const steerHint = hint(canvas, {
   played: !introAtLoad,
 });
 function deliberateSteer() {
+  if (tutor) tutor.steering = true;
   if (introDone || mod) return;
   introDone = true;
   steerHint.dispose();
@@ -1214,7 +1396,7 @@ function deliberateSteer() {
 }
 canvas.addEventListener('pointerdown', () => { if (!playing || paused || tutor) return;
   steerHint.dispose();
-  if (view === 'first' && !dragging() && !tilting()) deliberateSteer(); });
+  if (activeSteering() === 'press') deliberateSteer(); });
 function introTick(project, bowY) {
   if (tutor) return;
   const tip = $('tip');
@@ -1233,8 +1415,8 @@ function introTick(project, bowY) {
     }
   }
   tip.classList.toggle('ember', Boolean(words));
-  if (!words && teaching && !s.gentle && !dragging()) words = t(tilting() ? 'tutTilt' : 'tutPress');
   document.body.classList.toggle('ember-instruction', Boolean(words));
+  if (!words && teaching && !dragging()) words = t(tilting() ? 'tutTilt' : 'tutPress');
   if (tip.textContent !== words) tip.textContent = words;
 }
 
@@ -1263,12 +1445,15 @@ $('anew').addEventListener('click', () => { // two taps: the first only asks, so
   tower = true; endless = daily = false; climb = 1; fromFloor = 0; store.set('lantern-tower-at', 1); store.set('lantern-tower-floor', 0); begin(); });
 $('less').addEventListener('click', () => { stage = Math.max(1, stage - 1); menu(); });
 $('more').addEventListener('click', () => { stage = Math.min(opened, stage + 1); menu(); });
-const pickView = async v => { const was = view; await setView(v); if (view !== was) opts.track('view', view, was); };
-for (const b of document.querySelectorAll('#views button')) b.addEventListener('click', () => pickView(b.dataset.view));
-$('viewNext').addEventListener('click', () => pickView(VIEWS[(VIEWS.indexOf(view) + 1) % 3]));
+for (const b of $('views').querySelectorAll('button')) b.addEventListener('click', () => setView(b.dataset.view));
 $('toSettings').addEventListener('click', () => show('settings'));
 $('toModes').addEventListener('click', () => show('modes'));
-$('toView').addEventListener('click', () => show('perspective'));
+function openControls() {
+  show('controls');
+  $('views').querySelector('[aria-pressed="true"]').focus();
+}
+$('toView').addEventListener('click', openControls);
+$('pauseControls').addEventListener('click', openControls);
 $('toShop').addEventListener('click', () => show('shop'));
 $('toCredits').addEventListener('click', () => show('credits'));
 $('toBoard').addEventListener('click', async () => { show('board'); if (gone().length) boardForget(); const out = await boardCall(); shared = out ? out.rows : null; asked++; tab = shared ? 'all' : 'phone'; if (screen === 'board') boardShow(); });
@@ -1292,7 +1477,15 @@ $('boardPlay').addEventListener('click', () => { if (busy) return; endless = tru
 $('name').addEventListener('input', () => { store.set('lantern-name', cleanName($('name').value)); });
 $('name').addEventListener('change', () => { $('name').value = playerName(); boardShow(); });
 $('name').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $('name').blur(); });
-for (const b of document.querySelectorAll('.back')) b.addEventListener('click', () => show('menu'));
+function closeControls() {
+  if (paused) pauseText();
+  show(paused ? 'card' : 'settings');
+  $(paused ? 'pauseControls' : 'toView').focus();
+}
+for (const b of document.querySelectorAll('.back')) b.addEventListener('click', () => {
+  if (screen === 'controls') closeControls();
+  else show('menu');
+});
 $('go').addEventListener('click', () => {
   if (screen !== 'card') return;
   if (paused) { resume(); return; }
@@ -1321,7 +1514,16 @@ $('skipCrash').addEventListener('click', () => {
 // The same recording switch is reachable before play and on the pause card.
 const rec = lab('lantern'), recording = rec.toggle($('recordMenu')), notice = rec.notice($('recordMenu'));
 // Settings (kit/settings.js; owner, 2026-11-27: more options, each with a default, and count who changes them). river: 'gentle' is the
-// default for a player with no save, 'classic' for one who has played before, decided once. view and music keep their old keys.
+// default for a player with no save, 'classic' for one who has played before, decided once.
+// Old flat views always slid. First person used its saved steering or defaulted to tilt.
+// A save with neither an old lantern-steer nor a first-person view has nothing to migrate: it already slides, so a new player gets
+// no marker at boot. The marker is written then, or on the first choice of a view or a steering (markSteer), so a later boot never migrates a new choice.
+const markSteer = () => write('lantern-steer-independent', '1');
+if (read('lantern-steer-independent') !== '1') {
+  const was = read('lantern-steer'), first = read('lantern-view') === 'first';
+  const initial = first ? (STEERS.includes(was) ? was : 'tilt') : 'slide';
+  if ((was !== null || first) && (was === initial || write('lantern-steer', initial))) markSteer();
+}
 const opts = settings('lantern', {
   river: { values: ['gentle', 'classic'], def: () => (newcomer() ? 'gentle' : 'classic') },
   outline: { values: ['1', '0'], def: '1' },
@@ -1329,29 +1531,43 @@ const opts = settings('lantern', {
   gain: { values: ['1', '1.3', '1.7'], def: '1.3' },
   view: { values: VIEWS, def: '2d', key: 'lantern-view' },
   music: { values: ['1', '0'], def: '1', key: 'lantern-music' },
+  steering: { values: STEERS, def: 'slide', key: 'lantern-steer' },
 }, { rec });
+steering = opts.get('steering');
 if (!Number(query.get('gain'))) gain = Number(opts.get('gain')) || 1.3;
 const setDraw = opts.panel($('setRows'), {
+  only: ['river', 'outline', 'haptics', 'gain', 'music'],
   label: id => t(`set_${id}`),
-  name: (id, v) => id === 'view' ? t(`view_${v}`) : ['music', 'outline', 'haptics'].includes(id) ? t(v === '1' ? 'optOn' : 'optOff') : t(`${id}_${v}`),
+  name: (id, v) => ['music', 'outline', 'haptics'].includes(id) ? t(v === '1' ? 'optOn' : 'optOff') : t(`${id}_${v}`),
   what: (id, v) => id === 'river' ? t(`riverWhat_${v}`) : id === 'gain' ? t('gainWhat') : id === 'outline' ? t('outlineWhat') : id === 'haptics' ? t('hapticsWhat') : '',
-  onChange: (id, v) => { if (id === 'gain') gain = Number(v); if (id === 'music') { musicOn = v === '1'; musicShow(); } if (id === 'view') setView(v).then(setDraw); },
+  onChange: (id, v) => { if (id === 'gain') gain = Number(v); if (id === 'music') { musicOn = v === '1'; musicShow(); } },
 });
 window.lanternSet = () => ({ ...opts.snapshot(), changed: opts.changed(), defaults: opts.defaults(), gain, gentle: !!s.gentle }); // read by the browser checks
 // The kit's notice and switch take their words from words.js. The space between the parts stays where the kit puts it.
 if (notice) { const link = notice.querySelector('a'), copy = document.createElement('span'); copy.dataset.i18n = 'notice'; link.dataset.i18n = 'privacy'; notice.replaceChildren(copy, ' ', link); }
 if (recording) { const input = recording.querySelector('input'), copy = document.createElement('span'); copy.dataset.i18n = 'record'; recording.replaceChildren(input, ' ', copy); }
 // Leaving a paused run for the menu ends it and keeps its embers.
-$('toMenu').addEventListener('click', () => { if (paused) { rec.end('quit', { mode: mode(), night: runNightNumber(), reached: Math.floor(pct() * 100), embers: s.taken, hearts: s.hearts }); } if (paused) { paused = false; playing = false; if (!tutor && mod?.started?.() !== false) bankRun(); snd.release(); } clearTutorHelp(); tutor = null; $('tip').textContent = ''; show(mod ? 'mode' : 'menu'); });
+$('toMenu').addEventListener('click', () => {
+  if (paused) {
+    rec.end('quit', { mode: mode(), night: runNightNumber(), reached: Math.floor(pct() * 100), embers: s.taken, hearts: s.hearts, ...(tutor ? { repeats: [...tutor.repeats] } : {}) });
+    paused = false;
+    playing = false;
+    if (!tutor && mod?.started?.() !== false) bankRun();
+    snd.release();
+  }
+  clearTutorHelp(); tutor = null; $('tip').textContent = ''; show(mod ? 'mode' : 'menu');
+});
 
 // Pause: the button, P or Escape, and whenever the page loses the screen (a phone call, another app).
 function pauseText() { // the pause card's words; the language button draws them again
-  $('toMenu').textContent = t('menu'); $('title').textContent = t('paused'); $('line').textContent = mod ? mod.pauseLine() : endless ? t('pauseScore', { n: score(s) }) : tutor ? t('pauseTutor') : tower ? t('pauseTower', { tag: tag(climb), f: Math.floor(progress(s) * FLOORS), of: FLOORS }) : t('pauseNight', { n: s.stage, pct: Math.floor(progress(s) * 100) }); $('sub').textContent = t(view === 'first' && steering !== 'slide' ? (tilting() ? 'touchGoTilt' : 'touchGoFirst') : 'touchGo'); $('go').textContent = t('goOn');
+  $('toMenu').textContent = t('menu'); $('title').textContent = t('paused'); $('line').textContent = mod ? mod.pauseLine() : endless ? t('pauseScore', { n: score(s) }) : tutor ? t('pauseTutor') : tower ? t('pauseTower', { tag: tag(climb), f: Math.floor(progress(s) * FLOORS), of: FLOORS }) : t('pauseNight', { n: s.stage, pct: Math.floor(progress(s) * 100) });
+  $('sub').textContent = t(mod ? 'touchGo' : tilting() ? 'touchGoTilt' : dragging() ? 'touchGoSlide' : 'touchGoPress');
+  $('go').textContent = t('goOn');
 }
 function pause(why) { // why: 'button', 'key', or nothing (the page lost the screen)
   if (!playing || paused) return; if (mod?.pause?.(why)) return; // a mode may take the pause (Race: a live race cannot stop its clock, so the boat retires)
   $('card').classList.remove('story-loss');
-  paused = true; steer.drop(); pads.drop(); keys.clear(); $('viewNext').hidden = !!mod;
+  paused = true; steer.drop(); pads.drop(); keys.clear(); $('pauseControls').hidden = !!mod;
   pauseText();
   $('ask').hidden = true; $('say').style.opacity = 0; show('card'); snd.hold();
 }
@@ -1365,8 +1581,12 @@ const keys = new Set();
 const KEY_SIDE = new Map([['arrowleft', -1], ['a', -1], ['arrowright', 1], ['d', 1]]);
 addEventListener('keydown', e => {
   if (looking) { unlook(); return; }
+  if (screen === 'controls') { if (isPauseKey(e)) closeControls(); return; }
   if (isPauseKey(e)) { paused ? resume() : pause('key'); return; }
-  if (paused) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); resume(); } return; }
+  if (paused) {
+    if ((e.key === ' ' || e.key === 'Enter') && !e.target.closest?.('button, input, a')) { e.preventDefault(); resume(); }
+    return;
+  }
   const key = e.key.toLowerCase();
   if (playing && KEY_SIDE.has(key)) { e.preventDefault(); keys.add(key); deliberateSteer(); }
 });
@@ -1400,7 +1620,7 @@ function react(e) {
     if (playing) { bump($('count')); bump(fuel); }
   }
   if (e === 'graze') { tone(1320, 0.12, 0.05); glow = Math.max(glow, 0.5); }
-  if (e === 'shield') { tone(880, 0.5, 0.1); setTimeout(() => tone(1320, 0.7, 0.08), 110); glow = 1; say(t('sayField'), 1700); }
+  if (e === 'shield') { tone(880, 0.5, 0.1); setTimeout(() => tone(1320, 0.7, 0.08), 110); glow = 1; if (!tutor) say(t('sayField'), 1700); }
   if (e === 'push') { tone(300, 0.15, 0.08, 'triangle', 220); snd.ctx && snd.noise(0.08, 0.1, 900); }
   if (e === 'fieldEnd') tone(660, 0.3, 0.06, 'sine', -300);
   if (e === 'break') {
@@ -1409,12 +1629,14 @@ function react(e) {
   }
   if ((e === 'wisp' || e === 'hurt' || e === 'break') && playing) song?.hit(); // a blow: the melody's streak ends and the music thins for two bars
   if (e === 'wisp') { tone(150, 0.5, 0.2, 'sawtooth'); say(t('sayWisp'), 1400); streak = 0; }
-  if (e === 'heart') { tone(523.25, 0.4, 0.1, 'triangle'); setTimeout(() => tone(783.99, 0.6, 0.1, 'triangle'), 120); glow = 1; say(t('sayHeart'), 1500); }
+  if (e === 'heart') { tone(523.25, 0.4, 0.1, 'triangle'); setTimeout(() => tone(783.99, 0.6, 0.1, 'triangle'), 120); glow = 1; if (!tutor) say(t('sayHeart'), 1500); }
   if (e === 'hurt') {
     // A heart took the blow. Steering restarts from where the boat now is.
     tone(180, 0.25, 0.18, 'triangle'); target = s.x; steer.rebase();
-    const key = `why_${s.impact?.cause}`, cause = t(key);
-    say(cause !== key ? cause : t(s.impact ? 'why_rock' : 'sayHurt'), 1500);
+    if (!tutor) {
+      const key = `why_${s.impact?.cause}`, cause = t(key);
+      say(cause !== key ? cause : t(s.impact ? 'why_rock' : 'sayHurt'), 1500);
+    }
   }
   if (e === 'boost') { [392, 523.25, 783.99, 1046.5].forEach((f, i) => setTimeout(() => tone(f, 0.3, 0.09, 'sawtooth'), i * 60)); glow = 1; say(t('sayBoost'), 1600); }
   if (e === 'slow') { tone(440, 0.9, 0.1); setTimeout(() => tone(330, 1.1, 0.1), 160); glow = 1; say(t('saySlow'), 1800); }
@@ -1422,21 +1644,31 @@ function react(e) {
   if (e === 'big') { tone(196, 0.5, 0.2, 'square'); setTimeout(() => tone(147, 0.7, 0.2, 'square'), 120); shake = 0.4; say(t('sayBig'), 1700); }
   if (e === 'magnet') { tone(660, 0.3, 0.1, 'triangle'); setTimeout(() => tone(990, 0.5, 0.1, 'triangle'), 90); glow = 1; say(t('sayMagnet'), 1700); }
   if (e === 'flare') { [523.25, 783.99, 1046.5, 1568].forEach((f, i) => setTimeout(() => tone(f, 0.7, 0.08), i * 70)); glow = 1; say(t('sayFlare'), 1600); }
-  if (e === 'hit') crashFx(s.over);
+  if (e === 'hit' && !tutor) crashFx(s.over);
   if (e === 'hit' || e === 'hurt' || e === 'break') markImpact();
   if (e === 'out') tone(110, 1.2, 0.2);
   if (e === 'dawn') { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => setTimeout(() => tone(f, 1.6, 0.1, 'triangle'), i * 180)); if (winOn.length) winFx(winOn[Math.floor(Math.random() * winOn.length)]); }
 }
 function tick() {
   const keyed = keys.size > 0;
-  if (view === 'first' && !keyed) glide(); else slide = 0;
+  if (!keyed && !dragging()) glide();
+  else {
+    slide = 0;
+    if (!keyed && view === 'first') aim(target);
+  }
   if (keyed) { deliberateSteer(); target = s.x + 0.1 * KEY_SIDE.get([...keys].at(-1)); }
-  const was = s.x; if (tutor) { s.light = Math.max(s.light, tutor.at === 2 ? 0.2 : 0.45); s.hearts = Math.max(2, s.hearts); }
-  const events = mod ? mod.step(target) : (step(s, target), s.events);
+  const lesson = tutor ? stepTutor(s, tutor, target) : null;
+  if (!tutor && !mod) step(s, target);
+  const events = mod ? mod.step(target) : s.events;
   for (const e of events) { react(e); mod?.react(e); }
-  if (events.includes('brush')) { say(t('brush'), 1900); tone(170, 0.2, 0.07, 'sine', -40); shake = Math.max(shake, 0.25); }
-  for (const e of s.embers) if (e.kind === 'ember' && !e.got && e.y < s.y - 0.35 && !passed.has(e)) { passed.add(e); song?.miss(); } // past the magnet's reach: a note of the melody not played
-  if (tutor) { tutorTick(was); hud(); return; }
+  if (events.includes('brush')) { if (!tutor) say(t('brush'), 1900); tone(170, 0.2, 0.07, 'sine', -40); shake = Math.max(shake, 0.25); }
+  // Past the magnet's reach: this ember was missed, including when the music is off.
+  for (const e of s.embers) if (e.kind === 'ember' && !e.got && e.y < s.y - 0.35 && !passed.has(e)) {
+    passed.add(e);
+    s.embersMissed++;
+    song?.miss();
+  }
+  if (tutor) { tutorTick(lesson); hud(); return; }
   // Things worth saying aloud: the waterfall coming up, and each step harder on the endless river.
   const soon = fall(s, s.y + 1.3) > 0 || fall(s, s.y + 0.6) > 0;
   if (soon && !nearFall) { say(t('sayFall'), 1800); tone(196, 0.9, 0.12, 'sawtooth'); }
@@ -1815,8 +2047,15 @@ function draw(now) {
 function frame(now) {
   requestAnimationFrame(frame); // first, so one bad frame cannot stop the game for good; its error still reaches the console
   const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now;
-  tilt.awake(playing && !paused && tilting());
-  if (playing && !paused && !tilt.asking()) { acc += dt; while (acc >= DT && playing) { tick(); acc -= DT; } }
+  const motion = tilting();
+  if (motion !== lastMotion) {
+    lastMotion = motion;
+    resetSteer();
+    if (canResumeFromRiver()) pauseText();
+  }
+  if (screen === 'controls') motionNote();
+  tilt.awake(playing && !paused && motion);
+  if (playing && !paused) { acc += dt; while (acc >= DT && playing) { tick(); acc -= DT; } }
   else if (looking) drift(dt);
   if (pickupFx) {
     const pickupAge = fxAge(pickupFx, now);
@@ -1838,8 +2077,7 @@ function frame(now) {
 const GLOBE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor"/><ellipse cx="12" cy="12" rx="4" ry="9" fill="none" stroke="currentColor"/><path d="M3 12h18" stroke="currentColor"/></svg>';
 const localizeNotes = () => $('notes-button')?.setAttribute('aria-label', t('notes')); $('notesScript')?.addEventListener('load', localizeNotes);
 function redraw() {
-  document.title = t('title'); apply(); musicShow(); views(); localizeNotes();
-  if (viewNote) noteView(viewNote);
+  document.title = t('title'); apply(); musicShow(); controls(); localizeNotes();
   $('name').placeholder = $('askName').placeholder = t('typeName'); $('got').textContent = t('got');
   for (const id of ['menuLanguage', 'pauseLanguage']) { $(id).innerHTML = GLOBE + `<span aria-hidden="true">${t('langCode')}</span>`; $(id).setAttribute('aria-label', t('switchLanguage')); }
   const label = document.querySelector('.kit-hint[data-kind="hand-drag"] .label'); if (label && label.textContent) label.textContent = t('hint');
@@ -1859,7 +2097,9 @@ redraw();
 const askedMode = (query.get('mode') ?? '').split('?')[0]; // the worker's lab redirect adds the old address's own query after ?mode=spark
 const askedView = (query.get('view') ?? '').split('?')[0]; // /lantern/?view=3d opens this visit in 3D (the lab's old ripples address); the saved choice is kept
 const startView = VIEWS.includes(askedView) ? askedView : read('lantern-view', '2d');
-views(); if (startView !== '2d' && !Object.hasOwn(MODES, askedMode)) setView(startView, false);
+// A saved Tilt: start listening now where no prompt is needed; an iPhone asks in the first tap instead (enableTilt above).
+if (steering === 'tilt' && !motionNeedsTap()) enableTilt();
+if (startView !== '2d' && !Object.hasOwn(MODES, askedMode)) setView(startView, false);
 // A flame link lands straight on the handoff: the menu stays unseen for the moment the mode takes to load.
 if (dare || PORTAL || askedMode !== 'flame') document.body.classList.remove('flame-arriving');
 show('menu'); if (!dare) chooseMode(askedMode).finally(() => document.body.classList.remove('flame-arriving')); // /lantern/?mode=spark opens with Spark chosen
