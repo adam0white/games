@@ -305,5 +305,17 @@ console.log('ranks reachable: ok');
       const tut = sim.newCatch({ need: { tomato: 1 }, hard: 30, tutorial: true, speed: 1.85 }), real = sim.newCatch({ need: { tomato: 1 }, hard: 0 }); assert.ok(tut.fall < real.fall * 1.9, 'a tutorial catch ignores the pace');
     }
   }
+  // Switching freely (a setting): the sky waits while the cook is at a station and falls while they are away from it;
+  // the guest at the counter keeps waiting and the tip is set at the serve; the shift ends only after the left dish is served.
+  { const s = sh.newShift({ save: saveAt(4), seed: 5, juggle: true }); for (let i = 0; i < 60 * 14; i++) sh.stepShift(s, sim.DT, 0);
+    assert.ok(s.juggle && !sh.newShift({ save: saveAt(4), seed: 5 }).juggle && s.sky.items.length, 'switching is off unless asked for');
+    const e = s.line[0]; e.ready = true; const n = s.sky.items.length; assert.ok(sh.startCook(s, e)); assert.equal(s.sky.items.length, n, 'the sky is kept, not cleared');
+    const ys = s.sky.items.map(it => it.y), left = e.left; for (let i = 0; i < 60; i++) sh.stepShift(s, sim.DT, 0);
+    assert.deepEqual(s.sky.items.slice(0, ys.length).map(it => it.y), ys, 'the sky does not move while the cook is at a station'); assert.ok(e.left < left, 'the guest at the counter keeps waiting');
+    s.away = 'fry'; for (let i = 0; i < 30; i++) sh.stepShift(s, sim.DT, 0); assert.ok(s.sky.items.some((it, i) => ys[i] != null && it.y !== ys[i]) || s.sky.items.length !== ys.length, 'away from the dish, the sky falls');
+    e.left = 0.1 * e.full; const b = sh.finish(s, 1); assert.equal(e.tipShare, 0, 'the tip is set at the serve'); assert.ok(b.tip === 0 && s.at === null);
+    const s2 = sh.newShift({ save: saveAt(4), seed: 5, juggle: true }); for (let i = 0; i < 60 * 14; i++) sh.stepShift(s2, sim.DT, 0);
+    const f = s2.line[0]; f.ready = true; sh.startCook(s2, f); s2.away = 'chop'; s2.line = []; s2.t = s2.secs; for (let i = 0; i < 30; i++) sh.stepShift(s2, sim.DT, 0);
+    assert.ok(!s2.doors && !s2.over, 'the doors close but the shift waits for the left dish'); sh.finish(s2, 1); sh.stepShift(s2, sim.DT, 0); assert.ok(s2.over); }
   console.log('rush: ok');
 }

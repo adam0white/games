@@ -296,3 +296,19 @@ body.rush.mis #banner { top: calc(var(--rb, 150px) + 46px); }
 #shop #starBox button { min-height: 44px; min-width: 0; padding: 6px 22px; font-size: 17px; margin: 2px 0; }
 #shop .shopFoot { display: flex; gap: 8px; align-items: center; margin: 6px 0 0; } #shop .shopFoot button { margin: 0; min-width: 0; } #shop #shopGo { flex: 1; padding-left: 8px; padding-right: 8px; } #shop #shopBack { flex: none; }
 @media (max-width: 520px) { #shop .card.wide { width: calc(100% - 12px); padding-left: 10px; padding-right: 10px; } }
+
+/* Switching freely in a Rush: Cook, Sky, Back. Bottom left, where the ticket is not in the sky; above the ticket at a station. */
+#swap { position: fixed; left: calc(10px + env(safe-area-inset-left)); bottom: calc(22px + env(safe-area-inset-bottom)); display: none; align-items: center; justify-content: center; min-width: 96px; min-height: 52px; padding: 6px 14px; border: 3px solid var(--ink); border-radius: 16px; background: #fffdf5; box-shadow: 0 5px 0 var(--shade); font: 900 17px/1 system-ui, sans-serif; color: var(--ink); z-index: 7; touch-action: none; overflow: hidden; }
+#swap span { position: relative; }
+#swap.cook { background: #ffcf4a; animation: swapCook .6s ease-in-out infinite alternate; }
+#swap.sky { background: #bfe6ff; }
+#swap.back { background: #ffcf4a; }
+#swap.heat::before { content: ''; position: absolute; inset: 0; width: var(--heat); background: #ff9a3c; }
+#swap.good::before { background: #5fcf6a; }
+#swap.over::before { background: #f2a33a; }
+#swap.burn { animation: swapBurn .3s steps(1) infinite; }
+#swap.burn::before { background: #d63b2f; }
+#swap:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--shade); }
+@keyframes swapCook { to { transform: scale(1.06); } }
+@keyframes swapBurn { 50% { border-color: #d63b2f; } }
+@media (prefers-reduced-motion: reduce) { #swap.cook, #swap.burn { animation: none; } }
