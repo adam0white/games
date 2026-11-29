@@ -658,3 +658,128 @@ The note picked "Show the hints in words in the first cases too". That was the p
 
 ### Left as a proposal (2026-11-25)
 - A switch to keep the words on in every case, for players who want them.
+
+## 2026-11-29: small-games graduation (hub refresh)
+
+Bar from the brief: understood in ten seconds with no reading; a real decision with a cost in the first minute; hard
+soon and changing; every action answered with sound and motion.
+
+### What the play records say (3 players, 24 runs, 23 minutes; private, digest only)
+
+- Every accusation was right and every case scored three stars. Nobody lost a case.
+- The "20 retries" in the summary are Next/Play presses after a solve, not retries after a loss.
+- Cases 1 to 7 were solved in 5 to 15 s, often after looking at one clock mark: they are too easy to need the clock.
+- The practice took 32 to 41 s for the two players who played it; 8 worded steps, 3 of them gated by OK.
+- One player cleared cases 1 to 14 quickly, then left a Hard Daily after 55 s (2 alibis read, 9 marks) and a Daily
+  after 3 s. That is where cases start to feel the same: chapter III opens with the same three mechanics.
+
+### What a guesser does on the old build (`guess.mjs`, pointer-free, sim only)
+
+A random accuser clears all 36 cases: 184 accusations, 83 of 108 stars, 41 losses. A loss only reshuffled the case,
+so guessing was a strategy. The work below makes a wrong accusation cost something that lasts.
+
+### Pass lines (written before each slice)
+
+S1 first ten seconds
+- Practice: every step ends by the player's own move (OK stays as a shortcut); a scripted player with human pauses
+  reaches the stamp in under 25 s. Pass: `phone.mjs alibi` still green; practice finishes with pointer input only.
+- Case 1: one cue at a time. The kit drag hand waits until the player has looked at one alibi; the in-canvas
+  "Who lied?" plate is not drawn while the words line says the same. Pass: screenshot at 390x844 shows one cue.
+- First accusation in case 1 under 30 s for the skilled bot at human pace (0.6 s per move).
+
+S2 real cost
+- The first solve after a loss scores one star (no new save field: `retries[level] > 0 && !stars[level]`).
+- A chapter opens the next only with two stars a case on average; `profile.level` never goes down.
+- Replaying a case with fewer than three stars deals a fresh draw, so a remembered answer does not help.
+- Pass: the guesser stalls at a chapter gate or needs at least 3x the skilled bot's 36 accusations; the skilled bot
+  still clears 36 cases with 108 stars; the idle bot earns 0 stars.
+
+S3 night shift (content that keeps changing)
+- Endless generated cases on one `kit/curve.js` gradient (`SHIFT` in sim.js): suspects 5 to 8, marks 7 to 12, rooms 5
+  to 6, mix 0.25 to 0.85; a new kind of contradiction joins at shift cases 2, 4, 6, 9, 12, 15.
+- Every dealt case passes `solve()`: exactly one alibi contradicted, nothing unreadable.
+- Three lives, four clean solves refill one. New key `alibi-shift` `{ best, runs }`; no existing key changes.
+- Pass: `SHIFT.problems()` empty at pace 1 and 1.5; 0 unfair cases over 40 seeds x 30 cases; mean count, marks and
+  kinds per case rise between shift cases 0-4, 5-9 and 10-19; the guesser's mean shift length is under 2.
+
+S4 options and juice
+- `hints` auto/always/off (default auto), `pace` calm/brisk (default calm), `look` lamplit/bright (default lamplit)
+  through `kit/settings.js`, `snapshot()` in every `rec.start`, buttons in the pause card.
+- Sound and motion through `kit/fx.js` for scrub detents, a wrong stamp (shake, star falls) and the reveal.
+- Pass: each setting changes an observable outcome in a check; 320x568 pause card fits without clipping.
+
+S5 small-games home
+- `kit/home.js` wraps the recorder; "‹ Small games" shows on menu and end cards only with `?from=small`; a solved
+  campaign or shift case reports `won` to `hub:results`.
+
+### What changed (2026-11-29)
+
+- Practice: each step ends by the player's own move (touch, drag, tap the next portrait, pick up the stamp); OK stays.
+  A pointer-only script that never presses OK stalls at step 0 on the old build and reaches the reveal on the new one
+  (`noOk` script, 390x844). People's times on the new practice are not measured.
+- One cue at a time: the canvas "Who lied?" plate is drawn only when the words line is not showing; the kit drag hand
+  waits until an alibi has been opened and stays away from the cases that have their own finger (words shown).
+  The chapter numeral over the case number is 11 px Georgia, centred (was 8 px, read as a stray tick).
+- Cost: the first solve after a loss scores one star (the loss card says so); a solve under three stars deals a fresh
+  draw next time; a chapter opens the next at 2.5 stars a case (18 of 21, 20 of 24). A shut gate turns Next into
+  Cases and the picker shows the count. `sim.js recordSolve/recordLoss` hold the rule for game and bots alike.
+- Stakeout (code name shift): endless generated cases on the `SHIFT` gradient, three lamps, four clean solves refill
+  one, opens after case 7. Each new kind's first case carries the campaign lesson's aids. Best and runs in the new key
+  `alibi-shift`. A reload mid-stakeout deals the same case with the same lamps.
+- Rank (Rookie to Legend, 7 steps): stars plus three per best stakeout case; shown with the star total and on the
+  result card, with "New rank" when it rises.
+- Options in the pause card: hints auto/always/off, pace calm/brisk, look lamplit/bright; `snapshot()` in every
+  `rec.start`.
+- Juice through `kit/fx.js`: scrub detents, a wrong stamp (low buzz, board shake, a star or lamp drops, 35 ms
+  vibration where allowed), the reveal chord and a thump with a jolt when the stamp lands.
+- `kit/home.js`: "‹ Small games" on the menu and end cards with `?from=small`; a solve reports `won` to `hub:results`.
+
+### Numbers (bots.mjs; 20 seeds per row)
+
+| player | campaign accusations | stars | case reached after 108 accusations |
+|---|---|---|---|
+| skilled (solver) | 36 | 108 | 36 |
+| careless 10% | 38.7 | 105.4 | 36 |
+| careless 30% | 50.6 | 98.4 | 36 |
+| guesser, new rules | 410.7 | 83.7 | 11.8 |
+| guesser, old rules | 210.1 | 71.9 | 21.5 |
+| idle | 0 | 0 | 1 |
+
+The check "a guesser needs 8x the skilled accusations while a 10% careless player needs under 1.25x" passes under the
+new rules and fails under the old ones (no cap, no gate). Stakeout, 30 runs each: skilled 30 of 30 cases, guesser 0.93
+cases on average (best 2), idle 0. Stakeout difficulty by case: suspects 5.8, 7, 7, 7.75; marks 8.2, 9.8, 10.5, 11;
+kinds per case 0.47, 1.55, 3.31, 3.98 (cases 0-4, 5-9, 10-19, 20-39). 960 stakeout cases over 24 seeds at each pace
+(calm and brisk, 1,920 in all): all fair by `solve()` and by the bots' own `prove()`. The solver also finds exactly the liar in all 36 cases x 9 variants and
+reports two liars on a planted second lie.
+
+### Tried and dropped
+
+- A chapter gate at 2.0 stars a case: a pure guesser averages about 2.0, so it passed the gate (306 accusations).
+- Gates at 2.34 and 2.67: 2.5 separates guessing from slips best (careless 30% needs 50.6 accusations at 2.5, 52.5 at
+  2.67).
+- "Night shift" as the mode's name: the site already has a game called Night shift; the mode is "Stakeout".
+- A new kind of contradiction for the stakeout: not built. It reuses the six existing kinds (staggered, two marks,
+  masks, the dark, floors, carrier), one joining at cases 2, 4, 6, 9, 12, 15 and then mixing.
+
+### Review fixes (outside review, first-ten-seconds lens)
+
+- Leaving a campaign case after a wrong stamp now records a loss (new draw, first solve scores one star). Before,
+  Pause > Menu > Play brought the same case back with three stars. Checked in `check.mjs`.
+- Practice: the "jump to 7:10" step needs the fox selected; switching to the rabbit skipped two steps.
+- The last wrong stamp holds the board 750 ms (0 with reduced motion) so the shake and fall play before the card;
+  no finger is drawn in that pause.
+- Hints off draws no pointing finger anywhere outside practice; "Who lied?" and the wrong-stamp cost stay.
+- A setting tap answers with motion: audio is held while paused, so its tone used to sound on Resume.
+- Stakeout: a solve after a miss resets the clean count (and `clean 0` no longer counts as a refill); a reload on the
+  reveal or result card between cases resumes the next case; the recorded level is the case played, not the next.
+- Left open from the review: cases 1 and 2 can be solved from the crime room alone and cases 3 to 7 by room outline
+  (fixed campaign content, the contract keeps it); a stakeout case where every alibi sits at the blackout mark can
+  be solved by sound alone, so the mask exchange in it adds no deduction; the menu shows modes before the game.
+
+### Not verified
+
+- No person has played the new practice, the cost rules, the gate or the stakeout. The bots are the only players.
+- The 2.5 gate is tuned on bots, not on people; the play records show people scoring three stars almost always.
+- Vibration was not felt on a device; Playwright cannot.
+- A lost Daily still retries for full credit, so the guessing proof covers the campaign and the stakeout, not the Daily.
+- The menu shows nine controls, locked modes included, to a newcomer. Left as it was.

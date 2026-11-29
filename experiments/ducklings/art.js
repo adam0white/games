@@ -441,5 +441,7 @@ export function chapterBadge(g, x, y, u, icon) {
     g.strokeStyle = '#704638'; g.lineWidth = u * .022; g.lineCap = 'round';
     g.beginPath(); g.moveTo(x, y - .075 * u); g.lineTo(x, y); g.lineTo(x + .055 * u, y + .035 * u); g.stroke();
   } else if (icon === 'rescue') duckling(g, x, y, .45, u * 5, 0, 1, { trait: 'eager' });
+  else if (icon === 'log') { oval(g, '#6f9f8f', x, y, u * .2, u * .17); log(g, x, y + .01 * u, .1, .045, u, 2); }
+  else if (icon === 'heron') heronBird(g, x - .05 * u, y, -.5, u * 2.4);
   else lilyPad(g, x, y, .14 * u, .25, true);
 }

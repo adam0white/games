@@ -1,12 +1,15 @@
 // Harvest Morning: the page. View, input, sound, save, cards. The rules are in sim.js.
 import * as sim from './sim.js';
-import { DT, LEVELS, HELP, HELPERS, RIVAL, LANE, SWEEP, STAND, LYING, GONE, NEST_BONUS } from './sim.js';
-import { C, TAU, rrect, ell, grain, star, person, sheaf, cart, crow, stone, hare, whetstone, reason, job, cloud, sun, wheat } from './art.js';
+import { DT, LEVELS, HELP, HELPERS, RIVAL, LANE, STAND, LYING, GONE, TOOLS, TOOL_IDS, PACE } from './sim.js';
+import { C, TAU, rrect, ell, grain, star, person, sheaf, cart, crow, stone, hare, whetstone, reason, job, cloud, sun, wheat, oxen, tool } from './art.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { music } from '../kit/music.js';
-import { SONG, mood, heard } from './song.js';
-import { t } from './words.js';
+import { SONG, mood, heard, spaced } from './song.js';
+import { t, lang, apply, setLang } from './words.js';
+import { settings } from '../kit/settings.js';
+import { feedback } from '../kit/fx.js';
+import { home } from '../kit/home.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
@@ -17,22 +20,42 @@ const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// ---------- the save: one JSON blob; fields only ever grow
-const KEY = 'harvest-save';
+// ---------- the save. `harvest-save` keeps the format it always had (v, sound, stars and best for days 1 to 12, runs,
+// daily, board). Everything newer lives beside it in `harvest-barn`: later days in `more`, the barn in `bank`, what each
+// day has already paid in `paid`, the tools in `tools`, the resting ox in `stable`.
+const KEY = 'harvest-save', BARN = 'harvest-barn';
 const hadSave = readJson(KEY, null) !== null;
-const save = { v: 1, sound: true, stars: Array(LEVELS.length).fill(0), best: Array(LEVELS.length).fill(0), runs: 0, daily: {}, board: [] };
+const save = { v: 1, sound: true, stars: Array(LEVELS.length).fill(0), best: Array(LEVELS.length).fill(0), runs: 0, daily: {}, board: [], more: { stars: {}, best: {} }, bank: 0, paid: {}, tools: {}, stable: false };
 {
   const old = readJson(KEY, null);
+  const barn = (b => b && typeof b === 'object' ? b : null)(readJson(BARN, null));
+  const num = v => Number.isFinite(v) && v >= 0;
   if (old && typeof old === 'object') {
     if (typeof old.sound === 'boolean') save.sound = old.sound;
     if (Number.isFinite(old.runs)) save.runs = old.runs;
-    for (const k of ['stars', 'best']) if (Array.isArray(old[k])) old[k].forEach((v, i) => { if (i < LEVELS.length && Number.isFinite(v) && v >= 0) save[k][i] = v; });
+    for (const k of ['stars', 'best']) if (Array.isArray(old[k])) old[k].forEach((v, i) => { if (i < LEVELS.length && num(v)) save[k][i] = v; });
     if (old.daily && typeof old.daily === 'object' && !Array.isArray(old.daily)) save.daily = Object.fromEntries(Object.entries(old.daily).filter(([d, v]) => /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(v)).sort().slice(-30));
     if (Array.isArray(old.board)) save.board = old.board.filter(e => e && /^\d{4}-\d{2}-\d{2}$/.test(e.d) && Number.isFinite(e.k)).slice(0, 10);
   }
+  if (barn) {
+    for (const k of ['stars', 'best']) if (barn.more?.[k] && typeof barn.more[k] === 'object') for (const [d, v] of Object.entries(barn.more[k])) if (/^\d{1,4}$/.test(d) && Number(d) > LEVELS.length && num(v)) save.more[k][d] = k === 'stars' ? Math.min(3, Math.floor(v)) : v;
+    if (barn.tools && typeof barn.tools === 'object') for (const id of TOOL_IDS) if (num(barn.tools[id])) save.tools[id] = Math.min(TOOLS[id].max, Math.floor(barn.tools[id]));
+    if (barn.paid && typeof barn.paid === 'object' && !Array.isArray(barn.paid)) for (const [d, v] of Object.entries(barn.paid)) if (/^(\d{1,4}|d\d{4}-\d{2}-\d{2})$/.test(d) && num(v)) save.paid[d] = v;
+    if (barn.stable === true) save.stable = true;
+  }
+  if (barn && num(barn.bank)) save.bank = Math.floor(barn.bank);
+  else { // a save from before the market: the barn holds what the starred fields kept, and those days have paid it
+    save.stars.forEach((n, i) => { if (n > 0 && save.best[i] > 0) { save.bank += Math.floor(save.best[i]); save.paid[i + 1] = save.best[i]; } });
+  }
 }
-const store = () => writeJson(KEY, save);
-const unlocked = () => { let n = 0; while (n < LEVELS.length && save.stars[n] > 0) n++; return Math.min(n, LEVELS.length - 1); };
+const store = () => {
+  const { more, bank, paid, tools, stable, ...old } = save;
+  writeJson(KEY, old); writeJson(BARN, { v: 1, more, bank, paid, tools, stable });
+};
+const starsOf = d => d <= LEVELS.length ? save.stars[d - 1] : save.more.stars[d] ?? 0;
+const bestOf = d => d <= LEVELS.length ? save.best[d - 1] : save.more.best[d] ?? 0;
+const unlocked = () => { let d = 1; while (d < 9999 && starsOf(d) > 0) d++; return d; }; // the first day without a star
+const totalStars = () => save.stars.reduce((a, b) => a + b, 0) + Object.values(save.more.stars).reduce((a, b) => a + b, 0);
 
 // Today's field: one seed for everyone on the same UTC date (?date=YYYY-MM-DD for another day).
 const today = /^\d{4}-\d{2}-\d{2}$/.test(query.get('date') ?? '') ? query.get('date') : new Date().toISOString().slice(0, 10);
@@ -73,16 +96,39 @@ const SFX = {
   step() { noise(0.035, 0.025, 900); },
 };
 const buzz = ms => { if (save.sound && navigator.vibrate) try { navigator.vibrate(ms); } catch {} };
+Object.assign(SFX, {
+  gold() { [1175, 1568, 2093].forEach((f, i) => later(i * 45, () => tone(f, 0.16, 0.05, 'triangle'))); },
+  spoil() { tone(300, 0.14, 0.05, 'sine', -140); noise(0.08, 0.05, 1800); },
+  wet() { noise(0.3, 0.1, 1500); tone(180, 0.2, 0.05, 'sine', -60); },
+  thunder() { noise(1.1, 0.22, 110); tone(48, 0.9, 0.09, 'sawtooth', -10); },
+  showerWarn() { tone(660, 0.12, 0.06, 'square'); later(160, () => tone(660, 0.12, 0.06, 'square')); },
+  shower() { noise(1.6, 0.12, 2600); },
+  soggy() { tone(240, 0.1, 0.03, 'sine', -80); },
+  buy() { [659, 784, 1047].forEach((f, i) => later(i * 70, () => tone(f, 0.2, 0.08, 'triangle'))); noise(0.1, 0.06, 4000); },
+  no() { tone(200, 0.12, 0.05, 'square', -30); },
+  coin() { tone(1319, 0.08, 0.04, 'triangle'); },
+});
+// Every action answers through one call (kit/fx.js), so a check can read which actions answered.
+const { fx, bump, log: fxLog } = feedback({ canSound: () => true });
 
 // ---------- lab recording
-const rec = lab('harvest');
+// Opened from the small games' home (?from=small), the menu and end cards get the way back, and a finished run is reported there.
+const rec = home(lab('harvest', { lang }), { slug: 'harvest', back: ['#menu .card', '#end .card'], lang });
+
+// ---------- options (kit/settings.js): each has a recorded default, and the values in use go into every run's start
+const set = settings('harvest', {
+  pace: { values: ['calm', 'steady', 'brisk'], def: 'steady' },   // how long the rain takes (sim.PACE)
+  aim: { values: ['above', 'under'], def: 'above' },              // the farmer walks to a point above the finger, or under it
+  look: { values: ['morning', 'dusk'], def: 'morning' },          // the colours of the day
+  shake: { values: ['on', 'off'], def: 'on' },                    // the screen shakes at thunder and stones
+}, { rec });
 rec.notice($('menu').firstElementChild);
 rec.toggle($('paused').firstElementChild);
 
 // ---------- canvas and layout (CSS pixels)
 const cv = $('c'), g = cv.getContext('2d');
 let W = 0, H = 0, dpr = 1, st = 0, sb = 0, c = 30, ox = 0, oy = 0, hud = { x: 12, y: 8, w: 300, h: 34 }, vergeTop = 0, slots = [], tufts = [];
-const VERGE = 100;
+const VERGE = 100, AIR = 1.1; // AIR: cells kept free above and beside the field, where the storm cloud waits
 function layout() {
   dpr = Math.min(2, devicePixelRatio || 1);
   W = innerWidth; H = innerHeight;
@@ -101,8 +147,8 @@ function fit() {
   const top = st + 8 + 36 + 6 + 30 + 4, bottom = vergeTop - 6;
   // the cart may stand past the field's edge: leave room for it
   const padL = Math.max(0, 1.4 - s.cart.x), padR = Math.max(0, s.cart.x + 1.2 - s.cols);
-  c = Math.max(14, Math.min(64, (Math.min(W, 560) - 16) / (s.cols + padL + padR), (bottom - top) / (s.rows + LANE)));
-  ox = (W - (s.cols + padL + padR) * c) / 2 + padL * c; oy = top + Math.max(0, (bottom - top - (s.rows + LANE) * c) / 2);
+  c = Math.max(H < 440 ? 6 : 14, Math.min(64, (Math.min(W, 560) - 16) / (s.cols + padL + padR), (bottom - top) / (s.rows + LANE + AIR * 0.6)));
+  ox = (W - (s.cols + padL + padR) * c) / 2 + padL * c; oy = top + AIR * 0.6 * c + Math.max(0, (bottom - top - (s.rows + LANE + AIR * 0.6) * c) / 2);
   placeSlots();
 }
 addEventListener('resize', layout);
@@ -110,46 +156,89 @@ const hash = (a, b) => { let h = Math.imul(a * 374761393 + b * 668265263, 127412
 const sx = x => ox + x * c, sy = y => oy + y * c;
 
 // ---------- run state
-let s = null, prev = null, level = 0, daily = false, playing = false, paused = false, screen = 'menu', acc = 0, last = performance.now(), clock = 0;
+let s = null, prev = null, level = 0, daily = false, gain = 0, thunderAt = 0, playing = false, paused = false, screen = 'menu', acc = 0, last = performance.now(), clock = 0;
+let dashed = false;
 let finger = null, keys = new Set(), parts = [], floats = [], shake = 0, flash = 0, banner = null, cartBounce = 0, endAt = 0, hireGuard = {}, lastTouched = 0, swing = 0, bob = 0, hares = [], gusts = [], ending = null, ripple = [], soakedWheat = [];
 let ears = null; // per cell: ear offsets, so the field looks hand-made but stays the same
 const seedQ = query.has('seed') ? Number(query.get('seed')) >>> 0 : null;
-const levelQ = query.has('level') ? Math.max(1, Math.min(LEVELS.length, Number(query.get('level')) || 1)) - 1 : null;
+const levelQ = query.has('level') ? Math.max(1, Math.min(999, Math.floor(Number(query.get('level')) || 1))) - 1 : null;
 const timeQ = Number(query.get('time')) > 0 ? Number(query.get('time')) : null; // a shorter morning, for checks
 let runN = 0;
+const hooked = timeQ !== null || query.has('date');
 
-const show = screens(['menu', 'levels', 'paused', 'end'], name => {
+let optionsFrom = 'menu', marketFrom = 'menu';
+const show = screens(['menu', 'levels', 'market', 'options', 'paused', 'end'], name => {
   screen = name;
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
   if (name === 'menu') menu();
   if (name === 'levels') levels();
-  for (const id of ['sound1', 'sound2']) $(id).textContent = `Sound: ${save.sound ? 'on' : 'off'}`;
+  if (name === 'market') market();
+  for (const id of ['sound1', 'sound2']) $(id).textContent = t(save.sound ? 'soundOn' : 'soundOff');
+  for (const id of ['barn1', 'barn2']) { $(id).textContent = `${t('barn')} · ${save.bank}`; $(id).classList.toggle('can', canBuy()); }
   musicLabels();
 });
 function musicLabels() { for (const id of ['music1', 'music2']) { $(id).textContent = t(musicOn ? 'musicOn' : 'musicOff'); $(id).setAttribute('aria-pressed', String(musicOn)); } }
 musicLabels();
+const price = id => sim.price(id, save.tools[id] ?? 0);
+const toolsNow = () => save.stable ? { ...save.tools, ox: 0 } : save.tools; // the ox can be left in the stable for a morning
+const canBuy = () => TOOL_IDS.some(id => price(id) <= save.bank);
 
 function menu() {
-  const n = unlocked(), total = save.stars.reduce((a, b) => a + b, 0);
-  $('play').textContent = save.stars[0] ? `Field ${n + 1}` : 'Play';
-  $('daily').style.display = save.stars[0] ? '' : 'none';
-  $('fields').style.display = save.stars[0] ? '' : 'none';
-  $('menuLine').textContent = save.stars[0] ? `★ ${total} of ${LEVELS.length * 3}` + (today in save.daily ? `  ·  today's best ${save.daily[today]}` : '') : '';
-  if (!s || playing) demo();
+  const d = unlocked(), any = starsOf(1) > 0;
+  $('play').textContent = any ? t('day', { n: d }) : t('play');
+  for (const id of ['daily', 'fields', 'barn1']) $(id).style.display = any ? '' : 'none';
+  $('menuLine').textContent = any ? t('stars', { n: totalStars() }) + (today in save.daily ? `  ·  ${t('bestToday', { n: save.daily[today] })}` : '') : '';
+  if (!s || playing || s.over) demo();
   drawHero();
 }
 function levels() {
   const box = $('grid'); box.textContent = '';
   const n = unlocked();
-  LEVELS.forEach((L, i) => {
-    const b = document.createElement('button');
-    b.innerHTML = `${i + 1}<small>${'★'.repeat(save.stars[i])}${'☆'.repeat(3 - save.stars[i])}</small>`;
-    b.disabled = i > n; if (save.stars[i]) b.classList.add('done');
-    b.dataset.level = i + 1;
-    b.addEventListener('click', () => { snd.unlock(); begin(i, false); });
+  for (let d = 1; d <= Math.max(LEVELS.length, n); d++) {
+    const b = document.createElement('button'), st = starsOf(d);
+    b.innerHTML = `${d}<small>${'★'.repeat(st)}${'☆'.repeat(3 - st)}</small>`;
+    b.disabled = d > n; if (st) b.classList.add('done'); if (d === n) b.classList.add('daynow');
+    b.dataset.level = d;
+    b.addEventListener('click', () => { snd.unlock(); begin(d - 1, false); });
     box.append(b);
-  });
+  }
 }
+// The market: tools bought with the barn's grain. Prices from kit/econ.js through sim.price.
+function market() {
+  $('bankLine').textContent = t('inBarn', { n: save.bank });
+  const box = $('stalls'); box.textContent = '';
+  for (const id of TOOL_IDS) {
+    const own = save.tools[id] ?? 0, max = TOOLS[id].max, p = price(id);
+    const row = document.createElement('div'); row.className = 'stall'; row.dataset.tool = id;
+    const pic = document.createElement('canvas'), r = Math.min(2, devicePixelRatio || 1); pic.width = pic.height = 52 * r;
+    const q = pic.getContext('2d'); q.setTransform(r, 0, 0, r, 0, 0); tool(q, id, 26, 26, 40);
+    const mid = document.createElement('div');
+    mid.innerHTML = `<b></b><small></small><span class="pips">${'●'.repeat(own)}${'○'.repeat(max - own)}</span>`;
+    mid.querySelector('b').textContent = t('t_' + id); mid.querySelector('small').textContent = t('w_' + id);
+    const b = document.createElement('button');
+    const swap = id === 'ox' && own >= max; // an owned ox works or rests: one tap
+    b.textContent = swap ? t(save.stable ? 'oxOff' : 'oxOn') : own >= max ? t('owned') : t('buy', { n: p }); b.disabled = own >= max && !swap; b.classList.toggle('can', own < max && p <= save.bank);
+    b.addEventListener('click', () => {
+      if (swap) { save.stable = !save.stable; store(); rec.event('ox', { stable: save.stable }); fx('ox', SFX.tap); market(); return; }
+      if (price(id) > save.bank) { fx('buy-no', SFX.no, () => bump($('bankLine'))); return; }
+      save.bank -= price(id); save.tools[id] = (save.tools[id] ?? 0) + 1; store();
+      rec.event('buy', { id, level: save.tools[id], bank: save.bank });
+      fx('buy', SFX.buy); market(); bump(`.stall[data-tool="${id}"]`);
+    });
+    row.append(pic, mid, b); box.append(row);
+  }
+}
+// Options: the settings panel in the player's language.
+const redrawSettings = set.panel($('settings'), {
+  label: id => t('s_' + id), name: (id, v) => t('v_' + v), what: (id, v) => id === 'pace' ? t('x_' + v) : null,
+  onChange: () => { fx('setting', SFX.tap); if (screen !== 'play' && !paused) demo(); },
+});
+function retext() {
+  apply(); redrawSettings(); $('language').textContent = t('language');
+  if (screen !== 'play') show(screen);
+  if (screen === 'end' && s?.result) endText();
+}
+$('language').addEventListener('click', () => { setLang(lang() === 'tr' ? 'en' : 'tr'); fx('language', SFX.tap); retext(); });
 function demo() { s = sim.create({ level: 6, seed: 3 }); prev = null; prepare(); fit(); }
 
 function prepare() {
@@ -159,67 +248,77 @@ function prepare() {
 }
 
 // ---------- a morning
+const dayKey = () => daily ? 'd' + today : String(level + 1);
+let blow = spaced();
 function begin(lv, isDaily) {
+  blow = spaced();
   daily = isDaily; level = lv; runN++;
-  let L;
-  if (daily) { L = sim.dailyLevel(dateSeed(today)); }
-  else L = { ...LEVELS[lv] };
-  if (timeQ) L = { ...L, time: timeQ };
+  const pace = PACE[set.get('pace')] ?? 1;
+  let L = daily ? sim.dailyLevel(dateSeed(today), { pace }) : pace === 1 && LEVELS[lv] ? { ...LEVELS[lv] } : sim.dayLevel(lv + 1, { pace });
+  if (timeQ) L = { ...L, time: timeQ, sweep: 5 };
   const seed = daily ? dateSeed(today) : seedQ ?? ((lv + 1) * 7919 + runN * 104729) >>> 0;
-  s = sim.create({ level: lv, seed, L }); prev = null;
+  s = sim.create({ level: lv, seed, L, tools: toolsNow() }); prev = null;
   prepare(); fit();
-  playing = true; paused = false; acc = 0; last = performance.now(); finger = null; keys.clear(); endAt = 0; ending = null; hireGuard = {};
-  banner = { t: 0, ...BANNER[L.learn] , title: daily ? "Today's field" : `Field ${lv + 1}` };
-  rec.start({ level: daily ? 0 : lv + 1, daily: daily ? today : null, seed, cols: s.cols, rows: s.rows });
+  playing = true; paused = false; acc = 0; last = performance.now(); finger = null; keys.clear(); endAt = 0; ending = null; hireGuard = {}; gain = 0; thunderAt = 0; dashed = false;
+  banner = { t: 0, long: 3.2, mid: true, title: daily ? t('daily') : t('day', { n: lv + 1 }), word: `${t('b_' + L.learn)} · ${t('from_' + s.dir)}` };
+  rec.start({ ...set.snapshot(), level: daily ? 0 : lv + 1, daily: daily ? today : null, seed, cols: s.cols, rows: s.rows, dir: s.dir, tools: TOOL_IDS.map(id => toolsNow()[id] ?? 0).join('') });
   show('play');
   draw(1);
-  SFX.tap();
+  fx('begin', SFX.tap);
 }
-const BANNER = {
-  cut: { word: 'Cut and carry' }, crows: { word: 'Crows!' }, strong: { word: 'Help for hire' }, stone: { word: 'A hidden stone' },
-  child: { word: 'Crow chaser' }, wind: { word: 'Wind!' }, old: { word: 'Double bundles' }, nest: { word: "A hare's nest" },
-  fast: { word: 'Cut, bundle and carry' }, pond: { word: 'The pond' }, far: { word: 'A far cart' }, all: { word: 'Last field' }, daily: { word: 'Same for everyone' },
-};
 
 function finish() {
   playing = false;
-  const r = s.result;
+  const r = s.result, d = level + 1;
   if (!daily) {
-    save.best[level] = Math.max(save.best[level], r.kept);
-    save.stars[level] = Math.max(save.stars[level], r.stars);
+    if (d <= LEVELS.length) { save.best[level] = Math.max(save.best[level], r.kept); save.stars[level] = Math.max(save.stars[level], r.stars); }
+    else { save.more.best[d] = Math.max(save.more.best[d] ?? 0, r.kept); save.more.stars[d] = Math.max(save.more.stars[d] ?? 0, r.stars); }
   } else {
     save.daily[today] = Math.max(save.daily[today] ?? 0, r.kept);
     save.daily = Object.fromEntries(Object.entries(save.daily).sort().slice(-30));
     save.board.push({ d: today, k: r.kept, n: runN });
     save.board.sort((a, b) => b.k - a.k); save.board = save.board.slice(0, 10);
   }
+  // The barn: a morning with a star pays what it adds to that day's best paid. Replaying a day never pays twice.
+  gain = 0;
+  if (r.passed && !hooked) { // a morning bent by a check's ?time= or ?date= pays nothing
+    const k = dayKey(); gain = Math.max(0, r.kept - (save.paid[k] ?? 0));
+    if (gain) { save.paid[k] = r.kept; save.bank += gain; }
+    const days = Object.keys(save.paid).filter(x => x[0] === 'd').sort(); for (const x of days.slice(0, -60)) delete save.paid[x];
+  }
   save.runs++; store();
-  rec.end(r.why, { level: daily ? 0 : level + 1, daily: daily ? today : null, kept: r.kept, cart: r.cart, pay: r.pay, bonus: r.bonus, stars: r.stars, seconds: Math.round(s.t), hired: HELPERS.filter(id => s.helpers[id].ever), stats: s.stats });
+  // The outcome is 'won' for a morning with a star (the word the small games' home counts), else how it ended.
+  rec.end(r.passed ? 'won' : r.why, { why: r.why, level: daily ? 0 : level + 1, daily: daily ? today : null, kept: r.kept, cart: r.cart, pay: r.pay, bonus: r.bonus, stars: r.stars, lost: r.lost, barn: gain, seconds: Math.round(s.t), hired: HELPERS.filter(id => s.helpers[id].ever), stats: s.stats });
   endCard();
 }
 
+function endText() {
+  const r = s.result, L = s.L, won = r.passed;
+  $('endTitle').textContent = daily ? t('daily') : won ? (r.why === 'cleared' ? t('endAll') : t('endSafe')) : r.why === 'stopped' ? t('endStopped') : t('endLost');
+  const rows = [[t('inCart'), r.cart, '']];
+  for (const id of HELPERS) if (r.each[id]) rows.push([t(id), `−${r.each[id]}`, 'minus']);
+  if (r.bonus) rows.push([t('nest'), `+${r.bonus}`, 'plus']);
+  rows.push([t('kept'), r.kept, 'total']);
+  if (r.lost) rows.push([t('lost'), r.lost, 'minus']);
+  if (gain) rows.push([t('toBarn'), `+${gain}`, 'plus']);
+  $('ledger').innerHTML = rows.map(([a, b, k]) => `<tr class="${k === 'total' ? 'total' : ''}"><td>${a}</td><td class="${k}">${b}</td></tr>`).join('');
+  $('endLine').textContent = won ? (r.stars < 3 ? t('forStar', { n: L.stars[r.stars], k: r.stars + 1 }) : t('everyStar')) : t('need', { n: L.stars[0] });
+  if (daily && won) $('endLine').textContent += ' · ' + (r.kept >= (save.daily[today] ?? 0) ? t('bestHere') : t('todayBest', { n: save.daily[today] }));
+  $('endTip').textContent = canBuy() ? t('canBuy') : !won && set.get('pace') !== 'calm' && r.why !== 'stopped' ? t('tryCalm') : '';
+  $('again').textContent = won ? t('again') : t('tryAgain');
+}
 function endCard() {
-  const r = s.result, L = s.L;
-  const won = daily ? r.kept > 0 : r.passed;
-  $('endTitle').textContent = daily ? "Today's field" : won ? (r.why === 'cleared' ? 'All in! Safe and dry!' : 'Safe from the rain!') : r.why === 'stopped' ? 'Stopped early' : 'The rain won';
-  const rows = [[grainIcon() + 'In the cart', r.cart, '']];
-  for (const id of HELPERS) if (r.each[id]) rows.push([`${NAME[id]}`, `−${r.each[id]}`, 'minus']);
-  if (r.bonus) rows.push(["Hare's nest", `+${r.bonus}`, 'plus']);
-  rows.push(['Kept', r.kept, '']);
-  $('ledger').innerHTML = rows.map(([a, b, k], i) => `<tr class="${i === rows.length - 1 ? 'total' : ''}"><td>${a}</td><td class="${k}">${b}</td></tr>`).join('');
-  $('endLine').textContent = daily ? (r.kept >= (save.daily[today] ?? 0) ? 'Best today on this phone!' : `Today's best: ${save.daily[today]}`) : won ? (L.stars && r.stars < 3 ? `${L.stars[r.stars]} for ★${r.stars + 1}` : 'Every star!') : `Need ${L.stars[0]} kept`;
+  const r = s.result, won = r.passed;
+  endText();
   const board = $('board');
   if (daily) board.innerHTML = save.board.map((e, i) => `<tr class="${e.d === today && e.k === r.kept && e.n === runN ? 'me' : ''}"><td>${i + 1}.</td><td>${e.d.slice(5)}</td><td>${e.k}</td></tr>`).join('');
   else board.innerHTML = '';
-  const hasNext = !daily && won && level < LEVELS.length - 1;
+  const hasNext = !daily && won;
   $('next').style.display = hasNext ? '' : 'none';
   $('again').classList.toggle('main', !hasNext);
-  $('again').textContent = won ? 'Again' : 'Try again';
-  starsAnim = { t: 0, n: daily ? 0 : r.stars, played: 0, show: !daily };
+  starsAnim = { t: 0, n: r.stars, played: 0, show: true };
   show('end');
 }
-const NAME = { strong: 'Strong one', child: 'Child', old: 'Grandma', fast: 'Fast one' };
-const grainIcon = () => '';
 
 function pause() {
   if (screen !== 'play' || paused) return;
@@ -227,6 +326,7 @@ function pause() {
 }
 function resume() {
   if (!paused) return;
+  if (screen === 'options') { show('paused'); return; }
   paused = false; acc = 0; last = performance.now(); snd.release(); show('play');
 }
 $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
@@ -235,13 +335,20 @@ $('resume').addEventListener('click', resume);
 $('stopHere').addEventListener('click', () => { paused = false; snd.release(); sim.stop(s); drain(); show('play'); });
 $('quit').addEventListener('click', () => {
   paused = false; snd.release();
+  if (playing && s?.over) { ending = null; finish(); show('menu'); return; } // the morning has ended: save it before leaving
   if (playing && s) rec.end('left', { level: daily ? 0 : level + 1, daily: daily ? today : null, cart: Math.floor(s.cart.grain), seconds: Math.round(s.t), hired: HELPERS.filter(id => s.helpers[id].ever) });
   playing = false; show('menu');
 });
-$('play').addEventListener('click', () => { snd.unlock(); begin(levelQ ?? unlocked(), false); });
+$('play').addEventListener('click', () => { snd.unlock(); begin(levelQ ?? unlocked() - 1, false); });
 $('daily').addEventListener('click', () => { snd.unlock(); begin(0, true); });
 $('fields').addEventListener('click', () => { snd.unlock(); SFX.tap(); show('levels'); });
 $('levelsBack').addEventListener('click', () => show('menu'));
+$('barn1').addEventListener('click', () => { snd.unlock(); fx('market', SFX.tap); marketFrom = 'menu'; show('market'); });
+$('barn2').addEventListener('click', () => { snd.unlock(); fx('market', SFX.tap); marketFrom = 'end'; show('market'); });
+$('marketBack').addEventListener('click', () => { show(marketFrom); if (marketFrom === 'end') endText(); });
+$('options1').addEventListener('click', () => { snd.unlock(); fx('options', SFX.tap); optionsFrom = 'menu'; $('paceNote').hidden = true; show('options'); });
+$('options2').addEventListener('click', () => { fx('options', SFX.tap); optionsFrom = 'paused'; $('paceNote').hidden = false; show('options'); });
+$('optionsBack').addEventListener('click', () => show(optionsFrom));
 $('next').addEventListener('click', () => { snd.unlock(); begin(level + 1, false); });
 $('again').addEventListener('click', () => { snd.unlock(); begin(level, daily); });
 $('toMenu').addEventListener('click', () => show('menu'));
@@ -271,7 +378,8 @@ function pressSlot(slot) {
 }
 
 // ---------- input: hold and move; the farmer follows the finger
-const LIFT = 34; // a finger aims a little above itself so the farmer is not hidden under it
+const LIFT = 34; // a finger aims a little above itself so the farmer is not hidden under it (Options: Finger)
+const liftNow = () => set.get('aim') === 'under' ? 0 : LIFT;
 const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 cv.addEventListener('pointerdown', e => {
   if (screen !== 'play' || paused || !playing) return;
@@ -279,7 +387,7 @@ cv.addEventListener('pointerdown', e => {
   const p = { x: e.clientX, y: e.clientY };
   const slot = slots.find(r => inside(p, r));
   if (slot) { pressSlot(slot); return; }
-  finger = { id: e.pointerId, x: p.x, y: p.y, lift: e.pointerType === 'mouse' ? 0 : LIFT };
+  finger = { id: e.pointerId, x: p.x, y: p.y, lift: e.pointerType === 'mouse' ? 0 : liftNow() };
   ripple.push({ x: p.x, y: p.y - finger.lift, t: 0 });
   try { cv.setPointerCapture(e.pointerId); } catch {}
 });
@@ -308,7 +416,7 @@ function target() {
 
 // ---------- the loop
 function snapshot() {
-  const p = { me: { x: s.me.x, y: s.me.y }, h: {}, rainStanding: s.t + DT >= s.L.time ? s.st.map(v => v === STAND) : null };
+  const wet = s.t + DT >= s.L.time, p = { me: { x: s.me.x, y: s.me.y }, cartX: s.cart.x, h: {}, rainStanding: wet ? s.st.map(v => v === STAND) : null, rainLying: wet ? s.st.map(v => v === LYING) : null };
   for (const id of HELPERS) p.h[id] = { x: s.helpers[id].x, y: s.helpers[id].y };
   for (const k of s.crows) { k.px = k.x; k.py = k.y; }
   return p;
@@ -325,6 +433,10 @@ function frame(now) {
       while (acc >= DT && n++ < 6 && !s.over) { prev = snapshot(); sim.step(s, target()); acc -= DT; drain(); }
       if (s.me.moving) { bob += dt * 3.2; stepClock += dt; if (stepClock > 0.28) { stepClock = 0; SFX.step(); } }
       if (s.me.cutting) swing += dt * 2.2; else swing *= 0.9;
+      // Thunder rolls closer together as the rain nears the field; in the last dash the screen says so.
+      const before = s.L.time - s.t;
+      if (before > 0 && before < 12 && clock > thunderAt) { thunderAt = clock + 1.6 + before * 0.35; fx('thunder', SFX.thunder, () => { flash = Math.max(flash, 0.35); if (set.get('shake') === 'on') shake = Math.max(shake, 4); }); }
+      if (s.t >= s.L.time + s.sweep && !dashed) { dashed = true; banner = { t: 0, long: 1.6, title: t('lastDash'), word: '' }; }
     }
     if (s.over && !ending) { ending = { t: 0 }; s.result.passed && (daily || s.result.stars) ? (SFX.win(), confetti()) : SFX.lose(); buzz(40); }
     if (ending) { ending.t += dt; if (ending.t > 1.6) { ending = null; finish(); } }
@@ -342,37 +454,46 @@ function drain() {
   const h = heard(s.ev); sung = 0;
   if (musicOn && song && playing) for (let i = 0; i < h.notes; i++) if (song.ember()) sung++;
   for (let i = 0; i < h.misses; i++) song?.miss();
-  for (let i = 0; i < h.blows; i++) song?.hit();
+  if (blow(h.blows, s.t)) song?.hit();
   for (const e of s.ev) {
     const X = sx(e.x ?? 0), Y = sy(e.y ?? 0);
     switch (e.type) {
-      case 'cut': SFX.cut(); burst(X, Y, 5, ['#f0c24f', '#ffe08a', '#c9962e'], 70, 'chaff'); break;
-      case 'pick': if (e.who === 'me') { if (sung > 0) sung--; else if (musicOn && song) tone(song.chime(e.n), 0.09, 0.06, 'triangle'); else SFX.pick(e.n); floats.push({ x: X, y: Y - c * 0.3, text: '+1', t: 0, col: '#fff4dc' }); } break;
-      case 'drop': cartBounce = 1; if (e.who === 'me') { SFX.drop(e.n); buzz(12); } else tone(600, 0.08, 0.04, 'triangle'); floats.push({ x: sx(s.cart.x), y: sy(s.cart.y) - c, text: `+${Math.round(e.grain)}`, t: 0, col: '#ffe08a', big: true }); burst(sx(s.cart.x), sy(s.cart.y) - c * 0.3, 10, ['#ffd34d', '#fff4dc'], 120, 'spark'); break;
+      case 'cut': fx('cut', SFX.cut, () => burst(X, Y, e.gold ? 9 : 5, e.gold ? ['#ffb000', '#fff1a8', '#ff8a00'] : ['#f0c24f', '#ffe08a', '#c9962e'], e.gold ? 110 : 70, 'chaff')); if (e.who === 'me') swingKick = 1; break;
+      case 'pick': if (e.who === 'me') { if (sung > 0) sung--; else if (musicOn && song) tone(song.chime(e.n), 0.09, 0.06, 'triangle'); else SFX.pick(e.n); if (e.gold) SFX.gold(); fxLogOnly('pick'); floats.push({ x: X, y: Y - c * 0.3, text: `+${Math.round(e.grain * 10) / 10}`, t: 0, col: e.gold ? '#ffd34d' : e.grain < 1 ? '#b7d9e6' : '#fff4dc', big: e.gold }); } break;
+      case 'drop': cartBounce = 1; fxLogOnly('drop'); if (e.who === 'me') { SFX.drop(e.n); buzz(12); } else tone(600, 0.08, 0.04, 'triangle'); floats.push({ x: sx(s.cart.x), y: sy(s.cart.y) - c, text: `+${Math.round(e.grain)}`, t: 0, col: '#ffe08a', big: true }); burst(sx(s.cart.x), sy(s.cart.y) - c * 0.3, 10, ['#ffd34d', '#fff4dc'], 120, 'spark'); break;
       case 'crow': SFX.crow(); break;
       case 'scare': SFX.scare(); burst(X, Y, 7, ['#232631', '#3c4352'], 120, 'feather'); break;
       case 'eaten': SFX.eaten(); break;
-      case 'stone': SFX.stone(); shake = Math.max(shake, 9); buzz(60); burst(X, Y, 14, ['#ffe08a', '#ffffff', '#f2a93b'], 200, 'spark'); floats.push({ x: X, y: Y - c * 0.6, text: 'Blunt!', t: 0, col: '#ffb3a3', big: true }); break;
+      case 'stone': SFX.stone(); shake = Math.max(shake, 9); buzz(60); burst(X, Y, 14, ['#ffe08a', '#ffffff', '#f2a93b'], 200, 'spark'); floats.push({ x: X, y: Y - c * 0.6, text: t('blunt'), t: 0, col: '#ffb3a3', big: true }); break;
       case 'whet': SFX.whet(); break;
       case 'sharp': SFX.sharp(); burst(sx(s.me.x), sy(s.me.y) - c * 0.3, 10, ['#ffffff', '#dfe6ea'], 120, 'spark'); break;
       case 'wind': SFX.wind(); gusts.push({ x: X, y: Y, t: 0 }); shake = Math.max(shake, 3); break;
-      case 'hare': SFX.hare(); hares.push({ x: e.x, y: e.y, t: 0, dir: e.x < s.cols / 2 ? -1 : 1 }); floats.push({ x: X, y: Y - c * 0.6, text: 'Oh no!', t: 0, col: '#ffb3a3' }); break;
+      case 'hare': SFX.hare(); hares.push({ x: e.x, y: e.y, t: 0, dir: e.x < s.cols / 2 ? -1 : 1 }); floats.push({ x: X, y: Y - c * 0.6, text: t('ohNo'), t: 0, col: '#ffb3a3' }); break;
       case 'hire': SFX.hire(); popSlot(e.id, '#7fd36a'); break;
       case 'refuse': SFX.refuse(); popSlot(e.id, '#d0523f'); shakeSlot(e.id); break;
+      case 'lazy': banner = { t: 0, long: 2.6, title: t('lazy'), word: t('lazyWord') }; fx('lazy', SFX.refuse); break;
       case 'home': SFX.home(); popSlot(e.id, '#fff4dc'); break;
-      case 'storm': banner = { t: 0, title: 'Rain!', word: 'Uncut wheat is lost' }; SFX.storm(); flash = 1; shake = Math.max(shake, 12); buzz(80); break;
+      case 'storm': banner = { t: 0, title: t('rain'), word: t('rainWord') }; fx('storm', SFX.storm, () => { flash = 1; shake = Math.max(shake, 12); }); buzz(80); break;
       case 'soak':
-        SFX.soak();
-        for (let row = 0; row < s.rows; row++) {
-          const i = row * s.cols + e.col;
+        fx('soak', SFX.soak);
+        for (let k = 0; k < (e.dir === 'n' ? s.cols : s.rows); k++) {
+          const i = e.dir === 'n' ? e.row * s.cols + k : k * s.cols + e.col;
           if (prev?.rainStanding?.[i]) soakedWheat.push({ i, t: 0, flat: s.flat[i] });
+          if (prev?.rainStanding?.[i] || prev?.rainLying?.[i]) burst(sx((i % s.cols) + 0.5), sy(Math.floor(i / s.cols) + 0.5), 3, ['#b7e9ff', '#e4f7ff'], 80, 'spark');
         }
         break;
+      case 'wet': fx('wet', SFX.wet); if (s.me.carryN && !s.mod.tarp) floats.push({ x: X, y: Y - c * 0.9, text: t('wet'), t: 0, col: '#b7e9ff', big: true }); break;
+      case 'spoil': fx('spoil', SFX.spoil, () => burst(X, Y - c * 0.6, 4, ['#b7e9ff', '#8da2ac'], 60, 'spark')); floats.push({ x: X, y: Y - c * 0.9, text: '−1', t: 0, col: '#ffb3a3' }); break;
+      case 'shower-warn': banner = { t: 0, title: t('showerSoon'), word: t('showerWord') }; fx('shower-warn', SFX.showerWarn); break;
+      case 'shower': fx('shower', SFX.shower); break;
+      case 'soggy': fx('soggy', SFX.soggy, () => burst(X, Y, 3, ['#b7e9ff', '#8da2ac'], 50, 'spark')); break;
       case 'trample': SFX.trample(); burst(X, Y, 4, ['#94703d', '#c9962e'], 60, 'chaff'); break;
     }
   }
   s.ev.length = 0;
 }
+const fxLogOnly = name => fx(name);
+let swingKick = 0;
 function popSlot(id, col) { const sl = slots.find(r => r.id === id); if (sl) { sl.pop = 1; burst(sl.x + sl.w / 2, sl.y + sl.h * 0.35, 10, [col, '#fff4dc'], 140, 'spark'); } }
 function shakeSlot(id) { const sl = slots.find(r => r.id === id); if (sl) sl.no = 1; }
 function burst(x, y, n, cols, speed, kind) {
@@ -390,7 +511,8 @@ function tick(dt) {
   for (const q of gusts) q.t += dt; gusts = gusts.filter(q => q.t < 1.6);
   for (const sl of slots) { if (sl.pop) sl.pop = Math.max(0, sl.pop - dt * 3); if (sl.no) sl.no = Math.max(0, sl.no - dt * 2); if (sl.nope) sl.nope = Math.max(0, sl.nope - dt); }
   shake = Math.max(0, shake - dt * 30); flash = Math.max(0, flash - dt * 2); cartBounce = Math.max(0, cartBounce - dt * 3);
-  if (banner) { banner.t += dt; if (banner.t > 2.4) banner = null; }
+  if (banner) { banner.t += dt; if (banner.t > (banner.long ?? 2.4)) banner = null; }
+  swingKick = Math.max(0, swingKick - dt * 6);
 }
 
 // ---------- drawing
@@ -398,20 +520,22 @@ const lerp = (a, b, t) => a + (b - a) * t;
 function draw(alpha) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   // the verge
-  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#93b95f'); bg.addColorStop(1, '#6f9845');
+  const dusk = set.get('look') === 'dusk';
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, dusk ? '#7d9a5c' : '#93b95f'); bg.addColorStop(1, dusk ? '#4f7240' : '#6f9845');
   g.fillStyle = bg; g.fillRect(0, 0, W, H);
   g.strokeStyle = C.grassDark; g.lineWidth = 2; g.lineCap = 'round';
   g.beginPath(); for (const t of tufts) { g.moveTo(t.x - t.s * 0.6, t.y); g.lineTo(t.x - t.s, t.y - t.s); g.moveTo(t.x, t.y); g.lineTo(t.x, t.y - t.s * 1.3); g.moveTo(t.x + t.s * 0.6, t.y); g.lineTo(t.x + t.s, t.y - t.s); } g.stroke();
   if (!s) return;
   g.save();
-  if (shake && !calm) g.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+  if (shake && !calm && set.get('shake') === 'on') g.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
   drawField(alpha);
   g.restore();
   drawHud();
   drawVerge();
   // storm darkening, flash, banner
-  const left = s.L.time - s.t;
-  if (left < 25 || s.t >= s.L.time) { g.fillStyle = `rgba(40,46,64,${Math.min(0.32, (25 - Math.max(0, left)) / 25 * 0.25 + (s.t >= s.L.time ? 0.07 : 0))})`; g.fillRect(0, 0, W, H); }
+  const left = s.L.time - s.t, gloom = Math.min(0.3, Math.max(0, 12 - Math.max(0, left)) / 12 * 0.16 + (s.t >= s.L.time ? 0.05 + 0.09 * Math.min(1, (s.t - s.L.time) / s.sweep) : 0));
+  if (gloom > 0) { g.fillStyle = `rgba(40,46,64,${gloom})`; g.fillRect(0, 0, W, H); }
+  if (dusk) { const d = g.createLinearGradient(0, 0, 0, H); d.addColorStop(0, 'rgba(255,140,60,0.20)'); d.addColorStop(1, 'rgba(70,40,110,0.22)'); g.fillStyle = d; g.fillRect(0, 0, W, H); }
   if (flash) { g.fillStyle = `rgba(255,255,255,${flash * 0.6})`; g.fillRect(0, 0, W, H); }
   for (const f of floats) { g.globalAlpha = 1 - f.t; text(f.text, f.x, f.y - f.t * 40, f.big ? 20 : 16, f.col); g.globalAlpha = 1; }
   for (const r of ripple) { g.strokeStyle = `rgba(255,255,255,${0.7 * (1 - r.t / 0.5)})`; g.lineWidth = 3; ell(g, r.x, r.y, 10 + r.t * 50, 10 + r.t * 50); g.stroke(); }
@@ -432,7 +556,8 @@ function drawPart(p) {
 
 function drawField(alpha) {
   const L = s.L, cols = s.cols, rows = s.rows, t = clock;
-  const storm = Math.max(0, 1 - (L.time - s.t) / 25);
+  const storm = Math.max(0, 1 - (L.time - s.t) / 12);
+  const F = sim.edgeAt(s), rect = f => s.dir === 'n' ? [sx(0), sy(0), cols * c, f * c] : s.dir === 'e' ? [sx(cols - f), sy(0), f * c, rows * c] : [sx(0), sy(0), f * c, rows * c];
   // soil and cut ground
   g.fillStyle = '#00000022'; rrect(g, sx(0) - 4, sy(0) + 5, cols * c + 8, rows * c + 6, c * 0.4); g.fill();
   for (let i = 0; i < cols * rows; i++) {
@@ -448,9 +573,9 @@ function drawField(alpha) {
   for (let i = 0; i < cols * rows; i++) { const v = s.st[i]; if (v !== LYING && v !== GONE) continue; const x = sx(i % cols), y = sy(Math.floor(i / cols)); for (let k = 0; k < 4; k++) { const e = ears[i][k]; g.moveTo(x + e.x * c + 1.5, y + e.y * c); g.arc(x + e.x * c, y + e.y * c, 1.5, 0, TAU); } }
   g.fill();
   // soaked columns: dark wet ground
-  if (s.front > 0) { g.fillStyle = '#4a5a6a55'; g.fillRect(sx(0), sy(0), Math.min(s.front, cols) * c, rows * c); }
+  if (s.front > 0) { g.fillStyle = '#4a5a6a55'; g.fillRect(...rect(s.front)); }
   // lying sheaves, all in rows
-  for (let i = 0; i < cols * rows; i++) if (s.st[i] === LYING) { const x = sx(i % cols + 0.5), y = sy(Math.floor(i / cols) + 0.5); sheaf(g, x, y, c * 0.8 * (0.6 + 0.4 * s.grain[i]), 0.55); }
+  for (let i = 0; i < cols * rows; i++) if (s.st[i] === LYING) { const x = sx(i % cols + 0.5), y = sy(Math.floor(i / cols) + 0.5); const gold = s.gold[i] === 1; if (gold) { g.fillStyle = `rgba(255,190,40,${0.3 + 0.15 * Math.sin(t * 5 + i)})`; ell(g, x, y, c * 0.46, c * 0.4); g.fill(); } sheaf(g, x, y, c * 0.8 * (gold ? 1.12 : 0.6 + 0.4 * Math.min(1, s.grain[i])), 0.55); if (s.soggy[i]) { g.fillStyle = '#5aa7d6aa'; ell(g, x + c * 0.2, y + c * 0.22, c * 0.16, c * 0.08); g.fill(); } }
   // stones found
   for (const i of s.found) stone(g, sx(i % cols + 0.5), sy(Math.floor(i / cols) + 0.6), c * 0.5);
   // the hare's nest (ears showing)
@@ -462,7 +587,7 @@ function drawField(alpha) {
     const cx0 = sx(i % cols), cy0 = sy(Math.floor(i / cols)), col = i % cols, row = Math.floor(i / cols), flat = s.flat[i];
     let gust = 0; for (const q of gusts) { const d = Math.hypot(cx0 - q.x, cy0 - q.y) / c; gust += Math.max(0, 1 - Math.abs(d - q.t * 6)) * (1 - q.t / 1.6); }
     const sw = Math.sin(t * 1.7 + col * 0.55 + row * 0.35) * amp + Math.sin(t * 3.1 + col) * amp * 0.3 + gust * c * 0.2;
-    for (const e of ears[i]) wheat(g, cx0 + e.x * c, cy0 + (e.y + 0.16) * c, c * 0.68 * e.s, flat ? 1.1 + sw / c * 0.2 : e.a * 0.45 + sw / c - s.prog[i] * 0.6, { storm: storm > 0.6 });
+    for (const e of ears[i]) wheat(g, cx0 + e.x * c, cy0 + (e.y + 0.16) * c, c * 0.68 * e.s, flat ? 1.1 + sw / c * 0.2 : e.a * 0.45 + sw / c - s.prog[i] * 0.6, { storm: storm > 0.6, gold: s.gold[i] === 1 });
   }
   // Rain hits standing wheat: blue splashes, then bent grey stalks remain on the wet soil.
   for (const q of soakedWheat) {
@@ -481,7 +606,9 @@ function drawField(alpha) {
   g.strokeStyle = '#a5834c'; g.lineWidth = 2; g.setLineDash([6, 8]); g.beginPath(); g.moveTo(sx(0), laneY + LANE * c * 0.5); g.lineTo(sx(cols), laneY + LANE * c * 0.5); g.stroke(); g.setLineDash([]);
   const full = s.me.carryN >= sim.limit(s);
   if (full) { const p = 0.5 + 0.5 * Math.sin(clock * 8); g.strokeStyle = `rgba(255,244,220,${0.5 + 0.5 * p})`; g.lineWidth = 4; ell(g, sx(s.cart.x), sy(s.cart.y), c * (1.25 + 0.15 * p), c * (0.9 + 0.1 * p)); g.stroke(); }
-  cart(g, sx(s.cart.x), sy(s.cart.y), c, s.cart.grain / Math.max(1, s.total * 0.8), cartBounce);
+  const cartX = prev?.cartX !== undefined ? lerp(prev.cartX, s.cart.x, alpha) : s.cart.x;
+  if (s.mod.ox) oxen(g, sx(cartX) + c * 1.25, sy(s.cart.y) + c * 0.05, c * 0.55, clock);
+  cart(g, sx(cartX), sy(s.cart.y), c, s.cart.grain / Math.max(1, s.value * 0.8), cartBounce);
   // a guide arrow on the first field, and whenever the back is full
   const me = s.me, mx = sx(prev ? lerp(prev.me.x, me.x, alpha) : me.x), my = sy(prev ? lerp(prev.me.y, me.y, alpha) : me.y);
   if (screen === 'play' && (full || (!daily && level === 0 && s.t < 6 && me.carryN === 0 && !finger))) {
@@ -495,35 +622,76 @@ function drawField(alpha) {
     const hx = sx(prev ? lerp(prev.h[id].x, h.x, alpha) : h.x), hy = sy(prev ? lerp(prev.h[id].y, h.y, alpha) : h.y);
     const moving = prev && Math.hypot(prev.h[id].x - h.x, prev.h[id].y - h.y) > 1e-3;
     person(g, hx, hy, c * 0.42, id, { bob: moving ? clock * 3 + id.length : 0, face: h.face, scythe: id === 'fast', swing: h.cutting ? clock * 2.6 : 0, sheaves: Math.min(9, h.carryN) });
+    if (s.lazy) text('…', hx, hy - c * 0.62, Math.max(14, c * 0.5), '#fff4dc');
     if (id === 'old') { const p = (clock * 0.8) % 1; sheaf(g, hx + c * 0.5, hy + c * 0.1, c * 0.6, 0.3 + Math.sin(p * TAU) * 0.2); }
   }
   // the farmer
   const blunt = me.blunt;
-  person(g, mx, my, c * 0.42, 'me', { bob: me.moving ? bob : 0, face: me.face, scythe: true, swing, sheaves: me.carryN, tint: null });
+  person(g, mx, my, c * (0.42 + 0.03 * swingKick), 'me', { bob: me.moving ? bob : 0, face: me.face, scythe: true, swing, sheaves: Math.min(6, me.carryN), tint: null });
   if (me.whet > 0) { const k = 1 - me.whet / sim.WHET_T; whetstone(g, mx + c * 0.6, my - c * 0.5, c * 0.6, true); g.strokeStyle = '#fff4dc'; g.lineWidth = 4; g.beginPath(); g.arc(mx, my - c * 0.9, c * 0.3, -Math.PI / 2, -Math.PI / 2 + k * TAU); g.stroke(); }
   else if (blunt) { const p = 0.5 + 0.5 * Math.sin(clock * 9); text('!', mx + c * 0.45, my - c * 0.95, 20 + p * 4, '#ffb3a3'); }
   // carry pips over the farmer
   const lim = sim.limit(s);
-  if (me.carryN) for (let k = 0; k < lim; k++) { g.fillStyle = k < me.carryN ? '#ffd34d' : '#00000040'; g.strokeStyle = C.ink; g.lineWidth = 1.5; ell(g, mx + (k - (lim - 1) / 2) * 9, my - c * 0.95 - 6, 3.6, 3.6); g.fill(); g.stroke(); }
+  if (me.carryN) for (let k = 0; k < lim; k++) { g.fillStyle = k < me.carryN ? (me.wet && !s.mod.tarp && Math.sin(clock * 14) > 0 ? '#7fc4ee' : '#ffd34d') : '#00000040'; g.strokeStyle = C.ink; g.lineWidth = 1.5; ell(g, mx + (k - (lim - 1) / 2) * 9, my - c * 0.95 - 6, 3.6, 3.6); g.fill(); g.stroke(); }
   // where the finger points
   if (finger) { const fx = finger.x, fy = finger.y - finger.lift; g.strokeStyle = '#fff4dccc'; g.lineWidth = 2.5; g.setLineDash([4, 5]); g.beginPath(); g.moveTo(mx, my); g.lineTo(fx, fy); g.stroke(); g.setLineDash([]); ell(g, fx, fy, 9, 9); g.stroke(); }
   // crows
   for (const k of s.crows) { const x = sx(k.px !== undefined ? lerp(k.px, k.x, alpha) : k.x), y = sy(k.py !== undefined ? lerp(k.py, k.y, alpha) : k.y); crow(g, x, y - (k.eating ? 0 : c * 0.4), c * 0.32, clock * 14 + k.flap, k.eating); }
-  // rain over soaked columns
-  if (s.t >= L.time) {
-    const fr = Math.min(cols, (s.t - L.time) / SWEEP * cols);
+  drawStorm(F, rect);
+}
+// The storm: a cloud bank waits on its side of the field from the first second and rolls in as the rain nears; then the
+// rain front crosses the field. The line the rain reaches next blinks pale blue, so the edge can be read without motion.
+function drawStorm(F, rect) {
+  const L = s.L, cols = s.cols, rows = s.rows, before = L.time - s.t, all = s.t >= L.time + s.sweep;
+  if (F > 0) {
+    const [rx, ry, rw, rh] = all ? [sx(0) - c, sy(0), cols * c + 2 * c, (rows + LANE) * c] : rect(F);
+    g.fillStyle = '#3c435240'; g.fillRect(rx, ry, rw, rh);
     g.strokeStyle = '#cfe4f5aa'; g.lineWidth = 1.5; g.beginPath();
-    for (let k = 0; k < 120; k++) { const x = sx(hash(k, 9) * fr), y = ((hash(k, 7) * (rows + LANE) * c + clock * 600 * (0.8 + hash(k, 5) * 0.4)) % ((rows + LANE) * c)) + sy(0); g.moveTo(x, y); g.lineTo(x - 3, y + 12); }
+    const n = Math.round((calm ? 30 : 140) * Math.min(1, (rw * rh) / (cols * rows * c * c) + 0.15));
+    for (let k = 0; k < n; k++) { const x = rx + hash(k, 9) * rw, y = ry + ((hash(k, 7) * rh + clock * 600 * (0.8 + hash(k, 5) * 0.4)) % Math.max(1, rh)); g.moveTo(x, y); g.lineTo(x - 3, y + 12); }
     g.stroke();
-    // the front
-    const fx = sx(fr); g.fillStyle = '#3c435233'; g.fillRect(sx(0), sy(0), fx - sx(0), (rows + LANE) * c);
-    // The pale blue edge marks the moving boundary even with reduced motion.
-    g.fillStyle = '#b7e9ff77'; g.fillRect(fx - 4, sy(0), 8, rows * c);
-    g.strokeStyle = '#e4f7ff'; g.lineWidth = 2; g.beginPath(); g.moveTo(fx, sy(0)); g.lineTo(fx, sy(rows)); g.stroke();
   }
+  if (all) return;
+  // the edge of the rain (or, before it starts, the field's edge on the storm's side)
+  const f = Math.max(0, F), edge = s.dir === 'n' ? sy(f) : s.dir === 'e' ? sx(cols - f) : sx(f), along = s.dir === 'n';
+  // the next line to be lost blinks
+  const k = Math.max(0, s.front), nextIn = L.time + k / s.lines * s.sweep - s.t;
+  if (nextIn < 3 && k < s.lines) {
+    const  a = (0.16 + 0.2 * (calm ? 0.5 : 0.5 + 0.5 * Math.sin(clock * (nextIn < 1.2 ? 18 : 9)))) * Math.min(1, (3 - nextIn) / 1.5);
+    g.fillStyle = `rgba(120,200,255,${a})`;
+    if (along) g.fillRect(sx(0), sy(k), cols * c, c); else g.fillRect(s.dir === 'e' ? sx(cols - k - 1) : sx(k), sy(0), c, rows * c);
+  }
+  if (f > 0) {
+    g.fillStyle = '#b7e9ff77'; g.strokeStyle = '#e4f7ff'; g.lineWidth = 2; g.beginPath();
+    if (along) { g.fillRect(sx(0), edge - 4, cols * c, 8); g.moveTo(sx(0), edge); g.lineTo(sx(cols), edge); } else { g.fillRect(edge - 4, sy(0), 8, rows * c); g.moveTo(edge, sy(0)); g.lineTo(edge, sy(rows)); }
+    g.stroke();
+  }
+  // the cloud bank: far off at first, at the field's edge when the rain starts, then riding the front
+  const off = s.t < L.time ? Math.min(1, before / 14) * c * 1.0 + c * 0.7 : c * 0.3, size = c * (0.95 + 0.25 * Math.max(0, 1 - before / 14));
+  const dark = before < 10, len = along ? cols : rows, n = Math.max(3, Math.ceil(len / 1.6));
+  for (let k = 0; k < n; k++) {
+    const u = (k + 0.5) / n * len, wob = calm ? 0 : Math.sin(clock * 0.9 + k * 1.7) * c * 0.12;
+    const x0 = along ? sx(u) + wob : s.dir === 'e' ? edge + off + wob : edge - off + wob, y = along ? edge - off + wob * 0.5 : sy(u);
+    const x = along ? x0 : Math.max(size * 0.45, Math.min(W - size * 0.45, x0)); // a side storm stays on a narrow screen
+    cloud(g, x, y, size * (0.9 + 0.2 * hash(k, 21)), dark);
+  }
+  if (f === 0) { // before the rain: arrows along the storm's edge of the field point the way it will come
+    const a = 0.45 + (calm ? 0 : 0.3 * Math.sin(clock * 4)), dx = along ? 0 : s.dir === 'e' ? -1 : 1, dy = along ? 1 : 0, r = c * 0.2;
+    g.fillStyle = `rgba(70,84,112,${a})`;
+    for (let k = 0; k < len; k++) {
+      const px = along ? sx(k + 0.5) : edge + dx * c * 0.3, py = along ? edge + c * 0.3 : sy(k + 0.5);
+      g.beginPath(); g.moveTo(px + dx * r, py + dy * r); g.lineTo(px - dx * r + dy * r, py - dy * r + dx * r); g.lineTo(px - dx * r - dy * r, py - dy * r - dx * r); g.closePath(); g.fill();
+    }
+  }
+  if (before < 10 && before > 0 && Math.sin(clock * 20) > 0.75 && !calm) { // lightning in the bank
+    const k = Math.floor(clock * 3) % n, u = (k + 0.5) / n * len, x = along ? sx(u) : s.dir === 'e' ? edge + off : edge - off, y = along ? edge - off : sy(u);
+    g.strokeStyle = '#ffe36b'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 5, y + c * 0.35); g.lineTo(x + 3, y + c * 0.35); g.lineTo(x - 3, y + c * 0.7); g.stroke();
+  }
+  // a shower: a pale band from the left
+  if (s.shower) { const u = Math.min(1, (s.t - s.shower.t0) / sim.SHOWER_T), x = sx(u * cols); g.fillStyle = '#9fd3ef55'; g.fillRect(x - c * 1.2, sy(0), c * 1.2, rows * c); cloud(g, x - c * 0.5, sy(0) - c * 0.2, c * 0.8, false); cloud(g, x - c * 0.6, sy(rows / 2), c * 0.7, false); }
 }
 function arrow(x0, y0, x1, y1) {
-  const d = Math.hypot(x1 - x0, y1 - y0); if (d < c * 1.2) return;
+  const d = Math.hypot(x1 - x0, y1 - y0); if (d < c * 0.9) return;
   const a = Math.atan2(y1 - y0, x1 - x0), p = (clock * 1.4) % 1, from = c * 0.8, to = d - c * 0.5;
   g.save(); g.translate(x0, y0); g.rotate(a); g.globalAlpha = 0.85;
   g.strokeStyle = '#fff4dc'; g.lineWidth = 4; g.lineCap = 'round'; g.setLineDash([2, 10]); g.lineDashOffset = -p * 12; g.beginPath(); g.moveTo(from, 0); g.lineTo(to - 8, 0); g.stroke(); g.setLineDash([]);
@@ -537,10 +705,11 @@ function drawHud() {
   rrect(g, x, y, w, h, h / 2); g.clip();
   const sky = g.createLinearGradient(x, 0, x + w, 0); sky.addColorStop(0, '#bfe3f5'); sky.addColorStop(1, '#ffe6a6');
   g.fillStyle = sky; g.fillRect(x, y, w, h);
-  const p = Math.min(1, s.t / L.time), cxs = x + 18 + p * (w - 36);
+  const whole = sim.endTime(s) - sim.GRACE, p = Math.min(1, s.t / whole), cxs = x + 18 + p * (w - 36), mark = x + 18 + (L.time / whole) * (w - 36);
   g.fillStyle = '#5b6476'; g.fillRect(x, y, cxs - x, h);
   g.strokeStyle = '#cfe4f5'; g.lineWidth = 1.5; g.beginPath(); for (let k = 0; k < 14; k++) { const rx = x + ((k * 37 + clock * 50) % Math.max(1, cxs - x)), ry = y + ((k * 13 + clock * 90) % h); g.moveTo(rx, ry); g.lineTo(rx - 2, ry + 6); } g.stroke();
   sun(g, x + w - 18, y + h / 2, 8, clock);
+  g.fillStyle = '#3b2a1a'; g.fillRect(mark - 1.5, y, 3, h); // here the rain reaches the field
   g.restore();
   g.strokeStyle = C.ink; g.lineWidth = 2.5; rrect(g, x, y, w, h, h / 2); g.stroke();
   cloud(g, cxs, y + h / 2, 18, s.t >= L.time - 10);
@@ -550,12 +719,13 @@ function drawHud() {
   g.fillStyle = '#fff4dccc'; rrect(g, x, ry - 14, Math.min(w + 56, 230), 28, 14); g.fill(); g.strokeStyle = C.ink; g.lineWidth = 2; g.stroke();
   grain(g, x + 16, ry, 16);
   const need = L.stars ? L.stars[0] : null;
-  text(need ? `${cartN} / ${need}` : `${cartN}`, x + 32, ry + 1, 17, cartN >= (need ?? 1e9) ? '#ffe08a' : '#fff4dc', 'left');
-  if (L.stars) for (let k = 0; k < 3; k++) star(g, x + 128 + k * 22, ry, 8, cartN >= L.stars[k]);
-  const pay = paySoFar(); if (pay) text(`−${pay}`, x + Math.min(w + 56, 230) - 10, ry + 1, 15, '#ffb3a3', 'right');
+  text(need ? `${cartN} / ${need}` : `${cartN}`, x + 32, ry + 1, 17, cartN - paySoFar() >= (need ?? 1e9) ? '#ffe08a' : '#fff4dc', 'left');
+  const pay = paySoFar(); // the stars light for what would be kept now: the cart less the pay owed so far
+  if (L.stars) for (let k = 0; k < 3; k++) star(g, x + 128 + k * 22, ry, 8, cartN - pay >= L.stars[k]);
+  if (pay) text(`−${pay}`, x + Math.min(w + 56, 230) - 10, ry + 1, 15, '#ffb3a3', 'right');
   if (banner === null && !daily && level === 0 && s.t < 1 && !hadSave) {}
 }
-function paySoFar() { let p = 0; for (const id of HELPERS) { const h = s.helpers[id]; if (h.worked > 0) p += Math.ceil(HELP[id].price * Math.min(1, h.worked / s.L.time) - 1e-9); } return p; }
+function paySoFar() { let p = 0; for (const id of HELPERS) { const h = s.helpers[id]; if (h.worked > 0) p += Math.ceil(HELP[id].price * Math.min(1, h.worked / sim.morning(s)) - 1e-9); } return p; }
 function drawVerge() {
   if (!slots.length) return;
   for (const sl of slots) {
@@ -569,7 +739,7 @@ function drawVerge() {
       if (hot) { const p = 0.5 + 0.5 * Math.sin(clock * 9); g.strokeStyle = `rgba(208,82,63,${0.5 + 0.5 * p})`; g.lineWidth = 4; rrect(g, x - 3, y - 3, w + 6, h + 6, 18); g.stroke(); }
       whetstone(g, 0, -h * 0.08, Math.min(w, h) * 0.62, hot);
       if (s.me.whet > 0) { g.strokeStyle = '#3f7d2c'; g.lineWidth = 4; g.beginPath(); g.arc(0, 0, Math.min(w, h) * 0.42, -Math.PI / 2, -Math.PI / 2 + (1 - s.me.whet / sim.WHET_T) * TAU); g.stroke(); }
-      g.globalAlpha = hot ? 1 : 0.5; text('Sharpen', 0, h * 0.34, 14, '#fff4dc'); g.globalAlpha = 1;
+      g.globalAlpha = hot ? 1 : 0.5; text(t('sharpen'), 0, h * 0.34, 14, '#fff4dc'); g.globalAlpha = 1;
       g.restore(); continue;
     }
     const hlp = s.helpers[sl.id], working = hlp.hired, gone = hlp.gone, refused = RIVAL[sl.id] && s.helpers[RIVAL[sl.id]].ever && !hlp.ever;
@@ -579,7 +749,7 @@ function drawVerge() {
     if (working) {
       // at work in the field: show what they do, and the pay so far
       job(g, sl.id, 0, -h * 0.12, Math.min(w, h) * 0.5);
-      const paid = Math.ceil(HELP[sl.id].price * Math.min(1, hlp.worked / s.L.time) - 1e-9);
+      const paid = Math.ceil(HELP[sl.id].price * Math.min(1, hlp.worked / sim.morning(s)) - 1e-9);
       grain(g, -w * 0.18, h * 0.3, 14); text(`−${paid}`, w * 0.08, h * 0.31, 15, '#ffb3a3');
     } else {
       person(g, -w * 0.13, h * 0.14, Math.min(w, h) * 0.2, sl.id, { bob: gone ? 0 : clock * 0.6 + sl.x, face: Math.PI / 2 });
@@ -592,17 +762,19 @@ function drawVerge() {
         else { grain(g, -9, by + bh / 2, 15); text(`${HELP[sl.id].price}`, 1, by + bh / 2 + 1, 15, '#ffe08a', 'left'); }
         // their reason, by picture only, beside them
         reason(g, sl.id, w * 0.3, h * 0.2, Math.min(22, w * 0.28));
-      } else { text('home', 0, -h * 0.25, 14, '#fff4dc'); }
+      } else { text(t('home'), 0, -h * 0.25, 14, '#fff4dc'); }
     }
     g.globalAlpha = 1;
     g.restore();
   }
 }
+function fitText(str, wide, size) { g.font = `bold ${size}px ui-rounded, 'Arial Rounded MT Bold', system-ui, sans-serif`; const w = g.measureText(str).width; return w > wide ? Math.max(11, Math.floor(size * wide / w)) : size; }
 function drawBanner() {
-  const b = banner, k = Math.min(1, b.t * 4) * Math.min(1, (2.4 - b.t) * 3), y = H * 0.4;
+  const b = banner, k = Math.min(1, b.t * 4) * Math.min(1, ((b.long ?? 2.4) - b.t) * 3), y = b.mid && s ? Math.max(st + 8 + 36 + 6 + 30 + 40, oy + s.rows * c * 0.5) : st + 8 + 36 + 6 + 30 + 40;
   g.save(); g.globalAlpha = Math.max(0, k); g.translate(W / 2, y); g.scale(0.8 + 0.2 * k, 0.8 + 0.2 * k);
-  g.fillStyle = '#3b2a1acc'; rrect(g, -150, -42, 300, 84, 22); g.fill();
-  text(b.title, 0, -14, 26, '#f0c24f'); text(b.word, 0, 18, 18, '#fff4dc');
+  const bw = Math.min(W - 16, 330), big = 26, small = fitText(b.word, bw - 20, 18);
+  g.fillStyle = '#3b2a1acc'; rrect(g, -bw / 2, -34, bw, 68, 20); g.fill();
+  text(b.title, 0, b.word ? -13 : 0, b.word ? 22 : big, '#f0c24f'); if (b.word) text(b.word, 0, 15, Math.min(16, small), '#fff4dc');
   g.restore();
 }
 
@@ -639,7 +811,8 @@ window.harvestState = () => ({
   screen, paused, playing, music: musicOn, level: level + 1, daily, today, t: s ? s.t : 0, time: s ? s.L.time : 0, over: s ? s.over : false, result: s?.result ?? null,
   me: s ? { x: s.me.x, y: s.me.y, carryN: s.me.carryN, blunt: s.me.blunt, whet: s.me.whet } : null,
   cart: s ? Math.floor(s.cart.grain) : 0, need: s?.L.stars ? s.L.stars[0] : null, cols: s?.cols, rows: s?.rows,
-  view: { ox, oy, c, lift: LIFT, W, H, vergeTop, st, sb },
+  view: { ox, oy, c, lift: liftNow(), W, H, vergeTop, st, sb },
+  day: level + 1, dir: s?.dir, lines: s?.lines, front: s ? s.front : -1, sweep: s?.sweep, bank: save.bank, tools: { ...save.tools }, more: save.more, paid: { ...save.paid }, gain, settings: set.snapshot(), lang: lang(), fx: fxLog(), unlocked: unlocked(),
   slots: slots.map(r => ({ id: r.id, x: r.x, y: r.y, w: r.w, h: r.h })),
   helpers: s ? Object.fromEntries(HELPERS.map(id => [id, { hired: s.helpers[id].hired, ever: s.helpers[id].ever, gone: s.helpers[id].gone }])) : {},
   minTouch: slots.length ? Math.min(...slots.map(r => Math.min(r.w, r.h))) : null,
@@ -652,11 +825,12 @@ window.harvestSim = () => s;
 hint(cv, {
   kind: 'hold-and-move',
   key: 'harvest:hint',
-  label: 'Hold your finger down and move: the farmer follows',
+  label: t('hint'),
   bottom: () => VERGE + 70,
   when: () => screen === 'play' && playing && !paused && !!s && !s.over,
   played: hadSave,
 });
 
-layout(); demo(); menu();
+apply(); $('language').textContent = t('language');
+layout(); demo(); menu(); show('menu');
 requestAnimationFrame(frame);

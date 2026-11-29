@@ -1,22 +1,25 @@
-// Proves the rules of Thumb Duel: node experiments/duel/bots.mjs [--mutate | --mutate=late] [--quick] [--friend]
+// Proves the rules of Thumb Duel: node experiments/duel/bots.mjs [--mutate | --mutate=late | --mutate=rank] [--quick] [--friend]
 // Bots play through the same input a finger gives each tick, with reaction times and
 // tap rates capped at what a thumb can do (brain.js THUMB). Exits non-zero when a claim fails.
 //
-// Levels: the solo mode's three bot strengths are the levels (easy, medium, hard). "A clumsy bot finishes level 1" means
-// a clumsy player wins most matches against the easy bot; "difficulty rises" means that share falls from easy to medium
-// to hard; "a careful bot finishes every level" means a careful player beats all three most of the time.
+// The ladder (section 5): ranks 0..7 and the crowns after them, each a bot read from one gradient (brain.js LADDER on
+// kit/curve.js). Claims: an idle player loses every match at every rank; a reference player's share falls rank by
+// rank with the same seeds; each option (Bot, Match length, Duels) changes an outcome; Balloon's stop point is a choice.
+// --mutate=rank serves the ranks in reverse; the order claim must fail.
 //
 // --mutate breaks one rule on purpose: in tug of war a tap from the top player pulls the rope toward the BOTTOM (as if
 // the top side's direction had been copied from the bottom's). The seat-fairness and careful-beats-idle claims must fail.
 // --mutate=late breaks playing a friend by link: one phone files the friend's inputs at the wrong tick (link-bots.mjs);
 // the claims that both phones stay identical must fail. --friend runs only the link claims (section 8).
-import { createMatch, step, blank, mutate, KINDS, WIN, DUELS, CONTROL, LAUNCH, SWIPE } from './sim.js';
-import { makeBot, SKILLS, THUMB, STRENGTHS } from './brain.js';
+import { createMatch, step, blank, mutate, mirror, KINDS, WIN, DUELS, CONTROL, LAUNCH, SWIPE } from './sim.js';
+import { makeBot, SKILLS, THUMB, rankSkill, LADDER, BOT_MODS } from './brain.js';
+import { RANKS, FINAL, OPTIONS, ROTATION, deckFor, winFor, rankName } from './ladder.js';
 
 import { linkClaims } from './link-bots.mjs';
 
-const MUTATE = process.argv.includes('--mutate'), QUICK = process.argv.includes('--quick');
+const MUTATE = process.argv.includes('--mutate'), MUTATE_RANK = process.argv.includes('--mutate=rank'), QUICK = process.argv.includes('--quick');
 const LATE = process.argv.includes('--mutate=late'), FRIEND = process.argv.includes('--friend') || LATE;
+if (MUTATE_RANK) console.log('MUTATION: the ladder serves its ranks in reverse\n');
 if (MUTATE) { mutate('tug'); console.log('MUTATION: a tap from the top side pulls the rope toward the bottom\n'); }
 let failed = 0;
 function claim(ok, text) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if (!ok) failed++; }
@@ -168,38 +171,83 @@ for (const kind of KINDS) {
   claim(KINDS.every(k => DUELS[k].limit <= 20) && KINDS.every(k => durations[k].max <= 20 + 1e-9), `every duel has a hard limit of at most 20 s, and none ran longer (longest ${Math.max(...KINDS.map(k => durations[k].max)).toFixed(1)} s)`);
 }
 
-// 5. The levels: clumsy against each bot strength, careful against each. Full best-of-5 matches.
-console.log(`\nFull matches, ${N} seeds each (first to ${WIN}):`);
-const ladder = {};
-for (const who of ['clumsy', 'careful']) {
-  ladder[who] = {};
-  for (const lvl of STRENGTHS) {
-    let won = 0; const secs = [];
-    for (let seed = 1; seed <= N; seed++) {
-      const { s } = play({ seed: seed * 31 }, makeBot(who, seed), makeBot(lvl, seed + 1000));
-      if (s.winner === 0) won++;
-      secs.push(s.t);
-    }
-    ladder[who][lvl] = won / N;
-    console.log(`  ${who.padEnd(8)} vs ${lvl.padEnd(7)} wins ${pct(won, N).padStart(4)}   match ${median(secs).toFixed(2)} s (median, with the 3 s intros)`);
-  }
+// 5. The ladder (ladder.js, brain.js rankSkill on kit/curve.js). Full matches as the page deals them: the deck the
+//    Duels option and the open ranks allow, first to winFor(rank) duels.
+const RANK_SEEDS = QUICK ? 16 : 40;
+const rankBot = (rank, opt, seed) => makeBot(rankSkill(MUTATE_RANK ? Math.max(0, RANKS + 1 - rank) : rank, opt), seed);
+function ladderMatch(rank, who, seed, { bot = 'fair', series = '5', rotation = 'mixed' } = {}) {
+  const me = who === 'idle' ? idle : typeof who === 'object' ? who : makeBot(who, seed);
+  return play({ seed: seed * 131 + rank, kinds: deckFor(rotation, rank, rank), win: winFor(rank, series) }, me, rankBot(rank, bot, seed + 5000)).s;
 }
-claim(ladder.clumsy.easy >= 0.65, `a clumsy player finishes level 1: beats the easy bot in ${pct(ladder.clumsy.easy * N, N)} of matches`);
-claim(ladder.clumsy.easy > ladder.clumsy.medium && ladder.clumsy.medium > ladder.clumsy.hard, `difficulty rises: the clumsy player's wins fall ${STRENGTHS.map(l => pct(ladder.clumsy[l] * N, N)).join(' > ')}`);
-claim(ladder.clumsy.hard <= 0.3, `the hard bot beats a clumsy player most of the time (clumsy wins ${pct(ladder.clumsy.hard * N, N)})`);
-claim(STRENGTHS.every(l => ladder.careful[l] >= 0.6), `a careful player finishes every level: ${STRENGTHS.map(l => `${l} ${pct(ladder.careful[l] * N, N)}`).join(', ')}`);
+const shareAt = (rank, who, opts = {}, n = RANK_SEEDS) => { let w = 0; for (let seed = 1; seed <= n; seed++) if (ladderMatch(rank, who, seed, opts).winner === 0) w++; return w / n; };
+const SHOW = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+console.log(`\nThe ladder: full matches, ${RANK_SEEDS} seeds per rank, the same seeds at every rank (fair bot, best of 5, final best of 7).`);
+{
+  let idleWins = 0;
+  for (const opt of OPTIONS.bot.values) for (const r of SHOW) for (let seed = 1; seed <= RANK_SEEDS; seed++) if (ladderMatch(r, 'idle', seed, { bot: opt }).winner === 0) idleWins++;
+  claim(idleWins === 0, `a player who does nothing loses every match at every rank 0–9 under every Bot option (${idleWins} wins in ${OPTIONS.bot.values.length * SHOW.length * RANK_SEEDS})`);
+  // The reference for the order: a pool of players spread from the old easy bot to a careful one (each skill blended
+  // between the two), so the share moves a little at every rank instead of jumping for one fixed player.
+  const blend = u => Object.fromEntries(Object.keys(SKILLS.careful).map(k => [k, SKILLS.easy[k] + (SKILLS.careful[k] - SKILLS.easy[k]) * u]));
+  const POOL = [0, 0.25, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
+  const table = {}, pool = [];
+  for (const who of ['clumsy', 'careful']) table[who] = SHOW.map(r => shareAt(r, who));
+  for (const r of SHOW) { let sum = 0; for (const u of POOL) { let w = 0; for (let seed = 1; seed <= RANK_SEEDS; seed++) if (ladderMatch(r, makeBot(blend(u), seed), seed).winner === 0) w++; sum += w / RANK_SEEDS; } pool.push(sum / POOL.length); }
+  for (const who of Object.keys(table)) console.log(`  ${who.padEnd(8)} ${table[who].map((v, r) => `${r}:${pct(v * 100, 100)}`).join('  ')}`);
+  console.log(`  pool     ${pool.map((v, r) => `${r}:${pct(v * 100, 100)}`).join('  ')}   (${POOL.length} players from easy to careful)`);
+  const ordered = pool.every((v, r) => r === 0 || v <= pool[r - 1] + 0.02 + 1e-9) && pool[0] - pool[FINAL] >= 0.4;
+  claim(ordered, `ranks are ordered by win rate: the pool's share falls rank by rank (${pool.map(v => pct(v * 100, 100)).join(' ')}; each step at most 2 points up, rank 0 at least 40 points over the final)`);
+  claim(table.clumsy[0] >= 0.65, `a clumsy player gets off rank 0: wins ${pct(table.clumsy[0] * 100, 100)}`);
+  claim(table.careful[FINAL] >= 0.5, `a careful player can win the final (best of 7): ${pct(table.careful[FINAL] * 100, 100)}`);
+  // Measured where no share sits at 0% or 100% under the fair bot (a medium player at rank 2 is near 0% already).
+  const g = ['gentle', 'fair', 'fierce'].map(opt => shareAt(5, 'careful', { bot: opt }));
+  claim(g[0] > g[1] && g[1] > g[2], `the Bot option changes the outcome: a careful player against rank 5 wins gentle ${pct(g[0] * 100, 100)} > fair ${pct(g[1] * 100, 100)} > fierce ${pct(g[2] * 100, 100)}`);
+  const ser = ['3', '7'].map(series => shareAt(3, 'careful', { series }, 2 * RANK_SEEDS));
+  claim(ser[1] > ser[0], `the Match length option changes the outcome: a careful player against rank 3 wins ${pct(ser[0] * 100, 100)} at best of 3, ${pct(ser[1] * 100, 100)} at best of 7`);
+  const decks = Object.keys(ROTATION).map(r => deckFor(r).join(','));
+  claim(new Set(decks).size === decks.length && Object.keys(ROTATION).every(r => deckFor(r, 0, 0).length >= 3) && deckFor('all', 5, 5).includes('balance') && !deckFor('mixed', 9, 9).includes('balance'),
+    `the Duels option deals a different deck each (two players: ${Object.keys(ROTATION).map(r => `${r} ${deckFor(r).length}`).join(', ')}), never fewer than three on the ladder; Dewdrop only under Every duel`);
+  const probs = LADDER.problems(Array.from({ length: 31 }, (_, i) => i), { mode: BOT_MODS.fierce.mode });
+  claim(probs.length === 0 && LADDER.problems().length === 0, `the ladder's gradient is sound out to rank 30 (kit/curve.js problems: ${probs.length ? probs.join('; ') : 'none'})`);
+  claim(SHOW.every(r => { const k = rankSkill(r, 'fierce'); return k.react >= THUMB.react && k.rate <= THUMB.rate; }), 'no rank reacts faster or taps faster than a thumb, even fierce');
+}
+
+// 5b. Balloon is a decision: when to stop pumping. Three players with the same hands and different rules, each against
+//     the same rank-2 bot over the same seeds.
+{
+  const pumper = (rule, seed) => { let last = -1; return { act(s, side) {
+    const inp = blank(); if (s.phase !== 'play' || s.kind !== 'pump' || s.d.st !== 'pump' || s.d.popped[side]) return inp;
+    const me = s.d.size[side], opp = s.d.size[1 - side];
+    if (s.t - last >= 0.16 + 0.04 * ((seed * 7 + Math.round(s.t * 10)) % 3) && rule(me, opp, s.d.timer)) { last = s.t; const [x, y] = mirror(side, 0.5, 0.5); inp.taps.push({ x, y }); }
+    return inp;
+  } }; };
+  const rules = {
+    timid: me => me < 0.3,
+    greedy: me => me < 0.95,
+    watchful: (me, opp, left) => me < 0.5 || (me <= opp && me < 0.8) || (left < 0.6 && me <= opp),
+  };
+  const won = {};
+  for (const [name, rule] of Object.entries(rules)) {
+    let w = 0, n = 0;
+    for (let seed = 1; seed <= 3 * N; seed++) { const r = duel('pump', seed, pumper(rule, seed), rankBot(2, 'fair', seed + 9)).s.duels[0].winner; if (r >= 0) n++; if (r === 0) w++; }
+    won[name] = w / (3 * N);
+  }
+  console.log(`  Balloon against rank 2: ${Object.entries(won).map(([k, v]) => `${k} ${pct(v * 100, 100)}`).join(', ')}`);
+  claim(won.watchful >= won.timid + 0.1 && won.watchful >= won.greedy + 0.1, `Balloon is a choice: the watchful pumper beats both the timid one and the greedy one by 10 points or more (${pct(won.watchful * 100, 100)} v ${pct(won.timid * 100, 100)} and ${pct(won.greedy * 100, 100)})`);
+}
 
 // 6. Human-paced play head to head and in the first solo level, from countdown to the final result.
-for (const other of ['slow-human', 'easy']) {
+for (const other of ['slow-human', 'easy', 'rank 0']) {
   const secs = [];
   for (let seed = 1; seed <= N; seed++) {
-    const { s } = play({ seed: seed * 31 }, bot('slow-human', seed), bot(other, seed + 1000));
+    const { s } = other === 'rank 0' ? play({ seed: seed * 31, kinds: deckFor('mixed', 0, 0), win: winFor(0) }, bot('slow-human', seed), rankBot(0, 'fair', seed + 1000)) : play({ seed: seed * 31 }, bot('slow-human', seed), bot(other, seed + 1000));
     secs.push(s.t);
   }
   const med = median(secs);
-  const within = secs.filter(t => t >= 60 && t <= 180).length;
-  claim(SKILLS['slow-human'].react === 0.35 && med >= 60 && med <= 180,
-    `slow-human (0.35 s reaction) vs ${other}: median ${med.toFixed(2)} s, range ${Math.min(...secs).toFixed(2)}–${Math.max(...secs).toFixed(2)} s, ${within}/${N} in 60–180 s`);
+  const lo = other === 'rank 0' ? 40 : 60; // rank 0 is the easiest bot: a first win can come sooner (NOTES.md 2026-11-29)
+  const within = secs.filter(t => t >= lo && t <= 180).length;
+  claim(SKILLS['slow-human'].react === 0.35 && med >= lo && med <= 180,
+    `slow-human (0.35 s reaction) vs ${other}: median ${med.toFixed(2)} s, range ${Math.min(...secs).toFixed(2)}–${Math.max(...secs).toFixed(2)} s, ${within}/${N} in ${lo}–180 s`);
 }
 
 // 7. Thumb limits: no bot taps faster than a thumb, across a spread of matches.

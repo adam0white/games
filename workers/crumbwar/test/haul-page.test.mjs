@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { rememberBotTipChange, rememberPlayNotice } from "../public/haul/play/entry.js";
+import { rememberBotTipChange, rememberHomeChange, rememberPlayNotice } from "../public/haul/play/entry.js";
 import { registerHooks } from "node:module";
 import { gunzipSync } from "node:zlib";
 import { CRACKER_VALUE, SPENDS, createHaul } from "../public/haul/play/sim.js";
@@ -17,7 +17,7 @@ function storage(initial = {}) {
     removeItem: (k) => map.delete(k),
   };
 }
-async function page(t, { off = false, late = false, search = "", saved = {}, lobbyClick, changedTips = false, noSettings = false } = {}) {
+async function page(t, { off = false, late = false, search = "", saved = {}, lobbyClick, changedTips = false, changedHome = false, noSettings = false, beaten = [] } = {}) {
   let releaseKit, animationFrame;
   const fills = [], faces = [], labels = [], labelPositions = [], ants = [];
   const rings = [], loads = [], nests = [];
@@ -189,7 +189,7 @@ async function page(t, { off = false, late = false, search = "", saved = {}, lob
   doc.visibilityState = "visible";
   doc.hidden = false;
   // Use the mounted game shell for manual-entry tests. Direct play URLs exercise
-  // the real one-tap path and its redirect when the mode is missing.
+  // the welcome panel, one-tap modes, and the invite redirect.
   const url = new URL((search ? "/haul/play/" : "/haul/") + search, "https://play.example");
   const visits = [];
   url.assign = value => visits.push(value);
@@ -239,7 +239,9 @@ async function page(t, { off = false, late = false, search = "", saved = {}, lob
     requestAnimationFrame: callback => { if (callback.name === "draw") animationFrame = callback; return 1; },
     setInterval: () => 1,
     clearInterval: () => {},
-    fetch: async (_url, opts) => {
+    fetch: async (url, opts) => {
+      if (url === '/haul/api/arena/status') return { ok: true,
+        json: async () => ({ bots: beaten.map(id => ({ id, beaten: true })) }) };
       received.push(JSON.parse(gunzipSync(Buffer.from(opts.body)).toString()));
       return { status: 200 };
     },
@@ -287,6 +289,7 @@ async function page(t, { off = false, late = false, search = "", saved = {}, lob
     }
     assert.equal(pendingUploads, null);
   });
+  if (changedHome) rememberHomeChange("climb", "doors");
   if (changedTips) rememberBotTipChange("on", "off");
   if (lobbyClick) rememberPlayNotice(lobbyClick, true);
   await import(
@@ -400,7 +403,7 @@ test("Practice keeps its mode through a rematch and returns to the unified lobby
   const p = await page(t);
   const el = id => p.doc.getElementById(id);
   p.click("language");
-  assert.equal(el("practice").textContent, "Alıştırma");
+  assert.equal(el("practice").textContent, "Antrenör ile öğren · derecesiz");
   p.click("practice");
   const ws = p.sockets[0];
   assert.equal(ws.url.searchParams.get("mode"), PRACTICE_MODE);
@@ -452,6 +455,11 @@ test("a lost Practice session offers retry in the chosen mode", async t => {
 
 test("a thumb drag samples the latest split and a spend needs banked sugar and approaching ants", async t => {
   const p = await page(t);
+  // Put both the sample timer and its elapsed-time calculation on the same clock.
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const advance = ms => { now += ms; t.mock.timers.tick(ms); };
   p.click("play");
   const ws = p.sockets[0], s = enter(p, ws, 1);
   assert.equal(p.doc.getElementById("allocation-label").textContent, "Sugar 20 · Pull 0");
@@ -469,7 +477,7 @@ test("a thumb drag samples the latest split and a spend needs banked sugar and a
   frame(ws, s, 1);
   assert.equal(p.doc.getElementById("allocation").value, "15");
   assert.equal(p.doc.getElementById("rival-allocation").textContent, "Player · Pull 4");
-  await new Promise(done => setTimeout(done, 325));
+  advance(325);
   assert.deepEqual(ws.sent, ['[1,"pull",1]', '[1,"pull",15]']);
   s.pull[1] = 15;
   s.banks[1] = SPENDS.rush.cost;
@@ -488,7 +496,7 @@ test("a thumb drag samples the latest split and a spend needs banked sugar and a
   assert.match(p.doc.getElementById("grip-label").textContent, /Sıkı tut.*−20 puan/);
   moveSlider(p, 9);
   horn(ws, s);
-  await new Promise(done => setTimeout(done, 325));
+  advance(325);
   assert.equal(ws.sent.at(-1), '[1,"spend","rush"]', "a queued target cannot leave after the result");
 });
 
@@ -709,6 +717,10 @@ test("visibility cannot reopen an abandoned table after terminal disconnect", as
   p.doc.dispatchEvent(new Event("visibilitychange"));
   p.doc.hidden = false;
   p.doc.dispatchEvent(new Event("visibilitychange"));
+  // Independent runs can finish uploading in either order. Verify the abandoned
+  // table's terminal record before starting the replacement game.
+  const [abandoned] = await flush(p.received, 1);
+  assert.equal(abandoned.data.outcome, "lost-connection");
   p.click("play");
   const next = p.sockets[1], s = enter(p, next, 0);
   horn(next, s);
@@ -1134,10 +1146,30 @@ for (const [mode, click, recorded] of [["practice", null, false], ["rival", "pra
   });
 }
 
-test("opening the game shell without a mode goes to the lobby with the original query and hash", async t => {
+test("opening an invite on the play page goes to the lobby with the original query and hash", async t => {
   const p = await page(t, { search: "?lang=tr&labRunSource=agent#invite=example" });
   assert.deepEqual(p.visits, ["https://play.example/haul/?lang=tr&labRunSource=agent#invite=example"]);
   assert.equal(p.sockets.length, 0);
+});
+
+test("the play page offers an unrated rival and waits for the player to choose", async t => {
+  const p = await page(t, { search: "?lang=en" });
+  assert.deepEqual(p.visits, []);
+  assert.equal(p.sockets.length, 0);
+  assert.equal(p.doc.getElementById("welcome").hidden, false);
+  p.click("play");
+  assert.equal(p.sockets[0].url.searchParams.get("mode"), "haul");
+});
+
+test("the first admitted run records the home choice and its pending switch", async t => {
+  const p = await page(t, { search: "?mode=practice", lobbyClick: "practice", changedHome: true,
+    saved: { "haul:set:home": "doors" } });
+  const ws = p.sockets[0], sim = enter(p, ws);
+  horn(ws, sim);
+  const [{ data }] = await flush(p.received, 1);
+  assert.equal(data.start.home, "doors");
+  assert.deepEqual(data.events.filter(event => event.type === "setting").map(event => event.data),
+    [{ name: "home", from: "climb", to: "doors", def: "climb" }]);
 });
 
 test("unavailable settings never block a one-tap game", async t => {
@@ -1149,8 +1181,8 @@ test("unavailable settings never block a one-tap game", async t => {
   assert.equal(p.doc.getElementById("cloth-vote").hidden, true);
 });
 
-for (const tips of ["on", "off"]) test("Rival is named during play and its horn tip follows Bot tips " + tips, async t => {
-  const p = await page(t, { search: "?mode=rival", lobbyClick: "rival", changedTips: tips === "off",
+for (const [won, tips] of [[false, "on"], [true, "on"], [true, "off"]]) test(`Rival play helpers follow beaten=${won} and tips=${tips}`, async t => {
+  const p = await page(t, { search: "?mode=rival", lobbyClick: "rival", changedTips: tips === "off", beaten: won ? ["rival"] : [],
     saved: { "haul:set:botTips": tips, "haul:finished-casual": "2" } });
   const el = id => p.doc.getElementById(id), [ws] = p.sockets;
   assert.equal(el("rules-strip").hidden, false);
@@ -1159,13 +1191,13 @@ for (const tips of ["on", "off"]) test("Rival is named during play and its horn 
   const sim = createHaul(1);
   ws.receive(packFrame(sim, 1, [true, false], []));
   assert.equal(el("rival-label").textContent, "Rival");
-  assert.match(el("bot-note").textContent, /I can win at the horn/);
+  assert.match(el("bot-note").textContent, won ? /I can win at the horn/ : /Beat it to learn its habit/);
   sim.tick = sim.difficulty.roundTicks;
   sim.result = { winner: 1 };
   ws.receive(packFrame(sim, 1, [true, false], []));
   assert.equal(localStorage.getItem("haul:finished-casual"), "3");
-  assert.equal(el("bot-note").hidden, tips === "off");
-  if (tips === "on") assert.match(el("bot-note").textContent, /recall for sugar/);
+  assert.equal(el("bot-note").hidden, !won || tips === "off");
+  if (won && tips === "on") assert.match(el("bot-note").textContent, /recall for sugar/);
   const [{ data }] = await flush(p.received, 1);
   assert.equal(data.start.botTips, tips);
   assert.deepEqual(data.events.filter(e => e.type === "setting").map(e => e.data),
@@ -1177,9 +1209,9 @@ for (const tips of ["on", "off"]) test("Rival is named during play and its horn 
 test("a reserved bot has its own scoreboard name and opening habit before the first order", async t => {
   const p = await page(t);
   const { start } = await import("../public/haul/play/haul.js?test=" + encodeURIComponent(t.name));
-  start("bot", { botId: "pollen", finishedGames: 1, connect: () => ({ close() {} }) });
+  start("bot", { beaten: true, botId: "pollen", finishedGames: 1, connect: () => ({ close() {} }) });
   const el = id => p.doc.getElementById(id);
   assert.equal(el("rival-label").textContent, "Pollen");
-  assert.ok(el("bot-note").textContent.startsWith("Pollen · "));
+  assert.match(el("bot-note").textContent, /Pollen · I send a small crew/);
   assert.equal(el("rules-strip").hidden, false);
 });

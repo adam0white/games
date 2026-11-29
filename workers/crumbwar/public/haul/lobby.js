@@ -2,7 +2,7 @@ import { apiBase, connectDuel } from './ranked-transport.js';
 import { DAY_MS, PROVISIONAL_GAMES } from './ratings.js';
 import { tables } from './lobby-words.js';
 import { BOT_ANCHORS } from './bot-anchors.js';
-import { rememberPlayNotice, rememberBotTipChange } from './play/entry.js';
+import { rememberPlayNotice, rememberBotTipChange, rememberHomeChange } from './play/entry.js';
 import { words } from '/kit/i18n.js';
 import { read } from '/kit/save.js';
 
@@ -11,7 +11,19 @@ const { t, lang, setLang, apply } = words(tables);
 let lobby = null, publicLobby = {}, pollTimer, generation = 0, busy = false, following = false;
 let initialized = false, offline = false, entering = false, noticeSeen = false, lastProfile = null;
 let message = '', game, practiceFrame, settingsDraw, settings, recorder;
-let resetProbes = 0;
+let resetProbes = 0, doorPicker = false, arenaFallback = false, tab = '', drawnHome;
+const homes = ['climb', 'doors', 'arena'];
+const queryHome = new URLSearchParams(location.search).get('home');
+const home = () => settings?.get('home') || (homes.includes(queryHome) ? queryHome : 'climb');
+const botRows = () => lobby?.bots ?? publicLobby.bots ?? [];
+const myElo = () => lobby?.profile?.rating ?? 1500;
+const challengeLabel = bot => t('botTerms', { challenge: t('challengeBot', { name: botName(bot.id) }), status: t(bot.rated ? 'counts' : 'unrated') });
+
+function nextBot() {
+  const available = botRows().filter(bot => bot.unlocked && bot.id !== 'practice');
+  return available.find(bot => !bot.won) ?? available.at(-1);
+}
+
 let inviteToken = new URLSearchParams(location.hash.slice(1)).get('invite');
 const kind = value => t(value + 'Kind');
 const botName = id => t('name-' + id);
@@ -51,19 +63,24 @@ async function api(action, body) {
 }
 
 function drawBots() {
-  const rows = lobby?.bots ?? publicLobby.bots ?? [];
-  $('bot-list').replaceChildren(...rows.map((bot, i) => {
+  const rows = botRows(), next = nextBot();
+  const items = rows.map((bot, i) => {
     const row = document.createElement('li');
     const title = document.createElement('strong');
-    title.textContent = botLabel(bot.id, bot.elo);
+    row.dataset.bot = bot.id;
+    row.className = bot.id === next?.id ? 'next' : bot.unlocked ? '' : 'locked';
+    title.textContent = [botLabel(bot.id, bot.elo), bot.won && t('passed'), bot.id === next?.id && t('next')].filter(Boolean).join(' · ');
     const line = document.createElement('p');
-    line.textContent = t('line-' + bot.id);
+    line.textContent = t(bot.id === 'practice' || bot.beaten ? 'line-' + bot.id : 'hiddenHabit');
     const availability = document.createElement('small');
     availability.textContent = bot.unlocked ? t(bot.reason)
       : t('unlockBy', { previous: botName(rows[i - 1].id), elo: bot.unlockElo });
-    const allowance = document.createElement('small');
-    allowance.textContent = t('ratedLeft', { n: bot.ratedLeft });
-    row.append(title, line, availability, allowance);
+    row.append(title, line, availability);
+    if (bot.id !== 'practice') {
+      const allowance = document.createElement('small');
+      allowance.textContent = t('ratedLeft', { n: bot.ratedLeft });
+      row.append(allowance);
+    }
     if (bot.unlocked) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -72,16 +89,36 @@ function drawBots() {
       row.append(button);
     }
     return row;
-  }));
+  });
+  const player = document.createElement('li'), label = document.createElement('strong');
+  player.className = 'ladder-player';
+  label.textContent = t('you') + ' · ' + myElo() + ' Elo';
+  player.append(label);
+  const above = rows.findIndex(bot => bot.elo > myElo());
+  items.splice(above < 0 ? items.length : above, 0, player);
+  $('bot-list').replaceChildren(...items);
 }
 
 function drawStandings() {
   const profile = lobby?.profile;
   $('new-guest').hidden = Boolean(profile) || !initialized || offline;
-  $('your-rating').hidden = $('profile').hidden = !profile;
+  $('profile').hidden = !profile;
+  const known = profile || (initialized && !offline);
+  $('rating').textContent = known ? myElo() : '—';
+  $('rank-label').textContent = !known ? '' : profile?.provisional === false ? t('established')
+    : t('provisionalCount', { n: (profile?.games ?? 0) + (profile?.botGames ?? 0), total: PROVISIONAL_GAMES });
+  $('published-rank').hidden = home() !== 'climb' || !known;
+  let standing = t('unpublished');
+  if (profile?.publishedRank) {
+    standing = profile.publishedTotal == null ? '#' + profile.publishedRank
+      : t('publishedRank', { n: profile.publishedRank, total: profile.publishedTotal });
+  }
+  $('published-rank').textContent = standing;
+  $('card-identity').hidden = $('last-result').hidden = home() !== 'doors' || !known;
+  $('card-alias').textContent = profile?.alias || t('guest');
+  const last = lobby?.recent?.[0];
+  $('last-result').textContent = last ? t('lastResult', { result: [t(last.result), matchLabel(last)].join(' · ') }) : t('noLastResult');
   if (profile) {
-    $('rating').textContent = profile.rating;
-    $('rank-label').textContent = [profile.provisional && t('provisional'), t('gameCounts', { human: profile.games, bot: profile.botGames ?? 0 })].filter(Boolean).join(' · ');
     if (!lastProfile || profile.alias !== lastProfile.alias || profile.publicAlias !== lastProfile.publicAlias) {
       $('alias').value = profile.alias; $('public-alias').checked = profile.publicAlias;
     }
@@ -123,7 +160,7 @@ function drawStandings() {
     const fields = [t(item.result), matchLabel(item)];
     if (item.reason === 'forfeit') fields.push(t('forfeit'));
     if ((item.kind === 'ranked' || item.rated) && item.result !== 'void') fields.push(deltaLabel(item.delta));
-    if (tipsOn() && item.botId && item.result === 'loss') fields.push(t('cue-' + item.botId));
+    if (tipsOn() && botRows().some(bot => bot.id === item.botId && bot.beaten) && item.result === 'loss') fields.push(t('cue-' + item.botId));
     li.textContent = fields.join(' · '); return li;
   }));
 }
@@ -141,6 +178,49 @@ function drawTesterTools() {
   $('tester-unlock').disabled = !initialized || offline || busy || entering;
 }
 
+function drawHome(idle) {
+  const view = home(), arena = view === 'arena', doors = view === 'doors';
+  if (drawnHome !== view) {
+    doorPicker = false;
+    if (tab !== 'options') tab = doors ? 'board' : arena ? 'bots' : '';
+    arenaFallback = false;
+    $(arena ? 'before-ladder' : 'after-ladder').append($('home-tabs'));
+    $('tab-you').setAttribute('aria-controls', arena ? 'you-panel results-panel' : 'you-panel');
+    drawnHome = view;
+  }
+  $('duels').dataset.home = view;
+  $('preview').hidden = !arena || !idle;
+  $('arena-terms').hidden = !arena || offline;
+  const next = nextBot();
+  $('next-bot').hidden = view !== 'climb' || !next || offline;
+  if (next) $('next-bot').textContent = challengeLabel(next);
+  $('ranked').textContent = t(arena ? 'arenaPlay' : doors ? 'playPerson' : 'ranked');
+  $('ranked').className = arena || doors ? 'primary' : '';
+  $('pick-bot').hidden = !doors || !initialized || offline;
+  $('pick-bot').setAttribute('aria-expanded', String(doorPicker));
+  const ladderOpen = view === 'climb' || (doors ? doorPicker : tab === 'bots');
+  $('bot-ladder').hidden = !idle || !initialized || offline || !ladderOpen;
+  if (!$('bot-ladder').hidden) drawBots();
+  $('tab-bots').hidden = !arena || !idle || !initialized || offline;
+  $('tab-results').hidden = arena || !idle || offline;
+  $('tab-board').hidden = $('tab-you').hidden = !idle || offline;
+  $('ranked-details').hidden = !idle || offline;
+  $('board-panel').hidden = tab !== 'board';
+  $('results-panel').hidden = tab !== (arena ? 'you' : 'results');
+  $('you-panel').hidden = tab !== 'you';
+  $('options').hidden = tab !== 'options';
+  for (const id of ['bots','board','results','you','options']) {
+    const button = $('tab-' + id);
+    button.setAttribute('aria-expanded', String(tab === id && !button.hidden));
+  }
+}
+
+for (const id of ['bots','board','results','you','options']) {
+  $('tab-' + id).onclick = () => { doorPicker = false; tab = tab === id && home() !== 'arena' ? '' : id; draw(); };
+}
+$('pick-bot').onclick = () => { doorPicker = !doorPicker; if (doorPicker) tab = ''; draw(); };
+$('next-bot').onclick = () => { const bot = nextBot(); if (bot) return act('challenge', terms(bot)); };
+
 function draw() {
   const match = lobby?.match;
   const queued = !match && lobby?.queued;
@@ -157,9 +237,7 @@ function draw() {
   $('open-invite').hidden = !invite || offline;
   $('incoming').hidden = !incoming || !initialized || offline;
   $('reload').hidden = !offline || queuePractice;
-  $('ranked-details').hidden = !idle || offline;
-  $('bot-ladder').hidden = !idle || offline || !initialized;
-  if (!$('bot-ladder').hidden) drawBots();
+  drawHome(idle);
   if (!queued) stopQueuePractice();
   const offer = queued && !practiceFrame && lobby.offer;
   $('bot-offer').hidden = !offer;
@@ -205,12 +283,21 @@ async function prepareOptions() {
     const [{ settings: createSettings }, { haulSettings }] = await Promise.all([import('/kit/settings.js'), import('./play/options.js')]);
     settings = haulSettings(createSettings, {
       event(_, change) {
+        if (change.name === 'home') {
+          rememberHomeChange(change.from, change.to);
+          const url = new URL(location.href);
+          if (url.searchParams.has('home') && url.searchParams.get('home') !== change.to) {
+            url.searchParams.set('home', change.to); history.replaceState(null, '', url);
+          }
+        }
         if (change.name === 'botTips') rememberBotTipChange(change.from, change.to);
       },
     });
+    if (homes.includes(queryHome)) settings.set('home', queryHome);
     settingsDraw = settings.panel($('lobby-settings'), {
       label: id => t(id), name: (_, value) => t(value), onChange: draw,
     });
+    draw();
   } catch { /* A missing settings module leaves the stored options in effect. */ }
 }
 async function prepareNotice() {
@@ -250,6 +337,9 @@ async function refresh() {
     if (next?.queued || next?.invite) following = true;
     draw();
     if (lobby?.match && following && lobby.match.kind !== 'bot') await enter(lobby.match);
+    else if (arenaFallback && next?.queued && next.offer?.rated && !practiceFrame) {
+      await act('fallback', terms(next.offer));
+    }
   } catch {
     if (generation !== current) return;
     offline = true;
@@ -263,8 +353,11 @@ async function act(action, body = {}) {
   busy = true; message = '';
   clearTimeout(pollTimer);
   if (action === 'cancel') following = false;
+  const autoOffer = action === 'fallback' && arenaFallback;
+  if (action === 'join') arenaFallback = home() === 'arena';
+  else if (action === 'cancel' || action === 'fallback') arenaFallback = false;
   const playing = ['join', 'invite', 'claim', 'fallback', 'challenge'].includes(action);
-  if (playing) noticeSeen = canRecord();
+  if (playing && !autoOffer) noticeSeen = canRecord();
   draw();
   try {
     if (!lobby) lobby = await api('guest', {});
@@ -323,15 +416,19 @@ function playURL() {
   if (lobby?.profile?.finishedGames != null) url.searchParams.set('finished', lobby.profile.finishedGames);
   return url;
 }
-function prepareCasual(event, mode) {
+$('solo').onclick = event => {
   if (busy || entering) { event.preventDefault(); return; }
-  const url = playURL();
-  url.searchParams.set('mode', mode);
-  rememberPlayNotice(mode, canRecord());
-  event.currentTarget.href = url.href;
-}
-$('casual').onclick = event => prepareCasual(event, 'rival');
-$('solo').onclick = event => prepareCasual(event, 'practice');
+  const coach = botRows().find(bot => bot.id === 'practice' && bot.unlocked);
+  if (offline || !coach || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+    const url = playURL();
+    url.searchParams.set('mode', 'practice');
+    rememberPlayNotice('practice', canRecord());
+    event.currentTarget.href = url.href;
+    return;
+  }
+  event.preventDefault();
+  return act('challenge', terms(coach));
+};
 
 function syncFrameLanguage() {
   const doc = practiceFrame?.contentDocument;
@@ -395,7 +492,7 @@ async function enter(match) {
     const resultPanel = $('bot-result'), banner = game.querySelector('.duel-banner');
     const rematch = $('bot-rematch');
     let phaseName, remainingSeconds, terminal, resultRow, rematchOffer, rematchError, rematchGuard;
-    let readingSettlement = false;
+    let readingSettlement = false, beaten = false;
     function translateMatch() {
       $('match-kind').textContent = matchLabel(terminal?.label === 'voidMatch' ? { ...match, result: 'void' } : match);
       const label = terminal?.forfeit ? t('forfeit') + ' · ' : '';
@@ -403,7 +500,7 @@ async function enter(match) {
         name: match.opponent || t('player'), seconds: remainingSeconds,
       });
       const cue = $('match-cue');
-      cue.hidden = !tipsOn() || !match.botId || terminal?.label !== 'lost';
+      cue.hidden = !tipsOn() || !beaten || terminal?.label !== 'lost';
       cue.textContent = cue.hidden ? '' : t('cue-' + match.botId);
       back.textContent = t(terminal ? 'back' : 'leave');
       back.href = location.pathname + location.search;
@@ -486,6 +583,7 @@ async function enter(match) {
     };
     function begin(next) {
       match = next;
+      beaten = lobby?.bots?.some(bot => bot.id === match.botId && bot.beaten) === true;
       readingSettlement = false;
       terminal = resultRow = rematchOffer = rematchError = null;
       phaseName = 'waiting';
@@ -494,7 +592,7 @@ async function enter(match) {
       resultPanel.hidden = true;
       $('match-state').hidden = false;
       translateMatch();
-      haul.start(match.kind, { noticeSeen, botId: match.botId, opponent: match.opponent,
+      haul.start(match.kind, { noticeSeen, beaten, botId: match.botId, opponent: match.opponent,
         finishedGames: lobby?.profile?.finishedGames, connect: callbacks => connectDuel(match, callbacks, events) });
     }
     addEventListener('pagehide', () => haul.finishDuel('left'), { once: true });

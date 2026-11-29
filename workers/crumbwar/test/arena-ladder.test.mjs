@@ -270,6 +270,7 @@ test('public board requires opt-in, hides identity, and removal takes effect imm
   const first = lobby(0);
   assert.ok(first.profile.alias);
   assert.equal(first.profile.publicAlias, false);
+  assert.equal(first.profile.publishedRank, null);
   assert.deepEqual(arena.board(), []);
   assert.equal(lobby(0, 'profile', { alias: 'x<y', publicAlias: true }).status, 400);
   assert.equal(lobby(0, 'profile', { alias: 'Scout', publicAlias: 1 }).status, 400);
@@ -277,8 +278,25 @@ test('public board requires opt-in, hides identity, and removal takes effect imm
   const published = lobby(0, 'profile', body);
   assert.deepEqual(published.board, [{ alias: body.alias, rating: 1500, games: 0, botGames: 0 }]);
   assert.ok(!JSON.stringify(published).includes(ids[0]));
+  assert.equal(published.profile.publishedRank, 1);
+  assert.equal(published.profile.publishedTotal, 1);
+  lobby(1, 'profile', { alias: 'Ash', publicAlias: true });
+  assert.equal(lobby(0).profile.publishedRank, 2);
+  assert.equal(lobby(0).profile.publishedTotal, 2);
+  lobby(1, 'profile', { alias: 'Ash', publicAlias: false });
+  assert.equal(lobby(0).profile.publishedTotal, 1);
   lobby(0, 'profile', { ...body, publicAlias: false });
   assert.deepEqual(arena.board(), []);
+});
+
+test('a published player outside the first 50 sees their rank among all published players', t => {
+  const { db, lobby } = setup(t);
+  const other = db.prepare('INSERT INTO players(id,alias,rating,published) VALUES(?,?,1600,1)');
+  for (let i = 0; i < 50; i++) other.run(crypto.randomUUID(), 'Scout ' + i);
+  const { profile, board } = lobby(0, 'profile', { alias: 'Spruce', publicAlias: true });
+  assert.equal(board.length, 50);
+  assert.equal(profile.publishedRank, 51);
+  assert.equal(profile.publishedTotal, 51);
 });
 
 test('five ranked results end the provisional label; unrated and void games do not', t => {
@@ -339,6 +357,7 @@ test('a direct challenge uses current terms; only a horn win permanently unlocks
   const h = setup(t);
   const botId = 'rival';
   const first = h.lobby(0);
+  assert.ok(first.bots.every(bot => bot.beaten === false));
   assert.deepEqual(first.bots.filter(b => b.unlocked).map(b => b.id), ['practice', 'pollen', 'tug', 'tempo', 'rival']);
   assert.equal(h.lobby(0, 'challenge', { id: 'unknown' }).status, 400);
   assert.equal(h.lobby(0, 'challenge', { id: 'marshal' }).status, 409);
@@ -354,10 +373,24 @@ test('a direct challenge uses current terms; only a horn win permanently unlocks
     if (reason !== 'void') settled++;
     const status = h.lobby(0);
     assert.equal(status.bots.find(b => b.id === 'marshal').unlocked, reason === 'horn' && winner === 0);
+    assert.deepEqual(status.bots.filter(bot => bot.beaten).map(bot => bot.id),
+      reason === 'horn' && winner === 0 ? [botId] : []);
     assert.equal(status.profile.botGames, settled);
     assert.equal(status.profile.games, 0);
   }
   assert.equal(h.make().lobby(h.ids[0]).bots.find(b => b.id === 'marshal').unlocked, true);
+});
+
+test('a horn win after the daily rated allowance reveals only that bot', t => {
+  const h = setup(t);
+  for (let i = 0; i < 3; i++) settleBot(h, challenge(h, 'pollen'), 'horn', 1);
+  assert.ok(h.lobby(0).bots.every(bot => !bot.beaten));
+  const match = challenge(h, 'pollen');
+  assert.equal(match.rated, false);
+  settleBot(h, match, 'horn', 0);
+  const after = h.make().lobby(h.ids[0]);
+  assert.deepEqual(after.bots.filter(bot => bot.beaten).map(bot => bot.id), ['pollen']);
+  assert.equal(after.profile.botGames, 3);
 });
 
 test('tester unlock persists all five opponents for one guest and preserves rating and allowance on retry', t => {
@@ -370,10 +403,12 @@ test('tester unlock persists all five opponents for one guest and preserves rati
     const after = h.lobby(0, 'tester-unlock');
     assert.deepEqual(after.profile, before.profile);
     assert.deepEqual(after.bots.map(bot => bot.ratedLeft), before.bots.map(bot => bot.ratedLeft));
-    assert.ok(after.bots.every(bot => bot.unlocked));
+    assert.ok(after.bots.every(bot => bot.unlocked && bot.beaten && !bot.won));
+    assert.ok(h.make().lobby(h.ids[0]).bots.every(bot => bot.beaten));
     const rows = h.db.prepare('SELECT bot FROM bot_unlocks WHERE player=? ORDER BY bot').all(h.ids[0]);
     assert.deepEqual(rows.map(row => row.bot), ['marshal', 'pollen', 'rival', 'tempo', 'tug']);
   }
+  assert.ok(h.lobby(1).bots.every(bot => !bot.beaten));
   assert.equal(h.lobby(1).bots.find(bot => bot.id === 'marshal').unlocked, false);
   assert.ok(challenge(h, 'marshal').rated);
 });

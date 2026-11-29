@@ -6,7 +6,7 @@ import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { HAUL_VERSION, PRACTICE_MODE, unpackFrame } from '../public/haul/play/wire.js';
+import { HAUL_VERSION, unpackFrame } from '../public/haul/play/wire.js';
 import { tables } from '../public/haul/lobby-words.js';
 import { practiceOrders } from '../public/haul/play/practice.js';
 import { SPENDS, createHaul, botOrders, setPull, spend, stepHaul } from '../public/haul/play/sim.js';
@@ -95,6 +95,12 @@ async function walk(browser, width, height, lang) {
       events.push(...f.events);
     }));
     const tap = id => touch ? page.locator('#' + id).tap() : page.locator('#' + id).click();
+    const openRival = async () => {
+      await page.goto(origin + '/haul/play/?labRunSource=agent&lang=' + lang);
+      await page.locator('#lab .lab-notice').waitFor();
+      await geometry(page, ['play']);
+      await tap('play');
+    };
     const shot = async n => {
       const bounds = await page.evaluate(() => {
         const rect = selector => document.querySelector(selector).getBoundingClientRect();
@@ -117,7 +123,7 @@ async function walk(browser, width, height, lang) {
               r.left < panel.left - 1 || r.right > panel.right + 1 ||
               r.top < panel.top - 1 || r.bottom > panel.bottom + 1);
           }).map(el => el.textContent);
-        return { width: document.documentElement.scrollWidth, top: rect('header').top,
+        return { width: document.documentElement.scrollWidth, top: rect('main.game header').top,
           bottom: rect('.command-region').bottom, board: rect('.arena').height, wraps, clippedForecast };
       });
       assert.ok(bounds.width <= width + 1, 'no horizontal scroll at frame ' + n);
@@ -131,21 +137,26 @@ async function walk(browser, width, height, lang) {
     await page.goto(origin + '/haul/?labRunSource=agent&lang=' + lang);
     const notice = page.locator('#duel-notice .lab-notice');
     await notice.waitFor();
+    await page.locator('#next-bot').waitFor();
     assert.equal(await page.locator('html').getAttribute('lang'), lang);
+    await notice.scrollIntoViewIfNeeded();
     assert.ok(await notice.evaluate(el => {
       const r = el.getBoundingClientRect();
       return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight;
     }), 'the complete notice is visible before Play');
-    await geometry(page, ['solo', 'casual', 'lobby-language']);
-    const settings = page.locator('#options summary');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await geometry(page, ['next-bot', 'lobby-language']);
+    const settings = page.locator('#tab-options');
     await settings.click();
-    for (const control of ['[data-setting="grooves"]', '[data-setting="cloth"]', '[data-setting="botTips"]', '.lab-toggle input']) {
+    for (const control of ['[data-setting="home"]', '[data-setting="grooves"]', '[data-setting="cloth"]', '[data-setting="botTips"]', '.lab-toggle input']) {
       assert.ok(await page.locator(control).isVisible(), control + ' is available in settings');
     }
-    await settings.click();
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: join(dir, '01.png') });
-    await tap(practice ? 'solo' : 'casual');
-    await page.waitForURL(url => url.pathname === '/haul/play/' && url.searchParams.get('mode') === mode);
+    if (practice) {
+      await tap('solo');
+      await page.locator('.duel-game #match-kind').waitFor();
+    } else await openRival();
     await page.waitForFunction(() => document.body.dataset.seat !== undefined);
     assert.equal(seat, 0, 'start against a fresh room on port 8799');
     const waitForState = async (predicate, message) => {
@@ -159,7 +170,8 @@ async function walk(browser, width, height, lang) {
     assert.ok(first.crews.flat().every(ant => ant.job === 'sugar'));
     assert.ok(await page.locator('#rules-strip').isVisible());
     assert.match(await page.locator('#rules-strip').innerText(), /240/);
-    assert.ok(await page.locator('#bot-note').isVisible());
+    const habit = await page.locator('#bot-note').innerText();
+    assert.ok(habit.includes(tables[lang][practice ? 'line-practice' : 'hiddenHabit']));
     assert.equal(await page.locator('#rival-label').innerText(), tables[lang][practice ? 'name-practice' : 'name-rival']);
     const load = page.locator('#allocation-load');
     const preview = page.locator('#allocation-preview');
@@ -234,12 +246,15 @@ async function walk(browser, width, height, lang) {
     await page.locator('#end').waitFor({ timeout: 60_000 });
     const helpSeen = await page.evaluate(() => window.__helpSeen);
     assert.ok(helpSeen.some(t => /~\d+| on the rope|İpte \d+/.test(t)), `the slider helper showed an arrival time or rope count; saw ${JSON.stringify(helpSeen)}`);
-    await geometry(page, ['rematch', 'cloth-vote', ...(practice ? ['change-rival'] : [])]);
-    const overlapsOrders = await page.locator('#rematch').evaluate((button, rects) => {
+    const rematch = practice ? 'bot-rematch' : 'rematch';
+    if (practice) await page.locator('#bot-rematch').waitFor();
+    await geometry(page, practice ? [rematch, 'back'] : [rematch, 'cloth-vote']);
+    const overlapsOrders = await page.locator('#' + rematch).evaluate((button, rects) => {
       const r = button.getBoundingClientRect();
       return rects.some(c => r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top);
     }, orderRects);
-    assert.equal(overlapsOrders, false, 'a tap aimed at a live order can never hit Rematch');
+    // Bot admission uses a release guard. Casual rematch uses separate tap targets.
+    if (!practice) assert.equal(overlapsOrders, false, 'a tap aimed at a live order can never hit Rematch');
     const clippedTiles = await page.locator('.heaps').evaluate(row => {
       const bounds = row.getBoundingClientRect();
       return [...row.children].filter(tile => {
@@ -255,7 +270,7 @@ async function walk(browser, width, height, lang) {
     // Envelopes can contain a split trace. Match parts by runId, never by arrival order.
     const deadline = Date.now() + 5000;
     let final;
-    while (!(final = records.find(r => r.kind === 'run' && r.data.final && r.data.start?.mode === (practice ? PRACTICE_MODE : 'haul'))) && Date.now() < deadline)
+    while (!(final = records.find(r => r.kind === 'run' && r.data.final && r.data.start?.mode === (practice ? 'haul-bot' : 'haul'))) && Date.now() < deadline)
       await new Promise(done => setTimeout(done, 50));
     assert.ok(final, 'actual kit sent the completed run to the intercepted receiver');
     assert.equal(final.runSource, 'agent');
@@ -265,6 +280,7 @@ async function walk(browser, width, height, lang) {
       if (practice) assert.equal(snapshot.ratingEligible, false);
     }
     assert.equal(final.data.start.botTips, 'on');
+    assert.equal(final.data.start.home, 'climb');
     const logged = records.filter(r => r.runId === final.runId && r.kind === 'run')
       .sort((a, b) => a.data.part - b.data.part).flatMap(r => r.data.events);
     const end = states.at(-1);
@@ -277,12 +293,12 @@ async function walk(browser, width, height, lang) {
     assert.deepEqual(decisions(logged.map(e => ({ ...e.data, type: e.type }))), decisions(events),
       'the recorder kept each accepted decision from both seats');
     if (practice) {
-      await tap('change-rival');
+      await tap('back');
       await page.waitForURL(url => url.pathname === '/haul/');
-      await geometry(page, ['casual', 'solo']);
+      await page.locator('#next-bot').waitFor();
       latest = null;
-      await tap('casual');
-      await waitForState(s => s?.mode === 'rival', 'Practice exits to competitive matchmaking');
+      await openRival();
+      await waitForState(s => s?.mode === 'rival', 'the play page opens competitive matchmaking');
       assert.deepEqual(errors, []);
       return;
     }

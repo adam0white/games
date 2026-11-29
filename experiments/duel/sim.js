@@ -9,10 +9,13 @@
 // is (null when none). Gesture duels also receive heldFor (seconds) and completed releases with start and end coordinates.
 // Both sides' inputs for a tick are resolved together; same-tick ties have a rule in each duel.
 export const DT = 1 / 60;
-export const KINDS = ['tug', 'draw', 'sumo', 'catch', 'hockey', 'memory', 'balance', 'swipe', 'launch'];
-export const CONTROL = { tug: 'tap', draw: 'tap', sumo: 'hold', catch: 'tap', hockey: 'drag', memory: 'tap', balance: 'hold', swipe: 'swipe', launch: 'release' };
-export const WIN = 3; // first to 3 duels: best of 5
+// KINDS only ever grows at the end: a match by link sends a kind as its index here (friend.js `go`). A retired duel
+// stays in this list and is left out of the decks instead (main.js ROTATION, net.js FRIEND_KINDS).
+export const KINDS = ['tug', 'draw', 'sumo', 'catch', 'hockey', 'memory', 'balance', 'swipe', 'launch', 'pump', 'snap', 'potato'];
+export const CONTROL = { tug: 'tap', draw: 'tap', sumo: 'hold', catch: 'tap', hockey: 'drag', memory: 'tap', balance: 'hold', swipe: 'swipe', launch: 'release', pump: 'tap', snap: 'tap', potato: 'tap' };
+export const WIN = 3; // first to 3 duels: best of 5 (a match by link always; one phone and the bot take the series setting)
 export const INTRO = 3, RESULT = 1.6, MAX_DUELS = 12;
+export const maxDuels = win => win === WIN ? MAX_DUELS : 4 * win; // draws can stretch a match; this is its hard end
 
 // One deliberate rule break for `node bots.mjs --mutate` (see bots.mjs): never set by the page.
 let MUT = null;
@@ -38,10 +41,13 @@ const sideOfY = y => y > 0.04 ? 0 : y < -0.04 ? 1 : -1;
 // options: seed; only (every duel is that kind); first (the first duel's kind; the page uses 'tug' for a first-ever match,
 // so the tap hint never meets quick draw, where an early tap loses); intro and result (seconds, shortened only by tests).
 // kinds: the deck to deal from (by default every kind; a match by link leaves out the duels a network delay spoils).
-export function createMatch({ seed = 1, only = null, first = null, intro = INTRO, result = RESULT, kinds = null } = {}) {
+// win: duels to win the match (2, 3 or 4: best of 3, 5 or 7). second: the second duel's kind (the page deals Balloon,
+// the duel with the clearest stop-or-risk choice, second to a new player, so that choice comes inside the first minute).
+export function createMatch({ seed = 1, only = null, first = null, second = null, intro = INTRO, result = RESULT, kinds = null, win = WIN } = {}) {
   const deck = Array.isArray(kinds) && kinds.some(k => KINDS.includes(k)) ? KINDS.filter(k => kinds.includes(k)) : null;
   const s = { seed, box: { r: (seed >>> 0) || 1 }, score: [0, 0], duels: [], pool: [], kind: null, d: null, phase: 'intro', timer: intro,
-    t: 0, over: false, winner: -1, events: [], intro, result, only: KINDS.includes(only) ? only : null, first: KINDS.includes(first) && (!deck || deck.includes(first)) ? first : null, kinds: deck };
+    t: 0, over: false, winner: -1, events: [], intro, result, win: [2, 3, 4].includes(win) ? win : WIN, decider: false, only: KINDS.includes(only) ? only : null, first: KINDS.includes(first) && (!deck || deck.includes(first)) ? first : null,
+    second: KINDS.includes(second) && second !== first && (!deck || deck.includes(second)) ? second : null, kinds: deck };
   nextKind(s);
   return s;
 }
@@ -51,12 +57,16 @@ function nextKind(s) {
     if (!s.pool.length) {
       const p = shuffle((s.kinds ?? KINDS).slice(), s.box);
       if (!s.duels.length && s.first) { p.splice(p.indexOf(s.first), 1); p.unshift(s.first); }
+      if (!s.duels.length && s.second && p.indexOf(s.second) > 0) { p.splice(p.indexOf(s.second), 1); p.splice(1, 0, s.second); }
       if (p[0] === s.kind) p.push(p.shift()); // a fresh deck never repeats the duel just played
       s.pool = p;
     }
     s.kind = s.pool.shift();
   }
   s.phase = 'intro'; s.timer = s.intro; s.d = null;
+  // Both one duel from the match: the next duel decides it. The page says so; the rules are the same.
+  s.decider = s.score[0] === s.win - 1 && s.score[1] === s.win - 1;
+  if (s.decider) s.events.push({ e: 'decider', kind: s.kind });
 }
 export function step(s, inputs) {
   s.t += DT;
@@ -85,7 +95,7 @@ export function step(s, inputs) {
   if (s.phase === 'result') {
     s.timer -= DT;
     if (s.timer <= 1e-9) {
-      if (s.score[0] >= WIN || s.score[1] >= WIN || s.duels.length >= MAX_DUELS) {
+      if (s.score[0] >= s.win || s.score[1] >= s.win || s.duels.length >= maxDuels(s.win)) {
         s.over = true; s.phase = 'over';
         s.winner = s.score[0] > s.score[1] ? 0 : s.score[1] > s.score[0] ? 1 : -1;
         s.events.push({ e: 'over', winner: s.winner });
@@ -246,7 +256,7 @@ const catcher = {
 
 // Air hockey with a seed: each side drags its own paddle inside its own half. Goals are the gaps at each end.
 // First to 3 goals; at the limit, more goals wins.
-export const HOCKEY = { puck: 0.05, pad: 0.09, goal: 0.35, padSpeed: 7, max: 3.2, e: 0.9, fric: 0.35, serve: 0.6, wait: 0.8, need: 3, limit: 20, slow: 0.25, bowl: 0.5 };
+export const HOCKEY = { puck: 0.065, pad: 0.09, goal: 0.35, padSpeed: 7, max: 3.2, e: 0.9, fric: 0.35, serve: 0.6, wait: 0.8, need: 3, limit: 20, slow: 0.25, bowl: 0.5 };
 const resetPuck = (d, toward) => { d.puck = { x: 0.5, y: toward === 0 ? 0.12 : -0.12, vx: 0, vy: 0 }; d.wait = HOCKEY.wait; d.serve = toward; };
 const hockey = {
   limit: HOCKEY.limit,
@@ -280,15 +290,19 @@ const hockey = {
       if (Math.abs(pk.y) > 1 - H.puck && !inMouth) { pk.y = Math.sign(pk.y) * (1 - H.puck); pk.vy = -pk.vy * H.e; ev.push({ e: 'wall' }); }
       if (pk.y < -1 - H.puck) { d.goals[0]++; ev.push({ e: 'goal', side: 0 }); resetPuck(d, 1); break; }
       if (pk.y > 1 + H.puck) { d.goals[1]++; ev.push({ e: 'goal', side: 1 }); resetPuck(d, 0); break; }
+      // Both paddles meet the same puck: each contact is measured on the puck as it was before either, and the two
+      // pushes are added, so neither side resolves first (2026-11-29: bottom-first handed the top a pinned puck).
+      const at = { x: pk.x, y: pk.y, vx: pk.vx, vy: pk.vy }, push = [0, 0, 0, 0];
       for (const i of [0, 1]) {
-        const p = d.pads[i], dx = pk.x - p.x, dy = pk.y - p.y, dist = M.hypot(dx, dy), min = H.pad + H.puck;
+        const p = d.pads[i], dx = at.x - p.x, dy = at.y - p.y, dist = M.hypot(dx, dy), min = H.pad + H.puck;
         if (dist < min && dist > 1e-6) {
           const nx = dx / dist, ny = dy / dist;
-          pk.x = p.x + nx * min; pk.y = p.y + ny * min;
-          const rv = (pk.vx - p.vx) * nx + (pk.vy - p.vy) * ny;
-          if (rv < 0) { pk.vx -= (1 + H.e) * rv * nx; pk.vy -= (1 + H.e) * rv * ny; d.hits[i]++; ev.push({ e: 'hit', side: i, power: Math.min(1, -rv / 3) }); }
+          push[0] += nx * (min - dist); push[1] += ny * (min - dist);
+          const rv = (at.vx - p.vx) * nx + (at.vy - p.vy) * ny;
+          if (rv < 0) { push[2] -= (1 + H.e) * rv * nx; push[3] -= (1 + H.e) * rv * ny; d.hits[i]++; ev.push({ e: 'hit', side: i, power: Math.min(1, -rv / 3) }); }
         }
       }
+      pk.x += push[0]; pk.y += push[1]; pk.vx += push[2]; pk.vy += push[3];
       const sp = M.hypot(pk.vx, pk.vy);
       if (sp > H.max) { pk.vx *= H.max / sp; pk.vy *= H.max / sp; }
     }
@@ -409,7 +423,7 @@ const swipe = {
 
 // Seed launch: build charge by holding, then lift when the meter reaches the mark. Each shot has the same
 // mark for both players, and a shot's score falls with distance from the mark. The higher total wins.
-export const LAUNCH = { shots: 6, low: 0.95, high: 1.55, scale: 2.15, minHold: 0.15, tolerance: 0.45, limit: 16 };
+export const LAUNCH = { shots: 5, low: 0.95, high: 1.55, scale: 2.15, minHold: 0.15, tolerance: 0.45, limit: 14 };
 const launch = {
   limit: LAUNCH.limit,
   init(box) {
@@ -431,4 +445,129 @@ const launch = {
   },
 };
 
-export const DUELS = { tug, draw: quick, sumo, catch: catcher, hockey, memory, balance, swipe, launch };
+// Balloon: each tap pumps your own balloon. Both balloons share one burst point per round, hidden somewhere from
+// PUMP.pop[0] to PUMP.pop[1]; a balloon past the first of those is in the red. A popped balloon loses the round at
+// once. When the round's time runs out the bigger balloon wins it; at equal sizes the one that got there first wins,
+// and both popping on one tick, or reaching one size on one tick, voids it.
+// The decision: stop safe, or pump past the other balloon and risk the pop. First to 2 rounds; after 3 rounds or the
+// limit, more rounds wins.
+export const PUMP = { add: 0.05, pop: [0.6, 1.0], round: 4, gap: 1.2, need: 2, rounds: 3, limit: 19 };
+const pumpRound = d => { d.size = [0, 0]; d.popped = [false, false]; d.burst = PUMP.pop[0] + rand(d.box) * (PUMP.pop[1] - PUMP.pop[0]); d.st = 'pump'; d.timer = PUMP.round; d.taps = [0, 0]; d.at = [0, 0]; };
+const pump = {
+  limit: PUMP.limit,
+  init(box) { const d = { box, wins: [0, 0], round: 0, last: null }; pumpRound(d); return d; },
+  step(d, inp, ev) {
+    const result = () => d.round >= PUMP.rounds || d.t >= PUMP.limit - 1e-9 ? compare(d.wins) : null;
+    if (d.wins[0] >= PUMP.need) return 0;
+    if (d.wins[1] >= PUMP.need) return 1;
+    if (d.st === 'gap') {
+      d.timer -= DT;
+      if (d.t >= PUMP.limit - 1e-9) return compare(d.wins);
+      if (d.timer <= 0) { const r = result(); if (r !== null) return r; pumpRound(d); }
+      return null;
+    }
+    d.timer -= DT;
+    // One pump per side per tick: a second finger landing on the same tick adds nothing (2026-11-29).
+    for (const i of [0, 1]) for (let n = 0; n < Math.min(1, inp[i].taps.length); n++) {
+      if (d.popped[i]) break;
+      d.size[i] = Math.round((d.size[i] + PUMP.add) * 1000) / 1000; d.taps[i]++; d.at[i] = d.t;
+      ev.push({ e: 'pump', side: i, size: d.size[i] });
+      if (d.size[i] >= d.burst) { d.popped[i] = true; ev.push({ e: 'pop', side: i }); }
+    }
+    let winner = null;
+    if (d.popped[0] || d.popped[1]) winner = d.popped[0] && d.popped[1] ? -1 : d.popped[0] ? 1 : 0;
+    else if (d.timer <= 0 || d.t >= PUMP.limit - 1e-9) winner = d.size[0] === d.size[1] ? compare([d.at[1], d.at[0]]) : compare(d.size);
+    if (winner !== null) {
+      if (winner >= 0) d.wins[winner]++;
+      d.round++; d.last = winner; d.st = 'gap'; d.timer = PUMP.gap;
+      ev.push({ e: 'round', side: winner });
+      if (d.wins[0] >= PUMP.need) return 0;
+      if (d.wins[1] >= PUMP.need) return 1;
+      if (d.t >= PUMP.limit - 1e-9) return compare(d.wins);
+    }
+    return null;
+  },
+};
+
+// Snap: two cards in the middle turn over and over. Tap when they show the same picture: the first tap on a match
+// wins the point. A tap on two different pictures gives the point to the other side. Both on the same tick void it, and
+// so does a match nobody takes within SNAP.late. A match comes at least every SNAP.most turns. First to 3 points.
+export const SNAP = { turn: [0.8, 1.15], quicken: 0.05, floor: 0.6, faces: 5, chance: 0.3, most: 5, late: 1.6, gap: 1.0, need: 3, limit: 20 };
+const snapTurn = d => {
+  const same = d.since + 1 >= SNAP.most || rand(d.box) < SNAP.chance;
+  const a = Math.floor(rand(d.box) * SNAP.faces);
+  let b = a; if (!same) b = (a + 1 + Math.floor(rand(d.box) * (SNAP.faces - 1))) % SNAP.faces;
+  d.cards = [a, b]; d.same = a === b; d.since = d.same ? 0 : d.since + 1; d.shown = 0; d.turns++;
+  d.timer = Math.max(SNAP.floor, SNAP.turn[0] + rand(d.box) * (SNAP.turn[1] - SNAP.turn[0]) - SNAP.quicken * (d.wins[0] + d.wins[1]));
+};
+const snap = {
+  limit: SNAP.limit,
+  init(box) { const d = { box, cards: [0, 1], same: false, since: 0, shown: 0, turns: 0, wins: [0, 0], st: 'turn', timer: 0, last: null }; snapTurn(d); d.timer += 0.4; return d; },
+  step(d, inp, ev) {
+    if (d.t >= SNAP.limit - 1e-9) return compare(d.wins);
+    const tapped = [inp[0].taps.length > 0, inp[1].taps.length > 0];
+    if (d.st === 'gap') {
+      d.timer -= DT;
+      if (d.timer <= 0) {
+        if (d.wins[0] >= SNAP.need) return 0;
+        if (d.wins[1] >= SNAP.need) return 1;
+        d.st = 'turn'; snapTurn(d); ev.push({ e: 'turn', same: d.same });
+      }
+      return null;
+    }
+    d.shown += DT; d.timer -= DT;
+    const settle = (winner, why) => { if (winner >= 0) d.wins[winner]++; d.last = { winner, why }; d.st = 'gap'; d.timer = SNAP.gap; ev.push({ e: 'snap', side: winner, why }); };
+    if (tapped[0] || tapped[1]) {
+      if (tapped[0] && tapped[1]) settle(-1, d.same ? 'tie' : 'early-both');
+      else { const i = tapped[0] ? 0 : 1; d.same ? settle(i, 'snap') : settle(1 - i, 'wrong'); }
+      return null;
+    }
+    if (d.same && d.shown >= SNAP.late) { settle(-1, 'void'); return null; }
+    if (!d.same && d.timer <= 0) { snapTurn(d); ev.push({ e: 'turn', same: d.same }); }
+    return null;
+  },
+};
+
+// Hot seed: a seed pod with a fuse sits on one side. A tap on your side while it is there throws it across; a tap while
+// it is not yours leaves you fumbling for a moment (you cannot throw). When the fuse runs out, the side it is on (or the
+// side it is flying toward, past half way) loses the round. Rounds start on alternate sides. First to 3 rounds.
+export const POTATO = { fuse: [1.4, 3.2], fly: 0.22, fumble: 0.45, gap: 0.9, need: 3, rounds: 5, limit: 20 };
+const potatoRound = d => { d.at = (d.first + d.round) % 2; d.st = 'hold'; d.fly = 0; d.fuse = POTATO.fuse[0] + rand(d.box) * (POTATO.fuse[1] - POTATO.fuse[0]); d.lit = 0; d.passes = 0; };
+const potato = {
+  limit: POTATO.limit,
+  init(box) { const d = { box, first: rand(box) < 0.5 ? 0 : 1, round: 0, wins: [0, 0], fumble: [0, 0], held: [0, 0], last: null }; potatoRound(d); return d; },
+  step(d, inp, ev) {
+    for (const i of [0, 1]) d.fumble[i] = Math.max(0, d.fumble[i] - DT);
+    if (d.st === 'gap') {
+      d.timer -= DT;
+      if (d.t >= POTATO.limit - 1e-9) return compare(d.wins);
+      if (d.timer <= 0) {
+        if (d.wins[0] >= POTATO.need) return 0;
+        if (d.wins[1] >= POTATO.need) return 1;
+        if (d.round >= POTATO.rounds) return compare(d.wins);
+        potatoRound(d); ev.push({ e: 'serve', side: d.at });
+      }
+      return null;
+    }
+    d.lit += DT;
+    if (d.st === 'fly') { d.fly += DT / POTATO.fly; if (d.fly >= 1) { d.st = 'hold'; d.fly = 0; ev.push({ e: 'land', side: d.at }); } }
+    else d.held[d.at] += DT;
+    // Taps from both sides on one tick are judged against where the seed was at the start of the tick.
+    const holder = d.st === 'hold' ? d.at : -1, tries = [0, 1].map(i => inp[i].taps.length > 0 && d.fumble[i] <= 0);
+    for (const i of [0, 1]) {
+      if (!tries[i]) continue;
+      if (holder === i) { d.st = 'fly'; d.fly = 0; d.at = 1 - i; d.passes++; ev.push({ e: 'throw', side: i }); }
+      else { d.fumble[i] = POTATO.fumble; ev.push({ e: 'fumble', side: i }); }
+    }
+    if (d.lit >= d.fuse || d.t >= POTATO.limit - 1e-9) {
+      const loser = d.st === 'fly' && d.fly < 0.5 ? 1 - d.at : d.at, winner = 1 - loser;
+      d.wins[winner]++; d.round++; d.last = winner; d.st = 'gap'; d.timer = POTATO.gap;
+      ev.push({ e: 'boom', side: loser });
+      if (d.wins[winner] >= POTATO.need) return winner;
+      if (d.t >= POTATO.limit - 1e-9) return compare(d.wins);
+    }
+    return null;
+  },
+};
+
+export const DUELS = { tug, draw: quick, sumo, catch: catcher, hockey, memory, balance, swipe, launch, pump, snap, potato };

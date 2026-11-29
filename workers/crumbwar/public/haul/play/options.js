@@ -1,6 +1,7 @@
 import { read, write } from '../../kit/save.js';
 
 const options = {
+  home: { values: ['climb', 'doors', 'arena'], def: 'climb' },
   botTips: { values: ['on', 'off'], def: 'on' },
   grooves: { values: ['on', 'off'], def: 'on' },
   cloth: { values: ['off', 'on'], def: 'off' },

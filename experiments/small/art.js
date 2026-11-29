@@ -1,6 +1,9 @@
+import { TAU, clamp01, seg, ease, out, rand, circle, line, finger, along, lengthOf, sparks } from './draw.js';
+import { ART as ARRIVALS_ART, LIVE as ARRIVALS_LIVE } from './arrivals.js';
 // A drawn preview for each game, in the game's own colours: small, never stale against the game's art, and free to load.
 // Classes s1..s18 animate (style.css) and stop under reduced motion. Shared with the share picture, so each one must also
-// draw as a still image (no CSS needed to look right).
+// draw as a still image (no CSS needed to look right). The ten games that joined on 2026-11-29 have theirs in
+// arrivals.js (merged in below); the drawing helpers the live previews share are in draw.js.
 export const ART = {
   'night-bells': `<rect width="160" height="120" fill="#17233b"/><circle cx="132" cy="22" r="7" fill="#f4e3b0"/><circle cx="135" cy="20" r="6" fill="#17233b"/><path d="M10 34h140" stroke="#3a4a6a" stroke-width="3"/>
     <g class="s1" style="transform-origin:52px 34px"><path d="M52 34v32" stroke="#d9a441" stroke-width="2"/><path d="M42 82q0-18 10-18t10 18z" fill="#f2b84b"/><circle cx="52" cy="84" r="3" fill="#f2b84b"/></g>
@@ -45,6 +48,7 @@ export const ART = {
     <g fill="#f4a7c0"><circle cx="82" cy="60" r="5"/><circle cx="75" cy="60" r="4"/><circle cx="89" cy="60" r="4"/><circle cx="82" cy="53" r="4"/><circle cx="82" cy="67" r="4"/></g><circle cx="82" cy="60" r="3" fill="#7a2e4e"/>
     <g opacity=".55"><circle cx="112" cy="70" r="6" fill="#9fd0ff"/><circle cx="112" cy="70" r="2.6" fill="#2e4e7a"/></g>`,
 };
+Object.assign(ART, ARRIVALS_ART);
 export const svgOf = slug => ART[slug] || '';
 export const artOf = slug => `<svg viewBox="0 0 160 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true" class="art">${svgOf(slug)}</svg>`;
 
@@ -53,41 +57,6 @@ export const artOf = slug => `<svg viewBox="0 0 160 120" preserveAspectRatio="xM
 // finger, and what it makes happen. Drawn in the same 160 × 120 box as ART, in the same colours. `liveOf(slug)` gives a
 // fresh draw function (g, t): g a 2D context already scaled to the box, t seconds since the preview began. The page
 // runs only the previews on screen (main.js); under reduced motion it runs none and the drawing stays.
-const TAU = Math.PI * 2;
-const clamp01 = x => (x < 0 ? 0 : x > 1 ? 1 : x);
-const seg = (p, a, b) => clamp01((p - a) / (b - a));
-const ease = x => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
-const out = x => 1 - (1 - x) ** 3;
-function rand(seed) { let s = seed >>> 0 || 1; return () => ((s = Math.imul(s ^ (s >>> 15), 2654435761) + 0x9e3779b9 >>> 0) % 100000) / 100000; }
-const circle = (g, x, y, r, fill) => { g.beginPath(); g.arc(x, y, Math.max(0, r), 0, TAU); g.fillStyle = fill; g.fill(); };
-const line = (g, pts, stroke, width, cap = 'round') => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.strokeStyle = stroke; g.lineWidth = width; g.lineCap = cap; g.lineJoin = 'round'; g.stroke(); };
-// The ghost finger: a soft disc with a rim that reads on light and dark grounds; a ring while it presses.
-function finger(g, x, y, down, alpha = 1) {
-  if (alpha <= 0) return;
-  g.save(); g.globalAlpha = alpha;
-  circle(g, x + 1.2, y + 1.6, 6.4, 'rgba(0,0,0,.18)');
-  g.beginPath(); g.arc(x, y, down ? 5.4 : 6.4, 0, TAU); g.fillStyle = 'rgba(255,255,255,.72)'; g.fill();
-  g.lineWidth = 1; g.strokeStyle = 'rgba(25,25,35,.45)'; g.stroke();
-  if (down) { g.globalAlpha = alpha * 0.55; g.beginPath(); g.arc(x, y, 9.5, 0, TAU); g.strokeStyle = 'rgba(255,255,255,.9)'; g.stroke(); }
-  g.restore();
-}
-// A point `d` along a polyline, and the polyline cut at `d`.
-function along(pts, d) {
-  const outPts = [pts[0]];
-  for (let i = 1; i < pts.length; i++) {
-    const [ax, ay] = pts[i - 1], [bx, by] = pts[i], len = Math.hypot(bx - ax, by - ay);
-    if (d <= len) { outPts.push([ax + (bx - ax) * d / len, ay + (by - ay) * d / len]); return outPts; }
-    d -= len; outPts.push(pts[i]);
-  }
-  return outPts;
-}
-const lengthOf = pts => pts.slice(1).reduce((s, [x, y], i) => s + Math.hypot(x - pts[i][0], y - pts[i][1]), 0);
-function sparks(g, x, y, k, color, n = 10, reach = 22) {
-  if (k <= 0 || k >= 1) return;
-  g.save(); g.globalAlpha = 1 - k; g.fillStyle = color;
-  for (let i = 0; i < n; i++) { const a = i / n * TAU + 0.3, r = out(k) * reach; g.fillRect(x + Math.cos(a) * r - 1, y + Math.sin(a) * r - 1, 2, 2); }
-  g.restore();
-}
 
 const LIVE = {
   // A bell swings; its ring closes in; the finger taps as it glows; the bell peals and throws sparks.
@@ -361,6 +330,7 @@ const LIVE = {
     };
   },
 };
+Object.assign(LIVE, ARRIVALS_LIVE);
 // A new looping preview for a game, or null for a game without one.
 // Each preview's ground colour, for the margin round its box when the card is not 4:3.
 export const groundOf = slug => (/fill="(#[0-9a-f]{3,8})"/i.exec(ART[slug] || '') || [])[1] || '#0b0d14';

@@ -10,7 +10,7 @@ export const ABILITY_COLOUR = { glow: '#ffd34d', push: '#ff8a5c', leap: '#6fd3ff
 const TAU = Math.PI * 2;
 
 export function roundRect(g, x, y, w, h, r) {
-  r = Math.min(r, w / 2, h / 2);
+  r = Math.max(0, Math.min(r, w / 2, h / 2)); // a negative radius throws in arcTo and would stop the frame
   g.moveTo(x + r, y);
   g.arcTo(x + w, y, x + w, y + h, r);
   g.arcTo(x + w, y + h, x, y + h, r);

@@ -15,7 +15,8 @@ import { gunzipSync } from 'node:zlib';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { experimentPath } from '../../../src/worker.mjs';
 import { experimentRoots } from '../../../scripts/experiments.mjs';
-import { pages, pageRuns } from './pages.mjs';
+import { pages, pageRuns, smallPath } from './pages.mjs';
+import { SMALL } from '../../small/catalog.js';
 import { labPages } from './lab-pages.mjs';
 import { NOTICE } from '../lab.js';
 import { pinClock } from './clock.mjs';
@@ -1022,7 +1023,7 @@ const GAMES = {
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'tr');
     assert.equal(await page.textContent('#toShop b'), 'Mağaza'); assert.equal(await page.textContent('#toBoard'), 'Sıralama');
     assert.ok(await page.evaluate(() => document.getElementById('menu').classList.contains('compact')), 'after the erase: the compact first screen'); assert.equal(await page.textContent('#moreOptions'), 'Daha fazla'); await page.click('#moreOptions');
-    await page.click('#toModes'); assert.deepEqual(await page.$$eval('#modes a.mode', as => as.map(a => a.getAttribute('href'))), [], 'no mode is a link away now'); assert.deepEqual(await page.$$eval('#modes button.mode', bs => bs.map(b => [b.dataset.mode, b.textContent])), [['race', 'Fener Yarışı'], ['spark', 'Fener Kıvılcım'], ['tide', 'Fener Gelgit'], ['duet', 'Fener Düet']], 'Race, Spark, Tide and Duet are chosen inside Lantern'); await page.click('#modes .back');
+    await page.click('#toModes'); assert.deepEqual(await page.$$eval('#modes a.mode', as => as.map(a => a.getAttribute('href'))), [], 'no mode is a link away now'); assert.deepEqual(await page.$$eval('#modes button.mode', bs => bs.map(b => [b.dataset.mode, b.textContent])), [['race', 'Fener Yarışı'], ['spark', 'Fener Kıvılcım'], ['tide', 'Fener Gelgit'], ['duet', 'Fener Düet'], ['flame', 'Alevi Devret']], 'Race, Spark, Tide, Duet and Pass the Flame are chosen inside Lantern'); await page.click('#modes .back');
     await page.click('#menuLanguage');
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
     assert.equal(await page.textContent('#menu h1'), 'Lantern'); assert.equal(await page.textContent('#toShop b'), 'Shop');
@@ -1211,7 +1212,27 @@ const GAMES = {
   // The three games of 2026-11-23. Each has its own full check (experiments/<slug>/check.mjs); this is the shared part:
   // the page loads through the kit with no error, a run starts from Play, pause holds it, and leaving for the menu
   // sends one lab record marked as an agent run. Run a game's own check after changing that game.
-  grapevine: page => started(page, 'grapevine', 'grapevineState', '#toMenu'),
+  // Grapevine, then its More villages (2026-11-29): with village 25 cleared, the button opens village 1 of the endless
+  // run; leaving it sends one run named more-1; grapevine-save is untouched and the run's own key holds no progress yet.
+  async grapevine(page) {
+    await started(page, 'grapevine', 'grapevineState', '#toMenu');
+    const save = JSON.stringify({ v: 1, sound: true, best: Object.fromEntries(Array.from({ length: 25 }, (_, k) => [k + 1, 3])), opened: 26, daily: {} });
+    await page.goto(`${base}/grapevine/?labRunSource=agent`); await page.evaluate(LAB_LOCAL);
+    await page.evaluate(s => { localStorage.setItem('grapevine-save', s); localStorage.removeItem('grapevine-more'); }, save);
+    await page.reload(); await until(page, () => window.grapevineState?.().screen === 'menu', 'menu');
+    await page.click('#more'); await until(page, () => window.grapevineState().mode === 'more', 'a More village starts');
+    assert.equal((await page.evaluate(() => window.grapevineState().moreN)), 1, 'village 1');
+    await page.evaluate(() => { const el = document.querySelector('#pause'); el.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, pointerType: 'touch', bubbles: true, cancelable: true })); el.click(); });
+    await page.click('#toMenu'); await until(page, () => window.grapevineState().screen === 'menu', 'back on the menu');
+    const moreRuns = () => labRuns(page, 'grapevine').filter(r => String(r.data.start?.level).startsWith('more-'));
+    for (let i = 0; i < 80 && !moreRuns().length; i++) await sleep(100);
+    const runs = moreRuns();
+    assert.equal(runs.length, 1, 'one run sent'); assert.deepEqual([runs[0].data.start.level, runs[0].data.outcome], ['more-1', 'left']);
+    assert.equal(await page.evaluate(() => localStorage.getItem('grapevine-save')), save, 'grapevine-save untouched');
+    const more = await page.evaluate(() => JSON.parse(localStorage.getItem('grapevine-more') || '{}'));
+    assert.deepEqual([more.at ?? 1, more.run ?? 0, more.solved ?? 0], [1, 0, 0], 'no More progress from leaving');
+    await page.evaluate(() => { localStorage.removeItem('grapevine-save'); localStorage.removeItem('grapevine-more'); });
+  },
   ducklings: page => started(page, 'ducklings', 'ducklingsState', '#pauseMenu'),
   async fixit(page) {
     await started(page, 'fixit', 'fixitState', '#quit');
@@ -1263,6 +1284,45 @@ const GAMES = {
       await until(page, () => document.getElementById('playGuide').textContent, 'the guide line');
       assert.equal(await page.isVisible('#playGuide') && await page.evaluate(() => document.getElementById('playGuide').getBoundingClientRect().width > 100), shown, `case ${level}: guide line in words ${shown ? 'shown' : 'hidden'}`);
     }
+    // 2026-11-29: the hints setting moves the words line; the stakeout opens after case 7 and keeps its own save;
+    // the small-games link shows only for a visit from /small/.
+    const words = async (level, hints) => {
+      await page.evaluate(h => localStorage.setItem('alibi:set:hints', h), hints);
+      await page.goto(`${base}/alibi/?level=${level}&labRunSource=agent&lang=en`); await until(page, () => window.alibiState, 'game script');
+      await page.locator('#play').evaluate(b => b.click()); await until(page, () => window.alibiState().screen === 'play', 'a case starts');
+      await until(page, () => document.getElementById('playGuide').textContent, 'the guide line');
+      return page.evaluate(() => [window.alibiState().words, window.alibiState().options.hints]);
+    };
+    assert.deepEqual(await words(8, 'always'), [true, 'always'], 'hints always: case 8 shows the words');
+    assert.deepEqual(await words(1, 'off'), [false, 'off'], 'hints off: case 1 hides them');
+    await page.evaluate(() => { localStorage.removeItem('alibi:set:hints'); localStorage.setItem('alibi-save', JSON.stringify({ level: 3, campaignVersion: 2, stars: { 1: 3, 2: 2 } })); });
+    await page.goto(`${base}/alibi/?labRunSource=agent&lang=en`); await until(page, () => window.alibiState?.().screen === 'menu', 'menu');
+    assert.ok(await page.isDisabled('#shift'), 'the stakeout is shut before case 8');
+    assert.equal(await page.locator('.kit-home').count(), 0, 'no small-games link without ?from=small');
+    const saved = JSON.stringify({ level: 8, campaignVersion: 2, stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3, 7: 3 }, retries: {}, sound: true, daily: { last: '', streak: 0, best: 0, days: {} }, hardDaily: { last: '', streak: 0, best: 0, days: {} } });
+    await page.evaluate(v => localStorage.setItem('alibi-save', v), saved);
+    await page.goto(`${base}/alibi/?labRunSource=agent&lang=en&from=small`); await until(page, () => window.alibiState?.().screen === 'menu', 'menu');
+    assert.equal(await page.locator('#menu .kit-home').count(), 1, 'the small-games link shows with ?from=small');
+    await page.click('#shift'); await until(page, () => window.alibiState().screen === 'play' && window.alibiState().shift, 'a stakeout starts');
+    const shift = await page.evaluate(() => window.alibiState().shift);
+    assert.deepEqual([shift.n, shift.lives], [0, 3], 'a stakeout starts at case 1 with three lamps');
+    assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('alibi-shift'))).runs, 1, 'alibi-shift counts the stakeout');
+    await page.click('#pause'); await page.click('#toMenu'); await until(page, () => window.alibiState().screen === 'menu', 'back on the menu');
+    assert.equal(await page.evaluate(() => localStorage.getItem('alibi-save')), saved, 'a stakeout leaves the campaign save as it was');
+    assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('hub:results'))).alibi.last, 'left', 'the small-games home hears how the run ended');
+    // The look and pace settings change what the player gets; a solved case counts as a win for the home.
+    await page.evaluate(() => { localStorage.setItem('alibi:set:look', 'bright'); localStorage.setItem('alibi:set:pace', 'brisk'); });
+    await page.goto(`${base}/alibi/?labRunSource=agent&lang=en&from=small`); await until(page, () => window.alibiState?.().screen === 'menu', 'menu');
+    assert.ok(await page.evaluate(() => document.querySelector('canvas').style.filter), 'look bright brightens the board');
+    await page.click('#shift'); await until(page, () => window.alibiState().screen === 'play' && window.alibiState().shift, 'a brisk stakeout starts');
+    assert.equal(await page.evaluate(() => window.alibiState().shift.pace), 1.5, 'pace brisk deals the stakeout on the faster gradient');
+    await page.click('#pause'); await page.click('#toMenu'); await until(page, () => window.alibiState().screen === 'menu', 'back on the menu');
+    await page.locator('#play').evaluate(b => b.click()); await until(page, () => window.alibiState().screen === 'play' && window.alibiState().level === 8, 'case 8 starts');
+    const liar = await page.evaluate(async () => (await import('/alibi/sim.js')).caseVariant(8, window.alibiState().variant).culprit);
+    await page.evaluate(id => dispatchEvent(new KeyboardEvent('keydown', { key: String(id + 1), shiftKey: true })), liar);
+    await until(page, () => window.alibiState().screen === 'reveal', 'the stamp lands');
+    await page.click('#skipReveal'); await until(page, () => window.alibiState().screen === 'done', 'the result card');
+    assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('hub:results'))).alibi.wins, 1, 'a solved case is a win for the small-games home');
   },
   // Small games (/small/<name>/, until 2026-11-25 /lab/<name>/): an old save survives, a finger steers, pause stops time, one audio context after the first tap.
   async 'small/thankful'(page) {
@@ -1329,7 +1389,7 @@ const GAMES = {
   'hint lantern': page => hinted(page, { point: '.hand', path: '/lantern/', play: '#play', resume: '#go', key: 'lantern-hint', seed: { 'lantern-tutorial': '1' }, delay: 1500, before: () => window.lanternState().target, moved: t => window.lanternState().target !== t, alive: () => { const s = window.lanternSim(); s.safe = 60; s.light = 1; }, legacy: { 'lantern-bank': '120', 'lantern-night': '3' } }),
   'hint borrowed': page => hinted(page, { path: '/borrowed/', play: '#play', resume: '#resume', key: 'borrowed:hint', delay: 3000, moved: () => window.borrowedState().touched, legacy: { 'borrowed-save': '{"v":1,"sound":true,"best":530,"runs":4,"gallery":{"busker":1},"daily":{},"taught":1}' } }),
   'hint ducklings': page => hinted(page, { path: '/ducklings/', play: '#play', resume: '#resume', key: 'ducklings:hint', delay: 3000, before: () => window.ducklingsState().rollCalls, moved: n => window.ducklingsState().rollCalls > n, legacy: { 'ducklings-save': '{"v":1,"sound":true,"opened":2,"stars":{"1":2},"best":{"1":140},"endless":0,"home":2,"album":{},"taught":true}' } }),
-  'hint grapevine': page => hinted(page, { path: '/grapevine/', play: '#play', resume: '#resume', key: 'grapevine:hint', delay: 3000, moved: () => window.grapevineState().touched, legacy: { 'grapevine-save': '{"v":1,"sound":true,"best":{"1":3},"opened":2,"daily":{}}' } }),
+  'hint grapevine': page => hinted(page, { path: '/grapevine/?level=2', play: '#play', resume: '#resume', key: 'grapevine:hint', delay: 3000, moved: () => window.grapevineState().touched, legacy: { 'grapevine-save': '{"v":1,"sound":true,"best":{"1":3},"opened":2,"daily":{}}' } }),
   // Paper Pitch acts when the finger lifts (a press may become a drag from the ball), so it has its own first-time help check: `hinted` asserts before the lift.
   async 'hint small/pitch'(page) {
     const on = () => page.evaluate(() => !!document.querySelector('.kit-hint.on'));
@@ -1346,6 +1406,95 @@ const GAMES = {
   },
   'hint small/ring': page => hinted(page, { path: '/small/ring/', play: '#play', resume: '#resume', key: 'ring:hint', delay: 3000, before: () => window.__ring.threadPoints, moved: n => window.__ring.threadPoints > n || window.__ring.fingerDown, legacy: { 'ring:v1': '{"v":1,"sound":true,"nights":2,"dawns":1,"best":412,"bestRing":16,"endless":false,"endlessBest":0,"daily":{}}' } }),
   // Old /proto/ links move to the top level with their query; the new URL plays to its first frame.
+  // Pass the Flame, a mode inside Lantern (modes/flame.js). It took the place of the lab pages flame-a and flame-b: a link of
+  // either old format opens straight on the handoff (never Lantern's menu), is carried one leg and goes on as a link of the one
+  // new format; the lab pages' saves (name, settings) carry over and are never written; a refused link is a fresh flame and no
+  // part of it reaches the page as markup; an idle boat drops; the leg is recorded from start to end; English and Turkish.
+  async 'lantern flame'(page) {
+    const A = '#f=2~d66770cc~1~47~1840~23~1840:Sam', B = '1.23.64.41200.93ci.Ana*1700*Bo*1720*Cem*1740*Dee*1760*Eli*1780*Fay*1800*Gus*1820*Sam*1840~pw2m1ui0';
+    const mode = () => page.evaluate(() => window.lanternMode());
+    const old = () => page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith('flame:')).sort().map(k => [k, localStorage.getItem(k)])));
+    // open(): a fresh document each time (a change of fragment alone does not load the page again), watching for the menu
+    const open = async url => {
+      await page.goto('about:blank'); await page.goto(`${base}${url}`);
+      await until(page, () => window.lanternMode?.()?.id === 'flame', 'the link opens Pass the Flame');
+      assert.equal(await page.evaluate(() => window.menuShown), undefined, `${url.slice(0, 40)}: the menu was never on screen`);
+      assert.equal(await page.evaluate(() => document.body.classList.contains('flame-arriving')), false, 'the arriving mark is taken off');
+    };
+    const take = async () => {
+      const box = await page.locator('#c').boundingBox(), at = [box.width / 2, box.height * 0.62];
+      await finger(page, '#c', [['pointerdown', ...at]]);
+      await until(page, () => window.lanternMode().phase === 'leg', 'a touch on the river takes the flame');
+      const before = (await mode()).target;
+      await finger(page, '#c', [['pointermove', at[0] + 60, at[1]]]);
+      await until(page, t => window.lanternMode().target > t && window.lanternMode().playing, 'the finger that took the flame steers the boat', 4000, before);
+      await finger(page, '#c', [['pointerup', at[0] + 60, at[1]]]);
+    };
+    const carry = async how => { await page.evaluate(how => window.lanternFlame.warp(90, how), how); await until(page, () => window.lanternMode().sheet, 'the leg ends on its card', 12000); };
+    await page.addInitScript(() => { // the menu on screen at any moment of a flame link's arrival is a failure
+      if (!/mode=flame/.test(location.search)) return;
+      const look = () => { const m = document.getElementById('menu'); if (m?.classList.contains('on') && getComputedStyle(m).visibility !== 'hidden' && window.lanternMode && !window.lanternMode()) { if (!window.flameLeft) window.menuShown = true; } };
+      new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true }); setInterval(look, 4);
+    });
+    await page.goto(`${base}/lantern/`); await page.evaluate(LAB_LOCAL);
+    const seeds = { 'flame:name': 'Old Sam', 'flame:set:look': 'thermal', 'flame:set:drop': 'ends', 'flame:set:retryRule': 'once', 'flame:set:difficulty': 'gentle', 'flame:set:sound': 'on', 'flame:played': '1', 'flame:hint': '1' };
+    await page.evaluate(s => { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v); }, seeds);
+    const kept = await old();
+
+    // An old flame-a link: the handoff at once, the lab page's settings and name carried over.
+    await open(`/lantern/?mode=flame${A}`);
+    let m = await mode();
+    assert.deepEqual([m.phase, m.from, m.count, m.carrier, m.received, m.byLink, m.refused], ['arrive', 'a', 1, 2, 47, true, false], 'the flame-a link is read');
+    assert.deepEqual([m.view, m.pace, m.look, m.difficulty], ['horizon', 'calm', 'thermal', 'gentle'], 'defaults, and the look and difficulty the lab page had saved');
+    assert.match(await page.textContent('#flameStory'), /Sam/); assert.equal(await page.isVisible('#menu'), false);
+    await take(); await carry('steer');
+    m = await mode(); assert.deepEqual([m.phase, m.mayPass], ['handoff', true], 'a steered leg is handed on');
+    assert.equal(await page.inputValue('#flameName'), 'Old Sam', 'the name the lab page saved');
+    await page.fill('#flameName', 'Deniz <i>'); await page.click('#flamePass');
+    await until(page, () => window.lanternMode().how, 'the link is made');
+    m = await mode(); assert.match(m.link, /\/lantern\/\?mode=flame#f=3~[0-9a-f]{8}~2~\d+~\d+~\d+~1840:Sam~\d+-gentle:Deniz%20i$/, 'one new format, the chain one longer, the name as plain text');
+    for (let i = 0; i < 80 && !labRuns(page, 'lantern').some(r => r.data.outcome === 'dawn'); i++) await sleep(100);
+    const run = labRuns(page, 'lantern').find(r => r.data.outcome === 'dawn'); assert.ok(run, 'the leg is recorded');
+    assert.deepEqual([run.data.start.mode, run.data.start.flamePace, run.data.start.flameView, run.data.start.flameBrighter, run.data.start.linkFormat, run.data.start.carrier, run.data.start.arrived], ['flame', 'calm', 'horizon', 'on', 'a', 2, 47], 'the start holds the settings and the link');
+    assert.deepEqual([run.data.summary.mode, run.data.summary.relay, run.data.summary.passable, typeof run.data.summary.gain], ['flame', 'handoff', true, 'number'], 'the end holds the outcome');
+    assert.ok(run.data.events.some(e => e.type === 'flame_ember') && run.data.events.some(e => e.type === 'flame_end'), 'the events between are there');
+    assert.deepEqual(await old(), kept, 'the lab pages\' keys are as they were');
+    const save = await page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith('lantern-mode-flame:')).sort().map(k => [k, localStorage.getItem(k)])));
+    assert.deepEqual([save['lantern-mode-flame:name'], save['lantern-mode-flame:set:flameLook'], save['lantern-mode-flame:set:flameDrop'], save['lantern-mode-flame:set:flameRetry'], save['lantern-mode-flame:carried']], ['Deniz i', 'thermal', 'ends', 'once', '1'], 'the mode keeps its own save');
+
+    // The new link, opened as the next person would: carrier 3.
+    await open(m.link.slice(base.length)); const next = await mode();
+    assert.deepEqual([next.from, next.count, next.carrier, next.byLink], ['3', 2, 3, true], 'the new link continues the chain');
+    assert.match(await page.textContent('#flameStory'), /Deniz i /); assert.equal(await page.$('#modePanel i'), null, 'a name never becomes markup');
+    // Turkish, on the arrival.
+    await page.click('#flameLang'); assert.equal(await page.textContent('#flameTitle'), '2. alev'); assert.equal(await page.textContent('#flameCue'), 'Alevi almak için dokun');
+    await page.click('#flameGear'); assert.match(await page.textContent('#flameSet h2'), /Alevi Devret · Ayarlar/); await page.click('#flameSetClose');
+    await page.click('#flameLang'); assert.equal(await page.textContent('#flameTitle'), 'Flame 2');
+    // An idle boat drops, and with the saved rules (the chain ends, one try) nothing can be passed.
+    await take(); await carry('idle'); m = await mode();
+    assert.deepEqual([m.phase, m.mayPass, m.mayRetry], ['drop', false, false], 'an idle boat drops the flame');
+    assert.equal(await page.isVisible('#flamePass'), false); assert.equal(await page.isVisible('#flameNew'), true);
+    await page.click('#flameNew'); await until(page, () => window.lanternMode().phase === 'arrive' && !window.lanternMode().byLink, 'a new flame');
+    assert.equal(new URL(page.url()).hash, '', 'the old flame has left the address'); assert.equal(new URL(page.url()).searchParams.get('mode'), 'flame');
+
+    // An old flame-b link, in the shape the worker's redirect gives it (?mode=flame&flame=...).
+    await open(`/lantern/?mode=flame&flame=${B}`); m = await mode();
+    assert.deepEqual([m.from, m.count, m.carrier, m.received], ['b', 23, 24, 64], 'the flame-b link is read');
+    // Pause, and back to the handoff from the pause card.
+    await take(); await page.click('#pause'); const held = (await mode()).flame; await sleep(300);
+    assert.equal((await mode()).flame, held, 'a pause holds the flame'); assert.match(await page.textContent('#line'), /%/);
+    await page.evaluate(() => { window.flameLeft = true; }); await page.click('#toMenu'); await until(page, () => window.lanternMode().phase === 'arrive', 'Menu on the pause card goes back to the handoff');
+    assert.equal((await mode()).count, 23, 'with the flame still there');
+
+    // Refused links: a fresh flame, and nothing of the link on the page.
+    for (const bad of ['#f=2~deadbeef~1~47~1840~23~1840:Sam', '#f=3~00000000~1~47~1840~23~1840:%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E', `&flame=${B.replace('Sam', '<b>')}`]) {
+      await open(`/lantern/?mode=flame${bad}`); m = await mode();
+      assert.deepEqual([m.byLink, m.refused, m.count], [false, true, 0], `${bad.slice(0, 24)} is refused whole`);
+      assert.equal(await page.$('#modePanel img, #modePanel b'), null); assert.doesNotMatch(await page.textContent('#modePanel'), /Sam|onerror/);
+    }
+    await page.evaluate(() => { window.flameLeft = true; }); await page.click('#mode .back'); assert.equal(await page.isVisible('#menu'), true, 'Back reaches Lantern\'s menu'); assert.equal(await mode(), null);
+    assert.deepEqual(await old(), kept, 'the lab pages\' keys are still as they were');
+  },
   async 'old links'(page) {
     const response = await page.goto(`${base}/proto/lantern/?x=1`);
     assert.equal(page.url(), `${base}/lantern/?x=1`, 'redirected with the query');
@@ -1566,7 +1715,7 @@ const GAMES = {
     await until(page, before => Number(document.getElementById('fuel').getAttribute('aria-valuenow')) > before, 'an ember lifts the gauge', 8000, before);
     // A story end card: Same river keeps the river; after a dawn, New river and Same river both.
     const seed = await page.evaluate(() => window.lanternSim().seed);
-    await page.evaluate(() => { const s = window.lanternSim(); s.safe = 0; s.hearts = 1; s.light = 0.0001; s.rocks = []; }); await until(page, () => window.lanternState().screen === 'card', 'the night ends', 15000);
+    await page.evaluate(() => { const s = window.lanternSim(); s.safe = 5; s.warm = 0; s.hearts = 1; s.light = 0.0001; s.rocks = []; }); await until(page, () => window.lanternState().screen === 'card', 'the night ends', 15000); /* safe keeps a rock from ending the night first; the dark ending is what is checked */
     assert.match(await page.textContent('#title'), /^Reached \d+% of the river$/);
     assert.equal(await page.textContent('#line'), 'The flame went out. Catch more embers.');
     assert.match(await page.textContent('#sub'), /^\+\d+ embers? · \d+ total$/);
@@ -1969,28 +2118,28 @@ GAMES['small tried'] = async page => {
   assert.equal(st.order[0], st.pick, 'the deck starts on the pick');
   assert.deepEqual(st.tried.sort(), ['night-bells', 'night-saltplate', 'wild-pour'], 'played and opened games count as tried');
   assert.deepEqual(st.order.slice(-3).sort(), ['night-bells', 'night-saltplate', 'wild-pour'], 'tried games come last');
-  assert.equal(await page.textContent('#triedText'), 'You have tried 3 of 12');
+  assert.equal(await page.textContent('#triedText'), `You have tried 3 of ${SMALL.length}`);
   assert.equal(await page.locator('.tile.lit').count(), 3);
   // A tile brings its card to the middle; that card's game, new until now, is opened and the player comes back.
   await page.click('.tile[data-i="1"]'); await until(page, () => window.smallState().at === 1, 'a tile brings its card');
   await page.waitForTimeout(600);
   const slug = st.order[1];
-  await page.click(`.card.${slug} a.play`); await page.waitForURL(url => url.pathname === `/small/${slug}/`); await page.waitForLoadState("networkidle"); // WebKit counts module requests cut off by an early goBack as failed requests
+  await page.click(`.card.${slug} a.play`); await page.waitForURL(url => url.pathname === smallPath(slug)); await page.waitForLoadState("networkidle"); // WebKit counts module requests cut off by an early goBack as failed requests
   await page.goBack(); await until(page, () => window.smallState, 'back on the home');
   await until(page, s => document.querySelector(`.tile[data-slug="${s}"]`)?.classList.contains('lit'), 'its tile lights', 4000, slug);
-  assert.equal(await page.textContent('#toast'), 'New one tried · 4 of 12');
+  assert.equal(await page.textContent('#toast'), `New one tried · 4 of ${SMALL.length}`);
   assert.deepEqual((await page.evaluate(() => window.smallState())).order, st.order, 'the deck keeps its order through the visit');
   await page.click('#sound'); assert.equal(await page.evaluate(() => localStorage.getItem('hub:small:sound')), '0');
   await page.reload(); await until(page, () => window.smallState, 'home script again');
   assert.equal((await page.evaluate(() => window.smallState())).sound, false, 'sound off is remembered');
   await page.click('#lang'); await until(page, () => document.documentElement.lang === 'tr', 'Turkish');
-  assert.equal(await page.textContent('#triedText'), '12 oyunun 4 tanesini denedin');
+  assert.equal(await page.textContent('#triedText'), `${SMALL.length} oyunun 4 tanesini denedin`);
 };
 const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' reads it: its check must then fail
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern compact menu and results'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern compact menu and results', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';

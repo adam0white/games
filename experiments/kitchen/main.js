@@ -24,7 +24,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 W.apply();
 
 // ---------- the save: one JSON blob; fields only ever grow. Keys never change once shipped.
-const KEY = 'kitchen-save', MUSIC_KEY = 'kitchen-music', LOOK_KEY = 'kitchen-look', PEOPLE_KEY = 'kitchen-people', PACE_KEY = 'kitchen-pace', LAG_KEY = 'kitchen-traylag';
+const KEY = 'kitchen-save', MUSIC_KEY = 'kitchen-music', LOOK_KEY = 'kitchen-look', PEOPLE_KEY = 'kitchen-people', PACE_KEY = 'kitchen-pace', LAG_KEY = 'kitchen-traylag', JUGGLE_KEY = 'kitchen-juggle';
 const hadSave = readJson(KEY, null) !== null;
 const save = sim.newSave();
 function adopt(old) {
@@ -123,7 +123,7 @@ const buzz = ms => { if (save.sound && navigator.vibrate) try { navigator.vibrat
 
 // ---------- lab recording
 const rec = lab('kitchen', { lang: W.lang });
-const opts = settings('kitchen', { look: { values: LOOK_ORDER, def: 'diner', key: LOOK_KEY }, people: { values: ['on', 'off'], def: 'on', key: PEOPLE_KEY }, pace: { values: ['calm', 'lively', 'wild'], def: 'lively', key: PACE_KEY }, lag: { values: ['heavy', 'light'], def: 'heavy', key: LAG_KEY } }, { rec });
+const opts = settings('kitchen', { look: { values: LOOK_ORDER, def: 'diner', key: LOOK_KEY }, people: { values: ['on', 'off'], def: 'on', key: PEOPLE_KEY }, pace: { values: ['calm', 'lively', 'wild'], def: 'lively', key: PACE_KEY }, lag: { values: ['heavy', 'light'], def: 'heavy', key: LAG_KEY }, juggle: { values: ['one', 'juggle'], def: 'one', key: JUGGLE_KEY } }, { rec });
 // How fast things fall. Calm is the speed before 2026-11-28. Lively grows with the story on an ordinary day and is half as fast again in a Rush.
 // Difficulty: one gradient (sim.js gradeOf). Rank and days move along it; the Pace setting and a Rush multiply rates.
 // The pace is fixed when a day or a Rush begins (paceId): changing it in the pause card applies from the next one.
@@ -154,6 +154,7 @@ addEventListener('pointerdown', e => { if (e.pointerType === 'touch') touchSeen 
 const show = screens(['menu', 'paused', 'extra', 'dayEnd', 'shop'], name => {
   screen = name === 'dayEnd' ? 'dayend' : name; visits++;
   const playing = name === 'play' || name === 'extra';
+  if (name !== 'play') { $('swap').style.display = 'none'; swapWas = ''; }   // only stepRush draws it, and it does not run off the play screen
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
   $('hud').style.display = playing || name === 'paused' ? 'flex' : 'none';
   for (const id of ['ticket', 'gauge', 'coach', 'banner', 'finger', 'mission']) if (!playing && name !== 'paused') $(id).style.display = 'none';
@@ -178,6 +179,7 @@ function labels() {
   $('people2').textContent = t(peopleOn() ? 'peopleOn' : 'peopleOff');
   $('pace2').textContent = t('pace_' + opts.get('pace'));
   $('lag2').textContent = t('lag_' + opts.get('lag'));
+  for (const id of ['juggle1', 'juggle2']) $(id).textContent = t('juggle_' + opts.get('juggle'));
   $('chopBtnText').textContent = t('chop'); $('wheelBtnText').textContent = t('wheelBtn');
 }
 const rankName = tier => t('rank_' + TIERS[tier].name);
@@ -202,7 +204,7 @@ function menu() {
 const canvas = $('c');
 const lookAtLoad = lookId;
 ready = createView(canvas, lookId).then(v => {
-  art = v; if (lookId !== lookAtLoad) art.setLook(lookId);   // the style changed while the view loaded
+  art = v; if (lookId !== lookAtLoad) art.setLook(lookId); KNIFE.y = boardTop() - 0.01;   // the blade's rest follows the board's real top   // the style changed while the view loaded
   art.setRestaurant(save); art.view('menu', true); art.knife.setSkin(tools.use); earnTrays(); art.tray.setSkin(trays.use);   // earnTrays: stamps from before trays existed count at once
   // A guest at the counter on the menu: the restaurant is open.
   art.peopleReady.then(() => { peopleIn = true; $('play').disabled = false; $('play').classList.remove('loading'); });
@@ -414,7 +416,7 @@ function startChop() {
   const n = ids.length, span = Math.min(0.72, n * 0.17);
   const pieces = ids.map((id, i) => {
     const m = lie(art.item(itemModel(id), 0.24)); const x = n === 1 ? 0 : -span / 2 + span * i / (n - 1);
-    m.position.set(x, TOP + 0.045, 0.12 + (i % 2 ? 0.07 : -0.05)); m.rotation.y = (Math.random() - 0.5) * 0.6; art.world.add(m);
+    m.position.set(x, TOP + 0.045, 0.12 + (i % 2 ? 0.07 : -0.05)); m.rotation.y = (Math.random() - 0.5) * 0.6; art.world.add(m); seat(m);
     const hw = Math.min(0.13, new art.THREE.Box3().setFromObject(m).getSize(new art.THREE.Vector3()).x / 2), s0 = m.scale.x;
     art.popIn(m, false);
     return { id, m, cuts: 0, x, z0: m.position.z, ph: Math.random() * 6.28, hw, s0 };
@@ -432,6 +434,15 @@ function lie(g) {
   if (d.y > Math.max(d.x, d.z) * 1.4) { const inner = g.children[0]; inner.rotation.z = Math.PI / 2; inner.position.y += d.x / 2; const b2 = new art.THREE.Box3().setFromObject(g); inner.position.y -= b2.min.y; const c = b2.getCenter(new art.THREE.Vector3()); inner.position.x -= c.x; }
   return g;
 }
+// The board's top, measured from the model. Food is seated on it by its own lowest point: a small model (a radish)
+// whose origin is not at its base used to sit inside the board.
+let boardTopY = null;
+const boardTop = () => (boardTopY ??= new art.THREE.Box3().setFromObject(art.board).max.y);
+const lowOf = m => { m.updateMatrixWorld(true); return new art.THREE.Box3().setFromObject(m, true).min.y; };   // precise: a spun bit's loose box sits too low
+function seat(m) { m.position.y += boardTop() + 0.004 - lowOf(m); return m; }
+// A bit that lands on the board rests on it, whatever angle its spin left it at (it is never lowered).
+function settle(m) { const bb = new art.THREE.Box3().setFromObject(art.board), x = m.position.x, z = m.position.z; if (x < bb.min.x || x > bb.max.x || z < bb.min.z || z > bb.max.z) return; const d = boardTop() + 0.003 - lowOf(m); if (d > 0) m.position.y += d; }
+const restY = m => m.position.y + boardTop() + 0.003 - lowOf(m);   // where a flying bit comes to rest (it spins, so a little clear)
 function cutAt(p, x = p.m.position.x) {
   p.cuts++;
   SFX.chop(); SFX.toolCut(); buzz(15); art.shake(0.4);
@@ -441,9 +452,9 @@ function cutAt(p, x = p.m.position.x) {
     // A slice falls off on the knife's side, and the piece gets shorter.
     const side = x >= p.m.position.x ? 1 : -1, half = ING[p.id]?.chop;
     const sl = art.item(half ?? itemModel(p.id), half ? 0.1 : 0.08); if (!half) sl.scale.x *= 0.4;
-    sl.position.set(x + side * 0.03, TOP + 0.05, p.m.position.z); art.world.add(sl);
-    cook.bits.push({ m: sl, v: new art.THREE.Vector3(side * 0.6, 0.9, (Math.random() - 0.5) * 0.3), y0: TOP + 0.03, t: 0 });
-    p.m.scale.multiplyScalar(0.88); return;
+    sl.position.set(x + side * 0.03, 0, p.m.position.z); const rest = restY(sl); sl.position.y = rest + 0.025; art.world.add(sl);
+    cook.bits.push({ m: sl, v: new art.THREE.Vector3(side * 0.6, 0.9, (Math.random() - 0.5) * 0.3), y0: rest, t: 0 });
+    p.m.scale.multiplyScalar(0.88); seat(p.m); return;
   }
   // Two halves fly apart and settle.
   art.world.remove(p.m); p.done = true;
@@ -453,7 +464,7 @@ function cutAt(p, x = p.m.position.x) {
     const h = art.item(half ?? itemModel(p.id), half ? 0.15 : 0.13);
     if (!half) h.scale.x *= 0.55;
     h.position.copy(p.m.position); h.rotation.y = s > 0 ? 0 : Math.PI;
-    art.world.add(h); cook.bits.push({ m: h, v: new art.THREE.Vector3(s * 0.35, 1.1, (Math.random() - 0.5) * 0.4), y0: TOP + 0.03, t: 0 });
+    art.world.add(h); cook.bits.push({ m: h, v: new art.THREE.Vector3(s * 0.35, 1.1, (Math.random() - 0.5) * 0.4), y0: restY(h), t: 0 });
   }
   floater(worldPx(p.m.position.x, TOP + 0.25, p.m.position.z), cook.pieces.every(q => q.done) ? t('yum') : '✂');
   if (cook.pieces.every(q => q.done)) {
@@ -463,7 +474,7 @@ function cutAt(p, x = p.m.position.x) {
 }
 let aim = 0, tapStart = null;
 const KNIFE = { y: TOP + 0.035, up: 0.26, tilt: 0.45, hitW: 0.025, down: 0.07, back: 0.14 };
-function aimAt(cx, cy) { const w = art.toY(cx, cy, TOP + 0.05); if (Number.isFinite(w.x)) aim = Math.max(-0.55, Math.min(0.55, w.x)); }
+function aimAt(cx, cy) { const w = art.toY(cx, cy, boardTop() + 0.005); if (Number.isFinite(w.x)) aim = Math.max(-0.55, Math.min(0.55, w.x)); }
 function strike() {
   if (phase !== 'chop' || !cook || cook.kind !== 'chop' || cook.over || cook.strike) return;
   cook.strike = { t: 0, x: aim }; SFX.swish();
@@ -575,6 +586,8 @@ function stepFry(dt) {
 // Lifting before the green does not serve it raw at once: a short moment to press again and keep cooking (the owner, 2026-11-28).
 const FRY_GRACE = 0.3;
 function letGo(late = false) {
+  if (rush?.away) { if (cook) cook.held = false; return; }   // a key or finger lifted after leaving the dish: nothing to judge until the cook is back
+  if (!late && cook?.kind === 'fry' && !cook.held) return;   // a lift that did not hold the pan (a thumb that went down in the sky, before Back) judges nothing
   if (!cook || cook.kind !== 'fry' || cook.over || cook.d < 0.04) { if (cook) cook.held = false; return; }
   cook.held = false;
   if (!late && (finger || keys.has(' ') || keys.has('Enter'))) { cook.held = true; return; }   // another finger or key still holds the pan
@@ -1169,7 +1182,7 @@ let spareRings = 0;
 const rings = new Map();                               // falling item n -> ring mesh
 let ringGeo = null;
 function clearRush() {
-  clearPeople();
+  clearPeople(); $('swap').style.display = 'none'; swapWas = '';
   for (const n of [...rings.keys()]) dropRing(n);
   $('rushMission').style.display = 'none'; chipWas = ''; chipDone = false; document.body.classList.remove('mis', 'nerve');
   $('rail').style.display = 'none'; $('rushHud').style.display = 'none'; $('rail').innerHTML = ''; $('acts').style.display = 'none'; actsFor = null; document.body.classList.remove('sky'); if (fight) { fight.over = true; fight = null; $('fight').style.display = 'none'; }
@@ -1179,7 +1192,7 @@ function beginRush() {
   if (menuGuest) { menuGuest.gone = true; menuGuest = null; }
   for (const m of art.guests) m.gone = true;
   const seed = rushSeed ?? (query.has('seed') ? Number(query.get('seed')) >>> 0 : (Date.now() ^ 0x9e3779b1) >>> 0); rushSeed = null;
-  clearCatch(); clearRush(); cook = null; g = null; waits = [];
+  clearCatch(); clearRush(); for (const m of cook?.items ?? []) art.world.remove(m); for (const b of cook?.bits ?? []) art.world.remove(b.m); for (const p of cook?.pieces ?? []) art.world.remove(p.m); cook = null; g = null; waits = [];
   storeRush();   // another tab may have played: take its plays, cleared shifts and done missions before choosing
   // A forced night or mission (the test hook) is an open shift; otherwise the picked shift, or the next one to clear.
   const ri = rushNight != null || rushMission !== undefined ? null : rushRung ?? rungAt(), R = ri != null ? sh.LADDER[ri] : null; rushRung = undefined; lastRung = ri; lastReplay = ri != null && ri < rushSave.rung;   // a cleared shift picked again: Again plays the same one
@@ -1189,20 +1202,22 @@ function beginRush() {
   const mission = R ? R.mission : rushMission !== undefined ? rushMission : sh.missionFor(save, rushSave.done, rushSave.turn); rushMission = undefined;
   gear = [...new Set([...readGear(), ...gear])];
   rushMul = sim.rushOf(paceId, gradeNow());
-  rush = sh.newShift({ save, seed, night, mission, speed: rushMul.catch, ease: pace().x, gear });
+  rush = sh.newShift({ save, seed, night, mission, speed: rushMul.catch, ease: pace().x, gear, juggle: opts.get('juggle') === 'juggle' });   // the switching mode is fixed when the shift starts, as the pace is
   rush.rung = ri; rush.replay = lastReplay; rush.fails = ri != null ? rushSave.fails[ri] ?? 0 : 0;   // what it takes to move up is fixed here: a save merged from another tab mid-shift does not change it
   rush.need = ri != null ? (lastReplay ? 3 : rungNeedNow(ri)) : 0; rush.waived = ri != null && !lastReplay && !!R.mission && sh.rungWaived(rush.fails);
   if (!rushSave.tried[night]) { rushSave.tried[night] = 1; storeRush(); }
   day = { rush, plan: [], i: 0, served: 0, earned: 0, tips: 0, stars: [], seed, t0: clock, extras: 0, robbed: 0, rebels: [], line: null, next: 0, arriveT: 0, lost: 0, pickT: 0 };
   lastMode = 'rush';
   song?.start(seed);
-  rec.start({ mode: 'rush', night, lag: opts.get('lag'), grade: +gradeNow().toFixed(2), x: +rushMul.catch.toFixed(2), gear: Object.keys(rush.G).join(' '), mission: rush.mission, rung: ri != null ? ri + 1 : 0, need: rush.need, fails: ri != null ? rushSave.fails[ri] ?? 0 : 0, people: opts.get('people'), pace: opts.get('pace'), day: save.day, tier: save.tier, tutorial: false, look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
+  rec.start({ mode: 'rush', night, juggle: rush.juggle ? 1 : 0, lag: opts.get('lag'), grade: +gradeNow().toFixed(2), x: +rushMul.catch.toFixed(2), gear: Object.keys(rush.G).join(' '), mission: rush.mission, rung: ri != null ? ri + 1 : 0, need: rush.need, fails: ri != null ? rushSave.fails[ri] ?? 0 : 0, people: opts.get('people'), pace: opts.get('pace'), day: save.day, tier: save.tier, tutorial: false, look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
   paused = false; snd.release(); show('play'); hud();
   toSky();
   banner(ri != null ? t('shiftN', { n: ri + 1 }) : t(night === 'rush' ? 'rushGo' : 'night_' + night), ri != null && ri > 0 ? `${t('night_' + night)}${lastReplay ? '' : ` · ${t('shiftNeed', { s: '★'.repeat(rush.need) })}`}` : t(night === 'rush' ? 'rushGoSub' : 'nightGo_' + night));
   rushCaught = false; rushChip(); if (firstNight) coach(t('nightSub_' + night, { s: rush.secs }), 8); else if (rush.mission && !rush.waived && !lastReplay) coach(ri != null ? t('shiftGo', { m: missionText(rush.mission) + t('misHow'), s: '★'.repeat(rush.need) }) : t('misGo', { m: missionText(rush.mission) + (rush.mission === 'seat' ? '' : t('misHow')), n: sh.missionPay(save, night) }), 8); else if ((rushSave.plays ?? 0) < 2) coach(t(matchMedia('(pointer: coarse)').matches ? 'rushDrag' : 'rushDragKeys'));   // first the control, then the rules
+  if (rush.juggle && !rushSave.seen?.juggle) { rushSave.seen = { ...rushSave.seen, juggle: 1 }; storeRush(); coach(t('juggleCoach'), 10); }   // once: what the switching mode changes
 }
 function toSky() {
+  if (rush) rush.away = false;
   phase = 'sky'; g = null; cook = null; document.body.classList.add('sky'); art.view('catch'); $('ticket').style.display = 'none'; gauge(null);
   redrawTray(); rail();
 }
@@ -1331,7 +1346,8 @@ addEventListener('pointerup', ev => {
 }, true);
 addEventListener('pointercancel', () => { chipDown = null; }, true);
 function openActs(e) {
-  const s = rush; if (!s || phase !== 'sky' || s.at || paused || fight || actsFor) return;
+  const s = rush; if (s?.away && phase === 'sky') { floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, t('awayNoActs'), 'bad'); SFX.wrong(); return; }   // the wheel is for a cook with no dish at the counter
+  if (!s || phase !== 'sky' || s.at || paused || fight || actsFor) return;
   if (s.nerve <= 0) { floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, t('actsNone'), 'bad'); SFX.wrong(); return; }
   if (e.ready) return;
   actsFor = e; actsAt = performance.now(); s.hold = true; SFX.spin(); coach(null);
@@ -1447,7 +1463,8 @@ function stepRush(dt) {
   // Whose ring: the lowest of an ingredient is for the most urgent guest who lacks it, the next one for the next such guest.
   // One more than anybody lacks is a spare: it only matters if the one under it is missed, so its ring is faint.
   const claim = new Map();
-  if (phase === 'sky' && !s.at) {
+  const skyOn = phase === 'sky' && (!s.at || s.away);   // switching freely, the sky falls while a dish is left
+  if (skyOn) {
     const wants = {};
     for (const e of s.line.slice().sort((a, b) => a.left - b.left)) if (!e.ready) for (const [id, n] of Object.entries(e.need)) for (let k = (e.got[id] ?? 0); k < n; k++) (wants[id] ??= []).push(e);
     // Only what can still be caught claims; two of one thing falling level (the two sides of a pair) share the claim,
@@ -1461,7 +1478,7 @@ function stepRush(dt) {
   }
   spareRings = [...claim.values()].filter(c => c.spare).length;
   const blink = 0.55 + 0.45 * Math.sin(clock * 14);
-  if (phase === 'sky' && !s.at) for (const it of s.sky.items) {
+  if (skyOn) for (const it of s.sky.items) {
     if (it.state !== 'fall') continue;
     live.add(it.n);
     let m = meshes.get(it.n);
@@ -1479,9 +1496,61 @@ function stepRush(dt) {
   }
   for (const n of [...meshes.keys()]) if (!live.has(n)) dropMesh(n);
   railBars();
-  if (phase === 'sky' && !s.at) { const e = s.line.filter(x => x.ready).sort((a, b) => a.left - b.left)[0]; if (e) rushCook(e); }
+  if (phase === 'sky' && !s.at && !s.juggle) { const e = s.line.filter(x => x.ready).sort((a, b) => a.left - b.left)[0]; if (e) rushCook(e); }   // switching freely, the Cook button does this
+  if (s.away && cook?.kind === 'fry' && !cook.over && cook.d > 0.04) cook.d = Math.min(1, cook.d + cook.rate * dt);   // food in the pan keeps frying while you are away; it is judged when you return
+  swapBtn();
   if (actsFor && (s.over || actsFor.ready || !s.line.includes(actsFor))) closeActs();   // the guest left, or the shift ended, under the open sheet
   if (s.over && phase === 'sky' && !fight) rushEnd();
+}
+// ---------- switching freely (the owner's idea of 2026-11-29, a setting to try): leave a dish, catch, come back
+const STATIONS = ['chop', 'fry', 'micro', 'blend'];
+function swapState() {
+  const s = rush;
+  if (!s?.juggle || s.over || paused || fight || actsFor || storyOpen()) return null;
+  if (phase === 'sky' && s.away) return 'back';
+  if (phase === 'sky' && !s.at && s.line.some(x => x.ready)) return 'cook';
+  if (!s.away && g?.rush && cook && !cook.over && STATIONS.includes(phase)) return 'sky';
+  return null;
+}
+let swapWas = '';
+function swapBtn() {
+  const el = $('swap'), st = swapState();
+  let heat = 0, burn = false, good = false, over = false;   // green: in the band; amber: past it (overcooked); red: burnt (sim.fryQuality is 0 past 0.95)
+  if (st === 'back' && cook?.kind === 'fry' && cook.d > 0.04) { heat = cook.d; burn = cook.d > 0.95; over = !burn && cook.d > cook.band[1]; good = cook.d >= cook.band[0] && cook.d <= cook.band[1]; }
+  const key = `${st}${heat ? Math.round(heat * 40) : ''}${burn}${good}${over}${st ? t('swap_' + st) : ''}`;
+  if (key === swapWas) return; swapWas = key;
+  el.style.display = st ? 'flex' : 'none'; if (!st) return;
+  el.className = `${st}${heat ? ' heat' : ''}${good ? ' good' : ''}${over ? ' over' : ''}${burn ? ' burn' : ''}`;
+  el.style.bottom = st === 'sky' ? `calc(${$('ticket').offsetHeight + 30}px + env(safe-area-inset-bottom))` : '';   // above the ticket at a station
+  el.style.setProperty('--heat', (heat * 100).toFixed(1) + '%');
+  el.firstElementChild.textContent = t('swap_' + st);
+}
+function swapTap() {
+  const st = swapState(); if (!st) return;
+  SFX.whoosh();
+  if (st === 'cook') { const e = rush.line.filter(x => x.ready).sort((a, b) => a.left - b.left)[0]; if (e) rushCook(e); }
+  else if (st === 'sky') leaveDish();
+  else backToDish();
+  swapBtn();
+}
+function leaveDish() {
+  const s = rush;
+  if (cook.kind === 'fry') { cook.held = false; cook.grace = 0; art.panGlow.material.opacity = 0; if (flames) flames.visible = false; art.pan.rotation.x = 0; }
+  fingerOff(); coach(null);
+  s.away = phase; s.awayAt = clock; phase = 'sky'; document.body.classList.add('sky'); art.view('catch'); $('ticket').style.display = 'none'; gauge(null);
+  redrawTray(); rail();
+  rec.event('away', { step: cook.kind, d: cook.d != null ? +cook.d.toFixed(2) : undefined });
+}
+function backToDish() {
+  const s = rush;
+  phase = s.away; s.away = false;
+  if (cook.t0 != null) cook.t0 += clock - s.awayAt;   // time away does not count against the chop or the blender
+  if (cook.kind === 'fry') cook.grace = 0;
+  for (const n of [...meshes.keys()]) dropMesh(n);
+  art.tray.load.clear(); document.body.classList.remove('sky'); art.view(phase); $('ticket').style.display = 'block';
+  if (phase !== 'chop') gauge(phase);
+  rail(); rec.event('back', { step: cook.kind, d: cook.d != null ? +cook.d.toFixed(2) : undefined });
+  if (cook.kind === 'fry' && cook.d >= cook.band[0]) letGo(true);   // it fried into the green, or past it, while you were away: judged now
 }
 function dropRing(n) { const r = rings.get(n); if (r) { art.world.remove(r); r.material.dispose(); rings.delete(n); } }
 function dropMesh(n) { const m = meshes.get(n); if (m) { art.world.remove(m); meshes.delete(n); } dropRing(n); }
@@ -1678,6 +1747,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (phase === 'pick' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { focusTo(focusI + (e.key === 'ArrowRight' ? 1 : -1)); return; }
   if (actsFor) { if (e.key === 'Escape') closeActs(); return; }   // the sheet's own buttons take Space and Enter
+  if ((e.key === 'q' || e.key === 'Q') && swapState()) { swapTap(); return; }
   if (phase === 'sky' && rush && !actsFor && '123'.includes(e.key)) { const el = rush.line.find(x => seatOf(x) === Number(e.key) - 1); if (el) openActs(el); return; }
   if (e.key === ' ' || e.key === 'Enter') {
     e.preventDefault();
@@ -1693,13 +1763,14 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys.delete(e.key); if ((e.key === ' ' || e.key === 'Enter') && phase === 'fry') letGo(); });
 
+$('swap').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); swapTap(); });   // its own tap only: it does not reach the stove, the dial or the knife
 $('chopBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); strike(); });
 
 // ---------- pause
 function pause() {
   if (paused || (screen !== 'play' && screen !== 'extra')) return;
   if (actsFor) closeActs();
-  before = screen; paused = true; snd.hold(); finger = null; tapStart = null; if (cook?.kind === 'fry') { cook.held = false; if (cook.d >= 0.04 && !cook.over && !(cook.grace > 0)) cook.grace = FRY_GRACE; }   // a pause is a lift: the grace runs on the game clock after resume
+  before = screen; paused = true; snd.hold(); finger = null; tapStart = null; if (cook?.kind === 'fry') { const was = cook.held; cook.held = false; if (was && !rush?.away && cook.d >= 0.04 && !cook.over && !(cook.grace > 0)) cook.grace = FRY_GRACE; }   // a pause is a lift: the grace runs on the game clock after resume
   show('paused');
 }
 function resume() {
@@ -1726,6 +1797,7 @@ $('rush').addEventListener('click', async () => { const was = visits; snd.unlock
 for (const id of ['sound1', 'sound2']) $(id).addEventListener('click', () => { save.sound = !save.sound; store(); settingChanged('sound', !save.sound, save.sound); if (save.sound) { snd.unlock(); if (!paused) snd.release(); SFX.tap(); } labels(); });
 for (const id of ['music1', 'music2']) $(id).addEventListener('click', () => { musicOn = !musicOn; write(MUSIC_KEY, musicOn ? '1' : '0'); settingChanged('music', !musicOn, musicOn); labels(); });
 $('pace2').addEventListener('click', () => { const v = ['calm', 'lively', 'wild'], i = v.indexOf(opts.get('pace')); opts.set('pace', v[(i + 1) % v.length]); SFX.tap(); labels(); });   // takes effect at the next catch
+for (const id of ['juggle1', 'juggle2']) $(id).addEventListener('click', () => { opts.set('juggle', opts.get('juggle') === 'one' ? 'juggle' : 'one'); SFX.tap(); labels(); });   // takes effect from the next Rush
 $('lag2').addEventListener('click', () => { opts.set('lag', opts.get('lag') === 'heavy' ? 'light' : 'heavy'); SFX.tap(); labels(); });   // light: the tray follows as it does on day one, at any rank
 $('people2').addEventListener('click', () => { opts.set('people', peopleOn() ? 'off' : 'on'); if (!peopleOn()) clearPeople(); else if (rush) syncPeople(); SFX.tap(); labels(); });
 for (const id of ['look1', 'look2']) $(id).addEventListener('click', () => {
@@ -1738,8 +1810,17 @@ $('cog').addEventListener('click', () => {
   const set = $('menuSet'), on = !set.classList.contains('open');
   if (!on && set.contains(document.activeElement)) $('cog').focus({ preventScroll: true });   // focus must not be left inside a closed panel
   set.classList.toggle('open', on); set.inert = !on; $('cog').setAttribute('aria-expanded', String(on)); SFX.tap();
+  if (on) $('look1').focus({ preventScroll: true });
   if (on) setTimeout(() => { if (set.classList.contains('open')) set.scrollIntoView?.({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 280);
 });
+// A tap anywhere else on the menu closes the panel.
+// The dismissing tap is used up: it does not also press what it landed on.
+const setOpen = () => $('menuSet').classList.contains('open');
+$('menu').addEventListener('click', ev => { if (setOpen() && !ev.target.closest('#menuSet, #cog')) { ev.preventDefault(); ev.stopPropagation(); $('cog').click(); } }, true);
+let pointing = false;   // a tap focuses before it clicks: the click decides, not the focus
+$('menu').addEventListener('pointerdown', () => { pointing = true; setTimeout(() => { pointing = false; }, 700); }, true);
+$('menu').addEventListener('focusin', ev => { if (!pointing && setOpen() && !ev.target.closest('#menuSet, #cog')) $('cog').click(); });
+addEventListener('keydown', ev => { if (ev.key === 'Escape' && setOpen()) { ev.stopImmediatePropagation(); $('cog').click(); $('cog').focus(); } }, true);
 $('lang').addEventListener('click', () => { const from = W.lang(); W.setLang(from === 'en' ? 'tr' : 'en'); settingChanged('lang', from, W.lang()); W.apply(); labels(); menu(); SFX.tap(); });
 
 // ---------- the frame
@@ -1770,7 +1851,7 @@ function frame(now) {
     if (rush) stepRush(dt);
     if (!(g && phase === 'catch')) { const bar = $('patience').firstElementChild; bar.style.transform = ''; bar.style.background = ''; }
     if (g && phase === 'catch') { const w = (clock - g.catchT0) / TUNE.patience; $('patience').firstElementChild.style.transform = `scaleX(${Math.max(0, 1 - w)})`; $('patience').firstElementChild.style.background = w > 0.75 ? '#ff6b6b' : w > 0.5 ? '#ffb347' : ''; }
-    for (const b of cook?.bits ?? []) { if (b.t > 0.6) continue; b.t += dt; b.v.y -= 6 * dt; b.m.position.addScaledVector(b.v, dt); if (b.m.position.y < b.y0) { b.m.position.y = b.y0; b.v.set(0, 0, 0); b.t = 1; } b.m.rotation.z += dt * 6 * Math.sign(b.v.x); }
+    for (const b of cook?.bits ?? []) { if (b.t > 0.6) continue; b.t += dt; b.v.y -= 6 * dt; b.m.position.addScaledVector(b.v, dt); if (b.m.position.y < b.y0) { b.m.position.y = b.y0; b.v.set(0, 0, 0); b.t = 1; settle(b.m); } b.m.rotation.z += dt * 6 * Math.sign(b.v.x); }
     for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; f.t += dt; f.v.y -= 9 * dt; f.m.position.addScaledVector(f.v, dt); f.m.rotation.z += dt * 10; if (f.t > 1.2) { art.world.remove(f.m); flying.splice(i, 1); } }
     for (const m of art.tray.load.children) if (m.userData.drop > 0) { m.userData.drop = Math.max(0, m.userData.drop - dt); m.position.y += -m.userData.drop * dt * 2; }
     if (slide && dish) { slide.t = Math.min(1, slide.t + dt * 2.2); dish.position.lerpVectors(slide.from, slide.to, elasticOut(slide.t) * 0.3 + slide.t * 0.7); dish.position.y = TOP + Math.sin(slide.t * Math.PI) * 0.15; if (slide.t >= 1) slide = null; }
@@ -1807,7 +1888,7 @@ window.kitchenState = () => art && peopleIn && ({
   look: lookId, hint: !!document.querySelector('.kit-hint.on'),
   line: day?.line ? day.line.map(e => ({ recipe: e.p.recipe, left: +e.left.toFixed(1) })) : null, lost: day?.lost ?? 0,
   mem: art.memory(), models: art.guests.length, trays: { ...trays, own: [...trays.own] },
-  rush: rush ? { lanePx: [worldPx(0, LANE.y0 + LANE.h).y, worldPx(0, LANE.y0).y], rung: rush.rung, need: rush.need, mission: rush.mission, night: rush.night, spares: spareRings, people: [...people.values()].filter(p => p.m && p.state !== 'out').length, peopleAll: people.size, lift: +lift.toFixed(2), halos: [...people.values()].filter(p => p.halo && p.state === 'wait').map(p => { const h = art.toScreen(p.halo.getWorldPosition(new art.THREE.Vector3())); return { seat: p.seat, x: Math.round(h.x), y: Math.round(h.y) }; }), trayPx: Math.round(art.toScreen(new art.THREE.Vector3(0, LANE.y0 - 0.14, LANE.z)).y), mission: rush.mission, missionHolds: sh.missionHolds(rush), night: rush.night, secs: rush.secs, t: +rush.t.toFixed(2), coins: rush.coins, strikes: rush.strikes, buzz: rush.buzz, nerve: rush.nerve, acts: { ...rush.acts }, served: rush.served, turned: rush.turned, doors: rush.doors, over: rush.over, holds: rush.holds, at: rush.at?.recipe ?? null, tray: rush.sky.tray.map(it => it.id), line: rush.line.map(e => ({ n: e.n, recipe: e.recipe, kind: e.kind, left: +e.left.toFixed(1), full: e.full, need: { ...e.need }, got: { ...e.got }, ready: e.ready, price: e.price, mood: e.mood ?? null, frozen: e.frozen > 0, self: !!e.self })), sheet: !!actsFor, hold: rush.hold, calm: rush.calm > 0, locked: rush.locked > 0, items: rush.sky.items.map(it => ({ id: it.id, x: it.x, y: it.y, owner: sh.ownerOf(rush, it.id)?.n ?? null })) } : null,
+  rush: rush ? { lanePx: [worldPx(0, LANE.y0 + LANE.h).y, worldPx(0, LANE.y0).y], rung: rush.rung, need: rush.need, mission: rush.mission, night: rush.night, spares: spareRings, people: [...people.values()].filter(p => p.m && p.state !== 'out').length, peopleAll: people.size, lift: +lift.toFixed(2), halos: [...people.values()].filter(p => p.halo && p.state === 'wait').map(p => { const h = art.toScreen(p.halo.getWorldPosition(new art.THREE.Vector3())); return { seat: p.seat, x: Math.round(h.x), y: Math.round(h.y) }; }), trayPx: Math.round(art.toScreen(new art.THREE.Vector3(0, LANE.y0 - 0.14, LANE.z)).y), mission: rush.mission, missionHolds: sh.missionHolds(rush), night: rush.night, secs: rush.secs, t: +rush.t.toFixed(2), coins: rush.coins, strikes: rush.strikes, buzz: rush.buzz, nerve: rush.nerve, acts: { ...rush.acts }, served: rush.served, turned: rush.turned, doors: rush.doors, over: rush.over, juggle: rush.juggle, away: rush.away, swap: swapState(), swapShown: $('swap').style.display === 'flex', swapCls: $('swap').className, holds: rush.holds, at: rush.at?.recipe ?? null, tray: rush.sky.tray.map(it => it.id), line: rush.line.map(e => ({ n: e.n, recipe: e.recipe, kind: e.kind, left: +e.left.toFixed(1), full: e.full, need: { ...e.need }, got: { ...e.got }, ready: e.ready, price: e.price, mood: e.mood ?? null, frozen: e.frozen > 0, self: !!e.self })), sheet: !!actsFor, hold: rush.hold, calm: rush.calm > 0, locked: rush.locked > 0, items: rush.sky.items.map(it => ({ id: it.id, x: it.x, y: it.y, owner: sh.ownerOf(rush, it.id)?.n ?? null })) } : null,
   mood: g?.mood ?? null, staff: staff.map(m => m.kind), wheel: $('wheel').style.display === 'block', fight: fight ? { taps: fight.taps, need: fight.need } : null,
 });
 window.kitchenMusic = () => song && { ...song.melody, on: song.state.on, step: song.step, notes: song.log.length, kinds: song.log.map(l => l.kind) };
@@ -1826,4 +1907,8 @@ window.kitchenRushAct = (n, id, won = true) => { const e = rush?.line.find(x => 
 window.kitchenSkipCatch = () => { skipCatch = true; };
 window.kitchenGolden = () => { goldenNext = true; };
 window.kitchenAlive = () => { if (g?.catch) { g.catch.got = {}; g.catch.tray = []; g.catch.done = false; } };
+// For checks: how far the lowest chop piece or settled bit sits above the board's top (negative is inside the board).
+window.kitchenChopLow = () => cook?.kind === 'chop' ? { flying: cook.bits.filter(b => b.t > 0 && b.t < 1 && b.m.position.y > b.y0 + 0.005).length, pieces: cook.pieces.filter(p => !p.done).map(p => ({ id: p.id, low: +(lowOf(p.m) - boardTop()).toFixed(4) })), bits: cook.bits.filter(b => { if (b.t < 1) return false; const bb = new art.THREE.Box3().setFromObject(art.board); return b.m.position.x > bb.min.x && b.m.position.x < bb.max.x && b.m.position.z > bb.min.z && b.m.position.z < bb.max.z; }).map(b => +(lowOf(b.m) - boardTop()).toFixed(4)) } : null;
+// For checks: every ingredient laid on the board the old way (a fixed height) and seated; lowest point above the board top.
+window.kitchenBoardFit = () => Object.keys(ING).map(id => { const m = lie(art.item(itemModel(id), 0.24)); m.position.set(0, TOP + 0.045, 0.12); const old = +(lowOf(m) - boardTop()).toFixed(4); seat(m); return { id, old, now: +(lowOf(m) - boardTop()).toFixed(4) }; });
 window.kitchenScreen = (x, y, z) => art && art.toScreen(new art.THREE.Vector3(x, y, z));

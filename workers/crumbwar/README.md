@@ -2,7 +2,7 @@
 
 One Worker serves Haul and the three Crumbwar modes.
 
-- Haul: `/haul/`. The lobby offers Practice, casual rivals, ranked duels and private invites. Each colony starts with 20 ants foraging. The slider assigns ants to the cracker one at a time. Spend banked sugar to get haulers to the rope faster or strengthen the ants already pulling. Sugar banked in the middle of the round earns triple. The first-round clock starts at 45 seconds. Once the cracker is home, the remaining sugar runs play out at 8× speed. Rematches have shorter clocks.
+- Haul: `/haul/`. The lobby offers Coach, bot challenges, ranked duels and private invites. The play page at `/haul/play/` also offers an unrated match against a person or Rival. Each colony starts with 20 ants foraging. The slider assigns ants to the cracker one at a time. Spend banked sugar to get haulers to the rope faster or strengthen the ants already pulling. Sugar banked in the middle of the round earns triple. The first-round clock starts at 45 seconds. Once the cracker is home, the remaining sugar runs play out at 8× speed. Rematches have shorter clocks.
 - Classic: `https://play.adamwhite.work/crumbwar/`. Four colonies carry food home and bite each other.
 - Feast: `https://play.adamwhite.work/crumbwar/feast/`. Eat crumbs and smaller ants. Grow through six ranks.
 - Rush: `https://play.adamwhite.work/crumbwar/rush/`. Two-minute colony rounds with goals, golden crumbs, seeds, a hill and frenzy.

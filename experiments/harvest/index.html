@@ -41,6 +41,18 @@
   #endStars { display: block; width: 210px; height: 66px; margin: 0 auto; }
   #board { margin: .3em auto; font-size: 15px; border-collapse: collapse; }
   #board td { padding: 1px 8px; } #board tr.me td { font-weight: bold; color: #b5482f; }
+  .bank { font-weight: bold; font-size: 1.2em; margin: 0 0 .3em; }
+  .stall { display: grid; grid-template-columns: 52px 1fr auto; gap: 8px; align-items: center; text-align: left; padding: 6px 4px; border-top: 2px dashed #3b2a1a33; }
+  .stall canvas { width: 52px; height: 52px; }
+  .stall b { display: block; line-height: 1.15; } .stall small { display: block; font-size: 14px; line-height: 1.2; opacity: .85; }
+  .stall .pips { letter-spacing: 2px; color: #c9962e; font-size: 14px; }
+  .stall button { min-width: 5.2em; margin: 0; padding: .3em .5em; }
+  .stall button.can { background: #e9b23c; }
+  .setting { margin: .5em 0; } .setting b { font-size: 15px; } .setting small { font-size: 14px; opacity: .85; }
+  .setting button { min-width: 0; min-height: 48px; font-size: 15px; padding: .3em .7em; margin: .2em; }
+  .setting button.on { background: #e9b23c; }
+  #end button, #menu button { min-width: 6.4em; }
+  #grid button.daynow { outline: 3px solid #b5482f; }
   .lab-notice, .lab-toggle { font-size: 14px !important; }
   .desk { display: none; } @media (pointer: fine) { .desk { display: block; } }
   @media (max-height: 640px) { h1 { font-size: 2em; } #hero { height: 80px; } .card { padding: 12px 14px 10px; } button { min-height: 48px; } }
@@ -49,31 +61,49 @@
 <body>
 <canvas id="c"></canvas>
 <div id="probe"></div>
-<button id="pause" aria-label="Pause"></button>
+<button id="pause" aria-label="Pause" data-i18n-aria="pause"></button>
 
 <div id="menu" class="screen on"><div class="card">
   <canvas id="hero" aria-hidden="true"></canvas>
-  <h1>Harvest Morning</h1>
-  <p class="sub">Bring the wheat in before the rain.</p>
+  <h1 data-i18n="title">Harvest Morning</h1>
+  <p class="sub" data-i18n="sub">Bring the wheat in before the rain crosses the field.</p>
   <p><button id="play" class="main">Play</button></p>
-  <p><button id="daily">Today's field</button><button id="fields">Fields</button></p>
+  <p><button id="daily" data-i18n="daily">Today's field</button><button id="fields" data-i18n="fields">Days</button></p>
+  <p><button id="barn1">Market</button><button id="options1" data-i18n="options">Options</button></p>
   <p id="menuLine" class="small"></p>
-  <p class="desk small">Mouse: hold and move. Keys: arrows, Space sharpens, 1 to 4 hire.</p>
+  <p class="desk small" data-i18n="desk">Mouse: hold and move. Keys: arrows, Space sharpens, 1 to 4 hire.</p>
   <p><button id="sound1" class="small">Sound: on</button><button id="music1" class="small">Music: on</button></p>
 </div></div>
 
 <div id="levels" class="screen"><div class="card">
-  <h2>Fields</h2>
+  <h2 data-i18n="fields">Days</h2>
   <div id="grid"></div>
-  <p><button id="levelsBack">Back</button></p>
+  <p><button id="levelsBack" data-i18n="back">Back</button></p>
+</div></div>
+
+<div id="market" class="screen"><div class="card">
+  <h2 data-i18n="market">Market</h2>
+  <p id="bankLine" class="bank"></p>
+  <div id="stalls"></div>
+  <p class="small" data-i18n="marketNote"></p>
+  <p><button id="marketBack" class="main" data-i18n="back">Back</button></p>
+</div></div>
+
+<div id="options" class="screen"><div class="card">
+  <h2 data-i18n="optionsTitle">Options</h2>
+  <div id="settings"></div>
+  <p id="paceNote" class="small" hidden data-i18n="paceNext">A new pace starts with the next morning.</p>
+  <p><button id="language" class="small">Türkçe</button></p>
+  <p><button id="optionsBack" class="main" data-i18n="back">Back</button></p>
 </div></div>
 
 <div id="paused" class="screen"><div class="card">
-  <h2>Paused</h2>
-  <p><button id="resume" class="main">Keep going</button></p>
-  <p><button id="stopHere">Stop here</button><button id="quit">Menu</button></p>
-  <p class="small">Stop here: keep what is in the cart, pay your help for the time they worked.</p>
+  <h2 data-i18n="paused">Paused</h2>
+  <p><button id="resume" class="main" data-i18n="resume">Keep going</button></p>
+  <p><button id="stopHere" data-i18n="stopHere">Stop here</button><button id="quit" data-i18n="menu">Menu</button></p>
+  <p class="small" data-i18n="stopNote">Stop here: keep what is in the cart, pay your help for the time they worked.</p>
   <p><button id="sound2" class="small">Sound: on</button><button id="music2" class="small">Music: on</button></p>
+  <p><button id="options2" class="small" data-i18n="options">Options</button></p>
 </div></div>
 
 <div id="end" class="screen"><div class="card">
@@ -81,9 +111,10 @@
   <canvas id="endStars" aria-hidden="true"></canvas>
   <table class="ledger" id="ledger"></table>
   <p id="endLine" class="sub"></p>
+  <p id="endTip" class="small"></p>
   <table id="board"></table>
-  <p><button id="next" class="main">Next field</button></p>
-  <p><button id="again">Again</button><button id="toMenu">Menu</button></p>
+  <p><button id="next" class="main" data-i18n="next">Next day</button></p>
+  <p><button id="barn2">Market</button><button id="again">Again</button><button id="toMenu" data-i18n="menu">Menu</button></p>
 </div></div>
 
 <script type="module" src="./main.js"></script>

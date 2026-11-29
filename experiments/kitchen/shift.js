@@ -5,7 +5,7 @@
 import * as sim from './sim.js';
 
 export const RUSH = {
-  secs: 120,               // doors open this long; whoever is seated at the bell can still be served
+  secs: 90,                // doors open this long (120 until 2026-11-29: the owner found a shift too long); whoever is seated at the bell can still be served
   open: 2,                 // guests already seated when the doors open
   arrive: [7, 11],         // seconds between arrivals (drawn evenly), shorter at higher ranks (arriveCut a rank)
   arriveCut: 0.25,
@@ -36,7 +36,7 @@ export const seatsFor = () => 3;
 //            guests come faster and wait less
 export const NIGHTS = {
   rush: { from: 0 },
-  lunch: { from: 1, secs: 90, menu: 'quick', arrive: 0.6, patience: 0.62, setPrice: true },
+  lunch: { from: 1, secs: 70, menu: 'quick', arrive: 0.6, patience: 0.62, setPrice: true },
 };
 export const NIGHT_IDS = Object.keys(NIGHTS);
 export const nightsFor = save => NIGHT_IDS.filter(id => NIGHTS[id].from <= save.tier);
@@ -68,13 +68,14 @@ export const decoyShare = (hard, fan = false) => Math.min(0.4, RUSH.decoy + 0.02
 export const GEAR_IDS = Object.keys(GEAR);
 // off: switches for measure.mjs (--off). drain: patience does not run down. cap: the tray holds everything.
 // scare: rob has no witnesses. buzz: no buzz pay.
-export function newShift({ save, seed = 1, off = {}, night = 'rush', mission = null, speed = 1, ease = 1, gear = [] }) {
+export function newShift({ save, seed = 1, off = {}, night = 'rush', mission = null, speed = 1, ease = 1, gear = [], juggle = false }) {
   const N = NIGHTS[night] ?? NIGHTS.rush, G = Object.fromEntries((Array.isArray(gear) ? gear : []).filter(id => Object.hasOwn(GEAR, id)).map(id => [id, true]));
   const sky = sim.newCatch({ need: {}, hard: sim.hardness(save), trayLevel: save.built.tray, seed: seed ^ 0x736b79, twist: sim.twistFor(save.tier), speed, ease });
   if (sky.twist?.gust) sky.twist = { ...sky.twist, gust: 0 };   // a gust slides the whole sky sideways, which carries one side of every pair onto a tray that never moved
   sky.shared = true; sky.next = 1e9;   // the shift drops its own forks (dropFork); the catch's own spawner stays off
   return {
     save, seed, off, night: NIGHTS[night] ? night : 'rush', N, G, secs: (N.secs ?? RUSH.secs) + (G.stopwatch ? 6 : 0), r: sim.rng(seed ^ 0x52757368), t: 0, doors: true, over: false,
+    juggle: !!juggle, away: false,
     line: [], at: null, seq: 0, nextArrive: 0, seats: off.seats ?? seatsFor(save), menu: nightMenu(save, night), setPrice: N.setPrice ? setPriceFor(save) : null, sky, holds: off.cap ? 99 : trayHolds(save) + (G.lid ? 1 : 0),
     skyNext: 0.5, fork: RUSH.fork * sim.forkEvery(sky.D ?? 0), coins: 0, tips: 0, served: 0, robbed: 0, strikes: 0, turned: 0, buzz: 0, bestBuzz: 0, stars: [], lastRecipe: null, clatters: 0, pushed: 0,
     nerve: (off.nerve ?? RUSH.nerve) + (G.bell ? 1 : 0), calm: 0, locked: 0, hold: false, hired: false, acts: {}, won: 0, moody: 0, mission: typeof mission === 'string' && Object.hasOwn(MISSIONS, mission) ? mission : null,
@@ -161,10 +162,11 @@ export function stepShift(s, dt, trayX = 0) {
       if (s.doors && s.strikes >= RUSH.strikes) { s.doors = false; s.closedEarly = true; ev.push({ type: 'closed' }); }
     }
   }
+  if (s.juggle && s.at && !s.off.drain) { if (s.at.frozen > 0) s.at.frozen -= dt; else s.at.left = Math.max(0, s.at.left - dt); }   // switching freely: the guest at the counter keeps waiting, for the tip only
   // An empty room has nothing falling: what was in the air belonged to guests who are gone.
   if (!s.line.length && s.sky.items.length) { for (const it of s.sky.items) ev.push({ type: 'missed', it }); s.sky.items = []; }
-  // The sky stops while the cook is at the counter.
-  if (!s.at && !s.hold && s.line.length) {
+  // The sky stops while the cook is at the counter. Switching freely (s.juggle), it falls again while they are away from a dish (s.away).
+  if ((!s.at || s.away) && !s.hold && s.line.length) {
     const c = s.sky;
     c.next = 1e9; if ((s.skyNext -= dt) <= 0) { s.skyNext += s.fork; dropFork(s); }
     // stepCatch credits by the summed need; sort out here whose item it is.
@@ -188,7 +190,7 @@ export function stepShift(s, dt, trayX = 0) {
           ev.push({ type: 'pushed', it: out, e: out.owner });
         }
         if (leftOf(e) === 0 && !e.ready) {
-          if (e.self) { e.tipShare = 0; unseat(s, e); s.at = e; const buzz = s.buzz, best = s.bestBuzz; ev.push({ type: 'selfserved', e, bill: finish(s, RUSH.selfQuality) }); s.buzz = buzz; s.bestBuzz = best; }   // told to cook it themselves
+          if (e.self) { e.tipShare = 0; unseat(s, e); const was = s.at; s.at = e; const buzz = s.buzz, best = s.bestBuzz; ev.push({ type: 'selfserved', e, bill: finish(s, RUSH.selfQuality) }); s.at = was; s.buzz = buzz; s.bestBuzz = best; }   // told to cook it themselves
           else { e.ready = true; ev.push({ type: 'ready', e }); }
         }
       }
@@ -204,7 +206,7 @@ export function stepShift(s, dt, trayX = 0) {
 export function startCook(s, e) {
   if (s.at || !s.line.includes(e) || !e.ready) return false;
   tipFor(e);
-  unseat(s, e); s.sky.items = s.sky.items.filter(it => it.y > 0.5); s.at = e; return true;
+  unseat(s, e); if (!s.juggle) s.sky.items = s.sky.items.filter(it => it.y > 0.5); s.at = e; return true;   // switching freely, the sky waits where it stopped
 }
 const tipFor = e => { const f = e.left / e.full; e.tipShare = RUSH.tipSteps.find(([min]) => f >= min)[1]; };
 export const buzzPay = s => (s.off.buzz ? 1 : 1 + RUSH.buzzStep * (s.G.tipjar ? 1.15 : 1) * s.buzz);
@@ -223,6 +225,7 @@ export function quote(s, e, quality) {
 // The dish is served: the guest pays, the buzz grows.
 export function finish(s, quality) {
   const e = s.at; if (!e) return null;
+  if (s.juggle && !e.self) tipFor(e);   // switching freely, the guest at the counter kept waiting: the tip is set now
   const b = quote(s, e, quality);
   s.coins += b.total; s.tips += b.tip; s.served++; s.stars.push(b.stars);
   s.buzz = Math.min(RUSH.buzzMax, s.buzz + 1); s.bestBuzz = Math.max(s.bestBuzz, s.buzz);
@@ -288,9 +291,9 @@ export function act(s, e, id, won = false) {
 
 // The target: coins for one, two and three stars at each rank, set from `node measure.mjs lines 60` at the default pace
 // (NOTES.md): one star is 0.88 of a new cook's lower quarter, three stars a sharp cook's average, two a little past half way.
-export const TARGETS = [[145, 205, 255], [195, 320, 425], [190, 395, 560], [250, 525, 750], [310, 675, 970], [410, 990, 1460], [435, 1070, 1585], [495, 1240, 1850], [505, 1390, 2110], [570, 1545, 2340], [600, 1670, 2545]];
+export const TARGETS = [[110, 160, 205], [160, 245, 310], [150, 305, 430], [195, 400, 570], [255, 525, 750], [305, 785, 1180], [375, 870, 1275], [400, 980, 1455], [465, 1120, 1655], [440, 1215, 1845], [510, 1350, 2035]];
 export const NIGHT_TARGETS = {
-  lunch: [null, [185, 355, 490], [170, 355, 510], [205, 470, 690], [300, 645, 930], [430, 995, 1455], [485, 1120, 1635], [555, 1285, 1885], [590, 1430, 2120], [625, 1575, 2355], [670, 1765, 2660]],
+  lunch: [null, [145, 285, 400], [160, 305, 420], [180, 395, 570], [245, 525, 750], [340, 790, 1155], [405, 940, 1375], [455, 1075, 1580], [460, 1170, 1750], [515, 1300, 1940], [535, 1420, 2140]],
 };
 export const targets = (save, night = 'rush') => { const t = Math.min(TARGETS.length - 1, save.tier); return NIGHT_TARGETS[night]?.[t] ?? TARGETS[t]; };
 // Rush coins are bigger than a day's. The save gets this share, so a Rush pays about what the same minutes of days pay.

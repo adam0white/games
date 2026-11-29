@@ -283,7 +283,13 @@ async function chapters(page, phone) {
   // The first-time hint on crowded boards.
   await page.evaluate(() => localStorage.clear());
   for (const [url, name] of [['?level=1&hint=hand', 'level1'], ['?level=2&hint=hand', 'level2'], ['?level=3&hint=hand', 'level3'], ['?level=30&hint=hand', 'level30'], ['?level=52&hint=hand', 'level52'], ['?level=20&hint=hand', 'level20'], ['?tier=3&hint=hand', 'daily']]) {
-    if (name === 'daily') {
+    if (name === 'level1') {
+      // Level 1 has its own pointing finger on the painter; the kit's generic drag hint would point at nothing there.
+      await page.goto(`${base}/grapevine/${url}`); await until(page, () => window.grapevineState, 'state hook');
+      await page.click('#play'); await sleep(5000);
+      assert.equal(await page.evaluate(() => !!document.querySelector('.kit-hint.on')), false, 'level 1: no kit hint beside its own finger');
+      await shot(page, phone, 'hint-level1');
+    } else if (name === 'daily') {
       // The daily button opens once village 25 is cleared (secondColdPlay): a save that has cleared it, no daily yet.
       await page.goto(`${base}/grapevine/${url}`); await until(page, () => window.grapevineState, 'state hook');
       await page.evaluate(() => localStorage.setItem('grapevine-save', JSON.stringify({ v: 1, sound: true, best: Object.fromEntries(Array.from({ length: 25 }, (_, i) => [i + 1, 3])), opened: 26, daily: {} })));
@@ -394,6 +400,216 @@ async function secondColdPlay(page) {
   assert.deepEqual(misses, [], 'second cold play items');
 }
 
+// A draft route (valid, not reaching the listener, at most 8 villagers) on one of the levels ns that passes test(lv,
+// route, run). Breadth-first, so the shortest such draft. The tests below find their case in the shipped villages
+// instead of naming a hop, so they hold whichever villages make-levels.mjs picks.
+const withKind = kind => LEVELS.map((lv, i) => i + 1).filter(n => n > 3 && LEVELS[n - 1].nodes.some(v => v.kind === kind)).slice(0, 12);
+function draftWhere(ns, test) {
+  for (const n of ns) {
+    const lv = LEVELS[n - 1], next = v => lv.edges.flatMap(([a, b]) => (a === v ? [b] : b === v ? [a] : [])).filter(u => u !== lv.to);
+    const queue = [[lv.from]];
+    while (queue.length) {
+      const route = queue.shift(), run = walk(lv, route);
+      if (!run.valid) continue;
+      const found = test(lv, route, run);
+      if (found) return { n, route, ...found };
+      if (route.length < 8) for (const u of next(route[route.length - 1])) queue.push([...route, u]);
+    }
+  }
+  return null;
+}
+// On a swap level: villager route[i] is a swap that changes the shape, and the last villager is a swap that does not.
+function swapDraft() {
+  const moved = (run, k) => run.msgs[k].s !== run.msgs[k - 1].s;
+  const found = draftWhere([10, 11, 12], (lv, route, run) => {
+    const j = route.length - 1, i = route.findIndex((v, k) => k > 0 && lv.nodes[v].kind === 'swap' && moved(run, k));
+    return j > i && i > 0 && lv.nodes[route[j]].kind === 'swap' && !moved(run, j) ? { i, j, argI: lv.nodes[route[i]].arg, argJ: lv.nodes[route[j]].arg } : null;
+  });
+  if (!found) throw new Error('no swap level has a changing swap followed by an unchanged one');
+  return found;
+}
+
+// Hub refresh (2026-11-29). The small-games link shows only for a page opened with ?from=small and a win is reported to
+// the home as 'won'; the pause card's options change the game: news speed, when the hint button comes, colour marks.
+async function hubRefresh(page) {
+  const other = await page.context().newPage(); // its own tab, so the home's per-tab memory starts empty
+  await other.goto(`${base}/grapevine/`); await until(other, () => window.grapevineState, 'state hook');
+  assert.equal(await other.locator('a.kit-home').count(), 0, 'no small-games link without ?from=small');
+  await other.close();
+  await page.goto(`${base}/grapevine/?from=small&level=1`); await until(page, () => window.grapevineState, 'state hook');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload(); await until(page, () => window.grapevineState, 'state hook');
+  const menuLink = page.locator('#menu a.kit-home');
+  assert.equal(await menuLink.count(), 1, 'the menu has the small-games link');
+  assert.ok((await menuLink.boundingBox()).height >= 44, 'the small-games link is a 44 px target');
+  await page.click('#play');
+  let st = await state(page), lv = await levelNow(page);
+  await finger(page, '#c', dragSteps(st.nodes, solve(lv).best));
+  await until(page, () => window.grapevineState().screen === 'done', 'level 1 solved from the small games');
+  assert.equal(await page.locator('#done .result-actions a.kit-home').count(), 1, 'the end card has the small-games link');
+  const results = await page.evaluate(() => JSON.parse(localStorage.getItem('hub:results') || '{}'));
+  assert.equal(results.grapevine?.wins, 1, `the home counts the win (${JSON.stringify(results)})`);
+
+  // Options. Defaults are the old game: normal pace, the hint after three misses, soft marks.
+  const pause = () => page.evaluate(() => { const el = document.querySelector('#pause'); el.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, pointerType: 'touch', bubbles: true, cancelable: true })); el.click(); });
+  await page.goto(`${base}/grapevine/?level=3`); await until(page, () => window.grapevineState, 'state hook');
+  await page.click('#play');
+  await pause();
+  const rows = await page.$$eval('#options .setting', els => els.map(el => [el.dataset.setting, [...el.querySelectorAll('button')].map(b => b.dataset.value + (b.classList.contains('on') ? '*' : ''))]));
+  assert.deepEqual(rows, [['pace', ['calm', 'normal*', 'quick']], ['hints', ['1', '3*', 'off']], ['marks', ['soft*', 'bold', 'off']]], 'the options and their defaults');
+  for (const b of await page.$$('#options button')) assert.ok((await b.boundingBox()).height >= 44, 'option buttons are 44 px targets');
+  await page.click('#options [data-setting=hints] button[data-value="1"]');
+  await page.click('#options [data-setting=pace] button[data-value=quick]');
+  assert.equal(await page.evaluate(() => localStorage.getItem('grapevine:set:hints')), '1', 'the hints option is kept');
+  await page.keyboard.press('p'); st = await state(page); assert.ok(!st.paused, 'P resumes');
+  lv = await levelNow(page);
+  const short = [lv.from, ...lv.edges.filter(e => e.includes(lv.from)).map(e => e[0] === lv.from ? e[1] : e[0]).filter(v => lv.edges.some(e => e.includes(v) && e.includes(lv.to))).slice(0, 1), lv.to];
+  const t0 = Date.now();
+  await finger(page, '#c', dragSteps(st.nodes, short));
+  await until(page, () => window.grapevineState().fails === 1, 'a wrong send', 6000);
+  const quick = Date.now() - t0;
+  assert.ok((await state(page)).hintShown, 'with hints after 1 miss, one wrong send brings the hint button');
+  await pause(); await page.keyboard.press('p');
+  assert.ok((await state(page)).hintShown, 'with hints after 1 miss, the hint button is still there after a pause');
+  // The same wrong send at calm pace takes longer: the pace option reaches the flying news.
+  await pause();
+  await page.click('#options [data-setting=pace] button[data-value=calm]');
+  await page.keyboard.press('p');
+  const t1 = Date.now();
+  await finger(page, '#c', dragSteps(st.nodes, short));
+  await until(page, () => window.grapevineState().fails === 2, 'a second wrong send', 6000);
+  const calm = Date.now() - t1;
+  assert.ok(calm > quick + 150, `calm news is slower than quick news (${calm} ms against ${quick} ms)`);
+  // Colour marks: a token drawn by the page's own art.js after each press of the option differs in its pixels.
+  const tokenInk = () => page.evaluate(async () => {
+    const { token } = await import('/grapevine/art.js');
+    const c = new OffscreenCanvas(80, 80), g = c.getContext('2d');
+    token(g, { s: 0, c: 0, n: 1 }, 40, 40, 30);
+    const d = g.getImageData(0, 0, 80, 80).data;
+    let sum = 0; for (let i = 0; i < d.length; i += 4) sum += d[i] + 3 * d[i + 1] + 7 * d[i + 2];
+    return sum;
+  });
+  const ink = {};
+  for (const v of ['soft', 'bold', 'off']) {
+    await pause(); await page.click(`#options [data-setting=marks] button[data-value=${v}]`); await page.keyboard.press('p');
+    ink[v] = await tokenInk();
+  }
+  assert.equal(new Set(Object.values(ink)).size, 3, `colour marks: soft, bold and off draw three different tokens (${JSON.stringify(ink)})`);
+  // Hints off: no number of wrong sends brings the button.
+  await pause(); await page.click('#options [data-setting=hints] button[data-value=off]');
+  await page.goto(`${base}/grapevine/?level=3&off=1`); await until(page, () => window.grapevineState, 'state hook');
+  await page.click('#play'); st = await state(page);
+  for (let i = 0; i < 4; i++) {
+    await finger(page, '#c', dragSteps(st.nodes, short));
+    await until(page, n => window.grapevineState().fails === n, 'a wrong send', 6000, i + 1);
+  }
+  assert.ok(!(await state(page)).hintShown, 'with hints off, four wrong sends bring no hint button');
+  await pause(); await page.keyboard.press('p');
+  assert.ok(!(await state(page)).hintShown, 'with hints off, a pause does not bring the hint button either');
+  // A full hint leaves the route at the listener; a tap on the listener then sends it.
+  await pause(); await page.click('#options [data-setting=hints] button[data-value="3"]'); await page.keyboard.press('p');
+  const full = solve(lv).best;
+  for (let i = 1; i < full.length; i++) await page.click('#hint', { force: true });
+  assert.deepEqual((await state(page)).route, full, 'the hint presses draw the whole route');
+  await tap(page, st.nodes[lv.to]);
+  await until(page, () => window.grapevineState().screen === 'done', 'a tap on the listener sends the hinted route');
+  await page.evaluate(() => localStorage.clear());
+}
+
+// More villages (2026-11-28): the endless run after the levels. Locked until village 25 like the daily; its own save
+// key (grapevine-save never changes); the run counts villages solved in a row, each the first time, without a hint;
+// a hint ends the run even after a restart; Again on a solved village changes nothing; a reload keeps the route;
+// the last level's card goes on to it once every village has three stars; each win is recorded as more-<n>, won.
+async function moreVillages(page) {
+  const sent = page.context().labSent, sentAt = sent.length;
+  const moreKey = () => page.evaluate(() => JSON.parse(localStorage.getItem('grapevine-more') || 'null'));
+  const solveNow = async what => {
+    const st = await state(page), lv = await levelNow(page);
+    await finger(page, '#c', dragSteps(st.nodes, solve(lv).best));
+    await until(page, () => window.grapevineState().screen === 'done', what, 15000);
+  };
+  await page.goto(`${base}/grapevine/?more=1&labRunSource=agent`); await until(page, () => window.grapevineState, 'state hook');
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('hf-lab-send-localhost', '1'); });
+  await page.reload(); await until(page, () => window.grapevineState, 'state hook');
+  assert.ok(await page.locator('#more.locked').count(), 'More villages starts locked');
+  assert.match(await page.textContent('#more small'), /25/, 'the locked button names village 25');
+  await page.click('#more', { force: true }); // aria-disabled: Playwright waits for it otherwise
+  let st = await state(page);
+  assert.equal(st.screen, 'menu', 'a tap on locked More villages stays on the menu');
+  assert.equal(st.dailyNudges, 1, 'and nudges Play');
+  const saveBefore = JSON.stringify({ v: 1, sound: true, best: Object.fromEntries(Array.from({ length: 25 }, (_, k) => [k + 1, 3])), opened: 26, daily: {} });
+  await page.evaluate(s => localStorage.setItem('grapevine-save', s), saveBefore);
+  await page.reload(); await until(page, () => window.grapevineState, 'state hook');
+  assert.equal(await page.locator('#more.locked').count(), 0, 'More villages opens after village 25');
+  assert.match(await page.textContent('#more small'), /#1/, 'the button names village 1');
+  await page.click('#more');
+  st = await state(page);
+  assert.equal(st.mode, 'more'); assert.equal(st.moreN, 1); assert.equal(st.tier, 0, 'tier 0 for a player at village 26');
+  assert.ok(st.min >= 7, `village 1 starts at level-60 length (${st.min} hops)`);
+  await solveNow('More village 1 solved');
+  let m = await moreKey();
+  assert.deepEqual([m.at, m.run, m.best, m.solved], [2, 1, 1, 1], `village 1 without a hint: run 1 (${JSON.stringify(m)})`);
+  assert.equal(await page.evaluate(() => localStorage.getItem('grapevine-save')), saveBefore, 'grapevine-save is untouched');
+  await sleep(1200);
+  const doneLabels = () => page.$$eval('#doneLine [role=img]', els => els.map(el => `${el.textContent} ${el.getAttribute('aria-label')}`).join(' | '));
+  assert.match(await doneLabels(), /🔥 1 1 village without a hint/, 'the card shows the run');
+  assert.match(await page.textContent('#next'), /Village 2/, 'Next names village 2');
+  await page.click('#next');
+  st = await state(page); assert.equal(st.moreN, 2);
+  const lv2 = await levelNow(page);
+  await page.evaluate(() => document.querySelector('#hint').click()); // as after three misses, without waiting for them
+  assert.deepEqual([(await moreKey()).hinted, (await moreKey()).run], [2, 0], 'the hint is kept against village 2 and ends the run at once');
+  // Restart: the hint still counts against the run.
+  await finger(page, '#pause', [['pointerdown', 0, 0]]);
+  await page.click('#restart');
+  st = await state(page); assert.equal(st.hints, 0); assert.equal(st.moreN, 2);
+  assert.deepEqual(await levelNow(page), lv2, 'the same seed gives the same village');
+  await solveNow('More village 2 solved');
+  m = await moreKey();
+  assert.deepEqual([m.at, m.run, m.best, m.solved], [3, 0, 1, 2], `a hint on village 2 ends the run (${JSON.stringify(m)})`);
+  await sleep(1200);
+  assert.match(await doneLabels(), /🔥 0 .*🏅 1 Best run: 1/, 'the card shows the run and the best run');
+  await page.click('#again');
+  await solveNow('More village 2 again');
+  m = await moreKey();
+  assert.deepEqual([m.at, m.run, m.solved], [3, 0, 2], 'Again on a solved village changes nothing');
+  await sleep(1200);
+  await page.click('#next');
+  st = await state(page); assert.equal(st.moreN, 3);
+  const lv3 = await levelNow(page), part = solve(lv3).best.slice(0, 3);
+  await finger(page, '#c', dragSteps(st.nodes, part, true));
+  await finger(page, '#c', [['pointerup', st.nodes[part[2]].x, st.nodes[part[2]].y]]);
+  // Meanwhile the player learns one-way lanes (another tab): the village keeps the tier it opened with.
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('grapevine-save')); s.opened = 32; localStorage.setItem('grapevine-save', s && JSON.stringify(s)); });
+  await page.reload(); await until(page, () => window.grapevineState, 'state hook');
+  st = await state(page);
+  assert.equal(st.mode, 'more', 'a reload goes back to the More village'); assert.equal(st.moreN, 3);
+  assert.deepEqual(st.route, part, 'with the route drawn so far'); assert.equal(st.tier, 0, 'on the tier it opened with');
+  assert.deepEqual(await levelNow(page), lv3, 'the same village');
+  assert.ok(st.paused, 'paused');
+  await page.click('#resume');
+  await finger(page, '#pause', [['pointerdown', 0, 0]]);
+  await page.click('#toMenu');
+  assert.match(await page.textContent('#more small'), /#3/, 'the menu button names the next village');
+  // Recorded: each More win is a run with its own level name and outcome won.
+  for (let i = 0; i < 100 && !sent.some(r => r.game === 'grapevine' && r.data?.start?.level === 'more-3' && r.data.outcome === 'left'); i++) await sleep(50);
+  const runs = sent.filter(r => r.game === 'grapevine' && r.kind === 'run' && String(r.data.start?.level).startsWith('more-'));
+  assert.deepEqual(runs.filter(r => r.data.outcome === 'won').map(r => r.data.start.level), ['more-1', 'more-2', 'more-2'], 'More wins are recorded per village');
+  assert.ok(runs.some(r => r.data.start.level === 'more-3' && r.data.outcome === 'left'), 'leaving a More village is recorded');
+  // The last level: with every village at three stars, its card goes on to More villages.
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('grapevine-save')); for (let k = 1; k <= 60; k++) s.best[k] = 3; s.opened = 61; localStorage.setItem('grapevine-save', JSON.stringify(s)); });
+  await page.goto(`${base}/grapevine/?level=60`); await until(page, () => window.grapevineState, 'state hook');
+  await page.click('#play');
+  await solveNow('level 60 solved');
+  for (let i = 0; i < 100 && !sent.some(r => r.kind === 'run' && r.data.start?.level === 60 && r.data.outcome === 'won'); i++) await sleep(50);
+  sent.splice(sentAt); // run() later counts the records of the levels; these were this section's
+  await sleep(1200);
+  assert.match(await page.textContent('#next'), /More villages/, 'the last card offers More villages');
+  await page.click('#next');
+  st = await state(page); assert.equal(st.mode, 'more'); assert.equal(st.moreN, 3); assert.equal(st.tier, 0, 'village 3 keeps the tier it opened with, though the player now has the keeper');
+  await page.evaluate(() => localStorage.clear());
+}
+
 async function boardFeedback(page) {
   const accessibleCue = () => page.textContent('#boardCue');
   const painted = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -448,25 +664,31 @@ async function boardFeedback(page) {
   await tap(page, resetAt); await sleep(100);
   const afterReset = await state(page);
   expect(afterReset.result === null && afterReset.route.length === 1, `a tap on the reset symbol starts again (${afterReset.result}, ${afterReset.route})`);
-  await page.goto(`${base}/grapevine/?level=10`);
+  // A draft through the swap villages (levels 10 to 12, picked again in the hub refresh): a swap that changes the
+  // shape, then a swap that does not. Found from the level data, so it holds whichever villages ship.
+  const draft = swapDraft();
+  await page.goto(`${base}/grapevine/?level=${draft.n}`);
   await page.click('#play');
   st = await state(page);
-  const swapRoute = solve(await levelNow(page)).best;
-  await tap(page, st.nodes[swapRoute[1]]);
+  const pair = arg => (arg ? /triangles and stars/i : /circles and squares/i);
+  for (let k = 1; k <= draft.i; k++) await tap(page, st.nodes[draft.route[k]]);
   await painted();
   expect(await boardInk(page, [center - 88, 88, 176, 31], plate), 'the swap shows an enlarged pair and a before-and-after');
   expect(await boardInk(page, [center + 35, 102, 6, 2], cream), 'a changed token has an arrow between the two tokens');
-  expect(/Swaps circles and squares/i.test(await accessibleCue()), 'the accessible cue names the two shapes');
-  await tap(page, st.nodes[swapRoute[2]]);
-  await tap(page, st.nodes[swapRoute[3]]);
+  expect(/Swaps/i.test(await accessibleCue()) && pair(draft.argI).test(await accessibleCue()), 'the accessible cue names the two shapes');
+  for (let k = draft.i + 1; k <= draft.j; k++) await tap(page, st.nodes[draft.route[k]]);
   await painted();
   expect(!await boardInk(page, [center + 35, 102, 6, 2], cream)
     && await boardInk(page, [center + 35, 99, 6, 2], cream), 'an unchanged token has an equals sign in place of the arrow');
-  expect(/only triangles and stars swap/i.test(await accessibleCue()), 'accessible cue explains the swap restriction');
-  await tap(page, st.nodes[swapRoute[4]]);
+  expect(/only/i.test(await accessibleCue()) && pair(draft.argJ).test(await accessibleCue()), 'accessible cue explains the swap restriction');
+  await page.goto(`${base}/grapevine/?level=${draft.n}&again=1`); // a new address: the draft is not resumed
+  await page.click('#play');
+  st = await state(page);
+  const swapRoute = solve(await levelNow(page)).best;
+  for (let k = 1; k < swapRoute.length; k++) await tap(page, st.nodes[swapRoute[k]]);
   await until(page, () => window.grapevineState().screen === 'done', 'swap route solved');
-  expect((await state(page)).shareText.includes('Swapsies! → Less! → No change → Heard it!'),
-    'receipt distinguishes a changed shape from a villager who passed the same shape');
+  const receipt = (await state(page)).shareText;
+  expect(receipt.includes('Swapsies!') && receipt.includes('Heard it!'), `the receipt names the swap and the listener (${receipt})`);
   assert.deepEqual(misses, [], 'board feedback');
 }
 
@@ -602,11 +824,11 @@ async function run(page, phone) {
 
   // Lab recording: solved runs with their summary; a left run when the player went to the menu.
   await sleep(400);
-  const runs = sent.filter(r => r.game === 'grapevine' && r.kind === 'run');
+  const runs = sent.filter(r => r.game === 'grapevine' && r.kind === 'run' && !String(r.data.start?.level).startsWith('more-')); // More villages have their own section
   const outcomes = runs.map(r => r.data.outcome);
-  assert.ok(outcomes.filter(o => o === 'solved').length >= 4, `solved runs sent (${outcomes})`);
+  assert.ok(outcomes.filter(o => o === 'won').length >= 4, `solved runs sent (${outcomes})`);
   assert.ok(outcomes.includes('left'), 'leaving a level is sent');
-  const first = runs.find(r => r.data.outcome === 'solved');
+  const first = runs.find(r => r.data.outcome === 'won');
   assert.equal(first.data.start.level, 1); assert.equal(first.data.summary.stars, 3);
   assert.ok(first.data.events.some(e => e.type === 'send' && e.data.ok === true), 'send event recorded');
   assert.ok(runs.some(r => r.data.events.some(e => e.type === 'hint')), 'hint event recorded');
@@ -621,16 +843,20 @@ async function lateGame(page) {
   const expect = (condition, message) => { if (!condition) misses.push(message); };
   const plate = [69, 51, 80], center = page.viewportSize().width / 2;
   const painted = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-  for (const [n, kind, cue] of [[11, 'less', /one is the least/i], [17, 'more', /three is the most/i], [25, 'parrot', /nothing to repeat/i]]) {
-    await page.goto(`${base}/grapevine/?level=${n}`); await page.click('#play');
-    const st = await state(page), lv = await levelNow(page), best = solve(lv).best, run = walk(lv, best);
-    const k = best.findIndex((v, i) => i > 0 && lv.nodes[v].kind === kind && JSON.stringify(run.msgs[i]) === JSON.stringify(run.msgs[i - 1]));
-    expect(k > 0, `level ${n}: the shortest route has a ${kind} who changes nothing`);
-    if (k <= 0) continue;
-    for (let i = 1; i <= k; i++) await tap(page, st.nodes[best[i]]);
+  for (const [n, kind, cue] of [[withKind('less'), 'less', /one is the least/i], [withKind('more'), 'more', /three is the most/i], [withKind('parrot'), 'parrot', /nothing to repeat/i]]) {
+    // a draft that ends on a villager of this kind who changes nothing
+    const d = draftWhere(n, (lv, route, run) => {
+      const k = route.length - 1;
+      return k > 0 && lv.nodes[route[k]].kind === kind && JSON.stringify(run.msgs[k]) === JSON.stringify(run.msgs[k - 1]) ? {} : null;
+    });
+    expect(d, `levels ${n.join(', ')}: some route meets a ${kind} who changes nothing`);
+    if (!d) continue;
+    await page.goto(`${base}/grapevine/?level=${d.n}`); await page.click('#play');
+    const st = await state(page);
+    for (let i = 1; i < d.route.length; i++) await tap(page, st.nodes[d.route[i]]);
     await painted();
-    expect(cue.test(await page.textContent('#boardCue')), `level ${n}: the cue says why the ${kind} changed nothing`);
-    expect(await boardInk(page, [center - 88, 88, 176, 31], plate), `level ${n}: a before-and-after plate shows the unchanged news`);
+    expect(cue.test(await page.textContent('#boardCue')), `level ${d.n}: the cue says why the ${kind} changed nothing`);
+    expect(await boardInk(page, [center - 88, 88, 176, 31], plate), `level ${d.n}: a before-and-after plate shows the unchanged news`);
   }
   // The hard-hat shaper and the colour swapper get the same picture plate as the swap, with a sentence.
   for (const [n, kind, cue] of [[13, 'carve', /any shape/i], [16, 'flip', /red and green/i]]) {
@@ -1210,6 +1436,8 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
   try {
     await secondColdPlay(page);
     await boardFeedback(page);
+    await hubRefresh(page);
+    await moreVillages(page);
     await lateGame(page);
     await openItems(page);
     await menuAndReload(page);

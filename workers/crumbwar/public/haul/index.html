@@ -10,23 +10,41 @@
     <link rel="stylesheet" href="./duels.css">
   </head>
   <body>
-    <main class="lobby" id="duels">
+    <main class="lobby" id="duels" data-home="climb">
       <header class="entry">
         <h1>Haul</h1>
         <button id="lobby-language" class="text-button" type="button" data-i18n="language" data-i18n-aria="switchLanguage">TR</button>
       </header>
-      <p class="pitch" data-i18n="pitch">Bank sugar or pull the cracker home. Spending sugar subtracts from your score. Most points after 45 seconds wins.</p>
+      <section class="hero">
+        <div id="preview" aria-hidden="true" hidden>
+          <i class="nest left"></i><i class="nest right"></i>
+          <div class="tug"><i class="rope"></i><i class="crew left"></i><i class="crew right"></i><i class="cracker"></i></div>
+        </div>
+        <div id="your-rating">
+          <div class="alias-line" id="card-identity" hidden><span data-i18n="alias">Alias</span> <b id="card-alias"></b></div>
+          <span class="elo-label" data-i18n="yourRating">Your Elo</span>
+          <strong id="rating">—</strong>
+          <span id="rank-label"></span><span id="published-rank"></span><span id="last-result" hidden></span>
+        </div>
+        <p class="pitch" data-i18n="pitch">Bank sugar or pull the cracker home. Most points after 45 seconds wins.</p>
+      </section>
       <section class="play-card" id="play-card" aria-label="Play Haul" data-i18n-aria="play">
         <p id="feedback" role="status" aria-live="polite"></p>
-        <div id="choices" class="actions">
-          <a id="solo" class="primary" href="./play/?mode=practice" data-i18n="solo">Practice</a>
-          <a id="casual" href="./play/?mode=rival" data-i18n="casual">Quick play</a>
-          <button id="ranked" hidden data-i18n="ranked" title="Ranked Haul">Find a player</button>
-          <button id="invite-host" hidden data-i18n="invite">Invite a friend</button>
+        <div id="choices">
+          <div class="action-row" id="main-actions">
+            <button id="next-bot" class="primary" hidden></button>
+            <button id="ranked" hidden></button>
+            <button id="pick-bot" aria-controls="bot-ladder" hidden data-i18n="pickBot">Play a bot · choose opponent</button>
+          </div>
+          <p id="arena-terms" hidden data-i18n="arenaTerms"></p>
+          <div id="secondary" class="secondary">
+            <button id="invite-host" hidden data-i18n="invite">Invite a friend · unrated</button>
+            <a id="solo" href="./play/?mode=practice" data-i18n="solo">Learn with Coach · unrated</a>
+          </div>
         </div>
         <div id="queue" hidden>
           <div class="actions">
-            <button id="queue-practice" data-i18n="whileWaiting">Practice while you wait</button>
+            <button id="queue-practice" data-i18n="whileWaiting">Play Coach while waiting · unrated</button>
             <button id="cancel-queue" data-i18n="leaveQueue">Leave queue</button>
           </div>
           <div id="bot-offer" hidden><p id="offer-terms"></p><button id="fallback" type="button"></button></div>
@@ -45,35 +63,35 @@
         <button id="reload" hidden data-i18n="retry">Retry</button>
       </section>
       <div id="duel-notice"></div>
-      <details id="bot-ladder" open hidden>
-        <summary data-i18n="bots">Bots</summary>
-        <p data-i18n="challengeRules">Challenge a bot directly or accept one from the queue. Your first three games against each bot per UTC day can count toward Elo. After five rated games, a bot more than 200 Elo below you stops counting; bots above you always count. Coach games are always unrated.</p>
-        <ul id="bot-list"></ul>
-      </details>
-      <details id="options">
-        <summary data-i18n="settings">Settings and recording</summary>
-        <div id="lobby-settings"></div><div id="duel-record"></div>
-      </details>
-      <details id="ranked-details">
-        <summary data-i18n="standings">Ranked standings and results</summary>
-        <div id="your-rating" hidden>
-          <span data-i18n="yourRating">Your Elo</span><strong id="rating"></strong><span id="rank-label"></span>
-        </div>
-        <div class="standings">
-          <section aria-labelledby="board-title">
-            <h2 id="board-title" data-i18n="board">Leaderboard</h2>
-            <table id="board-table" hidden>
-              <thead><tr><th scope="col" data-i18n="playerOrBot">Player / bot</th><th scope="col">Elo</th><th scope="col" data-i18n="humans">Rated vs people</th><th scope="col" data-i18n="botGames">Rated vs bots</th></tr></thead>
-              <tbody id="board"></tbody>
-            </table>
-            <p id="no-board"></p>
-          </section>
-          <section aria-labelledby="results-title">
-            <h2 id="results-title" data-i18n="recent">Your recent results</h2>
-            <ul id="results"></ul><p id="no-results" data-i18n="noResults">Play a duel to see your results.</p>
-          </section>
-        </div>
-        <section aria-labelledby="guest-heading">
+      <div id="before-ladder"></div>
+      <section id="bot-ladder" hidden aria-labelledby="ladder-title">
+        <h2 id="ladder-title" data-i18n="botLadder"></h2>
+        <ol id="bot-list"></ol>
+        <details><summary data-i18n="ratingRules"></summary><p data-i18n="challengeRules"></p></details>
+      </section>
+      <div id="after-ladder">
+        <nav id="home-tabs" data-i18n-aria="homeSections">
+          <button type="button" id="tab-bots" data-i18n="bots" aria-controls="bot-ladder" hidden></button>
+          <button type="button" id="tab-board" data-i18n="tabBoard" aria-controls="board-panel"></button>
+          <button type="button" id="tab-results" data-i18n="tabResults" aria-controls="results-panel"></button>
+          <button type="button" id="tab-you" data-i18n="tabYou" aria-controls="you-panel"></button>
+          <button type="button" id="tab-options" data-i18n="tabOptions" aria-controls="options"></button>
+        </nav>
+      </div>
+      <section id="ranked-details">
+        <section class="standings" id="board-panel" hidden aria-labelledby="board-title">
+          <h2 id="board-title" data-i18n="board">Leaderboard</h2>
+          <table id="board-table" hidden>
+            <thead><tr><th scope="col" data-i18n="playerOrBot">Player / bot</th><th scope="col">Elo</th><th scope="col" data-i18n="humans">Rated vs people</th><th scope="col" data-i18n="botGames">Rated vs bots</th></tr></thead>
+            <tbody id="board"></tbody>
+          </table>
+          <p id="no-board"></p>
+        </section>
+        <section id="results-panel" hidden aria-labelledby="results-title">
+          <h2 id="results-title" data-i18n="recent">Your recent results</h2>
+          <ul id="results"></ul><p id="no-results" data-i18n="noResults">Play a duel to see your results.</p>
+        </section>
+        <section id="you-panel" hidden aria-labelledby="guest-heading">
           <h2 id="guest-heading" data-i18n="profile">Guest profile</h2>
           <p data-i18n="cookie">Your guest cookie keeps your rating in this browser. Clearing it loses access to your results.</p>
           <button id="new-guest" hidden data-i18n="newGuest">Get a guest alias</button>
@@ -85,7 +103,11 @@
             <button type="submit" data-i18n="save">Save profile</button>
           </form>
         </section>
-      </details>
+      </section>
+      <section id="options" hidden aria-labelledby="options-title">
+        <h2 id="options-title" data-i18n="settings"></h2>
+        <div id="lobby-settings"></div><div id="duel-record"></div>
+      </section>
     </main>
     <template id="tester-template">
       <section id="tester-tools">

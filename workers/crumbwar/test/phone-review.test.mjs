@@ -4,10 +4,17 @@ import { readFileSync } from 'node:fs';
 import { addAnt, addFood, createWorld, step } from '../src/sim.mjs';
 import { think } from '../src/bots.mjs';
 
-test('the mode links and language button can wrap within the card', () => {
+test('home controls wrap, mode cards stack on phones and previews honor reduced motion', () => {
   const css = readFileSync(new URL('../public/crumbwar/style.css', import.meta.url), 'utf8');
-  const row = css.match(/#card \.modes\s*\{([^}]+)\}/)[1];
-  assert.match(row, /flex-wrap:\s*wrap\b/);
+  const controls = css.match(/\.home-header,\s*\.home-layout,\s*\.mode-tabs\s*\{([^}]+)\}/)?.[1];
+  assert.match(controls, /flex-wrap:\s*wrap\b/);
+  assert.match(css, /\.mode-grid\s*\{[^}]*grid-template-columns:\s*repeat\(3,/);
+  const phone = css.match(/@media\s*\(max-width:\s*(\d+)px\)\s*\{([^@]+?\.mode-grid\s*\{[^}]+)\}/g);
+  assert.ok(phone?.some(block => {
+    const width = Number(block.match(/max-width:\s*(\d+)/)[1]);
+    return width >= 390 && width < 1280 && /\.mode-grid\s*\{[^}]*grid-template-columns:\s*1fr/.test(block);
+  }));
+  assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*\.scene i\s*\{[^}]*animation:\s*none/);
 });
 
 function feastChoice(dx, dy, food, { hunter = 40, other = 25, tick = 20 } = {}) {

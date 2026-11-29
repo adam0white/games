@@ -1,21 +1,38 @@
 // The all-games page (the site root, built from experiments/all/; /lab/ until 2026-11-28) and the experiments page (/experiments/) show the lists in experiments/experiments/catalog.js.
+// The small games' home lists its own games in experiments/small/catalog.js (SMALL); since 2026-11-29 ten of them live
+// at top-level addresses (/alibi/ and so on), so a top-level folder may be listed there instead, by its href.
 // This test fails when a served folder is on no list (Exile was left off the lab page until 2026-11-28), when a
-// listed address has no folder, or when a game is listed twice.
+// listed address has no folder, or when a game is listed twice (on two lists, or twice on one).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { MAIN, EXPERIMENTS, TRIALS, SMALL_HOME, EXPERIMENTS_HOME } from '../experiments/experiments/catalog.js';
+import { SMALL } from '../experiments/small/catalog.js';
 import { reservedPaths } from '../worker-settings.mjs';
 
 const root = new URL('../experiments/', import.meta.url);
 const folders = path => readdirSync(new URL(path, root), { withFileTypes: true }).filter(e => e.isDirectory() && existsSync(new URL(`${path}${e.name}/index.html`, root))).map(e => e.name);
 const listed = [...MAIN, ...EXPERIMENTS, ...TRIALS].map(([href]) => href);
+// The small games at a top-level address (the rest are under /small/, a folder of its own).
+const smallTop = SMALL.map(game => game.href).filter(href => /^\/[a-z0-9-]+\/$/.test(href));
+const everywhere = [...listed, ...smallTop];
+// Each top-level folder's place: which lists name its address.
+const placesOf = (href, lists = { MAIN, EXPERIMENTS, TRIALS, SMALL: SMALL.map(game => [game.href]) }) =>
+  Object.entries(lists).flatMap(([name, list]) => list.filter(([address]) => address === href).map(() => name));
 // Folders that are pages of the site itself, not games: shared code, the all-games page, and the two homes.
 const OWN = ['kit', 'all', SMALL_HOME.replaceAll('/', ''), EXPERIMENTS_HOME.replaceAll('/', '')];
 
-test('every experiment folder is on the all-games page or the experiments page', () => {
-  const missing = folders('').filter(name => !OWN.includes(name)).map(name => `/${name}/`).filter(href => !listed.includes(href));
-  assert.deepEqual(missing, [], `add to experiments/experiments/catalog.js: ${missing.join(', ')}`);
+test('every experiment folder is on exactly one list: MAIN, EXPERIMENTS, TRIALS or the small games', () => {
+  const missing = folders('').filter(name => !OWN.includes(name)).map(name => `/${name}/`).filter(href => !everywhere.includes(href));
+  assert.deepEqual(missing, [], `add to experiments/experiments/catalog.js or experiments/small/catalog.js: ${missing.join(', ')}`);
+  const twice = folders('').map(name => `/${name}/`).map(href => [href, placesOf(href)]).filter(([, places]) => places.length > 1);
+  assert.deepEqual(twice, [], 'a folder is on two lists');
+});
+
+test('the list check fails for a folder on no list and for one on two lists', () => {
+  assert.deepEqual(placesOf('/alibi/'), ['SMALL'], 'Alibi is a small game, on that list only');
+  assert.deepEqual(placesOf('/nowhere/'), [], 'a folder on no list has no place');
+  assert.deepEqual(placesOf('/alibi/', { EXPERIMENTS: [['/alibi/']], SMALL: [['/alibi/']] }), ['EXPERIMENTS', 'SMALL'], 'a folder on two lists has two places');
 });
 
 // Both stand-alone games share this Worker. Check the served page and its configured public route.
@@ -35,7 +52,8 @@ test('the main list links each Crumbwar Worker game at its own routed address', 
 });
 
 test('every listed address is a folder here or a Worker route, and is listed once', () => {
-  assert.equal(new Set(listed).size, listed.length, 'an address is listed twice');
+  assert.equal(new Set(everywhere).size, everywhere.length, 'an address is listed twice');
+  for (const href of smallTop) assert.ok(existsSync(new URL(`${href.slice(1)}index.html`, root)), `${href} (a small game) has a folder in experiments/`);
   for (const [href, title, line] of [...MAIN, ...EXPERIMENTS, ...TRIALS]) {
     assert.match(href, /^\/[a-z0-9-]+\/$/, href);
     assert.ok(title && line, `${href} has a title and a line`);

@@ -1,6 +1,10 @@
 // Thumb Duel: the page. Input, drawing, sound, save, cards. The rules are in sim.js and the bot in brain.js.
-import { createMatch, step, blank, mirror, useMath, DT, KINDS, CONTROL, WIN, PADS, MEMORY, HOCKEY, SUMO, BALANCE, TUG, CATCH, DRAW, SWIPE, LAUNCH } from './sim.js';
-import { makeBot, STRENGTHS } from './brain.js';
+import { createMatch, step, blank, mirror, useMath, DT, KINDS, CONTROL, WIN, PADS, MEMORY, HOCKEY, SUMO, BALANCE, TUG, CATCH, DRAW, SWIPE, LAUNCH, PUMP, SNAP, POTATO } from './sim.js';
+import { makeBot, STRENGTHS, rankSkill } from './brain.js';
+import { RANKS, FINAL, UNLOCKS, ROTATION, OPTIONS, deckFor, winFor, unlockedAt, rankName, topFromOld } from './ladder.js';
+import { settings } from '../kit/settings.js';
+import { feedback } from '../kit/fx.js';
+import { home } from '../kit/home.js';
 import { C, side as cols, TAU, rrect, circle, shadow, noShadow, star, critter, beetle, lantern, firefly, seed, paddle, drop, finger } from './art.js';
 import { readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
@@ -13,7 +17,7 @@ import { newCode, cleanCode, codeFromLink, linkFor, share } from '../kit/room.js
 import { sameMath } from '../kit/samemath.js';
 import { FRIEND_KINDS, PER_TICK, drive, stateHash } from './net.js';
 import { friendLink } from './friend.js';
-import { t as tr, apply as applyWords } from './words.js';
+import { t as tr, apply as applyWords, lang } from './words.js';
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -24,7 +28,11 @@ const FAST = query.get('fast') === '1'; // tests only: short intros
 
 // ---------------------------------------------------------------- save: one JSON blob, fields only ever grow (NOTES.md)
 const KEY = 'duel-save';
-const save = { v: 1, sound: true, matches: 0, friend: { side: -1, run: 0, best: 0 }, solo: { easy: { won: 0, run: 0, best: 0 }, medium: { won: 0, run: 0, best: 0 }, hard: { won: 0, run: 0, best: 0 } } };
+// The ladder (2026-11-29) has its own key, so the first save's format stays exactly as it was: top is the highest
+// rank open; ranks[i] = { won, run, best } per rank; crowns counts final wins.
+const LADDER_KEY = 'duel-ladder';
+const save = { v: 1, sound: true, matches: 0, friend: { side: -1, run: 0, best: 0 }, solo: { easy: { won: 0, run: 0, best: 0 }, medium: { won: 0, run: 0, best: 0 }, hard: { won: 0, run: 0, best: 0 } },
+  ladder: { top: 0, ranks: {}, crowns: 0 } };
 {
   const old = readJson(KEY, null);
   const num = v => Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
@@ -34,10 +42,19 @@ const save = { v: 1, sound: true, matches: 0, friend: { side: -1, run: 0, best: 
     if (old.friend && typeof old.friend === 'object') save.friend = { side: [0, 1].includes(old.friend.side) ? old.friend.side : -1, run: num(old.friend.run), best: num(old.friend.best) };
     for (const l of STRENGTHS) { const o = old.solo?.[l]; if (o && typeof o === 'object') save.solo[l] = { won: num(o.won), run: num(o.run), best: num(o.best) }; }
   }
+  const L = readJson(LADDER_KEY, null);
+  if (L && typeof L === 'object') {
+    save.ladder.top = num(L.top); save.ladder.crowns = num(L.crowns);
+    if (L.ranks && typeof L.ranks === 'object') for (const [i, o] of Object.entries(L.ranks)) if (/^\d+$/.test(i) && o && typeof o === 'object') save.ladder.ranks[i] = { won: num(o.won), run: num(o.run), best: num(o.best) };
+  }
+  // A player of the first three bots starts the ladder past what they beat (ladder.js topFromOld).
+  save.ladder.top = Math.max(save.ladder.top, topFromOld(save.solo));
 }
-const store = () => writeJson(KEY, save);
-const open = l => l === 'easy' || save.solo[STRENGTHS[STRENGTHS.indexOf(l) - 1]].won > 0;
-const starsOf = l => Math.min(3, save.solo[l].best);
+const store = () => { const { ladder, ...first } = save; writeJson(KEY, first); writeJson(LADDER_KEY, ladder); };
+const rankRec = r => save.ladder.ranks[r] ?? (save.ladder.ranks[r] = { won: 0, run: 0, best: 0 });
+const open = r => r <= save.ladder.top;
+const starsOf = r => Math.min(3, save.ladder.ranks[r]?.best ?? 0);
+const rankOf = id => typeof id === 'string' && /^r\d+$/.test(id) ? Number(id.slice(1)) : null; // solo is 'r<rank>' while playing the bot
 
 // ---------------------------------------------------------------- canvas and layout (CSS px)
 const cv = $('c'), g = cv.getContext('2d');
@@ -93,6 +110,15 @@ const voice = {
   draw: () => { tone(440, 0.2, 0.08, 'triangle'); later(150, () => tone(440, 0.25, 0.08, 'triangle')); },
   win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => later(i * 110, () => { tone(f, 0.4, 0.1, 'triangle'); tone(f / 2, 0.4, 0.05, 'sine'); })),
   ready: () => tone(880, 0.12, 0.08, 'triangle', 200),
+  decider: () => [392, 523, 659, 784].forEach((f, i) => later(i * 120, () => { tone(f, 0.25, 0.1, 'square'); tone(f / 2, 0.3, 0.05, 'triangle'); })),
+  stroke: i => { tone(i ? 520 : 600, 0.08, 0.07, 'triangle', 240); noise(0.04, 0.05, 2600); },
+  launch: p => { tone(300 + p * 6, 0.2, 0.09, 'triangle', 300); noise(0.08, 0.08, 1400); },
+  pump: (i, size) => { tone((i ? 240 : 270) + size * 420, 0.07, 0.07, 'sine', 60); noise(0.05, 0.05, 700); },
+  pop: () => { noise(0.3, 0.45, 900); tone(160, 0.3, 0.12, 'sawtooth', -90); },
+  flipCard: same => { noise(0.03, 0.06, 3000); if (same) tone(1180, 0.08, 0.04, 'triangle'); },
+  toss: () => { noise(0.08, 0.1, 1600); tone(500, 0.15, 0.06, 'sine', 400); },
+  land: () => tone(240, 0.08, 0.08, 'triangle', -60),
+  boom: () => { noise(0.45, 0.5, 400); tone(90, 0.5, 0.18, 'sawtooth', -50); },
 };
 
 // ---------------------------------------------------------------- state
@@ -103,14 +129,20 @@ const pending = [[], []];   // taps waiting for the next tick
 const releases = [[], []];  // completed gestures waiting for the next tick
 const kb = { held: false, chargeAt: null, tap: 0, px: 0.5, py: 0.75, keys: new Set(), pads: [] }; // the keyboard is side 0's thumb
 let fx = [], texts = [], shake = 0, flash = [0, 0], confetti = 0, seedNo = 0;
-const show = screens(['menu', 'solo', 'friend', 'gone', 'paused', 'end'], name => {
+let banner = null; // { text, life }: a word across the middle (the decider, the final)
+const show = screens(['menu', 'solo', 'options', 'friend', 'gone', 'paused', 'end'], name => {
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
   // By link the duel does not stop: the button is a menu, not a pause, and says so.
-  $('pause').classList.toggle('link', !!link); $('pause').setAttribute('aria-label', link ? tr('linkPauseButton') : 'Pause');
+  $('pause').classList.toggle('link', !!link); $('pause').setAttribute('aria-label', link ? tr('linkPauseButton') : tr('pauseButton'));
 });
 
 // ---------------------------------------------------------------- lab recording
-const rec = lab('duel');
+// Opened from the small games' home (?from=small), the menu and end cards get the way back, and a won match is reported there.
+const rec = home(lab('duel', { lang }), { slug: 'duel', back: ['#menu .card', '#half0'], lang });
+// Options (kit/settings.js): each has a recorded default, and snapshot() goes into every match's record.
+const set = settings('duel', OPTIONS, { rec });
+// Every action names itself in one log as it plays its sound and motion (kit/fx.js), so a check can see each answered.
+const { fx: feel, bump, log: feelLog } = feedback({ canSound: () => save.sound });
 rec.notice($('menu').firstElementChild);
 rec.toggle($('paused').firstElementChild);
 
@@ -132,7 +164,7 @@ cv.addEventListener('pointerdown', e => {
   if (screen !== 'play' || paused) return;
   if (!local(side)) return; // the bot or the friend plays the top half
   if (hintFor(side)) for (const copy of help) copy.done();
-  pending[side].push({ x, y });
+  pending[side].push({ x, y, id: e.pointerId });
   ring(vx, vy, side);
   voice.tap(side);
 });
@@ -146,7 +178,8 @@ cv.addEventListener('pointerup', e => {
   releases[p.side].push({ x0: p.x0, y0: p.y0, x, y, seconds: (performance.now() - p.at) / 1000 });
 });
 const forgetPointer = e => { pointers.delete(e.pointerId); };
-cv.addEventListener('pointercancel', forgetPointer);
+// A contact the system cancels (a palm, an edge swipe) takes back its tap if no tick has used it yet (2026-11-29).
+cv.addEventListener('pointercancel', e => { forgetPointer(e); for (const q of pending) { const n = q.findIndex(t => t.id === e.pointerId); if (n >= 0) q.splice(n, 1); } });
 cv.addEventListener('lostpointercapture', forgetPointer);
 cv.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -219,58 +252,79 @@ addEventListener('resize', layout);
 layout();
 
 // ---------------------------------------------------------------- matches
-function start(strength) {
+// mode: 'r<rank>' plays that ladder rank against the bot; null is two players on one phone.
+let match = { rank: null, win: WIN, deck: [] };
+function start(mode) {
   closeLink();
-  solo = strength; matchNo++;
+  const rank = rankOf(mode);
+  solo = rank === null ? null : mode; matchNo++;
   const seedValue = query.has('seed') ? (Number(query.get('seed')) >>> 0) + seedNo++ : (crypto.getRandomValues(new Uint32Array(1))[0] || 1);
-  s = createMatch({ seed: seedValue, only: ONLY, first: save.matches === 0 ? 'tug' : null, intro: FAST ? 1 : undefined });
-  bot = solo ? makeBot(solo, seedValue ^ 0x5bd1e995) : null;
+  const deck = deckFor(set.get('rotation'), rank, save.ladder.top), win = ONLY ? WIN : winFor(rank, set.get('series'));
+  match = { rank, win, deck };
+  s = createMatch({ seed: seedValue, only: ONLY, first: save.matches === 0 && deck.includes('tug') ? 'tug' : null, second: rank === 0 || save.matches === 0 ? 'pump' : null, intro: FAST ? 1 : undefined, kinds: deck, win });
+  bot = solo ? makeBot(rankSkill(rank, set.get('bot')), seedValue ^ 0x5bd1e995) : null;
   clearInput();
-  ready = [false, false]; fx = []; texts = []; confetti = 0; acc = 0; paused = false; lastBeep = -1;
+  ready = [false, false]; fx = []; texts = []; confetti = 0; acc = 0; paused = false; lastBeep = -1; banner = null;
   screen = 'play'; show('play');
   snd.unlock(); snd.release();
-  rec.start({ solo: !!solo, strength: solo, only: ONLY, first: s.first });
+  rec.start({ ...set.snapshot(), solo: !!solo, strength: solo, rank, win, deck: deck.length, only: ONLY, first: s.first, second: s.second });
 }
 function endMatch() {
   const w = s.winner;
   save.matches++;
   if (link) return endLinkMatch(w);
-  let line = ['', ''];
+  const line = ['', ''], news = ['', ''];
+  let next = null;
   if (solo) {
-    const r = save.solo[solo];
-    if (w === 0) { r.won++; r.run++; r.best = Math.max(r.best, r.run); } else r.run = 0;
-    const st = '★'.repeat(starsOf(solo)) + '☆'.repeat(3 - starsOf(solo));
-    line[0] = w === 0 ? (r.run >= 2 ? `${r.run} in a row! ${st}` : st) : st;
+    const r = match.rank, rr = rankRec(r);
+    if (w === 0) {
+      rr.won++; rr.run++; rr.best = Math.max(rr.best, rr.run);
+      if (r === FINAL) save.ladder.crowns++;
+      if (r === save.ladder.top) {
+        const before = unlockedAt(save.ladder.top);
+        save.ladder.top = r + 1;
+        const fresh = unlockedAt(save.ladder.top).filter(k => !before.includes(k));
+        news[0] = r === FINAL ? tr('champion') : fresh.length ? tr('newDuel', { duel: tr(`n-${fresh[0]}`) }) : tr('rankUp', { rank: rankName(r + 1, tr) });
+        if (r !== FINAL && fresh.length) line[0] = tr('rankUp', { rank: rankName(r + 1, tr) });
+      }
+      next = r + 1;
+    } else rr.run = 0;
+    const st = '★'.repeat(starsOf(r)) + '☆'.repeat(3 - starsOf(r));
+    if (!line[0]) line[0] = w === 0 ? (rr.run >= 2 ? `${tr('inARow', { n: rr.run })} ${st}` : `${tr('beatRank', { rank: rankName(r, tr) })} ${st}`) : st;
   } else {
     const f = save.friend;
     if (w < 0) { f.side = -1; f.run = 0; }
     else { if (f.side === w) f.run++; else { f.side = w; f.run = 1; } f.best = Math.max(f.best, f.run); }
-    if (w >= 0) line[w] = f.run >= 2 ? `${f.run} in a row!` : f.best >= 2 ? `Best run: ${f.best}` : '';
+    if (w >= 0) line[w] = f.run >= 2 ? tr('inARow', { n: f.run }) : f.best >= 2 ? tr('bestRun', { n: f.best }) : '';
   }
   store();
-  rec.end(solo ? (w === 0 ? 'won' : 'lost') : 'played', { score: s.score.slice(), winner: w, solo: !!solo, strength: solo, duels: s.duels.length, run: solo ? save.solo[solo].run : save.friend.run });
+  rec.end(solo ? (w === 0 ? 'won' : 'lost') : 'played', { score: s.score.slice(), winner: w, solo: !!solo, strength: solo, rank: match.rank, top: save.ladder.top, duels: s.duels.length, run: solo ? rankRec(match.rank).run : save.friend.run });
+  nextUp = next;
   for (const i of [0, 1]) {
-    $(`endT${i}`).textContent = w < 0 ? 'Draw!' : w === i ? (solo && i === 1 ? 'Bot wins' : 'You win!') : 'So close!';
+    $(`endT${i}`).textContent = w < 0 ? tr('drawEnd') : w === i ? (solo && i === 1 ? tr('botWins') : tr('youWin')) : tr('soClose');
     $(`endL${i}`).textContent = line[i];
-    $(`re${i}`).classList.remove('ready'); $(`re${i}`).textContent = 'Rematch';
+    $(`re${i}`).classList.remove('ready');
+    $(`re${i}`).textContent = i === 0 && next !== null ? tr('nextMatch', { rank: rankName(next, tr) }) : tr('rematch');
   }
+  $('endN0').textContent = news[0]; $('endN0').hidden = !news[0];
   $('half1').classList.toggle('ghost', !!solo);
   $('half0').classList.add('c0'); $('half0').classList.remove('c1');
   ready = [false, !!solo]; // the bot is always ready
   screen = 'end'; show('end');
   confetti = calm ? 40 : 160; burst(w);
-  voice.win();
+  feel('win', () => voice.win(), () => bump('#re0'));
 }
+let nextUp = null; // after a ladder win: the rank the one-tap button plays next
 function rematch(i) {
   if (screen !== 'end') return;
   if (link) { // my vote goes to the friend; the host starts the next match when both have voted
     if (i !== 0 || !['match', 'meeting'].includes(link.f.state)) return;
-    link.f.again(); $('re0').classList.add('ready'); $('re0').textContent = 'Ready!'; voice.ready();
+    link.f.again(); $('re0').classList.add('ready'); $('re0').textContent = tr('ready'); voice.ready();
     return;
   }
-  ready[i] = true; $(`re${i}`).classList.add('ready'); $(`re${i}`).textContent = 'Ready!';
+  ready[i] = true; $(`re${i}`).classList.add('ready'); $(`re${i}`).textContent = tr('ready');
   voice.ready();
-  if (ready[0] && ready[1]) setTimeout(() => { if (screen === 'end') start(solo); }, 250);
+  if (ready[0] && ready[1]) setTimeout(() => { if (screen === 'end') start(solo && nextUp !== null ? `r${nextUp}` : solo); }, 250);
 }
 function toMenu() {
   if (s && !s.over) rec.end('left', { score: s.score.slice(), solo: !!solo, strength: solo, duels: s.duels.length, ...(link ? { link: true } : {}) });
@@ -281,7 +335,7 @@ function pause() {
   if (screen !== 'play' || paused) return;
   // By link the duel cannot stop for one phone: the card opens, this thumb lets go, and the match goes on.
   $('linkPauseLine').hidden = !link;
-  $('pausedTitle').textContent = link ? tr('linkPauseTitle') : 'Paused';
+  $('pausedTitle').textContent = link ? tr('linkPauseTitle') : tr('paused');
   paused = true; clearInput(); show('paused'); snd.hold();
 }
 function resume() { if (!paused) return; paused = false; screen = 'play'; show('play'); snd.release(); }
@@ -341,9 +395,10 @@ function endLinkMatch(w) { // my half of the end card only; the friend sees thei
   store(); paused = false;
   rec.end('played', { score: s.score.slice(), winner: w, solo: false, link: true, duels: s.duels.length });
   const me = link.me;
-  $('endT0').textContent = w < 0 ? 'Draw!' : w === me ? 'You win!' : 'So close!';
+  $('endT0').textContent = w < 0 ? tr('drawEnd') : w === me ? tr('youWin') : tr('soClose');
   $('endL0').textContent = link.f.peerReady ? tr('friendReady') : '';
-  $('re0').classList.remove('ready'); $('re0').textContent = 'Rematch';
+  $('endN0').textContent = ''; $('endN0').hidden = true; nextUp = null;
+  $('re0').classList.remove('ready'); $('re0').textContent = tr('rematch');
   $('half1').classList.add('ghost');
   $('half0').classList.toggle('c0', me === 0); $('half0').classList.toggle('c1', me === 1); // my half in my colour
   ready = [false, false]; $('wait').hidden = true;
@@ -404,24 +459,42 @@ $('waitMenu').addEventListener('click', toMenu);
 
 // ---------------------------------------------------------------- cards
 function menu() {
-  for (const n of [1, 2]) $(`sound${n}`).textContent = `Sound: ${save.sound ? 'on' : 'off'}`;
+  for (const n of [1, 2]) $(`sound${n}`).textContent = tr(save.sound ? 'soundOn' : 'soundOff');
   const f = save.friend;
   // The first screen shows one short line: the streak once there is one; before that the keyboard line on a
   // computer, the tagline on a phone.
   $('deskLine').hidden = !!(f.best >= 2);
-  const streak = f.best >= 2 ? `Best run: ${f.best} wins in a row` : '';
+  const streak = f.best >= 2 ? tr('bestRunLong', { n: f.best }) : '';
   $('streakLine').textContent = streak;
   $('streakLine').hidden = !streak;
   $('tagline').hidden = !!streak;
-  for (const b of document.querySelectorAll('[data-level]')) {
-    const l = b.dataset.level, n = starsOf(l);
-    b.disabled = !open(l);
-    b.querySelector('.stars').innerHTML = open(l) ? '★'.repeat(n) + `<span class="off">${'★'.repeat(3 - n)}</span>` : '🔒';
+  // The ladder: every named rank, then the crowns reached so far and the next one.
+  const list = $('ranks'); list.textContent = '';
+  const last = Math.max(FINAL, save.ladder.top);
+  for (let r = 0; r <= last; r++) {
+    const b = document.createElement('button'); b.dataset.rank = r; b.disabled = !open(r);
+    if (r === save.ladder.top) b.classList.add('next');
+    const name = document.createElement('span'); name.textContent = rankName(r, tr);
+    const small = document.createElement('small'); small.textContent = tr('bestOf', { n: 2 * winFor(r, set.get('series')) - 1 }); name.append(small);
+    const st = document.createElement('span'); st.className = 'stars';
+    if (open(r)) { const n = starsOf(r); st.textContent = '★'.repeat(n); const off = document.createElement('span'); off.className = 'off'; off.textContent = '★'.repeat(3 - n); st.append(off); }
+    else st.textContent = '🔒';
+    b.append(name, st);
+    b.addEventListener('click', () => { if (open(r)) start(`r${r}`); });
+    list.append(b);
   }
+  const nextKey = Object.keys(UNLOCKS).map(Number).find(r => r > save.ladder.top);
+  $('unlockLine').textContent = nextKey === undefined ? tr('allOpen') : tr('nextOpens', { rank: rankName(nextKey - 1, tr), duel: tr(`n-${UNLOCKS[nextKey]}`) });
+  drawOptions?.(); drawPauseOptions?.();
 }
+const optionWords = { label: id => tr({ bot: 'optBot', series: 'optSeries', rotation: 'optRotation', look: 'optLook' }[id]), name: (id, v) => tr(`v-${v}`), what: id => tr(`w-${id}`) };
+let drawOptions = null, drawPauseOptions = null;
+drawOptions = set.panel($('optionRows'), { ...optionWords, onChange: () => menu() });
+drawPauseOptions = set.panel($('pauseOptions'), { ...optionWords, only: ['look'] });
 $('play').addEventListener('click', () => start(null));
-$('toSolo').addEventListener('click', () => { menu(); screen = 'solo'; show('solo'); });
-for (const b of document.querySelectorAll('[data-level]')) b.addEventListener('click', () => { if (open(b.dataset.level)) start(b.dataset.level); });
+$('toSolo').addEventListener('click', () => { menu(); screen = 'solo'; show('solo'); requestAnimationFrame(() => document.querySelector('#ranks .next')?.scrollIntoView({ block: 'nearest' })); });
+$('toOptions').addEventListener('click', () => { menu(); screen = 'options'; show('options'); });
+$('optionsBack').addEventListener('click', () => { screen = 'menu'; show('menu'); });
 document.querySelector('#solo .back').addEventListener('click', () => { screen = 'menu'; show('menu'); });
 $('pause').addEventListener('click', pause);
 $('resume').addEventListener('click', resume);
@@ -447,39 +520,63 @@ function burst(w) { // confetti from the middle toward the winner's side
 }
 function hitShake(n) { if (!calm) shake = Math.max(shake, n); }
 
+// Every rule event answers with a sound and a motion, through one named log (kit/fx.js feedback).
+const seat = (i, x, y) => i === 0 ? P(x, y) : P(1 - x, -y); // a point in side i's own frame, on the board
 function handle(e) {
   const d = s.d;
+  const F = (sound, motion) => feel(e.e, sound, motion);
   switch (e.e) {
-    case 'go': voice.beep(0); flash = [0.5, 0.5]; break;
-    case 'pull': voice.pull(e.side); { const [x, y] = P(0.5, (e.side === 0 ? 1 : -1) * 0.82 + d.p * 0.6); sparks(x, y, C.rope, 4, 120); } break;
-    case 'lit': voice.lit(); flash = [0.8, 0.8]; break;
-    case 'shot': voice.shot(); { const [x, y] = P(0.5, e.side === 0 ? 0.55 : -0.55); sparks(x, y, C.gold, 22, 380); say(e.side, `${e.ms} ms`, C.gold, 0.76, 22); } hitShake(5); break;
-    case 'early': voice.early(); say(1 - e.side, 'Too soon!', '#ff6b6b', 0.3, 30); break;
-    case 'tie': case 'early-both': case 'void': voice.soft(); for (const i of [0, 1]) say(i, e.e === 'void' ? 'Too slow!' : e.e === 'tie' ? 'Tie!' : 'Too soon!', C.cream, 0.3, 28); break;
-    case 'shove': voice.shove(); { const [x, y] = P(0.5, d.c); sparks(x, y, '#c8e6a0', 10, 220); } hitShake(4); break;
-    case 'whiff': voice.whiff(); say(1 - e.side, 'Dodged!', cols(1 - e.side)[1], 0.3, 28); break;
-    case 'catch': voice.catch(); { const [x, y] = P(e.x, e.y); sparks(x, y, '#e8ff8a', 20, 300); } flash[e.side] = 0.6; break;
-    case 'miss': voice.miss(); break;
-    case 'appear': voice.appear(); break;
-    case 'hit': voice.hit(e.power); { const pk = d.puck, [x, y] = P(pk.x, pk.y); sparks(x, y, '#fff', 3 + Math.round(e.power * 8), 200); } if (e.power > 0.6) hitShake(3); break;
-    case 'wall': voice.wall(); break;
-    case 'goal': voice.goal(); { const [x, y] = P(0.5, e.side === 0 ? -1 : 1); sparks(x, y, cols(e.side)[0], 30, 420); } say(e.side, 'Goal!', cols(e.side)[1], 0.3, 34); hitShake(9); flash[e.side] = 0.6; break;
-    case 'show': voice.show(e.pad); break;
-    case 'answer': voice.beep(1); break;
-    case 'pad': voice.pad(e.pad, e.ok); if (e.ok) { const pd = PADS[e.pad], [x, y] = e.side === 0 ? P(pd.x, pd.y) : P(1 - pd.x, -pd.y); sparks(x, y, C.pads[e.pad], 8, 200); } else hitShake(3); break;
-    case 'round': voice.round(); if (e.side >= 0) { say(e.side, 'Got it!', C.gold, 0.2, 28); flash[e.side] = 0.5; } else for (const i of [0, 1]) say(i, 'Again!', C.cream, 0.2, 26); break;
-    case 'fall': voice.fall(); { const [x, y] = e.side === 0 ? P(0.5 + e.dir * 0.42, 0.6) : P(0.5 - e.dir * 0.42, -0.6); sparks(x, y, '#bfefff', 14, 240); } break;
-    case 'back': voice.back(); break;
-    case 'stroke': voice.tap(e.side); break;
-    case 'launch': e.points ? voice.back() : voice.miss(); break;
+    case 'go': F(() => voice.beep(0), () => { flash = [0.5, 0.5]; }); break;
+    case 'decider': F(() => voice.decider(), () => { banner = { text: solo && match.rank === FINAL ? tr('finalDuel') : tr('decider'), life: 1.8, max: 1.8 }; hitShake(4); }); break;
+    case 'pull': F(() => voice.pull(e.side), () => { const [x, y] = P(0.5, (e.side === 0 ? 1 : -1) * 0.82 + d.p * 0.6); sparks(x, y, C.rope, 4, 120); }); break;
+    case 'lit': F(() => voice.lit(), () => { flash = [0.8, 0.8]; }); break;
+    case 'shot': F(() => voice.shot(), () => { const [x, y] = P(0.5, e.side === 0 ? 0.55 : -0.55); sparks(x, y, C.gold, 22, 380); say(e.side, `${e.ms} ms`, C.gold, 0.76, 22); hitShake(5); }); break;
+    case 'early': F(() => voice.early(), () => { say(1 - e.side, tr('tooSoon'), '#ff6b6b', 0.3, 30); hitShake(3); }); break;
+    case 'tie': case 'early-both': case 'void': F(() => voice.soft(), () => { for (const i of [0, 1]) say(i, e.e === 'void' ? tr('tooSlow') : e.e === 'tie' ? tr('tie') : tr('tooSoon'), C.cream, 0.3, 28); }); break;
+    case 'shove': F(() => voice.shove(), () => { const [x, y] = P(0.5, d.c); sparks(x, y, '#c8e6a0', 10, 220); hitShake(4); }); break;
+    case 'whiff': F(() => voice.whiff(), () => say(1 - e.side, tr('dodged'), cols(1 - e.side)[1], 0.3, 28)); break;
+    case 'catch': F(() => voice.catch(), () => { const [x, y] = P(e.x, e.y); sparks(x, y, '#e8ff8a', 20, 300); flash[e.side] = 0.6; }); break;
+    case 'miss': F(() => voice.miss(), () => { flash[e.side] = Math.max(flash[e.side], 0.2); }); break;
+    case 'appear': F(() => voice.appear(), () => { const [x, y] = P(d.x, d.y); ringAt(x, y, '#e8ff8a'); }); break;
+    case 'hit': F(() => voice.hit(e.power), () => { const pk = d.puck, [x, y] = P(pk.x, pk.y); sparks(x, y, '#fff', 3 + Math.round(e.power * 8), 200); if (e.power > 0.6) hitShake(3); }); break;
+    case 'wall': F(() => voice.wall(), () => { const pk = d.puck; ringAt(...P(pk.x, pk.y), '#ffffff88'); }); break;
+    case 'goal': F(() => voice.goal(), () => { const [x, y] = P(0.5, e.side === 0 ? -1 : 1); sparks(x, y, cols(e.side)[0], 30, 420); say(e.side, tr('goal'), cols(e.side)[1], 0.3, 34); hitShake(9); flash[e.side] = 0.6; }); break;
+    case 'show': F(() => voice.show(e.pad), () => { for (const i of [0, 1]) ringAt(...seat(i, PADS[e.pad].x, PADS[e.pad].y), C.pads[e.pad]); }); break;
+    case 'answer': F(() => voice.beep(1), () => { for (const i of [0, 1]) if (local(i)) say(i, tr('memGo'), C.gold, 0.2, 26); }); break;
+    case 'pad': F(() => voice.pad(e.pad, e.ok), () => { const [x, y] = seat(e.side, PADS[e.pad].x, PADS[e.pad].y); if (e.ok) sparks(x, y, C.pads[e.pad], 8, 200); else hitShake(3); }); break;
+    case 'round':
+      if (s.kind === 'memory') F(() => voice.round(), () => { if (e.side >= 0) { say(e.side, tr('gotIt'), C.gold, 0.2, 28); flash[e.side] = 0.5; } else for (const i of [0, 1]) say(i, tr('again'), C.cream, 0.2, 26); });
+      else F(() => voice.round(), () => { if (e.side >= 0) { say(e.side, tr(s.kind === 'pump' && !d.popped?.[1 - e.side] ? (d.size?.[0] === d.size?.[1] ? 'sooner' : 'bigger') : 'gotIt'), C.gold, 0.2, 28); flash[e.side] = 0.5; } else for (const i of [0, 1]) say(i, tr('again'), C.cream, 0.2, 26); });
+      break;
+    case 'fall': F(() => voice.fall(), () => { const [x, y] = e.side === 0 ? P(0.5 + e.dir * 0.42, 0.6) : P(0.5 - e.dir * 0.42, -0.6); sparks(x, y, '#bfefff', 14, 240); }); break;
+    case 'back': F(() => voice.back(), null); break;
+    case 'stroke': F(() => voice.stroke(e.side), () => { const [x, y] = seat(e.side, 0.5, 0.7 - 0.43 * d.strokes[e.side] / SWIPE.need); sparks(x, y, cols(e.side)[0], 6, 160); }); break;
+    case 'launch': F(() => e.points ? voice.launch(e.points) : voice.miss(), () => { const [x, y] = seat(e.side, 0.5, 0.25); sparks(x, y, e.points > 70 ? C.gold : cols(e.side)[0], 4 + Math.round(e.points / 8), 260); say(e.side, `+${e.points}`, e.points > 70 ? C.gold : C.cream, 0.05, 26); if (e.points > 90) hitShake(3); }); break;
+    case 'pump': F(() => voice.pump(e.side, e.size), () => { const [x, y] = seat(e.side, 0.5, 0.5); ringAt(x, y, e.size >= PUMP.pop[0] ? '#ff6b6b' : cols(e.side)[1]); }); break;
+    case 'pop': F(() => voice.pop(), () => { const [x, y] = seat(e.side, 0.5, 0.45); sparks(x, y, cols(e.side)[0], 30, 420); say(e.side, tr('popped'), '#ff6b6b', 0.3, 34); hitShake(8); }); break;
+    case 'turn': F(() => voice.flipCard(e.same), () => { cardTurn = 1; }); break;
+    case 'snap':
+      F(() => e.why === 'snap' ? voice.shot() : e.why === 'wrong' ? voice.early() : voice.soft(), () => {
+        if (e.why === 'snap') { const [x, y] = P(0.5, 0); sparks(x, y, C.gold, 24, 380); say(e.side, tr('snapYes'), C.gold, 0.3, 34); hitShake(5); }
+        else if (e.why === 'wrong') { say(1 - e.side, tr('snapWrong'), '#ff6b6b', 0.3, 28); say(e.side, tr('snapGift'), C.gold, 0.3, 26); hitShake(3); }
+        else for (const i of [0, 1]) say(i, e.why === 'void' ? tr('tooSlow') : e.why === 'early-both' ? tr('snapWrong') : tr('tie'), C.cream, 0.3, 28);
+      });
+      break;
+    case 'throw': F(() => voice.toss(), () => { const [x, y] = seat(e.side, 0.5, 0.45); sparks(x, y, '#ffb36b', 8, 220); }); break;
+    case 'land': F(() => voice.land(), () => { const [x, y] = seat(e.side, 0.5, 0.45); ringAt(x, y, '#ffb36b'); }); break;
+    case 'fumble': F(() => voice.miss(), () => say(e.side, tr('fumble'), '#cfd8ff', 0.75, 22)); break;
+    case 'serve': F(() => voice.appear(), null); break;
+    case 'boom': F(() => voice.boom(), () => { const [x, y] = seat(e.side, 0.5, 0.45); sparks(x, y, '#ff8a3c', 40, 480); say(e.side, tr('boom'), '#ff6b6b', 0.3, 36); hitShake(10); flash[e.side] = 0.8; }); break;
     case 'point':
       kb.chargeAt = null;
-      if (e.winner >= 0) { voice.point(); flash[e.winner] = 1; sparks(...pipAt(e.winner, s.score[e.winner] - 1), C.gold, 26, 320); hitShake(6); }
-      else voice.draw();
+      if (e.winner >= 0) F(() => voice.point(), () => { flash[e.winner] = 1; sparks(...pipAt(e.winner, s.score[e.winner] - 1), C.gold, 26, 320); hitShake(6); });
+      else F(() => voice.draw(), null);
       rec.event('duel', { kind: e.kind, winner: e.winner, ms: Math.round(e.t * 1000), solo: !!solo });
       break;
   }
 }
+let cardTurn = 0;
+function ringAt(x, y, color) { fx.push({ t: 'ring', x, y, r: 10, life: 0.4, max: 0.4, color }); }
 
 // ---------------------------------------------------------------- the loop
 let last = performance.now();
@@ -516,6 +613,8 @@ function tick(dt) {
   for (const t of texts) t.life -= dt;
   texts = texts.filter(t => t.life > 0);
   shake = Math.max(0, shake - dt * 30);
+  if (banner) { banner.life -= dt; if (banner.life <= 0) banner = null; }
+  cardTurn = Math.max(0, cardTurn - dt * 5);
   flash = flash.map(f => Math.max(0, f - dt * 1.6));
 }
 
@@ -540,6 +639,13 @@ function draw(t) {
     const a = Math.min(1, tx.life / 0.3), rise = (1 - tx.life / tx.max) * 0.08, [x, y] = P(0.5, tx.y - rise), sc = 1 + 0.25 * Math.max(0, (tx.life - tx.max + 0.15) / 0.15);
     g.globalAlpha = a; text(tx.text, x, y, tx.size * sc, tx.color); g.globalAlpha = 1;
   });
+  if (banner && s) for (const i of [0, 1]) withSide(i, () => {
+    if (!local(i)) return;
+    const age = banner.max - banner.life, pop = Math.min(1, age * 6), a = Math.min(1, banner.life / 0.4), [x, y] = P(0.5, 0.15); // in the count's place, clear of the duel's name and picture
+    g.globalAlpha = a; g.save(); g.translate(x, y); g.scale(0.7 + 0.3 * pop, 0.7 + 0.3 * pop);
+    shadow(g, 12, 4); rrect(g, -k * 0.42, -24, k * 0.84, 48, 24); g.fillStyle = C.gold; g.fill(); noShadow(g); g.lineWidth = 3; g.strokeStyle = C.ink; g.stroke();
+    text(banner.text, 0, 0, fit(banner.text, Math.min(28, k * 0.075), k * 0.78), C.ink, C.cream); g.restore(); g.globalAlpha = 1;
+  });
   g.restore();
   for (const p of fx) {
     const a = Math.max(0, Math.min(1, p.life / Math.min(0.4, p.max)));
@@ -553,20 +659,29 @@ function draw(t) {
 function text(str, x, y, size, color, stroke = C.ink) {
   // By link each player holds their own phone, so words drawn for the friend's half turn round to face this reader.
   if (link) { const m = g.getTransform(); if (m.a < 0 && m.d < 0) { g.save(); g.translate(x, y); g.rotate(Math.PI); text(str, 0, 0, size, color, stroke); g.restore(); return; } }
-  g.font = `bold ${Math.max(14, size)}px ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS', system-ui, sans-serif`;
+  g.font = `bold ${Math.max(12, size)}px ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS', system-ui, sans-serif`;
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
   g.lineWidth = Math.max(3, size / 7); g.strokeStyle = stroke; g.strokeText(str, x, y);
   g.fillStyle = color; g.fillText(str, x, y);
 }
 const STARS = Array.from({ length: 60 }, (_, i) => [((i * 7919) % 997) / 997, ((i * 104729) % 991) / 991, 0.5 + ((i * 31) % 7) / 7]);
+// The Look option: the sky behind the duels and the tone of each field. Dusk is the first look; day is light; ink is
+// near black with no stars, for a dark room or a low battery.
+const LOOKS = {
+  dusk: { sky: ['#16324a', C.night2, '#4a2238'], stars: 1, wash: null },
+  day: { sky: ['#5fa8d8', '#9fd6c8', '#f0b98a'], stars: 0, wash: '#ffffff30' },
+  ink: { sky: ['#07070b', '#111118', '#07070b'], stars: 0.35, wash: '#00000055' },
+};
+const look = () => LOOKS[set.get('look')] ?? LOOKS.dusk;
 function background(t) {
+  const L = look();
   const top = g.createLinearGradient(0, 0, 0, cy);
-  top.addColorStop(0, '#16324a'); top.addColorStop(1, C.night2);
+  top.addColorStop(0, L.sky[0]); top.addColorStop(1, L.sky[1]);
   g.fillStyle = top; g.fillRect(0, 0, W, cy);
   const bot = g.createLinearGradient(0, cy, 0, H);
-  bot.addColorStop(0, C.night2); bot.addColorStop(1, '#4a2238');
+  bot.addColorStop(0, L.sky[1]); bot.addColorStop(1, L.sky[2]);
   g.fillStyle = bot; g.fillRect(0, cy, W, H - cy);
-  for (const [x, y, r] of STARS) { g.globalAlpha = 0.25 + 0.2 * Math.sin(t * 1.5 + x * 40); g.fillStyle = y < 0.5 ? '#bfeee8' : '#ffd8c2'; circle(g, x * W, y * H, r * 1.3); g.fill(); }
+  if (L.stars) for (const [x, y, r] of STARS) { g.globalAlpha = L.stars * (0.25 + 0.2 * Math.sin(t * 1.5 + x * 40)); g.fillStyle = y < 0.5 ? '#bfeee8' : '#ffd8c2'; circle(g, x * W, y * H, r * 1.3); g.fill(); }
   g.globalAlpha = 1;
 }
 function titleScene(t) {
@@ -579,8 +694,9 @@ function titleScene(t) {
 function idleBoard() {}
 
 // The score strip across the middle: each side's pips at its own right hand, a pause button at the right edge.
-function pipAt(i, n) { // screen point of side i's pip n
-  const gap = 26, start = W - 64 - (WIN - 1) * gap - 10;
+const wins = () => s?.win ?? WIN;
+function pipAt(i, n) { // screen point of side i's pip n; closer together for a longer match, so both rows fit at 320 px
+  const win = wins(), gap = Math.max(14, Math.min(26, (W / 2 - 90) / win)), start = W - 64 - (win - 1) * gap - 10;
   const x = start + n * gap;
   return i === 0 ? [x, cy] : [W - x, cy];
 }
@@ -592,12 +708,12 @@ function strip(t) {
     g.fillStyle = cols(1)[0]; g.fillRect(0, cy - h / 2, W, 4); g.fillStyle = cols(0)[0]; g.fillRect(0, cy + h / 2 - 4, W, 4);
   } else {
     for (const i of [0, 1]) {
-      const [a] = pipAt(i, 0), [b] = pipAt(i, WIN - 1), x0 = Math.min(a, b) - 18, w = Math.abs(b - a) + 36;
+      const [a] = pipAt(i, 0), [b] = pipAt(i, wins() - 1), x0 = Math.min(a, b) - 18, w = Math.abs(b - a) + 36;
       shadow(g, 6, 2); rrect(g, x0, cy - 17, w, 34, 17); g.fillStyle = '#fff4dcdd'; g.fill(); noShadow(g);
       g.lineWidth = 2; g.strokeStyle = C.ink; g.stroke();
     }
   }
-  for (const i of [0, 1]) for (let n = 0; n < WIN; n++) {
+  for (const i of [0, 1]) for (let n = 0; n < wins(); n++) {
     const [x, y] = pipAt(i, n), on = n < s.score[i], c = cols(i);
     if (on) { const pop = s.phase === 'result' && n === s.score[i] - 1 ? 1 + 0.4 * Math.max(0, Math.sin((s.result - s.timer) * 8)) : 1; star(g, x, y, 11 * pop, c[0], C.ink, 2); }
     else { circle(g, x, y, 6); g.fillStyle = c[2] + '55'; g.fill(); g.lineWidth = 2; g.strokeStyle = c[2]; g.stroke(); }
@@ -620,10 +736,12 @@ function intro(t) {
   g.fillStyle = '#160f2499'; g.fillRect(0, 0, W, H);
   for (const i of [0, 1]) withSide(i, () => {
     if (!local(i)) return;
-    const [x, y] = P(0.5, 0.2);
+    const [x, y] = P(0.5, 0.15);
     const sc = 1 + 0.5 * Math.max(0, frac - 0.75) / 0.25;
-    if (n >= 1 && n <= 3) text(String(n), x, y, 52 * sc, cols(i)[0]);
+    if (n >= 1 && n <= 3 && !banner) text(String(n), x, y, Math.min(52, k * 0.15) * sc, cols(i)[0]);
+    text(tr(`n-${s.kind}`), ...P(0.5, 0.3), Math.min(30, k * 0.085), C.cream);
     pictogram(s.kind, (s.intro - left), i);
+    text(tr(`g-${s.kind}`), ...P(0.5, 0.9), fit(tr(`g-${s.kind}`), Math.min(19, k * 0.052), k * 0.9), C.gold);
   });
 }
 function result(t) {
@@ -632,21 +750,22 @@ function result(t) {
     if (!local(i)) return;
     const [x, y] = P(0.5, 0.42), pop = Math.min(1, age * 5), bob = Math.sin(age * 6) * 4;
     g.save(); g.translate(x, y + bob); g.scale(0.6 + 0.4 * pop, 0.6 + 0.4 * pop);
-    if (w === i) { star(g, 0, -10, 46, C.gold, C.ink, 3); text('+1', 0, -6, 26, C.ink, C.cream); text('Point!', 0, 62, 30, cols(i)[1]); }
-    else if (w < 0) text('Draw', 0, 0, 34, C.cream);
-    else text('Next one!', 0, 0, 28, C.cream);
+    if (w === i) { star(g, 0, -10, 46, C.gold, C.ink, 3); text('+1', 0, -6, 26, C.ink, C.cream); text(tr('point'), 0, 62, 30, cols(i)[1]); }
+    else if (w < 0) text(tr('drawShort'), 0, 0, 34, C.cream);
+    else text(tr('nextOne'), 0, 0, 28, C.cream);
     g.restore();
   });
 }
 
 // ---------------------------------------------------------------- pictograms (no words): the duel and the thumb's move
 function pictogram(kind, t, i) {
-  const [cx, cyy] = P(0.5, 0.58), w = Math.min(k * 0.86, 300), h = Math.min(k * 0.46, 160), c = cols(i);
+  const [cx, cyy] = P(0.5, 0.6), w = Math.min(k * 0.86, 300), h = Math.min(k * 0.46, 160), c = cols(i);
   shadow(g, 16, 6); rrect(g, cx - w / 2, cyy - h / 2, w, h, 22); g.fillStyle = C.cream; g.fill(); noShadow(g);
   g.lineWidth = 3; g.strokeStyle = C.ink; g.stroke();
   const ix = cx - w * 0.22, fx2 = cx + w * 0.22, r = h * 0.28;
   const ctl = CONTROL[kind], beat = (t * 2.2) % 1;
   const drawLit = beat >= 0.6;
+  const snapLoop = calm ? 0.6 : (t / 1.6) % 1; // Snap's picture: two different cards, then a match, and the tap only on the match
   // the duel
   if (kind === 'tug') { g.lineWidth = 9; g.strokeStyle = C.rope; g.beginPath(); g.moveTo(ix, cyy - r * 1.3); g.lineTo(ix, cyy + r * 1.3); g.stroke(); g.lineWidth = 2; g.strokeStyle = C.ropeDark; g.stroke(); const ry = cyy + Math.sin(t * 6) * r * 0.4; star(g, ix, ry, r * 0.35, '#ff6b6b'); }
   if (kind === 'draw') lantern(g, ix, cyy, r * 0.75, drawLit ? 1 : 0, t);
@@ -657,9 +776,12 @@ function pictogram(kind, t, i) {
   if (kind === 'balance') { const tilt = Math.sin(t * 2.5) * 0.18; g.save(); g.translate(ix, cyy + r * 0.4); g.rotate(tilt); leafShape(0, 0, r * 2.4, r * 0.5); g.restore(); drop(g, ix + Math.sin(t * 2.5) * r * 0.4, cyy + r * 0.3, r * 0.3); }
   if (kind === 'swipe') beetle(g, ix, cyy + r * (0.55 - (calm ? 0.5 : beat)), r * 0.53, c, { t: 0 });
   if (kind === 'launch') seed(g, ix, cyy + r * (0.55 - (calm ? 0.5 : beat)), r * 0.5, -Math.PI / 2);
+  if (kind === 'pump') { const grow = calm ? 0.6 : (t * 0.9) % 1.3; if (grow < 1) balloon(ix, cyy - r * 0.1, r * (0.35 + 0.6 * grow), grow > 0.7 ? '#ff6b6b' : c[0]); else for (let n = 0; n < 6; n++) { const a = n / 6 * TAU; g.strokeStyle = c[0]; g.lineWidth = 4; g.beginPath(); g.moveTo(ix + Math.cos(a) * r * 0.3, cyy + Math.sin(a) * r * 0.3); g.lineTo(ix + Math.cos(a) * r * 0.7, cyy + Math.sin(a) * r * 0.7); g.stroke(); } }
+  if (kind === 'snap') { const same = snapLoop >= 0.5; for (const [n, dx] of [[0, -0.42], [1, 0.42]]) { const x = ix + dx * r * 1.3; rrect(g, x - r * 0.4, cyy - r * 0.55, r * 0.8, r * 1.1, 8); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = C.ink; g.stroke(); cardFace(n === 1 && !same ? 3 : 0, x, cyy, r * 0.28, t); } }
+  if (kind === 'potato') { const u = calm ? 0.5 : (t * 1.1) % 1, yy = cyy + r * 1.1 * Math.cos(u * TAU); seed(g, ix, yy, r * 0.35, t * 8); }
   // the thumb
   if (ctl === 'tap') {
-    const tapBeat = kind === 'draw' ? (drawLit ? (beat - 0.6) / 0.4 : 1) : beat;
+    const tapBeat = kind === 'draw' ? (drawLit ? (beat - 0.6) / 0.4 : 1) : kind === 'snap' ? (snapLoop >= 0.5 ? (snapLoop - 0.5) / 0.5 * 0.8 : 1) : beat;
     const press = tapBeat < 0.2 ? Math.sin(tapBeat / 0.2 * Math.PI) : 0;
     if (tapBeat < 0.55) { g.strokeStyle = c[2]; g.lineWidth = 3; g.globalAlpha = 1 - tapBeat / 0.55; circle(g, fx2, cyy + r * 0.2, 10 + tapBeat * 70); g.stroke(); g.globalAlpha = 1; }
     finger(g, fx2, cyy + r * 0.2 - (1 - press) * 14, r * 1.3, press);
@@ -694,6 +816,7 @@ const winning = (d, i) => d.winner === i;
 function field(color = '#2a3d36', edge = '#e9dcc0') {
   const [x0, y0] = P(0.02, -0.98);
   shadow(g, 18, 6); rrect(g, x0, y0, k * 0.96, k * 1.96, k * 0.08); g.fillStyle = color; g.fill(); noShadow(g);
+  const wash = look().wash; if (wash) { g.fillStyle = wash; g.fill(); }
   g.lineWidth = 4; g.strokeStyle = edge; g.stroke();
 }
 function chevron(x, y, r) {
@@ -719,6 +842,7 @@ const DRAW_KIND = {
       const me = i === 0 ? off : -off, [x, y] = P(0.5, Math.min(0.86, 0.82 + me));
       critter(g, x, y, k * 0.1, cols(i), { lean: 0.6 * d.jerk[i] + 0.15, squash: d.jerk[i] * 0.7, happy: winning(d, i), sad: winning(d, 1 - i), t });
       for (const s2 of [-1, 1]) { circle(g, x + s2 * 12, y - k * 0.08, 7); g.fillStyle = cols(i)[1]; g.fill(); g.lineWidth = 2; g.strokeStyle = C.ink; g.stroke(); } // paws on the rope
+      if (s.phase === 'play' && d.t < 2.5) cue(i, tr('tugCue'), C.gold, 0.45);
     });
   },
   draw(d, t) {
@@ -735,7 +859,7 @@ const DRAW_KIND = {
       g.beginPath(); g.moveTo(fx0, fy0 - k * (0.1 + 0.12 * up)); g.lineTo(fx0 + k * 0.09, fy0 - k * (0.07 + 0.12 * up)); g.lineTo(fx0, fy0 - k * (0.04 + 0.12 * up)); g.closePath(); g.fillStyle = cols(i)[0]; g.fill(); g.lineWidth = 2; g.stroke();
       for (let n = 0; n < DRAW.need; n++) { const [sx2, sy2] = P(0.42 + n * 0.16, 0.88); if (n < d.wins[i]) star(g, sx2, sy2, 13, C.gold); else { circle(g, sx2, sy2, 7); g.fillStyle = '#ffffff22'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#ffffff55'; g.stroke(); } }
       if (s.phase === 'play' && d.st !== 'gap') {
-        text(d.st === 'lit' ? 'Tap now!' : 'Wait for the light', ...P(0.5, 0.31), Math.min(22, k * 0.09), lit ? C.gold : C.cream);
+        text(d.st === 'lit' ? tr('tapNow') : tr('waitLight'), ...P(0.5, 0.31), Math.min(22, k * 0.09), lit ? C.gold : C.cream);
       }
     });
   },
@@ -751,6 +875,7 @@ const DRAW_KIND = {
       const [bx0, by0] = P(0.3, 0.95), bw = k * 0.4;
       rrect(g, bx0, by0 - 8, bw, 14, 7); g.fillStyle = '#00000055'; g.fill();
       rrect(g, bx0, by0 - 8, Math.max(14, bw * d.stam[i]), 14, 7); g.fillStyle = d.stam[i] < 0.25 ? '#ff6b6b' : cols(i)[0]; g.fill(); g.lineWidth = 2; g.strokeStyle = C.ink; rrect(g, bx0, by0 - 8, bw, 14, 7); g.stroke();
+      if (s.phase === 'play' && d.t < 4) cue(i, tr('sumoCue'), C.cream, 0.84);
     });
   },
   catch(d, t) {
@@ -766,6 +891,10 @@ const DRAW_KIND = {
       rrect(g, jx - jw / 2, jy - jh / 2, jw, jh, 14); g.fillStyle = '#ffffff1a'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#ffffff88'; g.stroke();
       for (let n = 0; n < CATCH.need; n++) { const x = jx - jw / 2 + jw * (n + 0.5) / CATCH.need, y = jy + Math.sin(t * 3 + n) * 3; if (n < d.caught[i]) firefly(g, x, y, 5, t + n); else { circle(g, x, y, 5); g.fillStyle = '#ffffff22'; g.fill(); } }
       if (dim) { const [zx, zy] = P(0.5, 0.45); g.globalAlpha = 0.85; text('z z', zx, zy - Math.sin(t * 4) * 6, 26, '#cfd8ff'); g.globalAlpha = 1; }
+      // Your half lights up while the firefly is on it: that is when a tap catches; a tap at any other time dazes you.
+      const mine = d.mode !== 'hidden' && (i === 0 ? d.y > 0.04 : d.y < -0.04);
+      if (mine) { const [hx, hy] = P(0.02, 0.04); g.fillStyle = cols(i)[1] + '22'; g.fillRect(hx, hy, k * 0.96, k * 0.92); }
+      if (s.phase === 'play') cue(i, dim ? '' : mine ? tr('catchCue') : tr('catchWait'), mine ? C.gold : C.cream);
     });
     if (d.mode !== 'hidden') { const [x, y] = P(d.x, d.y); firefly(g, x, y, k * 0.022, t); }
   },
@@ -779,6 +908,7 @@ const DRAW_KIND = {
       g.lineWidth = 10; g.lineCap = 'round'; g.strokeStyle = cols(i)[0]; g.beginPath(); g.moveTo(gx0, gy); g.lineTo(gx1, gy); g.stroke();
       g.lineWidth = 3; g.strokeStyle = '#ffffff22'; g.beginPath(); g.arc(...P(0.5, 1), k * 0.3, Math.PI, TAU); g.stroke();
       for (let n = 0; n < HOCKEY.need; n++) { const [sx2, sy2] = P(0.12 + n * 0.08, 0.9); if (n < d.goals[i]) star(g, sx2, sy2, 11, cols(i)[0]); else { circle(g, sx2, sy2, 6); g.fillStyle = '#ffffff22'; g.fill(); } }
+      if (s.phase === 'play' && d.t < 2.5) cue(i, tr('hockeyCue'), C.cream, 0.6);
     });
     const pk = d.puck, [px, py] = P(pk.x, pk.y), sp = Math.hypot(pk.vx, pk.vy);
     if (sp > 1) { g.strokeStyle = '#ffffff22'; g.lineWidth = k * HOCKEY.puck * 1.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(px, py); g.lineTo(px - pk.vx * k * 0.05, py - pk.vy * k * 0.05); g.stroke(); }
@@ -843,8 +973,8 @@ const DRAW_KIND = {
       const [, by] = P(0.5, 0.7 - 0.43 * progress);
       beetle(g, x, by, k * 0.06, cols(i), { glow: 1 });
       text(`${d.strokes[i]}/${SWIPE.need}`, ...P(0.5, 0.14), Math.min(25, k * 0.073), cols(i)[1]);
-      const prompt = i === keySide() && finePointer.matches ? 'Flick toward center or press ↑' : 'Flick toward center';
-      text(prompt, ...P(0.5, 0.87), Math.min(23, k * 0.065), C.cream);
+      const prompt = i === keySide() && finePointer.matches ? tr('flickKey') : tr('flick');
+      if (s.phase === 'play') text(prompt, ...P(0.5, 0.87), Math.min(23, k * 0.065), C.cream);
     });
   },
   launch(d) {
@@ -865,18 +995,107 @@ const DRAW_KIND = {
       const rise = Math.sin(Math.PI * flight) * (last?.points ? 0.15 : 0.045);
       seed(g, ...P(0.5, 0.25 - rise), k * 0.055, -Math.PI / 2 - flight * TAU);
       const playing = s.phase === 'play';
-      text(`${d.scores[i]} pts`, ...P(0.5, playing ? 0.39 : 0.9), Math.min(31, k * 0.08), cols(i)[1]);
+      text(tr('pts', { n: d.scores[i] }), ...P(0.5, playing ? 0.39 : 0.9), Math.min(31, k * 0.08), cols(i)[1]);
       if (!playing) return;
-      text(`${shot}/${LAUNCH.shots} shots${last ? ` · +${last.points}` : ''}`, ...P(0.5, 0.72), Math.min(20, k * 0.06), C.cream);
-      text(target === undefined ? 'Shots complete' : 'Hold, release at the mark', ...P(0.5, 0.86), Math.min(22, k * 0.065), C.cream);
+      text(`${tr('shots', { n: shot, m: LAUNCH.shots })}${last ? ` · +${last.points}` : ''}`, ...P(0.5, 0.72), Math.min(20, k * 0.06), C.cream);
+      text(target === undefined ? tr('shotsDone') : tr('holdRelease'), ...P(0.5, 0.86), Math.min(22, k * 0.065), C.cream);
     });
   },
+  pump(d, t) {
+    field('#24324a');
+    for (const i of [0, 1]) withSide(i, () => {
+      const size = d.size[i], red = size >= PUMP.pop[0], popped = d.popped[i], [x, y] = P(0.5, 0.48);
+      // the gauge: how big, and where the red starts (the pop is somewhere in the red)
+      const [gx, gTop] = P(0.9, 0.12), [, gBot] = P(0.9, 0.84), gh = gBot - gTop, at = v => gBot - gh * Math.min(1, v / PUMP.pop[1]);
+      rrect(g, gx - 8, gTop, 16, gh, 8); g.fillStyle = '#00000055'; g.fill();
+      g.fillStyle = '#ff6b6b66'; g.fillRect(gx - 8, gTop, 16, at(PUMP.pop[0]) - gTop);
+      if (size > 0) { rrect(g, gx - 6, at(size), 12, gBot - at(size), 6); g.fillStyle = red ? '#ff6b6b' : cols(i)[0]; g.fill(); }
+      g.lineWidth = 2; g.strokeStyle = C.ink; rrect(g, gx - 8, gTop, 16, gh, 8); g.stroke();
+      const other = d.size[1 - i]; if (other > 0) { g.strokeStyle = cols(1 - i)[0]; g.lineWidth = 3; g.beginPath(); g.moveTo(gx - 13, at(other)); g.lineTo(gx + 13, at(other)); g.stroke(); }
+      // the pump and the balloon
+      const [px, py] = P(0.5, 0.9), push = d.st === 'pump' && d.at[i] > 0 && d.t - d.at[i] < 0.12 ? 1 : 0;
+      g.strokeStyle = C.ink; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y + k * (0.06 + 0.24 * size)); g.lineTo(px, py - 14); g.stroke();
+      rrect(g, px - 16, py - 14 + push * 6, 32, 24, 6); g.fillStyle = cols(i)[2]; g.fill(); g.stroke();
+      if (popped) { for (let n = 0; n < 7; n++) { const a = n / 7 * TAU + 0.4; g.strokeStyle = cols(i)[0]; g.lineWidth = 5; g.beginPath(); g.moveTo(x + Math.cos(a) * k * 0.05, y + Math.sin(a) * k * 0.05); g.lineTo(x + Math.cos(a) * k * 0.12, y + Math.sin(a) * k * 0.12); g.stroke(); } }
+      else balloon(x, y, k * (0.06 + 0.24 * size), red ? (Math.sin(t * 20) > 0 ? '#ff6b6b' : cols(i)[0]) : cols(i)[0], red ? Math.sin(t * 30) * size * 2 : 0);
+      for (let n = 0; n < PUMP.need; n++) { const [sx2, sy2] = P(0.12 + n * 0.08, 0.94); if (n < d.wins[i]) star(g, sx2, sy2, 11, C.gold); else { circle(g, sx2, sy2, 6); g.fillStyle = '#ffffff22'; g.fill(); } }
+      if (s.phase === 'play' && d.st === 'pump') {
+        text(String(Math.max(0, Math.ceil(d.timer))), ...P(0.12, 0.12), Math.min(26, k * 0.07), C.cream);
+        if (!popped) cue(i, red ? tr('pumpRed') : tr('pumpCue'), red ? '#ff8a8a' : C.cream, 0.13);
+      }
+    });
+  },
+  snap(d, t) {
+    field('#2e2a44');
+    const turn = cardTurn, sq = Math.abs(Math.cos(turn * Math.PI / 2)) * (turn > 0.5 ? 1 : 1); void sq;
+    for (const i of [0, 1]) withSide(i, () => {
+      const w = k * 0.22, h = k * 0.3, flipX = calm ? 1 : Math.max(0.05, Math.abs(Math.cos(turn * Math.PI)));
+      for (const [n, cx2] of [[0, 0.32], [1, 0.68]]) {
+        const [x, y] = P(cx2, 0.42), face = d.cards[n];
+        g.save(); g.translate(x, y); g.scale(flipX, 1);
+        shadow(g, 10, 4); rrect(g, -w / 2, -h / 2, w, h, 14); g.fillStyle = C.cream; g.fill(); noShadow(g); g.lineWidth = 3; g.strokeStyle = C.ink; g.stroke();
+        if (d.st === 'gap') g.globalAlpha = 0.45; // between turns the cards rest: a tap now does nothing
+        if (d.st !== 'gap' || d.last) cardFace(face, 0, 0, w * 0.32, t);
+        g.globalAlpha = 1;
+        g.restore();
+      }
+      const lastMine = d.st === 'gap' && d.last?.winner === i;
+      if (lastMine) { const [x, y] = P(0.5, 0.42); g.strokeStyle = C.gold; g.lineWidth = 4; rrect(g, x - k * 0.36, y - h * 0.62, k * 0.72, h * 1.24, 18); g.stroke(); }
+      for (let n = 0; n < SNAP.need; n++) { const [sx2, sy2] = P(0.38 + n * 0.12, 0.9); if (n < d.wins[i]) star(g, sx2, sy2, 12, C.gold); else { circle(g, sx2, sy2, 6); g.fillStyle = '#ffffff22'; g.fill(); } }
+      if (s.phase === 'play' && d.st !== 'gap') cue(i, tr('snapCue'), C.cream, 0.74);
+    });
+  },
+  potato(d, t) {
+    field('#3a2a26');
+    const yOf = i => i === 0 ? 0.45 : -0.45;
+    let sy;
+    if (d.st === 'fly') { const from = yOf(1 - d.at), to = yOf(d.at), u = d.fly; sy = from + (to - from) * u; }
+    else sy = yOf(d.at);
+    for (const i of [0, 1]) withSide(i, () => {
+      const [x, y] = P(0.5, 0.78), mine = d.st === 'hold' && d.at === i, fumbling = d.fumble[i] > 0;
+      if (mine) { const [hx, hy] = P(0.02, 0.04); g.fillStyle = cols(i)[1] + (Math.sin(t * 14) > 0 ? '30' : '18'); g.fillRect(hx, hy, k * 0.96, k * 0.92); }
+      critter(g, x, y, k * 0.1, cols(i), { happy: d.st === 'gap' && d.last === i, sad: d.st === 'gap' && d.last === 1 - i, dizzy: fumbling ? 1 : 0, squash: mine ? 0.2 + 0.2 * Math.sin(t * 20) : 0, t });
+      for (let n = 0; n < POTATO.need; n++) { const [sx2, sy2] = P(0.12 + n * 0.08, 0.94); if (n < d.wins[i]) star(g, sx2, sy2, 11, C.gold); else { circle(g, sx2, sy2, 6); g.fillStyle = '#ffffff22'; g.fill(); } }
+      if (s.phase === 'play' && d.st !== 'gap') cue(i, fumbling ? tr('fumble') : mine ? tr('potatoMine') : tr('potatoWait'), mine ? C.gold : '#cfd8ff', 0.2);
+    });
+    if (d.st !== 'gap') {
+      // The throw bends sideways, never up or down, so the seed crosses the middle line exactly when the rules say it
+      // does (past half way the far side owns it).
+      const [x0, y] = P(0.5, sy), x = x0 + (d.st === 'fly' ? Math.sin(Math.PI * d.fly) * k * 0.12 : 0), heat = Math.min(1, d.lit / POTATO.fuse[1]), jig = calm ? 0 : Math.sin(t * (20 + heat * 30)) * heat * 4;
+      seed(g, x + jig, y, k * 0.075, t * (d.st === 'fly' ? 12 : 0.6));
+      g.globalAlpha = 0.35 + 0.5 * heat; g.fillStyle = '#ff8a3c'; circle(g, x + jig + k * 0.05, y - k * 0.06, 4 + 5 * heat * (0.6 + 0.4 * Math.sin(t * 30))); g.fill(); g.globalAlpha = 1;
+    }
+  },
 };
+// The font size at which a line fits `width` (the words are longer in Turkish).
+function fit(str, size, width) {
+  g.font = `bold ${size}px ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS', system-ui, sans-serif`;
+  const w = g.measureText(str).width; return w > width ? Math.max(12, size * width / w) : size;
+}
+// A cue line near the player's own edge: the rule of the moment in a few words.
+function cue(i, str, color = C.cream, y = 0.9) { if (str) text(str, ...P(0.5, y), fit(str, Math.min(20, k * 0.055), k * 0.86), color); }
+function balloon(x, y, r, color, wob = 0) {
+  g.save(); g.translate(x, y); g.rotate(wob * 0.05);
+  shadow(g, 10, 4); g.beginPath(); g.ellipse(0, 0, r * 0.9, r, 0, 0, TAU); g.fillStyle = color; g.fill(); noShadow(g);
+  g.lineWidth = 3; g.strokeStyle = C.ink; g.stroke();
+  g.beginPath(); g.moveTo(-6, r + 6); g.lineTo(0, r - 2); g.lineTo(6, r + 6); g.closePath(); g.fillStyle = color; g.fill(); g.lineWidth = 2; g.stroke();
+  g.beginPath(); g.ellipse(-r * 0.35, -r * 0.4, r * 0.16, r * 0.26, -0.5, 0, TAU); g.fillStyle = '#ffffff66'; g.fill();
+  g.restore();
+}
+// The five card pictures in Snap: shapes and colours that differ at a glance.
+function cardFace(face, x, y, r, t) {
+  if (face === 0) star(g, x, y, r, C.gold);
+  else if (face === 1) drop(g, x, y, r * 0.9);
+  else if (face === 2) { g.save(); g.translate(x, y); g.rotate(-0.6); leafShape(0, 0, r * 2.2, r * 0.6); g.restore(); }
+  else if (face === 3) { circle(g, x, y, r * 0.85); g.fillStyle = '#ff6b6b'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = C.ink; g.stroke(); }
+  else { g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r * 0.9, y + r * 0.75); g.lineTo(x - r * 0.9, y + r * 0.75); g.closePath(); g.fillStyle = '#5aa8ff'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = C.ink; g.stroke(); }
+  void t;
+}
 
 // ---------------------------------------------------------------- first-time help: one copy facing each local player
 const hintFor = side => inPlay() && s.kind === 'tug' && s.duels.length === 0 && local(side);
 const help = ['bottom', 'top'].map((seat, at) => hint($(`hint-${seat}`).firstElementChild, {
-  kind: 'tap', key: 'duel:hint', label: 'Tap!',
+  kind: 'tap', key: 'duel:hint', label: tr('tapHint'),
   when: () => hintFor(flip ? 1 - at : at), // the copy at the bottom of the glass is for whoever plays there
   played: save.matches > 0,
 }));
@@ -890,7 +1109,8 @@ window.duelState = () => {
     over: !!s?.over, winner: s?.winner ?? null, timer: s?.timer ?? null, t: s?.t ?? 0, ready: ready.slice(),
     held: [0, 1].map(i => [...pointers.values()].some(p => p.side === i)), pointers: [...pointers.entries()].map(([id, p]) => ({ id, side: p.side })),
     board: { bx, cy, k, W, H }, d: d ? JSON.parse(JSON.stringify({ ...d, box: undefined })) : null,
-    save: JSON.parse(JSON.stringify(save)), hint: help[0].shown, sound: save.sound, fx: fx.length,
+    save: JSON.parse(JSON.stringify(save)), hint: help[0].shown, sound: save.sound, fx: fx.length, feel: feelLog().slice(-40),
+    rank: match.rank ?? null, top: save.ladder.top, deck: s?.kinds?.slice() ?? null, win: s?.win ?? null, decider: !!s?.decider, settings: set.snapshot(), banner: banner?.text ?? null,
     flip, link: link ? { state: link.f.state, role: link.f.role, me: link.me, code: link.f.code, id: link.f.go?.id ?? 0, delay: link.f.go?.delay ?? null, delayNow: link.m?.ls.delay ?? null, rtt: link.f.rtt,
       tick: link.m?.ls.tick ?? 0, mismatch: link.m?.ls.mismatch ?? null, wait: link.wait, stalls: link.stalls, peer: link.f.peer, peerReady: link.f.peerReady,
       hash: s && link.m ? stateHash(s) : null } : null,

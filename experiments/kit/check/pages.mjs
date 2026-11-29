@@ -208,7 +208,7 @@ async function cinderhillOrders(page, { base, until }) {
 
 export const pages = {
   sling: {
-    seeds: saved('sling-save', { v: 1, stars: stars(15), best: 840, days: { '2026-11-20': { seeds: 3, seconds: 19, score: 840 } }, sound: true, look: 'dusk', level: 1, runs: 4 }, 'sling:hint', { 'sling-name': 'seed-check', 'sling-board-id': '11111111-1111-4111-8111-111111111111' }),
+    seeds: saved('sling-save', { v: 1, stars: stars(15), best: 840, days: { '2026-11-20': { seeds: 3, seconds: 19, score: 840 } }, sound: true, look: 'dusk', level: 1, runs: 4 }, 'sling:hint', { 'sling-name': 'seed-check', 'sling-board-id': '11111111-1111-4111-8111-111111111111', 'sling-gardens': JSON.stringify({ v: 1, g: [3, 2, ...Array(22).fill(0)], at: 2 }) }),
     saveKey: 'sling-save', changed: { 'sling-save': { runs: 1 } }, sound: '#sound', menu: '#quit',
     state: () => { const s = window.slingState?.(); return s && { ...s, t: s.seconds, paused: s.screen === 'paused' }; },
     verify: () => window.slingState().save,
@@ -221,11 +221,12 @@ export const pages = {
     hint: { key: 'sling:hint', delay: 3000, moved: () => document.querySelector('#footer').textContent === 'Release to sling', legacy: { 'sling-save': '{"v":1,"runs":4}' } },
   },
   duel: {
-    seeds: saved('duel-save', { v: 1, sound: true, matches: 4, friend: { side: 1, run: 2, best: 3 }, solo: { easy: { won: 2, run: 1, best: 2 }, medium: { won: 1, run: 0, best: 1 }, hard: { won: 0, run: 0, best: 0 } } }, 'duel:hint'),
+    seeds: saved('duel-save', { v: 1, sound: true, matches: 4, friend: { side: 1, run: 2, best: 3 }, solo: { easy: { won: 2, run: 1, best: 2 }, medium: { won: 1, run: 0, best: 1 }, hard: { won: 0, run: 0, best: 0 } } }, 'duel:hint',
+      { 'duel-ladder': JSON.stringify({ top: 3, ranks: { 2: { won: 1, run: 1, best: 1 } }, crowns: 0 }) }),
     saveKey: 'duel-save', sound: '#sound2', menu: '#quit',
     state: () => window.duelState?.(),
-    verify: () => { const s = window.duelState(); return [s.save.matches, s.save.friend, s.save.solo.easy, s.save.solo.medium, s.sound]; },
-    expect: [4, { side: 1, run: 2, best: 3 }, { won: 2, run: 1, best: 2 }, { won: 1, run: 0, best: 1 }, true],
+    verify: () => { const s = window.duelState(); return [s.save.matches, s.save.friend, s.save.solo.easy, s.save.solo.medium, s.sound, s.top, s.save.ladder.ranks[2]]; },
+    expect: [4, { side: 1, run: 2, best: 3 }, { won: 2, run: 1, best: 2 }, { won: 1, run: 0, best: 1 }, true, 3, { won: 1, run: 1, best: 1 }],
     async touch(page, { finger }) {
       await finger(page, '#c', [['pointerdown', 150, 600]]);
       assert.equal(await page.evaluate(() => window.duelState().held[0]), true, 'bottom finger held');
@@ -256,13 +257,16 @@ export const pages = {
       'night-flock-2:stars': JSON.stringify(flockStars),
       'night-flock-2:daily': JSON.stringify(flockDaily),
       ...Object.fromEntries(flockHints.map(({ key }) => [key, '1'])),
+      // Options (kit/settings.js, 2026-11-29): a returning player's look and pace come back as they left them.
+      'flock:set:look': 'heather', 'flock:set:pace': 'calm',
     },
     state: () => { const s = window.flockState?.(); return s && { screen: s.screen, t: s.game.time }; },
     verify: () => {
-      const { saved, stars, mode, game } = window.flockState();
-      return { saved, stars, mode, level: game.level, play: document.querySelector('#play').textContent };
+      const { saved, stars, mode, game, options } = window.flockState();
+      return { saved, stars, mode, level: game.level, play: document.querySelector('#play').textContent, options, pace: game.pace };
     },
-    expect: { saved: flockSave, stars: flockStars, mode: 'campaign', level: 2, play: 'Play · Evening 2' },
+    expect: { saved: flockSave, stars: flockStars, mode: 'campaign', level: 2, play: 'Play · Evening 2',
+      options: { look: 'heather', pace: 'calm', press: 'standard', aim: 'finger' }, pace: 'calm' },
     verifyPaused: async page => {
       await page.click('#evenings');
       assert.equal(await page.textContent('#record'), 'Daily 2/3 stars · Endless · device best 31');
@@ -273,12 +277,14 @@ export const pages = {
     music: { button: '#music', key: 'night-flock-2:music', on: 'Music on', off: 'Music off', hook: () => window.flockMusic?.() },
   },
   // Night Vine (was /lab/night-vine/): the bed waits for the first touch, which places the lamp and starts growth.
+  // night-vine:save is the first format (ten beds); night-vine:garden (2026-11-28) adds stars, beds 11 to 15 and tonight's bed.
   vine: {
-    seeds: saved('night-vine:save', { v: 1, unlocked: 3, level: 2, best: 7, sound: true, look: 'cobalt' }, 'night-vine:hint'),
+    seeds: saved('night-vine:save', { v: 1, unlocked: 3, level: 2, best: 7, sound: true, look: 'cobalt' }, 'night-vine:hint',
+      { 'night-vine:garden': JSON.stringify({ v: 1, unlocked: 3, level: 2, stars: { 1: 3, 2: 2 }, daily: null }), 'vine:set:pace': 'calm' }),
     saveKey: 'night-vine:save', startsOnBoard: true, pause: '#pauseButton', sound: '#sound',
     state: () => { const s = window.vineState?.(); return s && { screen: s.screen === 'pause' ? 'paused' : s.screen, t: s.time }; },
-    verify: () => { const { level, unlocked, best } = window.vineState(); return { level, unlocked, best, look: document.body.dataset.look }; },
-    expect: { level: 2, unlocked: 3, best: 7, look: 'cobalt' },
+    verify: () => { const { level, unlocked, best, garden, settings } = window.vineState(); return { level, unlocked, best, look: document.body.dataset.look, stars: garden.stars, pace: settings.pace }; },
+    expect: { level: 2, unlocked: 3, best: 7, look: 'cobalt', stars: { 1: 3, 2: 2 }, pace: 'calm' },
     touch: moveVineLamp,
     music: { button: '#music', key: 'night-vine:music', on: 'Music on', off: 'Music off', hook: () => window.vineMusic?.() },
     hint: { key: 'night-vine:hint', delay: 3100, play: '#field', timing: { board: true }, input: moveVineLamp, legacy: { 'night-vine:save': '{"v":1,"unlocked":3,"level":2,"best":7,"sound":true,"look":"cobalt"}' } },
@@ -351,14 +357,17 @@ export function linkTarget(href) {
   return existsSync(new URL(file, checkoutRoot)) ? file : null;
 }
 const json = JSON.stringify;
-// 2026-11-24: today's pick is Podwire; tonight is Pour, Night Sand, Thankful Garden. Night Bells has one level
+// The checked day: today's pick is Podwire; tonight is Pour, Night Sand, Thankful Garden. Night Bells has one level
 // cleared (1 / 24). The rest is what the drafts left: Saltplate opened, a two-night streak up to yesterday, and
 // tonight's first stop opened on a draft (no time, so a win reported later can never be counted for it).
-const DAY = '2026-11-24';
+// It was 2026-11-24 with twelve games; the seeds run over the whole catalogue, so with twenty-two (2026-11-29) the
+// same night fell on 2041-09-23; with Night Vine moved from calm to think (as its 2026-11-29 rebuild plays) it falls on
+// 2029-04-24, the first day after 2026-11-24 with this pick and these three.
+const DAY = '2029-04-24', YESTERDAY = '2029-04-23';
 const smallSeed = {
   'night-bells:save': json({ v: 1, stars: [2, 0, 0, 0, 0, 0, 0, 0], best: 0, sound: true, tries: 1, look: 'amber' }), 'night-bells:hint': '1',
   'hub:opened': json({ 'night-saltplate': '2026-11-20', 'wild-pour': DAY }),
-  'hub:c:streak': json({ last: '2026-11-23', run: 2, best: 2 }),
+  'hub:c:streak': json({ last: YESTERDAY, run: 2, best: 2 }),
   'hub:c:night': json({ day: DAY, stops: { 'wild-pour': { before: 0 } } }),
   'hf-lab-send-localhost': '1',
 };
@@ -373,9 +382,16 @@ export const pageRuns = {
     const lab = await page.$$eval('a.card', cards => cards.map(a => a.getAttribute('href')));
     for (const href of ['/exile/', '/cinderhill/', '/small/', '/experiments/', 'https://human.adamwhite.work/games/']) assert.ok(lab.includes(href), `the lab page links to ${href}`);
     assert.equal(lab.some(href => /^\/(murmur|stairwell|alibi)\//.test(href)), false, 'story games and experiments are one card each on the lab page');
-    await page.goto(`${base}/experiments/`); await page.waitForSelector('#own a.card');
+    // Since 2026-11-29 both lists can be empty: the ten moved to the small games and the trial pages retired (Pass the
+    // Flame became a Lantern mode). The page must still load and say so; the marking part runs when there is a card.
+    await page.goto(`${base}/experiments/`); await page.waitForFunction(() => document.getElementById('count').textContent !== '');
     const cards = await page.$$eval('a.card', cards => cards.map(a => a.getAttribute('href')));
-    assert.ok(cards.length >= 2 && new Set(cards).size === cards.length, 'cards, no address twice');
+    assert.equal(new Set(cards).size, cards.length, 'no address twice');
+    if (!cards.length) {
+      for (const href of lab) if (href.startsWith('/') && !['/crumbwar/', '/haul/'].includes(href)) assert.equal(await page.evaluate(async href => (await fetch(href)).status, href), 200, `${href} answers`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
+      return;
+    }
     for (const href of [...lab, ...cards]) {
       if (!href.startsWith('/') || ['/crumbwar/', '/haul/'].includes(href)) continue; // another site, and Worker routes the check server does not serve
       const status = await page.evaluate(async href => (await fetch(href)).status, href);
@@ -384,15 +400,15 @@ export const pageRuns = {
     assert.equal(await page.textContent('#count'), `Opened 0 of ${cards.length} on this device.`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
     const first = cards[0];
-    await page.evaluate(() => document.querySelector('#own a.card').addEventListener('click', e => e.preventDefault())); // stay on the page
-    await page.click('#own a.card');
+    await page.evaluate(() => document.querySelector('a.card').addEventListener('click', e => e.preventDefault())); // stay on the page
+    await page.click('a.card');
     assert.deepEqual(Object.keys(await page.evaluate(() => JSON.parse(localStorage.getItem('exp:opened')))), [first]);
     await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-    await until(page, () => document.querySelector('#own a.card').classList.contains('seen'), 'the opened card is marked after coming back');
+    await until(page, () => document.querySelector('a.card').classList.contains('seen'), 'the opened card is marked after coming back');
     assert.equal(await page.textContent('#count'), `Opened 1 of ${cards.length} on this device.`);
     await page.click('#only');
-    assert.equal(await page.isHidden('#own a.card'), true, 'the filter hides an opened card');
-    await page.reload(); await page.waitForSelector('#own a.card', { state: 'attached' });
+    assert.equal(await page.isHidden('a.card'), true, 'the filter hides an opened card');
+    await page.reload(); await page.waitForSelector('a.card', { state: 'attached' });
     assert.equal(await page.getAttribute('#only', 'aria-pressed'), 'true', 'the filter is remembered');
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('exp:')).join()), '', 'the page writes only its own keys');
   },
@@ -775,8 +791,10 @@ export const pageRuns = {
     assert.equal(await page.getAttribute('#stops li:nth-child(1)', 'class'), 'opened', 'the home shows the stop opened');
   },
 };
+// A game's address comes from the catalogue: most are /small/<slug>/, the ten of 2026-11-29 are /<slug>/.
+export const smallPath = slug => SMALL.find(game => game.slug === slug).href;
 async function smallOpen(page, until, selector, slug) {
   await page.click(selector);
-  await page.waitForURL(url => url.pathname === `/small/${slug}/`);
+  await page.waitForURL(url => url.pathname === smallPath(slug));
   await page.goBack(); await until(page, () => window.smallState, 'back on the home');
 }

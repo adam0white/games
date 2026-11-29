@@ -6,15 +6,17 @@ The home for the small games, picked by the owner on 2026-11-24 from three draft
 
 | File | What |
 | --- | --- |
-| `catalog.js` | The twelve small games in deck order: slug, address, name, line, time, kind, `tr`, `of`. The only place that knows a game's address and its number of levels. |
+| `catalog.js` | Every small game (twenty-two since 2026-11-29) in deck order: slug, address, name, line, time, kind, `tr`, `of`. The only place that knows a game's address and its number of levels. |
 | `art.js` | A drawn preview per game. Drawn without CSS, so the share picture can use the same drawings. |
+| `arrivals.js` | The drawings and moving previews of the ten games that joined on 2026-11-29; `art.js` merges them in. |
+| `draw.js` | The drawing helpers the moving previews share (finger, sparks, easing). |
 | `marks.js` | Today's pick, tonight's three, progress read from each game's own save (read only), the stops, results and streak. |
 | `words.js` | Every string, English and Turkish. |
 | `main.js`, `style.css`, `index.html` | The page. |
 
 ## Decisions
 
-- **Games live at `/small/<slug>/`** (`experiments/small/<slug>/`, moved from `/lab/<slug>/` on 2026-11-25; the old addresses are 302s in `labMoved`, query kept). When a game moves again, change its `href` in `catalog.js` and add a redirect. The slug never changes: it is the folder name, the recording name and the key in the home's saves.
+- **Games live at `/small/<slug>/`, or at their own `/<slug>/`** (the ten of 2026-11-29) (`experiments/small/<slug>/`, moved from `/lab/<slug>/` on 2026-11-25; the old addresses are 302s in `labMoved`, query kept). When a game moves again, change its `href` in `catalog.js` and add a redirect. The slug never changes: it is the folder name, the recording name and the key in the home's saves.
 - **`tr: true`** on a catalogue entry means the game itself plays in Turkish (it has a `words.js` with an English and a Turkish table). Without it, a Turkish player sees "İngilizce" on its card. On 2026-11-25 every game but Carbon Cabinet (`night-rubbing`, no `words.js`) has it, checked in each game's code.
 - **`of`** on a catalogue entry is the game's number of levels, for the card's "n / of". `scripts/small-catalog.test.mjs` (in `npm test`) reads each game's own count from its code (Night Bells 24, Night Channels 30, Podwire 18, Saltplate 18, Night Sand 10, Splitlight 18, Pour 8, Carbon Cabinet 6) and fails when they differ; it also reads a finished save of each through `marks.js`. Thankful Garden, Face Shift, Paper Pitch and Firefly Ring have no fixed count and no `of`. Changing a count in a game means changing `of` here.
 - **Seeds.** Today's pick is `seeded('pocket ' + day)` over the catalogue; tonight is `seeded('tonight ' + day)`, one quick, one think, one calm, never the pick. Days are UTC dates, the same for everyone. `?day=YYYY-MM-DD` sets the day for checks. These are the drafts' seeds, so a night begun on a draft is the same night here. Adding or reordering games in `catalog.js` changes future picks; that is fine.
@@ -55,10 +57,68 @@ Evidence: on 2026-11-26 the owner's phone opened the home once and then went str
 
 The owner picked the deck on 2026-11-26. The `?v=grid` variant (all games at once, two to a row) was removed: its code, CSS, strings and the `small grid` check.
 
+## 2026-11-29: ten experiments join (twelve to twenty-two)
+
+The owner, 2026-11-29: "Other experiments can be moved into small games, but polish each nicely". Alibi, Borrowed Time, Grapevine, Fix-It Stall, Follow Me, Night Vine, Night Flock, Harvest Morning, Seed Sling and Thumb Duel moved from the experiments page (`EXPERIMENTS` in `experiments/experiments/catalog.js`, now empty) to `SMALL`.
+
+- **Addresses did not move.** Each keeps `/<slug>/` (its folder `experiments/<slug>/`), so shared links, saves and lab record slugs stay. `href` in `catalog.js` says so; the slug is the folder name. `kit/home.js` takes the slug from the last part of the address, so it works at `/<slug>/` with no change and no `{ slug }` option. All ten import `kit/home.js` since their rebuilds (2026-11-29), so each shows the way back to the home and reports its wins.
+- **Kinds.** Warm up (quick): Fix-It Stall, Follow Me, Harvest Morning, Thumb Duel. Think: Alibi, Grapevine, Borrowed Time, Night Flock, Night Vine (calm until its rebuild added dawn and the bindweed; think since). Wind down (calm): Seed Sling (no clock; a finite pouch). Now 8 quick, 10 think, 4 calm.
+- **`tr`.** After their rebuilds all ten play in Turkish (each `words.js` uses `kit/i18n.js` with a `tr` table), so all ten have `tr: true`. Harvest Morning and Seed Sling also have Turkish names (Hasat Sabahı, Tohum Sapanı), taken from their own `words.js`.
+- **Picks change.** The seeds run over the whole list, so with twenty-two games every day's pick and three changed from 2026-11-29 on (a night begun before the deploy may show a different three). The checks' day moved from 2026-11-24 to 2041-09-23, the first later day with the same pick (Podwire) and three (Pour, Night Sand, Thankful Garden), so the check's story did not change; when Night Vine became think it moved again, to 2029-04-24, for the same reason.
+- **The collection in three rows** (Warm up, Think, Wind down), each with "n / of" tried, in deck order; a tile still brings its card to the middle. Twenty-two tiles in one grid gave no way to find "a calm one".
+- **Dots to a count.** More than twelve cards (`DOTS` in `main.js`) show "3 / 22 · Think" between the arrows instead of a dot per card: twenty-two dots and two arrows do not fit 320 px.
+- **No "new arrival" badge.** A card's mark already says New until the player tries the game, and the deck puts untried games right after today's pick, so a returning player meets the ten first. A second badge would say the same thing.
+- **Lines and hooks.** The lines were rewritten after the rebuilds to say how each game plays now (Night Vine's and Night Flock's are their builders'), still with no level counts. Hooks are in `words.js`.
+- **Previews.** Each of the ten has a still and a moving preview in `arrivals.js`, drawn from screenshots of the game at 390 x 844 (2026-11-29, on the games as they were on main; their builders may change their look).
+
+### Level counts and saves of the ten (read 2026-11-29 on main, after each builder's rebuild merged)
+
+Each has `of` in `catalog.js`, a count read from its own code in `COUNTS` (`scripts/small-catalog.test.mjs`), a reader in `marks.js` `P`, a finished save and a partial one in the test. A level counts once won, never because it is open.
+
+| Game | `of`, where the game says it | What `marks.js` counts (save key) | Finished |
+| --- | --- | --- | --- |
+| Fix-It Stall | 44: `COUNT`, `fixit/levels.js` | `fixit-save` `levels` keys 1..44 with stars | all 44 |
+| Follow Me | 40: `LAST_STAGE`, `ducklings/levels.js` (index 0 is no stage) | `ducklings-save` `stars` 1..40 above 0 (`opened` is only open) | all 40 |
+| Alibi | 36: `CASES.length`, `alibi/sim.js` | `alibi-save` `stars` 1..36 (a lost case keeps `retries`, no stars) | all 36 |
+| Borrowed Time | 12: `CASES`, `borrowed/cases.js` | `borrowed-save` `book.stars` 1..12 above 0 (0 is tried, unsolved) | all 12 |
+| Grapevine | 60: `LEVELS.length`, `grapevine/levels.js` | `grapevine-save` `best` keys 1..60 (`opened` is not read: a `?level=` link can win a later level and raise it) | all 60 in `best` |
+| Thumb Duel | 8: `RANKS`, `duel/ladder.js` (ranks 0..7; the crowns after the final never end) | `duel-ladder` ranks with `ranks[r].won` above 0 (a first-version player starts at rank 3 by `topFromOld` and never plays the ranks under it) | rank 7 (the final) won counts as all 8 |
+| Harvest Morning | 12: `LEVELS.length`, `harvest/sim.js` | `harvest-save` `stars` (an array of 12) above 0; days after 12 (`harvest-barn`) are endless | all 12 |
+| Night Flock | 20: `LIMIT_LEVEL`, `flock/sim.js` | `night-flock-2:stars` `{ n: bit mask }`, a key per evening won (0 is a win with no star), or `night-flock-2:save` `unlocked` - 1 | a key for 20 (`unlocked` stops at 20) |
+| Night Vine | 15: `BEDS`, `vine/sim.js` | `night-vine:garden` `stars` at 2 or 3 (one star reaches the window but does not open the next bed), or `unlocked` - 1 there or in the first version's `night-vine:save` | 2 or more stars on bed 15 |
+| Seed Sling | 24: `LEVELS`, `sling/sim.js` | `sling-gardens` `g` (stars per garden from 0) above 0; `sling-save` `stars` are the first version's fifteen lessons and do not count | all 24 |
+
+Minutes on the cards are from each game's NOTES (mostly bot or modelled times; no person timed): 1 to 3.
+
 ## Not verified
 
+- How the ten new previews read to a person, and whether the ten games' builders change their look (the previews follow the games as they were on main on 2026-11-29).
 - How the previews read to a person, and their cost on a slow Android phone (Firefox): only headless Chromium and WebKit ran them.
 - Sound on a real phone. `kit/audio.js` asks iOS for the 'playback' audio session, which plays through the silent switch and pauses other apps' music once the home makes its first note. That is the kit's rule for games; a home page might want the default session (kit change proposed, not made). `navigator.vibrate`: Android Chrome has it; whether Android Firefox buzzes was not checked.
 - A real phone: the checks run headless WebKit (iPhone 13) and Chromium (Pixel 7). The thumb feel (snap, momentum, the edge tap) is checked only as far as a headless tap goes.
 - The share sheet with a picture: `navigator.share` with files was not opened in a check; the PNG itself was made and looked at in both browsers.
 - Back-forward cache: headless back reloads the page, so the check fires `pageshow` with `persisted` itself.
+
+## 2026-11-29: how each game is played (`players`)
+
+Every SMALL entry carries `players`: one or more of `solo`, `same-phone`, `friend-link`, `online` (PLAYERS in
+catalog.js; the first value is the main way). The root page uses the same words for the main games. The test fails
+when an entry has no `players`. Paper Pitch keeps `friend: 'byLink'` for whatever reads it.
+
+Read from each game's code on 2026-11-29: Paper Pitch has a bot, a two-player table on one phone (pitch/words.js
+`two`) and a friend room by link; Thumb Duel is two thumbs on one phone, a bot, and a friend by link; Fix-It Stall
+can race a friend's run through a `?race=` link. All others are solo; Seed Sling's online board and Harvest
+Morning's board are score lists, not play with others.
+
+The home shows it in two places: a line under each card (green with a ring when the game is not solo only), and a
+fourth collection row, "Play together", that repeats those games (they also stay in their kind's row). A filter was
+not added: with three such games a row shows all of them without a control to learn.
+
+Review fixes the same day: each row's count says what it counts ("0 of 3 tried"); a tile tap moves keyboard focus
+to the chosen card's Play button; the Alibi preview now takes the stamp from the bottom right and drags it onto the suspect (a bare tap only inspects
+in the game); Turkish lines for Alibi, Borrowed Time, Grapevine, Follow Me and Thumb Duel and the "friend by link"
+label were made more natural. The experiments phone check waits for the trial cards, since `#own` is empty.
+
+Left open: the daily pick and three change on the day this ships (a longer list reseeds them), so a player who
+started that night sees a different three. Fix-It Stall's "friend by link" is a race against a friend's recorded
+run, not live play.

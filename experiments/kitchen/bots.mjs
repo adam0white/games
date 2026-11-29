@@ -205,7 +205,7 @@ console.log('ranks reachable: ok');
   }
   assert.deepEqual(sh.nightsFor(saveAt(0)), ['rush']); assert.deepEqual(sh.targets(saveAt(4)), sh.TARGETS[4], 'the Rush targets come from the table');
   {
-    const s3 = sh.newShift({ save: saveAt(4), seed: 5, night: 'lunch' }); assert.equal(s3.secs, 90); for (let i = 0; i < 60 * 10; i++) sh.stepShift(s3, sim.DT, 0); assert.ok(s3.line.length && s3.line.every(g => g.price === Math.round(sh.setPriceFor(saveAt(4)) * (g.kind === 'rich' ? sh.RUSH.richPay : 1))), 'lunch is one set price'); assert.ok(s3.menu.every(id => sim.RECIPES[id].steps.length === 1), 'lunch dishes have one cooking step');
+    const s3 = sh.newShift({ save: saveAt(4), seed: 5, night: 'lunch' }); assert.equal(s3.secs, 70); for (let i = 0; i < 60 * 10; i++) sh.stepShift(s3, sim.DT, 0); assert.ok(s3.line.length && s3.line.every(g => g.price === Math.round(sh.setPriceFor(saveAt(4)) * (g.kind === 'rich' ? sh.RUSH.richPay : 1))), 'lunch is one set price'); assert.ok(s3.menu.every(id => sim.RECIPES[id].steps.length === 1), 'lunch dishes have one cooking step');
   }
   {
     // Missions inside a shift: every one is in the order, a tray that does nothing completes none at any rank on any
@@ -298,12 +298,24 @@ console.log('ranks reachable: ok');
       // The Rush multiplier is on the gradient: faster than a day at every pace and every D, always rising, near the
       // named figure at the owner's own state, and bounded.
       for (const [id, p] of Object.entries(sim.PACES)) for (let D = 0; D <= 3; D += 0.05) { const r = sim.rushOf(id, D), n = sim.rushOf(id, D + 0.05); assert.ok(r.catch > p.day.catch && r.cook > p.day.cook, `a Rush multiplies at ${id} D ${D}`); assert.ok(n.catch > r.catch && n.cook > r.cook, 'and more with D'); assert.ok(r.catch < p.rush.catch[1] && r.cook < p.rush.cook[1], 'under its limit'); }
-      { const mine = sim.rushOf('lively', sim.gradeOf({ ...saveAt(1), dayAtTier: 3, day: 6 })).catch; assert.ok(mine > 1.45 && mine < 1.55, `rank 1 Lively Rush stays near 1.5 (${mine.toFixed(3)})`); assert.ok(sim.rushOf('lively', 0).catch < 1.35, 'a new cook meets a milder Rush'); }
+      { const mine = sim.rushOf('lively', sim.gradeOf({ ...saveAt(1), dayAtTier: 3, day: 6 })).catch; assert.ok(mine > 1.55 && mine < 1.65, `rank 1 Lively Rush near 1.6 (${mine.toFixed(3)})`); assert.ok(sim.rushOf('lively', 0).catch >= 1.45, 'a Rush starts harder than the story (the owner, 2026-11-29)'); }
       assert.ok(1000 / sim.trayEase(far) < 45 && sim.knifeSlow(far) <= 1.4 && sim.knifeReach(1, far) > 0.012, 'the tray and knife stay close to the finger');
       assert.ok(fallS(at(1), sim.rushOf('lively', at(1))) < fallS(at(1)) / 1.4 && sim.fryRate(1, 1.2) > sim.fryRate(1), 'a Rush multiplies rates');
       assert.ok(sim.gradeOf(saveAt(5), 'calm') < sim.gradeOf(saveAt(5)) && sim.gradeOf(saveAt(5), 'nonsense') === sim.gradeOf(saveAt(5)), 'Calm climbs slower; an unknown pace is Lively');
       const tut = sim.newCatch({ need: { tomato: 1 }, hard: 30, tutorial: true, speed: 1.85 }), real = sim.newCatch({ need: { tomato: 1 }, hard: 0 }); assert.ok(tut.fall < real.fall * 1.9, 'a tutorial catch ignores the pace');
     }
   }
+  // Switching freely (a setting): the sky waits while the cook is at a station and falls while they are away from it;
+  // the guest at the counter keeps waiting and the tip is set at the serve; the shift ends only after the left dish is served.
+  { const s = sh.newShift({ save: saveAt(4), seed: 5, juggle: true }); for (let i = 0; i < 60 * 14; i++) sh.stepShift(s, sim.DT, 0);
+    assert.ok(s.juggle && !sh.newShift({ save: saveAt(4), seed: 5 }).juggle && s.sky.items.length, 'switching is off unless asked for');
+    const e = s.line[0]; e.ready = true; const n = s.sky.items.length; assert.ok(sh.startCook(s, e)); assert.equal(s.sky.items.length, n, 'the sky is kept, not cleared');
+    const ys = s.sky.items.map(it => it.y), left = e.left; for (let i = 0; i < 60; i++) sh.stepShift(s, sim.DT, 0);
+    assert.deepEqual(s.sky.items.slice(0, ys.length).map(it => it.y), ys, 'the sky does not move while the cook is at a station'); assert.ok(e.left < left, 'the guest at the counter keeps waiting');
+    s.away = 'fry'; for (let i = 0; i < 30; i++) sh.stepShift(s, sim.DT, 0); assert.ok(s.sky.items.some((it, i) => ys[i] != null && it.y !== ys[i]) || s.sky.items.length !== ys.length, 'away from the dish, the sky falls');
+    e.left = 0.1 * e.full; const b = sh.finish(s, 1); assert.equal(e.tipShare, 0, 'the tip is set at the serve'); assert.ok(b.tip === 0 && s.at === null);
+    const s2 = sh.newShift({ save: saveAt(4), seed: 5, juggle: true }); for (let i = 0; i < 60 * 14; i++) sh.stepShift(s2, sim.DT, 0);
+    const f = s2.line[0]; f.ready = true; sh.startCook(s2, f); s2.away = 'chop'; s2.line = []; s2.t = s2.secs; for (let i = 0; i < 30; i++) sh.stepShift(s2, sim.DT, 0);
+    assert.ok(!s2.doors && !s2.over, 'the doors close but the shift waits for the left dish'); sh.finish(s2, 1); sh.stepShift(s2, sim.DT, 0); assert.ok(s2.over); }
   console.log('rush: ok');
 }

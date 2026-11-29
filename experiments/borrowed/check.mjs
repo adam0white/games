@@ -45,7 +45,11 @@ const finger = (page, sel, steps) => page.evaluate(([sel, steps]) => {
   const el = document.querySelector(sel);
   for (const [type, x, y] of steps) el.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, pressure: type === 'pointerup' ? 0 : 0.5, bubbles: true, cancelable: true }));
 }, [sel, steps]);
-const tap = (page, p) => finger(page, '#c', [['pointerdown', p.x, p.y], ['pointerup', p.x, p.y]]);
+// A tap on the opening's cast only ends the opening, so a scripted tap waits for the opening to pass (at most 3.4 s).
+const tap = async (page, p) => {
+  if (await page.evaluate(() => !!window.borrowedState?.().intro)) await page.waitForFunction(() => !window.borrowedState().intro, null, { timeout: 6000 });
+  return finger(page, '#c', [['pointerdown', p.x, p.y], ['pointerup', p.x, p.y]]);
+};
 const state = page => page.evaluate(() => window.borrowedState());
 const shot = (page, phone, name) => page.screenshot({ scale: 'css', path: join(SHOTS, `${phone}-${name}.png`) });
 
@@ -1362,6 +1366,9 @@ async function dailyTour(page, phone) {
 async function reloadTour(page) {
   for (const button of ['#play', '#daily']) {
     await page.goto(base + '/borrowed/');
+    // Case 1 is the child alone; with it solved, Play deals case 2 (child and grown-up), which has a chapter card.
+    if (button === '#play') await page.evaluate(() => { const v = JSON.parse(localStorage.getItem('borrowed-save') || '{}'); v.book = { stars: { 1: 3 }, tries: {} }; localStorage.setItem('borrowed-save', JSON.stringify(v)); });
+    await page.reload();
     await page.locator(button).tap();
     const first = await state(page);
     const spot = first.spots.find(p => p.lock === 'free');

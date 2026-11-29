@@ -2,7 +2,7 @@
 // Serves experiments/ on a free port and plays with real touch pointer events on WebKit (iPhone 13) and Chromium (Pixel 7).
 // The finger is steered by the careful bot from brain.js, which reads the live rules state each animation frame;
 // every move reaches the game as a PointerEvent on the canvas, so the page's own input code does the work.
-// Fails on any page or console error. Screenshots go to $SHOTS (default /private/tmp/night-harvest/).
+// Fails on any page or console error. Screenshots go to $SHOTS (default /private/tmp/hub-harvest-scratch/check/).
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -12,7 +12,7 @@ import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 
 const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '..');
-const SHOTS = process.env.SHOTS || '/private/tmp/night-harvest';
+const SHOTS = process.env.SHOTS || '/private/tmp/hub-harvest-scratch/check';
 await mkdir(SHOTS, { recursive: true });
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 const server = createServer(async (req, res) => {
@@ -96,7 +96,9 @@ async function open(browser, options) {
   cur = page;
   return { context, page, errors };
 }
-const setSave = (page, blob) => page.evaluate(b => { localStorage.setItem('harvest-save', JSON.stringify(b)); localStorage.setItem('hf-lab-send-localhost', '1'); }, blob);
+// The old fields go to harvest-save, the newer ones (more, bank, paid, tools, stable) to harvest-barn, as the game stores them.
+const setSave = (page, blob) => page.evaluate(b => { const { more, bank, paid, tools, stable, ...old } = b; localStorage.setItem('harvest-save', JSON.stringify(old)); if (bank !== undefined) localStorage.setItem('harvest-barn', JSON.stringify({ v: 1, more, bank, paid, tools, stable })); else localStorage.removeItem('harvest-barn'); localStorage.setItem('hf-lab-send-localhost', '1'); }, blob);
+const readSave = page => page.evaluate(() => ({ ...JSON.parse(localStorage.getItem('harvest-save')), ...JSON.parse(localStorage.getItem('harvest-barn') || '{}') }));
 const blank = (n = 12) => Array(n).fill(0);
 
 // Every new morning starts in the foreground and must produce a running frame before input checks.
@@ -180,12 +182,63 @@ async function firstMorning(page, phone, labSent) {
   await page.reload();
   await until(page, () => window.harvestState && window.harvestState().screen === 'menu', 'menu after reload');
   assert.equal(await page.evaluate(() => localStorage.getItem('harvest-save')), blob, 'save unchanged by a reload');
-  assert.match(await page.textContent('#play'), /Field 2/, 'Play goes on to field 2');
+  assert.match(await page.textContent('#play'), /Day 2/, 'Play goes on to day 2');
   assert.ok(await page.isVisible('#daily'), "today's field offered after the first win");
   await sleep(300);
-  const runs = labSent.filter(r => r.game === 'harvest' && r.kind === 'run' && ['cleared', 'rain'].includes(r.data.outcome));
+  const runs = labSent.filter(r => r.game === 'harvest' && r.kind === 'run' && r.data.outcome === 'won');
   assert.equal(runs.length, 1, 'the finished morning sent once to the lab');
-  assert.ok(runs[0].data.summary.kept === st.result.kept, 'lab summary has the kept grain');
+  assert.ok(runs[0].data.summary.kept === st.result.kept && ['rain', 'cleared'].includes(runs[0].data.summary.why), 'lab summary has the kept grain and how the morning ended');
+  assert.ok(['pace', 'aim', 'look', 'shake'].every(k => k in runs[0].data.start), 'the settings are recorded at the start of the run');
+  assert.equal(st.bank, st.result.kept, "a passed morning's grain goes to the barn");
+  assert.ok(st.fx.includes('cut') && st.fx.includes('pick') && st.fx.includes('drop') && st.fx.includes('storm'), `cutting, bundling, the cart and the storm each answer with sound and motion (${[...new Set(st.fx)].join(' ')})`);
+
+  // The market: the barn's grain buys a first tool; the purchase is saved.
+  await page.click('#barn1');
+  assert.ok(await page.isVisible('#market'), 'the market opens from the menu');
+  assert.equal(await page.locator('#stalls .stall').count(), 5, 'five tools on the stalls');
+  await sleep(250);
+  await page.screenshot({ path: join(SHOTS, `${phone}-4b-market.png`) });
+  await page.click('#stalls .stall[data-tool="ox"] button');
+  assert.equal((await state()).bank, st.bank, 'a tool that costs more than the barn holds is not sold');
+  assert.ok(!(await state()).tools.ox, 'and is not owned');
+  await page.click('#stalls .stall[data-tool="boots"] button');
+  let shop = await state();
+  assert.ok(shop.tools.boots === 1 && shop.bank === st.bank - 20, `boots bought for 20 (barn ${st.bank} to ${shop.bank})`);
+  assert.equal((await readSave(page)).tools.boots, 1, 'the tool is saved');
+  await page.click('#marketBack');
+
+  // Options: language and settings. Turkish on every card; the choice is remembered; back to English.
+  await page.click('#options1');
+  await page.click('#language');
+  assert.equal((await state()).lang, 'tr', 'the language button switches to Turkish');
+  assert.match(await page.textContent('#options'), /Ayarlar/, 'the options card is in Turkish');
+  assert.ok(!(await page.isVisible('#paceNote')), 'from the menu the pace note is hidden');
+  await page.click('#settings [data-setting="pace"] button[data-value="calm"]');
+  await page.click('#settings [data-setting="look"] button[data-value="dusk"]');
+  assert.deepEqual([(await state()).settings.pace, (await state()).settings.look], ['calm', 'dusk'], 'settings change');
+  await sleep(250);
+  await page.screenshot({ path: join(SHOTS, `${phone}-4c-options-tr.png`) });
+  await page.click('#optionsBack');
+  assert.match(await page.textContent('#play'), /2\. gün/, 'the menu is in Turkish');
+  await startGame(page);
+  shop = await state();
+  assert.ok(shop.time > 14 * 1.2, `the calm pace gives a longer morning (${shop.time} s before the rain)`);
+  await sleep(900);
+  await page.screenshot({ path: join(SHOTS, `${phone}-4d-day2-dusk-tr.png`) });
+  await page.click('#pause');
+  assert.match(await page.textContent('#paused'), /Devam|Sürdür|Dur/, 'the pause card is in Turkish');
+  await page.click('#options2');
+  assert.ok(await page.isVisible('#paceNote'), 'from the pause card the options say a new pace starts next morning');
+  assert.match(await page.textContent('#paceNote'), /sabah/, 'and say it in Turkish');
+  await sleep(250);
+  await page.screenshot({ path: join(SHOTS, `${phone}-4e-options-paused-tr.png`) });
+  await page.click('#settings [data-setting="pace"] button[data-value="steady"]');
+  await page.click('#settings [data-setting="look"] button[data-value="morning"]');
+  await page.click('#language');
+  assert.equal((await state()).lang, 'en', 'back to English');
+  await page.click('#optionsBack');
+  assert.ok((await state()).paused && await page.isVisible('#paused'), 'options opened from the pause card return to it');
+  await page.click('#quit'); await sleep(300);
 
   // One tap restarts: the field picker, then field 1 again.
   await page.click('#fields');
@@ -212,14 +265,21 @@ async function hiring(browser, device, phone) {
   assert.ok(st.helpers.strong.hired, 'a tap hires the strong one');
   await tapSlot(page, 'strong');
   assert.ok((await state()).helpers.strong.hired, 'a quick second tap does not send him home');
+  await drive(page, { stopAt: 12 });
+  // Standing still: after 5 s the neighbours stop and the game says so; moving again puts them back to work.
+  await until(page, () => window.harvestSim().lazy, 'the neighbours stop when the farmer stands still', 9000);
+  assert.ok((await state()).fx.includes('lazy'), 'standing still is answered with a cue');
+  await sleep(300);
+  await page.screenshot({ path: join(SHOTS, `${phone}-5a-lazy.png`) });
   await drive(page, { stopAt: 25 });
+  assert.ok(!(await page.evaluate(() => window.harvestSim().lazy)), 'moving puts the neighbours back to work');
   await page.screenshot({ path: join(SHOTS, `${phone}-5-hired.png`) });
   await page.click('#pause');
   await page.click('#stopHere');
   await until(page, () => window.harvestState().screen === 'end', 'end card after Stop here', 6000);
   st = await state();
   assert.equal(st.result.why, 'stopped');
-  assert.ok(st.result.each.strong > 0 && st.result.each.strong < 22, `the strong one paid for part of a morning: ${st.result.each.strong}`);
+  assert.ok(st.result.each.strong > 0 && st.result.each.strong < 18, `the strong one paid for part of a morning: ${st.result.each.strong}`);
   assert.equal(st.result.kept, Math.max(0, st.result.cart - st.result.pay + st.result.bonus), 'kept = cart - pay + bonus');
   assert.match(await page.textContent('#ledger'), /Strong one/, 'the ledger names the strong one');
   await sleep(1200);
@@ -228,7 +288,7 @@ async function hiring(browser, device, phone) {
   assert.equal((await state()).level, 3, 'one tap plays again');
   await leave(page);
   await sleep(300);
-  assert.ok(context.labSent.some(r => r.game === 'harvest' && r.kind === 'run' && r.data.outcome === 'stopped' && r.data.events.some(e => e.type === 'hire')), 'the stopped morning and the hire sent to the lab');
+  assert.ok(context.labSent.some(r => r.game === 'harvest' && r.kind === 'run' && (r.data.outcome === 'stopped' || r.data.summary?.why === 'stopped') && r.data.events.some(e => e.type === 'hire')), 'the stopped morning and the hire sent to the lab');
   assert.deepEqual(errors, [], 'page errors on field 3');
   await context.close();
 }
@@ -241,11 +301,11 @@ async function today(browser, device, phone) {
   await page.evaluate(() => localStorage.setItem('harvest:hint', '1'));
   await page.reload();
   await startGame(page, '#daily');
-  const a = await state(), dig = await page.evaluate(() => { const s = window.harvestSim(); return [s.cols, s.rows, Array.from(s.st).join('')]; });
+  const a = await state(), dig = await page.evaluate(() => { const s = window.harvestSim(); return [s.cols, s.rows, Array.from(s.st, v => v ? 1 : 0).join('') + Array.from(s.gold).join('')]; });
   assert.ok(a.daily && a.today === '2026-11-20', "today's field starts");
   await leave(page);
   await startGame(page, '#daily');
-  assert.deepEqual(await page.evaluate(() => { const s = window.harvestSim(); return [s.cols, s.rows, Array.from(s.st).join('')]; }), dig, 'the same date gives the same field');
+  assert.deepEqual(await page.evaluate(() => { const s = window.harvestSim(); return [s.cols, s.rows, Array.from(s.st, v => v ? 1 : 0).join('') + Array.from(s.gold).join('')]; }), dig, 'the same date gives the same field');
   await sleep(2600);
   await page.screenshot({ path: join(SHOTS, `${phone}-7-today.png`) });
   await drive(page, { ms: 60000 });
@@ -258,11 +318,11 @@ async function today(browser, device, phone) {
   await page.screenshot({ path: join(SHOTS, `${phone}-8-today-end.png`) });
   await page.click('#toMenu');
   assert.match(await page.textContent('#menuLine'), new RegExp(`today's best ${end.dailyBest}`), "the menu shows today's best");
-  const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('harvest-save')));
+  const saved = (await readSave(page));
   assert.deepEqual(Object.keys(saved.daily).sort(), ['2026-11-19', '2026-11-20'], 'a bad daily entry is dropped');
   await page.goto(`${base}/harvest/?date=2026-11-21`);
   await startGame(page, '#daily');
-  assert.notDeepEqual(await page.evaluate(() => { const s = window.harvestSim(); return [s.cols, s.rows, Array.from(s.st).join('')]; }), dig, 'another date gives another field');
+  assert.notDeepEqual(await page.evaluate(() => { const s = window.harvestSim(); return [s.cols, s.rows, Array.from(s.st, v => v ? 1 : 0).join('') + Array.from(s.gold).join('')]; }), dig, 'another date gives another field');
   await leave(page);
   assert.deepEqual(errors, [], "page errors on today's field");
   await context.close();
@@ -282,30 +342,42 @@ async function rain(browser, device, phone, reducedMotion = 'no-preference') {
   const st = await state();
   assert.ok(st.rainWheat >= 5, `standing wheat keeps visible soaked stalks (${st.rainWheat} cells)`);
   const wet = await page.evaluate(() => { const s = window.harvestSim(); return { front: s.front, soaked: s.stats.soaked, standing: Array.from(s.st).filter(v => v === 1).length }; });
-  assert.ok(wet.front > 0 && wet.front < st.cols && wet.soaked >= st.rainWheat && wet.standing > 0, 'rain has wet wheat behind it and standing wheat ahead');
+  assert.ok(wet.front >= 0 && wet.front < st.lines - 1 && wet.soaked >= st.rainWheat && wet.standing > 0, 'rain has wet wheat behind it and standing wheat ahead');
   await page.screenshot({ path: join(SHOTS, `${phone}-rain${reducedMotion === 'reduce' ? '-reduced' : ''}.png`) });
   console.log(`     ${phone}: rain reached ${st.rainWheat} standing cells, ${wet.standing} still standing${reducedMotion === 'reduce' ? ' (reduced motion)' : ''}`);
   assert.deepEqual(errors, [], 'page errors during rain');
   await context.close();
 }
 
-// 360 x 640: the last field, every slot, nothing too small.
+// 320 x 568: day 12, every slot, nothing too small.
 async function small(browser) {
-  const { context, page, errors } = await open(browser, { viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const { context, page, errors } = await open(browser, { viewport: { width: 320, height: 568 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await page.goto(`${base}/harvest/?level=12&seed=4`);
   await setSave(page, { v: 1, stars: [...Array(11).fill(1), 0], best: blank() });
   await page.evaluate(() => localStorage.setItem('harvest:hint', '1'));
   await page.reload();
-  await page.screenshot({ path: join(SHOTS, 'small-360-menu.png') });
+  await page.screenshot({ path: join(SHOTS, 'small-320-menu.png') });
   await startGame(page);
   await drive(page, { stopAt: 12 });
   const st = await state();
   assert.equal(st.slots.length, 5, 'four neighbours and the whetstone');
-  assert.ok(st.minTouch >= 48, `360 px wide: smallest slot ${st.minTouch.toFixed(0)} px`);
+  assert.ok(st.minTouch >= 48, `320 px wide: smallest slot ${st.minTouch.toFixed(0)} px`);
   const fieldBottom = st.view.oy + (st.rows + 1.7) * st.view.c;
   assert.ok(fieldBottom <= st.view.vergeTop + 1, `the lane ends above the verge (${fieldBottom.toFixed(0)} <= ${st.view.vergeTop.toFixed(0)})`);
-  assert.ok(st.view.ox >= 0 && st.view.ox + st.cols * st.view.c <= 360, 'the field fits the width');
-  await page.screenshot({ path: join(SHOTS, 'small-360-field12.png') });
+  assert.ok(st.view.ox >= 0 && st.view.ox + st.cols * st.view.c <= 320, 'the field fits the width');
+  await page.screenshot({ path: join(SHOTS, 'small-320-day12.png') });
+  // Turning the phone mid-morning: the field is laid out again inside the new screen, and play goes on.
+  await page.setViewportSize({ width: 568, height: 320 });
+  await until(page, () => window.harvestState().view.W === 568, 'the view follows the turned phone', 4000);
+  let turned = await state();
+  assert.ok(turned.view.ox >= 0 && turned.view.ox + turned.cols * turned.view.c <= 568 && turned.view.oy + (turned.rows + 1.7) * turned.view.c <= turned.view.vergeTop + 1, 'turned sideways the whole field and the lane are on screen above the neighbours');
+  await page.screenshot({ path: join(SHOTS, 'small-turned.png') });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await until(page, () => window.harvestState().view.W === 320, 'and back', 4000);
+  const t1 = (await state()).t;
+  if ((await state()).paused) await page.click('#resume');
+  await drive(page, { stopAt: t1 + 2 });
+  assert.ok((await state()).t > t1 + 1, 'play goes on after turning back');
   await leave(page);
   assert.deepEqual(errors, [], 'page errors on the small screen');
   await context.close();
@@ -313,7 +385,7 @@ async function small(browser) {
 
 // Desktop: mouse to hold and move, keys to walk, 1 to hire, Space to sharpen, Escape to pause.
 async function desktop(browser) {
-  const { context, page, errors } = await open(browser, { viewport: { width: 1280, height: 800 } });
+  const { context, page, errors } = await open(browser, { viewport: { width: 1280, height: 720 } });
   await page.goto(`${base}/harvest/?level=3&seed=2`);
   await setSave(page, { v: 1, stars: [1, 1, ...blank(10)], best: blank() });
   await page.reload();
@@ -348,6 +420,104 @@ async function desktop(browser) {
   await context.close();
 }
 
+// A returning player: an old save (before the barn) keeps its stars and bests and gets a barn worth its best mornings;
+// days after twelve live in their own field of the save; the way back to the small games shows only when asked for.
+async function returning(browser, device, phone) {
+  const { context, page, errors } = await open(browser, { ...device });
+  const old = { v: 1, sound: true, stars: [3, 2, 1, ...blank(9)], best: [26, 40, 37, ...blank(9)], runs: 7, daily: { '2026-11-19': 40 }, board: [{ d: '2026-11-19', k: 40, n: 1 }] };
+  await page.goto(`${base}/harvest/`);
+  await setSave(page, old);
+  await page.evaluate(() => localStorage.setItem('harvest:hint', '1'));
+  await page.reload();
+  await until(page, () => window.harvestState && window.harvestState().screen === 'menu', 'menu for a returning player');
+  let st = await state();
+  assert.deepEqual([st.stars, st.best, st.runs, st.board], [old.stars, old.best, old.runs, old.board], 'the old save loads as it was');
+  assert.equal(st.bank, 103, 'the barn starts with the best of each passed morning');
+  assert.equal(st.unlocked, 4, 'the next day is day 4');
+  assert.match(await page.textContent('#play'), /Day 4/);
+  assert.equal(await page.locator('.kit-home').count(), 0, 'no way-back link unless the player came from the small games');
+  // Days after twelve.
+  const far = { ...old, stars: Array(12).fill(1), best: Array(12).fill(30), more: { stars: { 13: 2 }, best: { 13: 80 } }, bank: 500, paid: {}, tools: { boots: 4, straps: 3, glass: 3, tarp: 1, ox: 1 } };
+  await setSave(page, far);
+  await page.goto(`${base}/harvest/?from=small&seed=3`);
+  await until(page, () => window.harvestState && window.harvestState().screen === 'menu', 'menu on day 14');
+  st = await state();
+  assert.ok(st.unlocked === 14 && st.stars.length === 12 && st.best.length === 12, 'days after twelve do not grow the old lists');
+  assert.match(await page.textContent('#play'), /Day 14/);
+  assert.ok(await page.isVisible('#menu .kit-home'), 'opened from the small games: the way back shows on the menu');
+  assert.match(await page.getAttribute('#menu .kit-home', 'href'), /^\/small\//);
+  await page.click('#fields');
+  assert.equal(await page.locator('#grid button').count(), 14, 'the day picker grows with the season');
+  await page.screenshot({ path: join(SHOTS, `${phone}-9-days.png`) });
+  await page.click('#levelsBack');
+  await page.click('#barn1');
+  assert.equal(await page.locator('#stalls button:disabled').count(), 4, 'every tool owned: nothing left to buy (the ox button stays, to rest it)');
+  await page.click('#stalls .stall[data-tool="ox"] button');
+  assert.match(await page.textContent('#stalls .stall[data-tool="ox"] button'), /In the stable/, 'an owned ox can be left in the stable');
+  assert.equal((await readSave(page)).stable, true, 'and that is saved');
+  await page.click('#stalls .stall[data-tool="ox"] button');
+  assert.match(await page.textContent('#stalls .stall[data-tool="ox"] button'), /In harness/, 'and put back to work');
+  await page.screenshot({ path: join(SHOTS, `${phone}-9b-market-full.png`) });
+  await page.click('#marketBack');
+  await startGame(page);
+  st = await state();
+  assert.ok(st.day === 14 && st.cols <= 10 && st.view.ox >= 0, 'day 14 starts and fits');
+  await drive(page, { ms: 150000 });
+  await until(page, () => window.harvestState().screen === 'end', 'day 14 end card', 10000);
+  st = await state();
+  console.log(`     ${phone}: day 14 with every tool kept ${st.result.kept} of ${st.result.value} (${st.result.stars} stars) in ${st.t.toFixed(0)} s`);
+  await sleep(1200);
+  await page.screenshot({ path: join(SHOTS, `${phone}-9c-day14-end.png`) });
+  assert.ok(await page.isVisible('#end .kit-home'), 'the way back shows on the end card');
+  const saved = (await readSave(page));
+  assert.ok(saved.stars.length === 12 && saved.best.length === 12 && saved.more.stars[13] === 2, 'the save keeps its shape');
+  assert.deepEqual(Object.keys(JSON.parse(await page.evaluate(() => localStorage.getItem('harvest-save')))).sort(), ['best', 'board', 'daily', 'runs', 'sound', 'stars', 'v'], 'harvest-save holds only the fields it always had; the rest is in harvest-barn');
+  if (st.result.passed) assert.ok(saved.more.stars[14] === st.result.stars && saved.more.best[14] === st.result.kept && saved.bank === 500 + st.result.kept, 'day 14 is saved beside the old lists and paid into the barn');
+  else assert.ok(!saved.more.stars[14] && saved.bank === 500, 'a failed morning pays nothing');
+  const hub = JSON.parse(await page.evaluate(() => localStorage.getItem('hub:results')) || '{}');
+  assert.ok(hub.harvest?.runs >= 1 && (hub.harvest.wins >= 1) === st.result.passed, 'the small games home hears how the run ended');
+  assert.deepEqual(errors, [], 'page errors for a returning player');
+  await context.close();
+}
+
+// Leaving through Pause and Menu in the moment after the morning has ended must not throw the morning away.
+async function leaveAtTheEnd(browser, device) {
+  const { context, page, errors } = await open(browser, { ...device });
+  await page.goto(`${base}/harvest/?seed=7&hint=0`);
+  await page.evaluate(() => { localStorage.setItem('harvest:hint', '1'); localStorage.setItem('hf-lab-send-localhost', '1'); });
+  await page.reload();
+  await startGame(page);
+  await drive(page, { ms: 90000 });
+  await page.click('#pause');
+  assert.ok((await state()).over && (await state()).screen === 'paused', 'paused in the moment after the end');
+  const kept = (await state()).result.kept;
+  await page.click('#quit');
+  const st = await state();
+  assert.ok(st.screen === 'menu' && st.stars[0] >= 1 && st.best[0] === kept && st.bank === kept, `the finished morning is saved before leaving (kept ${kept}, barn ${st.bank})`);
+  await sleep(300);
+  assert.equal(context.labSent.filter(r => r.kind === 'run' && r.data.outcome === 'won').length, 1, 'and reported once as won');
+  assert.deepEqual(errors, [], 'page errors when leaving at the end');
+  await context.close();
+}
+
+// A tablet (768 x 1024): the field and the cards fit and are not stretched off screen.
+async function tablet(browser) {
+  const { context, page, errors } = await open(browser, { viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await page.goto(`${base}/harvest/?level=9&seed=4`);
+  await setSave(page, { v: 1, stars: [...Array(8).fill(1), ...blank(4)], best: blank() });
+  await page.evaluate(() => localStorage.setItem('harvest:hint', '1'));
+  await page.reload();
+  await startGame(page);
+  await drive(page, { stopAt: 10 });
+  const st = await state();
+  assert.ok(st.view.ox >= 0 && st.view.ox + st.cols * st.view.c <= 768 && st.view.oy + st.rows * st.view.c <= st.view.vergeTop + 1, 'the field fits a tablet');
+  assert.ok(st.cart > 0 || st.me.carryN > 0, 'play works by touch on a tablet');
+  await page.screenshot({ path: join(SHOTS, 'tablet-day9.png') });
+  await leave(page);
+  assert.deepEqual(errors, [], 'page errors on a tablet');
+  await context.close();
+}
+
 const only = process.argv[2];
 let failed = 0;
 for (const [phone, [engine, device]] of Object.entries(PHONES)) {
@@ -361,9 +531,10 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     await context.close();
     await hiring(browser, device, phone);
     await today(browser, device, phone);
+    await returning(browser, device, phone);
     await rain(browser, device, phone);
     if (phone === 'chromium') await rain(browser, device, phone, 'reduce');
-    if (phone === 'chromium') { await small(browser); await desktop(browser); }
+    if (phone === 'chromium') { await leaveAtTheEnd(browser, device); await small(browser); await tablet(browser); await desktop(browser); }
     console.log(`ok   harvest on ${phone} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
   } catch (e) {
     failed++;

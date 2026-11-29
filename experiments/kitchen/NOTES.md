@@ -1131,3 +1131,78 @@ boxes of seven menu controls each frame and asserts one entry while the card is 
 logged two, 145 px apart). The settings open through a grid row that grows from 0 to its full height in about
 0.26 s where the browser can animate grid rows (it snaps on older ones) (heights logged per frame: 0, 37, 72, 103, 129, 150 ... 194 px), the cog turns a quarter turn, and closed
 settings are `inert`. Outside review: the unseen card now uses `visibility`, so it takes no taps or focus; the fallback moved to 12 s; focus returns to the cog on close. Not checked: a person on a slow phone connection; the 12 s fallback.
+
+### Owner notes of 2026-11-29: menu, shop, cutting board, Rush length and start
+
+The owner: a Rush shift is too long and could start harder than the story; the shop's scrolling middle is too
+narrow; small things such as a radish vanish under the cutting board; the menu should not move when settings open.
+**Pass lines, written before each change.**
+- Menu: opening or closing settings moves no menu button (frame by frame, Day, Rush, Shop and the balance keep
+  their position). The settings appear as a panel from the cog and fit on screen at 320 by 568. A tap outside closes it.
+- Shop: at 390 by 844 the scrolling list is at least 30% taller than before (375 px) with the same items.
+- Board: every ingredient's lowest point is on or above the board's top when laid out to chop, and every bit that
+  settles on the board rests on it. The check must also show the old placement failing.
+- Rush: a shift lasts 90 s (Lunch 70 s), the Lively Rush multiplier starts at 1.45 (was 1.3), and the star lines are
+  re-measured so the bots' spread checks still hold.
+
+**Results.** Menu: `walks/cog.mjs` logs the four controls each frame while the panel scales in and asserts one
+position; the panel fits at 320 by 568 in Turkish. Shop: the list is 505 px at 390 by 844 (was 375, +35%); the rank
+box is tighter, the two foot buttons share a row, and on phones the shop card is 12 px from the edges. Board: the
+board's top is 2.1 cm above where every ingredient was laid, so all of them sat partly inside it and a radish, the
+flattest, all but vanished; pieces are now seated by their lowest point, and a bit landing on the board is raised
+onto it. `walks/board.mjs` asserts the old placement sank every ingredient and the new one seats all of them, then
+plays a Rush and checks pieces and settled bits. Rush: new star lines from `node measure.mjs lines` (rank 0 one star
+110, was 145); rank 1 Lively Rush multiplier 1.60 (was 1.50). Not checked: how a person feels the shorter,
+faster shift.
+
+**Outside review (Opus, eight findings).** Fixed: cut slices had stopped flying (spawned under their new rest height,
+so they landed on the first frame; the board walk now asserts slices fly); a tap outside the settings panel also
+pressed what it landed on (now used up, as a popover does; the walk taps Shop through it and stays on the menu);
+Escape did not close the panel and focus could wander behind it (Escape closes, focus moves into the panel, and
+focus leaving by keyboard closes it); the shop's rank button was 38 px tall (now 44); settled bits hovered up to a
+centimetre (precise boxes, rest offset 3 mm); the knife and the aim plane were still at the old board height (both
+follow the measured top). Not fixed: a Rush best score earned on 120 s shifts stays as the best to beat; pieces that
+slide past the board's ends at high ranks hang beside it, as before this change.
+
+## Owner note of 2026-11-29: a Rush where you switch freely (a setting to try)
+The owner: Rush could differ more, "letting you switch between collecting and cutting and cooking arbitrarily,
+making that the challenge", unsure. Built as a setting, **Rush: switch freely** (key `kitchen-juggle`, values
+`one` and `juggle`, default `one`), fixed when a shift starts and sent with the shift's record, so it can be tried
+and compared without changing the default.
+
+Rules in the switch-freely mode: going to the stove is the player's choice (a Cook button when a guest's food is
+all on the tray; nothing happens by itself). At any live station a Sky button leaves the dish where it is; the sky,
+frozen while you were at the stove, falls again from where it stopped; a Back button returns to the same station.
+The guest at the counter keeps waiting while you are away, and their tip is set when the dish is served, not when
+it starts. Food already frying keeps frying while you are away (the Back button fills as it heats: green in the
+band, amber past it, red once it is burnt), and it is judged when you return if it reached the green. One dish at a time.
+
+**Pass lines, written before the change.**
+- Default mode: `node bots.mjs` still ends `rush: ok` with the same numbers, and no switch button ever shows.
+- Switch-freely mode: a walk starts a fry, goes to the sky, catches at least one item there, returns to the same
+  dish, serves it, and the shift can still end. The sky does not move while the player is at a station.
+- A tap on the switch button during the microwave step does not stop the needle; one during the chop step does not
+  strike.
+- The doors can close while a dish is left, and the shift ends only after that dish is served.
+- A fry left on the heat reaches the burn zone with the button red, and is judged on return.
+
+**Results.** `node bots.mjs`: the default mode is unchanged (`rush: ok`); new checks show the sky frozen while the
+cook is at a station and falling while away, the counter guest's patience draining and the tip set at the serve, a
+guest who serves themselves while a dish is left not taking the dish's place, and a shift whose doors closed ending
+only after the left dish is served. Making the sky run at the stove fails the frozen-sky check. `walks/juggle.mjs`
+(English and Turkish, 390 by 844) turns the setting on from the menu, sees that nothing goes to the stove by itself,
+leaves a fry and a chop step three times without finishing them, sees the sky fall and items caught while away,
+returns to the same station and dish each time, and leaves a fry until the button turns green and then red, after
+which the fry is judged on return. A lifted key or finger while away no longer starts the fry's grace timer (it
+would have served the fry raw a moment after the return). Not checked: the microwave and blender stations in this
+mode, and how it feels to a person. Juggle shifts use the same targets and ladder as one dish at a time.
+
+**Outside review (Opus, eight findings, all fixed).** A thumb or key that went down in the sky and lifted after Back
+started the fry's grace and served it under the band (a lift now judges only a pan that was held); a pause while away
+did the same (no grace while away, and Back clears it); the switch button stayed drawn over the pause card, the menu
+and later days (hidden off the play screen and when a Rush is cleared); time away counted against the chop and
+blender timers (the clock is moved on by the time away); red on the button came before the fry was actually burnt
+(now green, amber past the band, red past 0.95, where it is judged burnt); a fridged guest at the counter lost
+patience (the fridge time is used first); a tap on a guest while away did nothing silently (it now says to go back
+to the dish first: the wheel is for a cook with no dish at the counter); a Rush started from the test hook while away
+left the old dish in the scene.

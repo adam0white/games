@@ -21,22 +21,28 @@ export function takePlayNotice(mode) {
 // Carry only the net menu preference into the next admission in this tab.
 // The detached lobby notice never attaches a recorder.
 const tipKey = 'haul:pending-bot-tip';
-export function rememberBotTipChange(from, to) {
+const homeKey = 'haul:pending-home';
+function rememberChange(key, from, to) {
   try {
     if (localStorage.getItem('hf-lab-recording-off') === '1' ||
         localStorage.getItem('hf-lab-events-off:crumbwar') === '1') {
-      sessionStorage.removeItem(tipKey);
+      sessionStorage.removeItem(key);
       return;
     }
-    const initial = sessionStorage.getItem(tipKey) ?? from;
-    if (initial === to) sessionStorage.removeItem(tipKey);
-    else sessionStorage.setItem(tipKey, initial);
+    const initial = sessionStorage.getItem(key) ?? from;
+    if (initial === to) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, initial);
   } catch { /* Settings still work without tab storage. */ }
 }
-export function takeBotTipChange() {
+function takeChange(key, choices) {
   try {
-    const from = sessionStorage.getItem(tipKey);
-    sessionStorage.removeItem(tipKey);
-    return ['on', 'off'].includes(from) ? from : null;
+    const from = sessionStorage.getItem(key);
+    sessionStorage.removeItem(key);
+    return choices.includes(from) ? from : null;
   } catch { return null; }
 }
+
+export const rememberBotTipChange = (from, to) => rememberChange(tipKey, from, to);
+export const takeBotTipChange = () => takeChange(tipKey, ['on', 'off']);
+export const rememberHomeChange = (from, to) => rememberChange(homeKey, from, to);
+export const takeHomeChange = () => takeChange(homeKey, ['climb', 'doors', 'arena']);

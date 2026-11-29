@@ -20,30 +20,103 @@ const number = (n, digits = 0) => n.toLocaleString(i18n.lang(), { minimumFractio
 
 const $ = id => document.getElementById(id), canvas = $('view'), g = canvas.getContext('2d');
 const COLORS = ['#e2574c', '#4c8fe2', '#5fbf6a', '#e8c84a'], TICK_MS = 1000 / C.TICK_HZ, DELAY = 3;
-const mode = getMode(location.pathname.split('/')[2] || 'classic');
-document.body.dataset.mode = mode.name;
+let mode = getMode(location.pathname.split('/')[2] || 'classic');
+const modeKeys = { classic: 'Classic', feast: 'Feast', rush: 'Rush' };
+let feast, rush;
+
+// Build the three URLs' common home from the same rules the room uses.
+const homeModes = [mode.name, ...Object.keys(modeKeys).filter(name => name !== mode.name)];
+$('mode-grid').innerHTML = homeModes.map(name => {
+  const key = modeKeys[name];
+  return `<article class="mode-card" data-mode="${name}" aria-labelledby="name-${name}">
+    <div class="scene" aria-hidden="true"><i class="terrain"></i><i class="ant lead"></i><i class="ant rival"></i><i class="crumb"></i></div>
+    <div class="mode-copy">
+      <h2 id="name-${name}" data-i18n="mode${key}"></h2>
+      <p class="hook" data-i18n="hook${key}"></p>
+      <p class="goal" data-i18n="goal${key}"></p>
+      <p class="facts" id="facts-${name}"></p>
+      <button type="button" class="mode-play" data-play="${name}"></button>
+    </div>
+  </article>`;
+}).join('');
+const plays = document.querySelectorAll('[data-play]');
+const layouts = document.querySelectorAll('[data-home-choice]');
+const homeOption = { values: ['cards', 'spotlight'], def: 'cards' };
+let prefs;
+const queryHome = new URLSearchParams(location.search).get('home');
+const previewHome = homeOption.values.includes(queryHome) ? queryHome : null;
+function showLayout(value) {
+  $('card').dataset.home = value;
+  for (const button of layouts) button.setAttribute('aria-pressed', String(button.dataset.homeChoice === value));
+}
+showLayout(previewHome ?? homeOption.def);
+for (const button of layouts) button.disabled = true;
+import('/kit/settings.js').then(({ settings }) => {
+  prefs = settings('crumbwar', { home: homeOption }, {
+    rec: { event(type, change) {
+      // A screenshot URL can override the saved layout. Record what the person actually changed.
+      const from = $('card').dataset.home;
+      if (from !== change.to && record.noticed()) {
+        mountNotice(true);
+        try { rec.event(type, { ...change, from }); }
+        finally { mountNotice(false); }
+      }
+    } },
+  });
+  showLayout(previewHome ?? prefs.get('home'));
+}).catch(() => {}).finally(() => { for (const button of layouts) button.disabled = false; });
+
+for (const button of layouts) button.addEventListener('click', () => {
+  const value = button.dataset.homeChoice;
+  if (prefs?.get('home') === value && $('card').dataset.home !== value) {
+    prefs.track('home', value, $('card').dataset.home);
+  }
+  prefs?.set('home', value);
+  showLayout(value);
+  const url = new URL(location.href);
+  // Always carry an explicit choice in the URL: blocked storage may keep it only in memory.
+  {
+    url.searchParams.set('home', value);
+    history.replaceState(history.state, '', url);
+    modeLinks();
+  }
+});
+
+function selectMode(name) {
+  mode = getMode(name);
+  feast = name === 'feast';
+  rush = name === 'rush';
+  document.body.dataset.mode = name;
+  for (const card of document.querySelectorAll('.mode-card')) card.dataset.selected = String(card.dataset.mode === name);
+  for (const button of plays) button.id = button.dataset.play === name ? 'play' : '';
+  $('mode-about').dataset.i18n = 'about' + modeKeys[name];
+  $('mode-controls').dataset.i18nRich = feast ? 'controlsFeast' : 'controls';
+  $('mode-meter').dataset.i18n = feast ? 'promotionBar' : 'healthBar';
+  $('stamina-meter').hidden = feast;
+  modeLinks();
+}
 function modeLinks() {
   for (const a of document.querySelectorAll('[data-mode-link]')) {
     const url = new URL(a.href);
     url.search = location.search;
     a.href = url.href;
     if (a.dataset.modeLink === mode.name) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
   }
 }
-modeLinks();
+selectMode(mode.name);
 const agent = new URLSearchParams(location.search).get('labRunSource') === 'agent';
 let ws = null, me = null, pred = null, ants = new Map(), food = new Map(), scores = null, snap = null;
 let offset = null, acc = 0, last = 0, retries = 0, bytesIn = 0, kbps = 0, rtt = 0, pingAt = new Map(), nonce = 0, lastTick = 0, session = null;
 let waitingForRound = false, reconnectTimer = null;
 let prevX = 0, prevY = 0, joined = false, feedUntil = 0, playing = false, avoid = '', avoided = 0;
-const feast = mode.name === 'feast', rush = mode.name === 'rush';
 const goalText = i => t('goals')[i ?? 0];
-const MODE_KEY = { classic: 'Classic', feast: 'Feast', rush: 'Rush' }[mode.name];
 const GOAL_NEED = [3, 5, 1, 1];
 const sizeOf = mass => Math.min(3.6, Math.sqrt(Math.max(10, mass ?? 10) / 10));
 const input = { angle: 0, move: false, sprint: false, keys: new Set(), stick: null, mouse: false };
 
-function resize() { const d = Math.min(2, devicePixelRatio || 1); canvas.width = innerWidth * d; canvas.height = innerHeight * d; }
+let paintedHome = null;
+function resize() { paintedHome = null; const d = Math.min(2, devicePixelRatio || 1); canvas.width = innerWidth * d; canvas.height = innerHeight * d; }
 addEventListener('resize', resize); resize();
 
 // kind: '' for a plain line, 'event' for something on the field, 'good' for the player's own success. Each new line
@@ -75,13 +148,20 @@ const rankName = i => t('ranks')[i] ?? RANKS[i];
 let status = null;
 function setStatus(key, vars) { status = key ? [key, vars] : null; $('status').textContent = key ? t(key, vars) : ''; }
 function redraw() {
-  document.title = $('title').textContent = t('heading', { mode: t('mode' + MODE_KEY) });
+  const modeName = t('mode' + modeKeys[mode.name]);
+  document.title = t('heading', { mode: modeName });
+  $('home-help').textContent = t('howTo', { mode: modeName });
   for (const e of document.querySelectorAll('[data-i18n]')) e.textContent = t(e.dataset.i18n);
   for (const e of document.querySelectorAll('[data-i18n-aria]')) e.setAttribute('aria-label', t(e.dataset.i18nAria));
   for (const e of document.querySelectorAll('[data-i18n-rich]')) e.replaceChildren(...t(e.dataset.i18nRich).split('*').map((part, i) => {
     if (!(i % 2)) return part;
     const b = document.createElement('b'); b.textContent = part; return b;
   }));
+  for (const button of plays) {
+    const rules = getMode(button.dataset.play);
+    $('facts-' + rules.name).textContent = t('homeFacts', { minutes: rules.roundSeconds / 60, ants: rules.minAnts });
+    button.textContent = t('playMode', { mode: t('mode' + modeKeys[rules.name]) });
+  }
   if (status) $('status').textContent = t(...status);
   $('notes-button')?.setAttribute('aria-label', t('notes'));
   if (scores) hud();
@@ -95,13 +175,18 @@ function switchLanguage() {
 }
 $('language').addEventListener('click', switchLanguage);
 $('notes-script')?.addEventListener('load', () => $('notes-button')?.setAttribute('aria-label', t('notes')));
+redraw();
 const wordsReady = import('/kit/i18n.js')
   .then(({ words }) => { i18n = words(tables); $('language').hidden = i18n.langs.length < 2; })
   .catch(() => {})
   .then(redraw);
 
+function disablePlay(disabled) {
+  for (const button of plays) button.disabled = disabled;
+}
+
 function connect() {
-  $('play').disabled = true; setStatus('finding');
+  disablePlay(true); setStatus('finding');
   const u = new URL('/crumbwar/play', location.href); u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   u.searchParams.set('mode', mode.name);
   u.searchParams.set('v', C.PROTO); // the Worker tells a page of another version to reload (UPDATE_CODE)
@@ -118,7 +203,7 @@ function connect() {
     // A replacement socket, idle eviction, or repeated lag ends automatic retries.
     if (![4001, 4003, C.REPEATED_LAG_CODE].includes(e.code) && me && retries < 4) { say(t('reconnecting'), 60000); reconnectTimer = setTimeout(connect, 400 * 2 ** retries++); return; }
     record.end(e.code === 4003 ? 'idle' : 'lost-connection');
-    leaveSeat(); $('play').disabled = false;
+    leaveSeat(); disablePlay(false);
     if (e.code === 4003) setStatus('away'); else if (e.code === 1006 || !e.code) setStatus('unreachable'); else setStatus('disconnected', { code: e.code });
   };
 }
@@ -137,8 +222,8 @@ function updated() {
   ws = null; playing = false; record.end('lost-connection');
   leaveSeat();
   let store = null; try { store = sessionStorage; } catch {}
-  if (mayReload(store, Date.now())) { $('play').disabled = true; setStatus('reloading'); location.reload(); return; }
-  $('play').disabled = false; setStatus('updatedReload');
+  if (mayReload(store, Date.now())) { disablePlay(true); setStatus('reloading'); location.reload(); return; }
+  disablePlay(false); setStatus('updatedReload');
 }
 
 // A socket can go quiet without closing (a dead network path, or a close that never completes). The server
@@ -216,7 +301,7 @@ function hud() {
   const s = scores;
   $('colonies').hidden = feast;
   $('colonies').replaceChildren(...s.colony.map((v, i) => { const e = document.createElement('span'); e.textContent = colonyOf(i) + ' ' + v; e.style.background = COLORS[i]; if (me && i === me.colony) e.className = 'mine'; return e; }));
-  $('clock').textContent = t(s.inBreak ? 'nextRound' : 'clock', { mode: t('clock' + MODE_KEY), time: `${s.left / 60 | 0}:${String(s.left % 60).padStart(2, '0')}` });
+  $('clock').textContent = t(s.inBreak ? 'nextRound' : 'clock', { mode: t('clock' + modeKeys[mode.name]), time: `${s.left / 60 | 0}:${String(s.left % 60).padStart(2, '0')}` });
   $('top').replaceChildren(...s.top.map(p => { const e = document.createElement('li'); e.textContent = `${p.bot ? t('topBot', { name: nameOf(p.nameA, p.nameB) }) : nameOf(p.nameA, p.nameB)}  ${p.score}`; e.style.color = feast ? '#a6e38b' : COLORS[p.colony]; if (p.you) e.className = 'you'; return e; }));
   $('rank').textContent = feast && snap ? t('rankFeast', { rank: s.rank, ants: s.ants, title: rankName(snap.rank ?? rankOf(snap.mass)), size: snap.score }) : snap ? t('rankLine', { rank: s.rank, ants: s.ants, score: snap.score, size: snap.tier + 1 }) : '';
   document.body.classList.toggle('frenzy', rush && !s.inBreak && s.left <= 20);
@@ -304,7 +389,21 @@ function releaseInput() {
   }
 }
 addEventListener('blur', releaseInput);
-$('play').addEventListener('click', () => { record.armed = record.noticed(); connect(); });
+for (const button of plays) button.addEventListener('click', () => {
+  if (button.disabled || ws) return;
+  record.armed = record.noticed();
+  record.home = $('card').dataset.home;
+  const name = button.dataset.play;
+  if (name !== mode.name) {
+    const link = document.querySelector(`[data-mode-link="${name}"]`);
+    history.replaceState(history.state, '', new URL(link.href));
+    selectMode(name);
+    avoid = ''; avoided = 0;
+    redraw();
+  }
+  button.after($('status'));
+  connect();
+});
 
 $('again').addEventListener('click', () => {
   if (!playing || !me?.inBreak) return;
@@ -317,7 +416,7 @@ $('choose').addEventListener('click', () => {
   playing = false; ws = null;
   record.end('left'); leaveSeat();
   if (socket) socket.close(1000);
-  $('play').disabled = false; setStatus(null);
+  disablePlay(false); setStatus(null);
 });
 
 // A first-time player who does not touch for 3 s in play sees a see-through stick with a finger using it. The shared kit
@@ -341,30 +440,43 @@ import('/kit/hint.js')
 // per visit, whichever ends first. A record holds numbers only: no room, no ant name, no free text.
 // A record starts only if the notice was on the card when Play was pressed.
 let rec = null;
+// The kit checks whether the parent is connected when notice() runs. A notice
+// built detached stays readable on the home without starting its input buffer.
+function mountNotice(capture) {
+  const box = $('lab'), previous = box.querySelector('.lab-notice');
+  const p = rec.notice(capture ? box : document.createElement('div'));
+  if (!p) return;
+  const text = document.createElement('span'), link = p.querySelector('a');
+  text.dataset.i18n = 'notice';
+  text.textContent = t('notice');
+  if (link) { link.dataset.i18n = 'privacy'; link.textContent = t('privacy'); }
+  p.replaceChildren(text, ' ', ...(link ? [link] : []));
+  if (previous) previous.replaceWith(p);
+  else if (!capture) box.append(p);
+}
 import('/kit/lab.js')
   .then(({ lab }) => {
-    const r = lab('crumbwar'), box = $('lab'), p = r.notice(box);
-    // The notice and the switch take their words from this page's table. The kit's notice points to a pause menu;
-    // this game has none, so the table's notice points to the switch under it.
-    if (p) { const text = document.createElement('span'), link = p.querySelector('a'); text.dataset.i18n = 'notice'; if (link) link.dataset.i18n = 'privacy'; p.replaceChildren(text, ' ', ...(link ? [link] : [])); }
-    const toggle = r.toggle(box);
+    rec = lab('crumbwar');
+    mountNotice(false);
+    const toggle = rec.toggle($('lab'));
     if (toggle?.lastChild?.nodeType === 3) { const text = document.createElement('span'); text.dataset.i18n = 'recordPlay'; toggle.lastChild.replaceWith(text); }
-    rec = r; redraw();
+    redraw();
   })
   .catch(() => {});
 const median = v => { if (!v.length) return 0; const s = [...v].sort((a, b) => a - b), h = s.length >> 1; return Math.round(s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2); };
 const record = {
-  armed: false, run: null,
+  armed: false, home: null, run: null,
   noticed() {
     const card = $('card'), notice = $('lab').querySelector('.lab-notice');
-    if (!rec || card.hidden || !notice) return false;
+    if (!rec || document.visibilityState === 'hidden' || card.hidden || !notice) return false;
     const n = notice.getBoundingClientRect(), c = card.getBoundingClientRect();
     return n.height > 0 && n.top >= Math.max(0, c.top) && n.bottom <= Math.min(innerHeight, c.bottom);
   },
   begin(fresh) {
     if (!rec || !this.armed || !me || me.inBreak || document.visibilityState === 'hidden') return;
+    mountNotice(true);
     this.run = { at: performance.now(), token: me.token, score: 0, food: 0, trips: 0, kills: 0, deaths: 0, tier: 0, rtts: [], reconnects: 0 };
-    rec.start({ mode: mode.id, colony: me.colony, roundStart: fresh ? 1 : 0, again: fresh && waitingForRound ? 1 : 0 });
+    rec.start({ ...prefs?.snapshot(), home: this.home, mode: mode.id, colony: me.colony, roundStart: fresh ? 1 : 0, again: fresh && waitingForRound ? 1 : 0 });
   },
   joined() {
     // A resume (same token) carries on the open record and counts a reconnect; a new ant starts a new record.
@@ -393,6 +505,7 @@ const record = {
       tier: r.tier + 1, people: scores?.people ?? 0, ants: scores?.ants ?? 0, rttMedianMs: median(r.rtts), reconnects: r.reconnects };
     if (won !== undefined) summary.won = won;
     rec.end(outcome, summary);
+    mountNotice(false);
   },
 };
 // A record ended as the page unloads (a closed tab, a navigation) did not arrive in a headless Chromium test; the
@@ -417,6 +530,43 @@ function ant(x, y, heading, color, size, carry, alpha) {
   g.restore();
 }
 
+// The home shows a still view of the field. No room is joined until a player picks Play.
+function drawHomeField() {
+  const w = canvas.width, h = canvas.height;
+  const scale = Math.max(w, h) / 1000;
+  // The featured card sits to the left on desktop. On phones the field shows above it.
+  const x = w * .76 / scale, y = h * (innerWidth <= 740 ? .055 : .45) / scale;
+  g.setTransform(scale, 0, 0, scale, 0, 0);
+  g.fillStyle = '#5a4736';
+  g.fillRect(0, 0, w / scale, h / scale);
+  g.fillStyle = '#0000001c';
+  for (let row = 0; row < h / scale; row += 52) {
+    for (let col = (row / 52 % 2) * 26; col < w / scale; col += 52) g.fillRect(col, row, 3, 3);
+  }
+  g.save();
+  g.translate(x, y);
+  g.fillStyle = feast ? '#467049' : rush ? '#ffb06d18' : COLORS[0] + '33';
+  g.beginPath();
+  g.arc(0, 0, feast ? GRASS[0][2] : rush ? mode.hillRadius : C.NEST_R, 0, 2 * Math.PI);
+  g.fill();
+  if (rush || feast) {
+    g.strokeStyle = feast ? '#b3e2a8' : '#ffb06d';
+    g.lineWidth = 2;
+    if (rush) g.setLineDash([18, 10]);
+    g.stroke();
+    g.setLineDash([]);
+  } else {
+    g.fillStyle = COLORS[0] + '88';
+    g.beginPath(); g.arc(0, 0, C.DROP_R, 0, 2 * Math.PI); g.fill();
+  }
+  g.fillStyle = '#ecd9a4';
+  for (const [dx, dy] of [[-140, -100], [-158, -94], [-122, -115], [155, 94], [169, 115], [152, 120]]) g.fillRect(dx, dy, 6, 6);
+  ant(-108, -68, .55, feast ? '#a6e38b' : COLORS[0], feast ? 1.6 : 1, !feast && !rush, 1);
+  ant(-49, -36, .4, feast ? '#d9a97a' : COLORS[0], 1, 0, 1);
+  ant(63, 49, -2.4, feast ? '#d9a97a' : COLORS[1], 1, 0, 1);
+  g.restore();
+}
+
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(250, now - last); last = now;
@@ -430,6 +580,11 @@ function frame(now) {
     }
   }
   const W = canvas.width, H = canvas.height;
+  if (!$('card').hidden) {
+    if (paintedHome !== mode.name) { drawHomeField(); paintedHome = mode.name; }
+    return;
+  }
+  paintedHome = null;
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#4a3a2c'; g.fillRect(0, 0, W, H);
   if (!me || !pred || !snap || (me.inBreak && !waitingForRound)) return;
   // The same world on every screen: the longer side shows 1100 units, so no screen shape sees farther than VIEW.

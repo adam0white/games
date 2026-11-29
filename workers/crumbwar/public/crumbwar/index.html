@@ -14,8 +14,8 @@
   <div id="clock"></div>
   <ol id="top"></ol>
   <div id="self"><span id="rank"></span><span id="gain"></span><span id="carrying"></span>
-    <div class="meter"><span data-i18n="healthBar">Health</span><div class="bar"><i id="hp"></i></div></div>
-    <div class="meter"><span data-i18n="staminaBar">Stamina</span><div class="bar thin"><i id="stamina"></i></div></div>
+    <div class="meter"><span id="mode-meter" data-i18n="healthBar">Health</span><div class="bar"><i id="hp"></i></div></div>
+    <div id="stamina-meter" class="meter"><span data-i18n="staminaBar">Stamina</span><div class="bar thin"><i id="stamina"></i></div></div>
   </div>
   <div id="feed"></div>
   <div id="result" hidden>
@@ -26,19 +26,33 @@
   <div id="net"></div>
   <button id="sprint" type="button" data-i18n="sprint">Sprint</button>
 </div>
-<div id="card">
-  <h1 id="title">Crumbwar · Classic</h1>
-  <div class="modes"><nav aria-label="Game mode" data-i18n-aria="gameMode"><a data-mode-link="classic" href="/crumbwar/" data-i18n="modeClassic">Classic</a><a data-mode-link="feast" href="/crumbwar/feast/" data-i18n="modeFeast">Feast</a><a data-mode-link="rush" href="/crumbwar/rush/" data-i18n="modeRush">Rush</a></nav><button id="language" class="language" type="button" hidden aria-label="Switch to Turkish" data-i18n-aria="language"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.5" ry="8"/><path d="M2 10h16"/></svg><span data-i18n="languageCode" aria-hidden="true">Türkçe</span></button></div>
-  <p data-i18n="startClassic">Carry a crumb home. Bite rivals from behind.</p>
-  <details><summary data-i18n="howTo">How to play</summary>
-  <p data-i18n="aboutClassic">Four ant colonies share one field. Carry crumbs home to score for your colony. Bite enemy ants from behind: an ant bites what is in front of it, and a carrier cannot bite at all. Your own nest is safe. An enemy nest hurts.</p>
-  <p class="small" data-i18n-rich="controls">Drag to steer on a phone, or point with the mouse. Hold Sprint, Space or the mouse button to run. Ants marked <b>bot</b> are computer players that fill the room.</p>
+<main id="card" data-home="cards">
+  <header class="home-header modes">
+    <h1>Crumbwar</h1>
+    <button id="language" class="language" type="button" hidden aria-label="Switch to Turkish" data-i18n-aria="language"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.5" ry="8"/><path d="M2 10h16"/></svg><span data-i18n="languageCode" aria-hidden="true">Türkçe</span></button>
+  </header>
+  <p class="home-intro" data-i18n="homeIntro"></p>
+  <nav class="mode-tabs" aria-label="Game mode" data-i18n-aria="gameMode">
+    <a data-mode-link="classic" href="/crumbwar/" data-i18n="modeClassic">Classic</a>
+    <a data-mode-link="feast" href="/crumbwar/feast/" data-i18n="modeFeast">Feast</a>
+    <a data-mode-link="rush" href="/crumbwar/rush/" data-i18n="modeRush">Rush</a>
+  </nav>
+  <div id="mode-grid" class="mode-grid"></div>
+  <p id="status" role="status"></p>
+  <details>
+    <summary id="home-help">How to play</summary>
+    <p id="mode-about" data-i18n="aboutClassic">Four ant colonies share one field. Carry crumbs home to score for your colony. Bite enemy ants from behind: an ant bites what is in front of it, and a carrier cannot bite at all. Your own nest is safe. An enemy nest hurts.</p>
+    <p id="mode-controls" class="small" data-i18n-rich="controls">Drag to steer on a phone, or point with the mouse. Hold Sprint, Space or the mouse button to run. Ants marked <b>bot</b> are computer players that fill the room.</p>
   </details>
-  <p id="status" class="small"></p>
-  <button id="play" type="button" data-i18n="play">Play</button>
-  <a class="haul-link" data-mode-link="haul" href="/haul/">Haul ↗</a>
   <div id="lab"></div>
-</div>
+  <details class="home-settings">
+    <summary data-i18n="homeLayout">Home layout</summary>
+    <div class="home-layout" role="group" aria-label="Home layout" data-i18n-aria="homeLayout">
+      <button type="button" data-home-choice="cards" data-i18n="homeCards" aria-pressed="true">Cards</button>
+      <button type="button" data-home-choice="spotlight" data-i18n="homeSpotlight" aria-pressed="false">Spotlight</button>
+    </div>
+  </details>
+</main>
 <script type="module" src="/crumbwar/client.js"></script>
 <script id="notes-script" src="/notes/button.js" defer></script>
 </body>

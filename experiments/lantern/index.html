@@ -21,6 +21,7 @@
   canvas { display: block; width: 100vw; height: 100dvh; } #c3 { position: fixed; inset: 0; } #c3[hidden] { display: none; } #c { position: relative; }
   #menu > div { max-height: 100dvh; box-sizing: border-box; overflow-y: auto; touch-action: pan-y; } #menu p { margin: .2em 0; } #menu button:not(.small) { margin: .15em; min-height: 44px; padding: .35em 1em; } #menu h1 { font-size: 2.2em; margin: 0; }
   .groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: .35em 0; } #menu .groups button { width: 100%; min-width: 0; max-width: 100%; min-height: 54px; margin: 0; padding: .3em 1em; border-radius: 18px; background: #ffffff18; } .groups b { display: block; font-weight: normal; font-size: 1.1em; color: #ffd9a0; } .groups small { display: block; font-size: .72em; opacity: .75; line-height: 1.2; }
+  body.flame-arriving #menu { visibility: hidden; } /* a Pass the Flame link opens on the handoff, never on this menu */
   #menu .foot button, #menu #moreOptions { min-width: 7.6em; font-size: .85em; border-color: #ffd9a044; } /* More and Less match Leaderboard beside them */
   .opt { margin: .55em 0; } .opt button, .opt a.mode { display: inline-block; box-sizing: border-box; width: 100%; max-width: 17em; margin: 0; } .opt a.mode { font-size: 1em; color: #ffe6bd; background: #ffffff10; border: 1.5px solid #ffd9a088; padding: .55em 1.2em; } .opt small { display: block; font-size: .78em; opacity: .75; line-height: 1.25; margin: .2em auto 0; max-width: 20em; } .opt #anew { margin-top: .3em; font-size: .85em; min-height: 40px; } .opt button[hidden] { display: none; }
   .more { display: grid; grid-template-columns: 1fr 1fr; gap: .45em .5em; margin: .55em auto 0; max-width: var(--opt-w, 17em); align-items: start; } .more .opt { margin: 0; min-width: 0; } .more .opt button, .more .opt a.mode { display: flex; align-items: center; justify-content: center; } .more .opt button, .more .opt a.mode { padding: .5em .25em; font-size: .92em; min-height: 44px; } .more .opt small { font-size: .72em; } /* the modes inside Lantern, two to a row so the card fits a small phone; as wide as the buttons above */
@@ -221,6 +222,7 @@
 <div id="look" aria-label="Tap to go back to the shop" data-i18n-aria="lookBack"></div>
 <button id="pause" aria-label="Pause" data-i18n-aria="pause"></button>
 <button id="skipCrash" hidden data-i18n="skipCrash">Show result</button>
+<script>if (/[?&]mode=flame(&|$|\?)/.test(location.search)) document.body.classList.add('flame-arriving'); // a Pass the Flame link never shows the menu: the class is on before the menu is drawn, and the page takes it off again</script>
 <div id="menu" class="screen veil on"><div id="menuContent"><div id="menuMain">
   <button id="menuLanguage" class="language"></button>
   <h1 data-i18n="title">Lantern</h1>
@@ -256,6 +258,7 @@
     <p class="opt"><button class="mode" data-mode="spark" data-i18n="modeSpark">Lantern Spark</button><small data-i18n="modeSparkWhat">The lantern is out. Strike sparks to see the river.</small></p>
     <p class="opt"><button class="mode" data-mode="tide" data-i18n="modeTide">Lantern Tide</button><small data-i18n="modeTideWhat">Ride the bright water. Slack water burns the flame.</small></p>
     <p class="opt"><button class="mode" data-mode="duet" data-i18n="modeDuet">Lantern Duet</button><small data-i18n="modeDuetWhat">Two boats, one flame, one thumb each.</small></p>
+    <p class="opt"><button class="mode" data-mode="flame" data-i18n="modeFlame">Pass the Flame</button><small data-i18n="modeFlameWhat">Carry a flame down the river, then pass it to a friend by link.</small></p>
   </div>
   <p><button class="back" data-i18n="back">Back</button></p>
 </div></div>
@@ -334,7 +337,7 @@ import { lab } from '../kit/lab.js'; // lab recording: the rec lines below
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
 import { noZoom } from '../kit/zoom.js'; noZoom(); // no double-tap or pinch zoom (note #74)
 import { hull, wake, stone as drawStone, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=5';
-import { t, lang, setLang, apply, langs } from './words.js?v=5'; // every word the player sees, in English and Turkish
+import { t, lang, setLang, apply, langs } from './words.js?v=6'; // every word the player sees, in English and Turkish
 
 const query = new URLSearchParams(location.search);
 const dare = readRiver(dareRead());
@@ -361,7 +364,7 @@ let landingMore = false, moreOpen = false;
 // asks this site for nothing: no shared board, no lab recording (kit/lab.js), no tester notes, no Race rooms. 'itch' may link out,
 // so a dare link points at HOME; 'strict' is for portals that allow no links out, and has no dare.
 const PORTAL = typeof window.PORTAL === 'string' ? window.PORTAL : '', HOME = 'https://play.adamwhite.work/lantern/';
-if (PORTAL) document.querySelector('.mode[data-mode="race"]')?.closest('.opt')?.remove();
+if (PORTAL) for (const id of ['race', 'flame']) document.querySelector(`.mode[data-mode="${id}"]`)?.closest('.opt')?.remove(); // a portal copy has no rooms and no links to pass
 let gain = Number(query.get('gain')) || 1.3; // boat travel per finger travel; ?gain= to compare; the Settings card's "Steering feel" sets it (opts below)
 const store = { get: k => readNumber(k), set: write, json: readJson }; // keys and formats are listed in NOTES.md and must not change
 // Story: a night is one river. Reaching dawn opens the next night, up to night 50. Any opened night can be replayed.
@@ -491,12 +494,13 @@ window.lanternSim = () => s; // the browser checks use this to reach late stretc
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=7'), tide: () => import('./modes/tide.js?v=7'), duet: () => import('./modes/duet.js?v=7'), race: () => import('./modes/race.js?v=7') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=8'), tide: () => import('./modes/tide.js?v=8'), duet: () => import('./modes/duet.js?v=8'), race: () => import('./modes/race.js?v=8'), flame: () => import('./modes/flame.js?v=2') }, made = {};
 let mod = null;
 const pct = () => mod ? mod.reach() : progress(s);
 async function chooseMode(id) {
-  if (!Object.hasOwn(MODES, id ?? '')) return;
-  const m = made[id] ??= (await MODES[id]()).mode({ canvas, g: () => g, size: () => ({ W, H, unit, left, dpr }), skin, outline: () => opts.get('outline') === '1', pickup: (now, project, wick) => { if (pickupFx) drawPickup(now, project, wick(pickupFx.x)); }, live: () => playing && !paused, paused: () => paused, resume: () => resume(), play: () => begin(), card: () => show('mode'), screen: () => screen, unlock: () => audio(), say, tone, noise: (...a) => snd.ctx && snd.noise(...a), ctx: () => snd.ctx, boat: now => boatAt(now, sx(s.x), sy(s.y)), crashed: () => !!crash, win: now => { if (victory) winDraw(now); } });
+  if (!Object.hasOwn(MODES, id ?? '') || (PORTAL && id === 'flame')) return;
+  const m = made[id] ??= (await MODES[id]()).mode({ canvas, g: () => g, size: () => ({ W, H, unit, left, dpr }), skin, outline: () => opts.get('outline') === '1', pickup: (now, project, wick) => { if (pickupFx) drawPickup(now, project, wick(pickupFx.x)); }, live: () => playing && !paused, paused: () => paused, resume: () => resume(), play: () => begin(), card: () => show('mode'), screen: () => screen, unlock: () => audio(), say, tone, noise: (...a) => snd.ctx && snd.noise(...a), ctx: () => snd.ctx, boat: now => boatAt(now, sx(s.x), sy(s.y)), crashed: () => !!crash, win: now => { if (victory) winDraw(now); },
+    rec, notice: host => rec.notice(host), toggle: host => rec.toggle(host), haptic: ms => { if (opts.get('haptics') === '1') navigator.vibrate?.(ms); } }); // the last four: the recorder, its notice and switch for a mode's own card, and a buzz that obeys the Settings switch
   mod = m; endless = tower = daily = false; tutor = null; setView('2d', false); show('mode'); // a mode is never the endless river, a climb or the tutorial, so it never takes a board ticket
 }
 window.lanternMode = () => mod ? { id: mod.id, ...mod.state() } : null; window.lanternSpark = () => mod?.game(); // read by the browser checks
@@ -941,7 +945,7 @@ function begin({ replay, challenge = null } = {}) {
   else say(mod ? mod.hello() : (tower ? t(climb > LEVELS ? (fromFloor ? 'saySectorFloor' : 'saySector') : (fromFloor ? 'sayTowerFloor' : 'sayTower'), { n: climb > LEVELS ? climb - LEVELS : climb, of: LEVELS, f: fromFloor }) : endless ? t(daily && !challenge ? 'daily' : 'endless') : t('sayNight', { n: runNight })) + (boosted && !challenge ? '. ' + t('statsOn') : waiting ? '. ' + t('statsWait') : ''), waiting ? 2800 : 1800);
   floor = fromFloor;
   const river = challenge || replay ? (s.gentle ? 'gentle' : 'classic') : opts.get('river');
-  rec.start({ ...opts.snapshot(), view, river, mode: mode(), night: runNightNumber(), grade, ...(tower ? { level: climb, floor: fromFloor } : {}), gentle: !!s.gentle, ...(challenge ? { their: challenge.score } : {}) });
+  rec.start({ ...opts.snapshot(), view, river, mode: mode(), night: runNightNumber(), grade, ...(tower ? { level: climb, floor: fromFloor } : {}), gentle: !!s.gentle, ...(challenge ? { their: challenge.score } : {}), ...(mod?.record?.() ?? {}) });
 }
 // The gentle river (the lab's own change, 2026-11-27; NOTES.md): play records showed new players ending their first runs on the bank
 // within seconds. On story nights a gentle river's banks push the boat back and dim the flame a little; rocks, ice and the dark are as
@@ -1036,7 +1040,7 @@ function finish() {
   playing = false; ended = performance.now(); steer.drop(); pads.drop();
   if (mod?.started?.() === false) s.banked = 0; else bankRun(LEAST);
   $('rival').hidden = true;
-  const summary = { mode: mode(), night: runNightNumber(), reached: Math.floor(pct() * 100), score: endless ? score(s) : null, embers: s.taken, hearts: s.hearts, bank };
+  const summary = { mode: mode(), night: runNightNumber(), reached: Math.floor(pct() * 100), score: endless ? score(s) : null, embers: s.taken, hearts: s.hearts, bank, ...(mod?.summary?.() ?? {}) };
   let personalBest = false, bestNightPct = 0, bestDareScore = 0;
   pauseButton.style.display = 'none';
   if (!crash) $('hud').style.display = $('big').style.display = 'none';
@@ -1120,7 +1124,7 @@ function finish() {
   const ran = s;
   const isEnding = () => s === ran && !playing && screen === 'play';
   if (crash) setTimeout(() => { if (isEnding()) $('skipCrash').hidden = false; }, 260);
-  setTimeout(() => { if (isEnding()) show('card'); }, won ? 2600 : crash ? 1300 : 700);
+  setTimeout(() => { if (isEnding()) show('card'); }, mod?.endDelay?.() ?? (won ? 2600 : crash ? 1300 : 700)); // a mode may time its own ending
 }
 // The leaderboard on this phone: a run's score goes in if it beats the tenth. Returns its place, 1 to 10, or 0.
 const playerName = () => cleanName(read('lantern-name', ''));
@@ -2096,7 +2100,9 @@ const startView = VIEWS.includes(askedView) ? askedView : read('lantern-view', '
 // A saved Tilt: start listening now where no prompt is needed; an iPhone asks in the first tap instead (enableTilt above).
 if (steering === 'tilt' && !motionNeedsTap()) enableTilt();
 if (startView !== '2d' && !Object.hasOwn(MODES, askedMode)) setView(startView, false);
-show('menu'); if (!dare) chooseMode(askedMode); // /lantern/?mode=spark opens with Spark chosen
+// A flame link lands straight on the handoff: the menu stays unseen for the moment the mode takes to load.
+if (dare || PORTAL || askedMode !== 'flame') document.body.classList.remove('flame-arriving');
+show('menu'); if (!dare) chooseMode(askedMode).finally(() => document.body.classList.remove('flame-arriving')); // /lantern/?mode=spark opens with Spark chosen
 requestAnimationFrame(frame);
 </script>
 <script src="/notes/button.js" id="notesScript" defer></script>

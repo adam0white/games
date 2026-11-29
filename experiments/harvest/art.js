@@ -32,20 +32,20 @@ export function addWheat(p, x, y, h, a = 0) {
   const sn = Math.sin(a) * h, cs = Math.cos(a) * h, matrix = new DOMMatrix([cs, sn, -sn, cs, x, y]);
   for (const key of ['stems', 'heads', 'awns', 'lit']) p[key].addPath(wheatShape[key], matrix);
 }
-export function paintWheat(g, p, { wet = false, storm = false, line = 1 } = {}) {
+export function paintWheat(g, p, { wet = false, storm = false, gold = false, line = 1 } = {}) {
   g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = line;
   g.strokeStyle = wet ? '#6d8290' : '#946b26'; g.stroke(p.stems);
-  g.fillStyle = wet ? '#8da2ac' : storm ? '#d9ab45' : C.wheat; g.fill(p.heads);
-  g.strokeStyle = wet ? '#527384' : '#a77a26'; g.stroke(p.heads);
+  g.fillStyle = wet ? '#8da2ac' : gold ? '#ffb000' : storm ? '#d9ab45' : C.wheat; g.fill(p.heads);
+  g.strokeStyle = wet ? '#527384' : gold ? '#b35a00' : '#a77a26'; g.stroke(p.heads);
   g.lineWidth = Math.max(0.65, line * 0.7); g.strokeStyle = wet ? '#b7d9e6' : '#ffe5a0'; g.stroke(p.awns); g.stroke(p.lit);
 }
 const wheatSprites = new Map();
-export function wheat(g, x, y, h, a = 0, { wet = false, storm = false } = {}) {
-  const key = wet ? 'wet' : storm ? 'storm' : 'dry';
+export function wheat(g, x, y, h, a = 0, { wet = false, storm = false, gold = false } = {}) {
+  const key = wet ? 'wet' : gold ? 'gold' : storm ? 'storm' : 'dry';
   if (!wheatSprites.has(key)) {
     const cv = document.createElement('canvas'); cv.width = 48; cv.height = 112;
     const q = cv.getContext('2d', { willReadFrequently: true }), p = wheatPaths(); addWheat(p, 24, 100, 84);
-    paintWheat(q, p, { wet, storm, line: 3.3 });
+    paintWheat(q, p, { wet, storm, gold, line: gold ? 4.2 : 3.3 });
     // Finish the detached canvas before its first drawImage on either phone engine.
     q.getImageData(0, 0, cv.width, cv.height); wheatSprites.set(key, cv);
   }
@@ -234,5 +234,38 @@ export function sun(g, x, y, r, t) {
   g.fillStyle = '#ffd34d'; g.strokeStyle = '#f2a93b'; g.lineWidth = Math.max(1.5, r * 0.15);
   for (let k = 0; k < 8; k++) { g.rotate(Math.PI / 4); g.beginPath(); g.moveTo(r * 1.15, 0); g.lineTo(r * 1.55, 0); g.stroke(); }
   ell(g, 0, 0, r, r); g.fill(); g.stroke();
+  g.restore();
+}
+
+// An ox, seen from above and a little from the side: it stands by the cart when the farmer owns one.
+export function oxen(g, x, y, s, t = 0) {
+  g.save(); g.translate(x, y);
+  g.fillStyle = '#00000030'; ell(g, 0, s * 0.42, s * 0.75, s * 0.2); g.fill();
+  g.fillStyle = '#8a5a34'; g.strokeStyle = C.ink; g.lineWidth = Math.max(1.5, s * 0.08);
+  ell(g, 0, 0, s * 0.7, s * 0.42); g.fill(); g.stroke();
+  ell(g, s * 0.72, -s * 0.12 + Math.sin(t * 2) * s * 0.03, s * 0.3, s * 0.26); g.fill(); g.stroke();
+  g.strokeStyle = '#fff4dc'; g.lineWidth = Math.max(2, s * 0.1); g.lineCap = 'round';
+  g.beginPath(); g.moveTo(s * 0.62, -s * 0.34); g.quadraticCurveTo(s * 0.5, -s * 0.62, s * 0.7, -s * 0.66); g.moveTo(s * 0.86, -s * 0.34); g.quadraticCurveTo(s * 1.02, -s * 0.6, s * 0.82, -s * 0.68); g.stroke();
+  g.fillStyle = C.ink; ell(g, s * 0.82, -s * 0.12, s * 0.04, s * 0.04); g.fill();
+  g.restore();
+}
+// The tools sold at the market, as small pictures.
+export function tool(g, id, x, y, s) {
+  g.save(); g.translate(x, y); g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = C.ink; g.lineWidth = Math.max(1.5, s * 0.07);
+  if (id === 'boots') {
+    g.fillStyle = '#8a5a34'; g.beginPath(); g.moveTo(-s * 0.3, -s * 0.45); g.lineTo(s * 0.05, -s * 0.45); g.lineTo(s * 0.08, s * 0.1); g.quadraticCurveTo(s * 0.5, s * 0.12, s * 0.5, s * 0.38); g.lineTo(-s * 0.32, s * 0.38); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#3b2a1a'; g.fillRect(-s * 0.34, s * 0.36, s * 0.86, s * 0.1);
+  } else if (id === 'straps') {
+    sheaf(g, -s * 0.12, s * 0.05, s * 0.75, 0.3); sheaf(g, s * 0.16, -s * 0.05, s * 0.75, 0.75);
+    g.strokeStyle = '#b5482f'; g.lineWidth = Math.max(2.5, s * 0.12); g.beginPath(); g.moveTo(-s * 0.42, -s * 0.1); g.lineTo(s * 0.44, s * 0.12); g.stroke();
+  } else if (id === 'glass') {
+    g.fillStyle = '#fff4dc'; ell(g, 0, 0, s * 0.42, s * 0.42); g.fill(); g.stroke();
+    g.fillStyle = '#5aa7d6'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, s * 0.36, Math.PI * 0.75, Math.PI * 1.35); g.closePath(); g.fill();
+    g.strokeStyle = '#b5482f'; g.lineWidth = Math.max(2, s * 0.09); g.beginPath(); g.moveTo(0, 0); g.lineTo(s * 0.2, -s * 0.24); g.stroke();
+    g.fillStyle = C.ink; ell(g, 0, 0, s * 0.06, s * 0.06); g.fill();
+  } else if (id === 'tarp') {
+    g.fillStyle = '#d9a514'; g.beginPath(); g.moveTo(0, -s * 0.46); g.quadraticCurveTo(s * 0.5, -s * 0.2, s * 0.44, s * 0.42); g.lineTo(-s * 0.44, s * 0.42); g.quadraticCurveTo(-s * 0.5, -s * 0.2, 0, -s * 0.46); g.closePath(); g.fill(); g.stroke();
+    g.strokeStyle = '#cfe4f5'; g.lineWidth = Math.max(1.5, s * 0.06); g.beginPath(); for (const dx of [-0.5, 0.1, 0.55]) { g.moveTo(dx * s, -s * 0.55); g.lineTo(dx * s - s * 0.08, -s * 0.36); } g.stroke();
+  } else if (id === 'ox') oxen(g, -s * 0.12, s * 0.05, s * 0.55);
   g.restore();
 }

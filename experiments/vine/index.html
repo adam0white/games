@@ -36,6 +36,12 @@
     <symbol id="i-cut" viewBox="0 0 36 36">
       <circle cx="9" cy="27" r="4"/><circle cx="27" cy="27" r="4"/><path d="M12 24 27 4M24 24 9 4"/>
     </symbol>
+    <symbol id="i-star" viewBox="0 0 36 36">
+      <path d="M18 4l4.2 9.3 10 1.1-7.5 6.8 2.1 10L18 26.100l-8.800 5.100 2.100-10L3.800 14.400l10-1.100Z"/>
+    </symbol>
+    <symbol id="i-weed" viewBox="0 0 36 36">
+      <path d="M5 31c4-9 12-4 13-12s9-5 12-14M18 19q-8-1-9-8 7 0 9 8Zm6-6q7 1 9 7-7 1-9-7Z"/><circle cx="5" cy="31" r="2.500"/>
+    </symbol>
     <symbol id="i-sprig" viewBox="0 0 72 68">
       <path d="M15 61c15-14 15-27 35-47M28 46q-14 0-17-14 12 1 17 14ZM32 38q14-13 24-9-5 12-24 9ZM38 29q-13-3-13-17 12 5 13 17ZM44 22q12-1 17-11-12-1-17 11Z"/>
       <path d="M30 44q8 2 11 8M21 54q-8-2-11-8m28-15q9-7 14-7c9 0 10-8 5-8-4 0-4 5-1 5"/>
@@ -46,7 +52,7 @@
   <main id="book">
     <header>
       <div class="heading">
-        <div id="edition" class="small">Glasshouse · Bed 01 / 10</div>
+        <div id="edition" class="small">Glasshouse · Bed 01 / 15</div>
         <h1><span data-i18n="titleA">Night</span> <em data-i18n="titleB">Vine</em></h1>
       </div>
       <svg class="sprig" viewBox="0 0 72 68" aria-hidden="true"><use href="#i-sprig"/></svg>
@@ -65,7 +71,7 @@
     <section id="result" role="region" aria-labelledby="resultTitle">
       <div class="finished">
         <svg class="sign" viewBox="0 0 36 36" aria-hidden="true"><use id="finishIcon" href="#i-window"/></svg>
-        <div><h2 id="resultTitle"></h2><p id="outcome"></p></div>
+        <div><h2 id="resultTitle"></h2><div id="starRow" role="img"></div><p id="outcome"></p></div>
       </div>
       <div class="actions">
         <button id="next">Next bed</button>
@@ -81,6 +87,7 @@
         <div class="how">
           <div role="img" data-i18n-aria="howTap"><svg viewBox="0 0 36 36"><use href="#i-tap"/></svg><i>→</i><svg viewBox="0 0 36 36"><use href="#i-lamp"/></svg><i>→</i><svg viewBox="0 0 72 68"><use href="#i-sprig"/></svg></div>
           <div role="img" data-i18n-aria="howFlick"><svg viewBox="0 0 36 36"><use href="#i-flick"/></svg><i>→</i><svg viewBox="0 0 36 36"><use href="#i-cut"/></svg><i>→</i><svg viewBox="0 0 36 36"><use href="#i-flower"/></svg></div>
+          <div role="img" data-i18n-aria="howWeed"><svg viewBox="0 0 36 36"><use href="#i-weed"/></svg><i>→</i><svg viewBox="0 0 36 36"><use href="#i-flick"/></svg><i>→</i><svg viewBox="0 0 36 36"><use href="#i-window"/></svg></div>
         </div>
         <div id="recordSlot"></div>
       </div>
@@ -88,10 +95,10 @@
         <button class="solid" id="resume" data-i18n="resume">Resume</button>
         <div class="pair"><button id="restart" data-i18n="restart">Replant bed</button><button id="campaign">Choose a bed</button></div>
         <div id="beds" hidden></div>
-        <button id="endless">Endless arbour <span aria-hidden="true">∞</span></button>
+        <div class="pair"><button id="daily">Tonight</button><button id="endless">Endless arbour <span aria-hidden="true">∞</span></button></div>
         <p id="record"></p>
       </div>
-      <div class="pair settings"><button id="ink">Ink · Vesper</button><button id="sound">Sound on</button><button id="music">Music on</button><button id="langPause" class="language" data-i18n-aria="langName"></button></div>
+      <div class="settings"><div class="pair"><button id="pace">Night · Brisk</button><button id="guide">Finger · New rules</button></div><div class="pair"><button id="ink">Ink · Vesper</button><button id="sound">Sound on</button><button id="music">Music on</button><button id="langPause" class="language" data-i18n-aria="langName"></button></div></div>
     </div>
   </section>
   <script type="module" src="./main.js"></script>

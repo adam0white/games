@@ -255,6 +255,12 @@ function vine(c,s,t,p) {
     for(let i=1;i<s.nodes.length;i++) {
       const n=s.nodes[i];if(!n.alive||n.parent<0)continue;
       const [x,y]=pos[i],[sx,sy]=pos[n.parent];
+      if(n.weed){
+        // Bindweed: a thin dark runner that reddens each time it is cut.
+        if(pass==='outline')line(c,sx,sy,x,y,'#1d1a2b',3.6);
+        if(pass==='stem')line(c,sx,sy,x,y,weedInk(s),2.1);
+        continue;
+      }
       const width=n.depth===0?2.55+Math.max(0,y-230)/200:1.65;
       if(pass==='outline')line(c,sx,sy,x,y,'#233e3c',width+1.35);
       if(pass==='stem')line(c,sx,sy,x,y,n.depth===0?'#9aa779':'#93ac85',width);
@@ -264,15 +270,27 @@ function vine(c,s,t,p) {
   for(let i=0;i<s.nodes.length;i++){
     const n=s.nodes[i]; if(!n.alive)continue;
     const [x,y]=pos[i];
-    if(n.leaf) leaf(c,x,y,n,i,t,p,s.time-n.born);
+    if(n.weed){ if(n.parent<0) weedRoot(c,x,y,s,t); else if(n.leaf) weedLeaf(c,x,y,n.leaf,s); }
+    else if(n.leaf) leaf(c,x,y,n,i,t,p,s.time-n.born);
     else if(i>0 && i%11===1) curl(c,x,y,i%2?1:-1,t);
   }
   for(const tip of s.tips) {
     const [sx,sy]=pos[tip.node], [x,y]=nodePoint(tip,t);
-    line(c,sx,sy,x,y,'#c1c993',2);
-    c.save();c.translate(x,y);c.rotate(tip.angle+Math.PI/2);
-    ink(c,'M0 2 Q-5 -1 -5 -7 Q0 -5 0 0 Q0 -5 4 -9 Q5 -2 0 2Z','#d3d8a3','#6a8f6e',.65);
+    if(tip.weed){
+      if(tip.sleep>0)continue;
+      line(c,sx,sy,x,y,'#1d1a2b',3.4);line(c,sx,sy,x,y,weedInk(s),2);
+      c.save();c.translate(x,y);c.rotate(tip.angle+Math.sin(t*9)*.25);
+      ink(c,'M-2 -3 L7 0 L-2 3 Q1 0 -2 -3Z','#e58aa0','#1d1a2b',.8);c.restore();
+      continue;
+    }
+    // A tip in lamplight is bright and sparkles; out of it the bud hangs and goes grey.
+    const lit=tip.lit>0||!s.time;
+    line(c,sx,sy,x,y,lit?'#c1c993':'#7f8a7c',2);
+    c.save();c.translate(x,y);c.rotate(tip.angle+Math.PI/2+(lit?0:.9));
+    ink(c,'M0 2 Q-5 -1 -5 -7 Q0 -5 0 0 Q0 -5 4 -9 Q5 -2 0 2Z',lit?'#d3d8a3':'#8b9488','#6a8f6e',.65);
     c.restore();
+    if(tip.cold) for(let k=0;k<3;k++) star(c,x+Math.cos(k*2.1+t*2)*9,y+Math.sin(k*2.1+t*2)*9,1.6,'#d8f1ff');
+    else if(lit&&s.time&&tip.depth===0) star(c,x+Math.cos(t*5)*7,y-6+Math.sin(t*4)*4,1.5+Math.sin(t*8)*.5,'#fff3c4');
   }
 }
 function bunch(c,x,y,r,fruit,empty=false) {
@@ -289,6 +307,39 @@ function bunch(c,x,y,r,fruit,empty=false) {
   }
   c.restore();
 }
+const weedInk=s=>{const k=Math.min(1,(s.anger-1)/2);return `rgb(${Math.round(126+110*k)},${Math.round(72-20*k)},${Math.round(112-50*k)})`;};
+function weedLeaf(c,x,y,side,s) {
+  c.save();c.translate(x,y);c.scale(side,1);
+  ink(c,'M0 0 Q6 -9 12 -3 Q16 -8 19 -1 Q15 6 0 0Z',weedInk(s),'#1d1a2b',.7);c.restore();
+}
+function weedRoot(c,x,y,s,t) {
+  c.save();c.translate(x,y);
+  oval(c,0,0,9,7,'#1d1a2b');oval(c,0,0,6.5,4.8,weedInk(s));
+  for(let i=0;i<5;i++){const a=i*TAU/5+t*.5;line(c,Math.cos(a)*5,Math.sin(a)*4,Math.cos(a)*11,Math.sin(a)*9,'#1d1a2b',1.6);}
+  oval(c,-1.5,-1.2,1.3,1.3,'#ffd6de');c.restore();
+}
+function frost(c,f,s,t) {
+  // Thawed only when the rule says so: every tip of the plant inside the pane has the lamp within 32 units.
+  const inside=s.tips.filter(p=>!p.weed&&Math.hypot(p.x-f.x,p.y-f.y)<f.r),warm=inside.length>0&&inside.every(p=>Math.hypot(s.lamp.x-p.x,s.lamp.y-p.y)<=32);
+  c.save();c.translate(f.x,f.y);
+  glow(c,0,0,f.r,[[0,warm?'#cfeaff26':'#cfeaff55'],[.8,warm?'#bfe0ff18':'#bfe0ff38'],[1,'#bfe0ff00']]);
+  c.setLineDash([2,5]);loop(c,0,0,f.r-2,'#e2f4ffa0',1);c.setLineDash([]);
+  for(let i=0;i<9;i++){const a=noise(i+f.x)*TAU,d=noise(i+f.y+9)*(f.r-10);star(c,Math.cos(a)*d,Math.sin(a)*d,2.2+Math.sin(t*2+i)*.6,'#e9f7ff');}
+  c.restore();
+}
+// The night as a track along the shelf: the moon walks to the right, a tick marks the third star, dawn waits at the end.
+function night(c,s) {
+  const x0=26,x1=334,y=462,u=Math.min(1,s.time/s.night),m=s.mark/s.night;
+  c.save();
+  c.fillStyle='#16242bd9';c.beginPath();c.roundRect(x0-14,y-9,x1-x0+28,18,9);c.fill();
+  line(c,x0,y,x1,y,'#6f7f86',1.4);
+  line(c,x0,y,x0+(x1-x0)*u,y,u>.75?'#ffb48a':'#f3e3b4',2.4);
+  const mx=x0+(x1-x0)*m; line(c,mx,y-6,mx,y+6,'#f6d899',1.6); star(c,mx,y-9,3.2,s.time<=s.mark?'#ffe7a4':'#6f7f86');
+  glow(c,x1,y,13,[[0,'#ffb07acc'],[1,'#ffb07a00']]);oval(c,x1,y,4.5,4.5,'#ffc79a');
+  const x=x0+(x1-x0)*u;
+  oval(c,x,y,6.2,6.2,'#fff4cf');oval(c,x+2.6,y-1.4,4.9,4.9,'#16242b');
+  c.restore();
+}
 function fruitArm(c,a,s,t) {
   c.save();c.translate(a.x,a.y);
   const sign=a.x<180?-1:1;
@@ -300,6 +351,11 @@ function fruitArm(c,a,s,t) {
   if(a.grip>=0 && s.nodes[a.grip]?.alive) {
     const [gx,gy]=nodePoint(s.nodes[a.grip],t);
     ink(c,`M${gx-a.x} ${gy-a.y} Q-5 -7 1 0 Q9 7 10 0 Q10 -4 7 -2 Q5 0 8 1`,null,'#a6be87',1.8);
+  }
+  if(a.choked>=0) {
+    ink(c,'M-12 -6 Q0 4 12 -6 M-12 5 Q0 -5 12 5 M-4 -12 Q5 0 -4 12',null,'#1d1a2b',3.4);
+    ink(c,'M-12 -6 Q0 4 12 -6 M-12 5 Q0 -5 12 5 M-4 -12 Q5 0 -4 12',null,weedInk(s),1.8);
+    c.restore();return;
   }
   if(a.fruit>.02) {
     const size=.62+1.09*a.fruit;
@@ -313,7 +369,7 @@ function fruitArm(c,a,s,t) {
 }
 function flower(c,f,t) {
   c.save();c.translate(f.x,f.y);
-  const burden=Math.max(f.stress,f.shade*.55), sway=Math.sin(t*1.2+f.x)*.7;
+  const burden=f.dead?1.6:Math.max(f.stress,f.shade*.55), sway=Math.sin(t*1.2+f.x)*.7;
   ink(c,'M-16 1 Q0 -4 16 1 L12 12 Q0 17 -12 12Z','#ac7564','#433e43',1.2);
   oval(c,0,.3,16,2.7,'#cc9279');oval(c,0,0,13,1.4,'#574844');
   for(const [dx,h] of [[-7,20],[6,25],[1,31]]) {
@@ -322,7 +378,7 @@ function flower(c,f,t) {
     oval(c,dx-2,-h*.46,4,1.7,'#98ae91',.65);
     for(let i=0;i<6;i++) {
       const a=i*TAU/6;
-      oval(c,endX+Math.cos(a)*3,endY+Math.sin(a)*2.8,3.3,2,burden>.65?'#b6a1a6':'#ecc1ac',a);
+      oval(c,endX+Math.cos(a)*3,endY+Math.sin(a)*2.8,3.3,2,f.dead?'#6d6468':burden>.65?'#b6a1a6':'#ecc1ac',a);
     }
     oval(c,endX,endY,2.1,2,'#d5a252');
   }
@@ -330,12 +386,14 @@ function flower(c,f,t) {
     c.globalAlpha=Math.min(.65,.16+f.shade*.65);
     ink(c,'M-18 -32 Q0 -37 17 -32 L24 2 Q3 11 -23 2Z','#262d43');c.globalAlpha=1;
   }
-  if(f.stress>.12){c.strokeStyle='#e4a486';c.lineWidth=2.25;c.beginPath();c.arc(0,-18,19,-Math.PI/2,-Math.PI/2+TAU*f.stress);c.stroke();}
+  if(f.stress>.12&&!f.dead){c.strokeStyle='#e4a486';c.lineWidth=2.25;c.beginPath();c.arc(0,-18,19,-Math.PI/2,-Math.PI/2+TAU*f.stress);c.stroke();}
   c.restore();
 }
 function lamp(c,l,t) {
   c.save();c.translate(l.x,l.y);
-  glow(c,0,0,70,[[0,'#ffeebb58'],[.28,'#ffd98d38'],[.61,'#ffcb7919'],[1,'#ffc87900']]);
+  // The pool of light the vine can grow in: bright to the inner ring, gone at the dashed one.
+  glow(c,0,0,118,[[0,'#ffeebb66'],[.3,'#ffd98d40'],[.56,'#ffcb7926'],[1,'#ffc87900']]);
+  c.setLineDash([3,7]);c.lineDashOffset=-t*6;loop(c,0,0,118,'#ffe2a060',1.1);c.setLineDash([]);
   // A loop, vented cap and faceted wick make the thumb control recognizable at rest.
   ink(c,'M-4 -12 V-15 C-4 -21 4 -21 4 -15 V-12',null,'#5b5145',2.8);
   ink(c,'M-4 -12 V-15 C-4 -21 4 -21 4 -15 V-12',null,'#e5bd83',1.15);
@@ -348,37 +406,20 @@ function lamp(c,l,t) {
   star(c,-11,-3,1.7+Math.sin(t*3)*.45,'#ffe0a3');
   c.restore();
 }
-function moth(c,x,y,heading,t) {
-  c.save();c.translate(x,y);c.rotate(heading+Math.PI/2);c.scale(.85,.85);
-  const beat=.64+.35*Math.cos(t*12);
-  c.scale(beat,1);
-  ink(c,'M0 2 Q-8 0 -8 -5 Q-5 -7 0 -2 Q5 -7 8 -5 Q8 0 0 2Z','#f9dba4','#ac886d',.7);
-  ink(c,'M0 1 Q-6 1 -5 5 Q-3 7 0 3 Q3 7 5 5 Q6 1 0 1Z','#dabc90');
-  line(c,0,-2,0,4,'#785f5c',1.1);c.restore();
-}
-function guide(c,s,t) {
-  const target=s.arms.find(a=>!a.ripe) ?? s.window;
-  const lamp=s.lamp;
-  if(Math.hypot(target.x-lamp.x,target.y-lamp.y)<30)return;
-  const at=(t*.24)%1,phase=at*at*(3-2*at);
-  const dx=target.x-lamp.x,dy=target.y-lamp.y;
-  c.save();c.globalAlpha=.5;
-  c.setLineDash([1,6]);
-  ink(c,`M${lamp.x} ${lamp.y-7} Q${(lamp.x+target.x)/2-24} ${(lamp.y+target.y)/2-15} ${target.x} ${target.y}`,null,'#f2d1a6',1);
-  c.restore();
-  const q=2*phase*(1-phase);
-  moth(c,lamp.x+dx*phase-24*q,lamp.y+dy*phase-15*q,Math.atan2(dy,dx),t);
-}
-export function draw(c,s,artTime,{reduced=false,started=false,look='vesper'}={}) {
+export function draw(c,s,artTime,{reduced=false,started=false,look='vesper',lamp:at=s.lamp}={}) {
   const p=palettes[look]??palettes.vesper,t=reduced?0:artTime;
   c.save();c.lineCap='round';c.lineJoin='round';
   backdrop(c,p);
+  // Dawn creeps into the glass over the last third of the night.
+  const late=Math.max(0,(s.time/s.night-.66)/.34);
+  if(late>0){const g=c.createLinearGradient(0,0,0,440);g.addColorStop(0,`rgba(255,186,140,${.3*late})`);g.addColorStop(1,`rgba(255,220,170,${.08*late})`);c.fillStyle=g;c.fillRect(0,0,360,440);}
+  for(const f of s.frost)frost(c,f,s,t);
   windowLight(c,s.window,t,started,s.arms.every(a=>a.ripe));
   for(const f of s.flowers)flower(c,f,t);
   pot(c,s.nodes[0].x,p);
   vine(c,s,t,p);
   for(const a of s.arms)fruitArm(c,a,s,t);
-  lamp(c,s.lamp,t);
-  if(!started&&!s.window.reached)guide(c,s,t);
+  lamp(c,at,t);
+  night(c,s);
   c.restore();
 }

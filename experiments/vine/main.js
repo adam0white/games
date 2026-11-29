@@ -1,24 +1,32 @@
-import { aim, createBed, cue, CUE, prune, tick } from './sim.js';
+import * as sim from './sim.js';
 import { draw } from './art.js';
+import { fairSeed } from './gardener.js';
 import { sound } from '../kit/audio.js';
 import { hint } from '../kit/hint.js';
+import { home } from '../kit/home.js';
 import { lab } from '../kit/lab.js';
+import { feedback } from '../kit/fx.js';
+import { follow, shake, cool } from '../kit/feel.js';
 import { isPauseKey, onLeave } from '../kit/pause.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
+import { settings } from '../kit/settings.js';
 import { music } from '../kit/music.js';
 import { SONG, mood, look as counts, heard } from './song.js';
 import { screens } from '../kit/screens.js';
 import { stick } from '../kit/stick.js';
 import { noZoom } from '../kit/zoom.js';
 import { t, lang, setLang, apply } from './words.js';
+const { aim, createBed, cue, CUE, prune, tick, stars, weedCut, leader, frostAt, BEDS, REACH } = sim;
 
 noZoom();
 const el = id => document.getElementById(id);
 const field = el('field');
 const ctx = field.getContext('2d');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const saveKey = 'night-vine:save';
-const old = readJson(saveKey, {});
+// The first save (2026-11-24) knows ten beds; its numbers stay within 1 to 10 so an older page still reads it.
+// Beds 11 to 15, stars and tonight's glasshouse live in a second key.
+const saveKey = 'night-vine:save', gardenKey = 'night-vine:garden';
+const old = readJson(saveKey, {}), plot = readJson(gardenKey, {});
 const integer = (v, lo, hi, fallback) => Number.isSafeInteger(v) && v >= lo && v <= hi ? v : fallback;
 const unlocked = integer(old.unlocked, 1, 10, 1);
 const saved = {
@@ -26,23 +34,40 @@ const saved = {
   best: integer(old.best, 0, Number.MAX_SAFE_INTEGER, 0),
   sound: old.sound !== false, look: old.look === 'cobalt' ? 'cobalt' : 'vesper'
 };
+const garden = { v: 1, unlocked: Math.max(unlocked, integer(plot.unlocked, 1, BEDS, 1)), level: 0, stars: {}, daily: null };
+garden.level = integer(plot.level, 1, garden.unlocked, saved.level);
+for (let i = 1; i <= BEDS; i++) { const n = integer(plot.stars?.[i], 1, 3, 0); if (n) garden.stars[i] = n; }
+if (plot.daily && typeof plot.daily.date === 'string') garden.daily = { date: plot.daily.date.slice(0, 10), stars: integer(plot.daily.stars, 0, 3, 0) };
 let storageAvailable = true;
 function save() {
-  const latest = readJson(saveKey, {});
+  const latest = readJson(saveKey, {}), latestPlot = readJson(gardenKey, {});
   saved.unlocked = Math.max(saved.unlocked, integer(latest.unlocked, 1, 10, 1));
   saved.best = Math.max(saved.best, integer(latest.best, 0, Number.MAX_SAFE_INTEGER, 0));
+  garden.unlocked = Math.max(garden.unlocked, saved.unlocked, integer(latestPlot.unlocked, 1, BEDS, 1));
+  for (let i = 1; i <= BEDS; i++) { const n = Math.max(garden.stars[i] ?? 0, integer(latestPlot.stars?.[i], 1, 3, 0)); if (n) garden.stars[i] = n; }
   storageAvailable = writeJson(saveKey, saved);
+  writeJson(gardenKey, garden);
 }
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 // Music (kit/music.js, 2026-11-24): the flute preset, played by the gardener (song.js). Its own key, '0' when turned off.
 const musicKey = 'night-vine:music';
 let musicOn = read(musicKey) !== '0', song = null, songFor = null, heardFrom = null;
 const audio = sound({ on: () => saved.sound, setup: ac => { song = music(ac, { preset: SONG.preset }); song.volume(SONG.volume); } });
-let s, screen, started, score = 0, cuts = 0, arbourSeed = 0, gesture = null;
+// Every action answers with a sound and a motion through one call (kit/fx.js); window.vineFx() lists them for the check.
+const { fx, bump, log: fxLog } = feedback({ canSound: () => saved.sound });
+let s, screen, started, score = 0, cuts = 0, arbourSeed = 0, gesture = null, mode = 'bed';
 let elapsed = 0, previous = null, debt = 0, lastDraw = -1, reveal = 0, snip = null;
-// The finger the bed shows (sim.js cue): what it points at, how long the player has been idle, how long a flower
-// has been in shade, and when the finger appeared (its motion restarts when it changes).
-let shown = null, idle = 0, shaded = 0, cueAt = 0, cueKey = '', planned = null, plannedAt = -1, wonAt = 0;
-const rec = lab('vine');
+// The finger the bed shows (sim.js cue): what it points at, how long the player has been idle, how long a threat
+// has stood, and when the finger appeared (its motion restarts when it changes).
+let shown = null, idle = 0, threat = 0, cueAt = 0, cueKey = '', planned = null, plannedAt = -1, wonAt = 0;
+// What the picture adds to the rules: the lamp glides to a tap, bits fall from a cut, a hard cut shakes the glass.
+let lampAt = { x: 150, y: 300 }, bits = [], trauma = 0, seen = null, lastPluck = 0;
+const rec = home(lab('vine'), { slug: 'vine', back: ['#pause .pause-actions', '#result'], lang });
+// Options (kit/settings.js): each has a default, is recorded when changed, and its value goes on every run.
+const set = settings('vine', {
+  pace: { values: ['brisk', 'calm'], def: 'brisk' },       // the night's length: calm is 1.3 times longer, bindweed slower
+  guide: { values: ['teach', 'always', 'off'], def: 'teach' },   // the finger: while a rule is new, always, or never
+}, { rec });
 let tally = null;
 const pad = stick(field, { when: () => screen === 'play' && s.status === 'growing', reach: 50, leash: 70, dead: 0.1 });
 const show = screens(['pause', 'result'], name => {
@@ -61,49 +86,56 @@ const show = screens(['pause', 'result'], name => {
   } else audio.release();
 });
 const label = n => String(n).padStart(2,'0');
-const edition = () => t(s.endless ? 'arbour' : 'glasshouse', { n: label(s.level) });
+const edition = () => mode === 'daily' ? t('dailyBed') : t(mode === 'endless' ? 'arbour' : 'glasshouse', { n: label(s.level) });
 function setText(id, value) {
   if (el(id).textContent !== value) el(id).textContent = value;
 }
 const use = (id, cls = '') => `<svg class="${cls}" viewBox="0 0 36 36" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+const starRow = n => [1, 2, 3].map(i => use('star', i <= n ? 'done' : '')).join('');
 let stepsKey = '';
 function objective() {
-  const shadow = s.flowers.some(f => f.shade > .38);
+  const shadow = s.flowers.some(f => !f.dead && f.shade > .38), tip = leader(s);
   const ripe = s.arms.filter(a => a.ripe).length;
   let glyph = 'window', title = t('goalWindow');
   if (shadow) { glyph = 'flower'; title = t('goalShade'); }
-  else if (ripe < s.arms.length) {
-    glyph = 'grapes';
-    title = t('goalGrapes');
-  }
+  else if (started && weedCut(s, 90)) { glyph = 'weed'; title = t('goalWeed'); }
+  else if (started && tip?.cold) { glyph = 'lamp'; title = t('goalFrost'); }
+  else if (started && tip && tip.lit <= 0 && !s.arms.some(a => a.grip >= 0 && !a.ripe)) { glyph = 'lamp'; title = t('goalLead'); }
+  else if (ripe < s.arms.length) { glyph = 'grapes'; title = t('goalGrapes'); }
   setText('goal', title);
-  // Progress as pictures: one bunch per trellis arm, filled when ripe, then the window, lit once reached.
-  const key = [lang(), started, ...s.arms.map(a => a.ripe ? 2 : a.grip >= 0 ? 1 : 0), s.window.reached,
-    ...s.flowers.map(f => f.shade > .38)].join();
+  // Progress as pictures: one bunch per trellis arm, filled when ripe, the flowers, then the window.
+  const key = [lang(), started, ...s.arms.map(a => a.ripe ? 2 : a.choked >= 0 ? 3 : a.grip >= 0 ? 1 : 0), s.window.reached,
+    ...s.flowers.map(f => f.dead ? 2 : f.shade > .38 ? 1 : 0)].join();
   if (key !== stepsKey) {
     stepsKey = key;
-    el('steps').innerHTML = s.arms.map(a => use('grapes', a.ripe ? 'done' : a.grip >= 0 ? 'held' : '')).join('') +
-      (s.arms.length ? '<i>→</i>' : '') + use('window', s.window.reached ? 'done' : ripe === s.arms.length ? 'held' : '') +
-      s.flowers.map(f => use('flower', f.shade > .38 ? 'warn' : 'done')).join('');
+    el('steps').innerHTML = s.arms.map(a => use('grapes', a.ripe ? 'done' : a.choked >= 0 ? 'warn' : a.grip >= 0 ? 'held' : '')).join('') +
+      s.flowers.map(f => use('flower', f.dead ? 'lost' : f.shade > .38 ? 'warn' : 'done')).join('') +
+      (s.arms.length + s.flowers.length ? '<i>→</i>' : '') + use('window', s.window.reached ? 'done' : 'held');
     el('steps').setAttribute('aria-label', t('steps', { ripe, arms: s.arms.length, window: t(s.window.reached ? 'windowOpen' : 'windowShut') }));
-    el('notice').hidden = started;
   }
   const icon = el('goalMark').firstElementChild;
   if (icon.getAttribute('href') !== '#i-' + glyph) icon.setAttribute('href', '#i-' + glyph);
 }
-function begin(level, endless = false) {
-  const seed = endless ? (arbourSeed + Math.imul(level, 65537)) >>> 0 : 8731 + level * 271;
-  s = createBed(level, seed, endless);
+// mode: 'bed' (level 1 to 15), 'endless' (level is the span) or 'daily' (one generated bed a day).
+function begin(level, how = 'bed') {
+  mode = how;
+  const pace = set.get('pace');
+  let seed = sim.bedSeed(level);
+  if (mode === 'endless') seed = fairSeed(sim, level, (arbourSeed + Math.imul(level, 65537)) >>> 0, mode, pace);
+  if (mode === 'daily') seed = fairSeed(sim, 1, Number(today().replaceAll('-', '')), mode, pace);
+  s = createBed(level, seed, mode, { pace });
   started = false; cuts = 0; snip = null; reveal = 0; debt = 0; lastDraw = -1;
-  shown = null; idle = 0; shaded = 0; planned = null; plannedAt = -1; wonAt = 0; stepsKey = '';
+  shown = null; idle = 0; threat = 0; planned = null; plannedAt = -1; wonAt = 0; stepsKey = ''; cueKey = '';
+  lampAt = { ...s.lamp }; bits = []; trauma = 0; seen = watch();
   tally = { grips: 0, ripe: 0 };
   heardFrom = counts(s, 0);
-  rec.start({ level, endless, seed, lang: lang() });
-  if (!endless && saved.level !== level) { saved.level = level; save(); }
-  const target = s.arms[0] ?? s.window;
-  el('frame').style.setProperty('--hint-left', target.x / 360 * 100 + '%');
-  el('frame').style.setProperty('--hint-top', target.y / 480 * 100 + '%');
+  rec.start({ ...set.snapshot(), look: saved.look, level, mode, endless: mode === 'endless', seed, lang: lang() });
+  if (mode === 'bed' && garden.level !== level) { garden.level = level; saved.level = Math.min(level, saved.unlocked); save(); }
+  const first = cue(s)?.to ?? s.window;
+  el('frame').style.setProperty('--hint-left', first.x / 360 * 100 + '%');
+  el('frame').style.setProperty('--hint-top', first.y / 480 * 100 + '%');
   setText('edition', edition());
+  el('notice').classList.remove('gone');
   objective();
   show('play');
   paint();
@@ -111,38 +143,53 @@ function begin(level, endless = false) {
 function endless() {
   arbourSeed = crypto.getRandomValues(new Uint32Array(1))[0];
   score = 0;
-  begin(1, true);
+  begin(1, 'endless');
 }
 function markOutcome() {
-  rec.end(s.status, { level: s.level, endless: s.endless, time: Math.round(s.time * 10) / 10, cuts,
-    ripe: s.arms.filter(a => a.ripe).length, arms: s.arms.length, nodes: s.nodes.filter(n => n.alive).length, score });
-  wonAt = elapsed;
-  if (s.status === 'won') {
-    if (s.endless) { score++; saved.best = Math.max(saved.best, score); }
+  const won = s.status === 'won', n = stars(s);
+  if (won) {
+    if (mode === 'endless') { if (n >= 2) { score++; saved.best = Math.max(saved.best, score); } }
+    else if (mode === 'daily') { if (garden.daily?.date !== today() || garden.daily.stars < n) garden.daily = { date: today(), stars: n }; }
     else {
-      saved.unlocked = Math.max(saved.unlocked, Math.min(10, s.level + 1));
-      saved.level = Math.min(10, s.level + 1);
+      garden.stars[s.level] = Math.max(garden.stars[s.level] ?? 0, n);
+      // The window alone is one star. Two stars open the next bed, so the bunches and the flowers are not optional.
+      if (n >= 2) {
+        garden.unlocked = Math.max(garden.unlocked, Math.min(BEDS, s.level + 1));
+        saved.unlocked = Math.max(saved.unlocked, Math.min(10, s.level + 1));
+      }
+      garden.level = Math.min(garden.unlocked, s.level + 1);
+      saved.level = Math.min(saved.unlocked, garden.level);
     }
     save();
-    audio.tone(392,.35,.085,'sine');
-    audio.tone(587,.48,.045,'triangle');
-  } else audio.tone(196,.45,.06,'sine',-25);
-  reveal = elapsed + (s.status === 'won' ? 1.2 : .85);
+    fx('window', () => { audio.tone(392,.35,.085,'sine'); audio.tone(587,.48,.045,'triangle'); if (n === 3) audio.tone(784,.6,.04,'sine'); });
+  } else if (s.status === 'dawn') fx('dawn', () => { audio.tone(330,.5,.05,'sine'); audio.tone(247,.7,.05,'sine',-12); });
+  else fx('choked', () => { audio.tone(147,.5,.07,'triangle',-30); audio.noise(.25,.05,500); }, () => { trauma = .7; });
+  rec.end(s.status, { level: s.level, mode, endless: mode === 'endless', stars: n, time: Math.round(s.time * 10) / 10,
+    night: Math.round(s.night * 10) / 10, cuts, weedCuts: s.weedCuts, ripe: s.arms.filter(a => a.ripe).length, arms: s.arms.length,
+    wilted: s.flowers.filter(f => f.dead).length, nodes: s.nodes.filter(n => n.alive).length, score });
+  wonAt = elapsed;
+  reveal = elapsed + (won ? 1.2 : 1);
 }
+// A won bed leads on only with two stars (the daily bed leads nowhere).
+const through = () => s.status === 'won' && mode !== 'daily' && (stars(s) >= 2 || (mode === 'bed' && (garden.unlocked > s.level || garden.stars[s.level] >= 2)));
 function result() {
-  const won = s.status === 'won', last = s.level === 10 && !s.endless;
-  setText('resultTitle', t(won ? (last ? 'bloomed' : 'reached') : 'wilted'));
-  const n = s.arms.length;
-  const harvest = n ? (n === 1 ? t('oneBunch') : t('bunches', { n })) : t('tended', { n: label(s.level) });
-  el('finishIcon').setAttribute('href', won ? (n ? '#i-grapes' : '#i-window') : '#i-cut');
-  setText('outcome', won ? (s.endless ? t('tendedEndless', { n: score, best: saved.best }) :
-    last ? t('allBeds') : harvest + (s.flowers.length ? ' · ' + t('inBloom') : '')) : t('goalShade'));
+  const won = s.status === 'won', last = s.level === BEDS && mode === 'bed', n = stars(s);
+  setText('resultTitle', t(won ? (last && n >= 2 ? 'bloomed' : 'reached') : s.status));
+  el('finishIcon').setAttribute('href', won ? (s.arms.length ? '#i-grapes' : '#i-window') : s.status === 'dawn' ? '#i-lamp' : '#i-cut');
+  el('starRow').innerHTML = won ? starRow(n) : '';
+  el('starRow').setAttribute('aria-label', won ? t('starsLabel', { n }) : '');
+  const kept = s.arms.every(a => a.ripe) && s.flowers.every(f => !f.dead);
+  let line = won ? (n === 3 ? t('starAll') : kept ? t('starMoon') : t('starTreasure')) : t(s.status === 'dawn' ? 'whyDawn' : 'whyChoked');
+  if (mode === 'endless') line = t('endlessOver', { n: score, best: saved.best }) + (won ? '' : ' · ' + line);
+  else if (won && last && n >= 2) line = t('allBeds') + ' · ' + t('total', { n: Object.values(garden.stars).reduce((a, b) => a + b, 0) });
+  setText('outcome', line);
   if (!storageAvailable) el('outcome').textContent += ' ' + t('noStorage');
-  setText('next', won ? (last ? t('enterEndless') : t('next')) : (s.endless ? t('newArbour') : t('replant')));
-  const replayLabel = s.endless ? t('newArbour') : t('replant');
-  el('replay').title = replayLabel;
-  el('replay').setAttribute('aria-label', replayLabel);
-  el('replay').hidden = !won;
+  const again = mode === 'endless' ? t('newArbour') : t('replant'), on = through();
+  if (won && !on && mode !== 'daily') setText('outcome', (mode === 'endless' ? t('needTwoSpan') + ' ' : last ? '' : t('needTwo') + ' ') + (kept ? '' : t('starTreasure')) + (mode === 'endless' ? ' · ' + t('endlessOver', { n: score, best: saved.best }) : ''));
+  setText('next', on ? (last ? t('enterEndless') : t('next')) : again);
+  el('replay').title = again;
+  el('replay').setAttribute('aria-label', again);
+  el('replay').hidden = !on;
   show('result');
 }
 function pause() {
@@ -154,9 +201,10 @@ function pause() {
 }
 function pauseText() {
   setText('pausedBed', edition());
-  setText('campaign', t(s.endless ? 'toGlasshouse' : 'choose'));
-  setText('endless', s.endless ? t('newArbour') : t('endless') + '　∞');
-  setText('record', t('record', { n: saved.best }));
+  setText('campaign', t(mode === 'bed' ? 'choose' : 'toGlasshouse'));
+  setText('endless', mode === 'endless' ? t('newArbour') : t('endless') + '　∞');
+  setText('daily', garden.daily?.date === today() ? t('dailyDone', { n: garden.daily.stars }) : t('daily'));
+  setText('record', t('total', { n: Object.values(garden.stars).reduce((a, b) => a + b, 0) }) + ' · ' + t('record', { n: saved.best }));
 }
 function buttons() {
   document.body.dataset.look = saved.look;
@@ -165,6 +213,13 @@ function buttons() {
   el('sound').setAttribute('aria-pressed', String(saved.sound));
   setText('music', t(musicOn ? 'musicOn' : 'musicOff'));
   el('music').setAttribute('aria-pressed', String(musicOn));
+  setText('pace', t(set.get('pace') === 'calm' ? 'paceCalm' : 'paceBrisk'));
+  setText('guide', t({ teach: 'guideTeach', always: 'guideAlways', off: 'guideOff' }[set.get('guide')]));
+  for (const b of el('beds').children) {
+    const n = Number(b.dataset.level);
+    b.disabled = n > garden.unlocked;
+    b.lastElementChild.textContent = '★'.repeat(garden.stars[n] ?? 0);
+  }
 }
 for (const sheet of document.querySelectorAll('.sheet, #result')) {
   // A release over a newly opened card still belongs to the gardening gesture.
@@ -178,23 +233,26 @@ for (const sheet of document.querySelectorAll('.sheet, #result')) {
 }
 el('pauseButton').onclick = pause;
 el('resume').onclick = () => show('play');
-el('restart').onclick = () => begin(s.level, s.endless);
+el('restart').onclick = () => { if (mode === 'endless') endless(); else begin(s.level, mode); };
 el('endless').onclick = endless;
+el('daily').onclick = () => begin(1, 'daily');
 el('campaign').onclick = () => {
-  if (s.endless) { begin(saved.level); return; }
+  if (mode !== 'bed') { begin(garden.level); return; }
   el('beds').hidden = !el('beds').hidden;
-  for (const b of el('beds').children) b.disabled = Number(b.dataset.level) > saved.unlocked;
+  buttons();
 };
-for (let level = 1; level <= 10; level++) {
+for (let level = 1; level <= BEDS; level++) {
   const b = document.createElement('button');
-  b.textContent = label(level);
+  b.innerHTML = `<span>${label(level)}</span><small></small>`;
   b.dataset.level = level;
   b.dataset.bed = level;
   b.onclick = () => begin(level);
   el('beds').append(b);
 }
 el('ink').onclick = () => {
+  const from = saved.look;
   saved.look = saved.look === 'vesper' ? 'cobalt' : 'vesper';
+  set.track('look', saved.look, from);
   save(); buttons(); paint();
 };
 el('sound').onclick = () => {
@@ -206,12 +264,15 @@ el('music').onclick = () => {
   write(musicKey, musicOn ? '1' : '0');
   buttons();
 };
+// A change of pace applies from the next bed; the bed in play keeps the night it started with.
+el('pace').onclick = () => { set.set('pace', set.get('pace') === 'brisk' ? 'calm' : 'brisk'); buttons(); };
+el('guide').onclick = () => { const v = ['teach', 'always', 'off']; set.set('guide', v[(v.indexOf(set.get('guide')) + 1) % 3]); buttons(); };
 el('next').onclick = () => {
-  if (s.status !== 'won') { if (s.endless) endless(); else begin(s.level); }
-  else if (s.level === 10 && !s.endless) endless();
-  else begin(s.level + 1, s.endless);
+  if (!through()) { if (mode === 'endless') endless(); else begin(s.level, mode); }
+  else if (s.level === BEDS && mode === 'bed') endless();
+  else begin(s.level + 1, mode);
 };
-el('replay').onclick = () => { if (s.endless) endless(); else begin(s.level); };
+el('replay').onclick = () => { if (mode === 'endless') endless(); else begin(s.level, mode); };
 onLeave(pause);
 
 function point(e, r) {
@@ -229,40 +290,62 @@ function dragPoint(e) {
   }
   return point(e, r);
 }
-function place(p) {
-  const w = s.window;
-  if (!s.endless && s.level === 1 && Math.hypot(p.x-w.x,p.y-w.y) <= 36) aim(s,w.x,w.y);
-  else aim(s,p.x,p.y);
+const place = p => aim(s, p.x, p.y);
+// A lamp set down where it lights no tip is answered at once: a low tone, and the finger shows the carry without waiting.
+function dark() {
+  const own = s.tips.filter(tip => !tip.weed);
+  if (!own.length || own.some(tip => sim.lightAt(s, tip) > 0)) return;
+  idle = CUE.leadIdle;
+  fx('dark', () => audio.tone(196,.16,.03,'sine'), () => bump('#frame'));
+}
+function begun() {
+  if (started) return;
+  started = true;
+  fx('start', () => audio.tone(440,.14,.035,'sine'));
 }
 field.addEventListener('pointerdown', e => {
   if (screen !== 'play' || s.status !== 'growing' || pad.touch?.id !== e.pointerId) return;
   const r = field.getBoundingClientRect();
   const p = point(e, r);
   gesture = { id:e.pointerId, p, at:e.timeStamp, lamp:{...s.lamp}, bounds:r };
-  if (!started) { audio.tone(440,.14,.035,'sine'); rec.event('touch', { x: Math.round(p.x), y: Math.round(p.y) }); }
-  idle = 0; started = true; place(p);
+  if (!started) rec.event('touch', { x: Math.round(p.x), y: Math.round(p.y) });
+  idle = 0; begun(); place(p);
+  fx('lamp', () => audio.tone(523 + (425 - s.lamp.y) * .6, .09, .02, 'sine'));
 });
 field.addEventListener('pointermove', e => {
   if (gesture?.id !== e.pointerId || screen !== 'play' || s.status !== 'growing') return;
   const p = dragPoint(e);
-  if (p) place(p);
+  if (p) { place(p); idle = 0; if (e.timeStamp - gesture.at > 320) lampAt = { ...s.lamp }; }
 });
 function cut(a, b) {
-  if (!prune(s,a.x,a.y,b.x,b.y)) return false;
+  const n = prune(s,a.x,a.y,b.x,b.y);
+  if (!n) return false;
   cuts++; snip = { a,b, at:elapsed };
-  audio.noise(.07,.065,2900);
+  const weed = s.lastCut.weed > 0;
+  fx(weed ? 'cut-weed' : 'cut', () => { audio.noise(.07,.065,2900); if (weed) audio.tone(110 + 30 * s.anger,.18,.05,'sawtooth',-40); },
+    () => { trauma = Math.min(1, trauma + .2 + n * .02); });
   rec.event('cut', { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2), followed: !!shown && shown.kind === 'flick',
-    shade: s.flowers.map(f => Math.round(f.shade * 100) / 100) });
+    weed: s.lastCut.weed, vine: s.lastCut.vine, anger: Math.round(s.anger * 100) / 100, shade: s.flowers.map(f => Math.round(f.shade * 100) / 100) });
   return true;
 }
 field.addEventListener('pointerup', e => {
   if (gesture?.id !== e.pointerId) return;
   const {p,at,lamp} = gesture, end = dragPoint(e);
   gesture = null;
+  // The recording notice leaves once the first gesture is over, so the glass never moves under a finger.
+  el('notice').classList.add('gone');
   if (!end || screen !== 'play' || s.status !== 'growing') return;
   if (e.timeStamp-at <= 320 && Math.hypot(end.x-p.x,end.y-p.y) >= 30 && cut(p,end)) {
     aim(s,lamp.x,lamp.y);
-  } else place(end);
+  } else { place(end); dark(); }
+});
+// A press anywhere beside the bed is answered: the bed pulses and the finger starts over, so the next press lands on
+// the glass.
+document.addEventListener('pointerdown', e => {
+  if (screen !== 'play' || e.target.closest?.('canvas, button, a, input, label')) return;
+  fx('beside', () => audio.tone(392,.12,.03,'sine'), () => bump('#frame'));
+  cueAt = elapsed;
+  if (!started) rec.event('beside', {});
 });
 for (const type of ['pointercancel','lostpointercapture']) field.addEventListener(type, e => {
   if (gesture?.id === e.pointerId) gesture = null;
@@ -276,27 +359,34 @@ window.addEventListener('keydown', e => {
   idle = 0;
   const p = s.lamp, keys = { ArrowLeft:[-14,0], ArrowRight:[14,0], ArrowUp:[0,-14], ArrowDown:[0,14] };
   if (keys[e.key]) {
-    const [dx,dy] = keys[e.key]; place({x:p.x+dx,y:p.y+dy}); started = true; e.preventDefault();
+    const [dx,dy] = keys[e.key]; place({x:p.x+dx,y:p.y+dy}); begun(); el('notice').classList.add('gone'); e.preventDefault();
   } else if (e.key.toLowerCase() === 'x') {
-    cut({x:p.x-23,y:p.y},{x:p.x+23,y:p.y}); started = true; e.preventDefault();
+    cut({x:p.x-23,y:p.y},{x:p.x+23,y:p.y}); begun(); el('notice').classList.add('gone'); e.preventDefault();
   }
 });
 const help = hint(field, {
   kind:'tap', key:'night-vine:hint', when:() => screen === 'play' && !started,
   played: old.unlocked > 1, delay:3100, look:'hand', label:t('tapHint')
 });
-// The first-time help (kit/hint.js) taps the first window; until it is put away, the bed's own finger waits.
-const helpPending = () => !!document.querySelector('#frame .kit-hint');
+// The first-time help (kit/hint.js) taps where the lamp should go first; while it shows, the bed's own finger waits.
+const helpPending = () => !!document.querySelector('#frame .kit-hint.on');
 function paint() {
   const width = Math.max(1,Math.round(field.clientWidth * Math.min(devicePixelRatio,2)));
   const height = Math.round(width * 4/3);
   if (field.width !== width || field.height !== height) { field.width = width; field.height = height; }
-  ctx.setTransform(width/360,0,0,height/480,0,0);
-  draw(ctx,s,elapsed,{reduced:reducedMotion.matches,started,look:saved.look});
+  const still = reducedMotion.matches, k = still ? 0 : shake(trauma) * 5;
+  ctx.setTransform(width/360,0,0,height/480,k * Math.sin(elapsed * 61) * width/360,k * Math.cos(elapsed * 47) * height/480);
+  draw(ctx,s,elapsed,{reduced:still,started,look:saved.look,lamp:lampAt});
+  for (const b of bits) {
+    ctx.globalAlpha = Math.max(0, 1 - b.age / b.life);
+    ctx.fillStyle = b.color;
+    ctx.beginPath(); ctx.ellipse(b.x, b.y, b.r, b.r * (b.round ? 1 : .55), b.spin, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
   if (snip && elapsed-snip.at < .4) {
     ctx.save();
     ctx.globalAlpha = Math.max(0,1-(elapsed-snip.at)/.4);
-    ctx.lineWidth = 1.7; ctx.strokeStyle = '#fff5c7'; ctx.setLineDash([3,4]);
+    ctx.lineWidth = 2.2; ctx.strokeStyle = '#fff5c7';
     ctx.beginPath(); ctx.moveTo(snip.a.x,snip.a.y); ctx.lineTo(snip.b.x,snip.b.y); ctx.stroke();
     ctx.restore();
   }
@@ -317,30 +407,33 @@ function hand(x, y, press) {
   ctx.restore();
 }
 const ease = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
-// The bed's own finger: a tap on the next goal, or a quick flick across the stem that shades a flower.
+// The bed's own finger: a drag that carries the lamp ahead of the vine, a tap on a bunch to ripen, or a quick flick
+// across a stem.
 function finger(c, age) {
   const still = reducedMotion.matches;
   ctx.save();
-  ctx.globalAlpha = Math.min(1, age / .4);
+  ctx.globalAlpha = Math.min(1, age / .3);
   if (c.kind === 'tap') {
     const u = still ? .5 : (age % 1.7) / 1.7;
     const press = still ? 1 : u < .3 ? ease(u / .3) : u < .45 ? 1 : 1 - ease((u - .45) / .2);
     const ring = still ? .3 : Math.max(0, (u - .3) / .5);
     ctx.lineWidth = 2.5; ctx.strokeStyle = `rgba(255,255,255,${.85 * (1 - ring)})`;
     ctx.beginPath(); ctx.arc(c.at.x, c.at.y, 12 + 22 * ring, 0, Math.PI * 2); ctx.stroke();
-    ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff66';
-    ctx.beginPath(); ctx.arc(c.at.x, c.at.y, 16, 0, Math.PI * 2); ctx.stroke();
     hand(c.at.x, c.at.y, press);
   } else {
-    const u = still ? .7 : (age % 1.9) / 1.9;
-    const go = still ? 1 : ease((u - .3) / .22), press = still ? 1 : u < .25 ? ease(u / .25) : u < .6 ? 1 : 1 - ease((u - .6) / .15);
+    // A lead is a slow carry; a flick is quick and ends in a burst where the stem parts.
+    const lead = c.kind === 'lead', period = lead ? 2.3 : 1.9, u = still ? .7 : (age % period) / period;
+    const go = still ? 1 : ease((u - (lead ? .2 : .3)) / (lead ? .55 : .14)), press = still ? 1 : u < .2 ? ease(u / .2) : u < .85 ? 1 : 1 - ease((u - .85) / .12);
     const x = c.from.x + (c.to.x - c.from.x) * go, y = c.from.y + (c.to.y - c.from.y) * go;
     ctx.setLineDash([3, 5]); ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff70';
     ctx.beginPath(); ctx.moveTo(c.from.x, c.from.y); ctx.lineTo(c.to.x, c.to.y); ctx.stroke();
     ctx.setLineDash([]); ctx.lineWidth = 3.2; ctx.strokeStyle = '#fff5c7';
     ctx.beginPath(); ctx.moveTo(c.from.x, c.from.y); ctx.lineTo(x, y); ctx.stroke();
-    if (go >= 1 && u < .8) {
-      // A small burst where the stem parts.
+    if (lead) {
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, 26);
+      glow.addColorStop(0, 'rgba(255,230,160,.55)'); glow.addColorStop(1, 'rgba(255,230,160,0)');
+      ctx.fillStyle = glow; ctx.fillRect(x - 26, y - 26, 52, 52);
+    } else if (go >= 1 && u < .8) {
       const mx = (c.from.x + c.to.x) / 2, my = (c.from.y + c.to.y) / 2;
       ctx.strokeStyle = '#ffe4a6'; ctx.lineWidth = 1.6;
       for (let i = 0; i < 6; i++) {
@@ -352,12 +445,12 @@ function finger(c, age) {
   }
   ctx.restore();
 }
-// The end of a bed: the window throws light across the glass; a wilted bed goes dark.
+// The end of a bed: the window throws light across the glass; dawn pales the glass, a choked bed goes dark.
 function beat(age) {
   const u = Math.min(1, age / 1.1);
   ctx.save();
   if (s.status === 'won') {
-    const w = s.window, last = s.level === 10 && !s.endless;
+    const w = s.window, last = s.level === BEDS && mode === 'bed';
     const r = 30 + (last ? 420 : 160) * ease(u);
     const glow = ctx.createRadialGradient(w.x, w.y, 0, w.x, w.y, r);
     glow.addColorStop(0, `rgba(255,236,180,${.55 * (1 - u * .4)})`); glow.addColorStop(1, 'rgba(255,220,150,0)');
@@ -377,26 +470,62 @@ function beat(age) {
       ctx.beginPath(); ctx.ellipse(px, py, 3, 1.8, i + age, 0, Math.PI * 2); ctx.fill();
     }
   } else {
-    ctx.fillStyle = `rgba(16,18,30,${.45 * ease(u)})`; ctx.fillRect(0, 0, 360, 480);
+    ctx.fillStyle = s.status === 'dawn' ? `rgba(238,214,190,${.38 * ease(u)})` : `rgba(16,18,30,${.5 * ease(u)})`; ctx.fillRect(0, 0, 360, 480);
   }
   ctx.restore();
 }
-// Which finger to show. The plan is worked out four times a second; the finger stays put while the goal holds.
+// Which finger to show (the Guide setting). 'teach', the default: on the campaign's first seven beds until each is
+// won once, and anywhere after eight seconds with nothing growing. 'always': everywhere. 'off': never.
+// The plan is worked out four times a second; the finger stays put while the goal holds.
 function steer(dt) {
   if (s.status !== 'growing') { shown = null; return; }
   idle += dt;
-  shaded = s.flowers.some(f => f.shade > .38) ? shaded + dt : 0;
   if (elapsed - plannedAt >= .25 || plannedAt < 0) { planned = cue(s); plannedAt = elapsed; }
+  threat = planned?.kind === 'flick' ? threat + dt : 0;
+  const guide = set.get('guide'), fresh = mode === 'bed' && !garden.stars[s.level] && (s.level <= 7 || !Object.keys(garden.stars).length);
+  const stuck = idle >= 8 && !(leader(s)?.lit > 0);
   let next = null;
-  if (planned && !(!started && helpPending())) {
-    if (planned.kind === 'flick' && shaded >= CUE.flickAfter) next = planned;
-    else if (planned.kind === 'tap' && idle >= CUE.tapIdle) next = planned;
+  if (planned && guide !== 'off' && (guide === 'always' || fresh || stuck) && !helpPending()) {
+    if (planned.kind === 'flick') { if (threat >= CUE.flickAfter) next = planned; }
+    else if (!started ? elapsed >= .7 : idle >= CUE.leadIdle) next = planned;
   }
-  const key = !next ? '' : next.kind === 'tap' ? 'tap' + Math.round(next.at.x / 12) + ':' + Math.round(next.at.y / 12) : 'flick';
+  const key = !next ? '' : next.kind === 'flick' ? 'flick' + next.why + Math.round(next.from.x / 60) + ':' + Math.round(next.from.y / 60) : next.kind + Math.round(next.at.x / 24) + ':' + Math.round(next.at.y / 24);
   if (key !== cueKey) {
     cueKey = key; cueAt = elapsed; shown = next;
-    if (next) rec.event('cue', { kind: next.kind });
+    if (next) rec.event('cue', { kind: next.kind, why: next.why });
   } else if (next && next.kind === 'flick') shown = shown ?? next;
+}
+// What changed on the bed since the last frame, answered with sound and falling bits.
+const watch = () => ({ nodes: s.nodes.length, alive: s.nodes.filter(n => n.alive).length, grips: s.arms.filter(a => a.grip >= 0).length,
+  ripe: s.arms.filter(a => a.ripe).length, choked: s.arms.filter(a => a.choked >= 0).length, dead: s.flowers.filter(f => f.dead).length,
+  cold: !!leader(s)?.cold, checked: s.nodes.map(n => n.alive) });
+function scatter(x, y, n, color, { up = 0, round = false, r = 2.4, life = .9 } = {}) {
+  if (reducedMotion.matches) return;
+  for (let i = 0; i < n && bits.length < 160; i++) {
+    const a = Math.random() * Math.PI * 2, v = 20 + Math.random() * 50;
+    bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - up, r: r * (.6 + Math.random() * .8), spin: a, color, round, age: 0, life: life * (.7 + Math.random() * .6) });
+  }
+}
+function answer() {
+  const now = watch();
+  for (let i = seen.nodes; i < now.nodes; i++) {
+    const n = s.nodes[i];
+    if (n.weed) continue;
+    scatter(n.x, n.y, 2, '#fff3c4', { round: true, r: 1.3, life: .5 });
+    if (elapsed - lastPluck > .09) { lastPluck = elapsed; fx('grow', () => audio.tone(330 + (440 - n.y) * 1.1, .07, .014, 'triangle')); }
+  }
+  if (now.alive < seen.alive) s.nodes.forEach((n, i) => {
+    if (!n.alive && seen.checked[i]) scatter(n.x, n.y, n.leaf ? 2 : 1, n.weed ? '#8e3f5f' : '#7fa873', { up: -30, r: 3.4, life: 1.1 });
+  });
+  if (now.grips > seen.grips) fx('grip', () => audio.tone(494,.16,.035,'triangle'), () => bump('#steps'));
+  if (now.ripe > seen.ripe) fx('ripe', () => { audio.tone(659,.22,.05,'sine'); audio.tone(988,.3,.03,'sine'); }, () => {
+    for (const a of s.arms) if (a.ripe) scatter(a.x, a.y + 20, 5, '#e8a9bd', { up: 40, round: true, r: 2 });
+    bump('#steps');
+  });
+  if (now.choked > seen.choked) fx('arm-choked', () => audio.tone(131,.3,.06,'sawtooth',-20), () => { trauma = Math.min(1, trauma + .35); bump('#steps'); });
+  if (now.dead > seen.dead) fx('wilt', () => audio.tone(196,.45,.06,'sine',-25), () => bump('#steps'));
+  if (now.cold && !seen.cold) fx('frost', () => audio.noise(.16,.03,5200));
+  seen = now;
 }
 function frame(now) {
   const dt = previous === null ? 0 : Math.min(.2,(now-previous)/1000);
@@ -413,8 +542,13 @@ function frame(now) {
         if (s.status !== 'growing') markOutcome();
       }
     }
+    answer();
     listen();
     steer(dt);
+    lampAt = gesture && now - gesture.at > 320 ? { ...s.lamp } : { x: follow(lampAt.x, s.lamp.x, dt, 22), y: follow(lampAt.y, s.lamp.y, dt, 22) };
+    trauma = cool(trauma, dt, 1.6);
+    for (const b of bits) { b.age += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 150 * dt; b.spin += dt * 3; }
+    bits = bits.filter(b => b.age < b.life);
     if (elapsed-lastDraw >= 1/30 || lastDraw < 0) {
       paint(); objective(); lastDraw = elapsed;
     }
@@ -426,9 +560,8 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 // With the music on, each step of the bed (a tendril caught, a bunch ripe, the window) and each cut since the last frame
-// plays the next note of the bed's tune; a cut that drops a tendril is a note not played; a wilt thins the music. The bed
-// had no sound for these steps before, so with the music off (or the tune's queue full) they stay silent, as before;
-// with it on and the queue full, a pitch from the chord.
+// plays the next note of the bed's tune; a cut that drops a tendril is a note not played; a lost flower or a lost bed
+// thins the music. With it on and the tune's queue full, a pitch from the chord.
 function listen() {
   const h = heard(heardFrom, s, cuts);
   heardFrom = counts(s, cuts);
@@ -483,13 +616,15 @@ for (const id of ['langBoard', 'langPause']) {
 }
 document.addEventListener('DOMContentLoaded', () => document.getElementById('notes-button')?.setAttribute('aria-label', t('notes')), { once: true });
 window.vineState = () => structuredClone({
-  screen,started,time:s.time,level:s.level,endless:s.endless,score,cuts,status:s.status,
+  screen,started,time:s.time,level:s.level,endless:mode === 'endless',mode,score,cuts,status:s.status,stars:stars(s),
+  night:s.night,mark:s.mark,par:s.par,anger:s.anger,weedCuts:s.weedCuts,frost:s.frost,kind:s.kind,
   lamp:s.lamp,window:s.window,arms:s.arms,flowers:s.flowers,nodes:s.nodes,tips:s.tips,
-  best:saved.best,unlocked:saved.unlocked,lang:lang(),cue:shown,
+  best:saved.best,unlocked:garden.unlocked,garden,lang:lang(),cue:shown,settings:set.snapshot(),
   recording:rec.on, music: musicOn
 });
+window.vineFx = () => fxLog();
 window.vineMusic = () => song && { ...song.melody, on: song.state.on, step: song.step, notes: song.log.length, kinds: song.log.map(l => l.kind) }; // read by the phone check
 buttons();
-begin(saved.level);
+begin(garden.level);
 translatePage();
 requestAnimationFrame(frame);

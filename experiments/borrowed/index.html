@@ -63,9 +63,27 @@
   .lab-notice a { display: inline-grid; min-width: 52px; min-height: 44px; place-items: center; touch-action: manipulation; }
   .kit-hint[data-kind="tap"] { left: var(--memory-hint-x, 50%); }
   .kit-hint[data-kind="tap"] .label { left: calc(50vw - var(--memory-hint-x, 50vw)); transform: translateX(-50%); width: min(18em, 90vw); }
+  /* all twelve cases in one row that scrolls sideways; about six and a half show, so the cut cell says there is more */
+  .book { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 30px) / 6.4); gap: 5px; max-width: 300px; margin: .3em auto .2em; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; padding: 2px 0; }
+  .book::-webkit-scrollbar { display: none; }
+  .book[hidden] { display: none; }
+  .book button { scroll-snap-align: start; }
+  .book button { min-width: 0; min-height: 44px; margin: 0; padding: 2px 0; border-radius: 12px; font-size: 15px; line-height: 1.05; display: grid; place-items: center; border-width: 1.5px; }
+  .book button small { display: block; font-size: 10px; letter-spacing: 1px; color: #ffd34d; }
+  .book button.next { background: #ffb34733; border-color: #ffb347; }
+  .book button:disabled { opacity: .35; cursor: default; }
+  #doneStars { font-size: 2.2em; line-height: 1; margin: .1em 0 .05em; letter-spacing: .08em; color: #ffd34d; text-shadow: 0 2px 0 #7a3b5e; }
+  #doneStars .off { color: #ffffff2e; text-shadow: none; }
+  .opts .setting { margin: .3em 0; font-size: .9em; }
+  .opts .setting button { min-width: 0; min-height: 44px; padding: 0 .8em; margin: .15em; font-size: .92em; }
+  .opts .setting button.on { background: #ffb347; color: #3a1a10; border-color: #ffb347; }
+  .opts small { opacity: .75; }
+  #menuOpts[hidden] { display: none; }
+  #menu.optsOpen #gallery, #menu.optsOpen #galleryPick, #menu.optsOpen #bestLine { display: none; }
+  @media (max-height: 600px) { #menu #hero { display: none; } #menu #gallery { height: 62px; margin: .2em auto 0; } #menu .controls button { margin-top: .15em; margin-bottom: .15em; } #menu h1 { margin-top: .1em; margin-bottom: .15em; } }
   @media (max-height: 720px) { #menu:has(#continueRun:not([hidden])) #hero { height: 52px; } }
   .lab-notice { max-width: 26em; margin-left: auto !important; margin-right: auto !important; }
-  @media (max-height: 660px) { #hero { height: 72px; } #gallery { height: 80px; } h1 { font-size: 2.1em; } button { min-height: 44px; } #doneArt { height: 181px; } #done h2 { font-size: 1.7em; } #done p { margin: .25em 0; } }
+  @media (max-height: 700px) { #hero { height: 72px; } #gallery { height: 80px; } h1 { font-size: 2.1em; } button { min-height: 44px; } #doneArt { height: 181px; } #done h2 { font-size: 1.7em; } #done p { margin: .25em 0; } }
 </style>
 </head>
 <body>
@@ -77,21 +95,25 @@
   <h1 data-i18n="title"></h1>
   <button id="continueRun" class="main" hidden></button>
   <p><button id="play" class="main"></button></p>
+  <div id="book" class="book" role="group" data-i18n-aria="book"></div>
   <p><button id="daily" data-i18n="daily"></button></p>
   <canvas id="gallery" data-i18n-aria="gallery"></canvas>
   <p id="galleryPick" hidden><span id="galleryRole"></span><button id="galleryKeepsake" data-i18n-aria="keepsakeAlbum"><canvas id="keepsakeThumb" aria-hidden="true"></canvas></button></p>
   <p class="small" id="bestLine"></p>
-  <p class="controls"><button id="menuAlbum" hidden data-i18n="album"></button><button id="sound"></button><button type="button" class="language" data-i18n-aria="language"><span class="globe" aria-hidden="true"></span><span data-i18n="languageCode" aria-hidden="true"></span></button></p>
+  <div id="menuOpts" class="opts" hidden></div>
+  <p class="controls"><button id="menuAlbum" hidden data-i18n="album"></button><button id="optsButton" data-i18n="options" aria-expanded="false"></button><button id="sound"></button><button type="button" class="language" data-i18n-aria="language"><span class="globe" aria-hidden="true"></span><span data-i18n="languageCode" aria-hidden="true"></span></button></p>
 </div></div>
 <div id="paused" class="screen veil"><div>
   <h2 data-i18n="paused"></h2>
   <p id="scoring" class="small"></p>
   <p><button id="resume" class="main" data-i18n="resume"></button></p>
   <p><button id="toMenu" data-i18n="menu"></button></p>
+  <div id="pauseOpts" class="opts"></div>
   <p class="controls"><button id="sound2"></button><button type="button" class="language" data-i18n-aria="language"><span class="globe" aria-hidden="true"></span><span data-i18n="languageCode" aria-hidden="true"></span></button></p>
 </div></div>
 <div id="done" class="screen veil"><div>
   <h2 id="doneTitle"></h2>
+  <p id="doneStars" hidden></p>
   <canvas id="doneArt" data-i18n-aria="albumArt"></canvas>
   <p id="doneWho"></p>
   <p class="small" id="doneChose"></p>
@@ -132,6 +154,9 @@ import { lab } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
 import { t, lang, apply, setLang, num, dateLabel } from './words.js';
 import { noZoom } from '../kit/zoom.js'; noZoom(); // no double-tap or pinch zoom (note #74)
+import { settings } from '../kit/settings.js';
+import { home, homeResult } from '../kit/home.js';
+import { CASES, planOf, caseSeed, starsOf, solvedRun, nextCase, PAR } from './cases.js';
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -140,7 +165,8 @@ const minus = n => '−' + num(n);
 const count = (n, total) => num(n) + ' / ' + num(total);
 // A rainy night (tester t1, note #115: "more dark and gloomy ... a night raining with dead flowers around"). ?gloom=0 shows the old
 // look, so the two can be compared; remove GLOOM and its branches to go back for good.
-const GLOOM = query.get('gloom') !== '0';
+// It is the setting "look" now (rain or clear); ?gloom=0 still forces the clear look for comparisons.
+let GLOOM = query.get('gloom') !== '0';
 // Memories that lie (tester t1, notes #137 and #140): each memory is won by finding which of its pictures lies.
 // ?lies=0 plays the old way (a memory is yours when you reach it), on the same islands and faces.
 const LIES = query.get('lies') !== '0';
@@ -152,9 +178,11 @@ const back = p => 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2; // ease out with 
 // ---------------------------------------------------------------- save (one JSON blob)
 // Keep the original teaching bits, including the island finger. Practice has its own saved mask.
 const KEY = 'borrowed-save';
-const PRACTICED = { lie: 1, torn: 2, signed: 4 };
+const PRACTICED = { lie: 1, torn: 2, signed: 4, never: 8 };
 const ALBUM_LIMIT = 12;
 const save = { v: 1, sound: true, best: 0, runs: 0, gallery: {}, daily: {}, taught: 0, practice: 0, album: [], ...readJson(KEY, {}) };
+// The case book (added with the cases; an older save has none): best stars per case, and deals tried per case.
+save.book = { stars: {}, tries: {}, ...(save.book && typeof save.book === 'object' ? save.book : {}) };
 const store = () => writeJson(KEY, save);
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const urlSeed = query.has('seed') ? Number(query.get('seed')) >>> 0 : null;
@@ -173,7 +201,24 @@ const voice = {
 };
 
 // ---------------------------------------------------------------- lab recording
-const rec = lab('borrowed');
+const labRec = lab('borrowed');
+// Opened from the small-games page: a way back on the menu and end cards, and each finished run reported there
+// (won = a case solved, or a whole life remembered on Daily). The lab keeps its own outcomes.
+const rec = home(labRec, { slug: 'borrowed', back: ['#menu > div', '#done > div'], lang });
+rec.end = (outcome, summary) => {
+  const won = outcome !== 'left' && (mode === 'case' ? !!s && solvedRun(s) : outcome === 'remembered');
+  homeResult('borrowed', won ? 'won' : outcome);
+  return labRec.end(outcome, summary);
+};
+// Options (kit/settings.js): the look, the pace of a case, and pointing hands.
+const opts = settings('borrowed', {
+  look: { values: ['rain', 'clear'], def: 'rain' },
+  pace: { values: ['normal', 'relaxed'], def: 'normal' },
+  hints: { values: ['on', 'off'], def: 'on' },
+}, { rec: labRec });
+const applyLook = () => { GLOOM = query.get('gloom') !== '0' && opts.get('look') === 'rain'; };
+applyLook();
+const hintsOn = () => opts.get('hints') === 'on';
 const recordingNotice = rec.notice($('menu').firstElementChild);
 const recordingToggle = rec.toggle($('paused').firstElementChild);
 recordingNotice?.querySelector('a').setAttribute('data-i18n', 'privacy');
@@ -199,6 +244,9 @@ document.body.append(probe);
 // T: tile size. The island is 7 tiles wide; mapX is its left edge. viewTop and viewBottom bound the playfield
 // between the top strip (candle, memories) and the ability bar.
 let T = 50, hudL = 0, mapX = 0, viewTop = 90, viewBottom = 500, cam = 0, bar = [], barRect = null, slots = [];
+// The cast: the six faces you might have been, in a row under the top strip, crossed out as memories rule them out.
+const STRIP = 50;
+let stripFaces = [], stripOut = [], intro = null, introRect = null;
 function resize() {
   dpr = Math.min(2, devicePixelRatio || 1);
   W = innerWidth; H = innerHeight;
@@ -208,7 +256,9 @@ function resize() {
   const usable = Math.min(W - safe.l - safe.r, 460);
   T = Math.min(66, Math.floor((usable - 12) / 7));
   mapX = Math.round((W - 7 * T) / 2);
-  viewTop = safe.t + 74;
+  viewTop = safe.t + 74 + STRIP;
+  const fw = Math.min(42, (usable - 16 - 5 * 7) / FACES), fx0 = (W - (fw * FACES + 7 * (FACES - 1))) / 2;
+  stripFaces = Array.from({ length: FACES }, (_, i) => ({ x: fx0 + i * (fw + 7), y: safe.t + 76 + (STRIP - 4 - fw) / 2, w: fw, h: fw }));
   const barH = 84;
   const barW = Math.min(usable - 12, 440), bx = (W - barW) / 2, by = H - safe.b - barH - 6;
   barRect = { x: bx, y: by, w: barW, h: barH };
@@ -234,7 +284,7 @@ function camGoal() {
 
 // ---------------------------------------------------------------- game state
 let s = null, screen = 'menu', paused = false, clock = 0, acc = 0, last = performance.now();
-let mode = 'free', dayKey = null, seed = 0, replayed = false, freshRole = false, counting = false;
+let mode = 'free', caseN = 0, dayKey = null, seed = 0, replayed = false, freshRole = false, counting = false;
 let shownLife = LIFE, walkPhase = 0, petAt = null, squash = 0, touched = false;
 let wfx = [], sfx = [], rings = [], shake = 0, litT = null, mendT = 0, bridgeT = 0, breakT = {};
 let pz = null;
@@ -279,7 +329,7 @@ function continueRun() {
   s = life.s; seed = s.seed; mode = life.mode; dayKey = life.dayKey;
   s.dark = Uint8Array.from(s.dark); s.lit = Uint8Array.from(s.lit);
   s.open = s.spots.find(spot => spot.lock === s.open) ?? null;
-  touched = life.touched; newRoles = life.newRoles; counting = !!life.counting; shownLife = s.life;
+  touched = life.touched; newRoles = life.newRoles; counting = !!life.counting; shownLife = s.life; scoringLine();
   snd.unlock(); snd.release(); paused = false;
   enterChapter();
   selected = life.selected; vignette = life.vignette; pz = life.pz;
@@ -291,29 +341,41 @@ function continueRun() {
   else if (life.screen === 'puzzle') { show('puzzle'); layoutPuzzle(); }
   else if (life.screen === 'lineup') { show('lineup'); layoutLineup(); }
   if (screen === 'lineup' || screen === 'puzzle') $('pause').style.display = 'grid';
-  rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join(''), continued: true });
+  caseN = s.plan?.case ?? 0;
+  if (mode === 'case' && !caseN) mode = 'free';
+  rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join(''), continued: true, ...opts.snapshot(), ...(caseN ? { case: caseN } : {}) });
   interrupted = null;
 }
 $('continueRun').addEventListener('click', continueRun);
-function begin(daily = false) {
+// kind: 'case' (Play: the next case of the book, or case n), 'daily' (the whole life of the day). A ?seed= link plays
+// the whole classic life on that seed.
+function begin(kind = 'case', n = 0) {
   clearCheckpoint();
   snd.unlock();
-  mode = daily ? 'daily' : 'free';
+  const daily = kind === 'daily';
+  mode = daily ? 'daily' : urlSeed !== null ? 'free' : 'case';
+  caseN = mode === 'case' ? (n || nextCase(save.book)) : 0;
   const d = new Date();
   dayKey = today();
-  seed = urlSeed ?? (daily ? dailySeed(d.getFullYear(), d.getMonth() + 1, d.getDate()) : (Date.now() ^ (Math.random() * 4294967296)) >>> 0);
-  s = newRun(seed, { lies: LIES });
-  shownLife = LIFE; touched = false; newRoles = 0; counting = false;
+  const tries = save.book.tries[caseN] ?? 0;
+  seed = urlSeed ?? (daily ? dailySeed(d.getFullYear(), d.getMonth() + 1, d.getDate()) : caseSeed(caseN, tries));
+  const plan = mode === 'case' ? planOf(caseN, { pace: opts.get('pace') }) : undefined;
+  s = newRun(seed, { lies: LIES, plan });
+  if (mode === 'case') { save.book.tries[caseN] = tries + 1; store(); }
+  shownLife = s.life; touched = false; newRoles = 0; counting = false; scoringLine();
   hints.ability = {};
   paused = false; snd.release();
   enterChapter();
-  rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join('') });
+  rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join(''), ...opts.snapshot(), ...(caseN ? { case: caseN } : {}) });
 }
 // Fresh island: clear what belongs to the last one.
 function enterChapter() {
   walkPhase = 0; petAt = null; squash = 0;
   wfx = []; sfx = []; rings = []; shake = 0; litT = new Float32Array(s.w * s.h); mendT = 0; bridgeT = 0; breakT = {};
   vignette = null; selected = -1; reveal = null; flash = null; nope = null; heartT = 0; pz = null;
+  stripOut = consistent(s.faces, s.known).length === FACES ? [] : s.faces.map((f, i) => consistent(s.faces, s.known).includes(i) ? undefined : -99);
+  // The opening: the cast, big, "Who were you?", then the faces fly to their row. The clock waits; a tap goes on.
+  intro = s.t === s.chapterStart.t && s.status === 'play' ? { t: 0, long: s.chapter === 0 && save.runs < 2 } : null;
   cam = camGoal();
   show('play');
 }
@@ -353,7 +415,11 @@ canvas.addEventListener('pointerdown', e => {
   }
   if (screen !== 'play') return;
   if (vignette) { vignette.k = Math.max(vignette.k, VIG_SHOW); tone(660, 0.05, 0.03, 'sine'); return; }
+  // A tap ends the opening. On the cast itself it does only that (the faces look tappable); elsewhere it also plays.
+  if (intro) { const onCast = introRect && inRect(introRect, x, y); intro = null; if (onCast) { touched = true; return; } }
   touched = true;
+  // the face row opens the line-up
+  if (s.status === 'play' && stripFaces.length && y >= stripFaces[0].y - 4 && y <= stripFaces[0].y + stripFaces[0].h + 4 && x >= stripFaces[0].x - 4 && x <= stripFaces.at(-1).x + stripFaces.at(-1).w + 4) { openLineup(); return; }
   const b = bar.find(b => inRect(b, x, y));
   if (b) { press(b.id); return; }
   if (y > barRect.y - 4) return;
@@ -460,7 +526,11 @@ const PRACTICE = {
   lie: { form: 'lie', frags: [{ dims: [2], vals: [1] }, { dims: [2], vals: [0] }], pick: 0, clue: [2, 0] },
   torn: { form: 'torn', frags: [{ dims: [3], vals: [2], edge: 0 }, { dims: [3], vals: [0], edge: 2 }], edge: 2, pick: 1 },
   signed: { form: 'signed', frags: [{ dims: [1], vals: [2], seal: 2 }, { dims: [1], vals: [1], seal: 0 }], pick: 0, seal: 2 },
+  // a crossed-out photo says "never had this": you had the cat, so "never a cat" lies and "never a bird" is true
+  never: { form: 'lie', frags: [{ dims: [2], vals: [1], never: true }, { dims: [2], vals: [0], never: true }], pick: 1, clue: [2, 0] },
 };
+const practiceKey = () => pz.practice.key ?? pz.spot.puzzle.form;
+const hasNever = z => z.frags.some(f => f.never);
 const practiceFaces = [[0, 2, 0, 1], [3, 3, 2, 3], [1, 0, 3, 2]];
 let puzzleCards = [], puzzleButtons = {}, puzzleFaces = null, puzzleTop = 0, reference = null;
 const FX_TEAR = 1.05;
@@ -474,14 +544,14 @@ function selectPhoto(i) {
   if (!pz || !puzzleCards[i] || !settled()) return;
   if (pz.practice) {
     if (pz.practice.result) return;
-    if (PRACTICE[pz.spot.puzzle.form].pick !== i) {
+    if (PRACTICE[practiceKey()].pick !== i) {
       pz.practice.wrong = i;
       tone(220, 0.14, 0.06, 'triangle', -70);
       return;
     }
     pz.practice.result = true;
     pz.practice.t = 0;
-    save.practice |= PRACTICED[pz.spot.puzzle.form];
+    save.practice |= PRACTICED[practiceKey()];
     store();
     tone(784, 0.22, 0.07, 'triangle', 130);
     return;
@@ -499,7 +569,8 @@ function openPuzzle() {
   const spot = s.open;
   if (!spot) return;
   const form = spot.puzzle.form;
-  const practice = (save.practice & PRACTICED[form]) ? null : { t: 0, wrong: -1, result: false };
+  const key = form === 'lie' && hasNever(spot.puzzle) ? 'never' : form;
+  const practice = (save.practice & PRACTICED[key]) ? null : { key, t: 0, wrong: -1, result: false };
   pz = { spot, practice, wrong: [], repeat: null, fx: null, then: null, age: 0 };
   layoutPuzzle();
   screen = 'puzzle'; finger = null; selected = -1;
@@ -547,13 +618,14 @@ function layoutPuzzle() {
   const practice = !!pz.practice, form = pz.spot.puzzle.form;
   const cw0 = Math.min(W - safe.l - safe.r, 460);
   const bottom = H - safe.b - 12, bh = 52, bw = Math.min(176, (cw0 - 36) / 2);
-  puzzleTop = viewTop + 2;
+  puzzleTop = safe.t + 76; // over the face row: the puzzle shows the faces itself
   const by = bottom - bh, cx = W / 2;
   puzzleButtons = practice ? {} : {
     later: { x: cx - bw - 6, y: by, w: bw, h: bh },
     show: { x: cx + 6, y: by, w: bw, h: bh },
   };
-  const gap = 12, top = puzzleTop + (form === 'signed' ? 104 : practice ? 56 : 75);
+  // a stuck puzzle with a never photo has three lines over the photos (missing clue, price, never)
+  const gap = 12, top = puzzleTop + (form === 'signed' ? 104 : practice ? 56 : 75) + (!practice && hasNever(pz.spot.puzzle) && stuckPuzzle() ? 16 : 0);
   const limit = practice ? bottom : by - 12;
   const cw = Math.min((cw0 - 32 - gap) / 2, 190);
   const available = limit - top;
@@ -609,6 +681,15 @@ function photo(fr, x, y, w, h, time, frame = '#efe4c8', ctx = g) {
     thing(d, v, cx, cy, R, time, ctx);
   });
   ctx.fillStyle = 'rgba(255,190,110,.10)'; ctx.fillRect(ix, iy, iw, ih); // an old photograph's warmth
+  if (fr.never) { // "never had this": a red ring and bar over the thing
+    const cx = ix + iw / 2, cy = iy + ih * (pi >= 0 && !objs.length ? 0.5 : 0.55), rr = Math.min(iw, ih) * 0.38;
+    ctx.lineCap = 'round';
+    for (const [col, wdt] of [['rgba(255,250,235,.9)', Math.max(7, rr * 0.2)], ['#e34b61', Math.max(4, rr * 0.12)]]) {
+      ctx.strokeStyle = col; ctx.lineWidth = wdt;
+      ctx.beginPath(); ctx.arc(cx, cy, rr, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx - rr * 0.7, cy - rr * 0.7); ctx.lineTo(cx + rr * 0.7, cy + rr * 0.7); ctx.stroke();
+    }
+  }
   ctx.restore();
   ctx.strokeStyle = 'rgba(27,20,48,.6)'; ctx.lineWidth = 1.5; ctx.strokeRect(ix, iy, iw, ih);
 }
@@ -719,7 +800,7 @@ function edgeCue(card, edge, top, color) {
 function puzzleScene(time) {
   layoutPuzzle();
   const actual = pz.spot.puzzle, practice = pz.practice;
-  const z = practice ? PRACTICE[actual.form] : actual;
+  const z = practice ? PRACTICE[practiceKey()] : actual;
   const torn = z.form === 'torn', signed = z.form === 'signed';
   const target = practice ? z.pick : targetOf(z), fx = pz.fx;
   const cx = W / 2, ty = puzzleTop + 20;
@@ -737,11 +818,11 @@ function puzzleScene(time) {
   const stuck = stuckPuzzle();
   if (!practice && !fx) {
     puzzleText(t(torn ? 'matchEdge' : 'findLie'), cx, ty, 23);
+    if (hasNever(z)) puzzleText(t('neverNote'), cx, ty + (stuck ? 68 : 50), 12, CREAM);
+    // a missing clue is said above the price, which still applies to a wrong tap
     if (stuck) puzzleText(t('needClue'), cx, ty + 28, 14, GOOD);
-    else {
-      puzzleText(t('wrongTap'), cx - 13, ty + 28, 13, BAD);
-      candleCost(PICK, cx + 60, ty + 28, time);
-    }
+    puzzleText(t('wrongTap'), cx - 13, ty + (stuck ? 48 : 28), 13, BAD);
+    candleCost(PICK, cx + 60, ty + (stuck ? 48 : 28), time);
   } else if (practice) {
     // The practice says what to do in the page language too, beside its free candle.
     const title = t(torn ? 'matchEdge' : 'findLie');
@@ -750,6 +831,7 @@ function puzzleScene(time) {
     puzzleText(title, left, ty, 21, '#ffd98a', 'left');
     if (practice.result) trueMark(left + tw + 16, ty, 11);
     else candleCost(0, left + tw + 30, ty + 1, time);
+    if (hasNever(z)) puzzleText(t('neverNote'), cx, ty + 30, 14, CREAM);
   } else if (fx.how === 'shown') {
     abilityIcon(g, 'who', cx - 33, ty + 3, 14, CREAM);
     candleCost(SHOW, cx + 11, ty + 4, time);
@@ -940,7 +1022,7 @@ function openLineup() {
   layoutLineup();
 }
 function layoutLineup() {
-  const top = safe.t + 137, bottom = H - safe.b - 76, gap = 10;
+  const top = safe.t + 137, bottom = H - safe.b - 92, gap = 10;
   const cw = Math.min((Math.min(W, 520) - 3 * gap) / 2, 230), ch = Math.min((bottom - top - 2 * gap) / 3, cw * 0.95);
   const x0 = (W - (2 * cw + gap)) / 2, y0 = top + ((bottom - top) - (3 * ch + 2 * gap)) / 2;
   cards = Array.from({ length: FACES }, (_, i) => ({ x: x0 + (i % 2) * (cw + gap), y: y0 + Math.floor(i / 2) * (ch + gap), w: cw, h: ch }));
@@ -982,7 +1064,7 @@ function drain() {
       if (e.id === 'rewind') mendT = 0.001;
       if (e.id === 'leap') puff(e.x, e.y + 0.3, 'rgba(255,243,220,.7)', 10);
       // the years leave the candle as falling wax
-      for (let k = 0; k < Math.min(14, e.cost); k++) sfx.push({ x: hudL + 30 + (Math.random() - 0.5) * 10, y: safe.t + 66 - 46 * (s.life + e.cost) / LIFE, vx: (Math.random() - 0.5) * 2.2, vy: -Math.random() * 2, life: 1, col: '#fff0cf', size: 2 + Math.random() * 3, g: 0.25 });
+      for (let k = 0; k < Math.min(14, e.cost); k++) sfx.push({ x: hudL + 30 + (Math.random() - 0.5) * 10, y: safe.t + 66 - 46 * (s.life + e.cost) / fullLife(), vx: (Math.random() - 0.5) * 2.2, vy: -Math.random() * 2, life: 1, col: '#fff0cf', size: 2 + Math.random() * 3, g: 0.25 });
       sfx.push({ spent: e.cost, x: hudL + 12, y: viewTop + 26, t: 0, col: '#ff8a6a' });
       if (hints.ability[e.id] === undefined) hints.ability[e.id] = 2; // used: no more pointing
     } else if (e.type === 'nope') {
@@ -1032,7 +1114,7 @@ function drain() {
 }
 // Years leave the candle as falling wax, and the price floats by it.
 function dripYears(cost) {
-  for (let k = 0; k < Math.min(14, cost); k++) sfx.push({ x: hudL + 30 + (Math.random() - 0.5) * 10, y: safe.t + 66 - 46 * (s.life + cost) / LIFE, vx: (Math.random() - 0.5) * 2.2, vy: -Math.random() * 2, life: 1, col: '#fff0cf', size: 2 + Math.random() * 3, g: 0.25 });
+  for (let k = 0; k < Math.min(14, cost); k++) sfx.push({ x: hudL + 30 + (Math.random() - 0.5) * 10, y: safe.t + 66 - 46 * (s.life + cost) / fullLife(), vx: (Math.random() - 0.5) * 2.2, vy: -Math.random() * 2, life: 1, col: '#fff0cf', size: 2 + Math.random() * 3, g: 0.25 });
   sfx.push({ spent: cost, x: hudL + 12, y: viewTop + 26, t: 0, col: '#ff8a6a' });
 }
 function burst(x, y, col, n) {
@@ -1065,7 +1147,7 @@ function startReveal(outcome) {
     tone(311, 0.3, 0.07, 'sawtooth', -20); setTimeout(() => tone(277, 0.6, 0.06, 'sawtooth', -40), 180);
     if (!reduced) shake = 6;
     voice.burn(wrongCost(s));
-    for (let k = 0; k < 14; k++) sfx.push({ x: hudL + 30 + (Math.random() - 0.5) * 10, y: safe.t + 66 - 46 * (s.life + wrongCost(s)) / LIFE, vx: (Math.random() - 0.5) * 2.2, vy: -Math.random() * 2, life: 1, col: '#fff0cf', size: 2 + Math.random() * 3, g: 0.25 });
+    for (let k = 0; k < 14; k++) sfx.push({ x: hudL + 30 + (Math.random() - 0.5) * 10, y: safe.t + 66 - 46 * (s.life + wrongCost(s)) / fullLife(), vx: (Math.random() - 0.5) * 2.2, vy: -Math.random() * 2, life: 1, col: '#fff0cf', size: 2 + Math.random() * 3, g: 0.25 });
   } else {
     tone(392, 1.4, 0.07, 'sine', -300); noise(0.6, 0.08, 1200);
   }
@@ -1078,13 +1160,16 @@ function startReveal(outcome) {
   clearCheckpoint();
   // Only the Daily run that first showed an answer counts; any later Daily of the date sets neither score.
   replayed = mode === 'daily' && !counting;
-  if (!replayed) save.best = Math.max(save.best, s.score);
+  // In the case book only a solved case can set Best: a lucky name does not out-score a proof.
+  if (!replayed && (mode !== 'case' || solvedRun(s))) save.best = Math.max(save.best, s.score);
   save.runs++;
+  const stars = starsOf(s);
+  if (mode === 'case') save.book.stars[caseN] = Math.max(save.book.stars[caseN] ?? 0, stars);
   savePage(s.status);
   rec.end(s.status, {
     score: s.score, years: Math.round(s.life), right: s.right, reached: s.chapter + 1, found: s.found, used: { ...s.used }, seconds: Math.round(s.t / 60), daily: mode === 'daily',
-    ...(s.lies ? { lies: { ...s.puzzles } } : {}),
-    chapters: s.chapters.map(c => ({ id: c.id, right: c.right, years: Math.round(c.yearsSpent), uses: c.uses, found: c.found, seconds: Math.round(c.seconds) })),
+    ...(s.lies ? { lies: { ...s.puzzles } } : {}), stars, ...(caseN ? { case: caseN, solved: solvedRun(s) } : {}),
+    chapters: s.chapters.map(c => ({ id: c.id, right: c.right, proven: c.proven, years: Math.round(c.yearsSpent), uses: c.uses, found: c.found, seconds: Math.round(c.seconds) })),
   });
 }
 function lifeTitle(outcome, recovered) {
@@ -1092,7 +1177,24 @@ function lifeTitle(outcome, recovered) {
   return t(outcome === 'left' ? 'unfinished' : outcome);
 }
 const yearsLeft = () => t('yearsLeft', { n: num(Math.ceil(Math.max(0, s.life))) });
-const result = () => t('result', { n: num(s.right), total: num(CHAPTERS.length) });
+const total = () => (s?.last ?? CHAPTERS.length - 1) + 1;
+const fullLife = () => s?.plan?.life ?? LIFE;
+// "Low": a fifth of this run's candle (never under the classic 12 years).
+const lowAt = () => Math.max(12, 0.2 * fullLife());
+const introLength = () => intro?.long ? 3.4 : 1.9;
+// Faces newly ruled out: each gets a slash that draws itself, and a falling note.
+function watchStrip() {
+  const C = consistent(s.faces, s.known);
+  let n = 0;
+  s.faces.forEach((f, i) => {
+    if (C.includes(i) || stripOut[i] !== undefined) return;
+    stripOut[i] = clock + n * 9;
+    setTimeout(() => tone(660 - n * 60, 0.12, 0.05, 'triangle', -220), 260 + n * 150);
+    n++;
+  });
+  if (n && C.length === 1) setTimeout(() => [0, 4, 7].forEach((k, i) => setTimeout(() => tone(SCALE[5] * 2 ** (k / 12), 0.3, 0.05, 'sine'), i * 90)), 300 + n * 150);
+}
+const result = () => t('result', { n: num(s.right), total: num(total()) });
 const points = () => t('points', { n: num(s.score) });
 const details = (...parts) => parts.join(' · ');
 function showEnd() {
@@ -1115,13 +1217,32 @@ function showEnd() {
   $('newRole').hidden = newRoles === 0;
   $('dailyReplay').hidden = !replayed;
   if (replayed) $('dailyReplay').textContent = t('dailyReplay', { score: num(save.daily[dayKey]) });
+  // Stars: one for a case solved (every self named right and proven), two and three for years kept.
+  const stars = starsOf(s), lucky = s.chapters.filter(c => c.right && !c.proven).length;
+  $('doneStars').hidden = false;
+  // the picture holds one row a chapter: a one- or two-chapter case gets a shorter one, so the card fits a small phone
+  $('doneArt').style.height = total() === 1 ? '96px' : total() === 2 ? '150px' : '';
+  $('doneStars').replaceChildren(...[0, 1, 2].map(k => { const e = document.createElement('span'); e.textContent = '★'; if (k >= stars) e.className = 'off'; return e; }));
+  $('doneStars').setAttribute('aria-label', t('starsLine', { n: num(stars) }));
+  const parLine = t('parLine', { a: num(Math.ceil(PAR[0] * fullLife())), b: num(Math.ceil(PAR[1] * fullLife())) });
+  if (mode === 'case') {
+    $('doneTitle').textContent = t(solvedRun(s) ? 'solved' : 'unsolved', { n: num(caseN) });
+    if (lucky && s.status === 'remembered') $('doneChose').textContent = t('guessed');
+    $('doneBest').textContent = details(t('caseOf', { n: num(caseN), total: num(CASES) }), parLine);
+    $('again').textContent = t(solvedRun(s) ? (caseN < CASES || nextCase(save.book) !== caseN ? 'nextCase' : 'again') : 'tryAgain');
+  } else {
+    if (lucky && s.status === 'remembered') $('doneChose').textContent = t('guessed');
+    $('again').textContent = t('again');
+  }
   show('done');
 }
 
 // ---------------------------------------------------------------- the fixed tick
 function tick() {
   clock++;
-  if (screen === 'play' && !vignette) { step(s); drain(); }
+  if (intro && (screen !== 'play' || (intro.t += DT) >= introLength())) intro = null;
+  if (screen === 'play' && !vignette && !intro) { step(s); drain(); }
+  if (s && (screen === 'play' || screen === 'puzzle')) watchStrip();
   if (screen === 'puzzle' && pz) puzzleTick();
   if (screen === 'puzzle' && s) shownLife += (s.life - shownLife) * 0.12;
   if (screen === 'play' && s) {
@@ -1133,7 +1254,8 @@ function tick() {
     cam += (camGoal() - cam) * 0.12;
     const want = { x: s.px - 0.45 * s.face, y: s.py + 0.15 };
     petAt = petAt ? { x: petAt.x + (want.x - petAt.x) * 0.08, y: petAt.y + (want.y - petAt.y) * 0.08 } : want;
-    if (s.life < 12) { heartT += 1 / 60; if (heartT > 1.1) { heartT = 0; tone(70, 0.18, 0.14, 'sine', -20); setTimeout(() => tone(62, 0.16, 0.1, 'sine', -20), 160); } }
+    // the heartbeat under a low candle quickens as it burns down
+    if (s.life < lowAt()) { heartT += 1 / 60; if (heartT > 0.45 + 0.65 * s.life / lowAt()) { heartT = 0; tone(70, 0.18, 0.14, 'sine', -20); setTimeout(() => tone(62, 0.16, 0.1, 'sine', -20), 160); } }
     for (const a of ABILITIES) {
       if (ready(s, a.id) && hints.ability[a.id] === undefined && save.runs < 3) hints.ability[a.id] = 1;
     }
@@ -1211,14 +1333,16 @@ function draw(alpha) {
   g.restore();
   if (GLOOM) rain(time, s);
   // a red edge when the candle is nearly gone
-  if (s.life < 12 && s.status === 'play') {
-    const k = (1 - s.life / 12) * (0.5 + 0.5 * Math.sin(time * 5.5));
+  if (s.life < lowAt() && s.status === 'play') {
+    const k = (1 - s.life / lowAt()) * (0.5 + 0.5 * Math.sin(time * 5.5));
     const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
     v.addColorStop(0, 'rgba(120,0,20,0)'); v.addColorStop(1, `rgba(150,10,30,${0.45 * k})`);
     g.fillStyle = v; g.fillRect(0, 0, W, H);
   }
   hud(time);
   abilityBar(time);
+  if (intro && screen === 'play') introScene(time);
+  if (whoHand()) { const w = bar.find(q => q.id === 'who'); hand(g, w.x + w.w / 2 + 6, w.y + w.h * 0.3, (time * 0.9) % 1); }
   if (nope && screen === 'play' && !vignette) powerCue(time);
   for (const r of rings) {
     if (!r.screen) continue;
@@ -1506,7 +1630,7 @@ function player(time) {
   g.save(); g.translate(X, Y - lift); g.scale(1 + sq, 1 - sq);
   person(g, 0, 0, r, {
     hat: s.known[0], tool: s.known[1], t: time, blink: blinkAt(time, 0), face: s.face,
-    walk: s.path.length ? walkPhase : null, candle: Math.min(1, shownLife / LIFE), lost: s.known[0] === null, cloak: '#5b6fd6',
+    walk: s.path.length ? walkPhase : null, candle: Math.min(1, shownLife / fullLife()), lost: s.known[0] === null, cloak: '#5b6fd6',
     out: s.status === 'faded', mood: s.status === 'faded' ? 'sad' : null, age: s.chapter,
   });
   g.restore();
@@ -1520,13 +1644,13 @@ function hud(time) {
   grad.addColorStop(0, 'rgba(22,15,44,1)'); grad.addColorStop(1, 'rgba(22,15,44,0)');
   g.fillStyle = grad; g.fillRect(0, viewTop - 6, W, 14);
   // the candle: wax shrinks as the years go
-  const cx = hudL + 30, base = safe.t + 66, full = 46, h = Math.max(2, full * Math.min(1, Math.max(0, shownLife) / LIFE)); // a checkpoint from a longer candle stays in the frame
+  const cx = hudL + 30, base = safe.t + 66, full = 46, h = Math.max(2, full * Math.min(1, Math.max(0, shownLife) / fullLife())); // a checkpoint from a longer candle stays in the frame
   g.beginPath(); g.ellipse(cx, base + 2, 17, 5, 0, 0, TAU); g.fillStyle = '#b08a52'; g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke();
   candle(g, cx, base, 16, h, time, s.status === 'faded');
   // the price of a ready ability, marked on the wax before it is spent
   const hot = ABILITIES.find(a => ready(s, a.id));
   if (hot && s.status === 'play') {
-    const ch = Math.min(h, full * hot.cost / LIFE), k = 0.5 + 0.5 * Math.sin(time * 7);
+    const ch = Math.min(h, full * hot.cost / fullLife()), k = 0.5 + 0.5 * Math.sin(time * 7);
     g.save(); g.beginPath(); g.rect(cx - 9, base - h, 18, ch); g.clip();
     g.fillStyle = `rgba(255,90,70,${0.45 + 0.35 * k})`; g.fillRect(cx - 9, base - h, 18, ch);
     g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 2;
@@ -1534,7 +1658,7 @@ function hud(time) {
     g.restore();
   }
   // years left
-  const low = s.life < 12;
+  const low = s.life < lowAt();
   g.font = '800 24px ui-rounded, system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
   g.lineWidth = 4; g.strokeStyle = INK; g.strokeText(num(Math.max(0, Math.ceil(s.life))), cx + 16, safe.t + 34);
   g.fillStyle = low ? (Math.sin(time * 8) > 0 ? '#ff6a5a' : '#ffd0c8') : '#ffe9a8'; g.fillText(num(Math.max(0, Math.ceil(s.life))), cx + 16, safe.t + 34);
@@ -1553,13 +1677,14 @@ function hud(time) {
     g.restore();
   }
   // the three chapters: gold when named right, red when named wrong, a ring for this one
-  for (let k = 0; k < 3; k++) {
+  for (let k = 0; k < total(); k++) {
     const x = slots[1].x + (slots[2].x - slots[1].x) / 2 + (k - 1) * 16, y = safe.t + 67, c = s.chapters[k];
     g.beginPath(); g.arc(x, y, k === s.chapter && !c ? 4.5 + 0.8 * Math.sin(time * 4) : 4, 0, TAU);
     if (c) { g.fillStyle = c.right ? GOLD : '#ff5a4a'; g.fill(); }
     else if (k === s.chapter) { g.strokeStyle = '#fff3dc'; g.lineWidth = 2; g.stroke(); }
     else { g.fillStyle = 'rgba(255,243,220,.18)'; g.fill(); }
   }
+  if (!intro || intro.t > introLength() - 0.45) faceStrip(time);
   // a Daily life carries a small calendar page with today's day after the chapter dots, in every play screen
   if (mode === 'daily') dailyMark(time);
   // the chapter's name, briefly, as it starts
@@ -1567,7 +1692,7 @@ function hud(time) {
   if (into < 150 && screen === 'play') {
     const a = Math.min(1, (150 - into) / 40);
     g.globalAlpha = a; g.font = '800 22px ui-rounded, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const word = details(ageLabel(s.chapter), count(s.chapter + 1, CHAPTERS.length));
+    const word = details(ageLabel(s.chapter), count(s.chapter + 1, total()));
     g.lineWidth = 5; g.strokeStyle = INK; g.strokeText(word, W / 2, viewTop + 26); g.fillStyle = '#ffe9a8'; g.fillText(word, W / 2, viewTop + 26);
     g.globalAlpha = 1;
   }
@@ -1576,6 +1701,55 @@ function hud(time) {
       g.globalAlpha = 1 - p.t; g.font = '800 18px ui-rounded, system-ui, sans-serif'; g.textAlign = 'left';
       g.lineWidth = 4; g.strokeStyle = INK; g.strokeText(minus(p.spent), p.x, p.y - p.t * 24); g.fillStyle = p.col; g.fillText(minus(p.spent), p.x, p.y - p.t * 24); g.globalAlpha = 1;
     } else if (p.pop === undefined) { g.globalAlpha = Math.max(0, p.life); g.fillStyle = p.col; g.beginPath(); g.arc(p.x, p.y, p.size, 0, TAU); g.fill(); g.globalAlpha = 1; }
+  }
+}
+// One face left on an early run: a hand points at Who?
+const whoHand = () => screen === 'play' && !vignette && !intro && hintsOn() && save.runs < 4 && s.status === 'play' && consistent(s.faces, s.known).length === 1;
+function faceStrip(time) {
+  const C = consistent(s.faces, s.known), one = C.length === 1 && s.status === 'play';
+  stripFaces.forEach((r, i) => {
+    const out = !C.includes(i);
+    portrait(g, s.faces[i], r.x, r.y, r.w, r.h, time + i, { age: s.chapter, dim: out });
+    if (out) {
+      const k = reduced ? 1 : Math.max(0, Math.min(1, (clock - (stripOut[i] ?? -99)) / 12));
+      g.strokeStyle = '#ff8c80'; g.lineWidth = 3; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(r.x + 3, r.y + r.h - 3); g.lineTo(r.x + 3 + (r.w - 6) * k, r.y + r.h - 3 - (r.h - 6) * k); g.stroke();
+    } else if (one) {
+      const p = reduced ? 0 : 1.5 * Math.sin(time * 6);
+      g.beginPath(); roundRect(g, r.x - 3 - p, r.y - 3 - p, r.w + 6 + 2 * p, r.h + 6 + 2 * p, 9); g.strokeStyle = GOLD; g.lineWidth = 3; g.stroke();
+    }
+  });
+  if (one && screen === 'play') {
+    const r = stripFaces[C[0]];
+    g.font = '800 12px ui-rounded, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const y = viewTop + 12, label = t('oneLeft');
+    g.lineWidth = 4; g.strokeStyle = INK; g.strokeText(label, W / 2, y); g.fillStyle = GOLD; g.fillText(label, W / 2, y);
+    void r;
+  }
+}
+// The opening of a chapter: the cast, big; "Who were you?"; then the faces fly to their row.
+function introScene(time) {
+  const L = introLength(), fly = 0.45, k = Math.max(0, (intro.t - (L - fly)) / fly), e = ease(Math.min(1, k));
+  g.fillStyle = `rgba(14,8,30,${0.9 * (1 - e)})`; g.fillRect(0, viewTop - 4, W, H);
+  const cols = 3, gap = 12, cw = Math.max(28, Math.min(104, (Math.min(W, 420) - 40 - 2 * gap) / cols, (H - viewTop - 230) / 2));
+  const x0 = (W - (cols * cw + (cols - 1) * gap)) / 2, y0 = viewTop + 76;
+  introRect = { x: x0, y: y0, w: cols * cw + (cols - 1) * gap, h: 2 * cw + gap };
+  g.globalAlpha = 1 - e;
+  puzzleText(t('whoWereYou'), W / 2, viewTop + 30, 26);
+  puzzleText(t('introLine'), W / 2, y0 + 2 * (cw + gap) + 22, 16, CREAM);
+  g.globalAlpha = 1;
+  const C = consistent(s.faces, s.known);
+  s.faces.forEach((f, i) => {
+    const big = { x: x0 + (i % cols) * (cw + gap), y: y0 + Math.floor(i / cols) * (cw + gap), w: cw, h: cw }, to = stripFaces[i];
+    const pop = reduced ? 1 : back(Math.min(1, intro.t * 3 - i * 0.12));
+    if (pop <= 0) return;
+    const r = { x: big.x + (to.x - big.x) * e, y: big.y + (to.y - big.y) * e, w: big.w + (to.w - big.w) * e, h: big.h + (to.h - big.h) * e };
+    g.save(); g.translate(r.x + r.w / 2, r.y + r.h / 2); g.scale(pop, pop);
+    portrait(g, f, -r.w / 2, -r.h / 2, r.w, r.h, time + i, { age: s.chapter, dim: !C.includes(i) });
+    g.restore();
+  });
+  if (intro.long && e === 0) {
+    puzzleText(t('introTap'), W / 2, y0 + 2 * (cw + gap) + 48, 14, 'rgba(255,243,220,.6)');
   }
 }
 let dailyDrawn = null; // where the Daily calendar was painted in the last frame, for the checks
@@ -1595,7 +1769,7 @@ function abilityBar(time) {
   g.fillStyle = 'rgba(18,10,38,.88)'; g.beginPath(); roundRect(g, barRect.x - 6, barRect.y - 6, barRect.w + 12, barRect.h + 12, 22); g.fill();
   for (const b of bar) {
     const col = ABILITY_COLOUR[b.id], isWho = b.id === 'who';
-    const hot = isWho ? s.found - s.chapterStart.found >= (s.chapter === 2 ? 1 : 2) && s.status === 'play' : ready(s, b.id);
+    const hot = isWho ? s.status === 'play' && (consistent(s.faces, s.known).length === 1 || (mode !== 'case' && s.found - s.chapterStart.found >= (s.chapter === 2 ? 1 : 2))) : ready(s, b.id);
     const shakeX = nope && nope.id === b.id && nope.t < 0.35 ? Math.sin(nope.t * 60) * 5 * (1 - nope.t / 0.35) : 0;
     const pulse = hot ? 1 + 0.05 * Math.sin(time * 7) : 1;
     g.save(); g.translate(b.x + b.w / 2 + shakeX, b.y + b.h / 2); g.scale(pulse, pulse);
@@ -1620,8 +1794,9 @@ function abilityBar(time) {
 
 // ---------------------------------------------------------------- first runs: point at what to touch
 function tutorial(time) {
-  if (screen !== 'play' || vignette || help.shown) return; // the shared first-time hint stands in while it shows
+  if (screen !== 'play' || vignette || help.shown || intro || !hintsOn()) return; // the shared first-time hint stands in while it shows
   const k = (time * 0.9) % 1;
+  if (whoHand()) return;
   if (!(save.taught & 1) && s.found === 0 && !s.path.length) {
     const free = s.spots.find(p => p.lock === 'free');
     if (free) hand(g, sx(free.x + 0.5) + 6, sy(free.y + 0.5) + 4, k);
@@ -1695,6 +1870,10 @@ function lineup(time) {
     else { g.beginPath(); g.arc(x, y, r, 0, TAU); g.setLineDash([4, 4]); g.strokeStyle = 'rgba(255,233,168,.4)'; g.lineWidth = 2; g.stroke(); g.setLineDash([]); kindIcon(g, d, x, y, r * 0.5, 'rgba(255,233,168,.35)'); }
   }
   const candidates = consistent(s.faces, s.known);
+  if (!rv && candidates.length > 1) {
+    // naming now is a guess: it can be right, but it does not solve a case
+    puzzleText(t('stillFit', { n: num(candidates.length) }), W / 2, lineupButtons.back.y - 13, 14, GOOD);
+  }
   if (!rv) {
     const y = safe.t + 117, x = W / 2;
     cross(x - 118, y, 5, BAD, 3);
@@ -1810,7 +1989,7 @@ function chapterScene(time) {
   g.globalAlpha = k;
   const top = safe.t + Math.max(24, (H - safe.t - safe.b - 520) / 2);
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  puzzleText(count(next + 1, CHAPTERS.length), W / 2, top + 10, 15, CREAM);
+  puzzleText(count(next + 1, total()), W / 2, top + 10, 15, CREAM);
   puzzleText(ageLabel(next), W / 2, top + 44, 32);
   lifeRow(g, Math.min(W - 32, 340), W / 2, top + 76, 150, time, next);
   // The self just named, by role; a star when the role is new to the gallery.
@@ -1840,8 +2019,8 @@ function chapterScene(time) {
 // One life in three pictures: the self of each chapter, framed gold when named right; a red mark when named wrong;
 // a dark card with a question mark for a chapter not reached (or, between chapters, still to come).
 function lifeRow(c, w, cx, y, h, time, upTo = 3) {
-  const gap = 10, pw = (w - 2 * gap) / 3, ph = h - 20, x0 = cx - w / 2;
-  for (let k = 0; k < 3; k++) {
+  const n = total(), gap = 10, pw = Math.min((w - 2 * gap) / 3, (w - (n - 1) * gap) / n), ph = h - 20, x0 = cx - (n * pw + (n - 1) * gap) / 2;
+  for (let k = 0; k < n; k++) {
     const x = x0 + k * (pw + gap), r = s.chapters[k];
     const named = r && r.guessed >= 0 && k < upTo;
     if (named) {
@@ -1859,7 +2038,7 @@ function lifeRow(c, w, cx, y, h, time, upTo = 3) {
     }
     c.font = '700 12px ui-rounded, system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillStyle = named ? '#fff3dc' : 'rgba(255,243,220,.5)'; c.fillText(ageLabel(k), x + pw / 2, y + ph + 11);
-    if (k < 2) { // the thread of one life
+    if (k < n - 1) { // the thread of one life
       c.strokeStyle = 'rgba(255,233,168,.6)'; c.lineWidth = 2; c.beginPath(); c.moveTo(x + pw + 2, y + ph / 2); c.lineTo(x + pw + gap - 2, y + ph / 2); c.stroke();
     }
   }
@@ -1942,7 +2121,8 @@ let albumIndex = 0, albumFrom = 'menu';
 function savePage(outcome) {
   const chapters = s.chapters.map(c => ({ portrait: c.portrait, photos: c.photos }));
   if (outcome === 'left' && chapters.length === s.chapter) chapters.push(keepsake(s, false));
-  save.album = [...save.album, { outcome, chapters }].slice(-ALBUM_LIMIT);
+  // size: how many chapters the life had (a case may be one or two); pages from before the case book have three.
+  save.album = [...save.album, { outcome, chapters, ...(total() < 3 ? { size: total() } : {}) }].slice(-ALBUM_LIMIT);
   store();
 }
 let paintedAlbum = null;
@@ -1960,12 +2140,12 @@ function drawAlbum(canvas, page) {
   const ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  const row = (h - 12) / 3, gap = 4;
+  const size = page.size ?? 3, row = (h - 12) / size, gap = 4;
   ctx.beginPath(); roundRect(ctx, 0, 0, w, h, 10); const paper = ctx.createLinearGradient(0, 0, w, 0);
   paper.addColorStop(0, '#281b30'); paper.addColorStop(.11, '#4f3745');
   paper.addColorStop(.14, '#493343'); paper.addColorStop(1, '#342438');
   ctx.fillStyle = paper; ctx.fill();
-  CHAPTERS.forEach((_, i) => {
+  CHAPTERS.slice(0, size).forEach((_, i) => {
     const c = page.chapters[i], y = 6 + i * row;
     const count = 1 + (c?.photos.length ?? 0);
     const width = Math.min((w - 20 - gap * (count - 1)) / count, row - 8);
@@ -1999,7 +2179,7 @@ function updateAlbum(index) {
   $('albumCount').textContent = count(index + 1, save.album.length);
   const page = save.album[index];
   const n = page.chapters.filter(c => c.portrait).length;
-  $('albumCaption').textContent = details(lifeTitle(page.outcome, n), t('result', { n: num(n), total: num(CHAPTERS.length) }));
+  $('albumCaption').textContent = details(lifeTitle(page.outcome, n), t('result', { n: num(n), total: num(page.size ?? CHAPTERS.length) }));
   $('albumPrev').disabled = index === 0;
   $('albumNext').disabled = index === save.album.length - 1;
 }
@@ -2021,8 +2201,10 @@ $('shareCard').addEventListener('click', () => {
   ctx.fillText(t('title'), 360, 102, 650);
   ctx.font = '600 28px system-ui'; ctx.fillStyle = '#ecdbd2';
   if (mode === 'daily') ctx.fillText(t('dailyDate', { date: dateLabel(dayKey) }), 360, 158);
-  CHAPTERS.forEach((_, i) => {
-    const x = 27 + i * 225, face = s.chapters[i]?.portrait;
+  const size = total(), left = 360 - (size * 216 + (size - 1) * 9) / 2;
+  if (mode === 'case') ctx.fillText(t('caseOf', { n: num(caseN), total: num(CASES) }), 360, 158);
+  CHAPTERS.slice(0, size).forEach((_, i) => {
+    const x = left + i * 225, face = s.chapters[i]?.portrait;
     if (face) portrait(ctx, face, x, 220, 216, 216, 0, { age: i });
     else {
       ctx.fillStyle = '#362842'; ctx.beginPath(); roundRect(ctx, x, 220, 216, 216, 14); ctx.fill();
@@ -2064,7 +2246,8 @@ function menuLabels() {
     const chapter = life.status === 'named' ? life.chapter + 1 : life.chapter;
     $('continueRun').textContent = t(interrupted.mode === 'daily' ? 'continueDaily' : 'continueRun', { age: ageLabel(chapter) });
   }
-  $('play').textContent = t(interrupted ? 'newLife' : 'play');
+  $('play').textContent = urlSeed !== null ? t(interrupted ? 'newLife' : 'play') : t('playCase', { n: num(nextCase(save.book)) });
+  bookRow();
   $('play').classList.toggle('main', !interrupted);
   $('menuAlbum').hidden = !save.album.length;
   const ds = save.daily[today()];
@@ -2073,6 +2256,29 @@ function menuLabels() {
   $('bestLine').textContent = save.runs ? details(found, t('best', { score: num(save.best) })) : found;
   pickLabels();
 }
+// The case book: every case solved so far with its stars, the next one, and the ones still closed.
+function bookRow() {
+  const next = nextCase(save.book), open = n => n <= next || !!save.book.stars[n] || !!save.book.stars[n - 1];
+  $('book').hidden = urlSeed !== null;
+  $('book').replaceChildren(...Array.from({ length: CASES }, (_, i) => {
+    const n = 1 + i, st = save.book.stars[n] ?? 0, b = document.createElement('button');
+    b.type = 'button'; b.dataset.case = n; b.disabled = !open(n);
+    b.className = n === next ? 'next' : '';
+    b.setAttribute('aria-label', t('caseOf', { n: num(n), total: num(CASES) }) + (st ? ' · ' + t('starsLine', { n: num(st) }) : ''));
+    const stars = document.createElement('small'); stars.textContent = st ? '★'.repeat(st) + '·'.repeat(3 - st) : ' ';
+    b.append(num(n), stars);
+    return b;
+  }));
+  // bring the next case into view, with the two before it
+  requestAnimationFrame(() => {
+    const book = $('book'), cell = book.children[next - 1];
+    if (!cell || !book.clientWidth) return;
+    const step = cell.getBoundingClientRect().width + 5;
+    book.scrollLeft = Math.max(0, (next - 3) * step);
+  });
+}
+// the pause card's scoring line divides by the chapters of this life (one, two or three)
+const scoringLine = () => { $('scoring').textContent = t('scoring', { base: num(SELF_POINTS), years: t('remainingYears'), rate: num(10), count: num(total()) }); };
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(save.sound ? 'soundOn' : 'soundOff'); };
 
 function localize() {
@@ -2080,13 +2286,14 @@ function localize() {
   document.title = t('title');
   menuLabels();
   soundLabel();
-  $('scoring').textContent = t('scoring', { base: num(SELF_POINTS), years: t('remainingYears'), rate: num(10), count: num(CHAPTERS.length) });
+  scoringLine();
   if (recordingNotice) recordingNotice.firstChild.nodeValue = t('notice', { days: num(180) }) + ' ';
   if (recordingToggle) recordingToggle.lastChild.nodeValue = ' ' + t('record');
   const hintLabel = document.querySelector('.kit-hint[data-kind="tap"] .label');
   if (hintLabel) hintLabel.textContent = t('tapMemory');
   if (nope) $('powerTip').textContent = t(nope.key);
   localizeNotes();
+  redrawAll?.();
 }
 for (const button of document.querySelectorAll('.language')) {
   button.addEventListener('click', () => {
@@ -2100,8 +2307,19 @@ for (const button of document.querySelectorAll('.language')) {
 const toggleSound = () => { save.sound = !save.sound; store(); soundLabel(); if (save.sound) { snd.unlock(); snd.release(); tone(660, 0.1, 0.06); } else snd.hold(); };
 $('sound').addEventListener('click', toggleSound);
 $('sound2').addEventListener('click', toggleSound);
-$('play').addEventListener('click', () => begin(false));
-$('daily').addEventListener('click', () => begin(true));
+$('play').addEventListener('click', () => begin('case'));
+$('daily').addEventListener('click', () => begin('daily'));
+$('book').addEventListener('click', e => { const b = e.target.closest('button[data-case]'); if (b && !b.disabled) begin('case', +b.dataset.case); });
+$('optsButton').addEventListener('click', () => {
+  const open = $('menuOpts').hidden;
+  $('menuOpts').hidden = !open; $('optsButton').setAttribute('aria-expanded', String(open));
+  // Open options take the gallery's place, so the menu still fits a small phone without scrolling.
+  $('menu').classList.toggle('optsOpen', open);
+  if (!open) drawGallery();
+});
+const optWords = { label: id => t('set_' + id), name: (id, v) => t('set_' + id + '_' + v), what: id => id === 'pace' ? t('paceNote') : null };
+const redraw = [opts.panel($('menuOpts'), { ...optWords, onChange: () => { applyLook(); redrawAll(); } }), opts.panel($('pauseOpts'), optWords)];
+function redrawAll() { for (const r of redraw) r(); }
 let pausedFrom = 'play';
 function pause() {
   if ((screen !== 'play' && screen !== 'lineup' && screen !== 'puzzle') || paused) return;
@@ -2118,12 +2336,12 @@ $('pause').addEventListener('click', e => { e.preventDefault(); pause(); });
 $('resume').addEventListener('click', resume);
 function leaveRun() {
   clearCheckpoint();
-  rec.end('left', { score: 0, years: Math.round(s.life), right: s.right, reached: s.chapter + 1, found: s.found, used: { ...s.used }, seconds: Math.round(s.t / 60), daily: mode === 'daily', chapters: s.chapters.map(c => ({ id: c.id, right: c.right, years: Math.round(c.yearsSpent), uses: c.uses })) });
+  rec.end('left', { score: 0, years: Math.round(s.life), right: s.right, reached: s.chapter + 1, found: s.found, used: { ...s.used }, seconds: Math.round(s.t / 60), daily: mode === 'daily', ...(caseN ? { case: caseN } : {}), chapters: s.chapters.map(c => ({ id: c.id, right: c.right, years: Math.round(c.yearsSpent), uses: c.uses })) });
   savePage('left');
   paused = false; snd.release(); s = null; pz = null; show('menu');
 }
 $('toMenu').addEventListener('click', leaveRun);
-$('again').addEventListener('click', () => begin(mode === 'daily'));
+$('again').addEventListener('click', () => begin(mode === 'daily' ? 'daily' : 'case', mode === 'case' && s && !solvedRun(s) ? caseN : 0));
 $('doneMenu').addEventListener('click', () => { s = null; show('menu'); });
 onLeave(pause);
 addEventListener('keydown', e => {
@@ -2153,6 +2371,7 @@ addEventListener('keydown', e => {
   }
   if (screen !== 'play') return;
   touched = true;
+  if (intro) intro = null;
   if (vignette) { vignette.k = Math.max(vignette.k, VIG_SHOW); return; }
   const dir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] }[e.key];
   if (dir) { e.preventDefault(); const t = s.path.length ? s.path[s.path.length - 1] : tileOf(s); walkTo(s, t.x + dir[0], t.y + dir[1]); return; }
@@ -2165,7 +2384,9 @@ addEventListener('keydown', e => {
 const pt = (x, y) => ({ x: Math.round(sx(x)), y: Math.round(sy(y)) });
 const centre = r => ({ x: Math.round(r.x + r.w / 2), y: Math.round(r.y + r.h / 2) });
 window.borrowedState = () => ({
-  screen, paused, t: s ? s.t : 0, clock, seed: s ? s.seed : null, daily: mode === 'daily', sound: save.sound,
+  screen, paused, t: s ? s.t : 0, clock, seed: s ? s.seed : null, daily: mode === 'daily', sound: save.sound, mode, case: caseN,
+  book: save.book, stars: s ? starsOf(s) : 0, solved: s ? solvedRun(s) : false, total: s ? total() : null, intro: !!intro,
+  strip: stripFaces.map(centre), settings: opts.snapshot(),
   life: s ? s.life : null, years: s ? Math.max(0, Math.ceil(s.life)) : null, status: s ? s.status : null, score: s ? s.score : 0, best: save.best,
   found: s ? s.found : 0, known: s ? [...s.known] : [], memoryShowing: !!vignette,
   player: s ? { ...pt(s.px, s.py), tx: tileOf(s).x, ty: tileOf(s).y, moving: s.path.length > 0 || !!s.anim } : null,

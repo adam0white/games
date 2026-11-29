@@ -30,11 +30,12 @@ try {
       assert.equal(await page.locator('html').getAttribute('lang'), lang);
       const clipped = await page.evaluate(() => {
         const card = document.querySelector('#card');
-        const row = card.querySelector('.modes').getBoundingClientRect();
-        return [...card.querySelectorAll('nav a, #language')].filter(el => {
+        // The rebuilt home shows mode cards (or one spotlight with mode tabs); hidden controls are not checked.
+        const shown = [...card.querySelectorAll('nav a, #language, button')].filter(el => el.getClientRects().length);
+        if (!shown.some(el => el.id === 'language')) return ['#language hidden'];
+        return shown.filter(el => {
           const r = el.getBoundingClientRect();
-          return !r.width || !r.height || r.left < row.left - 1 || r.right > row.right + 1 ||
-            r.right > innerWidth || r.left < 0 || card.scrollLeft !== 0;
+          return r.right > innerWidth + 1 || r.left < -1 || card.scrollLeft !== 0;
         }).map(el => el.textContent.trim());
       });
       assert.deepEqual(clipped, [], mode + '/' + lang + ' controls must fit at 320 CSS pixels');
@@ -75,6 +76,41 @@ try {
   console.log('PASS blur and pagehide sent neutral synchronously and the local room acknowledged each input');
 
   await context.close();
+  for (const width of [390, 1280]) {
+    const homeContext = await browser.newContext({ viewport: { width, height: 844 } });
+    try {
+      await homeContext.route('https://human.adamwhite.work/**', route => route.abort());
+      const homePage = await homeContext.newPage();
+      for (const lang of ['en', 'tr']) {
+        for (const home of ['climb', 'doors', 'arena']) {
+          await homePage.goto(base + '/haul/?' + new URLSearchParams({ home, lang }));
+          const primary = homePage.locator(home === 'climb' ? '#next-bot' : '#ranked');
+          await primary.waitFor();
+          assert.equal(await homePage.locator('#duels').getAttribute('data-home'), home);
+          assert.equal(await homePage.locator('html').getAttribute('lang'), lang);
+          assert.equal(await homePage.locator('#preview').isVisible(), home === 'arena');
+          assert.equal(await homePage.locator('#pick-bot').isVisible(), home === 'doors');
+          assert.equal(await homePage.locator('#rating').innerText(), '1500');
+          for (const el of [primary, homePage.locator('#rating'), homePage.locator('#rank-label')]) {
+            const rect = await el.boundingBox();
+            assert.ok(rect && rect.y >= 0 && rect.y + rect.height <= 844,
+              home + '/' + lang + ' entry controls visible before scrolling');
+          }
+          if (home === 'doors') await homePage.locator('#pick-bot').click();
+          if (home === 'arena') assert.equal(await homePage.locator('#tab-bots').getAttribute('aria-expanded'), 'true');
+          const bots = homePage.locator('#bot-list [data-bot]');
+          await bots.first().waitFor();
+          assert.equal(await bots.count(), 6);
+          const habits = await bots.locator('p').allTextContents();
+          assert.equal(habits.filter(line => line === tables[lang].hiddenHabit).length, 5);
+          assert.equal(await homePage.locator('#bot-list .ladder-player').isVisible(), true);
+          assert.ok(await homePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+            home + '/' + lang + ' fits at ' + width);
+        }
+      }
+    } finally { await homeContext.close(); }
+  }
+  console.log('PASS all three Haul homes at 390 and 1280 CSS pixels in English and Turkish');
   for (const lang of ['en', 'tr']) {
     const mobile = { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } };
     const host = await browser.newContext(mobile);
@@ -103,8 +139,8 @@ try {
       assert.match(crumbwar.headers()['x-robots-tag'] || '', /noindex/i);
       assert.equal(await a.title(), 'Haul');
       await a.locator('#ranked').waitFor();
-      assert.ok(await a.locator('#bot-ladder').evaluate(el => el.open));
-      const bots = a.locator('#bot-list li');
+      const bots = a.locator('#bot-list [data-bot]');
+      await bots.first().waitFor();
       assert.equal(await bots.count(), 6);
       assert.equal(await bots.locator('button').count(), (await (await host.request.get(base + '/haul/api/arena/status')).json()).bots.filter(bot => bot.unlocked).length);
       assert.ok((await bots.first().innerText()).includes(tables[lang]['name-practice']));
@@ -114,11 +150,11 @@ try {
         assert.match(await row.innerText(), /\d+ Elo/);
         assert.ok(await row.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
       }
-      await a.locator('#bot-ladder summary').click();
-      await a.locator('#ranked-details summary').click();
+      await a.locator('#tab-you').click();
       assert.equal(await a.locator('#alias').inputValue(), alias, 'returning guest retains their original profile');
       await a.locator('#public-alias').check();
       await a.locator('#profile button').click();
+      await a.locator('#tab-board').click();
       await a.locator('#board tr:not(.bot-marker)').first().waitFor();
       const standings = await a.locator('#board tr').evaluateAll(rows => rows.map(row => ({
         bot: row.classList.contains('bot-marker'), label: row.cells[0].textContent,
@@ -133,15 +169,11 @@ try {
           assert.doesNotMatch(row.label, /^#/);
         } else assert.ok(row.label.startsWith('#' + ++place + ' '));
       }
+      await a.locator('#tab-you').click();
       await a.locator('#public-alias').uncheck();
       await a.locator('#profile button').click();
+      await a.locator('#tab-board').click();
       await a.locator('#board tr:not(.bot-marker)').first().waitFor({ state: 'hidden' });
-      await a.locator('#ranked-details summary').click();
-      for (const id of ['solo', 'casual', 'ranked', 'invite-host']) {
-        const r = await a.locator('#' + id).boundingBox();
-        assert.ok(r && r.x >= 0 && r.x + r.width <= 391 && r.y >= 0 && r.y + r.height <= 844,
-          id + ' must fit on opening the 390 px lobby');
-      }
       await a.locator('#ranked').click();
       await a.locator('#queue-practice').click();
       await a.frameLocator('#queue-game iframe').locator('canvas').waitFor();
@@ -196,26 +228,26 @@ try {
       }));
       assert.equal(await a.locator('#tile-rival').innerText(), wideAlias);
       await a.locator('.duel-game #back').click();
-      await a.locator('#bot-list li').first().locator('button').click();
+      await a.locator('#bot-list [data-bot="practice"] button').click();
       await a.locator('.duel-game[data-terminal]').waitFor({ timeout: 65_000 });
       assert.ok((await a.locator('#match-kind').innerText()).includes(tables[lang].practice));
-      assert.equal(await a.locator('#match-cue:visible').innerText(), tables[lang]['cue-practice']);
+      assert.equal(await a.locator('#match-cue').isVisible(), false);
       await a.locator('#bot-rematch:visible').waitFor();
       assert.equal(await a.locator('#settled-rating').innerText(), tables[lang].practice);
       assert.equal(await a.locator('#bot-rematch:visible').innerText(), tables[lang].rematch);
       // Use this settled round to exercise both languages within a single browser walk.
       await a.locator('.duel-game #language').click();
-      assert.equal(await a.locator('#match-cue').innerText(), tables.tr['cue-practice']);
+      assert.equal(await a.locator('#match-cue').isVisible(), false);
       assert.equal(await a.locator('#settled-rating').innerText(), tables.tr.practice);
       assert.equal(await a.locator('#bot-rematch:visible').innerText(), tables.tr.rematch);
       await a.locator('.duel-game #language').click();
       await a.locator('.duel-game #back').click();
-      await a.locator('#ranked-details summary').click();
-      assert.ok((await a.locator('#results li').first().innerText()).includes(tables[lang]['cue-practice']));
+      await a.locator('#tab-results').click();
+      assert.ok(!(await a.locator('#results li').first().innerText()).includes(tables[lang]['cue-practice']));
       assert.equal((await rival.request.post(base + '/haul/api/arena/profile', {
         headers: { Origin: base }, data: { alias: wideAlias, publicAlias: false },
       })).status(), 200);
-      console.log('PASS 390 px ' + lang + ' lobby, named offer, queued Practice, ranked handoff and direct bot loss cue');
+      console.log('PASS 390 px ' + lang + ' lobby, named offer, queued Practice, ranked handoff and hidden first-loss cue');
     } finally {
       await host.close();
       await rival.close();
