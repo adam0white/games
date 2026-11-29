@@ -1,5 +1,231 @@
 # The root page (all games)
 
+## 2026-11-29 (later): Wall deleted, Trailer by default, List beside Motion, a visible filter, copy by blind judging
+
+The owner's words: "Delete Wall. Default to trailer. Move the choice at the bottom to near Motion control, to switch to the list view. ... Follow a similar process to rewrite descriptions and tags and order. Motion is disabled for me (works and looks good at [another person]'s iPhone); when reduce motion is on, default to off of course, but still give the option. ... the filters look confusing at first since all applies to lantern and thus it doesn't change things visibly. Change title from All Games, too; as well as writing a better description for HF (no need to say another website); maybe both with a similar due process."
+
+### Pass lines (written before the change)
+
+- No Wall look in `index.html`, `hub.js` or `hub.css` (a stored `wall`, like `stage`, opens Trailer and is stored as `trailer`); no look switch at the foot of the page.
+- Trailer is the default. A List switch sits beside Motion: same row, same pill, `aria-pressed`, keeps the keyboard focus, remembered on a reload.
+- Less motion (or Save-Data, or less data): stills by default and no loop fetched; Motion is a plain switch (no `aria-disabled`); a press plays the loops, and the visitor's choice either way is kept on later visits.
+- A filter press visibly changes the page at once, with no animation needed: a count on the screen ("All 7 games", "3 of 7 games") and the strip under the Trailer holds only the matching games.
+- At 320x568 and 390x568, in English and Turkish: title one line, filter one row, List and Motion on one row inside the screen with 44 px targets, the count on the first screen, the first game's name and Play on the first screen.
+
+### What changed
+
+- Wall is gone (code, CSS, strings). `look` = `trailer` (default) or `list`, key `all:set:look`; `wall` and `stage` are rewritten to `trailer` (`hub.js`, and the preload script in `index.html`).
+- The footer "Page look" switch is replaced by a List switch (`#view`) beside Motion, in a `.tools` group in the head row. Pressed shows the list; it is filled like a pressed filter.
+- Motion: the visitor's own press, read from `all:set:previews` (the kit writes that key only on a press), wins on this visit and later ones; without one, the loops play unless the device asks for less motion or less data. Under that default the switch's tooltip says why it is off. Save-Data and prefers-reduced-data are treated like reduced motion: a default, not a lock.
+- The filter. Chosen: a count in words on the screen under the filter, plus the Trailer's dots turned into a strip of small pictures of the matching games (the 200 px stills), so the strip visibly shrinks (7 to 6, 3 or 3) even while Lantern stays the game showing; a 0.32 s fade of the count and the games, none under less motion. Why this over the other ideas: the count is the one signal that works in both looks and with no motion; the strip shows which games were dropped and doubles as a better picker than anonymous dots. Rebuilding the queue so the first slide changes was rejected: Lantern, the easiest game, would stop being the first thing a visitor sees whenever a filter is used, and the game would jump away from what the visitor was looking at. Dimming non-matching games was rejected: dimmed pictures in a picker still look pressable.
+- The Trailer now measures its height again a frame after a resize (a phone that turns could keep the old height and push Play off the screen).
+- One line per game for both looks (the catalog's line, Turkish in `FACTS.tr`); the short/long split and `short`/`trShort` are gone. Lantern keeps "Start here" on its slide and also gets the tag "Endless river".
+- The experiments page's back link names the new title.
+
+### Copy: process, candidates, votes and winners
+
+Five things were rewritten: (a) the page title, (b) the Human Framework card's line, (c) each main game's line, (d) each game's tag, (e) the order of the games. Writers got one fact sheet (each game's rules, modes and players from its code and NOTES, the Human Framework site's own words read from its rendered home and games pages on 2026-11-29) and the criteria: clear to a stranger in 3 seconds, specific, true to the game, warm not hype, short; title at most 16 characters (one line at 320 px); tags must not repeat who plays; Exile keeps "Best on a computer".
+
+- Writers: A (the builder, first model family), B and C (two models of a second model family). Each wrote 4 titles, 4 HF lines, 3 lines per game, 3 tag sets and 3 orders. Identical candidates were merged and credited to every writer who wrote them.
+- Judges: judge 1 (a fresh agent of the first family, given only the packet) and judge 2 (the second family). The builder did not judge. The packet listed each category's candidates shuffled (seed 20261129) with no authors. Each judge gave a first and a second pick per category.
+- Scoring, fixed before the votes were read: first pick 2 points, second 1, summed; a tie goes to more first picks, then to the shorter text. Ties decided by length: Haul line, Crumbwar line, Lantern tag, Crumbwar tag, order.
+- Turkish: translated from the winners after judging (not judged). Title "Bir oyun seç".
+- The fact sheet showed the old lines and tags as context; some candidates repeat them ("Real-time strategy", "45-second duel"), and both judges picked those.
+
+Winners: title "Pick a game" (3 pts, all three writers); HF line "Run a kitchen or lead a climb. The people you guide can say no." (B, 4 pts: both judges' first pick); lines: Lantern B/C 4, Ant Promotion B 3, Sky Kitchen B 4, Cinderhill A 4, Exile B 4, Haul A 2 (three-way tie), Crumbwar A 2 (tie); tags: Endless river (tie), About 52 animals, Cart to restaurant, Real-time strategy, Best on a computer (fixed), 45-second duel, Bots fill the room (tie); order (tie, C): Lantern, Ant Promotion, Sky Kitchen, Haul, Cinderhill, Exile, Crumbwar.
+
+All candidates, with writers and points:
+
+**title** (winner: Pick a game; judge 1 picked 6 then 1, judge 2 picked 3 then 6)
+
+1. Games to play (A; 1 pts)
+2. Game room (C; 0 pts)
+3. Browser Games (B, C; 2 pts)
+4. Games (C; 0 pts)
+5. Seven games (A; 0 pts)
+6. Pick a game (A, B, C; 3 pts)
+7. Game Collection (B; 0 pts)
+8. Games to Try (B; 0 pts)
+9. Play now (A; 0 pts)
+
+**hf** (winner: Run a kitchen or lead a climb. The people you guide can say no.; judge 1 picked 4 then 11, judge 2 picked 4 then 1)
+
+1. Run a kitchen where your staff can disagree, or care for an apartment building in Istanbul. (C; 1 pts)
+2. Play 11 stories where the people you guide make their own choices. (B; 0 pts)
+3. Spend a week as one of two voices in Dilan’s head, or look after an apartment building. (B; 0 pts)
+4. Run a kitchen or lead a climb. The people you guide can say no. (B; 4 pts)
+5. Choose from eleven Human Framework stories where the people you meet make their own choices. (C; 0 pts)
+6. Play stories where people weigh your advice against their own needs and duties. (B; 0 pts)
+7. Lead five people up a mountain. You suggest what to do, and any of them can say no. (C; 0 pts)
+8. Short stories with characters who weigh your advice against their own needs, and sometimes refuse. (A; 0 pts)
+9. Stories where the people you guide can say no: a caretaker, a kitchen, a mountain rope. (A; 0 pts)
+10. Guide a village, a kitchen or a climb, where every person can disagree with you. (A; 0 pts)
+11. Eleven stories about people who decide for themselves. You suggest; they answer. (A; 1 pts)
+12. Spend a week as one of the two voices in Dilan’s head, or guide a village through many winters. (C; 0 pts)
+
+**line:Lantern** (winner: Steer a little boat down a dark river and keep its flame lit until dawn.; judge 1 picked 3 then 1, judge 2 picked 3 then 8)
+
+1. Carry a flame downriver through the night. Each dawn opens a harder night. (A; 1 pts)
+2. One thumb steers a boat with a lantern past rocks and ice to reach dawn. (A; 0 pts)
+3. Steer a little boat down a dark river and keep its flame lit until dawn. (B, C; 4 pts)
+4. Keep your boat’s flame lit to reach dawn, then face a harder night. (B; 0 pts)
+5. Light embers along the river to keep your boat’s flame alive until dawn. (C; 0 pts)
+6. Steer a small flame down a dark river and keep it lit until dawn. (A; 0 pts)
+7. Dodge rocks and ice as you carry a flame downriver. (B; 0 pts)
+8. Dodge rocks and ice as you carry a flame downriver through the night. (C; 1 pts)
+
+**line:Ant Promotion** (winner: Start as an ant, eat weaker animals, and pick what you become next.; judge 1 picked 8 then 1, judge 2 picked 5 then 8)
+
+1. Every animal shows its power. Eat the weaker ones, run from the rest. (A; 1 pts)
+2. Start as an ant. Sneak up, eat, and promote yourself up 18 levels. (A; 0 pts)
+3. Eat weaker animals and run when a stronger one comes after you. (B; 0 pts)
+4. Hunt what’s weaker. Flee what’s stronger. Get eaten and you lose a level. (C; 0 pts)
+5. Start as an ant. Eat weaker animals and choose what you become next. (C; 2 pts)
+6. Use the power numbers to see what you can eat and what can eat you. (B; 0 pts)
+7. Creep up behind weaker prey, then pick one of three animals to become. (C; 0 pts)
+8. Start as an ant, eat weaker animals, and pick what you become next. (B; 3 pts)
+9. Eat animals weaker than you, then choose the animal you become next. (A; 0 pts)
+
+**line:Sky Kitchen** (winner: Catch falling food on a tray and cook it to fill guests’ orders.; judge 1 picked 5 then 2, judge 2 picked 5 then 4)
+
+1. Catch what the order asks for, chop and fry it, then ring up the guest. (A; 0 pts)
+2. Catch what’s on the ticket, then chop, fry or blend it to fill the order. (C; 1 pts)
+3. Catch potatoes on your tray, cook them and ring up the bill. (C; 0 pts)
+4. Food falls from the sky. Catch it, cook it, serve it, earn tips. (A; 1 pts)
+5. Catch falling food on a tray and cook it to fill guests’ orders. (B; 4 pts)
+6. Catch falling ingredients, then swipe to chop or hold to fry. (B; 0 pts)
+7. Catch the ingredients on a guest’s ticket, then cook and serve them. (B; 0 pts)
+8. Catch falling ingredients, cook them, and grow a food cart into a restaurant. (A; 0 pts)
+9. Slide your tray past falling cans to catch the ingredients your guest wants. (C; 0 pts)
+
+**line:Cinderhill** (winner: Dig a nest, draw scent trails to food, and outlast a rival ant colony.; judge 1 picked 8 then 2, judge 2 picked 8 then 9)
+
+1. Raise workers and soldiers underground and hold the paths against a rival nest. (A; 0 pts)
+2. Dig a nest, raise soldier ants and hold the food paths against a rival colony. (C; 1 pts)
+3. Draw scent trails to food and send soldiers to defend the paths. (C; 0 pts)
+4. Dig tunnels and defend your ants’ paths to food. (B; 0 pts)
+5. Raise workers and soldiers underground. Keep the trails open to outlast a rival. (C; 0 pts)
+6. Ant colony strategy: dig, forage, defend, and outlast the colony next door. (A; 0 pts)
+7. Draw scent trails to food, then hold those paths against a rival colony. (B; 0 pts)
+8. Dig a nest, draw scent trails to food, and outlast a rival ant colony. (A; 4 pts)
+9. Dig an ant nest, mark trails to food, and outlast a rival colony. (B; 1 pts)
+
+**line:Exile** (winner: Build a forest camp, fend off a raid, then march on your brother’s keep.; judge 1 picked 6 then 5, judge 2 picked 6 then 2)
+
+1. Build a hall and barracks, then parry sword blows when raiders come. (B; 0 pts)
+2. Build a camp, hold it against a raid, then march on your brother's keep. (A; 1 pts)
+3. Build a kingdom and choose whether to kill or banish your brother. (B; 0 pts)
+4. Parry sword blows, fend off a raid and decide whether to spare your brother. (C; 0 pts)
+5. Your brother framed you. Take up your sword and build a kingdom in the forest. (C; 1 pts)
+6. Build a forest camp, fend off a raid, then march on your brother’s keep. (B; 4 pts)
+7. Build a forest camp, defend its fire and march on your brother’s keep. (C; 0 pts)
+8. A banished prince builds a forest kingdom, sword in hand. (A; 0 pts)
+9. Framed by your brother, found a kingdom in the forest and take back the keep. (A; 0 pts)
+
+**line:Haul** (winner: Split 20 ants between pulling a cracker home and gathering sugar.; judge 1 picked 5 then 2, judge 2 picked 6 then 2)
+
+1. Send some ants to pull a cracker home and the rest to gather sugar. (B; 0 pts)
+2. Split your ants between pulling a cracker home and gathering sugar for upgrades. (C; 2 pts)
+3. Rope or sugar? Split your 20 ants and outscore the other colony. (A; 0 pts)
+4. Slide to send more ants to the cracker rope. Leave a few to bank sugar. (C; 0 pts)
+5. Split 20 ants between pulling a cracker home and gathering sugar. (A; 2 pts)
+6. Drag a slider to split 20 ants between hauling a cracker and gathering sugar. (B; 2 pts)
+7. A short tug of war between two ant colonies, decided by how you split your ants. (A; 0 pts)
+8. Pull a cracker home and spend sugar to make your haulers faster or stronger. (C; 0 pts)
+9. Pull a cracker home and buy faster or stronger haulers with sugar. (B; 0 pts)
+
+**line:Crumbwar** (winner: Lead a colony in a busy room: carry food home, bite rivals, grow.; judge 1 picked 3 then 4, judge 2 picked 8 then 6)
+
+1. Grab golden crumbs and race to complete goals. (B; 0 pts)
+2. Carry food back to your colony and bite the ants that get in your way. (C; 0 pts)
+3. Lead a colony in a busy room: carry food home, bite rivals, grow. (A; 2 pts)
+4. Haul food in Classic, eat your way up in Feast or fight for the hill in Rush. (C; 1 pts)
+5. Eat crumbs and smaller ants to grow, or race for golden crumbs in Rush. (C; 0 pts)
+6. Bring food back to your colony and bite rival ants along the way. (B; 1 pts)
+7. Join a room of ant colonies and race them for the crumbs. (A; 0 pts)
+8. Carry food home for your colony or grow by eating crumbs and smaller ants. (B; 2 pts)
+9. Many colonies, one picnic. Carry crumbs home in Classic, Feast or Rush. (A; 0 pts)
+
+**tag:Lantern** (winner: Endless river; judge 1 picked 2 then 3, judge 2 picked 1 then 6)
+
+1. Endless river (B; 2 pts)
+2. Easiest to learn (A; 2 pts)
+3. Start here (A, B, C; 1 pts)
+4. First-person view (C; 0 pts)
+5. One thumb (A; 0 pts)
+6. One-thumb steering (B, C; 1 pts)
+
+**tag:Ant Promotion** (winner: About 52 animals; judge 1 picked 3 then 2, judge 2 picked 3 then 4)
+
+1. Sneak up from behind (B; 0 pts)
+2. 18 levels (A, B, C; 1 pts)
+3. About 52 animals (C; 4 pts)
+4. Death costs a level (B; 1 pts)
+5. 52 animals (A; 0 pts)
+6. No animal twice (C; 0 pts)
+7. Eat or be eaten (A; 0 pts)
+
+**tag:Sky Kitchen** (winner: Cart to restaurant; judge 1 picked 3 then 1, judge 2 picked 3 then 1)
+
+1. Four ways to cook (A; 2 pts)
+2. Cash register (B; 0 pts)
+3. Cart to restaurant (B, C; 4 pts)
+4. 11 kitchen ranks (C; 0 pts)
+5. 11 ranks to climb (A; 0 pts)
+6. Earn tips (B, C; 0 pts)
+7. Cook and serve (A; 0 pts)
+
+**tag:Cinderhill** (winner: Real-time strategy; judge 1 picked 4 then 2, judge 2 picked 4 then 2)
+
+1. Workers and soldiers (B; 0 pts)
+2. Upgrade tree (B; 2 pts)
+3. Colony builder (A; 0 pts)
+4. Real-time strategy (A, B, C; 4 pts)
+5. Strategy (A; 0 pts)
+6. Colony missions (C; 0 pts)
+7. Colony upgrades (C; 0 pts)
+
+**tag:Exile** (winner: Best on a computer; judge 1 picked 1 then None, judge 2 picked 1 then None)
+
+1. Best on a computer (A, B, C; 4 pts)
+
+**tag:Haul** (winner: 45-second duel; judge 1 picked 2 then 6, judge 2 picked 2 then 6)
+
+1. Ranked matches (B; 0 pts)
+2. 45-second duel (A, B, C; 4 pts)
+3. 45-second rounds (A; 0 pts)
+4. 20 ants (C; 0 pts)
+5. Triple sugar bonus (B, C; 0 pts)
+6. Ranked ladder (A; 2 pts)
+
+**tag:Crumbwar** (winner: Bots fill the room; judge 1 picked 6 then 7, judge 2 picked 5 then 4)
+
+1. Six Feast ranks (C; 0 pts)
+2. Busy rooms (A; 0 pts)
+3. Six ranks in Feast (B; 0 pts)
+4. Two-minute Rush (B, C; 1 pts)
+5. Four-colony Classic (B, C; 2 pts)
+6. Bots fill the room (A; 2 pts)
+7. Three modes (A; 1 pts)
+
+**order** (winner: Lantern > Ant Promotion > Sky Kitchen > Haul > Cinderhill > Exile > Crumbwar; judge 1 picked 2 then 9, judge 2 picked 1 then 8)
+
+1. Lantern > Ant Promotion > Sky Kitchen > Haul > Cinderhill > Exile > Crumbwar  (why: The easiest game to learn comes first, followed by a hunt and a kitchen order to show the range.) (C; 2 pts)
+2. Lantern > Sky Kitchen > Ant Promotion > Haul > Cinderhill > Crumbwar > Exile  (why: Easiest first, the gentle solo games next, then the duels and strategy, the computer-only game last.) (A; 2 pts)
+3. Lantern > Ant Promotion > Sky Kitchen > Cinderhill > Exile > Haul > Crumbwar  (why: One-thumb games first, strategy and action next, online last.) (A; 0 pts)
+4. Sky Kitchen > Ant Promotion > Lantern > Cinderhill > Exile > Haul > Crumbwar  (why: A tray catching falling food gives visitors an action they can recognize before they read the line.) (C; 0 pts)
+5. Sky Kitchen > Haul > Lantern > Cinderhill > Exile > Ant Promotion > Crumbwar  (why: A guest’s order gives visitors a goal they can recognize before they learn the controls.) (B; 0 pts)
+6. Ant Promotion > Sky Kitchen > Cinderhill > Lantern > Haul > Exile > Crumbwar  (why: This opens with a chase and puts a different game between each pair of ant games.) (C; 0 pts)
+7. Ant Promotion > Lantern > Sky Kitchen > Crumbwar > Exile > Haul > Cinderhill  (why: Ant Promotion’s power numbers make the first chase easy to follow, and Lantern follows with one-thumb steering.) (B; 0 pts)
+8. Lantern > Sky Kitchen > Ant Promotion > Haul > Exile > Cinderhill > Crumbwar  (why: Lantern is the quickest to learn, and the first three games show steering, catching, and chasing.) (B; 1 pts)
+9. Lantern > Haul > Sky Kitchen > Ant Promotion > Cinderhill > Crumbwar > Exile  (why: Alternate quiet and busy games so the trailer keeps changing, and the ant games are not side by side.) (A; 1 pts)
+
+### Checked
+
+`phone.mjs experiments` on Chromium and WebKit (the check was rewritten for the two looks; see its comments). Shown to fail on the old page (`#view` missing), with Motion locked under less motion again ("less motion: a press turns the loops on"), with List as the default ("Trailer is the default look") and with the filter not redrawing ("the strip holds only the matching games"). Screenshots at 320x568, 390x844 and 1280x720, English and Turkish (Turkish with less motion), filter With a friend, both looks, Chromium and WebKit: no console errors, layout shift at most 0.003.
+
+Not checked: a real iPhone with Reduce Motion on (the owner's case) and a real Android with Save-Data.
+
 ## 2026-11-29: rebuilt with real previews, three looks and a players filter
 
 The owner's words: "Rebuild the root page to have better presentation of the main games, maybe with webp gifs or images or animations.", "categorize the multiplayer and single player ones somehow" and "Get various reviews from Opus subagents to improve the page in multiple rounds."
@@ -67,11 +293,11 @@ Every still and five frames of every loop were looked at as contact sheets after
 - Loading: the first still is preloaded by a small inline script in `index.html` that reads the stored look (`stage` read as `trailer`) and writes the `<link rel="preload">` with the same `srcset` and `sizes` the first card will have (the check compares them in every look); under `?who=` it preloads nothing, because another card may come first. Stills are `<img>` with width, height and three sizes in `srcset` (four for the lead and Trailer, with the 960 px file), lazy except the first. A loop is fetched only for the one card that is playing: the card with keyboard focus after 200 ms; under the pointer after 200 ms; else the first card at least half on screen, or on a touch screen the one nearest the middle after 400 ms. Pointer and touch waits count only from when the page has stopped scrolling for 300 ms, so a slow scroll fetches nothing (the check scrolls 60 px every 250 ms and allows at most one loop). Loops are fetched with `fetch` and an `AbortController` into a blob URL: a loop on its way for a card that stops being the pick is cancelled, and the blob URL is revoked when the loop is removed. The List look below 700 px plays no loops. Leaving the tab stops the loop. `prefers-reduced-motion`, `prefers-reduced-data`, Save-Data and the switch mean no loop is ever fetched; where the device asks, the switch is `aria-disabled` (still in the Tab order), shows as dimmed, and its name says why ("Motion: Previews are still: your device asks for less motion or less data"). A still or loop that fails to load is removed (the card falls back to the game's initial). The language and motion buttons are `hidden` in the HTML and shown by the script, so without the script there is no empty button.
 - Players: each MAIN entry in `../experiments/catalog.js` has an optional fourth item `{ players: [...] }` with the small games' words: `solo`, `same-phone`, `friend-link`, `online`. Checked in each game's code or live menu: Lantern has all four (Duet is two thumbs on one phone; Race is an open room or a room code); Ant Promotion, Sky Kitchen and Exile are solo; Cinderhill is solo and with a friend by link; Haul is practice, a friend by link, or a rival found online; Crumbwar is online (bots fill the room; an invite link was not verified). Every card says who plays in one quiet line, one piece per way the catalog lists: "Solo · 2 on one phone · Friends by link · Online"; in Turkish Exile adds "Yalnızca İngilizce" (Haul and Crumbwar have Turkish). Lantern's ways include Pass the Flame (a relay by link, a Lantern mode since PR 507). The filter has four buttons: All, Solo (`solo`), With a friend (`same-phone` or `friend-link`), Online (`online`); a button no game matches is left out. It is kept in the address (`?who=`), so a reload, Play and Back return to it; it is not stored. Under With a friend a line links to the small games and names up to three two-player ones from the small catalog's `players`. A filtered grid is centred.
 - One fact per game at most, and only where it sets the game apart: 52 animals, Cook and serve, Real-time strategy, Best on a computer (Exile; shown in every look), 45-second duel, Many-player room. Lantern is marked "Start here" with the reason.
-- Settings (`../kit/settings.js`, slug `all`): `look` = `wall` (default), `trailer`, `list` (a stored `stage`, the look before Trailer, is rewritten to `trailer` on load); `previews` = `moving` (default), `still`. Keys `all:set:look` and `all:set:previews`. They are local only: the lab does not accept the slug `all` (not in LAB_PROTOTYPES), so nothing is recorded and the page shows no recording notice. The page draws its own buttons for them (the look at the foot of the page, labelled "Page look"; the previews switch above the pictures, with the word "Motion") so that a press changes the buttons in place.
-- The three looks. Wall: every game as a picture card; with all games showing the first is the lead (on a phone a 4:3 picture with the name over it, from 700 px a row with the picture, the reason, the line and Play); under a filter the cards are equal. Below 360 px the cards are rows. From 700 px the lead's 4:5 picture sits over a blurred copy of itself (one copy, no repeat, stretched sideways, so there are no seams). Trailer: one game at a time, the picture full-bleed (cover, up to 960 px wide, with a per-game focus point), name, line, who plays and Play over it; dots for every game, back and next buttons from 700 px, arrow keys and a sideways swipe. After a game's loop has played about five seconds the next one comes in; pointer hover or focus holds it, a manual change stops it for good, and with stills only nothing turns by itself. List: rows with a small picture and the full line, two columns from 1000 px; with an odd number of games the first spans both columns (Lantern under All).
-- Why Wall is the default: all seven games are on the page with their pictures and each is one tap away. Trailer shows one game at a time. List is the calmest, but its pictures are small, which wastes the previews.
+- (Superseded later on 2026-11-29: `look` is `trailer` or `list`, and the List switch sits beside Motion.) Settings (`../kit/settings.js`, slug `all`): `look` = `wall` (default), `trailer`, `list` (a stored `stage`, the look before Trailer, is rewritten to `trailer` on load); `previews` = `moving` (default), `still`. Keys `all:set:look` and `all:set:previews`. They are local only: the lab does not accept the slug `all` (not in LAB_PROTOTYPES), so nothing is recorded and the page shows no recording notice. The page draws its own buttons for them (the look at the foot of the page, labelled "Page look"; the previews switch above the pictures, with the word "Motion") so that a press changes the buttons in place.
+- (Superseded later on 2026-11-29: two looks, Trailer and List.) The three looks. Wall: every game as a picture card; with all games showing the first is the lead (on a phone a 4:3 picture with the name over it, from 700 px a row with the picture, the reason, the line and Play); under a filter the cards are equal. Below 360 px the cards are rows. From 700 px the lead's 4:5 picture sits over a blurred copy of itself (one copy, no repeat, stretched sideways, so there are no seams). Trailer: one game at a time, the picture full-bleed (cover, up to 960 px wide, with a per-game focus point), name, line, who plays and Play over it; dots for every game, back and next buttons from 700 px, arrow keys and a sideways swipe. After a game's loop has played about five seconds the next one comes in; pointer hover or focus holds it, a manual change stops it for good, and with stills only nothing turns by itself. List: rows with a small picture and the full line, two columns from 1000 px; with an odd number of games the first spans both columns (Lantern under All).
+- (Superseded later on 2026-11-29: Wall deleted, Trailer is the default.) Why Wall was the default: all seven games are on the page with their pictures and each is one tap away. Trailer shows one game at a time. List is the calmest, but its pictures are small, which wastes the previews.
 - More to play: Small games (count from `SMALL`, a strip of up to twelve of the games' own drawings from `../small/art.js`, fetched when the card is near the screen), Experiments (count of `EXPERIMENTS` plus `TRIALS`; hidden when both are empty, and `/experiments/` then says nothing is waiting and links to the small games and the main games), Story games (marked as leaving the site).
-- Turkish: page words are in `hub.js`. A game's English long line comes from the catalog; the short English line and both Turkish lines are in `FACTS` in `hub.js` and have to be changed by hand when the catalog line changes. The language button rewrites `?lang=` in the address, and in Turkish the cards carry `?lang=tr` into the games. Exile has no Turkish and its card says "Yalnızca İngilizce". No Turkish speaker has read these.
+- Turkish: page words are in `hub.js`. A game's English line comes from the catalog; its Turkish line is in `FACTS` in `hub.js` and have to be changed by hand when the catalog line changes. The language button rewrites `?lang=` in the address, and in Turkish the cards carry `?lang=tr` into the games. Exile has no Turkish and its card says "Yalnızca İngilizce". No Turkish speaker has read these.
 - Without the script: `index.html` holds a plain list of the seven games (the check compares it with MAIN) and real addresses on the three other cards.
 
 ### Numbers (2026-11-28, before round 2: Stage, not Trailer; not measured again after round 2)
