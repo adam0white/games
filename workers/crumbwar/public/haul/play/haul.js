@@ -3,7 +3,7 @@ import { tables as lobbyWords } from "../lobby-words.js";
 import { connectHaul } from "./transport.js";
 import { pullForce } from "./decision.js";
 import { ANTS, SPENDS, HZ, CRACKER_VALUE, sugarValue, canSpend } from "./rules.js";
-import { rememberBotTipChange, takeBotTipChange, takePlayNotice } from "./entry.js";
+import { rememberBotTipChange, takeBotTipChange, takeHomeChange, takePlayNotice } from "./entry.js";
 const params = new URLSearchParams(location.search);
 const isPlayPage = location.pathname === "/haul/play/";
 const queuedPractice = isPlayPage && params.has("queued");
@@ -42,7 +42,7 @@ const text = {
     collecting: "Collecting sugar", pulling: "Pulling home", rivalPulling: name => `${name} pulling`,
     title: "One cracker. Twenty ants.",
     copy: `Each banked grain is 1 point. Slide ants from sugar to the rope. Bring the cracker home for ${CRACKER_VALUE} points. Most points at the horn wins.`,
-    play: "Quick play", practice: "Practice", practiceMatch: "PRACTICE", changeRival: "Change opponent",
+    play: "Play a person or Rival · unrated", practice: "Learn with Coach · unrated", practiceMatch: "PRACTICE", changeRival: "Change opponent",
     end: "THE PICNIC IS OVER",
     win: "You win.",
     lose: name => `${name} wins.`,
@@ -101,7 +101,7 @@ const text = {
     collecting: "Şeker toplanıyor", pulling: "Yuvana doğru", rivalPulling: name => `${name} çekiyor`,
     title: "Bir kraker. Yirmi karınca.",
     copy: `Yuvadaki her şeker tanesi 1 puan. Kaydırarak ipe karınca gönder. Krakeri yuvaya çekmek ${CRACKER_VALUE} puan. Süre dolunca en çok puanı olan kazanır.`,
-    play: "Hızlı oyun", practice: "Alıştırma", practiceMatch: "ALIŞTIRMA", changeRival: "Rakibi değiştir",
+    play: "Oyuncuya veya Rival’a karşı oyna · derecesiz", practice: "Antrenör ile öğren · derecesiz", practiceMatch: "ALIŞTIRMA", changeRival: "Rakibi değiştir",
     end: "PİKNİK BİTTİ",
     win: "Kazandın.",
     lose: name => `${name} kazandı.`,
@@ -170,7 +170,19 @@ let connection = null,
   lastFrameTime = null;
 let previousPull = 0, pulseStart = -Infinity, grooveFade = -Infinity;
 let previewAntIndex = null, pinnedBot, opponent, activeMode, spendTimer;
-let previousBotTips = null;
+let previousBotTips = null, previousHome = null;
+let beatenBots = new Set();
+async function loadBeatenBots(known) {
+  try {
+    const res = await fetch('/haul/api/arena/status', { headers: { 'X-Haul-Bot-Terms': '1' },
+      credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return;
+    const status = await res.json();
+    if (known !== beatenBots) return;
+    for (const bot of status?.bots ?? []) if (bot.beaten) known.add(bot.id);
+    update();
+  } catch { /* Helpers stay hidden if match history is unavailable. */ }
+}
 let casualFinished = 0;
 try { casualFinished = Math.min(3, Number(localStorage.getItem("haul:finished-casual")) || 0); } catch {}
 let arenaFinished = Number(params.get("finished")) || 0;
@@ -295,6 +307,7 @@ Promise.allSettled([import("/kit/lab.js"), loadSettings]).then(
       });
       showGrooves = setting.get("grooves") === "on";
       settingsDraw = setting.panel($("settings"), {
+        only: ["botTips", "grooves", "cloth"],
         label: id => lobbyWords[lang][id],
         name: (_, value) => t()[value],
         onChange: (id, value) => {
@@ -329,7 +342,8 @@ function recordingMode() {
 function beginRecord(resume = false, rematch = false) {
   if (!armed || !admittedFrame || run || !state || state.result || document.hidden) return;
   if (!captureAttached) mountNotice(true);
-  const oldTips = previousBotTips;
+  const oldTips = previousBotTips, oldHome = previousHome;
+  previousHome = null;
   previousBotTips = null;
   if (!record.on) return;
   gapTick = null;
@@ -344,7 +358,7 @@ function beginRecord(resume = false, rematch = false) {
     pull: [...state.pull], effects: state.effects,
     rivalHuman: Boolean(humans[1 - seat]),
     roundStart: state.tick < 10 ? 1 : 0,
-    ...(setting?.snapshot() || { grooves: "on", cloth: "off", botTips: "on" }),
+    ...(setting?.snapshot() || { grooves: "on", cloth: "off", botTips: "on", home: "climb" }),
     clothActive: Boolean(state.series),
     ...(state.series ? {
       seriesGame: state.series.game, seriesWins: [...state.series.wins], seriesDraws: state.series.draws,
@@ -352,6 +366,8 @@ function beginRecord(resume = false, rematch = false) {
     resumed: resume ? 1 : 0,
   });
   run = true;
+  const currentHome = setting?.get("home") ?? "climb";
+  if (oldHome && oldHome !== currentHome) record.event("setting", { name: "home", from: oldHome, to: currentHome, def: "climb" });
   const currentTips = setting?.get("botTips") ?? "on";
   if (oldTips && oldTips !== currentTips) record.event("setting", { name: "botTips", from: oldTips, to: currentTips, def: "on" });
   if (resume)
@@ -526,9 +542,13 @@ export function start(mode, duel) {
   endRecord("left");
   const notice = $("lab").querySelector(".lab-notice");
   previousBotTips = takeBotTipChange();
+  previousHome = takeHomeChange();
   activeMode = mode;
   humans = [];
   pinnedBot = duel?.botId ?? (mode === "practice" ? "practice" : null);
+  beatenBots = new Set();
+  if (duel?.beaten && pinnedBot) beatenBots.add(pinnedBot);
+  if (!duel?.connect) void loadBeatenBots(beatenBots);
   opponent = duel?.opponent;
   arenaFinished = duel?.finishedGames ?? arenaFinished;
   const bounds = notice?.getBoundingClientRect();
@@ -727,7 +747,8 @@ function update() {
   $("rules-strip").hidden = casualFinished + arenaFinished >= 3 || Boolean(state?.result) || (state?.tick ?? 0) > 6 * HZ;
   $("rules-strip").textContent = w.rules;
   const showTip = state?.result?.winner === 1 - seat && !connection?.recordingMode && setting?.get("botTips") !== "off";
-  const note = id && (state?.result ? showTip && lobbyWords[lang]["cue-" + id] : lobbyWords[lang]["line-" + id]);
+  const habit = beatenBots.has(id) || id === "practice" ? "line-" + id : "hiddenHabit";
+  const note = id && (state?.result ? showTip && beatenBots.has(id) && lobbyWords[lang]["cue-" + id] : lobbyWords[lang][habit]);
   $("bot-note").hidden = !note;
   $("bot-note").textContent = note ? name + " · " + note : "";
   $("rival-label").textContent = $("tile-rival").textContent = name;

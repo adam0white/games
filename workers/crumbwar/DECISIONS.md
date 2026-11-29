@@ -539,3 +539,13 @@ Seen, headless Chromium through `wrangler dev`, phone emulation, kit files route
 - Without the kit: the page plays in English and the globe is hidden.
 
 Unverified: a native Turkish speaker's read of the wording; the Feast results panel, promotion, cake, golden-crumb and seed lines and the hill label in real play (the key test covers them, and the Feast results were seen only with injected text); real phones and WebKit; the live site, where `/kit/i18n.js` comes from the games-static site.
+
+## Haul lobby and bot habits, 2026-11-28
+
+Climb is the default home layout. Doors and Arena use the same queue, bot offers, guest profile and standings. The home setting and a valid `?home=` select the layout. A recorded run includes the selected layout. The next admitted recording can also include the net change made in the lobby.
+
+Pressing Play in Arena allows the client to accept the server's nearest rated bot offer after 15 seconds. A restored queue, an unrated offer and changed match terms require a player choice. Practice while queued suspends automatic acceptance while the practice frame is open.
+
+An Arena horn win against a named bot reveals its habit and, with Bot tips enabled, its after-loss cue. This applies at any rating allowance. Coach always teaches its habit. A tester unlock persists for that guest. The ladder marks only actual horn wins as beaten. Prior tester actions did not record a separate flag. The anonymous open-match and queue-practice rooms can read a guest's earned helpers but have no guest match history of their own.
+
+The server calculation is in `src/arena-ladder.mjs`. The page state and recording checks are in `test/arena-page.test.mjs` and `test/haul-page.test.mjs`.

@@ -2,13 +2,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
+import { readFileSync } from 'node:fs';
 import * as C from '../public/crumbwar/shared/config.js';
 import * as P from '../public/crumbwar/shared/proto.js';
 import * as net from '../src/net.mjs';
 import { createWorld, addAnt, removeAnt, step } from '../src/sim.mjs';
+import { MODES } from '../public/crumbwar/shared/modes.js';
+import { tables } from '../public/crumbwar/words.js';
 
-async function page(t, mode = 'classic', recorder, { search = '', coarse = true } = {}) {
-  const win = new EventTarget(), doc = new EventTarget(), elements = new Map();
+async function page(t, mode = 'classic', recorder, { search = '', coarse = true, join = true, saved = {}, storageBlocked = false, settingsPending = false } = {}) {
+  const win = new EventTarget(), doc = new EventTarget(), elements = [];
+  const path = mode === 'classic' ? '' : mode + '/';
+  const url = new URL('http://local/crumbwar/' + path + search);
   const painted = [];
   let transform = [1, 0, 0, 1, 0, 0];
   const drawing = new Proxy({
@@ -19,47 +24,68 @@ async function page(t, mode = 'classic', recorder, { search = '', coarse = true 
     },
   }, { get(ctx, key) { return ctx[key] ?? (() => {}); } });
   class Element extends EventTarget {
+    attributes = new Map();
     dataset = {};
     style = {};
     classList = { add() {}, remove() {}, toggle() {} };
     parentElement = { setAttribute() {} };
     textContent = '';
     children = [];
+    set innerHTML(markup) { readElements(markup); }
+    after(element) { this.nextElementSibling = element; }
     replaceChildren(...children) { this.children = children; this.textContent = children.map(e => e.textContent ?? e).join(''); }
     getBoundingClientRect() { return { top: 0, bottom: 10, height: 10 }; }
     getContext() { return drawing; }
     querySelector(selector) { return recorder && selector === '.lab-notice' ? this : null; }
-    setAttribute() {}
+    setAttribute(name, value) { this.attributes.set(name, String(value)); }
+    getAttribute(name) { return this.attributes.get(name) ?? null; }
+    removeAttribute(name) { this.attributes.delete(name); if (name === 'id') this.id = ''; }
   }
-  doc.getElementById = id => {
-    if (!elements.has(id)) elements.set(id, new Element());
-    return elements.get(id);
-  };
+  // Bind the client to the controls its HTML actually declares, including generated mode cards.
+  const datasetKey = name => name.replace(/-(\w)/g, (_, c) => c.toUpperCase());
+  function readElements(markup) {
+    for (const tag of markup.matchAll(/<([a-z][\w-]*)\b([^>]*)>/gi)) {
+      const el = new Element();
+      for (const attr of tag[2].matchAll(/([\w-]+)(?:="([^"]*)")?/g)) {
+        const [, name, value = ''] = attr;
+        el.setAttribute(name, value);
+        if (name === 'id') el.id = value;
+        if (name === 'class') el.className = value;
+        if (name === 'href') el.href = new URL(value, url).href;
+        if (name === 'hidden') el.hidden = true;
+        if (name.startsWith('data-')) el.dataset[datasetKey(name.slice(5))] = value;
+      }
+      elements.push(el);
+    }
+  }
+  readElements(readFileSync(new URL('../public/crumbwar/' + path + 'index.html', import.meta.url), 'utf8'));
+  doc.getElementById = id => elements.find(el => el.id === id) ?? null;
   doc.createElement = () => new Element();
-  const links = ['classic', 'feast', 'rush', 'haul'].map(mode => {
-    const a = new Element();
-    a.href = mode === 'haul' ? 'http://local/haul/' : 'http://local/crumbwar/' + (mode === 'classic' ? '' : mode + '/');
-    a.dataset.modeLink = mode;
-    return a;
-  });
-  const url = new URL('http://local/crumbwar/' + (mode === 'classic' ? '' : mode + '/') + search);
   doc.documentElement = {}; doc.body = new Element();
-  doc.querySelector = () => null;
-  doc.querySelectorAll = selector => selector === '[data-mode-link]' ? links : [];
+  doc.querySelector = selector => doc.querySelectorAll(selector)[0] ?? null;
+  doc.querySelectorAll = selector => {
+    if (selector.startsWith('.')) return elements.filter(el => el.className?.split(' ').includes(selector.slice(1)));
+    const attribute = /^\[data-([\w-]+)(?:="([^"]*)")?\]$/.exec(selector);
+    if (!attribute) return [];
+    const key = datasetKey(attribute[1]);
+    return elements.filter(el => Object.hasOwn(el.dataset, key) && (attribute[2] === undefined || el.dataset[key] === attribute[2]));
+  };
   const sockets = [], timers = new Map(), intervals = new Map();
   let frame;
   class Socket {
     readyState = 1;
     sent = [];
-    constructor() { sockets.push(this); }
+    constructor(url) { this.url = new URL(url); sockets.push(this); }
     close() { this.readyState = 3; }
     send(bytes) { this.sent.push(bytes); }
     receive(bytes) { this.onmessage({ data: bytes.buffer }); }
   }
+  const store = new Map(Object.entries(saved));
+  let releaseSettings;
   const globals = {
     window: win, document: doc, crumbwarTestRecorder: recorder, location: url,
     history: { replaceState(_state, _title, newUrl) { url.href = newUrl.href; } },
-    localStorage: { getItem: () => null, setItem() {} },
+    localStorage: storageBlocked ? null : { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)) },
     matchMedia: query => ({ matches: query.includes('coarse') ? coarse : !coarse }),
     crumbwarHintProbe: (_canvas, options) => { win.hint = options; },
     innerWidth: 320, innerHeight: 568, devicePixelRatio: 1,
@@ -68,13 +94,16 @@ async function page(t, mode = 'classic', recorder, { search = '', coarse = true 
     setTimeout: (cb, delay) => timers.set(delay, cb),
     setInterval: (cb, delay) => intervals.set(delay, cb),
   };
+  if (settingsPending) globals.crumbwarSettingsGate = new Promise(resolve => { releaseSettings = resolve; });
   for (const [key, value] of Object.entries(globals)) {
     const old = Object.getOwnPropertyDescriptor(globalThis, key);
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
     t.after(() => { if (old) Object.defineProperty(globalThis, key, old); else delete globalThis[key]; });
   }
   const hooks = registerHooks({ resolve(spec, ctx, next) {
-    if (spec === '/kit/i18n.js') return next(new URL('../../../experiments/kit/i18n.js', import.meta.url).href, ctx);
+    if (settingsPending && spec === '/kit/settings.js') return { shortCircuit: true,
+      url: 'data:text/javascript,await globalThis.crumbwarSettingsGate; throw new Error("settings unavailable")' };
+    if (['/kit/i18n.js', '/kit/settings.js'].includes(spec)) return next(new URL('../../../experiments' + spec, import.meta.url).href, ctx);
     if (spec === '/kit/hint.js') return { shortCircuit: true, url: 'data:text/javascript,export const hint = (...args) => globalThis.crumbwarHintProbe(...args)' };
     if (recorder && spec === '/kit/lab.js') return { shortCircuit: true, url: 'data:text/javascript,export const lab = () => globalThis.crumbwarTestRecorder' };
     if (spec.startsWith('/crumbwar/')) return next(new URL('../public' + spec, import.meta.url).href, ctx);
@@ -83,11 +112,10 @@ async function page(t, mode = 'classic', recorder, { search = '', coarse = true 
   t.after(() => hooks.deregister());
   await import('../public/crumbwar/client.js?test=' + encodeURIComponent(t.name));
   await new Promise(resolve => setImmediate(resolve));
-  doc.getElementById('play').dispatchEvent(new Event('click'));
   const w = createWorld(3, mode), ant = addAnt(w, 0, false, 2, 3);
-  const welcome = () => sockets.at(-1).receive(net.welcome(ant, w.tick, 0, 1, 'enam-0', mode));
-  welcome();
-  return { win, doc, links, painted, sockets, frame: now => frame(now), w, ant, timers, intervals, welcome };
+  const welcome = (roomMode = mode) => sockets.at(-1).receive(net.welcome(ant, w.tick, 0, 1, 'enam-0', roomMode));
+  if (join) { doc.getElementById('play').dispatchEvent(new Event('click')); welcome(); }
+  return { win, doc, links: doc.querySelectorAll('[data-mode-link]'), painted, sockets, frame: now => frame(now), w, ant, timers, intervals, welcome, store, url, releaseSettings };
 }
 
 for (const event of ['blur', 'pagehide', 'visibilitychange']) {
@@ -215,10 +243,129 @@ test('an idle kick after a live snapshot allows the menu to draw on every frame'
 });
 
 test('all mode links preserve the run and the chosen language, including after switching', async t => {
-  const { doc, links } = await page(t, 'feast', null, { search: '?labRunSource=agent&lang=tr&seed=70' });
+  const { doc, links } = await page(t, 'feast', null, { join: false, search: '?labRunSource=agent&lang=tr&seed=70' });
+  assert.deepEqual(links.map(a => new URL(a.href).pathname).sort(), ['/crumbwar/', '/crumbwar/feast/', '/crumbwar/rush/']);
   for (const a of links) assert.equal(new URL(a.href).search, '?labRunSource=agent&lang=tr&seed=70');
   doc.getElementById('language').dispatchEvent(new Event('click'));
   for (const a of links) assert.equal(new URL(a.href).search, '?labRunSource=agent&lang=en&seed=70');
+});
+
+for (const mode of Object.keys(MODES)) {
+  test(mode + ' URL features its own mode before joining', async t => {
+    const { doc, sockets, links } = await page(t, mode, null, { join: false, search: '?home=spotlight&lang=tr' });
+    assert.equal(sockets.length, 0);
+    assert.equal(doc.getElementById('card').dataset.home, 'spotlight');
+    assert.equal(doc.getElementById('play').dataset.play, mode);
+    const name = doc.getElementById('name-' + mode).textContent;
+    assert.equal(doc.getElementById('home-help').textContent, tables.tr.howTo.replace('{mode}', name));
+    for (const rules of Object.values(MODES)) {
+      assert.equal(doc.getElementById('facts-' + rules.name).textContent,
+        tables.tr.homeFacts.replace('{minutes}', rules.roundSeconds / 60).replace('{ants}', rules.minAnts));
+    }
+    for (const selector of ['.hook', '.goal']) {
+      const copy = doc.querySelectorAll(selector);
+      assert.equal(copy.length, 3);
+      for (const el of copy) assert.equal(el.textContent, tables.tr[el.dataset.i18n]);
+    }
+    assert.equal(doc.querySelectorAll('.scene').filter(el => el.getAttribute('aria-hidden') === 'true').length, 3);
+    assert.equal(links.find(link => link.getAttribute('aria-current') === 'page')?.dataset.modeLink, mode);
+    const cards = doc.querySelectorAll('.mode-card');
+    assert.deepEqual(cards.map(card => card.dataset.mode).sort(), ['classic', 'feast', 'rush']);
+    assert.deepEqual(cards.filter(card => card.dataset.selected === 'true').map(card => card.dataset.mode), [mode]);
+    assert.ok(doc.getElementById('lab') && doc.getElementById('status') && doc.getElementById('mode-controls'));
+  });
+}
+
+test('one tap on a different card finds that room and preserves its HUD and language', async t => {
+  const { doc, sockets, url, welcome } = await page(t, 'rush', null, { join: false, search: '?lang=tr' });
+  assert.equal(doc.getElementById('card').dataset.home, 'cards');
+  const buttons = doc.querySelectorAll('[data-play]');
+  assert.deepEqual(buttons.map(b => b.dataset.play).sort(), ['classic', 'feast', 'rush']);
+  const playFeast = buttons.find(b => b.dataset.play === 'feast');
+  playFeast.dispatchEvent(new Event('click'));
+  assert.equal(doc.getElementById('status').textContent, tables.tr.finding);
+  assert.equal(playFeast.nextElementSibling, doc.getElementById('status'));
+  assert.equal(url.pathname, '/crumbwar/feast/');
+  assert.equal(url.searchParams.get('lang'), 'tr');
+  assert.equal(sockets[0].url.searchParams.get('mode'), 'feast');
+  buttons.find(b => b.dataset.play === 'classic').dispatchEvent(new Event('click'));
+  assert.equal(sockets.length, 1, 'another tap cannot open a second socket while joining');
+  welcome('feast');
+  assert.equal(doc.getElementById('card').hidden, true);
+  assert.equal(doc.getElementById('hud').hidden, false);
+  assert.equal(doc.getElementById('mode-meter').textContent, tables.tr.promotionBar);
+  assert.equal(doc.getElementById('stamina-meter').hidden, true);
+});
+
+test('choosing the home layout persists it, records a change and includes it on the next join', async t => {
+  const events = [], starts = [];
+  const recorder = { notice() {}, toggle() {}, event: (...args) => events.push(args), start: info => starts.push(info), end() {} };
+  const { doc, store, welcome } = await page(t, 'classic', recorder, { join: false, search: '?home=invalid' });
+  assert.equal(doc.getElementById('card').dataset.home, 'cards');
+  const choice = doc.querySelectorAll('[data-home-choice]').find(b => b.dataset.homeChoice === 'spotlight');
+  choice.dispatchEvent(new Event('click'));
+  assert.equal(doc.getElementById('card').dataset.home, 'spotlight');
+  assert.equal(store.get('crumbwar:set:home'), 'spotlight');
+  assert.equal(choice.getAttribute('aria-pressed'), 'true');
+  choice.dispatchEvent(new Event('click'));
+  assert.deepEqual(events.filter(([type]) => type === 'setting'), [
+    ['setting', { name: 'home', from: 'cards', to: 'spotlight', def: 'cards' }],
+  ]);
+  doc.getElementById('play').dispatchEvent(new Event('click'));
+  welcome();
+  assert.equal(starts[0].home, 'spotlight');
+});
+
+test('the saved layout applies when a screenshot URL supplies an unknown value', async t => {
+  const { doc } = await page(t, 'classic', null, {
+    join: false, search: '?home=unknown', saved: { 'crumbwar:set:home': 'spotlight' },
+  });
+  assert.equal(doc.getElementById('card').dataset.home, 'spotlight');
+});
+
+test('a screenshot URL changes the visible layout and its run snapshot without changing the saved choice', async t => {
+  const starts = [], events = [];
+  const recorder = { notice() {}, toggle() {}, event: (...args) => events.push(args), start: info => starts.push(info), end() {} };
+  const { doc, store } = await page(t, 'rush', recorder, {
+    search: '?home=cards', saved: { 'crumbwar:set:home': 'spotlight' },
+  });
+  assert.equal(doc.getElementById('card').dataset.home, 'cards');
+  assert.equal(store.get('crumbwar:set:home'), 'spotlight');
+  assert.equal(starts[0].home, 'cards');
+  assert.deepEqual(events.filter(([type]) => type === 'setting'), []);
+});
+
+for (const choice of ['cards', 'spotlight']) {
+  test('choosing ' + choice + ' from a spotlight URL compares with the displayed layout', async t => {
+    const events = [];
+    const recorder = { notice() {}, toggle() {}, event: (...args) => events.push(args) };
+    const { doc } = await page(t, 'classic', recorder, { search: '?home=spotlight', join: false });
+    doc.querySelector(`[data-home-choice="${choice}"]`).dispatchEvent(new Event('click'));
+    const changes = events.filter(([type]) => type === 'setting');
+    assert.deepEqual(changes, choice === 'spotlight' ? [] : [
+      ['setting', { name: 'home', from: 'spotlight', to: 'cards', def: 'cards' }],
+    ]);
+  });
+}
+
+test('blocked storage keeps a layout choice in the URL and the spotlight links', async t => {
+  const { doc, links, url } = await page(t, 'classic', null, { search: '?lang=tr', storageBlocked: true, join: false });
+  doc.querySelector('[data-home-choice="spotlight"]').dispatchEvent(new Event('click'));
+  assert.equal(url.searchParams.get('home'), 'spotlight');
+  for (const link of links) {
+    const params = new URL(link.href).searchParams;
+    assert.equal(params.get('home'), 'spotlight');
+    assert.equal(params.get('lang'), 'tr');
+  }
+});
+
+test('a player can join while the settings kit is still loading', { timeout: 5000 }, async t => {
+  const { doc, sockets, releaseSettings } = await page(t, 'rush', null, { settingsPending: true, search: '?home=spotlight' });
+  assert.equal(doc.getElementById('card').dataset.home, 'spotlight');
+  assert.equal(sockets.length, 1);
+  assert.equal(sockets[0].url.searchParams.get('mode'), 'rush');
+  releaseSettings();
+  await new Promise(resolve => setImmediate(resolve));
 });
 
 test('the desktop mouse receives no touch prompt and a phone does', async t => {
