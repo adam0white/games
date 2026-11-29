@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import {
   CARRIER_LESSON, CASES, OUTLINE_LESSON, RETRY_VARIANTS, accuse, aids, caseVariant, claims, createCase, dailyCase, dailyWin, dossiers, floorOf,
-  freshRun, observe, offsetDay, random,
+  freshRun, observe, offsetDay, random, solve, fair, SHIFT, SHIFT_KINDS, SHIFT_LIVES, shiftCase, shiftSpec, shiftStep,
+  recordSolve, recordLoss, chapterCases, chapterNeed, chapterStars, opens,
 } from './sim.js';
 
 const started = performance.now();
@@ -468,6 +469,154 @@ for (const [i, spec] of CASES.entries()) {
   }
 }
 assert.equal(variantCount, CASES.length * RETRY_VARIANTS);
+
+// ---- 2026-11-29: the solver, the campaign's cost of a wrong accusation and
+// the night shift. Every player here uses only what a player can do: accuse a
+// suspect, play the case the menu offers, or replay a case from the picker.
+
+// The solver agrees with the proof above on every default case and variant.
+for (const [i] of CASES.entries()) for (let n = 0; n <= RETRY_VARIANTS; n++) {
+  assert.ok(fair(caseVariant(i + 1, n)), `case ${i + 1} variant ${n}: the solver finds exactly the liar`);
+}
+// The solver can fail: a case with a planted second lie is not fair.
+{
+  const c = structuredClone(createCase({ level: 9 }));
+  const other = c.cast.findIndex(p => p.id !== c.culprit);
+  const truth = c.frames[c.cast[other].claim.beat][other].room;
+  c.cast[other].claim = { ...c.cast[other].claim, room: (truth + 1) % c.spec.rooms };
+  assert.ok(!fair(c) && solve(c).liars.length === 2, 'a planted second lie makes the case unfair');
+}
+
+// A campaign player. `pick` chooses whom to accuse from the suspects not yet
+// crossed out. The player plays the case the menu offers; at a shut chapter
+// gate they replay the chapter's case with the fewest stars. Stops at `budget`
+// accusations.
+function campaign(pick, rules, budget = 3000, seed = 7) {
+  const draw = random(seed);
+  const profile = { level: 1, stars: {}, retries: {} };
+  let accusations = 0, losses = 0;
+  while (accusations < budget) {
+    const at = profile.level;
+    const gateShut = profile.stars[at] && (at === CASES.length || !opens(at, profile.stars));
+    if (gateShut && at === CASES.length && Object.values(profile.stars).length === CASES.length) break;
+    const level = gateShut ? chapterCases(CASES[at - 1].chapter).reduce((a, b) => (profile.stars[b] ?? 0) < (profile.stars[a] ?? 0) ? b : a) : at;
+    if (gateShut && (profile.stars[level] ?? 0) === 3) break;
+    const variant = profile.retries[level] ?? 0;
+    const c = caseVariant(level, variant);
+    let run = freshRun();
+    while (!run.outcome && accusations < budget) {
+      const left = c.cast.map(p => p.id).filter(id => !run.rejected.includes(id));
+      const id = pick(c, left, draw);
+      if (id === null) return { cleared: Object.keys(profile.stars).length, stars: 0, accusations, losses, level: profile.level };
+      run = accuse(c, run, id);
+      accusations++;
+    }
+    if (run.outcome === 'solved') recordSolve(profile, level, variant, run.stars, rules);
+    else if (run.outcome) { losses++; if (rules.cap !== false) recordLoss(profile, level, variant); else profile.retries[level] = variant + 1; }
+  }
+  const stars = Object.values(profile.stars).reduce((a, b) => a + b, 0);
+  return { cleared: Object.keys(profile.stars).length, stars, accusations, losses, level: profile.level };
+}
+const skilled = c => solve(c).liars[0];
+const guess = (c, left, draw) => left[Math.floor(draw() * left.length)];
+const idle = () => null;
+const now = {}, old = { cap: false, gate: false };
+const careless = share => (c, left, draw) => draw() < share ? guess(c, left, draw) : skilled(c);
+const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
+const players = { skilled, 'careless 10%': careless(.1), 'careless 30%': careless(.3), guesser: guess, idle };
+const campaignTable = {};
+for (const [name, pick] of Object.entries(players)) for (const [rulesName, rules] of [['new', now], ['old', old]]) {
+  const runs = Array.from({ length: 20 }, (_, k) => campaign(pick, rules, 3000, 100 + k));
+  // Where the same player stands after three times the skilled player's 36 accusations.
+  const short = Array.from({ length: 20 }, (_, k) => campaign(pick, rules, 108, 100 + k));
+  campaignTable[`${name}, ${rulesName} rules`] = {
+    accusations: mean(runs.map(r => r.accusations)), stars: mean(runs.map(r => r.stars)), losses: mean(runs.map(r => r.losses)),
+    'case after 108': mean(short.map(r => r.level)),
+  };
+}
+console.table(campaignTable);
+const row = name => campaignTable[name];
+assert.deepEqual([row('skilled, new rules').stars, row('skilled, new rules').accusations], [108, 36], 'the skilled player clears the campaign with every star');
+assert.equal(row('idle, new rules').stars, 0, 'an idle player earns nothing');
+assert.equal(row('idle, new rules')['case after 108'], 1, 'an idle player stays on case 1');
+// The measurement: a guesser needs at least eight times the skilled player's
+// accusations to clear the campaign, while a player who slips one time in ten
+// needs under 1.25 times. The same check fails under the old rules (no star cap
+// after a loss, no chapter gate), which shows it can fail.
+const costly = rules => row(`guesser, ${rules} rules`).accusations >= 8 * 36 && row(`careless 10%, ${rules} rules`).accusations < 1.25 * 36;
+assert.ok(costly('new'), 'guessing through the campaign costs eight times the skilled path');
+assert.ok(!costly('old'), 'under the old rules guessing was cheaper (the check fails there)');
+assert.ok(row('guesser, new rules')['case after 108'] < row('guesser, old rules')['case after 108'], 'a guesser gets less far for the same effort');
+
+// The night shift. Its gradient keeps every promise at both paces.
+for (const pace of [1, 1.5]) assert.deepEqual(SHIFT.problems([0, 1, 2, 4, 8, 16, 32, 64, 128], { pace }), [], `shift gradient at pace ${pace}`);
+// A lamp comes back after four clean solves; a solve after a miss is not clean.
+{
+  let s = { n: 0, lives: 3, clean: 0 };
+  s = shiftStep(s, false); s = shiftStep(s, true, true);
+  for (let i = 0; i < 3; i++) s = shiftStep(s, true);
+  assert.equal(s.lives, 2, 'a salvaged case does not count toward the refill');
+  s = shiftStep(s, true);
+  assert.equal(s.lives, 3, 'the fourth clean solve relights a lamp');
+}
+let shiftCases = 0;
+const buckets = [[0, 4], [5, 9], [10, 19], [20, 39]].map(([from, to]) => ({ from, to, count: 0, beats: 0, kinds: 0, n: 0 }));
+const kindNames = SHIFT_KINDS.map(([kind]) => kind);
+for (let s = 0; s < 24; s++) {
+  for (let n = 0; n < 40; n++) {
+    const c = shiftCase(n, 9000 + s);
+    assert.ok(fair(c), `shift ${s} case ${n} has one answer`);
+    prove(c);
+    shiftCases++;
+    const b = buckets.find(b => n >= b.from && n <= b.to);
+    b.count += c.spec.count; b.beats += c.spec.beats; b.kinds += kindNames.filter(k => c.spec[k]).length; b.n++;
+    // The brisk pace reaches the same shapes sooner; those cases must be fair too.
+    const quick = shiftCase(n, 9000 + s, { pace: 1.5 });
+    assert.ok(fair(quick), `brisk shift ${s} case ${n} has one answer`);
+    prove(quick);
+    shiftCases++;
+  }
+}
+const rise = buckets.map(b => ({ cases: `${b.from}-${b.to}`, suspects: +(b.count / b.n).toFixed(2), marks: +(b.beats / b.n).toFixed(2), kinds: +(b.kinds / b.n).toFixed(2) }));
+console.table(rise);
+for (let i = 1; i < rise.length; i++) {
+  assert.ok(rise[i].suspects >= rise[i - 1].suspects && rise[i].marks >= rise[i - 1].marks && rise[i].kinds > rise[i - 1].kinds, `shift difficulty rises into ${rise[i].cases}`);
+}
+// Each kind of contradiction first shows up where the list says, and every
+// kind appears again later.
+for (const [kind, from] of SHIFT_KINDS) {
+  assert.ok(shiftSpec(from, 1)[kind] || shiftSpec(from, 1).fresh === kind, `${kind} joins at shift case ${from}`);
+  assert.ok(!Array.from({ length: from }, (_, n) => shiftSpec(n, 1)[kind]).some(Boolean), `${kind} is absent before shift case ${from}`);
+}
+// A shift player: a wrong accusation costs a life and the case goes on with that
+// suspect crossed out. The shift ends at zero lives or after `cap` cases.
+function shift(pick, seed, cap = 30) {
+  const draw = random(seed);
+  let state = { n: 0, lives: SHIFT_LIVES, clean: 0 }, accusations = 0;
+  while (state.lives > 0 && state.n < cap) {
+    const c = shiftCase(state.n, seed);
+    const rejected = [];
+    for (;;) {
+      const left = c.cast.map(p => p.id).filter(id => !rejected.includes(id));
+      const id = pick(c, left, draw);
+      if (id === null) return { reached: state.n, accusations };
+      accusations++;
+      if (id === c.culprit) { state = shiftStep(state, true, rejected.length > 0); break; }
+      rejected.push(id);
+      state = shiftStep(state, false);
+      if (!state.lives) break;
+    }
+  }
+  return { reached: state.n, accusations };
+}
+const shiftRuns = policy => Array.from({ length: 30 }, (_, k) => shift(policy, 500 + k));
+const shiftTable = { skilled: shiftRuns(skilled), guesser: shiftRuns(guess), idle: shiftRuns(idle) };
+console.table(Object.fromEntries(Object.entries(shiftTable).map(([name, runs]) => [name, {
+  'mean cases solved': mean(runs.map(r => r.reached)), 'best': Math.max(...runs.map(r => r.reached)), accusations: mean(runs.map(r => r.accusations)),
+}])));
+assert.ok(shiftTable.skilled.every(r => r.reached === 30), 'a skilled player keeps going');
+assert.ok(shiftTable.idle.every(r => r.reached === 0), 'an idle player solves nothing');
+assert.ok(mean(shiftTable.guesser.map(r => r.reached)) < 2, 'a guesser ends the shift early');
 
 console.table(rows);
 const rate = (wins, attempts) => `${(100 * wins / attempts).toFixed(2)}%`;

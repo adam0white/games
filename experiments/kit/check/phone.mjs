@@ -1264,6 +1264,45 @@ const GAMES = {
       await until(page, () => document.getElementById('playGuide').textContent, 'the guide line');
       assert.equal(await page.isVisible('#playGuide') && await page.evaluate(() => document.getElementById('playGuide').getBoundingClientRect().width > 100), shown, `case ${level}: guide line in words ${shown ? 'shown' : 'hidden'}`);
     }
+    // 2026-11-29: the hints setting moves the words line; the stakeout opens after case 7 and keeps its own save;
+    // the small-games link shows only for a visit from /small/.
+    const words = async (level, hints) => {
+      await page.evaluate(h => localStorage.setItem('alibi:set:hints', h), hints);
+      await page.goto(`${base}/alibi/?level=${level}&labRunSource=agent&lang=en`); await until(page, () => window.alibiState, 'game script');
+      await page.locator('#play').evaluate(b => b.click()); await until(page, () => window.alibiState().screen === 'play', 'a case starts');
+      await until(page, () => document.getElementById('playGuide').textContent, 'the guide line');
+      return page.evaluate(() => [window.alibiState().words, window.alibiState().options.hints]);
+    };
+    assert.deepEqual(await words(8, 'always'), [true, 'always'], 'hints always: case 8 shows the words');
+    assert.deepEqual(await words(1, 'off'), [false, 'off'], 'hints off: case 1 hides them');
+    await page.evaluate(() => { localStorage.removeItem('alibi:set:hints'); localStorage.setItem('alibi-save', JSON.stringify({ level: 3, campaignVersion: 2, stars: { 1: 3, 2: 2 } })); });
+    await page.goto(`${base}/alibi/?labRunSource=agent&lang=en`); await until(page, () => window.alibiState?.().screen === 'menu', 'menu');
+    assert.ok(await page.isDisabled('#shift'), 'the stakeout is shut before case 8');
+    assert.equal(await page.locator('.kit-home').count(), 0, 'no small-games link without ?from=small');
+    const saved = JSON.stringify({ level: 8, campaignVersion: 2, stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3, 7: 3 }, retries: {}, sound: true, daily: { last: '', streak: 0, best: 0, days: {} }, hardDaily: { last: '', streak: 0, best: 0, days: {} } });
+    await page.evaluate(v => localStorage.setItem('alibi-save', v), saved);
+    await page.goto(`${base}/alibi/?labRunSource=agent&lang=en&from=small`); await until(page, () => window.alibiState?.().screen === 'menu', 'menu');
+    assert.equal(await page.locator('#menu .kit-home').count(), 1, 'the small-games link shows with ?from=small');
+    await page.click('#shift'); await until(page, () => window.alibiState().screen === 'play' && window.alibiState().shift, 'a stakeout starts');
+    const shift = await page.evaluate(() => window.alibiState().shift);
+    assert.deepEqual([shift.n, shift.lives], [0, 3], 'a stakeout starts at case 1 with three lamps');
+    assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('alibi-shift'))).runs, 1, 'alibi-shift counts the stakeout');
+    await page.click('#pause'); await page.click('#toMenu'); await until(page, () => window.alibiState().screen === 'menu', 'back on the menu');
+    assert.equal(await page.evaluate(() => localStorage.getItem('alibi-save')), saved, 'a stakeout leaves the campaign save as it was');
+    assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('hub:results'))).alibi.last, 'left', 'the small-games home hears how the run ended');
+    // The look and pace settings change what the player gets; a solved case counts as a win for the home.
+    await page.evaluate(() => { localStorage.setItem('alibi:set:look', 'bright'); localStorage.setItem('alibi:set:pace', 'brisk'); });
+    await page.goto(`${base}/alibi/?labRunSource=agent&lang=en&from=small`); await until(page, () => window.alibiState?.().screen === 'menu', 'menu');
+    assert.ok(await page.evaluate(() => document.querySelector('canvas').style.filter), 'look bright brightens the board');
+    await page.click('#shift'); await until(page, () => window.alibiState().screen === 'play' && window.alibiState().shift, 'a brisk stakeout starts');
+    assert.equal(await page.evaluate(() => window.alibiState().shift.pace), 1.5, 'pace brisk deals the stakeout on the faster gradient');
+    await page.click('#pause'); await page.click('#toMenu'); await until(page, () => window.alibiState().screen === 'menu', 'back on the menu');
+    await page.locator('#play').evaluate(b => b.click()); await until(page, () => window.alibiState().screen === 'play' && window.alibiState().level === 8, 'case 8 starts');
+    const liar = await page.evaluate(async () => (await import('/alibi/sim.js')).caseVariant(8, window.alibiState().variant).culprit);
+    await page.evaluate(id => dispatchEvent(new KeyboardEvent('keydown', { key: String(id + 1), shiftKey: true })), liar);
+    await until(page, () => window.alibiState().screen === 'reveal', 'the stamp lands');
+    await page.click('#skipReveal'); await until(page, () => window.alibiState().screen === 'done', 'the result card');
+    assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('hub:results'))).alibi.wins, 1, 'a solved case is a win for the small-games home');
   },
   // Small games (/small/<name>/, until 2026-11-25 /lab/<name>/): an old save survives, a finger steers, pause stops time, one audio context after the first tap.
   async 'small/thankful'(page) {
