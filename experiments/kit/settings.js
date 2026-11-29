@@ -23,8 +23,13 @@
 // value, including by players who never opened the settings. scripts/lab-mine.mjs reads both in its Settings section. Nothing here reads or writes anything but the options named.
 import { read, write } from './save.js';
 
+let panels = 0;
+
 export function settings(slug, defs, { rec = null } = {}) {
   const ids = Object.keys(defs), listeners = [];
+  // A choice made on this page holds for this page even when storage is blocked (private mode, blocked site data):
+  // write() then fails quietly and a later read() would give the default back, so the buttons would do nothing.
+  const chosen = {};
   const keyOf = id => defs[id].key ?? `${slug}:set:${id}`;
   const defaults = {};
   for (const id of ids) {
@@ -35,12 +40,12 @@ export function settings(slug, defs, { rec = null } = {}) {
       else { const v = String(d.def()); defaults[id] = vals.includes(v) ? v : vals[0]; write(`${keyOf(id)}~def`, defaults[id]); }
     } else defaults[id] = vals.includes(String(d.def)) ? String(d.def) : vals[0];
   }
-  const get = id => { const v = read(keyOf(id)); return v !== null && defs[id].values.map(String).includes(v) ? v : defaults[id]; };
+  const get = id => { const v = chosen[id] ?? read(keyOf(id)); return v !== null && defs[id].values.map(String).includes(v) ? v : defaults[id]; };
   const track = (id, value, from = null) => { try { rec?.event('setting', { name: id, from: from === null ? null : String(from), to: String(value), def: defaults[id] ?? null }); } catch { /* recording never breaks a game */ } };
   function set(id, value) {
     value = String(value);
     if (!defs[id] || !defs[id].values.map(String).includes(value)) return get(id);
-    const from = get(id); write(keyOf(id), value);
+    const from = get(id); chosen[id] = value; write(keyOf(id), value);
     if (from !== value) { track(id, value, from); for (const f of listeners) f(id, value, from); }
     return value;
   }
@@ -51,15 +56,19 @@ export function settings(slug, defs, { rec = null } = {}) {
   // function after a language change, or after set() from elsewhere.
   function panel(host, { label = id => id, name = (id, v) => v, what = null, onChange = null, only = ids } = {}) {
     if (onChange) listeners.push(onChange);
+    const seq = ++panels;
     const draw = () => {
       host.textContent = '';
       for (const id of only) {
         const row = document.createElement('p'); row.className = 'setting'; row.dataset.setting = id;
         const head = document.createElement('b'); head.textContent = label(id); row.append(head, document.createElement('br'));
+        // Named as a group, so a screen reader says which option a button belongs to.
+        head.id = `${slug}-set-${id}-${seq}`; row.setAttribute('role', 'group'); row.setAttribute('aria-labelledby', head.id);
         for (const v of defs[id].values.map(String)) {
           const b = document.createElement('button'); b.type = 'button'; b.dataset.value = v; b.textContent = name(id, v);
           b.className = v === get(id) ? 'on' : ''; b.setAttribute('aria-pressed', v === get(id));
-          b.addEventListener('click', () => { set(id, v); draw(); });
+          // The row is drawn again, so keep keyboard focus on the button just pressed (else it falls to <body>).
+          b.addEventListener('click', () => { const focused = document.activeElement === b; set(id, v); draw(); if (focused) host.querySelector(`[data-setting="${id}"] [data-value="${v}"]`)?.focus(); });
           row.append(b);
         }
         const line = what?.(id, get(id));
