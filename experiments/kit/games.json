@@ -4,8 +4,6 @@
     { "slug": "small", "name": "Small games", "fresh": true },
     { "slug": "all", "name": "All games page", "fresh": true },
     { "slug": "experiments", "name": "Experiments page", "fresh": true },
-    { "slug": "flame-a", "name": "Pass the Flame A", "fresh": true },
-    { "slug": "flame-b", "name": "Pass the Flame B", "fresh": true },
     { "slug": "lantern", "name": "Lantern" },
     { "slug": "ant-promotion", "name": "Ant Promotion" },
     { "slug": "boat", "name": "Paper Boat", "fresh": true },

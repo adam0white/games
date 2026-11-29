@@ -38,10 +38,10 @@ export const labHome = '/';
 // points at the game it came from. scripts/redirects.test.mjs fails when a name here is still a folder in
 // experiments/lab/. One thread edits this list; a builder asks for an entry.
 export const labMoved = {
-  // The last four lab pages got their own addresses on 2026-11-28, when /lab/ was retired. Shared flame links keep
-  // their query and fragment.
-  'flame-a': '/flame-a/',
-  'flame-b': '/flame-b/',
+  // Pass the Flame A and B became one mode of Lantern on 2026-11-29. A shared flame link keeps its query and its
+  // fragment (the browser carries a fragment across a redirect), and the mode reads both old link formats.
+  'flame-a': '/lantern/?mode=flame',
+  'flame-b': '/lantern/?mode=flame',
   // Folded into Cinderhill on 2026-11-28 (owner: "Fold other work on cinder hill into this"); pageMoved below covers
   // the addresses they held for a few hours after /lab/ was retired.
   'cinderhill-battle': '/cinderhill/',
@@ -99,4 +99,8 @@ export const labMoved = {
 export const pageMoved = {
   'cinderhill-battle': '/cinderhill/',
   'cinderhill-tournament': '/cinderhill/',
+  // Pass the Flame A and B, one mode of Lantern since 2026-11-29: /flame-a/#f=... lands on /lantern/?mode=flame#f=...
+  // and /flame-b/?flame=... on /lantern/?mode=flame&flame=... (the old query joins the target's with "&").
+  'flame-a': '/lantern/?mode=flame',
+  'flame-b': '/lantern/?mode=flame',
 };
