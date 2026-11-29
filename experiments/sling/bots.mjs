@@ -2,7 +2,8 @@
 // ever select a flower, choose a seed kind and pull: the player's own inputs.
 //   node experiments/sling/bots.mjs               probes, stored routes, idle / one-throw / random / clumsy players, choices, dailies
 //   node experiments/sling/bots.mjs --search      search every garden's par again (slow: the last gardens take minutes)
-//   node experiments/sling/bots.mjs --search --write   and store the routes found in routes.js
+//   node experiments/sling/bots.mjs --search --write   and store the routes found in routes.js (--only 3,17 for some gardens)
+//   node experiments/sling/bots.mjs --full        larger samples for the thumb players and 45 daily dates
 //   node experiments/sling/bots.mjs --mutate      water stops taking seeds: the water probe must fail, exit 1
 //   node experiments/sling/bots.mjs --off pods    pods stop bursting: the pod checks must fail, exit 1
 //   node experiments/sling/bots.mjs --off pouch   the pouch never empties: the random-player and loss checks must fail, exit 1
@@ -34,10 +35,12 @@ const throwAt = (s, dx, dy, kind = 'd') => { choose(s, kind); launch(s, dx, dy);
 
 // ---- 1. Rule probes: explicit small gardens with outcomes stated here, not read from the rules.
 {
+  // A small start ledge on the left and one surface across the garden below it (above it for the thorn, which also
+  // takes a seed on the way up). The seed is thrown gently to the right, off the ledge.
   const drop = (type, upward = false) => {
-    const l = garden({ start: [0, upward ? 350 : 250, 130], soil: [[280, 80, 50]], [type]: [[0, 300, 360]] });
-    const s = create(l); launch(s, 0, upward ? 70 : -15);
-    for (let n = 0; n < 90 && s.seed; n++) { step(s); if (s.events.some(e => e.e === 'bounce')) break; }
+    const l = garden({ start: [0, upward ? 350 : 250, 40], soil: [[320, 60, 40]], [type]: [[upward ? 0 : 60, 300, upward ? 360 : 300]] });
+    const s = create(l); launch(s, upward ? -10 : -70, upward ? 70 : 5);
+    for (let n = 0; n < 120 && s.seed; n++) { step(s); if (s.events.some(e => e.e === 'bounce')) break; }
     return s;
   };
   const water = drop('water');
@@ -59,18 +62,18 @@ const throwAt = (s, dx, dy, kind = 'd') => { choose(s, kind); launch(s, dx, dy);
   const t2 = create(tl); throwAt(t2, -60, 20, 'a'); check(t2.broken.length === 1 && t2.left.a === 0, 'an acorn breaks a twig fence and is spent');
   // A bird over the start eats a dandelion thrown straight up and leaves an acorn.
   const bl = garden({ a: 1, soil: [[300, 300, 40]], birds: [[65, 66, 400]] });
-  const b1 = create(bl); launch(b1, 0, 60); let eaten = false; for (let n = 0; n < 60 && b1.seed; n++) { step(b1); if (b1.events.some(e => e.reason === 'bird')) eaten = true; }
+  const b1 = create(bl); launch(b1, 0, 100); let eaten = false; for (let n = 0; n < 60 && b1.seed; n++) { step(b1); if (b1.events.some(e => e.reason === 'bird')) eaten = true; }
   check(eaten && !b1.seed, 'a bird eats a dandelion');
-  const b2 = create(bl); choose(b2, 'a'); launch(b2, 0, 60); for (let n = 0; n < 30; n++) step(b2);
+  const b2 = create(bl); choose(b2, 'a'); launch(b2, 0, 100); for (let n = 0; n < 30; n++) step(b2);
   check(!!b2.seed && b2.events.some(e => e.e === 'scare'), 'a bird leaves an acorn alone');
   // Kinds: at the same full pull the puff rises higher than the dandelion, the acorn lower.
   const apex = kind => { const s = create(garden({ a: 1, p: 1, soil: [[300, 300, 40]], start: [130, 540, 100] })); choose(s, kind); launch(s, 0, 100); let top = 999; for (let n = 0; n < 400 && s.seed; n++) { step(s); if (s.seed) top = Math.min(top, s.seed.y); } return top; };
   check(apex('p') < apex('d') - 60 && apex('a') > apex('d') + 30, 'a puff floats higher than a dandelion and an acorn lower');
   // A pod blooms what is inside its ring, chains through a second pod, and leaves a patch outside the ring.
-  const pl = garden({ start: [20, 400, 95], pods: [[150, 400, 60, 110], [240, 400, 60, 80]], soil: [[60, 330, 60], [300, 350, 50], [300, 100, 50]] });
-  const p = create(pl); const shot = options(p).find(o => { const c = copy(p); apply(c, o); return c.flowers.some(f => f.platform === 3); });
+  const pl = garden({ start: [20, 400, 95], pods: [[150, 400, 60, 125], [240, 400, 60, 80]], soil: [[60, 330, 60], [300, 350, 50], [300, 100, 50]] });   // patches 1 2 3, pods 4 5
+  const p = create(pl); const shot = options(p).find(o => { const c = copy(p); apply(c, o); return c.flowers[1]?.platform === 4; });
   if (shot) apply(p, shot);
-  check(!!shot && [1, 2, 3, 4].every(i => p.flowers.some(f => f.platform === i)) && !p.flowers.some(f => f.platform === 5) && p.seeds === 1, 'one seed on a pod blooms its ring and chains through the next pod, and no further');
+  check(!!shot && [4, 5, 1, 2].every(i => p.flowers.some(f => f.platform === i)) && !p.flowers.some(f => f.platform === 3) && p.seeds === 1, 'one seed on a pod blooms its ring and chains through the next pod, and no further');
   check(p.best >= 4, 'the chain is counted');
   // The pouch: when it is empty with patches bare the garden is lost.
   const e = create(garden({ soil: [[300, 100, 40]] })); let guard = 0;
@@ -85,7 +88,8 @@ const throwAt = (s, dx, dy, kind = 'd') => { choose(s, kind); launch(s, dx, dy);
   check(!on.some(o => { const c = copy(h2); apply(c, o); return c.flowers.some(f => f.platform === 1); }), 'a dandelion cannot bloom a thistle patch');
   const ac = options(h2, { waits: [0] }).find(o => o.kind === 'a' && (() => { const c = copy(h2); apply(c, o); return c.flowers.some(f => f.platform === 1); })());
   check(!!ac && before === 1, 'an acorn clears a thistle patch and blooms it');
-  const root = options(create(hl), { waits: [0] }).find(o => { const c = create(hl); apply(c, o); return c.rootDead; });
+  const hr = garden({ a: 1, thistle: [200, 470, 150], soil: [[40, 300, 90], [250, 300, 80]] });
+  const root = options(create(hr), { waits: [0] }).find(o => { const c = create(hr); apply(c, o); return c.rootDead; });
   check(!!root && root.kind === 'a', 'an acorn on the root ends the thistle');
   const deny = create(hl); const first = options(deny, { waits: [0] }).find(o => { const c = copy(deny); apply(c, o); return c.flowers.some(f => f.platform === 1); });
   apply(deny, first); check(deny.weeds.length === 0 && deny.events.some(e => e.e === 'weed-miss'), 'blooming the announced patch first wastes the thistle\'s throw');
@@ -105,7 +109,7 @@ const throwAt = (s, dx, dy, kind = 'd') => { choose(s, kind); launch(s, dx, dy);
   for (const p of [1, 2, 5, 10, 23, 50, 1000, 1e6, 1e9]) {
     const t = tune(p);
     ok &&= t.width <= prev.width && t.spare <= prev.spare && t.wind >= prev.wind && t.bird <= prev.bird && t.dots <= prev.dots;
-    ok &&= t.width >= 0.6 && t.spare >= 1 && t.wind <= 64 && t.bird >= 300 && t.dots >= 9;
+    ok &&= t.width >= 0.6 && t.spare >= 2 && t.wind <= 64 && t.bird >= 300 && t.dots >= 9;
     prev = t;
   }
   check(ok, 'every difficulty scalar moves one way along the gradient and keeps its floor at any progress');
@@ -135,28 +139,29 @@ function search(l, { maxDepth = 10, budget = 6000 } = {}) {
 }
 const round = o => ({ from: o.from, kind: o.kind, wait: o.wait, dx: Math.round(o.dx * 100) / 100, dy: Math.round(o.dy * 100) / 100 });
 function replay(l, shots, extra = 0) { const s = create(l, { extra }); for (const o of shots) { if (s.status !== 'play') break; apply(s, o); } return s; }
+const header = '// Written by `node experiments/sling/bots.mjs --search --write`. One par route per garden: each throw is a flower,\n// a seed kind, ticks to wait first, and a pull. bots.mjs replays them through the rules on every run.\n';
+const routes = ROUTES.slice();
 if (arg('--search')) {
-  const found = [];
+  // --only 3,17 searches those gardens (numbered from 1) and keeps the stored routes of the others.
+  const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1].split(',').map(Number) : null;
   for (let i = 0; i < LEVELS; i++) {
+    if (only && !only.includes(i + 1)) continue;
     const l = level(i), t = Date.now(), r = search(l);
     const shots = r.shots ? r.shots.map(round) : null;
-    const ok = !!shots && replay(l, shots).status === 'won';
+    const ok = !!shots && replay(l, shots, 20).status === 'won';
     check(ok, `garden ${i + 1} ${l.key}: a route of throws that each survive a 3-unit slip exists and replays after rounding`);
-    check(r.par === l.par, `garden ${i + 1} ${l.key}: stored par ${l.par} equals the searched par ${r.par}`);
     console.log(`search ${String(i + 1).padStart(2)} ${l.key.padEnd(8)} par ${r.par} (stored ${l.par}) nodes ${r.nodes} ${Date.now() - t} ms`);
-    found.push(shots);
-  }
-  if (arg('--write') && !changed && found.every(Boolean)) {
-    await writeFile(new URL('./routes.js', import.meta.url), '// Written by `node experiments/sling/bots.mjs --search --write`. One par route per garden: each throw is a flower,\n// a seed kind, ticks to wait first, and a pull. bots.mjs replays them through the rules on every run.\nexport const ROUTES = [\n' + found.map(r => '  ' + JSON.stringify(r) + ',').join('\n') + '\n];\n');
-    console.log('routes.js written');
+    if (ok) routes[i] = shots;
+    if (arg('--write') && !changed && ok) await writeFile(new URL('./routes.js', import.meta.url), header + 'export const ROUTES = [\n' + Array.from({ length: LEVELS }, (_, k) => '  ' + JSON.stringify(routes[k] || null) + ',').join('\n') + '\n];\n');
   }
 }
-const routes = ROUTES;
 const rows = [];
 if (!off && !arg('--mutate')) {
-  check(routes.length === LEVELS, `a stored route for each of the ${LEVELS} gardens`);
-  for (let i = 0; i < Math.min(LEVELS, routes.length); i++) {
+  check(routes.length === LEVELS && routes.every(Boolean), `a stored route for each of the ${LEVELS} gardens`);
+  for (let i = 0; i < LEVELS; i++) {
+    if (!routes[i]) continue;
     const l = level(i), s = replay(l, routes[i]);
+    check(routes[i].length === l.par, `garden ${i + 1} ${l.key}: stored par ${l.par} is the length of the searched route (${routes[i].length})`);
     check(s.status === 'won' && s.seeds === l.par, `garden ${i + 1} ${l.key}: the stored route wins in par ${l.par} (got ${s.status} in ${s.seeds})`);
     check(total(create(l)) >= l.par + 1, `garden ${i + 1}: the pouch holds par and at least one spare`);
     const again = replay(l, routes[i]);
@@ -220,8 +225,8 @@ function clumsy(l, route, seed, jitter) {
   }
   return s;
 }
-const CLUMSY_RUNS = arg('--quick') ? 20 : 60;
-if (!off && !arg('--mutate') && routes.length === LEVELS) {
+const CLUMSY_RUNS = arg('--full') ? 60 : 20;
+if (!off && !arg('--mutate') && routes.length === LEVELS && routes.every(Boolean)) {
   console.log('\nGarden            par pouch  careful(±3)  clumsy(±7)  random  stars(clumsy)');
   const careful = [], rough = [];
   for (let i = 0; i < LEVELS; i++) {
@@ -296,7 +301,7 @@ if (!arg('--mutate') && off !== 'pouch') {
 // ---- 7. Today's garden: every date builds, solves, and builds the same again.
 if (!off && !arg('--mutate')) {
   let t0 = Date.now(), n = 0, retries = 0, parSum = 0, worst = 0;
-  for (let d = new Date('2026-11-01T00:00:00Z'); n < (arg('--quick') ? 10 : 45); d = new Date(d.getTime() + 86400000), n++) {
+  for (let d = new Date('2026-11-01T00:00:00Z'); n < (arg('--full') ? 45 : 10); d = new Date(d.getTime() + 86400000), n++) {
     const key = d.toISOString().slice(0, 10), t = Date.now(), l = daily(key); worst = Math.max(worst, Date.now() - t);
     const again = daily(key);
     check(JSON.stringify(l) === JSON.stringify(again), `daily ${key} builds the same garden twice`);

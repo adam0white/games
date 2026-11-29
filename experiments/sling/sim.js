@@ -17,7 +17,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 // ---- The one difficulty gradient (kit/curve.js). progress is the garden's index; every scalar is rounded so two
 // engines that differ in the last bit of exp/log1p still build the same garden.
 // Floors, in human units: a patch is never narrower than 30 world units (about a thumb pad on a 360-wide phone),
-// a garden always carries at least 1 spare seed, a bird never crosses in under 2.5 s (150 ticks one way is half its
+// a garden always carries at least 2 spare seeds, a bird never crosses in under 2.5 s (150 ticks one way is half its
 // period of 300), a gust never pushes harder than 64 units/s^2 (a tenth of gravity), and the aim arc never shows
 // less than 0.6 s of flight (9 dots, 4 ticks apart).
 export const HALF = 6;
@@ -26,7 +26,7 @@ export function tune(progress) {
   return {
     D: Math.round(D * 1000) / 1000,
     width: Math.round(toward(1, 0.6, D) * 100) / 100,
-    spare: Math.max(1, Math.round(toward(3.4, 1, D))),
+    spare: Math.max(2, Math.round(toward(3.4, 2, D))),
     wind: Math.round(toward(16, 64, D)),
     bird: Math.max(300, Math.round(toward(520, 300, D) / 20) * 20),
     dots: Math.max(9, Math.round(toward(46, 9, D))),
@@ -57,7 +57,7 @@ export function build(raw, progress, id) {
     birds: (raw.birds || []).map(([x0, x1, y, phase]) => ({ x0, x1, y, period: T.bird, phase: phase || 0 })),
     wind: raw.wind ? Math.round(T.wind * raw.wind) : 0, windPeriod: 240,
     start: { x: st[0] + st[2] / 2 - 2, y: st[1] },
-    pouch: { d: Math.max(0, par - special) + T.spare, a: raw.a || 0, p: raw.p || 0 },
+    pouch: { d: Math.max(0, par - special) + T.spare + (raw.more || 0), a: raw.a || 0, p: raw.p || 0 },
     dots: T.dots, daily: null,
   };
 }
@@ -456,9 +456,14 @@ function random(seed) {
 // Today's garden. The caller supplies a UTC YYYY-MM-DD; the same date builds the same garden on every device
 // (integers from an LCG, and curve values that tune() has already rounded). Nine patches in three rows, one or two
 // of them pods, with wind, water, a stone and often a bird. A garden the greedy solver cannot finish is discarded.
+const built = { key: '', json: '' };
+// A garden built elsewhere by this same function (the page's worker) can be handed back, so the page's thread never runs the solver.
+export function keepDaily(l) { if (l && typeof l.daily === 'string' && l.id === 'daily' && Array.isArray(l.platforms)) { built.key = l.daily; built.json = JSON.stringify(l); } }
+export const hasDaily = key => built.key === key;
 export function daily(date) {
   const key = date instanceof Date ? date.toISOString().slice(0, 10) : String(date);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !Number.isFinite(Date.parse(key + 'T00:00:00Z')) || new Date(key + 'T00:00:00Z').toISOString().slice(0, 10) !== key) throw new Error('daily needs a valid UTC date');
+  if (built.key === key) return JSON.parse(built.json);   // the page asks again on every retry; the answer cannot change
   const hash = [...key].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
   const rng = random(hash), progress = LEVELS - 1;
   for (let attempt = 0; attempt <= 40; attempt++) {
@@ -470,14 +475,15 @@ export function daily(date) {
       if (podAt.includes(n++)) raw.pods.push([px, py, w, 135]); else raw.soil.push([px, py, w]);
     }
     if (!plain) {
-      raw.wind = rng() < 0.5 ? 1 : -1;
+      const gust = rng(), side = rng() < 0.5 ? 1 : -1;
+      if (gust < 0.65) raw.wind = side;   // about one day in three is still
       if (rng() < 0.6) raw.birds = [[40, 320, 250 + Math.round(rng() * 20), Math.floor(rng() * 4) * 60]];
       if (rng() < 0.5) raw.thorn = [[111, 356, 34]];
     }
     const l = build(raw, progress, 'daily');
     l.daily = key; l.attempt = attempt;
     const answer = solve(l);
-    if (answer) { l.par = answer.par; l.pouch = { d: answer.par + 2, a: 0, p: 0 }; return l; }
+    if (answer) { l.par = answer.par; l.pouch = { d: answer.par + 2, a: 0, p: 0 }; built.key = key; built.json = JSON.stringify(l); return l; }
   }
   throw new Error('daily fallback has no solution');
 }

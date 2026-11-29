@@ -1,5 +1,5 @@
 // Seed Sling's page: input, drawing, sound, cards and saves. Every rule lives in sim.js.
-import { DT, RADIUS, LEVELS, KINDS, KIND_IDS, level, daily as dailyGarden, create, select, choose, launch, step, preview, weedPreview, windAt, birdAt, score, starsFor, total, remaining, busy } from './sim.js';
+import { DT, RADIUS, LEVELS, KINDS, KIND_IDS, level, daily as dailyGarden, keepDaily, hasDaily, create, select, choose, launch, step, preview, weedPreview, windAt, birdAt, score, starsFor, total, remaining, busy } from './sim.js';
 import { WORDS } from './words.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
@@ -20,7 +20,7 @@ const { t, lang, setLang, apply } = words(WORDS);
 // ---- Saves. `sling-save` is written exactly as before the rebuild: v, stars, best, days, sound, look, level, runs.
 // Its `stars` and `level` belong to the fifteen lessons the game had then and are never changed again. The gardens
 // of this version keep their own record under a second key, `sling-gardens`: { v, g: stars per garden, at: the
-// furthest garden reached }. A player who had reached lesson n finds the first n new gardens open.
+// furthest garden reached }. A player whose old save had reached lesson n finds the first n + 1 new gardens open.
 const old = readJson('sling-save', {}), played = Number(old?.runs) > 0;
 const int = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(Number(v) || 0)));
 const save = {
@@ -76,7 +76,7 @@ function layout() {
   W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
   cv.width = W * dpr; cv.height = H * dpr;
   const cs = getComputedStyle($('probe')), top = parseFloat(cs.paddingTop) || 0, bottom = parseFloat(cs.paddingBottom) || 0;
-  const head = 78, foot = 54;
+  const head = 98, foot = 54;   // the top bar and two lines of the idea line; the pouch
   map.scale = Math.min((W - 16) / 360, (H - top - bottom - head - foot) / 560, 1.5);
   map.x = (W - 360 * map.scale) / 2;
   map.y = top + head + (H - top - bottom - head - foot - 560 * map.scale) / 2;
@@ -113,10 +113,9 @@ function begin(d = false, index = prog.at) {
   endRun('restart');
   boardEpoch++; snd.unlock(); snd.release();
   finger = null; particles = []; rings = []; texts = []; sparks = []; blooms.clear(); wilt.clear(); shake = 0; flash = 0; weedLine = null; weedLineFor = null;
+  const sameDay = d && isDaily && !!date && hasDaily(date);
   isDaily = d; at = Math.max(0, Math.min(LEVELS - 1, index));
-  const wanted = query.get('date') || '';
-  const valid = /^\d{4}-\d{2}-\d{2}$/.test(wanted) && Number.isFinite(Date.parse(wanted + 'T00:00:00Z')) && new Date(wanted + 'T00:00:00Z').toISOString().slice(0, 10) === wanted;
-  date = valid ? wanted : new Date().toISOString().slice(0, 10);
+  date = sameDay ? date : dayKey();   // a retry keeps the date the run began with, across midnight
   const l = d ? dailyGarden(date) : level(at);
   s = create(l, { extra: set.get('pouch') === 'roomy' ? 2 : 0 });
   par = l.par; seconds = 0; acc = 0; endDelay = 0; finalScore = 0; threw = false; keyAim = { dx: -44, dy: 80 };
@@ -180,7 +179,30 @@ function resume() { if (screen !== 'paused') return; snd.release(); show('play')
 onLeave(pause);
 
 $('play').onclick = () => begin(false, query.has('level') ? int(Number(query.get('level')) - 1, 0, LEVELS - 1) : prog.at);
-$('daily').onclick = () => begin(true);
+// Today's garden is built by a worker as soon as the page opens, so the tap on it starts at once. If the tap comes
+// first, the button shows it is working until the worker answers; without a worker the page builds it itself.
+const validDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d + 'T00:00:00Z')) && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d;
+const dayKey = () => validDate(query.get('date') || '') ? query.get('date') : new Date().toISOString().slice(0, 10);
+let worker = null, waiting = '', asked = '';
+function warm(key) {
+  if (hasDaily(key) || asked === key) return;
+  try {
+    worker ||= new Worker(new URL('./daily-worker.js', import.meta.url), { type: 'module' });
+    worker.onmessage = e => { if (e.data?.garden) keepDaily(e.data.garden); if (waiting === e.data?.key) startDaily(); };
+    worker.onerror = () => { worker = null; if (waiting) startDaily(); };
+    asked = key; worker.postMessage(key);
+  } catch { worker = null; }
+}
+function startDaily() { waiting = ''; $('daily').classList.remove('busy'); if (screen === 'menu' || screen === 'done') begin(true); }
+$('daily').onclick = () => {
+  const key = dayKey();
+  if (hasDaily(key)) return begin(true);
+  warm(key);
+  if (!worker) return begin(true);
+  waiting = key; $('daily').classList.add('busy');
+  setTimeout(() => { if (waiting === key) startDaily(); }, 8000);
+};
+warm(dayKey());
 $('pause').onclick = pause; $('resume').onclick = resume;
 $('restart').onclick = () => { if (screen === 'play') begin(isDaily, at); };
 $('retry').onclick = () => begin(isDaily, at);

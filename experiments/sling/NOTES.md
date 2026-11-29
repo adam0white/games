@@ -16,27 +16,30 @@ par + 1, 1 above that.
 
 What the 24 gardens add, in order:
 
-| Garden | New thing | The decision it brings |
+| Garden | New thing | Measured choice (see Evidence) |
 | ---: | --- | --- |
-| 1 | pull and let go | none: two patches, par 2 |
-| 2 | every flower slings | which flower to throw from |
-| 3 | the pod: a seed on it blooms every patch in its ring | pod first (2 throws) or patch by patch (4, and the pouch holds 5) |
-| 4 | tap a flower to sling from it; water | order of patches |
-| 5 | water and thorns take a seed, stone bounces it | the safe arc or the short one |
-| 6 | walls bounce seeds | under the wall or off it |
-| 7 | wind: the arc sways, let go when it points right | when to let go |
-| 8 | a pod sets off another pod | which pod starts the chain |
-| 9 | the acorn: breaks twig fences, ignores wind, one in the pouch | where to spend the one acorn |
-| 10 | the bird eats seeds on its line | when to throw |
-| 11 | the lily: an extra flower that costs a seed | spend a seed for an easier next throw, or not |
-| 12 | the puff: floats much higher, the wind shoves it | where to spend the one puff |
-| 13 | a pod behind a bird | timing against the pod's saving |
-| 14 | the thistle: throws after every throw of yours at a patch it marks; only an acorn or a pod clears its patch | bloom the marked patch first, or let it go and pay the acorn |
-| 15 | the bee carries a seed along its arrow | the bee or the long way |
-| 16 | an acorn on the thistle's root ends it | acorn on the root early, or keep it to clear a patch |
-| 17 to 24 | no new pieces: the pieces above in pairs and threes | two demands on the one acorn, the one puff, and the pouch |
+| 1 | pull and let go; two patches | none |
+| 2 | every flower slings | none |
+| 3 | the pod: a seed on it blooms every patch in its ring | pod first 2 throws, patch by patch 5 (the whole pouch) |
+| 4 | tap a flower to sling from it; water | none: aim only |
+| 5 | water and thorns take a seed, stone bounces it | none: aim only |
+| 6 | walls bounce seeds | none: aim only |
+| 7 | wind: the arc sways, let go when it lands right | none: timing only |
+| 8 | a pod sets off another pod | pods first 2 throws, closest first 5 |
+| 9 | the acorn: breaks twig fences, ignores wind | none: the fence needs the acorn |
+| 10 | the bird eats seeds on its line | none: timing only |
+| 11 | the lily: an extra flower that costs a seed | not measured |
+| 12 | the puff: floats much higher, the wind shoves it | none: the high patch needs a puff |
+| 13 | a pod behind a bird | pod first 2 throws; closest first loses |
+| 14 | the thistle: after each throw it takes the patch it ringed; only an acorn or a pod clears it | the ringed patch first 4 throws, most-blooms-first 5 |
+| 15 | the bee carries a seed along its arrow | none |
+| 16 | an acorn on the thistle's root ends it | closest first loses |
+| 17 to 24 | no new pieces: the pieces above in pairs and threes | the two plans end differently in all eight; closest first loses five |
 
-Today's garden: nine patches from the UTC date, up to two pods, sometimes wind, a bird, thorns. Built from the date
+Twelve of the 24 gardens have a measured choice of order. The other twelve are single-piece lessons where the
+skill is aim or timing, with the pouch as the cost of a miss.
+
+Today's garden: nine patches from the UTC date, up to two pods, wind on about two days in three, a bird, thorns. Built from the date
 alone, checked by the solver before it is shown, with the same board as before (read after a daily win, write only
 on the Share button, `{id, n, s}`, score `1,000,000 - seeds × 1,000 - seconds`).
 
@@ -56,7 +59,7 @@ Keys: arrows aim, Space slings, Tab changes flower, 1 2 3 pick a seed, R restart
   usable pod left, the garden is lost at once ("overgrown") instead of letting the player throw seeds at nothing.
 - Wind follows the garden's tick, also while the player waits. The arc is drawn from the rules for the present tick.
 - Difficulty scalars come from one gradient, `tune(progress)` = `grade(progress, 6)` from `kit/curve.js`, with
-  floors: patch width ×1 → ×0.6 (never under 30 units), spare seeds 3 → 1, wind 16 → 64 units/s², bird crossing
+  floors: patch width ×1 → ×0.6 (never under 30 units), spare seeds 3 → 2 (never under 2; a garden can add one with `more`), wind 16 → 64 units/s², bird crossing
   520 → 300 ticks, arc dots 46 → 9. The daily garden sits at the last garden's progress.
 
 ## Saves
@@ -76,7 +79,7 @@ Decision: the new progress went under its own key and not into `sling-save`, bec
 
 | Setting | Values | Default | What changes |
 | --- | --- | --- | --- |
-| Aim guide `guide` | auto, full, short | auto | auto shortens the arc along the gradient (46 dots → 9); full always 46; short always 9 |
+| Aim guide `guide` | auto, full, short (shown as Fades, Full, Short) | auto | auto shortens the arc along the gradient (46 dots → 9); full always 46; short always 9 |
 | Pace `pace` | steady, quick | steady | quick runs flights 1.35× faster |
 | Pouch `pouch` | tight, roomy | tight | roomy adds two dandelions to every garden; stars still count from par |
 | Light | dawn, dusk | dawn | palette (kept in `sling-save.look` as before, changes recorded) |
@@ -112,7 +115,81 @@ Slice 3, the page:
 
 ## Evidence
 
-EVIDENCE
+`node experiments/sling/bots.mjs` (184 checks, all pass; about 25 s of CPU). Samples: 200 random runs and 20
+thumb runs per garden, 10 daily dates; `--full` runs 60 thumb runs and 45 dates.
+
+- Idle (no input for 2 minutes): grows nothing, wins nothing, in all 24 gardens.
+- One throw then nothing (the par route's first throw): finishes 0 of 24 gardens.
+- Random (random flower, kind and pull until the garden ends): 2 wins in 4,800 runs (both in garden 8, 1%);
+  garden 1: 0 of 200. More than 90% of its runs end with an empty pouch.
+- Stored par routes: all 24 replay to a win in par inside the real pouch, and to the same tick twice.
+
+| Garden | Par | Pouch | Careful ±3 | Clumsy ±7 | Clumsy stars | Most-blooms-first | Closest-first | Pods as plain soil |
+| ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
+| 1 first | 2 | 5 | 100% | 100% | 2.3 | 2 won | 2 won | |
+| 2 step | 3 | 6 | 100% | 95% | 1.8 | 3 won | 3 won | |
+| 3 burst | 2 | 5 | 100% | 100% | 2.5 | 2 won | 5 won | 5 won |
+| 4 pick | 4 | 7 | 100% | 90% | 1.7 | 4 won | 4 won | |
+| 5 stone | 3 | 6 | 100% | 90% | 1.7 | 3 won | 3 won | |
+| 6 wall | 5 | 8 | 100% | 70% | 1.6 | 5 won | 5 won | |
+| 7 wind | 3 | 6 | 100% | 90% | 1.8 | 3 won | 3 won | |
+| 8 chain | 2 | 5 | 100% | 95% | 2.6 | 2 won | 5 won | 5 lost |
+| 9 acorn | 4 | 7 | 100% | 90% | 1.9 | 4 won | 4 won | |
+| 10 bird | 4 | 7 | 100% | 65% | 2.0 | 4 won | 4 won | |
+| 11 lily | 4 | 7 | 100% | 70% | 1.8 | 4 won | 4 won | |
+| 12 puff | 3 | 6 | 100% | 60% | 2.0 | 3 won | 3 won | |
+| 13 exam | 2 | 4 | 100% | 90% | 2.2 | 2 won | 4 lost | 4 lost |
+| 14 thistle | 4 | 7 | 100% | 55% | 1.1 | 5 won | 4 won | |
+| 15 bee | 3 | 5 | 100% | 85% | 2.4 | 3 won | 3 won | |
+| 16 race | 6 | 8 | 100% | 60% | 2.1 | 6 won | 4 lost | |
+| 17 fence | 3 | 5 | 100% | 80% | 2.0 | 4 won | 5 won | 5 won |
+| 18 gust | 2 | 4 | 100% | 40% | 1.9 | 2 won | 4 lost | 4 lost |
+| 19 flock | 4 | 6 | 95% | 40% | 1.8 | 4 won | 6 lost | 6 lost |
+| 20 siege | 6 | 8 | 100% | 45% | 1.4 | 6 won | 4 lost | 7 won |
+| 21 hive | 3 | 5 | 100% | 70% | 1.8 | 3 won | 5 lost | 5 lost |
+| 22 cross | 5 | 7 | 100% | 35% | 1.7 | 5 won | 6 won | |
+| 23 thicket | 6 | 8 | 95% | 40% | 2.0 | 6 won | 7 won | 8 won |
+| 24 full | 5 | 8 | 100% | 35% | 1.0 | 6 won | 8 lost | 8 lost |
+
+The thumb players follow the par route with every pull off by up to 3 or 7 units on each axis, and plan again with
+the greedy guide after a miss. They measure how much a slip costs, not how a person plays. Clumsy thumb: first
+eight gardens average 91%, last eight 48%. The two plans end differently in 12 gardens; closest-first loses 7.
+With pods switched to plain soil every one of the 10 pod gardens costs more seeds and 6 are lost.
+
+The checks can fail. `--mutate` (water takes nothing): 1 check fails. `--off pods`: 4 fail (the pod probe, the
+chain count, the two-plans line drops to 5 gardens, pods-off costs nothing in 4 gardens). `--off pouch` (the pouch
+never empties): 4 fail (the loss probes; the random player then wins up to 75 of 200 in a later garden and loses
+only 795 of 4,800 runs). Each exits 1.
+
+Dailies: 10 dates build twice to the same garden and are finished by their own route inside par + 2 seeds; mean
+par 6.5 for 9 patches. A build costs from 20 ms (a still day) to about 3 s (a bird and wind) in Node on a loaded
+machine, which is why the page builds today's garden in a worker (`daily-worker.js`) when it opens.
+
+Pass lines that moved, and why:
+- "Careful thumb at least 80% in every garden" and "clumsy no garden under 30%" failed on the first run for the
+  puff (35%), the thistle (25%) and the last garden (0%). The lines stayed; the gardens changed: the spare-seed
+  floor went from 1 to 2, the puff lesson got a second puff, and the thistle lesson and the last garden got one
+  more dandelion (`more` in levels.js).
+- "Pods off loses at least half of the pod gardens" failed at 4 of 10. The line stayed; gardens 8, 18 and 21 each
+  got one more patch inside a pod's ring.
+
+In browsers (`PLAYWRIGHT=~/code/human-framework/node_modules node experiments/sling/check.mjs`), with pointer input:
+
+- WebKit as iPhone 13 (390×844 CSS px) and Chromium as Pixel 7: gardens 1 to 3 from the stored routes; garden 1
+  won in 2.2 to 3.2 s of the page's own clock (two throws, no aiming time); a pull cancelled by pause; page-hide
+  pauses; a garden lost by an empty pouch and retried; today's garden with a stubbed board (read once, one POST on
+  Share, 404 and offline readable); the three settings change the pouch, the pace and the run record; Turkish
+  across menu, play and end card and kept over a reload; the acorn breaks the fence; the thistle takes the patch it
+  ringed; a save from before the rebuild keeps every field and opens six gardens; the plain legacy save and a
+  broken save load; the way back to the small games shows only with `?from=small`, on the menu and the end card,
+  and a win is written to `hub:results`.
+- Chromium at 320×568, 768×1024 and 1280×720: menu, options and garden list in both languages, the last garden
+  (three pouch chips) whole on screen, the keyboard on the desktop size, the end card. A phone turned to 844×390
+  during garden 2 keeps the flower, shows the whole garden (small) and finishes; turned back, Next is on screen.
+- Today's garden opened 62 to 370 ms after the tap with the longest frame gap under 20 ms.
+- `node experiments/kit/check/phone.mjs sling` passes on WebKit and Chromium before and after, with
+  `sling-gardens` added to its seeded keys.
+- No console or page errors in any of the above.
 
 ## Tried and dropped
 
@@ -126,7 +203,24 @@ EVIDENCE
 - Par 1 for gardens 1 and 3: a player who throws once and stops would have won. Each got one more patch.
 - The new stars inside `sling-save`: broke the shared check's rule that the old save keeps its field list.
 - Heavy search in the page: campaign pars are stored; the daily garden uses the greedy solver only.
+- A spare-seed floor of 1: the clumsy thumb won 0% of the last garden. The floor is 2.
+- Today's garden built on the page's own thread: up to about 3 s with no frame drawn on a loaded machine. It is
+  built in a worker when the page opens.
+- Wall-clock pass lines in the browser check: they measured the machine, not the game. The check asserts on the
+  page's own play clock and prints wall time.
 
 ## Not known
 
-NOTKNOWN
+- No person has played any of this version. The play records before the rebuild (2 players, 15 runs, 13 won, 2
+  left within seconds, median run about 16 s) say only that the old slinging held for a few minutes.
+- The 15 s line for the first garden is flight time. A person also aims; the old median run of about 16 s was for
+  one patch, and garden 1 now has two.
+- Whether the thistle reads as a rival or as noise, whether 35 to 45% for a clumsy thumb in the last gardens is
+  "comfortably hard" or too hard, and whether the lily is ever worth its seed.
+- Twelve gardens have no measured choice of order (table above). Whether aim and timing alone carry those.
+- A wasted puff or acorn can leave a garden that cannot be finished while seeds remain. The rules only call the
+  thistle case ("overgrown"); the other cases end when the pouch empties or the player taps restart.
+- A returning player's old progress opens up to 15 gardens at once, past the pod and pouch lessons.
+- On its side a phone shows the garden at about 0.43 scale. It plays; it is small.
+- The time today's garden takes to build on a real phone. The worker keeps the page alive; if the worker cannot
+  start, the page builds it itself and the tap waits.
