@@ -14,11 +14,15 @@
 //  8. after the keeper's teaching level, no keeper starts with the listener's news;
 //  9. after the teaching levels, no decoy bells, keepers, parrots, timid or sleepy villagers or gates, and no forced filler;
 // 10. the hub refresh (2026-11-29): random routing does not win, a player who only looks one step ahead (sim.js greedy)
-//     rarely wins, and on each level of a news-changing kind the best route meets one who really changes the news.
+//     rarely wins, and on each level of a news-changing kind the best route meets one who really changes the news;
+// 11. More villages (2026-11-29): every village generates, is the same twice, is solvable with 3 stars by the
+//     solver, never by doing nothing or by a straight path, never by the one-step player; the curve rises from
+//     level 60 (shortest route up, random wins down) and keeps going far past it; a flat spec fails the same test.
 import { createHash } from 'node:crypto';
 import { LEVELS, CHAPTERS } from './levels.js';
 import { walk, solve, straightPaths, essential, generate, daily, dailySeed, wander, stars, rng, step, startState,
-  DAILY_SPEC, DAILY_TIERS, KINDS, ONEWAY, GATE_OPEN, GATE_SHUT, tierFor, decoys, filler, greedyRate, same } from './sim.js';
+  DAILY_SPEC, DAILY_TIERS, KINDS, ONEWAY, GATE_OPEN, GATE_SHUT, tierFor, decoys, filler, greedyRate, same,
+  moreVillage, moreSpec, moreSeed, wanderRate } from './sim.js';
 
 const t0 = Date.now();
 const OPENING_HASH = '239f4f3b079579d1f33ba032ed3dea2cde915bb6e92cdac2af70351221c27f08';
@@ -262,6 +266,55 @@ for (let n = 4; n <= 30; n++) {
   check(best.some((v, i) => i > 0 && lv.nodes[v].kind === kind && !same(w.msgs[i], w.msgs[i - 1])), `level ${n}: a ${kind} changes the news on the best route`);
 }
 console.log(`random routing over levels 4 to 60: ${(100 * randomMean).toFixed(0)}% on average; the one-step player wins on ${late.filter(n => greedy[n] > 0).length} of ${late.length} levels from 8 on`);
+// 11. More villages. Village n at each tier, n = 1..MORE_N, then a few far along. A village is "plain" when the
+//     solver wins it with 3 stars, the do-nothing bot and every straight path lose, and the one-step player
+//     (greedy, 200 tries) wins at most MORE_GREEDY of the time. At most MORE_FALLBACK of villages fall back to the
+//     daily village (which only needs to be solvable). The curve rises: in blocks of 20 the mean shortest route never falls (give or
+//     take 0.25 hops) and the last block is at least MORE_RISE hops longer than the first; the random player's mean win rate in the last block is below
+//     the first; village 1 to 10 is no shorter on average than level 60. The same test on a flat generator (village
+//     1's spec for every n) must fail, so the test can tell.
+const MORE_N = 60, MORE_BLOCK = 20, MORE_GREEDY = 0.1, MORE_FALLBACK = 0.05, MORE_RISE = 0.5;
+const moreRows = [];
+const rises = (mins, rand) => {
+  const blocks = [];
+  for (let a = 0; a < mins.length; a += MORE_BLOCK) blocks.push([avg(mins.slice(a, a + MORE_BLOCK)), avg(rand.slice(a, a + MORE_BLOCK))]);
+  return blocks.every((b, i) => i === 0 || b[0] >= blocks[i - 1][0] - 0.25) && blocks.at(-1)[0] >= blocks[0][0] + MORE_RISE && blocks.at(-1)[1] < blocks[0][1];
+};
+const LAST = LEVELS[LEVELS.length - 1];
+let moreSlow = 0, moreIdle = 0;
+for (let tier = 0; tier < DAILY_TIERS.length; tier++) {
+  const mins = [], rand = [], flatMins = [], flatRand = [];
+  let ok = 0, fallback = 0;
+  for (let n = 1; n <= MORE_N; n++) {
+    const t = Date.now(), a = moreVillage(n, tier, LAST); moreSlow = Math.max(moreSlow, Date.now() - t);
+    const b = moreVillage(n, tier, LAST);
+    if (a.fallback) fallback++;
+    const sol = solve(a), w = sol.solvable && walk(a, sol.best);
+    if (walk(a, [a.from]).correct) moreIdle++;
+    const plain = sol.solvable && w.correct && stars(sol.best.length - 1, a.min) === 3 && JSON.stringify(a) === JSON.stringify(b)
+      && straightPaths(a).every(p => !walk(a, p).correct) && (a.fallback || greedyRate(a, n, 200) <= MORE_GREEDY);
+    if (plain) ok++; else fail(`more village ${n} at tier ${tier} (seed ${moreSeed(n, tier)})`);
+    mins.push(a.min); rand.push(wanderRate(a, n, 200));
+    if (tier === 0) {
+      const f = generate(moreSeed(n, tier), moreSpec(1, tier), 200);
+      flatMins.push(f.min); flatRand.push(wanderRate(f, n, 200));
+    }
+  }
+  check(fallback <= MORE_N * MORE_FALLBACK, `more villages tier ${tier}: ${fallback} of ${MORE_N} fall back to the daily village`);
+  const far = [500, 2000, 100000].map(n => moreVillage(n, tier, LAST));
+  check(far.every(lv => solve(lv).solvable && lv.min >= avg(mins.slice(-MORE_BLOCK)) - 1), `more villages tier ${tier}: villages 500, 2000 and 100000 are solvable and as long as 41 to 60`);
+  check(avg(mins.slice(0, 10)) >= LAST.min, `more villages tier ${tier}: villages 1 to 10 average ${avg(mins.slice(0, 10)).toFixed(1)} hops, no shorter than level 60 (${LAST.min})`);
+  check(rises(mins, rand), `more villages tier ${tier}: the curve rises (shortest ${mins.length} villages in blocks of ${MORE_BLOCK})`);
+  if (tier === 0) check(!rises(flatMins, flatRand), 'more villages: a flat generator fails the rising-curve test');
+  const block = list => [0, 1, 2].map(k => avg(list.slice(k * MORE_BLOCK, (k + 1) * MORE_BLOCK)));
+  moreRows.push({ tier, villages: MORE_N, plain: ok, fallback, shortest: block(mins).map(x => x.toFixed(2)).join(' → '),
+    randomWin: block(rand).map(x => (100 * x).toFixed(1) + '%').join(' → '), far: far.map(lv => lv.min).join('/'),
+    ...(tier === 0 ? { flatShortest: block(flatMins).map(x => x.toFixed(2)).join(' → ') } : {}) });
+}
+check(moreIdle === 0, 'the do-nothing bot never wins a More village');
+check(moreSlow < 1500, `more villages: slowest village made in ${moreSlow} ms`);
+console.table(moreRows);
+console.log(`more villages: slowest ${moreSlow} ms; do-nothing wins ${moreIdle}`);
 for (const n of HANDMADE) check(rates[n] >= 0.5, `teaching level ${n} is easy for a wanderer (${(100 * rates[n]).toFixed(0)}%)`);
 check(randomWins / randomTrials < 0.6 && randomStars / randomTrials < 1.5, 'the random bot does clearly worse than the solver bot');
 check(Date.now() - t0 < 60000, 'bots finish in under 60 seconds');

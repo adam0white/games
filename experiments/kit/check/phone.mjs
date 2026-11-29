@@ -1214,6 +1214,24 @@ const GAMES = {
   // the page loads through the kit with no error, a run starts from Play, pause holds it, and leaving for the menu
   // sends one lab record marked as an agent run. Run a game's own check after changing that game.
   grapevine: page => started(page, 'grapevine', 'grapevineState', '#toMenu'),
+  // Grapevine's More villages (2026-11-29): with village 25 cleared, the button opens village 1 of the endless run;
+  // leaving it sends one run named more-1; grapevine-save is untouched and the run's own key holds no progress yet.
+  async 'grapevine more'(page) {
+    const save = JSON.stringify({ v: 1, sound: true, best: Object.fromEntries(Array.from({ length: 25 }, (_, k) => [k + 1, 3])), opened: 26, daily: {} });
+    await page.goto(`${base}/grapevine/?labRunSource=agent`); await page.evaluate(LAB_LOCAL);
+    await page.evaluate(s => { localStorage.setItem('grapevine-save', s); localStorage.removeItem('grapevine-more'); }, save);
+    await page.reload(); await until(page, () => window.grapevineState?.().screen === 'menu', 'menu');
+    await page.click('#more'); await until(page, () => window.grapevineState().mode === 'more', 'a More village starts');
+    assert.equal((await page.evaluate(() => window.grapevineState().moreN)), 1, 'village 1');
+    await page.evaluate(() => { const el = document.querySelector('#pause'); el.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, pointerType: 'touch', bubbles: true, cancelable: true })); el.click(); });
+    await page.click('#toMenu'); await until(page, () => window.grapevineState().screen === 'menu', 'back on the menu');
+    for (let i = 0; i < 80 && !labRuns(page, 'grapevine').length; i++) await sleep(100);
+    const runs = labRuns(page, 'grapevine');
+    assert.equal(runs.length, 1, 'one run sent'); assert.deepEqual([runs[0].data.start.level, runs[0].data.outcome], ['more-1', 'left']);
+    assert.equal(await page.evaluate(() => localStorage.getItem('grapevine-save')), save, 'grapevine-save untouched');
+    assert.equal(await page.evaluate(() => localStorage.getItem('grapevine-more')), null, 'no More progress from leaving');
+    await page.evaluate(() => { localStorage.removeItem('grapevine-save'); localStorage.removeItem('grapevine-more'); });
+  },
   ducklings: page => started(page, 'ducklings', 'ducklingsState', '#pauseMenu'),
   async fixit(page) {
     await started(page, 'fixit', 'fixitState', '#quit');
@@ -1763,6 +1781,7 @@ const picked = game => !onlyGame || onlyGame === 'all' || onlyGame.split(',').so
 const within = (p, ms, what) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(`no answer in ${ms / 1000}s: ${what}`)), ms); })]).finally(() => clearTimeout(t)); };
 let failed = 0;
 WITH.small = ['small live', 'small tried']; // the small games' home: its extra checks run with 'small'
+WITH.grapevine = ['grapevine more']; // Grapevine's More villages run with 'grapevine'
 for (const [phone, [engine, device]] of Object.entries(PHONES)) {
   if (onlyPhone && onlyPhone !== phone) continue;
   // Headless macOS WebKit still needs a display link to schedule animation frames.

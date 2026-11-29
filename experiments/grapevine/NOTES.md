@@ -900,3 +900,62 @@ Left, with reasons:
   rule. Old behaviour, not changed.
 - The random bot's "three sends" includes walks that never reach the listener, so its rate is a routing benchmark,
   not a model of a person.
+
+## 2026-11-29 — More villages: an endless run after level 60
+
+The owner asked for more content: 60 fixed villages and one daily a day run out once a player clears them.
+
+### Pass lines (written after the generator prototype, before the page code)
+
+- Village n is the daily generator's board (`DAILY_TIERS[tier]`) seeded by n and the tier; the same n and tier give
+  the same village everywhere (bots: twice, byte for byte).
+- The curve goes on from level 60 (7-hop shortest route, 9 villagers, about 4% random wins, the one-step player 0%):
+  villages 1 to 10 are no shorter on average than level 60; in blocks of 20 the mean shortest route never falls by more
+  than 0.25 hops and the last block is at least 0.5 hops longer than the first; random wins fall from the first block
+  to the last. A flat generator (village 1's spec for every n) must fail this test.
+- Every village: solvable with 3 stars by the solver; the do-nothing bot and every straight path lose; the one-step
+  player wins at most 10% (200 tries); at most 5% fall back to the plain daily village. Villages 500, 2000 and 100000
+  generate and are as long as villages 41 to 60. Slowest village under 1.5 s in Node.
+- Unlocks with the daily (after village 25). Progress in a new key, `grapevine-more`; `grapevine-save` byte-identical
+  after More play. Score: villages solved in a row, each the first time, without a hint; best run kept.
+- Each win recorded as run `more-<n>`, outcome `won`; leaving recorded as `left`.
+- Menu at 320x568, 390x844 and 1280x720: the new button fits without scrolling the menu off the grid; English and
+  Turkish.
+
+### What changed
+
+- **sim.js** `moreSpec(n, tier)`, `moreSeed(n, tier)`, `moreVillage(n, tier, fallback)`. The gradient is
+  `D = grade(n, 20)` from kit/curve.js. The shortest route moves from 7 toward 10 hops (`hops: [lo, lo+1]`), the
+  villagers from 9 toward 11 on a 3x5 board, the slack (`maxMin`) from 4 to 1, and the random-router cap from 8% to 2%,
+  all with `toward`. Every village is tight (no decoys, no forced filler) and the one-step player (40 tries) never wins
+  in the search. If no seed meets the spec, the random cap is dropped, then the hop range widens by one each side
+  (never under 7), then the daily village for that seed.
+- **index.html** mode `more`: an "∞ More villages" button under Play and the daily (locked with a padlock and 25
+  like the daily; it shows the next village number and the run with 🔥). The lantern on the board shows the village
+  number. The end card shows the run (🔥) and, when it is lower, the best run (🏅); Next goes to the next village,
+  Again replays this one. Level 60's card, once every village has three stars, offers More villages instead of
+  "All done!". A reload resumes the drawn route as for levels. Tier is the player's daily tier (`tierFor(opened)`).
+- The run: the first win of a village with no hint pressed on it (also before a restart) adds one; a hint ends it.
+  Again on a solved village changes nothing. `grapevine-more` = `{ v, at, run, best, solved, hinted }`.
+- **words.js** EN and TR: moreVillages, moreVillage, moreNext, moreRun, moreRunOne, moreBest.
+
+### Tried and dropped
+
+- Starting the curve at the daily's numbers (6 hops, 8 villagers): village 1 was easier than level 60 (17% random
+  wins, the one-step player 12%). The start is now level 60's numbers.
+- Only a decoy and filler filter, no one-step cap: the one-step player won up to 100% of some villages.
+- "One-step player never wins" as the bots' bar: the search uses 40 tries at one seed, the bots 200 at another, and
+  found 7 to 8% on a few villages. The bar is 10%, like "rarely", not "never".
+- A best-stars streak as the score: every village is solved at 3 stars by anyone who finds the shortest route on a
+  short board, so the hint-free run says more.
+
+### Known weaknesses
+
+- The curve flattens after about village 30 (mean shortest route 9.3 to 9.7 hops); the board has 15 cells, so the
+  limit is near. Later villages vary rather than grow.
+- The daily tier decides the pieces: a player at village 26 to 31 gets tier 0 More villages until they learn one-way
+  lanes; the same village number then shows a different board.
+
+### Not verified
+
+- No person has played More villages. The difficulty is the bots' measure only.

@@ -17,6 +17,8 @@
 //     the new news for next time;
 //   - at most MAX_HOPS hops.
 
+import { grade, toward } from '../kit/curve.js';
+
 export const SHAPES = ['circle', 'square', 'triangle', 'star'];
 export const COLOURS = ['red', 'yellow', 'blue', 'green'];
 export const MAX_COUNT = 3;
@@ -516,4 +518,38 @@ export function daily(seed, fallback = null, tier = 0) {
     if (lv) return t === tier ? lv : { ...lv, tier: t };
   }
   return fallback;
+}
+
+// ---------------------------------------------------------------- more villages
+
+// The endless run after the sixty levels: village n of "More villages" is the daily generator's board at the
+// player's tier, seeded by n, on a spec that goes on from level 60 and keeps getting harder with n.
+// The gradient (kit/curve.js) is D = grade(n, MORE_HALF); each number moves from its level-60 value toward its
+// limit as D grows: the shortest route from 7 to 10 hops, the villagers from 9 to 11 (15 cells), the chance that
+// a random router wins in three sends from 8% down to 2%. A village the one-step-ahead player (greedy) can win is
+// never used: past level 60 every board needs a plan. Floors are in hops and villagers, never below level 60.
+export const MORE_HALF = 20;
+export const moreSeed = (n, tier = 0) => (dailySeed(9999, 1 + (tier & 3), 0) ^ Math.imul((n >>> 0) + 1, 2654435761)) >>> 0;
+export function moreSpec(n, tier = 0) {
+  const D = grade(Math.max(1, n), MORE_HALF);
+  const lo = Math.max(7, Math.round(toward(7, 10, D, 1)));
+  const villagers = Math.max(9, Math.min(11, Math.round(toward(9, 12, D, 1))));
+  const randomCap = toward(0.08, 0.02, D, 1);
+  const plain = lv => !decoys(lv).length && !filler(lv) && greedyRate(lv, 7, 40) === 0;
+  return {
+    ...DAILY_TIERS[Math.min(tier, DAILY_TIERS.length - 1)], rows: [5, 5], villagers: [villagers, villagers], hops: [lo, lo + 1],
+    maxMin: Math.max(2, Math.round(toward(4, 1, D, 1.5))), D, randomCap, plain,
+    keep: lv => plain(lv) && wanderRate(lv, 7, 40) <= randomCap,
+  };
+}
+// Village n at a tier. If no seed in the search meets the spec, the random-router cap is dropped, then the
+// shortest route may be one hop shorter or longer (never under 7), then the daily village for the same seed is
+// used (which itself falls back to `fallback`).
+export function moreVillage(n, tier = 0, fallback = null) {
+  const seed = moreSeed(n, tier), spec = moreSpec(n, tier);
+  const lv = generate(seed, spec, 200) ?? generate(seed, { ...spec, keep: spec.plain }, 200)
+    ?? generate(seed, { ...spec, keep: spec.plain, hops: [Math.max(7, spec.hops[0] - 1), spec.hops[1] + 1] }, 300);
+  if (lv) return { ...lv, more: n, tier };
+  const d = daily(seed, fallback, tier);
+  return d && { ...d, more: n, tier: d.tier ?? tier, fallback: true };
 }

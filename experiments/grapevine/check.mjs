@@ -516,6 +516,95 @@ async function hubRefresh(page) {
   await page.evaluate(() => localStorage.clear());
 }
 
+// More villages (2026-11-28): the endless run after the levels. Locked until village 25 like the daily; its own save
+// key (grapevine-save never changes); the run counts villages solved in a row, each the first time, without a hint;
+// a hint ends the run even after a restart; Again on a solved village changes nothing; a reload keeps the route;
+// the last level's card goes on to it once every village has three stars; each win is recorded as more-<n>, won.
+async function moreVillages(page) {
+  const sent = page.context().labSent;
+  const moreKey = () => page.evaluate(() => JSON.parse(localStorage.getItem('grapevine-more') || 'null'));
+  const solveNow = async what => {
+    const st = await state(page), lv = await levelNow(page);
+    await finger(page, '#c', dragSteps(st.nodes, solve(lv).best));
+    await until(page, () => window.grapevineState().screen === 'done', what, 15000);
+  };
+  await page.goto(`${base}/grapevine/?more=1&labRunSource=agent`); await until(page, () => window.grapevineState, 'state hook');
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('hf-lab-send-localhost', '1'); });
+  await page.reload(); await until(page, () => window.grapevineState, 'state hook');
+  assert.ok(await page.locator('#more.locked').count(), 'More villages starts locked');
+  assert.match(await page.textContent('#more small'), /25/, 'the locked button names village 25');
+  await page.click('#more', { force: true }); // aria-disabled: Playwright waits for it otherwise
+  let st = await state(page);
+  assert.equal(st.screen, 'menu', 'a tap on locked More villages stays on the menu');
+  assert.equal(st.dailyNudges, 1, 'and nudges Play');
+  const saveBefore = JSON.stringify({ v: 1, sound: true, best: Object.fromEntries(Array.from({ length: 25 }, (_, k) => [k + 1, 3])), opened: 26, daily: {} });
+  await page.evaluate(s => localStorage.setItem('grapevine-save', s), saveBefore);
+  await page.reload(); await until(page, () => window.grapevineState, 'state hook');
+  assert.equal(await page.locator('#more.locked').count(), 0, 'More villages opens after village 25');
+  assert.match(await page.textContent('#more small'), /#1/, 'the button names village 1');
+  await page.click('#more');
+  st = await state(page);
+  assert.equal(st.mode, 'more'); assert.equal(st.moreN, 1); assert.equal(st.tier, 0, 'tier 0 for a player at village 26');
+  assert.ok(st.min >= 7, `village 1 starts at level-60 length (${st.min} hops)`);
+  await solveNow('More village 1 solved');
+  let m = await moreKey();
+  assert.deepEqual([m.at, m.run, m.best, m.solved], [2, 1, 1, 1], `village 1 without a hint: run 1 (${JSON.stringify(m)})`);
+  assert.equal(await page.evaluate(() => localStorage.getItem('grapevine-save')), saveBefore, 'grapevine-save is untouched');
+  await sleep(1200);
+  const doneLabels = () => page.$$eval('#doneLine [role=img]', els => els.map(el => `${el.textContent} ${el.getAttribute('aria-label')}`).join(' | '));
+  assert.match(await doneLabels(), /🔥 1 1 village without a hint/, 'the card shows the run');
+  assert.match(await page.textContent('#next'), /Village 2/, 'Next names village 2');
+  await page.click('#next');
+  st = await state(page); assert.equal(st.moreN, 2);
+  const lv2 = await levelNow(page);
+  await page.evaluate(() => document.querySelector('#hint').click()); // as after three misses, without waiting for them
+  assert.equal((await moreKey()).hinted, 2, 'the hint is kept against village 2');
+  // Restart: the hint still counts against the run.
+  await finger(page, '#pause', [['pointerdown', 0, 0]]);
+  await page.click('#restart');
+  st = await state(page); assert.equal(st.hints, 0); assert.equal(st.moreN, 2);
+  assert.deepEqual(await levelNow(page), lv2, 'the same seed gives the same village');
+  await solveNow('More village 2 solved');
+  m = await moreKey();
+  assert.deepEqual([m.at, m.run, m.best, m.solved], [3, 0, 1, 2], `a hint on village 2 ends the run (${JSON.stringify(m)})`);
+  await sleep(1200);
+  assert.match(await doneLabels(), /🔥 0 .*🏅 1 Best run: 1/, 'the card shows the run and the best run');
+  await page.click('#again');
+  await solveNow('More village 2 again');
+  m = await moreKey();
+  assert.deepEqual([m.at, m.run, m.solved], [3, 0, 2], 'Again on a solved village changes nothing');
+  await sleep(1200);
+  await page.click('#next');
+  st = await state(page); assert.equal(st.moreN, 3);
+  const lv3 = await levelNow(page), part = solve(lv3).best.slice(0, 3);
+  await finger(page, '#c', dragSteps(st.nodes, part, true));
+  await finger(page, '#c', [['pointerup', st.nodes[part[2]].x, st.nodes[part[2]].y]]);
+  await page.reload(); await until(page, () => window.grapevineState, 'state hook');
+  st = await state(page);
+  assert.equal(st.mode, 'more', 'a reload goes back to the More village'); assert.equal(st.moreN, 3);
+  assert.deepEqual(st.route, part, 'with the route drawn so far');
+  assert.ok(st.paused, 'paused');
+  await page.click('#resume');
+  await finger(page, '#pause', [['pointerdown', 0, 0]]);
+  await page.click('#toMenu');
+  assert.match(await page.textContent('#more small'), /#3/, 'the menu button names the next village');
+  // Recorded: each More win is a run with its own level name and outcome won.
+  for (let i = 0; i < 100 && !sent.some(r => r.game === 'grapevine' && r.data?.start?.level === 'more-3' && r.data.outcome === 'left'); i++) await sleep(50);
+  const runs = sent.filter(r => r.game === 'grapevine' && r.kind === 'run' && String(r.data.start.level).startsWith('more-'));
+  assert.deepEqual(runs.filter(r => r.data.outcome === 'won').map(r => r.data.start.level), ['more-1', 'more-2', 'more-2'], 'More wins are recorded per village');
+  assert.ok(runs.some(r => r.data.start.level === 'more-3' && r.data.outcome === 'left'), 'leaving a More village is recorded');
+  // The last level: with every village at three stars, its card goes on to More villages.
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('grapevine-save')); for (let k = 1; k <= 60; k++) s.best[k] = 3; s.opened = 61; localStorage.setItem('grapevine-save', JSON.stringify(s)); });
+  await page.goto(`${base}/grapevine/?level=60`); await until(page, () => window.grapevineState, 'state hook');
+  await page.click('#play');
+  await solveNow('level 60 solved');
+  await sleep(1200);
+  assert.match(await page.textContent('#next'), /More villages/, 'the last card offers More villages');
+  await page.click('#next');
+  st = await state(page); assert.equal(st.mode, 'more'); assert.equal(st.moreN, 3); assert.equal(st.tier, 3, 'tier 3 after the keeper');
+  await page.evaluate(() => localStorage.clear());
+}
+
 async function boardFeedback(page) {
   const accessibleCue = () => page.textContent('#boardCue');
   const painted = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -1343,6 +1432,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     await secondColdPlay(page);
     await boardFeedback(page);
     await hubRefresh(page);
+    await moreVillages(page);
     await lateGame(page);
     await openItems(page);
     await menuAndReload(page);
