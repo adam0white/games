@@ -12,6 +12,10 @@ A third-person prototype made in Unity, to decide whether the idea is worth more
 
 Not checked by `kit/check/phone.mjs`. Touch play was checked by hand-written Playwright runs with a phone profile, not on a real phone.
 
+## 0.8: closing fixes and a visible trade (2026-11-29)
+
+Built on 0.7. The shipment receipt now names what the other building would have given ("A farm would grow food for camp." after a tower, and the tower line after a farm), so the farm-or-tower trade is visible; the balance is unchanged (the advised order wins 10 of 10 bot runs, the other 5 of 10). Fixes from four closing reviews (look, depth, code, a cold first-time player): a lost shipment no longer stays pinned as the objective after the raid; a fall at the keep before founding no longer overrides the build objective; jagged shapes removed from the opening sky; phone hit effects no longer hide the fighters; pickup reach, horse controls, direction hints and camera cutaways corrected. Source commit 66739e8 (exile-unity PR 19): 443 scripted checks pass on the packaged WebGL and macOS builds, and a bot that reacts like a person wins the opening 5 of 5 on both roads with keys and with touch. Not yet checked: a real phone, and whether new players notice the trade.
+
 ## 0.7: the carter at the fire (2026-11-29)
 
 Play now opens at the fire with no title screen. A carter's wagon has stalled on the road and raiders are visible coming; the player picks one building (a farm feeds more carriers, a watchtower covers the near road), carries sacks, and blocks the rider captain's lance. Saving all seven sacks with the fire alight wins the opening; the normal raid, fort, keep and reign follow. The source project has a scripted check (`tools/check.sh`, about 270 pass lines, including a bot that reacts like a person through real keys and touch) and seeded headless runs. A cold first-time player won the opening 6 of 6 on this build. Not yet checked on a real phone: touch Block while the movement finger is down.
