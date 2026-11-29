@@ -285,6 +285,12 @@ export class Arena extends DurableObject {
       }
       return;
     }
+    if (action === 'tester-unlock') {
+      for (const bot of this.anchors.bots) {
+        if (bot.id !== 'practice') this.#unlock(id, bot.id);
+      }
+      return;
+    }
     if (action === 'profile') {
       const alias = typeof body.alias === 'string' ? body.alias.trim() : '';
       if (!/^[\p{L}\p{N}][\p{L}\p{N} -]{0,23}$/u.test(alias) || typeof body.publicAlias !== 'boolean') {

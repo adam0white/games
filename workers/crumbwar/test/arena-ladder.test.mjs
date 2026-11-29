@@ -360,6 +360,24 @@ test('a direct challenge uses current terms; only a horn win permanently unlocks
   assert.equal(h.make().lobby(h.ids[0]).bots.find(b => b.id === 'marshal').unlocked, true);
 });
 
+test('tester unlock persists all five opponents for one guest and preserves rating and allowance on retry', t => {
+  const h = setup(t);
+  settleBot(h, challenge(h, 'tug'), 'forfeit', 1);
+  const before = h.lobby(0);
+  assert.equal(before.bots.find(bot => bot.id === 'marshal').unlocked, false);
+  assert.equal(before.bots.find(bot => bot.id === 'tug').ratedLeft, 2);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const after = h.lobby(0, 'tester-unlock');
+    assert.deepEqual(after.profile, before.profile);
+    assert.deepEqual(after.bots.map(bot => bot.ratedLeft), before.bots.map(bot => bot.ratedLeft));
+    assert.ok(after.bots.every(bot => bot.unlocked));
+    const rows = h.db.prepare('SELECT bot FROM bot_unlocks WHERE player=? ORDER BY bot').all(h.ids[0]);
+    assert.deepEqual(rows.map(row => row.bot), ['marshal', 'pollen', 'rival', 'tempo', 'tug']);
+  }
+  assert.equal(h.lobby(1).bots.find(bot => bot.id === 'marshal').unlocked, false);
+  assert.ok(challenge(h, 'marshal').rated);
+});
+
 test('a provisional rating unlocks exactly 100 below the anchor and the unlock survives a loss', t => {
   const h = setup(t);
   const marshal = h.lobby(0).bots.find(b => b.id === 'marshal');
@@ -376,12 +394,12 @@ test('a provisional rating unlocks exactly 100 below the anchor and the unlock s
   assert.ok(bots.find(b => b.id === 'marshal').unlocked);
 });
 
-test('the inclusive 200 point range applies to direct challenges; Practice is always unrated', t => {
+test('bots above the player always count, bots more than 200 below stop counting; Practice is always unrated', t => {
   const h = setup(t);
   const bots = h.lobby(0).bots;
   h.db.prepare('UPDATE players SET games=5 WHERE id=?').run(h.ids[0]);
   for (const [id, gap, expectedK] of [
-    ['practice', 0, 0], ['tug', -201, 0], ['tug', -200, 16], ['tug', 200, 16], ['tug', 201, 0],
+    ['practice', 0, 0], ['tug', -600, 16], ['tug', -201, 16], ['tug', -200, 16], ['tug', 200, 16], ['tug', 201, 0],
   ]) {
     const bot = bots.find(b => b.id === id);
     h.db.prepare('UPDATE players SET rating=? WHERE id=?').run(bot.elo + gap, h.ids[0]);

@@ -10,7 +10,8 @@ export function botListing(anchors, tier, { rating = 1500, provisional = true, e
   if (bot.id === 'practice') reason = 'practice';
   else if (!unlocked) reason = 'locked';
   else if (used >= 3) reason = 'bot-cap';
-  else if (!provisional && Math.abs(bot.elo - rating) > 200) reason = 'range';
+  // Bots above you always count, so a player who has slid down can climb back. Only bots far below stop counting.
+  else if (!provisional && rating - bot.elo > 200) reason = 'range';
   const rated = reason === 'eligible';
   return { id: bot.id, version: anchors.version, elo: bot.elo, unlockElo, unlocked, rated, reason,
     day, ratedLeft: bot.id === 'practice' ? 0 : Math.max(0, 3 - used), k: rated ? (provisional ? 32 : 16) : 0 };

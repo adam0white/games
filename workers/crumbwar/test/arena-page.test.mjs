@@ -102,6 +102,7 @@ class Element {
   }
   append(...children) { for (const child of children) { if (child.parent) child.parent.children = child.parent.children.filter(el => el !== child); child.parent = this; this.children.push(child); } }
   replaceChildren(...children) { this.children = []; this.append(...children); }
+  remove() { this.parent.children = this.parent.children.filter(child => child !== this); this.parent = null; }
   before(child) { child.parent = this.parent; this.parent.children.splice(this.parent.children.indexOf(this), 0, child); }
   after(child) { child.parent = this.parent; this.parent.children.splice(this.parent.children.indexOf(this) + 1, 0, child); }
   focus() {}
@@ -152,7 +153,7 @@ const playHTML = readFileSync(new URL('../public/haul/play/index.html', import.m
 const flush = () => new Promise(resolve => setImmediate(resolve));
 let pageCount = 0;
 async function page(t, lang, { match = null, incoming = false, reloadQueue = false, offline = false, board = [], bots,
-  now = Date.now(), resetInMs = 1000, saved = {} } = {}) {
+  now = Date.now(), resetInMs = 1000, saved = {}, recordEvent } = {}) {
   const doc = parsePage(lobbyHTML), get = id => doc.querySelector('#' + id);
   doc.documentElement = doc.querySelector('html');
   doc.body = doc.querySelector('body');
@@ -167,6 +168,7 @@ async function page(t, lang, { match = null, incoming = false, reloadQueue = fal
   const url = new URL('https://example.org/haul/?lang=' + lang);
   if (incoming) url.hash = '#invite=' + crypto.randomUUID();
   globals(t, {
+    ...(recordEvent && { recordEvent }),
     location: url, document: doc, PORTAL: 'test', addEventListener: events.addEventListener.bind(events),
     localStorage: { getItem(key) { return saved[key] ?? null; }, setItem(key, value) { saved[key] = value; } },
     history: { replaceState(_, __, value) { url.href = new URL(value, url); } },
@@ -183,6 +185,11 @@ async function page(t, lang, { match = null, incoming = false, reloadQueue = fal
       if (opts.body) bodies.push([action, JSON.parse(opts.body)]);
       if (action === 'status' && !network.guest) return Response.json(null);
       if (action === 'guest') network.guest = true;
+      if (action === 'tester-unlock') {
+        assert.ok(network.guest);
+        assert.ok(saved['notes.k']);
+        snap.bots = BOT_ANCHORS.bots.map((_, i) => botListing(BOT_ANCHORS, i, { earned: true, day: 20785 }));
+      }
       if (action === 'challenge' && network.staleChallenge) return new Response(null, { status: 409 });
       if (action === 'challenge' && network.nextMatch) snap.match = network.nextMatch;
       if (action === 'join') snap.queued = true;
@@ -192,6 +199,9 @@ async function page(t, lang, { match = null, incoming = false, reloadQueue = fal
     },
   });
   const hooks = registerHooks({ resolve(spec, context, next) {
+    if (recordEvent && spec === '/kit/lab.js') return next('data:text/javascript,' + encodeURIComponent(
+      'export const lab = () => ({ notice() {}, toggle() {}, retext() {}, event: globalThis.recordEvent });'
+    ), context);
     if (spec.startsWith('/kit/')) return next(new URL('../../../experiments' + spec, import.meta.url).href, context);
     if (spec === './play/haul.js') return next('data:text/javascript,' + encodeURIComponent(
       'export const haulReady = Promise.resolve(); export function start(mode, duel) { duel.connect({ onState() {}, onEvent() {}, onStatus() {} }); } export function finishDuel() {}'
@@ -212,6 +222,10 @@ async function page(t, lang, { match = null, incoming = false, reloadQueue = fal
 for (const [lang, words] of Object.entries(tables)) {
   test(lang + ' newcomer sees five challenges, their terms, and both ways to unlock Marshal', async t => {
     const p = await page(t, lang);
+    assert.equal(p.get('tester-tools'), undefined);
+    assert.equal(p.get('tester-unlock'), undefined);
+    assert.equal(p.get('tester-result'), undefined);
+    assert.deepEqual(p.calls, [['GET', 'status'], ['GET', 'board']]);
     const rows = p.get('bot-list').children;
     assert.equal(rows.length, 6);
     assert.equal(p.get('bot-ladder').open, true);
@@ -239,6 +253,36 @@ for (const [lang, words] of Object.entries(tables)) {
     await p.press('fallback');
     const { reason, ...terms } = p.snap.offer;
     assert.deepEqual(p.bodies.at(-1), ['fallback', terms]);
+  });
+
+  test(lang + ' tester can unlock every bot from settings and challenge Marshal', async t => {
+    const saved = { 'notes.k': 'present' }, events = [];
+    const p = await page(t, lang, { saved, recordEvent: (...args) => events.push(args) });
+    p.get('options').open = true;
+    const tools = p.get('options').querySelector('#tester-tools');
+    assert.equal(tools.querySelector('h2').textContent, words.testerTools);
+    assert.deepEqual(p.actions(tools), [words.unlockEveryBot]);
+    assert.equal(p.get('tester-result').hidden, true);
+    assert.equal(p.get('bot-list').children.at(-1).querySelector('button'), undefined);
+    const pressUnlock = p.get('tester-unlock').onclick;
+    await pressUnlock();
+    assert.deepEqual(p.calls.slice(-2), [['POST', 'guest'], ['POST', 'tester-unlock']]);
+    assert.deepEqual(p.bodies.at(-1), ['tester-unlock', {}]);
+    assert.deepEqual(events, [['test', { tool: 'unlock-all' }]]);
+    assert.equal(p.get('tester-result').visible, true);
+    assert.equal(p.get('tester-result').textContent, words.allBotsUnlocked);
+    const rows = p.get('bot-list').children;
+    assert.ok(rows.every(row => row.querySelector('button')?.visible));
+    assert.equal(rows.at(-1).querySelector('small').textContent, words.eligible);
+    await rows.at(-1).querySelector('button').onclick();
+    assert.equal(p.bodies.at(-1)[1].id, 'marshal');
+    assert.equal(p.bodies.at(-1)[1].rated, true);
+
+    delete saved['notes.k'];
+    p.events.dispatchEvent(Object.assign(new Event('storage'), { key: 'notes.k' }));
+    assert.equal(p.get('tester-tools'), undefined);
+    await pressUnlock();
+    assert.equal(p.calls.filter(([, action]) => action === 'tester-unlock').length, 1);
   });
 
   test(lang + ' public board interleaves six fixed markers without consuming human places', async t => {

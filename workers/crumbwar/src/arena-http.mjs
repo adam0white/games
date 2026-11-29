@@ -5,8 +5,8 @@ import { botListing, DAY_MS } from '../public/haul/ratings.js';
 import { HAUL_VERSION } from '../public/haul/play/wire.js';
 
 const reads = new Set(['status', 'board', 'play']);
-const writes = new Set(['guest', 'profile', 'join', 'cancel', 'challenge', 'practice', 'fallback', 'invite', 'claim']);
-const limited = new Set(['join', 'challenge', 'practice', 'fallback', 'invite', 'claim']);
+const writes = new Set(['guest', 'profile', 'join', 'cancel', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock']);
+const limited = new Set(['join', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock']);
 const json = (value, status = 200, headers) => Response.json(value, {
   status, headers: { 'Cache-Control': 'private, no-store', ...headers },
 });

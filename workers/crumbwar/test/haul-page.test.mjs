@@ -640,6 +640,8 @@ test("a replacement table starts a fresh visit even when the round number matche
   next.result = { winner: 0 };
   frame(other, next, 1);
   const runs = await flush(p.received, 2);
+  // Each visit compresses and posts independently. Compare visits in play order.
+  runs.sort((a, b) => a.data.started - b.data.started);
   assert.deepEqual(runs.map(r => r.data.outcome), ["lost-connection", "won"]);
   assert.deepEqual(runs.map(r => r.data.start.colony), [1, 0]);
   assert.ok(runs.every(r => !r.data.events.some(e => e.type === "resync")));

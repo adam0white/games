@@ -47,7 +47,7 @@
       <div id="duel-notice"></div>
       <details id="bot-ladder" open hidden>
         <summary data-i18n="bots">Bots</summary>
-        <p data-i18n="challengeRules">Challenge a bot directly or accept one from the queue. Your first three games against each bot per UTC day can count toward Elo. After five rated games, only bots within 200 Elo count. Coach games are always unrated.</p>
+        <p data-i18n="challengeRules">Challenge a bot directly or accept one from the queue. Your first three games against each bot per UTC day can count toward Elo. After five rated games, a bot more than 200 Elo below you stops counting; bots above you always count. Coach games are always unrated.</p>
         <ul id="bot-list"></ul>
       </details>
       <details id="options">
@@ -87,6 +87,13 @@
         </section>
       </details>
     </main>
+    <template id="tester-template">
+      <section id="tester-tools">
+        <h2 data-i18n="testerTools"></h2>
+        <button type="button" id="tester-unlock" data-i18n="unlockEveryBot"></button>
+        <p role="status" id="tester-result" data-i18n="allBotsUnlocked" hidden></p>
+      </section>
+    </template>
     <template id="match-banner">
       <aside class="duel-banner">
         <strong id="match-kind"></strong><span id="match-state" role="status" aria-live="polite"></span>
