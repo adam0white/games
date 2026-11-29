@@ -736,6 +736,15 @@ const GAMES = {
   },
 };
 
+// The second round of 2026-11-29 replaced six recipes (recipes.mjs). A replaced one stays runnable as `<slug>:round1`.
+{
+  const round2 = (await import('./recipes.mjs')).make({ sleep, clamp, stick, zoomOn, PHONE, GAMES });
+  for (const [key, entry] of Object.entries(round2)) {
+    if (!key.includes(':') && GAMES[key]) GAMES[key + ':round1'] ??= GAMES[key];
+    GAMES[key] = entry;
+  }
+}
+
 function size(file) { return statSync(file).size; }
 
 // A PNG's width, from its header.

@@ -56,6 +56,47 @@ not muddy.
 **Lantern.** The shipped loop uses the game's 3D view, which a player chooses with the view button, not the default
 top-down view. The `-l` still is from the same run.
 
+## Second round of 2026-11-29
+
+The owner watched the first round's loops and asked for six changes: no crocodile in Ant Promotion; Sky Kitchen should
+show cutting too; Haul "changes mind too quickly" (the count on the cracker went 8-9-8-9 and 10-11-10-11); Cinderhill
+looked low quality zoomed in, so top down with the nest; Exile was good until the horse walks toward the tower; and
+Crumbwar from Feast.
+
+Process: two candidates per game, each with a `verify` that fails when the moment did not happen. Every capture ran
+against the live site with one shared lock (one capture at a time). One blind judge from a second model family saw
+labelled contact sheets (six frames, then the seam) with the letters shuffled, the criteria of the first round, and
+the owner's complaints as requirements. Its picks were shipped. The final loops' frames were then checked by eye for
+each complaint.
+
+| Game | Shipped (judge's pick) | Runner-up (`<slug>:alt`) | Loop shows |
+|---|---|---|---|
+| Ant Promotion | short card | dimmed, smaller card | An ant eats twice, the promotion card shows for about 0.5 s at 0.92 scale, the Beetle is picked and plays on. The seam goes from Beetle back to ant. |
+| Sky Kitchen | day two, one guest | Rush, catch and chop | The last piece lands on the tray, the knife cuts the sticks, the dish reaches the guest at the register, heart and stars. 7 frames a second. |
+| Cinderhill | surface, top down | with the nest sheet | The game's own Top down view and camera (no CSS zoom): two lines of ants between the nest entrance, a seed pile and a meat pile. |
+| Haul | steady ten | steady, one more every 2.5 s | Ten green ants hold the rope the whole loop (the badge stays 10); the red side comes up from 0 to 6. |
+| Crumbwar | Feast, zoom 1.3 | Feast, rank rise | In Feast, the green ant runs down a smaller ringed ant among a crowd near a cake, gets the promotion rings and grows. 3.4 s. |
+| Exile | ends at the camp | ends on the fight | The lance captain charges, the hero blocks, the lance breaks; the hero turns and walks to the fire among the carriers. The captain rides off to the right, not toward the tower. 3.4 s. |
+
+The judge's reasons, in short: Ant Promotion, the feeding gain, the brief card and the evolve beam read; Sky Kitchen,
+it shows all three of catch, chop and serve; Cinderhill, nest, both foods and the traffic stay in the frame; Haul, the
+green count holds at 10; Crumbwar, the green ant visibly grows; Exile, the fight reads and it ends by the fire.
+The candidates' own maker ranked the other Sky Kitchen and Exile candidates first (busier catch; the fight ending).
+
+Known flaws of the shipped loops: Exile shows a "Wagon" label in its last frames and the captain at the right edge;
+Sky Kitchen's catch is nearly still for about a second and the guest's back fills a third of the serve frame; Haul shows
+cut-off "Sugar" labels at the bottom corners; Crumbwar and Ant Promotion jump from the grown animal back to the small
+one at the seam.
+
+**Haul's flicker was the capture, not the game.** The first round's recipe moved the slider by pressing on the left
+end of the track and dragging to the share. The press sets the slider near 0, the page sends that value at once
+(it sends at most four times a second, so the real share follows 250 ms later), and the game recalls one gripping ant
+every tenth of a second until the share arrives, then sends them back. Measured from the badge (`body.dataset.grips`)
+each step: the old recipe (`haul:round1`) gave `... 10 10 9 9 10 ...` at its drag; steady arrow-key input on the
+slider gave no drop in two runs. In the game, the count on the rope only falls when the slider is lowered (`reassign`
+in `play/sim.js`), so steady input cannot flip it. A player who taps the track away from the thumb sends the same
+passing value; that is the slider's normal behaviour and was left as is.
+
 ## Web delivery
 
 - Animated WebP, not AVIF: the page reads the loop length from the WebP `ANMF` frame durations (`loopMs` in
@@ -87,5 +128,5 @@ A key with a colon (`slug:name`) is a candidate. It writes its own folder `OUT/<
 Each folded recipe was checked by running it at least once on 2026-11-29. Lantern and Haul ran again from the
 committed `capture.mjs`, and both passed verify.
 
-Unresolved: Haul's recipe now starts practice from `#solo` because the old start timed out. Its shipped loop is from
-an earlier run, before that change.
+The second round's recipes are in `../recipes.mjs`; `capture.mjs` puts each under the game's own key. The first
+round's are runnable as `<slug>:round1`.

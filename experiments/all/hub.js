@@ -49,7 +49,7 @@ const W = words({
     experiments: 'Experiments', expLine: '{n} unfinished ideas you can try.', expLine1: 'One unfinished idea you can try.',
     story: 'Story games', storyLine: 'Run a kitchen or lead a climb. The people you guide can say no.',
     endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', enOnly: 'English only',
-    langTo: 'Türkçe', langAria: 'Türkçe: sayfayı Türkçe göster',
+    langTo: 'Türkçe', langCode: 'TR', langAria: 'Türkçe: sayfayı Türkçe göster',
   },
   tr: {
     title: 'Bir oyun seç', sub: 'Telefonda ya da bilgisayarda oynanan tarayıcı oyunları. Kurulum yok: birini seç ve oyna.', skip: 'Oyunlara geç', main: 'Ana oyunlar', more: 'Oynanacak başka şeyler',
@@ -63,10 +63,11 @@ const W = words({
     experiments: 'Denemeler', expLine: 'Deneyebileceğin {n} bitmemiş fikir.', expLine1: 'Deneyebileceğin bir bitmemiş fikir.',
     story: 'Hikâye oyunları', storyLine: 'Bir mutfak işlet ya da dağa tırmanan bir ekibi yönet. Yol gösterdiğin insanlar hayır diyebilir.',
     endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', enOnly: 'Yalnızca İngilizce',
-    langTo: 'English', langAria: 'English: show the page in English',
+    langTo: 'English', langCode: 'EN', langAria: 'English: show the page in English',
   },
 });
 const t = W.t, $ = id => document.getElementById(id);
+const GLOBE = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>';
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const slugOf = href => href.replace(/^\/|\/$/g, '');
 
@@ -452,7 +453,9 @@ for (const q of less) q.addEventListener('change', drawMotion);
 navigator.connection?.addEventListener?.('change', () => { drawMotion(); choose(); }); // Save-Data turned on or off
 function text() {
   document.documentElement.lang = W.lang(); W.apply(); document.title = t('title');
-  const b = $('lang'); b.hidden = false; b.textContent = t('langTo'); b.setAttribute('aria-label', t('langAria')); b.lang = tr() ? 'en' : 'tr';
+  // A globe and the code of the language a press switches to; the name is the button's accessible name and its tooltip.
+  const b = $('lang'); b.hidden = false; b.innerHTML = GLOBE; b.append(el('span', 'code', t('langCode')));
+  b.lastChild.setAttribute('aria-hidden', 'true'); b.setAttribute('aria-label', t('langTo')); b.title = t('langAria'); b.lang = tr() ? 'en' : 'tr';
   $('who').setAttribute('aria-label', t('whoLabel'));
   drawView(); drawMotion(); drawWho(); more(); draw();
 }
