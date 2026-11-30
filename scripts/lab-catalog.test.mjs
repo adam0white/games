@@ -19,8 +19,8 @@ const everywhere = [...listed, ...smallTop];
 // Each top-level folder's place: which lists name its address.
 const placesOf = (href, lists = { MAIN, EXPERIMENTS, TRIALS, SMALL: SMALL.map(game => [game.href]) }) =>
   Object.entries(lists).flatMap(([name, list]) => list.filter(([address]) => address === href).map(() => name));
-// Folders that are pages of the site itself, not games: shared code, the all-games page, and the two homes.
-const OWN = ['kit', 'all', SMALL_HOME.replaceAll('/', ''), EXPERIMENTS_HOME.replaceAll('/', '')];
+// Folders that are pages of the site itself, not games: shared code, the all-games page, the about page (terms, privacy, credits) and the two homes.
+const OWN = ['kit', 'all', 'about', SMALL_HOME.replaceAll('/', ''), EXPERIMENTS_HOME.replaceAll('/', '')];
 
 test('every experiment folder is on exactly one list: MAIN, EXPERIMENTS, TRIALS or the small games', () => {
   const missing = folders('').filter(name => !OWN.includes(name)).map(name => `/${name}/`).filter(href => !everywhere.includes(href));
