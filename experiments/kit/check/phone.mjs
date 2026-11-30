@@ -22,11 +22,11 @@ import { NOTICE } from '../lab.js';
 import { pinClock } from './clock.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-// The notes page builds its games menu and game picker from kit/games.json, so every experiment has to be in it.
+// The notes page builds its games menu and game picker from kit/games.json, so every experiment has to be in it (not the shared code or the about page: terms, privacy, credits).
 {
   const listed = new Set(JSON.parse(readFileSync(join(root, 'experiments/kit/games.json'), 'utf8')).games.map(game => game.slug));
   const missing = readdirSync(join(root, 'experiments'), { withFileTypes: true })
-    .filter(entry => entry.isDirectory() && !['kit', 'lab'].includes(entry.name) && existsSync(join(root, 'experiments', entry.name, 'index.html')) && !listed.has(entry.name))
+    .filter(entry => entry.isDirectory() && !['kit', 'lab', 'about'].includes(entry.name) && existsSync(join(root, 'experiments', entry.name, 'index.html')) && !listed.has(entry.name))
     .map(entry => entry.name);
   assert.deepEqual(missing, [], `add these experiments to experiments/kit/games.json so testers can find them: ${missing.join(', ')}`);
 }
