@@ -197,3 +197,5 @@ section:has(#main:not([data-look])) ~ * { animation: late 0s 4s both; }
 @keyframes late { from { visibility: hidden; } to { visibility: visible; } }
 .plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .plain a { display: flex; align-items: center; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; color: var(--amber); font: 500 20px/1.2 var(--serif); text-decoration: none; }
+.foot { margin: 28px 0 8px; color: var(--dim); font: 500 14px/1.4 var(--sans); }
+.foot a { display: inline-block; min-height: 44px; line-height: 44px; color: inherit; text-underline-offset: 3px; }
