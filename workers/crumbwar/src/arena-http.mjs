@@ -7,7 +7,8 @@ import { HAUL_VERSION } from '../public/haul/play/wire.js';
 const reads = new Set(['status', 'board', 'play']);
 const writes = new Set(['guest', 'profile', 'join', 'cancel', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock']);
 // `play` stays unlimited: a dropped match page redials every 500 ms for 22 s, and a refused redial is a forfeit.
-const limited = new Set(['join', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock']);
+// `profile` too (2026-11-30): one Arena object serves every guest, and an alias change is a write to it.
+const limited = new Set(['join', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock', 'profile']);
 // Only the rate limiter sees the address. A guest can clear their cookie.
 const overLimit = async (env, request, scope) => !!env.JOIN_LIMIT &&
   !(await env.JOIN_LIMIT.limit({ key: scope + ':' + (request.headers.get('CF-Connecting-IP') || 'local') })).success;

@@ -51,6 +51,7 @@
     "not_found_handling": "none"
   },
   "analytics_engine_datasets": [{ "binding": "VISITS", "dataset": "play_visits" }],
+  "ratelimits": [{ "name": "VISIT_LIMIT", "namespace_id": "7101", "simple": { "limit": 120, "period": 60 } }],
   "upload_source_maps": true,
   "observability": {
     "enabled": true,
