@@ -57,8 +57,16 @@ const P = {
   'wild-pour'() { return levels('wild-pour', count(J('wild-pour:save')?.stars)); },
   // classic rounds keep wild2-face-shift:save; booth runs (the default game since 2026-11-24) count in wild2-face-shift:booth
   'wild2-face-shift'() { const s = J('wild2-face-shift:save') || {}, b = J('wild2-face-shift:booth') || {}; return { score: num(s.runs, 1e6) + num(b.runs, 1e6), finished: count(s.stars) >= 4 }; },
-  // a filed print keeps its pigment under night-rubbing:proof:<n>, so the last print's filing shows too
-  'night-rubbing'() { const of = OF['night-rubbing']; let filed = 0; for (let n = 1; n <= of; n++) if (read('night-rubbing:proof:' + n) !== null) filed++; return levels('night-rubbing', Math.max(filed, num(J('night-rubbing:save')?.unlocked, of) - 1)); },
+  // a filed print keeps its pigment under night-rubbing:proof:<n>, so the last print's filing shows too. The deeper sheet
+  // (deep.js, the default page since 2026-11-26) keeps night-rubbing:save at plate 6 at most, opens later plates in
+  // night-rubbing:more, and keeps each lifted plate in night-rubbing:deep by way (survey, name, craft), counted from 0;
+  // it writes a proof only when the print would file on the classic page too.
+  'night-rubbing'() {
+    const of = OF['night-rubbing']; let filed = 0; for (let n = 1; n <= of; n++) if (read('night-rubbing:proof:' + n) !== null) filed++;
+    const d = J('night-rubbing:deep'), lifted = new Set();
+    if (d && typeof d === 'object') for (const way of ['survey', 'name', 'craft']) for (const k of Object.keys(d[way] && typeof d[way] === 'object' ? d[way] : {})) { const n = Number(k); if (Number.isInteger(n) && n >= 0 && n < of) lifted.add(n); }
+    return levels('night-rubbing', Math.max(filed, lifted.size, num(J('night-rubbing:save')?.unlocked, of) - 1, num(J('night-rubbing:more')?.unlocked, of) - 1));
+  },
   // The ten that joined on 2026-11-29, read 2026-11-29 from each game's code. A level counts when it was won, never
   // when it is only open. Stars are 1..3 per level number unless said otherwise.
   fixit() { return levels('fixit', won(J('fixit-save')?.levels, OF.fixit)); },
