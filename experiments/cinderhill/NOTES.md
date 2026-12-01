@@ -1543,3 +1543,8 @@ Open from this round (not changed; most need play evidence or Adam's taste):
 - The campaign now runs The Wall, then The Narrows: The Wall teaches Tunnel and Strike and wins on size at dusk; The Narrows then needs them, and dusk loses it. A player who finished The Narrows and not The Wall plays The Wall next.
 - `EVENT.DIED` now carries the cause above the caste (`caste | cause << 4`, `DEATH` in sim.js: fight, hunger, beetle, weevil). The page says your losses in one line at most every eight seconds ("12 of your ants starved: no seeds in store. Grown ants eat only seeds; meat feeds the young.") and the end table counts them. Events are not in the hash or the snapshot, so rooms and saves are unchanged.
 - Likely reading of the blind play's First Frost collapse (unconfirmed): the store gauge shows the larger of seeds and meat (`capFood` in main.js), so 100 to 160 there can be meat while the seeds are gone, and grown ants eat only seeds. The new hunger line now says so when it happens.
+
+2026-12-01, menu: the first screen leads with the mission name, its one line, and Play. The goals and deeds follow,
+then the road. The road lists played missions, open forks and the next mission, and folds every later mission into one
+line ("N more missions open as you play.") instead of rows of "Locked". Side missions stay listed. Phone check passes
+on chromium and webkit.

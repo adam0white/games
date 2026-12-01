@@ -293,10 +293,12 @@ function play() { snd.unlock(); startSong(); if (NET) { if (host.started) { setS
 // The menu: the campaign's missions in order, the fork between them, and what the chosen mission asks.
 function renderPath() {
   const el = $('path'); el.textContent = '';
-  let n = 0;
+  let n = 0, shut = false, more = 0; // after the first locked mission, the rest of the road is one line, not rows of "Locked"
   for (const s of CAMPAIGN) {
+    if (shut && !s.side) { if (s.mission) { more++; ++n; } continue; }
     if (s.mission) {
       const m = MISSIONS[s.mission], d = camp.done[s.mission], b = document.createElement('button');
+      if (!s.side && !d && !isOpen(s.mission)) shut = true;
       b.className = 'step' + (d ? (d.won ? ' won' : ' lost') : ''); b.disabled = !isOpen(s.mission); b.setAttribute('aria-pressed', String(s.mission === missionId));
       const i = document.createElement('i'), name = document.createElement('span'), em = document.createElement('em');
       i.textContent = s.side ? '+' : String(++n); name.textContent = m.name; em.textContent = d ? (d.won ? `Won · best ${d.best}` : 'Lost') : b.disabled ? (s.side ? 'Opens after The Crossing' : 'Locked') : s.side ? 'New · the long game' : ROAD.pair.includes(s.mission) && !camp.forks.road ? `New · if left: ${ROAD.price[s.mission]}` : late(s.mission) ? `New · ${ROAD.price[s.mission]}` : 'New';
@@ -315,8 +317,10 @@ function renderPath() {
       }
       note.textContent = s.by ? (mine ? (free ? 'Yours for now: tap the other to change. The rival takes a craft for its own caste.' : 'Chosen for this campaign. The rival takes a craft for its own caste.') : open ? 'Choose one. It is kept for the whole campaign. The rival takes a craft for its own caste.' : waits) : mine ? (free ? 'Yours for now: tap the other to change. The rival has the other.' : 'Chosen for this campaign. The rival has the other.') : open ? 'Choose one. It is kept for the whole campaign, and the rival has the other.' : waits;
       box.append(head, row, note); el.append(box);
+      if (!open) shut = true;
     }
   }
+  if (more) { const p = document.createElement('p'); p.className = 'more'; p.textContent = `${more} more mission${more === 1 ? '' : 's'} open as you play.`; el.append(p); }
   const m = MISSIONS[missionId], t = TEXT[missionId], lost = startAnts()[0] < m.kit.ants;
   $('mKicker').textContent = m.name; $('mSub').textContent = t.sub;
   $('mGoals').textContent = ''; const hill = hillOf(missionId), kept = hill ? (() => { const n = [0, 0, 0, 0], l = hill.nests[ME] ?? []; for (let j = 2; j < l.length; j += 3) n[l[j] < 4 ? l[j] : 0]++; return `You start in your hill as you left it at ${MISSIONS[hill.from].name}: ${l.length / 3} cells dug, ${n[ROOM.STORE]} of them stores, ${n[ROOM.NURSERY]} nursery. Your ${n[ROOM.REST]} quarters cells are bare tunnels again: paint them as Quarters when you want the ants, with no digging to do.${(sidesOf(missionId)?.[ME] ?? -1) >= 0 ? ' Your second door is still open.' : ''} The rival starts in its own.`; })() : m.from && set.get('home') === 'carried' ? (camp.done[m.from] ? `This is the hill of ${MISSIONS[m.from].name}. Play that mission again to its end and you start here in the nest you dug there.` : `This is the hill of ${MISSIONS[m.from].name}. Finish that mission and you start here in the nest you dug there.`) : Object.values(MISSIONS).some(x => x.from === missionId) && set.get('home') === 'carried' ? 'What you dig here stays: the next mission on this hill starts in this nest.' : null;
