@@ -45,7 +45,7 @@ fi
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
 EXCEPT="${GAMES_FEEDBACK_EXCEPT:-t0}"
-line="$("$NODE" "$HERE/../notes.mjs" count --except "$EXCEPT" 2>&1)" || { log "check failed: ${line:0:200}"; exit 1; }
+line="$("$NODE" "$HERE/../notes.mjs" count --except "$EXCEPT" 2>&1)" || { log "check failed: ${line:0:200}"; tell "check-failed" "The notes check fails (Keychain or Access?). See watch.log."; exit 1; }
 # A note whose transcription stalled is tried again; the output is discarded so nothing is logged.
 stuck="$(printf '%s' "$line" | sed -n 's/.* stuck=\([0-9,]*\)$/\1/p')"
 [ -n "$stuck" ] && "$NODE" "$HERE/../notes.mjs" retry "$stuck" > /dev/null 2>&1

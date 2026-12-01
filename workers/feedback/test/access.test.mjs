@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { resetKeys, verifyAccess } from '../src/access.mjs';
+
+const TEAM = 'team.cloudflareaccess.com';
+const AUD = 'a'.repeat(64);
+const env = { ACCESS_TEAM: TEAM, ACCESS_AUD: AUD };
+const NOW = 1_800_000_000_000;
+
+const b64url = bytes => Buffer.from(bytes).toString('base64url');
+const enc = value => b64url(Buffer.from(JSON.stringify(value)));
+
+async function keyPair(kid) {
+  const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+  return { kid, privateKey: pair.privateKey, jwk: { kty: 'RSA', kid, n: jwk.n, e: jwk.e, alg: 'RS256', use: 'sig' } };
+}
+
+async function sign(key, claims, header = {}) {
+  const head = enc({ alg: 'RS256', kid: key.kid, typ: 'JWT', ...header });
+  const body = enc(claims);
+  const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key.privateKey, new TextEncoder().encode(`${head}.${body}`));
+  return `${head}.${body}.${b64url(new Uint8Array(signature))}`;
+}
+
+const claims = (extra = {}) => ({ aud: [AUD], iss: `https://${TEAM}`, email: 'One@Example.test', exp: NOW / 1000 + 600, iat: NOW / 1000, nbf: NOW / 1000, ...extra });
+
+function certs(...keys) {
+  const fetched = [];
+  const fetcher = async url => { fetched.push(url); return new Response(JSON.stringify({ keys: keys.map(k => k.jwk) })); };
+  return { fetcher, fetched };
+}
+
+test('a good token for this application gives the lower-cased email; a service token gives its name', async () => {
+  resetKeys();
+  const key = await keyPair('k1');
+  const { fetcher, fetched } = certs(key);
+  assert.deepEqual(await verifyAccess(await sign(key, claims()), env, { now: NOW, fetcher }), { email: 'one@example.test' });
+  assert.deepEqual(fetched, [`https://${TEAM}/cdn-cgi/access/certs`]);
+  const service = claims({ email: undefined, common_name: 'abc.access', aud: AUD });
+  assert.deepEqual(await verifyAccess(await sign(key, service), env, { now: NOW, fetcher }), { service: 'abc.access' });
+  assert.equal(fetched.length, 1, 'keys are cached');
+});
+
+test('wrong audience, wrong issuer, expired, not yet valid, bad signature, other algorithms: all refused', async () => {
+  resetKeys();
+  const key = await keyPair('k1');
+  const stranger = await keyPair('k1'); // same key id, different key: a forged signature
+  const { fetcher } = certs(key);
+  const check = token => verifyAccess(token, env, { now: NOW, fetcher });
+  assert.equal(await check(await sign(key, claims({ aud: ['b'.repeat(64)] }))), null, 'another Access application on the team');
+  assert.equal(await check(await sign(key, claims({ iss: 'https://other.cloudflareaccess.com' }))), null);
+  assert.equal(await check(await sign(key, claims({ exp: NOW / 1000 - 120 }))), null);
+  assert.equal(await check(await sign(key, claims({ exp: undefined }))), null);
+  assert.equal(await check(await sign(key, claims({ nbf: NOW / 1000 + 600 }))), null);
+  assert.equal(await check(await sign(stranger, claims())), null);
+  const good = await sign(key, claims());
+  const [head, body] = good.split('.');
+  assert.equal(await check(`${enc({ alg: 'none', kid: 'k1' })}.${body}.`), null);
+  assert.equal(await check(`${enc({ alg: 'HS256', kid: 'k1' })}.${body}.${good.split('.')[2]}`), null);
+  assert.equal(await check(`${head}.${enc({ ...claims(), email: 'two@example.test' })}.${good.split('.')[2]}`), null, 'claims changed after signing');
+  for (const junk of [undefined, null, '', 'a.b', 'a.b.c', `${head}.${body}`]) assert.equal(await check(junk), null);
+  assert.equal(await check(await sign(key, claims({ email: undefined }))), null, 'neither an email nor a service name');
+  assert.equal(await verifyAccess(good, { ACCESS_TEAM: TEAM }, { now: NOW, fetcher }), null, 'no audience configured admits nobody');
+});
+
+test('an unknown key id refetches the keys once (key rotation), and a failed fetch admits nobody', async () => {
+  resetKeys();
+  const old = await keyPair('old');
+  const rotated = await keyPair('new');
+  let serve = [old];
+  const fetched = [];
+  const fetcher = async url => { fetched.push(url); return new Response(JSON.stringify({ keys: serve.map(k => k.jwk) })); };
+  assert.ok(await verifyAccess(await sign(old, claims()), env, { now: NOW, fetcher }));
+  serve = [old, rotated];
+  // Within a minute of the last fetch an unknown id does not refetch, so junk ids cannot hammer the endpoint.
+  assert.equal(await verifyAccess(await sign(rotated, claims()), env, { now: NOW, fetcher }), null);
+  assert.equal(fetched.length, 1);
+  resetKeys();
+  const failing = async () => new Response('down', { status: 500 });
+  assert.equal(await verifyAccess(await sign(old, claims()), env, { now: NOW, fetcher: failing }), null);
+  assert.ok(await verifyAccess(await sign(rotated, claims()), env, { now: NOW, fetcher }));
+});
