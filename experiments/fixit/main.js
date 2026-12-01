@@ -12,7 +12,7 @@ import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { hint as kitHint } from '../kit/hint.js';
 import { noZoom } from '../kit/zoom.js';
-import { lab } from '../kit/lab.js';
+import { lab, agentRun } from '../kit/lab.js';
 import { home } from '../kit/home.js';
 import { settings } from '../kit/settings.js';
 import { t as translate, lang, apply, setLang, num, seconds, starsLabel, dateLabel } from './words.js';
@@ -508,7 +508,8 @@ function finishLevel() {
 const lostTitle = why => why === 'rival' ? (racing ? 'friendWon' : 'rivalWon') : why === 'time' ? (s.rival && s.rival.n > s.served ? (racing ? 'friendWon' : 'rivalWon') : 'outOfTime') : why === 'hearts' ? 'outOfHearts' : 'walkOff';
 let raceLink = '';
 function raceOffer() { // after a won race without the slower clock: a link that carries this run
-  raceLink = s.lv.rival && s.cleared && !s.assisted && s.times?.length >= s.lv.goal.fix ? withSrc(`${location.origin}${location.pathname}?race=${raceText(lvN, s.times.slice(0, s.lv.goal.fix))}`) : '';
+  const text = s.lv.rival && s.cleared && !s.assisted && s.times?.length >= s.lv.goal.fix ? raceText(lvN, s.times.slice(0, s.lv.goal.fix)) : '';
+  raceLink = text && raceFrom(text) ? withSrc(`${location.origin}${location.pathname}?race=${text}`) : ''; // never offer a link the friend's page would refuse
 }
 function finishPractice() {
   store(); rec.end(s.cleared ? 'won' : 'closed', { ...summary(), why: s.over, race: true });
@@ -1018,7 +1019,7 @@ function updateBenchLabel() {
 }
 
 // The state the browser check reads.
-window.fixitSim = () => s; // the browser checks use this to reach the end of a race quickly
+if (agentRun()) window.fixitSim = () => s; // only in an agent run (kit/lab.js agentRun); the browser checks use this to reach the end of a race quickly
 window.fixitState = () => ({
   screen, playing, paused, t: s?.t ?? 0, clock: s?.clock ?? 0, day: s?.day ?? 0, over: s?.over ?? null,
   coins: s?.coins ?? 0, hearts: s?.hearts ?? 0, served: s?.served ?? 0, lost: s?.lost ?? 0, streak: s?.streak ?? 0, phase: s?.phase ?? null,

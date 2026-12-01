@@ -105,18 +105,19 @@ export function orb(g, x, y, r, who, b, t, lit = 0, dim = 0) {
 
 // ---------------------------------------------------------------- the heart lantern
 // state: light, calm, uneasy, heavy. Drawn as a small hanging lantern whose flame tells how the keeper feels.
-export function lantern(g, x, y, s, state, t, pulse = 0) {
-  const H = { light: 1.0, calm: 0.78, uneasy: 0.6, heavy: 0.38 }[state] ?? 0.7;
+// level: sim.js lanternLevel (0.1 to 1.36); state: heartState, for the flicker and the smoke
+export function lantern(g, x, y, s, state, t, pulse = 0, level = null) {
+  const H = level ?? { light: 1.0, calm: 0.78, uneasy: 0.6, heavy: 0.38 }[state] ?? 0.7, A = Math.min(1, H);
   const flick = state === 'uneasy' ? 0.18 * Math.sin(t * 17) * Math.sin(t * 5.3) : state === 'heavy' ? 0.06 * Math.sin(t * 3) : 0.04 * Math.sin(t * 4);
   const glow = g.createRadialGradient(x, y, 0, x, y, s * (1.3 + H) * (1 + pulse * 0.4));
-  glow.addColorStop(0, `rgba(255,190,90,${0.42 * H})`); glow.addColorStop(1, 'rgba(255,190,90,0)');
+  glow.addColorStop(0, `rgba(255,190,90,${0.42 * A})`); glow.addColorStop(1, 'rgba(255,190,90,0)');
   g.fillStyle = glow; g.beginPath(); g.arc(x, y, s * (1.3 + H) * (1 + pulse * 0.4), 0, TAU); g.fill();
   g.strokeStyle = '#c99a5a'; g.lineWidth = Math.max(1.2, s * 0.06);
   g.beginPath(); g.arc(x, y - s * 0.62, s * 0.14, Math.PI, TAU); g.stroke();
   g.fillStyle = '#6b4130'; roundRect(g, x - s * 0.34, y - s * 0.5, s * 0.68, s * 0.12, 3); g.fill(); roundRect(g, x - s * 0.36, y + s * 0.4, s * 0.72, s * 0.12, 3); g.fill();
-  g.fillStyle = `rgba(255,226,170,${0.15 + 0.25 * H})`; roundRect(g, x - s * 0.3, y - s * 0.4, s * 0.6, s * 0.82, 6); g.fill();
+  g.fillStyle = `rgba(255,226,170,${0.15 + 0.25 * A})`; roundRect(g, x - s * 0.3, y - s * 0.4, s * 0.6, s * 0.82, 6); g.fill();
   g.strokeStyle = '#8a5a3a'; g.lineWidth = 1; g.stroke();
-  const fh = s * 0.55 * (H + flick), fw = s * 0.16 * (0.6 + H * 0.5);
+  const fh = s * 0.5 * (H + flick), fw = s * 0.16 * (0.6 + A * 0.5);
   const fl = g.createLinearGradient(x, y + s * 0.3, x, y + s * 0.3 - fh);
   fl.addColorStop(0, '#ff8a3a'); fl.addColorStop(0.6, '#ffd36a'); fl.addColorStop(1, '#fff6d8');
   g.fillStyle = fl; g.beginPath(); g.moveTo(x - fw, y + s * 0.3); g.quadraticCurveTo(x - fw * 1.1, y + s * 0.3 - fh * 0.5, x + flick * s * 0.3, y + s * 0.3 - fh);

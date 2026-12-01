@@ -73,3 +73,24 @@ Main's lab-ai community-server review (5107ffae: day stamp, per-address caps, ri
 - The rule now cuts a name into words (non-letters, case changes, runs of single letters joined) and gives each listed word a kind: ANY (anywhere, the old rule; fuck, bitch, whore, nigg, asshole, hitler), START (word start) or WORD (whole word, optional final s; nazi, penis, vagina, porn). ALLOW holds real names a START or ANY word would catch (Shital, Shitara, Slutsky, Niggli). The code is in `board.mjs` and `experiments/kit/names.js`; `scripts/names.test.mjs` checks the lines are identical and the answers agree.
 - Evidence: `/usr/share/dict/words` and `propernames` (about 236,000 entries) run through both rules locally. The new rule blocks one word the old passed (`fag`, added on purpose) and frees 100 (Ashkenazim, Nazirite, Penistone, vaginal, pornography and others). Every earlier offensive test case still fails.
 - Known gaps: an all-lowercase name with nazi glued to another word (`nazisam`) now passes, because Nazik and Nazim must. Rows already stored as "Player" stay as they are. Nazi is itself a Persian and Turkish given name and stays blocked.
+
+## 2026-12-01 — Paper Pitch tables have a referee (lab-ny6)
+
+Before this, a table took any small integers as a move. A seat could fill the 800-move list with junk that the pages
+throw away (about 400 s at the write budget). The friend's real move was then refused (`long`) and resent in a loop
+until the socket closed for rate. Now `table.mjs` `REFEREES` runs `experiments/small/pitch/referee.js` on every new
+move at a pitch table. A move from the seat whose turn it is not, a move that is not one legal direction, or any move
+after the match is over returns `illegal`. Only the sender hears it, as `{ t: 'refused', i }`, and nothing is stored
+or broadcast. `kit/room.js` then forgets that pending move (`onRefused`), so the page can move again. Sending the list
+back (`you`) instead would loop: the page resends a pending move whose place is still free (review finding). The referee mirrors the page (first to 2 points, first mover `(seed + points) % 2`, junk already
+in a list skipped). A test plays 40 random matches through it with junk mixed in.
+
+Version skew: the referee runs only when the table's rules version (the page's `hi.v`) equals `REFEREE_VERSION`. A
+page with new rules and an older server, or the other way round, is simply not refereed, so neither side refuses
+the other's legal moves. A test checks that `main.js` opens its table with that version. Pisti has no sim, so it keeps
+the frame checks only. The protocol tests in `table.test.mjs` now play at pisti tables for that reason.
+
+The referee replays the whole list on each move: at most 800 applies of a few array writes, well under a millisecond.
+A test pins a hash of the rules the referee runs (pitch/sim.js geometry, `legal`, `apply`, `bounces`, `RULES`), so a
+rules change fails it until the version is raised. A pitch rules change needs a lab-ai deploy (by hand, README "Deploy"), and a version bump in both `main.js` and
+`referee.js`.

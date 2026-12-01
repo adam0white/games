@@ -750,3 +750,18 @@ Left:
 - `kit/curve.js` is not used. Level pace still comes from the measured `TUNE` table and `pace(n)` in levels.js, and the open stall from `PATIENCE`. The hurried wait is a fraction of those. Moving levels onto one gradient would change every star time; not done this round.
 - No new repair kinds this round; the 18 jobs and 44 levels are as before. The new content is the queue choice and the tea urn.
 - No person has played the queue choice or the tea urn.
+
+## 2026-12-01 — race links faster than a thumb are refused (lab-ny6)
+
+A friend's race link is made by the page that won; no server issues or checks it. A hand-made link could claim
+0.1 s per repair (level 8 in 1.7 s, against a three-star time of 41 s), so the friend saw a race nobody could win.
+Signing the link on a server would prove nothing, because the server never sees the run: it could only sign the
+times the page claims. The smallest honest fix is a floor in `raceFrom` (`levels.js` `RACE_FLOOR`): the whole run
+must take at least 0.45 x the level's three-star time, and each repair at least 0.4 s after the one before.
+
+Measured with a bot faster than any person (`bots.mjs`: reaction 0.08 s, every move at the thumb's top speed): its
+runs take at least 1.47 x the floor and never less than 0.57 s between repairs, so no real run is refused. A
+`bots.mjs` claim checks this on every race and fails if a forged link (level 8 in 1.7 s, or 16 repairs in 1.6 s
+then one at 30 s) is accepted; it failed before the floor. A forged link above the floor still works: this bounds
+a forgery, it does not prove a run. Race runs were already marked `race: true` in their lab record, and nothing
+ranks them.

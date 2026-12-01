@@ -233,9 +233,11 @@ export class Table extends DurableObject {
     if (q.t === 'again' && (this.table.seats.some(s => !s) || this.table.again.includes(c.seat))) return; // changes nothing
     if (!this.spend(ws, c, now)) return;
     if (q.t === 'm') {
-      const result = move(this.table, c.seat, q, now);
+      const result = move(this.table, c.seat, q, now, c.game);
       if (result === 'ok') { await this.keep(now); this.broadcast({ t: 'm', i: q.i, s: c.seat, m: q.m }); }
       // A page that is behind, or ahead of the table, gets the whole list again and replaces what it has.
+      // A move the referee refuses is answered with its place: the page (kit/room.js) forgets it instead of sending it again.
+      else if (result === 'illegal') this.send(ws, { t: 'refused', i: q.i });
       else if (result === 'stale' || result === 'long') { const t = this.table; this.send(ws, { t: 'you', seat: c.seat, v: t.v, game: t.game, seed: t.seed, seats: shown(t, this.on()), log: t.log, again: t.again }); }
     } else if (q.t === 'again') {
       const started = again(this.table, c.seat, this.seed(), now);

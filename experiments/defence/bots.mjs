@@ -12,6 +12,9 @@ export const PLAN = [
   ['grow', 4], ['grow', 2], ['grow', 3], ['grow', 6], ['grow', 7], ['grow', 0], ['grow', 1], ['grow', 2], ['grow', 3], ['grow', 6], ['grow', 7],
 ];
 const only = kind => PLAN.map(a => a[0] === 'open' ? ['open', a[1], kind] : a);
+// The same plan with one kind of pool swapped for another: the full plan must beat each of these.
+const swap = (from, to) => PLAN.map(a => a[0] === 'open' && a[2] === from ? ['open', a[1], to] : a);
+export const SWAPS = [['mark', 'rush'], ['mark', 'eat'], ['eat', 'rush'], ['eat', 'mark'], ['rush', 'eat'], ['rush', 'mark']];
 
 function inRange(s, n) { const p = s.pools[n]; return p ? s.foes.filter(f => !f.dead && !f.gone && Math.hypot(f.x - p.x, f.y - p.y) <= RANGE[p.lv]) : []; }
 const CROWD = 5;
@@ -64,6 +67,10 @@ export const BOTS = {
     },
   },
   'no-collect': { collect: false, decide: s => signalWhenNeeded(s) ?? followPlan(PLAN)(s) },
+  // the same plan, steering the collector only every 2.5 s (a relaxed player, not a twitchy one)
+  'sensible-slow-steer': { aimEvery: 50, decide: s => signalWhenNeeded(s) ?? followPlan(PLAN)(s) },
+  ...Object.fromEntries(SWAPS.map(([a, b]) => [`swap-${a}-${b}`, { decide: s => signalWhenNeeded(s) ?? followPlan(swap(a, b))(s) }])),
+  'swap-mark-rush-nosignal': { decide: followPlan(swap('mark', 'rush')) },
 };
 
 // The shared collector: the drop that can be reached before it fades, cheapest by travel time there and home; home when
@@ -88,7 +95,7 @@ export function drive(s, name, ticks, onEvent) {
   const bot = BOTS[name]; let r = (s.seed * 9301 + 49297) >>> 0; const rr = () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; };
   for (let i = 0; i < ticks && !done(s); i++) {
     if (s.tick % TPS === 7) { const a = bot.decide(s, rr); if (a) act(s, a); }
-    if (bot.collect !== false && s.tick % 10 === 3) act(s, aim(s));
+    if (bot.collect !== false && s.tick % (bot.aimEvery ?? 10) === 3) act(s, aim(s));
     step(s); for (const e of s.ev) onEvent?.(e); s.ev.length = 0;
   }
   return s;
@@ -99,7 +106,7 @@ export function play(name, seed, opts = {}, { maxSeconds = 1500, onTick } = {}) 
   let r = (seed * 9301 + 49297) >>> 0; const rr = () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; };
   while (!done(s) && s.tick < maxSeconds * TPS) {
     if (s.tick % TPS === 7) { const a = bot.decide(s, rr); if (a) act(s, a); }
-    if (bot.collect !== false && s.tick % 10 === 3) act(s, aim(s));
+    if (bot.collect !== false && s.tick % (bot.aimEvery ?? 10) === 3) act(s, aim(s));
     step(s); s.ev.length = 0;
     onTick?.(s);
   }
@@ -139,7 +146,9 @@ if (typeof process !== 'undefined' && import.meta.url === `file://${process.argv
   for (const k of ['only-eat', 'only-rush', 'only-mark']) need(by[k].wins <= by.sensible.wins - 0.3 && by[k].kept <= by.sensible.kept - 0.15, `4. ${k} wins 30 points fewer and keeps 15 points less tissue than mixed (${pc(by[k].wins)} vs ${pc(by.sensible.wins)}; ${pc(by[k].kept)} vs ${pc(by.sensible.kept)})`);
   need(by['sensible-nosignal'].kept <= by.sensible.kept - 0.05, `6. a well-timed signal pays: never signalling keeps at least 5 points less tissue (${pc(by['sensible-nosignal'].kept)} vs ${pc(by.sensible.kept)})`);
   need(by.spam.kept <= by.sensible.kept - 0.05, `6. signalling whenever possible keeps at least 5 points less tissue (${pc(by.spam.kept)} vs ${pc(by.sensible.kept)})`);
-  need(by['only-rush'].infected >= 2 * by.sensible.infected, `8. without eaters, tissue cells stay taken or scarred at least twice as long (${f1(by['only-rush'].infected)} s vs ${f1(by.sensible.infected)} s)`);
+  need(by['swap-eat-rush'].infected >= 2 * by.sensible.infected, `8. without eaters (eaters swapped for rushers), tissue cells stay taken or scarred at least twice as long (${f1(by['swap-eat-rush'].infected)} s vs ${f1(by.sensible.infected)} s)`);
+  need(by['sensible-slow-steer'].wins >= 0.8, `1b. steering the collector only every 2.5 s, the sensible plan still wins at least 80% (${pc(by['sensible-slow-steer'].wins)})`);
+  for (const k of [...SWAPS.map(([a, b]) => `swap-${a}-${b}`), 'swap-mark-rush-nosignal']) need(by[k].kept <= by.sensible.kept - 0.05 && by[k].wins <= by.sensible.wins, `4b. ${k} keeps at least 5 points less tissue than the full plan and wins no more (${pc(by[k].kept)} vs ${pc(by.sensible.kept)}; ${pc(by[k].wins)} wins)`);
   need(by['no-collect'].wins <= 0.1, `9. with an idle collector the mixed plan wins at most 10% (${pc(by['no-collect'].wins)})`);
   const min = by.sensible.seconds / 60;
   need(min >= 5 && min <= 10, `10. a sensible run lasts 5 to 10 minutes at 1x (estimate: ${min.toFixed(1)} min of sim time)`);

@@ -173,9 +173,9 @@ async function labChecks() {
     // The words hook: the page's own language (kit/i18n.js lang()), Turkish or English, and a language change follows.
     let now = 'tr'; const box = document.createElement('div'), was = document.documentElement.lang;
     const r = lab('kit-selftest', { fetch: fake, lang: () => now }), p = r.notice(box), l = r.toggle(box);
-    check('lab: with lang() = tr the notice, its link and the switch are in Turkish', () => p.textContent.startsWith('Oyun laboratuvarı') && p.querySelector('a').textContent === 'Gizlilik' && l.textContent.trim() === 'Bu oyunu oyun laboratuvarı için kaydet' && p.textContent.includes(`“${l.textContent.trim()}”`));
+    check('lab: with lang() = tr the notice, its link and the switch are in Turkish', () => p.textContent.startsWith('Oyun laboratuvarı') && p.querySelector('a').textContent === 'Gizlilik' && p.querySelector('a').getAttribute('href') === '/about/#gizlilik' && l.textContent.trim() === 'Bu oyunu oyun laboratuvarı için kaydet' && p.textContent.includes(`“${l.textContent.trim()}”`));
     now = 'en'; document.documentElement.lang = 'en-x-check'; await flushed(); document.documentElement.lang = was;
-    check('lab: after the page switches language, they follow', () => p.textContent.startsWith('The game lab records play') && p.querySelector('a').textContent === 'Privacy' && l.textContent.trim() === 'Record this play for the game lab');
+    check('lab: after the page switches language, they follow', () => p.textContent.startsWith('The game lab records play') && p.querySelector('a').textContent === 'Privacy' && p.querySelector('a').href.endsWith('/lab/privacy/') && l.textContent.trim() === 'Record this play for the game lab');
     check('lab: without a language they are in English', () => { const q = lab('kit-selftest', { fetch: fake }).notice(document.createElement('div')); return q.textContent.startsWith('The game lab records play'); });
   }
   if (!rec.on) { check('lab: recording is switched off in this browser, so the send checks are skipped', () => true); return; }

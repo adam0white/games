@@ -262,11 +262,18 @@ export function stepRival(r, dt, clock, mine) {
 }
 // A friend's run as text for a link: the level, then the tenths of a second between one fixed and the next, in base 36.
 export const raceText = (n, times) => `${n}.${times.map((t, i) => Math.max(1, Math.round(t * 10) - Math.round((times[i - 1] ?? 0) * 10)).toString(36)).join('-')}`;
+// No server issues or checks these links: the page that won makes the link, so a hand-made one can claim any times.
+// A link faster than a thumb can play is refused (lab-ny6, 2026-12-01). RACE_FLOOR.total of the level's three-star time
+// for the whole run, and RACE_FLOOR.gap seconds between two repairs. The fastest bot in bots.mjs (no reaction to speak
+// of, every move at the thumb's top speed) needs at least 1.4 x this floor and 0.57 s between repairs, so no
+// person's run is refused; a forged link can still be anything above the floor. This bounds a forgery; it proves nothing.
+export const RACE_FLOOR = { total: 0.45, gap: 0.4 };
 export function raceFrom(text) {
   const m = /^(\d{1,2})\.([0-9a-z]{1,3}(?:-[0-9a-z]{1,3}){0,60})$/.exec(text ?? ''); if (!m) return null;
   const def = levelDef(Number(m[1])); if (!def?.rival) return null;
   let t = 0; const times = m[2].split('-').map(v => { t += parseInt(v, 36); return t / 10; });
-  return times.length === def.goal.fix && times.every((v, i) => v > (times[i - 1] ?? 0)) && t / 10 <= def.goal.time + 1 ? { n: def.n, times } : null;
+  const humanly = t / 10 >= def.stars[0] * RACE_FLOOR.total - 1e-9 && times.every((v, i) => v - (times[i - 1] ?? 0) >= RACE_FLOOR.gap - 1e-9);
+  return times.length === def.goal.fix && times.every((v, i) => v > (times[i - 1] ?? 0)) && t / 10 <= def.goal.time + 1 && humanly ? { n: def.n, times } : null;
 }
 
 export function starsFor(def, secs) {

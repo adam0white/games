@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown } from '../src/table.mjs';
+import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown, REFEREES } from '../src/table.mjs';
+import { create, legal, apply, mulberry32 } from '../../../experiments/small/pitch/sim.js';
+import { REFEREE_VERSION, sheetAfter } from '../../../experiments/small/pitch/referee.js';
 import { table as kitTable, newCode, cleanCode, linkFor, codeFromLink } from '../../../experiments/kit/room.js';
 
 // The class itself runs here with stand-ins for sockets, storage and the platform base class, as room.test.mjs does.
@@ -29,8 +31,10 @@ const context = () => {
     storage: { get: async k => structuredClone(kept.get(k)), put: async (k, v) => { kept.set(k, structuredClone(v)); }, deleteAll: async () => { kept.clear(); }, setAlarm: async at => { ctx.alarmAt = at; } } };
 };
 let ctx;
-const url = 'https://play.adamwhite.work/lab-api/table/pitch/ABCD';
-const request = (path = '/lab-api/table/pitch/ABCD', { origin = 'https://play.adamwhite.work', method = 'GET', upgrade = 'websocket' } = {}) => new Request(`https://play.adamwhite.work${path}`, { method, headers: { ...(origin ? { Origin: origin } : {}), ...(upgrade ? { Upgrade: upgrade } : {}), 'CF-Connecting-IP': '203.0.113.2' } });
+// The protocol tests play at pisti tables: pisti has no referee, so any small integers make a move. Paper Pitch's
+// referee has its own tests below.
+const url = 'https://play.adamwhite.work/lab-api/table/pisti/ABCD';
+const request = (path = '/lab-api/table/pisti/ABCD', { origin = 'https://play.adamwhite.work', method = 'GET', upgrade = 'websocket' } = {}) => new Request(`https://play.adamwhite.work${path}`, { method, headers: { ...(origin ? { Origin: origin } : {}), ...(upgrade ? { Upgrade: upgrade } : {}), 'CF-Connecting-IP': '203.0.113.2' } });
 const settle = () => new Promise(r => setTimeout(r, 0));
 async function raw(room) { const r = await room.fetch(request()); return r.webSocket.server; }
 const say = (room, ws, q) => room.webSocketMessage(ws, typeof q === 'string' ? q : JSON.stringify(q));
@@ -57,10 +61,10 @@ function socketsFor(room) {
     static made = [];
   };
 }
-function player(room, Socket, store, name, version = 1) {
+function player(room, Socket, store, name, version = 1, game = 'pisti') {
   const seen = { states: [], moves: [], seats: [], games: [], agains: [], status: [] };
   const timers = { waits: [], setTimeout(fn, ms) { this.waits.push({ fn, ms }); return this.waits.length; }, clearTimeout() {}, run() { const w = this.waits.splice(0); for (const x of w) x.fn(); } };
-  const t = kitTable({ game: 'pitch', version, name: () => name, Socket, where: { protocol: 'https:', host: 'play.adamwhite.work', href: 'https://play.adamwhite.work/small/pitch/' }, store, timers,
+  const t = kitTable({ game, version, name: () => name, Socket, where: { protocol: 'https:', host: 'play.adamwhite.work', href: 'https://play.adamwhite.work/small/pitch/' }, store, timers,
     onState: s => seen.states.push(s), onMove: (s, m, i) => seen.moves.push([i, s, ...m]), onSeats: s => seen.seats.push(s), onGame: g => seen.games.push(g), onAgain: s => seen.agains.push(s), onStatus: s => seen.status.push(s) });
   return { t, seen, timers };
 }
@@ -110,7 +114,7 @@ test('state: seats by key, one order of moves, a vote from every seat for anothe
 
 test('the route: origin, method, upgrade and its own limiter', async () => {
   const env = { TABLE_JOIN: { limit: async () => ({ success: true }) }, TABLE: { idFromName: n => n, get: n => ({ fetch: async () => new NativeResponse('reached ' + n) }) } };
-  assert.equal(await (await handleTable(request(), env)).text(), 'reached pitch/ABCD');
+  assert.equal(await (await handleTable(request(), env)).text(), 'reached pisti/ABCD');
   assert.equal((await handleTable(request('/lab-api/table/nope/ABCD'), env)).status, 404);
   assert.equal((await handleTable(request(undefined, { origin: 'https://evil.example' }), env)).status, 403);
   assert.equal((await handleTable(request(undefined, { method: 'POST' }), env)).status, 405);
@@ -163,7 +167,7 @@ test('two friends: join, play in one order, drop, come back with the whole game,
   const old = player(room, Socket, adaStore, 'Ada', 2); old.t.open('ABCD'); await settle(); await settle(); await settle();
   assert.equal(old.seen.status.at(-1), 'version');
   // A stolen code without the key cannot take a seat; the key never appears in any frame sent to a page.
-  for (const ws of ctx.sockets) assert.ok(!JSON.stringify(ws.frames).includes(adaStore.getItem('kit-room:pitch:ABCD')), 'no key in any frame');
+  for (const ws of ctx.sockets) assert.ok(!JSON.stringify(ws.frames).includes(adaStore.getItem('kit-room:pisti:ABCD')), 'no key in any frame');
 
   // The whole table survives the object being put away: a new instance reads it from storage.
   const woken = new Table(ctx, {}); await woken.ready;
@@ -187,7 +191,7 @@ test('a move sent while the table could not be reached goes out again, once', as
   assert.equal(ada.t.waiting, false);
   assert.equal(ctx.kept.get('table').log.length, 1, 'not added twice');
   // The same seat opened in a second tab takes over; the first is told and stops.
-  const tab = kitTable({ game: 'pitch', version: 1, name: () => 'Ada', Socket, where: { protocol: 'https:', host: 'x', href: 'https://x/' }, store: ada.t && { getItem: () => ctx.kept.get('table').seats[0].k, setItem() {} }, timers: ada.timers });
+  const tab = kitTable({ game: 'pisti', version: 1, name: () => 'Ada', Socket, where: { protocol: 'https:', host: 'x', href: 'https://x/' }, store: ada.t && { getItem: () => ctx.kept.get('table').seats[0].k, setItem() {} }, timers: ada.timers });
   tab.open('WXYZ'); await settle(); await settle(); await settle();
   assert.equal(ada.seen.status.at(-1), 'closed');
 });
@@ -245,4 +249,92 @@ test('codes and links', () => {
   assert.equal(linkFor('ABCD', where), 'https://play.adamwhite.work/small/pitch/?room=ABCD&src=friend'); // src=friend since 128c1db2 (kit/friend.js)
   assert.equal(codeFromLink({ href: 'https://play.adamwhite.work/small/pitch/?room=abcd' }), 'ABCD');
   assert.equal(codeFromLink({ href: 'https://play.adamwhite.work/small/pitch/' }), '');
+});
+
+// Paper Pitch's referee (lab-ny6, 2026-12-01). Before it, the server took any small integers as a move: a seat could
+// fill the 800-move list with junk the pages throw away, and then the friend's real move was refused ('long').
+const pitchTable = seed => { const t = freshTable(2, seed, 1000); sit(t, { n: 'Ada', k: key('a'), v: REFEREE_VERSION }, [], 0, 1000); sit(t, { n: 'Ben', k: key('b'), v: REFEREE_VERSION }, [0], 0, 1001); t.seed = seed; return t; };
+
+test('pitch: a seat cannot fill the move list with moves that do not count', () => {
+  const t = pitchTable(6); // seed 6: seat 0 moves first
+  let refused = 0;
+  for (let i = 0; i < TABLE.moves + 5; i++) if (move(t, 0, { i: t.log.length, m: [9] }, 2000, 'pitch') === 'illegal') refused++;
+  assert.equal(t.log.length, 0, 'junk never enters the list');
+  assert.equal(refused, TABLE.moves + 5);
+  const d = legal(create(8, 10, 0))[0];
+  assert.equal(move(t, 1, { i: 0, m: [d] }, 2001, 'pitch'), 'illegal', 'not your turn');
+  assert.equal(move(t, 0, { i: 0, m: [d, 1] }, 2002, 'pitch'), 'illegal', 'one direction per move');
+  assert.equal(move(t, 0, { i: 0, m: [d] }, 2003, 'pitch'), 'ok', 'the real move still goes in');
+  assert.equal(move(t, 0, { i: 0, m: [d] }, 2004, 'pitch'), 'again', 'a resend is still recognised');
+  // Another rules version is not refereed, so a page and server deployed at different times never refuse each other.
+  const other = pitchTable(6); other.v = REFEREE_VERSION + 1;
+  assert.equal(move(other, 0, { i: 0, m: [9] }, 2005, 'pitch'), 'ok');
+  // A game with no referee keeps the frame checks only.
+  assert.equal(move(pitchTable(6), 1, { i: 0, m: [9, 9] }, 2006, 'pisti'), 'ok');
+  assert.deepEqual(Object.keys(REFEREES), ['pitch']);
+});
+
+test('pitch: the referee counts the same moves as the page, through goals, bounces and the end of a match', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const t = pitchTable(seed), rng = mulberry32(seed * 31);
+    let s = create(8, 10, seed % 2); const score = [0, 0]; let over = false, played = 0;
+    while (!over && t.log.length < TABLE.moves) {
+      // Now and then a junk move or the wrong seat, which both sides must refuse.
+      if (rng() < 0.2) assert.equal(move(t, 1 - s.turn, { i: t.log.length, m: [legal(s)[0]] }, 3000, 'pitch'), 'illegal');
+      const options = legal(s), d = options[Math.floor(rng() * options.length)];
+      assert.equal(move(t, s.turn, { i: t.log.length, m: [d] }, 3000, 'pitch'), 'ok', `seed ${seed}, move ${t.log.length}`);
+      apply(s, d); played++;
+      if (s.winner >= 0) { score[s.winner]++; if (score[s.winner] >= 2) over = true; else s = create(8, 10, (seed + score[0] + score[1]) % 2); }
+    }
+    assert.ok(over, `seed ${seed}: the match ended in ${played} moves`);
+    assert.equal(sheetAfter(t.seed, t.log), null, 'nothing counts after the match');
+    for (let d = 0; d < 8; d++) for (const seat of [0, 1]) assert.equal(move(t, seat, { i: t.log.length, m: [d] }, 3001, 'pitch'), 'illegal');
+  }
+});
+
+test('pitch: the referee knows the rules version the page opens its table with', async () => {
+  const page = await readFile(new URL('../../../experiments/small/pitch/main.js', import.meta.url), 'utf8');
+  assert.match(page, new RegExp(`table\\(\\{\\s*game: 'pitch', version: ${REFEREE_VERSION},`));
+});
+
+test('pitch: a junk move over the socket is refused and only the sender hears it', async () => {
+  ctx = context(); const room = new Table(ctx, {});
+  room.seed = () => 6;
+  const pitch = async () => { const r = await room.fetch(request('/lab-api/table/pitch/ABCD')); return r.webSocket.server; };
+  const a = await pitch(), b = await pitch();
+  await say(room, a, { t: 'hi', n: 'Ada', k: key('a'), v: REFEREE_VERSION }); await say(room, b, { t: 'hi', n: 'Ben', k: key('b'), v: REFEREE_VERSION });
+  const seat = a.frames[0].seat, mover = room.table.seed % 2 === seat ? a : b;
+  const before = b.frames.length;
+  await say(room, mover, { t: 'm', i: 0, m: [42] });
+  assert.equal(room.table.log.length, 0);
+  assert.deepEqual(mover.frames.at(-1), { t: 'refused', i: 0 }, 'the sender is told the move was refused');
+  assert.ok(!(mover === a ? b : a).frames.slice(before).some(f => f.t === 'm'), 'the friend hears nothing');
+  await say(room, mover, { t: 'm', i: 0, m: [legal(create(8, 10, 0))[0]] });
+  assert.equal(room.table.log.length, 1);
+});
+
+test('pitch: a refused move is forgotten by the page, not sent again', async () => {
+  ctx = context(); const room = new Table(ctx, {}); room.seed = () => 6; // seat 0 moves first
+  const Socket = socketsFor(room);
+  const ada = player(room, Socket, memory(), 'Ada', REFEREE_VERSION, 'pitch'), ben = player(room, Socket, memory(), 'Ben', REFEREE_VERSION, 'pitch');
+  ada.t.open('ABCD'); await settle(); await settle(); ben.t.open('ABCD'); await settle(); await settle();
+  const sent = () => ctx.sockets.reduce((n, ws) => n + ws.frames.filter(f => f.t === 'refused').length, 0);
+  assert.equal(ben.t.move([0]), true, 'out of turn'); for (let i = 0; i < 6; i++) await settle();
+  assert.equal(sent(), 1, 'refused once, and the page did not send it again');
+  assert.equal(ben.t.waiting, false, 'the page can move again');
+  assert.equal(room.table.log.length, 0);
+  const d = legal(create(8, 10, 0))[0];
+  assert.equal(ada.t.move([d]), true); for (let i = 0; i < 4; i++) await settle();
+  assert.deepEqual(ben.seen.moves, [[0, 0, d]]);
+});
+
+// The worker bundles pitch/sim.js when it is deployed; the page loads the live one. If the rules change, the referee on
+// an older deploy would refuse honest moves, so a rules change must raise the version (main.js and referee.js) and
+// deploy lab-ai with the site. This pins the rules the referee runs: it fails when they change, as a reminder.
+test('pitch: the referee rules are pinned to their version', async () => {
+  const sim = await import('../../../experiments/small/pitch/sim.js');
+  const s = sim.create(8, 10, 0);
+  const text = JSON.stringify([REFEREE_VERSION, sim.RULES, Array.from(s.g.next), Array.from(s.g.bound), s.g.centre]) + sim.legal + sim.apply + sim.bounces;
+  let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+  assert.equal(h >>> 0, 3360212690, 'pitch rules changed: raise REFEREE_VERSION and main.js table version together, then pin the new hash here');
 });

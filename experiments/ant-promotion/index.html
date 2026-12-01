@@ -233,7 +233,7 @@ import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { stick } from '../kit/stick.js';
 import { hint } from '../kit/hint.js';
-import { lab } from '../kit/lab.js'; // lab recording: the rec lines below
+import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the end cards
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c, #gl' }); // the portraits on the cards zoom with the menu; menus and text zoom, the field does not (WCAG 1.4.4; note #74)
 import { t, lang, setLang, apply, animal, skill, trait, line, title as titleOf, sight as sightText, tx, rivalName, tables, EPITHETS, TITLES, LINES, FEAR, KIN } from './words.js'; // English and Turkish
@@ -1046,7 +1046,7 @@ for (const id of ['langMenu', 'langPause']) {
 translatePage();
 
 addEventListener('pagehide', () => { if (s && !s.dead) { save.stack = s.player.stack.slice(); save.xp = s.player.xp; keepNem(); store(); } });
-window.__ant = { get s() { return s; }, get mode() { return mode; }, get input() { return input(); }, get arrowTo() { return arrowTo; }, get save() { return save; }, get bubble() { return bubble; }, get beam() { return beam; }, get living() { return isLiving() ? L4 : null; }, get work() { return work.slice(); }, get meadow() { return mp; }, get practice() { return practice; }, look(n) { save.look = n; setLook(n); }, FORMS, me, level, step, powerOf, nemesisMob };
+if (agentRun()) window.__ant = { get s() { return s; }, get mode() { return mode; }, get input() { return input(); }, get arrowTo() { return arrowTo; }, get save() { return save; }, get bubble() { return bubble; }, get beam() { return beam; }, get living() { return isLiving() ? L4 : null; }, get work() { return work.slice(); }, get meadow() { return mp; }, get practice() { return practice; }, look(n) { save.look = n; setLook(n); }, FORMS, me, level, step, powerOf, nemesisMob };
 show('menu'); requestAnimationFrame(frame);
 </script>
 <script src="/notes/button.js" defer></script>
