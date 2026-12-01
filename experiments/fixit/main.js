@@ -381,9 +381,9 @@ function hooks() {
   const h = {};
   if (mode === 'level') { if (qLevel === lvN && !racing && !reachable(lvN)) h.level = lvN; }
   else {
-    if (dayLen !== undefined) h.day = daily ? dailyDay() : dayLen;
+    if (dayLen !== undefined && (!daily || dailyDay() < DAY)) h.day = daily ? dailyDay() : dayLen; // a longer ?day= leaves the daily as it is
     if (daily) { if (today !== realToday) h.date = today; }
-    else { if (goldenQ) h.golden = 1; if (startLevel) h.ramp = startLevel; if (query.has('seed')) h.seed = seed0; if (twoQ !== null) h.two = twoQ; }
+    else { if (goldenQ) h.golden = 1; if (startLevel) h.ramp = startLevel; if (query.has('seed') && Number.isFinite(seed0)) h.seed = s.seed; if (twoQ !== null) h.two = twoQ; }
   }
   return Object.keys(h).length ? { hooks: h } : {};
 }
