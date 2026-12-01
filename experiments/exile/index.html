@@ -83,5 +83,6 @@
     addEventListener('error', e => { if (errors++ < 3) rec.event('pageError', { msg: String(e.message).slice(0, 200) }); });
   }
 </script>
+<script type="module" src="../kit/visit.js"></script>
 </body>
 </html>

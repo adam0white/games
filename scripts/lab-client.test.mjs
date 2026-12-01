@@ -16,7 +16,8 @@ function page() {
   const body = el();
   const globals = {
     localStorage: store(), sessionStorage: store(),
-    location: { hostname: 'play.adamwhite.work', search: '' },
+    // ?labdebug=1: a send failure shows its line (without it, only in the console; see the quiet test below).
+    location: { hostname: 'play.adamwhite.work', search: '?labdebug=1' },
     navigator: { doNotTrack: null, globalPrivacyControl: false },
     document: { createElement: el, body, documentElement: el(), visibilityState: 'visible' },
     addEventListener() {}, innerWidth: 400,
@@ -386,4 +387,28 @@ test('switching off in one recorder stops the waiting sends of another on the pa
   up.calls[0].answer({ status: 200 }); up.calls[1].answer({ status: 200 });
   await new Promise(done => setTimeout(done, 80));
   assert.deepEqual(up.calls.map(c => c.r.data.events[0].type).sort(), ['a1', 'a2'], 'b1 is never posted');
+});
+
+test('for a player without the debug flag a send failure is quiet and still queued; the privacy notice still shows', async () => {
+  const body = page();
+  location.search = '';
+  const logged = [], warnBefore = console.warn;
+  console.warn = (...a) => logged.push(a.join(' '));
+  try {
+    const { lab } = await import(`../experiments/kit/lab.js?${Math.random()}`);
+    const lab1 = await server(() => [503, 'busy']);
+    const rec = lab('lantern', { fetch: lab1.fetch });
+    rec.notice(document.createElement('div'));
+    rec.start({}); rec.end('dawn', {});
+    await settle(() => JSON.parse(localStorage.getItem('hf-lab-kit-queue') ?? '[]').length === 2);
+    assert.deepEqual(warnings(body), []);
+    assert.ok(logged.some(l => l === 'Lab not recording: busy'), logged.join('|'));
+    // A privacy signal is a notice to the player, not a failure.
+    const body2 = page();
+    location.search = '';
+    navigator.globalPrivacyControl = true;
+    const { lab: lab2 } = await import(`../experiments/kit/lab.js?${Math.random()}`);
+    lab2('lantern', { fetch: lab1.fetch }).notice(document.createElement('div'));
+    assert.deepEqual(warnings(body2), ['Lab not recording: privacy-signal (tick the switch once to record in every lab game on this device)']);
+  } finally { console.warn = warnBefore; }
 });

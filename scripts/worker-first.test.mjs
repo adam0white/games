@@ -1,0 +1,95 @@
+// Which requests run the Worker before the static assets (worker-settings.mjs workerFirst). A request outside the list
+// that names a file in dist/ never reaches src/worker.mjs, so every path the Worker answers differently from the plain
+// asset must be on the list. Also covers the anonymous visit count (src/visit.mjs).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createHandler } from '../src/worker.mjs';
+import { hostOf, pageOf, SOURCES, sourceOf, visit } from '../src/visit.mjs';
+import { archivedHosts, assets, labMoved, legacyRoutes, pageMoved, workerFirst } from '../worker-settings.mjs';
+
+// The documented matching: a pattern without * is exact, a trailing * matches the rest of the path (checked against
+// vite preview on 2026-11-30, docs/launch-readiness.md). Negative patterns are not used here.
+const matches = (pattern, path) => pattern.endsWith('*') ? path.startsWith(pattern.slice(0, -1)) : path === pattern;
+const first = path => workerFirst.some(pattern => matches(pattern, path));
+
+const games = [{ source: { repository: 'https://github.com/adam0white/rope', commit: 'a'.repeat(40) }, saveSchema: 'v1', slug: 'rope', legacyOrigin: 'https://rope.adamwhite.work', redirectEnabled: true, verifiedRelease: 'b'.repeat(40) }];
+const handler = createHandler(games);
+const ASSET = 'plain asset';
+const env = { ASSETS: { fetch: () => new Response(ASSET) }, VISITS: { writeDataPoint() {} } };
+
+test('every path the Worker answers itself is on the worker-first list', async () => {
+  const paths = ['/', '/?x=1', '/all', '/all/', '/r', '/proto', '/proto/', '/proto/lantern/', '/lab', '/lab/', '/lab/unknown/',
+    '/lefthand/engine/game-0123abcd.wasm'];
+  for (const name of Object.keys(labMoved)) paths.push(`/lab/${name}`, `/lab/${name}/`, `/lab/${name}/index.html`);
+  for (const name of Object.keys(pageMoved)) paths.push(`/${name}`, `/${name}/`, `/${name}/index.html`);
+  for (const path of paths) {
+    // The Worker answers it itself unless it passed the same request on to the assets unchanged.
+    const url = `https://play.adamwhite.work${path}`, asked = [];
+    const response = await handler.fetch(new Request(url), { ...env, ASSETS: { fetch: request => { asked.push(request.url); return new Response(ASSET); } } });
+    const own = !(asked.length === 1 && asked[0] === url && response.headers.get('Content-Encoding') === null && response.status === 200);
+    assert.ok(own, `${path} is answered by the Worker in this test`);
+    assert.ok(first(path.split('?')[0]), `${path} is answered by the Worker but is not in workerFirst`);
+  }
+});
+
+test('plain game and kit files are served by the assets alone', () => {
+  for (const path of ['/lantern/', '/lantern/index.html', '/kit/lab.js', '/kit/visit.js', '/all/hub.js', '/all/previews/a.png', '/small/', '/rope/assets/x.js', '/lefthand/', '/alley/', '/r/x', '/rope']) {
+    assert.ok(!first(path), `${path} should not invoke the Worker`);
+  }
+});
+
+test('the list fits the platform and other hostnames cannot be shadowed by an asset', () => {
+  assert.equal(assets.runWorkerFirst, workerFirst);
+  // Cloudflare accepts at most 100 entries.
+  assert.ok(workerFirst.length <= 100, `${workerFirst.length} worker-first patterns`);
+  assert.equal(new Set(workerFirst).size, workerFirst.length);
+  // Asset matching ignores the hostname. An archived host answers every path, so it needs runWorkerFirst: true.
+  assert.deepEqual(archivedHosts, [], 'an archived host needs every request to run the Worker; set runWorkerFirst back to true');
+  for (const route of legacyRoutes) assert.ok(first(route.slice(route.indexOf('/'))), `${route} is not in workerFirst`);
+  // wrangler.jsonc (the rollback deploy) repeats the list.
+  assert.deepEqual(JSON.parse(readFileSync('wrangler.jsonc', 'utf8')).assets.run_worker_first, workerFirst);
+});
+
+test('a visit is counted with five coarse labels and nothing else', async () => {
+  const points = [];
+  const counting = { VISITS: { writeDataPoint: point => points.push(point) } };
+  const ua = { 'User-Agent': 'Mozilla/5.0 (iPhone) Mobile Safari' };
+  const post = (body, headers = {}) => visit(new Request('https://play.adamwhite.work/r', { method: 'POST', body, headers: { ...ua, ...headers } }), counting, ['lantern', 'all']);
+  let response = await post('p=%2Flantern%2F%3Fsrc%3Dhn&ref=news.ycombinator.com&src=hn&d=phone', {});
+  assert.equal(response.status, 204);
+  assert.deepEqual(points.at(-1), { blobs: ['lantern', 'news.ycombinator.com', 'hn', 'XX', 'phone'], doubles: [1], indexes: ['visit'] });
+  await post('p=/&ref=&src=evil&d=fridge', { Referer: 'https://play.adamwhite.work/' });
+  assert.deepEqual(points.at(-1).blobs, ['/', 'none', 'other', 'XX', 'unknown']);
+  await post('p=/secret-page/&ref=https://www.linkedin.com/feed/?x=1&src=LI');
+  assert.deepEqual(points.at(-1).blobs.slice(0, 3), ['other', 'linkedin.com', 'li']);
+  // No ref field: the Referer header's host. Haul and Crumbwar pages are other Workers' pages.
+  await visit(new Request('https://play.adamwhite.work/r?p=/haul/&d=desktop', { headers: { ...ua, Referer: 'https://t.co/abc' } }), counting, ['lantern']);
+  assert.deepEqual(points.at(-1).blobs, ['haul', 't.co', 'none', 'XX', 'desktop']);
+  const before = points.length;
+  assert.equal((await post('p=/', { 'Sec-GPC': '1' })).status, 204);
+  assert.equal((await post('p=/', { DNT: '1' })).status, 204);
+  assert.equal((await visit(new Request('https://play.adamwhite.work/r', { method: 'POST', body: 'p=/', headers: { 'User-Agent': 'curl/8.0' } }), counting)).status, 204);
+  assert.equal(points.length, before, 'privacy signals and self-declared bots write nothing');
+  assert.equal((await visit(new Request('https://play.adamwhite.work/r', { method: 'PUT', body: '' }), counting)).status, 405);
+  // A missing binding never fails the page.
+  assert.equal((await visit(new Request('https://play.adamwhite.work/r', { method: 'POST', body: 'p=/', headers: ua }), {})).status, 204);
+  // Through the Worker: /r is not a dist/ folder, so it must be answered before the probe check.
+  const viaWorker = createHandler([], [], ['lantern']);
+  assert.equal((await viaWorker.fetch(new Request('https://play.adamwhite.work/r', { method: 'POST', body: 'p=/', headers: ua }), counting)).status, 204);
+});
+
+test('visit labels are bounded', () => {
+  assert.deepEqual(SOURCES, ['hn', 'gt', 'li', 'friend', 'x', 'rd', 'dc', 'wa']);
+  assert.equal(sourceOf('friend'), 'friend');
+  assert.equal(sourceOf('newsletter'), 'other');
+  assert.equal(sourceOf(''), '');
+  assert.equal(hostOf('https://news.ycombinator.com/item?id=1'), 'news.ycombinator.com');
+  assert.equal(hostOf('localhost'), 'other');
+  assert.equal(hostOf('a b'), 'other');
+  assert.equal(pageOf('/lantern/play?x=1'), 'lantern');
+  assert.equal(pageOf('/LANTERN/'), 'lantern');
+  assert.equal(pageOf('/x'.repeat(30)), 'x');
+  assert.equal(pageOf('/no_such/', ['lantern']), 'other');
+  assert.equal(pageOf(''), '/');
+});
