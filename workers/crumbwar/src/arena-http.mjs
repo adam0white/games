@@ -9,8 +9,8 @@ const writes = new Set(['guest', 'profile', 'join', 'cancel', 'challenge', 'prac
 // `profile` too (2026-11-30): one Arena object serves every guest, and an alias change is a write to it.
 const limited = new Set(['join', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock', 'profile']);
 // `status` and `play` cannot share the 60 a minute limit: a queued page polls every second, and a dropped match page
-// redials every 500 ms for 22 s, where a refused redial is a forfeit. They count against POLL_LIMIT (600 a minute
-// per address), which bounds one address without touching a household of tabs. See DECISIONS.md, "round 2".
+// redials every 500 ms for 22 s, where a refused redial is a forfeit. Each counts on its own key against POLL_LIMIT
+// (600 a minute per address), so polling tabs never use up the redials. See DECISIONS.md, "Round 2".
 const polled = new Set(['status', 'play']);
 // Only the rate limiter sees the address. A guest can clear their cookie.
 const overLimit = async (env, request, scope, limiter = env.JOIN_LIMIT) => !!limiter &&
@@ -70,7 +70,7 @@ export async function arenaFetch(request, env) {
       resetInMs: DAY_MS - now % DAY_MS });
   }
   if (!env.ARENA_SECRET) return fail(503, 'Guest sign-in is unavailable.');
-  if (polled.has(action) && await readOverLimit(env, request, 'arena-poll', env.POLL_LIMIT)) {
+  if (polled.has(action) && await readOverLimit(env, request, 'arena-' + action, env.POLL_LIMIT)) {
     return fail(429, 'Too many requests. Try again in a minute.', { 'Retry-After': '60' });
   }
 

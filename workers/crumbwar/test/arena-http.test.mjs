@@ -258,8 +258,11 @@ test('anti-cheat round 2: status polls and redials have a looser per-address bou
   assert.equal(polls.filter(s => s === 200).length, 600, 'ten tabs polling once a second pass');
   assert.equal(polls.at(-1), 429);
   assert.equal(calls.length - before, 600, 'a refused poll never reaches the ladder');
-  const redial = await call('play?match=' + crypto.randomUUID() + '&v=' + HAUL_VERSION, 'GET', { ...ip, Cookie, Upgrade: 'websocket' });
-  assert.equal(redial.status, 429, 'redials count on the same bound');
+  const redial = () => call('play?match=' + crypto.randomUUID() + '&v=' + HAUL_VERSION, 'GET', { ...ip, Cookie, Upgrade: 'websocket' });
+  assert.notEqual((await redial()).status, 429, 'polling tabs do not use up the redials');
+  const redials = [];
+  for (let n = 0; n < 600; n++) redials.push((await redial()).status);
+  assert.equal(redials.at(-1), 429, 'redials have their own bound of 600 a minute');
   env.POLL_LIMIT = { limit: async () => { throw new Error('limiter down'); } };
   assert.equal((await call('status', 'GET', { ...ip, Cookie })).status, 200, 'a limiter outage leaves polling open');
 });
