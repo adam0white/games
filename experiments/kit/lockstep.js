@@ -34,7 +34,7 @@
 const same = (a, b) => !!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]);
 const digits = v => String(v).length + 1; // the JSON text of one integer and its comma
 
-export function lockstep({ id = 0, delay = 6, resendMs = 400, keepChecks = 32, adapt = null, fill = ints => ints } = {}) {
+export function lockstep({ id = 0, delay = 6, resendMs = 400, keepChecks = 32, adapt = null, fill = ints => ints, ahead = 1024 } = {}) {
   const start = delay; // ticks before this have no inputs on either phone
   let tick = 0, nextLocal = delay, stallTick = -1, calm = 0, stalls = 0, owed = 0, last = [];
   const mine = new Map(), theirs = new Map();
@@ -98,6 +98,10 @@ export function lockstep({ id = 0, delay = 6, resendMs = 400, keepChecks = 32, a
     receive(q, now = 0) {
       if (!Array.isArray(q) || q.length < 6 || q[0] !== id) return false;
       const [, ack, ct, ch, first, count] = q;
+      // A friend's input is for a tick at most its delay past its own tick, and its tick at most this phone's delay past
+      // ours: a few dozen ticks. A frame for whole-number ticks past `ahead` is refused, so a changed page cannot file inputs
+      // that are never stepped and never deleted.
+      if (!Number.isInteger(first) || !Number.isInteger(count) || count < 0 || first + count - 1 > tick + ahead) return false;
       let at = 6, prev = null;
       for (let n = 0; n < count; n++) {
         if (at >= q.length) return false;
