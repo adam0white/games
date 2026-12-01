@@ -1314,7 +1314,8 @@ const GAMES = {
     await page.evaluate(() => { localStorage.removeItem('alibi:set:hints'); localStorage.setItem('alibi-save', JSON.stringify({ level: 3, campaignVersion: 2, stars: { 1: 3, 2: 2 } })); });
     await page.goto(`${base}/alibi/?labRunSource=agent&lang=en`); await until(page, () => window.alibiState?.().screen === 'menu', 'menu');
     assert.ok(await page.isDisabled('#shift'), 'the stakeout is shut before case 8');
-    assert.equal(await page.locator('.kit-home').count(), 0, 'no small-games link without ?from=small');
+    assert.equal(await page.locator('.kit-home-small').count(), 0, 'no small-games link without ?from=small');
+    assert.equal(await page.textContent('#menu .kit-home-hub'), 'More games', 'opened directly: the menu links on to the other games');
     const saved = JSON.stringify({ level: 8, campaignVersion: 2, stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3, 7: 3 }, retries: {}, sound: true, daily: { last: '', streak: 0, best: 0, days: {} }, hardDaily: { last: '', streak: 0, best: 0, days: {} } });
     await page.evaluate(v => localStorage.setItem('alibi-save', v), saved);
     await page.goto(`${base}/alibi/?labRunSource=agent&lang=en&from=small`); await until(page, () => window.alibiState?.().screen === 'menu', 'menu');

@@ -79,6 +79,9 @@ body.frenzy #clock.final { font-size: 16px; line-height: 20px; }
 body.break #self, body.break #sprint, body.break #feed, body.break #top, body.break #net { display: none; }
 body.break #result { top: 50%; transform: translate(-50%, -50%); }
 .round-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; pointer-events: auto; }
+/* "More games": the all-games page at /, for a player who came straight here from a shared link. */
+.more-games { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .4em; color: inherit; text-underline-offset: 3px; }
+.more-games-row { margin: 8px 0 0; text-align: center; }
 .round-actions button { min-height: 44px; padding: 4px 12px; border: 1px solid var(--accent); border-radius: 8px; background: #2b2019; color: inherit; font: inherit; }
 #again { background: var(--accent); color: #211a15; font-weight: bold; }
 

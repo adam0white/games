@@ -335,13 +335,13 @@ try {
     await page.context().close();
   }
 
-  // ---- 6. The way back to the small games: only when the page was opened from there.
+  // ---- 6. The way back to the small games when the page was opened from there; otherwise a link on to the other games.
   for (const from of [true, false]) {
     const page = await open({ query: from ? '?from=small' : '' });
     await page.click('#pauseButton');
-    assert.equal(await page.locator('#pause .kit-home').count(), from ? 1 : 0, `the link on the pause card ${from ? 'shows with' : 'is absent without'} ?from=small`);
+    assert.equal(await page.locator('#pause .kit-home').count(), 1, 'one link on the pause card');
+    assert.equal(await page.textContent('#pause .kit-home'), from ? '‹ Small games' : 'More games', `the pause card links ${from ? 'back to the small games with' : 'on to the other games without'} ?from=small`);
     if (from) {
-      assert.equal(await page.textContent('#pause .kit-home'), '‹ Small games');
       const b = await page.locator('#pause .kit-home').boundingBox();
       assert.ok(b.height >= 43.5, 'the link is a 44 px target');
       await shot(page, 'from-small-pause');
@@ -349,13 +349,13 @@ try {
     await page.click('#resume');
     await playBed(page, 'skilled', 2);
     await page.waitForFunction(() => window.vineState().screen === 'result');
-    assert.equal(await page.locator('#result .kit-home').count(), from ? 1 : 0, `the link on the result card ${from ? 'shows with' : 'is absent without'} ?from=small`);
+    assert.equal(await page.locator(from ? '#result .kit-home-small' : '#result .kit-home-hub').count(), 1, `the result card links ${from ? 'back to the small games with' : 'on to the other games without'} ?from=small`);
     const hub = await page.evaluate(() => JSON.parse(localStorage.getItem('hub:results') || 'null'));
     assert.ok(hub?.vine?.wins === 1, 'a won bed is reported to the small games home as a win');
     if (from) { await page.waitForTimeout(500); await fitsNoScroll(page, 'result with the link'); await shot(page, 'from-small-result'); }
     await page.context().close();
   }
-  said.push('?from=small: link on the pause and result cards; absent without it; a win is written to hub:results');
+  said.push('?from=small: link back on the pause and result cards; without it, a link on to the other games; a win is written to hub:results');
 
   // ---- 7. Turkish: every word on the board, the pause card and the result card comes from the Turkish table.
   {

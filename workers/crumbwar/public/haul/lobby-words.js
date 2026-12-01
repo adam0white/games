@@ -1,6 +1,7 @@
 export const tables = {
   en: {
     language: 'TR', switchLanguage: 'Türkçeye geç', play: 'Play Haul',
+    moreGames: 'More games', // the all-games page at /, for a player who came straight here
     pitch: 'Bank sugar or pull the cracker home. Spending sugar subtracts from your score. Most points after 45 seconds wins.',
     solo: 'Learn with Coach · unrated', ranked: 'Find a player · ranked', invite: 'Invite a friend · unrated',
     home: 'Home page', climb: 'Climb', doors: 'Doors', arena: 'Arena', homeSections: 'Lobby sections',
@@ -65,6 +66,7 @@ export const tables = {
   },
   tr: {
     language: 'EN', switchLanguage: 'Switch to English', play: 'Haul oyna',
+    moreGames: 'Diğer oyunlar', // not read by a native speaker
     pitch: 'Şeker biriktir ya da krakeri yuvana çek. Harcadığın şeker puanından düşer. 45 saniye sonunda en çok puanı olan kazanır.',
     solo: 'Antrenör ile öğren · derecesiz', ranked: 'Oyuncu bul · dereceli', invite: 'Arkadaşını davet et · derecesiz',
     home: 'Ana sayfa', climb: 'Tırmanış', doors: 'Kapılar', arena: 'Arena', homeSections: 'Lobi bölümleri',

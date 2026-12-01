@@ -593,9 +593,10 @@ async function run(name, engine, device, localizationOnly = false) {
     assert.equal((await state(page)).mode, 'daily', 'again plays today\'s pond again');
     await leave();
     await page.evaluate(old => localStorage.setItem('ducklings-save', JSON.stringify(old)), kept);
-    // The small games' home: no way back without ?from=small; with it, on the menu and end cards, and a win is told to it.
+    // The small games' home: no way back without ?from=small (a link on to the other games instead); with it, on the menu and end cards, and a win is told to it.
     await goto('');
-    assert.equal(await page.locator('.kit-home').count(), 0, 'no link to the small games without ?from=small');
+    assert.equal(await page.locator('.kit-home-small').count(), 0, 'no link to the small games without ?from=small');
+    assert.equal(await page.locator('#menu .kit-home-hub').count(), 1, 'opened directly: the menu links on to the other games');
     await goto('?from=small');
     assert.equal(await page.locator('#menu .kit-home').textContent(), '‹ Small games');
     assert.equal(await page.locator('#end .kit-home').count(), 1);

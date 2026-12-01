@@ -123,7 +123,8 @@ async function run(test, phone) {
   const { page, requests, errors, labSent } = test;
   await menu(page);
   assert.match(await page.textContent('#menu'), /The game lab records play/, 'the recording notice comes before play');
-  assert.equal(await page.locator('.kit-home').count(), 0, 'no link to the small games when the page was opened directly');
+  assert.equal(await page.locator('.kit-home-small').count(), 0, 'no link to the small games when the page was opened directly');
+  assert.equal(await page.locator('#menu .kit-home-hub').count(), 1, 'opened directly: the menu links on to the other games');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'menu has no sideways scroll');
   await shot(page, phone, '01-menu');
 
