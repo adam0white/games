@@ -14,7 +14,7 @@ import { settings } from '../kit/settings.js';
 import * as story from './story.js';
 import * as sh from './shift.js';
 // Story beats and daily specials (data). A failed load just means a day without story.
-const storyData = Promise.all(['beats', 'specials'].map(n => fetch(`./story/${n}.json`).then(r => r.json()).catch(() => null))).then(([beats, sp]) => ({ beats: beats ?? [], specials: sp?.specials ?? [] }));
+const storyData = Promise.all(['beats', 'specials', 'tr'].map(n => fetch(`./story/${n}.json`).then(r => r.json()).catch(() => null))).then(([beats, sp, tr]) => ({ beats: beats ?? [], specials: sp?.specials ?? [], tr: tr ?? { beats: {}, specials: {} } }));
 import { hint } from '../kit/hint.js';
 import { noZoom } from '../kit/zoom.js'; noZoom();
 import { trail } from '../kit/feel.js';
@@ -783,7 +783,7 @@ function endDay() {
   $('dayStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
   $('ledger').innerHTML = `<tr><td>${t('served')}</td><td>${day.served}</td></tr><tr><td>${t('earned')}</td><td>${day.earned}</td></tr><tr><td>${t('tips')}</td><td>${day.tips}</td></tr>${day.lost ? `<tr><td>${t('walkouts')}</td><td>${day.lost}</td></tr>` : ''}${day.robbed ? `<tr><td>${t('robbed')}</td><td>${day.robbed}</td></tr>` : ''}${wages ? `<tr><td>${t('wages')}</td><td>−${wages}</td></tr>` : ''}<tr class="total"><td><i class="coin"></i></td><td>${save.coins}</td></tr>`;
   $('dayLine').textContent = first ? t('t7') : '';
-  $('dayMissions').innerHTML = fin.map(o => `<li class="won">✓ ${esc(o.text)} <b>+${o.reward}</b></li>`).join('') + (save.story?.open ?? []).slice(0, 3).map(o => `<li>${esc(o.text)} <b>${story.progress(o)}</b></li>`).join('');
+  $('dayMissions').innerHTML = fin.map(o => `<li class="won">✓ ${esc(doneText(o))} <b>+${o.reward}</b></li>`).join('') + (save.story?.open ?? []).slice(0, 3).map(o => `<li>${esc(storyMissionText(o))} <b>${story.progress(o)}</b></li>`).join('');
   coach(null); fingerOff(); gauge(null);
   SFX.star(); art.view('room');
   show('dayEnd');
@@ -1034,7 +1034,7 @@ function pickWheel(id) {
   if (id === 'hire' && staff.length >= sim.STAFF_MAX) return;
   phase = 'stunt'; g.model.bubble.hide(); g.wheeled = id;
   const fin = tally({ type: 'wheel', action: id }); rec.event('wheel', { action: id, mood: g.mood, when: ctx });
-  for (const o of fin ?? []) floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, `✓ ${o.text} +${o.reward}`, 'gold');
+  for (const o of fin ?? []) floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, `✓ ${doneText(o)} +${o.reward}`, 'gold');
   ({ kick_out: SFX.boing, slap: SFX.slap, fridge: SFX.whoosh, pan: SFX.sizzle, microwave: SFX.hum, cook_self: SFX.sizzle, lock_out: SFX.clunk, trash: SFX.crash, rob: SFX.jingle, hire: SFX.happy, fight: SFX.punch }[id] ?? SFX.tap)();
   if (w.stunt === 'fight') return fightStart(won => afterFight(won, me, ctx));
   art.view(['fridge', 'microwave', 'cook_self'].includes(id) ? 'left' : ['fly', 'into', 'out', 'join', 'shake'].includes(w.stunt) ? 'stunt' : 'serve');
@@ -1398,7 +1398,7 @@ function doAct(id) {
 function applyAct(e, id, won) {
   const s = rush, out = sh.act(s, e, id, won); if (!out) return;
   ({ kick_out: SFX.boing, slap: SFX.slap, fridge: SFX.whoosh, pan: SFX.sizzle, microwave: SFX.ding, cook_self: SFX.sizzle, lock_out: SFX.clunk, trash: SFX.crash, rob: SFX.jingle, hire: SFX.happy, fight: SFX.punch }[id] ?? SFX.tap)();
-  const fin = tally({ type: 'wheel', action: id }); for (const o of fin ?? []) floater({ x: innerWidth / 2, y: innerHeight * 0.36 }, `✓ ${o.text} +${o.reward}`, 'gold');
+  const fin = tally({ type: 'wheel', action: id }); for (const o of fin ?? []) floater({ x: innerWidth / 2, y: innerHeight * 0.36 }, `✓ ${doneText(o)} +${o.reward}`, 'gold');
   rec.event('wheel', { action: id, mood: e.mood, when: 'rush', left: Math.round(e.left), won: id === 'fight' ? won : undefined });
   const at = { x: innerWidth / 2, y: innerHeight * 0.3 };
   floater(at, `${WHEEL_ICON[id]} ${t('rd_' + id + (id === 'fight' && !won ? '_lost' : ''), { n: out.coins })}`, out.closed || (id === 'fight' && !won) ? 'bad' : 'gold');
@@ -1652,29 +1652,44 @@ function rushEnd() {
 let storyBook = null, storyQueue = [], storyToasts = [], pendingCatch = null;
 storyData.then(d => { storyBook = d; });
 const storyOpen = () => $('story').style.display === 'block';
+// Story text in the player's language. story/tr.json holds the Turkish; the saved story keeps English and ids, so a
+// language switch changes every line at once and old saves need nothing.
+const trBook = () => W.lang() === 'tr' && storyBook?.tr;
+function beatText(b) {
+  const x = trBook()?.beats?.[b.id]; if (!x) return b;
+  const ch = b.choice && b.choice.map(c => ({ ...c, text: x.choice?.[c.id]?.text ?? c.text, lines: x.choice?.[c.id]?.lines ?? c.lines }));
+  return { ...b, speaker: x.speaker ?? b.speaker, lines: x.lines ?? b.lines, choice: ch ?? b.choice };
+}
+function storyMissionText(o) {
+  const tr = trBook(); if (!tr) return o.text;
+  const b = storyBook.beats.find(x => x.mission?.id === o.id); return (b && tr.beats?.[b.id]?.mission) || o.text;
+}
+const spText = sp => story.specialText({ ...sp, textTpl: trBook()?.specials?.[sp.id] ?? sp.textTpl }, d => t('r_' + d));
+// A finished mission or special, as the banner and floaters show it.
+const doneText = o => o.special && save.story?.special && 'special:' + save.story.special.id === o.id ? spText(save.story.special) : storyMissionText(o);
 function nextStory() {
-  const b = storyQueue.shift();
+  const raw = storyQueue.shift(), b = raw && (raw.translated ? raw : beatText(raw));
   if (!b) { $('story').style.display = 'none'; if (pendingCatch && pendingCatch === g && phase === 'order') { pendingCatch = null; startCatch(); } else pendingCatch = null; toastNext(); return; }
-  const m = story.see(save, b); store();
+  const m = story.see(save, raw); store();
   $('storyWho').textContent = b.speaker ?? '';
   $('story').className = 'k-' + b.kind;
   $('storyLines').innerHTML = b.lines.map(l => `<p>${esc(l)}</p>`).join('');
-  $('storyMission').innerHTML = m ? `<b>${t('mission')}</b> ${esc(m.text)}${m.reward ? ` <span class="rw"><i class="coin"></i>${m.reward}</span>` : ''}` : '';
+  $('storyMission').innerHTML = m ? `<b>${t('mission')}</b> ${esc(storyMissionText(m))}${m.reward ? ` <span class="rw"><i class="coin"></i>${m.reward}</span>` : ''}` : '';
   const btns = $('storyBtns');
   if (b.choice) {
     btns.innerHTML = b.choice.map(c => `<button data-c="${c.id}">${esc(c.text)}</button>`).join('');
-    for (const el of btns.querySelectorAll('button')) el.onclick = e => { e.stopPropagation(); SFX.tap(); const c = b.choice.find(x => x.id === el.dataset.c); save.story.choice[b.id] = c.id; store(); rec.event('choice', { beat: b.id, choice: c.id }); storyQueue.unshift({ ...b, id: b.id + ':' + c.id, choice: null, mission: null, lines: c.lines }); nextStory(); };
+    for (const el of btns.querySelectorAll('button')) el.onclick = e => { e.stopPropagation(); SFX.tap(); const c = b.choice.find(x => x.id === el.dataset.c); save.story.choice[raw.id] = c.id; store(); rec.event('choice', { beat: raw.id, choice: c.id }); storyQueue.unshift({ ...b, id: raw.id + ':' + c.id, choice: null, mission: null, lines: c.lines, translated: true }); nextStory(); };
   } else { btns.innerHTML = `<button class="main">${t('okBtn')}</button>`; btns.firstChild.onclick = e => { e.stopPropagation(); SFX.tap(); nextStory(); }; }
   $('story').style.display = 'block';
   SFX.happy();
 }
-function toastNext() { const b = storyToasts.shift(); if (!b) return; coach(`${b.speaker ? b.speaker + ': ' : ''}${b.lines.join(' ')}`, 5); later(5500, toastNext); }
+function toastNext() { const r = storyToasts.shift(); if (!r) return; const b = beatText(r); coach(`${b.speaker ? b.speaker + ': ' : ''}${b.lines.join(' ')}`, 5); later(5500, toastNext); }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function tally(ev) {
   if (!storyBook || !save.tutorial) return [];
   const done = story.count(save, ev);
   for (const o of done) {
-    if (ev.type !== 'dayEnd') later(400, () => { banner(t(o.special ? 'specialDone' : 'missionDone'), `${o.text}  +${o.reward}`); SFX.star(); hud(); });
+    if (ev.type !== 'dayEnd') later(400, () => { banner(t(o.special ? 'specialDone' : 'missionDone'), `${doneText(o)}  +${o.reward}`); SFX.star(); hud(); });
     rec.event('mission', { id: o.id, reward: o.reward });
   }
   if (done.length) store();
@@ -1685,8 +1700,7 @@ function missionChip() {
   const s = save.story, o = s?.open?.[0], sp = s?.special?.day === save.day && !s.special.paid ? s.special : null;
   const el = $('mission');
   if (!save.tutorial || (!o && !sp)) { el.style.display = 'none'; return; }
-  const dish = d => t('r_' + d);
-  el.innerHTML = [o && `<div>📜 ${esc(o.text)} <b>${story.progress(o)}</b></div>`, sp && `<div>⭐ ${esc(story.specialText(sp, dish))} <b>${Math.min(sp.got, sp.n)}/${sp.n}</b></div>`].filter(Boolean).join('');
+  el.innerHTML = [o && `<div>📜 ${esc(storyMissionText(o))} <b>${story.progress(o)}</b></div>`, sp && `<div>⭐ ${esc(spText(sp))} <b>${Math.min(sp.got, sp.n)}/${sp.n}</b></div>`].filter(Boolean).join('');
   el.style.display = screen === 'play' ? 'block' : 'none';
 }
 

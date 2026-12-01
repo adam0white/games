@@ -1,0 +1,372 @@
+{
+  "beats": {
+    "r0d1_open": {
+      "speaker": "Puddleford",
+      "lines": [
+        "Puddleford'da kahvaltı gökten düşer.",
+        "Nana'nın eski tepsisini al. Biri acıkmış."
+      ]
+    },
+    "r0d2_gus": {
+      "speaker": "Gus",
+      "lines": [
+        "Havuç çubukları. Her zamanki gibi.",
+        "Nana'n uçlarını düz keserdi. Öylesine söylüyorum."
+      ],
+      "mission": "Gus havuç çubukları istiyor. Uçları düz kesilmiş."
+    },
+    "r0d2_crumb": {
+      "speaker": "Crumb",
+      "lines": [
+        "Bir güvercin seyyar tezgâha konuyor, bir havuç çubuğu alıyor ve kalıyor. Gu gu."
+      ]
+    },
+    "r0d3_note": {
+      "speaker": "Sandık notu",
+      "lines": [
+        "Havuçları yıka. Bir bulutun içinden geçtiler.",
+        "-- N."
+      ],
+      "mission": "Tertemiz bir gün. Tepside tek bir fazlalık olmasın."
+    },
+    "r0d4_marigold": {
+      "speaker": "Marigold",
+      "lines": [
+        "On üzerinden dört.",
+        "Daha tatmadım. Zaman kazanıyorum."
+      ],
+      "mission": "Marigold'u dördün üstüne çıkar: 2 harika yemek"
+    },
+    "r1d1_diner": {
+      "speaker": "Puddleford",
+      "lines": [
+        "Gerçek bir lokanta! Bir ocak! Kapısı yalnızca biraz sıkışıyor!",
+        "Crumb vestiyer askısına yerleşiyor. Kimse itiraz etmiyor."
+      ],
+      "mission": "Yeni ocağa patronun kim olduğunu göster: 3 harika"
+    },
+    "r1d2_fork": {
+      "speaker": "Çatal",
+      "lines": [
+        "PUDDLEFORD GAZETESİ, yazan Çatal: İki çatal. Dürüst havuçlar.",
+        "Yazıyı yükseğe asıyorsun. Nana dönerse göreceği bir yere."
+      ]
+    },
+    "r1d3_note": {
+      "speaker": "Sandık notu",
+      "lines": [
+        "Yumurtayı nazikçe kızart. İnsanlara da öyle davran. -- N.",
+        "Not: İnsanları kızart demedim. Sadece nazik ol."
+      ],
+      "mission": "İki tabak sahanda yumurta, nazikçe kızartılmış. Onun kuralları."
+    },
+    "r1d3_crumb": {
+      "speaker": "Crumb",
+      "lines": [
+        "Crumb yazar kasanın zilini çalıyor. Ödeyen yok. Bir daha çalıyor."
+      ]
+    },
+    "r1d4_vane": {
+      "speaker": "Sterling Vane",
+      "lines": [
+        "Ben Sterling Vane. Bu lokantayı satın alacağım. Gökyüzünü de. Ha!",
+        "Kapak'tan önce bu kasaba TEK bir şalgamı paylaşırdı. Bir daha asla paylaşmam."
+      ],
+      "mission": "25 para bahşiş kazan. Vane yapamazsın dedi."
+    },
+    "r1d4_mop": {
+      "speaker": "Puddleford",
+      "lines": [
+        "Vane öfkeyle çıkıyor, paspas kovasına basıyor ve daha yavaş bir öfkeyle çıkıyor."
+      ]
+    },
+    "r2d1_wheel": {
+      "speaker": "Sandık notu",
+      "lines": [
+        "Büyük tahta çarklı bir sandık. Üstüne boyayla yazılmış: GÖRGÜ.",
+        "1. kural: herkesi doyur. Yemek mi attılar? Önce çarkı çevir. SONRA doyur. -- N."
+      ],
+      "mission": "İlk çorba. Çark seni izliyor.",
+      "payoffs": {
+        "kick_out": "Çalılığa tekme. Bir dakika sonra döner, saçında yapraklarla menü ister.",
+        "slap": "Islak balıkla bir tokat. Göz kırpıyor, özür diliyor, çorba istiyor.",
+        "fridge": "Buzdolabına. Titreyerek çıkıyor: 'Sıcak bir şey lütfen.'",
+        "pan": "Cız, zıpla, zıpla, zıpla. Kaşlar yanık. Artık çok kibar.",
+        "microwave": "Ding! Saçları dimdik bir misafir çıkıyor. 'Bir salata lütfen.'",
+        "cook_self": "Kendisi pişirmeye çalışıyor. Alev alıyor. Yine de alçakgönüllüce yiyor.",
+        "lock_out": "Bir saat burnu camda. İçeri alınıyor, doyuruluyor, çok sessiz."
+      }
+    },
+    "r2d2_heckler": {
+      "speaker": "Kaba misafir",
+      "lines": [
+        "Bu çorba ISLAK. ŞAP!",
+        "Çorba burnundan damlıyor. Çark gıcırdıyor, dönüyor ve birini gösteriyor."
+      ],
+      "mission": "Birinin serinlemesi lazım. Önce buzdolabı, sonra yemek."
+    },
+    "r2d2_crumb": {
+      "speaker": "Crumb",
+      "lines": [
+        "Tezgâhtaki bir kalzone sallanıyor. Çatlıyor. İçinden Crumb çıkıyor. Gu gu."
+      ]
+    },
+    "r2d3_gus": {
+      "speaker": "Gus",
+      "lines": [
+        "Peki. Bu Wren'in yazısı. Nana'nın. Ona söz verdim: fazlasını söylemem.",
+        "Çatalını tabağa dimdik saplayıp gidiyor. Hep böyle yapar."
+      ],
+      "mission": "Dört harika. Sanki o okuyormuş gibi pişir."
+    },
+    "r2d4_goodbye": {
+      "speaker": "Evlat",
+      "lines": [
+        "Yaşıyor. Yukarıda. Havuç gönderiyor.",
+        "Peki neden veda etmedi?"
+      ]
+    },
+    "r2d4_notvane": {
+      "speaker": "Bay Notvane",
+      "lines": [
+        "Merhaba. Ben normal bıyıklı, normal bir misafirim.",
+        "Bıyık çorbasına düşüyor. Etrafından yiyor, vakarla."
+      ],
+      "mission": "Bir 'normal misafir'. Önce kapıyı kilitle, sonra doyur."
+    },
+    "r3d1_siphon": {
+      "speaker": "Sterling Vane",
+      "lines": [
+        "(Kulesinden, megafonla) SİFONU GÖRÜN! GÖKTEKİ BÜTÜN YEMEK BENİM!",
+        "Megafon cızırdıyor. Şapkası uçuyor. Tepsine ezik bir kutu düşüyor."
+      ],
+      "mission": "Sifonundan kutular yağıyor. 3 siparişi temiz yakala."
+    },
+    "r3d2_fork": {
+      "speaker": "Çatal",
+      "lines": [
+        "ÇATAL: Bulutun altındaki yerin adı Sky Kitchen olsun. Dört çatal.",
+        "Vane & Gleam havucunu satın alır. Sky Kitchen onun için savaşır. Tadına bakın."
+      ],
+      "mission": "Blender geldi. İlk smoothie, topaksız."
+    },
+    "r3d2_crumb": {
+      "speaker": "Crumb",
+      "lines": [
+        "Crumb tepsideki kılçıkları topluyor ve 'Vane' dosyasına kaldırıyor."
+      ]
+    },
+    "r3d3_note": {
+      "speaker": "Sandık notu",
+      "lines": [
+        "Aşağıda biri çileklerimi emip yukarı kutu yolluyor.",
+        "Ayıp. Yakalamaya devam. Ben iyiyim. Çoğunlukla. -- N."
+      ],
+      "mission": "Beş harika. 'Çoğunlukla'yı 'iyi'ye çevir."
+    },
+    "r3d3_marigold": {
+      "speaker": "Marigold",
+      "lines": [
+        "On üzerinden altı.",
+        "Ağlama. Kendi anneme üç vermiştim."
+      ]
+    },
+    "r3d4_vane": {
+      "speaker": "Sterling Vane",
+      "lines": [
+        "Şefe iltifatlarımla! ŞAP.",
+        "Burger suratında. Çark dönüyor. Vane'in gözleri kocaman açılıyor."
+      ],
+      "mission": "Burger fırlattı. Tavaya at. Sonra doyur.",
+      "payoffs": {
+        "pan": "Zıpla, zıpla, cız. Vane dışarı düşüyor, hafifçe tütüyor ve patates kızartması istiyor."
+      }
+    },
+    "r4d1_letter": {
+      "speaker": "Nana",
+      "lines": [
+        "Evlat. Bulutu bırakırsam sürüklenip gider. O yüzden aşağı inemedim.",
+        "Tepsi benim vedamdı. Sen onu her gün, bir gün bile atlamadan tuttun. -- Nana"
+      ],
+      "mission": "Biftek tabağı. Onun için değil, misafir için pişir."
+    },
+    "r4d2_vane": {
+      "speaker": "Sterling Vane",
+      "lines": [
+        "Tepsini bana sat. Onun hâlâ nişan aldığı tek tepsi o.",
+        "Neden hiçbir şey yakalayamıyorum? HUNİM var. Kocaman bir huni."
+      ],
+      "mission": "Altı harika. Nasıl yapıldığını izlesin."
+    },
+    "r4d2_cabbage": {
+      "speaker": "Puddleford",
+      "lines": [
+        "Vane'in hunisine bir lahana düşüyor. Vane de hunide. Eve huniyi giyip gidiyor."
+      ]
+    },
+    "r4d3_gus": {
+      "speaker": "Gus",
+      "lines": [
+        "Bütün kasaba yesin diye yukarı çıktı. Kapak onun bahçesi.",
+        "Onu kendin bulasın diye söz verdim. Yukarı baktın. Aferin."
+      ],
+      "mission": "Gus balık tabağı istiyor. Bunu hak etti."
+    },
+    "r4d3_crumb": {
+      "speaker": "Crumb",
+      "lines": [
+        "Crumb artık minicik bir papyon takıyor. Kimse vermedi. Gu gu."
+      ]
+    },
+    "r4d4_card": {
+      "speaker": "Sandık notu",
+      "lines": [
+        "Boş bir tarif kartı. En üstte: SENİN YEMEĞİN.",
+        "En altta: Benim değil. Yıldızlar için değil. Senin. -- N."
+      ]
+    },
+    "r4d4_vane_cooks": {
+      "speaker": "Sterling Vane",
+      "lines": [
+        "BENİM mi pişirmemi istiyorsun? Benim ÇALIŞANLARIM var.",
+        "Tava yanıyor. Önlük yanıyor. 'Bunu her gün NASIL yapıyorsun?'"
+      ],
+      "mission": "Fazla mı titiz? Tavayı ona ver. Öğrensin.",
+      "payoffs": {
+        "cook_self": "Kendi yanık ekmeğini sessizce yiyor. Sonra tarifi istiyor."
+      }
+    },
+    "r5d1_clog": {
+      "speaker": "Puddleford",
+      "lines": [
+        "Otobüs boyunda bir balkabağı Sifona düşüyor. BLURP.",
+        "Vane'in kulesi çorbayla doluyor. Çizgili şemsiyeli bir hanım süzülerek iniyor."
+      ],
+      "mission": "Bir numaralı masada oturuyor. Beş temiz yakalama. Nefes al."
+    },
+    "r5d2_nana": {
+      "speaker": "Nana",
+      "lines": [
+        "Merhaba, evlat. Pişirdiğin her sipariş benim ders planımdı.",
+        "Bugün ben misafirim. Bana... Senin Yemeğin, lütfen."
+      ],
+      "mission": "Nana 'Senin Yemeğin' istiyor. Kusursuz olsun."
+    },
+    "r5d2_marigold": {
+      "speaker": "Marigold",
+      "lines": [
+        "On üzerinden yedi. Verdiğim en yüksek not. Çerçeveletme.",
+        "...Çerçeveletmişsin. Peki. Yedi buçuk."
+      ],
+      "mission": "Marigold'a et ve balık. Hedef sekiz."
+    },
+    "r5d2_crumb": {
+      "speaker": "Crumb",
+      "lines": [
+        "Crumb'ın veresiyesi: 412 kızartma. Nana tek bir tohumla ödüyor. Crumb kabul ediyor."
+      ]
+    },
+    "r5d3_fork": {
+      "speaker": "Çatal",
+      "lines": [
+        "ÇATAL: Beş çatal. Gökteki en iyi masa yeryüzünde.",
+        "Havuçların uçları düz kesilmişti. Kontrol ettim."
+      ]
+    },
+    "r5d3_vane": {
+      "speaker": "Evlat",
+      "lines": [
+        "Vane'in kulesi dize kadar çorba. İki gündür bir şey yemedi.",
+        "Bunda yıldız yok. İzleyen de yok. İlk tabağı ona götürsen mi?"
+      ],
+      "choice": {
+        "carry": {
+          "text": "Götür",
+          "lines": [
+            "Vane son kırıntısına kadar yiyor. 'Bana daha önce kimse tabak getirmemişti.'",
+            "'Acaba... bir iş var mı? Bulaşık yıkayabilirim.'"
+          ]
+        },
+        "wait": {
+          "text": "Kendisi gelsin",
+          "lines": [
+            "Kapanışta sırılsıklam kapıyı çalıyor. Onu doyuruyorsun. Birinci kural.",
+            "Son kırıntısına kadar yiyor. 'Acaba... bir iş var mı?'"
+          ]
+        }
+      }
+    },
+    "r5d4_gus": {
+      "speaker": "Gus",
+      "lines": [
+        "Her zamanki. Uçları düz kesilmiş. ...Sağ ol, evlat.",
+        "Çatalı tabakta dimdik duruyor. Altına sıkıştırılmış: bir Gazete basın kartı."
+      ],
+      "mission": "Sekiz harika. Yıldızlar için değil. Onlar için."
+    },
+    "r5d4_hole": {
+      "speaker": "Nana",
+      "lines": [
+        "Sifon bulutumu deldi. Fasulyelerimin üstüne yağmur yağıyor.",
+        "Bu dizlerle onu kim tamir edecek?"
+      ]
+    },
+    "r6d1_roof": {
+      "speaker": "Nana",
+      "lines": [
+        "Çatı Bahçesi. Crumb'ın tohumunu ek. Attığın her artığı da.",
+        "Burada artıklar filizlenir. Kapma, yetiştir."
+      ],
+      "mission": "Bahçeyi büyüt: 10 harika yemek."
+    },
+    "r6d2_crumb": {
+      "speaker": "Crumb",
+      "lines": [
+        "Nana'nın ödediği tohum filizlendi. Bir kızartma ağacı çıktı. Crumb ağlıyor."
+      ]
+    },
+    "r7d1_galley": {
+      "speaker": "Sterling Vane",
+      "lines": [
+        "Sifonu balon olarak yeniden yaptım. Artık yalnızca DIŞARI üflüyor.",
+        "Çorba kokuyor. Bu senin Balon Mutfağın. Kapağa dikkat. Ha!"
+      ],
+      "mission": "500 para bahşiş kazan. Yükseklik insanı nazik yapar."
+    },
+    "r8d1_cloud": {
+      "speaker": "Nana",
+      "lines": [
+        "Ocağım, Kapak'ın içinde. Sifonun açtığı delik tam orada.",
+        "Her harika tabak buluttan bir parça daha diker. Haydi, dikmeye."
+      ],
+      "mission": "Bulutu dik: 12 harika yemek."
+    },
+    "r9d1_hillbrook": {
+      "speaker": "Puddleford",
+      "lines": [
+        "Onarılan bulut Hillbrook'un üstüne süzülüyor. Oradaki bir çocuk havuç yakalıyor.",
+        "Gıcırdayan bir tezgâhı var. Yemeğin neden düştüğünü bilmiyor. Yukarı bakıyor."
+      ],
+      "mission": "Aşağıda biri var. 6 temiz yakalama, nazikçe nişan al."
+    },
+    "r10d1_handoff": {
+      "speaker": "Evlat",
+      "lines": [
+        "Hillbrook için bir sandık hazırlıyorsun: bir havuç, ezik bir tepsi, bir kart.",
+        "Havuçları yıka. Bir bulutun içinden geçtiler. Tek bir harfle imzalıyorsun."
+      ],
+      "mission": "En Üst Masa için üç şefin pastası."
+    }
+  },
+  "specials": {
+    "order_of_day": "Günün siparişi: {dish}. {n} tane servis et.",
+    "neat_day": "Tertemiz gün: tepside fazlalık yok. Tek bir tane bile.",
+    "neat_catches": "Temiz eller: {n} siparişi temiz yakala.",
+    "triple_star": "Üç yıldız: bugün {n} harika yemek.",
+    "quick_service": "Hızlı servis: {n} misafiri surat asmadan doyur.",
+    "tip_jar": "Bahşiş kavanozu: bugün {n} para bahşiş kazan.",
+    "crumb_birthday": "Bugün Crumb'ın doğum günü. {n} temiz yakalama. Kutu değil, kırıntı istiyor.",
+    "vane_binoculars": "Vane dürbünle izliyor. Çarkı bir kez çevir. El salla.",
+    "marigold_mother": "Marigold annesini getirdi. {n} harika yemek. Annesi hep üç verir."
+  }
+}
