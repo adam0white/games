@@ -964,7 +964,7 @@ export const pageRuns = {
     assert.ok(rows.every(r => r.fits) && rows.every(r => r.place !== ''), 'rows fit their table; people are numbered');
     assert.equal(await page.$('.board img'), null, 'and makes no element');
     assert.equal(await page.textContent('.board.daily .mine'), 'Yours today: 812');
-    assert.match(await page.textContent('#boards'), /Nobody here yet\. Be the first\./, 'an empty table invites a first score');
+    assert.match(await page.textContent('#boards'), /Nobody has played today yet\. Be the first today\./, 'an empty daily table invites a first score');
     assert.match(await page.textContent('.feed .item'), /^Mira set 1,240 on Lantern · Today's river · /);
     assert.deepEqual(await page.$$eval('.feed .item.is-bot', items => items.map(i => [/^Bots set today’s par on /.test(i.textContent), !!i.querySelector('.bot')])), [[true, true]], 'the bots are one marked line');
     assert.equal(await page.$('#streak'), null, 'no streak'); assert.equal(await page.evaluate(() => localStorage.getItem('today:days')), null, 'and nothing written');
