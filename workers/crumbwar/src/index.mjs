@@ -108,6 +108,12 @@ export default {
     // The watch job reads this. It needs no key: an alert names a room, a head count and a tick rate, nothing about a
     // player, and only the last six hours are shown. Alerts from load test rooms are shown to the load test key only.
     if (path === base + '/api/health') {
+      // Each read reaches the one `alerts` Directory object. Count it per address, as the Arena board is.
+      if (!trusted && env.JOIN_LIMIT) {
+        let ok = true;
+        try { ok = (await env.JOIN_LIMIT.limit({ key: 'health:' + (request.headers.get('CF-Connecting-IP') || 'local') })).success; } catch {}
+        if (!ok) return new Response('too many requests, wait a minute', { status: 429, headers: { 'Retry-After': '60' } });
+      }
       const alerts = await env.DIRECTORY.getByName('alerts').alerts(Date.now() - 6 * 3600_000, trusted);
       return Response.json({ now: Date.now(), alerts }, { headers: { 'Cache-Control': trusted ? 'no-store' : 'public, max-age=60' } });
     }
@@ -149,7 +155,8 @@ export default {
       try { return await join(name, extra); }
       catch (error) { console.error(error); return null; }
     };
-    if (resume && back !== avoid && /^[a-z]{2,5}-\d{1,3}$/.test(back)) {
+    // Only a name the directory could have issued (<region>-<n>): any other prefix would create a Room object per name.
+    if (resume && back !== avoid && /^[a-z]{2,5}-\d{1,3}$/.test(back) && REGIONS.has(back.split('-')[0])) {
       const r = await tryJoin(back, '&explicit=1');
       if (r?.status === 101 || (haul && r && r.status !== STALE_ROOM_STATUS)) return r;
       if (!r || r.status === STALE_ROOM_STATUS) {

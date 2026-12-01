@@ -99,6 +99,7 @@ h2 { font-size:35px; line-height:1.05; letter-spacing:-.045em; margin:7px 0 10px
 .actions { display:flex; gap:6px; margin-top:7px }
 #next { flex:1; border-color:var(--ink); border-radius:2px; color:var(--paper); background:var(--ink); font-size:14px; font-weight:600 }
 #replay { width:44px; font:23px Georgia,serif; border-radius:2px }
+#shareDay { padding:0 12px; border-radius:2px; font-size:14px; font-weight:600 }
 [hidden] { display:none !important }
 @media(max-height:525px) and (orientation:landscape) {
   #book { width:auto; display:grid; grid-template-columns:min(32vw,220px) min(50vw,calc((100svh - 52px)*.75)); grid-template-rows:auto 1fr; gap:0 18px }

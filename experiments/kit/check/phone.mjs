@@ -193,6 +193,8 @@ async function savedPhone(page, g) {
   if (g.music) assert.equal(await page.textContent(g.music.button), g.music.off, 'music: off survives reload');
   await pause();
   if (g.menu) await page.click(g.menu);
+  // A page's own extra steps after the shared part (Harvest: Share today after a daily morning).
+  if (g.after) await g.after(page, { until, sleep, base });
 }
 
 // The joystick's numbers: 55 px of travel is full speed, a dead zone of 0.15 of that, and a 70 px leash that drags the origin.

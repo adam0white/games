@@ -1227,6 +1227,7 @@ async function run({ name, engine, device }) {
     assert.equal(daily.game.level, 4);
     const dailyResult = await finishLesson(page, await steering(page, name));
     assert.equal(dailyResult.home, daily.game.sheep.length);
+    assert.ok(await page.locator('#shareDay').isVisible(), 'Share today on the daily end card');
     const afterDaily = await state(page);
     assert.equal(afterDaily.saved.unlocked, 2, 'a high daily clear cannot unlock a campaign evening');
     assert.equal(afterDaily.stars[daily.game.level], undefined, 'daily stars are separate from the campaign');

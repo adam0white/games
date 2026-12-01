@@ -250,6 +250,20 @@ export const pages = {
     },
     hint: { key: 'harvest:hint', delay: 3000, moved: () => window.harvestState().finger, legacy: { 'harvest-save': '{"v":1,"runs":4}' } },
     music: { button: '#music2', key: 'harvest-music', on: 'Music: on', off: 'Music: off', hook: () => window.harvestMusic?.() },
+    // Share today (kit/daycard.js, 2026-11-30): today's field, cut to two seconds by ?time=, ends on a result card with the
+    // button; a tap with no share sheet copies the card (the day, the stars, the wheat, the /today/ link) and asks no server.
+    async after(page, { until, base }) {
+      await page.goto(`${base}/harvest/?time=2&lang=en&labRunSource=agent`); await until(page, () => window.harvestState?.(), 'game script');
+      await page.evaluate(() => { window.copied = ''; Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } }, configurable: true }); });
+      await page.click('#daily'); await until(page, () => window.harvestState().screen === 'end', 'today\'s field ends', 15000);
+      assert.equal(await page.isVisible('#shareDay'), true, 'Share today on the daily result'); assert.equal(await page.textContent('#shareDay'), 'Share today');
+      const asked = [], spy = r => asked.push(r.url()); page.on('request', spy);
+      await page.click('#shareDay'); await until(page, () => window.copied, 'the card is copied');
+      await page.waitForTimeout(300); page.off('request', spy);
+      assert.deepEqual(asked, [], 'Share today asks no server');
+      assert.match(await page.evaluate(() => window.copied), /^🌾 Harvest Morning · Today’s field · [A-Z][a-z]{2} \d{1,2}\n[⭐☆]{3} (X|[0-3])\/3 · \d+ wheat\nhttps:\/\/play\.adamwhite\.work\/today\/$/u);
+      assert.equal(await page.textContent('#shareDay'), 'Copied');
+    },
   },
   flock: {
     clock: true, sound: '#sound', saveKey: 'night-flock-2:save', pausePosition: { x: 8, y: 23 },

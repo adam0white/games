@@ -22,7 +22,7 @@ A Wordle/Puzzmo daily ritual on top of the existing typed-name boards, made live
 
 Build order:
 1. Today page: one daily per game, day-scoped boards. **Built 2026-11-30.**
-2. Spoiler-free share card per daily (Lantern has dare links; extend).
+2. Spoiler-free share card per daily (Lantern has dare links; extend). **Built 2026-11-30** for seven dailies (`kit/daycard.js`); Lantern and Seed Sling not yet.
 3. Labeled bots that really play today's seed, as par lines. **Built for Lantern's daily.**
 4. True activity: new bests feed; human counts only. **Built.**
 5. Device streaks and personal trend, not percentiles. **Streak built.**

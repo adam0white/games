@@ -8,6 +8,8 @@ import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
 import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
+import { dayCard } from '../../kit/daycard.js';
+import { dayShare } from '../../kit/share.js';
 import { liquidSurface } from './liquid.js';
 import { DAILY_KEY, dailyPour, validBest, dailyBest } from './daily.js';
 import { t, apply, lang } from './words.js';
@@ -111,6 +113,13 @@ const COLORS = { juice: ['#ff8a3d', '#ffc078', '#e8692a'], honey: ['#e39a12', '#
 // Play recording for the game lab (kit/lab.js): one run for each pour, started by Play, Daily pour, Next or Again.
 // Opened from the small games' home (?from=small): a way back on the menu and end cards.
 const rec = home(lab('wild-pour', { lang }), { back: ['#menu .card', '#end .card'], lang });
+// Share today (kit/daycard.js): each glass on the line, in the band or out, and the stars; never the amounts or the target.
+const dayButton = dayShare($('shareDay'), () => {
+  if (!daily || !s?.over) return '';
+  const [lo, hi] = band(s);
+  const marks = s.glasses.map(gl => gl.n === s.L.target ? 'hit' : gl.n >= lo && gl.n <= hi ? 'near' : 'miss');
+  return dayCard({ game: 'wild-pour', day: daily.day, lang: lang(), marks, score: s.won ? { n: s.stars, of: 3 } : { lost: true, of: 3 } });
+}, { lang });
 let runOpen = false;
 function runEnd(outcome) {
   if (!runOpen || !s) return;
@@ -296,6 +305,7 @@ function showEnd() {
   $('endSub').textContent = s.why === 'spill' ? t('spilled', { n: s.spilled }) : offText(s) + (s.won ? '' : ` · ${t('againTap')}`);
   $('next').style.display = !daily && s.won && lvl < LEVELS ? '' : 'none';
   $('retry').classList.toggle('main', !s.won || lvl === LEVELS);
+  dayButton.show(!!daily);
 }
 function again() { start(lvl, daily); }
 

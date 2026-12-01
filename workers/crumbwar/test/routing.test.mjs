@@ -166,3 +166,31 @@ test('legacy entry modules rescue partly loaded pages and hand a running ranked 
     }
   }
 });
+
+// Anti-cheat round 2 (DECISIONS.md, "Anti-cheat, round 2"). On wrangler dev, 20 sockets with ?room=zz..-n and any
+// resume token created 20 Room objects, each with its own SQLite file. Only <region>-<n> names reach a room now.
+test('anti-cheat round 2: a resume names only a region room, and health reads are limited per address', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const root = new URL('../', import.meta.url).pathname;
+  let source = fs.readFileSync(root + 'src/index.mjs', 'utf8');
+  source = source.replace(/export \{ (Room|Directory|Arena|ArenaMatch) \} from '[^']+';\n/g, '').replace(/from '([^']+)';/g, (_, spec) => `from '${pathToFileURL(root + 'src/' + spec).href}';`);
+  const worker = (await import('data:text/javascript,' + encodeURIComponent(source))).default;
+  const rooms = [], counts = new Map();
+  let alertReads = 0;
+  const env = { ROOM: { idFromName: name => name, get: name => ({ fetch: async () => { rooms.push(name); return new Response('joined'); } }) },
+    DIRECTORY: { getByName: () => ({ assign: async () => 'enam-0', report: async () => {}, alerts: async () => { alertReads++; return []; } }) },
+    JOIN_LIMIT: { limit: async ({ key }) => { counts.set(key, (counts.get(key) ?? 0) + 1); return { success: counts.get(key) <= 60 }; } } };
+  const ctx = { waitUntil: p => p };
+  const socket = room => worker.fetch(new Request(`https://game.test/haul/socket?mode=haul&v=7&room=${room}&resume=0123456789abcdef`,
+    { headers: { Upgrade: 'websocket', Origin: 'https://game.test', 'CF-Connecting-IP': '198.51.100.' + rooms.length } }), env, ctx);
+  await socket('zzzzz-999');
+  assert.deepEqual(rooms, ['haul:enam-0'], 'an unknown prefix is assigned by the directory, not created by name');
+  await socket('weur-3');
+  assert.equal(rooms.at(-1), 'haul:weur-3');
+  const ip = { 'CF-Connecting-IP': '198.51.100.200' }, health = [];
+  for (let n = 0; n < 61; n++) health.push((await worker.fetch(new Request('https://game.test/haul/api/health', { headers: ip }), env, ctx)).status);
+  assert.equal(alertReads, 60);
+  assert.equal(health.at(-1), 429);
+  env.JOIN_LIMIT = { limit: async () => { throw new Error('limiter down'); } };
+  assert.equal((await worker.fetch(new Request('https://game.test/haul/api/health', { headers: ip }), env, ctx)).status, 200);
+});
