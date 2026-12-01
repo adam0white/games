@@ -19,9 +19,10 @@ allowBuilds:
   workerd@1.20261019.1: true
   workerd@1.20261110.1: true
   workerd@1.20261117.1: true
+  workerd@1.20261127.1: true
   fsevents: false
 overrides:
-  vite: 8.3.5
+  vite: 8.3.8
   miniflare>undici: 7.30.1
   "@cloudflare/config>zod": 4.6.7
 
