@@ -133,6 +133,14 @@
   @media (orientation: landscape) and (max-height: 500px) { /* a phone on its side: the header on the left, the packs on the right */
     #shop > div { display: grid; grid-template-columns: minmax(0, 15em) minmax(0, 1fr); column-gap: 1.2em; align-items: start; max-width: 46em; height: 100dvh; padding-block: max(.5em, env(safe-area-inset-top)) max(.5em, env(safe-area-inset-bottom)); }
     #shopHead { align-self: start; max-height: calc(100dvh - 1em); overflow-y: auto; } /* from the top, so opening How it works moves no button (round six) */ #shopBody { height: 100%; }
+    /* Round nine (844x390, Turkish: the How it works box ran past the bottom edge): the head is a column as tall as the screen and the box
+       takes what is left under the buttons, scrolling inside itself, so its frame always shows whole. */
+    #shopHead { display: flex; flex-direction: column; height: calc(100dvh - 1em); overflow: hidden; } #shopHead > * { flex: none; }
+    /* Round nine (844x390, Turkish: "Henüz tur yok" sat under Back): the Leaderboard on its side is two columns, its title, note and name
+       on the left and the rows, the play button and Back on the right, so the rows have the height of the screen. */
+    #board > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row dense; column-gap: 1.4em; align-content: start; max-width: 46em; }
+    #board > div > * { grid-column: 2; } #board > div > :is(h2, #boardHint, p:has(> #name)) { grid-column: 1; } #board h2 { margin-top: .2em; }
+    #shopHead #shopIntro { flex: 0 1 auto; min-height: 3em; max-height: none; } #shopHead:has(#shopIntro:not([hidden])) #got { min-height: 0 !important; } /* over the kept room (line ~987): only the box below it moves */
   }
   .pack { border-top: 1px solid #ffd9a033; padding: .35em 0; }
   .pack b { font-weight: normal; font-size: 1.15em; color: #ffd9a0; letter-spacing: .06em; }
@@ -170,7 +178,7 @@
   #tabs button { min-width: 7em; min-height: 40px; margin: .15em; font-size: .9em; } #tabs button.on { color: #2a1606; background: #ffb45a; border-color: #ffb45a; }
   #got { min-height: 3.65em; box-sizing: border-box; color: #ffe6bd; margin: 0; padding: .3em .3em; } /* what a purchase did; it sits in the header above the scrolling packs, and its room is kept when empty so no button moves (owner: never move buttons between views) */
   #fuelRow, #embers, #powers, #big, #dawnBar { transition: opacity .25s; }
-  #embers.see, #powers.see, #big.see, #dawnBar.see { opacity: .3; }
+  #embers.see, #powers.see, #dawnBar.see { opacity: .3; } /* #big never fades (round nine): its words get a dark halo instead */
   #powers div { display: flex; align-items: center; gap: 6px; margin-top: 3px; color: var(--tint); font: bold 14px/1.2 Georgia, 'Times New Roman', serif; } /* serif like every other word of the game (round six: "Kalkan" stood out in a sans) */ /* each timed power: its name and a bar that drains as it runs out */
   #powers span { min-width: 5.6em; }
   #powers i { position: relative; width: 70px; height: 7px; overflow: hidden; border: 1px solid var(--tint); border-radius: 4px; background: #100f13; }
@@ -216,7 +224,7 @@
   #rival { position: fixed; top: calc(6px + clamp(22px, 7vw, 36px) * 1.15 + env(safe-area-inset-top)); left: calc(108px + env(safe-area-inset-left)); right: calc(60px + env(safe-area-inset-right)); text-align: center; font-size: 15px; line-height: 1.2; color: #ffd9a0; pointer-events: none; text-shadow: 0 1px 6px #000; font-variant-numeric: tabular-nums; } #rival.passed { color: #b8f0c0; } #rival.passed::before { content: '✓ '; }
   #tutSkip { position: fixed; z-index: 2; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
   #dareAsk input { box-sizing: border-box; width: 100%; max-width: 14em; padding: .5em; color: inherit; background: #070b14; border: 1px solid #ffd9a088; border-radius: 8px; }
-  #big { position: fixed; top: calc(6px + env(safe-area-inset-top)); left: 0; right: 0; display: none; text-align: center; font-size: clamp(22px, 7vw, 36px); line-height: 1.1; color: #fff3dc; pointer-events: none; text-shadow: 0 1px 8px #000; font-variant-numeric: tabular-nums; }
+  #big { position: fixed; top: calc(6px + env(safe-area-inset-top)); left: 0; right: 0; display: none; text-align: center; font-size: clamp(22px, 7vw, 36px); line-height: 1.1; color: #fff3dc; pointer-events: none; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 8px #000; font-variant-numeric: tabular-nums; }
   #warn, #say { position: fixed; left: 0; right: 0; text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s; text-shadow: 0 1px 8px #000; padding: 0 1em; }
   #warn { top: 24%; font-size: 18px; line-height: 1.2; color: #ffe9b2; }
   .ember-instruction .kit-hint .label { visibility: hidden; }
@@ -261,6 +269,7 @@
   #hudOver { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; } /* round six: a rock or ice under the HUD gets its rim drawn again over it */
   #resumeBeat { position: fixed; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: .2em .8em .45em; border-radius: 12px; background: #0b1421d9; color: #ffe6bd; font-size: 20px; text-align: center; pointer-events: none; } /* round seven: the river shows, still, before it moves again */
   #resumeBeat[hidden] { display: none; } #resumeBeat i { display: block; height: 4px; margin-top: .25em; border-radius: 2px; background: #ffd9a0; transform-origin: left; } #resumeBeat.run i { animation: resume-look var(--look, 1s) linear forwards; }
+  @media (orientation: landscape) and (max-height: 500px) { #resumeBeat { left: calc(50vw + 31vh + 12px); right: auto; top: 50%; bottom: auto; transform: translateY(-50%); } } /* round nine (844x390): Ready sat on the boat; on its side it goes in the right margin, off the river */
   @keyframes resume-look { to { transform: scaleX(0); } }
   #pause { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 44px; height: 44px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: #ffffff14; display: none; place-items: center; touch-action: none; }
   #pulseBtn { position: fixed; right: calc(14px + env(safe-area-inset-right)); bottom: calc(64px + env(safe-area-inset-bottom)); width: 60px; height: 60px; min-width: 0; min-height: 0; margin: 0; padding: 0; border-radius: 50%; display: none; place-items: center; touch-action: none; z-index: 5;
@@ -365,6 +374,7 @@
   #card.result #ask { font-size: .88em; }
   #resultDetails { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .2em .6em; margin: .45em 0; padding: .4em .55em; border-block: 1px solid #ffd9a033; list-style: none; color: #e7cba9; font-size: .86em; font-variant-numeric: tabular-nums; }
   #dareRow > br { display: none; }
+  #resultActions p:has(> #pauseControls[hidden]) { display: none; } /* round nine: the row of a hidden Controls button took a line of the result card */
   @media (orientation: landscape) and (max-height: 500px) { /* a phone on its side: the result on the left, every button on the right */
     #card.result > div { --edge: max(12px, env(safe-area-inset-left), env(safe-area-inset-right)); width: min(calc(100% - 2 * var(--edge) - 88px), 48em); display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); column-gap: 1.4em; align-items: center; padding-block: max(.4em, env(safe-area-inset-top)) max(.4em, env(safe-area-inset-bottom)); }
     body:has(#notes-button) #card.result #line, body:has(#notes-button) #card.result #title { padding-inline: 0; }
@@ -374,6 +384,11 @@
     #card.result #ask { font-size: .8em; line-height: 1.2; padding: .2em .4em; }
     #card.result #ask p { margin: .15em 0; }
     #card.result #ask #askName { margin: 0; padding-block: .3em; }
+    /* Round nine (844x390, Turkish: opening "Dare a friend" pushed "More games" below the edge): the name label and its box share one row,
+       and "Same river, same hearts" (read on the button before the tap) steps aside while the name is asked. */
+    #card.result #dareAsk:not([hidden]) { display: flex; align-items: center; justify-content: center; gap: .4em; font-size: .88em; } #card.result #dareAsk br { display: none; }
+    #card.result #dareAsk input { width: auto; flex: 0 1 11em; min-width: 0; padding-block: .35em; }
+    #card.result #dareRow:has(#dareAsk:not([hidden])) #dareSame { display: none; }
     /* The pause card the same way (blind player, 2026-12-01, 844x390: Controls was cut off and the language button sat on the title):
        the title and where the run stands on the left, the buttons on the right, the language button in the left column's free corner. */
     #card:not(.result) > div { --edge: max(12px, env(safe-area-inset-left), env(safe-area-inset-right)); width: min(calc(100% - 2 * var(--edge) - 88px), 46em); max-width: none; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); column-gap: 1.4em; align-items: center; padding-block: max(.3em, env(safe-area-inset-top)) max(.3em, env(safe-area-inset-bottom)); }
@@ -1872,7 +1887,7 @@ let maxHearts = 0, impactFx = null, pickupFx = null, lowSaid = false, lowTimer;
 const dawnBarOn = () => !tutor && !mod && !endless && !tower;
 const bestMark = () => s.dare ? 0 : whole(store.get(`lantern-best-${s.stage}`), 0, 100);
 // The timed powers under the ember count, each with a bar that drains; the first one of a visit says what the bar means.
-let timersShown = '', timersTold = false, sizeTold = false, magnetTold = false;
+let timersShown = '', timersTold = false, sizeTold = false, magnetTold = false, flareTold = false;
 // The size power names which way it went: "Size" alone did not say smaller (round five, 2026-12-01).
 const powerLabel = q => t(q === 'size' ? (s.big ? 'powerName_big' : 'powerName_small') : 'powerName_' + q);
 function powerTimers() {
@@ -1947,7 +1962,10 @@ const tilting = () => !mod && steering === 'tilt' && tilt.live();
 const activeSteering = () => mod ? 'slide' : steering === 'tilt' && !tilting() ? 'slide' : steering;
 const dragging = () => activeSteering() === 'slide';
 const canResumeFromRiver = () => paused && screen === 'card';
-function steerTo(x) { if (Math.abs(x - s.x) > 0.014) deliberateSteer(); aim(x); }
+// Round nine (a blind player held the practice's ember step with 3 embers caught): a slow, steady slide keeps the target within 0.014 of
+// the boat, so the practice never saw the player steer and every catch counted as the river's luck. In the practice any slide steers;
+// tutorial.js still counts only the boat's own motion toward the target.
+function steerTo(x) { if (tutor || Math.abs(x - s.x) > 0.014) deliberateSteer(); aim(x); }
 const steer = drag(canvas, { playing: () => playing && !paused && dragging(), paused: () => (canResumeFromRiver() || resumeAt > 0) && dragging(), resume: () => resume(), from: () => s.x, travel: dx => dx * dpr / unit * gain, aim: steerTo, mouse: e => steerTo(mouseX(e)), settle: 12 });
 const mouseX = e => { if (view === 'first') return centre(s, s.y) + (e.clientX / innerWidth - 0.5) * 2 * half(s, s.y); if (view === '2d' || !R3) return (e.clientX * dpr - left) / unit; const row = R3.boatRow(), k = canvas3.width / innerWidth; return (e.clientX * k - row.left) / row.unit; };
 const pads = sides(canvas, { on: () => activeSteering() === 'press', playing: () => playing && !paused, paused: canResumeFromRiver, resume: () => resume() });
@@ -2478,7 +2496,7 @@ function react(e) {
   if (e === 'small') { tone(1046.5, 0.25, 0.1, 'triangle'); setTimeout(() => tone(1568, 0.4, 0.08, 'triangle'), 90); glow = 1; say(t('saySmall'), 1500); }
   if (e === 'big') { tone(196, 0.5, 0.2, 'square'); setTimeout(() => tone(147, 0.7, 0.2, 'square'), 120); shake = 0.4; say(t('sayBig'), 1700); }
   if (e === 'magnet') { tone(660, 0.3, 0.1, 'triangle'); setTimeout(() => tone(990, 0.5, 0.1, 'triangle'), 90); glow = 1; say(t('sayMagnet'), 1700); }
-  if (e === 'flare') { [523.25, 783.99, 1046.5, 1568].forEach((f, i) => setTimeout(() => tone(f, 0.7, 0.08), i * 70)); glow = 1; say(t('sayFlare'), 1600); }
+  if (e === 'flare') { [523.25, 783.99, 1046.5, 1568].forEach((f, i) => setTimeout(() => tone(f, 0.7, 0.08), i * 70)); glow = 1; const first = !flareTold && !tutor; flareTold ||= first; say(t(first ? 'flareFirst' : 'sayFlare'), first ? 3400 : 1600); } // round nine: a blind player took the white light and could not say what it did; the first one of a visit says it
   if (e === 'hit' && !tutor) crashFx(s.over);
   if (e === 'hit' || e === 'hurt' || e === 'break') markImpact();
   if (e === 'out') tone(110, 1.2, 0.2);
@@ -2690,6 +2708,9 @@ function hudRims(list) {
     overDrawn = true;
   }
   og.globalAlpha = 1;
+  // Round nine (390x844: an ice floe's rim crossed "Dawn %"): the HUD words stay readable, so no rim is drawn over #big's own text.
+  const big = hudBoxes.find(h => h.el.id === 'big');
+  if (overDrawn && big) og.clearRect((big.b.left - 2) * k, (big.b.top - 2) * k, (big.b.width + 4) * k, (big.b.height + 4) * k);
 }
 function clearHud(now, project) {
   if (now - hudRead > 500) {
@@ -2707,7 +2728,7 @@ function clearHud(now, project) {
   }
   const k = canvas.width / innerWidth, pad = 14;
   const near = [...s.rocks.filter(r => r.kind !== 'hidden' || r.y - s.y < 0.45), ...s.embers.filter(e => !e.got)].filter(o => o.y - s.y > 0.8).map(o => project(o.x, o.y).map(v => v / k));
-  for (const { el, b } of hudBoxes) el.classList.toggle('see', playing && near.some(([x, y]) => x > b.left - pad && x < b.right + pad && y > b.top - pad && y < b.bottom + pad));
+  for (const { el, b } of hudBoxes) if (el.id !== 'big') el.classList.toggle('see', playing && near.some(([x, y]) => x > b.left - pad && x < b.right + pad && y > b.top - pad && y < b.bottom + pad));
 }
 // Round seven (a blind player in 3D and first person, 844x390): the stones are low domes, so from the 3D camera they read smaller than
 // the water they take. A faint ring on the water marks each near rock's or floe's own edge, the line the sim tests (rad, and len for a

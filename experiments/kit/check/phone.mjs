@@ -1916,7 +1916,7 @@ const GAMES = {
     await light(0.2, 'low'); await until(page, () => window.lanternState().flameCues.join() === 'half,low', 'the low cue');
     await page.evaluate(() => { window.lanternSim().light = 1; });
     // Reeds: the line shows on the first brush, clears as the boat leaves them, and does not come back in the same run.
-    const brush = 'The reeds hold you back and dim the flame. Steer for open water.';
+    const brush = 'Green at the edge: you are in the reeds. They hold you back and dim the flame. Steer for open water.';
     const into = async (key, want, what) => { await page.keyboard.down(key); await until(page, want => window.lanternSim().brushed === want, what, 10000, want); await page.keyboard.up(key); };
     await page.evaluate(() => { const s = window.lanternSim(); s.safe = 0; s.rocks = []; s.next = Infinity; }); // the bank only holds a boat in while it is safe
     await into('ArrowLeft', true, 'the boat reaches the reeds');
@@ -3132,7 +3132,8 @@ const GAMES = {
       s.rocks = []; await new Promise(done => setTimeout(done, 700));
       return [...faded, document.getElementById(id).classList.contains('see')];
     }, [id, ROCK]);
-    { const [on, alpha, after] = await under('big'); assert.ok(on && alpha < 0.5 && !after, `#big fades over a rock and comes back (${on}, ${alpha}, ${after})`); }
+    { const [on, alpha, after] = await under('dawnBar'); assert.ok(on && alpha < 0.5 && !after, `#dawnBar fades over a rock and comes back (${on}, ${alpha}, ${after})`); }
+    { const [on, alpha] = await under('big'); assert.ok(!on && alpha === 1, `#big never fades: its words stay readable over ice (round nine; ${on}, ${alpha})`); }
     { const [on, alpha] = await under('hearts'); assert.ok(!on && alpha === 1, `the hearts never fade: a faded heart read as a lost one (round five; ${on}, ${alpha})`); }
     // The flame bar has no notch; a timed power shows its name and a draining bar, and the first one of a visit says what the bar means.
     assert.equal(await page.locator('#fuel .mid').count(), 0, 'no notch on the flame bar');
