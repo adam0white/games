@@ -341,6 +341,63 @@ line('year: careful reaches the orchard in every season and the year; always-coo
   }
 });
 
+// ---------------------------------------------------------------- the garden as a place
+const LAYOUT = await import('./layout.js').catch(() => null);
+const PAGE = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+// the round-1 ring: each day's things on one spot of a ring, people stepped inward (the known bad layout)
+function ringLayout(items) {
+  const place = new Map(), onDay = {};
+  for (const it of items) { const k = onDay[it.day] = (onDay[it.day] ?? -1) + 1, a = Math.PI / 2 + (it.day - 1 + k * 0.32) * 2 * Math.PI / 12; const x = Math.cos(a) * 330, y = Math.sin(a) * 264;
+    place.set(it, it.kind === 'person' ? { x: x * 0.74 + 16, y: y * 0.74 + 10 } : { x, y }); }
+  return { place };
+}
+function besideProblems(lay, items) {
+  const out = [];
+  for (const p of items.filter(i => i.kind === 'person' && !(i.ret && i.say?.endsWith('.mend')))) {
+    const t = items.find(i => i.kind === 'tree' && i.id === p.id && i.day === p.day && (i.season ?? 1) === (p.season ?? 1));
+    if (!t) continue;
+    const a = lay.place.get(p), b = lay.place.get(t);
+    if (Math.hypot(a.x - b.x, a.y - b.y) > 80) out.push(`${p.id} day ${p.day} stands ${Math.round(Math.hypot(a.x - b.x, a.y - b.y))} from its tree`);
+  }
+  return out;
+}
+line('garden: laid out by what grew: the grove, the stranger’s corner, the court ring, the village; people beside their own tree', () => {
+  assert.ok(LAYOUT, 'layout.js did not load');
+  let n = 0;
+  for (const name of Object.keys(BOTS)) for (let seed = 1; seed <= 12; seed++) for (const ss of BOTMOD.playYear(name, seed)) {
+    const items = SIM.garden(ss).items, lay = LAYOUT.layout(items);
+    for (const it of items) if (it.kind !== 'weed') assert.ok(lay.place.get(it), `${name} ${seed}: ${it.kind} ${it.id} has no place`);
+    assert.ok(LAYOUT.crowding(lay) >= 50, `${name} ${seed} season ${ss.season}: two things ${LAYOUT.crowding(lay).toFixed(0)} apart`);
+    assert.deepEqual(besideProblems(lay, items), [], `${name} ${seed} season ${ss.season}`);
+    for (const it of items) {
+      const p = lay.place.get(it);
+      if (it.id === 'stranger' && it.kind !== 'person') assert.ok(p.region === 'stranger' && p.x > 100, `${name} ${seed}: the stranger's ${it.kind} is not in his corner`);
+      if (['wall', 'gate', 'door'].includes(it.kind) && it.id !== 'stranger') assert.equal(p.region, 'court', `${name} ${seed}: ${it.kind} off the ring`);
+      if (it.kind === 'tree' && it.id !== 'stranger') assert.ok(p.region === 'grove' && p.y < 0, `${name} ${seed}: a tree outside the grove`);
+      if (it.kind === 'person' && it.ret && it.say?.endsWith('.mend')) {
+        const gate = items.find(i => i.kind === 'gate' && i.id === it.id), g = lay.place.get(gate);
+        assert.ok(gate && Math.hypot(g.x - p.x, g.y - p.y) < 120, `${name} ${seed}: ${it.id} came back through a gate but does not stand by it`);
+      }
+    }
+    n++;
+  }
+  assert.ok(n > 400);
+  // the same items give the same places
+  const items = SIM.garden(BOTMOD.playYear('random', 4)[3]).items;
+  assert.deepEqual([...LAYOUT.layout(items).place.values()], [...LAYOUT.layout(items).place.values()]);
+});
+line('garden: known bad: the round-1 ring puts people away from their own tree', () => {
+  let bad = 0;
+  for (let seed = 1; seed <= 12; seed++) { const items = SIM.garden(BOTMOD.playYear('careful', seed)[1]).items; if (besideProblems(ringLayout(items), items).length) bad++; }
+  assert.ok(bad >= 10, `the ring passed ${12 - bad} of 12`);
+});
+line('garden: the page lays the garden out with layout.js, people pair up and walk, and a second tap tells a later fact', () => {
+  assert.match(PAGE, /from '\.\/layout\.js'/);
+  assert.doesNotMatch(PAGE, /const plot = d =>/, 'the ring is still there');
+  assert.match(PAGE, /pairs/);
+  assert.match(PAGE, /laterTag/);
+});
+
 // ---------------------------------------------------------------- words
 const words = await import('./words.js').catch(() => null);
 line('words: every key in both languages, courses at most eight words, every consequence line names {day}', () => {
@@ -364,6 +421,7 @@ line('words: every key in both languages, courses at most eight words, every con
       assert.ok(tb[`ret.${who}.${f}`], `${l} ret.${who}.${f}`);
       if (/\.[wc]$/.test(f)) assert.ok(tb[`ret.${who}.${f}`].split(/\s+/).length <= 9, `${l} ret.${who}.${f} is long`);
     }
+    for (const d of DECK) assert.ok(tb[`${d.id}.after`], `${l} ${d.id}.after`);
     for (const k of ['ret.home', 'ret.home.w', 'ret.home.c', 'ret.wall', 'ret.wall.w', 'ret.wall.c', 'seasonDay', 'fromSeasonDay', 'againN', 'newVillage', 'yearOf', 'homeLine']) assert.ok(tb[k], `${l} ${k}`);
     for (const e of ['orchard', 'court', 'open', 'mended', 'walled', 'tangle']) assert.ok(tb[`year_${e}`] && tb[`year_${e}_line`], `${l} year_${e}`);
     for (const name of ['random', 'careful', 'always-cool', 'cool-then-warm']) for (let seed = 1; seed <= 20; seed++) for (const ss of BOTMOD.playYear(name, seed)) for (const e of ss.log.filter(e => e.kind === 'return')) {

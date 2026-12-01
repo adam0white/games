@@ -282,6 +282,11 @@ export const tables = {
     "purse.after": "There was a letter in that purse. It reached my mother.",
     "bees.after": "My hives went to the boy who helped you carry them.",
     "barn.after": "We rebuilt together. At harvest our two families eat at one table.",
+    "roof.after": "The children who learned under that roof teach there now.",
+    "wood.after": "Nobody froze that winter. Somebody always found more wood.",
+    "kin.after": "The healer has two beds now. You paid for the second.",
+    "travellers.after": "One of the travellers came back to stay. He mends the carts.",
+    "sorry.after": "He brings you the first milk of every spring.",
   },
   tr: {
     title: 'İki Danışman',
@@ -558,6 +563,11 @@ export const tables = {
     "purse.after": "O kesenin içinde bir mektup vardı. Anneme ulaştı.",
     "bees.after": "Kovanlarım, onları taşımana yardım eden oğlana kaldı.",
     "barn.after": "Birlikte yeniden kurduk. Hasatta iki aile tek sofrada yiyoruz.",
+    "roof.after": "O çatının altında okuyan çocuklar şimdi orada öğretmen.",
+    "wood.after": "O kış kimse donmadı. Hep biri daha çok odun buldu.",
+    "kin.after": "Şifacının artık iki yatağı var. İkincisini sen ödedin.",
+    "travellers.after": "Yolculardan biri kalmaya geri geldi. Arabaları o onarıyor.",
+    "sorry.after": "Her baharın ilk sütünü sana getiriyor.",
   },
 };
 
