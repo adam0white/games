@@ -123,6 +123,7 @@ function begin(d = false, index = prog.at) {
   show('play');
   running = true;
   rec.start({ ...set.snapshot(), look: save.look, lang: lang(), daily: d, date: d ? date : null, level: d ? null : at + 1, par, given: total(s) });
+  if (d) boardTicket();
   updateHud(); pouch();
 }
 
@@ -424,17 +425,34 @@ function doneText() {
   $('share').disabled = d.seeds > 999;
 }
 
-// ---- The shared board for today's garden (unchanged contract: GET after a daily win, POST {id,n,s} only on Share).
+// ---- The shared board for today's garden: GET after a daily win, POST {id,n,s,r} only on Share.
+// A run ticket (2026-11-30), as Lantern's: when today's garden starts, the page sends {start:true, r}, r a random id for the
+// run (not the player's id), and the score on Share carries the same r. The board refuses a Sling score without one. A
+// ticket is asked for only once this device has shared before (it has a sling-board-id), so nothing is sent before the
+// player's first Share; that first Share saves the name and the next run of today's garden is the one that posts.
+// An unused ticket is kept across retries, so quick replays do not spend the per-address limit; it is replaced when used,
+// refused, or older than five hours (the board keeps a ticket six).
 const BOARD = '/lab-api/board/sling';
+let ticket = null;
+function boardTicket() {
+  if (ticket && !ticket.used && ticket.good !== false && Date.now() - ticket.at < 5 * 3600_000) return;
+  ticket = null;
+  if (!/^[A-Za-z0-9-]{20,64}$/.test(read('sling-board-id', ''))) return;
+  const r = crypto.randomUUID(), stop = new AbortController(), timer = setTimeout(() => stop.abort(), 4000), tk = { r, at: Date.now(), used: false, good: undefined };
+  tk.ok = fetch(BOARD, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ start: true, r }), signal: stop.signal })
+    .then(res => res.ok, () => false).then(ok => { tk.good = ok; return ok; }).finally(() => clearTimeout(timer));
+  ticket = tk;
+}
+// Returns { place, rows }, or { error: status } with no rows (status 0: no answer at all).
 async function boardCall(body) {
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 4000);
   try {
     const res = await fetch(BOARD, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: stop.signal } : { signal: stop.signal });
-    if (!res.ok) return null;
+    if (!res.ok) return { error: res.status };
     const out = await res.json();
-    if (!Array.isArray(out?.rows) || (body && out.ok === false)) return null;
+    if (!Array.isArray(out?.rows) || (body && out.ok === false)) return { error: 0 };
     return { place: Number.isInteger(out.place) ? out.place : 0, rows: out.rows.filter(r => r && typeof r.n === 'string' && Number.isInteger(r.s) && r.s >= 1 && r.s <= 1000000).slice(0, 20) };
-  } catch { return null; } finally { clearTimeout(timer); }
+  } catch { return { error: 0 }; } finally { clearTimeout(timer); }
 }
 function rows(out) {
   $('rows').replaceChildren();
@@ -452,7 +470,7 @@ async function loadBoard() {
   $('boardStatus').textContent = t('loading');
   const out = await boardCall();
   if (token !== boardEpoch || request !== boardRequest) return;
-  if (out) { rows(out); $('boardStatus').textContent = t(out.rows.length ? 'ranked' : 'first'); }
+  if (out.rows) { rows(out); $('boardStatus').textContent = t(out.rows.length ? 'ranked' : 'first'); }
   else $('boardStatus').textContent = t('noBoard');
 }
 $('name').addEventListener('input', () => write('sling-name', $('name').value.slice(0, 16)));
@@ -466,10 +484,17 @@ $('share').onclick = async () => {
   $('boardStatus').textContent = t('sharing'); write('sling-name', n);
   let id = read('sling-board-id', '');
   if (!/^[A-Za-z0-9-]{20,64}$/.test(id)) { id = crypto.randomUUID(); write('sling-board-id', id); }
-  const token = boardEpoch, out = await boardCall({ id, n, s: finalScore });
+  // No ticket for this run (the first Share on this device, or the ticket could not be had): nothing is posted.
+  const tk = ticket;
+  if (!tk) { $('share').disabled = false; $('boardStatus').textContent = t('nextRun'); return; }
+  const token = boardEpoch, ready = await tk.ok;
+  if (token !== boardEpoch) return;
+  if (!ready) { if (ticket === tk) ticket = null; $('share').disabled = false; $('boardStatus').textContent = t('shareFail'); return; }
+  const out = await boardCall({ id, n, s: finalScore, r: tk.r });
   if (token !== boardEpoch) return;
   $('share').disabled = false;
-  if (out) { rows(out); $('boardStatus').textContent = out.place ? t('sharedAt', { n: out.place }) : t('shared'); }
+  if (out.rows) { tk.used = true; rows(out); $('boardStatus').textContent = out.place ? t('sharedAt', { n: out.place }) : t('shared'); }
+  else if (out.error === 422) { if (ticket === tk) ticket = null; $('boardStatus').textContent = t('runFail'); }
   else $('boardStatus').textContent = t('shareFail');
 };
 

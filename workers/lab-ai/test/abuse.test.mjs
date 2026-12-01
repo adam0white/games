@@ -45,7 +45,8 @@ test('board: rotating IPv6 addresses inside one /64 does not escape the per-addr
     const env = { PER_IP: limiter(6), BOARD: { idFromName: n => n, get: () => board } };
     const codes = [];
     for (let i = 1; i <= 7; i++) {
-      const body = JSON.stringify({ id: `attacker-${String(i).padStart(4, '0')}-0123456789abcdef`, n: 'Flood', s: 999999 });
+      // Sling needs a ticket for a score (2026-11-30), so the flood asks for tickets; they share the limiter all the same.
+      const body = JSON.stringify({ start: true, r: `attacker-${String(i).padStart(4, '0')}-0123456789abcdef` });
       codes.push((await handleBoard(new Request(`${SITE}/lab-api/board/sling`, { method: 'POST', body, headers: { Origin: SITE, 'Content-Type': 'application/json', 'CF-Connecting-IP': v6(i) } }), env)).status);
     }
     assert.deepEqual(codes, [200, 200, 200, 200, 200, 200, 429]);

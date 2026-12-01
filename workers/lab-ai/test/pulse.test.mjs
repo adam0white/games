@@ -57,7 +57,7 @@ test('limits per game: Lantern keeps exactly the numbers it had; an unknown game
   for (const g of ['lantern', 'lantern-daily']) assert.deepEqual({ ...LIMITS[g], need: true }, { perSecond: 18, max: 1_000_000, need: true });
   assert.deepEqual(DEFAULT_LIMITS, { perSecond: 18, max: BOARD.maxScore, need: false });
   assert.equal(limitsFor('breath'), DEFAULT_LIMITS); assert.equal(limitsFor('toString'), DEFAULT_LIMITS, 'not a property of every object');
-  assert.equal(limitsFor('sling').max, 1_000_000, "Sling's best score is 1,000,000 - 1000 - 1");
+  assert.equal(limitsFor('sling').max, 999_000, "Sling's best score is 1,000,000 - 1000 for one seed - 0 seconds");
   // The game's own max applies, not the shared one.
   const was = LIMITS.sling.max; LIMITS.sling.max = 500;
   try {
