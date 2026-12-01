@@ -50,10 +50,10 @@ function sugarOffset(s, seat) {
 function tug({ state: s }, memory, seat) {
   if (s.tick === HZ) return { order: pull(s, seat, 12), memory };
   const distance = sugarOffset(s, seat);
-  const crew = distance < .020 ? 2 : distance < .054 ? 16 : ANTS;
+  const crew = distance < .021 ? 2 : distance < .054 ? 16 : ANTS;
   let order = null;
-  if (s.tick === 7 * HZ) order = pull(s, seat, crew);
-  if (s.tick > 7 * HZ && s.tick % (HZ / 2) === 0 && s.grips[seat] >= crew - 2) {
+  if (s.tick >= 7 * HZ && s.tick % (HZ / 2) === 0) order = pull(s, seat, crew);
+  if (!order && s.tick > 7 * HZ && s.tick % (HZ / 2) === 0 && s.grips[seat] >= crew - 2) {
     order = spend(s, seat, 'grip');
   }
   return { order, memory };
@@ -64,8 +64,8 @@ function tempo({ state: s }, memory, seat) {
   const distance = sugarOffset(s, seat);
   const crew = distance < .012 ? 4 : distance < .022 ? 10 : distance < .028 ? 12 : ANTS;
   let order = null;
-  if (s.tick === 6 * HZ) order = pull(s, seat, crew);
-  if (s.tick > 6 * HZ && s.tick % (HZ / 2) === 0) {
+  if (s.tick >= 6 * HZ && s.tick % (HZ / 2) === 0) order = pull(s, seat, crew);
+  if (!order && s.tick > 6 * HZ && s.tick % (HZ / 2) === 0) {
     order = spend(s, seat, 'rush');
     if (!order && s.grips[seat] >= crew - 2) order = spend(s, seat, 'grip');
   }
@@ -112,7 +112,7 @@ function rival({ state: s, events, humans }, previous, seat) {
 
 // Compare the horn margin of harvesting, holding enough rope to deny a bank,
 // and attacking. Travel consumes the first part of the available pulling time.
-const marshalOpenings = [[0.90, 16], [1, 20]];
+const marshalOpenings = [[0.88, 16], [1, 20]];
 function marshal({ state: s }, memory = {}, seat, seed) {
   const [, strength] = choose(seed, 131, marshalOpenings);
   const foe = 1 - seat, side = 2 * seat - 1;
@@ -165,7 +165,57 @@ function marshal({ state: s }, memory = {}, seat, seed) {
   return { order: pull(s, seat, Math.max(minimum, target)), memory };
 }
 
-export const BOTS = Object.fromEntries(Object.entries({ practice, pollen, tug, tempo, rival, marshal })
+// A sudden commitment during the locked opening gives the defender time to
+// meet the new pullers. After they arrive, keep enough grips to deny a bank.
+function defensiveCrew(s, seat, holdAll) {
+  if (s.tick < 12 * HZ || holdAll) return ANTS;
+  const advantage = (2 * seat - 1) * s.cracker.x;
+  const remaining = s.difficulty.roundTicks - s.tick;
+  // Leave 0.12 board units for travel and changes in the attached crews.
+  const spare = Math.floor((1 + advantage - .12) / (s.difficulty.pullPerTick * remaining));
+  return Math.max(0, Math.min(ANTS, s.pull[1 - seat] - spare));
+}
+
+function contestOpening(policy, heavyCrew, coverChance, salt) {
+  return (view, memory = {}, seat, seed) => {
+    const s = view.state, foe = 1 - seat, enemy = s.pull[foe];
+    // Learn the opening guard while most opposing ants are still on sugar.
+    let guard = memory.guard ?? 6;
+    if (s.tick < 3 * HZ && enemy < ANTS / 2) guard = Math.max(guard, enemy);
+    const lastForageTick = enemy <= guard ? s.tick : memory.lastForageTick;
+    const justReinforced = lastForageTick !== undefined && s.tick - lastForageTick <= HZ;
+    // A partial recall frees some foragers. Keep watching until the opponent
+    // goes back to its small crew, even if the cracker has since unlocked.
+    const surge = (memory.surge === true && enemy > guard) ||
+      (enemy >= heavyCrew && s.tick < s.difficulty.unlockTick && justReinforced);
+    const next = { guard, lastForageTick, surge };
+    const advantage = (2 * seat - 1) * s.cracker.x;
+    const cover = memory.covering || draw(seed, salt) < coverChance || advantage < -.5;
+    if (surge && enemy >= heavyCrew && s.tick >= 3 * HZ && cover) {
+      const foeSpent = s.effects[foe].rush > 0 || s.effects[foe].grip > 0;
+      const target = defensiveCrew(s, seat, policy === tug && foeSpent);
+      const base = policy === marshal && !memory.base?.started ? { started: s.tick } : memory.base;
+      return { order: pull(s, seat, target), memory: { ...next, covering: true, base } };
+    }
+    if (s.tick === 3 * HZ) {
+      if (enemy >= 8 && s.pull[seat] < 8 && (enemy <= guard || (policy === tempo && enemy < 16))) {
+        return { order: pull(s, seat, 8), memory: next };
+      }
+      if (enemy >= 3 && enemy < 8 && s.pull[seat] < 6) return { order: pull(s, seat, 6), memory: next };
+    }
+    const base = policy(view, memory.base, seat, seed);
+    return { order: base.order, memory: { ...next, base: base.memory } };
+  };
+}
+
+const policies = {
+  practice, pollen,
+  tug: contestOpening(tug, 18, .55, 3181),
+  tempo: contestOpening(tempo, 18, .80, 113),
+  rival,
+  marshal: contestOpening(marshal, 16, .75, 9363),
+};
+export const BOTS = Object.fromEntries(Object.entries(policies)
   .map(([id, policy]) => [id, { decide(view, memory, seat, seed) {
     if (view.state.cracker.owner !== null || view.state.result) return { order: null, memory };
     return policy(view, memory, seat, seed);

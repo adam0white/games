@@ -1353,10 +1353,11 @@ test("a settled Coach loss without a horn frame still gives the first-loss cue",
 
 for (const [bot, layout, en, tr] of [
   ["pollen", "short-haul", /recall ten at 16s/, /16\. saniyede onunu geri çağır/],
-  ["tug", "short-sugar", /all twenty by five seconds/, /Beşinci saniyeye kadar/],
+  ["tug", "short-sugar", /Save twenty sugar/, /Yirmi şeker biriktir/],
   ["rival", "short-sugar", /Hold 16, drop to 14/, /16 karınca tut.*14’e in/],
   ["rival", "short-haul", /recall for sugar/, /şeker için geri dön/],
-  ["tempo", "short-haul", /Hold through Brace/, /Sıkı tut etkisi/],
+  ["marshal", "short-sugar", /two seconds before Brace ends/, /bitmesine iki saniye kala/],
+  ["tempo", "short-haul", /at least ten on the rope/, /en az on karınca/],
 ]) test(`beaten ${bot} has a loss cue on ${layout} in both languages`, async t => {
   const p = await page(t);
   const { start } = await import("../public/haul/play/haul.js?test=" + encodeURIComponent(t.name));

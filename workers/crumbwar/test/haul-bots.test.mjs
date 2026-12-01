@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { POOL } from '../src/arena-config.mjs';
+import { haulAdapter } from '../src/haul-adapter.mjs';
 import { BOTS } from '../public/haul/play/bots.js';
 import { FRAME_EVERY, HZ, botOrders, createHaul, setPull, spend, stepHaul } from '../public/haul/play/sim.js';
 import { packFrame, unpackFrame } from '../public/haul/play/wire.js';
@@ -66,31 +68,66 @@ test('every bot sends pullers within three seconds on both layouts', () => {
   }
 });
 
-test('Tug chooses its final crew at seven seconds and Tempo reinforces at six on every board', () => {
-  for (const id of ['tug', 'tempo']) for (const layout of ['short-haul', 'short-sugar']) {
-    const opening = id === 'tug' ? 12 : 2;
-    const beat = (id === 'tug' ? 7 : 6) * HZ;
-    for (let seed = 0; seed < 32; seed++) {
-      const s = createHaul(seed, { layout });
-      let memory;
-      const pulls = [];
-      while (!s.result && s.cracker.owner === null) {
-        if (s.tick % FRAME_EVERY === 0) {
-          const view = botFrame(s, 1, []);
-          const next = BOTS[id].decide(view, memory, 0, seed);
-          assert.deepEqual(next, BOTS[id].decide(view, memory, 0, ~seed), 'same visible pile, different seed');
-          memory = next.memory;
-          if (next.order && applyHaulInput(s, 1, 0, next.order) && next.order[1] === 'pull') {
-            pulls.push([s.tick, next.order[2]]);
-          }
-        }
-        stepHaul(s);
-      }
-      assert.deepEqual(pulls[0], [HZ, opening]);
-      assert.ok(pulls.slice(1).every(([tick]) => tick === beat));
-      if (id === 'tempo') assert.ok(pulls[1]?.[1] > opening);
+function openingPulls(id, layout, seed, pressure) {
+  const arena = haulAdapter.create(seed, { pool: POOL, kind: 'bot', layout, bot: { id } });
+  while (arena.sim.tick <= 8 * HZ) {
+    // The input arrives just after the frame at 3s. The arena delivers it to
+    // the bot in the next public frame at 3.25s.
+    if (pressure && arena.sim.tick === 3 * HZ + 1) {
+      assert.ok(haulAdapter.applyInput(arena, 0, [1, 'pull', 20]));
     }
+    haulAdapter.tick(arena);
   }
+  return arena.events[0].filter(e => e.type === 'slider' && e.seat === 1)
+    .map(e => [e.tick, e.pull]);
+}
+
+test('Tug, Tempo and Marshal keep their opening order and respond to a visible early full crew', () => {
+  const first = { tug: [HZ, 12], tempo: [HZ, 2], marshal: [2 * HZ, 1] };
+  for (const id of Object.keys(first)) for (const layout of ['short-haul', 'short-sugar']) {
+    let responses = 0;
+    for (let seed = 0; seed < 32; seed++) {
+      const idle = openingPulls(id, layout, seed, false);
+      const pressure = openingPulls(id, layout, seed, true);
+      const context = [id, layout, seed].join(' ');
+      assert.deepEqual(idle[0], first[id], context);
+      assert.ok(idle.length > 1, context + ' re-crews against an idle slider');
+      const beforePressure = orders => orders.filter(([tick]) => tick < 3 * HZ + FRAME_EVERY);
+      assert.deepEqual(beforePressure(pressure), beforePressure(idle), context);
+      // Compare on the same board so changes in timing or count are attributable
+      // to the opponent. Some openings already have enough defenders.
+      const deadline = id === 'marshal' ? 5 * HZ - 1 : 8 * HZ;
+      const response = pressure.some(([tick, pull]) => tick <= deadline && pull >= 16 &&
+        !idle.some(([idleTick, idlePull]) => idleTick === tick && idlePull === pull));
+      if (response) responses++;
+    }
+    assert.ok(responses > 0, id + ' must respond to pressure on ' + layout);
+  }
+});
+
+test('Tug covers a renewed pull after a brief recall past unlock, and resumes foraging after a retreat', () => {
+  // This board gives Tug a two-ant ordinary crew and an early twenty-ant defense.
+  const arena = haulAdapter.create(15, { pool: POOL, kind: 'bot', layout: 'short-haul', bot: { id: 'tug' } });
+  function frameAt(second) {
+    while (arena.sim.tick < second * HZ) haulAdapter.tick(arena);
+    return unpackFrame(JSON.parse(haulAdapter.view(arena, 0))).state;
+  }
+  const pull = count => assert.ok(haulAdapter.applyInput(arena, 0, [1, 'pull', count]));
+
+  frameAt(4);
+  pull(20);
+  const lockedIn = frameAt(10);
+  assert.ok(lockedIn.tick > lockedIn.difficulty.unlockTick);
+  assert.deepEqual(lockedIn.pull, [20, 20]);
+  pull(15);
+  assert.equal(frameAt(10.5).pull[0], 15);
+  pull(20);
+  assert.deepEqual(frameAt(11).pull, [20, 20], 'cover the renewed pull');
+
+  pull(0);
+  assert.deepEqual(frameAt(14).pull, [0, 2], 'resume the ordinary crew after the retreat');
+  pull(20);
+  assert.deepEqual(frameAt(15).pull, [20, 2], 'the earlier opening no longer triggers cover');
 });
 
 test('every policy repeats the same order and memory from the same decoded public history', () => {
@@ -116,9 +153,7 @@ test('every policy repeats the same order and memory from the same decoded publi
   }
 });
 
-test('the arena runs each reserved policy through the same orders as a wire-frame contestant', async () => {
-  const { haulAdapter } = await import('../src/haul-adapter.mjs');
-  const { POOL } = await import('../src/arena-config.mjs');
+test('the arena runs each reserved policy through the same orders as a wire-frame contestant', () => {
   const seed = 42, round = 1, layout = 'short-sugar';
   for (const [id, bot] of Object.entries(BOTS)) {
     const arena = haulAdapter.create(seed, { pool: POOL, kind: 'bot', layout, bot: { id } });

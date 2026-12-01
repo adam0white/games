@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setup, eloDelta } from './helpers/arena.mjs';
 import { expectedRankedDelta } from '../loadtest/arena-round-robin.mjs';
+import legacyCalibration from '../calibration/haul-bots-3.json' with { type: 'json' };
 
 test('Elo uses the 400 point logistic curve and a fixed K of 32', () => {
   assert.equal(eloDelta(1500, 1500, 1), 16);
@@ -452,6 +453,9 @@ test('a win over the preceding bot earns rated access before or after pressing t
 
 test('upgrading old tester grants preserves predecessor wins and past Elo unlocks', t => {
   const h = setup(t);
+  // Record the pre-upgrade history under the published thresholds that granted access.
+  // Reopening via h.make() below loads the current calibration.
+  h.arena.anchors = legacyCalibration;
   for (const index of [0, 1, 2, 3]) h.lobby(index);
   // One tester beat the predecessor, another reached the threshold and then fell below it.
   const rival = h.lobby(1).bots.find(bot => bot.id === 'rival');

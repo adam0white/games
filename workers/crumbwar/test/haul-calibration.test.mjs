@@ -18,8 +18,8 @@ test('paired draws have equal fitted Elo and Practice fixes the origin', () => {
 
 test('published anchors put a newcomer near Tempo and keep Practice unrated', () => {
   assert.deepEqual(BOT_ANCHORS.bots.map(b=>[b.id,b.elo,b.rated]), [
-    ['practice',1200,false], ['pollen',1297,true], ['tug',1397,true],
-    ['tempo',1491,true], ['rival',1599,true], ['marshal',1707,true],
+    ['practice',1200,false], ['pollen',1298,true], ['tug',1385,true],
+    ['tempo',1476,true], ['rival',1595,true], ['marshal',1714,true],
   ]);
 });
 
