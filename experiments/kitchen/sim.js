@@ -335,7 +335,7 @@ export function bill(save, recipeId, quality, waitSeconds) {
 
 // ---------- a day: which guests come, what they order
 export function dayPlan(save, seed) {
-  const r = rng(seed), menu = menuFor(save), guests = TIERS[save.tier].guests + Math.max(0, save.built.tables - 1) % 2;
+  const r = rng(seed), menu = menuFor(save), guests = TIERS[save.tier].guests + Math.min(1, Math.max(0, save.built.tables - 1));   // a second table seats one more guest a day; more tables never seat fewer
   // Newer dishes come up a bit more often, but never the same dish twice in a row and never more than half a day.
   const out = [], cap = Math.ceil(guests / 2);
   for (let i = 0; i < guests; i++) {

@@ -155,7 +155,7 @@ const loadLabel = () => t('loadingN', { n: loadShown });
 })();
 let day = null;        // { plan, i, served, earned, tips, stars[], seed }
 let g = null;          // the guest being served: { recipe, model, phase, catch, q[], wait, ... }
-let goldenNext = false, skipCatch = false, peopleIn = false, phase = 'idle', trayX = 0, trayTarget = 0, finger = null, keys = new Set(), touched = false;
+let goldenNext = false, skipCatch = false, peopleIn = false, phase = 'idle', trayX = 0, trayTarget = 0, finger = null, keys = new Set(), touched = false, downs = new Set(), overlays = [];
 const meshes = new Map();  // falling item n -> mesh
 
 // The Chop button, for touch screens.
@@ -551,7 +551,8 @@ function cookItems(x, y, z, span, where = 'micro') {
 function sticks() {
   const grp = new art.THREE.Group();
   for (let i = 0; i < 5; i++) {
-    const b = new art.THREE.Mesh(new art.THREE.BoxGeometry(0.02, 0.02, 0.12), new art.THREE.MeshStandardMaterial({ color: '#f6e3a1', roughness: 0.7 }));
+    sticks.geo ??= new art.THREE.BoxGeometry(0.02, 0.02, 0.12); sticks.mat ??= new art.THREE.MeshStandardMaterial({ color: '#f6e3a1', roughness: 0.7 });   // shared: one shape for every fry, never freed
+    const b = new art.THREE.Mesh(sticks.geo, sticks.mat);
     b.position.set((i - 2) * 0.024, 0.012 + (i % 2) * 0.012, (Math.random() - 0.5) * 0.03); b.rotation.y = (Math.random() - 0.5) * 0.5; b.castShadow = true; grp.add(b);
   }
   return grp;
@@ -606,7 +607,7 @@ function letGo(late = false) {
   if (!late && cook?.kind === 'fry' && !cook.held) return;   // a lift that did not hold the pan (a thumb that went down in the sky, before Back) judges nothing
   if (!cook || cook.kind !== 'fry' || cook.over || cook.d < 0.04) { if (cook) cook.held = false; return; }
   cook.held = false;
-  if (!late && (finger || keys.has(' ') || keys.has('Enter'))) { cook.held = true; return; }   // another finger or key still holds the pan
+  if (!late && (finger || downs.size || keys.has(' ') || keys.has('Enter'))) { cook.held = true; return; }   // another finger or key still holds the pan
   if (!late && cook.d < cook.band[0]) { if (!(cook.grace > 0)) cook.grace = FRY_GRACE; return; }
   cook.grace = 0;
   const q = sim.fryQuality(cook.d, cook.band);
@@ -730,7 +731,7 @@ function openRegister() {
   const n = Math.min(14, 3 + Math.round(b.total / 4));
   for (let i = 0; i < n; i++) {
     const share = Math.round(b.total * (i + 1) / n) - Math.round(b.total * i / n);
-    later(380 + i * 60, () => flyCoin(from, { x: to.left + 16, y: to.top + 14 }, () => { given += share; save.coins += share; hud(); SFX.coin(); $('coins').firstElementChild.classList.remove('bump'); void $('coins').offsetWidth; $('coins').firstElementChild.classList.add('bump'); }));
+    later(380 + i * 60, () => flyCoin(from, { x: to.left + 16, y: to.top + 14 }, () => { const add = Math.min(share, b.total - given); if (add <= 0) return; given += add; save.coins += add; hud(); SFX.coin(); $('coins').firstElementChild.classList.remove('bump'); void $('coins').offsetWidth; $('coins').firstElementChild.classList.add('bump'); }));
   }
   floater(from, `+${b.total}`, 'gold pay');
   // The coins are the guest's: count them as served now, whatever happens next.
@@ -1025,10 +1026,11 @@ function openWheel(ctx) {
   for (const b of $('wheelItems').querySelectorAll('button')) b.addEventListener('click', e => { e.stopPropagation(); pickWheel(b.dataset.w); });
 }
 function closeWheel() { $('wheel').style.display = 'none'; }
-$('wheelMid').addEventListener('click', e => { e.stopPropagation(); SFX.tap(); closeWheel(); if (!g) return; if (wheelCtx === 'payback') { phase = 'serve'; payUp(); } else { phase = 'order'; wait(0.4, () => { if (phase === 'order') goCatch(); }); } });
+$('wheelMid').addEventListener('click', e => { e.stopPropagation(); if (paused) return; SFX.tap(); closeWheel(); if (!g) return; if (wheelCtx === 'payback') { phase = 'serve'; payUp(); } else { phase = 'order'; wait(0.4, () => { if (phase === 'order') goCatch(); }); } });
 for (const [id, d] of [['focusL', -1], ['focusR', 1]]) $(id).addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (phase === 'pick') focusTo(focusI + d); });
 $('wheelBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (phase === 'order' && wheelOn()) openWheel('order'); });
 function pickWheel(id) {
+  if (paused) return;
   const ctx = wheelCtx, me = g, w = sim.WHEEL[id];
   closeWheel(); if (!g?.model || !w) return;
   if (id === 'hire' && staff.length >= sim.STAFF_MAX) return;
@@ -1101,7 +1103,7 @@ function fightStart(done) {
 }
 function fightBars() { $('fightYou').style.width = `${Math.min(100, (fight.taps / fight.need) * 100)}%`; $('fightThem').style.width = `${Math.min(100, (fight.t / sim.FIGHT_SECS) * 100)}%`; }
 function fightTap() {
-  if (!fight || fight.over) return;
+  if (!fight || fight.over || paused) return;
   fight.taps++; SFX.punch(); art.shake(0.25); buzz(8); fightBars();
   if (fight.taps >= fight.need) fightEnd(true);
 }
@@ -1683,7 +1685,8 @@ function nextStory() {
   $('story').style.display = 'block';
   SFX.happy();
 }
-function toastNext() { const r = storyToasts.shift(); if (!r) return; const b = beatText(r); coach(`${b.speaker ? b.speaker + ': ' : ''}${b.lines.join(' ')}`, 5); later(5500, toastNext); }
+function toastNext() { const r = storyToasts.shift(); if (!r) return; const b = beatText(r); coach(`${b.speaker ? b.speaker + ': ' : ''}${b.lines.join(' ')}`, 5); toastLater(); }
+function toastLater() { setTimeout(() => (paused ? toastLater() : toastNext()), 5500); }   // a pause holds the next toast instead of dropping it
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function tally(ev) {
   if (!storyBook || !save.tutorial) return [];
@@ -1755,7 +1758,7 @@ canvas.addEventListener('pointerdown', e => {
   if (screen !== 'play' || paused || !art) return;
   e.preventDefault(); touched = true;
   try { canvas.setPointerCapture(e.pointerId); } catch {}
-  finger = { id: e.pointerId };
+  finger = { id: e.pointerId }; downs.add(e.pointerId);
   trayTarget = pointerX(e);
   if (phase === 'pick') { pickStart = { x: e.clientX, y: e.clientY, id: e.pointerId }; return; }
   if (phase === 'chop') { aimAt(e.clientX, e.clientY); if (e.pointerType === 'mouse') strike(); else tapStart = { at: performance.now(), x: e.clientX, y: e.clientY, id: e.pointerId }; }
@@ -1779,6 +1782,7 @@ const up = e => {
     else { const m = art.guestAt(e.clientX, e.clientY), hit = m && day.line.find(x => x.model === m); if (hit) callGuest(hit); }
   }
   if (finger && finger.id === e.pointerId) finger = null;
+  downs.delete(e.pointerId);
   // A short touch that did not drag is a tap: strike where it landed. A drag only aims.
   if (tapStart?.id === e.pointerId && e.type === 'pointerup' && performance.now() - tapStart.at < 350) strike();
   tapStart = null;
@@ -1816,18 +1820,23 @@ $('chopBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPr
 function pause() {
   if (paused || (screen !== 'play' && screen !== 'extra')) return;
   if (actsFor) closeActs();
-  before = screen; paused = true; snd.hold(); finger = null; tapStart = null; if (cook?.kind === 'fry') { const was = cook.held; cook.held = false; if (was && !rush?.away && cook.d >= 0.04 && !cook.over && !(cook.grace > 0)) cook.grace = FRY_GRACE; }   // a pause is a lift: the grace runs on the game clock after resume
+  before = screen; paused = true; snd.hold(); finger = null; tapStart = null; keys.clear(); downs.clear();
+  // The fist fight and the Manners Wheel sit above the pause card: hide them while paused, so Resume and Quit can be tapped.
+  overlays = ['wheel', 'fight'].filter(id => $(id).style.display && $(id).style.display !== 'none').map(id => [id, $(id).style.display]); for (const [id] of overlays) $(id).style.display = 'none';
+  if (cook?.kind === 'fry') { const was = cook.held; cook.held = false; if (was && !rush?.away && cook.d >= 0.04 && !cook.over && !(cook.grace > 0)) cook.grace = FRY_GRACE; }   // a pause is a lift: the grace runs on the game clock after resume
+  $('quitNote').textContent = t(rush ? 'quitNoteRush' : 'quitNote');
   show('paused');
 }
 function resume() {
   if (!paused) return;
   paused = false; last = performance.now(); snd.release(); show(before === 'extra' ? 'extra' : 'play');
+  for (const [id, d] of overlays) if (id !== 'fight' || (fight && !fight.over)) $(id).style.display = d; overlays = [];
 }
 $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
 $('pause').addEventListener('click', e => { e.preventDefault(); pause(); });
 $('resume').addEventListener('click', resume);
 $('quit').addEventListener('click', () => {
-  paused = false; snd.release();
+  paused = false; snd.release(); overlays = []; closeWheel();
   if (rush) rec.end('left', { mode: 'rush', night: rush.night, tier: save.tier, t: Math.round(rush.t), served: rush.served, coins: rush.coins });
   else if (day && g) rec.end('left', { day: save.day, tier: save.tier, served: day.served, guest: day.i });
   if (g?.model) g.model.gone = true;
@@ -1838,6 +1847,7 @@ $('quit').addEventListener('click', () => {
   show('menu');
 });
 onLeave(pause);
+addEventListener('blur', () => keys.clear());   // a key let go in another window never sends its keyup here
 $('play').addEventListener('click', async () => { snd.unlock(); await ready; if (screen === 'menu') beginDay(); });
 $('rush').addEventListener('click', async () => { const was = visits; snd.unlock(); await ready; await art.peopleReady; if (screen === 'menu' && visits === was && !rush) { if (rushSave.night !== 'rush') { rushSave.night = 'rush'; storeRush(); } if (pickRung != null) { rushRung = pickRung; pickRung = null; } beginRush(); } });
 for (const id of ['sound1', 'sound2']) $(id).addEventListener('click', () => { save.sound = !save.sound; store(); settingChanged('sound', !save.sound, save.sound); if (save.sound) { snd.unlock(); if (!paused) snd.release(); SFX.tap(); } labels(); });

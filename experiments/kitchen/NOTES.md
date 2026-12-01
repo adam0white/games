@@ -1284,3 +1284,14 @@ Pass line: three read-only reviews (bugs, cheating and trust, English and Turkis
 - **Play records.** Any run driven by a `window.kitchen*` test hook, `?seed=` or `?recipe=` now carries `tampered: 1` in `rec.start`, and the first hook call sends a `hook` event. The record endpoint authenticates nothing, so lab counts stay untrusted for decisions: count distinct players over days, not raw records.
 - **`?recipe=`** used `in`, so `?recipe=toString` passed; now `Object.hasOwn`.
 - **Headers.** `/kitchen/*` now sends a Content-Security-Policy, nosniff and a Referrer-Policy. Tested by injecting the policy into the live page in Chromium and WebKit: no violations through load and the first day; a stricter control policy did report violations, so the test can fail.
+- **Story in Turkish.** `story/tr.json` holds the Turkish for every scene, mission, choice and daily special (44 beats, 9 specials, lines at most 90 characters). The saved story keeps English and ids; `beatText`, `storyMissionText` and `spText` in main.js pick the language when the text is drawn, so a language switch changes it all and old saves need nothing. A finished special's banner now shows the dish name instead of its id. Check: `walks/storytr.mjs` with `LOC=tr-TR`.
+- **Bugs fixed** (from the bug review; each traced in code):
+  - A pause (Esc, app switch) during a fist fight or the Manners Wheel left the overlay over the pause card, and fist taps counted while the fight clock was stopped. Now pause hides both, taps and Wheel picks are ignored while paused, and Resume brings them back. Check: `walks/pausefight.mjs` (fails with the fix removed).
+  - The register could pay a coin twice when the page was hidden while coins flew (the fallback timer paid the rest, then the coins landed). Each coin now adds at most what is still owed.
+  - Tables level 3 and 5 seated one guest fewer than level 2 and 4 (`% 2`). Now any second table adds one guest and more tables never seat fewer. Open: the shop says "More guests" for levels 3 to 6, which add none; the owner may want a guest per two tables.
+  - A key held while the window lost focus stayed held (tray drift, a fry that never ended). Keys now clear on blur and pause.
+  - With two fingers on the pan, lifting the second one judged the fry while the first still held. Active pointers are now counted.
+  - A pause during a run of story toasts dropped the rest for good. The next toast now waits out the pause.
+  - The pause card in a Rush said "Coins you have taken stay", but a quit Rush pays nothing. It now says the shift's coins are paid only when a shift ends on its own.
+  - Every potato fry made five new stick shapes and never freed them. They now share one.
+- **Not fixed:** a fast double-tap on a story card's OK could land on the next card's choice (plausible, not reproduced).

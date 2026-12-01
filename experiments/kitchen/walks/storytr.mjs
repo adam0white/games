@@ -10,7 +10,7 @@ const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, devi
 const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(String(e))); page.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) errs.push(m.text()); });
 await page.route('**/lab/**', r => r.fulfill({ status: 204, body: '' }));
 await page.goto(`${base}/kitchen/`);
-// Story in Turkish: the day-2 scene, its mission and the mission chip read in Turkish; a broken story save still starts a day.
+// Run with LOC=tr-TR. Story in Turkish: the day-2 scene, its mission and the mission chip read in Turkish; a broken story save still starts a day.
 const SAVE = { v: 1, coins: 20, tier: 0, day: 2, served: 3, best: 10, tutorial: true, sound: false, dayAtTier: 1, built: { tray: 1, knife: 1, stove: 0, micro: 0, blender: 0, tables: 1, decor: 1 } };
 const run = async (story) => {
   await page.evaluate(([S, st]) => { localStorage.clear(); localStorage.setItem('kitchen-save', JSON.stringify(S)); localStorage.setItem('kitchen:hint', '1'); if (st) localStorage.setItem('kitchen-story', st); }, [SAVE, story]);
