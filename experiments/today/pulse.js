@@ -61,6 +61,15 @@ export function el(doc, tag, cls, text) {
   const e = doc.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = String(text); return e;
 }
 const botChip = (doc, t) => el(doc, 'span', 'bot', t('bot'));
+// A score as its game says it. Seed Sling's board score is 1,000,000 - seeds x 1,000 - seconds (sling/sim.js score(),
+// fewer seeds first, then time), so 994,996 is "5 seeds, 4s", in the words of the game's own result line. Any other game,
+// or a Sling number that does not decode, is the plain number.
+export const SEEDS = new Set(['sling', 'sling-daily']);
+export function scoreText(game, s, { t, num }) {
+  const rest = 1_000_000 - s, seeds = Math.floor(rest / 1000), secs = rest % 1000;
+  if (!SEEDS.has(game) || !Number.isInteger(s) || s < 1 || s > 1_000_000 || seeds < 1) return num(s);
+  return t(seeds === 1 ? 'seedsTimeOne' : 'seedsTime', { s: num(seeds), t: num(secs) });
+}
 // A bot's name in the page's language: the five names the server sends (workers/lab-ai BOT_NAMES) have a word key each;
 // any other name is shown as sent. Only ever called for a row the server marked as a bot, never for a person's name.
 export const BOT_KEYS = { 'Drift bot': 'botn_drift', 'Careful bot': 'botn_careful', 'Greedy bot': 'botn_greedy', 'Quick bot': 'botn_quick', 'Shaky bot': 'botn_shaky' };
@@ -73,9 +82,9 @@ export function renderBoard(doc, board, { t, num, name, mine: mineOf = null, lin
   if (board.today) box.append(el(doc, 'p', 'people', t('people', { n: num(board.today) })));
   // This device's own best beside the table, where its game keeps one (dailies.js myBests).
   const mine = mineOf?.[board.game];
-  if (mine > 0) box.append(el(doc, 'p', 'mine', t(board.daily ? 'mineToday' : 'mine', { v: num(mine) })));
+  if (mine > 0) box.append(el(doc, 'p', 'mine', t(board.daily ? 'mineToday' : 'mine', { v: scoreText(board.game, mine, { t, num }) })));
   // The bots are one line, the par to beat, with the bot named and marked as one.
-  if (board.par) box.append(parLine(doc, board.par, { t, num }));
+  if (board.par) box.append(parLine(doc, board.par, { t, num, game: board.game }));
   if (!board.rows.length) { box.append(el(doc, 'p', 'empty', board.daily ? t('first') : t('firstBoard'))); return box; }
   // The rows are people: said once above them, so a lone name and score is not read as a bot or a game.
   box.append(el(doc, 'p', 'rows-head', t('rowsPeople')));
@@ -85,17 +94,17 @@ export function renderBoard(doc, board, { t, num, name, mine: mineOf = null, lin
     const li = el(doc, 'li', 'row');
     li.append(el(doc, 'span', 'place', i + 1));
     const who = el(doc, 'span', 'pw'); who.append(el(doc, 'span', 'nm', r.n));
-    li.append(who, el(doc, 'span', 'score', num(r.s)));
+    li.append(who, el(doc, 'span', 'score', scoreText(board.game, r.s, { t, num })));
     list.append(li);
   });
   box.append(list);
   return box;
 }
-// "Par to beat: 738 · Careful bot [bot]". The name and its tag never break apart (.who-bot is nowrap).
-export function parLine(doc, par, { t, num }) {
+// "Par to beat: 738 · Careful bot [bot]" ("Par to beat: 5 seeds, 4s · Quick bot [bot]" on Seed Sling). The name and its tag never break apart (.who-bot is nowrap).
+export function parLine(doc, par, { t, num, game = null }) {
   const p = el(doc, 'p', 'par'), who = el(doc, 'span', 'who-bot');
   who.append(el(doc, 'span', 'nm', botLabel(par.n, t)), doc.createTextNode(' '), botChip(doc, t));
-  p.append(doc.createTextNode(t('par') + ' '), el(doc, 'b', 'score', num(par.s)), doc.createTextNode(' · '), who);
+  p.append(doc.createTextNode(t('par') + ' '), el(doc, 'b', 'score', scoreText(game, par.s, { t, num })), doc.createTextNode(' · '), who);
   return p;
 }
 // Lately: each person's new best as its own line, and each board's bots as one line ("Bots set today's par on ...").
@@ -120,7 +129,7 @@ export function renderFeedItem(doc, item, { t, num, name, lang, now }) {
   const parts = t('setOn').split(/(\{n\}|\{s\}|\{game\})/);
   for (const part of parts) {
     if (part === '{n}') { const who = el(doc, 'b', 'nm', item.bot ? botLabel(item.n, t) : item.n); li.append(who); if (item.bot) li.append(doc.createTextNode(' '), botChip(doc, t)); }
-    else if (part === '{s}') li.append(el(doc, 'span', 'score', num(item.s)));
+    else if (part === '{s}') li.append(el(doc, 'span', 'score', scoreText(item.game, item.s, { t, num })));
     else if (part === '{game}') li.append(el(doc, 'span', 'game', name(item.game)));
     else if (part) li.append(doc.createTextNode(part));
   }

@@ -4,7 +4,8 @@ import { SMALL } from '../small/catalog.js';
 
 export function gameName(slug, lang = 'en') {
   const main = MAIN.find(([href]) => href === `/${slug}/`);
-  if (main) return main[1];
+  // A main game's Turkish title where the game itself shows one (Lantern is Fener), from the catalog's trTitle.
+  if (main) return (lang === 'tr' && main[3]?.trTitle) || main[1];
   const small = SMALL.find(g => g.slug === slug);
   return small ? small.name[lang] ?? small.name.en : slug;
 }

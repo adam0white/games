@@ -90,7 +90,7 @@ function drawPulse() {
   if (!pulse) return;
   const ctx = { t, num, name: boardName, lang: lang(), now: Date.now(), mine, link: href => withLang(href, lang()) };
   for (const b of pulse.boards) boards.append(renderBoard(document, b, ctx));
-  if (!pulse.boards.length) boards.append(el(document, 'p', 'empty', t('first')));
+  if (!pulse.boards.length) boards.append(el(document, 'p', 'empty', t('noBoards')));
   $('botNote').hidden = !pulse.boards.some(b => b.par) && !pulse.feed.some(f => f.bot);
   feed.append(...renderFeed(document, pulse.feed, ctx));
   if (!pulse.feed.length) feed.append(el(document, 'li', 'empty', t('none')));
