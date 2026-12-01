@@ -1358,7 +1358,7 @@ The note, verbatim: "On the shop, while previewing an item or something, tapping
 
 ## `?daily=1` (2026-11-30)
 
-- `/lantern/?daily=1` starts Today's river, as a tap on the Daily button would, and drops the parameter from the address. /today/ and the root page's Today row link there. It does nothing in a dare, the portal build, or when `?mode=` names a mode. Checked in 'lantern' on Chromium (pages.mjs). Not checked on WebKit.
+- `/lantern/?daily=1` starts Today's river, as a tap on the Daily button would. From PR 572 the address keeps the parameter, so a copied address opens Today's river (a reload starts another daily run). /today/ and the root page's Today row link there. It does nothing in a dare, the portal build, or when `?mode=` names a mode. Checked in 'lantern' on Chromium (pages.mjs). Not checked on WebKit.
 
 ## Light the long river (2026-11-30)
 
