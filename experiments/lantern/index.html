@@ -510,7 +510,7 @@
   </ul></div><div id="resultActions">
   <p id="primaryRetry"><button id="sameRiver" hidden data-i18n="sameRiver">Same river</button><button id="go" class="main">Play again</button></p>
   <p id="riverRetries" hidden><button id="wonNewRiver" data-i18n="newRiver">New river</button><button id="wonSameRiver" data-i18n="sameRiver">Same river</button></p>
-  <p id="againRow" hidden><button id="againStats" type="button" aria-pressed="false" aria-describedby="againPrices"></button><br><small id="againPrices" class="hint"></small></p>
+  <p id="againRow" hidden><button id="againStats" type="button" aria-pressed="false" aria-describedby="againPrices"></button><br><small id="againPrices" class="hint"></small><br><small id="againSpend" class="hint" hidden></small></p>
   <p id="dareRow" hidden><span id="resultDareAsk"></span><span id="dareAsk" hidden><label for="dareName" data-i18n="dareYou">Your name (optional)</label><br><input id="dareName" maxlength="16" autocomplete="nickname" enterkeyhint="send"><br></span><button id="dareSend" aria-describedby="dareSame">Dare a friend</button><br><span class="hint" id="dareSame" data-i18n="dareSame">Same river, same hearts.</span><br><span id="resultDareShare"></span><span class="hint" id="dareNote" aria-live="polite"></span><input id="dareUrl" readonly hidden aria-label="Dare link" data-i18n-aria="dareLinkLabel"></p>
   <div id="ask" hidden><p id="askText" data-i18n="ask"></p><p><input id="askName" maxlength="16" autocomplete="nickname" enterkeyhint="done" placeholder="Type a name"></p><p class="hint" id="askNote"></p><p><button id="askYes" data-i18n="askYes">Yes, show them</button><button id="askNo" data-i18n="askNo">No</button></p></div>
   <p><button id="toMenu">Menu</button><button class="music"></button></p><p><button id="pauseControls" data-i18n="controls" hidden>Controls</button></p><div id="recordCard"></div></div></div></div>
@@ -671,7 +671,8 @@ const statsValue = st => STAT.reduce((n, id) => { const lv = whole(st?.[id], 0, 
 // A quick death (a story night lost before QUICK of its river) gives back REFUND of what this run's stats cost, as paid (discounts included).
 // On the result card the same stats can be bought again for the next run: AGAIN_SAME of the shop price on the same river, AGAIN_NEW on a new one.
 const QUICK = 0.2, REFUND = 0.5, AGAIN_SAME = 0.5, AGAIN_NEW = 0.75;
-let statsPaid = null, runPaid = 0, runBought = null, againOn = false, refunded = 0; // statsPaid: what the waiting stats cost in this visit (null: bought before it, the shop price)
+// spentNext, runSpent: what a restart with the same stats took from the bank ({ n, from }), said on that run's card (round nine)
+let statsPaid = null, runPaid = 0, runBought = null, againOn = false, refunded = 0, spentNext = null, runSpent = null; // statsPaid: what the waiting stats cost in this visit (null: bought before it, the shop price)
 // The first ability (tester t1, note #122): a new player, and every rebirth, starts with one ability picked at random, not always Boost.
 // lantern-start: the id of that ability, text. It is not in lantern-owned, as the starting boat is not. A save from before this key
 // (any of the keys below) started with Boost, so it keeps Boost.
@@ -777,7 +778,11 @@ if (agentRun()) window.lanternAt = (x, y, r = 0) => { // where a river point is 
 // Only a finger's click (the last pointer down was a touch) or the second click of a mouse double click (detail 2) is dropped: a
 // single mouse click, as a desktop player or a scripted check makes, always goes through.
 const SETTLE = 350, NEAR = 48;
-let lastTap = null, changeTap = null, byFinger = false;
+// Round nine (2026-12-01, a blind player's tap just after a death restarted the river and spent embers): a result card comes on a timer,
+// not a tap, so the guard above does not see it. For CARD_GUARD ms after a result card shows, a finger's click on any of its buttons is
+// dropped, wherever it lands. As above, a mouse click, a key or a script always goes through.
+const CARD_GUARD = 600;
+let lastTap = null, changeTap = null, byFinger = false, resultAt = -1e9;
 const touched = e => { byFinger = e.type === 'touchstart' || e.pointerType === 'touch'; };
 document.addEventListener('touchstart', touched, { capture: true, passive: true }); document.addEventListener('pointerdown', touched, true);
 // Round six (2026-12-01): a mouse steers the boat to the pointer (kit/drag.js), a finger or pen moves it by its own travel times the
@@ -788,6 +793,7 @@ const steerKey = () => byMouse ? 'steerMouse' : 'steerRelative';
 document.addEventListener('click', e => {
   if (!e.detail) return;
   const now = performance.now(), finger = byFinger || e.detail > 1;
+  if (finger && screen === 'card' && !paused && now - resultAt < CARD_GUARD && e.target.closest?.('#card button')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (finger && changeTap && now - changeTap.t < SETTLE && Math.hypot(e.clientX - changeTap.x, e.clientY - changeTap.y) < NEAR && e.target.closest?.('.screen button, .screen a')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   lastTap = { t: now, x: e.clientX, y: e.clientY };
 }, true);
@@ -817,6 +823,7 @@ for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('cl
 function show(name) {
   if (name !== 'play' && name !== 'look') { clearTimeout(sayTimer); $('say').style.opacity = 0; } // a spoken line never shows behind a card or menu (third blind pair, 2026-12-01)
   if (name !== screen) { const now = performance.now(); changeTap = lastTap && now - lastTap.t < 100 ? { ...lastTap, t: now } : null; lastTap = null; } // only the tap that made this change, once
+  if (name === 'card' && !paused && screen !== 'card') resultAt = performance.now(); // round nine: the result card's input guard (CARD_GUARD)
   screen = name;
   cards(name);
   $('skipCrash').hidden = true;
@@ -954,7 +961,7 @@ function shop(text) {
   for (const id of STAT) {
     const label = t(`stat_${id}`), what = t(`statWhat_${id}`);
     const top = STATS[id], lv = whole(stats[id], 0, top), row = document.createElement('div'); row.className = 'stat';
-    const txt = document.createElement('span'); txt.textContent = `${label} ${'●'.repeat(lv)}${'○'.repeat(top - lv)}`; const sm = document.createElement('small'); sm.textContent = what; txt.append(sm);
+    const txt = document.createElement('span'); txt.textContent = `${label} ${'●'.repeat(lv)}${'○'.repeat(top - lv)}`; const sm = document.createElement('small'); sm.textContent = what; const lad = document.createElement('small'); lad.className = 'ladder'; lad.textContent = t('statLevels', { list: Array.from({ length: top }, (_, i) => `${STAT_PRICE * (i + 1)}${i < lv ? ' ✓' : ''}`).join(' · ') }); txt.append(sm, lad); // round nine: each level's price, so 10 + 20 = 30 reads on the row
     const b = document.createElement('button'); b.className = 'small'; b.dataset.stat = id; b.textContent = lv >= top ? t('full') : `+1 · ${statCost(id)}`; b.disabled = lv >= top || bank < statCost(id); b.setAttribute('aria-label', t('statAria', { label, what }));
     b.addEventListener('click', () => {
       const cost = statCost(id); if (busy || bank < cost || (stats[id] || 0) >= top) return;
@@ -1001,7 +1008,10 @@ function shop(text) {
       if (pack.id === 'crash') b.className = 'item' + (!has ? ' locked' : crashOn.includes(it[0]) ? ' worn' : ' off');
       if (pack.id === 'win') b.className = 'item' + (!has ? ' locked' : winOn.includes(it[0]) ? ' worn' : ' off');
       // The first tap uses it or switches it and marks it chosen; a tap on the chosen one shows it on the whole screen (owner, 2026-11-29).
-      if (has) { b.style.background = swatch(pack.id, it); b.addEventListener('click', () => { if (busy) return; if (chosen[pack.id] === it[0]) { look(pack.id, it); return; } chosen[pack.id] = it[0]; flip(pack, it); }); } else b.disabled = true;
+      // Round nine (2026-12-01, a blind player tapped Flare, which was on, and the tap switched it off): a first tap on an ability, crash or
+      // victory that is on only chooses it; the button under its pack says "Switch off" and does it. A first tap on one that is off still
+      // switches it on, and a boat, water or flame is still used at once (owner, 2026-11-29: the first tap acts).
+      if (has) { b.style.background = swatch(pack.id, it); b.addEventListener('click', () => { if (busy) return; if (chosen[pack.id] === it[0]) { look(pack.id, it); return; } chosen[pack.id] = it[0]; if (TOGGLES.includes(pack.id) && isOn(pack.id, it[0])) shop(t('isOnKeep', { name: itemName(it) })); else flip(pack, it); }); } else b.disabled = true;
       if (has && chosen[pack.id] === it[0]) { b.classList.add('chosen'); b.setAttribute('aria-label', `${itemName(it)}. ${t('tapAgain')}`); }
       row.append(b);
     }
@@ -1057,6 +1067,7 @@ function shop(text) {
 }
 // What the first tap on a thing does, and the button under its pack (note #112; owner, 2026-11-29).
 const chosen = {};
+const TOGGLES = ['power', 'crash', 'win'], isOn = (pack, id) => pack === 'crash' ? crashOn.includes(id) : pack === 'win' ? winOn.includes(id) : !off.has(id);
 function flip(pack, it) {
   if (pack.id === 'crash') { // up to three crash effects on; with none on, a crash fits what was hit
     if (crashOn.includes(it[0])) crashOn = crashOn.filter(k => k !== it[0]); else if (crashOn.length >= CRASH_ON) { shop(t('onlyCrash', { n: CRASH_ON })); return; } else crashOn.push(it[0]);
@@ -1338,12 +1349,13 @@ function begin({ replay, challenge = null } = {}) {
   drawRival();
   practiceFinished = false;
   $('card').classList.remove('story-loss', 'won');
-  $('sameRiver').hidden = $('riverRetries').hidden = $('dareRow').hidden = true;
+  $('sameRiver').hidden = $('riverRetries').hidden = $('dareRow').hidden = $('againRow').hidden = true; // round nine: the pause card never carries the last card's offer
   if (!tower) fromFloor = 0; else if (fromFloor) startAt(s, fromFloor); // part-way up the level (note #142)
   song?.start(s.seed); // a new tune for each river; today's river has the same tune for everyone
   if (endless && !tower && !challenge) boardTicket(); else ticket = null; // a dare never takes a board ticket
   riverTicket();
   const boosted = fresh && Object.values(runStats).some(v => v > 0);
+  runSpent = spentNext; spentNext = null;
   runBought = boosted && !challenge && !tower && !endless && !mod ? { ...runStats } : null; if (!runBought) runPaid = 0; refunded = 0; // a story night's bought stats: refund and buy-again read these
   target = s.x; crash = null; victory = null; playing = true; paused = false; acc = 0; streak = 0; sparks = []; lastLevel = 1; size = 1; fire0 = flame(); nearFall = false; weather = ''; steer.reset(); pads.drop(); snap3 = true; slide = 0; tilt.zero();
   if (tutor) startTutor(s, tutor);
@@ -1481,6 +1493,7 @@ function bankParts(hide, plainLine, paid) {
     if (s.least) parts.push(t('partLeast', { n: s.banked - got, least: LEAST }));
   }
   if (refunded > 0) parts.push(t('partRefund', { n: refunded, pct: Math.round(QUICK * 100) }));
+  if (runSpent) { parts.push(t('partSpent', { n: runSpent.n, from: runSpent.from, left: runSpent.from - runSpent.n })); runSpent = null; } // round nine: the restart's price, so the total adds up
   if (unshownLeft > 0) parts.push(t('partLeft', { n: unshownLeft }));
   if (unshown > 0) parts.push(t('partEarlier', { n: unshown }));
   unshown = unshownLeft = 0;
@@ -1508,18 +1521,23 @@ function againShow(story, fresh = false) { // fresh: the card has just set the b
   const full = statsValue(runBought), same = againPrice(true), other = againPrice(false);
   $('againStats').textContent = t(againOn ? 'againOn' : 'againOff', { list });
   $('againStats').setAttribute('aria-pressed', String(againOn)); $('againStats').classList.toggle('on', againOn);
-  grouped($('againPrices'), t('againPrices', { same, saveSame: full - same, other, saveOther: full - other, full, bank }));
+  // Round nine (2026-12-01, a blind pair could not read the old line): what the stats cost in the shop, what each restart costs here and
+  // the saving; when on, the sum the restart makes, so the total adds up before the tap (the run's own embers are the line above).
+  const won = $('card').classList.contains('won');
+  grouped($('againPrices'), t('againPrices', { same, saveSame: full - same, other, saveOther: full - other, full, newWhat: t(won ? 'againNewWon' : 'againNewLost') }));
+  const sum = n => bank >= n ? t('againSum', { bank, n, left: bank - n }) : t('againSumShort', { bank, n });
+  grouped($('againSpend'), againOn ? t('againSpend', { same: sum(same), other: sum(other) }) : ''); $('againSpend').hidden = !againOn;
   for (const [id, sameRiver] of AGAIN_BUTTONS) {
     const b = $(id), price = againPrice(sameRiver);
     b.textContent = b.dataset.plain + (againOn ? ' · ' + t(bank >= price ? 'againTag' : 'againShort', { n: price }) : '');
   }
 }
-$('againStats').addEventListener('click', () => { againOn = !againOn; againShow(true); });
+$('againStats').addEventListener('click', () => { if (paused || playing) return; againOn = !againOn; againShow(true); });
 // Called as a restart button starts the next run: pays for the stats and puts them in the save, where begin() takes them as usual.
 function againApply(sameRiver) {
   if (!againOn || !runBought || $('againRow').hidden) return;
   const price = againPrice(sameRiver); if (bank < price) return;
-  bank -= price; store.set('lantern-bank', bank);
+  spentNext = { n: price, from: bank }; bank -= price; store.set('lantern-bank', bank);
   for (const id of STAT) stats[id] = Math.max(whole(stats[id], 0, STATS[id]), whole(runBought[id], 0, STATS[id]));
   store.set('lantern-stats', JSON.stringify(stats)); statsPaid = price;
 }
@@ -2214,7 +2232,7 @@ function pause(why) { // why: 'button', 'key', 'back' (the browser's Back), 'tur
   $('card').classList.remove('story-loss', 'won');
   paused = true; steer.drop(); pads.drop(); keys.clear(); $('pauseControls').hidden = !!mod;
   shown = ''; hud(); pauseText(); // the HUD and the card show the same dawn % (round seven)
-  $('ask').hidden = true; $('say').style.opacity = 0; show('card'); snd.hold();
+  $('ask').hidden = $('againRow').hidden = true; $('say').style.opacity = 0; show('card'); snd.hold();
 }
 // Round seven (2026-12-01, a blind player resumed into a rock the opaque card had hidden): Go on takes the card away and shows the river,
 // still frozen, for RESUME_LOOK ms with a draining bar under "Ready"; then the river moves. A pause in that time brings the card back.
