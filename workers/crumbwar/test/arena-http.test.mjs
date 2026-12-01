@@ -59,7 +59,7 @@ function harness() {
   return { env, call, enroll, calls, matches };
 }
 
-test('status reveals a published opponent alias only after the match starts', async t => {
+test('status shows a published opponent alias and drops it once unpublished', async t => {
   const { arena } = setup(t, Date.now());
   const { env, call, enroll } = harness();
   env.ARENA.getByName = () => arena;
@@ -70,8 +70,7 @@ test('status reveals a published opponent alias only after the match starts', as
   assert.equal((await profile(true)).status, 200);
   await call('join', 'POST', { Cookie: host });
   const { match } = await (await call('join', 'POST', { Cookie: visitor })).json();
-  assert.ok(!('opponent' in match));
-  assert.ok(!('opponent' in await status(visitor)));
+  assert.ok(match.id);
   const { id } = await readGuest(host, env.ARENA_SECRET);
   assert.ok(arena.start(arena.roster(match.id, id)));
   assert.equal((await status(visitor)).opponent, 'Scout');

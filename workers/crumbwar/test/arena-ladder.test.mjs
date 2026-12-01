@@ -643,7 +643,7 @@ test('the daily alarm prunes only private, idle guests with zero games and no ac
   assert.equal(await h.getAlarm(), Date.now() + day);
 });
 
-test('an idle bot-only player keeps earned progress while a void-only guest and its unlocks expire', async t => {
+test('an idle bot-only player keeps earned progress and a tester-unlocked guest keeps its unlocks', async t => {
   const h = setup(t);
   settleBot(h, challenge(h, 'rival'), 'horn', 0);
   const before = h.lobby(0);
@@ -658,8 +658,8 @@ test('an idle bot-only player keeps earned progress while a void-only guest and 
   await h.ready();
   h.advance(31 * 86_400_000);
   await h.arena.alarm();
-  assert.equal(h.db.prepare('SELECT id FROM players WHERE id=?').get(h.ids[1]), undefined);
-  assert.deepEqual(unlocks.all(h.ids[1]), []);
+  assert.ok(h.db.prepare('SELECT id FROM players WHERE id=?').get(h.ids[1]));
+  assert.ok(unlocks.all(h.ids[1]).length > 0);
   const after = h.make().lobby(h.ids[0]);
   assert.deepEqual(after.profile, before.profile);
   assert.deepEqual(after.recent, before.recent);

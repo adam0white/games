@@ -970,7 +970,7 @@ function update() {
     const tick = firstMove[otherSeat];
     $("loss-line").textContent = lost ? [
       sawRope ? (partialRope ? w.seenPeaks : w.ropePeaks)(name, peakGrips[otherSeat], peakGrips[seat]) : "",
-      tick === null ? "" : w.movedAt(name, Math.floor(tick / HZ)),
+      tick === null || partialRope ? "" : w.movedAt(name, Math.floor(tick / HZ)),
       w.sendMore(name, id === "practice"),
     ].filter(Boolean).join(" ") : "";
     $("loss-tip").textContent = lost ? lossTip(id, state.layout) : "";

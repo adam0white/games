@@ -1328,7 +1328,8 @@ test("a late arrival reports the rope counts seen since joining", async t => {
   s.cracker.dir = 0;
   ws.receive(packFrame(s, 1, [true, false], []));
   assert.match(p.doc.getElementById("loss-line").textContent,
-    /Most you saw on the rope: Coach 5, you 1\. At 12s the cracker moved toward Coach/);
+    /Most you saw on the rope: Coach 5, you 1\./);
+  assert.doesNotMatch(p.doc.getElementById("loss-line").textContent, /cracker moved/);
 });
 
 test("a settled Coach loss without a horn frame still gives the first-loss cue", async t => {

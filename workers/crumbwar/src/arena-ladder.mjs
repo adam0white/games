@@ -116,13 +116,13 @@ export class Arena extends DurableObject {
         this.sql.exec('UPDATE players SET seen=?', Date.now());
       });
     }
-    this.sql.exec('CREATE INDEX IF NOT EXISTS idle_guests ON players(seen) WHERE games=0 AND published=0 AND active IS NULL');
     ctx.blockConcurrencyWhile(async () => {
       if (await ctx.storage.getAlarm() == null) await ctx.storage.setAlarm(Date.now() + DAY_MS);
     });
     if (!columns.includes('tester_unlock')) {
       this.sql.exec('ALTER TABLE players ADD COLUMN tester_unlock INTEGER NOT NULL DEFAULT 0');
     }
+    this.sql.exec('CREATE INDEX IF NOT EXISTS idle_guests ON players(seen) WHERE games=0 AND published=0 AND tester_unlock=0 AND active IS NULL');
     if (!columns.includes('established')) {
       ctx.storage.transactionSync(() => {
         this.sql.exec('ALTER TABLE players ADD COLUMN established INTEGER NOT NULL DEFAULT 0');
@@ -150,7 +150,7 @@ export class Arena extends DurableObject {
     this.ctx.storage.transactionSync(() => {
       this.#expire(now);
       // The games counter covers ranked human matches. Bot and invite results live in match history.
-      this.sql.exec(`DELETE FROM players INDEXED BY idle_guests WHERE games=0 AND published=0 AND active IS NULL AND seen<=?
+      this.sql.exec(`DELETE FROM players INDEXED BY idle_guests WHERE games=0 AND published=0 AND tester_unlock=0 AND active IS NULL AND seen<=?
         AND NOT EXISTS (SELECT 1 FROM matches m WHERE (m.a=players.id OR m.b=players.id)
           AND m.ended IS NOT NULL AND m.reason<>'void')`, now - GUEST_TTL);
     });
@@ -286,7 +286,7 @@ export class Arena extends DurableObject {
       .map(({ botId, botElo, k, unratedReason, unlockedBot, ...row }) => botId ? { ...row, botId, botElo,
         rated: k > 0 && row.result !== 'void', ...(unratedReason && { unratedReason }), ...(unlockedBot && { unlockedBot }) } : row);
     const active = p.active && this.#match(p.active);
-    const other = active?.started != null && active.b && this.#player(active.a === id ? active.b : active.a);
+    const other = active?.b && this.#player(active.a === id ? active.b : active.a);
     const match = active ? { id: active.id, kind: active.kind, ...(other?.published && { opponent: other.alias }),
       ...(active.bot_id && { botId: active.bot_id, botVersion: active.version, botElo: active.elo, rated: active.k > 0,
         k: active.k, day: active.day ?? Math.floor(active.created / DAY_MS) }),
