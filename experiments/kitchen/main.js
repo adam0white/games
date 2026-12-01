@@ -210,6 +210,7 @@ function menu() {
   $('play').textContent = $('play').classList.contains('loading') ? loadLabel() : save.tutorial ? t('cont', { n: save.day }) : t('play');
   $('toShop').style.display = save.tutorial ? '' : 'none';
   $('rush').style.display = $('laneRush').style.display = save.tutorial ? '' : 'none';
+  $('deskTop').style.display = save.tutorial ? 'none' : '';   // a first-time desktop player sees the keys before playing; later they live in the settings
   nightMenu();
   $('menuLine').textContent = save.tutorial ? t('menuLine', { coins: save.coins, rank: rankName(save.tier) }) : '';
   $('menuCoins').style.visibility = save.tutorial ? '' : 'hidden'; $('menuBal').textContent = save.coins; $('lockLine').textContent = ''; labels();
@@ -815,16 +816,18 @@ function shop(fresh = null) {
     $('starGo').addEventListener('click', () => (sim.canStar(save).ok ? starUp() : showNeed()));
   }
   const goal = id => TIERS[save.tier + 1] && save.built[id] < (TIERS[save.tier + 1].needs[id] ?? 0);
+  // The one card to buy first (the cheapest the next rank still needs) gets a mark, so three prices do not compete.
+  const stepId = TIERS[save.tier + 1] && !sim.canStar(save).ok ? BUILDING_IDS.filter(goal).sort((a, b) => (sim.canBuild(save, a).cost ?? 1e9) - (sim.canBuild(save, b).cost ?? 1e9))[0] : null;
   // Three kinds of building line. Open: it can be built now or with more coins. Parked: built, and done for good or
   // waiting for a rank; these fold into one closed list. Far: never built and not buildable at this rank; hidden and counted.
   const kind = id => { const c = sim.canBuild(save, id); return c.why !== 'max' && c.why !== 'star' ? 'open' : save.built[id] > 0 ? 'parked' : 'far'; };
-  const order = BUILDING_IDS.slice().sort((a, b) => goal(b) - goal(a)), labelOf = (id, c, lv) => (c.why === 'max' || (c.why === 'star' && BUILDINGS[id].max.at(-1) <= lv) ? t('maxed') : c.why === 'star' ? t('needStar', { stars: t('rank_' + TIERS[BUILDINGS[id].max.findIndex(m => m > lv)].name) }) : `<i class="coin"></i>${c.cost}`);
+  const order = BUILDING_IDS.slice().sort((a, b) => goal(b) - goal(a) || (b === stepId) - (a === stepId)), labelOf = (id, c, lv) => (c.why === 'max' || (c.why === 'star' && BUILDINGS[id].max.at(-1) <= lv) ? t('maxed') : c.why === 'star' ? t('needStar', { stars: t('rank_' + TIERS[BUILDINGS[id].max.findIndex(m => m > lv)].name) }) : `<i class="coin"></i>${c.cost}`);
   const parked = order.filter(id => kind(id) === 'parked');
   let far = order.filter(id => kind(id) === 'far').length;
   $('builds').innerHTML = order.filter(id => kind(id) === 'open').map(id => {
     const lv = save.built[id], c = sim.canBuild(save, id);
     const pic = art ? `<img alt="" src="${art.thumb(THUMB[id], 64)}">` : '';
-    return `<div class="bld${fresh === id ? ' new' : ''}${goal(id) ? ' goal' : ''}">${pic}<div class="name">${t('b_' + id)}${goal(id) ? ` <small class="for">${t('forRank', { rank: rankName(save.tier + 1) })}</small>` : ''}</div><div class="lv">${lv ? t('lv', { n: lv }) + (c.why === 'max' || c.why === 'star' ? '' : ` → ${lv + 1}`) : t('notBuilt')}</div><div class="what">${t('w_' + id)}</div><button data-b="${id}" ${c.ok ? '' : 'disabled'}>${lv ? '' : t('build') + ' '}${labelOf(id, c, lv)}</button></div>`;
+    return `<div class="bld${fresh === id ? ' new' : ''}${goal(id) ? ' goal' : ''}${id === stepId ? ' step' : ''}">${pic}<div class="name">${t('b_' + id)}${goal(id) ? ` <small class="for">${t('forRank', { rank: rankName(save.tier + 1) })}</small>` : ''}</div><div class="lv">${lv ? t('lv', { n: lv }) + (c.why === 'max' || c.why === 'star' ? '' : ` → ${lv + 1}`) : t('notBuilt')}</div><div class="what">${t('w_' + id)}</div><button data-b="${id}" ${c.ok ? '' : 'disabled'}>${lv ? '' : t('build') + ' '}${labelOf(id, c, lv)}</button></div>`;
   }).join('') + (parked.length ? `<details class="fold"${shopFold ? ' open' : ''}><summary>✓ ${esc(t('foldDone', { n: parked.length }))}</summary>${parked.map(id => `<div class="line${fresh === id ? ' new' : ''}"><b>${t('b_' + id)}</b><span>${t('lv', { n: save.built[id] })}</span><small>${(l => l === t('maxed') ? l : t('foldNext', { x: l }))(labelOf(id, sim.canBuild(save, id), save.built[id]))}</small></div>`).join('')}</details>` : '');
   $('builds').querySelector('.fold')?.addEventListener('toggle', e => { shopFold = e.target.open; });
   for (const b of $('builds').querySelectorAll('button[data-b]')) b.addEventListener('click', () => buildIt(b.dataset.b));
@@ -1832,6 +1835,8 @@ function pause() {
   if (paused || (screen !== 'play' && screen !== 'extra')) return;
   if (actsFor) closeActs();
   before = screen; paused = true; snd.hold(); finger = null; tapStart = null; keys.clear(); downs.clear();
+  // Settings a player has not met yet stay out of the way: the Rush rows until a Rush, the heavy-tray rows until the first rank-up.
+  { const rushMet = !!rush || (rushSave.plays ?? 0) > 0, trayMet = save.tier > 0; $('juggleRow2').style.display = $('juggleNote2').style.display = rushMet ? '' : 'none'; $('lag2').style.display = $('trayNote2').style.display = trayMet ? '' : 'none'; }
   // The fist fight and the Manners Wheel sit above the pause card: hide them while paused, so Resume and Quit can be tapped.
   overlays = ['wheel', 'fight'].filter(id => $(id).style.display && $(id).style.display !== 'none').map(id => [id, $(id).style.display]); for (const [id] of overlays) $(id).style.display = 'none';
   if (cook?.kind === 'fry') { const was = cook.held; cook.held = false; if (was && !rush?.away && cook.d >= 0.04 && !cook.over && !(cook.grace > 0)) cook.grace = FRY_GRACE; }   // a pause is a lift: the grace runs on the game clock after resume
