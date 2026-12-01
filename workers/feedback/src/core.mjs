@@ -12,6 +12,36 @@ const LANGUAGES = { en: 'English', tr: 'Turkish' };
 const MAX_IMAGE = 3 * 1024 * 1024;
 const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 
+// Request bodies: a tester's typed note (6,000 characters, at most 6 bytes each once JSON-escaped, plus the other
+// fields), and staff JSON (a reply's picture is up to 3 MB, base64). Audio has MAX_AUDIO.
+const MAX_NOTE_JSON = 64 * 1024;
+const MAX_STAFF_JSON = 5 * 1024 * 1024;
+
+/** The body's bytes, or null once it passes `max`: the read stops there, with or without a Content-Length. */
+export async function readCapped(request, max) {
+  if (Number(request.headers.get('Content-Length')) > max) return null;
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader(), parts = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) { await reader.cancel().catch(() => {}); return null; }
+    parts.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) { out.set(part, at); at += part.byteLength; }
+  return out;
+}
+/** Parsed JSON within `max` bytes: { value } or { status, error }. */
+async function readJson(request, max) {
+  const bytes = await readCapped(request, max);
+  if (!bytes) return { status: 413, error: 'too-large' };
+  try { return { value: JSON.parse(new TextDecoder().decode(bytes)) }; } catch { return { status: 400, error: 'bad-json' }; }
+}
+
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
   headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' },
@@ -195,8 +225,9 @@ async function testerNote(request, env, tester, now) {
   const type = (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
   if (await recentCount(env, tester.id, now) >= DAILY_NOTES) return fail(429, 'daily-limit');
   if (type === 'application/json') {
-    let input;
-    try { input = await request.json(); } catch { return fail(400, 'bad-json'); }
+    const read = await readJson(request, MAX_NOTE_JSON);
+    if (read.error) return fail(read.status, read.error);
+    const input = read.value;
     const text = typeof input?.text === 'string' ? input.text.trim() : '';
     if (!text || text.length > MAX_TEXT) return fail(400, 'bad-text');
     const cid = clientId(input.client_id);
@@ -217,11 +248,10 @@ async function testerNote(request, env, tester, now) {
   }
   const extension = AUDIO_TYPES[type];
   if (!extension) return fail(415, 'bad-type');
-  const declared = Number(request.headers.get('Content-Length'));
-  if (declared > MAX_AUDIO) return fail(413, 'too-large');
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  if (bytes.length < 200 || bytes.length > MAX_AUDIO) return fail(bytes.length > MAX_AUDIO ? 413 : 400, 'bad-audio');
   if (await recentCount(env, tester.id, now, 'voice') >= DAILY_VOICE) return fail(429, 'daily-limit');
+  const bytes = await readCapped(request, MAX_AUDIO);
+  if (!bytes) return fail(413, 'too-large');
+  if (bytes.length < 200) return fail(400, 'bad-audio');
   const cid = clientId(url.searchParams.get('client_id'));
   const prior = await existing(env, tester.id, cid);
   if (prior) return json({ message: forTester(prior) });
@@ -266,8 +296,9 @@ async function staff(request, env, path, now) {
     return json({ testers: results });
   }
   if (request.method !== 'POST') return fail(405, 'method');
-  let input;
-  try { input = await request.json(); } catch { return fail(400, 'bad-json'); }
+  const read = await readJson(request, MAX_STAFF_JSON);
+  if (read.error) return fail(read.status, read.error);
+  const input = read.value;
   if (path === 'tester') {
     // Tie an email to a tester id. Moving an email to another id moves its notes too, so a thread is never split.
     const email = emailOf(input?.email);
