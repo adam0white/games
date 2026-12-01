@@ -1072,6 +1072,15 @@ export const pageRuns = {
     await page.click('#lang'); await until(page, () => /Bugün/.test(document.querySelector('#today .ts-head').textContent), 'the row follows the page\'s language');
     assert.equal(await page.getAttribute('#today', 'href'), '/today/?lang=tr', 'and opens /today/ in Turkish');
     await page.click('#lang'); assert.equal(await page.getAttribute('#today', 'href'), '/today/');
+    // At 1440x900 the Today row is on the first screen under the Trailer, in both languages (hub.js fit() leaves it room).
+    { const size = page.viewportSize(); await page.setViewportSize({ width: 1440, height: 900 });
+      for (const l of ['en', 'tr']) {
+        await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const r = await page.evaluate(() => ({ today: document.querySelector('#today').getBoundingClientRect().bottom <= innerHeight, dots: document.querySelector('.trailer .dots').getBoundingClientRect().bottom <= document.querySelector('#today').getBoundingClientRect().top, slide: document.querySelector('.trailer .slide').getBoundingClientRect().height >= 480 }));
+        assert.deepEqual(r, { today: true, dots: true, slide: true }, `1440x900, ${l}: the Today row above the fold, the Trailer whole above it`);
+        await page.click('#lang');
+      }
+      await page.setViewportSize(size); }
     // Friends' clubs: a stand-in server. Opening /today/?club=CODE shows the club's name and asks; only Join joins on this
     // device and drops the parameter (2026-12-01); Not now drops it and sends nothing; a club
     // shows who played today with no places; a hostile name stays text; Make adds a club; Invite copies its link; Leave
