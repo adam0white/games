@@ -1,0 +1,840 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#170f2a">
+<title>Two Advisors</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #170f2a; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body { font: 17px/1.4 ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', sans-serif; color: #fff3dc; }
+  canvas#c { position: fixed; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+  .screen { position: fixed; inset: 0; display: none; text-align: center; pointer-events: none; }
+  .screen.on { display: grid; }
+  .screen > div { box-sizing: border-box; max-width: 23em; width: calc(100% - 24px); max-height: 100dvh; overflow-y: auto; touch-action: pan-y;
+    padding: 12px 14px; pointer-events: auto; }
+  #menu { place-items: end center; }
+  #menu > div { margin-bottom: calc(10px + env(safe-area-inset-bottom)); background: #1c1230d9; border: 1px solid #ffd98a33; border-radius: 22px; }
+  #paused { place-items: center; background: #120a22cc; }
+  #paused > div { background: #1c1230ee; border: 1px solid #ffd98a33; border-radius: 22px; }
+  h1 { font-size: 2.3em; line-height: 1; margin: .1em 0 .1em; color: #ffd98a; letter-spacing: .01em; text-shadow: 0 3px 0 #6a3050, 0 0 26px #ff9a3a77; }
+  h2 { font-size: 1.7em; line-height: 1.1; margin: 0 0 .3em; color: #ffd98a; text-shadow: 0 3px 0 #6a3050; }
+  p { margin: .35em 0; }
+  .tagline { color: #f3d9c0; opacity: .9; }
+  .small { font-size: .82em; opacity: .85; }
+  button { font: inherit; font-weight: 600; color: #fff3dc; background: #ffffff14; border: 2px solid #ffd98a88; border-radius: 999px; padding: .4em 1.1em; margin: .2em; min-width: 7em; min-height: 46px; touch-action: manipulation; cursor: pointer; }
+  button.main { background: #ffb347; color: #3a1a10; border-color: #ffb347; font-size: 1.2em; min-width: 9em; box-shadow: 0 4px 0 #b8642a; }
+  button.main:active { transform: translateY(2px); box-shadow: 0 2px 0 #b8642a; }
+  button[hidden] { display: none; }
+  .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; align-items: center; margin-top: .4em; }
+  .controls button { margin: 0; min-width: 0; padding-inline: 12px; font-size: .9em; }
+  .language { min-width: 64px; min-height: 44px; margin: 0; padding: 0 9px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 14px; }
+  .globe { display: inline-grid; width: 17px; height: 17px; border: 1.5px solid; border-radius: 50%; place-items: center; box-sizing: border-box; }
+  .globe::before, .globe::after { content: ''; grid-area: 1 / 1; box-sizing: border-box; }
+  .globe::before { height: 100%; width: 8px; border: solid; border-width: 0 1px; border-radius: 50%; }
+  .globe::after { width: 100%; border-top: 1px solid; }
+  .opts .setting { margin: .25em 0; font-size: .9em; }
+  .opts .setting button { min-width: 0; min-height: 44px; padding: 0 .8em; margin: .1em; font-size: .92em; }
+  .opts .setting button.on { background: #ffb347; color: #3a1a10; border-color: #ffb347; }
+  #menuOpts[hidden] { display: none; }
+  .lab-notice { font-size: .74em !important; line-height: 1.3 !important; opacity: .8; margin: .3em auto !important; max-width: 26em; }
+  .lab-notice a { display: inline-grid; min-width: 52px; min-height: 44px; place-items: center; touch-action: manipulation; }
+  #pause { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 46px; height: 46px; min-width: 0; min-height: 0; margin: 0; padding: 0;
+    border: 2px solid #ffd98a55; border-radius: 50%; background: #1c1230cc; display: none; place-items: center; touch-action: none; }
+  #pause::before { content: ''; width: 4px; height: 16px; border: solid #ffd98a; border-width: 0 5px; }
+  #gardenUi { position: fixed; inset: 0; pointer-events: none; display: none; }
+  #gardenUi.on { display: block; }
+  #gardenUi .head { box-sizing: border-box; padding: 6px 12px 8px; border-radius: 16px; background: #1c1230b3; position: absolute; left: 50%; transform: translateX(-50%); top: calc(10px + env(safe-area-inset-top)); width: min(30em, calc(100% - 24px)); text-align: center; transition: opacity 1.2s; }
+  #gardenUi .head.faint { opacity: .55; }
+  #gardenUi h2 { font-size: 1.5em; margin: 0; }
+  #gardenUi .head p { margin: .2em 0; text-shadow: 0 1px 4px #000c; }
+  #gardenUi .row { position: absolute; right: calc(10px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); display: flex; gap: 6px; align-items: center; pointer-events: auto; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 20px); }
+  #gardenUi .row button { margin: 0; min-width: 0; font-size: .92em; }
+  #gardenUi .row button.main { font-size: 1em; box-shadow: 0 3px 0 #b8642a; }
+  .kit-home { color: #ffd98a; }
+  @media (max-height: 620px) { h1 { font-size: 1.9em; } .tagline { margin: .1em 0; } button.main { font-size: 1.1em; } #gardenUi h2 { font-size: 1.25em; } #gardenUi .head p { font-size: .9em; } }
+  @media (max-width: 360px) { #gardenUi .head p { font-size: .86em; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<output id="say" class="quiet" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></output>
+<button id="pause" data-i18n-aria="pause"></button>
+<div id="menu" class="screen on"><div>
+  <h1 data-i18n="title"></h1>
+  <p class="tagline" data-i18n="tagline"></p>
+  <p><button id="play" class="main"></button></p>
+  <p><button id="again2" hidden data-i18n="again"></button></p>
+  <p class="small" id="leftNote" hidden data-i18n="leftNote"></p>
+  <div id="menuOpts" class="opts" hidden></div>
+  <p class="controls"><button id="optsButton" data-i18n="options" aria-expanded="false"></button><button id="sound"></button><button type="button" class="language" data-i18n-aria="language"><span class="globe" aria-hidden="true"></span><span data-i18n="languageCode" aria-hidden="true"></span></button></p>
+</div></div>
+<div id="paused" class="screen"><div>
+  <h2 data-i18n="paused"></h2>
+  <p><button id="resume" class="main" data-i18n="resume"></button></p>
+  <p><button id="toMenu" data-i18n="menu"></button></p>
+  <div id="pauseOpts" class="opts"></div>
+  <p class="controls"><button id="sound2"></button><button type="button" class="language" data-i18n-aria="language"><span class="globe" aria-hidden="true"></span><span data-i18n="languageCode" aria-hidden="true"></span></button></p>
+</div></div>
+<div id="gardenUi">
+  <div class="head"><h2 id="endTitle"></h2><p id="endLine"></p><p class="small" data-i18n="walk"></p></div>
+  <div class="row"><button id="gardenMenu" data-i18n="menu"></button><button id="again" class="main" data-i18n="again"></button></div>
+</div>
+<script type="module">
+import {
+  newSeason, card, choose, ack, course, sides, voice as voiceFor, heartState, garden, ending, toSave, fromSave, isPrefix, decisions,
+  BY_ID, LATER, DAYS, SAVE_KEY,
+} from './sim.js';
+import { sky, hills, figure, house, sack, coin, tree, orb, lantern, icon, sign, scene, wall, ornament, weed, fountain, roundRect, lightColour, rgba, mixRGB, WARM, COOL } from './art.js';
+import { t, lang, apply, setLang } from './words.js';
+import { readJson, writeJson } from '../kit/save.js';
+import { sound } from '../kit/audio.js';
+import { onLeave, isPauseKey } from '../kit/pause.js';
+import { screens } from '../kit/screens.js';
+import { lab } from '../kit/lab.js';
+import { hint } from '../kit/hint.js';
+import { noZoom } from '../kit/zoom.js'; noZoom();
+import { settings } from '../kit/settings.js';
+import { feedback } from '../kit/fx.js';
+import { home } from '../kit/home.js';
+
+const $ = id => document.getElementById(id);
+const query = new URLSearchParams(location.search);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ease = p => p <= 0 ? 0 : p >= 1 ? 1 : p * p * (3 - 2 * p);
+const now = () => performance.now() / 1000;
+
+// ---------------------------------------------------------------- saves
+// The season: SAVE_KEY from sim.js (version 1), { v: 1, seed, acts }. Replayed from its seed, so choices stick.
+// The player's own things (sound, seasons finished) live apart, so a season save never carries them.
+const PREFS = 'advisors:prefs';
+const prefs = { v: 1, sound: true, seasons: 0, ...readJson(PREFS, {}) };
+prefs.sound = prefs.sound !== false;
+const storePrefs = () => writeJson(PREFS, prefs);
+const hadSave = readJson(SAVE_KEY, null) !== null;
+let s = fromSave(readJson(SAVE_KEY, null));
+// Two tabs share one save. Before acting or writing, this tab checks that the stored season is an earlier point of its
+// own (same seed, acts a prefix). If another tab has moved on or begun a new season, this tab takes up the stored one
+// and goes to the menu instead of overwriting it. A new season (`fresh`) replaces the stored one on purpose.
+const inStep = () => { const stored = readJson(SAVE_KEY, null); return !stored || (!!s && isPrefix(stored, toSave(s))); };
+function store(fresh = false) {
+  if (!s) return false;
+  if (!fresh && !inStep()) { adopt(); return false; }
+  writeJson(SAVE_KEY, toSave(s)); return true;
+}
+function adopt() {
+  s = fromSave(readJson(SAVE_KEY, null)); G = null;
+  rec.event('otherTab', { day: s?.day ?? null });
+  show('menu');
+}
+addEventListener('storage', e => { if (e.key === SAVE_KEY && e.newValue !== null && !inStep()) adopt(); });
+
+// ---------------------------------------------------------------- sound and feedback
+const snd = sound({ on: () => prefs.sound, music: { preset: 'bell', bpm: 54, key: -2, volume: 0.6 } });
+const tone = (f, d, v, type = 'triangle', slide = 0) => { if (snd.ctx) snd.tone(f, d, v, type, slide); };
+const noise = (d, v, hz) => { if (snd.ctx) snd.noise(d, v, hz); };
+const { fx, bump, log: fxLog } = feedback({ canSound: () => prefs.sound });
+// The two voices: warm is low and round, cool is high and bright. At full blur both sing the same middle note.
+const voiceOf = (who, b) => {
+  const base = who === 'w' ? 330 : 990, to = 560, f = base + (to - base) * Math.min(1, b);
+  return () => { tone(f, 0.42, 0.05, who === 'w' ? 'triangle' : 'sine', who === 'w' ? 30 : 160); setTimeout(() => tone(f * 1.25, 0.32, 0.035, 'sine'), 70); };
+};
+const voice = {
+  pick: (who, b) => { noise(0.22, 0.06, 900); voiceOf(who, b)(); },
+  news: () => { tone(784, 0.7, 0.04, 'sine'); setTimeout(() => tone(1176, 0.6, 0.03, 'sine'), 120); },
+  day: () => { tone(523, 0.5, 0.045, 'triangle'); setTimeout(() => tone(659, 0.6, 0.04, 'triangle'), 160); },
+  land: k => tone(900 + k * 90, 0.06, 0.03, 'sine'),
+  nudge: () => tone(300, 0.12, 0.04, 'triangle', -40),
+  heart: lighter => lighter ? tone(880, 0.5, 0.03, 'sine', 120) : tone(110, 0.6, 0.06, 'sine', -10),
+  step: () => noise(0.05, 0.025, 500),
+  speak: () => { tone(587, 0.25, 0.04, 'triangle'); setTimeout(() => tone(740, 0.3, 0.035, 'triangle'), 90); },
+  stone: () => tone(196, 0.35, 0.05, 'triangle', -30),
+};
+
+// ---------------------------------------------------------------- lab and options
+const labRec = lab('advisors', { lang });
+const rec = home(labRec, { slug: 'advisors', back: ['#menu > div'], lang });
+const opts = settings('advisors', {
+  hints: { values: ['on', 'off'], def: 'on' },
+  pace: { values: ['calm', 'brisk'], def: 'calm' },
+}, { rec: labRec });
+const hintsOn = () => opts.get('hints') === 'on';
+const pace = () => opts.get('pace') === 'brisk' ? 0.65 : 1;
+const recordingNotice = rec.notice($('menu').firstElementChild);
+const recordingToggle = rec.toggle($('paused').firstElementChild);
+recordingNotice?.querySelector('a')?.setAttribute('data-i18n', 'privacy');
+
+// ---------------------------------------------------------------- canvas and layout
+const canvas = $('c'), g = canvas.getContext('2d');
+let W = 0, H = 0, dpr = 1, safe = { t: 0, b: 0, l: 0, r: 0 }, portrait = true;
+const probe = document.createElement('div');
+probe.style.cssText = 'position:fixed;top:env(safe-area-inset-top);bottom:env(safe-area-inset-bottom);left:env(safe-area-inset-left);right:env(safe-area-inset-right);pointer-events:none;visibility:hidden';
+document.body.append(probe);
+let L = {}; // the layout: hud, card, pic, text, panels { left, right }, village
+const FONT = 'ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif';
+function resize() {
+  dpr = Math.min(2, devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  const cs = getComputedStyle(probe);
+  safe = { t: parseFloat(cs.top) || 0, b: parseFloat(cs.bottom) || 0, l: parseFloat(cs.left) || 0, r: parseFloat(cs.right) || 0 };
+  layout();
+}
+function layout() {
+  portrait = W < H * 1.05;
+  const hudH = 50, top = safe.t + 8 + hudH + 4;
+  const vilH = Math.round(clamp(H * 0.15, 70, 140));
+  const village = { x: 0, y: H - safe.b - vilH, w: W, h: vilH + safe.b };
+  const bottom = village.y - 8, mid = bottom - top;
+  const fs = portrait ? clamp(W / 21, 15, 21) : clamp(H / 34, 16, 21);
+  const fs2 = portrait ? clamp(W / 26, 14, 18) : clamp(H / 40, 15, 18);
+  const textH = Math.round(fs * 1.3 * 3 + 18);
+  let card, panels;
+  if (portrait) {
+    const cw = Math.min(W - 24, W > 600 ? 580 : 460), cx = Math.round((W - cw) / 2);
+    const panelH = Math.round(clamp(mid * 0.38, 136, 230));
+    const ph = Math.round(clamp(mid - panelH - 12 - textH, 86, W > 600 ? 400 : 330));
+    const used = ph + textH + 12 + panelH, y0 = top + Math.max(0, Math.round((mid - used) / 2));
+    card = { x: cx, y: y0, w: cw, h: ph + textH };
+    const py = card.y + card.h + 12, pw = Math.floor((cw - 10) / 2), phh = Math.min(panelH, bottom - py);
+    panels = { left: { x: cx, y: py, w: pw, h: phh }, right: { x: cx + cw - pw, y: py, w: pw, h: phh } };
+  } else {
+    const aw = W - safe.l - safe.r, cw = Math.round(clamp(aw * 0.36, 280, 470)), cx = safe.l + Math.round((aw - cw) / 2);
+    const ph = Math.round(clamp(mid - textH - 8, 110, 340)), y0 = top + Math.max(0, Math.round((mid - ph - textH) / 2));
+    card = { x: cx, y: y0, w: cw, h: ph + textH };
+    const pw = Math.round(clamp((aw - cw) / 2 - 30, 140, 290)), phh = Math.round(clamp(card.h * 0.78, 150, 270));
+    const py = card.y + Math.round((card.h - phh) * 0.25), lx = Math.max(safe.l + 8, cx - 18 - pw);
+    panels = { left: { x: lx, y: py, w: Math.min(pw, cx - 10 - lx), h: phh }, right: { x: cx + cw + 18, y: py, w: Math.min(pw, W - safe.r - 8 - (cx + cw + 18)), h: phh } };
+  }
+  const pic = { x: card.x + 8, y: card.y + 8, w: card.w - 16, h: card.h - textH - 8 };
+  L = { top, bottom, village, card, pic, text: { x: card.x + 14, y: pic.y + pic.h + 8, w: card.w - 28, h: textH - 14 }, panels, fs, fs2,
+    hud: { x: safe.l + 12, y: safe.t + 8, h: hudH } };
+}
+addEventListener('resize', resize);
+
+// ---------------------------------------------------------------- text
+function wrap(text, maxW, size, weight = 600) {
+  g.font = `${weight} ${size}px ${FONT}`;
+  const out = []; let line = '';
+  for (const w of String(text).split(/\s+/)) {
+    const test = line ? line + ' ' + w : w;
+    if (g.measureText(test).width > maxW && line) { out.push(line); line = w; } else line = test;
+  }
+  if (line) out.push(line);
+  return out;
+}
+// The largest size from `size` down to `min` whose lines fit maxLines and maxH.
+function fit(text, maxW, maxH, size, min = 12, weight = 600, maxLines = 5) {
+  for (let fsz = size; fsz >= min; fsz -= 0.5) { const lines = wrap(text, maxW, fsz, weight); if (lines.length <= maxLines && lines.length * fsz * 1.25 <= maxH) return { lines, size: fsz }; }
+  squeezed++; return { lines: wrap(text, maxW, min, weight), size: min };
+}
+function drawLines(f, x, y, align = 'center', colour = '#fff3dc', weight = 600) {
+  g.font = `${weight} ${f.size}px ${FONT}`; g.textAlign = align; g.textBaseline = 'top'; g.fillStyle = colour;
+  f.lines.forEach((l, i) => g.fillText(l, x, y + i * f.size * 1.25));
+}
+
+// ---------------------------------------------------------------- what is on screen
+let screen = 'menu', paused = false;
+let shown = null;        // the card on screen: a snapshot, so the card can leave after the sim has moved on
+let leaving = null;      // { snap, side, t0 }
+let enter = 0;           // when the shown card arrived
+let drag = null;         // { id, x0, y0, dx, moved }
+let springBack = null;   // { from, t0 }
+let wiggle = 0;
+let parts = [];          // effect icons flying to the village
+let banner = null;       // { n, t0 }
+let dispBlur = 0, dispVil = null, heartWas = null, heartPulse = 0;
+let firstPickAt = null, loadAt = performance.now(), playAt = null, touched = false;
+let pickN = 0;
+function snapshot() {
+  const c = card(s); if (!c) return null;
+  const sd = sides(s), out = { c, sides: sd, blur: s.blur, day: s.day, panels: {} };
+  if (!quiet(c)) for (const side of ['left', 'right']) {
+    // what each light says: from mid blur the cool light borrows warm words, and neither shows what comes later
+    const who = sd[side], co = course(c, who), v = voiceFor(s, c, who);
+    const later = v.later && co.later && s.day < DAYS ? co.later : null;
+    out.panels[side] = { who, text: t(v.key), mask: v.key.endsWith('.mask'), excuse: v.excuse, fx: co.fx ?? {}, later };
+  }
+  return out;
+}
+const quiet = c => c.kind === 'news' || c.kind === 'winter';
+function lineOf(c) {
+  if (c.kind === 'day') return t(c.id);
+  if (c.kind === 'winter') return t(c.families ? 'winter_short' : c.bought ? 'winter_buy' : 'winter_ok', { eat: c.eat, bought: c.bought, families: c.families });
+  return t(`later.${c.id}`, { day: c.from });
+}
+const sceneOf = c => c.kind === 'winter' ? 'sacks' : BY_ID[c.kind === 'day' ? c.id : c.root].scene;
+
+// ---------------------------------------------------------------- the season
+function beginSeason() {
+  const seed = query.has('seed') ? Number(query.get('seed')) >>> 0 : (Math.random() * 2 ** 32) >>> 0;
+  s = newSeason(seed); store(true);
+  enterPlay(true);
+}
+function enterPlay(fresh) {
+  snd.unlock?.();
+  if (s.done) { enterGarden(); return; }
+  show('play');
+  playAt = playAt ?? performance.now();
+  rec.start({ ...opts.snapshot(), seed: s.seed, day: s.day, acts: s.acts.length, fresh: !!fresh, lang: lang() });
+  dispBlur = s.blur; dispVil = { ...s.vil }; heartWas = heartState(s);
+  shown = snapshot(); enter = now(); banner = { t0: now() };
+  fx('day', voice.day, () => bump('#pause'));
+}
+function guardOk() { return now() - enter > (shown && quiet(shown.c) ? 0.55 : 0.32) * pace() && !leaving; }
+
+// side: 'left' or 'right' of the screen. how: 'tap', 'drag' or 'key'.
+function pick(side, how) {
+  if (screen !== 'play' || paused || !shown || quiet(shown.c) || !guardOk()) return;
+  if (!inStep()) { adopt(); return; }
+  const who = shown.sides[side], c = shown.c, heartBefore = heartState(s);
+  touched = true; banner = null;
+  choose(s, who); store(); pickN++;
+  if (firstPickAt === null) firstPickAt = performance.now();
+  rec.event('pick', { day: c.day, id: c.id, kind: c.kind, who, side, how, blur: shown.blur, swapped: shown.sides.left === 'w', masked: !!p0(side).mask, excuse: p0(side).excuse, ms: Math.round((now() - enter) * 1000) });
+  const p = shown.panels[side];
+  leaving = { snap: shown, side, t0: now(), dx: drag?.dx ?? 0 };
+  drag = null; springBack = null;
+  fx('pick', () => voice.pick(who, shown.blur), reduced ? null : () => {
+    // the course's immediate effect flies from its panel to the village
+    const r = L.panels[side]; let k = 0;
+    for (const key of ['g', 'c', 'f', 'ch']) {
+      const v = p.fx[key]; if (!v) continue;
+      for (let i = 0; i < Math.min(3, Math.abs(v)); i++) parts.push({ kind: key, plus: v > 0, x0: r.x + r.w / 2 + (i - 1) * 14, y0: r.y + r.h - 22, x1: targetFor(key).x, y1: targetFor(key).y, t0: now() + 0.12 * k++ * pace(), dur: 0.75 * pace() });
+    }
+  });
+  afterAct(heartBefore);
+}
+const p0 = side => shown?.panels[side] ?? {};
+function onNews() {
+  if (screen !== 'play' || paused || !shown || !quiet(shown.c) || !guardOk()) return;
+  if (!inStep()) { adopt(); return; }
+  const heartBefore = heartState(s), c = shown.c;
+  const fxs = c.kind === 'winter' ? { g: -c.fromStore, c: -c.bought * 2 } : LATER[c.id].fx ?? {};
+  touched = true; banner = null;
+  ack(s); store();
+  rec.event(c.kind === 'winter' ? 'winter' : 'news', c.kind === 'winter' ? { day: c.day, eat: c.eat, bought: c.bought, families: c.families } : { day: c.day, id: c.id, from: c.from });
+  leaving = { snap: shown, side: 'up', t0: now(), dx: 0 };
+  fx('news', voice.news, reduced ? null : () => {
+    let k = 0;
+    for (const key of ['g', 'c', 'f', 'ch']) { const v = fxs[key]; if (!v) continue; for (let i = 0; i < Math.min(3, Math.abs(v)); i++) parts.push({ kind: key, plus: v > 0, x0: L.card.x + L.card.w / 2, y0: L.card.y + L.card.h * 0.6, x1: targetFor(key).x, y1: targetFor(key).y, t0: now() + 0.1 * k++, dur: 0.7 * pace() }); }
+  });
+  afterAct(heartBefore);
+}
+function afterAct(heartBefore) {
+  const h = heartState(s);
+  if (h !== heartBefore) { const order = ['heavy', 'uneasy', 'calm', 'light']; const lighter = order.indexOf(h) > order.indexOf(heartBefore); heartPulse = now(); fx('heart', () => voice.heart(lighter), () => { $('say').textContent = t('heart_' + h); }); }
+  if (s.done) finishSeason();
+  settleDay = shown.day;
+  clearTimeout(actTimer);
+  actTimer = setTimeout(settle, 520 * pace());
+}
+// The card has left: show the next one, or the garden through enterPlay's finished-season route. Nothing happens if
+// the player has gone to the menu, and a pause holds it until the player comes back.
+let actTimer = 0, settleDay = 0, settleLater = false;
+function settle() {
+  actTimer = 0;
+  if (screen !== 'play') return;
+  if (paused) { settleLater = true; return; }
+  settleLater = false; leaving = null;
+  if (s.done) { enterPlay(false); return; }
+  shown = snapshot(); enter = now();
+  if (s.day !== settleDay) { banner = { t0: now() }; fx('day', voice.day, null); }
+  else fx('card', () => tone(660, 0.12, 0.025, 'sine'), null);
+}
+// The season's end is recorded once, when its last act is made.
+function finishSeason() {
+  const gd = garden(s);
+  prefs.seasons++; storePrefs();
+  rec.end('won', { ending: ending(s), light: heartState(s), trees: gd.trees, people: gd.people, walls: gd.walls, gates: gd.gates, doors: gd.doors, left: gd.left, empty: gd.empty, unripe: gd.unripe, decisions: decisions(s).length, blur: s.blur, seconds: Math.round((performance.now() - (playAt ?? loadAt)) / 1000), vil: s.vil });
+}
+// where each kind of effect lands in the village strip
+function targetFor(key) {
+  const v = L.village;
+  return { g: { x: v.x + v.w * 0.12, y: v.y + v.h * 0.55 }, c: { x: v.x + v.w * 0.88, y: v.y + v.h * 0.55 }, f: { x: v.x + v.w * 0.5, y: v.y + v.h * 0.6 }, ch: { x: v.x + v.w * 0.5, y: v.y + v.h * 0.25 } }[key];
+}
+
+// ---------------------------------------------------------------- drawing: play
+function drawPlay(T) {
+  const k = 0.35 + 0.45 * ((s?.day ?? 1) - 1) / (DAYS - 1);
+  sky(g, W, H, T, k, true);
+  hills(g, 0, H * 0.45, W, H * 0.3, '#3e2550', 1);
+  drawVillage(T);
+  drawHud(T);
+  if (!shown && !leaving) return;
+  // panels behind the card
+  const snap = leaving?.snap ?? shown;
+  if (!quiet(snap.c)) for (const side of ['left', 'right']) drawPanel(side, snap, T);
+  else drawQuietLights(snap, T);
+  // the card
+  let dx = 0, rot = 0, alpha = 1, dy = 0;
+  if (leaving) {
+    const p = ease((now() - leaving.t0) / (0.42 * pace()));
+    if (reduced) alpha = 1 - p;
+    else if (leaving.side === 'up') { dy = -p * 40; alpha = 1 - p; }
+    else { const dir = leaving.side === 'right' ? 1 : -1; dx = leaving.dx + dir * p * (W * 0.7); rot = dir * p * 0.25; alpha = 1 - p * 0.9; }
+  } else {
+    if (drag?.moved) dx = drag.dx;
+    else if (springBack) { const p = ease((now() - springBack.t0) / 0.25); dx = springBack.from * (1 - p); if (p >= 1) springBack = null; }
+    if (wiggle) { const p = (now() - wiggle) / 0.35; if (p < 1 && !reduced) dx += Math.sin(p * 18) * 6 * (1 - p); else wiggle = 0; }
+    rot = reduced ? 0 : dx / W * 0.35;
+    const pin = ease((now() - enter) / (0.32 * pace())); dy = reduced ? 0 : (1 - pin) * 26; alpha = pin;
+  }
+  drawCard(snap, dx, dy, rot, alpha, T);
+  // effect icons in flight
+  parts = parts.filter(p => now() - p.t0 < p.dur + 0.05);
+  for (const p of parts) {
+    const u = (now() - p.t0) / p.dur; if (u < 0) continue;
+    const e = ease(u), x = p.x0 + (p.x1 - p.x0) * e, y = p.y0 + (p.y1 - p.y0) * e - Math.sin(e * Math.PI) * 60;
+    icon(g, p.kind, x, y, 20, 1 - Math.max(0, u - 0.8) * 5); sign(g, x + 13, y - 10, 9, p.plus);
+    if (u > 0.96 && !p.landed) { p.landed = true; fx('land', () => voice.land(p.kind.length), null); }
+  }
+  // the new day's name, over the village strip so it never covers the card, and gone at the first touch
+  if (banner && s) {
+    const u = (now() - banner.t0) / (1.4 * pace());
+    if (u > 1 || drag?.moved || leaving) banner = null;
+    else {
+      const a = u < 0.2 ? u / 0.2 : u > 0.7 ? (1 - u) / 0.3 : 1, v = L.village, bh = Math.min(56, v.h - safe.b);
+      g.save(); g.globalAlpha = a; g.fillStyle = 'rgba(23,15,42,.7)'; g.fillRect(0, v.y, W, bh);
+      g.font = `700 ${Math.round(clamp(bh * 0.6, 22, 34))}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffd98a';
+      g.fillText(t('day', { n: s.day }), W / 2, v.y + bh / 2); g.restore();
+    }
+  }
+}
+function drawHud(T) {
+  const h = L.hud, st = s ? heartState(s) : 'calm', pulse = Math.max(0, 1 - (now() - heartPulse) / 0.8);
+  lantern(g, h.x + 20, h.y + 26, 26, st, T, pulse);
+  g.font = `700 ${portrait && W < 360 ? 16 : 18}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#ffe9c8';
+  g.fillText(t('dayOf', { n: s?.day ?? 1 }), h.x + 48, h.y + 16);
+  for (let i = 0; i < DAYS; i++) {
+    const x = h.x + 52 + i * 11, y = h.y + 36, past = i < (s?.day ?? 1) - 1, today = i === (s?.day ?? 1) - 1;
+    g.fillStyle = past ? '#ffcf7a' : today ? '#fff3dc' : 'rgba(255,243,220,.25)';
+    g.beginPath(); g.arc(x, y, today ? 4 : 3, 0, TAU); g.fill();
+  }
+}
+function drawCard(snap, dx, dy, rot, alpha, T) {
+  const c = snap.c, r = L.card;
+  g.save(); g.globalAlpha = Math.max(0, alpha);
+  g.translate(r.x + r.w / 2 + dx, r.y + r.h / 2 + dy); g.rotate(rot); g.translate(-r.w / 2, -r.h / 2);
+  g.fillStyle = 'rgba(0,0,0,.35)'; roundRect(g, 3, 6, r.w, r.h, 18); g.fill();
+  g.fillStyle = '#2a1c3c'; roundRect(g, 0, 0, r.w, r.h, 18); g.fill();
+  g.strokeStyle = c.kind === 'day' ? 'rgba(255,217,138,.45)' : 'rgba(200,170,230,.55)'; g.lineWidth = 1.5; g.stroke();
+  const pic = { x: 8, y: 8, w: L.pic.w, h: L.pic.h };
+  scene(g, sceneOf(c), pic, T, { late: c.kind !== 'day' });
+  if (c.from) {
+    // a thread back to the day it came from
+    const tag = t('fromDay', { n: c.from });
+    g.font = `700 ${Math.round(L.fs * 0.78)}px ${FONT}`; const tw = g.measureText(tag).width + 18;
+    g.fillStyle = 'rgba(23,15,42,.8)'; roundRect(g, pic.x + 8, pic.y + 8, tw, L.fs * 1.4, 10); g.fill();
+    g.fillStyle = '#e8d0ff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(tag, pic.x + 17, pic.y + 8 + L.fs * 0.7);
+  }
+  const tr = { x: L.text.x - r.x, y: L.text.y - r.y, w: L.text.w, h: L.text.h };
+  const news = quiet(c);
+  const f = fit(lineOf(c), tr.w, tr.h - (news ? L.fs * 1.1 : 0), L.fs, 12, 600, 3);
+  const used = f.lines.length * f.size * 1.25, y0 = tr.y + Math.max(0, (tr.h - used - (news ? L.fs * 1.1 : 0)) / 2);
+  drawLines(f, r.w / 2, y0);
+  if (news) {
+    const a = 0.45 + 0.35 * Math.sin(T * 3);
+    g.font = `600 ${Math.round(L.fs * 0.78)}px ${FONT}`; g.fillStyle = `rgba(255,217,138,${a})`; g.textAlign = 'center'; g.textBaseline = 'top';
+    g.fillText(t('goOn'), r.w / 2, y0 + used + 4);
+  }
+  g.restore();
+}
+// The advisor's course at one shoulder. who is 'w' or 'c'; the blur draws them together.
+function drawPanel(side, snap, T) {
+  const r = L.panels[side], p = snap.panels[side]; if (!p) return;
+  const b = leaving ? snap.blur : dispBlur, col = lightColour(p.who, b);
+  const chosen = leaving && leaving.side === side, other = leaving && leaving.side !== side;
+  const pull = drag?.moved ? clamp((side === 'right' ? drag.dx : -drag.dx) / dragThreshold(), 0, 1) : 0;
+  const lit = chosen ? ease((now() - leaving.t0) / 0.3) : pull;
+  g.save();
+  if (other) g.globalAlpha = 1 - ease((now() - leaving.t0) / 0.35) * 0.7;
+  const enterP = ease((now() - enter) / (0.4 * pace()));
+  if (!leaving) g.globalAlpha = enterP;
+  g.fillStyle = rgba(col, 0.1 + 0.12 * lit); roundRect(g, r.x, r.y, r.w, r.h, 16); g.fill();
+  g.strokeStyle = rgba(col, 0.45 + 0.45 * lit); g.lineWidth = 1.5 + 1.5 * lit; g.stroke();
+  // the light at the shoulder: top corner nearest the card
+  const ox = portrait ? r.x + r.w / 2 : side === 'left' ? r.x + r.w - 26 : r.x + 26, oy = r.y + 22;
+  // a gentle call to each light in turn as a card arrives, so the eye goes to both sides
+  const since = now() - enter, call = (side === 'right' ? since : since - 0.35);
+  const speak = call > 0 && call < 0.7 ? Math.sin(call / 0.7 * Math.PI) : 0;
+  orb(g, ox, oy, 13, p.who, b, T, Math.max(lit, speak * 0.6), other ? 0.6 : 0);
+  // the course, in the same type, size and colour on both sides: only the lights' colour tells them apart, and the blur
+  // takes that away. Both texts fit at the size the longer one needs, so length is no tell either.
+  const iconsH = 36, top = oy + 22, room = r.h - (top - r.y) - iconsH - 6;
+  const sizes = Object.values(snap.panels).map(q => fit(q.text, r.w - 18, room, L.fs2, 12, 600, 5).size);
+  const f = fit(p.text, r.w - 18, room, Math.min(...sizes), 12, 600, 5);
+  const used = f.lines.length * f.size * 1.25;
+  drawLines(f, r.x + r.w / 2, top + Math.max(0, (room - used) / 2), 'center', '#fff3dc');
+  // effect pictures: what it gives or costs now, and, while the lights are clear, a mark if it comes back later
+  const marks = [];
+  for (const key of ['g', 'c', 'f', 'ch']) if (p.fx[key]) marks.push({ key, plus: p.fx[key] > 0 });
+  if (p.later) marks.push({ key: p.who === 'w' ? 'later+' : 'later-' });
+  const gap = 40, x0 = r.x + r.w / 2 - (marks.length - 1) * gap / 2, iy = r.y + r.h - iconsH / 2 - 4;
+  marks.forEach((m, i) => { icon(g, m.key, x0 + i * gap, iy, 24, m.a ?? 1); if (m.plus !== undefined) sign(g, x0 + i * gap + 15, iy - 11, 10, m.plus); });
+  g.restore();
+}
+function drawQuietLights(snap, T) {
+  // a news card: the advisors are silent, two dim lights at the shoulders
+  for (const side of ['left', 'right']) {
+    const r = L.panels[side], who = snap.sides[side];
+    const ox = portrait ? r.x + r.w / 2 : side === 'left' ? r.x + r.w - 26 : r.x + 26;
+    orb(g, ox, r.y + 22, 10, who, dispBlur, T, 0, 0.75);
+  }
+}
+function drawVillage(T) {
+  const v = L.village, d = dispVil ?? s?.vil ?? { grain: 10, coins: 4, folk: 24, cheer: 2 };
+  if (s && dispVil) for (const k of Object.keys(dispVil)) dispVil[k] += (s.vil[k] - dispVil[k]) * 0.06;
+  const gr = g.createLinearGradient(0, v.y, 0, v.y + v.h); gr.addColorStop(0, '#3a2246'); gr.addColorStop(1, '#22142e');
+  g.fillStyle = gr; g.beginPath(); g.moveTo(0, v.y + 14);
+  for (let i = 0; i <= 20; i++) g.lineTo(W * i / 20, v.y + 10 + Math.sin(i * 1.1) * 6);
+  g.lineTo(W, H); g.lineTo(0, H); g.closePath(); g.fill();
+  const base = v.y + Math.min(v.h - safe.b, 120) * 0.78, sc = clamp(Math.min(v.h - safe.b, 120) / 100, 0.7, 1.25);
+  // fields: grain stands taller with the store
+  g.strokeStyle = '#c9a65a'; g.lineWidth = 1.4;
+  const gh = clamp(d.grain, 0, 30) / 30;
+  for (let i = 0; i < 26; i++) { const x = v.x + W * 0.03 + i * W * 0.0085; g.beginPath(); g.moveTo(x, base); g.lineTo(x + Math.sin(T + i) * 1.5, base - (6 + gh * 22) * sc); g.stroke(); }
+  // the store: sacks
+  const n = Math.round(clamp(d.grain, 0, 15));
+  for (let i = 0; i < n; i++) { const row = i < 5 ? 0 : i < 9 ? 1 : i < 12 ? 2 : 3, inRow = [0, 5, 9, 12][row], x = W * 0.27 + (i - inRow) * 12 * sc + row * 6 * sc; sack(g, x, base - row * 9 * sc, 14 * sc); }
+  // houses and people
+  const hn = Math.round(clamp(d.folk / 4, 1, 8)), gone = Math.min(4, s?.left ?? 0), all = hn + gone, step = clamp(W * 0.07, 26, 60);
+  for (let i = 0; i < all; i++) {
+    const x = W * 0.42 + (i - (all - 1) / 2) * step, y = base - (i % 2) * 6 * sc;
+    if (i < hn) house(g, x, y, 26 * sc, 0.6 + 0.4 * Math.sin(T * 0.7 + i));
+    else { g.save(); g.globalAlpha = 0.35; house(g, x, y, 26 * sc, 0, '#3a2a3a'); g.restore(); } // a family who left: a dark, empty house
+  }
+  const pn = Math.round(clamp(d.folk / 2.6, 2, 13));
+  for (let i = 0; i < pn; i++) { const ph = (T * 0.05 * (0.5 + (i % 3) * 0.3) + i * 0.37) % 1, x = W * 0.3 + Math.abs(ph * 2 - 1) * W * 0.42; figure(g, x, base + 8 * sc, 12 * sc, ['#c58fb0', '#9a8ac0', '#d0a070', '#8ab0a0'][i % 4], { bob: Math.sin(T * 6 + i) * 0.8 }); }
+  // cheer: bunting and, when the village is loud, notes in the air
+  const flags = Math.round(clamp(d.cheer * 2, 0, 18));
+  if (flags) { g.strokeStyle = 'rgba(255,220,180,.5)'; g.lineWidth = 1; const y0 = base - 40 * sc; g.beginPath(); g.moveTo(W * 0.3, y0); g.quadraticCurveTo(W * 0.48, y0 + 12 * sc, W * 0.66, y0); g.stroke();
+    for (let i = 0; i < flags; i++) { const u = (i + 0.5) / flags, x = W * 0.3 + u * W * 0.36, y = y0 + Math.sin(u * Math.PI) * 6 * sc; g.fillStyle = ['#e05a4a', '#ffd36a', '#9ad08a', '#8ac4ff'][i % 4]; g.beginPath(); g.moveTo(x - 4, y); g.lineTo(x + 4, y); g.lineTo(x, y + 8 * sc); g.closePath(); g.fill(); } }
+  if (d.cheer >= 5) for (let i = 0; i < 4; i++) { const u = (T * 0.3 + i / 4) % 1; icon(g, 'ch', W * (0.35 + i * 0.1), base - 46 * sc - u * 30, 12, 1 - u); }
+  // coins
+  const cn = Math.round(clamp(d.coins, 0, 24));
+  for (let i = 0; i < cn; i++) { const col = Math.floor(i / 6), x = W * 0.8 + col * 13 * sc, y = base - (i % 6) * 4.5 * sc; coin(g, x, y, 13 * sc); }
+}
+
+// ---------------------------------------------------------------- the garden of the heart
+let G = null; // { items, keeper, target, cam, ending, bubble, built }
+const PLOT_R = 330;
+function enterGarden() {
+  show('garden');
+  const gd = garden(s), e = ending(s), st = heartState(s);
+  $('endTitle').textContent = t('end_' + e); $('endLine').textContent = t('end_' + e + '_line');
+  $('gardenUi').querySelector('.head').classList.remove('faint');
+  setTimeout(() => $('gardenUi').querySelector('.head').classList.add('faint'), 7000);
+  const items = [];
+  const plot = d => { const a = Math.PI / 2 + (d - 1) * TAU / DAYS; return { a, x: Math.cos(a) * PLOT_R, y: Math.sin(a) * PLOT_R * 0.8 }; };
+  const people = ['#c58fb0', '#9a8ac0', '#d0a070', '#8ab0a0', '#b07a6a', '#7a9ac0'];
+  const onDay = {};
+  for (const it of gd.items) {
+    // several things can stand on one day's plot: each later one steps a little along the ring
+    const k = onDay[it.day] = (onDay[it.day] ?? -1) + 1, p = plot(it.day + k * 0.32), inward = 0.74, base = { day: it.day, id: it.id, unripe: !!it.unripe };
+    if (it.kind === 'tree') items.push({ ...base, kind: 'tree', x: p.x, y: p.y, bloom: it.bloom });
+    else if (it.kind === 'person') { const hx = p.x * inward + 16, hy = p.y * inward + 10; items.push({ ...base, kind: 'person', x: hx, y: hy, hx, hy, say: it.say, colour: people[(it.day + k) % people.length], ph: it.day + k }); }
+    else if (it.kind === 'house') items.push({ ...base, kind: 'house', x: p.x, y: p.y });
+    else if (it.kind === 'empty') items.push({ ...base, kind: 'empty', x: p.x * 1.0, y: p.y * 1.0, why: it.why });
+    else if (['wall', 'gate', 'door'].includes(it.kind)) {
+      items.push({ ...base, kind: it.kind, x: p.x * 1.08, y: p.y * 1.08, mended: it.mended, shut: it.shut });
+      // the person behind a wall or door stands outside it; behind a gate they have come back in
+      const out = it.kind === 'gate' ? 0.92 : 1.3;
+      items.push({ ...base, kind: 'outsider', x: p.x * out, y: p.y * out, gate: it.kind === 'gate', ph: it.day });
+    }
+    else if (it.kind === 'orn') items.push({ ...base, kind: 'orn', orn: it.orn, x: p.x * 0.8 - 20, y: p.y * 0.8 + 6 });
+  }
+  let seed = s.seed;
+  const rnd = () => { seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9) >>> 0; return seed / 2 ** 32; };
+  const weeds = gd.weeds + (e === 'tangle' ? 10 : 0);
+  for (let i = 0; i < weeds; i++) { const a = rnd() * TAU, r = PLOT_R * (0.2 + rnd() * 0.95); items.push({ kind: 'weed', x: Math.cos(a) * r, y: Math.sin(a) * r * 0.8 }); }
+  items.push({ kind: 'centre', x: 0, y: -10, ending: e });
+  G = { items, keeper: { x: 0, y: PLOT_R * 0.3, face: 1, walk: 0 }, target: null, cam: { x: 0, y: PLOT_R * 0.3 }, ending: e, light: st, bubble: null, lastStep: 0, blur: s.blur };
+  fx('garden', () => { tone(392, 1.2, 0.04, 'sine'); setTimeout(() => tone(523, 1.2, 0.035, 'sine'), 250); setTimeout(() => tone(659, 1.4, 0.03, 'sine'), 500); }, null);
+}
+const zoom = () => clamp(Math.min(W, H) / 600, 0.62, 1.4);
+const wx = x => W / 2 + (x - G.cam.x) * zoom(), wy = y => H / 2 + (y - G.cam.y) * zoom();
+const toWorld = (x, y) => ({ x: G.cam.x + (x - W / 2) / zoom(), y: G.cam.y + (y - H / 2) / zoom() });
+function stepGarden(dt) {
+  const k = G.keeper;
+  if (G.target) {
+    const dx = G.target.x - k.x, dy = G.target.y - k.y, d = Math.hypot(dx, dy);
+    if (d > 4) { const sp = 150 * dt; k.x += dx / d * Math.min(sp, d); k.y += dy / d * Math.min(sp, d); k.face = dx >= 0 ? 1 : -1; k.walk += dt * 9;
+      if (now() - G.lastStep > 0.32) { G.lastStep = now(); fx('step', voice.step, null); } }
+    else if (!drag) G.target = null;
+  }
+  // the people of the garden walk over to the keeper when the keeper comes near, and drift home after
+  for (const it of G.items) if (it.kind === 'person') {
+    const d = Math.hypot(k.x - it.hx, k.y - it.hy), goal = d < 170 && !reduced ? { x: k.x + (it.hx - k.x) / Math.max(1, d) * 54, y: k.y + (it.hy - k.y) / Math.max(1, d) * 30 } : { x: it.hx, y: it.hy };
+    it.x += (goal.x - it.x) * Math.min(1, dt * 1.2); it.y += (goal.y - it.y) * Math.min(1, dt * 1.2);
+  }
+  const lim = PLOT_R * 1.25, r = Math.hypot(k.x, k.y / 0.8);
+  if (r > lim) { k.x *= lim / r; k.y *= lim / r; }
+  G.cam.x += (k.x - G.cam.x) * Math.min(1, dt * 3); G.cam.y += (k.y - G.cam.y) * Math.min(1, dt * 3);
+}
+const LIGHT_K = { light: 0.1, calm: 0.4, uneasy: 0.68, heavy: 0.9 };
+function drawGarden(T) {
+  const z = zoom(), lk = LIGHT_K[G.light];
+  sky(g, W, H, T, lk, true);
+  // the ground: an oval garden, its colour set by the heart's light
+  const grass = mixRGB([120, 160, 96], [44, 52, 70], lk);
+  const far = rgba(mixRGB(grass, [20, 14, 30], 0.6)), hz = wy(-PLOT_R * 0.75);
+  if (hz < H) { const gr = g.createLinearGradient(0, hz, 0, H); gr.addColorStop(0, rgba(mixRGB(grass, [20, 14, 30], 0.5), 0)); gr.addColorStop(0.25, far); gr.addColorStop(1, far); g.fillStyle = gr; g.fillRect(0, Math.max(0, hz), W, H); }
+  g.fillStyle = rgba(mixRGB(grass, [20, 14, 30], 0.35)); g.beginPath(); g.ellipse(wx(0), wy(0), PLOT_R * 1.45 * z, PLOT_R * 1.2 * z, 0, 0, TAU); g.fill();
+  g.fillStyle = rgba(grass); g.beginPath(); g.ellipse(wx(0), wy(0), PLOT_R * 1.35 * z, PLOT_R * 1.1 * z, 0, 0, TAU); g.fill();
+  g.strokeStyle = rgba(mixRGB([214, 180, 130], [90, 70, 80], lk), 0.8); g.lineWidth = 16 * z; g.beginPath(); g.ellipse(wx(0), wy(0), PLOT_R * 0.9 * z, PLOT_R * 0.72 * z, 0, 0, TAU); g.stroke();
+  // fireflies in a light garden; lamplight carries a heavy one
+  if (G.light === 'light' || G.light === 'calm') for (let i = 0; i < 24; i++) { const x = wx(Math.sin(i * 7.1 + T * 0.3) * PLOT_R * 1.1), y = wy(Math.cos(i * 3.3 + T * 0.25) * PLOT_R * 0.85); g.fillStyle = `rgba(255,240,170,${0.3 + 0.4 * Math.sin(T * 2 + i)})`; g.beginPath(); g.arc(x, y, 2, 0, TAU); g.fill(); }
+  const list = [...G.items, { kind: 'keeper', x: G.keeper.x, y: G.keeper.y }].sort((a, b) => a.y - b.y);
+  for (const it of list) {
+    const x = wx(it.x), y = wy(it.y);
+    if (x < -120 || x > W + 120 || y < -160 || y > H + 80) continue;
+    if (it.kind === 'tree') tree(g, x, y, (it.unripe ? 50 : 70) * z, { t: T, bloom: !!it.bloom, fruit: it.unripe ? '#8fb060' : '#f2a05a', leaf: rgba(mixRGB([86, 140, 80], [50, 80, 70], lk)) });
+    else if (it.kind === 'house') house(g, x, y, 46 * z, 0.8 + 0.2 * Math.sin(T * 0.7 + it.day));
+    else if (it.kind === 'empty') { g.save(); g.strokeStyle = 'rgba(255,243,220,.35)'; g.setLineDash([6 * z, 6 * z]); g.lineWidth = 2; g.beginPath(); g.ellipse(x, y, 34 * z, 14 * z, 0, 0, TAU); g.stroke(); g.restore(); g.save(); g.globalAlpha = 0.3; house(g, x, y - 2, 36 * z, 0, '#3a2a3a'); g.restore(); }
+    else if (it.kind === 'outsider') figure(g, x, y, 30 * z, it.gate ? '#b09ab8' : '#6a5a7a', { bob: it.gate ? Math.sin(T * 2 + it.ph) : 0, hair: '#2a1a2a' });
+    else if (it.kind === 'person') { const near = Math.hypot(G.keeper.x - it.x, G.keeper.y - it.y) < 90; figure(g, x, y, 34 * z, it.colour, { bob: Math.sin(T * 2 + it.ph) * (near ? 2 : 1), hair: '#3a2a2a' });
+      if (near && !G.bubble) { g.fillStyle = 'rgba(255,240,210,.85)'; g.beginPath(); g.arc(x, y - 46 * z, 4, 0, TAU); g.fill(); } }
+    else if (it.kind === 'wall' || it.kind === 'gate' || it.kind === 'door') { g.save(); g.translate(x, y); g.rotate(Math.atan2(it.y * 1.25, it.x) + Math.PI / 2); g.translate(-x, -y); wall(g, x, y, 92 * z, 54 * z, it.kind, T, 1 - lk); g.restore(); }
+    else if (it.kind === 'orn') ornament(g, it.orn, x, y, 40 * z, T);
+    else if (it.kind === 'weed') weed(g, x, y, 22 * z, T);
+    else if (it.kind === 'centre') drawCentre(it.ending, x, y, z, T);
+    else if (it.kind === 'keeper') {
+      figure(g, x, y, 40 * z, '#e8c4a0', { bob: Math.sin(G.keeper.walk) * 1.5, hair: '#4a2a2a' });
+      // the two lights stay with the keeper, as clear or as alike as the season left them
+      orb(g, x + 16 * z, y - 46 * z, 5 * z, 'w', G.blur, T); orb(g, x - 16 * z, y - 46 * z, 5 * z, 'c', G.blur, T);
+    }
+  }
+  if (G.bubble) drawBubble(T);
+}
+function drawCentre(e, x, y, z, T) {
+  if (e === 'orchard') tree(g, x, y, 130 * z, { t: T, bloom: true, fruit: '#f2a05a', leaf: '#5f9a5a' });
+  else if (e === 'open') { tree(g, x, y, 110 * z, { t: T, fruit: '#f2a05a', leaf: '#5f9a5a' }); g.save(); g.strokeStyle = 'rgba(255,243,220,.4)'; g.setLineDash([6 * z, 6 * z]); g.lineWidth = 2; g.beginPath(); g.ellipse(x + 80 * z, y + 10 * z, 30 * z, 12 * z, 0, 0, TAU); g.stroke(); g.restore(); }
+  else if (e === 'court') { fountain(g, x, y, 60 * z, T); ornament(g, 'table', x, y + 60 * z, 60 * z, T); }
+  else if (e === 'mended') { wall(g, x, y, 110 * z, 70 * z, 'gate', T, 1); }
+  else if (e === 'halfwalled') { tree(g, x - 30 * z, y, 90 * z, { t: T }); wall(g, x + 40 * z, y + 4, 70 * z, 54 * z, 'wall', T); }
+  else { for (let i = 0; i < 7; i++) weed(g, x + (i - 3) * 14 * z, y + (i % 2) * 8 * z, 40 * z, T); tree(g, x, y - 6, 60 * z, { t: T, leaf: '#4a6a4a' }); }
+}
+function drawBubble(T) {
+  const b = G.bubble, age = now() - b.t0;
+  if (age > 7) { G.bubble = null; return; }
+  const a = Math.min(1, age / 0.2, (7 - age) / 0.5), bw = Math.min(W - 24, 440);
+  const f = fit(b.text, bw - 28, 90, portrait ? 17 : 19, 13, 600, 4);
+  const bh = f.lines.length * f.size * 1.25 + 44, bx = (W - bw) / 2, rowTop = $('gardenUi').querySelector('.row').getBoundingClientRect().top;
+  const by = Math.min(H - safe.b - bh - 70, rowTop - bh - 8);
+  g.save(); g.globalAlpha = a; g.fillStyle = 'rgba(28,18,48,.92)'; roundRect(g, bx, by, bw, bh, 16); g.fill(); g.strokeStyle = 'rgba(255,217,138,.5)'; g.lineWidth = 1.5; g.stroke();
+  g.font = `700 13px ${FONT}`; g.fillStyle = '#ffcf7a'; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(b.tag, W / 2, by + 10);
+  drawLines(f, W / 2, by + 30); g.restore();
+}
+function gardenTap(x, y) {
+  // a person, a wall, a gate or a door within reach of the finger
+  const z = zoom(); let best = null, bd = 46 * Math.max(1, z);
+  for (const it of G.items) {
+    if (!['person', 'wall', 'gate', 'door', 'tree', 'house', 'empty'].includes(it.kind)) continue;
+    const ix = wx(it.x), iy = wy(it.y) - (it.kind === 'person' ? 18 : it.kind === 'tree' ? 40 : it.kind === 'empty' ? 4 : 26) * z, d = Math.hypot(ix - x, iy - y);
+    if (d < bd) { bd = d; best = it; }
+  }
+  if (!best) return false;
+  let text, tag = t('dayTag', { n: best.day });
+  if (best.kind === 'person') text = t(best.say ?? best.id + '.say');
+  else if (best.kind === 'tree') text = t(best.id + '.w') + (best.bloom ? ' ' + t('bloomLine', { n: best.bloom }) : '');
+  else if (best.kind === 'house') text = t('houseLine');
+  else if (best.kind === 'empty') text = t(best.why ?? 'emptyLine');
+  else text = t(best.id + '.wall') + (best.kind === 'gate' ? ' ' + t('gateLine', { n: best.mended }) : best.kind === 'door' ? ' ' + t('doorLine', { n: best.shut }) : '');
+  if (best.unripe) text += ' ' + t('unripeLine');
+  G.bubble = { text, tag, t0: now(), id: best.id, kind: best.kind };
+  $('say').textContent = text;
+  fx('speak', best.kind === 'person' || best.kind === 'tree' ? voice.speak : voice.stone, null);
+  rec.event('garden', { kind: best.kind, id: best.id, day: best.day });
+  G.target = { x: best.x + (G.keeper.x < best.x ? -40 : 40), y: best.y + 14 };
+  return true;
+}
+
+// ---------------------------------------------------------------- menu drawing
+function drawMenu(T) {
+  sky(g, W, H, T, 0.62, true);
+  hills(g, 0, H * 0.4, W, H * 0.3, '#4a2a56', 1);
+  hills(g, 0, H * 0.5, W, H * 0.4, '#33203f', 4, 0.5);
+  const card = $('menu').firstElementChild.getBoundingClientRect();
+  const room = Math.max(60, card.top - safe.t - 10), cx = W / 2, s0 = clamp(room * 0.55, 50, 190), by = safe.t + 10 + room * 0.92;
+  for (let i = 0; i < 5; i++) house(g, cx + (i - 2) * s0 * 0.55 + (i > 2 ? s0 * 0.3 : 0), by - s0 * 0.2, s0 * 0.28, 0.7);
+  // the keeper seen from behind, a light at each shoulder: the whole game in one picture
+  g.fillStyle = '#1c1230'; g.beginPath(); g.moveTo(cx - s0 * 0.36, by); g.quadraticCurveTo(cx - s0 * 0.4, by - s0 * 0.62, cx, by - s0 * 0.66); g.quadraticCurveTo(cx + s0 * 0.4, by - s0 * 0.62, cx + s0 * 0.36, by); g.closePath(); g.fill();
+  g.beginPath(); g.arc(cx, by - s0 * 0.8, s0 * 0.17, 0, TAU); g.fill();
+  orb(g, cx + s0 * 0.42, by - s0 * 0.74, s0 * 0.09, 'w', 0, T); orb(g, cx - s0 * 0.42, by - s0 * 0.74, s0 * 0.09, 'c', 0, T);
+}
+
+// ---------------------------------------------------------------- frame
+let last = performance.now();
+let frames = 0, squeezed = 0;
+function frame(ms) {
+  requestAnimationFrame(frame); frames++;
+  const dt = Math.min(0.05, (ms - last) / 1000); last = ms;
+  const T = ms / 1000;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (s && screen === 'play') dispBlur += (s.blur - dispBlur) * Math.min(1, dt * 2.5);
+  if (screen === 'menu') drawMenu(T);
+  else if (screen === 'play') drawPlay(T);
+  else if (screen === 'garden' && G) { if (!paused) stepGarden(dt); drawGarden(T); }
+}
+
+// ---------------------------------------------------------------- input
+const dragThreshold = () => clamp(W * 0.2, 70, 140);
+const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+canvas.addEventListener('pointerdown', e => {
+  snd.unlock?.();
+  if (paused) return;
+  if (screen === 'garden' && G) {
+    touched = true;
+    if (gardenTap(e.clientX, e.clientY)) return;
+    drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, moved: false };
+    G.target = toWorld(e.clientX, e.clientY);
+    return;
+  }
+  if (screen !== 'play' || !shown) return;
+  touched = true; banner = null;
+  const from = inside(L.panels.left, e.clientX, e.clientY) ? 'left' : inside(L.panels.right, e.clientX, e.clientY) ? 'right' : null;
+  drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, moved: false, from };
+  try { canvas.setPointerCapture(e.pointerId); } catch {}
+});
+canvas.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (screen === 'garden' && G) { G.target = toWorld(e.clientX, e.clientY); return; }
+  const dx = e.clientX - drag.x0;
+  // a tap may wobble up to 12 pixels; past that it is a drag
+  if (!drag.moved && Math.hypot(dx, e.clientY - drag.y0) > 12 && shown && !quiet(shown.c)) drag.moved = true;
+  if (drag.moved) drag.dx = dx;
+});
+const release = e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag;
+  if (screen === 'garden') { drag = null; return; }
+  if (screen !== 'play' || !shown) { drag = null; return; }
+  if (quiet(shown.c)) { drag = null; onNews(); return; }
+  if (d.moved) {
+    if (Math.abs(d.dx) >= dragThreshold() && guardOk()) { pick(d.dx > 0 ? 'right' : 'left', 'drag'); return; }
+    springBack = { from: d.dx, t0: now() }; drag = null; fx('nudge', voice.nudge, null); return;
+  }
+  drag = null;
+  const x = e.clientX, y = e.clientY;
+  if (d.from && inside(L.panels[d.from], x, y)) pick(d.from, 'tap');
+  else { wiggle = now(); fx('nudge', voice.nudge, null); }
+};
+canvas.addEventListener('pointerup', release);
+canvas.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id) { if (drag.moved) springBack = { from: drag.dx, t0: now() }; drag = null; } });
+addEventListener('keydown', e => {
+  if (isPauseKey(e)) { if (screen === 'play') { if (paused) resume(); else pause(); } return; }
+  if (paused) return;
+  if (screen === 'play' && shown) {
+    if (quiet(shown.c)) { if (['Enter', ' ', 'ArrowRight', 'ArrowLeft'].includes(e.key)) { e.preventDefault(); onNews(); } return; }
+    if (e.key === 'ArrowLeft') pick('left', 'key'); else if (e.key === 'ArrowRight') pick('right', 'key');
+  } else if (screen === 'garden' && G) {
+    const d = { ArrowUp: [0, -60], ArrowDown: [0, 60], ArrowLeft: [-60, 0], ArrowRight: [60, 0] }[e.key];
+    if (d) { e.preventDefault(); G.target = { x: G.keeper.x + d[0], y: G.keeper.y + d[1] }; }
+  }
+});
+
+// ---------------------------------------------------------------- menu, pause, cards
+const cardsOn = screens(['menu', 'paused']);
+function show(name) {
+  // a card on its way out never finishes on another screen
+  clearTimeout(actTimer); actTimer = 0; settleLater = false; leaving = null; drag = null; banner = null;
+  screen = name; paused = false;
+  cardsOn(name === 'menu' ? 'menu' : null);
+  $('pause').style.display = name === 'play' ? 'grid' : 'none';
+  $('gardenUi').classList.toggle('on', name === 'garden');
+  if (name === 'menu') menuLabels();
+}
+function menuLabels() {
+  const going = s && !s.done, done = s && s.done;
+  $('play').textContent = going ? t('continueDay', { n: s.day }) : done ? t('visitGarden') : t('begin');
+  $('again2').hidden = !done;
+  $('leftNote').hidden = !going;
+}
+const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(prefs.sound ? 'soundOn' : 'soundOff'); };
+function localize() {
+  apply(); document.title = t('title'); menuLabels(); soundLabel();
+  if (recordingNotice?.retext) {} // the kit follows <html lang>
+  if (G) { $('endTitle').textContent = t('end_' + G.ending); $('endLine').textContent = t('end_' + G.ending + '_line'); }
+  if (s && screen === 'play' && !leaving) shown = snapshot();
+  redrawAll();
+}
+for (const button of document.querySelectorAll('.language')) button.addEventListener('click', () => { setLang(lang() === 'en' ? 'tr' : 'en'); localize(); fx('lang', () => tone(700, 0.08, 0.04), () => bump(button)); });
+const toggleSound = () => { prefs.sound = !prefs.sound; storePrefs(); soundLabel(); if (prefs.sound) { snd.unlock?.(); if (!paused) snd.release?.(); tone(660, 0.1, 0.05); } else snd.hold?.(); };
+$('sound').addEventListener('click', toggleSound);
+$('sound2').addEventListener('click', toggleSound);
+$('play').addEventListener('click', () => { fx('play', () => tone(523, 0.2, 0.05), () => bump('#play')); if (s) enterPlay(false); else beginSeason(); });
+$('again2').addEventListener('click', () => { G = null; beginSeason(); });
+$('again').addEventListener('click', () => { G = null; beginSeason(); });
+$('gardenMenu').addEventListener('click', () => { fx('menu', () => tone(440, 0.1, 0.04), null); show('menu'); });
+$('optsButton').addEventListener('click', () => {
+  const open = $('menuOpts').hidden; $('menuOpts').hidden = !open; $('optsButton').setAttribute('aria-expanded', String(open));
+  fx('options', () => tone(600, 0.08, 0.04), () => bump('#optsButton'));
+});
+const optWords = { label: id => t('set_' + id), name: (id, v) => t('set_' + id + '_' + v) };
+const redraw = [opts.panel($('menuOpts'), optWords), opts.panel($('pauseOpts'), optWords)];
+function redrawAll() { for (const r of redraw) r(); }
+function pause() {
+  if (screen !== 'play' || paused) return;
+  paused = true; drag = null; cardsOn('paused'); $('pause').style.display = 'none'; snd.hold?.();
+  $('resume').focus({ preventScroll: true });
+  fx('pause', null, null);
+}
+function resume() {
+  if (!paused) return;
+  paused = false; snd.release?.(); cardsOn(null); $('pause').style.display = 'grid'; enter = now() - 1;
+  if (settleLater) settle();
+}
+$('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
+$('pause').addEventListener('click', e => { e.preventDefault(); pause(); });
+$('resume').addEventListener('click', resume);
+// Leaving keeps the season exactly where it is: there is no restart inside a season.
+$('toMenu').addEventListener('click', () => {
+  if (s && !s.done) rec.end('left', { day: s.day, acts: s.acts.length, blur: s.blur });
+  paused = false; snd.release?.(); show('menu');
+});
+onLeave(pause);
+
+// ---------------------------------------------------------------- first-time help
+const help = hint(canvas, {
+  kind: 'drag', key: 'advisors:hint', delay: 3000, reach: 60,
+  label: t('pickHint'),
+  bottom: () => Math.round(H - safe.b - (L.card.y + L.card.h * 0.55)),
+  when: () => screen === 'play' && !paused && hintsOn() && !!shown && !quiet(shown.c) && !leaving,
+  played: hadSave || prefs.seasons > 0,
+});
+
+// ---------------------------------------------------------------- for checks
+const centre = r => ({ x: Math.round(r.x + r.w / 2), y: Math.round(r.y + r.h / 2) });
+window.advisorsState = () => ({
+  screen, paused, sound: prefs.sound, touched, settings: opts.snapshot(),
+  day: s?.day ?? null, done: !!s?.done, blur: s?.blur ?? 0, shownBlur: +dispBlur.toFixed(3), heart: s ? heartState(s) : null, vil: s ? { ...s.vil } : null,
+  card: shown ? { kind: shown.c.kind, id: shown.c.id, from: shown.c.from } : null, sides: shown?.sides ?? null, busy: !!leaving, banner: !!banner,
+  texts: shown ? Object.fromEntries(Object.entries(shown.panels).map(([k, p]) => [k, { who: p.who, text: p.text, mask: p.mask, later: !!p.later }])) : null, left: s?.left ?? 0,
+  panels: L.panels ? { left: centre(L.panels.left), right: centre(L.panels.right) } : null, cardAt: L.card ? centre(L.card) : null,
+  rects: { card: L.card, panels: L.panels, village: L.village, hud: L.hud },
+  acts: s?.acts.length ?? 0, firstPickMs: firstPickAt === null ? null : Math.round(firstPickAt - loadAt), playMs: playAt === null ? null : Math.round(playAt - loadAt),
+  ending: s?.done ? ending(s) : null,
+  garden: G ? { ending: G.ending, light: G.light, keeper: { x: Math.round(wx(G.keeper.x)), y: Math.round(wy(G.keeper.y)) }, bubble: G.bubble ? { kind: G.bubble.kind, id: G.bubble.id } : null,
+    people: G.items.filter(i => i.kind === 'person').map(i => ({ id: i.id, x: Math.round(wx(i.x)), y: Math.round(wy(i.y) - 18 * zoom()) })), empty: G.items.filter(i => i.kind === 'empty').length,
+    walls: G.items.filter(i => ['wall', 'gate', 'door'].includes(i.kind)).map(i => ({ kind: i.kind, x: Math.round(wx(i.x)), y: Math.round(wy(i.y) - 26 * zoom()) })) } : null,
+  fx: fxLog().slice(-20), hint: !!help?.shown, frames, squeezed,
+});
+// Checks may play a season forward (the same acts a player could make) to reach a screen quickly.
+window.advisorsPlay = acts => {
+  if (!inStep()) { adopt(); return s?.acts.length ?? 0; }
+  for (const a of acts) { if (!s || s.done) break; const c = card(s); if (a === 'n' ? !quiet(c) : quiet(c)) { ack(s); continue; } a === 'n' ? ack(s) : choose(s, a); if (s.done) finishSeason(); }
+  store(); banner = null;
+  if (screen === 'play') { if (s.done) enterPlay(false); else { shown = snapshot(); enter = now() - 1; dispBlur = s.blur; dispVil = { ...s.vil }; } }
+  return s.acts.length;
+};
+
+resize();
+localize();
+requestAnimationFrame(frame);
+</script>
+<script src="/notes/button.js" defer></script>
+</body>
+</html>

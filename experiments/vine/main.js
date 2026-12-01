@@ -635,5 +635,6 @@ window.vineFx = () => fxLog();
 window.vineMusic = () => song && { ...song.melody, on: song.state.on, step: song.step, notes: song.log.length, kinds: song.log.map(l => l.kind) }; // read by the phone check
 buttons();
 begin(garden.level);
+if (new URLSearchParams(location.search).get('daily') === '1') el('daily').click();
 translatePage();
 requestAnimationFrame(frame);

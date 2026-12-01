@@ -1,0 +1,234 @@
+// Friends' clubs (2026-11-30): a small private board for a group of friends on a daily game, shared by link. No account.
+//   POST /lab-api/club/new         { name, k }                   make a club; answers { code, name }
+//   GET  /lab-api/club/<CODE>                                    { name, members, day, rows: [{ g, n, s }] }: today's scores
+//   POST /lab-api/club/<CODE>      { join: k } | { leave: k }    join or leave on this device
+//   POST /lab-api/club/score       { g, id, n, s, r, c: [[CODE, k], ...] }   copy a public daily score to the player's clubs
+//   POST /lab-api/club/remove      { id, c: [CODE, ...] }        take that player's rows off those clubs
+// A club is one Board Durable Object named `club:<CODE>` (no new class, so no migration). Its tables are this file's own
+// (club_meta, club_members, club_scores); no board function ever runs on it, because no board name can contain ':'.
+//
+// What is stored: the club's name as typed (tidied), each member's random key (made on the device, never returned), and
+// for today only, each member's best score per game with the name they shared and their public board id (kept only so a
+// "stop sharing" can take the row away). No address and nothing else; a club nobody touches for CLUB.idleMs is deleted.
+//
+// A score reaches a club only after the same run was accepted on the game's public daily board: the public object's `done`
+// table must hold that ticket with that id and that score, from this UTC day (clubVouch). So a club inherits the public
+// board's run tickets and limits, needs the player's existing yes to share, and has no bot rows.
+import { originAllowed, utcDay, readCapped, clientKey } from './core.mjs';
+import { shownName, rudeName, limitsFor, DAILY } from './board.mjs';
+
+export const CLUB = {
+  // The daily boards a club can show. Sling's daily joins here once its page posts a ticketed daily score.
+  games: ['lantern-daily'],
+  members: 30, perDevice: 5, name: 24, body: 512,
+  // Clubs made per UTC day, for the whole world: a cap on storage that no number of addresses can pass.
+  dailyNew: 500,
+  idleMs: 30 * 24 * 3600_000,
+  cacheSeconds: 20, cacheVersion: 1,
+};
+// Eight characters from 32 that cannot be misread (no I, O, 0, 1): about 10^12 codes, made on the server.
+export const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
+export function newClubCode(random = n => crypto.getRandomValues(new Uint8Array(n))) {
+  return Array.from(random(8), b => ALPHABET[b & 31]).join(''); // 256 is a multiple of 32, so every letter is equally likely
+}
+const goodKey = v => typeof v === 'string' && /^[A-Za-z0-9]{16,40}$/.test(v);
+const goodId = v => typeof v === 'string' && /^[A-Za-z0-9-]{20,64}$/.test(v);
+const goodCode = v => typeof v === 'string' && CODE.test(v);
+// The same characters a board name allows, up to 24; a rude name becomes "Friends", as does an empty one.
+export const clubName = v => {
+  const n = typeof v === 'string' ? v.normalize('NFKC').replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, CLUB.name).trim() : '';
+  return n && !rudeName(n) ? n : 'Friends';
+};
+
+// Validate a POST body for a path. Unknown fields are refused. Returns the clean request or null.
+export function validateClub(kind, body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  const keys = Object.keys(body), only = (...f) => keys.length === f.length && f.every(k => Object.hasOwn(body, k));
+  if (kind === 'new') return only('name', 'k') && typeof body.name === 'string' && goodKey(body.k) ? { name: clubName(body.name), k: body.k } : null;
+  if (kind === 'code') {
+    if (only('join') && goodKey(body.join)) return { join: body.join };
+    if (only('leave') && goodKey(body.leave)) return { leave: body.leave };
+    return null;
+  }
+  if (kind === 'score') {
+    if (!only('g', 'id', 'n', 's', 'r', 'c') || !CLUB.games.includes(body.g) || !goodId(body.id) || !goodId(body.r)) return null;
+    const n = shownName(body.n);
+    if (!n || !Number.isInteger(body.s) || body.s < 1 || body.s > limitsFor(body.g).max) return null;
+    if (!Array.isArray(body.c) || !body.c.length || body.c.length > CLUB.perDevice) return null;
+    if (!body.c.every(p => Array.isArray(p) && p.length === 2 && goodCode(p[0]) && goodKey(p[1]))) return null;
+    return { g: body.g, id: body.id, n, s: body.s, r: body.r, c: [...new Map(body.c.map(([code, k]) => [code, k]))] };
+  }
+  if (kind === 'remove') {
+    if (!only('id', 'c') || !goodId(body.id) || !Array.isArray(body.c) || !body.c.length || body.c.length > CLUB.perDevice || !body.c.every(goodCode)) return null;
+    return { id: body.id, c: [...new Set(body.c)] };
+  }
+  return null;
+}
+
+// ---------- inside the public board's object: read only ----------
+/** Was this run's score accepted on this public board, under this id, today? Reads `done` and `gone`; writes nothing. */
+export function clubVouch(sql, r, id, s, day) {
+  try {
+    if (sql.exec('SELECT 1 FROM gone WHERE id = ?', id).toArray().length) return false;
+    const was = sql.exec('SELECT id, s, t FROM done WHERE r = ?', r).toArray()[0];
+    return !!was && was.id === id && was.s === s && utcDay(was.t) === day;
+  } catch { return false; } // a board that never took a score has no tables yet
+}
+
+// ---------- inside a club's own object ----------
+/** Is there a club here? Only reads: in an object with no club the table is missing, the read throws, and nothing is stored. */
+export function clubExists(sql) {
+  try { return sql.exec("SELECT 1 FROM club_meta WHERE k = 'name'").toArray().length > 0; } catch { return false; }
+}
+function clubTables(sql) {
+  sql.exec('CREATE TABLE IF NOT EXISTS club_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+  sql.exec('CREATE TABLE IF NOT EXISTS club_members (k TEXT PRIMARY KEY, t INTEGER NOT NULL)');
+  sql.exec('CREATE TABLE IF NOT EXISTS club_scores (g TEXT NOT NULL, day TEXT NOT NULL, k TEXT NOT NULL, id TEXT NOT NULL, n TEXT NOT NULL, s INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (g, day, k))');
+}
+const meta = (sql, k) => sql.exec('SELECT v FROM club_meta WHERE k = ?', k).toArray()[0]?.v ?? '';
+const setMeta = (sql, k, v) => sql.exec('INSERT INTO club_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, String(v));
+const touch = (sql, now) => { setMeta(sql, 'touched', now); sql.exec('DELETE FROM club_scores WHERE day < ?', utcDay(now)); };
+const members = sql => sql.exec('SELECT COUNT(*) AS c FROM club_members').toArray()[0].c;
+
+/** Make the club with its first member. Refuses a code that is already a club ('taken'). */
+export function clubMake(sql, name, k, now) {
+  if (clubExists(sql)) return { ok: false, why: 'taken' };
+  clubTables(sql);
+  setMeta(sql, 'name', name); setMeta(sql, 'made', now); touch(sql, now);
+  sql.exec('INSERT OR IGNORE INTO club_members (k, t) VALUES (?, ?)', k, now);
+  return { ok: true, name };
+}
+/** Today's rows, best first within each game, and how many members there are. No keys and no ids leave. */
+export function clubRead(sql, day) {
+  if (!clubExists(sql)) return { ok: false, why: 'none' };
+  const rows = sql.exec('SELECT g, n, s FROM club_scores WHERE day = ? ORDER BY g, s DESC, t ASC', day).toArray().map(r => ({ g: r.g, n: r.n, s: r.s }));
+  return { ok: true, name: meta(sql, 'name'), members: members(sql), day, rows };
+}
+export function clubJoin(sql, k, now) {
+  if (!clubExists(sql)) return { ok: false, why: 'none' };
+  const had = sql.exec('SELECT 1 FROM club_members WHERE k = ?', k).toArray().length;
+  if (!had && members(sql) >= CLUB.members) return { ok: false, why: 'full' };
+  if (!had) sql.exec('INSERT INTO club_members (k, t) VALUES (?, ?)', k, now);
+  touch(sql, now);
+  return { ok: true, name: meta(sql, 'name'), members: members(sql) };
+}
+/** Leave: the member and their rows go. The last member to leave empties the club (the caller then deletes it all). */
+export function clubLeave(sql, k, now) {
+  if (!clubExists(sql)) return { ok: true, empty: true };
+  sql.exec('DELETE FROM club_members WHERE k = ?', k);
+  sql.exec('DELETE FROM club_scores WHERE k = ?', k);
+  touch(sql, now);
+  return { ok: true, empty: members(sql) === 0 };
+}
+/** Keep a member's best score of the day for a game. Only a member may post; the score was vouched for by the caller. */
+export function clubPut(sql, { g, k, id, n, s }, now) {
+  if (!clubExists(sql)) return { ok: false, why: 'none' };
+  if (!sql.exec('SELECT 1 FROM club_members WHERE k = ?', k).toArray().length) return { ok: false, why: 'member' };
+  const day = utcDay(now);
+  touch(sql, now);
+  const old = sql.exec('SELECT s FROM club_scores WHERE g = ? AND day = ? AND k = ?', g, day, k).toArray()[0];
+  if (!old) sql.exec('INSERT INTO club_scores (g, day, k, id, n, s, t) VALUES (?, ?, ?, ?, ?, ?, ?)', g, day, k, id, n, s, now);
+  else if (s > old.s) sql.exec('UPDATE club_scores SET id = ?, n = ?, s = ?, t = ? WHERE g = ? AND day = ? AND k = ?', id, n, s, now, g, day, k);
+  else sql.exec('UPDATE club_scores SET id = ?, n = ? WHERE g = ? AND day = ? AND k = ?', id, n, g, day, k);
+  return { ok: true };
+}
+/** Take a public board id's rows off this club (the player stopped sharing). Membership stays. */
+export function clubRemove(sql, id) {
+  if (!clubExists(sql)) return { ok: true };
+  sql.exec('DELETE FROM club_scores WHERE id = ?', id);
+  return { ok: true };
+}
+/** For the alarm: 'none' (not a club: leave the object alone), 'drop' (idle too long) or the time to look again. */
+export function clubExpiry(sql, now) {
+  if (!clubExists(sql)) return 'none';
+  const touched = Number(meta(sql, 'touched')) || 0;
+  return now - touched >= CLUB.idleMs ? 'drop' : touched + CLUB.idleMs;
+}
+/** The world's count of clubs made today, in one object named 'club:count'. */
+export function clubCount(sql, day, cap) {
+  sql.exec('CREATE TABLE IF NOT EXISTS club_made (day TEXT PRIMARY KEY, n INTEGER NOT NULL)');
+  const n = sql.exec('SELECT n FROM club_made WHERE day = ?', day).toArray()[0]?.n ?? 0;
+  if (n >= cap) return { ok: false, n };
+  sql.exec('INSERT INTO club_made (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1', day);
+  sql.exec('DELETE FROM club_made WHERE day < ?', day);
+  return { ok: true, n: n + 1 };
+}
+
+// ---------- the Worker side ----------
+const json = (status, body, origin) => new Response(JSON.stringify(body), {
+  status,
+  headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...(originAllowed(origin) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {}) },
+});
+const cacheKey = (code, day) => new Request(`https://games-lab-ai.cache/club/v${CLUB.cacheVersion}/${code}/${day}`);
+export const clubObject = (env, code) => env.BOARD.get(env.BOARD.idFromName(`club:${code}`));
+const limited = async (env, name, key) => { try { return !(await env[name].limit({ key })).success; } catch { return true; } };
+
+// deps.cache is a Cache (caches.default in the Worker); deps.now is a clock for the tests.
+export async function handleClub(request, env, ctx = { waitUntil() {} }, deps = {}) {
+  const url = new URL(request.url), origin = request.headers.get('Origin');
+  const m = /^\/lab-api\/club\/(new|score|remove|[A-Z0-9]{8})$/.exec(url.pathname);
+  const kind = m ? (['new', 'score', 'remove'].includes(m[1]) ? m[1] : 'code') : null, code = kind === 'code' ? m[1] : null;
+  if (!kind || (code && !goodCode(code))) return json(404, { error: 'not found' }, origin);
+  if (origin ? !originAllowed(origin) : request.method !== 'GET') return json(403, { error: 'origin' }, null);
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600', Vary: 'Origin' } });
+  }
+  const now = deps.now ? deps.now() : Date.now(), day = utcDay(now), cache = deps.cache, ip = clientKey(request);
+  const forget = codes => { if (cache) for (const c of codes) ctx.waitUntil(cache.delete(cacheKey(c, day))); };
+
+  if (request.method === 'GET') {
+    if (!code) return json(405, { error: 'method' }, origin);
+    if (cache) { const hit = await cache.match(cacheKey(code, day)); if (hit) return json(200, await hit.json(), origin); }
+    // A miss reaches the object, so misses are limited per address: guessing codes costs one try each, at TABLE_JOIN's pace.
+    if (await limited(env, 'TABLE_JOIN', `clubread:${ip}`)) return json(429, { error: 'busy' }, origin);
+    let out;
+    try { out = await clubObject(env, code).clubRead(day); } catch (error) { console.error(error); return json(503, { error: 'club' }, origin); }
+    if (!out.ok) return json(404, { error: 'none' }, origin);
+    const body = { name: out.name, members: out.members, day, rows: out.rows };
+    if (cache) ctx.waitUntil(cache.put(cacheKey(code, day), new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${CLUB.cacheSeconds}` } })));
+    return json(200, body, origin);
+  }
+  if (request.method !== 'POST') return json(405, { error: 'method' }, origin);
+  if (!(request.headers.get('Content-Type') || '').toLowerCase().startsWith('application/json')) return json(400, { error: 'type' }, origin);
+  if (Number(request.headers.get('Content-Length') || 0) > CLUB.body) return json(413, { error: 'size' }, origin);
+  let text;
+  try { text = await readCapped(request, CLUB.body); } catch { return json(400, { error: 'body' }, origin); }
+  if (text === null || text.length > CLUB.body) return json(413, { error: 'size' }, origin);
+  let body;
+  try { body = JSON.parse(text); } catch { return json(400, { error: 'json' }, origin); }
+  const q = validateClub(kind, body);
+  if (!q) return json(400, { error: 'fields' }, origin);
+  // The same per-address limit as the boards, under its own keys. The address is the limiter's key only; it is not stored.
+  if (await limited(env, 'PER_IP', `club${kind === 'new' ? 'new' : ''}:${ip}`)) return json(429, { error: 'busy' }, origin);
+
+  try {
+    if (kind === 'new') {
+      if (!(await env.BOARD.get(env.BOARD.idFromName('club:count')).clubTake(day, CLUB.dailyNew)).ok) return json(503, { error: 'daily cap' }, origin);
+      // A new code is drawn on the rare chance that one is already a club.
+      for (let i = 0; i < 3; i++) {
+        const c = newClubCode(deps.random), out = await clubObject(env, c).clubMake(q.name, q.k, now);
+        if (out.ok) return json(200, { code: c, name: out.name }, origin);
+      }
+      return json(503, { error: 'club' }, origin);
+    }
+    if (kind === 'code') {
+      const out = q.join ? await clubObject(env, code).clubJoin(q.join, now) : await clubObject(env, code).clubLeave(q.leave, now);
+      forget([code]);
+      if (!out.ok) return out.why === 'full' ? json(409, { error: 'full' }, origin) : json(404, { error: 'none' }, origin);
+      return json(200, q.join ? { name: out.name, members: out.members } : { ok: true }, origin);
+    }
+    if (kind === 'score') {
+      if (!DAILY.includes(q.g) || !(await env.BOARD.get(env.BOARD.idFromName(q.g)).clubVouch(q.r, q.id, q.s, day))) return json(422, { error: 'run' }, origin);
+      const kept = [], gone = [];
+      await Promise.all(q.c.map(async ([c, k]) => {
+        try { const out = await clubObject(env, c).clubPut({ g: q.g, k, id: q.id, n: q.n, s: q.s }, now); (out.ok ? kept : out.why === 'none' ? gone : []).push(c); } catch (error) { console.error(error); }
+      }));
+      forget(kept);
+      return json(200, { kept: kept.sort(), gone: gone.sort() }, origin);
+    }
+    await Promise.all(q.c.map(async c => { try { await clubObject(env, c).clubRemove(q.id); } catch (error) { console.error(error); } }));
+    forget(q.c);
+    return json(200, { ok: true }, origin);
+  } catch (error) { console.error(error); return json(503, { error: 'club' }, origin); }
+}

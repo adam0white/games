@@ -355,3 +355,23 @@ test('a reply can skip translation, refuses an outside link, and serves its imag
   await call(env, 'staff/delete', { token: STAFF, method: 'POST', body: { ids: [1] } });
   assert.equal(env.objects.size, 0);
 });
+
+// Review round 2 (2026-12-01): a body with no Content-Length (chunked) was read whole before any size check. A signed-in
+// tester could send the platform's maximum for each request. Each body is now read through a cap and stops there.
+function endless(type, chunk = new Uint8Array(64 * 1024).fill(32)) {
+  let pulled = 0;
+  const body = new ReadableStream({ pull(c) { pulled += chunk.length; if (pulled > 200 * 1024 * 1024) c.close(); else c.enqueue(chunk); } });
+  return { request: new Request('https://play.adamwhite.work/notes/api/notes', { method: 'POST', body, duplex: 'half', headers: { 'Content-Type': type } }), read: () => pulled };
+}
+test('an endless body with no Content-Length is cut off at the cap, not read whole', async () => {
+  for (const [type, limit] of [['application/json', 64 * 1024], ['audio/webm', 12 * 1024 * 1024]]) {
+    const env = fakeEnv(), { request, read } = endless(type);
+    const response = await handleApi(request, env, TESTER);
+    assert.equal(response.status, 413, type);
+    assert.ok(read() <= limit + 256 * 1024, `${type}: read ${read()} bytes`);
+  }
+  const env = fakeEnv(), { request, read } = endless('application/json');
+  const staffRequest = new Request('https://play.adamwhite.work/notes/api/staff/reply', { method: 'POST', body: request.body, duplex: 'half', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${STAFF}` } });
+  assert.equal((await handleApi(staffRequest, env, SERVICE)).status, 413);
+  assert.ok(read() <= 6 * 1024 * 1024, `staff: read ${read()} bytes`);
+});

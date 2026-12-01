@@ -50,6 +50,22 @@ export function cleanWar(cmd, tick, seat, id) {
   return Int32Array.from([tick, seat, id, ...a]);
 }
 
+/** A catch-up as sealed frames that each fit the frame's 16-bit command count and stay under about 1 MiB (review round 2:
+ *  past 65,535 orders the count wrapped and a page lost orders). Each frame but the last says it is sealed through the tick
+ *  before the next frame's first command, so a tick split across two frames is stepped only after the second arrives. */
+export const FRAME_COMMANDS = 60000, FRAME_BYTES = 1 << 20;
+export function catchUp(commands, through) {
+  const frames = [];
+  let from = 0, bytes = 0;
+  for (let k = 0; k < commands.length; k++) {
+    const size = 2 + 4 * commands[k].length;
+    if (k > from && (k - from >= FRAME_COMMANDS || bytes + size > FRAME_BYTES)) { frames.push(encodeSealed(commands[k][0] - 1, commands.slice(from, k))); from = k; bytes = 0; }
+    bytes += size;
+  }
+  frames.push(encodeSealed(through, commands.slice(from)));
+  return frames;
+}
+
 export class Hill {
   constructor(ctx, env, deps = {}) {
     this.ctx = ctx; this.env = env ?? {};
@@ -75,7 +91,7 @@ export class Hill {
     this.pending = []; // [tick, encoded command, socket]
     this.pendingKeys = new Set();
     this.timer = null; this.emptySince = 0;
-    this.sim = null; this.ownHash = new Map(); this.seen = new Map(); // tick -> hash
+    this.sim = null; this.ownHash = new Map(); this.seen = new Map(); this.hashedBy = new Map(); /* seat -> last tick it hashed */ // tick -> hash
     this.stat = { joins: 0, refused: 0, cmds: 0, dups: 0, late: 0, bad: 0, hashes: 0, compared: 0, mismatches: 0, firstMismatch: null, slips: 0, catchUpTicks: 0, checkpoints: 0, checkpointBytes: 0, restoredFrom: null, replayed: 0, markWrites: 0, limited: 0 };
   }
 
@@ -120,12 +136,16 @@ export class Hill {
     server.serializeAttachment({ seat });
     this.stat.joins++;
     this.start();
-    server.send(JSON.stringify({ t: 'welcome', proto: PROTO, sim: SIM_VERSION, ...this.cfg, seat, seats: this.ctx.getWebSockets().length, token: mine, sealed: this.sealed, boots: this.boots, version: this.env.VERSION?.id ?? 'local', object: this.ctx.id?.toString?.() ?? '' }));
+    // The seat's next unused order id: a page that reloads starts its ids at 1 again, and the room would take its first
+    // orders for ones it already has and drop them.
+    let next = (this.sql.exec(`SELECT coalesce(max(id), 0) AS m FROM orders WHERE seat = ?`, seat).one().m | 0) + 1;
+    for (const [, c] of this.pending) if (c[1] === seat && c[2] >= next) next = c[2] + 1;
+    server.send(JSON.stringify({ t: 'welcome', proto: PROTO, sim: SIM_VERSION, ...this.cfg, seat, seats: this.ctx.getWebSockets().length, token: mine, next, sealed: this.sealed, boots: this.boots, version: this.env.VERSION?.id ?? 'local', object: this.ctx.id?.toString?.() ?? '' }));
     // Catch-up: everything sealed from the client's next tick on.
     const have = Math.max(0, Number(q.get('have')) | 0);
     if (this.sealed >= have) {
       const rows = this.sql.exec(`SELECT body FROM orders WHERE tick >= ? AND tick <= ? ORDER BY tick, seat, id`, have, this.sealed).toArray();
-      server.send(encodeSealed(this.sealed, rows.map(r => new Int32Array(new Uint8Array(r.body).slice().buffer))));
+      for (const frame of catchUp(rows.map(r => new Int32Array(new Uint8Array(r.body).slice().buffer)), this.sealed)) server.send(frame);
       this.stat.catchUpTicks += this.sealed - have + 1;
     }
     return new Response(null, { status: 101, webSocket: client });
@@ -218,7 +238,12 @@ export class Hill {
 
   hash(ws, seat, m) {
     const tick = int(m.tick), h = Number.isInteger(m.h) ? m.h | 0 : null;
-    if (tick === null || h === null || tick % HASH_EVERY) { this.stat.bad++; return; }
+    // A page hashes only ticks the room has sealed (a sim that stepped tick T reports T + 1). Anything later is refused: it would be the
+    // relay's reference before any honest page got there, and the map would grow without bound (review round 2).
+    if (tick === null || h === null || tick % HASH_EVERY || tick > this.sealed + 1 || tick <= this.sealed - KEEP_HASHES * HZ) { this.stat.bad++; return; }
+    // One hash a seat a tick, in order: a seat cannot report a tick twice to be compared again.
+    if (tick <= (this.hashedBy.get(seat) ?? -1)) return;
+    this.hashedBy.set(seat, tick);
     this.stat.hashes++;
     const ref = this.cfg.role === 'authority' ? this.ownHash.get(tick) : this.seen.get(tick);
     if (ref === undefined) {
@@ -233,7 +258,7 @@ export class Hill {
     }
   }
 
-  trim(map, tick) { for (const k of map.keys()) if (k < tick - KEEP_HASHES * HZ) map.delete(k); else break; }
+  trim(map, tick) { for (const k of map.keys()) if (k < tick - KEEP_HASHES * HZ) map.delete(k); }
 
   close() { this.pump(); }
 

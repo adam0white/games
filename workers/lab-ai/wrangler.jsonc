@@ -1,6 +1,6 @@
 {
   // Writes the rival ("Nemesis") persona for the lab experiment experiments/lab/ant-nemesis/.
-  // POST /lab-api/persona and /lab-api/quest, race rooms, friends' tables at /lab-api/table/<game>/<code> and the shared leaderboard at /lab-api/board/<game>. No secrets. One Durable Object holds the shared daily call count. See README.md for the guards and the cost.
+  // POST /lab-api/persona and /lab-api/quest, race rooms, friends' tables at /lab-api/table/<game>/<code>, friends' clubs at /lab-api/club/ and the shared leaderboard at /lab-api/board/<game>. No secrets. One Durable Object holds the shared daily call count. See README.md for the guards and the cost.
   "name": "games-lab-ai",
   "account_id": "a20259cba74e506296745f9c67c1f3bc",
   "main": "./src/index.mjs",

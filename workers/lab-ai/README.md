@@ -64,7 +64,8 @@ named by the game) holds the rows. The 500 best rows are kept and the rest are d
 Guards:
 
 - Names are cut down on the server to letters, digits, space and `_ . -`, at most 16 characters.
-  A basic word filter (a short English list, with digit-for-letter swaps undone) stores a rude name
+  A basic word filter (a short English list, with digit-for-letter swaps undone, matched as whole
+  words or word starts, so Nazim and Scunthorpe pass; `experiments/kit/names.js` says how) stores a rude name
   as "Player". It will miss things; it is not a moderation system.
 - Scores are whole numbers from 1 to 1,000,000. They are reported by the page, so a player who
   edits the page can post a false score up to that cap. There is no check that a run was played.
@@ -236,6 +237,46 @@ socket closes with 1008. Before 2026-12-01 every `hi` and vote wrote two rows (a
 row written), so one socket at the frame limit wrote 24 rows a second, about 2 million a day. Sockets hibernate, so an idle table costs nothing while
 phones sleep.
 
+## Friends' clubs (2026-11-30)
+
+A club is a small private board for a group of friends on a daily game, shared by link (Puzzmo's clubs; owner rule
+"social play yes, compulsion loops no"). The code is `src/club.mjs`; the page side is `experiments/kit/club.js` and the
+"Your clubs" section of `/today/`. Tests: `test/club.test.mjs` and `scripts/club.test.mjs`.
+
+| Request | Answer |
+| --- | --- |
+| `POST /lab-api/club/new` `{ name, k }` | `{ code, name }`: an 8-character code from 32 unambiguous letters, drawn on the server with `crypto.getRandomValues` (about 10^12 codes) |
+| `GET /lab-api/club/<CODE>` | `{ name, members, day, rows: [{ g, n, s }] }`: today's best per member per game. No keys, no ids |
+| `POST /lab-api/club/<CODE>` `{ join: k }` or `{ leave: k }` | join (409 when full, 404 when no such club) or leave |
+| `POST /lab-api/club/score` `{ g, id, n, s, r, c: [[CODE, k], ...] }` | `{ kept, gone }`: copies one public daily score to the player's clubs |
+| `POST /lab-api/club/remove` `{ id, c: [CODE, ...] }` | takes that public board id's rows off those clubs |
+
+**Storage.** Each club is one `Board` Durable Object named `club:<CODE>`, with its own tables (`club_meta`, `club_members`,
+`club_scores`); no new class, so no migration. A board name cannot contain `:`, so `/lab-api/board/` never reaches a club,
+and the board functions never run on one. Stored: the club name as typed (tidied as board names, 24 characters, a rude
+name becomes "Friends"), each member's random key (made on the device; it is the only thing that lets that device post,
+and it is never returned), and for today only each member's best score per game with the name they shared and their public
+board id (kept so that "stop sharing" can take the row away). No address. One more object, `club:count`, counts clubs
+made per UTC day.
+
+**Where a score comes from.** A score reaches a club only after the same run was accepted on the game's public daily
+board. The Worker asks that board's object (`clubVouch`, read only) whether its `done` table holds this ticket `r` with
+this id and this score, stamped on this UTC day, and that the id is not in `gone`. So a club inherits the public board's
+run tickets, score limits and the player's existing yes to share, and it never has bot rows. The page sends the club post
+right after the public post; a post that arrives after midnight UTC is refused (the public `done` row is from yesterday).
+
+**Limits.** 30 members a club; 5 clubs a device (page and `score`/`remove` bodies); 500 clubs made a day for the whole
+world (`CLUB.dailyNew`, in `club:count`); `PER_IP` 6/min per address under `clubnew:` for making and `club:` for join,
+leave, score and remove; reads are cached 20 s per club and day, and a cache miss counts against `TABLE_JOIN` 60/min under
+`clubread:`, so guessing codes costs one limited try each. A read of a code nobody made creates no storage (it only
+reads `club_meta`, and a missing table counts as no club). 512-byte bodies read with a cap, exact field lists, same Origin rule as boards. A club nobody writes to
+for 30 days is deleted by its alarm (only an object with club tables acts on an alarm, so a public board never deletes
+itself); the last member to leave deletes it at once.
+
+**What it does not do.** No names of members who have not played (the card shows "2 of 5 played today"). A removal that
+fails is not retried; the rows go at the end of the UTC day and the public `gone` list stops new ones. The code is in the
+request path, as room and table codes are; observability keeps paths but redacts query strings.
+
 ## Spend guards
 
 - Origin check: only `https://play.adamwhite.work`, `http://localhost[:port]` and `http://127.0.0.1[:port]`.
@@ -351,8 +392,8 @@ Assume the page is edited and every endpoint is called directly. What the server
 | `/lab-api/board/<game>` | **The page reports the score.** | Score 1 to 1,000,000; name cut to 16 safe characters plus a word filter; 256-byte body read with a cap; `PER_IP` 6/min per address (/64); 2000 new players a day; ids never returned; run tickets for `lantern` and `lantern-daily` bound a score by elapsed time (18/s + 50, at most 6 h) | **Scores are unverified.** Boards outside `RUN.need` accept any score up to the cap from a direct POST (shown against `wrangler dev`, 2026-11-30). A ticket only delays a forged score: start one, wait, post up to about 389,000. A sender with many addresses can fill the top 20. Fix belongs in the pages: send tickets, then add the game to `RUN.need`; mark board rows as unverified in each page's UI. A server-side replay check would need each game's seed and input log |
 | `/lab-api/room/...` | Pages (race results are relayed, not stored) | Origin; `PER_IP` per address (/64); 8 sockets (2 in a relay); 200-byte frames; rolling-second message limit; names cleaned | A racer can claim any finish; nothing is stored or ranked |
 | `/lab-api/table/...` | Pages check moves with their own sim | Origin; `TABLE_JOIN` 60/min per address (/64); 16 sockets; 300-byte frames; 800 moves; seat keys never echoed; deleted after 24 h idle | Anyone with a four-letter code can take an empty seat or start the table again on another rules version when nobody is connected. Writes: at most 20 per socket per 10 s (2/s), but sockets per address are limited only by `TABLE_JOIN` (60 a minute), so a sender holding many tables can still write about 2 rows a second per socket; a Durable Objects spending limit is the backstop |
-
 | `/lab-api/river` | **The page reports the metres.** | A ticket per run; metres at most the run's time at 60 m/s plus 50, at most 30,000 a run; one player's runs may not overlap in time; 256-byte body; `PER_IP` 6/min per address under `river:` and `riverrun:`; `READ_ONLY` switch | Like the board: a ticket bounds a forged distance, it does not prove it. Many addresses with new board ids can fill the week's goal. Nothing is ranked and no name is shown, so the harm is a lit river that was not earned |
+| `/lab-api/club/...` | **The public daily board** (a club copies a score only after that board took the same ticket, id and score today) | Origin; codes drawn on the server (32^8); `PER_IP` per address for writes, `TABLE_JOIN` for cache-missing reads; 30 members; 500 new clubs a day worldwide; 512-byte bodies; member keys and ids never returned; deleted after 30 days idle | A member can post any score the public board would accept from them, no more. Anyone with the link can join until the club is full |
 
 No address, user agent or other PII is stored: the address is only a limiter key. No secrets are in `wrangler.jsonc`.
 Tests: `test/abuse.test.mjs` (failed before the 2026-11-30 fixes: seven IPv6 addresses in one /64 got seven 200s, and a

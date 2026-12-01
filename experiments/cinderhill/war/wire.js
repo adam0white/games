@@ -5,6 +5,7 @@
 import { Host, TICK_MS } from './host.js';
 import { act, THINK_EVERY } from './ai.js';
 import { MISSIONS } from './tables.js';
+import { TEAMS } from './sim.js';
 
 export const WIRE = 2; // raise when two pages of different code could not share a room
 export const START = 0, HELLO = -1; // wire-only types: the match begins on the next room tick; a seat says which colony it plays
@@ -51,7 +52,14 @@ export class NetHost {
   /** The next room tick this page needs, for the join's `have`. */
   get have() { return this.through + 1; }
 
-  welcome(m) { this.seat = m.seat; for (const text of this.unacked.values()) this.send(text); if (!this.saidHello) { this.saidHello = true; this.post([HELLO, this.team, this.bot ? 1 : 0]); } }
+  welcome(m) {
+    this.seat = m.seat;
+    // After a reload the seat's earlier ids are taken: the room says where this seat's ids go on, and unsent orders move there.
+    if (Number.isInteger(m.next) && m.next > this.nextId) {
+      const waiting = [...this.unacked.values()]; this.unacked.clear(); this.nextId = m.next;
+      for (const text of waiting) { const o = JSON.parse(text); o.id = this.nextId++; const t = JSON.stringify(o); this.unacked.set(o.id, t); }
+    }
+    for (const text of this.unacked.values()) this.send(text); if (!this.saidHello) { this.saidHello = true; this.post([HELLO, this.team, this.bot ? 1 : 0]); } }
   ack(m) { this.unacked.delete(m.id); }
   post(ints) { const id = this.nextId++, text = JSON.stringify({ t: 'cmd', id, tick: this.through + 1 + DELAY, cmd: { ints } }); this.unacked.set(id, text); this.send(text); return id; }
   begin() { if (!this.started) this.post([START]); }
@@ -63,10 +71,13 @@ export class NetHost {
     for (const c of f.commands) {
       const tick = c[0], seat = c[1], id = c[2], type = c[3];
       if (tick <= this.through) continue; // sent again after a reconnect
-      if (type === HELLO) { this.seats.set(seat, { team: c[4], bot: c[5] === 1 }); seats = true; continue; }
+      // A seat plays the colony its first HELLO names, and only one no phone's machine plays; an order it sends for
+      // another colony is dropped on every page alike (review round 2: the team is the sender's own field).
+      if (type === HELLO) { if (!this.seats.has(seat) && c[4] >= 0 && c[4] < TEAMS && this.inner.ai[c[4]] == null) { this.seats.set(seat, { team: c[4], bot: c[5] === 1 }); seats = true; } continue; }
       if (type === START) { if (this.startAt < 0) { this.startAt = tick; began = true; } continue; }
       if (this.startAt < 0 || tick <= this.startAt) continue; // an order before the match began
       const o = decodeOrder(c, 3); o.id = id * 4 + seat;
+      if (o.team !== this.seats.get(seat)?.team) continue;
       let q = this.byTick.get(tick); if (!q) this.byTick.set(tick, q = []); q.push(o);
     }
     if (f.through > this.through) this.through = f.through;
@@ -79,7 +90,7 @@ export class NetHost {
     const s = this.sim, r = this.roomTick;
     if (this.startAt < 0 || r > this.through || s.result) return false;
     const q = this.byTick.get(r);
-    if (q) { for (const o of q) s.order({ ...o, tick: s.tick }); this.byTick.delete(r); }
+    if (q) { for (const o of q) this.inner.log.push(s.order({ ...o, tick: s.tick })); this.byTick.delete(r); } // logged like the machine's
     if (this.bot && s.tick % THINK_EVERY === 0) for (const o of act(s, this.bot.team, this.bot.mind)) this.order(o);
     this.inner.tick();
     if (r % HASH_EVERY === 0) this.send(JSON.stringify({ t: 'hash', tick: r, h: s.hash() | 0 }));
@@ -123,8 +134,10 @@ export function decodeSealed(buf) {
 }
 
 /** Keeps a page joined to its room: connects, hands the room's messages to the host, and comes back after a drop. */
-export function roomLink({ url, code, seed, host, sim = WIRE, store = null, Socket = globalThis.WebSocket, timers = globalThis, onStatus = () => {} }) {
-  const key = `cinderhill:war:room:${code}`; let ws = null, tries = 0, timer = null, wanted = true, status = 'connecting';
+export function roomLink({ url, code, seed, host, sim = WIRE, store = null, side = 0, Socket = globalThis.WebSocket, timers = globalThis, onStatus = () => {} }) {
+  // Kept per room and side, so a reload or a new tab for the same side takes back its seat, and a second tab for the
+  // other side (one phone playing both) takes its own.
+  const key = `cinderhill:war:room:${code}:${side}`; let ws = null, tries = 0, timer = null, wanted = true, status = 'connecting';
   const say = s => { if (s !== status) { status = s; onStatus(s); } };
   let token = ''; try { token = store?.getItem(key) || ''; } catch { /* no storage */ }
   const net = host();

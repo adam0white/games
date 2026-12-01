@@ -580,3 +580,4 @@ window.pourState = (details = true) => {
   return view;
 };
 window.pourPerf = () => ({ intervals: frameSamples.slice(), work: workSamples.slice() });
+if (query.get('daily') === '1') $('daily').click();

@@ -26,7 +26,7 @@ Build order:
 3. Labeled bots that really play today's seed, as par lines. **Built for Lantern's daily.**
 4. True activity: new bests feed; human counts only. **Built.**
 5. Device streaks and personal trend, not percentiles. **Streak built.**
-6. Tables by link (Puzzmo clubs) + a name-claim token. kit/room.js exists; next.
+6. Tables by link (Puzzmo clubs) + a name-claim token. **Clubs built 2026-11-30** for Lantern's Today's river: "Your clubs" on /today/, joined by `/today/?club=CODE` (kit/club.js, workers/lab-ai/src/club.mjs). Called clubs, not tables, because /today/ already calls the public boards "Today's tables" and lab-ai has turn-based tables at /lab-api/table/. Name-claim token not built.
 7. Follow channel: Atom feed (**built**), Discord with a daily webhook (needs Adam to create the server), newsletter (needs storage of emails and a sender; switched off).
 8. A weekly limited shared-state event (eieio style), rate-limited, with a kill switch.
 
