@@ -12,6 +12,10 @@ A third-person prototype made in Unity, to decide whether the idea is worth more
 
 Not checked by `kit/check/phone.mjs`. Touch play was checked by hand-written Playwright runs with a phone profile, not on a real phone.
 
+## 0.9 polish update (2026-12-01)
+
+Fixes after a re-review of 0.9: HF links use the ordinary save again; the decree warning appears only when a decree is affordable, otherwise it points to a petition; a drag begun in Menu no longer moves the hero; Z and X use potions; tower and cave notices name the right control; the summit tower no longer lets the camera inside it; touch and right-mouse look follow the sensitivity setting; shorter instructions throughout. Built from exile-unity commit eb4e171 (PR 24): 603 scripted checks pass over 81 steps; opening balance unchanged. The in-game version still reads 0.9.0.
+
 ## 0.9: the Warlord's duel, council decrees, travel (2026-12-01)
 
 Built on 0.8. Warlord difficulty now asks for skill: paired captains, a commander who parries at a stamina cost and then swings back (roll to his side), and torch raiders (roll into a thrown torch to catch it). After the crown, each season brings a priced decree against abstaining, a confidence meter, deposition after neglected decrees and an abstention forecast. Travel has world-anchored bearings; G mounts near the horse and L whistles for it. Fixes: address switches that change play now need `autoplay=1` or `debug=1`, and coins from the address no longer stay in the saved profile; a thumb resting on the stick moves again after a menu closes; Block holds within a small margin around the button; every on-screen glyph renders. Built from exile-unity commit f18c238 (merged in PR 22): 576 scripted checks pass on the packaged WebGL and macOS builds over 79 steps; a bot that reacts like a person wins the opening 5 of 5 per road and input; Warlord expert bot reigns 6 of 10. Not yet checked: a real phone.
