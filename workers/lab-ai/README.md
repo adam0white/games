@@ -64,7 +64,8 @@ named by the game) holds the rows. The 500 best rows are kept and the rest are d
 Guards:
 
 - Names are cut down on the server to letters, digits, space and `_ . -`, at most 16 characters.
-  A basic word filter (a short English list, with digit-for-letter swaps undone) stores a rude name
+  A basic word filter (a short English list, with digit-for-letter swaps undone, matched as whole
+  words or word starts, so Nazim and Scunthorpe pass; `experiments/kit/names.js` says how) stores a rude name
   as "Player". It will miss things; it is not a moderation system.
 - Scores are whole numbers from 1 to 1,000,000. They are reported by the page, so a player who
   edits the page can post a false score up to that cap. There is no check that a run was played.
