@@ -24,8 +24,8 @@ const PREVIEWS = new Set(['lantern', 'ant-promotion', 'kitchen', 'cinderhill', '
 // Games with a 960 px still (previews/<slug>-l.webp, written by capture.mjs only where the capture is that sharp). It is
 // offered to the large pictures only: the lead card and the Trailer slides.
 const LARGE = new Set(['lantern']);
-// Per game: the Turkish of the catalog's line (and `name`, the game's own Turkish name where it has one), and one tag that sets the game apart (lines, tags and order chosen
-// 2026-11-29 by blind judging, experiments/all/NOTES.md). `focus`: how far down the picture (in %) the play is, so the
+// Per game: the Turkish of the catalog's line, `name` (the game's own Turkish name, where it has one), and one tag
+// that sets the game apart (lines, tags and order chosen 2026-11-29 by blind judging, experiments/all/NOTES.md). `focus`: how far down the picture (in %) the play is, so the
 // Trailer's wide cut of a 4:5 picture keeps it. `key` tags show on every card in both looks.
 const FACTS = {
   lantern: { name: 'Fener', focus: 72, start: true, fact: 'endless', tr: 'Küçük bir tekneyi karanlık nehirde yönet, alevini şafağa kadar yanık tut.' },
