@@ -1,12 +1,13 @@
 // The "not here" page, /sitemap.xml and /robots.txt (src/notfound.mjs, answered in src/worker.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createHandler, experimentPath, foldedPath, labPath } from '../src/worker.mjs';
 import registry from '../games.json' with { type: 'json' };
 import { MAIN, EXPERIMENTS } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
 import { SITE_NAME } from '../experiments/all/site.js';
+import { listedPaths, NOINDEX } from '../src/notfound.mjs';
 
 const PLAY = 'https://play.adamwhite.work';
 const top = ['all', 'small', 'experiments', 'today', 'about', 'kit', 'lantern', 'rope'];
@@ -43,15 +44,26 @@ test('a page address the site does not have answers the "not here" page, 404, no
   assert.match(tr.body, /Küçük oyunlar/);
   assert.match((await call('/yok/?lang=tr')).body, /lang="tr"/, '?lang=tr');
   assert.match((await call('/yok/?lang=de', { lang: 'de-DE,en;q=0.5' })).body, /lang="en"/, 'another language falls back to English');
+  for (const [header, path] of [['tr;q=0, en', 'en'], ['de,en;q=0.1,tr;q=0.9', 'tr'], ['TR', 'tr'], ['', 'en']]) assert.match((await call('/yok/', { lang: header })).body, new RegExp(`<html lang="${path}">`), `Accept-Language: ${header}`);
   const head = await call('/yok/', { method: 'HEAD' });
   assert.equal(head.res.status, 404);
   assert.equal(head.body, '');
+  const page = await call('/yok/');
+  for (const res of [head.res, page.res]) {
+    assert.equal(res.headers.get('X-Robots-Tag'), 'noindex');
+    assert.match(res.headers.get('Content-Type'), /^text\/html/);
+    assert.equal(res.headers.get('Cache-Control'), 'no-store');
+    assert.match(res.headers.get('Vary'), /Accept-Language/);
+    assert.match(res.headers.get('Content-Security-Policy'), /default-src 'none'/);
+  }
+  assert.equal((await call('/%C3%BCst/')).res.headers.get('X-Robots-Tag'), 'noindex', 'a mistyped address with a non-ASCII letter gets the page too');
 });
 
 test('a scanner\'s probe, a script or an image keeps the short 404', async () => {
-  for (const [path, opts] of [['/.env', {}], ['/wp-login.php', {}], ['/no-such-game/', { accept: null }], ['/no-such-game/', { accept: '*/*' }], ['/lantern/missing.js', { status: 404 }], ['/lantern/missing.png', { status: 404, accept: 'image/avif,image/webp,*/*' }], ['/no-such-game/', { method: 'POST' }]]) {
-    const { res, body } = await call(path, opts);
+  for (const [path, opts] of [['/.env', {}], ['/wp-login.php', {}], ['/no-such-game/', { accept: null }], ['/no-such-game/', { accept: '*/*' }], ['/lantern/missing.js', { status: 404 }], ['/lantern/missing.png', { status: 404, accept: 'image/avif,image/webp,*/*' }], ['/no-such-game/', { method: 'POST' }], ['/%2eenv/', {}], ['/%252e%252egit/', {}]]) {
+    const { res, body, asked } = await call(path, opts);
     assert.equal(res.status, 404, path);
+    if (!opts.status) assert.equal(asked.length, 0, `${path} never reaches the assets`);
     assert.doesNotMatch(body, /<html/, `${path} ${JSON.stringify(opts)}`);
   }
   // A real page still comes from the assets untouched.
@@ -73,7 +85,7 @@ test('/sitemap.xml lists the root, the homes, every main game, experiment and sm
   assert.match(body, /^<\?xml version="1.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www.sitemaps.org\/schemas\/sitemap\/0.9">/);
   const locs = [...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
   assert.equal(locs[0], `${PLAY}/`);
-  const want = ['/', '/small/', '/experiments/', '/today/', '/about/', ...MAIN.map(e => e[0]), ...EXPERIMENTS.map(e => e[0]), ...SMALL.map(g => g.href)];
+  const want = ['/', '/small/', '/experiments/', '/today/', '/about/', ...MAIN.map(e => e[0]), ...EXPERIMENTS.map(e => e[0]), ...SMALL.map(g => g.href)].filter(p => !NOINDEX.includes(p));
   assert.deepEqual(new Set(locs), new Set(want.map(p => PLAY + p)));
   assert.equal(locs.length, new Set(locs).size, 'no duplicates');
   for (const loc of locs) {
@@ -90,4 +102,21 @@ test('/robots.txt allows everything and names the sitemap', async () => {
   assert.match(body, /^User-agent: \*$/m);
   assert.match(body, /^Allow: \/$/m);
   assert.match(body, /^Sitemap: https:\/\/play\.adamwhite\.work\/sitemap\.xml$/m);
+});
+
+// Where a listed page's HTML lives in the repo: the root in experiments/all/, most under experiments/, a page a separate
+// Worker serves under workers/<name>/public/.
+function pageFile(path) {
+  if (path === '/') return 'experiments/all/index.html';
+  const candidates = [`experiments${path}index.html`, ...readdirSync('workers').map(name => `workers/${name}/public${path}index.html`)];
+  return candidates.find(file => existsSync(file));
+}
+test('the sitemap leaves out exactly the listed pages marked noindex', () => {
+  const marked = [];
+  for (const path of listedPaths()) {
+    const file = pageFile(path);
+    assert.ok(file, `${path}: its index.html is in the repo`);
+    if (/<meta\s+name="robots"\s+content="[^"]*noindex/i.test(readFileSync(file, 'utf8'))) marked.push(path);
+  }
+  assert.deepEqual([...marked].sort(), [...NOINDEX].sort(), 'NOINDEX in src/notfound.mjs matches the pages');
 });

@@ -2,7 +2,7 @@
 // Worker (src/worker.mjs), not files in dist/: dist/ has nothing at its top level but folders.
 //   notFound(request)  the "not here" page: the root page's look (/all/hub.css), English or Turkish, status 404, noindex
 //   sitemap()          /sitemap.xml: the root, the homes, /today/, /about/, every main game, experiment and small game,
-//                      read from the catalogs so a new or removed game changes it with no edit here
+//                      read from the catalogs so a new or removed game changes it with no edit here; noindex pages left out
 //   robots()           /robots.txt: everything may be crawled; names the sitemap
 import { SITE_NAME } from '../experiments/all/site.js';
 import { ALL_HOME, EXPERIMENTS, EXPERIMENTS_HOME, MAIN, SMALL_HOME } from '../experiments/experiments/catalog.js';
@@ -19,11 +19,12 @@ const WORDS = {
 export function langOf(request) {
   const url = new URL(request.url), asked = url.searchParams.get('lang');
   if (asked === 'en' || asked === 'tr') return asked;
-  for (const part of (request.headers.get('Accept-Language') || '').split(',')) {
-    const code = part.trim().slice(0, 2).toLowerCase();
-    if (code === 'tr' || code === 'en') return code;
-  }
-  return 'en';
+  // Highest weight first (a stable sort keeps the header's order among equals); q=0 means "not this one".
+  const ranked = (request.headers.get('Accept-Language') || '').split(',').map(part => {
+    const [tag, ...params] = part.trim().split(';'), q = params.map(x => /^\s*q=([\d.]+)\s*$/.exec(x)).find(Boolean);
+    return { code: tag.trim().slice(0, 2).toLowerCase(), q: q ? Number(q[1]) : 1 };
+  }).filter(entry => entry.q > 0).sort((a, b) => b.q - a.q);
+  return ranked.find(entry => entry.code === 'tr' || entry.code === 'en')?.code ?? 'en';
 }
 
 // A request a person's browser makes for a page: GET or HEAD, asking for HTML, with no dotted or hidden part and no
@@ -31,8 +32,8 @@ export function langOf(request) {
 export function wantsPage(request) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return false;
   if (!/\btext\/html\b/.test(request.headers.get('Accept') || '')) return false;
-  const parts = new URL(request.url).pathname.split('/').filter(Boolean);
-  if (parts.some(part => /^[.@%]/.test(part))) return false;
+  const parts = new URL(request.url).pathname.split('/').filter(Boolean).map(part => { try { return decodeURIComponent(part); } catch { return '.'; } });
+  if (parts.some(part => /^[.@]/.test(part))) return false;
   const last = parts.at(-1) || '';
   return !last.includes('.') || /\.html?$/i.test(last);
 }
@@ -86,10 +87,17 @@ export function notFound(request) {
   return new Response(request.method === 'HEAD' ? null : notFoundHtml(lang), { status: 404, headers: { ...NOT_FOUND_HEADERS, 'Content-Language': lang } });
 }
 
+// Listed pages whose own HTML asks search engines to stay away (<meta name="robots" content="noindex">); the sitemap
+// leaves them out. scripts/notfound.test.mjs reads every listed page and fails when this list and the pages differ.
+export const NOINDEX = Object.freeze(['/cinderhill/', '/exile/', '/crumbwar/']);
+
 // Every page the site lists, root first. Small games are all listed: an archived game leaves the catalog (archive/).
-export function sitemapPaths() {
+export function listedPaths() {
   const paths = [ALL_HOME, SMALL_HOME, EXPERIMENTS_HOME, '/today/', '/about/', ...MAIN.map(([href]) => href), ...EXPERIMENTS.map(([href]) => href), ...SMALL.map(game => game.href)];
   return [...new Set(paths.filter(path => /^\/(?:[a-z0-9-]+\/)*$/.test(path)))];
+}
+export function sitemapPaths() {
+  return listedPaths().filter(path => !NOINDEX.includes(path));
 }
 
 export const SITEMAP_TYPE = 'application/xml; charset=utf-8';
