@@ -2227,6 +2227,8 @@ GAMES['small music'] = async page => {
   await page.click('#sound'); assert.equal(await page.textContent('#sound'), '♪ Music: off');
   await sleep(800); assert.equal(await oscGrowth(page, 2500), 0, 'Music: off is silent');
   await page.goto(`${base}/sling/?lang=en`); await until(page, () => window.slingState, 'Seed Sling');
+  // Let the page's own module loads finish first: WebKit reports a load the reload cuts off as a page error.
+  await page.waitForLoadState('networkidle');
   await page.evaluate(() => { localStorage.setItem('sling:hint', '1'); }); await page.reload(); await until(page, () => window.slingState, 'Seed Sling again');
   await page.click('#play'); assert.ok(await oscGrowth(page, 5000) >= 2, 'Seed Sling plays music after Play');
 };
