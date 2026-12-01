@@ -138,7 +138,8 @@ function adopt() {
 addEventListener('storage', e => { if (e.key === SAVE_KEY && e.newValue !== null && !inStep()) adopt(); });
 
 // ---------------------------------------------------------------- sound and feedback
-const snd = sound({ on: () => prefs.sound, music: { preset: 'bell', bpm: 54, key: -2, volume: 0.6 } });
+// ?music=0 leaves the bed out (browser.mjs uses it to hear each cue alone)
+const snd = sound({ on: () => prefs.sound, music: query.get('music') === '0' ? null : { preset: 'bell', bpm: 54, key: -2, volume: 0.6 } });
 // Every cue the page plays is counted (advisorsState().cues), so a check can tell each action was answered.
 let cues = 0;
 const tone = (f, d, v, type = 'triangle', slide = 0) => { if (snd.ctx && prefs.sound) { cues++; snd.tone(f, d, v, type, slide); } };

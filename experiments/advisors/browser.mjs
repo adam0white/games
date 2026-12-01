@@ -64,14 +64,14 @@ const AUDIO_TAP = () => {
 const browser = await pw[which].launch(which === 'chromium' ? { args: ['--autoplay-policy=no-user-gesture-required'] } : {});
 const device = which === 'webkit' ? pw.devices['iPhone 13'] : null;
 if (device) console.log(`iPhone 13 profile: viewport ${JSON.stringify(device.viewport)}, touch ${device.hasTouch}, mobile ${device.isMobile}`);
-async function open(size, lang, save = null) {
+async function open(size, lang, save = null, extra = '') {
   const ctx = await browser.newContext({ ...(device ?? {}), viewport: size, screen: size });
   await ctx.addInitScript(AUDIO_TAP);
   await ctx.addInitScript(save => { try { localStorage.setItem('advisors:hint', '1'); if (save && !sessionStorage.getItem('seeded')) { localStorage.setItem(save.key, save.value); sessionStorage.setItem('seeded', '1'); } } catch {} }, save);
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|404/.test(m.text())) errors.push(m.text()); });
-  await page.goto(`${base}/advisors/?lang=${lang}&seed=5&labRunSource=agent`);
+  await page.goto(`${base}/advisors/?lang=${lang}&seed=5&labRunSource=agent${extra}`);
   await page.waitForFunction(() => window.advisorsState?.().screen === 'menu', null, { timeout: 15000 });
   return { ctx, page, errors };
 }
@@ -130,6 +130,16 @@ for (const size of sizes) for (const lang of ['en', 'tr']) {
     }
     let i = (await st(page)).acts;
     ok(JSON.stringify(year[0].acts.slice(0, i)) === JSON.stringify((await page.evaluate(() => JSON.parse(localStorage.getItem('advisors:season:v2')).seasons[0].acts)).slice(0, i)), `${where}: taps made the bot's choices`);
+    if (where === '390x844 en') {
+      // the drawn lantern in the late season: day 9 against the last card (the flame is about 13 px tall per level)
+      i = await playUntil(page, year[0].acts, i, s => s.day >= 9); await sleep(2500);
+      const d9 = await st(page);
+      i = await playUntil(page, year[0].acts, i, s => s.acts >= year[0].acts.length - 1); await sleep(2500);
+      const last = await st(page);
+      const shift = Math.abs(last.lanternDrawn - d9.lanternDrawn);
+      console.log(`lantern drawn: day ${d9.day} ${d9.lanternDrawn} (heart ${d9.heart}), day ${last.day} ${last.lanternDrawn} (heart ${last.heart}); shift ${shift.toFixed(3)} = ${(shift * 13).toFixed(1)} px of flame`);
+      ok(typeof d9.lanternDrawn === 'number' && Math.abs(d9.lanternDrawn - d9.lantern) < 0.02 && Math.abs(last.lanternDrawn - last.lantern) < 0.02, `${where}: the drawn lantern reaches its level late in the season`);
+    }
     await playUntil(page, year[0].acts, i);
     await until(page, () => window.advisorsState().screen === 'garden', null, 'garden 1');
     await sleep(600); await layoutOk(page, `${where} season 1 garden`);
@@ -142,12 +152,14 @@ for (const size of sizes) for (const lang of ['en', 'tr']) {
     } else ok(false, `${where}: no person in view in the season 1 garden`);
     // the same village goes on
     await page.click('#again'); await until(page, () => window.advisorsState().screen === 'play' && window.advisorsState().season === 2, null, 'season 2');
-    await sleep(900); await layoutOk(page, `${where} season 2 play`); await shot(page, size, lang, 'season2-day');
+    await sleep(900); await layoutOk(page, `${where} season 2 play`);
     i = await playUntil(page, year[1].acts, 0, s => s.card?.kind === 'return');
     const r = await st(page);
     ok(r.card?.kind === 'return' && r.card.line && !r.card.line.includes('{') && !r.card.line.startsWith('ret.'), `${where}: a person from season 1 comes back (${r.card?.id}: ${r.card?.line})`);
     ok(r.texts && Object.values(r.texts).every(x => x.text && !x.text.startsWith('ret.')), `${where}: the return card's courses are written`);
     await sleep(400); await layoutOk(page, `${where} returning person`); await shot(page, size, lang, 'returning');
+    const ret = i; i = await playUntil(page, year[1].acts, i, s => s.acts > ret && s.card?.kind === 'day');
+    await sleep(600); await layoutOk(page, `${where} season 2 day card`); await shot(page, size, lang, 'season2-day');
     await playUntil(page, year[1].acts, i);
     await until(page, () => window.advisorsState().screen === 'garden', null, 'garden 2');
     await sleep(500); await layoutOk(page, `${where} season 2 garden`);
@@ -173,17 +185,22 @@ for (const size of sizes) for (const lang of ['en', 'tr']) {
 // ---------------------------------------------------------------- sound
 {
   const size = { width: 390, height: 844 };
-  const { ctx, page, errors } = await open(size, 'en');
-  const heard = [], unheard = [];
-  async function act(name, fn, { expectCue = true, wait = 350 } = {}) {
-    const before = await page.evaluate(() => { window.__peak = 0; const s = window.advisorsState(); return { cues: s.cues, fx: s.fx.length }; });
+  const { ctx, page, errors } = await open(size, 'en', null, '&music=0'); // no music bed: the tap hears the cues alone
+  const heard = [], unheard = [], idle = [], unmeasured = [];
+  async function act(name, fn, { expectCue = true, wait = 350, alone = true } = {}) {
+    // the level with nothing playing, then the action's own level
+    if (alone) { await sleep(450); await page.evaluate(() => { window.__peak = 0; }); await sleep(200); }
+    const before = await page.evaluate(() => { const quiet = window.__peak; window.__peak = 0; const s = window.advisorsState(); return { cues: s.cues, fx: s.fx.length, audio: s.audio, quiet }; });
+    if (before.audio === 'running') idle.push(`${name} ${before.quiet.toFixed(4)}`);
     await fn(); await sleep(wait);
     const after = await page.evaluate(() => ({ s: window.advisorsState(), peak: window.__peak }));
     const named = after.s.fx.slice(-8).includes(name);
     ok(named, `sound: ${name} is logged (${after.s.fx.slice(-6)})`);
     if (expectCue) ok(after.s.cues > before.cues, `sound: ${name} plays a cue`);
     else ok(after.s.cues === before.cues, `sound: ${name} plays nothing (sound is off)`);
-    if (expectCue && after.s.audio === 'running') (after.peak > 0.0005 && after.peak < 1 ? heard : unheard).push(`${name} ${after.peak.toFixed(4)}`);
+    if (expectCue && !alone) unmeasured.push(`${name} (sounds over the cue before it)`);
+    else if (expectCue && before.audio === 'running') (after.peak > Math.max(0.003, before.quiet * 2) && after.peak < 1 ? heard : unheard).push(`${name} ${after.peak.toFixed(4)}`);
+    else if (expectCue) unmeasured.push(`${name} (audio ${before.audio})`);
     return after.s;
   }
   try {
@@ -194,7 +211,7 @@ for (const size of sizes) for (const lang of ['en', 'tr']) {
     while (s.card.kind === 'news' || s.card.kind === 'winter') { await page.evaluate(() => window.advisorsPlay(['n'])); s = await st(page); }
     await act('pick', () => tapAt(page, s.panels.right.x, s.panels.right.y), { wait: 120 });
     // a tap while the chosen card is still leaving chooses nothing, and says so softly
-    await act('early', () => tapAt(page, s.panels.left.x, s.panels.left.y), { wait: 300 });
+    await act('early', () => tapAt(page, s.panels.left.x, s.panels.left.y), { wait: 300, alone: false });
     await sleep(500); s = await st(page);
     while (s.card.kind === 'news' || s.card.kind === 'winter') { await page.evaluate(() => window.advisorsPlay(['n'])); s = await st(page); }
     await act('nudge', async () => { await page.mouse.move(s.cardAt.x, s.cardAt.y); await page.mouse.down(); await page.mouse.move(s.cardAt.x + 30, s.cardAt.y, { steps: 3 }); await page.mouse.up(); });
@@ -226,7 +243,7 @@ for (const size of sizes) for (const lang of ['en', 'tr']) {
   } catch (e) { ok(false, `sound: ${e.message}`); }
   ok(errors.length === 0, `sound: page errors: ${errors.join(' | ')}`);
   const audio = (await st(page).catch(() => ({}))).audio;
-  if (audio === 'running') { ok(unheard.length === 0, `sound: silent or clipping at the destination: ${unheard.join(', ')}`); console.log(`heard at the destination (peak): ${heard.join(', ')}`); }
+  if (audio === 'running') { ok(unheard.length === 0, `sound: silent or clipping at the destination: ${unheard.join(', ')}`); console.log(`heard at the destination (peak, no music bed): ${heard.join(', ')}`); console.log(`idle level before each action: ${idle.join(', ')}`); if (unmeasured.length) console.log(`not level-measured: ${unmeasured.join(', ')}`); }
   else console.log(`UNVERIFIED ${which}: the audio context is "${audio}", so the destination level was not measured; cues were counted`);
 
   // the two voices, rendered offline
