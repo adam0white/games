@@ -1,3 +1,9 @@
+import { tables } from '../lobby-words.js';
+
+// The lobby and its embedded play page resolve server-supplied rating reasons from the same tables.
+tables.en['tester-unlock'] = 'Unlocked with the tester button · unrated';
+tables.tr['tester-unlock'] = 'Test düğmesiyle açıldı · derecesiz';
+
 // A lobby click may open the round in this tab or its same-origin queue iframe.
 // Only that navigation inherits the visible recording notice.
 const key = 'haul:play-notice';

@@ -11,7 +11,7 @@ import { addrKey } from './addr-key.mjs';
 import { getMode } from '../public/crumbwar/shared/modes.js';
 import { HAUL_ADDRESS_LIMIT_CODE, HAUL_VERSION, PRACTICE_MODE, isHaulMode } from '../public/haul/play/wire.js';
 import { PROTO } from '../public/crumbwar/shared/config.js';
-import { pageVerdict, UPDATE_CODE, STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
+import { pageVerdict, UPDATE_CODE, ROOM_FULL_CODE, STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
 import { summarize, HOUR, KEEP_HOURS, hourOf } from './metrics.mjs';
 
 const HINTS = { NA: 'enam', SA: 'sam', EU: 'weur', AF: 'afr', AS: 'apac', OC: 'oc' };
@@ -166,13 +166,18 @@ export default {
     };
     const seats = mode === PRACTICE_MODE ? 1 : haul ? 2 : cap - 2;
     const address = haul && !trusted ? await seatDigest(ip) : null;
-    const assignedJoin = async (region, resumeRoom) => {
+    const assignedJoin = async (region, resumeRoom, inviteRoom) => {
       const reservation = crypto.randomUUID();
       const deadline = Date.now() + RESERVATION_MS;
       let dir, name;
       try {
         dir = env.DIRECTORY.getByName(directoryName(mode, region));
-        name = await dir.assign(region, seats, tried, version, reservation, address, resumeRoom);
+        if (inviteRoom) {
+          const result = await dir.reserveInvite(inviteRoom, seats, version, reservation);
+          if (result === 'full') return closeWith(ROOM_FULL_CODE, 'full');
+          if (result !== 'reserved') return null;
+          name = inviteRoom;
+        } else name = await dir.assign(region, seats, tried, version, reservation, address, resumeRoom);
       } catch (error) {
         console.error(error);
         if (resumeRoom) return tryJoin(resumeRoom, '&explicit=1&recover=1');
@@ -182,15 +187,22 @@ export default {
         refuse(env, ctx, region, 'refusedLimited', mode);
         return closeWith(HAUL_ADDRESS_LIMIT_CODE, 'address seat limit');
       }
-      const r = await tryJoin(name, '&reservation=' + reservation + (address ? '&deadline=' + deadline : ''));
+      const r = await tryJoin(name, '&reservation=' + reservation + (address ? '&deadline=' + deadline : '') + (inviteRoom ? '&invite=1' : ''));
       if (!r || r.status >= 400) await dir.cancel(name, reservation, Boolean(address)).catch(error => console.error(error));
+      if (inviteRoom && r?.status === 409) return closeWith(ROOM_FULL_CODE, 'full');
       if (!r || r.status === 409 || r.status === STALE_ROOM_STATUS) tried.push(name);
       return r;
     };
     // Only a name the directory could have issued (<region>-<n>): any other prefix would create a Room object per name.
-    if (resume && back !== avoid && /^[a-z]{2,5}-\d{1,5}$/.test(back) && REGIONS.has(back.split('-')[0])) {
+    const region = back.split('-')[0];
+    const namedRoom = back !== avoid && /^[a-z]{2,5}-\d{1,5}$/.test(back) && REGIONS.has(region);
+    if (!haul && !q.has('resume') && namedRoom) {
+      const r = await assignedJoin(region, null, back);
+      if (r && r.status !== 410 && r.status !== STALE_ROOM_STATUS) return r;
+    }
+    if (resume && namedRoom) {
       let r = await tryJoin(back, '&explicit=1');
-      if (haul && r?.status === 428) r = await assignedJoin(back.split('-')[0], back);
+      if (haul && r?.status === 428) r = await assignedJoin(region, back);
       if (r?.status === 101 || (haul && r && r.status !== STALE_ROOM_STATUS)) return r;
       if (!r || r.status === STALE_ROOM_STATUS) {
         tried.push(back);

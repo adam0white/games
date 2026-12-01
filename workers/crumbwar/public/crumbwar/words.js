@@ -37,6 +37,10 @@ export const tables = {
     hintDrag: 'Touch and drag to move',
     sprint: 'Sprint',
 
+    inviteFriend: 'Invite a friend',
+    inviteCopied: 'Room link copied',
+    copyInvite: 'Copy this room link',
+    roomFull: 'This room is full.',
     finding: 'Finding a room…',
     reconnecting: 'Reconnecting…',
     away: 'You were away, so your place went to someone else.',
@@ -159,6 +163,10 @@ export const tables = {
     hintDrag: 'Dokun ve sürükle',
     sprint: 'Koş',
 
+    inviteFriend: 'Bir arkadaşını davet et',
+    inviteCopied: 'Oda bağlantısı kopyalandı',
+    copyInvite: 'Bu oda bağlantısını kopyala',
+    roomFull: 'Bu oda dolu.',
     finding: 'Oda aranıyor…',
     reconnecting: 'Yeniden bağlanıyor…',
     away: 'Uzun süre yoktun, yerin başkasına geçti.',

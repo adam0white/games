@@ -49,6 +49,16 @@ export class Directory extends DurableObject {
     }
     return name;
   }
+  reserveInvite(name, cap, proto, reservation) {
+    const room = this.rooms.get(name), now = Date.now();
+    if (!room || now - room.at > FRESH || room.proto !== proto) return 'missing';
+    clearReservations(room, now);
+    const occupied = room.people + (room.heldSeats ?? 0) + room.pending.length;
+    if (!occupied) return 'missing';
+    if (room.sealed || occupied >= cap) return 'full';
+    room.pending.push({ at: now, id: reservation });
+    return 'reserved';
+  }
   // A receipt identifies one admission attempt. The key is a digest of the address prefix.
   // Neither field is exposed in list(), metrics, or room marks.
   seatStorage() {

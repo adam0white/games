@@ -93,7 +93,7 @@ export class Arena extends DurableObject {
           AND NOT EXISTS (SELECT 1 FROM bot_terms WHERE match=NEW.id AND settled=1)
         BEGIN SELECT RAISE(ABORT, 'Pending bot settlement'); END;
       CREATE TABLE IF NOT EXISTS bot_unlocks (
-        player TEXT NOT NULL, bot TEXT NOT NULL, PRIMARY KEY(player,bot)
+        player TEXT NOT NULL, bot TEXT NOT NULL, earned INTEGER, PRIMARY KEY(player,bot)
       );
       CREATE TRIGGER IF NOT EXISTS remove_guest_unlocks AFTER DELETE ON players
         BEGIN DELETE FROM bot_unlocks WHERE player=OLD.id; END;
@@ -108,6 +108,10 @@ export class Arena extends DurableObject {
       CREATE UNIQUE INDEX IF NOT EXISTS open_invite ON invites(host) WHERE claimant IS NULL;
       CREATE INDEX IF NOT EXISTS invite_expiry ON invites(expires);
     `);
+    // Older rows mixed tester grants with earned grants. Classify them on the guest's next visit.
+    if (!this.#rows('PRAGMA table_info(bot_unlocks)').some(col => col.name === 'earned')) {
+      this.sql.exec('ALTER TABLE bot_unlocks ADD COLUMN earned INTEGER');
+    }
     const columns = this.#rows('PRAGMA table_info(players)').map(col => col.name);
     if (!columns.includes('seen')) {
       ctx.storage.transactionSync(() => {
@@ -235,19 +239,61 @@ export class Arena extends DurableObject {
       GROUP BY s.bot_id`, dayStart, dayStart + DAY_MS, id);
   }
 
-  #unlocks(p) {
-    const unlocked = new Set(this.#rows('SELECT bot FROM bot_unlocks WHERE player=?', p.id).map(row => row.bot));
-    for (const bot of this.anchors.bots.slice(3)) {
-      if (!unlocked.has(bot.id) && p.rating >= botUnlockElo(bot)) {
-        this.#unlock(p.id, bot.id);
-        unlocked.add(bot.id);
+  #restoreGrantSources(p, grants) {
+    // The original tester button wrote all five grants even before it recorded tester_unlock.
+    const order = ['practice', 'pollen', 'tug', 'tempo', 'rival', 'marshal'];
+    const possibleTester = p.tester_unlock || order.slice(1).every(id => grants.has(id));
+    const natural = new Set(order.slice(0, 3));
+    if (possibleTester) {
+      // Human reservations did not pin the bot calibration. A peak in such a match is
+      // evidence only if it qualified under both versions. Earlier ranked games had no settings.
+      const [peak] = this.#rows(`WITH history AS (
+          SELECT s.ruleset,s.version,s.player_rating,
+            1500 + SUM(CASE WHEN m.a=? THEN m.delta ELSE -m.delta END)
+              OVER (ORDER BY m.ended,m.rowid ROWS UNBOUNDED PRECEDING) AS rating
+          FROM matches m LEFT JOIN match_settings s ON s.match=m.id
+          WHERE (m.a=? OR m.b=?) AND m.ended IS NOT NULL)
+        SELECT MAX(rating) FILTER (WHERE ruleset IS NOT NULL) AS observed,
+          MAX(player_rating) FILTER (WHERE version='haul-bots-2') AS v2,
+          MAX(player_rating) FILTER (WHERE version='haul-bots-3') AS v3 FROM history`, p.id, p.id, p.id);
+      // Published thresholds from calibration/haul-bots-{2,3}.json (anchor Elo minus 100).
+      for (const [id, v2, v3] of [['tempo', 1394, 1391], ['rival', 1497, 1499], ['marshal', 1596, 1607]]) {
+        if (peak.observed >= Math.max(v2, v3) || peak.v2 >= v2 || peak.v3 >= v3) natural.add(id);
+      }
+      for (const row of this.#rows(`SELECT DISTINCT s.bot_id,t.successor,t.unlocked,m.winner,m.reason
+        FROM matches m JOIN match_settings s ON s.match=m.id LEFT JOIN bot_terms t ON t.match=m.id
+        WHERE m.a=? AND (t.unlocked IS NOT NULL OR (s.bot_id IS NOT NULL AND m.reason='horn' AND m.winner=0))`, p.id)) {
+        if (row.unlocked) natural.add(row.unlocked);
+        if (row.reason === 'horn' && row.winner === 0) {
+          const tier = order.indexOf(row.bot_id);
+          const successor = row.successor ?? (tier < 0 ? null : order[tier + 1]);
+          if (successor) natural.add(successor);
+        }
       }
     }
-    return unlocked;
+    for (const [id, source] of grants) {
+      if (source !== null) continue;
+      const earned = Number(!possibleTester || natural.has(id));
+      this.sql.exec('UPDATE bot_unlocks SET earned=? WHERE player=? AND bot=?', earned, p.id, id);
+      grants.set(id, earned);
+    }
+  }
+
+  #unlocks(p) {
+    const grants = new Map(this.#rows('SELECT bot,earned FROM bot_unlocks WHERE player=?', p.id).map(row => [row.bot, row.earned]));
+    if ([...grants.values()].includes(null)) this.#restoreGrantSources(p, grants);
+    for (const bot of this.anchors.bots.slice(3)) {
+      if (!grants.get(bot.id) && p.rating >= botUnlockElo(bot)) {
+        this.#unlock(p.id, bot.id);
+        grants.set(bot.id, 1);
+      }
+    }
+    return grants;
   }
 
   #unlock(id, bot) {
-    this.sql.exec('INSERT OR IGNORE INTO bot_unlocks(player,bot) VALUES(?,?)', id, bot);
+    this.sql.exec(`INSERT INTO bot_unlocks(player,bot,earned) VALUES(?,?,1)
+      ON CONFLICT(player,bot) DO UPDATE SET earned=1`, id, bot);
   }
 
   #bots(p, usage, now) {
@@ -255,8 +301,8 @@ export class Arena extends DurableObject {
     return this.anchors.bots.map((bot, tier) => {
       const history = usage.find(row => row.bot_id === bot.id);
       return botListing(this.anchors, tier, {
-        rating: p.rating, provisional: !p.established, day: Math.floor(now / DAY_MS), earned: unlocked.has(bot.id),
-        won: Boolean(history?.beaten), testerUnlock: Boolean(p.tester_unlock), used: history?.today ?? 0,
+        rating: p.rating, provisional: !p.established, day: Math.floor(now / DAY_MS), earned: Boolean(unlocked.get(bot.id)),
+        won: Boolean(history?.beaten), testerUnlock: Boolean(p.tester_unlock), testerGrant: unlocked.get(bot.id) === 0, used: history?.today ?? 0,
       });
     });
   }
@@ -364,11 +410,10 @@ export class Arena extends DurableObject {
       return;
     }
     if (action === 'tester-unlock') {
+      // Classify a returning guest's old grants while their original tester flag is still available.
+      if (!p.tester_unlock) this.#unlocks(p);
       this.sql.exec('UPDATE players SET tester_unlock=1 WHERE id=?', id);
       if (!p.tester_unlock) this.#standingsCache = null;
-      for (const bot of this.anchors.bots) {
-        if (bot.id !== 'practice') this.#unlock(id, bot.id);
-      }
       return;
     }
     if (action === 'profile') {
@@ -542,8 +587,8 @@ export class Arena extends DurableObject {
           this.sql.exec('UPDATE players SET rating=rating+? WHERE id=?', delta, row.a);
         }
         if (reason === 'horn' && winner === 0 && row.successor) this.#unlock(row.a, row.successor);
-        const earned = [...this.#unlocks(this.#player(row.a))].find(bot =>
-          !previous.has(bot) && !this.anchors.bots.slice(0, 3).some(starter => starter.id === bot));
+        const earned = [...this.#unlocks(this.#player(row.a))].find(([bot, natural]) =>
+          natural && !previous.get(bot) && !this.anchors.bots.slice(0, 3).some(starter => starter.id === bot))?.[0];
         this.sql.exec('UPDATE bot_terms SET settled=1, unlocked=? WHERE match=?',
           earned ?? null, row.id);
       }
