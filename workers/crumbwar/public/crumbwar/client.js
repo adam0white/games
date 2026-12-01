@@ -213,7 +213,12 @@ function connect() {
     if (![4001, 4003, ROOM_FULL_CODE, C.REPEATED_LAG_CODE].includes(e.code) && me && retries < 4) { say(t('reconnecting'), 60000); reconnectTimer = setTimeout(connect, 400 * 2 ** retries++); return; }
     record.end(e.code === 4003 ? 'idle' : 'lost-connection');
     leaveSeat(); disablePlay(false);
-    if (e.code === ROOM_FULL_CODE) setStatus('roomFull');
+    if (e.code === ROOM_FULL_CODE) {
+      // Drop the invite so the next Play press finds an open room instead of the same full one.
+      const url = new URL(location.href);
+      if (url.searchParams.has('room')) { url.searchParams.delete('room'); history.replaceState(history.state, '', url); }
+      setStatus('roomFull');
+    }
     else if (e.code === 4003) setStatus('away'); else if (e.code === 1006 || !e.code) setStatus('unreachable'); else setStatus('disconnected', { code: e.code });
   };
 }
