@@ -14,7 +14,20 @@ Found by playing the three pages in Chromium (Pixel 7) and WebKit (iPhone 13) at
 Looked at and left:
 - The loops (384 or 480 px) show at up to 512 CSS px on a computer. Wider needs a new capture, not a re-encode (see Tried and dropped), and the owner approved the current loops after the last round. Considered, not done.
 - Lighthouse flags low contrast on /small/'s side cards in the deck: they are dimmed to half opacity on purpose; the card in the middle passes.
-- The Today row (PR 572's) fetches `/lab-api/pulse`, served with `no-store`; Chrome keeps such a page out of its back-forward cache. Left to that row's owner.
+- The Today row's link fails Lighthouse's label-in-name check (its name "Today: …" does not contain the words shown). Left to that row's owner.
+
+Lighthouse 12.6, median of 3, local copy with the production cache header, before → after (perf / a11y / best practices, CLS):
+
+| Page | Before | After |
+|---|---|---|
+| / phone | 98 / 100 / 100, 0 | 98 / 100 / 100, 0 (run alternately with main, 3 each: TBT 0 vs 0–93 ms, LCP about 2.0 s both) |
+| / computer | 100 / 100 / 100, 0 | 100 / 100 / 100, 0 |
+| /small/ phone | 99 / 91 / 100, 0 | 99 / 96 / 100, 0 |
+| /small/ computer | 78 / 91 / 100, 0.59 | 100 / 96 / 100, 0 |
+| /experiments/ phone | 100 / 100 / 96, 0 | 100 / 100 / 100, 0 |
+| /experiments/ computer | 100 / 100 / 96, 0 | 100 / 100 / 100, 0 |
+
+Lighthouse gives the label-in-name audit no weight, so the button names change no score (the language buttons no longer appear in it); /small/'s a11y rise is the zoom fix. Its remaining item is the dimmed side cards' contrast. The machine was heavily loaded, so timings vary by several hundred ms between runs; the scores and CLS were steady.
 
 ## 2026-11-29 (later): Wall deleted, Trailer by default, List beside Motion, a visible filter, copy by blind judging
 
