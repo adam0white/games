@@ -1258,10 +1258,13 @@ async function localizedScreens(browser, device, phone) {
           assert.deepEqual(leftovers, [], `${name}: English text from the table`);
         }
       };
+      // code: the language the page is in; the button shows the other one, named by its code first (kit/lang.js).
       const globe = async (where, code) => {
         const button = page.locator(`#language-${where}`), box = await button.boundingBox();
         assert.ok(box?.width >= 44 && box?.height >= 44, `${where}: language control is at least 44 px`);
-        assert.equal(await button.locator('.language-code').textContent(), code);
+        const shown = code === 'TR' ? 'EN' : 'TR';
+        assert.equal(await button.locator('.kit-lang-code').textContent(), shown);
+        assert.equal(await button.getAttribute('aria-label'), shown === 'TR' ? 'TR · Türkçe' : 'EN · English');
         return button;
       };
       const finish = async (route, st) => {
