@@ -163,6 +163,12 @@ export class Arena extends DurableObject {
       GROUP BY s.bot_id`, dayStart, dayStart + DAY_MS, id);
   }
 
+  #established(p) {
+    const { rated } = this.#rows(`SELECT count(*) AS rated FROM matches m JOIN match_settings s ON s.match=m.id
+      WHERE m.a=? AND s.k>0 AND m.ended IS NOT NULL AND m.reason<>'void'`, p.id)[0];
+    return p.games + rated >= PROVISIONAL_GAMES;
+  }
+
   #unlocks(p) {
     const unlocked = new Set(this.#rows('SELECT bot FROM bot_unlocks WHERE player=?', p.id).map(row => row.bot));
     for (const bot of this.anchors.bots.slice(3)) {
@@ -451,6 +457,10 @@ export class Arena extends DurableObject {
       if (row.kind === 'ranked' && reason !== 'void') {
         const a = this.#player(row.a), b = this.#player(row.b);
         delta = eloDelta(a.rating, b.rating, winner === null ? 0.5 : Number(winner === 0));
+        // Anti-cheat: a guest costs one request, so a provisional loser may be a throwaway. It cannot pay
+        // points to an established player. The game still counts. See DECISIONS.md, "Anti-cheat".
+        const gainer = delta > 0 ? a : b, payer = delta > 0 ? b : a;
+        if (delta && this.#established(gainer) && !this.#established(payer)) delta = 0;
         this.sql.exec('UPDATE players SET rating=rating+?, games=games+1 WHERE id=?', delta, row.a);
         this.sql.exec('UPDATE players SET rating=rating-?, games=games+1 WHERE id=?', delta, row.b);
         this.#unlocks(this.#player(row.a));

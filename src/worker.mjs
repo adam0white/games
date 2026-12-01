@@ -4,6 +4,7 @@ import { archivedHosts, labHome, labMoved, pageMoved } from '../worker-settings.
 import { isProbe } from './probe.mjs';
 import { atom, FEED_TYPE } from '../experiments/today/feed.js';
 import { NEWS } from '../experiments/today/news.js';
+import { visit } from './visit.mjs';
 
 const PLAY = 'https://play.adamwhite.work';
 const SHELF = 'https://human.adamwhite.work/games/';
@@ -60,6 +61,8 @@ export function createHandler(games, archived = archivedHosts, topLevel = null) 
           if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
           return new Response(request.method === 'HEAD' ? null : atom(NEWS), { headers: { 'Content-Type': FEED_TYPE, 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' } });
         }
+        // The anonymous visit count. Before the probe check: /r is not a folder in dist/.
+        if (url.pathname === '/r') return visit(request, env, topLevel);
         if (isProbe(url.pathname, topLevel)) return new Response('Not found', { status: 404, headers: { 'X-Content-Type-Options': 'nosniff' } });
         if (/^\/lefthand\/engine\/game-[a-f0-9]+\.wasm$/.test(url.pathname)) {
           if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });

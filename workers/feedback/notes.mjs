@@ -14,10 +14,17 @@
 //   node notes.mjs retry <id>[,<id>...]     transcribe and translate again
 //   node notes.mjs audio <id> <file>        save a voice note's recording
 //   node notes.mjs delete <id>[,<id>...]    remove rows and their audio (test clean-up)
-//   node notes.mjs link <tester>            print a tester's private link (Keychain only)
+//   node notes.mjs testers                  who can sign in to the page, with their ids and note counts
+//   node notes.mjs tester add <email> [--id t1] [--lang en|tr]
+//                                           let a person in (Access policy "Play testers") and give them an id;
+//                                           --id ties them to an existing thread
+//   node notes.mjs tester remove <email>    shut a person out (their notes stay)
+//   node notes.mjs link                     print the page address to send a tester
 //
-// The staff token comes from GAMES_FEEDBACK_STAFF_TOKEN, or the macOS Keychain item
-// service "games-feedback", account "staff-token". It is never printed.
+// Cloudflare Access guards /notes. This script passes it with the service token in the Keychain (service
+// "games-feedback", accounts "access-client-id" and "access-client-secret"), then shows the staff token
+// (GAMES_FEEDBACK_STAFF_TOKEN or account "staff-token") to the Worker. None of them is ever printed.
+// `tester add/remove` also edits the Access policy through the `cf` CLI, so they run on the lab Mac.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
@@ -37,12 +44,39 @@ function keychain(account) {
   } catch { return null; }
 }
 const token = process.env.GAMES_FEEDBACK_STAFF_TOKEN || keychain('staff-token');
+const accessId = process.env.GAMES_FEEDBACK_ACCESS_ID || keychain('access-client-id');
+const accessSecret = process.env.GAMES_FEEDBACK_ACCESS_SECRET || keychain('access-client-secret');
+// The reusable Access policy that lists the testers. Only this policy is ever edited here: the account's other
+// policies guard unrelated private sites.
+const TESTER_POLICY = '970d7dc1-42b6-4ae7-957d-cfc57834ee68';
+const ACCOUNT = 'a20259cba74e506296745f9c67c1f3bc';
+
+// The Access policy, read and written whole: an update replaces its include list, so read, change, write.
+function cf(cfArgs, body) {
+  const out = execFileSync('cf', [...cfArgs, '--quiet', ...(body ? ['--body', JSON.stringify(body)] : [])], {
+    encoding: 'utf8', cwd: '/tmp', env: { ...process.env, CLOUDFLARE_ACCOUNT_ID: ACCOUNT }, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  return JSON.parse(out);
+}
+const readPolicy = () => cf(['zero-trust', 'access', 'policies', 'get', TESTER_POLICY]);
+const policyEmails = policy => (policy.include ?? []).map(rule => rule?.email?.email?.toLowerCase()).filter(Boolean);
+function writePolicy(policy, include) {
+  if (policy.id !== TESTER_POLICY || policy.name !== 'Play testers') throw new Error('Unexpected policy; not editing it.');
+  // Send back everything the policy has, so settings this script does not know about are kept.
+  const { id, created_at, updated_at, app_count, reusable, ...rest } = policy;
+  cf(['zero-trust', 'access', 'policies', 'update', TESTER_POLICY], { ...rest, include });
+}
 
 async function api(path, body) {
   if (!token) throw new Error('No staff token. Set GAMES_FEEDBACK_STAFF_TOKEN or add the Keychain item (see README.md).');
+  if (!accessId || !accessSecret) throw new Error('No Access service token. Add the Keychain items access-client-id and access-client-secret (see README.md).');
   const response = await fetch(`${ORIGIN}/notes/api/staff/${path}`, {
     method: body ? 'POST' : 'GET',
-    headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    redirect: 'manual',
+    headers: {
+      Authorization: `Bearer ${token}`, 'CF-Access-Client-Id': accessId, 'CF-Access-Client-Secret': accessSecret,
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status} ${await response.text()}`);
@@ -110,11 +144,33 @@ else if (command === 'delete' && args[0]) { await api('delete', { ids: ids(args[
 else if (command === 'audio' && args.length === 2) {
   writeFileSync(args[1], Buffer.from(await (await api(`audio?id=${Number(args[0])}`)).arrayBuffer()));
   console.log(`Saved ${args[1]}`);
-} else if (command === 'link' && args[0]) {
-  const key = keychain(`tester-${args[0]}`);
-  if (!key) throw new Error('No such tester in this Keychain.');
-  console.log(`${ORIGIN}/notes/#k=${key}`);
+} else if (command === 'link') {
+  console.log(`${ORIGIN}/notes/  (the tester signs in with the email you added; Cloudflare mails them a code)`);
+} else if (command === 'testers') {
+  const { testers } = await (await api('testers')).json();
+  const allowed = new Set(policyEmails(readPolicy()));
+  for (const t of testers) {
+    console.log(`${t.id.padEnd(12)} ${t.email.padEnd(36)} ${t.lang}  notes=${t.notes}  last seen ${t.last_seen ? when(t.last_seen) : 'never'}${allowed.has(t.email) ? '' : '  (not allowed in Access)'}`);
+    allowed.delete(t.email);
+  }
+  for (const email of allowed) console.log(`${'-'.padEnd(12)} ${email.padEnd(36)} allowed, not signed in yet`);
+} else if (command === 'tester' && args[0] === 'add' && args[1]) {
+  const email = args[1].trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('That is not an email address.');
+  // The id first: if it is refused, the person is not let in under a random id by mistake.
+  const { tester } = await (await api('tester', { email, id: flags.id, lang: flags.lang })).json();
+  const policy = readPolicy();
+  if (!policyEmails(policy).includes(email)) writePolicy(policy, [...policy.include, { email: { email } }]);
+  console.log(`Added ${email} as ${tester.id}. Send them ${ORIGIN}/notes/ and tell them to sign in with that address.`);
+} else if (command === 'tester' && args[0] === 'remove' && args[1]) {
+  const email = args[1].trim().toLowerCase();
+  const policy = readPolicy();
+  const include = policy.include.filter(rule => rule?.email?.email?.toLowerCase() !== email);
+  if (!include.length) throw new Error('Refusing to empty the policy: an Access policy with no rules is invalid.');
+  if (include.length !== policy.include.length) writePolicy(policy, include);
+  await api('tester-remove', { email });
+  console.log(`Removed ${email}. Their notes stay; a session they already hold ends within ${policy.session_duration ?? 'the session time'}. To end it now, revoke it in Zero Trust > Access > Users.`);
 } else {
-  console.error('Usage: node notes.mjs new | count | all | asks | ask <tester> "<text>" --tr "<text>" | close <ids> | reply <tester> "<text>" | handled <ids> | retry <ids> | audio <id> <file> | delete <ids> | link <tester>');
+  console.error('Usage: node notes.mjs new | count | all | asks | ask <tester> "<text>" --tr "<text>" | close <ids> | reply <tester> "<text>" | handled <ids> | retry <ids> | audio <id> <file> | delete <ids> | testers | tester add <email> [--id <id>] | tester remove <email> | link');
   process.exitCode = 2;
 }

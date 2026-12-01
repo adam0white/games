@@ -2,27 +2,31 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { handleApi, readTesters, sameSecret } from '../src/core.mjs';
+import { handleApi, sameSecret } from '../src/core.mjs';
 
-const TESTER = 'a'.repeat(40);
-const OTHER = 'b'.repeat(40);
+// Who Cloudflare Access vouched for (src/access.mjs turns its signed token into one of these).
+const TESTER = { email: 'one@example.test' };
+const OTHER = { email: 'Two@Example.test' };
+const NEWCOMER = { email: 'three@example.test' };
+const SERVICE = { service: 'staff-cli.access' };
 const STAFF = 'c'.repeat(40);
 
 // In-memory stand-ins for D1, R2 and Workers AI, with the real migration.
 function fakeEnv({ ai } = {}) {
   const sqlite = new DatabaseSync(':memory:');
-  for (const file of ['0001_init.sql', '0002_questions.sql']) sqlite.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
+  for (const file of ['0001_init.sql', '0002_questions.sql', '0003_testers.sql']) sqlite.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   const prepare = (sql, args = []) => ({
     bind: (...next) => prepare(sql, next),
     first: async () => sqlite.prepare(sql).get(...args) ?? null,
     all: async () => ({ results: sqlite.prepare(sql).all(...args) }),
     run: async () => { const info = sqlite.prepare(sql).run(...args); return { meta: { last_row_id: Number(info.lastInsertRowid), changes: Number(info.changes) } }; },
   });
+  sqlite.exec("INSERT INTO testers (id, email, lang, created_at) VALUES ('t1', 'one@example.test', 'tr', 1), ('t2', 'two@example.test', 'en', 2)");
   const objects = new Map();
   const calls = [];
   return {
     calls, objects,
-    DB: { prepare },
+    DB: { prepare, batch: async statements => { sqlite.exec('BEGIN'); try { const out = []; for (const s of statements) out.push(await s.run()); sqlite.exec('COMMIT'); return out; } catch (e) { sqlite.exec('ROLLBACK'); throw e; } } },
     LAB: {
       put: async (key, bytes) => { objects.set(key, bytes); },
       get: async key => (objects.has(key) ? { body: objects.get(key), arrayBuffer: async () => objects.get(key).buffer } : null),
@@ -30,38 +34,81 @@ function fakeEnv({ ai } = {}) {
     },
     AI: { run: async (model, input) => { calls.push({ model, input }); return (ai ?? defaultAi)(model, input); } },
     TRANSCRIBE_MODEL: 'whisper', TRANSLATE_MODEL: 'chat', STAFF_TOKEN: STAFF,
-    TESTERS: JSON.stringify([{ id: 't1', token: TESTER, lang: 'tr' }, { id: 't2', token: OTHER, lang: 'en' }]),
   };
 }
 const defaultAi = (model, input) => (model === 'whisper'
   ? { text: ' merhaba oyun güzel ', transcription_info: { language: 'tr' } }
   : { response: `[${/into (\w+)/.exec(input.messages[0].content)[1]}] ${input.messages[1].content}` });
 
-const call = (env, path, { token = TESTER, method = 'GET', body, type = 'application/json' } = {}) => handleApi(new Request(`https://play.adamwhite.work/notes/api/${path}`, {
+// `token` is either an Access identity (a tester) or the staff token, which is sent with the service identity.
+const call = (env, path, { token = TESTER, who, method = 'GET', body, type = 'application/json' } = {}) => handleApi(new Request(`https://play.adamwhite.work/notes/api/${path}`, {
   method, body: body === undefined ? undefined : (body instanceof Uint8Array ? body : JSON.stringify(body)),
-  headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body === undefined ? {} : { 'Content-Type': type }) },
-}), env);
+  headers: { ...(typeof token === 'string' ? { Authorization: `Bearer ${token}` } : {}), ...(body === undefined ? {} : { 'Content-Type': type }) },
+}), env, who !== undefined ? who : (typeof token === 'string' ? SERVICE : token));
 const audio = new Uint8Array(400).fill(7);
 
-test('a missing or wrong token gets nothing, on every path', async () => {
+test('without a person Access vouched for, tester paths give nothing; staff paths need Access and the staff token', async () => {
   const env = fakeEnv();
-  for (const token of [null, 'short', 'z'.repeat(40), STAFF]) {
-    for (const [path, method] of [['thread', 'GET'], ['notes', 'POST']]) {
-      const response = await call(env, path, { token, method, body: method === 'POST' ? { text: 'x' } : undefined });
+  // No Access identity, the service token, or an identity without a usable email: nothing, whatever the header says.
+  for (const who of [null, SERVICE, { email: 'not-an-email' }, {}]) {
+    for (const [path, method] of [['thread', 'GET'], ['notes', 'POST'], ['image?id=1', 'GET']]) {
+      const response = await call(env, path, { token: STAFF, who, method, body: method === 'POST' ? { text: 'x' } : undefined });
       assert.equal(response.status, 401);
       assert.deepEqual(await response.json(), { error: 'unauthorized' });
     }
   }
-  for (const token of [null, TESTER, 'z'.repeat(40)]) assert.equal((await call(env, 'staff/notes', { token })).status, 401);
+  // Staff: the staff token without an Access identity, or a tester without the staff token, both fail.
+  assert.equal((await call(env, 'staff/notes', { token: STAFF, who: null })).status, 401);
+  for (const token of [TESTER, 'z'.repeat(40)]) assert.equal((await call(env, 'staff/notes', { token })).status, 401);
+  assert.equal((await call(env, 'staff/notes', { token: STAFF })).status, 200);
   assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM messages').first()).n, 0);
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM testers').first()).n, 2, 'a refused request adds no tester');
+});
+
+test('a new person gets their own empty thread with a random id; staff can tie them to an existing thread', async () => {
+  const env = fakeEnv();
+  await call(env, 'notes', { method: 'POST', body: { text: 'from t1' } });
+  const first = await (await call(env, 'thread', { token: NEWCOMER })).json();
+  assert.deepEqual(first.messages, [], 'a newcomer sees nobody else\'s notes');
+  assert.equal(first.lang, 'en');
+  const row = await env.DB.prepare('SELECT * FROM testers WHERE email = ?').bind('three@example.test').first();
+  assert.match(row.id, /^u-[0-9a-f]{8}$/);
+  await call(env, 'notes', { token: NEWCOMER, method: 'POST', body: { text: 'hello from three' } });
+  // Same person again, same id; the email is matched without regard to case.
+  await call(env, 'thread', { token: { email: 'THREE@example.test' } });
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM testers').first()).n, 3);
+  // Mixed-case email from Access still finds t2.
+  await call(env, 'notes', { token: OTHER, method: 'POST', body: { text: 'from t2' } });
+  assert.equal((await env.DB.prepare("SELECT tester FROM messages WHERE body = 'from t2'").first()).tester, 't2');
+
+  const listed = await (await call(env, 'staff/testers', { token: STAFF })).json();
+  assert.deepEqual(listed.testers.map(t => [t.id, t.notes]), [['t1', 1], ['t2', 1], [row.id, 1]]);
+  // An id another email holds is refused; a bad id or email is refused.
+  assert.equal((await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'three@example.test', id: 't1' } })).status, 409);
+  assert.equal((await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'three@example.test', id: 'Bad Id' } })).status, 400);
+  assert.equal((await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'nope' } })).status, 400);
+  // Moving an email to a free id moves its notes with it.
+  const moved = await (await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'three@example.test', id: 't3', lang: 'tr' } })).json();
+  assert.deepEqual([moved.tester.id, moved.tester.lang], ['t3', 'tr']);
+  const thread = await (await call(env, 'thread', { token: NEWCOMER })).json();
+  assert.deepEqual(thread.messages.map(m => m.body), ['hello from three']);
+  assert.equal(thread.lang, 'tr');
+  // Pre-adding an email before their first visit ties that visit to the chosen id (how t1's history is kept).
+  await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'four@example.test', id: 't4' } });
+  await call(env, 'notes', { token: { email: 'four@example.test' }, method: 'POST', body: { text: 'four' } });
+  assert.equal((await env.DB.prepare("SELECT tester FROM messages WHERE body = 'four'").first()).tester, 't4');
+  // Removing forgets the email and keeps the notes; a later visit starts a fresh thread.
+  await call(env, 'staff/tester-remove', { token: STAFF, method: 'POST', body: { email: 'four@example.test' } });
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE tester = 't4'").first()).n, 1);
+  assert.deepEqual((await (await call(env, 'thread', { token: { email: 'four@example.test' } })).json()).messages, []);
+  // A reply can only go to a tester that exists.
+  assert.equal((await call(env, 'staff/reply', { token: STAFF, method: 'POST', body: { tester: 't4', text: 'Hi' } })).status, 400);
 });
 
 test('secrets: empty and malformed values admit nobody', async () => {
   assert.equal(await sameSecret('', ''), false);
   assert.equal(await sameSecret(undefined, undefined), false);
-  assert.equal(await sameSecret(TESTER, TESTER), true);
-  assert.deepEqual(readTesters({ TESTERS: 'not json' }), []);
-  assert.deepEqual(readTesters({ TESTERS: JSON.stringify([{ id: 't1', token: 'tooshort' }]) }), []);
+  assert.equal(await sameSecret(STAFF, STAFF), true);
   const env = fakeEnv();
   env.STAFF_TOKEN = undefined;
   assert.equal((await call(env, 'staff/notes', { token: STAFF })).status, 401);

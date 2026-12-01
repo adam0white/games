@@ -370,3 +370,16 @@ test('bot socket admission checks the reservation pinned on the first connection
   assert.ok(original.frames().at(-1).state.tick > 0);
   assert.equal(original.closed, undefined);
 });
+
+// Anti-cheat, accepted residual (DECISIONS.md, "Anti-cheat, 2026-11-30"): a guest who sees the opening of a rated
+// bot match (seed and layout) and leaves before any order gets a void. A void costs neither Elo nor an allowance
+// slot, so a guest can redraw the layout. The rule exists so a failed first connection never costs a rated game.
+test('anti-cheat residual: leaving a rated bot match before any order voids it', async t => {
+  const a = arena(t, 'bot', { bot: { id: 'marshal', k: 16 }, layout: 'short-sugar', seed: 7 });
+  const left = await a.enter(0);
+  assert.equal(left.frames()[0].state.layout, 'short-sugar');
+  left.close(1000);
+  a.advance(16_000);
+  await a.flush();
+  assert.deepEqual(a.ladder.calls, [{ reason: 'void', winner: null }]);
+});

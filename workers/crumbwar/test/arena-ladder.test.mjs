@@ -664,3 +664,47 @@ test('a newly eligible human takes precedence over a fallback request with stale
   assert.equal(match.kind, 'ranked');
   assert.deepEqual(h.lobby(1).match, match);
 });
+
+// Anti-cheat (DECISIONS.md, "Anti-cheat, 2026-11-30"). A guest costs one request, so one person can hold a main
+// profile and many throwaways. Each throwaway queues with the main and forfeits. Without a damping rule the main
+// gains about 16 points per throwaway, two per throwaway per day (PAIR_LIMIT), with no limit on throwaways.
+test('anti-cheat: an established guest gains nothing from beating fresh throwaway guests in ranked', t => {
+  const { arena, db, advance } = setup(t);
+  const main = crypto.randomUUID();
+  arena.lobby(main);
+  db.prepare('UPDATE players SET games=5 WHERE id=?').run(main);
+  for (let n = 0; n < 6; n++) {
+    const throwaway = crypto.randomUUID();
+    advance(61_000); // the main's admission window
+    assert.equal(arena.lobby(throwaway, 'join').queued, true);
+    const match = arena.lobby(main, 'join').match;
+    assert.equal(match.kind, 'ranked');
+    const claim = arena.roster(match.id, main);
+    assert.equal(arena.start(claim), true);
+    // The throwaway leaves after the first order; ArenaMatch settles that as a forfeit.
+    assert.deepEqual(arena.settle(claim, { reason: 'forfeit', winner: claim.players.indexOf(main) }), { ok: true, applied: true });
+    const lost = arena.lobby(throwaway);
+    assert.equal(lost.recent[0].result, 'loss');
+    assert.equal(lost.profile.rating, 1500, 'a provisional loser gives nothing to an established winner');
+  }
+  const { profile } = arena.lobby(main);
+  assert.equal(profile.games, 11, 'the games still count');
+  assert.equal(profile.rating, 1500, 'six throwaway wins move the main by nothing');
+});
+
+test('anti-cheat: the damping leaves fresh pairs, established pairs and upsets by a newcomer unchanged', t => {
+  const { arena, db, ids, pair, lobby } = setup(t);
+  const settle = (a, b, winner) => {
+    const claim = pair(a, b);
+    arena.start(claim);
+    arena.settle(claim, { reason: 'horn', winner: winner === null ? null : claim.players.indexOf(ids[winner]) });
+  };
+  settle(0, 1, 0); // both provisional
+  assert.deepEqual([lobby(0).profile.rating, lobby(1).profile.rating], [1516, 1484]);
+  db.prepare('UPDATE players SET games=5, rating=1500 WHERE id IN (?,?,?)').run(ids[2], ids[3], ids[4]);
+  settle(2, 3, 2); // both established
+  assert.deepEqual([lobby(2).profile.rating, lobby(3).profile.rating], [1516, 1484]);
+  settle(1, 4, 1); // a provisional newcomer beats an established player: both move
+  assert.ok(lobby(1).profile.rating > 1484);
+  assert.ok(lobby(4).profile.rating < 1500);
+});

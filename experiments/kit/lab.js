@@ -136,7 +136,7 @@ export function lab(game, options = {}) {
     try { res = await send(endpoint, { method: 'POST', body, headers: { 'Content-Type': 'application/gzip' }, credentials: 'omit', referrerPolicy: 'no-referrer', mode: 'cors', keepalive: body.byteLength < 60000 }); }
     catch { return 'network'; }
     if (res && res.status === 200) { self.sent++; return 'ok'; }
-    if (res && res.status === 204) { warn('privacy-signal'); return 'skip'; }
+    if (res && res.status === 204) { warn('privacy-signal', true); return 'skip'; }
     let code = '';
     try { const j = await res.json(); if (typeof j?.error === 'string') code = j.error; } catch {}
     return (code || `http ${res?.status ?? 'none'}`).replace(/[^\w .:-]/g, '').slice(0, 40);
@@ -217,12 +217,18 @@ export function lab(game, options = {}) {
   // A browser privacy signal stops recording on this page until the player ticks its switch; say so rather than
   // record nothing silently. Not shown when the player switched recording off.
   const signalOnly = () => { try {
-    if (noticed && signal() && !override() && get('localStorage', OFF) !== '1' && get('localStorage', eventsOff) !== '1') warn('privacy-signal (tick the switch once to record in every lab game on this device)');
+    if (noticed && signal() && !override() && get('localStorage', OFF) !== '1' && get('localStorage', eventsOff) !== '1') warn('privacy-signal (tick the switch once to record in every lab game on this device)', true);
   } catch {} };
 
-  // One small line at the bottom of the page while the lab is not storing this page's play.
+  // One small line at the bottom of the page while the lab is not storing this page's play. A privacy-signal line is a
+  // notice to the player and always shows. A send failure (the lab's error code, http <status>, network, timeout) shows
+  // only to someone checking: ?labdebug=1, localStorage hf-lab-debug = '1', an agent run (labRunSource=agent) or a local
+  // copy; for everyone else it goes to the console (launch-scale, 2026-11-30: a busy lab during a traffic spike answers
+  // 503, and the line read as a broken game to new players). The record is queued either way.
   let line = null;
-  function warn(code) { try {
+  const debug = () => { try { return agent || local() || get('localStorage', 'hf-lab-debug') === '1' || /[?&]labdebug=1(&|$)/.test(location.search); } catch { return false; } };
+  function warn(code, notice = false) { try {
+    if (!notice && !debug()) { console.warn(`Lab not recording: ${code}`); return; }
     if (!line) {
       line = document.createElement('div'); line.className = 'lab-warning'; line.setAttribute('role', 'status');
       Object.assign(line.style, { position: 'fixed', left: '6px', bottom: '6px', zIndex: '2147483647', font: '11px/1.3 system-ui, sans-serif', padding: '2px 6px', borderRadius: '4px', background: 'rgba(0,0,0,.55)', color: '#fff', opacity: '.75', pointerEvents: 'none', maxWidth: '70vw' });
