@@ -32,6 +32,7 @@
 .secondary a, .lobby .secondary button { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 0; border: 0; background: transparent; color: var(--green); font-size: 14px; text-align: start; font-weight: 550; text-decoration: underline; text-underline-offset: .2em; }
 #feedback:empty { display: none; }
 #feedback { padding: 12px 14px; border-inline-start: 3px solid var(--green); background: var(--panel); color: var(--ink); }
+#human-check:not([hidden]) { margin-block: 8px; max-width: 100%; }
 #duel-notice { margin: 6px 0 16px; }
 #reload, #bot-ladder details { margin-top: 8px; }
 .lobby summary { cursor: pointer; padding: 12px 0; }

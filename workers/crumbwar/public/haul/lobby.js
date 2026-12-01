@@ -5,6 +5,7 @@ import { BOT_ANCHORS } from './bot-anchors.js';
 import { rememberPlayNotice, rememberBotTipChange, rememberHomeChange } from './play/entry.js';
 import { words } from '/kit/i18n.js';
 import { read } from '/kit/save.js';
+import { humanToken } from './human-check.js';
 
 const $ = id => document.getElementById(id);
 const { t, lang, setLang, apply } = words(tables);
@@ -49,17 +50,24 @@ const tipsOn = () => settings?.get('botTips') !== 'off';
 const cueKey = item => item.botId === 'rival' && item.layout === 'short-sugar' ? 'cue-rival-short-sugar' : 'cue-' + item.botId;
 const terms = ({ id, version, elo, rated, k, day }) => ({ id, version, elo, rated, k, day });
 
-async function api(action, body) {
+async function api(action, body, humanCheck) {
   const response = await fetch(apiBase + action, {
     method: body === undefined ? 'GET' : 'POST',
     credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'same-origin',
     signal: AbortSignal.timeout(8000),
-    headers: { 'X-Haul-Bot-Terms': '1', ...(body !== undefined && { 'Content-Type': 'application/json' }) },
+    headers: { 'X-Haul-Bot-Terms': '1', ...(body !== undefined && { 'Content-Type': 'application/json' }),
+      ...(humanCheck && { 'X-Turnstile-Token': humanCheck }) },
     ...(body !== undefined && { body: JSON.stringify(body) }),
   });
   if (response.status === 401 && action === 'status') return null;
   if (!response.ok) {
-    const key = response.status === 429 ? 'limited'
+    const reply = action === 'guest' ? await response.json().catch(() => ({})) : {};
+    if (reply.code === 'turnstile-required' && reply.sitekey && !humanCheck) {
+      throw Object.assign(new Error('humanCheck'), { sitekey: reply.sitekey });
+    }
+    const key = reply.code === 'turnstile-required' || reply.code === 'turnstile-failed' ? 'humanCheck'
+      : reply.code === 'turnstile-unavailable' ? 'humanCheckBusy'
+      : response.status === 429 ? 'limited'
       : ['fallback', 'challenge'].includes(action) && response.status === 409 ? 'offerChanged'
       : action === 'claim' && response.status === 409 ? 'unavailable'
       : action === 'profile' && response.status === 400 ? 'invalidAlias' : 'failed';
@@ -357,6 +365,19 @@ async function refresh() {
   } finally { if (generation === current) schedule(); }
 }
 
+// A new guest passes the human check once. The Arena answers a guest request without a token with the sitekey,
+// or makes the guest at once while the check is not configured. Each try uses a fresh token.
+const humanCheckMessages = ['humanCheck', 'humanCheckBusy', 'humanCheckBlocked'];
+async function makeGuest() {
+  try { return await api('guest', {}); } catch (error) {
+    if (!error.sitekey) throw error;
+    const token = await humanToken({ container: $('human-check'), sitekey: error.sitekey, language: lang(),
+      onInteractive: () => { message = 'humanCheckPrompt'; draw(); } });
+    message = '';
+    return api('guest', {}, token);
+  }
+}
+
 async function act(action, body = {}) {
   if (busy || entering || offline) return;
   ++generation;
@@ -370,7 +391,7 @@ async function act(action, body = {}) {
   if (playing && !autoOffer) noticeSeen = canRecord();
   draw();
   try {
-    if (!lobby) lobby = await api('guest', {});
+    if (!lobby) lobby = await makeGuest();
     if (action === 'tester-unlock' && !read('notes.k')) return;
     if (action !== 'guest') lobby = await api(action, body);
     if (action === 'tester-unlock') {
@@ -388,7 +409,7 @@ async function act(action, body = {}) {
     if (error.message === 'offerChanged') following = false;
     try {
       lobby = await api('status');
-      message = error.name === 'TimeoutError' ? 'timeout' : ['limited', 'unavailable', 'invalidAlias', 'offerChanged'].includes(error.message) ? error.message : 'failed';
+      message = error.name === 'TimeoutError' ? 'timeout' : ['limited', 'unavailable', 'invalidAlias', 'offerChanged', ...humanCheckMessages].includes(error.message) ? error.message : 'failed';
       if (action === 'claim' && (lobby?.match || message === 'unavailable')) clearLink();
       if (playing && message !== 'offerChanged' && (lobby?.queued || lobby?.invite || lobby?.match)) following = true;
       if (lobby?.match && following && lobby.match.kind !== 'bot') await enter(lobby.match);

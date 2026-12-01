@@ -27,7 +27,7 @@ test('a signed guest cookie authenticates only its original id, expiry and key',
   assert.deepEqual(await readGuest(cookie, key, Number(expiry) * 1000), { invalid: true });
 });
 
-function harness() {
+function harness(extraEnv = {}, fetcher) {
   const calls = [], matches = new Set();
   const ladder = {
     board: () => [],
@@ -41,15 +41,16 @@ function harness() {
     ARENA_SECRET: crypto.randomUUID(),
     ARENA: { getByName(name) { assert.equal(name, POOL); return ladder; } },
     ARENA_MATCH: { getByName: id => ({ fetch(req) { calls.push({ id, req }); return new Response('socket'); } }) },
+    ...extraEnv,
   };
   async function call(action, method = 'GET', headers = {}, body) {
     const init = { method, headers: { Origin: origin, ...headers }, body };
-    const result = await arenaFetch(request(action, init), env);
+    const result = await arenaFetch(request(action, init), env, fetcher);
     if (result.status !== 307) return result;
     const destination = new URL(result.headers.get('Location'));
     assert.equal(destination.origin, origin);
     assert.equal(destination.pathname, LEGACY_ARENA_API + action);
-    return arenaFetch(new Request(destination, init), env);
+    return arenaFetch(new Request(destination, init), env, fetcher);
   }
   async function enroll() {
     const res = await call('guest', 'POST');
@@ -333,4 +334,106 @@ test('anti-cheat round 2: status polls and redials have a looser per-address bou
   assert.equal(redials.at(-1), 429, 'redials have their own bound of 600 a minute');
   env.POLL_LIMIT = { limit: async () => { throw new Error('limiter down'); } };
   assert.equal((await call('status', 'GET', { ...ip, Cookie })).status, 200, 'a limiter outage leaves polling open');
+});
+
+// Turnstile at guest creation (DECISIONS.md, "Turnstile at guest creation, 2026-12-01"). Siteverify is mocked here;
+// the local wrangler dev run in the PR used Cloudflare's real test keys.
+const PASS_SECRET = '1x0000000000000000000000000000000AA', FAIL_SECRET = '2x0000000000000000000000000000000AA';
+function siteverify(reply) {
+  const seen = [];
+  const fetcher = async (url, init) => {
+    seen.push({ url, body: JSON.parse(init.body) });
+    if (reply instanceof Error) throw reply;
+    return typeof reply === 'function' ? reply(JSON.parse(init.body)) : Response.json(reply);
+  };
+  return { seen, fetcher };
+}
+const human = { hostname: 'arena.test', action: 'haul-guest' };
+// What Cloudflare's test secrets answer (checked with curl on 2026-12-01).
+const testKeys = ({ secret }) => Response.json(secret === PASS_SECRET
+  ? { success: true, hostname: 'example.com', 'error-codes': [], metadata: { result_with_testing_key: true } }
+  : { success: false, 'error-codes': ['invalid-input-response'], metadata: { result_with_testing_key: true } });
+
+test('turnstile: without TURNSTILE_SECRET a new guest is made without a check, and the skip is logged', async t => {
+  const logs = t.mock.method(console, 'log', () => {});
+  const { seen, fetcher } = siteverify({ success: true, ...human });
+  const { call, calls } = harness({ TURNSTILE_SITEKEY: 'site' }, fetcher);
+  const res = await call('guest', 'POST');
+  assert.equal(res.status, 200);
+  assert.ok(res.headers.get('Set-Cookie'));
+  assert.equal(seen.length, 0);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(logs.mock.calls.map(c => c.arguments[0]), [{ turnstile: 'unconfigured' }]);
+});
+
+test('turnstile: a new guest needs a token, and a missing, oversized or failing token makes no guest', async t => {
+  t.mock.method(console, 'log', () => {});
+  const { seen, fetcher } = siteverify({ success: false, 'error-codes': ['invalid-input-response'] });
+  const { call, calls } = harness({ TURNSTILE_SECRET: 'secret', TURNSTILE_SITEKEY: 'site' }, fetcher);
+  const missing = await call('guest', 'POST');
+  assert.equal(missing.status, 403);
+  assert.deepEqual(await missing.json(), { error: 'Complete the human check to get a guest alias.', code: 'turnstile-required', sitekey: 'site' });
+  assert.equal(missing.headers.get('Set-Cookie'), null);
+  const oversized = await call('guest', 'POST', { 'X-Turnstile-Token': 'x'.repeat(2049) });
+  assert.equal((await oversized.json()).code, 'turnstile-required');
+  assert.equal(seen.length, 0, 'no siteverify call without a plausible token');
+  const failing = await call('guest', 'POST', { 'X-Turnstile-Token': 'bad' });
+  assert.equal(failing.status, 403);
+  assert.deepEqual(await failing.json(), { error: 'The human check did not pass. Try again.', code: 'turnstile-failed', sitekey: 'site' });
+  assert.equal(failing.headers.get('Set-Cookie'), null);
+  assert.equal(calls.length, 0, 'the ladder never saw a guest');
+});
+
+test('turnstile: a passing token makes one guest, verified once through the path redirect', async t => {
+  t.mock.method(console, 'log', () => {});
+  const { seen, fetcher } = siteverify({ success: true, ...human });
+  const { call, calls } = harness({ TURNSTILE_SECRET: 'secret' }, fetcher);
+  const res = await call('guest', 'POST', { 'X-Turnstile-Token': 'good', 'CF-Connecting-IP': '203.0.113.9' });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.getSetCookie().length, 2);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(seen, [{ url: 'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+    body: { secret: 'secret', response: 'good', remoteip: '203.0.113.9' } }]);
+});
+
+test('turnstile: a token for another host or action is refused; test-key answers pass only on a local host', async t => {
+  t.mock.method(console, 'log', () => {});
+  for (const reply of [{ success: true, hostname: 'evil.test', action: 'haul-guest' }, { success: true, hostname: 'arena.test', action: 'other' },
+    { success: true, hostname: 'example.com', metadata: { result_with_testing_key: true } }]) {
+    const { call } = harness({ TURNSTILE_SECRET: 'secret' }, siteverify(reply).fetcher);
+    assert.equal((await call('guest', 'POST', { 'X-Turnstile-Token': 't' })).status, 403, JSON.stringify(reply));
+  }
+  const { call } = harness({ TURNSTILE_SECRET: 'secret' }, siteverify({ success: true, hostname: 'play.adamwhite.work', action: 'haul-guest' }).fetcher);
+  assert.equal((await call('guest', 'POST', { 'X-Turnstile-Token': 't' })).status, 200, 'the site host is accepted');
+  for (const [secret, status] of [[PASS_SECRET, 200], [FAIL_SECRET, 403]]) {
+    const env = { ...harness().env, TURNSTILE_SECRET: secret };
+    const local = 'http://localhost:8911';
+    const res = await arenaFetch(new Request(local + LEGACY_ARENA_API + 'guest', { method: 'POST',
+      headers: { Origin: local, 'X-Turnstile-Token': 'XXXX.DUMMY.TOKEN.XXXX' } }), env, siteverify(testKeys).fetcher);
+    assert.equal(res.status, status, secret);
+  }
+});
+
+test('turnstile: a siteverify outage fails closed with 503 and a retry hint', async t => {
+  t.mock.method(console, 'log', () => {});
+  for (const reply of [new TypeError('network'), () => Response.json({ success: true, ...human }, { status: 500 }), () => new Response('not json')]) {
+    const { call, calls } = harness({ TURNSTILE_SECRET: 'secret' }, siteverify(reply).fetcher);
+    const res = await call('guest', 'POST', { 'X-Turnstile-Token': 't' });
+    assert.equal(res.status, 503);
+    assert.equal(res.headers.get('Retry-After'), '5');
+    assert.equal((await res.json()).code, 'turnstile-unavailable');
+    assert.equal(calls.length, 0);
+  }
+});
+
+test('turnstile: an existing guest is never checked', async t => {
+  t.mock.method(console, 'log', () => {});
+  const open = harness();
+  const cookie = await open.enroll();
+  const { seen, fetcher } = siteverify(new TypeError('must not be called'));
+  const closed = harness({ ARENA_SECRET: open.env.ARENA_SECRET, TURNSTILE_SECRET: 'secret' }, fetcher);
+  for (const action of ['guest', 'join']) {
+    assert.equal((await closed.call(action, 'POST', { Cookie: cookie })).status, 200, action);
+  }
+  assert.equal(seen.length, 0);
 });
