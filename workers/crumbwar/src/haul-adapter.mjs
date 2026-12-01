@@ -37,8 +37,10 @@ export const haulAdapter = {
     match.wall = (match.wall || 0) + 1;
     return match.wall % FRAME_EVERY === 0 || !!sim.result;
   },
+  // The seed fixes a bot's opening (bots.js, `choose`), so a page that sees it can read a rated opening and leave
+  // before the first order for a free void. The page never uses the seed; the bots still read it from `sim`.
   view({ sim, humans, events }, seat) {
-    return packFrame(sim, 1, humans, events[seat].splice(0));
+    return packFrame({ ...sim, seed: 0 }, 1, humans, events[seat].splice(0));
   },
   outcome({ sim }) {
     return sim.result && { reason: 'horn', winner: sim.result.winner };

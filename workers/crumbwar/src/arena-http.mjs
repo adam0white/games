@@ -6,14 +6,17 @@ import { HAUL_VERSION } from '../public/haul/play/wire.js';
 
 const reads = new Set(['status', 'board', 'play']);
 const writes = new Set(['guest', 'profile', 'join', 'cancel', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock']);
-// `play` stays unlimited: a dropped match page redials every 500 ms for 22 s, and a refused redial is a forfeit.
 // `profile` too (2026-11-30): one Arena object serves every guest, and an alias change is a write to it.
 const limited = new Set(['join', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock', 'profile']);
+// `status` and `play` cannot share the 60 a minute limit: a queued page polls every second, and a dropped match page
+// redials every 500 ms for 22 s, where a refused redial is a forfeit. Each counts on its own key against POLL_LIMIT
+// (600 a minute per address), so polling tabs never use up the redials. See DECISIONS.md, "Round 2".
+const polled = new Set(['status', 'play']);
 // Only the rate limiter sees the address. A guest can clear their cookie.
-const overLimit = async (env, request, scope) => !!env.JOIN_LIMIT &&
-  !(await env.JOIN_LIMIT.limit({ key: scope + ':' + (request.headers.get('CF-Connecting-IP') || 'local') })).success;
+const overLimit = async (env, request, scope, limiter = env.JOIN_LIMIT) => !!limiter &&
+  !(await limiter.limit({ key: scope + ':' + (request.headers.get('CF-Connecting-IP') || 'local') })).success;
 // Reads fail open, as joins do in index.mjs: a limiter outage must not hide the board.
-const readOverLimit = (env, request, scope) => overLimit(env, request, scope).catch(() => false);
+const readOverLimit = (env, request, scope, limiter) => overLimit(env, request, scope, limiter).catch(() => false);
 const json = (value, status = 200, headers) => Response.json(value, {
   status, headers: { 'Cache-Control': 'private, no-store', ...headers },
 });
@@ -67,6 +70,9 @@ export async function arenaFetch(request, env) {
       resetInMs: DAY_MS - now % DAY_MS });
   }
   if (!env.ARENA_SECRET) return fail(503, 'Guest sign-in is unavailable.');
+  if (polled.has(action) && await readOverLimit(env, request, 'arena-' + action, env.POLL_LIMIT)) {
+    return fail(429, 'Too many requests. Try again in a minute.', { 'Retry-After': '60' });
+  }
 
   let guest = await readGuest(request.headers.get('Cookie'), env.ARENA_SECRET);
   if (guest.invalid) {
