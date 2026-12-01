@@ -377,4 +377,5 @@ Evidence: `bots.mjs --friend` prints the same lines as before, plus two new clai
 160 link matches. A script tapping 2 a tick lands at most 22 taps in any second, and both phones agree. Before the cap
 the second claim failed with 120. At the cap the script still beats the careful bot at tug, in 2.8 s instead of 0.6 s.
 The cap bounds the cheat; it does not remove it. A real fix needs a referee that sees both thumbs, and there is none.
-Releases (swipe, launch) are not capped: one a tick at most.
+Releases are not capped: swipe already counts at most one stroke per 0.18 s (`SWIPE.gap`), and a launch release
+carries its own hold time, which a script can set to the mark exactly. A rate cap cannot catch that; it is left open.
