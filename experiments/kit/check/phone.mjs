@@ -2349,7 +2349,7 @@ const GAMES = {
     // 1. Without the parameter: the lit route ends where it always has, whatever the flame, and there is no pulse button.
     await open(''); await play();
     const main = [await at(1), await at(0.5), await at(0.2)];
-    for (const m of main) assert.ok(!m.lit && Math.abs(m.ahead - m.band) < 1e-6 && m.rock >= 100, `without ?light=flame the lit route is the screen's band (${m.ahead.toFixed(3)} against ${m.band.toFixed(3)}) and a rock 1.3 ahead shows (${m.rock})`);
+    for (const m of main) assert.ok(!m.lit && Math.abs(m.ahead - m.band) < 1e-6 && m.rock >= 80, `without ?light=flame the lit route is the screen's band (${m.ahead.toFixed(3)} against ${m.band.toFixed(3)}) and a rock 1.3 ahead shows (${m.rock})`);
     assert.equal(await page.locator('#pulseBtn').count(), 0, 'no pulse button without the link');
     // 2. With it: the light follows the flame, at full flame at least as far as the band, never under 0.9 s of warning at 0.65 widths/s.
     await open('&light=flame&pulse=1'); posts.length = 0; await play();

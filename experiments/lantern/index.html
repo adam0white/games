@@ -2197,7 +2197,7 @@ addEventListener('keydown', e => {
     return;
   }
   const key = e.key.toLowerCase();
-  if (PULSE && playing && (key === 'arrowup' || key === 'w')) { e.preventDefault(); pulse(); return; }
+  if (PULSE && playing && litRun() && (key === 'arrowup' || key === 'w')) { e.preventDefault(); pulse(); return; }
   if (playing && KEY_SIDE.has(key)) { e.preventDefault(); keys.add(key); deliberateSteer(); }
 });
 addEventListener('keyup', e => {
