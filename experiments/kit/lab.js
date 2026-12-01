@@ -39,6 +39,9 @@ export const WORDS = {
 export const NOTICE = WORDS.en.notice;
 export const PRIVACY = 'https://human.adamwhite.work/lab/privacy/';
 const PLAYER = 'hf-lab-player', OFF = 'hf-lab-recording-off', QUEUE = 'hf-lab-kit-queue';
+// Switching recording off deletes the player id, and switching it back on makes a new one (the privacy page says so). The new
+// id carries idFrom: 'switch' in its env, without the old id, so the miner does not count it as a new browser (lab-43n).
+const FROM = 'hf-lab-player-from';
 // One tick for every lab game on this device (owner, 2026-11-29: "I like consistency on privacy tick across games"). Under a
 // browser privacy signal the switch used to be per game (hf-lab-privacy-override:<game>, still honoured for the game it was
 // made in); a tick made now sets this key, and every kit page reads it. Unticking clears it and switches every game off.
@@ -326,7 +329,7 @@ export function lab(game, options = {}) {
   const scrub = (v, n) => String(v ?? '').replace(/(?:blob:)?(?:https?|wss?|file):\/\/[^/\s)'"]*/g, '').replace(/[?#][^\s:)'"]*/g, '').slice(0, n);
   const env = () => { try {
     const w = innerWidth, h = innerHeight, coarse = !!globalThis.matchMedia?.('(pointer: coarse)').matches, short = Math.min(w, h);
-    return { device: coarse ? (short < 600 ? 'phone' : 'tablet') : 'desktop', vp: viewport(), w, h, dpr: Math.round((globalThis.devicePixelRatio || 1) * 4) / 4, touch: (navigator.maxTouchPoints ?? 0) > 0, coarse };
+    return { device: coarse ? (short < 600 ? 'phone' : 'tablet') : 'desktop', vp: viewport(), w, h, dpr: Math.round((globalThis.devicePixelRatio || 1) * 4) / 4, touch: (navigator.maxTouchPoints ?? 0) > 0, coarse, ...(get('localStorage', FROM) === 'switch' ? { idFrom: 'switch' } : {}) };
   } catch { return null; } };
   let tracing = false, looping = false, frames = () => {}, errors = 0;
   const lastMove = new Map();
@@ -408,8 +411,8 @@ export function lab(game, options = {}) {
     Object.assign(input.style, { width: '22px', height: '22px', margin: '0' });
     const sync = () => { input.checked = get('localStorage', OFF) !== '1' && get('localStorage', eventsOff) !== '1' && (!signal() || override()); };
     input.addEventListener('change', () => {
-      if (input.checked) { set('localStorage', OFF, null); set('localStorage', eventsOff, null); if (signal()) { set('localStorage', OVERRIDE_ALL, '1'); set('localStorage', overrideKey, '1'); } clearWarn(); drain().catch(() => {}); }
-      else { offs++; set('localStorage', OFF, '1'); set('localStorage', PLAYER, null); set('localStorage', OVERRIDE_ALL, null); set('localStorage', overrideKey, null); set('localStorage', QUEUE, null); forget(); clearWarn(); }
+      if (input.checked) { if (get('localStorage', OFF) === '1' && !isHex(get('localStorage', PLAYER))) set('localStorage', FROM, 'switch'); set('localStorage', OFF, null); set('localStorage', eventsOff, null); if (signal()) { set('localStorage', OVERRIDE_ALL, '1'); set('localStorage', overrideKey, '1'); } clearWarn(); drain().catch(() => {}); }
+      else { offs++; set('localStorage', OFF, '1'); set('localStorage', PLAYER, null); set('localStorage', FROM, null); set('localStorage', OVERRIDE_ALL, null); set('localStorage', overrideKey, null); set('localStorage', QUEUE, null); forget(); clearWarn(); }
       sync();
     });
     addEventListener('storage', sync); sync(); // another tab or game may change the switch
