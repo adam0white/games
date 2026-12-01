@@ -72,7 +72,7 @@ test('firstSessions: an id made by switching recording back on is not a new brow
   assert.equal(out.players, 1); assert.equal(out.switched, 1); assert.equal(out.fresh.players, 1);
   // Known bad case: if the filter were dropped, b would count as a second browser.
   assert.notEqual(out.players, 2);
-||||||| parent of c5a380df (Lab miner: idle only for traced runs, button presses with no tap, choice after a run (lab-fsf))
+});
 
 test('silentPresses: a button press with no click after it is counted; a press then click is not', () => {
   const runs = [{ data: { trace: [[0, 'p', 'Brace', 'grip'], [100, 'p', 'Play', 'play'], [150, 'b', 'Play', 'play'], [3000, 'p', 'Brace', 'grip'], [5000, 'b', 'Brace', 'grip']] } }];
