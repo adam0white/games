@@ -1337,10 +1337,10 @@ const GAMES = {
     };
     const levels = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k.startsWith('fixit')).map(([, v]) => { try { return JSON.parse(v).levels; } catch { return null; } })));
     await race('en'); const before = await levels();
-    await page.evaluate(() => { const s = window.fixitSim(); s.served = s.lv.goal.fix - 1; s.times = Array.from({ length: s.served }, (_, i) => (i + 1) * 0.5); s.clock = 10; Object.defineProperty(s.rep, 'p', { get: () => 1, set() {} }); });
+    await page.evaluate(() => { const s = window.fixitSim(); s.served = s.lv.goal.fix - 1; s.times = Array.from({ length: s.served }, (_, i) => (i + 1) * 2); s.clock = 34; /* above the race floor (levels.js RACE_FLOOR), or the page offers no link */ Object.defineProperty(s.rep, 'p', { get: () => 1, set() {} }); });
     await until(page, () => window.fixitState().screen === 'end', 'the race is won'); assert.equal(await page.textContent('#endTitle'), 'You beat your friend!'); assert.equal(await levels(), before, 'a race on a level not opened yet saves no stars');
     await page.click('#challenge'); await until(page, () => window.copied, 'the challenge is copied');
-    const mine = await page.evaluate(async () => { const L = await import('./levels.js'); return [window.copied, L.raceFrom(new URL(window.copied).searchParams.get('race'))]; }); assert.equal(mine[1].n, 8); assert.ok(Math.abs(mine[1].times.at(-1) - 10) < 0.3, 'the link carries this run');
+    const mine = await page.evaluate(async () => { const L = await import('./levels.js'); return [window.copied, L.raceFrom(new URL(window.copied).searchParams.get('race'))]; }); assert.equal(mine[1].n, 8); assert.ok(Math.abs(mine[1].times.at(-1) - 34) < 0.3, 'the link carries this run');
     await race('tr'); await page.evaluate(() => { window.fixitSim().clock = window.fixitSim().rival.ghost.at(-1); });
     await until(page, () => window.fixitState().screen === 'end', 'the race is lost'); assert.equal(await page.textContent('#endTitle'), 'Arkadaşın daha hızlıydı'); assert.ok(await page.isHidden('#raceRow'), 'a lost race offers no link');
     await page.goto(`${base}/fixit/?labRunSource=agent&lang=en&race=8.nonsense`); await until(page, () => window.fixitState, 'a broken link'); assert.ok(await page.isHidden('#raceFriend'), 'a broken link is ignored');
