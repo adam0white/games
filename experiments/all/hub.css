@@ -13,6 +13,8 @@ body { margin: 0; min-height: 100vh; color: var(--paper); font: 17px/1.5 var(--s
 /* The title and the language button share a row; the line under them has the full width. */
 .title { display: contents; }
 .title h1 { flex: 1 1 0; min-width: 0; }
+/* The site's name: a small wordmark on its own line above the heading. */
+.title .brand { order: -1; flex-basis: 100%; margin: 0 0 -2px; font: 600 13px/1.2 var(--sans); letter-spacing: .18em; text-transform: uppercase; color: var(--dim); }
 .title p { order: 3; flex-basis: 100%; text-wrap: balance; }
 h1 { margin: 0; font-weight: normal; font-size: clamp(30px, 5.2vw, 46px); line-height: 1.1; letter-spacing: .01em; color: var(--amber); }
 .title p { margin: 0; color: var(--dim); font-size: 16px; line-height: 1.4; }
