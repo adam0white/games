@@ -18,14 +18,15 @@ import { MAIN, EXPERIMENTS, TRIALS, SMALL_HOME, EXPERIMENTS_HOME, STORY_HOME } f
 import { SMALL } from '/small/catalog.js';
 import { settings } from '/kit/settings.js';
 import { words } from '/kit/i18n.js';
+import { langAsk } from '/kit/lang.js';
 
 // Games that have files in previews/. A main game added to the catalog before it is captured gets a plain card.
 const PREVIEWS = new Set(['lantern', 'ant-promotion', 'kitchen', 'cinderhill', 'exile', 'haul', 'crumbwar']);
 // Games with a 960 px still (previews/<slug>-l.webp, written by capture.mjs only where the capture is that sharp). It is
 // offered to the large pictures only: the lead card and the Trailer slides.
 const LARGE = new Set(['lantern']);
-// Per game: the Turkish of the catalog's line, and one tag that sets the game apart (lines, tags and order chosen
-// 2026-11-29 by blind judging, experiments/all/NOTES.md). `focus`: how far down the picture (in %) the play is, so the
+// Per game: the Turkish of the catalog's line (the game's own Turkish name is the catalog's trTitle), and one tag
+// that sets the game apart (lines, tags and order chosen 2026-11-29 by blind judging, experiments/all/NOTES.md). `focus`: how far down the picture (in %) the play is, so the
 // Trailer's wide cut of a 4:5 picture keeps it. `key` tags show on every card in both looks.
 const FACTS = {
   lantern: { focus: 72, start: true, fact: 'endless', tr: 'Küçük bir tekneyi karanlık nehirde yönet, alevini şafağa kadar yanık tut.' },
@@ -49,7 +50,7 @@ const W = words({
     experiments: 'Experiments', expLine: '{n} unfinished ideas you can try.', expLine1: 'One unfinished idea you can try.',
     story: 'Story games', storyLine: 'Run a kitchen or lead a climb. The people you guide can say no.',
     endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', enOnly: 'English only',
-    about: 'About', privacy: 'Privacy',
+    about: 'About', privacy: 'Privacy', follow: 'Follow (feed)',
     langTo: 'Türkçe', langCode: 'TR', langAria: 'Türkçe: sayfayı Türkçe göster',
   },
   tr: {
@@ -64,7 +65,7 @@ const W = words({
     experiments: 'Denemeler', expLine: 'Deneyebileceğin {n} bitmemiş fikir.', expLine1: 'Deneyebileceğin bir bitmemiş fikir.',
     story: 'Hikâye oyunları', storyLine: 'Bir mutfak işlet ya da dağa tırmanan bir ekibi yönet. Yol gösterdiğin insanlar hayır diyebilir.',
     endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', enOnly: 'Yalnızca İngilizce',
-    about: 'Hakkında', privacy: 'Gizlilik',
+    about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)',
     langTo: 'English', langCode: 'EN', langAria: 'English: show the page in English',
   },
 });
@@ -92,7 +93,7 @@ const fine = matchMedia('(hover: hover) and (pointer: fine)');
 
 // How a game is played: the catalog's words (MAIN entries, fourth item, `players`).
 const WAYS = ['solo', 'same-phone', 'friend-link', 'online'];
-const games = MAIN.map(([href, title, line, more]) => { const slug = slugOf(href); return { href, title, line, slug, has: PREVIEWS.has(slug), players: WAYS.filter(w => (more?.players || []).includes(w)), ...(FACTS[slug] || {}) }; });
+const games = MAIN.map(([href, title, line, more]) => { const slug = slugOf(href); return { href, title, line, slug, has: PREVIEWS.has(slug), players: WAYS.filter(w => (more?.players || []).includes(w)), name: more?.trTitle, ...(FACTS[slug] || {}) }; });
 // The filter: all, the games one person can play alone, the games for two who know each other (on one phone or by a
 // link), and the games against strangers online. It is a view of the list, not a taste setting; it is kept in the
 // address (?who=friend) so it survives Play and Back.
@@ -113,6 +114,8 @@ function address() {
 // (none for English): Back to a ?lang=tr address after English was chosen on another page shows English (kit/i18n.js).
 if (Object.hasOwn(OLD_WHO, asked) || new URLSearchParams(location.search).has('lang')) address();
 const lineOf = game => (tr() && game.tr) || game.line;
+// The name the game itself shows in this language (Lantern is Fener in Turkish), so the card and the game agree.
+const nameOf = game => (tr() && game.name) || game.title;
 // Who plays, one piece per way the catalog lists: "Solo", "2 on one phone", "Friends by link", "Online". A duel
 // played alone is against a bot and says so.
 const playersOf = game => {
@@ -137,14 +140,14 @@ const srcsetOf = (slug, big) => `/all/previews/${slug}-s.webp 200w, /all/preview
 const LIST_SIZES = '(min-width: 700px) 120px, 84px';
 function shot(game, { eager = false, sizes, big = false }) {
   const box = el('span', 'shot');
-  if (!game.has) { box.classList.add('bare'); box.append(el('span', 'initial', game.title.slice(0, 1))); return box; }
+  if (!game.has) { box.classList.add('bare'); box.append(el('span', 'initial', nameOf(game).slice(0, 1))); return box; }
   box.dataset.loop = `/all/previews/${game.slug}-loop.webp`;
   box.style.setProperty('--small', `url(/all/previews/${game.slug}-s.webp)`);
   const img = el('img'); img.alt = ''; img.width = 640; img.height = 800; img.decoding = 'async'; img.sizes = sizes;
   if (eager) img.fetchPriority = 'high'; else img.loading = 'lazy';
   img.srcset = srcsetOf(game.slug, big); img.src = `/all/previews/${game.slug}.webp`;
   // A still that does not arrive: the card stands without a picture, with the game's initial.
-  img.addEventListener('error', () => { delete box.dataset.loop; watch.unobserve(box); seen.delete(box); if (live === box) play(null); box.classList.add('bare'); img.replaceWith(el('span', 'initial', game.title.slice(0, 1))); }, { once: true });
+  img.addEventListener('error', () => { delete box.dataset.loop; watch.unobserve(box); seen.delete(box); if (live === box) play(null); box.classList.add('bare'); img.replaceWith(el('span', 'initial', nameOf(game).slice(0, 1))); }, { once: true });
   box.append(img); return box;
 }
 const PERSON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="5" r="3" fill="currentColor"/><path d="M2 15c0-3.6 2.6-5.6 6-5.6s6 2 6 5.6z" fill="currentColor"/></svg>';
@@ -161,7 +164,7 @@ const meta = game => {
 const words3 = (game, { big = false, lead = false } = {}) => {
   const s = el('span', 'text');
   // The name comes first, so a screen reader names the link by the game; the stylesheet moves "Start here" above it.
-  s.append(el('b', 'name', game.title));
+  s.append(el('b', 'name', nameOf(game)));
   if (lead && game.start) { const b = el('span', 'startHere'); b.append(el('b', '', t('start')), el('span', '', ` · ${t('startWhy')}`)); s.append(b); }
   s.append(el('span', 'line', lineOf(game)), meta(game));
   if (big) s.append(el('span', 'go', t('play')));
@@ -309,15 +312,15 @@ const LOOKS = {
       if (old === live) play(null); watch.unobserve(old); seen.delete(old); stage.firstChild.replaceWith(next);
       const s = next.querySelector('.shot[data-loop]'); if (s) watch.observe(s);
       mark(); if (inCard) next.focus(); else if (inDots) dots.querySelector('[tabindex="0"]').focus();
-      if (manual) said.textContent = t('showing', { name: list[at].title });
+      if (manual) said.textContent = t('showing', { name: nameOf(list[at]) });
       choose();
     };
     // The strip: a small picture of each game the filter shows (the game's initial where it has none), so a filter
     // changes what is on the screen even when the game showing is in it.
     list.forEach((g, i) => {
-      const d = el('button', 'dot'); d.type = 'button'; d.dataset.slug = g.slug; d.setAttribute('aria-label', t('show', { name: g.title }));
+      const d = el('button', 'dot'); d.type = 'button'; d.dataset.slug = g.slug; d.setAttribute('aria-label', t('show', { name: nameOf(g) }));
       const th = el('span', 'thumb'); th.setAttribute('aria-hidden', 'true');
-      if (g.has) th.style.backgroundImage = `url(/all/previews/${g.slug}-s.webp)`; else th.textContent = g.title.slice(0, 1);
+      if (g.has) th.style.backgroundImage = `url(/all/previews/${g.slug}-s.webp)`; else th.textContent = nameOf(g).slice(0, 1);
       d.append(th); d.addEventListener('click', () => show(i, true)); dots.append(d);
     });
     mark();
@@ -471,11 +474,14 @@ function text() {
   // The name starts with the code on the button, so a voice command that says what it sees ("TR") finds it.
   b.lastChild.setAttribute('aria-hidden', 'true'); b.setAttribute('aria-label', `${t('langCode')} · ${t('langTo')}`); b.title = t('langAria'); b.lang = tr() ? 'en' : 'tr';
   $('who').setAttribute('aria-label', t('whoLabel'));
+  langMore?.relabel();
   drawView(); drawMotion(); drawWho(); more(); draw();
 }
 $('lang').addEventListener('click', () => {
   W.setLang(tr() ? 'en' : 'tr'); address(); text();
 });
+// Beside the language button, a smaller "+": request another language (kit/lang.js). The button itself stays one tap.
+const langMore = langAsk($('lang'), { lang: W.lang });
 text(); mosaic.observe($('small'));
 // Back from a game can bring this page out of the browser's back-forward cache without running the script again. A
 // language chosen meanwhile on another page (kit:lang) is shown, as a fresh load would show it.

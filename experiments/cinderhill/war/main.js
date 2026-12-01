@@ -4,7 +4,7 @@ import { Host } from './host.js';
 import { freePile } from './ai.js';
 import { NetHost, roomLink, roomSeed, roomOptions, roomSim } from './wire.js';
 import { newCode, cleanCode, shareLink } from '../../kit/room.js';
-import { CMD, KIND, MODE, CG, EVENT, REASON, TASK, CASTE, STAGE, MAT, ROOM, TRAILS, PATH_MAX, MAX_PILES, C, LEVEL_SHARE, RAID_SHARE, PLUG, PEST, WHY } from './sim.js';
+import { CMD, KIND, MODE, CG, EVENT, DEATH, REASON, TASK, CASTE, STAGE, MAT, ROOM, TRAILS, PATH_MAX, MAX_PILES, C, LEVEL_SHARE, RAID_SHARE, PLUG, PEST, WHY } from './sim.js';
 import { CAMPAIGN, LINEAGE, LOSS_ANTS, MISSIONS, TRAITS, TIERS, BRANCH, ROAD, VISITOR } from './tables.js';
 import { makeGestures } from '../gestures.js';
 import { GameRenderer, sky } from '../game/gl.js';
@@ -293,10 +293,12 @@ function play() { snd.unlock(); startSong(); if (NET) { if (host.started) { setS
 // The menu: the campaign's missions in order, the fork between them, and what the chosen mission asks.
 function renderPath() {
   const el = $('path'); el.textContent = '';
-  let n = 0;
+  let n = 0, shut = false, more = 0; // after the first locked mission, the rest of the road is one line, not rows of "Locked"
   for (const s of CAMPAIGN) {
+    if (shut && !s.side) { if (s.mission) { more++; ++n; } continue; }
     if (s.mission) {
       const m = MISSIONS[s.mission], d = camp.done[s.mission], b = document.createElement('button');
+      if (!s.side && !d && !isOpen(s.mission)) shut = true;
       b.className = 'step' + (d ? (d.won ? ' won' : ' lost') : ''); b.disabled = !isOpen(s.mission); b.setAttribute('aria-pressed', String(s.mission === missionId));
       const i = document.createElement('i'), name = document.createElement('span'), em = document.createElement('em');
       i.textContent = s.side ? '+' : String(++n); name.textContent = m.name; em.textContent = d ? (d.won ? `Won · best ${d.best}` : 'Lost') : b.disabled ? (s.side ? 'Opens after The Crossing' : 'Locked') : s.side ? 'New · the long game' : ROAD.pair.includes(s.mission) && !camp.forks.road ? `New · if left: ${ROAD.price[s.mission]}` : late(s.mission) ? `New · ${ROAD.price[s.mission]}` : 'New';
@@ -315,8 +317,10 @@ function renderPath() {
       }
       note.textContent = s.by ? (mine ? (free ? 'Yours for now: tap the other to change. The rival takes a craft for its own caste.' : 'Chosen for this campaign. The rival takes a craft for its own caste.') : open ? 'Choose one. It is kept for the whole campaign. The rival takes a craft for its own caste.' : waits) : mine ? (free ? 'Yours for now: tap the other to change. The rival has the other.' : 'Chosen for this campaign. The rival has the other.') : open ? 'Choose one. It is kept for the whole campaign, and the rival has the other.' : waits;
       box.append(head, row, note); el.append(box);
+      if (!open) shut = true;
     }
   }
+  if (more) { const p = document.createElement('p'); p.className = 'more'; p.textContent = `${more} more mission${more === 1 ? '' : 's'} open as you play.`; el.append(p); }
   const m = MISSIONS[missionId], t = TEXT[missionId], lost = startAnts()[0] < m.kit.ants;
   $('mKicker').textContent = m.name; $('mSub').textContent = t.sub;
   $('mGoals').textContent = ''; const hill = hillOf(missionId), kept = hill ? (() => { const n = [0, 0, 0, 0], l = hill.nests[ME] ?? []; for (let j = 2; j < l.length; j += 3) n[l[j] < 4 ? l[j] : 0]++; return `You start in your hill as you left it at ${MISSIONS[hill.from].name}: ${l.length / 3} cells dug, ${n[ROOM.STORE]} of them stores, ${n[ROOM.NURSERY]} nursery. Your ${n[ROOM.REST]} quarters cells are bare tunnels again: paint them as Quarters when you want the ants, with no digging to do.${(sidesOf(missionId)?.[ME] ?? -1) >= 0 ? ' Your second door is still open.' : ''} The rival starts in its own.`; })() : m.from && set.get('home') === 'carried' ? (camp.done[m.from] ? `This is the hill of ${MISSIONS[m.from].name}. Play that mission again to its end and you start here in the nest you dug there.` : `This is the hill of ${MISSIONS[m.from].name}. Finish that mission and you start here in the nest you dug there.`) : Object.values(MISSIONS).some(x => x.from === missionId) && set.get('home') === 'carried' ? 'What you dig here stays: the next mission on this hill starts in this nest.' : null;
@@ -684,8 +688,18 @@ const lookAt = (x, y) => { if (nestOpen) setNest(false); camGoal = { x, y, z: Ma
 const once = (key, text, ms, bad) => { if (told.has(key)) return; told.add(key); toast(text, ms, bad); };
 let won = false, beastBit = -1e9, beastTold = false;
 const summary = () => ({ tick: sim.tick, door: sim.side[ME] >= 0 ? 1 : 0, foeDoor: sim.side[FOE] >= 0 ? 1 : 0, ...(sim.cfg.pest ? { weevilAte: sim.pest[ME * 8 + 5], weevilsKilled: sim.pest[ME * 8 + 6], foeWeevilAte: sim.pest[FOE * 8 + 5] } : {}), harm: g(ME, CG.HARM), foeHarm: g(FOE, CG.HARM), meat: sim.carried(ME), foeMeat: sim.carried(FOE), haul: g(ME, CG.HAUL), foeHaul: g(FOE, CG.HAUL), points: g(ME, CG.POINTS), foePoints: g(FOE, CG.POINTS), adults: g(ME, CG.ADULTS), majors: g(ME, CG.MAJORS), foe: g(FOE, CG.ADULTS), born: g(ME, CG.BORN), died: g(ME, CG.DIED), kills: g(ME, CG.KILLS), loads: g(ME, CG.LOADS_S) + g(ME, CG.LOADS_P), stolen: g(ME, CG.STOLEN), lost: g(ME, CG.LOST), queen: g(ME, CG.QUEEN_HP), foeQueen: g(FOE, CG.QUEEN_HP), orders: host.log.filter(o => o.team === ME).length });
+// Why your ants die, said on screen (review round 3: a colony fell from 39 to 12 in First Frost and nothing said why).
+// `lostRun` counts the whole mission for the end table; `lostNew` waits up to eight seconds to be said in one line.
+let lostHost = null, lostRun = [0, 0, 0, 0], lostNew = [0, 0, 0, 0], lostSaid = 0;
+const LOST_SAY = [n => `${n} of your ants fell fighting.`, n => `${n} of your ants starved: no seeds in store. Grown ants eat only seeds; meat feeds the young.`, n => `The beetle killed ${n} of your ants.`, n => `The weevil killed ${n} of your ants.`];
+function sayLost(now) {
+  if (now - lostSaid < 8000 || !lostNew.some(n => n)) return;
+  const line = lostNew.map((n, k) => (n ? LOST_SAY[k](n) : '')).filter(Boolean).join(' ');
+  toast(line, 4800, lostNew[DEATH.HUNGER] > 0); lostSaid = now; lostNew = [0, 0, 0, 0];
+}
 function news() {
   const ev = host.drain(), now = performance.now(), sw = L0.sw;
+  if (lostHost !== host) { lostHost = host; lostRun = [0, 0, 0, 0]; lostNew = [0, 0, 0, 0]; lostSaid = now; }
   let deaths = 0;
   for (let k = 0; k < ev.length; k += 4) {
     const type = ev[k], a = ev[k + 1], b = ev[k + 2], c = ev[k + 3];
@@ -699,8 +713,8 @@ function news() {
       if (b === CASTE.MAJOR) { once('major', 'A soldier is born. She guards the door until you draw a raid.', 3600); tone(440, 0.2, 0.05, 'sawtooth', 200); }
       else if (b) { once('special', b === CASTE.SPITTER ? 'A spitter is born. She spits from two and a half cells away.' : 'A warden is born. Slow, and very hard to kill.', 3600); tone(520, 0.2, 0.05, 'sawtooth', 240); }
     } else if (type === EVENT.DIED) {
-      if (b < L0.nestBase) { const x = b % sw + 0.5, y = Math.floor(b / sw) + 0.5; burst(x, y, a === ME ? [1, 0.45, 0.2] : [0.45, 0.6, 1], c ? 9 : 5, { vh: 3, size: 0.3 }); }
-      if (a === ME) deaths++;
+      if (b < L0.nestBase) { const x = b % sw + 0.5, y = Math.floor(b / sw) + 0.5; burst(x, y, a === ME ? [1, 0.45, 0.2] : [0.45, 0.6, 1], c & 15 ? 9 : 5, { vh: 3, size: 0.3 }); }
+      if (a === ME) { deaths++; const why = (c >> 4) & 3; lostRun[why]++; lostNew[why]++; }
     } else if (type === EVENT.PILE_EMPTY) { /* its trail goes dry: see DRY */ }
     else if (type === EVENT.DRY && a === ME) { toast('That pile is empty. The trail waits for more, or draw one to other food.'); tone(300, 0.2, 0.04, 'triangle', -90); }
     else if (type === EVENT.FOUND) { if (a === ME) { toast(c >> 1 ? `A cache: ${c >> 1} loads of ${c & 1 ? 'meat' : 'seed'} carried to your stores` : 'A cache, and no room in your stores: it spoiled', 3200, !(c >> 1)); rec.event('cache', { at: sim.tick, loads: c >> 1, kind: c & 1 }); } }
@@ -772,6 +786,7 @@ function news() {
     else if (type === EVENT.FROST) { document.body.classList.add('frost'); toast('The frost has come. Nothing is left outside: the hill lives on its stores.', 5200, true); tone(1200, 0.9, 0.05, 'sine', -500); }
     else if (type === EVENT.RESULT) finish(a === ME, b);
   }
+  if (!(host.behind > 40)) sayLost(now); else lostNew = [0, 0, 0, 0]; // a room catching up does not replay old losses
   if (deaths >= 3) { shake = Math.max(shake, 0.12); tone(170, 0.12, 0.04, 'square', -40); }
   pending = pending.filter(q => !q.done);
   danger = Math.max(0, danger - 0.01);
@@ -808,7 +823,7 @@ function finish(w, reason) {
   $('overKicker').textContent = reason === REASON.BEAST ? 'The beetle is carried off' : reason === REASON.POINTS ? 'The stones have chosen' : reason === REASON.HAUL ? 'The larder is bare' : reason === REASON.QUEEN ? (w ? 'The rival queen is dead' : 'Your queen is dead') : text.end === 'dusk' ? 'Dusk' : 'The thaw';
   $('overTitle').textContent = w ? text.won : sim.mission.goals.beast && g(ME, CG.QUEEN_HP) > 0 ? 'The rival took the beetle' : 'The hill is lost'; $('overTitle').classList.toggle('lost', !w);
   $('overWhy').textContent = reason === REASON.QUEEN ? (w ? (sim.mission.map === 'wall' ? 'Her colony scatters. The wall did not save her.' : sim.mission.map === 'pass' ? 'Her colony scatters. The ridge is yours.' : sim.mission.map === 'meadow' ? 'Her colony scatters. The meadow is yours to the far bank.' : 'Her colony scatters. Both fords are yours now.') : 'Without her the colony has no tomorrow.') : sim.mission.goals.carry && sim.fallen ? `${sim.carried(ME)} loads of the beetle home to the rival's ${sim.carried(FOE)}.` : sim.mission.goals.beast ? `Your ants did it ${T(ME, CG.HARM)} harm. The rival's did it ${T(FOE, CG.HARM)}.` : sim.mission.goals.points ? `${T(ME, CG.POINTS)} points to the rival's ${T(FOE, CG.POINTS)}.` : sim.mission.goals.dusk === 'holder' ? 'Dusk fell and their queen still lives.' : sim.mission.goals.haul ? `You carried home ${T(ME, CG.HAUL)} of their loads. They carried home ${T(FOE, CG.HAUL)} of yours.` : w ? `At ${text.end} you stood ${s.adults} to ${s.foe}.` : `At ${text.end} the rival stood ${s.foe} to your ${s.adults}.`;
-  const rows = [['', 'You', 'Rival'], ['Ants at the end', T(ME, CG.ADULTS), T(FOE, CG.ADULTS)], ['Soldiers', T(ME, CG.MAJORS), T(FOE, CG.MAJORS)], ['Born', T(ME, CG.BORN), T(FOE, CG.BORN)], ['Fallen', T(ME, CG.DIED), T(FOE, CG.DIED)], ['Loads carried home', T(ME, CG.LOADS_S) + T(ME, CG.LOADS_P), T(FOE, CG.LOADS_S) + T(FOE, CG.LOADS_P)], ['Loads stolen', T(ME, CG.STOLEN), T(FOE, CG.STOLEN)]]; if (sim.mission.beast) rows.splice(1, 0, ['Harm to the beetle', T(ME, CG.HARM), T(FOE, CG.HARM)], ['Its meat carried home', sim.carried(ME), sim.carried(FOE)]);
+  const rows = [['', 'You', 'Rival'], ['Ants at the end', T(ME, CG.ADULTS), T(FOE, CG.ADULTS)], ['Soldiers', T(ME, CG.MAJORS), T(FOE, CG.MAJORS)], ['Born', T(ME, CG.BORN), T(FOE, CG.BORN)], ['Fallen', T(ME, CG.DIED), T(FOE, CG.DIED)], ['Of yours: fighting, hunger, beetle, weevil', lostRun.join(', '), ''], ['Loads carried home', T(ME, CG.LOADS_S) + T(ME, CG.LOADS_P), T(FOE, CG.LOADS_S) + T(FOE, CG.LOADS_P)], ['Loads stolen', T(ME, CG.STOLEN), T(FOE, CG.STOLEN)]]; if (sim.mission.beast) rows.splice(1, 0, ['Harm to the beetle', T(ME, CG.HARM), T(FOE, CG.HARM)], ['Its meat carried home', sim.carried(ME), sim.carried(FOE)]);
   $('tally').textContent = '';
   rows.forEach((r, i) => r.forEach((v, j) => { const el = document.createElement(j ? 'b' : 'span'); el.textContent = v; if (!i) el.className = 'h'; if (j === 2) el.classList.add('foe'); $('tally').append(el); }));
   const v = set.get('rival');

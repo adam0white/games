@@ -9,3 +9,7 @@ export const COMMUNITY = Object.freeze({ newsletter: false, discord: '' });
 const https = v => typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v);
 export const newsletterOn = (c = COMMUNITY) => https(c.newsletter);
 export const discordOn = (c = COMMUNITY) => https(c.discord);
+
+// Where a player asks for another language (community thread, 2026-12-01): the #language-requests channel of the site's
+// Discord server. The language button's request form links here (kit/lang.js). '' hides the link.
+export const LANG_DISCORD = 'https://discord.gg/nrGeCnhXFH';

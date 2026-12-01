@@ -6,6 +6,17 @@
 <meta name="theme-color" content="#0b0d14">
 <meta name="description" content="Experiments from the game lab, each waiting for a play and a decision.">
 <title>Experiments</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="play.adamwhite.work">
+<meta property="og:title" content="Experiments from the game lab">
+<meta property="og:description" content="Experiments from the game lab, each waiting for a play and a decision.">
+<meta property="og:url" content="https://play.adamwhite.work/experiments/">
+<meta property="og:image" content="https://play.adamwhite.work/all/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lantern, Ant Promotion and Haul, three of the games at play.adamwhite.work">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://play.adamwhite.work/experiments/">
 <link rel="icon" href="/all/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/all/apple-touch-icon.png">
 <style>
@@ -65,7 +76,12 @@
 import { EXPERIMENTS, TRIALS } from './catalog.js';
 import { words } from '/kit/i18n.js';
 // The page's own words in English and Turkish (?lang=tr, or the language chosen on the all-games page). A game's
-// title and line come from the catalog and are English.
+// title and line come from the catalog and are English; TR below gives the Turkish (the name the game itself shows in
+// Turkish) by address. An experiment missing from TR shows its English words.
+const TR = {
+  '/advisors/': ['İki Danışman', 'On iki gün, omuzlarında iki ses ve seçtiklerini hatırlayan bir köy.'],
+  '/defence/': ['Beden Savunması', 'Bağırsak duvarını koru: bağışıklık hücresi havuzları aç, proteini eve taşı ve alarmı ne zaman çalacağını seç.'],
+};
 const W = words({
   en: { title: 'Experiments', back: '‹ Pick a game', intro: 'Games we are still trying. After a play, each one is folded into a bigger game, moved to the small games, or dropped.',
     none: 'Nothing is waiting right now. Every experiment has been folded into a bigger game, moved to the small games, or dropped.', small: 'Small games', main: 'Main games',
@@ -86,6 +102,7 @@ const label = d => { try { return new Date(d + 'T12:00:00Z').toLocaleDateString(
 const ALL = [...EXPERIMENTS, ...TRIALS];
 function open(href) { const o = get(); o[href] = day(); put(o); }
 function card([href, title, line, parent]) {
+  if (W.lang() === 'tr' && TR[href]) [title, line] = TR[href];
   const seen = get()[href];
   const a = document.createElement('a'); a.className = `card ${seen ? 'seen' : 'new'}`; a.href = href; a.dataset.href = href;
   const b = document.createElement('b'); b.textContent = title;

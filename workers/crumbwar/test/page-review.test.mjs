@@ -135,7 +135,7 @@ for (const mode of ['classic', 'feast', 'rush']) {
       assert.equal(invite.textContent, tables.tr.inviteCopied);
       const link = new URL(copied);
       assert.equal(link.pathname, host.url.pathname);
-      assert.equal(link.search, '?room=enam-0');
+      assert.equal(link.search, '?room=enam-0&src=friend');
       assert.equal(link.hash, '');
     });
     const friend = await page(t, mode, null, { search: new URL(copied).search, join: false });

@@ -1318,3 +1318,4 @@ Pass line: three read-only reviews (bugs, cheating and trust, English and Turkis
   - The banner was hidden from screen readers but carries messages the coach never says (fight result, doors closed, mission done). It is a polite live region now.
   - The chop-miss line now fits the input (tap the piece, or move the knife first) and stays quiet during the first tutorial chop. The menu Play button takes focus once it finishes loading.
 - **Main button contrast (2026-12-01).** White on the accent orange was 2.6:1. The main buttons now use #ff6122: the same hue, lightness down from 64% to 57%, the smallest step that reaches 3:1 (large-text AA; the buttons are 21 px bold). The story card's OK grew to 19 px so it counts as large text. Titles and other accent uses keep #ff7a45. Still under 3:1: white on the amber Rush button (#ffb347).
+- **Rush button contrast (2026-12-01).** White on the amber Rush button was 1.8:1; its text is now ink (about 9:1), the amber stays.

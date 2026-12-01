@@ -360,3 +360,25 @@ Left, with reasons:
 
 Balloon, Snap and Hot seed; the eight-rank ladder and the final; the Bot, Match length, Duels and Look options; the
 decider banner; the fair hockey contact. All of it is measured only by the scripted players above and by screenshots.
+
+## 2026-12-01 — a tap cap by link (lab-ny6)
+
+Nothing checks a friend's phone. A script could send 2 taps every tick (120 a second, the most a frame carries) and
+won tug in 0.6 s. Now each side has a tap budget in `net.js` `drive`: it refills 20 taps a second up to 3, and a tap
+that finds it empty is dropped. Both phones apply the same decoded inputs in the same order, so they drop the same
+taps and stay identical. The budget is whole sixtieths of a tap, so nothing rounds differently. `VERSION` is 3, so a
+capped phone is never seated with an uncapped one.
+
+Why 20 a second: the bots tap at most 8.5 a second (`brain.js` THUMB), and the fastest people mash buttons at about
+15-16 a second (from memory, not measured here). 20 leaves room above the fastest thumb. The burst of 3 lets two thumbs
+land on one tick.
+
+Evidence: `bots.mjs --friend` prints the same lines as before, plus two new claims. Thumb-rate bots lose 0 taps over the
+160 link matches. A script tapping 2 a tick lands at most 22 taps in any second, and both phones agree. Before the cap
+the second claim failed with 120. At the cap the script still beats the careful bot at tug, in 2.8 s instead of 0.6 s.
+The page also sends no more taps than the cap lets land (`net.js` `sendTaps`) and keeps the rest queued for later
+ticks, so a person mashing faster than 20 a second with two thumbs loses no tap: the claim with a page queueing 30 taps
+a second lands every one and drops none (it drops 8038 if the page sends 2 a tick instead).
+The cap bounds the cheat; it does not remove it. A real fix needs a referee that sees both thumbs, and there is none.
+Releases are not capped: swipe already counts at most one stroke per 0.18 s (`SWIPE.gap`), and a launch release
+carries its own hold time, which a script can set to the mark exactly. A rate cap cannot catch that; it is left open.

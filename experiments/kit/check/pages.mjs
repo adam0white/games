@@ -540,7 +540,7 @@ export const pageRuns = {
       hub = await hubState(); assert.equal(hub.look, look);
       assert.equal(hub.cards, look === 'trailer' ? 1 : MAIN.length, `${look}: cards`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${look}: no sideways scroll`);
-      assert.equal(await page.evaluate(() => [...document.querySelectorAll('a.card, #who button, #view, #motion, .turn, .dot, #lang')].filter(e => e.offsetParent).every(e => { const r = e.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })), true, `${look}: every control is at least 44 px`);
+      assert.equal(await page.evaluate(() => [...document.querySelectorAll('a.card, #who button, #view, #motion, .turn, .dot, #lang, .kit-lang-ask')].filter(e => e.offsetParent).every(e => { const r = e.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })), true, `${look}: every control is at least 44 px`);
       if (look === 'trailer') {
         assert.equal(await page.locator('.trailer .dot').count(), MAIN.length, 'a pick in the strip for every main game');
         assert.equal(await page.getAttribute('.trailer', 'aria-roledescription'), 'carousel');
@@ -633,6 +633,12 @@ export const pageRuns = {
         await page.click('#lang');
       }
     }
+    // In Turkish a game is called by the name it shows in Turkish (Lantern is Fener), on the card and the button that shows it.
+    const names = () => page.evaluate(() => [[...document.querySelectorAll('#main .name')].map(n => n.textContent).join(', '), [...document.querySelectorAll('.trailer .dot')].map(d => d.getAttribute('aria-label')).join(', ')]);
+    await page.click('#lang'); let [shown, dots] = await names();
+    assert.ok(/Fener/.test(shown) && !/Lantern/.test(shown) && /Fener/.test(dots) && /Karınca Terfisi/.test(dots) && !/Lantern|Ant Promotion/.test(dots), `Turkish names: ${shown} · ${dots}`);
+    await page.click('#lang'); [shown, dots] = await names();
+    assert.ok(/Lantern/.test(shown) && !/Fener/.test(shown) && /Lantern/.test(dots) && /Ant Promotion/.test(dots), `English names again: ${shown} · ${dots}`);
     // A short wide screen. Trailer: the 4:5 picture is whole (contained, in a box no wider than 0.8 times its height,
     // so it is near its own size), no more than 56% of the slide, and no word lies over it.
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -670,6 +676,18 @@ export const pageRuns = {
     await page.click('#lang'); assert.equal(await page.textContent('h1'), TITLE.tr, 'Turkish');
     assert.equal(new URL(page.url()).searchParams.get('lang'), 'tr', 'the address follows the language');
     assert.deepEqual(await page.evaluate(() => [document.querySelector('#lang').textContent.trim(), document.querySelector('#lang').getAttribute('aria-label')]), ['EN', 'EN · English'], 'in Turkish the button offers English');
+    // Beside it, "+" asks for another language (kit/lang.js): a small form whose Send posts the name, the page and the
+    // language in use, and nothing else, then thanks the visitor.
+    let asked = null;
+    await page.route('**/lab-api/lang-request', async route => { asked = route.request().postDataJSON(); await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+    assert.equal(await page.getAttribute('#lang + .kit-lang-ask', 'aria-label'), '+ Başka bir dil iste', 'the request entry is named in the page\'s language');
+    await page.click('.kit-lang-ask');
+    assert.deepEqual(await page.$eval('.kit-lang-dialog .discord a', a => [a.href, a.textContent, a.offsetHeight > 0]), ['https://discord.gg/nrGeCnhXFH', 'Dilini mi istiyorsun? Discord\'da sor', true], 'the form also points to the Discord channel for language requests');
+    await page.fill('#kit-lang-name', 'İspanyolca'); await page.click('.kit-lang-dialog [type=submit]');
+    await until(page, () => /Teşekkürler/.test(document.querySelector('.kit-lang-dialog [role=status]')?.textContent || ''), 'the request is thanked');
+    assert.deepEqual(asked, { lang: 'İspanyolca', page: '', cur: 'tr' }, 'only the name, the page and the language in use are sent');
+    await page.click('.kit-lang-dialog .close'); await page.unroute('**/lab-api/lang-request');
+    assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('kit-lang-ask')), true, 'closing returns the focus to "+"');
     await page.click('#view');
     assert.deepEqual(await cardHrefs(), MAIN.map(([href]) => `${href}?lang=tr`), 'the cards carry the language into the games');
     assert.match(await page.textContent('#main a.card[href^="/exile/"] .how'), /Yalnızca İngilizce/, 'Exile says it is in English only');
@@ -715,6 +733,11 @@ export const pageRuns = {
     await page.reload(); await page.waitForSelector('main a.card', { state: 'attached' });
     assert.equal(await page.getAttribute('#only', 'aria-pressed'), 'true', 'the filter is remembered');
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('exp:') && !k.startsWith('all:set:') && k !== 'kit:lang').join()), '', 'the page writes only its own keys');
+    // In Turkish an experiment shows the name it has in Turkish, and a Turkish line.
+    if (EXPERIMENTS.some(([href]) => href === '/advisors/')) {
+      await page.goto(`${base}/experiments/?lang=tr`); await until(page, () => window.experimentsState, 'the experiments page script');
+      assert.deepEqual(await page.$eval('a.card[data-href="/advisors/"]', a => [a.querySelector('b').textContent, /Twelve|voices/.test(a.textContent)]), ['İki Danışman', false], 'Two Advisors in Turkish');
+    }
   },
   // Cinderhill's determinism check: the browser runs a short fixed game and must reach the hash Node computes
   // (experiments/cinderhill/quick.js). Then the long run a phone player sends as one line (S2's 12,000 ticks).
@@ -1021,7 +1044,14 @@ export const pageRuns = {
     assert.ok(rows.every(r => r.fits) && rows.every(r => r.place !== ''), 'rows fit their table; people are numbered');
     assert.equal(await page.$('.board img'), null, 'and makes no element');
     assert.equal(await page.textContent('.board.daily .mine'), 'Yours today: 812');
-    assert.match(await page.textContent('#boards'), /Nobody has played today yet\. Be the first today\./, 'an empty daily table invites a first score');
+    assert.match(await page.textContent('#boards'), /Open today: share a score to put your name here\./, 'an empty daily table is open, not a count of nobody');
+    assert.doesNotMatch(await page.textContent('#boards'), /Nobody/, 'no "nobody" on the tables');
+    // Shared and found (third visitor review, 2026-12-01): the feed in the head, and a link preview with Lantern's art.
+    assert.equal(await page.getAttribute('link[rel="alternate"][type="application/atom+xml"]', 'href'), '/feed.xml');
+    const og = await page.$$eval('meta[property^="og:"], meta[name="twitter:card"]', ms => Object.fromEntries(ms.map(m => [m.getAttribute('property') ?? m.getAttribute('name'), m.content])));
+    assert.equal(og['og:image'], 'https://play.adamwhite.work/lantern/share.jpg'); assert.equal(og['twitter:card'], 'summary_large_image');
+    assert.ok(og['og:title'] && og['og:description'] && og['og:url'] === 'https://play.adamwhite.work/today/', 'a title, a line and the address for the preview');
+    assert.equal((await page.request.get(`${base}${new URL(og['og:image']).pathname}`)).status(), 200, 'the preview image is a file the site serves');
     assert.match(await page.textContent('.feed .item'), /^Mira set 1,240 on Lantern · Today's river · /);
     assert.deepEqual(await page.$$eval('.feed .item.is-bot', items => items.map(i => [/^Bots set today’s par on /.test(i.textContent), !!i.querySelector('.bot')])), [[true, true]], 'the bots are one marked line');
     assert.equal(await page.$('#streak'), null, 'no streak'); assert.equal(await page.evaluate(() => localStorage.getItem('today:days')), null, 'and nothing written');
@@ -1038,6 +1068,10 @@ export const pageRuns = {
     assert.deepEqual(await page.$eval('#river', r => { const c = getComputedStyle(r.querySelector('.river-card')), go = r.querySelector('.river-go');
       return [c.borderTopStyle, getComputedStyle(r.querySelector('.river-line')).fontFamily === getComputedStyle(document.querySelector('.board')).fontFamily, go.getAttribute('href'), go.getBoundingClientRect().height >= 44, getComputedStyle(go).textDecorationLine]; }), ['solid', true, '/lantern/', true, 'none'], 'the river card: bordered, the boards\' type, Play Lantern a 44 px button');
     await page.click('#lang'); assert.equal(await page.textContent('h1'), 'Bugün'); await until(page, () => /^ Bu haftanın nehri: 41 \/ 100\u00a0km · 7 oyuncu$/.test(document.querySelector('#river .river-line').textContent), 'the river card in Turkish');
+    // In Turkish Lantern is Fener, as the game calls itself: the featured daily, the tables and the river's button.
+    assert.equal(await page.textContent('.feat .game'), 'Fener'); assert.equal(await page.textContent('#river .river-go'), "Fener'i oyna");
+    assert.deepEqual(await page.$$eval('.board h3', h => h.map(x => x.textContent)), ['Fener · Günün nehri', 'Tohum Sapanı · Bugünün bahçesi', 'Fener · sonsuz nehir']);
+    assert.doesNotMatch(await page.textContent('main'), /Lantern/, 'no "Lantern" on the Turkish page');
     // Turkish: the bots' names in Turkish with their tag on the same line, and every link keeps ?lang=tr.
     assert.deepEqual(await page.$$eval('.board .par .nm', n => n.map(x => x.textContent)), ['Açgözlü bot', 'Akıntı botu']);
     assert.ok(await page.$$eval('.board .par .who-bot', w => w.every(x => Math.abs(x.querySelector('.nm').getBoundingClientRect().bottom - x.querySelector('.bot').getBoundingClientRect().bottom) < 8)), 'the tag does not wrap away from the name');
@@ -1046,6 +1080,7 @@ export const pageRuns = {
     assert.ok(await page.$$eval('.dailies .daily a, .board h3 a', a => a.every(x => x.getAttribute('href').endsWith('lang=tr'))), 'the dailies and the tables open in Turkish');
     assert.match(await page.textContent('#newAt'), /UTC gece yarısında\. Bu gecenin serası ise telefonundaki gece yarısında değişir\.$/);
     await page.click('#lang'); assert.equal(await page.getAttribute('.feat', 'href'), '/lantern/?daily=1', 'back in English, the links are bare');
+    assert.equal(await page.textContent('.feat .game'), 'Lantern', 'and Lantern is Lantern again');
     // No pulse: the dailies stay, the tables say they need a connection.
     await page.route('**/lab-api/pulse', route => route.abort('aborted'));
     await page.reload(); await until(page, () => window.todayState?.().pulse === 'off', 'the pulse fails quietly');
@@ -1053,12 +1088,16 @@ export const pageRuns = {
     assert.equal((await page.$$('.dailies .daily')).length + (await page.$$('.feat')).length, state.dailies.length - 1, 'the dailies are all still there (all but the never-opened locked one)');
     await page.unroute('**/lab-api/pulse');
     // A pulse with the bots alone: no Lately (a feed of bots reads as an empty site). A week with no metres: no row of dark lamps.
-    await page.route('**/lab-api/pulse', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ day, boards: [{ game: 'lantern-daily', daily: true, today: 0, rows: [{ n: 'Careful bot', s: 738, b: 1 }] }], feed: [{ game: 'lantern-daily', n: 'Careful bot', s: 738, t: Date.now() - 6e5, b: 1 }] }) }));
+    await page.route('**/lab-api/pulse', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ day, boards: [{ game: 'lantern-daily', daily: true, today: 0, rows: [{ n: 'Careful bot', s: 738, b: 1 }] }, { game: 'sling-daily', daily: true, today: 0, rows: [{ n: 'Quick bot', s: 994_996, b: 1 }] }], feed: [{ game: 'lantern-daily', n: 'Careful bot', s: 738, t: Date.now() - 6e5, b: 1 }] }) }));
     await page.route('**/lab-api/river', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ week: '2026-W49', total: 0, goal: 100_000, people: 0, done: false }) }));
     await page.reload(); await until(page, () => window.todayState?.().pulse === 'on' && !document.querySelector('#river').hidden, 'the bot-only pulse and an empty week');
     assert.equal(await page.isVisible('#lately'), false, 'no Lately with only bots in it');
     assert.equal(await page.locator('#river .river-bar').count(), 0, 'no lamps before the week has metres');
-    assert.equal(await page.textContent('#river .river-line'), "This week's river: 0 of 100\u00a0km");
+    // A week with no metres shows no "0 of 100 km" line at all: only what the river is and Play.
+    assert.equal(await page.locator('#river .river-line').count(), 0, 'no line while the week is at 0');
+    assert.deepEqual([await page.isVisible('#river .quiet'), await page.textContent('#river .river-go')], [true, 'Play Lantern']);
+    // Seed Sling's par in its own words: its score is 1,000,000 - seeds x 1,000 - seconds (sling/sim.js score()).
+    assert.equal(await page.textContent('.board:has(a[href^="/sling/"]) .par .score'), '5 seeds, 4s');
     // The root page's row with only the bots' par: plain words, no name.
     await page.goto(`${base}/?lang=en`); await until(page, () => document.querySelector('#today .ts-pulse')?.textContent, 'the par line');
     assert.equal(await page.textContent('#today .ts-pulse'), "Beat the bot's 738 on today's river");
@@ -1069,6 +1108,27 @@ export const pageRuns = {
     assert.deepEqual(await page.$$eval('#today .ts-chip', c => c.map(x => [x.classList.contains('done'), x.textContent])), [[true, "✓Done today: Today's river"], [true, "✓Done today: Today's field"], [false, 'Daily evening']]);
     assert.equal(await page.textContent('#today .ts-pulse'), "5 people played today · Today's river: best today 1,240", 'no player named on the root page');
     assert.equal(await page.getAttribute('#today', 'aria-label'), null, 'the link\'s own text is its name');
+    // The root page names its feed in the head and at its foot (third visitor review, 2026-12-01).
+    assert.equal(await page.getAttribute('link[rel="alternate"][type="application/atom+xml"]', 'href'), '/feed.xml');
+    assert.equal(await page.textContent('.foot a[href="/feed.xml"]'), 'Follow (feed)');
+    // On a phone the Today row is a scroll down, so the count's line carries "Today's dailies →" on the first screen, at
+    // no height of its own, in both languages, and with a filter on; from 700 px it is hidden (the row is in view there).
+    { const size = page.viewportSize();
+      const top = () => page.evaluate(() => { const a = document.querySelector('#todayTop'), r = a.getBoundingClientRect(), row = document.querySelector('.count-row').getBoundingClientRect(), c = document.querySelector('#count').getBoundingClientRect();
+        return { seen: r.height > 8 && r.bottom <= innerHeight && getComputedStyle(a).display !== 'none', flat: Math.abs(row.height - c.height) < 1, wide: document.documentElement.scrollWidth <= innerWidth, href: a.getAttribute('href'), text: a.textContent }; });
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        assert.deepEqual(await top(), { seen: true, flat: true, wide: true, href: '/today/', text: "Today's dailies →" }, `${width} px: Today on the first screen`);
+        await page.click('#who button[data-who="online"]');
+        assert.equal((await top()).flat, true, `${width} px, a filter on: the line does not grow`);
+        await page.click('#lang'); await until(page, () => document.documentElement.lang === 'tr', 'Turkish');
+        assert.deepEqual(await top(), { seen: true, flat: true, wide: true, href: '/today/?lang=tr', text: 'Bugünün oyunları →' }, `${width} px, Turkish, a filter on`);
+        assert.equal(await page.textContent('.foot a[href="/feed.xml"]'), 'Takip et (akış)');
+        await page.click('#who button[data-who="all"]'); assert.equal((await top()).flat, true, `${width} px, Turkish, all games`);
+        await page.click('#lang'); await until(page, () => document.documentElement.lang === 'en', 'English');
+      }
+      await page.setViewportSize({ width: 1440, height: 900 }); assert.equal(await page.isVisible('#todayTop'), false, 'hidden from 700 px, where the Today row is in view');
+      await page.setViewportSize(size); }
     assert.equal(await page.textContent('#today .ts-date'), await page.evaluate(() => new Intl.DateTimeFormat('en', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date())), 'the UTC day, as on /today/');
     await page.click('#lang'); await until(page, () => /Bugün/.test(document.querySelector('#today .ts-head').textContent), 'the row follows the page\'s language');
     assert.equal(await page.getAttribute('#today', 'href'), '/today/?lang=tr', 'and opens /today/ in Turkish');
@@ -1182,6 +1242,7 @@ export const pageRuns = {
     const before = await gameKeys();
     let state = await smallState(page);
     assert.equal(state.lang, 'en');
+    assert.deepEqual(await page.$eval('#home', a => [a.getAttribute('href'), a.textContent, a.getBoundingClientRect().height >= 24]), ['/', '‹ Pick a game', true], 'a way back to every game at the top (a visitor sent a link to this page has no other)');
     assert.equal(await page.textContent('#sound'), '♪ Music: on', 'the ♪ switch says it is music (owner, 2026-11-29); phone.mjs \'small music\' checks that it plays');
     assert.deepEqual(state.three, ['wild-pour', 'night-sand', 'thankful'], 'tonight is seeded by the day');
     assert.equal(state.pick, 'night-podwire', 'so is the pick');

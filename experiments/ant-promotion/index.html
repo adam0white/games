@@ -76,8 +76,8 @@
   #power small { display: block; font-size: 11px; font-weight: normal; }
   #say { position: fixed; left: 0; right: 0; top: 22%; text-align: center; font-size: 22px; font-weight: bold; pointer-events: none; opacity: 0; transition: opacity .3s; text-shadow: 0 2px 6px #000; padding: 0 1em; }
   #say.on { opacity: 1; }
-  /* the language switch: a globe and the code of the language in use (as in Fix-It Stall). On the menu it sits beside Rules, so the
-     title keeps its width; on the pause card it is in the top right corner. */
+  /* the language switch: a globe and the code of the language a press switches to (kit/lang.js). On the menu it sits beside Rules,
+     with the "+" that asks for another language, so the title keeps its width; on the pause card it is in the top right corner. */
   #paused > div { position: relative; }
   .language { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; vertical-align: top; padding: .55em .8em; font-weight: bold; }
   .language svg { width: 18px; height: 18px; }
@@ -110,12 +110,6 @@
 <button id="pause" aria-label="Pause" data-i18n-aria="pause">II</button>
 <button id="power"><span id="powerName"></span><small id="powerWait"></small></button>
 <div id="say"></div>
-<template id="languageIcon">
-  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-    <circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.5" ry="8"/><path d="M2 10h16"/>
-  </svg>
-  <span aria-hidden="true"></span>
-</template>
 
 <div id="menu" class="screen on"><div>
   <h1 data-i18n="title">Ant Promotion</h1>
@@ -131,7 +125,7 @@
   <p><button id="toMeadow"></button></p>
   <p><button id="toPractice" data-i18n="practice.button">Practice meadow</button></p>
   <p><button id="look" style="min-width:0"></button><button id="sound" style="min-width:0"></button></p>
-  <p><button id="rules" style="min-width:0"></button><button id="langMenu" class="language" data-i18n-aria="switchLanguage"></button></p>
+  <p><button id="rules" style="min-width:0"></button><span style="white-space:nowrap"><button id="langMenu" class="language"></button></span></p>
 </div></div>
 
 <div id="skins" class="screen"><div>
@@ -206,7 +200,7 @@
 </div></div>
 
 <div id="paused" class="screen"><div>
-  <h2 data-i18n="paused">Paused</h2><button id="langPause" class="language" data-i18n-aria="switchLanguage"></button>
+  <h2 data-i18n="paused">Paused</h2><button id="langPause" class="language"></button>
   <p><button id="resume" class="main" data-i18n="keepPlaying">Keep playing</button></p>
   <p><button id="practiceOther" data-i18n="practice.other" style="display:none">Try another animal</button></p>
   <p><button class="toMenu" data-i18n="menu">Menu</button></p>
@@ -231,9 +225,10 @@ import { readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
+import { langLabel, langAsk } from '../kit/lang.js';
 import { stick } from '../kit/stick.js';
 import { hint } from '../kit/hint.js';
-import { lab } from '../kit/lab.js'; // lab recording: the rec lines below
+import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the end cards
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c, #gl' }); // the portraits on the cards zoom with the menu; menus and text zoom, the field does not (WCAG 1.4.4; note #74)
 import { t, lang, setLang, apply, animal, skill, trait, line, title as titleOf, sight as sightText, tx, rivalName, tables, EPITHETS, TITLES, LINES, FEAR, KIN } from './words.js'; // English and Turkish
@@ -1019,7 +1014,8 @@ function translatePage() {
   const privacy = notice?.querySelector('a'); if (privacy) privacy.textContent = t('privacy');
   if (toggleText) toggleText.data = en ? toggleEn : t('labToggle');
   syncNotes();
-  for (const b of document.querySelectorAll('.language')) b.lastElementChild.textContent = t(en ? 'enCode' : 'trCode');
+  for (const b of document.querySelectorAll('.language')) langLabel(b, lang());
+  askLang.relabel();
   const hintLabel = document.querySelector('.kit-hint .label'); if (hintLabel) hintLabel.textContent = t('hint');
   menu();
   if (mode === 'skins') skins();
@@ -1033,9 +1029,9 @@ function translatePage() {
 }
 function syncNotes() { document.getElementById('notes-button')?.setAttribute('aria-label', t('notes')); }
 document.addEventListener('DOMContentLoaded', syncNotes, { once: true });
+const askLang = langAsk($('langMenu'), { lang });
 for (const id of ['langMenu', 'langPause']) {
   const button = $(id);
-  button.append($('languageIcon').content.cloneNode(true));
   button.addEventListener('click', () => {
     setLang(lang() === 'en' ? 'tr' : 'en');
     const url = new URL(location.href); // keep an explicit ?lang= in the address in step with the choice
@@ -1046,7 +1042,7 @@ for (const id of ['langMenu', 'langPause']) {
 translatePage();
 
 addEventListener('pagehide', () => { if (s && !s.dead) { save.stack = s.player.stack.slice(); save.xp = s.player.xp; keepNem(); store(); } });
-window.__ant = { get s() { return s; }, get mode() { return mode; }, get input() { return input(); }, get arrowTo() { return arrowTo; }, get save() { return save; }, get bubble() { return bubble; }, get beam() { return beam; }, get living() { return isLiving() ? L4 : null; }, get work() { return work.slice(); }, get meadow() { return mp; }, get practice() { return practice; }, look(n) { save.look = n; setLook(n); }, FORMS, me, level, step, powerOf, nemesisMob };
+if (agentRun()) window.__ant = { get s() { return s; }, get mode() { return mode; }, get input() { return input(); }, get arrowTo() { return arrowTo; }, get save() { return save; }, get bubble() { return bubble; }, get beam() { return beam; }, get living() { return isLiving() ? L4 : null; }, get work() { return work.slice(); }, get meadow() { return mp; }, get practice() { return practice; }, look(n) { save.look = n; setLook(n); }, FORMS, me, level, step, powerOf, nemesisMob };
 show('menu'); requestAnimationFrame(frame);
 </script>
 <script src="/notes/button.js" defer></script>

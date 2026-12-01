@@ -12,6 +12,8 @@ import { model, fetchPulse, el } from './pulse.js';
 
 const { t, lang, setLang } = words(TABLES);
 const box = typeof document === 'undefined' ? null : document.getElementById('today');
+// The one-line way to /today/ on a phone's first screen, beside the games' count (all/index.html #todayTop).
+const top = typeof document === 'undefined' ? null : document.getElementById('todayTop');
 let pulse = null;
 
 // Lantern first, then dailies this device has played, then the rest in list order; never a locked one.
@@ -49,6 +51,7 @@ function draw() {
   box.removeAttribute('aria-label');
   // From the Turkish page, /today/ opens in Turkish too.
   box.setAttribute('href', withLang('/today/', lang()));
+  if (top) { top.textContent = t('dailies') + ' →'; top.setAttribute('href', withLang('/today/', lang())); }
 }
 // A page kept open (or brought back) past midnight UTC asks for the new day's pulse.
 function refresh() { if (pulse?.day && pulse.day !== utcDay()) { pulse = null; fetchPulse().then(p => { if (p) pulse = model(p); draw(); }); } else draw(); }

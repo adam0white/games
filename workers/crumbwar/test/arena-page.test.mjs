@@ -153,7 +153,7 @@ const playHTML = readFileSync(new URL('../public/haul/play/index.html', import.m
 const flush = () => new Promise(resolve => setImmediate(resolve));
 let pageCount = 0;
 async function page(t, lang, { match = null, incoming = false, reloadQueue = false, offline = false, board = [], bots,
-  home, now = Date.now(), resetInMs = 1000, saved = {}, recordEvent } = {}) {
+  home, now = Date.now(), resetInMs = 1000, saved = {}, recordEvent, turnstile } = {}) {
   const doc = parsePage(lobbyHTML), get = id => doc.querySelector('#' + id);
   doc.documentElement = doc.querySelector('html');
   doc.body = doc.querySelector('body');
@@ -172,6 +172,7 @@ async function page(t, lang, { match = null, incoming = false, reloadQueue = fal
   globals(t, {
     sessionStorage: { setItem: (k, v) => session.set(k, v), getItem: k => session.get(k) ?? null, removeItem: k => session.delete(k) },
     ...(recordEvent && { recordEvent }),
+    ...(turnstile && { window: { turnstile } }),
     location: url, document: doc, PORTAL: 'test', addEventListener: events.addEventListener.bind(events),
     localStorage: { getItem(key) { return saved[key] ?? null; }, setItem(key, value) { saved[key] = value; } },
     history: { replaceState(_, __, value) { url.href = new URL(value, url); } },
@@ -187,6 +188,12 @@ async function page(t, lang, { match = null, incoming = false, reloadQueue = fal
       calls.push([opts.method, action]);
       if (opts.body) bodies.push([action, JSON.parse(opts.body)]);
       if (action === 'status' && !network.guest) return Response.json(null);
+      if (action === 'guest' && turnstile && !network.guest) {
+        const token = opts.headers['X-Turnstile-Token'];
+        network.tokens = [...network.tokens ?? [], token ?? null];
+        if (token !== 'pass') return Response.json({ error: 'refused', sitekey: 'site-key',
+          code: token ? 'turnstile-failed' : 'turnstile-required' }, { status: 403 });
+      }
       if (action === 'guest') network.guest = true;
       if (action === 'tester-unlock') {
         assert.ok(network.guest);
@@ -781,3 +788,44 @@ test('a Rival loss shows the counter for its table: far sugar or near sugar', as
   assert.ok(near.textContent.includes(tables.en['cue-rival-short-sugar']));
   assert.ok(!near.textContent.includes(tables.en['cue-rival'] ));
 });
+// Turnstile at guest creation: a stand-in for Cloudflare's widget answers with a fixed token or an error.
+function fakeTurnstile(answer) {
+  const rendered = [];
+  return { rendered, render(container, options) {
+    rendered.push({ container, options });
+    queueMicrotask(() => answer === 'error' ? options['error-callback']('300030') : options.callback(answer));
+    return 'widget-' + rendered.length;
+  }, remove() {} };
+}
+
+test('a new guest passes the human check once, with the sitekey the Arena sent', async t => {
+  const turnstile = fakeTurnstile('pass');
+  const p = await page(t, 'en', { turnstile });
+  await p.press('new-guest');
+  await flush();
+  assert.deepEqual(p.network.tokens, [null, 'pass']);
+  assert.equal(turnstile.rendered.length, 1);
+  const { container, options } = turnstile.rendered[0];
+  assert.equal(container, p.get('human-check'));
+  assert.deepEqual([options.sitekey, options.action, options.appearance], ['site-key', 'haul-guest', 'interaction-only']);
+  assert.equal(container.hidden, true, 'the widget box closes after the check');
+  assert.equal(p.get('new-guest').hidden, true);
+  await p.press('ranked');
+  assert.equal(turnstile.rendered.length, 1, 'an existing guest is not checked again');
+});
+
+for (const [answer, key] of [['error', 'humanCheck'], ['wrong', 'humanCheck']]) {
+  test(`a human check that ends in ${answer} shows a message and leaves the guest button ready`, async t => {
+    const turnstile = fakeTurnstile(answer);
+    const p = await page(t, 'en', { turnstile });
+    await p.press('new-guest');
+    await flush();
+    assert.equal(p.get('feedback').textContent, tables.en[key]);
+    assert.equal(p.network.guest, false);
+    assert.equal(p.get('new-guest').hidden, false);
+    assert.equal(p.get('new-guest').disabled, false);
+    await p.press('new-guest');
+    await flush();
+    assert.equal(turnstile.rendered.length, 2, 'a retry renders a fresh widget for a fresh token');
+  });
+}
