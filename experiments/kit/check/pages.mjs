@@ -236,8 +236,8 @@ export const pages = {
       assert.equal(await page.getAttribute('#toToday', 'href'), '/today/'); assert.equal(await page.isVisible('#toToday'), true);
       await page.click('#shareDay'); await until(page, () => window.copied, 'the card is copied');
       const card = await page.evaluate(() => window.copied);
-      assert.match(card, won ? /^🌱 Tohum Sapanı · Bugünün bahçesi · \d{1,2} [A-ZÇŞÖÜİĞ][a-zçşöüığ]{2}\n[⭐☆]{3} [1-3]\/3\nhttps:\/\/play\.adamwhite\.work\/today\/$/u
-        : /^🌱 Tohum Sapanı · Bugünün bahçesi · \d{1,2} [A-ZÇŞÖÜİĞ][a-zçşöüığ]{2}\n🟦*⬜+ X\/3\nhttps:\/\/play\.adamwhite\.work\/today\/$/u, 'the card, in Turkish');
+      assert.match(card, won ? /^🌱 Tohum Sapanı · Bugünün bahçesi · \d{1,2} [A-ZÇŞÖÜİĞ][a-zçşöüığ]{2}\n[⭐☆]{3} [1-3]\/3\nhttps:\/\/play\.adamwhite\.work\/today\/\?src=friend$/u
+        : /^🌱 Tohum Sapanı · Bugünün bahçesi · \d{1,2} [A-ZÇŞÖÜİĞ][a-zçşöüığ]{2}\n🟦*⬜+ X\/3\nhttps:\/\/play\.adamwhite\.work\/today\/\?src=friend$/u, 'the card, in Turkish');
       if (!won) {
         const blooming = [...card.split('\n')[1].split(' ')[0]].filter(c => c === '🟦').length;
         assert.equal(kicker === 'Az kaldı' ? blooming * 3 >= patches * 2 : kicker.startsWith(`${patches} yatağın ${blooming} `), true, 'the eyebrow and the card agree');
@@ -285,7 +285,7 @@ export const pages = {
       await page.click('#shareDay'); await until(page, () => window.copied, 'the card is copied');
       await page.waitForTimeout(300); page.off('request', spy);
       assert.deepEqual(asked, [], 'Share today asks no server');
-      assert.match(await page.evaluate(() => window.copied), /^🌾 Harvest Morning · Today’s field · [A-Z][a-z]{2} \d{1,2}\n[⭐☆]{3} (X|[0-3])\/3 · \d+ wheat\nhttps:\/\/play\.adamwhite\.work\/today\/$/u);
+      assert.match(await page.evaluate(() => window.copied), /^🌾 Harvest Morning · Today’s field · [A-Z][a-z]{2} \d{1,2}\n[⭐☆]{3} (X|[0-3])\/3 · \d+ wheat\nhttps:\/\/play\.adamwhite\.work\/today\/\?src=friend$/u);
       assert.equal(await page.textContent('#shareDay'), 'Copied');
     },
   },

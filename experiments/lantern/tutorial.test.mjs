@@ -182,7 +182,7 @@ test('the first missed ember is a miss the page can name, and each repeat has it
 });
 
 test('every retry and miss names a cause the page has words for', async () => {
-  const { tables: words } = await import('./words.js?v=10');
+  const { tables: words } = await import('./words.js?v=11');
   for (const lang of Object.keys(words)) for (const why of WHY) assert.ok(words[lang][whyKey(why)], `${lang} ${whyKey(why)}`);
   for (const lang of Object.keys(words)) for (const key of ['tutSteerAgain', 'tutTiltAgain', 'tutPressAgain', 'tutEmberAgain', 'tutFadeAgain', 'tutHeartAgain', 'tutRockAgain', 'tutFieldAgain']) {
     const lines = [1, 2, 3].map(n => words[lang][againKey(key, n)]);
