@@ -4,8 +4,8 @@
 // real one and must break the line. With --mutate=... the whole check runs against that bad rule and must exit 1.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { newRun, step, act, done, result, toSave, fromSave, foeRadius, GRADE, COST, KINDS, FIRST_WAVE_AT, SAVE_KEY, SAVE_VERSION, WAVES, TPS, FOES } from './sim.js';
-import { play, summary, drive, OPTS } from './bots.mjs';
+import { newRun, step, act, done, result, toSave, fromSave, foeRadius, spawnFoe, GRADE, COST, KINDS, FIRST_WAVE_AT, SAVE_KEY, SAVE_VERSION, WAVES, TPS, DT, FOES, VITALITY } from './sim.js';
+import { play, summary, drive, OPTS, SWAPS } from './bots.mjs';
 import { tables } from './words.js';
 
 const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) ?? '').split('=')[1];
@@ -37,7 +37,17 @@ const depthProblems = o => {
   return out;
 };
 line('4. depth: each one-kind plan wins 30 points fewer and keeps 15 points less tissue than the mixed plan', () => { const p = depthProblems(opts); assert.deepEqual(p, [], p.join('; ')); });
-line('5. known bad: rushers that survive binding break the depth line', () => assert.ok(depthProblems(OPTS.nobind).length > 0, 'depth held with deathless rushers'));
+// 4b: the full plan beats the same plan with any one kind swapped for another, so the best plan uses every kind.
+const swapProblems = o => {
+  const full = sum('sensible', o), out = [];
+  for (const k of [...SWAPS.map(([a, b]) => `swap-${a}-${b}`), 'swap-mark-rush-nosignal']) { const r = sum(k, o); if (!(r.kept <= full.kept - 0.05 && r.wins <= full.wins)) out.push(`${k} ${pc(r.wins)} wins, ${pc(r.kept)} kept against ${pc(full.wins)}, ${pc(full.kept)}`); }
+  return out;
+};
+line('4b. every kind has a job: swapping any one kind for another keeps at least 5 points less tissue', () => { const p = swapProblems(opts); assert.deepEqual(p, [], p.join('; ')); });
+// 5: a rusher that binds is gone. Measured as the tissue that deathless rushers would add to the full plan.
+const bindCost = o => sum('sensible', { ...o, noBind: true }).kept - sum('sensible', o).kept;
+line('5. binding death is a real cost: deathless rushers would keep at least 15 points more tissue', () => { const d = bindCost(opts); assert.ok(d >= 0.15, `gain ${pc(d)}`); });
+line('5. known bad: with rushers that survive binding the cost is gone', () => assert.ok(bindCost(OPTS.nobind) < 0.15));
 
 // ---------------------------------------------------------------- 6: inflammation
 const inflameProblems = o => {
@@ -61,7 +71,7 @@ line('7. memory is visible: a cleared kind raises damage and marks later pathoge
 
 // ---------------------------------------------------------------- 8: node infection
 line('8. without eaters, tissue cells stay taken or scarred at least twice as long; only eaters clean them', () => {
-  const r = sum('only-rush'), m = sum('sensible');
+  const r = sum('swap-eat-rush'), m = sum('sensible'); // the plan without eaters that lasts the whole run
   assert.ok(r.infected >= 2 * m.infected, `${r.infected.toFixed(0)} s against ${m.infected.toFixed(0)} s`);
   for (const k of ['only-rush', 'only-mark']) for (let seed = 1; seed <= 5; seed++) assert.equal(play(k, seed, opts).stats.cleansed, 0, `${k} cleaned a cell`);
 });
@@ -107,6 +117,43 @@ line('13. save: versioned key, mid-wave round trip finishes exactly like an unbr
   assert.equal(load('nonsense'), null);
 });
 line('13. the same seed and the same inputs give the same run', () => assert.deepEqual(result(play('random', 9, opts)), result(play('random', 9, opts))));
+
+line('13. a broken save is refused, not loaded (missing pools, hosts, collector, memory, stats; numbers that are not numbers)', () => {
+  const good = toSave(newRun(4, opts));
+  assert.ok(load(JSON.parse(JSON.stringify(good))), 'a good save did not load');
+  const broken = {
+    'pools too short': o => { o.pools = o.pools.slice(0, 3); },
+    'hosts missing': o => { delete o.hosts; },
+    'hosts too short': o => { o.hosts = o.hosts.slice(0, 2); },
+    'collector missing': o => { o.col = null; },
+    'memory not an object': o => { o.mem = 'x'; },
+    'stats missing': o => { delete o.stats; },
+    'health not a number': o => { o.vit = 'lots'; },
+    'protein not finite': o => { o.prot = null; },
+    'wave not a number': o => { o.wave = '3'; },
+  };
+  for (const [what, spoil] of Object.entries(broken)) { const o = JSON.parse(JSON.stringify(good)); spoil(o); assert.equal(load(o), null, `${what}: loaded`); }
+});
+
+// ---------------------------------------------------------------- round 2: the boss and the first wave
+line('r2. the fungus drags an eater that holds it at about half speed; it is never frozen', () => {
+  const s = newRun(2, opts); s.prot = 99; s.next = 1e9;
+  act(s, { t: 'open', n: 5, kind: 'eat' });
+  spawnFoe(s, 'fun', 0, 330);
+  let heldTicks = 0, moved = 0;
+  for (let i = 0; i < 30 * TPS; i++) { const f = s.foes.find(x => x.k === 'fun'); if (!f) break; const d0 = f.d; step(s); if (f.held) { heldTicks++; moved += f.d - d0; } }
+  assert.ok(heldTicks > 2 * TPS, `the eater held the fungus for only ${(heldTicks / TPS).toFixed(1)} s`);
+  const rate = moved / (heldTicks * DT) / FOES.fun.speed;
+  assert.ok(rate >= 0.35 && rate <= 0.65, `held fungus moved at ${rate.toFixed(2)} of its speed`);
+});
+const waveOneLoss = (kind, o) => {
+  const s = newRun(7, o); act(s, { t: 'open', n: 5, kind });
+  while (s.wave < 1 || s.phase === 'wave') { step(s); if (done(s)) break; }
+  return VITALITY - s.vit;
+};
+line('r2. a first pick of any kind holds wave 1 alone (loses at most 2 tissue, no help from the collector)', () => {
+  for (const k of KINDS) { const lost = waveOneLoss(k, opts); assert.ok(lost <= 2, `${k} alone lost ${lost} in wave 1`); }
+});
 
 // ---------------------------------------------------------------- words
 line('words: English and Turkish have the same keys, none empty', () => {

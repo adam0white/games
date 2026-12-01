@@ -6,6 +6,7 @@
 //   { t: 'grow', n }         grow the pool at niche n (two times at most)
 //   { t: 'signal', n }       cytokine signal at the pool at niche n (from wave 3, once every 20 s per pool)
 //   { t: 'aim', x, y }       where the collector drifts
+//   { t: 'call' }            between waves: call the next wave now, for a little protein (more the earlier)
 // The whole state is plain JSON (the random source is a number in it), so a save is the state itself.
 import { gradient } from '../kit/curve.js';
 import { share } from '../kit/econ.js';
@@ -42,17 +43,19 @@ export const GROW = [6, 9];             // the first and second growth
 export const RANGE = [72, 90, 108];     // by level
 const EAT = { cap: [1, 1, 2], speed: 36, dps: 7, rest: 2, regen: 8, cleanse: 3 };
 const RUSH = { cap: [3, 4, 6], speed: 112, burst: 22, regen: [3.6, 2.8, 2.0], vsFungus: 0.3 };
-const MARK = { every: [1.3, 1.0, 0.8], speed: 150, hit: 2, tag: 3, slow: 0.5, amp: 1.5 };
+const MARK = { every: [1.3, 1.0, 0.8], speed: 150, hit: 3, tag: 3, slow: 0.5, amp: 1.5 };
 const HOT = { r: 100, secs: 12, cd: 20, rate: 2.0, move: 1.5, hold: 0.6, burn: 0.045 };
 export const SIGNAL = HOT;
+const GATHER = 40;                      // the collector picks up drops this near its resting spot by itself
 const DROP_LIFE = 30, CARRY = 3, COLLECTOR_RATE = 1.6, COLLECTOR_TOP = 50;
+const FUNGUS_DRAG = 0.5;               // a held fungus moves at this share of its speed
 const HOST_EVERY = 16, INCUBATE = 7, SHED_EVERY = 6, SHEDS = 5, SCAR = 2;
 
 // Pathogen kinds: health, speed, radius, cost on reaching the vessel, protein dropped when cleared.
 export const FOES = {
   bac: { hp: 30, speed: 22, r: 9, leak: 1, drop: 1 },
   vir: { hp: 6, speed: 32, r: 4.5, leak: 1, drop: 0 },
-  fun: { hp: 300, speed: 10, r: 19, leak: 5, drop: 4 },
+  fun: { hp: 220, speed: 10, r: 19, leak: 3, drop: 4 },
 };
 
 // One gradient for every scalar difficulty touches (principles §1): pathogen health and speed by wave (0-based).
@@ -63,7 +66,7 @@ export const GRADE = gradient({ half: 2 }, {
 
 // The eight waves. Each group: kind, count, lane (0, 1, or 2 for alternating), gap in seconds, start offset, health factor.
 export const WAVES = [
-  [['bac', 6, 0, 2.6, 0]],
+  [['bac', 6, 0, 2.6, 0, 0.4]],          // 0.4 health: any first pick holds it alone
   [['bac', 10, 2, 1.8, 0]],
   [['vir', 6, 1, 1.6, 0], ['bac', 5, 0, 2.4, 2]],
   [['bac', 16, 2, 1.1, 0], ['bac', 5, 2, 3, 6, 1.7]],
@@ -101,7 +104,7 @@ export function newRun(seed = 1, opts = {}) {
     hosts: HOSTS.map(([x, y, lane], i) => ({ x, y, lane, inf: 0, timer: HOST_EVERY * TPS * (0.4 + 0.15 * i), shed: 0, cleanse: 0 })),
     col: { x: HOME.x, y: HOME.y - 30, ax: HOME.x, ay: HOME.y - 30, carry: 0 },
     mem: { bac: 0, vir: 0, fun: 0 },
-    stats: { gathered: 0, spent: 0, bound: 0, leaks: 0, burned: 0, signals: 0, infectedSecs: 0, cleansed: 0, cleared: 0, opened: 0, grown: 0, firstOpen: null, waveAt: [] },
+    stats: { gathered: 0, spent: 0, bound: 0, leaks: 0, burned: 0, signals: 0, infectedSecs: 0, leakBy: { bac: 0, vir: 0, fun: 0 }, scars: 0, called: 0, cleansed: 0, cleared: 0, opened: 0, grown: 0, firstOpen: null, waveAt: [] },
     ev: [],
   };
 }
@@ -110,11 +113,19 @@ export const done = s => s.phase === 'won' || s.phase === 'lost';
 // ---------------------------------------------------------------- inputs
 export function canOpen(s, n, kind) { return !done(s) && n >= 0 && n < NICHES.length && !s.pools[n] && KINDS.includes(kind) && s.prot >= COST[kind]; }
 export function canGrow(s, n) { const p = s.pools[n]; return !done(s) && !!p && p.lv < 2 && s.prot >= GROW[p.lv]; }
+export const callBonus = s => Math.min(3, Math.floor((s.next - s.tick) / TPS / 4));
+export function canCall(s) { return !done(s) && s.phase === 'calm' && s.wave > 0 && s.wave < WAVES.length; }
 export function signalOpen(s) { return s.wave >= SIGNAL_FROM; }
 export function canSignal(s, n) { const p = s.pools[n]; return !done(s) && !!p && signalOpen(s) && s.tick >= p.cd; }
 export function act(s, a) {
   if (done(s)) return false;
   if (a.t === 'aim') { s.col.ax = Math.max(8, Math.min(WORLD.w - 8, +a.x)); s.col.ay = Math.max(40, Math.min(WORLD.h - 8, +a.y)); return true; }
+  if (a.t === 'call') {
+    if (!canCall(s)) return false;
+    const bonus = Math.max(0, callBonus(s)); s.prot += bonus; s.next = s.tick; s.stats.called = (s.stats.called ?? 0) + 1;
+    s.ev.push({ e: 'call', bonus });
+    return true;
+  }
   if (a.t === 'open') {
     if (!canOpen(s, a.n, a.kind)) { s.ev.push({ e: 'refuse', n: a.n, why: s.pools[a.n] ? 'taken' : 'protein' }); return false; }
     s.prot -= COST[a.kind]; s.stats.spent += COST[a.kind]; s.stats.opened++;
@@ -201,6 +212,8 @@ function waves(s) {
     }
   }
 }
+// For checks: a pathogen of kind k at distance d along a lane, at base health and speed.
+export const spawnFoe = (s, k, lane, d) => spawn(s, k, lane, d, FOES[k].hp, FOES[k].speed);
 function spawn(s, k, lane, d, hp, speed) {
   const [x, y] = at(lane, d);
   s.foes.push({ id: s.id++, k, lane, d, x, y, hp, max: hp, speed, tag: 0, held: 0, seen: s.mem[k] > 0 });
@@ -229,9 +242,10 @@ function foes(s) {
   const zs = zonesNow(s);
   for (const f of s.foes) {
     if (f.dead) continue;
-    if (f.held) continue; // held in an eater's grip
+    // held in an eater's grip: small pathogens stop; the fungus drags the eater along at half speed
+    if (f.held && f.k !== 'fun') continue;
     // swelling in a hot zone holds pathogens back as well as your collector
-    const slow = (f.tag > s.tick ? MARK.slow : 1) * (zs.length && zs.some(z => Math.hypot(z.x - f.x, z.y - f.y) <= HOT.r) ? HOT.hold : 1);
+    const slow = (f.held ? FUNGUS_DRAG : 1) * (f.tag > s.tick ? MARK.slow : 1) * (zs.length && zs.some(z => Math.hypot(z.x - f.x, z.y - f.y) <= HOT.r) ? HOT.hold : 1);
     f.d += f.speed * slow * DT;
     [f.x, f.y] = at(f.lane, f.d);
     if (f.k === 'vir') {
@@ -239,11 +253,13 @@ function foes(s) {
         h.inf = 1; h.shed = INCUBATE * TPS; f.gone = true; s.ev.push({ e: 'infect', h: i }); break;
       }
     }
-    if (!f.gone && f.d >= PATH[f.lane].len) { f.gone = true; s.vit -= FOES[f.k].leak; s.stats.leaks += FOES[f.k].leak; s.ev.push({ e: 'leak', k: f.k, lane: f.lane }); }
+    if (!f.gone && f.d >= PATH[f.lane].len) { f.gone = true; s.vit -= FOES[f.k].leak; s.stats.leaks += FOES[f.k].leak; s.stats.leakBy ??= {}; s.stats.leakBy[f.k] = (s.stats.leakBy[f.k] ?? 0) + FOES[f.k].leak; s.ev.push({ e: 'leak', k: f.k, lane: f.lane }); }
   }
 }
 
 function targetsIn(s, p, range) { return s.foes.filter(f => !f.dead && !f.gone && Math.hypot(f.x - p.x, f.y - p.y) <= range); }
+// Free virus particles are too small for eaters and rushers to catch: only the markers' antibodies neutralise them.
+const catchable = f => f.k !== 'vir';
 function cells(s) {
   for (const [n, p] of s.pools.entries()) {
     if (!p) continue;
@@ -275,7 +291,7 @@ function cells(s) {
     let tgt = c.tgt && byId.get(c.tgt);
     if (tgt && (tgt.dead || tgt.gone || Math.hypot(tgt.x - p.x, tgt.y - p.y) > range * 1.3)) { if (tgt.held === c.id) tgt.held = 0; tgt = null; c.tgt = null; }
     if (c.kind === 'rush') {
-      if (!tgt) { const ts = nearOf(c.n, p, range).filter(f => !(claimed.has(f.id) && f.hp <= RUSH.burst)); ts.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y)); tgt = ts[0]; c.tgt = tgt?.id ?? null; if (tgt) claimed.add(tgt.id); }
+      if (!tgt) { const ts = nearOf(c.n, p, range).filter(f => catchable(f) && !(claimed.has(f.id) && f.hp <= RUSH.burst)); ts.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y)); tgt = ts[0]; c.tgt = tgt?.id ?? null; if (tgt) claimed.add(tgt.id); }
       const sp = RUSH.speed * (hot ? HOT.move : 1);
       if (tgt) {
         if (moveTo(c, tgt.x, tgt.y, sp) <= foeRadius(tgt) + 3) {
@@ -291,7 +307,7 @@ function cells(s) {
       if (c.host != null && !(s.hosts[c.host].inf === 1 || s.hosts[c.host].inf === 2)) c.host = null;
       const resting = (c.rest ?? 0) > s.tick;
       if (!tgt && c.host == null && !resting) {
-        const ts = nearOf(c.n, p, range).filter(f => !f.held || f.held === c.id);
+        const ts = nearOf(c.n, p, range).filter(f => catchable(f) && (!f.held || f.held === c.id));
         ts.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y));
         tgt = ts[0]; c.tgt = tgt?.id ?? null;
         if (!tgt) { const hi = s.hosts.findIndex(h => (h.inf === 1 || h.inf === 2) && Math.hypot(h.x - p.x, h.y - p.y) <= range + 10 && !s.cells.some(o => o !== c && o.host === s.hosts.indexOf(h))); if (hi >= 0) c.host = hi; }
@@ -334,8 +350,17 @@ function puffs(s) {
 
 function collector(s) {
   const c = s.col, slow = inZone(s, c.x, c.y) && !s.opts.noInflame ? 0.5 : 1;
-  // It drifts after the aim (kit/feel.js follow), never faster than its top speed.
-  const nx = follow(c.x, c.ax, DT, COLLECTOR_RATE), ny = follow(c.y, c.ay, DT, COLLECTOR_RATE);
+  // Where it heads: home on its own once full; else a drop within GATHER of the spot you set, while it is near that
+  // spot; else the spot. So a player sets a resting spot now and then instead of steering every second.
+  let tx = c.ax, ty = c.ay;
+  if (c.carry >= CARRY) { tx = HOME.x; ty = HOME.y; }
+  else if (Math.hypot(c.x - c.ax, c.y - c.ay) <= GATHER + 12) {
+    let bd = Infinity;
+    for (const d0 of s.drops) { if (d0.age >= DROP_LIFE * TPS) continue; const da = Math.hypot(d0.x - c.ax, d0.y - c.ay); if (da <= GATHER) { const dc = Math.hypot(d0.x - c.x, d0.y - c.y); if (dc < bd) { bd = dc; tx = d0.x; ty = d0.y; } } }
+  }
+  c.auto = tx !== c.ax || ty !== c.ay;
+  // It drifts after the target (kit/feel.js follow), never faster than its top speed.
+  const nx = follow(c.x, tx, DT, COLLECTOR_RATE), ny = follow(c.y, ty, DT, COLLECTOR_RATE);
   let dx = nx - c.x, dy = ny - c.y; const d = Math.hypot(dx, dy), top = COLLECTOR_TOP * slow * DT;
   if (d > top) { dx *= top / d; dy *= top / d; }
   c.x += dx; c.y += dy;
@@ -345,7 +370,7 @@ function collector(s) {
   }
   if (c.carry && Math.hypot(c.x - HOME.x, c.y - HOME.y) <= HOME.r) { s.prot += c.carry; s.stats.gathered += c.carry; s.ev.push({ e: 'unload', n: c.carry }); c.carry = 0; }
 }
-export const COLLECTOR = { rate: COLLECTOR_RATE, top: COLLECTOR_TOP, carry: CARRY, dropLife: DROP_LIFE };
+export const COLLECTOR = { rate: COLLECTOR_RATE, top: COLLECTOR_TOP, carry: CARRY, dropLife: DROP_LIFE, gather: GATHER };
 
 // ---------------------------------------------------------------- results and saves
 export function result(s) {
@@ -353,11 +378,18 @@ export function result(s) {
     won: s.phase === 'won', lost: s.phase === 'lost', wave: s.wave, kept: Math.max(0, s.vit) / VITALITY,
     seconds: s.tick / TPS, gathered: s.stats.gathered, spent: s.stats.spent, bound: s.stats.bound, burned: s.stats.burned,
     signals: s.stats.signals, leaks: s.stats.leaks, infectedSecs: s.stats.infectedSecs, cleansed: s.stats.cleansed,
+    leakBy: { bac: 0, vir: 0, fun: 0, ...s.stats.leakBy }, scars: s.stats.scars ?? 0,
     learned: Object.entries(s.mem).filter(([, v]) => v > 0).map(([k]) => k), mem: { ...s.mem },
   };
 }
 export function toSave(s) { const { ev, ...rest } = s; return JSON.parse(JSON.stringify({ ...rest, ev: [] }, (k, v) => v === Infinity ? 1e9 : v)); }
 export function fromSave(o) {
-  if (!o || typeof o !== 'object' || o.v !== SAVE_VERSION || !Array.isArray(o.foes) || !Array.isArray(o.pools) || typeof o.tick !== 'number') return null;
+  const obj = x => !!x && typeof x === 'object' && !Array.isArray(x), num = x => typeof x === 'number' && Number.isFinite(x);
+  if (!obj(o) || o.v !== SAVE_VERSION || !num(o.tick) || !num(o.vit) || !num(o.prot) || !num(o.wave) || !num(o.next) || !num(o.r)) return null;
+  if (!Array.isArray(o.pools) || o.pools.length !== NICHES.length || !o.pools.every(p => p === null || (obj(p) && KINDS.includes(p.kind) && num(p.lv)))) return null;
+  if (!Array.isArray(o.hosts) || o.hosts.length !== HOSTS.length || !o.hosts.every(obj)) return null;
+  if (!['foes', 'cells', 'puffs', 'drops', 'queue'].every(k => Array.isArray(o[k]))) return null;
+  if (!obj(o.col) || !num(o.col.x) || !num(o.col.y) || !obj(o.mem) || !obj(o.stats) || !obj(o.opts)) return null;
+  if (!['calm', 'wave', 'won', 'lost'].includes(o.phase)) return null;
   return { ...o, ev: [] };
 }
