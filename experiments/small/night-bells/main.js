@@ -6,8 +6,8 @@ import { music } from '../../kit/music.js';
 import { onLeave, isPauseKey } from '../../kit/pause.js';
 import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
-import { shareLink } from '../../kit/room.js';
-import { shareImage } from '../../kit/share.js';
+import { shareImage, shareText } from '../../kit/share.js';
+import { dayCard } from '../../kit/daycard.js';
 import { noZoom } from '../../kit/zoom.js';
 import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
@@ -238,13 +238,16 @@ async function makePicture() {
     return blob ? new File([blob], `night-bells-${today}.png`, { type: 'image/png' }) : null;
   } catch { return null; }
 }
-const shareText = () => t('shareText', { day: dayLabel(today), rings: daily.rings, together: daily.together });
+// Share today (kit/daycard.js): the day's best peal as a card, rang the village bright or not, its rings and its
+// together strikes; never the idea, the seed or when each bell rang. With the picture where the share sheet takes files,
+// else the card alone, through the share sheet or the clipboard (until 2026-11-30 a desktop downloaded the picture).
+const dayText = () => dayCard({ game: 'night-bells', day: today, lang: WORDS.lang(), marks: [daily.won ? 'hit' : 'miss'], parts: [{ n: daily.rings, unit: 'rings' }, { n: daily.together, unit: 'together' }] });
 async function shareDaily() {
-  const url = location.origin + location.pathname, text = shareText();
+  const text = dayText();
   rec.event('share', { what: 'daily', picture: !!picture });
-  // The picture through the kit (share sheet, else a download); the text and link when there is no picture.
-  if (picture && await shareImage(picture, { name: picture.name, text: `${text}\n${url}` }) !== 'failed') return;
-  if (await shareLink(url, text) === 'copied') { $('toast').textContent = t('copied'); $('toast').hidden = false; }
+  let files = false; try { files = !!picture && !!navigator.canShare?.({ files: [picture] }); } catch {}
+  if (files && await shareImage(picture, { name: picture.name, text }) !== 'failed') return;
+  if (await shareText(text) === 'copied') { $('toast').textContent = t('copied'); $('toast').hidden = false; }
 }
 
 for (const id of ['sound1','sound2']) $(id).onclick = () => {

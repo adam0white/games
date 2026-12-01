@@ -80,6 +80,8 @@
     display: grid; place-items: center; width: 32px; height: 32px; margin: 0; border: 2px solid #7fe07a;
     border-radius: 50%; color: #a4ec9d; background: #213523; font-size: 22px; line-height: 1; }
   #share { min-width: 9em; }
+  /* A daily result has two share buttons on one row: the postcard and the spoiler-free Share today (kit/daycard.js). */
+  #done p:has(> #shareDay:not([hidden])) button { min-width: 0; padding-inline: .8em; }
   #postcardDialog { box-sizing: border-box; width: min(95vw, 480px); max-height: 92dvh; overflow-y: auto; touch-action: pan-y; padding: 14px; text-align: center; color: #fff4dc; background: #281e3d; border: 2px solid #ffd98a; border-radius: 18px; }
   #postcardDialog::backdrop { background: #130d24dc; }
   #cardPreview canvas { display: block; width: 100%; height: auto; border-radius: 10px; }
@@ -168,7 +170,7 @@
     <p id="payoff" hidden></p>
     <canvas id="strip" role="img" data-i18n-aria="strip"></canvas>
     <div id="week" role="group" data-i18n-aria="week" hidden></div>
-    <p><button id="share" data-i18n="viewCard"></button></p>
+    <p><button id="share" data-i18n="viewCard"></button><button id="shareDay" hidden></button></p>
   </div></div>
   <div class="result-actions">
     <p><button id="next" class="main"></button></p>
@@ -192,6 +194,8 @@ import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
 import { home } from '../kit/home.js';
+import { dayCard, starMarks } from '../kit/daycard.js';
+import { dayShare } from '../kit/share.js';
 import { settings } from '../kit/settings.js';
 import { hint as firstHint } from '../kit/hint.js';
 import { i18n } from './words.js';
@@ -282,6 +286,8 @@ const voice = kind => { // each kind of villager says something as they pass it 
 // Opened from the small games' home (?from=small), the menu and result cards get the way back, and a won village is
 // reported there (kit/home.js).
 const rec = home(lab('grapevine', { lang }), { slug: 'grapevine', back: ['#menu > div', '#done .result-actions'], lang });
+// Share today (kit/daycard.js): the daily village's stars; never the route, the hops or the news (the postcard has those).
+const dayButton = dayShare($('shareDay'), () => mode === 'daily' && result === 'won' ? dayCard({ game: 'grapevine', day: dailyKey, lang: lang(), marks: starMarks(lastStars), score: { n: lastStars, of: 3 } }) : '', { lang });
 // Options a player can change (kit/settings.js), each with a default; every run records the values in use.
 //   pace: how fast the news travels from villager to villager (ticks per hop: calm 24, normal 18, quick 10);
 //   hints: after how many wrong deliveries the hint button appears ('off': never);
@@ -1329,6 +1335,7 @@ function resultWords() {
     if (moreSave.best > moreSave.run) lines.push(labelledPicture(`🏅 ${top}`, word('moreBest', { n: top })));
   }
   week();
+  dayButton.show(mode === 'daily');
   $('doneLine').replaceChildren(...lines);
   const pay = $('payoff');
   pay.hidden = !payoff;
