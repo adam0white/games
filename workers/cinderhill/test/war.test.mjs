@@ -18,9 +18,9 @@ function room() {
   return { hill, advance };
 }
 /** A page: a NetHost joined to the room. `lose` drops the nth order it is handed (a broken page). */
-function page(hill, { team = 0, bot = null, sim = WIRE, lose = 0 } = {}) {
+function page(hill, { team = 0, bot = null, sim = WIRE, lose = 0, token = '' } = {}) {
   let n = 0, server = null;
-  const p = { desync: 0, closed: null, text: [], token: '' };
+  const p = { desync: 0, closed: null, text: [], token };
   p.net = new NetHost({ seed: 77, mission: 'crossing', ai: {} }, { send: text => { if (server?.open) hill.message(server, text); }, team, bot });
   /** Join, or join again after a drop with the seat's token and the next tick this page needs. */
   p.join = () => {
@@ -109,4 +109,46 @@ test('the same orders played without a room give the same hill (the wire changes
   while (direct.sim.tick < a.net.sim.tick) { const r = startAt + 1 + direct.sim.tick; while (k < orders.length && orders[k][0] === r) { const c = orders[k++]; direct.sim.order({ ...decodeOrder(c, 3), id: c[2] * 4 + c[1], tick: direct.sim.tick }); } direct.tick(); }
   assert.ok(orders.length > 10, `orders in the room's log: ${orders.length}`);
   assert.equal(direct.sim.hash(), a.net.sim.hash());
+});
+
+test('a seat gives orders only to the colony its first HELLO named', async () => {
+  const { CMD, CG } = await import('../../../experiments/cinderhill/war/sim.js');
+  const { hill, advance } = room();
+  const a = page(hill, { team: 0 }), b = page(hill, { team: 1 });
+  advance(500); a.net.begin(); advance(500);
+  // A page that writes the other team into its integers, and a second HELLO that claims the other side.
+  b.net.post([-1, 0, 0]);
+  b.net.post(encodeOrder({ type: CMD.RECALL, team: 0, on: 1 }));
+  advance(1000);
+  const g = (net, t, k) => net.sim.cg[t * CG.SIZE + k];
+  assert.equal(g(a.net, 0, CG.RECALL), 0, 'team 0 untouched by seat of team 1');
+  assert.equal(g(b.net, 0, CG.RECALL), 0);
+  assert.equal(a.net.sim.hash(), b.net.sim.hash());
+});
+
+test('a page that reloads takes up its seat\'s order ids where they stopped', async () => {
+  const { CG } = await import('../../../experiments/cinderhill/war/sim.js');
+  const { hill, advance } = room();
+  const a = page(hill, { team: 0 }), b = page(hill, { team: 1 });
+  advance(500); a.net.begin(); advance(500);
+  for (let k = 0; k < 4; k++) { b.net.order({ type: 4, share: 1 }); advance(200); }
+  // Reload: a new page with the seat's token, its ids from 1 again.
+  b.drop();
+  const c = page(hill, { team: 1, token: b.token });
+  assert.ok(c.text.find(m => m.t === 'welcome').next > 4);
+  const dups = hill.stats().dups;
+  c.net.order({ type: 4, share: 3 }); advance(1000);
+  assert.equal(hill.stats().dups, dups, 'not taken for an order the room already has');
+  assert.equal(a.net.sim.cg[1 * CG.SIZE + CG.DIET], 3, 'the order after the reload is applied');
+});
+
+test('a hash for a tick the room has not sealed sets no reference', () => {
+  const { hill, advance } = room();
+  const a = page(hill, { team: 0 }), b = page(hill, { team: 1 });
+  advance(500); a.net.begin(); advance(500);
+  const fake = [];
+  for (let t = Math.ceil((hill.sealed + 40) / 20) * 20, k = 0; k < 20; k++, t += 20) fake.push(t);
+  for (const t of fake) b.net.send(JSON.stringify({ t: 'hash', tick: t, h: 12345 }));
+  advance(3000);
+  assert.equal(a.desync, 0, 'the honest page is never told it drifted');
 });
