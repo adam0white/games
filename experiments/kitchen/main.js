@@ -16,7 +16,7 @@ import * as sh from './shift.js';
 // Story beats and daily specials (data). A failed load just means a day without story.
 const storyData = Promise.all(['beats', 'specials', 'tr'].map(n => fetch(`./story/${n}.json`).then(r => r.json()).catch(() => null))).then(([beats, sp, tr]) => ({ beats: beats ?? [], specials: sp?.specials ?? [], tr: tr ?? { beats: {}, specials: {} } }));
 import { hint } from '../kit/hint.js';
-import { noZoom } from '../kit/zoom.js'; noZoom();
+import { playZoom } from '../kit/zoom.js'; playZoom(); // menus and text zoom, the kitchen does not (WCAG 1.4.4)
 import { trail } from '../kit/feel.js';
 
 const $ = id => document.getElementById(id);

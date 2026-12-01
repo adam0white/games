@@ -22,6 +22,16 @@ The owner asked for the live games to be kept on shared code as a standing pract
 
 `npm run check:lane` fails one test, "the real checkout plans without a collision", in a clone whose path contains a space, such as the feedback watcher's `~/Library/Application Support/...`. The test reads `new URL('..', import.meta.url).pathname`, which keeps the `%20` escape. Clean `main` fails the same way, and CI passes. Unresolved; the fix would be `fileURLToPath`.
 
+## 2026-11-30: menus and text zoom again in the four main games (WCAG 1.4.4)
+
+Owner request (2026-11-30, project thread): allow browser pinch-zoom on Lantern, Ant Promotion, Sky Kitchen and Cinderhill. This reverses the entry below for those four pages; every other page still calls `noZoom()`.
+
+- `kit/zoom.js` gains `playZoom({ surface })`, a new export, so `noZoom()` keeps its meaning (kit rule 4). The viewport meta no longer has `maximum-scale` or `user-scalable=no`, in the HTML or at run time.
+- `touch-action`: the play surface is `none` (Lantern `canvas, .duetPad`; Ant Promotion `#c, #gl`, so the animal portraits on the cards zoom; Kitchen and Cinderhill every canvas, as Cinderhill's minimap and nest are play). Everything else is `manipulation`: pinch and pan, no double-tap zoom. `html, body` lost their `touch-action: none` and the scrolling cards went from `pan-y` to `manipulation`, because a pinch, and a pan across a zoomed card, need every ancestor to allow it.
+- Note #74 (zoomed, then a full-screen play surface that cannot be pinched out): the first touch on the play surface while zoomed caps the viewport at scale 1 until the page is back at 1 (or 3 s), and forces one layout, because Chromium applies a changed cap only at the next layout and a canvas-only page may never lay out again.
+- Evidence (emulated Pixel 7, Chromium, CDP `Input.synthesizePinchGesture`): before, a pinch on the menu left the scale at 1 in all four; after, the menu zooms to 2 or more, a horizontal drag pans the zoomed menu, a touch on the play surface returns to 1, and a pinch on the play surface stays at 1. `check/phone.mjs` asserts the new contract (`zoomable`) for these four and the old one (`noZoomed`) for the rest.
+- Not verified: a real iPhone. Emulated WebKit does not zoom, so on iOS only the static contract is checked; whether iOS returns to scale 1 on the cap is unknown, as it was for `noZoom()`.
+
 ## 2026-11-23: no zoom on the game pages (tester t1, note #74)
 
 The tester zoomed in by accident with a double tap and could not zoom back out without closing the tab. iOS Safari ignores `user-scalable=no`. Both games set `touch-action: none` on the page, which blocks the pinch that would zoom back out.

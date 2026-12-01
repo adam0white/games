@@ -150,7 +150,7 @@ async function savedPhone(page, g) {
   await readyRenderer(page, g);
   assert.deepEqual(await page.evaluate(g.verify), g.expect, 'old save: loaded by the page');
   assert.equal(await page.evaluate(() => window.audioLog.made), 0, 'no audio before the first tap');
-  await noZoomed(page); await shot(page, g.startsOnBoard ? 'opening' : 'menu');
+  await (g.zoom ? zoomable(page, g.zoom) : noZoomed(page)); await shot(page, g.startsOnBoard ? 'opening' : 'menu');
   await play();
   if (!g.startsOnBoard) assert.equal(await page.evaluate(() => window.audioLog.made), 1, 'Play starts one audio context');
   await g.touch(page, { finger, until, sleep });
@@ -254,6 +254,29 @@ async function noZoomed(page) {
     return { meta: document.querySelector('meta[name=viewport]').content, loose, cancelled: ev.defaultPrevented };
   });
   assert.match(r.meta, /maximum-scale=1/); assert.deepEqual(r.loose, [], 'no visible element at touch-action auto'); assert.ok(r.cancelled, 'a double tap does not zoom');
+}
+// Zoom for menus and text, none on the play surface (WCAG 1.4.4, kit/zoom.js playZoom, 2026-11-30). The viewport does not cap the
+// scale; every visible control and line of text can be pinched (its touch-action and every ancestor's allow pinch-zoom); the play
+// surface (a canvas) is at none; no visible element is left at auto (double-tap zoom); a pinch on the surface is cancelled, one on a
+// control is not; a double tap's default is cancelled.
+async function zoomable(page, surface = 'canvas') {
+  const r = await page.evaluate(surface => {
+    const pinch = el => { for (let e = el; e; e = e.parentElement) { const t = getComputedStyle(e).touchAction; if (!(t === 'auto' || t === 'manipulation' || t.includes('pinch-zoom'))) return false; } return true; };
+    const seen = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
+    const play = [...document.querySelectorAll(surface)];
+    const text = [...document.querySelectorAll('body button, body a, body p, body h1, body h2, body h3, body label')].filter(el => seen(el) && !el.closest(surface));
+    const loose = [...document.querySelectorAll('body *')].filter(el => seen(el) && getComputedStyle(el).touchAction === 'auto').map(el => el.id || el.tagName);
+    const gesture = el => { const ev = new Event('gesturestart', { bubbles: true, cancelable: true }); el.dispatchEvent(ev); return ev.defaultPrevented; };
+    const ev = new MouseEvent('dblclick', { bubbles: true, cancelable: true }); document.body.dispatchEvent(ev);
+    return { meta: document.querySelector('meta[name=viewport]').content, surfaces: play.map(el => getComputedStyle(el).touchAction), stuck: text.filter(el => !pinch(el)).map(el => el.id || el.tagName + ':' + el.textContent.trim().slice(0, 20)),
+      texts: text.length, loose, surfaceStops: play.length ? gesture(play[0]) : null, textStops: text.length ? gesture(text[0]) : null, cancelled: ev.defaultPrevented };
+  }, surface);
+  assert.doesNotMatch(r.meta, /maximum-scale|user-scalable/, 'zoom: the viewport does not cap the scale');
+  assert.ok(r.surfaces.length && r.surfaces.every(t => t === 'none'), `zoom: the play surface is at touch-action none (${r.surfaces})`);
+  assert.ok(r.texts > 0, 'zoom: some menu text or control is on screen'); assert.deepEqual(r.stuck, [], 'zoom: menus and text can be pinched');
+  assert.deepEqual(r.loose, [], 'zoom: no visible element at touch-action auto (double-tap zoom)');
+  assert.equal(r.surfaceStops, true, 'zoom: a pinch on the play surface is cancelled'); assert.equal(r.textStops, false, 'zoom: a pinch on a menu is not cancelled');
+  assert.ok(r.cancelled, 'zoom: a double tap does not zoom');
 }
 function observeHintTiming({ board, start, result, selector = '.kit-hint' }) {
   let eligible, shown;
@@ -457,7 +480,7 @@ const GAMES = {
     // The save seeded above picks Classic, because the checks below end runs on the bank.
     { const set = await page.evaluate(() => window.lanternSet()); assert.equal(set.defaults.river, 'gentle', 'settings: a default decided once'); assert.equal(set.river, 'classic'); assert.deepEqual(set.changed, ['river'], 'settings: only the river differs from its default'); assert.equal(set.gain, 1.3); }
     await until(page, () => document.getElementById('notes-button'), 'notes button');
-    await noZoomed(page);
+    await zoomable(page);
     // Play, steer by a relative drag, and a tap alone does not steer.
     assert.equal((await audioLog()).made, 0, 'no audio before the first tap');
     await page.click('#play'); st = await state();
@@ -1110,7 +1133,7 @@ const GAMES = {
     await page.reload(); await until(page, () => window.__ant, 'game script');
     assert.match(await page.textContent('#continue'), /^Continue as /, 'old save: continues'); assert.equal(await page.textContent('#rules'), 'Rules: Wild', 'Wild is the default (note #88)'); assert.equal(await page.textContent('#look'), 'Look: Soft', 'old save: look 2 is still Soft');
     await until(page, () => document.getElementById('notes-button'), 'notes button');
-    await noZoomed(page);
+    await zoomable(page, '#c, #gl');
     assert.equal(await page.evaluate(() => window.audioLog.made), 0, 'no audio before the first tap');
     assert.notEqual(await page.evaluate(() => navigator.audioSession.type), 'playback', 'no audio session is asked for before the first tap');
     await page.click('#continue'); assert.equal(await mode(), 'play');

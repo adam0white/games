@@ -1,10 +1,10 @@
 :root { --ink: #2b1d14; --paper: #fff7ea; --accent: #ff7a45; --gold: #ffc531; --green: #4caf50; --shade: #2b1d1466; }
-html, body { margin: 0; height: 100%; background: #ffd9b8; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: #ffd9b8; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 body { font: 17px/1.35 ui-rounded, 'SF Pro Rounded', 'Arial Rounded MT Bold', system-ui, sans-serif; color: var(--ink); }
 canvas#c { display: block; width: 100vw; height: 100dvh; touch-action: none; }
 #flash { position: fixed; inset: 0; pointer-events: none; background: #fff; opacity: 0; transition: opacity .25s; }
 
-.screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; overflow-y: auto; touch-action: pan-y; box-sizing: border-box;
+.screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; overflow-y: auto; touch-action: manipulation; box-sizing: border-box;
   padding: calc(10px + env(safe-area-inset-top)) env(safe-area-inset-right) calc(10px + env(safe-area-inset-bottom)) env(safe-area-inset-left); background: #2b1d1440; }
 .screen.on { display: grid; }
 #menu { background: linear-gradient(#0000 40%, #2b1d1455); align-items: end; }
