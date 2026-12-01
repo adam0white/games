@@ -26,11 +26,11 @@ Random never reached orchard or court in 5000 seasons (check.mjs). The analytic 
 ## Pass lines
 
 1. First choice within 20 s: not measured with a first-timer. A Playwright run with scripted clicks took 2.4 to 3.7 s from page load to first pick, which only shows that nothing blocks the first choice.
-2. Season 5 to 10 minutes: not measured. A season is about 17 decisions and 3 to 5 news cards.
+2. Season 5 to 10 minutes: not measured. In the browser sweep a season was 20 to 22 cards: about 17 decisions plus news and asks. The input guards allow a fast tapper to finish in well under a minute. The 5 to 10 minutes assumes 15 to 30 s of reading per card, which nobody has measured.
 3. Bots' endings differ: confirmed by check.mjs and bots.mjs.
 4. Blur: confirmed. Always-left is at 1.0 on day 6 and always-right stays at 0. With blurStep 0, the check fails (`--mutate=noblur` exits 1).
 5. Delayed consequences: confirmed. Every course schedules a later event. For every bot, at least half of the day 1–8 decisions get an event that arrives. Every arriving card names its source day, and the cause sits in the log. A forged consequence throws (`--mutate=orphan` exits 1).
-6. No scroll or overlap at 320x568, 390x844, 768x1024 and 1280x720: scrollWidth and scrollHeight equal the viewport at all four sizes. Screenshots of the menu, a day, a blurred day and the garden were reviewed by eye.
+6. No scroll or overlap at 320x568, 390x844, 768x1024 and 1280x720: scrollWidth and scrollHeight equal the viewport at all four sizes. Screenshots of the menu, a day, a blurred day and the garden were reviewed by eye. A browser sweep ran all five bot policies on two seeds each, at 320x568 and 1280x720, in English and Turkish. It covered 40 seasons and four of the five endings (halfwalled is rare and was not drawn). It found no page errors and the frame loop kept running. Text never fell back to the 12px minimum size, and nothing scrolled. Known: the garden title panel sits over the top of the garden until it fades to 55% after 7 s.
 7. Save: SAVE_KEY 'advisors:season:v1'. The page names no key of its own. A save from the middle of a season round-trips exactly. An unversioned or tampered save is refused (`--mutate=unversioned` exits 1).
 
 ## Not verified, open

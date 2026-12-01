@@ -213,7 +213,7 @@ function wrap(text, maxW, size, weight = 600) {
 // The largest size from `size` down to `min` whose lines fit maxLines and maxH.
 function fit(text, maxW, maxH, size, min = 12, weight = 600, maxLines = 5) {
   for (let fsz = size; fsz >= min; fsz -= 0.5) { const lines = wrap(text, maxW, fsz, weight); if (lines.length <= maxLines && lines.length * fsz * 1.25 <= maxH) return { lines, size: fsz }; }
-  return { lines: wrap(text, maxW, min, weight), size: min };
+  squeezed++; return { lines: wrap(text, maxW, min, weight), size: min };
 }
 function drawLines(f, x, y, align = 'center', colour = '#fff3dc', weight = 600) {
   g.font = `${weight} ${f.size}px ${FONT}`; g.textAlign = align; g.textBaseline = 'top'; g.fillStyle = colour;
@@ -610,7 +610,9 @@ function drawMenu(T) {
 
 // ---------------------------------------------------------------- frame
 let last = performance.now();
+let frames = 0, squeezed = 0;
 function frame(ms) {
+  requestAnimationFrame(frame); frames++;
   const dt = Math.min(0.05, (ms - last) / 1000); last = ms;
   const T = ms / 1000;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -618,7 +620,6 @@ function frame(ms) {
   if (screen === 'menu') drawMenu(T);
   else if (screen === 'play' || (screen === 'paused-play')) drawPlay(T);
   else if (screen === 'garden' && G) { if (!paused) stepGarden(dt); drawGarden(T); }
-  requestAnimationFrame(frame);
 }
 
 // ---------------------------------------------------------------- input
@@ -755,7 +756,7 @@ window.advisorsState = () => ({
   garden: G ? { ending: G.ending, light: G.light, keeper: { x: Math.round(wx(G.keeper.x)), y: Math.round(wy(G.keeper.y)) }, bubble: G.bubble ? { kind: G.bubble.kind, id: G.bubble.id } : null,
     people: G.items.filter(i => i.kind === 'person').map(i => ({ id: i.id, x: Math.round(wx(i.x)), y: Math.round(wy(i.y) - 18 * zoom()) })),
     walls: G.items.filter(i => ['wall', 'gate', 'door'].includes(i.kind)).map(i => ({ kind: i.kind, x: Math.round(wx(i.x)), y: Math.round(wy(i.y) - 26 * zoom()) })) } : null,
-  fx: fxLog().slice(-20), hint: !!help?.shown,
+  fx: fxLog().slice(-20), hint: !!help?.shown, frames, squeezed,
 });
 // Checks may play a season forward (the same acts a player could make) to reach a screen quickly.
 window.advisorsPlay = acts => { for (const a of acts) { if (!s || s.done) break; const c = card(s); if (a === 'n' ? c.kind !== 'news' : c.kind === 'news') { ack(s); continue; } a === 'n' ? ack(s) : choose(s, a); } store(); if (screen === 'play') { if (s.done) enterGarden(true); else { shown = snapshot(); enter = now() - 1; dispBlur = s.blur; dispVil = { ...s.vil }; } } return s.acts.length; };

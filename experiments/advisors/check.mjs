@@ -97,7 +97,7 @@ line('5. known bad: a consequence with no cause is refused', () => {
   const s = newSeason(7, opts);
   for (let i = 0; i < 3; i++) act(s, card(s).kind === 'news' ? 'n' : 'w'); // warm only: no scale.c can exist
   s.pending.push({ at: s.day + 1, id: 'scale.c', from: 1, src: 'scale', side: 'c' });
-  const forge = () => { while (!s.done) act(s, card(s).kind === 'news' ? 'n' : 'w'); };
+  const forge = () => { let c; while (!s.done && (c = card(s))) act(s, c.kind === 'news' ? 'n' : 'w'); };
   if (mutate === 'orphan') { s.strict = false; forge(); assert.fail('the orphan consequence was let through (mutation)'); }
   assert.throws(forge, /without its cause/);
 });
