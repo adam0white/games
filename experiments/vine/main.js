@@ -50,6 +50,7 @@ function save() {
   storageAvailable = writeJson(saveKey, saved);
   writeJson(gardenKey, garden);
 }
+let playDay = null; // the day the daily on the bed began (local), for its save and its share
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 // Music (kit/music.js, 2026-11-24): the flute preset, played by the gardener (song.js). Its own key, '0' when turned off.
 const musicKey = 'night-vine:music';
@@ -69,7 +70,7 @@ const rec = home(lab('vine'), { slug: 'vine', back: ['#pause .pause-actions', '#
 const dayButton = dayShare(el('shareDay'), () => {
   if (mode !== 'daily' || !s || s.status === 'growing') return '';
   const won = s.status === 'won', n = won ? stars(s) : 0;
-  return dayCard({ game: 'vine', day: today(), lang: lang(), marks: starMarks(n), score: won ? { n, of: 3 } : { lost: true, of: 3 } });
+  return dayCard({ game: 'vine', day: playDay, lang: lang(), marks: starMarks(n), score: won ? { n, of: 3 } : { lost: true, of: 3 } });
 }, { lang });
 // Options (kit/settings.js): each has a default, is recorded when changed, and its value goes on every run.
 const set = settings('vine', {
@@ -130,7 +131,8 @@ function begin(level, how = 'bed') {
   const pace = set.get('pace');
   let seed = sim.bedSeed(level);
   if (mode === 'endless') seed = fairSeed(sim, level, (arbourSeed + Math.imul(level, 65537)) >>> 0, mode, pace);
-  if (mode === 'daily') seed = fairSeed(sim, 1, Number(today().replaceAll('-', '')), mode, pace);
+  // A daily keeps the day it began on: one won after midnight is still that night's glasshouse, saved and shared as it.
+  if (mode === 'daily') { playDay = today(); seed = fairSeed(sim, 1, Number(playDay.replaceAll('-', '')), mode, pace); }
   s = createBed(level, seed, mode, { pace });
   started = false; cuts = 0; snip = null; reveal = 0; debt = 0; lastDraw = -1;
   shown = null; idle = 0; threat = 0; planned = null; plannedAt = -1; wonAt = 0; stepsKey = ''; cueKey = '';
@@ -157,7 +159,7 @@ function markOutcome() {
   const won = s.status === 'won', n = stars(s);
   if (won) {
     if (mode === 'endless') { if (n >= 2) { score++; saved.best = Math.max(saved.best, score); } }
-    else if (mode === 'daily') { if (garden.daily?.date !== today() || garden.daily.stars < n) garden.daily = { date: today(), stars: n }; }
+    else if (mode === 'daily') { if (garden.daily?.date !== playDay || garden.daily.stars < n) garden.daily = { date: playDay, stars: n }; }
     else {
       garden.stars[s.level] = Math.max(garden.stars[s.level] ?? 0, n);
       // The window alone is one star. Two stars open the next bed, so the bunches and the flowers are not optional.
