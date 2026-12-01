@@ -946,7 +946,7 @@ export const pageRuns = {
     await until(page, () => window.todayState?.().pulse === 'on', 'the pulse arrives');
     const state = await page.evaluate(() => window.todayState());
     assert.deepEqual(state.dailies.filter(d => d.done).map(d => d.slug), ['lantern', 'harvest'], 'done today: read from each game\'s own save');
-    assert.deepEqual(state.boards, ['lantern-daily', 'lantern', 'sling']);
+    assert.deepEqual(state.boards, ['lantern-daily', 'lantern', 'sling-daily']);
     assert.equal(await page.textContent('.daily.done .status'), 'Done today · Your best today: 812 points');
     assert.equal(await page.getAttribute('.daily a.go', 'href'), '/lantern/?daily=1');
     const rows = await page.$$eval('.board .row', rows => rows.map(r => ({ bot: r.classList.contains('is-bot'), chip: !!r.querySelector('.bot'), name: r.querySelector('.nm').textContent, place: r.querySelector('.place').textContent, fits: r.scrollWidth <= r.clientWidth + 1 })));
