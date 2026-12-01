@@ -204,18 +204,26 @@ async function hintChecks() {
   const HK = 'kit-selftest-hint', el = document.getElementById('hintpad'), wait = ms => new Promise(done => setTimeout(done, ms));
   // A browser may run animation frames slowly (CI's WebKit does), so a change the hint makes on a frame is waited for, up to 2 s.
   const soon = async fn => { for (let i = 0; i < 40 && !fn(); i++) await wait(50); return fn(); };
-  const shown = () => !!document.querySelector('.kit-hint.on'), down = () => el.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 5, pointerType: 'touch', bubbles: true }));
+  const shown = () => !!document.querySelector('.kit-hint.on'), at = (type, x) => el.dispatchEvent(new PointerEvent(type, { pointerId: 5, pointerType: 'touch', clientX: x, clientY: 0, bubbles: true }));
+  const down = () => at('pointerdown', 0), slide = () => { down(); at('pointermove', 20); at('pointerup', 20); }, tap = () => { down(); at('pointerup', 0); };
   localStorage.removeItem(HK);
   let playing = false; const help = hint(el, { kind: 'stick', key: HK, when: () => playing, delay: 150 });
   await wait(300); check('hint: not shown while the game is not in play', () => !shown() && !help.shown);
   playing = true; await wait(40); check('hint: not before the delay', () => !shown());
+  tap(); check('hint: a bare tap before it shows does not end it (lab-7rm)', () => !!document.querySelector('.kit-hint') && localStorage.getItem(HK) === null);
   const appeared = await soon(shown); check('hint: shown after the delay of play', () => appeared && help.shown);
   check('hint: never takes input', () => [...document.querySelectorAll('.kit-hint, .kit-hint *')].every(e => getComputedStyle(e).pointerEvents === 'none'));
   playing = false; const hid = await soon(() => !shown()); check('hint: hidden while a card covers the game', () => hid);
   down(); check('hint: input while not in play does not end it', () => localStorage.getItem(HK) === null);
   playing = true; const back = await soon(shown); check('hint: back when play goes on', () => back);
-  down(); check('hint: the first input ends it and remembers the player', () => !document.querySelector('.kit-hint') && !help.shown && localStorage.getItem(HK) === '1');
+  tap(); check('hint: a bare tap is not the move: it stays', () => help.shown && localStorage.getItem(HK) === null);
+  slide(); check('hint: the first press that travels ends it and remembers the player', () => !document.querySelector('.kit-hint') && !help.shown && localStorage.getItem(HK) === '1');
   await wait(300); check('hint: it does not come back', () => !document.querySelector('.kit-hint'));
+  localStorage.removeItem(HK); const nudged = hint(el, { kind: 'stick', key: HK, when: () => true, delay: 60000 });
+  tap(); tap(); const early = await soon(() => nudged.shown);
+  check('hint: two bare taps bring it before its delay', () => early && localStorage.getItem(HK) === null); nudged.dispose();
+  const tapper = hint(el, { kind: 'tap', key: HK, when: () => true, delay: 0 }); await soon(() => tapper.shown); tap();
+  check('hint: for tap, a tap is the move and ends it', () => !tapper.shown && localStorage.getItem(HK) === '1');
   localStorage.removeItem(HK); const steer = hint(el, { kind: 'drag', key: HK, when: () => true, delay: 0 }); await soon(() => steer.shown);
   const move = kind => el.dispatchEvent(new PointerEvent('pointermove', { pointerId: 6, pointerType: kind, bubbles: true }));
   move('touch'); const stayed = steer.shown; move('mouse');
