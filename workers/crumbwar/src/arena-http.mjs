@@ -4,6 +4,7 @@ import { guestCookie, LEGACY_COOKIE_PATH, newGuest, readGuest, UUID, validAdminK
 import { BOT_ANCHORS } from '../public/haul/bot-anchors.js';
 import { botListing, DAY_MS } from '../public/haul/ratings.js';
 import { HAUL_VERSION } from '../public/haul/play/wire.js';
+import { checkNewGuest } from './turnstile.mjs';
 
 const reads = new Set(['status', 'board', 'play']);
 const writes = new Set(['guest', 'profile', 'join', 'cancel', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock']);
@@ -43,7 +44,7 @@ async function readBody(request) {
   } catch { return null; }
 }
 
-export async function arenaFetch(request, env) {
+export async function arenaFetch(request, env, fetcher = fetch) {
   const url = new URL(request.url);
   const legacy = url.pathname.startsWith(LEGACY_ARENA_API);
   const action = url.pathname.slice((legacy ? LEGACY_ARENA_API : ARENA_API).length);
@@ -100,7 +101,12 @@ export async function arenaFetch(request, env) {
     return fail(429, 'Too many joins. Try again in a minute.', { 'Retry-After': '60' });
   }
   const creating = !guest.id;
-  if (creating) guest = await newGuest(env.ARENA_SECRET);
+  if (creating) {
+    // After the redirect above, so the single-use token is spent on the request that makes the guest.
+    const refused = await checkNewGuest(request, env, fetcher);
+    if (refused) return refused;
+    guest = await newGuest(env.ARENA_SECRET);
+  }
   if (action === 'play') {
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return fail(426, 'WebSocket upgrade required.');
     if (url.searchParams.get('v') !== String(HAUL_VERSION)) return fail(409, 'Reload for the current Haul rules.');
