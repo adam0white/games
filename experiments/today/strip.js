@@ -9,6 +9,7 @@ import { readJson } from '../kit/save.js';
 import { TABLES } from './words.js';
 import { today as dailiesNow, utcDay, utcDate, withLang } from './dailies.js';
 import { model, fetchPulse, el } from './pulse.js';
+import { artFrame, fillArt } from './art.js';
 
 const { t, lang, setLang } = words(TABLES);
 const box = typeof document === 'undefined' ? null : document.getElementById('today');
@@ -41,6 +42,8 @@ function draw() {
   const chips = el(document, 'span', 'ts-chips');
   for (const d of pickChips(dailiesNow({ json: k => readJson(k, null) }))) {
     const c = el(document, 'span', 'ts-chip' + (d.done ? ' done' : ''));
+    // The game's small drawing (today/art.js): a picture only, so the chip's words stay what a screen reader hears.
+    c.append(artFrame(document, d.slug, 'chip-art'));
     if (d.done) { const m = el(document, 'span', 'ts-mark', '✓'); m.setAttribute('aria-hidden', 'true'); c.append(m, el(document, 'span', 'sr', t('done') + ': ')); }
     c.append(el(document, 'span', null, t('d_' + d.slug)));
     chips.append(c);
@@ -51,6 +54,8 @@ function draw() {
   box.removeAttribute('aria-label');
   // From the Turkish page, /today/ opens in Turkish too.
   box.setAttribute('href', withLang('/today/', lang()));
+  // The drawings after the first paint: the Trailer's picture comes first.
+  setTimeout(() => fillArt(box), 300);
   if (top) { top.textContent = t('dailies') + ' →'; top.setAttribute('href', withLang('/today/', lang())); }
 }
 // A page kept open (or brought back) past midnight UTC asks for the new day's pulse.

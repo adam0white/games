@@ -1073,6 +1073,20 @@ export const pageRuns = {
     // The river is a card like the others, in the page's type, and Play Lantern is a button.
     assert.deepEqual(await page.$eval('#river', r => { const c = getComputedStyle(r.querySelector('.river-card')), go = r.querySelector('.river-go');
       return [c.borderTopStyle, getComputedStyle(r.querySelector('.river-line')).fontFamily === getComputedStyle(document.querySelector('.board')).fontFamily, go.getAttribute('href'), go.getBoundingClientRect().height >= 44, getComputedStyle(go).textDecorationLine]; }), ['solid', true, '/lantern/', true, 'none'], 'the river card: bordered, the boards\' type, Play Lantern a 44 px button');
+    // Pictures (today/art.js): every daily row and every table carries its game's drawing, filled once the drawings
+    // arrive; Lantern's is its still as a background (the tables hold no <img>). The river drawn: four lanterns lit for
+    // 41 of 100 km, and its motion stops under reduced motion. Nothing scrolls sideways at 320 px.
+    await until(page, () => [...document.querySelectorAll('.dailies .art-frame, .board .art-frame')].every(f => f.dataset.filled && /data:image\/svg\+xml|lantern-m\.webp/.test(getComputedStyle(f).backgroundImage)), 'every daily and table has its picture');
+    assert.equal(await page.locator('.dailies .daily .art-frame').count(), 7); assert.equal(await page.locator('.board .head-art').count(), 3);
+    assert.equal(await page.$$eval('.art-frame', f => f.every(x => x.getAttribute('aria-hidden') === 'true' && x.textContent === '')), true, 'the pictures are hidden from screen readers and add no words');
+    assert.equal(await page.$eval('.board .head-art[data-art="lantern"]', f => new Promise(ok => { const i = new Image(); i.onload = () => ok(i.naturalWidth > 0); i.onerror = () => ok(false); i.src = getComputedStyle(f).backgroundImage.slice(5, -2); })), true, 'Lantern\'s still loads');
+    assert.deepEqual([await page.locator('#river svg.river-scene').count(), await page.locator('#river .rs-lamp').count(), await page.getAttribute('#river svg.river-scene', 'aria-hidden')], [1, 4, 'true'], 'the river drawn: four of ten lanterns lit');
+    const moving = () => page.$eval('#river', r => ['.rs-water', '.rs-lamp', '.rs-stars'].map(s => getComputedStyle(r.querySelector(s)).animationName));
+    assert.deepEqual(await moving(), ['rs-flow', 'rs-flicker', 'rs-twinkle'], 'the water, the flames and the stars move');
+    await page.emulateMedia({ reducedMotion: 'reduce' }); assert.deepEqual(await moving(), ['none', 'none', 'none'], 'and stop under reduced motion'); await page.emulateMedia({ reducedMotion: null });
+    { const size = page.viewportSize(); await page.setViewportSize({ width: 320, height: 640 }); await page.waitForTimeout(400);
+      const wider = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth ? '' : `${document.documentElement.scrollWidth} > ${innerWidth}: ` + [...document.querySelectorAll('main *')].filter(e => e.getBoundingClientRect().right > innerWidth + 0.5).slice(0, 6).map(e => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}@${Math.round(e.getBoundingClientRect().right)}`).join(' '));
+      assert.equal(wider, '', '320 px: no sideways scroll with the pictures'); await page.setViewportSize(size); }
     await page.click('#lang'); assert.equal(await page.textContent('h1'), 'Bugün'); await until(page, () => /^ Bu haftanın nehri: 41 \/ 100\u00a0km · 7 oyuncu$/.test(document.querySelector('#river .river-line').textContent), 'the river card in Turkish');
     // In Turkish Lantern is Fener, as the game calls itself: the featured daily, the tables and the river's button.
     assert.equal(await page.textContent('.feat .game'), 'Fener'); assert.equal(await page.textContent('#river .river-go'), "Fener'i oyna");
@@ -1104,6 +1118,7 @@ export const pageRuns = {
     assert.deepEqual([await page.isVisible('#river .quiet'), await page.textContent('#river .river-go')], [true, 'Play Lantern']);
     // Seed Sling's par in its own words: its score is 1,000,000 - seeds x 1,000 - seconds (sling/sim.js score()).
     assert.equal(await page.textContent('.board:has(a[href^="/sling/"]) .par .score'), '5 seeds, 4s');
+    assert.deepEqual([await page.locator('#river .rs-lamp').count(), await page.locator('#river .rs-boat').count()], [0, 1], 'an empty week: a dark river and the boat at its start, no unlit lanterns');
     // The root page's row with only the bots' par: plain words, no name.
     await page.goto(`${base}/?lang=en`); await until(page, () => document.querySelector('#today .ts-pulse')?.textContent, 'the par line');
     assert.equal(await page.textContent('#today .ts-pulse'), "Beat the bot's 738 on today's river");
@@ -1114,6 +1129,9 @@ export const pageRuns = {
     assert.deepEqual(await page.$$eval('#today .ts-chip', c => c.map(x => [x.classList.contains('done'), x.textContent])), [[true, "✓Done today: Today's river"], [true, "✓Done today: Today's field"], [false, 'Daily evening']]);
     assert.equal(await page.textContent('#today .ts-pulse'), "5 people played today · Today's river: best today 1,240", 'no player named on the root page');
     assert.equal(await page.getAttribute('#today', 'aria-label'), null, 'the link\'s own text is its name');
+    await until(page, () => [...document.querySelectorAll('#today .chip-art')].length === 3 && [...document.querySelectorAll('#today .chip-art')].every(f => f.dataset.filled && getComputedStyle(f).backgroundImage !== 'none'), 'each chip with its game drawn');
+    { const size = page.viewportSize(); await page.setViewportSize({ width: 320, height: 640 }); await page.waitForTimeout(400);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'root, 320 px: no sideways scroll'); await page.setViewportSize(size); }
     // The root page names its feed in the head and at its foot (third visitor review, 2026-12-01).
     assert.equal(await page.getAttribute('link[rel="alternate"][type="application/atom+xml"]', 'href'), '/feed.xml');
     assert.equal(await page.textContent('.foot a[href="/feed.xml"]'), 'Follow (feed)');
