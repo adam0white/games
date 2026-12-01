@@ -1,6 +1,6 @@
 // Body Defence: the page. sim.js holds the rules; this file draws, listens, sounds and saves.
 import {
-  newRun, step, act, done, result, toSave, fromSave, canOpen, canGrow, canSignal, signalOpen, memoryOf,
+  newRun, step, act, done, result, toSave, fromSave, canOpen, canGrow, canSignal, signalOpen, memoryOf, canCall, callBonus, zonesNow,
   NICHES, COST, GROW, KINDS, WAVES, TPS, DT, SAVE_KEY, VITALITY, FIRST_WAVE_AT, SIGNAL,
 } from './sim.js';
 import * as art from './art.js';
@@ -29,10 +29,12 @@ const PREFS = 'defence:prefs';
 const prefs = { v: 1, sound: true, runs: 0, wins: 0, best: 0, ...readJson(PREFS, {}) };
 const storePrefs = () => writeJson(PREFS, prefs);
 const hadSave = readJson(SAVE_KEY, null) !== null;
+const forget = () => writeJson(SAVE_KEY, null);
 let s = fromSave(readJson(SAVE_KEY, null));
 if (s && done(s)) s = null;
+// A save that passes fromSave but breaks the rules on its first step is dropped, never left to freeze the page.
+if (s) { try { step(structuredClone(s)); } catch (err) { console.error(err); forget(); s = null; } }
 const store = () => { if (s && !done(s)) writeJson(SAVE_KEY, toSave(s)); };
-const forget = () => writeJson(SAVE_KEY, null);
 
 // ---------------------------------------------------------------- sound and feedback
 const snd = sound({ on: () => prefs.sound });
@@ -81,9 +83,13 @@ function resize() {
   dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
   const cs = getComputedStyle(probe); safe = { t: parseFloat(cs.top) || 0, b: parseFloat(cs.bottom) || 0 };
-  const top = 52 + safe.t + 2, bottom = 96 + safe.b;
-  V = art.view(W, H, { x: 6, y: top, w: W - 12, h: H - top - bottom });
+  const top = 52 + safe.t + 2, side = sideways.matches;
+  document.body.classList.toggle('side', side);
+  // Wide screens (landscape phones, desktops) put the tray in a column on the right, so the field keeps its height.
+  V = side ? art.view(W, H, { x: 6, y: top, w: W - 12 - TRAY_W, h: H - top - safe.b - 6 })
+    : art.view(W, H, { x: 6, y: top, w: W - 12, h: H - top - 96 - safe.b });
 }
+const TRAY_W = 124, sideways = matchMedia('(min-aspect-ratio: 6/5)');
 addEventListener('resize', resize);
 const toWorld = (x, y) => ({ x: (x - V.ox) / V.s, y: (y - V.oy) / V.s });
 const toScreen = (x, y) => ({ x: Math.round(V.ox + x * V.s), y: Math.round(V.oy + y * V.s) });
@@ -117,7 +123,8 @@ function handle(e) {
     case 'calm': store(); break;
     case 'clear': if (now() - lastClear > 0.08) { lastClear = now(); fx('clear', voice.clear, null); } at(e.x, e.y, '#ffffff', 3, 14, 0.4); break;
     case 'bind': at(e.x, e.y, art.C.rush, 2, 10, 0.3); if (now() - lastClear > 0.06) { lastClear = now(); fx('bind', voice.bind, null); } break;
-    case 'leak': fx('leak', voice.leak, () => { bump('#vit'); flash = now(); }); break;
+    case 'leak': fx('leak', voice.leak, () => { bump('#vit'); if (!reduced) flash = now(); }); break;
+    case 'call': fx('call', voice.wave, () => { bump('#prot'); bump('#statusLine'); }); rec.event('call', { wave: s.wave, bonus: e.bonus }); break;
     case 'infect': fx('infect', voice.infect, null); say(t('say_infect')); break;
     case 'cleanse': fx('cleanse', voice.cleanse, () => { const h = s.hosts[e.h]; at(h.x, h.y, '#ffffff', 10, 30, 0.6); }); say(t('say_cleanse')); break;
     case 'scar': fx('scar', voice.scar, () => bump('#vit')); break;
@@ -126,6 +133,9 @@ function handle(e) {
 }
 let flash = -9;
 const say = text => { $('say').textContent = text; };
+// Numbers in the player's language (Turkish writes %59 and 5,0).
+const num = (x, d = 0) => new Intl.NumberFormat(lang(), { minimumFractionDigits: d, maximumFractionDigits: d }).format(x);
+const pct = x => new Intl.NumberFormat(lang(), { style: 'percent' }).format(x);
 function shakeTray() { for (const b of document.querySelectorAll('.pick')) if (!b.hidden) { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); } }
 
 function finish() {
@@ -140,10 +150,13 @@ function finish() {
 }
 function endCard(r) {
   $('endTitle').textContent = t(r.won ? 'won' : 'lost');
-  $('endSub').textContent = r.won ? '' : t('lostAt', { n: r.wave, of: WAVES.length });
+  // A loss says why: what reached the vessel, by kind, and cells lost to scarring and inflammation.
+  const why = [...['bac', 'vir', 'fun'].filter(k => r.leakBy[k] > 0).map(k => t('whyLeak', { what: t('k_' + k), n: num(r.leakBy[k]) })),
+    ...(r.scars ? [t('whyScar', { n: num(r.scars * 2) })] : []), ...(r.burned >= 1 ? [t('whyBurn', { n: num(Math.round(r.burned)) })] : [])];
+  $('endSub').textContent = r.won ? '' : [t('lostAt', { n: r.wave, of: WAVES.length }), ...(why.length ? [t('lostWhy', { list: why.join(', ') })] : [])].join('\n');
   const m = Math.floor(r.seconds / 60), sec = Math.round(r.seconds % 60);
   const rows = [
-    ['kept', `${Math.round(r.kept * 100)}%`], ['spent', r.bound], ['gathered', r.gathered], ['burned', r.burned.toFixed(1)],
+    ['kept', pct(r.kept)], ['spent', num(r.bound)], ['gathered', num(r.gathered)], ['burned', num(r.burned, 1)],
     ['learned', r.learned.length ? r.learned.map(k => t('k_' + k)).join(', ') : t('none')], ['time', t('minutes', { m, s: sec })],
   ];
   $('results').replaceChildren(...rows.flatMap(([k, v]) => { const a = document.createElement('span'), b = document.createElement('b'); a.textContent = t(k); b.textContent = v; return [a, b]; }));
@@ -157,7 +170,10 @@ function frame() {
   const tn = now(), dt = Math.min(0.1, tn - last); last = tn;
   if (screen === 'play' && !paused && s && !done(s)) {
     acc += dt * speed();
-    while (acc >= DT && !done(s)) { step(s); for (const e of s.ev) handle(e); s.ev.length = 0; acc -= DT; }
+    try { while (acc >= DT && !done(s)) { step(s); for (const e of s.ev) handle(e); s.ev.length = 0; acc -= DT; } }
+    catch (err) { console.error(err); forget(); s = null; show('menu'); }
+  }
+  if (screen === 'play' && !paused && s && !done(s)) {
     if (hold) { const p = (tn - hold.t0) / 0.7; $('p_signal').style.setProperty('--fill', `${Math.min(100, p * 100)}%`); if (p >= 1) { act(s, { t: 'signal', n: hold.n }); for (const e of s.ev) handle(e); s.ev.length = 0; endHold(); } }
   }
   draw(tn);
@@ -187,12 +203,14 @@ for (const [id, k] of [['iTissue', 'tissue'], ['iProtein', 'protein'], ['m_bac',
 for (const k of [...KINDS, 'grow', 'signal']) { const c = $('p_' + k).querySelector('canvas'); art.icon(c.getContext('2d'), k, c.width); }
 let lastHud = '';
 function hud() {
-  const vit = Math.ceil(s.vit), secs = Math.max(0, Math.ceil((s.next - s.tick) / TPS));
-  const status = s.phase === 'calm' ? t(s.wave === 0 ? 'firstIn' : 'nextIn', { n: secs }) : t('holding', { n: s.wave });
-  const key = [vit, s.prot, s.wave, s.phase, sel, status, lang(), ...s.pools.map(p => p ? p.kind + p.lv + (p.cd > s.tick ? Math.ceil((p.cd - s.tick) / TPS) : 0) : '-'), Object.values(s.mem).map(m => m > 0).join()].join('|');
+  const vit = Math.ceil(s.vit), burning = zonesNow(s).length > 0, secs = Math.max(0, Math.ceil((s.next - s.tick) / TPS));
+  const status = s.phase === 'calm' ? t(s.wave === 0 ? 'firstIn' : 'nextIn', { n: secs }) + (canCall(s) && callBonus(s) > 0 ? ` · ${t('callNow', { n: callBonus(s) })}` : '') : t('holding', { n: s.wave });
+  $('status').classList.toggle('call', canCall(s));
+  const key = [vit, burning, canCall(s), s.prot, s.wave, s.phase, sel, status, lang(), ...s.pools.map(p => p ? p.kind + p.lv + (p.cd > s.tick ? Math.ceil((p.cd - s.tick) / TPS) : 0) : '-'), Object.values(s.mem).map(m => m > 0).join()].join('|');
   if (key === lastHud) return; lastHud = key;
+  $('vitBar').classList.toggle('burn', zonesNow(s).length > 0);
   $('vit').textContent = vit; $('vitBar').style.width = `${100 * Math.max(0, s.vit) / VITALITY}%`;
-  $('prot').textContent = s.prot; $('waveHud').textContent = t('waveShort', { n: Math.max(1, s.wave), of: WAVES.length });
+  $('prot').textContent = s.prot; $('waveHud').textContent = t('waveShort', { n: s.wave, of: WAVES.length });
   for (const k of ['bac', 'vir', 'fun']) $('m_' + k).style.opacity = s.mem[k] > 0 ? String(0.45 + 0.55 * ((memoryOf(s, k) - 1) / 0.6)) : '0.18';
   $('statusLine').textContent = status;
   $('dots').replaceChildren(...WAVES.map((_, i) => { const d = document.createElement('i'); d.className = i < s.wave - (s.phase === 'wave') ? 'done' : i === s.wave - 1 && s.phase === 'wave' ? 'now' : ''; return d; }));
@@ -210,11 +228,14 @@ function hud() {
 }
 
 // ---------------------------------------------------------------- input
-let dragging = false;
+const GAP = NICHES.map(([x, y], n) => Math.min(...NICHES.filter((_, m) => m !== n).map(([u, v]) => Math.hypot(u - x, v - y))));
+let dragging = null; // the pointerId steering the collector; a second finger does not take over
 function nicheAt(x, y) {
-  const w = toWorld(x, y), reach = Math.max(30, 26 / V.s);
+  // A finger is about 26 px wide; the reach never passes 40 world units, so a tap between two niches (56 apart) can steer.
+  // Each niche also stops short of halfway to its nearest neighbour, so the middle between two niches always steers.
+  const w = toWorld(x, y), reach = Math.max(30, Math.min(40, 26 / V.s));
   let best = null, bd = Infinity;
-  for (const [n, [nx, ny]] of NICHES.entries()) { const d = Math.hypot(nx - w.x, ny - w.y); if (d < reach && d < bd) { bd = d; best = n; } }
+  for (const [n, [nx, ny]] of NICHES.entries()) { const d = Math.hypot(nx - w.x, ny - w.y); if (d < Math.min(reach, GAP[n] * 0.45) && d < bd) { bd = d; best = n; } }
   return best;
 }
 canvas.addEventListener('pointerdown', e => {
@@ -223,12 +244,13 @@ canvas.addEventListener('pointerdown', e => {
   const n = nicheAt(e.clientX, e.clientY);
   if (n !== null) { sel = sel === n ? null : n; lastHud = ''; fx('select', voice.select, () => { const [x, y] = NICHES[n]; if (!reduced) sparks.push({ x, y, col: '#ffffff', r0: 18, r1: 14, life: 0.3, t0: now() }); }); return; }
   if (sel !== null) { sel = null; lastHud = ''; }
-  dragging = true; canvas.setPointerCapture?.(e.pointerId);
+  if (dragging !== null) return;
+  dragging = e.pointerId; canvas.setPointerCapture?.(e.pointerId);
   const w = toWorld(e.clientX, e.clientY); act(s, { t: 'aim', x: w.x, y: w.y });
   fx('aim', null, () => { if (!reduced) sparks.push({ x: w.x, y: w.y, col: art.C.col, r0: 2, r1: 12, life: 0.35, t0: now() }); });
 });
-canvas.addEventListener('pointermove', e => { if (!dragging || paused || !s) return; const w = toWorld(e.clientX, e.clientY); act(s, { t: 'aim', x: w.x, y: w.y }); });
-const stopDrag = () => { dragging = false; };
+canvas.addEventListener('pointermove', e => { if (dragging !== e.pointerId || paused || !s) return; const w = toWorld(e.clientX, e.clientY); act(s, { t: 'aim', x: w.x, y: w.y }); });
+const stopDrag = e => { if (e.pointerId === dragging) dragging = null; };
 canvas.addEventListener('pointerup', stopDrag); canvas.addEventListener('pointercancel', stopDrag);
 
 for (const k of KINDS) $('p_' + k).addEventListener('click', () => {
@@ -256,13 +278,16 @@ addEventListener('keydown', e => {
   if (isPauseKey(e)) { if (screen === 'play') { paused ? resume() : pause(); } return; }
   if (screen !== 'play' || paused || !s) return;
   const n = Number(e.key);
-  if (n >= 1 && n <= NICHES.length) { sel = n - 1; lastHud = ''; fx('select', voice.select, null); }
+  if (n >= 1 && n <= NICHES.length) { sel = n - 1; lastHud = ''; fx('select', voice.select, null); return; }
+  // Arrow keys and WASD nudge where the collector rests, 30 units a press.
+  const nudge = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  if (nudge) { e.preventDefault(); act(s, { t: 'aim', x: s.col.ax + 30 * nudge[0], y: s.col.ay + 30 * nudge[1] }); fx('aim', null, null); }
 });
 
 // ---------------------------------------------------------------- menu, pause, end
 const cards = screens(['menu', 'paused', 'end']);
 function show(name) {
-  screen = name; paused = false; endHold(); dragging = false;
+  screen = name; paused = false; endHold(); dragging = null;
   cards(name === 'play' ? null : name);
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
   $('hud').classList.toggle('on', name === 'play' || name === 'end');
@@ -290,7 +315,7 @@ const redraws = [opts.panel($('menuOpts'), optWords), opts.panel($('pauseOpts'),
 function redrawOpts() { for (const r of redraws) r(); }
 function pause() {
   if (screen !== 'play' || paused) return;
-  paused = true; endHold(); dragging = false; cards('paused'); $('pause').style.display = 'none'; snd.hold?.(); store();
+  paused = true; endHold(); dragging = null; cards('paused'); $('pause').style.display = 'none'; snd.hold?.(); store();
   $('resume').focus({ preventScroll: true }); fx('pause', voice.button, null);
 }
 function resume() {
@@ -304,7 +329,11 @@ $('toMenu').addEventListener('click', () => {
   if (s && !done(s)) { store(); rec.end('left', { wave: s.wave, vit: +s.vit.toFixed(2), seconds: Math.round(s.tick / TPS) }); }
   paused = false; snd.release?.(); fx('menu', voice.button, null); show('menu');
 });
+// Calling the next wave early: tap the status line between waves.
+$('status').addEventListener('click', () => { if (screen !== 'play' || paused || !s || !canCall(s)) return; act(s, { t: 'call' }); for (const e of s.ev) handle(e); s.ev.length = 0; lastHud = ''; });
 onLeave(pause);
+// Another tab changed the run: this tab stops playing it and goes back to the menu, so two tabs never overwrite each other.
+addEventListener('storage', e => { if (e.key !== SAVE_KEY || screen === 'menu') return; s = fromSave(readJson(SAVE_KEY, null)); if (s && done(s)) s = null; show('menu'); });
 addEventListener('pagehide', store);
 
 // ---------------------------------------------------------------- first-time help
@@ -326,7 +355,7 @@ window.defenceState = () => ({
   fx: fxLog().slice(-30), hint: !!help?.shown, frames,
 });
 // Checks play a run forward with the scripted players in bots.mjs (the same inputs a player has), to reach a screen.
-window.defenceAdvance = async (name, seconds) => {
+if (new URLSearchParams(location.search).has('test')) window.defenceAdvance = async (name, seconds) => {
   const { drive } = await import('./bots.mjs');
   drive(s, name, Math.round(seconds * TPS), e => handle(e));
   lastHud = ''; return window.defenceState();

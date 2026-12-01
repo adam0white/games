@@ -75,6 +75,8 @@ export function hosts(g, s, t) {
     g.fillStyle = h.inf === 3 ? '#6a5a60' : h.inf ? C.virDark : C.hostCore;
     g.beginPath(); g.arc(h.x, h.y, r * 0.35, 0, TAU); g.fill();
     if (h.inf === 2) for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + t; g.fillStyle = C.vir; g.beginPath(); g.arc(h.x + Math.cos(a) * r * 0.62, h.y + Math.sin(a) * r * 0.62, 2, 0, TAU); g.fill(); }
+    // inflammation shows on your own tissue: a cell inside a hot zone pulses red
+    if (h.inf !== 3 && zonesNow(s).some(z => Math.hypot(z.x - h.x, z.y - h.y) <= SIGNAL.r)) { g.strokeStyle = `rgba(255,70,50,${0.45 + 0.35 * Math.sin(t * 7)})`; g.lineWidth = 3; g.beginPath(); g.arc(h.x, h.y, r + 3, 0, TAU); g.stroke(); }
     if (h.cleanse > 0) { g.strokeStyle = C.eat; g.lineWidth = 3; g.beginPath(); g.arc(h.x, h.y, r + 5, -Math.PI / 2, -Math.PI / 2 + TAU * h.cleanse / 3); g.stroke(); }
   }
 }
@@ -89,8 +91,11 @@ export function niches(g, s, t, sel, pulse) {
       g.fillStyle = `rgba(255,217,138,${0.06 + 0.1 * glow})`; g.fill();
     } else {
       const hot = p.hot > s.tick, col = C[p.kind];
-      g.strokeStyle = hot ? '#ff8a5aaa' : col + '55'; g.lineWidth = 1.5 + p.lv; g.setLineDash([6, 6]);
-      g.beginPath(); g.arc(x, y, RANGE[p.lv], 0, TAU); g.stroke(); g.setLineDash([]);
+      // Range rings: the chosen pool's bright; the others faint, and only while some niche is chosen.
+      if (sel !== null) {
+        g.strokeStyle = sel === n ? (hot ? '#ff8a5aee' : col + 'dd') : col + '33'; g.lineWidth = sel === n ? 2 + p.lv : 1.2; g.setLineDash([6, 6]);
+        g.beginPath(); g.arc(x, y, RANGE[p.lv], 0, TAU); g.stroke(); g.setLineDash([]);
+      }
       g.fillStyle = col + '30'; blob(g, x, y, 19 + 3 * p.lv, t, 0.05, 4, n); g.fill();
       g.strokeStyle = col + 'aa'; g.lineWidth = 2; g.stroke();
       for (let k = 0; k < p.lv; k++) { g.fillStyle = col; g.beginPath(); g.arc(x - 6 + k * 12, y + 25 + 3 * p.lv, 3, 0, TAU); g.fill(); }
