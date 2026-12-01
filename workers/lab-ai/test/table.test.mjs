@@ -206,6 +206,38 @@ test('limits: a flood closes the socket, and an idle table is deleted by its ala
   await room.alarm(); assert.ok(ctx.alarmAt); assert.equal(ctx.kept.size, 1);
 });
 
+// Storage cost (security review round 2, 2026-12-01): every put and every setAlarm is a billed row written. Before this,
+// each hi and each vote wrote twice even when nothing changed, so one socket at the 12-a-second frame limit wrote 24 rows
+// a second (about 2 million a day) and a sender could open 60 such sockets a minute.
+test('writes: a repeated hi or a vote that changes nothing writes no row; moves and votes have a write budget', async () => {
+  ctx = context(); let writes = 0;
+  const { put, setAlarm } = ctx.storage;
+  ctx.storage.put = async (k, v) => { writes++; return put(k, v); };
+  ctx.storage.setAlarm = async at => { writes++; return setAlarm(at); };
+  const realNow = Date.now; let clock = realNow.call(Date); Date.now = () => clock;
+  try {
+    const room = new Table(ctx, {});
+    const a = await raw(room); await say(room, a, { t: 'hi', n: 'Ada', k: key('a'), v: 1 });
+    const first = writes; assert.ok(first >= 1 && first <= 2, 'taking a seat writes the table (and arms the alarm once)');
+    for (let i = 0; i < 10; i++) await say(room, a, { t: 'hi', n: i % 2 ? 'Ada' : 'Bea', k: key('a'), v: 1 });
+    await say(room, a, { t: 'again' });
+    assert.equal(writes, first, 'a second hi on a seated socket, and a vote before every seat is taken, write nothing');
+    assert.equal(a.closed, undefined);
+    clock += 1000;
+    const b = await raw(room); await say(room, b, { t: 'hi', n: 'Ben', k: key('b'), v: 1 });
+    const seated = writes; assert.ok(seated - first <= 1, 'the second seat writes once: the alarm is already set');
+    await say(room, a, { t: 'again' }); const voted = writes; assert.equal(voted - seated, 1);
+    await say(room, a, { t: 'again' }); assert.equal(writes, voted, 'the same vote again writes nothing');
+    // Two seats held by one sender, moving as fast as the frame limit allows: the budget closes the socket.
+    let i = room.table.log.length, sent = 0;
+    for (let s = 0; s < 10 && a.readyState === 1; s++, clock += 1000) {
+      for (let f = 0; f < 10 && a.readyState === 1; f++) { await say(room, a, { t: 'm', i, m: [1] }); i = room.table.log.length; sent++; }
+    }
+    assert.equal(a.closed?.code, 1008, 'a socket over the write budget is closed');
+    assert.ok(writes - voted <= TABLE.writes, `moves wrote ${writes - voted} rows from one socket`);
+  } finally { Date.now = realNow; }
+});
+
 test('codes and links', () => {
   for (let i = 0; i < 50; i++) assert.match(newCode(), /^[A-HJ-NP-Z]{4}$/);
   assert.equal(cleanCode(' ab-cd '), 'ABCD'); assert.equal(cleanCode('abc'), ''); assert.equal(cleanCode('ab1cd'), 'ABCD');
