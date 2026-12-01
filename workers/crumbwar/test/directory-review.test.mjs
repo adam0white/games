@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { HAUL_VERSION } from '../public/haul/play/wire.js';
@@ -16,7 +17,15 @@ function harness(t, mode = 'classic') {
   const tasks = [], rooms = new Map();
   const ctx = { waitUntil: p => tasks.push(p), getWebSockets: () => [], acceptWebSocket() {},
     storage: { sql: { exec: () => ({ toArray: () => [] }) } } };
-  const directory = new Directory({ ...ctx, id: { name: mode === 'classic' ? 'dir:enam' : `dir:${mode}:enam` } }, {});
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  let alarm;
+  const storage = { getAlarm: async () => alarm, setAlarm: async at => { alarm = at; }, sql: { exec(sql, ...params) {
+    const rows = db.prepare(sql).all(...params);
+    return { toArray: () => rows };
+  } } };
+  const makeDirectory = () => new Directory({ ...ctx, storage, id: { name: mode === 'classic' ? 'dir:enam' : `dir:${mode}:enam` } }, { HAUL_SEATS_PER_ADDRESS: 2 }); // The live default is 6; 2 keeps these tests short.
+  let directory = makeDirectory();
   const env = { HUMAN_CAP: 60, DIRECTORY: { getByName: () => ({
     assign: async (...args) => directory.assign(...args), report: async (...args) => directory.report(...args),
     cancel: async (...args) => directory.cancel(...args),
@@ -40,7 +49,7 @@ function harness(t, mode = 'classic') {
     await Promise.all(tasks.splice(0));
     return res.status;
   }
-  return { directory, rooms, env, ctx, join };
+  return { directory, rooms, env, ctx, join, db, restartDirectory() { directory = makeDirectory(); } };
 }
 
 test('reported joins fill all 58 assignable seats before opening another room', async t => {
@@ -212,4 +221,116 @@ test('concurrent Practice joins reserve separate tables before either player arr
     assert.equal(room.haul.state.mode, 'practice');
     assert.equal(room.people(), 1);
   }
+});
+
+for (const mode of ['haul-practice', 'haul']) test(mode + ' admits two live seats per address, including concurrent joins and resumes', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 100_000 });
+  const { rooms, join } = harness(t, mode);
+  const query = '?mode=' + mode;
+  const addresses = ['2001:db8::1', '2001:db8::2', '2001:db8::3'];
+  const statuses = await Promise.all(addresses.map(ip => join(ip, query)));
+  assert.deepEqual(statuses.sort(), [101, 101, 429]);
+  assert.equal(await join('192.0.2.2', query), 101);
+  const room = rooms.get(mode + ':enam-0');
+  const client = room.haul.clients.values().next().value;
+  const back = query + '&room=enam-0&resume=' + client.token;
+  // The mock sockets in this harness need close() for a live replacement.
+  client.ws.close = () => {};
+  assert.equal(await join('2001:db8::4', back), 101, 'replacing a live connection costs no extra seat');
+  room.webSocketClose([...room.haul.clients.values()].at(-1).ws, 1006);
+  assert.equal(await join('2001:db8::5', query), 101, 'a departure releases the live seat');
+  assert.equal(await join('2001:db8::6', back), 429, 'a reserved room seat still needs address capacity to reconnect');
+});
+
+test('a silent Haul room releases its address quota after its headcount goes stale', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let now = 100_000;
+  t.mock.method(Date, 'now', () => now);
+  const { rooms, join } = harness(t, 'haul-practice');
+  const take = () => join('192.0.2.1', '?mode=haul-practice');
+  assert.equal(await take(), 101);
+  assert.equal(await take(), 101);
+  assert.equal(await take(), 429);
+  rooms.clear(); // No empty reports arrive from the lost rooms.
+  now += 60_000;
+  assert.equal(await take(), 101);
+});
+
+test('a restarted directory enforces quota while the two practice tables remain live', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 100_000 });
+  const { join, restartDirectory } = harness(t, 'haul-practice');
+  const take = () => join('192.0.2.9', '?mode=haul-practice');
+  assert.equal(await take(), 101);
+  assert.equal(await take(), 101);
+  restartDirectory();
+  assert.equal(await take(), 429);
+});
+
+test('a late practice admission cannot use a grant after its address capacity has expired', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let now = 100_000;
+  t.mock.method(Date, 'now', () => now);
+  const { join, env } = harness(t, 'haul-practice');
+  const getRoom = env.ROOM.get.bind(env.ROOM);
+  let delayed, resumeDelivery;
+  const dispatched = new Promise(resolve => { delayed = resolve; });
+  const gate = new Promise(resolve => { resumeDelivery = resolve; });
+  let first = true;
+  env.ROOM.get = name => first ? { async fetch(request) {
+    first = false;
+    delayed();
+    await gate;
+    return getRoom(name).fetch(request);
+  } } : getRoom(name);
+  const take = query => join('192.0.2.9', '?mode=haul-practice' + query);
+  const late = take('');
+  await dispatched;
+  now += 60_000;
+  // Force the newer seats into other rooms so the stale room itself is still empty.
+  assert.equal(await take('&avoid=enam-0'), 101);
+  assert.equal(await take('&avoid=enam-0'), 101);
+  resumeDelivery();
+  assert.equal(await late, 429);
+});
+
+test('Haul quotas survive a pending join, renew active seats and purge expired receipts', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let now = 100_000;
+  t.mock.method(Date, 'now', () => now);
+  const { rooms, directory, db, join, ctx } = harness(t, 'haul-practice');
+  const query = '?mode=haul-practice', ip = '192.0.2.9';
+  assert.equal(await join(ip, query), 101);
+  const room = rooms.get('haul-practice:enam-0');
+  const client = room.haul.clients.values().next().value;
+  const row = db.prepare('SELECT * FROM haul_seat').get();
+  assert.equal(row.address === ip || row.receipt === client.token, false);
+  const pending = crypto.randomUUID();
+  assert.equal(directory.assign('enam', 1, [], HAUL_VERSION, pending, row.address), 'enam-1');
+  directory.report('enam-1', 0, HAUL_VERSION, null, null, 0, true, []);
+  assert.equal(await join(ip, query), 429);
+  now += 30_000;
+  const tasks = [];
+  ctx.waitUntil = p => tasks.push(p);
+  room.report();
+  await Promise.all(tasks);
+  assert.ok(Math.abs(client.expires - now - 45_000) <= 11_250, 'the heartbeat renewed the room lease');
+  now += 30_000;
+  await directory.alarm();
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM haul_seat').get().n, 1);
+  assert.equal(await join(ip, query), 101);
+  assert.equal(await join(ip, query), 429);
+  now += 30_000; // The original room missed its next lease renewal.
+  assert.equal(await join(ip, query + '&avoid=enam-0'), 101);
+  client.ws.close = () => {};
+  assert.equal(await join(ip, query + '&room=enam-0&resume=' + client.token), 429,
+    'replacing a socket after its lease expires requires fresh capacity');
+  room.webSocketMessage(client.ws, 'p');
+  room.haul.checkPeers(now);
+  assert.equal(room.people(), 0, 'a responsive socket cannot outlive its directory lease');
+  await Promise.all(tasks);
+});
+
+test('the live Haul address quota defaults to six seats', async () => {
+  const { HAUL_SEATS_PER_ADDRESS } = await import('../src/directory.mjs');
+  assert.equal(HAUL_SEATS_PER_ADDRESS, 6);
 });

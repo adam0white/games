@@ -16,6 +16,7 @@ const JOIN_WINDOW = 60_000;
 const JOIN_LIMIT = 6;
 const PAIR_WINDOW = 86_400_000;
 const PAIR_LIMIT = 2;
+const STANDINGS_TTL = 5_000;
 const botTermsMatch = (body, bot) => ['id', 'version', 'elo', 'rated', 'k', 'day'].every(key => body[key] === bot[key]);
 
 export function eloDelta(rating, opponent, score, k = K) {
@@ -52,6 +53,8 @@ const refused = (status, error) => ({ status, error });
 const inProgress = () => refused(409, 'Finish the current match first.');
 
 export class Arena extends DurableObject {
+  #standingsCache;
+
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
@@ -146,12 +149,36 @@ export class Arena extends DurableObject {
 
   #release(row) {
     this.sql.exec('UPDATE players SET active=NULL WHERE id IN (?,?) AND active=?', row.a, row.b, row.id);
+    this.#standingsCache = null;
+  }
+
+  #standings() {
+    const now = Date.now();
+    if (!this.#standingsCache || now >= this.#standingsCache.expires) {
+      this.#standingsCache = { expires: now + STANDINGS_TTL, ranks: new Map(), board: null };
+    }
+    return this.#standingsCache;
   }
 
   board() {
-    return this.#rows(`SELECT alias,rating,games,(SELECT count(*) FROM matches m
+    const cache = this.#standings();
+    return cache.board ??= this.#rows(`SELECT alias,rating,games,(SELECT count(*) FROM matches m
         JOIN match_settings s ON s.match=m.id WHERE m.a=p.id AND s.k>0 AND m.reason<>'void') AS botGames
       FROM players p WHERE published=1 ORDER BY rating DESC,games DESC,alias,id LIMIT 50`);
+  }
+
+  #standing(p, id) {
+    if (!p.publicAlias) return { publishedRank: null, publishedTotal: null };
+    const { ranks } = this.#standings();
+    if (!ranks.has(id)) {
+      // The public board's tie-breaks also apply beyond its first 50.
+      ranks.set(id, this.#rows(`SELECT count(*) AS publishedTotal,
+        1 + count(*) FILTER (WHERE rating>? OR (rating=? AND games>?) OR
+          (rating=? AND games=? AND (alias,id)<(?,?))) AS publishedRank
+        FROM players WHERE published=1`,
+        p.rating, p.rating, p.games, p.rating, p.games, p.alias, id)[0]);
+    }
+    return ranks.get(id);
   }
 
   #botUsage(id, now) {
@@ -165,9 +192,10 @@ export class Arena extends DurableObject {
   }
 
   #established(p) {
-    const { rated } = this.#rows(`SELECT count(*) AS rated FROM matches m JOIN match_settings s ON s.match=m.id
-      WHERE m.a=? AND s.k>0 AND m.ended IS NOT NULL AND m.reason<>'void'`, p.id)[0];
-    return p.games + rated >= PROVISIONAL_GAMES;
+    // Ranked matches from before match_settings existed still qualify.
+    return this.#rows(`SELECT 1 FROM matches m LEFT JOIN match_settings s ON s.match=m.id
+      WHERE (m.a=? OR m.b=?) AND m.reason='horn' AND (m.kind='ranked' OR s.k>0)
+      LIMIT 1 OFFSET ?`, p.id, p.id, PROVISIONAL_GAMES - 1).length > 0;
   }
 
   #unlocks(p) {
@@ -185,8 +213,7 @@ export class Arena extends DurableObject {
     this.sql.exec('INSERT OR IGNORE INTO bot_unlocks(player,bot) VALUES(?,?)', id, bot);
   }
 
-  #bots(p, usage, now) {
-    const provisional = p.games + usage.reduce((n, row) => n + row.games, 0) < PROVISIONAL_GAMES;
+  #bots(p, usage, now, provisional = !this.#established(p)) {
     const unlocked = this.#unlocks(p);
     return this.anchors.bots.map((bot, tier) => {
       const history = usage.find(row => row.bot_id === bot.id);
@@ -206,18 +233,13 @@ export class Arena extends DurableObject {
   #status(id, now, samples) {
     const p = this.#player(id);
     const usage = this.#botUsage(id, now);
-    const bots = this.#bots(p, usage, now);
+    const provisional = !this.#established(p);
+    const bots = this.#bots(p, usage, now, provisional);
     const botGames = usage.reduce((n, row) => n + row.games, 0);
     const { finishedGames } = this.#rows(`SELECT count(*) AS finishedGames FROM matches
       WHERE (a=? OR b=?) AND ended IS NOT NULL AND reason <> 'void'`, id, id)[0];
-    // Apply the same tie-breaks as the public board, including ranks beyond its first 50.
-    const standing = p.published ? this.#rows(`SELECT count(*) AS publishedTotal,
-      1 + count(*) FILTER (WHERE rating>? OR (rating=? AND games>?) OR
-        (rating=? AND games=? AND (alias,id)<(?,?))) AS publishedRank
-      FROM players WHERE published=1`,
-      p.rating, p.rating, p.games, p.rating, p.games, p.alias, id)[0] : { publishedRank: null, publishedTotal: null };
-    const profile = { ...standing, alias: p.alias, publicAlias: Boolean(p.published), rating: p.rating,
-      games: p.games, botGames, finishedGames, provisional: p.games + botGames < PROVISIONAL_GAMES };
+    const profile = { alias: p.alias, publicAlias: Boolean(p.published), rating: p.rating,
+      games: p.games, botGames, finishedGames, provisional };
     const recent = this.#rows(`SELECT m.id AS matchId,kind,m.reason,ended AS at,s.bot_id AS botId,
         s.elo AS botElo,s.k,t.reason AS unratedReason,t.unlocked AS unlockedBot,
         CASE WHEN m.reason='void' THEN 'void' WHEN winner IS NULL THEN 'draw'
@@ -241,7 +263,7 @@ export class Arena extends DurableObject {
       this.sql.exec('UPDATE tickets SET offered=1 WHERE player=?', id);
       samples.push(['offer', 1]);
     }
-    return { profile, recent, board: this.board(), queued: Boolean(ticket),
+    return { profile, recent, queued: Boolean(ticket),
       bots, resetInMs: DAY_MS - now % DAY_MS, waitMs, botOffered,
       offer: botOffered ? this.#offer(bots, p.rating) : null, match, invite: this.#invite(id) ?? null };
   }
@@ -307,6 +329,7 @@ export class Arena extends DurableObject {
     }
     if (action === 'tester-unlock') {
       this.sql.exec('UPDATE players SET tester_unlock=1 WHERE id=?', id);
+      if (!p.tester_unlock) this.#standingsCache = null;
       for (const bot of this.anchors.bots) {
         if (bot.id !== 'practice') this.#unlock(id, bot.id);
       }
@@ -320,6 +343,7 @@ export class Arena extends DurableObject {
       // The alias can go on the public board, so the shared boards' rude-name list applies (kit/names.js).
       if (rudeName(alias)) return refused(400, 'Pick another alias.');
       this.sql.exec('UPDATE players SET alias=?,published=? WHERE id=?', alias, Number(body.publicAlias), id);
+      if (p.alias !== alias || p.published !== Number(body.publicAlias)) this.#standingsCache = null;
       return;
     }
     if (action === 'cancel') {
@@ -418,6 +442,11 @@ export class Arena extends DurableObject {
       const error = this.#act(p, action, body ?? {}, now, samples);
       return error ?? this.#status(id, now, samples);
     });
+    // Populate the cache only from committed data, including this request's profile edit.
+    if (reply.profile) {
+      Object.assign(reply.profile, this.#standing(reply.profile, id));
+      reply.board = this.board();
+    }
     // Submit only committed transitions. Analytics Engine holds aggregate timings and counts.
     for (const [event, value] of samples) {
       try {

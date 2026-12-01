@@ -58,6 +58,25 @@ function harness() {
   return { env, call, enroll, calls, matches };
 }
 
+test('Arena limits share one key for each IPv6 prefix or mapped IPv4 address', async () => {
+  const { call, env } = harness();
+  const seen = new Set();
+  env.JOIN_LIMIT = { limit: ({ key }) => { const success = !seen.has(key); seen.add(key); return { success }; } };
+  for (const [ip, status] of [
+    ['2001:db8::1:0:0:2:0', 200],
+    ['2001:0DB8:0:1:abcd::', 429],
+    ['2001:db8:0:2::', 200],
+    ['2001::3:4:5:6:7', 200],
+    ['2001:0:0:3::1', 429],
+    ['192.0.2.1', 200],
+    ['::ffff:192.0.2.1', 429],
+    ['0:0:0:0:0:FFFF:c000:0201', 429],
+    ['::ffff:192.0.2.2', 200],
+    ['::1', 200],
+    ['0:0:0:0:1::', 429],
+  ]) assert.equal((await call('board', 'GET', { 'CF-Connecting-IP': ip })).status, status, ip);
+});
+
 test('public standings work without creating a guest, private routes require deliberate enrollment', async () => {
   const { call, env, calls } = harness();
   const legacy = await call('board');

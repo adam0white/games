@@ -2,7 +2,7 @@
 // A ghost reserves its seat for 12 seconds. Its rival can keep playing against a bot during the gap.
 import { createHaul, stepHaul, HZ } from '../public/haul/play/sim.js';
 import { ANTS, FRAME_EVERY, FINAL_HARVEST_SPEED, loserStart } from '../public/haul/play/rules.js';
-import { HAUL_VERSION, PRACTICE_MODE, packFrame } from '../public/haul/play/wire.js';
+import { HAUL_VERSION, PRACTICE_MODE, packFrame, rematchesUsedUp } from '../public/haul/play/wire.js';
 import { applyHaulInput, BotScheduler } from './haul-bot-scheduler.mjs';
 import { STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
 import { ROOM_COUNTS, delta } from './metrics.mjs';
@@ -73,7 +73,7 @@ export class HaulRoom {
     return !this.state.series && this.clients.size > 0 && this.clients.size + this.ghosts.size < 2 && this.state.tick < 10 * HZ && this.state.cracker.owner === null && !this.state.result;
   }
 
-  join(q) {
+  join(q, address) {
     const host = this.host;
     const refuse = (counter, status, message) => {
       host.stat[counter]++;
@@ -89,6 +89,12 @@ export class HaulRoom {
     const previous = resume && [...this.clients.values()].find(c => c.token === resume);
     const reserved = this.ghosts.get(resume);
     if (resume && !previous && !reserved) return refuse('refusedGone', 410, 'gone');
+    const deadline = Number(q.get('deadline'));
+    if (q.has('deadline') && Date.now() >= deadline) return refuse('refusedFull', 409, 'seat reservation expired');
+    // A live socket replacement at the same address already owns its quota. A ghost
+    // or a changed address needs a directory reservation before it can become live.
+    if (address && q.has('explicit') && (previous?.address !== address || previous.expires <= Date.now()))
+      return new Response('seat reservation required', { status: 428 });
     if (!resume && !this.joinable()) return refuse('refusedFull', 409, 'full');
 
     if (previous) {
@@ -105,7 +111,9 @@ export class HaulRoom {
     host.ctx.acceptWebSocket(ws);
     const now = Date.now();
     const returning = previous || reserved;
-    const c = { seat, ws, token: resume || token(), heard: now, refill: returning?.refill ?? now, tokens: returning?.tokens ?? 20,
+    const receipt = deadline ? q.get('reservation') : previous?.receipt;
+    const expires = deadline || previous?.expires || Infinity;
+    const c = { seat, ws, address, receipt, expires, token: resume || token(), heard: now, refill: returning?.refill ?? now, tokens: returning?.tokens ?? 20,
       again: returning?.again ?? false, cloth: returning?.cloth ?? false, lagRetryUntil: returning?.lagRetryUntil ?? 0 };
     this.clients.set(ws, c);
     // A human may join a bot seat during the opening. A replacement after
@@ -232,7 +240,7 @@ export class HaulRoom {
     if (!Array.isArray(cmd) || !Number.isSafeInteger(cmd[0])) return kick('kickType');
     if (cmd[0] !== this.round) return; // late packet from a completed round
     if (cmd[1] === 'again' && (cmd.length === 2 || (cmd.length === 3 && cmd[2] === 1))) {
-      if (!s.result) return;
+      if (!s.result || rematchesUsedUp(this.round)) return;
       if (this.voteExpired(c, now)) return this.host.kick(c, 4003, 'idle', 'kickIdle');
       // An ordinary vote vetoes the cloth for this rematch, even on a retry.
       c.cloth = cmd[2] === 1 && (!c.again || c.cloth);
@@ -277,6 +285,11 @@ export class HaulRoom {
 
   checkPeers(now) {
     for (const c of this.clients.values()) {
+      if (now >= c.expires) {
+        this.drop(c.ws);
+        try { c.ws.close(4002, 'seat expired'); } catch {}
+        continue;
+      }
       const idle = this.voteExpired(c, now);
       if (idle || now - c.heard > 12_000) {
         this.host.kick(c, idle ? 4003 : 4004, idle ? 'idle' : 'lagging', idle ? 'kickIdle' : 'kickNoPing');

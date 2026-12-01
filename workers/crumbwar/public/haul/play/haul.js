@@ -1,4 +1,4 @@
-import { HAUL_VERSION } from "./wire.js";
+import { HAUL_VERSION, MAX_REMATCHES, rematchesUsedUp } from "./wire.js";
 import { tables as lobbyWords } from "../lobby-words.js";
 import { connectHaul } from "./transport.js";
 import { pullForce } from "./decision.js";
@@ -49,6 +49,7 @@ const text = {
     draw: "A tie.",
     rematch: "Rematch", practiceAgain: "Practice again", retryPractice: "Retry practice", retry: "Retry",
     again: "Waiting for opponent…",
+    tableFinished: `This table has finished all ${MAX_REMATCHES} rematches.`, leaveTable: "Leave table",
     human: "Player",
     rules: "Cracker home = 240 points. Most points wins.",
     points: "points",
@@ -108,6 +109,7 @@ const text = {
     draw: "Berabere.",
     rematch: "Rövanş", practiceAgain: "Tekrar alıştırma yap", retryPractice: "Alıştırmayı yeniden başlat", retry: "Tekrar dene",
     again: "Rakip bekleniyor…",
+    tableFinished: `Bu masada ${MAX_REMATCHES} rövanş tamamlandı.`, leaveTable: "Masadan ayrıl",
     human: "Oyuncu",
     rules: "Krakeri yuvaya getirmek 240 puan. En çok puanı alan kazanır.",
     points: "puan",
@@ -228,8 +230,6 @@ function translate() {
     back.href = lobbyUrl().href;
     back.hidden = queuedPractice;
   }
-  $("more-games").textContent = lang === "tr" ? "Diğer oyunlar" : "More games"; // the all-games page; the Turkish is not native-reviewed
-  $("more-games").hidden = queuedPractice; // like the Lobby link: a player waiting in the queue stays on the page
   $("language").hidden = queuedPractice;
   settingsDraw?.();
   $("language").textContent = lang === "en" ? "TR" : "EN";
@@ -655,12 +655,25 @@ for (const effect of ["rush", "grip"]) {
   };
 }
 function updateRematch() {
-  $("rematch").disabled = !admittedFrame || !state?.result || status !== "connected"
+  const finished = Boolean(state?.result && !connection?.recordingMode && rematchesUsedUp(state.round));
+  if (!$("back").dataset.ranked) {
+    const exit = $("more-games");
+    exit.hidden = queuedPractice && !finished;
+    const label = finished ? t().leaveTable : lang === "tr" ? "Diğer oyunlar" : "More games";
+    if (exit.textContent !== label) {
+      exit.textContent = label;
+      exit.href = finished ? lobbyUrl().href : "/";
+      exit.target = finished && queuedPractice ? "_top" : "_self";
+    }
+    $("rematch").hidden = finished;
+  }
+  $("rematch").disabled = finished || !admittedFrame || !state?.result || status !== "connected"
     || pendingRematch || performance.now() < rematchAfter;
-  $("change-rival").hidden = queuedPractice || state?.mode !== "practice";
+  if (finished) $("rematch-status").textContent = t().tableFinished;
+  $("change-rival").hidden = finished || queuedPractice || state?.mode !== "practice";
   $("change-rival").disabled = $("change-rival").hidden || $("rematch").disabled;
   const cloth = $("cloth-vote");
-  cloth.hidden = queuedPractice || !setting;
+  cloth.hidden = finished || queuedPractice || !setting;
   cloth.disabled = cloth.hidden || $("rematch").disabled;
   if (setting && state?.result) {
     cloth.textContent = `${lobbyWords[lang].cloth} · ${t()[resultCloth]}`;
@@ -687,7 +700,9 @@ $("rematch").onclick = () => {
 addEventListener("pagehide", () => endRecord("left"));
 // Some browsers (Firefox for Android) close the socket as soon as a navigation starts, 20-60 ms
 // before pagehide. End the run on the tap itself so a deliberate leave is not logged as a connection gap.
-$("back").addEventListener("click", () => { leaving = true; endRecord("left"); });
+function leaveTable() { leaving = true; endRecord("left"); }
+$("back").addEventListener("click", leaveTable);
+$("more-games").addEventListener("click", leaveTable);
 addEventListener("pageshow", e => { if (e.persisted) leaving = false; });
 addEventListener("storage", e => {
   // The later value may already be in storage while the earlier off event is queued.

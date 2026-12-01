@@ -2,6 +2,7 @@
 // world, so there is no locking and no cheating by racing. Nothing is stored: a room's state lives in memory
 // and is thrown away when the last resume window expires or the code is redeployed. See DECISIONS.md.
 import { DurableObject } from 'cloudflare:workers';
+import { addrKey } from './addr-key.mjs';
 import { getMode, snapshotEvery } from '../public/crumbwar/shared/modes.js';
 import * as C from '../public/crumbwar/shared/config.js';
 import * as P from '../public/crumbwar/shared/proto.js';
@@ -62,14 +63,14 @@ export class Room extends DurableObject {
   }
 
   async fetch(request) {
-    const q = new URL(request.url).searchParams, trusted = q.get('trusted') === '1', ip = q.get('ip') || '?';
+    const q = new URL(request.url).searchParams, trusted = q.get('trusted') === '1', ip = addrKey(q.get('ip') || '?');
     const mode = q.has('mode') ? q.get('mode') : 'classic';
     if (isHaulMode(mode)) {
       if (this.mode && this.mode !== mode) return new Response('mode', { status: STALE_ROOM_STATUS });
       this.mode = mode;
       this.name ||= q.get('name');
       this.haul ??= new HaulRoom(this);
-      return this.haul.join(q);
+      return this.haul.join(q, trusted ? null : ip);
     }
     if (!getMode(mode) || getMode(mode).enabled === false) return new Response('unknown mode', { status: 400 });
     if (this.mode && this.mode !== mode) return new Response('mode', { status: STALE_ROOM_STATUS });
@@ -311,7 +312,14 @@ export class Room extends DurableObject {
     const dir = this.directory ??= this.env.DIRECTORY.getByName(this.mode === 'classic' ? `dir:${region}` : `dir:${this.mode}:${region}`);
     const heldSeats = this.haul?.ghosts.size ?? this.ghosts.size;
     this.ctx.waitUntil(dir.report(this.name, this.people(), this.haul ? HAUL_VERSION : C.PROTO,
-      counts && Object.keys(counts).length ? counts : null, reservation, heldSeats, this.haul?.joinable() ?? true).catch(error => {
+      counts && Object.keys(counts).length ? counts : null, reservation, heldSeats, this.haul?.joinable() ?? true,
+      this.haul && !lt ? [...this.haul.clients.values()].map(c => c.receipt).filter(Boolean) : undefined).then(leases => {
+      if (!Array.isArray(leases) || !this.haul) return;
+      for (const c of this.haul.clients.values()) {
+        const lease = leases.find(row => row.receipt === c.receipt);
+        if (lease) c.expires = Math.max(c.expires, lease.expires);
+      }
+    }).catch(error => {
       if (this.directory === dir) this.directory = null;
       console.error(error);
     }));

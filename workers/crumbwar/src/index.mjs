@@ -6,6 +6,8 @@ export { Arena } from './arena-ladder.mjs';
 export { ArenaMatch } from './arena-match.mjs';
 import { ARENA_API, LEGACY_ARENA_API } from './arena-config.mjs';
 import { arenaFetch } from './arena-http.mjs';
+import { RESERVATION_MS } from './assign.mjs';
+import { addrKey } from './addr-key.mjs';
 import { getMode } from '../public/crumbwar/shared/modes.js';
 import { HAUL_VERSION, PRACTICE_MODE, isHaulMode } from '../public/haul/play/wire.js';
 import { PROTO } from '../public/crumbwar/shared/config.js';
@@ -23,6 +25,12 @@ function same(a, b) { // compares every character, so the time taken does not re
   if (typeof a !== 'string' || typeof b !== 'string' || !b || a.length !== b.length) return false;
   let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return d === 0;
+}
+
+// The Haul directory persists short-lived leases. Store only the digest of the normalized key.
+async function seatDigest(key) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+  return btoa(String.fromCharCode(...new Uint8Array(digest)));
 }
 
 // Counts for Analytics Engine: what happened to a join, and where it came from (a continent, never an address).
@@ -111,7 +119,7 @@ export default {
       // Each read reaches the one `alerts` Directory object. Count it per address, as the Arena board is.
       if (!trusted && env.JOIN_LIMIT) {
         let ok = true;
-        try { ok = (await env.JOIN_LIMIT.limit({ key: 'health:' + (request.headers.get('CF-Connecting-IP') || 'local') })).success; } catch {}
+        try { ok = (await env.JOIN_LIMIT.limit({ key: 'health:' + addrKey(request.headers.get('CF-Connecting-IP') || 'local') })).success; } catch {}
         if (!ok) return new Response('too many requests, wait a minute', { status: 429, headers: { 'Retry-After': '60' } });
       }
       const alerts = await env.DIRECTORY.getByName('alerts').alerts(Date.now() - 6 * 3600_000, trusted);
@@ -134,7 +142,7 @@ export default {
     if (!trusted && !sameSite(request.headers.get('Origin'), url)) { count(env, 'join', 'forbidden', where, mode); refuse(env, ctx, hint, 'refusedForbidden', mode); return new Response('forbidden', { status: 403 }); }
     // Version check, page side: before the rate limit, so the reload that follows is the join that counts.
     if (pageVerdict(q.get('v'), version) === 'reload') { count(env, 'join', 'stale-page', where, mode); refuse(env, ctx, hint, 'refusedStalePage', mode); return closeWith(UPDATE_CODE, 'game updated'); }
-    const ip = request.headers.get('CF-Connecting-IP') || 'local';
+    const ip = addrKey(request.headers.get('CF-Connecting-IP') || 'local');
     // Joins from one address are limited before the directory or any room does work. The count is kept per
     // Cloudflare location and is approximate (Cloudflare documentation). If the limiter fails, the join goes on.
     if (!trusted && env.JOIN_LIMIT) {
@@ -149,15 +157,32 @@ export default {
     if (trusted && /^lt-[a-z0-9]{1,16}$/.test(q.get('room') || '')) return join(q.get('room'), (/^\d{1,3}$/.test(q.get('cap') || '') ? '&cap=' + q.get('cap') : '') + (/^\d{1,3}$/.test(q.get('burn') || '') ? '&burn=' + q.get('burn') : ''));
     // Coming back after a dropped connection: the same room, if it still remembers the token.
     // `avoid`: a page that met a room of another protocol (one from before rooms could refuse) asks not to be sent there again.
-    const back = q.get('room') || '', avoid = /^[a-z]{2,5}-\d{1,3}$/.test(q.get('avoid') || '') ? q.get('avoid') : '';
+    const back = q.get('room') || '', avoid = /^[a-z]{2,5}-\d{1,5}$/.test(q.get('avoid') || '') ? q.get('avoid') : '';
     const tried = avoid ? [avoid] : [];
     const tryJoin = async (name, extra) => {
       try { return await join(name, extra); }
       catch (error) { console.error(error); return null; }
     };
+    const seats = mode === PRACTICE_MODE ? 1 : haul ? 2 : cap - 2;
+    const address = haul && !trusted ? await seatDigest(ip) : null;
+    const assignedJoin = async (region, resumeRoom) => {
+      const dir = env.DIRECTORY.getByName(directoryName(mode, region));
+      const reservation = crypto.randomUUID();
+      const deadline = Date.now() + RESERVATION_MS;
+      const name = await dir.assign(region, seats, tried, version, reservation, address, resumeRoom);
+      if (!name) {
+        refuse(env, ctx, region, 'refusedLimited', mode);
+        return new Response('too many games open from this address', { status: 429 });
+      }
+      const r = await tryJoin(name, '&reservation=' + reservation + (address ? '&deadline=' + deadline : ''));
+      if (!r || r.status >= 400) await dir.cancel(name, reservation, Boolean(address && r)).catch(error => console.error(error));
+      if (!r || r.status === 409 || r.status === STALE_ROOM_STATUS) tried.push(name);
+      return r;
+    };
     // Only a name the directory could have issued (<region>-<n>): any other prefix would create a Room object per name.
-    if (resume && back !== avoid && /^[a-z]{2,5}-\d{1,3}$/.test(back) && REGIONS.has(back.split('-')[0])) {
-      const r = await tryJoin(back, '&explicit=1');
+    if (resume && back !== avoid && /^[a-z]{2,5}-\d{1,5}$/.test(back) && REGIONS.has(back.split('-')[0])) {
+      let r = await tryJoin(back, '&explicit=1');
+      if (haul && r?.status === 428) r = await assignedJoin(back.split('-')[0], back);
       if (r?.status === 101 || (haul && r && r.status !== STALE_ROOM_STATUS)) return r;
       if (!r || r.status === STALE_ROOM_STATUS) {
         tried.push(back);
@@ -165,16 +190,10 @@ export default {
         resume = '';
       }
     }
-    const dir = env.DIRECTORY.getByName(directoryName(mode, hint));
-    const seats = mode === PRACTICE_MODE ? 1 : haul ? 2 : cap - 2;
     for (let i = 0; i < 3; i++) {
-      const reservation = crypto.randomUUID();
-      const name = await dir.assign(hint, seats, tried, version, reservation);
-      const r = await tryJoin(name, '&reservation=' + reservation);
-      if (!r || r.status >= 400) ctx.waitUntil(dir.cancel(name, reservation).catch(error => console.error(error)));
+      const r = await assignedJoin(hint);
       // 409: full. 421: the room runs another protocol (old code after a deploy); its players stay, new ones go elsewhere.
       if (r && r.status !== 409 && r.status !== STALE_ROOM_STATUS) return r;
-      tried.push(name);
     }
     refuse(env, ctx, hint, 'refusedBusy', mode);
     return new Response('busy', { status: 503 });

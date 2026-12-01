@@ -4,6 +4,8 @@ import { fixedGripBankTicks } from './decision.js';
 import { forecastNextAnt, forecastSentAnt } from './forecast.js';
 
 export const HAUL_VERSION = 7;
+export const MAX_REMATCHES = 20;
+export const rematchesUsedUp = round => round - 1 >= MAX_REMATCHES;
 export const PRACTICE_MODE = 'haul-practice';
 export const isHaulMode = mode => mode === 'haul' || mode === PRACTICE_MODE;
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';

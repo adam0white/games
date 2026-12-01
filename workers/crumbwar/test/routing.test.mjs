@@ -187,10 +187,39 @@ test('anti-cheat round 2: a resume names only a region room, and health reads ar
   assert.deepEqual(rooms, ['haul:enam-0'], 'an unknown prefix is assigned by the directory, not created by name');
   await socket('weur-3');
   assert.equal(rooms.at(-1), 'haul:weur-3');
+  for (const number of ['1000', '99999']) {
+    await socket('weur-' + number);
+    assert.equal(rooms.at(-1), 'haul:weur-' + number);
+  }
+  await socket('weur-100000');
+  assert.equal(rooms.at(-1), 'haul:enam-0');
   const ip = { 'CF-Connecting-IP': '198.51.100.200' }, health = [];
   for (let n = 0; n < 61; n++) health.push((await worker.fetch(new Request('https://game.test/haul/api/health', { headers: ip }), env, ctx)).status);
   assert.equal(alertReads, 60);
   assert.equal(health.at(-1), 429);
   env.JOIN_LIMIT = { limit: async () => { throw new Error('limiter down'); } };
   assert.equal((await worker.fetch(new Request('https://game.test/haul/api/health', { headers: ip }), env, ctx)).status, 200);
+});
+
+test('health and socket joins apply their rate limits to IPv6 prefixes', async () => {
+  const url = new URL('../src/index.mjs', import.meta.url);
+  const source = fs.readFileSync(url, 'utf8').replace(/export \{ (Room|Directory|Arena|ArenaMatch) \} from '[^']+';\n/g, '')
+    .replace(/from '([^']+)';/g, (_, spec) => `from '${new URL(spec, url).href}';`);
+  const worker = (await import('data:text/javascript,' + encodeURIComponent(source))).default;
+  const seen = new Set();
+  const env = {
+    JOIN_LIMIT: { limit: ({ key }) => { const success = !seen.has(key); seen.add(key); return { success }; } },
+    DIRECTORY: { getByName: () => ({ alerts: () => [], assign: () => 'enam-0', report: async () => {} }) },
+    ROOM: { idFromName: name => name, get: () => ({ fetch: () => new Response('joined') }) },
+  };
+  for (const path of ['/haul/api/health', '/crumbwar/play']) {
+    const statuses = [];
+    for (const ip of ['2001:db8::1', '2001:0DB8:0:0:abcd::2', '2001:db8:0:1::1']) {
+      const request = new Request('https://game.test' + path, {
+        headers: { Upgrade: 'websocket', Origin: 'https://game.test', 'CF-Connecting-IP': ip },
+      });
+      statuses.push((await worker.fetch(request, env, { waitUntil() {} })).status);
+    }
+    assert.deepEqual(statuses, [200, 429, 200], path);
+  }
 });

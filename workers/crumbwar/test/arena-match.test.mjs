@@ -45,6 +45,7 @@ function arena(t, kind = 'ranked', settings = {}) {
   const ctx = { id: { name: claim.id }, waitUntil(promise) { tasks.push(promise); }, storage: {
     kv: { get: () => structuredClone(saved), put(_key, data) { saved = structuredClone(data); } },
     async setAlarm(at) { alarmAt = at; }, async deleteAlarm() { alarmAt = null; },
+    async deleteAll() { saved = undefined; },
   } };
   const ladder = {
     starts: 0, calls: [], receipts: new Map(), allow: true,
@@ -133,7 +134,66 @@ test('an expired pre-start roster never launches and clears the waiting seat', a
   assert.equal(a.ladder.starts, 0);
   assert.equal(left.frames().length, 0);
   assert.equal(left.result().reason, 'void');
-  assert.equal(a.alarmAt, null);
+  assert.ok(a.alarmAt > Date.now());
+});
+
+test('a settled match retains the result for a day, then releases its storage', async t => {
+  const a = arena(t), day = 86_400_000;
+  await a.enter(0);
+  t.mock.timers.setTime(a.claim.expiresAt);
+  await a.match.alarm();
+  const settledAt = Date.now();
+  assert.ok(Math.abs(a.alarmAt - settledAt - day) <= day / 4, 'cleanup alarm falls within 25% of one day');
+  const deadline = a.alarmAt;
+  a.restart();
+  t.mock.timers.setTime(settledAt + day / 2);
+  await a.match.alarm(); // A previously queued watchdog may arrive early.
+  assert.equal((await a.enter(0)).result().reason, 'void');
+  assert.equal(a.alarmAt, deadline);
+  t.mock.timers.setTime(deadline);
+  const purge = a.storage.deleteAll;
+  a.storage.deleteAll = async () => { throw new Error('cleanup unavailable'); };
+  await assert.rejects(a.match.alarm(), /cleanup unavailable/);
+  assert.equal(a.saved.phase, 'settled');
+  a.storage.deleteAll = purge;
+  await a.match.alarm();
+  assert.equal(a.saved, undefined);
+  assert.equal((await a.upgrade(a.players[0])).status, 410);
+  a.restart();
+  await a.match.alarm();
+  assert.equal(a.ladder.calls.length, 1);
+});
+
+test('the settlement retry alarm recovers a failed cleanup alarm write', async t => {
+  const a = arena(t);
+  await a.enter(0);
+  const arm = a.storage.setAlarm;
+  a.storage.setAlarm = async at => {
+    if (at - Date.now() > 3_600_000) throw new Error('alarm unavailable');
+    await arm(at);
+  };
+  t.mock.method(console, 'error', () => {});
+  t.mock.timers.setTime(a.claim.expiresAt);
+  await assert.rejects(a.match.alarm(), /alarm unavailable/);
+  a.storage.setAlarm = arm;
+  t.mock.timers.setTime(a.alarmAt);
+  a.restart();
+  await a.match.alarm();
+  assert.ok(a.alarmAt - Date.now() > 18 * 3_600_000);
+  assert.equal(a.saved.phase, 'settled');
+  assert.equal(a.ladder.calls.length, 1);
+});
+
+test('revisiting a match settled before cleanup was introduced arms its alarm', async t => {
+  const a = arena(t);
+  a.storage.kv.put('match', { claim: a.claim, phase: 'settled', result: { reason: 'void', winner: null } });
+  a.restart();
+  assert.equal((await a.enter(0)).result().reason, 'void');
+  assert.ok(a.alarmAt > Date.now());
+  t.mock.timers.setTime(a.alarmAt);
+  await a.match.alarm();
+  assert.equal(a.saved, undefined);
+  assert.equal(a.ladder.calls.length, 0);
 });
 
 test('a silent waiting connection must return before the other player can start', async t => {

@@ -1223,7 +1223,7 @@ test("a reserved bot has its own scoreboard name and opening habit before the fi
   assert.equal(el("rules-strip").hidden, false);
 });
 
-for (const tapped of [false, true]) test(`a socket close ${tapped ? "after a Lobby tap is a leave, not" : "without a tap is"} a connection gap`, async t => {
+for (const tapped of [null, "back", "more-games"]) test(`a socket close ${tapped ? "after tapping " + tapped + " is a leave, not" : "without a tap is"} a connection gap`, async t => {
   // Firefox for Android closes the socket 20-60 ms after the tap, before pagehide (lab runs 2026-11-29).
   const p = await page(t);
   p.click("play");
@@ -1233,10 +1233,31 @@ for (const tapped of [false, true]) test(`a socket close ${tapped ? "after a Lob
   frame(ws, s, 1);
   s.tick = 40;
   frame(ws, s, 1);
-  if (tapped) p.click("back");
+  if (tapped) p.click(tapped);
   ws.onclose({ code: 1001 });
   if (!tapped) p.click("back");
   const runs = await flush(p.received, 1);
   assert.equal(runs[0].data.outcome, "left");
   assert.equal(runs[0].data.events.some(e => e.type === "connection_gap"), !tapped);
 });
+
+for (const [lang, limit, leave] of [['en', /20 rematches/i, /leave/i], ['tr', /20 rövanş/i, /ayrıl/i]]) {
+  test('the last practice end card offers only leaving in ' + lang, async t => {
+    const p = await page(t, { search: '?queued=1&lang=' + lang });
+    const [ws] = p.sockets, s = enter(p, ws);
+    s.mode = 'practice';
+    s.result = { winner: null };
+    frame(ws, s, 21);
+    const el = id => p.doc.getElementById(id);
+    assert.equal(el('end').hidden, false);
+    assert.match(el('rematch-status').textContent, limit);
+    for (const action of ['rematch', 'change-rival', 'cloth-vote']) {
+      assert.equal(el(action).hidden, true);
+      assert.equal(el(action).disabled, true);
+    }
+    assert.equal(el('more-games').hidden, false);
+    assert.match(el('more-games').textContent, leave);
+    assert.match(el('more-games').href, /\/haul\/\?lang=/);
+    assert.equal(el('more-games').target, '_top');
+  });
+}

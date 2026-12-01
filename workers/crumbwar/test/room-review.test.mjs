@@ -12,6 +12,19 @@ function welcomeToken(c) {
   return readWelcome(r).token;
 }
 
+test('the room counts active and resumable seats across an IPv6 prefix', async t => {
+  const room = mockRoom(t);
+  const first = await join(room, 'ip=2001:db8::1');
+  await join(room, 'ip=2001:db8::2');
+  await join(room, 'ip=2001:db8::3');
+  await join(room, 'ip=2001:db8::4');
+  room.webSocketClose(first.ws);
+  const refused = await room.fetch(new Request('https://room/?ip=2001:0DB8:0:0::5'));
+  assert.equal(refused.status, 429);
+  await join(room, 'ip=2001:db8:0:1::5');
+  await join(room, 'explicit=1&resume=' + first.token + '&ip=2001:db8::6');
+});
+
 for (const { code, reason, replies } of [
   { code: 1005, reason: '', replies: [[]] }, // a Close frame with no status
   { code: 1001, reason: 'leaving', replies: [[1001, 'leaving']] },
