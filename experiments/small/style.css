@@ -1,6 +1,13 @@
 /* The home for the small games: the lab's night colours and Georgia. Previews' motion is at the end. */
 :root { --bg: #0b0d14; --ink: #efe8da; --gold: #ffd9a0; --dim: #efe8da9c; --line: #ffd9a033; --card: #ffffff0a; --green: #a8e0a0; }
 * { box-sizing: border-box; }
+/* A double tap does not zoom (it would on the deck and the buttons), but a pinch still does: this page is words to read. */
+:where(*) { touch-action: manipulation; }
+/* Every word on the page comes from main.js, so until its first drawing the page is held out of sight: a header, a
+   heading and a footer drawn empty first would jump when the words arrive. Should the script never run, it shows after
+   four seconds. */
+body:not([data-ready]) > * { visibility: hidden; animation: late 0s 4s both; }
+@keyframes late { from { visibility: hidden; } to { visibility: visible; } }
 html, body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.45 Georgia, 'Times New Roman', serif; -webkit-text-size-adjust: 100%; }
 body { overflow-x: hidden; }
 a { color: inherit; -webkit-tap-highlight-color: transparent; }

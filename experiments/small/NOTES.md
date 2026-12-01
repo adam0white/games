@@ -90,6 +90,10 @@ Each has `of` in `catalog.js`, a count read from its own code in `COUNTS` (`scri
 
 Minutes on the cards are from each game's NOTES (mostly bot or modelled times; no person timed): 1 to 3.
 
+## 2026-12-01: sweep
+
+Language on Back, the empty first paint (layout shift), pinch zoom allowed again, the language button's name and the player words shared with the root. Details and evidence in `experiments/all/NOTES.md` (2026-12-01).
+
 ## Not verified
 
 - How the ten new previews read to a person, and whether the ten games' builders change their look (the previews follow the games as they were on main on 2026-11-29).
