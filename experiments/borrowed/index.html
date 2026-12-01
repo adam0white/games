@@ -80,7 +80,7 @@
   .opts small { opacity: .75; }
   #menuOpts[hidden] { display: none; }
   #menu.optsOpen #gallery, #menu.optsOpen #galleryPick, #menu.optsOpen #bestLine { display: none; }
-  @media (max-height: 600px) { #menu #hero { display: none; } #menu #gallery { height: 62px; margin: .2em auto 0; } #menu .controls button { margin-top: .15em; margin-bottom: .15em; } #menu h1 { margin-top: .1em; margin-bottom: .15em; } }
+  @media (max-height: 600px) { #menu #hero { display: none; } #menu #gallery { height: 62px; margin: .2em auto 0; } #menu .controls button { margin-top: .15em; margin-bottom: .15em; } /* Options, Sound and the language button share one row, so the English menu fits 320x568 */ #menu .controls { gap: 4px; } #menu .controls button:not(.language) { padding-inline: 9px; } #menu .controls .language { min-width: 56px; padding-inline: 8px; } /* The privacy link ends the notice's last line: 15 px padding above and below makes its box 44 px, and a negative top margin keeps that box from opening a blank line */ #menu .lab-notice { margin-top: .3em !important; } #menu .lab-notice a { display: inline-block; min-height: 0; padding: 15px 0; margin: -15px 0 0 .3em; } #menu h1 { margin-top: .1em; margin-bottom: .15em; } }
   @media (max-height: 720px) { #menu:has(#continueRun:not([hidden])) #hero { height: 52px; } }
   .lab-notice { max-width: 26em; margin-left: auto !important; margin-right: auto !important; }
   @media (max-height: 700px) { #hero { height: 72px; } #gallery { height: 80px; } h1 { font-size: 2.1em; } button { min-height: 44px; } #doneArt { height: 181px; } #done h2 { font-size: 1.7em; } #done p { margin: .25em 0; } }
@@ -101,7 +101,7 @@
   <p id="galleryPick" hidden><span id="galleryRole"></span><button id="galleryKeepsake" data-i18n-aria="keepsakeAlbum"><canvas id="keepsakeThumb" aria-hidden="true"></canvas></button></p>
   <p class="small" id="bestLine"></p>
   <div id="menuOpts" class="opts" hidden></div>
-  <p class="controls"><button id="menuAlbum" hidden data-i18n="album"></button><button id="optsButton" data-i18n="options" aria-expanded="false"></button><button id="sound"></button><button type="button" class="language" data-i18n-aria="language"><span class="globe" aria-hidden="true"></span><span data-i18n="languageCode" aria-hidden="true"></span></button></p>
+  <p class="controls"><button id="menuAlbum" hidden data-i18n="album"></button><button id="optsButton" data-i18n="options" aria-expanded="false"></button><button id="sound"></button><button type="button" class="language"></button></p>
 </div></div>
 <div id="paused" class="screen veil"><div>
   <h2 data-i18n="paused"></h2>
@@ -109,7 +109,7 @@
   <p><button id="resume" class="main" data-i18n="resume"></button></p>
   <p><button id="toMenu" data-i18n="menu"></button></p>
   <div id="pauseOpts" class="opts"></div>
-  <p class="controls"><button id="sound2"></button><button type="button" class="language" data-i18n-aria="language"><span class="globe" aria-hidden="true"></span><span data-i18n="languageCode" aria-hidden="true"></span></button></p>
+  <p class="controls"><button id="sound2"></button><button type="button" class="language"></button></p>
 </div></div>
 <div id="done" class="screen veil"><div>
   <h2 id="doneTitle"></h2>
@@ -153,6 +153,7 @@ import { screens } from '../kit/screens.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
 import { t, lang, apply, setLang, num, dateLabel } from './words.js';
+import { langLabel } from '../kit/lang.js';
 import { noZoom } from '../kit/zoom.js'; noZoom(); // no double-tap or pinch zoom (note #74)
 import { settings } from '../kit/settings.js';
 import { home, homeResult } from '../kit/home.js';
@@ -2283,6 +2284,7 @@ const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(
 
 function localize() {
   apply();
+  for (const b of document.querySelectorAll('.language')) langLabel(b, lang());
   document.title = t('title');
   menuLabels();
   soundLabel();

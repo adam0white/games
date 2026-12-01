@@ -823,7 +823,7 @@ async function turkish(browser, device, phone, tag) {
     assert.equal(await text(page, '#two'), 'İki kişi, tek telefon');
     assert.equal(await text(page, '#soundMenu'), 'Ses açık');
     assert.equal(await text(page, '#langMenu'), 'EN');
-    assert.equal(await page.getAttribute('#langMenu', 'aria-label'), 'İngilizceye geç');
+    assert.equal(await page.getAttribute('#langMenu', 'aria-label'), 'EN · English', 'the name starts with the code it shows (kit/lang.js)');
     assert.equal(await page.getAttribute('#c', 'aria-label'), tables.tr.canvasLabel);
     assert.ok((await page.locator('#langMenu').boundingBox()).height >= 44, 'the language button is at least 44 px tall');
     for (const id of ['#play', '#daily', '#friend', '#two', '#soundMenu', '#langMenu']) assert.ok(await visibleIn(page, id), `${tag}: ${id} fits`);

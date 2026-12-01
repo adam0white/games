@@ -509,8 +509,10 @@ for (const [lang, words] of Object.entries(tables)) {
       assert.ok(p.get('bot-ladder').visible);
       const ladder = p.get('bot-list').children;
       const position = ladder.findIndex(row => row.className === 'ladder-player');
-      assert.equal(ladder[position - 1].dataset.bot, 'tempo');
-      assert.equal(ladder[position + 1].dataset.bot, 'rival');
+      assert.deepEqual(ladder.slice(0, position).map(row => row.dataset.bot),
+        BOT_ANCHORS.bots.filter(bot => bot.elo <= 1500).map(bot => bot.id));
+      assert.deepEqual(ladder.slice(position + 1).map(row => row.dataset.bot),
+        BOT_ANCHORS.bots.filter(bot => bot.elo > 1500).map(bot => bot.id));
       // A guest with no finished game starts with Coach (unrated); "Learn with Coach" would repeat it on Climb.
       assert.equal(ladder.find(row => row.className === 'next').dataset.bot, 'practice');
       if (home === 'climb') assert.ok(p.get('next-bot').textContent.includes(words['name-practice']));
@@ -718,12 +720,14 @@ test('an invalid screenshot parameter preserves the saved home choice', async t 
 test('the recommended challenge advances on wins and offers the strongest unlocked rematch', async t => {
   const p = await page(t, 'en');
   p.snap.profile.finishedGames = 1; // one Coach game: past the fresh-guest Coach button
+  const rating = p.snap.bots.find(bot => bot.id === 'rival').unlockElo;
+  p.snap.profile.rating = rating;
   for (const [wins, marshalUnlocked, expected] of [
     [0, false, 'pollen'], [1, false, 'tug'], [2, false, 'tempo'], [3, false, 'rival'],
     [4, false, 'rival'], [4, true, 'marshal'], [5, true, 'marshal'],
   ]) {
     p.snap.bots = BOT_ANCHORS.bots.map((_, i) => botListing(BOT_ANCHORS, i, {
-      won: i > 0 && i <= wins, earned: marshalUnlocked, used: 3, day: 20785,
+      rating, won: i > 0 && i <= wins, earned: marshalUnlocked && i === 5, used: 3, day: 20785,
     }));
     p.network.guest = true;
     await p.press('reload');

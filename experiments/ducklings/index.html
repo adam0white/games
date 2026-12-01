@@ -253,6 +253,7 @@ import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
 import { home, homeResult } from '../kit/home.js';
 import { settings } from '../kit/settings.js';
+import { langLabel } from '../kit/lang.js';
 import { hint } from '../kit/hint.js';
 
 const $ = id => document.getElementById(id);
@@ -735,8 +736,8 @@ function refreshLanguage() {
   localizeNotes();
   soundLabels();
   for (const id of ['menuLanguage', 'pauseLanguage']) {
-    $(id).innerHTML = icon('globe') + '<span aria-hidden="true">' + t('langCode') + '</span>';
-    $(id).setAttribute('aria-label', t('switchLanguage'));
+    langLabel($(id), lang(), { globe: false });
+    $(id).insertAdjacentHTML('afterbegin', icon('globe'));
   }
   const hintLabel = document.querySelector('.kit-hint .label');
   if (hintLabel) hintLabel.textContent = t('hint');

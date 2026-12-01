@@ -16,6 +16,7 @@ import { screens } from '../kit/screens.js';
 import { stick } from '../kit/stick.js';
 import { noZoom } from '../kit/zoom.js';
 import { t, lang, setLang, apply } from './words.js';
+import { langLabel } from '../kit/lang.js';
 import { dayCard, starMarks } from '../kit/daycard.js';
 import { dayShare } from '../kit/share.js';
 const { aim, createBed, cue, CUE, prune, tick, stars, weedCut, leader, frostAt, BEDS, REACH } = sim;
@@ -65,7 +66,7 @@ let elapsed = 0, previous = null, debt = 0, lastDraw = -1, reveal = 0, snip = nu
 let shown = null, idle = 0, threat = 0, cueAt = 0, cueKey = '', planned = null, plannedAt = -1, wonAt = 0;
 // What the picture adds to the rules: the lamp glides to a tap, bits fall from a cut, a hard cut shakes the glass.
 let lampAt = { x: 150, y: 300 }, bits = [], trauma = 0, seen = null, lastPluck = 0;
-const rec = home(lab('vine'), { slug: 'vine', back: ['#pause .pause-actions', '#result'], lang });
+const rec = home(lab('vine'), { slug: 'vine', back: ['#pause .pause-actions', '#result .actions'], lang });
 // Share today (kit/daycard.js): tonight's stars, or X for a bed lost to dawn or choked; never the bed or the cuts.
 const dayButton = dayShare(el('shareDay'), () => {
   if (mode !== 'daily' || !s || s.status === 'growing') return '';
@@ -605,7 +606,7 @@ function translatePage() {
   document.title = t('title');
   apply();
   for (const b of el('beds').children) b.setAttribute('aria-label', t('bed', { n: b.dataset.bed }));
-  for (const b of document.querySelectorAll('.language')) b.lastElementChild.textContent = t('lang');
+  for (const b of document.querySelectorAll('.language')) { langLabel(b, lang(), { globe: false }); b.prepend(document.getElementById('languageIcon').content.firstElementChild.cloneNode(true)); }
   document.getElementById('notes-button')?.setAttribute('aria-label', t('notes'));
   const words = document.querySelector('.kit-hint .label');
   if (words) words.textContent = t('tapHint');
@@ -615,7 +616,6 @@ function translatePage() {
 }
 for (const id of ['langBoard', 'langPause']) {
   const b = el(id);
-  b.append(document.getElementById('languageIcon').content.cloneNode(true));
   b.addEventListener('click', () => {
     setLang(lang() === 'en' ? 'tr' : 'en');
     // An explicit ?lang= in the address follows the choice, so a reload keeps it.

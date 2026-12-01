@@ -69,6 +69,11 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: node experiments/cinderhill/spikes/pace-gate.mjs --minutes=12 ${BASE:+--base-ref=$BASE}
+      # The lab-ai Worker (deployed by hand) and the pages it must agree with: about 45 s, Node built-ins only, so it runs
+      # before the install. Scope: labAiTestsNeeded in scripts/lib.mjs; nightly and by hand always.
+      - name: lab-ai Worker
+        if: steps.affected.outputs.labai == 'true'
+        run: node --test workers/lab-ai/test/
       - run: pnpm install --frozen-lockfile
       - name: Standalone Workers
         if: steps.affected.outputs.workers == 'true'

@@ -218,6 +218,8 @@
   #menu.expanded #menuDareAsk #dareAsk { display: flex; align-items: center; gap: .4em; margin-bottom: 3px; font-size: .88em; }
   #menu.expanded #menuDareAsk #dareAsk br { display: none; }
   #menu.expanded .lab-notice { font-size: 11px !important; margin: 0 !important; }
+  /* A short phone (360x640): the night's lines and the week's river end above the boat, which rests at 76% of the height. */
+  @media (orientation: portrait) and (max-height: 700px) { #menu.expanded :is(#about, #ready, #riverLine) { font-size: .74em; } #menu.expanded p { margin: 2px 0; } }
   @media (orientation: portrait) and (min-height: 760px) { /* a tall phone has room: a larger title and more air, the same order */
     #menu.expanded #menuContent { padding-top: max(16px, env(safe-area-inset-top)); }
     #menu.expanded h1 { font-size: 2.7em; line-height: 1.3; }
@@ -230,6 +232,7 @@
     #menu.expanded { --menu-column: min(34vw, 23em); --menu-edge: max(12px, env(safe-area-inset-left), env(safe-area-inset-right)); }
     #menu.expanded #menuContent { width: calc(100% - 2 * var(--menu-edge)); display: grid; grid-template-columns: var(--menu-column) 1fr var(--menu-column); }
     #menu.expanded #menuMain { display: flow-root; position: relative; grid-area: 1 / 1; } #menu.expanded h1 { font-size: 1.9em; }
+    #menu.expanded #riverLine { font-size: .74em; margin: 2px 0; } /* a phone on its side with a dare: the week's river ends inside 390 px */
     #menu.expanded #menuTools { grid-area: 1 / 3; align-self: start; margin: 0; gap: 6px; }
     #menu.expanded #menuTools button { flex-basis: calc((100% - 6px) / 2); }
     #menu.expanded #recordMenu { width: var(--menu-column); justify-self: end; margin-inline-end: var(--menu-edge); }

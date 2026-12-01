@@ -100,6 +100,8 @@ h2 { font-size:35px; line-height:1.05; letter-spacing:-.045em; margin:7px 0 10px
 #next { flex:1; border-color:var(--ink); border-radius:2px; color:var(--paper); background:var(--ink); font-size:14px; font-weight:600 }
 #replay { width:44px; font:23px Georgia,serif; border-radius:2px }
 #shareDay { padding:0 12px; border-radius:2px; font-size:14px; font-weight:600 }
+/* "More games" (kit/home.js) sits in the button row, not on a line of its own: a 44 px line pushed the result past 320x568. */
+.actions .kit-home { flex:none; font-size:14px !important; padding:0 2px !important; text-align:center; line-height:1.15 }
 [hidden] { display:none !important }
 @media(max-height:525px) and (orientation:landscape) {
   #book { width:auto; display:grid; grid-template-columns:min(32vw,220px) min(50vw,calc((100svh - 52px)*.75)); grid-template-rows:auto 1fr; gap:0 18px }
@@ -132,3 +134,4 @@ h2 { font-size:35px; line-height:1.05; letter-spacing:-.045em; margin:7px 0 10px
 .how svg { width:27px; height:27px }
 @media (max-width:360px) { .card { padding:16px } h2 { font-size:30px } }
 @media (max-width:360px) { #edition { letter-spacing:.02em; font-size:9px } }
+@media (max-width:359px) { h1 { font-size:clamp(24px,8vw,30px) } } /* 320 wide: the longest title (Gece Asması) beside the language and pause buttons */

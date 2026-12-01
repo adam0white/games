@@ -4,7 +4,7 @@
 
 A first-time-player audit found the Climb home's main button was a rated Pollen challenge for a stranger; losing it at K 32 costs about 24 Elo. On Climb, a guest who has finished no game, Coach included (`profile.finishedGames` 0 and no results), now gets "Challenge Coach · Unrated" as the main button, and "Learn with Coach" hides so Coach is not offered twice. One finished game moves the button to Pollen. Doors and Arena keep their main buttons. Two further first-visit styles wait for an owner pick in draft PR 570.
 
-Simulated-bot reviews reported that the old cues lost: Pollen's 58%, Tug's 62% on short-sugar, and Rival's won only on short-haul. The lobby now uses the counters the round-3 end-of-match tips use word for word: Pollen "Push with twenty, recall ten at 16s, push again at 26s.", Tug "Send all twenty by five seconds.", and for Rival on short-sugar "Hold 16, drop to 14 when sugar pays triple, back to 16 after." (`cue-rival-short-sugar`; bot results now carry `layout` so the results list picks it). These loss rates come from the reviews and were not re-measured here; the times assume the 45-second first round. The board's Provisional label and the placement label read the server's `provisional` flag (`players.established`: five rated games that reached the horn); the placement count still adds forfeits, so it is capped below the total while provisional. Turkish changes are not native-reviewed.
+Simulated-bot reviews reported that the old cues lost: Pollen's 58%, Tug's 62% on short-sugar, and Rival's won only on short-haul. The haul-bots-3 lobby used the round-3 end-of-match tips word for word: Pollen "Push with twenty, recall ten at 16s, push again at 26s.", Tug "Send all twenty by five seconds.", and for Rival on short-sugar "Hold 16, drop to 14 when sugar pays triple, back to 16 after." (`cue-rival-short-sugar`; bot results now carry `layout` so the results list picks it). These loss rates come from the reviews and were not re-measured here; the times assume the 45-second first round. The board's Provisional label and the placement label read the server's `provisional` flag (`players.established`: five rated games that reached the horn); the placement count still adds forfeits, so it is capped below the total while provisional. Turkish changes are not native-reviewed.
 
 ## Bot challenges and ranked fallback
 
@@ -12,7 +12,7 @@ The entry ladder shows Coach (the Practice policy), Pollen and Tug immediately. 
 
 The server cannot verify the private notes key. Anyone who reads the source can call `tester-unlock` for their own guest. The coordinator accepts the sole consequence, early access to harder bots.
 
-**Coordinator decision on Provisional.** Start at 1500. The first five rated results against people and bots combined use K = 32. An unlocked bot can rate a provisional player across any Elo distance. After placement, bot games use K = 16; a bot more than 200 Elo below the player stops counting, and a bot above the player always counts once unlocked (owner, 2026-11-29: low-rated players must always have a way to climb back; Pollen stays rated for anyone below 1497). Human ranked games retain K = 32. Coach always plays unrated. The limit of three rated games per opponent per UTC day applies during placement too. A void consumes no allowance, changes no rating and never counts toward placement. The leaderboard keeps human and bot counts separate.
+**Coordinator decision on Provisional.** Start at 1500. The first five rated results against people and bots combined use K = 32. An unlocked bot can rate a provisional player across any Elo distance. After placement, bot games use K = 16; a bot more than 200 Elo below the player stops counting, and a bot above the player always counts once unlocked (owner, 2026-11-29: low-rated players must always have a way to climb back; the upper rating limit for Pollen is its published Elo plus 200). Human ranked games retain K = 32. Coach always plays unrated. The limit of three rated games per opponent per UTC day applies during placement too. A void consumes no allowance, changes no rating and never counts toward placement. The leaderboard keeps human and bot counts separate.
 
 At 15 seconds, a queued guest can accept a bot offer or keep searching. Stopping practice closes the embedded game and keeps the original queue ticket. A human pairing takes precedence over a bot fallback. A bot reservation pins the policy ID and version, Elo, K, rated status, UTC day, ruleset, layout, seed and successor. An identical retry returns the reservation, even after midnight. Different terms require an explicit Resume. A cached client can still accept the original empty, unrated Practice offer. A client without bot-term support must reload before entering a bot duel. Haul frames remain protocol 7. The reconnect control adds an optional remaining grace duration in milliseconds.
 
@@ -26,7 +26,65 @@ A forfeit requires a live frame and at least one accepted move. In a bot duel th
 
 **Verified before delivery.** All 378 Worker tests passed on Node 26.12.0. Native workerd with SQLite rejected the pre-bot ladder’s settlement write during rollback, then applied the pending loss exactly once after restoring the new ladder. A separate workerd WebSocketPair check paired two guests and dropped one at the opening frame without an order. Both seats received a zero-delta void in their history. Haul and Rush Hill passed their balance checks. Disabling purchases made the Haul check fail as expected. The browser walk and external socket load tests still require a host with loopback access.
 
-### Current calibration · haul-bots-3
+### Current calibration · haul-bots-4
+
+Tug opens with twelve pullers at one second, Tempo with two at one second, and Marshal with one scout at two seconds. Their reactive orders use a published frame and execute ten ticks later. Pollen keeps its seeded opening guard at tick zero and uses the same delay for subsequent decisions. Its cracker-position threshold moved from 0.30 to 0.26 to account for that delay.
+
+While the cracker is locked, Tug, Tempo and Marshal watch for an opposing crew of at least fifteen. They recognize pressure when the opposing crew outnumbers their own, adds at least nine pullers within two seconds, or reaches parity after three increases without a recall. Each bot can cover from three seconds onward. The seed fixes the chance of early cover at 50% for Tug, 60% for Tempo and 87% for Marshal. All three cover a sustained opening that has pulled the cracker over 0.45 board units toward the opponent. A drop below twelve ends that opening.
+
+The defenders use the visible position, opposing crew and ticks left to estimate how many foragers they can spare. On short-haul, Tempo keeps enough foragers to afford Sprint when the opponent stages a reinforcement. Marshal ordinarily sends sixteen at four seconds on short-sugar, and sixteen or twenty at four and a half seconds on short-haul, where it buys Sprint when it can.
+
+#### Fitted ladder
+
+The fit uses 1,024 seeds. Each adjacent score below uses 2,048 separate seeds, both seats and both layouts, for 8,192 grade-one matches. The release gates require 80–120 fitted Elo between neighbors, a pooled 95% score interval inside 60–70%, and a positive lower bound for each of the six paired counters. A dagger marks a layout advisory below 45% or above 85%. [Calibration evidence](calibration/haul-bots-4.json)
+
+| Bot | Elo | Fitted gap | Pooled score | 95% score interval | Short-haul | Short-sugar |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Coach | 1200 | — | — | — | — | — |
+| Pollen | 1300 | 100.2 | 63.6% | 61.8–65.4% | 72.9% | 54.3% |
+| Tug | 1408 | 108.1 | 62.3% | 60.5–63.8% | 50% | 74.6% |
+| Tempo | 1520 | 111.4 | 63.9% | 62.4–65.2% | 58.5% | 69.2% |
+| Rival | 1638 | 117.9 | 61.8% | 60.6–63% | 86.5% † | 37.1% † |
+| Marshal | 1724 | 86.6 | 65.4% | 64.5–66.5% | 30.9% † | 100% † |
+
+Rival moved from 1595 to 1638 through the joint fit. A fresh 1500-rated guest now unlocks Rival by beating Tempo or reaching 1538. Coach remains unrated.
+
+#### Fixed openings and literal cues
+
+The comparison uses commit `64b6b9c` as the baseline. Each cell uses the same 512 seeds starting at `seedFor(5_000_000)`, with the human playing both seats. Values are human percentages in short-haul/short-sugar order. An arrow shows before → after. A single pair gives the same rounded percentages in both runs. Scheduled openings count a draw as half. The cue row counts outright wins and uses a ten-tick human reaction.
+
+| Human order | Tug | Tempo | Marshal | Coach | Pollen | Rival |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 20 at 2s | 40/17 → 24.8/23.8 | 21.2/19.1 → 10/27.5 | 22.1/4.3 → 0/0 | 100/100 | 43/43 | 0/0 |
+| 20 at 3s | 40/35.1 → 24.8/39.8 | 21.2/19.1 → 10/29.5 | 22.1/19.7 → 0/9.2 | 100/100 | 43/43 | 0/0 |
+| 20 at 4s | 40/35.5 → 24.8/40 | 21.2/22.9 → 10/43.8 | 13.7/21.5 → 0/12.9 | 100/100 | 43/43 | 0/0 |
+| 20 at 5s | 38.3/41.2 → 24.8/39.9 | 19.5/22.9 → 10/43.8 | 0/26.8 → 6.9/15.4 | 100/100 | 70.3/43 | 3.2/0 |
+| 20 at 6s | 17/36.7 → 11.9/48 | 8.8/10 → 10/10.2 | 0/26.6 → 0/9.8 | 100/100 | 43/48.8 | 0/0 |
+| 20 at 7s | 17/17 → 11.9/11.9 | 5.1/8.4 → 10/10 | 0/0 | 100/100 | 43/53.9 | 0/0 |
+| 4 at 1s, 20 at 5s | 36.9/35.1 → 24.8/39.8 | 22.9/22.9 → 10/43.8 | 0/26.6 → 0/15.4 | 100/100 | 100/43 | 0/0 |
+| 8 at 3s, 20 at 4s | 94.9/98.6 → 24.8/39.8 | 93.6/82.2 → 10/29.5 | 99/76.9 → 0/9.2 | 100/100 | 70.3/43 | 0/0 |
+| 8 at 3s, 20 at 5s | 94.9/98.6 → 24.8/39.8 | 93.6/82.2 → 10/29.5 | 96.3/93.5 → 0/14.5 | 100/100 | 100/43 | 0/0 |
+| 8 at 3s, 20 at 6s | 94.9/100 → 24.8/39.8 | 87.1/100 → 55.3/43.8 | 58.4/100 → 11.5/15.4 | 100/100 | 100/75.8 | 0/0 |
+| 8 at 4s, 20 at 5s | 94.9/100 → 24.8/40 | 93.6/100 → 10/43.8 | 96.3/100 → 0/15.4 | 100/100 | 100/43 | 0/0 |
+| 8 at 4s, 20 at 6s | 94.9/100 → 24.8/44 | 87.1/100 → 55.3/43.8 | 58.4/100 → 11.5/15.4 | 100/100 | 100/75.8 | 0/0 |
+| 8 at 4s, 20 at 7s | 94.9/84.6 → 24.8/48 | 87.1/62.3 → 52.5/15.8 | 96.3/18.4 → 13.7/2.7 | 100/100 | 100/100 | 42.6/0 |
+| 8 at 5s, 20 at 6s | 53.4/100 → 24.5/44 | 87.1/100 → 52.5/43.8 | 28.1/100 → 10.9/15.4 | 100/100 | 81.1/75.8 | 2.5/0 |
+| 8 at 5s, 20 at 7s | 94.9/84.6 → 24.8/48 | 87.1/62.3 → 52.5/15.8 | 85.7/18.4 → 0/12.1 | 100/100 | 70.3/100 | 0/0 |
+| 8 at 5s, 20 at 8s | 94.9/35.7 → 37.1/23.8 | 87.1/44.5 → 52.5/10 | 65.8/0 → 0/0 | 100/100 | 70.3/100 | 0/0 |
+| 20 at 7s, Sprint at 7.5s | 100/100 → 48/60.4 | 55.7/22.9 → 52.5/43.8 | 47.7/26.8 → 1/15.4 | 100/100 | 100/100 | 100/0.4 |
+| 17 at 4s | 94.9/35.7 → 24.8/24 | 87.1/44.5 → 37.5/10 | 23.4/0 → 1.8/0 | 100/100 | 43/43 | 0/0 |
+| 15 at 4s | 39.5/35.7 → 11.9/23.8 | 87.1/44.5 → 10/10 | 0/0 | 100/100 | 43/43 | 0/0 |
+| 4 at 3s, 17 at 5s | 94.9/35.7 → 24.8/24 | 87.1/44.5 → 37.5/10 | 94.5/0 → 0/0 | 100/100 | 70.3/43 | 94.2/3.7 |
+| 11 at 2.5s, 15 at 4.5s, 19 at 6.5s | 100/100 → 47.1/48 | 100/100 → 16.2/43.8 | 100/100 → 0/15.4 | 100/100 | 43/43 → 100/43 | 0/0 |
+| 7 at 2s, 11 at 4s, 15 at 6s, 20 at 8s | 94.9/100 → 24.8/39.8 | 100/100 → 16.2/43.8 | 100/93.5 → 0/10.5 | 100/100 | 100/61.3 | 0/0 |
+| 8 at 2.5s, 12 at 4.5s, 16 at 6.5s, 20 at 8.5s | 94.9/99.8 → 24.8/39.8 | 100/100 → 16.2/38 | 90.2/100 → 0/15.4 | 100/100 | 43/43 → 100/45.3 | 11.5/0 |
+| Literal cue | 100/74.4 → 100/85 | 100/82.2 → 100/99.8 | 4.5/26.8 → 98.8/100 | — | — | — |
+
+Run `node calibration/fixed-openings.mjs` from the Worker directory to repeat the 23 opening checks and the three cue replays. The final three scheduled rows cover slower ramps discovered during review. Each layout has its own cap of 70% against Tug, 60% against Tempo and 50% against Marshal. Each literal cue must win at least 75% on each layout. The same command accepts a starting seed index. Additional 512-seed runs used 9,000,000, 11,000,000 and 13,000,000. The final policies and cues were fixed before the 13,000,000 sample was opened. All four batches passed. On that last sample the highest human opening scores (short-haul/short-sugar) were 48.4/60.4% against Tug, 49.6/38.1% against Tempo and 12.5/14.1% against Marshal. The corresponding cue wins out of 1,024 were 1,024/876, 1,024/1,022 and 1,010/1,024.
+
+The first 20 openings gave the same scores against Pollen before and after. On two of the additional slow ramps, the delayed Pollen gave up 100% on short-haul, up from 43%. The opening caps apply to Tug, Tempo and Marshal.
+
+### Earlier calibration · haul-bots-3
 
 Tug sends twelve at one second, changes its crew at seven seconds and braces once its crew grips. Tempo sends two at one second, reinforces at six seconds and buys Sprint when it can. Both choose their reinforcement size from the visible sugar pile. Coach sends four at three seconds and two more at eight, then demonstrates Sprint at nine seconds and Brace at twenty-two (`play/practice.js`; a purchase lands only when it is valid, so the lobby line names the schedule rather than a move count). Pollen starts with a small rope crew. Marshal sends one scout at two seconds and commits at four: sixteen on short-sugar; on short-haul sixteen (90% of seeds) or twenty, after it has banked the ten points for Sprint, which it then buys once. Both Tug and Tempo Brace (Tempo when Sprint is unavailable). Rival matches all 48 reference order traces.
 
@@ -148,7 +206,7 @@ One banked grain earns one point, or three during the sugar bonus. Sprint costs 
 
 The competitive reference was the PR 475 simulator (`584f0cd6`). An in-process comparison covered all five existing scripted plans, twelve seeds, both seats, both layouts and rounds one and eight. All 480 matches had the same winner, including ties. Banks and scored events matched ×10 across 393,360 ticks and 27,660 events. The rival made the same purchases and slider moves on the same ticks. On short-sugar seed 42, holding 16 on the rope loses 110–120. Adding four pullers at 38 seconds banks the cracker at tick 886 and wins 340–110. The regression is in `test/haul-sim.test.mjs`.
 
-Rival remains the primary start button. Practice has its own matchmaking directory, permits one human per table, and keeps the same opponent on reconnect and rematch. Its bot starts on sugar. In protocol 6 it sent four ants at 5 seconds, tried Sprint at 8, raised its pull to six at 14 and tried Brace at 22. That schedule is superseded: the current one is in "Current calibration · haul-bots-3" above (four at 3 s, six at 8 s, Sprint at 9 s, Brace at 22 s). A purchase requires the usual points and a valid target. The schedule never reads the opponent or the horn. Practice runs and summaries carry `mode: "haul-practice"` and `ratingEligible: false`. Competitive recordings retain `mode: "haul"`. Protocol 6 marks the new point scale and the room supplies the mode in every frame.
+Rival remains the primary start button. Practice has its own matchmaking directory, permits one human per table, and keeps the same opponent on reconnect and rematch. Its bot starts on sugar. In protocol 6 it sent four ants at 5 seconds, tried Sprint at 8, raised its pull to six at 14 and tried Brace at 22. The current schedule sends four at 3 s, six at 8 s, then tries Sprint at 9 s and Brace at 22 s. A purchase requires the usual points and a valid target. The schedule never reads the opponent or the horn. Practice runs and summaries carry `mode: "haul-practice"` and `ratingEligible: false`. Competitive recordings retain `mode: "haul"`. Protocol 6 marks the new point scale and the room supplies the mode in every frame.
 
 | Scripted player | Round | Practice | Rival |
 |---|---:|---:|---:|

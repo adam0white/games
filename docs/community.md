@@ -27,8 +27,12 @@ Build order:
 4. True activity: new bests feed; human counts only. **Built** (PR 572: distinct people, not bests).
 5. Device streaks and personal trend. **Removed** by owner rule (2026-11-30): no streak and no day count; only each daily's own ✓ and today's best.
 6. Tables by link (Puzzmo clubs) + a name-claim token. **Built as friends' clubs** (PR 564; a link asks before joining, PR 611). Called clubs because /today/ already calls the public boards "Today's tables". Name-claim token not built.
-7. Follow channel: Atom feed (**built**), Discord with a daily webhook (needs Adam to create the server), newsletter (needs storage of emails and a sender; switched off).
+7. Follow channel: Atom feed (**built**), Discord **built** 2026-12-01: server "Lantern & Friends" (owner Adam's account), never-expiring invite https://discord.gg/nrGeCnhXFH linked from /today/; channels welcome (read-only rules), chat, today, lantern, seed-sling, other-games, clubs-and-friends, ideas-and-feedback, language-requests; default notifications @mentions only, verification Medium, media filter for all members, AutoMod on mention spam, spam and flagged words. Daily webhook to #today not set up (needs a webhook URL as a lab-ai secret), newsletter (needs storage of emails and a sender; switched off).
 8. A weekly limited shared-state event (eieio style), rate-limited, with a kill switch. **Built as "Light the long river"** (PR 561), Lantern's weekly co-op distance.
+
+## When logins exist (Adam, 2026-12-01)
+
+Once players can sign in, the default page for a signed-in player is a home that shows today's dailies and "your communities" (your clubs first, then the public tables). Until then /today/ stays the public page and clubs live in the device's storage.
 
 Income to prepare, switched off (kit/income.js): tip jar; a cosmetic supporter badge (reserve a board field, no gameplay edge); itch.io mirror with devlogs; embed/licensing build; paid archive later (needs accounts); ads last. Skip merch.
 

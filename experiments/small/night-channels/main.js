@@ -12,6 +12,7 @@ import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
 import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
+import { langLabel } from '../../kit/lang.js';
 
 noZoom();
 const get = id => document.getElementById(id);
@@ -185,6 +186,7 @@ function thirsty() {
 }
 function words() {
   apply();
+  langLabel(get('lang'), lang());
   document.title = t('title');
   get('title').innerHTML = t('titleHtml');
   update();

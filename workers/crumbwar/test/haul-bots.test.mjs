@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { POOL } from '../src/arena-config.mjs';
+import { haulAdapter } from '../src/haul-adapter.mjs';
 import { BOTS } from '../public/haul/play/bots.js';
 import { FRAME_EVERY, HZ, botOrders, createHaul, setPull, spend, stepHaul } from '../public/haul/play/sim.js';
 import { packFrame, unpackFrame } from '../public/haul/play/wire.js';
@@ -66,31 +68,121 @@ test('every bot sends pullers within three seconds on both layouts', () => {
   }
 });
 
-test('Tug chooses its final crew at seven seconds and Tempo reinforces at six on every board', () => {
-  for (const id of ['tug', 'tempo']) for (const layout of ['short-haul', 'short-sugar']) {
-    const opening = id === 'tug' ? 12 : 2;
-    const beat = (id === 'tug' ? 7 : 6) * HZ;
+function openingPulls(id, layout, seed, pressure) {
+  const arena = haulAdapter.create(seed, { pool: POOL, kind: 'bot', layout, bot: { id } });
+  while (arena.sim.tick <= 8 * HZ) {
+    // The input arrives just after the frame at 3s. The arena delivers it to
+    // the bot in the next public frame at 3.25s.
+    if (pressure && arena.sim.tick === 3 * HZ + 1) {
+      assert.ok(haulAdapter.applyInput(arena, 0, [1, 'pull', 20]));
+    }
+    haulAdapter.tick(arena);
+  }
+  return arena.events[0].filter(e => e.type === 'slider' && e.seat === 1)
+    .map(e => [e.tick, e.pull]);
+}
+
+test('Tug, Tempo and Marshal keep their opening order and respond to a visible early full crew', () => {
+  const first = { tug: [HZ, 12], tempo: [HZ, 2], marshal: [2 * HZ, 1] };
+  for (const id of Object.keys(first)) for (const layout of ['short-haul', 'short-sugar']) {
+    let responses = 0, idleChanges = 0;
     for (let seed = 0; seed < 32; seed++) {
-      const s = createHaul(seed, { layout });
-      let memory;
-      const pulls = [];
-      while (!s.result && s.cracker.owner === null) {
-        if (s.tick % FRAME_EVERY === 0) {
-          const view = botFrame(s, 1, []);
-          const next = BOTS[id].decide(view, memory, 0, seed);
-          assert.deepEqual(next, BOTS[id].decide(view, memory, 0, ~seed), 'same visible pile, different seed');
-          memory = next.memory;
-          if (next.order && applyHaulInput(s, 1, 0, next.order) && next.order[1] === 'pull') {
-            pulls.push([s.tick, next.order[2]]);
+      const idle = openingPulls(id, layout, seed, false);
+      const pressure = openingPulls(id, layout, seed, true);
+      const context = [id, layout, seed].join(' ');
+      assert.deepEqual(idle[0], first[id], context);
+      // A twelve-ant ordinary crew leaves Tug's opening slider in place.
+      if (idle.length > 1) idleChanges++;
+      const visibleTick = 3 * HZ + FRAME_EVERY;
+      const beforePressure = orders => orders.filter(([tick]) => tick < visibleTick + HZ / 2);
+      assert.deepEqual(beforePressure(pressure), beforePressure(idle), context);
+      // Compare on the same board so changes in timing or count are attributable
+      // to the opponent. Some openings already have enough defenders.
+      const deadline = id === 'marshal' ? 5 * HZ - 1 : 8 * HZ;
+      const response = pressure.some(([tick, pull]) => tick <= deadline && pull >= 16 &&
+        !idle.some(([idleTick, idlePull]) => idleTick === tick && idlePull === pull));
+      if (response) responses++;
+    }
+    assert.ok(idleChanges > 0, id + ' must re-crew on some idle boards on ' + layout);
+    assert.ok(responses > 0, id + ' must respond to pressure on ' + layout);
+  }
+});
+
+// Fork the simulation just before publishing an opponent's order. Record
+// everything the bot would send before a response to that order is due.
+function ordersDuringLag(sim, events, memory, bot, seat, change) {
+  const fork = structuredClone(sim), due = fork.tick + fork.difficulty.botLag;
+  let visibleEvents = events.slice();
+  const emit = e => visibleEvents.push(e);
+  if (change && !applyHaulInput(fork, 1, 1 - seat, [1, ...change], emit)) return [];
+  const orders = [];
+  while (fork.tick < due && fork.cracker.owner === null && !fork.result) {
+    const next = bot.decide(botFrame(fork, 1, visibleEvents), memory, seat, sim.seed);
+    orders.push(next.order);
+    memory = next.memory;
+    visibleEvents = [];
+    if (next.order) applyHaulInput(fork, 1, seat, next.order, emit);
+    for (let j = 0; j < FRAME_EVERY; j++) stepHaul(fork, emit);
+  }
+  return orders;
+}
+
+test('an opponent change cannot affect a bot order until its published frame is ten ticks old', () => {
+  for (const id of ['pollen', 'tug', 'tempo', 'rival', 'marshal']) {
+    for (const layout of ['short-haul', 'short-sugar']) for (const seat of [0, 1]) {
+      const foe = 1 - seat, sim = createHaul(15, { layout, round: 1 });
+      assert.ok(sim.difficulty.botLag >= 10);
+      let memory, events = [];
+      const emit = e => events.push(e);
+      const bot = BOTS[id];
+      while (!sim.result && sim.cracker.owner === null) {
+        if (sim.tick % FRAME_EVERY === 0) {
+          if (sim.tick >= 2 * HZ) {
+            const control = ordersDuringLag(sim, events, memory, bot, seat);
+            for (const change of [['pull', sim.pull[foe] < 15 ? 20 : 4], ['spend', 'rush'], ['spend', 'grip']]) {
+              const changed = ordersDuringLag(sim, events, memory, bot, seat, change);
+              // A bank or horn may end either trace before the next frame.
+              const frames = Math.min(control.length, changed.length);
+              assert.deepEqual(changed.slice(0, frames), control.slice(0, frames),
+                [id, layout, seat, sim.tick, change].join(' '));
+            }
           }
+          const next = bot.decide(botFrame(sim, 1, events), memory, seat, sim.seed);
+          memory = next.memory;
+          events = [];
+          if (next.order) applyHaulInput(sim, 1, seat, next.order, emit);
+          if (sim.tick === 6 * HZ) setPull(sim, foe, 17, emit);
         }
-        stepHaul(s);
+        stepHaul(sim, emit);
       }
-      assert.deepEqual(pulls[0], [HZ, opening]);
-      assert.ok(pulls.slice(1).every(([tick]) => tick === beat));
-      if (id === 'tempo') assert.ok(pulls[1]?.[1] > opening);
     }
   }
+});
+
+test('Tug covers a renewed pull after a brief recall past unlock, and resumes foraging after a retreat', () => {
+  // This board gives Tug a two-ant ordinary crew. Nineteen defend the opening.
+  const arena = haulAdapter.create(15, { pool: POOL, kind: 'bot', layout: 'short-haul', bot: { id: 'tug' } });
+  function frameAt(second) {
+    while (arena.sim.tick < second * HZ) haulAdapter.tick(arena);
+    return unpackFrame(JSON.parse(haulAdapter.view(arena, 0))).state;
+  }
+  const pull = count => assert.ok(haulAdapter.applyInput(arena, 0, [1, 'pull', count]));
+
+  frameAt(4);
+  pull(20);
+  const lockedIn = frameAt(10);
+  assert.ok(lockedIn.tick > lockedIn.difficulty.unlockTick);
+  assert.deepEqual(lockedIn.pull, [20, 19]);
+  pull(15);
+  assert.equal(frameAt(10.5).pull[0], 15);
+  pull(20);
+  assert.deepEqual(frameAt(11).pull, [20, 14], 'the response to the recall is already due');
+  assert.deepEqual(frameAt(11.75).pull, [20, 19], 'cover the renewed pull after observing it');
+
+  pull(0);
+  assert.deepEqual(frameAt(14).pull, [0, 2], 'resume the ordinary crew after the retreat');
+  pull(20);
+  assert.deepEqual(frameAt(15).pull, [20, 2], 'the earlier opening no longer triggers cover');
 });
 
 test('every policy repeats the same order and memory from the same decoded public history', () => {
@@ -116,9 +208,7 @@ test('every policy repeats the same order and memory from the same decoded publi
   }
 });
 
-test('the arena runs each reserved policy through the same orders as a wire-frame contestant', async () => {
-  const { haulAdapter } = await import('../src/haul-adapter.mjs');
-  const { POOL } = await import('../src/arena-config.mjs');
+test('the arena runs each reserved policy through the same orders as a wire-frame contestant', () => {
   const seed = 42, round = 1, layout = 'short-sugar';
   for (const [id, bot] of Object.entries(BOTS)) {
     const arena = haulAdapter.create(seed, { pool: POOL, kind: 'bot', layout, bot: { id } });

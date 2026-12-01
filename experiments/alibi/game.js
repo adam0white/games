@@ -9,6 +9,7 @@ import { feedback } from '../kit/fx.js';
 import { hint } from '../kit/hint.js';
 import { noZoom } from '../kit/zoom.js';
 import { t, lang, setLang, apply } from './words.js';
+import { langLabel } from '../kit/lang.js';
 import {
   CASES, CHAPTER_TWO_END, CLOCK_START, CLOCK_STEP, aids, caseVariant, claims, createCase, dailyCase, dailyWin, dayKey, offsetDay, dossiers,
   floorOf, freshRun, accuse, observe, practiceCase, recordSolve, recordLoss, opens, chapterStars, chapterNeed, chapterCases as chapterCasesOf,
@@ -302,6 +303,8 @@ function localizeNotesButton() {
   $('notes-button')?.setAttribute('aria-label', t('notes'));
 }
 
+function langButtons() { for (const b of document.querySelectorAll('.language')) langLabel(b, lang()); }
+
 function switchLanguage() {
   setLang(lang() === 'tr' ? 'en' : 'tr');
   // A manual choice supersedes a URL override, including on the next reload.
@@ -310,7 +313,7 @@ function switchLanguage() {
     url.searchParams.delete('lang');
     history.replaceState(history.state, '', url);
   }
-  apply();
+  apply(); langButtons();
   drawOptions();
   localizeNotesButton();
   updateMenu();
@@ -608,7 +611,7 @@ const drawOptions = options.panel($('options'), {
   },
 });
 applyLook();
-apply();
+apply(); langButtons();
 drawOptions();
 localizeNotesButton();
 addEventListener('DOMContentLoaded', localizeNotesButton);

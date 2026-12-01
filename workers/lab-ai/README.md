@@ -336,6 +336,10 @@ million input tokens, 34,868 neurons per million output tokens, $0.011 per 1,000
 node --test workers/lab-ai/test/
 ```
 
+CI runs them (step "lab-ai Worker" in the `changes` job, since 2026-12-01) on a pull request or merge that touches
+lab-ai or a page module its tests load (`labAiTestsNeeded` in `scripts/lib.mjs`), and every night. Before that they ran
+only by hand: `codes and links` failed on main from 128c1db2 (src=friend links, PR 618) until a later merge fixed the test.
+
 The tests use stand-ins for the AI binding, rate limiters, cache and sockets, with real SQLite for
 counter and board storage. They check the persona allow-list against the game's `sim.js`, quest
 allow-lists and required fields, rejection of free text, Origins, limits, cache, output filtering,

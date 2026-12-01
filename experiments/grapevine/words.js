@@ -3,8 +3,6 @@ import { words } from '/kit/i18n.js';
 export const tables = {
   en: {
     title: 'Grapevine',
-    languageCode: 'EN',
-    switchLanguage: 'Switch to Turkish',
     play: 'Play {n}',
     daily: 'Daily village',
     days: '{n} days',
@@ -138,8 +136,6 @@ export const tables = {
   },
   tr: {
     title: 'Kulaktan Kulağa',
-    languageCode: 'TR',
-    switchLanguage: 'İngilizceye geç',
     play: '{n}. köye git',
     daily: 'Günün köyü',
     days: '{n} gün',
