@@ -5,7 +5,7 @@ export const { t, lang, setLang, apply, langs } = words({
   en: {
     tagline: 'Make that face.', coldHow: 'Grab the face and drag to copy the portrait.', play: 'Play', daily: 'Daily face', classic: 'Classic', otherLang: 'Türkçe',
     dailyNone: 'Five sitters, the same for everyone today', dailyBest: 'Today: best {n}',
-    paused: 'Hold that face.', resume: 'Resume', restart: 'Restart', soundOn: 'Sound: on', soundOff: 'Sound: off', menu: 'Menu',
+    paused: 'Hold that face.', pauseLabel: 'Pause', resume: 'Resume', restart: 'Restart', soundOn: 'Sound: on', soundOff: 'Sound: off', menu: 'Menu',
     strip: 'Your photo strip', contact: 'Your contact sheet', won: 'Picture perfect.', lost: 'One more take?',
     boothDone: 'That’s a wrap.', dailyDone: 'Today’s sitters are done.', again: 'Play again',
     statsClassic: '{n} photos · Best {b}', statsBooth: '{n} photos · {miss} left early · Best {b}', streak: 'Longest streak: {n} quick photos in a row',
@@ -30,7 +30,7 @@ export const { t, lang, setLang, apply, langs } = words({
   tr: {
     tagline: 'O yüzü yap.', coldHow: 'Yüzü tut ve portreye benzetmek için sürükle.', play: 'Oyna', daily: 'Günün yüzü', classic: 'Klasik', otherLang: 'English',
     dailyNone: 'Beş model, bugün herkes için aynı', dailyBest: 'Bugün: en iyi {n}',
-    paused: 'O yüzü tut.', resume: 'Devam', restart: 'Baştan', soundOn: 'Ses: açık', soundOff: 'Ses: kapalı', menu: 'Menü',
+    paused: 'O yüzü tut.', pauseLabel: 'Duraklat', resume: 'Devam', restart: 'Baştan', soundOn: 'Ses: açık', soundOff: 'Ses: kapalı', menu: 'Menü',
     strip: 'Fotoğraf şeridin', contact: 'Fotoğrafların', won: 'Tam kare.', lost: 'Bir çekim daha?',
     boothDone: 'Çekim bitti.', dailyDone: 'Bugünün modelleri tamam.', again: 'Tekrar oyna',
     statsClassic: '{n} fotoğraf · En iyi {b}', statsBooth: '{n} fotoğraf · {miss} model sıkılıp gitti · En iyi {b}', streak: 'En uzun seri: art arda {n} hızlı fotoğraf',

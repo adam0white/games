@@ -778,7 +778,10 @@ function updateHud() {
     $('tag').textContent = '';
   } else {
     const names = playerNames();
-    $('score').innerHTML = `<div><span class="b">${score[0]}</span><small>${names[0]}</small></div><span>–</span><div><span class="r">${score[1]}</span><small>${mode === 'bot' ? t('botLevel', { level: rungName(level) }) : names[1]}</small></div>`;
+    // Built as text, not HTML: at a table the names are the friends' own, from the table server.
+    const side = (cls, n, name) => { const d = document.createElement('div'), b = document.createElement('span'), m = document.createElement('small'); b.className = cls; b.textContent = n; m.textContent = name; d.append(b, m); return d; };
+    const dash = document.createElement('span'); dash.textContent = '–';
+    $('score').replaceChildren(side('b', score[0], names[0]), dash, side('r', score[1], mode === 'bot' ? t('botLevel', { level: rungName(level) }) : names[1]));
     $('tag').textContent = mode === 'bot' && first ? t('smallPitch') : '';
   }
   const p = s.turn, names = (mode === 'bot' ? ['turnYou', 'turnBot'] : setupInk() ? ['turnDaily', 'turnDailyOver'] : ['turnBlue', 'turnRed']).map(k => t(k));

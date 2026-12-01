@@ -409,11 +409,16 @@ function pips() {
   const next = LEVELS[state.id];
   el('teaser').textContent = next && state.id < COUNT ? t('teaser', { name: t(next.key) }) : '';
 }
-function shareLine() {
+// The day's kept run when there is one (its turns and its seconds together), else the run on screen. A worse replay of
+// the daily used to share the best run's turns with the replay's seconds.
+function shared() {
   const d = dailySave();
-  const turns = d?.day === today ? d.turns : state.turns;
+  return d?.day === today && Number.isFinite(d.seconds) ? { turns: d.turns, secs: d.seconds } : { turns: state.turns, secs: Math.round(state.elapsed * 10) / 10 };
+}
+function shareLine() {
+  const { turns, secs } = shared();
   const bar = state.targets.map(target => target.band < 0 ? '⬜' : ['🟥', '🟧', '🟨', '🟩', '🟦', '🟪'][target.band]).join('');
-  return `${t('shareText', { day: today, turns: turnWords(turns), par: parInfo.par, secs: (Math.round(state.elapsed * 10) / 10).toFixed(1) })} ${bar}`;
+  return `${t('shareText', { day: today, turns: turnWords(turns), par: parInfo.par, secs: secs.toFixed(1) })} ${bar}`;
 }
 // The share picture: the solved bench as it looks now, with the day and the result under it (1080 × 1350).
 function picture() {
@@ -426,8 +431,8 @@ function picture() {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = '#f5ebd9'; g.font = '64px Georgia, serif'; g.fillText('Splitlight', 70, 1250);
     g.font = '36px ui-monospace, monospace'; g.fillStyle = '#e8c493';
-    const d = dailySave();
-    g.fillText(`${today} · ${t('resultLine', { turns: turnWords(d?.day === today ? d.turns : state.turns), par: parInfo.par, secs: (Math.round(state.elapsed * 10) / 10).toFixed(1) })}`, 70, 1310);
+    const { turns, secs } = shared();
+    g.fillText(`${today} · ${t('resultLine', { turns: turnWords(turns), par: parInfo.par, secs: secs.toFixed(1) })}`, 70, 1310);
     state.targets.forEach((target, i) => { g.fillStyle = bandColour(target.band); g.beginPath(); g.arc(760 + i * 44, 1236, 16, 0, Math.PI * 2); g.fill(); });
     return new Promise(ok => c.toBlob(blob => ok(blob), 'image/png'));
   } catch { return Promise.resolve(null); }
