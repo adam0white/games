@@ -226,3 +226,17 @@ test('anti-cheat: board reads are limited per address before they reach the ladd
   env.JOIN_LIMIT = { limit: async () => { throw new Error('limiter down'); } };
   assert.equal((await call('board', 'GET', ip)).status, 200, 'a limiter outage leaves the board readable');
 });
+
+// Launch abuse scan (2026-11-30): one Arena object serves every guest, so alias changes share the write limit.
+test('profile changes share the write rate limit', async () => {
+  const { call, enroll, calls, env } = harness();
+  const Cookie = await enroll();
+  const headers = { Cookie, 'Content-Type': 'application/json' };
+  const body = JSON.stringify({ alias: 'Ash', publicAlias: true });
+  env.JOIN_LIMIT = { limit: async () => ({ success: false }) };
+  assert.equal((await call('profile', 'POST', headers, body)).status, 429);
+  assert.equal(calls.length, 1);
+  env.JOIN_LIMIT = { limit: async () => ({ success: true }) };
+  assert.equal((await call('profile', 'POST', headers, body)).status, 200);
+  assert.equal(calls.at(-1).action, 'profile');
+});

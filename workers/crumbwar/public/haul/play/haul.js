@@ -228,6 +228,8 @@ function translate() {
     back.href = lobbyUrl().href;
     back.hidden = queuedPractice;
   }
+  $("more-games").textContent = lang === "tr" ? "Diğer oyunlar" : "More games"; // the all-games page; the Turkish is not native-reviewed
+  $("more-games").hidden = queuedPractice; // like the Lobby link: a player waiting in the queue stays on the page
   $("language").hidden = queuedPractice;
   settingsDraw?.();
   $("language").textContent = lang === "en" ? "TR" : "EN";

@@ -15,10 +15,11 @@
 //   node notes.mjs audio <id> <file>        save a voice note's recording
 //   node notes.mjs delete <id>[,<id>...]    remove rows and their audio (test clean-up)
 //   node notes.mjs testers                  who can sign in to the page, with their ids and note counts
-//   node notes.mjs tester add <email> [--id t1] [--lang en|tr]
+//   node notes.mjs tester add <email> [--id t1] [--lang en|tr] [--adopt]
 //                                           let a person in (Access policy "Play testers") and give them an id;
-//                                           --id ties them to an existing thread
-//   node notes.mjs tester remove <email>    shut a person out (their notes stay)
+//                                           --id ties them to an existing thread; --adopt is needed when that id
+//                                           has notes but no listed owner
+//   node notes.mjs tester remove <email>    shut a person out (their notes and id stay, the page refuses them)
 //   node notes.mjs link                     print the page address to send a tester
 //
 // Cloudflare Access guards /notes. This script passes it with the service token in the Keychain (service
@@ -33,7 +34,7 @@ const [command, ...rest] = process.argv.slice(2);
 const flags = {};
 const args = [];
 for (let i = 0; i < rest.length; i++) {
-  if (rest[i] === '--as-is') flags['as-is'] = true;
+  if (rest[i] === '--as-is' || rest[i] === '--adopt') flags[rest[i].slice(2)] = true;
   else if (rest[i].startsWith('--')) flags[rest[i].slice(2)] = rest[++i];
   else args.push(rest[i]);
 }
@@ -53,9 +54,15 @@ const ACCOUNT = 'a20259cba74e506296745f9c67c1f3bc';
 
 // The Access policy, read and written whole: an update replaces its include list, so read, change, write.
 function cf(cfArgs, body) {
-  const out = execFileSync('cf', [...cfArgs, '--quiet', ...(body ? ['--body', JSON.stringify(body)] : [])], {
-    encoding: 'utf8', cwd: '/tmp', env: { ...process.env, CLOUDFLARE_ACCOUNT_ID: ACCOUNT }, stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  let out;
+  try {
+    out = execFileSync('cf', [...cfArgs, '--quiet', ...(body ? ['--body', JSON.stringify(body)] : [])], {
+      encoding: 'utf8', cwd: '/tmp', env: { ...process.env, CLOUDFLARE_ACCOUNT_ID: ACCOUNT }, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (error) {
+    // Node's own message repeats the whole command line, which holds every tester's email. Say only what failed.
+    throw new Error(`cf ${cfArgs.slice(0, 4).join(' ')} failed (exit ${error.status ?? '?'})`);
+  }
   return JSON.parse(out);
 }
 const readPolicy = () => cf(['zero-trust', 'access', 'policies', 'get', TESTER_POLICY]);
@@ -84,7 +91,11 @@ async function api(path, body) {
 }
 const ids = text => String(text ?? '').split(',').map(Number).filter(Number.isSafeInteger);
 const when = ms => new Date(ms).toISOString().replace('.000Z', 'Z');
-const quote = text => String(text ?? '').split('\n').map(line => `    | ${line}`).join('\n');
+// Every line break a terminal or a model may honour becomes a quoted line, and other control characters are shown
+// as escapes, so a note can never print a line that looks like a header of its own.
+const quote = text => String(text ?? '').replace(/\r\n?|[\u0085\u2028\u2029\v\f]/g, '\n')
+  .replace(/[\u0000-\u0008\u000e-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+  .split('\n').map(line => `    | ${line}`).join('\n');
 
 function print(message) {
   const head = message.dir === 'in'
@@ -150,7 +161,8 @@ else if (command === 'audio' && args.length === 2) {
   const { testers } = await (await api('testers')).json();
   const allowed = new Set(policyEmails(readPolicy()));
   for (const t of testers) {
-    console.log(`${t.id.padEnd(12)} ${t.email.padEnd(36)} ${t.lang}  notes=${t.notes}  last seen ${t.last_seen ? when(t.last_seen) : 'never'}${allowed.has(t.email) ? '' : '  (not allowed in Access)'}`);
+    const state = t.removed_at ? `  removed ${when(t.removed_at)}` : allowed.has(t.email) ? '' : '  (not allowed in Access)';
+    console.log(`${t.id.padEnd(12)} ${t.email.padEnd(36)} ${t.lang}  notes=${t.notes}  last seen ${t.last_seen ? when(t.last_seen) : 'never'}${state}`);
     allowed.delete(t.email);
   }
   for (const email of allowed) console.log(`${'-'.padEnd(12)} ${email.padEnd(36)} allowed, not signed in yet`);
@@ -158,7 +170,11 @@ else if (command === 'audio' && args.length === 2) {
   const email = args[1].trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('That is not an email address.');
   // The id first: if it is refused, the person is not let in under a random id by mistake.
-  const { tester } = await (await api('tester', { email, id: flags.id, lang: flags.lang })).json();
+  const response = await api('tester', { email, id: flags.id, lang: flags.lang, adopt: flags.adopt === true }).catch(error => {
+    if (String(error.message).includes('id-has-notes')) throw new Error(`Id ${flags.id} has notes from someone no longer listed. Add --adopt only if those notes are this person's.`);
+    throw error;
+  });
+  const { tester } = await response.json();
   const policy = readPolicy();
   if (!policyEmails(policy).includes(email)) writePolicy(policy, [...policy.include, { email: { email } }]);
   console.log(`Added ${email} as ${tester.id}. Send them ${ORIGIN}/notes/ and tell them to sign in with that address.`);
@@ -169,8 +185,8 @@ else if (command === 'audio' && args.length === 2) {
   if (!include.length) throw new Error('Refusing to empty the policy: an Access policy with no rules is invalid.');
   if (include.length !== policy.include.length) writePolicy(policy, include);
   await api('tester-remove', { email });
-  console.log(`Removed ${email}. Their notes stay; a session they already hold ends within ${policy.session_duration ?? 'the session time'}. To end it now, revoke it in Zero Trust > Access > Users.`);
+  console.log(`Removed ${email}. Their notes and id stay; the notes page refuses them now, even with a live sign-in. To also end their Access session, revoke it in Zero Trust > Access > Users.`);
 } else {
-  console.error('Usage: node notes.mjs new | count | all | asks | ask <tester> "<text>" --tr "<text>" | close <ids> | reply <tester> "<text>" | handled <ids> | retry <ids> | audio <id> <file> | delete <ids> | testers | tester add <email> [--id <id>] | tester remove <email> | link');
+  console.error('Usage: node notes.mjs new | count | all | asks | ask <tester> "<text>" --tr "<text>" | close <ids> | reply <tester> "<text>" | handled <ids> | retry <ids> | audio <id> <file> | delete <ids> | testers | tester add <email> [--id <id>] [--adopt] | tester remove <email> | link');
   process.exitCode = 2;
 }

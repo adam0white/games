@@ -1,11 +1,16 @@
-// The way back to the small games' home (/small/), and a finished run reported to it. One line in a game:
+// The way back to the small games' home (/small/), the way on to the other games (/, the all-games page), and a finished
+// run reported to the small games' home. One line in a small game:
 //   const rec = home(lab('night-bells'), { back: ['#menu .card', '#end .card'] });
 // in place of `const rec = lab('night-bells')`. Everything else in the game stays as it is: `rec` is the same
 // recorder, and its end(outcome, summary) also tells the home how the run ended.
 //
-// - back: cards (selectors or elements) that get a "‹ Small games" link when the page was opened from the home
-//   (?from=small on the address, remembered for this tab so a reload or a level change keeps it). Opened any
-//   other way, nothing is added.
+// - back: cards (selectors or elements) that get a link. Opened from the small games' home (?from=small on the address,
+//   remembered for this tab so a reload or a level change keeps it), it is "‹ Small games" to /small/. Opened any other
+//   way (a shared link, a search), it is "More games" to the all-games page at /, so a player who came straight to a game
+//   can find the others (2026-11-30, before the public launch).
+// - A main game that is not a small game calls hubLink(where, { lang }) on its menu and end cards: always "More games" to /.
+//   Neither link writes anything.
+// - Every link goes back in history when the page it names is the page the player came from, so that page keeps its scroll.
 // - Every run that ends is written to the home's own key `hub:results`: { <slug>: { runs, wins, last, at, wonAt } }.
 //   A run counts as a win when its outcome is 'won' (the word the lab pages use). The home shows a win on tonight's
 //   three only when it came after the player opened that stop.
@@ -14,11 +19,19 @@
 //   when the page switches language. Without it the link uses ?lang=, then the player's saved choice, then the browser,
 //   so an English-only page passes { lang: () => 'en' }.
 // Never throws; a page without storage still plays. The game's own keys are never read or written.
-const HOME = '/small/', FROM = 'small', RESULTS = 'hub:results', TAB = 'kit-home:from';
-const WORDS = { en: 'Small games', tr: 'Küçük oyunlar' };
+const HOME = '/small/', HUB = '/', FROM = 'small', RESULTS = 'hub:results', TAB = 'kit-home:from';
+// The Turkish has not been read by a native speaker.
+const WORDS = { small: { en: '‹ Small games', tr: '‹ Küçük oyunlar' }, hub: { en: 'More games', tr: 'Diğer oyunlar' } };
 const WINS = new Set(['won', 'win']);
 
-let pageLang = null;
+let pageLang = null, watching = false;
+// The page's own language function, and a watch on <html lang> so every link follows a language switch.
+function follow(given) {
+  if (typeof given !== 'function') return;
+  pageLang = given;
+  if (watching) return;
+  try { new MutationObserver(relabel).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); watching = true; } catch {}
+}
 function lang() {
   try { if (pageLang) return String(pageLang() || '').slice(0, 2).toLowerCase() === 'tr' ? 'tr' : 'en'; } catch {}
   try { const q = new URLSearchParams(location.search).get('lang'); if (q) return q.slice(0, 2).toLowerCase() === 'tr' ? 'tr' : 'en'; } catch {}
@@ -34,23 +47,31 @@ export function fromHome() {
 }
 const slugHere = () => { try { return location.pathname.split('/').filter(Boolean).pop() || ''; } catch { return ''; } };
 
-// The link itself, only on a page opened from the home. Going back keeps the home's scroll and its swipe deck where the player left them.
-export function backLink(where) {
+// One link: 'small' goes to the small games' home, 'hub' to the all-games page.
+const hrefOf = to => (to === 'small' ? HOME : HUB) + (lang() === 'tr' ? '?lang=tr' : '');
+function addLink(where, to) {
   try {
     const parent = typeof where === 'string' ? document.querySelector(where) : where;
-    if (!fromHome() || !parent || parent.querySelector(':scope > .kit-home')) return null;
+    if (!parent || parent.querySelector(':scope > .kit-home')) return null;
     const a = document.createElement('a');
-    a.className = 'kit-home'; a.href = HOME + (lang() === 'tr' ? '?lang=tr' : ''); a.textContent = `‹ ${WORDS[lang()]}`;
+    a.className = `kit-home kit-home-${to}`; a.dataset.to = to; a.href = hrefOf(to); a.textContent = WORDS[to][lang()];
     Object.assign(a.style, { display: 'inline-flex', alignItems: 'center', minHeight: '44px', padding: '0 .4em', color: 'inherit', opacity: '.85', fontSize: '15px', pointerEvents: 'auto', textUnderlineOffset: '3px' });
+    // Going back keeps that page's scroll (and the small games' swipe deck) where the player left it.
     a.addEventListener('click', e => {
       try {
         const ref = document.referrer ? new URL(document.referrer) : null;
-        if (ref && ref.origin === location.origin && ref.pathname === HOME && history.length > 1) { e.preventDefault(); history.back(); }
+        if (ref && ref.origin === location.origin && ref.pathname === (to === 'small' ? HOME : HUB) && history.length > 1) { e.preventDefault(); history.back(); }
       } catch {}
     });
     parent.append(a); return a;
   } catch { return null; }
 }
+
+// A small game's link: back to the small games when the page was opened from there, else on to the other games.
+export function backLink(where) { return addLink(where, fromHome() ? 'small' : 'hub'); }
+
+// A main game's link to the all-games page, shown however the page was opened. lang: the page's own language function.
+export function hubLink(where, { lang: given = null } = {}) { follow(given); return addLink(where, 'hub'); }
 
 // Write one finished run to the home's key. Usable without a recorder: homeResult('night-bells', 'won').
 export function homeResult(slug, outcome) {
@@ -65,14 +86,11 @@ export function homeResult(slug, outcome) {
 }
 
 // Every link on the page in the language in use now.
-function relabel() { try { for (const a of document.querySelectorAll('a.kit-home')) { a.textContent = `‹ ${WORDS[lang()]}`; a.href = HOME + (lang() === 'tr' ? '?lang=tr' : ''); } } catch {} }
+function relabel() { try { for (const a of document.querySelectorAll('a.kit-home')) { const to = a.dataset.to === 'hub' ? 'hub' : 'small'; a.textContent = WORDS[to][lang()]; a.href = hrefOf(to); } } catch {} }
 
 export function home(rec, { back = [], slug = slugHere(), lang: given = null } = {}) {
-  if (typeof given === 'function') {
-    pageLang = given;
-    try { new MutationObserver(relabel).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch {}
-  }
-  if (fromHome()) for (const where of back) backLink(where);
+  follow(given);
+  for (const where of back) backLink(where);
   const base = rec && typeof rec === 'object' ? rec : { notice() {}, toggle() {}, retext() {}, start() {}, event() {}, end() {}, on: false, sent: 0 };
   const self = Object.create(base);
   self.end = (outcome, summary) => { homeResult(slug, outcome); return base.end(outcome, summary); };

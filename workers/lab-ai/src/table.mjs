@@ -8,6 +8,9 @@ export const TABLE = {
   games: { pitch: { seats: 2 }, pisti: { seats: 2 } },
   bytes: 300, messages: 12, windowMs: 1000,
   moves: 800, ints: 8, span: 1_000_000,
+  // Every storage write is billed. A socket may send at most `writes` frames that can write (a seat, a move, a vote) in a
+  // rolling `writeMs`; a turn-based game between people needs far fewer. Over it, the socket is closed (2026-12-01).
+  writes: 20, writeMs: 10_000,
   // A table nobody has touched for this long is deleted, with its names and moves.
   idleMs: 24 * 60 * 60 * 1000,
 };
@@ -77,3 +80,8 @@ export function again(table, seat, seed, now) {
 
 // What every player may see. Seat keys never leave the server.
 export const shown = (table, on) => table.seats.map((s, i) => s ? { n: s.n, on: on.includes(i) } : null);
+// The rolling write budget for one socket: the times of its recent frames that could write. ok is false when over budget.
+export function writeWindow(times, now) {
+  const next = (Array.isArray(times) ? times : []).filter(t => t > now - TABLE.writeMs); next.push(now);
+  return { ok: next.length <= TABLE.writes, times: next };
+}

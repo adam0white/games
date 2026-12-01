@@ -1,5 +1,5 @@
 import { bindings, defineConfig, triggers } from "cf/config";
-import { archivedRoutes, assets, compatibilityDate, domains, legacyRoutes, name, observability, visitsDataset, zone } from "./worker-settings.mjs";
+import { archivedRoutes, assets, compatibilityDate, domains, legacyRoutes, name, observability, visitLimit, visitsDataset, zone } from "./worker-settings.mjs";
 
 export default defineConfig({
 	accountId: "a20259cba74e506296745f9c67c1f3bc",
@@ -19,6 +19,7 @@ export default defineConfig({
 			ASSETS: bindings.assets(),
 			// The anonymous visit count (src/visit.mjs).
 			VISITS: bindings.analyticsEngineDataset({ name: visitsDataset }),
+			VISIT_LIMIT: bindings.rateLimit(visitLimit),
 		},
 	},
 });

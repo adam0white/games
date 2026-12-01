@@ -36,24 +36,29 @@ function bearer(request) {
 }
 
 const testerId = value => (typeof value === 'string' && /^[a-z0-9-]{1,24}$/.test(value) ? value : null);
-const emailOf = value => (typeof value === 'string' && /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{1,63}$/.test(value.trim()) ? value.trim().toLowerCase() : null);
+// ASCII only, lowercased A-Z only: a Unicode lowercase folds some letters (the Kelvin sign) into ASCII ones, which
+// would let two different addresses share a tester.
+const emailOf = value => (typeof value === 'string' && /^[!-?A-~]{1,64}@[!-?A-~]{1,190}\.[!-?A-~]{1,63}$/.test(value.trim()) && !/@.*@/.test(value.trim())
+  ? value.trim().replace(/[A-Z]/g, c => c.toLowerCase()) : null);
+const newId = () => `u-${[...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, '0')).join('')}`;
 const testerRow = row => (row ? { id: row.id, lang: LANGUAGES[row.lang] ? row.lang : 'en' } : null);
 
-/** The tester for an email Access verified. A first visit adds the person with a random id. */
+/** The tester for an email Access verified. A first visit adds the person with a random id; a removed person gets null. */
 export async function testerFor(env, email, now) {
   const found = await env.DB.prepare('SELECT * FROM testers WHERE email = ?').bind(email).first();
+  if (found?.removed_at) return null;
   if (found) {
     if (!found.last_seen || now - found.last_seen > 60 * 60 * 1000) await env.DB.prepare('UPDATE testers SET last_seen = ? WHERE id = ?').bind(now, found.id).run();
     return testerRow(found);
   }
   for (let attempt = 0; attempt < 5; attempt++) {
-    const id = `u-${[...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, '0')).join('')}`;
+    const id = newId();
     try {
       await env.DB.prepare('INSERT INTO testers (id, email, lang, created_at, last_seen) VALUES (?, ?, ?, ?, ?)').bind(id, email, 'en', now, now).run();
       return { id, lang: 'en' };
     } catch {
       const raced = await env.DB.prepare('SELECT * FROM testers WHERE email = ?').bind(email).first();
-      if (raced) return testerRow(raced);
+      if (raced) return raced.removed_at ? null : testerRow(raced);
     }
   }
   throw new Error('Could not add tester');
@@ -198,8 +203,16 @@ async function testerNote(request, env, tester, now) {
     const prior = await existing(env, tester.id, cid);
     if (prior) return json({ message: forTester(prior) });
     const asked = await question(env, tester.id, input.reply_to);
-    const { meta } = await env.DB.prepare("INSERT INTO messages (tester, dir, kind, game, build, body, status, client_id, reply_to, created_at) VALUES (?, 'in', 'text', ?, ?, ?, 'pending', ?, ?, ?)")
-      .bind(tester.id, slug(input.game) ?? asked?.game ?? null, buildId(input.build), text, cid, asked?.id ?? null, now).run();
+    let meta;
+    try {
+      ({ meta } = await env.DB.prepare("INSERT INTO messages (tester, dir, kind, game, build, body, status, client_id, reply_to, created_at) VALUES (?, 'in', 'text', ?, ?, ?, 'pending', ?, ?, ?)")
+        .bind(tester.id, slug(input.game) ?? asked?.game ?? null, buildId(input.build), text, cid, asked?.id ?? null, now).run());
+    } catch (error) {
+      // Two sends of the same note raced past the check above; the unique client_id let one in.
+      const raced = await existing(env, tester.id, cid);
+      if (raced) return json({ message: forTester(raced) });
+      throw error;
+    }
     return json({ message: forTester(await processNote(env, meta.last_row_id)) });
   }
   const extension = AUDIO_TYPES[type];
@@ -215,8 +228,18 @@ async function testerNote(request, env, tester, now) {
   const key = `private/feedback/${tester.id}/${now}-${crypto.randomUUID()}.${extension}`;
   await env.LAB.put(key, bytes, { httpMetadata: { contentType: type } });
   const asked = await question(env, tester.id, url.searchParams.get('reply_to'));
-  const { meta } = await env.DB.prepare("INSERT INTO messages (tester, dir, kind, game, build, audio_key, audio_type, status, client_id, reply_to, created_at) VALUES (?, 'in', 'voice', ?, ?, ?, ?, 'pending', ?, ?, ?)")
-    .bind(tester.id, slug(url.searchParams.get('game')) ?? asked?.game ?? null, buildId(url.searchParams.get('build')), key, type, cid, asked?.id ?? null, now).run();
+  let meta;
+  try {
+    ({ meta } = await env.DB.prepare("INSERT INTO messages (tester, dir, kind, game, build, audio_key, audio_type, status, client_id, reply_to, created_at) VALUES (?, 'in', 'voice', ?, ?, ?, ?, 'pending', ?, ?, ?)")
+      .bind(tester.id, slug(url.searchParams.get('game')) ?? asked?.game ?? null, buildId(url.searchParams.get('build')), key, type, cid, asked?.id ?? null, now).run());
+  } catch (error) {
+    // A duplicate send won the race: drop this copy of the audio so no object is left without a row.
+    const raced = await existing(env, tester.id, cid);
+    // Keep the object if the insert did land (an error after the commit) and the row points at it.
+    if (raced?.audio_key !== key) await env.LAB.delete(key);
+    if (raced) return json({ message: forTester(raced) });
+    throw error;
+  }
   return json({ message: forTester(await processNote(env, meta.last_row_id)) });
 }
 
@@ -239,7 +262,7 @@ async function staff(request, env, path, now) {
     return new Response(object.body, { headers: { 'Content-Type': row.audio_type, 'Cache-Control': 'no-store' } });
   }
   if (request.method === 'GET' && path === 'testers') {
-    const { results } = await env.DB.prepare("SELECT t.id, t.email, t.lang, t.created_at, t.last_seen, (SELECT COUNT(*) FROM messages m WHERE m.tester = t.id AND m.dir = 'in') AS notes FROM testers t ORDER BY t.created_at").all();
+    const { results } = await env.DB.prepare("SELECT t.id, t.email, t.lang, t.created_at, t.last_seen, t.removed_at, (SELECT COUNT(*) FROM messages m WHERE m.tester = t.id AND m.dir = 'in') AS notes FROM testers t ORDER BY t.created_at").all();
     return json({ testers: results });
   }
   if (request.method !== 'POST') return fail(405, 'method');
@@ -251,28 +274,39 @@ async function staff(request, env, path, now) {
     if (!email || (input.id !== undefined && !testerId(input.id))) return fail(400, 'bad-tester');
     const lang = LANGUAGES[input.lang] ? input.lang : null;
     const current = await env.DB.prepare('SELECT * FROM testers WHERE email = ?').bind(email).first();
-    const id = testerId(input.id) ?? current?.id ?? `u-${[...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, '0')).join('')}`;
-    const holder = await env.DB.prepare('SELECT email FROM testers WHERE id = ?').bind(id).first();
-    if (holder && holder.email !== email) return fail(409, 'id-taken');
+    const id = testerId(input.id) ?? current?.id ?? newId();
+    const holder = await env.DB.prepare('SELECT email, removed_at FROM testers WHERE id = ?').bind(id).first();
+    // A removed person's id can go to a new address (the same person, moved) only when asked for by name.
+    const takeover = holder && holder.email !== email && holder.removed_at && input.adopt === true;
+    if (holder && holder.email !== email && !takeover) return fail(409, 'id-taken');
+    // Notes under an id nobody holds belong to someone (an old link, a deleted row). Handing them to this person
+    // must be asked for by name.
+    if (!holder && input.adopt !== true) {
+      const orphan = await env.DB.prepare('SELECT 1 FROM messages WHERE tester = ? LIMIT 1').bind(id).first();
+      if (orphan) return fail(409, 'id-has-notes');
+    }
+    const release = takeover ? [env.DB.prepare('DELETE FROM testers WHERE id = ? AND removed_at IS NOT NULL').bind(id)] : [];
     if (!current) {
-      await env.DB.prepare('INSERT INTO testers (id, email, lang, created_at) VALUES (?, ?, ?, ?)').bind(id, email, lang ?? 'en', now).run();
+      await env.DB.batch([...release, env.DB.prepare('INSERT INTO testers (id, email, lang, created_at) VALUES (?, ?, ?, ?)').bind(id, email, lang ?? 'en', now)]);
     } else {
       // One batch is one transaction in D1: the email and its notes move together or not at all.
-      const steps = [];
+      const steps = [...release];
       if (current.id !== id) {
         steps.push(env.DB.prepare('UPDATE testers SET id = ? WHERE email = ?').bind(id, email));
         steps.push(env.DB.prepare('UPDATE messages SET tester = ? WHERE tester = ?').bind(id, current.id));
       }
       if (lang) steps.push(env.DB.prepare('UPDATE testers SET lang = ? WHERE email = ?').bind(lang, email));
+      if (current.removed_at) steps.push(env.DB.prepare('UPDATE testers SET removed_at = NULL WHERE email = ?').bind(email));
       if (steps.length) await env.DB.batch(steps);
     }
-    return json({ tester: await env.DB.prepare('SELECT id, email, lang, created_at, last_seen FROM testers WHERE email = ?').bind(email).first() });
+    return json({ tester: await env.DB.prepare('SELECT id, email, lang, created_at, last_seen, removed_at FROM testers WHERE email = ?').bind(email).first() });
   }
   if (path === 'tester-remove') {
-    // Their notes stay. Access decides who can reach the page; this only forgets the email.
+    // Their notes and their row stay. The row keeps their id from going to anyone else, and the mark refuses them
+    // even while an Access session they already hold is still alive.
     const email = emailOf(input?.email);
     if (!email) return fail(400, 'bad-tester');
-    const { meta } = await env.DB.prepare('DELETE FROM testers WHERE email = ?').bind(email).run();
+    const { meta } = await env.DB.prepare('UPDATE testers SET removed_at = ? WHERE email = ? AND removed_at IS NULL').bind(now, email).run();
     return json({ ok: true, removed: meta.changes ?? 0 });
   }
   if (path === 'reply') {
@@ -299,7 +333,8 @@ async function staff(request, env, path, now) {
     const { meta } = await env.DB.prepare("INSERT INTO messages (tester, dir, kind, game, body, lang, translated, status, ask, choices, link, image_key, image_type, created_at) VALUES (?, 'out', 'text', ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?)")
       .bind(tester.id, slug(input.game), text, translated ? tester.lang : null, translated, input.ask ? 1 : 0, choices.length ? JSON.stringify(choices) : null, sitePath(input.link), imageKey, imageType, now).run();
     const handled = idList(input.handled);
-    if (handled.length) await env.DB.prepare(`UPDATE messages SET handled_at = ? WHERE dir = 'in' AND handled_at IS NULL AND id IN (${marks(handled)})`).bind(now, ...handled).run();
+    // Only this tester's notes: a reply to one person never closes another person's note.
+    if (handled.length) await env.DB.prepare(`UPDATE messages SET handled_at = ? WHERE tester = ? AND dir = 'in' AND handled_at IS NULL AND id IN (${marks(handled)})`).bind(now, tester.id, ...handled).run();
     return json({ message: forStaff(await env.DB.prepare('SELECT * FROM messages WHERE id = ?').bind(meta.last_row_id).first()), warning });
   }
   const ids = idList(input?.ids);
@@ -346,6 +381,7 @@ export async function handleApi(request, env, who, now = Date.now()) {
   const email = emailOf(who.email);
   if (!email) return fail(401, 'unauthorized');
   const tester = await testerFor(env, email, now);
+  if (!tester) return fail(403, 'removed');
   if (path === 'thread' && request.method === 'GET') return testerThread(request, env, tester, now);
   if (path === 'image' && request.method === 'GET') return testerImage(request, env, tester);
   if (path === 'notes' && request.method === 'POST') return testerNote(request, env, tester, now);

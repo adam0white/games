@@ -82,7 +82,16 @@
   // sit in the corner while the game loads, on the title screen and after an ending; nothing is recorded before
   // the notice is on the page. A bot run (autoplay=1) records nothing unless it says it is an agent's run.
   import { lab } from '../kit/lab.js';
+  import { hubLink } from '../kit/home.js';
   const q = new URLSearchParams(location.search), box = document.getElementById('rec');
+  // "More games" to the all-games page (kit/home.js) in the bottom-right corner, for a player who came straight here: while
+  // the game loads and on its title, until the first tap or key in the game, and again after an ending. Never during play.
+  const more = document.createElement('div'); let ready = false;
+  Object.assign(more.style, { position: 'fixed', right: '10px', bottom: '8px', zIndex: '4', padding: '0 6px', borderRadius: '8px', background: 'rgba(14, 20, 24, 0.72)' });
+  document.body.append(more); hubLink(more, { lang: () => 'en' });
+  const leaveTitle = e => { if (ready && !more.contains(e.target)) more.hidden = true; };
+  addEventListener('pointerdown', leaveTitle, true); addEventListener('keydown', leaveTitle, true);
+  if (q.get('autoplay') === '1') more.remove(); // a bot run has no title to leave
   if (q.get('autoplay') === '1' && q.get('labRunSource') !== 'agent') box.remove();
   else {
     const rec = lab('exile', { version: q.get('hf') === '1' ? '0.6-hf' : q.get('hf') === '2' ? '0.6-hf2' : '0.6' });
@@ -90,8 +99,9 @@
     let errors = 0;
     window.exileEvent = (name, json) => {
       let data = null; try { data = JSON.parse(json); } catch { data = { bad: String(json).slice(0, 200) }; }
+      if (name === 'loaded') ready = true;
       if (name === 'start') { rec.start(data); box.style.display = 'none'; }
-      else if (name === 'end') { rec.end(data.outcome, data); box.style.display = ''; }
+      else if (name === 'end') { rec.end(data.outcome, data); box.style.display = ''; more.hidden = false; }
       else rec.event(name, data);
     };
     addEventListener('error', e => { if (errors++ < 3) rec.event('pageError', { msg: String(e.message).slice(0, 200) }); });
