@@ -1,15 +1,18 @@
 // A leaderboard shared between players: GET and POST /lab-api/board/<game>. One SQLite-backed Durable Object per
 // game holds one row per player: a random id made on the player's phone, the name they typed, their best score. For the
 // day's people count it also keeps, for the current UTC day only, which ids posted (the seen table, PEOPLE below).
-// No account, no password, no address and nothing else about the player is stored, and nothing is logged.
+// No account, no password, no address and nothing else about the player is stored, and nothing is logged. For the
+// per-address cap on new ids (BOARD.perAddressNew) a hash of (board, day, address) is kept for that day only (core.mjs addressTag).
 // Scores are reported by the page. A run ticket limits them: the page says when an endless run starts, and a score
 // is accepted only if that much time has passed. This caps how fast a false score can grow; it does not prove a run.
-import { originAllowed, utcDay, readCapped, clientKey } from './core.mjs';
+import { originAllowed, utcDay, readCapped, clientKey, addressTag } from './core.mjs';
 
 // maxScore: Lantern's endless score is ten points a second, so one million is more than a day of play.
 // body: the most bytes a post may carry; proofBody, a post with a proof (LIMITS[game].proof): 40 throws of about 35 bytes
 // each and the usual fields fit in about 1,700.
-export const BOARD = { games: ['lantern', 'sling', 'breath', 'matchmaker', 'lantern-fp', 'ant-swarm'], top: 20, keep: 500, name: 16, maxScore: 1_000_000, body: 256, proofBody: 2048, dailyNew: 2000, cacheSeconds: 20, cacheVersion: 1 };
+// dailyNew: new ids a board takes in a UTC day, worldwide. perAddressNew (2026-12-01): new ids one address may add to a
+// board in a UTC day, so one address cannot spend the whole of dailyNew.
+export const BOARD = { games: ['lantern', 'sling', 'breath', 'matchmaker', 'lantern-fp', 'ant-swarm'], top: 20, keep: 500, name: 16, maxScore: 1_000_000, body: 256, proofBody: 2048, dailyNew: 2000, perAddressNew: 20, cacheSeconds: 20, cacheVersion: 1 };
 // Run tickets. slack covers clock and network delay. Each game's perSecond and need are in LIMITS below.
 // Daily boards: every player gets the same river for one UTC day, and the board starts empty each day. The first read or
 // post of a new day removes the day before's rows. sling-daily (2026-11-30): Seed Sling's "Today's garden". Sling posted to
@@ -17,7 +20,8 @@ export const BOARD = { games: ['lantern', 'sling', 'breath', 'matchmaker', 'lant
 export const DAILY = ['lantern-daily', 'sling-daily'];
 // Closed boards (2026-11-30): games whose page is gone from experiments/. They still answer a read, and their stored rows
 // stay, but every POST (a score, a ticket or a removal) gets 410. The test checks that none of them has a folder again.
-export const CLOSED = ['breath', 'matchmaker', 'lantern-fp', 'ant-swarm'];
+// 'sling' (2026-12-01): the page is there but posts only to sling-daily, so the old all-time board takes no more posts.
+export const CLOSED = ['breath', 'matchmaker', 'lantern-fp', 'ant-swarm', 'sling'];
 export const RUN = { slack: 50, hours: 6, keep: 20000 };
 // Limits per game (2026-11-30). These were Lantern's numbers applied to every game; each game now has its own line, and a
 // game with no line gets DEFAULT_LIMITS, which is exactly what every game had before. max: the highest score a post may carry.
@@ -111,6 +115,8 @@ function tables(sql) {
   sql.exec('CREATE TABLE IF NOT EXISTS feed (k INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, n TEXT NOT NULL, s INTEGER NOT NULL, t INTEGER NOT NULL, b INTEGER NOT NULL DEFAULT 0)');
   // seen: the people who posted a score on this UTC day, kept for that day only (PEOPLE above).
   sql.exec('CREATE TABLE IF NOT EXISTS seen (day TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY (day, id))');
+  // newby: new ids per address hash on this UTC day (BOARD.perAddressNew). Only today's rows are kept.
+  sql.exec('CREATE TABLE IF NOT EXISTS newby (day TEXT NOT NULL, who TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, who))');
   // A board made before 2026-11-30 has a scores table without b. Add it once; the schema mark makes later calls skip this.
   if ((sql.exec("SELECT v FROM meta WHERE k = 'schema'").toArray()[0]?.v ?? '') !== '2') {
     try { sql.exec('ALTER TABLE scores ADD COLUMN b INTEGER NOT NULL DEFAULT 0'); } catch {} // a new table has it already
@@ -160,11 +166,12 @@ export function boardBots(sql, day, bots, now) {
 // board and day, and boardAlarm, run by the alarm outside any request, writes the rows. The alarm catches everything, so
 // a failure is logged once and not retried; the day is then marked done as boardBots marks it.
 export function boardLater(sql, game, day) { tables(sql); setMeta(sql, 'later', JSON.stringify([game, day])); }
+// An object that never held a board has no meta table: the alarm then returns and creates nothing.
 export function boardAlarm(sql, seederFor, now = Date.now()) {
+  let later;
+  try { later = getMeta(sql, 'later'); } catch { return; }
+  if (!later) return;
   try {
-    tables(sql);
-    const later = getMeta(sql, 'later');
-    if (!later) return;
     sql.exec("DELETE FROM meta WHERE k = 'later'");
     const [game, day] = JSON.parse(later), bots = seederFor(game);
     // Only the board's own day, and only once.
@@ -221,20 +228,34 @@ export function peopleToday(answers) {
 // prove: for a game with a proof, (sql, day, p, s, ticketAgeMs) => true when p shows a run that earns s (bots.mjs). It
 // runs after the ticket's checks, so a post without a good ticket costs no replay. Its day is the board's day, or the
 // ticket's UTC day on a board that is not daily. A post with no p, or a p that fails, is refused as 'run'. p is not stored.
-export function boardPut(sql, { id, n, s, r, p }, now, cap = BOARD.dailyNew, need = false, day = null, { perSecond = DEFAULT_LIMITS.perSecond, bots = null, prove = null } = {}) {
+// A p that fails spends the ticket (2026-12-01), so one ticket buys at most one replay.
+// who: the address hash (core.mjs addressTag) for BOARD.perAddressNew; a new id past it is refused as 'address'.
+// A daily board that has moved on to a later day than the request's refuses it as 'run' (a slow post from before midnight).
+export function boardPut(sql, { id, n, s, r, p }, now, cap = BOARD.dailyNew, need = false, day = null, { perSecond = DEFAULT_LIMITS.perSecond, bots = null, prove = null, who = null } = {}) {
   roll(sql, day, bots, now);
   const no = why => ({ ok: false, why, place: 0, rows: [] });
+  if (day && getMeta(sql, 'day') > day) return no('run');
   if (sql.exec('SELECT 1 FROM gone WHERE id = ?', id).toArray().length) return no('gone');
   if (r) {
     const run = sql.exec('SELECT t FROM runs WHERE r = ?', r).toArray()[0];
     if (!run) { const was = sql.exec('SELECT id, s FROM done WHERE r = ?', r).toArray()[0]; return was && was.id === id && was.s === s ? { ok: true, place: placeOf(sql, id), rows: boardTop(sql) } : no('run'); }
     if (now < run.t || now - run.t > RUN.hours * 3600_000 || (day && utcDay(run.t) !== day) || s > (now - run.t) / 1000 * perSecond + RUN.slack) return no('run');
-    if (prove && (!p || !prove(sql, day || utcDay(run.t), p, s, now - run.t))) return no('run');
+    if (prove && (!p || !prove(sql, day || utcDay(run.t), p, s, now - run.t))) {
+      // done with no id and s 0 matches no later post, and boardStart does not open it again.
+      sql.exec('DELETE FROM runs WHERE r = ?', r);
+      sql.exec("INSERT OR REPLACE INTO done (r, id, s, t) VALUES (?, '', 0, ?)", r, now);
+      return no('run');
+    }
   } else if (need || prove) return no('run');
   const old = sql.exec('SELECT s FROM scores WHERE id = ?', id).toArray()[0];
   if (!old) {
     const day = utcDay(now), made = sql.exec('SELECT n FROM days WHERE day = ?', day).toArray()[0]?.n ?? 0;
     if (made >= cap) return { ok: false, why: 'cap', place: 0, rows: boardTop(sql) };
+    if (who) {
+      sql.exec('DELETE FROM newby WHERE day < ?', day);
+      if ((sql.exec('SELECT n FROM newby WHERE day = ? AND who = ?', day, who).toArray()[0]?.n ?? 0) >= BOARD.perAddressNew) return no('address');
+      sql.exec('INSERT INTO newby (day, who, n) VALUES (?, ?, 1) ON CONFLICT(day, who) DO UPDATE SET n = n + 1', day, who);
+    }
     sql.exec('INSERT INTO days (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1', day);
     sql.exec('DELETE FROM days WHERE day < ?', day);
     sql.exec('INSERT INTO scores (id, n, s, t, b) VALUES (?, ?, ?, ?, 0)', id, n, s, now);
@@ -285,7 +306,9 @@ export async function handleBoard(request, env, ctx = { waitUntil() {} }, deps =
   }
   if (CLOSED.includes(game) && request.method === 'POST') return json(410, { error: 'closed' }, origin);
   const board = () => env.BOARD.get(env.BOARD.idFromName(game)), cache = deps.cache;
-  const now = deps.now ? deps.now() : Date.now(), day = DAILY.includes(game) ? utcDay(now) : null, key = cacheKey(day ? `${game}/${day}` : game);
+  // A POST is stamped again once its body is in, so a slow body from before midnight is judged by the day it arrives.
+  const stamp = () => { const now = deps.now ? deps.now() : Date.now(), day = DAILY.includes(game) ? utcDay(now) : null; return { now, day, key: cacheKey(day ? `${game}/${day}` : game) }; };
+  let { now, day, key } = stamp();
 
   if (request.method === 'GET') {
     // Reads are answered from the cache for a few seconds, so a flood of reads does not reach the Durable Object.
@@ -302,6 +325,7 @@ export async function handleBoard(request, env, ctx = { waitUntil() {} }, deps =
   let text;
   try { text = await readCapped(request, cap); } catch { return json(400, { error: 'body' }, origin); }
   if (text === null || text.length > cap) return json(413, { error: 'size' }, origin);
+  ({ now, day, key } = stamp());
   let body;
   try { body = JSON.parse(text); } catch { return json(400, { error: 'json' }, origin); }
   const q = validateScore(body, game), limits = limitsFor(game);
@@ -316,8 +340,8 @@ export async function handleBoard(request, env, ctx = { waitUntil() {} }, deps =
     try { return (await board().start(q.r, now)).ok ? json(200, { ok: true }, origin) : json(503, { error: 'runs' }, origin); } catch { return json(503, { error: 'board' }, origin); }
   }
   let out;
-  try { out = q.remove ? await board().remove(q.id, now, day, game) : await board().put(q, now, limits.need, day, limits.perSecond, game); } catch { return json(503, { error: 'board' }, origin); }
-  if (!out.ok) return out.why === 'run' ? json(422, { error: 'run' }, origin) : out.why === 'gone' ? json(410, { error: 'gone' }, origin) : json(503, { error: 'daily cap' }, origin);
+  try { out = q.remove ? await board().remove(q.id, now, day, game) : await board().put(q, now, limits.need, day, limits.perSecond, game, await addressTag(`board:${game}`, utcDay(now), request)); } catch { return json(503, { error: 'board' }, origin); }
+  if (!out.ok) return out.why === 'run' ? json(422, { error: 'run' }, origin) : out.why === 'gone' ? json(410, { error: 'gone' }, origin) : out.why === 'address' ? json(429, { error: 'busy' }, origin) : json(503, { error: 'daily cap' }, origin);
   if (cache) ctx.waitUntil(cache.delete(key));
   return json(200, { place: out.place, rows: out.rows }, origin);
 }

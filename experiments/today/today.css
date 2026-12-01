@@ -89,7 +89,7 @@ ul.club-rows { list-style: none; margin: 0; padding: 0; }
 .club-line { margin: 6px 0 0; color: var(--paper); font-size: 14px; }
 .club-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
 .club-tools button, .club-make button { min-height: 44px; padding: 0 16px; border-radius: 99px; border: 1px solid var(--line); background: #0000002e; color: var(--paper); font: 600 14px/1 var(--sans); }
-.club-tools .club-invite, .club-make button { background: var(--paper); color: #14151c; border-color: var(--paper); }
+.club-tools .club-invite, .club-tools .club-join, .club-make button { background: var(--paper); color: #14151c; border-color: var(--paper); }
 .club-note { margin: 8px 0 0; color: var(--amber); font: 14px/1.45 var(--sans); overflow-wrap: anywhere; }
 .club-make { display: grid; gap: 6px; margin-top: 12px; font: 15px/1.4 var(--sans); }
 .club-make-row { display: flex; gap: 8px; }

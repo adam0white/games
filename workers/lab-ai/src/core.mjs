@@ -31,6 +31,13 @@ export function addressKey(ip) {
   } catch { return 'unknown'; }
 }
 export const clientKey = request => addressKey(request.headers.get('CF-Connecting-IP') || 'unknown');
+// A per-address count key for a Durable Object (2026-12-01): SHA-256 of (scope, day, address key), 32 hex characters.
+// Only this hash is stored, for its day only. There is no secret in it, so an IPv4 hash can be found by trying addresses;
+// scope and day make one address's hashes differ between objects and between days.
+export async function addressTag(scope, day, request) {
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${scope}:${day}:${clientKey(request)}`)));
+  return [...bytes.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
 // Reads a body as text, but stops once it passes max bytes (a chunked body has no Content-Length to check first).
 // Returns null when the body is too long.
 export async function readCapped(request, max) {

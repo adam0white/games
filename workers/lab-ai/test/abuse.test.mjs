@@ -47,7 +47,7 @@ test('board: rotating IPv6 addresses inside one /64 does not escape the per-addr
     for (let i = 1; i <= 7; i++) {
       // Sling needs a ticket for a score (2026-11-30), so the flood asks for tickets; they share the limiter all the same.
       const body = JSON.stringify({ start: true, r: `attacker-${String(i).padStart(4, '0')}-0123456789abcdef` });
-      codes.push((await handleBoard(new Request(`${SITE}/lab-api/board/sling`, { method: 'POST', body, headers: { Origin: SITE, 'Content-Type': 'application/json', 'CF-Connecting-IP': v6(i) } }), env)).status);
+      codes.push((await handleBoard(new Request(`${SITE}/lab-api/board/sling-daily`, { method: 'POST', body, headers: { Origin: SITE, 'Content-Type': 'application/json', 'CF-Connecting-IP': v6(i) } }), env)).status);
     }
     assert.deepEqual(codes, [200, 200, 200, 200, 200, 200, 429]);
   }
@@ -80,7 +80,7 @@ test('persona and quest: an oversized chunked body is refused after reading litt
 
 test('board: an oversized chunked body is refused after reading little more than the limit', async () => {
   const pulled = { n: 0 };
-  const out = await handleBoard(chunked('/lab-api/board/sling', pulled), { PER_IP: limiter(100) });
+  const out = await handleBoard(chunked('/lab-api/board/sling-daily', pulled), { PER_IP: limiter(100) });
   assert.equal(out.status, 413);
   assert.ok(pulled.n <= 256 * 1024, `read ${pulled.n} bytes`);
 });

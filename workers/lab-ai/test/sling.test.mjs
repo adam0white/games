@@ -202,11 +202,11 @@ test('through the Worker: tickets, proofs, old pages, bots ranked apart, the bod
   const env = fakeEnv(); let now = T0; const deps = { now: () => now };
   const send = async (body, game) => { const res = await handleBoard(post(body, game), env, ctx(), deps); return { status: res.status, body: await res.json() }; };
   const { p, sc, s } = player(garden, route, CYCLE);
-  // An old page: a ticket, a real wait, a score and no throws. Refused on the old board and on the new one.
-  for (const game of ['sling', 'sling-daily']) {
-    assert.equal((await send({ start: true, r: R(1) }, game)).status, 200);
-    now += 60_000; assert.deepEqual(await send({ id: ID(1), n: 'Old', s: 994_000, r: R(1) }, game), { status: 422, body: { error: 'run' } }, `${game}: no throws`);
-  }
+  // An old page: a ticket, a real wait, a score and no throws. The old board is closed (410); the new one refuses it.
+  assert.deepEqual(await send({ start: true, r: R(1) }, 'sling'), { status: 410, body: { error: 'closed' } });
+  assert.deepEqual(await send({ id: ID(1), n: 'Old', s: 994_000, r: R(1) }, 'sling'), { status: 410, body: { error: 'closed' } });
+  assert.equal((await send({ start: true, r: R(1) }, 'sling-daily')).status, 200);
+  now += 60_000; assert.deepEqual(await send({ id: ID(1), n: 'Old', s: 994_000, r: R(1) }, 'sling-daily'), { status: 422, body: { error: 'run' } }, 'no throws');
   // A proof needs a ticket; p is refused outright on a board without proofs and when it is not an object.
   assert.equal((await send({ id: ID(2), n: 'Ada', s: sc, p }, 'sling-daily')).status, 400);
   assert.equal((await send({ id: ID(2), n: 'Ada', s: 5, r: R(2), p: { d: DAY, t: [[1, 0, 'd', 1, 1]] } }, 'lantern-daily')).status, 400);
@@ -216,12 +216,16 @@ test('through the Worker: tickets, proofs, old pages, bots ranked apart, the bod
   assert.equal((await send({ id: ID(3), n: 'Mallory', s: 999_000, r: R(3), p }, 'sling-daily')).status, 422);
   // A real run: ticket at the start, the score with its throws after the run's own time.
   await send({ start: true, r: R(4) }); now += Math.ceil(s.tick * 1000 / 60) + 900;
-  assert.equal((await send({ id: ID(4), n: 'Ada', s: score(s.seeds, 0), r: R(4), p })).status, 422, 'the forged score is refused and spends nothing');
-  const ok = await send({ id: ID(4), n: 'Ada', s: sc, r: R(4), p });
+  assert.equal((await send({ id: ID(4), n: 'Ada', s: score(s.seeds, 0), r: R(4), p })).status, 422, 'the forged score is refused');
+  // A failed proof spends its ticket (2026-12-01): the good proof on the same ticket is refused, and the ticket does not open again.
+  assert.equal((await send({ id: ID(4), n: 'Ada', s: sc, r: R(4), p })).status, 422, 'one ticket, one replay');
+  assert.equal((await send({ start: true, r: R(4) })).status, 200); assert.equal((await send({ id: ID(4), n: 'Ada', s: sc, r: R(4), p })).status, 422, 'a spent ticket stays spent');
+  await send({ start: true, r: R(7) }); now += Math.ceil(s.tick * 1000 / 60) + 900;
+  const ok = await send({ id: ID(4), n: 'Ada', s: sc, r: R(7), p });
   assert.equal(ok.status, 200); assert.equal(ok.body.place, 1, 'a place counts people only');
   assert.deepEqual(ok.body.rows.filter(r => !r.b), [{ n: 'Ada', s: sc }]);
   assert.ok(ok.body.rows.some(r => r.b === 1 && r.n === 'Quick bot' && r.s > sc), 'the Quick bot sits above with its label');
-  assert.deepEqual(await send({ id: ID(4), n: 'Ada', s: sc, r: R(4), p }), ok, 'the same post again is answered again');
+  assert.deepEqual(await send({ id: ID(4), n: 'Ada', s: sc, r: R(7), p }), ok, 'the same post again is answered again');
   // A ticket younger than the replay's ticks at the quick pace is refused, though the throws are good.
   await send({ start: true, r: R(5) }); now += 200;
   assert.equal((await send({ id: ID(5), n: 'Bo', s: sc, r: R(5), p })).status, 422, 'a proof does not make a ticket old enough');
@@ -290,4 +294,16 @@ test('one alarm, two kinds of object: a board alarm never deletes, a club alarm 
   assert.ok(club.storage.alarm > T0, 'the club looks again at its expiry');
   assert.equal(club.sql.db.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE name = 'scores'").get().c, 0, 'no board tables, no bot rows');
   assert.equal(club.sql.db.prepare("SELECT COUNT(*) AS c FROM meta WHERE k = 'garden'").get().c, 0, 'no garden built');
+});
+
+// Review 2026-12-01: a ticket too young for the run's last throw is refused before the garden is built or replayed.
+test('a ticket younger than the last throw is refused before any garden is built', () => {
+  const { p, sc } = player(garden, route, CYCLE), last = p.t.at(-1)[0];
+  assert.ok(last > 200, 'a run long enough for the bound to matter');
+  daily('2026-12-01');
+  const sql = fakeSql(); sql.exec('CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+  assert.equal(slingProof(sql, DAY, p, sc, 0), false);
+  assert.equal(sql.db.prepare("SELECT COUNT(*) AS c FROM meta WHERE k = 'garden'").get().c, 0, 'no garden built for a refusal');
+  assert.equal(slingProof(sql, DAY, p, sc, 3600_000), true, 'the same proof with an old ticket replays and passes');
+  assert.equal(sql.db.prepare("SELECT COUNT(*) AS c FROM meta WHERE k = 'garden'").get().c, 1);
 });

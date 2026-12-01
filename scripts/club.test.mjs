@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { clubs, makeClub, joinClub, leaveClub, readClub, clubScore, clubForget, clubLink, clubFromLink, cleanClubCode, memberKey, CLUB_KEY, CLUB_MAX } from '../experiments/kit/club.js';
-import { renderClub, CLUB_GAMES } from '../experiments/today/clubs.js';
+import { renderClub, renderInvite, CLUB_GAMES } from '../experiments/today/clubs.js';
 import { TABLES } from '../experiments/today/words.js';
 import { CLUB } from '../workers/lab-ai/src/club.mjs';
 
@@ -109,6 +109,17 @@ test('the card: who played, their scores best first, no places, a gentle line; n
   assert.equal(byClass(renderClub(doc, club, { error: 'net' }, ctx), 'club-name')[0].textContent, 'Crew', 'offline, the name this device kept');
   const tr = renderClub(doc, club, { name: 'x', members: 3, rows: [{ g: 'lantern-daily', n: 'A', s: 1 }] }, { ...ctx, t: words('tr') });
   assert.equal(byClass(tr, 'club-who')[0].textContent, 'Lantern · Günün nehri · Bugün 3 kişiden 1 kişi oynadı');
+});
+
+test('a club link asks first (2026-12-01): the club\'s name as text, Join and Not now, in both languages', () => {
+  const nasty = '<img src=x onerror=alert(1)>';
+  const { box, join, skip } = renderInvite(doc, { code: 'ABCDEFGH', name: nasty }, ctx);
+  assert.equal(box.attrs['data-code'], 'ABCDEFGH');
+  assert.equal(byClass(box, 'club-name')[0].textContent, nasty, 'the name is its own text');
+  assert.equal(byClass(box, 'club-line')[0].textContent, TABLES.en.clubJoinAsk);
+  assert.deepEqual([join.textContent, join.type, skip.textContent, skip.type], ['Join', 'button', 'Not now', 'button']);
+  const tr = renderInvite(doc, { code: 'ABCDEFGH', name: 'x' }, { ...ctx, t: words('tr') });
+  assert.deepEqual([tr.join.textContent, tr.skip.textContent], [TABLES.tr.clubJoin, TABLES.tr.clubNotNow]);
 });
 
 test('every club word is in both languages, and the games a club shows are the server\'s', () => {

@@ -2,19 +2,23 @@
 // player who shares on Lantern's board adds its distance (metres) to one total for the ISO week (UTC, from Monday 00:00).
 // When the total reaches the goal, every page shows the river lit. Nobody is ranked; the answer has no names.
 // Stored, for one week only: a hash of (week, the player's board id) with that player's metres and last time, the week's
-// total, and the run tickets (a random run id and a time) for RIVER.hours. No address, no name. The week's rows go at the
+// total, and the run tickets (a random run id, a time and a hash of (day, address)) for RIVER.hours. No address, no name. The week's rows go at the
 // first read or post of the next week. One instance of an existing Durable Object class holds it (DailyCounter, named
 // 'river'), so no migration is needed.
 // Distances are reported by the page. A run ticket caps them: a run's metres may not pass the time since its ticket at the
 // fastest speed the boat can go, and one player's runs may not overlap in time. This bounds a forged total; it does not prove a run.
-import { originAllowed, readCapped, clientKey } from './core.mjs';
+// A board id is made on the phone, so a sender can use many. What bounds a sender is the address (2026-12-01): one address
+// holds at most RIVER.perAddress open tickets, so it adds at most perAddress x perSecond metres a second, as that many boats.
+import { originAllowed, readCapped, clientKey, addressTag, utcDay } from './core.mjs';
 
 // The kill switch: true makes the river read-only. GET still answers; every POST gets 503 { error: 'paused' }.
 export const READ_ONLY = false;
 // goal: metres for the week. The first goal is a guess (about 60 endless runs, or 130 story nights); tune it from the
 // totals. perSecond: the boat's top speed in metres a second (sim.js forwardSpeed at endless pace 2.7 with a waterfall:
 // 1.24 x 2.7 x 1.7 = 5.7 river units, one unit is 10 m, rounded up). perRun: a longer run is counted up to this.
-export const RIVER = { goal: 100_000, perSecond: 60, slack: 50, perRun: 30_000, hours: 6, keep: 20_000, body: 256, cacheSeconds: 20, cacheVersion: 1 };
+// perAddress: open tickets one address may hold; a new one past it drops that address's oldest (a family on one Wi-Fi
+// playing at once, and runs the page left without an end).
+export const RIVER = { goal: 100_000, perSecond: 60, slack: 50, perRun: 30_000, hours: 6, keep: 20_000, perAddress: 4, body: 256, cacheSeconds: 20, cacheVersion: 1 };
 // The winter-solstice week (owner brief, 2026-11-30): the week of 2026-12-21 is named "the longest night". Copy only.
 export const THEMES = { '2026-W52': 'solstice' };
 
@@ -41,9 +45,14 @@ export function validateRiver(body) {
 // The storage, run inside the Durable Object against its SQLite. A Durable Object handles one call at a time.
 function tables(sql) {
   sql.exec('CREATE TABLE IF NOT EXISTS river_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
-  sql.exec('CREATE TABLE IF NOT EXISTS river_runs (r TEXT PRIMARY KEY, t INTEGER NOT NULL)');
+  sql.exec("CREATE TABLE IF NOT EXISTS river_runs (r TEXT PRIMARY KEY, t INTEGER NOT NULL, ip TEXT NOT NULL DEFAULT '')");
   sql.exec('CREATE TABLE IF NOT EXISTS river_done (r TEXT PRIMARY KEY, who TEXT NOT NULL, m INTEGER NOT NULL, t INTEGER NOT NULL)');
   sql.exec('CREATE TABLE IF NOT EXISTS river_people (who TEXT PRIMARY KEY, m INTEGER NOT NULL, last INTEGER NOT NULL)');
+  // A river_runs from before 2026-12-01 has no address hash. Add it once; the schema mark makes later calls skip this.
+  if (getMeta(sql, 'schema') !== '2') {
+    try { sql.exec("ALTER TABLE river_runs ADD COLUMN ip TEXT NOT NULL DEFAULT ''"); } catch {} // a new table has it already
+    setMeta(sql, 'schema', '2');
+  }
 }
 const getMeta = (sql, k) => sql.exec('SELECT v FROM river_meta WHERE k = ?', k).toArray()[0]?.v ?? '';
 const setMeta = (sql, k, v) => sql.exec('INSERT INTO river_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, String(v));
@@ -60,13 +69,20 @@ export function riverRead(sql, week) {
   const people = sql.exec('SELECT COUNT(*) AS c FROM river_people').toArray()[0].c;
   return { week: now, total, goal: RIVER.goal, people, done: total >= RIVER.goal };
 }
-/** A run ticket. Old tickets go; a full table refuses new ones; a used ticket does not open again. */
-export function riverStart(sql, r, now) {
+/** A run ticket. Old tickets go; a used ticket does not open again. ip: the address hash (core.mjs addressTag). Past
+ * RIVER.perAddress that address's oldest ticket goes, and a full table drops its oldest (as board.mjs boardStart does). */
+export function riverStart(sql, r, now, ip = '') {
   tables(sql);
   for (const table of ['river_runs', 'river_done']) sql.exec(`DELETE FROM ${table} WHERE t < ?`, now - RIVER.hours * 3600_000);
   if (sql.exec('SELECT 1 FROM river_done WHERE r = ?', r).toArray().length) return { ok: true };
-  if (sql.exec('SELECT COUNT(*) AS c FROM river_runs').toArray()[0].c >= RIVER.keep) return { ok: false };
-  sql.exec('INSERT OR IGNORE INTO river_runs (r, t) VALUES (?, ?)', r, now);
+  if (sql.exec('SELECT 1 FROM river_runs WHERE r = ?', r).toArray().length) return { ok: true };
+  if (ip) {
+    const mine = sql.exec('SELECT COUNT(*) AS c FROM river_runs WHERE ip = ?', ip).toArray()[0].c - RIVER.perAddress + 1;
+    if (mine > 0) sql.exec('DELETE FROM river_runs WHERE r IN (SELECT r FROM river_runs WHERE ip = ? ORDER BY t ASC LIMIT ?)', ip, mine);
+  }
+  const over = sql.exec('SELECT COUNT(*) AS c FROM river_runs').toArray()[0].c - RIVER.keep + 1;
+  if (over > 0) sql.exec('DELETE FROM river_runs WHERE r IN (SELECT r FROM river_runs ORDER BY t ASC LIMIT ?)', over);
+  sql.exec('INSERT OR IGNORE INTO river_runs (r, t, ip) VALUES (?, ?, ?)', r, now, ip);
   return { ok: true };
 }
 /** Add a finished run's metres. who is the hashed player (riverWho). Returns { ok, state } or { ok: false, why: 'run' }.
@@ -135,7 +151,7 @@ export async function handleRiver(request, env, ctx = { waitUntil() {} }, deps =
   const ip = clientKey(request);
   try { if (!(await env.PER_IP.limit({ key: `${q.start ? 'riverrun' : 'river'}:${ip}` })).success) return json(429, { error: 'busy' }, origin); } catch { return json(429, { error: 'busy' }, origin); }
   if (q.start) {
-    try { return (await river().riverStart(q.r, now)).ok ? json(200, { ok: true }, origin) : json(503, { error: 'runs' }, origin); } catch (error) { console.error(error); return json(503, { error: 'river' }, origin); }
+    try { return (await river().riverStart(q.r, now, await addressTag('river', utcDay(now), request))).ok ? json(200, { ok: true }, origin) : json(503, { error: 'runs' }, origin); } catch (error) { console.error(error); return json(503, { error: 'river' }, origin); }
   }
   let out;
   try { out = await river().riverAdd({ who: await riverWho(q.id, week), r: q.r, m: q.m }, now, week); } catch (error) { console.error(error); return json(503, { error: 'river' }, origin); }

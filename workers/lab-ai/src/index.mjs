@@ -5,7 +5,7 @@ import { seederFor, proverFor } from './bots.mjs';
 import { handleRiver, riverRead, riverStart, riverAdd } from './river.mjs';
 import { ROOM, RELAY, roomName, roomMessage, relayMessage, rateWindow, needsRound, freshRound, freeId, gameOf, limitsOf, seatKey } from './room.mjs';
 import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown, writeWindow } from './table.mjs';
-import { CLUB, handleClub, clubVouch, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount } from './club.mjs';
+import { CLUB, handleClub, clubVouch, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount, clubCheck } from './club.mjs';
 
 // One instance of this class (named "global") counts model calls per UTC day for the shared daily cap. A second instance,
 // named "river", holds Lantern's weekly co-op total (river.mjs); it reuses this class so that no migration is needed.
@@ -13,7 +13,7 @@ export class DailyCounter extends DurableObject {
   take(day, cap, endpoint = 'persona') { return takeOne(this.ctx.storage.sql, day, cap, endpoint); }
   spend(day) { return readSpend(this.ctx.storage.sql, day); }
   riverRead(week) { return riverRead(this.ctx.storage.sql, week); }
-  riverStart(r, now) { return riverStart(this.ctx.storage.sql, r, now); }
+  riverStart(r, now, who = null) { return riverStart(this.ctx.storage.sql, r, now, who); }
   riverAdd(q, now, week) { return riverAdd(this.ctx.storage.sql, q, now, week); }
 }
 
@@ -21,7 +21,7 @@ export class DailyCounter extends DurableObject {
 // so a board with bot rows (bots.mjs) can write them; the bots are run here, inside the object, never by a request's body.
 export class Board extends DurableObject {
   top(limit, day, game) { return boardTop(this.ctx.storage.sql, limit, day, this.bots(game)); }
-  put(q, now, need, day, perSecond, game) { return boardPut(this.ctx.storage.sql, q, now, undefined, need, day, { perSecond, bots: this.bots(game), prove: proverFor(game) }); }
+  put(q, now, need, day, perSecond, game, who = null) { return boardPut(this.ctx.storage.sql, q, now, undefined, need, day, { perSecond, bots: this.bots(game), prove: proverFor(game), who }); }
   remove(id, now, day, game) { return boardRemove(this.ctx.storage.sql, id, now, day, this.bots(game)); }
   start(r, now) { return boardStart(this.ctx.storage.sql, r, now); }
   pulse(day, game, now) { return boardPulse(this.ctx.storage.sql, day, this.bots(game), now); }
@@ -38,13 +38,17 @@ export class Board extends DurableObject {
   // Friends' clubs (club.mjs). clubVouch runs on a public daily board and only reads. The others run on an object named
   // club:<CODE> (or club:count), which no board call can reach. A write that keeps a club sets its expiry alarm.
   clubVouch(r, id, s, day) { return clubVouch(this.ctx.storage.sql, r, id, s, day); }
-  clubTake(day, cap) { return clubCount(this.ctx.storage.sql, day, cap); }
+  clubCheck(day, who) { return clubCheck(this.ctx.storage.sql, day, who); }
+  clubTake(day, who) { return clubCount(this.ctx.storage.sql, day, who); }
+  // A club made past a cap (another make won the race) is taken back whole.
+  async clubDrop() { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); }
   clubRead(day) { return clubRead(this.ctx.storage.sql, day); }
   clubRemove(id) { return clubRemove(this.ctx.storage.sql, id); }
   clubMake(name, k, now) { return this.clubKept(clubMake(this.ctx.storage.sql, name, k, now), now); }
   clubJoin(k, now) { return this.clubKept(clubJoin(this.ctx.storage.sql, k, now), now); }
   clubPut(q, now) { return this.clubKept(clubPut(this.ctx.storage.sql, q, now), now); }
-  async clubLeave(k, now) { const out = clubLeave(this.ctx.storage.sql, k, now); if (out.empty) { await this.ctx.storage.deleteAll(); return out; } return this.clubKept(out, now); }
+  // deleteAll leaves the alarm set, so it is deleted first.
+  async clubLeave(k, now) { const out = clubLeave(this.ctx.storage.sql, k, now); if (out.empty) { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); return out; } return this.clubKept(out, now); }
   async clubKept(out, now) { if (out.ok) await this.ctx.storage.setAlarm(now + CLUB.idleMs); return out; }
   // One alarm for both kinds of object. A club (club.mjs keeps its tables) expires or looks again later, and is never
   // seeded. Any other object is a public board: its alarm only writes bot rows a request left for it (board.mjs

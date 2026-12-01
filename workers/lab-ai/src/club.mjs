@@ -10,11 +10,12 @@
 // What is stored: the club's name as typed (tidied), each member's random key (made on the device, never returned), and
 // for today only, each member's best score per game with the name they shared and their public board id (kept only so a
 // "stop sharing" can take the row away). No address and nothing else; a club nobody touches for CLUB.idleMs is deleted.
+// The count object 'club:count' keeps, for today only, a hash of (day, address) with how many clubs it made (CLUB.perAddressNew).
 //
 // A score reaches a club only after the same run was accepted on the game's public daily board: the public object's `done`
 // table must hold that ticket with that id and that score, from this UTC day (clubVouch). So a club inherits the public
 // board's run tickets and limits, needs the player's existing yes to share, and has no bot rows.
-import { originAllowed, utcDay, readCapped, clientKey } from './core.mjs';
+import { originAllowed, utcDay, readCapped, clientKey, addressTag } from './core.mjs';
 import { shownName, rudeName, limitsFor, DAILY } from './board.mjs';
 
 export const CLUB = {
@@ -23,6 +24,8 @@ export const CLUB = {
   members: 30, perDevice: 5, name: 24, body: 512,
   // Clubs made per UTC day, for the whole world: a cap on storage that no number of addresses can pass.
   dailyNew: 500,
+  // Clubs one address may make in a UTC day (2026-12-01), so one address cannot spend the whole of dailyNew.
+  perAddressNew: 3,
   idleMs: 30 * 24 * 3600_000,
   cacheSeconds: 20, cacheVersion: 1,
 };
@@ -145,13 +148,27 @@ export function clubExpiry(sql, now) {
   const touched = Number(meta(sql, 'touched')) || 0;
   return now - touched >= CLUB.idleMs ? 'drop' : touched + CLUB.idleMs;
 }
-/** The world's count of clubs made today, in one object named 'club:count'. */
-export function clubCount(sql, day, cap) {
+/** The counts of clubs made today, in one object named 'club:count': the world's, and one address hash's (who). */
+function madeCounts(sql, day, who) {
   sql.exec('CREATE TABLE IF NOT EXISTS club_made (day TEXT PRIMARY KEY, n INTEGER NOT NULL)');
-  const n = sql.exec('SELECT n FROM club_made WHERE day = ?', day).toArray()[0]?.n ?? 0;
-  if (n >= cap) return { ok: false, n };
-  sql.exec('INSERT INTO club_made (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1', day);
+  sql.exec('CREATE TABLE IF NOT EXISTS club_made_by (day TEXT NOT NULL, who TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, who))');
   sql.exec('DELETE FROM club_made WHERE day < ?', day);
+  sql.exec('DELETE FROM club_made_by WHERE day < ?', day);
+  const n = sql.exec('SELECT n FROM club_made WHERE day = ?', day).toArray()[0]?.n ?? 0;
+  const mine = sql.exec('SELECT n FROM club_made_by WHERE day = ? AND who = ?', day, who).toArray()[0]?.n ?? 0;
+  return { n, mine, why: n >= CLUB.dailyNew ? 'cap' : mine >= CLUB.perAddressNew ? 'address' : '' };
+}
+/** May this address make a club today? Counts nothing: the count is taken after the club is made (clubCount). */
+export function clubCheck(sql, day, who) {
+  const { why } = madeCounts(sql, day, who);
+  return why ? { ok: false, why } : { ok: true };
+}
+/** Count a club that was made. Refuses past a cap (a race with another make); the caller then takes the club back. */
+export function clubCount(sql, day, who) {
+  const { n, why } = madeCounts(sql, day, who);
+  if (why) return { ok: false, why };
+  sql.exec('INSERT INTO club_made (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1', day);
+  sql.exec('INSERT INTO club_made_by (day, who, n) VALUES (?, ?, 1) ON CONFLICT(day, who) DO UPDATE SET n = n + 1', day, who);
   return { ok: true, n: n + 1 };
 }
 
@@ -204,11 +221,18 @@ export async function handleClub(request, env, ctx = { waitUntil() {} }, deps = 
 
   try {
     if (kind === 'new') {
-      if (!(await env.BOARD.get(env.BOARD.idFromName('club:count')).clubTake(day, CLUB.dailyNew)).ok) return json(503, { error: 'daily cap' }, origin);
+      // Check both caps, make the club, then count it: a make that fails counts nothing.
+      const counter = env.BOARD.get(env.BOARD.idFromName('club:count')), who = await addressTag('club', day, request);
+      const capped = why => (why === 'address' ? json(429, { error: 'busy' }, origin) : json(503, { error: 'daily cap' }, origin));
+      const may = await counter.clubCheck(day, who);
+      if (!may.ok) return capped(may.why);
       // A new code is drawn on the rare chance that one is already a club.
       for (let i = 0; i < 3; i++) {
-        const c = newClubCode(deps.random), out = await clubObject(env, c).clubMake(q.name, q.k, now);
-        if (out.ok) return json(200, { code: c, name: out.name }, origin);
+        const c = newClubCode(deps.random), club = clubObject(env, c), out = await club.clubMake(q.name, q.k, now);
+        if (!out.ok) continue;
+        const took = await counter.clubTake(day, who);
+        if (!took.ok) { await club.clubDrop(); return capped(took.why); }
+        return json(200, { code: c, name: out.name }, origin);
       }
       return json(503, { error: 'club' }, origin);
     }
