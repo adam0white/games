@@ -21,7 +21,10 @@ const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
 // A friends' room (experimental): ?room=CODE joins it, &side=1 takes the far hill, &bot=0|1|2 lets the machine play the hill
 // nobody on this link plays. Everything that shapes the sim comes from the link, so every page builds the same hill.
-const NET = cleanCode(query.get('room')), NET_BOT = NET && /^[012]$/.test(query.get('bot') ?? '') ? Number(query.get('bot')) : null;
+// A copy on another site (scripts/portal-zip.mjs sets window.PORTAL): no rooms, since they need this site's links and server.
+const PORTAL = typeof window.PORTAL === 'string' ? window.PORTAL : '';
+if (PORTAL) $('friends')?.remove();
+const NET = PORTAL ? '' : cleanCode(query.get('room')), NET_BOT = NET && /^[012]$/.test(query.get('bot') ?? '') ? Number(query.get('bot')) : null;
 const ME = NET && query.get('side') === '1' ? 1 : 0, FOE = 1 - ME;
 const ROOM_URL = /^wss?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(query.get('roomHost') ?? '') ? query.get('roomHost') : 'wss://games-cinderhill.adamwhite.workers.dev';
 
@@ -402,7 +405,7 @@ if (NET) {
   $('roomShare').addEventListener('click', async () => { const how = await shareLink(roomHref(NET, NET_BOT === null ? 'vs' : 'coop', NET_BOT === null ? 1 - ME : ME), NET_BOT === null ? 'Play Cinderhill against me' : 'Play Cinderhill with me'); toast(how === 'copied' ? 'Link copied' : how === 'shared' ? 'Sent' : 'Copy the link from the address bar', 2400); });
   link = roomLink({ url: ROOM_URL, code: NET, seed, sim: roomSim({ mission: missionId, bot: NET_BOT, botSide: query.get('botSide') === '0' ? 0 : 1 }), host: () => host, store: (() => { try { return localStorage; } catch { return null; } })(), side: ME, onStatus: s => { netState = s; netCard(); if (s !== 'live' && s !== 'connecting' && screen === 'play') toast(NET_SAY[s], 4000, true); } });
   netCard();
-} else {
+} else if (!PORTAL) {
   $('roomVs').addEventListener('click', () => { location.href = roomHref(newCode(), 'vs'); });
   $('roomCoop').addEventListener('click', () => { location.href = roomHref(newCode(), 'coop'); });
 }

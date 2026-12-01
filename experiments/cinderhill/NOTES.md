@@ -1509,3 +1509,11 @@ Not fixed: a reload mid-match replays every past event as a toast and records th
 
 Words, fixed: weevil setting names High Summer too and says cells, not steps; Timid says it plays as Steady in The Wall; Quarters house ants or young; the full-hill toast says how to dig Quarters; Store says 8 seeds, 8 meat; first steps: tap a pile, dig Quarters, take a ford, and the end line names the queen kill; clearer empty-pile, no-seeds, Recall-off and not-enough-seeds messages; Locked for closed missions; Leave to missions on the pause card; an empty heading no longer shows on Young (`.head[hidden]`).
 Words, proposed and left for a taste call: two effects are both called Thrift (a way of living and a craft) and two are Swift; the reviewer proposed "Small appetite" and "Quick hatch". Setting labels "The tree" and "Rival's hands" read as unclear.
+
+## 2026-11-30: a copy for other sites
+
+`node scripts/portal-zip.mjs cinderhill` now builds (the script sets `window.PORTAL` before a module script loaded by
+`src`). On such a copy `war/main.js` removes the "With friends" block and ignores `?room=`: rooms need this site's links
+and the room server. Checked on a local copy: the mission list shows, Play starts The Crossing, no "With friends" block,
+no request leaves the copy. Store page: `docs/store/cinderhill.md`. The six unused PNG screenshots in this folder
+(`nest1.png` to `nest5.png`, `narrows.png`, about 5.5 MB) ride along in the copy; removing them is open.

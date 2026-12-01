@@ -2,62 +2,122 @@
 
 Written 2026-11-30 for the owner's ask: be fully ready to earn from the games, while nothing earns until the employment
 and IP check (todo item `lab-f83`) is cleared. The owner's private analysis of that check is kept outside this public
-repository. Portal and payment facts here are from memory or from the 2026-11-27 portal read in `docs/publishing.md`;
-read each provider's own page before signing up.
+repository. Platform facts below were read on 2026-11-30 from the pages linked beside them, unless marked "from memory";
+read each provider's page again before signing up.
 
 ## The switch
 
-`experiments/kit/income.js` holds one switch, `INCOME.on`, and the link for each channel. While it is off, every helper
-draws nothing and links nowhere. `scripts/income.test.mjs` fails if the switch is on without `INCOME.cleared` naming the
-owner's lab-f83 decision, or if any file under `experiments/` loads a payment, ad or portal-monetisation script while it
-is off. The about page (`/about/`: terms of play, privacy, credits) already has a "Support the games" block that appears
-only when the switch and the `tips` link are set.
+`experiments/kit/income.js` holds one switch, `INCOME.on`, the decision that allowed it (`INCOME.cleared`) and the owner's
+itch.io username (`INCOME.itch`). While the switch is off, every helper draws nothing and links nowhere. When it is on:
 
-Order to turn it on: (1) owner clears lab-f83, (2) owner creates the payment account (below), (3) one change sets
-`on`, `cleared` and the channel link, (4) the about page and the games that call `supportButton` show the link.
+- `supportUrl(game)` is `https://<itch>.itch.io/<game>`; `ITCH_PAGES` lists the slugs whose itch.io page name differs
+  (`kitchen` is `sky-kitchen`).
+- `tipsUrl()` is `INCOME.channels.tips` when set, else the itch.io profile, and `incomeOn('tips')` is true.
+- The about page (`/about/`) shows its "Support the games" block with a link to the profile; a game that calls
+  `supportButton(el, { game })` shows a link to its own page. A portal copy (`window.PORTAL`) shows neither.
+
+`scripts/income.test.mjs` fails if the switch is on without `cleared` naming the owner's lab-f83 decision, if an on
+link is not https, if `income.js` loads a script, or if any served file (experiments, games, Worker static files, the
+site Worker) names a known payment, ad or portal-monetisation script host, whether the switch is on or off. There are no
+ads on the own site; a portal SDK belongs only in a portal copy under `dist/`.
+
+## Order to turn it on
+
+1. The owner clears lab-f83.
+2. The owner creates the itch.io account and one page per game from `docs/store/<slug>.md`, uploading the zip that page
+   names, and chooses the payout mode (below).
+3. One change sets `on`, `cleared` and `itch` in `experiments/kit/income.js` (and fixes `ITCH_PAGES` if a page name
+   differs). Nothing else changes: the about page and the games that call `supportButton` pick the links up.
+
+## Standing rules
+
+From the earlier plan, [publishing and earning (2026-10-20)](https://github.com/adam0white/human-framework/blob/main/docs/lab/publishing-and-earning-2026-10-20.md)
+in the human-framework repo, which this page follows: itch.io pay-what-you-want first, then a supporter link (Ko-fi or
+itch.io), and every option keeps these rules:
+
+- No ads during play. Portal ads only at natural breaks (between rounds or runs), never inside one.
+- No loot boxes, gacha or random paid rewards; no energy timers or paid waiting; no pay-to-win; no selling data.
+- Faith content is never behind a paywall and never a selling point.
 
 ## Channels, in the order that fits browser games
 
 | Order | Channel | How money comes in | Fits because | Needs from the owner |
 | --- | --- | --- | --- | --- |
-| 1 | itch.io page per game, pay-what-you-want with $0 minimum | Optional payments when a player downloads or opens the page; itch takes a share the seller chooses | Free to play stays free; the zip already exists (`scripts/portal-zip.mjs`) | Account, payout method, tax interview |
-| 2 | Tip link on the own site (`INCOME.channels.tips`) | A link to the itch page or a tip page; no script in the game | Zero code risk; players who finish and like a game are the audience | The page the link points to |
-| 3 | Portal revenue share (CrazyGames, later Poki) | Ads the portal runs around or inside the game, shared with the developer | Largest audiences for no-install games | Account; SDK added only in the portal copy (`strict` zip); ad placements are a design decision |
-| 4 | Cosmetics (colours, lantern skins) | One-time unlock through the portal's payments or a code from itch | Only once a game has returning players | A decision on what is cosmetic and never pay-to-win |
-| 5 | Steam (desktop wrap of the best game) | Sales | Only with a game that has proven pull; the fee and the wrap work are the cost | Steamworks account and fee; spend cap applies |
-| 6 | Faith-adjacent products | Separate shop: printed or digital items (for example a calm game for families, or devotional-themed art from the games) | The owner's long-term goal | Product picks; a separate brand page |
+| 1 | itch.io page per game, "$0 or donate" | Optional payments on the page; itch.io's share is 10% by default and the seller can set 0% to 100% ([payments](https://itch.io/docs/creators/payments)) | Free to play stays free; the zips exist (`scripts/portal-zip.mjs`) | Account, payout setup |
+| 2 | Supporter link on the own site | A link to the itch.io profile, or a Ko-fi page set as `channels.tips`; no script in the game | Zero code risk; players who finish and like a game are the audience | Nothing beyond 1, or a Ko-fi account |
+| 3 | Portal revenue (CrazyGames) | Ads the portal runs, shared with the developer, only in its Full Launch | Largest audiences for no-install games | Account; the portal picks the game for Full Launch; an owner decision on where ad breaks go (natural breaks only) |
+| 4 | Cosmetics (colours, lantern skins) | One-time unlock through a portal's payments or a code from itch.io | Only once a game has returning players | A decision on what is cosmetic and never pay-to-win |
+| 5 | Steam (desktop wrap of the best game) | Sales | Only with a game that has proven pull | Steamworks account and the app fee; spend cap applies |
+| 6 | Faith-adjacent products | Separate shop: printed or digital items, for example devotional-themed art from the games | The owner's long-term goal | Owner decision: selling faith-themed items sits against the standing rule that faith is never a selling point; how the two fit is the owner's to settle. Also the children note below |
 
-Not planned: ads on the own site (they cost players more than they earn at this traffic), loot boxes, anything aimed at
-children (CrazyGames refuses child-directed games; US COPPA rules apply).
+Not planned: ads on the own site, loot boxes, anything aimed at children.
 
-## Business setup (owner's steps; an agent cannot create accounts)
+**Children.** Nothing here is aimed at children: CrazyGames' Basic Launch asks for PEGI 12 content
+([requirements](https://docs.crazygames.com/requirements/intro/)), and a product for families with young children would
+bring US COPPA rules into play (from memory). Any family product in row 6 needs its own COPPA review before it is built.
 
-1. Decide the form: a sole proprietorship needs no filing; an LLC separates liability and costs a state filing fee.
-   At hobby-income scale a sole proprietorship is the usual start.
-2. An EIN from the IRS (free, online) keeps a personal tax number off portal and payout forms.
-3. A separate bank account or a separate payout account for the games' money.
-4. Tax: payouts above the platforms' reporting thresholds come with a 1099; self-employment income goes on Schedule C
-   with self-employment tax. Keep the spend log (`docs/spend-log.md`) as the expense record.
-5. Payment accounts in the order of the table above, each in the business's name where the provider allows.
+### Platform facts
+
+- **itch.io** ([payments](https://itch.io/docs/creators/payments)): two modes. "Direct to you": the seller's payment
+  account is the merchant of record and the seller handles VAT. "Collected by itch.io" (payouts): itch.io is the merchant
+  of record and collects and remits VAT. Recommended: payouts. Minimum payout $5.00. The tax steps are the owner's.
+- **CrazyGames** ([requirements](https://docs.crazygames.com/requirements/intro/)): Basic Launch earns nothing; the SDK
+  is optional there. Revenue needs Full Launch, which happens when CrazyGames selects the game, and then needs their SDK
+  with the GameplayStart event. In-game purchases go through Xsolla, for selected games only. Initial download 50 MB or
+  less, 1,500 files or less. A reviewer also read a 13+ rule for the main site; not confirmed on this page.
+- **Poki** ([deal types](https://developers.poki.com/guide/revenue-deal-types)): the revenue-share deal is web-exclusive
+  (browser, Discord and YouTube Playables) and runs 5 years by default. That rules out the own site and itch.io for the
+  same game. The non-exclusive deal is a one-time flat licence fee with no revenue share.
+- **Steam** ([Steam Direct](https://partner.steamgames.com/steamdirect)): $100 per product, recouped after the product
+  has $1,000 adjusted gross revenue; a 21-day wait between paying the fee and releasing, and a "coming soon" page for at
+  least two weeks before release. Steam's 30% revenue share is from memory; that page does not state it.
+
+### Per game: where it can go
+
+| Game | Own site | itch.io | Newgrounds | CrazyGames Basic | Poki |
+| --- | --- | --- | --- | --- | --- |
+| Lantern | Live | `lantern-itch.zip` | same zip | `lantern-strict.zip` | No: exclusivity |
+| Ant Promotion | Live | `ant-promotion-itch.zip` | same zip | `ant-promotion-strict.zip` | No: exclusivity |
+| Sky Kitchen | Live | `kitchen-itch.zip` | same zip | `kitchen-strict.zip` | No: exclusivity |
+| Cinderhill | Live | `cinderhill-itch.zip` (solo; no friends' rooms) | same zip | `cinderhill-strict.zip`; best on a computer | No: exclusivity |
+| Haul | Live | Link out only (needs its server) | No | No | No |
+| Crumbwar | Live (listed on the site, `noindex`) | Link out only (needs its server) | No | No | No |
+| Exile | Live, on hold | Not now (on hold; see `docs/store/exile.md`) | No | No | No |
+
+The zips come from `node scripts/portal-zip.mjs <slug>` and `--portal=strict`; each game's page is `docs/store/<slug>.md`.
+
+## Text ready for the on state
+
+For the about page's support block and the itch.io pages, once on:
+
+> Tips are handled by itch.io, a separate company, under its own terms and privacy policy. Payment details go to
+> itch.io and its payment providers and never reach this site. A tip is a gift: it buys nothing in the games, and it is
+> final; ask itch.io about a payment made by mistake.
+
+## Business and tax
+
+The owner's business and tax steps are kept in a private document.
 
 ## Pages and assets
 
 | Piece | State |
 | --- | --- |
-| Terms of play, privacy pointer, credits | `/about/` (this change) |
+| Terms of play, privacy summary, credits | `/about/`, linked from the foot of the all-games page and `/today/` |
 | Privacy notice | `human.adamwhite.work/lab/privacy/`; one open point for public traffic, see `docs/publishing.md` |
-| Store page text, Lantern | `docs/store/lantern.md` (this change): itch.io and CrazyGames drafts |
-| Covers 1920x1080, 800x1200, 800x800 | Raw menu captures in `docs/store/lantern-covers/`; finished covers not made |
-| Zip for portals | `node scripts/portal-zip.mjs lantern` (itch) and `--portal=strict` |
-| Analytics without consent prompts | The lab recording already has a notice and an off switch, and portal copies record nothing |
+| Store page text | `docs/store/<slug>.md` for all seven lead games |
+| Covers 1920x1080, 800x1200, 800x800, 630x500 | Raw menu captures in `docs/store/<slug>-covers/` for the four portal games; finished covers not made |
+| Zips for portals | `node scripts/portal-zip.mjs <slug>` (itch) and `--portal=strict` |
+| Analytics without consent prompts | The lab recording has a notice and an off switch; portal copies record nothing |
 
 ## Blocked on the owner vs ready
 
 | Item | State |
 | --- | --- |
 | lab-f83: employment and IP check | Open. The owner's check of their own agreements |
-| Recording consent form for public traffic (lab-0fv point) | Open, owner's choice |
-| Business form, EIN, bank or payout account | Owner |
-| itch.io, CrazyGames accounts | Owner |
+| lab-0fv: recording on by default with notice and switch, or wait for a yes, for public traffic | Open, owner's choice. The about page describes today's behaviour and does not change the default or the 180-day retention |
+| Governing law and liability wording for /about/ | Owner decision. The page says only "provided as is, no warranty" |
+| A contact address for privacy and removal requests | Owner. Until then the about page points to GitHub issues |
+| Business and tax setup | Owner (private document) |
+| itch.io, CrazyGames, Newgrounds accounts | Owner |
 | First public post (lab-t64) | Owner |
-| Switch, about page, store text, zips, tests | Ready (this change) |
+| Switch, about page, store text, zips, covers, tests | Ready |
