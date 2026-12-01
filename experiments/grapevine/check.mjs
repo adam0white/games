@@ -209,7 +209,7 @@ async function chapters(page, phone) {
   await page.click('#shareDay'); await until(page, () => window.__day.length, 'Share today hands the card to the share sheet');
   const dayCardSent = await page.evaluate(() => window.__day[0]);
   assert.deepEqual(Object.keys(dayCardSent), ['text'], 'text alone, no file and no url');
-  assert.match(dayCardSent.text, /^🍇 Grapevine · Daily village · [A-Z][a-z]{2} \d{1,2}\n[⭐☆]{3} [1-3]\/3\nhttps:\/\/play\.adamwhite\.work\/today\/$/u);
+  assert.match(dayCardSent.text, /^🍇 Grapevine · Daily village · [A-Z][a-z]{2} \d{1,2}\n[⭐☆]{3} [1-3]\/3\nhttps:\/\/play\.adamwhite\.work\/today\/\?src=friend$/u);
   // Preview works even when a native sheet is cancelled or clipboard access is denied.
   await page.click('#share');
   const preview = page.locator('#postcardDialog');
