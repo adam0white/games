@@ -4,7 +4,7 @@
 import { create, step, input, guide, rand, stars, chooseTicket, selectLane, callNext, HURRY_WAIT, HURRY_TIP, SKIP_COST, goalState, DT, KINDS, TUTOR, PATIENCE, LEVELS, HIT, RAMP, TWO_PATIENCE, THREAD_UP, THREAD_EYE, COIN } from './sim.js';
 import { ghost, plan, SKILLS, THUMB_MAX } from './moves.js';
 import { drawGhost } from './art.js';
-import { MAP, COUNT, INTRO, BUSY_END, OPEN_ORDER, levelDef, goalLine, canAssist, levelReward, RIVAL, makeRival, stepRival, raceText, raceFrom } from './levels.js';
+import { MAP, COUNT, INTRO, BUSY_END, OPEN_ORDER, levelDef, goalLine, canAssist, levelReward, RIVAL, makeRival, stepRival, raceText, raceFrom, RACE_FLOOR } from './levels.js';
 
 let failed = 0;
 function claim(ok, text) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if (!ok) failed++; }
@@ -544,6 +544,19 @@ function levels() {
     claim(s.over === 'rival' || s.over === 'time', `a player who stops one short loses (${s.over} at ${s.clock.toFixed(0)} of ${def.goal.time} s)`);
   }
   // A friend's run in a link: the same seconds come out, the rival is as fast as the friend was, and a bad link is refused.
+  { // a link faster than a thumb is refused; the fastest bot that could exist is not (lab-ny6)
+    const fastest = { speed: THUMB_MAX, flick: 4000, react: 0.08, tapGap: 0.05 };
+    let margin = Infinity, gap = Infinity, kept = 0;
+    for (const def of races) {
+      const r = level(def, skilled(fastest)), times = r.s.times.slice(0, def.goal.fix);
+      margin = Math.min(margin, times.at(-1) / (def.stars[0] * RACE_FLOOR.total)); gap = Math.min(gap, ...times.map((v, i) => v - (times[i - 1] ?? 0)));
+      if (r.cleared && raceFrom(raceText(def.n, times))) kept++;
+    }
+    claim(kept === races.length && margin >= 1.4 && gap >= RACE_FLOOR.gap + 0.15, `a link from the fastest possible bot passes the floor on every race (${kept}/${races.length}; its time is at least ${margin.toFixed(2)} x the floor, its shortest gap ${gap.toFixed(2)} s)`);
+    const forged = raceText(8, Array.from({ length: levelDef(8).goal.fix }, (_, i) => (i + 1) * 0.1));
+    const late = raceText(8, Array.from({ length: levelDef(8).goal.fix }, (_, i) => (i < 16 ? (i + 1) * 0.1 : 30)));
+    claim(raceFrom(forged) === null && raceFrom(late) === null, `a hand-made link is refused: level 8 in ${(levelDef(8).goal.fix * 0.1).toFixed(1)} s, and 16 repairs in 1.6 s then one at 30 s`);
+  }
   for (const def of races) {
     const won = level(def, skilled(SKILLS.average)), times = won.s.times.slice(0, def.goal.fix), back = raceFrom(raceText(def.n, times));
     claim(won.cleared && back?.n === def.n && times.every((v, i) => Math.abs(v - back.times[i]) < 0.11), `level ${def.n}: a won race survives the link`);
