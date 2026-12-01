@@ -152,6 +152,7 @@ async function run(test, phone) {
   for (const sel of ['#doneTitle', '#stars', '#next', '#again', '#doneMenu']) assert.ok(await fits(page, sel), `${sel} is on screen on the end card`);
   await shot(page, phone, '04-first-won');
   assert.equal(requests.length, 0, 'a garden never touches the daily board');
+  assert.ok(await page.isHidden('#shareDay') && await page.isHidden('#toToday'), 'Share today and Back to Today are for today\'s garden only');
 
   // Something new by garden 3: the pod. One seed on it blooms several patches.
   await page.click('#next');
@@ -219,6 +220,15 @@ async function run(test, phone) {
   assert.equal(requests.filter(r => r.method === 'GET').length, 1, 'one board read after the daily win');
   assert.equal(requests.filter(r => r.method === 'POST').length, 0, 'nothing is shared without the Share button');
   assert.equal(await page.evaluate(() => localStorage.getItem('sling-board-id')), null, 'no board identity before Share');
+  // Share today (kit/daycard.js): with no share sheet the card is copied; it holds the stars, never the seeds or throws.
+  assert.equal(await page.textContent('#doneKicker'), `TODAY · ${DATE}`);
+  assert.equal(await page.textContent('#shareDay'), 'Share today'); assert.ok(await fits(page, '#shareDay'), 'Share today is on screen');
+  assert.equal(await page.getAttribute('#toToday', 'href'), '/today/'); assert.equal(await page.textContent('#toToday'), 'Back to Today'); assert.ok(await page.isVisible('#toToday'));
+  await page.evaluate(() => { window.copied = ''; Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } }, configurable: true }); });
+  const beforeCard = requests.length;
+  await page.click('#shareDay'); await until(page, () => window.copied, 'the day card is copied');
+  assert.match(await page.evaluate(() => window.copied), /^🌱 Seed Sling · Today’s garden · [A-Z][a-z]{2} \d{1,2}\n[⭐☆]{3} [1-3]\/3\nhttps:\/\/play\.adamwhite\.work\/today\/$/u, 'the won card: stars and the link');
+  assert.equal(await page.textContent('#shareDay'), 'Copied'); assert.equal(requests.length, beforeCard, 'Share today asks no server');
   await page.fill('#name', '🌱🌱'); await page.click('#share');
   await until(page, () => /name|letter|number/i.test(document.querySelector('#boardStatus').textContent), 'a name of only emoji gets a message');
   assert.equal(requests.filter(r => r.method === 'POST').length, 0);
@@ -264,7 +274,24 @@ async function run(test, phone) {
   await page.click('#pause'); await page.click('#quit');
   await page.click('#daily'); await until(page, () => window.slingState().screen === 'play', 'today\'s garden from the menu');
   await page.waitForTimeout(200); assert.equal(tickets().length, before + 1, 'an unused ticket is kept across retries');
-  await page.click('#pause'); await page.click('#quit');
+  // A lost day: the eyebrow says "So close" only when two thirds of the patches bloomed, else how many did; the card
+  // is the patches in bloom and bare, in that order, and X/3.
+  st = await state(page);
+  for (let n = 0, left = Object.values(st.state.left).reduce((a, b) => a + b, 0); n < left && (await state(page)).screen === 'play'; n++) { await sling(page, { from: 0, dx: 95, dy: -20 }, { kind: false }); await settle(page); }
+  await until(page, () => window.slingState().screen === 'done', 'the lost daily reaches its end card', 5000);
+  st = await state(page); assert.equal(st.state.status, 'lost');
+  const patches = st.state.level.platforms.filter(p => p.target).length;
+  const kicker = await page.textContent('#doneKicker'), bloomed = Number(/^(\d+) of \d+ patches in bloom$/.exec(kicker)?.[1] ?? NaN);
+  assert.equal(patches, 9);
+  if (kicker !== 'So close') assert.ok(bloomed * 3 < patches * 2, `a far loss names its patches (${kicker})`);
+  await page.evaluate(() => { window.copied = ''; });
+  await page.click('#shareDay'); await until(page, () => window.copied, 'the lost day card is copied');
+  const lostCard = await page.evaluate(() => window.copied);
+  assert.match(lostCard, /^🌱 Seed Sling · Today’s garden · [A-Z][a-z]{2} \d{1,2}\n🟦*⬜* X\/3\nhttps:\/\/play\.adamwhite\.work\/today\/$/u, 'the lost card: patches and X/3');
+  const row = [...lostCard.split('\n')[1].split(' ')[0]];
+  assert.equal(row.length, patches); assert.equal(kicker === 'So close' ? row.filter(c => c === '🟦').length * 3 >= patches * 2 : row.filter(c => c === '🟦').length === bloomed, true, 'the eyebrow and the card agree');
+  await shot(page, phone, '09b-daily-lost');
+  await page.click('#doneMenu');
   assert.deepEqual(errors, [], 'no page, console or network errors so far');
 
   // The server replays in V8; the page may run in another engine. Gardens with wind and a bird (Math.sin, Math.hypot every

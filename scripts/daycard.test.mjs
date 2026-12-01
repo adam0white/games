@@ -80,10 +80,11 @@ test('nothing a game passes in reaches the card except marks, whole numbers and 
 });
 
 // Each daily that shows the button passes its own game key and the game's own day, and builds the card inside the tap.
-test('the seven dailies call the card with their own key', () => {
+test('the dailies call the card with their own key', () => {
   const uses = {
     grapevine: 'experiments/grapevine/index.html', harvest: 'experiments/harvest/main.js', flock: 'experiments/flock/main.js', vine: 'experiments/vine/main.js',
     'night-bells': 'experiments/small/night-bells/main.js', 'wild2-face-shift': 'experiments/small/wild2-face-shift/main.js', 'wild-pour': 'experiments/small/wild-pour/main.js',
+    sling: 'experiments/sling/main.js',
   };
   assert.deepEqual(Object.keys(uses).sort(), [...GAMES].sort());
   for (const [game, file] of Object.entries(uses)) {

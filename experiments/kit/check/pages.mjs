@@ -220,6 +220,29 @@ export const pages = {
       assert.equal(await page.evaluate(() => window.slingState().state.seeds), n + 1, 'a pull releases a seed');
     },
     hint: { key: 'sling:hint', delay: 3000, moved: () => document.querySelector('#footer').textContent === 'Release to sling', legacy: { 'sling-save': '{"v":1,"runs":4}' } },
+    // Today's garden in Turkish, slung with Space until it ends (2026-11-30): the eyebrow follows the result ("Az kaldı"
+    // only with two thirds of the patches in bloom), Share today copies a spoiler-free card, Back to Today goes to /today/.
+    async after(page, { until, sleep, base }) {
+      await page.route('**/lab-api/board/sling-daily', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"rows":[]}' }));
+      await page.goto(`${base}/sling/?lang=tr&hint=0&labRunSource=agent&daily=1`); await until(page, () => window.slingState?.().screen === 'play' && window.slingState().daily, 'today\'s garden', 15000);
+      await page.evaluate(() => { window.copied = ''; Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } }, configurable: true }); });
+      for (let i = 0; i < 80 && await page.evaluate(() => window.slingState().screen) === 'play'; i++) { await page.keyboard.press(' '); await sleep(400); }
+      await until(page, () => window.slingState().screen === 'done', 'today\'s garden ends', 15000);
+      const { won, patches } = await page.evaluate(() => { const s = window.slingState().state; return { won: s.status === 'won', patches: s.level.platforms.filter(p => p.target).length }; });
+      const kicker = await page.textContent('#doneKicker');
+      if (!won) assert.ok(kicker === 'Az kaldı' || new RegExp(`^${patches} yatağın (\\d+) tanesi çiçekte$`).test(kicker), `the lost eyebrow: ${kicker}`);
+      assert.equal(await page.textContent('#shareDay'), 'Bugünü paylaş'); assert.equal(await page.textContent('#toToday'), 'Bugüne dön');
+      assert.equal(await page.getAttribute('#toToday', 'href'), '/today/'); assert.equal(await page.isVisible('#toToday'), true);
+      await page.click('#shareDay'); await until(page, () => window.copied, 'the card is copied');
+      const card = await page.evaluate(() => window.copied);
+      assert.match(card, won ? /^🌱 Tohum Sapanı · Bugünün bahçesi · \d{1,2} [A-ZÇŞÖÜİĞ][a-zçşöüığ]{2}\n[⭐☆]{3} [1-3]\/3\nhttps:\/\/play\.adamwhite\.work\/today\/$/u
+        : /^🌱 Tohum Sapanı · Bugünün bahçesi · \d{1,2} [A-ZÇŞÖÜİĞ][a-zçşöüığ]{2}\n🟦*⬜+ X\/3\nhttps:\/\/play\.adamwhite\.work\/today\/$/u, 'the card, in Turkish');
+      if (!won) {
+        const blooming = [...card.split('\n')[1].split(' ')[0]].filter(c => c === '🟦').length;
+        assert.equal(kicker === 'Az kaldı' ? blooming * 3 >= patches * 2 : kicker.startsWith(`${patches} yatağın ${blooming} `), true, 'the eyebrow and the card agree');
+      }
+      assert.equal(await page.textContent('#shareDay'), 'Kopyalandı');
+    },
   },
   duel: {
     seeds: saved('duel-save', { v: 1, sound: true, matches: 4, friend: { side: 1, run: 2, best: 3 }, solo: { easy: { won: 2, run: 1, best: 2 }, medium: { won: 1, run: 0, best: 1 }, hard: { won: 0, run: 0, best: 0 } } }, 'duel:hint',

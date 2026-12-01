@@ -12,6 +12,8 @@ import { home } from '../kit/home.js';
 import { words } from '../kit/i18n.js';
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
+import { dayCard, starMarks } from '../kit/daycard.js';
+import { dayShare } from '../kit/share.js';
 
 noZoom();
 const $ = id => document.getElementById(id), query = new URLSearchParams(location.search);
@@ -396,7 +398,7 @@ function finish() {
   }
   store();
   endRun(won ? 'won' : 'lost', { stars, score: finalScore, reason: s.reason || null });
-  doneInfo = { won, stars, seeds: s.seeds, seconds: Math.floor(seconds), bare: remaining(s), reason: s.reason, chain: s.best };
+  doneInfo = { won, stars, seeds: s.seeds, seconds: Math.floor(seconds), bare: remaining(s), patches: s.level.platforms.filter(p => p.target).length, reason: s.reason, chain: s.best };
   $('name').value = read('sling-name', '').slice(0, 16);
   $('rows').replaceChildren(); $('boardStatus').textContent = '';
   show('done'); doneText();
@@ -413,7 +415,9 @@ function finish() {
 }
 function doneText() {
   const d = doneInfo; if (!d) return;
-  $('doneKicker').textContent = !d.won ? t('lostKick') : isDaily ? t('dailyKick', { d: date }) : t('wonKick', { n: at + 1 });
+  // "So close" only when at least two thirds of the patches bloomed (2026-11-30: it read as mockery after 2 of 9).
+  const near = d.patches > 0 && d.bare * 3 <= d.patches;
+  $('doneKicker').textContent = !d.won ? t(near ? 'lostKick' : 'lostFar', { a: d.patches - d.bare, b: d.patches }) : isDaily ? t('dailyKick', { d: date }) : t('wonKick', { n: at + 1 });
   $('doneTitle').textContent = d.won ? t('won') : t(d.reason === 'overgrown' ? 'lostOver' : 'lostEmpty');
   $('stars').hidden = !d.won;
   $('doneScore').textContent = d.won ? t('result', { s: d.seeds, p: par, t: d.seconds }) : '';
@@ -427,8 +431,19 @@ function doneText() {
   $('again').hidden = !d.won;
   $('again').textContent = t('again');
   $('sharePanel').hidden = !(d.won && isDaily);
+  dayButton.show(isDaily);
+  $('toToday').hidden = !isDaily;
   $('share').disabled = d.seeds > 999;
 }
+
+// Share today (kit/daycard.js): a won day is its stars, a lost day its patches in bloom and bare, in that order (never
+// where they are, the throws or the seeds). The card is made on the device; the button sends nothing to a server.
+const dayButton = dayShare($('shareDay'), () => {
+  const d = doneInfo;
+  if (!d || !isDaily) return '';
+  const marks = d.won ? starMarks(d.stars) : [...Array(d.patches - d.bare).fill('hit'), ...Array(d.bare).fill('miss')];
+  return dayCard({ game: 'sling', day: date, lang: lang(), marks, score: d.won ? { n: d.stars, of: 3 } : { lost: true, of: 3 } });
+}, { lang });
 
 // ---- The shared board for today's garden: GET after a daily win, POST {id,n,s,r,p} only on Share.
 // A run ticket (2026-11-30), as Lantern's: when today's garden starts, the page sends {start:true, r}, r a random id for the
