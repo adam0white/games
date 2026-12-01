@@ -26,6 +26,7 @@ export const MAIN = [
 // games"); they keep their addresses and are listed in experiments/small/catalog.js.
 export const EXPERIMENTS = [
   ['/advisors/', 'Two Advisors', 'Twelve days, two voices at your shoulders, one village that remembers what you chose.'],
+  ['/defence/', 'Body Defence', 'Hold the gut lining: open pools of immune cells, carry protein home, and choose when to raise the alarm.'],
 ];
 
 // Trial pages for a bigger game (notes in experiments/all/NOTES.md). Fourth item: the game it is for.

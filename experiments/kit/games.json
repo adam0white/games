@@ -15,6 +15,7 @@
     { "slug": "alibi", "name": "Alibi", "fresh": true },
     { "slug": "borrowed", "name": "Borrowed Time", "fresh": true },
     { "slug": "advisors", "name": "Two Advisors", "fresh": true },
+    { "slug": "defence", "name": "Body Defence", "fresh": true },
     { "slug": "grapevine", "name": "Grapevine", "fresh": true },
     { "slug": "fixit", "name": "Fix-It Stall", "fresh": true },
     { "slug": "ducklings", "name": "Follow Me", "fresh": true },
