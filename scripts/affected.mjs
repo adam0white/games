@@ -1,5 +1,5 @@
 import { appendFileSync } from 'node:fs';
-import { affectedGames, phoneChecks } from './lib.mjs';
+import { affectedGames, phoneChecks, labAiTestsNeeded } from './lib.mjs';
 import { registry, run } from './context.mjs';
 const base = process.argv[2];
 if (!base) throw new Error('Base commit required');
@@ -21,6 +21,7 @@ const cinderhill = touched(['experiments/cinderhill/', 'workers/cinderhill/', '.
 // experiments/kit/: the Haul page tests (workers/crumbwar/test) load the real kit, lab.js included. Games PR 533 changed only
 // kit/lab.js, skipped them, and left two of them red on main (2026-11-29).
 const workers = touched(['workers/', 'experiments/cinderhill/', 'experiments/kit/', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.node-version', '.github/workflows/ci.yml']);
+const labai = every || labAiTestsNeeded(paths);
 const phone = phoneOnly !== '';
-if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `games=${matrix}\ncount=${games.length}\ntotal=${registry.games.length}\nphone=${phone}\nphoneOnly=${phoneOnly}\ncinderhill=${cinderhill}\nworkers=${workers}\n`);
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `games=${matrix}\ncount=${games.length}\ntotal=${registry.games.length}\nphone=${phone}\nphoneOnly=${phoneOnly}\ncinderhill=${cinderhill}\nworkers=${workers}\nlabai=${labai}\n`);
 else console.log(matrix);
