@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { Hill } from '../src/hill.mjs';
 import { PROTO, decodeSealed } from '../src/protocol.mjs';
 import { Host } from '../../../experiments/cinderhill/war/host.js';
+import { CG } from '../../../experiments/cinderhill/war/sim.js';
 import { NetHost, WIRE, encodeOrder, decodeOrder, roomSim } from '../../../experiments/cinderhill/war/wire.js';
 
 globalThis.Response = class { constructor(body, init) { this.status = init?.status; this.webSocket = init?.webSocket; } };
@@ -151,4 +152,30 @@ test('a hash for a tick the room has not sealed sets no reference', () => {
   for (const t of fake) b.net.send(JSON.stringify({ t: 'hash', tick: t, h: 12345 }));
   advance(3000);
   assert.equal(a.desync, 0, 'the honest page is never told it drifted');
+});
+
+test('after the start, a new seat cannot join a colony another seat plays, and its orders for it are dropped', () => {
+  const { hill, advance } = room();
+  const a = page(hill, { team: 0 }), b = page(hill, { team: 1 });
+  advance(500); a.net.begin(); advance(1000);
+  const thief = page(hill, { team: 0 }); advance(500);
+  thief.net.order({ type: 6, on: true }); thief.net.order({ type: 4, share: 0 }); advance(1000);
+  assert.equal(a.net.seats.size, 2, 'the late seat holds no colony');
+  assert.equal(a.net.sim.cg[0 * CG.SIZE + CG.RECALL] | 0, 0, 'its recall never reached colony 0');
+  assert.equal(a.net.sim.hash(), b.net.sim.hash());
+});
+
+test('a flood of trail orders from one seat is cut to TRAILS_PER_SECOND a room second, on every page alike', () => {
+  const { hill, advance } = room();
+  const a = page(hill, { team: 0 }), b = page(hill, { team: 1 });
+  advance(500); a.net.begin(); advance(1000);
+  // The review's crafted order: points alternating between the two doors, each a map-wide search, ending on a closed cell.
+  const sim = a.net.sim, sw = sim.L.sw, d = sim.door, far = [];
+  for (let k = 0; k < 349; k++) far.push(d[k % 2] % sw, Math.floor(d[k % 2] / sw));
+  far.push(0, 0);
+  const t0 = Date.now();
+  for (let k = 0; k < 39; k++) b.net.order({ type: 1, kind: 1, level: 2, points: far });
+  advance(2000);
+  assert.ok(Date.now() - t0 < 2500, `applying the flood took ${Date.now() - t0} ms`);
+  assert.equal(a.net.sim.hash(), b.net.sim.hash());
 });

@@ -5,7 +5,7 @@
 import { Host, TICK_MS } from './host.js';
 import { act, THINK_EVERY } from './ai.js';
 import { MISSIONS } from './tables.js';
-import { TEAMS } from './sim.js';
+import { TEAMS, CMD, TICK_HZ as HZ } from './sim.js';
 
 export const WIRE = 2; // raise when two pages of different code could not share a room
 export const START = 0, HELLO = -1; // wire-only types: the match begins on the next room tick; a seat says which colony it plays
@@ -27,6 +27,7 @@ export function decodeOrder(ints, at = 0) {
 }
 
 const DELAY = 2; // ticks ahead an order asks for; the room moves a late one to its next open tick
+const TRAILS_PER_SECOND = 8; // a page draws one now and then; a bot may send a trail for every slot (six) at once
 const HASH_EVERY = 20; // the room's (workers/cinderhill/src/protocol.mjs)
 const BOT_IDS = 1 << 28; // orders the machine makes inside the sim loop take ids no seat uses
 
@@ -40,7 +41,7 @@ export class NetHost {
     this.inner = new Host(options); this.inner.nextOrder = BOT_IDS;
     this.send = send; this.team = team; this.bot = bot; this.onStart = onStart; this.onSeats = onSeats;
     this.seat = 0; this.nextId = 1; this.unacked = new Map();
-    this.through = -1; this.startAt = -1; this.byTick = new Map(); this.seats = new Map(); // seat -> team
+    this.through = -1; this.startAt = -1; this.byTick = new Map(); this.seats = new Map(); this.trailsBy = new Map(); // seat -> team; seat and room second -> trails drawn
     this.acc = 0; this.behind = 0; this.desync = null; this.saidHello = false;
   }
   get sim() { return this.inner.sim; } get ai() { return this.inner.ai; } get alpha() { return this.inner.alpha; }
@@ -73,11 +74,16 @@ export class NetHost {
       if (tick <= this.through) continue; // sent again after a reconnect
       // A seat plays the colony its first HELLO names, and only one no phone's machine plays; an order it sends for
       // another colony is dropped on every page alike (review round 2: the team is the sender's own field).
-      if (type === HELLO) { if (!this.seats.has(seat) && c[4] >= 0 && c[4] < TEAMS && this.inner.ai[c[4]] == null) { this.seats.set(seat, { team: c[4], bot: c[5] === 1 }); seats = true; } continue; }
+      // Once the match has begun, a new seat may take only a colony no seat plays: a second tab opened with the room link
+      // could otherwise join the rival's colony and give its orders (review round 3).
+      if (type === HELLO) { if ((this.startAt < 0 || ![...this.seats.values()].some(x => x.team === c[4])) && !this.seats.has(seat) && c[4] >= 0 && c[4] < TEAMS && this.inner.ai[c[4]] == null) { this.seats.set(seat, { team: c[4], bot: c[5] === 1 }); seats = true; } continue; }
       if (type === START) { if (this.startAt < 0) { this.startAt = tick; began = true; } continue; }
       if (this.startAt < 0 || tick <= this.startAt) continue; // an order before the match began
       const o = decodeOrder(c, 3); o.id = id * 4 + seat;
       if (o.team !== this.seats.get(seat)?.team) continue;
+      // A trail can cost a map-wide search, so a seat draws at most TRAILS_PER_SECOND a room second; the rest are dropped
+      // on every page alike (review round 3: a flood of crafted trails stalled every page in the room).
+      if (o.type === CMD.TRAIL) { const k = seat * 1e6 + Math.floor(tick / HZ), n = (this.trailsBy.get(k) ?? 0) + 1; this.trailsBy.set(k, n); if (n > TRAILS_PER_SECOND) continue; if (this.trailsBy.size > 64) for (const key of this.trailsBy.keys()) { if (key % 1e6 < Math.floor(tick / HZ) - 1) this.trailsBy.delete(key); } }
       let q = this.byTick.get(tick); if (!q) this.byTick.set(tick, q = []); q.push(o);
     }
     if (f.through > this.through) this.through = f.through;

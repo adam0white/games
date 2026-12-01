@@ -46,6 +46,8 @@ test('a seat cannot pre-post hashes for ticks not yet sealed, so honest pages ge
   const t = r.hill.sealed - (r.hill.sealed % 20);
   r.hill.message(bad, hash(t, 1)); r.hill.message(good, hash(t, 2));
   assert.equal(desyncs(good), 1);
+  // Review round 3: the relay cannot tell which page is right, so the page that reported first is told too.
+  assert.equal(desyncs(bad), 1);
 });
 
 test('a catch-up after more than 65,535 stored orders reaches the page whole', () => {
