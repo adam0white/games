@@ -1137,7 +1137,8 @@ function finish() {
     if (!decided && pts > 0 && !firstRun) askShow('askDay');
     personalBest = !late && pts > prior;
     $('title').textContent = personalBest && !firstRun ? t('scorePersonalBest', { n: pts }) : String(pts);
-    $('line').textContent = firstRun && !late ? why : t(late ? 'dailyLate' : 'dailyLine', { why, best }); $('go').textContent = t('playAgain');
+    const par = Math.max(0, ...(sharedDay || []).filter(r => r.b && Number.isInteger(r.s)).map(r => r.s)); // the best bot row on today's board, as fetched at Start; none known, no par
+    $('line').textContent = (firstRun && !late ? why : t(late ? 'dailyLate' : 'dailyLine', { why, best })) + (par && !late ? ' ' + t('dailyPar', { par, n: pts }) : ''); $('go').textContent = t('playAgain');
   } else if (endless) {
     const pts = score(s), prior = store.get('lantern-best-endless'), best = Math.max(pts, prior); store.set('lantern-best-endless', best);
     const place = onBoard(pts);
@@ -1529,7 +1530,7 @@ $('endless').addEventListener('click', () => { endless = true; tower = daily = f
 // Today's river opens on a card that says what it is and how to steer (first-visitor review, 2026-11-30: from /today/ the run
 // began at once and a rock ended it in about three seconds). Start begins the run; Play again on its result card does not come back here.
 $('daily').addEventListener('click', () => { endless = daily = true; tower = false; $('dayStartSteer').textContent = t(`dayStart_${activeSteering()}`); show('dayStart'); $('dayStartGo').focus({ preventScroll: true }); });
-$('dayStartGo').addEventListener('click', () => { if (screen === 'dayStart' && endless && daily) begin(); });
+$('dayStartGo').addEventListener('click', () => { if (screen !== 'dayStart' || !endless || !daily) return; if (!sharedDay) boardCall(null, DAY_URL).then(out => { if (out && !sharedDay) sharedDay = out.rows; }); begin(); }); // a plain read of today's board, as the leaderboard makes, for the par on the result card
 $('tower').addEventListener('click', () => { tower = true; endless = daily = false; climb = towerAt(); fromFloor = towerFloor(); begin(); });
 $('anew').addEventListener('click', () => { // two taps: the first only asks, so a stray tap does not lose the climb
   const b = $('anew'); if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = t('anewSure'); return; }

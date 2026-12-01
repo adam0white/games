@@ -2342,6 +2342,8 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
       for (const item of pulse.feed) item.t += Date.now();
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(pulse) });
     });
+    // Lantern's start of Today's river reads today's board for the par (a GET only): an empty board, unless a check routes it itself.
+    await context.route('**/lab-api/board/lantern-daily', route => route.request().method() === 'GET' ? route.fulfill({ status: 200, contentType: 'application/json', body: '{"rows":[]}' }) : route.fallback());
     // Lantern's weekly co-op river (kit/river.js, /lab-api/river): a fixed answer. The Lantern check routes the page itself to count what is sent.
     await context.route('**/lab-api/river', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(route.request().method() === 'GET' ? { week: '2026-W49', total: 41_500, goal: 100_000, people: 7, done: false } : { ok: true }) }));
     // Count audio contexts and their suspend and resume calls, so the checks can see what the sound code did.
