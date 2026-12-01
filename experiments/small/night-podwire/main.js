@@ -3,6 +3,7 @@ import { draw, backdrop, PEG_Y, PEG_REACH } from './art.js';
 import { parSteps } from './solve.js';
 import { t, lang, setLang, apply, plantName, roman, dateLabel } from './words.js';
 import { readJson, writeJson } from '../../kit/save.js';
+import { withSrc } from '../../kit/friend.js';
 import { sound } from '../../kit/audio.js';
 import { hint } from '../../kit/hint.js';
 import { screens } from '../../kit/screens.js';
@@ -188,7 +189,7 @@ $('share').onclick = async () => {
   const entry = days.days[today], n = entry?.plucks ?? state.plucks, par = entry?.par ?? dayPar ?? '…';
   const marks = '◆'.repeat(Math.min(n, Number(par) || n)) + '◇'.repeat(Math.max(0, n - (Number(par) || n)));
   const text = t(n === 1 ? 'shareLineOne' : 'shareLine', { date: today, plate: plantName(state.level), n, par, marks });
-  const url = location.origin + location.pathname + '?daily';
+  const url = withSrc(location.origin + location.pathname + '?daily');
   // Without a share sheet the kit copies only the link; copy the result line with it.
   let how;
   if (navigator.share) how = await shareLink(url, text);

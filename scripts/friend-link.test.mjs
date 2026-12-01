@@ -1,0 +1,76 @@
+// Links a player shares carry src=friend (bead lab-96f), so the visit count (experiments/kit/visit.js, src/visit.mjs)
+// can count friends' links. experiments/kit/friend.js adds it; the kit's link builders use it.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { withSrc } from '../experiments/kit/friend.js';
+import { linkFor, codeFromLink, shareLink } from '../experiments/kit/room.js';
+import { dareLink, dareRead } from '../experiments/kit/dare.js';
+import { clubLink, clubFromLink } from '../experiments/kit/club.js';
+import { dayCard, SITE } from '../experiments/kit/daycard.js';
+import { SOURCES, sourceOf } from '../src/visit.mjs';
+
+const where = { href: 'https://play.adamwhite.work/small/pitch/?lang=tr&room=ZZZZ#x' };
+const srcOf = href => new URL(href).searchParams.getAll('src');
+
+test('withSrc adds src=friend once and keeps the rest of the address as written', () => {
+  assert.ok(SOURCES.includes('friend') && sourceOf('friend') === 'friend', 'friend is on the visit count list');
+  assert.equal(withSrc('https://play.adamwhite.work/lantern/'), 'https://play.adamwhite.work/lantern/?src=friend');
+  assert.equal(withSrc('https://play.adamwhite.work/x/?daily'), 'https://play.adamwhite.work/x/?daily&src=friend', 'a bare key stays bare');
+  assert.equal(withSrc('https://a.b/x/?daily&day=2026-12-01'), 'https://a.b/x/?daily&day=2026-12-01&src=friend');
+  assert.equal(withSrc('https://a.b/x/?race=1~2%203'), 'https://a.b/x/?race=1~2%203&src=friend', 'no re-encoding');
+  assert.equal(withSrc('https://a.b/haul/#invite=abc'), 'https://a.b/haul/?src=friend#invite=abc', 'the fragment stays last');
+  assert.equal(withSrc('https://a.b/l/?mode=flame#f=3~a?b&src=hn'), 'https://a.b/l/?mode=flame&src=friend#f=3~a?b&src=hn', 'a fragment is not read as query');
+  assert.equal(withSrc('https://a.b/x/?src=hn&k=1'), 'https://a.b/x/?src=friend&k=1', 'another src is replaced in place');
+  assert.equal(withSrc('https://a.b/x/?src=hn&k=1&src=x'), 'https://a.b/x/?src=friend&k=1', 'never two');
+  assert.equal(withSrc('https://a.b/x/?srcset=1'), 'https://a.b/x/?srcset=1&src=friend', 'a longer key is not src');
+  const once = withSrc('https://a.b/x/?k=1');
+  assert.equal(withSrc(once), once, 'idempotent');
+  assert.equal(withSrc(''), '', 'an empty link stays empty');
+  assert.equal(withSrc(null), '');
+  assert.equal(withSrc('/today/'), '/today/?src=friend', 'a path works too');
+  assert.equal(withSrc('https://a.b/x/?'), 'https://a.b/x/?src=friend');
+});
+
+test('the kit link builders tag their links and still read their own parameters back', async () => {
+  const room = linkFor('ABCD', where);
+  assert.equal(room, 'https://play.adamwhite.work/small/pitch/?room=ABCD&src=friend');
+  assert.equal(codeFromLink({ href: room }), 'ABCD');
+
+  const dare = dareLink({ seed: 123456, score: 412, extra: 5, name: 'Sam' }, where);
+  assert.deepEqual(srcOf(dare), ['friend']);
+  assert.deepEqual(dareRead({ href: dare }), { seed: 123456, score: 412, extra: 5, name: 'Sam' });
+  const nameless = dareLink({ seed: 1, score: 2 }, where);
+  assert.deepEqual(dareRead({ href: nameless }), { seed: 1, score: 2, extra: 0, name: '' });
+  assert.equal(dareLink({ seed: -1, score: 2 }, where), '', 'a bad dare is still no link');
+
+  const club = clubLink('ABCDEFGH', where);
+  assert.equal(club, 'https://play.adamwhite.work/today/?club=ABCDEFGH&src=friend');
+  assert.equal(clubFromLink({ href: club }), 'ABCDEFGH');
+
+  const card = dayCard({ game: 'vine', day: '2026-12-01', marks: ['hit'] });
+  assert.equal(card.split('\n').at(-1), `${SITE}/today/?src=friend`);
+
+  // shareLink tags whatever it is handed, on both the share sheet and the clipboard path.
+  const sent = [];
+  const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  try {
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { share: async data => { sent.push(data.url); } } });
+    assert.equal(await shareLink('https://play.adamwhite.work/lantern/?mode=race&room=ABCD', 'w'), 'shared');
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async text => { sent.push(text); } } } });
+    assert.equal(await shareLink('https://play.adamwhite.work/haul/?src=friend#invite=t', 'w'), 'copied');
+  } finally {
+    if (nav) Object.defineProperty(globalThis, 'navigator', nav); else delete globalThis.navigator;
+  }
+  assert.deepEqual(sent, ['https://play.adamwhite.work/lantern/?mode=race&room=ABCD&src=friend', 'https://play.adamwhite.work/haul/?src=friend#invite=t']);
+});
+
+// visit.js reads src from the page's own address, so every page a shared link lands on must load it.
+test('pages that shared links land on load the visit beacon', () => {
+  for (const page of ['lantern', 'cinderhill', 'today', 'small', 'small/pitch', 'small/ring', 'small/night-channels', 'small/night-podwire', 'small/night-splitlight', 'fixit', 'duel']) {
+    const html = readFileSync(new URL(`../experiments/${page}/index.html`, import.meta.url), 'utf8');
+    assert.match(html, /<script type="module" src="(\.\.\/)+kit\/visit\.js"><\/script>/, `${page} loads kit/visit.js`);
+  }
+  assert.match(readFileSync(new URL('../workers/crumbwar/public/haul/index.html', import.meta.url), 'utf8'), /src="\/kit\/visit\.js"/);
+  assert.match(readFileSync(new URL('../workers/crumbwar/public/haul/lobby.js', import.meta.url), 'utf8'), /url\.searchParams\.set\('src', 'friend'\)/, 'the Haul invite is tagged');
+});

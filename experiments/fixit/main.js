@@ -6,6 +6,7 @@ import { plan, SKILLS } from './moves.js';
 import { drawJob, drawGhost, stepIcon, person, looks, REGULAR, cat, heart, coin, sillyList, drawSilly, goalIcon, symbol, starShape, C, circle, rrect, star, wage, tapFinger } from './art.js';
 import { readJson, writeJson } from '../kit/save.js';
 import { shareLink } from '../kit/room.js';
+import { withSrc } from '../kit/friend.js';
 import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
@@ -507,7 +508,7 @@ function finishLevel() {
 const lostTitle = why => why === 'rival' ? (racing ? 'friendWon' : 'rivalWon') : why === 'time' ? (s.rival && s.rival.n > s.served ? (racing ? 'friendWon' : 'rivalWon') : 'outOfTime') : why === 'hearts' ? 'outOfHearts' : 'walkOff';
 let raceLink = '';
 function raceOffer() { // after a won race without the slower clock: a link that carries this run
-  raceLink = s.lv.rival && s.cleared && !s.assisted && s.times?.length >= s.lv.goal.fix ? `${location.origin}${location.pathname}?race=${raceText(lvN, s.times.slice(0, s.lv.goal.fix))}` : '';
+  raceLink = s.lv.rival && s.cleared && !s.assisted && s.times?.length >= s.lv.goal.fix ? withSrc(`${location.origin}${location.pathname}?race=${raceText(lvN, s.times.slice(0, s.lv.goal.fix))}`) : '';
 }
 function finishPractice() {
   store(); rec.end(s.cleared ? 'won' : 'closed', { ...summary(), why: s.over, race: true });

@@ -2,6 +2,7 @@
 // What it saves is in marks.js; what it shows is in catalog.js, art.js and words.js.
 import { words } from '../kit/i18n.js';
 import { shareLink } from '../kit/room.js';
+import { withSrc } from '../kit/friend.js';
 import { lab } from '../kit/lab.js';
 import { sound } from '../kit/audio.js';
 import { read, write } from '../kit/save.js';
@@ -146,7 +147,7 @@ async function shareTonight(text) {
   rec.event('share', { what: 'tonight', picture: !!picture?.file });
   const file = picture?.file;
   try {
-    if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], text: `${text}\n${homeUrl()}` }); return; }
+    if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], text: `${text}\n${withSrc(homeUrl())}` }); return; }
   } catch (e) { if (e?.name === 'AbortError') return; }
   if (await shareLink(homeUrl(), text) === 'copied') toast('copied');
 }

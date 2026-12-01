@@ -11,6 +11,7 @@ import { lab } from '../../kit/lab.js';
 import { home, backLink } from '../../kit/home.js';
 import { table, newCode, cleanCode, linkFor, codeFromLink, share } from '../../kit/room.js';
 import { shareImage } from '../../kit/share.js';
+import { withSrc } from '../../kit/friend.js';
 import { feedback } from '../../kit/fx.js';
 
 noZoom();
@@ -862,7 +863,7 @@ function savePicture() {
   rec.event('share', { mode });
   const name = mode === 'daily' ? t('fileDaily', { date: today.date }) : t('file');
   // kit/share.js: the share sheet with the file where the browser can, else a download.
-  shareImage(pictureBlob, { name, text: `${shareLine()}\n${location.origin}${location.pathname}` });
+  shareImage(pictureBlob, { name, text: `${shareLine()}\n${withSrc(location.origin + location.pathname)}` });
 }
 
 // ---------- input

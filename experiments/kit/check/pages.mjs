@@ -1083,7 +1083,7 @@ export const pageRuns = {
     await page.evaluate(() => { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } }, configurable: true }); });
     await page.click('.club[data-code="CREW2345"] .club-invite');
     await until(page, () => window.copied, 'Invite copies the link');
-    assert.equal(await page.evaluate(() => window.copied), `${base}/today/?club=CREW2345`);
+    assert.equal(await page.evaluate(() => window.copied), `${base}/today/?club=CREW2345&src=friend`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll with clubs');
     await page.click('#lang'); assert.equal(await page.textContent('#h-clubs'), 'Kulüplerin'); assert.match(await page.textContent('.club .club-who'), /Bugün 3 kişiden 2 kişi oynadı/); await page.click('#lang');
     await page.click('.club[data-code="RAVEN234"] .club-leave');

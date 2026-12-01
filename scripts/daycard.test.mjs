@@ -11,16 +11,16 @@ const EMOJI = Object.values(MARKS);
 
 test('the card from the brief: name and day, the marks and the tally, the link', () => {
   assert.equal(dayCard({ game: 'wild-pour', day: '2026-12-01', marks: ['hit', 'hit', 'near', 'miss'], score: { n: 3, of: 4 } }),
-    '🥛 Pour · Daily pour · Dec 1\n🟦🟦🟨⬜ 3/4\nhttps://play.adamwhite.work/today/');
+    '🥛 Pour · Daily pour · Dec 1\n🟦🟦🟨⬜ 3/4\nhttps://play.adamwhite.work/today/?src=friend');
   assert.equal(dayCard({ game: 'flock', day: '2026-11-30', marks: starMarks(0), score: { lost: true, of: 3 } }),
-    '🐑 Night Flock · Daily evening · Nov 30\n☆☆☆ X/3\nhttps://play.adamwhite.work/today/');
+    '🐑 Night Flock · Daily evening · Nov 30\n☆☆☆ X/3\nhttps://play.adamwhite.work/today/?src=friend');
   assert.equal(dayCard({ game: 'night-bells', day: '2026-11-24', marks: ['hit'], parts: [{ n: 12, unit: 'rings' }, { n: 4, unit: 'together' }] }),
-    '🔔 Night Bells · Daily peal · Nov 24\n🟦 · 12 rings · 4 together\nhttps://play.adamwhite.work/today/');
+    '🔔 Night Bells · Daily peal · Nov 24\n🟦 · 12 rings · 4 together\nhttps://play.adamwhite.work/today/?src=friend');
 });
 
 test('Turkish: the title, the day and the units', () => {
   const card = dayCard({ game: 'harvest', day: '2026-12-01', lang: 'tr', marks: starMarks(2), score: { n: 2, of: 3 }, parts: [{ n: 41, unit: 'wheat' }] });
-  assert.equal(card, '🌾 Hasat Sabahı · Bugünün tarlası · 1 Ara\n⭐⭐☆ 2/3 · 41 buğday\nhttps://play.adamwhite.work/today/');
+  assert.equal(card, '🌾 Hasat Sabahı · Bugünün tarlası · 1 Ara\n⭐⭐☆ 2/3 · 41 buğday\nhttps://play.adamwhite.work/today/?src=friend');
   assert.equal(dayLabel('2026-02-09', 'tr'), '9 Şub');
   assert.equal(cardWords('tr').share, 'Bugünü paylaş');
   assert.equal(cardWords('de').share, 'Share today', 'a language with no table gets English');
@@ -57,12 +57,12 @@ test('nothing a game passes in reaches the card except marks, whole numbers and 
     score: { n: leak, of: 3 }, parts: [{ n: 12, unit: leak }, { n: '12', unit: 'rings' }, { n: 2.5, unit: 'points' }, { n: -1, unit: 'points' }, { n: 5, unit: 'rings', extra: leak }],
     link: `https://evil.example/${leak}`,
   });
-  assert.equal(bad, '🍇 Grapevine · Daily village · Dec 1\n🟦⬜ · 5 rings\nhttps://play.adamwhite.work/today/');
+  assert.equal(bad, '🍇 Grapevine · Daily village · Dec 1\n🟦⬜ · 5 rings\nhttps://play.adamwhite.work/today/?src=friend');
   assert.equal(dayCard({ game: 'vine', day: '2026-12-01', score: { n: 4, of: 3 } }).split('\n').length, 2, 'more stars than there are gives no tally');
   for (const link of ['//evil.example/x', '/today/?answer=crane', '/a//b', 'today', '/TODAY/']) {
-    assert.ok(dayCard({ game: 'vine', day: '2026-12-01', marks: ['hit'], link }).endsWith(`${SITE}/today/`), `link ${link} falls back to /today/`);
+    assert.ok(dayCard({ game: 'vine', day: '2026-12-01', marks: ['hit'], link }).endsWith(`${SITE}/today/?src=friend`), `link ${link} falls back to /today/`);
   }
-  assert.ok(dayCard({ game: 'vine', day: '2026-12-01', marks: ['hit'], link: '/vine/' }).endsWith(`${SITE}/vine/`), 'a plain path is kept');
+  assert.ok(dayCard({ game: 'vine', day: '2026-12-01', marks: ['hit'], link: '/vine/' }).endsWith(`${SITE}/vine/?src=friend`), 'a plain path is kept');
 
   // Random inputs: the second line is only marks, digits, X, / and · and the units' own words.
   let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
@@ -73,7 +73,7 @@ test('nothing a game passes in reaches the card except marks, whole numbers and 
     const card = dayCard({ game, day: '2026-12-01', lang, marks: Array.from({ length: Math.floor(rnd() * 30) }, any), score: rnd() < 0.3 ? { lost: rnd() < 0.5 || any(), n: any(), of: any() } : { n: any(), of: any() }, parts: Array.from({ length: Math.floor(rnd() * 4) }, () => ({ n: any(), unit: any() })), link: any() });
     const lines = card.split('\n');
     assert.equal(lines[0], `${CARD_GAMES[game].icon} ${CARD_GAMES[game][lang]} · ${dayLabel('2026-12-01', lang)}`);
-    assert.equal(lines.at(-1), `${SITE}/today/`);
+    assert.equal(lines.at(-1), `${SITE}/today/?src=friend`);
     assert.ok(lines.length === 2 || allowed(lang).test(lines[1]), `card ${i}: ${JSON.stringify(lines[1])}`);
     assert.ok(!card.includes('CRANE') && !card.includes('e4') && card.length <= MAX_CARD);
   }

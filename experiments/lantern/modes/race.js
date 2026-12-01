@@ -10,6 +10,7 @@ import { hull } from '../looks.js?v=5';
 import { DISTANCE, SEND_MS, clamp, cleanName, roomCode, makeCode, dailySeed, countdown, decodeRoomFrame, position, ranking, ghostTrack, interpolate, nightForSeed, botControl, bytes } from './race-sim.js?v=4';
 import { read, readJson, writeJson } from '../../kit/save.js';
 import { shareLink } from '../../kit/room.js';
+import { withSrc } from '../../kit/friend.js';
 import { t } from '../words.js?v=8';
 
 // Save. lantern-mode-race:save is { v: 1, best: 0..100000 (the farthest crossing), name: the boat's name, played: races finished }.
@@ -302,7 +303,7 @@ export function mode(page) {
     settle('left'); return true; // the page's next tick ends the run with s.over 'left'
   }
   async function shareRoom() {
-    tone(); const link = new URL(`/lantern/?mode=race&room=${room}`, location.origin).href;
+    tone(); const link = withSrc(new URL(`/lantern/?mode=race&room=${room}`, location.origin).href);
     const how = await shareLink(link, t('raceShareWords'));
     shareStatus = how === 'shared' ? t('raceShared') : how === 'copied' ? t('raceCopied') : link;
     const st = $('raceShareStatus'); if (st) st.textContent = shareStatus;
