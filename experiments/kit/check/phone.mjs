@@ -239,10 +239,13 @@ async function dragNumbers(page) {
   let st = await state(); const u = st.unit; near(moved, -20 / u * 1.3, 'drag: gain 1.3'); // to the left: earlier checks steered right, so the bank is far on this side
   await finger(page, '#pause', [['pointerdown', 0, 0]]); st = await state(); assert.ok(st.paused);
   await finger(page, '#c', [['pointerdown', 200, 400], ['pointermove', 189, 400]]); assert.equal((await state()).target, st.x, 'drag: 11 px after a pause does not steer');
-  await finger(page, '#c', [['pointermove', 187, 400]]); const t13 = (await state()).target;
-  assert.ok(Math.abs(t13 - st.x) < 0.01, 'drag: leaving the dead zone re-anchors, it does not jump'); // a jump of 13 px would be about 0.04
-  await finger(page, '#c', [['pointermove', 177, 400]]); near((await state()).target - t13, -10 / u * 1.3, 'drag: steers from the re-anchor');
-  await finger(page, '#c', [['pointercancel', 177, 400], ['pointermove', 140, 400]]); near((await state()).target - t13, -10 / u * 1.3, 'drag: a cancelled finger no longer steers');
+  // Round seven: the resume shows the still river for a moment first, and no move steers until play goes on.
+  await finger(page, '#c', [['pointermove', 187, 400]]); assert.equal((await state()).target, st.x, 'drag: no move steers during the look at the river');
+  await until(page, () => !window.lanternState().paused, 'the look at the river ends', 3000);
+  await finger(page, '#c', [['pointermove', 186, 400]]); const after = await state(), t13 = after.target;
+  assert.ok(Math.abs(t13 - after.x) < 0.01, 'drag: leaving the dead zone re-anchors, it does not jump'); // a jump of 14 px would be about 0.04
+  await finger(page, '#c', [['pointermove', 176, 400]]); near((await state()).target - t13, -10 / u * 1.3, 'drag: steers from the re-anchor');
+  await finger(page, '#c', [['pointercancel', 176, 400], ['pointermove', 140, 400]]); near((await state()).target - t13, -10 / u * 1.3, 'drag: a cancelled finger no longer steers');
 }
 
 
@@ -501,8 +504,8 @@ const GAMES = {
     const t1 = (await state()).t; await page.waitForFunction(t => window.lanternState().t > t, t1);
     await page.evaluate(() => dispatchEvent(new Event('blur')));
     assert.ok((await state()).paused, 'losing focus pauses');
-    await page.keyboard.press('p'); assert.ok(!(await state()).paused, 'P resumes');
-    await page.evaluate(() => dispatchEvent(new Event('pagehide'))); assert.ok((await state()).paused, 'putting the page away pauses'); await page.keyboard.press('Escape'); assert.ok(!(await state()).paused, 'Escape resumes');
+    await page.keyboard.press('p'); await until(page, () => !window.lanternState().paused, 'P resumes, after the look at the river (round seven)', 3000);
+    await page.evaluate(() => dispatchEvent(new Event('pagehide'))); assert.ok((await state()).paused, 'putting the page away pauses'); await page.keyboard.press('Escape'); await until(page, () => !window.lanternState().paused, 'Escape resumes', 3000);
     await dragNumbers(page); await finger(page, '#c', [['pointerup', 140, 400]]);
     assert.equal((await audioLog()).made, 1, 'one audio context for the whole run');
     // The run ends; its embers go to the bank and to storage.
@@ -779,6 +782,7 @@ const GAMES = {
     assert.equal((await state()).steering, 'slide', 'the new view preserves the steering choice');
     await page.click('[data-steer="press"]'); await page.click('#controls .back'); assert.equal((await state()).screen, 'card');
     await page.click('#go'); await page.evaluate(() => { const s = window.lanternSim(); s.safe = 60; s.light = 1; });
+    await until(page, () => !window.lanternState().paused, 'the look at the river ends (round seven): a press during it does not steer', 3000);
     for (const [x, sign] of [[40, -1], [340, 1]]) {
       await page.evaluate(() => { const s = window.lanternSim(); s.x = 0.5; s.rocks = []; s.safe = 60; }); await finger(page, '#c', [['pointerdown', x, 600]]);
       await until(page, g => Math.sign(window.lanternState().x - 0.5) === g && Math.abs(window.lanternState().x - 0.5) > 0.02, `a press steers (${sign})`, 8000, sign); await finger(page, '#c', [['pointerup', x, 600]]); await sleep(400);
@@ -858,7 +862,7 @@ const GAMES = {
       await page.click('#sparkBtn'); await until(page, () => window.lanternMode().used === 3, 'the button strikes a spark');
       await page.keyboard.press('p'); assert.ok((await state()).paused, 'P pauses Spark');
       assert.match(await page.textContent('#line'), /^Spark, night 3, \d+% of the way\.$/); assert.ok(await page.evaluate(() => document.getElementById('pauseControls').hidden), 'Spark keeps its own controls');
-      await page.keyboard.press('p'); assert.ok(!(await state()).paused);
+      await page.keyboard.press('p'); await until(page, () => !window.lanternState().paused, 'P resumes Spark, after the look at the river (round seven)', 3000);
       await page.evaluate(() => { const e = window.lanternSpark(), s = e.s; s.rocks = []; s.embers = [{ x: s.x, y: s.y + 0.02, got: false }]; s.bonus = e.cf.length * 78 - s.y - 0.05; }); // an ember just ahead, then dawn
       await until(page, () => window.lanternState().screen === 'card', 'the end card', 12000);
       const sim = await page.evaluate(() => ({ taken: window.lanternSim().taken, banked: window.lanternSim().banked, over: window.lanternSim().over }));
@@ -956,7 +960,7 @@ const GAMES = {
       assert.match(await page.textContent('#line'), /^Duet night 2, \d+% to dawn\. Two boats, one flame\.$/); assert.equal((await page.evaluate(() => window.lanternMode())).pads, true, 'the pads stay under the pause card, which lets touches through');
       // A thumb on the left half, below the card's buttons, resumes the run, and moving it steers the left boat (kit/drag.js waits 12 px before it steers).
       const p0 = await boats(); assert.equal(await touch('pointerdown', vw * 0.25, vh * 0.85, 11), 'duetL', 'under the pause card the left half is still the left boat\'s');
-      assert.equal((await state()).paused, false, 'a touch on a pad resumes Duet');
+      await until(page, () => !window.lanternState().paused, 'a touch on a pad resumes Duet, after the look at the river (round seven)', 3000);
       for (let i = 1; i <= 6; i++) { await touch('pointermove', vw * 0.25 + 6 * i, vh * 0.85, 11); await sleep(25); }
       await sleep(400); const p1 = await boats(); await touch('pointerup', vw * 0.25 + 36, vh * 0.85, 11);
       assert.ok(p1[0] > p0[0] + 0.02 && Math.abs(p1[1] - p0[1]) < 0.01, `the resuming thumb steers the left boat (${p0.map(v => v.toFixed(3))} to ${p1.map(v => v.toFixed(3))})`);
@@ -2319,6 +2323,138 @@ const GAMES = {
     }
     await page.setViewportSize(upright);
   },
+  async 'lantern round seven'(page) {
+    // The sixth pair of blind first players (2026-12-01): EN on Chromium at 412x915 by touch, TR on WebKit at 844x390 by touch. Each fix
+    // has a line here, by its number in NOTES.md, "Round seven", where the measurements are.
+    const returning = { 'lantern-night': '3', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '160', 'lantern:set:river': 'classic', 'lantern-music': '0', 'notes.k': 'check', 'lantern-intro': '["endless","daily","tower"]' };
+    const first = page.viewportSize();
+    await page.route('**/lab-api/board/lantern', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"rows":[]}' }));
+    // A page opened after a blank one, so Back from the menu has a page to go to.
+    const open = async (lang, entries = returning) => {
+      await page.goto(`${base}/lantern/?lang=${lang}`);
+      await page.evaluate(entries => { localStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, entries);
+      await page.goto('about:blank'); await page.goto(`${base}/lantern/?lang=${lang}`);
+      await until(page, () => window.lanternState?.().screen === 'menu', 'menu');
+    };
+    const state = () => page.evaluate(() => { const st = window.lanternState(); return { screen: st.screen, playing: st.playing, paused: st.paused, resuming: st.resuming }; });
+    const pauseNow = () => page.evaluate(() => document.getElementById('pause').dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true, cancelable: true })));
+    const resumeBeat = async what => {
+      await page.evaluate(() => document.getElementById('go').click());
+      assert.deepEqual(await state(), { screen: 'play', playing: true, paused: true, resuming: true }, `${what}: Continue first shows the river, still`);
+      const t0 = await page.evaluate(() => window.lanternSim().t); await sleep(500);
+      assert.equal(await page.evaluate(() => window.lanternSim().t), t0, `${what}: nothing moves during the look`);
+      assert.equal(await page.isVisible('#resumeBeat'), true, `${what}: the look shows its bar`);
+      await until(page, () => !window.lanternState().paused, `${what}: play goes on after the look`, 3000);
+      assert.equal(await page.isVisible('#resumeBeat'), false);
+    };
+    await page.setViewportSize({ width: 412, height: 915 }); await open('en');
+    // 15. The gain line names the mouse only after a mouse was used.
+    const gainWhat = () => page.evaluate(() => document.getElementById('setRows').textContent);
+    await page.tap('#toSettings'); await until(page, () => window.lanternState().screen === 'settings', 'settings');
+    assert.doesNotMatch(await gainWhat(), /mouse/i, 'by touch, Settings does not talk of a mouse');
+    await page.keyboard.press('Escape'); await until(page, () => window.lanternState().screen === 'menu', 'menu again');
+    await page.mouse.move(20, 20); await page.mouse.move(30, 30); await page.click('#toSettings');
+    assert.match(await gainWhat(), /A mouse steers to the pointer/, 'after a mouse, it does');
+    await page.keyboard.press('Escape'); await until(page, () => window.lanternState().screen === 'menu', 'menu again');
+    await sleep(400); await page.tap('#play'); await until(page, () => window.lanternState().playing, 'a run');
+    await page.evaluate(() => { Object.assign(window.lanternSim(), { safe: 600, rocks: [], next: Infinity }); });
+    await sleep(800);
+    // 8. The HUD and the pause card give the same Dawn %: the progress is moved on just before the pause, with no frame between.
+    const dawn = await page.evaluate(async () => {
+      const { progress } = await import('/lantern/sim.js?v=21'), s = window.lanternSim(), goal = (s.y + s.bonus) / progress(s);
+      s.bonus += 0.013 * goal; document.getElementById('pause').dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true, cancelable: true }));
+      return [document.getElementById('big').textContent, document.getElementById('line').textContent];
+    });
+    assert.equal(dawn[0].match(/(\d+)%/)?.[1], dawn[1].match(/(\d+)%/)?.[1], `the HUD and the card agree (${JSON.stringify(dawn)})`);
+    // 1. Continue shows the still river for a beat with a bar, then play goes on.
+    await resumeBeat('412x915');
+    // 3. Turning the phone or a new width mid-run pauses.
+    await page.setViewportSize({ width: 915, height: 412 });
+    await until(page, () => window.lanternState().paused && window.lanternState().screen === 'card', 'a pause when the phone turns', 3000);
+    await page.setViewportSize({ width: 412, height: 915 }); await sleep(300);
+    await resumeBeat('after the turn');
+    // 4. A language switch leaves no English power lines.
+    await page.evaluate(() => { Object.assign(window.lanternSim(), { size: 6, big: false }); });
+    await until(page, () => document.getElementById('fedNote').classList.contains('on') && document.querySelector('#powers [data-power="size"]'), 'the size power and its note');
+    await pauseNow(); await page.evaluate(() => document.getElementById('pauseLanguage').click());
+    await until(page, () => document.documentElement.lang === 'tr', 'Turkish');
+    const left = await page.evaluate(() => ['say', 'warn', 'fedNote', 'fuelGain', 'heartLoss', 'powers'].map(id => document.getElementById(id).textContent).join(' | '));
+    assert.doesNotMatch(left, /Smaller boat|Your boat is smaller|bar runs out/, `no English left after the switch (${left})`);
+    await page.evaluate(() => document.getElementById('pauseLanguage').click()); await until(page, () => document.documentElement.lang === 'en', 'English again');
+    await resumeBeat('after the switch');
+    // 12. The gain label sits beside the boat, not on it; a catch at a full flame says so.
+    await page.evaluate(() => { const s = window.lanternSim(); s.light = 0.5; s.embers.push({ x: s.x, y: s.y + 0.03, got: false, kind: 'ember' }); });
+    await until(page, () => window.lanternGain?.()?.text?.startsWith('+'), 'the gain label', 4000);
+    const gain = await page.evaluate(() => window.lanternGain());
+    const [bx, , br] = gain.boat;
+    assert.ok(gain.right <= bx - br || gain.left >= bx + br, `the label clears the boat (${JSON.stringify(gain)})`);
+    assert.match(gain.text, /^\+\d+% flame$/);
+    await page.evaluate(() => { const s = window.lanternSim(); s.light = 1; s.embers.push({ x: s.x, y: s.y + 0.03, got: false, kind: 'ember' }); });
+    await until(page, () => window.lanternGain?.()?.text === 'Flame full', 'Flame full', 4000);
+    // 2. Back in a run pauses and stays on the page; Back on the pause card goes to the menu; Back on the menu leaves.
+    await page.evaluate(() => history.back());
+    await until(page, () => window.lanternState().paused && window.lanternState().screen === 'card', 'Back pauses the run', 3000);
+    assert.match(page.url(), /\/lantern\//, 'and the page stays');
+    await page.evaluate(() => history.back());
+    await until(page, () => window.lanternState().screen === 'menu' && !window.lanternState().playing, 'Back on the pause card goes to the menu', 3000);
+    await page.evaluate(() => { setTimeout(() => history.back(), 0); }); await page.waitForURL('about:blank', { timeout: 4000 });
+    const leaves = async what => { await page.evaluate(() => { setTimeout(() => history.back(), 0); }); await page.waitForURL('about:blank', { timeout: 4000 }).catch(() => { throw new Error(`${what}: Back on the menu did not leave`); }); };
+    const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    const run = async () => { await page.tap('#play'); await until(page, () => window.lanternState().playing, 'a run'); await page.evaluate(() => { Object.assign(window.lanternSim(), { safe: 600, rocks: [], next: Infinity }); }); };
+    // The Menu button on the pause card, then Back, leaves.
+    await open('en'); await run(); await pauseNow(); await page.evaluate(() => document.getElementById('toMenu').click());
+    await until(page, () => window.lanternState().screen === 'menu', 'Menu from the pause card'); await leaves('Menu button');
+    // Back on Controls opened from the pause card goes back to the card; then Back goes to the menu and Back leaves.
+    await open('en'); await run(); await pauseNow(); await page.evaluate(() => document.getElementById('pauseControls').click());
+    await until(page, () => window.lanternState().screen === 'controls', 'Controls from the pause card');
+    await page.evaluate(() => history.back()); await until(page, () => window.lanternState().screen === 'card' && window.lanternState().paused, 'Back from Controls to the pause card', 3000);
+    await page.evaluate(() => history.back()); await until(page, () => window.lanternState().screen === 'menu', 'then the menu', 3000); await leaves('Controls');
+    // Back on a result card goes to the menu; Back there leaves.
+    await open('en'); await run(); await page.evaluate(() => { window.lanternSim().light = 0.0001; });
+    await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'the result card', 8000);
+    await page.evaluate(() => history.back()); await until(page, () => window.lanternState().screen === 'menu', 'Back on the result card', 3000); await leaves('result card');
+    // A reload mid-run opens the menu with no error, and Back there leaves.
+    await open('en'); await run(); await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu after a reload');
+    await leaves('reload');
+    assert.deepEqual(errors, [], 'no page error on these paths');
+    // 16. The first endless run says the banks rule as its own bold line.
+    await open('en', { ...returning, 'lantern-intro': '[]' });
+    await page.click('#toModes'); await page.click('#endless'); await until(page, () => window.lanternState().playing, 'an endless run');
+    assert.deepEqual(await page.evaluate(() => { const b = document.querySelector('#say b.rule'); return b && [b.textContent, getComputedStyle(b).display, Number(getComputedStyle(b).fontWeight) >= 600]; }), ['The banks cost a heart.', 'block', true], 'the banks rule stands out');
+    // 18. The Controls card is called View and controls.
+    await page.goto(`${base}/lantern/?lang=tr`); await until(page, () => window.lanternState?.().screen === 'menu', 'menu');
+    assert.equal(await page.textContent('#controls h2'), 'Görünüm ve kontroller');
+    // 5. At 206x458 (a phone at 200% zoom): the title clears the language button, the tools do not touch, and Settings' Back row is
+    // solid and nothing is left under it at the end of the card.
+    await page.setViewportSize({ width: 206, height: 458 }); await open('en');
+    const menu = await page.evaluate(() => {
+      const r = document.createRange(); r.selectNodeContents(document.querySelector('#menu h1')); const a = r.getBoundingClientRect(), b = document.getElementById('menuLanguage').getBoundingClientRect();
+      const tools = [...document.querySelectorAll('#menuTools > *')].filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect());
+      const touch = tools.some((p, i) => tools.some((q, j) => i < j && p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1));
+      const words = [...document.querySelectorAll('#menuTools button')].filter(el => el.getClientRects().length).every(el => el.scrollWidth <= el.clientWidth + 1);
+      return { title: a.right <= b.left || a.top >= b.bottom || a.bottom <= b.top, touch, words };
+    });
+    assert.deepEqual(menu, { title: true, touch: false, words: true }, '206x458: the menu');
+    await page.click('#toSettings'); await until(page, () => window.lanternState().screen === 'settings', 'settings');
+    const set = await page.evaluate(() => {
+      const card = document.querySelector('#settings > div'); card.scrollTop = card.scrollHeight;
+      const row = document.querySelector('#settings .back').parentElement, cs = getComputedStyle(row), top = row.getBoundingClientRect().top;
+      const under = [...card.querySelectorAll('h2, b, small, span, p, button')].filter(el => !row.contains(el) && el.getClientRects().length && el.textContent.trim()).filter(el => el.getBoundingClientRect().bottom > top + 1).map(el => el.textContent.trim().slice(0, 30));
+      return { solid: cs.opacity === '1' && /^rgb\(/.test(cs.backgroundColor), under };
+    });
+    assert.deepEqual(set, { solid: true, under: [] }, '206x458: Settings ends above a solid Back row');
+    // 13. On its side in first person, the run's line sits off the river.
+    await page.setViewportSize({ width: 844, height: 390 }); await open('tr', { ...returning, 'lantern-view': 'first' });
+    await page.click('#play'); await until(page, () => window.lanternState().playing && window.lanternState().viewReady, 'a first-person run', 15000);
+    await page.evaluate(() => { Object.assign(window.lanternSim(), { safe: 600, rocks: [], next: Infinity }); });
+    const onRiver = await page.evaluate(() => {
+      const s = window.lanternSim(), c = window.lanternCentre(), b = document.getElementById('say').getBoundingClientRect(), hits = [];
+      for (let dy = -0.05; dy <= 3; dy += 0.02) { const [l, y] = window.lanternAt(c - 0.27, s.y + dy), [r] = window.lanternAt(c + 0.27, s.y + dy); if (y >= b.top && y <= b.bottom && l < b.right && r > b.left) hits.push(+dy.toFixed(2)); }
+      return { text: document.getElementById('say').textContent, hits };
+    });
+    assert.deepEqual(onRiver, { text: 'Gece 3', hits: [] }, '844x390 first person: the line is off the river');
+    await page.setViewportSize(first);
+  },
   async 'lantern round six'(page) {
     // The fifth pair of blind first players (2026-12-01): EN on WebKit at 667x375 on its side with a return visit, TR on Chromium at
     // 360x640 upright. Each fix has a line here; the numbers are in NOTES.md, "Round six".
@@ -2372,7 +2508,8 @@ const GAMES = {
     await until(page, () => window.lanternState().screen === 'card', 'the result card', 8000);
     const card = await page.evaluate(() => ({ time: document.getElementById('resultTime').textContent, embers: document.getElementById('resultEmbers').textContent, parts: document.getElementById('bankParts').textContent,
       groups: [...document.querySelectorAll('#resultDetails .nw, #bankParts .nw, #sub .nw')].map(g => [g.textContent, g.getClientRects().length]) }));
-    assert.equal(card.time, 'Nehirde geçen süre: 41 sn'); assert.equal(card.embers, 'Toplanan kor: 2/13'); assert.match(card.parts, /en az 3 kor/);
+    // Round seven: the embers line says "of the N you passed".
+    assert.equal(card.time, 'Nehirde geçen süre: 41 sn'); assert.equal(card.embers, 'Toplanan kor: geçtiğin 13 kordan 2'); assert.match(card.parts, /en az 3 kor/);
     for (const want of ['41 sn', 'az 3 kor)']) assert.ok(card.groups.some(([text]) => text.includes(want)), `"${want}" is one unbroken group (${JSON.stringify(card.groups)})`);
     assert.ok(card.groups.every(([, n]) => n === 1), 'no group breaks across lines');
     // 14. Each side mode's first start says what it is, once; the Tower says the banks cost a heart. lantern-intro: a JSON list of ids.
@@ -2417,7 +2554,7 @@ const GAMES = {
     const rockAt = ahead => page.evaluate(async ahead => {
       const s = window.lanternSim(); Object.assign(s, { safe: 9999, embers: [], next: Infinity }); s.light = 1;
       const rock = { kind: '', len: 0, on: true, a: 0, w: 0, b: 0, wy: 0, ph: 0, phy: 0, vy: 0, ice: false, grazed: false, x: 0.5, x0: 0.5, y: s.y + ahead, y0: s.y + ahead, rad: 0.05 }; s.rocks = [rock];
-      const say = document.getElementById('say'), warn = document.getElementById('warn'); say.textContent = 'Her kaya bir can götürür. Yanlarından geç.'; say.style.opacity = '1'; warn.textContent = 'Alev azalıyor'; warn.classList.add('on');
+      const say = document.getElementById('say'), warn = document.getElementById('warn'); say.textContent = 'Her kaya bir can götürür. Kayaların etrafından dolaş.'; say.style.opacity = '1'; warn.textContent = 'Alev azalıyor'; warn.classList.add('on');
       const end = performance.now() + 400; await new Promise(done => { const hold = () => { rock.y = rock.y0 = s.y + ahead; if (performance.now() < end) requestAnimationFrame(hold); else done(); }; hold(); });
       const [x, y, r] = window.lanternAt(rock.x, rock.y, rock.rad), c = document.getElementById('c'), k = c.width / innerWidth;
       const px = c.getContext('2d').getImageData(Math.round((x - r) * k), Math.round((y - r) * k), Math.max(1, Math.round(2 * r * k)), Math.max(1, Math.round(2 * r * k))).data; let top = 0;
@@ -2463,9 +2600,9 @@ const GAMES = {
     const rockLine = await page.evaluate(async () => {
       const s = window.lanternSim(), say = document.getElementById('say'), end = performance.now() + 15000, hearts = s.hearts; let reach = null, said = null, hurt = null;
       await new Promise(done => { const tick = () => { const t = s.t;
-        if (said === null && t > 4 && say.textContent !== 'Her kaya bir can götürür. Yanlarından geç.') { say.textContent = 'Sazlar seni tutar ve alevini azaltır. Açık suya yönel.'; say.style.opacity = '1'; } // another line held up when the rock comes
+        if (said === null && t > 4 && say.textContent !== 'Her kaya bir can götürür. Kayaların etrafından dolaş.') { say.textContent = 'Sazlar seni tutar ve alevini azaltır. Açık suya yönel.'; say.style.opacity = '1'; } // another line held up when the rock comes
         if (reach === null && s.rocks.some(k => !k.ice && (!k.kind || k.kind === 'hidden' || k.kind === 'chaser') && k.y - s.y > 0.15 && k.y - s.y < 1.3)) reach = t;
-        if (said === null && say.style.opacity === '1' && say.textContent === 'Her kaya bir can götürür. Yanlarından geç.') said = t;
+        if (said === null && say.style.opacity === '1' && say.textContent === 'Her kaya bir can götürür. Kayaların etrafından dolaş.') said = t;
         if (hurt === null && s.hearts < hearts) hurt = t;
         if (said !== null || performance.now() > end || window.lanternState().screen !== 'play') done(); else requestAnimationFrame(tick); }; tick(); });
       return { reach, said, hurt };
@@ -2695,7 +2832,7 @@ const GAMES = {
     await until(page, () => window.lanternState().screen === 'card', 'the story run ends');
     assert.ok(await page.isVisible('#resultDetails') && await page.isVisible('#dareRow'), 'stats and the dare appear without a tap');
     assert.deepEqual(await page.locator('#resultDetails li:not([hidden])').allTextContents(), [
-      'Time on river: 12s', 'Embers: caught 7 of 9', 'Near misses: 3', 'Night best: 40%',
+      'Time on river: 12s', 'Embers: caught 7 of the 9 you passed', 'Near misses: 3', 'Night best: 40%',
     ]);
     assert.ok(await page.locator('#card > div').evaluate(card => {
       const r = card.getBoundingClientRect();
@@ -2945,7 +3082,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';
