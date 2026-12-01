@@ -2,6 +2,7 @@ import registry from '../games.json' with { type: 'json' };
 import { validateRegistry } from '../scripts/lib.mjs';
 import { archivedHosts, labHome, labMoved, pageMoved } from '../worker-settings.mjs';
 import { isProbe } from './probe.mjs';
+import { notFound, robots, sitemap, SITEMAP_TYPE, wantsPage } from './notfound.mjs';
 import { atom, FEED_TYPE } from '../experiments/today/feed.js';
 import { NEWS } from '../experiments/today/news.js';
 import { visit } from './visit.mjs';
@@ -65,9 +66,18 @@ export function createHandler(games, archived = archivedHosts, topLevel = null) 
           if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
           return new Response(request.method === 'HEAD' ? null : atom(NEWS), { headers: { 'Content-Type': FEED_TYPE, 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' } });
         }
+        // The sitemap and robots.txt (src/notfound.mjs), built from the catalogs. Not files: dist/ has only folders at its top.
+        if (url.pathname === '/sitemap.xml' || url.pathname === '/robots.txt') {
+          if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
+          const [body, type] = url.pathname === '/robots.txt' ? [robots(), 'text/plain; charset=utf-8'] : [sitemap(), SITEMAP_TYPE];
+          return new Response(request.method === 'HEAD' ? null : body, { headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' } });
+        }
         // The anonymous visit count. Before the probe check: /r is not a folder in dist/.
         if (url.pathname === '/r') return visit(request, env, topLevel);
-        if (isProbe(url.pathname, topLevel)) return new Response('Not found', { status: 404, headers: { 'X-Content-Type-Options': 'nosniff' } });
+        // A scanner's file probe gets the short answer; a page address the site does not have gets the "not here" page
+        // when a browser asks for HTML (src/notfound.mjs). Neither reaches the assets.
+        if (isProbe(url.pathname, null)) return new Response('Not found', { status: 404, headers: { 'X-Content-Type-Options': 'nosniff' } });
+        if (isProbe(url.pathname, topLevel)) return wantsPage(request) ? notFound(request) : new Response('Not found', { status: 404, headers: { 'X-Content-Type-Options': 'nosniff' } });
         if (/^\/lefthand\/engine\/game-[a-f0-9]+\.wasm$/.test(url.pathname)) {
           if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
           url.pathname += '.gz';
@@ -84,7 +94,8 @@ export function createHandler(games, archived = archivedHosts, topLevel = null) 
           resultHeaders.delete('Content-Length');
           return new Response(request.method === 'HEAD' ? null : asset.body, { status: asset.status, headers: resultHeaders, encodeBody: 'manual' });
         }
-        return env.ASSETS.fetch(request);
+        const asset = await env.ASSETS.fetch(request);
+        return asset.status === 404 && wantsPage(request) ? notFound(request) : asset;
       }
       const slug = legacy.get(url.origin);
       if (!slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return new Response('Not found', { status: 404 });

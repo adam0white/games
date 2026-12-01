@@ -202,3 +202,7 @@ section:has(#main:not([data-look])) ~ * { animation: late 0s 4s both; }
 .plain a { display: flex; align-items: center; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; color: var(--amber); font: 500 20px/1.2 var(--serif); text-decoration: none; }
 .foot { margin: 28px 0 8px; color: var(--dim); font: 500 14px/1.4 var(--sans); }
 .foot a { display: inline-block; min-height: 44px; line-height: 44px; color: inherit; text-underline-offset: 3px; }
+/* The "not here" page (src/notfound.mjs): the root's header and two ways back. */
+.lost nav { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.lost nav a { display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--paper); font: 500 16px/1 var(--sans); text-decoration: none; }
+.lost nav a:first-child { border-color: var(--amber); background: var(--amber); color: #1a1408; }
