@@ -1930,3 +1930,49 @@ A seventh pair of blind first players and a blind designer's notes. Difficulty i
 - **One-heart side modes.** The rule is now said on every start screen (item 3); the count is unchanged.
 - **"Flame bar = light radius"** (the designer: embers buy look-ahead; the Spark pulse as the story's one active button). A change to what the flame does; not started.
 - **"One river map instead of a mode list."** A menu redesign; not started.
+
+## Experiment: the flame is your light (2026-12-01)
+
+From round eight's owner calls ("Flame bar = light radius", a blind designer's note): in story play the dark is only a visibility penalty; make the flame bar the light, so a fuller flame lights farther up the river and an ember buys look-ahead, with an optional Spark-style pulse as the one active button. Built as an opt-in wildcard on branch `lantern-flamelight`; no PR, not deployed.
+
+**How to try it.** `/lantern/?light=flame`, and `/lantern/?light=flame&pulse=1` for the pulse (tap the spark button, bottom right upright and bottom left on its side, or press ↑ or W). It applies to story nights, the endless river, today's river and the tower, in 2D, 3D and first person; not to the practice, the modes or a portal copy. Without the parameter nothing changes.
+
+**What it does**
+
+- 2D: the lit route ends at `0.65 + 1.0 × flame` river widths ahead (`LIT_MIN`, `LIT_SPAN`), at most to the top of the screen. Past that edge the river is covered at 0.86 of the night's darkness, and a warm line runs bank to bank at the edge, so the player sees where the light ends and that it moves with the flame. Embers and powers are drawn after the dark, so they still show beyond the edge. Inside the light the route is drawn at full strength (main dims it below 33% flame) and ramps in over 0.12 widths, not 0.38.
+- 3D and first person: `view3d.js` gains `uFar` (1 on main: the far fade is exactly as before) and `uEdge` (0 on main). With the experiment `uFar = 0.45 + 0.6 × flame` scales the route light's far fade (1.65-3.45 widths) and the night haze (2.6-4.1 widths), and a faint warm line lies on the water where the haze starts.
+- Pulse (`&pulse=1`): spends 12% flame ("−12% flame" beside the bar) and lights to the top of the screen (3D: `uFar` up to 1.2) for 1.4 s; again after 2.5 s; refused below 17% flame, so it never puts the flame out. It is the only sim-visible change, and it lives in `index.html` (`pulse()`), so `sim.js`, the bots and the server rivers are untouched.
+- Its runs send nothing to the shared board, the daily board, a club or the co-op river (no ticket, no score, no share prompt) and their card has no dare. The lab record's `start` gets `light: 'flame', pulse: 0|1` and its summary `light: 'flame', pulses: n`, plus a `pulse` event each time; a run without the parameter has none of these keys. Saves (bank, bests, nights) are kept as usual.
+
+**Warning time at 0.65 river widths a second** (the speed round four used), two methods:
+
+| | Method | 100% | 50% | 20% | empty |
+|---|---|---|---|---|---|
+| 390x844 main | drawing (alpha ≥ 0.5, round four) | 1.5 s | 1.5 s | 1.35 s | - |
+| 390x844 experiment | drawing | 2.39 s | 1.68 s | 1.22 s | 0.91 s |
+| 844x390 main | drawing | 1.8 s | 1.8 s | 1.66 s | - |
+| 844x390 experiment | drawing | 2.00 s | 1.68 s | 1.22 s | 0.91 s |
+| 390x844 main | pixels | ≈2.4 s (screen top) at every flame | | | |
+| 390x844 experiment | pixels | 2.46 s | 1.85 s | 1.31 s | 1.08 s (2%) |
+| 844x390 main | pixels | ≈2.0 s (screen top) at every flame | | | |
+| 844x390 experiment | pixels | 2.08 s | 1.85 s | 1.31 s | 1.08 s (2%) |
+
+Drawing: the distance where a rock's drawn alpha reaches 0.5 (from the code). Pixels (Chromium, dpr 2, scratch script not kept): a rock of radius 0.05 placed in the boat's lane every 0.05 widths, the 90th-percentile luminance of its disc; lit rocks read 75-200, rocks past the edge 14-48; the last distance above 60 is counted. Night 3, classic, outlines on (default).
+
+**What the numbers say.** On main with Hazard outlines on (the default), round six's glinting rim already shows every rock up to the top of the screen at any flame: the 1.5 s of round four counts the blue band, not what the eye sees. So in pixels the experiment at full flame equals main (both reach the screen top), and below full it shows less: at 20% flame about 1.3 s against about 2.4 s upright. The +30% of the brief exists only by the drawing method upright (+59%); on its side the band already reached the top, so full flame gains 11% there, and the screen caps it. More look-ahead than main would need a smaller `unit` or a lower boat, which round five rejected. 3D was not measured in pixels: from the constants the dark starts 2.7, 1.95 and 1.5 widths ahead at 100%, 50% and 20% (main 2.6), and rock silhouettes still read up to the haze; first person shows little difference, since its low camera already compresses the far river.
+
+**Played** (pause-step, Chromium, night 3 classic): 390x844 with the pulse from a full flame, and 844x390 from 35% flame with one pulse; earlier screenshots at 100/50/20% in all three views. Verdict, mine:
+
+- *More readable:* yes. The edge line and the dark beyond it put the flame bar into the world: at 30% on its side the river is a short lit strip and it is plain why. Embers glowing past the edge read as "light is over there".
+- *More fun:* somewhat, at middle and low flame: an ember beside a rock at the edge of the light is a real choice, and the pulse is a sensible one-button spend. At high flame (most of a run for a player who catches embers) the picture is the same as main, so the idea mostly bites when things already go badly.
+- *Fairer:* no. It is a harder game below full flame and it compounds: a low flame means less warning, which means more hits and fewer embers. The 0.9 s floor holds, but 1.1-1.3 s at low flame is under what blind first players needed on main (round four: deaths came under 1 s; main now shows about 2 s in pixels).
+
+**Open questions for the owner**
+
+- Keep it as a setting (default off) for players who want the theme, or not at all? It should not be the default for new players as tuned.
+- If kept: raise `LIT_MIN` so 20% flame still gives about 1.5 s, or let the glint stay visible past the edge (the dark now hides it), so it is a mood rather than a penalty?
+- Pulse price and gap (12%, 2.5 s) are guesses; a real phone and a person are needed to judge both.
+
+**Checks.** New phone check `lantern flame light` (in `WITH.lantern`): without the parameter the lit route equals the band at 100/50/20% flame, a rock 1.3 ahead shows, and there is no pulse button; with it the light follows the flame (full ≥ main, empty ≥ 0.9 s), the same rock is lit at 100% and dark at 20%, one pulse spends flame and lights far, a night, an endless run and today's run send no POST to `/lab-api/board/**` or `/lab-api/river` while sharing is on, their records carry `light`/`pulse`/`pulses`; the control (same endless run without the parameter) does ask for a board ticket, and its record has none of the keys. With the board-ticket gate removed the check fails (tried once). Not verified: a real phone, touch on the pulse button against a steering finger, 3D in pixels, the Turkish lines read by a native speaker.
+
+**Versions.** `words.js` 18 (index.html, `tutorial.test.mjs`, the five modes); `spark`, `tide`, `duet`, `race` 20, `flame` 14; `view3d.js` 11.

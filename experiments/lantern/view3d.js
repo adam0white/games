@@ -38,6 +38,8 @@ uniform vec3 uWet; // the water's own colour
 uniform float uHaze; // 1: the far end of the river fades into the night (Lantern's own views)
 uniform float uReedK; // reed height, 1 on the lab page
 uniform float uRoute;
+uniform float uFar; // Lantern's flame-light experiment: the far fade comes nearer (1 is the usual picture)
+uniform float uEdge; // and a warm line on the water where the haze starts (0: none)
 uniform float uOutline;
 uniform float uStone; // 0 river banks, 1 the tower's stone, 2 the second sector's violet stone
 uniform vec3 uTint; uniform float uTintK; // the boat's colour
@@ -85,7 +87,7 @@ vec3 shade(vec3 p, vec3 n, vec3 v, vec3 alb, float shin, float ks, float wrap) {
 }
 float routeLight(vec3 p) {
   float ahead = -p.z;
-  return uRoute * smoothstep(0., 0.28, ahead) * (1. - smoothstep(1.65, 3.45, ahead));
+  return uRoute * smoothstep(0., 0.28, ahead) * (1. - smoothstep(1.65 * uFar, 3.45 * uFar, ahead));
 }
 // Fog stretches and the dawn haze in the distance.
 vec3 atmos(vec3 col, vec3 p) {
@@ -95,7 +97,7 @@ vec3 atmos(vec3 col, vec3 p) {
     float nz = vnoise(vec2(p.x * 5. + uTime * 0.15, yA * 3.));
     col = mix(col, vec3(0.5, 0.55, 0.6) * (0.03 + 0.35 * lampW(p)), fg * (0.25 + 0.3 * nz));
   }
-  col *= 1. - uHaze * smoothstep(2.6, 4.1, -p.z);
+  col *= 1. - uHaze * smoothstep(2.6 * uFar, 4.1 * uFar, -p.z);
   col = mix(col, uHorizon, uDawn * smoothstep(1.0, 4.5, length(p - uEye)));
   return col;
 }
@@ -210,6 +212,7 @@ void main() {
     col = shade(vW, n, v, alb, 160., 0.32, 0.6);
     // The moon picks out the channel through the bend. Banks receive no wash.
     col += vec3(0.007, 0.017, 0.032) * routeLight(vW);
+    col += uLampCol * uEdge * 0.05 * exp(-pow((-vW.z - 2.6 * uFar) / 0.035, 2.));
     // the sky in the water
     float fres = 0.02 + 0.98 * pow(1. - max(dot(n, v), 0.), 5.);
     vec3 rd = reflect(-v, n);
@@ -813,6 +816,8 @@ export function createRenderer(canvas) {
     if (u.uHaze) gl.uniform1f(u.uHaze, c.haze);
     if (u.uReedK) gl.uniform1f(u.uReedK, c.reedK);
     if (u.uRoute) gl.uniform1f(u.uRoute, c.route);
+    if (u.uFar) gl.uniform1f(u.uFar, c.far);
+    if (u.uEdge) gl.uniform1f(u.uEdge, c.edge);
     if (u.uOutline) gl.uniform1f(u.uOutline, c.outline);
     if (u.uStone) gl.uniform1f(u.uStone, c.stone);
     if (u.uTint) { gl.uniform3fv(u.uTint, c.tint || [1, 1, 1]); gl.uniform1f(u.uTintK, c.tint ? 0.85 : 0); }
@@ -876,7 +881,7 @@ export function createRenderer(canvas) {
     const near = s.embers.filter(e => !e.got && e.y > s.y - 0.6 && e.y < s.y + 2.6).sort((a, b) => Math.abs(a.y - s.y) - Math.abs(b.y - s.y)).slice(0, 8);
     near.forEach((e, i) => { pt.set([e.x, 0.05, -(e.y - s.y), 0.2], i * 4); ptCol.set(glowCol(e).map(v => v * 0.55), i * 3); });
 
-    const c = { eye, route: Math.min(1, s.light * 3) * (1 - morning * 0.65), outline: f.outline ? 1 : 0, sy: s.y, yb, time, lamp, lampCol, poolLead: poolLead(s), R, pt, ptCol, npt: near.length, amb, horizon, dawnHaze: morning * 0.8, expo: 1.6 + morning * 0.4, wet: f.wet || [0.04, 0.075, 0.09], tint: f.tint, haze: own ? 1 - morning : 0, reedK: first ? 0.6 : 1, stone: own && s.tower ? (s.climb > 50 ? 2 : 1) : 0 };
+    const c = { far: f.far ?? 1, edge: f.edge ?? 0, eye, route: Math.min(1, s.light * 3) * (1 - morning * 0.65), outline: f.outline ? 1 : 0, sy: s.y, yb, time, lamp, lampCol, poolLead: poolLead(s), R, pt, ptCol, npt: near.length, amb, horizon, dawnHaze: morning * 0.8, expo: 1.6 + morning * 0.4, wet: f.wet || [0.04, 0.075, 0.09], tint: f.tint, haze: own ? 1 - morning : 0, reedK: first ? 0.6 : 1, stone: own && s.tower ? (s.climb > 50 ? 2 : 1) : 0 };
 
     const water = ripples(s, f), rip = water && !RIP.hide && water.place(s.y);
     const ground = rip ? PR.ground : P.ground, decal = rip ? PR.decal : P.decal;

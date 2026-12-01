@@ -2324,6 +2324,67 @@ const GAMES = {
     }
     await page.setViewportSize(upright);
   },
+  // The flame-light experiment (2026-12-01, lantern NOTES "Experiment: the flame is your light"), only by link: ?light=flame makes the
+  // lit route end where the flame's light ends, &pulse=1 adds a button that spends flame to light far ahead. Without the link nothing changes.
+  async 'lantern flame light'(page) {
+    const saves = { 'lantern-night': '3', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '120', 'lantern:set:river': 'classic', 'lantern-music': '0', 'hf-lab-send-localhost': '1', 'lantern-name': 'Ada', 'lantern-share': '1', 'lantern-board-id': '11111111-2222-4333-8444-555555555555' };
+    const posts = []; await page.route('**/lab-api/board/**', r => { if (r.request().method() === 'POST') posts.push(r.request().url()); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"rows":[],"place":0}' }); });
+    await page.route('**/lab-api/river', r => { if (r.request().method() === 'POST') posts.push(r.request().url()); return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); });
+    const open = async q => {
+      await page.goto(`${base}/lantern/?lang=en${q}`); await page.evaluate(e => { localStorage.clear(); for (const [k, v] of Object.entries(e)) localStorage.setItem(k, v); }, saves);
+      await page.goto(`${base}/lantern/?lang=en${q}`); await until(page, () => window.lanternState?.().screen === 'menu', 'menu');
+    };
+    const play = async () => { await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run'); await page.evaluate(() => { const s = window.lanternSim(); Object.assign(s, { safe: 9999, embers: [], powers: [], next: Infinity, rocks: [] }); s.warm = 1; }); };
+    // Hold the flame at f for a few frames and read how far ahead the route is lit, and how bright a rock 1.3 river widths ahead is drawn.
+    const at = f => page.evaluate(async f => {
+      const s = window.lanternSim(), rock = { kind: '', len: 0, on: true, a: 0, w: 0, b: 0, wy: 0, ph: 0, phy: 0, vy: 0, ice: false, grazed: false, x: 0.5, x0: 0.5, y: 0, y0: 0, rad: 0.05 }; s.rocks = [rock];
+      const end = performance.now() + 300; await new Promise(done => { const hold = () => { s.light = f; s.warm = 1; rock.x = rock.x0 = s.x; rock.y = rock.y0 = s.y + 1.3; if (performance.now() < end) requestAnimationFrame(hold); else done(); }; hold(); });
+      const [x, y, r] = window.lanternAt(rock.x, rock.y, rock.rad), c = document.getElementById('c'), k = c.width / innerWidth, L = [];
+      const px = c.getContext('2d').getImageData(Math.round((x - r) * k), Math.round((y - r) * k), Math.max(1, Math.round(2 * r * k)), Math.max(1, Math.round(2 * r * k))).data;
+      for (let i = 0; i < px.length; i += 4) L.push(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]); L.sort((a, b) => a - b);
+      const st = window.lanternState(); s.rocks = [];
+      return { lit: st.lit, ahead: st.litAhead, band: (st.row - st.reach) * innerHeight / st.unit, rock: Math.round(L[Math.floor(L.length * 0.9)]) };
+    }, f);
+    await page.setViewportSize({ width: 390, height: 844 });
+    // 1. Without the parameter: the lit route ends where it always has, whatever the flame, and there is no pulse button.
+    await open(''); await play();
+    const main = [await at(1), await at(0.5), await at(0.2)];
+    for (const m of main) assert.ok(!m.lit && Math.abs(m.ahead - m.band) < 1e-6 && m.rock >= 100, `without ?light=flame the lit route is the screen's band (${m.ahead.toFixed(3)} against ${m.band.toFixed(3)}) and a rock 1.3 ahead shows (${m.rock})`);
+    assert.equal(await page.locator('#pulseBtn').count(), 0, 'no pulse button without the link');
+    // 2. With it: the light follows the flame, at full flame at least as far as the band, never under 0.9 s of warning at 0.65 widths/s.
+    await open('&light=flame&pulse=1'); posts.length = 0; await play();
+    const [full, half, low] = [await at(1), await at(0.5), await at(0.2)], none = await at(0.001);
+    assert.ok(full.lit && full.ahead >= main[0].ahead && full.ahead > half.ahead && half.ahead > low.ahead && none.ahead - 0.06 >= 0.9 * 0.65, `the light follows the flame: ${[full, half, low, none].map(r => r.ahead.toFixed(2))} river widths`);
+    assert.ok(full.rock >= 100 && low.rock < 60, `a rock 1.3 ahead is lit at full flame (${full.rock}) and in the dark at 20% (${low.rock})`);
+    // The pulse: some flame for a look far ahead; the button and ↑ both do it, and not again straight away.
+    await page.evaluate(() => { window.lanternSim().light = 0.6; });
+    assert.ok(await page.isVisible('#pulseBtn'), 'the pulse button shows in the run');
+    await page.keyboard.press('ArrowUp'); await sleep(350); await page.keyboard.press('ArrowUp');
+    const pulsed = await page.evaluate(() => ({ light: window.lanternSim().light, ...window.lanternState() }));
+    assert.ok(pulsed.pulses === 1 && pulsed.light < 0.5 && pulsed.litAhead > 1.4, `one pulse spent flame (${pulsed.light.toFixed(2)}) and lit far ahead (${pulsed.litAhead.toFixed(2)})`);
+    // 3. An experiment run is marked in the lab record and sends nothing to the shared boards, the daily board or the co-op river.
+    const sentBefore = labSent(page).length;
+    await page.evaluate(() => { const s = window.lanternSim(); s.light = 0.0001; s.warm = 0; }); await until(page, () => window.lanternState().screen === 'card', 'the flame goes out', 15000);
+    assert.ok(await page.isHidden('#dareRow'), 'no dare from an experiment run');
+    await page.click('#toMenu'); await page.click('#toBoard'); await page.click('#boardPlay'); await until(page, () => window.lanternState().playing && window.lanternState().endless, 'an endless run');
+    await page.evaluate(() => { const s = window.lanternSim(); s.extra = 900; s.y += 2; s.light = 0.0001; s.warm = 0; }); await until(page, () => window.lanternState().screen === 'card', 'the endless run ends', 15000);
+    await page.click('#toMenu'); await page.click('#toModes'); await page.click('#daily'); await page.click('#dayStartGo'); await until(page, () => window.lanternState().playing && window.lanternState().daily, "today's run");
+    await page.evaluate(() => { const s = window.lanternSim(); s.extra = 900; s.y += 2; s.light = 0.0001; s.warm = 0; }); await until(page, () => window.lanternState().screen === 'card', "today's run ends", 15000);
+    await sleep(600); assert.deepEqual(posts, [], 'a night, an endless run and today\'s run with the experiment send nothing to a board or the river');
+    const since = () => labSent(page).slice(sentBefore).filter(r => r.game === 'lantern' && r.kind === 'run');
+    for (let i = 0; i < 60 && since().length < 3; i++) await sleep(100);
+    const runs = since();
+    assert.ok(runs.length >= 3 && runs.every(r => r.data.start.light === 'flame' && r.data.start.pulse === 1), `the lab record marks experiment runs (${runs.map(r => JSON.stringify([r.data.start.light, r.data.start.pulse]))})`);
+    assert.ok(runs.some(r => r.data.summary.light === 'flame' && r.data.summary.pulses === 1), 'and counts the pulses');
+    // The control: the same endless run without the link does take a board ticket, so the spy above can see one.
+    await open(''); await page.click('#toBoard'); await page.click('#boardPlay'); await until(page, () => window.lanternState().playing, 'an endless run');
+    for (let i = 0; i < 40 && !posts.length; i++) await sleep(50);
+    assert.ok(posts.some(u => u.includes('/lab-api/board/lantern')), 'without the link the endless run asks for a board ticket');
+    const plainFrom = labSent(page).length; await page.evaluate(() => { const s = window.lanternSim(); s.light = 0.0001; s.warm = 0; }); await until(page, () => window.lanternState().screen === 'card', 'the plain run ends', 15000);
+    for (let i = 0; i < 60 && !labSent(page).slice(plainFrom).some(r => r.game === 'lantern' && r.kind === 'run'); i++) await sleep(100);
+    const plain = labSent(page).slice(plainFrom).find(r => r.game === 'lantern' && r.kind === 'run');
+    assert.ok(plain && !('light' in plain.data.start) && !('pulse' in plain.data.start) && !('light' in plain.data.summary), 'a run without the link has no experiment keys in its record');
+  },
   async 'lantern round eight'(page) {
     // The seventh pair of blind first players (2026-12-01). Each fix has a line here, by its number in NOTES.md, "Round eight", where the
     // measurements are. The difficulty is not touched; these are view, words, menus and input only.
@@ -3187,7 +3248,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['lantern flame light', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';
