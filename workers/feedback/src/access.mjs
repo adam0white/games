@@ -16,8 +16,10 @@ function b64url(text) {
 }
 const part = text => JSON.parse(decoder.decode(b64url(text)));
 
-async function loadKeys(url, fetcher) {
-  const response = await fetcher(url, { cf: { cacheTtl: 300 } });
+// The routine load may come from the edge cache; a refetch for an unknown key id must not, or a key rotation
+// would keep serving the old set for minutes and refuse everyone.
+async function loadKeys(url, fetcher, fresh = false) {
+  const response = await fetcher(url, fresh ? { cache: 'no-store' } : { cf: { cacheTtl: 300 } });
   if (!response.ok) throw new Error(`certs ${response.status}`);
   const { keys = [] } = await response.json();
   const map = new Map();
@@ -31,7 +33,7 @@ async function loadKeys(url, fetcher) {
 
 async function keyFor(kid, url, fetcher) {
   if (cache.url !== url) await loadKeys(url, fetcher);
-  if (!cache.keys.has(kid) && Date.now() - cache.at > REFETCH_GAP) await loadKeys(url, fetcher);
+  if (!cache.keys.has(kid) && Date.now() - cache.at > REFETCH_GAP) await loadKeys(url, fetcher, true);
   return cache.keys.get(kid) ?? null;
 }
 

@@ -62,10 +62,9 @@ const readPolicy = () => cf(['zero-trust', 'access', 'policies', 'get', TESTER_P
 const policyEmails = policy => (policy.include ?? []).map(rule => rule?.email?.email?.toLowerCase()).filter(Boolean);
 function writePolicy(policy, include) {
   if (policy.id !== TESTER_POLICY || policy.name !== 'Play testers') throw new Error('Unexpected policy; not editing it.');
-  cf(['zero-trust', 'access', 'policies', 'update', TESTER_POLICY], {
-    name: policy.name, decision: policy.decision, include, exclude: policy.exclude ?? [], require: policy.require ?? [],
-    session_duration: policy.session_duration,
-  });
+  // Send back everything the policy has, so settings this script does not know about are kept.
+  const { id, created_at, updated_at, app_count, reusable, ...rest } = policy;
+  cf(['zero-trust', 'access', 'policies', 'update', TESTER_POLICY], { ...rest, include });
 }
 
 async function api(path, body) {
@@ -158,9 +157,10 @@ else if (command === 'audio' && args.length === 2) {
 } else if (command === 'tester' && args[0] === 'add' && args[1]) {
   const email = args[1].trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('That is not an email address.');
+  // The id first: if it is refused, the person is not let in under a random id by mistake.
+  const { tester } = await (await api('tester', { email, id: flags.id, lang: flags.lang })).json();
   const policy = readPolicy();
   if (!policyEmails(policy).includes(email)) writePolicy(policy, [...policy.include, { email: { email } }]);
-  const { tester } = await (await api('tester', { email, id: flags.id, lang: flags.lang })).json();
   console.log(`Added ${email} as ${tester.id}. Send them ${ORIGIN}/notes/ and tell them to sign in with that address.`);
 } else if (command === 'tester' && args[0] === 'remove' && args[1]) {
   const email = args[1].trim().toLowerCase();

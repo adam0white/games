@@ -257,11 +257,14 @@ async function staff(request, env, path, now) {
     if (!current) {
       await env.DB.prepare('INSERT INTO testers (id, email, lang, created_at) VALUES (?, ?, ?, ?)').bind(id, email, lang ?? 'en', now).run();
     } else {
+      // One batch is one transaction in D1: the email and its notes move together or not at all.
+      const steps = [];
       if (current.id !== id) {
-        await env.DB.prepare('UPDATE testers SET id = ? WHERE email = ?').bind(id, email).run();
-        await env.DB.prepare('UPDATE messages SET tester = ? WHERE tester = ?').bind(id, current.id).run();
+        steps.push(env.DB.prepare('UPDATE testers SET id = ? WHERE email = ?').bind(id, email));
+        steps.push(env.DB.prepare('UPDATE messages SET tester = ? WHERE tester = ?').bind(id, current.id));
       }
-      if (lang) await env.DB.prepare('UPDATE testers SET lang = ? WHERE email = ?').bind(lang, email).run();
+      if (lang) steps.push(env.DB.prepare('UPDATE testers SET lang = ? WHERE email = ?').bind(lang, email));
+      if (steps.length) await env.DB.batch(steps);
     }
     return json({ tester: await env.DB.prepare('SELECT id, email, lang, created_at, last_seen FROM testers WHERE email = ?').bind(email).first() });
   }

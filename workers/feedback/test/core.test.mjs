@@ -26,7 +26,7 @@ function fakeEnv({ ai } = {}) {
   const calls = [];
   return {
     calls, objects,
-    DB: { prepare },
+    DB: { prepare, batch: async statements => { sqlite.exec('BEGIN'); try { const out = []; for (const s of statements) out.push(await s.run()); sqlite.exec('COMMIT'); return out; } catch (e) { sqlite.exec('ROLLBACK'); throw e; } } },
     LAB: {
       put: async (key, bytes) => { objects.set(key, bytes); },
       get: async key => (objects.has(key) ? { body: objects.get(key), arrayBuffer: async () => objects.get(key).buffer } : null),
