@@ -2,6 +2,7 @@ import { MAIN, EXPERIMENTS, TRIALS } from '../../experiments/catalog.js';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { SMALL } from '../../small/catalog.js';
+import { SITE_NAME } from '../../all/site.js';
 import { fieldPoint, pointerDrag } from './lab-pages.mjs';
 import { checkDay } from './clock.mjs';
 
@@ -414,6 +415,7 @@ const smallState = page => page.evaluate(() => window.smallState());
 async function smallGo(page, until, base, query = `?lang=en&day=${DAY}`) { await page.goto(`${base}/small/${query}`); await until(page, () => window.smallState, 'home script'); }
 // The root page's title (experiments/all/hub.js W.title), chosen by the process in experiments/all/NOTES.md.
 const TITLE = { en: 'Pick a game', tr: 'Bir oyun seç' };
+// The site's name, one constant (experiments/all/site.js); the heading stays "Pick a game".
 export const pageRuns = {
   // The all-games page (the site root, files in experiments/all/) and the experiments page (/experiments/) it links to.
   // The root: every main game is a card with a sized picture in the default look, the filter by how a game is played
@@ -695,7 +697,8 @@ export const pageRuns = {
     await page.click('#view');
     await page.click('#lang'); assert.equal(new URL(page.url()).searchParams.has('lang'), false, 'back to English: the address drops the language');
     await page.reload(); await ready(); assert.equal(await page.textContent('h1'), TITLE.en, 'and a reload stays in English');
-    assert.equal(await page.evaluate(() => document.title), TITLE.en, 'the tab says the title too');
+    assert.equal(await page.evaluate(() => document.title), `${TITLE.en} · ${SITE_NAME.en}`, 'the tab says the title and the site\'s name');
+    assert.equal(await page.textContent('#brand'), SITE_NAME.en, 'the site\'s name above the heading');
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('all:set:') && k !== 'kit:lang').join()), '', 'the all-games page writes only its own keys and the language');
 
     await page.goto(`${base}/experiments/`); await until(page, () => window.experimentsState, 'the experiments page script');
