@@ -555,7 +555,8 @@ function levels() {
     claim(kept === races.length && margin >= 1.4 && gap >= RACE_FLOOR.gap + 0.15, `a link from the fastest possible bot passes the floor on every race (${kept}/${races.length}; its time is at least ${margin.toFixed(2)} x the floor, its shortest gap ${gap.toFixed(2)} s)`);
     const forged = raceText(8, Array.from({ length: levelDef(8).goal.fix }, (_, i) => (i + 1) * 0.1));
     const late = raceText(8, Array.from({ length: levelDef(8).goal.fix }, (_, i) => (i < 16 ? (i + 1) * 0.1 : 30)));
-    claim(raceFrom(forged) === null && raceFrom(late) === null, `a hand-made link is refused: level 8 in ${(levelDef(8).goal.fix * 0.1).toFixed(1)} s, and 16 repairs in 1.6 s then one at 30 s`);
+    const even = raceText(8, Array.from({ length: levelDef(8).goal.fix }, (_, i) => (i + 1) * 0.5)); // every gap allowed, the whole run too fast
+    claim(raceFrom(forged) === null && raceFrom(late) === null && raceFrom(even) === null, `a hand-made link is refused: level 8 in ${(levelDef(8).goal.fix * 0.1).toFixed(1)} s, 16 repairs in 1.6 s then one at 30 s, and ${(levelDef(8).goal.fix * 0.5).toFixed(1)} s in even 0.5 s steps`);
   }
   for (const def of races) {
     const won = level(def, skilled(SKILLS.average)), times = won.s.times.slice(0, def.goal.fix), back = raceFrom(raceText(def.n, times));
