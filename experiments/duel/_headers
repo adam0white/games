@@ -1,0 +1,7 @@
+# Safety headers (client audit 2026-11-30), lifted under /duel/ by scripts/build.mjs. No page here has an inline script,
+# so scripts come only from this site. An inline <script> or a script from another host needs this policy changed.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://play.adamwhite.work https://human.adamwhite.work; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
