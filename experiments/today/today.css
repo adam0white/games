@@ -158,8 +158,10 @@ ul.club-rows { list-style: none; margin: 0; padding: 0; }
 /* A daily row: the drawing on the left, the ✓ on its corner. */
 .dailies a.go .dthumb { width: 72px; height: 54px; margin: -2px 0 -2px -4px; border-radius: 9px; }
 .dailies a.go { position: relative; }
-.dailies .daily.done .mark { position: absolute; left: 58px; top: 4px; width: 20px; height: 20px; border: 2px solid var(--ink); box-sizing: content-box; }
-@media (min-width: 640px) { .dailies a.go .dthumb { width: 92px; height: 60px; } .dailies .daily.done .mark { left: 78px; } }
+/* The ✓ on the drawing's top right corner, wherever the row's words put the drawing. */
+.dailies .daily.done .mark { position: absolute; left: 58px; top: calc(50% - 33px); width: 20px; height: 20px; border: 2px solid var(--ink); box-sizing: content-box; }
+@media (max-width: 359px) { .dailies a.go .dthumb { width: 56px; height: 42px; } .dailies .daily.done .mark { left: 42px; top: calc(50% - 27px); } }
+@media (min-width: 640px) { .dailies a.go .dthumb { width: 92px; height: 60px; } .dailies .daily.done .mark { left: 78px; top: calc(50% - 36px); } }
 /* A table: its game across the top, faded into the card. */
 .board { position: relative; overflow: hidden; }
 .board .head-art { height: 64px; margin: -12px -14px 10px; }
