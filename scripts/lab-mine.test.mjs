@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { settings, firstSessions } from './lab-mine.mjs';
+import { settings, firstSessions, silentPresses, afterEnd } from './lab-mine.mjs';
 
 const run = (player, started, events, start = null) => ({ player, at: started, data: { started, start, events } });
 const set = (t, name, from, to) => ({ t, type: 'setting', data: { name, from, to } });
@@ -72,4 +72,15 @@ test('firstSessions: an id made by switching recording back on is not a new brow
   assert.equal(out.players, 1); assert.equal(out.switched, 1); assert.equal(out.fresh.players, 1);
   // Known bad case: if the filter were dropped, b would count as a second browser.
   assert.notEqual(out.players, 2);
+||||||| parent of c5a380df (Lab miner: idle only for traced runs, button presses with no tap, choice after a run (lab-fsf))
+
+test('silentPresses: a button press with no click after it is counted; a press then click is not', () => {
+  const runs = [{ data: { trace: [[0, 'p', 'Brace', 'grip'], [100, 'p', 'Play', 'play'], [150, 'b', 'Play', 'play'], [3000, 'p', 'Brace', 'grip'], [5000, 'b', 'Brace', 'grip']] } }];
+  assert.deepEqual(silentPresses(runs), [['Brace', 2]]);
+});
+
+test('afterEnd: a choice between runs is tied to the run of its session that ended just before', () => {
+  const runs = [{ session: 's', data: { ended: 100, outcome: 'rock' } }, { session: 's', data: { ended: 500, outcome: 'dawn' } }, { session: 't', data: { ended: 50, outcome: 'bank' } }];
+  const between = [{ session: 's', at: 600, data: { events: [{ type: 'share' }] } }, { session: 's', at: 200, data: { events: [{ type: 'retry' }] } }, { session: 'u', at: 1, data: { events: [{ type: 'menu' }] } }];
+  assert.deepEqual(afterEnd(runs, between).sort(), [['dawn → share', 1], ['rock → retry', 1]]);
 });

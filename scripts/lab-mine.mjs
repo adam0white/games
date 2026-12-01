@@ -89,7 +89,9 @@ function moments(run) {
   return out.sort((a, b) => a.t - b.t);
 }
 // Gaps of at least IDLE_MS with nothing from the player or the game, not counting time the page was hidden.
+// A run without an input trace has no inputs to see, so its gaps between game events are not idle time (lab-fsf).
 function idleGaps(run) {
+  if (!(run.data.trace ?? []).length) return [];
   const m = moments(run).filter(m => !(m.what === 'trace' && m.x[1] === 'fps'));
   const end = run.data.ended - run.data.started, gaps = [];
   let last = 0, hidden = false;
@@ -103,8 +105,29 @@ function idleGaps(run) {
   return gaps;
 }
 const lastEvent = run => (run.data.events ?? []).at(-1);
-const lastTap = run => (run.data.trace ?? []).filter(x => x[1] === 'b' && x[0] >= 0).at(-1);
-const where = run => { const e = lastEvent(run), b = lastTap(run); return [e ? `${e.type}${e.data !== undefined ? ' ' + short(e.data, 40) : ''} at ${secs(e.t)}` : 'no game event', b ? `tap "${b[2]}" at ${secs(b[0])}` : ''].filter(Boolean).join('; '); };
+const lastTap = run => (run.data.trace ?? []).filter(x => (x[1] === 'b' || x[1] === 'p') && x[0] >= 0).at(-1);
+// Button presses (trace 'p', since 2026-12-01) that no click on the same button followed within 1.5 s: the button was
+// disabled, or it acts on pointerdown. Either way the trace said nothing about it before (lab-fsf).
+export function silentPresses(runs) {
+  const out = [];
+  for (const r of runs) {
+    const tr = r.data.trace ?? [];
+    for (const [i, x] of tr.entries()) if (x[1] === 'p' && !tr.slice(i + 1).some(y => y[1] === 'b' && y[2] === x[2] && y[0] - x[0] <= 1500)) out.push(x[2]);
+  }
+  return count(out);
+}
+// The choice made after a run ended (retry, menu, share...): each between-runs record of a session is tied to the run of
+// that session that ended last before it (lab-fsf).
+export function afterEnd(runs, between) {
+  const pairs = [];
+  for (const b of between) {
+    const prev = runs.filter(r => r.session === b.session && r.data.ended <= b.at).sort((a, c) => a.data.ended - c.data.ended).at(-1);
+    if (!prev) continue;
+    for (const e of b.data.events ?? []) pairs.push(`${prev.data.outcome ?? 'unfinished'} → ${e.type}`);
+  }
+  return count(pairs);
+}
+const where = run => { const e = lastEvent(run), b = lastTap(run); return [e ? `${e.type}${e.data !== undefined ? ' ' + short(e.data, 40) : ''} at ${secs(e.t)}` : 'no game event', b ? `${b[1] === 'p' ? 'press on' : 'tap'} "${b[2]}" at ${secs(b[0])}` : ''].filter(Boolean).join('; '); };
 
 // Player settings (owner 2026-11-27: give players options as settings with a default, then count who changes them and to
 // what). Games send `setting {name, from, to}` events and may put the active values in a run's start. Per setting: how
@@ -195,6 +218,8 @@ export function analyse(records) {
         top: gaps.sort((a, b) => b.ms - a.ms).slice(0, 5).map(x => ({ runId: x.run.runId, from: x.from, ms: x.ms, before: (x.run.data.events ?? []).filter(e => e.t <= x.from).at(-1)?.type ?? '' })) },
       events: count(runs.flatMap(r => r.data.events ?? []), e => e.type),
       between: count(g.between.flatMap(r => r.data.events ?? []), e => e.type),
+      afterEnd: afterEnd(runs, g.between),
+      silent: silentPresses(runs),
       traced: traced.length,
       devices: count(runs, r => r.data.env?.device ?? null),
       viewports: count(runs.filter(r => r.data.env), r => `${r.data.env.w}x${r.data.env.h}`),
@@ -250,6 +275,8 @@ function gameReport(game, r) {
   if (r.idle.top.length) L.push('', table(['run', 'from', 'idle', 'last game event before'], r.idle.top.map(x => [x.runId.slice(0, 8), secs(x.from), secs(x.ms), x.before])));
   L.push('', '## Game events', '', table(['event', 'times'], r.events.slice(0, 30)));
   if (r.between.length) L.push('', '**Outside a run:**', '', table(['event', 'times'], r.between));
+  if (r.afterEnd?.length) L.push('', '**After a run ended** (the run that ended last in that session, then the choice):', '', table(['outcome → choice', 'times'], r.afterEnd));
+  if (r.silent?.length) L.push('', '**Button presses with no tap** (no click on that button within 1.5 s: disabled, or it acts on press):', '', table(['button', 'presses'], r.silent));
   if (r.first?.players) L.push('', '## First session of each browser', '', `${r.first.players} browser(s) have a first session in this range (${r.first.ids} player id(s); ids that shared a tab's session are one browser); ${r.first.oneRun} played one run and stopped; runs in a first session (median): ${r.first.runsP50}. First run's mode: ${r.first.byMode.map(([k, n]) => `${k} ×${n}`).join(', ')}.`,
     '', 'Outcomes reached at least once in that first session (browsers):', '', table(['outcome', 'browsers'], r.first.reached),
     '', `**Fresh first sessions** (first run starts at night/level/day/tier 1, not from a carried save): ${r.first.fresh.players}; ${r.first.fresh.oneRun} played one run and stopped. First run's mode: ${r.first.fresh.byMode.map(([k, n]) => `${k} ×${n}`).join(', ') || '-'}. A gate such as "reached dawn in the first session" reads this row.${r.first.switched ? ` Left out: ${r.first.switched} id(s) made by switching recording back on (a browser seen before).` : ''}`,
@@ -285,7 +312,7 @@ function timeline(run) {
     else {
       const [, type, ...a] = m.x;
       const text = { d: () => `press (${a[0]}, ${a[1]}) ${({ m: 'mouse', t: 'touch', p: 'pen' })[a[2]] ?? ''} on ${({ c: 'canvas', b: 'button', f: 'field' })[a[3]] ?? 'page'}`, u: () => `release (${a[0]}, ${a[1]})`, x: () => `cancel (${a[0]}, ${a[1]})`,
-        k: () => `key ${a[0]}${a[1] ? ' +' + a[1] : ''}`, K: () => `key up ${a[0]}`, kf: () => 'key in a text field', b: () => `tap "${a[0]}"${a[1] ? ' #' + a[1] : ''}`,
+        k: () => `key ${a[0]}${a[1] ? ' +' + a[1] : ''}`, K: () => `key up ${a[0]}`, kf: () => 'key in a text field', b: () => `tap "${a[0]}"${a[1] ? ' #' + a[1] : ''}`, p: () => `  on "${a[0]}"${a[1] ? ' #' + a[1] : ''}`,
         fps: () => `frames p50 ${a[0]} ms, p95 ${a[1]} ms, worst ${a[2]} ms (${a[3]})`, err: () => `ERROR ${a[0]}: ${a[1]} ${a[2] ? '[' + a[2] + ']' : ''}`, resize: () => `resize ${a[0]}x${a[1]}` }[type];
       L.push(`${stamp(m.t)}  ${text ? text() : type}`);
     }

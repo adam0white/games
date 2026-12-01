@@ -374,4 +374,19 @@ test('navigator.webdriver tags records as agent runs; a person is untagged', asy
     await settle(() => seen.some(r => r.data?.final));
     assert.equal(seen.find(r => r.data?.final).runSource, webdriver ? 'agent' : undefined, `webdriver ${webdriver}`);
   }
+||||||| parent of c5a380df (Lab miner: idle only for traced runs, button presses with no tap, choice after a run (lab-fsf))
+
+// lab-fsf: a press on a button records the button's words even when no click follows (disabled, or acts on press).
+test('a press on a button records its words; a press on the page does not', async () => {
+  const p = page();
+  const { mod, seen, fetch } = await lab();
+  const rec = mod.lab('haul', { fetch }); rec.notice(p.el('DIV'));
+  rec.start({});
+  const brace = p.el('BUTTON', { textContent: 'Brace', id: 'grip' }); brace.attrs['aria-label'] = 'Brace';
+  p.fire('pointerdown', { clientX: 10, clientY: 10, target: brace });
+  p.fire('pointerdown', { clientX: 20, clientY: 20 });
+  rec.end('won', {});
+  await settle(() => seen.some(r => r.data?.final));
+  const [run] = joinRuns(seen);
+  assert.deepEqual(run.data.trace.filter(x => x[1] === 'p').map(x => [x[2], x[3]]), [['Brace', 'grip']]);
 });
