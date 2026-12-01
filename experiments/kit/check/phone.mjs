@@ -1290,6 +1290,17 @@ const GAMES = {
     // the rival of a race level: it hurries when the player leads, makes mistakes, and stands on the bar
     await page.goto(`${base}/fixit/?labRunSource=agent&lang=en&level=8`); await page.click('#play'); await page.click('#startLevel'); await page.evaluate(() => { window.fixitSim().served = 5; });
     await until(page, () => window.fixitSim().rival.hurry, 'the rival speeds up'); await page.evaluate(() => { const s = window.fixitSim(); s.rival.next = s.clock; }); await until(page, () => window.fixitSim().rival.gag, 'it makes a mistake');
+    // The daily stall is one stall for everyone: ?golden= and a longer ?day= (open-stall check parameters) do not change it,
+    // and a run that a parameter did change says so in its record (`hooks`).
+    await page.evaluate(() => { localStorage.setItem('fixit-save', JSON.stringify({ ...JSON.parse(localStorage.getItem('fixit-save') || '{}'), shifts: 1 })); localStorage.setItem('hf-lab-send-localhost', '1'); });
+    await page.goto(`${base}/fixit/?labRunSource=agent&lang=en&golden=1&day=600`); await until(page, () => window.fixitState?.().dailyOpen, 'the daily stall is open');
+    await page.click('#daily'); await until(page, () => window.fixitState().screen === 'play', 'the daily runs');
+    const daily = await page.evaluate(() => { const s = window.fixitSim(); return { day: s.day, golden: [s.cust, ...s.queue].filter(c => c?.golden).length }; });
+    assert.deepEqual(daily, { day: 90, golden: 0 }, 'the daily stall takes no golden or longer-day parameter');
+    await page.click('#pause'); await page.click('#quit');
+    const dailyRun = () => labRuns(page, 'fixit').filter(r => r.data?.start?.mode === 'daily').at(-1);
+    for (let i = 0; i < 80 && !dailyRun(); i++) await sleep(100);
+    assert.deepEqual(dailyRun()?.data.start.hooks, { day: 90 }, 'the record names the shortened-day parameter');
   },
   borrowed: page => started(page, 'borrowed', 'borrowedState', '#toMenu'),
   advisors: page => started(page, 'advisors', 'advisorsState', '#toMenu'),
