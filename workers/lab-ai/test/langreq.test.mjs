@@ -24,12 +24,14 @@ const read = env => call(env, req(null, { method: 'GET', origin: null }));
 const ok = (lang, extra = {}) => ({ lang, page: 'ant-promotion', cur: 'en', ...extra });
 
 test('a typed name maps to a language code in English, Turkish or the language itself, else other', () => {
-  for (const [name, code] of [['Spanish', 'es'], ['español', 'es'], ['İspanyolca', 'es'], ['ispanyolca', 'es'], ['  GERMAN ', 'de'], ['Almanca', 'de'], ['Deutsch', 'de'], ['fr', 'fr'], ['Kürtçe', 'ku'], ['日本語', 'ja'], ['Farsça', 'fa'], ['Klingon', 'other'], ['<script>', 'other']]) assert.equal(langCode(name), code, name);
+  for (const [name, code] of [['Spanish', 'es'], ['español', 'es'], ['İspanyolca', 'es'], ['ispanyolca', 'es'], ['  GERMAN ', 'de'], ['Almanca', 'de'], ['Deutsch', 'de'], ['fr', 'other'], ['no', 'other'], ['Kürtçe', 'ku'], ['日本語', 'ja'], ['Farsça', 'fa'], ['Klingon', 'other'], ['<script>', 'other']]) assert.equal(langCode(name), code, name);
 });
 
 test('only lang, page and cur are accepted, each checked', () => {
   assert.deepEqual(validateLangRequest(ok('French')), { code: 'fr', page: 'ant-promotion', cur: 'en' });
   assert.deepEqual(validateLangRequest(ok('French', { page: '' })), { code: 'fr', page: '/', cur: 'en' });
+  assert.deepEqual(validateLangRequest(ok('French', { page: 'small' })), { code: 'fr', page: 'small', cur: 'en' });
+  assert.deepEqual(validateLangRequest(ok('French', { page: 'buy-cheap-pills' })), { code: 'fr', page: 'other', cur: 'en' }, 'a page the site does not have is counted as other');
   for (const bad of [null, [], {}, ok(''), ok('   '), ok('x'.repeat(LANGREQ.name + 1)), ok(5), ok('French', { cur: 'de' }), ok('French', { page: '../x' }), ok('French', { page: 'A' }), { ...ok('French'), note: 'hi' }]) assert.equal(validateLangRequest(bad), null, JSON.stringify(bad));
 });
 
@@ -45,7 +47,7 @@ test('a request is counted by code; the typed text is stored nowhere', async () 
   assert.deepEqual(body.rows, [{ code: 'es', page: '/', cur: 'tr', n: 1 }, { code: 'es', page: 'ant-promotion', cur: 'en', n: 1 }, { code: 'other', page: 'ant-promotion', cur: 'en', n: 1 }]);
   const dump = JSON.stringify([...env.objects.values()].map(o => o.sql.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(t => o.sql.db.prepare(`SELECT * FROM ${t.name}`).all())));
   assert.doesNotMatch(dump, /Español|spanish|secret|203\.0\.113|198\.51/i, 'no typed text and no address in storage');
-  assert.deepEqual(env.keys, ['lang:203.0.113.5', 'lang:203.0.113.5', 'lang:198.51.100.7'], 'the limiter has a key of its own');
+  assert.deepEqual(env.keys, ['lang:203.0.113.5', 'lang:203.0.113.5', 'lang:198.51.100.7', 'langread:203.0.113.5'], 'the limiter has keys of its own');
 });
 
 test('one address adds at most perAddress a day, the site at most daily; past that the answer is still ok', async () => {

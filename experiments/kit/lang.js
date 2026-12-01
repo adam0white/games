@@ -82,7 +82,9 @@ export function langAsk(button, { lang = () => document.documentElement.lang, se
     $('.close').textContent = w.cancel; $('[type=submit]').textContent = w.send;
     for (const name of COMMON[cur]) { const o = document.createElement('option'); o.value = name; $('datalist').append(o); }
     const status = $('[role=status]'), input = $('input'), submit = $('[type=submit]');
-    $('.close').addEventListener('click', () => dialog.close());
+    // A browser without <dialog> (Safari before 15.4) gets an open element; Close then removes it.
+    const shut = () => { if (typeof dialog.close === 'function') dialog.close(); else { dialog.remove(); dialog = null; ask.focus(); } };
+    $('.close').addEventListener('click', shut);
     dialog.addEventListener('close', () => { ask.focus(); dialog?.remove(); dialog = null; });
     $('form').addEventListener('submit', async e => {
       e.preventDefault();

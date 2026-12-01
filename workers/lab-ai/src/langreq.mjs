@@ -6,6 +6,12 @@
 // addressTag), so one address adds at most LANGREQ.perAddress a day. One instance of an existing Durable Object class holds
 // it (DailyCounter, named 'lang-requests'), so no migration is needed.
 import { originAllowed, readCapped, clientKey, addressTag, utcDay } from './core.mjs';
+import catalog from '../../../experiments/kit/games.json' with { type: 'json' };
+
+// The pages a request may come from: the site's own top-level pages and every experiment on the notes page's list
+// (experiments/kit/games.json; a small game counts as 'small'). Anything else is counted as 'other', so no caller-chosen
+// text is stored (review, 2026-12-01).
+export const PAGES = new Set(['/', 'small', 'experiments', 'today', 'about', ...catalog.games.map(g => String(g.slug))]);
 
 // body: the most bytes a post may carry. name: the longest name accepted. perAddress: requests one address adds in a UTC
 // day. daily: requests the site takes in a UTC day, worldwide. Past either, the answer is still 200 (the player sees
@@ -38,8 +44,9 @@ export const LANGUAGES = {
 };
 const fold = s => String(s).normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase('en').replace(/ı/g, 'i').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const NAMES = new Map();
-for (const [code, names] of Object.entries(LANGUAGES)) { NAMES.set(code, code); for (const n of names) NAMES.set(fold(n), code); }
-// The code for a typed name, or 'other'. "Español", "spanish", "İspanyolca" and "es" all give 'es'.
+for (const [code, names] of Object.entries(LANGUAGES)) for (const n of names) NAMES.set(fold(n), code);
+// The code for a typed name, or 'other'. "Español", "spanish" and "İspanyolca" all give 'es'. A bare code ("es") is
+// not matched: "no" and "it" are words too.
 export const langCode = name => NAMES.get(fold(name)) ?? 'other';
 
 // { lang, page, cur }: lang the typed name (1 to LANGREQ.name characters), page the first path segment of the page it was
@@ -52,7 +59,7 @@ export function validateLangRequest(body) {
   if (typeof lang !== 'string' || !lang.trim() || [...lang].length > LANGREQ.name) return null;
   if (typeof page !== 'string' || !/^(?:[a-z0-9]+(?:-[a-z0-9]+)*)?$/.test(page) || page.length > 40) return null;
   if (!HAVE.includes(cur)) return null;
-  return { code: langCode(lang), page: page || '/', cur };
+  return { code: langCode(lang), page: PAGES.has(page || '/') ? page || '/' : 'other', cur };
 }
 
 function tables(sql) {
@@ -97,6 +104,8 @@ export async function handleLangRequest(request, env, ctx = { waitUntil() {} }, 
   const store = () => env.DAILY.get(env.DAILY.idFromName('lang-requests')), cache = deps.cache;
   if (request.method === 'GET') {
     if (cache) { const hit = await cache.match(cacheKey()); if (hit) return json(200, await hit.json(), origin); }
+    // A read that misses the cache wakes the object, so it is limited per address too.
+    try { if (!(await env.PER_IP.limit({ key: `langread:${clientKey(request)}` })).success) return json(429, { error: 'busy' }, origin); } catch { return json(429, { error: 'busy' }, origin); }
     let state;
     try { state = await store().langRead(); } catch (error) { console.error(error); return json(503, { error: 'store' }, origin); }
     if (cache) ctx.waitUntil(cache.put(cacheKey(), new Response(JSON.stringify(state), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${LANGREQ.cacheSeconds}` } })));
