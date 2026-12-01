@@ -49,7 +49,15 @@ export function renderInvite(doc, invite, { t }) {
 export function startClubs({ doc = document, t, num, where = location, onChange = () => {} }) {
   const $ = id => doc.getElementById(id);
   let infos = {}, note = '', noteCode = '', joining = clubFromLink(where), invite = null, busy = false;
-  const state = () => ({ clubs: clubs().map(x => ({ code: x.c, name: x.n, members: infos[x.c]?.members ?? null, rows: infos[x.c]?.rows?.length ?? null, error: infos[x.c]?.error ?? null })), note, joining, invite });
+  // Leave takes a second tap: the first turns the button into "Tap again to leave" for this club only (no dialog). It
+  // turns back when focus leaves it, after a few seconds, or on any other club action.
+  let armed = '', disarm = 0;
+  const LEAVE_WAIT = 5000;
+  const unarm = () => {
+    clearTimeout(disarm); armed = '';
+    for (const b of $('clubs')?.querySelectorAll('.club-leave.armed') ?? []) { b.classList.remove('armed'); b.textContent = t('clubLeave'); }
+  };
+  const state = () => ({ clubs: clubs().map(x => ({ code: x.c, name: x.n, members: infos[x.c]?.members ?? null, rows: infos[x.c]?.rows?.length ?? null, error: infos[x.c]?.error ?? null })), note, joining, invite, armed });
 
   function draw() {
     const list = $('clubs'); if (!list) return;
@@ -66,8 +74,17 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
       const tools = el(doc, 'p', 'club-tools');
       const invite = el(doc, 'button', 'club-invite', t('clubInvite')); invite.type = 'button';
       invite.addEventListener('click', () => invitePressed(club));
-      const leave = el(doc, 'button', 'club-leave', t('clubLeave')); leave.type = 'button';
-      leave.addEventListener('click', async () => { if (busy) return; busy = true; await leaveClub(club.c); delete infos[club.c]; note = t('clubLeft', { name: club.n }); noteCode = ''; busy = false; draw(); onChange(); });
+      const leave = el(doc, 'button', 'club-leave' + (armed === club.c ? ' armed' : ''), t(armed === club.c ? 'clubLeaveSure' : 'clubLeave')); leave.type = 'button';
+      const calm = () => { if (armed === club.c) unarm(); };
+      leave.addEventListener('blur', calm);
+      leave.addEventListener('click', async () => {
+        if (busy) return;
+        if (armed !== club.c) {
+          // The label changes in place, so the focus (and a keyboard's second press) stays on this button.
+          unarm(); armed = club.c; leave.textContent = t('clubLeaveSure'); leave.classList.add('armed'); disarm = setTimeout(calm, LEAVE_WAIT); return;
+        }
+        unarm(); busy = true; await leaveClub(club.c); delete infos[club.c]; note = t('clubLeft', { name: club.n }); noteCode = ''; busy = false; draw(); onChange();
+      });
       tools.append(invite, leave); card.append(tools);
       if (noteCode === club.c && note) { const p = el(doc, 'p', 'club-note', note); card.append(p); }
       list.append(card);
@@ -80,6 +97,7 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
   }
 
   async function invitePressed(club) {
+    unarm();
     const url = clubLink(club.c, where);
     const how = await shareLink(url, t('clubInviteText', { name: club.n }));
     note = how === 'copied' ? t('clubCopied') : how === 'shared' ? '' : t('clubShow', { url }); noteCode = club.c;
@@ -105,7 +123,7 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
   }
 
   async function join(code) {
-    if (busy) return; busy = true;
+    if (busy) return; busy = true; unarm();
     dropLink();
     const out = await joinClub(code);
     busy = false; joining = ''; invite = null;
@@ -115,7 +133,7 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
   }
 
   $('clubMake').addEventListener('submit', async e => {
-    e.preventDefault(); if (busy) return;
+    e.preventDefault(); if (busy) return; unarm();
     const name = $('clubName').value.trim();
     if (!name) { $('clubName').focus(); return; }
     busy = true; $('clubMakeGo').disabled = true;

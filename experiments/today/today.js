@@ -5,7 +5,7 @@ import { words } from '../kit/i18n.js';
 import { readJson } from '../kit/save.js';
 import { renderFollow } from './follow.js';
 import { TABLES } from './words.js';
-import { today as dailiesNow, utcDay, localDay, myBests, GRAPEVINE_DAILY_AT } from './dailies.js';
+import { today as dailiesNow, utcDay, myBests, listDailies, utcDate, withLang, GRAPEVINE_DAILY_AT } from './dailies.js';
 import { model, fetchPulse, renderBoard, renderFeed, parLine, el } from './pulse.js';
 import { NEWS } from './news.js';
 import { gameName } from './names.js';
@@ -18,8 +18,9 @@ let pulse = null, pulseState = 'waiting', state = [], mine = {}, clubs = null;
 
 const num = n => new Intl.NumberFormat(lang()).format(n);
 const boardName = game => t('b_' + game);
-// The visitor's own date: the dailies are the UTC day's, and the line under it says when they change.
-const dayDate = () => new Intl.DateTimeFormat(lang(), { dateStyle: 'full' }).format(new Date());
+// The page's day is the UTC day, as the boards and most dailies roll at 00:00 UTC; the line under the dailies names the
+// ones that follow the phone's own midnight.
+const dayDate = () => t('dayUtc', { date: utcDate(lang(), { dateStyle: 'full' }) });
 // Time left to the next UTC midnight, when the UTC dailies change: "3 h 12 min".
 export function untilNext(now = Date.now()) {
   const n = new Date(now), left = Math.max(0, Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() + 1) - now);
@@ -36,7 +37,7 @@ function readDevice() {
 const statusOf = d => d.locked ? t('locked_' + d.slug, { n: num(GRAPEVINE_DAILY_AT) })
   : d.done ? [t('done'), d.best ? t('best', { v: t(d.best[0], { n: num(d.best[1]) }) }) : ''].filter(Boolean).join(' · ') : t('notYet');
 // A locked daily links to its game without ?daily=1 and shows when it opens, never an active Play.
-const hrefOf = d => (d.locked ? d.href.replace(/\?daily=1$/, '') : d.href);
+const hrefOf = d => withLang(d.locked ? d.href.replace(/\?daily=1$/, '') : d.href, lang());
 
 // Lantern's Today's river, big with its art: the one daily the page leads with. The rest follow as a compact list.
 function drawFeatured(d) {
@@ -54,34 +55,40 @@ function drawFeatured(d) {
   box.append(a);
 }
 
+// Four dailies in view (the river counts as one), played ones first; the rest behind "More dailies" (dailies.js listDailies).
+function dailyRow(d) {
+  const li = el(document, 'li', 'daily' + (d.done ? ' done' : '') + (d.locked ? ' locked' : ''));
+  const a = el(document, 'a', 'go'); a.setAttribute('href', hrefOf(d));
+  const text = el(document, 'span', 'text');
+  text.append(el(document, 'b', 'what', t('d_' + d.slug)), el(document, 'span', 'game', gameName(d.slug, lang())));
+  text.append(el(document, 'span', 'status', statusOf(d)));
+  // A ✓ only for a daily done today: no empty circles to fill.
+  if (d.done) { const mark = el(document, 'span', 'mark', '✓'); mark.setAttribute('aria-hidden', 'true'); a.append(mark); }
+  a.append(text);
+  if (!d.locked) a.append(el(document, 'span', 'play', d.done ? t('playAgain') : t('play')));
+  li.append(a); return li;
+}
 function drawDailies() {
-  const list = $('dailies'); list.replaceChildren();
-  const [first, ...rest] = state;
+  const { shown: [first, ...rest], more } = listDailies(state);
   drawFeatured(first);
-  for (const d of rest) {
-    const li = el(document, 'li', 'daily' + (d.done ? ' done' : '') + (d.locked ? ' locked' : ''));
-    const a = el(document, 'a', 'go'); a.setAttribute('href', hrefOf(d));
-    const text = el(document, 'span', 'text');
-    text.append(el(document, 'b', 'what', t('d_' + d.slug)), el(document, 'span', 'game', gameName(d.slug, lang())));
-    const mark = el(document, 'span', 'mark', d.done ? '✓' : ''); mark.setAttribute('aria-hidden', 'true');
-    text.append(el(document, 'span', 'status', statusOf(d)));
-    a.append(mark, text);
-    if (!d.locked) a.append(el(document, 'span', 'play', d.done ? t('playAgain') : t('play')));
-    li.append(a); list.append(li);
-  }
+  $('dailies').replaceChildren(...rest.map(dailyRow));
+  $('dailiesRest').replaceChildren(...more.map(dailyRow));
+  $('dailiesMore').hidden = !more.length;
+  $('dailiesMore').querySelector('summary').textContent = t('moreDailies', { n: num(more.length) });
 }
 
 function drawPulse() {
   const boards = $('boards'), feed = $('feed');
   boards.replaceChildren(); feed.replaceChildren();
   const off = pulseState === 'off';
-  $('boardsOff').hidden = !off; $('lately').hidden = off; $('botNote').hidden = true;
+  // Lately only when a person did something: a list of the bots alone reads as an empty site.
+  $('boardsOff').hidden = !off; $('lately').hidden = off || !pulse?.feed.some(f => !f.bot); $('botNote').hidden = true;
   $('boards').setAttribute('aria-busy', String(pulseState === 'waiting'));
   // A short status line for screen readers, not the whole tables read out again on every redraw.
   $('boardsStatus').textContent = pulseState === 'on' ? t('boardsReady') : '';
   $('peopleToday').textContent = pulse?.people ? t('people', { n: num(pulse.people) }) : '';
   if (!pulse) return;
-  const ctx = { t, num, name: boardName, lang: lang(), now: Date.now(), mine };
+  const ctx = { t, num, name: boardName, lang: lang(), now: Date.now(), mine, link: href => withLang(href, lang()) };
   for (const b of pulse.boards) boards.append(renderBoard(document, b, ctx));
   if (!pulse.boards.length) boards.append(el(document, 'p', 'empty', t('first')));
   $('botNote').hidden = !pulse.boards.some(b => b.par) && !pulse.feed.some(f => f.bot);
@@ -114,8 +121,11 @@ function drawLang() {
   const code = el(document, 'span', 'code', t('langCode')); code.setAttribute('aria-hidden', 'true');
   b.replaceChildren(svg, code); b.setAttribute('aria-label', t('switchLanguage')); b.title = t('langAria'); b.lang = lang() === 'tr' ? 'en' : 'tr'; b.hidden = false;
 }
+// When the dailies change, said once: the UTC midnight, then the listed dailies that follow the phone's own midnight.
 const drawNewAt = () => {
-  $('newAt').textContent = t('newAt', { left: leftText() }) + (state.some(d => d.zone === 'local' && !d.locked) ? ' ' + t('newLocal') : '');
+  const { shown, more } = listDailies(state), local = [...shown, ...more].filter(d => d.zone === 'local' && !d.locked).map(d => t('d_' + d.slug));
+  const names = local.length ? new Intl.ListFormat(lang(), { type: 'conjunction' }).format(local) : '';
+  $('newAt').textContent = t('newAt', { left: leftText() }) + (names ? ' ' + t(local.length > 1 ? 'newLocalMany' : 'newLocal', { names }) : '');
 };
 
 const drawFollow = () => $('followMore').replaceChildren(...renderFollow(document, t));
@@ -124,7 +134,8 @@ function draw() {
   document.title = t('title');
   apply();
   $('date').textContent = dayDate();
-  $('date').setAttribute('datetime', localDay());
+  $('date').setAttribute('datetime', utcDay());
+  $('home').setAttribute('href', withLang('/', lang()));
   drawLang(); drawDailies(); drawNewAt(); drawPulse(); drawNews(); drawFollow(); clubs?.draw();
 }
 
@@ -151,5 +162,6 @@ clubs = startClubs({ t, num });
 loadPulse();
 
 // For checks (experiments/kit/check/pages.mjs).
-window.todayState = () => ({ lang: lang(), pulse: pulseState, mine, dailies: state.map(d => ({ slug: d.slug, done: d.done, locked: d.locked, best: d.best })),
+window.todayState = () => ({ lang: lang(), pulse: pulseState, mine, dailies: state.map(d => ({ slug: d.slug, done: d.done, locked: d.locked, seen: d.seen, best: d.best })),
+  listed: (({ shown, more }) => ({ shown: shown.map(d => d.slug), more: more.map(d => d.slug) }))(listDailies(state)),
   boards: pulse ? pulse.boards.map(b => b.game) : [], feed: pulse ? pulse.feed.length : 0, clubs: clubs ? clubs.state() : null });

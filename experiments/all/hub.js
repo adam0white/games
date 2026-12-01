@@ -368,12 +368,18 @@ const LOOKS = {
         wrap.append(probe); const tallest = Math.max(...[...probe.children].map(t => t.offsetHeight)); probe.remove();
         wrap.style.setProperty('--text', `${tallest}px`); below = tallest - OVER;
       }
-      wrap.style.setProperty('--h', `${Math.round(Math.min(640, Math.max(innerHeight < 500 ? 150 : 232, innerHeight - top - STRIP - below)))}px`); // a phone on its side: a lower floor, so Play stays on the first screen
+      // From 700 px the Today row under the Trailer (today/strip.js) is on the first screen too: the picture gives up its height.
+      const today = roomy.matches ? document.getElementById('today') : null;
+      const todayRoom = today ? today.offsetHeight + parseFloat(getComputedStyle(today).marginTop) + 4 : 0;
+      wrap.style.setProperty('--h', `${Math.round(Math.min(640, Math.max(innerHeight < 500 ? 150 : 232, innerHeight - top - STRIP - below - todayRoom)))}px`); // a phone on its side: a lower floor, so Play stays on the first screen
     };
     // Measured again a frame after a resize too: a phone that turns, or a resized window, can report the new height late.
     let refit = 0; const resized = () => { fit(); cancelAnimationFrame(refit); refit = requestAnimationFrame(fit); };
     addEventListener('resize', resized);
-    endTrailer = () => { clearTimeout(timer); auto = false; dropEarly(); cancelAnimationFrame(refit); removeEventListener('resize', resized); };
+    // The Today row can grow a line when its pulse arrives or the language changes; the picture follows.
+    let todayH = 0; const rowSeen = new ResizeObserver(([e]) => { const h = Math.round(e.contentRect.height); if (h !== todayH) { todayH = h; if (roomy.matches) fit(); } });
+    const todayRow = document.getElementById('today'); if (todayRow) rowSeen.observe(todayRow);
+    endTrailer = () => { clearTimeout(timer); auto = false; dropEarly(); cancelAnimationFrame(refit); removeEventListener('resize', resized); rowSeen.disconnect(); };
     wrap.append(stage, arrow('prev', 'prev', -1), arrow('next', 'next', 1), dots, said); box.append(wrap); fit();
   },
 };

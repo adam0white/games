@@ -61,11 +61,15 @@ export function el(doc, tag, cls, text) {
   const e = doc.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = String(text); return e;
 }
 const botChip = (doc, t) => el(doc, 'span', 'bot', t('bot'));
+// A bot's name in the page's language: the five names the server sends (workers/lab-ai BOT_NAMES) have a word key each;
+// any other name is shown as sent. Only ever called for a row the server marked as a bot, never for a person's name.
+export const BOT_KEYS = { 'Drift bot': 'botn_drift', 'Careful bot': 'botn_careful', 'Greedy bot': 'botn_greedy', 'Quick bot': 'botn_quick', 'Shaky bot': 'botn_shaky' };
+export const botLabel = (name, t) => (Object.hasOwn(BOT_KEYS, name) ? t(BOT_KEYS[name]) : name);
 
-// One board: its name (a link to play it), today's people, and its top rows. ctx: { t, num, name(game) }.
-export function renderBoard(doc, board, { t, num, name, mine: mineOf = null }) {
+// One board: its name (a link to play it), today's people, and its top rows. ctx: { t, num, name(game), link?(href) }.
+export function renderBoard(doc, board, { t, num, name, mine: mineOf = null, link = h => h }) {
   const box = el(doc, 'section', 'board' + (board.daily ? ' daily' : ''));
-  const head = el(doc, 'h3'); const a = el(doc, 'a', null, name(board.game)); a.setAttribute('href', board.href); head.append(a); box.append(head);
+  const head = el(doc, 'h3'); const a = el(doc, 'a', null, name(board.game)); a.setAttribute('href', link(board.href)); head.append(a); box.append(head);
   if (board.today) box.append(el(doc, 'p', 'people', t('people', { n: num(board.today) })));
   // This device's own best beside the table, where its game keeps one (dailies.js myBests).
   const mine = mineOf?.[board.game];
@@ -73,6 +77,8 @@ export function renderBoard(doc, board, { t, num, name, mine: mineOf = null }) {
   // The bots are one line, the par to beat, with the bot named and marked as one.
   if (board.par) box.append(parLine(doc, board.par, { t, num }));
   if (!board.rows.length) { box.append(el(doc, 'p', 'empty', board.daily ? t('first') : t('firstBoard'))); return box; }
+  // The rows are people: said once above them, so a lone name and score is not read as a bot or a game.
+  box.append(el(doc, 'p', 'rows-head', t('rowsPeople')));
   const list = el(doc, 'ol', 'rows');
   // People only, numbered among people (Lantern's own board numbers people only too).
   board.rows.forEach((r, i) => {
@@ -85,10 +91,11 @@ export function renderBoard(doc, board, { t, num, name, mine: mineOf = null }) {
   box.append(list);
   return box;
 }
-// "Par to beat: 738 · Careful bot [bot]".
+// "Par to beat: 738 · Careful bot [bot]". The name and its tag never break apart (.who-bot is nowrap).
 export function parLine(doc, par, { t, num }) {
-  const p = el(doc, 'p', 'par');
-  p.append(doc.createTextNode(t('par') + ' '), el(doc, 'b', 'score', num(par.s)), doc.createTextNode(' · '), el(doc, 'span', 'nm', par.n), doc.createTextNode(' '), botChip(doc, t));
+  const p = el(doc, 'p', 'par'), who = el(doc, 'span', 'who-bot');
+  who.append(el(doc, 'span', 'nm', botLabel(par.n, t)), doc.createTextNode(' '), botChip(doc, t));
+  p.append(doc.createTextNode(t('par') + ' '), el(doc, 'b', 'score', num(par.s)), doc.createTextNode(' · '), who);
   return p;
 }
 // Lately: each person's new best as its own line, and each board's bots as one line ("Bots set today's par on ...").
@@ -99,7 +106,8 @@ export function renderFeed(doc, feed, ctx) {
     if (botsDone.has(item.game)) continue;
     botsDone.add(item.game);
     const li = el(doc, 'li', 'item is-bot');
-    li.append(el(doc, 'span', null, ctx.t('botsSet', { game: ctx.name(item.game) })), doc.createTextNode(' '), botChip(doc, ctx.t), el(doc, 'span', 'ago', ' · ' + ago(item.t, ctx.now, ctx.lang)));
+    const tail = el(doc, 'span', 'who-bot'); tail.append(botChip(doc, ctx.t), el(doc, 'span', 'ago', ' · ' + ago(item.t, ctx.now, ctx.lang)));
+    li.append(el(doc, 'span', null, ctx.t('botsSet', { game: ctx.name(item.game) })), doc.createTextNode(' '), tail);
     out.push(li);
   }
   return out;
@@ -111,7 +119,7 @@ export function renderFeedItem(doc, item, { t, num, name, lang, now }) {
   // The sentence's word order comes from the language's table; each part is its own text node.
   const parts = t('setOn').split(/(\{n\}|\{s\}|\{game\})/);
   for (const part of parts) {
-    if (part === '{n}') { const who = el(doc, 'b', 'nm', item.n); li.append(who); if (item.bot) li.append(doc.createTextNode(' '), botChip(doc, t)); }
+    if (part === '{n}') { const who = el(doc, 'b', 'nm', item.bot ? botLabel(item.n, t) : item.n); li.append(who); if (item.bot) li.append(doc.createTextNode(' '), botChip(doc, t)); }
     else if (part === '{s}') li.append(el(doc, 'span', 'score', num(item.s)));
     else if (part === '{game}') li.append(el(doc, 'span', 'game', name(item.game)));
     else if (part) li.append(doc.createTextNode(part));
