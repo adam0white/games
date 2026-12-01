@@ -2044,3 +2044,7 @@ An eighth pair of blind first players. Difficulty and the owner's calls are unch
 **Not verified:** a real phone and real fingers; 3D and first person for items 9 and 11; whether the pulse lesson reads in time at 360x640; the dare row on a won card with both river buttons at 844x390 (the lost card with stats fits with 0 px to spare).
 
 **Owner calls, not done:** embers placed near rocks; drag gain; a faint swing track for swinging rocks (like the spinner's arc), which would answer item 14's "rocks move sideways" without changing them.
+
+## 2026-12-01: double-tap zoom (tester t1, note #296, answering #286)
+
+"Fixed, no more zoom." The tester no longer gets stuck zoomed in after a double tap. The device is not named (see the tester's note #301 in `experiments/exile/NOTES.md`), so this is the tester's report, not a confirmed iPhone result.

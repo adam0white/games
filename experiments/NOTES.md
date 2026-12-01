@@ -159,3 +159,8 @@ Asked which of Night Flock and Night Vine they would keep playing, the tester ch
 
 - **#206, answering #174:** the best of the six are Thumb Duel, Paper Boat and Seed Sling, between which the tester did not choose. Recorded; no game was dropped.
 - **#207, answering #175:** keep Ant Draft A, Lantern Spark, Lantern Race and one the transcript calls "Lantern pulls", which matches no page (asked back). The tester wants the Lantern ones inside Lantern as modes. Ant Draft changes are in `lab/ant-draft/NOTES.md`.
+
+## 2026-12-01: Haul and Crumbwar (tester t1, notes #292, #297)
+
+- **Haul, #292 answering #282 ("what was unclear in your first game with Coach?"):** "Why I won or lost". The end of a Haul game does not explain the result well enough. Haul's page is in `workers/crumbwar/public/haul/`, outside `experiments/` and `games/`, so a tester note does not change it. Recorded only. Left as a proposal: an end card that says the deciding moment in one line ("You lost the middle at 0:31 and never got it back"), and points by phase.
+- **Crumbwar, #297 answering #287 ("does the field still feel empty?"):** "the game just feels bad with bad graphics and bad animations and no thrill". This follows "boring" (#135) and the fuller-field change. Recorded only, for the same reason (`workers/crumbwar/`). Whether to keep, rework or drop Crumbwar is the owner's decision; nothing was changed.

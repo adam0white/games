@@ -82,3 +82,10 @@ For whoever resumes Exile. In the tester's order, in my words:
 4. People's needs: the hero should tend to them, and people should come to the hero with requests.
 5. Difficulty: far too easy. Build 0.5's difficulty levels, also undeployed, are a start.
 6. "Add anything else that would make it better": an open licence for the lab's own ideas.
+
+## 2026-12-01: "too hard or confusing" (tester t1, notes #300, #301)
+
+- **#300, answering #290 (Exile 0.9 and holding Block while moving):** "Too hard or confusing (I'll say where)". The tester did not say where. The lab asked back where it was (2026-12-01).
+- **#301:** "did not play on mobile". So the Block question (does the shield stay up while the left thumb moves) is still unanswered on a phone.
+
+Nothing changed in Exile in this run.

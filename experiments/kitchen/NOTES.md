@@ -1319,3 +1319,20 @@ Pass line: three read-only reviews (bugs, cheating and trust, English and Turkis
   - The chop-miss line now fits the input (tap the piece, or move the knife first) and stays quiet during the first tutorial chop. The menu Play button takes focus once it finishes loading.
 - **Main button contrast (2026-12-01).** White on the accent orange was 2.6:1. The main buttons now use #ff6122: the same hue, lightness down from 64% to 57%, the smallest step that reaches 3:1 (large-text AA; the buttons are 21 px bold). The story card's OK grew to 19 px so it counts as large text. Titles and other accent uses keep #ff7a45. Still under 3:1: white on the amber Rush button (#ffb347).
 - **Rush button contrast (2026-12-01).** White on the amber Rush button was 1.8:1; its text is now ink (about 9:1), the amber stays.
+
+## 2026-12-01: tester t1's ideas for normal days, and Spanish (notes #291, #298)
+
+**#291, answering #278 ("which should we build first?", "Something else"), in my words:**
+1. A rare visit (about 4% a shift) from a famous chef who tastes your food. A heartbeat on screen and its sound, because you are nervous. The cooking is much harder, with only one retry, and if the chef is not satisfied they take half your money.
+2. For normal guests: a microwave, pan or blender result that is not on the green gets thrown back in your face, and the guest pays half or less.
+3. Robbers (about 3% a shift) who come into the shop. If they succeed they take half your money. The player gets choices for dealing with them ("I will leave that up to you").
+
+**#298, answering #288 (the Turkish story):** the tester usually plays in English and asks for a Spanish option, as more common than Turkish. The Turkish lines therefore still have no tester review.
+
+### Left as a proposal (2026-12-01)
+
+Not built in this run. Notes for the next session:
+- **The famous chef.** The tester named a real television chef. The game should not use a real person's name or likeness, so invent its chefs. Earlier history to weigh: "Critics' night" (line 307 above) was measured and removed, because good cooks earned three stars on nearly every dish, so double pay went to everyone. A rare, harder visit with a real cost for failing is a different shape: a tense event, not a pay rule. Measure it against no visit with `bots.mjs`/`measure.mjs` before tuning it. Read `docs/design/principles.md` on luck before setting "take half your money": a 4% roll that halves a shift's coins can erase a good shift.
+- **Thrown-back dishes.** This turns the green band from a bonus into a penalty. It changes the economy every shift, so it needs bots and probably a setting (options as settings).
+- **Robbers.** The Wheel's "rob" is the player robbing a guest. A robber who robs the player is new. Possible answers: lock the door (the `lock_out` action), fight (the tap fight already exists), give a little, call for help. A 3% chance and a half-money loss carry the same caution as the famous chef.
+- **Spanish.** `kit/i18n.js` takes any language table, so a third language is a new `es` table for `words.js` (about 30 KB) and the story (`story/`, the Turkish is `tr.json`, 13 KB), plus a language button that can cycle through three (`kit/lang.js` assumes two today). The lab already collects requests for other languages through `langAsk`.

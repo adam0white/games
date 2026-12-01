@@ -1383,6 +1383,38 @@ const GAMES = {
   },
   borrowed: page => started(page, 'borrowed', 'borrowedState', '#toMenu'),
   advisors: page => started(page, 'advisors', 'advisorsState', '#toMenu'),
+  // Note #293: the store and each choice in exact numbers (setting "Numbers", key advisors:set:numbers, default on).
+  // Read from the state, not the eased picture: right after a pick the numbers already equal the village.
+  async 'advisors numbers'(page) {
+    await page.goto(`${base}/advisors/?labRunSource=agent`); await page.evaluate(LAB_LOCAL); await page.reload();
+    await until(page, () => window.advisorsState?.().screen === 'menu', 'menu');
+    await page.click('#play'); await until(page, () => window.advisorsState().screen === 'play' && window.advisorsState().card, 'a card');
+    const same = async what => {
+      const st = await page.evaluate(() => window.advisorsState());
+      const v = st.vil, want = { g: Math.round(v.grain), c: Math.round(v.coins), f: Math.round(v.folk), ch: Math.round(v.cheer) };
+      assert.deepEqual(st.numbers, want, `the numbers show the village exactly (${what})`);
+      assert.equal(st.rects.hud.h, 70, 'the HUD has room for the numbers row');
+      for (const side of ['left', 'right']) for (const n of Object.values(st.amounts?.[side] ?? {})) assert.match(n, /^[+\u2212]\d+$/, 'an amount reads +n or \u2212n');
+    };
+    await same('first card');
+    // real taps on a panel (advisorsPlay would reset the eased picture and hide a lag); a card with no effect is skipped
+    let moved = 0;
+    for (let i = 0; i < 8 && moved < 2; i++) {
+      await until(page, () => { const s = window.advisorsState(); return s.card && !s.busy && s.card.kind !== 'news' && s.panels; }, 'a choice card', 12000);
+      await sleep(900);
+      const before = await page.evaluate(() => window.advisorsState()), at = before.panels[i % 2 ? 'right' : 'left'];
+      await page.mouse.click(at.x, at.y);
+      await until(page, n => window.advisorsState().acts > n, 'the pick', 8000, before.acts);
+      const after = await page.evaluate(() => window.advisorsState());
+      if (JSON.stringify(after.vil) !== JSON.stringify(before.vil)) moved++;
+      await same(`after pick ${i + 1}`);
+    }
+    assert.ok(moved >= 1, 'a pick changed the village');
+    await page.evaluate(() => localStorage.setItem('advisors:set:numbers', 'off')); await page.reload();
+    await until(page, () => window.advisorsState?.().screen === 'menu', 'menu again');
+    const off = await page.evaluate(() => window.advisorsState());
+    assert.deepEqual([off.numbers, off.amounts, off.rects.hud.h], [null, null, 50], 'Numbers off: no numbers row, the old HUD height');
+  },
   defence: page => started(page, 'defence', 'defenceState', '#toMenu'),
   pair: page => started(page, 'pair', 'pairState', '#toMenu'),
   async alibi(page) {

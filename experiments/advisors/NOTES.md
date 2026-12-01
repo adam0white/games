@@ -128,3 +128,18 @@ Unverified or open:
 - After the year: "Start a new village" begins again from nothing. Open: a "next year" that keeps the garden, or a shelf of finished years.
 - A tapped person's later fact needs two taps on the same person while the first answer shows; no hint says so.
 - The page's inline module script is unchanged (not moved to a file); no _headers added here (PR 610 adds it).
+
+## 2026-12-01: exact numbers (tester t1, note #293, answering #283)
+
+The tester asked for clear amounts: exactly what a choice costs and exactly how much the village has, for example coins and sacks. Until now a choice showed only an icon with a plus or minus mark, and the store showed only as pictures (sacks, coins, houses).
+
+What changed:
+- A new setting, "Numbers" (`numbers`, on or off, default on, key `advisors:set:numbers`, recorded through `kit/settings.js`). With it on:
+  - a row under the day shows the store in numbers: grain sacks, coins, folk and cheer. A number that just changed glows for a moment. The numbers come from the state (`s.vil`), not the eased village picture, so they are exact the moment a choice lands.
+  - each choice shows its immediate amount beside the icon ("+4", "−1"). Both panels use the same size, colour rule and place, so the numbers add no tell between the warm and the cool light. Only immediate effects get a number. A "comes back later" mark stays a picture, and the heart is never shown (DESIGN.md: "a flame, never a number").
+- With it off, the page is as before (the sign marks and the 50 px HUD).
+- No sim change, so `golden-v1.json` and the bots are untouched.
+
+Checked: `check.mjs` 39/39. `browser.mjs` chromium 240/242 and webkit 305/306. The same failures occur on unchanged main ("the drawn lantern reaches its level late in the season" on both engines, and the chromium sound level at the destination), so this change did not cause them. Screenshots read by eye at 320x568 and 390x844 in English and Turkish: the row fits beside the pause button, and the amounts sit beside their icons. New phone check `advisors numbers`: after two real taps on panels the row equals the village, the amounts read +n or −n, and with the setting off there is no row and the HUD is 50 px. Known bad: drawing the row from the eased picture (`dispVil`) fails it (`g: 17` against the state).
+
+Not verified: whether numbers change how people choose. The lab records carry the setting in each run's start (`numbers`), so a later read can compare. Also unverified: real phones, and whether the Turkish "Sayılar" label reads naturally.
