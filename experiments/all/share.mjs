@@ -144,7 +144,7 @@ for (const slug of ['ant-promotion', 'kitchen', 'haul', 'cinderhill', 'exile', '
 if (pick('small')) await shoot(small(), OUT.small);
 if (pick('root')) {
   for (const [k, make] of Object.entries(ROOT)) await shoot(make(), `docs/share-variants/root-${k}.jpg`);
-  copyFileSync(join(REPO, `docs/share-variants/root-${process.env.ROOT || 'a'}.jpg`), join(REPO, OUT.root));
-  console.log(OUT.root, '= variant', process.env.ROOT || 'a');
+  copyFileSync(join(REPO, `docs/share-variants/root-${process.env.ROOT || 'b'}.jpg`), join(REPO, OUT.root));
+  console.log(OUT.root, '= variant', process.env.ROOT || 'b');
 }
 await browser.close();

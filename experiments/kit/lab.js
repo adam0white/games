@@ -39,6 +39,40 @@ export const WORDS = {
   en: { notice: 'The game lab records play, links it to other lab play on this device, and keeps it for 180 days. To stop it, untick “Record this play for the game lab”.', privacy: 'Privacy', href: PRIVACY, toggle: 'Record this play for the game lab' },
   tr: { notice: 'Oyun laboratuvarı oyunu kaydeder, bu cihazdaki diğer laboratuvar oyunlarıyla ilişkilendirir ve 180 gün saklar. Durdurmak için “Bu oyunu oyun laboratuvarı için kaydet” işaretini kaldır.', privacy: 'Gizlilik', href: PRIVACY_TR, toggle: 'Bu oyunu oyun laboratuvarı için kaydet' },
 };
+// Notice styles for an owner pick before the public launch (2026-11-30; draft, not chosen). '' is the notice above,
+// unchanged and the default. A page opts in with lab(slug, { notice: 'a' }); `?notice=a|b|c` on any page overrides it
+// for a preview, and `?notice=0` forces the default. Each style says what is recorded, that it is linked across lab
+// games on this device and kept 180 days, links the privacy page, and turns recording off in one tap on the notice
+// itself (the same switch as rec.toggle()). The privacy-signal line is unchanged in every style.
+//   a  shorter words, then "Privacy · Turn off" as inline links
+//   b  a one-line chip: "Play is recorded for the game lab ▸ · Turn off"; a tap on the words opens the rest
+//   c  the notice leads with the switch itself: "[x] Recording: the game lab records ..."
+export const NOTICE_STYLES = ['a', 'b', 'c'];
+// Owner pick 2026-12-01: style b, and a styled notice goes quiet once this device has seen one QUIET_AFTER times
+// (counted once a page load in localStorage NOTICE_SEEN, shared by every kit page; agent and automated runs do not
+// count). Quiet is one short dim line, "Play is recorded ▸"; a tap opens the full words, Privacy and Turn off.
+// `?notice=quiet` previews it on any page. Pages opt in one at a time with { notice: 'b' }, after a look at the page:
+// several games style or rewrite the default notice themselves (Lantern has its own one-line notice for a returning
+// player), so the default stays as it is for them.
+export const NOTICE_SEEN = 'hf-lab-notice-seen', QUIET_AFTER = 3;
+export const STYLE_WORDS = {
+  en: {
+    short: 'The game lab records your play, such as taps, keys and scores, links it to your other lab play on this device, and keeps it 180 days.',
+    chip: 'Play is recorded for the game lab',
+    more: 'The game lab records your taps, keys, scores, screen size and page errors, links them to your other lab play on this device, and keeps them 180 days.',
+    lead: 'Recording',
+    switched: 'the game lab records your taps, keys and scores, links them to your other lab play on this device, and keeps them 180 days.',
+    off: 'Turn off', on: 'Turn on', isOff: 'Recording is off.', mini: 'Play is recorded',
+  },
+  tr: {
+    short: 'Oyun laboratuvarı dokunuşlar, tuşlar ve skorlar gibi oyun verilerini kaydeder, bu cihazdaki diğer laboratuvar oyunlarınla ilişkilendirir ve 180 gün saklar.',
+    chip: 'Oyun laboratuvarı için oyun kaydediliyor',
+    more: 'Oyun laboratuvarı dokunuşlarını, tuşlarını, skorlarını, ekran boyutunu ve sayfa hatalarını kaydeder, bu cihazdaki diğer laboratuvar oyunlarınla ilişkilendirir ve 180 gün saklar.',
+    lead: 'Kayıt',
+    switched: 'oyun laboratuvarı dokunuşlarını, tuşlarını ve skorlarını kaydeder, bu cihazdaki diğer laboratuvar oyunlarınla ilişkilendirir ve 180 gün saklar.',
+    off: 'Kapat', on: 'Aç', isOff: 'Kayıt kapalı.', mini: 'Oyun kaydediliyor',
+  },
+};
 export const NOTICE = WORDS.en.notice;
 const PLAYER = 'hf-lab-player', OFF = 'hf-lab-recording-off', QUEUE = 'hf-lab-kit-queue';
 // Switching recording off deletes the player id, and switching it back on makes a new one (the privacy page says so). The new
@@ -118,8 +152,12 @@ export function lab(game, options = {}) {
   let noticed = false, run = null, between = 0;
   const self = { sent: 0 };
   // Words: the page's language when it passed one (only 'en' and 'tr' have tables), English otherwise.
-  const say = key => { let l = 'en'; try { if (typeof options.lang === 'function') l = String(options.lang() || '').slice(0, 2).toLowerCase(); } catch {} return (WORDS[l] ?? WORDS.en)[key]; };
-  const made = { notices: [], toggles: [] };
+  // A styled notice (below) without options.lang follows the page's <html lang>, so a page that translates itself still gets its words.
+  const say = key => { let l = 'en'; try { if (typeof options.lang === 'function') l = String(options.lang() || '').slice(0, 2).toLowerCase(); else if (style || quiet) l = String(document.documentElement.lang || 'en').slice(0, 2).toLowerCase(); } catch {} return (WORDS[l] ?? WORDS.en)[key] ?? (STYLE_WORDS[l] ?? STYLE_WORDS.en)[key]; };
+  const made = { notices: [], toggles: [], styled: [] };
+  let style = NOTICE_STYLES.includes(options.notice) ? options.notice : '';
+  let quiet = false, counted = false;
+  try { const q = new URLSearchParams(location.search).get('notice'); if (q === '0') { style = ''; counted = true; } else if (q === 'quiet') { quiet = counted = true; } else if (NOTICE_STYLES.includes(q)) { style = q; counted = true; } } catch {}
 
   // Recording is on when the notice is on the page, nobody switched it off, the browser sends no
   // Do Not Track or Global Privacy Control signal (unless the player switched recording on here),
@@ -413,10 +451,58 @@ export function lab(game, options = {}) {
   let hover = 0;
   const clean = v => { try { const s = JSON.stringify(v ?? null); return s.length <= 4096 ? JSON.parse(s) : { tooLarge: true }; } catch { return null; } };
 
+  // The switch's state and its two actions, shared by rec.toggle() and the notice styles' own off control. Every switch
+  // and styled notice on the page redraws after a change here (the storage event only reaches other tabs).
+  const allowed = () => get('localStorage', OFF) !== '1' && get('localStorage', eventsOff) !== '1' && (!signal() || override());
+  const syncs = new Set(); const resync = () => syncs.forEach(f => { try { f(); } catch {} });
+  const turn = want => {
+    if (want) { if (get('localStorage', OFF) === '1' && !isHex(get('localStorage', PLAYER))) set('localStorage', FROM, 'switch'); set('localStorage', OFF, null); set('localStorage', eventsOff, null); if (signal()) { set('localStorage', OVERRIDE_ALL, '1'); set('localStorage', overrideKey, '1'); } clearWarn(); drain().catch(() => {}); }
+    else { offs++; set('localStorage', OFF, '1'); set('localStorage', PLAYER, null); set('localStorage', FROM, null); set('localStorage', OVERRIDE_ALL, null); set('localStorage', overrideKey, null); set('localStorage', QUEUE, null); forget(); clearWarn(); }
+    resync();
+  };
+  const privacyLink = () => { const a = document.createElement('a'); a.href = say('href'); a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = say('privacy'); a.style.color = 'inherit'; return a; };
+  // A text-sized control with a finger-sized hit area that does not change the line height.
+  const linkButton = () => { const b = document.createElement('button'); b.type = 'button'; b.className = 'lab-notice-turn';
+    Object.assign(b.style, { font: 'inherit', color: 'inherit', background: 'none', border: '0', minWidth: '0', minHeight: '0', width: 'auto', height: 'auto', display: 'inline', lineHeight: 'inherit', borderRadius: '0', boxShadow: 'none', verticalAlign: 'baseline', transform: 'none', padding: '.8em .35em', margin: '-.8em 0', textDecoration: 'underline', cursor: 'pointer', pointerEvents: 'auto' }); return b; };
+  // Draws a styled notice into p from the current words and switch state; called again on a language or switch change.
+  function drawStyled(p) {
+    const on = allowed(), dot = ' · ';
+    if (style === 'a' && !quiet) {
+      const b = linkButton(); b.textContent = say(on ? 'off' : 'on'); b.onclick = () => turn(!allowed());
+      p.replaceChildren(...(on ? [say('short') + ' '] : [say('short') + ' ', say('isOff') + ' ']), privacyLink(), dot, b);
+    } else if (style === 'b' || quiet) {
+      // Not <details>: WebKit draws a closed <details> as a block, which broke the one line.
+      const open = p.dataset.open === '1', s = linkButton(), more = document.createElement('span');
+      s.className = 'lab-notice-more'; s.style.textDecoration = 'none'; s.setAttribute('aria-expanded', String(open));
+      s.textContent = say(on ? (quiet ? 'mini' : 'chip') : 'isOff') + (open ? ' ▾' : ' ▸');
+      s.onclick = () => { p.dataset.open = open ? '0' : '1'; drawStyled(p); };
+      more.textContent = ' ' + say('more') + ' '; more.hidden = !open;
+      const b = linkButton(); b.textContent = say(on ? 'off' : 'on'); b.onclick = () => turn(!allowed());
+      if (quiet) p.style.opacity = open ? (style === 'b' ? '1' : '.8') : '.6';
+      p.replaceChildren(s, more, ...(open ? [privacyLink(), dot, b] : quiet ? [] : [dot, b]));
+    } else if (style === 'c' && !quiet) {
+      const label = document.createElement('label'), input = document.createElement('input'), lead = document.createElement('b');
+      input.type = 'checkbox'; input.setAttribute('role', 'switch'); input.checked = on; input.className = 'lab-notice-switch';
+      Object.assign(input.style, { width: '20px', height: '20px', margin: '0 .35em 0 0', verticalAlign: 'middle' });
+      Object.assign(label.style, { pointerEvents: 'auto', cursor: 'pointer', padding: '.6em 0', margin: '-.6em 0' });
+      input.addEventListener('click', () => turn(input.checked)); // click, not change: the switch is redrawn, and change never fires on a detached copy (Haul's notice starts detached)
+      lead.textContent = say('lead') + ':'; label.append(input, lead);
+      p.replaceChildren(label, ' ' + say('switched') + ' ', privacyLink());
+    }
+  }
   self.notice = parent => { try {
     const p = document.createElement('p'); p.className = 'lab-notice'; Object.assign(p.style, { fontSize: '12px', lineHeight: '1.3', margin: '.5em 0 0', opacity: '.8', pointerEvents: 'auto' });
-    const a = document.createElement('a'); a.href = PRIVACY; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Privacy'; a.style.color = 'inherit';
-    a.textContent = say('privacy'); a.href = say('href'); p.append(say('notice') + ' ', a); parent.append(p); noticed = p.isConnected; made.notices.push(p); watch(); if (noticed) trace(); signalOnly(); drain().catch(() => {}); return p;
+    // Once a page load: has this device seen the notice often enough to get the quiet line?
+    if (!counted) { counted = true; if (style && (options.countNotice === true || (!agent && !driven))) { const n = Number(get('localStorage', NOTICE_SEEN)) || 0; if (n >= QUIET_AFTER) quiet = true; else set('localStorage', NOTICE_SEEN, String(n + 1)); } }
+    if (style || quiet) {
+      p.classList.add('lab-notice-' + (style || 'quiet')); p.dataset.style = style || 'quiet'; if (quiet) p.dataset.quiet = '1'; drawStyled(p);
+      // b: a chip pinned to the bottom of the screen while its card shows, so it is on the first screen of every page.
+      if (style === 'b') Object.assign(p.style, { position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 'calc(env(safe-area-inset-bottom, 0px) + 8px)',
+        width: 'max-content', maxWidth: 'min(560px, calc(100vw - 16px))', boxSizing: 'border-box', margin: '0', padding: '6px 12px', borderRadius: '14px',
+        background: 'rgba(16,16,16,.86)', color: '#fff', opacity: '1', zIndex: '2147483000', textAlign: 'left', boxShadow: '0 2px 10px rgba(0,0,0,.35)' });
+      made.styled.push(p); syncs.add(() => drawStyled(p)); addEventListener('storage', () => drawStyled(p));
+    } else p.append(say('notice') + ' ', privacyLink());
+    parent.append(p); noticed = p.isConnected; made.notices.push(p); watch(); if (noticed) trace(); signalOnly(); drain().catch(() => {}); return p;
   } catch { return null; } };
   self.toggle = parent => { try {
     const label = document.createElement('label'), input = document.createElement('input');
@@ -424,13 +510,9 @@ export function lab(game, options = {}) {
     // A card may switch off taps on everything but its buttons; the switch must still take a finger.
     Object.assign(label.style, { pointerEvents: 'auto', display: 'inline-flex', alignItems: 'center', gap: '.5em', minHeight: '44px', cursor: 'pointer' });
     Object.assign(input.style, { width: '22px', height: '22px', margin: '0' });
-    const sync = () => { input.checked = get('localStorage', OFF) !== '1' && get('localStorage', eventsOff) !== '1' && (!signal() || override()); };
-    input.addEventListener('change', () => {
-      if (input.checked) { if (get('localStorage', OFF) === '1' && !isHex(get('localStorage', PLAYER))) set('localStorage', FROM, 'switch'); set('localStorage', OFF, null); set('localStorage', eventsOff, null); if (signal()) { set('localStorage', OVERRIDE_ALL, '1'); set('localStorage', overrideKey, '1'); } clearWarn(); drain().catch(() => {}); }
-      else { offs++; set('localStorage', OFF, '1'); set('localStorage', PLAYER, null); set('localStorage', FROM, null); set('localStorage', OVERRIDE_ALL, null); set('localStorage', overrideKey, null); set('localStorage', QUEUE, null); forget(); clearWarn(); }
-      sync();
-    });
-    addEventListener('storage', sync); sync(); // another tab or game may change the switch
+    const sync = () => { input.checked = allowed(); };
+    input.addEventListener('change', () => turn(input.checked));
+    syncs.add(sync); addEventListener('storage', sync); sync(); // another tab or game may change the switch
     label.append(input, ' ' + say('toggle')); parent.append(label); made.toggles.push(label); watch(); return label;
   } catch { return null; } };
   // Puts the kit's words in the page's language again (after the page switched language). Called by itself when the
@@ -438,7 +520,9 @@ export function lab(game, options = {}) {
   // (Vine, Borrowed) keeps them: only text still equal to one of the kit's own is replaced.
   const kit = key => Object.values(WORDS).map(w => w[key]);
   self.retext = () => { try {
+    for (const p of made.styled) drawStyled(p);
     for (const p of made.notices) {
+      if (made.styled.includes(p)) continue;
       if (p.firstChild?.nodeType === 3 && kit('notice').includes(p.firstChild.data.trim())) p.firstChild.data = say('notice') + ' ';
       const a = p.querySelector('a'); if (a && kit('privacy').includes(a.textContent)) a.textContent = say('privacy');
       if (a && kit('href').includes(a.getAttribute('href'))) a.href = say('href');
@@ -447,7 +531,7 @@ export function lab(game, options = {}) {
   } catch {} };
   let watching = false;
   function watch() { try {
-    if (watching || typeof options.lang !== 'function' || typeof MutationObserver !== 'function') return; watching = true;
+    if (watching || (typeof options.lang !== 'function' && !style) || typeof MutationObserver !== 'function') return; watching = true;
     new MutationObserver(() => self.retext()).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   } catch {} }
   self.start = (info) => { try {

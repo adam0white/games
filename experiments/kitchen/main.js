@@ -126,7 +126,7 @@ const SFX = {
 const buzz = ms => { if (save.sound && navigator.vibrate) try { navigator.vibrate(ms); } catch {} };
 
 // ---------- lab recording
-const rec = lab('kitchen', { lang: W.lang });
+const rec = lab('kitchen', { lang: W.lang, notice: 'b' });
 // "More games" to the all-games page, on the menu and the day's end (kit/home.js): a player who came straight here finds the other games.
 hubLink('#menu .card', { lang: W.lang }); hubLink('#dayEnd .card', { lang: W.lang });
 const opts = settings('kitchen', { look: { values: LOOK_ORDER, def: 'diner', key: LOOK_KEY }, people: { values: ['on', 'off'], def: 'on', key: PEOPLE_KEY }, pace: { values: ['calm', 'lively', 'wild'], def: 'lively', key: PACE_KEY }, lag: { values: ['heavy', 'light'], def: 'heavy', key: LAG_KEY }, juggle: { values: ['one', 'juggle'], def: 'one', key: JUGGLE_KEY } }, { rec });
