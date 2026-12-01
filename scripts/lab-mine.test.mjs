@@ -48,3 +48,20 @@ test('per device id: runs, sessions, days and outcomes, heaviest id first', asyn
   assert.deepEqual(rows[0].outcomes, [['rock', 2], ['dawn', 1]]);
   assert.deepEqual(rows[1].outcomes, [['unfinished', 1]]);
 });
+
+test('firstSessions: ids that shared a tab are one browser; a carried save is not a fresh first session', async () => {
+  const { firstSessions, freshStart } = await import('./lab-mine.mjs');
+  const run = (started, start, outcome) => ({ data: { started, start, outcome } });
+  const sessions = [
+    { player: 'a', runs: [run(1, { night: 4 }, 'dawn')] },        // a carried save
+    { player: 'b', runs: [run(5, { night: 1 }, 'rock')] },        // same tab as a: same browser, later
+    { player: 'c', runs: [run(2, { night: 1 }, 'dawn'), run(3, { night: 1 }, 'rock')] },
+    { player: 'd', runs: [run(4, { mode: 'endless' }, 'rock')] },
+  ];
+  const out = firstSessions(sessions, new Map([['s1', new Set(['a', 'b'])]]));
+  assert.equal(out.players, 3, 'a and b are one browser');
+  assert.equal(out.ids, 4);
+  assert.equal(out.fresh.players, 2, 'c and d; a started at night 4');
+  assert.deepEqual(Object.fromEntries(out.fresh.reached), { dawn: 1, rock: 2 });
+  assert.equal(freshStart({ level: 18 }), false); assert.equal(freshStart({ level: 1 }), true); assert.equal(freshStart(undefined), true);
+});
