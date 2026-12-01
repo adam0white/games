@@ -676,6 +676,7 @@ export const pageRuns = {
     assert.deepEqual(await page.evaluate(() => { const b = document.querySelector('#lang'), r = b.getBoundingClientRect(); return { code: b.textContent.trim(), name: b.getAttribute('aria-label'), globe: !!b.querySelector('svg'), tip: !!b.title, big: r.width >= 44 && r.height >= 44 }; }),
       { code: 'TR', name: 'TR · Türkçe', globe: true, tip: true, big: true }, 'the language button is a globe with the code of the language it switches to, named by that code and in full');
     await page.click('#lang'); assert.equal(await page.textContent('h1'), TITLE.tr, 'Turkish');
+    assert.deepEqual(await page.evaluate(() => [document.title, document.querySelector('#brand').textContent]), [`${TITLE.tr} · ${SITE_NAME.tr}`, SITE_NAME.tr], 'the site\'s name in Turkish too');
     assert.equal(new URL(page.url()).searchParams.get('lang'), 'tr', 'the address follows the language');
     assert.deepEqual(await page.evaluate(() => [document.querySelector('#lang').textContent.trim(), document.querySelector('#lang').getAttribute('aria-label')]), ['EN', 'EN · English'], 'in Turkish the button offers English');
     // Beside it, "+" asks for another language (kit/lang.js): a small form whose Send posts the name, the page and the
