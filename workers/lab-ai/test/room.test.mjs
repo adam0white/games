@@ -233,3 +233,29 @@ test('done reports reach everyone even outside a round; only participants affect
   assert.equal(frames(a, 'done').length, 1, 'spectator score is not relayed into an active race');
   assert.notEqual(r.round, null);
 });
+
+// Security review 2026-12-01, finding 4: eight sockets that never sent hi filled Quick Race for everyone. A race socket
+// that has not said hi within 15 s is now closed when the next player arrives or the alarm runs.
+test('review 2026-12-01: a race socket that never says hi is closed after 15 s; a duel socket is not', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 10_000 });
+  const ctx = context(), r = new Room(ctx, {});
+  const sockets = Array.from({ length: 8 }, () => connect(r));
+  message(r, sockets[0], { t: 'hi', n: 'Ada' });
+  assert.equal(connect(r).closed.code, 4001, 'full before 15 s');
+  t.mock.timers.tick(15_000);
+  const late = connect(r);
+  assert.equal(late.closed, undefined, 'the silent sockets went and the room has a place');
+  assert.equal(sockets[0].closed, undefined, 'a socket that said hi stays');
+  assert.ok(sockets.slice(1).every(ws => ws.closed?.code === 1008));
+  assert.equal(r.clients.size, 2);
+  // The alarm sweeps too, after a wake, without another arrival.
+  const quiet = connect(r); t.mock.timers.tick(15_000); new Room(ctx, {}).alarm();
+  assert.equal(quiet.closed?.code, 1008);
+  // A relay room never sends hi; its sockets stay.
+  const duel = new Room(context(), {}), d = duel.fetch(req('/lab-api/room/duel/ABCD')).webSocket.server;
+  t.mock.timers.tick(60_000); duel.fetch(req('/lab-api/room/duel/ABCD'));
+  assert.equal(d.closed, undefined);
+  // Nothing derived from the address reaches a socket attachment.
+  assert.ok(!JSON.stringify(sockets[0].deserializeAttachment()).includes('203.0.113'));
+  assert.deepEqual(Object.keys(sockets[0].deserializeAttachment()).sort(), ['done', 'hiBy', 'id', 'inRound', 'n', 'readyBy', 'round', 'times']);
+});

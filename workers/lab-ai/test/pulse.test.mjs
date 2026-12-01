@@ -5,8 +5,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { handleBoard, handlePulse, validateScore, shownName, boardTop, boardPut, boardRemove, boardBots, boardPulse, peopleToday, BOARD, DAILY, LIMITS, DEFAULT_LIMITS, limitsFor, BOT_NAMES, FEED, PULSE_GAMES, PEOPLE } from '../src/board.mjs';
 import { existsSync } from 'node:fs';
 import { lanternBots, daySeed, seederFor, BOT_RUN, PROVERS } from '../src/bots.mjs';
-import { create, dailyRiver, step, score } from '../../../experiments/lantern/sim.js?v=20';
-import { policies } from '../../../experiments/lantern/policies.mjs?v=1';
+import { create, dailyRiver, step, score } from '../../../experiments/lantern/sim.js?v=21';
+import { policies } from '../../../experiments/lantern/policies.mjs?v=2';
 
 // Per-game limits, bot rows, the feed and /lab-api/pulse (2026-11-30). The Board class runs here as it does in the
 // Worker (index.mjs loaded with a stand-in for the platform base class, as table.test.mjs does), on real SQLite.
@@ -57,9 +57,9 @@ function reference(day, make = dailyRiver) {
   return Object.entries(policies).map(([name, p]) => { const s = make(pageSeed(day)); while (!s.over) step(s, p(s)); return { n: BOT_NAMES[name], s: score(s), b: 1 }; });
 }
 
-test('limits per game: Lantern keeps exactly the numbers it had; an unknown game gets the old shared ones', () => {
-  for (const g of ['lantern', 'lantern-daily']) assert.deepEqual({ ...LIMITS[g], need: true }, { perSecond: 18, max: 1_000_000, need: true });
-  assert.deepEqual(DEFAULT_LIMITS, { perSecond: 18, max: BOARD.maxScore, need: false });
+test('limits per game: Lantern has its own line (2026-12-01); an unknown game gets the old shared ones', () => {
+  for (const g of ['lantern', 'lantern-daily']) assert.deepEqual({ ...LIMITS[g], need: true }, { perSecond: 14, max: 100_000, need: true, hours: 3 });
+  assert.deepEqual(DEFAULT_LIMITS, { perSecond: 18, max: BOARD.maxScore, need: false, hours: 6 });
   assert.equal(limitsFor('breath'), DEFAULT_LIMITS); assert.equal(limitsFor('toString'), DEFAULT_LIMITS, 'not a property of every object');
   assert.equal(limitsFor('sling').max, 999_000, "Sling's best score is 1,000,000 - 1000 for one seed - 0 seconds");
   // The game's own max applies, not the shared one.
@@ -95,7 +95,8 @@ test('the bot mark is server-side only: a post carrying b is refused and a perso
   assert.equal(validateScore({ id: 'bot:drift', n: 'x', s: 5 }), null); assert.equal(validateScore({ id: 'bot:drift', remove: true }), null);
   // A person cannot take a bot's name.
   for (const n of Object.values(BOT_NAMES)) { assert.equal(shownName(n), 'Player'); assert.equal(shownName(n.toUpperCase()), 'Player'); }
-  assert.equal(shownName('Robot'), 'Robot');
+  // Since 2026-12-01 a name whose flattened form ends in "bot" is refused as well, so Robot is shown as Player.
+  assert.equal(shownName('Robot'), 'Player'); assert.equal(shownName('Rob'), 'Rob');
 });
 
 test('a board made before bot rows gains the column once and keeps its rows', () => {
