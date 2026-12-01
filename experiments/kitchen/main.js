@@ -994,7 +994,7 @@ function stepLine(dt) {
     if (phase === 'pick' && !day.line.length) day.arriveT = Math.min(day.arriveT, 0.6);
     if ((day.arriveT -= dt) <= 0) { day.arriveT = day.next < sim.LINE_OPEN - 1 ? 1.2 : sim.arriveEvery(save.tier); arrive(); }
   }
-  for (const e of sim.stepLine(day.line, dt)) walkOut(e);
+  for (const e of sim.stepLine(day.line.filter(x => !x.p.critic), dt)) walkOut(e);   // a famous chef waits as long as it takes: they cannot be dodged
   if (phase === 'pick') {
     if (lineDue()) return endDay();
     if (day.line.length && !day.looking && (day.pickT += dt) > sim.AUTO_CALL) callGuest(sim.nextInLine(day.line));
@@ -1188,7 +1188,7 @@ function stepHeart(dt) {
 // Not pleased: the chef takes half your coins and leaves. Nothing is paid for the dish.
 function criticFail() {
   if (!g?.critic || phase === 'verdict') return;
-  phase = 'verdict'; heartOn(false);
+  phase = 'verdict'; heartOn(false); art.view('serve'); coach(null); gauge(null);
   const n = sim.halfOf(save.coins);
   save.coins -= n; day.criticTook += n; store(); hud();
   if (dish) { art.world.remove(dish); dish = null; }
@@ -1206,14 +1206,14 @@ async function robbery() {
   phase = 'robber'; g = null; art.view('serve'); $('ticket').style.display = 'none';
   const me = day, take = sim.halfOf(save.coins), till = Math.min(save.coins, day.earned + day.tips);
   robber = { take, till, model: null };
-  banner(t('robIn'), t('robInSub', { n: take })); SFX.crash(); art.shake(0.5);
+  SFX.crash(); art.shake(0.5);   // the card carries the words
   rec.event('robber', { step: 'in', coins: save.coins });
   const m = await art.guest(7);
   if (me !== day || !robber) { if (m) m.gone = true; return; }
   robber.model = m;
   if (m) { m.speed = 3.4; art.walkTo(m, 3.25, 0.95, () => { m.face = -Math.PI * 0.6; m.play('attack-melee-right'); }); }
   $('robTill').textContent = t('robTill', { n: till }); $('robLine').textContent = t('robLine', { n: take });
-  robberCard(true);
+  robberCard(true); $('rob_fight').focus({ preventScroll: true });
   heartOn(true);
 }
 function robbed(n, how) {
@@ -1901,6 +1901,8 @@ addEventListener('keydown', e => {
   if (screen !== 'play' || paused) return;
   // While a story card is up, Enter and Space press its button. A held key (repeat) never does: it would pick a choice on the next card unseen.
   if ((e.key === ' ' || e.key === 'Enter') && $('story').style.display === 'block') { if (e.repeat || !e.target.closest?.('#story')) { e.preventDefault(); if (!e.repeat) $('storyBtns').querySelector('button')?.click(); } return; }
+  // The robber's card: its focused button takes Enter and Space; 1, 2, 3 pick fight, till, alarm.
+  if (phase === 'robber' && $('robber').style.display === 'flex') { if (!e.repeat && '123'.includes(e.key)) robChoice(['fight', 'give', 'alarm'][Number(e.key) - 1]); else if ((e.key === ' ' || e.key === 'Enter') && !e.target.closest?.('#robber')) e.preventDefault(); return; }
   keys.add(e.key); touched = true;
   if (e.repeat) return;
   if (phase === 'pick' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { focusTo(focusI + (e.key === 'ArrowRight' ? 1 : -1)); return; }
@@ -1948,7 +1950,7 @@ $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopProp
 $('pause').addEventListener('click', e => { e.preventDefault(); pause(); });
 $('resume').addEventListener('click', resume);
 $('quit').addEventListener('click', () => {
-  paused = false; snd.release(); overlays = []; closeWheel(); heartOn(false); robberCard(false);
+  paused = false; snd.release(); overlays = []; closeWheel(); heartOn(false); robberCard(false); if (robber?.model) robber.model.gone = true; robber = null;
   if (rush) rec.end('left', { mode: 'rush', night: rush.night, tier: save.tier, t: Math.round(rush.t), served: rush.served, coins: rush.coins });
   else if (day && g) rec.end('left', { day: save.day, tier: save.tier, served: day.served, guest: day.i });
   if (g?.model) g.model.gone = true;
@@ -2076,7 +2078,8 @@ window.kitchenRush = (seed, night, mission, rung) => { if (screen !== 'menu' && 
 window.kitchenRushAct = (n, id, won = true) => { const e = rush?.line.find(x => x.n === n); if (!e || phase !== 'sky' || actsFor) return false; openActs(e); if (actsFor !== e) return false; actsAt = 0; doAct(id); if (id === 'fight' && fight) window.kitchenFight(won); return true; };
 window.kitchenSkipCatch = () => { skipCatch = true; };
 window.kitchenGolden = () => { goldenNext = true; };
-window.kitchenCritic = () => { criticNext = true; };   // the next day has a famous chef as its second guest
+window.kitchenCritic = () => { criticNext = true; };
+window.kitchenExtra = () => { const c = g?.catch; if (phase !== 'catch' || !c || c.extra) return false; c.extra = { id: 'bones', n: -1 }; c.tray.push(c.extra); extraCard(); return true; };   // an unwanted catch, now   // the next day has a famous chef as its second guest
 window.kitchenRobber = () => { robberNext = true; };   // the next day has a robber after its first guest
 window.kitchenRareState = () => ({ phase, critic: g?.critic ?? null, heart: heart.on, robber: $('robber').style.display, coins: save.coins, stolen: day?.stolen ?? 0, criticTook: day?.criticTook ?? 0, thrown: !!g?.bill?.thrown, strict: !!g?.bill?.strict, price: g?.bill?.price ?? null, q: g?.q ?? null, steps: g?.steps ?? null, fry: cook?.kind === "fry" ? +cook.d.toFixed(2) : null, held: !!cook?.held, robAt: day?.robAt ?? null, i: day?.i ?? null, plan: day?.plan?.map(p => (p.critic ? "C" : "") + (p.robber ? "R" : "") + p.recipe) ?? null });
 window.kitchenAlive = () => { if (g?.catch) { g.catch.got = {}; g.catch.tray = []; g.catch.done = false; } };
@@ -2085,7 +2088,7 @@ window.kitchenChopLow = () => cook?.kind === 'chop' ? { flying: cook.bits.filter
 // For checks: every ingredient laid on the board the old way (a fixed height) and seated; lowest point above the board top.
 window.kitchenBoardFit = () => Object.keys(ING).map(id => { const m = lie(art.item(itemModel(id), 0.24)); m.position.set(0, TOP + 0.045, 0.12); const old = +(lowOf(m) - boardTop()).toFixed(4); seat(m); return { id, old, now: +(lowOf(m) - boardTop()).toFixed(4) }; });
 // Runs driven by a test hook or a test URL are marked in the lab record, so they never count as ordinary play.
-for (const k of ['kitchenWheel', 'kitchenFight', 'kitchenCall', 'kitchenThrow', 'kitchenMood', 'kitchenRush', 'kitchenRushAct', 'kitchenSkipCatch', 'kitchenGolden', 'kitchenAlive', 'kitchenCritic', 'kitchenRobber']) {
+for (const k of ['kitchenWheel', 'kitchenFight', 'kitchenCall', 'kitchenThrow', 'kitchenMood', 'kitchenRush', 'kitchenRushAct', 'kitchenSkipCatch', 'kitchenGolden', 'kitchenAlive', 'kitchenCritic', 'kitchenRobber', 'kitchenExtra']) {
   const f = window[k]; if (typeof f !== 'function') continue;
   window[k] = (...a) => { if (!tampered) { tampered = true; rec.event('hook', { id: k }); } return f(...a); };
 }

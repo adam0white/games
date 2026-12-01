@@ -38,19 +38,24 @@ if (res.rob) {
   await page.tap('#resume'); await page.waitForTimeout(300); res.robResumed = (await rs()).robber;
   const before = (await rs()).coins;
   if (process.env.ROB === 'fight') { await page.tap('#rob_fight'); await page.waitForTimeout(300); await page.evaluate(() => window.kitchenFight(true)); await page.waitForTimeout(1600); const after = await rs(); res.robFight = { before, after: after.coins, stolen: after.stolen }; }
-  else { await page.tap('#rob_give'); await page.waitForTimeout(400); const after = await rs(); res.robGive = { before, after: after.coins, stolen: after.stolen }; }
+  else { await page.focus('#rob_give'); await page.keyboard.press('Enter'); await page.waitForTimeout(400); /* the keyboard works on the card */ const after = await rs(); res.robGive = { before, after: after.coins, stolen: after.stolen }; }
 }
 // Guest 2: the famous chef. The heart beats; a raw egg costs half the coins.
 res.call2 = await callNext(); await wf(() => window.kitchenRareState().phase === 'catch');
 res.critic = await rs(); await page.waitForTimeout(700); await shot('critic');
 const before2 = (await rs()).coins;
-res.fry2 = await badFry();
+if (process.env.GIVEUP) {   // one Catch again, then the button says Give up
+  await page.evaluate(() => window.kitchenExtra()); await page.waitForTimeout(300); res.btn1 = await page.textContent('#restart'); await page.tap('#restart'); await page.waitForTimeout(400);
+  await page.evaluate(() => window.kitchenExtra()); await page.waitForTimeout(300); res.btn2 = await page.textContent('#restart'); await shot('giveup'); await page.tap('#restart');
+  res.fry2 = res.btn1 === 'Catch again' && res.btn2 === 'Give up';
+} else res.fry2 = await badFry();
 res.verdict = await wf(() => window.kitchenRareState().phase === 'verdict') && await rs(); await page.waitForTimeout(200); await shot('verdict');
 res.before2 = before2;
-console.log(JSON.stringify(res)); console.log('errors', errs.slice(0, 5));
+console.log(JSON.stringify(res).slice(0, 300)); console.log('errors', errs.slice(0, 5));
 const on = res.strict === 'on';
 const ok = res.call1 && res.fry1 && (on ? res.g1.thrown && res.g1.strict && res.g1.price === 5 : !res.g1.thrown && !res.g1.strict)
   && res.rob && res.robPaused[0] === 'paused' && res.robPaused[1] === 'none' && res.robResumed === 'flex'
   && (process.env.ROB === 'fight' ? res.robFight.after > res.robFight.before && res.robFight.stolen === 0 : res.robGive.after < res.robGive.before && res.robGive.stolen === res.robGive.before - res.robGive.after)
-  && res.critic.critic && res.critic.heart && res.verdict && res.verdict.coins === before2 - Math.floor(before2 / 2) && !res.verdict.heart && !errs.length;
+  && res.fry2 && res.critic.critic && res.critic.heart && res.verdict && res.verdict.criticTook > 0 && res.verdict.criticTook === Math.floor((res.verdict.coins + res.verdict.criticTook) / 2) && !res.verdict.heart && !errs.length;
+if (!ok) console.log(JSON.stringify(res, null, 1));
 console.log(ok ? 'rare: ok' : 'rare: FAIL'); await browser.close(); server.close(); process.exit(ok ? 0 : 1);
