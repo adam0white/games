@@ -13,6 +13,8 @@ export function lagCloseCode(session) {
 
 // The Worker closes a socket with this code when the page is not the version it serves. The page then reloads once.
 export const UPDATE_CODE = 4005;
+// The named room on a friend's invite has no seat for another player.
+export const ROOM_FULL_CODE = 4009;
 // A room refuses a join from a Worker of another protocol with this status. The Worker then asks for another room.
 export const STALE_ROOM_STATUS = 421;
 // Rooms from before rooms reported a protocol ran protocol 1: PROTO was 1 from the first commit until this check.
@@ -34,5 +36,18 @@ export function mayReload(store, now, key = 'crumbwar:reloadAt', within = 60_000
   let last = 0;
   try { last = Number(store?.getItem(key)) || 0; } catch {}
   if (now - last < within && now >= last) return false;
-  try { store.setItem(key, String(now)); return Number(store.getItem(key)) === now; } catch { return false; }
+  try {
+    store.setItem(key, String(now));
+    if (Number(store.getItem(key)) !== now) return false;
+  } catch { return false; }
+  try { store.setItem('crumbwar:updated', '1'); } catch {}
+  return true;
+}
+
+export function takeUpdateNotice(store) {
+  try {
+    if (store?.getItem('crumbwar:updated') !== '1') return false;
+    store.removeItem('crumbwar:updated');
+    return true;
+  } catch { return false; }
 }

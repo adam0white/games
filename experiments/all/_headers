@@ -1,3 +1,11 @@
 # Lifted by scripts/build.mjs into the site's _headers, scoped to /all/. The preview names carry no hash, so the cache is short.
 /previews/*
   Cache-Control: public, max-age=3600
+
+# Safety headers (client audit 2026-11-30). This page and the site root (served from here) have an inline script, so
+# the policy does not limit scripts; it stops framing by other sites, plugins and <base> rewrites.
+/*
+  Content-Security-Policy: object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()

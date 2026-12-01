@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { build, imports } from './portal-zip.mjs';
@@ -30,7 +30,58 @@ test('a portal copy of lantern loads from its own folder and asks this site for 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('a page whose module script is loaded by src gets PORTAL before it, and loses the site icons', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'portal-'));
+  try {
+    const made = build({ slug: 'kitchen', portal: 'strict', out: join(dir, 'kitchen') });
+    const page = readFileSync(join(made.out, 'index.html'), 'utf8');
+    assert.match(page, /<script>window\.PORTAL = "strict";<\/script>\n<script type="module" src="\.\/main\.js">/, 'PORTAL before the first module');
+    assert.equal(page.indexOf('window.PORTAL'), page.lastIndexOf('window.PORTAL'), 'set once');
+    assert.doesNotMatch(page, /href="\/all\//, 'no icons from this site');
+    assert.doesNotMatch(page, /\/notes\/button\.js/);
+    assert.match(page, /src="\.\/kit\/visit\.js"/, 'the visit beacon is in the copy, where PORTAL switches it off');
+    assert.match(readFileSync(join(made.out, 'kit', 'visit.js'), 'utf8'), /window\.PORTAL\) return;/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('cinderhill: the copy has no friends\' rooms, which need this site', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'portal-'));
+  try {
+    const made = build({ slug: 'cinderhill', portal: 'itch', out: join(dir, 'cinderhill') });
+    assert.match(readFileSync(join(made.out, 'index.html'), 'utf8'), /<script>window\.PORTAL = "itch";<\/script>\n<script type="module" src="\.\/war\/main\.js">/);
+    const main = readFileSync(join(made.out, 'war', 'main.js'), 'utf8');
+    assert.match(main, /if \(PORTAL\) \$\('friends'\)\?\.remove\(\);\nconst NET = PORTAL \? '' :/, 'no room block and no room from the address');
+    assert.match(main, /\} else if \(!PORTAL\) \{\n  \$\('roomVs'\)/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('files of a kind it does not copy are reported, not hidden (Exile: Unity .unityweb)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'portal-'));
+  try {
+    assert.ok(build({ slug: 'exile', out: join(dir, 'exile') }).dropped.some(f => f.endsWith('.unityweb')));
+    assert.deepEqual(build({ slug: 'lantern', out: join(dir, 'lantern') }).dropped, []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('a bad name or portal is refused', () => {
   assert.throws(() => build({ slug: '../x' }), /not an experiment name/);
   assert.throws(() => build({ slug: 'lantern', portal: 'poki' }), /portal must be/);
+});
+
+test('a game\'s own icon stays as a relative link, this site\'s icon goes, and _headers is not reported', () => {
+  const root = mkdtempSync(join(tmpdir(), 'portal-root-')), out = mkdtempSync(join(tmpdir(), 'portal-out-'));
+  try {
+    mkdirSync(join(root, 'experiments', 'fake'), { recursive: true }); mkdirSync(join(root, 'experiments', 'kit'));
+    writeFileSync(join(root, 'experiments', 'kit', 'k.js'), 'export const k = 1;\n');
+    writeFileSync(join(root, 'experiments', 'fake', 'icon.png'), 'png');
+    writeFileSync(join(root, 'experiments', 'fake', '_headers'), '/*\n  X: y\n');
+    writeFileSync(join(root, 'experiments', 'fake', 'index.html'), [
+      '<link rel="icon" href="/fake/icon.png">', '<link rel="apple-touch-icon" href="/all/touch.png">',
+      '<script type="module">import { k } from \'../kit/k.js\';</script>', ''].join('\n'));
+    const made = build({ slug: 'fake', root, out });
+    const page = readFileSync(join(out, 'index.html'), 'utf8');
+    assert.match(page, /<link rel="icon" href="\.\/icon\.png">/);
+    assert.doesNotMatch(page, /\/all\/touch\.png/);
+    assert.deepEqual(made.dropped, []);
+  } finally { rmSync(root, { recursive: true, force: true }); rmSync(out, { recursive: true, force: true }); }
 });

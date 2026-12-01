@@ -191,7 +191,7 @@ async function page(t, lang, { match = null, incoming = false, reloadQueue = fal
       if (action === 'tester-unlock') {
         assert.ok(network.guest);
         assert.ok(saved['notes.k']);
-        snap.bots = BOT_ANCHORS.bots.map((_, i) => botListing(BOT_ANCHORS, i, { earned: true, testerUnlock: true, day: 20785 }));
+        snap.bots = BOT_ANCHORS.bots.map((_, i) => botListing(BOT_ANCHORS, i, { testerUnlock: true, day: 20785 }));
       }
       if (action === 'challenge' && network.staleChallenge) return new Response(null, { status: 409 });
       if (action === 'challenge' && network.nextMatch) snap.match = network.nextMatch;
@@ -284,22 +284,28 @@ for (const [lang, words] of Object.entries(tables)) {
       assert.ok(!row.querySelector('strong').textContent.includes(words.passed));
       assert.equal(row.querySelector('p').textContent, words['line-' + row.dataset.bot]);
     }
-    assert.equal(rows.at(-1).querySelector('small').textContent, words.eligible);
-    await rows.at(-1).querySelector('button').onclick();
-    assert.equal(p.bodies.at(-1)[1].id, 'marshal');
-    assert.equal(p.bodies.at(-1)[1].rated, true);
+    const reason = lang === 'en' ? 'Unlocked with the tester button · unrated' : 'Test düğmesiyle açıldı · derecesiz';
+    assert.equal(rows.at(-1).querySelector('small').textContent, reason);
 
     delete saved['notes.k'];
     p.events.dispatchEvent(Object.assign(new Event('storage'), { key: 'notes.k' }));
     assert.equal(p.get('tester-tools'), undefined);
     await pressUnlock();
     assert.equal(p.calls.filter(([, action]) => action === 'tester-unlock').length, 1);
+    p.network.nextMatch = { id: crypto.randomUUID(), kind: 'bot', botId: 'marshal', botElo: p.snap.bots.at(-1).elo,
+      rated: false, unratedReason: 'tester-unlock' };
+    await rows.at(-1).querySelector('button').onclick();
+    assert.equal(p.bodies.at(-1)[1].id, 'marshal');
+    assert.equal(p.bodies.at(-1)[1].rated, false);
+    assert.equal(p.bodies.at(-1)[1].k, 0);
+    assert.ok(p.get('match-kind').textContent.includes(reason));
   });
 
   test(lang + ' public board interleaves six fixed markers without consuming human places', async t => {
     const tempo = BOT_ANCHORS.bots.find(bot => bot.id === 'tempo').elo;
-    const board = [{ alias: 'Clover', rating: tempo + 1, games: 4, botGames: 8 },
-      { alias: 'Spruce', rating: tempo, games: 1, botGames: 2 }, { alias: 'Elm', rating: tempo, games: 5, botGames: 3 }];
+    // The server's provisional flag decides the label, not the game counts (Clover has 12 games but no five horns yet).
+    const board = [{ alias: 'Clover', rating: tempo + 1, games: 4, botGames: 8, provisional: true },
+      { alias: 'Spruce', rating: tempo, games: 1, botGames: 2, provisional: true }, { alias: 'Elm', rating: tempo, games: 5, botGames: 3, provisional: false }];
     const p = await page(t, lang, { board });
     const rows = p.get('board').children;
     assert.deepEqual(rows.map(row => row.children[0].textContent), [
@@ -312,8 +318,9 @@ for (const [lang, words] of Object.entries(tables)) {
       assert.equal(row.children[2].textContent, words.fixedBot);
       assert.equal(row.children[2].colSpan, 2);
     }
-    assert.equal(rows[2].children[1].textContent, tempo + 1);
+    assert.equal(rows[2].children[1].textContent, (tempo + 1) + ' · ' + words.provisional);
     assert.equal(rows[4].children[1].textContent, tempo + ' · ' + words.provisional);
+    assert.equal(rows[5].children[1].textContent, tempo);
     assert.equal(p.get('no-board').hidden, true);
   });
 
@@ -416,6 +423,23 @@ for (const [lang, words] of Object.entries(tables)) {
     assert.ok(p.get('match-kind').textContent.includes(words['bot-cap']));
   });
 
+  test(lang + ' a rated bot forfeit shows the loss and settled Elo in play and history', async t => {
+    const match = { id: crypto.randomUUID(), kind: 'bot', botId: 'tug', botElo: 1400, rated: true };
+    const p = await page(t, lang, { match });
+    p.snap.recent = [{ ...match, matchId: match.id, result: 'loss', reason: 'forfeit', delta: -21 }];
+    await p.poll();
+    const history = p.get('results').children[0].textContent;
+    for (const label of [words.loss, words.forfeit, '-21 Elo']) assert.ok(history.includes(label));
+    await p.press('resume');
+    const ws = p.sockets[0];
+    ws.onmessage({ data: JSON.stringify({ kind: 'welcome', seat: 0, mode: 'practice' }) });
+    p.snap.match = null;
+    ws.onmessage({ data: JSON.stringify({ kind: 'result', reason: 'forfeit', winner: 1 }) });
+    await flush();
+    assert.equal(p.get('match-state').textContent, words.forfeit + ' · ' + words.lost);
+    assert.equal(p.get('settled-rating').textContent, '-21 Elo');
+  });
+
   test(lang + ' a rematch conflict displays the reserved terms before resuming', async t => {
     const match = { kind: 'bot', botId: 'tug', botElo: 1400, rated: true, id: crypto.randomUUID() };
     const p = await page(t, lang, { match });
@@ -480,8 +504,11 @@ for (const [lang, words] of Object.entries(tables)) {
       const position = ladder.findIndex(row => row.className === 'ladder-player');
       assert.equal(ladder[position - 1].dataset.bot, 'tempo');
       assert.equal(ladder[position + 1].dataset.bot, 'rival');
-      assert.equal(ladder.find(row => row.className === 'next').dataset.bot, 'pollen');
-      if (home === 'climb') assert.ok(p.get('next-bot').textContent.includes(words['name-pollen']));
+      // A guest with no finished game starts with Coach (unrated); "Learn with Coach" would repeat it on Climb.
+      assert.equal(ladder.find(row => row.className === 'next').dataset.bot, 'practice');
+      if (home === 'climb') assert.ok(p.get('next-bot').textContent.includes(words['name-practice']));
+      if (home === 'climb') assert.ok(p.get('next-bot').textContent.includes(words.unrated));
+      assert.equal(p.get('solo').visible, home !== 'climb');
       await p.press('ranked');
       assert.deepEqual(p.calls.slice(-2), [['POST', 'guest'], ['POST', 'join']]);
       check('whileWaiting', 'leaveQueue');
@@ -533,7 +560,7 @@ for (const [lang, words] of Object.entries(tables)) {
       assert.ok(p.get('invite-host').visible);
       await p.press('invite-host');
       check('share', 'cancelInvite');
-      assert.match(p.get('invite-url').value, /\/haul\/#invite=/);
+      assert.match(p.get('invite-url').value, /\/haul\/\?src=friend#invite=/, 'the invite counts as a friend\'s link');
       p.network.fail = true;
       await p.poll();
       check('retry');
@@ -683,12 +710,13 @@ test('an invalid screenshot parameter preserves the saved home choice', async t 
 
 test('the recommended challenge advances on wins and offers the strongest unlocked rematch', async t => {
   const p = await page(t, 'en');
+  p.snap.profile.finishedGames = 1; // one Coach game: past the fresh-guest Coach button
   for (const [wins, marshalUnlocked, expected] of [
     [0, false, 'pollen'], [1, false, 'tug'], [2, false, 'tempo'], [3, false, 'rival'],
     [4, false, 'rival'], [4, true, 'marshal'], [5, true, 'marshal'],
   ]) {
     p.snap.bots = BOT_ANCHORS.bots.map((_, i) => botListing(BOT_ANCHORS, i, {
-      won: i > 0 && i <= wins, earned: marshalUnlocked, used: 3, testerUnlock: true, day: 20785,
+      won: i > 0 && i <= wins, earned: marshalUnlocked, used: 3, day: 20785,
     }));
     p.network.guest = true;
     await p.press('reload');
@@ -713,4 +741,43 @@ test('the ladder and result history reveal exactly the defeated bot', async t =>
   const history = p.get('results').children;
   assert.ok(!history[0].textContent.includes(tables.en['cue-pollen']));
   assert.ok(history[1].textContent.includes(tables.en['cue-tug']));
+});
+
+test('a fresh guest\'s main button is the unrated Coach match; one finished game moves it to Pollen', async t => {
+  const p = await page(t, 'en');
+  assert.ok(p.get('next-bot').visible);
+  assert.ok(p.get('next-bot').textContent.includes(tables.en['name-practice']));
+  assert.equal(p.get('solo').visible, false);
+  p.network.guest = true;
+  await p.press('next-bot');
+  const [action, terms] = p.bodies.at(-1);
+  assert.deepEqual([action, terms.id, terms.rated], ['challenge', 'practice', false]);
+  p.snap.match = null;
+  p.snap.profile.finishedGames = 1;
+  p.snap.recent = [{ kind: 'bot', botId: 'practice', result: 'win', reason: 'horn', rated: false }];
+  await p.press('reload');
+  assert.ok(p.get('next-bot').textContent.includes(tables.en['name-pollen']));
+  assert.ok(p.get('solo').visible);
+});
+
+test('a provisional label never claims the full count while the server says provisional', async t => {
+  const p = await page(t, 'en');
+  Object.assign(p.snap.profile, { games: 2, botGames: 4, provisional: true });
+  p.network.guest = true;
+  await p.press('reload');
+  assert.equal(p.get('rank-label').textContent, tables.en.provisionalCount.replace('{n}', '4').replace('{total}', '5'));
+  p.snap.profile.provisional = false;
+  await p.press('reload');
+  assert.equal(p.get('rank-label').textContent, tables.en.established);
+});
+
+test('a Rival loss shows the counter for its table: far sugar or near sugar', async t => {
+  const bots = BOT_ANCHORS.bots.map((_, i) => botListing(BOT_ANCHORS, i, { won: i === 4, testerUnlock: i === 4 }));
+  const p = await page(t, 'en', { bots });
+  p.snap.recent = ['short-haul', 'short-sugar'].map(layout => ({ kind: 'bot', botId: 'rival', layout, result: 'loss', reason: 'horn', rated: false }));
+  await p.press('reload');
+  const [far, near] = p.get('results').children;
+  assert.ok(far.textContent.includes(tables.en['cue-rival']));
+  assert.ok(near.textContent.includes(tables.en['cue-rival-short-sugar']));
+  assert.ok(!near.textContent.includes(tables.en['cue-rival'] ));
 });

@@ -467,10 +467,14 @@ function random(seed) {
 // Today's garden. The caller supplies a UTC YYYY-MM-DD; the same date builds the same garden on every device
 // (integers from an LCG, and curve values that tune() has already rounded). Nine patches in three rows, one or two
 // of them pods, with wind, water, a stone and often a bird. A garden the greedy solver cannot finish is discarded.
-const built = { key: '', json: '' };
+// built.route: the throws of the solver's route for that garden, kept for the board's bots (dailyRoute); null when the
+// garden was handed back by keepDaily.
+const built = { key: '', json: '', route: null };
 // A garden built elsewhere by this same function (the page's worker) can be handed back, so the page's thread never runs the solver.
-export function keepDaily(l) { if (l && typeof l.daily === 'string' && l.id === 'daily' && Array.isArray(l.platforms)) { built.key = l.daily; built.json = JSON.stringify(l); } }
+export function keepDaily(l) { if (l && typeof l.daily === 'string' && l.id === 'daily' && Array.isArray(l.platforms)) { built.key = l.daily; built.json = JSON.stringify(l); built.route = null; } }
 export const hasDaily = key => built.key === key;
+/** The route daily(key) found when it built that garden, or null when it did not build it. */
+export const dailyRoute = key => (built.key === key && built.route ? JSON.parse(JSON.stringify(built.route)) : null);
 export function daily(date) {
   const key = date instanceof Date ? date.toISOString().slice(0, 10) : String(date);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !Number.isFinite(Date.parse(key + 'T00:00:00Z')) || new Date(key + 'T00:00:00Z').toISOString().slice(0, 10) !== key) throw new Error('daily needs a valid UTC date');
@@ -494,7 +498,7 @@ export function daily(date) {
     const l = build(raw, progress, 'daily');
     l.daily = key; l.attempt = attempt;
     const answer = solve(l);
-    if (answer) { l.par = answer.par; l.pouch = { d: answer.par + 2, a: 0, p: 0 }; built.key = key; built.json = JSON.stringify(l); return l; }
+    if (answer) { l.par = answer.par; l.pouch = { d: answer.par + 2, a: 0, p: 0 }; built.key = key; built.json = JSON.stringify(l); built.route = answer.shots; return l; }
   }
   throw new Error('daily fallback has no solution');
 }

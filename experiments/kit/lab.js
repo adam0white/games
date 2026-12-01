@@ -39,6 +39,9 @@ export const WORDS = {
 export const NOTICE = WORDS.en.notice;
 export const PRIVACY = 'https://human.adamwhite.work/lab/privacy/';
 const PLAYER = 'hf-lab-player', OFF = 'hf-lab-recording-off', QUEUE = 'hf-lab-kit-queue';
+// Switching recording off deletes the player id, and switching it back on makes a new one (the privacy page says so). The new
+// id carries idFrom: 'switch' in its env, without the old id, so the miner does not count it as a new browser (lab-43n).
+const FROM = 'hf-lab-player-from';
 // One tick for every lab game on this device (owner, 2026-11-29: "I like consistency on privacy tick across games"). Under a
 // browser privacy signal the switch used to be per game (hf-lab-privacy-override:<game>, still honoured for the game it was
 // made in); a tick made now sets this key, and every kit page reads it. Unticking clears it and switches every game off.
@@ -99,7 +102,8 @@ export function lab(game, options = {}) {
   const send = options.fetch ?? ((...a) => fetch(...a));
   const endpoint = options.endpoint ?? ENDPOINT;
   const build = /^[0-9A-Za-z.+-]{1,20}$/.test(options.version ?? '') ? { a: options.version } : {};
-  let agent = false; try { agent = new URLSearchParams(location.search).get('labRunSource') === 'agent'; } catch {}
+  // A browser driven by automation (navigator.webdriver: Playwright, WebDriver) is an agent run even without the query (lab-vy3).
+  let agent = false, driven = false; try { agent = new URLSearchParams(location.search).get('labRunSource') === 'agent'; driven = globalThis.navigator?.webdriver === true; } catch {}
   const eventsOff = `hf-lab-events-off:${game}`, overrideKey = `hf-lab-privacy-override:${game}`;
   let noticed = false, run = null, between = 0;
   const self = { sent: 0 };
@@ -241,7 +245,7 @@ export function lab(game, options = {}) {
     const id = player(); if (!id) return;
     const { sid } = session();
     const r = { v: 2, id: hex(), player: id, session: sid, runId, game, kind, at: Date.now(), build, data };
-    if (agent) r.runSource = 'agent';
+    if (agent || driven) r.runSource = 'agent';
     if (signal() && override()) r.privacyOverride = true;
     deliver(r);
   }
@@ -257,9 +261,14 @@ export function lab(game, options = {}) {
     let data = { format: 'kit-lab/1', part: run.part, started: at, ended, outcome: final ? run.outcome : null, summary: final ? run.summary : null,
       start: final ? run.info : null, events: final || run.spill ? run.events : [], trace, env: env() };
     if (final) { data.final = true; data.parts = run.part + 1; }
+    // A part sent because the page was hidden also carries the run so far (lab-5w7.83): its start and the game events
+    // not yet sent. A phone run that is never shown again then still has its start and orders. They stay in the run and
+    // go again in the final part, so a reader uses `sofar` only when no final part arrived (scripts/lab-join.mjs).
+    else if (holding) data.sofar = { start: run.info, events: run.spill ? [] : run.events.slice() };
     if (run.capped || run.dropped.events || run.dropped.trace) data.truncated = true;
     if (run.dropped.events || run.dropped.trace) data.dropped = { ...run.dropped };
     try {
+      if (data.sofar && size(data) > FINAL_BYTES) { data = { ...data, sofar: { start: data.sofar.start, events: [] } }; }
       if (size(data) > FINAL_BYTES) { data = { ...data, trace: [], truncated: true }; }
       if (size(data) > FINAL_BYTES) { data = { ...data, events: [], truncated: true }; }
     } catch { return; }
@@ -321,7 +330,7 @@ export function lab(game, options = {}) {
   const scrub = (v, n) => String(v ?? '').replace(/(?:blob:)?(?:https?|wss?|file):\/\/[^/\s)'"]*/g, '').replace(/[?#][^\s:)'"]*/g, '').slice(0, n);
   const env = () => { try {
     const w = innerWidth, h = innerHeight, coarse = !!globalThis.matchMedia?.('(pointer: coarse)').matches, short = Math.min(w, h);
-    return { device: coarse ? (short < 600 ? 'phone' : 'tablet') : 'desktop', vp: viewport(), w, h, dpr: Math.round((globalThis.devicePixelRatio || 1) * 4) / 4, touch: (navigator.maxTouchPoints ?? 0) > 0, coarse };
+    return { device: coarse ? (short < 600 ? 'phone' : 'tablet') : 'desktop', vp: viewport(), w, h, dpr: Math.round((globalThis.devicePixelRatio || 1) * 4) / 4, touch: (navigator.maxTouchPoints ?? 0) > 0, coarse, ...(get('localStorage', FROM) === 'switch' ? { idFrom: 'switch' } : {}) };
   } catch { return null; } };
   let tracing = false, looping = false, frames = () => {}, errors = 0;
   const lastMove = new Map();
@@ -334,7 +343,11 @@ export function lab(game, options = {}) {
     const put = (...item) => { if (live()) add([Date.now(), ...item]); };
     const pid = e => e.isPrimary === false ? [e.pointerId] : [];
     const pt = e => ({ mouse: 'm', touch: 't', pen: 'p' })[e.pointerType] ?? '';
-    addEventListener('pointerdown', e => { lastMove.set(e.pointerId, Date.now()); put('d', X(e.clientX), Y(e.clientY), pt(e), kindOf(e.target), ...pid(e)); }, opt);
+    addEventListener('pointerdown', e => {
+      lastMove.set(e.pointerId, Date.now()); put('d', X(e.clientX), Y(e.clientY), pt(e), kindOf(e.target), ...pid(e));
+      // The button's words at the press as well: a disabled button, or one that acts on pointerdown, sends no click (lab-fsf).
+      const b = near(e.target, BUTTON); if (b) put('p', label(b), ...(b.id ? [String(b.id).slice(0, 40)] : []));
+    }, opt);
     addEventListener('pointermove', e => {
       const now = Date.now(), held = lastMove.has(e.pointerId), was = held ? lastMove.get(e.pointerId) : hover;
       if (now - was < (held ? 50 : 200)) return;
@@ -403,8 +416,8 @@ export function lab(game, options = {}) {
     Object.assign(input.style, { width: '22px', height: '22px', margin: '0' });
     const sync = () => { input.checked = get('localStorage', OFF) !== '1' && get('localStorage', eventsOff) !== '1' && (!signal() || override()); };
     input.addEventListener('change', () => {
-      if (input.checked) { set('localStorage', OFF, null); set('localStorage', eventsOff, null); if (signal()) { set('localStorage', OVERRIDE_ALL, '1'); set('localStorage', overrideKey, '1'); } clearWarn(); drain().catch(() => {}); }
-      else { offs++; set('localStorage', OFF, '1'); set('localStorage', PLAYER, null); set('localStorage', OVERRIDE_ALL, null); set('localStorage', overrideKey, null); set('localStorage', QUEUE, null); forget(); clearWarn(); }
+      if (input.checked) { if (get('localStorage', OFF) === '1' && !isHex(get('localStorage', PLAYER))) set('localStorage', FROM, 'switch'); set('localStorage', OFF, null); set('localStorage', eventsOff, null); if (signal()) { set('localStorage', OVERRIDE_ALL, '1'); set('localStorage', overrideKey, '1'); } clearWarn(); drain().catch(() => {}); }
+      else { offs++; set('localStorage', OFF, '1'); set('localStorage', PLAYER, null); set('localStorage', FROM, null); set('localStorage', OVERRIDE_ALL, null); set('localStorage', overrideKey, null); set('localStorage', QUEUE, null); forget(); clearWarn(); }
       sync();
     });
     addEventListener('storage', sync); sync(); // another tab or game may change the switch

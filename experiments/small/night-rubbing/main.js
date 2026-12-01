@@ -52,7 +52,7 @@ const audio = sound({ on: () => soundOn, setup: ac => {
 const { fx, bump, log: fxLog } = feedback({ canSound: () => soundOn });
 // Play recording for the game lab (kit/lab.js): one run for each plate the player starts to rub, the daily plate too.
 // Opened from the small games' home (?from=small): a way back on the pause card and under the title.
-const rec = home(lab('night-rubbing'), { back: ['#paused .card', 'header .heading'], lang });
+const rec = home(lab('night-rubbing', { lang }), { back: ['#paused .card', 'header .heading'], lang });
 let runOpen = false;
 const kind = () => daily ? daily.spec.kind : kindOf(PLATES[s.level - 1]);
 const leftOfStick = () => Number.isFinite(s.lead) ? Math.max(0, 1 - (s.filedAt ?? s.distance) / s.lead) : 1;

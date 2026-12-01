@@ -460,6 +460,20 @@ test("a lost Practice session offers retry in the chosen mode", async t => {
   assert.equal(p.sockets[1].url.searchParams.get("mode"), PRACTICE_MODE);
 });
 
+for (const [lang, message] of [
+  ["en", "Too many games open from this connection. Close one and try again."],
+  ["tr", "Bu bağlantıdan çok fazla oyun açık. Birini kapatıp tekrar dene."],
+]) {
+  test("a refused seat explains the address limit in " + lang + " and offers a retry", async t => {
+    const p = await page(t, { search: "?mode=practice&lang=" + lang });
+    p.sockets[0].onclose({ code: 4029 });
+    assert.equal(p.doc.getElementById("welcome").hidden, false);
+    assert.equal(p.doc.getElementById("welcome-copy").textContent, message);
+    p.click("practice");
+    assert.equal(p.sockets[1].url.searchParams.get("mode"), PRACTICE_MODE);
+  });
+}
+
 test("a thumb drag samples the latest split and a spend needs banked sugar and approaching ants", async t => {
   const p = await page(t);
   // Put both the sample timer and its elapsed-time calculation on the same clock.
@@ -470,8 +484,14 @@ test("a thumb drag samples the latest split and a spend needs banked sugar and a
   p.click("play");
   const ws = p.sockets[0], s = enter(p, ws, 1);
   assert.equal(p.doc.getElementById("allocation-label").textContent, "Sugar 20 · Pull 0");
-  assert.equal(p.doc.getElementById("rush").disabled, true);
-  assert.equal(p.doc.getElementById("grip").disabled, true);
+  const unavailable = id => p.doc.getElementById(id).disabled || p.doc.getElementById(id).getAttribute("aria-disabled") === "true";
+  assert.equal(unavailable("rush"), true);
+  assert.equal(unavailable("grip"), true);
+  // A live but unaffordable spend stays pressable and says why; the press sends nothing.
+  assert.equal(p.doc.getElementById("grip").disabled, false);
+  assert.equal(p.doc.getElementById("grip-detail").textContent, `Needs ${SPENDS.grip.cost} points banked`);
+  p.click("grip");
+  assert.deepEqual(ws.sent, []);
   for (const ant of s.crews[1]) ant.phase = "back";
   frame(ws, s, 1);
   moveSlider(p, 1);
@@ -489,14 +509,15 @@ test("a thumb drag samples the latest split and a spend needs banked sugar and a
   s.pull[1] = 15;
   s.banks[1] = SPENDS.rush.cost;
   frame(ws, s, 1);
-  assert.equal(p.doc.getElementById("rush").disabled, false);
+  assert.equal(unavailable("rush"), false);
+  assert.equal(p.doc.getElementById("grip-detail").textContent, `Needs ${SPENDS.grip.cost} points banked`);
   p.click("rush");
   assert.equal(ws.sent.at(-1), '[1,"spend","rush"]');
   s.effects[1].rush = s.tick + 70;
   s.banks[1] = 0;
   frame(ws, s, 1, [{ type: "spend", seat: 1, effect: "rush", cost: 10, tick: s.tick }]);
   assert.equal(p.doc.getElementById("score-cost").textContent, "−10");
-  assert.equal(p.doc.getElementById("rush").disabled, true);
+  assert.equal(p.doc.getElementById("rush").disabled, true, "an active spend is plainly disabled");
   assert.match(p.doc.getElementById("rush-label").textContent, /4s/);
   p.click("language");
   assert.equal(p.doc.getElementById("allocation-label").textContent, "Şeker 5 · Çekiş 15");
@@ -526,7 +547,7 @@ test("the slider forecasts the nearest inbound ant, includes Sprint expiry and c
   assert.equal(helper.textContent, "Already sent · rope in ~2s");
   p.click("language");
   assert.match(helper.textContent, /~2 sn/);
-  assert.match(p.doc.getElementById("grip-detail").textContent, /%35/);
+  assert.equal(p.doc.getElementById("grip-detail").textContent, `${SPENDS.grip.cost} puan biriktirmen gerek`);
   s.tick = s.difficulty.roundTicks - 1;
   frame(ws, s, 1);
   assert.match(helper.textContent, /süreye yetişemez/);
@@ -1203,8 +1224,9 @@ for (const [won, tips] of [[false, "on"], [true, "on"], [true, "off"]]) test(`Ri
   sim.result = { winner: 1 };
   ws.receive(packFrame(sim, 1, [true, false], []));
   assert.equal(localStorage.getItem("haul:finished-casual"), "3");
-  assert.equal(el("bot-note").hidden, !won || tips === "off");
-  if (won && tips === "on") assert.match(el("bot-note").textContent, /recall for sugar/);
+  assert.equal(el("bot-note").hidden, true);
+  if (won && tips === "on") assert.match(el("loss-tip").textContent, /recall for sugar/);
+  else assert.equal(el("loss-tip").textContent, "");
   const [{ data }] = await flush(p.received, 1);
   assert.equal(data.start.botTips, tips);
   assert.deepEqual(data.events.filter(e => e.type === "setting").map(e => e.data),
@@ -1223,7 +1245,141 @@ test("a reserved bot has its own scoreboard name and opening habit before the fi
   assert.equal(el("rules-strip").hidden, false);
 });
 
-for (const tapped of [false, true]) test(`a socket close ${tapped ? "after a Lobby tap is a leave, not" : "without a tap is"} a connection gap`, async t => {
+test("first Coach loss shows the cue, both rope peaks and the first pull after unlock", async t => {
+  const p = await page(t, { search: "?mode=practice" });
+  const [ws] = p.sockets;
+  ws.receive({ kind: "welcome", seat: 1 });
+  const s = createHaul(1);
+  const el = id => p.doc.getElementById(id);
+  const send = (round, events = []) => ws.receive(packFrame(s, round, [false, true], events));
+  s.mode = "practice";
+  send(1);
+  s.tick = s.difficulty.unlockTick;
+  s.grips = [6, 0];
+  s.cracker.dir = -1;
+  send(1);
+  assert.equal(el("rope-callout").textContent, "");
+  s.tick += 5;
+  send(1);
+  assert.equal(el("rope-callout").textContent, "Coach is pulling. Slide past 6.");
+  // A peak and release both happen between two published frames.
+  s.tick += 5;
+  send(1, [{ type: "grip", seat: 1, count: 3, tick: s.tick - 3 },
+    { type: "grip", seat: 1, count: 0, tick: s.tick - 1 }]);
+  s.tick = s.difficulty.roundTicks;
+  s.grips = [0, 0];
+  s.cracker.dir = 0;
+  s.result = { winner: 0 };
+  send(1);
+  assert.equal(el("rope-callout").textContent, "");
+  assert.match(el("loss-tip").textContent, /Send ten ants at four seconds/);
+  assert.equal(el("loss-line").textContent, "Most on the rope: Coach 6, you 3. At 9s the cracker moved toward Coach. Send more than Coach before 11s.");
+  p.click("language");
+  assert.match(el("loss-tip").textContent, /Dördüncü saniyede/);
+  assert.match(el("loss-line").textContent, /Antrenör 6, sen 3.*9\. saniyede.*11\. saniyeden önce/);
+  send(2);
+  assert.equal(el("loss-line").textContent, "11. saniyeden önce rakibinden fazla karınca gönder.");
+  assert.doesNotMatch(el("loss-line").textContent, /krakeri .* çekti/);
+  s.result = { winner: null };
+  send(2);
+  assert.equal(el("loss-line").textContent, "");
+  assert.equal(el("loss-tip").textContent, "");
+});
+
+test("slider callout uses grip counts, movement direction and the open rope for either seat", async t => {
+  await page(t);
+  const { ropeCallout } = await import("../public/haul/play/haul.js?test=" + encodeURIComponent(t.name));
+  const s = createHaul(1);
+  s.tick = s.difficulty.unlockTick + 1;
+  s.grips = [4, 4];
+  s.pull = [15, 12];
+  s.cracker.dir = 1;
+  assert.equal(ropeCallout(s, 0, "Rival", "en"), "Rival is pulling. Slide past 4.");
+  assert.equal(ropeCallout(s, 0, "Rival", "tr"), "Rival çekiyor. En az 5 karınca gönder.");
+  assert.equal(ropeCallout(s, 1, "Rival", "en"), "");
+  s.grips = [5, 4];
+  assert.equal(ropeCallout(s, 0, "Rival", "en"), "");
+  s.cracker.dir = 0;
+  assert.equal(ropeCallout(s, 1, "Rival", "en"), "");
+  s.cracker.dir = -1;
+  assert.equal(ropeCallout(s, 1, "Rival", "en"), "Rival is pulling. Slide past 5.");
+  s.grips[0] = 20;
+  assert.equal(ropeCallout(s, 1, "Rival", "en"), "Rival is pulling with all twenty.");
+  s.cracker.owner = 0;
+  assert.equal(ropeCallout(s, 1, "Rival", "en"), "");
+  s.cracker.owner = null;
+  s.result = { winner: 0 };
+  assert.equal(ropeCallout(s, 1, "Rival", "en"), "");
+});
+
+test("a late arrival reports the rope counts seen since joining", async t => {
+  const p = await page(t, { search: "?mode=practice" });
+  const [ws] = p.sockets;
+  ws.receive({ kind: "welcome", seat: 0 });
+  const s = createHaul(1);
+  s.mode = "practice";
+  s.tick = 250;
+  s.grips = [1, 5];
+  s.cracker.dir = 1;
+  ws.receive(packFrame(s, 1, [true, false], []));
+  s.tick = s.difficulty.roundTicks;
+  s.result = { winner: 1 };
+  s.grips = [0, 0];
+  s.cracker.dir = 0;
+  ws.receive(packFrame(s, 1, [true, false], []));
+  assert.match(p.doc.getElementById("loss-line").textContent,
+    /Most you saw on the rope: Coach 5, you 1\./);
+  assert.doesNotMatch(p.doc.getElementById("loss-line").textContent, /cracker moved/);
+});
+
+test("a settled Coach loss without a horn frame still gives the first-loss cue", async t => {
+  const p = await page(t);
+  const { start, finishDuel } = await import("../public/haul/play/haul.js?test=" + encodeURIComponent(t.name));
+  const { connectDuel } = await import("../public/haul/ranked-transport.js");
+  const match = { id: crypto.randomUUID(), kind: "bot", botId: "practice" };
+  start("bot", { botId: "practice", connect: callbacks => connectDuel(match, callbacks, {
+    phase() {}, result: () => finishDuel("lost"), lost() { assert.fail("unexpected disconnect"); },
+  }) });
+  const [ws] = p.sockets;
+  ws.receive({ kind: "welcome", seat: 0, mode: "practice" });
+  ws.receive({ kind: "result", reason: "forfeit", winner: 1 });
+  const note = p.doc.getElementById("bot-note");
+  assert.equal(note.hidden, false);
+  assert.match(note.textContent, /Coach.*Send ten ants at four seconds/);
+  p.click("language");
+  assert.match(note.textContent, /Antrenör.*Dördüncü saniyede/);
+  assert.equal(p.doc.getElementById("loss-line").textContent, "");
+});
+
+for (const [bot, layout, en, tr] of [
+  ["pollen", "short-haul", /recall ten at 16s/, /16\. saniyede onunu geri çağır/],
+  ["tug", "short-sugar", /all twenty by five seconds/, /Beşinci saniyeye kadar/],
+  ["rival", "short-sugar", /Hold 16, drop to 14/, /16 karınca tut.*14’e in/],
+  ["rival", "short-haul", /recall for sugar/, /şeker için geri dön/],
+  ["tempo", "short-haul", /Hold through Brace/, /Sıkı tut etkisi/],
+]) test(`beaten ${bot} has a loss cue on ${layout} in both languages`, async t => {
+  const p = await page(t);
+  const { start } = await import("../public/haul/play/haul.js?test=" + encodeURIComponent(t.name));
+  const { connectDuel } = await import("../public/haul/ranked-transport.js");
+  const match = { id: crypto.randomUUID(), kind: "bot", botId: bot };
+  start("bot", { beaten: true, botId: bot, connect: callbacks => connectDuel(match, callbacks, {
+    phase() {}, result() {}, lost() { assert.fail("unexpected disconnect"); },
+  }) });
+  const [ws] = p.sockets;
+  ws.receive({ kind: "welcome", seat: 0, mode: "practice" });
+  const s = createHaul(1, { layout });
+  s.tick = s.difficulty.roundTicks;
+  s.result = { winner: 1 };
+  ws.receive(packFrame(s, 1, [true, false], []));
+  const tip = p.doc.getElementById("loss-tip"), line = p.doc.getElementById("loss-line");
+  assert.match(tip.textContent, en);
+  assert.match(line.textContent, /before the cracker moves/);
+  p.click("language");
+  assert.match(tip.textContent, tr);
+  assert.match(line.textContent, /Kraker hareket etmeden önce/);
+});
+
+for (const tapped of [null, "back", "more-games"]) test(`a socket close ${tapped ? "after tapping " + tapped + " is a leave, not" : "without a tap is"} a connection gap`, async t => {
   // Firefox for Android closes the socket 20-60 ms after the tap, before pagehide (lab runs 2026-11-29).
   const p = await page(t);
   p.click("play");
@@ -1233,10 +1389,31 @@ for (const tapped of [false, true]) test(`a socket close ${tapped ? "after a Lob
   frame(ws, s, 1);
   s.tick = 40;
   frame(ws, s, 1);
-  if (tapped) p.click("back");
+  if (tapped) p.click(tapped);
   ws.onclose({ code: 1001 });
   if (!tapped) p.click("back");
   const runs = await flush(p.received, 1);
   assert.equal(runs[0].data.outcome, "left");
   assert.equal(runs[0].data.events.some(e => e.type === "connection_gap"), !tapped);
 });
+
+for (const [lang, limit, leave] of [['en', /20 rematches/i, /leave/i], ['tr', /20 rövanş/i, /ayrıl/i]]) {
+  test('the last practice end card offers only leaving in ' + lang, async t => {
+    const p = await page(t, { search: '?queued=1&lang=' + lang });
+    const [ws] = p.sockets, s = enter(p, ws);
+    s.mode = 'practice';
+    s.result = { winner: null };
+    frame(ws, s, 21);
+    const el = id => p.doc.getElementById(id);
+    assert.equal(el('end').hidden, false);
+    assert.match(el('rematch-status').textContent, limit);
+    for (const action of ['rematch', 'change-rival', 'cloth-vote']) {
+      assert.equal(el(action).hidden, true);
+      assert.equal(el(action).disabled, true);
+    }
+    assert.equal(el('more-games').hidden, false);
+    assert.match(el('more-games').textContent, leave);
+    assert.match(el('more-games').href, /\/haul\/\?lang=/);
+    assert.equal(el('more-games').target, '_top');
+  });
+}

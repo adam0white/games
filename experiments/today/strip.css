@@ -13,3 +13,10 @@
 .today-strip .ts-pulse:empty { display: none; }
 .today-strip .ts-more { margin-left: auto; color: var(--amber); font-weight: 600; white-space: nowrap; }
 @media (max-width: 479px) { .today-strip .ts-more { margin-left: 0; } }
+.today-strip .sr, .today-page .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* From 700 px: one compact row under the Trailer, on the first screen (hub.js fit() leaves it room). The pulse line sits in
+   the row instead of under it, and the row wraps only when the words do not fit. */
+@media (min-width: 700px) {
+  .today-strip { min-height: 48px; margin-top: 12px; padding: 7px 14px; gap: 6px 14px; }
+  .today-strip .ts-pulse { flex-basis: auto; min-height: 0; }
+}

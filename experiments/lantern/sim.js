@@ -235,6 +235,13 @@ function special(s, y, c, h, k, lv) {
   return true;
 }
 
+// Today's river (2026-11-30): the same endless river for everyone on a UTC day, with a calm opening. Its first rocks come
+// after about eight seconds instead of three, one ember lies on the centre line (as on a gentle story night after the first),
+// and up to about twenty seconds each row is a gentle night's easy row: one rock on the far side, an ember beside it. Then
+// the endless river goes on as usual: its rows take their difficulty from the distance, so from there it is as hard as ever. The page (index.html), its dares and the server's bot rows (workers/lab-ai/src/bots.mjs) all make it here, so
+// they ride the same river. A dare link marks it with the gentle bit, which an endless link never used (dare-river.js).
+export function dailyRiver(seed, powers = [], stats = {}) { const s = create(seed, 1, true, powers, stats); s.daily = true; return s; }
+
 // Distance at unboosted full speed before the first waterfall. Use full speed
 // even with Calm equipped so a seed keeps the same opening.
 const openingDistance = (s, seconds) => GOAL * Math.expm1(0.62 * pace(s) * seconds / GOAL);
@@ -280,11 +287,11 @@ function gentleRow(s, y, c, h) {
 }
 
 function spawn(s) {
-  if (s.gentle && !s.endless && !s.tower && s.next === FIRST_ROW) gentleOpening(s);
+  if (s.next === FIRST_ROW && !s.tower && (s.endless ? s.daily : s.gentle)) gentleOpening(s);
   // Draw seeded rows one at a time, well ahead of the light.
   while (s.next < s.y + 2.4) {
     const y = s.next, c = centre(s, y), h = half(s, y), k = Math.min(1, y / GOAL);
-    if (gentleFirst(s)) { gentleRow(s, y, c, h); continue; }
+    if (gentleFirst(s) || (s.daily && s.endless && y < openingDistance(s, 20) + 0.12)) { gentleRow(s, y, c, h); continue; }
     const points = s.endless ? nominalPoints(y) : undefined;
     const lv = points === undefined ? level(s) : 1 + Math.floor(points / 300);
     const D = gradeOf(s, points);

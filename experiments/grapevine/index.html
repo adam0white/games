@@ -448,7 +448,9 @@ function begin(i, how = 'level', day = null) {
   $('hint').style.display = 'none';
   layout(); paused = false; snd.release(); show('play');
   checkpoint();
-  rec.start({ level: recLevel(), ...(mode === 'more' ? { tier, board: level.seed ?? null } : {}), ...set.snapshot() });
+  // ?seed= and ?tier= (checks) change the board; a run they changed says so, so the lab can tell it from ordinary play.
+  const hooks = { ...(mode === 'daily' && !late && urlSeed !== null ? { seed: urlSeed } : {}), ...(urlTier !== null && (mode === 'daily' || mode === 'more') ? { tier: urlTier } : {}) };
+  rec.start({ level: recLevel(), ...(mode === 'more' ? { tier, board: level.seed ?? null } : {}), ...set.snapshot(), ...(Object.keys(hooks).length ? { hooks } : {}) });
 }
 // More villages are made on the phone (sim.js moreVillage, tens of milliseconds); the last few are kept for Again.
 const moreBoards = new Map();
@@ -1800,6 +1802,7 @@ resize();
 staticWords();
 menu();
 resumeReload();
+if (query.get('daily') === '1' && screen === 'menu' && dailyOpen()) $('daily').click();
 requestAnimationFrame(frame);
 </script>
 <script id="notes-script" src="/notes/button.js" defer></script>

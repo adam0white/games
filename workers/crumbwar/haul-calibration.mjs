@@ -338,8 +338,16 @@ function quickDigest() {
 
 export function releaseChecks(report) {
   return [
-    ...report.adjacent.map(b=>({check:`80–120 Elo gap and held-out 60–70% interval: ${b.pair.join('/')}`,
-      pass:b.gap>=80 && b.gap<=120 && b.interval[0]>=.6 && b.interval[1]<=.7})),
+    ...report.adjacent.map(({pair, gap, interval}) => {
+      const [weaker, stronger] = pair;
+      const matchup = report.ranked.find(row => row.pair[0] === weaker && row.pair[1] === stronger);
+      const perLayout = matchup.layoutScores.map((score, i) => ({
+        layout: report.sample.layouts[i], bot: stronger, score,
+        ...(score < .45 || score > .85 ? {level: 'WARNING'} : {}),
+      }));
+      return {check: `80–120 Elo gap and held-out 60–70% interval: ${pair.join('/')}`,
+        pass: gap >= 80 && gap <= 120 && interval[0] >= .6 && interval[1] <= .7, perLayout};
+    }),
     ...report.counters.map((c,i)=>({check:`positive paired counter score: ${ids[i]}/${c.family}`,pass:c.interval[0]>0})),
   ];
 }
@@ -385,7 +393,9 @@ export function runCalibration(args) {
 export function ladderRegressions(check) {
   const digest = quickDigest();
   const evidence = JSON.parse(readFileSync(evidenceUrl, 'utf8'));
-  check('all frozen adjacent bands and paired counters passed', releaseChecks(evidence).every(c => c.pass));
+  const checks = releaseChecks(evidence);
+  check('all frozen adjacent bands and paired counters passed', checks.every(c => c.pass),
+    checks.flatMap(c => c.perLayout ?? []));
   check('lobby ratings, intervals and version match frozen measurements',
     JSON.stringify(BOT_ANCHORS) === JSON.stringify(toManifest(evidence,digest)));
   check('frozen policy and rules match calibration inputs', BOT_ANCHORS.policyDigest===fingerprint());

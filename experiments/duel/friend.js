@@ -14,9 +14,10 @@
 //   bye   [5]                            this player left
 import { relay as kitRelay } from '../kit/room.js';
 import { lockstep } from '../kit/lockstep.js';
-import { KINDS } from './sim.js';
+import { KINDS, INTRO } from './sim.js';
 import { VERSION, MSG, delayFor, adaptFor, hold } from './net.js';
 
+const INTRO_MAX_MS = INTRO * 1000;
 export const LINK = { helloMs: 300, pingMs: 120, pings: 4, pingWaitMs: 1500, goMs: 400, againMs: 400, sendMs: 50, goneMs: 20000 };
 const randomInt = () => { try { return crypto.getRandomValues(new Uint32Array(1))[0] >>> 1 || 1; } catch { return 1 + Math.floor(Math.random() * 2147483646); } };
 
@@ -67,7 +68,10 @@ export function friendLink({ role, onGo = () => {}, onAgain = () => {}, onLeft =
     else if (type === MSG.go && !host) {
       const [, id, seed, delay, onlyAt, firstAt, introMs] = q;
       if (!Number.isInteger(id) || id <= (go?.id ?? 0) || !Number.isInteger(delay) || delay < 1 || delay > 30) return;
-      start({ id, seed: seed >>> 0, delay, only: KINDS[onlyAt] ?? null, first: KINDS[firstAt] ?? null, intro: introMs > 0 ? introMs / 1000 : 0 });
+      // A new match only when there is none yet or both phones asked for another (a host never sends one otherwise), and an
+      // intro no longer than the game's own: a page made to send something else cannot swap a match out or stall the count-in.
+      if (go && mineAgain !== go.id) return;
+      start({ id, seed: seed >>> 0, delay, only: KINDS[onlyAt] ?? null, first: KINDS[firstAt] ?? null, intro: introMs > 0 ? Math.min(introMs, INTRO_MAX_MS) / 1000 : 0 });
     } else if (type === MSG.input && ls) {
       if (host && !goConfirmed && q[1] === go.id) goConfirmed = true;
       ls.receive(q.slice(1), t);

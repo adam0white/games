@@ -5,6 +5,7 @@
 import { Host, TICK_MS } from './host.js';
 import { act, THINK_EVERY } from './ai.js';
 import { MISSIONS } from './tables.js';
+import { TEAMS, CMD, TICK_HZ as HZ } from './sim.js';
 
 export const WIRE = 2; // raise when two pages of different code could not share a room
 export const START = 0, HELLO = -1; // wire-only types: the match begins on the next room tick; a seat says which colony it plays
@@ -26,6 +27,7 @@ export function decodeOrder(ints, at = 0) {
 }
 
 const DELAY = 2; // ticks ahead an order asks for; the room moves a late one to its next open tick
+const TRAILS_PER_SECOND = 8; // a page draws one now and then; a bot may send a trail for every slot (six) at once
 const HASH_EVERY = 20; // the room's (workers/cinderhill/src/protocol.mjs)
 const BOT_IDS = 1 << 28; // orders the machine makes inside the sim loop take ids no seat uses
 
@@ -39,7 +41,7 @@ export class NetHost {
     this.inner = new Host(options); this.inner.nextOrder = BOT_IDS;
     this.send = send; this.team = team; this.bot = bot; this.onStart = onStart; this.onSeats = onSeats;
     this.seat = 0; this.nextId = 1; this.unacked = new Map();
-    this.through = -1; this.startAt = -1; this.byTick = new Map(); this.seats = new Map(); // seat -> team
+    this.through = -1; this.startAt = -1; this.byTick = new Map(); this.seats = new Map(); this.trailsBy = new Map(); // seat -> team; seat and room second -> trails drawn
     this.acc = 0; this.behind = 0; this.desync = null; this.saidHello = false;
   }
   get sim() { return this.inner.sim; } get ai() { return this.inner.ai; } get alpha() { return this.inner.alpha; }
@@ -51,7 +53,14 @@ export class NetHost {
   /** The next room tick this page needs, for the join's `have`. */
   get have() { return this.through + 1; }
 
-  welcome(m) { this.seat = m.seat; for (const text of this.unacked.values()) this.send(text); if (!this.saidHello) { this.saidHello = true; this.post([HELLO, this.team, this.bot ? 1 : 0]); } }
+  welcome(m) {
+    this.seat = m.seat;
+    // After a reload the seat's earlier ids are taken: the room says where this seat's ids go on, and unsent orders move there.
+    if (Number.isInteger(m.next) && m.next > this.nextId) {
+      const waiting = [...this.unacked.values()]; this.unacked.clear(); this.nextId = m.next;
+      for (const text of waiting) { const o = JSON.parse(text); o.id = this.nextId++; const t = JSON.stringify(o); this.unacked.set(o.id, t); }
+    }
+    for (const text of this.unacked.values()) this.send(text); if (!this.saidHello) { this.saidHello = true; this.post([HELLO, this.team, this.bot ? 1 : 0]); } }
   ack(m) { this.unacked.delete(m.id); }
   post(ints) { const id = this.nextId++, text = JSON.stringify({ t: 'cmd', id, tick: this.through + 1 + DELAY, cmd: { ints } }); this.unacked.set(id, text); this.send(text); return id; }
   begin() { if (!this.started) this.post([START]); }
@@ -63,10 +72,18 @@ export class NetHost {
     for (const c of f.commands) {
       const tick = c[0], seat = c[1], id = c[2], type = c[3];
       if (tick <= this.through) continue; // sent again after a reconnect
-      if (type === HELLO) { this.seats.set(seat, { team: c[4], bot: c[5] === 1 }); seats = true; continue; }
+      // A seat plays the colony its first HELLO names, and only one no phone's machine plays; an order it sends for
+      // another colony is dropped on every page alike (review round 2: the team is the sender's own field).
+      // Once the match has begun, a new seat may take only a colony no seat plays: a second tab opened with the room link
+      // could otherwise join the rival's colony and give its orders (review round 3).
+      if (type === HELLO) { if ((this.startAt < 0 || ![...this.seats.values()].some(x => x.team === c[4])) && !this.seats.has(seat) && c[4] >= 0 && c[4] < TEAMS && this.inner.ai[c[4]] == null) { this.seats.set(seat, { team: c[4], bot: c[5] === 1 }); seats = true; } continue; }
       if (type === START) { if (this.startAt < 0) { this.startAt = tick; began = true; } continue; }
       if (this.startAt < 0 || tick <= this.startAt) continue; // an order before the match began
       const o = decodeOrder(c, 3); o.id = id * 4 + seat;
+      if (o.team !== this.seats.get(seat)?.team) continue;
+      // A trail can cost a map-wide search, so a seat draws at most TRAILS_PER_SECOND a room second; the rest are dropped
+      // on every page alike (review round 3: a flood of crafted trails stalled every page in the room).
+      if (o.type === CMD.TRAIL) { const k = seat * 1e6 + Math.floor(tick / HZ), n = (this.trailsBy.get(k) ?? 0) + 1; this.trailsBy.set(k, n); if (n > TRAILS_PER_SECOND) continue; if (this.trailsBy.size > 64) for (const key of this.trailsBy.keys()) { if (key % 1e6 < Math.floor(tick / HZ) - 1) this.trailsBy.delete(key); } }
       let q = this.byTick.get(tick); if (!q) this.byTick.set(tick, q = []); q.push(o);
     }
     if (f.through > this.through) this.through = f.through;
@@ -79,7 +96,7 @@ export class NetHost {
     const s = this.sim, r = this.roomTick;
     if (this.startAt < 0 || r > this.through || s.result) return false;
     const q = this.byTick.get(r);
-    if (q) { for (const o of q) s.order({ ...o, tick: s.tick }); this.byTick.delete(r); }
+    if (q) { for (const o of q) this.inner.log.push(s.order({ ...o, tick: s.tick })); this.byTick.delete(r); } // logged like the machine's
     if (this.bot && s.tick % THINK_EVERY === 0) for (const o of act(s, this.bot.team, this.bot.mind)) this.order(o);
     this.inner.tick();
     if (r % HASH_EVERY === 0) this.send(JSON.stringify({ t: 'hash', tick: r, h: s.hash() | 0 }));
@@ -123,8 +140,10 @@ export function decodeSealed(buf) {
 }
 
 /** Keeps a page joined to its room: connects, hands the room's messages to the host, and comes back after a drop. */
-export function roomLink({ url, code, seed, host, sim = WIRE, store = null, Socket = globalThis.WebSocket, timers = globalThis, onStatus = () => {} }) {
-  const key = `cinderhill:war:room:${code}`; let ws = null, tries = 0, timer = null, wanted = true, status = 'connecting';
+export function roomLink({ url, code, seed, host, sim = WIRE, store = null, side = 0, Socket = globalThis.WebSocket, timers = globalThis, onStatus = () => {} }) {
+  // Kept per room and side, so a reload or a new tab for the same side takes back its seat, and a second tab for the
+  // other side (one phone playing both) takes its own.
+  const key = `cinderhill:war:room:${code}:${side}`; let ws = null, tries = 0, timer = null, wanted = true, status = 'connecting';
   const say = s => { if (s !== status) { status = s; onStatus(s); } };
   let token = ''; try { token = store?.getItem(key) || ''; } catch { /* no storage */ }
   const net = host();

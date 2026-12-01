@@ -2,6 +2,7 @@ import { create, step, dropThread, dailySeed, stars, mulberry, asleep, DT, W as 
 import { readJson, writeJson } from '../../kit/save.js';
 import { home } from '../../kit/home.js';
 import { shareImage } from '../../kit/share.js';
+import { withSrc } from '../../kit/friend.js';
 import { feedback } from '../../kit/fx.js';
 import { sound } from '../../kit/audio.js';
 import { onLeave, isPauseKey } from '../../kit/pause.js';
@@ -422,7 +423,7 @@ $('savePic').addEventListener('click', async () => {
   const source = picture || picCanvas || picLater?.();
   if (!source) { $('saveNote').textContent = t('picNotReady'); return; }
   const name = t('imageName', { name: kind === 'daily' ? today : night ? `night-${night + 1}` : 'night' });
-  const how = await shareImage(source, { name, text: `${shareText}\n${location.origin}${location.pathname}` });
+  const how = await shareImage(source, { name, text: `${shareText}\n${withSrc(location.origin + location.pathname)}` });
   if (how === 'shared') $('saveNote').textContent = t('shared');
   else if (how === 'saved') $('saveNote').textContent = t('saved');
   else if (how === 'failed') $('saveNote').textContent = t('picNotReady');

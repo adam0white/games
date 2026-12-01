@@ -38,6 +38,8 @@ test('three.js comes only from its version folder, which is served immutable', (
   const headers = scopedHeaders('kitchen', readFileSync(`${kitchen}/_headers`, 'utf8'));
   assert.match(headers, /^\/kitchen\/vendor\/r187\/\*\n  Cache-Control: public, max-age=31536000, immutable$/m);
   assert.match(headers, /^\/kitchen\/models\/\*\n  Cache-Control: public, max-age=31536000, immutable$/m);
-  // Pages and the game's own modules keep the host's default (max-age=0, must-revalidate).
-  assert.doesNotMatch(headers, /^\/kitchen\/(\*|[^/\n]*\.(html|js))?\s*$/m);
+  // Pages and the game's own modules keep the host's default (max-age=0, must-revalidate): a rule that covers them
+  // may add security headers but never Cache-Control.
+  for (const block of headers.split(/\n(?=\/)/)) if (/^\/kitchen\/(\*|[^/\n]*\.(html|js))?\s*$/m.test(block.split('\n')[0])) assert.doesNotMatch(block, /Cache-Control/i, block);
+  assert.match(headers, /^\/kitchen\/\*\n  Content-Security-Policy: default-src 'self';/m);
 });

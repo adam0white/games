@@ -8,16 +8,22 @@ let m = null;
 // The page's language is the one kit/i18n.js keeps under kit:lang; /today/'s button writes it there before it redraws.
 const lang = () => { const asked = new URLSearchParams(location.search).get('lang'), saved = read('kit:lang'); return [asked, saved, document.documentElement.lang].find(l => l && Object.hasOwn(RIVER_WORDS, l)) ?? 'en'; };
 
+// A card like the page's others: the line (its lanterns only once the week has metres, so a new week does not open on a
+// row of dark lamps), what the river is, and Play Lantern as a button. A number and its "km" never break apart.
 function draw() {
   if (!box) return;
   box.hidden = !m; if (!m) return;
-  const l = lang(), h = document.createElement('h2'), line = document.createElement('p'), what = document.createElement('p'), go = document.createElement('a');
+  const l = lang(), h = document.createElement('h2'), card = document.createElement('div'), line = document.createElement('p'), what = document.createElement('p'), go = document.createElement('a');
   h.id = 'h-river'; h.textContent = m.theme === 'solstice' ? `${riverT(l, 'title')}: ${riverT(l, 'solstice')}` : riverT(l, 'title');
-  line.className = 'river-line'; line.append(riverBar(document, m, l), ' ', riverText(m, l));
+  card.className = 'river-card';
+  line.className = 'river-line';
+  if (m.total > 0) line.append(riverBar(document, m, l), ' ');
+  line.append(riverText(m, l).replace(/ km\b/g, '\u00a0km'));
   what.className = 'quiet'; what.textContent = riverT(l, m.theme === 'solstice' ? 'solsticeWhat' : 'what');
-  go.href = '/lantern/'; go.textContent = riverT(l, 'play');
+  go.className = 'river-go'; go.href = l === 'tr' ? '/lantern/?lang=tr' : '/lantern/'; go.textContent = riverT(l, 'play');
+  card.append(line, what, go);
   box.setAttribute('aria-labelledby', 'h-river'); box.classList.toggle('lit', m.done);
-  box.replaceChildren(h, line, what, go);
+  box.replaceChildren(h, card);
 }
 
 if (box) {

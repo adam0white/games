@@ -12,10 +12,19 @@ river, a shared board and a dare link; nobody else is rebuilding it. **Sky Kitch
 
 ## The gate: strangers finish without help
 
-Of player ids first seen after 2026-11-27, the share that reach a dawn in their first session. Before the gentle river it was
-0 of 10. Read it in the "First session of each player id" section of `node scripts/lab-mine.mjs <from> <to> --game=lantern`. A player
-who arrives by a dare link starts on a dare, which has no dawn; that section lists the first run's mode so they are counted apart. A second number, for "recommend": dare links made per
-100 endless runs (`dare_send` events) and dare runs played (`mode: 'dare'`).
+Set by the owner on 2026-12-01 (lab-2bb, from the lab data analysis of that day). The unit is a new browser: a player id
+first seen after the gate opens, with ids made by switching recording back on (`idFrom: 'switch'`) and agent runs left out.
+Read it in the "Fresh first sessions" row of `node scripts/lab-mine.mjs <from> <to> --game=<slug>`.
+
+- **Finish:** the first session reaches the game's win unaided (a dawn in Lantern). Two stages (Simon design, alpha 0.047,
+  power 0.805): after the first 10 new browsers, stop and rework the game if 1 or fewer finished; otherwise keep going to 29
+  and pass at 6 or more.
+- **Recommend:** the player shares a link that brings someone in (`src=friend`) within 7 days of their first session. Stop
+  if 0 of the first 10 share; otherwise keep going to 29 and pass at 4 or more.
+
+Arrivals by a dare link start on a dare, which has no dawn; count them apart. Do not read a rate before the stage count is
+reached: on 2026-12-01 Lantern had 1 of 11 fresh first sessions at dawn from about 3 to 7 real devices, none of them
+strangers. Difficulty changes still need the owner; the gate result alone does not tune difficulty.
 
 ## What is ready (2026-11-27)
 
@@ -25,7 +34,7 @@ who arrives by a dare link starts on a dare, which has no dawn; that section lis
 | Options | Settings card on `kit/settings.js`; every change and every run's values are recorded |
 | Friends | Dare a friend by link, no account (`kit/dare.js`) |
 | Link preview | Title, description and a 1200x630 picture (`lantern/share.jpg`) |
-| Copy for other sites | `node scripts/portal-zip.mjs lantern` makes `dist/portal/lantern-itch.zip` (about 0.2 MB) |
+| Copy for other sites | `node scripts/portal-zip.mjs lantern` makes `dist/portal/lantern-itch.zip` (about 0.3 MB). Store pages for every lead game: `docs/store/<slug>.md` |
 | Privacy | Read for Lantern, one point open, below |
 
 ## A copy on another site
@@ -102,5 +111,6 @@ its own screenshots.
 ## Not done yet
 
 - A real phone pass by a person on the gentle river and on a share sheet.
-- Portal cover pictures other than the 1200x630 one.
+- Finished portal covers. Raw menu captures at 1920x1080, 800x1200, 800x800 and 630x500 are in `docs/store/<slug>-covers/`
+  for Lantern, Ant Promotion, Sky Kitchen and Cinderhill (2026-11-30).
 - Records from portal copies (see above).

@@ -1492,3 +1492,48 @@ Found, not fixed here: a run left open when the page goes away sends only its in
 
 Checked and left: a quick flick in Forage does not replace a trail. A new trail takes a free slot of six or is refused when all are full.
 Not built on this evidence: save and continue for an interrupted match (no run shows a player coming back for one).
+
+## 2026-12-01: review round (rooms, words)
+
+Two blinded reviews, one on bugs and cheating in rooms, one on the words and the first minute.
+
+Rooms. The Workers security review round 2 (PR 562) landed the same day with the team pin (an order for another colony is dropped), the hash window and the split catch-up. This round adds (tests in `workers/cinderhill/test/war.test.mjs`; the reload one fails on the old code):
+- The room's welcome names the seat's next order id (`next`). Before, a reloaded page started at id 1 and the room dropped its first orders as duplicates.
+- One hash a seat a tick, in order.
+- The seat token is kept in localStorage per room and side, so a new tab or a reload takes back its seat (seats are never freed: four tabs used to fill a room).
+- Leaving to the menu in a room no longer ends this page's run: "Back to the match" returns to it and the end card still comes.
+- Wire orders are logged like the machine's, so a room run's summary counts them.
+- A room no longer orders the page's campaign caste: a room's rules come from its link.
+
+Not fixed: a reload mid-match replays every past event as a toast and records the match again (`news()` during catch-up). By design: every page runs the whole sim and can read all of it; anyone with the link can join.
+
+Words, fixed: weevil setting names High Summer too and says cells, not steps; Timid says it plays as Steady in The Wall; Quarters house ants or young; the full-hill toast says how to dig Quarters; Store says 8 seeds, 8 meat; first steps: tap a pile, dig Quarters, take a ford, and the end line names the queen kill; clearer empty-pile, no-seeds, Recall-off and not-enough-seeds messages; Locked for closed missions; Leave to missions on the pause card; an empty heading no longer shows on Young (`.head[hidden]`).
+Words, renamed after review (the ids stay `thrift` and `swift`): the way of living Thrift is now "Small appetite" and Swift brood "Quick hatch", so Thrift and Swift name only the crafts. The war game has no Turkish words yet (bead "Turkish words for the game"); add these two when it does. Setting labels "The tree" and "Rival's hands" read as unclear.
+
+## 2026-11-30: a copy for other sites
+
+`node scripts/portal-zip.mjs cinderhill` now builds (the script sets `window.PORTAL` before a module script loaded by
+`src`). On such a copy `war/main.js` removes the "With friends" block and ignores `?room=`: rooms need this site's links
+and the room server. Checked on a local copy: the mission list shows, Play starts The Crossing, no "With friends" block,
+no request leaves the copy. Store page: `docs/store/cinderhill.md`. The six unused PNG screenshots in this folder
+(`nest1.png` to `nest5.png`, `narrows.png`, about 5.5 MB) ride along in the copy; removing them is open.
+
+## 2026-12-01: review round 3 (room cheating, words, a blind play)
+
+Three independent reviews: a blind first-time play (Playwright, phone and desktop, the live page), an adversarial code review, and a missions, depth and words review. Fixed here:
+
+- **Room takeover.** A tab opened with the room link after the start could send HELLO for a colony another seat plays and then give its orders. After the start a new seat may take only a colony no seat plays (`wire.js`). Test: `workers/cinderhill/test/war.test.mjs` "after the start, a new seat cannot join…"; it fails on the old code.
+- **Trail floods.** One crafted trail order of ~350 points alternating between the doors ran a map-wide search per point: about 0.5 s on the old code, and 39 of them stalled every page. Now a trail over 64 points (128 ints), or one needing more than `ROUTES_MAX` (8) searches, is refused as too long (`sim.js`), and a seat draws at most 8 trails a room second (`wire.js`, dropped on every page alike). The page never sends more than 64 points; the war tests' orders needed at most one search.
+- **Room storage.** `ROOM_BYTES` was one budget for the room, so one seat could fill it in about 80 s and every other seat's orders were then dropped. It is now `ROOM_BYTES / SEATS` per seat (`hill.mjs`; room Worker deployed by hand).
+- **Fake hash.** In a relay room the first hash for a tick is the reference, so a cheater reporting first made an honest page alone believe it had drifted. A disagreement is now told to both pages, the message says the pages disagree, and Play stays usable.
+- **Words.** "Rival's speed" (Human pace / Instant), "Growth in a mission", "Unlocks X", spitters reach "two and a half cells", "young" not "grub", the gift fork, a shorter door toast and door text, "Autumn. The frost is coming.", Store and Quarters labels no longer rewritten to "food each" / "ants each", the tree says when a first-growth node opens, and the full-hill toast counts the beds.
+- **Numbers.** Quick hatch: pupae 300 ticks, not 370 (it saved 30 of ~1200 ticks). Strong spit bites 6, as its text ("as hard as a soldier") says; it bit 5.
+
+Open from this round (not changed; most need play evidence or Adam's taste):
+- Blind play: on the default **Timid** rival The Crossing has no fighting at all (Fallen 0/0 in both games), so it is an economy race decided by housing. Whether the first mission's default rival should attack is a taste call.
+- Blind play: Quarters marked away from a tunnel stay as marks and nothing says why. Unresolved.
+- Blind play: in First Frost a colony fell from 39 to 12 ants while the store showed 100 to 160 seeds; starvation needs an empty store (`sim.js` meals), so the cause is unknown (fights, the weevil, or a misread count). Unresolved.
+- Design review: The Narrows (lose at dusk, 36 v 40) comes before The Wall, which teaches tunnelling and wins on size at dusk; swap them? Most deeds open nodes the player already has; The Larder's deed b repeats Frost's. The mess loses to a garden per cell; the third caste eats as three ants. Proposals are in this thread's review, not applied.
+- Code review, low: room seats are never freed (four tokens fill a room), and `?mission=` plays a locked mission and saves its progress.
+- Added after review: on the **Timid** rival, The Crossing (`probe: [60, 72]` in tables.js, `ai.js think`) has the rival send a quarter of its soldiers at the player's door once, between 60 and 72 per cent of the day, then call them home; the existing "rival soldiers" warning telegraphs it. The coordinator chose this (follows Adam's gradient: start easy, harden soon). Bot runs, three seeds each: the raid starts at tick 5761; the player's queen took no harm, even with a player that raised no soldiers (four seeds); winners unchanged against the runs without it.
+- A tab that joins a room after the start and finds its colony held (a lost token, another device) now says it is watching; its orders were already dropped on every page.

@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
-import { handleBoard, handlePulse, validateScore, shownName, boardTop, boardPut, boardRemove, boardBots, boardPulse, BOARD, DAILY, LIMITS, DEFAULT_LIMITS, limitsFor, BOT_NAMES, FEED, PULSE_GAMES } from '../src/board.mjs';
+import { handleBoard, handlePulse, validateScore, shownName, boardTop, boardPut, boardRemove, boardBots, boardPulse, peopleToday, BOARD, DAILY, LIMITS, DEFAULT_LIMITS, limitsFor, BOT_NAMES, FEED, PULSE_GAMES, PEOPLE } from '../src/board.mjs';
 import { existsSync } from 'node:fs';
-import { lanternBots, daySeed, seederFor, BOT_RUN } from '../src/bots.mjs';
-import { create, step, score } from '../../../experiments/lantern/sim.js?v=19';
-import { policies } from '../../../experiments/lantern/policies.mjs?v=1';
+import { lanternBots, daySeed, seederFor, BOT_RUN, PROVERS } from '../src/bots.mjs';
+import { create, dailyRiver, step, score } from '../../../experiments/lantern/sim.js?v=21';
+import { policies } from '../../../experiments/lantern/policies.mjs?v=2';
 
 // Per-game limits, bot rows, the feed and /lab-api/pulse (2026-11-30). The Board class runs here as it does in the
 // Worker (index.mjs loaded with a stand-in for the platform base class, as table.test.mjs does), on real SQLite.
@@ -16,6 +16,7 @@ source = source.replace("import { DurableObject } from 'cloudflare:workers';", '
 const { Board } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 
 for (const g of Object.keys(LIMITS)) LIMITS[g].need = false; // posts below carry no ticket; the ticket rules have their own tests
+for (const g of Object.keys(PROVERS)) PROVERS[g] = null; // nor a proof; Sling's proofs have their own tests (sling.test.mjs)
 const ID = n => `player-${String(n).padStart(4, '0')}-0123456789abcdef`;
 function fakeSql() {
   const db = new DatabaseSync(':memory:');
@@ -49,8 +50,11 @@ const pulse = (opts = {}) => new Request('https://play.adamwhite.work/lab-api/pu
 // An independent run of the page's daily river: the seed function is read out of experiments/lantern/index.html itself.
 const page = await readFile(new URL('../../../experiments/lantern/index.html', import.meta.url), 'utf8');
 const pageSeed = new Function(`${/const daySeed = d => \{.*\};/.exec(page)[0]} return daySeed;`)();
-function reference(day) {
-  return Object.entries(policies).map(([name, p]) => { const s = create(pageSeed(day), 1, true, [], {}); while (!s.over) step(s, p(s)); return { n: BOT_NAMES[name], s: score(s), b: 1 }; });
+// The page makes its daily run with dailyRiver (the calm opening, 2026-11-30); the check reads that out of the page too, so
+// a page that went back to a plain endless river (or a bot that did) fails here.
+const pageDaily = /opening \? dailyRiver\(runSeed, abilities, runStats\)/.test(page) && /: daily && endless\)/.test(page);
+function reference(day, make = dailyRiver) {
+  return Object.entries(policies).map(([name, p]) => { const s = make(pageSeed(day)); while (!s.over) step(s, p(s)); return { n: BOT_NAMES[name], s: score(s), b: 1 }; });
 }
 
 test('limits per game: Lantern has its own line (2026-12-01); an unknown game gets the old shared ones', () => {
@@ -106,15 +110,24 @@ test('a board made before bot rows gains the column once and keeps its rows', ()
 });
 
 test('bot scores are real runs of the page\'s daily river, bounded in time', () => {
+  assert.ok(pageDaily, 'the page makes today\'s river with dailyRiver');
   for (const day of ['2026-11-30', '2026-12-01', '2027-02-14']) {
     assert.equal(daySeed(day), pageSeed(day), 'the same seed as the page');
     assert.deepEqual(lanternBots(day).map(({ n, s }) => ({ n, s, b: 1 })), reference(day));
   }
+  // The calm opening changes the river, so a bot on the plain endless river would score differently on these days.
+  assert.ok(['2026-11-30', '2026-12-01', '2027-02-14'].some(day => JSON.stringify(reference(day)) !== JSON.stringify(reference(day, seed => create(seed, 1, true, [], {})))), 'the plain river differs');
   assert.deepEqual(lanternBots('2026-11-30').map(r => r.id), ['bot:drift', 'bot:careful', 'bot:greedy']);
   assert.notDeepEqual(lanternBots('2026-11-30').map(r => r.s), lanternBots('2026-12-01').map(r => r.s), 'a new river, new scores');
-  let worst = 0;
-  for (let d = 0; d < 30; d++) { const t0 = performance.now(); lanternBots(new Date(Date.UTC(2026, 11, 1) + d * 864e5).toISOString().slice(0, 10)); worst = Math.max(worst, performance.now() - t0); }
-  assert.ok(worst < 400, `the slowest day took ${worst.toFixed(0)} ms`);
+  // Cost, as this process's CPU time for the median day after a warm-up run. Wall time was flaky: on a loaded machine
+  // the same days took 128 to 364 ms at the median and over a second at worst, while CPU time stayed at 23-24 ms
+  // (2026-11-30, load average 54-106). 150 ms leaves room for a slower CI machine and still fails a 10x slower sim:
+  // with each day's bots run ten times the median rose to 188-196 ms of CPU and the check failed.
+  lanternBots('2026-11-30');
+  const took = [];
+  for (let d = 0; d < 30; d++) { const c0 = process.cpuUsage(); lanternBots(new Date(Date.UTC(2026, 11, 1) + d * 864e5).toISOString().slice(0, 10)); const c = process.cpuUsage(c0); took.push((c.user + c.system) / 1000); }
+  took.sort((a, b) => a - b);
+  assert.ok(took[15] < 150, `the median day took ${took[15].toFixed(0)} ms of CPU (slowest ${took[29].toFixed(0)} ms)`);
   // A run cut short by the step cap is left out rather than shown as a score.
   const was = BOT_RUN.steps; BOT_RUN.steps = 10;
   try { assert.deepEqual(lanternBots('2026-11-30'), []); } finally { BOT_RUN.steps = was; }
@@ -197,38 +210,43 @@ test('the feed: true personal bests only, removals take a player\'s events away,
 test('GET /lab-api/pulse: the shape, bot labels, no ids or addresses, merged feed newest first', async () => {
   const env = fakeEnv(), now = Date.UTC(2026, 10, 30, 12), deps = { now: () => now };
   await handleBoard(post({ id: ID(1), n: 'Ada', s: 900 }, 'lantern'), env, ctx(), { now: () => now - 5000 });
-  await handleBoard(post({ id: ID(2), n: 'Bo', s: 999_000 }, 'sling'), env, ctx(), { now: () => now - 1000 });
+  await handleBoard(post({ id: ID(2), n: 'Bo', s: 999_000 }, 'sling-daily'), env, ctx(), { now: () => now - 1000 });
   for (let i = 3; i < 10; i++) await handleBoard(post({ id: ID(i), n: `L${i}`, s: i }, 'lantern'), env, ctx(), { now: () => now - 86400_000 - i });
   const res = await handlePulse(pulse(), env, ctx(), deps);
   assert.equal(res.status, 200); assert.equal(res.headers.get('Cache-Control'), 'no-store');
   const body = await res.json(), text = JSON.stringify(body);
   assert.deepEqual(Object.keys(body), ['day', 'boards', 'feed']); assert.equal(body.day, '2026-11-30');
-  assert.deepEqual(body.boards.map(b => b.game), ['lantern', 'sling', 'lantern-daily']);
+  assert.deepEqual(body.boards.map(b => b.game), ['lantern', 'lantern-daily', 'sling-daily']);
+  assert.ok(!env.objects.has('sling'), "Sling's old all-time board is not asked");
   for (const g of ['breath', 'matchmaker', 'lantern-fp', 'ant-swarm']) { assert.ok(BOARD.games.includes(g), `${g} keeps its board`); }
   assert.ok(![...env.objects.keys()].some(g => ['breath', 'matchmaker', 'lantern-fp', 'ant-swarm'].includes(g)), 'boards without a page are not asked');
   for (const g of PULSE_GAMES) assert.ok(existsSync(new URL(`../../../experiments/${g.replace(/-daily$/, '')}/index.html`, import.meta.url)), `${g} has a page`);
-  for (const b of body.boards) { assert.deepEqual(Object.keys(b), ['game', 'daily', 'rows', 'today']); assert.equal(b.daily, DAILY.includes(b.game)); assert.ok(b.rows.length <= FEED.top); }
+  for (const b of body.boards) { assert.deepEqual(Object.keys(b), ['game', 'daily', 'rows', 'today']); assert.equal(b.daily, DAILY.includes(b.game)); assert.ok(b.rows.filter(r => !r.b).length <= FEED.top); }
   const lantern = body.boards.find(b => b.game === 'lantern');
   assert.deepEqual(lantern.rows, [{ n: 'Ada', s: 900 }, { n: 'L9', s: 9 }, { n: 'L8', s: 8 }, { n: 'L7', s: 7 }, { n: 'L6', s: 6 }]);
-  assert.equal(lantern.today, 1, 'one best set today; the others were yesterday');
+  assert.equal(lantern.today, 0, 'one person today, under PEOPLE.min: no count');
   const daily = body.boards.find(b => b.game === 'lantern-daily');
   assert.deepEqual(daily.rows, reference('2026-11-30').sort((a, b) => b.s - a.s)); assert.equal(daily.today, 0, 'bots are not counted');
   assert.ok(body.feed.every((f, i) => i === 0 || body.feed[i - 1].t >= f.t), 'newest first');
   assert.ok(body.feed.length <= FEED.pulse);
-  assert.deepEqual(body.feed.filter(f => f.game === 'sling'), [{ game: 'sling', n: 'Bo', s: 999_000, t: now - 1000 }]);
-  assert.ok(body.feed.filter(f => f.game === 'lantern-daily').every(f => f.b === 1 && / bot$/.test(f.n)), 'bot events carry b: 1');
-  assert.ok(body.feed.filter(f => f.game !== 'lantern-daily').every(f => !('b' in f)), 'a person\'s event has no b');
+  assert.deepEqual(body.feed.filter(f => f.game === 'sling-daily' && !f.b), [{ game: 'sling-daily', n: 'Bo', s: 999_000, t: now - 1000 }]);
+  const sling = body.boards.find(b => b.game === 'sling-daily');
+  assert.deepEqual(sling.rows[0], { n: 'Bo', s: 999_000 }); assert.equal(sling.today, 0, 'one person, under PEOPLE.min: no count; the bots are not counted');
+  assert.deepEqual(sling.rows.slice(1).map(r => r.n), ['Quick bot', 'Careful bot', 'Shaky bot'].filter(n => sling.rows.some(r => r.n === n)), "Sling's bots, labelled");
+  assert.ok(sling.rows.slice(1).length >= 1 && sling.rows.slice(1).every(r => r.b === 1 && r.s < 999_000));
+  assert.ok(body.feed.filter(f => / bot$/.test(f.n)).every(f => f.b === 1 && DAILY.includes(f.game)), 'bot events carry b: 1');
+  assert.ok(body.feed.filter(f => !/ bot$/.test(f.n)).every(f => !('b' in f)), 'a person\'s event has no b');
   assert.ok(!/player-|bot:|203\.0\.113|"id"/.test(text), 'no ids and no addresses');
 });
 
 test('GET /lab-api/pulse: cached by day, a failing board left out, all failing is 503, the Origin rule', async () => {
-  const env = fakeEnv({ fail: ['sling'] }), cache = fakeCache(); let now = Date.UTC(2026, 10, 30, 12); const deps = { cache, now: () => now };
+  const env = fakeEnv({ fail: ['sling-daily'] }), cache = fakeCache(); let now = Date.UTC(2026, 10, 30, 12); const deps = { cache, now: () => now };
   const err = console.error; const logged = []; console.error = e => logged.push(String(e));
   try {
     let c = ctx(); const first = await (await handlePulse(pulse(), env, c, deps)).json(); await Promise.all(c.waits);
-    assert.ok(!first.boards.some(b => b.game === 'sling'), 'the failing board is left out'); assert.equal(first.boards.length, PULSE_GAMES.length - 1);
+    assert.ok(!first.boards.some(b => b.game === 'sling-daily'), 'the failing board is left out'); assert.equal(first.boards.length, PULSE_GAMES.length - 1);
     assert.deepEqual(logged, ['Error: down'], 'the failure is logged without ids');
-    assert.deepEqual([...cache.store.keys()], ['https://games-lab-ai.cache/pulse/v2/2026-11-30']);
+    assert.deepEqual([...cache.store.keys()], [`https://games-lab-ai.cache/pulse/v${FEED.cacheVersion}/2026-11-30`]);
     const before = { ...env.calls };
     c = ctx(); const again = await (await handlePulse(pulse({ origin: 'http://localhost:8788' }), env, c, deps)).json();
     assert.deepEqual(again, first, 'answered from the cache'); assert.deepEqual(env.calls, before, 'no board was called');
@@ -251,4 +269,53 @@ test('GET /lab-api/pulse: cached by day, a failing board left out, all failing i
 
 test('the Worker routes /lab-api/pulse', () => {
   assert.match(source, /path === '\/lab-api\/pulse'\) return await handlePulse\(request, env, ctx, \{ cache: caches\.default \}\)/);
+});
+
+test('people today: posts of any score count, bots never; one id across Lantern\'s boards; Sling apart, never summed', async () => {
+  const env = fakeEnv(), cache = fakeCache(), now = Date.UTC(2026, 10, 30, 12), deps = { now: () => now };
+  const get = async () => (await handlePulse(pulse(), env, ctx(), deps)).json();
+  // Two people on Lantern: no count yet (under PEOPLE.min), and the daily board's bots are not people.
+  await handleBoard(post({ id: ID(1), n: 'Ada', s: 900 }, 'lantern'), env, ctx(), deps);
+  await handleBoard(post({ id: ID(2), n: 'Bo', s: 50 }, 'lantern'), env, ctx(), deps);
+  let body = await get();
+  assert.equal(PEOPLE.min, 3); assert.ok(!('people' in body), 'two people: the count is left out');
+  // Ada also plays Today's river: the same id, so still two people.
+  await handleBoard(post({ id: ID(1), n: 'Ada', s: 30 }, 'lantern-daily'), env, ctx(), deps);
+  assert.ok(!('people' in await get()), 'one phone on two Lantern boards is one person');
+  // A third person whose post is not a new best still played today.
+  await handleBoard(post({ id: ID(3), n: 'Cy', s: 40 }, 'lantern'), env, ctx(), { now: () => now - 86400_000 });
+  await handleBoard(post({ id: ID(3), n: 'Cy', s: 10 }, 'lantern'), env, ctx(), deps);
+  body = await get();
+  assert.equal(body.people, 3, 'three distinct people today');
+  assert.deepEqual(Object.keys(body), ['day', 'people', 'boards', 'feed']);
+  assert.equal(body.boards.find(b => b.game === 'lantern').today, 3);
+  // Two people on Sling with their own ids: the Lantern space is larger, and nothing is summed.
+  for (const i of [7, 8]) await handleBoard(post({ id: ID(i), n: `S${i}`, s: 990_000 }, 'sling'), env, ctx(), deps);
+  body = await get(); assert.equal(body.people, 3, 'the largest id space, not 3 + 2');
+  assert.equal(peopleToday([{ game: 'lantern', ids: ['a', 'b'] }, { game: 'lantern-daily', ids: ['b', 'c'] }, { game: 'sling', ids: ['x', 'y', 'z', 'w'] }]), 4);
+  assert.equal(peopleToday([{ game: 'lantern', ids: ['a', 'b'] }, { game: 'lantern-daily', ids: ['b'] }]), 0, 'under the floor');
+  // A removal takes the player out of the count.
+  await handleBoard(post({ id: ID(3), remove: true }, 'lantern'), env, ctx(), deps);
+  assert.ok(!('people' in await get()), 'a removed player is not counted');
+  // Yesterday's posts are not today's.
+  assert.ok(!('people' in await (await handlePulse(pulse(), env, ctx(), { now: () => now + 86400_000 })).json()));
+  // The ids never leave: not in the answer, not in the cache.
+  const c = ctx(); const res = await (await handlePulse(pulse(), env, c, { cache, now: () => now })).text(); await Promise.all(c.waits);
+  for (const text of [res, ...cache.store.values()]) assert.ok(!/player-|"ids"|"id"/.test(text), 'no ids in the answer or the cache');
+});
+
+test('a daily board\'s feed keeps its own day; bots never push people out of the pulse rows', () => {
+  const sql = fakeSql(), day = '2026-11-30', now = Date.UTC(2026, 10, 30, 12), seed = () => [{ id: 'bot:hi', n: 'Hi bot', s: 900 }, { id: 'bot:mid', n: 'Mid bot', s: 800 }, { id: 'bot:lo', n: 'Lo bot', s: 700 }];
+  for (let i = 1; i <= 6; i++) boardPut(sql, { id: ID(i), n: `P${i}`, s: i }, now, 1e9, false, day, { bots: seed });
+  const out = boardPulse(sql, day, seed, now);
+  assert.equal(out.rows.filter(r => r.b).length, 3, 'the bots are there');
+  assert.deepEqual(out.rows.filter(r => !r.b).map(r => r.n), ['P6', 'P5', 'P4', 'P3', 'P2'], 'and the best five people too');
+  assert.equal(out.feed.length, 9);
+  // The next day: yesterday's people and bots leave the feed with the board; only today's bots remain.
+  const next = boardPulse(sql, '2026-12-01', seed, now + 86400_000);
+  assert.deepEqual(next.feed.map(f => [f.n, f.b]), [['Lo bot', 1], ['Mid bot', 1], ['Hi bot', 1]], 'no row from yesterday');
+  assert.equal(sql.db.prepare('SELECT COUNT(*) AS c FROM feed WHERE t < ?').get(Date.parse('2026-12-01')).c, 0, 'purged from storage, not just hidden');
+  // An endless board (no day) keeps its feed across days.
+  const endless = fakeSql(); boardPut(endless, { id: ID(1), n: 'Old', s: 5 }, now - 3 * 86400_000);
+  assert.equal(boardPulse(endless, null, null, now).feed.length, 1);
 });

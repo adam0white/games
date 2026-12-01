@@ -267,7 +267,7 @@ async function playFriend(browser, device, phone) {
     await a.click('#shareLink');
     await until(a, () => !!window.__sharedLink, 'Share link supplies a URL');
     const link = await P(a, () => window.__sharedLink);
-    assert.deepEqual(link, { text: 'Play Paper Pitch with me', url: `${base}/small/pitch/?room=${code}` });
+    assert.deepEqual(link, { text: 'Play Paper Pitch with me', url: `${base}/small/pitch/?room=${code}&src=friend` }, 'the link carries the code and counts as a friend\'s link');
     await b.goto(link.url);
 
     async function bothSeated() {

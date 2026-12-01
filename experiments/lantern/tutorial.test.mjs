@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { centre, create, DT, half, whole, cleanStats, STATS } from './sim.js?v=20';
-import { againKey, createTutor, startTutor, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=3';
+import { centre, create, DT, half, whole, cleanStats, STATS } from './sim.js?v=21';
+import { againKey, createTutor, startTutor, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=4';
 
 function practice(seed = 2026) {
   const s = create(seed, 1, false, []), tutor = createTutor();
@@ -182,7 +182,7 @@ test('the first missed ember is a miss the page can name, and each repeat has it
 });
 
 test('every retry and miss names a cause the page has words for', async () => {
-  const { tables: words } = await import('./words.js?v=9');
+  const { tables: words } = await import('./words.js?v=10');
   for (const lang of Object.keys(words)) for (const why of WHY) assert.ok(words[lang][whyKey(why)], `${lang} ${whyKey(why)}`);
   for (const lang of Object.keys(words)) for (const key of ['tutSteerAgain', 'tutTiltAgain', 'tutPressAgain', 'tutEmberAgain', 'tutFadeAgain', 'tutHeartAgain', 'tutRockAgain', 'tutFieldAgain']) {
     const lines = [1, 2, 3].map(n => words[lang][againKey(key, n)]);

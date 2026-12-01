@@ -14,13 +14,15 @@ import { settings } from '../kit/settings.js';
 import * as story from './story.js';
 import * as sh from './shift.js';
 // Story beats and daily specials (data). A failed load just means a day without story.
-const storyData = Promise.all(['beats', 'specials'].map(n => fetch(`./story/${n}.json`).then(r => r.json()).catch(() => null))).then(([beats, sp]) => ({ beats: beats ?? [], specials: sp?.specials ?? [] }));
+const storyData = Promise.all(['beats', 'specials', 'tr'].map(n => fetch(`./story/${n}.json`).then(r => r.json()).catch(() => null))).then(([beats, sp, tr]) => ({ beats: beats ?? [], specials: sp?.specials ?? [], tr: tr ?? { beats: {}, specials: {} } }));
 import { hint } from '../kit/hint.js';
-import { noZoom } from '../kit/zoom.js'; noZoom();
+import { playZoom } from '../kit/zoom.js'; playZoom(); // menus and text zoom, the kitchen does not (WCAG 1.4.4)
 import { trail } from '../kit/feel.js';
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
+let tampered = query.has('seed') || query.has('recipe');
+function tamperMark() { return tampered ? { tampered: 1 } : {}; }
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 W.apply();
 
@@ -39,7 +41,7 @@ function adopt(old) {
 adopt(readJson(KEY, null));
 // The story's progress lives in its own key so the game save keeps its first shape.
 const STORY_KEY = 'kitchen-story';
-{ const st = readJson(STORY_KEY, null); if (st && typeof st === 'object' && Array.isArray(st.seen)) save.story = st; }
+{ const st = story.clean(readJson(STORY_KEY, null)); if (st) save.story = st; }   // a hand-edited or broken story save is cleaned, never trusted
 const store = () => { writeJson(KEY, { ...save, story: undefined }); if (save.story) writeJson(STORY_KEY, save.story); };
 // Tool skins (cosmetic; their own key): what the glove holds when chopping, and the sound it makes.
 const TOOLS_KEY = 'kitchen-tools';
@@ -153,7 +155,7 @@ const loadLabel = () => t('loadingN', { n: loadShown });
 })();
 let day = null;        // { plan, i, served, earned, tips, stars[], seed }
 let g = null;          // the guest being served: { recipe, model, phase, catch, q[], wait, ... }
-let goldenNext = false, skipCatch = false, peopleIn = false, phase = 'idle', trayX = 0, trayTarget = 0, finger = null, keys = new Set(), touched = false;
+let goldenNext = false, skipCatch = false, peopleIn = false, phase = 'idle', trayX = 0, trayTarget = 0, finger = null, keys = new Set(), touched = false, downs = new Set(), overlays = [];
 const meshes = new Map();  // falling item n -> mesh
 
 // The Chop button, for touch screens.
@@ -165,6 +167,7 @@ addEventListener('pointerdown', e => { if (e.pointerType === 'touch') touchSeen 
 
 const show = screens(['menu', 'paused', 'extra', 'dayEnd', 'shop'], name => {
   screen = name === 'dayEnd' ? 'dayend' : name; visits++;
+  if (name !== 'play') requestAnimationFrame(() => { const el = document.getElementById(name), b = el && (name === 'paused' ? $('resume') : [...el.querySelectorAll('button.main')].find(x => x.offsetParent && !x.disabled)); if (b && screen === (name === 'dayEnd' ? 'dayend' : name) && !el.contains(document.activeElement)) b.focus({ preventScroll: true }); });
   const playing = name === 'play' || name === 'extra';
   if (name !== 'play') { $('swap').style.display = 'none'; swapWas = ''; }   // only stepRush draws it, and it does not run off the play screen
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
@@ -174,7 +177,7 @@ const show = screens(['menu', 'paused', 'extra', 'dayEnd', 'shop'], name => {
   // Off play, nothing of a station stays out: no Chop button; and off the pause card the knife, flames and pan go back.
   if (name !== 'play') chopBtn(false);
   { const on = !!rush && (playing || name === 'paused'); $('rail').style.display = on ? 'flex' : 'none'; $('rail').style.visibility = playing ? '' : 'hidden'; $('rushHud').style.display = on ? 'flex' : 'none'; $('rank').style.display = on ? 'none' : ''; $('coins').style.display = on ? 'none' : ''; document.body.classList.toggle('rush', on); $('rushMission').style.visibility = playing ? '' : 'hidden'; }
-  if (art && !playing && name !== 'paused') { art.knife.rest(); if (flames) flames.visible = false; art.pan.rotation.x = 0; art.panGlow.material.opacity = 0; }
+  if (art && !playing && name !== 'paused') { art.knife.rest(); if (flames) flames.visible = false; art.pan.rotation.x = 0; art.panGlow.material.opacity = 0; art.microLight.intensity = 0; art.microGlass.material.opacity = 0; }
   if (name === 'menu') menu();
   if (name === 'play') missionChip();
   // A story card waits under the pause and extra cards; leaving for the menu drops it.
@@ -206,7 +209,8 @@ function hud() {
 function menu() {
   $('play').textContent = $('play').classList.contains('loading') ? loadLabel() : save.tutorial ? t('cont', { n: save.day }) : t('play');
   $('toShop').style.display = save.tutorial ? '' : 'none';
-  $('rush').style.display = save.tutorial ? '' : 'none';
+  $('rush').style.display = $('laneRush').style.display = save.tutorial ? '' : 'none';
+  $('deskTop').style.display = save.tutorial ? 'none' : '';   // a first-time desktop player sees the keys before playing; later they live in the settings
   nightMenu();
   $('menuLine').textContent = save.tutorial ? t('menuLine', { coins: save.coins, rank: rankName(save.tier) }) : '';
   $('menuCoins').style.visibility = save.tutorial ? '' : 'hidden'; $('menuBal').textContent = save.coins; $('lockLine').textContent = ''; labels();
@@ -217,10 +221,10 @@ function menu() {
 const canvas = $('c');
 const lookAtLoad = lookId;
 ready = createView(canvas, lookId).then(v => {
-  art = v; if (lookId !== lookAtLoad) art.setLook(lookId); KNIFE.y = boardTop() - 0.01;   // the blade's rest follows the board's real top   // the style changed while the view loaded
+  art = v; if (calm) art.shake = () => {}; if (lookId !== lookAtLoad) art.setLook(lookId); KNIFE.y = boardTop() - 0.01;   // the blade's rest follows the board's real top   // the style changed while the view loaded
   art.setRestaurant(save); art.view('menu', true); art.knife.setSkin(tools.use); earnTrays(); art.tray.setSkin(trays.use);   // earnTrays: stamps from before trays existed count at once
   // A guest at the counter on the menu: the restaurant is open.
-  art.peopleReady.then(() => { peopleIn = true; $('play').disabled = false; $('play').classList.remove('loading'); $('play').style.removeProperty('--load'); $('play').textContent = save.tutorial ? t('cont', { n: save.day }) : t('play'); });
+  art.peopleReady.then(() => { peopleIn = true; $('play').disabled = false; $('play').classList.remove('loading'); $('play').style.removeProperty('--load'); $('play').textContent = save.tutorial ? t('cont', { n: save.day }) : t('play'); if (screen === 'menu' && (!document.activeElement || document.activeElement === document.body)) $('play').focus({ preventScroll: true }); });
   art.peopleReady.then(async () => { if (screen === 'menu' && !g) { const m = await art.guest(2); if (m) { m.g.position.set(1.6, 0, 1.7); m.play('idle'); m.face = 0.3; menuGuest = m; } } });
   return storyData.then(() => v);
 }).catch(e => { console.error(e); });
@@ -235,7 +239,7 @@ function beginDay() {
   for (const m of art.guests) m.gone = true;
   const seed = query.has('seed') ? Number(query.get('seed')) >>> 0 : (Date.now() ^ save.day * 7919) >>> 0;
   let plan = save.tutorial ? sim.dayPlan(save, seed) : sim.TUTORIAL_DAY.slice();
-  if (save.tutorial && query.get('recipe') in RECIPES) plan = plan.map(p => ({ ...p, recipe: query.get('recipe') })); // for checks and the owner's tries
+  if (save.tutorial && Object.hasOwn(RECIPES, query.get('recipe') ?? '')) plan = plan.map(p => ({ ...p, recipe: query.get('recipe') })); // for checks and the owner's tries
   if (save.tutorial && storyBook) {
     if (story.reopen(save, storyBook.beats).length) store();
     const menuNow = sim.menuFor(save);
@@ -249,7 +253,7 @@ function beginDay() {
   staff.forEach(m => { m.model = null; if (m.kind === 'owed' && rr() < sim.REBEL_CHANCE) day.rebels.push({ at: 1 + Math.floor(rr() * Math.max(1, plan.length - 1)), who: m }); });
   staffIn();
   song?.start(seed);
-  rec.start({ day: save.day, tier: save.tier, grade: +gradeNow().toFixed(2), tutorial: !save.tutorial, pace: opts.get('pace'), lag: opts.get('lag'), look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
+  rec.start({ ...tamperMark(), day: save.day, tier: save.tier, grade: +gradeNow().toFixed(2), tutorial: !save.tutorial, pace: opts.get('pace'), lag: opts.get('lag'), look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
   paused = false; snd.release(); show('play'); hud();
   if (storyBook) { const d = story.due(save, storyBook.beats); storyQueue = d.cards.slice(); storyToasts = d.toasts.slice(); for (const b of d.toasts) story.see(save, b); store(); }
   nextStory(); missionChip();
@@ -291,7 +295,7 @@ function order() {
   SFX.happy();
   if (g.tut === 0) coach(t('t1'));
   if (g.mood) { g.model?.bubble.show(null, g.mood); coach(t('mood_' + g.mood), 3); later(1100, () => { if (g?.model && phase === 'order') g.model.bubble.show(art.thumb(dishModel(g.recipe))); }); }
-  wheelBtn(wheelOn());
+  wheelBtn(wheelOn() || (wheelSoon() ? 'locked' : false));
   wait(g.tut === 0 ? 2.2 : g.mood ? 3.2 : wheelOn() ? 1.6 : 1.1, () => { if (phase !== 'order') return; wheelBtn(false); if (storyOpen()) pendingCatch = g; else startCatch(); });
 }
 function dishModel(id) { const r = RECIPES[id]; if (r.dish) return r.dish; if (r.bowl) return 'bowl'; const first = Object.keys(r.need)[0]; return ING[first]?.chop ?? ING[first]?.model ?? 'carrot'; }
@@ -435,8 +439,8 @@ function startChop() {
     art.popIn(m, false);
     return { id, m, cuts: 0, x, z0: m.position.z, ph: Math.random() * 6.28, hw, s0 };
   });
-  cook = { kind: 'chop', pieces, t0: clock, cuts: sim.chopCuts(save), slide: sim.chopSlide(save) * sim.knifeCalm(save.built.knife), reach: sim.knifeReach(save.built.knife, gradeNow()), slow: sim.knifeSlow(gradeNow()), bits: [] };
-  banner(t('chop'), t('chopSub'));
+  cook = { kind: 'chop', pieces, t0: clock, cuts: sim.chopCuts(save), slide: sim.chopSlide(save) * sim.knifeCalm(save.built.knife), reach: sim.knifeReach(save.built.knife, gradeNow()), slow: sim.knifeSlow(gradeNow()), bits: [], missRow: 0 };
+  banner(t('chop'), t(coarse || touchSeen ? 't3' : 'chopSub'));
   aim = 0; art.knife.position.x = 0.45;
   if (g.rush && (rushSave.plays ?? 0) < 2) coach(t('t3'), 5);
   if (g.tut === 0) { coach(t('t3')); fingerTap(pieces[0].m.position.clone().add(new art.THREE.Vector3(0, 0.05, 0))); }
@@ -511,7 +515,8 @@ function land(x) {
   if (!cook || cook.kind !== 'chop' || cook.over) return;
   // The blade cuts what is under it: half the piece's width (it shrinks with each slice), plus a little.
   const hits = cook.pieces.filter(p => !p.done && Math.abs(p.m.position.x - x) < p.hw * p.m.scale.x / p.s0 + (cook.reach ?? KNIFE.hitW));
-  if (!hits.length) { SFX.thunk(); art.shake(0.15); buzz(6); cook.misses = (cook.misses ?? 0) + 1; return; }
+  if (!hits.length) { SFX.thunk(); art.shake(0.15); buzz(6); cook.misses = (cook.misses ?? 0) + 1; if (++cook.missRow === 2 && g.tut !== 0) coach(t(coarse || touchSeen ? 'chopMiss' : 'chopMissKey'), 4); return; }
+  cook.missRow = 0;
   if (hits.length >= 2) combo(hits.length, art.toScreen(hits[0].m.position.clone().add(new art.THREE.Vector3(0, 0.1, 0))));
   for (const p of hits) { cutAt(p, x); if (cook?.over) break; }
 }
@@ -549,7 +554,8 @@ function cookItems(x, y, z, span, where = 'micro') {
 function sticks() {
   const grp = new art.THREE.Group();
   for (let i = 0; i < 5; i++) {
-    const b = new art.THREE.Mesh(new art.THREE.BoxGeometry(0.02, 0.02, 0.12), new art.THREE.MeshStandardMaterial({ color: '#f6e3a1', roughness: 0.7 }));
+    sticks.geo ??= new art.THREE.BoxGeometry(0.02, 0.02, 0.12); sticks.mat ??= new art.THREE.MeshStandardMaterial({ color: '#f6e3a1', roughness: 0.7 });   // shared: one shape for every fry, never freed
+    const b = new art.THREE.Mesh(sticks.geo, sticks.mat);
     b.position.set((i - 2) * 0.024, 0.012 + (i % 2) * 0.012, (Math.random() - 0.5) * 0.03); b.rotation.y = (Math.random() - 0.5) * 0.5; b.castShadow = true; grp.add(b);
   }
   return grp;
@@ -604,7 +610,7 @@ function letGo(late = false) {
   if (!late && cook?.kind === 'fry' && !cook.held) return;   // a lift that did not hold the pan (a thumb that went down in the sky, before Back) judges nothing
   if (!cook || cook.kind !== 'fry' || cook.over || cook.d < 0.04) { if (cook) cook.held = false; return; }
   cook.held = false;
-  if (!late && (finger || keys.has(' ') || keys.has('Enter'))) { cook.held = true; return; }   // another finger or key still holds the pan
+  if (!late && (finger || downs.size || keys.has(' ') || keys.has('Enter'))) { cook.held = true; return; }   // another finger or key still holds the pan
   if (!late && cook.d < cook.band[0]) { if (!(cook.grace > 0)) cook.grace = FRY_GRACE; return; }
   cook.grace = 0;
   const q = sim.fryQuality(cook.d, cook.band);
@@ -728,7 +734,7 @@ function openRegister() {
   const n = Math.min(14, 3 + Math.round(b.total / 4));
   for (let i = 0; i < n; i++) {
     const share = Math.round(b.total * (i + 1) / n) - Math.round(b.total * i / n);
-    later(380 + i * 60, () => flyCoin(from, { x: to.left + 16, y: to.top + 14 }, () => { given += share; save.coins += share; hud(); SFX.coin(); $('coins').firstElementChild.classList.remove('bump'); void $('coins').offsetWidth; $('coins').firstElementChild.classList.add('bump'); }));
+    later(380 + i * 60, () => flyCoin(from, { x: to.left + 16, y: to.top + 14 }, () => { const add = Math.min(share, b.total - given); if (add <= 0) return; given += add; save.coins += add; hud(); SFX.coin(); $('coins').firstElementChild.classList.remove('bump'); void $('coins').offsetWidth; $('coins').firstElementChild.classList.add('bump'); }));
   }
   floater(from, `+${b.total}`, 'gold pay');
   // The coins are the guest's: count them as served now, whatever happens next.
@@ -781,7 +787,7 @@ function endDay() {
   $('dayStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
   $('ledger').innerHTML = `<tr><td>${t('served')}</td><td>${day.served}</td></tr><tr><td>${t('earned')}</td><td>${day.earned}</td></tr><tr><td>${t('tips')}</td><td>${day.tips}</td></tr>${day.lost ? `<tr><td>${t('walkouts')}</td><td>${day.lost}</td></tr>` : ''}${day.robbed ? `<tr><td>${t('robbed')}</td><td>${day.robbed}</td></tr>` : ''}${wages ? `<tr><td>${t('wages')}</td><td>−${wages}</td></tr>` : ''}<tr class="total"><td><i class="coin"></i></td><td>${save.coins}</td></tr>`;
   $('dayLine').textContent = first ? t('t7') : '';
-  $('dayMissions').innerHTML = fin.map(o => `<li class="won">✓ ${esc(o.text)} <b>+${o.reward}</b></li>`).join('') + (save.story?.open ?? []).slice(0, 3).map(o => `<li>${esc(o.text)} <b>${story.progress(o)}</b></li>`).join('');
+  $('dayMissions').innerHTML = fin.map(o => `<li class="won">✓ ${esc(doneText(o))} <b>+${o.reward}</b></li>`).join('') + (save.story?.open ?? []).slice(0, 3).map(o => `<li>${esc(storyMissionText(o))} <b>${story.progress(o)}</b></li>`).join('');
   coach(null); fingerOff(); gauge(null);
   SFX.star(); art.view('room');
   show('dayEnd');
@@ -810,16 +816,18 @@ function shop(fresh = null) {
     $('starGo').addEventListener('click', () => (sim.canStar(save).ok ? starUp() : showNeed()));
   }
   const goal = id => TIERS[save.tier + 1] && save.built[id] < (TIERS[save.tier + 1].needs[id] ?? 0);
+  // The one card to buy first (the cheapest the next rank still needs) gets a mark, so three prices do not compete.
+  const stepId = TIERS[save.tier + 1] && !sim.canStar(save).ok ? BUILDING_IDS.filter(goal).sort((a, b) => (sim.canBuild(save, a).cost ?? 1e9) - (sim.canBuild(save, b).cost ?? 1e9))[0] : null;
   // Three kinds of building line. Open: it can be built now or with more coins. Parked: built, and done for good or
   // waiting for a rank; these fold into one closed list. Far: never built and not buildable at this rank; hidden and counted.
   const kind = id => { const c = sim.canBuild(save, id); return c.why !== 'max' && c.why !== 'star' ? 'open' : save.built[id] > 0 ? 'parked' : 'far'; };
-  const order = BUILDING_IDS.slice().sort((a, b) => goal(b) - goal(a)), labelOf = (id, c, lv) => (c.why === 'max' || (c.why === 'star' && BUILDINGS[id].max.at(-1) <= lv) ? t('maxed') : c.why === 'star' ? t('needStar', { stars: t('rank_' + TIERS[BUILDINGS[id].max.findIndex(m => m > lv)].name) }) : `<i class="coin"></i>${c.cost}`);
+  const order = BUILDING_IDS.slice().sort((a, b) => goal(b) - goal(a) || (b === stepId) - (a === stepId)), labelOf = (id, c, lv) => (c.why === 'max' || (c.why === 'star' && BUILDINGS[id].max.at(-1) <= lv) ? t('maxed') : c.why === 'star' ? t('needStar', { stars: t('rank_' + TIERS[BUILDINGS[id].max.findIndex(m => m > lv)].name) }) : `<i class="coin"></i>${c.cost}`);
   const parked = order.filter(id => kind(id) === 'parked');
   let far = order.filter(id => kind(id) === 'far').length;
   $('builds').innerHTML = order.filter(id => kind(id) === 'open').map(id => {
     const lv = save.built[id], c = sim.canBuild(save, id);
     const pic = art ? `<img alt="" src="${art.thumb(THUMB[id], 64)}">` : '';
-    return `<div class="bld${fresh === id ? ' new' : ''}${goal(id) ? ' goal' : ''}">${pic}<div class="name">${t('b_' + id)}${goal(id) ? ` <small class="for">${t('forRank', { rank: rankName(save.tier + 1) })}</small>` : ''}</div><div class="lv">${lv ? t('lv', { n: lv }) + (c.why === 'max' || c.why === 'star' ? '' : ` → ${lv + 1}`) : t('notBuilt')}</div><div class="what">${t('w_' + id)}</div><button data-b="${id}" ${c.ok ? '' : 'disabled'}>${lv ? '' : t('build') + ' '}${labelOf(id, c, lv)}</button></div>`;
+    return `<div class="bld${fresh === id ? ' new' : ''}${goal(id) ? ' goal' : ''}${id === stepId ? ' step' : ''}">${pic}<div class="name">${t('b_' + id)}${goal(id) ? ` <small class="for">${t('forRank', { rank: rankName(save.tier + 1) })}</small>` : ''}</div><div class="lv">${lv ? t('lv', { n: lv }) + (c.why === 'max' || c.why === 'star' ? '' : ` → ${lv + 1}`) : t('notBuilt')}</div><div class="what">${t('w_' + id)}</div><button data-b="${id}" ${c.ok ? '' : 'disabled'}>${lv ? '' : t('build') + ' '}${labelOf(id, c, lv)}</button></div>`;
   }).join('') + (parked.length ? `<details class="fold"${shopFold ? ' open' : ''}><summary>✓ ${esc(t('foldDone', { n: parked.length }))}</summary>${parked.map(id => `<div class="line${fresh === id ? ' new' : ''}"><b>${t('b_' + id)}</b><span>${t('lv', { n: save.built[id] })}</span><small>${(l => l === t('maxed') ? l : t('foldNext', { x: l }))(labelOf(id, sim.canBuild(save, id), save.built[id]))}</small></div>`).join('')}</details>` : '');
   $('builds').querySelector('.fold')?.addEventListener('toggle', e => { shopFold = e.target.open; });
   for (const b of $('builds').querySelectorAll('button[data-b]')) b.addEventListener('click', () => buildIt(b.dataset.b));
@@ -1009,7 +1017,12 @@ const WHEEL_ICON = { kick_out: '🥾', slap: '🐟', fridge: '🧊', pan: '🍳'
 const NAMES = ['Gus', 'Pip', 'Mo', 'Dot', 'Bo', 'Fig', 'Lou', 'Tib', 'Nell', 'Ozzy', 'Rue', 'Wim'];
 let wheelCtx = null, fight = null, throwNext = false;
 const wheelOn = () => save.tutorial && save.tier >= sim.MOOD_FROM && !!g?.model;
-function wheelBtn(on) { $('wheelBtn').style.display = on ? 'flex' : 'none'; $('wheelBtn').classList.toggle('hot', on && !!g?.mood); }
+// Before the Bistro the Wheel shows locked, so players know it exists and when it comes (a tester looked for it at rank 0).
+const wheelSoon = () => save.tutorial && save.tier < sim.MOOD_FROM && !!g?.model && g.tut !== 0;
+function wheelBtn(on) {
+  const b = $('wheelBtn'), locked = on === 'locked'; b.style.display = on ? 'flex' : 'none'; b.classList.toggle('hot', on === true && !!g?.mood); b.classList.toggle('locked', locked);
+  $('wheelBtnText').textContent = locked ? `🔒 ${rankName(sim.MOOD_FROM)}` : t('wheelBtn'); b.setAttribute('aria-label', locked ? t('wheelSoon', { rank: rankName(sim.MOOD_FROM) }) : t('ariaWheel'));
+}
 function openWheel(ctx) {
   if (!g?.model) return;
   wheelCtx = ctx; phase = 'wheel'; wheelBtn(false); coach(null); fingerOff(); SFX.spin();
@@ -1023,16 +1036,17 @@ function openWheel(ctx) {
   for (const b of $('wheelItems').querySelectorAll('button')) b.addEventListener('click', e => { e.stopPropagation(); pickWheel(b.dataset.w); });
 }
 function closeWheel() { $('wheel').style.display = 'none'; }
-$('wheelMid').addEventListener('click', e => { e.stopPropagation(); SFX.tap(); closeWheel(); if (!g) return; if (wheelCtx === 'payback') { phase = 'serve'; payUp(); } else { phase = 'order'; wait(0.4, () => { if (phase === 'order') goCatch(); }); } });
+$('wheelMid').addEventListener('click', e => { e.stopPropagation(); if (paused) return; SFX.tap(); closeWheel(); if (!g) return; if (wheelCtx === 'payback') { phase = 'serve'; payUp(); } else { phase = 'order'; wait(0.4, () => { if (phase === 'order') goCatch(); }); } });
 for (const [id, d] of [['focusL', -1], ['focusR', 1]]) $(id).addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (phase === 'pick') focusTo(focusI + d); });
-$('wheelBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (phase === 'order' && wheelOn()) openWheel('order'); });
+$('wheelBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if ($('wheelBtn').classList.contains('locked')) { SFX.tap(); buzz(8); coach(t('wheelSoon', { rank: rankName(sim.MOOD_FROM) }), 3); rec.event('wheelLocked', {}); return; } if (phase === 'order' && wheelOn()) openWheel('order'); });
 function pickWheel(id) {
+  if (paused) return;
   const ctx = wheelCtx, me = g, w = sim.WHEEL[id];
   closeWheel(); if (!g?.model || !w) return;
   if (id === 'hire' && staff.length >= sim.STAFF_MAX) return;
   phase = 'stunt'; g.model.bubble.hide(); g.wheeled = id;
   const fin = tally({ type: 'wheel', action: id }); rec.event('wheel', { action: id, mood: g.mood, when: ctx });
-  for (const o of fin ?? []) floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, `✓ ${o.text} +${o.reward}`, 'gold');
+  for (const o of fin ?? []) floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, `✓ ${doneText(o)} +${o.reward}`, 'gold');
   ({ kick_out: SFX.boing, slap: SFX.slap, fridge: SFX.whoosh, pan: SFX.sizzle, microwave: SFX.hum, cook_self: SFX.sizzle, lock_out: SFX.clunk, trash: SFX.crash, rob: SFX.jingle, hire: SFX.happy, fight: SFX.punch }[id] ?? SFX.tap)();
   if (w.stunt === 'fight') return fightStart(won => afterFight(won, me, ctx));
   art.view(['fridge', 'microwave', 'cook_self'].includes(id) ? 'left' : ['fly', 'into', 'out', 'join', 'shake'].includes(w.stunt) ? 'stunt' : 'serve');
@@ -1099,7 +1113,7 @@ function fightStart(done) {
 }
 function fightBars() { $('fightYou').style.width = `${Math.min(100, (fight.taps / fight.need) * 100)}%`; $('fightThem').style.width = `${Math.min(100, (fight.t / sim.FIGHT_SECS) * 100)}%`; }
 function fightTap() {
-  if (!fight || fight.over) return;
+  if (!fight || fight.over || paused) return;
   fight.taps++; SFX.punch(); art.shake(0.25); buzz(8); fightBars();
   if (fight.taps >= fight.need) fightEnd(true);
 }
@@ -1164,7 +1178,7 @@ const readRush = () => {
   if (Number.isFinite(raw.rung)) out.rung = Math.max(0, Math.min(sh.LADDER.length, Math.floor(raw.rung)));
   for (const f of ['fails', 'rungs']) for (const [k, v] of Object.entries(raw[f] && typeof raw[f] === 'object' ? raw[f] : {})) if (sh.LADDER[k] && Number.isFinite(v) && v >= 1) out[f][Number(k)] = Math.min(f === 'rungs' ? 3 : 99, Math.floor(v));
   if (Number.isFinite(raw.turn)) out.turn = Math.max(0, Math.floor(raw.turn) % 1e6);
-  if (raw.seen && typeof raw.seen === 'object') out.seen = Object.fromEntries(['rich', 'rude', 'picky', 'sneaky'].filter(m => raw.seen[m]).map(m => [m, 1]));
+  if (raw.seen && typeof raw.seen === 'object') out.seen = Object.fromEntries(['rich', 'rude', 'picky', 'sneaky', 'juggle'].filter(m => raw.seen[m]).map(m => [m, 1]));
   return out;
 };
 const rushSave = readRush();
@@ -1239,7 +1253,7 @@ function beginRush() {
   day = { rush, plan: [], i: 0, served: 0, earned: 0, tips: 0, stars: [], seed, t0: clock, extras: 0, robbed: 0, rebels: [], line: null, next: 0, arriveT: 0, lost: 0, pickT: 0 };
   lastMode = 'rush';
   song?.start(seed);
-  rec.start({ mode: 'rush', night, juggle: rush.juggle ? 1 : 0, lag: opts.get('lag'), grade: +gradeNow().toFixed(2), x: +rushMul.catch.toFixed(2), gear: Object.keys(rush.G).join(' '), mission: rush.mission, rung: ri != null ? ri + 1 : 0, need: rush.need, fails: ri != null ? rushSave.fails[ri] ?? 0 : 0, people: opts.get('people'), pace: opts.get('pace'), day: save.day, tier: save.tier, tutorial: false, look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
+  rec.start({ ...tamperMark(), mode: 'rush', night, juggle: rush.juggle ? 1 : 0, lag: opts.get('lag'), grade: +gradeNow().toFixed(2), x: +rushMul.catch.toFixed(2), gear: Object.keys(rush.G).join(' '), mission: rush.mission, rung: ri != null ? ri + 1 : 0, need: rush.need, fails: ri != null ? rushSave.fails[ri] ?? 0 : 0, people: opts.get('people'), pace: opts.get('pace'), day: save.day, tier: save.tier, tutorial: false, look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
   paused = false; snd.release(); show('play'); hud();
   toSky();
   banner(ri != null ? t('shiftN', { n: ri + 1 }) : t(night === 'rush' ? 'rushGo' : 'night_' + night), ri != null && ri > 0 ? `${t('night_' + night)}${lastReplay ? '' : ` · ${t('shiftNeed', { s: '★'.repeat(rush.need) })}`}` : t(night === 'rush' ? 'rushGoSub' : 'nightGo_' + night));
@@ -1377,7 +1391,7 @@ addEventListener('pointerup', ev => {
 addEventListener('pointercancel', () => { chipDown = null; }, true);
 function openActs(e) {
   const s = rush; if (s?.away && phase === 'sky') { floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, t('awayNoActs'), 'bad'); SFX.wrong(); return; }   // the wheel is for a cook with no dish at the counter
-  if (!s || phase !== 'sky' || s.at || paused || fight || actsFor) return;
+  if (!s || phase !== 'sky' || s.at || s.hold || paused || fight || actsFor) return;
   if (s.nerve <= 0) { floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, t('actsNone'), 'bad'); SFX.wrong(); return; }
   if (e.ready) return;
   actsFor = e; actsAt = performance.now(); s.hold = true; SFX.spin(); coach(null);
@@ -1396,7 +1410,7 @@ function doAct(id) {
 function applyAct(e, id, won) {
   const s = rush, out = sh.act(s, e, id, won); if (!out) return;
   ({ kick_out: SFX.boing, slap: SFX.slap, fridge: SFX.whoosh, pan: SFX.sizzle, microwave: SFX.ding, cook_self: SFX.sizzle, lock_out: SFX.clunk, trash: SFX.crash, rob: SFX.jingle, hire: SFX.happy, fight: SFX.punch }[id] ?? SFX.tap)();
-  const fin = tally({ type: 'wheel', action: id }); for (const o of fin ?? []) floater({ x: innerWidth / 2, y: innerHeight * 0.36 }, `✓ ${o.text} +${o.reward}`, 'gold');
+  const fin = tally({ type: 'wheel', action: id }); for (const o of fin ?? []) floater({ x: innerWidth / 2, y: innerHeight * 0.36 }, `✓ ${doneText(o)} +${o.reward}`, 'gold');
   rec.event('wheel', { action: id, mood: e.mood, when: 'rush', left: Math.round(e.left), won: id === 'fight' ? won : undefined });
   const at = { x: innerWidth / 2, y: innerHeight * 0.3 };
   floater(at, `${WHEEL_ICON[id]} ${t('rd_' + id + (id === 'fight' && !won ? '_lost' : ''), { n: out.coins })}`, out.closed || (id === 'fight' && !won) ? 'bad' : 'gold');
@@ -1536,7 +1550,7 @@ function stepRush(dt) {
 const STATIONS = ['chop', 'fry', 'micro', 'blend'];
 function swapState() {
   const s = rush;
-  if (!s?.juggle || s.over || paused || fight || actsFor || storyOpen()) return null;
+  if (!s?.juggle || s.over || s.hold || paused || fight || actsFor || storyOpen()) return null;   // hold covers the sheet, the fight and the beat after it
   if (phase === 'sky' && s.away) return 'back';
   if (phase === 'sky' && !s.at && s.line.some(x => x.ready)) return 'cook';
   if (!s.away && g?.rush && cook && !cook.over && STATIONS.includes(phase)) return 'sky';
@@ -1650,29 +1664,47 @@ function rushEnd() {
 let storyBook = null, storyQueue = [], storyToasts = [], pendingCatch = null;
 storyData.then(d => { storyBook = d; });
 const storyOpen = () => $('story').style.display === 'block';
+// Story text in the player's language. story/tr.json holds the Turkish; the saved story keeps English and ids, so a
+// language switch changes every line at once and old saves need nothing.
+const trBook = () => W.lang() === 'tr' && storyBook?.tr;
+function beatText(b) {
+  const x = trBook()?.beats?.[b.id]; if (!x) return b;
+  const ch = b.choice && b.choice.map(c => ({ ...c, text: x.choice?.[c.id]?.text ?? c.text, lines: x.choice?.[c.id]?.lines ?? c.lines }));
+  return { ...b, speaker: x.speaker ?? b.speaker, lines: x.lines ?? b.lines, choice: ch ?? b.choice };
+}
+function storyMissionText(o) {
+  const tr = trBook(); if (!tr) return o.text;
+  const b = storyBook.beats.find(x => x.mission?.id === o.id); return (b && tr.beats?.[b.id]?.mission) || o.text;
+}
+const spText = sp => story.specialText({ ...sp, textTpl: trBook()?.specials?.[sp.id] ?? sp.textTpl }, d => t('r_' + d));
+// A finished mission or special, as the banner and floaters show it.
+const doneText = o => o.special && save.story?.special && 'special:' + save.story.special.id === o.id ? spText(save.story.special) : storyMissionText(o);
+let storyAt = 0;   // when the card opened: a tap or key within 300 ms was meant for the card before
 function nextStory() {
-  const b = storyQueue.shift();
+  const raw = storyQueue.shift(), b = raw && (raw.translated ? raw : beatText(raw));
   if (!b) { $('story').style.display = 'none'; if (pendingCatch && pendingCatch === g && phase === 'order') { pendingCatch = null; startCatch(); } else pendingCatch = null; toastNext(); return; }
-  const m = story.see(save, b); store();
+  const m = story.see(save, raw); store();
   $('storyWho').textContent = b.speaker ?? '';
   $('story').className = 'k-' + b.kind;
   $('storyLines').innerHTML = b.lines.map(l => `<p>${esc(l)}</p>`).join('');
-  $('storyMission').innerHTML = m ? `<b>${t('mission')}</b> ${esc(m.text)}${m.reward ? ` <span class="rw"><i class="coin"></i>${m.reward}</span>` : ''}` : '';
+  $('storyMission').innerHTML = m ? `<b>${t('mission')}</b> ${esc(storyMissionText(m))}${m.reward ? ` <span class="rw"><i class="coin"></i>${m.reward}</span>` : ''}` : '';
   const btns = $('storyBtns');
   if (b.choice) {
     btns.innerHTML = b.choice.map(c => `<button data-c="${c.id}">${esc(c.text)}</button>`).join('');
-    for (const el of btns.querySelectorAll('button')) el.onclick = e => { e.stopPropagation(); SFX.tap(); const c = b.choice.find(x => x.id === el.dataset.c); save.story.choice[b.id] = c.id; store(); rec.event('choice', { beat: b.id, choice: c.id }); storyQueue.unshift({ ...b, id: b.id + ':' + c.id, choice: null, mission: null, lines: c.lines }); nextStory(); };
-  } else { btns.innerHTML = `<button class="main">${t('okBtn')}</button>`; btns.firstChild.onclick = e => { e.stopPropagation(); SFX.tap(); nextStory(); }; }
-  $('story').style.display = 'block';
+    for (const el of btns.querySelectorAll('button')) el.onclick = e => { e.stopPropagation(); if (performance.now() - storyAt < 300) return; SFX.tap(); const c = b.choice.find(x => x.id === el.dataset.c); save.story.choice[raw.id] = c.id; store(); rec.event('choice', { beat: raw.id, choice: c.id }); storyQueue.unshift({ ...b, id: raw.id + ':' + c.id, choice: null, mission: null, lines: c.lines, translated: true }); nextStory(); };
+  } else { btns.innerHTML = `<button class="main">${t('okBtn')}</button>`; btns.firstChild.onclick = e => { e.stopPropagation(); if (performance.now() - storyAt < 300) return; SFX.tap(); nextStory(); }; }
+  $('story').style.display = 'block'; storyAt = performance.now();
+  btns.querySelector('button')?.focus({ preventScroll: true });
   SFX.happy();
 }
-function toastNext() { const b = storyToasts.shift(); if (!b) return; coach(`${b.speaker ? b.speaker + ': ' : ''}${b.lines.join(' ')}`, 5); later(5500, toastNext); }
+function toastNext() { const r = storyToasts.shift(); if (!r) return; const b = beatText(r); coach(`${b.speaker ? b.speaker + ': ' : ''}${b.lines.join(' ')}`, 5); toastLater(); }
+function toastLater() { setTimeout(() => (paused ? toastLater() : toastNext()), 5500); }   // a pause holds the next toast instead of dropping it
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function tally(ev) {
   if (!storyBook || !save.tutorial) return [];
   const done = story.count(save, ev);
   for (const o of done) {
-    if (ev.type !== 'dayEnd') later(400, () => { banner(t(o.special ? 'specialDone' : 'missionDone'), `${o.text}  +${o.reward}`); SFX.star(); hud(); });
+    if (ev.type !== 'dayEnd') later(400, () => { banner(t(o.special ? 'specialDone' : 'missionDone'), `${doneText(o)}  +${o.reward}`); SFX.star(); hud(); });
     rec.event('mission', { id: o.id, reward: o.reward });
   }
   if (done.length) store();
@@ -1683,8 +1715,7 @@ function missionChip() {
   const s = save.story, o = s?.open?.[0], sp = s?.special?.day === save.day && !s.special.paid ? s.special : null;
   const el = $('mission');
   if (!save.tutorial || (!o && !sp)) { el.style.display = 'none'; return; }
-  const dish = d => t('r_' + d);
-  el.innerHTML = [o && `<div>📜 ${esc(o.text)} <b>${story.progress(o)}</b></div>`, sp && `<div>⭐ ${esc(story.specialText(sp, dish))} <b>${Math.min(sp.got, sp.n)}/${sp.n}</b></div>`].filter(Boolean).join('');
+  el.innerHTML = [o && `<div><b>${story.progress(o)}</b> 📜 ${esc(storyMissionText(o))}</div>`, sp && `<div><b>${Math.min(sp.got, sp.n)}/${sp.n}</b> ⭐ ${esc(spText(sp))}</div>`].filter(Boolean).join('');
   el.style.display = screen === 'play' ? 'block' : 'none';
 }
 
@@ -1692,14 +1723,14 @@ function missionChip() {
 let waits = [];
 function wait(sec, fn) { waits.push({ at: clock + sec, fn, g }); }
 function banner(text, sub = '') {
-  const b = $('banner'); b.innerHTML = `<span class="plate">${text}${sub ? `<small>${sub}</small>` : ''}</span>`;   // on a plate: a banner must read over the sign, the awning and the sky b.style.display = 'block';
+  const b = $('banner'); const plate = document.createElement('span'); plate.className = 'plate'; plate.textContent = text; if (sub) { const sm = document.createElement('small'); sm.textContent = sub; plate.append(sm); } b.replaceChildren(plate);   // on a plate: a banner must read over the sign, the awning and the sky b.style.display = 'block';
   b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
   clearTimeout(banner.t); banner.t = setTimeout(() => b.classList.remove('on'), sub ? 1800 : 1000);
 }
 function coach(text, secs = 0) { const c = $('coach'); clearTimeout(coach.t); if (!text) { c.style.display = 'none'; return; } if (secs) coach.t = setTimeout(() => { if ($('coachText').textContent === text) c.style.display = 'none'; }, secs * 1000); $('coachText').textContent = text; c.style.display = 'block'; $('coachText').style.animation = 'none'; void c.offsetWidth; $('coachText').style.animation = ''; }
 function floater(p, text, cls = '') { if (!text) return; const el = document.createElement('div'); el.className = 'floater ' + cls; el.textContent = text; el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; $('float').append(el); setTimeout(() => el.remove(), cls.includes('pay') ? 1300 : 1100); }
 function worldPx(x, y, z = LANE.z) { return art.toScreen(new art.THREE.Vector3(x, y, z)); }
-function flash() { $('flash').style.opacity = 0.8; setTimeout(() => { $('flash').style.opacity = 0; }, 120); }
+function flash() { if (calm) return; $('flash').style.opacity = 0.8; setTimeout(() => { $('flash').style.opacity = 0; }, 120); }
 function gauge(kind) {
   const el = $('gauge');
   document.body.classList.toggle('gauge', !!kind);
@@ -1739,7 +1770,7 @@ canvas.addEventListener('pointerdown', e => {
   if (screen !== 'play' || paused || !art) return;
   e.preventDefault(); touched = true;
   try { canvas.setPointerCapture(e.pointerId); } catch {}
-  finger = { id: e.pointerId };
+  finger = { id: e.pointerId }; downs.add(e.pointerId);
   trayTarget = pointerX(e);
   if (phase === 'pick') { pickStart = { x: e.clientX, y: e.clientY, id: e.pointerId }; return; }
   if (phase === 'chop') { aimAt(e.clientX, e.clientY); if (e.pointerType === 'mouse') strike(); else tapStart = { at: performance.now(), x: e.clientX, y: e.clientY, id: e.pointerId }; }
@@ -1763,16 +1794,20 @@ const up = e => {
     else { const m = art.guestAt(e.clientX, e.clientY), hit = m && day.line.find(x => x.model === m); if (hit) callGuest(hit); }
   }
   if (finger && finger.id === e.pointerId) finger = null;
+  downs.delete(e.pointerId);
   // A short touch that did not drag is a tap: strike where it landed. A drag only aims.
   if (tapStart?.id === e.pointerId && e.type === 'pointerup' && performance.now() - tapStart.at < 350) strike();
   tapStart = null;
   if (phase === 'fry') letGo();
 };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+addEventListener('keydown', e => { if (e.repeat && (e.key === 'Enter' || e.key === ' ') && e.target.closest?.('.screen, #story')) e.preventDefault(); }, true);
 addEventListener('keydown', e => {
   if (actsFor && e.key === 'Escape') { closeActs(); return; }   // Escape shuts the sheet before it pauses
   if (isPauseKey(e)) { if (screen === 'paused') resume(); else if (screen === 'play') pause(); return; }
   if (screen !== 'play' || paused) return;
+  // While a story card is up, Enter and Space press its button. A held key (repeat) never does: it would pick a choice on the next card unseen.
+  if ((e.key === ' ' || e.key === 'Enter') && $('story').style.display === 'block') { if (e.repeat || !e.target.closest?.('#story')) { e.preventDefault(); if (!e.repeat) $('storyBtns').querySelector('button')?.click(); } return; }
   keys.add(e.key); touched = true;
   if (e.repeat) return;
   if (phase === 'pick' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { focusTo(focusI + (e.key === 'ArrowRight' ? 1 : -1)); return; }
@@ -1794,24 +1829,33 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { keys.delete(e.key); if ((e.key === ' ' || e.key === 'Enter') && phase === 'fry') letGo(); });
 
 $('swap').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); swapTap(); });   // its own tap only: it does not reach the stove, the dial or the knife
-$('chopBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); strike(); });
+$('chopBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (phase === 'chop' && cook?.kind === 'chop' && !cook.slide && !cook.strike) aimNearest(); strike(); });
+// While the pieces stand still the button cuts the uncut piece nearest the knife; once they slide, aiming is the player's job.
+function aimNearest() { const p = cook.pieces.filter(q => !q.done).sort((a, b) => Math.abs(a.m.position.x - aim) - Math.abs(b.m.position.x - aim))[0]; if (p) aim = p.m.position.x; }
 
 // ---------- pause
 function pause() {
   if (paused || (screen !== 'play' && screen !== 'extra')) return;
   if (actsFor) closeActs();
-  before = screen; paused = true; snd.hold(); finger = null; tapStart = null; if (cook?.kind === 'fry') { const was = cook.held; cook.held = false; if (was && !rush?.away && cook.d >= 0.04 && !cook.over && !(cook.grace > 0)) cook.grace = FRY_GRACE; }   // a pause is a lift: the grace runs on the game clock after resume
+  before = screen; paused = true; snd.hold(); finger = null; tapStart = null; keys.clear(); downs.clear();
+  // Settings a player has not met yet stay out of the way: the Rush rows until a Rush, the heavy-tray rows until the first rank-up.
+  { const rushMet = !!rush || (rushSave.plays ?? 0) > 0, trayMet = save.tier > 0; $('juggleRow2').style.display = $('juggleNote2').style.display = rushMet ? '' : 'none'; $('lag2').style.display = $('trayNote2').style.display = trayMet ? '' : 'none'; }
+  // The fist fight and the Manners Wheel sit above the pause card: hide them while paused, so Resume and Quit can be tapped.
+  overlays = ['wheel', 'fight'].filter(id => $(id).style.display && $(id).style.display !== 'none').map(id => [id, $(id).style.display]); for (const [id] of overlays) $(id).style.display = 'none';
+  if (cook?.kind === 'fry') { const was = cook.held; cook.held = false; if (was && !rush?.away && cook.d >= 0.04 && !cook.over && !(cook.grace > 0)) cook.grace = FRY_GRACE; }   // a pause is a lift: the grace runs on the game clock after resume
+  $('quitNote').textContent = t(rush ? 'quitNoteRush' : 'quitNote');
   show('paused');
 }
 function resume() {
   if (!paused) return;
   paused = false; last = performance.now(); snd.release(); show(before === 'extra' ? 'extra' : 'play');
+  for (const [id, d] of overlays) if (id !== 'fight' || (fight && !fight.over)) $(id).style.display = d; overlays = [];
 }
 $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
 $('pause').addEventListener('click', e => { e.preventDefault(); pause(); });
 $('resume').addEventListener('click', resume);
 $('quit').addEventListener('click', () => {
-  paused = false; snd.release();
+  paused = false; snd.release(); overlays = []; closeWheel();
   if (rush) rec.end('left', { mode: 'rush', night: rush.night, tier: save.tier, t: Math.round(rush.t), served: rush.served, coins: rush.coins });
   else if (day && g) rec.end('left', { day: save.day, tier: save.tier, served: day.served, guest: day.i });
   if (g?.model) g.model.gone = true;
@@ -1822,6 +1866,7 @@ $('quit').addEventListener('click', () => {
   show('menu');
 });
 onLeave(pause);
+addEventListener('blur', () => keys.clear());   // a key let go in another window never sends its keyup here
 $('play').addEventListener('click', async () => { snd.unlock(); await ready; if (screen === 'menu') beginDay(); });
 $('rush').addEventListener('click', async () => { const was = visits; snd.unlock(); await ready; await art.peopleReady; if (screen === 'menu' && visits === was && !rush) { if (rushSave.night !== 'rush') { rushSave.night = 'rush'; storeRush(); } if (pickRung != null) { rushRung = pickRung; pickRung = null; } beginRush(); } });
 for (const id of ['sound1', 'sound2']) $(id).addEventListener('click', () => { save.sound = !save.sound; store(); settingChanged('sound', !save.sound, save.sound); if (save.sound) { snd.unlock(); if (!paused) snd.release(); SFX.tap(); } labels(); });
@@ -1941,4 +1986,9 @@ window.kitchenAlive = () => { if (g?.catch) { g.catch.got = {}; g.catch.tray = [
 window.kitchenChopLow = () => cook?.kind === 'chop' ? { flying: cook.bits.filter(b => b.t > 0 && b.t < 1 && b.m.position.y > b.y0 + 0.005).length, pieces: cook.pieces.filter(p => !p.done).map(p => ({ id: p.id, low: +(lowOf(p.m) - boardTop()).toFixed(4) })), bits: cook.bits.filter(b => { if (b.t < 1) return false; const bb = new art.THREE.Box3().setFromObject(art.board); return b.m.position.x > bb.min.x && b.m.position.x < bb.max.x && b.m.position.z > bb.min.z && b.m.position.z < bb.max.z; }).map(b => +(lowOf(b.m) - boardTop()).toFixed(4)) } : null;
 // For checks: every ingredient laid on the board the old way (a fixed height) and seated; lowest point above the board top.
 window.kitchenBoardFit = () => Object.keys(ING).map(id => { const m = lie(art.item(itemModel(id), 0.24)); m.position.set(0, TOP + 0.045, 0.12); const old = +(lowOf(m) - boardTop()).toFixed(4); seat(m); return { id, old, now: +(lowOf(m) - boardTop()).toFixed(4) }; });
+// Runs driven by a test hook or a test URL are marked in the lab record, so they never count as ordinary play.
+for (const k of ['kitchenWheel', 'kitchenFight', 'kitchenCall', 'kitchenThrow', 'kitchenMood', 'kitchenRush', 'kitchenRushAct', 'kitchenSkipCatch', 'kitchenGolden', 'kitchenAlive']) {
+  const f = window[k]; if (typeof f !== 'function') continue;
+  window[k] = (...a) => { if (!tampered) { tampered = true; rec.event('hook', { id: k }); } return f(...a); };
+}
 window.kitchenScreen = (x, y, z) => art && art.toScreen(new art.THREE.Vector3(x, y, z));

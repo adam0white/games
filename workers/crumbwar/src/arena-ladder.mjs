@@ -16,6 +16,8 @@ const JOIN_WINDOW = 60_000;
 const JOIN_LIMIT = 6;
 const PAIR_WINDOW = 86_400_000;
 const PAIR_LIMIT = 2;
+const STANDINGS_TTL = 5_000;
+const GUEST_TTL = 30 * DAY_MS;
 const botTermsMatch = (body, bot) => ['id', 'version', 'elo', 'rated', 'k', 'day'].every(key => body[key] === bot[key]);
 
 export function eloDelta(rating, opponent, score, k = K) {
@@ -52,6 +54,8 @@ const refused = (status, error) => ({ status, error });
 const inProgress = () => refused(409, 'Finish the current match first.');
 
 export class Arena extends DurableObject {
+  #standingsCache;
+
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
@@ -60,7 +64,8 @@ export class Arena extends DurableObject {
       CREATE TABLE IF NOT EXISTS players (
         id TEXT PRIMARY KEY, alias TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 0,
         rating INTEGER NOT NULL DEFAULT 1500, games INTEGER NOT NULL DEFAULT 0,
-        active TEXT, window_at INTEGER NOT NULL DEFAULT 0, admissions INTEGER NOT NULL DEFAULT 0
+        active TEXT, window_at INTEGER NOT NULL DEFAULT 0, admissions INTEGER NOT NULL DEFAULT 0,
+        established INTEGER NOT NULL DEFAULT 0
       );
       CREATE INDEX IF NOT EXISTS standings ON players(published, rating DESC, games DESC, alias);
       CREATE TABLE IF NOT EXISTS tickets (
@@ -88,8 +93,10 @@ export class Arena extends DurableObject {
           AND NOT EXISTS (SELECT 1 FROM bot_terms WHERE match=NEW.id AND settled=1)
         BEGIN SELECT RAISE(ABORT, 'Pending bot settlement'); END;
       CREATE TABLE IF NOT EXISTS bot_unlocks (
-        player TEXT NOT NULL, bot TEXT NOT NULL, PRIMARY KEY(player,bot)
+        player TEXT NOT NULL, bot TEXT NOT NULL, earned INTEGER, PRIMARY KEY(player,bot)
       );
+      CREATE TRIGGER IF NOT EXISTS remove_guest_unlocks AFTER DELETE ON players
+        BEGIN DELETE FROM bot_unlocks WHERE player=OLD.id; END;
       CREATE INDEX IF NOT EXISTS recent_a ON matches(a, ended DESC);
       CREATE INDEX IF NOT EXISTS recent_b ON matches(b, ended DESC);
       CREATE INDEX IF NOT EXISTS pending_expiry ON matches(expires) WHERE started IS NULL AND ended IS NULL;
@@ -101,8 +108,34 @@ export class Arena extends DurableObject {
       CREATE UNIQUE INDEX IF NOT EXISTS open_invite ON invites(host) WHERE claimant IS NULL;
       CREATE INDEX IF NOT EXISTS invite_expiry ON invites(expires);
     `);
-    if (!this.#rows("PRAGMA table_info(players)").some(col => col.name === 'tester_unlock')) {
+    // Older rows mixed tester grants with earned grants. Classify them on the guest's next visit.
+    if (!this.#rows('PRAGMA table_info(bot_unlocks)').some(col => col.name === 'earned')) {
+      this.sql.exec('ALTER TABLE bot_unlocks ADD COLUMN earned INTEGER');
+    }
+    const columns = this.#rows('PRAGMA table_info(players)').map(col => col.name);
+    if (!columns.includes('seen')) {
+      ctx.storage.transactionSync(() => {
+        this.sql.exec('ALTER TABLE players ADD COLUMN seen INTEGER NOT NULL DEFAULT 0');
+        // Earlier versions recorded no last visit. Give every existing guest a full retention period.
+        this.sql.exec('UPDATE players SET seen=?', Date.now());
+      });
+    }
+    ctx.blockConcurrencyWhile(async () => {
+      if (await ctx.storage.getAlarm() == null) await ctx.storage.setAlarm(Date.now() + DAY_MS);
+    });
+    if (!columns.includes('tester_unlock')) {
       this.sql.exec('ALTER TABLE players ADD COLUMN tester_unlock INTEGER NOT NULL DEFAULT 0');
+    }
+    this.sql.exec('CREATE INDEX IF NOT EXISTS idle_guests ON players(seen) WHERE games=0 AND published=0 AND tester_unlock=0 AND active IS NULL');
+    if (!columns.includes('established')) {
+      ctx.storage.transactionSync(() => {
+        this.sql.exec('ALTER TABLE players ADD COLUMN established INTEGER NOT NULL DEFAULT 0');
+        // The previous placement rule counted every settled rated game, including forfeits.
+        this.sql.exec(`UPDATE players SET established=1 WHERE games + (
+          SELECT count(*) FROM matches m JOIN match_settings s ON s.match=m.id
+          WHERE m.a=players.id AND s.k>0 AND m.ended IS NOT NULL AND m.reason<>'void'
+        ) >= ?`, PROVISIONAL_GAMES);
+      });
     }
     // The original ladder did not store a successor. Its published order was fixed.
     this.sql.exec(`INSERT OR IGNORE INTO bot_terms(match,successor)
@@ -114,6 +147,18 @@ export class Arena extends DurableObject {
 
   #rows(query, ...args) {
     return this.sql.exec(query, ...args).toArray();
+  }
+
+  async alarm() {
+    const now = Date.now();
+    this.ctx.storage.transactionSync(() => {
+      this.#expire(now);
+      // The games counter covers ranked human matches. Bot and invite results live in match history.
+      this.sql.exec(`DELETE FROM players INDEXED BY idle_guests WHERE games=0 AND published=0 AND tester_unlock=0 AND active IS NULL AND seen<=?
+        AND NOT EXISTS (SELECT 1 FROM matches m WHERE (m.a=players.id OR m.b=players.id)
+          AND m.ended IS NOT NULL AND m.reason<>'void')`, now - GUEST_TTL);
+    });
+    await this.ctx.storage.setAlarm(now + DAY_MS);
   }
 
   #player(id) {
@@ -146,12 +191,42 @@ export class Arena extends DurableObject {
 
   #release(row) {
     this.sql.exec('UPDATE players SET active=NULL WHERE id IN (?,?) AND active=?', row.a, row.b, row.id);
+    this.#standingsCache = null;
+  }
+
+  #standings() {
+    const now = Date.now();
+    if (!this.#standingsCache || now >= this.#standingsCache.expires) {
+      this.#standingsCache = { expires: now + STANDINGS_TTL, ranks: new Map(), board: null };
+    }
+    return this.#standingsCache;
   }
 
   board() {
-    return this.#rows(`SELECT alias,rating,games,(SELECT count(*) FROM matches m
-        JOIN match_settings s ON s.match=m.id WHERE m.a=p.id AND s.k>0 AND m.reason<>'void') AS botGames
-      FROM players p WHERE published=1 ORDER BY rating DESC,games DESC,alias,id LIMIT 50`);
+    const cache = this.#standings();
+    return cache.board ??= this.#rows(`SELECT alias,rating,games,(SELECT count(*) FROM matches m
+        JOIN match_settings s ON s.match=m.id WHERE m.a=p.id AND s.k>0 AND m.reason<>'void') AS botGames,established
+      FROM players p WHERE published=1 ORDER BY rating DESC,games DESC,alias,id LIMIT 50`)
+      .map(({ established, ...row }) => ({ ...row, provisional: !established }));
+  }
+
+  unpublish(alias) {
+    this.sql.exec('UPDATE players SET published=0 WHERE published=1 AND alias=?', alias);
+    this.#standingsCache = null;
+  }
+
+  #standing(p, id) {
+    if (!p.publicAlias) return { publishedRank: null, publishedTotal: null };
+    const { ranks } = this.#standings();
+    if (!ranks.has(id)) {
+      // The public board's tie-breaks also apply beyond its first 50.
+      ranks.set(id, this.#rows(`SELECT count(*) AS publishedTotal,
+        1 + count(*) FILTER (WHERE rating>? OR (rating=? AND games>?) OR
+          (rating=? AND games=? AND (alias,id)<(?,?))) AS publishedRank
+        FROM players WHERE published=1`,
+        p.rating, p.rating, p.games, p.rating, p.games, p.alias, id)[0]);
+    }
+    return ranks.get(id);
   }
 
   #botUsage(id, now) {
@@ -164,35 +239,70 @@ export class Arena extends DurableObject {
       GROUP BY s.bot_id`, dayStart, dayStart + DAY_MS, id);
   }
 
-  #established(p) {
-    const { rated } = this.#rows(`SELECT count(*) AS rated FROM matches m JOIN match_settings s ON s.match=m.id
-      WHERE m.a=? AND s.k>0 AND m.ended IS NOT NULL AND m.reason<>'void'`, p.id)[0];
-    return p.games + rated >= PROVISIONAL_GAMES;
+  #restoreGrantSources(p, grants) {
+    // The original tester button wrote all five grants even before it recorded tester_unlock.
+    const order = ['practice', 'pollen', 'tug', 'tempo', 'rival', 'marshal'];
+    const possibleTester = p.tester_unlock || order.slice(1).every(id => grants.has(id));
+    const natural = new Set(order.slice(0, 3));
+    if (possibleTester) {
+      // Human reservations did not pin the bot calibration. A peak in such a match is
+      // evidence only if it qualified under both versions. Earlier ranked games had no settings.
+      const [peak] = this.#rows(`WITH history AS (
+          SELECT s.ruleset,s.version,s.player_rating,
+            1500 + SUM(CASE WHEN m.a=? THEN m.delta ELSE -m.delta END)
+              OVER (ORDER BY m.ended,m.rowid ROWS UNBOUNDED PRECEDING) AS rating
+          FROM matches m LEFT JOIN match_settings s ON s.match=m.id
+          WHERE (m.a=? OR m.b=?) AND m.ended IS NOT NULL)
+        SELECT MAX(rating) FILTER (WHERE ruleset IS NOT NULL) AS observed,
+          MAX(player_rating) FILTER (WHERE version='haul-bots-2') AS v2,
+          MAX(player_rating) FILTER (WHERE version='haul-bots-3') AS v3 FROM history`, p.id, p.id, p.id);
+      // Published thresholds from calibration/haul-bots-{2,3}.json (anchor Elo minus 100).
+      for (const [id, v2, v3] of [['tempo', 1394, 1391], ['rival', 1497, 1499], ['marshal', 1596, 1607]]) {
+        if (peak.observed >= Math.max(v2, v3) || peak.v2 >= v2 || peak.v3 >= v3) natural.add(id);
+      }
+      for (const row of this.#rows(`SELECT DISTINCT s.bot_id,t.successor,t.unlocked,m.winner,m.reason
+        FROM matches m JOIN match_settings s ON s.match=m.id LEFT JOIN bot_terms t ON t.match=m.id
+        WHERE m.a=? AND (t.unlocked IS NOT NULL OR (s.bot_id IS NOT NULL AND m.reason='horn' AND m.winner=0))`, p.id)) {
+        if (row.unlocked) natural.add(row.unlocked);
+        if (row.reason === 'horn' && row.winner === 0) {
+          const tier = order.indexOf(row.bot_id);
+          const successor = row.successor ?? (tier < 0 ? null : order[tier + 1]);
+          if (successor) natural.add(successor);
+        }
+      }
+    }
+    for (const [id, source] of grants) {
+      if (source !== null) continue;
+      const earned = Number(!possibleTester || natural.has(id));
+      this.sql.exec('UPDATE bot_unlocks SET earned=? WHERE player=? AND bot=?', earned, p.id, id);
+      grants.set(id, earned);
+    }
   }
 
   #unlocks(p) {
-    const unlocked = new Set(this.#rows('SELECT bot FROM bot_unlocks WHERE player=?', p.id).map(row => row.bot));
+    const grants = new Map(this.#rows('SELECT bot,earned FROM bot_unlocks WHERE player=?', p.id).map(row => [row.bot, row.earned]));
+    if ([...grants.values()].includes(null)) this.#restoreGrantSources(p, grants);
     for (const bot of this.anchors.bots.slice(3)) {
-      if (!unlocked.has(bot.id) && p.rating >= botUnlockElo(bot)) {
+      if (!grants.get(bot.id) && p.rating >= botUnlockElo(bot)) {
         this.#unlock(p.id, bot.id);
-        unlocked.add(bot.id);
+        grants.set(bot.id, 1);
       }
     }
-    return unlocked;
+    return grants;
   }
 
   #unlock(id, bot) {
-    this.sql.exec('INSERT OR IGNORE INTO bot_unlocks(player,bot) VALUES(?,?)', id, bot);
+    this.sql.exec(`INSERT INTO bot_unlocks(player,bot,earned) VALUES(?,?,1)
+      ON CONFLICT(player,bot) DO UPDATE SET earned=1`, id, bot);
   }
 
   #bots(p, usage, now) {
-    const provisional = p.games + usage.reduce((n, row) => n + row.games, 0) < PROVISIONAL_GAMES;
     const unlocked = this.#unlocks(p);
     return this.anchors.bots.map((bot, tier) => {
       const history = usage.find(row => row.bot_id === bot.id);
       return botListing(this.anchors, tier, {
-        rating: p.rating, provisional, day: Math.floor(now / DAY_MS), earned: unlocked.has(bot.id),
-        won: Boolean(history?.beaten), testerUnlock: Boolean(p.tester_unlock), used: history?.today ?? 0,
+        rating: p.rating, provisional: !p.established, day: Math.floor(now / DAY_MS), earned: Boolean(unlocked.get(bot.id)),
+        won: Boolean(history?.beaten), testerUnlock: Boolean(p.tester_unlock), testerGrant: unlocked.get(bot.id) === 0, used: history?.today ?? 0,
       });
     });
   }
@@ -210,23 +320,17 @@ export class Arena extends DurableObject {
     const botGames = usage.reduce((n, row) => n + row.games, 0);
     const { finishedGames } = this.#rows(`SELECT count(*) AS finishedGames FROM matches
       WHERE (a=? OR b=?) AND ended IS NOT NULL AND reason <> 'void'`, id, id)[0];
-    // Apply the same tie-breaks as the public board, including ranks beyond its first 50.
-    const standing = p.published ? this.#rows(`SELECT count(*) AS publishedTotal,
-      1 + count(*) FILTER (WHERE rating>? OR (rating=? AND games>?) OR
-        (rating=? AND games=? AND (alias,id)<(?,?))) AS publishedRank
-      FROM players WHERE published=1`,
-      p.rating, p.rating, p.games, p.rating, p.games, p.alias, id)[0] : { publishedRank: null, publishedTotal: null };
-    const profile = { ...standing, alias: p.alias, publicAlias: Boolean(p.published), rating: p.rating,
-      games: p.games, botGames, finishedGames, provisional: p.games + botGames < PROVISIONAL_GAMES };
+    const profile = { alias: p.alias, publicAlias: Boolean(p.published), rating: p.rating,
+      games: p.games, botGames, finishedGames, provisional: !p.established };
     const recent = this.#rows(`SELECT m.id AS matchId,kind,m.reason,ended AS at,s.bot_id AS botId,
-        s.elo AS botElo,s.k,t.reason AS unratedReason,t.unlocked AS unlockedBot,
+        s.elo AS botElo,s.k,s.layout,t.reason AS unratedReason,t.unlocked AS unlockedBot,
         CASE WHEN m.reason='void' THEN 'void' WHEN winner IS NULL THEN 'draw'
           WHEN (a=? AND winner=0) OR (b=? AND winner=1) THEN 'win' ELSE 'loss' END AS result,
         CASE WHEN a=? THEN delta ELSE -delta END AS delta
       FROM matches m LEFT JOIN match_settings s ON s.match=m.id LEFT JOIN bot_terms t ON t.match=m.id
       WHERE (a=? OR b=?) AND ended IS NOT NULL
       ORDER BY ended DESC,m.rowid DESC LIMIT 10`, id, id, id, id, id)
-      .map(({ botId, botElo, k, unratedReason, unlockedBot, ...row }) => botId ? { ...row, botId, botElo,
+      .map(({ botId, botElo, k, layout, unratedReason, unlockedBot, ...row }) => botId ? { ...row, botId, botElo, layout,
         rated: k > 0 && row.result !== 'void', ...(unratedReason && { unratedReason }), ...(unlockedBot && { unlockedBot }) } : row);
     const active = p.active && this.#match(p.active);
     const other = active?.b && this.#player(active.a === id ? active.b : active.a);
@@ -241,7 +345,7 @@ export class Arena extends DurableObject {
       this.sql.exec('UPDATE tickets SET offered=1 WHERE player=?', id);
       samples.push(['offer', 1]);
     }
-    return { profile, recent, board: this.board(), queued: Boolean(ticket),
+    return { profile, recent, queued: Boolean(ticket),
       bots, resetInMs: DAY_MS - now % DAY_MS, waitMs, botOffered,
       offer: botOffered ? this.#offer(bots, p.rating) : null, match, invite: this.#invite(id) ?? null };
   }
@@ -306,10 +410,10 @@ export class Arena extends DurableObject {
       return;
     }
     if (action === 'tester-unlock') {
+      // Classify a returning guest's old grants while their original tester flag is still available.
+      if (!p.tester_unlock) this.#unlocks(p);
       this.sql.exec('UPDATE players SET tester_unlock=1 WHERE id=?', id);
-      for (const bot of this.anchors.bots) {
-        if (bot.id !== 'practice') this.#unlock(id, bot.id);
-      }
+      if (!p.tester_unlock) this.#standingsCache = null;
       return;
     }
     if (action === 'profile') {
@@ -320,6 +424,7 @@ export class Arena extends DurableObject {
       // The alias can go on the public board, so the shared boards' rude-name list applies (kit/names.js).
       if (rudeName(alias)) return refused(400, 'Pick another alias.');
       this.sql.exec('UPDATE players SET alias=?,published=? WHERE id=?', alias, Number(body.publicAlias), id);
+      if (p.alias !== alias || p.published !== Number(body.publicAlias)) this.#standingsCache = null;
       return;
     }
     if (action === 'cancel') {
@@ -412,12 +517,17 @@ export class Arena extends DurableObject {
       this.#expire(now);
       let p = this.#player(id);
       if (!p) {
-        this.sql.exec('INSERT INTO players(id,alias) VALUES(?,?)', id, generatedAlias());
+        this.sql.exec('INSERT INTO players(id,alias,seen) VALUES(?,?,?)', id, generatedAlias(), now);
         p = this.#player(id);
-      }
+      } else this.sql.exec('UPDATE players SET seen=? WHERE id=?', now, id);
       const error = this.#act(p, action, body ?? {}, now, samples);
       return error ?? this.#status(id, now, samples);
     });
+    // Populate the cache only from committed data, including this request's profile edit.
+    if (reply.profile) {
+      Object.assign(reply.profile, this.#standing(reply.profile, id));
+      reply.board = this.board();
+    }
     // Submit only committed transitions. Analytics Engine holds aggregate timings and counts.
     for (const [event, value] of samples) {
       try {
@@ -428,6 +538,7 @@ export class Arena extends DurableObject {
   }
 
   roster(id, player) {
+    this.sql.exec('UPDATE players SET seen=? WHERE id=?', Date.now(), player);
     const row = this.#match(id);
     if (!row || !player || (player !== row.a && player !== row.b)) return null;
     if (row.ended === null && row.started === null && row.expires <= Date.now()) return null;
@@ -463,7 +574,7 @@ export class Arena extends DurableObject {
         // Anti-cheat: a guest costs one request, so a provisional loser may be a throwaway. It cannot pay
         // points to an established player. The game still counts. See DECISIONS.md, "Anti-cheat".
         const gainer = delta > 0 ? a : b, payer = delta > 0 ? b : a;
-        if (delta && this.#established(gainer) && !this.#established(payer)) delta = 0;
+        if (delta && gainer.established && !payer.established) delta = 0;
         this.sql.exec('UPDATE players SET rating=rating+?, games=games+1 WHERE id=?', delta, row.a);
         this.sql.exec('UPDATE players SET rating=rating-?, games=games+1 WHERE id=?', delta, row.b);
         this.#unlocks(this.#player(row.a));
@@ -476,13 +587,21 @@ export class Arena extends DurableObject {
           this.sql.exec('UPDATE players SET rating=rating+? WHERE id=?', delta, row.a);
         }
         if (reason === 'horn' && winner === 0 && row.successor) this.#unlock(row.a, row.successor);
-        const earned = [...this.#unlocks(this.#player(row.a))].find(bot =>
-          !previous.has(bot) && !this.anchors.bots.slice(0, 3).some(starter => starter.id === bot));
+        const earned = [...this.#unlocks(this.#player(row.a))].find(([bot, natural]) =>
+          natural && !previous.get(bot) && !this.anchors.bots.slice(0, 3).some(starter => starter.id === bot))?.[0];
         this.sql.exec('UPDATE bot_terms SET settled=1, unlocked=? WHERE match=?',
           earned ?? null, row.id);
       }
       this.sql.exec('UPDATE matches SET ended=?,reason=?,winner=?,delta=? WHERE id=?',
         Date.now(), reason, winner, delta, row.id);
+      if (reason === 'horn' && (row.kind === 'ranked' || row.k > 0)) {
+        // Count the new horn inside the settlement transaction. Older ranked matches lack settings.
+        this.sql.exec(`UPDATE players SET established=1 WHERE id IN (?,?) AND established=0 AND EXISTS (
+          SELECT 1 FROM matches m LEFT JOIN match_settings s ON s.match=m.id
+          WHERE (m.a=players.id OR m.b=players.id) AND m.reason='horn' AND (m.kind='ranked' OR s.k>0)
+          LIMIT 1 OFFSET ?
+        )`, row.a, row.b, PROVISIONAL_GAMES - 1);
+      }
       this.#release(row);
       return { ok: true, applied: true };
     });

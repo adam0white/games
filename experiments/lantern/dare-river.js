@@ -1,10 +1,12 @@
-import { NIGHTS, REBORN_PACE, STATS, LEVELS, SECTORS, FLOORS } from './sim.js?v=20';
+import { NIGHTS, REBORN_PACE, STATS, LEVELS, SECTORS, FLOORS } from './sim.js?v=21';
 
 // The original link uses bits 0–6 for abilities. Zero in the remaining bits
 // means a Classic endless river. Bits 7–12 name a story night when nonzero,
 // bit 13 selects Gentle, bits 14–16 store rebirth pace, and 17–26 store stats.
 // Bit 27 marks a tower level (2026-11-27): then bits 7–13 hold the level less one and 14–16 the floor it started from;
 // a tower run has no night, no gentle banks and no rebirth pace, so those bits are free for it. Stats stay in 17–26.
+// An endless link with bit 13 set is a run on today's river (2026-11-30): its river has the calm opening (sim.js dailyRiver).
+// Endless runs never had gentle banks, so no older link carries that bit; an older daily link replays the river as it was.
 const ABILITY_BITS = 7;
 const NIGHT_BITS = 6;
 const GENTLE_BIT = ABILITY_BITS + NIGHT_BITS;
@@ -31,7 +33,7 @@ export function riverBits(s, from = 0) { // from: the tower floor the run starte
     extra |= Math.round((s.hard - 1) / REBORN_PACE) << REBIRTH_BIT;
     LINK_STATS.forEach((id, i) => { extra |= s.st[id] << (STATS_BIT + i * 2); });
   }
-  if (s.gentle) extra |= 1 << GENTLE_BIT;
+  if (s.gentle || (s.endless && s.daily)) extra |= 1 << GENTLE_BIT; // on an endless link the bit means today's river's calm opening (sim.js dailyRiver)
   return extra;
 }
 
@@ -51,5 +53,5 @@ export function readRiver(dare) {
   const reborn = (extra >>> REBIRTH_BIT) & 7;
   if (night > NIGHTS || reborn > 5 || extra >>> (STATS_BIT + LINK_STATS.length * 2)) return null;
   if ((!night && extra >>> REBIRTH_BIT) || (night && dare.score > 100) || (!night && dare.score > ENDLESS_TOP)) return null;
-  return { ...dare, night, gentle, reborn, stats, abilities };
+  return { ...dare, night, gentle: Boolean(night) && gentle, daily: !night && gentle, reborn, stats, abilities };
 }

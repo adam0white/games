@@ -153,7 +153,6 @@ Changed on purpose in the existing check: unlocked after plate 6 is now 7, not 6
 - Whether a thumb reaches par and stays within the stick and the smudge limit. The careful rubber needs half the stick, the shaky one at most 59%; the phone check files plate 7 and one daily plate by pointer, but plates 8 to 12 are filed only in the simulation. The numbers are in `plates.js` and in `rate()` if they need loosening.
 - How grit and glaze read on a real phone screen, and the denser two-row drawer under a thumb.
 - The live recording endpoint.
-- The kit's recording switch on the pause card stays English in Turkish ("Record this play for the game lab"); that string is the kit's, not this page's.
 
 ### Reproduce
 

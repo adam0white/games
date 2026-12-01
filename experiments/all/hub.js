@@ -49,13 +49,14 @@ const W = words({
     experiments: 'Experiments', expLine: '{n} unfinished ideas you can try.', expLine1: 'One unfinished idea you can try.',
     story: 'Story games', storyLine: 'Run a kitchen or lead a climb. The people you guide can say no.',
     endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', enOnly: 'English only',
+    about: 'About', privacy: 'Privacy',
     langTo: 'Türkçe', langCode: 'TR', langAria: 'Türkçe: sayfayı Türkçe göster',
   },
   tr: {
     title: 'Bir oyun seç', sub: 'Telefonda ya da bilgisayarda oynanan tarayıcı oyunları. Kurulum yok: birini seç ve oyna.', skip: 'Oyunlara geç', main: 'Ana oyunlar', more: 'Oynanacak başka şeyler',
     list: 'Liste', motion: 'Hareket', motionLess: 'Cihazın daha az hareket ya da daha az veri istediği için sabit. Oynatmak için bas.',
     whoLabel: 'Oyunları kimin oynadığına göre göster', 'who.all': 'Hepsi', 'who.solo': 'Tek', 'who.friend': 'Arkadaşla', 'who.online': 'Çevrim içi', countAll: '{n} oyunun hepsi', countSome: '{all} oyundan {n} tanesi',
-    pSolo: 'Tek başına', pBot: 'Bota karşı', pPhone: 'Tek telefonda 2 kişi', pFriends: 'Bağlantıyla arkadaş', pOnline: 'Çevrim içi',
+    pSolo: 'Tek kişilik', pBot: 'Bota karşı', pPhone: 'Tek telefonda 2 kişi', pFriends: 'Davet bağlantısıyla', pOnline: 'Çevrim içi',
     alsoSmall: 'Küçük oyunlarda da iki kişilik oyunlar var: {names}.', alsoSmallPlain: 'Küçük oyunlarda da iki kişilik oyunlar var.',
     trailerLabel: 'Ana oyunlar, sırayla', prev: 'Önceki oyun', next: 'Sonraki oyun',
     play: 'Oyna', show: '{name} oyununu göster', showing: 'Gösterilen: {name}', others: 'Gösterilecek oyunu seç', start: 'Buradan başla', startWhy: 'en çabuk öğrenilen: tekneyi tek başparmak yönetir',
@@ -63,6 +64,7 @@ const W = words({
     experiments: 'Denemeler', expLine: 'Deneyebileceğin {n} bitmemiş fikir.', expLine1: 'Deneyebileceğin bir bitmemiş fikir.',
     story: 'Hikâye oyunları', storyLine: 'Bir mutfak işlet ya da dağa tırmanan bir ekibi yönet. Yol gösterdiğin insanlar hayır diyebilir.',
     endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', enOnly: 'Yalnızca İngilizce',
+    about: 'Hakkında', privacy: 'Gizlilik',
     langTo: 'English', langCode: 'EN', langAria: 'English: show the page in English',
   },
 });
@@ -107,7 +109,9 @@ const langQuery = () => W.lang() === 'en' ? '' : `?lang=${W.lang()}`;
 function address() {
   try { const u = new URL(location.href); if (W.lang() === 'en') u.searchParams.delete('lang'); else u.searchParams.set('lang', W.lang()); if (who === 'all') u.searchParams.delete('who'); else u.searchParams.set('who', who); history.replaceState(history.state, '', u); } catch { /* the choice still holds for this visit */ }
 }
-if (Object.hasOwn(OLD_WHO, asked)) address(); // ?who=single opens Solo, and the address says so
+// ?who=single opens Solo, and the address says so. An address that names a language is written in this page's form
+// (none for English): Back to a ?lang=tr address after English was chosen on another page shows English (kit/i18n.js).
+if (Object.hasOwn(OLD_WHO, asked) || new URLSearchParams(location.search).has('lang')) address();
 const lineOf = game => (tr() && game.tr) || game.line;
 // Who plays, one piece per way the catalog lists: "Solo", "2 on one phone", "Friends by link", "Online". A duel
 // played alone is against a bot and says so.
@@ -250,6 +254,9 @@ const watch = new IntersectionObserver(entries => { for (const e of entries) { i
 let queued = false, scrolled = -1e9; // when the page last scrolled
 addEventListener('scroll', () => { scrolled = performance.now(); if (queued || fine.matches) return; queued = true; requestAnimationFrame(() => { queued = false; choose(); }); }, { passive: true });
 document.addEventListener('visibilitychange', () => { if (document.hidden) dropEarly(); choose(); });
+// Leaving the page (Play, a link, Back): a loop still on its way is cancelled here, not cut off by the browser (WebKit
+// logs a cut-off fetch as an error), and the page leaves with no request open, which suits the back-forward cache.
+addEventListener('pagehide', () => { play(null); dropEarly(); });
 for (const q of [...less, fine, roomy]) q.addEventListener('change', choose);
 function heat(card) {
   card.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { hot = card; hotBy = 'mouse'; choose(); } });
@@ -361,12 +368,18 @@ const LOOKS = {
         wrap.append(probe); const tallest = Math.max(...[...probe.children].map(t => t.offsetHeight)); probe.remove();
         wrap.style.setProperty('--text', `${tallest}px`); below = tallest - OVER;
       }
-      wrap.style.setProperty('--h', `${Math.round(Math.min(640, Math.max(innerHeight < 500 ? 150 : 232, innerHeight - top - STRIP - below)))}px`); // a phone on its side: a lower floor, so Play stays on the first screen
+      // From 700 px the Today row under the Trailer (today/strip.js) is on the first screen too: the picture gives up its height.
+      const today = roomy.matches ? document.getElementById('today') : null;
+      const todayRoom = today ? today.offsetHeight + parseFloat(getComputedStyle(today).marginTop) + 4 : 0;
+      wrap.style.setProperty('--h', `${Math.round(Math.min(640, Math.max(innerHeight < 500 ? 150 : 232, innerHeight - top - STRIP - below - todayRoom)))}px`); // a phone on its side: a lower floor, so Play stays on the first screen
     };
     // Measured again a frame after a resize too: a phone that turns, or a resized window, can report the new height late.
     let refit = 0; const resized = () => { fit(); cancelAnimationFrame(refit); refit = requestAnimationFrame(fit); };
     addEventListener('resize', resized);
-    endTrailer = () => { clearTimeout(timer); auto = false; dropEarly(); cancelAnimationFrame(refit); removeEventListener('resize', resized); };
+    // The Today row can grow a line when its pulse arrives or the language changes; the picture follows.
+    let todayH = 0; const rowSeen = new ResizeObserver(([e]) => { const h = Math.round(e.contentRect.height); if (h !== todayH) { todayH = h; if (roomy.matches) fit(); } });
+    const todayRow = document.getElementById('today'); if (todayRow) rowSeen.observe(todayRow);
+    endTrailer = () => { clearTimeout(timer); auto = false; dropEarly(); cancelAnimationFrame(refit); removeEventListener('resize', resized); rowSeen.disconnect(); };
     wrap.append(stage, arrow('prev', 'prev', -1), arrow('next', 'next', 1), dots, said); box.append(wrap); fit();
   },
 };
@@ -455,7 +468,8 @@ function text() {
   document.documentElement.lang = W.lang(); W.apply(); document.title = t('title');
   // A globe and the code of the language a press switches to; the name is the button's accessible name and its tooltip.
   const b = $('lang'); b.hidden = false; b.innerHTML = GLOBE; b.append(el('span', 'code', t('langCode')));
-  b.lastChild.setAttribute('aria-hidden', 'true'); b.setAttribute('aria-label', t('langTo')); b.title = t('langAria'); b.lang = tr() ? 'en' : 'tr';
+  // The name starts with the code on the button, so a voice command that says what it sees ("TR") finds it.
+  b.lastChild.setAttribute('aria-hidden', 'true'); b.setAttribute('aria-label', `${t('langCode')} · ${t('langTo')}`); b.title = t('langAria'); b.lang = tr() ? 'en' : 'tr';
   $('who').setAttribute('aria-label', t('whoLabel'));
   drawView(); drawMotion(); drawWho(); more(); draw();
 }
@@ -463,5 +477,12 @@ $('lang').addEventListener('click', () => {
   W.setLang(tr() ? 'en' : 'tr'); address(); text();
 });
 text(); mosaic.observe($('small'));
+// Back from a game can bring this page out of the browser's back-forward cache without running the script again. A
+// language chosen meanwhile on another page (kit:lang) is shown, as a fresh load would show it.
+addEventListener('pageshow', e => {
+  if (!e.persisted) return;
+  let saved = null; try { saved = localStorage.getItem('kit:lang'); } catch { /* storage blocked: the language holds */ }
+  if (saved && saved !== W.lang() && W.setLang(saved) === saved) { address(); text(); }
+});
 // For the checks: what the page is showing.
 window.hubState = () => ({ look: val('look'), previews: choice(), forced: forced(), still: still(), lang: W.lang(), cards: document.querySelectorAll('#main a.card').length, playing: live ? live.closest('[data-slug]')?.dataset.slug ?? null : null, loopMs: Number(live?.querySelector('img.loop')?.dataset.ms) || null, loops: document.querySelectorAll('img.loop').length, featured, who, shown: shown().map(g => g.slug), experiments: !$('experiments').hidden });

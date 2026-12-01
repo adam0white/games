@@ -330,7 +330,7 @@ async function extras({ name, engine, device }) {
     const line = await page.evaluate(() => window.splitlightShareLine());
     assert.match(line, new RegExp(`^Splitlight ${DAY}: 2 turns, par 2, [\\d.]+ s \\S+$`, 'u'), 'the share line: ' + line);
     const link = await page.evaluate(() => window.splitlightShareUrl());
-    assert.ok(link.endsWith(`/small/night-splitlight/?daily&day=${DAY}`), 'the shared link opens the same bench: ' + link);
+    assert.ok(link.endsWith(`/small/night-splitlight/?daily&day=${DAY}&src=friend`), 'the shared link opens the same bench and says it came from a friend: ' + link);
     await noScroll(page, 'daily result with the way back');
     await screenshot(page, name, '08-daily-result');
     // A shared link to another day plays that day's bench but leaves today's saved result alone.

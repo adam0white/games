@@ -1,0 +1,270 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFile } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
+import { CLUB, CODE, ALPHABET, newClubCode, clubName, validateClub, handleClub, clubExists } from '../src/club.mjs';
+import { handleBoard, RUN } from '../src/board.mjs';
+
+// Friends' clubs (club.mjs). The real Board class runs here (index.mjs with a stand-in for the platform base class, as in
+// pulse.test.mjs), on real SQLite, with a stand-in alarm and deleteAll. A score reaches a club only through a real public
+// daily post with a run ticket (boardStart, boardPut), so a change to the board's done/gone tables fails here.
+let source = await readFile(new URL('../src/index.mjs', import.meta.url), 'utf8');
+source = source.replace("import { DurableObject } from 'cloudflare:workers';", 'class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }')
+  .replace(/from '(\.\/[^']+)'/g, (_, p) => `from '${new URL('../src/' + p, import.meta.url).href}'`);
+const { Board } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+
+const ID = n => `player-${String(n).padStart(4, '0')}-0123456789abcdef`;
+const RUNID = n => `run-${String(n).padStart(6, '0')}-0123456789abcdef`;
+const KEY = n => `key${String(n).padStart(4, '0')}abcdefghijkl`;
+const DAY1 = Date.parse('2026-11-30T12:00:00Z');
+// Storage whose deleteAll really empties the database, as a Durable Object's does. As on the platform, deleteAll leaves
+// the alarm set; only deleteAlarm clears it.
+function storage() {
+  let db = new DatabaseSync(':memory:');
+  const sql = { exec: (q, ...binds) => { const st = db.prepare(q); const rows = /^\s*SELECT/i.test(q) ? st.all(...binds) : (st.run(...binds), []); return { toArray: () => rows }; } };
+  const s = { sql, alarm: null, setAlarm: async at => { s.alarm = at; }, deleteAlarm: async () => { s.alarm = null; }, deleteAll: async () => { db = new DatabaseSync(':memory:'); s.wiped = (s.wiped || 0) + 1; }, tables: () => db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(r => r.name) };
+  return s;
+}
+function fakeEnv({ perIp = 1000, reads = 1000 } = {}) {
+  const objects = new Map(), counts = {}, keys = [];
+  const limiter = max => ({ limit: async ({ key }) => { keys.push(key); counts[key] = (counts[key] || 0) + 1; return { success: counts[key] <= max }; } });
+  return {
+    objects, keys,
+    PER_IP: limiter(perIp), TABLE_JOIN: limiter(reads),
+    BOARD: {
+      idFromName: n => n,
+      get: id => {
+        if (!objects.has(id)) objects.set(id, new Board({ storage: storage() }, {}));
+        return objects.get(id);
+      },
+    },
+  };
+}
+// The storage stand-in refers to itself for alarm and wipe bookkeeping.
+const storageOf = b => b.ctx.storage;
+function req(path, body, { method = 'POST', origin = 'https://play.adamwhite.work', ip = '203.0.113.5', raw } = {}) {
+  return new Request(`https://play.adamwhite.work${path}`, { method, body: method === 'POST' ? (raw ?? JSON.stringify(body)) : undefined, headers: { ...(origin ? { Origin: origin } : {}), ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}), 'CF-Connecting-IP': ip } });
+}
+const call = async (env, path, body, opts = {}, now = DAY1) => { const res = await handleClub(req(path, body, opts), env, undefined, { now: () => now }); return { status: res.status, body: await res.json() }; };
+const read = (env, code, now = DAY1, opts = {}) => call(env, `/lab-api/club/${code}`, null, { method: 'GET', origin: null, ...opts }, now);
+// A real run on the public daily: a ticket, then the score after enough time. Returns the run id.
+let runs = 0;
+async function publicDaily(env, id, n, s, at = DAY1) {
+  const r = RUNID(++runs), board = env.BOARD.get('lantern-daily'), day = new Date(at).toISOString().slice(0, 10);
+  assert.equal(board.start(r, at - 600_000).ok, true);
+  const out = board.put({ id, n, s, r }, at, true, day, 18, 'lantern-daily');
+  assert.equal(out.ok, true, JSON.stringify(out));
+  return r;
+}
+const score = (env, body, now = DAY1, opts = {}) => call(env, '/lab-api/club/score', { g: 'lantern-daily', ...body }, opts, now);
+
+test('codes: eight letters from an alphabet without look-alikes, from the platform random source', () => {
+  assert.equal(ALPHABET.length, 32); assert.doesNotMatch(ALPHABET, /[IO01]/);
+  const seen = new Set();
+  for (let i = 0; i < 500; i++) { const c = newClubCode(); assert.match(c, CODE); seen.add(c); }
+  assert.equal(seen.size, 500, 'no repeats in 500 draws');
+  assert.equal(newClubCode(n => new Uint8Array(n).fill(255)), '99999999');
+  for (const bad of ['ABCDEFG', 'ABCDEFGHJ', 'ABCDEFGI', 'abcdefgh', 'ABCD0FGH']) assert.doesNotMatch(bad, CODE);
+});
+
+test('names: tidied, cut at 24, rude or empty becomes Friends', () => {
+  assert.equal(clubName('  Sunday <b>river</b> crew  '), 'Sunday briverb crew');
+  assert.equal(clubName('x'.repeat(40)), 'x'.repeat(24));
+  for (const n of ['', '<>', 'sh1t club', null, 7]) assert.equal(clubName(n), 'Friends', String(n));
+  assert.equal(clubName('Çağla ve arkadaşları'), 'Çağla ve arkadaşları');
+});
+
+test('validation: only the listed fields, in range', () => {
+  assert.deepEqual(validateClub('new', { name: 'Crew', k: KEY(1) }), { name: 'Crew', k: KEY(1) });
+  assert.deepEqual(validateClub('code', { join: KEY(1) }), { join: KEY(1) });
+  assert.deepEqual(validateClub('code', { leave: KEY(1) }), { leave: KEY(1) });
+  const good = { g: 'lantern-daily', id: ID(1), n: 'Ada', s: 500, r: RUNID(1), c: [['ABCDEFGH', KEY(1)]] };
+  assert.deepEqual(validateClub('score', good), { ...good });
+  assert.deepEqual(validateClub('remove', { id: ID(1), c: ['ABCDEFGH', 'ABCDEFGH'] }), { id: ID(1), c: ['ABCDEFGH'] });
+  for (const [kind, bad] of [['new', { name: 'Crew' }], ['new', { name: 'Crew', k: 'short' }], ['new', { name: 'Crew', k: KEY(1), x: 1 }], ['code', { join: KEY(1), leave: KEY(1) }], ['code', {}],
+    ['score', { ...good, g: 'lantern' }], ['score', { ...good, g: 'sling' }], ['score', { ...good, s: 0 }], ['score', { ...good, s: 1.5 }], ['score', { ...good, s: 2_000_000 }], ['score', { ...good, n: '<>' }],
+    ['score', { ...good, r: undefined }], ['score', { ...good, b: 1 }], ['score', { ...good, c: [] }], ['score', { ...good, c: [['ABCDEFGI', KEY(1)]] }], ['score', { ...good, c: [['ABCDEFGH']] }],
+    ['score', { ...good, c: Array.from({ length: CLUB.perDevice + 1 }, (_, i) => [`ABCDEFG${ALPHABET[i]}`, KEY(i)]) }], ['remove', { id: ID(1), c: [] }], ['remove', { id: ID(1), c: ['nope'] }], ['other', {}], ['new', null], ['new', []]])
+    assert.equal(validateClub(kind, bad), null, `${kind} ${JSON.stringify(bad)}`);
+});
+
+test('make, read, join, score: a friend\'s accepted daily run shows on the club, people only, today only', async () => {
+  const env = fakeEnv();
+  const made = await call(env, '/lab-api/club/new', { name: 'River crew', k: KEY(1) });
+  assert.equal(made.status, 200); assert.match(made.body.code, CODE); assert.equal(made.body.name, 'River crew');
+  const code = made.body.code, club = env.BOARD.get(`club:${code}`);
+  assert.equal(storageOf(club).alarm, DAY1 + CLUB.idleMs, 'a club sets its expiry');
+  assert.deepEqual((await read(env, code)).body, { name: 'River crew', members: 1, day: '2026-11-30', rows: [] });
+  assert.deepEqual((await call(env, `/lab-api/club/${code}`, { join: KEY(2) })).body, { name: 'River crew', members: 2 });
+  assert.equal((await call(env, `/lab-api/club/${code}`, { join: KEY(2) })).body.members, 2, 'joining twice is one member');
+
+  const r1 = await publicDaily(env, ID(1), 'Ada', 700), r2 = await publicDaily(env, ID(2), 'Bo', 900);
+  assert.deepEqual((await score(env, { id: ID(1), n: 'Ada', s: 700, r: r1, c: [[code, KEY(1)]] })).body, { kept: [code], gone: [] });
+  assert.deepEqual((await score(env, { id: ID(2), n: 'Bo', s: 900, r: r2, c: [[code, KEY(2)]] })).body, { kept: [code], gone: [] });
+  // A lower run later keeps the best; a higher one replaces it.
+  const r3 = await publicDaily(env, ID(1), 'Ada', 650), r4 = await publicDaily(env, ID(1), 'Ada', 950);
+  await score(env, { id: ID(1), n: 'Ada', s: 650, r: r3, c: [[code, KEY(1)]] }); await score(env, { id: ID(1), n: 'Ada', s: 950, r: r4, c: [[code, KEY(1)]] });
+  const today = (await read(env, code)).body;
+  assert.deepEqual(today.rows, [{ g: 'lantern-daily', n: 'Ada', s: 950 }, { g: 'lantern-daily', n: 'Bo', s: 900 }]);
+  assert.equal(JSON.stringify(today).includes(KEY(1)) || JSON.stringify(today).includes(ID(1)), false, 'no key and no id leaves');
+  assert.ok(env.BOARD.get('lantern-daily').top(20, '2026-11-30', 'lantern-daily').some(r => r.b), 'the public daily has its bots');
+  assert.equal(today.rows.some(r => /bot/i.test(r.n)), false, 'a club never has a bot row');
+  // The next UTC day starts empty.
+  assert.deepEqual((await read(env, code, DAY1 + 86400_000)).body.rows, []);
+});
+
+test('mutation guard: a non-member key, an unknown code, a forged or reused score each post nothing', async () => {
+  const env = fakeEnv();
+  const code = (await call(env, '/lab-api/club/new', { name: 'Crew', k: KEY(1) })).body.code;
+  const r = await publicDaily(env, ID(1), 'Ada', 500);
+  // Not a member: the code alone is not enough to write.
+  assert.deepEqual((await score(env, { id: ID(1), n: 'Ada', s: 500, r, c: [[code, KEY(9)]] })).body, { kept: [], gone: [] });
+  // A code nobody made.
+  assert.deepEqual((await score(env, { id: ID(1), n: 'Ada', s: 500, r, c: [['ZZZZZZZZ', KEY(1)]] })).body, { kept: [], gone: ['ZZZZZZZZ'] });
+  assert.equal(clubExists(env.BOARD.get('club:ZZZZZZZZ').ctx.storage.sql), false, 'and that code is still no club');
+  // A score the public board never took, a different score on a real ticket, another player's ticket, no ticket at all.
+  assert.equal((await score(env, { id: ID(1), n: 'Ada', s: 500, r: RUNID(999), c: [[code, KEY(1)]] })).status, 422);
+  assert.equal((await score(env, { id: ID(1), n: 'Ada', s: 501, r, c: [[code, KEY(1)]] })).status, 422);
+  assert.equal((await score(env, { id: ID(2), n: 'Mallory', s: 500, r, c: [[code, KEY(1)]] })).status, 422);
+  assert.equal((await call(env, '/lab-api/club/score', { g: 'lantern-daily', id: ID(1), n: 'Ada', s: 500, c: [[code, KEY(1)]] })).status, 400);
+  assert.deepEqual((await read(env, code)).body.rows, []);
+  // Invalid codes never reach an object.
+  for (const p of ['/lab-api/club/ABCDEFGI', '/lab-api/club/abcdefgh', '/lab-api/club/ABCDEFG', '/lab-api/club/', '/lab-api/club/ABCDEFGH/x']) assert.equal((await call(env, p, { join: KEY(1) })).status, 404, p);
+  assert.equal((await call(env, '/lab-api/club/ZZZZZZZZ', { join: KEY(1) })).status, 404, 'joining a code nobody made');
+  assert.equal((await read(env, 'ZZZZZZZZ')).status, 404);
+  assert.deepEqual(env.BOARD.get('club:ZZZZZZZZ').ctx.storage.tables(), [], 'asking about an unknown code stores nothing');
+  // Then the real member posts and it counts.
+  assert.deepEqual((await score(env, { id: ID(1), n: 'Ada', s: 500, r, c: [[code, KEY(1)]] })).body.kept, [code]);
+});
+
+test('a run from yesterday, or under an id that stopped sharing, does not reach a club', async () => {
+  const env = fakeEnv();
+  const code = (await call(env, '/lab-api/club/new', { name: 'Crew', k: KEY(1) })).body.code;
+  const late = Date.parse('2026-11-30T23:59:30Z'), r = await publicDaily(env, ID(1), 'Ada', 400, late);
+  assert.equal((await score(env, { id: ID(1), n: 'Ada', s: 400, r, c: [[code, KEY(1)]] }, late + 60_000)).status, 422, 'posted to the club after midnight UTC');
+  assert.equal((await score(env, { id: ID(1), n: 'Ada', s: 400, r, c: [[code, KEY(1)]] }, late + 10_000)).status, 200, 'the same post before midnight');
+  // Stop sharing: the public row and the club row go, and the id is refused afterwards.
+  env.BOARD.get('lantern-daily').remove(ID(1), late + 20_000, '2026-11-30', 'lantern-daily');
+  assert.deepEqual((await call(env, '/lab-api/club/remove', { id: ID(1), c: [code, 'ZZZZZZZZ'] }, {}, late + 20_000)).body, { ok: true });
+  assert.deepEqual((await read(env, code, late + 20_000)).body.rows, []);
+  assert.equal((await score(env, { id: ID(1), n: 'Ada', s: 400, r, c: [[code, KEY(1)]] }, late + 25_000)).status, 422, 'a removed id is not vouched for');
+  assert.equal(clubExists(env.BOARD.get('club:ZZZZZZZZ').ctx.storage.sql), false);
+});
+
+test('caps: members per club, clubs made per day, per-address limits under their own keys', async () => {
+  const env = fakeEnv();
+  const code = (await call(env, '/lab-api/club/new', { name: 'Crew', k: KEY(0) })).body.code;
+  for (let i = 1; i < CLUB.members; i++) assert.equal((await call(env, `/lab-api/club/${code}`, { join: KEY(i) })).status, 200);
+  assert.deepEqual(await call(env, `/lab-api/club/${code}`, { join: KEY(CLUB.members) }), { status: 409, body: { error: 'full' } });
+  assert.equal((await call(env, `/lab-api/club/${code}`, { join: KEY(3) })).status, 200, 'a member already in still gets in');
+  await call(env, `/lab-api/club/${code}`, { leave: KEY(3) });
+  assert.equal((await call(env, `/lab-api/club/${code}`, { join: KEY(CLUB.members) })).status, 200, 'a seat freed by leaving');
+
+  const was = CLUB.dailyNew; CLUB.dailyNew = 2;
+  try {
+    const env2 = fakeEnv();
+    assert.equal((await call(env2, '/lab-api/club/new', { name: 'A', k: KEY(1) })).status, 200);
+    assert.equal((await call(env2, '/lab-api/club/new', { name: 'B', k: KEY(1) }, { ip: '198.51.100.9' })).status, 200);
+    assert.deepEqual(await call(env2, '/lab-api/club/new', { name: 'C', k: KEY(1) }, { ip: '192.0.2.1' }), { status: 503, body: { error: 'daily cap' } }, 'the world\'s cap, whatever the address');
+    assert.equal((await call(env2, '/lab-api/club/new', { name: 'C', k: KEY(1) }, {}, DAY1 + 86400_000)).status, 200, 'a new day');
+  } finally { CLUB.dailyNew = was; }
+
+  const env3 = fakeEnv({ perIp: 2, reads: 2 });
+  assert.equal((await call(env3, '/lab-api/club/new', { name: 'A', k: KEY(1) })).status, 200);
+  const c3 = (await call(env3, '/lab-api/club/new', { name: 'B', k: KEY(1) })).body.code;
+  assert.equal((await call(env3, '/lab-api/club/new', { name: 'C', k: KEY(1) })).status, 429);
+  assert.equal((await call(env3, `/lab-api/club/${c3}`, { join: KEY(2) })).status, 200, 'joining counts apart from making');
+  assert.equal((await read(env3, 'ZZZZZZZZ')).status, 404); assert.equal((await read(env3, 'YYYYYYYY')).status, 404);
+  assert.equal((await read(env3, 'XXXXXXXX')).status, 429, 'guessing codes is limited per address');
+  assert.ok(env3.keys.includes('clubnew:203.0.113.5') && env3.keys.includes('club:203.0.113.5') && env3.keys.includes('clubread:203.0.113.5'));
+  assert.equal(env3.keys.some(k => k.startsWith('board')), false);
+});
+
+test('origin, method, size and the board path: the same rules as the boards', async () => {
+  const env = fakeEnv();
+  assert.equal((await call(env, '/lab-api/club/new', { name: 'A', k: KEY(1) }, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await call(env, '/lab-api/club/new', { name: 'A', k: KEY(1) }, { origin: null })).status, 403);
+  assert.equal((await call(env, '/lab-api/club/new', null, { raw: 'x'.repeat(CLUB.body + 1) })).status, 413);
+  assert.equal((await call(env, '/lab-api/club/new', null, { raw: '{nope' })).status, 400);
+  assert.equal((await call(env, '/lab-api/club/new', null, { method: 'GET', origin: null })).status, 405);
+  assert.equal((await call(env, '/lab-api/club/new', null, { method: 'PUT' })).status, 405);
+  // A club's object is never a board: the board path cannot name it.
+  for (const name of ['club:ABCDEFGH', 'club%3AABCDEFGH', 'club:count']) {
+    const res = await handleBoard(new Request(`https://play.adamwhite.work/lab-api/board/${name}`), env);
+    assert.equal(res.status, 404, name);
+  }
+  assert.equal(env.objects.size, 0, 'none of that touched an object');
+});
+
+test('expiry: an idle club is deleted by its alarm; a public board\'s alarm deletes nothing; the last to leave empties it', async () => {
+  const env = fakeEnv();
+  const code = (await call(env, '/lab-api/club/new', { name: 'Crew', k: KEY(1) })).body.code, club = env.BOARD.get(`club:${code}`);
+  await call(env, `/lab-api/club/${code}`, { join: KEY(2) }, {}, DAY1 + 86400_000);
+  assert.equal(club.ctx.storage.alarm, DAY1 + 86400_000 + CLUB.idleMs, 'each write moves the expiry');
+  const realNow = Date.now;
+  try {
+    Date.now = () => DAY1 + CLUB.idleMs; await club.alarm();
+    assert.equal(club.ctx.storage.alarm, DAY1 + 86400_000 + CLUB.idleMs, 'not idle yet: looks again later'); assert.equal(club.ctx.storage.wiped, undefined);
+    Date.now = () => DAY1 + 86400_000 + CLUB.idleMs; await club.alarm();
+    assert.equal(club.ctx.storage.wiped, 1); assert.equal((await read(env, code, DAY1 + 86400_000 + CLUB.idleMs)).status, 404);
+    // A public board that somehow got an alarm keeps every row.
+    const r = await publicDaily(env, ID(1), 'Ada', 500), board = env.BOARD.get('lantern-daily');
+    Date.now = () => DAY1 + 10 * CLUB.idleMs; await board.alarm();
+    assert.equal(board.ctx.storage.wiped, undefined); assert.ok(board.top(20, '2026-11-30', 'lantern-daily').some(x => x.n === 'Ada')); assert.ok(r);
+  } finally { Date.now = realNow; }
+  const code2 = (await call(env, '/lab-api/club/new', { name: 'Two', k: KEY(1) })).body.code, club2 = env.BOARD.get(`club:${code2}`);
+  await call(env, `/lab-api/club/${code2}`, { join: KEY(2) });
+  await call(env, `/lab-api/club/${code2}`, { leave: KEY(1) }); assert.equal(club2.ctx.storage.wiped, undefined);
+  await call(env, `/lab-api/club/${code2}`, { leave: KEY(2) }); assert.equal(club2.ctx.storage.wiped, 1, 'the last member out deletes the club');
+  assert.equal(club2.ctx.storage.alarm, null, 'and its alarm, so an emptied object does not wake again');
+  assert.equal((await read(env, code2)).status, 404);
+});
+
+test('reads are cached per club and day; a write clears that club\'s copy', async () => {
+  const env = fakeEnv(), store = new Map(), waits = [];
+  const cache = { match: async q => (store.has(q.url) ? new Response(store.get(q.url)) : undefined), put: async (q, res) => { store.set(q.url, await res.text()); }, delete: async q => store.delete(q.url) };
+  const run = async (path, body, opts = {}) => { const res = await handleClub(req(path, body, opts), env, { waitUntil: p => waits.push(p) }, { now: () => DAY1, cache }); await Promise.all(waits); return res.json(); };
+  const code = (await run('/lab-api/club/new', { name: 'Crew', k: KEY(1) })).code;
+  await run(`/lab-api/club/${code}`, null, { method: 'GET', origin: null });
+  assert.ok([...store.keys()].some(k => k.endsWith(`/${code}/2026-11-30`)));
+  await run(`/lab-api/club/${code}`, { join: KEY(2) });
+  assert.equal(store.size, 0, 'a join clears the copy');
+  assert.equal((await run(`/lab-api/club/${code}`, null, { method: 'GET', origin: null })).members, 2);
+  assert.ok(RUN.hours >= 1, 'a vouched ticket outlives the club post by hours');
+});
+
+// Review 2026-12-01: one address could make the world's whole day of clubs (CLUB.dailyNew), and a make that failed was counted.
+test('clubs made per address: at most CLUB.perAddressNew a day; a failed make counts nothing; a lost race takes the club back', async () => {
+  const env = fakeEnv();
+  for (let i = 0; i < CLUB.perAddressNew; i++) assert.equal((await call(env, '/lab-api/club/new', { name: `C${i}`, k: KEY(1) })).status, 200);
+  assert.deepEqual(await call(env, '/lab-api/club/new', { name: 'More', k: KEY(1) }), { status: 429, body: { error: 'busy' } });
+  assert.equal((await call(env, '/lab-api/club/new', { name: 'Other', k: KEY(1) }, { ip: '198.51.100.9' })).status, 200, 'another address');
+  assert.equal((await call(env, '/lab-api/club/new', { name: 'Next', k: KEY(1) }, {}, DAY1 + 86400_000)).status, 200, 'the next day');
+  const dump = JSON.stringify(env.BOARD.get('club:count').ctx.storage.sql.exec('SELECT * FROM club_made_by').toArray());
+  assert.ok(!dump.includes('203.0.113') && /"who":"[0-9a-f]{32}"/.test(dump), 'only a hash of the address, only today');
+
+  // Every code drawn is taken: the make fails and the count does not move.
+  const env2 = fakeEnv(), same = n => new Uint8Array(n);
+  const first = await handleClub(req('/lab-api/club/new', { name: 'A', k: KEY(1) }), env2, undefined, { now: () => DAY1, random: same });
+  assert.equal(first.status, 200);
+  const count2 = () => env2.BOARD.get('club:count').ctx.storage.sql.exec('SELECT n FROM club_made').toArray()[0]?.n ?? 0;
+  assert.equal(count2(), 1);
+  const again = await handleClub(req('/lab-api/club/new', { name: 'B', k: KEY(2) }), env2, undefined, { now: () => DAY1, random: same });
+  assert.equal(again.status, 503); assert.equal(count2(), 1, 'a failed make is not counted');
+
+  // A race: the check passed, but another make took the last place before this one counted. The new club is taken back.
+  const env3 = fakeEnv(), counter = env3.BOARD.get('club:count');
+  for (let i = 0; i < CLUB.perAddressNew; i++) await call(env3, '/lab-api/club/new', { name: `C${i}`, k: KEY(1) });
+  counter.clubCheck = () => ({ ok: true });
+  const fixed = n => new Uint8Array(n).fill(7);
+  const lost = await handleClub(req('/lab-api/club/new', { name: 'Late', k: KEY(3) }), env3, undefined, { now: () => DAY1, random: fixed });
+  assert.equal(lost.status, 429);
+  const late = env3.BOARD.get(`club:${'H'.repeat(8)}`);
+  assert.equal(clubExists(late.ctx.storage.sql), false, 'the club is gone'); assert.equal(late.ctx.storage.alarm, null, 'with its alarm');
+});
+
+test('a board alarm on an object that never held a board creates nothing', async () => {
+  const env = fakeEnv(), b = env.BOARD.get('lantern-daily');
+  await b.alarm();
+  assert.deepEqual(b.ctx.storage.tables(), []);
+});

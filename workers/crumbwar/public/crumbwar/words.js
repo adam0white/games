@@ -37,12 +37,17 @@ export const tables = {
     hintDrag: 'Touch and drag to move',
     sprint: 'Sprint',
 
+    inviteFriend: 'Invite a friend',
+    inviteCopied: 'Room link copied',
+    copyInvite: 'Copy this room link',
+    roomFull: 'This room is full. Play again to join another room.',
     finding: 'Finding a room…',
     reconnecting: 'Reconnecting…',
     away: 'You were away, so your place went to someone else.',
     unreachable: 'Could not reach the game. Try again.',
     disconnected: 'Disconnected ({code}).',
     reloading: 'Game updated, reloading…',
+    updated: 'Updated',
     updatedReload: 'The game was updated. Reload the page to play.',
 
     welcome: 'You are {name} of {colony}',
@@ -113,7 +118,7 @@ export const tables = {
     colonies: ['Red', 'Blue', 'Green', 'Yellow'],
     namesA: ['Amber', 'Brisk', 'Clay', 'Dusty', 'Ember', 'Fern', 'Gilded', 'Hazel', 'Ivory', 'Jet', 'Keen', 'Loam', 'Mossy', 'Nimble', 'Ochre', 'Pale', 'Quick', 'Rusty', 'Sandy', 'Tawny', 'Umber', 'Velvet', 'Wiry', 'Young', 'Zesty', 'Bold', 'Calm', 'Deft', 'Eager', 'Fleet', 'Grim', 'Hardy'],
     namesB: ['Mandible', 'Forager', 'Scout', 'Digger', 'Carrier', 'Sentry', 'Tunneler', 'Raider', 'Nurse', 'Harvester', 'Drifter', 'Climber', 'Biter', 'Hauler', 'Walker', 'Runner', 'Tracker', 'Gnawer', 'Weaver', 'Keeper', 'Rover', 'Lifter', 'Packer', 'Marcher', 'Picker', 'Stalker', 'Warden', 'Seeker', 'Burrower', 'Skitter', 'Crumbler', 'Nibbler'],
-    again: 'Play again',
+    again: 'Next round',
     modes: 'Modes',
     moreGames: 'More games', // the all-games page at /
     howTo: 'How to play {mode}',
@@ -158,12 +163,17 @@ export const tables = {
     hintDrag: 'Dokun ve sürükle',
     sprint: 'Koş',
 
+    inviteFriend: 'Bir arkadaşını davet et',
+    inviteCopied: 'Oda bağlantısı kopyalandı',
+    copyInvite: 'Bu oda bağlantısını kopyala',
+    roomFull: 'Bu oda dolu. Başka bir odaya girmek için yeniden oyna.',
     finding: 'Oda aranıyor…',
     reconnecting: 'Yeniden bağlanıyor…',
     away: 'Uzun süre yoktun, yerin başkasına geçti.',
     unreachable: 'Oyuna bağlanılamadı. Tekrar dene.',
     disconnected: 'Bağlantı koptu ({code}).',
     reloading: 'Oyun güncellendi, yenileniyor…',
+    updated: 'Güncellendi',
     updatedReload: 'Oyun güncellendi. Oynamak için sayfayı yenile.',
 
     welcome: 'Sen: {name} · {colony} koloni',
@@ -234,7 +244,7 @@ export const tables = {
     colonies: ['Kırmızı', 'Mavi', 'Yeşil', 'Sarı'],
     namesA: ['Kehribar', 'Çevik', 'Killi', 'Tozlu', 'Kor', 'Çimen', 'Yaldızlı', 'Fındık', 'Fildişi', 'Kara', 'Keskin', 'Çamurlu', 'Yosunlu', 'Atik', 'Kiremit', 'Solgun', 'Hızlı', 'Paslı', 'Kumlu', 'Esmer', 'Toprak', 'Kadife', 'Sırım', 'Genç', 'Neşeli', 'Cesur', 'Sakin', 'Usta', 'Hevesli', 'Seri', 'Huysuz', 'Sağlam'],
     namesB: ['Çene', 'Toplayıcı', 'İzci', 'Kazıcı', 'Taşıyıcı', 'Nöbetçi', 'Tünelci', 'Akıncı', 'Dadı', 'Hasatçı', 'Gezgin', 'Tırmanıcı', 'Isırgan', 'Hamal', 'Yürüyücü', 'Koşucu', 'Takipçi', 'Kemirgen', 'Dokumacı', 'Bekçi', 'Seyyah', 'Halterci', 'İstifçi', 'Er', 'Çöpçü', 'Pusucu', 'Muhafız', 'Kâşif', 'Köstebek', 'Fırıldak', 'Kırıntıcı', 'Lokmacı'],
-    again: 'Tekrar oyna',
+    again: 'Sonraki tur',
     modes: 'Oyun modları',
     moreGames: 'Diğer oyunlar', // not read by a native speaker
     howTo: '{mode} nasıl oynanır?',

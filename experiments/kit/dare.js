@@ -16,6 +16,7 @@
 // A score in a link is only what the sender says it is. Use it for play between friends, never for a shared board.
 export { shareLink } from './room.js';
 import { rudeName } from './names.js';
+import { withSrc } from './friend.js';
 
 const TOP_SEED = 2 ** 31, TOP_SCORE = 1e9;
 // A name the boards would hide (kit/names.js) is dropped: the dare still works, from no one in particular.
@@ -27,7 +28,7 @@ export function dareLink({ seed, score, extra = 0, name = '' }, where = globalTh
   const u = new URL(where.href); u.search = ''; u.hash = '';
   const who = dareName(name).replace(/\.+$/u, ''); // a name that ends in a dot would end the link in one
   u.searchParams.set('dare', [seed.toString(36), score, extra, ...(who ? [who] : [])].join('.'));
-  return u.href;
+  return withSrc(u.href); // a player's share: src=friend for the visit count (friend.js)
 }
 
 export function dareRead(where = globalThis.location) {

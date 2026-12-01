@@ -4,6 +4,7 @@ import { stroke } from './stroke.js';
 import { par as findPar, wetNetwork, PARS } from './plan.js';
 import { t, lang, apply, setLang } from './words.js';
 import { readJson, writeJson } from '../../kit/save.js';
+import { withSrc } from '../../kit/friend.js';
 import { sound } from '../../kit/audio.js';
 import { isPauseKey, onLeave } from '../../kit/pause.js';
 import { noZoom } from '../../kit/zoom.js';
@@ -276,7 +277,7 @@ function shareText() {
   const flowers = '✿'.repeat(state.beds.length);
   const body = p !== null && spent < p ? t('shareUnder', { blooms: flowers, n: spent, d: p - spent })
     : t('shareCuts', { blooms: flowers, n: spent, par: p ?? '–' });
-  return t('shareLine', { date: day }) + '\n' + body + '\n' + location.origin + location.pathname;
+  return t('shareLine', { date: day }) + '\n' + body + '\n' + withSrc(location.origin + location.pathname);
 }
 async function share() {
   const text = shareText();

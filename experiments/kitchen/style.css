@@ -1,10 +1,10 @@
 :root { --ink: #2b1d14; --paper: #fff7ea; --accent: #ff7a45; --gold: #ffc531; --green: #4caf50; --shade: #2b1d1466; }
-html, body { margin: 0; height: 100%; background: #ffd9b8; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: #ffd9b8; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 body { font: 17px/1.35 ui-rounded, 'SF Pro Rounded', 'Arial Rounded MT Bold', system-ui, sans-serif; color: var(--ink); }
 canvas#c { display: block; width: 100vw; height: 100dvh; touch-action: none; }
 #flash { position: fixed; inset: 0; pointer-events: none; background: #fff; opacity: 0; transition: opacity .25s; }
 
-.screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; overflow-y: auto; touch-action: pan-y; box-sizing: border-box;
+.screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; overflow-y: auto; touch-action: manipulation; box-sizing: border-box;
   padding: calc(10px + env(safe-area-inset-top)) env(safe-area-inset-right) calc(10px + env(safe-area-inset-bottom)) env(safe-area-inset-left); background: #2b1d1440; }
 .screen.on { display: grid; }
 #menu { background: linear-gradient(#0000 40%, #2b1d1455); align-items: end; }
@@ -18,7 +18,8 @@ p { margin: .35em 0; }
 .row { display: flex; justify-content: center; flex-wrap: wrap; }
 button { font: inherit; font-weight: bold; color: var(--ink); background: #ffe7c4; border: 2.5px solid var(--ink); border-radius: 16px; padding: .4em 1em; margin: .25em; min-height: 48px; min-width: 7em; touch-action: manipulation; cursor: pointer; box-shadow: 0 4px 0 var(--ink); }
 button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
-button.main { background: var(--accent); color: #fff; font-size: 1.3em; min-width: 9em; text-shadow: 0 2px 0 #0004; }
+button.main { background: #ff6122; color: #fff;   /* the accent hue, darkened just enough for white text at 3:1 (large-text AA) */
+  font-size: 1.3em; min-width: 9em; text-shadow: 0 2px 0 #0004; }
 button:disabled { opacity: .45; }
 button.small { min-width: 0; font-size: 15px; }
 .desk { display: none; } @media (pointer: fine) { .desk { display: block; } }
@@ -117,7 +118,7 @@ button.small { min-width: 0; font-size: 15px; }
 .bld .name { font-weight: 900; font-size: 15px; }
 .bld .lv { font-size: 12px; opacity: .8; }
 .bld .what { font-size: 12px; min-height: 2.4em; opacity: .85; }
-.bld button { min-height: 40px; width: calc(100% - 4px); margin: 4px 2px 2px; font-size: 15px; padding: .2em .4em; }
+.bld button { min-height: 44px; width: calc(100% - 4px); margin: 4px 2px 2px; font-size: 15px; padding: .2em .4em; }
 .bld button i.coin { width: 16px; height: 16px; vertical-align: -2px; margin-right: 3px; }
 .bld.new { animation: pop .5s cubic-bezier(.2, 1.8, .4, 1); }
 @media (max-height: 640px) { h1 { font-size: 2.1em; } .card { padding: 10px 12px 8px; } }
@@ -131,7 +132,8 @@ button.small { min-width: 0; font-size: 15px; }
 #starBox .nextStep { font-weight: 900; color: var(--accent); margin: 2px 0 6px; }
 #starGo.ready { animation: pulse 1s ease-in-out infinite alternate; }
 .bld.goal { border-color: var(--accent); box-shadow: 0 0 0 3px #ffb34766; }
-.bld .for { display: block; font-size: 11px; color: var(--accent); font-weight: 800; }
+.bld.step { box-shadow: 0 0 0 4px var(--gold); } .bld.step .name::before { content: '➜ '; }   /* the one to buy first */
+.bld .for { display: block; font-size: 11px; color: #b8461a; font-weight: 800; }
 @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.06); } }
 /* Golden recipe ticket */
 #ticket.gold { background: linear-gradient(160deg, #fff6c8, #ffd95a); border-color: #8a5a00; box-shadow: 0 5px 0 #b07a00, 0 0 18px #ffd95aaa; }
@@ -142,17 +144,17 @@ button.small { min-width: 0; font-size: 15px; }
 #story { position: fixed; left: 50%; top: calc(108px + env(safe-area-inset-top)); transform: translateX(-50%); width: min(90vw, 380px); box-sizing: border-box; display: none; background: var(--paper); border: 3px solid var(--ink); border-radius: 22px; box-shadow: 0 6px 0 var(--shade), 0 14px 30px #2b1d1440; padding: 10px 14px 10px; text-align: left; z-index: 5; animation: pop .4s cubic-bezier(.2, 1.8, .4, 1); }
 #story.k-note { background: #fff8e0; transform: translateX(-50%) rotate(-1.5deg); font-family: "Comic Sans MS", "Chalkboard SE", cursive; }
 #story.k-review { background: #f4f1ea; font-family: Georgia, serif; }
-#storyWho { font-weight: 900; color: var(--accent); text-transform: uppercase; letter-spacing: .06em; font-size: 13px; }
+#storyWho { font-weight: 900; color: #b8461a; text-transform: uppercase; letter-spacing: .06em; font-size: 13px; }
 #storyLines p { margin: 4px 0; font-size: 17px; font-weight: 700; line-height: 1.25; }
 #storyMission { font-size: 14px; margin: 6px 0 2px; padding: 4px 8px; border-radius: 10px; background: #fff1d6; }
 #storyMission:empty { display: none; }
 #storyMission .rw { white-space: nowrap; font-weight: 900; }
 #storyMission i.coin, #mission i.coin { width: 14px; height: 14px; vertical-align: -2px; }
 #storyBtns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; flex-wrap: wrap; }
-#storyBtns button { min-height: 44px; padding: .25em 1em; font-size: 16px; }
+#storyBtns button { min-height: 44px; padding: .25em 1em; font-size: 16px; } #storyBtns button.main { font-size: 19px; }   /* white on orange needs large text: 19 px bold */
 /* Mission chip under the rank pill */
-#mission { position: fixed; right: calc(10px + env(safe-area-inset-right)); bottom: calc(142px + env(safe-area-inset-bottom)); max-width: min(56vw, 300px); display: none; font-size: 12px; font-weight: 700; background: #fffdf5e8; border: 2px solid var(--ink); border-radius: 12px; padding: 3px 8px; pointer-events: none; }
-#mission div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mission { position: fixed; right: calc(10px + env(safe-area-inset-right)); bottom: calc(142px + env(safe-area-inset-bottom)); max-width: min(calc(100vw - 212px - env(safe-area-inset-left) - env(safe-area-inset-right)), 300px);   /* clear of the 178 px ticket on the left */ display: none; font-size: 12px; font-weight: 700; background: #fffdf5e8; border: 2px solid var(--ink); border-radius: 12px; padding: 3px 8px; pointer-events: none; }
+#mission div { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }   /* the count leads, so a clipped line still shows it */
 #dayMissions { text-align: left; font-size: 14px; margin: 4px 0; padding-left: 1.2em; }
 #dayMissions:empty { display: none; }
 #dayMissions { list-style: none; padding: 0; }
@@ -161,6 +163,7 @@ button.small { min-width: 0; font-size: 15px; }
 /* The Chop button on touch screens: big, bottom right, clear of the ticket. */
 #chopBtn { position: fixed; right: calc(16px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); width: 104px; height: 104px; border-radius: 50%; border: 3px solid var(--ink); background: #ffcf4a; box-shadow: 0 6px 0 var(--shade); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 0; font: 900 17px/1 inherit; color: var(--ink); touch-action: none; z-index: 6; }
 #chopBtn svg { width: 50px; height: 50px; }
+@media (max-width: 359px) { #chopBtn { width: 84px; height: 84px; font-size: 15px; } #chopBtn svg { width: 40px; height: 40px; } }   /* clear of the ticket on a 320 px phone */
 #chopBtn:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--shade); }
 #starBox .twist { font-size: 14px; font-weight: 800; color: #2f7dff; margin: 0 0 6px; }
 #shop .toolsBox { margin: 10px 2px 4px; padding: 8px; border: 2.5px dashed #d9c7a8; border-radius: 16px; }
@@ -176,13 +179,15 @@ button.small { min-width: 0; font-size: 15px; }
 #shop .fold .line { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; border-top: 1.5px solid #eadfcb; font-size: 14px; } #shop .fold .line small { margin-left: auto; opacity: .8; } #shop .fold .line b, #shop .fold .line span { white-space: nowrap; } #shop .fold .line small { text-align: right; } #shop .fold .line .coin { width: 12px; height: 12px; }
 #shop .farLine { grid-column: 1 / -1; text-align: center; font-size: 13px; opacity: .7; padding: 4px; }
 #shop .jump { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-#shop .jump button { margin: 0; padding: 4px 12px; min-height: 0; font-size: 13px; border-radius: 99px; }
+#shop .jump button { margin: 0; padding: 4px 12px; min-height: 44px; font-size: 13px; border-radius: 99px; }
 /* A short phone: the goal box left the list a strip 120 px tall. The whole card scrolls instead, with the buttons kept in reach. */
 @media (max-height: 640px) { #shop .card.wide { display: block; overflow-y: auto; } #shop #builds { overflow: visible; } #shop .shopFoot { position: sticky; bottom: -1px; background: var(--paper); box-shadow: 0 24px 0 var(--paper); margin-bottom: 0; padding-bottom: 6px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; } #shop .shopFoot button { margin: 0; } #shop .shopFoot .main { font-size: 18px; padding: 8px 14px; } }
 
 /* The Manners Wheel, the fist fight and the splat. */
 #wheelBtn { position: fixed; right: calc(16px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); width: 88px; height: 88px; border-radius: 50%; border: 3px solid var(--ink); background: #ff8fb1; box-shadow: 0 6px 0 var(--shade); display: none; flex-direction: column; align-items: center; justify-content: center; font: 900 15px/1 inherit; color: var(--ink); z-index: 6; touch-action: none; }
 #wheelBtn b { font-size: 38px; line-height: 1; }
+#wheelBtn.locked { filter: grayscale(0.85); opacity: 0.8; }
+#wheelBtn.locked span { font-size: 11px; }
 #wheelBtn.hot { animation: wheelHot 0.7s ease-in-out infinite alternate; }
 @keyframes wheelHot { to { transform: scale(1.12) rotate(12deg); } }
 #wheel { position: fixed; inset: 0; background: rgba(20, 12, 8, 0.55); display: none; z-index: 20; }
@@ -314,7 +319,7 @@ body.rush.mis #banner { top: calc(var(--rb, 150px) + 46px); }
 @media (prefers-reduced-motion: reduce) { #swap.cook, #swap.burn { animation: none; } }
 
 /* Loading: the Play button fills as the models arrive, with moving stripes, and is not greyed like a dead button. */
-button.main.loading, button.main.loading:disabled { opacity: 1; cursor: progress; position: relative; overflow: hidden; background: linear-gradient(90deg, var(--accent) var(--load, 0%), #b9a58c var(--load, 0%)); }
+button.main.loading, button.main.loading:disabled { opacity: 1; cursor: progress; position: relative; overflow: hidden; background: linear-gradient(90deg, #ff6122 var(--load, 0%), #b9a58c var(--load, 0%)); }
 button.main.loading::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(-45deg, #ffffff38 0 10px, #0000 10px 20px); background-size: 28.28px 28.28px; animation: loadStripe .9s linear infinite; pointer-events: none; }
 @keyframes loadStripe { to { background-position: 28.28px 0; } }
 @media (prefers-reduced-motion: reduce) { button.main.loading::after { animation: none; } }
@@ -326,3 +331,12 @@ button.main.loading::after { content: ''; position: absolute; inset: 0; backgrou
 @keyframes pickPop { 50% { transform: scale(1.06); } }
 .juggleNote { margin: 2px 6px 6px; opacity: .8; }
 #play.main { width: 9.6em; white-space: nowrap; overflow: hidden; text-overflow: clip; }   /* one size loading and ready, so nothing on the card moves when it turns */
+
+/* Reduced motion: no pops, shakes or pulses. Messages that fade out (floaters, the splat) still show, fading in place. */
+@media (prefers-reduced-motion: reduce) {
+  .coin.bump, #ticket.pop, #ticket.shake, .trow.bump img, #coachText, .bld.new, #starGo.ready, #story, #wheelBtn.hot, #wheelRing, #rush.pop, #rushClock.low { animation: none !important; }
+  .floater { animation: calmFloat 1s linear forwards !important; } .floater.pay { animation-duration: 1.25s !important; }
+  #splat.go i, #splat.go img { animation: calmSplat 1.9s linear forwards !important; }
+}
+@keyframes calmFloat { 0% { transform: translate(-50%, -60%); opacity: 0; } 12% { opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(-50%, -60%); opacity: 0; } }
+@keyframes calmSplat { 0% { transform: translate(-50%, -50%); opacity: 0; } 10% { opacity: .92; } 70% { opacity: .92; } 100% { transform: translate(-50%, -50%); opacity: 0; } }

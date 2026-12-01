@@ -64,7 +64,8 @@ named by the game) holds the rows. The 500 best rows are kept and the rest are d
 Guards:
 
 - Names are cut down on the server to letters, digits, space and `_ . -`, at most 16 characters.
-  A basic word filter (a short English list, with digit-for-letter swaps undone) stores a rude name
+  A basic word filter (a short English list, with digit-for-letter swaps undone, matched as whole
+  words or word starts, so Nazim and Scunthorpe pass; `experiments/kit/names.js` says how) stores a rude name
   as "Player". It will miss things; it is not a moderation system.
 - Scores are whole numbers from 1 to 1,000,000. They are reported by the page, so a player who
   edits the page can post a false score up to that cap. There is no check that a run was played.
@@ -72,6 +73,12 @@ Guards:
 - Posts are limited per address with the `PER_IP` limiter (6 per 60 s, keyed apart from the persona
   endpoint). The address is the limiter's key only and is not stored. A limiter error refuses.
 - At most 2000 new players a UTC day are added; known players can still post. Over it: 503.
+- At most 20 of those new players a UTC day from one address on one board (`BOARD.perAddressNew`, 2026-12-01), so one
+  address cannot spend the day's 2000. Over it: 429 `{ error: 'busy' }`. For this count the board keeps a SHA-256 of
+  `board:<game>:<day>:<address key>` (128 bits, `core.mjs addressTag`) with a number, for that UTC day only; there is no
+  secret in the hash, so an IPv4 address can be found from it by trying addresses until the row goes the next day.
+- A POST is stamped with its time and UTC day after its body is read, and a daily board that is already on a later day
+  refuses a post for the day before (422 `run`), so a slow body sent before midnight cannot land on the new day's board.
 - Reads are answered from the Cache API for 20 seconds; a post clears that entry at the location
   that handled it, so another location can show a list up to 20 seconds old.
 - Cost: no model call. A post is one Durable Object request with a few SQLite rows written.
@@ -237,6 +244,52 @@ socket closes with 1008. Before 2026-12-01 every `hi` and vote wrote two rows (a
 row written), so one socket at the frame limit wrote 24 rows a second, about 2 million a day. Sockets hibernate, so an idle table costs nothing while
 phones sleep.
 
+## Friends' clubs (2026-11-30)
+
+A club is a small private board for a group of friends on a daily game, shared by link (Puzzmo's clubs; owner rule
+"social play yes, compulsion loops no"). The code is `src/club.mjs`; the page side is `experiments/kit/club.js` and the
+"Your clubs" section of `/today/`. Tests: `test/club.test.mjs` and `scripts/club.test.mjs`.
+
+| Request | Answer |
+| --- | --- |
+| `POST /lab-api/club/new` `{ name, k }` | `{ code, name }`: an 8-character code from 32 unambiguous letters, drawn on the server with `crypto.getRandomValues` (about 10^12 codes) |
+| `GET /lab-api/club/<CODE>` | `{ name, members, day, rows: [{ g, n, s }] }`: today's best per member per game. No keys, no ids |
+| `POST /lab-api/club/<CODE>` `{ join: k }` or `{ leave: k }` | join (409 when full, 404 when no such club) or leave |
+| `POST /lab-api/club/score` `{ g, id, n, s, r, c: [[CODE, k], ...] }` | `{ kept, gone }`: copies one public daily score to the player's clubs |
+| `POST /lab-api/club/remove` `{ id, c: [CODE, ...] }` | takes that public board id's rows off those clubs |
+
+**Storage.** Each club is one `Board` Durable Object named `club:<CODE>`, with its own tables (`club_meta`, `club_members`,
+`club_scores`); no new class, so no migration. A board name cannot contain `:`, so `/lab-api/board/` never reaches a club,
+and the board functions never run on one. Stored: the club name as typed (tidied as board names, 24 characters, a rude
+name becomes "Friends"), each member's random key (made on the device; it is the only thing that lets that device post,
+and it is never returned), and for today only each member's best score per game with the name they shared and their public
+board id (kept so that "stop sharing" can take the row away). No address. One more object, `club:count`, counts clubs
+made per UTC day, and per address: a SHA-256 of `club:<day>:<address key>` with a number, for that UTC day only.
+
+**Where a score comes from.** A score reaches a club only after the same run was accepted on the game's public daily
+board. The Worker asks that board's object (`clubVouch`, read only) whether its `done` table holds this ticket `r` with
+this id and this score, stamped on this UTC day, and that the id is not in `gone`. So a club inherits the public board's
+run tickets, score limits and the player's existing yes to share, and it never has bot rows. The page sends the club post
+right after the public post; a post that arrives after midnight UTC is refused (the public `done` row is from yesterday).
+
+**Limits.** 30 members a club; 5 clubs a device (page and `score`/`remove` bodies); 500 clubs made a day for the whole
+world (`CLUB.dailyNew`, in `club:count`), 503 over it; 3 a day from one address (`CLUB.perAddressNew`, 2026-12-01), 429
+over it. Both caps are checked before the club is made and counted only after it was made, so a make that fails counts
+nothing; if another make took the last place in between, the new club is deleted and the answer is the cap's; `PER_IP` 6/min per address under `clubnew:` for making and `club:` for join,
+leave, score and remove; reads are cached 20 s per club and day, and a cache miss counts against `TABLE_JOIN` 60/min under
+`clubread:`, so guessing codes costs one limited try each. A read of a code nobody made creates no storage (it only
+reads `club_meta`, and a missing table counts as no club). 512-byte bodies read with a cap, exact field lists, same Origin rule as boards. A club nobody writes to
+for 30 days is deleted by its alarm (only an object with club tables acts on an alarm, so a public board never deletes
+itself); the last member to leave deletes it at once, its alarm first (`deleteAll` leaves an alarm set). An alarm on an
+object that never held a board creates no tables (2026-12-01).
+
+**Joining.** `/today/?club=CODE` reads the club and shows its name with Join and Not now (2026-12-01); only a tap on Join
+sends the join. Opening a link joins nothing.
+
+**What it does not do.** No names of members who have not played (the card shows "2 of 5 played today"). A removal that
+fails is not retried; the rows go at the end of the UTC day and the public `gone` list stops new ones. The code is in the
+request path, as room and table codes are; observability keeps paths but redacts query strings.
+
 ## Spend guards
 
 - Origin check: only `https://play.adamwhite.work`, `http://localhost[:port]` and `http://127.0.0.1[:port]`.
@@ -336,7 +389,15 @@ bots on the river), no new paid service (one more instance of an existing Durabl
   overlaps the same player's last one), 429 (limiter), 503 `{ error: 'paused' }` while `READ_ONLY` is true.
 - Stored, in the `DailyCounter` class's instance named `river` (no migration): the week and its total; per player a
   SHA-256 of `river:<week>:<board id>` (cut to 128 bits) with their metres and last time, deleted when the week turns;
-  tickets (a run id and a time) for 2 hours (6 until 2026-12-01). No name, no address, no board id.
+  tickets (a run id, a time and a SHA-256 of `river:<day>:<address key>`) for 2 hours (6 until 2026-12-01). No name, no
+  address, no board id.
+- Per address (2026-12-01): one address holds at most 4 open tickets (`RIVER.perAddress`); a fifth start drops that
+  address's oldest. A board id is made on the phone, so the no-overlap rule per player does not bound a sender with many
+  ids; the address does: at most 4 x 40 m/s from one address, as four boats (60 m/s until the same day's review). That
+  still fills the 100 km goal in about 12 minutes, so this bounds a forged total per address, it does not prevent one. A
+  full table (20,000) drops its oldest ticket, as the board's does, instead of refusing. Why not require an id the Lantern
+  board saw today: the page takes a river ticket on every main-river run (story nights too) but a board ticket only on
+  endless runs, and sends the river post before the board post, so that check would refuse honest runs.
 - Not done: stopping sharing does not take metres back out of the week's total (they carry no name; the row goes on Monday).
 - Kill switch: set `READ_ONLY = true` in `src/river.mjs` and deploy. The pages keep showing the week; runs send nothing that lands.
 - The goal (`RIVER.goal`, 100 km) is a first guess, about 60 endless runs or 130 story nights. Tune it from the week's totals.
@@ -349,11 +410,11 @@ Assume the page is edited and every endpoint is called directly. What the server
 |---|---|---|---|
 | `POST /lab-api/persona`, `/quest` | The server writes the whole prompt from enumerated fields | Field allow-lists; 2 KB body, read with a cap (a chunked body stops at the limit); `PER_IP` 6/min keyed by address (IPv6: its /64); `GLOBAL` 10/min; exact global daily cap `DAILY_CAP` (2000 calls) in the `DailyCounter` object; output word filter; 1 h cache per input | Rate limits count per Cloudflare location. Anyone can spend the day's 2000 calls; the pages then fall back to offline text. `Origin` is a browser control only |
 | `GET /lab-api/spend` | Server | Read only; no PII | Not cached: each read is one Durable Object call |
-| `/lab-api/board/<game>` | **The page reports the score.** | Score 1 to 1,000,000; name cut to 16 safe characters plus a word filter; 256-byte body read with a cap; `PER_IP` 6/min per address (/64); 2000 new players a day; ids never returned; run tickets for `lantern` and `lantern-daily` bound a score by elapsed time (since 2026-12-01: 14/s + 50, a ticket at most 3 h old, at most 100,000) | **Scores are unverified.** Boards outside `RUN.need` accept any score up to the cap from a direct POST (shown against `wrangler dev`, 2026-11-30). A ticket only delays a forged score: start one, wait 2 h, post up to 100,000 (until 2026-12-01 about 389,000 after 6 h). A sender with many addresses can fill the top 20. Fix belongs in the pages: send tickets, then add the game to `RUN.need`; mark board rows as unverified in each page's UI. A server-side replay check would need each game's seed and input log |
+| `/lab-api/board/<game>` | **The page reports the score.** | Score 1 to 1,000,000; name cut to 16 safe characters plus a word filter; 256-byte body read with a cap; `PER_IP` 6/min per address (/64); 2000 new players a day, 20 per address; ids never returned; run tickets for `lantern` and `lantern-daily` bound a score by elapsed time (since 2026-12-01: 14/s + 50, a ticket at most 3 h old, at most 100,000); `sling` and `sling-daily` replay the run's throws (2 KB body) | **Scores are unverified** except Sling's (see "Sling's proof" below). Boards outside `RUN.need` accept any score up to the cap from a direct POST (shown against `wrangler dev`, 2026-11-30). A ticket only delays a forged score: start one, wait 2 h, post up to 100,000 (until 2026-12-01 about 389,000 after 6 h). A sender with many addresses can fill the top 20. Fix belongs in the pages: send tickets, then add the game to `RUN.need`; mark board rows as unverified in each page's UI. A server-side replay check would need each game's seed and input log |
 | `/lab-api/room/...` | Pages (race results are relayed, not stored) | Origin; `PER_IP` per address (/64); 8 sockets (2 in a relay); a race socket without `hi` for 15 s is closed; 200-byte frames; rolling-second message limit; names cleaned | A racer can claim any finish; nothing is stored or ranked. A sender can still fill Quick Race with 8 sockets that say hi |
 | `/lab-api/table/...` | Pages check moves with their own sim | Origin; `TABLE_JOIN` 60/min per address (/64); 16 sockets; 300-byte frames; 800 moves; seat keys never echoed; deleted after 24 h idle | Anyone with a four-letter code can take an empty seat or start the table again on another rules version when nobody is connected. Writes: at most 20 per socket per 10 s (2/s), but sockets per address are limited only by `TABLE_JOIN` (60 a minute), so a sender holding many tables can still write about 2 rows a second per socket; a Durable Objects spending limit is the backstop |
-
-| `/lab-api/river` | **The page reports the metres.** | A ticket per run, used within 2 h; metres at most the run's time at 40 m/s plus 250 m, at most 30,000 a run; one player's runs may not overlap in time; 256-byte body; `PER_IP` 6/min per address under `river:` and `riverrun:`; `READ_ONLY` switch | Like the board: a ticket bounds a forged distance, it does not prove it. One address with fresh board ids can still reach the 100 km goal in about 12 minutes (four tickets, 30,000 m each after 744 s); many addresses do it faster. Nothing is ranked and no name is shown, so the harm is a lit river that was not earned |
+| `/lab-api/river` | **The page reports the metres.** | A ticket per run, used within 2 h; metres at most the run's time at 40 m/s plus 250 m, at most 30,000 a run; one player's runs may not overlap in time; 4 open tickets per address; 256-byte body; `PER_IP` 6/min per address under `river:` and `riverrun:`; `READ_ONLY` switch | Like the board: a ticket bounds a forged distance, it does not prove it. One address with fresh board ids can still reach the 100 km goal in about 12 minutes (four tickets, 30,000 m each after 744 s); many addresses do it faster. Nothing is ranked and no name is shown, so the harm is a lit river that was not earned |
+| `/lab-api/club/...` | **The public daily board** (a club copies a score only after that board took the same ticket, id and score today) | Origin; codes drawn on the server (32^8); `PER_IP` per address for writes, `TABLE_JOIN` for cache-missing reads; 30 members; 500 new clubs a day worldwide, 3 per address; 512-byte bodies; member keys and ids never returned; deleted after 30 days idle | A member can post any score the public board would accept from them, no more. Anyone with the link can join until the club is full |
 
 No address, user agent or other PII is stored: the address is only a limiter key. No secrets are in `wrangler.jsonc`.
 Tests: `test/abuse.test.mjs` (failed before the 2026-11-30 fixes: seven IPv6 addresses in one /64 got seven 200s, and a
@@ -440,14 +501,57 @@ at once and still counts against the day's new-player cap. A cached read can be 
   against the new-player cap or `BOARD.keep`. A person's `place` counts people only; Lantern's page numbers
   people only and draws a bot with a "bot" tag and no number, and says "No one yet today. Beat the bots." when only bots are on.
 - **Real bot scores.** On `lantern-daily`, the first request that touches a UTC day runs Lantern's own `sim.js` on that
-  day's river (the page's `daySeed`, `create(seed, 1, true, [], {})`: no shop abilities) with the three policies in
+  day's river (the page's `daySeed`, `dailyRiver(seed, [], {})` with its calm opening since 2026-11-30: no shop abilities) with the three policies in
   `experiments/lantern/policies.mjs` (Drift, Careful, Greedy bot), inside the object, once per day (`meta.bots`). The
   three runs took at most 48 ms in Node over two years of days; a run past 30,000 steps is left out. The sim is bundled
   at deploy time: a change to Lantern's sim reaches the bots only with a lab-ai deploy. Code: `src/bots.mjs`.
+  Deploy order for a change to the daily river (such as the calm opening): deploy lab-ai and the site together, best just
+  after 00:00 UTC. The object writes a day's bots once (`meta.bots`), so a day whose bots were written before the deploy
+  keeps bot scores from the old river until the next UTC day, and people's scores from before the deploy that day were
+  also made on the old river.
 - **Feed.** Each board keeps its newest 30 personal bests in `feed (k, id, n, s, t, b)`. A rename, a worse score or a
   repeated post adds nothing. A removal deletes the player's events too. The id never leaves the object.
 - **`GET /lab-api/pulse`** answers `{ day, boards: [{ game, daily, rows, today }], feed: [{ game, n, s, t, b? }] }`:
-  boards are `PULSE_GAMES` (lantern, sling, lantern-daily: games with a page; the other boards keep their data but are not
+  boards are `PULSE_GAMES` (lantern, lantern-daily, sling-daily: games with a page; the other boards keep their data but are not
   asked), rows are each board's top 5, `today` counts people whose best was set this UTC day, and the feed is the newest 20
   across boards (`t` in ms). It asks every board at once; a board that fails is left out (503 only when all fail). The
   answer, partial or not, is cached 30 s per UTC day. Origin rule as for board reads. Tests: `test/pulse.test.mjs`.
+
+### Sling's daily board and its proof (2026-11-30)
+
+- **A daily board.** Sling's only board is for "Today's garden", a new garden each UTC day, so its scores now go to
+  `sling-daily` (in `DAILY`: empty each day, bot rows, read cache keyed by day). The old board `sling` mixed scores from
+  different gardens; it keeps its rows and still answers reads, and is no longer asked by `/lab-api/pulse`.
+- **The proof.** The page posts `{ id, n, s, r, p }`, where `p = { d, t: [[tick, flower, kind, dx, dy], ...] }` is the run's
+  throws as main.js made them (`experiments/sling/proof.mjs`). After the ticket's own checks, the object builds the day's
+  garden with Sling's `sim.js` and replays the throws. The score is taken only if the replay wins, with the same number
+  of seeds, and claims no fewer seconds than the replay's ticks allow (a tick in flight is 1/60 s; a tick spent aiming
+  1/81 s, the quick pace; less one tick per throw). The ticket must also be as old as the replay's ticks at the quick
+  pace, less one second. A post without `p` (a page from before this change, on either board) gets 422. `p` is not stored.
+- **Review fixes (2026-12-01).** `sling` is in `CLOSED`: the page posts only to `sling-daily`, so the old board answers
+  every POST with 410. Before the garden is built, the ticket must be as old as the last throw's tick at the quick pace
+  (the replay runs at least that long), so a too-young ticket costs no build and no replay. A proof that fails spends its
+  ticket (it goes to `done` with no id, so no later post matches it and a start does not open it again): one ticket buys
+  at most one replay.
+- **Bounds.** Body 2,048 bytes on `sling` and `sling-daily` (256 elsewhere); at most 40 throws, a last tick of at most
+  300,000, pulls within ±1000, flower index under 64. A replay of 300,000 ticks took 166 to 548 ms in Node on a loaded
+  machine (`test/sling.test.mjs` prints it). The day's garden is built once per day per board and kept in `meta.garden`
+  with the route its solver found; a build took 3 to 973 ms in Node over 150 days. The first proof of the day pays for
+  that build, as part of its own check. The Worker sets no CPU limit (`wrangler.jsonc` has no `limits`), so the plan's
+  default applies; a limit under about 1 s would refuse real runs on the days with the slowest builds.
+- **Bots.** `sling-daily` gets three bot rows once per UTC day (`src/bots.mjs`, `experiments/sling/policies.mjs`). All
+  three follow the route the garden's build found and run no search: Quick bot throws it at once; Careful bot pauses a
+  whole wind and bird cycle (at least 2 s) and pulls ±1; Shaky bot pauses one cycle longer and pulls ±4. A throw that does
+  not do what the route's throw does is thrown again at the same phase. The three runs share a budget of 30,000 ticks a
+  day, and a bot that does not finish within it has no row. Over the 150 days from 2026-12-01, in Node: 150, 150 and 112
+  finished, Quick always at par; 0.5 ms on average and at most 8 ms for all three (the test asserts under 50 ms and the
+  budget). Lower bots scored above higher ones on 4 days and tied on 8.
+- **Who pays for the garden.** A request never builds the garden for the bots. When the bots are due and the garden is not
+  kept, the request notes the day (`meta.later`), sets the object's alarm and answers at once without bot rows; the alarm
+  builds the garden and writes the rows. A proof that arrives first builds it inline (its own check needs it), and the
+  bots then come with that request. A seeder that throws is logged and the day is marked done; it never fails a read or a
+  post (tested).
+- **What it does not stop.** A script that runs Sling's own solver can post a real par route. The replay proves that the
+  throws win the garden with that score; it does not prove a person threw them. Pull values from two engines could in
+  principle differ in the last bit of `Math.sin` or `Math.hypot`; the Sling browser check replays WebKit and Chromium
+  runs of two windy gardens in Node and gets the same ticks and score, but no phone has been tested.

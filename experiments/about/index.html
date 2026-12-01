@@ -40,7 +40,7 @@ account and install nothing.</p>
 
 <h2 id="terms">Terms of play</h2>
 <ul>
-  <li>The games are provided as they are, with no promise that they work on every device or keep working. Saves live in
+  <li>The games are provided as is, with no warranty: no promise that they work on every device or keep working. Saves live in
   your browser and can be lost if you clear its data.</li>
   <li>Names you type for a shared board or a dare link can be seen by other players. Do not use your real name, and keep
   names clean. Names that are rude or that impersonate someone may be removed without notice.</li>
@@ -50,15 +50,43 @@ account and install nothing.</p>
 </ul>
 
 <h2 id="privacy">Privacy</h2>
-<p>Most games record how a round is played to make the games better: taps and where they land on the screen, key presses
-outside text fields, button labels, timings, scores and page errors. Records carry a random id kept on this device, which links
-your play across these games, and are kept for 180 days. They hold no name, account or email. Each game says so on its first
-screen and has a switch to stop it; a browser that sends Do Not Track or Global Privacy Control is not recorded unless you switch
-recording on. The full notice: <a href="https://human.adamwhite.work/lab/privacy/">privacy</a>.</p>
-<p>Some pages also send one anonymous visit count per page load: the game's name, the website that linked here (its name only), a
-campaign tag from the link, the country and whether the screen is a phone, tablet or desktop. The count holds no id, cookie or
-address, and nothing is sent when the browser sends Do Not Track or Global Privacy Control.</p>
-<p>Cloudflare, which hosts the site, also counts page views and load times with its Web Analytics, which sets no cookie.</p>
+<p>The full notice is the lab's <a href="https://human.adamwhite.work/lab/privacy/">privacy page</a>; this is a short
+version of what it says for these games.</p>
+<ul>
+  <li><b>Play recording is on by default</b>, with a notice on each game's menu and a switch, "Record this play for the game
+  lab", to stop it. A browser that sends Do Not Track or Global Privacy Control is not recorded unless you tick that switch.
+  The one switch covers every lab game in this browser.</li>
+  <li>While it is on, a game sends its play events and an input trace: where a finger, mouse or pen presses, moves and lifts
+  (as fractions of the window; moves at most 20 times a second while pressed and 5 while hovering), which keys are pressed
+  outside text fields (by key code, such as ArrowLeft), the labels and element ids of buttons you tap, when the page is
+  hidden, shown, loses or gets focus, or is resized, frame timings, page error messages with a short stack trace (web
+  addresses cut to their path), and the device class with the window size, pixel ratio and whether the screen takes touch.
+  Inside a text field it records only that a key was pressed, never what you typed.</li>
+  <li>Each record carries a random player id kept in this browser. It links your play across the lab's games on this device;
+  it does not say who you are. A play record holds no name, email, account, cookie, IP address or user agent. If you add a
+  name when you send feedback, that name labels your player id and the play linked to it in the lab's private records.</li>
+  <li>Records are private to the people making the games and expire after 180 days. Switching recording off stops uploads
+  and removes the stored player id; records already received stay until they expire.</li>
+  <li>Some pages also send one anonymous visit count per page load: the game's name, the name of the website that linked
+  here, a campaign tag from the link, the country and whether the screen is a phone, tablet or desktop. It holds no id or cookie, and
+  nothing is sent under Do Not Track or Global Privacy Control.</li>
+  <li>Names other players can see: a name you type for Lantern's shared board or a dare link. Haul's ranked ladder keeps an
+  alias, a rating and results under a guest cookie, and shows the alias to others (the leaderboard and your opponent) only
+  if you tick "Show my alias, Elo and
+  ranked games on the leaderboard". Crumbwar's names are made up by the game.</li>
+  <li>The servers for the online games and the shared board use your IP address as the key of a rate limit (how often one
+  address can join or post); the rate limit does not keep it. The hosting provider, Cloudflare, sees the IP address of
+  every request. Request logs are on for this site (play.adamwhite.work) and for the lab: each request's log can hold the
+  time, the path, the status, the IP address and other request headers such as the user agent. Cloudflare keeps these
+  logs for at most seven days. The privacy page describes the lab's logs.</li>
+  <li>Cloudflare, which hosts the site, also counts page views and load times with its Web Analytics, which sets no cookie.</li>
+  <li>The tester notes page has its own notice on that page.</li>
+  <li>To ask for a name or your play records to be removed, open an issue on
+  <a href="https://github.com/adam0white/games/issues">GitHub</a> with the name, or the player or run reference the game
+  shows, and nothing else personal.</li>
+  <li>The games are not aimed at children, and we do not knowingly collect anything from children under 13. If you
+  believe a child under 13 has sent a name or play records, tell us the same way and we will delete them.</li>
+</ul>
 
 <section id="support" hidden>
 <h2>Support the games</h2>
@@ -73,8 +101,8 @@ can also report a problem. Third-party art and sound are credited in each game's
 <p class="muted">Last changed 2026-11-30.</p>
 </main>
 <script type="module">
-import { supportButton } from '/kit/income.js';
-if (supportButton(document.getElementById('support-slot'), { game: 'about' })) document.getElementById('support').hidden = false;
+import { supportButton } from '../kit/income.js';
+if (supportButton(document.getElementById('support-slot'), { game: 'about', profile: true })) document.getElementById('support').hidden = false;
 </script>
 </body>
 </html>

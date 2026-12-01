@@ -24,7 +24,10 @@ export const MAIN = [
 // Stand-alone experiments, each waiting for a play and a decision: fold into a bigger game, move to small games, or drop.
 // Empty since 2026-11-29: the owner moved all ten into the small games ("Other experiments can be moved into small
 // games"); they keep their addresses and are listed in experiments/small/catalog.js.
-export const EXPERIMENTS = [];
+export const EXPERIMENTS = [
+  ['/advisors/', 'Two Advisors', 'Twelve days, two voices at your shoulders, one village that remembers what you chose.'],
+  ['/defence/', 'Body Defence', 'Hold the gut lining: open pools of immune cells, carry protein home, and choose when to raise the alarm.'],
+];
 
 // Trial pages for a bigger game (notes in experiments/all/NOTES.md). Fourth item: the game it is for.
 export const TRIALS = [

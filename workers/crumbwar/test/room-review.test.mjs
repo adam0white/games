@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mockRoom, join } from './helpers/room.mjs';
+import { mockRoom, join, Directory, Room, worker } from './helpers/room.mjs';
 import { writePing, SNAP, readWelcome, Reader } from '../public/crumbwar/shared/proto.js';
 import { TICK_HZ } from '../public/crumbwar/shared/config.js';
 import { addFood } from '../src/sim.mjs';
@@ -11,6 +11,19 @@ function welcomeToken(c) {
   r.u8();
   return readWelcome(r).token;
 }
+
+test('the room counts active and resumable seats across an IPv6 prefix', async t => {
+  const room = mockRoom(t);
+  const first = await join(room, 'ip=2001:db8::1');
+  await join(room, 'ip=2001:db8::2');
+  await join(room, 'ip=2001:db8::3');
+  await join(room, 'ip=2001:db8::4');
+  room.webSocketClose(first.ws);
+  const refused = await room.fetch(new Request('https://room/?ip=2001:0DB8:0:0::5'));
+  assert.equal(refused.status, 429);
+  await join(room, 'ip=2001:db8:0:1::5');
+  await join(room, 'explicit=1&resume=' + first.token + '&ip=2001:db8::6');
+});
 
 for (const { code, reason, replies } of [
   { code: 1005, reason: '', replies: [[]] }, // a Close frame with no status
@@ -75,6 +88,22 @@ test('lag eviction preserves same-round progress', async t => {
   room.tick();
   assert.equal(c.ws.closed, 4004);
   assert.equal((await resume(room, c)).ant.score, 18);
+});
+
+test('a player who acknowledges snapshots but never steers loses the seat after 90 seconds', async t => {
+  const room = mockRoom(t), client = await join(room);
+  for (let second = 1; second <= 90; second++) {
+    for (let tick = 0; tick < TICK_HZ; tick++) t.mock.timers.tick(1000 / TICK_HZ);
+    const snapshot = client.ws.sent.findLast(bytes => bytes[0] === SNAP);
+    const lastTick = new DataView(snapshot.buffer, snapshot.byteOffset).getUint32(1, true);
+    room.webSocketMessage(client.ws, writePing(second, lastTick));
+  }
+  assert.equal(room.people(), 1);
+  for (let tick = 0; tick < TICK_HZ; tick++) t.mock.timers.tick(1000 / TICK_HZ);
+  assert.equal(client.ws.closed, 4003);
+  assert.equal(room.stat.kickIdle, 1);
+  assert.equal(room.people(), 0);
+  assert.equal(room.ghosts.size, 0);
 });
 
 test('a silent resume gets a fresh ping window and releases its seat on the room timer', async t => {
@@ -219,6 +248,35 @@ test('a full room reserves a disconnected seat for the original player until exp
   t.mock.timers.setTime(Date.now() + 30_000);
   assert.notEqual((await join(room)).token, first.token);
 });
+
+for (const thirdFull of [false, true]) {
+  test(`three room attempts end with ${thirdFull ? 'busy when all are full' : 'admission to the last room'}`, async t => {
+    const full = mockRoom(t);
+    full.cap = 1;
+    await join(full);
+    const empty = new Room(full.ctx, full.env);
+    const directory = new Directory(full.ctx, {});
+    const tried = [];
+    const env = {
+      DIRECTORY: { getByName: () => ({
+        assign: async (...args) => directory.assign(...args),
+        cancel: async (...args) => directory.cancel(...args),
+      }) },
+      ROOM: { idFromName: name => name, get(name) {
+        tried.push(name);
+        return !thirdFull && name === 'enam-2' ? empty : full;
+      } },
+    };
+    const request = new Request('https://game.test/crumbwar/play', { headers: { Upgrade: 'websocket', Origin: 'https://game.test' } });
+    const response = await worker.fetch(request, env);
+    assert.deepEqual(tried, ['enam-0', 'enam-1', 'enam-2']);
+    assert.equal(full.stat.refusedFull, thirdFull ? 3 : 2);
+    assert.equal(response.status, thirdFull ? 503 : 101);
+    for (const room of directory.list()) {
+      if (thirdFull || room.name !== 'enam-2') assert.equal(room.pending, 0);
+    }
+  });
+}
 
 test('a disconnected Rush carrier leaves the crumb and cannot hold or score the hill', async t => {
   const room = mockRoom(t, 'rush'), carrier = await join(room), rival = await join(room);

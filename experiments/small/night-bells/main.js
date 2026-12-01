@@ -517,6 +517,7 @@ window.bellsState = () => ({
 if (query.get('test') === '1') window.bellsPicture = async () => { const p = picture || await makePicture(); if (!p) return null; return await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(p); }); };
 if (query.get('test') === '1') window.bellsAdvance = seconds => { if (mode === 'play') { for (let i = 0; i < Math.ceil(Math.min(120, Math.max(0, seconds)) / DT) && mode === 'play'; i++) update(); } return window.bellsState(); };
 applyPalette(); menu(); requestAnimationFrame(frame);
+if (query.get('daily') === '1') $('daily').click();
 
 // The notice is on the menu card, seen before Play; the switch is on the pause card.
 rec.notice($('menu').firstElementChild); rec.toggle($('paused').firstElementChild);

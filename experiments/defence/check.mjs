@@ -1,0 +1,124 @@
+// Node checks for Body Defence: node experiments/defence/check.mjs [--mutate=nobind|noinflame|nomemory|unversioned] [--seeds=N]
+// The pass lines from DESIGN.md that can be checked without a browser. Each line also proves it can fail: a known-bad
+// rule (rushers that survive binding, inflammation that costs nothing, no memory, an unversioned save) is run beside the
+// real one and must break the line. With --mutate=... the whole check runs against that bad rule and must exit 1.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { newRun, step, act, done, result, toSave, fromSave, foeRadius, GRADE, COST, KINDS, FIRST_WAVE_AT, SAVE_KEY, SAVE_VERSION, WAVES, TPS, FOES } from './sim.js';
+import { play, summary, drive, OPTS } from './bots.mjs';
+import { tables } from './words.js';
+
+const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) ?? '').split('=')[1];
+const mutate = arg('mutate') ?? '';
+const SEEDS = Number(arg('seeds') ?? 30);
+const opts = OPTS[mutate] ?? {};
+const load = mutate === 'unversioned' ? o => (o && typeof o === 'object' ? { ...o, ev: [] } : null) : fromSave;
+let failed = 0, passed = 0;
+function line(name, fn) {
+  try { fn(); passed++; console.log(`ok   ${name}`); }
+  catch (e) { failed++; console.log(`FAIL ${name}\n     ${e.message.split('\n')[0]}`); }
+}
+const pc = x => `${Math.round(100 * x)}%`;
+const memo = new Map();
+const sum = (name, o = opts, n = SEEDS) => { const k = `${name}|${JSON.stringify(o)}|${n}`; if (!memo.has(k)) memo.set(k, summary(name, n, o)); return memo.get(k); };
+
+// ---------------------------------------------------------------- 1 to 3: who wins
+line('1. doing nothing loses every seed', () => assert.equal(sum('idle').wins, 0));
+line('2. random placement (same collector) wins at most 30%', () => { const r = sum('random'); assert.ok(r.wins <= 0.3, pc(r.wins)); });
+line('3. the sensible mixed plan wins at least 90%', () => { const r = sum('sensible'); assert.ok(r.wins >= 0.9, pc(r.wins)); });
+
+// ---------------------------------------------------------------- 4 and 5: depth, and binding death
+const depthProblems = o => {
+  const mixed = sum('sensible', o), out = [];
+  for (const k of ['only-eat', 'only-rush', 'only-mark']) {
+    const r = sum(k, o);
+    if (!(r.wins <= mixed.wins - 0.3 && r.kept <= mixed.kept - 0.15)) out.push(`${k} ${pc(r.wins)} wins, ${pc(r.kept)} kept against mixed ${pc(mixed.wins)}, ${pc(mixed.kept)}`);
+  }
+  return out;
+};
+line('4. depth: each one-kind plan wins 30 points fewer and keeps 15 points less tissue than the mixed plan', () => { const p = depthProblems(opts); assert.deepEqual(p, [], p.join('; ')); });
+line('5. known bad: rushers that survive binding break the depth line', () => assert.ok(depthProblems(OPTS.nobind).length > 0, 'depth held with deathless rushers'));
+
+// ---------------------------------------------------------------- 6: inflammation
+const inflameProblems = o => {
+  const sens = sum('sensible', o), spam = sum('spam', o), none = sum('sensible-nosignal', o), out = [];
+  if (!(spam.kept <= sens.kept - 0.05)) out.push(`signalling whenever possible kept ${pc(spam.kept)} against ${pc(sens.kept)}`);
+  if (!(none.kept <= sens.kept - 0.05)) out.push(`never signalling kept ${pc(none.kept)} against ${pc(sens.kept)} (a well-timed signal must pay)`);
+  return out;
+};
+line('6. inflammation: signalling always costs tissue; signalling at the right time pays', () => { const p = inflameProblems(opts); assert.deepEqual(p, [], p.join('; ')); });
+line('6. known bad: with inflammation free, signalling always is no longer worse', () => assert.ok(inflameProblems(OPTS.noinflame).length > 0, 'spam still lost with free inflammation'));
+
+// ---------------------------------------------------------------- 7: memory
+const memoryGain = o => sum('sensible', o).kept - sum('sensible', { ...o, noMemory: true }).kept;
+line('7. memory pays: the sensible plan keeps at least 3 points more tissue with memory than without', () => { const d = memoryGain(opts); assert.ok(d >= 0.03, `gain ${pc(d)}`); });
+line('7. known bad: with memory removed the gain is gone', () => assert.ok(memoryGain(OPTS.nomemory) < 0.03));
+line('7. memory is visible: a cleared kind raises damage and marks later pathogens of that kind', () => {
+  const s = play('sensible', 3, opts, { maxSeconds: 60 });
+  if (opts.noMemory) assert.fail('memory is off');
+  assert.ok(s.mem.bac > 0, 'nothing cleared in a minute');
+});
+
+// ---------------------------------------------------------------- 8: node infection
+line('8. without eaters, tissue cells stay taken or scarred at least twice as long; only eaters clean them', () => {
+  const r = sum('only-rush'), m = sum('sensible');
+  assert.ok(r.infected >= 2 * m.infected, `${r.infected.toFixed(0)} s against ${m.infected.toFixed(0)} s`);
+  for (const k of ['only-rush', 'only-mark']) for (let seed = 1; seed <= 5; seed++) assert.equal(play(k, seed, opts).stats.cleansed, 0, `${k} cleaned a cell`);
+});
+line('8. a virus that enters a tissue cell leaves the path: nothing can target it while hidden', () => {
+  const s = newRun(5, opts); s.wave = 2; s.next = 0; // wave 3 sends viruses past a tissue cell on the right path
+  for (let i = 0; i < 40 * TPS && !s.hosts.some(h => h.inf); i++) step(s);
+  const h = s.hosts.findIndex(x => x.inf);
+  assert.ok(h >= 0, 'no tissue cell was taken');
+  assert.ok(!s.foes.some(f => f.k === 'vir' && Math.hypot(f.x - s.hosts[h].x, f.y - s.hosts[h].y) < 2), 'the hidden virus is still on the path');
+});
+
+// ---------------------------------------------------------------- 9 to 12
+line('9. the collector matters: the mixed plan with an idle collector wins at most 10%', () => { const r = sum('no-collect'); assert.ok(r.wins <= 0.1, pc(r.wins)); });
+line('10. a sensible run lasts 5 to 10 minutes at 1x (estimate from sim ticks)', () => { const m = sum('sensible').seconds / 60; console.log(`     ${m.toFixed(1)} min of sim time`); assert.ok(m >= 5 && m <= 10); });
+line('11. first choice inside 20 s: a pool is affordable at second 0 and the first wave comes at second 15', () => {
+  const s = newRun(1, opts);
+  assert.ok(KINDS.every(k => s.prot >= COST[k]), 'not every kind is affordable at the start');
+  assert.ok(FIRST_WAVE_AT <= 15);
+  for (let i = 0; i < FIRST_WAVE_AT * TPS + 1; i++) step(s);
+  assert.equal(s.wave, 1, 'the first wave has not started at second 15');
+});
+line('12. the difficulty gradient has no problems out to wave 8 and far past it', () => {
+  assert.deepEqual(GRADE.problems([0, 1, 2, 3, 4, 5, 6, 7]), []);
+  assert.deepEqual(GRADE.problems([0, 1, 2, 4, 8, 16, 32]), []);
+});
+line('12. rules and visuals agree: a pathogen is drawn smaller as its health falls', () => {
+  for (const k of Object.keys(FOES)) { const f = { k, hp: FOES[k].hp, max: FOES[k].hp }, sizes = [1, 0.75, 0.5, 0.25].map(u => foeRadius({ ...f, hp: f.max * u })); for (let i = 1; i < sizes.length; i++) assert.ok(sizes[i] < sizes[i - 1], `${k} did not shrink`); }
+});
+
+// ---------------------------------------------------------------- 13: the save
+line('13. save: versioned key, mid-wave round trip finishes exactly like an unbroken run, other versions refused', () => {
+  assert.equal(SAVE_KEY, 'defence:run:v1'); assert.equal(SAVE_VERSION, 1);
+  const a = newRun(11, opts), b = newRun(11, opts);
+  drive(a, 'sensible', 200 * TPS); drive(b, 'sensible', 200 * TPS);
+  while (!(b.phase === 'wave' && b.foes.length >= 3) && !done(b)) { drive(a, 'sensible', 1); drive(b, 'sensible', 1); }
+  assert.equal(a.phase, 'wave', 'never mid-wave after 200 s');
+  const c = load(JSON.parse(JSON.stringify(toSave(b))));
+  assert.ok(c, 'the save did not load');
+  drive(a, 'sensible', 900 * TPS); drive(c, 'sensible', 900 * TPS);
+  assert.deepEqual(result(c), result(a));
+  assert.equal(load({ ...toSave(a), v: 2 }), null, 'a save from another version loaded');
+  const { v, ...unversioned } = toSave(a); assert.equal(load(unversioned), null, 'an unversioned save loaded');
+  assert.equal(load('nonsense'), null);
+});
+line('13. the same seed and the same inputs give the same run', () => assert.deepEqual(result(play('random', 9, opts)), result(play('random', 9, opts))));
+
+// ---------------------------------------------------------------- words
+line('words: English and Turkish have the same keys, none empty', () => {
+  const en = Object.keys(tables.en).sort(), tr = Object.keys(tables.tr).sort();
+  assert.deepEqual(tr, en);
+  for (const l of ['en', 'tr']) for (const [k, v] of Object.entries(tables[l])) assert.ok(String(v).trim(), `${l}.${k} is empty`);
+});
+line('words: the play screen names no cell and no pathogen (show, don\'t name)', () => {
+  const page = readFileSync(new URL('./main.js', import.meta.url), 'utf8') + readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+  for (const w of ['macrophage', 'neutrophil', 'bacteri', 'virus', 'fung']) assert.ok(!new RegExp(`['"\`>][^'"\`<]*${w}`, 'i').test(page.replace(/import[^\n]*\n/g, '')), `"${w}" is written into the page`);
+  for (const k of Object.keys(tables.en)) if (/macrophage|neutrophil|bacteria|virus|fungus/i.test(tables.en[k])) assert.ok(['saw', 'k_bac', 'k_vir', 'k_fun'].includes(k), `${k} names a cell or pathogen`);
+});
+
+console.log(`\n${passed} passed, ${failed} failed${mutate ? ` (mutation: ${mutate})` : ''}`);
+process.exit(failed ? 1 : 0);

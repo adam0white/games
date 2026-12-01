@@ -204,7 +204,8 @@ async function hintChecks() {
   const HK = 'kit-selftest-hint', el = document.getElementById('hintpad'), wait = ms => new Promise(done => setTimeout(done, ms));
   // A browser may run animation frames slowly (CI's WebKit does), so a change the hint makes on a frame is waited for, up to 2 s.
   const soon = async fn => { for (let i = 0; i < 40 && !fn(); i++) await wait(50); return fn(); };
-  const shown = () => !!document.querySelector('.kit-hint.on'), down = () => el.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 5, pointerType: 'touch', bubbles: true }));
+  const shown = () => !!document.querySelector('.kit-hint.on'), at = (type, x) => el.dispatchEvent(new PointerEvent(type, { pointerId: 5, pointerType: 'touch', clientX: x, clientY: 0, bubbles: true }));
+  const down = () => at('pointerdown', 0), slide = () => { down(); at('pointermove', 20); at('pointerup', 20); }, tap = () => { down(); at('pointerup', 0); };
   localStorage.removeItem(HK);
   let playing = false; const help = hint(el, { kind: 'stick', key: HK, when: () => playing, delay: 150 });
   await wait(300); check('hint: not shown while the game is not in play', () => !shown() && !help.shown);
@@ -216,6 +217,12 @@ async function hintChecks() {
   playing = true; const back = await soon(shown); check('hint: back when play goes on', () => back);
   down(); check('hint: the first input ends it and remembers the player', () => !document.querySelector('.kit-hint') && !help.shown && localStorage.getItem(HK) === '1');
   await wait(300); check('hint: it does not come back', () => !document.querySelector('.kit-hint'));
+  // travel (lab-7rm): a bare tap neither ends it nor remembers the player; two bring it before its delay; a press that travels ends it.
+  localStorage.removeItem(HK); const moving = hint(el, { kind: 'hold-and-move', key: HK, when: () => true, delay: 60000, travel: true });
+  tap(); check('hint: with travel, a bare tap does not end it', () => !!document.querySelector('.kit-hint') && localStorage.getItem(HK) === null);
+  tap(); const early = await soon(() => moving.shown);
+  check('hint: with travel, two bare taps bring it before its delay', () => early && localStorage.getItem(HK) === null);
+  slide(); check('hint: with travel, a press that travels ends it and remembers the player', () => !document.querySelector('.kit-hint') && !moving.shown && localStorage.getItem(HK) === '1');
   localStorage.removeItem(HK); const steer = hint(el, { kind: 'drag', key: HK, when: () => true, delay: 0 }); await soon(() => steer.shown);
   const move = kind => el.dispatchEvent(new PointerEvent('pointermove', { pointerId: 6, pointerType: kind, bubbles: true }));
   move('touch'); const stayed = steer.shown; move('mouse');
@@ -239,7 +246,7 @@ try { await labChecks(); } catch (e) { check(`lab: checks ran to the end (${e.me
 
 // room.js: codes, links, and a table kept in step through a stand-in socket (the real server is tested in workers/lab-ai/test/table.test.mjs).
 check('room: a new code is four letters and cleans to itself', () => { const c = newCode(); return /^[A-Z]{4}$/.test(c) && cleanCode(c.toLowerCase() + ' ') === c && cleanCode('ab1') === ''; });
-check('room: the link carries only the code, and reads back', () => { const at = { href: 'https://play.example/small/pitch/?date=2026-01-01#x' }, link = linkFor('QWER', at); return link === 'https://play.example/small/pitch/?room=QWER' && codeFromLink({ href: link }) === 'QWER' && codeFromLink(at) === ''; });
+check('room: the link carries only the code and src=friend, and reads back', () => { const at = { href: 'https://play.example/small/pitch/?date=2026-01-01#x' }, link = linkFor('QWER', at); return link === 'https://play.example/small/pitch/?room=QWER&src=friend' && codeFromLink({ href: link }) === 'QWER' && codeFromLink(at) === ''; });
 {
   const sent = [], got = [], states = []; let sock = null;
   class Fake { constructor(url) { this.url = url; this.readyState = 1; sock = this; } send(text) { sent.push(JSON.parse(text)); } close() { this.readyState = 3; } }

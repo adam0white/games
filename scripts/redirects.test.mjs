@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHandler } from '../src/worker.mjs';
+import { createHandler, ROOT_ICONS } from '../src/worker.mjs';
 import { Script, runInNewContext } from 'node:vm';
 import { validateRegistry } from './lib.mjs';
 import { archivedHosts, labMoved, pageMoved } from '../worker-settings.mjs';
@@ -38,6 +38,21 @@ test('play root is the all-games page and game paths reach assets', async () => 
   // Files beside the page and look-alike names are still assets.
   for (const path of ['/all/NOTES.md', '/all-x/', '/alley/']) assert.equal(await (await get(`https://play.adamwhite.work${path}`)).text(), 'asset', path);
   assert.equal(await (await get('https://play.adamwhite.work/rope/')).text(), 'asset');
+});
+test('icons a browser asks for at the root are the root page\'s icons', async () => {
+  // dist/ has no files at its top level, so with the real top-level list these were 404s (seen live, 2026-12-01).
+  const live = createHandler(games, [], ['all', 'rope']), seen = [];
+  const env = { ASSETS: { fetch: request => { seen.push(new URL(request.url).pathname); return new Response('icon'); } } };
+  for (const [path, file] of Object.entries({ '/favicon.ico': '/all/favicon.ico', '/apple-touch-icon.png': '/all/apple-touch-icon.png', '/apple-touch-icon-precomposed.png': '/all/apple-touch-icon.png' })) {
+    seen.length = 0;
+    const response = await live.fetch(new Request(`https://play.adamwhite.work${path}`), env);
+    assert.equal(response.status, 200, path);
+    assert.deepEqual(seen, [file], path);
+  }
+  // The files they point at are in the root page's folder (the mock above would pass a missing one).
+  for (const file of new Set(Object.values(ROOT_ICONS))) assert.ok(existsSync(new URL(`../experiments/all/${file}`, import.meta.url)), file);
+  // Other root names stay probes.
+  assert.equal((await live.fetch(new Request('https://play.adamwhite.work/favicon.png'), env)).status, 404);
 });
 test('old experiment links move permanently to the top level and keep the query', async () => {
   const cases = {

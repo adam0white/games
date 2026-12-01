@@ -298,6 +298,14 @@ export function think(sim, t, mind = 1) {
     return out;
   }
   if (sealed) return out;
+  // A timid rival's one probe (a mission's `probe`, per cent of the day): between the two marks it sends a quarter of its
+  // soldiers at the other door, once the player has met no fighting all day; after the second mark it calls them home.
+  // The first mission's player meets a fight once and cannot lose to it (Adam's gradient: start easy, harden soon).
+  if (mood === 0 && sim.mission.probe && foe >= 0 && mind.probe !== false) {
+    const [p0, p1] = sim.mission.probe, on = sim.tick * 100 >= cfg.duskTick * p0 && sim.tick * 100 < cfg.duskTick * p1;
+    if (on) { if (!raids.length && live.length < TRAILS && majors >= 3) { const ed = sim.door[foe]; out.push({ team: t, type: CMD.TRAIL, kind: KIND.RAID, level: 1, points: [ed % sw, Math.floor(ed / sw)] }); } return out; }
+    if (sim.tick * 100 >= cfg.duskTick * p1) for (const k of raids) if (atDoor(k)) out.push({ team: t, type: CMD.ERASE, trail: k });
+  }
   if (raids.length && (majors < 3 || (strike && (!atDoor(raids[0]) || sim.trMode[t * TRAILS + raids[0]] === MODE.LOOT)) || (!strike && atDoor(raids[0]) && majors * 2 < foeMajors))) for (const k of raids) out.push({ team: t, type: CMD.ERASE, trail: k });
   else if (!raids.length && live.length < TRAILS && foe >= 0) {
     if (strike) { const ed = sim.door[foe]; out.push({ team: t, type: CMD.TRAIL, kind: KIND.RAID, level: majors >= need * 2 ? 3 : 2, points: [ed % sw, Math.floor(ed / sw)] }); }

@@ -11,7 +11,7 @@ this change and passes after (names start with "review 2026-12-01"). Not deploye
 | 2. River ticket table filled | 20,000 open tickets made every start 503 | A full table drops its oldest ticket, as `boardStart` since PR 559 |
 | 3. Lantern board waited out | 18 points/s for 6 h: 388,000 accepted | `lantern` and `lantern-daily`: 14/s, ticket at most 3 h old, at most 100,000 (`LIMITS[game].hours` is new; Sling and the default stay at 6 h) |
 | 4. Quick Race squatted | 8 sockets that never sent `hi` filled `open` | A race socket with no `hi` for 15 s is closed at the next arrival or alarm |
-| 5. Names posing as bots | `Drift.bot`, `Drift_bot`, `Drlft bot` passed | A name whose flattened form (the rude-word flattening) ends in "bot" or equals a bot's is shown as Player |
+| 5. Names posing as bots | `Drift.bot`, `Drift_bot`, `Drlft bot` passed | A name whose flattened form (lower case, no spaces, dots, dashes or underscores, digit swaps undone; `flatName` in `board.mjs`) ends in "bot" or equals a bot's is shown as Player |
 
 ### Bounds and why
 
@@ -20,11 +20,11 @@ this change and passes after (names start with "review 2026-12-01"). Not deploye
 - River speed (`sim.js`, one unit is 10 m), same worst case: night 50 after five rebirths 780 m in 22.7 s (34.4 m/s), top tower level 33.8 m/s, endless river to 30,000 m about 30 m/s. A tower try that starts part-way up the top level (`startAt`, the page takes the ticket after it) is faster over its few seconds: 387 m in 8.4 s from floor 5 with a boost at once. With the ticket 4 s late (`BOARD_WAIT`) those short tries need up to 212 m of slack at 40 m/s, whatever the rate (floor 9 is 75 m in 2 s), so slack went from 50 to 250 m (a forger gains 200 m a ticket) and the rate to 40. A test runs the sim against all of them; with 250 m of slack it still passes at 34 m/s, so 40 has some margin, and it fails with slack at 200 m. Night and tower runs end at 780 m, so only endless runs approach `perRun`.
 - River ticket life 2 h: the slowest honest 30 km is an endless run of about half an hour; 2 h leaves room for pauses.
 - Room `hi` deadline 15 s: the page sends `hi` as its socket opens (`experiments/lantern/modes/race.js`). The sweep runs at each arrival and in `alarm()`; there is no timer of its own, because the object's one alarm is the Ready deadline's. A silent socket keeps its place until someone else arrives. Close code 1008.
-- Nothing derived from the address is stored or held: `river_runs` keeps its two columns (`r`, `t`), and the room gets no address header.
+- ~~Nothing derived from the address is stored or held: `river_runs` keeps its two columns (`r`, `t`).~~ Corrected at the merge with main (below): main's community-server review (5107ffae) added a hash of (day, address) to each open river ticket and a per-address cap. This round added no address data of its own; the room still gets no address header.
 
 ### Tests changed to the new numbers
 
-`river.test.mjs`: the flood test posts 2,000 m a minute and still expects one 200 and nine 422s; the goal test posts 2,000 m a minute; the page test waits 310 s for 12,345 m. `board.test.mjs`: the endpoint posts 890 in 60 s; Sling's line includes `hours`; the fake Board passes `hours`. `pulse.test.mjs`: Lantern's line is the new one, and `Robot` is now Player. `room.test.mjs` checks that a race socket's attachment holds only `done, hiBy, id, inRound, n, readyBy, round, times`; `river.test.mjs` checks that `river_runs` has only `r` and `t`.
+`river.test.mjs`: the flood test posts 2,000 m a minute and still expects one 200 and nine 422s; the goal test posts 2,000 m a minute; the page test waits 310 s for 12,345 m. `board.test.mjs`: the endpoint posts 890 in 60 s; Sling's line includes `hours`; the fake Board passes `hours`. `pulse.test.mjs`: Lantern's line is the new one, and `Robot` is now Player. `room.test.mjs` checks that a race socket's attachment holds only `done, hiBy, id, inRound, n, readyBy, round, times`; `river.test.mjs` checks that `river_runs` has `ip`, `r` and `t` and holds no raw address (until the merge: only `r` and `t`).
 
 ### Verification
 
@@ -36,10 +36,19 @@ this change and passes after (names start with "review 2026-12-01"). Not deploye
 ### Still open
 
 - Replay verification is the proper fix for boards and the river: the page sends the seed and input log, the server runs `sim.js` (as `bots.mjs` already does for the bot rows). Until then a ticket only bounds a forged score or distance.
-- One address can still light the river: 4 tickets under 4 fresh board ids, each claiming 30,000 m after 744 s, reach 100 km in about 12.4 minutes (within `PER_IP` 6/min). Many addresses (or IPv6 /64s) do it faster. A goal check needs replay or a per-address limit (below).
+- One address can still light the river: 4 tickets under 4 fresh board ids, each claiming 30,000 m after 744 s, reach 100 km in about 12.4 minutes (within `PER_IP` 6/min). Many addresses (or IPv6 /64s) do it faster. A goal check needs replay. Main's per-address cap (4 open tickets, below) keeps this figure: the attack uses exactly 4.
 - One sender can still fill Quick Race with 8 sockets that say `hi`.
 - Bot-name filter: a letter from another script (Cyrillic о in "bоt") or "Drift bot 2" still passes; Abbot, Talbot and Robot become Player.
-- Option for the owner, not built: a per-address limit. River: store a 24-bit SHA-256 of `riverip:<week>:<limiter key>` with each open ticket (at most 2 h, a new `river_runs` column) and allow 2 open tickets per hash, dropping the oldest; the 12.4-minute residual becomes about 21 minutes per address. Room: the Worker passes the Durable Object a 16-bit FNV-1a tag of the limiter key, held in the socket attachment, and `open` takes 2 sockets per tag; one sender then needs 4 tags to fill Quick Race. Privacy cost: both are new data derived from the address, against the board's "no address is stored" promise and `AGENTS.md` ("a new kind of personal data still needs an owner decision"). Neither hash names one address, but households behind one address would share the limit (three players at once lose a river run; a third socket gets "full").
+- Option for the owner, river part built by main (5107ffae) at 4 tickets, room part not built: a per-address limit. River: store a 24-bit SHA-256 of `riverip:<week>:<limiter key>` with each open ticket (at most 2 h, a new `river_runs` column) and allow 2 open tickets per hash, dropping the oldest; the 12.4-minute residual becomes about 21 minutes per address. Room: the Worker passes the Durable Object a 16-bit FNV-1a tag of the limiter key, held in the socket attachment, and `open` takes 2 sockets per tag; one sender then needs 4 tags to fill Quick Race. Privacy cost: both are new data derived from the address, against the board's "no address is stored" promise and `AGENTS.md` ("a new kind of personal data still needs an owner decision"). Neither hash names one address, but households behind one address would share the limit (three players at once lose a river run; a third socket gets "full").
+
+### Merged with main (2026-11-30)
+
+Main's lab-ai community-server review (5107ffae: day stamp, per-address caps, river tickets, club join, Sling proof, alarms) reached the same two river and board files. One design now, main's structure with this round's tighter bounds on top:
+
+- River tickets: main's `riverStart(sql, r, now, ip)` with the `ip` column (SHA-256 of `river:<day>:<address key>`, core.mjs `addressTag`), `RIVER.perAddress` 4 (a fifth drops that address's oldest), a full table drops its oldest (both sides had made this change; main's code kept), a held ticket started again changes nothing. This round's numbers on top: `perSecond` 40, `slack` 250, `hours` 2. Per address that is at most 4 x 40 m/s.
+- Boards: main's per-address new-id cap (`BOARD.perAddressNew` 20, `newby` table), Sling proof (`prove`, `proofBody`), `sling` closed and `sling-daily` added, day re-stamp after the body. This round's on top: `LIMITS[game].hours` (Lantern 3 h; `sling` and `sling-daily` carry `hours: RUN.hours`), Lantern 14/s and 100,000. `Board.put` takes `(q, now, need, day, perSecond, game, who, hours)`: main's `who`, then this round's `hours`.
+- Names: main's word-based `rudeName` (lab-b7o); this round's `botName` keeps its own `flatName` (the old flattening), since `rudeName` no longer flattens. Main's two new bots (Quick, Shaky) end in "bot", so they are covered.
+- Tests: main's river tests posted 3,000 m a minute, past 40 m/s plus 250 m; they now post 2,000 m (the flood test expects main's answers: the first six tickets dropped by the per-address cap, one 200, three overlaps). `table.test.mjs` "codes and links" failed on main itself since 128c1db2 (links carry `src=friend`); its expected link now has `&src=friend`.
 
 ## 2026-11-24 · Race readiness and quest retry
 
@@ -57,3 +66,10 @@ this change and passes after (names start with "review 2026-12-01"). Not deploye
 - Ant Quests passed both full scenarios and 7 fallback cases per phone profile. Each full scenario completed 12 of 12 quests with 8 requests and zero page or console errors. WebKit finished in 122.53 s and 122.62 s. Chromium finished in 122.62 s and 122.68 s. The timeout scenario recorded 8 fetch aborts on each engine. Menu, play and results screenshots were inspected on both profiles for both experiments.
 - The repository observability check passed 3 of 3 tests. The worker configuration matches its starting version.
 - The phone checks use test doubles for the remote endpoints. Production alarms, hibernation on the edge and the live quest error rate after retry remain unverified. The quest client still aborts its fetch at 4,000 ms, so later retry responses may arrive after it has stopped waiting.
+
+## 2026-11-30 · Rude-name filter matches words (lab-b7o)
+
+- The old rule matched every listed word anywhere in the name with separators removed. A live check showed Nazim, Nazif, Nazik, Scunthorpe and Penistone refused: Haul refused them as aliases, dare links dropped them and boards stored "Player". Turkish players are an audience.
+- The rule now cuts a name into words (non-letters, case changes, runs of single letters joined) and gives each listed word a kind: ANY (anywhere, the old rule; fuck, bitch, whore, nigg, asshole, hitler), START (word start) or WORD (whole word, optional final s; nazi, penis, vagina, porn). ALLOW holds real names a START or ANY word would catch (Shital, Shitara, Slutsky, Niggli). The code is in `board.mjs` and `experiments/kit/names.js`; `scripts/names.test.mjs` checks the lines are identical and the answers agree.
+- Evidence: `/usr/share/dict/words` and `propernames` (about 236,000 entries) run through both rules locally. The new rule blocks one word the old passed (`fag`, added on purpose) and frees 100 (Ashkenazim, Nazirite, Penistone, vaginal, pornography and others). Every earlier offensive test case still fails.
+- Known gaps: an all-lowercase name with nazi glued to another word (`nazisam`) now passes, because Nazik and Nazim must. Rows already stored as "Player" stay as they are. Nazi is itself a Persian and Turkish given name and stays blocked.

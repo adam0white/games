@@ -13,7 +13,7 @@ function fakeEnv({ perIp = 1000 } = {}) {
   return {
     objects, keys,
     PER_IP: { limit: async ({ key }) => { keys.push(key); counts[key] = (counts[key] || 0) + 1; return { success: counts[key] <= perIp }; } },
-    DAILY: { idFromName: n => n, get: id => { if (!objects.has(id)) { const sql = fakeSql(); objects.set(id, { sql, riverRead: async w => riverRead(sql, w), riverStart: async (r, now) => riverStart(sql, r, now), riverAdd: async (q, now, w) => riverAdd(sql, q, now, w) }); } return objects.get(id); } },
+    DAILY: { idFromName: n => n, get: id => { if (!objects.has(id)) { const sql = fakeSql(); objects.set(id, { sql, riverRead: async w => riverRead(sql, w), riverStart: async (r, now, ip) => riverStart(sql, r, now, ip), riverAdd: async (q, now, w) => riverAdd(sql, q, now, w) }); } return objects.get(id); } },
   };
 }
 const ID = n => `player-${String(n).padStart(4, '0')}-0123456789abcdef`, RUN = n => `run-${String(n).padStart(6, '0')}-0123456789abcdef`;
@@ -86,12 +86,14 @@ test('a run adds no more metres than its time allows; a stale ticket is refused'
 
 test('flood from one device: parallel tickets cannot overlap, the limiter refuses bursts', async () => {
   const env = fakeEnv(), c = clock();
-  // Ten tickets at once, all posted 60 s later under one id: only the first gets the minute; the rest find no time left.
+  // Ten tickets at once from one address: the address keeps its newest RIVER.perAddress. All posted 60 s later under one
+  // id: only the first kept one gets the minute; the rest find no time left.
   for (let i = 0; i < 10; i++) assert.equal((await call(env, c, { start: true, r: RUN(i) })).status, 200);
   c.t += 60_000;
   const answers = [];
   for (let i = 0; i < 10; i++) answers.push((await call(env, c, { id: ID(1), r: RUN(i), m: 2000 })).status);
-  assert.deepEqual(answers, [200, 422, 422, 422, 422, 422, 422, 422, 422, 422]);
+  assert.equal(RIVER.perAddress, 4);
+  assert.deepEqual(answers, [422, 422, 422, 422, 422, 422, 200, 422, 422, 422]);
   assert.equal((await call(env, c, null)).body.total, 2000);
   // The limiter is asked for every post, under keys of the river's own, apart from the board's.
   assert.ok(env.keys.every(k => /^river(run)?:203\.0\.113\.5$/.test(k)));
@@ -164,9 +166,10 @@ test('review 2026-12-01: fresh ids cannot claim 30,000 m after a 500 s wait', as
   const total = (await call(env, c, null)).body.total;
   assert.ok(total < RIVER.goal, `total ${total} reached the goal`);
   assert.equal(total, 0, '30,000 m in 500 s is faster than the boat goes');
-  // A ticket holds a run id and a time only: nothing derived from the address.
+  // A ticket holds a run id, a time and a hash of (day, address) for RIVER.perAddress: never the address itself.
   const sql = env.objects.get('river').sql;
-  assert.deepEqual(sql.db.prepare('PRAGMA table_info(river_runs)').all().map(x => x.name).sort(), ['r', 't']);
+  assert.deepEqual(sql.db.prepare('PRAGMA table_info(river_runs)').all().map(x => x.name).sort(), ['ip', 'r', 't']);
+  assert.ok(!JSON.stringify(sql.db.prepare('SELECT * FROM river_runs').all()).includes('203.0.113'));
 });
 
 test('review 2026-12-01: a ticket lives two hours, not six', async () => {
@@ -202,4 +205,45 @@ test('review 2026-12-01: a full ticket table drops its oldest ticket instead of 
     for (let i = 0; i < 3; i++) assert.equal(riverStart(sql, RUN(i), MON + i).ok, true, `ticket ${i}`);
     assert.deepEqual(sql.db.prepare('SELECT r FROM river_runs ORDER BY t').all().map(x => x.r), [RUN(1), RUN(2)]);
   } finally { RIVER.keep = keep; }
+});
+
+// Review 2026-12-01: a board id is made on the phone, so the no-overlap rule per id does not bound a sender who uses many.
+test('one address holds at most RIVER.perAddress open tickets: many ids count as that many boats, not more', async () => {
+  const env = fakeEnv(), c = clock();
+  for (let i = 0; i < 10; i++) assert.equal((await call(env, c, { start: true, r: RUN(i) })).status, 200);
+  for (let i = 0; i < 2; i++) assert.equal((await call(env, c, { start: true, r: RUN(50 + i) }, { ip: '198.51.100.7' })).status, 200);
+  c.t += 60_000;
+  const ok = [];
+  for (let i = 0; i < 10; i++) ok.push((await call(env, c, { id: ID(i), r: RUN(i), m: 2000 })).status === 200);
+  assert.equal(ok.filter(Boolean).length, RIVER.perAddress, 'ten phones on one address add as four boats');
+  for (let i = 0; i < 2; i++) assert.equal((await call(env, c, { id: ID(50 + i), r: RUN(50 + i), m: 2000 }, { ip: '198.51.100.7' })).status, 200, 'another address is not touched');
+  assert.equal((await call(env, c, null)).body.total, (RIVER.perAddress + 2) * 2000);
+  // A ticket started again while it is held drops nothing.
+  const sql = env.objects.get('river').sql;
+  for (let i = 0; i < 4; i++) await call(env, c, { start: true, r: RUN(100 + i) });
+  await call(env, c, { start: true, r: RUN(100) });
+  assert.equal(sql.db.prepare('SELECT COUNT(*) AS c FROM river_runs WHERE r LIKE ?').get('run-0001%').c, 4);
+  // Only a hash of the day and the address is kept, never the address.
+  const dump = JSON.stringify(sql.db.prepare('SELECT * FROM river_runs').all());
+  assert.ok(!dump.includes('203.0.113') && !dump.includes('198.51.100') && /"ip":"[0-9a-f]{32}"/.test(dump));
+});
+
+test('a full ticket table drops its oldest ticket; it does not refuse new runs', async () => {
+  const keep = RIVER.keep; RIVER.keep = 3;
+  try {
+    const env = fakeEnv(), c = clock();
+    for (let i = 0; i < 5; i++) { assert.equal((await call(env, c, { start: true, r: RUN(i) }, { ip: `192.0.2.${i + 1}` })).status, 200, `ticket ${i}`); c.t += 1000; }
+    c.t += 60_000;
+    assert.equal((await call(env, c, { id: ID(1), r: RUN(0), m: 100 }, { ip: '192.0.2.1' })).status, 422, 'the oldest went');
+    assert.equal((await call(env, c, { id: ID(4), r: RUN(4), m: 100 }, { ip: '192.0.2.5' })).status, 200, 'the newest is held');
+  } finally { RIVER.keep = keep; }
+});
+
+test('a river from before 2026-12-01: its ticket table gets the address column once', () => {
+  const sql = fakeSql();
+  sql.exec('CREATE TABLE river_runs (r TEXT PRIMARY KEY, t INTEGER NOT NULL)');
+  sql.exec('INSERT INTO river_runs (r, t) VALUES (?, ?)', RUN(1), MON);
+  assert.deepEqual(riverStart(sql, RUN(2), MON + 1000, 'a'.repeat(32)), { ok: true });
+  assert.deepEqual(sql.db.prepare('SELECT r, ip FROM river_runs ORDER BY t').all().map(x => ({ ...x })), [{ r: RUN(1), ip: '' }, { r: RUN(2), ip: 'a'.repeat(32) }]);
+  assert.deepEqual(riverStart(sql, RUN(3), MON + 2000, 'a'.repeat(32)), { ok: true });
 });

@@ -1,6 +1,9 @@
-# Lifted by scripts/build.mjs into the site's _headers, scoped to /lantern/ (review round of 2026-11-30, NOTES.md). Only this
-# site may frame the game. Not a full Content-Security-Policy: frame-ancestors alone. A portal (itch and others) gets its own
-# copy from scripts/portal-zip.mjs, which leaves this file out; to frame this address from a portal, name it here first.
+# Safety headers (client audit 2026-11-30), lifted under /lantern/ by scripts/build.mjs. The page has inline scripts, so the
+# policy does not limit scripts; it stops framing by other sites, plugins and <base> rewrites. Only this site may frame the
+# game. A portal (itch and others) gets its own copy from scripts/portal-zip.mjs, which leaves this file out; to frame this
+# address from a portal, name it here first.
 /*
+  Content-Security-Policy: object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
   X-Frame-Options: SAMEORIGIN
-  Content-Security-Policy: frame-ancestors 'self'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()

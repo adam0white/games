@@ -89,7 +89,9 @@ function moments(run) {
   return out.sort((a, b) => a.t - b.t);
 }
 // Gaps of at least IDLE_MS with nothing from the player or the game, not counting time the page was hidden.
+// A run without an input trace has no inputs to see, so its gaps between game events are not idle time (lab-fsf).
 function idleGaps(run) {
+  if (!(run.data.trace ?? []).length) return [];
   const m = moments(run).filter(m => !(m.what === 'trace' && m.x[1] === 'fps'));
   const end = run.data.ended - run.data.started, gaps = [];
   let last = 0, hidden = false;
@@ -103,8 +105,29 @@ function idleGaps(run) {
   return gaps;
 }
 const lastEvent = run => (run.data.events ?? []).at(-1);
-const lastTap = run => (run.data.trace ?? []).filter(x => x[1] === 'b' && x[0] >= 0).at(-1);
-const where = run => { const e = lastEvent(run), b = lastTap(run); return [e ? `${e.type}${e.data !== undefined ? ' ' + short(e.data, 40) : ''} at ${secs(e.t)}` : 'no game event', b ? `tap "${b[2]}" at ${secs(b[0])}` : ''].filter(Boolean).join('; '); };
+const lastTap = run => (run.data.trace ?? []).filter(x => (x[1] === 'b' || x[1] === 'p') && x[0] >= 0).at(-1);
+// Button presses (trace 'p', since 2026-12-01) that no click on the same button followed within 1.5 s: the button was
+// disabled, or it acts on pointerdown. Either way the trace said nothing about it before (lab-fsf).
+export function silentPresses(runs) {
+  const out = [];
+  for (const r of runs) {
+    const tr = r.data.trace ?? [];
+    for (const [i, x] of tr.entries()) if (x[1] === 'p' && !tr.slice(i + 1).some(y => y[1] === 'b' && y[2] === x[2] && y[0] - x[0] <= 1500)) out.push(x[2]);
+  }
+  return count(out);
+}
+// The choice made after a run ended (retry, menu, share...): each between-runs record of a session is tied to the run of
+// that session that ended last before it (lab-fsf).
+export function afterEnd(runs, between) {
+  const pairs = [];
+  for (const b of between) {
+    const prev = runs.filter(r => r.session === b.session && r.data.ended <= b.at).sort((a, c) => a.data.ended - c.data.ended).at(-1);
+    if (!prev) continue;
+    for (const e of b.data.events ?? []) pairs.push(`${prev.data.outcome ?? 'unfinished'} → ${e.type}`);
+  }
+  return count(pairs);
+}
+const where = run => { const e = lastEvent(run), b = lastTap(run); return [e ? `${e.type}${e.data !== undefined ? ' ' + short(e.data, 40) : ''} at ${secs(e.t)}` : 'no game event', b ? `${b[1] === 'p' ? 'press on' : 'tap'} "${b[2]}" at ${secs(b[0])}` : ''].filter(Boolean).join('; '); };
 
 // Player settings (owner 2026-11-27: give players options as settings with a default, then count who changes them and to
 // what). Games send `setting {name, from, to}` events and may put the active values in a run's start. Per setting: how
@@ -125,13 +148,25 @@ export function settings(runs, between) {
 // The first session of each player id in the range: how many runs it had and which outcomes it reached at least once.
 // It answers "do new players get anywhere without help". A player id that played before the range looks new here, so
 // start the range early enough. sessions: [{ player, runs }] with runs in time order.
-export function firstSessions(sessions) {
+// First sessions. Two corrections from the 2026-12-01 analysis: ids seen in one tab's session are one browser (a tab
+// can hold several ids when recording is switched off and on, or storage is lost), so they are merged before taking
+// the first session; and a first run that starts past the beginning (night, level, day or tier above 1, carried over
+// from a save) is not a newcomer's first session, so `fresh` counts only first sessions whose first run starts at 1.
+const CARRY = ['night', 'level', 'day', 'tier'];
+export const freshStart = start => !CARRY.some(k => Number.isFinite(Number(start?.[k])) && Number(start[k]) > 1);
+export function firstSessions(sessions, sessionIds = null) {
+  const root = new Map(), find = x => { while (root.get(x) !== x) { root.set(x, root.get(root.get(x))); x = root.get(x); } return x; };
+  const add = x => { if (!root.has(x)) root.set(x, x); };
+  for (const s of sessions) add(s.player);
+  for (const ids of (sessionIds?.values() ?? [])) { const [a, ...rest] = [...ids]; for (const b of rest) { add(a); add(b); root.set(find(b), find(a)); } }
   const first = new Map();
-  for (const s of sessions) { if (!s.runs.length) continue; const had = first.get(s.player); if (!had || s.runs[0].data.started < had.runs[0].data.started) first.set(s.player, s); }
-  const list = [...first.values()];
-  return { players: list.length, oneRun: list.filter(s => s.runs.length === 1).length, runsP50: q(list.map(s => s.runs.length), 0.5),
-    reached: count(list.flatMap(s => [...new Set(s.runs.map(r => String(r.data.outcome ?? 'unfinished')))]), v => v),
-    byMode: count(list.map(s => String(s.runs[0].data.start?.mode ?? '-')), v => v) };
+  for (const s of sessions) { if (!s.runs.length) continue; const k = find(s.player), had = first.get(k); if (!had || s.runs[0].data.started < had.runs[0].data.started) first.set(k, s); }
+  // An id made by switching recording back on (env.idFrom 'switch', kit/lab.js since 2026-12-01) is a browser seen before.
+  const all = [...first.values()], list = all.filter(s => s.runs[0].data.env?.idFrom !== 'switch'), fresh = list.filter(s => freshStart(s.runs[0].data.start));
+  const reached = l => count(l.flatMap(s => [...new Set(s.runs.map(r => String(r.data.outcome ?? 'unfinished')))]), v => v);
+  return { players: list.length, switched: all.length - list.length, ids: sessions.reduce((a, s) => a.add(s.player), new Set()).size, oneRun: list.filter(s => s.runs.length === 1).length, runsP50: q(list.map(s => s.runs.length), 0.5),
+    reached: reached(list), byMode: count(list.map(s => String(s.runs[0].data.start?.mode ?? '-')), v => v),
+    fresh: { players: fresh.length, oneRun: fresh.filter(s => s.runs.length === 1).length, reached: reached(fresh), byMode: count(fresh.map(s => String(s.runs[0].data.start?.mode ?? '-')), v => v) } };
 }
 
 export function analyse(records) {
@@ -149,6 +184,8 @@ export function analyse(records) {
     const sessions = new Map();
     for (const r of g.records) { if (!sessions.has(r.session)) sessions.set(r.session, { player: r.player, runs: [] }); }
     for (const run of runs) sessions.get(run.session)?.runs.push(run);
+    const sessionIds = new Map();
+    for (const r of g.records) { if (!sessionIds.has(r.session)) sessionIds.set(r.session, new Set()); sessionIds.get(r.session).add(r.player); }
     // A retry: a run that starts in the same session within two minutes of the previous run's end.
     const retries = [];
     for (const s of sessions.values()) for (let i = 1; i < s.runs.length; i++) {
@@ -168,6 +205,7 @@ export function analyse(records) {
     report[game] = {
       records: g.records.length, kinds: count(g.records, r => `${r.kind}${r.data?.format ? ' ' + r.data.format : ''}`),
       players: new Set(g.records.map(r => r.player)).size, sessions: sessions.size, byPlayer: count(runs, r => r.player.slice(0, 6)),
+      perId: perId(runs),
       runs: runs.length, complete: runs.filter(r => r.data.joined.complete).length, parted: runs.filter(r => !r.data.joined.legacy).length,
       missingParts: runs.filter(r => r.data.joined.missing.length).map(r => ({ runId: r.runId, missing: r.data.joined.missing })),
       outcomes: count(runs, r => r.data.outcome ?? 'unfinished (page closed or hidden, no final record)'),
@@ -180,6 +218,8 @@ export function analyse(records) {
         top: gaps.sort((a, b) => b.ms - a.ms).slice(0, 5).map(x => ({ runId: x.run.runId, from: x.from, ms: x.ms, before: (x.run.data.events ?? []).filter(e => e.t <= x.from).at(-1)?.type ?? '' })) },
       events: count(runs.flatMap(r => r.data.events ?? []), e => e.type),
       between: count(g.between.flatMap(r => r.data.events ?? []), e => e.type),
+      afterEnd: afterEnd(runs, g.between),
+      silent: silentPresses(runs),
       traced: traced.length,
       devices: count(runs, r => r.data.env?.device ?? null),
       viewports: count(runs.filter(r => r.data.env), r => `${r.data.env.w}x${r.data.env.h}`),
@@ -192,11 +232,26 @@ export function analyse(records) {
         worstFrame: q(fps.map(f => f.worst), 1), slowWindows: fps.filter(f => f.p95 > 33.4).length } : null,
       errors: count(trace.filter(({ x }) => x[1] === 'err'), ({ x }) => `${x[2]}: ${x[3]}`),
       settings: settings(runs, g.between),
-      first: firstSessions([...sessions.values()]),
+      first: firstSessions([...sessions.values()], sessionIds),
       other: count(g.other, r => `${r.kind} ${r.data?.format ?? ''}`.trim()),
     };
   }
   return { games: report, gamesRuns: Object.fromEntries([...games].map(([k, g]) => [k, g.runs])) };
+}
+
+// One row per device id (first 6 characters): runs, sessions, UTC days it played, and its outcomes. Run-weighted totals
+// are dominated by whoever plays most (one id held 76 of Lantern's 135 owner rows on 2026-12-01), so per-id rows are the
+// unit to reason from at this sample size.
+export function perId(runs) {
+  const by = new Map();
+  for (const r of runs) {
+    const k = r.player.slice(0, 6);
+    if (!by.has(k)) by.set(k, { id: k, runs: 0, sessions: new Set(), days: new Set(), outcomes: new Map() });
+    const e = by.get(k); e.runs++; e.sessions.add(r.session); e.days.add(new Date(r.data.started).toISOString().slice(0, 10));
+    const o = r.data.outcome ?? 'unfinished'; e.outcomes.set(o, (e.outcomes.get(o) ?? 0) + 1);
+  }
+  return [...by.values()].sort((a, b) => b.runs - a.runs).map(e => ({ id: e.id, runs: e.runs, sessions: e.sessions.size, days: e.days.size,
+    outcomes: [...e.outcomes].sort((a, b) => b[1] - a[1]) }));
 }
 
 // ---- writing ----------------------------------------------------------------------------------------------------
@@ -207,7 +262,8 @@ function heatText(grid) {
 function gameReport(game, r) {
   const L = [`# ${game}`, ''];
   L.push(`${r.records} records (${r.kinds.map(([k, n]) => `${n} ${k}`).join(', ')}); ${r.players} player id(s); ${r.sessions} session(s); ${r.runs} run(s), ${r.complete} complete; ${r.parted} sent in parts.`);
-  if (r.players > 1) L.push('', `Runs by player id (first 6 characters): ${r.byPlayer.map(([k, n]) => `${k} ×${n}`).join(', ')}.`);
+  if (r.perId?.length) L.push('', '## Per device id', '', 'A device id is not a person: one person can hold several, and team and tester devices are in here. Reason from rows, not run totals.', '',
+    table(['id', 'runs', 'sessions', 'days', 'outcomes'], r.perId.map(e => [e.id, e.runs, e.sessions, e.days, e.outcomes.map(([k, n]) => `${k} ${n}`).join(', ')])));
   if (!r.traced) L.push('', '_No input trace, frame times or errors: these records predate the kit trace (it ships with the change that adds this miner, 2026-11-26). Heat, buttons, keys, fps and errors stay empty until play recorded after that._');
   if (r.missingParts.length) L.push('', `**Runs missing parts:** ${r.missingParts.map(m => `${m.runId.slice(0, 8)} (${m.missing.join(', ')})`).join('; ')}`);
   L.push('', '## Runs', '', table(['outcome', 'runs'], r.outcomes));
@@ -219,8 +275,12 @@ function gameReport(game, r) {
   if (r.idle.top.length) L.push('', table(['run', 'from', 'idle', 'last game event before'], r.idle.top.map(x => [x.runId.slice(0, 8), secs(x.from), secs(x.ms), x.before])));
   L.push('', '## Game events', '', table(['event', 'times'], r.events.slice(0, 30)));
   if (r.between.length) L.push('', '**Outside a run:**', '', table(['event', 'times'], r.between));
-  if (r.first?.players) L.push('', '## First session of each player id', '', `${r.first.players} player id(s) have a first session in this range; ${r.first.oneRun} played one run and stopped; runs in a first session (median): ${r.first.runsP50}. First run's mode: ${r.first.byMode.map(([k, n]) => `${k} ×${n}`).join(', ')}.`,
-    '', 'Outcomes reached at least once in that first session (player ids):', '', table(['outcome', 'player ids'], r.first.reached));
+  if (r.afterEnd?.length) L.push('', '**After a run ended** (the run that ended last in that session, then the choice):', '', table(['outcome → choice', 'times'], r.afterEnd));
+  if (r.silent?.length) L.push('', '**Button presses with no tap** (no click on that button within 1.5 s: disabled, or it acts on press):', '', table(['button', 'presses'], r.silent));
+  if (r.first?.players) L.push('', '## First session of each browser', '', `${r.first.players} browser(s) have a first session in this range (${r.first.ids} player id(s); ids that shared a tab's session are one browser); ${r.first.oneRun} played one run and stopped; runs in a first session (median): ${r.first.runsP50}. First run's mode: ${r.first.byMode.map(([k, n]) => `${k} ×${n}`).join(', ')}.`,
+    '', 'Outcomes reached at least once in that first session (browsers):', '', table(['outcome', 'browsers'], r.first.reached),
+    '', `**Fresh first sessions** (first run starts at night/level/day/tier 1, not from a carried save): ${r.first.fresh.players}; ${r.first.fresh.oneRun} played one run and stopped. First run's mode: ${r.first.fresh.byMode.map(([k, n]) => `${k} ×${n}`).join(', ') || '-'}. A gate such as "reached dawn in the first session" reads this row.${r.first.switched ? ` Left out: ${r.first.switched} id(s) made by switching recording back on (a browser seen before).` : ''}`,
+    '', table(['outcome', 'browsers'], r.first.fresh.reached));
   if (r.settings?.length) {
     L.push('', '## Settings', '', `Of ${r.players} player id(s): who changed each setting, and to what.`, '');
     L.push(table(['setting', 'players who changed it', 'changes', 'their last pick', 'runs played with'], r.settings.map(x => [x.name, x.changers, x.changes,
@@ -252,7 +312,7 @@ function timeline(run) {
     else {
       const [, type, ...a] = m.x;
       const text = { d: () => `press (${a[0]}, ${a[1]}) ${({ m: 'mouse', t: 'touch', p: 'pen' })[a[2]] ?? ''} on ${({ c: 'canvas', b: 'button', f: 'field' })[a[3]] ?? 'page'}`, u: () => `release (${a[0]}, ${a[1]})`, x: () => `cancel (${a[0]}, ${a[1]})`,
-        k: () => `key ${a[0]}${a[1] ? ' +' + a[1] : ''}`, K: () => `key up ${a[0]}`, kf: () => 'key in a text field', b: () => `tap "${a[0]}"${a[1] ? ' #' + a[1] : ''}`,
+        k: () => `key ${a[0]}${a[1] ? ' +' + a[1] : ''}`, K: () => `key up ${a[0]}`, kf: () => 'key in a text field', b: () => `tap "${a[0]}"${a[1] ? ' #' + a[1] : ''}`, p: () => `  on "${a[0]}"${a[1] ? ' #' + a[1] : ''}`,
         fps: () => `frames p50 ${a[0]} ms, p95 ${a[1]} ms, worst ${a[2]} ms (${a[3]})`, err: () => `ERROR ${a[0]}: ${a[1]} ${a[2] ? '[' + a[2] + ']' : ''}`, resize: () => `resize ${a[0]}x${a[1]}` }[type];
       L.push(`${stamp(m.t)}  ${text ? text() : type}`);
     }
@@ -264,8 +324,8 @@ function timeline(run) {
 }
 export function write(out, { games, gamesRuns }, label) {
   mkdirSync(out, { recursive: true });
-  const S = [`# Lab play, ${label}`, '', table(['game', 'players', 'sessions', 'runs', 'complete', 'time played', 'median run', 'outcomes', 'retries', 'quits', 'idle ≥10 s', 'traced runs', 'presses', 'errors', 'fps p50/p95'],
-    Object.entries(games).map(([g, r]) => [g, r.players, r.sessions, r.runs, r.complete, secs(r.duration.total), secs(r.duration.p50), r.outcomes.slice(0, 3).map(([k, n]) => `${k.split(' ')[0]} ${n}`).join(', '), r.retries.count, r.quits.length, r.idle.gaps, r.traced, r.heat.taps, r.errors.reduce((a, [, n]) => a + n, 0), r.fps ? `${r.fps.p50fps}/${r.fps.p95fps}` : '-']))];
+  const S = [`# Lab play, ${label}`, '', table(['game', 'players', 'ids ≥2 days', 'top id runs', 'sessions', 'runs', 'complete', 'time played', 'median run', 'outcomes', 'retries', 'quits', 'idle ≥10 s', 'traced runs', 'presses', 'errors', 'fps p50/p95'],
+    Object.entries(games).map(([g, r]) => [g, r.players, r.perId.filter(e => e.days > 1).length, r.perId[0] ? `${r.perId[0].runs} of ${r.runs}` : '-', r.sessions, r.runs, r.complete, secs(r.duration.total), secs(r.duration.p50), r.outcomes.slice(0, 3).map(([k, n]) => `${k.split(' ')[0]} ${n}`).join(', '), r.retries.count, r.quits.length, r.idle.gaps, r.traced, r.heat.taps, r.errors.reduce((a, [, n]) => a + n, 0), r.fps ? `${r.fps.p50fps}/${r.fps.p95fps}` : '-']))];
   writeFileSync(join(out, 'summary.md'), S.join('\n') + '\n');
   for (const [g, r] of Object.entries(games)) {
     writeFileSync(join(out, `${g}.md`), gameReport(g, r));

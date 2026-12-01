@@ -6,6 +6,7 @@ import { createHaul, stepHaul, setPull, ROUND_TICKS } from '../public/haul/play/
 import { practiceOrders } from '../public/haul/play/practice.js';
 import { POOL } from '../src/arena-config.mjs';
 import { FINAL_HARVEST_SPEED } from '../public/haul/play/rules.js';
+import { setup, eloDelta } from './helpers/arena.mjs';
 
 const mockBase = 'export class DurableObject { constructor(ctx,env) { this.ctx=ctx; this.env=env; } }';
 const hook = registerHooks({ resolve(spec, context, next) {
@@ -16,8 +17,8 @@ const { ArenaMatch } = await import('../src/arena-match.mjs');
 hook.deregister();
 
 // Drive Worker upgrades, events and timers in-process. The simulation and wire codec are real.
-function arena(t, kind = 'ranked', settings = {}) {
-  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 100_000 });
+function arena(t, kind = 'ranked', settings = {}, backingLadder) {
+  if (!backingLadder) t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 100_000 });
   class Socket extends EventTarget {
     sent = [];
     accept() {}
@@ -38,15 +39,16 @@ function arena(t, kind = 'ranked', settings = {}) {
     if (originalPair) globalThis.WebSocketPair = originalPair;
     else delete globalThis.WebSocketPair;
   });
-  const players = [crypto.randomUUID(), ['practice', 'bot'].includes(kind) ? null : crypto.randomUUID()];
+  const players = settings.players ?? [crypto.randomUUID(), ['practice', 'bot'].includes(kind) ? null : crypto.randomUUID()];
   const claim = { id: crypto.randomUUID(), pool: POOL, season: 'opening', players, kind, expiresAt: Date.now() + 45_000, ...settings };
   let saved, alarmAt;
   const tasks = [];
   const ctx = { id: { name: claim.id }, waitUntil(promise) { tasks.push(promise); }, storage: {
     kv: { get: () => structuredClone(saved), put(_key, data) { saved = structuredClone(data); } },
     async setAlarm(at) { alarmAt = at; }, async deleteAlarm() { alarmAt = null; },
+    async deleteAll() { saved = undefined; },
   } };
-  const ladder = {
+  const ladder = backingLadder ?? {
     starts: 0, calls: [], receipts: new Map(), allow: true,
     async start(issued) {
       assert.deepEqual(issued, claim);
@@ -124,6 +126,7 @@ test('a rejected start produces a void without any simulation ticks', async t =>
   await a.enter(1);
   assert.equal(left.frames().length, 0);
   assert.deepEqual(left.result(), { kind: 'result', reason: 'void', winner: null });
+  assert.equal(a.metrics.find(point => point.blobs[1] === 'terminal').blobs[5], 'refused');
 });
 
 test('an expired pre-start roster never launches and clears the waiting seat', async t => {
@@ -133,7 +136,66 @@ test('an expired pre-start roster never launches and clears the waiting seat', a
   assert.equal(a.ladder.starts, 0);
   assert.equal(left.frames().length, 0);
   assert.equal(left.result().reason, 'void');
-  assert.equal(a.alarmAt, null);
+  assert.ok(a.alarmAt > Date.now());
+});
+
+test('a settled match retains the result for a day, then releases its storage', async t => {
+  const a = arena(t), day = 86_400_000;
+  await a.enter(0);
+  t.mock.timers.setTime(a.claim.expiresAt);
+  await a.match.alarm();
+  const settledAt = Date.now();
+  assert.ok(Math.abs(a.alarmAt - settledAt - day) <= day / 4, 'cleanup alarm falls within 25% of one day');
+  const deadline = a.alarmAt;
+  a.restart();
+  t.mock.timers.setTime(settledAt + day / 2);
+  await a.match.alarm(); // A previously queued watchdog may arrive early.
+  assert.equal((await a.enter(0)).result().reason, 'void');
+  assert.equal(a.alarmAt, deadline);
+  t.mock.timers.setTime(deadline);
+  const purge = a.storage.deleteAll;
+  a.storage.deleteAll = async () => { throw new Error('cleanup unavailable'); };
+  await assert.rejects(a.match.alarm(), /cleanup unavailable/);
+  assert.equal(a.saved.phase, 'settled');
+  a.storage.deleteAll = purge;
+  await a.match.alarm();
+  assert.equal(a.saved, undefined);
+  assert.equal((await a.upgrade(a.players[0])).status, 410);
+  a.restart();
+  await a.match.alarm();
+  assert.equal(a.ladder.calls.length, 1);
+});
+
+test('the settlement retry alarm recovers a failed cleanup alarm write', async t => {
+  const a = arena(t);
+  await a.enter(0);
+  const arm = a.storage.setAlarm;
+  a.storage.setAlarm = async at => {
+    if (at - Date.now() > 3_600_000) throw new Error('alarm unavailable');
+    await arm(at);
+  };
+  t.mock.method(console, 'error', () => {});
+  t.mock.timers.setTime(a.claim.expiresAt);
+  await assert.rejects(a.match.alarm(), /alarm unavailable/);
+  a.storage.setAlarm = arm;
+  t.mock.timers.setTime(a.alarmAt);
+  a.restart();
+  await a.match.alarm();
+  assert.ok(a.alarmAt - Date.now() > 18 * 3_600_000);
+  assert.equal(a.saved.phase, 'settled');
+  assert.equal(a.ladder.calls.length, 1);
+});
+
+test('revisiting a match settled before cleanup was introduced arms its alarm', async t => {
+  const a = arena(t);
+  a.storage.kv.put('match', { claim: a.claim, phase: 'settled', result: { reason: 'void', winner: null } });
+  a.restart();
+  assert.equal((await a.enter(0)).result().reason, 'void');
+  assert.ok(a.alarmAt > Date.now());
+  t.mock.timers.setTime(a.alarmAt);
+  await a.match.alarm();
+  assert.equal(a.saved, undefined);
+  assert.equal(a.ladder.calls.length, 0);
 });
 
 test('a silent waiting connection must return before the other player can start', async t => {
@@ -184,6 +246,7 @@ test('a double drop waits for both reconnect windows and then voids', async t =>
   a.advance(5500);
   await a.flush();
   assert.deepEqual(a.ladder.calls, [{ reason: 'void', winner: null }]);
+  assert.equal(a.metrics.find(point => point.blobs[1] === 'terminal').blobs[5], 'both-left');
 });
 
 test('the later leaver can still reclaim their seat and win by forfeit', async t => {
@@ -204,7 +267,8 @@ test('an interrupted running round is voided even when the object wakes only for
   a.restart();
   await a.match.alarm();
   assert.deepEqual(a.ladder.calls, [{ reason: 'void', winner: null }]);
-  assert.deepEqual(a.saved.result, { reason: 'void', winner: null });
+  assert.deepEqual(a.saved.result, { reason: 'void', winner: null }, 'the cause is not stored');
+  assert.equal(a.metrics.find(point => point.blobs[1] === 'terminal').blobs[5], 'reset');
 });
 
 test('a missing initial watchdog leaves the guest able to retry admission', async t => {
@@ -228,6 +292,7 @@ test('a server stall beyond the heartbeat timeout voids before either guest can 
   a.match.wake();
   await a.flush();
   assert.deepEqual(right.result(), { kind: 'result', reason: 'void', winner: null });
+  assert.equal(a.metrics.find(point => point.blobs[1] === 'terminal').blobs[5], 'stall');
 });
 
 test('a persisted horn survives a lost settlement acknowledgment, reset, retry and terminal reconnect', async t => {
@@ -323,6 +388,7 @@ test('closing a ranked seat without an opening move voids for both seats', async
   await a.flush();
   assert.deepEqual(a.ladder.calls, [{ reason: 'void', winner: null }]);
   assert.equal((await a.enter(1)).result().reason, 'void');
+  assert.equal(a.metrics.find(point => point.blobs[1] === 'terminal').blobs[5], 'no-move');
 });
 
 for (const recovery of ['restart', 'timer', 'watchdog']) test('abandonment survives a failed terminal write and ' + recovery + ' retry', async t => {
@@ -371,15 +437,40 @@ test('bot socket admission checks the reservation pinned on the first connection
   assert.equal(original.closed, undefined);
 });
 
-// Anti-cheat, accepted residual (DECISIONS.md, "Anti-cheat, 2026-11-30"): a guest who sees the opening of a rated
-// bot match (its layout; the seed is hidden since round 2) and leaves before any order gets a void. A void costs neither Elo nor an allowance
-// slot, so a guest can redraw the layout. The rule exists so a failed first connection never costs a rated game.
-test('anti-cheat residual: leaving a rated bot match before any order voids it', async t => {
-  const a = arena(t, 'bot', { bot: { id: 'marshal', k: 16 }, layout: 'short-sugar', seed: 7 });
+test('leaving a rated bot opening before any order applies the loss after grace', async t => {
+  const h = setup(t, 100_000, ['Date', 'setInterval']);
+  const before = h.lobby(0), terms = before.bots.find(bot => bot.id === 'tug');
+  const { match } = h.lobby(0, 'challenge', terms);
+  const claim = h.arena.roster(match.id, h.ids[0]);
+  const a = arena(t, 'bot', claim, h.arena);
   const left = await a.enter(0);
-  assert.equal(left.frames()[0].state.layout, 'short-sugar');
+  assert.equal(left.frames()[0].state.tick, 0);
   left.close(1000);
-  a.advance(16_000);
+  a.advance(11_950);
+  assert.equal(h.lobby(0).recent.length, 0);
+  a.advance(50);
+  await a.flush();
+  const { profile, recent } = h.lobby(0);
+  const delta = eloDelta(before.profile.rating, terms.elo, 0, terms.k);
+  assert.ok(delta < 0);
+  assert.deepEqual([recent[0].reason, recent[0].delta, profile.rating, profile.botGames],
+    ['forfeit', delta, before.profile.rating + delta, 1]);
+  assert.deepEqual((await a.enter(0)).result(), { kind: 'result', reason: 'forfeit', winner: 1 });
+});
+
+test('a failed opening frame in a rated bot duel still voids after grace', async t => {
+  const a = arena(t, 'bot', { bot: { id: 'tug', k: 32 } });
+  const start = a.ladder.start.bind(a.ladder);
+  a.ladder.start = async claim => {
+    const ws = a.match.peers[0].ws;
+    ws.send = () => { throw new Error('socket closed before the first frame'); };
+    return start(claim);
+  };
+  t.mock.method(console, 'error', () => {});
+  const left = await a.enter(0);
+  assert.equal(left.frames().length, 0);
+  assert.equal(left.closed, 1011);
+  a.advance(12_000);
   await a.flush();
   assert.deepEqual(a.ladder.calls, [{ reason: 'void', winner: null }]);
 });

@@ -278,6 +278,115 @@ test('nothing is traced before the notice or while recording is off, and switchi
   const [run] = joinRuns(seen);
   assert.deepEqual(run.data.trace.filter(x => x[1] === 'd').map(x => x[2]), [100], 'only the press made after recording came back on');
   assert.equal(run.data.env.device, 'phone');
+  assert.equal(run.data.env.idFrom, 'switch', 'the id made by switching back on says so (lab-43n)');
+});
+
+// lab-43n: only an id made by switching recording back on is marked; a first visit, and a first tick under a browser
+// privacy signal, are new browsers.
+async function firstTick({ dnt }) {
+  const p = page();
+  navigator.doNotTrack = dnt ? '1' : null;
+  const { mod, seen, fetch } = await lab();
+  const rec = mod.lab('lantern', { fetch });
+  rec.notice(p.el('DIV'));
+  const pause = p.el('DIV'); rec.toggle(pause);
+  if (dnt) { const input = pause.children[0].children[0]; input.checked = true; input.listeners.change(); }
+  rec.start({}); rec.end('dawn', {});
+  await settle(() => seen.some(r => r.data?.final));
+  navigator.doNotTrack = null;
+  return joinRuns(seen)[0];
+}
+
+test('a first visit and a first tick under Do Not Track are not marked as a switched id', async () => {
+  for (const dnt of [false, true]) {
+    const run = await firstTick({ dnt });
+    assert.ok(run, `a run was sent (dnt ${dnt})`);
+    assert.equal(run.data.env.idFrom, undefined, `dnt ${dnt}`);
+  }
+});
+
+test('known bad case: marking every new id after a tick also marks a first tick under Do Not Track', async () => {
+  const broken = mutate("if (get('localStorage', OFF) === '1' && !isHex(get('localStorage', PLAYER)))", "if (!isHex(get('localStorage', PLAYER)))");
+  const p = page(); navigator.doNotTrack = '1';
+  const { mod, seen, fetch } = await lab(broken);
+  const rec = mod.lab('lantern', { fetch }); rec.notice(p.el('DIV'));
+  const pause = p.el('DIV'); rec.toggle(pause);
+  const input = pause.children[0].children[0]; input.checked = true; input.listeners.change();
+  rec.start({}); rec.end('dawn', {});
+  await settle(() => seen.some(r => r.data?.final)); navigator.doNotTrack = null;
+  assert.equal(joinRuns(seen)[0].data.env.idFrom, 'switch', 'the broken copy marks a new browser');
 });
 
 test.after(() => { Date.now = realNow; });
+
+// lab-5w7.83: a phone run that is put away and never shown again (no final part) still has its start and its game
+// events, and a run that comes back and ends does not count them twice.
+async function leftOpen(source, { comeBack = false } = {}) {
+  const p = page();
+  const { mod, seen, fetch } = await lab(source);
+  const rec = mod.lab('cinderhill', { fetch });
+  rec.notice(p.el('DIV'));
+  rec.start({ room: 'r1', chain: 'c9' });
+  for (let i = 0; i < 5; i++) { clock += 1000; p.fire('pointerdown', { clientX: 100, clientY: 100 }); rec.event('order', { i }); }
+  p.document.visibilityState = 'hidden'; p.fireDoc('visibilitychange');
+  if (comeBack) {
+    p.document.visibilityState = 'visible'; p.fireDoc('visibilitychange');
+    clock += 1000; rec.event('order', { i: 5 }); rec.end('won', {});
+    await settle(() => seen.some(r => r.data?.final));
+  } else {
+    p.document.visibilityState = 'visible'; p.fireDoc('visibilitychange'); // stands in for the next kit page sending the held part
+    await settle(() => seen.some(r => r.kind === 'run'));
+  }
+  return seen;
+}
+
+test('a run put away and never ended keeps its start and game events', async () => {
+  const seen = await leftOpen();
+  assert.ok(!seen.some(r => r.data?.final), 'no final part');
+  const [run] = joinRuns(seen);
+  assert.equal(run.data.start?.chain, 'c9', 'the start');
+  assert.deepEqual(run.data.events.map(e => e.data.i), [0, 1, 2, 3, 4], 'the game events so far');
+  assert.equal(run.data.joined.sofar, true);
+  assert.equal(run.data.sofar, undefined, 'the joined run does not repeat the copy');
+});
+
+test('a run that comes back and ends counts its events once', async () => {
+  const [run] = joinRuns(await leftOpen(undefined, { comeBack: true }));
+  assert.equal(run.data.joined.complete, true);
+  assert.deepEqual(run.data.events.map(e => e.data.i), [0, 1, 2, 3, 4, 5]);
+  assert.equal(run.data.start.chain, 'c9');
+});
+
+test('known bad case: a lab.js without the hide-time copy loses the left-open run', async () => {
+  const broken = mutate('else if (holding) data.sofar', 'else if (false) data.sofar');
+  const [run] = joinRuns(await leftOpen(broken));
+  assert.notEqual(run.data.start?.chain, 'c9');
+  assert.equal(run.data.events.length, 0);
+});
+
+// lab-vy3: a browser driven by automation tags its records as agent runs without ?labRunSource=agent.
+test('navigator.webdriver tags records as agent runs; a person is untagged', async () => {
+  for (const webdriver of [false, true]) {
+    const p = page(); navigator.webdriver = webdriver;
+    const { mod, seen, fetch } = await lab();
+    const rec = mod.lab('lantern', { fetch }); rec.notice(p.el('DIV'));
+    rec.start({}); rec.end('dawn', {});
+    await settle(() => seen.some(r => r.data?.final));
+    assert.equal(seen.find(r => r.data?.final).runSource, webdriver ? 'agent' : undefined, `webdriver ${webdriver}`);
+  }
+});
+
+// lab-fsf: a press on a button records the button's words even when no click follows (disabled, or acts on press).
+test('a press on a button records its words; a press on the page does not', async () => {
+  const p = page();
+  const { mod, seen, fetch } = await lab();
+  const rec = mod.lab('haul', { fetch }); rec.notice(p.el('DIV'));
+  rec.start({});
+  const brace = p.el('BUTTON', { textContent: 'Brace', id: 'grip' }); brace.attrs['aria-label'] = 'Brace';
+  p.fire('pointerdown', { clientX: 10, clientY: 10, target: brace });
+  p.fire('pointerdown', { clientX: 20, clientY: 20 });
+  rec.end('won', {});
+  await settle(() => seen.some(r => r.data?.final));
+  const [run] = joinRuns(seen);
+  assert.deepEqual(run.data.trace.filter(x => x[1] === 'p').map(x => [x[2], x[3]]), [['Brace', 'grip']]);
+});

@@ -8,7 +8,7 @@ import { CMD, KIND, MODE, CG, EVENT, REASON, TASK, CASTE, STAGE, MAT, ROOM, TRAI
 import { CAMPAIGN, LINEAGE, LOSS_ANTS, MISSIONS, TRAITS, TIERS, BRANCH, ROAD, VISITOR } from './tables.js';
 import { makeGestures } from '../gestures.js';
 import { GameRenderer, sky } from '../game/gl.js';
-import { noZoom } from '../../kit/zoom.js';
+import { playZoom } from '../../kit/zoom.js';
 import { onLeave, isPauseKey } from '../../kit/pause.js';
 import { sound } from '../../kit/audio.js';
 import { music } from '../../kit/music.js';
@@ -16,12 +16,15 @@ import { lab } from '../../kit/lab.js';
 import { hubLink } from '../../kit/home.js';
 import { settings } from '../../kit/settings.js';
 
-noZoom();
+playZoom(); // menus and text zoom, the hill does not (WCAG 1.4.4)
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
 // A friends' room (experimental): ?room=CODE joins it, &side=1 takes the far hill, &bot=0|1|2 lets the machine play the hill
 // nobody on this link plays. Everything that shapes the sim comes from the link, so every page builds the same hill.
-const NET = cleanCode(query.get('room')), NET_BOT = NET && /^[012]$/.test(query.get('bot') ?? '') ? Number(query.get('bot')) : null;
+// A copy on another site (scripts/portal-zip.mjs sets window.PORTAL): no rooms, since they need this site's links and server.
+const PORTAL = typeof window.PORTAL === 'string' ? window.PORTAL : '';
+if (PORTAL) $('friends')?.remove();
+const NET = PORTAL ? '' : cleanCode(query.get('room')), NET_BOT = NET && /^[012]$/.test(query.get('bot') ?? '') ? Number(query.get('bot')) : null;
 const ME = NET && query.get('side') === '1' ? 1 : 0, FOE = 1 - ME;
 const ROOM_URL = /^wss?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(query.get('roomHost') ?? '') ? query.get('roomHost') : 'wss://games-cinderhill.adamwhite.workers.dev';
 
@@ -50,10 +53,10 @@ const set = settings('cinderhill', {
   day: { values: ['12', '20', '30'], def: '20', key: 'cinderhill:war:day' },
   falls: { values: ['lean', 'fair', 'rich'], def: 'fair', key: 'cinderhill:war:falls' },
 }, { rec });
-const LABEL = { manners: 'Rival\'s hands', idle: 'Idle workers', guide: 'First steps', caste: 'Your third caste', rival: 'Rival', view: 'View', light: 'Light', style: 'Style', size: 'Ants', sound: 'Sound', finger: 'One finger', nest: 'The Nest', forks: 'Forks', growth: 'The tree', home: 'The home hill', visitor: 'The weevil', day: 'High Summer: length', falls: 'High Summer: windfalls' };
-const NAME = { natural: 'Like a person', sharp: 'Like a machine', warn: 'Tell me', pause: 'Tell me, then pause', quiet: 'Say nothing', once: 'Shown until done once', always: 'Shown every game', off: 'Hidden', full: 'Fills the screen', sheet: 'Slides over the lower half', 12: 'Twelve minutes', 20: 'Twenty minutes', 30: 'Thirty minutes', lean: 'Lean: a third less falls', fair: 'Fair', rich: 'Rich: half as much again', comes: 'Comes for your stores', hungry: 'Comes hungry, and harder to kill', never: 'Never comes', carried: 'Kept from mission to mission', bare: 'A new hill every mission', mission: 'Grow the hill in each mission', deeds: 'Deeds alone open tools (no growth)', spitter: 'Spitters', warden: 'Wardens', timid: 'Timid', steady: 'Steady', bold: 'Bold', tilt: 'Tilted', top: 'Top down', low: 'Low', cycle: 'Day to dusk', day: 'Day', ember: 'Ember', relief: 'Painted', ink: 'Ink', 1: 'True size', 1.5: 'Larger', hill: 'Draws from your hill, moves the view elsewhere', draw: 'Always draws', kept: 'Kept for the campaign', free: 'Can be changed between missions', all: 'Music & effects', fx: 'Effects', off: 'Off' };
+const LABEL = { manners: 'Rival\'s speed', idle: 'Idle workers', guide: 'First steps', caste: 'Your third caste', rival: 'Rival', view: 'View', light: 'Light', style: 'Style', size: 'Ants', sound: 'Sound', finger: 'One finger', nest: 'The Nest', forks: 'Forks', growth: 'Growth in a mission', home: 'The home hill', visitor: 'The weevil', day: 'High Summer: length', falls: 'High Summer: windfalls' };
+const NAME = { natural: 'Human pace', sharp: 'Instant', warn: 'Tell me', pause: 'Tell me, then pause', quiet: 'Say nothing', once: 'Shown until done once', always: 'Shown every game', off: 'Hidden', full: 'Fills the screen', sheet: 'Slides over the lower half', 12: 'Twelve minutes', 20: 'Twenty minutes', 30: 'Thirty minutes', lean: 'Lean: a third less food falls', fair: 'Fair', rich: 'Rich: half as much again', comes: 'Comes for your stores', hungry: 'Comes hungry, and harder to kill', never: 'Never comes', carried: 'Kept from mission to mission', bare: 'A new hill every mission', mission: 'Grow the hill in each mission', deeds: 'Deeds alone open tools (no growth)', spitter: 'Spitters', warden: 'Wardens', timid: 'Timid', steady: 'Steady', bold: 'Bold', tilt: 'Tilted', top: 'Top down', low: 'Low', cycle: 'Day to dusk', day: 'Day', ember: 'Ember', relief: 'Painted', ink: 'Ink', 1: 'True size', 1.5: 'Larger', hill: 'Draws from your hill, moves the view elsewhere', draw: 'Always draws', kept: 'Kept for the campaign', free: 'Can be changed between missions', all: 'Music & effects', fx: 'Effects', off: 'Off' };
 const MOOD = { timid: 0, steady: 1, bold: 2 };
-const redraw = set.panel($('settings'), { only: set.ids.filter(id => id !== 'caste' && !(NET && ['rival', 'manners', 'idle', 'forks', 'growth', 'home', 'visitor', 'day', 'falls'].includes(id))), /* a room's rules come from its link, the same for every page */ label: id => LABEL[id], name: (id, v) => NAME[v] ?? v, what: (id, v) => (id === 'caste' ? (v === 'spitter' ? 'Frail, but they spit from two cells away, over the front line. Applies from the next start.' : 'Slow and very hard to kill: they hold a tunnel. Applies from the next start.') : id === 'rival' ? (v === 'timid' ? 'It never attacks your hill. Applies from the next start.' : v === 'bold' ? 'It raids early, even at even odds. Applies from the next start.' : 'It holds the fords, and raids when it has the numbers. Applies from the next start.') : id === 'manners' ? (v === 'natural' ? 'It looks the ground over for a few seconds before its first order, gives no more than two orders a second, misses a beat now and then, and its trails wander a little. Applies from the next start.' : 'It orders the instant it can and its trails run dead straight. Applies from the next start.') : id === 'idle' ? (v === 'warn' ? 'When workers stand in the hill with no trail to walk and there is food worth a trail, a line says so.' : v === 'pause' ? 'The same line, and after a few seconds of it the game pauses once, so you can draw a trail. Not in a room with friends.' : 'No line and no pause.') : id === 'growth' ? (v === 'mission' ? 'Each mission you widen the queen\'s chamber, choose a War hill or a Deep hill, and grow into your tools. Applies from the next start.' : 'No growth: what your deeds have opened is yours from the first minute. Applies from the next start.') : id === 'home' ? (v === 'carried' ? 'First Frost, The Stones and The Larder are fought on the hill of The Crossing. Each starts in the nest as you left it, tunnels, stores and nurseries, and the rival starts in its own. Quarters come back as bare tunnels to paint again. Applies from the next start.' : 'Every mission starts in the same small nest. Applies from the next start.') : id === 'visitor' ? (v === 'never' ? 'No weevil in any mission. Applies from the next start.' : `In First Frost a weevil comes in at each door ${VISITOR[v].at.length} times and eats up to ${VISITOR[v].fill} seeds a visit from stores within ${VISITOR[v].reach} steps of the door. Applies from the next start.`) : null), onChange: (id, v) => { if (id === 'forks' || id === 'home' || id === 'visitor') renderPath(); if (id === 'sound') { if (v === 'off') snd.hold(); else { snd.release(); startSong(); } } tone(660, 0.06, 0.03, 'triangle', 80); } });
+const redraw = set.panel($('settings'), { only: set.ids.filter(id => id !== 'caste' && !(NET && ['rival', 'manners', 'idle', 'forks', 'growth', 'home', 'visitor', 'day', 'falls'].includes(id))), /* a room's rules come from its link, the same for every page */ label: id => LABEL[id], name: (id, v) => NAME[v] ?? v, what: (id, v) => (id === 'caste' ? (v === 'spitter' ? 'Frail, but they spit from two and a half cells away, over the front line. Applies from the next start.' : 'Slow and very hard to kill: they hold a tunnel. Applies from the next start.') : id === 'rival' ? (v === 'timid' ? 'It never attacks your hill, except in The Wall, where it plays as Steady. Applies from the next start.' : v === 'bold' ? 'It raids early, even at even odds. Applies from the next start.' : 'It holds the fords, and raids when it has the numbers. Applies from the next start.') : id === 'manners' ? (v === 'natural' ? 'It looks the ground over for a few seconds before its first order, gives no more than two orders a second, misses a beat now and then, and its trails wander a little. Applies from the next start.' : 'It orders the instant it can and its trails run dead straight. Applies from the next start.') : id === 'idle' ? (v === 'warn' ? 'When workers stand in the hill with no trail to walk and there is food worth a trail, a line says so.' : v === 'pause' ? 'The same line, and after a few seconds of it the game pauses once, so you can draw a trail. Not in a room with friends.' : 'No line and no pause.') : id === 'growth' ? (v === 'mission' ? 'Each mission you widen the queen\'s chamber, choose a War hill or a Deep hill, and grow into your tools. Applies from the next start.' : 'No growth: what your deeds have opened is yours from the first minute. Applies from the next start.') : id === 'home' ? (v === 'carried' ? 'First Frost, The Stones and The Larder are fought on the hill of The Crossing. Each starts in the nest as you left it, tunnels, stores and nurseries, and the rival starts in its own. Quarters come back as bare tunnels to paint again. Applies from the next start.' : 'Every mission starts in the same small nest. Applies from the next start.') : id === 'visitor' ? (v === 'never' ? 'No weevil in any mission. Applies from the next start.' : `In First Frost (${VISITOR[v].at.length} visits) and High Summer (${MISSIONS.summer.visits?.length ?? VISITOR[v].at.length} visits) a weevil comes in at each door. Each visit it eats up to ${VISITOR[v].fill} seeds from stores within ${VISITOR[v].reach} cells of the door. Applies from the next start.`) : null), onChange: (id, v) => { if (id === 'forks' || id === 'home' || id === 'visitor') renderPath(); if (id === 'sound') { if (v === 'off') snd.hold(); else { snd.release(); startSong(); } } tone(660, 0.06, 0.03, 'triangle', 80); } });
 
 // ---- the game ----
 const qSeed = Math.floor(Number(query.get('seed')));
@@ -67,12 +70,12 @@ const TEXT = {
   crossing: { sub: 'Two hills. One creek. Not enough food for both.', goals: ['Have the larger colony at dusk, or kill the rival queen.', 'Lose your queen and the hill is lost.', 'The big food lies on the two fords. So does the rival.'], clock: ['Dusk'], won: 'The crossing is yours', end: 'dusk' },
   hunt: { sub: 'Open ground. A great beetle on a dead vole. Two hungry hills.', goals: ['First kill it. Then carry forty loads of its meat home before the rival does. The hill that hurt it more starts six loads ahead.', 'It bites whatever comes inside the red ring, two ants at a time, and it never leaves the body. A few soldiers die there for little: raise a dozen in the Nest first, then tap Raid and tap the beetle.', 'When it falls, draw a Forage trail to the body and send most of your workers. Keep soldiers on it: the rival wants the same meat.', 'At dusk, more meat home wins. If the beetle still lives, more harm wins.'], clock: ['Dusk'], won: 'The beetle is yours', end: 'dusk' },
   stones: { sub: 'Four standing stones. Stand by them longer than the rival does.', goals: ['A stone pays a point a second to the colony with more ants beside it. It takes three ants at least.', 'First to 400 points wins. At dusk, more points wins.', 'Draw a raid trail to a stone and your soldiers stand there.', 'Two stones stand on the fords. One stands on each far flank.'], clock: ['Dusk'], won: 'The stones are yours', end: 'dusk' },
-  larder: { sub: 'A lean season. Their stores are full. So are yours.', goals: ['Carry ten loads home from the rival\'s store. A load counts when the thief reaches your own store with it.', 'Tap Raid, then tap the rival door. Every soldier goes, and workers go along to carry. The soldiers hold the store while the workers take from it.', 'Half the rival\'s soldiers stand on a ford. Strike while they are away, and mind your own door.', 'At dusk, more loads carried home wins.'], clock: ['Dusk'], won: 'Their larder is yours', end: 'dusk' },
+  larder: { sub: 'A lean season. Their stores are full. So are yours.', goals: ['Carry ten loads home from the rival\'s store. A load counts when the thief reaches your own store with it.', 'Tap Raid, then tap the rival door. Every soldier goes, and workers go along to carry. The soldiers hold the store while the workers take from it.', 'Half the rival\'s soldiers stand on a ford. Raid while they are away, and mind your own door.', 'At dusk, more loads carried home wins.'], clock: ['Dusk'], won: 'Their larder is yours', end: 'dusk' },
   narrows: { sub: 'A ridge of stone. One pass. Their queen is frail, and dusk is on her side.', goals: ['Kill the rival queen before dusk. If she lives to see it, you have lost.', 'There is one way through the ridge, and the rich food lies in it.', 'The rival will not march on your hill. It will hold the pass and its own door.', 'Two ways in. Storm the pass: grow, raise soldiers, draw a raid to the rival door. Or go under the ridge: open Nest, pick Tunnel and drag through the clay toward the rival nest, then pick Strike. The ground under the ridge is soft loam: a cell takes half the time and costs no seed. It is the harder way: a long dig, the rival hears it, and its soldiers are at home.'], clock: ['Dusk'], won: 'The ridge is yours', end: 'dusk' },
   wall: { sub: 'A wall of stone, whole. The only way to the other queen is through the clay.', goals: ['Kill the rival queen, or have the larger colony at dusk.', 'No ant can cross the wall. Open Nest, pick Tunnel and drag through the clay toward the rival nest. A tunnel costs nothing to dig.', 'When you are through, pick Strike and tap inside the rival nest. Your soldiers go that way for the queen.', 'The rival digs too, and you will hear it. A Guard post where its tunnel comes in keeps soldiers there to meet it.'], clock: ['Dusk'], won: 'The wall did not save them', end: 'dusk' },
-  frost: { sub: 'The seeds are falling. The frost is coming.', goals: ['Half way through, the frost takes all the food outside.', 'In the cold the hill eats four times as fast. Dig stores and fill them with seeds.', 'Have the larger colony at the thaw. A small hill with full stores outlives a big hungry one.', 'Raiders can carry off the rival\'s stores.'], clock: ['Frost', 'Thaw'], won: 'The hill sees the thaw', end: 'the thaw' },
+  frost: { sub: 'Autumn. The frost is coming.', goals: ['Half way through, the frost takes all the food outside.', 'In the cold the hill eats four times as fast. Dig stores and fill them with seeds.', 'Have the larger colony at the thaw. A small hill with full stores outlives a big hungry one.', 'Raiders can carry off the rival\'s stores.'], clock: ['Frost', 'Thaw'], won: 'The hill sees the thaw', end: 'the thaw' },
 };
-const FORK = { spitter: ['Spitters', 'Frail. They spit from two cells away, over the front line.'], warden: ['Wardens', 'Slow and very hard to kill. They hold a tunnel.'] };
+const FORK = { spitter: ['Spitters', 'Frail. They spit from two and a half cells away, over the front line.'], warden: ['Wardens', 'Slow and very hard to kill. They hold a tunnel.'] };
 function loadCamp() { try { const c = JSON.parse(localStorage.getItem(CAMP_KEY)); if (c && c.v === 1 && c.done) { c.forks ??= {}; return c; } } catch { /* a fresh campaign */ } return { v: 1, done: {}, caste: null, forks: {} }; }
 let camp = loadCamp();
 // A campaign from before the fork in the road, with one of its two missions finished: that one was the road taken.
@@ -103,7 +106,7 @@ const before = id => STEPS[STEPS.indexOf(id) - 1];
 /** A mission is open when the one before it was played to its end and every fork before it is taken. */
 // A fork's choice: the caste fork keeps its own field; the rest sit in camp.forks. A fork's options name a caste or a trait.
 const taken = fork => (fork === 'caste' ? camp.caste : camp.forks[fork]) ?? null;
-const FORK_HEAD = { caste: 'A third caste', way: 'A way of living', craft: 'A craft for your caste' };
+const FORK_HEAD = { caste: 'A third caste', way: 'A way of living', craft: 'A gift for your caste' };
 // A fork's options: a plain list, or a list that depends on the caste taken earlier. The rival's are the ones you did not
 // take; where the list depends on the caste, the rival (which has the other caste) takes the other position in its own list.
 const optionsOf = s => s.options ?? s.by?.[camp.caste] ?? [];
@@ -278,12 +281,12 @@ function growPane() {
     : 'The chamber is as wide as it will go.';
   document.querySelector('#diet .tabs [data-tab="grow"]').classList.toggle('ready', can);
   const per = r => sim.stat[ME].per[r];
-  document.querySelector('#rooms [data-room="store"] small').textContent = `${per(ROOM.STORE)} food each`; document.querySelector('#rooms [data-room="rest"] small').textContent = `${per(ROOM.REST)} ants each`;
+  document.querySelector('#rooms [data-room="store"] small').textContent = `${per(ROOM.STORE)} seeds, ${per(ROOM.STORE)} meat`; document.querySelector('#rooms [data-room="rest"] small').textContent = `${per(ROOM.REST)} ants or young each`;
   if (can && tier === 0 && sim.tick > 400 && !(nestOpen && $('diet').dataset.tab === 'grow')) once('grow', 'Seeds to spare. Open Nest, then Grow: the queen\'s chamber can be widened.', 4200);
 }
 function startRun() {
   rec.start({ ...set.snapshot(), caste: camp.caste ?? 'none', way: camp.forks.way ?? 'none', craft: camp.forks.craft ?? 'none', nodes: nodesNow().join('+') || 'none', mode: NET ? 'room' : 'war', mission: missionId, ants: sim.cfg.antsBy?.[ME] ?? sim.cfg.ants, road: late(missionId) ? 'late' : camp.forks.road === missionId ? 'first' : 'none', hill: hillOf(missionId)?.from ?? 'new', dug: sim.cfg.nests ? sim.cfg.nests[ME].length / 3 : 0, look: `war:${set.get('view')}/${set.get('light')}/${set.get('style')}`, seed, v: 1 });
-  if (!NET) host.ai[FOE] = rivalMind(); pickCaste();
+  if (!NET) { host.ai[FOE] = rivalMind(); pickCaste(); } // a room's rules come from its link, not this page's campaign
   running = true; opening(); guideStart();
 }
 function play() { snd.unlock(); startSong(); if (NET) { if (host.started) { setScreen('play'); lastT = 0; snd.release(); } else host.begin(); return; } if (!isOpen(missionId)) return; if (!running) restart(false); else { setScreen('play'); lastT = 0; snd.release(); } }
@@ -296,7 +299,7 @@ function renderPath() {
       const m = MISSIONS[s.mission], d = camp.done[s.mission], b = document.createElement('button');
       b.className = 'step' + (d ? (d.won ? ' won' : ' lost') : ''); b.disabled = !isOpen(s.mission); b.setAttribute('aria-pressed', String(s.mission === missionId));
       const i = document.createElement('i'), name = document.createElement('span'), em = document.createElement('em');
-      i.textContent = s.side ? '+' : String(++n); name.textContent = m.name; em.textContent = d ? (d.won ? `Won · best ${d.best}` : 'Lost') : b.disabled ? (s.side ? 'Opens after The Crossing' : 'Closed') : s.side ? 'New · the long game' : ROAD.pair.includes(s.mission) && !camp.forks.road ? `New · if left: ${ROAD.price[s.mission]}` : late(s.mission) ? `New · ${ROAD.price[s.mission]}` : 'New';
+      i.textContent = s.side ? '+' : String(++n); name.textContent = m.name; em.textContent = d ? (d.won ? `Won · best ${d.best}` : 'Lost') : b.disabled ? (s.side ? 'Opens after The Crossing' : 'Locked') : s.side ? 'New · the long game' : ROAD.pair.includes(s.mission) && !camp.forks.road ? `New · if left: ${ROAD.price[s.mission]}` : late(s.mission) ? `New · ${ROAD.price[s.mission]}` : 'New';
       b.append(i, name, em); b.addEventListener('click', () => { missionId = s.mission; renderPath(); tone(560, 0.06, 0.03, 'triangle'); });
       el.append(b);
     } else if (s.fork) {
@@ -318,7 +321,7 @@ function renderPath() {
   $('mKicker').textContent = m.name; $('mSub').textContent = t.sub;
   $('mGoals').textContent = ''; const hill = hillOf(missionId), kept = hill ? (() => { const n = [0, 0, 0, 0], l = hill.nests[ME] ?? []; for (let j = 2; j < l.length; j += 3) n[l[j] < 4 ? l[j] : 0]++; return `You start in your hill as you left it at ${MISSIONS[hill.from].name}: ${l.length / 3} cells dug, ${n[ROOM.STORE]} of them stores, ${n[ROOM.NURSERY]} nursery. Your ${n[ROOM.REST]} quarters cells are bare tunnels again: paint them as Quarters when you want the ants, with no digging to do.${(sidesOf(missionId)?.[ME] ?? -1) >= 0 ? ' Your second door is still open.' : ''} The rival starts in its own.`; })() : m.from && set.get('home') === 'carried' ? (camp.done[m.from] ? `This is the hill of ${MISSIONS[m.from].name}. Play that mission again to its end and you start here in the nest you dug there.` : `This is the hill of ${MISSIONS[m.from].name}. Finish that mission and you start here in the nest you dug there.`) : Object.values(MISSIONS).some(x => x.from === missionId) && set.get('home') === 'carried' ? 'What you dig here stays: the next mission on this hill starts in this nest.' : null;
   const other = ROAD.pair.find(x => x !== missionId), road = !ROAD.pair.includes(missionId) ? null : late(missionId) ? `You went to ${MISSIONS[other].name} first. ${ROAD.text[missionId]}` : camp.forks.road || ROAD.pair.some(x => camp.done[x]) ? null : `A fork in the road. ${MISSIONS[ROAD.pair[0]].name} and ${MISSIONS[ROAD.pair[1]].name} are both open, and the one you leave for later changes while you are away. Leave ${MISSIONS[ROAD.pair[0]].name}: ${ROAD.text[ROAD.pair[0]]} Leave ${MISSIONS[ROAD.pair[1]].name}: ${ROAD.text[ROAD.pair[1]]}`;
-  for (const line of [...t.goals, ...(m.long ? [`The day is ${set.get('day')} minutes long and noon comes after ${Math.round(+set.get('day') * 0.4)}. It ends at dusk with the ants counted, or sooner if a queen dies. Settings change the length.`] : []), ...(lost ? [`Your last mission was lost: you start with ${startAnts()[0]} workers, not ${m.kit.ants}.`] : []), ...(kept ? [kept] : []), ...(road ? [road] : []), ...(visitorOf(missionId) ? [(V => `A weevil comes ${V.at.length} times for your food. It comes in at your door, eats at the nearest store cell that holds food, up to ${V.fill} seeds a visit, and goes no deeper than ${V.reach} steps from the door. At most it eats ${V.at.length * V.fill} seeds in all. You can pay that, or keep your food past its reach: dig stores deeper and unmark the store by your door (loads go to the store nearest the door first). Then every load of the mission walks about a dozen steps further each way. Or kill it: soldiers beside it bite it, and it is ${V.meat} loads of meat.`)(visitorOf(missionId))] : [])]) { const p = document.createElement('p'); p.textContent = line; $('mGoals').append(p); }
+  for (const line of [...t.goals, ...(m.long ? [`The day is ${set.get('day')} minutes long and noon comes after ${Math.round(+set.get('day') * 0.4)}. It ends at dusk with the ants counted, or sooner if a queen dies. Settings change the length.`] : []), ...(lost ? [`Your last mission was lost: you start with ${startAnts()[0]} workers, not ${m.kit.ants}.`] : []), ...(kept ? [kept] : []), ...(road ? [road] : []), ...(visitorOf(missionId) ? [(V => `A weevil comes ${V.at.length} times for your food. It comes in at your door, eats at the nearest store cell that holds food, up to ${V.fill} seeds a visit, and goes no deeper than ${V.reach} cells from the door. At most it eats ${V.at.length * V.fill} seeds in all. You can pay that, or keep your food past its reach: dig stores deeper and unmark the store by your door (loads go to the store nearest the door first). Then every load of the mission walks about a dozen cells further each way. Or kill it: soldiers beside it bite it, and it is ${V.meat} loads of meat.`)(visitorOf(missionId))] : [])]) { const p = document.createElement('p'); p.textContent = line; $('mGoals').append(p); }
   $('play').textContent = running && host.sim.mission.id === missionId ? 'Resume' : 'Play'; $('play').disabled = !isOpen(missionId);
   $('fresh').hidden = !Object.keys(camp.done).length; $('fresh').textContent = 'New campaign'; freshArmed = false;
   renderDeeds($('mDeeds'), missionId, []); renderTree();
@@ -329,7 +332,7 @@ function renderDeeds(el, id, fresh) {
   for (const d of MISSIONS[id].deeds) {
     const p = document.createElement('p'), span = document.createElement('span'), small = document.createElement('small'), done = !!line.deeds[`${id}.${d.id}`], isNew = fresh.includes(d.id);
     p.className = (done ? 'done' : '') + (isNew ? ' new' : ''); span.textContent = d.text;
-    small.textContent = isNew ? `Done. ${TRAITS[d.opens].name} is yours: ${TRAITS[d.opens].text}` : done ? `Done. It opened ${TRAITS[d.opens].name}.` : hasNode(d.opens) ? `Opens ${TRAITS[d.opens].name}, which you have.` : `Opens ${TRAITS[d.opens].name}.`;
+    small.textContent = isNew ? `Done. ${TRAITS[d.opens].name} is yours: ${TRAITS[d.opens].text}` : done ? `Done: unlocked ${TRAITS[d.opens].name}.` : hasNode(d.opens) ? `Unlocks ${TRAITS[d.opens].name} (already yours).` : `Unlocks ${TRAITS[d.opens].name}.`;
     span.append(small); p.append(span); el.append(p);
   }
 }
@@ -360,7 +363,7 @@ function renderTree() {
         const tr = TRAITS[n.node], got = hasNode(n.node), b = document.createElement('button');
         all++; if (got) have++;
         b.textContent = tr.name; b.dataset.key = n.node; b.className = got ? 'have' : 'locked';
-        b.addEventListener('click', () => say(n.node, tr.name, tr.text, got ? `Yours. The rival has it too.${tr.at ? ` In a mission it opens when the chamber grows${tr.at[1] === BRANCH.WAR ? ' into a War hill' : tr.at[1] === BRANCH.DEEP ? ' into a Deep hill' : ' the second time'}.` : ''}` : `Opened by a deed: ${deedsFor(n.node).map(d => `${d.text.replace(/\.$/, '')} (${d.mission.name})`).join('; or ')}.`));
+        b.addEventListener('click', () => say(n.node, tr.name, tr.text, got ? `Yours. The rival has it too.${tr.at ? ` In a mission it opens when the chamber grows${tr.at[1] === BRANCH.WAR ? ' into a War hill' : tr.at[1] === BRANCH.DEEP ? ' into a Deep hill' : tr.at[0] === 2 ? ' the first time' : ' the second time'}.` : ''}` : `Opened by a deed: ${deedsFor(n.node).map(d => `${d.text.replace(/\.$/, '')} (${d.mission.name})`).join('; or ')}.`));
         row.append(b);
       }
     });
@@ -372,7 +375,7 @@ function renderTree() {
 $('treeBtn').addEventListener('click', () => { const open = $('tree').hidden; $('tree').hidden = !open; $('treeBtn').setAttribute('aria-expanded', String(open)); rec.event('lineage', { open: open ? 1 : 0 }); if (open) $('tree').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
 let freshArmed = false;
 renderPath();
-function toMenu() { dropTouches(); if (running) rec.end('left', summary()); running = false; document.body.classList.remove('frost'); if (nestOpen) setNest(false); $('toast').classList.remove('on'); setScreen('menu'); renderPath(); }
+function toMenu() { dropTouches(); if (running && !NET) { rec.end('left', summary()); running = false; } /* a room's match runs on: the menu's 'Back to the match' returns to it */ document.body.classList.remove('frost'); if (nestOpen) setNest(false); $('toast').classList.remove('on'); setScreen('menu'); renderPath(); }
 function dropTouches() { run(Gs.reset('pause')); strokeW = []; nestDrag = null; }
 function pauseGame() { if (screen !== 'play') return; dropTouches(); redraw(); setScreen('paused'); snd.hold(); }
 function resume() { if (renderer?.lost) return; $('idlePause').hidden = true; setScreen('play'); lastT = 0; snd.release(); startSong(); }
@@ -388,21 +391,21 @@ function restart(newSeed = true) {
 // ---- friends' rooms: the menu's block, and what a page in a room shows before the match ----
 function roomHref(code, kind, side = 0) { const u = new URL(location.href); u.search = ''; u.searchParams.set('room', code); u.searchParams.set('mission', missionId); if (kind === 'coop') u.searchParams.set('bot', String(MOOD[set.get('rival')])); if (side) u.searchParams.set('side', '1'); if (query.get('roomHost')) u.searchParams.set('roomHost', query.get('roomHost')); if (query.get('labRunSource')) u.searchParams.set('labRunSource', query.get('labRunSource')); return u.href; }
 let link = null, netState = 'connecting', netHere = new Map();
-const NET_SAY = { connecting: 'Joining the room…', live: '', waiting: 'The room is out of reach. Trying again…', full: 'This room has four players already.', version: 'This room runs other rules or another version of the game. Open the link the room was shared with, or start a new room.', drift: 'This page has drifted from the room. Reload it to catch up.' };
+const NET_SAY = { connecting: 'Joining the room…', live: '', waiting: 'The room is out of reach. Trying again…', full: 'This room has four players already.', version: 'This room runs other rules or another version of the game. Open the link the room was shared with, or start a new room.', drift: 'This page and another in the room no longer agree on the game. Reload to catch up; if it happens again, start a new room.' };
 function netCard() {
   if (!NET) return;
   const mates = [...netHere.values()], mine = mates.filter(s => s.team === ME).length, theirs = mates.length - mine, bots = mates.filter(s => s.bot).length;
-  $('roomInfo').textContent = NET_SAY[netState] || (host.started ? 'The match is on.' : `Room ${NET}. ${mates.length} here: ${mine} on your hill, ${NET_BOT === null ? `${theirs} on the far hill` : 'the machine plays the far hill'}${bots ? ` (${bots} machine player${bots > 1 ? 's' : ''})` : ''}. Share the link, then start.`);
-  $('play').textContent = host.started ? 'Back to the match' : 'Start the match'; $('play').disabled = netState !== 'live';
+  $('roomInfo').textContent = NET_SAY[netState] || (host.started ? (netHere.has(host.seat) ? 'The match is on.' : 'The match is on. This tab joined after the start and holds no colony, so you are watching: its orders do not count.') : `Room ${NET}. ${mates.length} here: ${mine} on your hill, ${NET_BOT === null ? `${theirs} on the far hill` : 'the machine plays the far hill'}${bots ? ` (${bots} machine player${bots > 1 ? 's' : ''})` : ''}. Share the link, then start.`);
+  $('play').textContent = host.started ? 'Back to the match' : 'Start the match'; $('play').disabled = netState !== 'live' && netState !== 'drift';
 }
 function netSeats(s) { netHere = new Map(s); netCard(); }
 function netStarted() { netCard(); if (!running) { uploadTerrain(); uploadAnts(); startRun(); } resume(); toast(host.behind > 40 ? 'Catching up with the room…' : 'The match begins', 2400); }
 if (NET) {
   document.body.classList.add('room'); $('speed').hidden = true;
   $('roomShare').addEventListener('click', async () => { const how = await shareLink(roomHref(NET, NET_BOT === null ? 'vs' : 'coop', NET_BOT === null ? 1 - ME : ME), NET_BOT === null ? 'Play Cinderhill against me' : 'Play Cinderhill with me'); toast(how === 'copied' ? 'Link copied' : how === 'shared' ? 'Sent' : 'Copy the link from the address bar', 2400); });
-  link = roomLink({ url: ROOM_URL, code: NET, seed, sim: roomSim({ mission: missionId, bot: NET_BOT, botSide: query.get('botSide') === '0' ? 0 : 1 }), host: () => host, store: (() => { try { return sessionStorage; } catch { return null; } })(), onStatus: s => { netState = s; netCard(); if (s !== 'live' && s !== 'connecting' && screen === 'play') toast(NET_SAY[s], 4000, true); } });
+  link = roomLink({ url: ROOM_URL, code: NET, seed, sim: roomSim({ mission: missionId, bot: NET_BOT, botSide: query.get('botSide') === '0' ? 0 : 1 }), host: () => host, store: (() => { try { return localStorage; } catch { return null; } })(), side: ME, onStatus: s => { netState = s; netCard(); if (s !== 'live' && s !== 'connecting' && screen === 'play') toast(NET_SAY[s], 4000, true); } });
   netCard();
-} else {
+} else if (!PORTAL) {
   $('roomVs').addEventListener('click', () => { location.href = roomHref(newCode(), 'vs'); });
   $('roomCoop').addEventListener('click', () => { location.href = roomHref(newCode(), 'coop'); });
 }
@@ -435,7 +438,7 @@ for (const b of document.querySelectorAll('[data-tool]')) b.addEventListener('cl
 $('nestBtn').addEventListener('click', () => setNest(!nestOpen));
 function order(o) { const id = host.order({ ...o, team: ME }); if (running) rec.event('order', { at: sim.tick, t: o.type, k: o.kind ?? null, l: o.level ?? o.share ?? o.on ?? null, n: o.points ? o.points.length / 2 : null }); return id; }
 $('raise').addEventListener('click', () => { setNest(true); document.querySelector('#diet .tabs [data-tab="young"]').click(); if (!g(ME, CG.DIET)) toast('Pick how many of the young become soldiers. Each costs meat.', 3600); });
-$('recall').addEventListener('click', () => { const on = !g(ME, CG.RECALL); order({ type: CMD.RECALL, on: on ? 1 : 0 }); toast(on ? 'Everyone comes home' : 'Out again'); tone(on ? 330 : 520, 0.2, 0.05, 'triangle', on ? -120 : 160); });
+$('recall').addEventListener('click', () => { const on = !g(ME, CG.RECALL); order({ type: CMD.RECALL, on: on ? 1 : 0 }); toast(on ? 'Everyone comes home' : 'Recall off: ants go back to their trails'); tone(on ? 330 : 520, 0.2, 0.05, 'triangle', on ? -120 : 160); });
 const SPEEDS = [1, 2, 4];
 function setSpeed(x) { speed = x; $('speedText').textContent = `${x}×`; $('speed').setAttribute('aria-pressed', String(x > 1)); }
 $('speed').addEventListener('click', () => { setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]); rec.event('speed', { at: sim.tick, x: speed }); tone(500 + 150 * speed, 0.06, 0.03, 'triangle'); });
@@ -549,7 +552,7 @@ function paintAt(e) {
 $('need').addEventListener('click', () => { const r = $('need').dataset.room; setNestTab('dig'); if (r) setNestTool(r); });
 function setNestTab(t) { $('diet').dataset.tab = t; for (const b of document.querySelectorAll('#diet .tabs [data-tab]')) b.setAttribute('aria-pressed', String(b.dataset.tab === t)); if (t !== 'dig' && nestTool !== 'look') setNestTool('look'); }
 for (const b of document.querySelectorAll('#diet .tabs [data-tab]')) b.addEventListener('click', () => { setNestTab(b.dataset.tab); tone(480, 0.05, 0.03, 'triangle'); });
-const DIG_HELP = { door: `Second door: tap the end of a tunnel dug along the top of your ground (the third row down), at least ${C.DOOR_APART} cells from your door. ${C.DOOR_SUGAR} seeds. New trails start at the nearer door, and it is still open in the next mission on this hill.`, plug: `Plug: tap an open tunnel of yours to pack it shut, ${C.PLUG_SUGAR} seeds. It takes five times as long to dig out. Not in a room, not with the rival near, and no more than ${C.PLUGS_MAX} at once.`, look: 'Pick a room, then drag one finger in the earth beside a tunnel. Two fingers move and zoom the view.', tunnel: 'Tunnel: drag through the earth. A tunnel costs nothing to dig. A room painted on it later costs a seed a cell. Seeds showing in the clay are an old cache: dig to it and it is carried to your stores.', store: 'Store: each cell holds 8 more seeds and 8 more meat. Drag in the earth: a seed to dig a cell.', nursery: 'Nursery: each cell holds one more egg or grub. Drag in the earth: a seed to dig a cell.', rest: 'Quarters: each cell houses 4 more ants. Drag in the earth: a seed to dig a cell.', garden: `Fungus garden: each cell pays a seed a minute with no trail to guard, and houses one ant fewer (its gardeners live in it). A raid can still carry the seeds off.`, mess: `Mess: a soldier eats as three ants. Each cell feeds ${C.MESS_FEEDS} soldiers as one ant each, so a cell saves most of a seed a minute once you have the soldiers to fill it. It houses nobody. Drag in the earth: a seed to dig a cell.`, post: 'Guard post: each cell keeps one in eight of your idle soldiers standing here, inside, and not out by the door.', clear: 'Drag over marks or rooms to take them off. Dug earth stays dug.', strike: 'Strike: tap an open cell in the rival nest. Half your soldiers go there under ground and on to the queen. Tap the mark again to send them all, and again to call them back.' };
+const DIG_HELP = { door: `Second door: tap the end of a tunnel dug along the top of your ground (the third row down), at least ${C.DOOR_APART} cells from your door. ${C.DOOR_SUGAR} seeds. New trails start at the nearer door, and it is still open in the next mission on this hill.`, plug: `Plug: tap an open tunnel of yours to pack it shut, ${C.PLUG_SUGAR} seeds. It takes five times as long to dig out. Not in a room, not with the rival near, and no more than ${C.PLUGS_MAX} at once.`, look: 'Pick a room, then drag one finger in the earth beside a tunnel. Two fingers move and zoom the view.', tunnel: 'Tunnel: drag through the earth. A tunnel costs nothing to dig. A room painted on it later costs a seed a cell. Seeds showing in the clay are an old cache: dig to it and it is carried to your stores.', store: 'Store: each cell holds 8 more seeds and 8 more meat. Drag in the earth: a seed to dig a cell.', nursery: 'Nursery: each cell holds one more young ant. Drag in the earth: a seed to dig a cell.', rest: 'Quarters: each cell houses 4 more ants or young. Drag in the earth: a seed to dig a cell.', garden: `Fungus garden: each cell pays a seed a minute with no trail to guard, and houses one ant fewer (its gardeners live in it). A raid can still carry the seeds off.`, mess: `Mess: a soldier eats as three ants. Each cell feeds ${C.MESS_FEEDS} soldiers as one ant each, so a cell saves most of a seed a minute once you have the soldiers to fill it. It houses nobody. Drag in the earth: a seed to dig a cell.`, post: 'Guard post: each cell keeps one in eight of your idle soldiers standing here, inside, and not out by the door.', clear: 'Drag over marks or rooms to take them off. Dug earth stays dug.', strike: 'Strike: tap an open cell in the rival nest. Half your soldiers go there under ground and on to the queen. Tap the mark again to send them all, and again to call them back.' };
 function roomButtons() { for (const b of document.querySelectorAll('#rooms [data-room]')) b.hidden = b.dataset.room === 'door' ? !sim.mayDoor(ME) || sim.side[ME] >= 0 : b.dataset.room === 'strike' ? !sim.mayBreach(ME) : b.dataset.room === 'plug' ? !sim.mayPlug() : !!ROOM_OF[b.dataset.room] && !sim.mayRoom(ME, ROOM_OF[b.dataset.room]); if (nestTool === 'strike' && !sim.mayBreach(ME)) setNestTool('look'); if (nestTool === 'door' && (!sim.mayDoor(ME) || sim.side[ME] >= 0)) setNestTool('look'); if (nestTool === 'plug' && !sim.mayPlug()) setNestTool('look'); if (ROOM_OF[nestTool] && !sim.mayRoom(ME, ROOM_OF[nestTool])) setNestTool('look'); }
 roomButtons();
 function setNestTool(t) { nestTool = t; delete $('digHelp').dataset.text; $('digHelp').textContent = sim.cfg.digSugar ? DIG_HELP[t] : DIG_HELP[t].replace(/a seed to dig a cell/g, 'soft ground here, no seed to dig'); if (t !== 'look' && $('diet').dataset.tab !== 'dig') setNestTab('dig'); for (const b of document.querySelectorAll('#rooms [data-room]')) b.setAttribute('aria-pressed', String(b.dataset.room === t)); }
@@ -623,12 +626,12 @@ const told = new Set();
 const GUIDE_KEY = 'cinderhill:war:guided';
 const myTrails = kind => { let n = 0; for (let k = 0; k < TRAILS; k++) if (sim.trLive[ME * TRAILS + k] && sim.trKind[ME * TRAILS + k] === kind) n++; return n; };
 const GUIDE = [
-  { say: '<b>Feed the hill.</b> Tap Forage, then drag from your hill to a pile of food.', done: () => myTrails(KIND.FORAGE) > 0 },
+  { say: '<b>Feed the hill.</b> Tap a pile of food, or drag from your hill to it.', done: () => myTrails(KIND.FORAGE) > 0 },
   { say: '<b>Yellow is seeds, red is meat.</b> Draw a second trail, to red food: soldiers are raised on meat.', done: () => myTrails(KIND.FORAGE) > 1 || g(ME, CG.LOADS_P) > 0 },
   { say: '<b>Open the Nest</b> on the bar below. The hill lives down there.', done: () => nestOpen },
-  { say: '<b>Dig a room.</b> Tap Dig rooms, pick Store, and drag one finger in the earth beside a tunnel. Each cell costs a seed.', done: () => g(ME, CG.MARKS) > 0 || g(ME, CG.CAP_FOOD) > guideCap },
-  { say: '<b>Raise soldiers.</b> In the Nest, on Young, tap 1 in 4. A soldier grub eats 3 meat.', done: () => g(ME, CG.DIET) > 0 },
-  { say: '<b>Hold a ford.</b> Back on the surface, tap Raid and drag from your hill to a ford: your soldiers stand there.', done: () => myTrails(KIND.RAID) > 0 },
+  { say: '<b>Dig a room.</b> Tap Dig rooms, pick Quarters, and drag one finger in the earth beside a tunnel. Each cell costs a seed.', done: () => g(ME, CG.MARKS) > 0 || g(ME, CG.CAP_FOOD) > guideCap },
+  { say: '<b>Raise soldiers.</b> In the Nest, on Young, tap 1 in 4. A young soldier eats 3 meat.', done: () => g(ME, CG.DIET) > 0 },
+  { say: '<b>Take a ford.</b> On the surface, tap Raid, then drag from your hill to a ford. Your soldiers stand there.', done: () => myTrails(KIND.RAID) > 0 },
 ];
 let guideStep = -1, guideCap = 0, guideEnd = 0, guideDid = [];
 function guideStart() {
@@ -637,7 +640,7 @@ function guideStart() {
 }
 function guideShow() {
   const el = $('guide'), on = guideStep >= 0; el.hidden = !on; document.body.classList.toggle('guided', on); if (!on) return;
-  $('guideText').innerHTML = guideStep < GUIDE.length ? GUIDE[guideStep].say : '<b>That is the whole hill:</b> feed, dig, raise, raid. The larger colony at dusk wins.';
+  $('guideText').innerHTML = guideStep < GUIDE.length ? GUIDE[guideStep].say : '<b>That is the whole hill:</b> feed, dig, raise, raid. Have more ants at dusk, or kill the rival queen.';
   $('guideN').textContent = guideStep < GUIDE.length ? `${Math.min(GUIDE.length, guideDid.filter(Boolean).length + 1)} of ${GUIDE.length}` : ''; $('guideSkip').textContent = guideStep < GUIDE.length ? 'Skip' : 'Done';
 }
 function guideStop(why) { if (guideStep < 0) return; rec.event('guide', { step: guideStep, at: sim.tick, end: why }); try { localStorage.setItem(GUIDE_KEY, '1'); } catch { /* no storage */ } guideStep = -1; guideShow(); }
@@ -694,12 +697,12 @@ function news() {
     } else if (type === EVENT.BORN && a === ME) {
       const e = doorXY(ME); burst(e.x, e.y, b ? [1, 0.5, 0.35] : [1, 0.95, 0.7], b ? 14 : 6, { vh: 5, life: 1.1 });
       if (b === CASTE.MAJOR) { once('major', 'A soldier is born. She guards the door until you draw a raid.', 3600); tone(440, 0.2, 0.05, 'sawtooth', 200); }
-      else if (b) { once('special', b === CASTE.SPITTER ? 'A spitter is born. She spits from two cells away.' : 'A warden is born. Slow, and very hard to kill.', 3600); tone(520, 0.2, 0.05, 'sawtooth', 240); }
+      else if (b) { once('special', b === CASTE.SPITTER ? 'A spitter is born. She spits from two and a half cells away.' : 'A warden is born. Slow, and very hard to kill.', 3600); tone(520, 0.2, 0.05, 'sawtooth', 240); }
     } else if (type === EVENT.DIED) {
       if (b < L0.nestBase) { const x = b % sw + 0.5, y = Math.floor(b / sw) + 0.5; burst(x, y, a === ME ? [1, 0.45, 0.2] : [0.45, 0.6, 1], c ? 9 : 5, { vh: 3, size: 0.3 }); }
       if (a === ME) deaths++;
     } else if (type === EVENT.PILE_EMPTY) { /* its trail goes dry: see DRY */ }
-    else if (type === EVENT.DRY && a === ME) { toast('That food is gone. The trail waits for more.'); tone(300, 0.2, 0.04, 'triangle', -90); }
+    else if (type === EVENT.DRY && a === ME) { toast('That pile is empty. The trail waits for more, or draw one to other food.'); tone(300, 0.2, 0.04, 'triangle', -90); }
     else if (type === EVENT.FOUND) { if (a === ME) { toast(c >> 1 ? `A cache: ${c >> 1} loads of ${c & 1 ? 'meat' : 'seed'} carried to your stores` : 'A cache, and no room in your stores: it spoiled', 3200, !(c >> 1)); rec.event('cache', { at: sim.tick, loads: c >> 1, kind: c & 1 }); } }
     else if (type === EVENT.HEARD) {
       if (a === ME) heard.push({ k: b - L0.nestBase, at: now });
@@ -708,7 +711,7 @@ function news() {
       if (a === ME) { toast('Packed shut'); tone(180, 0.25, 0.06, 'square', -60); rec.event('plug', { at: sim.tick }); } else if (sim.owner(b - L0.nestBase) !== ME && underTrail(ME) >= 0) toast('They have packed the tunnel shut. Mark it with Tunnel to dig it out.', 4200, true);
     } else if (type === EVENT.TIER) {
       const what = c === BRANCH.WAR ? 'War hill' : 'Deep hill';
-      if (a === ME) { pickCaste(); roomButtons(); toast(b === 2 ? `The chamber is wider. You are a ${what} now.` : TIERS.craft[g(ME, CG.CRAFT)] ? `The chamber is full grown. Your hill has the ${TIERS.craft[g(ME, CG.CRAFT)].name} craft.` : 'The chamber is full grown.', 3600); tone(392, 0.5, 0.06, 'triangle', 240); shake = 0.15; rec.event('tier', { tier: b, branch: c === BRANCH.WAR ? 'war' : 'deep', at: sim.tick }); }
+      if (a === ME) { if (!NET) pickCaste(); roomButtons(); toast(b === 2 ? `The chamber is wider. You are a ${what} now.` : TIERS.craft[g(ME, CG.CRAFT)] ? `The chamber is full grown. Your hill has the ${TIERS.craft[g(ME, CG.CRAFT)].name} craft.` : 'The chamber is full grown.', 3600); tone(392, 0.5, 0.06, 'triangle', 240); shake = 0.15; rec.event('tier', { tier: b, branch: c === BRANCH.WAR ? 'war' : 'deep', at: sim.tick }); }
       else { toast(b === 2 ? `The rival has grown into a ${what}.` : 'The rival\'s chamber is full grown.', 3600, true); rec.event('rivalTier', { tier: b, branch: c === BRANCH.WAR ? 'war' : 'deep', at: sim.tick }); }
     } else if (type === EVENT.BREACH) {
       rec.event('breach', { by: a === ME ? 'me' : 'rival', at: sim.tick }); shake = 0.3; roomButtons();
@@ -727,13 +730,13 @@ function news() {
     }
     else if (type === EVENT.DOOR) {
       roomButtons();
-      if (a === ME) { toast('Your second door is open. New trails start at the nearer door. Mark a Store beside it.', 5200); tone(392, 0.25, 0.06, 'triangle', 200); beacon = { x: b % L0.sw + 0.5, y: Math.floor(b / L0.sw) + 0.5, at: now }; rec.event('door', { x: c, at: sim.tick }); }
+      if (a === ME) { toast('Second door open. Trails start from the nearer door.', 5200); tone(392, 0.25, 0.06, 'triangle', 200); beacon = { x: b % L0.sw + 0.5, y: Math.floor(b / L0.sw) + 0.5, at: now }; rec.event('door', { x: c, at: sim.tick }); }
       else toast('The rival has opened a second door.', 3200);
     }
     else if (type === EVENT.DUG && a === ME) { if (nestOpen) tone(210 + Math.random() * 60, 0.05, 0.03, 'square', -60); }
     else if (type === EVENT.FULL && a === ME) { if (now - (told.fullAt ?? 0) > 20000) { told.fullAt = now; toast(`No room for more ${b ? 'meat' : 'seeds'}. Dig a store in the Nest.`, 3600, true); } }
     else if (type === EVENT.REJECTED && a === ME) {
-      if (builds.has(b) && c === WHY.SEEDS) { builds.delete(b); tone(150, 0.12, 0.05, 'sawtooth', -40); toast(`Not enough seeds for every cell: the rest stay tunnel. A room on a dug tunnel costs a seed a cell, and the hill keeps ${C.DIG_KEEP} to eat.`, 3600); continue; }
+      if (builds.has(b) && c === WHY.SEEDS) { builds.delete(b); tone(150, 0.12, 0.05, 'sawtooth', -40); toast(`Not enough seeds: some cells stay tunnel. Each room cell costs a seed, and the hill keeps ${C.DIG_KEEP} to eat.`, 3600); continue; }
       if (builds.has(b)) { builds.delete(b); tone(150, 0.12, 0.05, 'sawtooth', -40); toast(nestTool === 'door' ? `No door there. It needs your own open tunnel in the third row down, ${C.DOOR_APART} cells or more from your door, open ground above, and ${C.DOOR_SUGAR} seeds to spare.` : nestTool === 'clear' ? 'Nothing to clear there.' : nestTool === 'plug' ? 'No plug there: it needs an open tunnel of yours, no rival near, seeds to spare, and a way left to your door.' : 'Nothing to dig or change there.', nestTool === 'plug' ? 3600 : 2200); continue; }
       const q = pending.find(q => q.id === b); if (q) { pulses.push({ pts: q.points, at: now, bad: true }); q.done = true; }
       tone(150, 0.22, 0.07, 'sawtooth', -40); toast(c === 1 ? 'Six trails is the most. Erase one first.' : 'No ant can walk that.', 2600, true);
@@ -758,7 +761,7 @@ function news() {
     else if (type === EVENT.BEAST_BIT) { beastBit = now; if (!beastTold) { let mine = false; const bx = a % L0.sw, by = Math.floor(a / L0.sw); for (let i = 0; i < sim.n && !mine; i++) if (sim.team[i] === ME && sim.layer[i] === 0 && Math.abs((sim.x[i] >> 8) - bx) <= 3 && Math.abs((sim.y[i] >> 8) - by) <= 3) mine = true; if (mine) { beastTold = true; toast(`The beetle bites. ${['', 'One bite kills', 'Two bites kill', 'Three bites kill', 'Four bites kill'][Math.ceil(sim.stat[ME].hp[0] / sim.mission.beast.bite)] ?? 'A few bites kill'} a worker: send soldiers, and keep trails outside the red ring.`, 4200, true); tone(120, 0.3, 0.06, 'sawtooth', -40); } } }
     else if (type === EVENT.PEST && a === ME) {
       const V = sim.cfg.pest;
-      if (b === PEST.NEAR) { toast(`A weevil is coming for your stores. It eats from stores within ${V.reach} steps of your door.`, 5200, true); tone(240, 0.3, 0.05, 'square', -40); }
+      if (b === PEST.NEAR) { toast(`A weevil is coming for your stores. It eats from stores within ${V.reach} cells of your door.`, 5200, true); tone(240, 0.3, 0.05, 'square', -40); }
       else if (b === PEST.CAME) { toast('The weevil is in your hill. Tap to see it.', 5200, true, () => setNest(true)); tone(200, 0.5, 0.07, 'sawtooth', -60); beacon = { ...doorXY(ME), at: now }; navigator.vibrate?.([20, 40, 20]); rec.event('weevil', { what: 'came', at: sim.tick }); }
       else if (b === PEST.ATE) { if (c % 5 === 1) tone(900, 0.05, 0.03, 'square', -300); }
       else if (b === PEST.LEFT) { toast(c ? `The weevil has gone, ${c} of your seeds inside it.` : 'The weevil found nothing near your door, and has gone.', 4200); tone(c ? 180 : 620, 0.3, 0.05, 'triangle', c ? -40 : 120); rec.event('weevil', { what: 'left', ate: c, at: sim.tick }); }
@@ -826,7 +829,7 @@ function hud() {
   if (G2.dusk === 'holder') { const pct = Math.max(0, Math.ceil(100 * g(FOE, CG.QUEEN_HP) / sim.cfg.queenHp)); $('vsUs').textContent = `Ants: you ${us}`; $('vsThem').textContent = `Rival queen ${pct}%`; $('bar2').firstElementChild.style.width = `${100 - pct}%`; }
   if (sim.cfg.truce && sim.tick >= sim.cfg.truce && !told.has('noon')) { told.add('noon'); toast('Noon. The truce is over: a raid can go down a door now, and the queens can be hurt.', 6000, true); tone(294, 0.5, 0.06, 'sawtooth', -20); }
   const toFrost = sim.cfg.frostTick > sim.tick || sim.cfg.truce > sim.tick, left = Math.max(0, (sim.cfg.frostTick > sim.tick ? sim.cfg.frostTick : sim.cfg.truce > sim.tick ? sim.cfg.truce : sim.cfg.duskTick) - sim.tick) / 20; $('dusk').textContent = `${TEXT[sim.mission.id].clock[toFrost ? 0 : TEXT[sim.mission.id].clock.length - 1]} in ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
-  if (g(ME, CG.SUGAR) === 0 && sim.tick > 600) once('hungry', 'No seeds in store. The colony starves without them.', 3600, true);
+  if (g(ME, CG.SUGAR) === 0 && sim.tick > 600) once('hungry', 'No seeds in store. Draw a trail to yellow food, or the colony starves.', 3600, true);
   trailMesh();
   const s = sel >= 0 && sim.trLive[ME * TRAILS + sel] ? ME * TRAILS + sel : -1;
   if (s < 0) sel = -1;
@@ -852,7 +855,7 @@ function hud() {
   const capA = g(ME, CG.CAP_ADULTS), capB = g(ME, CG.CAP_BROOD), capF = g(ME, CG.CAP_FOOD), pop = g(ME, CG.ADULTS) + brood;
   const cap = (id, n, of) => { const el = $(id); el.textContent = `${n}/${of}`; el.parentElement.classList.toggle('tight', n >= of); };
   cap('capFood', Math.max(g(ME, CG.SUGAR), g(ME, CG.PROTEIN)), capF); cap('capBrood', brood, capB); cap('capAnts', pop, capA);
-  if (pop >= capA && sim.tick > 200 && performance.now() - (told.popAt ?? 0) > 45000) { told.popAt = performance.now(); toast('The hill is full: the queen stops laying. Dig quarters in the Nest.', 4200, true); }
+  if (pop >= capA && sim.tick > 200 && performance.now() - (told.popAt ?? 0) > 45000) { told.popAt = performance.now(); toast(`The hill is full: ${pop} ants and young fill every bed, so the queen stops laying. Open Nest, tap Dig rooms, pick Quarters and drag beside a tunnel.`, 5200, true); }
   needLine(pop, capA, brood, capB, capF);
   $('recall').setAttribute('aria-pressed', String(!!g(ME, CG.RECALL)));
   drawMini(); tuneSong();
@@ -874,8 +877,8 @@ function needLine(pop, capA, brood, capB, capF) {
   let text = '', room = '', dig = '';
   if (sim.tick < 400) text = ''; /* the opening brood is over the nursery's count for a moment: not a thing to act on */
   else if (pop >= capA) { room = 'rest'; text = `<b>The hill is full</b> (${pop} of ${capA}): the queen has stopped laying.`; dig = 'Dig quarters.'; }
-  else if (income >= 0 && income < meal && seeds < 3 * meal) { room = 'garden'; text = `<b>Seeds are running out</b>: the hill eats ${meal} a minute and ${income} came in.`; dig = 'A garden cell grows one a minute.'; if (!can('garden') && can('mess') && sol - fed >= C.MESS_FEEDS) { room = 'mess'; dig = `A mess cell feeds ${C.MESS_FEEDS} soldiers for a third.`; } }
-  else if (g(ME, CG.DIET) > 0 && g(ME, CG.PROTEIN) < 3 && sim.tick >= 600) text = `<b>No soldier can hatch</b>: a soldier grub eats 3 meat and the store holds ${g(ME, CG.PROTEIN)}. Red food is meat: draw a trail to it.`;
+  else if (income >= 0 && income < meal && seeds < 3 * meal) { room = 'garden'; text = `<b>Seeds are running out</b>: the hill eats ${meal} a minute and ${income} came in.`; dig = 'A garden cell grows one a minute.'; if (!can('garden') && can('mess') && sol - fed >= C.MESS_FEEDS) { room = 'mess'; dig = `A mess cell feeds ${C.MESS_FEEDS} soldiers at a third of the cost.`; } }
+  else if (g(ME, CG.DIET) > 0 && g(ME, CG.PROTEIN) < 3 && sim.tick >= 600) text = `<b>No soldier can hatch</b>: a young soldier eats 3 meat and the store holds ${g(ME, CG.PROTEIN)}. Red food is meat: draw a trail to it.`;
   else if (brood >= capB) { room = 'nursery'; text = `<b>The nursery is full</b> (${brood} of ${capB}): new eggs wait.`; dig = 'Dig nursery.'; }
   else if (Math.max(seeds, g(ME, CG.PROTEIN)) >= capF) { room = 'store'; text = `<b>The store is full</b> (${capF}): loads are left outside.`; dig = 'Dig store.'; }
   else if (pop * 10 >= capA * 9) { room = 'rest'; text = `<b>The hill is nearly full</b> (${pop} of ${capA}).`; dig = 'Dig quarters soon.'; }

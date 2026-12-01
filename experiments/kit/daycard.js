@@ -3,7 +3,7 @@
 //
 //   import { dayCard } from '../kit/daycard.js';
 //   dayCard({ game: 'wild-pour', day: '2026-12-01', lang: 'en', marks: ['hit'], score: { n: 2, of: 3 } })
-//   → '🥛 Pour · Daily pour · Dec 1\n🟦 2/3\nhttps://play.adamwhite.work/today/'
+//   → '🥛 Pour · Daily pour · Dec 1\n🟦 2/3\nhttps://play.adamwhite.work/today/?src=friend'
 //
 // No spoilers by construction: the card is made only from this file's own words and from a closed set of inputs.
 //   game   a key of CARD_GAMES (its title and icon live here, in English and Turkish, copied from the game's words)
@@ -15,6 +15,7 @@
 // A string from the game never reaches the card, so a game cannot put a position or an answer in it by mistake.
 // The card is at most 280 UTF-16 units (one post); scripts/daycard.test.mjs checks the worst case of every game.
 // Pure: no window, no document. The page side (share sheet, else clipboard, the button) is dayShare in share.js.
+import { withSrc } from './friend.js';
 export const SITE = 'https://play.adamwhite.work';
 export const MAX_MARKS = 16, MAX_CARD = 280;
 // Blue and yellow, as Wordle's high-contrast colours, so the marks read without red against green.
@@ -32,6 +33,7 @@ export const CARD_GAMES = {
   'night-bells': { icon: '🔔', en: 'Night Bells · Daily peal', tr: 'Gece Çanları · Günün çanları' },
   'wild2-face-shift': { icon: '🎭', en: 'Face Shift · Daily face', tr: 'Face Shift · Günün yüzü' },
   'wild-pour': { icon: '🥛', en: 'Pour · Daily pour', tr: 'Pour · Günün dökümü' },
+  sling: { icon: '🌱', en: 'Seed Sling · Today’s garden', tr: 'Tohum Sapanı · Bugünün bahçesi' },
 };
 // The words of the button that shares the card (dayShare in share.js). The Turkish has not been read by a native speaker.
 export const CARD_WORDS = {
@@ -70,5 +72,6 @@ export function dayCard({ game, day, lang = 'en', marks = [], score = null, part
   const extra = (Array.isArray(parts) ? parts : []).filter(p => whole(p?.n) && Object.hasOwn(words, p.unit)).slice(0, 2).map(p => `${p.n} ${words[p.unit]}`);
   const second = [[row, tally].filter(Boolean).join(' '), ...extra].filter(Boolean).join(' · ');
   const path = /^\/[a-z0-9/-]{0,60}$/.test(String(link)) && !String(link).includes('//') ? link : '/today/';
-  return [`${g.icon} ${g[tongue(lang)]} · ${when}`, second, SITE + path].filter(Boolean).join('\n');
+  // The link ends in ?src=friend (friend.js): the visit count tells a shared card's readers from other visitors.
+  return [`${g.icon} ${g[tongue(lang)]} · ${when}`, second, withSrc(SITE + path)].filter(Boolean).join('\n');
 }

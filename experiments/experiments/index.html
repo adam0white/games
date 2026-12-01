@@ -6,6 +6,8 @@
 <meta name="theme-color" content="#0b0d14">
 <meta name="description" content="Experiments from the game lab, each waiting for a play and a decision.">
 <title>Experiments</title>
+<link rel="icon" href="/all/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/all/apple-touch-icon.png">
 <style>
   html, body { margin: 0; min-height: 100%; background: #0b0d14; color: #efe8da; font: 17px/1.5 Georgia, 'Times New Roman', serif; }
   main { max-width: 34em; margin: 0 auto; padding: 1.4em 1em 3em; }
@@ -113,8 +115,12 @@ document.getElementById('next').onclick = () => {
   const [href] = left[Math.floor(Math.random() * left.length)]; open(href); location.href = href;
 };
 document.getElementById('only').onclick = () => { try { localStorage.setItem(ONLY, only() ? '0' : '1'); } catch {} draw(); };
-// Safari restores this page from its cache on Back; read the marks again.
-addEventListener('pageshow', draw);
+// Safari restores this page from its cache on Back; read the marks again, and a language chosen meanwhile on another page.
+addEventListener('pageshow', e => {
+  let saved = null; try { saved = localStorage.getItem('kit:lang'); } catch {}
+  if (e.persisted && saved && saved !== W.lang() && W.setLang(saved) === saved) { W.apply(); document.title = t('title'); }
+  draw();
+});
 window.experimentsState = () => ({ empty: !ALL.length, total: ALL.length, opened: Object.keys(get()).filter(href => ALL.some(([h]) => h === href)).length, only: only() });
 draw();
 </script>

@@ -9,14 +9,14 @@ import { makeGestures } from '../gestures.js';
 import { LabRecord } from '../labrec.js';
 import { GameRenderer, sky } from './gl.js';
 import { drawCutaway } from './nest.js';
-import { noZoom } from '../../kit/zoom.js';
+import { playZoom } from '../../kit/zoom.js';
 import { onLeave, isPauseKey } from '../../kit/pause.js';
 import { sound } from '../../kit/audio.js';
 import { music } from '../../kit/music.js';
 import { lab } from '../../kit/lab.js';
 import { read, write, readJson, writeJson } from '../../kit/save.js';
 
-noZoom();
+playZoom(); // menus and text zoom, the hill does not (WCAG 1.4.4)
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
 const SAVE = 'cinderhill:game', HINT = 'cinderhill:game:hint';
