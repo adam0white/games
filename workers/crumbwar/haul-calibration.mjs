@@ -9,7 +9,7 @@ import { BOT_ANCHORS } from './public/haul/bot-anchors.js';
 
 const ids = ['practice', 'pollen', 'tug', 'tempo', 'rival', 'marshal'];
 const layouts = ['short-haul', 'short-sugar'];
-const version = 'haul-bots-3';
+const version = 'haul-bots-4';
 const practiceElo = 1200;
 const ruleset = 'haul:opening-v2';
 const evidenceUrl = new URL(`./calibration/${version}.json`, import.meta.url);
@@ -21,7 +21,7 @@ const count = (xs, predicate) => xs.filter(predicate).length;
 
 // A bijection of the uint32 domain keeps the two samples disjoint. Pair a seed
 // across seats, layouts and contestants; a bootstrap draw is a whole seed.
-function seedFor(index) {
+export function seedFor(index) {
   let n = Math.imul(index + 1, 0x9e3779b1) >>> 0;
   n = Math.imul(n ^ (n >>> 16), 0x85ebca6b) >>> 0;
   return (n ^ (n >>> 13)) >>> 0;
@@ -149,7 +149,7 @@ const counters = ['novice','early-bank','answer-tug','brace-expiry','horn-bait',
 const heldOutFamilies = ['scoreboard','single-brace'];
 const farmFamilies = [...counters, 'minimum-defense','sugar-timing','staged-spends','layout-farmer','match-commitment','one-fewer', ...heldOutFamilies];
 
-function match(seed, round, layout, firstSeat, first, second) {
+export function match(seed, round, layout, firstSeat, first, second) {
   const sim = createHaul(seed, {round, layout});
   const policies = firstSeat === 0 ? [first, second] : [second, first];
   const memory = [];

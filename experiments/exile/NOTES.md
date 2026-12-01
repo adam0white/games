@@ -8,9 +8,13 @@ A third-person prototype made in Unity, to decide whether the idea is worth more
 - Controls: WASD move, Shift sprint, Space roll, left button or J strike (three in a row ends in a heavy blow), K or Alt block (raise it just before a blow lands to parry), Tab lock on, C changes the camera (follow, mouse look, fixed), F rally, 1 to 5 build.
 - The loop: found the kingdom with the Great Hall, hold the fire against the raid, arm followers at a barracks (5), free the witness at the toll fort on the north road, beat the brother, then choose to kill or banish him.
 - No play recording, no saves, no outside requests.
-- Test switches in the address: `?autoplay=1` (a bot plays), `speed=3`, `raid=60` (seconds until the raid), `god=1`, `debug=1`, `wood=40` (start with stores), `touch=1`, `cam=follow|mouse|fixed`.
+- Test switches in the address: `?autoplay=1` (a bot plays). From 0.9 the gameplay switches below work only with `autoplay=1` or `debug=1`: `speed=3`, `raid=60` (seconds until the raid), `god=1`, `debug=1`, `wood=40` (start with stores), `touch=1`, `cam=follow|mouse|fixed`.
 
 Not checked by `kit/check/phone.mjs`. Touch play was checked by hand-written Playwright runs with a phone profile, not on a real phone.
+
+## 0.9: the Warlord's duel, council decrees, travel (2026-12-01)
+
+Built on 0.8. Warlord difficulty now asks for skill: paired captains, a commander who parries at a stamina cost and then swings back (roll to his side), and torch raiders (roll into a thrown torch to catch it). After the crown, each season brings a priced decree against abstaining, a confidence meter, deposition after neglected decrees and an abstention forecast. Travel has world-anchored bearings; G mounts near the horse and L whistles for it. Fixes: address switches that change play now need `autoplay=1` or `debug=1`, and coins from the address no longer stay in the saved profile; a thumb resting on the stick moves again after a menu closes; Block holds within a small margin around the button; every on-screen glyph renders. Built from exile-unity commit f18c238 (merged in PR 22): 576 scripted checks pass on the packaged WebGL and macOS builds over 79 steps; a bot that reacts like a person wins the opening 5 of 5 per road and input; Warlord expert bot reigns 6 of 10. Not yet checked: a real phone.
 
 ## 0.8: closing fixes and a visible trade (2026-11-29)
 

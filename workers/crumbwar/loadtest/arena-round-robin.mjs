@@ -28,6 +28,16 @@ async function api(guest, action, data) {
   return response.json();
 }
 
+// Tempo's published loss cue: 16 ants at 3 s, then answer a 10+ pull with one more, half a second late.
+function tempoPull(state, seat, seen) {
+  const foe = state.pull[1 - seat];
+  seen.push({ tick: state.tick, foe });
+  while (seen.length > 1 && seen[1].tick <= state.tick - HZ / 2) seen.shift();
+  if (state.tick < 3 * HZ) return 0;
+  const late = seen[0].tick <= state.tick - HZ / 2 ? seen[0].foe : 0;
+  return late >= 10 ? Math.min(20, late + 1) : Math.max(16, state.pull[seat]);
+}
+
 function rivalPull(state) {
   const { tick, difficulty } = state;
   if (state.layout === 'short-haul') {
@@ -49,7 +59,7 @@ function play(guest, match, { dropAfterTick, openingPull, idle = false } = {}) {
     url.search = new URLSearchParams({ match: match.id, v: HAUL_VERSION });
     const socket = new WebSocket(url, { headers: { Origin: origin, Cookie: guest.cookie } });
     sockets.add(socket);
-    let seat, moved = false, accepted = false, horn;
+    const seen = []; let seat, moved = false, accepted = false, horn;
     const timeout = setTimeout(() => finish(new Error('No settled round within 75 seconds')), 75_000);
     const ping = setInterval(() => {
       if (socket.readyState === WebSocket.OPEN) socket.send('p');
@@ -82,15 +92,15 @@ function play(guest, match, { dropAfterTick, openingPull, idle = false } = {}) {
             return;
           }
           if (idle) return;
-          if (match.botId === 'rival') {
-            const pull = rivalPull(state);
+          if (match.botId === 'rival' || (match.botId === 'tempo' && openingPull === undefined)) {
+            const pull = match.botId === 'rival' ? rivalPull(state) : tempoPull(state, seat, seen);
             if (!state.result && state.cracker.owner === null && pull !== state.pull[seat]) {
               socket.send(JSON.stringify([1, 'pull', pull]));
               moved = true;
             }
           } else if (!moved) {
             // Different legal orders give the Elo check a nonzero transfer.
-            const pull = openingPull ?? (match.botId === 'tempo' ? 8 : seat === 0 ? 18 : 2);
+            const pull = openingPull ?? (seat === 0 ? 18 : 2);
             socket.send(JSON.stringify([1, 'pull', pull]));
             moved = true;
           }
@@ -243,19 +253,23 @@ async function verifyUnlocks() {
   const fresh = await api(guest, 'guest');
   assert.ok(fresh.bots.every(b => b.beaten === false), 'fresh guests have no horn wins');
   assert.deepEqual(fresh.bots.map(b => b.elo), BOT_ANCHORS.bots.map(b => b.elo));
-  assert.deepEqual(fresh.bots.filter(b => b.unlocked).map(b => b.id), ['practice', 'pollen', 'tug', 'tempo', 'rival']);
-  assert.deepEqual(fresh.bots.filter(b => b.rated).map(b => b.id), ['pollen', 'tug', 'tempo', 'rival']);
-  // Rival opens on Elo alone. A horn win opens Marshal below its Elo threshold.
-  const rival = await challenge(guest, bot(fresh, 'rival'));
+  // With the v4 ladder Rival sits more than 100 above a fresh 1500 guest, so a horn win over Tempo opens it.
+  // A horn win over Rival then opens Marshal below its Elo threshold.
+  assert.deepEqual(fresh.bots.filter(b => b.unlocked).map(b => b.id), ['practice', 'pollen', 'tug', 'tempo']);
+  const tempoWin = await verifyBotGame(guest, await challenge(guest, bot(fresh, 'tempo')), 32);
+  assert.equal(tempoWin.winner, tempoWin.seat);
+  const opened = await api(guest, 'status');
+  assert.ok(bot(opened, 'rival').unlocked, 'a horn win over Tempo opens Rival');
+  const rival = await challenge(guest, bot(opened, 'rival'));
   assert.equal(rival.botId, 'rival');
-  assert.equal(rival.botElo, bot(fresh, 'rival').elo);
+  assert.equal(rival.botElo, bot(opened, 'rival').elo);
   const direct = await verifyBotGame(guest, rival, 32);
   assert.equal(direct.winner, direct.seat);
   assert.ok(guest.rating < marshalThreshold);
   const settled = await api(guest, 'status');
   assert.equal(settled.recent[0].unlockedBot, 'marshal');
   assert.ok(bot(settled, 'marshal').unlocked);
-  assert.deepEqual(settled.bots.filter(b => b.beaten).map(b => b.id), ['rival']);
+  assert.deepEqual(settled.bots.filter(b => b.beaten).map(b => b.id), ['tempo', 'rival']);
   const rematch = await challenge(guest, bot(settled, 'rival'));
   assert.notEqual(rematch.id, rival.id);
   await verifyBotGame(guest, rematch, 32);
