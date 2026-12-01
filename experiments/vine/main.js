@@ -16,6 +16,8 @@ import { screens } from '../kit/screens.js';
 import { stick } from '../kit/stick.js';
 import { noZoom } from '../kit/zoom.js';
 import { t, lang, setLang, apply } from './words.js';
+import { dayCard, starMarks } from '../kit/daycard.js';
+import { dayShare } from '../kit/share.js';
 const { aim, createBed, cue, CUE, prune, tick, stars, weedCut, leader, frostAt, BEDS, REACH } = sim;
 
 noZoom();
@@ -63,6 +65,12 @@ let shown = null, idle = 0, threat = 0, cueAt = 0, cueKey = '', planned = null, 
 // What the picture adds to the rules: the lamp glides to a tap, bits fall from a cut, a hard cut shakes the glass.
 let lampAt = { x: 150, y: 300 }, bits = [], trauma = 0, seen = null, lastPluck = 0;
 const rec = home(lab('vine'), { slug: 'vine', back: ['#pause .pause-actions', '#result'], lang });
+// Share today (kit/daycard.js): tonight's stars, or X for a bed lost to dawn or choked; never the bed or the cuts.
+const dayButton = dayShare(el('shareDay'), () => {
+  if (mode !== 'daily' || !s || s.status === 'growing') return '';
+  const won = s.status === 'won', n = won ? stars(s) : 0;
+  return dayCard({ game: 'vine', day: today(), lang: lang(), marks: starMarks(n), score: won ? { n, of: 3 } : { lost: true, of: 3 } });
+}, { lang });
 // Options (kit/settings.js): each has a default, is recorded when changed, and its value goes on every run.
 const set = settings('vine', {
   pace: { values: ['brisk', 'calm'], def: 'brisk' },       // the night's length: calm is 1.3 times longer, bindweed slower
@@ -190,6 +198,7 @@ function result() {
   el('replay').title = again;
   el('replay').setAttribute('aria-label', again);
   el('replay').hidden = !on;
+  dayButton.show(mode === 'daily');
   show('result');
 }
 function pause() {
