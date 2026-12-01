@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import registry from '../games.json' with { type: 'json' };
 import { createHandler } from '../src/worker.mjs';
 import { DAILIES, today, myBests, dayBefore, utcDay, listDailies, utcDate, withLang } from '../experiments/today/dailies.js';
-import { model, renderBoard, renderFeedItem, renderFeed, ago, BOARDS, botLabel, BOT_KEYS, parLine } from '../experiments/today/pulse.js';
+import { model, renderBoard, renderFeedItem, renderFeed, ago, BOARDS, botLabel, BOT_KEYS, parLine, scoreText } from '../experiments/today/pulse.js';
 import { renderFollow } from '../experiments/today/follow.js';
 import { pickChips, stripLine } from '../experiments/today/strip.js';
 import { atom, FEED_TYPE } from '../experiments/today/feed.js';
@@ -88,14 +88,14 @@ test('a board lists people, and its bots as one marked par line; names as text',
   assert.equal(byClass(box, 'mine')[0].textContent, 'Yours today: 640', 'this device’s own best sits beside the table');
   assert.equal(byClass(box, 'people')[0].textContent, '3 people played today');
   const empty = renderBoard(doc, { ...m.boards.find(b => b.game === 'lantern'), rows: [] }, ctx);
-  assert.equal(byClass(empty, 'empty')[0].textContent, 'Nobody here yet. Be the first.');
+  assert.equal(byClass(empty, 'empty')[0].textContent, 'Open: share a score to put your name here.');
   // Sling's daily board: its bots are the marked par line, and the person below them is number 1.
   const gm = model({ boards: [{ game: 'sling-daily', daily: true, today: 0, rows: [{ n: 'Quick bot', s: 994_996, b: 1 }, { n: 'Fern', s: 994_980 }] }] });
   const garden = renderBoard(doc, gm.boards[0], ctx);
   assert.deepEqual(byClass(garden, 'row').map(r => [byClass(r, 'place')[0].textContent, byClass(r, 'bot').length]), [['1', 0]]);
   assert.equal(byClass(byClass(garden, 'par')[0], 'bot').length, 1, 'the Sling bot is the marked par');
   const emptyDaily = renderBoard(doc, { ...daily, rows: [], today: 0 }, ctx);
-  assert.match(byClass(emptyDaily, 'empty')[0].textContent, /Be the first today/);
+  assert.equal(byClass(emptyDaily, 'empty')[0].textContent, 'Open today: share a score to put your name here.', 'an empty table is open, not a count of nobody');
 });
 
 test('a feed line says who set what where; a board’s bots are one marked line', () => {
@@ -300,4 +300,30 @@ test('a board says its rows are people', () => {
   assert.equal(byClass(box, 'rows-head')[0].textContent, 'People’s best');
   const empty = renderBoard(doc, { ...model(PULSE).boards[0], rows: [] }, ctx);
   assert.equal(byClass(empty, 'rows-head').length, 0, 'no heading over no rows');
+});
+
+// Third visitor review (2026-12-01): Turkish names, Sling's score in its own words.
+test('a game is called by its own Turkish title where the game has one, else its English one', () => {
+  assert.equal(gameName('lantern', 'tr'), 'Fener'); assert.equal(gameName('lantern', 'en'), 'Lantern');
+  assert.equal(gameName('wild-pour', 'tr'), 'Pour', 'Pour shows its English title in Turkish too'); assert.equal(gameName('wild2-face-shift', 'tr'), 'Face Shift');
+  assert.equal(gameName('sling', 'tr'), 'Tohum Sapanı');
+  for (const k of ['b_lantern', 'b_lantern-daily', 'clubHow']) assert.doesNotMatch(TABLES.tr[k], /Lantern/, `${k}: Fener in Turkish`);
+  for (const n of NEWS) assert.doesNotMatch(n.title.tr ?? '', /Lantern/, `news "${n.title.en}": Fener in Turkish`);
+});
+
+test('a Seed Sling score reads as seeds and seconds; other games keep the number', () => {
+  const tr = (key, vars) => TABLES.tr[key].replace(/\{(\w+)\}/g, (m, k) => vars[k]);
+  assert.equal(scoreText('sling-daily', 994_996, { t, num }), '5 seeds, 4s');
+  assert.equal(scoreText('sling', 999_000, { t, num }), '1 seed, 0s');
+  assert.equal(scoreText('sling-daily', 994_996, { t: tr, num: n => new Intl.NumberFormat('tr').format(n) }), '5 tohum, 4 sn');
+  assert.equal(scoreText('lantern-daily', 994_996, { t, num }), '994,996', 'Lantern scores are points');
+  assert.equal(scoreText('sling-daily', 1_000_000, { t, num }), '1,000,000', 'no seeds: the number as sent');
+  assert.equal(scoreText('sling-daily', 12.5, { t, num }), '12.5');
+  const gm = model({ boards: [{ game: 'sling-daily', daily: true, rows: [{ n: 'Quick bot', s: 994_996, b: 1 }, { n: 'Fern', s: 993_020 }] }] });
+  const box = renderBoard(doc, gm.boards[0], { ...ctx, mine: { 'sling-daily': 992_100 } });
+  assert.equal(byClass(byClass(box, 'par')[0], 'score')[0].textContent, '5 seeds, 4s');
+  assert.equal(byClass(byClass(box, 'row')[0], 'score')[0].textContent, '6 seeds, 980s');
+  assert.equal(byClass(box, 'mine')[0].textContent, 'Yours today: 7 seeds, 900s');
+  const item = renderFeedItem(doc, { game: 'sling-daily', n: 'Fern', s: 993_020, t: ctx.now }, ctx);
+  assert.equal(byClass(item, 'score')[0].textContent, '6 seeds, 980s');
 });

@@ -1132,6 +1132,15 @@ const GAMES = {
     await page.evaluate(([k, stack]) => { localStorage.setItem(k, JSON.stringify({ skin: { c: '#c0271f', p: 'stripes' }, stack, xp: 3, sound: true, look: 2 })); localStorage.setItem('ant-promotion:hint', '1'); localStorage.setItem('notes.k', 'check'); }, [KEY, stack]);
     await page.reload(); await until(page, () => window.__ant, 'game script');
     assert.match(await page.textContent('#continue'), /^Continue as /, 'old save: continues'); assert.equal(await page.textContent('#rules'), 'Rules: Wild', 'Wild is the default (note #88)'); assert.equal(await page.textContent('#look'), 'Look: Soft', 'old save: look 2 is still Soft');
+    // The language button shows the language a press switches to, named by that code and in full (kit/lang.js), and the
+    // "+" beside it opens the request form; the button itself still switches with one tap.
+    const langShown = () => page.evaluate(() => [...document.querySelectorAll('.language')].map(b => [b.textContent.trim(), b.getAttribute('aria-label')]));
+    assert.deepEqual(await langShown(), [['TR', 'TR · Türkçe'], ['TR', 'TR · Türkçe']], 'in English the button offers Turkish');
+    await page.click('#langMenu'); await until(page, () => document.documentElement.lang === 'tr', 'one tap switches to Turkish');
+    assert.deepEqual(await langShown(), [['EN', 'EN · English'], ['EN', 'EN · English']], 'in Turkish the button offers English');
+    assert.equal(await page.getAttribute('#langMenu + .kit-lang-ask', 'aria-label'), '+ Başka bir dil iste');
+    await page.click('.kit-lang-ask'); assert.equal(await page.isVisible('#kit-lang-name'), true, 'the request form opens'); await page.click('.kit-lang-dialog .close');
+    await page.click('#langMenu'); await until(page, () => document.documentElement.lang === 'en', 'and back to English');
     await until(page, () => document.getElementById('notes-button'), 'notes button');
     await zoomable(page, '#c, #gl');
     assert.equal(await page.evaluate(() => window.audioLog.made), 0, 'no audio before the first tap');
