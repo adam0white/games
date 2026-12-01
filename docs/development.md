@@ -1,12 +1,12 @@
 # Development, deployment and recovery
 
-How to work on this repository, run its full checks, deploy it and recover a deployment. The [README](../README.md) introduces the games and the quick local setup.
+This page covers how to work on this repository, run its full checks, deploy it and recover a deployment. The [README](../README.md) introduces the games and the quick local setup.
 
-Every game is served at `https://play.adamwhite.work/<slug>/`. The public list of story games, the player identity service and the play-recording client live in the [Human Framework](https://github.com/adam0white/human-framework) repository.
+Every game is served at `https://play.adamwhite.work/<slug>/`. The [Human Framework](https://github.com/adam0white/human-framework) repository holds the public list of story games, the player identity service and the play-recording client (`@adam0white/lab-client`, called the Lab client below).
 
 ## Work from a cloud session
 
-Clone `adam0white/games` with full history in the session workspace. If the provider created a shallow checkout, run `git fetch --unshallow origin` before checks. Use the Node version in `.node-version` and pnpm version in `package.json`. No local Mac checkout or sibling Human Framework repository is needed.
+Clone `adam0white/games` with full history into the session workspace. If the provider made a shallow checkout, run `git fetch --unshallow origin` before the checks. Use the Node version in `.node-version` and the pnpm version in `package.json`. You do not need a local checkout or a sibling Human Framework repository.
 
 ```sh
 export HF_SUITE_LOCK_DIR="${TMPDIR:-/tmp}/adamwhite-full-suite"
@@ -18,37 +18,71 @@ pnpm check:lane
 pnpm check
 ```
 
-All agents sharing a cloud machine must use the same `HF_SUITE_LOCK_DIR`. It serializes full suites without a home checkout. Do not disable the lock. Without this setting, the six imported lock helpers retain the existing Mac lock location for coordination with other local projects.
+`HF_SUITE_LOCK_DIR` makes full suites run one at a time. Every agent on a shared cloud machine must set it to the same directory. Do not disable the lock. When the variable is unset, the two lock helpers (`games/glance` and `games/smallworks`) use a directory under the home folder instead.
 
-For the full root `pnpm check`, run `node scripts/prepare-game.mjs <slug>` for every slug in `games.json` first. The check runs root tests and the existing native or CI qualification scripts for every registered game serially; it stops at the first failure. Delivery also requires the separate CI browser matrices and full deployment bundle build. Run the preparation command before checks; it installs each game's declared browser runtimes and OS dependencies. On Linux, installation may require the session's package-manager privileges. Neighbours additionally requires Python 3.12.13 and `python -m pip install -r games/neighbours/neighbours/native-gm-requirements.txt` before its native checks. Lefthand requires Python 3.11 or later and downloads checksum-pinned Godot tools; its required hosted matrix covers Linux Chromium and macOS WebKit. Preserve the pinned versions when choosing a cloud image.
+Before the full `pnpm check`, run `node scripts/prepare-game.mjs <slug>` for every slug in `games.json`. The preparation command installs each game's declared browsers and operating-system packages. On Linux it may need the session's package-manager privileges. `pnpm check` then runs the root tests and each registered game's existing native or CI checks, one game at a time, and stops at the first failure. A release also needs the separate CI browser matrices and a full build of the deployment bundle.
 
-`games.json` lists every live imported game (retired ones are in `archive/`), original source commit, old origin, save schema, and the single exact game-engine HF version. Every game consumes HF from npm. Lab packages are immutable published artifacts or checked-in vendor archives with notices. Original source history remains reachable through unsquashed subtree imports for seventeen games. Neighbours uses a signed import because Concordia and its subtree split contain unsigned commits; its exact full history stays in the public, archived [Concordia repository](https://github.com/adam0white/concordia). The registry records this exception explicitly. See [source lineage](migration-lineage.md) for retrieval and verification commands. The games and Lab client resolve the same exact npm HF 4.17.0 version. Client 0.5.19 projects the retained coarse-life clock through HF4; the installed graph contains no legacy engine alias.
+Two games need extra tools:
 
-The registry also supports `kind: "recorded-viewer"` for a CLI experiment and static recording viewer such as Island. This kind still requires the exact npm HF engine for native replay and declares no direct Lab client dependency. The source/build audit must establish that no recording implementation is bundled; the manifest check alone does not establish that. Its release reports `labVersion: null`. Interactive games continue to require their immutable Lab client artifact.
+- Neighbours needs Python 3.12.13. Run `python -m pip install -r games/neighbours/neighbours/native-gm-requirements.txt` before its native checks.
+- Lefthand needs Python 3.11 or later and downloads Godot tools pinned by checksum. Its required CI matrix covers Linux Chromium and macOS WebKit.
 
-Cloud commits may be unsigned (owner, 2026-11-25); main does not require signatures. To sign from the cloud anyway, one option is [GitHub Codespaces GPG verification](https://docs.github.com/en/codespaces/managing-your-codespaces/managing-gpg-verification-for-github-codespaces): in GitHub **Settings → Codespaces**, enable **GPG verification**, choose **Selected repositories**, and add `adam0white/games`. Create a new codespace, or restart an existing one after enabling it. Codespaces supplies the signer; do not copy Mac signing-key paths into the cloud workspace. Confirm the pushed commit is verified on GitHub.
+Keep these pinned versions when you choose a cloud image.
 
-Work on a branch. Run the affected game checks and root lane. Open one combined PR for independent changes. Obtain green required CI and a clear hosted Codex review on the exact head. Merge normally. A pull request checks the games it changes itself; every game and every phone check run nightly and by hand, not on a shared-file change. CI always builds the entire deployment bundle. The run on main after a merge is the quick job only, and Deploy follows it.
+## The game registry
+
+`games.json` lists every live imported game. Retired games are in `archive/`. Each entry records the original source commit, the old origin, the save schema and one exact Human Framework (HF) version. Every game installs HF from npm. The Lab packages (`@adam0white/lab-client` and `@adam0white/lab-kit`) are either immutable published release files or checked-in vendor archives with their notices. The games and the Lab client resolve the same HF version, 4.17.0. Lab client 0.5.19 projects the retained coarse life clock through HF 4, and the installed dependency graph has no legacy engine alias.
+
+Seventeen games keep their original history as unsquashed subtree imports. Neighbours is the exception: it uses a signed import because Concordia and its subtree split contain unsigned commits. Its full history stays in the public, archived [Concordia repository](https://github.com/adam0white/concordia), and the registry records the exception. [Source lineage](migration-lineage.md) gives the commands to retrieve and verify each import.
+
+The registry also accepts `kind: "recorded-viewer"`, for a command-line experiment with a static recording viewer. No current game uses it. Such an entry still needs the exact npm HF engine for native replay, and it declares no direct Lab client dependency. The manifest check alone does not prove that no recording code is bundled; a source and build audit must show it. Its release reports `labVersion: null`. Interactive games still require their immutable Lab client release.
+
+## Commits and pull requests
+
+Commits made from a cloud session may be unsigned (owner, 2026-11-25), and `main` does not require signatures. To sign from the cloud anyway, you can use [GitHub Codespaces GPG verification](https://docs.github.com/en/codespaces/managing-your-codespaces/managing-gpg-verification-for-github-codespaces):
+
+1. In GitHub, open **Settings**, then **Codespaces**.
+2. Enable **GPG verification**, choose **Selected repositories**, and add `adam0white/games`.
+3. Create a new codespace, or restart an existing one.
+4. Push, and confirm that GitHub shows the commit as verified.
+
+Codespaces supplies the signing key. Do not copy a local signing-key path into the cloud workspace.
+
+Work on a branch. Run the checks for the games you changed and the root lane. Put independent changes in one combined pull request. Before you merge, wait for green required CI and a clean hosted Codex review of the exact head commit. Then merge normally.
+
+A pull request runs the checks for the games it changes. Every game and every phone check run nightly and on manual dispatch, not when a shared file changes. CI always builds the whole deployment bundle. After a merge, the run on `main` is the quick job only, and Deploy follows it.
 
 ## Workers
 
-`workers/<name>` holds standalone Workers that use the games rather than serve them. Each has its own `wrangler.jsonc` and its own `check` script, which the CI `workers` job runs. A change under `workers/` alone starts no game lane. `pnpm deploy` does not deploy them. [`workers/wai-daily`](../workers/wai-daily/README.md) is the daily Workers AI playtester cron; it is not deployed yet. Cloudflare settings that no repository file records are in [docs/cloudflare-settings.md](cloudflare-settings.md).
+`workers/<name>` holds standalone Workers that use the games rather than serve them. Each has its own `wrangler.jsonc` and its own `check` script, which the CI `workers` job runs. A change under `workers/` alone starts no game lane. `pnpm deploy` does not deploy these Workers. [`workers/wai-daily`](../workers/wai-daily/README.md) is the daily Workers AI playtester cron; its README records its deployment and status. [docs/cloudflare-settings.md](cloudflare-settings.md) lists the Cloudflare settings that no repository file records.
 
 ## Production deployment
 
-After CI succeeds for a push to `main`, `.github/workflows/deploy.yml` checks out that exact commit. It serializes production deploys and runs `pnpm deploy`. The deploy script rejects stale main or unsuccessful CI, builds the complete bundle in a clean temporary checkout, bundles the Worker with Vite, uploads that exact output as `games-static` with `cf deploy --prebuilt`, then verifies every live `/<slug>/release.json` against the complete expected manifest and `dirty:false`. It deletes its temporary checkout on exit. After Wrangler returns, the deploy script verifies both the upload input and retained copy against the in-memory receipt before checking live manifests. It assumes no concurrent writer during upload; it does not defend against transient same-user races. After a successful deploy step, Actions retains the assembled dist and prepared-byte receipt as `games-static-<commit>` for 14 days. Download the artifact from the exact successful Deploy run, verify its artifact digest, receipt commit and per-file hashes, then compare live assets to those bytes. Godot PCK output can differ between builds, so a separate local build is not the deployed-byte reference. Artifact creation alone does not prove deployment. PR and fork runs cannot deploy.
+When CI succeeds for a push to `main`, `.github/workflows/deploy.yml` checks out that exact commit and runs `pnpm deploy`. Only one production deploy runs at a time. The deploy script:
+
+1. Refuses to run if `main` has moved on or its CI did not succeed.
+2. Builds the complete bundle in a clean temporary checkout.
+3. Bundles the Worker with Vite.
+4. Uploads that exact output as `games-static` with `cf deploy --prebuilt`.
+5. After the upload returns, compares the upload input and the kept copy with the in-memory receipt.
+6. Fetches every live `/<slug>/release.json` and checks it against the complete expected manifest and `dirty:false`.
+7. Deletes its temporary checkout on exit.
+
+The script assumes nothing else writes during the upload. It does not defend against a second upload by the same user at the same moment.
+
+After a successful deploy step, Actions keeps the assembled `dist` and the receipt of prepared bytes as the artifact `games-static-<commit>` for 14 days. To check deployed bytes, download that artifact from the exact successful Deploy run. Verify its artifact digest, the receipt commit and each file hash, then compare the live assets with those bytes. Godot PCK output can differ between builds, so a separate local build is not a reference for the deployed bytes. An artifact alone does not prove a deployment. Pull request and fork runs cannot deploy.
 
 If Deploy reports a missing repository Actions secret, the owner supplies it:
 
-1. Create a Cloudflare API token scoped to the account in `cloudflare.config.ts`, with Workers Scripts Edit and Account Settings Read; scope Zone Read and Workers Routes Edit to `adamwhite.work` for its custom domain/routes. See [Cloudflare deployment](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) and [route permissions](https://developers.cloudflare.com/workers/authorization/workers/) for the token scope.
-2. Open [games Actions secrets](https://github.com/adam0white/games/settings/secrets/actions). Choose **New repository secret**. Name it `CLOUDFLARE_API_TOKEN`. Paste the token there. Never paste it in chat, source, or STATUS.
-3. Rollback to the Wrangler upload path: `gh workflow run deploy.yml --ref main -f deployer=wrangler -R adam0white/games`. `wrangler.jsonc` stays in sync with `cloudflare.config.ts` by test until cf deploys have run clean for a week.
-4. After successful push CI on current main, start recovery with `gh workflow run deploy.yml --ref main -R adam0white/games`. The guarded trigger rechecks current main and its latest successful push CI before upload. Read the new Deploy result and verify every live release manifest. A successful CI run alone does not prove deployment.
+1. Create a Cloudflare API token for the account in `cloudflare.config.ts`. Give it Workers Scripts Edit and Account Settings Read. For the custom domain and routes, give it Zone Read and Workers Routes Edit on `adamwhite.work`. [Cloudflare deployment](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) and [route permissions](https://developers.cloudflare.com/workers/authorization/workers/) describe the token scope.
+2. Open [games Actions secrets](https://github.com/adam0white/games/settings/secrets/actions). Choose **New repository secret**. Name it `CLOUDFLARE_API_TOKEN` and paste the token there. Never paste the token in chat, in source or in `HANDOFF.md`.
+3. To roll back to the Wrangler upload path, run `gh workflow run deploy.yml --ref main -f deployer=wrangler -R adam0white/games`. A test keeps `wrangler.jsonc` in step with `cloudflare.config.ts` until `cf` deploys have run cleanly for a week.
+4. To recover, wait for push CI to pass on current `main`, then run `gh workflow run deploy.yml --ref main -R adam0white/games`. The workflow checks current `main` and its latest successful push CI again before it uploads. Read the new Deploy result and verify every live release manifest. A successful CI run alone does not prove a deployment.
 
-The account ID is committed non-secret configuration. GitHub supplies the read-only `GH_TOKEN` used to verify CI. Actions supplies the owner's stored Cloudflare token. No credential file or local OAuth session is needed in Actions. A cloud session needs GitHub access to dispatch and inspect the workflow; recovery uses the same stored deployment secret.
+The account ID is non-secret configuration and is committed. GitHub supplies the read-only `GH_TOKEN` that the script uses to check CI. Actions supplies the owner's stored Cloudflare token. Actions needs no credential file and no local OAuth session. A cloud session needs GitHub access to start and inspect the workflow; recovery uses the same stored deployment secret.
 
 ## Data and recovery
 
-Old-origin saves are not automatically transferred. The new origin starts fresh; retain original data and exports. A path is not an isolation boundary: all games share the play origin. Each game's storage keys and service-worker scope must remain distinct. Validate native export/replay, recording and privacy behavior before enabling an old-host redirect. Preserve old hosts and source until the owner decides to retire them. Archiving and deleting source directories require the owner's decision.
+Saves from an old origin do not move to the new origin automatically. The new origin starts empty, so keep the original data and exports. All games share the play origin, and a URL path does not isolate one game from another. Each game's storage keys and service-worker scope must therefore stay distinct. Before you enable a redirect from an old host, check native export and replay, recording and privacy behaviour. Keep old hosts and source until the owner decides to retire them. Archiving or deleting a source directory is the owner's decision.
 
-Code is MIT licensed. Imported games retain their attribution and third-party notices. [AGENTS.md](../AGENTS.md) defines work rules. [HANDOFF.md](../HANDOFF.md) records release state.
+Code is MIT licensed. Imported games keep their attribution and third-party notices. [AGENTS.md](../AGENTS.md) sets the working rules. [HANDOFF.md](../HANDOFF.md) records the release state.
