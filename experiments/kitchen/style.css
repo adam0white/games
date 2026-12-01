@@ -331,5 +331,11 @@ button.main.loading::after { content: ''; position: absolute; inset: 0; backgrou
 .juggleNote { margin: 2px 6px 6px; opacity: .8; }
 #play.main { width: 9.6em; white-space: nowrap; overflow: hidden; text-overflow: clip; }   /* one size loading and ready, so nothing on the card moves when it turns */
 
-/* Reduced motion: one-off and endless animations shrink to their end state. */
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+/* Reduced motion: no pops, shakes or pulses. Messages that fade out (floaters, the splat) still show, fading in place. */
+@media (prefers-reduced-motion: reduce) {
+  .coin.bump, #ticket.pop, #ticket.shake, .trow.bump img, #coachText, .bld.new, #starGo.ready, #story, #wheelBtn.hot, #wheelRing, #rush.pop, #rushClock.low { animation: none !important; }
+  .floater { animation: calmFloat 1s linear forwards !important; } .floater.pay { animation-duration: 1.25s !important; }
+  #splat.go i, #splat.go img { animation: calmSplat 1.9s linear forwards !important; }
+}
+@keyframes calmFloat { 0% { transform: translate(-50%, -60%); opacity: 0; } 12% { opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(-50%, -60%); opacity: 0; } }
+@keyframes calmSplat { 0% { transform: translate(-50%, -50%); opacity: 0; } 10% { opacity: .92; } 70% { opacity: .92; } 100% { transform: translate(-50%, -50%); opacity: 0; } }

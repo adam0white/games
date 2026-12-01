@@ -224,7 +224,7 @@ ready = createView(canvas, lookId).then(v => {
   art = v; if (calm) art.shake = () => {}; if (lookId !== lookAtLoad) art.setLook(lookId); KNIFE.y = boardTop() - 0.01;   // the blade's rest follows the board's real top   // the style changed while the view loaded
   art.setRestaurant(save); art.view('menu', true); art.knife.setSkin(tools.use); earnTrays(); art.tray.setSkin(trays.use);   // earnTrays: stamps from before trays existed count at once
   // A guest at the counter on the menu: the restaurant is open.
-  art.peopleReady.then(() => { peopleIn = true; $('play').disabled = false; $('play').classList.remove('loading'); $('play').style.removeProperty('--load'); $('play').textContent = save.tutorial ? t('cont', { n: save.day }) : t('play'); });
+  art.peopleReady.then(() => { peopleIn = true; $('play').disabled = false; $('play').classList.remove('loading'); $('play').style.removeProperty('--load'); $('play').textContent = save.tutorial ? t('cont', { n: save.day }) : t('play'); if (screen === 'menu' && (!document.activeElement || document.activeElement === document.body)) $('play').focus({ preventScroll: true }); });
   art.peopleReady.then(async () => { if (screen === 'menu' && !g) { const m = await art.guest(2); if (m) { m.g.position.set(1.6, 0, 1.7); m.play('idle'); m.face = 0.3; menuGuest = m; } } });
   return storyData.then(() => v);
 }).catch(e => { console.error(e); });
@@ -515,7 +515,7 @@ function land(x) {
   if (!cook || cook.kind !== 'chop' || cook.over) return;
   // The blade cuts what is under it: half the piece's width (it shrinks with each slice), plus a little.
   const hits = cook.pieces.filter(p => !p.done && Math.abs(p.m.position.x - x) < p.hw * p.m.scale.x / p.s0 + (cook.reach ?? KNIFE.hitW));
-  if (!hits.length) { SFX.thunk(); art.shake(0.15); buzz(6); cook.misses = (cook.misses ?? 0) + 1; if (++cook.missRow === 2) coach(t('chopMiss'), 4); return; }
+  if (!hits.length) { SFX.thunk(); art.shake(0.15); buzz(6); cook.misses = (cook.misses ?? 0) + 1; if (++cook.missRow === 2 && g.tut !== 0) coach(t(coarse || touchSeen ? 'chopMiss' : 'chopMissKey'), 4); return; }
   cook.missRow = 0;
   if (hits.length >= 2) combo(hits.length, art.toScreen(hits[0].m.position.clone().add(new art.THREE.Vector3(0, 0.1, 0))));
   for (const p of hits) { cutAt(p, x); if (cook?.over) break; }
@@ -1679,6 +1679,7 @@ function storyMissionText(o) {
 const spText = sp => story.specialText({ ...sp, textTpl: trBook()?.specials?.[sp.id] ?? sp.textTpl }, d => t('r_' + d));
 // A finished mission or special, as the banner and floaters show it.
 const doneText = o => o.special && save.story?.special && 'special:' + save.story.special.id === o.id ? spText(save.story.special) : storyMissionText(o);
+let storyAt = 0;   // when the card opened: a tap or key within 300 ms was meant for the card before
 function nextStory() {
   const raw = storyQueue.shift(), b = raw && (raw.translated ? raw : beatText(raw));
   if (!b) { $('story').style.display = 'none'; if (pendingCatch && pendingCatch === g && phase === 'order') { pendingCatch = null; startCatch(); } else pendingCatch = null; toastNext(); return; }
@@ -1690,9 +1691,9 @@ function nextStory() {
   const btns = $('storyBtns');
   if (b.choice) {
     btns.innerHTML = b.choice.map(c => `<button data-c="${c.id}">${esc(c.text)}</button>`).join('');
-    for (const el of btns.querySelectorAll('button')) el.onclick = e => { e.stopPropagation(); SFX.tap(); const c = b.choice.find(x => x.id === el.dataset.c); save.story.choice[raw.id] = c.id; store(); rec.event('choice', { beat: raw.id, choice: c.id }); storyQueue.unshift({ ...b, id: raw.id + ':' + c.id, choice: null, mission: null, lines: c.lines, translated: true }); nextStory(); };
-  } else { btns.innerHTML = `<button class="main">${t('okBtn')}</button>`; btns.firstChild.onclick = e => { e.stopPropagation(); SFX.tap(); nextStory(); }; }
-  $('story').style.display = 'block';
+    for (const el of btns.querySelectorAll('button')) el.onclick = e => { e.stopPropagation(); if (performance.now() - storyAt < 300) return; SFX.tap(); const c = b.choice.find(x => x.id === el.dataset.c); save.story.choice[raw.id] = c.id; store(); rec.event('choice', { beat: raw.id, choice: c.id }); storyQueue.unshift({ ...b, id: raw.id + ':' + c.id, choice: null, mission: null, lines: c.lines, translated: true }); nextStory(); };
+  } else { btns.innerHTML = `<button class="main">${t('okBtn')}</button>`; btns.firstChild.onclick = e => { e.stopPropagation(); if (performance.now() - storyAt < 300) return; SFX.tap(); nextStory(); }; }
+  $('story').style.display = 'block'; storyAt = performance.now();
   btns.querySelector('button')?.focus({ preventScroll: true });
   SFX.happy();
 }
@@ -1800,10 +1801,13 @@ const up = e => {
   if (phase === 'fry') letGo();
 };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+addEventListener('keydown', e => { if (e.repeat && (e.key === 'Enter' || e.key === ' ') && e.target.closest?.('.screen, #story')) e.preventDefault(); }, true);
 addEventListener('keydown', e => {
   if (actsFor && e.key === 'Escape') { closeActs(); return; }   // Escape shuts the sheet before it pauses
   if (isPauseKey(e)) { if (screen === 'paused') resume(); else if (screen === 'play') pause(); return; }
   if (screen !== 'play' || paused) return;
+  // While a story card is up, Enter and Space press its button. A held key (repeat) never does: it would pick a choice on the next card unseen.
+  if ((e.key === ' ' || e.key === 'Enter') && $('story').style.display === 'block') { if (e.repeat || !e.target.closest?.('#story')) { e.preventDefault(); if (!e.repeat) $('storyBtns').querySelector('button')?.click(); } return; }
   keys.add(e.key); touched = true;
   if (e.repeat) return;
   if (phase === 'pick' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { focusTo(focusI + (e.key === 'ArrowRight' ? 1 : -1)); return; }
@@ -1811,7 +1815,6 @@ addEventListener('keydown', e => {
   if ((e.key === 'q' || e.key === 'Q') && swapState()) { swapTap(); return; }
   if (phase === 'sky' && rush && !actsFor && '123'.includes(e.key)) { const el = rush.line.find(x => seatOf(x) === Number(e.key) - 1); if (el) openActs(el); return; }
   if (e.key === ' ' || e.key === 'Enter') {
-    if ($('story').style.display === 'block') { if (!e.target.closest?.('#story')) { e.preventDefault(); $('storyBtns').querySelector('button')?.click(); } return; }   // the story card's own button takes the key
     e.preventDefault();
     if (fight) { fightTap(); return; }
     if (phase === 'pick' && day?.line?.length) { callGuest(sim.nextInLine(day.line)); return; }
