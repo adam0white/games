@@ -96,6 +96,8 @@
   .start-actions #play { flex: 1 0 auto; font-size: clamp(16px, 5vw, 21px); white-space: nowrap; }
   .start-actions #daily, .start-actions #more { flex: 0 1 auto; }
   .start-actions.more-row { margin-top: 0; }
+  /* "More games" (kit/home.js) shares the More villages row, so it adds no line under the notice at 360x640. */
+  .more-row .kit-home { flex: 0 0 auto; padding-inline: 2px !important; }
   .start-actions #play.chase { font-size: clamp(15px, 4.4vw, 17px); white-space: nowrap; }
   .settings { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 6px 0; }
   .settings button { margin: 0; }
@@ -123,6 +125,7 @@
     /* The More villages row: the two start rows share one gap, so the menu still fits 320x568 without scrolling. */
     .start-actions { margin: 4px 0; }
     .start-actions.more-row { margin: 0 0 4px; }
+    .more-row #more { line-height: 1.05; } /* when More games beside it wraps it to two lines, the row stays 44 px */
     .start-actions button { min-height: 44px; padding-block: 0; }
     #grid { margin: 4px 0; }
     #menu h1 { margin: 0; }
@@ -285,7 +288,7 @@ const voice = kind => { // each kind of villager says something as they pass it 
 // ---------------------------------------------------------------- lab recording
 // Opened from the small games' home (?from=small), the menu and result cards get the way back, and a won village is
 // reported there (kit/home.js).
-const rec = home(lab('grapevine', { lang }), { slug: 'grapevine', back: ['#menu > div', '#done .result-actions'], lang });
+const rec = home(lab('grapevine', { lang }), { slug: 'grapevine', back: ['#menu .more-row', '#done .result-actions'], lang });
 // Share today (kit/daycard.js): the daily village's stars; never the route, the hops or the news (the postcard has those).
 const dayButton = dayShare($('shareDay'), () => mode === 'daily' && result === 'won' ? dayCard({ game: 'grapevine', day: dailyKey, lang: lang(), marks: starMarks(lastStars), score: { n: lastStars, of: 3 } }) : '', { lang });
 // Options a player can change (kit/settings.js), each with a default; every run records the values in use.

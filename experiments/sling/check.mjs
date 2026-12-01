@@ -82,7 +82,10 @@ async function open(browser, device) {
   });
   // A reload or a new address while the daily worker is still loading its modules cancels those loads. That is not a fault.
   const workerLoad = r => /\/(sling\/(sim|levels|daily-worker)|kit\/curve)\.js$/.test(r.url()) && /cancel|abort/i.test(r.failure()?.errorText || '');
-  page.on('requestfailed', r => { if (!(fault && r.url().includes('/lab-api/board/sling')) && !workerLoad(r)) errors.push(`request failed: ${r.url()} ${r.failure()?.errorText || ''}`); });
+  // A lab record still being posted when the page reloads or leaves is cut off (Chromium: net::ERR_ABORTED, WebKit: cancelled).
+  // kit/lab.js queues every record before it posts it and drops it only on the lab's answer, so the next page posts it again.
+  const labCut = r => new URL(r.url()).pathname === '/lab/api/linked' && /abort|cancel/i.test(r.failure()?.errorText || '');
+  page.on('requestfailed', r => { if (!(fault && r.url().includes('/lab-api/board/sling')) && !workerLoad(r) && !labCut(r)) errors.push(`request failed: ${r.url()} ${r.failure()?.errorText || ''}`); });
   page.on('response', r => { if (r.status() >= 400 && !(fault && r.url().includes('/lab-api/board/sling'))) errors.push(`${r.status()} ${r.url()}`); });
   return { context, page, errors, requests, labSent, setFault(value) { fault = value; } };
 }
@@ -227,7 +230,7 @@ async function run(test, phone) {
   await page.evaluate(() => { window.copied = ''; Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } }, configurable: true }); });
   const beforeCard = requests.length;
   await page.click('#shareDay'); await until(page, () => window.copied, 'the day card is copied');
-  assert.match(await page.evaluate(() => window.copied), /^🌱 Seed Sling · Today’s garden · [A-Z][a-z]{2} \d{1,2}\n[⭐☆]{3} [1-3]\/3\nhttps:\/\/play\.adamwhite\.work\/today\/$/u, 'the won card: stars and the link');
+  assert.match(await page.evaluate(() => window.copied), /^🌱 Seed Sling · Today’s garden · [A-Z][a-z]{2} \d{1,2}\n[⭐☆]{3} [1-3]\/3\nhttps:\/\/play\.adamwhite\.work\/today\/\?src=friend$/u, 'the won card: stars and the link');
   assert.equal(await page.textContent('#shareDay'), 'Copied'); assert.equal(requests.length, beforeCard, 'Share today asks no server');
   await page.fill('#name', '🌱🌱'); await page.click('#share');
   await until(page, () => /name|letter|number/i.test(document.querySelector('#boardStatus').textContent), 'a name of only emoji gets a message');
@@ -287,7 +290,7 @@ async function run(test, phone) {
   await page.evaluate(() => { window.copied = ''; });
   await page.click('#shareDay'); await until(page, () => window.copied, 'the lost day card is copied');
   const lostCard = await page.evaluate(() => window.copied);
-  assert.match(lostCard, /^🌱 Seed Sling · Today’s garden · [A-Z][a-z]{2} \d{1,2}\n🟦*⬜* X\/3\nhttps:\/\/play\.adamwhite\.work\/today\/$/u, 'the lost card: patches and X/3');
+  assert.match(lostCard, /^🌱 Seed Sling · Today’s garden · [A-Z][a-z]{2} \d{1,2}\n🟦*⬜* X\/3\nhttps:\/\/play\.adamwhite\.work\/today\/\?src=friend$/u, 'the lost card: patches and X/3');
   const row = [...lostCard.split('\n')[1].split(' ')[0]];
   assert.equal(row.length, patches); assert.equal(kicker === 'So close' ? row.filter(c => c === '🟦').length * 3 >= patches * 2 : row.filter(c => c === '🟦').length === bloomed, true, 'the eyebrow and the card agree');
   await shot(page, phone, '09b-daily-lost');
