@@ -199,3 +199,32 @@ test('cached pre-bot lobbies cannot enter a bot or throw while reading history',
   const history = await call('status', 'GET', { Cookie });
   assert.equal((await history.json()).recent[0].kind, 'practice');
 });
+
+// Anti-cheat (DECISIONS.md, "Anti-cheat, 2026-11-30"). One Arena object serves every guest. The board needs no
+// cookie and each socket attempt asks the ladder for a roster, so neither may reach it without the address limit.
+test('anti-cheat: board reads and match socket attempts are limited per address before they reach the ladder', async () => {
+  const { call, enroll, env } = harness();
+  const counts = new Map(), keys = [];
+  env.JOIN_LIMIT = { limit: async ({ key }) => {
+    keys.push(key);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    return { success: counts.get(key) <= 60 };
+  } };
+  let boards = 0, rosters = 0;
+  const ladder = env.ARENA.getByName(POOL);
+  ladder.board = () => { boards++; return []; };
+  ladder.roster = () => { rosters++; return null; };
+  const ip = { 'CF-Connecting-IP': '203.0.113.9' };
+  const statuses = [];
+  for (let n = 0; n < 61; n++) statuses.push((await call('board', 'GET', ip)).status);
+  assert.equal(statuses.at(-1), 429);
+  assert.equal(boards, 60);
+  assert.ok(keys.every(key => !key.includes('203.0.113.9') || key.startsWith('arena')));
+  const Cookie = await enroll();
+  const path = 'play?match=' + crypto.randomUUID() + '&v=' + HAUL_VERSION;
+  const socket = { ...ip, Cookie, Upgrade: 'websocket' };
+  const plays = [];
+  for (let n = 0; n < 61; n++) plays.push((await call(path, 'GET', socket)).status);
+  assert.equal(plays.at(-1), 429);
+  assert.ok(rosters < 61, 'a socket flood stops at the limit');
+});

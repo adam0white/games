@@ -6,7 +6,11 @@ import { HAUL_VERSION } from '../public/haul/play/wire.js';
 
 const reads = new Set(['status', 'board', 'play']);
 const writes = new Set(['guest', 'profile', 'join', 'cancel', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock']);
-const limited = new Set(['join', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock']);
+// `play` asks the ladder for a roster on every attempt, so a socket flood counts too (DECISIONS.md, "Anti-cheat").
+const limited = new Set(['join', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock', 'play']);
+// Only the rate limiter sees the address. A guest can clear their cookie.
+const overLimit = async (env, request, scope) => !!env.JOIN_LIMIT &&
+  !(await env.JOIN_LIMIT.limit({ key: scope + ':' + (request.headers.get('CF-Connecting-IP') || 'local') })).success;
 const json = (value, status = 200, headers) => Response.json(value, {
   status, headers: { 'Cache-Control': 'private, no-store', ...headers },
 });
@@ -51,6 +55,8 @@ export async function arenaFetch(request, env) {
   const supportsBots = request.headers.get('X-Haul-Bot-Terms') === '1';
   const ladder = env.ARENA.getByName(POOL);
   if (action === 'board') {
+    // The board needs no cookie, and one Arena object serves every guest: count reads by address on their own key.
+    if (await overLimit(env, request, 'arena-board')) return fail(429, 'Too many requests. Try again in a minute.', { 'Retry-After': '60' });
     const board = await ladder.board();
     if (!supportsBots) return json({ board });
     const now = Date.now(), day = Math.floor(now / DAY_MS);
@@ -72,12 +78,8 @@ export async function arenaFetch(request, env) {
   }
   if (!guest.id && action === 'status') return json(null);
   if (!guest.id && action !== 'guest') return fail(401, 'Join as a guest first.');
-  if ((limited.has(action) || !guest.id) && env.JOIN_LIMIT) {
-    // Only the rate limiter sees the address. A guest can clear their cookie.
-    const key = 'arena:' + (request.headers.get('CF-Connecting-IP') || 'local');
-    if (!(await env.JOIN_LIMIT.limit({ key })).success) {
-      return fail(429, 'Too many joins. Try again in a minute.', { 'Retry-After': '60' });
-    }
+  if ((limited.has(action) || !guest.id) && await overLimit(env, request, 'arena')) {
+    return fail(429, 'Too many joins. Try again in a minute.', { 'Retry-After': '60' });
   }
   const creating = !guest.id;
   if (creating) guest = await newGuest(env.ARENA_SECRET);
