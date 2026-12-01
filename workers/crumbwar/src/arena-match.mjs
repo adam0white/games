@@ -6,7 +6,9 @@ const GRACE_MS = 12_000, HEARTBEAT_MS = 12_000, WATCHDOG_MS = 120_000;
 const RETRY_MS = 5000;
 const RESULT_RETENTION_MS = 24 * 60 * 60 * 1000;
 const MAX_CLOCK_STALL = 5000;
-const VOID = { reason: 'void', winner: null };
+// A void stores only { reason, winner }. Its cause goes to the metric, so the lab can tell deploy restarts from
+// early leaves: reset, expired, refused, not-ready, start-failed, stall, both-left, no-move or watchdog.
+const VOID = (cause) => ({ reason: 'void', winner: null, cause });
 
 // Each named object admits only the roster issued by the ladder for that match.
 // A running simulation lives in memory. Its start marker and terminal receipt
@@ -21,7 +23,7 @@ export class ArenaMatch extends DurableObject {
     // The message allowance belongs to the seat, not the socket: a fresh socket must not refill it.
     this.buckets = [null, null];
     if (['starting', 'running'].includes(this.saved?.phase)) {
-      this.recordResult(VOID);
+      this.recordResult(VOID('reset'));
     }
   }
 
@@ -62,7 +64,7 @@ export class ArenaMatch extends DurableObject {
     const seat = this.saved.claim.players.indexOf(player), now = Date.now();
     if (seat < 0) return new Response('no seat', { status: 403 });
     if (phase === 'settled' && !this.saved.deleteAt) await this.retainLegacyResult();
-    if (phase === 'waiting' && now >= this.saved.claim.expiresAt) this.finish(VOID);
+    if (phase === 'waiting' && now >= this.saved.claim.expiresAt) this.finish(VOID('expired'));
     if (this.saved.phase === 'running') {
       this.resolveDrops(now);
       if (this.saved.phase === 'running' && this.expired(seat, now)) return new Response('seat expired', { status: 410 });
@@ -116,7 +118,7 @@ export class ArenaMatch extends DurableObject {
       const allowed = await this.ladder().start(this.saved.claim);
       if (this.saved.phase !== 'starting') return;
       this.checkHeartbeats(Date.now());
-      if (!allowed || !this.ready()) return this.finish(VOID);
+      if (!allowed || !this.ready()) return this.finish(VOID(allowed ? 'not-ready' : 'refused'));
       this.state = game.create(this.saved.claim.seed ?? 1, this.saved.claim);
       this.write({ phase: 'running' });
       this.lastWake = Date.now();
@@ -125,7 +127,7 @@ export class ArenaMatch extends DurableObject {
       this.timer = setInterval(() => this.wake(), game.stepMs);
     } catch {
       console.error(new Error('Arena start confirmation failed'));
-      this.finish(VOID);
+      this.finish(VOID('start-failed'));
     }
   }
 
@@ -174,14 +176,14 @@ export class ArenaMatch extends DurableObject {
     if (this.pendingResult) return this.finish(this.pendingResult);
     // Heartbeat and reconnect deadlines are unreliable after a stalled server.
     // Check on admission too: a returning socket can precede the next timer callback.
-    if (now - this.lastWake > MAX_CLOCK_STALL) return this.finish(VOID);
+    if (now - this.lastWake > MAX_CLOCK_STALL) return this.finish(VOID('stall'));
     const expired = [0, 1].filter(seat => this.expired(seat, now));
     if (!expired.length) return;
     const winner = this.peers.findIndex(Boolean);
     if (expired.includes(0) && this.saved.claim.bot?.k > 0) this.finish({ reason: 'forfeit', winner: 1 });
     else if (winner >= 0) this.finish({ reason: 'forfeit', winner });
     // When both dropped, each gets their own remaining grace, including the later leaver.
-    else if (this.saved.claim.players.every((p, seat) => !p || expired.includes(seat))) this.finish(VOID);
+    else if (this.saved.claim.players.every((p, seat) => !p || expired.includes(seat))) this.finish(VOID('both-left'));
   }
 
   checkHeartbeats(now) {
@@ -201,7 +203,7 @@ export class ArenaMatch extends DurableObject {
     if (this.pendingResult) return this.finish(this.pendingResult);
     if (this.saved.phase !== 'running') return;
     const now = Date.now();
-    if (now - this.lastWake > MAX_CLOCK_STALL) return this.finish(VOID);
+    if (now - this.lastWake > MAX_CLOCK_STALL) return this.finish(VOID('stall'));
     this.lastWake = now;
     this.checkHeartbeats(now);
     this.resolveDrops(now);
@@ -216,7 +218,7 @@ export class ArenaMatch extends DurableObject {
 
   finish(result) {
     if (this.saved.phase === 'terminal' || this.saved.phase === 'settled') return;
-    this.pendingResult ??= result.reason === 'forfeit' && !(this.sentOpening && this.state?.hadOrder) ? VOID : result;
+    this.pendingResult ??= result.reason === 'forfeit' && !(this.sentOpening && this.state?.hadOrder) ? VOID('no-move') : result;
     try {
       this.recordResult(this.pendingResult);
     } catch {
@@ -239,11 +241,11 @@ export class ArenaMatch extends DurableObject {
     } catch { console.error(new Error('Arena match metric failed')); }
   }
 
-  recordResult(result) {
+  recordResult({ cause, ...result }) {
     this.write({ phase: 'terminal', result });
     const seat = result.reason === 'void' ? 'void' : ['left', 'right'][result.winner] ?? 'draw';
     const margin = this.state && game.scoreMargin(this.state);
-    this.metric('terminal', [result.reason, seat], margin === undefined ? [1] : [1, margin, 1]);
+    this.metric('terminal', result.reason === 'void' ? [result.reason, seat, cause ?? 'unknown'] : [result.reason, seat], margin === undefined ? [1] : [1, margin, 1]);
   }
 
   requestDelivery() {
@@ -304,7 +306,7 @@ export class ArenaMatch extends DurableObject {
     if (this.saved.phase !== 'terminal') {
       const until = this.saved.phase === 'waiting' ? this.saved.claim.expiresAt : this.saved.watchdog;
       if (!this.pendingResult && Date.now() < until) return this.ctx.storage.setAlarm(until);
-      this.finish(this.pendingResult ?? VOID);
+      this.finish(this.pendingResult ?? VOID(this.saved.phase === 'waiting' ? 'expired' : 'watchdog'));
       if (this.pendingResult) throw new Error('Arena terminal write pending retry');
     }
     await this.deliver();
