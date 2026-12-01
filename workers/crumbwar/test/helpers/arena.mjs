@@ -13,10 +13,10 @@ hook.deregister();
 
 export { eloDelta };
 
-export function setup(t, now = 100_000) {
+export function setup(t, now = 100_000, apis = ['Date']) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  t.mock.timers.enable({ apis: ['Date'], now });
+  t.mock.timers.enable({ apis, now });
   let alarmAt = null;
   const startup = [];
   const storage = {

@@ -530,7 +530,8 @@ test('a change to the wire format or the shared constants is a decision about PR
   const now = [C.PROTO, h.digest('hex').slice(0, 16)];
   assert.deepEqual(now, PROTO_FINGERPRINT, `shared code changed. Bump PROTO if old pages and new rooms (or the reverse) cannot play together, then set PROTO_FINGERPRINT to ${JSON.stringify(now)}`);
 });
-const PROTO_FINGERPRINT = [6, '6a08f3e4d1e8306e'];
+// Full-room close 4009 applies only to a fresh invite. Existing joins, resumes and binary frames still use v6.
+const PROTO_FINGERPRINT = [6, '667f1ef79d2b1dd6'];
 
 test('kick and refusal counters fold into hourly totals', () => {
   const room = readFileSync(new URL('../src/room.mjs', import.meta.url), 'utf8');

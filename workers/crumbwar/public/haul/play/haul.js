@@ -29,11 +29,6 @@ const text = {
     seenPeaks: (name, theirs, yours) => `Most you saw on the rope: ${name} ${theirs}, you ${yours}.`,
     movedAt: (name, s) => `At ${s}s the cracker moved toward ${name}.`,
     sendMore: (name, coach) => `Send more than ${name} ${coach ? "before 11s" : "before the cracker moves"}.`,
-    lossTips: {
-      pollen: "Push with twenty, recall ten at 16s, push again at 26s.",
-      tug: "Send all twenty by five seconds.",
-      "rival-short-sugar": "Hold 16, drop to 14 when sugar pays triple, back to 16 after.",
-    },
     arrival: s => `Already sent · rope in ~${s}s`, enRoute: "Walking to the rope", tooLate: "Next ant after the horn",
     bankFirst: "Cracker home before next ant",
     sendAnt: (n, s) => `Send ant ${n} → rope in ~${s}s`,
@@ -103,11 +98,6 @@ const text = {
     seenPeaks: (name, theirs, yours) => `Gördüğün en yüksek sayılar: ${name} ${theirs}, sen ${yours}.`,
     movedAt: (name, s) => `${s}. saniyede krakeri ${name} çekti.`,
     sendMore: (_, coach) => `${coach ? "11. saniyeden önce" : "Kraker hareket etmeden önce"} rakibinden fazla karınca gönder.`,
-    lossTips: {
-      pollen: "Yirmi karıncayla çek. 16. saniyede onunu geri çağır. 26. saniyede tekrar gönder.",
-      tug: "Beşinci saniyeye kadar yirmi karıncayı da gönder.",
-      "rival-short-sugar": "İpte 16 karınca tut. Şeker üç kat puan verince 14’e in. Sonra yine 16’ya çık.",
-    },
     arrival: s => `Yoldaki karınca ipe ~${s} sn içinde varır`, enRoute: "Karıncalar ipe gidiyor", tooLate: "Sıradaki karınca süreye yetişemez",
     bankFirst: "Sıradaki karınca varmadan kraker yuvada",
     sendAnt: (n, s) => `${n}. karıncayı gönder → ipe ~${s} sn`,
@@ -247,8 +237,8 @@ export function ropeCallout(state, seat, name, lang) {
 
 function lossTip(id, layout) {
   if (!id || (id !== "practice" && !beatenBots.has(id)) || setting?.get("botTips") === "off") return "";
-  const key = id === "rival" && layout === "short-sugar" ? "rival-short-sugar" : id;
-  return t().lossTips[key] ?? lobbyWords[lang]["cue-" + id] ?? "";
+  const key = "cue-" + id + (id === "rival" && layout === "short-sugar" ? "-short-sugar" : "");
+  return lobbyWords[lang][key] ?? lobbyWords[lang]["cue-" + id] ?? "";
 }
 async function loadBeatenBots(known) {
   try {

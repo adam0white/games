@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { HAUL_VERSION } from '../public/haul/play/wire.js';
 import { PROTO } from '../public/crumbwar/shared/config.js';
+import { ROOM_FULL_CODE } from '../public/crumbwar/shared/version.js';
 
 // Exercise both RPC callers and the directory. Only Workers platform objects are replaced.
 const base = 'export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }';
@@ -28,6 +29,7 @@ function harness(t, mode = 'classic') {
   let directory = makeDirectory();
   const env = { HUMAN_CAP: 60, DIRECTORY: { getByName: () => ({
     assign: async (...args) => directory.assign(...args), report: async (...args) => directory.report(...args),
+    reserveInvite: async (...args) => directory.reserveInvite(...args),
     cancel: async (...args) => directory.cancel(...args),
   }) }, ROOM: { idFromName: n => n, get(name) {
     if (!rooms.has(name)) {
@@ -41,16 +43,18 @@ function harness(t, mode = 'classic') {
   globalThis.WebSocketPair = class {
     constructor() {
       const peer = this[0] = {};
-      this[1] = { send() {}, accept() { peer.accepted = true; }, close(code) { peer.code = code; } };
+      this[1] = { send() {}, accept() { peer.accepted = true; }, close(code, reason) { peer.code = code; peer.reason = reason; } };
     }
   };
   globalThis.Response = class extends response {
     constructor(body, init) { if (init?.status === 101) return { status: 101, webSocket: init.webSocket }; super(body, init); }
   };
   t.after(() => { globalThis.Response = response; if (pair === undefined) delete globalThis.WebSocketPair; else globalThis.WebSocketPair = pair; });
-  async function upgrade(ip, query = '') {
-    const res = await worker.fetch(new Request('https://game.test/crumbwar/play' + query,
-      { headers: { Upgrade: 'websocket', Origin: 'https://game.test', 'CF-Connecting-IP': ip } }), env, ctx);
+  async function upgrade(ip, query = '', continent) {
+    const request = new Request('https://game.test/crumbwar/play' + query,
+      { headers: { Upgrade: 'websocket', Origin: 'https://game.test', 'CF-Connecting-IP': ip } });
+    if (continent) request.cf = { continent };
+    const res = await worker.fetch(request, env, ctx);
     await Promise.all(tasks.splice(0));
     return res;
   }
@@ -84,6 +88,72 @@ test('reported joins fill all 58 assignable seats before opening another room', 
   assert.equal(directory.list()[0].pending, 0);
   assert.equal(await join('next'), 101);
   assert.equal(rooms.get('enam-1').people(), 1);
+});
+
+for (const mode of ['classic', 'feast', 'rush']) test(mode + ' joins the invited room and refuses when its last seat is taken', async t => {
+  const { join, upgrade, rooms, env, directory } = harness(t, mode);
+  env.HUMAN_CAP = 4; // Two assignable seats, two held back by normal matchmaking.
+  const query = '?mode=' + mode;
+  const hostRoom = mode === 'classic' ? 'enam-1' : mode + ':enam-1';
+  assert.equal(await join('192.0.2.1', query), 101);
+  assert.equal(await join('192.0.2.2', query + '&avoid=enam-0'), 101);
+  const host = rooms.get(hostRoom);
+  assert.equal(host.people(), 1);
+  const invite = query + '&room=' + host.name;
+  assert.equal(await join('192.0.2.3', invite), 101);
+  assert.equal(host.people(), 2);
+  const refused = await upgrade('192.0.2.4', invite);
+  assert.equal(refused.webSocket.code, ROOM_FULL_CODE);
+  assert.equal(refused.webSocket.reason, 'full');
+  assert.equal(host.people(), 2);
+  assert.equal(await join('192.0.2.4', query), 101, 'ordinary matchmaking still has a seat elsewhere');
+  assert.ok(directory.list().every(r => r.pending === 0));
+});
+
+test('malformed, unknown and expired invites use ordinary matchmaking without opening the named room', async t => {
+  const { join, rooms, directory } = harness(t);
+  for (const room of ['bad!', 'lt-fake', 'weur-42', 'enam-99999']) {
+    assert.equal(await join('192.0.2.1', '?room=' + room), 101);
+  }
+  directory.report('enam-8', 1, PROTO);
+  directory.rooms.get('enam-8').at -= 60_000;
+  assert.equal(await join('192.0.2.2', '?room=enam-8'), 101);
+  assert.deepEqual([...rooms.keys()], ['enam-0']);
+  assert.equal(rooms.get('enam-0').people(), 5);
+});
+
+test('a friend in another region reserves the host region’s last seat even with concurrent invites', async t => {
+  const { upgrade, rooms, env, directory } = harness(t, 'rush');
+  env.HUMAN_CAP = 4;
+  assert.equal((await upgrade('192.0.2.1', '?mode=rush', 'EU')).status, 101);
+  const host = rooms.get('rush:weur-0');
+  const lookup = t.mock.method(env.DIRECTORY, 'getByName');
+  const invite = '?mode=rush&room=' + host.name;
+  const arrivals = await Promise.all(['192.0.2.2', '192.0.2.3'].map(ip => upgrade(ip, invite, 'NA')));
+  assert.deepEqual(arrivals.map(r => r.webSocket.code ?? r.status).sort((a, b) => a - b), [101, ROOM_FULL_CODE]);
+  assert.ok(lookup.mock.calls.length >= 2);
+  assert.ok(lookup.mock.calls.every(call => call.arguments[0] === 'dir:rush:weur'));
+  assert.equal(host.people(), 2);
+  assert.equal(directory.list()[0].pending, 0);
+});
+
+test('a room invite retains the per-address seat limit and releases refused reservations', async t => {
+  const { join, rooms, directory } = harness(t);
+  for (let i = 0; i < 4; i++) assert.equal(await join('192.0.2.1', i ? '?room=enam-0' : ''), 101);
+  assert.equal(await join('192.0.2.1', '?room=enam-0'), 429);
+  assert.equal(rooms.get('enam-0').people(), 4);
+  assert.equal(directory.list()[0].pending, 0);
+});
+
+test('the room refuses a full invitation even when its directory headcount is behind', async t => {
+  const { join, rooms, env, directory } = harness(t);
+  env.HUMAN_CAP = 4;
+  assert.equal(await join('192.0.2.1'), 101);
+  assert.equal(await join('192.0.2.2'), 101);
+  directory.report('enam-0', 1, PROTO);
+  assert.equal(await join('192.0.2.3', '?room=enam-0'), ROOM_FULL_CODE);
+  assert.equal(rooms.get('enam-0').people(), 2);
+  assert.equal(directory.list()[0].pending, 0);
 });
 
 test('a refusal releases its reservation without changing the headcount', async t => {

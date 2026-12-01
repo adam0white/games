@@ -15,6 +15,21 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #feed { left: 50%; top: 22%; transform: translateX(-50%); text-align: center; font-size: 17px; font-weight: 700; white-space: pre-line; }
 #net { left: calc(10px + env(safe-area-inset-left)); top: calc(8px + env(safe-area-inset-top)); font-size: 11px; opacity: .6; white-space: pre; }
 #hud > #sprint { pointer-events: auto; right: calc(18px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); width: 84px; height: 84px; border-radius: 50%; border: 2px solid #fff6; background: #0005; color: inherit; font: inherit; font-weight: 700; }
+#hud > #room-invite {
+  pointer-events: auto;
+  right: calc(12px + env(safe-area-inset-right));
+  bottom: calc(114px + env(safe-area-inset-bottom));
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: #30241d;
+  color: inherit;
+}
+@media (hover: hover) and (pointer: fine) {
+  #hud > #room-invite { bottom: calc(16px + env(safe-area-inset-bottom)); }
+}
 #sprint.on { background: #e8c84a88; }
 @media (hover: hover) and (pointer: fine) { #hud > #sprint { display: none; } }
 [hidden] { display: none !important; }

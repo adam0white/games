@@ -218,7 +218,8 @@ export class ArenaMatch extends DurableObject {
 
   finish(result) {
     if (this.saved.phase === 'terminal' || this.saved.phase === 'settled') return;
-    this.pendingResult ??= result.reason === 'forfeit' && !(this.sentOpening && this.state?.hadOrder) ? VOID('no-move') : result;
+    const canForfeit = this.sentOpening && (this.saved.claim.bot?.k > 0 || this.state?.hadOrder);
+    this.pendingResult ??= result.reason === 'forfeit' && !canForfeit ? VOID('no-move') : result;
     try {
       this.recordResult(this.pendingResult);
     } catch {
