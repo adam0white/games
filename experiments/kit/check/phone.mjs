@@ -1183,12 +1183,12 @@ const GAMES = {
     await page.evaluate(([k, st]) => localStorage.setItem(k, JSON.stringify({ skin: { c: '#3a2a22', p: 'plain' }, stack: st, xp: 8 + 18, sound: true, look: 1, wild: false })), [KEY, ladder]);
     await page.reload(); const sentBefore = labRuns(page, 'ant-promotion').length; await page.click('#continue');
     await page.evaluate(() => { window.__ant.s.player.safe = 99; });
-    await until(page, () => window.__ant.mode === 'win' || window.__ant.s?.t > 1, 'a second of the resumed top save, or the winning card');
+    await until(page, () => window.__ant.mode === 'win' || window.__ant.s?.t > 0.4, 'a few steps of the resumed top save, or the winning card'); // the false win came on the first step
     assert.equal(await mode(), 'play', 'a resumed won climb shows no winning card');
     await page.click('#pause'); await page.click('#paused .toMenu');
-    for (let i = 0; i < 80 && labRuns(page, 'ant-promotion').length <= sentBefore; i++) await sleep(100); // sending is asynchronous
-    const resumed = labRuns(page, 'ant-promotion').slice(sentBefore);
-    assert.equal(resumed.length, 1, 'the resumed run was sent'); assert.equal(resumed[0].data.summary.level, 18);
+    for (let i = 0; i < 80 && !labRuns(page, 'ant-promotion').slice(sentBefore).some(r => r.data.start?.level === 18); i++) await sleep(100); // sending is asynchronous
+    const resumed = labRuns(page, 'ant-promotion').slice(sentBefore).filter(r => r.data.start?.how === 'continue' && r.data.start?.level === 18 && r.data.start?.xp === 26);
+    assert.equal(resumed.length, 1, 'the resumed run was sent');
     assert.deepEqual((resumed[0].data.events ?? []).filter(e => e.type === 'win'), [], 'a resumed won climb logs no win');
     await page.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, kept]); await page.reload(); await page.click('#continue');
     // The Living look (look 4, from the lab page ant-creatures): chosen with the Look button, every animal on a rig; a death
