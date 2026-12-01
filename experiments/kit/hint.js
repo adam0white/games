@@ -21,10 +21,11 @@
 //   help.dispose()  cancel its frame and input listeners without changing the save
 //   once  dispose the hint after it finishes its first demonstration
 //   manual  leave dismissal to help.done(), after the game detects deliberate steering
+//   travel  for a control a tap does not work (a drag, a hold-and-move): only a press that travels ends the hint, and two bare
+//           taps in play show it at once. Leave it off where a tap does work the control, or the hint would never end.
 //   follow  optional drawing callback with the delayed lateral offset in CSS px and the fingertip opacity
-// Input that ends it, while `when()` is true: for `tap`, a pointer going down on `el`; for every other kind, a press on `el`
-// that travels 10 px (a bare tap does not, and two bare taps show the hint at once); a key that is not a pause key; for
-// `drag`, a mouse moving over `el` too. The tap on Play
+// Input that ends it: a pointer going down on `el` (with `travel`, a press on `el` that then travels 10 px), or a key that is
+// not a pause key, while `when()` is true (for `drag`, a mouse moving over `el` too). The tap on Play
 // and taps on cards do not count. It never takes input itself (pointer-events: none) and never cancels an event.
 // On any page, ?hint=hand or ?hint=ring shows it whatever the save says, with that look, and ?hint=0 turns it off.
 import { read, write } from './save.js';
@@ -54,7 +55,7 @@ const CSS = `
 // A pointing hand, fingertip at (16.5, 3). Plain shapes, filled; the drop shadow draws its outline.
 const HAND = '<svg viewBox="0 0 40 52" aria-hidden="true"><g fill="#fff"><rect x="12" y="1" width="9" height="32" rx="4.5"/><rect x="20" y="17" width="8.5" height="17" rx="4.25"/><rect x="27.5" y="20" width="8" height="15" rx="4"/><rect x="8" y="25" width="28" height="26" rx="9"/><rect x="2" y="27" width="8" height="17" rx="4" transform="rotate(-32 6 40)"/></g></svg>';
 
-// A press that travels MOVE px is the hinted move; NUDGE_TAPS bare taps in play bring the hint before its delay.
+// With `travel`: a press that travels MOVE px is the hinted move; NUDGE_TAPS bare taps in play bring the hint before its delay.
 const MOVE = 10, NUDGE_TAPS = 2;
 const ease = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 // Each kind draws its control into `box` and returns where the label goes (px from the middle; above, clear of the hand), and place(t, still): where the finger is (px from the centre), how hard it presses (0 to 1) and, optionally, how far it is lifted
@@ -187,7 +188,7 @@ function style() {
   const st = document.createElement('style'); st.id = 'kit-hint-css'; st.textContent = CSS; document.head.append(st);
 }
 
-export function hint(el, { kind = 'stick', key, when, played = false, delay = 3000, look = 'hand', label, reach = 55, bottom = 120, manual = false, follow, once = false }) {
+export function hint(el, { kind = 'stick', key, when, played = false, delay = 3000, look = 'hand', label, reach = 55, bottom = 120, manual = false, follow, once = false, travel = false }) {
   const asked = new URLSearchParams(location.search).get('hint'), forced = asked === 'hand' || asked === 'ring';
   if (forced) look = asked;
   if (kind === 'fingertip') look = 'ring';
@@ -230,27 +231,27 @@ export function hint(el, { kind = 'stick', key, when, played = false, delay = 30
     el.removeEventListener('pointerdown', touched, true); el.removeEventListener('pointermove', hovered, true); removeEventListener('keydown', pressed, true);
     removeEventListener('pointermove', travelled, true); removeEventListener('pointerup', lifted, true); removeEventListener('pointercancel', lifted, true);
   }
-  // For every kind but 'tap' the hinted move is a press that travels: a bare tap is not it, so it neither ends the hint nor
-  // remembers the player (lab-7rm: Fix-It's hint retired on a stray tap 1.2 s in, before it had ever shown). Two bare taps
-  // in play bring the hint at once: the player is trying and has not found the move.
-  const slides = kind !== 'tap';
+  // travel: the hinted move is a press that travels MOVE px. A bare tap is not it, so it neither ends the hint nor remembers
+  // the player (lab-7rm: Fix-It's hint retired on a stray tap 1.2 s in, before it had ever shown), and NUDGE_TAPS bare taps
+  // in play bring the hint at once: the player is trying and has not found the move. Only `when()` at the press counts: a
+  // game whose own pointerdown ends play still sees its move.
   let press = null, taps = 0;
   const touched = e => {
     if (!when()) return;
-    if (!slides) return finish(true);
+    if (!travel) return finish(true);
     press = { id: e.pointerId, x: e.clientX, y: e.clientY };
   };
-  const travelled = e => { if (press && e.pointerId === press.id && Math.hypot(e.clientX - press.x, e.clientY - press.y) >= MOVE && when()) finish(true); };
+  const travelled = e => { if (press && e.pointerId === press.id && Math.hypot(e.clientX - press.x, e.clientY - press.y) >= MOVE) finish(true); };
   const lifted = e => {
     if (!press || e.pointerId !== press.id) return;
     press = null;
     if (e.type === 'pointerup' && when() && ++taps >= NUDGE_TAPS) idle = Math.max(idle, delay);
   };
   const pressed = e => { if (when() && !isPauseKey(e) && !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) finish(true); };
-  const hovered = e => { if (e.pointerType === 'mouse' && when()) finish(true); };
+  const hovered = e => { if (e.pointerType === 'mouse') touched(e); };
   if (!manual) {
     el.addEventListener('pointerdown', touched, true);
-    if (slides) { addEventListener('pointermove', travelled, true); addEventListener('pointerup', lifted, true); addEventListener('pointercancel', lifted, true); }
+    if (travel) { addEventListener('pointermove', travelled, true); addEventListener('pointerup', lifted, true); addEventListener('pointercancel', lifted, true); }
     if (KINDS[kind].hover) el.addEventListener('pointermove', hovered, true);
     addEventListener('keydown', pressed, true);
   }
