@@ -10,6 +10,9 @@ const PLAY = 'https://play.adamwhite.work';
 const SHELF = 'https://human.adamwhite.work/games/';
 // The folder the all-games page is built from. The page is served at the site root.
 const HUB = '/all/';
+// Icons a browser asks for at the site root on its own (a tab showing a file with no icon link; iOS on Add to Home
+// Screen). dist/ has nothing at its top level but folders, so they are answered with the root page's icons.
+export const ROOT_ICONS = { '/favicon.ico': 'favicon.ico', '/apple-touch-icon.png': 'apple-touch-icon.png', '/apple-touch-icon-precomposed.png': 'apple-touch-icon.png' };
 
 // Experiments moved from /proto/<slug>/ to /<slug>/ (lab items from /proto/lab/<name>/ to /lab/<name>/) on
 // 2026-11-23. Returns the new path for an old one, or null. /proto/ had no page; it goes to the all-games page (the site root).
@@ -51,6 +54,7 @@ export function createHandler(games, archived = archivedHosts, topLevel = null) 
         // The site root is the all-games page (owner, 2026-11-28: "I want it at the root"). Its file stays in
         // experiments/all/, so the root is answered with that asset, and the address it held for a day goes to the root.
         if (url.pathname === '/') return env.ASSETS.fetch(new Request(new URL(`${HUB}${url.search}`, url), request));
+        if (Object.hasOwn(ROOT_ICONS, url.pathname)) return env.ASSETS.fetch(new Request(new URL(`${HUB}${ROOT_ICONS[url.pathname]}`, url), request));
         if (url.pathname === '/all' || url.pathname === HUB) return Response.redirect(`${PLAY}/${url.search}`, 302);
         const moved = experimentPath(url.pathname);
         if (moved) return Response.redirect(`${PLAY}${moved}${url.search}`, 301);

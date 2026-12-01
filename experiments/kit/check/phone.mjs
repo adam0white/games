@@ -13,7 +13,7 @@ import { dirname, extname, join, normalize, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { gunzipSync } from 'node:zlib';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { experimentPath } from '../../../src/worker.mjs';
+import { experimentPath, ROOT_ICONS } from '../../../src/worker.mjs';
 import { experimentRoots } from '../../../scripts/experiments.mjs';
 import { scopedHeaders } from '../../../scripts/lib.mjs';
 import { pages, pageRuns, smallPath } from './pages.mjs';
@@ -56,7 +56,7 @@ const server = createServer(async (req, res) => {
   if (moved) { res.writeHead(301, { location: `${base}${moved}${url.search}` }); return res.end(); } // as src/worker.mjs does
   // The all-games page is served at the root from experiments/all/, and /all/ goes there (as src/worker.mjs does).
   if (url.pathname === '/all' || url.pathname === '/all/') { res.writeHead(302, { location: `${base}/${url.search}` }); return res.end(); }
-  let path = url.pathname === '/' ? '/all/' : normalize(decodeURIComponent(url.pathname));
+  let path = url.pathname === '/' ? '/all/' : Object.hasOwn(ROOT_ICONS, url.pathname) ? `/all/${ROOT_ICONS[url.pathname]}` : normalize(decodeURIComponent(url.pathname));
   const dir = experimentRoots.find(dir => existsSync(join(root, dir, path.split('/')[1] || '.', 'index.html')));
   let file = path === '/notes/button.js' ? join(root, 'workers/feedback/public/notes/button.js') : dir ? join(root, dir, path) : null;
   if (file && path.endsWith('/')) file = join(file, 'index.html');
