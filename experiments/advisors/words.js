@@ -290,7 +290,7 @@ export const tables = {
     'later.well.w': '{day}. günden beri kuyuda herkes sırasını bekliyor.',
     'later.well.c': 'Biri {day}. gün dolu testilerini görmüş. Yaşlı bir adam bir tas su istiyor.',
     'later.well.c.w': 'Kendi testinden onunkini doldur.',
-    'later.well.c.c': 'Pencereyi kapat.',
+    'later.well.c.c': 'Ona kuyunun herkes için azaldığını söyle.',
     'later.apples.w': '{day}. gün elma alan oğlan elinde bir sepetle geri geldi.',
     'later.apples.w.w': 'Ona ağaçları öğret.',
     'later.apples.w.c': 'Sepeti teşekkür ederek al.',
