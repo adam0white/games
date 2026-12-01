@@ -1048,6 +1048,19 @@ export const pageRuns = {
     // The river is a card like the others, in the page's type, and Play Lantern is a button.
     assert.deepEqual(await page.$eval('#river', r => { const c = getComputedStyle(r.querySelector('.river-card')), go = r.querySelector('.river-go');
       return [c.borderTopStyle, getComputedStyle(r.querySelector('.river-line')).fontFamily === getComputedStyle(document.querySelector('.board')).fontFamily, go.getAttribute('href'), go.getBoundingClientRect().height >= 44, getComputedStyle(go).textDecorationLine]; }), ['solid', true, '/lantern/', true, 'none'], 'the river card: bordered, the boards\' type, Play Lantern a 44 px button');
+    // Pictures (today/art.js): every daily row and every table carries its game's drawing, filled once the drawings
+    // arrive; Lantern's is its still as a background (the tables hold no <img>). The river drawn: four lanterns lit for
+    // 41 of 100 km, and its motion stops under reduced motion. Nothing scrolls sideways at 320 px.
+    await until(page, () => [...document.querySelectorAll('.dailies .art-frame, .board .art-frame')].every(f => f.dataset.filled && /data:image\/svg\+xml|lantern-m\.webp/.test(getComputedStyle(f).backgroundImage)), 'every daily and table has its picture');
+    assert.equal(await page.locator('.dailies .daily .art-frame').count(), 7); assert.equal(await page.locator('.board .head-art').count(), 3);
+    assert.equal(await page.$$eval('.art-frame', f => f.every(x => x.getAttribute('aria-hidden') === 'true' && x.textContent === '')), true, 'the pictures are hidden from screen readers and add no words');
+    assert.equal(await page.$eval('.board .head-art[data-art="lantern"]', f => new Promise(ok => { const i = new Image(); i.onload = () => ok(i.naturalWidth > 0); i.onerror = () => ok(false); i.src = getComputedStyle(f).backgroundImage.slice(5, -2); })), true, 'Lantern\'s still loads');
+    assert.deepEqual([await page.locator('#river svg.river-scene').count(), await page.locator('#river .rs-lamp').count(), await page.getAttribute('#river svg.river-scene', 'aria-hidden')], [1, 4, 'true'], 'the river drawn: four of ten lanterns lit');
+    const moving = () => page.$eval('#river', r => ['.rs-water', '.rs-lamp', '.rs-stars'].map(s => getComputedStyle(r.querySelector(s)).animationName));
+    assert.deepEqual(await moving(), ['rs-flow', 'rs-flicker', 'rs-twinkle'], 'the water, the flames and the stars move');
+    await page.emulateMedia({ reducedMotion: 'reduce' }); assert.deepEqual(await moving(), ['none', 'none', 'none'], 'and stop under reduced motion'); await page.emulateMedia({ reducedMotion: null });
+    { const size = page.viewportSize(); await page.setViewportSize({ width: 320, height: 640 }); await page.waitForTimeout(400);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, '320 px: no sideways scroll with the pictures'); await page.setViewportSize(size); }
     await page.click('#lang'); assert.equal(await page.textContent('h1'), 'Bugün'); await until(page, () => /^ Bu haftanın nehri: 41 \/ 100\u00a0km · 7 oyuncu$/.test(document.querySelector('#river .river-line').textContent), 'the river card in Turkish');
     // Turkish: the bots' names in Turkish with their tag on the same line, and every link keeps ?lang=tr.
     assert.deepEqual(await page.$$eval('.board .par .nm', n => n.map(x => x.textContent)), ['Açgözlü bot', 'Akıntı botu']);
@@ -1070,6 +1083,7 @@ export const pageRuns = {
     assert.equal(await page.isVisible('#lately'), false, 'no Lately with only bots in it');
     assert.equal(await page.locator('#river .river-bar').count(), 0, 'no lamps before the week has metres');
     assert.equal(await page.textContent('#river .river-line'), "This week's river: 0 of 100\u00a0km");
+    assert.deepEqual([await page.locator('#river .rs-lamp').count(), await page.locator('#river .rs-boat').count()], [0, 1], 'an empty week: a dark river and the boat at its start, no unlit lanterns');
     // The root page's row with only the bots' par: plain words, no name.
     await page.goto(`${base}/?lang=en`); await until(page, () => document.querySelector('#today .ts-pulse')?.textContent, 'the par line');
     assert.equal(await page.textContent('#today .ts-pulse'), "Beat the bot's 738 on today's river");
@@ -1080,6 +1094,9 @@ export const pageRuns = {
     assert.deepEqual(await page.$$eval('#today .ts-chip', c => c.map(x => [x.classList.contains('done'), x.textContent])), [[true, "✓Done today: Today's river"], [true, "✓Done today: Today's field"], [false, 'Daily evening']]);
     assert.equal(await page.textContent('#today .ts-pulse'), "5 people played today · Today's river: best today 1,240", 'no player named on the root page');
     assert.equal(await page.getAttribute('#today', 'aria-label'), null, 'the link\'s own text is its name');
+    await until(page, () => [...document.querySelectorAll('#today .chip-art')].length === 3 && [...document.querySelectorAll('#today .chip-art')].every(f => f.dataset.filled && getComputedStyle(f).backgroundImage !== 'none'), 'each chip with its game drawn');
+    { const size = page.viewportSize(); await page.setViewportSize({ width: 320, height: 640 }); await page.waitForTimeout(400);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'root, 320 px: no sideways scroll'); await page.setViewportSize(size); }
     assert.equal(await page.textContent('#today .ts-date'), await page.evaluate(() => new Intl.DateTimeFormat('en', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date())), 'the UTC day, as on /today/');
     await page.click('#lang'); await until(page, () => /Bugün/.test(document.querySelector('#today .ts-head').textContent), 'the row follows the page\'s language');
     assert.equal(await page.getAttribute('#today', 'href'), '/today/?lang=tr', 'and opens /today/ in Turkish');

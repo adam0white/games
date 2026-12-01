@@ -20,3 +20,7 @@
   .today-strip { min-height: 48px; margin-top: 12px; padding: 7px 14px; gap: 6px 14px; }
   .today-strip .ts-pulse { flex-basis: auto; min-height: 0; }
 }
+/* Each daily's game, drawn small in its chip (today/art.js). A still picture: nothing here moves. */
+.today-strip .ts-chip { padding-left: 3px; gap: 4px; }
+.today-strip .chip-art { position: relative; display: block; flex: none; width: 18px; height: 18px; border-radius: 50%; overflow: hidden; background: #ffffff14 center / cover no-repeat; }
+.today-strip .chip-art[data-art="lantern"] { background-position: 50% 70%; }

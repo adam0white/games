@@ -152,3 +152,28 @@ ul.club-rows { list-style: none; margin: 0; padding: 0; }
 .river-go { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 99px; background: var(--paper); color: #14151c !important; font: 600 15px/1 var(--sans); text-decoration: none; }
 .river-go:hover { background: #fff; }
 .club-tools .club-leave.armed { border-color: var(--amber); color: var(--amber); }
+
+/* ---------- Pictures (today/art.js): each daily's and each table's game drawn small, and the river drawn. ---------- */
+.art-frame { position: relative; display: block; flex: none; overflow: hidden; background: #ffffff10 center / cover no-repeat; }
+/* A daily row: the drawing on the left, the ✓ on its corner. */
+.dailies a.go .dthumb { width: 72px; height: 54px; margin: -2px 0 -2px -4px; border-radius: 9px; }
+.dailies a.go { position: relative; }
+.dailies .daily.done .mark { position: absolute; left: 58px; top: 4px; width: 20px; height: 20px; border: 2px solid var(--ink); box-sizing: content-box; }
+@media (min-width: 640px) { .dailies a.go .dthumb { width: 92px; height: 60px; } .dailies .daily.done .mark { left: 78px; } }
+/* A table: its game across the top, faded into the card. */
+.board { position: relative; overflow: hidden; }
+.board .head-art { height: 64px; margin: -12px -14px 10px; }
+.board .head-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#0b0d1400 30%, #15161f 100%); }
+.board .head-art[data-art="lantern"] { background-position: 50% 62%; }
+/* The river drawn: a strip of night across the top of its card. */
+.river-card { overflow: hidden; }
+.river-scene { display: block; width: calc(100% + 28px); height: 96px; margin: -12px -14px 10px; }
+@media (min-width: 640px) { .river-scene { height: 118px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .river-scene .rs-water { animation: rs-flow 9s linear infinite; }
+  .river-scene .rs-lamp { animation: rs-flicker 3.2s ease-in-out infinite alternate; }
+  .river-scene .rs-stars { animation: rs-twinkle 6s ease-in-out infinite alternate; }
+}
+@keyframes rs-flow { to { stroke-dashoffset: -170; } }
+@keyframes rs-flicker { from { opacity: .78; } to { opacity: 1; } }
+@keyframes rs-twinkle { from { opacity: .5; } to { opacity: .9; } }

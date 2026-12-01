@@ -10,6 +10,7 @@ import { model, fetchPulse, renderBoard, renderFeed, parLine, el } from './pulse
 import { NEWS } from './news.js';
 import { gameName } from './names.js';
 import { startClubs } from './clubs.js';
+import { artFrame, fillArt } from './art.js';
 
 const { t, lang, setLang, apply, langs } = words(TABLES);
 const $ = id => document.getElementById(id);
@@ -63,6 +64,8 @@ function dailyRow(d) {
   text.append(el(document, 'b', 'what', t('d_' + d.slug)), el(document, 'span', 'game', gameName(d.slug, lang())));
   text.append(el(document, 'span', 'status', statusOf(d)));
   // A ✓ only for a daily done today: no empty circles to fill.
+  // The game's own small drawing (today/art.js), a picture only: the row's words stay its name. The ✓ sits on its corner.
+  a.append(artFrame(document, d.slug));
   if (d.done) { const mark = el(document, 'span', 'mark', '✓'); mark.setAttribute('aria-hidden', 'true'); a.append(mark); }
   a.append(text);
   if (!d.locked) a.append(el(document, 'span', 'play', d.done ? t('playAgain') : t('play')));
@@ -75,6 +78,7 @@ function drawDailies() {
   $('dailiesRest').replaceChildren(...more.map(dailyRow));
   $('dailiesMore').hidden = !more.length;
   $('dailiesMore').querySelector('summary').textContent = t('moreDailies', { n: num(more.length) });
+  fillArt($('dailies').parentNode);
 }
 
 function drawPulse() {
@@ -89,7 +93,9 @@ function drawPulse() {
   $('peopleToday').textContent = pulse?.people ? t('people', { n: num(pulse.people) }) : '';
   if (!pulse) return;
   const ctx = { t, num, name: boardName, lang: lang(), now: Date.now(), mine, link: href => withLang(href, lang()) };
-  for (const b of pulse.boards) boards.append(renderBoard(document, b, ctx));
+  // Each table with its game's drawing across the top (today/art.js; Lantern's still as a background, so no <img>).
+  for (const b of pulse.boards) { const box = renderBoard(document, b, ctx); box.prepend(artFrame(document, b.game, 'head-art')); boards.append(box); }
+  fillArt(boards);
   if (!pulse.boards.length) boards.append(el(document, 'p', 'empty', t('first')));
   $('botNote').hidden = !pulse.boards.some(b => b.par) && !pulse.feed.some(f => f.bot);
   feed.append(...renderFeed(document, pulse.feed, ctx));
