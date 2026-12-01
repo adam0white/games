@@ -66,7 +66,7 @@
   #card.on { background: radial-gradient(ellipse at center, #05080fee 0%, #05080fd9 64%, #05080fc8 100%); } /* WebKit draws no backdrop filter over the 3D canvas, so the colour alone must dim it */
   body:has(#notes-button) #card #line, body:has(#notes-button) #card #title { padding-inline: 44px; box-sizing: border-box; } /* the tester notes button sits at the top right; tester-only, gone before launch */
   #card > div { max-height: 100dvh; box-sizing: border-box; overflow-y: auto; touch-action: pan-y; }
-  #card h1 { font-size: clamp(1.65em, 8vw, 2.6em); letter-spacing: .05em; }
+  #card h1 { font-size: clamp(1.65em, 8vw, 2.6em); letter-spacing: .05em; text-wrap: balance; } /* "Reached 59% of the river" breaks in the middle, not before "river" alone (iPhone 13) */
   #card #pauseLanguage { top: 0; right: 0; }
   #card.result > div { pointer-events: auto; }
   #card.result .music, #card.result #pauseControls { display: none; }
@@ -362,6 +362,7 @@ import { drawHazards, poolLead } from './hazards.js?v=4';
 import { lab } from '../kit/lab.js'; // lab recording: the rec lines below
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
 import { noZoom } from '../kit/zoom.js'; noZoom(); // no double-tap or pinch zoom (note #74)
+import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
 import { hull, wake, stone as drawStone, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=5';
 import { t, lang, setLang, apply, langs } from './words.js?v=8'; // every word the player sees, in English and Turkish
 import { RIVER_URL, RIVER_PER_RUN, fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT } from '../kit/river.js'; // the week's co-op river: riverTicket below
@@ -1585,6 +1586,8 @@ $('skipCrash').addEventListener('click', () => {
 });
 // The same recording switch is reachable before play and on the pause card.
 const rec = lab('lantern'), recording = rec.toggle($('recordMenu')), notice = rec.notice($('recordMenu'));
+// A player who came straight here from a shared link finds the other games (kit/home.js); from the all-games page it goes back.
+hubLink('#menuTools', { lang }); hubLink('#resultActions', { lang });
 // Settings (kit/settings.js; owner, 2026-11-27: more options, each with a default, and count who changes them). river: 'gentle' is the
 // default for a player with no save, 'classic' for one who has played before, decided once.
 // Old flat views always slid. First person used its saved steering or defaulted to tilt.

@@ -429,12 +429,13 @@ function swapDraft() {
   return found;
 }
 
-// Hub refresh (2026-11-29). The small-games link shows only for a page opened with ?from=small and a win is reported to
+// Hub refresh (2026-11-29). The small-games link shows only for a page opened with ?from=small (else "More games" to /) and a win is reported to
 // the home as 'won'; the pause card's options change the game: news speed, when the hint button comes, colour marks.
 async function hubRefresh(page) {
   const other = await page.context().newPage(); // its own tab, so the home's per-tab memory starts empty
   await other.goto(`${base}/grapevine/`); await until(other, () => window.grapevineState, 'state hook');
-  assert.equal(await other.locator('a.kit-home').count(), 0, 'no small-games link without ?from=small');
+  assert.equal(await other.locator('a.kit-home-small').count(), 0, 'no small-games link without ?from=small');
+  assert.equal(await other.locator('#menu a.kit-home-hub').getAttribute('href'), '/', 'opened directly: the menu links on to the other games');
   await other.close();
   await page.goto(`${base}/grapevine/?from=small&level=1`); await until(page, () => window.grapevineState, 'state hook');
   await page.evaluate(() => localStorage.clear());

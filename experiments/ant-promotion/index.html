@@ -234,6 +234,7 @@ import { screens } from '../kit/screens.js';
 import { stick } from '../kit/stick.js';
 import { hint } from '../kit/hint.js';
 import { lab } from '../kit/lab.js'; // lab recording: the rec lines below
+import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the end cards
 import { noZoom } from '../kit/zoom.js'; noZoom(); // no double-tap or pinch zoom (note #74)
 import { t, lang, setLang, apply, animal, skill, trait, line, title as titleOf, sight as sightText, tx, rivalName, tables, EPITHETS, TITLES, LINES, FEAR, KIN } from './words.js'; // English and Turkish
 import { practiceStack, practiceStage, practicePicker, practiceTick, PRACTICE_CD, PREY_SKILLS, HUNTER_WAIT } from './practice.js'; // the practice meadow: any animal, any skill, nothing saved
@@ -458,6 +459,8 @@ $('toPractice').onclick = practicePick; $('practiceOther').onclick = practicePic
 $('winOn').onclick = () => show('play'); $('winNew').onclick = () => { save.stack = s.player.stack.slice(); start(true); };
 // Lab recording (experiments/kit/lab.js): the notice on the menu, the switch on the pause card, each life, promotions and skins.
 const rec = lab('ant-promotion'), notice = rec.notice($('menu').firstElementChild), recToggle = rec.toggle($('paused').firstElementChild);
+// A player who came straight here from a shared link finds the other games (kit/home.js); from the all-games page it goes back.
+for (const id of ['menu', 'dead', 'win']) hubLink($(id).firstElementChild, { lang });
 const life = () => s ? { level: level(s), form: me(s).name, xp: s.player.xp } : null;
 for (const id of ['continue', 'fresh', 'goOn', 'restart', 'winNew']) $(id).addEventListener('click', () => rec.start({ how: id, ...life() }));
 document.addEventListener('click', e => { if (e.target.closest?.('.toMenu')) rec.end('menu', life()); }, true);

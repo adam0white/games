@@ -29,7 +29,7 @@ Shared code for the games under `experiments/`. It is served at `/kit/` as plain
 | `econ.js` | Prices, levels, bonuses and luck: `cost`, `bulkCost`, `maxBuy` (a price that grows by a ratio), `xpFor`, `levelAt`, `share` (diminishing returns), `stack` (add within a kind, multiply across kinds), `fairC`, `fairChance` (a chance that grows with each miss, so luck cannot run cold) and `bag` (every item once per refill, none twice running). Pure; the game passes its own random source |
 | `feel.js` | The arithmetic of feel: `follow` (toward a fixed target, the same at any frame rate), `trail` (a stated lag behind a moving target, the same on every screen), `lagMs` and `rateForLag`, `spring` (settles without swinging; no overshoot from rest), `forgive({ coyote, buffer })` (a press a little early or late still counts), `shake` and `cool`. Pure: the game passes time in seconds, so a sim and its bots can use it |
 | `income.js` | `INCOME` (the one switch, off until the owner clears todo item lab-f83), `incomeOn(channel)`, `supportButton(el, { game, label, rec })`: a plain support link, drawn only when the switch and its link are set and never in a portal copy. `scripts/income.test.mjs` fails if a payment or ad script is loaded while the switch is off. See `docs/income.md` |
-| `home.js` | `home(rec, { back })`: the way back to the small games' home at `/small/` and a finished run reported to it, in one line; see below |
+| `home.js` | `home(rec, { back })`: the way back to the small games' home at `/small/` (or on to the all-games page at `/`) and a finished run reported to it, in one line; `hubLink(card, { lang })`: a main game's "More games" link to `/`; see below |
 | `river.js` | "Light the long river", Lantern's weekly co-op total (`/lab-api/river`, `workers/lab-ai/src/river.mjs`): `fetchRiver`, `riverModel` (never throws), `riverText` and `riverBar` (a line and ten lanterns, text only), `riverStyle`, `RIVER_WORDS` (EN, TR). Used by `lantern`'s menu and `/today/` |
 | `visit.js` | The anonymous visit count: `<script type="module" src="../kit/visit.js"></script>` sends one beacon per page load to `/r` with the page's first path segment, the referring site's hostname, the `?src=` campaign token (`hn`, `gt`, `li`, `friend`, `x`, `rd`, `dc`, `wa`, else `other`) and phone, tablet or desktop. Nothing under Do Not Track or Global Privacy Control, in a portal copy, on localhost or in an automated browser. `src/visit.mjs` writes it, `node scripts/referrals.mjs` reads it |
 | `/notes/button.js` | the notes button for testers (it lives in `workers/feedback/public/notes/`) |
@@ -160,7 +160,7 @@ A game calls `const rec = lab('<slug>')`, then `rec.notice(menuCard)`, `rec.togg
 
 ## The way back to the small games (`home.js`)
 
-The home at `/small/` opens every game with `?from=small`. A game wired to it shows a "‹ Small games" link ("‹ Küçük oyunlar" in Turkish) on the cards it names, and tells the home how each run ended, so "Three tonight" can show a win (★) and not only "moved forward" (✦). The one line, in place of the game's `const rec = lab('<slug>')`:
+The home at `/small/` opens every game with `?from=small`. A game wired to it shows a "‹ Small games" link ("‹ Küçük oyunlar" in Turkish) on the cards it names when it was opened from there, and a "More games" link to the all-games page at `/` ("Diğer oyunlar"; not read by a native speaker) when it was opened any other way, such as a shared link (2026-11-30, before the public launch). It tells the home how each run ended, so "Three tonight" can show a win (★) and not only "moved forward" (✦). The one line, in place of the game's `const rec = lab('<slug>')`:
 
 ```js
 import { home } from '../../kit/home.js';           // from a page in experiments/small/<slug>/ (top-level games: '../kit/home.js')
@@ -168,11 +168,12 @@ const rec = home(lab('night-bells'), { back: ['#menu .card', '#end .card'] });
 ```
 
 - `lang`: the page's own language function, as for `lab.js`; the link follows it and a language switch. Without it the link guesses (?lang=, the saved choice, the browser), so an English-only page passes `{ lang: () => 'en' }`.
-- `back`: the menu and end cards, as selectors or elements, that get the link. Nothing is added when the page was not opened from the home (the `from` is remembered for the tab, so a reload or the next level keeps it). The link goes back in history when the player came from the home, so the home keeps its scroll and its deck position.
+- `back`: the menu and end cards, as selectors or elements, that get the link. Opened from the home (the `from` is remembered for the tab, so a reload or the next level keeps it) it is "‹ Small games"; otherwise it is "More games" to `/`. Both have the class `kit-home`, and `kit-home-small` or `kit-home-hub`. A link goes back in history when the page it names is the one the player came from, so that page keeps its scroll and the home its deck position.
 - `rec` is the same recorder: `notice`, `toggle`, `start` and `event` are unchanged, and `end(outcome, summary)` still goes to the lab. A run whose outcome is `'won'` counts as a win. A game with other words for a win passes `'won'` or calls `homeResult('<slug>', 'won')` itself.
 - What it writes: the home's own key `hub:results` (`{ <slug>: { runs, wins, last, at, wonAt } }`). It never reads or writes the game's keys. `home(null, ...)` works without a recorder.
-- `home()` adds the links once, when it is called. A game that redraws a card with `innerHTML` calls `backLink(card)` (also exported) after drawing it; it adds nothing when the page was not opened from the home, and never adds a second link.
-- Until a game has this line, nothing changes for it: the browser's back button returns to the home, and the home reads the game's own save to mark it "moved forward".
+- `home()` adds the links once, when it is called. A game that redraws a card with `innerHTML` calls `backLink(card)` (also exported) after drawing it; it never adds a second link.
+- A main game that is not a small game (Lantern, Ant Promotion, Sky Kitchen, Cinderhill, Exile) calls `hubLink(card, { lang })` on its menu and end cards: always "More games" to `/`, and nothing written. Haul and Crumbwar (`workers/crumbwar/public`) have their own plain link with the same words.
+- Until a game has this line, nothing changes for it: the browser's back button returns to the home, and the home reads the game's own save to mark it "moved forward". A player who opened such a game directly has no way to the other games.
 - The slug comes from the folder in the address and must be the game's name in `experiments/small/catalog.js` (they are equal today).
 
 ## Deliberate differences from the code the kit replaced
