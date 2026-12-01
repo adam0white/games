@@ -281,3 +281,48 @@ test('nothing is traced before the notice or while recording is off, and switchi
 });
 
 test.after(() => { Date.now = realNow; });
+
+// lab-5w7.83: a phone run that is put away and never shown again (no final part) still has its start and its game
+// events, and a run that comes back and ends does not count them twice.
+async function leftOpen(source, { comeBack = false } = {}) {
+  const p = page();
+  const { mod, seen, fetch } = await lab(source);
+  const rec = mod.lab('cinderhill', { fetch });
+  rec.notice(p.el('DIV'));
+  rec.start({ room: 'r1', chain: 'c9' });
+  for (let i = 0; i < 5; i++) { clock += 1000; p.fire('pointerdown', { clientX: 100, clientY: 100 }); rec.event('order', { i }); }
+  p.document.visibilityState = 'hidden'; p.fireDoc('visibilitychange');
+  if (comeBack) {
+    p.document.visibilityState = 'visible'; p.fireDoc('visibilitychange');
+    clock += 1000; rec.event('order', { i: 5 }); rec.end('won', {});
+    await settle(() => seen.some(r => r.data?.final));
+  } else {
+    p.document.visibilityState = 'visible'; p.fireDoc('visibilitychange'); // stands in for the next kit page sending the held part
+    await settle(() => seen.some(r => r.kind === 'run'));
+  }
+  return seen;
+}
+
+test('a run put away and never ended keeps its start and game events', async () => {
+  const seen = await leftOpen();
+  assert.ok(!seen.some(r => r.data?.final), 'no final part');
+  const [run] = joinRuns(seen);
+  assert.equal(run.data.start?.chain, 'c9', 'the start');
+  assert.deepEqual(run.data.events.map(e => e.data.i), [0, 1, 2, 3, 4], 'the game events so far');
+  assert.equal(run.data.joined.sofar, true);
+  assert.equal(run.data.sofar, undefined, 'the joined run does not repeat the copy');
+});
+
+test('a run that comes back and ends counts its events once', async () => {
+  const [run] = joinRuns(await leftOpen(undefined, { comeBack: true }));
+  assert.equal(run.data.joined.complete, true);
+  assert.deepEqual(run.data.events.map(e => e.data.i), [0, 1, 2, 3, 4, 5]);
+  assert.equal(run.data.start.chain, 'c9');
+});
+
+test('known bad case: a lab.js without the hide-time copy loses the left-open run', async () => {
+  const broken = mutate('else if (holding) data.sofar', 'else if (false) data.sofar');
+  const [run] = joinRuns(await leftOpen(broken));
+  assert.notEqual(run.data.start?.chain, 'c9');
+  assert.equal(run.data.events.length, 0);
+});
