@@ -30,8 +30,9 @@ Before this, a table took any small integers as a move. A seat could fill the 80
 throw away (about 400 s at the write budget). The friend's real move was then refused (`long`) and resent in a loop
 until the socket closed for rate. Now `table.mjs` `REFEREES` runs `experiments/small/pitch/referee.js` on every new
 move at a pitch table. A move from the seat whose turn it is not, a move that is not one legal direction, or any move
-after the match is over returns `illegal`. The sender gets the list back (`you`), as for a stale move, and nothing is
-stored or broadcast. The referee mirrors the page (first to 2 points, first mover `(seed + points) % 2`, junk already
+after the match is over returns `illegal`. Only the sender hears it, as `{ t: 'refused', i }`, and nothing is stored
+or broadcast. `kit/room.js` then forgets that pending move (`onRefused`), so the page can move again. Sending the list
+back (`you`) instead would loop: the page resends a pending move whose place is still free (review finding). The referee mirrors the page (first to 2 points, first mover `(seed + points) % 2`, junk already
 in a list skipped). A test plays 40 random matches through it with junk mixed in.
 
 Version skew: the referee runs only when the table's rules version (the page's `hi.v`) equals `REFEREE_VERSION`. A
@@ -40,5 +41,6 @@ the other's legal moves. A test checks that `main.js` opens its table with that 
 the frame checks only. The protocol tests in `table.test.mjs` now play at pisti tables for that reason.
 
 The referee replays the whole list on each move: at most 800 applies of a few array writes, well under a millisecond.
-A pitch rules change needs a lab-ai deploy (by hand, README "Deploy"), and a version bump in both `main.js` and
+A test pins a hash of the rules the referee runs (pitch/sim.js geometry, `legal`, `apply`, `bounces`, `RULES`), so a
+rules change fails it until the version is raised. A pitch rules change needs a lab-ai deploy (by hand, README "Deploy"), and a version bump in both `main.js` and
 `referee.js`.

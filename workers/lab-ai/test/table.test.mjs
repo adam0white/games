@@ -297,7 +297,7 @@ test('pitch: the referee knows the rules version the page opens its table with',
   assert.match(page, new RegExp(`table\\(\\{\\s*game: 'pitch', version: ${REFEREE_VERSION},`));
 });
 
-test('pitch: a junk move over the socket is refused and the sender gets the list back', async () => {
+test('pitch: a junk move over the socket is refused and only the sender hears it', async () => {
   ctx = context(); const room = new Table(ctx, {});
   room.seed = () => 6;
   const pitch = async () => { const r = await room.fetch(request('/lab-api/table/pitch/ABCD')); return r.webSocket.server; };
@@ -307,8 +307,34 @@ test('pitch: a junk move over the socket is refused and the sender gets the list
   const before = b.frames.length;
   await say(room, mover, { t: 'm', i: 0, m: [42] });
   assert.equal(room.table.log.length, 0);
-  assert.equal(mover.frames.at(-1).t, 'you', 'the sender is told the list as it stands');
+  assert.deepEqual(mover.frames.at(-1), { t: 'refused', i: 0 }, 'the sender is told the move was refused');
   assert.ok(!(mover === a ? b : a).frames.slice(before).some(f => f.t === 'm'), 'the friend hears nothing');
   await say(room, mover, { t: 'm', i: 0, m: [legal(create(8, 10, 0))[0]] });
   assert.equal(room.table.log.length, 1);
+});
+
+test('pitch: a refused move is forgotten by the page, not sent again', async () => {
+  ctx = context(); const room = new Table(ctx, {}); room.seed = () => 6; // seat 0 moves first
+  const Socket = socketsFor(room);
+  const ada = player(room, Socket, memory(), 'Ada', REFEREE_VERSION, 'pitch'), ben = player(room, Socket, memory(), 'Ben', REFEREE_VERSION, 'pitch');
+  ada.t.open('ABCD'); await settle(); await settle(); ben.t.open('ABCD'); await settle(); await settle();
+  const sent = () => ctx.sockets.reduce((n, ws) => n + ws.frames.filter(f => f.t === 'refused').length, 0);
+  assert.equal(ben.t.move([0]), true, 'out of turn'); for (let i = 0; i < 6; i++) await settle();
+  assert.equal(sent(), 1, 'refused once, and the page did not send it again');
+  assert.equal(ben.t.waiting, false, 'the page can move again');
+  assert.equal(room.table.log.length, 0);
+  const d = legal(create(8, 10, 0))[0];
+  assert.equal(ada.t.move([d]), true); for (let i = 0; i < 4; i++) await settle();
+  assert.deepEqual(ben.seen.moves, [[0, 0, d]]);
+});
+
+// The worker bundles pitch/sim.js when it is deployed; the page loads the live one. If the rules change, the referee on
+// an older deploy would refuse honest moves, so a rules change must raise the version (main.js and referee.js) and
+// deploy lab-ai with the site. This pins the rules the referee runs: it fails when they change, as a reminder.
+test('pitch: the referee rules are pinned to their version', async () => {
+  const sim = await import('../../../experiments/small/pitch/sim.js');
+  const s = sim.create(8, 10, 0);
+  const text = JSON.stringify([REFEREE_VERSION, sim.RULES, Array.from(s.g.next), Array.from(s.g.bound), s.g.centre]) + sim.legal + sim.apply + sim.bounces;
+  let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+  assert.equal(h >>> 0, 3360212690, 'pitch rules changed: raise REFEREE_VERSION and main.js table version together, then pin the new hash here');
 });
