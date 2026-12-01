@@ -1517,3 +1517,21 @@ Words, renamed after review (the ids stay `thrift` and `swift`): the way of livi
 and the room server. Checked on a local copy: the mission list shows, Play starts The Crossing, no "With friends" block,
 no request leaves the copy. Store page: `docs/store/cinderhill.md`. The six unused PNG screenshots in this folder
 (`nest1.png` to `nest5.png`, `narrows.png`, about 5.5 MB) ride along in the copy; removing them is open.
+
+## 2026-12-01: review round 3 (room cheating, words, a blind play)
+
+Three independent reviews: a blind first-time play (Playwright, phone and desktop, the live page), an adversarial code review, and a missions, depth and words review. Fixed here:
+
+- **Room takeover.** A tab opened with the room link after the start could send HELLO for a colony another seat plays and then give its orders. After the start a new seat may take only a colony no seat plays (`wire.js`). Test: `workers/cinderhill/test/war.test.mjs` "after the start, a new seat cannot join…"; it fails on the old code.
+- **Trail floods.** One crafted trail order of ~350 points alternating between the doors ran a map-wide search per point: about 0.5 s on the old code, and 39 of them stalled every page. Now a trail over 64 points (128 ints), or one needing more than `ROUTES_MAX` (8) searches, is refused as too long (`sim.js`), and a seat draws at most 8 trails a room second (`wire.js`, dropped on every page alike). The page never sends more than 64 points; the war tests' orders needed at most one search.
+- **Room storage.** `ROOM_BYTES` was one budget for the room, so one seat could fill it in about 80 s and every other seat's orders were then dropped. It is now `ROOM_BYTES / SEATS` per seat (`hill.mjs`; room Worker deployed by hand).
+- **Fake hash.** In a relay room the first hash for a tick is the reference, so a cheater reporting first made an honest page alone believe it had drifted. A disagreement is now told to both pages, the message says the pages disagree, and Play stays usable.
+- **Words.** "Rival's speed" (Human pace / Instant), "Growth in a mission", "Unlocks X", spitters reach "two and a half cells", "young" not "grub", the gift fork, a shorter door toast and door text, "Autumn. The frost is coming.", Store and Quarters labels no longer rewritten to "food each" / "ants each", the tree says when a first-growth node opens, and the full-hill toast counts the beds.
+- **Numbers.** Quick hatch: pupae 300 ticks, not 370 (it saved 30 of ~1200 ticks). Strong spit bites 6, as its text ("as hard as a soldier") says; it bit 5.
+
+Open from this round (not changed; most need play evidence or Adam's taste):
+- Blind play: on the default **Timid** rival The Crossing has no fighting at all (Fallen 0/0 in both games), so it is an economy race decided by housing. Whether the first mission's default rival should attack is a taste call.
+- Blind play: Quarters marked away from a tunnel stay as marks and nothing says why. Unresolved.
+- Blind play: in First Frost a colony fell from 39 to 12 ants while the store showed 100 to 160 seeds; starvation needs an empty store (`sim.js` meals), so the cause is unknown (fights, the weevil, or a misread count). Unresolved.
+- Design review: The Narrows (lose at dusk, 36 v 40) comes before The Wall, which teaches tunnelling and wins on size at dusk; swap them? Most deeds open nodes the player already has; The Larder's deed b repeats Frost's. The mess loses to a garden per cell; the third caste eats as three ants. Proposals are in this thread's review, not applied.
+- Code review, low: room seats are never freed (four tokens fill a room), and `?mission=` plays a locked mission and saves its progress.

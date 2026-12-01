@@ -855,7 +855,7 @@ function hud() {
   const capA = g(ME, CG.CAP_ADULTS), capB = g(ME, CG.CAP_BROOD), capF = g(ME, CG.CAP_FOOD), pop = g(ME, CG.ADULTS) + brood;
   const cap = (id, n, of) => { const el = $(id); el.textContent = `${n}/${of}`; el.parentElement.classList.toggle('tight', n >= of); };
   cap('capFood', Math.max(g(ME, CG.SUGAR), g(ME, CG.PROTEIN)), capF); cap('capBrood', brood, capB); cap('capAnts', pop, capA);
-  if (pop >= capA && sim.tick > 200 && performance.now() - (told.popAt ?? 0) > 45000) { told.popAt = performance.now(); toast('No room for more young: the queen stops laying. Open Nest, tap Dig rooms, pick Quarters.', 4200, true); }
+  if (pop >= capA && sim.tick > 200 && performance.now() - (told.popAt ?? 0) > 45000) { told.popAt = performance.now(); toast(`The hill is full: ${pop} ants and young fill every bed, so the queen stops laying. Open Nest, tap Dig rooms, pick Quarters and drag beside a tunnel.`, 5200, true); }
   needLine(pop, capA, brood, capB, capF);
   $('recall').setAttribute('aria-pressed', String(!!g(ME, CG.RECALL)));
   drawMini(); tuneSong();

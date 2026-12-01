@@ -169,7 +169,10 @@ test('a flood of trail orders from one seat is cut to TRAILS_PER_SECOND a room s
   const { hill, advance } = room();
   const a = page(hill, { team: 0 }), b = page(hill, { team: 1 });
   advance(500); a.net.begin(); advance(1000);
-  const far = []; for (let k = 0; k < 64; k++) far.push(k % 2 ? 5 : 100, 40);
+  // The review's crafted order: points alternating between the two doors, each a map-wide search, ending on a closed cell.
+  const sim = a.net.sim, sw = sim.L.sw, d = sim.door, far = [];
+  for (let k = 0; k < 349; k++) far.push(d[k % 2] % sw, Math.floor(d[k % 2] / sw));
+  far.push(0, 0);
   const t0 = Date.now();
   for (let k = 0; k < 39; k++) b.net.order({ type: 1, kind: 1, level: 2, points: far });
   advance(2000);
