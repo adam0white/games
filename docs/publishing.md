@@ -69,7 +69,7 @@ A post to a forum (for example Show HN) needs only the own-site link, which must
 - The shared board is opt-in: nothing is sent until the player says yes once and gives a name; "no" removes the entry.
 - New on 2026-11-27: a settings change and a dare send are recorded as play events (no name, no link). A dare link holds the
   seed, the score and the name the player typed; the card says so. It is sent only by the player's own share.
-- The tester notes button appears only in a browser that opened a tester's private link.
+- The tester notes button appears only in a browser that has signed in to the notes page (or opened an old private link before 2026-12-01).
 - Not checked: the other listed games.
 
 ## Review rounds (owner direction, 2026-11-27)

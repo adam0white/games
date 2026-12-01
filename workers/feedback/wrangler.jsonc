@@ -21,9 +21,13 @@
   "ai": { "binding": "AI" },
   "vars": {
     "TRANSCRIBE_MODEL": "@cf/openai/whisper-large-v3-turbo",
-    "TRANSLATE_MODEL": "@cf/openai/gpt-oss-120b"
+    "TRANSLATE_MODEL": "@cf/openai/gpt-oss-120b",
+    // Cloudflare Access application "Game notes" guards /notes and /notes/*; the Worker checks its signed token.
+    // /notes/button.js has its own bypass application, because every game page loads it.
+    "ACCESS_TEAM": "adamwhite.cloudflareaccess.com",
+    "ACCESS_AUD": "b0c7b7f5b90c0d2849ccfb62b98a74ce3dcce63b5b6263f880874799554565c4"
   },
-  // Secrets, set with `wrangler secret put`: TESTERS (JSON list of {id, token, lang}) and STAFF_TOKEN.
+  // Secret, set with `wrangler secret put`: STAFF_TOKEN. Testers are people Access lets in (table `testers`).
   // Logs, traces and Issues on (owner decision, 2026-11-24; workers/OBSERVABILITY.md). The code itself still logs no
   // note text, tokens or tester ids. Cloudflare masks the Authorization header and removes the query string.
   "upload_source_maps": true,

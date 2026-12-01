@@ -35,23 +35,31 @@ function bearer(request) {
   return match ? match[1] : null;
 }
 
-/** TESTERS is a JSON list of {id, token, lang}. A bad or missing secret admits nobody. */
-export function readTesters(env) {
-  try {
-    const list = JSON.parse(env.TESTERS ?? '[]');
-    if (!Array.isArray(list)) return [];
-    return list.filter(t => t && /^[a-z0-9-]{1,24}$/.test(t.id ?? '') && typeof t.token === 'string' && t.token.length >= 32)
-      .map(t => ({ id: t.id, token: t.token, lang: LANGUAGES[t.lang] ? t.lang : 'en' }));
-  } catch { return []; }
+const testerId = value => (typeof value === 'string' && /^[a-z0-9-]{1,24}$/.test(value) ? value : null);
+const emailOf = value => (typeof value === 'string' && /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{1,63}$/.test(value.trim()) ? value.trim().toLowerCase() : null);
+const testerRow = row => (row ? { id: row.id, lang: LANGUAGES[row.lang] ? row.lang : 'en' } : null);
+
+/** The tester for an email Access verified. A first visit adds the person with a random id. */
+export async function testerFor(env, email, now) {
+  const found = await env.DB.prepare('SELECT * FROM testers WHERE email = ?').bind(email).first();
+  if (found) {
+    if (!found.last_seen || now - found.last_seen > 60 * 60 * 1000) await env.DB.prepare('UPDATE testers SET last_seen = ? WHERE id = ?').bind(now, found.id).run();
+    return testerRow(found);
+  }
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const id = `u-${[...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, '0')).join('')}`;
+    try {
+      await env.DB.prepare('INSERT INTO testers (id, email, lang, created_at, last_seen) VALUES (?, ?, ?, ?, ?)').bind(id, email, 'en', now, now).run();
+      return { id, lang: 'en' };
+    } catch {
+      const raced = await env.DB.prepare('SELECT * FROM testers WHERE email = ?').bind(email).first();
+      if (raced) return testerRow(raced);
+    }
+  }
+  throw new Error('Could not add tester');
 }
 
-async function findTester(request, env) {
-  const token = bearer(request);
-  if (!token) return null;
-  let found = null;
-  for (const tester of readTesters(env)) if (await sameSecret(token, tester.token)) found = tester;
-  return found;
-}
+const knownTester = (env, id) => env.DB.prepare('SELECT * FROM testers WHERE id = ?').bind(id).first().then(testerRow);
 
 const slug = value => (typeof value === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length <= 40 ? value : null);
 const buildId = value => (typeof value === 'string' && /^[A-Za-z0-9._-]{1,40}$/.test(value) ? value : null);
@@ -221,7 +229,8 @@ async function staff(request, env, path, now) {
     const after = Number(url.searchParams.get('after')) || 0;
     const open = url.searchParams.get('unhandled') === '1' ? " AND dir = 'in' AND handled_at IS NULL" : '';
     const { results } = await env.DB.prepare(`SELECT * FROM messages WHERE id > ?${open} ORDER BY id LIMIT 500`).bind(after).all();
-    return json({ testers: readTesters(env).map(t => ({ id: t.id, lang: t.lang })), messages: results.map(forStaff) });
+    const testers = await env.DB.prepare('SELECT id, lang FROM testers ORDER BY created_at').all();
+    return json({ testers: testers.results, messages: results.map(forStaff) });
   }
   if (request.method === 'GET' && path === 'audio') {
     const row = await env.DB.prepare('SELECT audio_key, audio_type FROM messages WHERE id = ?').bind(Number(url.searchParams.get('id')) || 0).first();
@@ -229,11 +238,42 @@ async function staff(request, env, path, now) {
     if (!object) return fail(404, 'no-audio');
     return new Response(object.body, { headers: { 'Content-Type': row.audio_type, 'Cache-Control': 'no-store' } });
   }
+  if (request.method === 'GET' && path === 'testers') {
+    const { results } = await env.DB.prepare("SELECT t.id, t.email, t.lang, t.created_at, t.last_seen, (SELECT COUNT(*) FROM messages m WHERE m.tester = t.id AND m.dir = 'in') AS notes FROM testers t ORDER BY t.created_at").all();
+    return json({ testers: results });
+  }
   if (request.method !== 'POST') return fail(405, 'method');
   let input;
   try { input = await request.json(); } catch { return fail(400, 'bad-json'); }
+  if (path === 'tester') {
+    // Tie an email to a tester id. Moving an email to another id moves its notes too, so a thread is never split.
+    const email = emailOf(input?.email);
+    if (!email || (input.id !== undefined && !testerId(input.id))) return fail(400, 'bad-tester');
+    const lang = LANGUAGES[input.lang] ? input.lang : null;
+    const current = await env.DB.prepare('SELECT * FROM testers WHERE email = ?').bind(email).first();
+    const id = testerId(input.id) ?? current?.id ?? `u-${[...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, '0')).join('')}`;
+    const holder = await env.DB.prepare('SELECT email FROM testers WHERE id = ?').bind(id).first();
+    if (holder && holder.email !== email) return fail(409, 'id-taken');
+    if (!current) {
+      await env.DB.prepare('INSERT INTO testers (id, email, lang, created_at) VALUES (?, ?, ?, ?)').bind(id, email, lang ?? 'en', now).run();
+    } else {
+      if (current.id !== id) {
+        await env.DB.prepare('UPDATE testers SET id = ? WHERE email = ?').bind(id, email).run();
+        await env.DB.prepare('UPDATE messages SET tester = ? WHERE tester = ?').bind(id, current.id).run();
+      }
+      if (lang) await env.DB.prepare('UPDATE testers SET lang = ? WHERE email = ?').bind(lang, email).run();
+    }
+    return json({ tester: await env.DB.prepare('SELECT id, email, lang, created_at, last_seen FROM testers WHERE email = ?').bind(email).first() });
+  }
+  if (path === 'tester-remove') {
+    // Their notes stay. Access decides who can reach the page; this only forgets the email.
+    const email = emailOf(input?.email);
+    if (!email) return fail(400, 'bad-tester');
+    const { meta } = await env.DB.prepare('DELETE FROM testers WHERE email = ?').bind(email).run();
+    return json({ ok: true, removed: meta.changes ?? 0 });
+  }
   if (path === 'reply') {
-    const tester = readTesters(env).find(t => t.id === input?.tester);
+    const tester = testerId(input?.tester) ? await knownTester(env, input.tester) : null;
     const text = typeof input?.text === 'string' ? input.text.trim() : '';
     if (!tester || !text || text.length > MAX_TEXT) return fail(400, 'bad-reply');
     let translated = typeof input.translated === 'string' && input.translated.trim() ? input.translated.trim().slice(0, MAX_TEXT) : null;
@@ -288,15 +328,21 @@ async function staff(request, env, path, now) {
   return fail(404, 'not-found');
 }
 
-/** Handle /notes/api/*. Every path needs a tester token or the staff token; a wrong one learns nothing. */
-export async function handleApi(request, env, now = Date.now()) {
+/**
+ * Handle /notes/api/*. `who` is what Cloudflare Access verified for this request (see access.mjs): { email } for a
+ * person, { service } for the staff service token, or null. A tester is only ever the person Access verified;
+ * staff paths also need the staff token. Anything else learns nothing.
+ */
+export async function handleApi(request, env, who, now = Date.now()) {
   const path = new URL(request.url).pathname.replace(/^\/notes\/api\//, '');
+  if (!who) return fail(401, 'unauthorized');
   if (path.startsWith('staff/')) {
     if (!await sameSecret(bearer(request), env.STAFF_TOKEN)) return fail(401, 'unauthorized');
     return staff(request, env, path.slice(6), now);
   }
-  const tester = await findTester(request, env);
-  if (!tester) return fail(401, 'unauthorized');
+  const email = emailOf(who.email);
+  if (!email) return fail(401, 'unauthorized');
+  const tester = await testerFor(env, email, now);
   if (path === 'thread' && request.method === 'GET') return testerThread(request, env, tester, now);
   if (path === 'image' && request.method === 'GET') return testerImage(request, env, tester);
   if (path === 'notes' && request.method === 'POST') return testerNote(request, env, tester, now);
