@@ -4,6 +4,7 @@ import { arenaFetch } from '../src/arena-http.mjs';
 import { ARENA_API, LEGACY_ARENA_API, POOL } from '../src/arena-config.mjs';
 import { guestCookie, LEGACY_COOKIE_PATH, newGuest, readGuest } from '../src/arena-identity.mjs';
 import { HAUL_VERSION } from '../public/haul/play/wire.js';
+import { setup } from './helpers/arena.mjs';
 
 const origin = 'https://arena.test';
 const request = (path, init) => new Request(origin + ARENA_API + path, init);
@@ -57,6 +58,54 @@ function harness() {
   }
   return { env, call, enroll, calls, matches };
 }
+
+test('status shows a published opponent alias and drops it once unpublished', async t => {
+  const { arena } = setup(t, Date.now());
+  const { env, call, enroll } = harness();
+  env.ARENA.getByName = () => arena;
+  const host = await enroll(), visitor = await enroll();
+  const profile = publicAlias => call('profile', 'POST', { Cookie: host, 'Content-Type': 'application/json' },
+    JSON.stringify({ alias: 'Scout', publicAlias }));
+  const status = async Cookie => (await (await call('status', 'GET', { Cookie })).json()).match;
+  assert.equal((await profile(true)).status, 200);
+  await call('join', 'POST', { Cookie: host });
+  const { match } = await (await call('join', 'POST', { Cookie: visitor })).json();
+  assert.ok(match.id);
+  const { id } = await readGuest(host, env.ARENA_SECRET);
+  assert.ok(arena.start(arena.roster(match.id, id)));
+  assert.equal((await status(visitor)).opponent, 'Scout');
+  assert.ok(!('opponent' in await status(host)));
+  assert.equal((await profile(false)).status, 200);
+  assert.ok(!('opponent' in await status(visitor)));
+});
+
+test('admin unpublish requires the load-test key and immediately removes the exact alias', async t => {
+  const { arena } = setup(t, Date.now());
+  const { env, call, enroll } = harness();
+  env.ARENA.getByName = () => arena;
+  const Cookie = await enroll();
+  const alias = 'Gölge';
+  const body = JSON.stringify({ alias });
+  const headers = { 'Content-Type': 'application/json', Cookie };
+  await call('profile', 'POST', headers, JSON.stringify({ alias, publicAlias: true }));
+  const board = async () => (await (await call('board')).json()).board;
+  const key = crypto.randomUUID();
+  const admin = (token, method = 'POST', payload = body) =>
+    call('admin/unpublish', method, { ...headers, ...(token && { Authorization: 'Bearer ' + token }) }, payload);
+  assert.equal((await admin(key)).status, 404);
+  env.LOADTEST_KEY = key;
+  for (const token of [null, key.slice(1), crypto.randomUUID()]) assert.equal((await admin(token)).status, 404);
+  assert.equal((await admin(key, 'GET', null)).status, 405);
+  assert.equal((await admin(key, 'POST', '{}')).status, 400);
+  assert.equal((await admin(key, 'POST', JSON.stringify({ alias: 'Göl' }))).status, 204);
+  assert.equal((await board())[0].alias, alias);
+  assert.equal((await admin(key)).status, 204);
+  assert.deepEqual(await board(), []);
+  const { profile } = await (await call('status', 'GET', { Cookie })).json();
+  assert.equal(profile.alias, alias);
+  assert.equal(profile.publicAlias, false);
+  assert.equal((await admin(key)).status, 204);
+});
 
 test('Arena limits share one key for each IPv6 prefix or mapped IPv4 address', async () => {
   const { call, env } = harness();

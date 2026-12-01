@@ -1,13 +1,15 @@
 // Run the real Room methods in Node with a mock Durable Object host and a controllable clock.
-import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import assert from 'node:assert/strict';
 import { createWorld } from '../../src/sim.mjs';
 
-const url = new URL('../../src/room.mjs', import.meta.url);
-const source = readFileSync(url, 'utf8')
-  .replace("import { DurableObject } from 'cloudflare:workers';", 'class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }')
-  .replace(/from '([^']+)';/g, (_, spec) => `from '${new URL(spec, url).href}';`);
-const { Room } = await import('data:text/javascript,' + encodeURIComponent(source));
+const base = 'export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }';
+const hook = registerHooks({ resolve(spec, context, next) {
+  return spec === 'cloudflare:workers' ? { url: 'data:text/javascript,' + encodeURIComponent(base), shortCircuit: true } : next(spec, context);
+} });
+const { Room, Directory, default: worker } = await import('../../src/index.mjs');
+hook.deregister();
+export { Directory, Room, worker };
 
 export function mockRoom(t, mode = 'classic') {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 100_000 });

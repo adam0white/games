@@ -34,5 +34,18 @@ export function mayReload(store, now, key = 'crumbwar:reloadAt', within = 60_000
   let last = 0;
   try { last = Number(store?.getItem(key)) || 0; } catch {}
   if (now - last < within && now >= last) return false;
-  try { store.setItem(key, String(now)); return Number(store.getItem(key)) === now; } catch { return false; }
+  try {
+    store.setItem(key, String(now));
+    if (Number(store.getItem(key)) !== now) return false;
+  } catch { return false; }
+  try { store.setItem('crumbwar:updated', '1'); } catch {}
+  return true;
+}
+
+export function takeUpdateNotice(store) {
+  try {
+    if (store?.getItem('crumbwar:updated') !== '1') return false;
+    store.removeItem('crumbwar:updated');
+    return true;
+  } catch { return false; }
 }

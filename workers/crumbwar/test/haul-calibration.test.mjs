@@ -25,6 +25,8 @@ test('published anchors put a newcomer near Tempo and keep Practice unrated', ()
 
 test('calibration gates reject band drift and counter loss even when a repeatable opening wins every game', () => {
   const report = {
+    sample:{layouts:['short-haul','short-sugar']},
+    ranked:[{pair:['practice','pollen'],layoutScores:[.65,.65]}],
     adjacent:[{pair:['practice','pollen'],gap:100,interval:[.61,.68]}],
     counters:[{family:'novice',interval:[.02,.2]}],
     farming:[{novice:{wins:512,draws:0,losses:0}}],
@@ -37,4 +39,23 @@ test('calibration gates reject band drift and counter loss even when a repeatabl
   report.adjacent[0].gap=100;
   report.adjacent[0].interval=[.59,.65];
   assert.deepEqual(passes(),[false,false]);
+});
+
+test('layout warnings identify the stronger bot without failing its pooled gate', () => {
+  const pair = ['tempo', 'rival'];
+  const matchup = {pair, layoutScores: [.449, .851]};
+  const report = {
+    sample: {layouts: ['short-sugar', 'short-haul']},
+    adjacent: [{pair, gap: 100, interval: [.62, .68]}],
+    ranked: [{pair: ['practice', 'rival'], layoutScores: [1, 1]}, matchup],
+    counters: [],
+  };
+  const [gate] = releaseChecks(report);
+  assert.equal(gate.pass, true);
+  assert.deepEqual(gate.perLayout, [
+    {layout: 'short-sugar', bot: 'rival', score: .449, level: 'WARNING'},
+    {layout: 'short-haul', bot: 'rival', score: .851, level: 'WARNING'},
+  ]);
+  matchup.layoutScores = [.45, .85];
+  assert.ok(releaseChecks(report)[0].perLayout.every(row => !row.level));
 });

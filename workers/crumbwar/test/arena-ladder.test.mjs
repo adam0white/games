@@ -1,53 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { registerHooks } from 'node:module';
-import { DatabaseSync } from 'node:sqlite';
+import { setup, eloDelta } from './helpers/arena.mjs';
 import { expectedRankedDelta } from '../loadtest/arena-round-robin.mjs';
-
-const base = 'export class DurableObject { constructor(ctx, env) { this.ctx=ctx; this.env=env; } }';
-const hook = registerHooks({ resolve(spec, context, next) {
-  return spec === 'cloudflare:workers'
-    ? { url: 'data:text/javascript,' + encodeURIComponent(base), shortCircuit: true }
-    : next(spec, context);
-} });
-const { Arena, eloDelta } = await import('../src/arena-ladder.mjs');
-hook.deregister();
-
-function setup(t) {
-  const db = new DatabaseSync(':memory:');
-  t.after(() => db.close());
-  t.mock.timers.enable({ apis: ['Date'], now: 100_000 });
-  const storage = {
-    sql: { exec(sql, ...params) {
-      if (/^\s*CREATE TABLE/.test(sql)) return db.exec(sql);
-      const rows = db.prepare(sql).all(...params);
-      return { toArray: () => rows.map(row => ({ ...row })) };
-    } },
-    transactionSync(fn) {
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        const result = fn();
-        db.exec('COMMIT');
-        return result;
-      } catch (error) {
-        db.exec('ROLLBACK');
-        throw error;
-      }
-    },
-  };
-  const metrics = [];
-  const make = () => new Arena({ storage }, { METRICS: { writeDataPoint: sample => metrics.push(sample) } });
-  const arena = make();
-  const ids = Array.from({ length: 5 }, () => crypto.randomUUID());
-  const lobby = (p, action, body) => arena.lobby(ids[p], action, body);
-  const pair = (a, b) => {
-    assert.equal(lobby(a, 'join').queued, true);
-    const match = lobby(b, 'join').match;
-    assert.equal(match.kind, 'ranked');
-    return arena.roster(match.id, ids[a]);
-  };
-  return { arena, ids, db, make, lobby, pair, metrics, sql: storage.sql, advance: ms => t.mock.timers.tick(ms) };
-}
 
 test('Elo uses the 400 point logistic curve and a fixed K of 32', () => {
   assert.equal(eloDelta(1500, 1500, 1), 16);
@@ -665,14 +619,76 @@ test('successor is reserved before the policy changes and its unlock receipt sur
   assert.equal(next.profile.finishedGames, 1);
 });
 
-test('published aliases reach the opposite seat only while published', t => {
-  const { lobby, pair } = setup(t);
-  lobby(0, 'profile', { publicAlias: true, alias: 'Scout' });
-  pair(0, 1);
-  assert.equal(lobby(1).match.opponent, 'Scout');
-  assert.equal(lobby(0).match.opponent, undefined);
-  lobby(0, 'profile', { publicAlias: false, alias: 'Hidden' });
-  assert.equal(lobby(1).match.opponent, undefined);
+test('the daily alarm prunes only private, idle guests with zero games and no active match', async t => {
+  const h = setup(t), day = 86_400_000;
+  const remaining = () => h.db.prepare('SELECT id FROM players ORDER BY rowid').all().map(row => row.id);
+  h.lobby(0);
+  h.lobby(1, 'profile', { alias: 'Scout', publicAlias: true });
+  const match = h.lobby(2, 'practice').match;
+  assert.ok(h.arena.start(h.arena.roster(match.id, h.ids[2])));
+  const claim = h.pair(3, 4);
+  assert.ok(h.arena.start(claim));
+  assert.ok(h.arena.settle(claim, { reason: 'horn', winner: null }).applied);
+  await h.ready();
+  assert.equal(await h.getAlarm(), Date.now() + day);
+  h.advance(30 * day - 1);
+  await h.arena.alarm();
+  assert.deepEqual(remaining(), h.ids);
+  h.lobby(0, 'join');
+  h.advance(29 * day);
+  await h.arena.alarm();
+  assert.deepEqual(remaining(), h.ids);
+  h.advance(day);
+  await h.arena.alarm();
+  assert.deepEqual(remaining(), h.ids.slice(1));
+  assert.equal(await h.getAlarm(), Date.now() + day);
+});
+
+test('an idle bot-only player keeps earned progress and a tester-unlocked guest keeps its unlocks', async t => {
+  const h = setup(t);
+  settleBot(h, challenge(h, 'rival'), 'horn', 0);
+  const before = h.lobby(0);
+  assert.equal(before.profile.games, 0);
+  assert.equal(before.profile.botGames, 1);
+  assert.ok(before.profile.rating > 1500);
+  h.lobby(1, 'tester-unlock');
+  const voided = h.lobby(1, 'practice').match;
+  assert.ok(h.arena.settle(h.arena.roster(voided.id, h.ids[1]), { reason: 'void', winner: null }).applied);
+  const unlocks = h.db.prepare('SELECT bot FROM bot_unlocks WHERE player=?');
+  assert.ok(unlocks.all(h.ids[1]).length > 0);
+  await h.ready();
+  h.advance(31 * 86_400_000);
+  await h.arena.alarm();
+  assert.ok(h.db.prepare('SELECT id FROM players WHERE id=?').get(h.ids[1]));
+  assert.ok(unlocks.all(h.ids[1]).length > 0);
+  const after = h.make().lobby(h.ids[0]);
+  assert.deepEqual(after.profile, before.profile);
+  assert.deepEqual(after.recent, before.recent);
+  assert.ok(after.bots.find(bot => bot.id === 'marshal').unlocked);
+});
+
+test('migration gives old rows 30 days from upgrade and a socket visit refreshes seen', async t => {
+  const h = setup(t), day = 86_400_000;
+  const match = h.lobby(0, 'practice').match;
+  const claim = h.arena.roster(match.id, h.ids[0]);
+  assert.ok(h.arena.settle(claim, { reason: 'void', winner: null }).applied);
+  h.lobby(1);
+  h.db.exec('DROP INDEX idle_guests; ALTER TABLE players DROP COLUMN seen');
+  h.advance(90 * day);
+  const upgraded = h.make();
+  await h.ready();
+  const seen = id => h.db.prepare('SELECT seen FROM players WHERE id=?').get(id)?.seen;
+  assert.equal(seen(h.ids[1]), Date.now());
+  h.advance(30 * day - 1);
+  assert.ok(upgraded.roster(match.id, h.ids[0]));
+  assert.equal(seen(h.ids[0]), Date.now());
+  const restarted = h.make();
+  await h.ready();
+  h.advance(1);
+  await restarted.alarm();
+  assert.equal(seen(h.ids[0]), Date.now() - 1);
+  assert.equal(seen(h.ids[1]), undefined);
+  assert.equal(restarted.lobby(h.ids[0]).recent.length, 1);
 });
 
 test('a saved bot claim without a UTC day keeps its original settlement terms', t => {

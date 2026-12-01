@@ -9,8 +9,9 @@ import * as net from '../src/net.mjs';
 import { createWorld, addAnt, removeAnt, step } from '../src/sim.mjs';
 import { MODES } from '../public/crumbwar/shared/modes.js';
 import { tables } from '../public/crumbwar/words.js';
+import { UPDATE_CODE } from '../public/crumbwar/shared/version.js';
 
-async function page(t, mode = 'classic', recorder, { search = '', coarse = true, join = true, saved = {}, storageBlocked = false, settingsPending = false } = {}) {
+async function page(t, mode = 'classic', recorder, { search = '', coarse = true, join = true, saved = {}, session = new Map(), storageBlocked = false, settingsPending = false } = {}) {
   const win = new EventTarget(), doc = new EventTarget(), elements = [];
   const path = mode === 'classic' ? '' : mode + '/';
   const url = new URL('http://local/crumbwar/' + path + search);
@@ -86,6 +87,7 @@ async function page(t, mode = 'classic', recorder, { search = '', coarse = true,
     window: win, document: doc, crumbwarTestRecorder: recorder, location: url,
     history: { replaceState(_state, _title, newUrl) { url.href = newUrl.href; } },
     localStorage: storageBlocked ? null : { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)) },
+    sessionStorage: storageBlocked ? null : { getItem: key => session.get(key) ?? null, setItem: (key, value) => session.set(key, String(value)), removeItem: key => session.delete(key) },
     matchMedia: query => ({ matches: query.includes('coarse') ? coarse : !coarse }),
     crumbwarHintProbe: (_canvas, options) => { win.hint = options; },
     innerWidth: 320, innerHeight: 568, devicePixelRatio: 1,
@@ -158,6 +160,29 @@ test('the page retries the first lag kick and returns to Play on repeated lag', 
   assert.equal(timers.has(400), false);
   assert.equal(doc.getElementById('play').disabled, false);
   assert.equal(doc.getElementById('card').hidden, false);
+});
+
+test('a version reload shows one translated update notice and waits for Play', async t => {
+  const session = new Map();
+  await t.test('the server requests an update', async t => {
+    const { doc, sockets, url } = await page(t, 'rush', null, { session, join: false });
+    const reload = url.reload = t.mock.fn();
+    doc.getElementById('play').dispatchEvent(new Event('click'));
+    sockets[0].onclose({ code: UPDATE_CODE });
+    assert.equal(reload.mock.callCount(), 1);
+  });
+  await t.test('the reloaded page displays the note', async t => {
+    const { doc, sockets } = await page(t, 'rush', null, { session, join: false, search: '?lang=tr' });
+    assert.equal(doc.getElementById('status').textContent, 'Güncellendi');
+    doc.getElementById('language').dispatchEvent(new Event('click'));
+    assert.equal(doc.getElementById('status').textContent, 'Updated');
+    assert.equal(sockets.length, 0);
+  });
+  await t.test('a later visit has no notice', async t => {
+    const { doc, sockets } = await page(t, 'rush', null, { session, join: false });
+    assert.equal(doc.getElementById('status').textContent, '');
+    assert.equal(sockets.length, 0);
+  });
 });
 
 test('the HUD counts connected people and bots separately from disconnected ants', async t => {

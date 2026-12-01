@@ -2,7 +2,7 @@ import { HAUL_VERSION, MAX_REMATCHES, rematchesUsedUp } from "./wire.js";
 import { tables as lobbyWords } from "../lobby-words.js";
 import { connectHaul } from "./transport.js";
 import { pullForce } from "./decision.js";
-import { ANTS, SPENDS, HZ, CRACKER_VALUE, sugarValue, canSpend } from "./rules.js";
+import { ANTS, SPENDS, HZ, FRAME_EVERY, CRACKER_VALUE, sugarValue, canSpend } from "./rules.js";
 import { rememberBotTipChange, takeBotTipChange, takeHomeChange, takePlayNotice } from "./entry.js";
 const params = new URLSearchParams(location.search);
 const isPlayPage = location.pathname === "/haul/play/";
@@ -23,6 +23,17 @@ const text = {
     shares: (sugar, pull) => `Sugar ${sugar} · Pull ${pull}`,
     rivalShare: (name, pull) => `${name} · Pull ${pull}`,
     slide: "Slide right to send pullers.", atRope: n => `${n} on the rope`,
+    slidePast: (name, n) => `${name} is pulling. Slide past ${n}.`,
+    fullRope: name => `${name} is pulling with all twenty.`,
+    ropePeaks: (name, theirs, yours) => `Most on the rope: ${name} ${theirs}, you ${yours}.`,
+    seenPeaks: (name, theirs, yours) => `Most you saw on the rope: ${name} ${theirs}, you ${yours}.`,
+    movedAt: (name, s) => `At ${s}s the cracker moved toward ${name}.`,
+    sendMore: (name, coach) => `Send more than ${name} ${coach ? "before 11s" : "before the cracker moves"}.`,
+    lossTips: {
+      pollen: "Push with twenty, recall ten at 16s, push again at 26s.",
+      tug: "Send all twenty by five seconds.",
+      "rival-short-sugar": "Hold 16, drop to 14 when sugar pays triple, back to 16 after.",
+    },
     arrival: s => `Already sent · rope in ~${s}s`, enRoute: "Walking to the rope", tooLate: "Next ant after the horn",
     bankFirst: "Cracker home before next ant",
     sendAnt: (n, s) => `Send ant ${n} → rope in ~${s}s`,
@@ -86,6 +97,17 @@ const text = {
     shares: (sugar, pull) => `Şeker ${sugar} · Çekiş ${pull}`,
     rivalShare: (name, pull) => `${name} · Çekiş ${pull}`,
     slide: "İpe göndermek için sağa kaydır.", atRope: n => `İpte ${n} karınca`,
+    slidePast: (name, n) => `${name} çekiyor. En az ${n + 1} karınca gönder.`,
+    fullRope: name => `${name} yirmi karıncayla çekiyor.`,
+    ropePeaks: (name, theirs, yours) => `İpte en çok: ${name} ${theirs}, sen ${yours}.`,
+    seenPeaks: (name, theirs, yours) => `Gördüğün en yüksek sayılar: ${name} ${theirs}, sen ${yours}.`,
+    movedAt: (name, s) => `${s}. saniyede krakeri ${name} çekti.`,
+    sendMore: (_, coach) => `${coach ? "11. saniyeden önce" : "Kraker hareket etmeden önce"} rakibinden fazla karınca gönder.`,
+    lossTips: {
+      pollen: "Yirmi karıncayla çek. 16. saniyede onunu geri çağır. 26. saniyede tekrar gönder.",
+      tug: "Beşinci saniyeye kadar yirmi karıncayı da gönder.",
+      "rival-short-sugar": "İpte 16 karınca tut. Şeker üç kat puan verince 14’e in. Sonra yine 16’ya çık.",
+    },
     arrival: s => `Yoldaki karınca ipe ~${s} sn içinde varır`, enRoute: "Karıncalar ipe gidiyor", tooLate: "Sıradaki karınca süreye yetişemez",
     bankFirst: "Sıradaki karınca varmadan kraker yuvada",
     sendAnt: (n, s) => `${n}. karıncayı gönder → ipe ~${s} sn`,
@@ -181,6 +203,53 @@ let previousPull = 0, pulseStart = -Infinity, grooveFade = -Infinity;
 let previewAntIndex = null, pinnedBot, opponent, activeMode, spendTimer;
 let previousBotTips = null, previousHome = null;
 let beatenBots = new Set();
+let ropeEvents = [], peakGrips, firstMove, partialRope, sawRope, lostWithoutFrame = false;
+
+// Both transports deliver a frame's events before its state. Keep sub-frame
+// peaks, including grips released on the same tick as a delivery or horn.
+function trackRope(next, old) {
+  if (!old || old.round !== next.round) {
+    peakGrips = [0, 0];
+    firstMove = [null, null];
+    partialRope = next.tick > 0;
+    sawRope = false;
+  }
+  if ((!next.result && next.cracker.owner === null) || ropeEvents.length) sawRope = true;
+  const opens = next.difficulty.unlockTick + 1;
+  function moved(dir, tick) {
+    if (!dir || tick < opens) return;
+    const side = Number(dir > 0);
+    firstMove[side] = Math.min(firstMove[side] ?? tick, tick);
+  }
+  let openingDir = old?.cracker.dir ?? 0;
+  for (const e of ropeEvents) {
+    if (e.type === "grip") peakGrips[e.seat] = Math.max(peakGrips[e.seat], e.count);
+    else {
+      if (e.tick <= opens) openingDir = e.dir;
+      moved(e.dir, e.tick);
+    }
+  }
+  ropeEvents = [];
+  // An existing majority starts moving at unlock without a new majority event.
+  if (old?.round === next.round && old.tick < opens && opens <= next.tick && next.tick - old.tick <= FRAME_EVERY)
+    moved(openingDir, opens);
+  moved(next.cracker.dir, next.tick);
+  for (const side of [0, 1]) peakGrips[side] = Math.max(peakGrips[side], next.grips[side]);
+}
+
+export function ropeCallout(state, seat, name, lang) {
+  if (!state || state.result || state.cracker.owner !== null || state.tick <= state.difficulty.unlockTick) return "";
+  const other = 1 - seat;
+  const count = state.grips[other];
+  if (state.cracker.dir !== 2 * other - 1 || state.grips[seat] > count) return "";
+  return count === ANTS ? text[lang].fullRope(name) : text[lang].slidePast(name, count);
+}
+
+function lossTip(id, layout) {
+  if (!id || (id !== "practice" && !beatenBots.has(id)) || setting?.get("botTips") === "off") return "";
+  const key = id === "rival" && layout === "short-sugar" ? "rival-short-sugar" : id;
+  return t().lossTips[key] ?? lobbyWords[lang]["cue-" + id] ?? "";
+}
 async function loadBeatenBots(known) {
   try {
     const res = await fetch('/haul/api/arena/status', { headers: { 'X-Haul-Bot-Terms': '1' },
@@ -407,6 +476,7 @@ function onState(next, s, h, reassigned) {
     state = null;
   }
   const old = state;
+  trackRope(next, old);
   const rivalWasHuman = humans[1 - seat];
   if (old && old.round !== next.round && run) endRecord("left");
   state = next;
@@ -479,6 +549,7 @@ function onState(next, s, h, reassigned) {
   update();
 }
 function onEvent(e) {
+  if (e.type === "majority" || e.type === "grip") ropeEvents.push(e);
   if (e.type === "majority" && e.dir) {
     if (previousPull && e.dir !== previousPull && !reducedMotion.matches) {
       pulseStart = performance.now();
@@ -515,6 +586,7 @@ function onEvent(e) {
   }
 }
 function onStatus(s) {
+  if (s === "connecting" && state && !state.result && state.cracker.owner === null) partialRope = true;
   if (run && !leaving && s === "connecting" && gapTick === null) {
     gapTick = state.tick;
     record.event("connection_gap", { tick: gapTick });
@@ -554,6 +626,7 @@ export function start(mode, duel) {
   previousBotTips = takeBotTipChange();
   previousHome = takeHomeChange();
   activeMode = mode;
+  lostWithoutFrame = false;
   humans = [];
   pinnedBot = duel?.botId ?? (mode === "practice" ? "practice" : null);
   beatenBots = new Set();
@@ -585,6 +658,7 @@ export function start(mode, duel) {
   update();
 }
 export function finishDuel(outcome) {
+  lostWithoutFrame = outcome === "lost" && !state?.result;
   endRecord(outcome);
   armed = admittedFrame = false;
   status = outcome === "lost-connection" ? "lost" : "final";
@@ -790,13 +864,15 @@ function update() {
   const name = opponentName(), id = botId();
   $("rules-strip").hidden = casualFinished + arenaFinished >= 3 || Boolean(state?.result) || (state?.tick ?? 0) > 6 * HZ;
   $("rules-strip").textContent = w.rules;
-  const showTip = state?.result?.winner === 1 - seat && !connection?.recordingMode && setting?.get("botTips") !== "off";
   const habit = beatenBots.has(id) || id === "practice" ? "line-" + id : "hiddenHabit";
-  const note = id && (state?.result ? showTip && beatenBots.has(id) && lobbyWords[lang]["cue-" + id] : lobbyWords[lang][habit]);
+  const note = lostWithoutFrame ? lossTip(id, state?.layout) : id && !state?.result && lobbyWords[lang][habit];
   $("bot-note").hidden = !note;
+  $("bot-note").dataset.lossTip = String(lostWithoutFrame && Boolean(note));
   $("bot-note").textContent = note ? name + " · " + note : "";
   $("rival-label").textContent = $("tile-rival").textContent = name;
   const live = admittedFrame && status === "connected" && state && !state.result && state.cracker.owner === null;
+  const prompt = live ? ropeCallout(state, seat, name, lang) : "";
+  if ($("rope-callout").textContent !== prompt) $("rope-callout").textContent = prompt;
   slider.disabled = !live;
   for (const effect of ["rush", "grip"]) {
     const spec = SPENDS[effect];
@@ -889,7 +965,15 @@ function update() {
       : "";
     const owner = state.cracker.owner;
     $("end-detail").textContent = owner === null ? w.unbanked(own, other, name) : w.banked(owner === seat, name);
-
+    const otherSeat = 1 - seat;
+    const lost = state.result.winner === otherSeat;
+    const tick = firstMove[otherSeat];
+    $("loss-line").textContent = lost ? [
+      sawRope ? (partialRope ? w.seenPeaks : w.ropePeaks)(name, peakGrips[otherSeat], peakGrips[seat]) : "",
+      tick === null || partialRope ? "" : w.movedAt(name, Math.floor(tick / HZ)),
+      w.sendMore(name, id === "practice"),
+    ].filter(Boolean).join(" ") : "";
+    $("loss-tip").textContent = lost ? lossTip(id, state.layout) : "";
   }
 }
 translate();

@@ -43,6 +43,7 @@ export const tables = {
     unreachable: 'Could not reach the game. Try again.',
     disconnected: 'Disconnected ({code}).',
     reloading: 'Game updated, reloading…',
+    updated: 'Updated',
     updatedReload: 'The game was updated. Reload the page to play.',
 
     welcome: 'You are {name} of {colony}',
@@ -164,6 +165,7 @@ export const tables = {
     unreachable: 'Oyuna bağlanılamadı. Tekrar dene.',
     disconnected: 'Bağlantı koptu ({code}).',
     reloading: 'Oyun güncellendi, yenileniyor…',
+    updated: 'Güncellendi',
     updatedReload: 'Oyun güncellendi. Oynamak için sayfayı yenile.',
 
     welcome: 'Sen: {name} · {colony} koloni',

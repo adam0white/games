@@ -10,6 +10,14 @@ function signingKey(secret) {
   return crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }
 
+// Web Crypto checks the fixed-size MAC in constant time in both workerd and Node.
+export async function validAdminKey(header, secret) {
+  if (!secret || !header?.startsWith('Bearer ')) return false;
+  const key = await signingKey(secret);
+  const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(secret));
+  return crypto.subtle.verify('HMAC', key, signature, encoder.encode(header.slice(7)));
+}
+
 function payload(id, expiry) {
   return encoder.encode(`crumbwar-arena-v1:${id}:${expiry}`);
 }
