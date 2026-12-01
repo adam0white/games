@@ -2,7 +2,9 @@ export const tables = {
   en: {
     language: 'TR', switchLanguage: 'Türkçeye geç', play: 'Play Haul',
     moreGames: 'More games', // the all-games page at /, for a player who came straight here
-    pitch: 'Bank sugar or pull the cracker home. Spending sugar subtracts from your score. Most points after 45 seconds wins.',
+    firstPlay: 'Play your first match · vs Coach · unrated', firstGoal: 'Goal: more points than Coach at the horn. Bank sugar or pull the cracker home. Sprint and Brace cost points.',
+    firstRating: 'No Elo yet · it starts with your first rated game', firstSkip: 'Skip to rated play ›',
+    pitch: 'Bank sugar or pull the cracker home. Sprint and Brace cost points. Most points at the horn wins. Each rematch is a few seconds shorter.',
     solo: 'Learn with Coach · unrated', ranked: 'Find a player · ranked', invite: 'Invite a friend · unrated',
     home: 'Home page', climb: 'Climb', doors: 'Doors', arena: 'Arena', homeSections: 'Lobby sections',
     hiddenHabit: 'Beat it to learn its habit', botLadder: 'Bot ladder', ratingRules: 'Which games count toward Elo?',
@@ -72,7 +74,9 @@ export const tables = {
   tr: {
     language: 'EN', switchLanguage: 'Switch to English', play: 'Haul oyna',
     moreGames: 'Diğer oyunlar', // not read by a native speaker
-    pitch: 'Şeker biriktir ya da krakeri yuvana çek. Harcadığın şeker puanından düşer. 45 saniye sonunda en çok puanı olan kazanır.',
+    firstPlay: 'İlk maçını oyna · Antrenöre karşı · derecesiz', firstGoal: 'Hedef: korna çaldığında Antrenörden çok puanın olsun. Şeker biriktir ya da krakeri yuvana çek. Koş ve Sıkı tut puan harcar.',
+    firstRating: 'Henüz Elo puanın yok · ilk dereceli maçınla başlar', firstSkip: 'Dereceli oyuna geç ›',
+    pitch: 'Şeker biriktir ya da krakeri yuvana çek. Koş ve Sıkı tut puan harcar. Süre dolunca en çok puanı olan kazanır. Her rövanş birkaç saniye daha kısa sürer.',
     solo: 'Antrenör ile öğren · derecesiz', ranked: 'Oyuncu bul · dereceli', invite: 'Arkadaşını davet et · derecesiz',
     home: 'Ana sayfa', climb: 'Tırmanış', doors: 'Kapılar', arena: 'Arena', homeSections: 'Lobi bölümleri',
     hiddenHabit: 'Alışkanlığını öğrenmek için bu botu yen', botLadder: 'Bot sıralaması', ratingRules: 'Hangi maçlar Elo puanına sayılır?',

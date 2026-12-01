@@ -18,13 +18,24 @@ const queryHome = new URLSearchParams(location.search).get('home');
 const home = () => settings?.get('home') || (homes.includes(queryHome) ? queryHome : 'climb');
 const botRows = () => lobby?.bots ?? publicLobby.bots ?? [];
 const myElo = () => lobby?.profile?.rating ?? 1500;
+// First visit. Owner pick 2026-12-01: b, one button that starts the Coach match. Only a guest with no rated or bot
+// games and no results sees it; ratings, offers and the ladder's rules do not change. ?first=a previews the other
+// style; ?first=0 gives the home every other guest sees (main button: the unrated Coach challenge, nextBot).
+//   a  Coach first: the main button is an unrated Coach match with a one-line goal; the Elo number waits for a rated game
+//   b  One door: only the Coach match, its goal and Invite until the first game; "Skip to rated play" shows the rest
+const firstQuery = new URLSearchParams(location.search).get('first');
+const firstStyle = firstQuery === 'a' ? 'a' : firstQuery === '0' ? '' : 'b';
+let firstSkipped = false;
+const newcomer = () => Boolean(firstStyle) && initialized && !offline && !firstSkipped && !lobby?.recent?.length &&
+  (lobby?.profile?.games ?? 0) + (lobby?.profile?.botGames ?? 0) === 0;
 const challengeLabel = bot => t('botTerms', { challenge: t('challengeBot', { name: botName(bot.id) }), status: t(bot.rated ? 'counts' : 'unrated') });
 
 // A guest who has finished no game at all (Coach included) starts with Coach, which never counts toward Elo.
+// The ?first= previews give Coach its own button and keep this one as the rated challenge.
 const freshGuest = () => initialized && !offline && !lobby?.recent?.length && (lobby?.profile?.finishedGames ?? 0) === 0;
 const coachRow = () => botRows().find(bot => bot.id === 'practice' && bot.unlocked);
 function nextBot() {
-  if (freshGuest() && coachRow()) return coachRow();
+  if (!firstStyle && freshGuest() && coachRow()) return coachRow();
   const available = botRows().filter(bot => bot.unlocked && bot.id !== 'practice');
   return available.find(bot => !bot.won) ?? available.at(-1);
 }
@@ -106,7 +117,7 @@ function drawBots() {
   });
   const player = document.createElement('li'), label = document.createElement('strong');
   player.className = 'ladder-player';
-  label.textContent = t('you') + ' · ' + myElo() + ' Elo';
+  label.textContent = t('you') + (newcomer() ? '' : ' · ' + myElo() + ' Elo');
   player.append(label);
   const above = rows.findIndex(bot => bot.elo > myElo());
   items.splice(above < 0 ? items.length : above, 0, player);
@@ -229,7 +240,17 @@ function drawHome(idle) {
     const button = $('tab-' + id);
     button.setAttribute('aria-expanded', String(tab === id && !button.hidden));
   }
-  $('solo').hidden = !$('next-bot').hidden && next?.id === 'practice'; // the main button is already Coach
+  const first = idle && newcomer() ? firstStyle : '';
+  $('first-play').hidden = $('first-goal').hidden = !first;
+  $('first-skip').hidden = first !== 'b';
+  $('first-rating').hidden = first !== 'a';
+  if (first) $('your-rating').dataset.first = first; else delete $('your-rating').dataset.first;
+  $('next-bot').className = first ? '' : 'primary';
+  $('solo').hidden = Boolean(first) || (!$('next-bot').hidden && next?.id === 'practice'); // the main button is already Coach
+  $('pitch').hidden = Boolean(first); // the goal line says it for the first match
+  if (first === 'b') {
+    for (const id of ['next-bot', 'ranked', 'pick-bot', 'arena-terms', 'bot-ladder', 'ranked-details', 'after-ladder', 'before-ladder']) $(id).hidden = true;
+  } else $('after-ladder').hidden = $('before-ladder').hidden = false;
 }
 
 for (const id of ['bots','board','results','you','options']) {
@@ -321,7 +342,7 @@ async function prepareOptions() {
 async function prepareNotice() {
   try {
     const { lab } = await import('/kit/lab.js');
-    recorder = lab('crumbwar', { lang });
+    recorder = lab('crumbwar', { lang, notice: 'b' });
     // A detached preview shows the disclosure without starting input capture.
     const notice = recorder.notice(document.createElement('div'));
     if (notice) $('duel-notice').append(notice);
@@ -447,6 +468,14 @@ function playURL() {
   if (lobby?.profile?.finishedGames != null) url.searchParams.set('finished', lobby.profile.finishedGames);
   return url;
 }
+$('first-play').onclick = () => {
+  if (busy || entering) return;
+  const coach = botRows().find(bot => bot.id === 'practice' && bot.unlocked);
+  if (!offline && coach) return act('challenge', terms(coach));
+  const url = playURL(); url.searchParams.set('mode', 'practice');
+  rememberPlayNotice('practice', canRecord()); location.href = url.href;
+};
+$('first-skip').onclick = () => { firstSkipped = true; draw(); };
 $('solo').onclick = event => {
   if (busy || entering) { event.preventDefault(); return; }
   const coach = botRows().find(bot => bot.id === 'practice' && bot.unlocked);

@@ -453,7 +453,7 @@ const practicePick = () => { practicePicker($('practiceList'), portrait, F => { 
 $('toPractice').onclick = practicePick; $('practiceOther').onclick = practicePick;
 $('winOn').onclick = () => show('play'); $('winNew').onclick = () => { save.stack = s.player.stack.slice(); start(true); };
 // Lab recording (experiments/kit/lab.js): the notice on the menu, the switch on the pause card, each life, promotions and skins.
-const rec = lab('ant-promotion'), notice = rec.notice($('menu').firstElementChild), recToggle = rec.toggle($('paused').firstElementChild);
+const rec = lab('ant-promotion', { notice: 'b' }), notice = rec.notice($('menu').firstElementChild), recToggle = rec.toggle($('paused').firstElementChild);
 // A player who came straight here from a shared link finds the other games (kit/home.js); from the all-games page it goes back.
 for (const id of ['menu', 'dead', 'win']) hubLink($(id).firstElementChild, { lang });
 const life = () => s ? { level: level(s), form: me(s).name, xp: s.player.xp } : null;
@@ -1010,8 +1010,8 @@ function translatePage() {
   document.title = t('title');
   apply();
   howItems.forEach((li, i) => { li.innerHTML = en ? howEn[i] : tables[lang()]?.how?.[i] ?? howEn[i]; });
-  if (noticeText) noticeText.data = en ? noticeEn : t('labNotice') + ' ';
-  const privacy = notice?.querySelector('a'); if (privacy) privacy.textContent = t('privacy');
+  if (noticeText && !notice.dataset.style) noticeText.data = en ? noticeEn : t('labNotice') + ' '; // a styled notice (?notice=) follows <html lang> itself
+  const privacy = notice?.dataset.style ? null : notice?.querySelector('a'); if (privacy) privacy.textContent = t('privacy');
   if (toggleText) toggleText.data = en ? toggleEn : t('labToggle');
   syncNotes();
   for (const b of document.querySelectorAll('.language')) langLabel(b, lang());

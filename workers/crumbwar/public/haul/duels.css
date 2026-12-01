@@ -113,3 +113,10 @@
 #bot-rematch { min-height: 44px; }
 /* A published alias may be 24 unbroken characters. Keep it within the phone card. */
 .duel-game :is(#result, #tile-rival, #end-detail, #rival-allocation, #match-state) { overflow-wrap: anywhere; }
+
+/* First visit (owner pick 2026-12-01: b, one button; ?first=a previews the other): only for a guest with no rated or bot games. */
+#your-rating[data-first] > :not(#first-rating) { display: none; }
+#your-rating[data-first=b] { display: none; }
+#first-rating { font-size: 15px; color: var(--green); }
+#first-goal { margin: 0 0 10px; font-size: 16px; }
+#first-skip { margin-top: 6px; min-height: 44px; padding: 0; border: 0; background: none; font-size: 14px; font-weight: 400; color: var(--muted, inherit); opacity: .85; text-decoration: underline; }

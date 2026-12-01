@@ -153,7 +153,7 @@ const playHTML = readFileSync(new URL('../public/haul/play/index.html', import.m
 const flush = () => new Promise(resolve => setImmediate(resolve));
 let pageCount = 0;
 async function page(t, lang, { match = null, incoming = false, reloadQueue = false, offline = false, board = [], bots,
-  home, now = Date.now(), resetInMs = 1000, saved = {}, recordEvent, turnstile } = {}) {
+  home, now = Date.now(), resetInMs = 1000, saved = {}, recordEvent, turnstile, first = '0' } = {}) {
   const doc = parsePage(lobbyHTML), get = id => doc.querySelector('#' + id);
   doc.documentElement = doc.querySelector('html');
   doc.body = doc.querySelector('body');
@@ -167,6 +167,8 @@ async function page(t, lang, { match = null, incoming = false, reloadQueue = fal
   const network = { guest: Boolean(match || reloadQueue || bots), fail: offline };
   const url = new URL('https://example.org/haul/?lang=' + lang);
   if (home) url.searchParams.set('home', home);
+  // These tests describe the home every returning guest sees; first: '' gives a brand-new guest's one-button visit.
+  if (first) url.searchParams.set('first', first);
   if (incoming) url.hash = '#invite=' + crypto.randomUUID();
   const session = new Map();
   globals(t, {
@@ -753,6 +755,37 @@ test('the ladder and result history reveal exactly the defeated bot', async t =>
   assert.ok(!history[0].textContent.includes(tables.en['cue-pollen']));
   assert.ok(history[1].textContent.includes(tables.en['cue-tug']));
 });
+
+for (const lang of ['en', 'tr']) {
+  test(lang + ' a brand-new guest sees one button that starts the Coach match; skip or one game shows the home', async t => {
+    const p = await page(t, lang, { first: '' });
+    assert.ok(p.get('first-play').visible);
+    assert.equal(p.get('first-play').textContent, tables[lang].firstPlay);
+    assert.ok(p.get('first-goal').visible);
+    assert.ok(p.get('first-skip').visible);
+    for (const id of ['next-bot', 'ranked', 'pick-bot', 'solo']) assert.equal(p.get(id).visible, false, id);
+    p.network.guest = true;
+    await p.press('first-play');
+    const [action, terms] = p.bodies.at(-1);
+    assert.deepEqual([action, terms.id, terms.rated], ['challenge', 'practice', false]);
+    p.snap.match = null;
+    p.snap.profile.finishedGames = 1;
+    p.snap.recent = [{ kind: 'bot', botId: 'practice', result: 'win', reason: 'horn', rated: false }];
+    await p.press('reload');
+    assert.equal(p.get('first-play').visible, false);
+    assert.ok(p.get('next-bot').visible);
+  });
+  test(lang + ' a brand-new guest can skip the first-visit button to the full home', async t => {
+    const q = await page(t, lang, { first: '' });
+    await q.press('first-skip');
+    assert.equal(q.get('first-play').visible, false);
+    assert.ok(q.get('ranked').visible);
+  });
+  test(lang + ' a brand-new guest who arrives by an invite sees the invite, not the first-visit button', async t => {
+    const p = await page(t, lang, { first: '', incoming: true });
+    assert.equal(p.get('first-play').visible, false);
+  });
+}
 
 test('a fresh guest\'s main button is the unrated Coach match; one finished game moves it to Pollen', async t => {
   const p = await page(t, 'en');

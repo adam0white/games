@@ -1,5 +1,18 @@
 # Haul
 
+## First visit · owner pick 2026-12-01: b, one button
+
+The owner picked b ("a single button to start with the coach to learn the game"). It is now the default for a guest with no rated or bot games and no results. "Skip to rated play" is a plain text link under the button, so the Coach match is the only button. `?first=a` previews the other style and `?first=0` gives the ordinary home (the page tests use it). A guest who arrives by an invite link sees the invite instead. The recording notice in the lobby is the chip (kit notice style b). The draft text below is kept for the record.
+
+## First-visit previews · draft for an owner pick, 2026-11-30
+
+A first-time-player audit found the climb home greets a stranger with "Your Elo 1500 · Provisional · 0 of 5 rated games · Not on the leaderboard · publish in You", and the main button is a rated challenge. Losing it to Pollen at K 32 costs 32 × 0.76 ≈ 24 Elo. `?first=a|b` previews two first visits. Without it, the default since PR 619 applies: an unrated Coach challenge as the Climb main button (next section), so the owner's pick is between that default and a or b. Both apply only to a guest with no rated or bot games and no results, so every existing player sees the current home.
+
+- **a · Coach first.** The main button is "Play your first match · vs Coach · unrated" with the goal line under it. The Elo number gives way to "No Elo yet · it starts with your first rated game"; the ladder stays below with the rated challenge as an ordinary button.
+- **b · One door.** Only the Coach button, its goal line, Invite and the notice until the first game. "Skip to rated play ›" shows the rest for this visit.
+
+Both start the same unrated Coach challenge that "Learn with Coach" starts. Ratings, offers, allowances and the bots are unchanged. Not played by a person; rendered with the lobby API stubbed (status null, board from `BOT_ANCHORS`).
+
 ## Fresh guests and lobby counters · review, 2026-11-30
 
 A first-time-player audit found the Climb home's main button was a rated Pollen challenge for a stranger; losing it at K 32 costs about 24 Elo. On Climb, a guest who has finished no game, Coach included (`profile.finishedGames` 0 and no results), now gets "Challenge Coach · Unrated" as the main button, and "Learn with Coach" hides so Coach is not offered twice. One finished game moves the button to Pollen. Doors and Arena keep their main buttons. Two further first-visit styles wait for an owner pick in draft PR 570.
