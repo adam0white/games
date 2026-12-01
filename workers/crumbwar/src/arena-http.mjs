@@ -6,11 +6,13 @@ import { HAUL_VERSION } from '../public/haul/play/wire.js';
 
 const reads = new Set(['status', 'board', 'play']);
 const writes = new Set(['guest', 'profile', 'join', 'cancel', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock']);
-// `play` asks the ladder for a roster on every attempt, so a socket flood counts too (DECISIONS.md, "Anti-cheat").
-const limited = new Set(['join', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock', 'play']);
+// `play` stays unlimited: a dropped match page redials every 500 ms for 22 s, and a refused redial is a forfeit.
+const limited = new Set(['join', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock']);
 // Only the rate limiter sees the address. A guest can clear their cookie.
 const overLimit = async (env, request, scope) => !!env.JOIN_LIMIT &&
   !(await env.JOIN_LIMIT.limit({ key: scope + ':' + (request.headers.get('CF-Connecting-IP') || 'local') })).success;
+// Reads fail open, as joins do in index.mjs: a limiter outage must not hide the board.
+const readOverLimit = (env, request, scope) => overLimit(env, request, scope).catch(() => false);
 const json = (value, status = 200, headers) => Response.json(value, {
   status, headers: { 'Cache-Control': 'private, no-store', ...headers },
 });
@@ -56,7 +58,7 @@ export async function arenaFetch(request, env) {
   const ladder = env.ARENA.getByName(POOL);
   if (action === 'board') {
     // The board needs no cookie, and one Arena object serves every guest: count reads by address on their own key.
-    if (await overLimit(env, request, 'arena-board')) return fail(429, 'Too many requests. Try again in a minute.', { 'Retry-After': '60' });
+    if (await readOverLimit(env, request, 'arena-board')) return fail(429, 'Too many requests. Try again in a minute.', { 'Retry-After': '60' });
     const board = await ladder.board();
     if (!supportsBots) return json({ board });
     const now = Date.now(), day = Math.floor(now / DAY_MS);
