@@ -1296,3 +1296,9 @@ Pass line: three read-only reviews (bugs, cheating and trust, English and Turkis
   - Every potato fry made five new stick shapes and never freed them. They now share one.
 - **Not fixed:** a fast double-tap on a story card's OK could land on the next card's choice (plausible, not reproduced).
 - **Wheel shown locked (2026-12-01, bead lab-l4a).** A tester at rank 0 reported the Wheel missing from mobile play; it opens at the Bistro (`sim.MOOD_FROM`), and the same device used it 22 times in 9 runs once there (n = 1 device). Before the Bistro the Wheel button now shows grey with "🔒 Bistro" while a guest orders (not on the very first guest); a tap explains when it opens, opens nothing, and records a `wheelLocked` event. Check: `walks/wheellock.mjs`. For readers of the lab data: a Story "day" finish cannot be lost, so its finish rate is not comparable with Lantern reaching dawn.
+- **Rush review, round 2 (2026-12-01).** A fuzz of `shift.js` (600 shifts, ranks 0 to 10, both nights, switch freely on and off, random actions) kept every rules invariant, so the fixes are in the page around it:
+  - The 0.9 s after a fist fight left the Cook button, Q and other tickets live: a dish could start, the camera jumped to the sky, and the fight win was lost (ladder shift 12 not credited). `swapState` and `openActs` now wait on `rush.hold`, which covers the sheet, the fight and that beat.
+  - `readRush` dropped `seen.juggle`, so the switch-freely tip came back after every reload.
+  - A moody guest who was turned away used up the Microwave mission's forced mood (about 1 shift in 300 at ranks 2 and 4 had no moody guest seated). Only seated moody guests count now.
+  - Quitting at the microwave left it lit on the menu and into the next shift.
+  - The lock-out mission chip kept 🎯 after the doors closed for good; it now shows lost.

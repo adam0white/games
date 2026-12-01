@@ -91,7 +91,6 @@ function makeGuest(s) {
   let mood = tier >= sim.MOOD_FROM && !kind && r() < 0.18 ? sim.MOODS[Math.floor(r() * sim.MOODS.length)] : null;
   // The Microwave mission needs a moody guest: if none has come yet, the second plain guest onward is one (no extra draw).
   if (!mood && !kind && s.mission === 'use_microwave' && !s.moody && s.seq >= 1 && tier >= sim.MOOD_FROM) mood = sim.MOODS[s.seq % sim.MOODS.length];
-  if (mood) s.moody++;
   let full = RUSH.patience[0] + r() * (RUSH.patience[1] - RUSH.patience[0]);
   full += RUSH.perItem * Math.max(0, sim.chopsFor(recipe) - 3) + RUSH.perStep * (sim.RECIPES[recipe].steps.length - 1) + RUSH.perRank * tier;   // bigger dishes buy more patience
   if (kind === 'rich') full *= RUSH.richWait;
@@ -148,7 +147,7 @@ export function stepShift(s, dt, trayX = 0) {
         s.nextArrive += early ? 0.8 : (s.N.arrive ?? 1) * Math.max(3.5, RUSH.arrive[0] - RUSH.arriveCut * s.save.tier + s.r() * (RUSH.arrive[1] - RUSH.arrive[0]));
         const e = makeGuest(s);
         if (s.line.length >= s.seats) { s.turned++; s.buzz = Math.max(0, s.buzz - 1); ev.push({ type: 'turned', e }); }
-        else { s.line.push(e); sync(s); ev.push({ type: 'arrive', e }); }
+        else { if (e.mood) s.moody++; s.line.push(e); sync(s); ev.push({ type: 'arrive', e }); }   // only a seated moody guest counts, so a turned-away one does not use up the Microwave mission's forced mood
       }
     }
   }
@@ -302,7 +301,7 @@ export const SHARE = 0.25;
 // does nothing completes none. A mission pays outside the star count, so no star target moves (NOTES.md, slice 4).
 // keep: true while it holds and lost for good once broken; the others are done the moment they happen.
 export const MISSIONS = {
-  ...Object.fromEntries(ACTS.map(id => ['use_' + id, { ok: id === 'fight' ? s => s.won > 0 : s => (s.acts[id] ?? 0) > 0 }])),
+  ...Object.fromEntries(ACTS.map(id => ['use_' + id, { ok: id === 'fight' ? s => s.won > 0 : s => (s.acts[id] ?? 0) > 0, ...(id === 'lock_out' ? { lost: s => s.nerve <= 0 || !s.doors } : {}) }])),
   trio: { ok: s => Object.keys(s.acts).length >= 3, lost: s => Object.keys(s.acts).length + s.nerve < 3 },   // three different wheel actions
   seat: { ok: s => s.turned === 0, keep: true, from: 2 },    // nobody is turned away at the door (free below the Bistro)
 };
