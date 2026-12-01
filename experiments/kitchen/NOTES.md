@@ -73,8 +73,28 @@ Nana's rule: "Feed everyone. Throw food? Spin first. THEN feed." From the Bistro
 ## Sources and licences
 
 - Kenney Food Kit, Furniture Kit and Mini Characters (kenney.nl), CC0. See `models/KENNEY-LICENSE.txt`.
-- three.js r187 (MIT), vendored in `vendor/`.
+- three.js r187 (MIT), vendored minified in `vendor/r187/` (see Load size).
 - Sounds and music are made in the browser by the kit (`kit/audio.js`, `kit/music.js`). Nothing was bought.
+
+## Load size (2026-11-30)
+
+Before a public launch, measured on an emulated mid phone (1.6 Mbps, 150 ms, 4x CPU): the page moved 4.65 MB and took
+27 s to an enabled Play button on a first visit, and made about 150 revalidation requests on a repeat visit. Three changes:
+
+- **three.js minified.** `vendor/r187/` holds three.js r187's `build/three.core.js`, `build/three.module.js` and the
+  addons `GLTFLoader.js`, `SkeletonUtils.js`, `BufferGeometryUtils.js`, the same files this game used, each put
+  through `esbuild --minify --legal-comments=inline --format=esm --target=esnext` (esbuild 0.28.2; no syntax lowered).
+  Brotli on the wire: about 420 KB before, 180 KB after. A scene with a skinned guest mid-walk, food, furniture, shadows
+  and tone mapping rendered pixel-identical with the old and new files in Chromium and WebKit. A newer three.js goes in
+  a new folder (`vendor/r<n>/`), never over these files: the folder is served as immutable.
+- **Models gzipped.** The host does not compress `model/gltf-binary`, and the models gzip to a fifth (4.05 MB to
+  0.81 MB). Each `.glb` has a `.glb.gz` beside it; `art.js` fetches that and unzips it with `DecompressionStream`, and
+  falls back to the plain `.glb` where that API is missing (Safari before 16.4) or the copy is not gzip.
+- **Long cache.** `_headers` serves `vendor/r187/` and `models/` as immutable for a year. Model addresses carry
+  `?v=MODELS`, a hash of every model and texture. After any change under `models/`, run
+  `node experiments/kitchen/pack-models.mjs` (it rewrites the `.gz` copies and `MODELS`);
+  `scripts/kitchen-models.test.mjs` fails when either is stale. Pages and the game's own modules keep the default
+  `max-age=0, must-revalidate`.
 
 ## Rush rebuild (started 2026-11-28, following `docs/playable-first.md`)
 
