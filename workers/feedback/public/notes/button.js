@@ -1,5 +1,5 @@
-// A small notes button for prototypes. It appears only in a browser that has opened the private notes
-// link, so other players never see it. It carries the game and a build id, never the key.
+// A small notes button for prototypes. It appears only in a browser that has signed in to the notes page
+// (which sets localStorage notes.k), so other players never see it. It carries the game and a build id.
 (() => {
   try {
     if (!localStorage.getItem('notes.k')) return;
