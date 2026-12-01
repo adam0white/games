@@ -63,7 +63,7 @@ test('the pulse model: known boards only, best first, five people, the bots apar
   assert.deepEqual(m.boards.map(b => b.today), [3, 0, 0], 'a board’s count shows from 3 up');
   assert.deepEqual(m.top, { game: 'lantern-daily', s: 1240, bot: false }, 'the root page’s line: Today’s river’s best person, by score only');
   // A pulse from the old server (no people line, today counting bests): no count anywhere, rather than a wrong one.
-  const old = model({ boards: [{ game: 'lantern', today: 4, rows: [] }, { game: 'sling', today: 3, rows: [] }] });
+  const old = model({ boards: [{ game: 'lantern', today: 4, rows: [] }, { game: 'sling-daily', today: 3, rows: [] }] });
   assert.equal(old.people, 0); assert.deepEqual(old.boards.map(b => b.today), [0, 0]);
   assert.equal(model({ ...PULSE, people: 2 }).people, 0, 'under 3: no count');
   assert.deepEqual(m.feed.map(f => [f.n, f.bot]), [['Greedy bot', true], ['Mira', false]], 'newest first; unknown games and bad items dropped');
@@ -88,9 +88,11 @@ test('a board lists people, and its bots as one marked par line; names as text',
   assert.equal(byClass(box, 'people')[0].textContent, '3 people played today');
   const empty = renderBoard(doc, { ...m.boards.find(b => b.game === 'lantern'), rows: [] }, ctx);
   assert.equal(byClass(empty, 'empty')[0].textContent, 'Nobody here yet. Be the first.');
-  // Sling's daily board: its bots carry the chip, and the person below them is number 1.
-  const garden = renderBoard(doc, { ...m.boards.find(b => b.game === 'sling-daily'), rows: [{ n: 'Quick bot', s: 994_996, bot: true }, { n: 'Fern', s: 994_980, bot: false }] }, ctx);
-  assert.deepEqual(byClass(garden, 'row').map(r => [byClass(r, 'place')[0].textContent, byClass(r, 'bot').length]), [['', 1], ['1', 0]]);
+  // Sling's daily board: its bots are the marked par line, and the person below them is number 1.
+  const gm = model({ boards: [{ game: 'sling-daily', daily: true, today: 0, rows: [{ n: 'Quick bot', s: 994_996, b: 1 }, { n: 'Fern', s: 994_980 }] }] });
+  const garden = renderBoard(doc, gm.boards[0], ctx);
+  assert.deepEqual(byClass(garden, 'row').map(r => [byClass(r, 'place')[0].textContent, byClass(r, 'bot').length]), [['1', 0]]);
+  assert.equal(byClass(byClass(garden, 'par')[0], 'bot').length, 1, 'the Sling bot is the marked par');
   const emptyDaily = renderBoard(doc, { ...daily, rows: [], today: 0 }, ctx);
   assert.match(byClass(emptyDaily, 'empty')[0].textContent, /Be the first today/);
 });

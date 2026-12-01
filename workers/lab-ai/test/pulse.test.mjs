@@ -218,7 +218,7 @@ test('GET /lab-api/pulse: the shape, bot labels, no ids or addresses, merged fee
   assert.ok(body.feed.length <= FEED.pulse);
   assert.deepEqual(body.feed.filter(f => f.game === 'sling-daily' && !f.b), [{ game: 'sling-daily', n: 'Bo', s: 999_000, t: now - 1000 }]);
   const sling = body.boards.find(b => b.game === 'sling-daily');
-  assert.deepEqual(sling.rows[0], { n: 'Bo', s: 999_000 }); assert.equal(sling.today, 1, 'one person; the bots are not counted');
+  assert.deepEqual(sling.rows[0], { n: 'Bo', s: 999_000 }); assert.equal(sling.today, 0, 'one person, under PEOPLE.min: no count; the bots are not counted');
   assert.deepEqual(sling.rows.slice(1).map(r => r.n), ['Quick bot', 'Careful bot', 'Shaky bot'].filter(n => sling.rows.some(r => r.n === n)), "Sling's bots, labelled");
   assert.ok(sling.rows.slice(1).length >= 1 && sling.rows.slice(1).every(r => r.b === 1 && r.s < 999_000));
   assert.ok(body.feed.filter(f => / bot$/.test(f.n)).every(f => f.b === 1 && DAILY.includes(f.game)), 'bot events carry b: 1');
