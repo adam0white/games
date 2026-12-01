@@ -1488,6 +1488,32 @@ const GAMES = {
     await page.goto(`${base}/notes/button.js`); await page.evaluate(() => { localStorage.clear(); localStorage.setItem('pitch:v1', '{"played":1,"level":1,"lossStreak":0,"wins":1,"sound":true,"daily":{}}'); });
     await page.goto(`${base}/small/pitch/`); await page.click('#play'); await sleep(4500); assert.equal(await on(), false, 'hint: never shown to a returning player');
   },
+  // Fix-It Stall (lab-7rm): its help is a hold-and-move on the first job. A bare tap before the help has shown is not that move,
+  // so it neither ends the help nor writes its key (the hint used to retire on it, before the player had seen it); two bare
+  // taps bring the help at once; the move itself ends it for good.
+  async 'hint fixit'(page) {
+    const KEY = 'fixit:hint', on = () => page.evaluate(() => !!document.querySelector('.kit-hint.on'));
+    const open = async () => {
+      await page.goto(`${base}/notes/button.js`); await page.evaluate(() => localStorage.clear());
+      await page.goto(`${base}/fixit/?labRunSource=agent&lang=en`); await until(page, () => window.fixitState?.().screen === 'menu', 'menu');
+      await page.click('#play'); if (await page.isVisible('#startLevel')) await page.click('#startLevel');
+      await until(page, () => { const s = window.fixitState(); return s.playing && !s.paused && s.phase === 'work' && s.job === 0; }, 'the first job on the bench');
+    };
+    const tap = () => page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(), x = r.x + r.width * 0.15, y = r.y + r.height * 0.3, el = document.getElementById('c');
+      for (const type of ['pointerdown', 'pointerup']) el.dispatchEvent(new PointerEvent(type, { pointerId: 11, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true })); });
+    await open(); await sleep(400); assert.equal(await on(), false, 'hint: not before the delay');
+    await tap(); await sleep(300);
+    assert.equal(await page.evaluate(() => document.querySelectorAll('.kit-hint').length), 1, 'hint: a bare tap before it shows does not end it');
+    assert.equal(await page.evaluate(k => localStorage.getItem(k), KEY), null, 'hint: a bare tap does not mark the player as taught');
+    await until(page, () => !!document.querySelector('.kit-hint.on'), 'hint: shown after the delay all the same', 3500 + 8000);
+    await open(); const t0 = Date.now(); await tap(); await sleep(150); await tap();
+    await until(page, () => !!document.querySelector('.kit-hint.on'), 'hint: two bare taps bring it at once', 3000);
+    assert.ok(Date.now() - t0 < 3500, 'hint: brought before its delay');
+    const { x, y } = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 40, y, { steps: 4 }); await page.mouse.up();
+    assert.equal(await page.evaluate(() => document.querySelectorAll('.kit-hint').length), 0, 'hint: the move ends it');
+    assert.equal(await page.evaluate(k => localStorage.getItem(k), KEY), '1', 'hint: the player is remembered');
+  },
   'hint small/ring': page => hinted(page, { path: '/small/ring/', play: '#play', resume: '#resume', key: 'ring:hint', delay: 3000, before: () => window.__ring.threadPoints, moved: n => window.__ring.threadPoints > n || window.__ring.fingerDown, legacy: { 'ring:v1': '{"v":1,"sound":true,"nights":2,"dawns":1,"best":412,"bestRing":16,"endless":false,"endlessBest":0,"daily":{}}' } }),
   // Old /proto/ links move to the top level with their query; the new URL plays to its first frame.
   // Pass the Flame, a mode inside Lantern (modes/flame.js). It took the place of the lab pages flame-a and flame-b: a link of
