@@ -85,9 +85,9 @@ export class Directory extends DurableObject {
     // Other admissions can still be in flight when a room reports an empty seat.
     sql.exec('DELETE FROM haul_seat WHERE room = ? AND live = 1 AND receipt NOT IN (?, ?)', name, a, b);
     if (!receipts.length) return;
-    // Renew every other regular heartbeat. An expired receipt cannot become live again.
-    sql.exec('UPDATE haul_seat SET live = 1, expires = ? WHERE room = ? AND receipt IN (?, ?) AND expires > ? AND (live = 0 OR expires <= ?)',
-      now + FRESH, name, a, b, now, now + 20_000);
+    // Every heartbeat renews the seat, so a single missed report leaves time to retry.
+    sql.exec('UPDATE haul_seat SET live = 1, expires = ? WHERE room = ? AND receipt IN (?, ?) AND expires > ?',
+      now + FRESH, name, a, b, now);
     return sql.exec('SELECT receipt, expires FROM haul_seat WHERE room = ? AND live = 1 AND expires > ?', name, now).toArray();
   }
   cancel(name, reservation, releaseSeat = false) {

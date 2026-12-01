@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { HAUL_VERSION, unpackFrame } from '../public/haul/play/wire.js';
 import { BOT_ANCHORS } from '../public/haul/bot-anchors.js';
-import { botUnlockElo } from '../public/haul/ratings.js';
+import { botUnlockElo, PROVISIONAL_GAMES } from '../public/haul/ratings.js';
 import { HZ } from '../public/haul/play/rules.js';
 import { ARENA_API } from '../src/arena-config.mjs';
 
@@ -127,9 +127,12 @@ async function verify(guest, match, seat, winner, delta, reason = 'horn') {
   guest.games += Number(match.kind === 'ranked');
   guest.rating += delta;
   guest.botGames = (guest.botGames ?? 0) + Number(match.rated === true);
+  const ratedHorn = reason === 'horn' && (match.kind === 'ranked' || match.rated === true);
+  guest.ratedHorns = (guest.ratedHorns ?? 0) + Number(ratedHorn);
   assert.equal(profile.rating, guest.rating);
   assert.equal(profile.games, guest.games);
   assert.equal(profile.botGames, guest.botGames);
+  assert.equal(profile.provisional, !established(guest));
   if (match.botId) {
     assert.equal(row.botId, match.botId);
     assert.equal(row.botElo, match.botElo);
@@ -157,6 +160,15 @@ async function abandonAfterReconnect(guest, match) {
   assert.fail('The abandoned rated bot game did not settle after reconnect grace');
 }
 
+const established = guest => (guest.ratedHorns ?? 0) >= PROVISIONAL_GAMES;
+
+export function expectedRankedDelta(zero, one, score) {
+  const expected = 1 / (1 + Math.pow(10, (one.rating - zero.rating) / 400));
+  const delta = Math.round(32 * (score - expected)) || 0;
+  const [gainer, payer] = delta > 0 ? [zero, one] : [one, zero];
+  return established(gainer) && !established(payer) ? 0 : delta;
+}
+
 async function playPair(guests, match, openingPulls = []) {
   const [a, b] = guests;
   const [ra, rb] = await Promise.all(guests.map((guest, i) => play(guest, match, { openingPull: openingPulls[i] })));
@@ -165,15 +177,21 @@ async function playPair(guests, match, openingPulls = []) {
   // The ladder rounds seat zero's delta once and gives seat one its negative.
   const [zero, one] = ra.seat === 0 ? [a, b] : [b, a];
   const score = ra.winner === null ? 0.5 : Number(ra.winner === 0);
-  const expected = 1 / (1 + Math.pow(10, (one.rating - zero.rating) / 400));
-  const delta = match.kind === 'ranked' ? Math.round(32 * (score - expected)) || 0 : 0;
+  const delta = match.kind === 'ranked' ? expectedRankedDelta(zero, one, score) : 0;
   await Promise.all([verify(zero, match, 0, ra.winner, delta), verify(one, match, 1, ra.winner, -delta || 0)]);
-  return delta;
+  return { delta, firstWon: ra.winner === ra.seat };
 }
 
 async function reservePair(a, b) {
   assert.ok((await api(a, 'join')).queued, 'use a fresh, isolated dev ladder');
-  const { match } = await api(b, 'join');
+  let { match } = await api(b, 'join');
+  // Opponents more than 100 points apart need both tickets alive while their bands widen.
+  const deadline = Date.now() + 25_000;
+  while (!match && Date.now() < deadline) {
+    await sleep(750);
+    const [first, second] = await Promise.all([api(a, 'status'), api(b, 'status')]);
+    match = first.match ?? second.match;
+  }
   assert.equal(match?.kind, 'ranked');
   assert.deepEqual((await api(a, 'status')).match, match);
   return match;
@@ -275,7 +293,7 @@ async function verifyDailyCap(guest, fallback, reservationDay) {
   const final = await api(guest, 'status');
   assert.ok(bot(final, 'tug').rated, 'a different opponent keeps its daily allowance');
   assert.equal(final.profile.games, 0);
-  assert.equal(final.profile.provisional, final.profile.botGames < 5);
+  assert.equal(final.profile.provisional, !established(guest));
 }
 
 // Cross Marshal's threshold using only human wins. Reserve this extra pair
@@ -290,8 +308,11 @@ async function reserveClimb(climber) {
 
 async function playClimb(climber, { opponent, match }) {
   const before = climber.rating;
-  await playPair([climber, opponent], match, [20, 1]);
-  assert.ok(climber.rating > before);
+  const pays = !established(climber) || established(opponent);
+  const { firstWon } = await playPair([climber, opponent], match, [20, 1]);
+  assert.ok(firstWon, 'the climber must win at the horn');
+  if (pays) assert.ok(climber.rating > before);
+  else assert.equal(climber.rating, before);
   const status = await api(climber, 'status');
   assert.equal(status.profile.botGames, 0);
   assert.equal(bot(status, 'marshal').unlocked, climber.rating >= marshalThreshold);
@@ -337,7 +358,7 @@ async function humanRoundRobin(climber) {
       index === 0 ? verifyNoInputForfeit().then(() => oddGuest(guests[4])) : Promise.resolve(),
       playClimb(climber, climb),
     ]);
-    transfers += results.slice(0, 2).filter(Boolean).length;
+    transfers += results.slice(0, 2).filter(result => result.delta !== 0).length;
     assert.equal(guests.reduce((sum, guest) => sum + guest.rating, 0), 7500);
     console.log('Ranked round ' + (index + 1) + ' passed.');
   }
@@ -350,9 +371,17 @@ async function humanRoundRobin(climber) {
   const { match } = await api(guests[1], 'claim', { token: invitation.invite.token });
   assert.equal(match.kind, 'invite');
   assert.deepEqual((await api(guests[0], 'status')).match, match);
-  const finalClimb = await reserveClimb(climber);
-  await Promise.all([playPair(guests.slice(0, 2), match), playClimb(climber, finalClimb)]);
-  while (climber.rating < marshalThreshold) await playClimb(climber, await reserveClimb(climber));
+  await playPair(guests.slice(0, 2), match);
+  // The two leaders have four rated horns each. After their fifth they can pay
+  // Elo to the established climber, at most twice each under the daily pair cap.
+  const rivals = [...guests].sort((a, b) => b.rating - a.rating).slice(0, 2);
+  await playPair(rivals, await reservePair(...rivals));
+  for (const opponent of [...rivals, ...rivals]) {
+    if (climber.rating >= marshalThreshold) break;
+    assert.ok(established(opponent));
+    await playClimb(climber, { opponent, match: await reservePair(climber, opponent) });
+  }
+  assert.ok(climber.rating >= marshalThreshold, 'human wins must cross the Marshal threshold');
   assert.ok(bot(await api(climber, 'status'), 'marshal').unlocked);
 }
 
@@ -384,5 +413,7 @@ async function main() {
   console.log('Passed all ten human pairings, invite, legacy Practice, rated challenge and fallback, both unlock paths, reconnect loss and daily per-bot cap.');
 }
 
-try { await main(); }
-finally { for (const socket of sockets) socket.close(); }
+if (import.meta.main) {
+  try { await main(); }
+  finally { for (const socket of sockets) socket.close(); }
+}

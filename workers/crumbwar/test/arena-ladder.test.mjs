@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
+import { expectedRankedDelta } from '../loadtest/arena-round-robin.mjs';
 
 const base = 'export class DurableObject { constructor(ctx, env) { this.ctx=ctx; this.env=env; } }';
 const hook = registerHooks({ resolve(spec, context, next) {
@@ -745,6 +746,32 @@ test('ranked and rated bot forfeits count in totals but never establish a guest'
   assert.equal(h.lobby(4).recent[0].delta, 0, 'an established winner gains nothing from this guest');
 });
 
+test('the schema upgrade preserves establishment from old ranked and rated bot forfeits exactly once', t => {
+  const h = setup(t);
+  for (let i = 0; i < 4; i++) {
+    const c = h.pair(0, 1 + i % 2);
+    assert.ok(h.arena.start(c));
+    assert.ok(h.arena.settle(c, { reason: 'forfeit', winner: i % 2 }).applied);
+  }
+  settleBot(h, challenge(h, 'tempo'), 'forfeit', 1);
+  // Reopen the pre-upgrade schema with its persisted match and player rows.
+  if (h.db.prepare('PRAGMA table_info(players)').all().some(col => col.name === 'established')) {
+    h.db.exec('ALTER TABLE players DROP COLUMN established');
+  }
+  const upgraded = h.make();
+  assert.equal(upgraded.lobby(h.ids[0]).profile.provisional, false);
+  assert.equal(upgraded.lobby(h.ids[0]).bots.find(b => b.id === 'tempo').k, 16);
+  assert.equal(upgraded.lobby(h.ids[1]).profile.provisional, true);
+  for (const rival of [3, 4, 3]) {
+    const c = h.pair(1, rival);
+    assert.ok(upgraded.start(c));
+    assert.ok(upgraded.settle(c, { reason: 'forfeit', winner: 0 }).applied);
+  }
+  const restarted = h.make();
+  assert.equal(restarted.lobby(h.ids[0]).profile.provisional, false);
+  assert.equal(restarted.lobby(h.ids[1]).profile.provisional, true);
+});
+
 test('anti-cheat: an established guest gains nothing from beating fresh throwaway guests in ranked', t => {
   const h = setup(t);
   const { arena, advance } = h;
@@ -767,6 +794,25 @@ test('anti-cheat: an established guest gains nothing from beating fresh throwawa
   const { profile } = arena.lobby(main);
   assert.equal(profile.games, 11, 'the games still count');
   assert.equal(profile.rating, 1500, 'six throwaway wins move the main by nothing');
+});
+
+test('round-robin climb predicts the sixth horn win against a fresh opponent in either seat', t => {
+  const { arena, ids } = setup(t);
+  const climber = ids[0];
+  for (let i = 0; i < 6; i++) {
+    const rival = crypto.randomUUID();
+    assert.ok(arena.lobby(rival, 'join').queued);
+    const { match } = arena.lobby(climber, 'join');
+    const claim = arena.roster(match.id, climber);
+    const { rating } = arena.lobby(climber).profile;
+    const main = { rating, ratedHorns: i }, fresh = { rating: 1500, ratedHorns: 0 };
+    assert.ok(arena.start(claim));
+    assert.ok(arena.settle(claim, { reason: 'horn', winner: claim.players.indexOf(climber) }).applied);
+    const { delta } = arena.lobby(climber).recent[0];
+    assert.equal(delta, expectedRankedDelta(main, fresh, 1));
+    assert.equal(delta, -expectedRankedDelta(fresh, main, 0) || 0);
+    if (i === 5) assert.deepEqual([rating, delta], [1573, 0]);
+  }
 });
 
 test('anti-cheat: the damping leaves fresh pairs, established pairs and upsets by a newcomer unchanged', t => {

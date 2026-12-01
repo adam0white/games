@@ -9,7 +9,7 @@ import { arenaFetch } from './arena-http.mjs';
 import { RESERVATION_MS } from './assign.mjs';
 import { addrKey } from './addr-key.mjs';
 import { getMode } from '../public/crumbwar/shared/modes.js';
-import { HAUL_VERSION, PRACTICE_MODE, isHaulMode } from '../public/haul/play/wire.js';
+import { HAUL_ADDRESS_LIMIT_CODE, HAUL_VERSION, PRACTICE_MODE, isHaulMode } from '../public/haul/play/wire.js';
 import { PROTO } from '../public/crumbwar/shared/config.js';
 import { pageVerdict, UPDATE_CODE, STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
 import { summarize, HOUR, KEEP_HOURS, hourOf } from './metrics.mjs';
@@ -53,12 +53,13 @@ function refuse(env, ctx, region, key, mode) {
 function flush(env, ctx) {
   if (!held.size || Date.now() - sentAt < 60_000 || !ctx) return;
   sentAt = Date.now();
-  for (const [name, counts] of held) ctx.waitUntil(env.DIRECTORY.getByName(name).report('', 0, undefined, counts).catch(() => {}));
+  for (const [name, counts] of held) ctx.waitUntil(Promise.resolve()
+    .then(() => env.DIRECTORY.getByName(name).report('', 0, undefined, counts))
+    .catch(error => console.error(error)));
   held.clear();
 }
 
-// A page that is not the version this Worker serves is told so on an open socket, because a browser shows a
-// refused upgrade only as 1006. The page reloads once (shared/version.js).
+// Browsers expose a refused upgrade as 1006. Send actionable refusals on the open socket.
 function closeWith(code, why) {
   const pair = new WebSocketPair();
   pair[1].accept(); pair[1].close(code, why);
@@ -166,16 +167,23 @@ export default {
     const seats = mode === PRACTICE_MODE ? 1 : haul ? 2 : cap - 2;
     const address = haul && !trusted ? await seatDigest(ip) : null;
     const assignedJoin = async (region, resumeRoom) => {
-      const dir = env.DIRECTORY.getByName(directoryName(mode, region));
       const reservation = crypto.randomUUID();
       const deadline = Date.now() + RESERVATION_MS;
-      const name = await dir.assign(region, seats, tried, version, reservation, address, resumeRoom);
+      let dir, name;
+      try {
+        dir = env.DIRECTORY.getByName(directoryName(mode, region));
+        name = await dir.assign(region, seats, tried, version, reservation, address, resumeRoom);
+      } catch (error) {
+        console.error(error);
+        if (resumeRoom) return tryJoin(resumeRoom, '&explicit=1&recover=1');
+        return new Response('directory unavailable', { status: 503 });
+      }
       if (!name) {
         refuse(env, ctx, region, 'refusedLimited', mode);
-        return new Response('too many games open from this address', { status: 429 });
+        return closeWith(HAUL_ADDRESS_LIMIT_CODE, 'address seat limit');
       }
       const r = await tryJoin(name, '&reservation=' + reservation + (address ? '&deadline=' + deadline : ''));
-      if (!r || r.status >= 400) await dir.cancel(name, reservation, Boolean(address && r)).catch(error => console.error(error));
+      if (!r || r.status >= 400) await dir.cancel(name, reservation, Boolean(address)).catch(error => console.error(error));
       if (!r || r.status === 409 || r.status === STALE_ROOM_STATUS) tried.push(name);
       return r;
     };

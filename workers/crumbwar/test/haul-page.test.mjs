@@ -460,6 +460,20 @@ test("a lost Practice session offers retry in the chosen mode", async t => {
   assert.equal(p.sockets[1].url.searchParams.get("mode"), PRACTICE_MODE);
 });
 
+for (const [lang, message] of [
+  ["en", "Too many games open from this connection. Close one and try again."],
+  ["tr", "Bu bağlantıdan çok fazla oyun açık. Birini kapatıp tekrar dene."],
+]) {
+  test("a refused seat explains the address limit in " + lang + " and offers a retry", async t => {
+    const p = await page(t, { search: "?mode=practice&lang=" + lang });
+    p.sockets[0].onclose({ code: 4029 });
+    assert.equal(p.doc.getElementById("welcome").hidden, false);
+    assert.equal(p.doc.getElementById("welcome-copy").textContent, message);
+    p.click("practice");
+    assert.equal(p.sockets[1].url.searchParams.get("mode"), PRACTICE_MODE);
+  });
+}
+
 test("a thumb drag samples the latest split and a spend needs banked sugar and approaching ants", async t => {
   const p = await page(t);
   // Put both the sample timer and its elapsed-time calculation on the same clock.

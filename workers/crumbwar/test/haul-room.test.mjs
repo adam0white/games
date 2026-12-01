@@ -596,16 +596,21 @@ test('forced harvest resolves at eightfold speed with normal deposits, horn, fra
 });
 
 test('twenty rematches are playable and another vote cannot extend the final table', async t => {
-  const host = table(t), a = await enter(host), room = host.haul;
+  const host = table(t), a = await enter(host), b = await enter(host), room = host.haul;
   for (let round = 1; round <= 21; round++) {
     assert.equal(room.round, round);
     finishRound(room, null);
     t.mock.timers.tick(100);
     vote(host, a, true);
+    if (round < 21) vote(host, b);
   }
   assert.equal(room.round, 21);
   assert.ok(room.state.result);
   assert.equal(a.again, false);
+  assert.equal(a.ws.closed, 4005, 'cached pages offer Reload game on this close code');
+  assert.equal(room.clients.size, 1);
+  assert.equal(room.ghosts.size, 0);
+  assert.equal(b.ws.closed, undefined);
   room.checkPeers(Date.now() + 115_000);
-  assert.equal(a.ws.closed, 4003);
+  assert.equal(b.ws.closed, 4003);
 });

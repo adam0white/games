@@ -17,6 +17,8 @@ const text = {
     connected: "MATCH LIVE",
     final: "FINAL",
     lost: "CONNECTION LOST",
+    addressLimit: "TOO MANY GAMES",
+    addressLimitHelp: "Too many games open from this connection. Close one and try again.",
     waiting: "WAITING FOR OPPONENT",
     shares: (sugar, pull) => `Sugar ${sugar} · Pull ${pull}`,
     rivalShare: (name, pull) => `${name} · Pull ${pull}`,
@@ -77,6 +79,8 @@ const text = {
     connected: "OYUN BAŞLADI",
     final: "SONUÇ",
     lost: "BAĞLANTI KESİLDİ",
+    addressLimit: "ÇOK FAZLA OYUN AÇIK",
+    addressLimitHelp: "Bu bağlantıdan çok fazla oyun açık. Birini kapatıp tekrar dene.",
     waiting: "RAKİP BEKLENİYOR",
     shares: (sugar, pull) => `Şeker ${sugar} · Çekiş ${pull}`,
     rivalShare: (name, pull) => `${name} · Çekiş ${pull}`,
@@ -240,18 +244,19 @@ function translate() {
   $("your-label").textContent = w.your;
   $("gear").setAttribute("aria-label", w.settingsLabel);
   $("gear").title = w.settingsLabel;
-  $("practice").textContent = status === "lost" ? w.retryPractice : w.practice;
+  const retry = status === "lost" || status === "addressLimit";
+  $("practice").textContent = retry ? w.retryPractice : w.practice;
   $("play").hidden = entryMode === "practice" && status !== "updated";
   $("change-rival").textContent = w.changeRival;
   $("practice").hidden = entryMode === "rival" || status === "updated";
   $("welcome-title").textContent = w.title;
-  $("welcome-copy").textContent = w.copy;
+  $("welcome-copy").textContent = status === "addressLimit" ? w.addressLimitHelp : w.copy;
   $("play").innerHTML =
     (!kitReady
       ? w.loading
       : status === "updated"
         ? w.update
-        : status === "lost" ? w.retry : w.play) + " <span>→</span>";
+        : retry ? w.retry : w.play) + " <span>→</span>";
   $("tile-own").textContent = w.your;
   $("end-kicker").textContent = w.end;
   $("rematch").innerHTML = (queuedPractice ? w.practiceAgain : w.rematch) + " <span>→</span>";
@@ -519,7 +524,7 @@ function onStatus(s) {
     pendingRematch = false;
     $("rematch-status").textContent = "";
   }
-  if (s === "lost" || s === "updated") {
+  if (s === "lost" || s === "updated" || s === "addressLimit") {
     endRecord("lost-connection");
     armed = false;
     if (captureAttached) mountNotice(false);

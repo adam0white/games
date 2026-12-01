@@ -307,22 +307,24 @@ export class Room extends DurableObject {
     if (!this.name) return;
     const lt = this.name.startsWith('lt-');
     if (lt && !counts) return;
+    this.ctx.waitUntil(this.#reportDirectory(lt, counts, reservation));
+  }
+
+  async #reportDirectory(lt, counts, reservation) {
     const region = lt ? 'lt' : this.name.split('-')[0];
     // Calls on one Durable Object stub arrive in order. Replace it only after a failure.
-    const dir = this.directory ??= this.env.DIRECTORY.getByName(this.mode === 'classic' ? `dir:${region}` : `dir:${this.mode}:${region}`);
-    const heldSeats = this.haul?.ghosts.size ?? this.ghosts.size;
-    this.ctx.waitUntil(dir.report(this.name, this.people(), this.haul ? HAUL_VERSION : C.PROTO,
-      counts && Object.keys(counts).length ? counts : null, reservation, heldSeats, this.haul?.joinable() ?? true,
-      this.haul && !lt ? [...this.haul.clients.values()].map(c => c.receipt).filter(Boolean) : undefined).then(leases => {
-      if (!Array.isArray(leases) || !this.haul) return;
-      for (const c of this.haul.clients.values()) {
-        const lease = leases.find(row => row.receipt === c.receipt);
-        if (lease) c.expires = Math.max(c.expires, lease.expires);
-      }
-    }).catch(error => {
+    let dir;
+    try {
+      dir = this.directory ??= this.env.DIRECTORY.getByName(this.mode === 'classic' ? `dir:${region}` : `dir:${this.mode}:${region}`);
+      const heldSeats = this.haul?.ghosts.size ?? this.ghosts.size;
+      const receipts = this.haul && !lt ? [...this.haul.clients.values()].map(c => c.receipt).filter(Boolean) : undefined;
+      const leases = await dir.report(this.name, this.people(), this.haul ? HAUL_VERSION : C.PROTO,
+        counts && Object.keys(counts).length ? counts : null, reservation, heldSeats, this.haul?.joinable() ?? true, receipts);
+      if (receipts && Array.isArray(leases)) this.haul.confirmSeats(receipts, leases);
+    } catch (error) {
       if (this.directory === dir) this.directory = null;
       console.error(error);
-    }));
+    }
   }
 
   stats() {
