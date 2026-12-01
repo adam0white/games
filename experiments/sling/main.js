@@ -52,7 +52,7 @@ const set = settings('sling', {
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let screen = 'menu', s = null, isDaily = false, date = '', at = 0, par = 1, seconds = 0, finalScore = 0, acc = 0, last = performance.now(), clock = 0, endDelay = 0;
-let finger = null, keyAim = { dx: -44, dy: 80 }, shake = 0, boardEpoch = 0, boardRequest = 0, threw = false, keyed = false, optsFrom = 'menu', running = false, flash = 0;
+let finger = null, keyAim = { dx: -44, dy: 80 }, thrown = [], shake = 0, boardEpoch = 0, boardRequest = 0, threw = false, keyed = false, optsFrom = 'menu', running = false, flash = 0;
 let particles = [], rings = [], texts = [], sparks = [], blooms = new Map(), wilt = new Map(), weedLine = null, weedLineFor = null;
 const cv = $('c'), g = cv.getContext('2d');
 let W = 360, H = 640, dpr = 1;
@@ -118,7 +118,7 @@ function begin(d = false, index = prog.at) {
   date = sameDay ? date : dayKey();   // a retry keeps the date the run began with, across midnight
   const l = d ? dailyGarden(date) : level(at);
   s = create(l, { extra: set.get('pouch') === 'roomy' ? 2 : 0 });
-  par = l.par; seconds = 0; acc = 0; endDelay = 0; finalScore = 0; threw = false; keyed = false; keyAim = { dx: -44, dy: 80 };
+  par = l.par; seconds = 0; acc = 0; endDelay = 0; finalScore = 0; threw = false; thrown = []; keyed = false; keyAim = { dx: -44, dy: 80 };
   save.runs++; store();
   show('play');
   running = true;
@@ -271,8 +271,13 @@ cv.addEventListener('pointerup', e => {
   updateHud();
 });
 cv.addEventListener('pointercancel', () => { finger = null; updateHud(); });
+// Each throw is kept for today's board as [tick, flower, kind, dx, dy] (proof.mjs). The pull is rounded to 1/100 of a
+// unit before it reaches the rules, so the numbers sent are short and the server replays exactly the throw made here.
 function fling(dx, dy) {
+  dx = Math.round(dx * 100) / 100; dy = Math.round(dy * 100) / 100;
+  const at = s.tick, from = s.selected, held = s.kind;
   if (launch(s, dx, dy) === false) return;
+  thrown.push([at, from, held, dx, dy]);
   const kind = s.seed ? s.seed.kind : s.kind;
   keyAim = { dx, dy }; threw = true;
   const f = s.flowers[s.selected];
@@ -425,14 +430,16 @@ function doneText() {
   $('share').disabled = d.seeds > 999;
 }
 
-// ---- The shared board for today's garden: GET after a daily win, POST {id,n,s,r} only on Share.
+// ---- The shared board for today's garden: GET after a daily win, POST {id,n,s,r,p} only on Share.
 // A run ticket (2026-11-30), as Lantern's: when today's garden starts, the page sends {start:true, r}, r a random id for the
 // run (not the player's id), and the score on Share carries the same r. The board refuses a Sling score without one. A
 // ticket is asked for only once this device has shared before (it has a sling-board-id), so nothing is sent before the
 // player's first Share; that first Share saves the name and the next run of today's garden is the one that posts.
 // An unused ticket is kept across retries, so quick replays do not spend the per-address limit; it is replaced when used,
 // refused, or older than five hours (the board keeps a ticket six).
-const BOARD = '/lab-api/board/sling';
+// The board is today's (sling-daily, 2026-11-30): it starts empty each UTC day and holds labelled bot rows. p is the run's
+// throws (proof.mjs); the server replays them on today's garden and takes the score only if they win it with that score.
+const BOARD = '/lab-api/board/sling-daily';
 let ticket = null;
 function boardTicket() {
   if (ticket && !ticket.used && ticket.good !== false && Date.now() - ticket.at < 5 * 3600_000) return;
@@ -490,7 +497,7 @@ $('share').onclick = async () => {
   const token = boardEpoch, ready = await tk.ok;
   if (token !== boardEpoch) return;
   if (!ready) { if (ticket === tk) ticket = null; $('share').disabled = false; $('boardStatus').textContent = t('shareFail'); return; }
-  const out = await boardCall({ id, n, s: finalScore, r: tk.r });
+  const out = await boardCall({ id, n, s: finalScore, r: tk.r, p: { d: date, t: thrown } });
   if (token !== boardEpoch) return;
   $('share').disabled = false;
   if (out.rows) { tk.used = true; rows(out); $('boardStatus').textContent = out.place ? t('sharedAt', { n: out.place }) : t('shared'); }

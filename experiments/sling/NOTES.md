@@ -40,8 +40,9 @@ Twelve of the 24 gardens have a measured choice of order. The other twelve are s
 skill is aim or timing, with the pouch as the cost of a miss.
 
 Today's garden: nine patches from the UTC date, up to two pods, wind on about two days in three, a bird, thorns. Built from the date
-alone, checked by the solver before it is shown, with the same board as before (read after a daily win, write only
-on the Share button, `{id, n, s, r}`, score `1,000,000 - seeds × 1,000 - seconds`).
+alone, checked by the solver before it is shown, with a shared board (read after a daily win, write only on the Share
+button, `{id, n, s, r, p}`, score `1,000,000 - seeds × 1,000 - seconds`). Since 2026-11-30 the board is today's
+(`sling-daily`): it starts empty each UTC day and shows three labelled bots.
 
 Run tickets (2026-11-30). The board refuses a Sling score without a run ticket (`LIMITS.sling` in
 `workers/lab-ai/src/board.mjs`: need, max 999,000, perSecond 1,998,000). When today's garden starts on a device that
@@ -49,8 +50,19 @@ has shared before (`sling-board-id` set), the page sends `{start: true, r}`; Sha
 device's first Share sends nothing: it saves the name and the next run of today's garden posts. An unused ticket is
 kept across retries. Sling's score is set at the win, so perSecond is a minimum run length, not a growth rate: a score
 s needs a ticket s / 1,998,000 seconds old (0.5 s for 999,000; the page holds a won garden 0.9 s before Share shows).
-The ticket refuses unticketed and replayed posts; it does not prove the garden was won. Replaying the throws on the
-server (sim.js runs in Node) would.
+The ticket refuses unticketed and replayed posts; it does not prove the garden was won.
+
+Server proof (2026-11-30). Share also sends `p = { d, t }`, the run's throws as `[tick, flower, kind, dx, dy]`
+(`proof.mjs`; main.js `fling` records each throw and rounds the pull to 1/100 of a unit before it reaches the rules). The
+board replays them on the day's garden with this `sim.js` and takes the score only if they win it with the same seeds
+and no fewer seconds than the ticks allow (aiming ticks counted at the quick pace). A page from before this change
+sends no throws and gets 422 ("The board did not take this run"). Bounds, bots and what it does not stop:
+`workers/lab-ai/README.md`, "Sling's daily board and its proof".
+
+Bots (2026-11-30, `policies.mjs`): Quick bot throws the greedy solver's route at once (par, a few seconds); Careful bot
+aims 2 s and pulls up to 3 units off; Shaky bot aims 3 s and pulls up to 7 off, and plans again with the guide after
+each wait. Over the 150 days from 2026-12-01: 150, 150 and 124 finished; Careful 0.01 and Shaky 0.84 seeds over par on
+average; on one day a lower bot scored above a higher one. Pages and `/today/` number people only and tag a bot.
 
 Keys: arrows aim, Space slings, Tab changes flower, 1 2 3 pick a seed, R restarts, P or Escape pauses.
 

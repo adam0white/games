@@ -388,7 +388,7 @@ Assume the page is edited and every endpoint is called directly. What the server
 |---|---|---|---|
 | `POST /lab-api/persona`, `/quest` | The server writes the whole prompt from enumerated fields | Field allow-lists; 2 KB body, read with a cap (a chunked body stops at the limit); `PER_IP` 6/min keyed by address (IPv6: its /64); `GLOBAL` 10/min; exact global daily cap `DAILY_CAP` (2000 calls) in the `DailyCounter` object; output word filter; 1 h cache per input | Rate limits count per Cloudflare location. Anyone can spend the day's 2000 calls; the pages then fall back to offline text. `Origin` is a browser control only |
 | `GET /lab-api/spend` | Server | Read only; no PII | Not cached: each read is one Durable Object call |
-| `/lab-api/board/<game>` | **The page reports the score.** | Score 1 to 1,000,000; name cut to 16 safe characters plus a word filter; 256-byte body read with a cap; `PER_IP` 6/min per address (/64); 2000 new players a day; ids never returned; run tickets for `lantern` and `lantern-daily` bound a score by elapsed time (18/s + 50, at most 6 h) | **Scores are unverified.** Boards outside `RUN.need` accept any score up to the cap from a direct POST (shown against `wrangler dev`, 2026-11-30). A ticket only delays a forged score: start one, wait, post up to about 389,000. A sender with many addresses can fill the top 20. Fix belongs in the pages: send tickets, then add the game to `RUN.need`; mark board rows as unverified in each page's UI. A server-side replay check would need each game's seed and input log |
+| `/lab-api/board/<game>` | **The page reports the score.** | Score 1 to 1,000,000; name cut to 16 safe characters plus a word filter; 256-byte body read with a cap; `PER_IP` 6/min per address (/64); 2000 new players a day; ids never returned; run tickets for `lantern` and `lantern-daily` bound a score by elapsed time (18/s + 50, at most 6 h); `sling` and `sling-daily` replay the run's throws (2 KB body) | **Scores are unverified** except Sling's (see "Sling's proof" below). Boards outside `RUN.need` accept any score up to the cap from a direct POST (shown against `wrangler dev`, 2026-11-30). A ticket only delays a forged score: start one, wait, post up to about 389,000. A sender with many addresses can fill the top 20. Fix belongs in the pages: send tickets, then add the game to `RUN.need`; mark board rows as unverified in each page's UI. A server-side replay check would need each game's seed and input log |
 | `/lab-api/room/...` | Pages (race results are relayed, not stored) | Origin; `PER_IP` per address (/64); 8 sockets (2 in a relay); 200-byte frames; rolling-second message limit; names cleaned | A racer can claim any finish; nothing is stored or ranked |
 | `/lab-api/table/...` | Pages check moves with their own sim | Origin; `TABLE_JOIN` 60/min per address (/64); 16 sockets; 300-byte frames; 800 moves; seat keys never echoed; deleted after 24 h idle | Anyone with a four-letter code can take an empty seat or start the table again on another rules version when nobody is connected. Writes: at most 20 per socket per 10 s (2/s), but sockets per address are limited only by `TABLE_JOIN` (60 a minute), so a sender holding many tables can still write about 2 rows a second per socket; a Durable Objects spending limit is the backstop |
 | `/lab-api/river` | **The page reports the metres.** | A ticket per run; metres at most the run's time at 60 m/s plus 50, at most 30,000 a run; one player's runs may not overlap in time; 256-byte body; `PER_IP` 6/min per address under `river:` and `riverrun:`; `READ_ONLY` switch | Like the board: a ticket bounds a forged distance, it does not prove it. Many addresses with new board ids can fill the week's goal. Nothing is ranked and no name is shown, so the harm is a lit river that was not earned |
@@ -484,7 +484,32 @@ at once and still counts against the day's new-player cap. A cached read can be 
 - **Feed.** Each board keeps its newest 30 personal bests in `feed (k, id, n, s, t, b)`. A rename, a worse score or a
   repeated post adds nothing. A removal deletes the player's events too. The id never leaves the object.
 - **`GET /lab-api/pulse`** answers `{ day, boards: [{ game, daily, rows, today }], feed: [{ game, n, s, t, b? }] }`:
-  boards are `PULSE_GAMES` (lantern, sling, lantern-daily: games with a page; the other boards keep their data but are not
+  boards are `PULSE_GAMES` (lantern, lantern-daily, sling-daily: games with a page; the other boards keep their data but are not
   asked), rows are each board's top 5, `today` counts people whose best was set this UTC day, and the feed is the newest 20
   across boards (`t` in ms). It asks every board at once; a board that fails is left out (503 only when all fail). The
   answer, partial or not, is cached 30 s per UTC day. Origin rule as for board reads. Tests: `test/pulse.test.mjs`.
+
+### Sling's daily board and its proof (2026-11-30)
+
+- **A daily board.** Sling's only board is for "Today's garden", a new garden each UTC day, so its scores now go to
+  `sling-daily` (in `DAILY`: empty each day, bot rows, read cache keyed by day). The old board `sling` mixed scores from
+  different gardens; it keeps its rows and still answers reads, and is no longer asked by `/lab-api/pulse`.
+- **The proof.** The page posts `{ id, n, s, r, p }`, where `p = { d, t: [[tick, flower, kind, dx, dy], ...] }` is the run's
+  throws as main.js made them (`experiments/sling/proof.mjs`). After the ticket's own checks, the object builds the day's
+  garden with Sling's `sim.js` and replays the throws. The score is taken only if the replay wins, with the same number
+  of seeds, and claims no fewer seconds than the replay's ticks allow (a tick in flight is 1/60 s; a tick spent aiming
+  1/81 s, the quick pace; less one tick per throw). The ticket must also be as old as the replay's ticks at the quick
+  pace, less one second. A post without `p` (a page from before this change, on either board) gets 422. `p` is not stored.
+- **Bounds.** Body 2,048 bytes on `sling` and `sling-daily` (256 elsewhere); at most 40 throws, a last tick of at most
+  300,000, pulls within ±1000, flower index under 64. A replay of 300,000 ticks took 166 to 548 ms in Node on a loaded
+  machine (`test/sling.test.mjs` prints it). The day's garden is built once per day per board and kept in `meta.garden`;
+  a build took 3 to 973 ms in Node over 150 days.
+- **Bots.** `sling-daily` gets three bot rows once per UTC day (`src/bots.mjs`, `experiments/sling/policies.mjs`): Quick
+  bot (the greedy solver's route, thrown at once), Careful bot (aims 2 s, pulls ±3) and Shaky bot (aims 3 s, pulls ±7). A
+  bot that does not finish has no row. Over 150 days: 150, 150 and 124 finished; 246 ms of CPU on average for garden and
+  bots, 3.96 s on the worst day. This runs in the first request of the day, inside the object.
+- **What it does not stop.** A script that runs Sling's own solver can post a real par route. The replay proves that the
+  throws win the garden with that score; it does not prove a person threw them. Pull values from two engines could in
+  principle differ in the last bit of `Math.sin` or `Math.hypot`; the Sling browser check replays WebKit and Chromium
+  runs of two windy gardens in Node and gets the same ticks and score, but no phone has been tested.
+

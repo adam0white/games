@@ -42,7 +42,8 @@ const PULSE = {
     { game: 'lantern', today: 2, rows: [{ n: 'Rio', s: 300 }, { n: 'Drift bot', s: 900, b: 1 }, { n: 'Ana', s: 500 }, { n: 'B', s: 1 }, { n: 'C', s: 2 }, { n: 'D', s: 3 }] },
     { game: 'breath', today: 1, rows: [{ n: 'Old', s: 5 }] }, // a retired board: not shown
     { game: 'lantern-daily', daily: true, today: 3, rows: [{ n: 'Greedy bot', s: 2000, b: 1 }, { n: 'Mira', s: 1240 }, { n: NASTY, s: 40 }] },
-    { game: 'sling', today: 0, rows: [] },
+    { game: 'sling', today: 4, rows: [{ n: 'Old', s: 990_000 }] }, // Sling's all-time board before 2026-11-30: not shown
+    { game: 'sling-daily', daily: true, today: 0, rows: [] },
     null, { game: 'lantern', rows: 'nope' },
   ],
   feed: [
@@ -54,7 +55,7 @@ const PULSE = {
 
 test('the pulse model: known boards only, best first, five rows, bots flagged, the top named row is a person', () => {
   const m = model(PULSE);
-  assert.deepEqual(m.boards.map(b => b.game), ['lantern-daily', 'lantern', 'sling'], 'retired boards and repeats are left out, Today’s river first');
+  assert.deepEqual(m.boards.map(b => b.game), ['lantern-daily', 'sling-daily', 'lantern'], 'retired boards and repeats are left out, the dailies first');
   const lantern = m.boards.find(b => b.game === 'lantern');
   assert.deepEqual(lantern.rows.map(r => r.s), [900, 500, 300, 3, 2], 'sorted and cut to five');
   assert.deepEqual(lantern.rows.map(r => r.bot), [true, false, false, false, false], 'b: 1 and only b: 1 is a bot');
@@ -80,8 +81,11 @@ test('a board renders bots with a chip and other rows without, names as text', (
   assert.equal(all(box).filter(n => n.tagName === 'IMG').length, 0, 'no element came from a name');
   assert.equal(byClass(box, 'mine')[0].textContent, 'Yours today: 640', 'this device’s own best sits beside the table');
   assert.equal(byClass(box, 'people')[0].textContent, '3 people today');
-  const empty = renderBoard(doc, m.boards.find(b => b.game === 'sling'), ctx);
+  const empty = renderBoard(doc, { ...m.boards.find(b => b.game === 'lantern'), rows: [] }, ctx);
   assert.equal(byClass(empty, 'empty')[0].textContent, 'Nobody here yet. Be the first.');
+  // Sling's daily board: its bots carry the chip, and the person below them is number 1.
+  const garden = renderBoard(doc, { ...m.boards.find(b => b.game === 'sling-daily'), rows: [{ n: 'Quick bot', s: 994_996, bot: true }, { n: 'Fern', s: 994_980, bot: false }] }, ctx);
+  assert.deepEqual(byClass(garden, 'row').map(r => [byClass(r, 'place')[0].textContent, byClass(r, 'bot').length]), [['', 1], ['1', 0]]);
   const emptyDaily = renderBoard(doc, { ...daily, rows: [], today: 0 }, ctx);
   assert.match(byClass(emptyDaily, 'empty')[0].textContent, /Be the first today/);
 });
@@ -120,7 +124,7 @@ test('each daily reads its game’s own save format', () => {
     'harvest-save': { v: 1, daily: { [utc]: 75, '2026-11-20': 40 } },
     'night-flock-2:daily': { date: utc, stars: 5 },
     'night-vine:garden': { v: 1, daily: { date: '2026-11-02', stars: 3 } },
-    'sling-save': { v: 1, days: { '2026-11-20': { seeds: 3, seconds: 19, score: 840 } } },
+    'sling-save': { v: 1, days: { '2026-11-20': { seeds: 3, seconds: 19, score: 840 }, [utc]: { seeds: 5, seconds: 31, score: 994_969 } } },
     'night-bells:daily': { v: 1, day: utc, plays: 0, best: 0, won: false, rings: 0, together: 0, misses: 0, peal: [] },
     'wild2-face-shift:daily': { v: 1, day: utc, best: 31 },
     'wild-pour:daily': { v: 1, day: '2026-11-29', off: 0, spilled: 2 },
@@ -134,11 +138,11 @@ test('each daily reads its game’s own save format', () => {
   assert.deepEqual([s.harvest.done, s.harvest.best, s.harvest.days.length], [true, ['kept', 75], 2]);
   assert.deepEqual(s.flock.best, ['stars', 2], 'flock keeps stars as a bit mask: 5 is two stars');
   assert.equal(s.vine.done, false);
-  assert.deepEqual([s.sling.done, s.sling.days], [false, ['2026-11-20']]);
+  assert.deepEqual([s.sling.done, s.sling.days], [true, ['2026-11-20', utc]]);
   assert.equal(s['night-bells'].done, false, 'a peal opened but not played is not done');
   assert.deepEqual(s['wild2-face-shift'].best, ['points', 31]);
   assert.deepEqual([s['wild-pour'].done, s['wild-pour'].days], [false, ['2026-11-29']]);
-  assert.deepEqual(myBests(store, utc), { lantern: 4321, 'lantern-daily': 812 });
+  assert.deepEqual(myBests(store, utc), { lantern: 4321, 'lantern-daily': 812, 'sling-daily': 994_969 });
   // A new player: nothing done, Grapevine locked; broken saves never throw.
   const empty = today({ json: () => null }, now);
   assert.ok(empty.every(d => !d.done && d.days.length === 0));

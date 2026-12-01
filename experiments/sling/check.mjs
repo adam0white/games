@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { LEVELS, level, daily, solve } from './sim.js';
+import { judge } from './proof.mjs';
 import { ROUTES } from './routes.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -239,7 +240,11 @@ async function run(test, phone) {
   await page.click('#share');
   await until(page, () => document.querySelector('#rows').textContent.includes('Fern'), 'the shared row');
   const posts = requests.filter(r => r.method === 'POST' && r.body?.start !== true);
-  assert.equal(posts.length, 1); assert.deepEqual(Object.keys(posts[0].body).sort(), ['id', 'n', 'r', 's'], 'the board gets only identity, name, score and the run ticket');
+  assert.equal(posts.length, 1); assert.deepEqual(Object.keys(posts[0].body).sort(), ['id', 'n', 'p', 'r', 's'], 'the board gets only identity, name, score, the run ticket and the throws');
+  // The Worker's check, run here in Node on what this browser sent: the throws replay to a win with the posted score.
+  assert.equal(posts[0].body.p.d, DATE); assert.equal(posts[0].body.p.t.length, st.state.seeds, 'one entry per throw');
+  assert.deepEqual(judge(daily(DATE), posts[0].body.p, posts[0].body.s), { why: '', ticks: st.state.tick }, 'the server would take this score');
+  assert.equal(judge(daily(DATE), posts[0].body.p, posts[0].body.s + 1000).why, 'seeds', 'and not one seed better');
   assert.equal(posts[0].body.n, 'Fern'); assert.equal(posts[0].body.s, st.score); assert.match(posts[0].body.id, /^[0-9a-f-]{36}$/i);
   assert.equal(posts[0].body.r, tickets()[0].body.r, 'the score carries the ticket of its own run'); assert.notEqual(posts[0].body.r, posts[0].body.id);
   await shot(page, phone, '09-daily-shared');
@@ -261,6 +266,31 @@ async function run(test, phone) {
   await page.waitForTimeout(200); assert.equal(tickets().length, before + 1, 'an unused ticket is kept across retries');
   await page.click('#pause'); await page.click('#quit');
   assert.deepEqual(errors, [], 'no page, console or network errors so far');
+
+  // The server replays in V8; the page may run in another engine. Gardens with wind and a bird (Math.sin, Math.hypot every
+  // tick), built and played in this browser with the page's own modules and recorded as main.js records, replay in Node
+  // to the same garden, the same last tick and the same score. This runs in a page of its own: a module imported by the
+  // check changes how WebKit reports the daily worker's cancelled loads on the page under test.
+  const windy = []; for (let d = new Date('2026-11-23T00:00:00Z'); windy.length < 2; d = new Date(d.getTime() + 86400000)) { const key = d.toISOString().slice(0, 10), l = daily(key); if (l.wind && l.birds.length) windy.push(key); }
+  const side = await page.context().browser().newContext(), sidePage = await side.newPage();
+  await sidePage.goto(`${base}/sling/sim.js`);
+  for (const key of windy) {
+    const out = await sidePage.evaluate(async key => {
+      const sim = await import('/sling/sim.js'), l = sim.daily(key), s = sim.create(l), t = [];
+      for (const sh of sim.solve(l).shots) {
+        for (let i = 0; i < (sh.wait || 0); i++) sim.step(s);
+        sim.select(s, sh.from); sim.choose(s, sh.kind || 'd');
+        const dx = Math.round(sh.dx * 100) / 100, dy = Math.round(sh.dy * 100) / 100;
+        t.push([s.tick, s.selected, s.kind, dx, dy]); sim.launch(s, dx, dy); sim.resolve(s);
+      }
+      return { garden: JSON.stringify(l), status: s.status, tick: s.tick, p: { d: key, t }, sc: sim.score(s.seeds, s.tick * sim.DT) };
+    }, key);
+    assert.equal(out.garden, JSON.stringify(daily(key)), `${key}: the same garden in ${phone} and in Node`);
+    assert.equal(out.status, 'won');
+    assert.deepEqual(judge(daily(key), out.p, out.sc), { why: '', ticks: out.tick }, `${key}: ${phone}'s run replays in Node`);
+  }
+  await side.close();
+  console.log(`result ${phone}: windy gardens ${windy.join(', ')} replay in Node to the browser's tick and score`);
 
   // Settings. Each one changes what happens and is stored and recorded.
   await page.click('#options');
