@@ -802,7 +802,7 @@ export const tables = {
     pulseLow: 'Uzağı aydınlatmaya alev yetmiyor', pulseWait: '{s} sn sonra yine hazır',
     pulseCost: 'Alev −%{n}',
     set_hit: 'Can kaybedince', hit_pass: 'İçinden geç', hit_short: 'Kısa',
-    hitWhat_pass: 'Can kaybettikten sonra 2,6 sn boyunca hiçbir şey can götürmez; o sırada dokunduğun kaya da sonra götürmez. Meydan okumalar ve sıralamalar hep bunu kullanır.',
+    hitWhat_pass: 'Can kaybettikten sonra 2,6 sn boyunca hiçbir şey can götürmez. Meydan okumalar ve sıralamalar hep bunu kullanır.', // round nine: the brief's wording; the old second clause made Settings scroll at 844x390
     hitWhat_short: '1,6 sn hiçbir şey can götürmez (eski kural).',
     set_lamp: 'Işık', lamp_flame: 'Alev', lamp_band: 'Sabit',
     lampWhat_flame: 'Alev doldukça ışık uzar; ışık düğmesi alev harcayıp uzağı aydınlatır. Meydan okumalar ve sıralamalar hep bunu kullanır.',

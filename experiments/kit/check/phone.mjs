@@ -453,9 +453,11 @@ const GAMES = {
     const state = () => page.evaluate(() => window.lanternState());
     // Since the owner's note of 2026-11-29 the first tap on an owned thing uses it or switches it and marks it chosen; a second tap
     // shows it on the whole screen. On a thing already chosen, the button under its pack switches it.
-    const pick = async (page, id) => {
-      const again = await page.$eval(`[data-item="${id}"]`, b => b.classList.contains('chosen'));
-      await page.click(again ? `[data-switch="${id}"]` : `[data-item="${id}"]`); assert.equal((await state()).looking, '', `a switch on ${id} shows nothing`);
+    const pick = async (page, id) => { // switches an ability, crash or victory: round nine, a first tap on one that is on only chooses it, and the button under its pack switches it off
+      const [again, on] = await page.$eval(`[data-item="${id}"]`, b => [b.classList.contains('chosen'), b.classList.contains('worn')]);
+      if (!again) await page.click(`[data-item="${id}"]`);
+      if (again || on) await page.click(`[data-switch="${id}"]`);
+      assert.equal((await state()).looking, '', `a switch on ${id} shows nothing`);
     };
     const audioLog = () => page.evaluate(() => window.audioLog);
     const saved = () => page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith('lantern-')).map(k => [k, localStorage.getItem(k)])));
@@ -2382,7 +2384,7 @@ const GAMES = {
     const quick = await page.evaluate(() => ({ bank: window.lanternState().bank, banked: window.lanternSim().banked, parts: document.getElementById('bankParts').textContent }));
     assert.equal(quick.bank, 190 + quick.banked + 5, `a quick death gives 5 of the 10 back (${JSON.stringify(quick)})`); assert.match(quick.parts, /\+5 back for your stats: the run ended before 20% of the river/);
     assert.ok(await page.isVisible('#againRow') && await page.getAttribute('#againStats', 'aria-pressed') === 'false', 'the same stats are offered, off');
-    assert.equal(await page.textContent('#againPrices'), `This river 5 embers (save 5), a new river 8 (save 2). Shop price 10. You have ${quick.bank}.`);
+    assert.equal(await page.textContent('#againPrices'), 'Shop price 10 embers. Here: 5 on this river (save 5), 8 on a new river (save 2). Paid when you tap that button.'); // round nine: the shop price first, then what each restart costs here
     const words = [await page.textContent('#sameRiver'), await page.textContent('#go')]; assert.ok(words.every(x => !x.includes('·')), `no price on the buttons until asked (${words})`);
     await page.click('#againStats'); assert.equal(await page.getAttribute('#againStats', 'aria-pressed'), 'true');
     assert.deepEqual([await page.textContent('#sameRiver'), await page.textContent('#go')], [words[0] + ' · 5 embers', words[1] + ' · 8 embers'], 'both restart buttons name their price');
@@ -3028,7 +3030,7 @@ const GAMES = {
     await page.evaluate(() => { localStorage.clear(); for (const [k, v] of Object.entries({ 'lantern-night': '2', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-owned': '["red","vbow","burst"]' })) localStorage.setItem(k, v); });
     await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'menu');
     await page.click('#toShop');
-    assert.match(await page.textContent('#packs'), /Tap one to use it\. Tap it again to see it\./, 'the hint under a pack says what each tap does');
+    assert.match(await page.textContent('#packs'), /Tap one to use it or switch it on\. Tap it again to see it\./, 'the hint under a pack says what each tap does');
     // The first tap wears the boat and marks it chosen; nothing is shown yet. The chosen tile carries a badge, and the line under the pack says to tap again.
     await page.click('[data-item="red"]'); let st = await state();
     assert.equal(st.looking, '', 'the first tap shows nothing'); assert.equal(st.worn.boat, 'red', 'the first tap wears the boat'); assert.equal(JSON.parse((await saved())['lantern-worn']).boat, 'red'); assert.ok(await chosen('red'), 'the boat is chosen');
