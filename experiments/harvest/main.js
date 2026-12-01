@@ -172,8 +172,8 @@ const levelQ = query.has('level') ? Math.max(1, Math.min(999, Math.floor(Number(
 const timeQ = Number(query.get('time')) > 0 ? Number(query.get('time')) : null; // a shorter morning, for checks
 let runN = 0;
 const hooked = timeQ !== null || query.has('date');
-// A run that ?time= or ?date= (checks) bent says so in its record, so the lab can tell it from ordinary play.
-const hookNote = () => hooked ? { hooks: { ...(timeQ !== null ? { time: timeQ } : {}), ...(query.has('date') ? { date: today } : {}) } } : {};
+// A run that ?time=, ?date= or ?seed= (checks) bent says so in its record, so the lab can tell it from ordinary play.
+const hookNote = () => { const h = { ...(timeQ !== null ? { time: timeQ } : {}), ...(daily && query.has('date') ? { date: today } : {}), ...(!daily && seedQ !== null ? { seed: seedQ } : {}) }; return Object.keys(h).length ? { hooks: h } : {}; };
 
 let optionsFrom = 'menu', marketFrom = 'menu';
 const show = screens(['menu', 'levels', 'market', 'options', 'paused', 'end'], name => {
