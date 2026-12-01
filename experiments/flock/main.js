@@ -235,8 +235,7 @@ function setText(id, value) {
 }
 function updateLedger() {
   setText('home', game.home);
-  const seconds = Math.max(0, Math.ceil(game.limit - game.time));
-  setText('time', Math.floor(seconds / 60) + '∶' + String(seconds % 60).padStart(2, '0'));
+  setText('time', clockText(game.limit - game.time));
   el('light').style.transform = 'scaleX(' + Math.max(0, 1 - game.time / game.limit) + ')';
   const calm = Math.round(game.calm * 100);
   if (el('calm').value !== calm) el('calm').value = calm;
@@ -250,7 +249,13 @@ function syncSound() {
   el('music').textContent = t(musicOn ? 'musicOn' : 'musicOff');
   el('music').setAttribute('aria-pressed', String(musicOn));
 }
-function starRow(holder, names, earned) {
+// The time until dark, as the round clock shows it (1∶11): whole seconds, rounded up.
+function clockText(left) {
+  const seconds = Math.max(0, Math.ceil(left));
+  return Math.floor(seconds / 60) + '∶' + String(seconds % 60).padStart(2, '0');
+}
+// whys: under each star, what earns it and what this evening scored against that (end card only).
+function starRow(holder, names, earned, whys = []) {
   holder.replaceChildren(...names.map((name, index) => {
     const wonStar = Boolean(earned & (1 << index));
     const item = document.createElement('div');
@@ -260,6 +265,7 @@ function starRow(holder, names, earned) {
     mark.textContent = wonStar ? '★' : '☆';
     mark.setAttribute('aria-label', t(wonStar ? 'earned' : 'missed'));
     item.append(mark, name);
+    if (whys[index]) item.append(Object.assign(document.createElement('small'), { className: 'why', textContent: whys[index] }));
     return item;
   }));
 }
@@ -278,10 +284,15 @@ function renderEnd() {
     ? t('endlessScore', { points: num(game.score), count: carried + game.home, best: saved.best }) : t('points', { n: num(game.score) })) +
     (storageOK ? '' : ' · ' + t('sessionShort'));
   el('stars').hidden = mode === 'endless';
-  starRow(el('stars'), starNames.map(name => t(name)), resultStars());
-  if (mode !== 'endless') {
-    el('end-score').textContent += ' · ' + t('result', { time: game.time.toFixed(1), par: game.par, calm: Math.round(game.minCalm * 100) });
-  }
+  // Each star says what earns it and how this evening did (2026-11-30: "59.5 s / 19 s par" did not say what was timed,
+  // and the round clock counts down to dark, not the time taken).
+  const took = game.time.toFixed(1);
+  starRow(el('stars'), starNames.map(name => t(name)), resultStars(), [
+    t('homeWhy', { home: game.home, total: game.sheep.length }),
+    t('calmWhy', { calm: Math.round(game.minCalm * 100), need: Math.round(calmStar * 100) }),
+    t('parWhy', { time: took, par: game.par }),
+  ]);
+  if (mode !== 'endless') el('end-score').textContent += ' · ' + t('result', { time: took, left: clockText(game.limit - game.time) });
   if (last) {
     const all = Object.values(stars).reduce((n, bits) => n + countStars(bits), 0);
     el('end-score').textContent += ' · ★ ' + all + ' / ' + LIMIT_LEVEL * 3;

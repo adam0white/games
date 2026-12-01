@@ -1,7 +1,7 @@
 // Lantern 3D renderer: draws one frame of the Lantern simulation with WebGL2.
 // It reads the simulation and never changes it. World axes: x is the sim's x (river units),
 // y is up, z points back toward the camera; the boat's row is always z = 0, so z = -(y - s.y).
-import { centre, half, fall, fog, wind, rain, sight, dazzle, boat, BOAT, DT } from './sim.js?v=19';
+import { centre, half, fall, fog, wind, rain, sight, dazzle, boat, BOAT, DT } from './sim.js?v=20';
 import { poolLead } from './hazards.js?v=4';
 import { disturb, solids, riverOf, SPONGE } from './ripples.js?v=4';
 import { createWaterGL } from './ripples-gl.js?v=4';

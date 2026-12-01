@@ -220,6 +220,29 @@ export const pages = {
       assert.equal(await page.evaluate(() => window.slingState().state.seeds), n + 1, 'a pull releases a seed');
     },
     hint: { key: 'sling:hint', delay: 3000, moved: () => document.querySelector('#footer').textContent === 'Release to sling', legacy: { 'sling-save': '{"v":1,"runs":4}' } },
+    // Today's garden in Turkish, slung with Space until it ends (2026-11-30): the eyebrow follows the result ("Az kaldı"
+    // only with two thirds of the patches in bloom), Share today copies a spoiler-free card, Back to Today goes to /today/.
+    async after(page, { until, sleep, base }) {
+      await page.route('**/lab-api/board/sling-daily', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"rows":[]}' }));
+      await page.goto(`${base}/sling/?lang=tr&hint=0&labRunSource=agent&daily=1`); await until(page, () => window.slingState?.().screen === 'play' && window.slingState().daily, 'today\'s garden', 15000);
+      await page.evaluate(() => { window.copied = ''; Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } }, configurable: true }); });
+      for (let i = 0; i < 80 && await page.evaluate(() => window.slingState().screen) === 'play'; i++) { await page.keyboard.press(' '); await sleep(400); }
+      await until(page, () => window.slingState().screen === 'done', 'today\'s garden ends', 15000);
+      const { won, patches } = await page.evaluate(() => { const s = window.slingState().state; return { won: s.status === 'won', patches: s.level.platforms.filter(p => p.target).length }; });
+      const kicker = await page.textContent('#doneKicker');
+      if (!won) assert.ok(kicker === 'Az kaldı' || new RegExp(`^${patches} yatağın (\\d+) tanesi çiçekte$`).test(kicker), `the lost eyebrow: ${kicker}`);
+      assert.equal(await page.textContent('#shareDay'), 'Bugünü paylaş'); assert.equal(await page.textContent('#toToday'), 'Bugüne dön');
+      assert.equal(await page.getAttribute('#toToday', 'href'), '/today/'); assert.equal(await page.isVisible('#toToday'), true);
+      await page.click('#shareDay'); await until(page, () => window.copied, 'the card is copied');
+      const card = await page.evaluate(() => window.copied);
+      assert.match(card, won ? /^🌱 Tohum Sapanı · Bugünün bahçesi · \d{1,2} [A-ZÇŞÖÜİĞ][a-zçşöüığ]{2}\n[⭐☆]{3} [1-3]\/3\nhttps:\/\/play\.adamwhite\.work\/today\/$/u
+        : /^🌱 Tohum Sapanı · Bugünün bahçesi · \d{1,2} [A-ZÇŞÖÜİĞ][a-zçşöüığ]{2}\n🟦*⬜+ X\/3\nhttps:\/\/play\.adamwhite\.work\/today\/$/u, 'the card, in Turkish');
+      if (!won) {
+        const blooming = [...card.split('\n')[1].split(' ')[0]].filter(c => c === '🟦').length;
+        assert.equal(kicker === 'Az kaldı' ? blooming * 3 >= patches * 2 : kicker.startsWith(`${patches} yatağın ${blooming} `), true, 'the eyebrow and the card agree');
+      }
+      assert.equal(await page.textContent('#shareDay'), 'Kopyalandı');
+    },
   },
   duel: {
     seeds: saved('duel-save', { v: 1, sound: true, matches: 4, friend: { side: 1, run: 2, best: 3 }, solo: { easy: { won: 2, run: 1, best: 2 }, medium: { won: 1, run: 0, best: 1 }, hard: { won: 0, run: 0, best: 0 } } }, 'duel:hint',
@@ -1118,10 +1141,28 @@ export const pageRuns = {
     await until(page, () => /full/.test(document.querySelector('#clubNote').textContent), 'a full club says so');
     assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('kit:clubs'))).list.map(c => c.c), ['CREW2345']);
     await page.unroute('**/lab-api/club/**'); await page.evaluate(() => localStorage.removeItem('kit:clubs'));
-    // Lantern's ?daily=1 starts Today's river.
+    // Lantern's ?daily=1 opens Today's river on its start card (first-visitor review, 2026-11-30): nothing moves until Start.
+    // Today's board answers one bot row and one person: the result card's par is the bot's score, named as a bot's.
+    await page.route('**/lab-api/board/lantern-daily', route => route.request().method() === 'GET' ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rows: [{ n: 'Mira', s: 900 }, { n: 'Careful bot', s: 738, b: 1 }] }) }) : route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
     await page.goto(`${base}/lantern/?daily=1&lang=en`);
-    await until(page, () => { const s = window.lanternState?.(); return s && s.daily && s.endless && s.playing; }, 'Today\'s river is running', 10000);
+    await until(page, () => { const s = window.lanternState?.(); return s && s.screen === 'dayStart' && s.daily && s.endless; }, 'Today\'s river start card', 10000);
     assert.equal(new URL(page.url()).searchParams.get('daily'), '1', 'the address keeps ?daily=1');
+    await page.waitForTimeout(600); assert.equal((await page.evaluate(() => window.lanternState())).playing, false, 'the river waits for Start');
+    assert.match(await page.textContent('#dayStart'), /same river for everyone today/); assert.match(await page.textContent('#dayStartSteer'), /^Steer by /);
+    await page.click('#dayStartGo');
+    await until(page, () => { const s = window.lanternState(); return s.daily && s.endless && s.playing; }, 'Today\'s river is running');
+    // A first run ever ends on the score, how it ended, Play again and the dare: no personal best, no embers line, no board question.
+    await page.evaluate(() => { const s = window.lanternSim(); s.extra = 30; s.light = 0.0001; s.warm = 0; });
+    await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'the first daily run ends');
+    assert.equal(await page.isVisible('#ask'), false, 'no board question on a first run'); assert.doesNotMatch(await page.textContent('#title'), /best/); assert.equal(await page.textContent('#sub'), '');
+    assert.equal(await page.isVisible('#go'), true); assert.equal(await page.isVisible('#dareSend'), true);
+    assert.match(await page.textContent('#line'), /Par 738 \(a bot's score\) · you reached \d+\.$/, 'the par is the best bot row, not the person above it');
+    // The second run asks, in the words of today's table; Play again goes straight back on the river.
+    await page.click('#go'); await until(page, () => window.lanternState().playing, 'play again skips the start card');
+    await page.evaluate(() => { const s = window.lanternSim(); s.extra = 30; s.light = 0.0001; s.warm = 0; });
+    await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'the second daily run ends');
+    assert.equal(await page.isVisible('#ask'), true, 'the board question from the second run'); assert.match(await page.textContent('#askText'), /^Put today's river score on the board\? Later runs go up too/);
+    await page.unroute("**/lab-api/board/lantern-daily");
   },
   async small(page, { base, until }) {
     const gameKeys = () => page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter(k => !/^(hub:|kit:|hf-lab-)/.test(k)).map(k => [k, localStorage.getItem(k)])));

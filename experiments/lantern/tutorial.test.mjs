@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { centre, create, DT, half } from './sim.js?v=19';
+import { centre, create, DT, half } from './sim.js?v=20';
 import { againKey, createTutor, startTutor, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=2';
 
 function practice(seed = 2026) {

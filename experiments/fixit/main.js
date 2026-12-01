@@ -1713,7 +1713,7 @@ function radio() {
 }
 
 kitHint(cv, {
-  kind: 'hold-and-move', key: 'fixit:hint', played: save.served > 0,
+  kind: 'hold-and-move', key: 'fixit:hint', played: save.served > 0, travel: true, // a stray tap is not the move (lab-7rm)
   when: () => playing && !paused && !card && s.lv?.n === 1 && s.cust.n === 0,
   delay: 3500, reach: 30, bottom: 64, label: translate('screwMove'),
 });

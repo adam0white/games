@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { handleBoard, handlePulse, validateScore, shownName, boardTop, boardPut, boardRemove, boardBots, boardPulse, peopleToday, BOARD, DAILY, LIMITS, DEFAULT_LIMITS, limitsFor, BOT_NAMES, FEED, PULSE_GAMES, PEOPLE } from '../src/board.mjs';
 import { existsSync } from 'node:fs';
 import { lanternBots, daySeed, seederFor, BOT_RUN, PROVERS } from '../src/bots.mjs';
-import { create, step, score } from '../../../experiments/lantern/sim.js?v=19';
+import { create, dailyRiver, step, score } from '../../../experiments/lantern/sim.js?v=20';
 import { policies } from '../../../experiments/lantern/policies.mjs?v=1';
 
 // Per-game limits, bot rows, the feed and /lab-api/pulse (2026-11-30). The Board class runs here as it does in the
@@ -50,8 +50,11 @@ const pulse = (opts = {}) => new Request('https://play.adamwhite.work/lab-api/pu
 // An independent run of the page's daily river: the seed function is read out of experiments/lantern/index.html itself.
 const page = await readFile(new URL('../../../experiments/lantern/index.html', import.meta.url), 'utf8');
 const pageSeed = new Function(`${/const daySeed = d => \{.*\};/.exec(page)[0]} return daySeed;`)();
-function reference(day) {
-  return Object.entries(policies).map(([name, p]) => { const s = create(pageSeed(day), 1, true, [], {}); while (!s.over) step(s, p(s)); return { n: BOT_NAMES[name], s: score(s), b: 1 }; });
+// The page makes its daily run with dailyRiver (the calm opening, 2026-11-30); the check reads that out of the page too, so
+// a page that went back to a plain endless river (or a bot that did) fails here.
+const pageDaily = /opening \? dailyRiver\(runSeed, abilities, runStats\)/.test(page) && /: daily && endless\)/.test(page);
+function reference(day, make = dailyRiver) {
+  return Object.entries(policies).map(([name, p]) => { const s = make(pageSeed(day)); while (!s.over) step(s, p(s)); return { n: BOT_NAMES[name], s: score(s), b: 1 }; });
 }
 
 test('limits per game: Lantern keeps exactly the numbers it had; an unknown game gets the old shared ones', () => {
@@ -106,15 +109,24 @@ test('a board made before bot rows gains the column once and keeps its rows', ()
 });
 
 test('bot scores are real runs of the page\'s daily river, bounded in time', () => {
+  assert.ok(pageDaily, 'the page makes today\'s river with dailyRiver');
   for (const day of ['2026-11-30', '2026-12-01', '2027-02-14']) {
     assert.equal(daySeed(day), pageSeed(day), 'the same seed as the page');
     assert.deepEqual(lanternBots(day).map(({ n, s }) => ({ n, s, b: 1 })), reference(day));
   }
+  // The calm opening changes the river, so a bot on the plain endless river would score differently on these days.
+  assert.ok(['2026-11-30', '2026-12-01', '2027-02-14'].some(day => JSON.stringify(reference(day)) !== JSON.stringify(reference(day, seed => create(seed, 1, true, [], {})))), 'the plain river differs');
   assert.deepEqual(lanternBots('2026-11-30').map(r => r.id), ['bot:drift', 'bot:careful', 'bot:greedy']);
   assert.notDeepEqual(lanternBots('2026-11-30').map(r => r.s), lanternBots('2026-12-01').map(r => r.s), 'a new river, new scores');
-  let worst = 0;
-  for (let d = 0; d < 30; d++) { const t0 = performance.now(); lanternBots(new Date(Date.UTC(2026, 11, 1) + d * 864e5).toISOString().slice(0, 10)); worst = Math.max(worst, performance.now() - t0); }
-  assert.ok(worst < 400, `the slowest day took ${worst.toFixed(0)} ms`);
+  // Cost, as this process's CPU time for the median day after a warm-up run. Wall time was flaky: on a loaded machine
+  // the same days took 128 to 364 ms at the median and over a second at worst, while CPU time stayed at 23-24 ms
+  // (2026-11-30, load average 54-106). 150 ms leaves room for a slower CI machine and still fails a 10x slower sim:
+  // with each day's bots run ten times the median rose to 188-196 ms of CPU and the check failed.
+  lanternBots('2026-11-30');
+  const took = [];
+  for (let d = 0; d < 30; d++) { const c0 = process.cpuUsage(); lanternBots(new Date(Date.UTC(2026, 11, 1) + d * 864e5).toISOString().slice(0, 10)); const c = process.cpuUsage(c0); took.push((c.user + c.system) / 1000); }
+  took.sort((a, b) => a - b);
+  assert.ok(took[15] < 150, `the median day took ${took[15].toFixed(0)} ms of CPU (slowest ${took[29].toFixed(0)} ms)`);
   // A run cut short by the step cap is left out rather than shown as a score.
   const was = BOT_RUN.steps; BOT_RUN.steps = 10;
   try { assert.deepEqual(lanternBots('2026-11-30'), []); } finally { BOT_RUN.steps = was; }

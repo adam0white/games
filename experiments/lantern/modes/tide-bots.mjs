@@ -13,7 +13,7 @@ if (mutate) registerHooks({ load(url, context, next) { // the channel burns the 
   return { ...out, source: src.replace(from, 'cf.burn * (0.1 + 1.9 * flow.rush)') };
 } });
 const { start, tick, current, jet, strength, reach, rating, config, centre, half, NIGHTS, NEW, CLEAR, GRACE, DT } = await import('./tide-sim.js?v=4');
-import { speed, nightPace, BOAT } from '../sim.js?v=19';
+import { speed, nightPace, BOAT } from '../sim.js?v=20';
 
 const args = process.argv.slice(2).filter(a => !a.startsWith('--') && a !== 'tide');
 const SEEDS = Number(args[0] ?? 120);

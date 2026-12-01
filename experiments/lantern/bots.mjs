@@ -7,7 +7,7 @@
 //   node experiments/lantern/bots.mjs duet [--mutate]   Duet's claims (modes/duet-bots.mjs)
 //   node experiments/lantern/bots.mjs race [--mutate]   Race's claims (modes/race-bots.mjs)
 //   node experiments/lantern/bots.mjs flame [--mutate]   Pass the Flame's link and leg (modes/flame-bots.mjs)
-import { create, step, centre, half, score, progress, towerStage, GOAL, BOAT, DT } from './sim.js?v=19';
+import { create, step, centre, half, score, progress, towerStage, GOAL, BOAT, DT } from './sim.js?v=20';
 import { policies, steer } from './policies.mjs?v=1'; // drift, careful, greedy
 if (process.argv[2] === 'ripples') { // the 3D view's water: its own claims (ripple-bots.mjs), in its own process
   const { spawnSync } = await import('node:child_process');
@@ -94,7 +94,7 @@ if (!SUB && process.argv[3] === 'audit') for (const stage of (process.argv[4] ? 
 // --mutate nudges one boat by 1e-12 of a river width in one run; the check must catch it and fail.
 if (SUB === 'parity') {
   const { simAt } = await import('./sim-at.mjs?v=1');
-  const main = await simAt('origin/main'), now = await import('./sim.js?v=19');
+  const main = await simAt('origin/main'), now = await import('./sim.js?v=20');
   const seeds = Number(process.argv.find((a, i) => i > 2 && /^\d+$/.test(a)) ?? 40), mutated = flags.includes('--mutate'); // flags were taken out of argv above
   const cases = [[1], [2], [3], [4], [5], [6], [12], [20], [30], [50], [0], [-101], [-151], [3, ['boost', 'slow', 'heart']], [8, ['size', 'magnet', 'flare', 'shield']], [5, undefined, { hearts: 2, calm: 3, pull: 2 }]];
   const build = (sim, seed, [stage, set, stats]) => stage <= -100 ? sim.create(seed, sim.towerStage(-stage - 100), 'tower', set, stats, -stage - 100) : sim.create(seed, stage || 1, !stage, set, stats);

@@ -693,7 +693,7 @@ const GAMES = {
     // Today's river: the same seed for the whole UTC day, its own shared board, and nothing on the endless boards.
     const d0 = dposts.length; assert.ok(dposts.every(b => b.remove === true), 'only removals reached the daily board so far');
     const rows0 = (await state()).board.length, best0 = (await saved())['lantern-best-endless'], seedNow = () => page.evaluate(() => window.lanternSim().seed);
-    await page.click('#toModes'); await page.click('#daily'); assert.equal((await state()).daily, true, 'daily on from the menu'); const seed1 = await seedNow(); await endlessRun();
+    await page.click('#toModes'); await page.click('#daily'); assert.equal((await state()).screen, 'dayStart', 'today\'s river opens on its start card'); await page.click('#dayStartGo'); assert.equal((await state()).daily, true, 'daily on from the menu'); const seed1 = await seedNow(); await endlessRun();
     assert.match(await page.textContent('#line'), /Today's river: your best today is \d+/); assert.equal(dposts.length - d0 + dstarts.length, 0, 'not sharing: nothing is sent');
     const kept1 = JSON.parse((await saved())['lantern-daily']); assert.match(kept1.d, /^\d{4}-\d\d-\d\d$/); assert.ok(kept1.s >= 30);
     assert.equal((await state()).board.length, rows0, 'a daily run stays off the phone\'s endless board'); assert.equal((await saved())['lantern-best-endless'], best0);
@@ -1007,7 +1007,7 @@ const GAMES = {
       await serve({ t: 'roster', ids: [1, 2] }); await serve({ t: 'round', seed: 12345, start: await page.evaluate(() => Date.now() + 1500) });
       await until(page, () => window.lanternState().screen === 'play' && window.lanternMode().phase === 'countdown', 'the round counts down');
       assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('raceCount')).display), 'grid', 'the countdown shows');
-      const hearts = await page.evaluate(async () => { const { create } = await import('/lantern/sim.js?v=19'), m = window.lanternMode(), s = window.lanternSim(); return [s.hearts, create(m.seed, m.night, false, []).hearts, s.powers.length]; });
+      const hearts = await page.evaluate(async () => { const { create } = await import('/lantern/sim.js?v=20'), m = window.lanternMode(), s = window.lanternSim(); return [s.hearts, create(m.seed, m.night, false, []).hearts, s.powers.length]; });
       assert.deepEqual(hearts.slice(0, 2), [hearts[1], hearts[1]], 'a race starts bare: no stats');
       await until(page, () => window.lanternMode().phase === 'race', 'the race starts', 6000);
       await page.evaluate(() => { const s = window.lanternSim(); s.safe = 1e9; s.rocks = []; s.next = Infinity; });
@@ -1179,6 +1179,18 @@ const GAMES = {
     await page.evaluate(() => { window.__ant.s.player.safe = 0; window.__ant.s.oldAt = window.__ant.s.t + 0.05; }); await until(page, () => (window.__ant.s.oldHunts || 0) > 0, 'one of them hunts');
     await page.evaluate(() => { const s = window.__ant.s, m = s.mobs.find(o => o.old); Object.assign(m, { x: s.player.x + 130, y: s.player.y, a: Math.PI, hunt: 6, alert: true, skillCd: 0, tire: 0 }); s.mobs = [m]; s.player.safe = 0; }); await until(page, () => (window.__ant.s.oldSkills || 0) > 0, 'it uses its skill');
     await page.click('#pause'); await page.click('#paused .toMenu'); await page.reload(); assert.equal(await page.evaluate(() => window.__ant.save.old.length), 3, 'they are kept in the save');
+    // A climb already won and kept going ("Keep roaming"): the save holds the top animal at full xp. Continuing it is not a
+    // second win (lab-uvb: such resumes logged 'win' 0.1 s in and showed the winning card again).
+    await page.evaluate(([k, st]) => localStorage.setItem(k, JSON.stringify({ skin: { c: '#3a2a22', p: 'plain' }, stack: st, xp: 8 + 18, sound: true, look: 1, wild: false })), [KEY, ladder]);
+    await page.reload(); const sentBefore = labRuns(page, 'ant-promotion').length; await page.click('#continue');
+    await page.evaluate(() => { window.__ant.s.player.safe = 99; });
+    await until(page, () => window.__ant.mode === 'win' || window.__ant.s?.t > 0.4, 'a few steps of the resumed top save, or the winning card'); // the false win came on the first step
+    assert.equal(await mode(), 'play', 'a resumed won climb shows no winning card');
+    await page.click('#pause'); await page.click('#paused .toMenu');
+    for (let i = 0; i < 80 && !labRuns(page, 'ant-promotion').slice(sentBefore).some(r => r.data.start?.level === 18); i++) await sleep(100); // sending is asynchronous
+    const resumed = labRuns(page, 'ant-promotion').slice(sentBefore).filter(r => r.data.start?.how === 'continue' && r.data.start?.level === 18 && r.data.start?.xp === 26);
+    assert.equal(resumed.length, 1, 'the resumed run was sent');
+    assert.deepEqual((resumed[0].data.events ?? []).filter(e => e.type === 'win'), [], 'a resumed won climb logs no win');
     await page.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, kept]); await page.reload(); await page.click('#continue');
     // The Living look (look 4, from the lab page ant-creatures): chosen with the Look button, every animal on a rig; a death
     // and going on in it; then the button goes round to the look the player had, and the save keeps it.
@@ -1476,6 +1488,32 @@ const GAMES = {
     await page.goto(`${base}/notes/button.js`); await page.evaluate(() => { localStorage.clear(); localStorage.setItem('pitch:v1', '{"played":1,"level":1,"lossStreak":0,"wins":1,"sound":true,"daily":{}}'); });
     await page.goto(`${base}/small/pitch/`); await page.click('#play'); await sleep(4500); assert.equal(await on(), false, 'hint: never shown to a returning player');
   },
+  // Fix-It Stall (lab-7rm): its help is a hold-and-move on the first job. A bare tap before the help has shown is not that move,
+  // so it neither ends the help nor writes its key (the hint used to retire on it, before the player had seen it); two bare
+  // taps bring the help at once; the move itself ends it for good.
+  async 'hint fixit'(page) {
+    const KEY = 'fixit:hint', on = () => page.evaluate(() => !!document.querySelector('.kit-hint.on'));
+    const open = async () => {
+      await page.goto(`${base}/notes/button.js`); await page.evaluate(() => localStorage.clear());
+      await page.goto(`${base}/fixit/?labRunSource=agent&lang=en`); await until(page, () => window.fixitState?.().screen === 'menu', 'menu');
+      await page.click('#play'); if (await page.isVisible('#startLevel')) await page.click('#startLevel');
+      await until(page, () => { const s = window.fixitState(); return s.playing && !s.paused && s.phase === 'work' && s.job === 0; }, 'the first job on the bench');
+    };
+    const tap = () => page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(), x = r.x + r.width * 0.15, y = r.y + r.height * 0.3, el = document.getElementById('c');
+      for (const type of ['pointerdown', 'pointerup']) el.dispatchEvent(new PointerEvent(type, { pointerId: 11, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true })); });
+    await open(); await sleep(400); assert.equal(await on(), false, 'hint: not before the delay');
+    await tap(); await sleep(300);
+    assert.equal(await page.evaluate(() => document.querySelectorAll('.kit-hint').length), 1, 'hint: a bare tap before it shows does not end it');
+    assert.equal(await page.evaluate(k => localStorage.getItem(k), KEY), null, 'hint: a bare tap does not mark the player as taught');
+    await until(page, () => !!document.querySelector('.kit-hint.on'), 'hint: shown after the delay all the same', 3500 + 8000);
+    await open(); const t0 = Date.now(); await tap(); await sleep(150); await tap();
+    await until(page, () => !!document.querySelector('.kit-hint.on'), 'hint: two bare taps bring it at once', 3000);
+    assert.ok(Date.now() - t0 < 3500, 'hint: brought before its delay');
+    const { x, y } = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 40, y, { steps: 4 }); await page.mouse.up();
+    assert.equal(await page.evaluate(() => document.querySelectorAll('.kit-hint').length), 0, 'hint: the move ends it');
+    assert.equal(await page.evaluate(k => localStorage.getItem(k), KEY), '1', 'hint: the player is remembered');
+  },
   'hint small/ring': page => hinted(page, { path: '/small/ring/', play: '#play', resume: '#resume', key: 'ring:hint', delay: 3000, before: () => window.__ring.threadPoints, moved: n => window.__ring.threadPoints > n || window.__ring.fingerDown, legacy: { 'ring:v1': '{"v":1,"sound":true,"nights":2,"dawns":1,"best":412,"bestRing":16,"endless":false,"endlessBest":0,"daily":{}}' } }),
   // Old /proto/ links move to the top level with their query; the new URL plays to its first frame.
   // Pass the Flame, a mode inside Lantern (modes/flame.js). It took the place of the lab pages flame-a and flame-b: a link of
@@ -1664,7 +1702,7 @@ const GAMES = {
     for (const bad of ['k2j9x.0.1', 'k2j9x.100001.1', 'k2j9x.101.129']) { await page.goto(`${base}/lantern/?lang=en&dare=${bad}`); await until(page, () => window.lanternState, 'load'); assert.ok(await page.isHidden('#dareCard'), `${bad}: a score the mode cannot make shows no dare`); }
     // A tower dare: the same level from the same floor, scored in percent; the player's own climb is untouched.
     await page.evaluate(() => { localStorage.setItem('lantern-tower-at', '4'); localStorage.setItem('lantern-tower-floor', '0'); });
-    const tower = await page.evaluate(async () => { const { riverBits } = await import('/lantern/dare-river.js?v=5'); const { create } = await import('/lantern/sim.js?v=19'); return riverBits(create(99, 2, 'tower', [], {}, 12, 0), 2); });
+    const tower = await page.evaluate(async () => { const { riverBits } = await import('/lantern/dare-river.js?v=6'); const { create } = await import('/lantern/sim.js?v=20'); return riverBits(create(99, 2, 'tower', [], {}, 12, 0), 2); });
     await page.goto(`${base}/lantern/?lang=en&dare=2r.19.${tower}.Sam`);
     await until(page, () => window.lanternState, 'load'); assert.ok(await page.isHidden('#dareCard'), 'a score below the starting floor is invalid');
     await page.goto(`${base}/lantern/?lang=en&dare=2r.40.${tower}.Sam`); await until(page, () => !document.getElementById('dareCard').hidden, 'a tower dare');
@@ -1703,7 +1741,7 @@ const GAMES = {
       finally { Math.random = random; }
     });
     const practice = await page.evaluate(async () => {
-      const { centre, half } = await import('/lantern/sim.js?v=19');
+      const { centre, half } = await import('/lantern/sim.js?v=20');
       const river = window.lanternSim(), firstX = river.x, limit = performance.now() + 65000;
       const keyEvent = (type, key) => window.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
       let held = '', failure, passed, rockAt;
@@ -2016,6 +2054,14 @@ const GAMES = {
         await until(page, () => window.lanternState().screen === 'card', 'the endless card');
         assert.ok(await page.isVisible('#ask'), `${label}: the leaderboard question`);
         assert.deepEqual(await fit('#card > div', true), [], `${label} endless card with the question`);
+        // Today's river: its start card, then its result card with the question in the daily's words.
+        await page.click('#toMenu'); await page.click('#toModes'); await page.click('#daily'); await until(page, () => window.lanternState().screen === 'dayStart', 'the daily start card');
+        assert.deepEqual(await fit('#dayStart > div'), [], `${label} daily start card`);
+        await page.click('#dayStartGo'); await until(page, () => window.lanternState().playing, 'a daily run');
+        await page.evaluate(() => { Object.assign(window.lanternSim(), { t: 40, taken: 9, embersMissed: 2, grazes: 2, extra: 80, safe: 5, light: 0.00001, warm: 0 }); });
+        await until(page, () => window.lanternState().screen === 'card', 'the daily card');
+        assert.ok(await page.isVisible('#ask'), `${label}: the daily's leaderboard question`);
+        assert.deepEqual(await fit('#card > div', true), [], `${label} daily card with the question`);
       }
     }
   },
@@ -2334,6 +2380,8 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
       for (const item of pulse.feed) item.t += Date.now();
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(pulse) });
     });
+    // Lantern's start of Today's river reads today's board for the par (a GET only): an empty board, unless a check routes it itself.
+    await context.route('**/lab-api/board/lantern-daily', route => route.request().method() === 'GET' ? route.fulfill({ status: 200, contentType: 'application/json', body: '{"rows":[]}' }) : route.fallback());
     // Lantern's weekly co-op river (kit/river.js, /lab-api/river): a fixed answer. The Lantern check routes the page itself to count what is sent.
     await context.route('**/lab-api/river', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(route.request().method() === 'GET' ? { week: '2026-W49', total: 41_500, goal: 100_000, people: 7, done: false } : { ok: true }) }));
     // Count audio contexts and their suspend and resume calls, so the checks can see what the sound code did.

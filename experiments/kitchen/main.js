@@ -176,7 +176,7 @@ const show = screens(['menu', 'paused', 'extra', 'dayEnd', 'shop'], name => {
   // Off play, nothing of a station stays out: no Chop button; and off the pause card the knife, flames and pan go back.
   if (name !== 'play') chopBtn(false);
   { const on = !!rush && (playing || name === 'paused'); $('rail').style.display = on ? 'flex' : 'none'; $('rail').style.visibility = playing ? '' : 'hidden'; $('rushHud').style.display = on ? 'flex' : 'none'; $('rank').style.display = on ? 'none' : ''; $('coins').style.display = on ? 'none' : ''; document.body.classList.toggle('rush', on); $('rushMission').style.visibility = playing ? '' : 'hidden'; }
-  if (art && !playing && name !== 'paused') { art.knife.rest(); if (flames) flames.visible = false; art.pan.rotation.x = 0; art.panGlow.material.opacity = 0; }
+  if (art && !playing && name !== 'paused') { art.knife.rest(); if (flames) flames.visible = false; art.pan.rotation.x = 0; art.panGlow.material.opacity = 0; art.microLight.intensity = 0; art.microGlass.material.opacity = 0; }
   if (name === 'menu') menu();
   if (name === 'play') missionChip();
   // A story card waits under the pause and extra cards; leaving for the menu drops it.
@@ -1173,7 +1173,7 @@ const readRush = () => {
   if (Number.isFinite(raw.rung)) out.rung = Math.max(0, Math.min(sh.LADDER.length, Math.floor(raw.rung)));
   for (const f of ['fails', 'rungs']) for (const [k, v] of Object.entries(raw[f] && typeof raw[f] === 'object' ? raw[f] : {})) if (sh.LADDER[k] && Number.isFinite(v) && v >= 1) out[f][Number(k)] = Math.min(f === 'rungs' ? 3 : 99, Math.floor(v));
   if (Number.isFinite(raw.turn)) out.turn = Math.max(0, Math.floor(raw.turn) % 1e6);
-  if (raw.seen && typeof raw.seen === 'object') out.seen = Object.fromEntries(['rich', 'rude', 'picky', 'sneaky'].filter(m => raw.seen[m]).map(m => [m, 1]));
+  if (raw.seen && typeof raw.seen === 'object') out.seen = Object.fromEntries(['rich', 'rude', 'picky', 'sneaky', 'juggle'].filter(m => raw.seen[m]).map(m => [m, 1]));
   return out;
 };
 const rushSave = readRush();
@@ -1386,7 +1386,7 @@ addEventListener('pointerup', ev => {
 addEventListener('pointercancel', () => { chipDown = null; }, true);
 function openActs(e) {
   const s = rush; if (s?.away && phase === 'sky') { floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, t('awayNoActs'), 'bad'); SFX.wrong(); return; }   // the wheel is for a cook with no dish at the counter
-  if (!s || phase !== 'sky' || s.at || paused || fight || actsFor) return;
+  if (!s || phase !== 'sky' || s.at || s.hold || paused || fight || actsFor) return;
   if (s.nerve <= 0) { floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, t('actsNone'), 'bad'); SFX.wrong(); return; }
   if (e.ready) return;
   actsFor = e; actsAt = performance.now(); s.hold = true; SFX.spin(); coach(null);
@@ -1545,7 +1545,7 @@ function stepRush(dt) {
 const STATIONS = ['chop', 'fry', 'micro', 'blend'];
 function swapState() {
   const s = rush;
-  if (!s?.juggle || s.over || paused || fight || actsFor || storyOpen()) return null;
+  if (!s?.juggle || s.over || s.hold || paused || fight || actsFor || storyOpen()) return null;   // hold covers the sheet, the fight and the beat after it
   if (phase === 'sky' && s.away) return 'back';
   if (phase === 'sky' && !s.at && s.line.some(x => x.ready)) return 'cook';
   if (!s.away && g?.rush && cook && !cook.over && STATIONS.includes(phase)) return 'sky';
