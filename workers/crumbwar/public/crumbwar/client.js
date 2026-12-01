@@ -7,7 +7,7 @@ import { getMode, RANKS, RANK_AT, rankOf, GRASS, inGrass } from '/crumbwar/share
 import * as P from '/crumbwar/shared/proto.js';
 import { byteOf, angleOf } from '/crumbwar/shared/move.js';
 import { Predictor } from '/crumbwar/shared/predict.js';
-import { UPDATE_CODE, mayReload } from '/crumbwar/shared/version.js';
+import { UPDATE_CODE, mayReload, takeUpdateNotice } from '/crumbwar/shared/version.js';
 import { tables } from '/crumbwar/words.js';
 
 // Words in the player's language, from the shared kit (/kit/i18n.js, served by the games-static site on this origin).
@@ -147,6 +147,9 @@ const rankName = i => t('ranks')[i] ?? RANKS[i];
 // *x* in a table value is drawn bold.
 let status = null;
 function setStatus(key, vars) { status = key ? [key, vars] : null; $('status').textContent = key ? t(key, vars) : ''; }
+let updateStore;
+try { updateStore = sessionStorage; } catch {}
+if (takeUpdateNotice(updateStore)) setStatus('updated');
 function redraw() {
   const modeName = t('mode' + modeKeys[mode.name]);
   document.title = t('heading', { mode: modeName });
@@ -221,8 +224,7 @@ function leaveSeat() {
 function updated() {
   ws = null; playing = false; record.end('lost-connection');
   leaveSeat();
-  let store = null; try { store = sessionStorage; } catch {}
-  if (mayReload(store, Date.now())) { disablePlay(true); setStatus('reloading'); location.reload(); return; }
+  if (mayReload(updateStore, Date.now())) { disablePlay(true); setStatus('reloading'); location.reload(); return; }
   disablePlay(false); setStatus('updatedReload');
 }
 

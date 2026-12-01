@@ -1,6 +1,6 @@
 import { ARENA_API, LEGACY_ARENA_API, POOL } from './arena-config.mjs';
 import { addrKey } from './addr-key.mjs';
-import { guestCookie, LEGACY_COOKIE_PATH, newGuest, readGuest, UUID } from './arena-identity.mjs';
+import { guestCookie, LEGACY_COOKIE_PATH, newGuest, readGuest, UUID, validAdminKey } from './arena-identity.mjs';
 import { BOT_ANCHORS } from '../public/haul/bot-anchors.js';
 import { botListing, DAY_MS } from '../public/haul/ratings.js';
 import { HAUL_VERSION } from '../public/haul/play/wire.js';
@@ -47,6 +47,14 @@ export async function arenaFetch(request, env) {
   const url = new URL(request.url);
   const legacy = url.pathname.startsWith(LEGACY_ARENA_API);
   const action = url.pathname.slice((legacy ? LEGACY_ARENA_API : ARENA_API).length);
+  if (action === 'admin/unpublish') {
+    if (!await validAdminKey(request.headers.get('Authorization'), env.LOADTEST_KEY)) return fail(404, 'Unknown Arena route.');
+    if (request.method !== 'POST') return fail(405, 'Method not allowed.', { Allow: 'POST' });
+    const body = await readBody(request);
+    if (typeof body?.alias !== 'string' || !body.alias.length || [...body.alias].length > 24) return new Response(null, { status: 400 });
+    await env.ARENA.getByName(POOL).unpublish(body.alias);
+    return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
+  }
   if (!reads.has(action) && !writes.has(action)) return fail(404, 'Unknown Arena route.');
   const method = writes.has(action) ? 'POST' : 'GET';
   if (request.method !== method) return fail(405, 'Method not allowed.', { Allow: method });

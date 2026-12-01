@@ -116,7 +116,7 @@ browser ── WebSocket ──> Worker (/crumbwar/play)
 ```
 
 1. **One Room Durable Object per room, server-authoritative.** The client sends only a heading, a move flag and a sprint flag. The server owns position, health, score and food. Cost: every room pays for its own tick loop; nothing is shared between rooms.
-2. **A separate Worker**, `games-crumbwar`, on routes more specific than the static site's. The static site's deploy and this one cannot break each other. Cost: one more Worker to deploy; `crumbwar` is listed in `reservedPaths` so no experiment can take the path.
+2. **A separate Worker**, `games-crumbwar`, on routes more specific than the static site's. The static site's deploy and this one cannot break each other. This adds one Worker to deploy. The static site's `worker-settings.mjs` reserves both `crumbwar` and `haul` so experiments cannot use either path.
 3. **Fixed 20 Hz tick, snapshots at 10 Hz.** Each client gets its snapshot on the tick that matches its ant id (odd or even), so the send cost is spread over both ticks. Other ants are drawn 150 ms in the past and interpolated. Cost: you see other ants 150 ms plus latency late. Bites are resolved on the server, so a bite that looked like a hit can miss. There is no lag compensation yet.
 4. **A room cannot hibernate while it runs.** The tick loop is a timer, and a timer keeps the object in memory (Cloudflare documentation). The room uses the hibernation WebSocket API anyway, because it is the documented API and costs nothing. When the last person leaves, the room stops its loop after 5 seconds, drops the world and can then be evicted. Bots never play alone.
 5. **No game state in storage.** The world lives in memory only. Storage holds two small things for alerts (see "Alerts"): one row per running room, and the regional list of alerts. A deploy or an eviction ends the round for that room. The page reconnects by itself (4 tries) and a ghost of a dropped player is kept 30 seconds so a short network gap resumes the same ant.
@@ -279,7 +279,7 @@ Seen in Playwright against `wrangler dev`, at 390x844, in Chromium and in WebKit
 
 A known cost: after a `PROTO` bump, a directory that restarted knows no rooms, so it can offer three old rooms in a row. That join gets 503 until the rooms' reports arrive, within 15 s.
 
-Not verified: two code versions running at once on Cloudflare (this cannot be made locally; the stale room above was simulated in one version). A real cache serving an old page. Gradual deployments (two Worker versions serving at once) were not considered beyond the loop guard. After an update reload, the page shows the start card with no note, and the person presses Play again; a join that starts by itself would skip the recording notice rule.
+Not verified: two code versions running at once on Cloudflare (this cannot be made locally; the stale room above was simulated in one version). A real cache serving an old page. Gradual deployments (two Worker versions serving at once) were not considered beyond the loop guard. After an update reload, the start card shows “Updated” or “Güncellendi” once. The player presses Play to join (`test/page-review.test.mjs`).
 
 **Deploy order.** Deploy this change alone, with `PROTO` still 1. Every room and page then agrees. Rooms from before it keep running until they empty and need no check, because their protocol is also 1. A later deploy that changes the wire format or the shared constants raises `PROTO` in the same commit. A rollback past this change removes the check; the rolled-back page and rooms then behave as before it.
 
@@ -321,7 +321,7 @@ Logged 2026-11-24. The gap, burn and rate limit tests used about 250 GB-s of dur
 - All deployed tests ran from one place into one region. Rooms in other regions and players far from their room are untested.
 - **A deploy and a running room (seen 2026-11-24).** A room with 10 test clients ran across a deploy. No socket closed, no alert was raised, and four minutes later the room still ran the old version and accepted new joins, while a new room ran the new version. So a deploy does not end a round at once; an occupied room keeps the old server code until Cloudflare restarts it, and the page is the new one. A deploy that changes the wire format or `shared/config.js` can therefore put a new page on an old room. The density change did this for a few minutes with test clients only. A version check at join now handles this (see "Version check"); it was not tested across a real deploy. The `room_redeployed` path was not exercised by this test.
 - The time a tick takes cannot be measured inside a deployed object, because the clock does not advance during execution there (from memory of the Workers security model; not re-read). The late-tick counters do not show it either (see "Overload, on purpose"); use `ticksPerSecond`.
-- Exercised once by hand over real sockets against `wrangler dev` (2026-11-23), not by an automated test: resume returns the same ant; a 9 byte message, a text message and a 200 message burst each close the socket with 1008; the fifth socket from one address is refused; a client that never pings is removed after 8 to 9 seconds. Never exercised: the idle kick and the 3 retries when a room is full.
+- Exercised once by hand over real sockets against `wrangler dev` (2026-11-23), not by an automated test: resume returns the same ant; a 9 byte message, a text message and a 200 message burst each close the socket with 1008; the fifth socket from one address is refused; a client that never pings is removed after 8 to 9 seconds. Room tests now cover the idle kick (4003) and all three admission attempts when rooms are full. These two cases still lack a live socket check.
 - Under `wrangler dev` only, a socket the room closes from its tick loop stays in the closing state. The page does not depend on the close event: five seconds without a message ends the socket and reconnects.
 - The page was checked in headless Chromium at phone size only (joins through the directory, steers at 150 units a second in the direction dragged, stops on release, no console errors). It has not been checked on a real phone or in WebKit.
 
@@ -406,7 +406,7 @@ The local benchmark includes decisions, simulation, per-client snapshots, scoreb
 | Feast | 1147.4 | 1679.0 | 0.921 ms | 0.922 / 0.896–0.946 ms |
 | Rush | 952.5 | 1355.5 | **1.085 ms: fails** | 1.087 / 1.027–1.142 ms |
 
-All byte targets pass. Rush misses the 240-ant CPU target by 8.5%. This is an unresolved acceptance failure. Rush is implemented and linked, but it does not meet every requested gate.
+Rush later passed the 240-ant gate at 0.821 ms per tick across three runs (`NOTES.md`, “Verification and handoff from the earlier crew build”). A subsequent loaded-host sample with `node loadtest/bench.mjs --modes rush 240` averaged 33.569 ms elapsed and 2.539 ms process CPU per tick. A quiet-host repeat against the 1 ms elapsed target remains open.
 
 An optional ally-count optimization matched 460800 command tuples and world hashes in twelve seeded cases. A subsequent benchmark was aborted after nine rows during severe host slowdown: Rush measured 103.311 ms elapsed per tick versus 3.327 ms process CPU. A final test rerun also reached its 120-second limit without results. The optional optimization was reverted. The delivered bot code matches the completed benchmark and the completed 65-test suite. No performance pass is inferred from the interrupted runs.
 
@@ -441,7 +441,7 @@ Tried and reverted: a Feast bot brain that sprints for 1.5 seconds and then walk
 Measured after the changes, pinned Node 26.12.0:
 
 - `node --test test/`: 66 tests, 66 pass (Node 26.13.1).
-- `loadtest/bots.mjs`: 17 of 18 cases pass. Feast with 12 people, seed 42, reaches the top half at 155 seconds against a 120-second target. With the old growth rules in the same code that case never reached the top half.
+- The Feast seed-42 miss is resolved. With 12 people, `node loadtest/bots.mjs --modes feast --seeds 42` now reaches the top half in 2 seconds against the 120-second target.
 - Bytes per client per second are unchanged for Classic and Rush (1040.2 / 1522.9 and 954.5 / 1357.5).
 - CPU is inconclusive. The host load average was 8 to 104. Classic at 240 ants measured 1.02 to 1.91 ms against the recorded 0.82. Rush at 240 ants measured 1.02 ms at best. A profile puts 34% of Rush time in snapshot building, 14% in `antsNear` and 13% in bot decisions. No optimization was made.
 
@@ -542,11 +542,13 @@ Unverified: a native Turkish speaker's read of the wording; the Feast results pa
 
 ## Haul lobby and bot habits, 2026-11-28
 
+Haul implements the shared-haul proposal. Both sides assign ants to one cracker, and the difference in pulling force moves it (`public/haul/play/sim.js`).
+
 Climb is the default home layout. Doors and Arena use the same queue, bot offers, guest profile and standings. The home setting and a valid `?home=` select the layout. A recorded run includes the selected layout. The next admitted recording can also include the net change made in the lobby.
 
 Pressing Play in Arena allows the client to accept the server's nearest rated bot offer after 15 seconds. A restored queue, an unrated offer and changed match terms require a player choice. Practice while queued suspends automatic acceptance while the practice frame is open.
 
-An Arena horn win against a named bot reveals its habit and, with Bot tips enabled, its after-loss cue. This applies at any rating allowance. Coach always teaches its habit. A horn win marks that bot beaten. A tester unlock marks every bot beaten and persists for that guest. The ladder records actual horn wins separately. Prior tester actions did not record a separate flag. The anonymous open-match and queue-practice rooms can read a guest's earned helpers but have no guest match history of their own.
+An Arena horn win against a named bot reveals its habit and, with Bot tips enabled, its after-loss cue. This applies at any rating allowance. Coach always teaches its habit. With Bot tips enabled, its loss cue appears from the first match. A horn win marks that bot beaten. A tester unlock marks every bot beaten and persists for that guest. The ladder records actual horn wins separately. Prior tester actions did not record a separate flag. The anonymous open-match and queue-practice rooms can read a guest's earned helpers but have no guest match history of their own.
 
 The server calculation is in `src/arena-ladder.mjs`. The page state and recording checks are in `test/arena-page.test.mjs` and `test/haul-page.test.mjs`.
 
@@ -576,7 +578,7 @@ A review that assumes the attacker reads and edits the page and talks to the Wor
 - **Tester unlock is honoured by the server.** Any guest can POST `tester-unlock`; the page only hides the button. For a fresh 1500 guest it adds only Marshal, since every other bot is already unlocked at 1500. Marshal is then rated, which `test/arena-ladder.test.mjs` asserts on purpose. It also marks every bot beaten for habit reveals. Making tester-unlocked bots unrated is an owner decision.
 - **Leaving before the first order is a void.** A guest can see the seed and layout of a rated bot match, leave, and redraw at no cost. The rule protects a failed first connection. The edge is the choice between two layouts.
 - **Skill.** Every bot has a learnable counter. Farming a bot by skill, within its range and allowance, is intended.
-- **Aliases.** Profile saves check aliases with the shared `rudeName` filter. Its short English list misses some offensive names. Players can choose the same alias. There is no moderation tool. A published alias is the first thing to remove if this happens.
+- **Aliases.** Profile saves check aliases with the shared `rudeName` filter. Its short English list misses some offensive names. Players can choose the same alias. To hide every published entry with the same exact alias, send a JSON object with the `alias` field to `POST /haul/api/arena/admin/unpublish`. Use the load-test key as the bearer token.
 - **One Arena object.** `status` is not limited per address, because a queued page polls it every second. `play` is not limited either: a dropped match page redials every 500 ms for 22 s, so two players on one address could pass 60 a minute, and a refused redial is a forfeit. Each `play` costs one roster read. A flood from many addresses can still slow the ladder for everyone. Cloudflare's rate limiting rules would be the next step.
 - **Casual Haul.** Casual tables are unrated. The regional seat cap and join rate limit both apply (see the December 1 Worker changes below).
 - **Not verified:** that `redact_query_string` also covers traces and the internal room request (which carries the address, not the key).
@@ -604,10 +606,10 @@ Accepted, or for the owner:
 
 - **Openings from public positions.** Hiding the seed closes Pollen and Marshal only. Tug and Tempo choose their crew from the sugar position, which every frame shows from tick 0. Over seeds 1 to 20000 on the long layout, Tug commits 2, 16 or 20 ants (35%, 61%, 4%) and Tempo 4, 10, 12 or 20 (21%, 18%, 11%, 51%). Their first order comes at tick 20, so a page has 1 s to leave for a void and redraw. The lever is the void-before-first-order rule, which is the owner's call.
 - **The bots are predictable.** A policy reads only the public frame and its events (a test asserts this), so a page can run `BOTS[id].decide` itself and know the bot's next order, except for a seeded opening, which now shows only when the bot pulls. Rival fixes its plan a few ticks before it acts. This follows from bots that must stay byte-identical and have a learnable counter.
-- **Queue dodge.** Live: two guests paired twice; the first saw the second's published alias in `status`, never connected, and both matches voided with no rating change. It can repeat, because the pair limit counts started games only, and each dodge costs the other player 15 s. Two fixes, both the owner's choice: a no-show forfeits when the other seat connected (this removes the failed-first-connection protection), or `status` names the opponent only after the start.
+- **Queue dodge.** The ladder now reveals a published opponent alias in `status` only after the match starts. A no-show still voids the match.
 - **Pausing.** Ticks stop while a seat is away (live: a 3 s absence advanced one tick). A seat has 12 s of absence per match, so a human can freeze a bot match to think. The grace protects a dropped phone.
-- **Practice and casual rooms are worse than round 1 stated.** Practice has one seat, so every join is a new 20 Hz object. Live: 60 practice joins from one address in one minute held 60 rooms. A ping every 12 s and rematch votes keep each alive, so after ten minutes one address can hold about 600. A cap needs a per-address count across rooms (a directory keyed by address), a Cloudflare rate limiting rule, or a human check at join.
-- **Storage growth.** The Arena keeps a player row per guest (up to 60 a minute per address) and every match, and never prunes them. A match object keeps its record after settling, so a late redial gets the same result. Pruning idle guests needs a creation time column.
+- **Practice room cap.** Each regional Haul directory now limits an ordinary address to six live seats by default, including across practice rooms (`src/directory.mjs`).
+- **Storage growth.** The ladder retains match history. Its daily alarm removes unpublished guests idle for 30 days if they have zero ranked human games, no completed non-void game of any kind, and no active match.
 - **Not verified:** slowloris on the upgrade and fragmented frames. Cloudflare's edge terminates both before the Worker, and wrangler dev does not reproduce that. The `POLL_LIMIT` namespace id 7011 is assumed unused in the account.
 
 ### Worker cost, rating and retention changes, 2026-12-01
@@ -617,5 +619,5 @@ Accepted, or for the owner:
 3. The Arena caches the public board and each published guest's rank count in memory for five seconds. A profile change or settlement invalidates both. Queue and match state still update on each poll.
 4. The schema upgrade permanently marks players who qualified under the previous five-game rule, including rated forfeits. Other players establish at their fifth rated human or bot horn. Rated forfeits still count toward game totals and any applicable bot allowance. The lobby's placement counter and public board labels currently use those totals. Under the existing Elo rule, a provisional payer gives an established gainer zero points. The round-robin load test checks that case and uses established opponents for the subsequent rating unlock.
 5. Resume and avoid accept regional room numbers with one to five digits.
-6. ArenaMatch retains a settled result for one day, then its alarm deletes the object's storage. The watchdog still handles unfinished matches. An older settled object starts its retention period on its next visit. The ladder keeps its guest rows and match history.
+6. ArenaMatch retains a settled result for one day, then its alarm deletes the object's storage. The watchdog still handles unfinished matches. An older settled object starts its retention period on its next visit. The ladder retains match history and prunes idle guests as described above.
 7. A table runs its opening game and up to 20 rematches. The final end card offers Leave. If a cached v7 page votes again, the room sends close code 4005 so the page offers Reload. Address-cap refusals use WebSocket close code 4029 so the play page can explain the limit in English or Turkish. Keyed load-test joins bypass the seat cap.

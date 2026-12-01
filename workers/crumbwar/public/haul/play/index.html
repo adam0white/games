@@ -57,9 +57,10 @@
                 <span id="rival-allocation">Player · Pull 0</span>
               </div>
               <div class="allocation-track">
-                <input id="allocation" type="range" min="0" max="20" value="0" step="1" aria-describedby="allocation-help allocation-preview allocation-load" disabled />
+                <input id="allocation" type="range" min="0" max="20" value="0" step="1" aria-describedby="rope-callout allocation-help allocation-preview allocation-load" disabled />
                 <div class="rival-rail" aria-hidden="true"><i id="rival-marker"></i></div>
               </div>
+              <p id="rope-callout" role="status"></p>
               <p id="allocation-help">Slide right to send pullers.</p>
               <p id="allocation-preview"></p>
               <p id="allocation-load"></p>
@@ -90,6 +91,8 @@
               </div>
             </div>
             <p id="end-detail"></p>
+            <p id="loss-line"></p>
+            <p id="loss-tip"></p>
             <p id="series-score"></p>
             <div class="end-actions">
               <button id="cloth-vote" type="button" disabled hidden></button>

@@ -61,6 +61,22 @@ function harness(t, mode = 'classic') {
   return { upgrade, directory, rooms, env, ctx, join, db, restartDirectory() { directory = makeDirectory(); } };
 }
 
+test('the hourly report prunes stored metrics older than 14 days and keeps the boundary hour', t => {
+  const hour = 3_600_000, fortnight = 14 * 24 * hour;
+  const start = hour;
+  t.mock.timers.enable({ apis: ['Date'], now: start });
+  const { directory } = harness(t);
+  const report = joins => directory.report('', 0, undefined, { joins });
+  report(1);
+  t.mock.timers.tick(hour);
+  report(2);
+  t.mock.timers.tick(fortnight);
+  report(3);
+  assert.deepEqual(directory.metrics(0).map(row => [row.hour, row.key, row.v]), [
+    [start + hour, 'joins', 2], [start + hour + fortnight, 'joins', 3],
+  ]);
+});
+
 test('reported joins fill all 58 assignable seats before opening another room', async t => {
   const { directory, rooms, join } = harness(t);
   for (let i = 0; i < 58; i++) assert.equal(await join('person-' + i), 101);

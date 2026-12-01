@@ -120,6 +120,7 @@ header a { color: var(--muted); text-decoration: none; }
 .rival-rail { position: absolute; bottom: 3px; inset-inline: 9px; pointer-events: none; }
 #rival-marker { position: absolute; left: 0; border-inline: 4px solid transparent; border-bottom: 6px solid var(--red); transform: translateX(-50%); bottom: 0; }
 #allocation-help { margin: 2px 0 0; color: var(--muted); font-size: 11px; line-height: 1.25; min-height: 1.25em; }
+#rope-callout { margin: 0; min-height: 2.7em; overflow-wrap: anywhere; color: var(--red); font-size: 12px; line-height: 1.35; font-weight: 700; }
 #allocation-preview, #allocation-load {
   margin: 0;
   min-height: 1.35em;
@@ -197,6 +198,8 @@ header a { color: var(--muted); text-decoration: none; }
 #rematch:disabled { border-style: dashed; border-color: #826a40; }
 #rematch-status { font-weight: 750; }
 .end-card p:empty { display: none; }
+/* The play card supplies the layout-specific cue on a normal duel finish. */
+.duel-game:has(#end:not([hidden]) #loss-tip:not(:empty), #bot-note[data-loss-tip="true"]) #match-cue { display: none; }
 .heaps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
 .heaps > div {
   min-width: 0;

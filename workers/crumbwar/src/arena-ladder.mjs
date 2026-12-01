@@ -17,6 +17,7 @@ const JOIN_LIMIT = 6;
 const PAIR_WINDOW = 86_400_000;
 const PAIR_LIMIT = 2;
 const STANDINGS_TTL = 5_000;
+const GUEST_TTL = 30 * DAY_MS;
 const botTermsMatch = (body, bot) => ['id', 'version', 'elo', 'rated', 'k', 'day'].every(key => body[key] === bot[key]);
 
 export function eloDelta(rating, opponent, score, k = K) {
@@ -94,6 +95,8 @@ export class Arena extends DurableObject {
       CREATE TABLE IF NOT EXISTS bot_unlocks (
         player TEXT NOT NULL, bot TEXT NOT NULL, PRIMARY KEY(player,bot)
       );
+      CREATE TRIGGER IF NOT EXISTS remove_guest_unlocks AFTER DELETE ON players
+        BEGIN DELETE FROM bot_unlocks WHERE player=OLD.id; END;
       CREATE INDEX IF NOT EXISTS recent_a ON matches(a, ended DESC);
       CREATE INDEX IF NOT EXISTS recent_b ON matches(b, ended DESC);
       CREATE INDEX IF NOT EXISTS pending_expiry ON matches(expires) WHERE started IS NULL AND ended IS NULL;
@@ -106,6 +109,17 @@ export class Arena extends DurableObject {
       CREATE INDEX IF NOT EXISTS invite_expiry ON invites(expires);
     `);
     const columns = this.#rows('PRAGMA table_info(players)').map(col => col.name);
+    if (!columns.includes('seen')) {
+      ctx.storage.transactionSync(() => {
+        this.sql.exec('ALTER TABLE players ADD COLUMN seen INTEGER NOT NULL DEFAULT 0');
+        // Earlier versions recorded no last visit. Give every existing guest a full retention period.
+        this.sql.exec('UPDATE players SET seen=?', Date.now());
+      });
+    }
+    this.sql.exec('CREATE INDEX IF NOT EXISTS idle_guests ON players(seen) WHERE games=0 AND published=0 AND active IS NULL');
+    ctx.blockConcurrencyWhile(async () => {
+      if (await ctx.storage.getAlarm() == null) await ctx.storage.setAlarm(Date.now() + DAY_MS);
+    });
     if (!columns.includes('tester_unlock')) {
       this.sql.exec('ALTER TABLE players ADD COLUMN tester_unlock INTEGER NOT NULL DEFAULT 0');
     }
@@ -129,6 +143,18 @@ export class Arena extends DurableObject {
 
   #rows(query, ...args) {
     return this.sql.exec(query, ...args).toArray();
+  }
+
+  async alarm() {
+    const now = Date.now();
+    this.ctx.storage.transactionSync(() => {
+      this.#expire(now);
+      // The games counter covers ranked human matches. Bot and invite results live in match history.
+      this.sql.exec(`DELETE FROM players INDEXED BY idle_guests WHERE games=0 AND published=0 AND active IS NULL AND seen<=?
+        AND NOT EXISTS (SELECT 1 FROM matches m WHERE (m.a=players.id OR m.b=players.id)
+          AND m.ended IS NOT NULL AND m.reason<>'void')`, now - GUEST_TTL);
+    });
+    await this.ctx.storage.setAlarm(now + DAY_MS);
   }
 
   #player(id) {
@@ -177,6 +203,11 @@ export class Arena extends DurableObject {
     return cache.board ??= this.#rows(`SELECT alias,rating,games,(SELECT count(*) FROM matches m
         JOIN match_settings s ON s.match=m.id WHERE m.a=p.id AND s.k>0 AND m.reason<>'void') AS botGames
       FROM players p WHERE published=1 ORDER BY rating DESC,games DESC,alias,id LIMIT 50`);
+  }
+
+  unpublish(alias) {
+    this.sql.exec('UPDATE players SET published=0 WHERE published=1 AND alias=?', alias);
+    this.#standingsCache = null;
   }
 
   #standing(p, id) {
@@ -255,7 +286,7 @@ export class Arena extends DurableObject {
       .map(({ botId, botElo, k, unratedReason, unlockedBot, ...row }) => botId ? { ...row, botId, botElo,
         rated: k > 0 && row.result !== 'void', ...(unratedReason && { unratedReason }), ...(unlockedBot && { unlockedBot }) } : row);
     const active = p.active && this.#match(p.active);
-    const other = active?.b && this.#player(active.a === id ? active.b : active.a);
+    const other = active?.started != null && active.b && this.#player(active.a === id ? active.b : active.a);
     const match = active ? { id: active.id, kind: active.kind, ...(other?.published && { opponent: other.alias }),
       ...(active.bot_id && { botId: active.bot_id, botVersion: active.version, botElo: active.elo, rated: active.k > 0,
         k: active.k, day: active.day ?? Math.floor(active.created / DAY_MS) }),
@@ -440,9 +471,9 @@ export class Arena extends DurableObject {
       this.#expire(now);
       let p = this.#player(id);
       if (!p) {
-        this.sql.exec('INSERT INTO players(id,alias) VALUES(?,?)', id, generatedAlias());
+        this.sql.exec('INSERT INTO players(id,alias,seen) VALUES(?,?,?)', id, generatedAlias(), now);
         p = this.#player(id);
-      }
+      } else this.sql.exec('UPDATE players SET seen=? WHERE id=?', now, id);
       const error = this.#act(p, action, body ?? {}, now, samples);
       return error ?? this.#status(id, now, samples);
     });
@@ -461,6 +492,7 @@ export class Arena extends DurableObject {
   }
 
   roster(id, player) {
+    this.sql.exec('UPDATE players SET seen=? WHERE id=?', Date.now(), player);
     const row = this.#match(id);
     if (!row || !player || (player !== row.a && player !== row.b)) return null;
     if (row.ended === null && row.started === null && row.expires <= Date.now()) return null;
