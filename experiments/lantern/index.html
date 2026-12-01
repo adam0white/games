@@ -510,7 +510,7 @@
   <h2 data-i18n="credits">Credits</h2>
   <p data-i18n="creditsFrom">Lantern comes from the game lab at play.adamwhite.work.</p>
   <p data-i18n="creditsCode">Every picture and every sound is made in code.</p>
-  <p data-i18n="creditsThanks">Thank you to our first play-tester. Your notes shaped this version: the menu, the shop, the hearts and the endless river.</p>
+  <p data-i18n="creditsThanks">Thank you to our first play-tester, whose notes shaped this version: the menu, the shop, the hearts and the endless river.</p>
   <p><button class="back" data-i18n="back">Back</button></p>
 </div></div>
 <div id="board" class="screen veil"><div>
@@ -557,7 +557,7 @@ import { settings } from '../kit/settings.js'; // options with a default, and a 
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas, .duetPad' }); // menus and text zoom, the river does not (WCAG 1.4.4; note #74)
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
 import { hull, wake, stone as drawStone, stoneEdge, stoneRadius, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=6';
-import { t, lang, setLang, apply, langs } from './words.js?v=19'; // every word the player sees, in English and Turkish
+import { t, lang, setLang, apply, langs } from './words.js?v=20'; // every word the player sees, in English and Turkish
 import { RIVER_URL, RIVER_PER_RUN, fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT } from '../kit/river.js'; // the week's co-op river: riverTicket below
 
 const query = new URLSearchParams(location.search);
@@ -841,7 +841,7 @@ document.addEventListener('click', e => {
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings', 'dayStart']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=21'), tide: () => import('./modes/tide.js?v=21'), duet: () => import('./modes/duet.js?v=21'), race: () => import('./modes/race.js?v=21'), flame: () => import('./modes/flame.js?v=15') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=22'), tide: () => import('./modes/tide.js?v=22'), duet: () => import('./modes/duet.js?v=22'), race: () => import('./modes/race.js?v=22'), flame: () => import('./modes/flame.js?v=16') }, made = {};
 let mod = null, modeBuilds = 0, modePick = 0; // modeBuilds: modes built on this page, read by the browser checks
 const pct = () => mod ? mod.reach() : progress(s);
 const dawnPct = () => Math.floor(pct() * 100); // one rounding for the HUD, its bar and the pause card (round seven: the HUD said 1% while the card said 2%)
@@ -1495,7 +1495,7 @@ function bankRun(least = 0) { const got = Math.round(s.taken * boon() * (mod?.sh
 function resultStats({ riverSeconds, embersCaught, embersPassed, grazes, hearts, beat, bestNightPct, bestDareScore }) {
   const rows = {
     resultTime: riverSeconds > 0 ? t('resultTime', { n: riverSeconds }) : '',
-    resultEmbers: embersPassed > 0 ? t('resultEmbers', { n: embersCaught, of: embersPassed }) : '',
+    resultEmbers: embersPassed > 0 ? t('resultEmbers', { n: lang() === 'tr' ? trOf(embersCaught) : embersCaught, of: embersPassed }) : '',
     resultGrazes: grazes > 0 ? t('resultGrazes', { n: grazes }) : '',
     resultHearts: hearts > 0 ? t('resultHearts', { n: hearts }) : '',
     resultBest: beat && (!endless || s.dare) ? t('resultPersonalBest') :
@@ -1656,7 +1656,7 @@ function finish() {
     // A flame-out says so first, and what feeds the flame (2026-12-01: a first player read "Hearts left: 2" as the result).
     // A win has its own headline and a sunrise on the card (round five, 2026-12-01: a blind player read the win card as one more result).
     $('title').textContent = won ? t('dawnTitle', { n: night }) : t(s.over === 'dark' ? 'outTitle' : 'riverResult', { n: reached });
-    $('line').textContent = won ? t(night >= NIGHTS ? 'allNights' : 'dawnLine', { n: night }) : s.over === 'dark' ? t('outLine') : (s.over === 'rock' && lastBlowGap() < AGAIN ? t('lossAgain') + ' ' : '') + why + ' ' + t(`next_${action}`);
+    $('line').textContent = won ? t(night >= NIGHTS ? 'allNights' : 'dawnLine', { n: night }) : s.over === 'dark' ? t('outLine') : (s.over === 'rock' && lastBlowGap() < AGAIN ? t('lossAgain') : why) + ' ' + t(`next_${action}`); // round nine: "Two rocks in a row…" already says a rock, so it no longer adds "You hit a rock."
     if (nextNight) {
       opened = Math.max(opened, nextNight); stage = nextNight; store.set('lantern-night', opened);
       $('go').textContent = t('playNight', { n: nextNight });
@@ -1889,6 +1889,9 @@ const bestMark = () => s.dare ? 0 : whole(store.get(`lantern-best-${s.stage}`), 
 // The timed powers under the ember count, each with a bar that drains; the first one of a visit says what the bar means.
 let timersShown = '', timersTold = false, sizeTold = false, magnetTold = false, flareTold = false;
 // The size power names which way it went: "Size" alone did not say smaller (round five, 2026-12-01).
+// "6'sı", "3'ü", "40'ı": a number with the Turkish third-person suffix, from how the number is said (its last word's last vowel and ending).
+const trOf = n => { const w = n === 0 ? 'sıfır' : n % 1000 === 0 ? 'bin' : n % 100 === 0 ? 'yüz' : n % 10 === 0 ? ['', 'on', 'yirmi', 'otuz', 'kırk', 'elli', 'altmış', 'yetmiş', 'seksen', 'doksan'][n / 10 % 10] : ['', 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz'][n % 10];
+  const v = [...w].reverse().find(c => 'aıoueiöü'.includes(c)), x = { a: 'ı', ı: 'ı', o: 'u', u: 'u', e: 'i', i: 'i', ö: 'ü', ü: 'ü' }[v]; return `${n}'${'aıoueiöü'.includes(w.at(-1)) ? 's' : ''}${x}`; };
 const powerLabel = q => t(q === 'size' ? (s.big ? 'powerName_big' : 'powerName_small') : 'powerName_' + q);
 function powerTimers() {
   const on = playing ? POWERS.map(q => [q, s[q], LAST[q]]).concat([['field', s.field, FIELD + 1.5 * s.st.barrier]]).filter(([, left]) => left > 0) : [];
