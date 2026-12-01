@@ -331,6 +331,8 @@
     } catch (error) {
       node.classList.add('failed');
       node.querySelector('small:last-of-type').textContent = t.notSent;
+      // The sign-in notice reloads the page; keep a typed note so it is waiting in the box afterwards.
+      if (error.message === 'unauthorized' && draft.text) try { sessionStorage.setItem('notes.draft', draft.text); } catch { /* private mode */ }
       if (error.message === 'unauthorized' || error.message === 'limit') return;
       const again = document.createElement('button');
       again.type = 'button';
@@ -385,6 +387,10 @@
   }
 
   applyLanguage();
+  try {
+    const kept = sessionStorage.getItem('notes.draft');
+    if (kept) { $('text').value = kept; sessionStorage.removeItem('notes.draft'); }
+  } catch { /* private mode */ }
   $('send').addEventListener('click', () => {
     const text = $('text').value.trim();
     if (!text) return;

@@ -19,14 +19,18 @@ const part = text => JSON.parse(decoder.decode(b64url(text)));
 // The routine load may come from the edge cache; a refetch for an unknown key id must not, or a key rotation
 // would keep serving the old set for minutes and refuse everyone.
 async function loadKeys(url, fetcher, fresh = false) {
+  // Stamp the attempt first, so a failing certs endpoint is asked at most once per gap, not once per request.
+  cache = { ...cache, url, at: Date.now() };
   const response = await fetcher(url, fresh ? { cache: 'no-store' } : { cf: { cacheTtl: 300 } });
   if (!response.ok) throw new Error(`certs ${response.status}`);
   const { keys = [] } = await response.json();
   const map = new Map();
   for (const jwk of keys) {
     if (jwk.kty !== 'RSA' || !jwk.kid) continue;
-    map.set(jwk.kid, await crypto.subtle.importKey('jwk', { kty: 'RSA', n: jwk.n, e: jwk.e, alg: 'RS256', ext: true },
-      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']));
+    try {
+      map.set(jwk.kid, await crypto.subtle.importKey('jwk', { kty: 'RSA', n: jwk.n, e: jwk.e, alg: 'RS256', ext: true },
+        { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']));
+    } catch { /* one bad key must not hide the others */ }
   }
   cache = { url, keys: map, at: Date.now() };
 }
@@ -65,7 +69,8 @@ export async function verifyAccess(token, env, { now = Date.now(), fetcher = fet
   if (claims.iss !== issuer || !audiences.includes(env.ACCESS_AUD)) return null;
   if (typeof claims.exp !== 'number' || claims.exp + SKEW < seconds) return null;
   if (typeof claims.nbf === 'number' && claims.nbf - SKEW > seconds) return null;
-  if (typeof claims.email === 'string' && claims.email.includes('@')) return { email: claims.email.trim().toLowerCase() };
+  // Lowercase A-Z only; core.mjs refuses addresses that are not plain ASCII.
+  if (typeof claims.email === 'string' && claims.email.includes('@')) return { email: claims.email.trim().replace(/[A-Z]/g, c => c.toLowerCase()) };
   if (typeof claims.common_name === 'string' && claims.common_name) return { service: claims.common_name };
   return null;
 }

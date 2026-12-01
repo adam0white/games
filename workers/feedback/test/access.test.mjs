@@ -77,7 +77,19 @@ test('an unknown key id refetches the keys once (key rotation), and a failed fet
   assert.equal(await verifyAccess(await sign(rotated, claims()), env, { now: NOW, fetcher }), null);
   assert.equal(fetched.length, 1);
   resetKeys();
-  const failing = async () => new Response('down', { status: 500 });
+  let failures = 0;
+  const failing = async () => { failures++; return new Response('down', { status: 500 }); };
   assert.equal(await verifyAccess(await sign(old, claims()), env, { now: NOW, fetcher: failing }), null);
+  // A failed fetch counts as a fetch: the next requests within the gap do not hit the endpoint again.
+  assert.equal(await verifyAccess(await sign(old, claims()), env, { now: NOW, fetcher: failing }), null);
+  assert.equal(failures, 1);
+  resetKeys();
   assert.ok(await verifyAccess(await sign(rotated, claims()), env, { now: NOW, fetcher }));
+});
+
+test('a key that will not import is skipped, and the others still work', async () => {
+  resetKeys();
+  const good = await keyPair('good');
+  const fetcher = async () => new Response(JSON.stringify({ keys: [{ kty: 'RSA', kid: 'broken', e: 'AQAB' }, good.jwk] }));
+  assert.ok(await verifyAccess(await sign(good, claims()), env, { now: NOW, fetcher }));
 });

@@ -14,7 +14,7 @@ const STAFF = 'c'.repeat(40);
 // In-memory stand-ins for D1, R2 and Workers AI, with the real migration.
 function fakeEnv({ ai } = {}) {
   const sqlite = new DatabaseSync(':memory:');
-  for (const file of ['0001_init.sql', '0002_questions.sql', '0003_testers.sql']) sqlite.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
+  for (const file of ['0001_init.sql', '0002_questions.sql', '0003_testers.sql', '0004_testers_removed.sql']) sqlite.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   const prepare = (sql, args = []) => ({
     bind: (...next) => prepare(sql, next),
     first: async () => sqlite.prepare(sql).get(...args) ?? null,
@@ -97,12 +97,84 @@ test('a new person gets their own empty thread with a random id; staff can tie t
   await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'four@example.test', id: 't4' } });
   await call(env, 'notes', { token: { email: 'four@example.test' }, method: 'POST', body: { text: 'four' } });
   assert.equal((await env.DB.prepare("SELECT tester FROM messages WHERE body = 'four'").first()).tester, 't4');
-  // Removing forgets the email and keeps the notes; a later visit starts a fresh thread.
+  // Removing keeps the notes and the row; the person is refused even with a live Access session, and no new id is made.
   await call(env, 'staff/tester-remove', { token: STAFF, method: 'POST', body: { email: 'four@example.test' } });
   assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE tester = 't4'").first()).n, 1);
-  assert.deepEqual((await (await call(env, 'thread', { token: { email: 'four@example.test' } })).json()).messages, []);
-  // A reply can only go to a tester that exists.
-  assert.equal((await call(env, 'staff/reply', { token: STAFF, method: 'POST', body: { tester: 't4', text: 'Hi' } })).status, 400);
+  for (const [path, method] of [['thread', 'GET'], ['notes', 'POST'], ['image?id=1', 'GET']]) {
+    const refused = await call(env, path, { token: { email: 'four@example.test' }, method, body: method === 'POST' ? { text: 'still here' } : undefined });
+    assert.equal(refused.status, 403);
+    assert.deepEqual(await refused.json(), { error: 'removed' });
+  }
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM testers WHERE email = 'four@example.test'").first()).n, 1);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE body = 'still here'").first()).n, 0);
+  // Their id stays theirs: another email cannot take it.
+  assert.equal((await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'five@example.test', id: 't4' } })).status, 409);
+  // Adding them again lets them back into their own thread.
+  await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'four@example.test' } });
+  assert.deepEqual((await (await call(env, 'thread', { token: { email: 'four@example.test' } })).json()).messages.map(m => m.body), ['four']);
+});
+
+test('notes under an id nobody holds are only handed over with adopt', async () => {
+  const env = fakeEnv();
+  // Notes left under an id whose row is gone (an old link, a database fix).
+  await env.DB.prepare("INSERT INTO messages (tester, dir, kind, body, status, created_at) VALUES ('t9', 'in', 'text', 'old', 'ready', 1)").run();
+  const refused = await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'new@example.test', id: 't9' } });
+  assert.equal(refused.status, 409);
+  assert.deepEqual(await refused.json(), { error: 'id-has-notes' });
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM testers WHERE email = 'new@example.test'").first()).n, 0);
+  // Moving an existing tester onto that id is refused the same way, so threads are never merged by accident.
+  assert.equal((await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'two@example.test', id: 't9' } })).status, 409);
+  assert.equal((await env.DB.prepare("SELECT id FROM testers WHERE email = 'two@example.test'").first()).id, 't2');
+  const adopted = await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'new@example.test', id: 't9', adopt: true } });
+  assert.equal(adopted.status, 200);
+  assert.deepEqual((await (await call(env, 'thread', { token: { email: 'new@example.test' } })).json()).messages.map(m => m.body), ['old']);
+  // An unused id needs no adopt.
+  assert.equal((await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'fresh@example.test', id: 't7' } })).status, 200);
+});
+
+test('emails are plain ASCII, lowercased A-Z only', async () => {
+  const env = fakeEnv();
+  // U+212A KELVIN SIGN lowercases to "k" under Unicode rules; it must not become someone else's address.
+  await env.DB.prepare("INSERT INTO testers (id, email, lang, created_at) VALUES ('tk', 'kim@example.test', 'en', 1)").run();
+  await env.DB.prepare("INSERT INTO messages (tester, dir, kind, body, status, created_at) VALUES ('tk', 'in', 'text', 'private', 'ready', 1)").run();
+  for (const email of ['\u212Aim@example.test', 'kïm@example.test', 'a@b@example.test']) {
+    assert.equal((await call(env, 'thread', { token: { email } })).status, 401, email);
+    assert.equal((await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email } })).status, 400, email);
+  }
+  assert.deepEqual((await (await call(env, 'thread', { token: { email: 'KIM@Example.TEST' } })).json()).messages.map(m => m.body), ['private']);
+});
+
+test('two sends of the same note that race leave one row and no stray audio', async () => {
+  for (const kind of ['text', 'voice']) {
+    const env = fakeEnv();
+    // Let the first duplicate check miss, as when two requests run side by side.
+    const prepare = env.DB.prepare;
+    let missed = false;
+    env.DB.prepare = sql => (!missed && /client_id = \?$/.test(sql) && kind
+      ? { bind: () => ({ first: async () => { missed = true; return null; } }) } : prepare(sql));
+    const send = () => (kind === 'text'
+      ? call(env, 'notes', { method: 'POST', body: { text: 'twice', client_id: 'abcdefgh12' } })
+      : call(env, 'notes?client_id=abcdefgh12', { method: 'POST', body: audio, type: 'audio/webm' }));
+    missed = true;
+    const first = await send();
+    assert.equal(first.status, 200);
+    missed = false;
+    const second = await send();
+    assert.equal(second.status, 200, kind);
+    assert.equal((await second.json()).message.id, (await first.json()).message.id, kind);
+    assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM messages').first()).n, 1, kind);
+    if (kind === 'voice') assert.equal(env.objects.size, 1, 'the losing copy of the audio is deleted');
+  }
+});
+
+test('a reply marks handled only the notes of the tester it goes to', async () => {
+  const env = fakeEnv();
+  const mine = (await (await call(env, 'notes', { method: 'POST', body: { text: 'from t1' } })).json()).message.id;
+  const theirs = (await (await call(env, 'notes', { token: OTHER, method: 'POST', body: { text: 'from t2' } })).json()).message.id;
+  await call(env, 'staff/reply', { token: STAFF, method: 'POST', body: { tester: 't1', text: 'Done', translate: false, handled: [mine, theirs] } });
+  const handled = id => env.DB.prepare('SELECT handled_at FROM messages WHERE id = ?').bind(id).first().then(r => r.handled_at);
+  assert.ok(await handled(mine));
+  assert.equal(await handled(theirs), null);
 });
 
 test('secrets: empty and malformed values admit nobody', async () => {
