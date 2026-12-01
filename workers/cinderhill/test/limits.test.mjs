@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import * as H from '../src/hill.mjs';
 const { Hill } = H, CMD_PER_SECOND = H.CMD_PER_SECOND ?? 40, ROOM_BYTES = H.ROOM_BYTES ?? 16 * 1024 * 1024;
-import { PROTO } from '../src/protocol.mjs';
+import { PROTO, SEATS } from '../src/protocol.mjs';
 import { SIM_VERSION } from '../../../experiments/cinderhill/sim/sim.js';
 import { register } from 'node:module';
 
@@ -59,16 +59,21 @@ test('a reconnect that resends its unacknowledged orders is not limited: repeats
   assert.equal(r.rows(), 30);
 });
 
-test('a room stores at most ROOM_BYTES of orders, even from a patient sender', () => {
-  const r = setup(), ws = r.join(), big = 1400;
+test('a seat stores at most ROOM_BYTES / SEATS of orders, and a patient flooder cannot block the other seat', () => {
+  const r = setup(), ws = r.join(), other = r.join(), big = 1400, cap = ROOM_BYTES / SEATS;
   let id = 1;
-  for (let s = 0; s < Math.ceil(ROOM_BYTES / (big * 4 * CMD_PER_SECOND)) + 5; s++) {
+  for (let s = 0; s < Math.ceil(cap / (big * 4 * CMD_PER_SECOND)) + 5; s++) {
     for (let k = 0; k < CMD_PER_SECOND; k++) r.hill.message(ws, cmd(id++, big));
     r.tick(1000);
   }
   const bytes = r.db.prepare('SELECT coalesce(sum(length(body)), 0) AS b FROM orders').get().b;
-  assert.ok(bytes <= ROOM_BYTES, `${bytes} bytes stored`);
-  assert.ok(bytes > ROOM_BYTES - 64 * 1024, 'the cap, not something else, stopped it');
+  assert.ok(bytes <= cap, `${bytes} bytes stored`);
+  assert.ok(bytes > cap - 64 * 1024, 'the cap, not something else, stopped it');
+  // Review round 3: with one budget for the room, the honest seat's next order was dropped unacknowledged.
+  const before = r.rows();
+  r.hill.message(other, cmd(1));
+  r.tick(200);
+  assert.equal(r.rows(), before + 1, "the other seat's order is still stored");
 });
 
 // The Worker: a join from a foreign page is refused, a limiter error refuses, and stats share the join limit.

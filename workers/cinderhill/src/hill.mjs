@@ -22,7 +22,7 @@ const AHEAD = 10 * HZ; // a command may ask for a tick at most 10 s ahead
 const STOP_AFTER = 5000; // ms with no socket before the clock stops
 const KEEP_HASHES = 30; // seconds of hashes kept for comparison
 // Abuse limits (security review 2026-11-30). A page can be edited, so one seat must not be able to make the room store
-// without bound. A new order past CMD_PER_SECOND in a rolling second, or past ROOM_BYTES of stored orders, is dropped
+// without bound. A new order past CMD_PER_SECOND in a rolling second, or past ROOM_BYTES / SEATS of one seat's stored orders, is dropped
 // unacknowledged and counted in stat.limited. Honest play sends about one order a second per seat (wire.js, loadtest).
 export const CMD_PER_SECOND = 40;
 export const ROOM_BYTES = 16 * 1024 * 1024;
@@ -86,7 +86,8 @@ export class Hill {
     this.boots = (meta.boots ?? 0) + (this.cfg ? 1 : 0);
     if (this.cfg) this.sql.exec(`INSERT OR REPLACE INTO meta VALUES ('boots', ?)`, this.boots);
     this.stored = new Map(this.sql.exec(`SELECT seat, id, tick FROM orders`).toArray().map(r => [`${r.seat}:${r.id}`, r.tick]));
-    this.bytes = this.sql.exec(`SELECT coalesce(sum(length(body)), 0) AS b FROM orders`).toArray()[0]?.b ?? 0;
+    // Stored bytes by seat: one seat filling the room's budget blocked every other seat's orders (review round 3).
+    this.bytes = new Map(this.sql.exec(`SELECT seat, coalesce(sum(length(body)), 0) AS b FROM orders GROUP BY seat`).toArray().map(r => [r.seat, r.b]));
     this.rate = new Map(); // seat -> times of its recent new orders (memory only)
     this.pending = []; // [tick, encoded command, socket]
     this.pendingKeys = new Set();
@@ -231,8 +232,9 @@ export class Hill {
     const c = this.cfg.game === 'war' ? cleanWar(m.cmd, tick, seat, id) : cleanCommand(m.cmd, tick, seat, id);
     if (!c) { this.stat.bad++; return; }
     const now = this.now(), times = (this.rate.get(seat) ?? []).filter(t => t > now - 1000);
-    if (times.length >= CMD_PER_SECOND || this.bytes + c.byteLength > ROOM_BYTES) { this.rate.set(seat, times); this.stat.limited++; return; }
-    times.push(now); this.rate.set(seat, times); this.bytes += c.byteLength;
+    const used = this.bytes.get(seat) ?? 0;
+    if (times.length >= CMD_PER_SECOND || used + c.byteLength > ROOM_BYTES / SEATS) { this.rate.set(seat, times); this.stat.limited++; return; }
+    times.push(now); this.rate.set(seat, times); this.bytes.set(seat, used + c.byteLength);
     this.pending.push([tick, c, ws]); this.pendingKeys.add(key); this.stat.cmds++;
   }
 
@@ -245,9 +247,13 @@ export class Hill {
     if (tick <= (this.hashedBy.get(seat) ?? -1)) return;
     this.hashedBy.set(seat, tick);
     this.stat.hashes++;
-    const ref = this.cfg.role === 'authority' ? this.ownHash.get(tick) : this.seen.get(tick);
+    // A relay has no hash of its own: the first page to report a tick is compared with the next. Neither can be
+    // trusted over the other, so a disagreement is told to both (review round 3: a cheater reporting first made an
+    // honest page alone believe it had drifted).
+    const first = this.cfg.role === 'authority' ? null : this.seen.get(tick);
+    const ref = this.cfg.role === 'authority' ? this.ownHash.get(tick) : first?.h;
     if (ref === undefined) {
-      if (this.cfg.role !== 'authority') { this.seen.set(tick, h); this.trim(this.seen, tick); }
+      if (this.cfg.role !== 'authority') { this.seen.set(tick, { h, ws }); this.trim(this.seen, tick); }
       return;
     }
     this.stat.compared++;
@@ -255,6 +261,7 @@ export class Hill {
       this.stat.mismatches++;
       if (!this.stat.firstMismatch) { this.stat.firstMismatch = { tick, seat }; console.error(JSON.stringify({ event: 'desync', tick, seat, role: this.cfg.role })); }
       this.send(ws, JSON.stringify({ t: 'desync', tick }));
+      if (first && first.ws !== ws && !first.told) { first.told = true; this.send(first.ws, JSON.stringify({ t: 'desync', tick })); }
     }
   }
 
