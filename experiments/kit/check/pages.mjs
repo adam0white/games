@@ -947,7 +947,7 @@ export const pageRuns = {
     await until(page, () => window.todayState?.().pulse === 'on', 'the pulse arrives');
     const state = await page.evaluate(() => window.todayState());
     assert.deepEqual(state.dailies.filter(d => d.done).map(d => d.slug), ['lantern', 'harvest'], 'done today: read from each game\'s own save');
-    assert.deepEqual(state.boards, ['lantern-daily', 'lantern', 'sling-daily']);
+    assert.deepEqual(state.boards, ['lantern-daily', 'sling-daily', 'lantern'], 'the dailies first');
     assert.equal(await page.textContent('.feat .status'), 'Done today · Your best today: 812 points');
     assert.equal(await page.getAttribute('.feat', 'href'), '/lantern/?daily=1', 'Today\'s river is the featured daily');
     assert.equal(await page.$eval('.feat img', i => i.complete && i.naturalWidth > 0), true, 'with its art');
