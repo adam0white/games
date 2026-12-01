@@ -330,11 +330,11 @@ export const pages = {
   },
   // Sky Kitchen: the tray follows one finger during the catch.
   kitchen: {
-    seeds: saved('kitchen-save', { v: 1, coins: 140, tier: 1, day: 4, served: 9, best: 60, tutorial: true, sound: true, dayAtTier: 1, built: { tray: 2, knife: 1, stove: 1, micro: 0, blender: 0, tables: 1, decor: 1 } }, 'kitchen:hint'),
+    seeds: saved('kitchen-save', { v: 1, coins: 140, tier: 1, day: 4, served: 9, best: 60, tutorial: true, sound: true, dayAtTier: 1, built: { tray: 2, knife: 1, stove: 1, micro: 0, blender: 0, tables: 1, decor: 1 } }, 'kitchen:hint', { 'kitchen-strict': 'off' }),   // kitchen-strict: the strict-guests setting (2026-12-01)
     saveKey: 'kitchen-save', sound: '#sound2', menu: '#quit', zoom: 'canvas', // menus zoom, the kitchen does not (kit/zoom.js playZoom)
     state: () => window.kitchenState?.(),
-    verify: () => { const s = window.kitchenState(); return [s.tier, s.day, s.built, s.sound, s.tutorial]; },
-    expect: [1, 4, { tray: 2, knife: 1, stove: 1, micro: 0, blender: 0, tables: 1, decor: 1 }, true, true],
+    verify: () => { const s = window.kitchenState(); return [s.tier, s.day, s.built, s.sound, s.tutorial, s.strict]; },
+    expect: [1, 4, { tray: 2, knife: 1, stove: 1, micro: 0, blender: 0, tables: 1, decor: 1 }, true, true, 'off'],
     async touch(page, { finger, until }) {
       // The tray shows from the guest's walk-in; CI's software WebGL runs the game slowly, so only the tray is awaited.
       const before = await page.evaluate(() => window.kitchenState().tray);

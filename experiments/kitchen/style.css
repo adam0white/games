@@ -343,3 +343,16 @@ button.main.loading::after { content: ''; position: absolute; inset: 0; backgrou
 
 /* The language button (kit/lang.js): a globe and the code of the language a tap switches to. */
 #lang { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+/* Rare visitors (2026-12-01): the heartbeat while a famous chef or a robber is in, and the robber's card. */
+#heart { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 18; box-shadow: inset 0 0 70px 18px rgba(200, 20, 30, 0.45); }
+#heart span { position: absolute; top: calc(env(safe-area-inset-top) + 124px); right: 22px; font-size: 38px; filter: drop-shadow(0 2px 0 var(--ink)); }
+#heart.beat { animation: heartEdge 0.42s ease-out; }
+#heart.beat span { animation: heartBeat 0.42s ease-out; }
+@keyframes heartEdge { 0% { box-shadow: inset 0 0 70px 18px rgba(200, 20, 30, 0.45); } 25% { box-shadow: inset 0 0 110px 40px rgba(220, 20, 30, 0.7); } 100% { box-shadow: inset 0 0 70px 18px rgba(200, 20, 30, 0.45); } }
+@keyframes heartBeat { 0% { transform: scale(1); } 20% { transform: scale(1.35); } 40% { transform: scale(1.05); } 55% { transform: scale(1.22); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { #heart.beat, #heart.beat span { animation: none; } }
+#robber { position: fixed; inset: 0; background: rgba(20, 12, 30, 0.6); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 10px; z-index: 21; color: #fffaf0; text-shadow: 0 2px 0 var(--ink); padding: 16px; text-align: center; }
+#robber h2 { margin: 0; font-size: 40px; }
+#robber p { margin: 0 0 6px; font-weight: 800; max-width: 320px; }
+#robber button { width: min(300px, 86vw); min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-shadow: none; }
+#robber button small { font-size: 13px; font-weight: 600; opacity: 0.85; }

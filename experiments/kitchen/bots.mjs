@@ -327,3 +327,24 @@ console.log('ranks reachable: ok');
     assert.ok(!s2.doors && !s2.over, 'the doors close but the shift waits for the left dish'); sh.finish(s2, 1); sh.stepShift(s2, sim.DT, 0); assert.ok(s2.over); }
   console.log('rush: ok');
 }
+
+// Rare visitors (tester t1, 2026-12-01): about 4% of guests are a famous chef and 3% bring a robber (from the Diner); dishes and
+// moods stay as they were; the first guest is never one; a famous chef never also has a mood. Strict guests and the chef's verdict.
+{
+  let guests = 0, plain = 0, critics = 0, robbers = 0;
+  for (let seed = 1; seed <= 4000; seed++) {
+    const S = { ...sim.newSave(), tutorial: true, tier: 3, built: { ...sim.newSave().built, tables: 3 } };
+    const plan = sim.dayPlan(S, seed), rare = sim.rareGuests(plan, seed, S.tier);
+    assert.deepEqual(rare.map(p => [p.recipe, p.mood]), plan.map(p => [p.recipe, p.mood]), 'dishes and moods unchanged');
+    assert.ok(!rare[0].critic && !rare[0].robber, 'never the first guest');
+    assert.ok(rare.every(p => !(p.critic && p.mood)), 'a famous chef has no mood');
+    guests += plan.length - 1; plain += plan.filter((p, i) => i > 0 && !p.mood).length; critics += rare.filter(p => p.critic).length; robbers += rare.filter(p => p.robber).length;
+    assert.ok(!sim.rareGuests(plan, seed, 0).some(p => p.robber), 'no robbers at the food cart');
+  }
+  const c = critics / plain, r = robbers / guests;
+  assert.ok(c > 0.03 && c < 0.045, `famous chef rate ${c}`); assert.ok(r > 0.02 && r < 0.035, `robber rate ${r}`);
+  assert.ok(sim.criticPleased([1, 1]) && !sim.criticPleased([1, 0.7]) && !sim.criticPleased([1, 0]) && !sim.criticPleased([]));
+  assert.ok(sim.strictMissed([['chop', 1], ['fry', 0.95]]) && !sim.strictMissed([['chop', 0.5], ['fry', 1]]) && sim.strictMissed([['blend', 0.9]]) && !sim.strictMissed([['micro', 1]]) && !sim.strictMissed([]));
+  assert.equal(sim.halfOf(41), 20);
+  console.log(`rare visitors: ok (famous chef ${(c * 100).toFixed(1)}% of guests without a mood, robber ${(r * 100).toFixed(1)}%)`);
+}

@@ -1319,3 +1319,33 @@ Pass line: three read-only reviews (bugs, cheating and trust, English and Turkis
   - The chop-miss line now fits the input (tap the piece, or move the knife first) and stays quiet during the first tutorial chop. The menu Play button takes focus once it finishes loading.
 - **Main button contrast (2026-12-01).** White on the accent orange was 2.6:1. The main buttons now use #ff6122: the same hue, lightness down from 64% to 57%, the smallest step that reaches 3:1 (large-text AA; the buttons are 21 px bold). The story card's OK grew to 19 px so it counts as large text. Titles and other accent uses keep #ff7a45. Still under 3:1: white on the amber Rush button (#ffb347).
 - **Rush button contrast (2026-12-01).** White on the amber Rush button was 1.8:1; its text is now ink (about 9:1), the amber stays.
+
+## Tester note of 2026-12-01 (t1, note #291, answering #278): famous chefs, strict guests, robbers
+
+Asked what to build first, the tester asked for three things:
+- a rare visit from a celebrity chef who tastes your food, with a visible heartbeat and its sound, a much harder dish, only one re-catch, and half your money taken if they are not satisfied, at a 4% chance;
+- ordinary guests who throw the food in your face and pay half or less when the microwave, pan or blender is not stopped right on the green;
+- robbers at a 3% chance who take half your money if they succeed, with a choice of how to deal with them.
+
+t1 directs the games, so all three are built, in Story days only (not the Rush, not the first-day tutorial).
+
+- **Famous chef** (`sim.CRITIC`, `rareGuests`). Each guest after the first who has no mood has a 4% chance to be one. The chefs are invented (Chef Blaze Marlowe, Chef Rosa Thunder, Chef Kenji Stormpot, Chef Vivi Saucier). The tester named a real chef; the repository and the site are public, so no real person is in the game. The chef's name is on the ticket and the line chip shows ⭐. While the chef is in, a heart beats under the pause button, the screen's edge pulses red, and a low lub-dub plays (sound on) with a short buzz. It beats faster during the catch and the cooking. Reduced motion keeps the heart and drops the pulse. The catch is harder (+2.5 on the catch's hardness), the fry and microwave windows narrower (+2.5 on the grade), and the blender needs 4 more taps. Catch again works once; after that the extra card's button says Give up. Pleased means three stars and nothing burnt: the chef pays 3x price and tip. Anything less, or giving up: the chef takes half your coins (rounded down) and pays nothing. Our own addition: the 3x pay, so the visit has an upside as well as a risk.
+- **Strict guests** (a setting, `kitchen-strict`, default `on`, per the owner's options-as-settings rule). With it on, a dish whose pan, microwave or blender step scored under 1 comes back in your face, and the guest pays half the price, no tip. From the Bistro the payback Wheel then opens as for any thrown dish. The blender has no green; its "green" is filling the jug within its par time. The setting is a button on the menu settings and the pause card ("Guests: strict" / "Guests: kind"). Every day's start record carries `strict`, and changes are `setting` events. Watch how many players turn it off.
+- **Robbers** (`sim.ROBBER`, from the Diner). Each guest after the first has a 3% chance to bring a robber in before them, at most one a day. A card offers three choices. 🥊 Fight (the fist-fight tap race): win, and they drop 10 + 6 × rank coins; lose, and they take half your coins. 💰 Hand over the till: they take only today's takings so far. 🚨 Hit the alarm: half the time they run, otherwise they take half. The day-end ledger shows "Robbers took" and "Famous chef took" as their own rows. "Robbed" stays the Wheel's rob.
+- Lab events: `critic {step: in|won|lost}`, `robber {step: in|gave|alarm|alarmFailed|fightWon|fightLost}`, and `thrown` now carries `strict`. Test hooks: `kitchenCritic()`, `kitchenRobber()` (both mark the run tampered), `kitchenRareState()`.
+- Found by the walk and fixed: `g.q` starts with the catch's score, so the strict rule first compared each cook step with the wrong score. Cook steps now go into `g.cooked` as [kind, score] pairs. A famous chef's dish could also roll Golden (operator precedence); it no longer can.
+
+**Checked.** `node bots.mjs`: "rare visitors" runs 4,000 seeded days at the Restaurant. Famous chefs are 3.6% of guests without a mood, robbers 2.8% of guests (capped at one a day). Dishes and moods are unchanged, the first guest is never one, there are no robbers at the food cart, and it checks the pleased and strict rules. `walks/rare.mjs` at 390×844 in Chromium, eggs only, every fry lifted early:
+- strict on: the dish comes back and pays 5 instead of 10;
+- the robber card comes up, hides under the pause card and returns on Resume; handing over the till takes exactly the takings;
+- `ROB=fight`: winning the fight adds coins and takes none;
+- the famous chef: the heart is on, a raw egg takes exactly half the coins, and the heart stops;
+- `STRICT=off`: the same raw egg is not thrown.
+Phone check (`kit/check/phone.mjs kitchen`) passes on WebKit and Chromium, with `kitchen-strict` seeded and read back.
+
+**Not verified.** No person has played any of this. The heartbeat sound and buzz have not been heard on a real phone. The 3x reward, the robber's reward and the alarm's 50% are first guesses. Days get harder overall with strict guests on, and no coins-a-day measure was rerun for that. The walk is timing-sensitive: about one run in three stalls on the second fry press and reports FAIL. The alarm choice was not walked.
+
+### Left as a proposal (2026-12-01)
+- A famous chef with their own look (a tall white hat, a gold name plate) instead of an ordinary guest model, and a short tasting scene before the verdict.
+- Famous chefs and robbers inside a Rush shift (the shift's rules live in `shift.js`).
+- Robbers in the line: the robber walks in with the other guests, and Lock out from the Wheel keeps them out.

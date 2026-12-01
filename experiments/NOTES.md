@@ -159,3 +159,7 @@ Asked which of Night Flock and Night Vine they would keep playing, the tester ch
 
 - **#206, answering #174:** the best of the six are Thumb Duel, Paper Boat and Seed Sling, between which the tester did not choose. Recorded; no game was dropped.
 - **#207, answering #175:** keep Ant Draft A, Lantern Spark, Lantern Race and one the transcript calls "Lantern pulls", which matches no page (asked back). The tester wants the Lantern ones inside Lantern as modes. Ant Draft changes are in `lab/ant-draft/NOTES.md`.
+
+## 2026-12-01: Haul, what was unclear in a first game (tester t1, note #292, answering #282)
+
+Asked what was unclear in their first Haul game with Coach, the tester picked "Why I won or lost". Recorded only: Haul's page and rules live under `workers/crumbwar/`, outside the folders a tester note may change, so the lab's next working session picks it up. A proposal for that session: after the final whistle, show one line that names the deciding moment, for example "Your cracker was 3 ant-lengths short; their sugar gave them +4", with a small timeline of who pulled ahead when.
