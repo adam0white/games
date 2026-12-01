@@ -5,7 +5,7 @@
 // and still go in as text only.
 import { clubs, makeClub, joinClub, leaveClub, readClub, clubLink, clubFromLink, CLUB_MAX, CLUB_NAME } from '../kit/club.js';
 import { shareLink } from '../kit/room.js';
-import { el } from './pulse.js';
+import { el, scoreText } from './pulse.js';
 
 // The games a club shows, in order, with the word key for each. Sling's daily joins here when the server allows it.
 export const CLUB_GAMES = ['lantern-daily'];
@@ -25,7 +25,7 @@ export function renderClub(doc, club, info, { t, num }) {
     box.append(head);
     if (rows.length) {
       const list = el(doc, 'ul', 'club-rows');
-      for (const r of rows) { const li = el(doc, 'li', 'club-row'); li.append(el(doc, 'span', 'nm', r.n), el(doc, 'span', 'score', num(r.s))); list.append(li); }
+      for (const r of rows) { const li = el(doc, 'li', 'club-row'); li.append(el(doc, 'span', 'nm', r.n), el(doc, 'span', 'score', scoreText(g, r.s, { t, num }))); list.append(li); }
       box.append(list);
     }
     // A gentle line: an invitation, never a judgement.

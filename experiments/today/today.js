@@ -96,7 +96,7 @@ function drawPulse() {
   // Each table with its game's drawing across the top (today/art.js; Lantern's still as a background, so no <img>).
   for (const b of pulse.boards) { const box = renderBoard(document, b, ctx); box.prepend(artFrame(document, b.game, 'head-art')); boards.append(box); }
   fillArt(boards);
-  if (!pulse.boards.length) boards.append(el(document, 'p', 'empty', t('first')));
+  if (!pulse.boards.length) boards.append(el(document, 'p', 'empty', t('noBoards')));
   $('botNote').hidden = !pulse.boards.some(b => b.par) && !pulse.feed.some(f => f.bot);
   feed.append(...renderFeed(document, pulse.feed, ctx));
   if (!pulse.feed.length) feed.append(el(document, 'li', 'empty', t('none')));

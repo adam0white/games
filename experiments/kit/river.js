@@ -19,9 +19,9 @@ export const RIVER_WORDS = {
   tr: {
     title: 'Uzun nehri aydınlat', solstice: 'En uzun gece',
     line: 'Bu haftanın nehri: {km} / {goal} km', lit: 'Nehir aydınlandı! Bu hafta {km} km', people: '{n} oyuncu', peopleOne: '1 oyuncu',
-    what: 'Skor tablosunda paylaşan oyuncuların biten her Lantern koşusu, mesafesini ekler. Pazartesi yeniden başlar.',
+    what: 'Skor tablosunda paylaşan oyuncuların biten her Fener koşusu, mesafesini ekler. Pazartesi yeniden başlar.',
     solsticeWhat: 'Yılın en uzun gecesi. Şafak dönmeden nehri birlikte aydınlatın. Pazartesi yeniden başlar.',
-    play: "Lantern'i oyna", label: 'Nehir aydınlandı: %{pct}', join: 'koşularını eklemek için skor tablosunda paylaş',
+    play: "Fener'i oyna", label: 'Nehir aydınlandı: %{pct}', join: 'koşularını eklemek için skor tablosunda paylaş',
   },
 };
 export const riverT = (lang, key, vars) => {

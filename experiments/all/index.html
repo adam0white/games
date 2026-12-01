@@ -20,6 +20,7 @@
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/all/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/all/apple-touch-icon.png">
+<link rel="alternate" type="application/atom+xml" title="New at play.adamwhite.work" href="/feed.xml">
 <link rel="modulepreload" href="/all/hub.js">
 <link rel="modulepreload" href="/experiments/catalog.js">
 <link rel="modulepreload" href="/small/catalog.js">
@@ -62,7 +63,9 @@
       <!-- After List and Motion in the page, so the Tab order follows a phone's rows; from 700 px it is drawn before them (hub.css). -->
       <div id="who" class="who" role="group"></div>
     </div>
-    <p id="count" class="count" role="status"></p>
+    <!-- Under 700 px the Today row is a scroll down, so the count's line carries a one-line way to /today/ (today/strip.js
+         names it in the page's language); from 700 px the row itself is on the first screen and this is hidden. -->
+    <div class="count-row"><p id="count" class="count" role="status"></p><a id="todayTop" class="today-top" href="/today/">Today's dailies →</a></div>
     <!-- The script replaces this list with the cards. It is what a visitor has when the script does not arrive. -->
     <div id="main"><ul class="plain"><li><a href="/lantern/">Lantern</a></li><li><a href="/ant-promotion/">Ant Promotion</a></li><li><a href="/kitchen/">Sky Kitchen</a></li><li><a href="/haul/">Haul</a></li><li><a href="/cinderhill/">Cinderhill</a></li><li><a href="/exile/">Exile</a></li><li><a href="/crumbwar/">Crumbwar</a></li></ul></div>
     <a id="also" class="also" href="/small/" hidden></a>
@@ -76,7 +79,7 @@
       <a class="card side out" id="story" href="https://human.adamwhite.work/games/"><span class="text"><b class="name" data-i18n="story">Story games</b><span class="line" data-i18n="storyLine">Run a kitchen or lead a climb. The people you guide can say no.</span></span></a>
     </div>
   </section>
-  <p class="foot"><a href="/about/" data-i18n="about">About</a> · <a href="/about/#privacy" data-i18n="privacy">Privacy</a></p>
+  <p class="foot"><a href="/about/" data-i18n="about">About</a> · <a href="/about/#privacy" data-i18n="privacy">Privacy</a> · <a href="/feed.xml" data-i18n="follow">Follow (feed)</a></p>
 </main>
 <script type="module" src="/all/hub.js"></script>
 <script type="module" src="/today/strip.js"></script>

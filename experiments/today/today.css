@@ -42,7 +42,7 @@ ul.dailies, ul.feed, ul.news, ol.rows { list-style: none; margin: 0; padding: 0;
 .row .pw { display: flex; align-items: baseline; min-width: 0; white-space: nowrap; }
 .row .pw .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .row .pw .bot { flex: none; }
-.row .score { font-variant-numeric: tabular-nums; font-weight: 600; }
+.row .score { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 /* A bot's row is quieter and italic, and carries a "bot" chip: never read as a person. */
 .row.is-bot { color: var(--dim); font-style: italic; }
 .row.is-bot .score { font-weight: 400; }
@@ -112,7 +112,7 @@ ul.club-rows { list-style: none; margin: 0; padding: 0; }
 .dailies a.go { min-height: 52px; padding: 8px 12px; }
 .daily .what { font-size: 15px; }
 .par { margin: 0 0 6px; color: var(--dim); font-size: 13.5px; }
-.par .score { color: var(--paper); }
+.par .score { color: var(--paper); white-space: nowrap; }
 .people-today { margin: 0 0 10px; color: var(--amber); font: 600 15px/1.4 var(--sans); }
 .people-today:empty { display: none; }
 .news-all summary { min-height: 44px; display: flex; align-items: center; color: var(--amber); font: 600 15px var(--sans); cursor: pointer; }

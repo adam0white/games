@@ -1032,7 +1032,14 @@ export const pageRuns = {
     assert.ok(rows.every(r => r.fits) && rows.every(r => r.place !== ''), 'rows fit their table; people are numbered');
     assert.equal(await page.$('.board img'), null, 'and makes no element');
     assert.equal(await page.textContent('.board.daily .mine'), 'Yours today: 812');
-    assert.match(await page.textContent('#boards'), /Nobody has played today yet\. Be the first today\./, 'an empty daily table invites a first score');
+    assert.match(await page.textContent('#boards'), /Open today: share a score to put your name here\./, 'an empty daily table is open, not a count of nobody');
+    assert.doesNotMatch(await page.textContent('#boards'), /Nobody/, 'no "nobody" on the tables');
+    // Shared and found (third visitor review, 2026-12-01): the feed in the head, and a link preview with Lantern's art.
+    assert.equal(await page.getAttribute('link[rel="alternate"][type="application/atom+xml"]', 'href'), '/feed.xml');
+    const og = await page.$$eval('meta[property^="og:"], meta[name="twitter:card"]', ms => Object.fromEntries(ms.map(m => [m.getAttribute('property') ?? m.getAttribute('name'), m.content])));
+    assert.equal(og['og:image'], 'https://play.adamwhite.work/lantern/share.jpg'); assert.equal(og['twitter:card'], 'summary_large_image');
+    assert.ok(og['og:title'] && og['og:description'] && og['og:url'] === 'https://play.adamwhite.work/today/', 'a title, a line and the address for the preview');
+    assert.equal((await page.request.get(`${base}${new URL(og['og:image']).pathname}`)).status(), 200, 'the preview image is a file the site serves');
     assert.match(await page.textContent('.feed .item'), /^Mira set 1,240 on Lantern · Today's river · /);
     assert.deepEqual(await page.$$eval('.feed .item.is-bot', items => items.map(i => [/^Bots set today’s par on /.test(i.textContent), !!i.querySelector('.bot')])), [[true, true]], 'the bots are one marked line');
     assert.equal(await page.$('#streak'), null, 'no streak'); assert.equal(await page.evaluate(() => localStorage.getItem('today:days')), null, 'and nothing written');
@@ -1062,6 +1069,10 @@ export const pageRuns = {
     { const size = page.viewportSize(); await page.setViewportSize({ width: 320, height: 640 }); await page.waitForTimeout(400);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, '320 px: no sideways scroll with the pictures'); await page.setViewportSize(size); }
     await page.click('#lang'); assert.equal(await page.textContent('h1'), 'Bugün'); await until(page, () => /^ Bu haftanın nehri: 41 \/ 100\u00a0km · 7 oyuncu$/.test(document.querySelector('#river .river-line').textContent), 'the river card in Turkish');
+    // In Turkish Lantern is Fener, as the game calls itself: the featured daily, the tables and the river's button.
+    assert.equal(await page.textContent('.feat .game'), 'Fener'); assert.equal(await page.textContent('#river .river-go'), "Fener'i oyna");
+    assert.deepEqual(await page.$$eval('.board h3', h => h.map(x => x.textContent)), ['Fener · Günün nehri', 'Tohum Sapanı · Bugünün bahçesi', 'Fener · sonsuz nehir']);
+    assert.doesNotMatch(await page.textContent('main'), /Lantern/, 'no "Lantern" on the Turkish page');
     // Turkish: the bots' names in Turkish with their tag on the same line, and every link keeps ?lang=tr.
     assert.deepEqual(await page.$$eval('.board .par .nm', n => n.map(x => x.textContent)), ['Açgözlü bot', 'Akıntı botu']);
     assert.ok(await page.$$eval('.board .par .who-bot', w => w.every(x => Math.abs(x.querySelector('.nm').getBoundingClientRect().bottom - x.querySelector('.bot').getBoundingClientRect().bottom) < 8)), 'the tag does not wrap away from the name');
@@ -1070,6 +1081,7 @@ export const pageRuns = {
     assert.ok(await page.$$eval('.dailies .daily a, .board h3 a', a => a.every(x => x.getAttribute('href').endsWith('lang=tr'))), 'the dailies and the tables open in Turkish');
     assert.match(await page.textContent('#newAt'), /UTC gece yarısında\. Bu gecenin serası ise telefonundaki gece yarısında değişir\.$/);
     await page.click('#lang'); assert.equal(await page.getAttribute('.feat', 'href'), '/lantern/?daily=1', 'back in English, the links are bare');
+    assert.equal(await page.textContent('.feat .game'), 'Lantern', 'and Lantern is Lantern again');
     // No pulse: the dailies stay, the tables say they need a connection.
     await page.route('**/lab-api/pulse', route => route.abort('aborted'));
     await page.reload(); await until(page, () => window.todayState?.().pulse === 'off', 'the pulse fails quietly');
@@ -1077,12 +1089,16 @@ export const pageRuns = {
     assert.equal((await page.$$('.dailies .daily')).length + (await page.$$('.feat')).length, state.dailies.length - 1, 'the dailies are all still there (all but the never-opened locked one)');
     await page.unroute('**/lab-api/pulse');
     // A pulse with the bots alone: no Lately (a feed of bots reads as an empty site). A week with no metres: no row of dark lamps.
-    await page.route('**/lab-api/pulse', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ day, boards: [{ game: 'lantern-daily', daily: true, today: 0, rows: [{ n: 'Careful bot', s: 738, b: 1 }] }], feed: [{ game: 'lantern-daily', n: 'Careful bot', s: 738, t: Date.now() - 6e5, b: 1 }] }) }));
+    await page.route('**/lab-api/pulse', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ day, boards: [{ game: 'lantern-daily', daily: true, today: 0, rows: [{ n: 'Careful bot', s: 738, b: 1 }] }, { game: 'sling-daily', daily: true, today: 0, rows: [{ n: 'Quick bot', s: 994_996, b: 1 }] }], feed: [{ game: 'lantern-daily', n: 'Careful bot', s: 738, t: Date.now() - 6e5, b: 1 }] }) }));
     await page.route('**/lab-api/river', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ week: '2026-W49', total: 0, goal: 100_000, people: 0, done: false }) }));
     await page.reload(); await until(page, () => window.todayState?.().pulse === 'on' && !document.querySelector('#river').hidden, 'the bot-only pulse and an empty week');
     assert.equal(await page.isVisible('#lately'), false, 'no Lately with only bots in it');
     assert.equal(await page.locator('#river .river-bar').count(), 0, 'no lamps before the week has metres');
-    assert.equal(await page.textContent('#river .river-line'), "This week's river: 0 of 100\u00a0km");
+    // A week with no metres shows no "0 of 100 km" line at all: only what the river is and Play.
+    assert.equal(await page.locator('#river .river-line').count(), 0, 'no line while the week is at 0');
+    assert.deepEqual([await page.isVisible('#river .quiet'), await page.textContent('#river .river-go')], [true, 'Play Lantern']);
+    // Seed Sling's par in its own words: its score is 1,000,000 - seeds x 1,000 - seconds (sling/sim.js score()).
+    assert.equal(await page.textContent('.board:has(a[href^="/sling/"]) .par .score'), '5 seeds, 4s');
     assert.deepEqual([await page.locator('#river .rs-lamp').count(), await page.locator('#river .rs-boat').count()], [0, 1], 'an empty week: a dark river and the boat at its start, no unlit lanterns');
     // The root page's row with only the bots' par: plain words, no name.
     await page.goto(`${base}/?lang=en`); await until(page, () => document.querySelector('#today .ts-pulse')?.textContent, 'the par line');
@@ -1097,6 +1113,27 @@ export const pageRuns = {
     await until(page, () => [...document.querySelectorAll('#today .chip-art')].length === 3 && [...document.querySelectorAll('#today .chip-art')].every(f => f.dataset.filled && getComputedStyle(f).backgroundImage !== 'none'), 'each chip with its game drawn');
     { const size = page.viewportSize(); await page.setViewportSize({ width: 320, height: 640 }); await page.waitForTimeout(400);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'root, 320 px: no sideways scroll'); await page.setViewportSize(size); }
+    // The root page names its feed in the head and at its foot (third visitor review, 2026-12-01).
+    assert.equal(await page.getAttribute('link[rel="alternate"][type="application/atom+xml"]', 'href'), '/feed.xml');
+    assert.equal(await page.textContent('.foot a[href="/feed.xml"]'), 'Follow (feed)');
+    // On a phone the Today row is a scroll down, so the count's line carries "Today's dailies →" on the first screen, at
+    // no height of its own, in both languages, and with a filter on; from 700 px it is hidden (the row is in view there).
+    { const size = page.viewportSize();
+      const top = () => page.evaluate(() => { const a = document.querySelector('#todayTop'), r = a.getBoundingClientRect(), row = document.querySelector('.count-row').getBoundingClientRect(), c = document.querySelector('#count').getBoundingClientRect();
+        return { seen: r.height > 8 && r.bottom <= innerHeight && getComputedStyle(a).display !== 'none', flat: Math.abs(row.height - c.height) < 1, wide: document.documentElement.scrollWidth <= innerWidth, href: a.getAttribute('href'), text: a.textContent }; });
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        assert.deepEqual(await top(), { seen: true, flat: true, wide: true, href: '/today/', text: "Today's dailies →" }, `${width} px: Today on the first screen`);
+        await page.click('#who button[data-who="online"]');
+        assert.equal((await top()).flat, true, `${width} px, a filter on: the line does not grow`);
+        await page.click('#lang'); await until(page, () => document.documentElement.lang === 'tr', 'Turkish');
+        assert.deepEqual(await top(), { seen: true, flat: true, wide: true, href: '/today/?lang=tr', text: 'Bugünün oyunları →' }, `${width} px, Turkish, a filter on`);
+        assert.equal(await page.textContent('.foot a[href="/feed.xml"]'), 'Takip et (akış)');
+        await page.click('#who button[data-who="all"]'); assert.equal((await top()).flat, true, `${width} px, Turkish, all games`);
+        await page.click('#lang'); await until(page, () => document.documentElement.lang === 'en', 'English');
+      }
+      await page.setViewportSize({ width: 1440, height: 900 }); assert.equal(await page.isVisible('#todayTop'), false, 'hidden from 700 px, where the Today row is in view');
+      await page.setViewportSize(size); }
     assert.equal(await page.textContent('#today .ts-date'), await page.evaluate(() => new Intl.DateTimeFormat('en', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date())), 'the UTC day, as on /today/');
     await page.click('#lang'); await until(page, () => /Bugün/.test(document.querySelector('#today .ts-head').textContent), 'the row follows the page\'s language');
     assert.equal(await page.getAttribute('#today', 'href'), '/today/?lang=tr', 'and opens /today/ in Turkish');

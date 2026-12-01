@@ -108,7 +108,7 @@ test('the card: who played, their scores best first, no places, a gentle line; n
   assert.equal(line({ error: 'none' }), TABLES.en.clubGone); assert.equal(line({ error: 'net' }), TABLES.en.clubOff); assert.equal(line(undefined), TABLES.en.clubOff);
   assert.equal(byClass(renderClub(doc, club, { error: 'net' }, ctx), 'club-name')[0].textContent, 'Crew', 'offline, the name this device kept');
   const tr = renderClub(doc, club, { name: 'x', members: 3, rows: [{ g: 'lantern-daily', n: 'A', s: 1 }] }, { ...ctx, t: words('tr') });
-  assert.equal(byClass(tr, 'club-who')[0].textContent, 'Lantern · Günün nehri · Bugün 3 kişiden 1 kişi oynadı');
+  assert.equal(byClass(tr, 'club-who')[0].textContent, 'Fener · Günün nehri · Bugün 3 kişiden 1 kişi oynadı');
 });
 
 test('a club link asks first (2026-12-01): the club\'s name as text, Join and Not now, in both languages', () => {

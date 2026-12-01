@@ -24,3 +24,11 @@
 .today-strip .ts-chip { padding-left: 3px; gap: 4px; }
 .today-strip .chip-art { position: relative; display: block; flex: none; width: 18px; height: 18px; border-radius: 50%; overflow: hidden; background: #ffffff14 center / cover no-repeat; }
 .today-strip .chip-art[data-art="lantern"] { background-position: 50% 70%; }
+/* Under 700 px the row above is a scroll down: the games' count line carries "Today's dailies →" at its right, on the
+   first screen, with no height of its own. Its touch area reaches 9 px above and 10 px below the line, short of the
+   filter buttons and the first card. From 700 px the row itself is on the first screen, so this one is hidden. */
+.count-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin: -4px 0 10px; }
+.count-row .count { margin: 0; }
+.today-top { margin: -9px 0 -10px auto; padding: 9px 0 10px; color: var(--amber); font: 600 13.5px/1.4 var(--sans); text-decoration: none; white-space: nowrap; }
+.today-top:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (min-width: 700px) { .today-top { display: none; } }
