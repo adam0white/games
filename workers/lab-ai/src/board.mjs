@@ -12,7 +12,30 @@ export const BOARD = { games: ['lantern', 'sling', 'breath', 'matchmaker', 'lant
 // Daily boards: every player gets the same river for one UTC day, and the board starts empty each day. The first read or
 // post of a new day removes the day before's rows.
 export const DAILY = ['lantern-daily'];
-export const RUN = { perSecond: 18, slack: 50, hours: 6, keep: 20000, need: ['lantern', 'lantern-daily'] };
+export const RUN = { slack: 50, hours: 6, keep: 20000 };
+// Limits per game (2026-11-30). These were Lantern's numbers applied to every game; each game now has its own line, and a
+// game with no line gets DEFAULT_LIMITS, which is exactly what every game had before. max: the highest score a post may carry.
+// perSecond: how fast a score may grow during a run with a ticket. need: scores are refused without a ticket.
+export const DEFAULT_LIMITS = { perSecond: 18, max: BOARD.maxScore, need: false };
+export const LIMITS = {
+  lantern: { perSecond: 18, max: BOARD.maxScore, need: true },
+  'lantern-daily': { perSecond: 18, max: BOARD.maxScore, need: true },
+  // Sling scores a won garden as 1,000,000 - 1000 per seed - 1 per second, and sends no ticket, so perSecond is never used.
+  sling: { perSecond: 18, max: 1_000_000, need: false },
+};
+export const limitsFor = game => (Object.hasOwn(LIMITS, game) ? LIMITS[game] : DEFAULT_LIMITS);
+// Bot rows (2026-11-30). A daily board can hold a few rows written by the server itself: the score a fixed computer
+// player gets on today's river. They carry b: 1 so a page can tag them, and their names say "bot" as well. Only the
+// Durable Object writes them (boardBots below); a public post that carries b is refused. A bot's id is "bot:<policy>",
+// which fails goodId, so no post or removal can reach a bot row. Bots do not count against the day's new-player cap and
+// are not counted in BOARD.keep, so they never push a person off the board. A person cannot take a bot's name.
+export const BOT_NAMES = { drift: 'Drift bot', careful: 'Careful bot', greedy: 'Greedy bot' };
+// The feed: the newest personal bests on a board. One row per event, the newest FEED.keep kept per board.
+export const FEED = { keep: 30, pulse: 20, top: 5, cacheSeconds: 30, cacheVersion: 2 };
+// The boards /lab-api/pulse asks, in this order: only games with a live page (experiments/<game>/, a daily board under its
+// game's). breath, matchmaker, lantern-fp and ant-swarm have no page now; their boards and stored rows stay as they are,
+// they are just not asked. The test checks each name here against the folders.
+export const PULSE_GAMES = ['lantern', 'sling', ...DAILY];
 
 // Stricter than the game's own name field: letters, digits, space and _ . - only, at most 16 characters. Markup characters never reach another player's screen as typed.
 export const tidyName = v => (typeof v === 'string' ? v.normalize('NFKC').replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, BOARD.name).trim() : '');
@@ -23,13 +46,17 @@ const RUDE = ['fuck', 'shit', 'bitch', 'cunt', 'nigg', 'fagg', 'whore', 'slut', 
 // Left out on purpose because they sit inside ordinary names and words: sex (Essex), dick (Dickens), cock (Hancock), rape (grape).
 const SWAPS = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b' };
 export const rudeName = n => { const flat = n.toLowerCase().replace(/[ _.-]/g, '').replace(/[0134578]/g, d => SWAPS[d]); return RUDE.some(w => flat.includes(w)); };
-export const shownName = v => { const n = tidyName(v); return n && rudeName(n) ? 'Player' : n; };
+const botName = n => Object.values(BOT_NAMES).some(b => b.toLowerCase() === n.toLowerCase());
+export const shownName = v => { const n = tidyName(v); return n && (rudeName(n) || botName(n)) ? 'Player' : n; };
 const goodId = v => typeof v === 'string' && /^[A-Za-z0-9-]{20,64}$/.test(v);
 
 // Accepts { start: true, r } for a run ticket, { id, n, s } or { id, n, s, r } to post a score, or { id, remove: true } to take
 // the player's row away. r is a random id for one run; it is not the player's id. Returns the clean request or null.
-export function validateScore(body) {
+// game picks the score limit (limitsFor); with no game the default applies. b (the bot label) is never accepted from a
+// page: bot rows are written by the server only. The key counts below would refuse it too; this line says so on purpose.
+export function validateScore(body, game) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  if (Object.hasOwn(body, 'b')) return null;
   const keys = Object.keys(body);
   if (body.start === true) return keys.length === 2 && goodId(body.r) ? { start: true, r: body.r } : null;
   if (!goodId(body.id)) return null;
@@ -37,14 +64,14 @@ export function validateScore(body) {
   const ticket = 'r' in body;
   if (keys.length !== (ticket ? 4 : 3) || !('n' in body) || !('s' in body) || (ticket && !goodId(body.r))) return null;
   const n = shownName(body.n);
-  if (!n || !Number.isInteger(body.s) || body.s < 1 || body.s > BOARD.maxScore) return null;
+  if (!n || !Number.isInteger(body.s) || body.s < 1 || body.s > limitsFor(game).max) return null;
   return ticket ? { id: body.id, n, s: body.s, r: body.r } : { id: body.id, n, s: body.s };
 }
 
 // The storage, run inside the Durable Object against its SQLite (sql.exec as in ctx.storage.sql). A Durable
 // Object handles one call at a time, so each function below is one step that nothing else can interleave.
 function tables(sql) {
-  sql.exec('CREATE TABLE IF NOT EXISTS scores (id TEXT PRIMARY KEY, n TEXT NOT NULL, s INTEGER NOT NULL, t INTEGER NOT NULL)');
+  sql.exec('CREATE TABLE IF NOT EXISTS scores (id TEXT PRIMARY KEY, n TEXT NOT NULL, s INTEGER NOT NULL, t INTEGER NOT NULL, b INTEGER NOT NULL DEFAULT 0)');
   sql.exec('CREATE INDEX IF NOT EXISTS scores_best ON scores (s DESC, t ASC)');
   sql.exec('CREATE TABLE IF NOT EXISTS days (day TEXT PRIMARY KEY, n INTEGER NOT NULL)');
   sql.exec('CREATE TABLE IF NOT EXISTS runs (r TEXT PRIMARY KEY, t INTEGER NOT NULL)');
@@ -52,16 +79,48 @@ function tables(sql) {
   // done: a used ticket with the score it carried, so the same post sent twice is answered twice. gone: an id whose row was taken away.
   sql.exec('CREATE TABLE IF NOT EXISTS done (r TEXT PRIMARY KEY, id TEXT NOT NULL, s INTEGER NOT NULL, t INTEGER NOT NULL)');
   sql.exec('CREATE TABLE IF NOT EXISTS gone (id TEXT PRIMARY KEY, t INTEGER NOT NULL)');
+  // feed: a new personal best. The id stays inside the object, so a removal can take the player's events away too.
+  sql.exec('CREATE TABLE IF NOT EXISTS feed (k INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, n TEXT NOT NULL, s INTEGER NOT NULL, t INTEGER NOT NULL, b INTEGER NOT NULL DEFAULT 0)');
+  // A board made before 2026-11-30 has a scores table without b. Add it once; the schema mark makes later calls skip this.
+  if ((sql.exec("SELECT v FROM meta WHERE k = 'schema'").toArray()[0]?.v ?? '') !== '2') {
+    try { sql.exec('ALTER TABLE scores ADD COLUMN b INTEGER NOT NULL DEFAULT 0'); } catch {} // a new table has it already
+    sql.exec("INSERT INTO meta (k, v) VALUES ('schema', '2') ON CONFLICT(k) DO UPDATE SET v = excluded.v");
+  }
+}
+const setMeta = (sql, k, v) => sql.exec('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, v);
+const getMeta = (sql, k) => sql.exec('SELECT v FROM meta WHERE k = ?', k).toArray()[0]?.v ?? '';
+function feedAdd(sql, id, n, s, t, b = 0) {
+  sql.exec('INSERT INTO feed (id, n, s, t, b) VALUES (?, ?, ?, ?, ?)', id, n, s, t, b);
+  sql.exec('DELETE FROM feed WHERE k NOT IN (SELECT k FROM feed ORDER BY t DESC, k DESC LIMIT ?)', FEED.keep);
 }
 // A daily board keeps one day's rows. day is the UTC day (YYYY-MM-DD) for a daily board and nothing for the others.
 // The day only moves forward: a request stamped just before midnight can arrive after the first one of the new day,
 // and it must not empty the new day's board.
-function roll(sql, day) {
+// bots: for a board with bot rows, a function from a day to [{ id, n, s }] (bots.mjs). The bots are written once for the
+// board's own day (the stored one, never an older day a late request names), the first time anything touches that day.
+function roll(sql, day, bots = null, now = Date.now()) {
   tables(sql);
-  if (!day || (sql.exec("SELECT v FROM meta WHERE k = 'day'").toArray()[0]?.v ?? '') >= day) return;
-  sql.exec('DELETE FROM scores');
-  sql.exec("INSERT INTO meta (k, v) VALUES ('day', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", day);
+  if (!day) return;
+  const stored = getMeta(sql, 'day');
+  if (stored < day) { sql.exec('DELETE FROM scores'); setMeta(sql, 'day', day); }
+  const current = stored > day ? stored : day;
+  if (bots && getMeta(sql, 'bots') !== current) boardBots(sql, current, bots, now);
 }
+/** Write the day's bot rows, replacing any older ones. Reached only from inside the Durable Object, never from a post. */
+export function boardBots(sql, day, bots, now) {
+  tables(sql);
+  let rows = [];
+  // The runs are the same for everyone, so a failure would fail again: it is logged and the day is marked done all the same.
+  try { rows = bots(day); } catch (error) { console.error(error); }
+  sql.exec('DELETE FROM scores WHERE b = 1');
+  for (const r of rows) {
+    if (!/^bot:[a-z]{1,16}$/.test(r.id) || !Number.isInteger(r.s) || r.s < 1 || r.s > BOARD.maxScore) continue;
+    sql.exec('INSERT OR REPLACE INTO scores (id, n, s, t, b) VALUES (?, ?, ?, ?, 1)', r.id, r.n, r.s, now);
+    feedAdd(sql, r.id, r.n, r.s, now, 1);
+  }
+  setMeta(sql, 'bots', day);
+}
+const shownRow = r => (r.b ? { n: r.n, s: r.s, b: 1 } : { n: r.n, s: r.s });
 /** A run ticket: the run's random id and the time it started. Old tickets go; a full table refuses new ones. */
 export function boardStart(sql, r, now) {
   tables(sql);
@@ -71,23 +130,32 @@ export function boardStart(sql, r, now) {
   sql.exec('INSERT OR IGNORE INTO runs (r, t) VALUES (?, ?)', r, now);
   return { ok: true };
 }
-/** The best rows, best first. The ids stay inside: a row is { n, s }. */
-export function boardTop(sql, limit = BOARD.top, day = null) {
-  roll(sql, day);
-  return sql.exec('SELECT n, s FROM scores ORDER BY s DESC, t ASC LIMIT ?', limit).toArray().map(r => ({ n: r.n, s: r.s }));
+/** The best rows, best first. The ids stay inside: a row is { n, s } for a person and { n, s, b: 1 } for a bot. */
+export function boardTop(sql, limit = BOARD.top, day = null, bots = null, now = Date.now()) {
+  roll(sql, day, bots, now);
+  return sql.exec('SELECT n, s, b FROM scores ORDER BY s DESC, t ASC LIMIT ?', limit).toArray().map(shownRow);
+}
+/** For /lab-api/pulse: the top rows and the newest personal bests, { n, s, t } with b: 1 on a bot's. No ids. */
+export function boardPulse(sql, day = null, bots = null, now = Date.now()) {
+  const rows = boardTop(sql, FEED.top, day, bots, now);
+  const feed = sql.exec('SELECT n, s, t, b FROM feed ORDER BY t DESC, k DESC LIMIT ?', FEED.pulse).toArray().map(r => ({ ...shownRow(r), t: r.t }));
+  // today: people (not bots) whose best on this board was set this UTC day. A count only; nothing about who.
+  const today = sql.exec('SELECT COUNT(*) AS c FROM scores WHERE b = 0 AND t >= ?', Date.parse(utcDay(now))).toArray()[0].c;
+  return { rows, feed, today };
 }
 /** Keep the player's best score and newest name. A new player counts against the day's cap. Returns { ok, place, rows };
  * a refusal carries why: 'run' (no ticket, a ticket older than RUN.hours, a ticket from another UTC day on a daily board, or
  * more score than the run's time allows), 'gone' (the id's row was taken away) or 'cap'. A ticket works once; the same post
  * sent again (the first answer was lost on the way) gets the answer again and changes nothing. */
-export function boardPut(sql, { id, n, s, r }, now, cap = BOARD.dailyNew, need = false, day = null) {
-  roll(sql, day);
+// b is not read from the request: a person's row is always written with b = 0, whatever the caller passes.
+export function boardPut(sql, { id, n, s, r }, now, cap = BOARD.dailyNew, need = false, day = null, { perSecond = DEFAULT_LIMITS.perSecond, bots = null } = {}) {
+  roll(sql, day, bots, now);
   const no = why => ({ ok: false, why, place: 0, rows: [] });
   if (sql.exec('SELECT 1 FROM gone WHERE id = ?', id).toArray().length) return no('gone');
   if (r) {
     const run = sql.exec('SELECT t FROM runs WHERE r = ?', r).toArray()[0];
     if (!run) { const was = sql.exec('SELECT id, s FROM done WHERE r = ?', r).toArray()[0]; return was && was.id === id && was.s === s ? { ok: true, place: placeOf(sql, id), rows: boardTop(sql) } : no('run'); }
-    if (now < run.t || now - run.t > RUN.hours * 3600_000 || (day && utcDay(run.t) !== day) || s > (now - run.t) / 1000 * RUN.perSecond + RUN.slack) return no('run');
+    if (now < run.t || now - run.t > RUN.hours * 3600_000 || (day && utcDay(run.t) !== day) || s > (now - run.t) / 1000 * perSecond + RUN.slack) return no('run');
   } else if (need) return no('run');
   const old = sql.exec('SELECT s FROM scores WHERE id = ?', id).toArray()[0];
   if (!old) {
@@ -95,22 +163,27 @@ export function boardPut(sql, { id, n, s, r }, now, cap = BOARD.dailyNew, need =
     if (made >= cap) return { ok: false, why: 'cap', place: 0, rows: boardTop(sql) };
     sql.exec('INSERT INTO days (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1', day);
     sql.exec('DELETE FROM days WHERE day < ?', day);
-    sql.exec('INSERT INTO scores (id, n, s, t) VALUES (?, ?, ?, ?)', id, n, s, now);
-    // Only the best rows are kept, so the table cannot grow without limit.
-    sql.exec('DELETE FROM scores WHERE id NOT IN (SELECT id FROM scores ORDER BY s DESC, t ASC LIMIT ?)', BOARD.keep);
-  } else if (s > old.s) sql.exec('UPDATE scores SET n = ?, s = ?, t = ? WHERE id = ?', n, s, now, id);
-  else sql.exec('UPDATE scores SET n = ? WHERE id = ?', n, id);
+    sql.exec('INSERT INTO scores (id, n, s, t, b) VALUES (?, ?, ?, ?, 0)', id, n, s, now);
+    feedAdd(sql, id, n, s, now);
+    // Only the best rows are kept, so the table cannot grow without limit. Bot rows are not counted and never trimmed here.
+    sql.exec('DELETE FROM scores WHERE b = 0 AND id NOT IN (SELECT id FROM scores WHERE b = 0 ORDER BY s DESC, t ASC LIMIT ?)', BOARD.keep);
+  } else if (s > old.s) { sql.exec('UPDATE scores SET n = ?, s = ?, t = ? WHERE id = ? AND b = 0', n, s, now, id); feedAdd(sql, id, n, s, now); }
+  else sql.exec('UPDATE scores SET n = ? WHERE id = ? AND b = 0', n, id);
+  // The player's newest name is the one shown, in the feed as on the board.
+  sql.exec('UPDATE feed SET n = ? WHERE id = ? AND b = 0', n, id);
   if (r) { sql.exec('DELETE FROM runs WHERE r = ?', r); sql.exec('INSERT OR REPLACE INTO done (r, id, s, t) VALUES (?, ?, ?, ?)', r, id, s, now); }
   return { ok: true, place: placeOf(sql, id), rows: boardTop(sql) };
 }
 function placeOf(sql, id) {
   const mine = sql.exec('SELECT s, t FROM scores WHERE id = ?', id).toArray()[0];
-  return mine ? sql.exec('SELECT COUNT(*) AS c FROM scores WHERE s > ? OR (s = ? AND t < ?)', mine.s, mine.s, mine.t).toArray()[0].c + 1 : 0;
+  // A place counts people only: a bot above the player does not push their number down (the pages number people only).
+  return mine ? sql.exec('SELECT COUNT(*) AS c FROM scores WHERE b = 0 AND (s > ? OR (s = ? AND t < ?))', mine.s, mine.s, mine.t).toArray()[0].c + 1 : 0;
 }
-/** Take the id's row away and remember the id for RUN.hours, so a score still on its way cannot put the row back. */
-export function boardRemove(sql, id, now = Date.now(), day = null) {
-  roll(sql, day);
-  sql.exec('DELETE FROM scores WHERE id = ?', id);
+/** Take the id's row and its feed events away, and remember the id for RUN.hours, so a score still on its way cannot put the row back. */
+export function boardRemove(sql, id, now = Date.now(), day = null, bots = null) {
+  roll(sql, day, bots, now);
+  sql.exec('DELETE FROM scores WHERE id = ? AND b = 0', id);
+  sql.exec('DELETE FROM feed WHERE id = ? AND b = 0', id);
   sql.exec('DELETE FROM gone WHERE t < ?', now - RUN.hours * 3600_000);
   sql.exec('INSERT OR REPLACE INTO gone (id, t) VALUES (?, ?)', id, now);
   return { ok: true, place: 0, rows: boardTop(sql) };
@@ -139,7 +212,7 @@ export async function handleBoard(request, env, ctx = { waitUntil() {} }, deps =
     // Reads are answered from the cache for a few seconds, so a flood of reads does not reach the Durable Object.
     if (cache) { const hit = await cache.match(key); if (hit) return json(200, await hit.json(), origin); }
     let rows;
-    try { rows = await board().top(BOARD.top, day); } catch { return json(503, { error: 'board' }, origin); }
+    try { rows = await board().top(BOARD.top, day, game); } catch { return json(503, { error: 'board' }, origin); }
     if (cache) ctx.waitUntil(cache.put(key, new Response(JSON.stringify({ rows }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${BOARD.cacheSeconds}` } })));
     return json(200, { rows }, origin);
   }
@@ -151,7 +224,7 @@ export async function handleBoard(request, env, ctx = { waitUntil() {} }, deps =
   if (text.length > BOARD.body) return json(413, { error: 'size' }, origin);
   let body;
   try { body = JSON.parse(text); } catch { return json(400, { error: 'json' }, origin); }
-  const q = validateScore(body);
+  const q = validateScore(body, game), limits = limitsFor(game);
   if (!q) return json(400, { error: 'fields' }, origin);
 
   // The same per-address limit as the persona endpoint, counted apart from it. The address is the limiter's key only; it is not stored.
@@ -163,8 +236,41 @@ export async function handleBoard(request, env, ctx = { waitUntil() {} }, deps =
     try { return (await board().start(q.r, now)).ok ? json(200, { ok: true }, origin) : json(503, { error: 'runs' }, origin); } catch { return json(503, { error: 'board' }, origin); }
   }
   let out;
-  try { out = q.remove ? await board().remove(q.id, now, day) : await board().put(q, now, RUN.need.includes(game), day); } catch { return json(503, { error: 'board' }, origin); }
+  try { out = q.remove ? await board().remove(q.id, now, day, game) : await board().put(q, now, limits.need, day, limits.perSecond, game); } catch { return json(503, { error: 'board' }, origin); }
   if (!out.ok) return out.why === 'run' ? json(422, { error: 'run' }, origin) : out.why === 'gone' ? json(410, { error: 'gone' }, origin) : json(503, { error: 'daily cap' }, origin);
   if (cache) ctx.waitUntil(cache.delete(key));
   return json(200, { place: out.place, rows: out.rows }, origin);
+}
+
+// GET /lab-api/pulse: what is happening across all boards, for the hub's Today page. One call to each board's object, all
+// at once; a board that fails is left out rather than failing the answer. The whole answer is cached for FEED.cacheSeconds,
+// keyed by the UTC day, so a flood of reads reaches no object. Same Origin rule as a board read. Nothing in it names a player
+// beyond the name they chose to share: no ids, no addresses.
+const pulseKey = day => new Request(`https://games-lab-ai.cache/pulse/v${FEED.cacheVersion}/${day}`);
+export async function handlePulse(request, env, ctx = { waitUntil() {} }, deps = {}) {
+  const origin = request.headers.get('Origin');
+  if (new URL(request.url).pathname !== '/lab-api/pulse') return json(404, { error: 'not found' }, origin);
+  if (origin ? !originAllowed(origin) : request.method !== 'GET') return json(403, { error: 'origin' }, null);
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600', Vary: 'Origin' } });
+  }
+  if (request.method !== 'GET') return json(405, { error: 'method' }, origin);
+  const now = deps.now ? deps.now() : Date.now(), day = utcDay(now), cache = deps.cache, key = pulseKey(day);
+  if (cache) { const hit = await cache.match(key); if (hit) return json(200, await hit.json(), origin); }
+  const games = PULSE_GAMES;
+  const answers = await Promise.all(games.map(async game => {
+    const daily = DAILY.includes(game);
+    try {
+      const out = await env.BOARD.get(env.BOARD.idFromName(game)).pulse(daily ? day : null, game, now);
+      return { game, daily, rows: out.rows, today: out.today, feed: out.feed };
+    } catch (error) { console.error(error); return null; }
+  }));
+  const ok = answers.filter(Boolean);
+  if (!ok.length) return json(503, { error: 'board' }, origin);
+  const boards = ok.map(({ game, daily, rows, today }) => ({ game, daily, rows, today }));
+  const feed = ok.flatMap(a => a.feed.map(f => ({ game: a.game, ...f }))).sort((x, y) => y.t - x.t).slice(0, FEED.pulse);
+  const body = { day, boards, feed };
+  // A partial answer is cached too: a board that is down then costs one call per FEED.cacheSeconds, not one per read.
+  if (cache) ctx.waitUntil(cache.put(key, new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${FEED.cacheSeconds}` } })));
+  return json(200, body, origin);
 }

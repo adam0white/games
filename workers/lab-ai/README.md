@@ -348,7 +348,7 @@ hour's worth of points without playing. It does not prove a run.
 Stored for a ticket: the run id and a time. Nothing about the player. No ticket is asked for before the player has
 chosen to share.
 
-`RUN.need` lists the games whose scores are refused without a ticket: `lantern` and `lantern-daily` since 2026-11-24,
+`LIMITS[game].need` (until 2026-11-30 the list `RUN.need`) marks the games whose scores are refused without a ticket: `lantern` and `lantern-daily` since 2026-11-24,
 once the page with tickets was live. A Lantern page left open from before that has its scores refused until it reloads. Other games on the board are not
 affected: the 18 points a second is Lantern's rule and applies only to a post that carries a ticket.
 
@@ -379,3 +379,25 @@ leaderboard, also before a yes. "Sends nothing before the player chooses to shar
 Known and left: the per-address limit counts starts apart from score posts, so one address gets six of each a minute;
 a score refused by the limit is retried once after 6 s and may be refused again. A low score on a full board is trimmed
 at once and still counts against the day's new-player cap. A cached read can be up to `BOARD.cacheSeconds` old.
+
+### Limits per game, bot rows, the feed and /lab-api/pulse (2026-11-30)
+
+- **Limits per game.** `LIMITS` in `src/board.mjs` holds `{ perSecond, max, need }` per board; a game without a line gets
+  `DEFAULT_LIMITS`, the numbers every game had before. `lantern` and `lantern-daily` keep 18 a second, 1,000,000 and tickets.
+- **Bot rows.** A `scores` row has a `b` column (added once with `ALTER TABLE` on boards made before; no migration). A
+  person's row reads `{ n, s }`, a bot's `{ n, s, b: 1 }`. Only the Board object writes bots; a post carrying `b` is
+  refused, a bot's id (`bot:<policy>`) is not a valid post id, and a person cannot take a bot's name. Bots do not count
+  against the new-player cap or `BOARD.keep`. A person's `place` counts people only; Lantern's page numbers
+  people only and draws a bot with a "bot" tag and no number, and says "No one yet today. Beat the bots." when only bots are on.
+- **Real bot scores.** On `lantern-daily`, the first request that touches a UTC day runs Lantern's own `sim.js` on that
+  day's river (the page's `daySeed`, `create(seed, 1, true, [], {})`: no shop abilities) with the three policies in
+  `experiments/lantern/policies.mjs` (Drift, Careful, Greedy bot), inside the object, once per day (`meta.bots`). The
+  three runs took at most 48 ms in Node over two years of days; a run past 30,000 steps is left out. The sim is bundled
+  at deploy time: a change to Lantern's sim reaches the bots only with a lab-ai deploy. Code: `src/bots.mjs`.
+- **Feed.** Each board keeps its newest 30 personal bests in `feed (k, id, n, s, t, b)`. A rename, a worse score or a
+  repeated post adds nothing. A removal deletes the player's events too. The id never leaves the object.
+- **`GET /lab-api/pulse`** answers `{ day, boards: [{ game, daily, rows, today }], feed: [{ game, n, s, t, b? }] }`:
+  boards are `PULSE_GAMES` (lantern, sling, lantern-daily: games with a page; the other boards keep their data but are not
+  asked), rows are each board's top 5, `today` counts people whose best was set this UTC day, and the feed is the newest 20
+  across boards (`t` in ms). It asks every board at once; a board that fails is left out (503 only when all fail). The
+  answer, partial or not, is cached 30 s per UTC day. Origin rule as for board reads. Tests: `test/pulse.test.mjs`.

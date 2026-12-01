@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { handleBoard, validateScore, tidyName, rudeName, shownName, boardTop, boardPut, boardRemove, boardStart, BOARD, RUN } from '../src/board.mjs';
+import { handleBoard, validateScore, tidyName, rudeName, shownName, boardTop, boardPut, boardRemove, boardStart, BOARD, RUN, LIMITS } from '../src/board.mjs';
 
 // The shipped setting refuses Lantern scores without a ticket. The older tests below post without one, so they run with
 // the list empty; the ticket tests put a game back in to show the refusal.
-const NEED = [...RUN.need]; RUN.need.length = 0;
+// Since 2026-11-30 the setting is per game (LIMITS[game].need); needs(on) switches it for the games that ship with it on.
+const NEED = Object.keys(LIMITS).filter(g => LIMITS[g].need), needs = on => { for (const g of NEED) LIMITS[g].need = on; }; needs(false);
 const ID = n => `player-${String(n).padStart(4, '0')}-0123456789abcdef`;
 // A stand-in for ctx.storage.sql (exec returning a cursor with toArray) over a real SQLite database.
 function fakeSql() {
@@ -18,7 +19,7 @@ function fakeEnv({ perIp = 100, broken = false } = {}) {
   return {
     objects, keys,
     PER_IP: { limit: async ({ key }) => { keys.push(key); counts[key] = (counts[key] || 0) + 1; return { success: counts[key] <= perIp }; } },
-    BOARD: { idFromName: n => n, get: id => { if (broken) throw new Error('down'); if (!objects.has(id)) { const sql = fakeSql(); objects.set(id, { sql, top: async (l, day) => boardTop(sql, l, day), put: async (q, now, need, day) => boardPut(sql, q, now, undefined, need, day), remove: async (i, now, day) => boardRemove(sql, i, now, day), start: async (r, now) => boardStart(sql, r, now) }); } return objects.get(id); } },
+    BOARD: { idFromName: n => n, get: id => { if (broken) throw new Error('down'); if (!objects.has(id)) { const sql = fakeSql(); objects.set(id, { sql, top: async (l, day) => boardTop(sql, l, day), put: async (q, now, need, day, perSecond) => boardPut(sql, q, now, undefined, need, day, { perSecond }), remove: async (i, now, day) => boardRemove(sql, i, now, day), start: async (r, now) => boardStart(sql, r, now) }); } return objects.get(id); } },
   };
 }
 function fakeCache() {
@@ -97,7 +98,8 @@ test('the endpoint: post, read, rename, remove', async () => {
   assert.deepEqual([...env.objects.keys()], ['lantern'], 'one object, named by the game');
   assert.ok(env.keys.every(k => k === 'board:203.0.113.5'), 'the limiter is keyed apart from the persona endpoint');
   const stored = env.objects.get('lantern').sql.db.prepare('SELECT * FROM scores').all();
-  assert.deepEqual(Object.keys(stored[0]).sort(), ['id', 'n', 's', 't'], 'only the id, name, score and time are stored');
+  assert.deepEqual(Object.keys(stored[0]).sort(), ['b', 'id', 'n', 's', 't'], 'only the id, name, score, time and the bot mark are stored');
+  assert.equal(stored[0].b, 0, 'a posted row is never a bot');
   assert.ok(!JSON.stringify(stored).includes('203.0.113'), 'no address is stored');
 });
 
@@ -179,7 +181,7 @@ test('run tickets, the endpoint: a start, a score in time, a score too soon; sta
   assert.equal((await handleBoard(req({ start: true, r: R(3) }), env, ctx(), deps)).status, 429, 'the third start in the window');
   assert.equal((await handleBoard(req({ start: true, r: R(4) }, { origin: 'https://evil.example' }), env, ctx(), deps)).status, 403);
   const open = fakeEnv(); assert.equal((await handleBoard(req({ id: ID(5), n: 'Old', s: 9 }), open, ctx(), deps)).status, 200, 'an old page, no ticket: accepted');
-  RUN.need.push('lantern'); try { assert.equal((await handleBoard(req({ id: ID(6), n: 'Old', s: 9 }), open, ctx(), deps)).status, 422, 'refused once the game needs tickets'); } finally { RUN.need.length = 0; }
+  LIMITS.lantern.need = true; try { assert.equal((await handleBoard(req({ id: ID(6), n: 'Old', s: 9 }), open, ctx(), deps)).status, 422, 'refused once the game needs tickets'); } finally { needs(false); }
 });
 
 test('the daily board: its own object, empty again on a new UTC day, cached by day; the main board is untouched', async () => {
@@ -240,7 +242,7 @@ test('review 2026-11-24: a repeated post, a removed id, an old ticket, and the d
 });
 
 test('review 2026-11-24, the endpoint as shipped: both Lantern boards need tickets; a removed id answers 410', async () => {
-  RUN.need.push(...NEED);
+  needs(true);
   try {
     const env = fakeEnv(), R = n => `run-${String(n).padStart(20, '0')}`, path = '/lab-api/board/lantern-daily';
     let now = Date.UTC(2026, 10, 24, 23, 59, 30); const deps = { now: () => now };
@@ -256,5 +258,5 @@ test('review 2026-11-24, the endpoint as shipped: both Lantern boards need ticke
     await handleBoard(req({ start: true, r: R(3) }, { path }), env, ctx(), deps); now += 10_000;
     res = await handleBoard(req({ id: ID(1), n: 'Ada', s: 90, r: R(3) }, { path }), env, ctx(), deps);
     assert.equal(res.status, 410); assert.deepEqual(await res.json(), { error: 'gone' });
-  } finally { RUN.need.length = 0; }
+  } finally { needs(false); }
 });

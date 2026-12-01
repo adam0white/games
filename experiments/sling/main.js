@@ -438,9 +438,13 @@ async function boardCall(body) {
 }
 function rows(out) {
   $('rows').replaceChildren();
-  for (const [i, r] of out.rows.entries()) {
+  // A row with b: 1 is a computer player written by the server: it gets a tag and no number, so places count people only.
+  let k = 0;
+  for (const r of out.rows) {
     const li = document.createElement('li'), n = document.createElement('span'), v = document.createElement('b');
-    n.textContent = `${i + 1}. ${r.n.slice(0, 16)}`; v.textContent = r.s; li.append(n, v); $('rows').append(li);
+    n.textContent = r.b === 1 ? r.n.slice(0, 16) : `${++k}. ${r.n.slice(0, 16)}`; v.textContent = r.s; li.append(n);
+    if (r.b === 1) { const tag = document.createElement('span'); tag.className = 'bot-tag'; tag.textContent = t('botTag'); li.className = 'bot'; li.append(tag); }
+    li.append(v); $('rows').append(li);
   }
 }
 async function loadBoard() {
