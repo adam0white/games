@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { handleBoard, handlePulse, validateScore, shownName, boardTop, boardPut, boardRemove, boardBots, boardPulse, peopleToday, BOARD, DAILY, LIMITS, DEFAULT_LIMITS, limitsFor, BOT_NAMES, FEED, PULSE_GAMES, PEOPLE } from '../src/board.mjs';
 import { existsSync } from 'node:fs';
-import { lanternBots, daySeed, seederFor, BOT_RUN } from '../src/bots.mjs';
+import { lanternBots, daySeed, seederFor, BOT_RUN, PROVERS } from '../src/bots.mjs';
 import { create, step, score } from '../../../experiments/lantern/sim.js?v=19';
 import { policies } from '../../../experiments/lantern/policies.mjs?v=1';
 
@@ -16,6 +16,7 @@ source = source.replace("import { DurableObject } from 'cloudflare:workers';", '
 const { Board } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 
 for (const g of Object.keys(LIMITS)) LIMITS[g].need = false; // posts below carry no ticket; the ticket rules have their own tests
+for (const g of Object.keys(PROVERS)) PROVERS[g] = null; // nor a proof; Sling's proofs have their own tests (sling.test.mjs)
 const ID = n => `player-${String(n).padStart(4, '0')}-0123456789abcdef`;
 function fakeSql() {
   const db = new DatabaseSync(':memory:');
@@ -196,13 +197,14 @@ test('the feed: true personal bests only, removals take a player\'s events away,
 test('GET /lab-api/pulse: the shape, bot labels, no ids or addresses, merged feed newest first', async () => {
   const env = fakeEnv(), now = Date.UTC(2026, 10, 30, 12), deps = { now: () => now };
   await handleBoard(post({ id: ID(1), n: 'Ada', s: 900 }, 'lantern'), env, ctx(), { now: () => now - 5000 });
-  await handleBoard(post({ id: ID(2), n: 'Bo', s: 999_000 }, 'sling'), env, ctx(), { now: () => now - 1000 });
+  await handleBoard(post({ id: ID(2), n: 'Bo', s: 999_000 }, 'sling-daily'), env, ctx(), { now: () => now - 1000 });
   for (let i = 3; i < 10; i++) await handleBoard(post({ id: ID(i), n: `L${i}`, s: i }, 'lantern'), env, ctx(), { now: () => now - 86400_000 - i });
   const res = await handlePulse(pulse(), env, ctx(), deps);
   assert.equal(res.status, 200); assert.equal(res.headers.get('Cache-Control'), 'no-store');
   const body = await res.json(), text = JSON.stringify(body);
   assert.deepEqual(Object.keys(body), ['day', 'boards', 'feed']); assert.equal(body.day, '2026-11-30');
-  assert.deepEqual(body.boards.map(b => b.game), ['lantern', 'sling', 'lantern-daily']);
+  assert.deepEqual(body.boards.map(b => b.game), ['lantern', 'lantern-daily', 'sling-daily']);
+  assert.ok(!env.objects.has('sling'), "Sling's old all-time board is not asked");
   for (const g of ['breath', 'matchmaker', 'lantern-fp', 'ant-swarm']) { assert.ok(BOARD.games.includes(g), `${g} keeps its board`); }
   assert.ok(![...env.objects.keys()].some(g => ['breath', 'matchmaker', 'lantern-fp', 'ant-swarm'].includes(g)), 'boards without a page are not asked');
   for (const g of PULSE_GAMES) assert.ok(existsSync(new URL(`../../../experiments/${g.replace(/-daily$/, '')}/index.html`, import.meta.url)), `${g} has a page`);
@@ -214,18 +216,22 @@ test('GET /lab-api/pulse: the shape, bot labels, no ids or addresses, merged fee
   assert.deepEqual(daily.rows, reference('2026-11-30').sort((a, b) => b.s - a.s)); assert.equal(daily.today, 0, 'bots are not counted');
   assert.ok(body.feed.every((f, i) => i === 0 || body.feed[i - 1].t >= f.t), 'newest first');
   assert.ok(body.feed.length <= FEED.pulse);
-  assert.deepEqual(body.feed.filter(f => f.game === 'sling'), [{ game: 'sling', n: 'Bo', s: 999_000, t: now - 1000 }]);
-  assert.ok(body.feed.filter(f => f.game === 'lantern-daily').every(f => f.b === 1 && / bot$/.test(f.n)), 'bot events carry b: 1');
-  assert.ok(body.feed.filter(f => f.game !== 'lantern-daily').every(f => !('b' in f)), 'a person\'s event has no b');
+  assert.deepEqual(body.feed.filter(f => f.game === 'sling-daily' && !f.b), [{ game: 'sling-daily', n: 'Bo', s: 999_000, t: now - 1000 }]);
+  const sling = body.boards.find(b => b.game === 'sling-daily');
+  assert.deepEqual(sling.rows[0], { n: 'Bo', s: 999_000 }); assert.equal(sling.today, 0, 'one person, under PEOPLE.min: no count; the bots are not counted');
+  assert.deepEqual(sling.rows.slice(1).map(r => r.n), ['Quick bot', 'Careful bot', 'Shaky bot'].filter(n => sling.rows.some(r => r.n === n)), "Sling's bots, labelled");
+  assert.ok(sling.rows.slice(1).length >= 1 && sling.rows.slice(1).every(r => r.b === 1 && r.s < 999_000));
+  assert.ok(body.feed.filter(f => / bot$/.test(f.n)).every(f => f.b === 1 && DAILY.includes(f.game)), 'bot events carry b: 1');
+  assert.ok(body.feed.filter(f => !/ bot$/.test(f.n)).every(f => !('b' in f)), 'a person\'s event has no b');
   assert.ok(!/player-|bot:|203\.0\.113|"id"/.test(text), 'no ids and no addresses');
 });
 
 test('GET /lab-api/pulse: cached by day, a failing board left out, all failing is 503, the Origin rule', async () => {
-  const env = fakeEnv({ fail: ['sling'] }), cache = fakeCache(); let now = Date.UTC(2026, 10, 30, 12); const deps = { cache, now: () => now };
+  const env = fakeEnv({ fail: ['sling-daily'] }), cache = fakeCache(); let now = Date.UTC(2026, 10, 30, 12); const deps = { cache, now: () => now };
   const err = console.error; const logged = []; console.error = e => logged.push(String(e));
   try {
     let c = ctx(); const first = await (await handlePulse(pulse(), env, c, deps)).json(); await Promise.all(c.waits);
-    assert.ok(!first.boards.some(b => b.game === 'sling'), 'the failing board is left out'); assert.equal(first.boards.length, PULSE_GAMES.length - 1);
+    assert.ok(!first.boards.some(b => b.game === 'sling-daily'), 'the failing board is left out'); assert.equal(first.boards.length, PULSE_GAMES.length - 1);
     assert.deepEqual(logged, ['Error: down'], 'the failure is logged without ids');
     assert.deepEqual([...cache.store.keys()], [`https://games-lab-ai.cache/pulse/v${FEED.cacheVersion}/2026-11-30`]);
     const before = { ...env.calls };

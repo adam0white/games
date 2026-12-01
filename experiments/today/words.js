@@ -37,7 +37,7 @@ export const TABLES = {
     clubBusy: 'Too many tries. Wait a minute.', clubMakeOff: 'Could not make the club just now.',
     clubGone: 'This club was closed: nobody played in it for 30 days.', clubOff: 'This club needs a connection.',
     // the shared boards
-    b_lantern: 'Lantern · endless river', 'b_lantern-daily': "Lantern · Today's river", b_sling: 'Seed Sling',
+    b_lantern: 'Lantern · endless river', 'b_lantern-daily': "Lantern · Today's river", b_sling: 'Seed Sling', 'b_sling-daily': "Seed Sling · Today's garden",
     // the dailies, by their games' own words
     d_lantern: "Today's river", d_grapevine: 'Daily village', d_harvest: "Today's field", d_flock: 'Daily evening',
     d_vine: 'Tonight’s glasshouse', d_sling: "Today's garden", 'd_night-bells': 'Daily peal',
@@ -77,7 +77,7 @@ export const TABLES = {
     clubTooMany: 'Bu cihaz beş kulüpte, en fazlası bu. Önce birinden ayrıl.', clubJoinOff: 'Şu an katılınamadı. Bağlantıyı sonra yeniden aç.',
     clubBusy: 'Çok fazla deneme. Bir dakika bekle.', clubMakeOff: 'Kulüp şu an kurulamadı.',
     clubGone: 'Bu kulüp kapandı: 30 gün kimse oynamadı.', clubOff: 'Bu kulüp için bağlantı gerekir.',
-    b_lantern: 'Lantern · sonsuz nehir', 'b_lantern-daily': 'Lantern · Günün nehri', b_sling: 'Tohum Sapanı',
+    b_lantern: 'Lantern · sonsuz nehir', 'b_lantern-daily': 'Lantern · Günün nehri', b_sling: 'Tohum Sapanı', 'b_sling-daily': 'Tohum Sapanı · Bugünün bahçesi',
     d_lantern: 'Günün nehri', d_grapevine: 'Günün köyü', d_harvest: 'Bugünün tarlası', d_flock: 'Günün akşamı',
     d_vine: 'Bu gecenin serası', d_sling: 'Bugünün bahçesi', 'd_night-bells': 'Günün çanları',
     'd_wild2-face-shift': 'Günün yüzü', 'd_wild-pour': 'Günün dökümü',

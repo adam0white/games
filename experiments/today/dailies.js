@@ -89,12 +89,15 @@ export function today(store, now = new Date()) {
 // No streak and no day tracking (owner, 2026-11-30: no streaks, notifications or attention hooks): only each daily's
 // own ✓ and today's best. An old today:days key on a phone is left alone and never read.
 // This device's own best on each shared table, where its game keeps one: Lantern's endless best (lantern-best-endless, a
-// number) and today's river (lantern-daily, only for this UTC day). Others are left out.
+// number), today's river (lantern-daily, only for this UTC day) and today's garden (sling-save .days[<UTC day>].score, the
+// score Sling's Share posts). Others are left out.
 export function myBests(store, day) {
   const out = {};
   const endless = Number(store.json('lantern-best-endless'));
   if (Number.isFinite(endless) && endless > 0) out.lantern = Math.floor(endless);
   const d = obj(store.json('lantern-daily'));
   if (d && d.d === day && int(d.s) > 0) out['lantern-daily'] = int(d.s);
+  const g = obj(obj(obj(store.json('sling-save'))?.days)?.[day]);
+  if (g && int(g.score) > 0) out['sling-daily'] = int(g.score);
   return out;
 }

@@ -42,7 +42,8 @@ const PULSE = {
     { game: 'lantern', today: 2, rows: [{ n: 'Rio', s: 300 }, { n: 'Drift bot', s: 900, b: 1 }, { n: 'Ana', s: 500 }, { n: 'Bea', s: 1 }, { n: 'Cem', s: 2 }, { n: 'Deniz', s: 3 }] },
     { game: 'breath', today: 1, rows: [{ n: 'Old', s: 5 }] }, // a retired board: not shown
     { game: 'lantern-daily', daily: true, today: 3, rows: [{ n: 'Greedy bot', s: 2000, b: 1 }, { n: 'Mira', s: 1240 }, { n: NASTY, s: 40 }] },
-    { game: 'sling', today: 0, rows: [] },
+    { game: 'sling', today: 4, rows: [{ n: 'Old', s: 990_000 }] }, // Sling's all-time board before 2026-11-30: not shown
+    { game: 'sling-daily', daily: true, today: 0, rows: [] },
     null, { game: 'lantern', rows: 'nope' },
   ],
   feed: [
@@ -54,7 +55,7 @@ const PULSE = {
 
 test('the pulse model: known boards only, best first, five people, the bots apart as the par, the count from the server', () => {
   const m = model(PULSE);
-  assert.deepEqual(m.boards.map(b => b.game), ['lantern-daily', 'lantern', 'sling'], 'retired boards and repeats are left out, Today’s river first');
+  assert.deepEqual(m.boards.map(b => b.game), ['lantern-daily', 'sling-daily', 'lantern'], 'retired boards and repeats are left out, the dailies first');
   const lantern = m.boards.find(b => b.game === 'lantern');
   assert.deepEqual(lantern.rows.map(r => r.s), [500, 300, 3, 2, 1], 'five people, best first: the bot above them takes no row');
   assert.ok(lantern.rows.every(r => !r.bot)); assert.deepEqual(lantern.par, { n: 'Drift bot', s: 900, bot: true }, 'b: 1 marks the bot, kept as the par');
@@ -62,7 +63,7 @@ test('the pulse model: known boards only, best first, five people, the bots apar
   assert.deepEqual(m.boards.map(b => b.today), [3, 0, 0], 'a board’s count shows from 3 up');
   assert.deepEqual(m.top, { game: 'lantern-daily', s: 1240, bot: false }, 'the root page’s line: Today’s river’s best person, by score only');
   // A pulse from the old server (no people line, today counting bests): no count anywhere, rather than a wrong one.
-  const old = model({ boards: [{ game: 'lantern', today: 4, rows: [] }, { game: 'sling', today: 3, rows: [] }] });
+  const old = model({ boards: [{ game: 'lantern', today: 4, rows: [] }, { game: 'sling-daily', today: 3, rows: [] }] });
   assert.equal(old.people, 0); assert.deepEqual(old.boards.map(b => b.today), [0, 0]);
   assert.equal(model({ ...PULSE, people: 2 }).people, 0, 'under 3: no count');
   assert.deepEqual(m.feed.map(f => [f.n, f.bot]), [['Greedy bot', true], ['Mira', false]], 'newest first; unknown games and bad items dropped');
@@ -85,8 +86,13 @@ test('a board lists people, and its bots as one marked par line; names as text',
   assert.equal(all(box).filter(n => n.tagName === 'IMG').length, 0, 'no element came from a name');
   assert.equal(byClass(box, 'mine')[0].textContent, 'Yours today: 640', 'this device’s own best sits beside the table');
   assert.equal(byClass(box, 'people')[0].textContent, '3 people played today');
-  const empty = renderBoard(doc, m.boards.find(b => b.game === 'sling'), ctx);
+  const empty = renderBoard(doc, { ...m.boards.find(b => b.game === 'lantern'), rows: [] }, ctx);
   assert.equal(byClass(empty, 'empty')[0].textContent, 'Nobody here yet. Be the first.');
+  // Sling's daily board: its bots are the marked par line, and the person below them is number 1.
+  const gm = model({ boards: [{ game: 'sling-daily', daily: true, today: 0, rows: [{ n: 'Quick bot', s: 994_996, b: 1 }, { n: 'Fern', s: 994_980 }] }] });
+  const garden = renderBoard(doc, gm.boards[0], ctx);
+  assert.deepEqual(byClass(garden, 'row').map(r => [byClass(r, 'place')[0].textContent, byClass(r, 'bot').length]), [['1', 0]]);
+  assert.equal(byClass(byClass(garden, 'par')[0], 'bot').length, 1, 'the Sling bot is the marked par');
   const emptyDaily = renderBoard(doc, { ...daily, rows: [], today: 0 }, ctx);
   assert.match(byClass(emptyDaily, 'empty')[0].textContent, /Be the first today/);
 });
@@ -128,7 +134,7 @@ test('each daily reads its game’s own save format', () => {
     'harvest-save': { v: 1, daily: { [utc]: 75, '2026-11-20': 40 } },
     'night-flock-2:daily': { date: utc, stars: 5 },
     'night-vine:garden': { v: 1, daily: { date: '2026-11-02', stars: 3 } },
-    'sling-save': { v: 1, days: { '2026-11-20': { seeds: 3, seconds: 19, score: 840 } } },
+    'sling-save': { v: 1, days: { '2026-11-20': { seeds: 3, seconds: 19, score: 840 }, [utc]: { seeds: 5, seconds: 31, score: 994_969 } } },
     'night-bells:daily': { v: 1, day: utc, plays: 0, best: 0, won: false, rings: 0, together: 0, misses: 0, peal: [] },
     'wild2-face-shift:daily': { v: 1, day: utc, best: 31 },
     'wild-pour:daily': { v: 1, day: '2026-11-29', off: 0, spilled: 2 },
@@ -142,11 +148,11 @@ test('each daily reads its game’s own save format', () => {
   assert.deepEqual([s.harvest.done, s.harvest.best, s.harvest.days.length], [true, ['kept', 75], 2]);
   assert.deepEqual(s.flock.best, ['stars', 2], 'flock keeps stars as a bit mask: 5 is two stars');
   assert.equal(s.vine.done, false);
-  assert.deepEqual([s.sling.done, s.sling.days], [false, ['2026-11-20']]);
+  assert.deepEqual([s.sling.done, s.sling.days], [true, ['2026-11-20', utc]]);
   assert.equal(s['night-bells'].done, false, 'a peal opened but not played is not done');
   assert.deepEqual(s['wild2-face-shift'].best, ['points', 31]);
   assert.deepEqual([s['wild-pour'].done, s['wild-pour'].days], [false, ['2026-11-29']]);
-  assert.deepEqual(myBests(store, utc), { lantern: 4321, 'lantern-daily': 812 });
+  assert.deepEqual(myBests(store, utc), { lantern: 4321, 'lantern-daily': 812, 'sling-daily': 994_969 });
   // A new player: nothing done, Grapevine locked; broken saves never throw.
   const empty = today({ json: () => null }, now);
   assert.ok(empty.every(d => !d.done && d.days.length === 0));
