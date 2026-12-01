@@ -5,7 +5,7 @@ import { validateGame } from './game.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { validateRegistry, affectedGames, phoneCheckNeeded, checkResults, phoneChecks, PHONE_SMOKE, manifest, assertFrameworkGraph, scopedHeaders, scopedRedirects, checkRelease, checkMainCI } from './lib.mjs';
+import { validateRegistry, affectedGames, phoneCheckNeeded, labAiTestsNeeded, checkResults, phoneChecks, PHONE_SMOKE, manifest, assertFrameworkGraph, scopedHeaders, scopedRedirects, checkRelease, checkMainCI } from './lib.mjs';
 const game = { slug: 'rope', source: { repository: 'https://github.com/adam0white/rope', commit: 'a'.repeat(40) }, saveSchema: 'v1' };
 const registry = { hfVersion: '4.17.0', games: [game] };
 test('interactive cloud suites honor one shared configured lock without a home checkout', () => {
@@ -43,6 +43,9 @@ test('rejects unsafe lineage and catches shared paths', () => {
 test('the phone check runs for experiments, the notes button and what the check imports, not for games', () => {
   for (const path of ['experiments/lantern/index.html', 'experiments/kit/check/phone.mjs', 'prototypes/x/index.html', 'workers/feedback/public/notes/button.js', 'src/worker.mjs', 'scripts/experiments.mjs', '.github/workflows/ci.yml']) assert.equal(phoneCheckNeeded([path]), true, path);
   for (const path of ['games/rope/src/main.ts', 'workers/feedback/src/index.ts', 'workers/feedback/public/other.js', 'archive/README.md', 'docs/x.md', 'scripts/lib.mjs', 'experiments.md', '.github/workflows/deploy.yml', 'src/worker.mjs.bak']) assert.equal(phoneCheckNeeded([path]), false, path);
+  // The lab-ai Worker's tests (CI step "lab-ai Worker"): its own code and every page module those tests import or read.
+  for (const path of ['workers/lab-ai/src/table.mjs', 'workers/lab-ai/test/table.test.mjs', 'experiments/kit/room.js', 'experiments/lantern/sim.js', 'experiments/sling/proof.mjs', 'experiments/duel/net.js', 'experiments/ant-promotion/sim.js', 'experiments/small/pitch/referee.js', '.github/workflows/ci.yml']) assert.equal(labAiTestsNeeded([path]), true, path);
+  for (const path of ['workers/crumbwar/src/index.mjs', 'workers/lab-ai-x/a.mjs', 'experiments/small/pisti/main.js', 'experiments/grapevine/index.html', 'docs/x.md', 'games/rope/src/main.ts', '.github/workflows/deploy.yml']) assert.equal(labAiTestsNeeded([path]), false, path);
   assert.equal(phoneCheckNeeded([]), false);
 });
 test('a change inside one experiment runs only that experiment\'s phone checks', () => {
