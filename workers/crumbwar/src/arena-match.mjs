@@ -17,6 +17,8 @@ export class ArenaMatch extends DurableObject {
     this.peers = [null, null];
     this.missingSince = [null, null];
     this.remaining = [GRACE_MS, GRACE_MS];
+    // The message allowance belongs to the seat, not the socket: a fresh socket must not refill it.
+    this.buckets = [null, null];
     if (['starting', 'running'].includes(this.saved?.phase)) {
       this.recordResult(VOID);
     }
@@ -68,7 +70,7 @@ export class ArenaMatch extends DurableObject {
     const pair = new WebSocketPair(), ws = pair[1], previous = this.peers[seat];
     // Standard sockets keep their event listeners and the short match in memory while connected.
     ws.accept();
-    const peer = { ws, heard: now, refill: now, tokens: previous?.tokens ?? 20 };
+    const peer = { ws, heard: now, bucket: this.buckets[seat] ??= { refill: now, tokens: 20 } };
     this.peers[seat] = peer;
     if (previous) previous.ws.close(4001, 'seat replaced');
     ws.addEventListener('message', e => this.message(seat, peer, e.data));
@@ -128,9 +130,10 @@ export class ArenaMatch extends DurableObject {
   message(seat, peer, data) {
     if (this.peers[seat] !== peer) return;
     const now = Date.now();
-    peer.tokens = Math.min(20, peer.tokens + (now - peer.refill) / 100) - 1;
-    peer.refill = peer.heard = now;
-    if (peer.tokens < 0 || typeof data !== 'string' || data.length > 64) return this.disconnect(seat, peer, 1008, 'input');
+    const bucket = peer.bucket;
+    bucket.tokens = Math.min(20, bucket.tokens + (now - bucket.refill) / 100) - 1;
+    bucket.refill = peer.heard = now;
+    if (bucket.tokens < 0 || typeof data !== 'string' || data.length > 64) return this.disconnect(seat, peer, 1008, 'input');
     if (data === 'p') return this.send(seat, '{"kind":"pong"}');
     if (this.pendingResult || this.saved.phase !== 'running' || !this.ready()) return;
     let input;

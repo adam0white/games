@@ -250,6 +250,20 @@ export const pages = {
     },
     hint: { key: 'harvest:hint', delay: 3000, moved: () => window.harvestState().finger, legacy: { 'harvest-save': '{"v":1,"runs":4}' } },
     music: { button: '#music2', key: 'harvest-music', on: 'Music: on', off: 'Music: off', hook: () => window.harvestMusic?.() },
+    // Share today (kit/daycard.js, 2026-11-30): today's field, cut to two seconds by ?time=, ends on a result card with the
+    // button; a tap with no share sheet copies the card (the day, the stars, the wheat, the /today/ link) and asks no server.
+    async after(page, { until, base }) {
+      await page.goto(`${base}/harvest/?time=2&lang=en&labRunSource=agent`); await until(page, () => window.harvestState?.(), 'game script');
+      await page.evaluate(() => { window.copied = ''; Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } }, configurable: true }); });
+      await page.click('#daily'); await until(page, () => window.harvestState().screen === 'end', 'today\'s field ends', 15000);
+      assert.equal(await page.isVisible('#shareDay'), true, 'Share today on the daily result'); assert.equal(await page.textContent('#shareDay'), 'Share today');
+      const asked = [], spy = r => asked.push(r.url()); page.on('request', spy);
+      await page.click('#shareDay'); await until(page, () => window.copied, 'the card is copied');
+      await page.waitForTimeout(300); page.off('request', spy);
+      assert.deepEqual(asked, [], 'Share today asks no server');
+      assert.match(await page.evaluate(() => window.copied), /^🌾 Harvest Morning · Today’s field · [A-Z][a-z]{2} \d{1,2}\n[⭐☆]{3} (X|[0-3])\/3 · \d+ wheat\nhttps:\/\/play\.adamwhite\.work\/today\/$/u);
+      assert.equal(await page.textContent('#shareDay'), 'Copied');
+    },
   },
   flock: {
     clock: true, sound: '#sound', saveKey: 'night-flock-2:save', pausePosition: { x: 8, y: 23 },
@@ -949,7 +963,10 @@ export const pageRuns = {
     assert.equal(await page.$('#followMore form, #followMore .discord'), null, 'newsletter and Discord are not in the page while off');
     assert.equal(await page.getAttribute('.feedlink', 'href'), '/feed.xml');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
-    await page.click('#lang'); assert.equal(await page.textContent('h1'), 'Bugün'); await page.click('#lang');
+    // Lantern's weekly co-op river (today/river.js, the answer from phone.mjs's stand-in): a line, ten lanterns, four lit; Turkish after the switch.
+    await until(page, () => !document.querySelector('#river').hidden, 'the river card'); assert.equal(await page.textContent('#river h2'), 'Light the long river');
+    assert.match(await page.textContent('#river .river-line'), /^ This week's river: 41 of 100 km · 7 players$/); assert.equal(await page.locator('#river .lamp.on').count(), 4);
+    await page.click('#lang'); assert.equal(await page.textContent('h1'), 'Bugün'); await until(page, () => /^ Bu haftanın nehri: 41 \/ 100 km · 7 oyuncu$/.test(document.querySelector('#river .river-line').textContent), 'the river card in Turkish'); await page.click('#lang');
     // No pulse: the dailies stay, the tables say they need a connection.
     await page.route('**/lab-api/pulse', route => route.abort('aborted'));
     await page.reload(); await until(page, () => window.todayState?.().pulse === 'off', 'the pulse fails quietly');

@@ -323,6 +323,11 @@ try {
     const day = await playBed(page, 'skilled', 5);
     await page.waitForFunction(() => window.vineState().screen === 'result');
     await shot(page, 'daily-result');
+    // Share today (kit/daycard.js): on tonight's result, won or lost; the copied card has the day and /today/, not the bed.
+    assert.ok(await page.isVisible('#shareDay'), "Share today on tonight's result");
+    await page.evaluate(() => { window.__copied = ''; Object.defineProperty(navigator, 'share', { configurable: true, value: undefined }); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => { window.__copied = t; } } }); });
+    await page.click('#shareDay'); await page.waitForFunction(() => window.__copied);
+    assert.match(await page.evaluate(() => window.__copied), /^🌿 Night Vine · Tonight’s glasshouse · [A-Z][a-z]{2} \d{1,2}\n[⭐☆]{3} (X|[0-3])\/3\nhttps:\/\/play\.adamwhite\.work\/today\/$/u);
     await page.reload();
     await page.waitForFunction(() => window.vineState?.().screen === 'play');
     s = await state(page);

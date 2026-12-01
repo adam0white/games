@@ -193,6 +193,8 @@ async function savedPhone(page, g) {
   if (g.music) assert.equal(await page.textContent(g.music.button), g.music.off, 'music: off survives reload');
   await pause();
   if (g.menu) await page.click(g.menu);
+  // A page's own extra steps after the shared part (Harvest: Share today after a daily morning).
+  if (g.after) await g.after(page, { until, sleep, base });
 }
 
 // The joystick's numbers: 55 px of travel is full speed, a dead zone of 0.15 of that, and a 70 px leash that drags the origin.
@@ -594,6 +596,10 @@ const GAMES = {
     const sentBefore = labSent(page).length;
     // The shared board (workers/lab-ai) is played by a stand-in here. mode: ok answers, 401 and html are bad answers, hang never answers.
     const posts = [], starts = [], kept = new Map([['zed', { n: 'Zed', s: 99999 }]]); let mode = 'ok';
+    // The week's co-op river (kit/river.js): the menu shows its line to everyone; a run's distance is sent only by a player who shares.
+    await until(page, () => /This week's river: 41 of 100 km · 7 players/.test(document.querySelector('#riverLine').textContent) && !document.querySelector('#riverLine').hidden, 'the menu shows the week\'s river');
+    assert.equal(await page.locator('#riverLine .lamp.on').count(), 4, 'four of ten lanterns lit at 41.5%');
+    const rivers = []; await page.route('**/lab-api/river', route => { const r = route.request(); if (r.method() === 'POST') rivers.push(r.postDataJSON()); return route.fallback(); });
     const listed = () => [...kept.values()].sort((x, y) => y.s - x.s);
     await page.route('**/lab-api/board/lantern', async route => {
       const r = route.request();
@@ -642,10 +648,13 @@ const GAMES = {
     assert.equal(posts.length, 0, 'the yes sends no old score'); assert.equal(starts.length, 0); assert.equal((await saved())['lantern-share'], '1'); assert.equal(await page.isChecked('#share'), true);
     await page.click('#boardPlay'); await until(page, () => window.lanternState().playing, 'the run starts'); for (let i = 0; i < 40 && starts.length < 1; i++) await sleep(50);
     assert.equal(starts.length, 1, 'the run asks for a ticket'); assert.deepEqual(Object.keys(starts[0]).sort(), ['r', 'start']); assert.match(starts[0].r, /^[A-Za-z0-9-]{20,64}$/);
-    await page.evaluate(() => { const s = window.lanternSim(); s.extra = 40; s.light = 0.0001; s.warm = 0; });
+    await page.evaluate(() => { const s = window.lanternSim(); s.extra = 40; s.light = 0.0001; s.warm = 0; s.y += 2; }); // 20 m more, so the run has a distance for the river
     await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'second endless run ends');
     await until(page, () => /of all players/.test(document.querySelector('#sub').textContent), 'the card says the place among all players'); await page.click('#toMenu');
     assert.equal(posts.length, 1, 'after one yes, a run is sent by itself'); assert.deepEqual(Object.keys(posts[0]).sort(), ['id', 'n', 'r', 's'], 'only the id, the name, the score and the run ticket are sent');
+    for (let i = 0; i < 40 && rivers.length < 2; i++) await sleep(50);
+    assert.equal(rivers.length, 2, 'a sharing player\'s run takes a river ticket and adds its distance, and only after the yes'); assert.deepEqual(Object.keys(rivers[0]).sort(), ['r', 'start']); assert.deepEqual(Object.keys(rivers[1]).sort(), ['id', 'm', 'r'], 'only the board id, the ticket and the metres');
+    assert.equal(rivers[1].r, rivers[0].r); assert.notEqual(rivers[0].r, starts[0].r, 'the river ticket is its own'); assert.equal(rivers[1].id, posts[0].id); assert.ok(Number.isInteger(rivers[1].m) && rivers[1].m > 0, 'whole metres');
     assert.equal(posts[0].n, 'Rio <b>river</b'); assert.ok(posts[0].s < 900, 'the run, not the old best'); assert.match(posts[0].id, /^[A-Za-z0-9-]{20,64}$/); assert.equal(posts[0].r, starts[0].r); assert.notEqual(posts[0].r, posts[0].id);
     await openBoard(); await page.click('#tabAll'); assert.match(await page.textContent('#rows li.me'), /^2Rio/); assert.equal(await page.locator('#rows b').count(), 0, 'no markup from a shared name');
     await page.uncheck('#share'); for (let i = 0; i < 40 && posts.length < 2; i++) await sleep(50);
@@ -679,6 +688,7 @@ const GAMES = {
     dkept.delete('day'); await openBoard(); await page.click('#tabDay'); await until(page, () => /No one yet today\. Beat the bots\./.test(document.querySelector('#rows').textContent), 'only bots on today\'s board: the note'); assert.match(await page.textContent('#rows'), /Careful bot/); await page.click('#board .back');
     await page.unroute('**/lab-api/board/lantern-daily');
     await page.unroute('**/lab-api/board/lantern');
+    assert.equal(rivers.filter(b => b.start).length, 2, 'river tickets only for the two runs played while sharing (endless, then today\'s river)'); assert.ok(rivers.every(b => !('n' in b)), 'no name goes to the river'); await page.unroute('**/lab-api/river');
     // The Music switch (the score from the lab's Lantern Song): on at first, kept when turned off, and the same switch on the menu and the card.
     assert.equal((await state()).music, true); assert.equal(await page.textContent('#menu button.music'), 'Music: on');
     await page.click('#menu button.music'); assert.equal((await state()).music, false); assert.equal((await saved())['lantern-music'], '0'); assert.equal(await page.textContent('#card button.music'), 'Music: off');
@@ -2279,6 +2289,8 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
       for (const item of pulse.feed) item.t += Date.now();
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(pulse) });
     });
+    // Lantern's weekly co-op river (kit/river.js, /lab-api/river): a fixed answer. The Lantern check routes the page itself to count what is sent.
+    await context.route('**/lab-api/river', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(route.request().method() === 'GET' ? { week: '2026-W49', total: 41_500, goal: 100_000, people: 7, done: false } : { ok: true }) }));
     // Count audio contexts and their suspend and resume calls, so the checks can see what the sound code did.
     await page.addInitScript(() => {
       const Real = window.AudioContext || window.webkitAudioContext; if (!Real) return;

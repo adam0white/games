@@ -1359,3 +1359,11 @@ The note, verbatim: "On the shop, while previewing an item or something, tapping
 ## `?daily=1` (2026-11-30)
 
 - `/lantern/?daily=1` starts Today's river, as a tap on the Daily button would, and drops the parameter from the address. /today/ and the root page's Today row link there. It does nothing in a dare, the portal build, or when `?mode=` names a mode. Checked in 'lantern' on Chromium (pages.mjs). Not checked on WebKit.
+
+## Light the long river (2026-11-30)
+
+- A weekly co-op event. Every finished run of a player who shares on the board adds its distance (metres; one river unit is 10 m) to one total for the ISO week in UTC, toward a goal. The menu shows one line with ten lanterns that light as the week's river fills; when the goal is reached the line says the river is lit and the lanterns glow. /today/ shows the same as a card. Nobody is ranked and no name is shown.
+- What is sent: nothing unless `lantern-share` is `'1'`. Then a river ticket at the start of a run (its own random id, not the board's) and, at the end, `{ id, r, m }`: the board id, the ticket and the metres. Counted: nights, the endless river, Today's river, the tower, dares and replays. Not counted: the tutorial and the modes (their sims have their own distance). A quit run is not finished and sends nothing. A portal copy asks for nothing.
+- The menu line is shown to everyone (a plain GET, like the board read); a player who does not share sees "share on the leaderboard to add your runs".
+- Solstice: the week from Monday 2026-12-21 (`2026-W52`) is named "The longest night" on the line and the card. Copy only; no rule changes.
+- Server, limits, what is stored and the kill switch: `workers/lab-ai/README.md`, "Light the long river". Words (EN, TR): `experiments/kit/river.js`.

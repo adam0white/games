@@ -201,6 +201,15 @@ async function chapters(page, phone) {
   await tickClear(page, 'the daily village');
   const nb2 = await page.locator('#again').boundingBox();
   assert.ok(nb2.y + nb2.height <= vp.height, 'the daily card fits');
+  // Share today (kit/daycard.js): the share sheet gets the text alone, with the stars, the day and /today/, and no route or hops.
+  assert.ok(await page.isVisible('#shareDay'), 'Share today on the daily result');
+  const sb = await page.locator('#shareDay').boundingBox(), vb = await page.locator('#share').boundingBox();
+  assert.ok(Math.abs(sb.y - vb.y) < 2, 'Share today sits beside the postcard button');
+  await page.evaluate(() => { window.__day = []; Object.defineProperty(navigator, 'share', { configurable: true, value: async d => { window.__day.push(d); } }); });
+  await page.click('#shareDay'); await until(page, () => window.__day.length, 'Share today hands the card to the share sheet');
+  const dayCardSent = await page.evaluate(() => window.__day[0]);
+  assert.deepEqual(Object.keys(dayCardSent), ['text'], 'text alone, no file and no url');
+  assert.match(dayCardSent.text, /^🍇 Grapevine · Daily village · [A-Z][a-z]{2} \d{1,2}\n[⭐☆]{3} [1-3]\/3\nhttps:\/\/play\.adamwhite\.work\/today\/$/u);
   // Preview works even when a native sheet is cancelled or clipboard access is denied.
   await page.click('#share');
   const preview = page.locator('#postcardDialog');

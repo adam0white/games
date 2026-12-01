@@ -10,6 +10,8 @@ import { t, lang, apply, setLang } from './words.js';
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { home } from '../kit/home.js';
+import { dayCard, starMarks } from '../kit/daycard.js';
+import { dayShare } from '../kit/share.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
@@ -114,6 +116,11 @@ const { fx, bump, log: fxLog } = feedback({ canSound: () => true });
 // ---------- lab recording
 // Opened from the small games' home (?from=small), the menu and end cards get the way back, and a finished run is reported there.
 const rec = home(lab('harvest', { lang }), { slug: 'harvest', back: ['#menu .card', '#end .card'], lang });
+// Share today (kit/daycard.js): the stars and the wheat kept; never the field, the rain or the helpers.
+const dayButton = dayShare($('shareDay'), () => {
+  const r = s?.result; if (!daily || !r) return '';
+  return dayCard({ game: 'harvest', day: today, lang: lang(), marks: starMarks(r.passed ? r.stars : 0), score: r.passed ? { n: r.stars, of: 3 } : { lost: true, of: 3 }, parts: [{ n: r.kept, unit: 'wheat' }] });
+}, { lang });
 
 // ---------- options (kit/settings.js): each has a recorded default, and the values in use go into every run's start
 const set = settings('harvest', {
@@ -306,6 +313,7 @@ function endText() {
   if (daily && won) $('endLine').textContent += ' · ' + (r.kept >= (save.daily[today] ?? 0) ? t('bestHere') : t('todayBest', { n: save.daily[today] }));
   $('endTip').textContent = canBuy() ? t('canBuy') : !won && set.get('pace') !== 'calm' && r.why !== 'stopped' ? t('tryCalm') : '';
   $('again').textContent = won ? t('again') : t('tryAgain');
+  dayButton.show(daily);
 }
 function endCard() {
   const r = s.result, won = r.passed;

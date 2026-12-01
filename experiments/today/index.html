@@ -27,6 +27,8 @@
     <ul id="dailies" class="dailies"><li><a href="/lantern/?daily=1">Lantern: Today's river</a></li><li><a href="/grapevine/">Grapevine: Daily village</a></li><li><a href="/harvest/">Harvest Morning: Today's field</a></li><li><a href="/sling/">Seed Sling: Today's garden</a></li></ul>
     <p id="streak" class="streak"></p>
   </section>
+  <!-- Lantern's weekly co-op river (today/river.js fills it; hidden until the server answers). -->
+  <section id="river" class="river" hidden></section>
   <section aria-labelledby="h-boards">
     <h2 id="h-boards" data-i18n="boards">Live boards</h2>
     <div id="boards" class="boards" aria-busy="true" aria-live="polite"></div>
@@ -48,6 +50,7 @@
   </section>
 </main>
 <script type="module" src="/today/today.js"></script>
+<script type="module" src="/today/river.js"></script>
 <script type="module" src="../kit/visit.js"></script>
 </body>
 </html>

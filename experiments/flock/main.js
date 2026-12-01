@@ -15,6 +15,8 @@ import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { cue, steerable } from './teach.js';
 import { t, lang, apply, setLang, num } from './words.js';
+import { dayCard } from '../kit/daycard.js';
+import { dayShare } from '../kit/share.js';
 
 noZoom();
 const el = id => document.getElementById(id);
@@ -65,6 +67,12 @@ const starNames = ['noneLost', 'calmKept', 'underPar'];
 // Play recording for the game lab: one run for each evening the player touches.
 // Opened from the small games' home (?from=small), the first and end cards get the way back, and a won run is reported there.
 const rec = home(lab('flock', { lang }), { slug: 'flock', back: ['#start .card', '#end .card'], lang });
+// Share today (kit/daycard.js): the evening's three stars (all home, kept calm, under par); never the time, the par or the field.
+const dayButton = dayShare(el('shareDay'), () => {
+  if (mode !== 'daily' || !['won', 'lost'].includes(game?.status)) return '';
+  const got = resultStars(), won = game.status === 'won';
+  return dayCard({ game: 'flock', day: dailyDate, lang: lang(), marks: [1, 2, 4].map(b => got & b ? 'star' : 'nostar'), score: won ? { n: countStars(got), of: 3 } : { lost: true, of: 3 } });
+}, { lang });
 // Options (kit/settings.js, owner 2026-11-27): each with a recorded default; snapshot() goes into every run's start.
 const options = settings('flock', {
   look: { values: ['pine', 'heather'], def: 'pine' },
@@ -282,6 +290,7 @@ function renderEnd() {
   el('retry').classList.toggle('primary', !won);
   el('next').textContent = t(mode === 'endless' ? 'nextFlock' : mode === 'daily' ? 'toCampaign' : level === LIMIT_LEVEL ? 'endless' : 'next');
   el('retry').textContent = t(mode === 'endless' ? 'newCount' : 'again');
+  dayButton.show(mode === 'daily');
 }
 function chime(notes, gap = 110) {
   notes.forEach((note, index) => setTimeout(() => { if (screen === 'end') audio.tone(note, .3, .04, 'sine', 12); }, index * gap));

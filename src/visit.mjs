@@ -60,9 +60,10 @@ export async function visit(request, env, topLevel = null) {
   if (BOT.test(request.headers.get('User-Agent') ?? '')) return new Response(null, { status: 204, headers });
   // Only this site's own pages count (launch abuse scan, 2026-11-30). Another site's page could otherwise spend its own
   // visitors on this count with an <img>, a form or a beacon. A browser names where a request comes from in
-  // Sec-Fetch-Site and, for a POST, in Origin; a browser that sends neither is still counted.
+  // Sec-Fetch-Site, which decides when present. Origin is compared only without it (an older browser): a page with
+  // Referrer-Policy: no-referrer (Haul, Crumbwar) sends Origin: null on its own beacon. A browser that sends neither is counted.
   const url = new URL(request.url), site = request.headers.get('Sec-Fetch-Site'), origin = request.headers.get('Origin');
-  if ((site && site !== 'same-origin' && site !== 'none') || (origin && origin !== url.origin)) return new Response(null, { status: 204, headers });
+  if (site ? site !== 'same-origin' && site !== 'none' : origin && origin !== 'null' && origin !== url.origin) return new Response(null, { status: 204, headers });
   let fields = url.searchParams;
   if (request.method === 'POST') {
     // The page's beacon is a few hundred bytes. A longer body is refused before it is read in full.
