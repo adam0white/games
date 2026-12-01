@@ -15,6 +15,7 @@ import { gunzipSync } from 'node:zlib';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { experimentPath } from '../../../src/worker.mjs';
 import { experimentRoots } from '../../../scripts/experiments.mjs';
+import { scopedHeaders } from '../../../scripts/lib.mjs';
 import { pages, pageRuns, smallPath } from './pages.mjs';
 import { SMALL } from '../../small/catalog.js';
 import { labPages } from './lab-pages.mjs';
@@ -31,6 +32,25 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
   assert.deepEqual(missing, [], `add these experiments to experiments/kit/games.json so testers can find them: ${missing.join(', ')}`);
 }
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+// Each experiment's own _headers, as scripts/build.mjs lifts it under /<slug>/: the page runs under its real
+// Content-Security-Policy, so an inline script or another host's file that the policy blocks is a page error here.
+const ownHeaders = new Map();
+function headersFor(dir, path) {
+  const slug = path.split('/')[1] || '';
+  if (!ownHeaders.has(slug)) {
+    const rules = [];
+    const file = dir && slug ? join(root, dir, slug, '_headers') : null;
+    if (file && existsSync(file)) for (const line of scopedHeaders(slug, readFileSync(file, 'utf8')).split('\n')) {
+      if (!line.trim() || line.trimStart().startsWith('#') || /^\s+!/.test(line)) continue;
+      if (!/^\s/.test(line)) rules.push({ at: line.trim(), set: {} });
+      else { const at = line.indexOf(':'); rules.at(-1).set[line.slice(0, at).trim().toLowerCase()] = line.slice(at + 1).trim(); }
+    }
+    ownHeaders.set(slug, rules);
+  }
+  const out = {};
+  for (const { at, set } of ownHeaders.get(slug)) if (at.endsWith('*') ? path.startsWith(at.slice(0, -1)) : path === at) Object.assign(out, set);
+  return out;
+}
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), moved = experimentPath(url.pathname);
   if (moved) { res.writeHead(301, { location: `${base}${moved}${url.search}` }); return res.end(); } // as src/worker.mjs does
@@ -40,7 +60,7 @@ const server = createServer(async (req, res) => {
   const dir = experimentRoots.find(dir => existsSync(join(root, dir, path.split('/')[1] || '.', 'index.html')));
   let file = path === '/notes/button.js' ? join(root, 'workers/feedback/public/notes/button.js') : dir ? join(root, dir, path) : null;
   if (file && path.endsWith('/')) file = join(file, 'index.html');
-  try { if (!file || !file.startsWith(root)) throw 0; const body = await readFile(file); res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' }); res.end(body); }
+  try { if (!file || !file.startsWith(root)) throw 0; const body = await readFile(file); res.writeHead(200, { ...headersFor(dir, path), 'content-type': types[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' }); res.end(body); }
   catch { res.writeHead(404); res.end('not found'); }
 });
 await new Promise(done => server.listen(0, '127.0.0.1', done));
