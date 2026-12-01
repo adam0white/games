@@ -170,8 +170,10 @@ function oldSkill(s, m, M, F, d, to, speed, dt) { // one tick of it, while it hu
 // nemesis: what nemesisSave() returned on an earlier visit, or null for a world with no rival.
 // opts.cover: false makes a world with no rocks or grass at any level (the rules as before cover). opts.teach: stage the first rock
 // with a hunter behind it when cover first comes on (the page passes it until the device has seen it once).
+// A save of the top animal at full xp is a climb already won and kept going ("Keep roaming"): it starts won, so its first
+// step does not announce the win again (lab-uvb).
 export function create(seed = 1, stack = [ANT], xp = 0, weights = SPAWN_WEIGHTS, wild = false, nemesis = null, old = [], opts = {}) {
-  const s = { wild, huntAt: HUNT_EVERY, hides: 0, hunts: 0, mobEats: 0, tired: 0, zones: [], items: [], powers: 0, rand: rng(seed), nrand: rng((seed ^ 0x5bd1e995) >>> 0), t: 0, tick: 0, weights, mobs: [], events: [], choosing: null, dead: null, won: false, eaten: 0, deaths: 0, nextId: 1,
+  const s = { wild, huntAt: HUNT_EVERY, hides: 0, hunts: 0, mobEats: 0, tired: 0, zones: [], items: [], powers: 0, rand: rng(seed), nrand: rng((seed ^ 0x5bd1e995) >>> 0), t: 0, tick: 0, weights, mobs: [], events: [], choosing: null, dead: null, won: stack.length >= TOP && xp >= needFor(TOP), eaten: 0, deaths: 0, nextId: 1,
     nemesis: null, player: { x: WORLD / 2, y: WORLD / 2, a: 0, ph: 0, stack: stack.slice(), xp, safe: 2.5, hideAt: 0, busy: 0 } };
   while (s.mobs.length < MOBS) spawn(s, 260);
   if (nemesis && FORMS[nemesis.f]) placeNemesis(s, nemesis);

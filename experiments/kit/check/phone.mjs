@@ -1179,6 +1179,18 @@ const GAMES = {
     await page.evaluate(() => { window.__ant.s.player.safe = 0; window.__ant.s.oldAt = window.__ant.s.t + 0.05; }); await until(page, () => (window.__ant.s.oldHunts || 0) > 0, 'one of them hunts');
     await page.evaluate(() => { const s = window.__ant.s, m = s.mobs.find(o => o.old); Object.assign(m, { x: s.player.x + 130, y: s.player.y, a: Math.PI, hunt: 6, alert: true, skillCd: 0, tire: 0 }); s.mobs = [m]; s.player.safe = 0; }); await until(page, () => (window.__ant.s.oldSkills || 0) > 0, 'it uses its skill');
     await page.click('#pause'); await page.click('#paused .toMenu'); await page.reload(); assert.equal(await page.evaluate(() => window.__ant.save.old.length), 3, 'they are kept in the save');
+    // A climb already won and kept going ("Keep roaming"): the save holds the top animal at full xp. Continuing it is not a
+    // second win (lab-uvb: such resumes logged 'win' 0.1 s in and showed the winning card again).
+    await page.evaluate(([k, st]) => localStorage.setItem(k, JSON.stringify({ skin: { c: '#3a2a22', p: 'plain' }, stack: st, xp: 8 + 18, sound: true, look: 1, wild: false })), [KEY, ladder]);
+    await page.reload(); const sentBefore = labRuns(page, 'ant-promotion').length; await page.click('#continue');
+    await page.evaluate(() => { window.__ant.s.player.safe = 99; });
+    await until(page, () => window.__ant.mode === 'win' || window.__ant.s?.t > 0.4, 'a few steps of the resumed top save, or the winning card'); // the false win came on the first step
+    assert.equal(await mode(), 'play', 'a resumed won climb shows no winning card');
+    await page.click('#pause'); await page.click('#paused .toMenu');
+    for (let i = 0; i < 80 && !labRuns(page, 'ant-promotion').slice(sentBefore).some(r => r.data.start?.level === 18); i++) await sleep(100); // sending is asynchronous
+    const resumed = labRuns(page, 'ant-promotion').slice(sentBefore).filter(r => r.data.start?.how === 'continue' && r.data.start?.level === 18 && r.data.start?.xp === 26);
+    assert.equal(resumed.length, 1, 'the resumed run was sent');
+    assert.deepEqual((resumed[0].data.events ?? []).filter(e => e.type === 'win'), [], 'a resumed won climb logs no win');
     await page.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, kept]); await page.reload(); await page.click('#continue');
     // The Living look (look 4, from the lab page ant-creatures): chosen with the Look button, every animal on a rig; a death
     // and going on in it; then the button goes round to the look the player had, and the save keeps it.
