@@ -19,6 +19,7 @@ import { SMALL } from '/small/catalog.js';
 import { settings } from '/kit/settings.js';
 import { words } from '/kit/i18n.js';
 import { langAsk } from '/kit/lang.js';
+import { siteName } from './site.js';
 
 // Games that have files in previews/. A main game added to the catalog before it is captured gets a plain card.
 const PREVIEWS = new Set(['lantern', 'ant-promotion', 'kitchen', 'cinderhill', 'exile', 'haul', 'crumbwar']);
@@ -468,7 +469,9 @@ $('motion').addEventListener('click', () => { pressed = still() ? 'moving' : 'st
 for (const q of less) q.addEventListener('change', drawMotion);
 navigator.connection?.addEventListener?.('change', () => { drawMotion(); choose(); }); // Save-Data turned on or off
 function text() {
-  document.documentElement.lang = W.lang(); W.apply(); document.title = t('title');
+  document.documentElement.lang = W.lang(); W.apply();
+  // The site's name (site.js) above the heading and after it in the tab.
+  $('brand').textContent = siteName(W.lang()); document.title = `${t('title')} · ${siteName(W.lang())}`;
   // A globe and the code of the language a press switches to; the name is the button's accessible name and its tooltip.
   const b = $('lang'); b.hidden = false; b.innerHTML = GLOBE; b.append(el('span', 'code', t('langCode')));
   // The name starts with the code on the button, so a voice command that says what it sees ("TR") finds it.
