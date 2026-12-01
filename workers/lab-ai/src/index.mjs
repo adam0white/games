@@ -2,13 +2,18 @@ import { DurableObject } from 'cloudflare:workers';
 import { handle, takeOne, readSpend, originAllowed, clientKey } from './core.mjs';
 import { handleBoard, handlePulse, boardTop, boardPut, boardRemove, boardStart, boardPulse } from './board.mjs';
 import { seederFor } from './bots.mjs';
+import { handleRiver, riverRead, riverStart, riverAdd } from './river.mjs';
 import { ROOM, RELAY, roomName, roomMessage, relayMessage, rateWindow, needsRound, freshRound, freeId, gameOf, limitsOf, seatKey } from './room.mjs';
 import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown } from './table.mjs';
 
-// One instance of this class (named "global") counts model calls per UTC day for the shared daily cap.
+// One instance of this class (named "global") counts model calls per UTC day for the shared daily cap. A second instance,
+// named "river", holds Lantern's weekly co-op total (river.mjs); it reuses this class so that no migration is needed.
 export class DailyCounter extends DurableObject {
   take(day, cap, endpoint = 'persona') { return takeOne(this.ctx.storage.sql, day, cap, endpoint); }
   spend(day) { return readSpend(this.ctx.storage.sql, day); }
+  riverRead(week) { return riverRead(this.ctx.storage.sql, week); }
+  riverStart(r, now) { return riverStart(this.ctx.storage.sql, r, now); }
+  riverAdd(q, now, week) { return riverAdd(this.ctx.storage.sql, q, now, week); }
 }
 
 // One instance per game (named by the game) holds that game's shared leaderboard. See board.mjs. game names the board,
@@ -244,6 +249,7 @@ export default {
       const path = new URL(request.url).pathname;
       if (path.startsWith('/lab-api/board/')) return await handleBoard(request, env, ctx, { cache: caches.default });
       if (path === '/lab-api/pulse') return await handlePulse(request, env, ctx, { cache: caches.default });
+      if (path === '/lab-api/river') return await handleRiver(request, env, ctx, { cache: caches.default });
       if (path.startsWith('/lab-api/room/')) return await handleRoom(request, env);
       if (path.startsWith('/lab-api/table/')) return await handleTable(request, env);
       return await handle(request, env, ctx, { cache: caches.default });

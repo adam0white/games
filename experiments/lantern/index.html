@@ -177,6 +177,7 @@
   #menu.expanded .groups { gap: 6px; padding: 0; margin-top: 6px; }
   #menu.expanded .groups button { min-height: 52px; padding-inline: .35em; }
   #menu.expanded #about, #menu.expanded #ready { font-size: .8em; }
+  #riverLine { font-size: .8em; color: #ffd9a0; } #menu.expanded #riverLine { order: 3; } #riverLine .river-bar { margin-right: .4em; } /* the week's co-op river (kit/river.js) */
   #menu.expanded :is(#about, #ready):empty,
   #menu.expanded:has(#dareCard:not([hidden])) :is(#about, #ready) { display: none; }
   #menu.expanded #dareText { overflow-wrap: anywhere; font-size: .9em; }
@@ -257,6 +258,7 @@
   <p class="groups menuOption"><button id="toModes"><b data-i18n="modes">Game mode</b><small id="modesNow"></small></button><button id="toShop"><b data-i18n="shop">Shop</b><small id="shopNow"></small></button></p>
   <p id="about" class="menuOption"></p>
   <p id="ready" class="menuOption"></p>
+  <p id="riverLine" class="menuOption" hidden></p>
   </div><div id="menuTools">
   <div class="menuLinks"><p class="foot menuOption"><button id="toBoard" data-i18n="board">Leaderboard</button></p>
   <p><button id="moreOptions" aria-controls="menuOptions" aria-expanded="false" data-i18n="moreOptions">More</button></p></div>
@@ -362,6 +364,7 @@ import { settings } from '../kit/settings.js'; // options with a default, and a 
 import { noZoom } from '../kit/zoom.js'; noZoom(); // no double-tap or pinch zoom (note #74)
 import { hull, wake, stone as drawStone, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=5';
 import { t, lang, setLang, apply, langs } from './words.js?v=8'; // every word the player sees, in English and Turkish
+import { RIVER_URL, RIVER_PER_RUN, fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT } from '../kit/river.js'; // the week's co-op river: riverTicket below
 
 const query = new URLSearchParams(location.search);
 const dare = readRiver(dareRead());
@@ -643,6 +646,7 @@ function menu() {
   $('endless').textContent = top ? t('endlessBest', { n: top }) : t('endless');
   const high = store.get('lantern-best-level'), at = towerAt(); const fl = towerFloor(); $('tower').textContent = at > 1 || fl ? t(fl ? 'towerGoOnFloor' : 'towerGoOn', { tag: tag(at), f: fl }) : high ? t('towerBest', { what: high > LEVELS ? tag(high) : t('levelOf', { n: high, of: LEVELS }) }) : t('tower');
   $('anew').hidden = at <= 1 && !fl; $('anew').dataset.sure = ''; $('anew').textContent = t('anew');
+  riverMenu();
 }
 function shop(text) {
   $('bank2').textContent = bank; if (text) $('got').textContent = text; else if (!busy && $('got').textContent === '…') $('got').textContent = t('gotTap'); // a spin left half-way
@@ -964,6 +968,7 @@ function begin({ replay, challenge = null } = {}) {
   if (!tower) fromFloor = 0; else if (fromFloor) startAt(s, fromFloor); // part-way up the level (note #142)
   song?.start(s.seed); // a new tune for each river; today's river has the same tune for everyone
   if (endless && !tower && !challenge) boardTicket(); else ticket = null; // a dare never takes a board ticket
+  riverTicket();
   const boosted = fresh && Object.values(runStats).some(v => v > 0);
   target = s.x; crash = null; victory = null; playing = true; paused = false; acc = 0; streak = 0; sparks = []; lastLevel = 1; size = 1; fire0 = flame(); nearFall = false; weather = ''; steer.reset(); pads.drop(); snap3 = true; slide = 0; tilt.zero();
   if (tutor) startTutor(s, tutor);
@@ -1074,6 +1079,7 @@ function finish() {
   const paid = s.over === 'dawn' && !tower && !endless && !mod && !s.dare && reborn ? 10 * Math.min(5, reborn) : 0; s.taken += paid; // a reborn night pays more at dawn
   playing = false; ended = performance.now(); steer.drop(); pads.drop();
   if (mod?.started?.() === false) s.banked = 0; else bankRun(LEAST);
+  riverSend();
   $('rival').hidden = true;
   const summary = { mode: mode(), night: runNightNumber(), reached: Math.floor(pct() * 100), score: endless ? score(s) : null, embers: s.taken, hearts: s.hearts, bank, ...(mod?.summary?.() ?? {}) };
   let personalBest = false, bestNightPct = 0, bestDareScore = 0;
@@ -1231,6 +1237,34 @@ async function boardSend(pts, run) {
   shared = out.rows; mine = out.place; if (screen === 'board') boardShow();
   if (mine && s === ran && !playing && endless && s.over && (screen === 'play' || screen === 'card')) $('sub').textContent += ' ' + t('placeAll', { n: mine });
 }
+// Light the long river (2026-11-30): a weekly co-op total of distance (workers/lab-ai/src/river.mjs, kit/river.js). Only a player who
+// already shares on the board sends anything: a ticket when a run on the main river starts (a night, the endless river, today's river,
+// a climb, a dare or a replay; not the tutorial and not the other modes, which have rivers of their own), then at its end the metres
+// the boat went, with the board id. One river unit is 10 m. Nothing is ranked and no name is sent. The menu shows the week's line to everyone.
+const RIVER_M = 10, RIVER_MENU_MS = 60000;
+let riverRun = null, riverNow = null, riverAt = 0;
+function riverTicket() {
+  riverRun = null; if (PORTAL || !sharing || !boardId || tutor || mod) return;
+  const r = crypto.randomUUID(), stop = new AbortController(), timer = setTimeout(() => stop.abort(), BOARD_WAIT);
+  riverRun = { r, y0: s.y, ok: fetch(RIVER_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ start: true, r }), signal: stop.signal }).then(res => res.ok, () => false).finally(() => clearTimeout(timer)) };
+}
+async function riverSend() {
+  const run = riverRun; riverRun = null; if (!run || !sharing || !boardId) return;
+  const m = Math.min(RIVER_PER_RUN, Math.floor((s.y - run.y0) * RIVER_M)), id = boardId; if (!(m > 0) || !(await run.ok)) return;
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), BOARD_WAIT);
+  try { const res = await fetch(RIVER_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, r: run.r, m }), signal: stop.signal, keepalive: true }); if (res.ok) { riverNow = riverModel(await res.json()) ?? riverNow; riverAt = Date.now(); if (screen === 'menu') riverMenu(); } }
+  catch {} finally { clearTimeout(timer); }
+}
+// The menu's line: asked again at most once a minute; with no answer (no server, a portal copy) the line stays hidden.
+function riverMenu() {
+  const line = $('riverLine'); if (PORTAL) { line.hidden = true; return; }
+  line.hidden = !riverNow;
+  if (riverNow) { const l = lang(), head = riverNow.theme === 'solstice' ? riverT(l, 'solstice') + ': ' : ''; line.replaceChildren(riverBar(document, riverNow, l), head + riverText(riverNow, l) + (sharing ? '' : ' · ' + riverT(l, 'join'))); }
+  if (Date.now() - riverAt < RIVER_MENU_MS) return;
+  riverAt = Date.now(); fetchRiver().then(a => { const m = riverModel(a); if (m) { riverNow = m; if (screen === 'menu' || screen === 'modes') riverMenu(); } });
+}
+if (!PORTAL) riverStyle(document);
+window.lanternRiver = () => ({ run: riverRun ? { r: riverRun.r } : null, now: riverNow });
 // The one choice to show scores to everyone. Yes needs a name; a name typed under the old promise to stay on this phone is not a yes.
 async function share(yes) {
   decided = true;

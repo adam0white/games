@@ -17,7 +17,8 @@
     // Hard cap on model calls per UTC day, for the whole world. Over it the Worker answers 503 without a model call.
     "DAILY_CAP": "2000"
   },
-  // The daily counter, and one shared leaderboard per game: SQLite-backed Durable Objects.
+  // The daily counter, and one shared leaderboard per game: SQLite-backed Durable Objects. DailyCounter's instance "river"
+  // also holds Lantern's weekly co-op total (src/river.mjs), so that needed no migration.
   "durable_objects": {
     "bindings": [{ "name": "DAILY", "class_name": "DailyCounter" }, { "name": "BOARD", "class_name": "Board" }, { "name": "ROOM", "class_name": "Room" }, { "name": "TABLE", "class_name": "Table" }]
   },

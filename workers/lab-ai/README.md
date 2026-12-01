@@ -311,6 +311,32 @@ Local run (needs a Cloudflare login; the AI binding calls the real model even in
 npx wrangler dev -c workers/lab-ai/wrangler.jsonc
 ```
 
+## Light the long river (2026-11-30)
+
+Lantern's weekly co-op event: every finished run of a player who shares on Lantern's board adds its distance to one total
+for the week, toward a goal; when the goal is reached, the river shows lit on Lantern's menu and on /today/. Owner rules it
+follows: co-op over competition, social play without compulsion, no fake people (the count is players only; there are no
+bots on the river), no new paid service (one more instance of an existing Durable Object; reads are cached 20 s).
+
+- Code: `src/river.mjs`; tests `test/river.test.mjs`; the pages' side `experiments/kit/river.js` (Lantern's menu,
+  `experiments/today/river.js`).
+- `GET /lab-api/river` answers `{ week, total, goal, people, done }`, plus `theme: 'solstice'` in week `2026-W52` (from
+  Monday 2026-12-21, the longest night; copy only). `week` is the ISO week in UTC; the total starts again on Monday 00:00 UTC.
+  Read rule as for a board: no Origin is needed for a GET. Cached 20 s per week.
+- `POST /lab-api/river` with `{ start: true, r }` when a run starts, then `{ id, r, m }` when it ends: `id` is the
+  player's board id, `r` a new random id for the run, `m` whole metres (one river unit is 10 m). The page sends both only
+  when the player already shares on the board (`lantern-share` is `'1'`); nothing is sent otherwise. Runs that count:
+  story nights, the endless river, Today's river, the tower, dares and replays. Not the tutorial, and not the modes
+  (Race, Spark, Tide, Duet, Pass the Flame), which run on their own sims.
+- Refusals: 422 `{ error: 'run' }` (no ticket, a stale or used ticket, more metres than the time allows, or a run that
+  overlaps the same player's last one), 429 (limiter), 503 `{ error: 'paused' }` while `READ_ONLY` is true.
+- Stored, in the `DailyCounter` class's instance named `river` (no migration): the week and its total; per player a
+  SHA-256 of `river:<week>:<board id>` (cut to 128 bits) with their metres and last time, deleted when the week turns;
+  tickets (a run id and a time) for 6 hours. No name, no address, no board id.
+- Not done: stopping sharing does not take metres back out of the week's total (they carry no name; the row goes on Monday).
+- Kill switch: set `READ_ONLY = true` in `src/river.mjs` and deploy. The pages keep showing the week; runs send nothing that lands.
+- The goal (`RIVER.goal`, 100 km) is a first guess, about 60 endless runs or 130 story nights. Tune it from the week's totals.
+
 ## Security posture (review 2026-11-30)
 
 Assume the page is edited and every endpoint is called directly. What the server trusts, endpoint by endpoint:
@@ -322,6 +348,8 @@ Assume the page is edited and every endpoint is called directly. What the server
 | `/lab-api/board/<game>` | **The page reports the score.** | Score 1 to 1,000,000; name cut to 16 safe characters plus a word filter; 256-byte body read with a cap; `PER_IP` 6/min per address (/64); 2000 new players a day; ids never returned; run tickets for `lantern` and `lantern-daily` bound a score by elapsed time (18/s + 50, at most 6 h) | **Scores are unverified.** Boards outside `RUN.need` accept any score up to the cap from a direct POST (shown against `wrangler dev`, 2026-11-30). A ticket only delays a forged score: start one, wait, post up to about 389,000. A sender with many addresses can fill the top 20. Fix belongs in the pages: send tickets, then add the game to `RUN.need`; mark board rows as unverified in each page's UI. A server-side replay check would need each game's seed and input log |
 | `/lab-api/room/...` | Pages (race results are relayed, not stored) | Origin; `PER_IP` per address (/64); 8 sockets (2 in a relay); 200-byte frames; rolling-second message limit; names cleaned | A racer can claim any finish; nothing is stored or ranked |
 | `/lab-api/table/...` | Pages check moves with their own sim | Origin; `TABLE_JOIN` 60/min per address (/64); 16 sockets; 300-byte frames; 800 moves; seat keys never echoed; deleted after 24 h idle | Anyone with a four-letter code can take an empty seat or start the table again on another rules version when nobody is connected |
+
+| `/lab-api/river` | **The page reports the metres.** | A ticket per run; metres at most the run's time at 60 m/s plus 50, at most 30,000 a run; one player's runs may not overlap in time; 256-byte body; `PER_IP` 6/min per address under `river:` and `riverrun:`; `READ_ONLY` switch | Like the board: a ticket bounds a forged distance, it does not prove it. Many addresses with new board ids can fill the week's goal. Nothing is ranked and no name is shown, so the harm is a lit river that was not earned |
 
 No address, user agent or other PII is stored: the address is only a limiter key. No secrets are in `wrangler.jsonc`.
 Tests: `test/abuse.test.mjs` (failed before the 2026-11-30 fixes: seven IPv6 addresses in one /64 got seven 200s, and a
