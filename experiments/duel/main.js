@@ -15,7 +15,7 @@ import { hint } from '../kit/hint.js';
 import { noZoom } from '../kit/zoom.js'; noZoom(); // no double-tap or pinch zoom (note #74)
 import { newCode, cleanCode, codeFromLink, linkFor, share } from '../kit/room.js';
 import { sameMath } from '../kit/samemath.js';
-import { FRIEND_KINDS, PER_TICK, drive, stateHash } from './net.js';
+import { FRIEND_KINDS, PER_TICK, drive, stateHash, sendTaps } from './net.js';
 import { friendLink } from './friend.js';
 import { t as tr, apply as applyWords, lang } from './words.js';
 
@@ -193,7 +193,8 @@ function inputFor(i) {
   }
   if (latest) { inp.px = latest.x; inp.py = latest.y; }
   // By link one tick carries at most PER_TICK taps and releases (net.js); the rest wait for the next tick.
-  inp.taps = link ? pending[i].splice(0, PER_TICK.taps) : pending[i].splice(0);
+  // By link the page also sends no more taps than the tap cap lets land (net.js sendTaps), so none of this phone's is dropped.
+  inp.taps = link ? sendTaps(link.m, pending[i]) : pending[i].splice(0);
   inp.releases = link ? releases[i].splice(0, PER_TICK.releases) : releases[i].splice(0);
   if (i === keySide()) { // the keyboard, in this side's own frame
     if (kb.held) inp.held = true;

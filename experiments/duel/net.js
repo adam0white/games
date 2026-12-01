@@ -103,6 +103,16 @@ export function capTaps(credit, side, inp) {
   inp.taps.length = n;
   return dropped;
 }
+// The sending side of the same budget: the page takes no more taps from its queue than the cap would let land, and
+// leaves the rest queued for later ticks. Its budget refills once per sampled tick, as the stepping one does per
+// stepped tick, and the ticks between (fill ticks after a stall) carry no taps, so a page's own taps are never dropped.
+export function sendTaps(m, queue) {
+  const credit = m.sendCredit ??= [TAP_CAP.burst * TICKS];
+  credit[0] = Math.min(TAP_CAP.burst * TICKS, credit[0] + TAP_CAP.perSecond);
+  const n = Math.min(PER_TICK.taps, queue.length, Math.floor(credit[0] / TICKS));
+  credit[0] -= n * TICKS;
+  return queue.splice(0, n);
+}
 export function drive(m, acc, sample) {
   while (acc >= DT && !m.s.over) {
     if (m.ls.canSample()) m.ls.push(encode(sample()));

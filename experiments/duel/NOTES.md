@@ -376,6 +376,9 @@ land on one tick.
 Evidence: `bots.mjs --friend` prints the same lines as before, plus two new claims. Thumb-rate bots lose 0 taps over the
 160 link matches. A script tapping 2 a tick lands at most 22 taps in any second, and both phones agree. Before the cap
 the second claim failed with 120. At the cap the script still beats the careful bot at tug, in 2.8 s instead of 0.6 s.
+The page also sends no more taps than the cap lets land (`net.js` `sendTaps`) and keeps the rest queued for later
+ticks, so a person mashing faster than 20 a second with two thumbs loses no tap: the claim with a page queueing 30 taps
+a second lands every one and drops none (it drops 8038 if the page sends 2 a tick instead).
 The cap bounds the cheat; it does not remove it. A real fix needs a referee that sees both thumbs, and there is none.
 Releases are not capped: swipe already counts at most one stroke per 0.18 s (`SWIPE.gap`), and a launch release
 carries its own hold time, which a script can set to the mark exactly. A rate cap cannot catch that; it is left open.

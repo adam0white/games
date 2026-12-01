@@ -5,7 +5,7 @@
 // claims must then fail.
 import { createMatch, step, KINDS } from './sim.js';
 import { makeBot, STRENGTHS } from './brain.js';
-import { encode, decode, delayFor, FRIEND_KINDS, DELAY, PER_TICK, TAP_CAP } from './net.js';
+import { encode, decode, delayFor, FRIEND_KINDS, DELAY, PER_TICK, TAP_CAP, sendTaps } from './net.js';
 import { blank } from './sim.js';
 import { linkMatch, replay, mulberry } from './channel.mjs';
 import { lockstep } from '../kit/lockstep.js';
@@ -104,6 +104,16 @@ export function linkClaims({ claim, quick = false, late = false }) {
     const won = r.phones[0].s.duels[0];
     claim(r.same && most <= TAP_CAP.perSecond + TAP_CAP.burst, `a script tapping ${PER_TICK.taps} a tick lands at most ${most} taps in any second on either phone (cap ${TAP_CAP.perSecond} a second, burst ${TAP_CAP.burst}); both phones agree`);
     console.log(`     (at the cap the script still wins tug against the careful bot: winner ${won?.winner === 0 ? "the script" : "the bot"}, first duel won in ${won?.t} s)`);
+  }
+
+  // 8c3. A person mashing with two thumbs faster than the cap (30 taps a second, queued as the page queues them) loses
+  // none: the page sends no more than the cap lets land and keeps the rest for later ticks (net.js sendTaps).
+  {
+    const masher = () => { const m = {}, queue = []; let t = 0; return { m, act: () => { t++; if (t % 2 === 0) queue.push({ x: 0.5, y: 0.5 }); return { ...blank(), taps: sendTaps(m, queue) }; } }; };
+    const a = masher(), b = masher();
+    const r = linkMatch({ seed: 12, only: 'tug', intro: 0.2, kinds: FRIEND_KINDS, delay: 6, latency: 60, jitter: 30, bots: [a, b] });
+    const landed = r.phones[0].pairs.reduce((n, [x]) => n + x.taps.length, 0);
+    claim(r.same && r.phones[0].dropped + r.phones[1].dropped === 0 && landed > 0, `a page that queues 30 taps a second sends them at the cap and loses none (${landed} landed for one side, ${r.phones[0].dropped + r.phones[1].dropped} dropped)`);
   }
 
   // 8d. The detector: a phone that files the friend's inputs one tick early comes apart, and both phones notice.
