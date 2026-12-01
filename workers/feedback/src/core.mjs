@@ -234,8 +234,9 @@ async function testerNote(request, env, tester, now) {
       .bind(tester.id, slug(url.searchParams.get('game')) ?? asked?.game ?? null, buildId(url.searchParams.get('build')), key, type, cid, asked?.id ?? null, now).run());
   } catch (error) {
     // A duplicate send won the race: drop this copy of the audio so no object is left without a row.
-    await env.LAB.delete(key);
     const raced = await existing(env, tester.id, cid);
+    // Keep the object if the insert did land (an error after the commit) and the row points at it.
+    if (raced?.audio_key !== key) await env.LAB.delete(key);
     if (raced) return json({ message: forTester(raced) });
     throw error;
   }
@@ -274,19 +275,22 @@ async function staff(request, env, path, now) {
     const lang = LANGUAGES[input.lang] ? input.lang : null;
     const current = await env.DB.prepare('SELECT * FROM testers WHERE email = ?').bind(email).first();
     const id = testerId(input.id) ?? current?.id ?? newId();
-    const holder = await env.DB.prepare('SELECT email FROM testers WHERE id = ?').bind(id).first();
-    if (holder && holder.email !== email) return fail(409, 'id-taken');
+    const holder = await env.DB.prepare('SELECT email, removed_at FROM testers WHERE id = ?').bind(id).first();
+    // A removed person's id can go to a new address (the same person, moved) only when asked for by name.
+    const takeover = holder && holder.email !== email && holder.removed_at && input.adopt === true;
+    if (holder && holder.email !== email && !takeover) return fail(409, 'id-taken');
     // Notes under an id nobody holds belong to someone (an old link, a deleted row). Handing them to this person
     // must be asked for by name.
     if (!holder && input.adopt !== true) {
       const orphan = await env.DB.prepare('SELECT 1 FROM messages WHERE tester = ? LIMIT 1').bind(id).first();
       if (orphan) return fail(409, 'id-has-notes');
     }
+    const release = takeover ? [env.DB.prepare('DELETE FROM testers WHERE id = ? AND removed_at IS NOT NULL').bind(id)] : [];
     if (!current) {
-      await env.DB.prepare('INSERT INTO testers (id, email, lang, created_at) VALUES (?, ?, ?, ?)').bind(id, email, lang ?? 'en', now).run();
+      await env.DB.batch([...release, env.DB.prepare('INSERT INTO testers (id, email, lang, created_at) VALUES (?, ?, ?, ?)').bind(id, email, lang ?? 'en', now)]);
     } else {
       // One batch is one transaction in D1: the email and its notes move together or not at all.
-      const steps = [];
+      const steps = [...release];
       if (current.id !== id) {
         steps.push(env.DB.prepare('UPDATE testers SET id = ? WHERE email = ?').bind(id, email));
         steps.push(env.DB.prepare('UPDATE messages SET tester = ? WHERE tester = ?').bind(id, current.id));

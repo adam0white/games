@@ -5,8 +5,10 @@
 
 const SKEW = 60; // seconds of clock difference allowed on exp and nbf
 const REFETCH_GAP = 60 * 1000; // an unknown key id refetches the key list at most once a minute
+const FAIL_GAP = 5 * 1000; // after a failed fetch, wait this long before asking again
 
-let cache = { url: null, keys: new Map(), at: 0 };
+let cache = { url: null, keys: new Map(), at: 0, failedAt: 0 };
+let inflight = null; // requests that arrive while the keys load wait for the same fetch
 
 const decoder = new TextDecoder();
 function b64url(text) {
@@ -18,31 +20,45 @@ const part = text => JSON.parse(decoder.decode(b64url(text)));
 
 // The routine load may come from the edge cache; a refetch for an unknown key id must not, or a key rotation
 // would keep serving the old set for minutes and refuse everyone.
-async function loadKeys(url, fetcher, fresh = false) {
-  // Stamp the attempt first, so a failing certs endpoint is asked at most once per gap, not once per request.
-  cache = { ...cache, url, at: Date.now() };
-  const response = await fetcher(url, fresh ? { cache: 'no-store' } : { cf: { cacheTtl: 300 } });
-  if (!response.ok) throw new Error(`certs ${response.status}`);
-  const { keys = [] } = await response.json();
-  const map = new Map();
-  for (const jwk of keys) {
-    if (jwk.kty !== 'RSA' || !jwk.kid) continue;
+function loadKeys(url, fetcher, fresh = false) {
+  inflight ??= (async () => {
     try {
-      map.set(jwk.kid, await crypto.subtle.importKey('jwk', { kty: 'RSA', n: jwk.n, e: jwk.e, alg: 'RS256', ext: true },
-        { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']));
-    } catch { /* one bad key must not hide the others */ }
-  }
-  cache = { url, keys: map, at: Date.now() };
+      const response = await fetcher(url, fresh ? { cache: 'no-store' } : { cf: { cacheTtl: 300 } });
+      if (!response.ok) throw new Error(`certs ${response.status}`);
+      const { keys = [] } = await response.json();
+      const map = new Map();
+      for (const jwk of keys) {
+        if (jwk.kty !== 'RSA' || !jwk.kid) continue;
+        try {
+          map.set(jwk.kid, await crypto.subtle.importKey('jwk', { kty: 'RSA', n: jwk.n, e: jwk.e, alg: 'RS256', ext: true },
+            { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']));
+        } catch { /* one bad key must not hide the others */ }
+      }
+      cache = { url, keys: map, at: Date.now(), failedAt: 0 };
+    } catch (error) {
+      // A failing certs endpoint is asked at most once per FAIL_GAP, not once per request.
+      cache = { ...cache, failedAt: Date.now() };
+      throw error;
+    } finally {
+      inflight = null;
+    }
+  })();
+  return inflight;
 }
 
 async function keyFor(kid, url, fetcher) {
-  if (cache.url !== url) await loadKeys(url, fetcher);
-  if (!cache.keys.has(kid) && Date.now() - cache.at > REFETCH_GAP) await loadKeys(url, fetcher, true);
+  const now = Date.now();
+  const backingOff = now - cache.failedAt < FAIL_GAP;
+  if (cache.url !== url) {
+    if (backingOff && !inflight) return null;
+    await loadKeys(url, fetcher);
+  }
+  if (!cache.keys.has(kid) && now - cache.at > REFETCH_GAP && !backingOff) await loadKeys(url, fetcher, true);
   return cache.keys.get(kid) ?? null;
 }
 
 /** For tests: forget the cached keys. */
-export function resetKeys() { cache = { url: null, keys: new Map(), at: 0 }; }
+export function resetKeys() { cache = { url: null, keys: new Map(), at: 0, failedAt: 0 }; inflight = null; }
 
 /**
  * Check an Access token. Returns { email } for a person, { service } for a service token, or null.

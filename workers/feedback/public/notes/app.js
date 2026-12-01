@@ -17,7 +17,7 @@
       earlier: 'Önceki mesajlar', empty: 'Henüz not yok. İlk notunu gönder!', sending: 'Gönderiliyor…', working: 'Ses yazıya çevriliyor…',
       voice: 'Sesli not', failedVoice: 'Sesli not alındı, ama yazıya çevrilemedi. Kaydın bizde, tekrar deneyeceğiz.',
       failedText: 'Not alındı.', retry: 'Tekrar dene', notSent: 'Gönderilemedi. İnternetini kontrol et.',
-      signIn: 'Oturumun süresi doldu. Yeniden giriş yapmak için buraya dokun.', limit: 'Bugünlük not sınırına ulaşıldı. Yarın tekrar dene.',
+      signIn: 'Oturumun süresi doldu. Yeniden giriş yapmak için buraya dokun.', removed: 'Bu not sayfası artık senin için kapalı.', limit: 'Bugünlük not sınırına ulaşıldı. Yarın tekrar dene.',
       noMic: 'Mikrofon açılamadı. Tarayıcıya mikrofon izni ver ya da yazarak gönder.', original: 'İngilizce aslı', heard: 'Anladığımız',
       question: 'Sana bir sorumuz var', open: 'Oyunu aç ▶', answer: 'Yazarak cevapla', answering: 'Cevaplanan soru', answered: 'Cevaplandı ✓', to: 'Soruya cevap',
     },
@@ -28,7 +28,7 @@
       earlier: 'Earlier messages', empty: 'No notes yet. Send the first one!', sending: 'Sending…', working: 'Turning speech into text…',
       voice: 'Voice note', failedVoice: 'Voice note received, but we could not turn it into text. We kept the recording and will retry.',
       failedText: 'Note received.', retry: 'Try again', notSent: 'Could not send. Check your connection.',
-      signIn: 'Your sign-in has expired. Tap here to sign in again.', limit: 'Daily note limit reached. Try again tomorrow.',
+      signIn: 'Your sign-in has expired. Tap here to sign in again.', removed: 'This notes page is no longer open to you.', limit: 'Daily note limit reached. Try again tomorrow.',
       noMic: 'Could not open the microphone. Allow microphone access, or type instead.', original: 'Original', heard: 'What we heard',
       question: 'A question for you', open: 'Open the game ▶', answer: 'Type an answer', answering: 'Answering', answered: 'Answered ✓', to: 'Answer to',
     },
@@ -256,6 +256,14 @@
     // When the Access session runs out, Access answers with a redirect to its sign-in page. Stop and offer a reload,
     // which walks through that sign-in, rather than polling into it.
     const response = await fetch(`/notes/api/${path}`, { ...options, cache: 'no-store', redirect: 'manual' });
+    if (response.status === 403 && (await response.clone().json().catch(() => null))?.error === 'removed') {
+      // The owner took this person off the list: no sign-in will help, and the in-game button goes away too.
+      try { localStorage.removeItem('notes.k'); } catch { /* private mode */ }
+      notice(t.removed);
+      $('notice').onclick = null;
+      $('composer').hidden = true;
+      throw new Error('unauthorized');
+    }
     if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
       notice(t.signIn);
       $('notice').onclick = () => location.reload();

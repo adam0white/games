@@ -109,6 +109,17 @@ test('a new person gets their own empty thread with a random id; staff can tie t
   assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE body = 'still here'").first()).n, 0);
   // Their id stays theirs: another email cannot take it.
   assert.equal((await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'five@example.test', id: 't4' } })).status, 409);
+  // A removed person's id can move to their new address, but only when asked for by name.
+  await call(env, 'notes', { token: { email: 'six@example.test' }, method: 'POST', body: { text: 'six' } });
+  const sixId = (await env.DB.prepare("SELECT id FROM testers WHERE email = 'six@example.test'").first()).id;
+  await call(env, 'staff/tester-remove', { token: STAFF, method: 'POST', body: { email: 'six@example.test' } });
+  assert.equal((await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'six-new@example.test', id: sixId } })).status, 409);
+  assert.equal((await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'six-new@example.test', id: sixId, adopt: true } })).status, 200);
+  assert.deepEqual((await (await call(env, 'thread', { token: { email: 'six-new@example.test' } })).json()).messages.map(m => m.body), ['six']);
+  assert.equal((await call(env, 'thread', { token: { email: 'six@example.test' } })).status, 200, 'the old address is a stranger again');
+  assert.deepEqual((await (await call(env, 'thread', { token: { email: 'six@example.test' } })).json()).messages, []);
+  // A live holder's id is never taken, adopt or not.
+  assert.equal((await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'six@example.test', id: 't1', adopt: true } })).status, 409);
   // Adding them again lets them back into their own thread.
   await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'four@example.test' } });
   assert.deepEqual((await (await call(env, 'thread', { token: { email: 'four@example.test' } })).json()).messages.map(m => m.body), ['four']);
@@ -165,6 +176,19 @@ test('two sends of the same note that race leave one row and no stray audio', as
     assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM messages').first()).n, 1, kind);
     if (kind === 'voice') assert.equal(env.objects.size, 1, 'the losing copy of the audio is deleted');
   }
+});
+
+test('a voice insert that landed but reported an error keeps its audio', async () => {
+  const env = fakeEnv();
+  const prepare = env.DB.prepare;
+  env.DB.prepare = sql => {
+    const statement = prepare(sql);
+    if (!sql.startsWith('INSERT INTO messages')) return statement;
+    return { bind: (...args) => { const bound = statement.bind(...args); return { ...bound, run: async () => { await bound.run(); throw new Error('network'); } }; } };
+  };
+  const response = await call(env, 'notes?client_id=abcdefgh12', { method: 'POST', body: audio, type: 'audio/webm' });
+  assert.equal(response.status, 200);
+  assert.equal(env.objects.size, 1);
 });
 
 test('a reply marks handled only the notes of the tester it goes to', async () => {

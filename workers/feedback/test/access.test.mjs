@@ -80,11 +80,22 @@ test('an unknown key id refetches the keys once (key rotation), and a failed fet
   let failures = 0;
   const failing = async () => { failures++; return new Response('down', { status: 500 }); };
   assert.equal(await verifyAccess(await sign(old, claims()), env, { now: NOW, fetcher: failing }), null);
-  // A failed fetch counts as a fetch: the next requests within the gap do not hit the endpoint again.
+  // After a failed fetch, the next requests within a few seconds do not hit the endpoint again.
   assert.equal(await verifyAccess(await sign(old, claims()), env, { now: NOW, fetcher: failing }), null);
   assert.equal(failures, 1);
   resetKeys();
   assert.ok(await verifyAccess(await sign(rotated, claims()), env, { now: NOW, fetcher }));
+});
+
+test('requests that arrive while the keys load share one fetch and all pass', async () => {
+  resetKeys();
+  const key = await keyPair('cold');
+  let fetches = 0;
+  const fetcher = async () => { fetches++; await new Promise(r => setTimeout(r, 30)); return new Response(JSON.stringify({ keys: [key.jwk] })); };
+  const token = await sign(key, claims());
+  const results = await Promise.all([1, 2, 3].map(() => verifyAccess(token, env, { now: NOW, fetcher })));
+  assert.deepEqual(results, [1, 2, 3].map(() => ({ email: 'one@example.test' })));
+  assert.equal(fetches, 1);
 });
 
 test('a key that will not import is skipped, and the others still work', async () => {
