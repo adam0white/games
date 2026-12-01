@@ -553,3 +553,30 @@ The server calculation is in `src/arena-ladder.mjs`. The page state and recordin
 The lobby suggests the first unlocked ladder opponent the player has yet to beat, starting with Pollen. When the player has beaten every unlocked opponent, it suggests the strongest unlocked opponent for a rematch. Coach remains available for practice. The published rank counts every published player, including those beyond the 50 visible leaderboard entries.
 
 Crumbwar keeps the home layout setting below the recording notice. The notice scrolls with the cards. The selected card shows connection status when the player presses Play. Live population arrives from the joined room and appears in its diagnostics HUD. See `public/crumbwar/client.js` and `test/page-review.test.mjs`.
+
+## Anti-cheat, 2026-11-30
+
+A review that assumes the attacker reads and edits the page and talks to the Worker with their own scripts. Tests named `anti-cheat` in `test/arena-ladder.test.mjs`, `test/arena-http.test.mjs` and `test/arena-match.test.mjs` hold the evidence. All of it runs against mocked Durable Objects; none was exercised on Cloudflare.
+
+### Enforced on the server
+
+- **Who decides a result.** `ArenaMatch` runs the simulation and the bot, and reports horn, forfeit or void to the ladder. The page sends only `[round, "pull", n]`, `[round, "spend", effect]` and pings. Nothing the page sends names a score, a winner or a rating. Settlement is idempotent and pinned to the reserved claim.
+- **Bot ladder terms.** The ladder computes unlocks, the three rated games per bot per UTC day, the 200-point range rule and K from its own tables. A `challenge` or `fallback` body must repeat the current terms exactly, or it is refused. A void does not use an allowance slot.
+- **Identity.** The guest cookie is `id.expiry.HMAC-SHA256(ARENA_SECRET)`, checked with `crypto.subtle.verify`. An altered id, expiry or signature, or two cookies, is refused. A replayed cookie is the same guest, by design.
+- **Ranked pairs.** Two guests meet at most twice a day (`PAIR_LIMIT`). An invite is single-claim and cannot be claimed by its host.
+- **Throwaway guests (new, damped, not stopped).** A provisional loser (fewer than five rated games) gives no points to an established winner. The game still counts for both, and the page shows the win as +0. Fresh pairs, established pairs and a newcomer's upset are rated as before. Without this, one person could keep a main guest and feed it forfeits from fresh guests, about 16 points each, two per throwaway per day, with no limit on throwaways. The cost to honest players: an established player gains nothing for beating a real newcomer, which on a small ladder is a large share of ranked games.
+- **Request limits (new).** `board` needs no cookie and reaches the single Arena object. It now counts against the per-address limit, 60 a minute, on its own key, and a limiter error lets the read through.
+- **Room input.** Crumbwar takes binary messages of at most 8 bytes, 30 a second, burst 60. Haul and Duels take text of at most 40 or 64 characters at 10 a second, burst 20. Both close the socket on a breach. The slider must be an integer from 0 to 20. A spend must be `rush` or `grip` and is checked against the bank. Seats come from the server.
+- **Names.** Crumbwar names are generated on the server. An alias must match `^[\p{L}\p{N}][\p{L}\p{N} -]{0,23}$`, which excludes markup, combining marks and bidi controls. Every place the page shows an alias uses `textContent`, and the page policy is `script-src 'self'`.
+- **Load test key.** `?lt=` is compared without an early exit (only its length can leak). It is never forwarded to a room or written to Analytics Engine, and `redact_query_string` is on. `/api/health` needs no key and shows only room names, head counts and tick rates.
+
+### Accepted, with reasons
+
+- **Throwaways still cost little.** A guest costs one request under the 60 a minute address limit. A throwaway can become established with five rated games, including forfeited bot games, so the damping raises the cost of a farmed win; it does not stop it. The same holds for every per-guest limit: daily bot allowance, join rate and pair cap. A new guest starts at 1500 and cannot carry rating to another guest. Stopping this needs accounts or a human check (for example Turnstile) at guest creation. That is a new secret and a page change, so it is left for the owner.
+- **Tester unlock is honoured by the server.** Any guest can POST `tester-unlock`; the page only hides the button. For a fresh 1500 guest it adds only Marshal, since every other bot is already unlocked at 1500. Marshal is then rated, which `test/arena-ladder.test.mjs` asserts on purpose. The gain is skipping one unlock step. Making tester-unlocked bots unrated is an owner decision.
+- **Leaving before the first order is a void.** A guest can see the seed and layout of a rated bot match, leave, and redraw at no cost. The rule protects a failed first connection. The edge is the choice between two layouts.
+- **Skill.** Every bot has a learnable counter. Farming a bot by skill, within its range and allowance, is intended.
+- **Aliases.** There is no word filter and no uniqueness rule, so an offensive or copied alias can reach the board. There is no moderation tool. A published alias is the first thing to remove if this happens.
+- **One Arena object.** `status` is not limited per address, because a queued page polls it every second. `play` is not limited either: a dropped match page redials every 500 ms for 22 s, so two players on one address could pass 60 a minute, and a refused redial is a forfeit. Each `play` costs one roster read. A flood from many addresses can still slow the ladder for everyone. Cloudflare's rate limiting rules would be the next step.
+- **Casual Haul.** Casual tables are unrated and have no per-address seat cap. The join limit still applies.
+- **Not verified:** that `redact_query_string` also covers traces and the internal room request (which carries the address, not the key).
