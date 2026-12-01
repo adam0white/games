@@ -5,6 +5,7 @@
 import { Host, TICK_MS } from './host.js';
 import { act, THINK_EVERY } from './ai.js';
 import { MISSIONS } from './tables.js';
+import { TEAMS } from './sim.js';
 
 export const WIRE = 2; // raise when two pages of different code could not share a room
 export const START = 0, HELLO = -1; // wire-only types: the match begins on the next room tick; a seat says which colony it plays
@@ -63,10 +64,13 @@ export class NetHost {
     for (const c of f.commands) {
       const tick = c[0], seat = c[1], id = c[2], type = c[3];
       if (tick <= this.through) continue; // sent again after a reconnect
-      if (type === HELLO) { this.seats.set(seat, { team: c[4], bot: c[5] === 1 }); seats = true; continue; }
+      // A seat plays the colony its first HELLO names, and only one no phone's machine plays; an order it sends for
+      // another colony is dropped on every page alike (review round 2: the team is the sender's own field).
+      if (type === HELLO) { if (!this.seats.has(seat) && c[4] >= 0 && c[4] < TEAMS && this.inner.ai[c[4]] == null) { this.seats.set(seat, { team: c[4], bot: c[5] === 1 }); seats = true; } continue; }
       if (type === START) { if (this.startAt < 0) { this.startAt = tick; began = true; } continue; }
       if (this.startAt < 0 || tick <= this.startAt) continue; // an order before the match began
       const o = decodeOrder(c, 3); o.id = id * 4 + seat;
+      if (o.team !== this.seats.get(seat)?.team) continue;
       let q = this.byTick.get(tick); if (!q) this.byTick.set(tick, q = []); q.push(o);
     }
     if (f.through > this.through) this.through = f.through;

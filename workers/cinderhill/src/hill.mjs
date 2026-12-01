@@ -50,6 +50,22 @@ export function cleanWar(cmd, tick, seat, id) {
   return Int32Array.from([tick, seat, id, ...a]);
 }
 
+/** A catch-up as sealed frames that each fit the frame's 16-bit command count and stay under about 1 MiB (review round 2:
+ *  past 65,535 orders the count wrapped and a page lost orders). Each frame but the last says it is sealed through the tick
+ *  before the next frame's first command, so a tick split across two frames is stepped only after the second arrives. */
+export const FRAME_COMMANDS = 60000, FRAME_BYTES = 1 << 20;
+export function catchUp(commands, through) {
+  const frames = [];
+  let from = 0, bytes = 0;
+  for (let k = 0; k < commands.length; k++) {
+    const size = 2 + 4 * commands[k].length;
+    if (k > from && (k - from >= FRAME_COMMANDS || bytes + size > FRAME_BYTES)) { frames.push(encodeSealed(commands[k][0] - 1, commands.slice(from, k))); from = k; bytes = 0; }
+    bytes += size;
+  }
+  frames.push(encodeSealed(through, commands.slice(from)));
+  return frames;
+}
+
 export class Hill {
   constructor(ctx, env, deps = {}) {
     this.ctx = ctx; this.env = env ?? {};
@@ -125,7 +141,7 @@ export class Hill {
     const have = Math.max(0, Number(q.get('have')) | 0);
     if (this.sealed >= have) {
       const rows = this.sql.exec(`SELECT body FROM orders WHERE tick >= ? AND tick <= ? ORDER BY tick, seat, id`, have, this.sealed).toArray();
-      server.send(encodeSealed(this.sealed, rows.map(r => new Int32Array(new Uint8Array(r.body).slice().buffer))));
+      for (const frame of catchUp(rows.map(r => new Int32Array(new Uint8Array(r.body).slice().buffer)), this.sealed)) server.send(frame);
       this.stat.catchUpTicks += this.sealed - have + 1;
     }
     return new Response(null, { status: 101, webSocket: client });
@@ -218,7 +234,9 @@ export class Hill {
 
   hash(ws, seat, m) {
     const tick = int(m.tick), h = Number.isInteger(m.h) ? m.h | 0 : null;
-    if (tick === null || h === null || tick % HASH_EVERY) { this.stat.bad++; return; }
+    // A page hashes only ticks the room has sealed (a sim that stepped tick T reports T + 1). Anything later is refused: it would be the
+    // relay's reference before any honest page got there, and the map would grow without bound (review round 2).
+    if (tick === null || h === null || tick % HASH_EVERY || tick > this.sealed + 1 || tick <= this.sealed - KEEP_HASHES * HZ) { this.stat.bad++; return; }
     this.stat.hashes++;
     const ref = this.cfg.role === 'authority' ? this.ownHash.get(tick) : this.seen.get(tick);
     if (ref === undefined) {
@@ -233,7 +251,7 @@ export class Hill {
     }
   }
 
-  trim(map, tick) { for (const k of map.keys()) if (k < tick - KEEP_HASHES * HZ) map.delete(k); else break; }
+  trim(map, tick) { for (const k of map.keys()) if (k < tick - KEEP_HASHES * HZ) map.delete(k); }
 
   close() { this.pump(); }
 
