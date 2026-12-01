@@ -183,6 +183,8 @@ button.small { min-width: 0; font-size: 15px; }
 /* The Manners Wheel, the fist fight and the splat. */
 #wheelBtn { position: fixed; right: calc(16px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); width: 88px; height: 88px; border-radius: 50%; border: 3px solid var(--ink); background: #ff8fb1; box-shadow: 0 6px 0 var(--shade); display: none; flex-direction: column; align-items: center; justify-content: center; font: 900 15px/1 inherit; color: var(--ink); z-index: 6; touch-action: none; }
 #wheelBtn b { font-size: 38px; line-height: 1; }
+#wheelBtn.locked { filter: grayscale(0.85); opacity: 0.8; }
+#wheelBtn.locked span { font-size: 11px; }
 #wheelBtn.hot { animation: wheelHot 0.7s ease-in-out infinite alternate; }
 @keyframes wheelHot { to { transform: scale(1.12) rotate(12deg); } }
 #wheel { position: fixed; inset: 0; background: rgba(20, 12, 8, 0.55); display: none; z-index: 20; }
