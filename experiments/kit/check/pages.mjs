@@ -949,7 +949,10 @@ export const pageRuns = {
     assert.equal(await page.$('#followMore form, #followMore .discord'), null, 'newsletter and Discord are not in the page while off');
     assert.equal(await page.getAttribute('.feedlink', 'href'), '/feed.xml');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
-    await page.click('#lang'); assert.equal(await page.textContent('h1'), 'Bugün'); await page.click('#lang');
+    // Lantern's weekly co-op river (today/river.js, the answer from phone.mjs's stand-in): a line, ten lanterns, four lit; Turkish after the switch.
+    await until(page, () => !document.querySelector('#river').hidden, 'the river card'); assert.equal(await page.textContent('#river h2'), 'Light the long river');
+    assert.match(await page.textContent('#river .river-line'), /^ This week's river: 41 of 100 km · 7 players$/); assert.equal(await page.locator('#river .lamp.on').count(), 4);
+    await page.click('#lang'); assert.equal(await page.textContent('h1'), 'Bugün'); await until(page, () => /^ Bu haftanın nehri: 41 \/ 100 km · 7 oyuncu$/.test(document.querySelector('#river .river-line').textContent), 'the river card in Turkish'); await page.click('#lang');
     // No pulse: the dailies stay, the tables say they need a connection.
     await page.route('**/lab-api/pulse', route => route.abort('aborted'));
     await page.reload(); await until(page, () => window.todayState?.().pulse === 'off', 'the pulse fails quietly');
