@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { centre, create, DT, half, whole, cleanStats, STATS } from './sim.js?v=21';
-import { againKey, createTutor, startTutor, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=4';
+import { ABILITIES, centre, create, DT, half, step, whole, cleanStats, STATS } from './sim.js?v=21';
+import { againKey, createTutor, startTutor, steerProgress, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=5';
+import { policies } from './policies.mjs';
 
 function practice(seed = 2026) {
   const s = create(seed, 1, false, []), tutor = createTutor();
@@ -182,7 +183,7 @@ test('the first missed ember is a miss the page can name, and each repeat has it
 });
 
 test('every retry and miss names a cause the page has words for', async () => {
-  const { tables: words } = await import('./words.js?v=13');
+  const { tables: words } = await import('./words.js?v=14');
   for (const lang of Object.keys(words)) for (const why of WHY) assert.ok(words[lang][whyKey(why)], `${lang} ${whyKey(why)}`);
   for (const lang of Object.keys(words)) for (const key of ['tutSteerAgain', 'tutTiltAgain', 'tutPressAgain', 'tutEmberAgain', 'tutFadeAgain', 'tutHeartAgain', 'tutRockAgain', 'tutFieldAgain']) {
     const lines = [1, 2, 3].map(n => words[lang][againKey(key, n)]);
@@ -194,7 +195,7 @@ test('every retry and miss names a cause the page has words for', async () => {
 // Third blind pair, 2026-12-01, the native reader's review: one Turkish name for the force field, and Lantern's own Turkish wording of the
 // recording switch and notice. English keeps the kit's words; the kit itself is unchanged, since other games word their switch their own way.
 test('Turkish names the force field one way and words the recording switch as Lantern does', async () => {
-  const { tables: words } = await import('./words.js?v=13'), { WORDS: LAB } = await import('../kit/lab.js');
+  const { tables: words } = await import('./words.js?v=14'), { WORDS: LAB } = await import('../kit/lab.js');
   const tr = Object.values(words.tr).filter(v => typeof v === 'string');
   assert.deepEqual(tr.filter(v => /koruma alan/i.test(v)), [], 'no "koruma alanı" left');
   assert.equal(words.tr.powerName_field, 'Kalkan');
@@ -229,4 +230,51 @@ test('a drawn stone covers its whole hitbox (blind players, 2026-12-01: rocks hi
     const hit = rad * unit * dpr;
     assert.ok(stoneRadius(hit, dpr) * inradius >= hit, `unit ${unit}, dpr ${dpr}, rad ${rad.toFixed(3)}`);
   }
+});
+
+test('short slides back and forth finish step one, with progress to show; waiting shows none', () => {
+  // Round five, 2026-12-01: a blind player's short drags left step one where it was, with no sign of progress.
+  const run = practice(), { s, tutor } = run;
+  let side = 1, last = 0, rose = 0, range = 0;
+  for (let i = 0; i < 15 / DT && tutor.at === 0; i++) {
+    range = tutor.right - tutor.left;
+    takeStep(run, ({ s }) => {
+      if (Math.abs(s.x - run.start) >= 0.04) side = -Math.sign(s.x - run.start);
+      return run.start + side * 0.05;
+    });
+    const p = steerProgress(tutor);
+    if (p > last) rose++;
+    if (tutor.at === 0) last = p;
+  }
+  assert.equal(tutor.at, 1, `short slides finish step one (${s.t.toFixed(1)} s)`);
+  assert.ok(range < 0.16, `the slides never spanned the old range (${range.toFixed(3)}): the total travel finished the step`);
+  assert.ok(rose > 10, `the bar fills while the boat moves (${rose} rises, ${s.t.toFixed(2)} s)`);
+  const idle = practice();
+  for (let i = 0; i < 10 / DT; i++) takeStep(idle, stopped);
+  assert.equal(steerProgress(idle.tutor), 0, 'waiting shows no progress');
+  assert.equal(idle.tutor.at, 0);
+});
+
+test('no rock takes two hearts: blows come at least the grace time apart and never from the same rock', () => {
+  // Round five, 2026-12-01: a blind player saw one rock take two hearts. Close pairs are two rocks in one lane, 1.6 to 2.2 s apart.
+  const aims = { straight: s => s.x, careful: policies.careful, greedy: policies.greedy };
+  let blows = 0, same = 0, gap = Infinity;
+  for (const night of [1, 5, 12, 25, 50]) for (const gentle of [true, false]) for (const aim of Object.values(aims)) for (let seed = 1; seed <= 12; seed++) {
+    const s = create(seed * 31 + night, night, false, ABILITIES); s.gentle = gentle; s.hearts = 9;
+    let last = null;
+    for (let i = 0; i < 60 / DT && !s.over; i++) {
+      step(s, aim(s));
+      const n = s.events.filter(e => e === 'hurt' || e === 'hit').length;
+      assert.ok(n <= 1, 'one blow a step at most');
+      if (!n || s.impact.cause === 'bank') continue;
+      blows++;
+      let rock = null, near = Infinity;
+      for (const k of s.rocks) { const d = Math.abs(Math.hypot(s.impact.x - k.x, s.impact.y - k.y) - k.rad); if (d < near) { near = d; rock = k; } }
+      if (last) { gap = Math.min(gap, s.t - last.t); if (rock === last.rock) same++; }
+      last = { t: s.t, rock };
+    }
+  }
+  assert.ok(blows > 200, `enough blows to judge (${blows})`);
+  assert.equal(same, 0, 'no rock struck twice');
+  assert.ok(gap >= 1.6, `the closest blows are ${gap.toFixed(3)} s apart`);
 });
