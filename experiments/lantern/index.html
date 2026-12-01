@@ -53,7 +53,7 @@
   /* Round six (2026-12-01, 667x375: Settings' Back was below the fold and the Leaderboard could not be left): every card scrolls when it
      does not fit, and the row with Back sticks to the card's bottom edge, so Back is always on screen. Escape also goes back. */
   .screen > div { max-height: 100dvh; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; }
-  .screen > div > p:has(> .back) { position: sticky; bottom: 0; z-index: 2; margin-bottom: 0; padding: .3em 0 max(.2em, env(safe-area-inset-bottom)); background: linear-gradient(#05080f00, #05080fee 35%); }
+  .screen > div > p:has(> .back) { position: sticky; bottom: 0; z-index: 2; margin-bottom: 0; padding: 0 0 env(safe-area-inset-bottom, 0); background: linear-gradient(#05080f00, #05080fee 35%); }
   #modes > div > p:has(> .back) { background: none; }
   .nw { white-space: nowrap; } /* a number and its unit stay on one line on a result card (round six: "caught 2 of / 13") */
   #card > div { pointer-events: none; } #card button, #card input { pointer-events: auto; }
@@ -114,17 +114,18 @@
   .bank { font-size: 1.25em; color: #ffd9a0; margin: .5em 0; }
   .dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; background: radial-gradient(#fff2c8, #ff9a3c); box-shadow: 0 0 10px #ff9a3c; margin-right: .35em; vertical-align: baseline; }
   /* The shop (third blind pair, 2026-12-01): the header (title, embers, Back, How it works and the purchase line) stays put and the packs
-     scroll under it, so the purchase line never covers a row. How it works opens over the packs and moves no button. */
+     scroll under it, so the purchase line never covers a row. Round six (360x640): How it works opens in the header, three short lines
+     under the purchase line, and the packs' list starts below it; it covered the list before, and swipes on it did nothing. */
   #shop > div { display: flex; flex-direction: column; max-height: 100dvh; box-sizing: border-box; overflow: hidden; touch-action: manipulation; }
   #shopHead { flex: none; } #shopHead h2 { margin: 0; } #shopHead .bank { margin: .2em 0; } #shopHead p { margin: .2em 0; }
   #shopHow { min-width: 0; min-height: 44px; } #shopHow[aria-expanded="true"] { color: #2a1606; background: #ffb45a; border-color: #ffb45a; }
   #shopBody { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
   #shopList { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-  #shopIntro { position: absolute; inset: 0; z-index: 3; margin: 0; padding: .6em .8em; overflow-y: auto; box-sizing: border-box; border: 1px solid #ffd9a055; border-radius: 12px; background: #070b14fa; opacity: 1; text-align: left; font-size: .92em; line-height: 1.4; }
+  #shopHead #shopIntro { margin: .1em 0 .4em; padding: .4em .7em; max-height: 34dvh; overflow-y: auto; box-sizing: border-box; border: 1px solid #ffd9a055; border-radius: 12px; background: #070b14fa; text-align: left; font-size: .88em; line-height: 1.35; white-space: pre-line; overscroll-behavior: contain; }
   #shopIntro[hidden] { display: none; }
   @media (orientation: landscape) and (max-height: 500px) { /* a phone on its side: the header on the left, the packs on the right */
     #shop > div { display: grid; grid-template-columns: minmax(0, 15em) minmax(0, 1fr); column-gap: 1.2em; align-items: start; max-width: 46em; height: 100dvh; padding-block: max(.5em, env(safe-area-inset-top)) max(.5em, env(safe-area-inset-bottom)); }
-    #shopHead { align-self: center; } #shopBody { height: 100%; }
+    #shopHead { align-self: start; max-height: calc(100dvh - 1em); overflow-y: auto; } /* from the top, so opening How it works moves no button (round six) */ #shopBody { height: 100%; }
   }
   .pack { border-top: 1px solid #ffd9a033; padding: .35em 0; }
   .pack b { font-weight: normal; font-size: 1.15em; color: #ffd9a0; letter-spacing: .06em; }
@@ -154,7 +155,7 @@
   .hint { font-size: .85em; opacity: .7; }
   #share { width: 20px; height: 20px; vertical-align: middle; } #ask { pointer-events: auto; background: #070b14e6; border-radius: 16px; padding: .4em; } #ask button { min-width: 6em; }
   #tabs button { min-width: 7em; min-height: 40px; margin: .15em; font-size: .9em; } #tabs button.on { color: #2a1606; background: #ffb45a; border-color: #ffb45a; }
-  #got { min-height: 4.5em; box-sizing: border-box; color: #ffe6bd; margin: 0; padding: .3em .3em; } /* what a purchase did; it sits in the header above the scrolling packs, and its room is kept when empty so no button moves (owner: never move buttons between views) */
+  #got { min-height: 3.65em; box-sizing: border-box; color: #ffe6bd; margin: 0; padding: .3em .3em; } /* what a purchase did; it sits in the header above the scrolling packs, and its room is kept when empty so no button moves (owner: never move buttons between views) */
   #fuelRow, #embers, #powers, #big, #dawnBar { transition: opacity .25s; }
   #fuelRow.see, #embers.see, #powers.see, #big.see, #dawnBar.see { opacity: .3; }
   #powers div { display: flex; align-items: center; gap: 6px; margin-top: 3px; color: var(--tint); font: bold 14px/1.2 Georgia, 'Times New Roman', serif; } /* serif like every other word of the game (round six: "Kalkan" stood out in a sans) */ /* each timed power: its name and a bar that drains as it runs out */
@@ -179,6 +180,8 @@
   #fly { position: fixed; z-index: 3; left: 0; top: 0; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: radial-gradient(#fffbe0, #ffc257 55%, #ff9a3c00 75%); box-shadow: 0 0 14px 6px #ffbc6daa; pointer-events: none; display: none; }
   #hearts.shake { animation: heart-shake .5s ease-out; }
   @keyframes heart-shake { 15%, 55% { transform: translateX(-6px); } 35%, 75% { transform: translateX(6px); } }
+  #reedGlow { position: fixed; top: 0; bottom: 0; width: 16vw; pointer-events: none; opacity: 0; transition: opacity .3s; } #reedGlow.on { opacity: 1; transition: opacity .08s; } /* the reeds touched (round six): the bank's side of the screen glows green while the boat rubs it */
+  #reedGlow.left { left: 0; background: linear-gradient(90deg, #8be29acc, #8be29a00); } #reedGlow.right { right: 0; background: linear-gradient(270deg, #8be29acc, #8be29a00); }
   #heartLoss { position: fixed; top: calc(4px + env(safe-area-inset-top)); left: calc(96px + env(safe-area-inset-left)); padding: 2px 9px; border-radius: 10px; background: #2a0b10e6; color: #ffb0b5; font: bold 20px/1.3 system-ui, sans-serif; pointer-events: none; opacity: 0; transition: opacity .4s; }
   #heartLoss.on { opacity: 1; transition: none; }
   #fedNote { position: fixed; top: calc(100px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); max-width: min(17em, 70vw); padding: .35em .6em; border-radius: 10px; background: #0b1421f0; border: 1px solid #ffd9a088; color: #ffe6bd; font-size: 16px; line-height: 1.3; pointer-events: none; opacity: 0; transition: opacity .5s; }
@@ -226,6 +229,7 @@
     #dawnBar { top: calc(42px + env(safe-area-inset-top)); left: calc(50vw + 31vh + 12px + (50vw - 31vh - 74px - min(50vw - 31vh - 74px, 200px)) / 2); width: min(calc(50vw - 31vh - 74px), 200px); margin-left: 0; }
     #rival { top: auto; bottom: calc(10px + env(safe-area-inset-bottom)); left: calc(12px + env(safe-area-inset-left)); right: calc(50vw + 31vh + 12px); text-align: left; }
   }
+  #hudOver { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; } /* round six: a rock or ice under the HUD gets its rim drawn again over it */
   #pause { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 44px; height: 44px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: #ffffff14; display: none; place-items: center; touch-action: none; }
   #pause::before { content: ''; width: 4px; height: 16px; border: solid #ffd9a0aa; border-width: 0 5px; }
   #look { position: fixed; inset: 0; display: none; z-index: 5; } #look.on { display: block; } /* a shop look shown on the whole screen: one tap anywhere goes back */
@@ -292,9 +296,12 @@
     #menu.expanded #recordMenu { width: var(--menu-column); justify-self: end; margin-inline-end: var(--menu-edge); }
     /* the first visit on its side (round five, 2026-12-01: the notice covered the bottom third): the whole notice and the switch side by
        side in one low strip; nothing is shortened, and recording stays on by default as before */
-    #menu.compact #recordMenu { width: min(calc(100% - 24px), 52em); max-width: none; display: flex; align-items: center; gap: 1em; padding: 2px .8em env(safe-area-inset-bottom); text-align: left; }
-    #menu.compact #recordMenu .lab-notice { flex: 1 1 auto; margin: 0; line-height: 1.3; }
-    #menu.compact #recordMenu .lab-toggle { flex: 0 0 min(12.5em, 36%); margin: 0; line-height: 1.25; }
+    /* round six (667x375): that strip still covered the boat. Now the notice sits in the left margin and the switch in the right one,
+       each on its own panel no wider than the margin beside the river, so the river and the boat stay in view */
+    #menu.compact #recordMenu { width: calc(100% - 2 * var(--menu-edge, 12px)); max-width: none; display: flex; align-items: flex-end; justify-content: space-between; gap: 0; padding: 0 0 env(safe-area-inset-bottom); background: none; text-align: left; }
+    #menu.compact #recordMenu > * { box-sizing: border-box; width: min(calc(50vw - 31vh - 12px), 18em); margin: 0; padding: 3px 8px; border-radius: 10px; background: #0b1421f2; }
+    #menu.compact #recordMenu .lab-notice { line-height: 1.3; font-size: 11px !important; }
+    #menu.compact #recordMenu .lab-toggle { line-height: 1.25; }
   }
   @media (max-width: 480px) and (max-height: 340px), (max-width: 300px) { /* 400% zoom (320 CSS px wide) and other tiny screens: one scrolling column with Play first and the record notice after it, so the notice never covers Play (WCAG 1.4.10) */
     #menu.on { display: block; overflow-y: auto; pointer-events: auto; }
@@ -345,7 +352,7 @@
 <canvas id="c3" hidden></canvas>
 <canvas id="c"></canvas>
 <div id="hud"><div id="hearts"></div><div id="fuelRow"><svg id="fuelIcon" viewBox="0 0 16 20" aria-hidden="true"><path d="M9 0c1 5 6 8 6 12a7 7 0 1 1-14 0c0-3 2-5 4-7 0 2 1 4 2 4C9 6 9 3 9 0z"/></svg><div id="fuel" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" data-i18n-aria="fuel"></div><span id="fuelGain" aria-hidden="true"></span></div><div id="embers"><span class="dot"></span><span id="count">0</span></div><div id="powers"></div></div>
-<div id="big"></div><div id="dawnBar" aria-hidden="true"><div class="done"></div><div class="best" hidden></div></div><div id="heartLoss" aria-hidden="true"></div><div id="fedNote" role="status"></div><div id="fly" aria-hidden="true"></div><div id="rival" hidden></div><button id="tutSkip" hidden data-i18n="tutSkip">Skip</button>
+<div id="big"></div><div id="dawnBar" aria-hidden="true"><div class="done"></div><div class="best" hidden></div></div><div id="heartLoss" aria-hidden="true"></div><div id="reedGlow" aria-hidden="true"></div><div id="fedNote" role="status"></div><div id="fly" aria-hidden="true"></div><div id="rival" hidden></div><button id="tutSkip" hidden data-i18n="tutSkip">Skip</button>
 <div id="warn" role="status"></div>
 <div id="say"></div>
 <div id="tip" aria-live="polite"></div>
@@ -353,7 +360,7 @@
 <div id="steerWords" hidden></div>
 <div id="flash"></div>
 <div id="look" aria-label="Tap to go back to the shop" data-i18n-aria="lookBack"></div>
-<button id="pause" aria-label="Pause" data-i18n-aria="pause"></button>
+<button id="pause" aria-label="Pause" data-i18n-aria="pause"></button><canvas id="hudOver" aria-hidden="true"></canvas>
 <button id="skipCrash" hidden data-i18n="skipCrash">Show result</button>
 <script>if (/[?&]mode=flame(&|$|\?)/.test(location.search)) document.body.classList.add('flame-arriving'); // a Pass the Flame link never shows the menu: the class is on before the menu is drawn, and the page takes it off again</script>
 <div id="menu" class="screen veil on"><div id="menuContent"><div id="menuMain">
@@ -381,8 +388,9 @@
   <p class="bank"><span class="dot"></span><span id="bank2">0</span> <span data-i18n="embers">embers</span></p>
   <p><button class="back" data-i18n="back">Back</button><button id="shopHow" class="small" type="button" aria-expanded="false" aria-controls="shopIntro" data-i18n="shopHow">How it works</button></p>
   <p id="got" role="status"></p>
+  <p id="shopIntro" hidden data-i18n="gotTap"></p>
   </div>
-  <div id="shopBody"><p id="shopIntro" hidden data-i18n="gotTap">Stats help on your next run only. A pack costs 50 embers and gives you one thing from it, picked at random. Tap a thing you own to use it or switch it on or off; tap it again to see it on the whole screen. At once you can have 2 abilities on (hearts and the force field count), 3 crashes and 3 victories.</p><div id="shopList"><div id="packs"></div></div></div>
+  <div id="shopBody"><div id="shopList"><div id="packs"></div></div></div>
 </div></div>
 <div id="modes" class="screen veil"><div>
   <h2 data-i18n="modes">Game mode</h2>
@@ -720,7 +728,7 @@ function show(name) {
   // result card on their first action (#go: Go on, Play again), so it never stays on a button that is no longer shown.
   if (play) focusQuiet(pauseButton); else if (name === 'card') focusQuiet($('go'));
   if (!play) {
-    for (const id of ['fedNote', 'heartLoss', 'fuelGain']) $(id).classList.remove('on');
+    for (const id of ['fedNote', 'heartLoss', 'fuelGain', 'reedGlow']) $(id).classList.remove('on');
     $('tutMeter').hidden = true;
     $('warn').classList.remove('on');
     $('warn').textContent = '';
@@ -1154,6 +1162,17 @@ const freshVisit = newcomer();
 let fedOnce = false, reedRuns = 0, reedOn = false, halfArmed = false;
 const lessonRun = () => freshVisit && !fedOnce;
 const focusQuiet = el => { try { el.focus({ preventScroll: true }); } catch { /* a detached element */ } };
+// A side mode's first start says in one line what it is (round six, 2026-12-01: a blind player met the Tower's banks as a lost heart,
+// with no word before). lantern-intro: a JSON list of the modes whose line was said, e.g. ["endless","tower","spark"].
+const INTROS = { endless: 'introEndless', daily: 'introDaily', tower: 'introTower', race: 'modeRaceWhat', spark: 'modeSparkWhat', tide: 'modeTideWhat', duet: 'modeDuetWhat', flame: 'modeFlameWhat' };
+function introLine() {
+  const id = mod ? mod.id : tower ? 'tower' : endless && !s.dare ? (daily ? 'daily' : 'endless') : null;
+  if (!INTROS[id]) return '';
+  const seen = [].concat(store.json('lantern-intro', []) ?? []).filter(x => typeof x === 'string');
+  if (seen.includes(id)) return '';
+  store.set('lantern-intro', JSON.stringify([...seen, id]));
+  return t(INTROS[id]).replace(/\.$/, '');
+}
 function begin({ replay, challenge = null } = {}) {
   audio(); // a tower level holds the things of the nights up to towerStage(level); see sim.js
   // A story run (new river or Same river) or a new climb uses the stats waiting in the save and uses them up, as the shop says: "used up
@@ -1202,7 +1221,10 @@ function begin({ replay, challenge = null } = {}) {
   if (tutor) { floor = 0; rec.start({ ...opts.snapshot(), view, mode: 'tutorial', night: 0, grade }); return; }
   if (s.lesson && lessonRun()) say(t('lessonFeed'), 2600); // as the boat starts; the first ember is already ahead of the bow. Said until the first catch, not on every retry
   else if (s.gentle && s.stage === 1 && !introDone) $('say').style.opacity = 0;
-  else say(mod ? mod.hello() : (tower ? t(climb > LEVELS ? (fromFloor ? 'saySectorFloor' : 'saySector') : (fromFloor ? 'sayTowerFloor' : 'sayTower'), { n: climb > LEVELS ? climb - LEVELS : climb, of: LEVELS, f: fromFloor }) : endless ? t(daily && !challenge ? 'daily' : 'endless') : t('sayNight', { n: runNight })) + (boosted && !challenge ? '. ' + t('statsOn') : waiting ? '. ' + t('statsWait') : ''), waiting ? 2800 : 1800);
+  else {
+    const intro = introLine();
+    say((mod ? mod.hello() : (tower ? t(climb > LEVELS ? (fromFloor ? 'saySectorFloor' : 'saySector') : (fromFloor ? 'sayTowerFloor' : 'sayTower'), { n: climb > LEVELS ? climb - LEVELS : climb, of: LEVELS, f: fromFloor }) : endless ? t(daily && !challenge ? 'daily' : 'endless') : t('sayNight', { n: runNight }))).replace(/\.?$/, intro ? '. ' + intro : '$&') + (boosted && !challenge ? '. ' + t('statsOn') : waiting ? '. ' + t('statsWait') : ''), intro ? 5200 : waiting ? 2800 : 1800);
+  }
   floor = fromFloor;
   const river = challenge || replay ? (s.gentle ? 'gentle' : 'classic') : opts.get('river');
   rec.start({ ...opts.snapshot(), view, river, mode: mode(), night: runNightNumber(), grade, ...(tower ? { level: climb, floor: fromFloor } : {}), gentle: !!s.gentle, ...(challenge ? { their: challenge.score } : {}), ...(mod?.record?.() ?? {}) });
@@ -1301,8 +1323,8 @@ let unshown = 0, unshownLeft = 0; // unshownLeft: the embers of a run left at th
 // A number keeps its short neighbours on its line (round six, 2026-12-01: "caught 2 of / 13", "pays at least / 3", "41 / sn"). The text
 // stays the same, plain spaces and all: only the groups are wrapped in spans that do not break.
 function grouped(el, text) {
-  const words = String(text).split(' '), num = w => /\d/.test(w), glue = words.map(() => false); // glue[i]: word i joins word i - 1
-  words.forEach((w, i) => { if (!num(w)) return; if (i > 0 && words[i - 1].length <= 6) glue[i] = true; if (i + 1 < words.length && words[i + 1].length <= 3) glue[i + 1] = true; });
+  const words = String(text).split(' '), num = w => /\d/.test(w), glue = words.map(() => false), len = w => w.replace(/[^\p{L}\p{N}]/gu, '').length; // glue[i]: word i joins word i - 1
+  words.forEach((w, i) => { if (!num(w)) return; if (i > 0 && len(words[i - 1]) <= 6) glue[i] = true; if (i + 1 < words.length && len(words[i + 1]) <= 3) glue[i + 1] = true; });
   el.textContent = '';
   let run = [];
   const flush = () => { if (!run.length) return; if (el.childNodes.length) el.append(' '); if (run.length > 1) { const b = document.createElement('span'); b.className = 'nw'; b.textContent = run.join(' '); el.append(b); } else el.append(run[0]); run = []; };
@@ -1625,7 +1647,7 @@ let maxHearts = 0, impactFx = null, pickupFx = null, lowSaid = false, lowTimer;
 const dawnBarOn = () => !tutor && !mod && !endless && !tower;
 const bestMark = () => s.dare ? 0 : whole(store.get(`lantern-best-${s.stage}`), 0, 100);
 // The timed powers under the ember count, each with a bar that drains; the first one of a visit says what the bar means.
-let timersShown = '', timersTold = false, sizeTold = false;
+let timersShown = '', timersTold = false, sizeTold = false, magnetTold = false;
 // The size power names which way it went: "Size" alone did not say smaller (round five, 2026-12-01).
 const powerLabel = q => t(q === 'size' ? (s.big ? 'powerName_big' : 'powerName_small') : 'powerName_' + q);
 function powerTimers() {
@@ -1640,9 +1662,10 @@ function powerTimers() {
       return row;
     }));
     const sized = on.some(([q]) => q === 'size') && !sizeTold; // the first size power of a visit has its own note, after any other
-    if (on.length && (!timersTold || sized) && !tutor) {
-      timersTold = true; if (sized) sizeTold = true;
-      const note = $('fedNote'); note.textContent = sized ? t(s.big ? 'powerLasts_big' : 'powerLasts_small') : t('powerLasts', { name: powerLabel(on[0][0]) });
+    const pulls = !sized && on.some(([q]) => q === 'magnet') && !magnetTold; // and the first magnet (round six: a blind player saw no pull)
+    if (on.length && (!timersTold || sized || pulls) && !tutor) {
+      timersTold = true; if (sized) sizeTold = true; if (pulls) magnetTold = true;
+      const note = $('fedNote'); note.textContent = sized ? t(s.big ? 'powerLasts_big' : 'powerLasts_small') : pulls ? t('powerLasts_magnet') : t('powerLasts', { name: powerLabel(on[0][0]) });
       note.style.top = `${Math.round(box.getBoundingClientRect().bottom + 10)}px`; cue(note, 'on', 3600);
     }
   }
@@ -1883,8 +1906,17 @@ function closeControls() {
   show(paused ? 'card' : 'settings');
   $(paused ? 'pauseControls' : 'toView').focus();
 }
-// How it works opens over the packs, so no button moves; a second tap, or a new visit, closes it.
+// How it works opens in the header, above the packs' list, which keeps every pack in its place in the list; a second tap, or a new visit, closes it.
 function howShown(on) { $('shopIntro').hidden = !on; $('shopHow').setAttribute('aria-expanded', String(on)); }
+// A swipe or a wheel on the header scrolls the packs (round six, 360x640: the header took a swipe and nothing moved).
+{
+  let y = null;
+  const head = $('shopHead'), list = $('shopList'), own = e => e.target.closest('#shopIntro') && $('shopIntro').scrollHeight > $('shopIntro').clientHeight;
+  head.addEventListener('touchstart', e => { y = own(e) ? null : e.touches[0].clientY; }, { passive: true });
+  head.addEventListener('touchmove', e => { if (y === null) return; const now = e.touches[0].clientY; list.scrollTop += y - now; y = now; }, { passive: true });
+  head.addEventListener('touchend', () => { y = null; }, { passive: true });
+  head.addEventListener('wheel', e => { if (!own(e)) list.scrollTop += e.deltaY; }, { passive: true });
+}
 $('shopHow').addEventListener('click', () => howShown($('shopIntro').hidden));
 for (const b of document.querySelectorAll('.back')) b.addEventListener('click', () => {
   if (screen === 'controls') closeControls();
@@ -2181,6 +2213,8 @@ function tick() {
     if (!tutor && !mod && !s.reedSaid && reedRuns < 2) { s.reedSaid = true; reedRuns++; reedOn = true; say(t('brush'), 4000); }
     tone(170, 0.2, 0.07, 'sine', -40); shake = Math.max(shake, 0.25);
   }
+  const reeds = !mod && playing && !!s.brushed, glow = $('reedGlow');
+  if (glow.classList.contains('on') !== reeds) { if (reeds) glow.className = s.x < centre(s, s.y) ? 'left' : 'right'; glow.classList.toggle('on', reeds); }
   if (reedOn && !s.brushed) { reedOn = false; if ($('say').textContent === t('brush')) { clearTimeout(sayTimer); $('say').style.opacity = 0; } }
   if (!tutor && !mod) hazardLines();
   // Past the magnet's reach: this ember was missed, including when the music is off.
@@ -2321,7 +2355,26 @@ function drawPickup(now, project, fx) {
 }
 // A hazard or ember under the top HUD fades the part it is under, so the top of the river stays readable.
 // project(x, y) gives canvas pixels; the HUD parts' boxes are read again every half second.
-let hudBoxes = [], hudRead = 0;
+let hudBoxes = [], hudRead = 0, hudAll = [];
+// Round six (2026-12-01, 360x640: a rock sat under the hearts and the timer as it came into view). The fading HUD boxes above are not
+// enough on a short phone, and the hearts and the pause button never fade, so each stone or ice floe drawn under any HUD box has its rim
+// drawn again on a canvas above the HUD, as strong as the stone itself is drawn: nothing shows here that the river does not show.
+const over = $('hudOver'), og = over.getContext('2d'); let overDrawn = true;
+function hudRims(list) {
+  if (over.width !== canvas.width || over.height !== canvas.height) { over.width = canvas.width; over.height = canvas.height; }
+  if (overDrawn) { og.clearRect(0, 0, over.width, over.height); overDrawn = false; }
+  if (!playing || paused || view !== '2d' || !list.length) return;
+  const k = canvas.width / innerWidth, pad = 4;
+  for (const r of list) {
+    const cx = r.x / k, cy = r.y / k, rr = r.R / k;
+    if (!hudAll.some(b => cx + rr > b.left - pad && cx - rr < b.right + pad && cy + rr > b.top - pad && cy - rr < b.bottom + pad)) continue;
+    og.globalAlpha = r.a; og.beginPath(); og.arc(r.x, r.y, r.R + 2 * dpr, 0, 7);
+    og.lineWidth = 4 * dpr; og.strokeStyle = 'rgba(4,6,12,.9)'; og.stroke();
+    og.lineWidth = 2 * dpr; og.strokeStyle = '#e4f2f8'; og.stroke();
+    overDrawn = true;
+  }
+  og.globalAlpha = 1;
+}
 function clearHud(now, project) {
   if (now - hudRead > 500) {
     hudRead = now;
@@ -2332,6 +2385,7 @@ function clearHud(now, project) {
       if (id === 'big' && el.firstChild) { const range = document.createRange(); range.selectNodeContents(el); b = range.getBoundingClientRect(); }
       return { el, b };
     }).filter(h => h.b.width > 0);
+    hudAll = [...hudBoxes.map(h => h.b), $('hearts').getBoundingClientRect(), pauseButton.getBoundingClientRect()].filter(b => b.width > 0);
   }
   const k = canvas.width / innerWidth, pad = 14;
   const near = [...s.rocks.filter(r => r.kind !== 'hidden' || r.y - s.y < 0.45), ...s.embers.filter(e => !e.got)].filter(o => o.y - s.y > 0.8).map(o => project(o.x, o.y).map(v => v / k));
@@ -2390,7 +2444,7 @@ function draw3(now, dt, dawn, day) {
   if (!s.endless) { g.fillStyle = 'rgba(255,217,160,.5)'; g.fillRect(0, 0, W * progress(s), 3 * dpr); }
 }
 function boatAt(now, bx, by) { // the boat in its looks, or its crash; a mode draws it with this too
-  const lean = Math.max(-0.5, Math.min(0.5, (target - s.x) * 4));
+  const lean = Math.max(-0.5, Math.min(0.5, (target - s.x) * 4)) + (s.brushed && playing && !mod && !crash && !reducedMotion.matches ? Math.sin(now / 45) * 0.12 : 0); // the hull rocks while it rubs the reeds (round six)
   g.save(); g.translate(bx, by); g.rotate(lean * 0.5); size += ((looking && looking !== 'power' ? (s.size ? 1.3 : 2.2) : boat(s) / BOAT) - size) * 0.2; g.scale(size * 1.2, size * 1.2); // drawn a little larger than it collides; a look in the shop shows it larger still
   if (crash) wreck(now); else { if (playing || looking) wake(g, unit, now / 1000, lean); hull(g, skin('boat')[0], unit, skin('boat')[2], now / 1000); }
   g.restore();
@@ -2491,7 +2545,7 @@ function draw(now) {
     g.closePath(); g.fillStyle = blue;
     g.globalAlpha = Math.min(1, s.light * 3) * (1 - 0.65 * day); g.fill(); g.globalAlpha = 1;
   }
-  const rim = opts.get('outline') === '1';
+  const rim = opts.get('outline') === '1', drawn = [];
   for (const k of stones) {
     const x = sx(k.x), y = sy(k.y), R = k.rad * unit;
     const lamp = Math.max(0, 1 - Math.hypot(x - bx, y - ly) / Math.max(r, 1));
@@ -2502,6 +2556,7 @@ function draw(now) {
       g.fillStyle = k.ice ? '#a9c9dc' : '#2b2f36'; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill();
       g.fillStyle = k.ice ? '#e8f4fa' : '#4f8f5a'; g.beginPath(); g.ellipse(sx(k.x - k.rad * 0.25), sy(k.y + k.rad * 0.3), R * 0.45, R * 0.3, -0.5, 0, 7); g.fill();
       if (rim) { g.globalAlpha = Math.max(0.7, seen); g.strokeStyle = k.ice ? '#e8f4fa' : '#B4C8D0'; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(x, y, R, 0, 7); g.stroke(); }
+      drawn.push({ x, y, R, a: Math.max(rim ? 0.7 : 0.08, seen) });
       continue;
     }
     // With hazard outlines on (the default), a stone in the dark top band keeps more of its body and a brighter rim, and a pale foam
@@ -2511,10 +2566,12 @@ function draw(now) {
     g.beginPath(); g.ellipse(x, y + 12 * dpr, Math.max(22 * dpr, R + 4 * dpr), 10 * dpr, 0, 0.13, 3.0); g.stroke();
     const flip = Math.sin(k.y0 * 17 + k.x0 * 63) > 0 ? 1 : -1;
     drawStone(g, x, y, R, dpr, rim, flip);
+    drawn.push({ x, y, R: stoneRadius(R, dpr), a: Math.max(rim ? 0.8 : 0.08, seen) });
     if (rim) {
       g.globalAlpha = Math.max(0.8, seen); g.strokeStyle = '#B4C8D0'; g.lineWidth = 1.5 * dpr; stoneEdge(g, x, y, R, dpr, flip);
       g.globalAlpha = Math.max(0.55, seen) * 0.85; g.strokeStyle = '#e4f2f8'; g.lineWidth = 2 * dpr; g.lineCap = 'round';
       g.beginPath(); g.arc(x, y, stoneRadius(R, dpr) + 3 * dpr, Math.PI * 1.18, Math.PI * 1.82); g.stroke(); g.lineCap = 'butt';
+      if (seen < 0.5) { g.globalAlpha = 0.6 + 0.3 * Math.sin(now / 320 + k.x0 * 40); g.strokeStyle = '#ffffff'; g.lineWidth = 2.5 * dpr; stoneEdge(g, x, y, R, dpr, flip); } // round six: beyond the lit route the rim glints, so a stone reads in the dark top band; it is drawn anyway, this only brightens it
     }
     if (k.kind === 'chaser') {
       g.fillStyle = '#ff4030';
@@ -2532,6 +2589,12 @@ function draw(now) {
   // embers show through the dark: you can see where light is before you can see what guards it
   for (const e of s.embers) if (!e.got) {
     const ex = sx(e.x), ey = sy(e.y) + Math.sin(now / 300 + e.y * 9) * 2 * dpr, er = e.opening ? 12 * dpr : 0.05 * unit;
+    if (s.magnet && e.pulled && e.kind === 'ember' && Math.hypot(s.x - e.x, s.y - e.y) < 0.32) { // the magnet's pull (round six: a blind player saw none): a pink thread from the ember to the boat
+      const px = sx(s.x), py = sy(s.y), pull = g.createLinearGradient(ex, ey, px, py);
+      pull.addColorStop(0, 'rgba(255,140,190,.75)'); pull.addColorStop(1, 'rgba(255,140,190,0)');
+      g.strokeStyle = pull; g.lineWidth = 3 * dpr; g.setLineDash([6 * dpr, 6 * dpr]); g.lineDashOffset = -now / 20 * dpr;
+      g.beginPath(); g.moveTo(ex, ey); g.lineTo(px, py); g.stroke(); g.setLineDash([]);
+    }
     const eg = g.createRadialGradient(ex, ey, 0, ex, ey, er);
     if (e.kind === 'wisp') { const f = 0.45 + 0.5 * Math.abs(Math.sin(now / 70 + e.y * 5)); eg.addColorStop(0, `rgba(225,255,200,${f})`); eg.addColorStop(0.3, `rgba(150,235,110,${f * 0.6})`); eg.addColorStop(1, 'rgba(120,220,90,0)'); }
     else if (e.kind === 'heart') { eg.addColorStop(0, 'rgba(255,225,225,.95)'); eg.addColorStop(0.3, 'rgba(255,60,80,.7)'); eg.addColorStop(1, 'rgba(255,30,60,0)'); }
@@ -2545,6 +2608,7 @@ function draw(now) {
     if (e.kind === 'heart') { g.fillStyle = '#ff4d5e'; g.font = `${0.05 * unit}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('♥', ex, ey); }
   }
   if (!looking) clearHud(now, (x, y) => [sx(x), sy(y)]);
+  hudRims(looking ? [] : drawn);
   if (mod && !looking) mod.top?.(now); // a mode's things that show through the dark, as embers do (Race's other boats and their names)
   for (const p of sparks) { g.fillStyle = p.blue ? `rgba(150,210,255,${p.life})` : p.red ? `rgba(255,80,90,${p.life})` : `rgba(255,200,120,${p.life})`; g.fillRect(sx(p.x), sy(p.y), 3 * dpr, 3 * dpr); }
   // the shield: a blue ring while it is held, blinking just after it breaks

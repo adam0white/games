@@ -197,7 +197,7 @@ test('the first missed ember is a miss the page can name, and each repeat has it
 test('every retry and miss names a cause the page has words for', async () => {
   const { tables: words } = await import('./words.js?v=15');
   for (const lang of Object.keys(words)) for (const why of WHY) assert.ok(words[lang][whyKey(why)], `${lang} ${whyKey(why)}`);
-  for (const lang of Object.keys(words)) for (const key of ['tutSteerAgain', 'tutTiltAgain', 'tutPressAgain', 'tutEmberAgain', 'tutFadeAgain', 'tutHeartAgain', 'tutRockAgain', 'tutFieldAgain']) {
+  for (const lang of Object.keys(words)) for (const key of ['tutSteerAgain', 'tutSteerMouseAgain', 'tutTiltAgain', 'tutPressAgain', 'tutEmberAgain', 'tutFadeAgain', 'tutHeartAgain', 'tutRockAgain', 'tutFieldAgain']) {
     const lines = [1, 2, 3].map(n => words[lang][againKey(key, n)]);
     assert.ok(lines.every(Boolean), `${lang} ${key}`);
     assert.equal(new Set(lines).size, 3, `${lang} ${key}: three distinct lines`);
@@ -215,7 +215,7 @@ test('Turkish names the force field one way and words the recording switch as La
   assert.ok(words.tr.notice.startsWith('Oyun laboratuvarı oynanışını kaydeder,') && words.tr.notice.includes('“Oynanışımı oyun laboratuvarıyla paylaş” işaretini kaldır'), 'the notice names the switch as it reads');
   assert.equal(words.tr.notice.replace('oynanışını', 'oyunu').replace('Oynanışımı oyun laboratuvarıyla paylaş', 'Bu oyunu oyun laboratuvarı için kaydet'), LAB.tr.notice, 'the same notice as the kit\'s in meaning: only the two wordings differ');
   assert.equal(words.en.notice, LAB.en.notice); assert.equal(words.en.record, LAB.en.toggle);
-  assert.ok(words.en.shopHow && words.tr.shopHow && /Crashes are what/.test(words.en.gotTap) && /Kazalar, tur/.test(words.tr.gotTap), 'How it works says what crashes and victories are');
+  assert.ok(words.en.shopHow && words.tr.shopHow && /Crashes \(how a wreck looks\) and victories \(the show at dawn\)/.test(words.en.gotTap) && /Kazalar \(.+\) ve zaferler \(.+\)/.test(words.tr.gotTap), 'How it works says what crashes and victories are (three short lines since round six)');
 });
 
 // Review round of 2026-11-30: a damaged save reads as numbers in range, and a run built from damaged stats is a normal run.
