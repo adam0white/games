@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { handleBoard, validateScore, tidyName, rudeName, shownName, boardTop, boardPut, boardRemove, boardStart, BOARD, RUN, LIMITS, CLOSED } from '../src/board.mjs';
 
 // The shipped setting refuses Lantern scores without a ticket. The older tests below post without one, so they run with
@@ -20,7 +20,7 @@ function fakeEnv({ perIp = 100, broken = false } = {}) {
   return {
     objects, keys,
     PER_IP: { limit: async ({ key }) => { keys.push(key); counts[key] = (counts[key] || 0) + 1; return { success: counts[key] <= perIp }; } },
-    BOARD: { idFromName: n => n, get: id => { if (broken) throw new Error('down'); if (!objects.has(id)) { const sql = fakeSql(); objects.set(id, { sql, top: async (l, day) => boardTop(sql, l, day), put: async (q, now, need, day, perSecond) => boardPut(sql, q, now, undefined, need, day, { perSecond }), remove: async (i, now, day) => boardRemove(sql, i, now, day), start: async (r, now) => boardStart(sql, r, now) }); } return objects.get(id); } },
+    BOARD: { idFromName: n => n, get: id => { if (broken) throw new Error('down'); if (!objects.has(id)) { const sql = fakeSql(); objects.set(id, { sql, top: async (l, day) => boardTop(sql, l, day), put: async (q, now, need, day, perSecond, game, who) => boardPut(sql, q, now, undefined, need, day, { perSecond, who }), remove: async (i, now, day) => boardRemove(sql, i, now, day), start: async (r, now) => boardStart(sql, r, now) }); } return objects.get(id); } },
   };
 }
 function fakeCache() {
@@ -227,10 +227,12 @@ test('all six boards have independent rows and cache entries; unlisted games rem
 });
 
 test('closed boards (2026-11-30): no page, so every post is refused with 410; reads and stored rows stay', async () => {
-  assert.deepEqual(CLOSED, ['breath', 'matchmaker', 'lantern-fp', 'ant-swarm']);
+  assert.deepEqual(CLOSED, ['breath', 'matchmaker', 'lantern-fp', 'ant-swarm', 'sling']);
   const env = fakeEnv(), R = n => `run-${String(n).padStart(20, '0')}`;
   for (const game of CLOSED) {
-    assert.ok(!existsSync(new URL(`../../../experiments/${game}/`, import.meta.url)), `${game} has no page; a page back means its board opens again`);
+    // Sling's page stays, and posts to its daily board only (2026-12-01); the others have no page.
+    if (game === 'sling') assert.match(readFileSync(new URL('../../../experiments/sling/main.js', import.meta.url), 'utf8'), /'\/lab-api\/board\/sling-daily'/);
+    else assert.ok(!existsSync(new URL(`../../../experiments/${game}/`, import.meta.url)), `${game} has no page; a page back means its board opens again`);
     const path = `/lab-api/board/${game}`;
     boardPut(env.BOARD.get(game).sql, { id: ID(1), n: 'Old', s: 7 }, Date.now());
     for (const body of [{ id: ID(2), n: 'Mallory', s: 1_000_000 }, { start: true, r: R(1) }, { id: ID(1), remove: true }, { id: ID(2), n: 'M', s: 5, r: R(1) }]) {
@@ -249,7 +251,7 @@ test('Sling as shipped (2026-11-30): a score needs a ticket at least s / perSeco
     // proof: true since a later change the same day; this stand-in board runs no prover, so the ticket rules are shown
     // alone here. The replay is tested through the real Board class in sling.test.mjs.
     assert.deepEqual(LIMITS.sling, { perSecond: 1_998_000, max: 999_000, need: true, proof: true });
-    const env = fakeEnv(), R = n => `run-${String(n).padStart(20, '0')}`, path = '/lab-api/board/sling';
+    const env = fakeEnv(), R = n => `run-${String(n).padStart(20, '0')}`, path = '/lab-api/board/sling-daily';
     let now = Date.UTC(2026, 10, 30, 12, 0, 0); const deps = { now: () => now };
     const post = async body => (await handleBoard(req(body, { path }), env, ctx(), deps)).status;
     assert.equal(await post({ id: ID(1), n: 'Mallory', s: 1_000_000 }), 400, 'more than one seed allows');
@@ -306,4 +308,47 @@ test('review 2026-11-24, the endpoint as shipped: both Lantern boards need ticke
     res = await handleBoard(req({ id: ID(1), n: 'Ada', s: 90, r: R(3) }, { path }), env, ctx(), deps);
     assert.equal(res.status, 410); assert.deepEqual(await res.json(), { error: 'gone' });
   } finally { needs(false); }
+});
+
+// Review 2026-12-01: a POST was stamped with its day before its body was read, so a slow body from before midnight could
+// land on the new day's board after another request had rolled it.
+test('the daily board around midnight: a board already on a later day refuses a request stamped for the day before', () => {
+  const R = n => `run-${String(n).padStart(20, '0')}`, late = Date.UTC(2026, 11, 1, 23, 59, 50), next = Date.UTC(2026, 11, 2, 0, 0, 5);
+  const sql = fakeSql();
+  boardStart(sql, R(1), late - 60_000);
+  boardTop(sql, 20, '2026-12-02', null, next);
+  assert.equal(boardPut(sql, { id: ID(1), n: 'Ada', s: 40, r: R(1) }, late, BOARD.dailyNew, true, '2026-12-01').why, 'run');
+  assert.deepEqual(boardTop(sql, 20, '2026-12-02'), [], 'nothing from yesterday on today\'s board');
+});
+
+test('the endpoint stamps a POST after its body is in: a body that crosses midnight is judged on the new day', async () => {
+  needs(true);
+  try {
+    const env = fakeEnv(), R = n => `run-${String(n).padStart(20, '0')}`, path = '/lab-api/board/lantern-daily';
+    let now = Date.UTC(2026, 11, 1, 23, 59, 0); const deps = { now: () => now };
+    assert.equal((await handleBoard(req({ start: true, r: R(1) }, { path }), env, ctx(), deps)).status, 200);
+    now += 59_000;
+    // The body arrives two seconds later, after midnight UTC.
+    const bytes = new TextEncoder().encode(JSON.stringify({ id: ID(1), n: 'Ada', s: 90, r: R(1) }));
+    const slow = new ReadableStream({ pull(c) { now += 2_000; c.enqueue(bytes); c.close(); } });
+    const res = await handleBoard(new Request(`https://play.adamwhite.work${path}`, { method: 'POST', body: slow, duplex: 'half', headers: { Origin: 'https://play.adamwhite.work', 'Content-Type': 'application/json', 'CF-Connecting-IP': '203.0.113.5' } }), env, ctx(), deps);
+    assert.equal(res.status, 422, 'a run from yesterday\'s river');
+    assert.deepEqual(await (await handleBoard(get({ path }), env, ctx(), deps)).json(), { rows: [] });
+  } finally { needs(false); }
+});
+
+// Review 2026-12-01: one address could spend the board's whole day of new ids (BOARD.dailyNew).
+test('new ids per address: at most BOARD.perAddressNew a day on a board; others, a known id and the next day go on', async () => {
+  const env = fakeEnv(), t0 = Date.UTC(2026, 11, 1, 12); let now = t0; const deps = { now: () => now };
+  const post = async (n, ip = '203.0.113.5') => (await handleBoard(req({ id: ID(n), n: 'P', s: n }, { ip }), env, ctx(), deps)).status;
+  for (let i = 1; i <= BOARD.perAddressNew; i++) assert.equal(await post(i), 200, `new id ${i}`);
+  assert.equal(await post(BOARD.perAddressNew + 1), 429, 'one more new id from that address');
+  assert.equal(await post(1), 200, 'an id it already has still posts');
+  assert.equal(await post(BOARD.perAddressNew + 1, '198.51.100.7'), 200, 'another address');
+  now += 86400_000; assert.equal(await post(BOARD.perAddressNew + 2), 200, 'the next day');
+  const db = env.objects.get('lantern').sql.db;
+  assert.equal(db.prepare('SELECT COUNT(*) AS c FROM days').get().c, 1);
+  const dump = JSON.stringify(db.prepare('SELECT * FROM newby').all());
+  assert.ok(!dump.includes('203.0.113') && /"who":"[0-9a-f]{32}"/.test(dump), 'only a hash, only today');
+  assert.equal(db.prepare('SELECT COUNT(*) AS c FROM newby').get().c, 1);
 });

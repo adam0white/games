@@ -70,13 +70,14 @@ export function slingBots(day, sql = null, later = null) {
 }
 /** A score's proof on a Sling board: true when the run's throws, replayed on day's garden, win it with score s. The
  * proof's day must be the board's day (a daily board) or the run ticket's day. Cheap checks run before the garden is
- * built: the shape, the day. ageMs, the age of the run's ticket, must cover the replay's ticks at the quick pace, less
- * one second for the ticket's trip. */
+ * built: the shape, the day, and the ticket's age against the last throw's tick (the replay runs at least that long).
+ * ageMs, the age of the run's ticket, must cover the replay's ticks at the quick pace, less one second for the ticket's trip. */
+const oldEnough = (ageMs, ticks) => ageMs >= ticks * 1000 / 60 / SLING_PROOF.fast - SLING_PROOF.ticketMs;
 export function slingProof(sql, day, p, s, ageMs) {
   const q = slingRead(p);
-  if (!q || q.d !== day) return false;
+  if (!q || q.d !== day || !oldEnough(ageMs, q.t.at(-1)[0])) return false;
   const out = slingJudge(slingGarden(day, sql), q, s);
-  return !out.why && ageMs >= out.ticks * 1000 / 60 / SLING_PROOF.fast - SLING_PROOF.ticketMs;
+  return !out.why && oldEnough(ageMs, out.ticks);
 }
 
 // Which boards get bots, and how. A board not listed here has none. A seeder is called as bots(day, sql, later) and returns
@@ -84,6 +85,6 @@ export function slingProof(sql, day, p, s, ageMs) {
 export const SEEDERS = { 'lantern-daily': lanternBots, 'sling-daily': slingBots };
 export const seederFor = game => (Object.hasOwn(SEEDERS, game) ? SEEDERS[game] : null);
 // Which boards take a score only with a proof, and how it is checked. 'sling' is the board Sling posted to before
-// 2026-11-30; a page from before then sends no proof, so its scores are refused (422).
+// 2026-11-30; it is closed since 2026-12-01 (board.mjs CLOSED), so its posts get 410 before any proof is read.
 export const PROVERS = { sling: slingProof, 'sling-daily': slingProof };
 export const proverFor = game => (Object.hasOwn(PROVERS, game) ? PROVERS[game] : null);

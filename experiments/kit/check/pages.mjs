@@ -992,11 +992,12 @@ export const pageRuns = {
     assert.equal(await page.getAttribute('#today', 'aria-label'), null, 'the link\'s own text is its name');
     await page.click('#lang'); await until(page, () => /Bugün/.test(document.querySelector('#today .ts-head').textContent), 'the row follows the page\'s language');
     await page.click('#lang');
-    // Friends' clubs: a stand-in server. Opening /today/?club=CODE joins on this device and drops the parameter; a club
+    // Friends' clubs: a stand-in server. Opening /today/?club=CODE shows the club's name and asks; only Join joins on this
+    // device and drops the parameter (2026-12-01); Not now drops it and sends nothing; a club
     // shows who played today with no places; a hostile name stays text; Make adds a club; Invite copies its link; Leave
     // forgets it here and tells the server; a full club says so.
     const clubSent = [], clubRows = [{ g: 'lantern-daily', n: '<img src=x onerror=alert(1)>', s: 1500 }, { g: 'lantern-daily', n: 'Mira', s: 1240 }];
-    const clubs = { RAVEN234: { name: 'River crew', members: 2 }, FULLFULL: { name: 'Packed', members: 30 } };
+    const clubs = { RAVEN234: { name: 'River crew', members: 2 }, FULLFULL: { name: 'Packed', members: 30 }, SKYP2345: { name: 'Not for me', members: 4 } };
     await page.route('**/lab-api/club/**', route => {
       const r = route.request(), code = new URL(r.url()).pathname.split('/').pop(), body = r.method() === 'POST' ? r.postDataJSON() : null;
       clubSent.push({ code, body });
@@ -1007,10 +1008,27 @@ export const pageRuns = {
       if (body?.leave) { c.members--; return reply(200, { ok: true }); }
       return reply(200, { name: c.name, members: c.members, day, rows: code === 'RAVEN234' ? clubRows : [] });
     });
+    await page.goto(`${base}/today/?club=SKYP2345&lang=en`);
+    await until(page, () => window.todayState?.().clubs?.invite?.code === 'SKYP2345', 'a link asks first');
+    await page.click('.club-ask .club-skip');
+    await until(page, () => !window.todayState().clubs.invite, 'Not now puts the question away');
+    assert.equal(new URL(page.url()).searchParams.has('club'), false, 'Not now drops ?club=');
+    assert.deepEqual(clubSent.filter(x => x.body), [], 'Not now sends nothing');
+    assert.equal(await page.evaluate(() => localStorage.getItem('kit:clubs')), null, 'and keeps nothing');
     await page.goto(`${base}/today/?club=RAVEN234&lang=en`);
-    await until(page, () => window.todayState?.().clubs?.clubs[0]?.members === 3, 'the link joins the club');
+    await until(page, () => window.todayState?.().clubs?.invite?.code === 'RAVEN234', 'the link shows the club');
+    assert.equal(await page.textContent('.club-ask .club-name'), 'River crew');
+    assert.equal(await page.textContent('.club-ask .club-join'), 'Join');
+    assert.equal(new URL(page.url()).searchParams.get('club'), 'RAVEN234', 'the address keeps ?club= until a tap');
+    assert.deepEqual(clubSent.filter(x => x.body), [], 'opening a link joins nothing');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll with the question');
+    await page.click('#lang'); assert.equal(await page.textContent('.club-ask .club-join'), 'Katıl'); await page.click('#lang');
+    await page.click('.club-ask .club-join');
+    await until(page, () => window.todayState?.().clubs?.clubs[0]?.members === 3, 'Join joins the club');
     assert.equal(new URL(page.url()).searchParams.has('club'), false, 'the address drops ?club=');
-    assert.match(clubSent[0].body.join, /^[a-z0-9]{24}$/, 'a join sends only a new member key');
+    assert.equal(await page.$('.club-ask'), null, 'the question is gone');
+    const joined = clubSent.find(x => x.body?.join);
+    assert.match(joined.body.join, /^[a-z0-9]{24}$/, 'a join sends only a new member key');
     assert.equal(await page.textContent('.club .club-name'), 'River crew');
     assert.equal(await page.textContent('.club .club-who'), "Lantern · Today's river · 2 of 3 played today");
     assert.deepEqual(await page.$$eval('.club .club-row', rows => rows.map(r => r.textContent)), ['<img src=x onerror=alert(1)>1,500', 'Mira1,240']);
@@ -1029,9 +1047,11 @@ export const pageRuns = {
     await page.click('#lang'); assert.equal(await page.textContent('#h-clubs'), 'Kulüplerin'); assert.match(await page.textContent('.club .club-who'), /Bugün 3 kişiden 2 kişi oynadı/); await page.click('#lang');
     await page.click('.club[data-code="RAVEN234"] .club-leave');
     await until(page, () => window.todayState().clubs.clubs.length === 1, 'Leave forgets the club');
-    assert.deepEqual(clubSent.filter(x => x.body?.leave).map(x => x.body), [{ leave: clubSent[0].body.join }], 'leaving sends the same member key, once');
+    assert.deepEqual(clubSent.filter(x => x.body?.leave).map(x => x.body), [{ leave: joined.body.join }], 'leaving sends the same member key, once');
     page.context().clubFull = true;
     await page.goto(`${base}/today/?club=FULLFULL&lang=en`);
+    await until(page, () => window.todayState?.().clubs?.invite?.code === 'FULLFULL', 'a full club is asked about too');
+    await page.click('.club-ask .club-join');
     await until(page, () => /full/.test(document.querySelector('#clubNote').textContent), 'a full club says so');
     assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('kit:clubs'))).list.map(c => c.c), ['CREW2345']);
     await page.unroute('**/lab-api/club/**'); await page.evaluate(() => localStorage.removeItem('kit:clubs'));
