@@ -91,7 +91,7 @@ export class Hill {
     this.pending = []; // [tick, encoded command, socket]
     this.pendingKeys = new Set();
     this.timer = null; this.emptySince = 0;
-    this.sim = null; this.ownHash = new Map(); this.seen = new Map(); // tick -> hash
+    this.sim = null; this.ownHash = new Map(); this.seen = new Map(); this.hashedBy = new Map(); /* seat -> last tick it hashed */ // tick -> hash
     this.stat = { joins: 0, refused: 0, cmds: 0, dups: 0, late: 0, bad: 0, hashes: 0, compared: 0, mismatches: 0, firstMismatch: null, slips: 0, catchUpTicks: 0, checkpoints: 0, checkpointBytes: 0, restoredFrom: null, replayed: 0, markWrites: 0, limited: 0 };
   }
 
@@ -136,7 +136,11 @@ export class Hill {
     server.serializeAttachment({ seat });
     this.stat.joins++;
     this.start();
-    server.send(JSON.stringify({ t: 'welcome', proto: PROTO, sim: SIM_VERSION, ...this.cfg, seat, seats: this.ctx.getWebSockets().length, token: mine, sealed: this.sealed, boots: this.boots, version: this.env.VERSION?.id ?? 'local', object: this.ctx.id?.toString?.() ?? '' }));
+    // The seat's next unused order id: a page that reloads starts its ids at 1 again, and the room would take its first
+    // orders for ones it already has and drop them.
+    let next = (this.sql.exec(`SELECT coalesce(max(id), 0) AS m FROM orders WHERE seat = ?`, seat).one().m | 0) + 1;
+    for (const [, c] of this.pending) if (c[1] === seat && c[2] >= next) next = c[2] + 1;
+    server.send(JSON.stringify({ t: 'welcome', proto: PROTO, sim: SIM_VERSION, ...this.cfg, seat, seats: this.ctx.getWebSockets().length, token: mine, next, sealed: this.sealed, boots: this.boots, version: this.env.VERSION?.id ?? 'local', object: this.ctx.id?.toString?.() ?? '' }));
     // Catch-up: everything sealed from the client's next tick on.
     const have = Math.max(0, Number(q.get('have')) | 0);
     if (this.sealed >= have) {
@@ -237,6 +241,9 @@ export class Hill {
     // A page hashes only ticks the room has sealed (a sim that stepped tick T reports T + 1). Anything later is refused: it would be the
     // relay's reference before any honest page got there, and the map would grow without bound (review round 2).
     if (tick === null || h === null || tick % HASH_EVERY || tick > this.sealed + 1 || tick <= this.sealed - KEEP_HASHES * HZ) { this.stat.bad++; return; }
+    // One hash a seat a tick, in order: a seat cannot report a tick twice to be compared again.
+    if (tick <= (this.hashedBy.get(seat) ?? -1)) return;
+    this.hashedBy.set(seat, tick);
     this.stat.hashes++;
     const ref = this.cfg.role === 'authority' ? this.ownHash.get(tick) : this.seen.get(tick);
     if (ref === undefined) {

@@ -23,7 +23,13 @@ on 2026-11-30. Check each claim against the live build before posting.
   > Made in spare time by one person, with help from AI tools. Plays on a phone or a computer.
 
 - **Screenshots:** five portrait phone captures (menu, first night, ice, dawn card, shop). Not made yet.
-- **Cover:** 630x500. Not made yet; `experiments/lantern/share.jpg` (1200x630) can be cropped.
+- **Cover:** 630x500. Raw menu capture: `docs/store/lantern-covers/menu-630x500.jpg` (portal copy, 2026-11-30); `experiments/lantern/share.jpg` (1200x630) can also be cropped.
+
+## Newgrounds
+
+- **Entry:** HTML5 game, upload the itch zip (dare links point at the own site). Title and one-line as above; pick the
+  rating on upload. Newgrounds' upload rules were not read (the page refused an automated read on 2026-11-27); if it
+  allows no links out, upload the strict zip.
 
 ## CrazyGames (basic launch)
 
@@ -31,5 +37,6 @@ on 2026-11-30. Check each claim against the live build before posting.
 - **Covers:** 1920x1080, 800x1200, 800x800. Raw menu captures at those sizes are in `docs/store/lantern-covers/` (portal copy, 2026-11-30); a finished cover needs the title art laid over a river scene.
 - **Category:** Casual; tags: one button, river, mobile.
 - **Description:** the itch body without the dare line (the strict copy has no dare button).
-- **Audience:** not aimed at children; the portal refuses child-directed games.
+- **Audience:** not aimed at children. Basic Launch content must fit PEGI 12 (CrazyGames requirements page, read
+  2026-11-30).
 - **Monetisation:** none in the basic launch. Their SDK and ad placements come only after lab-f83 clears, in the portal copy only.

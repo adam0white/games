@@ -93,7 +93,7 @@ const audio = sound({ on: () => soundOn, setup: ac => {
 } });
 const { fx, bump, log: fxLog } = feedback({ canSound: () => soundOn });
 const buzz = pattern => { try { if (soundOn && navigator.vibrate) navigator.vibrate(pattern); } catch {} };
-const rec = home(lab('night-rubbing'), { back: ['#paused .card', 'header .heading'], lang });
+const rec = home(lab('night-rubbing', { lang }), { back: ['#paused .card', 'header .heading'], lang });
 const pad = stick(field, { when: () => mode === 'play', reach: 32, leash: 60, dead: 0 });
 
 const plateSpec = level => ({ ...PLATES[level - 1], ...(PROOFS[level - 1] ?? {}) });

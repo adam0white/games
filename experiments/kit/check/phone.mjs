@@ -1290,8 +1290,21 @@ const GAMES = {
     // the rival of a race level: it hurries when the player leads, makes mistakes, and stands on the bar
     await page.goto(`${base}/fixit/?labRunSource=agent&lang=en&level=8`); await page.click('#play'); await page.click('#startLevel'); await page.evaluate(() => { window.fixitSim().served = 5; });
     await until(page, () => window.fixitSim().rival.hurry, 'the rival speeds up'); await page.evaluate(() => { const s = window.fixitSim(); s.rival.next = s.clock; }); await until(page, () => window.fixitSim().rival.gag, 'it makes a mistake');
+    // The daily stall is one stall for everyone: ?golden= and a longer ?day= (open-stall check parameters) do not change it,
+    // and a daily they left alone is recorded as ordinary play (a run a parameter did change carries `hooks`).
+    await page.goto(`${base}/fixit/?labRunSource=agent&lang=en&golden=1&day=600`); await until(page, () => window.fixitState, 'game script');
+    await page.evaluate(() => { localStorage.setItem('fixit-save', JSON.stringify({ ...JSON.parse(localStorage.getItem('fixit-save') || '{}'), shifts: 1 })); localStorage.setItem('hf-lab-send-localhost', '1'); });
+    await page.reload(); await until(page, () => window.fixitState?.().dailyOpen, 'the daily stall is open');
+    await page.click('#daily'); await until(page, () => window.fixitState().screen === 'play', 'the daily runs');
+    const daily = await page.evaluate(() => { const s = window.fixitSim(); return { day: s.day, golden: [s.cust, ...s.queue].filter(c => c?.golden).length }; });
+    assert.deepEqual(daily, { day: 90, golden: 0 }, 'the daily stall takes no golden or longer-day parameter');
+    await page.click('#pause'); await page.click('#quit');
+    const dailyRun = () => labRuns(page, 'fixit').filter(r => r.data?.start?.mode === 'daily').at(-1);
+    for (let i = 0; i < 80 && !dailyRun(); i++) await sleep(100);
+    assert.ok(dailyRun(), 'the daily run is recorded'); assert.equal(dailyRun().data.start.hooks, undefined, 'a daily the parameters left alone is recorded as ordinary play');
   },
   borrowed: page => started(page, 'borrowed', 'borrowedState', '#toMenu'),
+  advisors: page => started(page, 'advisors', 'advisorsState', '#toMenu'),
   async alibi(page) {
     await started(page, 'alibi', 'alibiState', '#toMenu');
     // A new player's first Play opened the practice case (note #260); alibi-practice remembers it, so the next Play is case 1.
@@ -1423,6 +1436,7 @@ const GAMES = {
   // The first-time help (kit/hint.js) on each page that uses it.
   'hint ant-promotion': page => hinted(page, { path: '/ant-promotion/', play: '#continue', resume: '#resume', key: 'ant-promotion:hint', delay: 3000, moved: () => window.__ant.input.x > 0, legacy: { 'ant-promotion:v1': '{"skin":{"c":"#c0271f","p":"stripes"},"xp":0,"sound":true,"look":2}' } }),
   'hint lantern': page => hinted(page, { point: '.hand', path: '/lantern/', play: '#play', resume: '#go', key: 'lantern-hint', seed: { 'lantern-tutorial': '1' }, delay: 1500, before: () => window.lanternState().target, moved: t => window.lanternState().target !== t, alive: () => { const s = window.lanternSim(); s.safe = 60; s.light = 1; }, legacy: { 'lantern-bank': '120', 'lantern-night': '3' } }),
+  'hint advisors': page => hinted(page, { path: '/advisors/', play: '#play', resume: '#resume', key: 'advisors:hint', delay: 3000, moved: () => window.advisorsState().touched, legacy: { 'advisors:season:v1': '{"v":1,"seed":5,"acts":["w"]}' } }),
   'hint borrowed': page => hinted(page, { path: '/borrowed/', play: '#play', resume: '#resume', key: 'borrowed:hint', delay: 3000, moved: () => window.borrowedState().touched, legacy: { 'borrowed-save': '{"v":1,"sound":true,"best":530,"runs":4,"gallery":{"busker":1},"daily":{},"taught":1}' } }),
   'hint ducklings': page => hinted(page, { path: '/ducklings/', play: '#play', resume: '#resume', key: 'ducklings:hint', delay: 3000, before: () => window.ducklingsState().rollCalls, moved: n => window.ducklingsState().rollCalls > n, legacy: { 'ducklings-save': '{"v":1,"sound":true,"opened":2,"stars":{"1":2},"best":{"1":140},"endless":0,"home":2,"album":{},"taught":true}' } }),
   'hint grapevine': page => hinted(page, { path: '/grapevine/?level=2', play: '#play', resume: '#resume', key: 'grapevine:hint', delay: 3000, moved: () => window.grapevineState().touched, legacy: { 'grapevine-save': '{"v":1,"sound":true,"best":{"1":3},"opened":2,"daily":{}}' } }),

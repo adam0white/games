@@ -23,9 +23,9 @@
   <section aria-labelledby="h-dailies">
     <h2 id="h-dailies" data-i18n="dailies">Today's dailies</h2>
     <p id="newAt" class="quiet"></p>
-    <!-- The script replaces this list with each daily and what this device did in it. -->
-    <ul id="dailies" class="dailies"><li><a href="/lantern/?daily=1">Lantern: Today's river</a></li><li><a href="/grapevine/">Grapevine: Daily village</a></li><li><a href="/harvest/">Harvest Morning: Today's field</a></li><li><a href="/sling/">Seed Sling: Today's garden</a></li></ul>
-    <p id="streak" class="streak"></p>
+    <!-- The script puts Today's river here, big, and replaces the list with the other dailies and what this device did in them. -->
+    <div id="featured" class="featured"></div>
+    <ul id="dailies" class="dailies"><li><a href="/lantern/?daily=1">Lantern: Today's river</a></li><li><a href="/flock/?daily=1">Night Flock: Daily evening</a></li><li><a href="/sling/?daily=1">Seed Sling: Today's garden</a></li><li><a href="/small/night-bells/?daily=1">Night Bells: Daily peal</a></li></ul>
   </section>
   <section aria-labelledby="h-clubs">
     <h2 id="h-clubs" data-i18n="clubsTitle">Your clubs</h2>
@@ -43,7 +43,9 @@
   <section id="river" class="river" hidden></section>
   <section aria-labelledby="h-boards">
     <h2 id="h-boards" data-i18n="boards">Live boards</h2>
-    <div id="boards" class="boards" aria-busy="true" aria-live="polite"></div>
+    <p id="peopleToday" class="people-today"></p>
+    <p id="boardsStatus" class="sr" role="status"></p>
+    <div id="boards" class="boards" aria-busy="true"></div>
     <p id="boardsOff" class="quiet" data-i18n="boardsOff" hidden></p>
     <p id="botNote" class="quiet" data-i18n="botNote" hidden></p>
   </section>
@@ -54,12 +56,14 @@
   <section aria-labelledby="h-news">
     <h2 id="h-news" data-i18n="newsTitle">What changed lately</h2>
     <ul id="news" class="news"></ul>
+    <details id="newsAll" class="news-all" hidden><summary></summary><ul id="newsMore" class="news"></ul></details>
   </section>
   <section aria-labelledby="h-follow">
     <h2 id="h-follow" data-i18n="follow">Follow along</h2>
     <p class="follow"><a class="feedlink" href="/feed.xml" data-i18n="feed">What's new (feed)</a> <span class="quiet" data-i18n="feedWhat"></span></p>
     <div id="followMore" class="follow"></div>
   </section>
+  <p class="foot"><a href="/about/" data-i18n="about">About</a> · <a href="https://human.adamwhite.work/lab/privacy/" data-i18n="privacy">Privacy</a></p>
 </main>
 <script type="module" src="/today/today.js"></script>
 <script type="module" src="/today/river.js"></script>

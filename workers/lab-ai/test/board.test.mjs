@@ -43,7 +43,7 @@ test('names are tidied the way the game tidies them', () => {
 
 test('rude names are stored as Player; ordinary names pass', () => {
   for (const n of ['fuck', 'F.u_c-k you', 'sh1t', '5hit head', 'B1TCH', 'xXn1ggaXx', 'a55hole']) { assert.equal(rudeName(tidyName(n)), true, n); assert.equal(shownName(n), 'Player', n); }
-  for (const n of ['Ada', 'Rio river', 'Deniz', 'Kai_7', 'Çağla', 'Otto 1234', 'Mira.x', 'Player', 'Grape', 'Essex', 'Hancock', 'Dickens']) assert.equal(shownName(n), n, n);
+  for (const n of ['Ada', 'Rio river', 'Deniz', 'Kai_7', 'Çağla', 'Otto 1234', 'Mira.x', 'Player', 'Grape', 'Essex', 'Hancock', 'Dickens', 'Nazim', 'Nazif', 'Nazik', 'NAZİM', 'Scunthorpe', 'Penistone']) assert.equal(shownName(n), n, n);
   assert.equal(shownName('<>'), ''); assert.deepEqual(validateScore({ id: ID(1), n: 'sh1t', s: 5 }), { id: ID(1), n: 'Player', s: 5 });
 });
 
@@ -155,7 +155,7 @@ test('run tickets, storage: a score needs the time it claims; a ticket works onc
   assert.equal(boardPut(sql, { id: ID(2), n: 'Bo', s: 1, r: R(9) }, t0).why, 'run', 'an unknown ticket');
   boardStart(sql, R(2), t0); assert.equal(boardPut(sql, { id: ID(2), n: 'Bo', s: 1, r: R(2) }, t0 - 5).why, 'run', 'a clock that ran backwards');
   // Without a ticket: accepted for a game outside RUN.need, refused for one inside it.
-  assert.deepEqual(NEED, ['lantern', 'lantern-daily', 'sling'], 'the shipped setting');
+  assert.deepEqual(NEED, ['lantern', 'lantern-daily', 'sling', 'sling-daily'], 'the shipped setting');
   assert.equal(boardPut(sql, { id: ID(3), n: 'Cy', s: 77 }, t0).ok, true);
   assert.equal(boardPut(sql, { id: ID(4), n: 'Di', s: 77 }, t0, BOARD.dailyNew, true).why, 'run');
   // The first start after six hours removes the old tickets.
@@ -246,7 +246,9 @@ test('closed boards (2026-11-30): no page, so every post is refused with 410; re
 test('Sling as shipped (2026-11-30): a score needs a ticket at least s / perSecond old; max is one seed, no time', async () => {
   needs(true);
   try {
-    assert.deepEqual(LIMITS.sling, { perSecond: 1_998_000, max: 999_000, need: true });
+    // proof: true since a later change the same day; this stand-in board runs no prover, so the ticket rules are shown
+    // alone here. The replay is tested through the real Board class in sling.test.mjs.
+    assert.deepEqual(LIMITS.sling, { perSecond: 1_998_000, max: 999_000, need: true, proof: true });
     const env = fakeEnv(), R = n => `run-${String(n).padStart(20, '0')}`, path = '/lab-api/board/sling';
     let now = Date.UTC(2026, 10, 30, 12, 0, 0); const deps = { now: () => now };
     const post = async body => (await handleBoard(req(body, { path }), env, ctx(), deps)).status;

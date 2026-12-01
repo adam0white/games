@@ -121,4 +121,15 @@ export function count(save, ev) {
   return done;
 }
 export const specialText = (sp, dishName = d => d) => sp.textTpl.replace('{n}', sp.n).replace('{dish}', sp.goal.dish ? dishName(sp.goal.dish) : '');
+// Keep only well-formed parts of a stored story (it lives in localStorage, so it can be edited or broken).
+const num = v => typeof v === 'number' && Number.isFinite(v);
+const goalOk = g => g && typeof g === 'object' && COUNTABLE.has(g.type) && (g.n === undefined || num(g.n)) && (g.dish == null || typeof g.dish === 'string') && (g.action == null || typeof g.action === 'string');
+export function clean(st) {
+  if (!st || typeof st !== 'object' || !Array.isArray(st.seen)) return null;
+  const strs = a => Array.isArray(a) ? a.filter(x => typeof x === 'string') : [];
+  const choice = {}; if (st.choice && typeof st.choice === 'object') for (const [k, v] of Object.entries(st.choice)) if (typeof v === 'string') choice[k] = v;
+  const open = (Array.isArray(st.open) ? st.open : []).filter(o => o && typeof o === 'object' && typeof o.id === 'string' && typeof o.text === 'string' && num(o.got) && num(o.reward) && goalOk(o.goal) && (o.needsMood == null || typeof o.needsMood === 'string'));
+  const sp = st.special; const spOk = sp && typeof sp === 'object' && num(sp.day) && typeof sp.id === 'string' && typeof sp.textTpl === 'string' && goalOk(sp.goal) && num(sp.n) && num(sp.pay) && num(sp.got) && typeof sp.paid === 'boolean';
+  return { ...st, seen: strs(st.seen), done: strs(st.done), open, choice, special: spOk ? sp : null };
+}
 export const progress = o => `${Math.min(o.got, o.goal.n ?? 1)}/${o.goal.n ?? 1}`;

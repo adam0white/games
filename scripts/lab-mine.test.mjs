@@ -38,3 +38,13 @@ test('firstSessions: the earliest session of each player id, outcomes reached on
   assert.deepEqual(Object.fromEntries(out.reached), { rock: 1, bank: 1, unfinished: 1 });
   assert.deepEqual(Object.fromEntries(out.byMode), { night: 1, dare: 1 });
 });
+
+test('per device id: runs, sessions, days and outcomes, heaviest id first', async () => {
+  const { perId } = await import('./lab-mine.mjs');
+  const run = (player, session, started, outcome) => ({ player: player.padEnd(32, '0'), session, data: { started, outcome } });
+  const day = Date.parse('2026-11-24T10:00:00Z');
+  const rows = perId([run('aaaaaa', 's1', day, 'dawn'), run('aaaaaa', 's2', day + 864e5, 'rock'), run('aaaaaa', 's2', day + 864e5, 'rock'), run('bbbbbb', 's3', day, null)]);
+  assert.deepEqual(rows.map(r => [r.id, r.runs, r.sessions, r.days]), [['aaaaaa', 3, 2, 2], ['bbbbbb', 1, 1, 1]]);
+  assert.deepEqual(rows[0].outcomes, [['rock', 2], ['dawn', 1]]);
+  assert.deepEqual(rows[1].outcomes, [['unfinished', 1]]);
+});

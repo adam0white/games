@@ -135,6 +135,8 @@ const only = KINDS.includes(query.get('only')) ? query.get('only') : null;
 const twoQ = query.has('two') ? Number(query.get('two')) : null;
 const dayLen = Number(query.get('day')) > 0 ? Number(query.get('day')) : undefined;
 const startLevel = Math.max(0, Math.min(LEVELS - 1, Number(query.get('ramp')) || 0)); // the open stall's starting pace
+// The daily stall is the same stall for everyone: it takes no golden or ramp parameter, and ?day= only shortens it (checks).
+const dailyDay = () => Math.min(DAY, dayLen ?? DAY);
 const qLevel = levelDef(Number(query.get('level'))) ? Number(query.get('level')) : null; // ?level=N: Play starts map level N
 let runN = 0;
 const goldenQ = query.get('golden') === '1';
@@ -236,7 +238,7 @@ function menu() {
   $('migrated').textContent = migrated ? translate('migrated', { n: num(migrated) }) : '';
   const shiftSeconds = Math.max(0, (dayLen ?? DAY) - startLevel * RAMP);
   shiftMenu('open', openStall(), OPEN_AT, save.best, shiftSeconds);
-  shiftMenu('daily', dailyOpen(), DAILY_AT, save.days[today], shiftSeconds);
+  shiftMenu('daily', dailyOpen(), DAILY_AT, save.days[today], dailyDay());
 }
 function shiftMenu(id, unlocked, required, best, duration) {
   $(id).hidden = !unlocked;
@@ -372,7 +374,20 @@ function icon(q, id) {
 }
 
 // ---------- a level, or a shift of the open stall or the daily stall
-const runMetadata = () => mode === 'level' ? { mode: 'level', level: lvN, goal: goalLine(s.lv.goal), ...(racing ? { race: true } : {}) } : daily ? { mode: 'daily', date: today } : { mode: 'day', unlocked: save.unlocked.length, shift: save.shifts + 1, only };
+// The address's play-changing parameters (NOTES.md, "Checks"), so a record says when a run was not the ordinary game: a
+// golden stall, a longer day, a level not opened yet, another date. Left out when none applies, as before.
+const realToday = new Date().toISOString().slice(0, 10);
+function hooks() {
+  const h = {};
+  if (mode === 'level') { if (qLevel === lvN && !racing && !reachable(lvN)) h.level = lvN; }
+  else {
+    if (dayLen !== undefined && (!daily || dailyDay() < DAY)) h.day = daily ? dailyDay() : dayLen; // a longer ?day= leaves the daily as it is
+    if (daily) { if (today !== realToday) h.date = today; }
+    else { if (goldenQ) h.golden = 1; if (startLevel) h.ramp = startLevel; if (query.has('seed') && Number.isFinite(seed0)) h.seed = s.seed; if (twoQ !== null) h.two = twoQ; }
+  }
+  return Object.keys(h).length ? { hooks: h } : {};
+}
+const runMetadata = () => ({ ...(mode === 'level' ? { mode: 'level', level: lvN, goal: goalLine(s.lv.goal), ...(racing ? { race: true } : {}) } : daily ? { mode: 'daily', date: today } : { mode: 'day', unlocked: save.unlocked.length, shift: save.shifts + 1, only }), ...hooks() });
 function begin(how = 'level', n = null, assisted = false, ghost = null) {
   snd.unlock(); racing = how === 'level' && !only ? ghost : null; rivalSays = null;
   mode = only ? 'open' : how; daily = mode === 'daily';
@@ -389,7 +404,7 @@ function begin(how = 'level', n = null, assisted = false, ghost = null) {
     runN++;
     const gold = goldenQ ? { golden: 1, goldenFrom: 0 } : {};
     s = daily
-      ? create({ seed, unlocked: KINDS, hearts, two: true, day: dayLen, startLevel, ...gold })
+      ? create({ seed, unlocked: KINDS, hearts, two: true, day: dailyDay() })
       : create({ seed, unlocked: save.unlocked, tutorial: false, hearts, newJob, only, regular: !only ? save.regular : -1, two: twoQ !== null ? twoQ : !only, day: dayLen, startLevel, hurry: !only, tools: { ...save.tools }, ...gold });
     if (newJob) { save.pending = null; store(); }
   }

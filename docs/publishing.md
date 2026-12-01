@@ -25,7 +25,7 @@ who arrives by a dare link starts on a dare, which has no dawn; that section lis
 | Options | Settings card on `kit/settings.js`; every change and every run's values are recorded |
 | Friends | Dare a friend by link, no account (`kit/dare.js`) |
 | Link preview | Title, description and a 1200x630 picture (`lantern/share.jpg`) |
-| Copy for other sites | `node scripts/portal-zip.mjs lantern` makes `dist/portal/lantern-itch.zip` (about 0.2 MB) |
+| Copy for other sites | `node scripts/portal-zip.mjs lantern` makes `dist/portal/lantern-itch.zip` (about 0.3 MB). Store pages for every lead game: `docs/store/<slug>.md` |
 | Privacy | Read for Lantern, one point open, below |
 
 ## A copy on another site
@@ -102,5 +102,6 @@ its own screenshots.
 ## Not done yet
 
 - A real phone pass by a person on the gentle river and on a share sheet.
-- Portal cover pictures other than the 1200x630 one.
+- Finished portal covers. Raw menu captures at 1920x1080, 800x1200, 800x800 and 630x500 are in `docs/store/<slug>-covers/`
+  for Lantern, Ant Promotion, Sky Kitchen and Cinderhill (2026-11-30).
 - Records from portal copies (see above).

@@ -106,6 +106,14 @@ console.log('bots: ok');
   const { readFileSync } = await import('node:fs');
   const beats = JSON.parse(readFileSync(new URL('./story/beats.json', import.meta.url)));
   const specials = JSON.parse(readFileSync(new URL('./story/specials.json', import.meta.url))).specials;
+  { // a hand-edited story save is cleaned: bad missions and specials drop out, good ones stay, nothing throws
+    const bad = { seen: ['a', 3], open: [{ id: 'x', text: 'ok', goal: { type: 'serve', n: '<img>' }, got: 0, reward: 1 }, { id: 'y', text: 'Serve 2', goal: { type: 'serve', n: 2 }, got: 0, reward: 5 }, 7], special: { day: 1, id: 's', textTpl: 5, goal: { type: 'serve' }, n: 1, pay: 1, got: 0, paid: false }, choice: { a: 'b', c: 1 } };
+    const c = story.clean(bad);
+    assert.deepEqual(c.seen, ['a']); assert.equal(c.open.length, 1); assert.equal(c.open[0].id, 'y'); assert.equal(c.special, null); assert.deepEqual(c.choice, { a: 'b' });
+    assert.equal(story.clean({ seen: 'no' }), null); assert.equal(story.clean('x'), null);
+    const sv = { day: 1, tier: 0, coins: 0, story: c }; story.wantedDishes(sv); story.count(sv, { type: 'serve' });
+    console.log('story save cleaned: ok');
+  }
   for (const b of beats) {
     for (const l of b.lines) assert.ok(l.length <= 90, `${b.id}: line too long`);
     if (b.mission?.goal.type === 'dish') assert.ok(sim.RECIPES[b.mission.goal.dish], `${b.id}: unknown dish ${b.mission.goal.dish}`);

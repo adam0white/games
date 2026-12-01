@@ -685,7 +685,7 @@ export const pageRuns = {
     assert.deepEqual(Object.keys(await page.evaluate(() => JSON.parse(localStorage.getItem('exp:opened')))), [first]);
     await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
     await until(page, () => document.querySelector('main a.card').classList.contains('seen'), 'the opened card is marked after coming back');
-    assert.equal(await page.textContent('#count'), `Opened 1 of ${cards.length} on this device.`);
+    assert.equal(await page.textContent('#count'), cards.length === 1 ? 'All 1 opened on this device.' : `Opened 1 of ${cards.length} on this device.`);
     await page.click('#only');
     assert.equal(await page.isHidden('main a.card'), true, 'the filter hides an opened card');
     await page.reload(); await page.waitForSelector('main a.card', { state: 'attached' });
@@ -952,9 +952,10 @@ export const pageRuns = {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
   },
   // /today/ (experiments/today/) and the root page's Today row, with the pulse from kit/check/pulse.json (phone.mjs routes
-  // it): each daily read from its game's save, bots marked on every row and line, a hostile name shown as text, the
-  // community switches off (no form, no Discord), and with the pulse down the dailies stay and the tables say why.
-  // Then Lantern's ?daily=1 starts Today's river and drops the parameter.
+  // it): each daily read from its game's save and linked to its own daily, Today's river featured, people listed and the
+  // bots one marked par line, a hostile name shown as text, no streak and nothing written, the community switches off (no
+  // form, no Discord), and with the pulse down the dailies stay and the tables say why. The root page's row names no
+  // player. Then Lantern's ?daily=1 starts Today's river and keeps the parameter, so a copied address opens it too.
   async today(page, { base, until }) {
     const day = new Date().toISOString().slice(0, 10);
     await page.goto(`${base}/notes/button.js`);
@@ -964,20 +965,30 @@ export const pageRuns = {
     await until(page, () => window.todayState?.().pulse === 'on', 'the pulse arrives');
     const state = await page.evaluate(() => window.todayState());
     assert.deepEqual(state.dailies.filter(d => d.done).map(d => d.slug), ['lantern', 'harvest'], 'done today: read from each game\'s own save');
-    assert.deepEqual(state.boards, ['lantern-daily', 'lantern', 'sling']);
-    assert.equal(await page.textContent('.daily.done .status'), 'Done today · Your best today: 812 points');
-    assert.equal(await page.getAttribute('.daily a.go', 'href'), '/lantern/?daily=1');
-    const rows = await page.$$eval('.board .row', rows => rows.map(r => ({ bot: r.classList.contains('is-bot'), chip: !!r.querySelector('.bot'), name: r.querySelector('.nm').textContent, place: r.querySelector('.place').textContent, fits: r.scrollWidth <= r.clientWidth + 1 })));
-    assert.ok(rows.length >= 9 && rows.every(r => r.bot === r.chip) && rows.every(r => r.bot === / bot$/.test(r.name)), 'a bot chip on every bot row and on no other');
+    assert.deepEqual(state.boards, ['lantern-daily', 'sling-daily', 'lantern'], 'the dailies first');
+    assert.equal(await page.textContent('.feat .status'), 'Done today · Your best today: 812 points');
+    assert.equal(await page.getAttribute('.feat', 'href'), '/lantern/?daily=1', 'Today\'s river is the featured daily');
+    assert.equal(await page.$eval('.feat img', i => i.complete && i.naturalWidth > 0), true, 'with its art');
+    assert.equal(await page.textContent('.daily.done .status'), 'Done today · Your best today: 75 wheat');
+    const links = await page.$$eval('#dailies .daily', ds => ds.map(d => [d.querySelector('a').getAttribute('href'), !!d.querySelector('.play'), d.classList.contains('locked')]));
+    assert.ok(links.every(([href, play, locked]) => locked ? !play && !href.includes('daily=1') : play && href.endsWith('?daily=1')), 'each open daily links to its own daily; a locked one shows no Play');
+    assert.match(await page.textContent('#newAt'), /^New dailies in (\d+ h )?\d+ min\./);
+    assert.equal(await page.textContent('#peopleToday'), '5 people played today');
+    const rows = await page.$$eval('.board .row', rows => rows.map(r => ({ chip: !!r.querySelector('.bot'), name: r.querySelector('.nm').textContent, place: r.querySelector('.place').textContent, fits: r.scrollWidth <= r.clientWidth + 1 })));
+    assert.ok(rows.length >= 6 && rows.every(r => !r.chip && !/ bot$/.test(r.name)), 'the rows are people');
+    const pars = await page.$$eval('.board .par', ps => ps.map(p => [p.querySelector('.nm').textContent, !!p.querySelector('.bot')]));
+    assert.deepEqual(pars, [['Greedy bot', true], ['Drift bot', true]], 'each board\'s bots are one par line, marked');
     assert.ok(rows.some(r => r.name === '<img src=x onerror=alert(1)>'), 'a name with markup is shown as its text');
-    assert.ok(rows.every(r => r.fits) && rows.every(r => (r.place === '') === r.bot), 'rows fit their table; people are numbered, bots are not');
+    assert.ok(rows.every(r => r.fits) && rows.every(r => r.place !== ''), 'rows fit their table; people are numbered');
     assert.equal(await page.$('.board img'), null, 'and makes no element');
     assert.equal(await page.textContent('.board.daily .mine'), 'Yours today: 812');
-    assert.match(await page.textContent('#boards'), /Nobody here yet\. Be the first\./, 'an empty table invites a first score');
+    assert.match(await page.textContent('#boards'), /Nobody has played today yet\. Be the first today\./, 'an empty daily table invites a first score');
     assert.match(await page.textContent('.feed .item'), /^Mira set 1,240 on Lantern · Today's river · /);
-    assert.equal(await page.$$eval('.feed .item.is-bot', items => items.every(i => i.querySelector('.bot'))), true, 'a bot line is marked');
-    assert.equal(await page.textContent('#streak'), 'This device played a daily on 1 of the last 7 days.');
-    assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('today:days'))), { v: 1, days: [day] });
+    assert.deepEqual(await page.$$eval('.feed .item.is-bot', items => items.map(i => [/^Bots set today’s par on /.test(i.textContent), !!i.querySelector('.bot')])), [[true, true]], 'the bots are one marked line');
+    assert.equal(await page.$('#streak'), null, 'no streak'); assert.equal(await page.evaluate(() => localStorage.getItem('today:days')), null, 'and nothing written');
+    assert.equal(await page.$$eval('#news > li', l => l.length), 3, 'three news items, the rest behind More');
+    assert.equal(await page.$eval('#newsAll', d => d.open), false);
+    assert.equal(await page.getAttribute('#boards', 'aria-live'), null, 'the tables are not read out again on each redraw');
     assert.equal(await page.$('#followMore form, #followMore .discord'), null, 'newsletter and Discord are not in the page while off');
     assert.equal(await page.getAttribute('.feedlink', 'href'), '/feed.xml');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
@@ -989,13 +1000,14 @@ export const pageRuns = {
     await page.route('**/lab-api/pulse', route => route.abort('aborted'));
     await page.reload(); await until(page, () => window.todayState?.().pulse === 'off', 'the pulse fails quietly');
     assert.equal(await page.isVisible('#boardsOff'), true); assert.equal(await page.isVisible('#lately'), false);
-    assert.equal((await page.$$('.daily')).length, state.dailies.length, 'the dailies are all still there');
+    assert.equal((await page.$$('#dailies .daily')).length + (await page.$$('.feat')).length, state.dailies.length, 'the dailies are all still there');
     await page.unroute('**/lab-api/pulse');
     // The root page's row: the date, the dailies with a mark, the line from the tables.
     await page.goto(`${base}/?lang=en`); await until(page, () => document.querySelector('#today .ts-pulse')?.textContent, 'the Today row\'s line');
     assert.equal(await page.getAttribute('#today', 'href'), '/today/');
-    assert.deepEqual(await page.$$eval('#today .ts-chip', c => c.map(x => [x.classList.contains('done'), x.textContent])), [[true, "✓Today's river"], [true, "✓Today's field"], [false, 'Daily evening']]);
-    assert.equal(await page.textContent('#today .ts-pulse'), '5 people played today · leading: Mira 1,240', 'the leader named is a person, not the bot above her');
+    assert.deepEqual(await page.$$eval('#today .ts-chip', c => c.map(x => [x.classList.contains('done'), x.textContent])), [[true, "✓Done today: Today's river"], [true, "✓Done today: Today's field"], [false, 'Daily evening']]);
+    assert.equal(await page.textContent('#today .ts-pulse'), "5 people played today · Today's river: best today 1,240", 'no player named on the root page');
+    assert.equal(await page.getAttribute('#today', 'aria-label'), null, 'the link\'s own text is its name');
     await page.click('#lang'); await until(page, () => /Bugün/.test(document.querySelector('#today .ts-head').textContent), 'the row follows the page\'s language');
     await page.click('#lang');
     // Friends' clubs: a stand-in server. Opening /today/?club=CODE joins on this device and drops the parameter; a club
@@ -1022,7 +1034,7 @@ export const pageRuns = {
     assert.deepEqual(await page.$$eval('.club .club-row', rows => rows.map(r => r.textContent)), ['<img src=x onerror=alert(1)>1,500', 'Mira1,240']);
     assert.equal(await page.$('.club img, .club .place'), null, 'no element from a name, and no places');
     assert.equal(await page.textContent('#clubNote'), 'You joined River crew.');
-    assert.ok(await page.$$eval('.board .row', r => r.length) >= 9, 'the public tables are still drawn');
+    assert.ok(await page.$$eval('.board .row', r => r.length) >= 6, 'the public tables are still drawn'); assert.equal(await page.locator('.board .par').count(), 2, 'with their par lines');
     await page.fill('#clubName', 'Sunday <b>'); await page.click('#clubMakeGo');
     await until(page, () => window.todayState().clubs.clubs.length === 2, 'Make adds a club');
     assert.equal(await page.textContent('.club[data-code="CREW2345"] .club-line'), 'Invite a friend: a club needs two.');
@@ -1044,7 +1056,7 @@ export const pageRuns = {
     // Lantern's ?daily=1 starts Today's river.
     await page.goto(`${base}/lantern/?daily=1&lang=en`);
     await until(page, () => { const s = window.lanternState?.(); return s && s.daily && s.endless && s.playing; }, 'Today\'s river is running', 10000);
-    assert.equal(new URL(page.url()).searchParams.has('daily'), false, 'the address drops ?daily=1');
+    assert.equal(new URL(page.url()).searchParams.get('daily'), '1', 'the address keeps ?daily=1');
   },
   async small(page, { base, until }) {
     const gameKeys = () => page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter(k => !/^(hub:|kit:|hf-lab-)/.test(k)).map(k => [k, localStorage.getItem(k)])));

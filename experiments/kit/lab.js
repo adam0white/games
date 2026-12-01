@@ -257,9 +257,14 @@ export function lab(game, options = {}) {
     let data = { format: 'kit-lab/1', part: run.part, started: at, ended, outcome: final ? run.outcome : null, summary: final ? run.summary : null,
       start: final ? run.info : null, events: final || run.spill ? run.events : [], trace, env: env() };
     if (final) { data.final = true; data.parts = run.part + 1; }
+    // A part sent because the page was hidden also carries the run so far (lab-5w7.83): its start and the game events
+    // not yet sent. A phone run that is never shown again then still has its start and orders. They stay in the run and
+    // go again in the final part, so a reader uses `sofar` only when no final part arrived (scripts/lab-join.mjs).
+    else if (holding) data.sofar = { start: run.info, events: run.spill ? [] : run.events.slice() };
     if (run.capped || run.dropped.events || run.dropped.trace) data.truncated = true;
     if (run.dropped.events || run.dropped.trace) data.dropped = { ...run.dropped };
     try {
+      if (data.sofar && size(data) > FINAL_BYTES) { data = { ...data, sofar: { start: data.sofar.start, events: [] } }; }
       if (size(data) > FINAL_BYTES) { data = { ...data, trace: [], truncated: true }; }
       if (size(data) > FINAL_BYTES) { data = { ...data, events: [], truncated: true }; }
     } catch { return; }

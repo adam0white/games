@@ -1,12 +1,12 @@
-// The /today/ page and the root page's Today row (experiments/today/): reading the dailies, the device's days, the live
+// The /today/ page and the root page's Today row (experiments/today/): reading the dailies (no streak, no day count), the live
 // pulse (bots marked, names as text only), the community switches, and the Atom feed at /feed.xml.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import registry from '../games.json' with { type: 'json' };
 import { createHandler } from '../src/worker.mjs';
-import { DAILIES, today, mergeDays, streak, weekCount, myBests, knownDays, dayBefore, utcDay } from '../experiments/today/dailies.js';
-import { model, renderBoard, renderFeedItem, ago, BOARDS } from '../experiments/today/pulse.js';
+import { DAILIES, today, myBests, dayBefore, utcDay } from '../experiments/today/dailies.js';
+import { model, renderBoard, renderFeedItem, renderFeed, ago, BOARDS } from '../experiments/today/pulse.js';
 import { renderFollow } from '../experiments/today/follow.js';
 import { pickChips, stripLine } from '../experiments/today/strip.js';
 import { atom, FEED_TYPE } from '../experiments/today/feed.js';
@@ -37,78 +37,92 @@ const ctx = { t, num, name: game => t('b_' + game), lang: 'en', now: Date.parse(
 
 const NASTY = '<img src=x onerror=alert(1)>';
 const PULSE = {
-  day: '2026-11-30',
+  day: '2026-11-30', people: 5,
   boards: [
-    { game: 'lantern', today: 2, rows: [{ n: 'Rio', s: 300 }, { n: 'Drift bot', s: 900, b: 1 }, { n: 'Ana', s: 500 }, { n: 'B', s: 1 }, { n: 'C', s: 2 }, { n: 'D', s: 3 }] },
+    { game: 'lantern', today: 2, rows: [{ n: 'Rio', s: 300 }, { n: 'Drift bot', s: 900, b: 1 }, { n: 'Ana', s: 500 }, { n: 'Bea', s: 1 }, { n: 'Cem', s: 2 }, { n: 'Deniz', s: 3 }] },
     { game: 'breath', today: 1, rows: [{ n: 'Old', s: 5 }] }, // a retired board: not shown
     { game: 'lantern-daily', daily: true, today: 3, rows: [{ n: 'Greedy bot', s: 2000, b: 1 }, { n: 'Mira', s: 1240 }, { n: NASTY, s: 40 }] },
-    { game: 'sling', today: 0, rows: [] },
+    { game: 'sling', today: 4, rows: [{ n: 'Old', s: 990_000 }] }, // Sling's all-time board before 2026-11-30: not shown
+    { game: 'sling-daily', daily: true, today: 0, rows: [] },
     null, { game: 'lantern', rows: 'nope' },
   ],
   feed: [
     { game: 'lantern-daily', n: 'Mira', s: 1240, t: Date.parse('2026-11-30T11:57:00Z') },
     { game: 'lantern-daily', n: 'Greedy bot', s: 2000, t: Date.parse('2026-11-30T11:58:00Z'), b: 1 },
-    { game: 'matchmaker', n: 'X', s: 1, t: 1 }, { game: 'lantern', n: 7, s: 1, t: 2 }, 'junk',
+    { game: 'matchmaker', n: 'Xan', s: 1, t: 1 }, { game: 'lantern', n: 7, s: 1, t: 2 }, 'junk',
   ],
 };
 
-test('the pulse model: known boards only, best first, five rows, bots flagged, the top named row is a person', () => {
+test('the pulse model: known boards only, best first, five people, the bots apart as the par, the count from the server', () => {
   const m = model(PULSE);
-  assert.deepEqual(m.boards.map(b => b.game), ['lantern-daily', 'lantern', 'sling'], 'retired boards and repeats are left out, Today’s river first');
+  assert.deepEqual(m.boards.map(b => b.game), ['lantern-daily', 'sling-daily', 'lantern'], 'retired boards and repeats are left out, the dailies first');
   const lantern = m.boards.find(b => b.game === 'lantern');
-  assert.deepEqual(lantern.rows.map(r => r.s), [900, 500, 300, 3, 2], 'sorted and cut to five');
-  assert.deepEqual(lantern.rows.map(r => r.bot), [true, false, false, false, false], 'b: 1 and only b: 1 is a bot');
-  assert.equal(m.people, 5, 'people today: the sum of each board’s count');
-  assert.deepEqual(m.top, { game: 'lantern-daily', n: 'Mira', s: 1240, bot: false }, 'the named leader skips the bot above her');
+  assert.deepEqual(lantern.rows.map(r => r.s), [500, 300, 3, 2, 1], 'five people, best first: the bot above them takes no row');
+  assert.ok(lantern.rows.every(r => !r.bot)); assert.deepEqual(lantern.par, { n: 'Drift bot', s: 900, bot: true }, 'b: 1 marks the bot, kept as the par');
+  assert.equal(m.people, 5, 'people today: the server’s distinct count, never a sum of boards');
+  assert.deepEqual(m.boards.map(b => b.today), [3, 0, 0], 'a board’s count shows from 3 up');
+  assert.deepEqual(m.top, { game: 'lantern-daily', s: 1240, bot: false }, 'the root page’s line: Today’s river’s best person, by score only');
+  // A pulse from the old server (no people line, today counting bests): no count anywhere, rather than a wrong one.
+  const old = model({ boards: [{ game: 'lantern', today: 4, rows: [] }, { game: 'sling-daily', today: 3, rows: [] }] });
+  assert.equal(old.people, 0); assert.deepEqual(old.boards.map(b => b.today), [0, 0]);
+  assert.equal(model({ ...PULSE, people: 2 }).people, 0, 'under 3: no count');
   assert.deepEqual(m.feed.map(f => [f.n, f.bot]), [['Greedy bot', true], ['Mira', false]], 'newest first; unknown games and bad items dropped');
   for (const bad of [null, undefined, 'x', 7, [], { boards: 'x', feed: {} }]) assert.doesNotThrow(() => model(bad));
   assert.deepEqual(model(null).boards, []);
 });
 
-test('a board renders bots with a chip and other rows without, names as text', () => {
+test('a board lists people, and its bots as one marked par line; names as text', () => {
   const m = model(PULSE), daily = m.boards[0];
   const box = renderBoard(doc, daily, { ...ctx, mine: { 'lantern-daily': 640 } });
   const rows = byClass(box, 'row');
-  assert.equal(rows.length, 3);
-  assert.deepEqual(rows.map(r => byClass(r, 'bot').length), [1, 0, 0], 'the bot chip is on the bot row only');
-  assert.ok(rows[0].className.includes('is-bot') && !rows[1].className.includes('is-bot'), 'the bot row is styled apart');
-  assert.equal(byClass(rows[0], 'bot')[0].textContent, 'bot');
-  assert.deepEqual(rows.map(r => byClass(r, 'place')[0].textContent), ['', '1', '2'], 'people are numbered among people; a bot has no number');
-  const nasty = byClass(rows[2], 'nm')[0];
+  assert.equal(rows.length, 2, 'the people only');
+  assert.ok(rows.every(r => !byClass(r, 'bot').length), 'no bot in a person’s row');
+  const par = byClass(box, 'par')[0];
+  assert.equal(par.textContent, 'Par to beat: 2,000 · Greedy bot bot'); assert.equal(byClass(par, 'bot').length, 1, 'the par is marked as a bot');
+  assert.deepEqual(rows.map(r => byClass(r, 'place')[0].textContent), ['1', '2'], 'people are numbered among people');
+  const nasty = byClass(rows[1], 'nm')[0];
   assert.equal(nasty.childNodes.length, 1); assert.equal(nasty.childNodes[0].nodeType, 3, 'a hostile name is one text node');
   assert.equal(nasty.textContent, NASTY);
   assert.equal(all(box).filter(n => n.tagName === 'IMG').length, 0, 'no element came from a name');
   assert.equal(byClass(box, 'mine')[0].textContent, 'Yours today: 640', 'this device’s own best sits beside the table');
-  assert.equal(byClass(box, 'people')[0].textContent, '3 people today');
-  const empty = renderBoard(doc, m.boards.find(b => b.game === 'sling'), ctx);
+  assert.equal(byClass(box, 'people')[0].textContent, '3 people played today');
+  const empty = renderBoard(doc, { ...m.boards.find(b => b.game === 'lantern'), rows: [] }, ctx);
   assert.equal(byClass(empty, 'empty')[0].textContent, 'Nobody here yet. Be the first.');
+  // Sling's daily board: its bots are the marked par line, and the person below them is number 1.
+  const gm = model({ boards: [{ game: 'sling-daily', daily: true, today: 0, rows: [{ n: 'Quick bot', s: 994_996, b: 1 }, { n: 'Fern', s: 994_980 }] }] });
+  const garden = renderBoard(doc, gm.boards[0], ctx);
+  assert.deepEqual(byClass(garden, 'row').map(r => [byClass(r, 'place')[0].textContent, byClass(r, 'bot').length]), [['1', 0]]);
+  assert.equal(byClass(byClass(garden, 'par')[0], 'bot').length, 1, 'the Sling bot is the marked par');
   const emptyDaily = renderBoard(doc, { ...daily, rows: [], today: 0 }, ctx);
   assert.match(byClass(emptyDaily, 'empty')[0].textContent, /Be the first today/);
 });
 
-test('a feed line says who set what where, and marks a bot', () => {
+test('a feed line says who set what where; a board’s bots are one marked line', () => {
   const [bot, mira] = model(PULSE).feed;
   const a = renderFeedItem(doc, mira, ctx), b = renderFeedItem(doc, bot, ctx);
   assert.equal(a.textContent, "Mira set 1,240 on Lantern · Today's river · 3 min. ago");
   assert.equal(byClass(a, 'bot').length, 0);
   assert.equal(byClass(b, 'bot').length, 1); assert.ok(b.className.includes('is-bot'));
+  const t0 = Date.parse('2026-11-30T11:00:00Z'), bots = ['Drift bot', 'Careful bot', 'Greedy bot'].map((n, i) => ({ game: 'lantern-daily', n, s: 10 + i, t: t0 - i, b: 1 }));
+  const lines = renderFeed(doc, model({ ...PULSE, feed: [...PULSE.feed.slice(0, 1), ...bots] }).feed, ctx);
+  assert.deepEqual(lines.map(l => l.textContent), ["Mira set 1,240 on Lantern · Today's river · 3 min. ago", "Bots set today’s par on Lantern · Today's river bot · 1 hr. ago"]);
+  assert.equal(byClass(lines[1], 'bot').length, 1, 'the bots’ line is marked');
   assert.equal(ago(ctx.now - 30e3, ctx.now), 'now');
   assert.match(ago(ctx.now - 2 * 3600e3, ctx.now), /2 hr/);
 });
 
-test('the device days: kept, merged, counted', () => {
-  const day = '2026-11-30';
-  assert.equal(dayBefore(day), '2026-11-29'); assert.equal(dayBefore('2026-03-01'), '2026-02-28');
-  assert.equal(streak([], day), 0);
-  assert.equal(streak(['2026-11-30'], day), 1);
-  assert.equal(streak(['2026-11-28', '2026-11-29'], day), 2, 'today still open: the run ending yesterday stands');
-  assert.equal(streak(['2026-11-27', '2026-11-29', '2026-11-30'], day), 2, 'a gap ends the run');
-  assert.equal(streak(['2026-12-01'], day), 1, 'a day ahead of the clock counts as today');
-  assert.equal(weekCount(['2026-11-24', '2026-11-23', '2026-11-30', '2026-11-26'], day), 3, 'the last seven days only');
-  assert.deepEqual(knownDays({ v: 1, days: ['2026-11-01', 'x', 3] }), ['2026-11-01']); assert.deepEqual(knownDays('junk'), []);
-  const state = [{ zone: 'utc', days: ['2026-11-20', '2026-12-05'], done: false }, { zone: 'local', days: ['2026-11-21'], done: true }];
-  assert.deepEqual(mergeDays(['2026-11-02'], state, day), ['2026-11-02', '2026-11-20', '2026-11-30'], 'UTC days from the games, today when done; local days and future days are not copied');
-  assert.equal(mergeDays(Array.from({ length: 80 }, (_, i) => `2026-0${1 + (i % 9)}-${String(1 + (i % 28)).padStart(2, '0')}`), [], day).length <= 60, true);
+test('no streak and no day count: the page reads the games and writes nothing (owner rule, 2026-11-30)', () => {
+  assert.equal(dayBefore('2026-11-30'), '2026-11-29'); assert.equal(dayBefore('2026-03-01'), '2026-02-28');
+  const dir = new URL('../experiments/today/', import.meta.url);
+  for (const f of readdirSync(dir).filter(f => /\.(js|html)$/.test(f))) {
+    const src = readFileSync(new URL(f, dir), 'utf8');
+    assert.doesNotMatch(src, /writeJson|localStorage\.setItem|today:days'|id="streak"/, f);
+  }
+  for (const lang of ['en', 'tr']) assert.ok(!Object.keys(TABLES[lang]).some(k => /^week|streak/i.test(k)), lang);
+});
+
+test('every word is in English and Turkish', () => {
+  assert.deepEqual(Object.keys(TABLES.tr).sort(), Object.keys(TABLES.en).sort());
 });
 
 test('each daily reads its game’s own save format', () => {
@@ -120,7 +134,7 @@ test('each daily reads its game’s own save format', () => {
     'harvest-save': { v: 1, daily: { [utc]: 75, '2026-11-20': 40 } },
     'night-flock-2:daily': { date: utc, stars: 5 },
     'night-vine:garden': { v: 1, daily: { date: '2026-11-02', stars: 3 } },
-    'sling-save': { v: 1, days: { '2026-11-20': { seeds: 3, seconds: 19, score: 840 } } },
+    'sling-save': { v: 1, days: { '2026-11-20': { seeds: 3, seconds: 19, score: 840 }, [utc]: { seeds: 5, seconds: 31, score: 994_969 } } },
     'night-bells:daily': { v: 1, day: utc, plays: 0, best: 0, won: false, rings: 0, together: 0, misses: 0, peal: [] },
     'wild2-face-shift:daily': { v: 1, day: utc, best: 31 },
     'wild-pour:daily': { v: 1, day: '2026-11-29', off: 0, spilled: 2 },
@@ -134,15 +148,19 @@ test('each daily reads its game’s own save format', () => {
   assert.deepEqual([s.harvest.done, s.harvest.best, s.harvest.days.length], [true, ['kept', 75], 2]);
   assert.deepEqual(s.flock.best, ['stars', 2], 'flock keeps stars as a bit mask: 5 is two stars');
   assert.equal(s.vine.done, false);
-  assert.deepEqual([s.sling.done, s.sling.days], [false, ['2026-11-20']]);
+  assert.deepEqual([s.sling.done, s.sling.days], [true, ['2026-11-20', utc]]);
   assert.equal(s['night-bells'].done, false, 'a peal opened but not played is not done');
   assert.deepEqual(s['wild2-face-shift'].best, ['points', 31]);
   assert.deepEqual([s['wild-pour'].done, s['wild-pour'].days], [false, ['2026-11-29']]);
-  assert.deepEqual(myBests(store, utc), { lantern: 4321, 'lantern-daily': 812 });
+  assert.deepEqual(myBests(store, utc), { lantern: 4321, 'lantern-daily': 812, 'sling-daily': 994_969 });
   // A new player: nothing done, Grapevine locked; broken saves never throw.
   const empty = today({ json: () => null }, now);
   assert.ok(empty.every(d => !d.done && d.days.length === 0));
   assert.equal(empty.find(d => d.slug === 'grapevine').locked, true);
+  assert.equal(empty.find(d => d.slug === 'harvest').locked, true, 'Harvest shows Today’s field once day 1 has a star');
+  assert.equal(s.harvest.locked, false, 'a daily already played is open');
+  assert.equal(today({ json: k => (k === 'harvest-save' ? { v: 1, stars: [2], daily: {} } : null) }, now).find(d => d.slug === 'harvest').locked, false);
+  for (const d of DAILIES) assert.match(d.href, /^\/[a-z0-9/-]+\/\?daily=1$/, `${d.slug} opens its own daily`);
   const junk = today({ json: () => 'x' }, now); assert.ok(junk.every(d => !d.done));
   const thrower = today({ json: () => { throw new Error('blocked'); } }, now); assert.ok(thrower.every(d => !d.done));
   for (const d of DAILIES) { assert.ok(TABLES.en['d_' + d.slug] && TABLES.tr['d_' + d.slug], `${d.slug} has a name in both languages`); assert.notEqual(gameName(d.slug), d.slug, `${d.slug} is in a catalog`); }
@@ -153,8 +171,19 @@ test('the root page row: Lantern first, then played dailies, never a locked one;
   const st = [{ slug: 'lantern', days: [], locked: false }, { slug: 'grapevine', days: [], locked: true }, { slug: 'harvest', days: [], locked: false }, { slug: 'sling', days: ['2026-11-20'], locked: false }, { slug: 'flock', days: [], locked: false }];
   assert.deepEqual(pickChips(st).map(d => d.slug), ['lantern', 'sling', 'harvest']);
   assert.equal(stripLine(null, t, num), '');
-  assert.equal(stripLine(model(PULSE), t, num), '5 people played today · leading: Mira 1,240');
-  assert.equal(stripLine(model({ boards: [{ game: 'lantern-daily', today: 0, rows: [{ n: 'Greedy bot', s: 9, b: 1 }] }] }), t, num), '', 'a bot is never named as the leader');
+  assert.equal(stripLine(model(PULSE), t, num), "5 people played today · Today's river: best today 1,240");
+  assert.equal(stripLine(model({ boards: [{ game: 'lantern-daily', daily: true, today: 0, rows: [{ n: 'Greedy bot', s: 9, b: 1 }] }] }), t, num), "Today's river: bot par 9", 'no person yet: the bots’ par, marked as theirs');
+  assert.equal(stripLine(model({ boards: [{ game: 'lantern', rows: [{ n: 'Rio', s: 5 }] }] }), t, num), '', 'the endless board is never quoted as Today’s river');
+  // The root page is public: the line names no player, from either fixture, in either language (owner, 2026-11-30).
+  const check = JSON.parse(readFileSync(new URL('../experiments/kit/check/pulse.json', import.meta.url), 'utf8'));
+  for (const p of [PULSE, check]) {
+    const names = [...p.boards.flatMap(b => (b && Array.isArray(b.rows) ? b.rows : [])), ...p.feed].map(r => r?.n).filter(n => typeof n === 'string' && n);
+    for (const tr of [t, (key, vars) => { const s = TABLES.tr[key] ?? key; return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : s; }]) {
+      const line = stripLine(model(p), tr, num);
+      assert.ok(line, 'the fixture gives a line');
+      for (const n of names) assert.ok(!line.includes(n), `"${line}" names ${n}`);
+    }
+  }
 });
 
 test('the newsletter form and the Discord button are absent while off', () => {

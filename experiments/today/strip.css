@@ -13,3 +13,4 @@
 .today-strip .ts-pulse:empty { display: none; }
 .today-strip .ts-more { margin-left: auto; color: var(--amber); font-weight: 600; white-space: nowrap; }
 @media (max-width: 479px) { .today-strip .ts-more { margin-left: 0; } }
+.today-strip .sr, .today-page .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

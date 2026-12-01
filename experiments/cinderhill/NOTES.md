@@ -1492,3 +1492,28 @@ Found, not fixed here: a run left open when the page goes away sends only its in
 
 Checked and left: a quick flick in Forage does not replace a trail. A new trail takes a free slot of six or is refused when all are full.
 Not built on this evidence: save and continue for an interrupted match (no run shows a player coming back for one).
+
+## 2026-12-01: review round (rooms, words)
+
+Two blinded reviews, one on bugs and cheating in rooms, one on the words and the first minute.
+
+Rooms. The Workers security review round 2 (PR 562) landed the same day with the team pin (an order for another colony is dropped), the hash window and the split catch-up. This round adds (tests in `workers/cinderhill/test/war.test.mjs`; the reload one fails on the old code):
+- The room's welcome names the seat's next order id (`next`). Before, a reloaded page started at id 1 and the room dropped its first orders as duplicates.
+- One hash a seat a tick, in order.
+- The seat token is kept in localStorage per room and side, so a new tab or a reload takes back its seat (seats are never freed: four tabs used to fill a room).
+- Leaving to the menu in a room no longer ends this page's run: "Back to the match" returns to it and the end card still comes.
+- Wire orders are logged like the machine's, so a room run's summary counts them.
+- A room no longer orders the page's campaign caste: a room's rules come from its link.
+
+Not fixed: a reload mid-match replays every past event as a toast and records the match again (`news()` during catch-up). By design: every page runs the whole sim and can read all of it; anyone with the link can join.
+
+Words, fixed: weevil setting names High Summer too and says cells, not steps; Timid says it plays as Steady in The Wall; Quarters house ants or young; the full-hill toast says how to dig Quarters; Store says 8 seeds, 8 meat; first steps: tap a pile, dig Quarters, take a ford, and the end line names the queen kill; clearer empty-pile, no-seeds, Recall-off and not-enough-seeds messages; Locked for closed missions; Leave to missions on the pause card; an empty heading no longer shows on Young (`.head[hidden]`).
+Words, proposed and left for a taste call: two effects are both called Thrift (a way of living and a craft) and two are Swift; the reviewer proposed "Small appetite" and "Quick hatch". Setting labels "The tree" and "Rival's hands" read as unclear.
+
+## 2026-11-30: a copy for other sites
+
+`node scripts/portal-zip.mjs cinderhill` now builds (the script sets `window.PORTAL` before a module script loaded by
+`src`). On such a copy `war/main.js` removes the "With friends" block and ignores `?room=`: rooms need this site's links
+and the room server. Checked on a local copy: the mission list shows, Play starts The Crossing, no "With friends" block,
+no request leaves the copy. Store page: `docs/store/cinderhill.md`. The six unused PNG screenshots in this folder
+(`nest1.png` to `nest5.png`, `narrows.png`, about 5.5 MB) ride along in the copy; removing them is open.

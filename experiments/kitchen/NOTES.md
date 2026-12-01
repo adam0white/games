@@ -1273,3 +1273,25 @@ something the lab has no record of; it is not reconstructed here.
   - a "chef's special" on the menu card that the player sets before a day, which guests order more often;
   - in a Rush, choosing which guest's ticket to cook first. The ticket tap already does part of this.
 - **The Wheel window.** Keep the Wheel button up until the player starts the catch (a Catch button beside it) rather than for 1.6 s. Or show it locked, with "Bistro", before rank 2, so players know it exists.
+
+## Audit pass (2026-12-01): wording, saved data, records, headers
+
+Pass line: three read-only reviews (bugs, cheating and trust, English and Turkish wording); fix what holds up, with a check for each.
+
+- **Wording.** Both languages have the same keys and placeholders (checked by script). Fixed: "Three strikes!" (a robbery or a lost fight is a strike too), rank names in Turkish ("{stars} rütbesi gerek", "Bu rütbede en iyi"), "Move up to {rank}" (was "Become a The Top Table"), Turkish microwave was "Fırın" (oven), two fruit bowls with one Turkish name, coins called "jeton" once, the keyboard line now lists chop, blend and ring up, "a ticket is full" instead of "a dish is ready" in the switch-freely lines, one Turkish word for a wheel action ("hamle"), "Gök" for sky everywhere, and a dozen smaller Turkish grammar fixes.
+- **Still open, wording.** Story scenes, missions and daily specials (`story/*.json`) are English only, so a Turkish player reads them in English. Screen-reader labels in `index.html` are English only. 🔥 is not named anywhere.
+- **Saved story.** `kitchen-story` was adopted with only `seen` checked. A hand-edited or broken value stopped a day from starting (`wantedDishes` and `count` threw) and its text reached `innerHTML`. Now `story.clean()` keeps only well-formed parts, and `banner()` builds its text with `textContent`. Check: `bots.mjs` "story save cleaned".
+- **Play records.** Any run driven by a `window.kitchen*` test hook, `?seed=` or `?recipe=` now carries `tampered: 1` in `rec.start`, and the first hook call sends a `hook` event. The record endpoint authenticates nothing, so lab counts stay untrusted for decisions: count distinct players over days, not raw records.
+- **`?recipe=`** used `in`, so `?recipe=toString` passed; now `Object.hasOwn`.
+- **Headers.** `/kitchen/*` now sends a Content-Security-Policy, nosniff and a Referrer-Policy. Tested by injecting the policy into the live page in Chromium and WebKit: no violations through load and the first day; a stricter control policy did report violations, so the test can fail.
+- **Story in Turkish.** `story/tr.json` holds the Turkish for every scene, mission, choice and daily special (44 beats, 9 specials, lines at most 90 characters). The saved story keeps English and ids; `beatText`, `storyMissionText` and `spText` in main.js pick the language when the text is drawn, so a language switch changes it all and old saves need nothing. A finished special's banner now shows the dish name instead of its id. Check: `walks/storytr.mjs` with `LOC=tr-TR`.
+- **Bugs fixed** (from the bug review; each traced in code):
+  - A pause (Esc, app switch) during a fist fight or the Manners Wheel left the overlay over the pause card, and fist taps counted while the fight clock was stopped. Now pause hides both, taps and Wheel picks are ignored while paused, and Resume brings them back. Check: `walks/pausefight.mjs` (fails with the fix removed).
+  - The register could pay a coin twice when the page was hidden while coins flew (the fallback timer paid the rest, then the coins landed). Each coin now adds at most what is still owed.
+  - Tables level 3 and 5 seated one guest fewer than level 2 and 4 (`% 2`). Now any second table adds one guest and more tables never seat fewer. Follow-up the same day: every Tables level past the first now adds one guest a day, so the shop's "More guests" is true at every level. Guests a day by rank and Tables level 1 to 6: Food cart 3 to 8, Bistro 4 to 9, Fine dining 5 to 10, Rooftop Garden 6 to 11. Days get longer as tables are bought (about 30 s a guest in the bot runs, so a full Rooftop day is about 5.5 minutes). Watch day length and drop-off in the records; the earlier rule (+1 at even levels) was a `% 2` slip, not a tuned value.
+  - A key held while the window lost focus stayed held (tray drift, a fry that never ended). Keys now clear on blur and pause.
+  - With two fingers on the pan, lifting the second one judged the fry while the first still held. Active pointers are now counted.
+  - A pause during a run of story toasts dropped the rest for good. The next toast now waits out the pause.
+  - The pause card in a Rush said "Coins you have taken stay", but a quit Rush pays nothing. It now says the shift's coins are paid only when a shift ends on its own.
+  - Every potato fry made five new stick shapes and never freed them. They now share one.
+- **Not fixed:** a fast double-tap on a story card's OK could land on the next card's choice (plausible, not reproduced).

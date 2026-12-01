@@ -172,6 +172,8 @@ const levelQ = query.has('level') ? Math.max(1, Math.min(999, Math.floor(Number(
 const timeQ = Number(query.get('time')) > 0 ? Number(query.get('time')) : null; // a shorter morning, for checks
 let runN = 0;
 const hooked = timeQ !== null || query.has('date');
+// A run that ?time=, ?date= or ?seed= (checks) bent says so in its record, so the lab can tell it from ordinary play.
+const hookNote = () => { const h = { ...(timeQ !== null ? { time: timeQ } : {}), ...(daily && query.has('date') ? { date: today } : {}), ...(!daily && seedQ !== null ? { seed: seedQ } : {}) }; return Object.keys(h).length ? { hooks: h } : {}; };
 
 let optionsFrom = 'menu', marketFrom = 'menu';
 const show = screens(['menu', 'levels', 'market', 'options', 'paused', 'end'], name => {
@@ -268,7 +270,7 @@ function begin(lv, isDaily) {
   prepare(); fit();
   playing = true; paused = false; acc = 0; last = performance.now(); finger = null; keys.clear(); endAt = 0; ending = null; hireGuard = {}; gain = 0; thunderAt = 0; dashed = false;
   banner = { t: 0, long: 3.2, mid: true, title: daily ? t('daily') : t('day', { n: lv + 1 }), word: `${t('b_' + L.learn)} · ${t('from_' + s.dir)}` };
-  rec.start({ ...set.snapshot(), level: daily ? 0 : lv + 1, daily: daily ? today : null, seed, cols: s.cols, rows: s.rows, dir: s.dir, tools: TOOL_IDS.map(id => toolsNow()[id] ?? 0).join('') });
+  rec.start({ ...set.snapshot(), level: daily ? 0 : lv + 1, daily: daily ? today : null, seed, ...hookNote(), cols: s.cols, rows: s.rows, dir: s.dir, tools: TOOL_IDS.map(id => toolsNow()[id] ?? 0).join('') });
   show('play');
   draw(1);
   fx('begin', SFX.tap);
@@ -841,4 +843,6 @@ hint(cv, {
 
 apply(); $('language').textContent = t('language');
 layout(); demo(); menu(); show('menu');
+// The daily button shows only once day 1 has a star; a link to the daily does nothing before that.
+if (query.get('daily') === '1' && starsOf(1) > 0) $('daily').click();
 requestAnimationFrame(frame);

@@ -168,6 +168,7 @@ export function analyse(records) {
     report[game] = {
       records: g.records.length, kinds: count(g.records, r => `${r.kind}${r.data?.format ? ' ' + r.data.format : ''}`),
       players: new Set(g.records.map(r => r.player)).size, sessions: sessions.size, byPlayer: count(runs, r => r.player.slice(0, 6)),
+      perId: perId(runs),
       runs: runs.length, complete: runs.filter(r => r.data.joined.complete).length, parted: runs.filter(r => !r.data.joined.legacy).length,
       missingParts: runs.filter(r => r.data.joined.missing.length).map(r => ({ runId: r.runId, missing: r.data.joined.missing })),
       outcomes: count(runs, r => r.data.outcome ?? 'unfinished (page closed or hidden, no final record)'),
@@ -199,6 +200,21 @@ export function analyse(records) {
   return { games: report, gamesRuns: Object.fromEntries([...games].map(([k, g]) => [k, g.runs])) };
 }
 
+// One row per device id (first 6 characters): runs, sessions, UTC days it played, and its outcomes. Run-weighted totals
+// are dominated by whoever plays most (one id held 76 of Lantern's 135 owner rows on 2026-12-01), so per-id rows are the
+// unit to reason from at this sample size.
+export function perId(runs) {
+  const by = new Map();
+  for (const r of runs) {
+    const k = r.player.slice(0, 6);
+    if (!by.has(k)) by.set(k, { id: k, runs: 0, sessions: new Set(), days: new Set(), outcomes: new Map() });
+    const e = by.get(k); e.runs++; e.sessions.add(r.session); e.days.add(new Date(r.data.started).toISOString().slice(0, 10));
+    const o = r.data.outcome ?? 'unfinished'; e.outcomes.set(o, (e.outcomes.get(o) ?? 0) + 1);
+  }
+  return [...by.values()].sort((a, b) => b.runs - a.runs).map(e => ({ id: e.id, runs: e.runs, sessions: e.sessions.size, days: e.days.size,
+    outcomes: [...e.outcomes].sort((a, b) => b[1] - a[1]) }));
+}
+
 // ---- writing ----------------------------------------------------------------------------------------------------
 function heatText(grid) {
   const max = Math.max(1, ...grid.flat()), shade = ' .:-=+*#%@';
@@ -207,7 +223,8 @@ function heatText(grid) {
 function gameReport(game, r) {
   const L = [`# ${game}`, ''];
   L.push(`${r.records} records (${r.kinds.map(([k, n]) => `${n} ${k}`).join(', ')}); ${r.players} player id(s); ${r.sessions} session(s); ${r.runs} run(s), ${r.complete} complete; ${r.parted} sent in parts.`);
-  if (r.players > 1) L.push('', `Runs by player id (first 6 characters): ${r.byPlayer.map(([k, n]) => `${k} ×${n}`).join(', ')}.`);
+  if (r.perId?.length) L.push('', '## Per device id', '', 'A device id is not a person: one person can hold several, and team and tester devices are in here. Reason from rows, not run totals.', '',
+    table(['id', 'runs', 'sessions', 'days', 'outcomes'], r.perId.map(e => [e.id, e.runs, e.sessions, e.days, e.outcomes.map(([k, n]) => `${k} ${n}`).join(', ')])));
   if (!r.traced) L.push('', '_No input trace, frame times or errors: these records predate the kit trace (it ships with the change that adds this miner, 2026-11-26). Heat, buttons, keys, fps and errors stay empty until play recorded after that._');
   if (r.missingParts.length) L.push('', `**Runs missing parts:** ${r.missingParts.map(m => `${m.runId.slice(0, 8)} (${m.missing.join(', ')})`).join('; ')}`);
   L.push('', '## Runs', '', table(['outcome', 'runs'], r.outcomes));
@@ -264,8 +281,8 @@ function timeline(run) {
 }
 export function write(out, { games, gamesRuns }, label) {
   mkdirSync(out, { recursive: true });
-  const S = [`# Lab play, ${label}`, '', table(['game', 'players', 'sessions', 'runs', 'complete', 'time played', 'median run', 'outcomes', 'retries', 'quits', 'idle ≥10 s', 'traced runs', 'presses', 'errors', 'fps p50/p95'],
-    Object.entries(games).map(([g, r]) => [g, r.players, r.sessions, r.runs, r.complete, secs(r.duration.total), secs(r.duration.p50), r.outcomes.slice(0, 3).map(([k, n]) => `${k.split(' ')[0]} ${n}`).join(', '), r.retries.count, r.quits.length, r.idle.gaps, r.traced, r.heat.taps, r.errors.reduce((a, [, n]) => a + n, 0), r.fps ? `${r.fps.p50fps}/${r.fps.p95fps}` : '-']))];
+  const S = [`# Lab play, ${label}`, '', table(['game', 'players', 'ids ≥2 days', 'top id runs', 'sessions', 'runs', 'complete', 'time played', 'median run', 'outcomes', 'retries', 'quits', 'idle ≥10 s', 'traced runs', 'presses', 'errors', 'fps p50/p95'],
+    Object.entries(games).map(([g, r]) => [g, r.players, r.perId.filter(e => e.days > 1).length, r.perId[0] ? `${r.perId[0].runs} of ${r.runs}` : '-', r.sessions, r.runs, r.complete, secs(r.duration.total), secs(r.duration.p50), r.outcomes.slice(0, 3).map(([k, n]) => `${k.split(' ')[0]} ${n}`).join(', '), r.retries.count, r.quits.length, r.idle.gaps, r.traced, r.heat.taps, r.errors.reduce((a, [, n]) => a + n, 0), r.fps ? `${r.fps.p50fps}/${r.fps.p95fps}` : '-']))];
   writeFileSync(join(out, 'summary.md'), S.join('\n') + '\n');
   for (const [g, r] of Object.entries(games)) {
     writeFileSync(join(out, `${g}.md`), gameReport(g, r));

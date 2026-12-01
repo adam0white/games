@@ -713,3 +713,4 @@ window.flockState = () => structuredClone({game, screen, mode, wave, saved, star
   lang: lang(), picture: picture?.kind ?? null, recording: rec.on, sent: rec.sent, music: musicOn, options: options.snapshot(),
   closable: !el('close').hidden, fx: fxLog()});
 window.flockMusic = () => song && { ...song.melody, on: song.state.on, step: song.step, notes: song.log.length, kinds: song.log.map(l => l.kind) }; // read by the phone check
+if (query.get('daily') === '1') el('daily').click();
