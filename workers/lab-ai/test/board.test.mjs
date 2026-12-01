@@ -43,7 +43,7 @@ test('names are tidied the way the game tidies them', () => {
 
 test('rude names are stored as Player; ordinary names pass', () => {
   for (const n of ['fuck', 'F.u_c-k you', 'sh1t', '5hit head', 'B1TCH', 'xXn1ggaXx', 'a55hole']) { assert.equal(rudeName(tidyName(n)), true, n); assert.equal(shownName(n), 'Player', n); }
-  for (const n of ['Ada', 'Rio river', 'Deniz', 'Kai_7', 'Çağla', 'Otto 1234', 'Mira.x', 'Player', 'Grape', 'Essex', 'Hancock', 'Dickens']) assert.equal(shownName(n), n, n);
+  for (const n of ['Ada', 'Rio river', 'Deniz', 'Kai_7', 'Çağla', 'Otto 1234', 'Mira.x', 'Player', 'Grape', 'Essex', 'Hancock', 'Dickens', 'Nazim', 'Nazif', 'Nazik', 'NAZİM', 'Scunthorpe', 'Penistone']) assert.equal(shownName(n), n, n);
   assert.equal(shownName('<>'), ''); assert.deepEqual(validateScore({ id: ID(1), n: 'sh1t', s: 5 }), { id: ID(1), n: 'Player', s: 5 });
 });
 

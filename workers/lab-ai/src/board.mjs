@@ -46,13 +46,17 @@ export const PULSE_GAMES = ['lantern', 'sling', ...DAILY];
 
 // Stricter than the game's own name field: letters, digits, space and _ . - only, at most 16 characters. Markup characters never reach another player's screen as typed.
 export const tidyName = v => (typeof v === 'string' ? v.normalize('NFKC').replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, BOARD.name).trim() : '');
-// A basic filter for rude names (owner, 2026-11-23). The name is compared without spaces, dots, dashes and underscores, in
-// lower case, with the usual digit-for-letter swaps undone. A name that contains a listed word is stored as "Player".
-// It is a short English list and it will miss things; it is not a moderation system.
-const RUDE = ['fuck', 'shit', 'bitch', 'cunt', 'nigg', 'fagg', 'whore', 'slut', 'pussy', 'penis', 'vagina', 'asshole', 'bastard', 'nazi', 'hitler', 'porn', 'retard'];
+// A basic filter for rude names (owner, 2026-11-23). A name it catches is stored as "Player". It is a short English list
+// and it will miss things; it is not a moderation system. The same list and rule as experiments/kit/names.js, which says
+// how it works (words, and the three kinds ANY, START and WORD; 2026-11-30, lab-b7o); scripts/names.test.mjs keeps the two in step.
+const ANY = ['fuck', 'bitch', 'whore', 'nigg', 'asshole', 'hitler'];
+const START = ['shit', 'cunt', 'slut', 'pussy', 'bastard', 'retard', 'faggot'];
+const WORD = ['nazi', 'neonazi', 'penis', 'vagina', 'porn', 'porno', 'pornstar', 'fag'];
+const ALLOW = ['shital', 'shitara', 'slutsky', 'niggli'];
 // Left out on purpose because they sit inside ordinary names and words: sex (Essex), dick (Dickens), cock (Hancock), rape (grape).
 const SWAPS = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b' };
-export const rudeName = n => { const flat = n.toLowerCase().replace(/[ _.-]/g, '').replace(/[0134578]/g, d => SWAPS[d]); return RUDE.some(w => flat.includes(w)); };
+const nameWords = s => { const out = []; let run = ''; for (const w of s.toLowerCase().replace(/\p{M}/gu, '').split(/[^\p{L}]+/u)) { if (w.length === 1) run += w; else if (w) { if (run) out.push(run); run = ''; out.push(w); } } if (run) out.push(run); return out.filter(w => !ALLOW.includes(w)); };
+export const rudeName = n => { const s = String(n ?? '').normalize('NFKC').replace(/[0134578]/g, d => SWAPS[d]), plain = nameWords(s), all = [...plain, ...nameWords(s.replace(/(\p{Ll})(?=\p{Lu})|(\p{Lu})(?=\p{Lu}\p{Ll})/gu, '$1$2 '))], flat = plain.join(''); return ANY.some(w => flat.includes(w)) || all.some(t => START.some(w => t.startsWith(w)) || WORD.some(w => t === w || t === `${w}s`)); };
 const botName = n => Object.values(BOT_NAMES).some(b => b.toLowerCase() === n.toLowerCase());
 export const shownName = v => { const n = tidyName(v); return n && (rudeName(n) || botName(n)) ? 'Player' : n; };
 const goodId = v => typeof v === 'string' && /^[A-Za-z0-9-]{20,64}$/.test(v);
