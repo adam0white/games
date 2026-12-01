@@ -3,18 +3,22 @@ import { handle, takeOne, readSpend, originAllowed, clientKey } from './core.mjs
 import { handleBoard, handlePulse, boardTop, boardPut, boardRemove, boardStart, boardPulse, boardLater, boardAlarm } from './board.mjs';
 import { seederFor, proverFor } from './bots.mjs';
 import { handleRiver, riverRead, riverStart, riverAdd } from './river.mjs';
+import { handleLangRequest, langAdd, langRead } from './langreq.mjs';
 import { ROOM, RELAY, roomName, roomMessage, relayMessage, rateWindow, needsRound, freshRound, freeId, gameOf, limitsOf, seatKey } from './room.mjs';
 import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown, writeWindow } from './table.mjs';
 import { CLUB, handleClub, clubVouch, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount, clubCheck } from './club.mjs';
 
 // One instance of this class (named "global") counts model calls per UTC day for the shared daily cap. A second instance,
-// named "river", holds Lantern's weekly co-op total (river.mjs); it reuses this class so that no migration is needed.
+// named "river", holds Lantern's weekly co-op total (river.mjs); it reuses this class so that no migration is needed. A third,
+// named "lang-requests", counts requests for another language (langreq.mjs), the same way.
 export class DailyCounter extends DurableObject {
   take(day, cap, endpoint = 'persona') { return takeOne(this.ctx.storage.sql, day, cap, endpoint); }
   spend(day) { return readSpend(this.ctx.storage.sql, day); }
   riverRead(week) { return riverRead(this.ctx.storage.sql, week); }
   riverStart(r, now, who = null) { return riverStart(this.ctx.storage.sql, r, now, who); }
   riverAdd(q, now, week) { return riverAdd(this.ctx.storage.sql, q, now, week); }
+  langAdd(q, day, who) { return langAdd(this.ctx.storage.sql, q, day, who); }
+  langRead() { return langRead(this.ctx.storage.sql); }
 }
 
 // One instance per game (named by the game) holds that game's shared leaderboard. See board.mjs. game names the board,
@@ -294,6 +298,7 @@ export default {
       if (path === '/lab-api/pulse') return await handlePulse(request, env, ctx, { cache: caches.default });
       if (path.startsWith('/lab-api/club/')) return await handleClub(request, env, ctx, { cache: caches.default });
       if (path === '/lab-api/river') return await handleRiver(request, env, ctx, { cache: caches.default });
+      if (path === '/lab-api/lang-request') return await handleLangRequest(request, env, ctx, { cache: caches.default });
       if (path.startsWith('/lab-api/room/')) return await handleRoom(request, env);
       if (path.startsWith('/lab-api/table/')) return await handleTable(request, env);
       return await handle(request, env, ctx, { cache: caches.default });

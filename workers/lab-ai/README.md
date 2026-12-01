@@ -400,6 +400,18 @@ bots on the river), no new paid service (one more instance of an existing Durabl
 - Kill switch: set `READ_ONLY = true` in `src/river.mjs` and deploy. The pages keep showing the week; runs send nothing that lands.
 - The goal (`RIVER.goal`, 100 km) is a first guess, about 60 endless runs or 130 story nights. Tune it from the week's totals.
 
+## Requests for another language (2026-12-01)
+
+The language button's "+" (`experiments/kit/lang.js`) opens a small form: a language name and Send. The page posts
+`POST /lab-api/lang-request` with JSON `{ "lang": "<typed name, 1-40 characters>", "page": "<first path segment, '' for the root>", "cur": "en" | "tr" }`
+and nothing else. `src/langreq.mjs` maps the name to a language code (English, Turkish and native names, case and accents ignored;
+anything else is `other`) and adds one to a count per (code, page, cur). **The typed text is not stored, logged or returned.**
+`GET /lab-api/lang-request` answers `{ total, langs: { "<code>": n }, rows: [{ code, page, cur, n }] }`, most asked first,
+cached 60 seconds. Storage: the `DailyCounter` class, instance `lang-requests`, tables `lang_counts` and `lang_day` (for the
+current UTC day only, a hash of day and address with its count). Limits: `PER_IP` under `lang:`; 5 counted requests per
+address and 500 worldwide per UTC day (past them the answer is still 200 and nothing is counted); 256-byte body; Origin
+required on POST. Where the counts are shown is for the community pages to decide.
+
 ## Security posture (review 2026-11-30)
 
 Assume the page is edited and every endpoint is called directly. What the server trusts, endpoint by endpoint:
@@ -412,6 +424,7 @@ Assume the page is edited and every endpoint is called directly. What the server
 | `/lab-api/room/...` | Pages (race results are relayed, not stored) | Origin; `PER_IP` per address (/64); 8 sockets (2 in a relay); 200-byte frames; rolling-second message limit; names cleaned | A racer can claim any finish; nothing is stored or ranked |
 | `/lab-api/table/...` | Pages check moves with their own sim | Origin; `TABLE_JOIN` 60/min per address (/64); 16 sockets; 300-byte frames; 800 moves; seat keys never echoed; deleted after 24 h idle | Anyone with a four-letter code can take an empty seat or start the table again on another rules version when nobody is connected. Writes: at most 20 per socket per 10 s (2/s), but sockets per address are limited only by `TABLE_JOIN` (60 a minute), so a sender holding many tables can still write about 2 rows a second per socket; a Durable Objects spending limit is the backstop |
 | `/lab-api/river` | **The page reports the metres.** | A ticket per run; metres at most the run's time at 60 m/s plus 50, at most 30,000 a run; one player's runs may not overlap in time; 4 open tickets per address; 256-byte body; `PER_IP` 6/min per address under `river:` and `riverrun:`; `READ_ONLY` switch | Like the board: a ticket bounds a forged distance, it does not prove it. Many addresses with new board ids can fill the week's goal. Nothing is ranked and no name is shown, so the harm is a lit river that was not earned |
+| `/lab-api/lang-request` | **The page names a language.** | Only a known language's code is kept, else `other`; 5 a day per address, 500 a day worldwide; 256-byte body; `PER_IP` under `lang:` | Many addresses can inflate one language's count. Counts only steer which language to add next |
 | `/lab-api/club/...` | **The public daily board** (a club copies a score only after that board took the same ticket, id and score today) | Origin; codes drawn on the server (32^8); `PER_IP` per address for writes, `TABLE_JOIN` for cache-missing reads; 30 members; 500 new clubs a day worldwide, 3 per address; 512-byte bodies; member keys and ids never returned; deleted after 30 days idle | A member can post any score the public board would accept from them, no more. Anyone with the link can join until the club is full |
 
 No address, user agent or other PII is stored: the address is only a limiter key. No secrets are in `wrangler.jsonc`.

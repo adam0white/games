@@ -540,7 +540,7 @@ export const pageRuns = {
       hub = await hubState(); assert.equal(hub.look, look);
       assert.equal(hub.cards, look === 'trailer' ? 1 : MAIN.length, `${look}: cards`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${look}: no sideways scroll`);
-      assert.equal(await page.evaluate(() => [...document.querySelectorAll('a.card, #who button, #view, #motion, .turn, .dot, #lang')].filter(e => e.offsetParent).every(e => { const r = e.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })), true, `${look}: every control is at least 44 px`);
+      assert.equal(await page.evaluate(() => [...document.querySelectorAll('a.card, #who button, #view, #motion, .turn, .dot, #lang, .kit-lang-ask')].filter(e => e.offsetParent).every(e => { const r = e.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })), true, `${look}: every control is at least 44 px`);
       if (look === 'trailer') {
         assert.equal(await page.locator('.trailer .dot').count(), MAIN.length, 'a pick in the strip for every main game');
         assert.equal(await page.getAttribute('.trailer', 'aria-roledescription'), 'carousel');
@@ -676,6 +676,18 @@ export const pageRuns = {
     await page.click('#lang'); assert.equal(await page.textContent('h1'), TITLE.tr, 'Turkish');
     assert.equal(new URL(page.url()).searchParams.get('lang'), 'tr', 'the address follows the language');
     assert.deepEqual(await page.evaluate(() => [document.querySelector('#lang').textContent.trim(), document.querySelector('#lang').getAttribute('aria-label')]), ['EN', 'EN · English'], 'in Turkish the button offers English');
+    // Beside it, "+" asks for another language (kit/lang.js): a small form whose Send posts the name, the page and the
+    // language in use, and nothing else, then thanks the visitor.
+    let asked = null;
+    await page.route('**/lab-api/lang-request', async route => { asked = route.request().postDataJSON(); await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+    assert.equal(await page.getAttribute('#lang + .kit-lang-ask', 'aria-label'), '+ Başka bir dil iste', 'the request entry is named in the page\'s language');
+    await page.click('.kit-lang-ask');
+    assert.deepEqual(await page.$eval('.kit-lang-dialog .discord a', a => [a.href, a.textContent, a.offsetHeight > 0]), ['https://discord.gg/nrGeCnhXFH', 'Dilini mi istiyorsun? Discord\'da sor', true], 'the form also points to the Discord channel for language requests');
+    await page.fill('#kit-lang-name', 'İspanyolca'); await page.click('.kit-lang-dialog [type=submit]');
+    await until(page, () => /Teşekkürler/.test(document.querySelector('.kit-lang-dialog [role=status]')?.textContent || ''), 'the request is thanked');
+    assert.deepEqual(asked, { lang: 'İspanyolca', page: '', cur: 'tr' }, 'only the name, the page and the language in use are sent');
+    await page.click('.kit-lang-dialog .close'); await page.unroute('**/lab-api/lang-request');
+    assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('kit-lang-ask')), true, 'closing returns the focus to "+"');
     await page.click('#view');
     assert.deepEqual(await cardHrefs(), MAIN.map(([href]) => `${href}?lang=tr`), 'the cards carry the language into the games');
     assert.match(await page.textContent('#main a.card[href^="/exile/"] .how'), /Yalnızca İngilizce/, 'Exile says it is in English only');

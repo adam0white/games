@@ -18,6 +18,7 @@ import { MAIN, EXPERIMENTS, TRIALS, SMALL_HOME, EXPERIMENTS_HOME, STORY_HOME } f
 import { SMALL } from '/small/catalog.js';
 import { settings } from '/kit/settings.js';
 import { words } from '/kit/i18n.js';
+import { langAsk } from '/kit/lang.js';
 
 // Games that have files in previews/. A main game added to the catalog before it is captured gets a plain card.
 const PREVIEWS = new Set(['lantern', 'ant-promotion', 'kitchen', 'cinderhill', 'exile', 'haul', 'crumbwar']);
@@ -473,11 +474,14 @@ function text() {
   // The name starts with the code on the button, so a voice command that says what it sees ("TR") finds it.
   b.lastChild.setAttribute('aria-hidden', 'true'); b.setAttribute('aria-label', `${t('langCode')} · ${t('langTo')}`); b.title = t('langAria'); b.lang = tr() ? 'en' : 'tr';
   $('who').setAttribute('aria-label', t('whoLabel'));
+  langMore?.relabel();
   drawView(); drawMotion(); drawWho(); more(); draw();
 }
 $('lang').addEventListener('click', () => {
   W.setLang(tr() ? 'en' : 'tr'); address(); text();
 });
+// Beside the language button, a smaller "+": request another language (kit/lang.js). The button itself stays one tap.
+const langMore = langAsk($('lang'), { lang: W.lang });
 text(); mosaic.observe($('small'));
 // Back from a game can bring this page out of the browser's back-forward cache without running the script again. A
 // language chosen meanwhile on another page (kit:lang) is shown, as a fresh load would show it.
