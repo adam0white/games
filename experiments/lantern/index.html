@@ -65,6 +65,14 @@
   #card.story-loss #sameRiver { background: #ffb45a; color: #2a1606; border-color: #ffb45a; font-size: 1.12em; }
   #card.story-loss #go { background: #ffffff10; color: #ffe6bd; border-color: #ffd9a088; font-size: 1em; }
   #card.story-loss #primaryRetry { flex-direction: column; align-items: center; }
+  /* a won night (round five): a sunrise on the card and a gold headline, so a win does not read as one more result */
+  #card.won.on { background: radial-gradient(ellipse 130% 55% at 50% 108%, #ffb45ad9 0%, #c8642e99 32%, #05080fd9 72%, #05080fc8 100%); }
+  #card.won h1 { color: #fff1c9; text-shadow: 0 0 18px #ffcf6e, 0 0 44px #ff9a3caa; }
+  #card.won #title::before { content: ''; display: block; width: 64px; height: 32px; margin: 0 auto .35em; border-radius: 64px 64px 0 0; background: radial-gradient(circle at 50% 100%, #fff6d8 0%, #ffd27a 45%, #ff9a3c 100%); box-shadow: 0 0 28px 8px #ffbc6d88; }
+  #card.won.on #title::before { animation: sunrise 1.4s ease-out both; }
+  @keyframes sunrise { from { transform: translateY(18px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #card.won.on #title::before { animation: none; } }
+  @media (orientation: landscape) and (max-height: 500px) { #card.won #title::before { width: 40px; height: 20px; margin-bottom: .1em; } }
 
   #menu.compact .menuOption, #dareCard[hidden], #storyStart[hidden] { display: none; }
   #menu .language { top: .8em; right: .2em; }
@@ -141,8 +149,8 @@
   #share { width: 20px; height: 20px; vertical-align: middle; } #ask { pointer-events: auto; background: #070b14e6; border-radius: 16px; padding: .4em; } #ask button { min-width: 6em; }
   #tabs button { min-width: 7em; min-height: 40px; margin: .15em; font-size: .9em; } #tabs button.on { color: #2a1606; background: #ffb45a; border-color: #ffb45a; }
   #got { min-height: 4.5em; box-sizing: border-box; color: #ffe6bd; margin: 0; padding: .3em .3em; } /* what a purchase did; it sits in the header above the scrolling packs, and its room is kept when empty so no button moves (owner: never move buttons between views) */
-  #hearts, #fuelRow, #embers, #powers, #big, #dawnBar { transition: opacity .25s; }
-  #hearts.see, #fuelRow.see, #embers.see, #powers.see, #big.see, #dawnBar.see { opacity: .3; }
+  #fuelRow, #embers, #powers, #big, #dawnBar { transition: opacity .25s; }
+  #fuelRow.see, #embers.see, #powers.see, #big.see, #dawnBar.see { opacity: .3; }
   #powers div { display: flex; align-items: center; gap: 6px; margin-top: 3px; color: var(--tint); font: 600 13px/1.2 system-ui, sans-serif; } /* each timed power: its name and a bar that drains as it runs out */
   #powers span { min-width: 5.6em; }
   #powers i { position: relative; width: 70px; height: 7px; overflow: hidden; border: 1px solid var(--tint); border-radius: 4px; background: #100f13; }
@@ -192,6 +200,10 @@
   #warn.on { opacity: 1; }
   @keyframes pulse { to { opacity: .7; } }
   #tip { position: fixed; top: 17%; left: 1em; right: 1em; display: none; text-align: center; font-size: 22px; line-height: 1.3; color: #ffe6bd; text-shadow: 0 1px 8px #000, 0 0 16px #000; pointer-events: none; }
+  body .kit-hint { left: var(--lantern-hint-x, 50%); } /* the steering demo goes beside the boat, never on it (round five) */
+  #steerWords { position: fixed; text-align: center; font: 600 17px/1.25 system-ui, sans-serif; color: #ffe6bd; text-shadow: 0 1px 6px #000, 0 0 12px #000; pointer-events: none; }
+  #tutMeter { position: fixed; left: 50%; width: 132px; height: 8px; margin-left: -66px; border: 1px solid #ffd9a0aa; border-radius: 5px; background: #100f13cc; overflow: hidden; pointer-events: none; } /* step one's progress (round five) */
+  #tutMeter i { position: absolute; inset: 0 auto 0 0; width: var(--done, 0%); background: #ffd9a0; transition: width .12s; }
   #tip.ember { top: var(--tip-y); left: var(--tip-x); right: auto; transform: translate(-50%, -100%); width: min(13em, 90vw); font-size: 17px; padding: .2em .35em; border-radius: 8px; background: #0b1421d9; }
   #say { top: 31%; font-size: 22px; color: #ffe6bd; }
   /* A phone on its side (third blind pair, 2026-12-01): the river is a column 62vh wide in the middle. The run's lines, Dawn % and its bar
@@ -199,7 +211,7 @@
   @media (orientation: landscape) and (max-height: 500px) {
     #say, #warn { left: calc(50vw + 31vh + 12px); right: calc(12px + env(safe-area-inset-right)); padding: 0; }
     #warn { top: calc(116px + env(safe-area-inset-top)); font-size: 16px; }
-    #say { top: 46%; font-size: 19px; line-height: 1.25; }
+    #say { top: auto; bottom: calc(14vh - 10px + env(safe-area-inset-bottom)); text-align: left; font-size: 19px; line-height: 1.25; } /* beside the boat's row, its last line level with the boat (round five: on the far right the line was read late) */
     /* The tutorial: its line on at most two lines across the top of the river, clear of the HUD and the pause button; Skip in the right
        margin under the pause button, away from the river. */
     #tip { top: calc(8px + env(safe-area-inset-top)); left: 50%; right: auto; width: min(500px, calc(100vw - 2 * 182px)); transform: translateX(-50%); font-size: clamp(15px, 2.25vw, 19px); line-height: 1.25; }
@@ -270,6 +282,11 @@
     #menu.expanded #menuTools { grid-area: 1 / 3; align-self: start; margin: 0; gap: 6px; }
     #menu.expanded #menuTools button { flex-basis: calc((100% - 6px) / 2); }
     #menu.expanded #recordMenu { width: var(--menu-column); justify-self: end; margin-inline-end: var(--menu-edge); }
+    /* the first visit on its side (round five, 2026-12-01: the notice covered the bottom third): the whole notice and the switch side by
+       side in one low strip; nothing is shortened, and recording stays on by default as before */
+    #menu.compact #recordMenu { width: min(calc(100% - 24px), 52em); max-width: none; display: flex; align-items: center; gap: 1em; padding: 2px .8em env(safe-area-inset-bottom); text-align: left; }
+    #menu.compact #recordMenu .lab-notice { flex: 1 1 auto; margin: 0; line-height: 1.3; }
+    #menu.compact #recordMenu .lab-toggle { flex: 0 0 min(12.5em, 36%); margin: 0; line-height: 1.25; }
   }
   @media (max-width: 480px) and (max-height: 340px), (max-width: 300px) { /* 400% zoom (320 CSS px wide) and other tiny screens: one scrolling column with Play first and the record notice after it, so the notice never covers Play (WCAG 1.4.10) */
     #menu.on { display: block; overflow-y: auto; pointer-events: auto; }
@@ -324,6 +341,8 @@
 <div id="warn" role="status"></div>
 <div id="say"></div>
 <div id="tip" aria-live="polite"></div>
+<div id="tutMeter" hidden><i></i></div>
+<div id="steerWords" hidden></div>
 <div id="flash"></div>
 <div id="look" aria-label="Tap to go back to the shop" data-i18n-aria="lookBack"></div>
 <button id="pause" aria-label="Pause" data-i18n-aria="pause"></button>
@@ -383,7 +402,7 @@
   <h2 data-i18n="controls">Controls</h2>
   <h3 id="viewHead" data-i18n="viewHead">View</h3>
   <div id="views" class="controlChoices" role="group" aria-labelledby="viewHead">
-    <button data-view="2d">2D</button><button data-view="3d">3D</button><button data-view="first" data-i18n="view_first">First person</button>
+    <button data-view="2d" data-i18n="view_2d">2D</button><button data-view="3d" data-i18n="view_3d">3D</button><button data-view="first" data-i18n="view_first">First person</button>
   </div>
   <p class="hint" id="viewDescription"></p>
   <p class="hint viewNote" hidden></p>
@@ -435,7 +454,7 @@
   <p><button id="toMenu">Menu</button><button class="music"></button></p><p><button id="pauseControls" data-i18n="controls" hidden>Controls</button></p><div id="recordCard"></div></div></div></div>
 <script type="module">
 import { create, step, centre, half, sight, fall, fog, wind, rain, dazzle, level, score, boat, progress, DT, GOAL, BOAT, NIGHTS, STATS, POWERS, LAST, FLOORS, LEVELS, SECTORS, towerStage, climbPace, FIELD, REBORN_PACE, GIFTS, ABILITIES, startAt, pace, gradeOf, whole, cleanStats, dailyRiver } from './sim.js?v=21';
-import { TUTOR, rock, createTutor, startTutor, stepTutor, tutorCanSkip, againKey, whyKey } from './tutorial.js?v=4';
+import { TUTOR, rock, createTutor, startTutor, stepTutor, steerProgress, tutorCanSkip, againKey, whyKey } from './tutorial.js?v=5';
 import { read, readNumber, readJson, write } from '../kit/save.js';
 import { clubScore, clubForget } from '../kit/club.js';
 import { sound } from '../kit/audio.js';
@@ -455,8 +474,8 @@ import { langLabel } from '../kit/lang.js'; // the language button: the target l
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas, .duetPad' }); // menus and text zoom, the river does not (WCAG 1.4.4; note #74)
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
-import { hull, wake, stone as drawStone, stoneEdge, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=6';
-import { t, lang, setLang, apply, langs } from './words.js?v=13'; // every word the player sees, in English and Turkish
+import { hull, wake, stone as drawStone, stoneEdge, stoneRadius, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=6';
+import { t, lang, setLang, apply, langs } from './words.js?v=14'; // every word the player sees, in English and Turkish
 import { RIVER_URL, RIVER_PER_RUN, fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT } from '../kit/river.js'; // the week's co-op river: riverTicket below
 
 const query = new URLSearchParams(location.search);
@@ -611,7 +630,7 @@ addEventListener('resize', () => { resize(); size3(); }); resize();
 
 let s = create(1, stage), playing = false, paused = false, target = 0.5, acc = 0, last = 0, shake = 0, glow = 0, sparks = [], ended = -1e9, screen = 'menu', lastLevel = 1, nearFall = false, sayTimer = 0, shown = '', weather = '';
 const sx = x => left + x * unit, sy = y => H * row - (y - s.y) * unit;
-window.lanternState = () => ({ tutor: tutor ? tutor.at : -1, tutorRepeats: tutor ? [...tutor.repeats] : [], steering, activeSteering: activeSteering(), pressing: steering === 'press', tilting: tilting(), lean: tilt.lean(), slide, music: musicOn, songStep: song ? song.step : -1, daily, view, viewReady: !!R3, sharing, tab, asked, shared: shared ? shared.length : -1, x: s.x, y: s.y, t: s.t, over: s.over, target, playing, paused, stage, opened, endless, tower, climb, screen, hearts: s.hearts, shield: s.shield, light: s.light, taken: s.taken, stats, on: s.on, busy, boost: s.boost, slow: s.slow, size: s.size, big: s.big, progress: progress(s), score: score(s), bank, owned: [...owned], worn, looking, towerAt: towerAt(), reborn, peek: peek && peek[0], field: s.field, crashOn, crash: crash && crash.how, winOn, win: victory && victory.how, name: playerName(), board, unit: unit / dpr, row, reach, start, magnet: s.magnet, flare: s.flare, scene: scene && scene.kind, modeBuilds, lesson: Boolean(s.lesson), lessonY: s.lessonY ?? null, fedOnce, flameCues: [...flameCues] });
+window.lanternState = () => ({ tutor: tutor ? tutor.at : -1, tutorRepeats: tutor ? [...tutor.repeats] : [], steering, activeSteering: activeSteering(), pressing: steering === 'press', tilting: tilting(), lean: tilt.lean(), slide, music: musicOn, songStep: song ? song.step : -1, daily, view, viewReady: !!R3, sharing, tab, asked, shared: shared ? shared.length : -1, x: s.x, y: s.y, t: s.t, over: s.over, target, playing, paused, stage, opened, endless, tower, climb, screen, hearts: s.hearts, shield: s.shield, light: s.light, taken: s.taken, stats, on: s.on, busy, boost: s.boost, slow: s.slow, size: s.size, big: s.big, progress: progress(s), score: score(s), bank, owned: [...owned], worn, looking, towerAt: towerAt(), reborn, peek: peek && peek[0], field: s.field, crashOn, crash: crash && crash.how, winOn, win: victory && victory.how, name: playerName(), board, unit: unit / dpr, row, reach, start, magnet: s.magnet, flare: s.flare, scene: scene && scene.kind, modeBuilds, lesson: Boolean(s.lesson), lessonY: s.lessonY ?? null, fedOnce, flameCues: [...flameCues], steerProgress: steerProgress(tutor) });
 window.lanternCentre = () => centre(s, s.y);
 window.lanternTicks = plan => { // the checks steer some ticks by real presses, [ticks, side] each: how far the boat went from the middle, its last tick's move, hearts lost
   const tap = (type, side) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: 'touch', clientX: innerWidth * (0.5 + 0.3 * side), clientY: innerHeight * 0.7, bubbles: true }));
@@ -646,7 +665,7 @@ document.addEventListener('click', e => {
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings', 'dayStart']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=15'), tide: () => import('./modes/tide.js?v=15'), duet: () => import('./modes/duet.js?v=15'), race: () => import('./modes/race.js?v=15'), flame: () => import('./modes/flame.js?v=9') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=16'), tide: () => import('./modes/tide.js?v=16'), duet: () => import('./modes/duet.js?v=16'), race: () => import('./modes/race.js?v=16'), flame: () => import('./modes/flame.js?v=10') }, made = {};
 let mod = null, modeBuilds = 0, modePick = 0; // modeBuilds: modes built on this page, read by the browser checks
 const pct = () => mod ? mod.reach() : progress(s);
 async function chooseMode(id) {
@@ -689,6 +708,7 @@ function show(name) {
   if (play) focusQuiet(pauseButton); else if (name === 'card') focusQuiet($('go'));
   if (!play) {
     for (const id of ['fedNote', 'heartLoss', 'fuelGain']) $(id).classList.remove('on');
+    $('tutMeter').hidden = true;
     $('warn').classList.remove('on');
     $('warn').textContent = '';
     $('tip').classList.remove('ember');
@@ -1084,6 +1104,7 @@ function tutorTick(lesson) {
   if ($('tutSkip').hidden === skip) $('tutSkip').hidden = !skip;
   const words = tutorInstruction(), tip = $('tip');
   if (tip.textContent !== words) tip.textContent = words;
+  tutorMeter(tip);
   if (lesson && !sideways) {
     // A lesson's line can take three or four lines on a small phone: the spoken line goes under it, never over it. On a phone on its
     // side the spoken line is in the right margin.
@@ -1091,13 +1112,22 @@ function tutorTick(lesson) {
     $('say').style.top = box.height && !tip.classList.contains('ember') ? `${Math.max(innerHeight * 0.31, box.bottom + 6)}px` : '';
   }
 }
+// Step one's bar under the line: it fills with each slide, short ones too (round five: a blind player's short drags showed no progress).
+function tutorMeter(tip = $('tip')) {
+  const meter = $('tutMeter'), on = Boolean(tutor && tutor.at === 0 && playing);
+  if (meter.hidden === on) meter.hidden = !on;
+  if (!on) return;
+  const box = tip.getBoundingClientRect();
+  meter.style.top = `${Math.round(box.bottom + 8)}px`;
+  meter.style.setProperty('--done', `${Math.round(steerProgress(tutor) * 100)}%`);
+}
 function tutorEnd(why = 'done') {
   if (paused) snd.release();
   paused = false; keys.clear(); clearTutorHelp();
   rec.end(why, { mode: 'tutorial', night: 0, repeats: [...tutor.repeats] });
-  playing = false; ended = performance.now(); tutor = null; steer.drop(); pads.drop(); $('tip').textContent = ''; $('tutSkip').hidden = true;
-  $('toMenu').textContent = t('menu'); $('ask').hidden = $('pauseControls').hidden = true; $('title').textContent = t('tutDone');
-  $('line').textContent = t(dare ? 'tutDoneDare' : 'tutDoneLine'); $('sub').textContent = ''; $('bankParts').hidden = true;
+  playing = false; ended = performance.now(); tutor = null; steer.drop(); pads.drop(); $('tip').textContent = ''; $('tutSkip').hidden = true; $('tutMeter').hidden = true;
+  $('toMenu').textContent = t('menu'); $('ask').hidden = $('pauseControls').hidden = true; $('title').textContent = t(why === 'skip' ? 'tutSkipped' : 'tutDone'); // a skipped practice does not say "You know the river" (round five)
+  $('line').textContent = t(dare ? 'tutDoneDare' : why === 'skip' ? 'tutSkippedLine' : 'tutDoneLine'); $('sub').textContent = ''; $('bankParts').hidden = true;
   $('go').textContent = dare ? t('dareGo') : t('playNight', { n: stage });
   practiceFinished = true;
   show('card');
@@ -1137,7 +1167,7 @@ function begin({ replay, challenge = null } = {}) {
   $('rival').hidden = !challenge; $('rival').classList.remove('passed');
   drawRival();
   practiceFinished = false;
-  $('card').classList.remove('story-loss');
+  $('card').classList.remove('story-loss', 'won');
   $('sameRiver').hidden = $('riverRetries').hidden = $('dareRow').hidden = true;
   if (!tower) fromFloor = 0; else if (fromFloor) startAt(s, fromFloor); // part-way up the level (note #142)
   song?.start(s.seed); // a new tune for each river; today's river has the same tune for everyone
@@ -1286,7 +1316,7 @@ function finish() {
   const story = !mod && !tower && !endless && !s.dare;
   const nextNight = story && won && s.stage < NIGHTS ? s.stage + 1 : 0;
   $('toMenu').textContent = t('menu'); $('ask').hidden = $('pauseControls').hidden = true;
-  $('card').classList.toggle('story-loss', story && !won);
+  $('card').classList.toggle('story-loss', story && !won); $('card').classList.toggle('won', story && won);
   if (mod) { const c = mod.end(); $('title').textContent = c.title; $('line').textContent = c.line; $('go').textContent = c.go; } // a mode keeps its own save: no board, no night, no best
   else if (tower && !s.dare) { // after each level: climb on to a harder one, or stop. The next climb goes on where this one left off (tester t1, note #73)
     const at = Math.min(FLOORS, Math.floor(progress(s) * FLOORS)), priorFloor = whole(store.get('lantern-best-tower'), 0, FLOORS);
@@ -1340,8 +1370,9 @@ function finish() {
     store.set(key, Math.max(reached, prior));
     const action = ['dark', 'bank', 'ice', 'log', 'pool', 'geyser', 'isle'].includes(s.over) ? s.over : 'rock';
     // A flame-out says so first, and what feeds the flame (2026-12-01: a first player read "Hearts left: 2" as the result).
-    $('title').textContent = t(s.over === 'dark' ? 'outTitle' : 'riverResult', { n: reached });
-    $('line').textContent = won ? t(night >= NIGHTS ? 'allNights' : 'clearedNight', { n: night }) : s.over === 'dark' ? t('outLine') : why + ' ' + t(`next_${action}`);
+    // A win has its own headline and a sunrise on the card (round five, 2026-12-01: a blind player read the win card as one more result).
+    $('title').textContent = won ? t('dawnTitle', { n: night }) : t(s.over === 'dark' ? 'outTitle' : 'riverResult', { n: reached });
+    $('line').textContent = won ? t(night >= NIGHTS ? 'allNights' : 'dawnLine', { n: night }) : s.over === 'dark' ? t('outLine') : (s.over === 'rock' && lastBlowGap() < AGAIN ? t('lossAgain') + ' ' : '') + why + ' ' + t(`next_${action}`);
     if (nextNight) {
       opened = Math.max(opened, nextNight); stage = nextNight; store.set('lantern-night', opened);
       $('go').textContent = t('playNight', { n: nextNight });
@@ -1569,21 +1600,24 @@ let maxHearts = 0, impactFx = null, pickupFx = null, lowSaid = false, lowTimer;
 const dawnBarOn = () => !tutor && !mod && !endless && !tower;
 const bestMark = () => s.dare ? 0 : whole(store.get(`lantern-best-${s.stage}`), 0, 100);
 // The timed powers under the ember count, each with a bar that drains; the first one of a visit says what the bar means.
-let timersShown = '', timersTold = false;
+let timersShown = '', timersTold = false, sizeTold = false;
+// The size power names which way it went: "Size" alone did not say smaller (round five, 2026-12-01).
+const powerLabel = q => t(q === 'size' ? (s.big ? 'powerName_big' : 'powerName_small') : 'powerName_' + q);
 function powerTimers() {
   const on = playing ? POWERS.map(q => [q, s[q], LAST[q]]).concat([['field', s.field, FIELD + 1.5 * s.st.barrier]]).filter(([, left]) => left > 0) : [];
-  const box = $('powers'), names = on.map(([q]) => q).join() + lang();
+  const box = $('powers'), names = on.map(([q]) => q).join() + lang() + (s.big ? 'big' : '');
   if (names !== timersShown) {
     timersShown = names;
     box.replaceChildren(...on.map(([q]) => {
       const row = document.createElement('div'), name = document.createElement('span');
       row.dataset.power = q; row.style.setProperty('--tint', `rgb(${q === 'field' ? '140,205,255' : TINT[q]})`);
-      name.textContent = t('powerName_' + q); row.append(name, document.createElement('i'));
+      name.textContent = powerLabel(q); row.append(name, document.createElement('i'));
       return row;
     }));
-    if (on.length && !timersTold && !tutor) {
-      timersTold = true;
-      const note = $('fedNote'); note.textContent = t('powerLasts', { name: t('powerName_' + on[0][0]) });
+    const sized = on.some(([q]) => q === 'size') && !sizeTold; // the first size power of a visit has its own note, after any other
+    if (on.length && (!timersTold || sized) && !tutor) {
+      timersTold = true; if (sized) sizeTold = true;
+      const note = $('fedNote'); note.textContent = sized ? t(s.big ? 'powerLasts_big' : 'powerLasts_small') : t('powerLasts', { name: powerLabel(on[0][0]) });
       note.style.top = `${Math.round(box.getBoundingClientRect().bottom + 10)}px`; cue(note, 'on', 3600);
     }
   }
@@ -1689,11 +1723,37 @@ function glide() {
 }
 const introAtLoad = read('lantern-bank') === null && read('lantern-hint') !== '1';
 let introDone = !introAtLoad;
-const demoBottom = () => innerHeight * 0.12;
+// Where the steering demo goes (round five, 2026-12-01: on a phone on its side the hand covered the boat): under the boat when
+// there is room, else in the margin beside the river at the boat's height, else low in the middle as before. The boat is in
+// CSS px (boatSpot), kept by introTick each frame. The demo's track is 2 * 35 + 44 px wide; the hand reaches 52 px under its middle.
+let boatSpot = null;
+function demoSpot() {
+  const [bx, by] = boatSpot ?? [innerWidth / 2, innerHeight * row], below = innerHeight - by, margin = (W - unit) / 2 / dpr;
+  if (below >= 26 + 22 + 52 + 8) return { x: bx, y: Math.min(by + 60, innerHeight - 60), side: false };
+  if (margin >= 2 * 35 + 44 + 24) return { x: margin / 2, y: by, side: true };
+  return { x: innerWidth / 2, y: innerHeight * 0.88, side: false };
+}
+function demoBottom() {
+  const at = demoSpot();
+  document.documentElement.style.setProperty('--lantern-hint-x', `${Math.round(at.x)}px`);
+  return innerHeight - at.y;
+}
+// The words that say steering is relative go with the moving demo, beside it, never on the boat. With reduced motion the
+// kit's still copy carries the same words as its label.
+function steerWords() {
+  const el = $('steerWords'), on = steerHint.shown && !reducedMotion.matches && !document.body.classList.contains('ember-instruction');
+  if (el.hidden === on) el.hidden = !on;
+  if (!on) return;
+  if (el.textContent !== t('steerRelative')) el.textContent = t('steerRelative');
+  const at = demoSpot(), w = Math.min(at.side ? (W - unit) / dpr / 2 - 16 : 300, innerWidth - 24);
+  el.style.width = `${Math.round(w)}px`;
+  el.style.left = `${Math.round(Math.max(12, Math.min(innerWidth - 12 - w, at.x - w / 2)))}px`;
+  el.style.top = at.side ? `${Math.round(at.y - 34 - el.offsetHeight)}px` : `${Math.round(at.y + 56)}px`;
+}
 // The steering hint shows the move both ways on a track (kit 'drag': the finger slides left and right between two arrows) and stays
 // until the first real steer (2026-12-01: the one-pass 'hand-drag' showed no direction to a first player). A tap does not end it.
 const steerHint = hint(canvas, {
-  kind: 'drag', label: t('hint'), key: 'lantern-hint', delay: 1000, reach: 35, manual: true, bottom: demoBottom,
+  kind: 'drag', label: t('steerRelative'), key: 'lantern-hint', delay: 1000, reach: 35, manual: true, bottom: demoBottom,
   when: () => playing && !paused && screen === 'play' && dragging() && !tutor && !mod && !introDone,
   played: !introAtLoad,
 });
@@ -1708,6 +1768,8 @@ function deliberateSteer() {
 canvas.addEventListener('pointerdown', () => { if (!playing || paused || tutor) return;
   if (activeSteering() === 'press') deliberateSteer(); });
 function introTick(project, bowY) {
+  boatSpot = project(s.x, s.y).map(v => v / dpr);
+  steerWords();
   if (tutor) return;
   const tip = $('tip');
   const teaching = !introDone && playing && !paused && !mod && !endless && !tower && s.stage === 1
@@ -1894,7 +1956,7 @@ function pauseText() { // the pause card's words; the language button draws them
 }
 function pause(why) { // why: 'button', 'key', or nothing (the page lost the screen)
   if (!playing || paused) return; if (mod?.pause?.(why)) return; // a mode may take the pause (Race: a live race cannot stop its clock, so the boat retires)
-  $('card').classList.remove('story-loss');
+  $('card').classList.remove('story-loss', 'won');
   paused = true; steer.drop(); pads.drop(); keys.clear(); $('pauseControls').hidden = !!mod;
   pauseText();
   $('ask').hidden = true; $('say').style.opacity = 0; show('card'); snd.hold();
@@ -1933,9 +1995,40 @@ function fuelGain(n) {
   if (!(n > 0)) return;
   const el = $('fuelGain'); el.textContent = t('fuelGain', { n }); cue(el, 'on', 1300);
 }
+// The "−1 ♥" pill goes where it covers no HUD words (round five, 2026-12-01: in portrait it sat on "Dawn 40%"): beside the hearts,
+// else beside the flame bar, else under the HUD column. The text boxes are measured each time, so any language, heart count or width fits.
+function textBox(el) {
+  if (!el || el.hidden || !el.firstChild || getComputedStyle(el).display === 'none') return null;
+  const range = document.createRange(); range.selectNodeContents(el); const b = range.getBoundingClientRect();
+  return b.width ? b : null;
+}
+function placeLoss(el) {
+  hud(); // the hearts row as it now is
+  const shown = id => { const e = $(id); return e && !e.hidden && getComputedStyle(e).display !== 'none' && Number(getComputedStyle(e).opacity) > 0 ? e.getBoundingClientRect() : null; };
+  const hearts = textBox($('hearts')), fuelBar = $('fuel').getBoundingClientRect(), gain = $('fuelGain').classList.contains('on') ? $('fuelGain').getBoundingClientRect() : null;
+  const words = [hearts, textBox($('big')), $('fuelIcon').getBoundingClientRect(), fuelBar, gain, shown('embers'), shown('powers'), shown('dawnBar'), textBox($('rival')), shown('fedNote'), textBox($('tip'))].filter(b => b && b.width);
+  const w = el.offsetWidth, h = el.offsetHeight, column = $('hud').getBoundingClientRect(), gap = 6;
+  const free = (x, y) => x >= 0 && y >= 0 && x + w <= innerWidth && !words.some(b => x < b.right + gap && x + w > b.left - gap && y < b.bottom + 2 && y + h > b.top - 2);
+  const spots = [
+    hearts && [hearts.right + 8, hearts.top + (hearts.height - h) / 2],
+    [Math.max(fuelBar.right, gain?.right ?? 0) + 8, fuelBar.top + (fuelBar.height - h) / 2],
+    [column.left, column.bottom + gap],
+  ].filter(Boolean);
+  const [x, y] = spots.find(([x, y]) => free(x, y)) ?? spots[spots.length - 1];
+  el.style.left = `${Math.round(x)}px`; el.style.top = `${Math.round(y)}px`;
+}
+// Blows of this run, in river seconds: the sim never takes two hearts for one rock (tutorial.test.mjs), but two rocks
+// 1.6 to 3 s apart read as one. The gap lets the line and the card name the second rock.
+const AGAIN = 3.5;
+let blowRun = null, lastBlowT = 0, blowGap = Infinity;
+function noteBlow() {
+  if (blowRun !== s) { blowRun = s; blowGap = Infinity; } else blowGap = s.t - lastBlowT;
+  lastBlowT = s.t;
+}
+const lastBlowGap = () => blowRun === s ? blowGap : Infinity;
 function heartLost() {
   cue($('hearts'), 'shake', 600);
-  const el = $('heartLoss'); el.textContent = t('heartLoss'); cue(el, 'on', 1100);
+  const el = $('heartLoss'); el.textContent = t('heartLoss'); placeLoss(el); cue(el, 'on', 1100);
   if (opts.get('haptics') === '1') navigator.vibrate?.([40, 60, 40]);
 }
 // The flame bar is the run's timer: it pulses, with a sound and a short buzz, once as it falls through half and once when low.
@@ -2003,6 +2096,7 @@ function react(e) {
   if ((e === 'wisp' || e === 'hurt' || e === 'break') && playing) song?.hit(); // a blow: the melody's streak ends and the music thins for two bars
   if (e === 'wisp') { tone(150, 0.5, 0.2, 'sawtooth'); say(t('sayWisp'), 1400); streak = 0; }
   if (e === 'heart') { tone(523.25, 0.4, 0.1, 'triangle'); setTimeout(() => tone(783.99, 0.6, 0.1, 'triangle'), 120); glow = 1; if (!tutor) say(t('sayHeart'), 1500); }
+  if (e === 'hurt' || e === 'hit') noteBlow();
   if (e === 'hurt') {
     // A heart took the blow. Steering restarts from where the boat now is.
     tone(180, 0.25, 0.18, 'triangle'); target = s.x; steer.rebase();
@@ -2011,7 +2105,9 @@ function react(e) {
       const key = `why_${s.impact?.cause}`, cause = t(key), first = !toldHazard.has('hurt');
       toldHazard.add('hurt'); // the first hit of a visit also says what it cost
       const line = cause !== key ? cause : t(s.impact ? 'why_rock' : 'sayHurt');
-      say(first ? line.replace(/[^.!]$/u, '$&.') + ' ' + t(s.impact?.cause === 'rock' ? 'hurtRock' : 'hurtCost') : line, first ? 2600 : 1500);
+      // A second rock soon after the first says it was another rock (round five: one blind player counted two hearts for one rock).
+      if (!first && s.impact?.cause === 'rock' && lastBlowGap() < AGAIN) say(t('hitAgain'), 1900);
+      else say(first ? line.replace(/[^.!]$/u, '$&.') + ' ' + t(s.impact?.cause === 'rock' ? 'hurtRock' : 'hurtCost') : line, first ? 2600 : 1500);
     }
   }
   if (e === 'boost') { [392, 523.25, 783.99, 1046.5].forEach((f, i) => setTimeout(() => tone(f, 0.3, 0.09, 'sawtooth'), i * 60)); glow = 1; say(t('sayBoost'), 1600); }
@@ -2199,7 +2295,9 @@ let hudBoxes = [], hudRead = 0;
 function clearHud(now, project) {
   if (now - hudRead > 500) {
     hudRead = now;
-    hudBoxes = ['hearts', 'fuelRow', 'embers', 'powers', 'big', 'dawnBar'].map(id => {
+    // The hearts never fade (round five, 2026-12-01: a blind player read a faded heart as one more heart lost). They are one short row at
+    // the top of the river, 1.6 to 2 s ahead of the boat (844x390, 390x844), so a rock passes behind them in about a tenth of a second.
+    hudBoxes = ['fuelRow', 'embers', 'powers', 'big', 'dawnBar'].map(id => {
       const el = $(id); let b = el.getBoundingClientRect();
       if (id === 'big' && el.firstChild) { const range = document.createRange(); range.selectNodeContents(el); b = range.getBoundingClientRect(); }
       return { el, b };
@@ -2376,12 +2474,18 @@ function draw(now) {
       if (rim) { g.globalAlpha = Math.max(0.7, seen); g.strokeStyle = k.ice ? '#e8f4fa' : '#B4C8D0'; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(x, y, R, 0, 7); g.stroke(); }
       continue;
     }
-    g.globalAlpha = Math.max(rim ? 0.25 : 0.08, seen);
+    // With hazard outlines on (the default), a stone in the dark top band keeps more of its body and a brighter rim, and a pale foam
+    // line on its upstream side (round five, 2026-12-01: blind players read rocks late in the dark band). View only: hitboxes unchanged.
+    g.globalAlpha = Math.max(rim ? 0.4 : 0.08, seen);
     g.strokeStyle = '#9fc6e066'; g.lineWidth = 1.5 * dpr;
     g.beginPath(); g.ellipse(x, y + 12 * dpr, Math.max(22 * dpr, R + 4 * dpr), 10 * dpr, 0, 0.13, 3.0); g.stroke();
     const flip = Math.sin(k.y0 * 17 + k.x0 * 63) > 0 ? 1 : -1;
     drawStone(g, x, y, R, dpr, rim, flip);
-    if (rim) { g.globalAlpha = Math.max(0.55, seen); g.strokeStyle = '#B4C8D0'; g.lineWidth = 1.5 * dpr; stoneEdge(g, x, y, R, dpr, flip); }
+    if (rim) {
+      g.globalAlpha = Math.max(0.8, seen); g.strokeStyle = '#B4C8D0'; g.lineWidth = 1.5 * dpr; stoneEdge(g, x, y, R, dpr, flip);
+      g.globalAlpha = Math.max(0.55, seen) * 0.85; g.strokeStyle = '#e4f2f8'; g.lineWidth = 2 * dpr; g.lineCap = 'round';
+      g.beginPath(); g.arc(x, y, stoneRadius(R, dpr) + 3 * dpr, Math.PI * 1.18, Math.PI * 1.82); g.stroke(); g.lineCap = 'butt';
+    }
     if (k.kind === 'chaser') {
       g.fillStyle = '#ff4030';
       for (const side of [-1, 1]) { g.beginPath(); g.arc(x + side * 6 * dpr, y + 4 * dpr, 2.5 * dpr, 0, 7); g.fill(); }
@@ -2500,7 +2604,7 @@ function redraw() {
   document.title = t('title'); apply(); musicShow(); controls(); localizeNotes();
   $('name').placeholder = $('askName').placeholder = t('typeName'); $('got').textContent = '';
   for (const id of ['menuLanguage', 'pauseLanguage']) langLabel($(id), lang());
-  const label = document.querySelector('.kit-hint[data-kind="drag"] .label'); if (label && label.textContent) label.textContent = t('hint');
+  const label = document.querySelector('.kit-hint[data-kind="drag"] .label'); if (label && label.textContent) label.textContent = t('steerRelative');
   if (screen === 'menu') {
     menu();
     if (!$('dareAsk').hidden) { $('dareGo').textContent = t('dareSendNow'); $('dareGo').removeAttribute('aria-label'); }

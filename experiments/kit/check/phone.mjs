@@ -2156,7 +2156,7 @@ const GAMES = {
         const label = `${size.width}x${size.height} ${lang}`;
         await open(lang);
         await page.click('#toSettings');
-        assert.match(await page.textContent('#controlsNow'), /^2D · /, `${label}: Controls names the view and steering in use`);
+        assert.match(await page.textContent('#controlsNow'), lang === 'tr' ? /^2B · / : /^2D · /, `${label}: Controls names the view and steering in use (2B in Turkish since round five)`);
         assert.deepEqual(await fit('#settings > div'), [], `${label} Settings`);
         await page.click('#toView');
         assert.deepEqual(await fit('#controls > div'), [], `${label} Controls`);
@@ -2205,6 +2205,110 @@ const GAMES = {
         assert.deepEqual(clear, { overlap: false, above: true, controls: true, switchOn: true }, label);
       }
     }
+  },
+  async 'lantern round five'(page) {
+    // The fourth pair of blind first players (2026-12-01): EN at 390x844 upright, TR at 844x390 on its side. Each fix has a line here.
+    const returning = { 'lantern-night': '3', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '120', 'lantern-steer-independent': '1', 'lantern:set:river': 'classic', 'lantern-music': '0', 'notes.k': 'check' };
+    const open = async (lang, entries = returning) => {
+      await page.goto(`${base}/lantern/?lang=${lang}`);
+      await page.evaluate(entries => { localStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, entries);
+      await page.goto(`${base}/lantern/?lang=${lang}`);
+      await until(page, () => window.lanternState?.().screen === 'menu', 'menu');
+    };
+    const play = async () => { await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run'); };
+    const ROCK = { kind: '', len: 0, on: true, a: 0, w: 0, b: 0, wy: 0, ph: 0, phy: 0, vy: 0, ice: false, grazed: false };
+    const upright = { width: 390, height: 844 }, sideways = { width: 844, height: 390 };
+    const meet = (a, b, gap = 0) => a.left < b.right + gap && a.right > b.left - gap && a.top < b.bottom + gap && a.bottom > b.top - gap;
+    // 1. A won night has its own headline, a line and a sunrise on the card; a lost one keeps its result headline. The card still fits.
+    for (const [size, lang, title, line] of [[upright, 'en', 'Dawn! Night 3 cleared', 'You carried the light all the way to morning.'], [sideways, 'tr', 'Şafağa ulaştın! 3. gece tamam', 'Işığı sabaha kadar taşıdın.'], [{ width: 667, height: 375 }, 'tr', 'Şafağa ulaştın! 3. gece tamam', 'Işığı sabaha kadar taşıdın.'], [{ width: 360, height: 640 }, 'en', 'Dawn! Night 3 cleared', 'You carried the light all the way to morning.']]) {
+      await page.setViewportSize(size); await open(lang); await play();
+      await page.evaluate(() => { const s = window.lanternSim(); s.y = 77.9; s.safe = 99; }); await until(page, () => window.lanternState().screen === 'card', 'the dawn card', 12000);
+      const won = await page.evaluate(() => {
+        const card = document.getElementById('card'), box = card.firstElementChild, doc = document.scrollingElement, sun = getComputedStyle(document.getElementById('title'), '::before');
+        const buttons = [...box.querySelectorAll('button')].filter(el => el.getClientRects().length).map(el => { const r = el.getBoundingClientRect(); return r.height >= 44 && r.top >= 0 && r.bottom <= innerHeight + 0.5 && r.left >= 0 && r.right <= innerWidth + 0.5; });
+        return { title: document.getElementById('title').textContent, line: document.getElementById('line').textContent, won: card.classList.contains('won'), sun: sun.content !== 'none' && parseFloat(sun.height) > 0, scrolls: doc.scrollHeight > doc.clientHeight || box.scrollHeight > box.clientHeight + 1, buttons: buttons.every(Boolean) };
+      });
+      assert.deepEqual(won, { title, line, won: true, sun: true, scrolls: false, buttons: true }, `${size.width}x${size.height} ${lang}: the dawn card`);
+    }
+    await page.setViewportSize(upright); await open('en'); await play();
+    await page.evaluate(ROCK => { const s = window.lanternSim(); Object.assign(s, { y: 30, hearts: 1, safe: 0, embers: [], next: Infinity }); s.rocks = [{ ...ROCK, x: s.x, x0: s.x, y: s.y + 0.02, y0: s.y + 0.02, rad: 0.03 }]; }, ROCK);
+    await until(page, () => window.lanternState().screen === 'card', 'the lost card', 12000);
+    const lost = await page.evaluate(() => [document.getElementById('title').textContent, document.getElementById('card').classList.contains('won')]);
+    assert.ok(/^Reached \d+% of the river$/.test(lost[0]) && !lost[1], `a lost night keeps its headline and no sunrise (${lost})`);
+    // 2. The "−1 ♥" pill covers no HUD words: hearts, Dawn %, its bar, the flame bar, the ember count. Narrow and wide, three hearts and two.
+    for (const [size, lang, hearts] of [[upright, 'en', 4], [upright, 'en', 3], [{ width: 360, height: 740 }, 'tr', 4], [{ width: 320, height: 640 }, 'tr', 4], [sideways, 'tr', 4], [sideways, 'en', 3]]) {
+      await page.setViewportSize(size); await open(lang); await play();
+      await page.evaluate(hearts => { Object.assign(window.lanternSim(), { y: 77, hearts, safe: 600, embers: [], rocks: [], next: Infinity }); }, hearts); await sleep(200); // the HUD shows the hearts first, as in play
+      await page.evaluate(ROCK => { const s = window.lanternSim(); s.safe = 0; s.rocks = [{ ...ROCK, x: s.x, x0: s.x, y: s.y + 0.02, y0: s.y + 0.02, rad: 0.03 }]; }, ROCK);
+      await until(page, () => document.getElementById('heartLoss').classList.contains('on'), 'the heart-loss pill');
+      const hit = await page.evaluate(() => {
+        const pill = document.getElementById('heartLoss').getBoundingClientRect(), words = [];
+        for (const id of ['hearts', 'big', 'count']) { const r = document.createRange(); r.selectNodeContents(document.getElementById(id)); words.push(...[...r.getClientRects()].map(b => [id, b])); }
+        for (const id of ['fuel', 'fuelIcon', 'dawnBar', 'pause']) words.push([id, document.getElementById(id).getBoundingClientRect()]);
+        return { inside: pill.left >= 0 && pill.top >= 0 && pill.right <= innerWidth && pill.bottom <= innerHeight, over: words.filter(([, b]) => b.width && pill.left < b.right && pill.right > b.left && pill.top < b.bottom && pill.bottom > b.top).map(([id]) => id), big: document.getElementById('big').textContent };
+      });
+      assert.deepEqual({ inside: hit.inside, over: hit.over }, { inside: true, over: [] }, `${size.width}x${size.height} ${lang}, ${hearts - 1} hearts left, "${hit.big}": the pill covers no HUD words`);
+    }
+    // 3. The steering demo is beside or under the boat, never on it, and says steering is relative.
+    for (const [size, lang, words] of [[upright, 'en', 'Slide anywhere: the boat moves as far as your finger'], [sideways, 'tr', 'Parmağını kaydır, tekne o kadar kayar']]) {
+      await page.setViewportSize(size); await open(lang, { 'lantern-tutorial': '1', 'lantern-music': '0', 'notes.k': 'check' }); await play();
+      await page.evaluate(() => { const s = window.lanternSim(); s.safe = 600; s.rocks = []; s.next = Infinity; });
+      await until(page, () => document.querySelector('.kit-hint.on'), 'the steering demo', 9000); await sleep(300);
+      const demo = await page.evaluate(() => {
+        const s = window.lanternSim(), [x, y] = window.lanternAt(s.x, s.y), u = window.lanternState().unit, boat = { left: x - 0.06 * u, right: x + 0.06 * u, top: y - 0.11 * u, bottom: y + 0.08 * u };
+        const parts = [...document.querySelectorAll('.kit-hint.on .track, .kit-hint.on .hand, .kit-hint.on .knob')].map(el => el.getBoundingClientRect()), w = document.getElementById('steerWords'), wb = w.getBoundingClientRect();
+        return { onBoat: parts.some(b => b.left < boat.right && b.right > boat.left && b.top < boat.bottom && b.bottom > boat.top), words: w.hidden ? '' : w.textContent, wordsOnBoat: wb.left < boat.right && wb.right > boat.left && wb.top < boat.bottom && wb.bottom > boat.top, wordsInside: wb.left >= 0 && wb.right <= innerWidth && wb.top >= 0 && wb.bottom <= innerHeight };
+      });
+      assert.deepEqual(demo, { onBoat: false, words, wordsOnBoat: false, wordsInside: true }, `${size.width}x${size.height} ${lang}: the steering demo and its words`);
+    }
+    // 5. The size power names its way, and its first pickup of a visit says so.
+    await page.setViewportSize(upright); await open('en'); await play();
+    await page.evaluate(() => { Object.assign(window.lanternSim(), { safe: 600, rocks: [], next: Infinity, size: 6, big: false }); });
+    await until(page, () => document.querySelector('#powers [data-power="size"]'), 'the size timer');
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('powers').textContent, document.getElementById('fedNote').textContent, document.getElementById('fedNote').classList.contains('on')]), ['Smaller boat', 'Your boat is smaller until its bar runs out.', true], 'the size power says smaller');
+    // 7. A second rock soon after the first says it was another rock; the sim never takes two hearts for one (tutorial.test.mjs).
+    await open('en'); await play();
+    const strike = () => page.evaluate(ROCK => { const s = window.lanternSim(); Object.assign(s, { safe: 0, embers: [], next: Infinity }); s.rocks = [{ ...ROCK, x: s.x, x0: s.x, y: s.y + 0.02, y0: s.y + 0.02, rad: 0.03 }]; }, ROCK);
+    await page.evaluate(() => { window.lanternSim().hearts = 4; }); await strike();
+    await until(page, () => window.lanternState().hearts === 3, 'the first blow');
+    await until(page, () => window.lanternSim().safe <= 0, 'the grace time ends', 4000); await strike();
+    await until(page, () => window.lanternState().hearts === 2, 'the second blow');
+    assert.equal(await page.textContent('#say'), 'Another rock. Each rock costs a heart.', 'the second rock is named as another rock');
+    // 4. Practice step one: a bar under the line fills with each slide, short ones too, and short slides finish the step.
+    await open('en', { 'lantern-music': '0', 'notes.k': 'check', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '5' });
+    // A mouse steers by where it is, so park it at the slide's start before practice begins.
+    const box = await page.locator('#c').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height * 0.6;
+    await page.mouse.move(cx, cy);
+    await page.evaluate(() => document.getElementById('toTutor').click()); await until(page, () => window.lanternState().tutor === 0 && window.lanternState().playing, 'practice');
+    await page.evaluate(() => { window.lanternSim().safe = 600; });
+    const meter = () => page.evaluate(() => { const m = document.getElementById('tutMeter'), tip = document.getElementById('tip').getBoundingClientRect(), b = m.getBoundingClientRect(); return { shown: !m.hidden && b.width > 0, under: b.top >= tip.bottom, done: window.lanternState().steerProgress, at: window.lanternState().tutor }; });
+    await until(page, () => !document.getElementById('tutMeter').hidden, 'the step one bar');
+    const before = await meter();
+    assert.deepEqual({ ...before, done: before.done === 0 }, { shown: true, under: true, done: true, at: 0 }, 'step one shows an empty bar under its line');
+    let seen = 0;
+    for (let i = 0; i < 12 && (await meter()).at === 0; i++) {
+      await page.mouse.move(cx, cy); await page.mouse.down();
+      for (let k = 1; k <= 4; k++) { await page.mouse.move(cx + (i % 2 ? -1 : 1) * k * 5, cy); const mid = await meter(); if (mid.at === 0 && mid.done > seen) seen = mid.done; }
+      await sleep(250); await page.mouse.up(); await sleep(150);
+      const now = await meter(); if (now.at === 0 && now.done > seen) seen = now.done;
+    }
+    const after = await meter();
+    assert.ok(seen > 0 && after.at >= 1 && !after.shown, `short slides of 20 px fill the bar (${seen.toFixed(2)}) and finish step one (at ${after.at})`);
+    // 10. A skipped practice does not say "You know the river".
+    await page.evaluate(() => { const s = window.lanternSim(); s.t += 21; }); await until(page, () => !document.getElementById('tutSkip').hidden, 'Skip', 6000);
+    await page.click('#tutSkip'); await until(page, () => window.lanternState().screen === 'card', 'the practice card');
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('title').textContent, document.getElementById('line').textContent]), ['Practice skipped', 'Carry the light to dawn. How to play has the practice any time.'], 'the skipped practice card');
+    // 11. On its side, the first visit's notice is one low strip with the whole notice and the switch side by side, clear of Play and the links.
+    for (const [size, lang] of [[sideways, 'tr'], [sideways, 'en'], [{ width: 667, height: 375 }, 'tr']]) {
+      await page.setViewportSize(size); await open(lang, {});
+      const strip = await page.evaluate(() => {
+        const rec = document.getElementById('recordMenu').getBoundingClientRect(), notice = document.querySelector('#recordMenu .lab-notice [data-i18n="notice"]'), sw = document.querySelector('#recordMenu .lab-toggle').getBoundingClientRect();
+        const clear = ['play', 'moreOptions'].map(id => document.getElementById(id)).filter(el => el && el.getClientRects().length).every(el => { const b = el.getBoundingClientRect(); return b.bottom <= rec.top || b.top >= rec.bottom; });
+        return { low: rec.height <= 0.24 * innerHeight, full: Boolean(notice && notice.getClientRects().length && /180/.test(notice.textContent)), sideBySide: sw.top < rec.bottom && sw.left > rec.left + rec.width / 2, switch44: sw.height >= 44, clear, on: document.querySelector('#recordMenu .lab-toggle input').checked };
+      });
+      assert.deepEqual(strip, { low: true, full: true, sideBySide: true, switch44: true, clear: true, on: true }, `${size.width}x${size.height} ${lang}: the first visit's notice strip`);
+    }
+    await page.setViewportSize(upright);
   },
   async 'lantern round four'(page) {
     // The third pair of blind first players (2026-12-01): EN at 390x844 upright, TR at 844x390 on its side. Each fix has a line here.
@@ -2551,7 +2655,8 @@ const GAMES = {
       s.rocks = []; await new Promise(done => setTimeout(done, 700));
       return [...faded, document.getElementById(id).classList.contains('see')];
     }, [id, ROCK]);
-    for (const id of ['hearts', 'big']) { const [on, alpha, after] = await under(id); assert.ok(on && alpha < 0.5 && !after, `#${id} fades over a rock and comes back (${on}, ${alpha}, ${after})`); }
+    { const [on, alpha, after] = await under('big'); assert.ok(on && alpha < 0.5 && !after, `#big fades over a rock and comes back (${on}, ${alpha}, ${after})`); }
+    { const [on, alpha] = await under('hearts'); assert.ok(!on && alpha === 1, `the hearts never fade: a faded heart read as a lost one (round five; ${on}, ${alpha})`); }
     // The flame bar has no notch; a timed power shows its name and a draining bar, and the first one of a visit says what the bar means.
     assert.equal(await page.locator('#fuel .mid').count(), 0, 'no notch on the flame bar');
     await page.evaluate(() => { window.lanternSim().flare = 6; });
@@ -2749,7 +2854,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';

@@ -17,6 +17,9 @@ export const WHY = ['hit', 'idle', 'luck', 'missed', 'dark', 'wait', 'expired', 
 export const whyKey = why => (why === 'hit' ? 'tutHurt' : `tutWhy_${why}`);
 
 const STEER = 0.16;
+// Small slides back and forth also teach the control (round five: a blind player's short drags left step one where it was, with no
+// sign of progress). Step one completes at a range of STEER or a total steered travel of TRAVEL, whichever comes first.
+const TRAVEL = 1.5 * STEER;
 const APPROACH = 0.06;
 const CLEAR = 0.10;
 const WAIT = 20;
@@ -63,7 +66,12 @@ function reset(s, tutor, again = false) {
 
 function resetSteering(tutor) {
   tutor.steering = false;
-  tutor.motion = tutor.left = tutor.right = 0;
+  tutor.motion = tutor.left = tutor.right = tutor.travel = 0;
+}
+// How far step one is, 0 to 1: the page draws it as a bar under the line.
+export function steerProgress(tutor) {
+  if (!tutor || tutor.at !== 0) return 0;
+  return Math.min(1, Math.max((tutor.right - tutor.left) / STEER, (tutor.travel || 0) / TRAVEL));
 }
 
 function lay(s, tutor, kind, aim = s.x) {
@@ -124,11 +132,13 @@ export function stepTutor(s, tutor, target) {
   const atBank = Math.abs(s.x - centre(s, s.y)) >= half(s, s.y) - boat(s) - 1e-9;
   if (tutor.steering && Math.sign(wanted) === Math.sign(moved) && !atBank) {
     // Count lateral motion caused by steering. A bank pushing the boat does not teach the control.
-    tutor.motion += Math.sign(wanted) * Math.min(Math.abs(wanted), Math.abs(moved));
+    const counted = Math.min(Math.abs(wanted), Math.abs(moved));
+    tutor.motion += Math.sign(wanted) * counted;
+    tutor.travel += counted;
     tutor.left = Math.min(tutor.left, tutor.motion);
     tutor.right = Math.max(tutor.right, tutor.motion);
   }
-  if (tutor.at === 0) return tutor.right - tutor.left >= STEER ? complete(s, tutor) : null;
+  if (tutor.at === 0) return steerProgress(tutor) >= 1 ? complete(s, tutor) : null;
 
   const item = tutor.item;
   if (!item) {
