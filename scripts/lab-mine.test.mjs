@@ -65,3 +65,11 @@ test('firstSessions: ids that shared a tab are one browser; a carried save is no
   assert.deepEqual(Object.fromEntries(out.fresh.reached), { dawn: 1, rock: 2 });
   assert.equal(freshStart({ level: 18 }), false); assert.equal(freshStart({ level: 1 }), true); assert.equal(freshStart(undefined), true);
 });
+
+test('firstSessions: an id made by switching recording back on is not a new browser', () => {
+  const r = (started, idFrom) => ({ data: { started, outcome: 'dawn', start: { night: 1 }, env: idFrom ? { idFrom } : { device: 'phone' } } });
+  const out = firstSessions([{ player: 'a', runs: [r(100)] }, { player: 'b', runs: [r(900, 'switch')] }]);
+  assert.equal(out.players, 1); assert.equal(out.switched, 1); assert.equal(out.fresh.players, 1);
+  // Known bad case: if the filter were dropped, b would count as a second browser.
+  assert.notEqual(out.players, 2);
+});

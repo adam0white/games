@@ -138,9 +138,10 @@ export function firstSessions(sessions, sessionIds = null) {
   for (const ids of (sessionIds?.values() ?? [])) { const [a, ...rest] = [...ids]; for (const b of rest) { add(a); add(b); root.set(find(b), find(a)); } }
   const first = new Map();
   for (const s of sessions) { if (!s.runs.length) continue; const k = find(s.player), had = first.get(k); if (!had || s.runs[0].data.started < had.runs[0].data.started) first.set(k, s); }
-  const list = [...first.values()], fresh = list.filter(s => freshStart(s.runs[0].data.start));
+  // An id made by switching recording back on (env.idFrom 'switch', kit/lab.js since 2026-12-01) is a browser seen before.
+  const all = [...first.values()], list = all.filter(s => s.runs[0].data.env?.idFrom !== 'switch'), fresh = list.filter(s => freshStart(s.runs[0].data.start));
   const reached = l => count(l.flatMap(s => [...new Set(s.runs.map(r => String(r.data.outcome ?? 'unfinished')))]), v => v);
-  return { players: list.length, ids: sessions.reduce((a, s) => a.add(s.player), new Set()).size, oneRun: list.filter(s => s.runs.length === 1).length, runsP50: q(list.map(s => s.runs.length), 0.5),
+  return { players: list.length, switched: all.length - list.length, ids: sessions.reduce((a, s) => a.add(s.player), new Set()).size, oneRun: list.filter(s => s.runs.length === 1).length, runsP50: q(list.map(s => s.runs.length), 0.5),
     reached: reached(list), byMode: count(list.map(s => String(s.runs[0].data.start?.mode ?? '-')), v => v),
     fresh: { players: fresh.length, oneRun: fresh.filter(s => s.runs.length === 1).length, reached: reached(fresh), byMode: count(fresh.map(s => String(s.runs[0].data.start?.mode ?? '-')), v => v) } };
 }
@@ -251,7 +252,7 @@ function gameReport(game, r) {
   if (r.between.length) L.push('', '**Outside a run:**', '', table(['event', 'times'], r.between));
   if (r.first?.players) L.push('', '## First session of each browser', '', `${r.first.players} browser(s) have a first session in this range (${r.first.ids} player id(s); ids that shared a tab's session are one browser); ${r.first.oneRun} played one run and stopped; runs in a first session (median): ${r.first.runsP50}. First run's mode: ${r.first.byMode.map(([k, n]) => `${k} ×${n}`).join(', ')}.`,
     '', 'Outcomes reached at least once in that first session (browsers):', '', table(['outcome', 'browsers'], r.first.reached),
-    '', `**Fresh first sessions** (first run starts at night/level/day/tier 1, not from a carried save): ${r.first.fresh.players}; ${r.first.fresh.oneRun} played one run and stopped. First run's mode: ${r.first.fresh.byMode.map(([k, n]) => `${k} ×${n}`).join(', ') || '-'}. A gate such as "reached dawn in the first session" reads this row.`,
+    '', `**Fresh first sessions** (first run starts at night/level/day/tier 1, not from a carried save): ${r.first.fresh.players}; ${r.first.fresh.oneRun} played one run and stopped. First run's mode: ${r.first.fresh.byMode.map(([k, n]) => `${k} ×${n}`).join(', ') || '-'}. A gate such as "reached dawn in the first session" reads this row.${r.first.switched ? ` Left out: ${r.first.switched} id(s) made by switching recording back on (a browser seen before).` : ''}`,
     '', table(['outcome', 'browsers'], r.first.fresh.reached));
   if (r.settings?.length) {
     L.push('', '## Settings', '', `Of ${r.players} player id(s): who changed each setting, and to what.`, '');

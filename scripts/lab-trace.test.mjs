@@ -278,6 +278,43 @@ test('nothing is traced before the notice or while recording is off, and switchi
   const [run] = joinRuns(seen);
   assert.deepEqual(run.data.trace.filter(x => x[1] === 'd').map(x => x[2]), [100], 'only the press made after recording came back on');
   assert.equal(run.data.env.device, 'phone');
+  assert.equal(run.data.env.idFrom, 'switch', 'the id made by switching back on says so (lab-43n)');
+});
+
+// lab-43n: only an id made by switching recording back on is marked; a first visit, and a first tick under a browser
+// privacy signal, are new browsers.
+async function firstTick({ dnt }) {
+  const p = page();
+  navigator.doNotTrack = dnt ? '1' : null;
+  const { mod, seen, fetch } = await lab();
+  const rec = mod.lab('lantern', { fetch });
+  rec.notice(p.el('DIV'));
+  const pause = p.el('DIV'); rec.toggle(pause);
+  if (dnt) { const input = pause.children[0].children[0]; input.checked = true; input.listeners.change(); }
+  rec.start({}); rec.end('dawn', {});
+  await settle(() => seen.some(r => r.data?.final));
+  navigator.doNotTrack = null;
+  return joinRuns(seen)[0];
+}
+
+test('a first visit and a first tick under Do Not Track are not marked as a switched id', async () => {
+  for (const dnt of [false, true]) {
+    const run = await firstTick({ dnt });
+    assert.ok(run, `a run was sent (dnt ${dnt})`);
+    assert.equal(run.data.env.idFrom, undefined, `dnt ${dnt}`);
+  }
+});
+
+test('known bad case: marking every new id after a tick also marks a first tick under Do Not Track', async () => {
+  const broken = mutate("if (get('localStorage', OFF) === '1' && !isHex(get('localStorage', PLAYER)))", "if (!isHex(get('localStorage', PLAYER)))");
+  const p = page(); navigator.doNotTrack = '1';
+  const { mod, seen, fetch } = await lab(broken);
+  const rec = mod.lab('lantern', { fetch }); rec.notice(p.el('DIV'));
+  const pause = p.el('DIV'); rec.toggle(pause);
+  const input = pause.children[0].children[0]; input.checked = true; input.listeners.change();
+  rec.start({}); rec.end('dawn', {});
+  await settle(() => seen.some(r => r.data?.final)); navigator.doNotTrack = null;
+  assert.equal(joinRuns(seen)[0].data.env.idFrom, 'switch', 'the broken copy marks a new browser');
 });
 
 test.after(() => { Date.now = realNow; });
