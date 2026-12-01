@@ -79,3 +79,9 @@ Cloudflare Issues reports a request for a known probe path (`/.env`, `/.git/conf
 Dated lines: the issue, the Worker, and why it is working as designed.
 
 - 2026-11-29: `b3070fe1-e1d1-4d10-b408-f72e2712b63c`, `games-wai-daily`, "Websocket error: SessionID: <id> [object ErrorEvent]". `@cloudflare/playwright` 1.4.0 logs it at every normal `browser.close()` ([cloudflare/playwright#230](https://github.com/cloudflare/playwright/issues/230), open). Workers Logs show it once per session on every run from 2026-11-24 to 11-28, including the 2026-11-25 to 11-28 sessions that all ended with a model report; on 2026-11-28 it came 179 and 147 ms after each session's recorded end. A browser that fails to open or disconnects before its session ends now logs `wai-daily: a session lost its browser`, a separate issue (games#235).
+
+## Counting page opens (since 2026-12-01)
+
+Count game page opens with the visit beacon, not the Worker request log: `node scripts/referrals.mjs --days 7` (Analytics Engine `play_visits`, counted from 2026-11-30). PR 547 (merged 2026-12-01 00:41Z) narrowed `run_worker_first` to `/`, `/r`, `/lab/*`, `/proto/*` and folded pages, so the games-static Worker no longer sees `/lantern/`, `/kitchen/` and the other game pages. A Worker-log page-open query that spans that time reads as a traffic collapse. Hub `/` opens are still in the Worker log.
+
+The beacon skips browsers driven by automation (`navigator.webdriver`) and those sending Do Not Track or Global Privacy Control, so it undercounts people who set those signals. Multi-day Worker-log queries are sampled (`abr_level` 10); per-day queries are not. Source: games bead lab-566, lab data analysis 2026-12-01.
