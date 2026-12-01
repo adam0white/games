@@ -13,7 +13,7 @@ export function againKey(key, repeats) {
   return repeats <= 1 ? key : `${key}${Math.min(3, repeats)}`;
 }
 // Why a lesson repeated, or why an ember did not count: the page says one short line for each (tutWhy_<why> in words.js).
-export const WHY = ['hit', 'idle', 'luck', 'missed', 'dark', 'wait', 'expired', 'swerve'];
+export const WHY = ['hit', 'idle', 'luck', 'missed', 'dark', 'wait', 'expired', 'swerve', 'drift'];
 export const whyKey = why => (why === 'hit' ? 'tutHurt' : `tutWhy_${why}`);
 
 const STEER = 0.16;
@@ -26,6 +26,10 @@ const WAIT = 20;
 const ASSIST_CAP = 3;
 // The practice rock after the field is taken arrives in FIELD_READ seconds, more on a repeat, so the line can be read; the field lasts 4 s.
 const FIELD_READ = 2.5, FIELD_MORE = 0.25;
+// Off the field rock's lane: "you steered away" only when the player's own steering since the rock was laid points away from the lane
+// (round six, 2026-12-01: the line blamed a player the current had carried). Otherwise the boat drifted.
+const SWERVE = 0.02;
+const offLane = (s, tutor) => (tutor.motion * Math.sign(s.x - tutor.lane) >= SWERVE ? 'swerve' : 'drift');
 
 export function rock(x, y, rad) {
   return { x, x0: x, y, y0: y, rad, kind: '', len: 0, on: true, a: 0, w: 0, b: 0, wy: 0, ph: 0, phy: 0, vy: 0, ice: false, grazed: false };
@@ -158,10 +162,10 @@ export function stepTutor(s, tutor, target) {
     if (item.pushed) {
       // Contact counts only head on: the boat still in the rock's lane, not a graze while steering away.
       item.on = false;
-      return Math.abs(s.x - tutor.lane) <= item.rad ? complete(s, tutor) : retry(s, tutor, 'swerve');
+      return Math.abs(s.x - tutor.lane) <= item.rad ? complete(s, tutor) : retry(s, tutor, offLane(s, tutor));
     }
     if (!s.field) return retry(s, tutor, 'expired');
-    if (s.y - item.y > CLEAR) return retry(s, tutor, 'swerve');
+    if (s.y - item.y > CLEAR) return retry(s, tutor, offLane(s, tutor));
   } else if (item.got || s.y - item.y > CLEAR) {
     const approach = tutor.direction * tutor.motion;
     if (item.got && approach >= tutor.approach) {

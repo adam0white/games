@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ABILITIES, centre, create, DT, half, step, whole, cleanStats, STATS } from './sim.js?v=21';
-import { againKey, createTutor, startTutor, steerProgress, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=5';
+import { againKey, createTutor, startTutor, steerProgress, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=6';
 import { policies } from './policies.mjs';
 
 function practice(seed = 2026) {
@@ -166,6 +166,18 @@ test('steering away from the field rock repeats the lesson, even when the field 
   assert.equal(tutor.repeats[5], 1);
 });
 
+test('a boat the river carries off the field rock is told it drifted, not that it steered away (round six)', () => {
+  const run = practice(), { s, tutor } = run;
+  until(run, () => tutor.at === 5 && tutor.field);
+  const lane = tutor.item.x, c = centre(s, s.y);
+  s.x = lane + (lane > c ? -0.08 : 0.08); // the current's work, not the player's: no steering input moves it
+  let result = null;
+  for (let i = 0; i < 8 / DT && !result; i++) result = takeStep(run, stopped);
+  assert.equal(result, 'retry');
+  assert.equal(tutor.why, 'drift');
+  assert.ok(WHY.includes('drift'));
+});
+
 test('the first missed ember is a miss the page can name, and each repeat has its own line', () => {
   const run = practice(), { s, tutor } = run;
   until(run, () => tutor.at === 1 && tutor.item);
@@ -183,7 +195,7 @@ test('the first missed ember is a miss the page can name, and each repeat has it
 });
 
 test('every retry and miss names a cause the page has words for', async () => {
-  const { tables: words } = await import('./words.js?v=14');
+  const { tables: words } = await import('./words.js?v=15');
   for (const lang of Object.keys(words)) for (const why of WHY) assert.ok(words[lang][whyKey(why)], `${lang} ${whyKey(why)}`);
   for (const lang of Object.keys(words)) for (const key of ['tutSteerAgain', 'tutTiltAgain', 'tutPressAgain', 'tutEmberAgain', 'tutFadeAgain', 'tutHeartAgain', 'tutRockAgain', 'tutFieldAgain']) {
     const lines = [1, 2, 3].map(n => words[lang][againKey(key, n)]);
@@ -195,7 +207,7 @@ test('every retry and miss names a cause the page has words for', async () => {
 // Third blind pair, 2026-12-01, the native reader's review: one Turkish name for the force field, and Lantern's own Turkish wording of the
 // recording switch and notice. English keeps the kit's words; the kit itself is unchanged, since other games word their switch their own way.
 test('Turkish names the force field one way and words the recording switch as Lantern does', async () => {
-  const { tables: words } = await import('./words.js?v=14'), { WORDS: LAB } = await import('../kit/lab.js');
+  const { tables: words } = await import('./words.js?v=15'), { WORDS: LAB } = await import('../kit/lab.js');
   const tr = Object.values(words.tr).filter(v => typeof v === 'string');
   assert.deepEqual(tr.filter(v => /koruma alan/i.test(v)), [], 'no "koruma alanı" left');
   assert.equal(words.tr.powerName_field, 'Kalkan');
