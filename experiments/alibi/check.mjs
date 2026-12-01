@@ -1354,12 +1354,13 @@ async function checkLanguages(page, profile, url) {
     await page.touchscreen.tap(x, y);
   };
 
-  assert.equal(await page.locator('#menuLanguage span').textContent(), 'TR', 'URL selects Turkish');
+  assert.equal(await page.locator('#menuLanguage span').textContent(), 'EN', 'URL selects Turkish; the button offers English');
+  assert.equal(await page.getAttribute('#menuLanguage', 'aria-label'), 'EN · English', 'named by the code it shows (kit/lang.js)');
   assert.equal(await page.locator('#notes-button').getAttribute('aria-label'), tr.notes);
   await press(page, '#menuLanguage');
   await page.reload();
   await see(page, 'menu');
-  assert.equal(await page.locator('#menuLanguage span').textContent(), 'EN', 'menu choice survives reload after a URL override');
+  assert.equal(await page.locator('#menuLanguage span').textContent(), 'TR', 'menu choice survives reload after a URL override');
   await press(page, '#play');
   await press(page, '#pause');
   const before = await state(page);
@@ -1367,7 +1368,7 @@ async function checkLanguages(page, profile, url) {
   assert.deepEqual(await state(page), before, 'switching language leaves the investigation paused and intact');
   await page.reload();
   await see(page, 'paused');
-  assert.equal(await page.locator('#pauseLanguage span').textContent(), 'TR', 'pause choice survives reload');
+  assert.equal(await page.locator('#pauseLanguage span').textContent(), 'EN', 'pause choice survives reload');
   await press(page, '#toMenu');
   await press(page, '#menuLanguage');
   await page.clock.setFixedTime(date);
