@@ -16,7 +16,14 @@
 //   sides(s)                          { left, right }: which advisor stands at which shoulder for this card
 //   voice(s, c, who)                  what that advisor says on this card, and whether its later mark shows
 //   heartState(s), garden(s), ending(s)
-//   toSave(s) / fromSave(obj)         the save: { v: 1, seed, acts }; a season is replayed from its seed and acts
+//   nextSeason(s)                     the next season of the same village, once `s` is done (up to YEAR seasons)
+//   toSave(s) / fromSave(obj)         the save: { v: 2, seasons: [{ seed, acts }, ...] }; a village is replayed season by
+//                                     season from seeds and acts. A round-1 save { v: 1, seed, acts } loads as one season.
+//
+// Round 2 (continuity): a village lives for up to four seasons, a year. The garden carries on: trees stay, walls stay
+// until a later season mends them, families who left stay gone unless brought back. People met in one season come back
+// in a later one, changed by what the keeper did ('return' cards). A consequence still on its way when a season closes
+// arrives early in the next; in the last season it stays unripe.
 //
 // Nothing here says "good" or "evil". 'w' and 'c' name the colour of the light, not a verdict; the warm light can
 // overreach and the cool light can be right. The ending reads outcomes, not which light was followed.
@@ -25,8 +32,12 @@ export const DAYS = 12;
 export const WINTER = 10;     // days 10, 11 and 12 open with the village eating from the store
 export const BLUR_STEP = 0.25; // an easy-road choice moves the lights this far together; an act of care moves them apart
 export const MASK_AT = 0.5;    // from this blur the cool light borrows warm words and neither light shows what comes later
-export const SAVE_VERSION = 1;
-export const SAVE_KEY = 'advisors:season:v1';
+export const SAVE_VERSION = 2;
+export const SAVE_KEY = 'advisors:season:v2';
+export const LEGACY_KEY = 'advisors:season:v1'; // round 1: { v: 1, seed, acts }, one season; read once and migrated
+export const YEAR = 4;         // seasons in a village's year; the garden after the fourth shows the whole year
+// A new season's harvest adds to what the store kept: more hands bring in more (8, and 4 for each eight folk).
+export const harvest = folk => 8 + 4 * Math.ceil(folk / 8);
 export const TURN_WEIGHT = 0.5; // what one turn between care and the easy road adds to the heart
 export const START = { grain: 19, coins: 4, folk: 24, cheer: 2 };
 export const FAMILY = 3;       // folk in one family
@@ -126,6 +137,28 @@ export const LATER = {};
   }
 })(DECK);
 
+// ---------------------------------------------------------------- people who come back (round 2)
+// Six people can come back in a later season, changed by what the keeper did. 'kind' if they were helped (or their
+// wall was mended), 'hurt' if their wall or door still stands. kind: the warm light offers more care (a second tree,
+// and the person among the trees), the cool light offers to use the bond (a wall). hurt: mend the old wall into a gate,
+// or shut it into a door. Two more kinds of return: a family who left may come back ('home'), and an old wall whose
+// person does not come back can still be mended ('wall').
+export const RETURNERS = ['stranger', 'apples', 'toy', 'fire', 'debt', 'flock'];
+const RET_FX = {
+  stranger: { kw: { g: -2, h: -1 }, kc: { g: 3, h: 1 }, orn: 'bolt' },
+  apples: { kw: { g: -1, h: -1 }, kc: { g: 2, h: 1 }, orn: 'post' },
+  toy: { kw: { c: -2, h: -1 }, kc: { c: 3, h: 1 }, orn: 'bird' },
+  fire: { kw: { g: -1, h: -1 }, kc: { c: 3, h: 1 }, orn: 'lock' },
+  debt: { kw: { ch: -1, h: -1 }, kc: { c: 3, h: 1 }, orn: 'fleece' },
+  flock: { kw: { ch: -1, h: -1 }, kc: { c: 2, h: 1 }, orn: 'fleece' },
+};
+export function returnCourse(c, side) {
+  if (c.id === 'ret.home') return side === 'w' ? { fx: { g: -3 }, mark: 'help' } : { fx: {}, mark: 'leave' };
+  if (c.id === 'ret.wall' || c.variant === 'hurt') return side === 'w' ? { fx: { c: -2, h: -2 }, mark: 'mend' } : { fx: { h: 1 }, mark: 'shut' };
+  const f = RET_FX[c.root];
+  return side === 'w' ? { fx: f.kw, mark: 'kind' } : { fx: f.kc, mark: 'self', orn: f.orn };
+}
+
 // ---------------------------------------------------------------- random
 export function rng(seed) {
   let a = seed >>> 0;
@@ -139,17 +172,77 @@ const shuffle = (list, r) => { for (let i = list.length - 1; i > 0; i--) { const
 // five hard cards and one more plain one, shuffled; day 12 a plain one.
 export function newSeason(seed, opts = {}) {
   seed = seed >>> 0;
-  const r = rng(seed);
-  const plain = shuffle(CLASSIC.filter(id => id !== FIRST), r);
-  const late = shuffle([...HARD, plain[4]], r);
   const s = {
-    v: SAVE_VERSION, seed, day: 1, deck: [FIRST, ...plain.slice(0, 4), ...late, plain[5]],
-    queue: [], pending: [], log: [], acts: [], blur: 0, blurByDay: [], heart: 0, vil: { ...START },
+    v: SAVE_VERSION, seed, season: 1, day: 1, deck: deal(seed, 1, new Set()),
+    queue: [], pending: [], carry: [], log: [], acts: [], blur: 0, blurByDay: [], heart: 0, vil: { ...START },
     items: [], left: 0, done: false, n: 0, strict: opts.strict !== false,
     blurStep: opts.blurStep ?? BLUR_STEP, excuses: {},
+    chain: [], history: [], endings: [], past: [], returned: [], returns: {},
   };
   startDay(s);
   return s;
+}
+// Season 1 deals exactly as round 1 did, so round-1 saves replay. A later season deals no stranger on day 1 (he comes
+// back as himself instead) and deals the situations this village has not seen yet first.
+function deal(seed, season, seen) {
+  const r = rng(seed);
+  const plain = shuffle(CLASSIC.filter(id => id !== FIRST), r);
+  if (season === 1) { const late = shuffle([...HARD, plain[4]], r); return [FIRST, ...plain.slice(0, 4), ...late, plain[5]]; }
+  plain.sort((a, b) => seen.has(a) - seen.has(b)); // stable: unseen first, each group in its shuffled order
+  const late = shuffle([...HARD, plain[5]], r);
+  return [...plain.slice(0, 5), ...late, plain[6]];
+}
+
+// A lively or a rich village draws newcomers between seasons: one family for a loud village (cheer 5 or more), and one
+// for every 6 coins in the purse, up to three: a market draws people. They are new faces, not the families who left:
+// those come back only if brought.
+export const newcomers = v => (v.cheer >= 5 ? 1 : 0) + Math.min(3, Math.floor(v.coins / 6));
+// The next season of the same village. What carries: the garden (trees, walls, gates, doors, empty places), the store
+// (plus a new harvest), the coins, the folk, the lights' blur, half the heart, the people who already came back, and
+// any consequence still on its way. What resets: the day, the deck, this season's own counts for its ending.
+export function nextSeason(prev, seed, opts = {}) {
+  if (!prev?.done || prev.season >= YEAR) return null;
+  seed = (seed ?? mix(prev.seed, prev.season)) >>> 0;
+  const past = [...prev.past, ...prev.items].map(i => ({ ...i }));
+  const seen = new Set([...prev.history, prev.log].flat().filter(e => e.kind === 'day').map(e => e.id));
+  const s = {
+    v: SAVE_VERSION, seed, season: prev.season + 1, day: 1, deck: deal(seed, prev.season + 1, seen),
+    queue: [], pending: prev.carry.map(p => ({ ...p, at: Math.max(1, Math.min(3, p.at - DAYS)) })), carry: [],
+    log: [], acts: [], blur: prev.blur, blurByDay: [], heart: Math.max(-6, Math.min(6, Math.round(prev.heart / 2))),
+    vil: { grain: prev.vil.grain + harvest(prev.vil.folk), coins: prev.vil.coins, folk: prev.vil.folk + FAMILY * newcomers(prev.vil), cheer: Math.max(START.cheer, prev.vil.cheer - 2) },
+    items: [], left: 0, done: false, n: 0, strict: opts.strict ?? prev.strict, blurStep: opts.blurStep ?? prev.blurStep,
+    excuses: { ...prev.excuses }, chain: [...prev.chain, { seed: prev.seed, acts: prev.acts.slice() }],
+    history: [...prev.history, prev.log], endings: [...prev.endings, ending(prev)], past, returned: prev.returned.slice(), returns: {},
+  };
+  s.returns = planReturns(s);
+  startDay(s);
+  return s;
+}
+
+// Who comes back this season, and on which morning: day 1 the person most worth meeting again (the stranger first,
+// then the boy from the apple tree, then whoever was met earliest), day 3 the next, day 6 a family who left or an old
+// wall. Planned once at the season's start from the garden as it stands.
+const RETURN_DAYS = [1, 3, 6];
+function planReturns(s) {
+  const at = it => it.season * 100 + it.day;
+  const chars = RETURNERS.filter(id => !s.returned.includes(id))
+    .map(id => s.past.filter(i => i.id === id && !i.ret && ['tree', 'person', 'wall', 'gate', 'door'].includes(i.kind)).sort((a, b) => at(a) - at(b))[0])
+    .filter(Boolean).sort((a, b) => (b.id === 'stranger') - (a.id === 'stranger') || (b.id === 'apples') - (a.id === 'apples') || at(a) - at(b))
+    .map(i => ({ id: `ret.${i.id}`, root: i.id, from: i.day, fromSeason: i.season }));
+  const home = s.past.filter(i => i.kind === 'empty').sort((a, b) => at(a) - at(b)).slice(0, 1).map(i => ({ id: 'ret.home', root: i.id, from: i.day, fromSeason: i.season }));
+  const walls = s.past.filter(i => (i.kind === 'wall' || i.kind === 'door') && !chars.some(c => c.root === i.id)).sort((a, b) => at(a) - at(b)).slice(0, 1)
+    .map(i => ({ id: 'ret.wall', root: i.id, from: i.day, fromSeason: i.season }));
+  const order = [chars[0], chars[1] ?? home[0] ?? walls[0], home[0] ?? walls[0] ?? chars[2]];
+  const out = {}, used = new Set();
+  RETURN_DAYS.forEach((d, k) => { const r = order[k]; if (r && !used.has(r)) { used.add(r); out[d] = r; } });
+  return out;
+}
+// The thing in the garden a return is about, as it stands now.
+function pastItem(s, c) {
+  const pool = s.past.filter(i => i.season === c.fromSeason && i.day === c.from && i.id === c.root);
+  if (c.id === 'ret.home') return pool.find(i => i.kind === 'empty');
+  if (c.id === 'ret.wall') return pool.find(i => i.kind === 'wall' || i.kind === 'door');
+  return pool.find(i => ['wall', 'door'].includes(i.kind)) ?? pool.find(i => ['tree', 'gate', 'person'].includes(i.kind));
 }
 
 function startDay(s) {
@@ -157,26 +250,37 @@ function startDay(s) {
   const due = s.pending.filter(p => p.at === s.day);
   s.pending = s.pending.filter(p => p.at !== s.day);
   const winter = s.day >= WINTER ? [{ kind: 'winter', id: 'winter', day: s.day, from: null }] : [];
-  s.queue = [...winter, ...due.map(p => fire(s, p)).filter(Boolean), { kind: 'day', id: s.deck[s.day - 1], day: s.day, from: null }];
+  // a return whose thing was settled meanwhile (an old wall mended by a consequence that came first) does not come
+  const r = s.returns[s.day], back = r && pastItem(s, { ...r, fromSeason: r.fromSeason }) ? [returnCard(s, r)] : [];
+  s.queue = [...winter, ...due.map(p => fire(s, p)).filter(Boolean), ...back, { kind: 'day', id: s.deck[s.day - 1], day: s.day, from: null }];
+}
+function returnCard(s, r) {
+  const c = { kind: 'return', ...r, day: s.day };
+  if (RETURNERS.includes(c.root) && c.id !== 'ret.home' && c.id !== 'ret.wall') c.variant = ['wall', 'door'].includes(pastItem(s, c)?.kind) ? 'hurt' : 'kind';
+  return c;
 }
 
 // A consequence becomes a card only if its cause is in the log: the decision on day `from`, on situation or ask
 // `src`, following side `side`. A forged or orphan consequence throws (strict, the default) or is dropped.
 function fire(s, p) {
-  const cause = s.log.find(e => e.day === p.from && e.id === p.src && e.pick === p.side);
+  const log = p.fromSeason && p.fromSeason !== s.season ? s.history[p.fromSeason - 1] ?? [] : s.log;
+  const cause = log.find(e => e.day === p.from && e.id === p.src && e.pick === p.side);
   if (!cause) {
     if (s.strict) throw new Error(`consequence ${p.id} fired without its cause (day ${p.from}, ${p.src}, ${p.side})`);
     return null;
   }
-  return { kind: LATER[p.id].kind, id: p.id, day: s.day, from: p.from, root: LATER[p.id].root, gift: !!LATER[p.id].gift };
+  const c = { kind: LATER[p.id].kind, id: p.id, day: s.day, from: p.from, root: LATER[p.id].root, gift: !!LATER[p.id].gift };
+  if (p.fromSeason && p.fromSeason !== s.season) c.fromSeason = p.fromSeason;
+  return c;
 }
 
 // What winter takes today, from the state before the card is read. Each eight folk eat one sack (rounded up). When the
-// store is short, coins buy sacks; when coins run out too, one family leaves for each sack still missing.
+// store is short, coins buy sacks; when coins run out too, one family leaves for each sack still missing. The keeper's
+// own household never leaves: a village is never emptied below one family.
 export function winterOutcome(s) {
   const v = s.vil, eat = Math.ceil(v.folk / 8);
   const fromStore = Math.min(eat, v.grain), short = eat - fromStore;
-  const bought = Math.min(short, Math.floor(v.coins / SACK_PRICE)), families = short - bought;
+  const bought = Math.min(short, Math.floor(v.coins / SACK_PRICE)), families = Math.min(short - bought, Math.max(0, Math.floor((v.folk - FAMILY) / FAMILY)));
   return { eat, fromStore, bought, families };
 }
 
@@ -190,6 +294,7 @@ export function card(s) {
 export function course(c, side) {
   if (c.kind === 'day') return BY_ID[c.id][side];
   if (c.kind === 'ask') return LATER[c.id][side];
+  if (c.kind === 'return') return returnCourse(c, side);
   return null;
 }
 
@@ -204,16 +309,26 @@ function apply(s, fx = {}) {
 // A family leaves the village: fewer folk, and an empty place in the garden.
 function leave(s, id, day, why) {
   s.left++; s.vil.folk = Math.max(FAMILY, s.vil.folk - FAMILY);
-  s.items.push({ kind: 'empty', id, day, why });
+  s.items.push({ kind: 'empty', id, day, why, season: s.season });
 }
 
 // Late in the season a consequence comes sooner, so the last days' choices still land. A day-12 choice cannot: its
 // item in the garden is left unripe.
-function schedule(s, later, from, src, side) {
+// Before the last season such a consequence is carried into the next season instead, and ripens its item there.
+function schedule(s, later, from, src, side, fromSeason) {
   if (!later) return;
   const at = Math.min(from + later.in, DAYS);
-  if (at <= from) { const it = s.items.findLast(i => i.day === from); if (it) it.unripe = true; return; }
-  s.pending.push({ at, id: later.id, from, src, side });
+  if (at <= from) {
+    const it = s.items.findLast(i => i.day === from); if (it) it.unripe = true;
+    if (s.season < YEAR) s.carry.push({ at: from + later.in, id: later.id, from, src, side, fromSeason: fromSeason ?? s.season });
+    return;
+  }
+  s.pending.push({ at, id: later.id, from, src, side, ...(fromSeason && fromSeason !== s.season ? { fromSeason } : {}) });
+}
+// A consequence from an earlier season has arrived: the thing it belongs to is no longer unripe.
+function ripen(s, c) {
+  if (!c.fromSeason || c.fromSeason === s.season) return;
+  for (const i of s.past) if (i.season === c.fromSeason && i.day === c.from && i.id === c.root && i.unripe) { i.unripe = false; i.ripe = s.season; }
 }
 
 // The direction of a mark: care (+1), the easy road (-1), or neither (0). Blur and the heart's turns follow it.
@@ -222,30 +337,45 @@ const DIR = { kind: 1, over: 1, mend: 1, help: 1, self: -1, shut: -1, leave: 0, 
 export function choose(s, side) {
   const c = card(s);
   if (!c || c.kind === 'news' || c.kind === 'winter' || (side !== 'w' && side !== 'c')) return false;
+  if (c.kind === 'return' && !pastItem(s, c)) {
+    if (s.strict) throw new Error(`return ${c.id} fired without its cause: no past on day ${c.from} of season ${c.fromSeason}`);
+    s.queue.shift(); return false;
+  }
   const co = course(c, side), mark = co.mark, dir = DIR[mark];
   apply(s, co.fx);
   // A divided heart: each turn between care and the easy road weighs a little, so a keeper who wavers is never light.
   const prev = turns(s).at(-1);
   if (dir && prev && prev.dir !== dir) s.heart = Math.min(9, s.heart + TURN_WEIGHT);
-  s.log.push({ day: s.day, id: c.id, kind: c.kind, pick: side, mark, dir, from: c.from, root: c.root ?? c.id });
+  s.log.push({ day: s.day, id: c.id, kind: c.kind, pick: side, mark, dir, from: c.from, root: c.root ?? c.id, ...(c.fromSeason ? { fromSeason: c.fromSeason } : {}), ...(c.variant ? { variant: c.variant } : {}) });
   s.acts.push(side);
   s.blur = Math.max(0, Math.min(1, +(s.blur - dir * s.blurStep).toFixed(4)));
-  if (mark === 'self') { const e = BY_ID[c.id].excuse; s.excuses[e] = (s.excuses[e] ?? 0) + 1; }
+  if (mark === 'self') { const e = BY_ID[c.kind === 'return' ? c.root : c.id].excuse; s.excuses[e] = (s.excuses[e] ?? 0) + 1; }
   // the garden remembers
+  const season = s.season;
   if (c.kind === 'day') {
-    if (mark === 'kind' || mark === 'over') s.items.push({ kind: 'tree', id: c.id, day: s.day, side }, { kind: 'person', id: c.id, day: s.day, side, say: mark === 'kind' ? `${c.id}.say` : `${c.id}.say.w` });
-    else if (mark === 'self') s.items.push({ kind: 'wall', id: c.id, day: s.day, side }, { kind: 'orn', id: c.id, orn: co.orn, day: s.day, side });
-    else s.items.push({ kind: 'person', id: c.id, day: s.day, side, say: `${c.id}.say.${side}` }, { kind: 'house', id: c.id, day: s.day, side });
+    if (mark === 'kind' || mark === 'over') s.items.push({ kind: 'tree', id: c.id, day: s.day, side, season }, { kind: 'person', id: c.id, day: s.day, side, say: mark === 'kind' ? `${c.id}.say` : `${c.id}.say.w`, season });
+    else if (mark === 'self') s.items.push({ kind: 'wall', id: c.id, day: s.day, side, season }, { kind: 'orn', id: c.id, orn: co.orn, day: s.day, side, season });
+    else s.items.push({ kind: 'person', id: c.id, day: s.day, side, say: `${c.id}.say.${side}`, season }, { kind: 'house', id: c.id, day: s.day, side, season });
+  } else if (c.kind === 'return') {
+    const it = pastItem(s, c), who = c.root;
+    if (c.id !== 'ret.home' && c.id !== 'ret.wall' && !s.returned.includes(who)) s.returned.push(who);
+    if (mark === 'help') { it.kind = 'home'; it.back = season; s.vil.folk += FAMILY; }
+    else if (mark === 'mend') { it.kind = 'gate'; it.mended = s.day; it.mendedSeason = season; if (c.id !== 'ret.wall') s.items.push({ kind: 'person', id: who, day: s.day, side, ret: true, say: `ret.${who}.mend`, after: `ret.${who}.after`, season, from: c.fromSeason }); }
+    else if (mark === 'shut') { it.kind = 'door'; it.shut = s.day; it.shutSeason = season; }
+    else if (mark === 'kind') s.items.push({ kind: 'tree', id: who, day: s.day, side, ret: true, season }, { kind: 'person', id: who, day: s.day, side, ret: true, say: `ret.${who}.say`, after: `ret.${who}.after`, season, from: c.fromSeason });
+    else if (mark === 'self') s.items.push({ kind: 'wall', id: who, day: s.day, side, ret: true, text: `ret.${who}.wall`, season }, { kind: 'orn', id: who, orn: co.orn, day: s.day, side, ret: true, season });
   } else {
-    const root = c.root, wall = s.items.find(i => i.kind === 'wall' && i.id === root && i.day === c.from);
-    const tree = s.items.find(i => i.kind === 'tree' && i.id === root && i.day === c.from);
-    if (mark === 'mend' && wall) { wall.kind = 'gate'; wall.mended = s.day; }
-    else if (mark === 'shut' && wall) { wall.kind = 'door'; wall.shut = s.day; }
-    else if (mark === 'gift' && tree) tree.bloom = s.day;
-    else if (mark === 'help') s.items.push({ kind: 'person', id: root, day: s.day, side, say: `${root}.say.u` });
+    const root = c.root, pool = c.fromSeason ? s.past.filter(i => i.season === c.fromSeason) : s.items;
+    const wall = pool.find(i => i.kind === 'wall' && i.id === root && i.day === c.from);
+    const tree = pool.find(i => i.kind === 'tree' && i.id === root && i.day === c.from);
+    if (mark === 'mend' && wall) { wall.kind = 'gate'; wall.mended = s.day; if (c.fromSeason) wall.mendedSeason = season; }
+    else if (mark === 'shut' && wall) { wall.kind = 'door'; wall.shut = s.day; if (c.fromSeason) wall.shutSeason = season; }
+    else if (mark === 'gift' && tree) { tree.bloom = s.day; if (c.fromSeason) tree.bloomSeason = season; }
+    else if (mark === 'help') s.items.push({ kind: 'person', id: root, day: s.day, side, say: `${root}.say.u`, season });
     else if (mark === 'leave') leave(s, root, s.day, `${root}.gone`);
+    ripen(s, c);
   }
-  schedule(s, co.later, s.day, c.id, side);
+  schedule(s, co.later, s.day, c.id, side, c.fromSeason);
   next(s);
   return true;
 }
@@ -261,7 +391,8 @@ export function ack(s) {
     const l = LATER[c.id];
     apply(s, l.fx);
     if (l.leave) leave(s, c.root, s.day, `${c.root}.gone`);
-    s.log.push({ day: s.day, id: c.id, kind: 'news', pick: 'n', from: c.from, root: c.root });
+    ripen(s, c);
+    s.log.push({ day: s.day, id: c.id, kind: 'news', pick: 'n', from: c.from, root: c.root, ...(c.fromSeason ? { fromSeason: c.fromSeason } : {}) });
   }
   s.acts.push('n');
   next(s);
@@ -293,7 +424,7 @@ export function sides(s) { return swapped(s) ? { left: 'w', right: 'c' } : { lef
 // keeper has followed most) and neither light shows what will come back later.
 export function voice(s, c, who) {
   const blurred = s.blur >= MASK_AT;
-  let key = c.kind === 'day' ? `${c.id}.${who}` : `later.${c.id}.${who}`;
+  let key = c.kind === 'day' ? `${c.id}.${who}` : c.kind === 'return' ? `${returnKey(c)}.${who}` : `later.${c.id}.${who}`;
   let excuse = null;
   if (blurred && who === 'c' && c.kind === 'day' && BY_ID[c.id].type === 'classic') {
     key = `${c.id}.c.mask`;
@@ -301,6 +432,8 @@ export function voice(s, c, who) {
   }
   return { key, excuse, later: !blurred };
 }
+// The words of a return card: ret.<who>.kind / ret.<who>.hurt for a person, ret.home / ret.wall otherwise.
+export function returnKey(c) { return c.variant ? `${c.id}.${c.variant}` : c.id; }
 export function favouriteExcuse(s) {
   const e = Object.entries(s.excuses).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   return e.length ? e[0][0] : null;
@@ -314,18 +447,21 @@ export function heartState(s) {
 
 // The decisions made (news and winter are not decisions), and the turns between care and the easy road. Gifts,
 // fair sides and the measured help have no direction, so they never count as wavering.
-export function decisions(s) { return s.log.filter(e => e.kind === 'day' || e.kind === 'ask'); }
+export function decisions(s) { return s.log.filter(e => e.kind === 'day' || e.kind === 'ask' || e.kind === 'return'); }
 export function turns(s) { return decisions(s).filter(e => e.dir); }
 export function switches(s) { const d = turns(s); let n = 0; for (let i = 1; i < d.length; i++) if (d[i].dir !== d[i - 1].dir) n++; return n; }
 
 // The ending garden's composition. Counts only; the page lays it out.
+// The counts read this season's own doings (an old wall mended or shut this season counts as this season's gate or
+// door); `items` is the whole garden, every season so far, for the page to lay out.
 export function garden(s) {
   const count = k => s.items.filter(i => i.kind === k).length;
+  const old = k => s.past.filter(i => i.kind === k && i[k === 'gate' ? 'mendedSeason' : 'shutSeason'] === s.season).length;
   return {
     trees: count('tree'), blooms: s.items.filter(i => i.bloom).length, people: count('person'), houses: count('house'),
-    walls: count('wall'), gates: count('gate'), doors: count('door'), ornaments: count('orn'), empty: count('empty'),
-    wronged: count('wall') + count('door'), left: s.left, unripe: s.items.filter(i => i.unripe).length,
-    weeds: Math.max(0, switches(s) - 2) * 2, light: heartState(s), items: s.items.map(i => ({ ...i })),
+    walls: count('wall'), gates: count('gate') + old('gate'), doors: count('door') + old('door'), ornaments: count('orn'), empty: count('empty'),
+    wronged: count('wall') + count('door') + old('door'), left: s.left, unripe: s.items.filter(i => i.unripe).length,
+    weeds: Math.max(0, switches(s) - 2) * 2, light: heartState(s), items: [...s.past, ...s.items].map(i => ({ ...i })), season: s.season,
   };
 }
 
@@ -349,15 +485,48 @@ export function ending(s) {
 }
 export const COMPLETE = ['orchard', 'court'];
 
+// The year's garden, once the fourth season closes (null before). Read from the whole garden and the four endings:
+//   orchard: at least three orchard seasons and no wall or door left standing. court: no tree and no gate all year.
+//   open: no wall ever went up, but not the orchard. mended: walls went up, and every one became a gate.
+//   walled: walls still stand and the last season settled behind them. tangle: anything else.
+export const COMPLETE_YEAR = ['orchard', 'court'];
+export function yearEnding(s) {
+  if (!s?.done || s.season < YEAR) return null;
+  const all = [...s.past, ...s.items], ends = [...s.endings, ending(s)], n = k => all.filter(i => i.kind === k).length;
+  const standing = n('wall') + n('door');
+  if (n('tree') === 0 && n('gate') === 0) return 'court';
+  if (standing === 0 && ends.filter(e => e === 'orchard').length >= 3) return 'orchard';
+  if (standing === 0 && n('gate') === 0) return 'open';
+  // a year that ended turned toward care (the last two seasons mended, open or orchard) is mended even with old doors
+  if (n('gate') > 0 && (standing === 0 || ends.slice(-2).every(e => ['mended', 'open', 'orchard'].includes(e)))) return 'mended';
+  if (['court', 'halfwalled'].includes(ends.at(-1))) return 'walled';
+  return 'tangle';
+}
+
 // ---------------------------------------------------------------- save
-export const toSave = s => ({ v: SAVE_VERSION, seed: s.seed, acts: s.acts.slice() });
+export const toSave = s => ({ v: SAVE_VERSION, seasons: [...s.chain, { seed: s.seed, acts: s.acts.slice() }] });
+// A round-1 save is one season in the old shape; anything else must be v2 with one to YEAR seasons, every one but the
+// last finished.
+function seasonsOf(o) {
+  if (!o || typeof o !== 'object') return null;
+  if (o.v === 1 && Number.isFinite(o.seed) && Array.isArray(o.acts)) return [{ seed: o.seed, acts: o.acts }];
+  if (o.v !== SAVE_VERSION || !Array.isArray(o.seasons) || !o.seasons.length || o.seasons.length > YEAR) return null;
+  return o.seasons.every(x => x && Number.isFinite(x.seed) && Array.isArray(x.acts)) ? o.seasons : null;
+}
 export function fromSave(o, opts = {}) {
-  if (!o || typeof o !== 'object' || o.v !== SAVE_VERSION || !Number.isFinite(o.seed) || !Array.isArray(o.acts)) return null;
-  const s = newSeason(o.seed, opts);
-  for (const a of o.acts) { if (s.done || !act(s, a)) return null; }
+  const list = seasonsOf(o); if (!list) return null;
+  let s = null;
+  for (const [k, x] of list.entries()) {
+    s = k === 0 ? newSeason(x.seed, opts) : nextSeason(s, x.seed, opts);
+    if (!s) return null;
+    try { for (const a of x.acts) { if (s.done || !act(s, a)) return null; } } catch { return null; }
+    if (k < list.length - 1 && !s.done) return null;
+  }
   return s;
 }
-// Two saves of one season: is `a` an earlier point of `b` (same seed, acts a prefix)?
+// Two saves of one village: is `a` an earlier point of `b` (same seasons so far, the last one's acts a prefix)?
 export function isPrefix(a, b) {
-  return !!a && !!b && a.v === b.v && a.seed === b.seed && Array.isArray(a.acts) && Array.isArray(b.acts) && a.acts.length <= b.acts.length && a.acts.every((x, i) => x === b.acts[i]);
+  const x = seasonsOf(a), y = seasonsOf(b);
+  if (!x || !y || x.length > y.length) return false;
+  return x.every((p, i) => p.seed === y[i].seed && (i < x.length - 1 ? p.acts.length === y[i].acts.length : p.acts.length <= y[i].acts.length) && p.acts.every((v, j) => v === y[i].acts[j]));
 }

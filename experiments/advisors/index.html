@@ -83,7 +83,7 @@
 <script type="module">
 import {
   newSeason, card, choose, ack, course, sides, voice as voiceFor, heartState, garden, ending, toSave, fromSave, isPrefix, decisions,
-  BY_ID, LATER, DAYS, SAVE_KEY,
+  BY_ID, LATER, DAYS, SAVE_KEY, LEGACY_KEY, YEAR, nextSeason, yearEnding, returnKey,
 } from './sim.js';
 import { sky, hills, figure, house, sack, coin, tree, orb, lantern, icon, sign, scene, wall, ornament, weed, fountain, roundRect, lightColour, rgba, mixRGB, WARM, COOL } from './art.js';
 import { t, lang, apply, setLang } from './words.js';
@@ -107,14 +107,18 @@ const ease = p => p <= 0 ? 0 : p >= 1 ? 1 : p * p * (3 - 2 * p);
 const now = () => performance.now() / 1000;
 
 // ---------------------------------------------------------------- saves
-// The season: SAVE_KEY from sim.js (version 1), { v: 1, seed, acts }. Replayed from its seed, so choices stick.
+// The year: SAVE_KEY from sim.js (version 2), { v: 2, seasons: [{ seed, acts }, ...] }. Replayed from its seeds, so
+// choices stick. A round-1 save under LEGACY_KEY ({ v: 1, seed, acts }) is read as the year's first season, copied
+// to SAVE_KEY, and left in place.
 // The player's own things (sound, seasons finished) live apart, so a season save never carries them.
 const PREFS = 'advisors:prefs';
 const prefs = { v: 1, sound: true, seasons: 0, ...readJson(PREFS, {}) };
 prefs.sound = prefs.sound !== false;
 const storePrefs = () => writeJson(PREFS, prefs);
-const hadSave = readJson(SAVE_KEY, null) !== null;
-let s = fromSave(readJson(SAVE_KEY, null));
+const firstSave = readJson(SAVE_KEY, null) ?? readJson(LEGACY_KEY, null);
+const hadSave = firstSave !== null;
+let s = fromSave(firstSave);
+if (s && readJson(SAVE_KEY, null) === null) writeJson(SAVE_KEY, toSave(s));
 // Two tabs share one save. Before acting or writing, this tab checks that the stored season is an earlier point of its
 // own (same seed, acts a prefix). If another tab has moved on or begun a new season, this tab takes up the stored one
 // and goes to the menu instead of overwriting it. A new season (`fresh`) replaces the stored one on purpose.
@@ -263,14 +267,17 @@ const quiet = c => c.kind === 'news' || c.kind === 'winter';
 function lineOf(c) {
   if (c.kind === 'day') return t(c.id);
   if (c.kind === 'winter') return t(c.families ? 'winter_short' : c.bought ? 'winter_buy' : 'winter_ok', { eat: c.eat, bought: c.bought, families: c.families });
+  if (c.kind === 'return') return t(returnKey(c), { s: c.fromSeason, what: t(c.root + '.wall') });
   return t(`later.${c.id}`, { day: c.from });
 }
-const sceneOf = c => c.kind === 'winter' ? 'sacks' : BY_ID[c.kind === 'day' ? c.id : c.root].scene;
+const sceneOf = c => c.kind === 'winter' || (c.kind === 'return' && !BY_ID[c.root]) ? 'sacks' : BY_ID[c.kind === 'day' ? c.id : c.root].scene;
 
 // ---------------------------------------------------------------- the season
+// After a finished season the same village goes on (nextSeason) until the year's last season; then a new village.
 function beginSeason() {
-  const seed = query.has('seed') ? Number(query.get('seed')) >>> 0 : (Math.random() * 2 ** 32) >>> 0;
-  s = newSeason(seed); store(true);
+  const next = s?.done ? nextSeason(s) : null;
+  if (next) { if (!inStep()) { adopt(); return; } s = next; store(); }
+  else { const seed = query.has('seed') ? Number(query.get('seed')) >>> 0 : (Math.random() * 2 ** 32) >>> 0; s = newSeason(seed); store(true); }
   enterPlay(true);
 }
 function enterPlay(fresh) {
@@ -348,7 +355,7 @@ function settle() {
 function finishSeason() {
   const gd = garden(s);
   prefs.seasons++; storePrefs();
-  rec.end('won', { ending: ending(s), light: heartState(s), trees: gd.trees, people: gd.people, walls: gd.walls, gates: gd.gates, doors: gd.doors, left: gd.left, empty: gd.empty, unripe: gd.unripe, decisions: decisions(s).length, blur: s.blur, seconds: Math.round((performance.now() - (playAt ?? loadAt)) / 1000), vil: s.vil });
+  rec.end('won', { season: s.season, year: yearEnding(s), ending: ending(s), light: heartState(s), trees: gd.trees, people: gd.people, walls: gd.walls, gates: gd.gates, doors: gd.doors, left: gd.left, empty: gd.empty, unripe: gd.unripe, decisions: decisions(s).length, blur: s.blur, seconds: Math.round((performance.now() - (playAt ?? loadAt)) / 1000), vil: s.vil });
 }
 // where each kind of effect lands in the village strip
 function targetFor(key) {
@@ -407,7 +414,7 @@ function drawHud(T) {
   const h = L.hud, st = s ? heartState(s) : 'calm', pulse = Math.max(0, 1 - (now() - heartPulse) / 0.8);
   lantern(g, h.x + 20, h.y + 26, 26, st, T, pulse);
   g.font = `700 ${portrait && W < 360 ? 16 : 18}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#ffe9c8';
-  g.fillText(t('dayOf', { n: s?.day ?? 1 }), h.x + 48, h.y + 16);
+  g.fillText((s?.season ?? 1) > 1 ? t('seasonDay', { s: s.season, n: s.day }) : t('dayOf', { n: s?.day ?? 1 }), h.x + 48, h.y + 16);
   for (let i = 0; i < DAYS; i++) {
     const x = h.x + 52 + i * 11, y = h.y + 36, past = i < (s?.day ?? 1) - 1, today = i === (s?.day ?? 1) - 1;
     g.fillStyle = past ? '#ffcf7a' : today ? '#fff3dc' : 'rgba(255,243,220,.25)';
@@ -425,7 +432,7 @@ function drawCard(snap, dx, dy, rot, alpha, T) {
   scene(g, sceneOf(c), pic, T, { late: c.kind !== 'day' });
   if (c.from) {
     // a thread back to the day it came from
-    const tag = t('fromDay', { n: c.from });
+    const tag = c.fromSeason && c.fromSeason !== s.season ? t('fromSeasonDay', { s: c.fromSeason, n: c.from }) : t('fromDay', { n: c.from });
     g.font = `700 ${Math.round(L.fs * 0.78)}px ${FONT}`; const tw = g.measureText(tag).width + 18;
     g.fillStyle = 'rgba(23,15,42,.8)'; roundRect(g, pic.x + 8, pic.y + 8, tw, L.fs * 1.4, 10); g.fill();
     g.fillStyle = '#e8d0ff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(tag, pic.x + 17, pic.y + 8 + L.fs * 0.7);
@@ -524,7 +531,6 @@ const PLOT_R = 330;
 function enterGarden() {
   show('garden');
   const gd = garden(s), e = ending(s), st = heartState(s);
-  $('endTitle').textContent = t('end_' + e); $('endLine').textContent = t('end_' + e + '_line');
   $('gardenUi').querySelector('.head').classList.remove('faint');
   setTimeout(() => $('gardenUi').querySelector('.head').classList.add('faint'), 7000);
   const items = [];
@@ -533,10 +539,10 @@ function enterGarden() {
   const onDay = {};
   for (const it of gd.items) {
     // several things can stand on one day's plot: each later one steps a little along the ring
-    const k = onDay[it.day] = (onDay[it.day] ?? -1) + 1, p = plot(it.day + k * 0.32), inward = 0.74, base = { day: it.day, id: it.id, unripe: !!it.unripe };
+    const k = onDay[it.day] = (onDay[it.day] ?? -1) + 1, p = plot(it.day + k * 0.32), inward = 0.74, base = { day: it.day, season: it.season ?? 1, id: it.id, unripe: !!it.unripe, ret: !!it.ret, text: it.text };
     if (it.kind === 'tree') items.push({ ...base, kind: 'tree', x: p.x, y: p.y, bloom: it.bloom });
     else if (it.kind === 'person') { const hx = p.x * inward + 16, hy = p.y * inward + 10; items.push({ ...base, kind: 'person', x: hx, y: hy, hx, hy, say: it.say, colour: people[(it.day + k) % people.length], ph: it.day + k }); }
-    else if (it.kind === 'house') items.push({ ...base, kind: 'house', x: p.x, y: p.y });
+    else if (it.kind === 'house' || it.kind === 'home') items.push({ ...base, kind: 'house', x: p.x, y: p.y, back: it.back });
     else if (it.kind === 'empty') items.push({ ...base, kind: 'empty', x: p.x * 1.0, y: p.y * 1.0, why: it.why });
     else if (['wall', 'gate', 'door'].includes(it.kind)) {
       items.push({ ...base, kind: it.kind, x: p.x * 1.08, y: p.y * 1.08, mended: it.mended, shut: it.shut });
@@ -551,8 +557,16 @@ function enterGarden() {
   const weeds = gd.weeds + (e === 'tangle' ? 10 : 0);
   for (let i = 0; i < weeds; i++) { const a = rnd() * TAU, r = PLOT_R * (0.2 + rnd() * 0.95); items.push({ kind: 'weed', x: Math.cos(a) * r, y: Math.sin(a) * r * 0.8 }); }
   items.push({ kind: 'centre', x: 0, y: -10, ending: e });
-  G = { items, keeper: { x: 0, y: PLOT_R * 0.3, face: 1, walk: 0 }, target: null, cam: { x: 0, y: PLOT_R * 0.3 }, ending: e, light: st, bubble: null, lastStep: 0, blur: s.blur };
+  G = { items, keeper: { x: 0, y: PLOT_R * 0.3, face: 1, walk: 0 }, target: null, cam: { x: 0, y: PLOT_R * 0.3 }, ending: e, year: yearEnding(s), light: st, bubble: null, lastStep: 0, blur: s.blur };
+  endWords();
   fx('garden', () => { tone(392, 1.2, 0.04, 'sine'); setTimeout(() => tone(523, 1.2, 0.035, 'sine'), 250); setTimeout(() => tone(659, 1.4, 0.03, 'sine'), 500); }, null);
+}
+// The season's ending, or at the year's close the whole year's
+function endWords() {
+  const y = G.year;
+  $('endTitle').textContent = y ? t('year_' + y) : t('end_' + G.ending);
+  $('endLine').textContent = y ? t('year_' + y + '_line') : t('end_' + G.ending + '_line');
+  $('again').textContent = againLabel();
 }
 const zoom = () => clamp(Math.min(W, H) / 600, 0.62, 1.4);
 const wx = x => W / 2 + (x - G.cam.x) * zoom(), wy = y => H / 2 + (y - G.cam.y) * zoom();
@@ -637,12 +651,12 @@ function gardenTap(x, y) {
     if (d < bd) { bd = d; best = it; }
   }
   if (!best) return false;
-  let text, tag = t('dayTag', { n: best.day });
+  let text, tag = (s.season > 1 ? t('fromSeasonDay', { s: best.season, n: best.day }) : t('dayTag', { n: best.day }));
   if (best.kind === 'person') text = t(best.say ?? best.id + '.say');
-  else if (best.kind === 'tree') text = t(best.id + '.w') + (best.bloom ? ' ' + t('bloomLine', { n: best.bloom }) : '');
-  else if (best.kind === 'house') text = t('houseLine');
+  else if (best.kind === 'tree') text = t(best.ret ? `ret.${best.id}.kind.w` : best.id + '.w') + (best.bloom ? ' ' + t('bloomLine', { n: best.bloom }) : '');
+  else if (best.kind === 'house') text = best.back ? t('homeLine', { s: best.back }) : t('houseLine');
   else if (best.kind === 'empty') text = t(best.why ?? 'emptyLine');
-  else text = t(best.id + '.wall') + (best.kind === 'gate' ? ' ' + t('gateLine', { n: best.mended }) : best.kind === 'door' ? ' ' + t('doorLine', { n: best.shut }) : '');
+  else text = t(best.text ?? best.id + '.wall') + (best.kind === 'gate' ? ' ' + t('gateLine', { n: best.mended }) : best.kind === 'door' ? ' ' + t('doorLine', { n: best.shut }) : '');
   if (best.unripe) text += ' ' + t('unripeLine');
   G.bubble = { text, tag, t0: now(), id: best.id, kind: best.kind };
   $('say').textContent = text;
@@ -749,15 +763,17 @@ function show(name) {
 }
 function menuLabels() {
   const going = s && !s.done, done = s && s.done;
-  $('play').textContent = going ? t('continueDay', { n: s.day }) : done ? t('visitGarden') : t('begin');
+  $('play').textContent = going ? (s.season > 1 ? t('continueSeason', { s: s.season, n: s.day }) : t('continueDay', { n: s.day })) : done ? t('visitGarden') : t('begin');
   $('again2').hidden = !done;
+  $('again2').textContent = $('again').textContent = againLabel();
   $('leftNote').hidden = !going;
 }
+const againLabel = () => s?.done && s.season < YEAR ? t('againN', { n: s.season + 1 }) : s?.done ? t('newVillage') : t('again');
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(prefs.sound ? 'soundOn' : 'soundOff'); };
 function localize() {
   apply(); document.title = t('title'); menuLabels(); soundLabel();
   if (recordingNotice?.retext) {} // the kit follows <html lang>
-  if (G) { $('endTitle').textContent = t('end_' + G.ending); $('endLine').textContent = t('end_' + G.ending + '_line'); }
+  if (G) endWords();
   if (s && screen === 'play' && !leaving) shown = snapshot();
   redrawAll();
 }
@@ -810,8 +826,8 @@ const help = hint(canvas, {
 const centre = r => ({ x: Math.round(r.x + r.w / 2), y: Math.round(r.y + r.h / 2) });
 window.advisorsState = () => ({
   screen, paused, sound: prefs.sound, touched, settings: opts.snapshot(),
-  day: s?.day ?? null, done: !!s?.done, blur: s?.blur ?? 0, shownBlur: +dispBlur.toFixed(3), heart: s ? heartState(s) : null, vil: s ? { ...s.vil } : null,
-  card: shown ? { kind: shown.c.kind, id: shown.c.id, from: shown.c.from } : null, sides: shown?.sides ?? null, busy: !!leaving, banner: !!banner,
+  season: s?.season ?? null, year: s ? yearEnding(s) : null, day: s?.day ?? null, done: !!s?.done, blur: s?.blur ?? 0, shownBlur: +dispBlur.toFixed(3), heart: s ? heartState(s) : null, vil: s ? { ...s.vil } : null,
+  card: shown ? { kind: shown.c.kind, id: shown.c.id, from: shown.c.from, fromSeason: shown.c.fromSeason ?? null, line: lineOf(shown.c) } : null, sides: shown?.sides ?? null, busy: !!leaving, banner: !!banner,
   texts: shown ? Object.fromEntries(Object.entries(shown.panels).map(([k, p]) => [k, { who: p.who, text: p.text, mask: p.mask, later: !!p.later }])) : null, left: s?.left ?? 0,
   panels: L.panels ? { left: centre(L.panels.left), right: centre(L.panels.right) } : null, cardAt: L.card ? centre(L.card) : null,
   rects: { card: L.card, panels: L.panels, village: L.village, hud: L.hud },

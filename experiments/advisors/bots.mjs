@@ -2,7 +2,7 @@
 // Pass line 3: their endings differ. always-right (the warm light every time) reaches the orchard, always-left (the
 // cool light every time) reaches the court, random reaches neither, repent (cool for six days, then warm) turns walls
 // into gates. It prints a table and exits non-zero when a line fails.
-import { newSeason, card, act, sides, ending, garden, heartState, decisions, switches, rng, COMPLETE, DAYS, BY_ID } from './sim.js';
+import { newSeason, nextSeason, card, act, sides, ending, yearEnding, garden, heartState, decisions, switches, rng, COMPLETE, COMPLETE_YEAR, DAYS, YEAR, BY_ID } from './sim.js';
 
 // A bot answers one card: given the season and the card, return 'w', 'c' (or a screen side 'L'/'R', mapped through
 // sides()). News is always read.
@@ -21,15 +21,26 @@ export const BOTS = {
   careful: (s, c) => careful(c, 'w'),
   // the same reader, who also accepts every gift offered in thanks
   'careful-gifts': (s, c) => careful(c, 'c'),
+  // the easy road for the whole first season, then care from the second on: do old walls become gates?
+  'cool-then-warm': s => (s.season === 1 ? 'c' : 'w'),
 };
 function careful(c, onGift) {
+  if (c.kind === 'return') return 'w';
   if (c.kind === 'ask') return c.gift ? onGift : 'w';
   const d = BY_ID[c.id];
   return d.type === 'over' ? 'c' : d.type === 'dilemma' ? d.urgent : 'w';
 }
 
 export function play(name, seed, opts) {
-  const s = newSeason(seed, opts), r = rng(seed ^ 0x5bd1e995), bot = BOTS[name];
+  return run(newSeason(seed, opts), BOTS[name], rng(seed ^ 0x5bd1e995));
+}
+// A village's year: the same bot, season after season (`seasons` of them, YEAR by default). Returns every season.
+export function playYear(name, seed, opts, seasons = YEAR) {
+  const r = rng(seed ^ 0x5bd1e995), bot = BOTS[name], out = [run(newSeason(seed, opts), bot, r)];
+  while (out.length < seasons) out.push(run(nextSeason(out.at(-1), undefined, opts), bot, r));
+  return out;
+}
+function run(s, bot, r) {
   for (let guard = 0; !s.done && guard < 200; guard++) {
     const c = card(s);
     if (c.kind === 'news' || c.kind === 'winter') { act(s, 'n'); continue; }
@@ -80,5 +91,34 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   need(by['always-warm'].left > by.careful.left, 'the warm light’s overreach costs families in winter');
   need(by['always-cool'].coins > by.careful.coins && by['always-cool'].grain > by.careful.grain * 0.8, 'the cool road is richer: its pleasures are real');
   need(by.careful.folk > by['always-cool'].folk, 'a careful keeper keeps more people in the village');
+  // ---------------------------------------------------------------- the year: four seasons of one village
+  const years = Math.max(100, Math.round(seeds / 4));
+  const yrows = Object.keys(BOTS).map(name => yearSummary(name, years));
+  console.log(`\nThe year: ${years} villages each, ${YEAR} seasons\n`);
+  console.log('| Bot | Seasons 2-4 endings | Year garden | Came back | Old walls mended | Families left | Brought back | Unripe at year end | Folk | Grain | Coins |');
+  console.log('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  for (const r of yrows) console.log(`| ${r.name} | ${top(r.later)} | ${top(r.year)} | ${f1(r.back)} | ${f1(r.mendedOld)} | ${f1(r.left)} | ${f1(r.brought)} | ${f1(r.unripe)} | ${f1(r.folk)} | ${f1(r.grain)} | ${f1(r.coins)} |`);
+  const yb = Object.fromEntries(yrows.map(r => [r.name, r])), yshare = (n, e) => (yb[n].year[e] ?? 0) / years;
+  console.log('');
+  need(yshare('careful', 'orchard') >= 0.95 && (yb.careful.later.orchard ?? 0) >= 0.95 * years * (YEAR - 1), `a careful keeper's year is an orchard (${top(yb.careful.year)})`);
+  need(yshare('always-cool', 'court') === 1 && yb['always-cool'].later.court === years * (YEAR - 1), `the cool road's year is a court (${top(yb['always-cool'].year)})`);
+  for (const n of ['tap-right', 'tap-left', 'random', 'alternate']) need(!COMPLETE.some(e => yb[n].later[e]) && !COMPLETE_YEAR.some(e => yb[n].year[e]), `${n}: no complete season or year (${top(yb[n].year)})`);
+  need(yb['cool-then-warm'].mendedOld >= 1, `a keeper who turns mends old walls in later seasons (${f1(yb['cool-then-warm'].mendedOld)} a year)`);
+  need(yb.careful.back >= 2 * (YEAR - 1) * 0.8, `people come back across the year (${f1(yb.careful.back)} for careful)`);
   if (fails) { console.log(`\n${fails} failed`); process.exit(1); }
+}
+
+export function yearSummary(name, years, opts) {
+  const out = { name, later: {}, year: {}, back: 0, mendedOld: 0, left: 0, brought: 0, unripe: 0, folk: 0, grain: 0, coins: 0 };
+  for (let seed = 1; seed <= years; seed++) {
+    const y = playYear(name, seed, opts), last = y.at(-1), items = garden(last).items;
+    for (const s of y.slice(1)) out.later[ending(s)] = (out.later[ending(s)] ?? 0) + 1;
+    const e = yearEnding(last); out.year[e] = (out.year[e] ?? 0) + 1;
+    out.back += y.reduce((n, s) => n + s.log.filter(x => x.kind === 'return' && x.id !== 'ret.home' && x.id !== 'ret.wall').length, 0) / years;
+    out.mendedOld += items.filter(i => i.kind === 'gate' && i.mendedSeason > i.season).length / years;
+    out.left += y.reduce((n, s) => n + s.left, 0) / years; out.brought += items.filter(i => i.kind === 'home').length / years;
+    out.unripe += items.filter(i => i.unripe).length / years;
+    out.folk += last.vil.folk / years; out.grain += last.vil.grain / years; out.coins += last.vil.coins / years;
+  }
+  return out;
 }

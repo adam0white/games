@@ -9,7 +9,9 @@ import {
   newSeason, card, act, choose, ack, sides, voice, ending, garden, decisions, switches, turns, toSave, fromSave, isPrefix, winterOutcome,
   DECK, HARD, LATER, BY_ID, SAVE_KEY, SAVE_VERSION, COMPLETE, MASK_AT, WINTER, DAYS,
 } from './sim.js';
-import { play, summary, BOTS } from './bots.mjs';
+import * as SIM from './sim.js';
+import * as BOTMOD from './bots.mjs';
+const { play, summary, BOTS } = BOTMOD;
 
 const mutate = (process.argv.find(a => a.startsWith('--mutate=')) ?? '').split('=')[1] ?? '';
 const SEEDS = 600;
@@ -153,13 +155,30 @@ line('3. winter: the store feeds the village, coins buy what is short, and when 
   assert.ok(summary('always-warm', 200, opts).left > summary('careful', 200, opts).left, 'the overreach costs nothing in winter');
 });
 
-// ---------------------------------------------------------------- pass line 7: the save
-line('7. the save key and format are versioned from day one', () => {
-  assert.equal(SAVE_KEY, 'advisors:season:v1');
-  assert.equal(SAVE_VERSION, 1);
+// ---------------------------------------------------------------- pass line 7: the save (v2 since round 2: a village of seasons)
+line('7. the save key and format are versioned: v2 now, and the v1 key is read for migration', () => {
+  assert.equal(SAVE_KEY, 'advisors:season:v2');
+  assert.equal(SAVE_VERSION, 2);
+  assert.equal(SIM.LEGACY_KEY, 'advisors:season:v1');
   const page = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
   assert.match(page, /SAVE_KEY/, 'the page saves under SAVE_KEY');
+  assert.match(page, /LEGACY_KEY/, 'the page reads the v1 key');
   assert.doesNotMatch(page, /['"]advisors:season:v[0-9]+['"]/, 'the page names no key of its own');
+});
+line('7. a v1 save from round 1 migrates and replays to the same season (golden saves made from the round-1 code)', () => {
+  const golden = JSON.parse(readFileSync(new URL('./golden-v1.json', import.meta.url), 'utf8'));
+  for (const g of golden) {
+    const s = fromSave({ v: 1, seed: g.save.seed, acts: [...g.save.acts] });
+    assert.ok(s, `seed ${g.save.seed}: the v1 save did not load`);
+    const cards = []; const t = newSeason(g.save.seed); for (const a of g.save.acts) { cards.push(card(t).id); act(t, a); }
+    assert.equal(cards.join(' '), g.cards, `seed ${g.save.seed}: the deal changed`);
+    const gd = garden(s);
+    assert.deepEqual([s.day, s.done, s.vil, s.blur, s.left], [g.day, g.done, g.vil, g.blur, g.left], `seed ${g.save.seed}: the village`);
+    assert.deepEqual({ trees: gd.trees, people: gd.people, walls: gd.walls, gates: gd.gates, doors: gd.doors, empty: gd.empty, unripe: gd.unripe }, g.garden, `seed ${g.save.seed}: the garden`);
+    assert.equal(s.done ? ending(s) : null, g.ending);
+    assert.equal(SIM.heartState(s), SIM.heartState({ heart: g.heart }), `seed ${g.save.seed}: the heart`);
+    assert.equal(toSave(s).v, 2, 'a migrated save is written as v2');
+  }
 });
 line('7. a season saved mid-way comes back exactly, and goes on the same', () => {
   for (let seed = 1; seed <= 100; seed++) {
@@ -177,15 +196,23 @@ line('7. known bad: an unversioned, wrong-version or tampered save is refused, n
   const a = newSeason(3); act(a, 'w');
   const ok = toSave(a);
   assert.equal(fromSave({ ...ok, v: undefined }), null);
-  assert.equal(fromSave({ ...ok, v: 2 }), null);
-  assert.equal(fromSave({ ...ok, acts: ['n'] }), null, 'a news act on a day card is not a legal save');
-  assert.equal(fromSave({ ...ok, acts: [...ok.acts, ...Array(80).fill('w')] }), null, 'acts past the season end');
+  assert.equal(fromSave({ ...ok, v: 3 }), null);
+  assert.equal(fromSave({ v: 2, seed: a.seed, acts: a.acts }), null, 'a v2 save in the v1 shape');
+  assert.equal(fromSave({ ...ok, seasons: [{ seed: 3, acts: ['n'] }] }), null, 'a news act on a day card is not a legal save');
+  assert.equal(fromSave({ ...ok, seasons: [{ seed: 3, acts: [...ok.seasons[0].acts, ...Array(80).fill('w')] }] }), null, 'acts past the season end');
+  assert.equal(fromSave({ v: 2, seasons: [{ seed: 3, acts: ['w'] }, { seed: 4, acts: [] }] }), null, 'a second season after an unfinished first');
+  assert.equal(fromSave({ v: 2, seasons: [] }), null, 'no season at all');
 });
 line('7. two tabs: a save that is not an earlier point of ours is never overwritten, and the page listens for it', () => {
   const a = newSeason(9); act(a, 'w'); const early = toSave(a); act(a, 'c'); const late = toSave(a);
   assert.ok(isPrefix(early, late)); assert.ok(!isPrefix(late, early));
   const other = newSeason(9); act(other, 'c'); assert.ok(!isPrefix(toSave(other), late), 'a different branch is not a prefix');
   assert.ok(!isPrefix(toSave(newSeason(10)), late), 'another season is not a prefix');
+  // across seasons: the finished first season is an earlier point of the second
+  const y = BOTMOD.playYear('random', 9, {}, 2), first = toSave(y[0]), second = toSave(y[1]);
+  assert.ok(isPrefix(first, second), 'season 1 is an earlier point of season 2');
+  assert.ok(!isPrefix(second, first));
+  assert.ok(!isPrefix(toSave(BOTMOD.playYear('random', 10, {}, 2)[1]), second), 'another village is not a prefix');
   const page = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
   assert.match(page, /isPrefix\(/, 'the page checks the stored save before writing');
   assert.match(page, /addEventListener\('storage'/, 'the page listens for another tab');
@@ -193,6 +220,125 @@ line('7. two tabs: a save that is not an earlier point of ours is never overwrit
 line('7. no restart inside a season: the sim has no undo, and a finished season takes no more acts', () => {
   const s = play('random', 11);
   assert.ok(s.done); assert.equal(act(s, 'w'), false); assert.equal(card(s), null);
+});
+
+// ---------------------------------------------------------------- continuity (round 2): the same village, season after season
+// The owner: "sad at the short end of each game … don't like the idea of restarting". Begin another season goes on with
+// the same village and garden, up to YEAR seasons.
+line('year: another season continues the same village; trees and walls stay; the save carries every season', () => {
+  assert.equal(SIM.YEAR, 4);
+  for (let seed = 1; seed <= 200; seed++) {
+    const [s1, s2] = BOTMOD.playYear('random', seed, {}, 2);
+    assert.equal(s2.season, 2);
+    const g1 = garden(s1).items, g2 = garden(s2).items;
+    for (const it of g1.filter(i => i.kind === 'tree')) assert.ok(g2.some(j => j.kind === 'tree' && j.id === it.id && j.day === it.day && j.season === 1), `seed ${seed}: a season-1 tree is gone`);
+    for (const it of g1.filter(i => i.kind === 'wall')) assert.ok(g2.some(j => ['wall', 'gate', 'door'].includes(j.kind) && j.id === it.id && j.day === it.day && j.season === 1), `seed ${seed}: a season-1 wall is gone`);
+    assert.equal(g2.filter(i => i.kind === 'empty' && i.season === 1).length + g2.filter(i => i.kind === 'home' && i.season === 1).length, g1.filter(i => i.kind === 'empty').length, `seed ${seed}: a family who left came back by itself`);
+    const back = fromSave(JSON.parse(JSON.stringify(toSave(s2))));
+    assert.ok(back, `seed ${seed}: the two-season save did not load`); assert.equal(back.season, 2);
+    assert.deepEqual(garden(back), garden(s2)); assert.deepEqual(back.vil, s2.vil);
+    assert.equal(toSave(s2).seasons.length, 2);
+  }
+});
+line('year: at least two people from season 1 come back in season 2, changed by what was done to them', () => {
+  let two = 0, n = 0;
+  const variants = {};
+  for (const name of Object.keys(BOTS)) for (let seed = 1; seed <= 150; seed++) {
+    const [s1, s2] = BOTMOD.playYear(name, seed, {}, 2); n++;
+    const rets = s2.log.filter(e => e.kind === 'return' && SIM.RETURNERS.includes(e.root) && e.fromSeason === 1);
+    if (rets.length >= 2) two++;
+    for (const e of rets) {
+      // the cause is in season 1's log: that person was met on that day
+      assert.ok(s1.log.some(x => x.day === e.from && x.id === e.root && x.kind === 'day'), `${name} seed ${seed}: ${e.id} has no cause in season 1`);
+      // hurt if that person's wall or door still stood when the season closed (unless a carried consequence settled it first)
+      const stood = s1.items.some(i => i.day === e.from && i.id === e.root && ['wall', 'door'].includes(i.kind));
+      const settled = s2.log.some(x => x.fromSeason === 1 && x.from === e.from && x.root === e.root && x.kind === 'ask' && x.day < e.day);
+      if (!settled) assert.equal(e.variant, stood ? 'hurt' : 'kind', `${name} seed ${seed}: ${e.id} came back as ${e.variant}`);
+      variants[e.variant] = (variants[e.variant] ?? 0) + 1;
+    }
+    assert.ok(rets.some(e => e.root === 'stranger'), `${name} seed ${seed}: the day-1 stranger did not come back`);
+  }
+  assert.ok(two / n >= 0.95, `only ${two} of ${n} second seasons brought back two people`);
+  assert.ok(variants.kind && variants.hurt, `both ways back seen: ${JSON.stringify(variants)}`);
+});
+line('year: a later season can mend an old wall; folk who left stay gone unless brought back', () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    // cool all of season 1, warm all of season 2
+    const y = BOTMOD.playYear('cool-then-warm', seed, {}, 2), s2 = y[1];
+    const old = garden(s2).items.filter(i => i.season === 1 && ['wall', 'gate', 'door'].includes(i.kind));
+    assert.ok(old.some(i => i.kind === 'gate' && i.mendedSeason === 2), `seed ${seed}: no season-1 wall was mended in season 2`);
+    const cool = BOTMOD.playYear('always-cool', seed, {}, 2)[1];
+    assert.ok(!garden(cool).items.some(i => i.kind === 'gate' && i.season === 1), `seed ${seed}: a wall mended itself`);
+  }
+  let brought = 0, left = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const [s1, s2] = BOTMOD.playYear('always-warm', seed, {}, 2);
+    if (!s1.items.some(i => i.kind === 'empty')) continue; left++;
+    const home = s2.log.find(e => e.id === 'ret.home');
+    if (home && home.pick === 'w') { brought++; assert.ok(garden(s2).items.some(i => i.kind === 'home' && i.season === 1 && i.back === 2), `seed ${seed}: brought back but no house`); }
+    const cool = BOTMOD.playYear('always-cool', seed, {}, 2)[1];
+    assert.ok(!garden(cool).items.some(i => i.kind === 'home'), `seed ${seed}: a family came back by itself`);
+  }
+  assert.ok(left > 50 && brought > 0, `families left in ${left} first seasons, brought back in ${brought}`);
+});
+line('year: a consequence still on its way at a season’s close arrives early next season and ripens its thing; the last season keeps it unripe', () => {
+  let carried = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const y = BOTMOD.playYear('always-warm', seed, {}, SIM.YEAR);
+    for (let k = 0; k < y.length - 1; k++) {
+      const unripe = y[k].items.filter(i => i.unripe);
+      for (const it of unripe) {
+        const next = y[k + 1], came = next.log.find(e => e.fromSeason === k + 1 && e.from === it.day && e.root === it.id);
+        if (!came) continue; carried++;
+        assert.ok(came.day <= 3, `seed ${seed}: arrived on day ${came.day}`);
+        const later = garden(next).items.find(i => i.season === k + 1 && i.day === it.day && i.id === it.id && i.kind === it.kind);
+        assert.ok(later && !later.unripe, `seed ${seed}: ${it.id} did not ripen`);
+      }
+    }
+    assert.ok(garden(y.at(-1)).items.some(i => i.unripe), `seed ${seed}: the last season left nothing unripe`);
+  }
+  assert.ok(carried > 150, `only ${carried} consequences carried`);
+});
+line('year: the year closes after four seasons; a fifth is refused; the closing garden has an ending of its own', () => {
+  const y = BOTMOD.playYear('careful', 5, {}, SIM.YEAR);
+  assert.equal(y.length, 4); assert.ok(y[3].done);
+  assert.equal(SIM.nextSeason(y[3]), null, 'a fifth season');
+  assert.ok(SIM.yearEnding(y[3]));
+  assert.equal(SIM.yearEnding(y[2]), null, 'no year ending before the fourth season closes');
+  const five = toSave(y[3]); five.seasons.push({ seed: 1, acts: [] });
+  assert.equal(fromSave(five), null, 'a five-season save');
+});
+line('year: every card that comes back from an earlier season names that season and day, and its cause is there', () => {
+  for (const name of Object.keys(BOTS)) for (let seed = 1; seed <= 60; seed++) {
+    const y = BOTMOD.playYear(name, seed, {}, SIM.YEAR);
+    for (const s of y) for (const e of s.log.filter(e => e.fromSeason && e.fromSeason !== s.season)) {
+      assert.ok(e.fromSeason < s.season && Number.isInteger(e.from), `${name} seed ${seed}: ${e.id}`);
+      const cause = y[e.fromSeason - 1].log.find(x => x.day === e.from && (x.id === e.root || x.root === e.root || x.id === e.src));
+      assert.ok(cause, `${name} seed ${seed}: ${e.id} in season ${s.season} has no cause on day ${e.from} of season ${e.fromSeason}`);
+    }
+  }
+});
+line('year: known bad: a returning person with no past is refused', () => {
+  const [s1] = BOTMOD.playYear('always-warm', 7, {}, 1);
+  const s2 = SIM.nextSeason(s1);
+  s2.queue.unshift({ kind: 'return', id: 'ret.apples', root: 'apples', day: 1, from: 4, fromSeason: 1, variant: 'hurt' });
+  if (mutate === 'orphan') { s2.strict = false; }
+  assert.throws(() => SIM.choose(s2, 'w'), /without its cause|no past/);
+});
+line('year: tapping one side, or at random, never completes a season or the year (1500 years each)', () => {
+  for (const name of ['tap-right', 'tap-left', 'random']) for (let seed = 1; seed <= 1500; seed++) {
+    const y = BOTMOD.playYear(name, seed, opts, SIM.YEAR);
+    for (const s of y) assert.ok(!COMPLETE.includes(ending(s)), `${name} seed ${seed} season ${s.season}: ${ending(s)}`);
+    assert.ok(!SIM.COMPLETE_YEAR.includes(SIM.yearEnding(y.at(-1))), `${name} seed ${seed}: year ${SIM.yearEnding(y.at(-1))}`);
+  }
+});
+line('year: careful reaches the orchard in every season and the year; always-cool the court in every season and the year', () => {
+  const tally = (name, k) => { const o = {}; for (let seed = 1; seed <= 300; seed++) { const y = BOTMOD.playYear(name, seed, opts, SIM.YEAR); const e = k === 'year' ? SIM.yearEnding(y.at(-1)) : ending(y[k]); o[e] = (o[e] ?? 0) + 1; } return o; };
+  for (const k of [1, 2, 3, 'year']) {
+    const c = tally('careful', k), cool = tally('always-cool', k);
+    assert.ok((c.orchard ?? 0) >= 285, `careful ${k}: ${JSON.stringify(c)}`);
+    assert.equal(cool.court, 300, `always-cool ${k}: ${JSON.stringify(cool)}`);
+  }
 });
 
 // ---------------------------------------------------------------- words
@@ -214,9 +360,20 @@ line('words: every key in both languages, courses at most eight words, every con
     }
     for (const d of DECK) for (const k of [`${d.id}.w`, `${d.id}.c`, `${d.id}.c.mask`]) if (tb[k]) assert.ok(tb[k].split(/\s+/).length <= 9, `${l} ${k} is long`);
     assert.deepEqual(Object.keys(words.tables.en).filter(k => !(k in tb)), [], `${l} lacks keys`);
+    for (const who of SIM.RETURNERS) for (const f of ['kind', 'hurt', 'kind.w', 'kind.c', 'hurt.w', 'hurt.c', 'say', 'mend', 'after', 'wall']) {
+      assert.ok(tb[`ret.${who}.${f}`], `${l} ret.${who}.${f}`);
+      if (/\.[wc]$/.test(f)) assert.ok(tb[`ret.${who}.${f}`].split(/\s+/).length <= 9, `${l} ret.${who}.${f} is long`);
+    }
+    for (const k of ['ret.home', 'ret.home.w', 'ret.home.c', 'ret.wall', 'ret.wall.w', 'ret.wall.c', 'seasonDay', 'fromSeasonDay', 'againN', 'newVillage', 'yearOf', 'homeLine']) assert.ok(tb[k], `${l} ${k}`);
+    for (const e of ['orchard', 'court', 'open', 'mended', 'walled', 'tangle']) assert.ok(tb[`year_${e}`] && tb[`year_${e}_line`], `${l} year_${e}`);
+    for (const name of ['random', 'careful', 'always-cool', 'cool-then-warm']) for (let seed = 1; seed <= 20; seed++) for (const ss of BOTMOD.playYear(name, seed)) for (const e of ss.log.filter(e => e.kind === 'return')) {
+      const c = { kind: 'return', id: e.id, variant: e.variant };
+      assert.ok(tb[SIM.returnKey(c)], `${l} ${SIM.returnKey(c)}`);
+      for (const who of ['w', 'c']) assert.ok(tb[SIM.voice({ blur: 0 }, c, who).key], `${l} voice ${SIM.voice({ blur: 0 }, c, who).key}`);
+    }
   }
   const all = JSON.stringify(words.tables).toLowerCase();
-  for (const bad of ['good', 'evil', 'sin', 'heaven', 'hell', 'angel', 'devil', 'god', 'allah', 'cennet', 'cehennem', 'şeytan', 'melek', 'günah', 'ibret']) {
+  for (const bad of ['good', 'evil', 'sin', 'heaven', 'hell', 'angel', 'devil', 'god', 'allah', 'cennet', 'cehennem', 'şeytan', 'melek', 'günah', 'ibret', 'sevap', 'nefis']) {
     assert.ok(!new RegExp(`\\b${bad}\\b`, 'u').test(all), `the words say "${bad}"`);
   }
 });
