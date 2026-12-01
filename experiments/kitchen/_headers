@@ -6,3 +6,9 @@
   Cache-Control: public, max-age=31536000, immutable
 /models/*
   Cache-Control: public, max-age=31536000, immutable
+# Security headers for every page of the game. Tested against the live page in Chromium and WebKit with no violations
+# (data:/blob: images are the menu thumbnails and three.js textures; human.adamwhite.work takes the play records).
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: https://human.adamwhite.work https://cloudflareinsights.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

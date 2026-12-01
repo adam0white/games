@@ -1273,3 +1273,14 @@ something the lab has no record of; it is not reconstructed here.
   - a "chef's special" on the menu card that the player sets before a day, which guests order more often;
   - in a Rush, choosing which guest's ticket to cook first. The ticket tap already does part of this.
 - **The Wheel window.** Keep the Wheel button up until the player starts the catch (a Catch button beside it) rather than for 1.6 s. Or show it locked, with "Bistro", before rank 2, so players know it exists.
+
+## Audit pass (2026-12-01): wording, saved data, records, headers
+
+Pass line: three read-only reviews (bugs, cheating and trust, English and Turkish wording); fix what holds up, with a check for each.
+
+- **Wording.** Both languages have the same keys and placeholders (checked by script). Fixed: "Three strikes!" (a robbery or a lost fight is a strike too), rank names in Turkish ("{stars} rütbesi gerek", "Bu rütbede en iyi"), "Move up to {rank}" (was "Become a The Top Table"), Turkish microwave was "Fırın" (oven), two fruit bowls with one Turkish name, coins called "jeton" once, the keyboard line now lists chop, blend and ring up, "a ticket is full" instead of "a dish is ready" in the switch-freely lines, one Turkish word for a wheel action ("hamle"), "Gök" for sky everywhere, and a dozen smaller Turkish grammar fixes.
+- **Still open, wording.** Story scenes, missions and daily specials (`story/*.json`) are English only, so a Turkish player reads them in English. Screen-reader labels in `index.html` are English only. 🔥 is not named anywhere.
+- **Saved story.** `kitchen-story` was adopted with only `seen` checked. A hand-edited or broken value stopped a day from starting (`wantedDishes` and `count` threw) and its text reached `innerHTML`. Now `story.clean()` keeps only well-formed parts, and `banner()` builds its text with `textContent`. Check: `bots.mjs` "story save cleaned".
+- **Play records.** Any run driven by a `window.kitchen*` test hook, `?seed=` or `?recipe=` now carries `tampered: 1` in `rec.start`, and the first hook call sends a `hook` event. The record endpoint authenticates nothing, so lab counts stay untrusted for decisions: count distinct players over days, not raw records.
+- **`?recipe=`** used `in`, so `?recipe=toString` passed; now `Object.hasOwn`.
+- **Headers.** `/kitchen/*` now sends a Content-Security-Policy, nosniff and a Referrer-Policy. Tested by injecting the policy into the live page in Chromium and WebKit: no violations through load and the first day; a stricter control policy did report violations, so the test can fail.

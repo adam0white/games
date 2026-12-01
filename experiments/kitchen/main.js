@@ -21,6 +21,8 @@ import { trail } from '../kit/feel.js';
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
+let tampered = query.has('seed') || query.has('recipe');
+function tamperMark() { return tampered ? { tampered: 1 } : {}; }
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 W.apply();
 
@@ -39,7 +41,7 @@ function adopt(old) {
 adopt(readJson(KEY, null));
 // The story's progress lives in its own key so the game save keeps its first shape.
 const STORY_KEY = 'kitchen-story';
-{ const st = readJson(STORY_KEY, null); if (st && typeof st === 'object' && Array.isArray(st.seen)) save.story = st; }
+{ const st = story.clean(readJson(STORY_KEY, null)); if (st) save.story = st; }   // a hand-edited or broken story save is cleaned, never trusted
 const store = () => { writeJson(KEY, { ...save, story: undefined }); if (save.story) writeJson(STORY_KEY, save.story); };
 // Tool skins (cosmetic; their own key): what the glove holds when chopping, and the sound it makes.
 const TOOLS_KEY = 'kitchen-tools';
@@ -235,7 +237,7 @@ function beginDay() {
   for (const m of art.guests) m.gone = true;
   const seed = query.has('seed') ? Number(query.get('seed')) >>> 0 : (Date.now() ^ save.day * 7919) >>> 0;
   let plan = save.tutorial ? sim.dayPlan(save, seed) : sim.TUTORIAL_DAY.slice();
-  if (save.tutorial && query.get('recipe') in RECIPES) plan = plan.map(p => ({ ...p, recipe: query.get('recipe') })); // for checks and the owner's tries
+  if (save.tutorial && Object.hasOwn(RECIPES, query.get('recipe') ?? '')) plan = plan.map(p => ({ ...p, recipe: query.get('recipe') })); // for checks and the owner's tries
   if (save.tutorial && storyBook) {
     if (story.reopen(save, storyBook.beats).length) store();
     const menuNow = sim.menuFor(save);
@@ -249,7 +251,7 @@ function beginDay() {
   staff.forEach(m => { m.model = null; if (m.kind === 'owed' && rr() < sim.REBEL_CHANCE) day.rebels.push({ at: 1 + Math.floor(rr() * Math.max(1, plan.length - 1)), who: m }); });
   staffIn();
   song?.start(seed);
-  rec.start({ day: save.day, tier: save.tier, grade: +gradeNow().toFixed(2), tutorial: !save.tutorial, pace: opts.get('pace'), lag: opts.get('lag'), look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
+  rec.start({ ...tamperMark(), day: save.day, tier: save.tier, grade: +gradeNow().toFixed(2), tutorial: !save.tutorial, pace: opts.get('pace'), lag: opts.get('lag'), look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
   paused = false; snd.release(); show('play'); hud();
   if (storyBook) { const d = story.due(save, storyBook.beats); storyQueue = d.cards.slice(); storyToasts = d.toasts.slice(); for (const b of d.toasts) story.see(save, b); store(); }
   nextStory(); missionChip();
@@ -1239,7 +1241,7 @@ function beginRush() {
   day = { rush, plan: [], i: 0, served: 0, earned: 0, tips: 0, stars: [], seed, t0: clock, extras: 0, robbed: 0, rebels: [], line: null, next: 0, arriveT: 0, lost: 0, pickT: 0 };
   lastMode = 'rush';
   song?.start(seed);
-  rec.start({ mode: 'rush', night, juggle: rush.juggle ? 1 : 0, lag: opts.get('lag'), grade: +gradeNow().toFixed(2), x: +rushMul.catch.toFixed(2), gear: Object.keys(rush.G).join(' '), mission: rush.mission, rung: ri != null ? ri + 1 : 0, need: rush.need, fails: ri != null ? rushSave.fails[ri] ?? 0 : 0, people: opts.get('people'), pace: opts.get('pace'), day: save.day, tier: save.tier, tutorial: false, look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
+  rec.start({ ...tamperMark(), mode: 'rush', night, juggle: rush.juggle ? 1 : 0, lag: opts.get('lag'), grade: +gradeNow().toFixed(2), x: +rushMul.catch.toFixed(2), gear: Object.keys(rush.G).join(' '), mission: rush.mission, rung: ri != null ? ri + 1 : 0, need: rush.need, fails: ri != null ? rushSave.fails[ri] ?? 0 : 0, people: opts.get('people'), pace: opts.get('pace'), day: save.day, tier: save.tier, tutorial: false, look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
   paused = false; snd.release(); show('play'); hud();
   toSky();
   banner(ri != null ? t('shiftN', { n: ri + 1 }) : t(night === 'rush' ? 'rushGo' : 'night_' + night), ri != null && ri > 0 ? `${t('night_' + night)}${lastReplay ? '' : ` · ${t('shiftNeed', { s: '★'.repeat(rush.need) })}`}` : t(night === 'rush' ? 'rushGoSub' : 'nightGo_' + night));
@@ -1692,7 +1694,7 @@ function missionChip() {
 let waits = [];
 function wait(sec, fn) { waits.push({ at: clock + sec, fn, g }); }
 function banner(text, sub = '') {
-  const b = $('banner'); b.innerHTML = `<span class="plate">${text}${sub ? `<small>${sub}</small>` : ''}</span>`;   // on a plate: a banner must read over the sign, the awning and the sky b.style.display = 'block';
+  const b = $('banner'); const plate = document.createElement('span'); plate.className = 'plate'; plate.textContent = text; if (sub) { const sm = document.createElement('small'); sm.textContent = sub; plate.append(sm); } b.replaceChildren(plate);   // on a plate: a banner must read over the sign, the awning and the sky b.style.display = 'block';
   b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
   clearTimeout(banner.t); banner.t = setTimeout(() => b.classList.remove('on'), sub ? 1800 : 1000);
 }
@@ -1941,4 +1943,9 @@ window.kitchenAlive = () => { if (g?.catch) { g.catch.got = {}; g.catch.tray = [
 window.kitchenChopLow = () => cook?.kind === 'chop' ? { flying: cook.bits.filter(b => b.t > 0 && b.t < 1 && b.m.position.y > b.y0 + 0.005).length, pieces: cook.pieces.filter(p => !p.done).map(p => ({ id: p.id, low: +(lowOf(p.m) - boardTop()).toFixed(4) })), bits: cook.bits.filter(b => { if (b.t < 1) return false; const bb = new art.THREE.Box3().setFromObject(art.board); return b.m.position.x > bb.min.x && b.m.position.x < bb.max.x && b.m.position.z > bb.min.z && b.m.position.z < bb.max.z; }).map(b => +(lowOf(b.m) - boardTop()).toFixed(4)) } : null;
 // For checks: every ingredient laid on the board the old way (a fixed height) and seated; lowest point above the board top.
 window.kitchenBoardFit = () => Object.keys(ING).map(id => { const m = lie(art.item(itemModel(id), 0.24)); m.position.set(0, TOP + 0.045, 0.12); const old = +(lowOf(m) - boardTop()).toFixed(4); seat(m); return { id, old, now: +(lowOf(m) - boardTop()).toFixed(4) }; });
+// Runs driven by a test hook or a test URL are marked in the lab record, so they never count as ordinary play.
+for (const k of ['kitchenWheel', 'kitchenFight', 'kitchenCall', 'kitchenThrow', 'kitchenMood', 'kitchenRush', 'kitchenRushAct', 'kitchenSkipCatch', 'kitchenGolden', 'kitchenAlive']) {
+  const f = window[k]; if (typeof f !== 'function') continue;
+  window[k] = (...a) => { if (!tampered) { tampered = true; rec.event('hook', { id: k }); } return f(...a); };
+}
 window.kitchenScreen = (x, y, z) => art && art.toScreen(new art.THREE.Vector3(x, y, z));
