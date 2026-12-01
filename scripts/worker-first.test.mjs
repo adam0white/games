@@ -79,6 +79,31 @@ test('a visit is counted with five coarse labels and nothing else', async () => 
   assert.equal((await viaWorker.fetch(new Request('https://play.adamwhite.work/r', { method: 'POST', body: 'p=/', headers: ua }), counting)).status, 204);
 });
 
+test('a visit from another site, an oversized body or a busy address writes nothing', async () => {
+  const points = [];
+  const ua = { 'User-Agent': 'Mozilla/5.0 (iPhone) Mobile Safari' };
+  const env = (limit = async () => ({ success: true })) => ({ VISITS: { writeDataPoint: point => points.push(point) }, VISIT_LIMIT: { limit } });
+  const send = (init, e = env(), url = 'https://play.adamwhite.work/r') => visit(new Request(url, { method: 'POST', body: 'p=/lantern/&d=phone', ...init, headers: { ...ua, ...init?.headers } }), e, ['lantern']);
+  // Another site's page cannot spend its visitors on this count: an <img> GET, a form or a beacon from there.
+  assert.equal((await send({ method: 'GET', body: undefined, headers: { 'Sec-Fetch-Site': 'cross-site' } }, env(), 'https://play.adamwhite.work/r?p=/lantern/&ref=spam.example')).status, 204);
+  assert.equal((await send({ headers: { 'Sec-Fetch-Site': 'same-site' } })).status, 204);
+  assert.equal((await send({ headers: { Origin: 'https://evil.example' } })).status, 204);
+  assert.equal(points.length, 0, 'a cross-site visit is not counted');
+  // An oversized body is refused before it is read in full.
+  assert.equal((await send({ body: 'p=/lantern/&pad=' + 'x'.repeat(4096) })).status, 204);
+  assert.equal(points.length, 0, 'an oversized body is not counted');
+  // One address past the limit is not counted; a limiter that fails does not lose real visits.
+  assert.equal((await send({}, env(async () => ({ success: false })))).status, 204);
+  assert.equal(points.length, 0, 'a limited address is not counted');
+  await send({}, env(async () => { throw new Error('limiter down'); }));
+  assert.equal(points.length, 1);
+  // The page's own beacon, with and without the fetch metadata headers older browsers leave out.
+  await send({ headers: { 'Sec-Fetch-Site': 'same-origin', Origin: 'https://play.adamwhite.work' } });
+  await send({});
+  assert.equal(points.length, 3);
+  assert.deepEqual(points.at(-1).blobs, ['lantern', 'none', 'none', 'XX', 'phone']);
+});
+
 test('visit labels are bounded', () => {
   assert.deepEqual(SOURCES, ['hn', 'gt', 'li', 'friend', 'x', 'rd', 'dc', 'wa']);
   assert.equal(sourceOf('friend'), 'friend');

@@ -274,6 +274,9 @@ test('public board requires opt-in, hides identity, and removal takes effect imm
   assert.deepEqual(arena.board(), []);
   assert.equal(lobby(0, 'profile', { alias: 'x<y', publicAlias: true }).status, 400);
   assert.equal(lobby(0, 'profile', { alias: 'Scout', publicAlias: 1 }).status, 400);
+  // A rude alias never reaches the public board (kit/names.js, the shared boards' list).
+  for (const alias of ['Fuck you', 'N4zi', 'Sh1t-7', 'Ａｓｓｈｏｌｅ']) assert.equal(lobby(0, 'profile', { alias, publicAlias: true }).status, 400, alias);
+  assert.deepEqual(arena.board(), []);
   const body = { alias: 'Gölge-7', publicAlias: true };
   const published = lobby(0, 'profile', body);
   assert.deepEqual(published.board, [{ alias: body.alias, rating: 1500, games: 0, botGames: 0 }]);
