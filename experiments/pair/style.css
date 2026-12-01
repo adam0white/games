@@ -51,6 +51,7 @@ button.link { background: none; border: none; font-size: .8em; font-weight: 600;
 .lab-toggle { font-size: .85em; }
 .kit-home { color: var(--coralDark); font-size: .85em; }
 .quietRow { margin: 0; }
+.naming #blurb { display: none; } /* the names take the blurb's place */
 #namesBox { display: flex; gap: 8px; justify-content: center; margin: .2em 0 .4em; }
 #namesBox input { font: inherit; font-size: 16px; width: 9em; min-width: 0; flex: 1 1 0; max-width: 11em; padding: .45em .7em; border-radius: 14px; border: 2px solid #f0c3b5; background: #fff; color: var(--ink); -webkit-user-select: text; user-select: text; }
 
@@ -137,7 +138,6 @@ button.link { background: none; border: none; font-size: .8em; font-weight: 600;
   #menu h1 { margin-top: 0; }
   .lab-notice, .privacy { font-size: .64em !important; }
   #menu p { margin: .25em 0; }
-  .naming #blurb { display: none; }
   .controls { gap: 4px; } .controls button { padding-inline: 9px; }
   .ideas { gap: 4px; } .ideas li { padding: 4px 8px 4px 4px; }
   h1 { font-size: 1.8em; } .logo { height: 42px; } .bub { width: 40px; height: 32px; }

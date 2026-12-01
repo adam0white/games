@@ -33,3 +33,17 @@ Served at /pair/. A first playable slice, 2026-11-30. Design and pass lines: DES
 - Whether the lab may record that a cheat sheet was opened or kept (not an answer, but outside what the privacy line says).
 - Turkish written by the builder, not read by a native speaker.
 - Time per game is an estimate from taps and reading time (check.mjs line 9), not measured with players.
+
+## Verified (2026-12-01)
+
+- `node experiments/pair/check.mjs`: 21 lines pass; each of the six `--mutate=` rules exits 1.
+- `node experiments/kit/check/phone.mjs pair chromium` and `webkit` (iPhone 13): `pair` and `hint pair` pass.
+- A scratch Playwright sweep (not kept in the repo), Chromium at 320x568, 390x844, 768x1024, 1280x720 and 844x390 and
+  WebKit iPhone 13, English and Turkish: a full game with names (score 7 for the scripted taps, both first players), the
+  cheat sheet for both, keep, reload, notes, delete all; no page scroll, no card scroll, nothing off screen or under the
+  pause button, on every screen; every bank question on the answer, guess and reveal screens at every size in both
+  languages; no "gift"/"hediye" in the rendered text of any screen before the end; Play ready in well under 10 s.
+- The lab wire: every record posted to the lab endpoint (routed, gunzipped, trace included) held no option id, option
+  word (4+ letters), question or name, and held the finished record with the score. Known bad: the same page with answer
+  cards as `<button>` leaked 13 option words, so the check can see a leak.
+- `npm run check:lane`: 234 pass.
