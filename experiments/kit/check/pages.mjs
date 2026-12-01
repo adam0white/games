@@ -667,7 +667,7 @@ export const pageRuns = {
     assert.deepEqual(Object.keys(await page.evaluate(() => JSON.parse(localStorage.getItem('exp:opened')))), [first]);
     await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
     await until(page, () => document.querySelector('main a.card').classList.contains('seen'), 'the opened card is marked after coming back');
-    assert.equal(await page.textContent('#count'), `Opened 1 of ${cards.length} on this device.`);
+    assert.equal(await page.textContent('#count'), cards.length === 1 ? 'All 1 opened on this device.' : `Opened 1 of ${cards.length} on this device.`);
     await page.click('#only');
     assert.equal(await page.isHidden('main a.card'), true, 'the filter hides an opened card');
     await page.reload(); await page.waitForSelector('main a.card', { state: 'attached' });
