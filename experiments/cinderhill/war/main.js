@@ -8,7 +8,7 @@ import { CMD, KIND, MODE, CG, EVENT, REASON, TASK, CASTE, STAGE, MAT, ROOM, TRAI
 import { CAMPAIGN, LINEAGE, LOSS_ANTS, MISSIONS, TRAITS, TIERS, BRANCH, ROAD, VISITOR } from './tables.js';
 import { makeGestures } from '../gestures.js';
 import { GameRenderer, sky } from '../game/gl.js';
-import { noZoom } from '../../kit/zoom.js';
+import { playZoom } from '../../kit/zoom.js';
 import { onLeave, isPauseKey } from '../../kit/pause.js';
 import { sound } from '../../kit/audio.js';
 import { music } from '../../kit/music.js';
@@ -16,7 +16,7 @@ import { lab } from '../../kit/lab.js';
 import { hubLink } from '../../kit/home.js';
 import { settings } from '../../kit/settings.js';
 
-noZoom();
+playZoom(); // menus and text zoom, the hill does not (WCAG 1.4.4)
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
 // A friends' room (experimental): ?room=CODE joins it, &side=1 takes the far hill, &bot=0|1|2 lets the machine play the hill

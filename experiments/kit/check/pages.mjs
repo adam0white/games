@@ -330,7 +330,7 @@ export const pages = {
   // Sky Kitchen: the tray follows one finger during the catch.
   kitchen: {
     seeds: saved('kitchen-save', { v: 1, coins: 140, tier: 1, day: 4, served: 9, best: 60, tutorial: true, sound: true, dayAtTier: 1, built: { tray: 2, knife: 1, stove: 1, micro: 0, blender: 0, tables: 1, decor: 1 } }, 'kitchen:hint'),
-    saveKey: 'kitchen-save', sound: '#sound2', menu: '#quit',
+    saveKey: 'kitchen-save', sound: '#sound2', menu: '#quit', zoom: 'canvas', // menus zoom, the kitchen does not (kit/zoom.js playZoom)
     state: () => window.kitchenState?.(),
     verify: () => { const s = window.kitchenState(); return [s.tier, s.day, s.built, s.sound, s.tutorial]; },
     expect: [1, 4, { tray: 2, knife: 1, stove: 1, micro: 0, blender: 0, tables: 1, decor: 1 }, true, true],
@@ -350,6 +350,7 @@ export const pages = {
   // campaign has its own key; the Nest button is a touch that reaches the game, and a drag on the ground must not throw.
   cinderhill: {
     seeds: { 'cinderhill:war:view': 'top', 'cinderhill:war:size': '1', 'cinderhill:war:guided': '1', 'cinderhill:war:campaign': JSON.stringify({ v: 1, done: { crossing: 1 }, forks: {} }) },
+    zoom: 'canvas', // menus zoom, the hill does not (kit/zoom.js playZoom)
     soundKey: 'cinderhill:war:sound', soundOff: 'off', sound: '#settings [data-setting="sound"] button[data-value="off"]', menu: '#toMenu',
     state: () => { const s = window.game?.state(); return s && { screen: s.screen, t: s.t, paused: s.screen === 'paused' }; },
     verify: () => { const s = window.game.state(); return [s.set.view, s.set.size, s.set.sound]; },

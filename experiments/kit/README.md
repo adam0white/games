@@ -9,7 +9,7 @@ Shared code for the games under `experiments/`. It is served at `/kit/` as plain
 | `audio.js` | `sound()`: phone audio unlock with the iOS retry, the 'playback' audio session so an iPhone plays through its silent switch, `tone`, `noise`, `hold` and `release` for pause |
 | `music.js` | `music(ac, { preset })`: a score made in code on the audio clock, with a tune that pickups play; presets `lantern`, `river`, `bell`, `flute`; see below |
 | `pause.js` | `onLeave(pause)`: pause when the page loses the screen; `isPauseKey` |
-| `zoom.js` | `noZoom()`: no double-tap or pinch zoom, and a zoomed page asked back to scale 1 (iOS ignores `user-scalable=no`) |
+| `zoom.js` | `playZoom({ surface })`: menus and text can be pinched (WCAG 1.4.4), the play surface (default `canvas`) cannot, no double-tap zoom anywhere, and the first touch on the play surface while zoomed returns the page to scale 1; the page must not set `touch-action: none` on `html` or `body`. Used by `lantern`, `ant-promotion`, `kitchen`, `cinderhill`. `noZoom()` (the other pages): no double-tap or pinch zoom at all, and a zoomed page asked back to scale 1 (iOS ignores `user-scalable=no`) |
 | `screens.js` | `screens(ids, after)`: show one full-page card |
 | `stick.js` | `stick(el, { when, reach, leash, dead })`: a floating joystick; the game owns the numbers and draws it from `touch` |
 | `drag.js` | `drag(el, { playing, paused, resume, from, travel, aim, mouse, settle })`: steering by relative finger travel, with the settle distance after a pause; the game owns the gain |
