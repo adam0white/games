@@ -51,8 +51,9 @@ as a ring that widens when it grows.
 - *Fungus* (from wave 7): one big slow blob. Rushers barely scratch it; it needs eaters and markers together (G7's
   boss that needs several cell types).
 
-**Cytokine signal** (G7), from wave 3. Hold a pool to signal (the ring fills while you hold; letting go early cancels).
-For 12 s every pool near it runs hot: cells move and act faster, rushers regrow faster. The cost is **inflammation**:
+**Cytokine signal** (G7), from wave 3. Tap a pool, then hold its signal button (it fills over 0.7 s; letting go early
+cancels). For 12 s every pool near it runs hot: cells move and act faster, rushers regrow faster, and the swelling
+holds pathogens back. The cost is **inflammation**:
 while a zone burns, your own tissue loses health, and the collector wades through it at half speed. One signal per
 pool every 20 s. A hot zone at the right moment turns a wave; a hot zone always is a slow burn of your own body.
 
@@ -60,7 +61,7 @@ pool every 20 s. A hot zone at the right moment turns a wave; a hot zone always 
 (1 + 0.6 × kills / (kills + 8), so about 1.3× after 8 and 1.45× after 24). Shown, not named: a pathogen your cells
 know wears a bright outline, and three small marks in the top bar fill as memory builds.
 
-**Tissue health.** One number, 30 at the start, shown in the top bar and as the lining's colour. A pathogen that
+**Tissue health.** One number, 22 at the start (30 in the first draft; lowered in tuning, see NOTES.md), shown in the top bar and as the lining's colour. A pathogen that
 reaches the vessel costs 1 (fungus 5). Inflammation costs while it burns. At 0 the run is lost.
 
 **Teaching by showing.** On the first screen a bacterium already waits at the gap, the niches pulse, and you hold
@@ -88,7 +89,7 @@ for more speed; 1× is the recorded default). First-time hand through `kit/hint.
 
 Bots in Node drive `sim.js` with a player's inputs only (open, grow, signal, aim the collector), at most one decision a
 second, and pay the collector's travel time. Every bot except do-nothing uses the same competent collector.
-Seeds 1 to 200 unless stated.
+Seeds 1 to N: bots.mjs takes N (40 for the table in NOTES.md), check.mjs defaults to 30.
 
 1. **Do nothing loses**: the idle bot loses every seed.
 2. **Random placement loses most seeds**: random kind, random niche, random timing (same collector): wins at most 30%.
@@ -98,6 +99,8 @@ Seeds 1 to 200 unless stated.
 5. **Binding death matters**: with `--mutate=nobind` (rushers survive binding) line 4 fails (rushers alone catch up).
 6. **Inflammation is a real cost**: a bot that signals whenever it can keeps at least 5 points less tissue than the
    sensible plan, which signals only for a crowd or the fungus. With `--mutate=noinflame` this line fails.
+   Added in tuning: the sensible plan also keeps at least 5 points more tissue than the same plan never signalling,
+   so the signal is a choice and not only a trap.
 7. **Memory pays**: the sensible plan keeps at least 3 points more tissue with memory than without, on the same
    seeds. With `--mutate=nomemory` this line fails.
 8. **Node infection bites and can be answered**: a plan without eaters spends at least twice the infected-cell
