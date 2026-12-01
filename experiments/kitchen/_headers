@@ -1,0 +1,8 @@
+# Lifted by scripts/build.mjs into the site's _headers, scoped to /kitchen/. Pages and the game's modules keep the
+# default (max-age=0, must-revalidate). These two folders never change in place: three.js lives in a folder named by
+# its version, and every model address carries ?v=MODELS, a hash of the models (pack-models.mjs). The rules match
+# the path only, so the .png textures, which three.js asks for with the same ?v=, are covered too.
+/vendor/r187/*
+  Cache-Control: public, max-age=31536000, immutable
+/models/*
+  Cache-Control: public, max-age=31536000, immutable
