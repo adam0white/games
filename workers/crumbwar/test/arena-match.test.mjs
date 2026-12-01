@@ -372,7 +372,7 @@ test('bot socket admission checks the reservation pinned on the first connection
 });
 
 // Anti-cheat, accepted residual (DECISIONS.md, "Anti-cheat, 2026-11-30"): a guest who sees the opening of a rated
-// bot match (seed and layout) and leaves before any order gets a void. A void costs neither Elo nor an allowance
+// bot match (its layout; the seed is hidden since round 2) and leaves before any order gets a void. A void costs neither Elo nor an allowance
 // slot, so a guest can redraw the layout. The rule exists so a failed first connection never costs a rated game.
 test('anti-cheat residual: leaving a rated bot match before any order voids it', async t => {
   const a = arena(t, 'bot', { bot: { id: 'marshal', k: 16 }, layout: 'short-sugar', seed: 7 });
@@ -382,4 +382,29 @@ test('anti-cheat residual: leaving a rated bot match before any order voids it',
   a.advance(16_000);
   await a.flush();
   assert.deepEqual(a.ladder.calls, [{ reason: 'void', winner: null }]);
+});
+
+// Anti-cheat round 2 (DECISIONS.md, "Anti-cheat, round 2"). The seed fixes a bot's opening: Marshal on seed 7
+// commits 20 ants on the long layout, 16 on most seeds. On wrangler dev a page read the seed from the opening frame,
+// predicted the opening, left and got a void. The frame now carries 0; the bot still plays from the real seed.
+test('anti-cheat round 2: match frames hide the seed and the bot still plays its seeded opening', async t => {
+  const a = arena(t, 'bot', { bot: { id: 'marshal', k: 16 }, layout: 'short-haul', seed: 7 });
+  const left = await a.enter(0);
+  a.advance(12_000, [left]);
+  const frames = left.frames();
+  assert.ok(frames.every(frame => frame.state.seed === 0));
+  assert.equal(Math.max(...frames.map(frame => frame.state.pull[1])), 20, 'Marshal kept the opening drawn from seed 7');
+});
+
+// On wrangler dev, closing and reopening the match socket 8 times in 2.5 s applied 140 slider orders, against an
+// allowance of about 45 (burst 20, then 10 a second), because each new socket started with a full allowance.
+test('anti-cheat round 2: a fresh socket does not refill the seat message allowance', async t => {
+  const a = arena(t, 'practice');
+  let socket = await a.enter(0);
+  for (let n = 0; n < 19; n++) socket.input('p');
+  socket.close(1000);
+  socket = await a.enter(0);
+  socket.input('p');
+  socket.input('p');
+  assert.equal(socket.closed, 1008, 'the second socket inherits the drained allowance');
 });
