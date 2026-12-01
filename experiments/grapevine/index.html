@@ -1800,6 +1800,7 @@ resize();
 staticWords();
 menu();
 resumeReload();
+if (query.get('daily') === '1' && screen === 'menu' && dailyOpen()) $('daily').click();
 requestAnimationFrame(frame);
 </script>
 <script id="notes-script" src="/notes/button.js" defer></script>

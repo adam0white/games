@@ -1,14 +1,16 @@
 // The live pulse of the shared boards: GET /lab-api/pulse (workers/lab-ai), shaped here for /today/ and the root page's
 // Today row. The contract (2026-11-30):
-//   { day: 'YYYY-MM-DD', boards: [{ game, daily?, today, rows: [{ n, s, b? }] }], feed: [{ game, n, s, t, b? }] }
-// rows: best first, at most 5; b: 1 marks a bot (a computer player, never shown as a person); today: people (not bots)
-// whose best on that board was set this UTC day; feed: newest first, at most 20. A failing board is left out.
+//   { day: 'YYYY-MM-DD', people?, boards: [{ game, daily?, today, rows: [{ n, s, b? }] }], feed: [{ game, n, s, t, b? }] }
+// rows: best first, at most 5 people plus the bots; b: 1 marks a bot (a computer player, never shown as a person);
+// people and today: distinct people (not bots) who posted a score today, across the boards and on one board, sent only
+// from 3 up (workers/lab-ai PEOPLE); feed: newest first, at most 20. A failing board is left out.
+// A pulse from before 2026-12-01 has no people and counts bests in today: the page then shows no count.
 // Names are cleaned by the server and still go into the page as text only: nothing here sets innerHTML.
 // model() never throws on a bad shape; render functions take the document, so a check can pass a stand-in.
 export const PULSE_URL = '/lab-api/pulse';
 // The boards this site shows, in this order, and where each one is played. Other ids (retired boards) are left out.
 export const BOARDS = { 'lantern-daily': '/lantern/?daily=1', lantern: '/lantern/', sling: '/sling/' };
-export const TOP = 5, FEED = 8;
+export const TOP = 5, FEED = 8, PEOPLE_MIN = 3;
 
 const str = v => (typeof v === 'string' ? v : '');
 const row = r => (r && typeof r === 'object' && str(r.n) && Number.isFinite(r.s) ? { n: str(r.n).slice(0, 32), s: Math.floor(r.s), bot: r.b === 1 } : null);
@@ -18,18 +20,25 @@ export function model(pulse, now = Date.now()) {
   const order = Object.keys(BOARDS);
   const boards = (Array.isArray(p.boards) ? p.boards : [])
     .filter((b, i, list) => b && Object.hasOwn(BOARDS, b.game) && list.findIndex(x => x?.game === b.game) === i) // one per game
-    .map(b => ({ game: b.game, href: BOARDS[b.game], daily: b.daily === true, today: Number.isInteger(b.today) && b.today > 0 ? b.today : 0,
-      rows: (Array.isArray(b.rows) ? b.rows : []).map(row).filter(Boolean).sort((a, z) => z.s - a.s).slice(0, TOP) }))
+    .map(b => {
+      const rows = (Array.isArray(b.rows) ? b.rows : []).map(row).filter(Boolean).sort((a, z) => z.s - a.s);
+      // The best TOP people, and the best bot apart as the par to beat: the bots never take a person's row.
+      const par = rows.find(r => r.bot) ?? null;
+      return { game: b.game, href: BOARDS[b.game], daily: b.daily === true, today: counted(b.today) && counted(p.people) ? b.today : 0, rows: rows.filter(r => !r.bot).slice(0, TOP), par };
+    })
     .sort((a, z) => order.indexOf(a.game) - order.indexOf(z.game));
   const feed = (Array.isArray(p.feed) ? p.feed : [])
     .filter(f => f && Object.hasOwn(BOARDS, f.game) && Number.isFinite(f.t))
     .map(f => ({ ...row(f), game: f.game, t: f.t })).filter(f => f.n)
     .sort((a, z) => z.t - a.t).slice(0, FEED);
-  const people = boards.reduce((n, b) => n + b.today, 0);
-  // The row the root page names: the first person on the first board (Today's river), never a bot.
-  const top = boards.map(b => ({ game: b.game, r: b.rows.find(r => !r.bot) })).find(x => x.r) ?? null;
-  return { day: /^\d{4}-\d{2}-\d{2}$/.test(str(p.day)) ? p.day : null, boards, feed, people, top: top && { game: top.game, ...top.r }, now };
+  const people = counted(p.people) ? p.people : 0;
+  // What the root page says about Today's river, with no name in it: the best person's score, else the bots' par.
+  const river = boards.find(b => b.daily) ?? null;
+  const top = river && (river.rows[0] ? { game: river.game, s: river.rows[0].s, bot: false } : river.par ? { game: river.game, s: river.par.s, bot: true } : null);
+  return { day: /^\d{4}-\d{2}-\d{2}$/.test(str(p.day)) ? p.day : null, boards, feed, people, top, now };
 }
+// A people count is shown only from PEOPLE_MIN up; a pulse without the server's people line shows none.
+const counted = n => Number.isInteger(n) && n >= PEOPLE_MIN;
 
 export async function fetchPulse(fetcher = globalThis.fetch, ms = 4000) {
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), ms);
@@ -56,23 +65,43 @@ const botChip = (doc, t) => el(doc, 'span', 'bot', t('bot'));
 export function renderBoard(doc, board, { t, num, name, mine: mineOf = null }) {
   const box = el(doc, 'section', 'board' + (board.daily ? ' daily' : ''));
   const head = el(doc, 'h3'); const a = el(doc, 'a', null, name(board.game)); a.setAttribute('href', board.href); head.append(a); box.append(head);
-  if (board.today) box.append(el(doc, 'p', 'people', board.today === 1 ? t('peopleOne') : t('people', { n: num(board.today) })));
+  if (board.today) box.append(el(doc, 'p', 'people', t('people', { n: num(board.today) })));
   // This device's own best beside the table, where its game keeps one (dailies.js myBests).
   const mine = mineOf?.[board.game];
   if (mine > 0) box.append(el(doc, 'p', 'mine', t(board.daily ? 'mineToday' : 'mine', { v: num(mine) })));
+  // The bots are one line, the par to beat, with the bot named and marked as one.
+  if (board.par) box.append(parLine(doc, board.par, { t, num }));
   if (!board.rows.length) { box.append(el(doc, 'p', 'empty', board.daily ? t('first') : t('firstBoard'))); return box; }
   const list = el(doc, 'ol', 'rows');
-  // People are numbered among people only; a bot row has no number (Lantern's own board does the same).
-  let place = 0;
-  board.rows.forEach(r => {
-    const li = el(doc, 'li', r.bot ? 'row is-bot' : 'row');
-    li.append(el(doc, 'span', 'place', r.bot ? '' : ++place));
-    const who = el(doc, 'span', 'pw'); who.append(el(doc, 'span', 'nm', r.n)); if (r.bot) who.append(botChip(doc, t));
+  // People only, numbered among people (Lantern's own board numbers people only too).
+  board.rows.forEach((r, i) => {
+    const li = el(doc, 'li', 'row');
+    li.append(el(doc, 'span', 'place', i + 1));
+    const who = el(doc, 'span', 'pw'); who.append(el(doc, 'span', 'nm', r.n));
     li.append(who, el(doc, 'span', 'score', num(r.s)));
     list.append(li);
   });
   box.append(list);
   return box;
+}
+// "Par to beat: 738 · Careful bot [bot]".
+export function parLine(doc, par, { t, num }) {
+  const p = el(doc, 'p', 'par');
+  p.append(doc.createTextNode(t('par') + ' '), el(doc, 'b', 'score', num(par.s)), doc.createTextNode(' · '), el(doc, 'span', 'nm', par.n), doc.createTextNode(' '), botChip(doc, t));
+  return p;
+}
+// Lately: each person's new best as its own line, and each board's bots as one line ("Bots set today's par on ...").
+export function renderFeed(doc, feed, ctx) {
+  const out = [], botsDone = new Set();
+  for (const item of feed) {
+    if (!item.bot) { out.push(renderFeedItem(doc, item, ctx)); continue; }
+    if (botsDone.has(item.game)) continue;
+    botsDone.add(item.game);
+    const li = el(doc, 'li', 'item is-bot');
+    li.append(el(doc, 'span', null, ctx.t('botsSet', { game: ctx.name(item.game) })), doc.createTextNode(' '), botChip(doc, ctx.t), el(doc, 'span', 'ago', ' · ' + ago(item.t, ctx.now, ctx.lang)));
+    out.push(li);
+  }
+  return out;
 }
 
 // One line of the activity feed: "Mira set 1,240 on Today's river · 3 min ago", a bot marked as one.
