@@ -1,5 +1,11 @@
 # Haul
 
+## Fresh guests and lobby counters · review, 2026-11-30
+
+A first-time-player audit found the Climb home's main button was a rated Pollen challenge for a stranger; losing it at K 32 costs about 24 Elo. On Climb, a guest who has finished no game, Coach included (`profile.finishedGames` 0 and no results), now gets "Challenge Coach · Unrated" as the main button, and "Learn with Coach" hides so Coach is not offered twice. One finished game moves the button to Pollen. Doors and Arena keep their main buttons. Two further first-visit styles wait for an owner pick in draft PR 570.
+
+Simulated-bot reviews reported that the old cues lost: Pollen's 58%, Tug's 62% on short-sugar, and Rival's won only on short-haul. The lobby now uses the counters the round-3 end-of-match tips use word for word: Pollen "Push with twenty, recall ten at 16s, push again at 26s.", Tug "Send all twenty by five seconds.", and for Rival on short-sugar "Hold 16, drop to 14 when sugar pays triple, back to 16 after." (`cue-rival-short-sugar`; bot results now carry `layout` so the results list picks it). These loss rates come from the reviews and were not re-measured here; the times assume the 45-second first round. The board's Provisional label and the placement label read the server's `provisional` flag (`players.established`: five rated games that reached the horn); the placement count still adds forfeits, so it is capped below the total while provisional. Turkish changes are not native-reviewed.
+
 ## Bot challenges and ranked fallback
 
 The entry ladder shows Coach (the Practice policy), Pollen and Tug immediately. Beat the previous bot in a completed round, or reach the new bot's Elo minus 100, to unlock a higher tier permanently. The reservation stores the successor's ID. Deploying a reordered ladder cannot change that reward.
@@ -22,7 +28,7 @@ A forfeit requires a live frame and at least one accepted move. In a bot duel th
 
 ### Current calibration · haul-bots-3
 
-Tug sends twelve at one second, changes its crew at seven seconds and braces once its crew grips. Tempo sends two at one second, reinforces at six seconds and buys Sprint when it can. Both choose their reinforcement size from the visible sugar pile. Coach sends four at three seconds and two more at eight, then demonstrates Sprint at nine seconds and Brace at twenty-two. Pollen starts with a small rope crew. Marshal scouts before committing. Rival matches all 48 reference order traces.
+Tug sends twelve at one second, changes its crew at seven seconds and braces once its crew grips. Tempo sends two at one second, reinforces at six seconds and buys Sprint when it can. Both choose their reinforcement size from the visible sugar pile. Coach sends four at three seconds and two more at eight, then demonstrates Sprint at nine seconds and Brace at twenty-two (`play/practice.js`; a purchase lands only when it is valid, so the lobby line names the schedule rather than a move count). Pollen starts with a small rope crew. Marshal sends one scout at two seconds and commits at four: sixteen on short-sugar; on short-haul sixteen (90% of seeds) or twenty, after it has banked the ten points for Sprint, which it then buys once. Both Tug and Tempo Brace (Tempo when Sprint is unavailable). Rival matches all 48 reference order traces.
 
 | Bot | Elo | Fitted gap from preceding bot | Wins over preceding bot |
 | --- | ---: | ---: | ---: |
@@ -142,7 +148,7 @@ One banked grain earns one point, or three during the sugar bonus. Sprint costs 
 
 The competitive reference was the PR 475 simulator (`584f0cd6`). An in-process comparison covered all five existing scripted plans, twelve seeds, both seats, both layouts and rounds one and eight. All 480 matches had the same winner, including ties. Banks and scored events matched ×10 across 393,360 ticks and 27,660 events. The rival made the same purchases and slider moves on the same ticks. On short-sugar seed 42, holding 16 on the rope loses 110–120. Adding four pullers at 38 seconds banks the cracker at tick 886 and wins 340–110. The regression is in `test/haul-sim.test.mjs`.
 
-Rival remains the primary start button. Practice has its own matchmaking directory, permits one human per table, and keeps the same opponent on reconnect and rematch. Its bot starts on sugar. At 5 seconds it sends four ants to the rope. It tries Sprint at 8 seconds, raises its pull to six at 14 seconds, and tries Brace at 22 seconds. A purchase requires the usual points and a valid target. The schedule never reads the opponent or the horn. Practice runs and summaries carry `mode: "haul-practice"` and `ratingEligible: false`. Competitive recordings retain `mode: "haul"`. Protocol 6 marks the new point scale and the room supplies the mode in every frame.
+Rival remains the primary start button. Practice has its own matchmaking directory, permits one human per table, and keeps the same opponent on reconnect and rematch. Its bot starts on sugar. In protocol 6 it sent four ants at 5 seconds, tried Sprint at 8, raised its pull to six at 14 and tried Brace at 22. That schedule is superseded: the current one is in "Current calibration · haul-bots-3" above (four at 3 s, six at 8 s, Sprint at 9 s, Brace at 22 s). A purchase requires the usual points and a valid target. The schedule never reads the opponent or the horn. Practice runs and summaries carry `mode: "haul-practice"` and `ratingEligible: false`. Competitive recordings retain `mode: "haul"`. Protocol 6 marks the new point scale and the room supplies the mode in every frame.
 
 | Scripted player | Round | Practice | Rival |
 |---|---:|---:|---:|
