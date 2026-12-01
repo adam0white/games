@@ -19,6 +19,35 @@ export const LIMITS = { body: 2048, kills: [1, 9], escapes: [0, 20], kin: [0, 20
 const ALLOWED_ORIGIN = 'https://play.adamwhite.work';
 const DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
 export const originAllowed = origin => origin === ALLOWED_ORIGIN || DEV_ORIGIN.test(origin || '');
+// A rate-limit key for an address: an IPv6 address counts as its /64, one subscriber's usual allocation, so rotating the
+// low bits does not give a sender new keys (security review 2026-11-30). IPv4 is unchanged. The key is never stored.
+export function addressKey(ip) {
+  if (typeof ip !== 'string' || !ip.includes(':')) return ip || 'unknown';
+  try {
+    const h = new URL(`http://[${ip}]/`).hostname.slice(1, -1), [l = '', r = ''] = h.split('::');
+    const head = l ? l.split(':') : [], tail = r ? r.split(':') : [];
+    const all = h.includes('::') ? [...head, ...Array(8 - head.length - tail.length).fill('0'), ...tail] : head;
+    return `${all.slice(0, 4).map(x => x.padStart(4, '0')).join(':')}::/64`;
+  } catch { return 'unknown'; }
+}
+export const clientKey = request => addressKey(request.headers.get('CF-Connecting-IP') || 'unknown');
+// Reads a body as text, but stops once it passes max bytes (a chunked body has no Content-Length to check first).
+// Returns null when the body is too long.
+export async function readCapped(request, max) {
+  if (!request.body) return '';
+  const reader = request.body.getReader(), parts = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) { try { await reader.cancel(); } catch {} return null; }
+    parts.push(value);
+  }
+  const all = new Uint8Array(total); let at = 0;
+  for (const p of parts) { all.set(p, at); at += p.byteLength; }
+  return new TextDecoder().decode(all);
+}
 const questSpecies = giver => giver === 'ant-queen' ? 'ant' : giver;
 const questFallbackName = giver => giver.replaceAll('-', ' ').replace(/\b[a-z]/g, letter => letter.toUpperCase());
 
@@ -221,8 +250,8 @@ export async function handle(request, env, ctx = { waitUntil() {} }, deps = {}) 
   if (!(request.headers.get('Content-Type') || '').toLowerCase().startsWith('application/json')) return json(400, { error: 'type' }, origin);
   if (Number(request.headers.get('Content-Length') || 0) > LIMITS.body) return json(413, { error: 'size' }, origin);
   let text;
-  try { text = await request.text(); } catch { return json(400, { error: 'body' }, origin); }
-  if (text.length > LIMITS.body) return json(413, { error: 'size' }, origin);
+  try { text = await readCapped(request, LIMITS.body); } catch { return json(400, { error: 'body' }, origin); }
+  if (text === null || text.length > LIMITS.body) return json(413, { error: 'size' }, origin);
   let body;
   try { body = JSON.parse(text); } catch { return json(400, { error: 'json' }, origin); }
   const quest = endpoint === 'quest', q = quest ? validateQuest(body) : validate(body);
@@ -233,7 +262,7 @@ export async function handle(request, env, ctx = { waitUntil() {} }, deps = {}) 
   if (cache) { const hit = await cache.match(key); if (hit) return json(200, await hit.json(), origin); }
 
   // Spend guards: one limit per visitor address and one shared by everyone (both counted per Cloudflare location).
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const ip = clientKey(request);
   try {
     if (!(await env.PER_IP.limit({ key: ip })).success || !(await env.GLOBAL.limit({ key: 'all' })).success) return json(429, { error: 'busy' }, origin);
   } catch { return json(429, { error: 'busy' }, origin); }

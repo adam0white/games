@@ -21,6 +21,11 @@ const MAX_BATCH = 2 * HZ; // a late timer seals at most 2 s of ticks at once; be
 const AHEAD = 10 * HZ; // a command may ask for a tick at most 10 s ahead
 const STOP_AFTER = 5000; // ms with no socket before the clock stops
 const KEEP_HASHES = 30; // seconds of hashes kept for comparison
+// Abuse limits (security review 2026-11-30). A page can be edited, so one seat must not be able to make the room store
+// without bound. A new order past CMD_PER_SECOND in a rolling second, or past ROOM_BYTES of stored orders, is dropped
+// unacknowledged and counted in stat.limited. Honest play sends about one order a second per seat (wire.js, loadtest).
+export const CMD_PER_SECOND = 40;
+export const ROOM_BYTES = 16 * 1024 * 1024;
 
 const int = v => (Number.isInteger(v) && v >= -0x80000000 && v <= 0x7fffffff ? v : null);
 const ints = (a, max) => (Array.isArray(a) && a.length <= max && a.length % 2 === 0 && a.every(v => int(v) !== null) ? a : null);
@@ -65,11 +70,13 @@ export class Hill {
     this.boots = (meta.boots ?? 0) + (this.cfg ? 1 : 0);
     if (this.cfg) this.sql.exec(`INSERT OR REPLACE INTO meta VALUES ('boots', ?)`, this.boots);
     this.stored = new Map(this.sql.exec(`SELECT seat, id, tick FROM orders`).toArray().map(r => [`${r.seat}:${r.id}`, r.tick]));
+    this.bytes = this.sql.exec(`SELECT coalesce(sum(length(body)), 0) AS b FROM orders`).toArray()[0]?.b ?? 0;
+    this.rate = new Map(); // seat -> times of its recent new orders (memory only)
     this.pending = []; // [tick, encoded command, socket]
     this.pendingKeys = new Set();
     this.timer = null; this.emptySince = 0;
     this.sim = null; this.ownHash = new Map(); this.seen = new Map(); // tick -> hash
-    this.stat = { joins: 0, refused: 0, cmds: 0, dups: 0, late: 0, bad: 0, hashes: 0, compared: 0, mismatches: 0, firstMismatch: null, slips: 0, catchUpTicks: 0, checkpoints: 0, checkpointBytes: 0, restoredFrom: null, replayed: 0, markWrites: 0 };
+    this.stat = { joins: 0, refused: 0, cmds: 0, dups: 0, late: 0, bad: 0, hashes: 0, compared: 0, mismatches: 0, firstMismatch: null, slips: 0, catchUpTicks: 0, checkpoints: 0, checkpointBytes: 0, restoredFrom: null, replayed: 0, markWrites: 0, limited: 0 };
   }
 
   // ---- joining ----
@@ -203,6 +210,9 @@ export class Hill {
     if (tick > this.sealed + AHEAD) { this.stat.bad++; return; }
     const c = this.cfg.game === 'war' ? cleanWar(m.cmd, tick, seat, id) : cleanCommand(m.cmd, tick, seat, id);
     if (!c) { this.stat.bad++; return; }
+    const now = this.now(), times = (this.rate.get(seat) ?? []).filter(t => t > now - 1000);
+    if (times.length >= CMD_PER_SECOND || this.bytes + c.byteLength > ROOM_BYTES) { this.rate.set(seat, times); this.stat.limited++; return; }
+    times.push(now); this.rate.set(seat, times); this.bytes += c.byteLength;
     this.pending.push([tick, c, ws]); this.pendingKeys.add(key); this.stat.cmds++;
   }
 
