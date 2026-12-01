@@ -21,7 +21,9 @@ const wf = (f, a, ms = 25000) => page.waitForFunction(f, a, { timeout: ms }).the
 await page.evaluate(() => { window.kitchenCritic(); window.kitchenRobber(); });
 await page.tap('#play');
 const callNext = async () => { for (let i = 0; i < 150; i++) { await page.tap('#storyBtns button', { timeout: 200 }).catch(() => {}); if (await page.evaluate(() => window.kitchenCall(0))) return true; await page.waitForTimeout(200); } return false; };
-const badFry = async () => { await page.evaluate(() => window.kitchenSkipCatch()); if (!await wf(() => window.kitchenRareState().phase === 'fry')) return false; await page.waitForTimeout(300); await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.down(' '); const went = await wf(() => window.kitchenRareState().fry > 0.15, null, 5000); await page.keyboard.up(' '); return went; };
+// The story's daily special can swap a dish for a chop-only one: then chop slowly, so the dish misses three stars.
+const slowChop = async () => { await page.waitForTimeout(6000); for (let k = 0; k < 60; k++) { if ((await rs()).phase !== 'chop') return true; await page.tap('#storyBtns button', { timeout: 100 }).catch(() => {}); await page.evaluate(() => { document.activeElement?.blur(); window.kitchenAim(); }); await page.keyboard.press(' '); await page.waitForTimeout(250); } return false; };
+const badFry = async () => { await page.evaluate(() => window.kitchenSkipCatch()); if (!await wf(() => ['fry', 'chop'].includes(window.kitchenRareState().phase))) return false; if ((await rs()).phase === 'chop') return slowChop(); for (let k = 0; k < 4; k++) { await page.waitForTimeout(300); await page.tap('#storyBtns button', { timeout: 200 }).catch(() => {}); await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.down(' '); const went = await wf(() => window.kitchenRareState().fry > 0.15, null, 3000); await page.keyboard.up(' '); if (went) return true; } return false; /* a story card mid-day takes Space: close it and press again */ };
 const res = { strict: process.env.STRICT ?? 'on' };
 // Guest 1: an ordinary guest, a raw egg.
 res.call1 = await callNext(); await wf(() => window.kitchenRareState().phase === 'catch');
@@ -48,7 +50,7 @@ if (process.env.GIVEUP) {   // one Catch again, then the button says Give up
   await page.evaluate(() => window.kitchenExtra()); await page.waitForTimeout(300); res.btn1 = await page.textContent('#restart'); await page.tap('#restart'); await page.waitForTimeout(400);
   await page.evaluate(() => window.kitchenExtra()); await page.waitForTimeout(300); res.btn2 = await page.textContent('#restart'); await shot('giveup'); await page.tap('#restart');
   res.fry2 = res.btn1 === 'Catch again' && res.btn2 === 'Give up';
-} else res.fry2 = await badFry();
+} else { res.fry2 = await badFry(); if (!res.fry2) res.fry2At = await page.evaluate(() => ({ ...window.kitchenRareState(), story: document.getElementById('story')?.style.display, screen: window.kitchenState().screen, active: document.activeElement?.id })); }
 res.verdict = await wf(() => window.kitchenRareState().phase === 'verdict') && await rs(); await page.waitForTimeout(200); await shot('verdict');
 res.before2 = before2;
 console.log(JSON.stringify(res).slice(0, 300)); console.log('errors', errs.slice(0, 5));
