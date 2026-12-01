@@ -27,6 +27,9 @@ export const LOOKS = {
 };
 export const LOOK_IDS = Object.keys(LOOKS);
 
+// Every Kenney model points at the same Textures/colormap.png. Without three's cache each of the ~90 models fetched and
+// decoded it again: on WebKit that was ~90 full downloads (~1 MB) before Play. The cache keeps one image per address.
+THREE.Cache.enabled = true;
 const loader = new GLTFLoader();
 const cache = new Map();
 export const loading = { done: 0, total: 0 };   // model fetches, for the Play button's progress

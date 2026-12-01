@@ -7,14 +7,18 @@
 <title>Lantern</title>
 <meta name="description" content="Carry a small flame down a dark river to dawn. One thumb, no install, no account. Dare a friend by link.">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="play.adamwhite.work">
 <meta property="og:title" content="Lantern">
 <meta property="og:description" content="Carry a small flame down a dark river to dawn. One thumb, no install, no account.">
 <meta property="og:url" content="https://play.adamwhite.work/lantern/">
 <meta property="og:image" content="https://play.adamwhite.work/lantern/share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lantern: a small boat with a flame on a dark river">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://play.adamwhite.work/lantern/">
+<link rel="icon" href="/all/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/all/apple-touch-icon.png">
 <style>
   html, body { margin: 0; height: 100%; background: #05080f; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   body { font: 16px/1.5 Georgia, 'Times New Roman', serif; color: #f3e6cf; }
@@ -399,7 +403,9 @@ let fromFloor = 0; // the floor this tower try starts on
 // Nights 21 to 50 hold all twenty things, each night faster, closer and narrower; one old thing takes its turn up front (sim.js).
 // The tower has two sectors of 50 levels; climb 51 is sector 2, level 1.
 const tag = n => n > LEVELS ? t('tagSector', { n: n - LEVELS }) : t('tagLevel', { n }), Tag = n => tag(n).replace(/^./, c => c.toUpperCase()), TOP = LEVELS * SECTORS;
-const ahead = n => n >= 1 && n <= 20 ? t(`night${n}`) : n > 20 && n <= NIGHTS ? t(n === NIGHTS ? 'nightLast' : 'nightLate', { front: t(`front${(n - 21) % 8 + 1}`) }) : '';
+// Night 1 says how to steer: by thumb on a phone, by mouse or arrow keys on a computer (both always work).
+const mouseFirst = matchMedia('(hover: hover) and (pointer: fine)');
+const ahead = n => n === 1 && mouseFirst.matches ? t('night1Desk') : n >= 1 && n <= 20 ? t(`night${n}`) : n > 20 && n <= NIGHTS ? t(n === NIGHTS ? 'nightLast' : 'nightLate', { front: t(`front${(n - 21) % 8 + 1}`) }) : '';
 
 // The shop. Embers are the money. A pack gives one thing you do not own yet, picked at random.
 const PACKS = [

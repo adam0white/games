@@ -317,6 +317,7 @@ export const tables = {
     anewSure: 'Tap again: back to level 1',
     // nights: what is new on each, and the front thing of nights 21 to 50
     night1: 'Slide your thumb anywhere to steer. Embers feed the flame.',
+    night1Desk: 'Move the mouse, or hold ← or →, to steer. Embers feed the flame.',   // night1 on a computer with a mouse
     night2: 'Ice drifts on the water.',
     night3: 'The rocks are restless.',
     night4: 'Some rocks ride up and down the current.',
@@ -987,6 +988,7 @@ export const tables = {
     anew: 'Kuleye baştan başla',
     anewSure: 'Bir daha dokun: baştan başla',
     night1: 'Yön vermek için başparmağını herhangi bir yerde kaydır. Korlar alevi besler.',
+    night1Desk: 'Yön vermek için fareyi oynat ya da ← veya → tuşunu basılı tut. Korlar alevi besler.',
     night2: 'Suda buz parçaları sürükleniyor.',
     night3: 'Kayalar yerinde durmuyor.',
     night4: 'Bazı kayalar akıntıda bir aşağı bir yukarı gidiyor.',
