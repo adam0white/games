@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHandler } from '../src/worker.mjs';
+import { createHandler, ROOT_ICONS } from '../src/worker.mjs';
 import { Script, runInNewContext } from 'node:vm';
 import { validateRegistry } from './lib.mjs';
 import { archivedHosts, labMoved, pageMoved } from '../worker-settings.mjs';
@@ -49,6 +49,8 @@ test('icons a browser asks for at the root are the root page\'s icons', async ()
     assert.equal(response.status, 200, path);
     assert.deepEqual(seen, [file], path);
   }
+  // The files they point at are in the root page's folder (the mock above would pass a missing one).
+  for (const file of new Set(Object.values(ROOT_ICONS))) assert.ok(existsSync(new URL(`../experiments/all/${file}`, import.meta.url)), file);
   // Other root names stay probes.
   assert.equal((await live.fetch(new Request('https://play.adamwhite.work/favicon.png'), env)).status, 404);
 });
