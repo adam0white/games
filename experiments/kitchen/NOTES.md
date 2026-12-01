@@ -1302,3 +1302,12 @@ Pass line: three read-only reviews (bugs, cheating and trust, English and Turkis
   - A moody guest who was turned away used up the Microwave mission's forced mood (about 1 shift in 300 at ranks 2 and 4 had no moody guest seated). Only seated moody guests count now.
   - Quitting at the microwave left it lit on the menu and into the next shift.
   - The lock-out mission chip kept 🎯 after the doors closed for good; it now shows lost.
+- **First-session and accessibility pass (2026-12-01).** From a fresh-save review at 390 and 320 px, en and tr, keyboard only and reduced motion:
+  - Keyboard players were stuck on the first story card: the play-screen key handler ate Enter and Space. While the card is up, those keys now press its button, and focus moves to that button when the card opens. Checked: Enter closes it, Escape then focuses Resume.
+  - The Chop button cut wherever the knife hung (1 cut, 3 misses on day 1). While the pieces stand still it now cuts the uncut piece nearest the knife; once they slide (Diner on), aiming stays the player's job, and two misses in a row say to tap the piece. On touch the banner now gives the same instruction as the coach. Checked at 320: four taps finish the dish.
+  - A fresh menu showed the Rush heading with no button; the heading now hides with it.
+  - The mission chip puts its count first, wraps to two lines and keeps clear of the ticket; at under 360 px the Chop button shrinks to 84 px so it clears the ticket.
+  - Screen readers: the coach line is a polite live region, the story card is a labelled dialog, the banner (a repeat of the coach) is hidden, and every aria-label in index.html follows the language (`aria*` words). Screens move focus to their main button.
+  - Reduced motion: no camera shake, no white flash, CSS animations and transitions end at once.
+  - Shop build and jump buttons are 44 px tall; small orange text (story speaker, "for" tags) is darker for contrast.
+  - Left for the owner: white text on the orange main buttons is about 2.6:1 (needs 3:1). Darkening `--accent` changes the game's look, so it is a taste call.

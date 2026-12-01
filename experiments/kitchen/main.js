@@ -167,6 +167,7 @@ addEventListener('pointerdown', e => { if (e.pointerType === 'touch') touchSeen 
 
 const show = screens(['menu', 'paused', 'extra', 'dayEnd', 'shop'], name => {
   screen = name === 'dayEnd' ? 'dayend' : name; visits++;
+  if (name !== 'play') requestAnimationFrame(() => { const el = document.getElementById(name), b = el && (name === 'paused' ? $('resume') : [...el.querySelectorAll('button.main')].find(x => x.offsetParent && !x.disabled)); if (b && screen === (name === 'dayEnd' ? 'dayend' : name) && !el.contains(document.activeElement)) b.focus({ preventScroll: true }); });
   const playing = name === 'play' || name === 'extra';
   if (name !== 'play') { $('swap').style.display = 'none'; swapWas = ''; }   // only stepRush draws it, and it does not run off the play screen
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
@@ -208,7 +209,7 @@ function hud() {
 function menu() {
   $('play').textContent = $('play').classList.contains('loading') ? loadLabel() : save.tutorial ? t('cont', { n: save.day }) : t('play');
   $('toShop').style.display = save.tutorial ? '' : 'none';
-  $('rush').style.display = save.tutorial ? '' : 'none';
+  $('rush').style.display = $('laneRush').style.display = save.tutorial ? '' : 'none';
   nightMenu();
   $('menuLine').textContent = save.tutorial ? t('menuLine', { coins: save.coins, rank: rankName(save.tier) }) : '';
   $('menuCoins').style.visibility = save.tutorial ? '' : 'hidden'; $('menuBal').textContent = save.coins; $('lockLine').textContent = ''; labels();
@@ -219,7 +220,7 @@ function menu() {
 const canvas = $('c');
 const lookAtLoad = lookId;
 ready = createView(canvas, lookId).then(v => {
-  art = v; if (lookId !== lookAtLoad) art.setLook(lookId); KNIFE.y = boardTop() - 0.01;   // the blade's rest follows the board's real top   // the style changed while the view loaded
+  art = v; if (calm) art.shake = () => {}; if (lookId !== lookAtLoad) art.setLook(lookId); KNIFE.y = boardTop() - 0.01;   // the blade's rest follows the board's real top   // the style changed while the view loaded
   art.setRestaurant(save); art.view('menu', true); art.knife.setSkin(tools.use); earnTrays(); art.tray.setSkin(trays.use);   // earnTrays: stamps from before trays existed count at once
   // A guest at the counter on the menu: the restaurant is open.
   art.peopleReady.then(() => { peopleIn = true; $('play').disabled = false; $('play').classList.remove('loading'); $('play').style.removeProperty('--load'); $('play').textContent = save.tutorial ? t('cont', { n: save.day }) : t('play'); });
@@ -437,8 +438,8 @@ function startChop() {
     art.popIn(m, false);
     return { id, m, cuts: 0, x, z0: m.position.z, ph: Math.random() * 6.28, hw, s0 };
   });
-  cook = { kind: 'chop', pieces, t0: clock, cuts: sim.chopCuts(save), slide: sim.chopSlide(save) * sim.knifeCalm(save.built.knife), reach: sim.knifeReach(save.built.knife, gradeNow()), slow: sim.knifeSlow(gradeNow()), bits: [] };
-  banner(t('chop'), t('chopSub'));
+  cook = { kind: 'chop', pieces, t0: clock, cuts: sim.chopCuts(save), slide: sim.chopSlide(save) * sim.knifeCalm(save.built.knife), reach: sim.knifeReach(save.built.knife, gradeNow()), slow: sim.knifeSlow(gradeNow()), bits: [], missRow: 0 };
+  banner(t('chop'), t(coarse || touchSeen ? 't3' : 'chopSub'));
   aim = 0; art.knife.position.x = 0.45;
   if (g.rush && (rushSave.plays ?? 0) < 2) coach(t('t3'), 5);
   if (g.tut === 0) { coach(t('t3')); fingerTap(pieces[0].m.position.clone().add(new art.THREE.Vector3(0, 0.05, 0))); }
@@ -513,7 +514,8 @@ function land(x) {
   if (!cook || cook.kind !== 'chop' || cook.over) return;
   // The blade cuts what is under it: half the piece's width (it shrinks with each slice), plus a little.
   const hits = cook.pieces.filter(p => !p.done && Math.abs(p.m.position.x - x) < p.hw * p.m.scale.x / p.s0 + (cook.reach ?? KNIFE.hitW));
-  if (!hits.length) { SFX.thunk(); art.shake(0.15); buzz(6); cook.misses = (cook.misses ?? 0) + 1; return; }
+  if (!hits.length) { SFX.thunk(); art.shake(0.15); buzz(6); cook.misses = (cook.misses ?? 0) + 1; if (++cook.missRow === 2) coach(t('chopMiss'), 4); return; }
+  cook.missRow = 0;
   if (hits.length >= 2) combo(hits.length, art.toScreen(hits[0].m.position.clone().add(new art.THREE.Vector3(0, 0.1, 0))));
   for (const p of hits) { cutAt(p, x); if (cook?.over) break; }
 }
@@ -1016,7 +1018,7 @@ const wheelOn = () => save.tutorial && save.tier >= sim.MOOD_FROM && !!g?.model;
 const wheelSoon = () => save.tutorial && save.tier < sim.MOOD_FROM && !!g?.model && g.tut !== 0;
 function wheelBtn(on) {
   const b = $('wheelBtn'), locked = on === 'locked'; b.style.display = on ? 'flex' : 'none'; b.classList.toggle('hot', on === true && !!g?.mood); b.classList.toggle('locked', locked);
-  $('wheelBtnText').textContent = locked ? `🔒 ${rankName(sim.MOOD_FROM)}` : t('wheelBtn'); b.setAttribute('aria-label', locked ? t('wheelSoon', { rank: rankName(sim.MOOD_FROM) }) : 'Manners Wheel');
+  $('wheelBtnText').textContent = locked ? `🔒 ${rankName(sim.MOOD_FROM)}` : t('wheelBtn'); b.setAttribute('aria-label', locked ? t('wheelSoon', { rank: rankName(sim.MOOD_FROM) }) : t('ariaWheel'));
 }
 function openWheel(ctx) {
   if (!g?.model) return;
@@ -1688,6 +1690,7 @@ function nextStory() {
     for (const el of btns.querySelectorAll('button')) el.onclick = e => { e.stopPropagation(); SFX.tap(); const c = b.choice.find(x => x.id === el.dataset.c); save.story.choice[raw.id] = c.id; store(); rec.event('choice', { beat: raw.id, choice: c.id }); storyQueue.unshift({ ...b, id: raw.id + ':' + c.id, choice: null, mission: null, lines: c.lines, translated: true }); nextStory(); };
   } else { btns.innerHTML = `<button class="main">${t('okBtn')}</button>`; btns.firstChild.onclick = e => { e.stopPropagation(); SFX.tap(); nextStory(); }; }
   $('story').style.display = 'block';
+  btns.querySelector('button')?.focus({ preventScroll: true });
   SFX.happy();
 }
 function toastNext() { const r = storyToasts.shift(); if (!r) return; const b = beatText(r); coach(`${b.speaker ? b.speaker + ': ' : ''}${b.lines.join(' ')}`, 5); toastLater(); }
@@ -1708,7 +1711,7 @@ function missionChip() {
   const s = save.story, o = s?.open?.[0], sp = s?.special?.day === save.day && !s.special.paid ? s.special : null;
   const el = $('mission');
   if (!save.tutorial || (!o && !sp)) { el.style.display = 'none'; return; }
-  el.innerHTML = [o && `<div>📜 ${esc(storyMissionText(o))} <b>${story.progress(o)}</b></div>`, sp && `<div>⭐ ${esc(spText(sp))} <b>${Math.min(sp.got, sp.n)}/${sp.n}</b></div>`].filter(Boolean).join('');
+  el.innerHTML = [o && `<div><b>${story.progress(o)}</b> 📜 ${esc(storyMissionText(o))}</div>`, sp && `<div><b>${Math.min(sp.got, sp.n)}/${sp.n}</b> ⭐ ${esc(spText(sp))}</div>`].filter(Boolean).join('');
   el.style.display = screen === 'play' ? 'block' : 'none';
 }
 
@@ -1723,7 +1726,7 @@ function banner(text, sub = '') {
 function coach(text, secs = 0) { const c = $('coach'); clearTimeout(coach.t); if (!text) { c.style.display = 'none'; return; } if (secs) coach.t = setTimeout(() => { if ($('coachText').textContent === text) c.style.display = 'none'; }, secs * 1000); $('coachText').textContent = text; c.style.display = 'block'; $('coachText').style.animation = 'none'; void c.offsetWidth; $('coachText').style.animation = ''; }
 function floater(p, text, cls = '') { if (!text) return; const el = document.createElement('div'); el.className = 'floater ' + cls; el.textContent = text; el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; $('float').append(el); setTimeout(() => el.remove(), cls.includes('pay') ? 1300 : 1100); }
 function worldPx(x, y, z = LANE.z) { return art.toScreen(new art.THREE.Vector3(x, y, z)); }
-function flash() { $('flash').style.opacity = 0.8; setTimeout(() => { $('flash').style.opacity = 0; }, 120); }
+function flash() { if (calm) return; $('flash').style.opacity = 0.8; setTimeout(() => { $('flash').style.opacity = 0; }, 120); }
 function gauge(kind) {
   const el = $('gauge');
   document.body.classList.toggle('gauge', !!kind);
@@ -1805,6 +1808,7 @@ addEventListener('keydown', e => {
   if ((e.key === 'q' || e.key === 'Q') && swapState()) { swapTap(); return; }
   if (phase === 'sky' && rush && !actsFor && '123'.includes(e.key)) { const el = rush.line.find(x => seatOf(x) === Number(e.key) - 1); if (el) openActs(el); return; }
   if (e.key === ' ' || e.key === 'Enter') {
+    if ($('story').style.display === 'block') { if (!e.target.closest?.('#story')) { e.preventDefault(); $('storyBtns').querySelector('button')?.click(); } return; }   // the story card's own button takes the key
     e.preventDefault();
     if (fight) { fightTap(); return; }
     if (phase === 'pick' && day?.line?.length) { callGuest(sim.nextInLine(day.line)); return; }
@@ -1819,7 +1823,9 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { keys.delete(e.key); if ((e.key === ' ' || e.key === 'Enter') && phase === 'fry') letGo(); });
 
 $('swap').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); swapTap(); });   // its own tap only: it does not reach the stove, the dial or the knife
-$('chopBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); strike(); });
+$('chopBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (phase === 'chop' && cook?.kind === 'chop' && !cook.slide && !cook.strike) aimNearest(); strike(); });
+// While the pieces stand still the button cuts the uncut piece nearest the knife; once they slide, aiming is the player's job.
+function aimNearest() { const p = cook.pieces.filter(q => !q.done).sort((a, b) => Math.abs(a.m.position.x - aim) - Math.abs(b.m.position.x - aim))[0]; if (p) aim = p.m.position.x; }
 
 // ---------- pause
 function pause() {
