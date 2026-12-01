@@ -128,12 +128,15 @@ export function boardBots(sql, day, bots, now) {
   setMeta(sql, 'bots', day);
 }
 const shownRow = r => (r.b ? { n: r.n, s: r.s, b: 1 } : { n: r.n, s: r.s });
-/** A run ticket: the run's random id and the time it started. Old tickets go; a full table refuses new ones. */
+/** A run ticket: the run's random id and the time it started. Old tickets go; a full table drops its oldest to make room.
+ * (Until 2026-12-01 a full table refused new tickets, so filling it refused every honest score on a ticketed board.) */
 export function boardStart(sql, r, now) {
   tables(sql);
   for (const table of ['runs', 'done', 'gone']) sql.exec(`DELETE FROM ${table} WHERE t < ?`, now - RUN.hours * 3600_000);
   if (sql.exec('SELECT 1 FROM done WHERE r = ?', r).toArray().length) return { ok: true }; // a used ticket does not open again
-  if (sql.exec('SELECT COUNT(*) AS c FROM runs').toArray()[0].c >= RUN.keep) return { ok: false };
+  if (sql.exec('SELECT 1 FROM runs WHERE r = ?', r).toArray().length) return { ok: true };
+  const over = sql.exec('SELECT COUNT(*) AS c FROM runs').toArray()[0].c - RUN.keep + 1;
+  if (over > 0) sql.exec('DELETE FROM runs WHERE r IN (SELECT r FROM runs ORDER BY t ASC LIMIT ?)', over);
   sql.exec('INSERT OR IGNORE INTO runs (r, t) VALUES (?, ?)', r, now);
   return { ok: true };
 }
