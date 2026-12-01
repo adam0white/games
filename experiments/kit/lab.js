@@ -32,12 +32,14 @@ export const ENDPOINT = 'https://human.adamwhite.work/lab/api/linked';
 // The notice names the switch itself rather than where it is: pages put the switch on a pause card, a settings card
 // or beside the notice, so "in the pause menu" was not true on every page. Every page that shows the notice also
 // calls rec.toggle(). The Turkish has not been read by a native speaker.
+export const PRIVACY = 'https://human.adamwhite.work/lab/privacy/';
+// The full notice is English only; Turkish players get the Turkish summary on /about/, which links the full notice.
+export const PRIVACY_TR = '/about/#gizlilik';
 export const WORDS = {
-  en: { notice: 'The game lab records play, links it to other lab play on this device, and keeps it for 180 days. To stop it, untick “Record this play for the game lab”.', privacy: 'Privacy', toggle: 'Record this play for the game lab' },
-  tr: { notice: 'Oyun laboratuvarı oyunu kaydeder, bu cihazdaki diğer laboratuvar oyunlarıyla ilişkilendirir ve 180 gün saklar. Durdurmak için “Bu oyunu oyun laboratuvarı için kaydet” işaretini kaldır.', privacy: 'Gizlilik', toggle: 'Bu oyunu oyun laboratuvarı için kaydet' },
+  en: { notice: 'The game lab records play, links it to other lab play on this device, and keeps it for 180 days. To stop it, untick “Record this play for the game lab”.', privacy: 'Privacy', href: PRIVACY, toggle: 'Record this play for the game lab' },
+  tr: { notice: 'Oyun laboratuvarı oyunu kaydeder, bu cihazdaki diğer laboratuvar oyunlarıyla ilişkilendirir ve 180 gün saklar. Durdurmak için “Bu oyunu oyun laboratuvarı için kaydet” işaretini kaldır.', privacy: 'Gizlilik', href: PRIVACY_TR, toggle: 'Bu oyunu oyun laboratuvarı için kaydet' },
 };
 export const NOTICE = WORDS.en.notice;
-export const PRIVACY = 'https://human.adamwhite.work/lab/privacy/';
 const PLAYER = 'hf-lab-player', OFF = 'hf-lab-recording-off', QUEUE = 'hf-lab-kit-queue';
 // Switching recording off deletes the player id, and switching it back on makes a new one (the privacy page says so). The new
 // id carries idFrom: 'switch' in its env, without the old id, so the miner does not count it as a new browser (lab-43n).
@@ -414,7 +416,7 @@ export function lab(game, options = {}) {
   self.notice = parent => { try {
     const p = document.createElement('p'); p.className = 'lab-notice'; Object.assign(p.style, { fontSize: '12px', lineHeight: '1.3', margin: '.5em 0 0', opacity: '.8', pointerEvents: 'auto' });
     const a = document.createElement('a'); a.href = PRIVACY; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Privacy'; a.style.color = 'inherit';
-    a.textContent = say('privacy'); p.append(say('notice') + ' ', a); parent.append(p); noticed = p.isConnected; made.notices.push(p); watch(); if (noticed) trace(); signalOnly(); drain().catch(() => {}); return p;
+    a.textContent = say('privacy'); a.href = say('href'); p.append(say('notice') + ' ', a); parent.append(p); noticed = p.isConnected; made.notices.push(p); watch(); if (noticed) trace(); signalOnly(); drain().catch(() => {}); return p;
   } catch { return null; } };
   self.toggle = parent => { try {
     const label = document.createElement('label'), input = document.createElement('input');
@@ -439,6 +441,7 @@ export function lab(game, options = {}) {
     for (const p of made.notices) {
       if (p.firstChild?.nodeType === 3 && kit('notice').includes(p.firstChild.data.trim())) p.firstChild.data = say('notice') + ' ';
       const a = p.querySelector('a'); if (a && kit('privacy').includes(a.textContent)) a.textContent = say('privacy');
+      if (a && kit('href').includes(a.getAttribute('href'))) a.href = say('href');
     }
     for (const l of made.toggles) { const n = l.lastChild; if (n?.nodeType === 3 && kit('toggle').includes(n.data.trim())) n.data = ' ' + say('toggle'); }
   } catch {} };
