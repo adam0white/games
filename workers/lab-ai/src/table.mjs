@@ -1,7 +1,16 @@
 // Friends' tables for turn-based games: only protocol rules and state changes here. Sockets and storage live in index.mjs.
 // A table is one game between friends who share a four-letter code. No account: a seat belongs to a random key the page keeps.
-// The server holds the one true order of moves. It does not know any game's rules; each page checks moves with its own sim.js.
+// The server holds the one true order of moves. Each page checks moves with its own sim.js; for a game in REFEREES the
+// server checks them too and refuses a move that does not count.
 import { shownName } from './board.mjs';
+import { allows as pitchAllows, REFEREE_VERSION as PITCH_VERSION } from '../../../experiments/small/pitch/referee.js';
+
+// Games whose rules the server knows (lab-ny6, 2026-12-01). Before this, a seat could fill the 800-move list with junk
+// the pages throw away, and then the friend's real move was refused ('long') and resent until the socket closed. A
+// referee runs only on its own rules version (the page's hi.v): a table on another version is not checked, so a page
+// and server deployed at different times never refuse each other's legal moves. A game without one (pisti) keeps only
+// the frame checks in tableMessage.
+export const REFEREES = { pitch: { v: PITCH_VERSION, allows: pitchAllows } };
 
 // Add a game here to give it tables. `seats` is how many players a game needs before it can start.
 export const TABLE = {
@@ -57,10 +66,13 @@ export function sit(table, hi, on, seed, now) {
 
 // Add a move. Only the next place in the list is accepted, so every page sees the same order.
 // 'again' means this exact move is already there (a resend after a reconnect); 'stale' means the sender is behind.
-export function move(table, seat, q, now) {
+// 'illegal' means the game's referee (REFEREES) says this seat may not make this move now.
+export function move(table, seat, q, now, game = null) {
   if (table.seats.some(s => !s)) return 'early';
   if (q.i === table.log.length) {
     if (table.log.length >= TABLE.moves) return 'long';
+    const ref = game && Object.hasOwn(REFEREES, game) ? REFEREES[game] : null;
+    if (ref && table.v === ref.v && !ref.allows(table.seed, table.log, seat, q.m)) return 'illegal';
     table.log.push([seat, ...q.m]); table.touched = now; table.again = [];
     return 'ok';
   }
