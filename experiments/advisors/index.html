@@ -38,7 +38,7 @@
   .opts .setting button.on { background: #ffb347; color: #3a1a10; border-color: #ffb347; }
   #menuOpts[hidden] { display: none; }
   .lab-notice { font-size: .74em !important; line-height: 1.3 !important; opacity: .8; margin: .3em auto !important; max-width: 26em; }
-  .lab-notice a { display: inline-grid; min-width: 52px; min-height: 40px; place-items: center; touch-action: manipulation; }
+  .lab-notice a { display: inline-grid; min-width: 52px; min-height: 44px; place-items: center; touch-action: manipulation; }
   #pause { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 46px; height: 46px; min-width: 0; min-height: 0; margin: 0; padding: 0;
     border: 2px solid #ffd98a55; border-radius: 50%; background: #1c1230cc; display: none; place-items: center; touch-action: none; }
   #pause::before { content: ''; width: 4px; height: 16px; border: solid #ffd98a; border-width: 0 5px; }
@@ -82,7 +82,7 @@
 </div>
 <script type="module">
 import {
-  newSeason, card, choose, ack, course, sides, heartState, garden, ending, toSave, fromSave, decisions,
+  newSeason, card, choose, ack, course, sides, voice as voiceFor, heartState, garden, ending, toSave, fromSave, isPrefix, decisions,
   BY_ID, LATER, DAYS, SAVE_KEY,
 } from './sim.js';
 import { sky, hills, figure, house, sack, coin, tree, orb, lantern, icon, sign, scene, wall, ornament, weed, fountain, roundRect, lightColour, rgba, mixRGB, WARM, COOL } from './art.js';
@@ -111,10 +111,25 @@ const now = () => performance.now() / 1000;
 // The player's own things (sound, seasons finished) live apart, so a season save never carries them.
 const PREFS = 'advisors:prefs';
 const prefs = { v: 1, sound: true, seasons: 0, ...readJson(PREFS, {}) };
+prefs.sound = prefs.sound !== false;
 const storePrefs = () => writeJson(PREFS, prefs);
 const hadSave = readJson(SAVE_KEY, null) !== null;
 let s = fromSave(readJson(SAVE_KEY, null));
-const store = () => { if (s) writeJson(SAVE_KEY, toSave(s)); };
+// Two tabs share one save. Before acting or writing, this tab checks that the stored season is an earlier point of its
+// own (same seed, acts a prefix). If another tab has moved on or begun a new season, this tab takes up the stored one
+// and goes to the menu instead of overwriting it. A new season (`fresh`) replaces the stored one on purpose.
+const inStep = () => { const stored = readJson(SAVE_KEY, null); return !stored || (!!s && isPrefix(stored, toSave(s))); };
+function store(fresh = false) {
+  if (!s) return false;
+  if (!fresh && !inStep()) { adopt(); return false; }
+  writeJson(SAVE_KEY, toSave(s)); return true;
+}
+function adopt() {
+  s = fromSave(readJson(SAVE_KEY, null)); G = null;
+  rec.event('otherTab', { day: s?.day ?? null });
+  show('menu');
+}
+addEventListener('storage', e => { if (e.key === SAVE_KEY && e.newValue !== null && !inStep()) adopt(); });
 
 // ---------------------------------------------------------------- sound and feedback
 const snd = sound({ on: () => prefs.sound, music: { preset: 'bell', bpm: 54, key: -2, volume: 0.6 } });
@@ -186,12 +201,12 @@ function layout() {
     const py = card.y + card.h + 12, pw = Math.floor((cw - 10) / 2), phh = Math.min(panelH, bottom - py);
     panels = { left: { x: cx, y: py, w: pw, h: phh }, right: { x: cx + cw - pw, y: py, w: pw, h: phh } };
   } else {
-    const cw = Math.round(clamp(W * 0.36, 280, 470)), cx = Math.round((W - cw) / 2);
+    const aw = W - safe.l - safe.r, cw = Math.round(clamp(aw * 0.36, 280, 470)), cx = safe.l + Math.round((aw - cw) / 2);
     const ph = Math.round(clamp(mid - textH - 8, 110, 340)), y0 = top + Math.max(0, Math.round((mid - ph - textH) / 2));
     card = { x: cx, y: y0, w: cw, h: ph + textH };
-    const pw = Math.round(clamp((W - cw) / 2 - 30, 140, 290)), phh = Math.round(clamp(card.h * 0.78, 150, 270));
-    const py = card.y + Math.round((card.h - phh) * 0.25);
-    panels = { left: { x: cx - 18 - pw, y: py, w: pw, h: phh }, right: { x: cx + cw + 18, y: py, w: pw, h: phh } };
+    const pw = Math.round(clamp((aw - cw) / 2 - 30, 140, 290)), phh = Math.round(clamp(card.h * 0.78, 150, 270));
+    const py = card.y + Math.round((card.h - phh) * 0.25), lx = Math.max(safe.l + 8, cx - 18 - pw);
+    panels = { left: { x: lx, y: py, w: Math.min(pw, cx - 10 - lx), h: phh }, right: { x: cx + cw + 18, y: py, w: Math.min(pw, W - safe.r - 8 - (cx + cw + 18)), h: phh } };
   }
   const pic = { x: card.x + 8, y: card.y + 8, w: card.w - 16, h: card.h - textH - 8 };
   L = { top, bottom, village, card, pic, text: { x: card.x + 14, y: pic.y + pic.h + 8, w: card.w - 28, h: textH - 14 }, panels, fs, fs2,
@@ -236,46 +251,53 @@ let pickN = 0;
 function snapshot() {
   const c = card(s); if (!c) return null;
   const sd = sides(s), out = { c, sides: sd, blur: s.blur, day: s.day, panels: {} };
-  if (c.kind !== 'news') for (const side of ['left', 'right']) {
-    const who = sd[side], co = course(c, who);
-    const later = co.later && s.day + co.later.in <= DAYS ? co.later : null;
-    out.panels[side] = { who, text: c.kind === 'day' ? t(`${c.id}.${who}`) : t(`later.${c.id}.${who}`), fx: co.fx ?? {}, later };
+  if (!quiet(c)) for (const side of ['left', 'right']) {
+    // what each light says: from mid blur the cool light borrows warm words, and neither shows what comes later
+    const who = sd[side], co = course(c, who), v = voiceFor(s, c, who);
+    const later = v.later && co.later && s.day < DAYS ? co.later : null;
+    out.panels[side] = { who, text: t(v.key), mask: v.key.endsWith('.mask'), excuse: v.excuse, fx: co.fx ?? {}, later };
   }
   return out;
 }
-const lineOf = c => c.kind === 'day' ? t(c.id) : t(`later.${c.id}`, { day: c.from });
-const sceneOf = c => BY_ID[c.kind === 'day' ? c.id : c.root].scene;
+const quiet = c => c.kind === 'news' || c.kind === 'winter';
+function lineOf(c) {
+  if (c.kind === 'day') return t(c.id);
+  if (c.kind === 'winter') return t(c.families ? 'winter_short' : c.bought ? 'winter_buy' : 'winter_ok', { eat: c.eat, bought: c.bought, families: c.families });
+  return t(`later.${c.id}`, { day: c.from });
+}
+const sceneOf = c => c.kind === 'winter' ? 'sacks' : BY_ID[c.kind === 'day' ? c.id : c.root].scene;
 
 // ---------------------------------------------------------------- the season
 function beginSeason() {
   const seed = query.has('seed') ? Number(query.get('seed')) >>> 0 : (Math.random() * 2 ** 32) >>> 0;
-  s = newSeason(seed); store();
+  s = newSeason(seed); store(true);
   enterPlay(true);
 }
 function enterPlay(fresh) {
   snd.unlock?.();
-  if (s.done) { enterGarden(false); return; }
+  if (s.done) { enterGarden(); return; }
   show('play');
   playAt = playAt ?? performance.now();
   rec.start({ ...opts.snapshot(), seed: s.seed, day: s.day, acts: s.acts.length, fresh: !!fresh, lang: lang() });
   dispBlur = s.blur; dispVil = { ...s.vil }; heartWas = heartState(s);
-  shown = snapshot(); enter = now(); banner = { n: s.day, t0: now() };
+  shown = snapshot(); enter = now(); banner = { t0: now() };
   fx('day', voice.day, () => bump('#pause'));
 }
-function guardOk() { return now() - enter > (shown?.c.kind === 'news' ? 0.55 : 0.32) * pace() && !leaving; }
+function guardOk() { return now() - enter > (shown && quiet(shown.c) ? 0.55 : 0.32) * pace() && !leaving; }
 
 // side: 'left' or 'right' of the screen. how: 'tap', 'drag' or 'key'.
 function pick(side, how) {
-  if (screen !== 'play' || paused || !shown || shown.c.kind === 'news' || !guardOk()) return;
-  const who = shown.sides[side], c = shown.c, before = { ...s.vil }, heartBefore = heartState(s);
-  touched = true;
+  if (screen !== 'play' || paused || !shown || quiet(shown.c) || !guardOk()) return;
+  if (!inStep()) { adopt(); return; }
+  const who = shown.sides[side], c = shown.c, heartBefore = heartState(s);
+  touched = true; banner = null;
   choose(s, who); store(); pickN++;
   if (firstPickAt === null) firstPickAt = performance.now();
-  rec.event('pick', { day: c.day, id: c.id, kind: c.kind, who, side, how, blur: shown.blur, swapped: shown.sides.left === 'w', ms: Math.round((now() - enter) * 1000) });
+  rec.event('pick', { day: c.day, id: c.id, kind: c.kind, who, side, how, blur: shown.blur, swapped: shown.sides.left === 'w', masked: !!p0(side).mask, excuse: p0(side).excuse, ms: Math.round((now() - enter) * 1000) });
   const p = shown.panels[side];
   leaving = { snap: shown, side, t0: now(), dx: drag?.dx ?? 0 };
   drag = null; springBack = null;
-  fx('pick', () => voice.pick(who, shown.blur), () => {
+  fx('pick', () => voice.pick(who, shown.blur), reduced ? null : () => {
     // the course's immediate effect flies from its panel to the village
     const r = L.panels[side]; let k = 0;
     for (const key of ['g', 'c', 'f', 'ch']) {
@@ -285,14 +307,17 @@ function pick(side, how) {
   });
   afterAct(heartBefore);
 }
+const p0 = side => shown?.panels[side] ?? {};
 function onNews() {
-  if (screen !== 'play' || paused || !shown || shown.c.kind !== 'news' || !guardOk()) return;
-  const heartBefore = heartState(s), c = shown.c, fxs = LATER[c.id].fx ?? {};
-  touched = true;
+  if (screen !== 'play' || paused || !shown || !quiet(shown.c) || !guardOk()) return;
+  if (!inStep()) { adopt(); return; }
+  const heartBefore = heartState(s), c = shown.c;
+  const fxs = c.kind === 'winter' ? { g: -c.fromStore, c: -c.bought * 2 } : LATER[c.id].fx ?? {};
+  touched = true; banner = null;
   ack(s); store();
-  rec.event('news', { day: c.day, id: c.id, from: c.from });
+  rec.event(c.kind === 'winter' ? 'winter' : 'news', c.kind === 'winter' ? { day: c.day, eat: c.eat, bought: c.bought, families: c.families } : { day: c.day, id: c.id, from: c.from });
   leaving = { snap: shown, side: 'up', t0: now(), dx: 0 };
-  fx('news', voice.news, () => {
+  fx('news', voice.news, reduced ? null : () => {
     let k = 0;
     for (const key of ['g', 'c', 'f', 'ch']) { const v = fxs[key]; if (!v) continue; for (let i = 0; i < Math.min(3, Math.abs(v)); i++) parts.push({ kind: key, plus: v > 0, x0: L.card.x + L.card.w / 2, y0: L.card.y + L.card.h * 0.6, x1: targetFor(key).x, y1: targetFor(key).y, t0: now() + 0.1 * k++, dur: 0.7 * pace() }); }
   });
@@ -301,14 +326,29 @@ function onNews() {
 function afterAct(heartBefore) {
   const h = heartState(s);
   if (h !== heartBefore) { const order = ['heavy', 'uneasy', 'calm', 'light']; const lighter = order.indexOf(h) > order.indexOf(heartBefore); heartPulse = now(); fx('heart', () => voice.heart(lighter), () => { $('say').textContent = t('heart_' + h); }); }
-  const dayBefore = shown.day;
-  setTimeout(() => {
-    leaving = null;
-    if (s.done) { enterGarden(true); return; }
-    shown = snapshot(); enter = now();
-    if (s.day !== dayBefore) { banner = { n: s.day, t0: now() }; fx('day', voice.day, null); }
-    else fx('card', () => tone(660, 0.12, 0.025, 'sine'), null);
-  }, 520 * pace());
+  if (s.done) finishSeason();
+  settleDay = shown.day;
+  clearTimeout(actTimer);
+  actTimer = setTimeout(settle, 520 * pace());
+}
+// The card has left: show the next one, or the garden through enterPlay's finished-season route. Nothing happens if
+// the player has gone to the menu, and a pause holds it until the player comes back.
+let actTimer = 0, settleDay = 0, settleLater = false;
+function settle() {
+  actTimer = 0;
+  if (screen !== 'play') return;
+  if (paused) { settleLater = true; return; }
+  settleLater = false; leaving = null;
+  if (s.done) { enterPlay(false); return; }
+  shown = snapshot(); enter = now();
+  if (s.day !== settleDay) { banner = { t0: now() }; fx('day', voice.day, null); }
+  else fx('card', () => tone(660, 0.12, 0.025, 'sine'), null);
+}
+// The season's end is recorded once, when its last act is made.
+function finishSeason() {
+  const gd = garden(s);
+  prefs.seasons++; storePrefs();
+  rec.end('won', { ending: ending(s), light: heartState(s), trees: gd.trees, people: gd.people, walls: gd.walls, gates: gd.gates, doors: gd.doors, left: gd.left, empty: gd.empty, unripe: gd.unripe, decisions: decisions(s).length, blur: s.blur, seconds: Math.round((performance.now() - (playAt ?? loadAt)) / 1000), vil: s.vil });
 }
 // where each kind of effect lands in the village strip
 function targetFor(key) {
@@ -326,20 +366,21 @@ function drawPlay(T) {
   if (!shown && !leaving) return;
   // panels behind the card
   const snap = leaving?.snap ?? shown;
-  if (snap.c.kind !== 'news') for (const side of ['left', 'right']) drawPanel(side, snap, T);
+  if (!quiet(snap.c)) for (const side of ['left', 'right']) drawPanel(side, snap, T);
   else drawQuietLights(snap, T);
   // the card
   let dx = 0, rot = 0, alpha = 1, dy = 0;
   if (leaving) {
     const p = ease((now() - leaving.t0) / (0.42 * pace()));
-    if (leaving.side === 'up') { dy = -p * 40; alpha = 1 - p; }
+    if (reduced) alpha = 1 - p;
+    else if (leaving.side === 'up') { dy = -p * 40; alpha = 1 - p; }
     else { const dir = leaving.side === 'right' ? 1 : -1; dx = leaving.dx + dir * p * (W * 0.7); rot = dir * p * 0.25; alpha = 1 - p * 0.9; }
   } else {
     if (drag?.moved) dx = drag.dx;
     else if (springBack) { const p = ease((now() - springBack.t0) / 0.25); dx = springBack.from * (1 - p); if (p >= 1) springBack = null; }
-    if (wiggle) { const p = (now() - wiggle) / 0.35; if (p < 1) dx += Math.sin(p * 18) * 6 * (1 - p); else wiggle = 0; }
-    rot = dx / W * 0.35;
-    const pin = ease((now() - enter) / (0.32 * pace())); dy = (1 - pin) * 26; alpha = pin;
+    if (wiggle) { const p = (now() - wiggle) / 0.35; if (p < 1 && !reduced) dx += Math.sin(p * 18) * 6 * (1 - p); else wiggle = 0; }
+    rot = reduced ? 0 : dx / W * 0.35;
+    const pin = ease((now() - enter) / (0.32 * pace())); dy = reduced ? 0 : (1 - pin) * 26; alpha = pin;
   }
   drawCard(snap, dx, dy, rot, alpha, T);
   // effect icons in flight
@@ -350,14 +391,15 @@ function drawPlay(T) {
     icon(g, p.kind, x, y, 20, 1 - Math.max(0, u - 0.8) * 5); sign(g, x + 13, y - 10, 9, p.plus);
     if (u > 0.96 && !p.landed) { p.landed = true; fx('land', () => voice.land(p.kind.length), null); }
   }
-  if (banner) {
+  // the new day's name, over the village strip so it never covers the card, and gone at the first touch
+  if (banner && s) {
     const u = (now() - banner.t0) / (1.4 * pace());
-    if (u > 1) banner = null;
+    if (u > 1 || drag?.moved || leaving) banner = null;
     else {
-      const a = u < 0.2 ? u / 0.2 : u > 0.7 ? (1 - u) / 0.3 : 1;
-      g.save(); g.globalAlpha = a; g.fillStyle = 'rgba(23,15,42,.55)'; g.fillRect(0, L.card.y + L.card.h * 0.3, W, 70);
-      g.font = `700 ${Math.round(clamp(W / 12, 28, 44))}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffd98a';
-      g.fillText(t('day', { n: banner.n }), W / 2, L.card.y + L.card.h * 0.3 + 35); g.restore();
+      const a = u < 0.2 ? u / 0.2 : u > 0.7 ? (1 - u) / 0.3 : 1, v = L.village, bh = Math.min(56, v.h - safe.b);
+      g.save(); g.globalAlpha = a; g.fillStyle = 'rgba(23,15,42,.7)'; g.fillRect(0, v.y, W, bh);
+      g.font = `700 ${Math.round(clamp(bh * 0.6, 22, 34))}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffd98a';
+      g.fillText(t('day', { n: s.day }), W / 2, v.y + bh / 2); g.restore();
     }
   }
 }
@@ -381,7 +423,7 @@ function drawCard(snap, dx, dy, rot, alpha, T) {
   g.strokeStyle = c.kind === 'day' ? 'rgba(255,217,138,.45)' : 'rgba(200,170,230,.55)'; g.lineWidth = 1.5; g.stroke();
   const pic = { x: 8, y: 8, w: L.pic.w, h: L.pic.h };
   scene(g, sceneOf(c), pic, T, { late: c.kind !== 'day' });
-  if (c.kind !== 'day') {
+  if (c.from) {
     // a thread back to the day it came from
     const tag = t('fromDay', { n: c.from });
     g.font = `700 ${Math.round(L.fs * 0.78)}px ${FONT}`; const tw = g.measureText(tag).width + 18;
@@ -389,7 +431,7 @@ function drawCard(snap, dx, dy, rot, alpha, T) {
     g.fillStyle = '#e8d0ff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(tag, pic.x + 17, pic.y + 8 + L.fs * 0.7);
   }
   const tr = { x: L.text.x - r.x, y: L.text.y - r.y, w: L.text.w, h: L.text.h };
-  const news = c.kind === 'news';
+  const news = quiet(c);
   const f = fit(lineOf(c), tr.w, tr.h - (news ? L.fs * 1.1 : 0), L.fs, 12, 600, 3);
   const used = f.lines.length * f.size * 1.25, y0 = tr.y + Math.max(0, (tr.h - used - (news ? L.fs * 1.1 : 0)) / 2);
   drawLines(f, r.w / 2, y0);
@@ -419,23 +461,17 @@ function drawPanel(side, snap, T) {
   const since = now() - enter, call = (side === 'right' ? since : since - 0.35);
   const speak = call > 0 && call < 0.7 ? Math.sin(call / 0.7 * Math.PI) : 0;
   orb(g, ox, oy, 13, p.who, b, T, Math.max(lit, speak * 0.6), other ? 0.6 : 0);
-  // the course, fainter and shorter for the warm light as the blur grows
-  let text = p.text, a = 1;
-  if (p.who === 'w' && b > 0) {
-    const words = text.split(/\s+/), keep = Math.max(2, Math.ceil(words.length * (1 - 0.6 * b)));
-    if (keep < words.length) text = words.slice(0, keep).join(' ').replace(/[,.;:!?]+$/, '') + '…';
-    a = 1 - 0.55 * b;
-  }
+  // the course, in the same type, size and colour on both sides: only the lights' colour tells them apart, and the blur
+  // takes that away. Both texts fit at the size the longer one needs, so length is no tell either.
   const iconsH = 36, top = oy + 22, room = r.h - (top - r.y) - iconsH - 6;
-  const f = fit(text, r.w - 18, room, L.fs2, 12, 600, 5);
+  const sizes = Object.values(snap.panels).map(q => fit(q.text, r.w - 18, room, L.fs2, 12, 600, 5).size);
+  const f = fit(p.text, r.w - 18, room, Math.min(...sizes), 12, 600, 5);
   const used = f.lines.length * f.size * 1.25;
-  g.globalAlpha *= a;
-  drawLines(f, r.x + r.w / 2, top + Math.max(0, (room - used) / 2), 'center', p.who === 'w' ? '#fff0d8' : '#eef6ff');
-  g.globalAlpha /= a;
-  // effect pictures: what it gives or costs now, and a mark if it comes back later
+  drawLines(f, r.x + r.w / 2, top + Math.max(0, (room - used) / 2), 'center', '#fff3dc');
+  // effect pictures: what it gives or costs now, and, while the lights are clear, a mark if it comes back later
   const marks = [];
   for (const key of ['g', 'c', 'f', 'ch']) if (p.fx[key]) marks.push({ key, plus: p.fx[key] > 0 });
-  if (p.later) marks.push({ key: p.who === 'w' ? 'later+' : 'later-', a: p.who === 'c' ? 1 - Math.min(1, b) : 1 });
+  if (p.later) marks.push({ key: p.who === 'w' ? 'later+' : 'later-' });
   const gap = 40, x0 = r.x + r.w / 2 - (marks.length - 1) * gap / 2, iy = r.y + r.h - iconsH / 2 - 4;
   marks.forEach((m, i) => { icon(g, m.key, x0 + i * gap, iy, 24, m.a ?? 1); if (m.plus !== undefined) sign(g, x0 + i * gap + 15, iy - 11, 10, m.plus); });
   g.restore();
@@ -464,8 +500,12 @@ function drawVillage(T) {
   const n = Math.round(clamp(d.grain, 0, 15));
   for (let i = 0; i < n; i++) { const row = i < 5 ? 0 : i < 9 ? 1 : i < 12 ? 2 : 3, inRow = [0, 5, 9, 12][row], x = W * 0.27 + (i - inRow) * 12 * sc + row * 6 * sc; sack(g, x, base - row * 9 * sc, 14 * sc); }
   // houses and people
-  const hn = Math.round(clamp(d.folk / 4, 1, 8));
-  for (let i = 0; i < hn; i++) house(g, W * 0.42 + (i - (hn - 1) / 2) * clamp(W * 0.07, 26, 60), base - (i % 2) * 6 * sc, 26 * sc, 0.6 + 0.4 * Math.sin(T * 0.7 + i));
+  const hn = Math.round(clamp(d.folk / 4, 1, 8)), gone = Math.min(4, s?.left ?? 0), all = hn + gone, step = clamp(W * 0.07, 26, 60);
+  for (let i = 0; i < all; i++) {
+    const x = W * 0.42 + (i - (all - 1) / 2) * step, y = base - (i % 2) * 6 * sc;
+    if (i < hn) house(g, x, y, 26 * sc, 0.6 + 0.4 * Math.sin(T * 0.7 + i));
+    else { g.save(); g.globalAlpha = 0.35; house(g, x, y, 26 * sc, 0, '#3a2a3a'); g.restore(); } // a family who left: a dark, empty house
+  }
   const pn = Math.round(clamp(d.folk / 2.6, 2, 13));
   for (let i = 0; i < pn; i++) { const ph = (T * 0.05 * (0.5 + (i % 3) * 0.3) + i * 0.37) % 1, x = W * 0.3 + Math.abs(ph * 2 - 1) * W * 0.42; figure(g, x, base + 8 * sc, 12 * sc, ['#c58fb0', '#9a8ac0', '#d0a070', '#8ab0a0'][i % 4], { bob: Math.sin(T * 6 + i) * 0.8 }); }
   // cheer: bunting and, when the village is loud, notes in the air
@@ -481,25 +521,30 @@ function drawVillage(T) {
 // ---------------------------------------------------------------- the garden of the heart
 let G = null; // { items, keeper, target, cam, ending, bubble, built }
 const PLOT_R = 330;
-function enterGarden(fresh) {
+function enterGarden() {
   show('garden');
   const gd = garden(s), e = ending(s), st = heartState(s);
-  if (fresh) {
-    prefs.seasons++; storePrefs();
-    rec.end('won', { ending: e, light: st, trees: gd.trees, people: gd.people, walls: gd.walls, gates: gd.gates, doors: gd.doors, decisions: decisions(s).length, blur: s.blur, seconds: Math.round((performance.now() - (playAt ?? loadAt)) / 1000), vil: s.vil });
-  }
   $('endTitle').textContent = t('end_' + e); $('endLine').textContent = t('end_' + e + '_line');
   $('gardenUi').querySelector('.head').classList.remove('faint');
   setTimeout(() => $('gardenUi').querySelector('.head').classList.add('faint'), 7000);
   const items = [];
   const plot = d => { const a = Math.PI / 2 + (d - 1) * TAU / DAYS; return { a, x: Math.cos(a) * PLOT_R, y: Math.sin(a) * PLOT_R * 0.8 }; };
   const people = ['#c58fb0', '#9a8ac0', '#d0a070', '#8ab0a0', '#b07a6a', '#7a9ac0'];
+  const onDay = {};
   for (const it of gd.items) {
-    const p = plot(it.day), inward = 0.74;
-    if (it.kind === 'tree') items.push({ kind: 'tree', x: p.x, y: p.y, day: it.day, id: it.id, bloom: it.bloom });
-    else if (it.kind === 'person') items.push({ kind: 'person', x: p.x * inward + 16, y: p.y * inward + 10, day: it.day, id: it.id, colour: people[it.day % people.length], ph: it.day });
-    else if (['wall', 'gate', 'door'].includes(it.kind)) items.push({ kind: it.kind, x: p.x * 1.08, y: p.y * 1.08, day: it.day, id: it.id, mended: it.mended, shut: it.shut });
-    else if (it.kind === 'orn') items.push({ kind: 'orn', orn: it.orn, x: p.x * 0.8 - 20, y: p.y * 0.8 + 6, day: it.day, id: it.id });
+    // several things can stand on one day's plot: each later one steps a little along the ring
+    const k = onDay[it.day] = (onDay[it.day] ?? -1) + 1, p = plot(it.day + k * 0.32), inward = 0.74, base = { day: it.day, id: it.id, unripe: !!it.unripe };
+    if (it.kind === 'tree') items.push({ ...base, kind: 'tree', x: p.x, y: p.y, bloom: it.bloom });
+    else if (it.kind === 'person') { const hx = p.x * inward + 16, hy = p.y * inward + 10; items.push({ ...base, kind: 'person', x: hx, y: hy, hx, hy, say: it.say, colour: people[(it.day + k) % people.length], ph: it.day + k }); }
+    else if (it.kind === 'house') items.push({ ...base, kind: 'house', x: p.x, y: p.y });
+    else if (it.kind === 'empty') items.push({ ...base, kind: 'empty', x: p.x * 1.0, y: p.y * 1.0, why: it.why });
+    else if (['wall', 'gate', 'door'].includes(it.kind)) {
+      items.push({ ...base, kind: it.kind, x: p.x * 1.08, y: p.y * 1.08, mended: it.mended, shut: it.shut });
+      // the person behind a wall or door stands outside it; behind a gate they have come back in
+      const out = it.kind === 'gate' ? 0.92 : 1.3;
+      items.push({ ...base, kind: 'outsider', x: p.x * out, y: p.y * out, gate: it.kind === 'gate', ph: it.day });
+    }
+    else if (it.kind === 'orn') items.push({ ...base, kind: 'orn', orn: it.orn, x: p.x * 0.8 - 20, y: p.y * 0.8 + 6 });
   }
   let seed = s.seed;
   const rnd = () => { seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9) >>> 0; return seed / 2 ** 32; };
@@ -519,6 +564,11 @@ function stepGarden(dt) {
     if (d > 4) { const sp = 150 * dt; k.x += dx / d * Math.min(sp, d); k.y += dy / d * Math.min(sp, d); k.face = dx >= 0 ? 1 : -1; k.walk += dt * 9;
       if (now() - G.lastStep > 0.32) { G.lastStep = now(); fx('step', voice.step, null); } }
     else if (!drag) G.target = null;
+  }
+  // the people of the garden walk over to the keeper when the keeper comes near, and drift home after
+  for (const it of G.items) if (it.kind === 'person') {
+    const d = Math.hypot(k.x - it.hx, k.y - it.hy), goal = d < 170 && !reduced ? { x: k.x + (it.hx - k.x) / Math.max(1, d) * 54, y: k.y + (it.hy - k.y) / Math.max(1, d) * 30 } : { x: it.hx, y: it.hy };
+    it.x += (goal.x - it.x) * Math.min(1, dt * 1.2); it.y += (goal.y - it.y) * Math.min(1, dt * 1.2);
   }
   const lim = PLOT_R * 1.25, r = Math.hypot(k.x, k.y / 0.8);
   if (r > lim) { k.x *= lim / r; k.y *= lim / r; }
@@ -541,7 +591,10 @@ function drawGarden(T) {
   for (const it of list) {
     const x = wx(it.x), y = wy(it.y);
     if (x < -120 || x > W + 120 || y < -160 || y > H + 80) continue;
-    if (it.kind === 'tree') tree(g, x, y, 70 * z, { t: T, bloom: !!it.bloom, fruit: '#f2a05a', leaf: rgba(mixRGB([86, 140, 80], [50, 80, 70], lk)) });
+    if (it.kind === 'tree') tree(g, x, y, (it.unripe ? 50 : 70) * z, { t: T, bloom: !!it.bloom, fruit: it.unripe ? '#8fb060' : '#f2a05a', leaf: rgba(mixRGB([86, 140, 80], [50, 80, 70], lk)) });
+    else if (it.kind === 'house') house(g, x, y, 46 * z, 0.8 + 0.2 * Math.sin(T * 0.7 + it.day));
+    else if (it.kind === 'empty') { g.save(); g.strokeStyle = 'rgba(255,243,220,.35)'; g.setLineDash([6 * z, 6 * z]); g.lineWidth = 2; g.beginPath(); g.ellipse(x, y, 34 * z, 14 * z, 0, 0, TAU); g.stroke(); g.restore(); g.save(); g.globalAlpha = 0.3; house(g, x, y - 2, 36 * z, 0, '#3a2a3a'); g.restore(); }
+    else if (it.kind === 'outsider') figure(g, x, y, 30 * z, it.gate ? '#b09ab8' : '#6a5a7a', { bob: it.gate ? Math.sin(T * 2 + it.ph) : 0, hair: '#2a1a2a' });
     else if (it.kind === 'person') { const near = Math.hypot(G.keeper.x - it.x, G.keeper.y - it.y) < 90; figure(g, x, y, 34 * z, it.colour, { bob: Math.sin(T * 2 + it.ph) * (near ? 2 : 1), hair: '#3a2a2a' });
       if (near && !G.bubble) { g.fillStyle = 'rgba(255,240,210,.85)'; g.beginPath(); g.arc(x, y - 46 * z, 4, 0, TAU); g.fill(); } }
     else if (it.kind === 'wall' || it.kind === 'gate' || it.kind === 'door') { g.save(); g.translate(x, y); g.rotate(Math.atan2(it.y * 1.25, it.x) + Math.PI / 2); g.translate(-x, -y); wall(g, x, y, 92 * z, 54 * z, it.kind, T, 1 - lk); g.restore(); }
@@ -558,6 +611,7 @@ function drawGarden(T) {
 }
 function drawCentre(e, x, y, z, T) {
   if (e === 'orchard') tree(g, x, y, 130 * z, { t: T, bloom: true, fruit: '#f2a05a', leaf: '#5f9a5a' });
+  else if (e === 'open') { tree(g, x, y, 110 * z, { t: T, fruit: '#f2a05a', leaf: '#5f9a5a' }); g.save(); g.strokeStyle = 'rgba(255,243,220,.4)'; g.setLineDash([6 * z, 6 * z]); g.lineWidth = 2; g.beginPath(); g.ellipse(x + 80 * z, y + 10 * z, 30 * z, 12 * z, 0, 0, TAU); g.stroke(); g.restore(); }
   else if (e === 'court') { fountain(g, x, y, 60 * z, T); ornament(g, 'table', x, y + 60 * z, 60 * z, T); }
   else if (e === 'mended') { wall(g, x, y, 110 * z, 70 * z, 'gate', T, 1); }
   else if (e === 'halfwalled') { tree(g, x - 30 * z, y, 90 * z, { t: T }); wall(g, x + 40 * z, y + 4, 70 * z, 54 * z, 'wall', T); }
@@ -568,7 +622,8 @@ function drawBubble(T) {
   if (age > 7) { G.bubble = null; return; }
   const a = Math.min(1, age / 0.2, (7 - age) / 0.5), bw = Math.min(W - 24, 440);
   const f = fit(b.text, bw - 28, 90, portrait ? 17 : 19, 13, 600, 4);
-  const bh = f.lines.length * f.size * 1.25 + 44, bx = (W - bw) / 2, by = H - safe.b - bh - 70;
+  const bh = f.lines.length * f.size * 1.25 + 44, bx = (W - bw) / 2, rowTop = $('gardenUi').querySelector('.row').getBoundingClientRect().top;
+  const by = Math.min(H - safe.b - bh - 70, rowTop - bh - 8);
   g.save(); g.globalAlpha = a; g.fillStyle = 'rgba(28,18,48,.92)'; roundRect(g, bx, by, bw, bh, 16); g.fill(); g.strokeStyle = 'rgba(255,217,138,.5)'; g.lineWidth = 1.5; g.stroke();
   g.font = `700 13px ${FONT}`; g.fillStyle = '#ffcf7a'; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(b.tag, W / 2, by + 10);
   drawLines(f, W / 2, by + 30); g.restore();
@@ -577,15 +632,18 @@ function gardenTap(x, y) {
   // a person, a wall, a gate or a door within reach of the finger
   const z = zoom(); let best = null, bd = 46 * Math.max(1, z);
   for (const it of G.items) {
-    if (!['person', 'wall', 'gate', 'door', 'tree'].includes(it.kind)) continue;
-    const ix = wx(it.x), iy = wy(it.y) - (it.kind === 'person' ? 18 : it.kind === 'tree' ? 40 : 26) * z, d = Math.hypot(ix - x, iy - y);
+    if (!['person', 'wall', 'gate', 'door', 'tree', 'house', 'empty'].includes(it.kind)) continue;
+    const ix = wx(it.x), iy = wy(it.y) - (it.kind === 'person' ? 18 : it.kind === 'tree' ? 40 : it.kind === 'empty' ? 4 : 26) * z, d = Math.hypot(ix - x, iy - y);
     if (d < bd) { bd = d; best = it; }
   }
   if (!best) return false;
   let text, tag = t('dayTag', { n: best.day });
-  if (best.kind === 'person') text = t(best.id + '.say');
+  if (best.kind === 'person') text = t(best.say ?? best.id + '.say');
   else if (best.kind === 'tree') text = t(best.id + '.w') + (best.bloom ? ' ' + t('bloomLine', { n: best.bloom }) : '');
+  else if (best.kind === 'house') text = t('houseLine');
+  else if (best.kind === 'empty') text = t(best.why ?? 'emptyLine');
   else text = t(best.id + '.wall') + (best.kind === 'gate' ? ' ' + t('gateLine', { n: best.mended }) : best.kind === 'door' ? ' ' + t('doorLine', { n: best.shut }) : '');
+  if (best.unripe) text += ' ' + t('unripeLine');
   G.bubble = { text, tag, t0: now(), id: best.id, kind: best.kind };
   $('say').textContent = text;
   fx('speak', best.kind === 'person' || best.kind === 'tree' ? voice.speak : voice.stone, null);
@@ -618,7 +676,7 @@ function frame(ms) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (s && screen === 'play') dispBlur += (s.blur - dispBlur) * Math.min(1, dt * 2.5);
   if (screen === 'menu') drawMenu(T);
-  else if (screen === 'play' || (screen === 'paused-play')) drawPlay(T);
+  else if (screen === 'play') drawPlay(T);
   else if (screen === 'garden' && G) { if (!paused) stepGarden(dt); drawGarden(T); }
 }
 
@@ -636,15 +694,17 @@ canvas.addEventListener('pointerdown', e => {
     return;
   }
   if (screen !== 'play' || !shown) return;
-  touched = true;
-  drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, moved: false, onCard: inside(L.card, e.clientX, e.clientY) };
+  touched = true; banner = null;
+  const from = inside(L.panels.left, e.clientX, e.clientY) ? 'left' : inside(L.panels.right, e.clientX, e.clientY) ? 'right' : null;
+  drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, moved: false, from };
   try { canvas.setPointerCapture(e.pointerId); } catch {}
 });
 canvas.addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id) return;
   if (screen === 'garden' && G) { G.target = toWorld(e.clientX, e.clientY); return; }
   const dx = e.clientX - drag.x0;
-  if (!drag.moved && Math.abs(dx) > 10 && shown?.c.kind !== 'news') drag.moved = true;
+  // a tap may wobble up to 12 pixels; past that it is a drag
+  if (!drag.moved && Math.hypot(dx, e.clientY - drag.y0) > 12 && shown && !quiet(shown.c)) drag.moved = true;
   if (drag.moved) drag.dx = dx;
 });
 const release = e => {
@@ -652,15 +712,14 @@ const release = e => {
   const d = drag;
   if (screen === 'garden') { drag = null; return; }
   if (screen !== 'play' || !shown) { drag = null; return; }
-  if (shown.c.kind === 'news') { drag = null; onNews(); return; }
+  if (quiet(shown.c)) { drag = null; onNews(); return; }
   if (d.moved) {
     if (Math.abs(d.dx) >= dragThreshold() && guardOk()) { pick(d.dx > 0 ? 'right' : 'left', 'drag'); return; }
     springBack = { from: d.dx, t0: now() }; drag = null; fx('nudge', voice.nudge, null); return;
   }
   drag = null;
   const x = e.clientX, y = e.clientY;
-  if (inside(L.panels.left, x, y)) pick('left', 'tap');
-  else if (inside(L.panels.right, x, y)) pick('right', 'tap');
+  if (d.from && inside(L.panels[d.from], x, y)) pick(d.from, 'tap');
   else { wiggle = now(); fx('nudge', voice.nudge, null); }
 };
 canvas.addEventListener('pointerup', release);
@@ -669,7 +728,7 @@ addEventListener('keydown', e => {
   if (isPauseKey(e)) { if (screen === 'play') { if (paused) resume(); else pause(); } return; }
   if (paused) return;
   if (screen === 'play' && shown) {
-    if (shown.c.kind === 'news') { if (['Enter', ' ', 'ArrowRight', 'ArrowLeft'].includes(e.key)) { e.preventDefault(); onNews(); } return; }
+    if (quiet(shown.c)) { if (['Enter', ' ', 'ArrowRight', 'ArrowLeft'].includes(e.key)) { e.preventDefault(); onNews(); } return; }
     if (e.key === 'ArrowLeft') pick('left', 'key'); else if (e.key === 'ArrowRight') pick('right', 'key');
   } else if (screen === 'garden' && G) {
     const d = { ArrowUp: [0, -60], ArrowDown: [0, 60], ArrowLeft: [-60, 0], ArrowRight: [60, 0] }[e.key];
@@ -680,6 +739,8 @@ addEventListener('keydown', e => {
 // ---------------------------------------------------------------- menu, pause, cards
 const cardsOn = screens(['menu', 'paused']);
 function show(name) {
+  // a card on its way out never finishes on another screen
+  clearTimeout(actTimer); actTimer = 0; settleLater = false; leaving = null; drag = null; banner = null;
   screen = name; paused = false;
   cardsOn(name === 'menu' ? 'menu' : null);
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
@@ -718,18 +779,20 @@ function redrawAll() { for (const r of redraw) r(); }
 function pause() {
   if (screen !== 'play' || paused) return;
   paused = true; drag = null; cardsOn('paused'); $('pause').style.display = 'none'; snd.hold?.();
+  $('resume').focus({ preventScroll: true });
   fx('pause', null, null);
 }
 function resume() {
   if (!paused) return;
   paused = false; snd.release?.(); cardsOn(null); $('pause').style.display = 'grid'; enter = now() - 1;
+  if (settleLater) settle();
 }
 $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
 $('pause').addEventListener('click', e => { e.preventDefault(); pause(); });
 $('resume').addEventListener('click', resume);
 // Leaving keeps the season exactly where it is: there is no restart inside a season.
 $('toMenu').addEventListener('click', () => {
-  rec.end('left', { day: s?.day, acts: s?.acts.length, blur: s?.blur });
+  if (s && !s.done) rec.end('left', { day: s.day, acts: s.acts.length, blur: s.blur });
   paused = false; snd.release?.(); show('menu');
 });
 onLeave(pause);
@@ -739,7 +802,7 @@ const help = hint(canvas, {
   kind: 'drag', key: 'advisors:hint', delay: 3000, reach: 60,
   label: t('pickHint'),
   bottom: () => Math.round(H - safe.b - (L.card.y + L.card.h * 0.55)),
-  when: () => screen === 'play' && !paused && hintsOn() && !!shown && shown.c.kind !== 'news' && !leaving,
+  when: () => screen === 'play' && !paused && hintsOn() && !!shown && !quiet(shown.c) && !leaving,
   played: hadSave || prefs.seasons > 0,
 });
 
@@ -748,18 +811,25 @@ const centre = r => ({ x: Math.round(r.x + r.w / 2), y: Math.round(r.y + r.h / 2
 window.advisorsState = () => ({
   screen, paused, sound: prefs.sound, touched, settings: opts.snapshot(),
   day: s?.day ?? null, done: !!s?.done, blur: s?.blur ?? 0, shownBlur: +dispBlur.toFixed(3), heart: s ? heartState(s) : null, vil: s ? { ...s.vil } : null,
-  card: shown ? { kind: shown.c.kind, id: shown.c.id, from: shown.c.from } : null, sides: shown?.sides ?? null, busy: !!leaving,
+  card: shown ? { kind: shown.c.kind, id: shown.c.id, from: shown.c.from } : null, sides: shown?.sides ?? null, busy: !!leaving, banner: !!banner,
+  texts: shown ? Object.fromEntries(Object.entries(shown.panels).map(([k, p]) => [k, { who: p.who, text: p.text, mask: p.mask, later: !!p.later }])) : null, left: s?.left ?? 0,
   panels: L.panels ? { left: centre(L.panels.left), right: centre(L.panels.right) } : null, cardAt: L.card ? centre(L.card) : null,
   rects: { card: L.card, panels: L.panels, village: L.village, hud: L.hud },
   acts: s?.acts.length ?? 0, firstPickMs: firstPickAt === null ? null : Math.round(firstPickAt - loadAt), playMs: playAt === null ? null : Math.round(playAt - loadAt),
   ending: s?.done ? ending(s) : null,
   garden: G ? { ending: G.ending, light: G.light, keeper: { x: Math.round(wx(G.keeper.x)), y: Math.round(wy(G.keeper.y)) }, bubble: G.bubble ? { kind: G.bubble.kind, id: G.bubble.id } : null,
-    people: G.items.filter(i => i.kind === 'person').map(i => ({ id: i.id, x: Math.round(wx(i.x)), y: Math.round(wy(i.y) - 18 * zoom()) })),
+    people: G.items.filter(i => i.kind === 'person').map(i => ({ id: i.id, x: Math.round(wx(i.x)), y: Math.round(wy(i.y) - 18 * zoom()) })), empty: G.items.filter(i => i.kind === 'empty').length,
     walls: G.items.filter(i => ['wall', 'gate', 'door'].includes(i.kind)).map(i => ({ kind: i.kind, x: Math.round(wx(i.x)), y: Math.round(wy(i.y) - 26 * zoom()) })) } : null,
   fx: fxLog().slice(-20), hint: !!help?.shown, frames, squeezed,
 });
 // Checks may play a season forward (the same acts a player could make) to reach a screen quickly.
-window.advisorsPlay = acts => { for (const a of acts) { if (!s || s.done) break; const c = card(s); if (a === 'n' ? c.kind !== 'news' : c.kind === 'news') { ack(s); continue; } a === 'n' ? ack(s) : choose(s, a); } store(); if (screen === 'play') { if (s.done) enterGarden(true); else { shown = snapshot(); enter = now() - 1; dispBlur = s.blur; dispVil = { ...s.vil }; } } return s.acts.length; };
+window.advisorsPlay = acts => {
+  if (!inStep()) { adopt(); return s?.acts.length ?? 0; }
+  for (const a of acts) { if (!s || s.done) break; const c = card(s); if (a === 'n' ? !quiet(c) : quiet(c)) { ack(s); continue; } a === 'n' ? ack(s) : choose(s, a); if (s.done) finishSeason(); }
+  store(); banner = null;
+  if (screen === 'play') { if (s.done) enterPlay(false); else { shown = snapshot(); enter = now() - 1; dispBlur = s.blur; dispVil = { ...s.vil }; } }
+  return s.acts.length;
+};
 
 resize();
 localize();
