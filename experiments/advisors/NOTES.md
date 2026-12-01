@@ -8,8 +8,12 @@ Built 2026-11-30 on branch exp/advisors from DESIGN.md. Address: /advisors/. Lis
 - words.js: English and Turkish (same keys; check.mjs compares them and pins the reviewers' exact strings).
 - art.js: canvas drawing in a dusk palette.
 - index.html: the page. Tap a side or drag the card. News and winter cards: tap anywhere. The season saves after every act under SAVE_KEY and resumes on Continue; there is no restart inside a season.
-- bots.mjs: nine bots and a table with assertions. `node experiments/advisors/bots.mjs [seasons]`.
-- check.mjs: pass lines 3, 4, 5 and 7 plus the words review, with known-bad cases. `--mutate=noblur|orphan|unversioned` must exit 1.
+- layout.js: where each thing in the garden stands (pure; checked in Node).
+- voice.js: the two lights' voices: voiceParams (pure) and sing (Web Audio).
+- golden-v1.json: six round-1 saves and what they replayed to, made from the round-1 code; the v1 migration check reads it.
+- bots.mjs: ten bots, a season table and a year table, with assertions. `node experiments/advisors/bots.mjs [seasons]`.
+- check.mjs: pass lines 3, 4, 5 and 7, the year, the late season, sound, the garden layout and the words, with known-bad cases. `--mutate=noblur|orphan|unversioned` must exit 1.
+- browser.mjs: one browser per run (`PLAYWRIGHT=<dir> node experiments/advisors/browser.mjs chromium|webkit`, `SHOTS=<dir>` for pictures): every screen of a year at 320x568, 390x844, 844x390 (and the iPhone 13 page area 390x664 on WebKit), English and Turkish, and every action's sound.
 
 ## Design after round 2
 
@@ -61,6 +65,66 @@ Phone checks `advisors` and `hint advisors` pass on Chromium and WebKit. `npm ru
 - No human has played it. Sound was not heard (headless). Real iPhone Safari is untested.
 - The Turkish text has been reviewed once by a reviewer; the new round-2 lines (dilemmas, overreach, masks, winter) have not.
 - The end is recorded once, at the last act (`finishSeason`); no check reads the lab record to count it.
-- Item 11 (Begin another season continues the same village, save v2 with migration) is deferred to the next round.
-- Item 10 partly: consequences due after day 12 arrive on day 12, and what is still on its way when the season closes is marked unripe in the garden (smaller tree, green fruit, an extra line). The lantern was not changed. Item 9 partly: people walk over when the keeper comes near, the person behind a wall or door stands outside it (inside for a gate), houses and empty places show; the layout is still the ring of days.
+- Items 9, 10 and 11 were done in the year round below.
 - Open decisions: the immediate grain/coin icons still differ between the sides at full blur; the favourite excuse is computed but not shown; `later.well.c.c` means different things in EN ("Tell him the well is low for all.") and TR ("Pencereyi kapat.", the reviewer's exact string); a season deals 3 dilemmas and 2 overreach cards in 12 days (5 of 12, against "about a third" of situations).
+
+## The year (round-2 brief, 2026-11-30, branch exp/advisors-r2)
+
+What changed:
+
+- Continuity. "Begin season 2" goes on with the same village (sim `nextSeason`): trees, walls, gates, ornaments, homes and empty houses stay; grain gets a harvest that grows with the folk (8 + 4 per 8 folk, rounded up); new families come when the village is cheerful or has coins; folk who left stay gone unless a "ret.home" card brings a family back. A consequence still on its way at a season's close arrives on day 1 to 3 of the next and ripens its thing.
+- People come back. Each later season deals up to three return cards (days 1, 3, 6), from six people (the stranger and the apple boy first, then the toy girl, the fire family, the widow, the shepherd), a family who left, or an old wall. A person you helped comes back changed ("The stranger you let in lives here now. He is to be married."); a person you shut out comes back hurt and can be let in through a gate ("Open the gate. Say you were wrong."). A season can mend or shut an old wall.
+- The year: four seasons, then the year's own garden and ending (orchard, court, open, mended, walled, tangle; `yearEnding`). After the fourth season the button says "Start a new village": a fresh village with a new seed, a new save (decision taken; see open).
+- Save v2 `{ v: 2, seasons: [{ seed, acts }...] }` under `advisors:season:v2`. A round-1 save under `advisors:season:v1` is read, replayed card for card (golden-v1.json: village, ending and cards match round 1; the heart does not, since its scale changed) and copied to v2; the v1 key is left in place. Two tabs: a later season is an extension of the earlier save (isPrefix across seasons).
+- The garden as a place (layout.js): the grove north, each person beside their own tree; the stranger's corner east; the village west (houses, homes, empty houses); the court south, ornaments inside a ring of walls, a gate where its wall stood, the person who came back through it just inside, the person shut out just outside. Paths from the middle. People walk to a neighbour now and then and come to the keeper. A second tap on a person tells what came of it later (`<id>.after`, `ret.<id>.after`).
+- Late season: the heart runs -24 to 24 (was -6 to 9), a later season starts from a quarter of the last heart (at most 3), and from day 9 a choice for care or the easy road weighs 1.5 more. `lanternLevel(heart)` is linear with no plateau; the HUD lantern eases to it, pulses and chimes on every change of the heart. heartState thresholds rescaled (-9 / 0 / 6) to keep the bots' end states near round 1. They are not equal: repent now ends light 50% / calm 50% (round 1: calm 84%).
+- Sound: every action answered (see check.mjs "sound" and browser.mjs). The two lights: warm 330 Hz round, cool 990 Hz glassy, each from its side; the blur slides both to one 560 Hz centred voice, identical at full blur.
+
+Bots, season 1 (2000 seasons each):
+
+| Bot | Endings | Blur on day 6 | Blur at end | Turns | Trees | People | Walls | Gates | Doors | Families left | Grain | Coins | Folk | Heart at end |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| always-warm | open 100% | 0.00 | 0.00 | 0.0 | 9.0 | 13.0 | 0.0 | 0.0 | 0.0 | 3.4 | 0.7 | 1.3 | 15.8 | light 100% |
+| always-cool | court 100% | 1.00 | 1.00 | 0.0 | 0.0 | 5.0 | 2.0 | 0.0 | 5.0 | 3.0 | 16.4 | 7.4 | 9.4 | heavy 100% |
+| tap-right | tangle 95%, mended 6% | 0.08 | 0.20 | 6.0 | 5.1 | 9.9 | 1.0 | 0.8 | 1.0 | 2.4 | 5.6 | 3.1 | 16.4 | calm 71%, uneasy 19%, light 11%, heavy 0% |
+| tap-left | tangle 94%, mended 6% | 0.08 | 0.20 | 6.0 | 5.1 | 9.9 | 1.0 | 0.8 | 1.0 | 2.3 | 5.9 | 3.0 | 16.5 | calm 70%, uneasy 20%, light 10%, heavy 1% |
+| random | tangle 88%, mended 10%, halfwalled 2%, open 1% | 0.33 | 0.26 | 4.9 | 4.5 | 9.2 | 1.0 | 1.3 | 1.2 | 2.4 | 6.3 | 2.9 | 16.2 | calm 52%, uneasy 22%, light 20%, heavy 6% |
+| alternate | tangle 100% | 0.07 | 0.17 | 6.2 | 5.4 | 10.5 | 0.6 | 0.7 | 1.1 | 2.1 | 6.3 | 3.5 | 17.1 | calm 73%, light 17%, uneasy 10% |
+| repent | mended 100% | 1.00 | 0.00 | 1.0 | 3.5 | 8.0 | 1.0 | 2.5 | 1.7 | 2.1 | 2.9 | 1.2 | 15.9 | light 50%, calm 50% |
+| careful | orchard 100%, open 0% | 0.00 | 0.00 | 0.0 | 7.0 | 15.0 | 0.0 | 0.0 | 0.0 | 0.0 | 5.0 | 1.0 | 26.0 | light 100% |
+| careful-gifts | orchard 100%, open 0% | 0.00 | 0.00 | 0.0 | 7.0 | 15.0 | 0.0 | 0.0 | 0.0 | 0.0 | 7.1 | 1.0 | 25.0 | light 100% |
+| cool-then-warm | court 100% | 1.00 | 1.00 | 0.0 | 0.0 | 5.0 | 2.0 | 0.0 | 5.0 | 3.0 | 16.4 | 7.4 | 9.4 | heavy 100% |
+
+The year (500 villages each):
+
+| Bot | Seasons 2-4 endings | Year garden | Came back | Old walls mended | Families left | Brought back | Unripe at year end | Folk | Grain | Coins |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| always-warm | open 100% | open 100% | 6.0 | 0.0 | 15.7 | 3.0 | 1.0 | 3.6 | 0.6 | 0.8 |
+| always-cool | court 100% | court 100% | 6.0 | 0.0 | 12.0 | 0.0 | 1.0 | 3.0 | 59.4 | 25.4 |
+| tap-right | tangle 100% | tangle 100% | 6.0 | 2.0 | 9.2 | 1.1 | 1.0 | 8.2 | 21.3 | 5.3 |
+| tap-left | tangle 100% | tangle 100% | 6.0 | 1.9 | 9.0 | 1.1 | 1.0 | 8.0 | 21.3 | 5.3 |
+| random | tangle 96%, mended 3%, halfwalled 0%, open 0% | tangle 100%, mended 0%, walled 0% | 6.0 | 1.6 | 9.2 | 1.5 | 1.0 | 8.4 | 19.4 | 5.8 |
+| alternate | tangle 100% | tangle 100% | 6.0 | 1.2 | 8.5 | 1.9 | 1.0 | 9.5 | 18.7 | 4.1 |
+| repent | mended 100% | mended 100% | 6.0 | 0.0 | 7.7 | 0.0 | 1.0 | 4.7 | 17.2 | 5.3 |
+| careful | orchard 100% | orchard 100% | 6.0 | 0.0 | 0.0 | 0.0 | 1.0 | 31.4 | 28.4 | 0.9 |
+| careful-gifts | orchard 100% | orchard 100% | 6.0 | 0.0 | 0.0 | 0.0 | 1.0 | 29.7 | 32.7 | 0.9 |
+| cool-then-warm | mended 57%, open 43% | mended 100% | 6.0 | 3.7 | 11.5 | 3.0 | 1.0 | 9.7 | 1.0 | 1.0 |
+
+cool-then-warm: cool all of season 1, warm after (mends old walls: 3.7 a year).
+
+Pass-line status for this brief:
+
+- Continuity, returns, year cap, v1 migration with known bad (v undefined, v3, tampered, forged return card): check.mjs "7." and "year:" lines. Confirmed.
+- Garden as a place: check.mjs "garden:" lines (every item placed, nothing closer than 50, every person within 80 of their own tree, the stranger's things in his corner, walls on the ring; known bad: the round-1 ring fails 10+ of 12). browser.mjs: the second tap's later fact, no scroll or overlap at all sizes. Screenshots read by eye at 390x844 and 320x568, EN and TR.
+- Late season: check.mjs "late:" lines: for always-warm, always-cool and careful in at least 90% of 400 seasons each, the drawn level moves a pixel of glow on 2 of days 9-12 and a pixel of flame in all, and the heart is never at its end before day 13. Known bad: the round-1 clamp pins always-warm in 90+ of 100. Not "every day moves": a day with only a fair or news card can leave the heart where it is. This is a looser criterion than first planned (every late day); stricter versions failed. Mixed players move it less (same criterion, 100 seeds x 4 seasons, 2026-11-30): the full criterion holds in always-warm 99%, careful 97%, always-cool 96%, repent 100%, but random 55%, tap-right 55%, tap-left 57%, alternate 45%; a glow pixel on 2+ late days alone: random 84%, alternate 68%. Mean net change days 9-13: 2.5-3.7 px of flame for one-sided keepers, 1.3-1.5 px for mixed ones. In the browser (390x844 EN, random bot, seed 5) the drawn level went net 0.927 on day 9 to 0.901 on day 12 (about 0.3 px). Open: the pass line covers one-sided play only.
+- Sound: Chromium and WebKit (iPhone 13 profile): every action logs its fx name and a counted cue; sound off plays nothing. The level was read at a tap on the destination with the music bed off (`?music=0`): idle before each action 0 to 0.008, and 14 actions rose above twice their idle (peaks 0.026 to 0.107). Not level-measured: play from the menu (no audio context yet), resume, leave and sound on (context suspended by pause), and the early tap (it sounds over the pick's tail); those rely on the cue counter and fx log. Offline render of the two voices: peak 0.044 / 0.035, different at no blur, identical (difference 0) at full blur.
+- WebKit/iPhone and Chromium sweeps: 320x568, 390x844, 844x390 (and 390x664 on WebKit), EN and TR: menu, season 1 to its garden, season 2 with a returning person to its garden, a year's garden from a save: no page errors, no scroll, no overlap. browser.mjs chromium 242/242, webkit 306/306. phone.mjs `advisors` and `hint advisors` pass on Chromium and WebKit; `npm run check:lane` 220/220.
+
+Unverified or open:
+
+- Sound in a headless browser is a measured signal, not a heard one; no one has listened on a phone. Real iPhone Safari (silent switch, audio session) is untested.
+- The new Turkish lines (returns, year endings, later facts) have no native review yet. They avoid günah, sevap, melek, nefis, cennet, cehennem (check.mjs bans them).
+- Depopulation: an always-cool or always-warm year ends with about 3 folk (the keeper's household is never sent away). Open: keep it as the quiet end of those roads, or soften (more newcomers, a cap on each season's losses).
+- After the year: "Start a new village" begins again from nothing. Open: a "next year" that keeps the garden, or a shelf of finished years.
+- A tapped person's later fact needs two taps on the same person while the first answer shows; no hint says so.
+- The page's inline module script is unchanged (not moved to a file); no _headers added here (PR 610 adds it).
