@@ -5,10 +5,10 @@
 // ("How a mode plugs in"); why Duet is built this way is under "Duet is a mode inside Lantern".
 import { create, step, centre, half, fall, progress, speed, NIGHTS } from './duet-sim.js?v=6';
 import { hull, wake, reeds, stone, stoneRim } from '../looks.js?v=6';
-import { drag } from '../../kit/drag.js';
+import { drag } from '../../kit/drag.js?v=2';
 import { hint } from '../../kit/hint.js?v=4';
 import { read, readJson, writeJson } from '../../kit/save.js';
-import { t } from '../words.js?v=16';
+import { t } from '../words.js?v=17';
 
 // Save. lantern-mode-duet:save is { v: 1, best: { night, pct }, unlocked: nights open, played: runs }.
 // The lab page's save (lantern-duet:v1, { best, unlocked, sound }) is read once for its best and its nights, and never written.

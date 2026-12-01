@@ -142,6 +142,12 @@
   .item.locked::before { content: '?'; opacity: .5; }
   .item.hop { border-color: #fff; border-style: solid; background: #ffffff55; box-shadow: 0 0 14px #fff; transform: scale(1.15); opacity: 1; }
   #flash { position: fixed; inset: 0; opacity: 0; pointer-events: none; z-index: 9; }
+  /* Round eight: a pack's find turns over in a small card for 1.8 s. It never takes a tap; the name is said by #got for screen readers. */
+  #reveal { position: fixed; left: 50%; top: 40%; z-index: 10; display: none; flex-direction: column; align-items: center; gap: 8px; padding: 14px 20px; border-radius: 16px; background: rgba(8, 12, 22, .94); border: 1px solid #e0a050; box-shadow: 0 0 36px var(--glow, #ffcf70); color: #ffe6bd; font-size: 20px; pointer-events: none; transform: translate(-50%, -50%); }
+  #reveal.on { display: flex; animation: reveal 1.8s ease-out forwards; }
+  #reveal i { width: 96px; height: 96px; border-radius: 12px; }
+  @keyframes reveal { 0% { opacity: 0; transform: translate(-50%, -50%) perspective(500px) rotateY(90deg); } 22% { opacity: 1; transform: translate(-50%, -50%) perspective(500px) rotateY(0); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -50%); } }
+  @media (prefers-reduced-motion: reduce) { #reveal.on { animation: none; } }
   .item.worn { border-color: #fff; box-shadow: 0 0 0 2px #ffb45a; }
   .item.off { opacity: .35; border-style: dashed; filter: grayscale(1); }
   .item.chosen { outline: 2px solid #ffd9a0; outline-offset: 3px; }
@@ -223,7 +229,16 @@
   /* Round seven: in first person the river fills the lower half and the run's lines sat on it; they go up into the sky, under the HUD. */
   html[data-view="first"] #say, html[data-view="first"] #warn { top: calc(20% + env(safe-area-inset-top)); bottom: auto; left: 12%; right: 12%; padding: 0; text-align: center; }
   html[data-view="first"] #warn { top: calc(20% + 2.6em + env(safe-area-inset-top)); }
+  .rule { color: #ffb0b5; } .rule::before { content: '\2665\00a0'; } small.rule { display: block; } /* a side mode's hearts and banks, where they differ from a gentle story night (round eight) */
   #say b.rule { display: block; margin: .25em 0; font-size: 1.15em; color: #ffb0b5; } #say b.rule::before { content: '\2665  '; }
+  /* Round eight (2026-12-01, a casual blind player: "The reeds hold you back…" and "Ice drifts…" sat mid-screen over the lane and hid
+     rocks). Upright in 2D and 3D the run's lines go below the boat, over water already passed: the spoken line just under the boat (its
+     row is 76% down), the warning at the bottom edge. While the steering demo shows under the boat (a first run, until the first steer),
+     the lines keep their old places above it. First person keeps them in the sky; on its side they stay in the right margin. */
+  @media not all and (orientation: landscape) and (max-height: 500px) {
+    html:not([data-view="first"]) body:not(.steer-demo) #say { top: calc(76% + 34px); font-size: 20px; line-height: 1.2; }
+    html:not([data-view="first"]) body:not(.steer-demo) #warn { top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); }
+  }
   /* A phone on its side (third blind pair, 2026-12-01): the river is a column 62vh wide in the middle. The run's lines, Dawn % and its bar
      sit in the right margin and the rival's line in the left, so nothing covers the river ahead of the boat. */
   @media (orientation: landscape) and (max-height: 500px) {
@@ -235,6 +250,8 @@
     #tip { top: calc(8px + env(safe-area-inset-top)); left: 50%; right: auto; width: min(500px, calc(100vw - 2 * 182px)); transform: translateX(-50%); font-size: clamp(15px, 2.25vw, 19px); line-height: 1.25; }
     #tutSkip { left: auto; right: calc(12px + env(safe-area-inset-right)); top: calc(60px + env(safe-area-inset-top)); bottom: auto; transform: none; min-width: 0; padding-inline: 1em; }
     #big { left: calc(50vw + 31vh + 12px); right: calc(62px + env(safe-area-inset-right)); font-size: 26px; }
+    #dayStart > div { padding-block: 8px; } /* round eight: room for the rule line, so Back still shows at 667x375 */
+    #big.heading { left: calc(12px + env(safe-area-inset-left)); right: auto; top: calc(176px + env(safe-area-inset-top)); text-align: left; } /* round eight: "How to play" under the HUD on the left, clear of the tutorial line across the top */
     #dawnBar { top: calc(42px + env(safe-area-inset-top)); left: calc(50vw + 31vh + 12px + (50vw - 31vh - 74px - min(50vw - 31vh - 74px, 200px)) / 2); width: min(calc(50vw - 31vh - 74px), 200px); margin-left: 0; }
     #rival { top: auto; bottom: calc(10px + env(safe-area-inset-bottom)); left: calc(12px + env(safe-area-inset-left)); right: calc(50vw + 31vh + 12px); text-align: left; }
   }
@@ -276,6 +293,11 @@
   #menu.expanded #storyStart { display: flex; justify-content: center; align-items: center; gap: 10px; } #menu.expanded #play { min-width: 9.5em; } /* as wide for every night, so the arrows stay put */
   #menu.expanded .groups { gap: 6px; padding: 0; margin-top: 6px; }
   #menu.expanded .groups button { min-height: 52px; padding-inline: .35em; }
+  /* Round eight: before the first dawn, Play is the one lit action and the mode and shop buttons step back (dimmer, no fill). Nothing is
+     hidden or locked, and no size changes, so every layout measured before still holds. */
+  #menu.expanded.preDawn #play { box-shadow: 0 0 0 3px #ffcf7055, 0 0 28px #ffb84a88; font-weight: bold; }
+  #menu.expanded.preDawn .groups button { background: transparent; border-color: #ffd9a033; color: #f3e6cfb8; }
+  #menu.expanded.preDawn .groups b { font-weight: normal; }
   #menu.expanded #about, #menu.expanded #ready { font-size: .8em; }
   #riverLine { font-size: .8em; color: #ffd9a0; } #menu.expanded #riverLine { order: 3; } #riverLine .river-bar { margin-right: .4em; } /* the week's co-op river (kit/river.js) */
   #menu.expanded :is(#about, #ready):empty,
@@ -372,6 +394,7 @@
 <div id="tutMeter" hidden><i></i></div>
 <div id="steerWords" hidden></div>
 <div id="flash"></div>
+<div id="reveal" aria-hidden="true"><i></i><b></b></div>
 <div id="look" aria-label="Tap to go back to the shop" data-i18n-aria="lookBack"></div>
 <button id="pause" aria-label="Pause" data-i18n-aria="pause"></button><canvas id="hudOver" aria-hidden="true"></canvas>
 <button id="skipCrash" hidden data-i18n="skipCrash">Show result</button>
@@ -407,9 +430,9 @@
 </div></div>
 <div id="modes" class="screen veil"><div>
   <h2 data-i18n="modes">Game mode</h2>
-  <p class="opt"><button id="endless">Endless river</button><small data-i18n="endlessWhat"></small></p>
-  <p class="opt"><button id="daily" data-i18n="daily">Today's river</button><small data-i18n="dailyWhat"></small></p>
-  <p class="opt"><button id="tower">Tower climb</button><small data-i18n="towerWhat"></small><button id="anew" hidden>New climb from level 1</button></p>
+  <p class="opt"><button id="endless">Endless river</button><small data-i18n="endlessWhat"></small><small class="rule" data-i18n="ruleOne"></small></p>
+  <p class="opt"><button id="daily" data-i18n="daily">Today's river</button><small data-i18n="dailyWhat"></small><small class="rule" data-i18n="ruleOne"></small></p>
+  <p class="opt"><button id="tower">Tower climb</button><small data-i18n="towerWhat"></small><small class="rule" data-i18n="ruleTower"></small><button id="anew" hidden>New climb from level 1</button></p>
   <div class="more">
     <p class="opt"><button class="mode" data-mode="race" data-i18n="modeRace">Lantern Race</button><small data-i18n="modeRaceWhat">Race other boats on the same river, with friends or bots.</small></p>
     <p class="opt"><button class="mode" data-mode="spark" data-i18n="modeSpark">Lantern Spark</button><small data-i18n="modeSparkWhat">The lantern is out. Strike sparks to see the river.</small></p>
@@ -421,12 +444,12 @@
 </div></div>
 <div id="dayStart" class="screen veil"><div>
   <h2 data-i18n="daily">Today's river</h2>
-  <p data-i18n="dayStartWhat">The same river for everyone today.</p>
+  <p><span data-i18n="dayStartWhat">The same river for everyone today.</span> <span class="rule" data-i18n="ruleOne"></span></p>
   <p id="dayStartSteer"></p>
   <p><button id="dayStartGo" class="main" data-i18n="dayStartGo">Start</button></p>
   <p><button class="back" data-i18n="back">Back</button></p>
 </div></div>
-<div id="mode" class="screen veil"><div><div id="modePanel"></div><p><button class="back" data-i18n="back">Back</button></p></div></div>
+<div id="mode" class="screen veil"><div><div id="modePanel"></div><p id="modeRule" class="rule" hidden></p><p><button class="back" data-i18n="back">Back</button></p></div></div>
 <div id="controls" class="screen veil"><div>
   <h2 data-i18n="controls">Controls</h2>
   <h3 id="viewHead" data-i18n="viewHead">View</h3>
@@ -471,7 +494,7 @@
   <p><button id="boardPlay" class="main">Play the endless river</button></p>
   <p><button class="back" data-i18n="back">Back</button></p>
 </div></div>
-<div id="card" class="screen"><div><button id="pauseLanguage" class="language" hidden></button><div id="resultInfo"><h1 id="title"></h1><p id="line"></p><p id="sub"></p><p id="bankParts" class="hint" hidden></p>
+<div id="card" class="screen"><div><button id="pauseLanguage" class="language" hidden></button><div id="resultInfo"><h1 id="title"></h1><p id="line"></p><p id="sub"></p><p id="bankParts" class="hint" hidden></p><p id="nextGoal" class="hint" hidden></p>
   <ul id="resultDetails" hidden data-i18n-aria="resultDetails">
     <li id="resultTime"></li><li id="resultEmbers"></li><li id="resultGrazes"></li>
     <li id="resultHearts"></li><li id="resultBest"></li>
@@ -490,7 +513,7 @@ import { sound } from '../kit/audio.js';
 import { music } from './music.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
-import { drag } from '../kit/drag.js';
+import { drag } from '../kit/drag.js?v=2';
 import { sides } from '../kit/sides.js';
 import { tiltSteer } from '../kit/tilt.js';
 import { hint } from '../kit/hint.js?v=4';
@@ -504,7 +527,7 @@ import { settings } from '../kit/settings.js'; // options with a default, and a 
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas, .duetPad' }); // menus and text zoom, the river does not (WCAG 1.4.4; note #74)
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
 import { hull, wake, stone as drawStone, stoneEdge, stoneRadius, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=6';
-import { t, lang, setLang, apply, langs } from './words.js?v=16'; // every word the player sees, in English and Turkish
+import { t, lang, setLang, apply, langs } from './words.js?v=17'; // every word the player sees, in English and Turkish
 import { RIVER_URL, RIVER_PER_RUN, fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT } from '../kit/river.js'; // the week's co-op river: riverTicket below
 
 const query = new URLSearchParams(location.search);
@@ -549,6 +572,11 @@ let fromFloor = 0; // the floor this tower try starts on
 // What each night brings is in words.js: night1 to night20, and front1 to front8 for nights 21 to 50 (see ahead below).
 // Nights 21 to 50 hold all twenty things, each night faster, closer and narrower; one old thing takes its turn up front (sim.js).
 // The tower has two sectors of 50 levels; climb 51 is sector 2, level 1.
+// Round eight (2026-12-01, a blind designer: the HUD said "Dawn x%", the pause card "level 1, floor 0 of 10" and the end "Best 0 of 50"):
+// the Tower speaks of levels (1 to 50 in each sector) and of floors (0 to 10 in a level) everywhere. Its HUD says the floor, as the pause
+// card and the result title do, and the best is the levels cleared, on the menu and the result alike.
+const levelsCleared = n => n > LEVELS ? t('clearedSector', { n: n - LEVELS, of: LEVELS }) : t('nOf', { n, of: LEVELS });
+const towerFloorNow = () => Math.min(FLOORS, Math.floor(progress(s) * FLOORS));
 const tag = n => n > LEVELS ? t('tagSector', { n: n - LEVELS }) : t('tagLevel', { n }), Tag = n => tag(n).replace(/^./, c => c.toUpperCase()), TOP = LEVELS * SECTORS;
 // Night 1 says how to steer: by thumb on a phone, by mouse or arrow keys on a computer (both always work).
 const mouseFirst = matchMedia('(hover: hover) and (pointer: fine)');
@@ -657,6 +685,7 @@ function resize() {
 }
 addEventListener('resize', () => { resize(); size3(); }); resize();
 
+const cueTimers = new Map(), NOTES = ['fedNote', 'heartLoss', 'fuelGain']; // passing notes: their words go once they have faded (round eight: a faded "−1 ♥" and a power note stayed in the page's text)
 let resumeAt = 0, resumeTimer = 0, popOwn = 0; // the look at the river after a pause, and history entries this page takes back itself (round seven)
 let s = create(1, stage), playing = false, paused = false, target = 0.5, acc = 0, last = 0, shake = 0, glow = 0, sparks = [], ended = -1e9, screen = 'menu', lastLevel = 1, nearFall = false, sayTimer = 0, shown = '', weather = '';
 const sx = x => left + x * unit, sy = y => H * row - (y - s.y) * unit;
@@ -701,7 +730,7 @@ document.addEventListener('click', e => {
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings', 'dayStart']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=18'), tide: () => import('./modes/tide.js?v=18'), duet: () => import('./modes/duet.js?v=18'), race: () => import('./modes/race.js?v=18'), flame: () => import('./modes/flame.js?v=12') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=19'), tide: () => import('./modes/tide.js?v=19'), duet: () => import('./modes/duet.js?v=19'), race: () => import('./modes/race.js?v=19'), flame: () => import('./modes/flame.js?v=13') }, made = {};
 let mod = null, modeBuilds = 0, modePick = 0; // modeBuilds: modes built on this page, read by the browser checks
 const pct = () => mod ? mod.reach() : progress(s);
 const dawnPct = () => Math.floor(pct() * 100); // one rounding for the HUD, its bar and the pause card (round seven: the HUD said 1% while the card said 2%)
@@ -715,6 +744,10 @@ async function chooseMode(id) {
   if (pick !== modePick || screen !== from) return; // a later choice, or a run or another screen the player went to while it loaded, wins
   mod = m; endless = tower = daily = false; tutor = null; setView('2d', false); show('mode'); // a mode is never the endless river, a climb or the tutorial, so it never takes a board ticket
 }
+// The card's Menu button goes to a mode's own card in a mode (round eight: Spark's "Menu" went to Spark's card, not the menu), so there it
+// says where it goes. Elsewhere it goes to the menu and says Menu.
+const MODE_NAMES = { race: 'modeRace', spark: 'modeSpark', tide: 'modeTide', duet: 'modeDuet', flame: 'modeFlame' };
+const menuLabel = () => mod && MODE_NAMES[mod.id] ? t('toModeCard', { mode: t(MODE_NAMES[mod.id]) }) : t('menu');
 window.lanternMode = () => mod ? { id: mod.id, ...mod.state() } : null; window.lanternSpark = () => mod?.game(); // read by the browser checks
 for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => chooseMode(b.dataset.mode));
 function show(name) {
@@ -724,7 +757,8 @@ function show(name) {
   cards(name);
   $('skipCrash').hidden = true;
   $('card').classList.toggle('result', name === 'card' && !paused);
-  if (name !== 'card' || paused) $('resultDetails').hidden = $('bankParts').hidden = true;
+  if (name !== 'card' || paused) $('resultDetails').hidden = $('bankParts').hidden = $('nextGoal').hidden = true;
+  if (name !== 'shop') $('reveal').classList.remove('on');
   if (recording) $(name === 'card' && paused ? 'recordCard' : 'recordMenu').append(recording);
   if (name === 'menu') briefNotice();
   if ((name === 'menu' || name === 'mode') && !playing) dropRun(); // a run's history entry goes when its menu comes, so Back from the menu leaves the page
@@ -746,6 +780,8 @@ function show(name) {
   if (play) focusQuiet(pauseButton); else if (name === 'card') focusQuiet($('go'));
   if (!play) {
     for (const id of ['fedNote', 'heartLoss', 'fuelGain', 'reedGlow']) $(id).classList.remove('on');
+    for (const id of NOTES) { clearTimeout(cueTimers.get($(id))); $(id).textContent = ''; } // no passing note is left in the page when its run's screen goes (round eight)
+    $('say').textContent = ''; // and the spoken line
     $('tutMeter').hidden = true;
     $('warn').classList.remove('on');
     $('warn').textContent = '';
@@ -754,6 +790,7 @@ function show(name) {
   }
   $('tip').style.display = play ? 'block' : 'none';
   $('pauseLanguage').hidden = !paused; // the card is also the end of a run, which has no language button
+  if (name === 'mode') { const rule = { race: 'ruleOne', spark: 'ruleSpark', tide: 'ruleThree', duet: 'ruleDuet' }[mod?.id]; $('modeRule').hidden = !rule; $('modeRule').textContent = rule ? t(rule) : ''; } // round eight: the hearts and banks, on the mode's own card
   mod?.screen(name, $('modePanel')); if (name === 'menu' && mod) { if (mod.own) { s = create(1, stage); target = s.x; } mod = null; if (read('lantern-view', '2d') !== '2d') setView(read('lantern-view'), false); }
   if (name === 'menu' || name === 'modes') menu(); if (name === 'controls') controls(); if (name === 'shop') shop(); if (name === 'board') boardShow(); if (name === 'settings') { setDraw(); controls(); }
 }
@@ -812,6 +849,7 @@ function menu() {
   // The full menu has one layout with every tool in view; nothing on it opens or folds (owner, 2026-11-29: "Don't move buttons
   // between views"). More is only on the compact first screen, and it leads one way, to the full menu.
   $('menu').classList.toggle('expanded', !compact);
+  $('menu').classList.toggle('preDawn', !compact && !dare && opened === 1); // no dawn reached yet: lantern-night rises only at a dawn
   $('moreOptions').hidden = !compact;
   $('moreOptions').setAttribute('aria-expanded', String(!compact));
   $('moreOptions').textContent = t('moreOptions');
@@ -837,7 +875,7 @@ function menu() {
   $('about').textContent = [reborn ? t('rebornNight', { pct: Math.round(REBORN_PACE * Math.min(5, reborn) * 100), k: 10 * Math.min(5, reborn) }) : '', ahead(stage), best ? t('bestPct', { n: best }) : ''].filter(Boolean).join(' ');
   const ready = STAT.filter(id => stats[id] > 0).map(id => t('statLevel', { label: t(`stat_${id}`), n: stats[id] })); $('ready').textContent = ready.length ? t('statsReady', { list: ready.join(', ') }) : '';
   $('endless').textContent = top ? t('endlessBest', { n: top }) : t('endless');
-  const high = whole(store.get('lantern-best-level'), 0, TOP), at = towerAt(); const fl = towerFloor(); $('tower').textContent = at > 1 || fl ? t(fl ? 'towerGoOnFloor' : 'towerGoOn', { tag: tag(at), f: fl }) : high ? t('towerBest', { what: high > LEVELS ? tag(high) : t('levelOf', { n: high, of: LEVELS }) }) : t('tower');
+  const high = whole(store.get('lantern-best-level'), 0, TOP), at = towerAt(); const fl = towerFloor(); $('tower').textContent = at > 1 || fl ? t(fl ? 'towerGoOnFloor' : 'towerGoOn', { tag: tag(at), f: fl }) : high ? t('towerBest', { what: levelsCleared(high) }) : t('tower');
   $('anew').hidden = at <= 1 && !fl; $('anew').dataset.sure = ''; $('anew').textContent = t('anew');
   riverMenu();
 }
@@ -969,22 +1007,28 @@ function flip(pack, it) {
   if (worn[pack.id] !== it[0]) { worn[pack.id] = it[0]; store.set('lantern-worn', JSON.stringify(worn)); } shop(t('isWorn', { name: itemName(it) }));
 }
 // Opening a pack: a light hops between the hidden things, slows, and stops on the find; then the whole screen fills with its colour.
-let busy = false;
+// Round eight (a blind designer, 2026-12-01): each visit opens the shop at the top with an empty purchase line. The shop had kept its
+// scroll, so Victories' Open button sat where Boats' is at the top, and a tap meant for Boats opened Victories (reproduced at 390x844 on
+// WebKit and 412x915 on Chromium); and it kept the last visit's line ("Long reach 1 of 3" after the stat was used up). A find made while
+// the player was away is still said (foundWaiting); a look at a thing returns to where the shop was, as before.
+let busy = false, foundWaiting = false, revealTimer = 0;
 function spin(row, hidden, it, pack, after = '') {
   busy = true; $('got').textContent = '…';
   const foundLine = () => [pack.id === 'power' || pack.id === 'crash' || pack.id === 'win' ? t('foundDesc', { name: itemName(it), desc: itemDesc(it) }) : t('found', { name: itemName(it) }), after].filter(Boolean).join(' ');
   const tiles = hidden.map(id => row.querySelector(`[data-item="${id}"]`)), end = hidden.indexOf(it[0]), hops = (hidden.length > 1 ? 2 * hidden.length : 0) + end + (hidden.length > 1 ? hidden.length : 0);
   let n = 0, at = -1;
   const hop = () => {
-    if (screen !== 'shop') { busy = false; $('got').textContent = foundLine(); return; } // left mid-spin: coming back to the shop says what was found
+    if (screen !== 'shop') { busy = false; $('got').textContent = foundLine(); foundWaiting = true; return; } // left mid-spin: coming back to the shop says what was found
     if (at >= 0) tiles[at].classList.remove('hop');
     at = n % tiles.length; tiles[at].classList.add('hop'); tone(440 + 40 * (n % 8), 0.08, 0.06, 'square');
     if (n++ < hops) { setTimeout(hop, 60 + 260 * (n / (hops + 1)) ** 3); return; }
     setTimeout(() => {
-      busy = false; if (screen !== 'shop') { $('got').textContent = foundLine(); return; }
+      busy = false; if (screen !== 'shop') { $('got').textContent = foundLine(); foundWaiting = true; return; }
       const col = pack.id === 'flame' || pack.id === 'power' ? `rgb(${it[2]})` : it[2], fl = $('flash');
       fl.style.transition = 'none'; fl.style.background = col; fl.style.opacity = 0.9; void fl.offsetWidth; fl.style.transition = 'opacity 1.1s ease-out'; fl.style.opacity = 0;
       tone(659.25, 0.5, 0.1, 'triangle'); setTimeout(() => tone(987.77, 0.8, 0.1, 'triangle'), 130); setTimeout(() => tone(1318.5, 1, 0.08, 'triangle'), 260);
+      const rv = $('reveal'); rv.firstChild.style.background = swatch(pack.id, it); rv.lastChild.textContent = itemName(it); rv.style.setProperty('--glow', col);
+      rv.classList.remove('on'); void rv.offsetWidth; rv.classList.add('on'); clearTimeout(revealTimer); revealTimer = setTimeout(() => rv.classList.remove('on'), 1800);
       shop(foundLine());
     }, 420);
   };
@@ -1166,7 +1210,7 @@ function tutorEnd(why = 'done') {
   rec.end(why, { mode: 'tutorial', night: 0, repeats: [...tutor.repeats] });
   playing = false; ended = performance.now(); tutor = null; steer.drop(); pads.drop(); $('tip').textContent = ''; $('tutSkip').hidden = true; $('tutMeter').hidden = true;
   $('toMenu').textContent = t('menu'); $('ask').hidden = $('pauseControls').hidden = true; $('title').textContent = t(why === 'skip' ? 'tutSkipped' : 'tutDone'); // a skipped practice does not say "You know the river" (round five)
-  $('line').textContent = t(dare ? 'tutDoneDare' : why === 'skip' ? 'tutSkippedLine' : 'tutDoneLine'); $('sub').textContent = ''; $('bankParts').hidden = true;
+  $('line').textContent = t(dare ? 'tutDoneDare' : why === 'skip' ? 'tutSkippedLine' : 'tutDoneLine'); $('sub').textContent = ''; $('bankParts').hidden = $('nextGoal').hidden = true;
   $('go').textContent = dare ? t('dareGo') : t('playNight', { n: stage });
   practiceFinished = true;
   show('card');
@@ -1368,6 +1412,16 @@ function bankParts(hide, plainLine, paid) {
   unshown = unshownLeft = 0;
   grouped(el, parts.join(' · ')); el.hidden = !parts.length;
 }
+// Round eight (a casual blind player ended runs not knowing what embers buy): a result names one thing the bank buys next, the cheapest
+// stat or a pack, and how many embers it still needs. Words only: prices and what stats do are unchanged. On a tie a stat comes first,
+// in the shop's order (Hearts first). A stat is for the next story night or climb, as the shop says, so the line says "next night".
+function nextGoal() {
+  const things = STAT.filter(id => whole(stats[id], 0, STATS[id]) < STATS[id]).map(id => ({ cost: statCost(id), what: t('goalStat', { label: t(`stat_${id}`) }) }));
+  if (PACKS.some(p => p.items.some(i => !owned.has(i[0])))) things.push({ cost: COST, what: t('goalPack') });
+  if (!things.length) return '';
+  const next = things.reduce((a, b) => b.cost < a.cost ? b : a);
+  return bank >= next.cost ? t('goalReady', { what: next.what, n: next.cost }) : t('goalMore', { what: next.what, n: next.cost - bank });
+}
 function finish() {
   const embersCaught = s.taken;
   const paid = s.over === 'dawn' && !tower && !endless && !mod && !s.dare && reborn ? 10 * Math.min(5, reborn) : 0; s.taken += paid; // a reborn night pays more at dawn
@@ -1384,7 +1438,7 @@ function finish() {
   const gained = t(s.least ? 'gainedLeast' : s.banked > s.taken ? 'gainedBonus' : s.banked === 1 ? 'gained1' : 'gained', { n: s.banked, taken: s.taken, bank, least: LEAST });
   const story = !mod && !tower && !endless && !s.dare;
   const nextNight = story && won && s.stage < NIGHTS ? s.stage + 1 : 0;
-  $('toMenu').textContent = t('menu'); $('ask').hidden = $('pauseControls').hidden = true;
+  $('toMenu').textContent = menuLabel(); $('ask').hidden = $('pauseControls').hidden = true;
   $('card').classList.toggle('story-loss', story && !won); $('card').classList.toggle('won', story && won);
   if (mod) { const c = mod.end(); $('title').textContent = c.title; $('line').textContent = c.line; $('go').textContent = c.go; } // a mode keeps its own save: no board, no night, no best
   else if (tower && !s.dare) { // after each level: climb on to a harder one, or stop. The next climb goes on where this one left off (tester t1, note #73)
@@ -1402,7 +1456,7 @@ function finish() {
       const faster = Math.round((climbPace(climb + 1) / climbPace(1) - 1) * 100), joins = towerStage(climb + 1) > towerStage(climb) ? t('towerNew', { what: ahead(towerStage(climb + 1)) }) : '';
       $('title').textContent = t('levelCleared', { n: climb > LEVELS ? climb - LEVELS : climb }); $('line').textContent = t(faster >= 5 ? 'towerHarderPct' : 'towerHarder', { Tag: Tag(climb + 1), tag: tag(climb + 1), pct: faster, joins }); // the card's title stays on one line; the line under it names the sector
       $('go').textContent = t('climbOn', { tag: tag(climb + 1) }); $('toMenu').textContent = t('stop');
-    } else { $('title').textContent = t('floorResult', { n: at, of: FLOORS }); $('line').textContent = t(back ? 'towerLostFloor' : 'towerLost', { why, best: best > LEVELS ? tag(best) : t('nOf', { n: best, of: LEVELS }), tag: tag(climb), back, at }); $('go').textContent = back ? t('tryFloor', { n: back }) : t('tryLevel', { tag: tag(climb) }); }
+    } else { $('title').textContent = t('floorResult', { n: at, of: FLOORS }); $('line').textContent = t(back ? 'towerLostFloor' : 'towerLost', { why, best: levelsCleared(best), tag: tag(climb), back, at }); $('go').textContent = back ? t('tryFloor', { n: back }) : t('tryLevel', { tag: tag(climb) }); }
   } else if (s.dare) {
     const n = dareResult(s);
     $('title').textContent = ownDareScore(n, s.dare);
@@ -1457,6 +1511,7 @@ function finish() {
   const hideSub = firstRun && endless && !s.dare;
   grouped($('sub'), hideSub ? '' : story || s.banked === 0 ? t(s.banked === 1 ? 'bankLine1' : 'bankLine', { n: s.banked, bank }) : gained);
   bankParts(hideSub, story || s.banked === 0, paid);
+  const goal = hideSub ? '' : nextGoal(); $('nextGoal').textContent = goal; $('nextGoal').hidden = !goal;
   const tune = song?.melody;
   const melodyPct = musicOn && tune && tune.played + tune.missed >= 4 ? Math.round(tune.share * 100) : null;
   const extra = mod ? {} : { riverSeconds: Math.max(0, Math.floor(s.t)), embersCaught, embersPassed: embersCaught + s.embersMissed, grazes: s.grazes, melodyPct, personalBest, bestNightPct, bestDareScore };
@@ -1712,13 +1767,13 @@ function hud() {
   maxHearts = Math.max(maxHearts, s.hearts);
   if (s.dare && playing && !rivalPassed && meetsDare(dareResult(s), s.dare)) { rivalPassed = true; $('rival').classList.add('passed'); say(dareT(dawnTarget(s.dare) ? 'dareMatched' : 'darePassed', s.dare), 1600); tone(880, 0.3, 0.08, 'triangle'); }
   powerTimers();
-  const big = tutor ? '' : t(endless ? 'hudScore' : 'hudDawn', { n: endless ? score(s) : dawnPct() });
+  const big = tutor ? t('howTo') : tower && !mod ? t('floorResult', { n: towerFloorNow(), of: FLOORS }) : t(endless ? 'hudScore' : 'hudDawn', { n: endless ? score(s) : dawnPct() }); // a practice is titled How to play (round eight)
   const now = `${s.hearts}|${maxHearts}|${s.taken}|${big}`;
   if (now === shown) return; shown = now; // touch the page only when a number changes
   const empty = document.createElement('span');
   empty.className = 'empty'; empty.textContent = '♡'.repeat(maxHearts - s.hearts);
   $('hearts').replaceChildren('♥'.repeat(s.hearts), empty);
-  $('count').textContent = s.taken; $('big').textContent = big;
+  $('count').textContent = s.taken; $('big').textContent = big; $('big').classList.toggle('heading', Boolean(tutor));
   if (dawnBarOn()) {
     $('dawnBar').querySelector('.done').style.width = `${dawnPct()}%`;
     const best = bestMark(), mark = $('dawnBar').querySelector('.best');
@@ -1742,7 +1797,7 @@ const activeSteering = () => mod ? 'slide' : steering === 'tilt' && !tilting() ?
 const dragging = () => activeSteering() === 'slide';
 const canResumeFromRiver = () => paused && screen === 'card';
 function steerTo(x) { if (Math.abs(x - s.x) > 0.014) deliberateSteer(); aim(x); }
-const steer = drag(canvas, { playing: () => playing && !paused && dragging(), paused: () => canResumeFromRiver() && dragging(), resume: () => resume(), from: () => s.x, travel: dx => dx * dpr / unit * gain, aim: steerTo, mouse: e => steerTo(mouseX(e)), settle: 12 });
+const steer = drag(canvas, { playing: () => playing && !paused && dragging(), paused: () => (canResumeFromRiver() || resumeAt > 0) && dragging(), resume: () => resume(), from: () => s.x, travel: dx => dx * dpr / unit * gain, aim: steerTo, mouse: e => steerTo(mouseX(e)), settle: 12 });
 const mouseX = e => { if (view === 'first') return centre(s, s.y) + (e.clientX / innerWidth - 0.5) * 2 * half(s, s.y); if (view === '2d' || !R3) return (e.clientX * dpr - left) / unit; const row = R3.boatRow(), k = canvas3.width / innerWidth; return (e.clientX * k - row.left) / row.unit; };
 const pads = sides(canvas, { on: () => activeSteering() === 'press', playing: () => playing && !paused, paused: canResumeFromRiver, resume: () => resume() });
 canvas.addEventListener('pointerdown', () => { if (canResumeFromRiver() && tilting()) resume(); });
@@ -1812,6 +1867,7 @@ function demoBottom() {
 // kit's still copy carries the same words as its label.
 function steerWords() {
   const el = $('steerWords'), on = steerHint.shown && !reducedMotion.matches && !document.body.classList.contains('ember-instruction');
+  if (document.body.classList.contains('steer-demo') !== Boolean(steerHint.shown)) document.body.classList.toggle('steer-demo', Boolean(steerHint.shown)); // the run's lines keep clear of the demo (round eight)
   if (el.hidden === on) el.hidden = !on;
   if (steerHint.shown) { const label = document.querySelector('.kit-hint[data-kind="drag"] .label'); if (label?.textContent && label.textContent !== t(steerKey())) label.textContent = t(steerKey()); } // the still copy under reduced motion says it too
   if (!on) return;
@@ -1900,7 +1956,7 @@ function openControls() {
 }
 $('toView').addEventListener('click', openControls);
 $('pauseControls').addEventListener('click', openControls);
-$('toShop').addEventListener('click', () => { for (const k of Object.keys(chosen)) delete chosen[k]; howShown(false); show('shop'); }); // each visit starts with nothing chosen, so a first tap always uses
+$('toShop').addEventListener('click', () => { for (const k of Object.keys(chosen)) delete chosen[k]; howShown(false); if (!foundWaiting) $('got').textContent = ''; foundWaiting = false; show('shop'); $('shopList').scrollTop = 0; }); // each visit starts with nothing chosen, so a first tap always uses
 $('toCredits').addEventListener('click', () => show('credits'));
 $('toBoard').addEventListener('click', async () => { show('board'); if (gone().length) boardForget(); const out = await boardCall(); shared = out ? out.rows : null; asked++; tab = shared ? 'all' : 'phone'; if (screen === 'board') boardShow(); });
 const musicShow = () => { for (const b of document.querySelectorAll('button.music')) b.textContent = t(musicOn ? 'musicOn' : 'musicOff'); }; musicShow();
@@ -2030,7 +2086,7 @@ $('toMenu').addEventListener('click', () => {
 
 // Pause: the button, P or Escape, and whenever the page loses the screen (a phone call, another app).
 function pauseText() { // the pause card's words; the language button draws them again
-  $('toMenu').textContent = t('menu'); $('title').textContent = t('paused'); $('line').textContent = mod ? mod.pauseLine() : endless ? t('pauseScore', { n: score(s) }) : tutor ? t('pauseTutor') : tower ? t('pauseTower', { tag: tag(climb), f: Math.floor(progress(s) * FLOORS), of: FLOORS }) : t('pauseNight', { n: s.stage, pct: dawnPct() });
+  $('toMenu').textContent = menuLabel(); $('title').textContent = t('paused'); $('line').textContent = mod ? mod.pauseLine() : endless ? t('pauseScore', { n: score(s) }) : tutor ? t('pauseTutor') : tower ? t('pauseTower', { tag: tag(climb), f: towerFloorNow(), of: FLOORS }) : t('pauseNight', { n: s.stage, pct: dawnPct() });
   $('sub').textContent = t(mod ? 'touchGo' : tilting() ? 'touchGoTilt' : dragging() ? 'touchGoSlide' : 'touchGoPress');
   $('go').textContent = t('goOn');
 }
@@ -2046,7 +2102,21 @@ function pause(why) { // why: 'button', 'key', 'back' (the browser's Back), 'tur
 // Round seven (2026-12-01, a blind player resumed into a rock the opaque card had hidden): Go on takes the card away and shows the river,
 // still frozen, for RESUME_LOOK ms with a draining bar under "Ready"; then the river moves. A pause in that time brings the card back.
 // Every way to go on (Go on, a touch on the river, a key, a mode's own touch) comes through here. A mode's own river is already in view.
-const RESUME_LOOK = 1000;
+// Round eight (2026-12-01, a casual blind player found the 1 s look annoying, and their first slides did nothing): the look is 0.5 s, and
+// a finger that slides 12 px during it ends it and steers from where it is then (no jump). Before, a finger that went down on Go on or
+// during the look never steered until it was lifted: drag.js anchors a finger only at its touch-down, and during the look it was ignored.
+const RESUME_LOOK = 500, SLIDE_ENDS_LOOK = 12;
+const downs = new Map(); // fingers and pens down now: where each went down
+addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') downs.set(e.pointerId, { x: e.clientX, y: e.clientY }); }, true);
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => downs.delete(e.pointerId), true);
+addEventListener('pointermove', e => {
+  const at = downs.get(e.pointerId);
+  if (!at || !playing || !paused && steer.held() || !dragging() || screen !== 'play') return;
+  if (paused && !(resumeAt && Math.hypot(e.clientX - at.x, e.clientY - at.y) >= SLIDE_ENDS_LOOK)) return;
+  if (paused) goOn(); // the slide ends the look
+  if (e.target !== canvas && e.target.hasPointerCapture?.(e.pointerId)) e.target.releasePointerCapture(e.pointerId); // a finger that went down on Go on: its next moves reach the river
+  steer.take(e);
+}, true);
 function resume() {
   if (!paused || resumeAt) return;
   resumeAt = performance.now() + RESUME_LOOK; target = s.x; slide = 0; show('play');
@@ -2110,10 +2180,9 @@ addEventListener('keyup', e => {
 });
 
 // Feedback at the HUD itself (2026-12-01), so it reads in every view: what an ember gave, beside the bar; a heart lost, beside the hearts.
-const cueTimers = new Map();
 function cue(el, cls, ms) { // restart a class-driven animation
   clearTimeout(cueTimers.get(el)); el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
-  cueTimers.set(el, setTimeout(() => el.classList.remove(cls), ms));
+  cueTimers.set(el, setTimeout(() => { el.classList.remove(cls); if (NOTES.includes(el.id)) cueTimers.set(el, setTimeout(() => { if (!el.classList.contains(cls)) el.textContent = ''; }, 700)); }, ms));
 }
 function fuelGain(text) {
   if (!text) return;

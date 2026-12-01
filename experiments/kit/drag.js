@@ -13,6 +13,8 @@
 //   steer.drop()    let go of the finger (pause, run over)
 //   steer.reset()   let go, and forget a resuming touch too (a new run)
 //   steer.rebase()  a finger still down steers on from where the game is now (after a hit moved the player)
+//   steer.take(e)   a finger already down (it went down on a card's button, or while the game held still) steers from where it is now
+//   steer.held()    whether a finger is steering
 export function drag(el, { playing, paused, resume, from, travel, aim, mouse, settle }) {
   let hold = null, startTap = null;
   const anchor = e => { hold = { id: e.pointerId, x0: e.clientX, x: e.clientX, from: from() }; };
@@ -35,5 +37,7 @@ export function drag(el, { playing, paused, resume, from, travel, aim, mouse, se
     drop() { hold = null; },
     reset() { hold = null; startTap = null; },
     rebase() { if (hold) { hold.x0 = hold.x; hold.from = from(); } },
+    take(e) { startTap = null; anchor(e); },
+    held() { return Boolean(hold); },
   };
 }
