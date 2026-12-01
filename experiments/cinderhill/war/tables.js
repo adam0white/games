@@ -165,6 +165,8 @@ export const MISSIONS = {
     id: 'crossing', name: 'The Crossing', map: 'crossing',
     kit: { ants: 30, sugar: 10, protein: 5, eggs: 20, larvae: 20, pupae: 12, duskTick: 9600 },
     goals: { queen: true, dusk: 'adults' },
+    // A timid rival sends one small raid at the player's door between 60 and 72 per cent of the day (ai.js think).
+    probe: [60, 72],
     deeds: [{ id: 'a', text: 'Carry a stolen load home.', min: { HAUL: 1 }, opens: 'raiders' }, { id: 'b', text: 'Win by killing the rival queen.', won: true, why: 'QUEEN', opens: 'hold' }, { id: 'c', text: 'Win with ninety ants or more.', won: true, min: { ADULTS: 90 }, opens: 'door' }],
     picks: [CASTE.SPITTER, CASTE.WARDEN],
     rooms: [ROOM.STORE, ROOM.NURSERY, ROOM.REST],

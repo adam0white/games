@@ -395,7 +395,7 @@ const NET_SAY = { connecting: 'Joining the room…', live: '', waiting: 'The roo
 function netCard() {
   if (!NET) return;
   const mates = [...netHere.values()], mine = mates.filter(s => s.team === ME).length, theirs = mates.length - mine, bots = mates.filter(s => s.bot).length;
-  $('roomInfo').textContent = NET_SAY[netState] || (host.started ? 'The match is on.' : `Room ${NET}. ${mates.length} here: ${mine} on your hill, ${NET_BOT === null ? `${theirs} on the far hill` : 'the machine plays the far hill'}${bots ? ` (${bots} machine player${bots > 1 ? 's' : ''})` : ''}. Share the link, then start.`);
+  $('roomInfo').textContent = NET_SAY[netState] || (host.started ? (netHere.has(host.seat) ? 'The match is on.' : 'The match is on. This tab joined after the start and holds no colony, so you are watching: its orders do not count.') : `Room ${NET}. ${mates.length} here: ${mine} on your hill, ${NET_BOT === null ? `${theirs} on the far hill` : 'the machine plays the far hill'}${bots ? ` (${bots} machine player${bots > 1 ? 's' : ''})` : ''}. Share the link, then start.`);
   $('play').textContent = host.started ? 'Back to the match' : 'Start the match'; $('play').disabled = netState !== 'live' && netState !== 'drift';
 }
 function netSeats(s) { netHere = new Map(s); netCard(); }
