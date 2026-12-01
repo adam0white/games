@@ -84,7 +84,7 @@ export const tables = {
     notes_back: 'Back',
   },
   tr: {
-    title: 'Birbirinizi Ne Kadar Tanıyorsunuz?',
+    title: 'Birbirimizi Tanıyor muyuz?',
     tagline: 'Birbirinizi ne kadar tanıyorsunuz?',
     blurb: 'Tek telefonda iki kişilik hızlı bir oyun. On soru, beş dakika kadar.',
     play: 'Oyna',
@@ -92,7 +92,7 @@ export const tables = {
     p1: '1. oyuncu',
     p2: '2. oyuncu',
     nameAria: '{n}. oyuncunun adı',
-    privacyLine: 'Cevaplar ve isimler bu telefonda kalır. Oyun laboratuvarı yalnızca oyunun başladığını, bittiğini ve skoru kaydedebilir: cevapları ve isimleri asla.',
+    privacyLine: 'Cevaplar ve isimler bu telefonda kalır. Oyun laboratuvarı yalnızca başlangıcı, bitişi ve skoru kaydedebilir; cevapları ve isimleri asla.',
     pause: 'Duraklat',
     paused: 'Duraklatıldı',
     resume: 'Sürdür',

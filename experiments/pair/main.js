@@ -249,7 +249,8 @@ function ideaItems(picks) {
   const out = [];
   for (const id of picks) {
     const o = OPTION.get(id); if (!o) continue;
-    for (const idea of o.ideas[lang()] ?? o.ideas.en) {
+    // One idea per pick on screen (the first), so a sheet fits a small phone without scrolling.
+    for (const idea of (o.ideas[lang()] ?? o.ideas.en).slice(0, 1)) {
       const li = document.createElement('li'), b = document.createElement('b'), why = document.createElement('span');
       b.textContent = idea; why.className = 'why'; why.textContent = t('sheet_because', { pick: sayIn(o) });
       const pic = document.createElement('span'); pic.className = 'ico'; pic.innerHTML = icon(o.icon);
@@ -328,7 +329,7 @@ for (const b of document.querySelectorAll('.language')) b.addEventListener('clic
 const toggleSound = () => { prefs.sound = !prefs.sound; storePrefs(); soundLabel(); if (prefs.sound) { snd.unlock?.(); if (!paused) snd.release?.(); } else snd.hold?.(); fx('sound', voice.button, () => bump('#sound')); };
 $('sound').addEventListener('click', toggleSound); $('sound2').addEventListener('click', toggleSound);
 for (const p of [0, 1]) $('name' + p).addEventListener('input', e => { prefs.names[p] = e.target.value.slice(0, 14); storePrefs(); });
-$('namesButton').addEventListener('click', () => { const open = $('namesBox').hidden; $('namesBox').hidden = !open; $('namesButton').setAttribute('aria-expanded', String(open)); fx('names', voice.button, () => bump('#namesButton')); });
+$('namesButton').addEventListener('click', () => { const open = $('namesBox').hidden; $('namesBox').hidden = !open; $('menu').firstElementChild.classList.toggle('naming', open); $('namesButton').setAttribute('aria-expanded', String(open)); fx('names', voice.button, () => bump('#namesButton')); });
 $('play').addEventListener('click', () => { firstTapAt ??= performance.now(); fx('play', voice.button, () => bump('#play')); begin(); });
 $('ready').addEventListener('click', () => {
   if (!g || paused) return;
