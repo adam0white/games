@@ -9,7 +9,7 @@ const TAU = Math.PI * 2;
 export const mixRGB = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
 export const rgba = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 // The colour of an advisor at blur b (0 clear, 1 alike).
-export const lightColour = (who, b) => mixRGB(who === 'w' ? WARM : COOL, BLURRED, Math.min(1, b) * 0.92);
+export const lightColour = (who, b) => mixRGB(who === 'w' ? WARM : COOL, BLURRED, Math.min(1, b)); // at full blur the two are one colour
 
 export function roundRect(g, x, y, w, h, r) {
   r = Math.min(r, w / 2, h / 2);
@@ -82,7 +82,7 @@ function star4(g, x, y, r) { g.beginPath(); for (let i = 0; i < 8; i++) { const 
 // who 'w' or 'c'; b blur 0..1; t seconds; lit 0..1 (flare when chosen); dim 0..1.
 export function orb(g, x, y, r, who, b, t, lit = 0, dim = 0) {
   const col = lightColour(who, b), a = 1 - 0.55 * dim;
-  const pulse = 1 + 0.05 * Math.sin(t * (who === 'w' ? 1.6 : 2.6)) + 0.35 * lit;
+  const pulse = 1 + 0.05 * Math.sin(t * ((who === 'w' ? 1.6 : 2.6) * (1 - Math.min(1, b)) + 2.1 * Math.min(1, b))) + 0.35 * lit;
   const halo = g.createRadialGradient(x, y, 0, x, y, r * 3.2 * pulse);
   halo.addColorStop(0, rgba(col, 0.55 * a)); halo.addColorStop(0.4, rgba(col, 0.18 * a)); halo.addColorStop(1, rgba(col, 0));
   g.fillStyle = halo; g.beginPath(); g.arc(x, y, r * 3.2 * pulse, 0, TAU); g.fill();
@@ -92,8 +92,9 @@ export function orb(g, x, y, r, who, b, t, lit = 0, dim = 0) {
   // the warm light breathes in slow rays; the cool light glitters with orbiting sparks. Both fade toward the same shimmer.
   const own = 1 - Math.min(1, b);
   g.save(); g.globalAlpha = a;
-  if (who === 'w') {
-    g.strokeStyle = rgba(col, 0.25 + 0.35 * own); g.lineWidth = 1.5;
+  // at full blur the rays are gone and both lights glitter alike, so shape is no tell either
+  if (who === 'w' && own > 0) {
+    g.strokeStyle = rgba(col, 0.6 * own); g.lineWidth = 1.5;
     for (let i = 0; i < 8; i++) { const ang = i * TAU / 8 + t * 0.15, l1 = r * 1.35, l2 = r * (1.8 + 0.25 * Math.sin(t * 1.3 + i)); g.beginPath(); g.moveTo(x + Math.cos(ang) * l1, y + Math.sin(ang) * l1); g.lineTo(x + Math.cos(ang) * l2, y + Math.sin(ang) * l2); g.stroke(); }
   }
   const sparks = who === 'c' ? 5 : Math.round(5 * (1 - own));

@@ -47,7 +47,14 @@ careful: warm on classics, the urgent side of a dilemma, declines overreach, men
 6. Layout: browser sweep at 320x568 and 1280x720, English and Turkish, no page errors; screenshots read by eye. Landscape safe-area insets (item C) are coded but not tested on a device with a notch.
 7. Save and two tabs: confirmed (`--mutate=unversioned` fails line 7). Browser sweep: a second tab follows a storage event to the menu, and a tab that missed the event refuses to overwrite a different season.
 
-Browser sweep for the review items: last pick then Menu inside the card's exit stays on the menu and the garden opens later from the menu (A; the pre-fix page instead jumped to the garden, so the Menu button was gone and the run timed out); a pause during the exit holds the next card until Resume (A); Resume gets focus (G); a 10px wobble on a panel picks (D); reduced motion runs without errors (E). Phone checks `advisors` and `hint advisors` pass on Chromium and WebKit. `npm run check:lane` 178/178 (lab-slugs passes now that HF PR 176 is live).
+Browser sweep for the review items (Playwright Chromium, scratch script not kept):
+- A: last pick, then Menu inside the card's exit, stays on the menu; the season end is counted once (`advisors:prefs` seasons 1, still 1 after opening the garden from the menu). A pause during the exit holds the next card until Resume. Pre-fix evidence is weak: the old page run with the new sim timed out waiting for the Menu button, which fits the old jump to the garden, but the cause was not confirmed. D, E and G have no pre-fix failure shown.
+- B: a second tab follows a storage event to the menu; a tab that missed the event refuses to overwrite a different season.
+- D: a 10px wobble on a panel picks. E: reduced motion runs without errors. G: Resume gets focus.
+- Fit: always-cool, repent and alternate seasons on seeds 7 and 11, card by card at 320x568 and 1280x720 in English and Turkish (24 seasons, 26 cards each): no text fell to the 12px fallback, nothing scrolled, no page errors, the page's ending matched the sim's. Always-warm and careful seasons ran to the open garden and the orchard in the same four layouts. Screenshots of court, mended and tangle gardens were read by eye.
+- At full blur the two lights are now one colour and one shape (art.js: the warm rays fade out, both pulse at one rate); before, the warm light kept faint rays and an 8% hue difference.
+
+Phone checks `advisors` and `hint advisors` pass on Chromium and WebKit. `npm run check:lane` 178/178 (lab-slugs passes now that HF PR 176 is live). The three `--mutate` runs each exit 1 on their own line; the clean run exits 0.
 
 ## Not verified, open
 
@@ -56,3 +63,4 @@ Browser sweep for the review items: last pick then Menu inside the card's exit s
 - The end is recorded once, at the last act (`finishSeason`); no check reads the lab record to count it.
 - Item 11 (Begin another season continues the same village, save v2 with migration) is deferred to the next round.
 - Item 10 partly: consequences due after day 12 arrive on day 12, and what is still on its way when the season closes is marked unripe in the garden (smaller tree, green fruit, an extra line). The lantern was not changed. Item 9 partly: people walk over when the keeper comes near, the person behind a wall or door stands outside it (inside for a gate), houses and empty places show; the layout is still the ring of days.
+- Open decisions: the immediate grain/coin icons still differ between the sides at full blur; the favourite excuse is computed but not shown; `later.well.c.c` means different things in EN ("Tell him the well is low for all.") and TR ("Pencereyi kapat.", the reviewer's exact string); a season deals 3 dilemmas and 2 overreach cards in 12 days (5 of 12, against "about a third" of situations).
