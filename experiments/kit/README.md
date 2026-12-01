@@ -4,6 +4,7 @@ Shared code for the games under `experiments/`. It is served at `/kit/` as plain
 
 | File | What it gives a game |
 | --- | --- |
+| `community.js` | `COMMUNITY`: site-wide switches for the newsletter form and the Discord link on /today/ (both off; each turns on with an https URL); `newsletterOn`, `discordOn` |
 | `save.js` | `read`, `write`, `readNumber`, `readJson`, `writeJson`: localStorage that never throws |
 | `audio.js` | `sound()`: phone audio unlock with the iOS retry, the 'playback' audio session so an iPhone plays through its silent switch, `tone`, `noise`, `hold` and `release` for pause |
 | `music.js` | `music(ac, { preset })`: a score made in code on the audio clock, with a tune that pickups play; presets `lantern`, `river`, `bell`, `flute`; see below |

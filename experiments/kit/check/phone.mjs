@@ -22,11 +22,11 @@ import { NOTICE } from '../lab.js';
 import { pinClock } from './clock.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-// The notes page builds its games menu and game picker from kit/games.json, so every experiment has to be in it (not the shared code or the about page: terms, privacy, credits).
+// The notes page builds its games menu and game picker from kit/games.json, so every experiment has to be in it (not the shared code, the about page: terms, privacy, credits, or the today page).
 {
   const listed = new Set(JSON.parse(readFileSync(join(root, 'experiments/kit/games.json'), 'utf8')).games.map(game => game.slug));
   const missing = readdirSync(join(root, 'experiments'), { withFileTypes: true })
-    .filter(entry => entry.isDirectory() && !['kit', 'lab', 'about'].includes(entry.name) && existsSync(join(root, 'experiments', entry.name, 'index.html')) && !listed.has(entry.name))
+    .filter(entry => entry.isDirectory() && !['kit', 'lab', 'about', 'today'].includes(entry.name) && existsSync(join(root, 'experiments', entry.name, 'index.html')) && !listed.has(entry.name))
     .map(entry => entry.name);
   assert.deepEqual(missing, [], `add these experiments to experiments/kit/games.json so testers can find them: ${missing.join(', ')}`);
 }
@@ -2266,6 +2266,13 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       const record = JSON.parse(gunzipSync(req.postDataBuffer()).toString()); context.labSent.push(record);
       return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ ok: true, id: record.id }) });
+    });
+    // The live pulse of the shared boards (/today/ and the root page's Today row) comes from a fixture, in times relative
+    // to now; a check that wants it down or bad routes the page itself, which wins over this.
+    await context.route('**/lab-api/pulse', route => {
+      const pulse = JSON.parse(readFileSync(join(root, 'experiments/kit/check/pulse.json'), 'utf8'));
+      for (const item of pulse.feed) item.t += Date.now();
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(pulse) });
     });
     // Count audio contexts and their suspend and resume calls, so the checks can see what the sound code did.
     await page.addInitScript(() => {

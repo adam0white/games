@@ -1,0 +1,36 @@
+// What changed lately, for players: the "What changed lately" list on /today/ and the Atom feed at /feed.xml
+// (src/worker.mjs builds it with feed.js). Newest first. Each entry is a merged pull request on adam0white/games;
+// `at` is its merge time (gh pr view <n> --json mergedAt), `pr` its number. Write only what shipped, in a player's words.
+// Add an entry when a change players can see is merged; keep ids stable (a feed reader uses them to spot new entries).
+export const NEWS = [
+  { id: 'exile-0.8', at: '2026-11-29T22:30:19Z', pr: 537, href: '/exile/',
+    title: { en: 'Exile 0.8', tr: 'Exile 0.8' },
+    text: { en: 'Closing fixes, and a trade you can see happen.', tr: 'Son düzeltmeler ve gözle görülen bir takas.' } },
+  { id: 'lantern-shop', at: '2026-11-29T14:23:56Z', pr: 529, href: '/lantern/',
+    title: { en: 'Lantern: a steadier menu and shop', tr: 'Lantern: daha sakin menü ve dükkân' },
+    text: { en: 'Shop taps no longer fall through to the menu, and the menu holds still.', tr: 'Dükkân dokunuşları artık menüye geçmiyor, menü yerinde duruyor.' } },
+  { id: 'lantern-menu', at: '2026-11-29T08:04:54Z', pr: 515, href: '/lantern/',
+    title: { en: 'Lantern: How to play, step by step', tr: 'Lantern: adım adım nasıl oynanır' },
+    text: { en: 'A menu without scrolling, one Controls screen and a fuller end card.', tr: 'Kaydırmasız menü, tek Kontroller ekranı ve daha dolu bir bitiş kartı.' } },
+  { id: 'grapevine-more', at: '2026-11-29T06:49:36Z', pr: 514, href: '/grapevine/',
+    title: { en: 'Grapevine: More villages', tr: 'Kulaktan Kulağa: Daha fazla köy' },
+    text: { en: 'An endless run of villages after level 60.', tr: '60. seviyeden sonra bitmeyen bir köy serisi.' } },
+  { id: 'small-games-ten', at: '2026-11-29T06:15:42Z', pr: 495, href: '/small/',
+    title: { en: 'Ten new small games', tr: 'On yeni küçük oyun' },
+    text: { en: 'Ten experiments joined the small games, each with how it is played.', tr: 'On deneme küçük oyunlara katıldı; her birinde nasıl oynandığı yazıyor.' } },
+  { id: 'pass-the-flame', at: '2026-11-29T05:58:16Z', pr: 507, href: '/lantern/?mode=flame',
+    title: { en: 'Pass the Flame, now inside Lantern', tr: 'Alevi Devret artık Lantern içinde' },
+    text: { en: 'The two trial pages became one mode of Lantern.', tr: 'İki deneme sayfası Lantern’in tek bir modu oldu.' } },
+  { id: 'sling-gardens', at: '2026-11-29T05:58:10Z', pr: 506, href: '/sling/',
+    title: { en: 'Seed Sling: 24 gardens', tr: 'Tohum Sapanı: 24 bahçe' },
+    text: { en: 'A seed pouch, pods, seed kinds and a rival thistle.', tr: 'Tohum kesesi, tomurcuklar, tohum türleri ve rakip bir deve dikeni.' } },
+  { id: 'flock-wolf', at: '2026-11-29T05:53:29Z', pr: 511, href: '/flock/',
+    title: { en: 'Night Flock: the wolf', tr: 'Gece Sürüsü: kurt' },
+    text: { en: 'A wolf that takes sheep, a fold you can shut, and news each evening.', tr: 'Koyun kapan bir kurt, kapatılabilen bir ağıl ve her akşam haberler.' } },
+  { id: 'harvest-market', at: '2026-11-29T05:47:59Z', pr: 510, href: '/harvest/',
+    title: { en: 'Harvest Morning: market and endless season', tr: 'Hasat Sabahı: pazar ve sonsuz mevsim' },
+    text: { en: 'The storm crosses the field, a market opens between mornings, and the season goes on.', tr: 'Fırtına tarladan geçiyor, sabahlar arasında pazar açılıyor ve mevsim sürüyor.' } },
+  { id: 'haul', at: '2026-11-29T02:54:46Z', pr: 492, href: '/haul/',
+    title: { en: 'Haul gets its own page', tr: 'Haul kendi sayfasında' },
+    text: { en: 'Haul moved to /haul/, with Duels inside it.', tr: 'Haul, Düellolar içinde olmak üzere /haul/ adresine taşındı.' } },
+];

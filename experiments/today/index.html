@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d14">
+<meta name="description" content="Today's daily games, the live boards and what changed lately at play.adamwhite.work.">
+<title>Today</title>
+<link rel="alternate" type="application/atom+xml" title="New at play.adamwhite.work" href="/feed.xml">
+<link rel="stylesheet" href="/all/hub.css">
+<link rel="stylesheet" href="/today/today.css">
+</head>
+<body class="today-page">
+<header class="top">
+  <div class="title">
+    <h1 data-i18n="title">Today</h1>
+    <p><time id="date"></time></p>
+  </div>
+  <button type="button" id="lang" class="lang" hidden></button>
+</header>
+<main>
+  <p class="back"><a href="/" data-i18n="back">← All games</a></p>
+  <section aria-labelledby="h-dailies">
+    <h2 id="h-dailies" data-i18n="dailies">Today's dailies</h2>
+    <p id="newAt" class="quiet"></p>
+    <!-- The script replaces this list with each daily and what this device did in it. -->
+    <ul id="dailies" class="dailies"><li><a href="/lantern/?daily=1">Lantern: Today's river</a></li><li><a href="/grapevine/">Grapevine: Daily village</a></li><li><a href="/harvest/">Harvest Morning: Today's field</a></li><li><a href="/sling/">Seed Sling: Today's garden</a></li></ul>
+    <p id="streak" class="streak"></p>
+  </section>
+  <section aria-labelledby="h-boards">
+    <h2 id="h-boards" data-i18n="boards">Live boards</h2>
+    <div id="boards" class="boards" aria-busy="true" aria-live="polite"></div>
+    <p id="boardsOff" class="quiet" data-i18n="boardsOff" hidden></p>
+    <p id="botNote" class="quiet" data-i18n="botNote" hidden></p>
+  </section>
+  <section id="lately" aria-labelledby="h-lately">
+    <h2 id="h-lately" data-i18n="lately">Lately</h2>
+    <ul id="feed" class="feed"></ul>
+  </section>
+  <section aria-labelledby="h-news">
+    <h2 id="h-news" data-i18n="newsTitle">What changed lately</h2>
+    <ul id="news" class="news"></ul>
+  </section>
+  <section aria-labelledby="h-follow">
+    <h2 id="h-follow" data-i18n="follow">Follow along</h2>
+    <p class="follow"><a class="feedlink" href="/feed.xml" data-i18n="feed">What's new (feed)</a> <span class="quiet" data-i18n="feedWhat"></span></p>
+    <div id="followMore" class="follow"></div>
+  </section>
+</main>
+<script type="module" src="/today/today.js"></script>
+</body>
+</html>
