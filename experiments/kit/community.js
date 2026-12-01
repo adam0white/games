@@ -1,0 +1,11 @@
+// Community links for the site's own pages (/today/). Both are off until the owner sets them up; while off, the page draws
+// nothing for them at all (no hidden form, no dead button). scripts/today.test.mjs checks that.
+//   newsletter: false, or the https address a sign-up form posts to (an `email` field, POST). Picking a provider is an
+//               owner decision: it stores a new kind of personal data (AGENTS.md, "a new kind of personal data").
+//   discord:    '', or the https invite link of the site's Discord server.
+// No payment or tip link belongs here: those go through kit/income.js and its switch.
+export const COMMUNITY = Object.freeze({ newsletter: false, discord: '' });
+
+const https = v => typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v);
+export const newsletterOn = (c = COMMUNITY) => https(c.newsletter);
+export const discordOn = (c = COMMUNITY) => https(c.discord);

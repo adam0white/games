@@ -56,6 +56,8 @@ async function open(browser, device) {
     requests.push({ method: req.method(), url: req.url(), body: req.postDataJSON(), fault });
     if (fault === 'offline') return route.abort('internetdisconnected');
     if (fault === '404') return route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"not found"}' });
+    if (req.method() === 'POST' && req.postDataJSON().start === true) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+    if (fault === '422' && req.method() === 'POST') return route.fulfill({ status: 422, contentType: 'application/json', body: '{"error":"run"}' });
     const rows = req.method() === 'POST' ? [{ n: req.postDataJSON().n, s: req.postDataJSON().s }, { n: 'Moss', s: 1200 }] : [{ n: 'Moss', s: 1200 }];
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(req.method() === 'POST' ? { place: 1, rows } : { rows }) });
   });
@@ -219,20 +221,45 @@ async function run(test, phone) {
   await page.fill('#name', '🌱🌱'); await page.click('#share');
   await until(page, () => /name|letter|number/i.test(document.querySelector('#boardStatus').textContent), 'a name of only emoji gets a message');
   assert.equal(requests.filter(r => r.method === 'POST').length, 0);
+  // The first Share on a device has no run ticket (none is asked for before the player shares), so it posts nothing:
+  // it saves the name and says the next run of today's garden is the one that goes up.
   await page.fill('#name', '  Ｆｅｒｎ 🌱  '); await page.click('#share');
-  await until(page, () => document.querySelector('#rows').textContent.includes('Fern'), 'the shared row');
-  const posts = requests.filter(r => r.method === 'POST');
-  assert.equal(posts.length, 1); assert.deepEqual(Object.keys(posts[0].body).sort(), ['id', 'n', 's'], 'the board gets only identity, name and score');
-  assert.equal(posts[0].body.n, 'Fern'); assert.equal(posts[0].body.s, st.score); assert.match(posts[0].body.id, /^[0-9a-f-]{36}$/i);
+  await until(page, () => /again/i.test(document.querySelector('#boardStatus').textContent), 'the first Share asks for another run');
+  assert.equal(requests.filter(r => r.method === 'POST').length, 0, 'the first Share posts nothing');
   assert.equal(await page.evaluate(() => localStorage.getItem('sling-name')), 'Fern');
+  // The next run takes one ticket when it starts, and Share sends the score with that ticket.
+  await page.click('#again');
+  await until(page, () => window.slingState().screen === 'play', 'today\'s garden again');
+  const tickets = () => requests.filter(r => r.method === 'POST' && r.body?.start === true);
+  for (let i = 0; i < 40 && !tickets().length; i++) await page.waitForTimeout(50);
+  assert.equal(tickets().length, 1, 'one ticket when the run starts');
+  assert.deepEqual(Object.keys(tickets()[0].body).sort(), ['r', 'start'], 'a ticket carries a random run id only'); assert.match(tickets()[0].body.r, /^[0-9a-f-]{36}$/i);
+  st = await playRoute(page, solve(daily(DATE)).shots);
+  await until(page, () => document.querySelector('#rows').textContent.includes('Moss'), 'daily board rows, second run');
+  await page.click('#share');
+  await until(page, () => document.querySelector('#rows').textContent.includes('Fern'), 'the shared row');
+  const posts = requests.filter(r => r.method === 'POST' && r.body?.start !== true);
+  assert.equal(posts.length, 1); assert.deepEqual(Object.keys(posts[0].body).sort(), ['id', 'n', 'r', 's'], 'the board gets only identity, name, score and the run ticket');
+  assert.equal(posts[0].body.n, 'Fern'); assert.equal(posts[0].body.s, st.score); assert.match(posts[0].body.id, /^[0-9a-f-]{36}$/i);
+  assert.equal(posts[0].body.r, tickets()[0].body.r, 'the score carries the ticket of its own run'); assert.notEqual(posts[0].body.r, posts[0].body.id);
   await shot(page, phone, '09-daily-shared');
   for (const fault of ['404', 'offline']) {
     test.setFault(fault);
     await page.click('#again'); await playRoute(page, solve(daily(DATE)).shots);
     await until(page, () => /offline|unavailable|try again/i.test(document.querySelector('#boardStatus').textContent), `${fault}: the board says it is unavailable`);
   }
+  // A refused run (422: no ticket, a ticket too young or used) says so and asks for another run; a retry then takes a new ticket.
+  test.setFault('422');
+  await page.click('#again'); await playRoute(page, solve(daily(DATE)).shots);
+  await page.click('#share');
+  await until(page, () => /did not take/i.test(document.querySelector('#boardStatus').textContent), '422: the board did not take this run');
   test.setFault('');
-  await page.click('#doneMenu');
+  const before = tickets().length; await page.click('#again'); await until(page, () => window.slingState().screen === 'play', 'again after 422');
+  await page.waitForTimeout(200); assert.equal(tickets().length, before + 1, 'a refused ticket is replaced at the next start');
+  await page.click('#pause'); await page.click('#quit');
+  await page.click('#daily'); await until(page, () => window.slingState().screen === 'play', 'today\'s garden from the menu');
+  await page.waitForTimeout(200); assert.equal(tickets().length, before + 1, 'an unused ticket is kept across retries');
+  await page.click('#pause'); await page.click('#quit');
   assert.deepEqual(errors, [], 'no page, console or network errors so far');
 
   // Settings. Each one changes what happens and is stored and recorded.

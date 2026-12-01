@@ -3,7 +3,7 @@
 A small Cloudflare Worker that writes a rival's name, title and five short lines for the experiment
 `experiments/lab/ant-nemesis/` ("Ant Promotion: Nemesis").
 
-**Status: not deployed yet.** The game works fully without it: it uses its own offline table of names
+**Status: deployed** (Worker `games-lab-ai`, route `play.adamwhite.work/lab-api/*`; first deployment 2026-11-23 per `wrangler deployments list`). The game works fully without it: it uses its own offline table of names
 and lines, and only swaps in the model's text when this Worker answers within 4 seconds.
 
 ## What it does
@@ -310,6 +310,22 @@ Local run (needs a Cloudflare login; the AI binding calls the real model even in
 ```
 npx wrangler dev -c workers/lab-ai/wrangler.jsonc
 ```
+
+## Security posture (review 2026-11-30)
+
+Assume the page is edited and every endpoint is called directly. What the server trusts, endpoint by endpoint:
+
+| Endpoint | Who computes the value | Enforced on the server | Accepted residual risk |
+|---|---|---|---|
+| `POST /lab-api/persona`, `/quest` | The server writes the whole prompt from enumerated fields | Field allow-lists; 2 KB body, read with a cap (a chunked body stops at the limit); `PER_IP` 6/min keyed by address (IPv6: its /64); `GLOBAL` 10/min; exact global daily cap `DAILY_CAP` (2000 calls) in the `DailyCounter` object; output word filter; 1 h cache per input | Rate limits count per Cloudflare location. Anyone can spend the day's 2000 calls; the pages then fall back to offline text. `Origin` is a browser control only |
+| `GET /lab-api/spend` | Server | Read only; no PII | Not cached: each read is one Durable Object call |
+| `/lab-api/board/<game>` | **The page reports the score.** | Score 1 to 1,000,000; name cut to 16 safe characters plus a word filter; 256-byte body read with a cap; `PER_IP` 6/min per address (/64); 2000 new players a day; ids never returned; run tickets for `lantern` and `lantern-daily` bound a score by elapsed time (18/s + 50, at most 6 h) | **Scores are unverified.** Boards outside `RUN.need` accept any score up to the cap from a direct POST (shown against `wrangler dev`, 2026-11-30). A ticket only delays a forged score: start one, wait, post up to about 389,000. A sender with many addresses can fill the top 20. Fix belongs in the pages: send tickets, then add the game to `RUN.need`; mark board rows as unverified in each page's UI. A server-side replay check would need each game's seed and input log |
+| `/lab-api/room/...` | Pages (race results are relayed, not stored) | Origin; `PER_IP` per address (/64); 8 sockets (2 in a relay); 200-byte frames; rolling-second message limit; names cleaned | A racer can claim any finish; nothing is stored or ranked |
+| `/lab-api/table/...` | Pages check moves with their own sim | Origin; `TABLE_JOIN` 60/min per address (/64); 16 sockets; 300-byte frames; 800 moves; seat keys never echoed; deleted after 24 h idle | Anyone with a four-letter code can take an empty seat or start the table again on another rules version when nobody is connected |
+
+No address, user agent or other PII is stored: the address is only a limiter key. No secrets are in `wrangler.jsonc`.
+Tests: `test/abuse.test.mjs` (failed before the 2026-11-30 fixes: seven IPv6 addresses in one /64 got seven 200s, and a
+64 MB chunked body was read in full; now the seventh gets 429 and reading stops after the limit).
 
 ## Deploy
 

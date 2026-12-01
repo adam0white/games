@@ -2144,6 +2144,12 @@ if (startView !== '2d' && !Object.hasOwn(MODES, askedMode)) setView(startView, f
 // A flame link lands straight on the handoff: the menu stays unseen for the moment the mode takes to load.
 if (dare || PORTAL || askedMode !== 'flame') document.body.classList.remove('flame-arriving');
 show('menu'); if (!dare) chooseMode(askedMode).finally(() => document.body.classList.remove('flame-arriving')); // /lantern/?mode=spark opens with Spark chosen
+// /lantern/?daily=1 (the /today/ page's link) starts Today's river, as its button in Game mode does. The address drops the
+// parameter, so a reload or Back lands on the menu instead of starting another run.
+if (query.get('daily') === '1' && !dare && !PORTAL && !Object.hasOwn(MODES, askedMode)) {
+  const url = new URL(location.href); url.searchParams.delete('daily'); history.replaceState(history.state, '', url);
+  $('daily').click();
+}
 requestAnimationFrame(frame);
 </script>
 <script src="/notes/button.js" id="notesScript" defer></script>

@@ -41,7 +41,16 @@ skill is aim or timing, with the pouch as the cost of a miss.
 
 Today's garden: nine patches from the UTC date, up to two pods, wind on about two days in three, a bird, thorns. Built from the date
 alone, checked by the solver before it is shown, with the same board as before (read after a daily win, write only
-on the Share button, `{id, n, s}`, score `1,000,000 - seeds × 1,000 - seconds`).
+on the Share button, `{id, n, s, r}`, score `1,000,000 - seeds × 1,000 - seconds`).
+
+Run tickets (2026-11-30). The board refuses a Sling score without a run ticket (`LIMITS.sling` in
+`workers/lab-ai/src/board.mjs`: need, max 999,000, perSecond 1,998,000). When today's garden starts on a device that
+has shared before (`sling-board-id` set), the page sends `{start: true, r}`; Share sends the score with that `r`. A
+device's first Share sends nothing: it saves the name and the next run of today's garden posts. An unused ticket is
+kept across retries. Sling's score is set at the win, so perSecond is a minimum run length, not a growth rate: a score
+s needs a ticket s / 1,998,000 seconds old (0.5 s for 999,000; the page holds a won garden 0.9 s before Share shows).
+The ticket refuses unticketed and replayed posts; it does not prove the garden was won. Replaying the throws on the
+server (sim.js runs in Node) would.
 
 Keys: arrows aim, Space slings, Tab changes flower, 1 2 3 pick a seed, R restarts, P or Escape pauses.
 
@@ -177,8 +186,8 @@ In browsers (`PLAYWRIGHT=~/code/human-framework/node_modules node experiments/sl
 
 - WebKit as iPhone 13 (390×844 CSS px) and Chromium as Pixel 7: gardens 1 to 3 from the stored routes; garden 1
   won in 1.8 to 3.2 s of the page's own clock (two throws, no aiming time); a pull cancelled by pause; page-hide
-  pauses; a garden lost by an empty pouch and retried; today's garden with a stubbed board (read once, one POST on
-  Share, 404 and offline readable); the three settings change the pouch, the pace and the run record; Turkish
+  pauses; a garden lost by an empty pouch and retried; today's garden with a stubbed board (read once, the first
+  Share posts nothing, the next run takes one ticket and Share posts with it, 404, offline and 422 readable); the three settings change the pouch, the pace and the run record; Turkish
   across menu, play and end card and kept over a reload; the acorn breaks the fence; the thistle takes the patch it
   ringed; a save from before the rebuild keeps every field and opens six gardens; the plain legacy save and a
   broken save load; the way back to the small games shows only with `?from=small`, on the menu and the end card,

@@ -73,3 +73,13 @@ A join with `game=war` makes the room a relay for the war build (`experiments/ci
 - The unexplained reset (SPIKES.md, S1 deployed).
 - Join snapshots for relay rooms (from a client checkpoint the others confirmed), the two-minute seat hold, pause.
 - A game page that uses the room. `PROTO` and the client code move to the kit (`experiments/kit/`) when the page imports them (kit rule 1).
+
+## Security posture (review 2026-11-30)
+
+The page is public and can be edited, so the room trusts nothing it sends beyond its own seat number. Enforced:
+
+- **Who joins.** A WebSocket upgrade carrying an `Origin` other than `https://play.adamwhite.work` or localhost is refused with 403 (Node clients send none and pass). Joins and `/stats` reads share `JOIN_LIMIT` (60 a minute per address; an IPv6 address counts as its /64). A limiter error now refuses (it failed open before).
+- **What a seat can make the room store.** At most `CMD_PER_SECOND` (40) new orders per seat in a rolling second, and at most `ROOM_BYTES` (16 MiB) of stored orders per room. An order past either is dropped unacknowledged and counted in `stats.limited`. Repeats of a stored or pending order do not count, so a reconnect that resends its unacknowledged orders passes. Before this, one edited page could write unbounded rows (each a billed row write, kept forever) and grow the room's in-memory repeat map. Tests: `test/limits.test.mjs` (failed before the fix: 1000 orders in a second were all stored).
+- **What is checked.** Orders are bounded integer arrays; the room does not know the war rules, so it cannot refuse an illegal move. Hash comparison detects a desync and reports it; it does not decide who cheated.
+
+Accepted residual risk: rooms are never deleted (a code's four seats stay taken); `/stats` is public and shows the seed and counters (no seat tokens); a seat can send unlimited hashes and malformed frames (CPU only, nothing stored); limits count per Cloudflare location. No address or other PII is stored. No secrets in `wrangler.jsonc`. Deploy: `cd workers/cinderhill && npx wrangler deploy` (see "How to run" above).

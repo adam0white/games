@@ -3,15 +3,17 @@
 // No account, no password, no address and nothing else about the player is stored, and nothing is logged.
 // Scores are reported by the page. A run ticket limits them: the page says when an endless run starts, and a score
 // is accepted only if that much time has passed. This caps how fast a false score can grow; it does not prove a run.
-import { originAllowed, utcDay } from './core.mjs';
+import { originAllowed, utcDay, readCapped, clientKey } from './core.mjs';
 
 // maxScore: Lantern's endless score is ten points a second, so one million is more than a day of play.
 export const BOARD = { games: ['lantern', 'sling', 'breath', 'matchmaker', 'lantern-fp', 'ant-swarm'], top: 20, keep: 500, name: 16, maxScore: 1_000_000, body: 256, dailyNew: 2000, cacheSeconds: 20, cacheVersion: 1 };
-// Run tickets. perSecond: Lantern's endless score grows by 10 a second, 18 during a boost. slack covers clock and network delay.
-// need: the games whose scores are refused without a ticket. A game joins it once its page with tickets is live everywhere.
+// Run tickets. slack covers clock and network delay. Each game's perSecond and need are in LIMITS below.
 // Daily boards: every player gets the same river for one UTC day, and the board starts empty each day. The first read or
 // post of a new day removes the day before's rows.
 export const DAILY = ['lantern-daily'];
+// Closed boards (2026-11-30): games whose page is gone from experiments/. They still answer a read, and their stored rows
+// stay, but every POST (a score, a ticket or a removal) gets 410. The test checks that none of them has a folder again.
+export const CLOSED = ['breath', 'matchmaker', 'lantern-fp', 'ant-swarm'];
 export const RUN = { slack: 50, hours: 6, keep: 20000 };
 // Limits per game (2026-11-30). These were Lantern's numbers applied to every game; each game now has its own line, and a
 // game with no line gets DEFAULT_LIMITS, which is exactly what every game had before. max: the highest score a post may carry.
@@ -20,8 +22,13 @@ export const DEFAULT_LIMITS = { perSecond: 18, max: BOARD.maxScore, need: false 
 export const LIMITS = {
   lantern: { perSecond: 18, max: BOARD.maxScore, need: true },
   'lantern-daily': { perSecond: 18, max: BOARD.maxScore, need: true },
-  // Sling scores a won garden as 1,000,000 - 1000 per seed - 1 per second, and sends no ticket, so perSecond is never used.
-  sling: { perSecond: 18, max: 1_000_000, need: false },
+  // Sling scores a won garden once, at the win, as 1,000,000 - 1000 per seed - 1 per second; the score does not grow
+  // during a run. So for Sling, perSecond only sets the shortest run the board believes: a score s needs a ticket at least
+  // s / perSecond seconds old. The page itself holds the end of a won garden on screen for 0.9 s before Share appears
+  // (experiments/sling/main.js, endDelay), after at least one throw. Half of that, 0.5 s, leaves room for network delay
+  // on the ticket. max: a win uses at least one seed, so 999,000 is the most a real garden scores. 999,000 / 0.5 s.
+  // This refuses a post with no ticket and makes each post spend one ticket; it does not prove the garden was won.
+  sling: { perSecond: 1_998_000, max: 999_000, need: true },
 };
 export const limitsFor = game => (Object.hasOwn(LIMITS, game) ? LIMITS[game] : DEFAULT_LIMITS);
 // Bot rows (2026-11-30). A daily board can hold a few rows written by the server itself: the score a fixed computer
@@ -205,6 +212,7 @@ export async function handleBoard(request, env, ctx = { waitUntil() {} }, deps =
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600', Vary: 'Origin' } });
   }
+  if (CLOSED.includes(game) && request.method === 'POST') return json(410, { error: 'closed' }, origin);
   const board = () => env.BOARD.get(env.BOARD.idFromName(game)), cache = deps.cache;
   const now = deps.now ? deps.now() : Date.now(), day = DAILY.includes(game) ? utcDay(now) : null, key = cacheKey(day ? `${game}/${day}` : game);
 
@@ -220,15 +228,15 @@ export async function handleBoard(request, env, ctx = { waitUntil() {} }, deps =
   if (!(request.headers.get('Content-Type') || '').toLowerCase().startsWith('application/json')) return json(400, { error: 'type' }, origin);
   if (Number(request.headers.get('Content-Length') || 0) > BOARD.body) return json(413, { error: 'size' }, origin);
   let text;
-  try { text = await request.text(); } catch { return json(400, { error: 'body' }, origin); }
-  if (text.length > BOARD.body) return json(413, { error: 'size' }, origin);
+  try { text = await readCapped(request, BOARD.body); } catch { return json(400, { error: 'body' }, origin); }
+  if (text === null || text.length > BOARD.body) return json(413, { error: 'size' }, origin);
   let body;
   try { body = JSON.parse(text); } catch { return json(400, { error: 'json' }, origin); }
   const q = validateScore(body, game), limits = limitsFor(game);
   if (!q) return json(400, { error: 'fields' }, origin);
 
   // The same per-address limit as the persona endpoint, counted apart from it. The address is the limiter's key only; it is not stored.
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const ip = clientKey(request);
   try { if (!(await env.PER_IP.limit({ key: `${q.start ? 'boardrun' : 'board'}:${ip}` })).success) return json(429, { error: 'busy' }, origin); } catch { return json(429, { error: 'busy' }, origin); }
 
   // A ticket changes no score, so it leaves the read cache alone. Its count is apart from the score posts' count.

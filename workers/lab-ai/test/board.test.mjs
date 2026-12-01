@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { handleBoard, validateScore, tidyName, rudeName, shownName, boardTop, boardPut, boardRemove, boardStart, BOARD, RUN, LIMITS } from '../src/board.mjs';
+import { existsSync } from 'node:fs';
+import { handleBoard, validateScore, tidyName, rudeName, shownName, boardTop, boardPut, boardRemove, boardStart, BOARD, RUN, LIMITS, CLOSED } from '../src/board.mjs';
 
 // The shipped setting refuses Lantern scores without a ticket. The older tests below post without one, so they run with
 // the list empty; the ticket tests put a game back in to show the refusal.
@@ -154,7 +155,7 @@ test('run tickets, storage: a score needs the time it claims; a ticket works onc
   assert.equal(boardPut(sql, { id: ID(2), n: 'Bo', s: 1, r: R(9) }, t0).why, 'run', 'an unknown ticket');
   boardStart(sql, R(2), t0); assert.equal(boardPut(sql, { id: ID(2), n: 'Bo', s: 1, r: R(2) }, t0 - 5).why, 'run', 'a clock that ran backwards');
   // Without a ticket: accepted for a game outside RUN.need, refused for one inside it.
-  assert.deepEqual(NEED, ['lantern', 'lantern-daily'], 'the shipped setting');
+  assert.deepEqual(NEED, ['lantern', 'lantern-daily', 'sling'], 'the shipped setting');
   assert.equal(boardPut(sql, { id: ID(3), n: 'Cy', s: 77 }, t0).ok, true);
   assert.equal(boardPut(sql, { id: ID(4), n: 'Di', s: 77 }, t0, BOARD.dailyNew, true).why, 'run');
   // The first start after six hours removes the old tickets.
@@ -207,13 +208,50 @@ test('all six boards have independent rows and cache entries; unlisted games rem
   const env = fakeEnv(), cache = fakeCache(), c = ctx();
   for (const [i, game] of BOARD.games.entries()) {
     const path = `/lab-api/board/${game}`;
-    assert.equal((await handleBoard(req({ id: ID(1), n: game, s: i + 1 }, { path }), env, c, { cache })).status, 200);
+    // A closed board takes no post; its rows from before stay. Write one straight into its storage, as an old row would be.
+    if (CLOSED.includes(game)) boardPut(env.BOARD.get(game).sql, { id: ID(1), n: game, s: i + 1 }, Date.now());
+    else assert.equal((await handleBoard(req({ id: ID(1), n: game, s: i + 1 }, { path }), env, c, { cache })).status, 200);
     const res = await handleBoard(get({ path }), env, c, { cache });
     assert.deepEqual(await res.json(), { rows: [{ n: game, s: i + 1 }] });
     await Promise.all(c.waits);
   }
   assert.equal(env.objects.size, 6); assert.equal(cache.store.size, 6);
   assert.equal((await handleBoard(get({ path: '/lab-api/board/lantern-race' }), env, c)).status, 404);
+});
+
+test('closed boards (2026-11-30): no page, so every post is refused with 410; reads and stored rows stay', async () => {
+  assert.deepEqual(CLOSED, ['breath', 'matchmaker', 'lantern-fp', 'ant-swarm']);
+  const env = fakeEnv(), R = n => `run-${String(n).padStart(20, '0')}`;
+  for (const game of CLOSED) {
+    assert.ok(!existsSync(new URL(`../../../experiments/${game}/`, import.meta.url)), `${game} has no page; a page back means its board opens again`);
+    const path = `/lab-api/board/${game}`;
+    boardPut(env.BOARD.get(game).sql, { id: ID(1), n: 'Old', s: 7 }, Date.now());
+    for (const body of [{ id: ID(2), n: 'Mallory', s: 1_000_000 }, { start: true, r: R(1) }, { id: ID(1), remove: true }, { id: ID(2), n: 'M', s: 5, r: R(1) }]) {
+      const res = await handleBoard(req(body, { path }), env, ctx());
+      assert.equal(res.status, 410, `${game}: ${JSON.stringify(body)}`); assert.deepEqual(await res.json(), { error: 'closed' });
+    }
+    assert.deepEqual(await (await handleBoard(get({ path }), env, ctx())).json(), { rows: [{ n: 'Old', s: 7 }] }, `${game}: the stored row stays`);
+  }
+  assert.deepEqual(env.keys, [], 'a closed board is refused before the limiter is spent');
+  for (const game of BOARD.games.filter(g => !CLOSED.includes(g))) assert.ok(existsSync(new URL(`../../../experiments/${game}/index.html`, import.meta.url)), `${game} is open and has a page`);
+});
+
+test('Sling as shipped (2026-11-30): a score needs a ticket at least s / perSecond old; max is one seed, no time', async () => {
+  needs(true);
+  try {
+    assert.deepEqual(LIMITS.sling, { perSecond: 1_998_000, max: 999_000, need: true });
+    const env = fakeEnv(), R = n => `run-${String(n).padStart(20, '0')}`, path = '/lab-api/board/sling';
+    let now = Date.UTC(2026, 10, 30, 12, 0, 0); const deps = { now: () => now };
+    const post = async body => (await handleBoard(req(body, { path }), env, ctx(), deps)).status;
+    assert.equal(await post({ id: ID(1), n: 'Mallory', s: 1_000_000 }), 400, 'more than one seed allows');
+    assert.equal(await post({ id: ID(1), n: 'Mallory', s: 999_000 }), 422, 'no ticket: refused');
+    assert.equal(await post({ start: true, r: R(1) }), 200);
+    now += 100; assert.equal(await post({ id: ID(1), n: 'Mallory', s: 999_000, r: R(1) }), 422, 'a ticket 0.1 s old is too young for 999,000');
+    now += 2_000; assert.equal(await post({ id: ID(2), n: 'Fern', s: 996_031, r: R(1) }), 200, 'a ticket 2.1 s old: a real garden posts');
+    assert.equal(await post({ id: ID(2), n: 'Fern', s: 996_031, r: R(1) }), 200, 'the same post again is answered again');
+    assert.equal(await post({ id: ID(2), n: 'Fern', s: 997_000, r: R(1) }), 422, 'a used ticket carries no other score');
+    assert.deepEqual(await (await handleBoard(get({ path }), env, ctx(), deps)).json(), { rows: [{ n: 'Fern', s: 996_031 }] });
+  } finally { needs(false); }
 });
 
 test('review 2026-11-24: a repeated post, a removed id, an old ticket, and the daily board around midnight', () => {

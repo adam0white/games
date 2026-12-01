@@ -59,3 +59,7 @@ After the owner accepts the cutover, the lab Worker's `WAI_BUDGET_KEY` secret an
 ## Checks
 
 `pnpm run check` runs the typecheck, the ledger and run tests with in-memory bindings, and a bundle dry run. CI runs it in the `workers` job on every pull request; a change under `workers/` alone starts no game lane. Set `PLAYWRIGHT_MODULE` to an installed Playwright with Chromium to include the real-browser session test.
+
+## Security posture (review 2026-11-30)
+
+Reviewed, no code change. The Worker has no route and `workers_dev` is off; its `fetch` answers 404, so it takes no requests. It runs on its cron only. Spend is bounded by its R2 ledger (lifetime dollar reservation and daily neurons, conditional writes) and the shared daily admission it shares with human-framework. No secrets in `wrangler.jsonc`.
