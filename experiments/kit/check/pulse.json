@@ -1,0 +1,14 @@
+{
+  "day": "2029-04-24",
+  "boards": [
+    { "game": "lantern", "today": 2, "rows": [{ "n": "Drift bot", "s": 1880, "b": 1 }, { "n": "Rio", "s": 1310 }, { "n": "Careful bot", "s": 1020, "b": 1 }, { "n": "Ana", "s": 640 }, { "n": "Tomas", "s": 210 }] },
+    { "game": "sling", "today": 0, "rows": [] },
+    { "game": "lantern-daily", "daily": true, "today": 3, "rows": [{ "n": "Greedy bot", "s": 1500, "b": 1 }, { "n": "Mira", "s": 1240 }, { "n": "<img src=x onerror=alert(1)>", "s": 400 }, { "n": "Kaya", "s": 380 }] }
+  ],
+  "feed": [
+    { "game": "lantern-daily", "n": "Mira", "s": 1240, "t": 0 },
+    { "game": "lantern-daily", "n": "Greedy bot", "s": 1500, "t": -60000, "b": 1 },
+    { "game": "lantern", "n": "Rio", "s": 1310, "t": -900000 },
+    { "game": "lantern-daily", "n": "Kaya", "s": 380, "t": -3600000 }
+  ]
+}

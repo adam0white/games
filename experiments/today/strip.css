@@ -1,0 +1,15 @@
+/* The Today row on the root page (strip.js). One link to /today/; its height is held from the first paint so nothing
+   below it moves when the script fills it or the pulse line arrives. */
+.today-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 74px; margin: 18px 0 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--paper); text-decoration: none; font: 14px/1.35 var(--sans); }
+.today-strip:hover { background: #ffffff14; }
+.today-strip .ts-head { display: inline-flex; gap: 8px; align-items: baseline; }
+.today-strip .ts-head b { color: var(--amber); font-weight: 600; letter-spacing: .02em; }
+.today-strip .ts-date { color: var(--dim); }
+.today-strip .ts-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.today-strip .ts-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 99px; background: #0000002e; font-size: 13px; white-space: nowrap; }
+.today-strip .ts-chip.done { border-color: #ffd9a088; }
+.today-strip .ts-mark { color: var(--amber); font-weight: 700; }
+.today-strip .ts-pulse { flex-basis: 100%; min-height: 18px; color: var(--dim); font-size: 13px; }
+.today-strip .ts-pulse:empty { display: none; }
+.today-strip .ts-more { margin-left: auto; color: var(--amber); font-weight: 600; white-space: nowrap; }
+@media (max-width: 479px) { .today-strip .ts-more { margin-left: 0; } }
