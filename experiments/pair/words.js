@@ -103,10 +103,10 @@ export const tables = {
     language: 'Dil',
     languageCode: 'TR',
     set_hints: 'İpuçları', set_hints_on: 'Açık', set_hints_off: 'Kapalı',
-    set_pace: 'Gösterim', set_pace_show: 'Gösterişli', set_pace_quick: 'Hızlı',
+    set_pace: 'Gösterim', set_pace_show: 'Animasyonlu', set_pace_quick: 'Hızlı',
     hintTap: 'Hazır olunca dokun',
     qOf: 'Soru {n} / {of}',
-    passTo: 'Telefonu ver: {name}',
+    passTo: 'Telefonu {name} alsın',
     passAnswer: '{other}, bir an başka yere bak.',
     passGuess: 'Şimdi tahmin sırası: {name}',
     passGuessSub: '{other}, ipucu vermek yok!',
@@ -126,13 +126,13 @@ export const tables = {
     next: 'Sıradaki',
     seeScore: 'Skoru gör',
     score: 'Skor {n}',
-    endTitle: 'Birbirinizi {of} üzerinden {n} tanıyorsunuz',
+    endTitle: 'Uyum puanınız: {n}/{of}',
     endEach: '{a}: {ofa} tahminde {x} doğru. {b}: {ofb} tahminde {y} doğru.',
     endStreak: 'En uzun seri: {n}',
     title_10: 'Akıl okuyucular',
     title_8: 'Bir elmanın iki yarısı',
     title_6: 'Epey uyumlusunuz',
-    title_4: 'Hâlâ sürprizlerle dolu',
+    title_4: 'Sürprizler bitmemiş',
     title_0: 'Keşfedecek daha çok şey var',
     playAgain: 'Yeniden oyna',
     yourNotes: 'Notlarınız',
@@ -145,11 +145,11 @@ export const tables = {
     sheet_show: 'Göster',
     sheet_skip: 'Şimdi değil',
     sheet_title: 'Psst, küçük bir kopya kâğıdı',
-    sheet_sub: '{other} için hediye fikirleri ve küçük jestler; kendisi için seçtiklerinden.',
-    sheet_because: 'çünkü şunu seçti: {pick}',
+    sheet_sub: '{other} için hediye ve jest fikirleri, kendi seçtiklerine göre.',
+    sheet_because: 'seçtiği: {pick}',
     sheet_empty: 'Bu sefer pek ipucu çıkmadı. Daha fazlası için yeniden oynayın.',
     sheet_keep: 'Bu telefonda sakla',
-    sheet_kept: 'Saklandı. “Notlarınız” altında bulabilirsin.',
+    sheet_kept: 'Saklandı. “Notlarınız” bölümünde bulabilirsiniz.',
     sheet_done: 'Tamam',
     sheet_passOn: 'Tamam, telefonu ver',
     notes_title: 'Notlarınız',
@@ -172,37 +172,37 @@ const Q = [
     ['ramen', 'bowl', 'Ramen', 'Ramen', 'a ramen night out; a pair of nice noodle bowls', 'dışarıda bir ramen akşamı; iki güzel kase'],
     ['tacos', 'taco', 'Tacos', 'Taco', 'a taco night at home; a hot sauce sampler', 'evde taco akşamı; acı sos tadım seti'],
     ['pizza', 'pizza', 'Pizza', 'Pizza', 'a pizza-making class; a pizza stone', 'pizza yapma atölyesi; pizza taşı'],
-    ['fresh', 'leaf', 'Something fresh', 'Hafif bir şey', 'a market morning together; a big wooden salad bowl', 'birlikte pazar sabahı; büyük ahşap salata kasesi'],
+    ['fresh', 'leaf', 'Something fresh', 'Hafif bir şey', 'a market morning together; a big wooden salad bowl', 'birlikte semt pazarı gezisi; büyük ahşap salata kasesi'],
   ]],
-  ['weekend', 'g', 'Dream weekend?', 'Hayalindeki hafta sonu?', [
+  ['weekend', 'g', 'Dream weekend?', 'Hayal gibi bir hafta sonu?', [
     ['cabin', 'cabin', 'A cabin', 'Dağ evi', 'a night in a cabin; a cedar candle', 'dağ evinde bir gece; sedir kokulu mum'],
     ['city', 'city', 'A city', 'Bir şehir', 'a city break with a museum day; a pocket city guide', 'müzeli bir şehir kaçamağı; cep boyu şehir rehberi'],
     ['beach', 'wave', 'The beach', 'Deniz kenarı', 'a seaside day trip; a really big beach towel', 'denize günübirlik kaçamak; gerçekten büyük bir plaj havlusu'],
     ['home', 'house', 'At home', 'Evde', 'a lazy home day you plan for them; soft new slippers', 'onun için planlanmış tembel bir ev günü; yumuşacık yeni terlik'],
   ]],
   ['drink', 'g', 'A warm drink?', 'Sıcak bir içecek?', [
-    ['coffee', 'cup', 'Coffee', 'Kahve', 'a pour-over set; beans from a local roaster', 'filtre kahve seti; yerel kavurucudan çekirdek'],
-    ['tea', 'teapot', 'Tea', 'Çay', 'a loose-leaf tea sampler; a pretty teapot', 'dökme çay tadım seti; şirin bir demlik'],
+    ['coffee', 'cup', 'Coffee', 'Kahve', 'a pour-over set; beans from a local roaster', 'güzel bir cezve; yerel kavurucudan çekirdek'],
+    ['tea', 'teapot', 'Tea', 'Çay', 'a loose-leaf tea sampler; a pretty teapot', 'dökme çay tadım seti; şık bir çaydanlık ya da ince belli bardak takımı'],
     ['cocoa', 'mug', 'Hot chocolate', 'Sıcak çikolata', 'good drinking chocolate; a big cosy mug', 'kaliteli sıcak çikolata; kocaman bir kupa'],
-    ['water', 'bottle', 'Just water', 'Sadece su', 'a really good water bottle', 'çok iyi bir su matarası'],
+    ['water', 'bottle', 'Just water', 'Sadece su', 'a really good water bottle', 'iyi bir termos su şişesi'],
   ]],
-  ['scent', 'g', 'Favourite smell?', 'En sevdiğin koku?', [
+  ['scent', 'g', 'Favourite smell?', 'Favori koku?', [
     ['forest', 'tree', 'Forest', 'Orman', 'a pine or cedar candle; a forest walk together', 'çam ya da sedir kokulu mum; birlikte orman yürüyüşü'],
     ['citrus', 'lemon', 'Citrus', 'Narenciye', 'a citrus hand cream; a bowl of fresh clementines', 'narenciyeli el kremi; bir kase taze mandalina'],
     ['vanilla', 'cake', 'Vanilla and baking', 'Vanilya ve kek', 'a vanilla candle; baking something just for them', 'vanilyalı mum; sadece onun için bir şey pişirmek'],
     ['flowers', 'flower', 'Flowers', 'Çiçek', 'a small bunch of fresh flowers; a floral soap', 'küçük bir demet taze çiçek; çiçek kokulu sabun'],
   ]],
-  ['colour', 'g', 'Colour family?', 'Renk ailesi?', [
+  ['colour', 'g', 'Colour family?', 'Hangi renkler?', [
     ['warm', 'swatchWarm', 'Warm reds', 'Sıcak kırmızılar', 'a scarf in rust or red; a warm red mug', 'kiremit ya da kırmızı bir atkı; sıcak kırmızı bir kupa'],
     ['blue', 'swatchBlue', 'Cool blues', 'Serin maviler', 'something in deep blue; a blue ceramic cup', 'koyu mavi bir şey; mavi seramik fincan'],
-    ['earth', 'swatchGreen', 'Earthy greens', 'Toprak yeşilleri', 'a sage-green throw; a houseplant', 'adaçayı yeşili bir şal; bir saksı bitkisi'],
+    ['earth', 'swatchGreen', 'Earthy greens', 'Toprak yeşilleri', 'a sage-green throw; a houseplant', 'adaçayı yeşili bir koltuk şalı; bir saksı bitkisi'],
     ['mono', 'swatchMono', 'Black and white', 'Siyah beyaz', 'a sleek black notebook; something simple and well made', 'şık siyah bir defter; sade ve iyi yapılmış bir şey'],
   ]],
-  ['treat', 'g', 'Small treat?', 'Küçük bir ödül?', [
+  ['treat', 'g', 'Small treat?', 'Küçük bir keyif?', [
     ['choc', 'choc', 'Chocolate', 'Çikolata', 'a bar of really good chocolate; a chocolate tasting', 'çok iyi bir tablet çikolata; çikolata tadımı'],
-    ['pastry', 'croissant', 'A pastry', 'Hamur işi', 'a breakfast of fresh pastries; a bakery morning', 'taze hamur işli kahvaltı; fırın gezisi sabahı'],
+    ['pastry', 'croissant', 'A pastry', 'Hamur işi', 'a breakfast of fresh pastries; a bakery morning', 'sabah fırından sıcak poğaça ve simit; mahalle fırınında bir sabah'],
     ['fruit', 'cherry', 'Fruit', 'Meyve', 'a box of the best fruit in season', 'mevsimin en güzel meyvelerinden bir kutu'],
-    ['salty', 'pretzel', 'Something salty', 'Tuzlu bir şey', 'a box of fancy crisps and nuts', 'özel cips ve kuruyemiş kutusu'],
+    ['salty', 'pretzel', 'Something salty', 'Tuzlu bir şey', 'a box of fancy crisps and nuts', 'kuruyemişçiden seçme bir paket'],
   ]],
   ['hobby', 'g', 'A hobby to try?', 'Denenecek bir hobi?', [
     ['pottery', 'vase', 'Pottery', 'Seramik', 'a pottery class for two', 'iki kişilik seramik atölyesi'],
@@ -211,7 +211,7 @@ const Q = [
     ['dance', 'note', 'Dancing', 'Dans', 'a dance class together', 'birlikte dans dersi'],
   ]],
   ['drive', 'g', 'Music for a long drive?', 'Uzun yolda müzik?', [
-    ['singalong', 'mic', 'Sing-along hits', 'Eşlik edilen şarkılar', 'a karaoke night; a playlist you make for them', 'karaoke gecesi; onun için hazırladığın bir çalma listesi'],
+    ['singalong', 'mic', 'Sing-along hits', 'Hep bir ağızdan', 'a karaoke night; a playlist you make for them', 'karaoke gecesi; onun için hazırladığın bir çalma listesi'],
     ['podcast', 'headphones', 'A podcast', 'Podcast', 'good headphones; a long walk with a podcast', 'iyi bir kulaklık; podcast eşliğinde uzun yürüyüş'],
     ['calm', 'note', 'Calm music', 'Sakin müzik', 'a calm concert evening; a little speaker', 'sakin bir konser akşamı; küçük bir hoparlör'],
     ['quiet', 'cloud', 'Quiet, please', 'Sessizlik lütfen', 'a quiet day with no plans at all', 'hiç planı olmayan sakin bir gün'],
@@ -222,9 +222,9 @@ const Q = [
     ['friends', 'people', 'See friends', 'Arkadaşlarla buluşmak', 'having their friends over for dinner', 'arkadaşlarını yemeğe çağırmak'],
     ['project', 'hammer', 'A project', 'Bir proje', 'a tool or supply for their current project', 'şu anki projesi için bir alet ya da malzeme'],
   ]],
-  ['luxury', 'g', 'A little luxury, rarely bought?', 'Pek alınmayan küçük bir lüks?', [
+  ['luxury', 'g', 'A little luxury, rarely bought?', 'Pek kıyılmayan küçük bir lüks?', [
     ['socks', 'sock', 'Really nice socks', 'Çok güzel çoraplar', 'a few pairs of really nice socks', 'birkaç çift çok güzel çorap'],
-    ['massage', 'hands', 'A massage', 'Masaj', 'a massage booking; a massage from you at home', 'masaj randevusu; evde senden bir masaj'],
+    ['massage', 'hands', 'A massage', 'Masaj', 'a massage booking; a massage from you at home', 'hamamda kese köpük ve masaj; evde senden bir masaj'],
     ['bouquet', 'flower', 'Fresh flowers', 'Taze çiçek', 'flowers for no reason at all', 'hiçbir sebep yokken çiçek'],
     ['pen', 'pen', 'A beautiful pen', 'Güzel bir kalem', 'a really good pen; a leather notebook', 'çok iyi bir kalem; deri kaplı defter'],
   ]],
@@ -235,7 +235,7 @@ const Q = [
     ['comics', 'bubble', 'Comics', 'Çizgi roman', 'a graphic novel; a trip to a comic shop', 'bir çizgi roman; çizgi roman dükkânı gezisi'],
   ]],
   ['movie', 'g', 'Film night?', 'Film gecesi?', [
-    ['comedy', 'smile', 'A comedy', 'Komedi', 'tickets to a comedy show', 'bir komedi gösterisine bilet'],
+    ['comedy', 'smile', 'A comedy', 'Komedi', 'tickets to a comedy show', 'bir stand-up gösterisine bilet'],
     ['thriller', 'bolt', 'A thriller', 'Gerilim', 'an escape room for two', 'iki kişilik kaçış odası'],
     ['animated', 'star', 'Animation', 'Animasyon', 'an art book from a favourite animated film', 'sevdiği bir animasyon filminin sanat kitabı'],
     ['docu', 'globe', 'A documentary', 'Belgesel', 'a museum or exhibition day', 'bir müze ya da sergi günü'],
@@ -258,8 +258,8 @@ const Q = [
     ['blanket', 'blanket', 'Wrapped in a blanket', 'Battaniyeye sarılı', 'a heavy knitted blanket', 'kalın örgü bir battaniye'],
     ['dressed', 'star', 'Dressed up', 'Şık giyinmiş', 'a reason to dress up: a nice dinner out', 'şık giyinmek için bir sebep: güzel bir akşam yemeği'],
   ]],
-  ['sport', 'g', 'Sport, to watch or play?', 'İzlemek ya da oynamak için spor?', [
-    ['football', 'ball', 'Football', 'Futbol', 'tickets to a match', 'bir maça bilet'],
+  ['sport', 'g', 'Sport, to watch or play?', 'İzlemek ya da yapmak: hangi spor?', [
+    ['football', 'ball', 'Football', 'Futbol', 'tickets to a match', 'tuttuğu takımın maçına bilet'],
     ['racket', 'racket', 'Racket sports', 'Raket sporları', 'a court booking for two', 'iki kişilik kort rezervasyonu'],
     ['yoga', 'lotus', 'Yoga', 'Yoga', 'a good yoga mat; a class together', 'iyi bir yoga matı; birlikte bir ders'],
     ['sofa', 'sofa', 'None, thanks', 'Hiçbiri, sağ ol', 'a cosy sofa day with snacks', 'atıştırmalıklı rahat bir kanepe günü'],
@@ -272,8 +272,8 @@ const Q = [
   ]],
   ['morning', 'g', 'Best start to the day?', 'Güne en güzel başlangıç?', [
     ['coffeefirst', 'cup', 'Coffee first', 'Önce kahve', 'a beautiful morning mug', 'güzel bir sabah kupası'],
-    ['run', 'shoe', 'A run', 'Koşu', 'good running socks; a fun run together', 'iyi koşu çorabı; birlikte eğlence koşusu'],
-    ['slow', 'croissant', 'A slow breakfast', 'Uzun bir kahvaltı', 'a long breakfast out together', 'dışarıda birlikte uzun bir kahvaltı'],
+    ['run', 'shoe', 'A run', 'Koşu', 'good running socks; a fun run together', 'iyi koşu çorabı; birlikte bir halk koşusu'],
+    ['slow', 'croissant', 'A slow breakfast', 'Uzun bir kahvaltı', 'a long breakfast out together', 'birlikte dışarıda serpme kahvaltı'],
     ['read', 'paper', 'Reading', 'Okumak', 'a magazine subscription', 'bir dergi aboneliği'],
   ]],
   ['gamenight', 'g', 'Game night?', 'Oyun gecesi?', [
@@ -286,7 +286,7 @@ const Q = [
     ['bath', 'bath', 'A long bath', 'Uzun bir banyo', 'bath salts; an evening bath you run for them', 'banyo tuzu; onun için hazırladığın akşam banyosu'],
     ['walk', 'boot', 'A walk', 'Yürüyüş', 'a new walking route together', 'birlikte yeni bir yürüyüş rotası'],
     ['skin', 'drop', 'Skincare', 'Cilt bakımı', 'a face mask set; a good hand cream', 'yüz maskesi seti; iyi bir el kremi'],
-    ['nap', 'moon', 'A nap', 'Kestirmek', 'a soft eye mask; an afternoon they can nap', 'yumuşak bir göz bandı; rahatça uyuyabileceği bir öğleden sonra'],
+    ['nap', 'moon', 'A nap', 'Kestirmek', 'a soft eye mask; an afternoon they can nap', 'yumuşak bir uyku maskesi; rahatça uyuyabileceği bir öğleden sonra'],
   ]],
   ['dessert', 'g', 'Dessert?', 'Tatlı?', [
     ['icecream', 'icecream', 'Ice cream', 'Dondurma', 'a trip to the best ice cream in town', 'şehrin en iyi dondurmacısına gitmek'],
@@ -294,11 +294,11 @@ const Q = [
     ['baklava', 'diamond', 'Baklava', 'Baklava', 'a box of fresh baklava', 'bir kutu taze baklava'],
     ['berries', 'cherry', 'Fresh fruit', 'Taze meyve', 'a bowl of perfect strawberries', 'bir kase kusursuz çilek'],
   ]],
-  ['cafe', 'g', 'The perfect café?', 'Mükemmel kafe?', [
+  ['cafe', 'g', 'The perfect café?', 'İdeal kafe?', [
     ['cosy', 'lamp', 'Cosy and quiet', 'Sıcak ve sessiz', 'a slow afternoon in a cosy café', 'sıcak bir kafede ağır bir öğleden sonra'],
     ['bookcafe', 'book', 'Full of books', 'Kitap dolu', 'an afternoon in a bookshop café', 'kitapçı kafede bir öğleden sonra'],
     ['garden', 'leaf', 'A garden', 'Bahçeli', 'breakfast in a garden café', 'bahçeli bir kafede kahvaltı'],
-    ['busy', 'people', 'Busy and loud', 'Kalabalık ve canlı', 'a lively market or food hall evening', 'canlı bir pazar ya da yemek çarşısı akşamı'],
+    ['busy', 'people', 'Busy and loud', 'Kalabalık ve canlı', 'a lively market or food hall evening', 'kalabalık bir çarşıda sokak lezzetleri akşamı'],
   ]],
   ['learn', 'g', 'Something to learn?', 'Öğrenilecek bir şey?', [
     ['language', 'bubble', 'A language', 'Bir dil', 'a course; a trip where they can use it', 'bir kurs; o dili kullanabileceği bir gezi'],
@@ -306,13 +306,13 @@ const Q = [
     ['cuisine', 'pot', 'A new cuisine', 'Yeni bir mutfak', 'a cookbook from that cuisine', 'o mutfaktan bir yemek kitabı'],
     ['knit', 'yarn', 'Knitting', 'Örgü', 'a beginner knitting kit', 'yeni başlayanlar için örgü seti'],
   ]],
-  ['animal', 'g', 'Favourite animal?', 'En sevdiğin hayvan?', [
-    ['cat', 'cat', 'Cats', 'Kedi', 'a cat-shaped mug; a visit to a cat café', 'kedi biçiminde kupa; kedi kafesi ziyareti'],
+  ['animal', 'g', 'Favourite animal?', 'Favori hayvan?', [
+    ['cat', 'cat', 'Cats', 'Kedi', 'a cat-shaped mug; a visit to a cat café', 'kedi biçiminde kupa; kedili bir kafeye gitmek'],
     ['dog', 'dog', 'Dogs', 'Köpek', 'a day out with a friend’s dog; a dog print', 'bir arkadaşın köpeğiyle gezinti; köpek baskılı bir şey'],
     ['bird', 'bird', 'Birds', 'Kuşlar', 'a bird feeder for the window; binoculars', 'pencere için kuş yemliği; dürbün'],
     ['fish', 'fish', 'Sea life', 'Deniz canlıları', 'an aquarium visit', 'akvaryum ziyareti'],
   ]],
-  ['season', 'g', 'Favourite season?', 'En sevdiğin mevsim?', [
+  ['season', 'g', 'Favourite season?', 'Favori mevsim?', [
     ['spring', 'flower', 'Spring', 'İlkbahar', 'a spring picnic', 'bahar pikniği'],
     ['summer', 'sun', 'Summer', 'Yaz', 'a long summer evening outdoors', 'açık havada uzun bir yaz akşamı'],
     ['autumn', 'leaf', 'Autumn', 'Sonbahar', 'an autumn walk with roasted chestnuts', 'kestane eşliğinde sonbahar yürüyüşü'],
@@ -321,7 +321,7 @@ const Q = [
   ['photos', 'g', 'Photos?', 'Fotoğraflar?', [
     ['framed', 'frame', 'Printed and framed', 'Basılı ve çerçeveli', 'a framed photo of the two of you', 'ikinizin çerçeveli bir fotoğrafı'],
     ['onphone', 'phone', 'On the phone', 'Telefonda', 'a photo book made from their phone', 'telefonundaki fotoğraflardan bir albüm'],
-    ['camera', 'camera', 'A real camera', 'Gerçek bir fotoğraf makinesi', 'a film camera and a roll of film', 'film makinesi ve bir rulo film'],
+    ['camera', 'camera', 'A real camera', 'Gerçek bir fotoğraf makinesi', 'a film camera and a roll of film', 'analog fotoğraf makinesi ve bir rulo film'],
     ['live', 'eye', 'Just live it', 'Anı yaşamak', 'a day out with both phones away', 'telefonların kenara konduğu bir gün'],
   ]],
   // just for fun
@@ -340,10 +340,10 @@ const Q = [
   ['pineapple', 'l', 'Pineapple on pizza?', 'Pizzada ananas?', [
     ['love', 'heart', 'Love it', 'Bayılırım'], ['never', 'cross', 'Never', 'Asla'], ['try', 'question', 'Would try it', 'Denerim'], ['whatever', 'smile', 'Don’t mind', 'Fark etmez'],
   ]],
-  ['dishes', 'l', 'Doing the dishes?', 'Bulaşık?', [
-    ['music', 'note', 'With music', 'Müzikle'], ['fast', 'bolt', 'As a speed run', 'Rekor denemesi gibi'], ['later', 'clock', 'Later', 'Sonra'], ['soak', 'drop', 'Soaking forever', 'Sonsuza dek ıslatma'],
+  ['dishes', 'l', 'Doing the dishes?', 'Bulaşık yıkarken?', [
+    ['music', 'note', 'With music', 'Müzikle'], ['fast', 'bolt', 'As a speed run', 'Rekor denemesi gibi'], ['later', 'clock', 'Later', 'Sonra'], ['soak', 'drop', 'Soaking forever', 'Suda bekler, bekler…'],
   ]],
-  ['packing', 'l', 'Packing for a trip?', 'Yolculuk için valiz?', [
+  ['packing', 'l', 'Packing for a trip?', 'Valiz hazırlarken?', [
     ['early', 'calendar', 'A week early', 'Bir hafta önceden'], ['night', 'moon', 'The night before', 'Önceki gece'], ['minutes', 'clock', 'Ten minutes before', 'On dakika kala'], ['all', 'suitcase', 'Everything I own', 'Neyim varsa'],
   ]],
   ['texting', 'l', 'Texting style?', 'Mesajlaşma tarzı?', [
@@ -353,25 +353,25 @@ const Q = [
     ['chat', 'bubble', 'Chat to strangers', 'Sohbete başlarım'], ['scroll', 'phone', 'Phone out', 'Telefona dalarım'], ['watch', 'eye', 'People-watch', 'İnsanları izlerim'], ['leave', 'shoe', 'Leave', 'Çıkıp giderim'],
   ]],
   ['boardstyle', 'l', 'At a board game?', 'Kutu oyununda?', [
-    ['win', 'star', 'Here to win', 'Kazanmaya geldim'], ['rules', 'book', 'Reads the rules', 'Kuralları okurum'], ['snacks', 'pretzel', 'Here for snacks', 'Atıştırmalık için buradayım'], ['chaos', 'bolt', 'Pure chaos', 'Tam bir kaos'],
+    ['win', 'star', 'Here to win', 'Kazanmaya geldim'], ['rules', 'book', 'Reads the rules', 'Kuralları okurum'], ['snacks', 'pretzel', 'Here for snacks', 'Cips için geldim'], ['chaos', 'bolt', 'Pure chaos', 'Tam bir kaos'],
   ]],
   ['sleeppose', 'l', 'Sleeping style?', 'Uyku tarzı?', [
-    ['starfish', 'star', 'Starfish', 'Denizyıldızı'], ['curl', 'moon', 'Curled up', 'Kıvrılmış'], ['burrito', 'blanket', 'Blanket burrito', 'Battaniye dürümü'], ['edge', 'bed', 'On the very edge', 'Yatağın en ucunda'],
+    ['starfish', 'star', 'Starfish', 'Deniz yıldızı'], ['curl', 'moon', 'Curled up', 'Kıvrılmış'], ['burrito', 'blanket', 'Blanket burrito', 'Battaniye dürümü'], ['edge', 'bed', 'On the very edge', 'Yatağın en ucunda'],
   ]],
   ['temp', 'l', 'The room should be…', 'Oda nasıl olmalı?', [
-    ['warm', 'sun', 'Warm', 'Sıcak'], ['cool', 'snow', 'Cool', 'Serin'], ['window', 'house', 'Window open', 'Pencere açık'], ['layers', 'blanket', 'Three blankets', 'Üç battaniyeli'],
+    ['warm', 'sun', 'Warm', 'Sıcak'], ['cool', 'snow', 'Cool', 'Serin'], ['window', 'house', 'Window open', 'Pencere açık'], ['layers', 'blanket', 'Three blankets', 'Üç kat battaniye'],
   ]],
   ['filmtalk', 'l', 'During a film?', 'Film izlerken?', [
-    ['silent', 'cross', 'Total silence', 'Tam sessizlik'], ['comments', 'bubble', 'Running commentary', 'Sürekli yorum'], ['phone', 'phone', 'Phone in hand', 'Elde telefon'], ['asleep', 'moon', 'Asleep by the middle', 'Ortasında uyurum'],
+    ['silent', 'cross', 'Total silence', 'Tam sessizlik'], ['comments', 'bubble', 'Running commentary', 'Sürekli yorum'], ['phone', 'phone', 'Phone in hand', 'Elde telefon'], ['asleep', 'moon', 'Asleep by the middle', 'Yarısında uyuyakalırım'],
   ]],
   ['roadrole', 'l', 'On a road trip, the…', 'Yol gezisinde…', [
-    ['driver', 'car', 'Driver', 'Şoför'], ['dj', 'note', 'DJ', 'DJ'], ['navigator', 'map', 'Navigator', 'Yol gösteren'], ['snackkeeper', 'pretzel', 'Snack keeper', 'Atıştırmalık sorumlusu'],
+    ['driver', 'car', 'Driver', 'Şoför'], ['dj', 'note', 'DJ', 'DJ'], ['navigator', 'map', 'Navigator', 'Yol tarifçisi'], ['snackkeeper', 'pretzel', 'Snack keeper', 'Atıştırmalık sorumlusu'],
   ]],
   ['holiday', 'l', 'On holiday?', 'Tatilde?', [
     ['planned', 'calendar', 'Every hour planned', 'Her saat planlı'], ['free', 'sun', 'No plan at all', 'Hiç plan yok'], ['museums', 'column', 'All the museums', 'Bütün müzeler'], ['eat', 'fork', 'Eat everything', 'Her şeyi tatmak'],
   ]],
   ['dancefloor', 'l', 'On the dance floor?', 'Dans pistinde?', [
-    ['first', 'star', 'First one on', 'İlk ben çıkarım'], ['pulled', 'hands', 'Pulled on', 'Zorla çekilirim'], ['watching', 'eye', 'Watching', 'İzlerim'], ['buffet', 'fork', 'At the buffet', 'Büfedeyim'],
+    ['first', 'star', 'First one on', 'İlk ben çıkarım'], ['pulled', 'hands', 'Pulled on', 'Zorla kaldırırlar'], ['watching', 'eye', 'Watching', 'İzlerim'], ['buffet', 'fork', 'At the buffet', 'Büfedeyim'],
   ]],
   ['lastslice', 'l', 'The last slice?', 'Son dilim?', [
     ['take', 'pizza', 'Mine', 'Benim'], ['split', 'heart', 'Split it', 'Paylaşırız'], ['offer', 'hands', 'Offer it', 'İkram ederim'], ['sneak', 'moon', 'Later, in secret', 'Sonra, gizlice'],
