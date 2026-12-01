@@ -64,8 +64,11 @@ const HULL = {
 };
 // Draws boat `id` at the origin. t is seconds, for the few parts that move.
 export function hull(g, id, u, col, t = 0) { (HULL[id] ?? HULL.oak)(g, u, col, t); }
-const STONE_POINTS = [[-1, .22], [-.81, -.40], [-.25, -.79], [.58, -.67], [1, -.10], [.78, .51], [.19, .76], [-.58, .62]];
-const stoneRadius = (radius, dpr) => Math.max(18 * dpr, Math.min(22 * dpr, radius));
+// The outline contains a circle of radius 1 (its inradius is 1.01), so a stone drawn at the sim's
+// collision radius covers the whole hitbox: a boat that touches the drawing has touched the rock.
+export const STONE_POINTS = [[-1.12, .25], [-1.01, -.50], [-.35, -1.11], [.75, -.87], [1.14, -.11], [.95, .62], [.28, 1.12], [-.78, .84]];
+// Never smaller than the hitbox; small rocks keep an 18 px floor so they stay readable on a narrow river.
+export const stoneRadius = (radius, dpr) => Math.max(18 * dpr, radius);
 function stonePath(g, x, y, r, flip, face) {
   g.beginPath();
   for (const [dx, dy] of face) g.lineTo(x + dx * r * flip, y + dy * r);
@@ -73,8 +76,13 @@ function stonePath(g, x, y, r, flip, face) {
 export function stoneRim(g, x, y, radius, dpr, flip) {
   const r = stoneRadius(radius, dpr), [, left, peak, right] = STONE_POINTS;
   g.strokeStyle = '#B4C8D0'; g.lineWidth = 2 * dpr;
-  stonePath(g, x, y, r, flip, [left, peak, [.14, -.73]]); g.stroke();
-  stonePath(g, x, y, r, flip, [[.37, -.70], right, [.79, -.40]]); g.stroke();
+  stonePath(g, x, y, r, flip, [left, peak, [.17, -1]]); g.stroke();
+  stonePath(g, x, y, r, flip, [[.48, -.93], right, [.94, -.49]]); g.stroke();
+}
+// A thin pale line round the whole stone, so a rock reads against dark water far up the river.
+export function stoneEdge(g, x, y, radius, dpr, flip) {
+  stonePath(g, x, y, stoneRadius(radius, dpr), flip, STONE_POINTS);
+  g.closePath(); g.stroke();
 }
 // Slate faces with a separate wake in the water.
 export function stone(g, x, y, radius, dpr, rim = true, flip = 1) {
@@ -84,7 +92,7 @@ export function stone(g, x, y, radius, dpr, rim = true, flip = 1) {
     g.closePath(); g.fillStyle = fill; g.fill();
   };
   paint(points, '#303e4a');
-  const crown = [-.23, -.22], shoulder = [.48, .10];
+  const crown = [-.28, -.27], shoulder = [.58, .12];
   paint([points[0], points[1], points[2], crown, points[7]], '#4c5e6d');
   paint([points[2], points[3], points[4], shoulder, crown], '#65798A');
   paint([crown, shoulder, points[5], points[6], points[7]], '#3d4e5d');

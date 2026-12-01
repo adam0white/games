@@ -182,7 +182,7 @@ test('the first missed ember is a miss the page can name, and each repeat has it
 });
 
 test('every retry and miss names a cause the page has words for', async () => {
-  const { tables: words } = await import('./words.js?v=11');
+  const { tables: words } = await import('./words.js?v=12');
   for (const lang of Object.keys(words)) for (const why of WHY) assert.ok(words[lang][whyKey(why)], `${lang} ${whyKey(why)}`);
   for (const lang of Object.keys(words)) for (const key of ['tutSteerAgain', 'tutTiltAgain', 'tutPressAgain', 'tutEmberAgain', 'tutFadeAgain', 'tutHeartAgain', 'tutRockAgain', 'tutFieldAgain']) {
     const lines = [1, 2, 3].map(n => words[lang][againKey(key, n)]);
@@ -200,4 +200,19 @@ test('damaged saves read as numbers in range', () => {
   assert.deepEqual(s.st, { hearts: 0, barrier: 0, calm: 2, wick: 0, pull: 0 }, 'the sim takes only whole stats in range');
   for (const [k, v] of Object.entries(s.st)) assert.ok(Number.isInteger(v) && v >= 0 && v <= STATS[k], k);
   assert.ok(Number.isFinite(s.calm) && Number.isFinite(s.take), 'the run’s numbers stay finite');
+});
+
+test('a drawn stone covers its whole hitbox (blind players, 2026-12-01: rocks hit before the drawing touched the boat)', async () => {
+  const { STONE_POINTS, stoneRadius } = await import('./looks.js?v=6');
+  // The distance from the stone's centre to each edge of its outline, in units of the drawn radius.
+  const inradius = Math.min(...STONE_POINTS.map((a, i) => {
+    const b = STONE_POINTS[(i + 1) % STONE_POINTS.length], ex = b[0] - a[0], ey = b[1] - a[1];
+    return Math.abs(a[0] * ey - a[1] * ex) / Math.hypot(ex, ey);
+  }));
+  assert.ok(inradius >= 1, `the outline contains a circle of the drawn radius (${inradius.toFixed(3)})`);
+  // Rocks run from radius 0.028 to 0.06 of the river's width (sim.js); the page draws them at rad * unit pixels.
+  for (const unit of [242, 390, 620]) for (const dpr of [1, 2, 3]) for (let rad = 0.028; rad <= 0.06; rad += 0.004) {
+    const hit = rad * unit * dpr;
+    assert.ok(stoneRadius(hit, dpr) * inradius >= hit, `unit ${unit}, dpr ${dpr}, rad ${rad.toFixed(3)}`);
+  }
 });
