@@ -123,8 +123,9 @@ export const CAMPAIGN = [
   // This fork's options depend on the caste taken at the first fork.
   { fork: 'craft', by: { spitter: ['farspit', 'acid'], warden: ['iron', 'stride'] } },
   { mission: 'larder' },
-  { mission: 'narrows' },
+  // The Wall teaches Tunnel and Strike and wins on size at dusk; The Narrows then asks for them, and dusk loses it.
   { mission: 'wall' },
+  { mission: 'narrows' },
 ];
 export const LOSS_ANTS = 8;
 

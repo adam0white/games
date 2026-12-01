@@ -3,25 +3,29 @@ import { handle, takeOne, readSpend, originAllowed, clientKey } from './core.mjs
 import { handleBoard, handlePulse, boardTop, boardPut, boardRemove, boardStart, boardPulse, boardLater, boardAlarm } from './board.mjs';
 import { seederFor, proverFor } from './bots.mjs';
 import { handleRiver, riverRead, riverStart, riverAdd } from './river.mjs';
+import { handleLangRequest, langAdd, langRead } from './langreq.mjs';
 import { ROOM, RELAY, roomName, roomMessage, relayMessage, rateWindow, needsRound, freshRound, freeId, gameOf, limitsOf, seatKey } from './room.mjs';
 import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown, writeWindow } from './table.mjs';
 import { CLUB, handleClub, clubVouch, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount, clubCheck } from './club.mjs';
 
 // One instance of this class (named "global") counts model calls per UTC day for the shared daily cap. A second instance,
-// named "river", holds Lantern's weekly co-op total (river.mjs); it reuses this class so that no migration is needed.
+// named "river", holds Lantern's weekly co-op total (river.mjs); it reuses this class so that no migration is needed. A third,
+// named "lang-requests", counts requests for another language (langreq.mjs), the same way.
 export class DailyCounter extends DurableObject {
   take(day, cap, endpoint = 'persona') { return takeOne(this.ctx.storage.sql, day, cap, endpoint); }
   spend(day) { return readSpend(this.ctx.storage.sql, day); }
   riverRead(week) { return riverRead(this.ctx.storage.sql, week); }
   riverStart(r, now, who = null) { return riverStart(this.ctx.storage.sql, r, now, who); }
   riverAdd(q, now, week) { return riverAdd(this.ctx.storage.sql, q, now, week); }
+  langAdd(q, day, who) { return langAdd(this.ctx.storage.sql, q, day, who); }
+  langRead() { return langRead(this.ctx.storage.sql); }
 }
 
 // One instance per game (named by the game) holds that game's shared leaderboard. See board.mjs. game names the board,
 // so a board with bot rows (bots.mjs) can write them; the bots are run here, inside the object, never by a request's body.
 export class Board extends DurableObject {
   top(limit, day, game) { return boardTop(this.ctx.storage.sql, limit, day, this.bots(game)); }
-  put(q, now, need, day, perSecond, game, who = null) { return boardPut(this.ctx.storage.sql, q, now, undefined, need, day, { perSecond, bots: this.bots(game), prove: proverFor(game), who }); }
+  put(q, now, need, day, perSecond, game, who = null, hours = undefined) { return boardPut(this.ctx.storage.sql, q, now, undefined, need, day, { perSecond, hours, bots: this.bots(game), prove: proverFor(game), who }); }
   remove(id, now, day, game) { return boardRemove(this.ctx.storage.sql, id, now, day, this.bots(game)); }
   start(r, now) { return boardStart(this.ctx.storage.sql, r, now); }
   pulse(day, game, now) { return boardPulse(this.ctx.storage.sql, day, this.bots(game), now); }
@@ -104,7 +108,12 @@ export class Room extends DurableObject {
       if (this.clients.has(ws)) this.send(ws, { t: 'round', ...round });
     }
   }
-  alarm() { this.startIfReady(Date.now()); }
+  // A race socket that has not said hi by its hiBy is closed. Run at each arrival and at the alarm, so a silent socket
+  // holds its place at most until someone else wants it (no alarm of its own: the one alarm is the Ready deadline's).
+  sweep(now) {
+    for (const [ws, c] of [...this.clients]) if (c.hiBy != null && now >= c.hiBy) { try { ws.close(1008, 'no hello'); } catch {} this.drop(ws); }
+  }
+  alarm() { const now = Date.now(); this.sweep(now); this.startIfReady(now); }
   drop(ws) {
     // A close can wake an evicted object after getWebSockets() has already omitted the closing socket.
     const c = this.clients.get(ws) ?? ws.deserializeAttachment(); if (!c) return;
@@ -118,6 +127,7 @@ export class Room extends DurableObject {
     if (request.method !== 'GET') return new Response('method', { status: 405 });
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('websocket required', { status: 426 });
     const now = Date.now();
+    this.sweep(now);
     this.clearFinishedRound(now);
     this.startIfReady(now);
     // A relay room (RELAY in room.mjs) has two seats and passes frames on; a returning seat key replaces its own stale socket.
@@ -130,7 +140,7 @@ export class Room extends DurableObject {
     const peers = [...this.clients.values()].map(c => ({ id: c.id, n: c.n }));
     this.ctx.acceptWebSocket(ws);
     const c = { id, n: 'Boat', times: [], readyBy: null, inRound: false, done: false, round: this.round };
-    if (relay) { c.game = game; c.k = key; }
+    if (relay) { c.game = game; c.k = key; } else c.hiBy = now + ROOM.helloMs;
     this.clients.set(ws, c); this.save(ws, c);
     this.send(ws, { t: 'you', id, peers, round: this.round });
     this.broadcast({ t: 'join', id, n: c.n }, ws);
@@ -144,7 +154,7 @@ export class Room extends DurableObject {
     if (RELAY[c.game]) { const r = relayMessage(text); if (r) this.broadcast({ t: 'r', id: c.id, d: r.d }, ws); return; }
     const q = roomMessage(text); if (!q) return;
     if (q.t === 'hi') {
-      c.n = q.n; this.save(ws, c); this.broadcast({ t: 'join', id: c.id, n: c.n }, ws);
+      c.n = q.n; c.hiBy = null; this.save(ws, c); this.broadcast({ t: 'join', id: c.id, n: c.n }, ws);
     } else if (q.t === 'ready') {
       this.clearFinishedRound(now);
       this.startIfReady(now);
@@ -294,6 +304,7 @@ export default {
       if (path === '/lab-api/pulse') return await handlePulse(request, env, ctx, { cache: caches.default });
       if (path.startsWith('/lab-api/club/')) return await handleClub(request, env, ctx, { cache: caches.default });
       if (path === '/lab-api/river') return await handleRiver(request, env, ctx, { cache: caches.default });
+      if (path === '/lab-api/lang-request') return await handleLangRequest(request, env, ctx, { cache: caches.default });
       if (path.startsWith('/lab-api/room/')) return await handleRoom(request, env);
       if (path.startsWith('/lab-api/table/')) return await handleTable(request, env);
       return await handle(request, env, ctx, { cache: caches.default });

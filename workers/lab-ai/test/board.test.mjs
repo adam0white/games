@@ -20,7 +20,7 @@ function fakeEnv({ perIp = 100, broken = false } = {}) {
   return {
     objects, keys,
     PER_IP: { limit: async ({ key }) => { keys.push(key); counts[key] = (counts[key] || 0) + 1; return { success: counts[key] <= perIp }; } },
-    BOARD: { idFromName: n => n, get: id => { if (broken) throw new Error('down'); if (!objects.has(id)) { const sql = fakeSql(); objects.set(id, { sql, top: async (l, day) => boardTop(sql, l, day), put: async (q, now, need, day, perSecond, game, who) => boardPut(sql, q, now, undefined, need, day, { perSecond, who }), remove: async (i, now, day) => boardRemove(sql, i, now, day), start: async (r, now) => boardStart(sql, r, now) }); } return objects.get(id); } },
+    BOARD: { idFromName: n => n, get: id => { if (broken) throw new Error('down'); if (!objects.has(id)) { const sql = fakeSql(); objects.set(id, { sql, top: async (l, day) => boardTop(sql, l, day), put: async (q, now, need, day, perSecond, game, who, hours) => boardPut(sql, q, now, undefined, need, day, { perSecond, who, hours }), remove: async (i, now, day) => boardRemove(sql, i, now, day), start: async (r, now) => boardStart(sql, r, now) }); } return objects.get(id); } },
   };
 }
 function fakeCache() {
@@ -182,8 +182,8 @@ test('run tickets, the endpoint: a start, a score in time, a score too soon; sta
   res = await handleBoard(req({ id: ID(1), n: 'Ada', s: 5000, r: R(1) }), env, c = ctx(), deps);
   assert.equal(res.status, 422); assert.deepEqual(await res.json(), { error: 'run' }); await Promise.all(c.waits); assert.equal(cache.store.size, 1, 'a refusal leaves the cache');
   now += 60_000;
-  res = await handleBoard(req({ id: ID(1), n: 'Ada', s: 1100, r: R(1) }), env, ctx(), deps);
-  assert.equal(res.status, 200); assert.deepEqual(await res.json(), { place: 1, rows: [{ n: 'Ada', s: 1100 }] });
+  res = await handleBoard(req({ id: ID(1), n: 'Ada', s: 890, r: R(1) }), env, ctx(), deps); // 60 s at Lantern's 14 a second, plus 50
+  assert.equal(res.status, 200); assert.deepEqual(await res.json(), { place: 1, rows: [{ n: 'Ada', s: 890 }] });
   assert.deepEqual(env.keys.slice(-3), ['boardrun:203.0.113.5', 'board:203.0.113.5', 'board:203.0.113.5']);
   assert.equal((await handleBoard(req({ start: true, r: R(2) }), env, ctx(), deps)).status, 200);
   assert.equal((await handleBoard(req({ start: true, r: R(3) }), env, ctx(), deps)).status, 429, 'the third start in the window');
@@ -250,7 +250,7 @@ test('Sling as shipped (2026-11-30): a score needs a ticket at least s / perSeco
   try {
     // proof: true since a later change the same day; this stand-in board runs no prover, so the ticket rules are shown
     // alone here. The replay is tested through the real Board class in sling.test.mjs.
-    assert.deepEqual(LIMITS.sling, { perSecond: 1_998_000, max: 999_000, need: true, proof: true });
+    assert.deepEqual(LIMITS.sling, { perSecond: 1_998_000, max: 999_000, need: true, proof: true, hours: RUN.hours });
     const env = fakeEnv(), R = n => `run-${String(n).padStart(20, '0')}`, path = '/lab-api/board/sling-daily';
     let now = Date.UTC(2026, 10, 30, 12, 0, 0); const deps = { now: () => now };
     const post = async body => (await handleBoard(req(body, { path }), env, ctx(), deps)).status;
@@ -308,6 +308,50 @@ test('review 2026-11-24, the endpoint as shipped: both Lantern boards need ticke
     res = await handleBoard(req({ id: ID(1), n: 'Ada', s: 90, r: R(3) }, { path }), env, ctx(), deps);
     assert.equal(res.status, 410); assert.deepEqual(await res.json(), { error: 'gone' });
   } finally { needs(false); }
+});
+
+// Security review 2026-12-01, finding 5: bot names were compared exactly, so "Drift.bot" or "Drlft bot" posed as a bot.
+test('review 2026-12-01: a name that flattens to a bot name, or ends in bot, is shown as Player', () => {
+  for (const n of ['Drift.bot', 'Drift_bot', 'Drlft bot', 'drift-BOT', 'Greedy b0t', 'Careful.Bot', 'C4reful bot', 'Robot', 'x bot']) assert.equal(shownName(n), 'Player', n);
+  for (const n of ['Bo', 'Botan', 'Bottle', 'Abbo', 'Drift', 'Careful', 'bots fan']) assert.equal(shownName(n), n, n);
+  assert.deepEqual(validateScore({ id: ID(1), n: 'Drift.bot', s: 5 }), { id: ID(1), n: 'Player', s: 5 });
+});
+
+// Finding 3: Lantern's board took 18 points a second for up to 6 h, so a ticket left open posted about 388,000.
+test('review 2026-12-01: Lantern boards cap a score at 100,000, at 14 a second, with a ticket of at most 3 h', async () => {
+  needs(true);
+  try {
+    for (const path of ['/lab-api/board/lantern', '/lab-api/board/lantern-daily']) {
+      const env = fakeEnv(), R = n => `run-${String(n).padStart(20, '0')}`;
+      let now = Date.UTC(2026, 11, 2, 1, 0, 0); const deps = { now: () => now };
+      const post = async body => (await handleBoard(req(body, { path }), env, ctx(), deps)).status;
+      assert.equal(await post({ start: true, r: R(1) }), 200);
+      now += 6 * 3600_000 - 1000;
+      assert.equal(await post({ id: ID(1), n: 'Mallory', s: 388_000, r: R(1) }), 400, `${path}: past the absolute cap`);
+      assert.equal(await post({ id: ID(1), n: 'Mallory', s: 100_000, r: R(1) }), 422, `${path}: a ticket older than 3 h`);
+      now = Date.UTC(2026, 11, 2, 12, 0, 0);
+      assert.equal(await post({ start: true, r: R(2) }), 200);
+      now += 60_000;
+      assert.equal(await post({ id: ID(2), n: 'Mallory', s: 60 * 14 + 51, r: R(2) }), 422, `${path}: faster than 14 a second`);
+      assert.equal(await post({ id: ID(2), n: 'Fern', s: 60 * 14 + 50, r: R(2) }), 200, `${path}: 14 a second plus 50`);
+      assert.equal(await post({ start: true, r: R(3) }), 200);
+      now += 3 * 3600_000;
+      assert.equal(await post({ id: ID(3), n: 'Gus', s: 100_000, r: R(3) }), 200, `${path}: a 3 h ticket reaches the cap`);
+    }
+  } finally { needs(false); }
+});
+
+// The bound must not refuse a real run: Lantern's sim on the endless river, no hazards, a boost taken at every place a
+// power can be (one per 26 river units). The score must fit under perSecond with the ticket landing 4 s late (BOARD_WAIT).
+test('review 2026-12-01: the Lantern rate covers the fastest honest endless score, with the ticket 4 s late', async () => {
+  const { create, speed, DT, score } = await import('../../../experiments/lantern/sim.js');
+  const s = create(1, 1, true), L = LIMITS.lantern; let next = 10, b = 0;
+  for (let i = 1; i <= L.hours * 3600 / DT; i++) {
+    if (s.y >= next) { b = 2.5; next = s.y + 26; } s.boost = b > 0 ? b : 0;
+    s.y += speed(s) * DT; s.t += DT; if (s.boost) s.extra += 8 * DT; b = Math.max(0, b - DT);
+    if (i % 600 === 0 || i === 60 * 10) { const t = i * DT; assert.ok(Math.min(score(s), L.max) <= (t - 4) * L.perSecond + RUN.slack, `${score(s)} at ${t} s`); }
+  }
+  assert.deepEqual(LIMITS['lantern-daily'], L, 'the daily river is the same endless river');
 });
 
 // Review 2026-12-01: a POST was stamped with its day before its body was read, so a slow body from before midnight could
