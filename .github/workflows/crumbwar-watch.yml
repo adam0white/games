@@ -30,7 +30,8 @@ jobs:
           gh label create crumbwar-alert --color B60205 --description "A Crumbwar room was lost or ran slow" --force >/dev/null
           issue=$(gh issue list --label crumbwar-alert --state open --limit 1 --json number --jq '.[0].number // empty')
           seen=""
-          if [ -n "$issue" ]; then seen=$(gh issue view "$issue" --json body,comments --jq '[.body, .comments[].body] | join("\n")'); fi
+          # Only this job's own comments count: the repository is public, and anyone's comment listing alert ids would hide those alerts.
+          if [ -n "$issue" ]; then seen=$(gh issue view "$issue" --json body,comments --jq '[.body, (.comments[] | select(.author.login == "github-actions") | .body)] | join("\n")'); fi
           lines=""
           while IFS=$'\t' read -r id at kind room detail; do
             if grep -q "alert-id:$id;" <<<"$seen"; then continue; fi
