@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { handleBoard, handlePulse, validateScore, shownName, boardTop, boardPut, boardRemove, boardBots, boardPulse, peopleToday, BOARD, DAILY, LIMITS, DEFAULT_LIMITS, limitsFor, BOT_NAMES, FEED, PULSE_GAMES, PEOPLE } from '../src/board.mjs';
 import { existsSync } from 'node:fs';
 import { lanternBots, daySeed, seederFor, BOT_RUN, PROVERS } from '../src/bots.mjs';
-import { create, dailyRiver, step, score } from '../../../experiments/lantern/sim.js?v=21';
+import { create, dailyRiver, step, score } from '../../../experiments/lantern/sim.js?v=22';
 import { policies } from '../../../experiments/lantern/policies.mjs?v=2';
 
 // Per-game limits, bot rows, the feed and /lab-api/pulse (2026-11-30). The Board class runs here as it does in the

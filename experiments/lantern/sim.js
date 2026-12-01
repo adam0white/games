@@ -347,11 +347,15 @@ export function startAt(s, f) {
   return s;
 }
 
+// After a lost heart nothing breaks the boat for GRACE seconds. The page may set s.grace (seconds) and s.pass (owner, 2026-12-01: "two rocks
+// in a row" took both hearts): with s.pass, a rock, log or floe the hull touches during the grace is spent and cannot take a heart later
+// in that pass, so the grace never ends inside a hazard. create() sets neither, so the bots, the modes and the server's rows play as before.
+export const GRACE = 1.6, GRACE_PASS = 2.6; // GRACE_PASS: the page's default since 2026-12-01 (NOTES, Owner calls): no two blows 2.5 s apart in 2,400 bot runs
 // A blow: a shield left from an old save takes it, else a spare heart does, else the run ends. Returns true when the run ended.
 function blow(s, cause, x, y) {
   s.impact = { x, y, cause };
   if (s.shield) { s.shield--; s.safe = 1.2; s.events.push('break'); return false; }
-  if (s.hearts > 1) { s.hearts--; s.safe = 1.6; s.events.push('hurt'); return false; }
+  if (s.hearts > 1) { s.hearts--; s.safe = s.grace ?? GRACE; s.events.push('hurt'); return false; }
   s.hearts = 0; s.over = cause; s.events.push('hit'); return true;
 }
 
@@ -420,11 +424,13 @@ export function step(s, target) {
     }
     if (d <= 0) {
       k.grazed = true; // A rock the hull touches cannot award a near miss.
-      if (d < 0 && !s.safe) {
+      if (d < 0 && s.safe && s.pass) k.spent = true;
+      if (d < 0 && !s.safe && !k.spent) {
         const x = Math.max(k.x - k.len, Math.min(k.x + k.len, s.x));
         const r = Math.hypot(s.x - x, s.y - k.y);
         const atX = r ? x + (s.x - x) * k.rad / r : x;
         const atY = r ? k.y + (s.y - k.y) * k.rad / r : k.y - k.rad;
+        if (s.pass) k.spent = true;
         if (blow(s, k.ice ? 'ice' : k.kind || 'rock', atX, atY)) return s;
       }
       continue;

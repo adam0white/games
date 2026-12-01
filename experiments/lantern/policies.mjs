@@ -1,6 +1,6 @@
 // Lantern's three measured players, apart from the bots.mjs runner so other code can use them: bots.mjs (the measured runs)
 // and the shared board's bot rows on Today's river (workers/lab-ai/src/bots.mjs). Pure: no window, no document, no clock.
-import { centre, half, sight } from './sim.js?v=21';
+import { centre, half, sight } from './sim.js?v=22';
 
 // Three policies of rising skill.
 export const policies = {
