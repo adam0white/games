@@ -55,7 +55,7 @@ let palette = palettes[save.look], mode = 'menu', selected = unlocked(), chapter
 let W = 0, H = 0, dpr = 1, top = 0, bottom = 0, safeLeft = 0, safeRight = 0;
 // Where the menu's words start (the first shown line of the menu card), so the belfry is drawn above them and never
 // behind the title or the level tabs (a Pixel 7, 412 x 915, had a bell on the eyebrow and the frame across "9-16").
-let menuTop = Infinity, menuBelfry = false; // menuBelfry: the roof's y while the menu draws a belfry, else false
+let menuTop = Infinity, menuBelfry = false, menuBase = null; // menuBelfry: the roof's y while the menu draws a belfry, else false
 function measureMenu() {
   const first = [...document.querySelectorAll('#menu .card > *')].find(e => e.offsetHeight);
   menuTop = first ? first.getBoundingClientRect().top : Infinity;
@@ -101,7 +101,7 @@ function menu() {
   queue = []; activePointer = null; song?.set({ on: false }); snd.hold();
   s = create(3, 17); show('menu');
   selected = Math.min(selected, unlocked()); chapter = chapterOf(selected);
-  drawMenu(); layout();
+  drawMenu(); layout(); measureMenu();
 }
 function drawMenu() {
   const open = unlocked();
@@ -380,10 +380,10 @@ function tower() {
   if (mode === 'menu' && !sideMenu && Number.isFinite(menuTop)) {
     const floor = menuTop - 16;
     // Too little room (a short phone, where the card fills the screen): no belfry on the menu at all.
-    if (floor - top < 150) { positions = []; markers = []; menuBelfry = false; return; }
-    if (base + 8 > floor) { base = floor - 8; roof = base - Math.min(H * .29, Math.max(150, base - top - 70)); }
+    if (floor - top < 150) { positions = []; markers = []; menuBelfry = false; menuBase = null; return; }
+    if (base + 8 > floor) { base = floor - 8; roof = Math.max(top + 30, base - Math.min(H * .29, Math.max(150, base - top - 70))); }
   }
-  menuBelfry = roof;
+  menuBelfry = roof; menuBase = base;
   g.fillStyle = palette.stone; g.fillRect(left - 10, roof - 14, span + 20, 16); g.fillStyle = palette.edge; g.fillRect(left - 15, roof - 18, span + 30, 5);
   g.fillStyle = palette.stone; g.fillRect(left - 7, roof, 9, base - roof + 8); g.fillRect(left + span - 2, roof, 9, base - roof + 8);
   // A shared beam (coupled or synced bells) is drawn as one heavy beam through the pivots.
@@ -532,7 +532,7 @@ function frameCost() { const c = [...costs.slice(0, Math.min(costAt, costs.lengt
 window.bellsState = () => ({
   ...structuredClone(s), screen: mode, W, H, views: s.bells.map((_, i) => view(s, i)), saved: structuredClone(save),
   more: structuredClone(more), dailySave: structuredClone(daily), music: musicOn, lang: WORDS.lang(), today, chapter, cue: objective.hidden ? '' : objective.textContent,
-  pads: structuredClone(pads), positions: structuredClone(positions), markers: structuredClone(markers), gallery: { ...gallery }, hintBottom: pads[0]?.y + HINT_LIFT + HINT_HEIGHT,
+  belfry: mode === 'menu' && menuBelfry !== false ? { roof: menuBelfry, base: menuBase } : null, pads: structuredClone(pads), positions: structuredClone(positions), markers: structuredClone(markers), gallery: { ...gallery }, hintBottom: pads[0]?.y + HINT_LIFT + HINT_HEIGHT,
   replay: replay ? { k: replay.k, of: replay.notes.length } : null, strikes: strikes.length, voices: strikes.reduce((o, n) => (o[n.voice] = (o[n.voice] || 0) + 1, o), {}), frame: frameCost(), picture: !!picture,
   minTouchPx: Math.min(...[...document.querySelectorAll('button')].filter(b => b.getClientRects().length).map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))),
 });
