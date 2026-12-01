@@ -12,6 +12,10 @@ A third-person prototype made in Unity, to decide whether the idea is worth more
 
 Not checked by `kit/check/phone.mjs`. Touch play was checked by hand-written Playwright runs with a phone profile, not on a real phone.
 
+## 0.9.2 (2026-12-01)
+
+Polish past the opening: mounted raid prompts name the dismount control and the king's spin warning tells riders to leave the red ring; the toll fort says to defeat the guards, then free the witness; the toll tower no longer lets the camera inside it; follower notices no longer cover the Keep gate flag; revival keeps running behind Help, Enter accepts the throne when a follower beats the king while the hero is down, and revival or travel cancels an interrupted climb; shorter reign, court and ending text. The in-game version reads 0.9.2. Built from exile-unity commit 0a5d7e6 (PR 25): 640 scripted checks pass over 83 steps; opening balance unchanged.
+
 ## 0.9 polish update (2026-12-01)
 
 Fixes after a re-review of 0.9: HF links use the ordinary save again; the decree warning appears only when a decree is affordable, otherwise it points to a petition; a drag begun in Menu no longer moves the hero; Z and X use potions; tower and cave notices name the right control; the summit tower no longer lets the camera inside it; touch and right-mouse look follow the sensitivity setting; shorter instructions throughout. Built from exile-unity commit eb4e171 (PR 24): 603 scripted checks pass over 81 steps; opening balance unchanged. The in-game version still reads 0.9.0.
