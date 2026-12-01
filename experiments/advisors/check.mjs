@@ -234,7 +234,7 @@ line('words: the review’s lines, word for word (cool voice tempting, walls nam
     'tr:heart_light': 'Gönlün ferah', 'tr:heart_calm': 'Gönlün sakin', 'tr:heart_uneasy': 'Gönlün huzursuz', 'tr:heart_heavy': 'Gönlün ağır',
     'tr:end_tangle': 'Kendiliğinden büyümüş bir bahçe',
     'tr:toy': 'Kuyu başında bir çocuğun tahta kuşunu buldun.', 'tr:toy.c': 'Sende kalsın. İşçiliği güzel.', 'tr:well': 'Kuyunun suyu azaldı.',
-    'tr:later.well.c.c': 'Pencereyi kapat.', 'tr:barn.w': 'Kovaları kap, kayıkla karşıya geç.',
+    'tr:later.well.c.c': 'Ona kuyunun herkes için azaldığını söyle.', 'tr:barn.w': 'Kovaları kap, kayıkla karşıya geç.',
     'tr:debt.say': 'Çuvalları istemedin. Hiç unutmadım.', 'tr:quarrel.say': 'Karşında akraban vardı, yine de adil davrandın.',
     'en:later.clay.c.c': 'Tell him the clay is sold.', 'tr:later.clay.c.c': 'Kil satıldı de.',
     'en:fence.c': 'Shift it a stride his way, at night.', 'tr:fence.c': 'Gece çiti bir adım onun tarafına kaydır.',
