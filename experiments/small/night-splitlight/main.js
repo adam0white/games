@@ -2,7 +2,7 @@ import { sound } from '../../kit/audio.js';
 import { drag } from '../../kit/drag.js';
 import { hint } from '../../kit/hint.js';
 import { home } from '../../kit/home.js';
-import { lab } from '../../kit/lab.js';
+import { lab, agentRun } from '../../kit/lab.js';
 import { isPauseKey, onLeave } from '../../kit/pause.js';
 import { shareLink } from '../../kit/room.js';
 import { read, readJson, readNumber, write, writeJson } from '../../kit/save.js';
@@ -486,6 +486,6 @@ window.splitlightState = () => ({
   targets: state.targets.map(target => ({ ...target })),
 });
 // For checks and the bots' page runs: the answer the receivers were placed from.
-window.splitlightAnswer = () => level.answer.slice();
+if (agentRun()) window.splitlightAnswer = () => level.answer.slice(); // only in an agent run (kit/lab.js agentRun)
 window.splitlightShareLine = () => shareLine();
 requestAnimationFrame(frame);

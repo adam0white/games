@@ -367,7 +367,7 @@ import { feedback } from '../kit/fx.js';
 import { dareLink, dareRead, shareLink } from '../kit/dare.js?v=3'; // a dare by link: the same river for a friend, no account (dare below)
 import { readRiver, riverBits } from './dare-river.js?v=6';
 import { drawHazards, poolLead } from './hazards.js?v=4';
-import { lab } from '../kit/lab.js'; // lab recording: the rec lines below
+import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
 import { noZoom } from '../kit/zoom.js'; noZoom(); // no double-tap or pinch zoom (note #74)
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
@@ -527,7 +527,7 @@ window.lanternTicks = plan => { // the checks steer some ticks by real presses, 
   for (const [n, side] of plan) { if (side) tap('pointerdown', side); for (let i = 0; i < n && playing; i++) { s.rocks = []; s.embers = []; s.powers = []; s.light = 1; was = s.x; tick(); last = Math.abs(s.x - was); } if (side) tap('pointerup', side); }
   const out = { step: Math.abs(s.x - from), last, hearts: 3 - s.hearts }; s.hearts = 1; s.safe = 60; return out;
 };
-window.lanternSim = () => s; // the browser checks use this to reach late stretches quickly
+if (agentRun()) window.lanternSim = () => s; // only in an agent run (kit/lab.js agentRun); the browser checks use this to reach late stretches quickly
 
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings', 'dayStart']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode

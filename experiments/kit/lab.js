@@ -94,6 +94,14 @@ async function limited(send, still, { wait = false, late = () => {} } = {}) {
   } finally { clearTimeout(timer); release(); }
 }
 
+// An agent run: the page was opened with ?labRunSource=agent, or by a browser driven by automation (navigator.webdriver:
+// Playwright, WebDriver) (lab-vy3). Its records are marked runSource 'agent'. Pages expose their console hooks (live sim
+// state the checks change, such as window.fixitSim) only in an agent run, so a player who opens the hooks to win also
+// marks the run as not a person's (lab-ny6, 2026-12-01).
+export function agentRun() {
+  try { return new URLSearchParams(location.search).get('labRunSource') === 'agent' || globalThis.navigator?.webdriver === true; } catch { return false; }
+}
+
 // options: { version, endpoint, fetch } — fetch and endpoint are for tests; version goes in build.a.
 export function lab(game, options = {}) {
   const none = { notice() {}, toggle() {}, retext() {}, start() {}, event() {}, end() {}, get on() { return false; }, sent: 0 };
