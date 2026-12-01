@@ -84,7 +84,9 @@ export function lockstep({ id = 0, delay = 6, resendMs = 400, keepChecks = 32, a
       const cost = (lo, hi) => { let n = 0, prev = null; for (let t = lo; t <= hi; t++) { const ints = mine.get(t) ?? EMPTY; n += prev && same(prev, ints) ? digits(-1) : digits(ints.length) + ints.reduce((m, v) => m + digits(v), 0); prev = ints; } return n; };
       const room = maxChars - head.reduce((n, v) => n + digits(v), 0) - digits(to) - digits(99);
       // The new ticks first; then, while they fit, the unconfirmed ticks before them again, so one lost frame costs nothing.
-      let lo = Math.max(peerAck + 1, Math.min(fresh, to + 1)), hi = to;
+      // Every tick costs at least 2 characters, so no more than room / 2 of them fit: start there, not at `to`, so a friend
+      // that never confirms (thousands of ticks held) does not make each frame cost time in proportion to all of them.
+      let lo = Math.max(peerAck + 1, Math.min(fresh, to + 1)), hi = Math.min(to, lo + Math.ceil(room / 2));
       while (hi >= lo && cost(lo, hi) > room) hi--;
       while (lo - 1 > peerAck && hi >= lo && cost(lo - 1, hi) <= room) lo--;
       const out = [...head, lo, 0];

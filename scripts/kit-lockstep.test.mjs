@@ -44,3 +44,26 @@ test('a real friend’s frames, up to the largest delay a duel uses, are still f
   assert.equal(c.receive(frame(2, 30, 1)), true);
   assert.equal(c.stats.theirs, 1);
 });
+
+test('a friend that never confirms does not make each frame slower and slower', () => {
+  // A changed page can send its inputs and keep its ack at -1. Every resend then starts from the first unconfirmed
+  // tick, and the frame must still be built in time proportional to what fits in it, not to every tick held.
+  const ls = lockstep({ id: 1, delay: 6 });
+  for (let t = 0; t < 30000; t++) {
+    if (ls.canSample()) ls.push([t % 2]);
+    ls.receive(frame(1, ls.tick, 1));
+    if (ls.ready()) ls.advance();
+  }
+  assert.ok(ls.tick > 29000);
+  ls.frame(0); ls.frame(1000); // the second is a resend from the gap
+  const started = performance.now();
+  for (let i = 1; i <= 5; i++) assert.ok(ls.frame(i * 1000));
+  const ms = performance.now() - started;
+  assert.ok(ms < 200, `five frames took ${ms.toFixed(0)} ms`);
+});
+
+test('the frame edge: the last tick at tick + ahead is filed, one past it is refused', () => {
+  const ls = lockstep({ id: 1, delay: 6, ahead: 100 });
+  assert.equal(ls.receive(frame(1, 98, 3)), true);
+  assert.equal(ls.receive(frame(1, 99, 3)), false);
+});
