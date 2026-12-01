@@ -8,6 +8,7 @@
     { "slug": "ant-promotion", "name": "Ant Promotion" },
     { "slug": "flock", "name": "Night Flock", "fresh": true },
     { "slug": "crumbwar", "name": "Crumbwar", "fresh": true },
+    { "slug": "haul", "name": "Haul", "fresh": true },
     { "slug": "duel", "name": "Thumb Duel", "fresh": true },
     { "slug": "harvest", "name": "Harvest Morning", "fresh": true },
     { "slug": "sling", "name": "Seed Sling", "fresh": true },
