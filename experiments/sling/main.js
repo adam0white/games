@@ -714,3 +714,4 @@ function frame(now) {
 }
 window.slingState = () => ({ screen, state: s ? JSON.parse(JSON.stringify(s)) : null, map: { ...map }, daily: isDaily, date, levelIndex: at, par, seconds, score: finalScore, save: JSON.parse(JSON.stringify(save)), gardens: JSON.parse(JSON.stringify(prog)), settings: set.snapshot(), fx: fxLog(), lang: lang() });
 menu(); requestAnimationFrame(frame);
+if (query.get('daily') === '1') $('daily').click();

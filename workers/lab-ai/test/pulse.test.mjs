@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
-import { handleBoard, handlePulse, validateScore, shownName, boardTop, boardPut, boardRemove, boardBots, boardPulse, BOARD, DAILY, LIMITS, DEFAULT_LIMITS, limitsFor, BOT_NAMES, FEED, PULSE_GAMES } from '../src/board.mjs';
+import { handleBoard, handlePulse, validateScore, shownName, boardTop, boardPut, boardRemove, boardBots, boardPulse, peopleToday, BOARD, DAILY, LIMITS, DEFAULT_LIMITS, limitsFor, BOT_NAMES, FEED, PULSE_GAMES, PEOPLE } from '../src/board.mjs';
 import { existsSync } from 'node:fs';
 import { lanternBots, daySeed, seederFor, BOT_RUN, PROVERS } from '../src/bots.mjs';
 import { create, step, score } from '../../../experiments/lantern/sim.js?v=19';
@@ -208,10 +208,10 @@ test('GET /lab-api/pulse: the shape, bot labels, no ids or addresses, merged fee
   for (const g of ['breath', 'matchmaker', 'lantern-fp', 'ant-swarm']) { assert.ok(BOARD.games.includes(g), `${g} keeps its board`); }
   assert.ok(![...env.objects.keys()].some(g => ['breath', 'matchmaker', 'lantern-fp', 'ant-swarm'].includes(g)), 'boards without a page are not asked');
   for (const g of PULSE_GAMES) assert.ok(existsSync(new URL(`../../../experiments/${g.replace(/-daily$/, '')}/index.html`, import.meta.url)), `${g} has a page`);
-  for (const b of body.boards) { assert.deepEqual(Object.keys(b), ['game', 'daily', 'rows', 'today']); assert.equal(b.daily, DAILY.includes(b.game)); assert.ok(b.rows.length <= FEED.top); }
+  for (const b of body.boards) { assert.deepEqual(Object.keys(b), ['game', 'daily', 'rows', 'today']); assert.equal(b.daily, DAILY.includes(b.game)); assert.ok(b.rows.filter(r => !r.b).length <= FEED.top); }
   const lantern = body.boards.find(b => b.game === 'lantern');
   assert.deepEqual(lantern.rows, [{ n: 'Ada', s: 900 }, { n: 'L9', s: 9 }, { n: 'L8', s: 8 }, { n: 'L7', s: 7 }, { n: 'L6', s: 6 }]);
-  assert.equal(lantern.today, 1, 'one best set today; the others were yesterday');
+  assert.equal(lantern.today, 0, 'one person today, under PEOPLE.min: no count');
   const daily = body.boards.find(b => b.game === 'lantern-daily');
   assert.deepEqual(daily.rows, reference('2026-11-30').sort((a, b) => b.s - a.s)); assert.equal(daily.today, 0, 'bots are not counted');
   assert.ok(body.feed.every((f, i) => i === 0 || body.feed[i - 1].t >= f.t), 'newest first');
@@ -233,7 +233,7 @@ test('GET /lab-api/pulse: cached by day, a failing board left out, all failing i
     let c = ctx(); const first = await (await handlePulse(pulse(), env, c, deps)).json(); await Promise.all(c.waits);
     assert.ok(!first.boards.some(b => b.game === 'sling-daily'), 'the failing board is left out'); assert.equal(first.boards.length, PULSE_GAMES.length - 1);
     assert.deepEqual(logged, ['Error: down'], 'the failure is logged without ids');
-    assert.deepEqual([...cache.store.keys()], ['https://games-lab-ai.cache/pulse/v2/2026-11-30']);
+    assert.deepEqual([...cache.store.keys()], [`https://games-lab-ai.cache/pulse/v${FEED.cacheVersion}/2026-11-30`]);
     const before = { ...env.calls };
     c = ctx(); const again = await (await handlePulse(pulse({ origin: 'http://localhost:8788' }), env, c, deps)).json();
     assert.deepEqual(again, first, 'answered from the cache'); assert.deepEqual(env.calls, before, 'no board was called');
@@ -256,4 +256,53 @@ test('GET /lab-api/pulse: cached by day, a failing board left out, all failing i
 
 test('the Worker routes /lab-api/pulse', () => {
   assert.match(source, /path === '\/lab-api\/pulse'\) return await handlePulse\(request, env, ctx, \{ cache: caches\.default \}\)/);
+});
+
+test('people today: posts of any score count, bots never; one id across Lantern\'s boards; Sling apart, never summed', async () => {
+  const env = fakeEnv(), cache = fakeCache(), now = Date.UTC(2026, 10, 30, 12), deps = { now: () => now };
+  const get = async () => (await handlePulse(pulse(), env, ctx(), deps)).json();
+  // Two people on Lantern: no count yet (under PEOPLE.min), and the daily board's bots are not people.
+  await handleBoard(post({ id: ID(1), n: 'Ada', s: 900 }, 'lantern'), env, ctx(), deps);
+  await handleBoard(post({ id: ID(2), n: 'Bo', s: 50 }, 'lantern'), env, ctx(), deps);
+  let body = await get();
+  assert.equal(PEOPLE.min, 3); assert.ok(!('people' in body), 'two people: the count is left out');
+  // Ada also plays Today's river: the same id, so still two people.
+  await handleBoard(post({ id: ID(1), n: 'Ada', s: 30 }, 'lantern-daily'), env, ctx(), deps);
+  assert.ok(!('people' in await get()), 'one phone on two Lantern boards is one person');
+  // A third person whose post is not a new best still played today.
+  await handleBoard(post({ id: ID(3), n: 'Cy', s: 40 }, 'lantern'), env, ctx(), { now: () => now - 86400_000 });
+  await handleBoard(post({ id: ID(3), n: 'Cy', s: 10 }, 'lantern'), env, ctx(), deps);
+  body = await get();
+  assert.equal(body.people, 3, 'three distinct people today');
+  assert.deepEqual(Object.keys(body), ['day', 'people', 'boards', 'feed']);
+  assert.equal(body.boards.find(b => b.game === 'lantern').today, 3);
+  // Two people on Sling with their own ids: the Lantern space is larger, and nothing is summed.
+  for (const i of [7, 8]) await handleBoard(post({ id: ID(i), n: `S${i}`, s: 990_000 }, 'sling'), env, ctx(), deps);
+  body = await get(); assert.equal(body.people, 3, 'the largest id space, not 3 + 2');
+  assert.equal(peopleToday([{ game: 'lantern', ids: ['a', 'b'] }, { game: 'lantern-daily', ids: ['b', 'c'] }, { game: 'sling', ids: ['x', 'y', 'z', 'w'] }]), 4);
+  assert.equal(peopleToday([{ game: 'lantern', ids: ['a', 'b'] }, { game: 'lantern-daily', ids: ['b'] }]), 0, 'under the floor');
+  // A removal takes the player out of the count.
+  await handleBoard(post({ id: ID(3), remove: true }, 'lantern'), env, ctx(), deps);
+  assert.ok(!('people' in await get()), 'a removed player is not counted');
+  // Yesterday's posts are not today's.
+  assert.ok(!('people' in await (await handlePulse(pulse(), env, ctx(), { now: () => now + 86400_000 })).json()));
+  // The ids never leave: not in the answer, not in the cache.
+  const c = ctx(); const res = await (await handlePulse(pulse(), env, c, { cache, now: () => now })).text(); await Promise.all(c.waits);
+  for (const text of [res, ...cache.store.values()]) assert.ok(!/player-|"ids"|"id"/.test(text), 'no ids in the answer or the cache');
+});
+
+test('a daily board\'s feed keeps its own day; bots never push people out of the pulse rows', () => {
+  const sql = fakeSql(), day = '2026-11-30', now = Date.UTC(2026, 10, 30, 12), seed = () => [{ id: 'bot:hi', n: 'Hi bot', s: 900 }, { id: 'bot:mid', n: 'Mid bot', s: 800 }, { id: 'bot:lo', n: 'Lo bot', s: 700 }];
+  for (let i = 1; i <= 6; i++) boardPut(sql, { id: ID(i), n: `P${i}`, s: i }, now, 1e9, false, day, { bots: seed });
+  const out = boardPulse(sql, day, seed, now);
+  assert.equal(out.rows.filter(r => r.b).length, 3, 'the bots are there');
+  assert.deepEqual(out.rows.filter(r => !r.b).map(r => r.n), ['P6', 'P5', 'P4', 'P3', 'P2'], 'and the best five people too');
+  assert.equal(out.feed.length, 9);
+  // The next day: yesterday's people and bots leave the feed with the board; only today's bots remain.
+  const next = boardPulse(sql, '2026-12-01', seed, now + 86400_000);
+  assert.deepEqual(next.feed.map(f => [f.n, f.b]), [['Lo bot', 1], ['Mid bot', 1], ['Hi bot', 1]], 'no row from yesterday');
+  assert.equal(sql.db.prepare('SELECT COUNT(*) AS c FROM feed WHERE t < ?').get(Date.parse('2026-12-01')).c, 0, 'purged from storage, not just hidden');
+  // An endless board (no day) keeps its feed across days.
+  const endless = fakeSql(); boardPut(endless, { id: ID(1), n: 'Old', s: 5 }, now - 3 * 86400_000);
+  assert.equal(boardPulse(endless, null, null, now).feed.length, 1);
 });

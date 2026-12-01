@@ -1,5 +1,6 @@
 // The Today row on the root page (experiments/all/index.html, #today): the date, up to three dailies with ✓ when this
 // device has done them, one line from the shared tables, and the way to /today/. Read-only: it writes nothing.
+// The line names no player (owner, 2026-11-30): a count of people, and Today's river's best score or the bots' par.
 // Without the pulse (offline, or the server down) the line is left out and nothing else changes. It follows the root
 // page's language: hub.js switches with kit/i18n.js, which sets <html lang>, and this row listens for that.
 import { words } from '../kit/i18n.js';
@@ -23,33 +24,36 @@ export function pickChips(state, n = 3) {
 export function stripLine(p, tr, num) {
   if (!p) return '';
   const parts = [];
-  if (p.people) parts.push(p.people === 1 ? tr('stripOne') : tr('stripPeople', { n: num(p.people) }));
-  if (p.top) parts.push(tr('stripTop', { n: p.top.n, s: num(p.top.s) }));
+  if (p.people) parts.push(tr('stripPeople', { n: num(p.people) }));
+  if (p.top) parts.push(tr(p.top.bot ? 'stripPar' : 'stripBest', { board: tr('d_lantern'), s: num(p.top.s) }));
   return parts.join(' · ');
 }
 
 function draw() {
   if (!box) return;
   const num = n => new Intl.NumberFormat(lang()).format(n);
-  const day = pulse?.day ?? utcDay();
-  const date = new Intl.DateTimeFormat(lang(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(day + 'T12:00:00Z'));
+  const date = new Intl.DateTimeFormat(lang(), { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date());
   const head = el(document, 'span', 'ts-head'); head.append(el(document, 'b', null, t('title')), el(document, 'span', 'ts-date', date));
   const chips = el(document, 'span', 'ts-chips');
   for (const d of pickChips(dailiesNow({ json: k => readJson(k, null) }))) {
     const c = el(document, 'span', 'ts-chip' + (d.done ? ' done' : ''));
-    if (d.done) { const m = el(document, 'span', 'ts-mark', '✓'); m.setAttribute('aria-label', t('done')); c.append(m); }
+    if (d.done) { const m = el(document, 'span', 'ts-mark', '✓'); m.setAttribute('aria-hidden', 'true'); c.append(m, el(document, 'span', 'sr', t('done') + ': ')); }
     c.append(el(document, 'span', null, t('d_' + d.slug)));
     chips.append(c);
   }
   const line = el(document, 'span', 'ts-pulse', stripLine(pulse, t, num));
   box.replaceChildren(head, chips, line, el(document, 'span', 'ts-more', t('stripMore') + ' →'));
-  box.setAttribute('aria-label', t('stripLabel', { date }) + ' · ' + t('stripMore'));
+  // The link's own text is its name: no aria-label, so a screen reader hears the dailies and the line too.
+  box.removeAttribute('aria-label');
 }
+// A page kept open (or brought back) past midnight UTC asks for the new day's pulse.
+function refresh() { if (pulse?.day && pulse.day !== utcDay()) { pulse = null; fetchPulse().then(p => { if (p) pulse = model(p); draw(); }); } else draw(); }
 
 if (box) {
   draw();
   new MutationObserver(() => { if (document.documentElement.lang !== lang()) { setLang(document.documentElement.lang); draw(); } })
     .observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
-  addEventListener('pageshow', e => { if (e.persisted) draw(); });
+  addEventListener('pageshow', e => { if (e.persisted) refresh(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
   fetchPulse().then(p => { if (p) { pulse = model(p); draw(); } });
 }

@@ -1,5 +1,6 @@
 {
   "day": "2029-04-24",
+  "people": 5,
   "boards": [
     { "game": "lantern", "today": 2, "rows": [{ "n": "Drift bot", "s": 1880, "b": 1 }, { "n": "Rio", "s": 1310 }, { "n": "Careful bot", "s": 1020, "b": 1 }, { "n": "Ana", "s": 640 }, { "n": "Tomas", "s": 210 }] },
     { "game": "sling-daily", "daily": true, "today": 0, "rows": [] },
