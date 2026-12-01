@@ -30,6 +30,15 @@
   .opt { margin: .55em 0; } .opt button, .opt a.mode { display: inline-block; box-sizing: border-box; width: 100%; max-width: 17em; margin: 0; } .opt a.mode { font-size: 1em; color: #ffe6bd; background: #ffffff10; border: 1.5px solid #ffd9a088; padding: .55em 1.2em; } .opt small { display: block; font-size: .78em; opacity: .75; line-height: 1.25; margin: .2em auto 0; max-width: 20em; } .opt #anew { margin-top: .3em; font-size: .85em; min-height: 40px; } .opt button[hidden] { display: none; }
   .more { display: grid; grid-template-columns: 1fr 1fr; gap: .45em .5em; margin: .55em auto 0; max-width: var(--opt-w, 17em); align-items: start; } .more .opt { margin: 0; min-width: 0; } .more .opt button, .more .opt a.mode { display: flex; align-items: center; justify-content: center; } .more .opt button, .more .opt a.mode { padding: .5em .25em; font-size: .92em; min-height: 44px; } .more .opt small { font-size: .72em; } /* the modes inside Lantern, two to a row so the card fits a small phone; as wide as the buttons above */
   #modes > div, #controls > div { max-height: 100dvh; box-sizing: border-box; overflow-y: auto; touch-action: manipulation; } #modes h2, #controls h2 { margin: 0; }
+  @media (orientation: landscape) and (max-height: 500px) { /* a phone on its side (third blind pair, 2026-12-01: the last lines and Back were cut off): Back beside the title, the three rivers on the left, the other modes on the right */
+    #modes > div { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.15fr); column-gap: .8em; align-items: start; max-width: 46em; width: calc(100% - 2 * max(12px, env(safe-area-inset-left), env(safe-area-inset-right))); padding: max(.5em, env(safe-area-inset-top)) 0 max(.5em, env(safe-area-inset-bottom)); }
+    #modes h2 { grid-area: 1 / 2; align-self: center; font-size: 1.3em; }
+    #modes > div > p:has(.back) { grid-area: 1 / 1; margin: 0; } #modes .back { min-width: 0; min-height: 44px; margin: 0; padding: .3em 1em; }
+    #modes > div > .opt { grid-column: 1 / 3; margin: .35em 0 0; } #modes > div > .opt button { min-height: 42px; padding-block: .3em; }
+    #modes > div > p.opt:nth-of-type(1) { grid-row: 2; } #modes > div > p.opt:nth-of-type(2) { grid-row: 3; } #modes > div > p.opt:nth-of-type(3) { grid-row: 4; }
+    #modes .more .opt button { min-width: 0; }
+    #modes .more { grid-area: 1 / 3 / span 5; align-self: center; margin: 0; max-width: none; }
+  }
   h3 { font-weight: normal; font-size: 1.1em; letter-spacing: .06em; color: #ffd9a0; margin: .6em 0 0; }
   .controlChoices { display: flex; flex-wrap: wrap; justify-content: center; gap: .3em; margin: .35em 0; }
   .controlChoices button { min-width: 44px; min-height: 44px; margin: 0; padding: .4em .8em; font-size: .85em; }
@@ -68,6 +77,7 @@
   .lab-notice a { display: inline-flex; align-items: flex-end; box-sizing: border-box; min-width: 44px; min-height: 44px; justify-content: center; margin-top: -28px; padding: 0 .35em; } /* a 44 px touch target for Privacy that grows upward, clear of the switch below; the negative margin keeps the notice's line height */
   #ordinaryPlay { color: #ffe6bd; display: flex; width: fit-content; margin: auto; align-items: center; min-height: 44px; padding: 0 .5em; touch-action: manipulation; }
   #skipCrash { position: fixed; bottom: calc(16px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); }
+  @media (orientation: landscape) and (max-height: 500px) { #skipCrash { left: auto; right: calc(12px + env(safe-area-inset-right)); transform: none; } } /* on its side the boat rests low: the button goes beside the river, off the wreck */
   #card.on { background: radial-gradient(ellipse at center, #05080fee 0%, #05080fd9 64%, #05080fc8 100%); } /* WebKit draws no backdrop filter over the 3D canvas, so the colour alone must dim it */
   body:has(#notes-button) #card #line, body:has(#notes-button) #card #title { padding-inline: 44px; box-sizing: border-box; } /* the tester notes button sits at the top right; tester-only, gone before launch */
   #card > div { max-height: 100dvh; box-sizing: border-box; overflow-y: auto; touch-action: manipulation; }
@@ -89,7 +99,19 @@
   button:disabled { opacity: .4; }
   .bank { font-size: 1.25em; color: #ffd9a0; margin: .5em 0; }
   .dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; background: radial-gradient(#fff2c8, #ff9a3c); box-shadow: 0 0 10px #ff9a3c; margin-right: .35em; vertical-align: baseline; }
-  #shop > div { max-height: 100dvh; box-sizing: border-box; overflow-y: auto; touch-action: manipulation; }
+  /* The shop (third blind pair, 2026-12-01): the header (title, embers, Back, How it works and the purchase line) stays put and the packs
+     scroll under it, so the purchase line never covers a row. How it works opens over the packs and moves no button. */
+  #shop > div { display: flex; flex-direction: column; max-height: 100dvh; box-sizing: border-box; overflow: hidden; touch-action: manipulation; }
+  #shopHead { flex: none; } #shopHead h2 { margin: 0; } #shopHead .bank { margin: .2em 0; } #shopHead p { margin: .2em 0; }
+  #shopHow { min-width: 0; min-height: 44px; } #shopHow[aria-expanded="true"] { color: #2a1606; background: #ffb45a; border-color: #ffb45a; }
+  #shopBody { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  #shopList { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  #shopIntro { position: absolute; inset: 0; z-index: 3; margin: 0; padding: .6em .8em; overflow-y: auto; box-sizing: border-box; border: 1px solid #ffd9a055; border-radius: 12px; background: #070b14fa; opacity: 1; text-align: left; font-size: .92em; line-height: 1.4; }
+  #shopIntro[hidden] { display: none; }
+  @media (orientation: landscape) and (max-height: 500px) { /* a phone on its side: the header on the left, the packs on the right */
+    #shop > div { display: grid; grid-template-columns: minmax(0, 15em) minmax(0, 1fr); column-gap: 1.2em; align-items: start; max-width: 46em; height: 100dvh; padding-block: max(.5em, env(safe-area-inset-top)) max(.5em, env(safe-area-inset-bottom)); }
+    #shopHead { align-self: center; } #shopBody { height: 100%; }
+  }
   .pack { border-top: 1px solid #ffd9a033; padding: .35em 0; }
   .pack b { font-weight: normal; font-size: 1.15em; color: #ffd9a0; letter-spacing: .06em; }
   .stat { display: flex; align-items: center; justify-content: space-between; gap: .6em; max-width: 19em; margin: 0 auto; text-align: left; }
@@ -118,9 +140,7 @@
   .hint { font-size: .85em; opacity: .7; }
   #share { width: 20px; height: 20px; vertical-align: middle; } #ask { pointer-events: auto; background: #070b14e6; border-radius: 16px; padding: .4em; } #ask button { min-width: 6em; }
   #tabs button { min-width: 7em; min-height: 40px; margin: .15em; font-size: .9em; } #tabs button.on { color: #2a1606; background: #ffb45a; border-color: #ffb45a; }
-  #got { min-height: 4.5em; box-sizing: border-box; color: #ffe6bd; position: sticky; top: 0; z-index: 2; margin: 0; padding: .45em .3em; background: #070b14f2; border-radius: 0 0 12px 12px; } /* what a purchase did; it stays in view while the packs scroll, and its room is kept when empty so no button moves (owner: never move buttons between views) */
-  #got:empty { background: transparent; pointer-events: none; }
-  #shopIntro { margin: 0 0 .3em; }
+  #got { min-height: 4.5em; box-sizing: border-box; color: #ffe6bd; margin: 0; padding: .3em .3em; } /* what a purchase did; it sits in the header above the scrolling packs, and its room is kept when empty so no button moves (owner: never move buttons between views) */
   #hearts, #fuelRow, #embers, #powers, #big, #dawnBar { transition: opacity .25s; }
   #hearts.see, #fuelRow.see, #embers.see, #powers.see, #big.see, #dawnBar.see { opacity: .3; }
   #powers div { display: flex; align-items: center; gap: 6px; margin-top: 3px; color: var(--tint); font: 600 13px/1.2 system-ui, sans-serif; } /* each timed power: its name and a bar that drains as it runs out */
@@ -174,12 +194,26 @@
   #tip { position: fixed; top: 17%; left: 1em; right: 1em; display: none; text-align: center; font-size: 22px; line-height: 1.3; color: #ffe6bd; text-shadow: 0 1px 8px #000, 0 0 16px #000; pointer-events: none; }
   #tip.ember { top: var(--tip-y); left: var(--tip-x); right: auto; transform: translate(-50%, -100%); width: min(13em, 90vw); font-size: 17px; padding: .2em .35em; border-radius: 8px; background: #0b1421d9; }
   #say { top: 31%; font-size: 22px; color: #ffe6bd; }
+  /* A phone on its side (third blind pair, 2026-12-01): the river is a column 62vh wide in the middle. The run's lines, Dawn % and its bar
+     sit in the right margin and the rival's line in the left, so nothing covers the river ahead of the boat. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    #say, #warn { left: calc(50vw + 31vh + 12px); right: calc(12px + env(safe-area-inset-right)); padding: 0; }
+    #warn { top: calc(116px + env(safe-area-inset-top)); font-size: 16px; }
+    #say { top: 46%; font-size: 19px; line-height: 1.25; }
+    /* The tutorial: its line on at most two lines across the top of the river, clear of the HUD and the pause button; Skip in the right
+       margin under the pause button, away from the river. */
+    #tip { top: calc(8px + env(safe-area-inset-top)); left: 50%; right: auto; width: min(500px, calc(100vw - 2 * 182px)); transform: translateX(-50%); font-size: clamp(15px, 2.25vw, 19px); line-height: 1.25; }
+    #tutSkip { left: auto; right: calc(12px + env(safe-area-inset-right)); top: calc(60px + env(safe-area-inset-top)); bottom: auto; transform: none; min-width: 0; padding-inline: 1em; }
+    #big { left: calc(50vw + 31vh + 12px); right: calc(62px + env(safe-area-inset-right)); font-size: 26px; }
+    #dawnBar { top: calc(42px + env(safe-area-inset-top)); left: calc(50vw + 31vh + 12px + (50vw - 31vh - 74px - min(50vw - 31vh - 74px, 200px)) / 2); width: min(calc(50vw - 31vh - 74px), 200px); margin-left: 0; }
+    #rival { top: auto; bottom: calc(10px + env(safe-area-inset-bottom)); left: calc(12px + env(safe-area-inset-left)); right: calc(50vw + 31vh + 12px); text-align: left; }
+  }
   #pause { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 44px; height: 44px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: #ffffff14; display: none; place-items: center; touch-action: none; }
   #pause::before { content: ''; width: 4px; height: 16px; border: solid #ffd9a0aa; border-width: 0 5px; }
   #look { position: fixed; inset: 0; display: none; z-index: 5; } #look.on { display: block; } /* a shop look shown on the whole screen: one tap anywhere goes back */
   body.looking #notes-button { visibility: hidden; }
   #menu > div, #card > div { position: relative; } /* the language button sits in the card's top right corner */
-  .language { position: absolute; top: 0; right: 0; min-width: 0; min-height: 44px; margin: 0; padding: 0 .6em; display: inline-flex; align-items: center; gap: 4px; font-size: .8em; letter-spacing: .05em; } .language[hidden] { display: none; } .language svg { width: 18px; height: 18px; } #pauseLanguage { top: -56px; }
+  .language { position: absolute; top: 0; right: 0; min-width: 0; min-height: 44px; margin: 0; padding: 0 .6em; display: inline-flex; align-items: center; gap: 4px; font-size: .8em; letter-spacing: .05em; } .language[hidden] { display: none; } .language svg { width: 18px; height: 18px; } #pauseLanguage { top: -56px; } @media (orientation: portrait) { #card:not(.result) > div { padding-top: calc(1em + 48px); } } /* upright, a row of its own above Paused (third blind pair, 2026-12-01: it sat next to the title) */
 
   /* The full menu (owner, 2026-11-29: "Don't move buttons between views, use space better"): one layout for every visit, with
      Leaderboard, How to play, Settings, music and Credits always in view. The class is called expanded because More once opened it.
@@ -315,12 +349,13 @@
   </div>
 </div></div><div id="recordMenu"></div></div>
 <div id="shop" class="screen veil"><div>
+  <div id="shopHead">
   <h2 data-i18n="shop">Shop</h2>
   <p class="bank"><span class="dot"></span><span id="bank2">0</span> <span data-i18n="embers">embers</span></p>
-  <p><button class="back" data-i18n="back">Back</button></p>
-  <p id="shopIntro" data-i18n="gotTap">Stats help on your next run only. A pack costs 50 embers and gives you one thing from it, picked at random. Tap a thing you own to use it or switch it on or off; tap it again to see it on the whole screen. At once you can have 2 abilities on (hearts and the force field count), 3 crashes and 3 victories.</p>
+  <p><button class="back" data-i18n="back">Back</button><button id="shopHow" class="small" type="button" aria-expanded="false" aria-controls="shopIntro" data-i18n="shopHow">How it works</button></p>
   <p id="got" role="status"></p>
-  <div id="packs"></div>
+  </div>
+  <div id="shopBody"><p id="shopIntro" hidden data-i18n="gotTap">Stats help on your next run only. A pack costs 50 embers and gives you one thing from it, picked at random. Tap a thing you own to use it or switch it on or off; tap it again to see it on the whole screen. At once you can have 2 abilities on (hearts and the force field count), 3 crashes and 3 victories.</p><div id="shopList"><div id="packs"></div></div></div>
 </div></div>
 <div id="modes" class="screen veil"><div>
   <h2 data-i18n="modes">Game mode</h2>
@@ -421,7 +456,7 @@ import { settings } from '../kit/settings.js'; // options with a default, and a 
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas, .duetPad' }); // menus and text zoom, the river does not (WCAG 1.4.4; note #74)
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
 import { hull, wake, stone as drawStone, stoneEdge, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=6';
-import { t, lang, setLang, apply, langs } from './words.js?v=12'; // every word the player sees, in English and Turkish
+import { t, lang, setLang, apply, langs } from './words.js?v=13'; // every word the player sees, in English and Turkish
 import { RIVER_URL, RIVER_PER_RUN, fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT } from '../kit/river.js'; // the week's co-op river: riverTicket below
 
 const query = new URLSearchParams(location.search);
@@ -563,17 +598,20 @@ function swatch(kind, it) {
 
 const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 const $ = id => document.getElementById(id);
-let W = 0, H = 0, unit = 1, left = 0, dpr = 1;
+let W = 0, H = 0, unit = 1, left = 0, dpr = 1, row = 0.76, reach = 0.21, sideways = false;
 function resize() {
   dpr = Math.min(2, devicePixelRatio || 1);
   W = canvas.width = Math.round(innerWidth * dpr); H = canvas.height = Math.round(innerHeight * dpr);
   unit = Math.min(W, H * 0.62); left = (W - unit) / 2; // the river is one unit wide
+  // A phone on its side shows less river above the boat (third blind pair, 2026-12-01: rocks came out of the dark under a second before
+  // impact). There the boat rests lower and the lit route runs nearly to the top, so rocks show as early as on an upright phone. Layout only.
+  sideways = innerWidth > innerHeight && innerHeight <= 500; row = sideways ? 0.86 : 0.76; reach = sideways ? 0 : 0.21; // the same test as the CSS's landscape rule
 }
 addEventListener('resize', () => { resize(); size3(); }); resize();
 
 let s = create(1, stage), playing = false, paused = false, target = 0.5, acc = 0, last = 0, shake = 0, glow = 0, sparks = [], ended = -1e9, screen = 'menu', lastLevel = 1, nearFall = false, sayTimer = 0, shown = '', weather = '';
-const sx = x => left + x * unit, sy = y => H * 0.76 - (y - s.y) * unit;
-window.lanternState = () => ({ tutor: tutor ? tutor.at : -1, tutorRepeats: tutor ? [...tutor.repeats] : [], steering, activeSteering: activeSteering(), pressing: steering === 'press', tilting: tilting(), lean: tilt.lean(), slide, music: musicOn, songStep: song ? song.step : -1, daily, view, viewReady: !!R3, sharing, tab, asked, shared: shared ? shared.length : -1, x: s.x, y: s.y, t: s.t, over: s.over, target, playing, paused, stage, opened, endless, tower, climb, screen, hearts: s.hearts, shield: s.shield, light: s.light, taken: s.taken, stats, on: s.on, busy, boost: s.boost, slow: s.slow, size: s.size, big: s.big, progress: progress(s), score: score(s), bank, owned: [...owned], worn, looking, towerAt: towerAt(), reborn, peek: peek && peek[0], field: s.field, crashOn, crash: crash && crash.how, winOn, win: victory && victory.how, name: playerName(), board, unit: unit / dpr, start, magnet: s.magnet, flare: s.flare, scene: scene && scene.kind, modeBuilds, lesson: Boolean(s.lesson), lessonY: s.lessonY ?? null, fedOnce, flameCues: [...flameCues] });
+const sx = x => left + x * unit, sy = y => H * row - (y - s.y) * unit;
+window.lanternState = () => ({ tutor: tutor ? tutor.at : -1, tutorRepeats: tutor ? [...tutor.repeats] : [], steering, activeSteering: activeSteering(), pressing: steering === 'press', tilting: tilting(), lean: tilt.lean(), slide, music: musicOn, songStep: song ? song.step : -1, daily, view, viewReady: !!R3, sharing, tab, asked, shared: shared ? shared.length : -1, x: s.x, y: s.y, t: s.t, over: s.over, target, playing, paused, stage, opened, endless, tower, climb, screen, hearts: s.hearts, shield: s.shield, light: s.light, taken: s.taken, stats, on: s.on, busy, boost: s.boost, slow: s.slow, size: s.size, big: s.big, progress: progress(s), score: score(s), bank, owned: [...owned], worn, looking, towerAt: towerAt(), reborn, peek: peek && peek[0], field: s.field, crashOn, crash: crash && crash.how, winOn, win: victory && victory.how, name: playerName(), board, unit: unit / dpr, row, reach, start, magnet: s.magnet, flare: s.flare, scene: scene && scene.kind, modeBuilds, lesson: Boolean(s.lesson), lessonY: s.lessonY ?? null, fedOnce, flameCues: [...flameCues] });
 window.lanternCentre = () => centre(s, s.y);
 window.lanternTicks = plan => { // the checks steer some ticks by real presses, [ticks, side] each: how far the boat went from the middle, its last tick's move, hearts lost
   const tap = (type, side) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: 'touch', clientX: innerWidth * (0.5 + 0.3 * side), clientY: innerHeight * 0.7, bubbles: true }));
@@ -582,6 +620,11 @@ window.lanternTicks = plan => { // the checks steer some ticks by real presses, 
   const out = { step: Math.abs(s.x - from), last, hearts: 3 - s.hearts }; s.hearts = 1; s.safe = 60; return out;
 };
 if (agentRun()) window.lanternSim = () => s; // only in an agent run (kit/lab.js agentRun); the browser checks use this to reach late stretches quickly
+if (agentRun()) window.lanternAt = (x, y, r = 0) => { // where a river point is drawn in the current view, in CSS px, with a radius r drawn there: the look-ahead check measures warning time with it
+  if (view === '2d' || !R3) return [sx(x) / dpr, sy(y) / dpr, r * unit / dpr];
+  const k = W / canvas3.width / dpr, a = R3.project(x, -(y - s.y), 0), b = R3.project(x + r, -(y - s.y), 0);
+  return [a[0] * k, a[1] * k, Math.abs(b[0] - a[0]) * k];
+};
 
 // A double tap across a screen change (review round of 2026-11-30): the second tap of a quick pair must not press what the new
 // screen put under the finger (the shop's Back, then a night; the pause card's Menu, then Credits). For SETTLE ms after a tap
@@ -603,7 +646,7 @@ document.addEventListener('click', e => {
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings', 'dayStart']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=14'), tide: () => import('./modes/tide.js?v=14'), duet: () => import('./modes/duet.js?v=14'), race: () => import('./modes/race.js?v=14'), flame: () => import('./modes/flame.js?v=8') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=15'), tide: () => import('./modes/tide.js?v=15'), duet: () => import('./modes/duet.js?v=15'), race: () => import('./modes/race.js?v=15'), flame: () => import('./modes/flame.js?v=9') }, made = {};
 let mod = null, modeBuilds = 0, modePick = 0; // modeBuilds: modes built on this page, read by the browser checks
 const pct = () => mod ? mod.reach() : progress(s);
 async function chooseMode(id) {
@@ -619,6 +662,7 @@ async function chooseMode(id) {
 window.lanternMode = () => mod ? { id: mod.id, ...mod.state() } : null; window.lanternSpark = () => mod?.game(); // read by the browser checks
 for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => chooseMode(b.dataset.mode));
 function show(name) {
+  if (name !== 'play' && name !== 'look') { clearTimeout(sayTimer); $('say').style.opacity = 0; } // a spoken line never shows behind a card or menu (third blind pair, 2026-12-01)
   if (name !== screen) { const now = performance.now(); changeTap = lastTap && now - lastTap.t < 100 ? { ...lastTap, t: now } : null; lastTap = null; } // only the tap that made this change, once
   screen = name;
   cards(name);
@@ -741,7 +785,7 @@ function menu() {
 }
 // The purchase line only grows in a visit, so the buttons under it never move up when a shorter line follows a longer one.
 let gotRoom = 0;
-new ResizeObserver(() => { const h = $('got').offsetHeight; if (h > gotRoom) { gotRoom = h; $('got').style.minHeight = `${h}px`; } }).observe($('got'));
+new ResizeObserver(() => requestAnimationFrame(() => { const h = $('got').offsetHeight; if (h > gotRoom) { gotRoom = h; $('got').style.minHeight = `${h}px`; } })).observe($('got')); // after the frame: growing it inside the observer looped on WebKit
 function shop(text) {
   $('bank2').textContent = bank; if (text) $('got').textContent = text; else if (!busy && $('got').textContent === '…') $('got').textContent = ''; // a spin left half-way
   const box = $('packs'); box.textContent = '';
@@ -783,6 +827,7 @@ function shop(text) {
     }
     box.append(r);
   }
+  let hinted = false;
   for (const pack of PACKS) {
     const rest = pack.items.filter(i => !owned.has(i[0])), div = document.createElement('div'); div.className = 'pack';
     const name = document.createElement('b'); name.textContent = t(`pack_${pack.id}`);
@@ -812,7 +857,7 @@ function shop(text) {
       rec.event('buy', { pack: pack.id, item: it[0], bank });
       $('bank2').textContent = bank; audio(); spin(row, rest.map(i => i[0]), it, pack, after);
     });
-    const it = pack.items.find(i => i[0] === chosen[pack.id] && owned.has(i[0])), pick = document.createElement('div'); pick.className = 'pick'; let again = null;
+    const it = pack.items.find(i => i[0] === chosen[pack.id] && owned.has(i[0])), pick = document.createElement('div'), owns = pack.items.some(i => owned.has(i[0])); pick.className = 'pick'; let again = null;
     if (it) { // the thing last shown from this pack, and the button that switches it on or off (note #112)
       const on = pack.id === 'crash' ? crashOn.includes(it[0]) : pack.id === 'win' ? winOn.includes(it[0]) : pack.id === 'power' ? !off.has(it[0]) : worn[pack.id] === it[0];
       const what = document.createElement('span'); what.textContent = t('pickState', { name: itemName(it), state: t(on ? (pack.id === 'boat' || pack.id === 'water' || pack.id === 'flame' ? 'inUse' : 'stateOn') : 'stateOff') });
@@ -821,9 +866,11 @@ function shop(text) {
       sw.addEventListener('click', () => { if (!busy) flip(pack, it); });
       pick.append(what, sw);
       again = document.createElement('p'); again.className = 'again'; again.textContent = t('tapAgain');
-    } else { pick.className = 'pick hint'; pick.textContent = owned.size && pack.items.some(i => owned.has(i[0])) ? t('tapOneUse') : ''; }
+    } else { pick.className = 'pick hint'; pick.textContent = !hinted && owns ? t('tapOneUse') : ''; } // said once, under the first pack with something owned (third blind pair, 2026-12-01)
+    hinted ||= owns;
     div.append(name, row, pick, ...again ? [again] : [], buy); box.append(div);
   }
+  box.append(sdiv, box.querySelector('.pack.reborn')); // the things to find come first, then stats and rebirth (third blind pair, 2026-12-01)
   if (document.getElementById('notes-button')) { // tester tools: only in a browser that opened a tester's private link; to be removed before launch
     const tools = document.createElement('div'); tools.className = 'pack test'; const tn = document.createElement('b'); tn.textContent = t('testHead'); const tw = document.createElement('small'); tw.className = 'once'; tw.textContent = t('testWarn'); tools.append(tn, tw);
     for (const [id, label, act] of [['embers', t('testEmbers'), () => { bank += 500; store.set('lantern-bank', bank); return t('testEmbersDone'); }],
@@ -893,7 +940,7 @@ let looking = '', peek = null, peekT = 0, peekN = -1, peekScroll = 0;
 const PEEK = { crash: [2.8, 0.5], win: [3.8, 0.4] }; // seconds per showing, and the wait before it plays
 function look(kind, it) {
   if (looking) return;
-  peekScroll = $('shop').firstElementChild.scrollTop;
+  peekScroll = $('shopList').scrollTop;
   looking = kind; peek = it ?? null; peekT = performance.now(); peekN = -1; s = create(7, 1, false, []); s.light = 1; target = s.x; crash = null; victory = null; shake = 0; size = 1;
   show('look'); $('look').classList.add('on'); document.body.classList.add('looking');
   if (kind === 'power' && peek) { $('hud').style.display = 'block'; setScene(peek[0], true); } else say(t('tapBack'), 1400);
@@ -901,7 +948,7 @@ function look(kind, it) {
 function unlook() {
   if (!looking) return;
   looking = ''; peek = null; scene = null; crash = null; victory = null; shake = 0; $('look').classList.remove('on'); document.body.classList.remove('looking'); $('say').style.opacity = 0;
-  s = create(1, stage); show('shop'); $('shop').firstElementChild.scrollTop = peekScroll;
+  s = create(1, stage); show('shop'); $('shopList').scrollTop = peekScroll;
 }
 // It closes at the end of the tap, never on pointerdown (owner, 2026-11-29): closing on pointerdown put the shop back under the finger,
 // and the click that followed the same tap landed on a shop button there. A finger closes it on touchend, which cancels the click the
@@ -954,18 +1001,27 @@ function playScene() {
 // when the hazard first comes into view and no other line or note is up. The rock line is for a first run only.
 const toldHazard = new Set();
 function hazardLines() {
-  if (!playing || paused || $('say').style.opacity === '1' || $('fedNote').classList.contains('on') || $('warn').classList.contains('on')) return;
+  if (!playing || paused) return;
   const ahead = k => k.y - s.y > 0.15 && k.y - s.y < 1.3;
-  if (firstRun && !toldHazard.has('rock') && s.rocks.some(k => !k.ice && (!k.kind || k.kind === 'hidden' || k.kind === 'chaser') && ahead(k))) { toldHazard.add('rock'); say(t('hazardRock'), 2800); return; }
+  // The rock line on a first run comes when the first rock is in reach and never after the first hit (third blind pair, 2026-12-01:
+  // the reeds line held the screen and the rock line came seconds late). It takes the place of any other line, except that the opening
+  // ember line stays up for its first 1.2 s; the ember note is a separate box and stays.
+  if (firstRun && !toldHazard.has('rock') && !toldHazard.has('hurt') && s.rocks.some(k => !k.ice && (!k.kind || k.kind === 'hidden' || k.kind === 'chaser') && ahead(k))) {
+    if ($('say').style.opacity === '1' && $('say').textContent === t('lessonFeed') && performance.now() - saidAt < 1200) return;
+    reedOn = false;
+    toldHazard.add('rock'); say(t('hazardRock'), 2800); return;
+  }
+  if ($('say').style.opacity === '1' || $('fedNote').classList.contains('on') || $('warn').classList.contains('on')) return;
   if (!toldHazard.has('ice') && s.rocks.some(k => k.ice && ahead(k))) { toldHazard.add('ice'); say(t('hazardIce'), 2800); }
 }
+let saidAt = 0;
 function say(text, ms = 2200) {
   $('warn').classList.remove('on');
   if (!tutor) $('tip').textContent = '';
   const el = $('say');
   if (!tutor) el.style.top = '';
   el.textContent = text;
-  el.style.opacity = 1;
+  el.style.opacity = 1; saidAt = performance.now();
   clearTimeout(sayTimer);
   sayTimer = setTimeout(() => { el.style.opacity = 0; }, ms);
 }
@@ -996,9 +1052,10 @@ const newcomer = () => read('lantern-tutorial') === null && read('lantern-bank')
 let tutorHelp = null;
 function clearTutorHelp() { tutorHelp?.dispose(); tutorHelp = null; }
 function tutorFinger() { write('lantern-tutor-hint', '0'); tutorHelp = hint(canvas, { kind: 'hand-drag', once: true, key: 'lantern-tutor-hint', delay: 100, reach: 35, bottom: demoBottom, played: false, when: () => playing && !paused && tutor?.at === 0 && dragging() }); }
+const tutorSaid = new Set(); // the reasons said in this practice
 function tutorial() {
   store.set('lantern-tutorial', '1'); endless = tower = daily = false;
-  tutor = createTutor();
+  tutor = createTutor(); tutorSaid.clear();
   begin();
 }
 // A repeated lesson says a new line on each of its first three repeats: what to do differently and the help the river now gives.
@@ -1014,7 +1071,8 @@ function tutorInstruction() {
 function tutorTick(lesson) {
   if (lesson) clearTutorHelp();
   // Every miss and every blow is named, the first missed ember too.
-  if ((lesson === 'retry' || lesson === 'miss') && tutor.why) say(t(whyKey(tutor.why)), 1800);
+  // Each reason is said once a practice (third blind pair, 2026-12-01: "Missed that one" flashed again and again).
+  if ((lesson === 'retry' || lesson === 'miss') && tutor.why && !tutorSaid.has(tutor.why)) { tutorSaid.add(tutor.why); say(t(whyKey(tutor.why)), 1800); }
   if (lesson === 'next' || lesson === 'done') {
     tone(660, 0.25, 0.09, 'triangle');
     setTimeout(() => tone(990, 0.4, 0.09, 'triangle'), 110);
@@ -1026,8 +1084,9 @@ function tutorTick(lesson) {
   if ($('tutSkip').hidden === skip) $('tutSkip').hidden = !skip;
   const words = tutorInstruction(), tip = $('tip');
   if (tip.textContent !== words) tip.textContent = words;
-  if (lesson) {
-    // A lesson's line can take three or four lines on a small phone: the spoken line goes under it, never over it.
+  if (lesson && !sideways) {
+    // A lesson's line can take three or four lines on a small phone: the spoken line goes under it, never over it. On a phone on its
+    // side the spoken line is in the right margin.
     const box = tip.getBoundingClientRect();
     $('say').style.top = box.height && !tip.classList.contains('ember') ? `${Math.max(innerHeight * 0.31, box.bottom + 6)}px` : '';
   }
@@ -1054,10 +1113,12 @@ const lessonRun = () => freshVisit && !fedOnce;
 const focusQuiet = el => { try { el.focus({ preventScroll: true }); } catch { /* a detached element */ } };
 function begin({ replay, challenge = null } = {}) {
   audio(); // a tower level holds the things of the nights up to towerStage(level); see sim.js
-  // A new story river or climb consumes the saved upgrades. A replay or dare uses the original river's upgrades.
+  // A story run (new river or Same river) or a new climb uses the stats waiting in the save and uses them up, as the shop says: "used up
+  // when your next night or tower climb starts" (third blind pair, 2026-12-01: Same river reused spent stats and said so, against the shop). A dare
+  // uses the stats its link carries. Nothing in the save changes shape.
   const fresh = !tutor && (!tower || !onward);
   onward = false;
-  if (tutor || challenge || replay) runStats = challenge?.stats ?? replay?.st ?? {};
+  if (tutor || challenge) runStats = challenge?.stats ?? {};
   else if (fresh) {
     runStats = endless || mod ? {} : stats;
     if (!endless && !mod) { stats = {}; store.set('lantern-stats', '{}'); }
@@ -1706,7 +1767,7 @@ function openControls() {
 }
 $('toView').addEventListener('click', openControls);
 $('pauseControls').addEventListener('click', openControls);
-$('toShop').addEventListener('click', () => { for (const k of Object.keys(chosen)) delete chosen[k]; show('shop'); }); // each visit starts with nothing chosen, so a first tap always uses
+$('toShop').addEventListener('click', () => { for (const k of Object.keys(chosen)) delete chosen[k]; howShown(false); show('shop'); }); // each visit starts with nothing chosen, so a first tap always uses
 $('toCredits').addEventListener('click', () => show('credits'));
 $('toBoard').addEventListener('click', async () => { show('board'); if (gone().length) boardForget(); const out = await boardCall(); shared = out ? out.rows : null; asked++; tab = shared ? 'all' : 'phone'; if (screen === 'board') boardShow(); });
 const musicShow = () => { for (const b of document.querySelectorAll('button.music')) b.textContent = t(musicOn ? 'musicOn' : 'musicOff'); }; musicShow();
@@ -1734,6 +1795,9 @@ function closeControls() {
   show(paused ? 'card' : 'settings');
   $(paused ? 'pauseControls' : 'toView').focus();
 }
+// How it works opens over the packs, so no button moves; a second tap, or a new visit, closes it.
+function howShown(on) { $('shopIntro').hidden = !on; $('shopHow').setAttribute('aria-expanded', String(on)); }
+$('shopHow').addEventListener('click', () => howShown($('shopIntro').hidden));
 for (const b of document.querySelectorAll('.back')) b.addEventListener('click', () => {
   if (screen === 'controls') closeControls();
   else show('menu');
@@ -2185,7 +2249,7 @@ function draw3(now, dt, dawn, day) {
   if (playing && s.boost) { g.strokeStyle = `rgba(255,235,170,${0.5 * Math.min(1, s.boost * 2)})`; g.lineWidth = 2 * dpr; g.beginPath(); for (let i = 0; i < 18; i++) { const a = i * 2.4, r = (0.3 + ((i * 0.37 + now / 400) % 1) * 0.6) * H; g.moveTo(W / 2 + Math.cos(a) * r, H * 0.4 + Math.sin(a) * r); g.lineTo(W / 2 + Math.cos(a) * (r + 40 * dpr), H * 0.4 + Math.sin(a) * (r + 40 * dpr)); } g.stroke(); }
   if (playing && s.slow) { const v = g.createRadialGradient(W / 2, H / 2, H * 0.25, W / 2, H / 2, H * 0.7); v.addColorStop(0, 'rgba(150,110,255,0)'); v.addColorStop(1, `rgba(150,110,255,${0.3 * Math.min(1, s.slow * 2)})`); g.fillStyle = v; g.fillRect(0, 0, W, H); }
   if (first && playing && !paused && tilting()) { // a level: the bead shows which way and how much the phone leans
-    const y = H * 0.77, w = W * 0.22, k = Math.max(-1, Math.min(1, tilt.lean() / FULL)); g.lineCap = 'round'; g.strokeStyle = 'rgba(255,217,160,.3)'; g.lineWidth = 4 * dpr; g.beginPath(); g.moveTo(W / 2 - w, y); g.lineTo(W / 2 + w, y); g.stroke();
+    const y = H * (row + 0.01), w = W * 0.22, k = Math.max(-1, Math.min(1, tilt.lean() / FULL)); g.lineCap = 'round'; g.strokeStyle = 'rgba(255,217,160,.3)'; g.lineWidth = 4 * dpr; g.beginPath(); g.moveTo(W / 2 - w, y); g.lineTo(W / 2 + w, y); g.stroke();
     g.fillStyle = `rgba(255,217,160,${0.5 + 0.45 * Math.abs(k)})`; g.beginPath(); g.arc(W / 2 + k * w, y, 8 * dpr, 0, 7); g.fill();
     if (s.t < 4 && !introDone && !s.gentle && !$('tip').textContent) { g.fillStyle = `rgba(255,230,189,${Math.min(0.9, 4 - s.t)})`; g.font = `${16 * dpr}px Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText(t('tiltHint'), W / 2, y - 16 * dpr); }
   }
@@ -2219,12 +2283,12 @@ function draw(now) {
   g.fillStyle = s.tower ? (two ? '#2a2234' : '#26262e') : '#1a2a20'; g.fillRect(-20, -20, W + 40, H + 40); // banks, or the tower's stone
   if (s.tower) { // courses of stone, with the joints staggered
     g.strokeStyle = two ? '#463a56' : '#3a3a46'; g.lineWidth = 1.5 * dpr; g.beginPath();
-    for (let i = Math.floor((s.y - 0.4 * H / unit) / 0.12); i < (s.y + 0.8 * H / unit) / 0.12; i++) { const y = sy(i * 0.12); g.moveTo(0, y); g.lineTo(W, y); for (let x = (i % 2 ? 0.1 : 0) * unit + (left % (0.2 * unit)) - 0.2 * unit; x < W; x += 0.2 * unit) { g.moveTo(x, y); g.lineTo(x, sy((i + 1) * 0.12)); } }
+    for (let i = Math.floor((s.y - 0.4 * H / unit) / 0.12); i < (s.y + (row + 0.04) * H / unit) / 0.12; i++) { const y = sy(i * 0.12); g.moveTo(0, y); g.lineTo(W, y); for (let x = (i % 2 ? 0.1 : 0) * unit + (left % (0.2 * unit)) - 0.2 * unit; x < W; x += 0.2 * unit) { g.moveTo(x, y); g.lineTo(x, sy((i + 1) * 0.12)); } }
     g.stroke();
   }
   // water
   g.beginPath();
-  const top = s.y + 0.74 * H / unit + 0.1, bot = s.y - 0.3 * H / unit - 0.1;
+  const top = s.y + (row - 0.02) * H / unit + 0.1, bot = s.y - 0.3 * H / unit - 0.1;
   for (let y = bot; y <= top; y += 0.05) g.lineTo(sx(centre(s, y) - half(s, y)), sy(y));
   for (let y = top; y >= bot; y -= 0.05) g.lineTo(sx(centre(s, y) + half(s, y)), sy(y));
   g.closePath(); g.fillStyle = wet[2]; g.fill();
@@ -2232,7 +2296,7 @@ function draw(now) {
   const edge = (y, side) => sx(centre(s, y) + side * half(s, y));
   if (!s.tower) reeds(g, edge, sy, unit, bot, top, now / 1000); // reeds stand on both banks
   if (s.tower) for (let f = 1; f < FLOORS; f++) { // each floor is a ledge across the water with its number cut in the wall
-    const y = f * GOAL / FLOORS; if (y < s.y - 0.5 * H / unit || y > s.y + 0.8 * H / unit) continue;
+    const y = f * GOAL / FLOORS; if (y < s.y - 0.5 * H / unit || y > s.y + (row + 0.04) * H / unit) continue;
     const c = centre(s, y), h = half(s, y); g.strokeStyle = 'rgba(230,230,245,.5)'; g.lineWidth = 3 * dpr; g.setLineDash([10 * dpr, 8 * dpr]); g.beginPath(); g.moveTo(sx(c - h), sy(y)); g.lineTo(sx(c + h), sy(y)); g.stroke(); g.setLineDash([]);
     g.fillStyle = '#b9b9cc'; g.font = `${0.07 * unit}px Georgia, serif`; g.textAlign = c > 0.5 ? 'right' : 'left'; g.textBaseline = 'middle'; g.fillText(`${f}`, sx(c > 0.5 ? c - h - 0.05 : c + h + 0.05), sy(y));
   }
@@ -2288,9 +2352,9 @@ function draw(now) {
   const m = g.createRadialGradient(bx, ly - 0.05 * unit, r * 0.15, bx, ly - 0.05 * unit, r);
   m.addColorStop(0, 'rgba(4,6,12,0)'); m.addColorStop(0.7, `rgba(4,6,12,${dark * 0.55})`); m.addColorStop(1, `rgba(4,6,12,${dark})`);
   g.fillStyle = m; g.fillRect(-20, -20, W + 40, H + 40);
-  const routeEnd = s.y + (by - H * 0.21) / unit;
+  const routeEnd = s.y + (by - H * reach) / unit;
   if (!looking && s.light > 0) {
-    const blue = g.createLinearGradient(0, H * 0.21, 0, by);
+    const blue = g.createLinearGradient(0, H * reach, 0, by);
     blue.addColorStop(0, '#20364900'); blue.addColorStop(0.24, '#203649');
     blue.addColorStop(0.73, '#203649c0'); blue.addColorStop(1, '#20364900');
     g.beginPath();
