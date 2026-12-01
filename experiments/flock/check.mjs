@@ -914,7 +914,7 @@ async function turkish(browser, profile, name) {
       await capture('3-result');
       const trEnd = (await state(page)).game;
       assert.equal(await page.locator('#stars .why').nth(2).textContent(), `${trEnd.time.toFixed(1)} sn sürdü · en çok ${trEnd.par} sn gerek`, 'the Turkish par star names its threshold');
-      assert.match(await page.locator('#end-score').textContent(), / sn sürdü · \d+∶\d\d ışık kaldı$/, 'the Turkish result names the time taken and the light left');
+      assert.match(await page.locator('#end-score').textContent(), / sn sürdü · gün batımına \d+∶\d\d$/, 'the Turkish result names the time taken and the light left');
       const run = await sentRun(lab, 'won');
       assert.equal(run.data.start.lang, 'tr');
       assert.equal(run.data.start.level, 1);
@@ -1233,7 +1233,7 @@ async function run({ name, engine, device }) {
     assert.ok(await page.locator('#shareDay').isVisible(), 'Share today on the daily end card');
     // Each time says what it measures, and each star says what earns it (2026-11-30: "59.5 s / 19 s par" beside a 1∶11 clock).
     const end = (await state(page)).game, took = end.time.toFixed(1), left = Math.max(0, Math.ceil(end.limit - end.time));
-    assert.match(await page.locator('#end-score').textContent(), new RegExp(` · Took ${took.replace('.', '\\.')} s · ${Math.floor(left / 60)}∶${String(left % 60).padStart(2, '0')} of light left$`), 'the time taken and the light left are named');
+    assert.match(await page.locator('#end-score').textContent(), new RegExp(` · Took ${took.replace('.', '\\.')} s · ${Math.floor(left / 60)}∶${String(left % 60).padStart(2, '0')} until dark$`), 'the time taken and the time until dark (the round clock) are named');
     assert.deepEqual(await page.locator('#stars .why').allTextContents(), [
       `${end.home} of ${end.sheep.length} home · needs all`,
       `Lowest calm ${Math.round(end.minCalm * 100)}% · needs 78%+`,

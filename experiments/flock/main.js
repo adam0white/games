@@ -249,7 +249,7 @@ function syncSound() {
   el('music').textContent = t(musicOn ? 'musicOn' : 'musicOff');
   el('music').setAttribute('aria-pressed', String(musicOn));
 }
-// The light left, as the round clock shows it (1∶11): whole seconds, rounded up.
+// The time until dark, as the round clock shows it (1∶11): whole seconds, rounded up.
 function clockText(left) {
   const seconds = Math.max(0, Math.ceil(left));
   return Math.floor(seconds / 60) + '∶' + String(seconds % 60).padStart(2, '0');
@@ -285,7 +285,7 @@ function renderEnd() {
     (storageOK ? '' : ' · ' + t('sessionShort'));
   el('stars').hidden = mode === 'endless';
   // Each star says what earns it and how this evening did (2026-11-30: "59.5 s / 19 s par" did not say what was timed,
-  // and the clock counts the light left, not the time taken).
+  // and the round clock counts down to dark, not the time taken).
   const took = game.time.toFixed(1);
   starRow(el('stars'), starNames.map(name => t(name)), resultStars(), [
     t('homeWhy', { home: game.home, total: game.sheep.length }),
