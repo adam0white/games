@@ -326,3 +326,15 @@ test('known bad case: a lab.js without the hide-time copy loses the left-open ru
   assert.notEqual(run.data.start?.chain, 'c9');
   assert.equal(run.data.events.length, 0);
 });
+
+// lab-vy3: a browser driven by automation tags its records as agent runs without ?labRunSource=agent.
+test('navigator.webdriver tags records as agent runs; a person is untagged', async () => {
+  for (const webdriver of [false, true]) {
+    const p = page(); navigator.webdriver = webdriver;
+    const { mod, seen, fetch } = await lab();
+    const rec = mod.lab('lantern', { fetch }); rec.notice(p.el('DIV'));
+    rec.start({}); rec.end('dawn', {});
+    await settle(() => seen.some(r => r.data?.final));
+    assert.equal(seen.find(r => r.data?.final).runSource, webdriver ? 'agent' : undefined, `webdriver ${webdriver}`);
+  }
+});
