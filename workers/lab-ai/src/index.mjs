@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { handle, takeOne, readSpend, originAllowed } from './core.mjs';
+import { handle, takeOne, readSpend, originAllowed, clientKey } from './core.mjs';
 import { handleBoard, handlePulse, boardTop, boardPut, boardRemove, boardStart, boardPulse } from './board.mjs';
 import { seederFor } from './bots.mjs';
 import { ROOM, RELAY, roomName, roomMessage, relayMessage, rateWindow, needsRound, freshRound, freeId, gameOf, limitsOf, seatKey } from './room.mjs';
@@ -221,7 +221,7 @@ export async function handleTable(request, env) {
   if (!originAllowed(request.headers.get('Origin'))) return new Response('origin', { status: 403 });
   if (request.method !== 'GET') return new Response('method', { status: 405 });
   if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('websocket required', { status: 426 });
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const ip = clientKey(request);
   try { if (!(await env.TABLE_JOIN.limit({ key: `table:${ip}` })).success) return new Response('busy', { status: 429 }); } catch { return new Response('busy', { status: 429 }); }
   try { return await env.TABLE.get(env.TABLE.idFromName(named.name)).fetch(request); } catch { return new Response('table', { status: 503 }); }
 }
@@ -233,7 +233,7 @@ export async function handleRoom(request, env) {
   if (!originAllowed(request.headers.get('Origin'))) return new Response('origin', { status: 403 });
   if (request.method !== 'GET') return new Response('method', { status: 405 });
   if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('websocket required', { status: 426 });
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const ip = clientKey(request);
   try { if (!(await env.PER_IP.limit({ key: `room:${ip}` })).success) return new Response('busy', { status: 429 }); } catch { return new Response('busy', { status: 429 }); }
   try { return await env.ROOM.get(env.ROOM.idFromName(name)).fetch(request); } catch { return new Response('room', { status: 503 }); }
 }

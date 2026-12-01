@@ -3,7 +3,7 @@
 // No account, no password, no address and nothing else about the player is stored, and nothing is logged.
 // Scores are reported by the page. A run ticket limits them: the page says when an endless run starts, and a score
 // is accepted only if that much time has passed. This caps how fast a false score can grow; it does not prove a run.
-import { originAllowed, utcDay } from './core.mjs';
+import { originAllowed, utcDay, readCapped, clientKey } from './core.mjs';
 
 // maxScore: Lantern's endless score is ten points a second, so one million is more than a day of play.
 export const BOARD = { games: ['lantern', 'sling', 'breath', 'matchmaker', 'lantern-fp', 'ant-swarm'], top: 20, keep: 500, name: 16, maxScore: 1_000_000, body: 256, dailyNew: 2000, cacheSeconds: 20, cacheVersion: 1 };
@@ -220,15 +220,15 @@ export async function handleBoard(request, env, ctx = { waitUntil() {} }, deps =
   if (!(request.headers.get('Content-Type') || '').toLowerCase().startsWith('application/json')) return json(400, { error: 'type' }, origin);
   if (Number(request.headers.get('Content-Length') || 0) > BOARD.body) return json(413, { error: 'size' }, origin);
   let text;
-  try { text = await request.text(); } catch { return json(400, { error: 'body' }, origin); }
-  if (text.length > BOARD.body) return json(413, { error: 'size' }, origin);
+  try { text = await readCapped(request, BOARD.body); } catch { return json(400, { error: 'body' }, origin); }
+  if (text === null || text.length > BOARD.body) return json(413, { error: 'size' }, origin);
   let body;
   try { body = JSON.parse(text); } catch { return json(400, { error: 'json' }, origin); }
   const q = validateScore(body, game), limits = limitsFor(game);
   if (!q) return json(400, { error: 'fields' }, origin);
 
   // The same per-address limit as the persona endpoint, counted apart from it. The address is the limiter's key only; it is not stored.
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const ip = clientKey(request);
   try { if (!(await env.PER_IP.limit({ key: `${q.start ? 'boardrun' : 'board'}:${ip}` })).success) return json(429, { error: 'busy' }, origin); } catch { return json(429, { error: 'busy' }, origin); }
 
   // A ticket changes no score, so it leaves the read cache alone. Its count is apart from the score posts' count.
