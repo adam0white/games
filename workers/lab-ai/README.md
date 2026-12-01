@@ -387,7 +387,8 @@ at once and still counts against the day's new-player cap. A cached read can be 
 - **Bot rows.** A `scores` row has a `b` column (added once with `ALTER TABLE` on boards made before; no migration). A
   person's row reads `{ n, s }`, a bot's `{ n, s, b: 1 }`. Only the Board object writes bots; a post carrying `b` is
   refused, a bot's id (`bot:<policy>`) is not a valid post id, and a person cannot take a bot's name. Bots do not count
-  against the new-player cap or `BOARD.keep`. A person's `place` counts the bots above them, as the rows show them.
+  against the new-player cap or `BOARD.keep`. A person's `place` counts people only; Lantern's page numbers
+  people only and draws a bot with a "bot" tag and no number, and says "No one yet today. Beat the bots." when only bots are on.
 - **Real bot scores.** On `lantern-daily`, the first request that touches a UTC day runs Lantern's own `sim.js` on that
   day's river (the page's `daySeed`, `create(seed, 1, true, [], {})`: no shop abilities) with the three policies in
   `experiments/lantern/policies.mjs` (Drift, Careful, Greedy bot), inside the object, once per day (`meta.bots`). The
@@ -396,6 +397,7 @@ at once and still counts against the day's new-player cap. A cached read can be 
 - **Feed.** Each board keeps its newest 30 personal bests in `feed (k, id, n, s, t, b)`. A rename, a worse score or a
   repeated post adds nothing. A removal deletes the player's events too. The id never leaves the object.
 - **`GET /lab-api/pulse`** answers `{ day, boards: [{ game, daily, rows, today }], feed: [{ game, n, s, t, b? }] }`:
-  rows are each board's top 5, `today` counts people whose best was set this UTC day, and the feed is the newest 20
+  boards are `PULSE_GAMES` (lantern, sling, lantern-daily: games with a page; the other boards keep their data but are not
+  asked), rows are each board's top 5, `today` counts people whose best was set this UTC day, and the feed is the newest 20
   across boards (`t` in ms). It asks every board at once; a board that fails is left out (503 only when all fail). The
   answer, partial or not, is cached 30 s per UTC day. Origin rule as for board reads. Tests: `test/pulse.test.mjs`.

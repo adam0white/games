@@ -31,7 +31,11 @@ export const limitsFor = game => (Object.hasOwn(LIMITS, game) ? LIMITS[game] : D
 // are not counted in BOARD.keep, so they never push a person off the board. A person cannot take a bot's name.
 export const BOT_NAMES = { drift: 'Drift bot', careful: 'Careful bot', greedy: 'Greedy bot' };
 // The feed: the newest personal bests on a board. One row per event, the newest FEED.keep kept per board.
-export const FEED = { keep: 30, pulse: 20, top: 5, cacheSeconds: 30, cacheVersion: 1 };
+export const FEED = { keep: 30, pulse: 20, top: 5, cacheSeconds: 30, cacheVersion: 2 };
+// The boards /lab-api/pulse asks, in this order: only games with a live page (experiments/<game>/, a daily board under its
+// game's). breath, matchmaker, lantern-fp and ant-swarm have no page now; their boards and stored rows stay as they are,
+// they are just not asked. The test checks each name here against the folders.
+export const PULSE_GAMES = ['lantern', 'sling', ...DAILY];
 
 // Stricter than the game's own name field: letters, digits, space and _ . - only, at most 16 characters. Markup characters never reach another player's screen as typed.
 export const tidyName = v => (typeof v === 'string' ? v.normalize('NFKC').replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, BOARD.name).trim() : '');
@@ -172,7 +176,8 @@ export function boardPut(sql, { id, n, s, r }, now, cap = BOARD.dailyNew, need =
 }
 function placeOf(sql, id) {
   const mine = sql.exec('SELECT s, t FROM scores WHERE id = ?', id).toArray()[0];
-  return mine ? sql.exec('SELECT COUNT(*) AS c FROM scores WHERE s > ? OR (s = ? AND t < ?)', mine.s, mine.s, mine.t).toArray()[0].c + 1 : 0;
+  // A place counts people only: a bot above the player does not push their number down (the pages number people only).
+  return mine ? sql.exec('SELECT COUNT(*) AS c FROM scores WHERE b = 0 AND (s > ? OR (s = ? AND t < ?))', mine.s, mine.s, mine.t).toArray()[0].c + 1 : 0;
 }
 /** Take the id's row and its feed events away, and remember the id for RUN.hours, so a score still on its way cannot put the row back. */
 export function boardRemove(sql, id, now = Date.now(), day = null, bots = null) {
@@ -252,7 +257,7 @@ export async function handlePulse(request, env, ctx = { waitUntil() {} }, deps =
   if (request.method !== 'GET') return json(405, { error: 'method' }, origin);
   const now = deps.now ? deps.now() : Date.now(), day = utcDay(now), cache = deps.cache, key = pulseKey(day);
   if (cache) { const hit = await cache.match(key); if (hit) return json(200, await hit.json(), origin); }
-  const games = [...BOARD.games, ...DAILY];
+  const games = PULSE_GAMES;
   const answers = await Promise.all(games.map(async game => {
     const daily = DAILY.includes(game);
     try {

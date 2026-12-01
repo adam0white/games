@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
-import { handleBoard, handlePulse, validateScore, shownName, boardTop, boardPut, boardRemove, boardBots, boardPulse, BOARD, DAILY, LIMITS, DEFAULT_LIMITS, limitsFor, BOT_NAMES, FEED } from '../src/board.mjs';
+import { handleBoard, handlePulse, validateScore, shownName, boardTop, boardPut, boardRemove, boardBots, boardPulse, BOARD, DAILY, LIMITS, DEFAULT_LIMITS, limitsFor, BOT_NAMES, FEED, PULSE_GAMES } from '../src/board.mjs';
+import { existsSync } from 'node:fs';
 import { lanternBots, daySeed, seederFor, BOT_RUN } from '../src/bots.mjs';
 import { create, step, score } from '../../../experiments/lantern/sim.js?v=19';
 import { policies } from '../../../experiments/lantern/policies.mjs?v=1';
@@ -131,7 +132,7 @@ test('the daily board through the real Board class: bots once per day, labelled,
   // A person between the bots: a plain row, a place that counts the bots above.
   const mid = want[1].s + 1;
   const res = await (await handleBoard(post({ id: ID(1), n: 'Ada', s: mid }, game), env, ctx(), deps)).json();
-  assert.equal(res.place, 2); assert.deepEqual(res.rows[1], { n: 'Ada', s: mid });
+  assert.equal(res.place, 1, 'a place counts people only'); assert.deepEqual(res.rows[1], { n: 'Ada', s: mid });
   // The bots run once a day: a second read does not run them again.
   let runs = 0;
   const counted = day => { runs++; return lanternBots(day); };
@@ -201,7 +202,10 @@ test('GET /lab-api/pulse: the shape, bot labels, no ids or addresses, merged fee
   assert.equal(res.status, 200); assert.equal(res.headers.get('Cache-Control'), 'no-store');
   const body = await res.json(), text = JSON.stringify(body);
   assert.deepEqual(Object.keys(body), ['day', 'boards', 'feed']); assert.equal(body.day, '2026-11-30');
-  assert.deepEqual(body.boards.map(b => b.game), [...BOARD.games, ...DAILY]);
+  assert.deepEqual(body.boards.map(b => b.game), ['lantern', 'sling', 'lantern-daily']);
+  for (const g of ['breath', 'matchmaker', 'lantern-fp', 'ant-swarm']) { assert.ok(BOARD.games.includes(g), `${g} keeps its board`); }
+  assert.ok(![...env.objects.keys()].some(g => ['breath', 'matchmaker', 'lantern-fp', 'ant-swarm'].includes(g)), 'boards without a page are not asked');
+  for (const g of PULSE_GAMES) assert.ok(existsSync(new URL(`../../../experiments/${g.replace(/-daily$/, '')}/index.html`, import.meta.url)), `${g} has a page`);
   for (const b of body.boards) { assert.deepEqual(Object.keys(b), ['game', 'daily', 'rows', 'today']); assert.equal(b.daily, DAILY.includes(b.game)); assert.ok(b.rows.length <= FEED.top); }
   const lantern = body.boards.find(b => b.game === 'lantern');
   assert.deepEqual(lantern.rows, [{ n: 'Ada', s: 900 }, { n: 'L9', s: 9 }, { n: 'L8', s: 8 }, { n: 'L7', s: 7 }, { n: 'L6', s: 6 }]);
@@ -221,15 +225,15 @@ test('GET /lab-api/pulse: cached by day, a failing board left out, all failing i
   const err = console.error; const logged = []; console.error = e => logged.push(String(e));
   try {
     let c = ctx(); const first = await (await handlePulse(pulse(), env, c, deps)).json(); await Promise.all(c.waits);
-    assert.ok(!first.boards.some(b => b.game === 'sling'), 'the failing board is left out'); assert.equal(first.boards.length, BOARD.games.length + DAILY.length - 1);
+    assert.ok(!first.boards.some(b => b.game === 'sling'), 'the failing board is left out'); assert.equal(first.boards.length, PULSE_GAMES.length - 1);
     assert.deepEqual(logged, ['Error: down'], 'the failure is logged without ids');
-    assert.deepEqual([...cache.store.keys()], ['https://games-lab-ai.cache/pulse/v1/2026-11-30']);
+    assert.deepEqual([...cache.store.keys()], ['https://games-lab-ai.cache/pulse/v2/2026-11-30']);
     const before = { ...env.calls };
     c = ctx(); const again = await (await handlePulse(pulse({ origin: 'http://localhost:8788' }), env, c, deps)).json();
     assert.deepEqual(again, first, 'answered from the cache'); assert.deepEqual(env.calls, before, 'no board was called');
     now += 86400_000; c = ctx(); const next = await (await handlePulse(pulse(), env, c, deps)).json();
     assert.equal(next.day, '2026-12-01', 'a new day is not answered from yesterday\'s entry');
-    const down = fakeEnv({ fail: [...BOARD.games, ...DAILY] });
+    const down = fakeEnv({ fail: PULSE_GAMES });
     const res = await handlePulse(pulse(), down, ctx(), { now: () => now });
     assert.equal(res.status, 503); assert.deepEqual(await res.json(), { error: 'board' });
   } finally { console.error = err; }
