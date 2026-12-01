@@ -70,6 +70,7 @@
   body.nest .sheet { bottom: calc(78px + 44vh + env(safe-area-inset-bottom)); }
   .head { display: flex; align-items: baseline; gap: 8px; margin: 0 2px 7px; }
   .head i { width: 12px; height: 12px; border-radius: 6px; align-self: center; flex: none; }
+  .head[hidden] { display: none; }
   .head b { font-size: 15px; } .head span { color: var(--dim); font-size: 12.5px; margin-left: auto; text-align: right; }
   .opts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 5px; }
   .opts[hidden] { display: none; }
@@ -232,11 +233,11 @@ body.room #roomPause { display: block; margin: 8px 4px 2px; font-size: 13px; col
   <div data-pane="dig">
   <div class="head"><i style="background:#8cd696"></i><b id="digHead">Rooms</b><span id="caps"><span>stores <b id="capFood">0</b></span> <span>young <b id="capBrood">0</b></span> <span>housing <b id="capAnts">0</b></span></span></div>
   <div class="opts" id="rooms">
-    <button data-room="look" aria-pressed="true">Look<small>hand empty</small></button>
+    <button data-room="look" aria-pressed="true">Look<small>no room picked</small></button>
     <button data-room="tunnel">Tunnel<small>a way through</small></button>
-    <button data-room="store">Store<small>8 food each</small></button>
+    <button data-room="store">Store<small>8 seeds, 8 meat</small></button>
     <button data-room="nursery">Nursery<small>1 young each</small></button>
-    <button data-room="rest">Quarters<small>4 ants each</small></button>
+    <button data-room="rest">Quarters<small>4 ants or young each</small></button>
     <button data-room="garden" hidden>Garden<small>a seed a minute</small></button>
     <button data-room="mess" hidden>Mess<small>soldiers eat less</small></button>
     <button data-room="post" hidden>Guard post<small>soldiers inside</small></button>
@@ -300,7 +301,7 @@ body.room #roomPause { display: block; margin: 8px 4px 2px; font-size: 13px; col
     <div class="panel glass" id="settings"></div>
     <div class="lab" id="pauseLab"></div>
     <button class="plain" id="restart">Start again</button>
-    <button class="plain" id="toMenu">Missions</button>
+    <button class="plain" id="toMenu">Leave to missions</button>
   </div>
 </div>
 
