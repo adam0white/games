@@ -7,8 +7,9 @@ import { getMode, RANKS, RANK_AT, rankOf, GRASS, inGrass } from '/crumbwar/share
 import * as P from '/crumbwar/shared/proto.js';
 import { byteOf, angleOf } from '/crumbwar/shared/move.js';
 import { Predictor } from '/crumbwar/shared/predict.js';
-import { UPDATE_CODE, mayReload, takeUpdateNotice } from '/crumbwar/shared/version.js';
+import { ROOM_FULL_CODE, UPDATE_CODE, mayReload, takeUpdateNotice } from '/crumbwar/shared/version.js';
 import { tables } from '/crumbwar/words.js';
+import { linkFor } from '/kit/room.js';
 
 // Words in the player's language, from the shared kit (/kit/i18n.js, served by the games-static site on this origin).
 // Until it loads, and where it is not served (wrangler dev), the page speaks English from its own table.
@@ -99,6 +100,7 @@ function modeLinks() {
   for (const a of document.querySelectorAll('[data-mode-link]')) {
     const url = new URL(a.href);
     url.search = location.search;
+    if (a.dataset.modeLink !== mode.name) url.searchParams.delete('room');
     a.href = url.href;
     if (a.dataset.modeLink === mode.name) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
@@ -195,6 +197,10 @@ function connect() {
   u.searchParams.set('v', C.PROTO); // the Worker tells a page of another version to reload (UPDATE_CODE)
   if (avoid) u.searchParams.set('avoid', avoid);
   if (session) { u.searchParams.set('room', session.room); u.searchParams.set('resume', session.token); }
+  else {
+    const invitedRoom = new URLSearchParams(location.search).get('room');
+    if (invitedRoom && invitedRoom !== avoid) u.searchParams.set('room', invitedRoom);
+  }
   const s = ws = new WebSocket(u); s.binaryType = 'arraybuffer';
   heard = performance.now();
   s.onmessage = e => { if (s === ws) { heard = performance.now(); bytesIn += e.data.byteLength; receive(new P.Reader(e.data)); } };
@@ -204,10 +210,16 @@ function connect() {
     releaseInput();
     if (e.code === UPDATE_CODE) return updated();
     // A replacement socket, idle eviction, or repeated lag ends automatic retries.
-    if (![4001, 4003, C.REPEATED_LAG_CODE].includes(e.code) && me && retries < 4) { say(t('reconnecting'), 60000); reconnectTimer = setTimeout(connect, 400 * 2 ** retries++); return; }
+    if (![4001, 4003, ROOM_FULL_CODE, C.REPEATED_LAG_CODE].includes(e.code) && me && retries < 4) { say(t('reconnecting'), 60000); reconnectTimer = setTimeout(connect, 400 * 2 ** retries++); return; }
     record.end(e.code === 4003 ? 'idle' : 'lost-connection');
     leaveSeat(); disablePlay(false);
-    if (e.code === 4003) setStatus('away'); else if (e.code === 1006 || !e.code) setStatus('unreachable'); else setStatus('disconnected', { code: e.code });
+    if (e.code === ROOM_FULL_CODE) {
+      // Drop the invite so the next Play press finds an open room instead of the same full one.
+      const url = new URL(location.href);
+      if (url.searchParams.has('room')) { url.searchParams.delete('room'); history.replaceState(history.state, '', url); }
+      setStatus('roomFull');
+    }
+    else if (e.code === 4003) setStatus('away'); else if (e.code === 1006 || !e.code) setStatus('unreachable'); else setStatus('disconnected', { code: e.code });
   };
 }
 
@@ -247,6 +259,9 @@ function receive(r) {
     if (hello.token !== me?.token || !hello.inBreak) waitingForRound = false;
     if (hello.token !== me?.token) peakRank = 0;
     me = hello; session = { room: me.room, token: me.token }; avoided = 0; lastTick = 0; pingAt.clear();
+    const invite = $('room-invite');
+    invite.href = linkFor(me.room);
+    invite.textContent = t('inviteFriend');
     pred = new Predictor(mode.name); ants = new Map(); food = new Map(); offset = null; acc = 0; retries = 0; playing = true; snap = null; joined = true;
     record.joined(); // finish any old record while its scoreboard counts are available
     scores = null; lastLeft = -1; lastFeature = null; gainAt = -Infinity; fx.length = 0; hillPulse = -1e9;
@@ -405,6 +420,20 @@ for (const button of plays) button.addEventListener('click', () => {
   }
   button.after($('status'));
   connect();
+});
+
+$('room-invite').addEventListener('click', async event => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  const invite = $('room-invite'), url = invite.href;
+  try {
+    await navigator.clipboard.writeText(url);
+    invite.textContent = t('inviteCopied');
+    setTimeout(() => { invite.textContent = t('inviteFriend'); }, 2500);
+  } catch {
+    try { await navigator.share({ url, text: t('inviteFriend') }); }
+    catch (error) { if (error?.name !== 'AbortError') window.prompt(t('copyInvite'), url); }
+  }
 });
 
 $('again').addEventListener('click', () => {

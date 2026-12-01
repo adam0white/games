@@ -35,9 +35,9 @@ export const ROOM = { NONE: 0, STORE: 1, NURSERY: 2, REST: 3, POST: 4, GARDEN: 5
  *  caste a colony must have chosen for the trait to be offered. */
 export const TRAITS = {
   thrift: { id: 'thrift', name: 'Small appetite', text: 'A seed feeds twenty at a meal, not ten.', set: [['eatPer', 20]] },
-  swift: { id: 'swift', name: 'Quick hatch', text: 'Pupae hatch a little sooner.', set: [['pupa', 370]] },
+  swift: { id: 'swift', name: 'Quick hatch', text: 'The young hatch a quarter sooner.', set: [['pupa', 300]] },
   farspit: { id: 'farspit', name: 'Far spit', text: 'Spitters reach three and a half cells.', needs: 'spitter', set: [['reach', CASTE.SPITTER, 896]] },
-  acid: { id: 'acid', name: 'Strong spit', text: 'A spit bites as hard as a soldier.', needs: 'spitter', set: [['bite', CASTE.SPITTER, 5]] },
+  acid: { id: 'acid', name: 'Strong spit', text: 'A spit bites as hard as a soldier.', needs: 'spitter', set: [['bite', CASTE.SPITTER, 6]] },
   iron: { id: 'iron', name: 'Iron shell', text: 'Wardens take half as much again to kill.', needs: 'warden', set: [['hp', CASTE.WARDEN, 144]] },
   // Nodes of the Lineage that a deed opens. Each gives the colony something new to do, not a better number.
   post: { id: 'post', name: 'Guard post', text: 'A new room. Each cell keeps one soldier in eight inside the nest, where you paint it.', at: [2, 2], set: [['room', 4, 1]] },
@@ -45,7 +45,7 @@ export const TRAITS = {
   raiders: { id: 'raiders', name: 'Raiders', text: 'A raid may be sent for the store. Its soldiers carry loads home and leave the queen be.', at: [2, 1], set: [['loot', 1]] },
   hold: { id: 'hold', name: 'Hold fast', text: 'A raid may be told to hold. Its soldiers stand at the trail\'s end and never go down a door.', at: [2, 1], set: [['hold', 1]] },
   sappers: { id: 'sappers', name: 'Sappers', text: 'Your workers may tunnel into the other nest on any ground. It is a long dig, and it is heard.', at: [3, 0], set: [['breach', 1]] },
-  door: { id: 'door', name: 'Second door', text: 'Dig a tunnel along the top of your ground and open a second door at its end. New trails start at the nearer door, so a store beside it shortens every road on that side. The door and the tunnel are still there in the next mission on this hill.', at: [2, 0], set: [['side', 1]] },
+  door: { id: 'door', name: 'Second door', text: 'Dig a tunnel along the top of your ground and open a second door at its end. Trails start from the nearer door. It stays for the next mission on this hill.', at: [2, 0], set: [['side', 1]] },
   stride: { id: 'stride', name: 'Long stride', text: 'Wardens keep pace with the soldiers.', needs: 'warden', set: [['speed', CASTE.WARDEN, 34]] },
 };
 
@@ -165,6 +165,8 @@ export const MISSIONS = {
     id: 'crossing', name: 'The Crossing', map: 'crossing',
     kit: { ants: 30, sugar: 10, protein: 5, eggs: 20, larvae: 20, pupae: 12, duskTick: 9600 },
     goals: { queen: true, dusk: 'adults' },
+    // A timid rival sends one small raid at the player's door between 60 and 72 per cent of the day (ai.js think).
+    probe: [60, 72],
     deeds: [{ id: 'a', text: 'Carry a stolen load home.', min: { HAUL: 1 }, opens: 'raiders' }, { id: 'b', text: 'Win by killing the rival queen.', won: true, why: 'QUEEN', opens: 'hold' }, { id: 'c', text: 'Win with ninety ants or more.', won: true, min: { ADULTS: 90 }, opens: 'door' }],
     picks: [CASTE.SPITTER, CASTE.WARDEN],
     rooms: [ROOM.STORE, ROOM.NURSERY, ROOM.REST],

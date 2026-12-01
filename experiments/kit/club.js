@@ -14,6 +14,7 @@
 // Storage: kit:clubs = { v: 1, list: [{ c, k, n }] }. k is a random member key made here and sent only to the club's own
 // address; it is the only thing that lets this device post to the club. The format never changes (kit/README.md).
 import { readJson, writeJson } from './save.js';
+import { withSrc } from './friend.js';
 
 export const CLUB_KEY = 'kit:clubs', CLUB_MAX = 5, CLUB_NAME = 24;
 const API = '/lab-api/club';
@@ -34,7 +35,7 @@ const save = (list, store = { readJson, writeJson }) => store.writeJson(CLUB_KEY
 export function memberKey(random = n => globalThis.crypto.getRandomValues(new Uint8Array(n))) {
   return Array.from(random(24), b => (b % 36).toString(36)).join('');
 }
-export function clubLink(code, where = globalThis.location) { const u = new URL('/today/', where.href); u.searchParams.set('club', code); return u.href; }
+export function clubLink(code, where = globalThis.location) { const u = new URL('/today/', where.href); u.searchParams.set('club', code); return withSrc(u.href); }
 export function clubFromLink(where = globalThis.location) { try { return cleanClubCode(new URL(where.href).searchParams.get('club')); } catch { return ''; } }
 
 async function call(path, body, { fetcher = globalThis.fetch, ms = 5000 } = {}) {

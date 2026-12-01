@@ -265,6 +265,7 @@ function draw() {
   } else if (match && !entering) status = [status, resumeLabel(match)].filter(Boolean).join(' ');
   else if (invite) {
     const url = new URL('/haul/', location.origin);
+    url.searchParams.set('src', 'friend'); // a player's invite: counted as a friend's link (/kit/visit.js, kit/friend.js)
     url.hash = new URLSearchParams({ invite: invite.token });
     $('invite-url').value = url.href;
     const time = new Date(invite.expiresAt).toLocaleTimeString(lang(), { hour: 'numeric', minute: '2-digit' });

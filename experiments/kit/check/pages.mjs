@@ -633,6 +633,12 @@ export const pageRuns = {
         await page.click('#lang');
       }
     }
+    // In Turkish a game is called by the name it shows in Turkish (Lantern is Fener), on the card and the button that shows it.
+    const names = () => page.evaluate(() => [[...document.querySelectorAll('#main .name')].map(n => n.textContent).join(', '), [...document.querySelectorAll('.trailer .dot')].map(d => d.getAttribute('aria-label')).join(', ')]);
+    await page.click('#lang'); let [shown, dots] = await names();
+    assert.ok(/Fener/.test(shown) && !/Lantern/.test(shown) && /Fener/.test(dots) && /Karınca Terfisi/.test(dots) && !/Lantern|Ant Promotion/.test(dots), `Turkish names: ${shown} · ${dots}`);
+    await page.click('#lang'); [shown, dots] = await names();
+    assert.ok(/Lantern/.test(shown) && !/Fener/.test(shown) && /Lantern/.test(dots) && /Ant Promotion/.test(dots), `English names again: ${shown} · ${dots}`);
     // A short wide screen. Trailer: the 4:5 picture is whole (contained, in a box no wider than 0.8 times its height,
     // so it is near its own size), no more than 56% of the slide, and no word lies over it.
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -715,6 +721,11 @@ export const pageRuns = {
     await page.reload(); await page.waitForSelector('main a.card', { state: 'attached' });
     assert.equal(await page.getAttribute('#only', 'aria-pressed'), 'true', 'the filter is remembered');
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('exp:') && !k.startsWith('all:set:') && k !== 'kit:lang').join()), '', 'the page writes only its own keys');
+    // In Turkish an experiment shows the name it has in Turkish, and a Turkish line.
+    if (EXPERIMENTS.some(([href]) => href === '/advisors/')) {
+      await page.goto(`${base}/experiments/?lang=tr`); await until(page, () => window.experimentsState, 'the experiments page script');
+      assert.deepEqual(await page.$eval('a.card[data-href="/advisors/"]', a => [a.querySelector('b').textContent, /Twelve|voices/.test(a.textContent)]), ['İki Danışman', false], 'Two Advisors in Turkish');
+    }
   },
   // Cinderhill's determinism check: the browser runs a short fixed game and must reach the hash Node computes
   // (experiments/cinderhill/quick.js). Then the long run a phone player sends as one line (S2's 12,000 ticks).
@@ -1132,7 +1143,7 @@ export const pageRuns = {
     await page.evaluate(() => { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } }, configurable: true }); });
     await page.click('.club[data-code="CREW2345"] .club-invite');
     await until(page, () => window.copied, 'Invite copies the link');
-    assert.equal(await page.evaluate(() => window.copied), `${base}/today/?club=CREW2345`);
+    assert.equal(await page.evaluate(() => window.copied), `${base}/today/?club=CREW2345&src=friend`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll with clubs');
     await page.click('#lang'); assert.equal(await page.textContent('#h-clubs'), 'Kulüplerin'); assert.match(await page.textContent('.club .club-who'), /Bugün 3 kişiden 2 kişi oynadı/); await page.click('#lang');
     // Leave asks for a second tap, in place: the first sends nothing.
@@ -1182,6 +1193,7 @@ export const pageRuns = {
     const before = await gameKeys();
     let state = await smallState(page);
     assert.equal(state.lang, 'en');
+    assert.deepEqual(await page.$eval('#home', a => [a.getAttribute('href'), a.textContent, a.getBoundingClientRect().height >= 24]), ['/', '‹ Pick a game', true], 'a way back to every game at the top (a visitor sent a link to this page has no other)');
     assert.equal(await page.textContent('#sound'), '♪ Music: on', 'the ♪ switch says it is music (owner, 2026-11-29); phone.mjs \'small music\' checks that it plays');
     assert.deepEqual(state.three, ['wild-pour', 'night-sand', 'thankful'], 'tonight is seeded by the day');
     assert.equal(state.pick, 'night-podwire', 'so is the pick');

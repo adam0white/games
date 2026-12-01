@@ -82,6 +82,8 @@ export const WHY = { FULL: 1, BLOCKED: 2, LONG: 3, NONE: 4, SEEDS: 5 };
 
 export const TRAILS = 6; // per colony
 export const PATH_MAX = 1024;
+/** Map-wide searches one trail order may run (sim.buildPath); a drawn trail needs few. */
+export const ROUTES_MAX = 8;
 export const MAX_PILES = 48;
 export const MAX_SITES = 8;
 export const BROOD_MAX = 640; // all colonies together
@@ -596,7 +598,11 @@ export class Sim {
    *  the points, around anything closed. Returns its length; -1 blocked, -2 too long. */
   buildPath(t, points, at) {
     const P = this.trPath, sw = this.L.sw;
-    let len = 0, prev = this.door[t];
+    // A page sends at most 64 points (main.js trailPoints), and a drawn trail rarely needs a search between them. A
+    // crafted order of hundreds of far-apart points ran a map-wide search for each and stalled every page in a room
+    // (review round 3), so a longer list, or one needing more than ROUTES_MAX searches, is refused as too long.
+    if (points.length > 128) return -2;
+    let len = 0, prev = this.door[t], routes = 0;
     // A colony with a second door starts the trail at whichever door is nearer its first point.
     if (this.side[t] >= 0 && points.length >= 2) {
       const far = c => Math.max(Math.abs((c % sw) - (points[0] | 0)), Math.abs(Math.floor(c / sw) - (points[1] | 0)));
@@ -632,6 +638,7 @@ export class Sim {
         if (!ok) len = start;
       }
       if (!ok) {
+        if (++routes > ROUTES_MAX) return -2;
         const got = this.route(prev, c, at + len, PATH_MAX - len);
         if (got < 0) return got;
         len += got;

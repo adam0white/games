@@ -191,7 +191,7 @@ async function page(t, lang, { match = null, incoming = false, reloadQueue = fal
       if (action === 'tester-unlock') {
         assert.ok(network.guest);
         assert.ok(saved['notes.k']);
-        snap.bots = BOT_ANCHORS.bots.map((_, i) => botListing(BOT_ANCHORS, i, { earned: true, testerUnlock: true, day: 20785 }));
+        snap.bots = BOT_ANCHORS.bots.map((_, i) => botListing(BOT_ANCHORS, i, { testerUnlock: true, day: 20785 }));
       }
       if (action === 'challenge' && network.staleChallenge) return new Response(null, { status: 409 });
       if (action === 'challenge' && network.nextMatch) snap.match = network.nextMatch;
@@ -284,16 +284,21 @@ for (const [lang, words] of Object.entries(tables)) {
       assert.ok(!row.querySelector('strong').textContent.includes(words.passed));
       assert.equal(row.querySelector('p').textContent, words['line-' + row.dataset.bot]);
     }
-    assert.equal(rows.at(-1).querySelector('small').textContent, words.eligible);
-    await rows.at(-1).querySelector('button').onclick();
-    assert.equal(p.bodies.at(-1)[1].id, 'marshal');
-    assert.equal(p.bodies.at(-1)[1].rated, true);
+    const reason = lang === 'en' ? 'Unlocked with the tester button · unrated' : 'Test düğmesiyle açıldı · derecesiz';
+    assert.equal(rows.at(-1).querySelector('small').textContent, reason);
 
     delete saved['notes.k'];
     p.events.dispatchEvent(Object.assign(new Event('storage'), { key: 'notes.k' }));
     assert.equal(p.get('tester-tools'), undefined);
     await pressUnlock();
     assert.equal(p.calls.filter(([, action]) => action === 'tester-unlock').length, 1);
+    p.network.nextMatch = { id: crypto.randomUUID(), kind: 'bot', botId: 'marshal', botElo: p.snap.bots.at(-1).elo,
+      rated: false, unratedReason: 'tester-unlock' };
+    await rows.at(-1).querySelector('button').onclick();
+    assert.equal(p.bodies.at(-1)[1].id, 'marshal');
+    assert.equal(p.bodies.at(-1)[1].rated, false);
+    assert.equal(p.bodies.at(-1)[1].k, 0);
+    assert.ok(p.get('match-kind').textContent.includes(reason));
   });
 
   test(lang + ' public board interleaves six fixed markers without consuming human places', async t => {
@@ -418,6 +423,23 @@ for (const [lang, words] of Object.entries(tables)) {
     assert.ok(p.get('match-kind').textContent.includes(words['bot-cap']));
   });
 
+  test(lang + ' a rated bot forfeit shows the loss and settled Elo in play and history', async t => {
+    const match = { id: crypto.randomUUID(), kind: 'bot', botId: 'tug', botElo: 1400, rated: true };
+    const p = await page(t, lang, { match });
+    p.snap.recent = [{ ...match, matchId: match.id, result: 'loss', reason: 'forfeit', delta: -21 }];
+    await p.poll();
+    const history = p.get('results').children[0].textContent;
+    for (const label of [words.loss, words.forfeit, '-21 Elo']) assert.ok(history.includes(label));
+    await p.press('resume');
+    const ws = p.sockets[0];
+    ws.onmessage({ data: JSON.stringify({ kind: 'welcome', seat: 0, mode: 'practice' }) });
+    p.snap.match = null;
+    ws.onmessage({ data: JSON.stringify({ kind: 'result', reason: 'forfeit', winner: 1 }) });
+    await flush();
+    assert.equal(p.get('match-state').textContent, words.forfeit + ' · ' + words.lost);
+    assert.equal(p.get('settled-rating').textContent, '-21 Elo');
+  });
+
   test(lang + ' a rematch conflict displays the reserved terms before resuming', async t => {
     const match = { kind: 'bot', botId: 'tug', botElo: 1400, rated: true, id: crypto.randomUUID() };
     const p = await page(t, lang, { match });
@@ -538,7 +560,7 @@ for (const [lang, words] of Object.entries(tables)) {
       assert.ok(p.get('invite-host').visible);
       await p.press('invite-host');
       check('share', 'cancelInvite');
-      assert.match(p.get('invite-url').value, /\/haul\/#invite=/);
+      assert.match(p.get('invite-url').value, /\/haul\/\?src=friend#invite=/, 'the invite counts as a friend\'s link');
       p.network.fail = true;
       await p.poll();
       check('retry');
@@ -694,7 +716,7 @@ test('the recommended challenge advances on wins and offers the strongest unlock
     [4, false, 'rival'], [4, true, 'marshal'], [5, true, 'marshal'],
   ]) {
     p.snap.bots = BOT_ANCHORS.bots.map((_, i) => botListing(BOT_ANCHORS, i, {
-      won: i > 0 && i <= wins, earned: marshalUnlocked, used: 3, testerUnlock: true, day: 20785,
+      won: i > 0 && i <= wins, earned: marshalUnlocked, used: 3, day: 20785,
     }));
     p.network.guest = true;
     await p.press('reload');

@@ -83,10 +83,12 @@
 <script type="module">
 import {
   newSeason, card, choose, ack, course, sides, voice as voiceFor, heartState, garden, ending, toSave, fromSave, isPrefix, decisions,
-  BY_ID, LATER, DAYS, SAVE_KEY,
+  lanternLevel, BY_ID, LATER, DAYS, SAVE_KEY, LEGACY_KEY, YEAR, nextSeason, yearEnding, returnKey,
 } from './sim.js';
 import { sky, hills, figure, house, sack, coin, tree, orb, lantern, icon, sign, scene, wall, ornament, weed, fountain, roundRect, lightColour, rgba, mixRGB, WARM, COOL } from './art.js';
 import { t, lang, apply, setLang } from './words.js';
+import { layout as gardenLayout } from './layout.js';
+import { voiceParams, sing } from './voice.js';
 import { readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
@@ -107,14 +109,18 @@ const ease = p => p <= 0 ? 0 : p >= 1 ? 1 : p * p * (3 - 2 * p);
 const now = () => performance.now() / 1000;
 
 // ---------------------------------------------------------------- saves
-// The season: SAVE_KEY from sim.js (version 1), { v: 1, seed, acts }. Replayed from its seed, so choices stick.
+// The year: SAVE_KEY from sim.js (version 2), { v: 2, seasons: [{ seed, acts }, ...] }. Replayed from its seeds, so
+// choices stick. A round-1 save under LEGACY_KEY ({ v: 1, seed, acts }) is read as the year's first season, copied
+// to SAVE_KEY, and left in place.
 // The player's own things (sound, seasons finished) live apart, so a season save never carries them.
 const PREFS = 'advisors:prefs';
 const prefs = { v: 1, sound: true, seasons: 0, ...readJson(PREFS, {}) };
 prefs.sound = prefs.sound !== false;
 const storePrefs = () => writeJson(PREFS, prefs);
-const hadSave = readJson(SAVE_KEY, null) !== null;
-let s = fromSave(readJson(SAVE_KEY, null));
+const firstSave = readJson(SAVE_KEY, null) ?? readJson(LEGACY_KEY, null);
+const hadSave = firstSave !== null;
+let s = fromSave(firstSave);
+if (s && readJson(SAVE_KEY, null) === null) writeJson(SAVE_KEY, toSave(s));
 // Two tabs share one save. Before acting or writing, this tab checks that the stored season is an earlier point of its
 // own (same seed, acts a prefix). If another tab has moved on or begun a new season, this tab takes up the stored one
 // and goes to the menu instead of overwriting it. A new season (`fresh`) replaces the stored one on purpose.
@@ -132,17 +138,21 @@ function adopt() {
 addEventListener('storage', e => { if (e.key === SAVE_KEY && e.newValue !== null && !inStep()) adopt(); });
 
 // ---------------------------------------------------------------- sound and feedback
-const snd = sound({ on: () => prefs.sound, music: { preset: 'bell', bpm: 54, key: -2, volume: 0.6 } });
-const tone = (f, d, v, type = 'triangle', slide = 0) => { if (snd.ctx) snd.tone(f, d, v, type, slide); };
-const noise = (d, v, hz) => { if (snd.ctx) snd.noise(d, v, hz); };
+// ?music=0 leaves the bed out (browser.mjs uses it to hear each cue alone)
+const snd = sound({ on: () => prefs.sound, music: query.get('music') === '0' ? null : { preset: 'bell', bpm: 54, key: -2, volume: 0.6 } });
+// Every cue the page plays is counted (advisorsState().cues), so a check can tell each action was answered.
+let cues = 0;
+const tone = (f, d, v, type = 'triangle', slide = 0) => { if (snd.ctx && prefs.sound) { cues++; snd.tone(f, d, v, type, slide); } };
+const noise = (d, v, hz) => { if (snd.ctx && prefs.sound) { cues++; snd.noise(d, v, hz); } };
+// The first touch or key anywhere wakes the audio before any handler plays a cue (capture phase runs first).
+addEventListener('pointerdown', () => snd.unlock(), true);
+addEventListener('keydown', () => snd.unlock(), true);
 const { fx, bump, log: fxLog } = feedback({ canSound: () => prefs.sound });
-// The two voices: warm is low and round, cool is high and bright. At full blur both sing the same middle note.
-const voiceOf = (who, b) => {
-  const base = who === 'w' ? 330 : 990, to = 560, f = base + (to - base) * Math.min(1, b);
-  return () => { tone(f, 0.42, 0.05, who === 'w' ? 'triangle' : 'sine', who === 'w' ? 30 : 160); setTimeout(() => tone(f * 1.25, 0.32, 0.035, 'sine'), 70); };
-};
+// The two voices (voice.js): warm low and round from its side, cool high and glassy from the other; the blur draws
+// them into one middle voice, as it draws their colours together.
+const voiceOf = (who, b, side) => () => { if (snd.ctx && prefs.sound) { cues++; try { sing(snd.ctx, snd.ctx.destination, voiceParams(who, b, side)); } catch {} } };
 const voice = {
-  pick: (who, b) => { noise(0.22, 0.06, 900); voiceOf(who, b)(); },
+  pick: (who, b, side) => { noise(0.22, 0.06, 900); voiceOf(who, b, side)(); },
   news: () => { tone(784, 0.7, 0.04, 'sine'); setTimeout(() => tone(1176, 0.6, 0.03, 'sine'), 120); },
   day: () => { tone(523, 0.5, 0.045, 'triangle'); setTimeout(() => tone(659, 0.6, 0.04, 'triangle'), 160); },
   land: k => tone(900 + k * 90, 0.06, 0.03, 'sine'),
@@ -151,6 +161,15 @@ const voice = {
   step: () => noise(0.05, 0.025, 500),
   speak: () => { tone(587, 0.25, 0.04, 'triangle'); setTimeout(() => tone(740, 0.3, 0.035, 'triangle'), 90); },
   stone: () => tone(196, 0.35, 0.05, 'triangle', -30),
+  early: () => tone(240, 0.06, 0.02, 'sine'),
+  walk: () => tone(330, 0.07, 0.025, 'sine', 20),
+  back: () => tone(280, 0.12, 0.03, 'triangle', -30),
+  pause: () => tone(392, 0.12, 0.035, 'sine', -60),
+  resume: () => { tone(392, 0.1, 0.035, 'sine'); setTimeout(() => tone(523, 0.12, 0.03, 'sine'), 70); },
+  again: () => { tone(440, 0.25, 0.04, 'triangle'); setTimeout(() => tone(587, 0.35, 0.035, 'triangle'), 120); },
+  leave: () => tone(349, 0.14, 0.035, 'sine', -40),
+  year: () => [392, 494, 587, 784].forEach((f, i) => setTimeout(() => tone(f, 1.6, 0.03, 'sine'), i * 220)),
+  lamp: lighter => tone(lighter ? 660 : 220, 0.18, 0.025, 'sine', lighter ? 40 : -20),
 };
 
 // ---------------------------------------------------------------- lab and options
@@ -245,7 +264,7 @@ let springBack = null;   // { from, t0 }
 let wiggle = 0;
 let parts = [];          // effect icons flying to the village
 let banner = null;       // { n, t0 }
-let dispBlur = 0, dispVil = null, heartWas = null, heartPulse = 0;
+let dispBlur = 0, dispVil = null, heartWas = null, heartPulse = 0, dispLevel = null, lastHeart = null;
 let firstPickAt = null, loadAt = performance.now(), playAt = null, touched = false;
 let pickN = 0;
 function snapshot() {
@@ -263,14 +282,17 @@ const quiet = c => c.kind === 'news' || c.kind === 'winter';
 function lineOf(c) {
   if (c.kind === 'day') return t(c.id);
   if (c.kind === 'winter') return t(c.families ? 'winter_short' : c.bought ? 'winter_buy' : 'winter_ok', { eat: c.eat, bought: c.bought, families: c.families });
+  if (c.kind === 'return') return t(returnKey(c), { s: c.fromSeason, what: t(c.root + '.wall') });
   return t(`later.${c.id}`, { day: c.from });
 }
-const sceneOf = c => c.kind === 'winter' ? 'sacks' : BY_ID[c.kind === 'day' ? c.id : c.root].scene;
+const sceneOf = c => c.kind === 'winter' || (c.kind === 'return' && !BY_ID[c.root]) ? 'sacks' : BY_ID[c.kind === 'day' ? c.id : c.root].scene;
 
 // ---------------------------------------------------------------- the season
+// After a finished season the same village goes on (nextSeason) until the year's last season; then a new village.
 function beginSeason() {
-  const seed = query.has('seed') ? Number(query.get('seed')) >>> 0 : (Math.random() * 2 ** 32) >>> 0;
-  s = newSeason(seed); store(true);
+  const next = s?.done ? nextSeason(s) : null;
+  if (next) { if (!inStep()) { adopt(); return; } s = next; store(); }
+  else { const seed = query.has('seed') ? Number(query.get('seed')) >>> 0 : (Math.random() * 2 ** 32) >>> 0; s = newSeason(seed); store(true); }
   enterPlay(true);
 }
 function enterPlay(fresh) {
@@ -279,7 +301,7 @@ function enterPlay(fresh) {
   show('play');
   playAt = playAt ?? performance.now();
   rec.start({ ...opts.snapshot(), seed: s.seed, day: s.day, acts: s.acts.length, fresh: !!fresh, lang: lang() });
-  dispBlur = s.blur; dispVil = { ...s.vil }; heartWas = heartState(s);
+  dispBlur = s.blur; dispVil = { ...s.vil }; heartWas = heartState(s); dispLevel = lanternLevel(s.heart); lastHeart = s.heart;
   shown = snapshot(); enter = now(); banner = { t0: now() };
   fx('day', voice.day, () => bump('#pause'));
 }
@@ -287,7 +309,8 @@ function guardOk() { return now() - enter > (shown && quiet(shown.c) ? 0.55 : 0.
 
 // side: 'left' or 'right' of the screen. how: 'tap', 'drag' or 'key'.
 function pick(side, how) {
-  if (screen !== 'play' || paused || !shown || quiet(shown.c) || !guardOk()) return;
+  if (screen !== 'play' || paused || !shown || quiet(shown.c)) return;
+  if (!guardOk()) { fx('early', voice.early, null); return; } // too soon after the card came: a soft tick, nothing chosen
   if (!inStep()) { adopt(); return; }
   const who = shown.sides[side], c = shown.c, heartBefore = heartState(s);
   touched = true; banner = null;
@@ -297,7 +320,7 @@ function pick(side, how) {
   const p = shown.panels[side];
   leaving = { snap: shown, side, t0: now(), dx: drag?.dx ?? 0 };
   drag = null; springBack = null;
-  fx('pick', () => voice.pick(who, shown.blur), reduced ? null : () => {
+  fx('pick', () => voice.pick(who, shown.blur, side), reduced ? null : () => {
     // the course's immediate effect flies from its panel to the village
     const r = L.panels[side]; let k = 0;
     for (const key of ['g', 'c', 'f', 'ch']) {
@@ -309,7 +332,8 @@ function pick(side, how) {
 }
 const p0 = side => shown?.panels[side] ?? {};
 function onNews() {
-  if (screen !== 'play' || paused || !shown || !quiet(shown.c) || !guardOk()) return;
+  if (screen !== 'play' || paused || !shown || !quiet(shown.c)) return;
+  if (!guardOk()) { fx('early', voice.early, null); return; }
   if (!inStep()) { adopt(); return; }
   const heartBefore = heartState(s), c = shown.c;
   const fxs = c.kind === 'winter' ? { g: -c.fromStore, c: -c.bought * 2 } : LATER[c.id].fx ?? {};
@@ -325,7 +349,10 @@ function onNews() {
 }
 function afterAct(heartBefore) {
   const h = heartState(s);
+  // the lantern answers every change of the heart, to the last day; a change of state also says so in words
   if (h !== heartBefore) { const order = ['heavy', 'uneasy', 'calm', 'light']; const lighter = order.indexOf(h) > order.indexOf(heartBefore); heartPulse = now(); fx('heart', () => voice.heart(lighter), () => { $('say').textContent = t('heart_' + h); }); }
+  else if (lastHeart !== null && s.heart !== lastHeart) { const lighter = s.heart < lastHeart; heartPulse = now(); fx('lamp', () => voice.lamp(lighter), null); }
+  lastHeart = s.heart;
   if (s.done) finishSeason();
   settleDay = shown.day;
   clearTimeout(actTimer);
@@ -348,7 +375,7 @@ function settle() {
 function finishSeason() {
   const gd = garden(s);
   prefs.seasons++; storePrefs();
-  rec.end('won', { ending: ending(s), light: heartState(s), trees: gd.trees, people: gd.people, walls: gd.walls, gates: gd.gates, doors: gd.doors, left: gd.left, empty: gd.empty, unripe: gd.unripe, decisions: decisions(s).length, blur: s.blur, seconds: Math.round((performance.now() - (playAt ?? loadAt)) / 1000), vil: s.vil });
+  rec.end('won', { season: s.season, year: yearEnding(s), ending: ending(s), light: heartState(s), trees: gd.trees, people: gd.people, walls: gd.walls, gates: gd.gates, doors: gd.doors, left: gd.left, empty: gd.empty, unripe: gd.unripe, decisions: decisions(s).length, blur: s.blur, seconds: Math.round((performance.now() - (playAt ?? loadAt)) / 1000), vil: s.vil });
 }
 // where each kind of effect lands in the village strip
 function targetFor(key) {
@@ -405,9 +432,10 @@ function drawPlay(T) {
 }
 function drawHud(T) {
   const h = L.hud, st = s ? heartState(s) : 'calm', pulse = Math.max(0, 1 - (now() - heartPulse) / 0.8);
-  lantern(g, h.x + 20, h.y + 26, 26, st, T, pulse);
+  if (s) dispLevel = dispLevel === null ? lanternLevel(s.heart) : dispLevel + (lanternLevel(s.heart) - dispLevel) * 0.08;
+  lantern(g, h.x + 20, h.y + 26, 26, st, T, pulse, dispLevel);
   g.font = `700 ${portrait && W < 360 ? 16 : 18}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#ffe9c8';
-  g.fillText(t('dayOf', { n: s?.day ?? 1 }), h.x + 48, h.y + 16);
+  g.fillText((s?.season ?? 1) > 1 ? t('seasonDay', { s: s.season, n: s.day }) : t('dayOf', { n: s?.day ?? 1 }), h.x + 48, h.y + 16);
   for (let i = 0; i < DAYS; i++) {
     const x = h.x + 52 + i * 11, y = h.y + 36, past = i < (s?.day ?? 1) - 1, today = i === (s?.day ?? 1) - 1;
     g.fillStyle = past ? '#ffcf7a' : today ? '#fff3dc' : 'rgba(255,243,220,.25)';
@@ -425,7 +453,7 @@ function drawCard(snap, dx, dy, rot, alpha, T) {
   scene(g, sceneOf(c), pic, T, { late: c.kind !== 'day' });
   if (c.from) {
     // a thread back to the day it came from
-    const tag = t('fromDay', { n: c.from });
+    const tag = c.fromSeason && c.fromSeason !== s.season ? t('fromSeasonDay', { s: c.fromSeason, n: c.from }) : t('fromDay', { n: c.from });
     g.font = `700 ${Math.round(L.fs * 0.78)}px ${FONT}`; const tw = g.measureText(tag).width + 18;
     g.fillStyle = 'rgba(23,15,42,.8)'; roundRect(g, pic.x + 8, pic.y + 8, tw, L.fs * 1.4, 10); g.fill();
     g.fillStyle = '#e8d0ff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(tag, pic.x + 17, pic.y + 8 + L.fs * 0.7);
@@ -520,39 +548,48 @@ function drawVillage(T) {
 
 // ---------------------------------------------------------------- the garden of the heart
 let G = null; // { items, keeper, target, cam, ending, bubble, built }
-const PLOT_R = 330;
+// The garden is laid out by what grew (layout.js): the grove north, the stranger's corner east, the village west, the
+// court and its ring of walls south, paths from the middle where the season's ending stands.
 function enterGarden() {
   show('garden');
-  const gd = garden(s), e = ending(s), st = heartState(s);
-  $('endTitle').textContent = t('end_' + e); $('endLine').textContent = t('end_' + e + '_line');
+  const gd = garden(s), e = ending(s), st = heartState(s), lay = gardenLayout(gd.items);
   $('gardenUi').querySelector('.head').classList.remove('faint');
   setTimeout(() => $('gardenUi').querySelector('.head').classList.add('faint'), 7000);
-  const items = [];
-  const plot = d => { const a = Math.PI / 2 + (d - 1) * TAU / DAYS; return { a, x: Math.cos(a) * PLOT_R, y: Math.sin(a) * PLOT_R * 0.8 }; };
+  const items = [], byItem = new Map();
   const people = ['#c58fb0', '#9a8ac0', '#d0a070', '#8ab0a0', '#b07a6a', '#7a9ac0'];
-  const onDay = {};
+  let k = 0;
   for (const it of gd.items) {
-    // several things can stand on one day's plot: each later one steps a little along the ring
-    const k = onDay[it.day] = (onDay[it.day] ?? -1) + 1, p = plot(it.day + k * 0.32), inward = 0.74, base = { day: it.day, id: it.id, unripe: !!it.unripe };
-    if (it.kind === 'tree') items.push({ ...base, kind: 'tree', x: p.x, y: p.y, bloom: it.bloom });
-    else if (it.kind === 'person') { const hx = p.x * inward + 16, hy = p.y * inward + 10; items.push({ ...base, kind: 'person', x: hx, y: hy, hx, hy, say: it.say, colour: people[(it.day + k) % people.length], ph: it.day + k }); }
-    else if (it.kind === 'house') items.push({ ...base, kind: 'house', x: p.x, y: p.y });
-    else if (it.kind === 'empty') items.push({ ...base, kind: 'empty', x: p.x * 1.0, y: p.y * 1.0, why: it.why });
-    else if (['wall', 'gate', 'door'].includes(it.kind)) {
-      items.push({ ...base, kind: it.kind, x: p.x * 1.08, y: p.y * 1.08, mended: it.mended, shut: it.shut });
-      // the person behind a wall or door stands outside it; behind a gate they have come back in
-      const out = it.kind === 'gate' ? 0.92 : 1.3;
-      items.push({ ...base, kind: 'outsider', x: p.x * out, y: p.y * out, gate: it.kind === 'gate', ph: it.day });
-    }
-    else if (it.kind === 'orn') items.push({ ...base, kind: 'orn', orn: it.orn, x: p.x * 0.8 - 20, y: p.y * 0.8 + 6 });
+    const p = lay.place.get(it); if (!p) continue;
+    const base = { day: it.day, season: it.season ?? 1, id: it.id, unripe: !!it.unripe, ret: !!it.ret, text: it.text, x: p.x, y: p.y, region: p.region };
+    let out = null;
+    if (it.kind === 'tree') out = { ...base, kind: 'tree', bloom: it.bloom };
+    else if (it.kind === 'person') out = { ...base, kind: 'person', hx: p.x, hy: p.y, say: it.say, after: it.after ?? `${it.id}.after`, colour: people[k % people.length], ph: k++ };
+    else if (it.kind === 'house' || it.kind === 'home') out = { ...base, kind: 'house', back: it.back };
+    else if (it.kind === 'empty') out = { ...base, kind: 'empty', why: it.why };
+    else if (['wall', 'gate', 'door'].includes(it.kind)) out = { ...base, kind: it.kind, mended: it.mended, shut: it.shut, angle: p.angle ?? 0 };
+    else if (it.kind === 'orn') out = { ...base, kind: 'orn', orn: it.orn };
+    if (out) { items.push(out); byItem.set(it, out); }
   }
+  // the person a wall or door shuts out stands outside it
+  for (const o of lay.outsiders) items.push({ kind: 'outsider', x: o.x, y: o.y, ph: o.of.day, day: o.of.day, season: o.of.season ?? 1, id: o.of.id });
+  // neighbours meet halfway now and then
+  for (const [a, b, m] of lay.pairs) { const pa = byItem.get(a), pb = byItem.get(b); if (pa && pb) { pa.meet = { x: m.x - 14, y: m.y }; pb.meet = { x: m.x + 14, y: m.y }; } }
   let seed = s.seed;
   const rnd = () => { seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9) >>> 0; return seed / 2 ** 32; };
-  const weeds = gd.weeds + (e === 'tangle' ? 10 : 0);
-  for (let i = 0; i < weeds; i++) { const a = rnd() * TAU, r = PLOT_R * (0.2 + rnd() * 0.95); items.push({ kind: 'weed', x: Math.cos(a) * r, y: Math.sin(a) * r * 0.8 }); }
+  const weeds = gd.weeds + (e === 'tangle' ? 10 : 0), { rx, ry } = lay.bounds;
+  for (let i = 0; i < weeds; i++) { const a = rnd() * TAU, r = 0.2 + rnd() * 0.75; items.push({ kind: 'weed', x: Math.cos(a) * rx * r, y: Math.sin(a) * ry * r }); }
   items.push({ kind: 'centre', x: 0, y: -10, ending: e });
-  G = { items, keeper: { x: 0, y: PLOT_R * 0.3, face: 1, walk: 0 }, target: null, cam: { x: 0, y: PLOT_R * 0.3 }, ending: e, light: st, bubble: null, lastStep: 0, blur: s.blur };
-  fx('garden', () => { tone(392, 1.2, 0.04, 'sine'); setTimeout(() => tone(523, 1.2, 0.035, 'sine'), 250); setTimeout(() => tone(659, 1.4, 0.03, 'sine'), 500); }, null);
+  G = { items, paths: lay.paths, bounds: lay.bounds, keeper: { x: 0, y: 70, face: 1, walk: 0 }, target: null, cam: { x: 0, y: 70 }, ending: e, year: yearEnding(s), light: st, bubble: null, lastStep: 0, blur: s.blur };
+  endWords();
+  if (G.year) fx('year', voice.year, null);
+  else fx('garden', () => { tone(392, 1.2, 0.04, 'sine'); setTimeout(() => tone(523, 1.2, 0.035, 'sine'), 250); setTimeout(() => tone(659, 1.4, 0.03, 'sine'), 500); }, null);
+}
+// The season's ending, or at the year's close the whole year's
+function endWords() {
+  const y = G.year;
+  $('endTitle').textContent = y ? t('year_' + y) : t('end_' + G.ending);
+  $('endLine').textContent = y ? t('year_' + y + '_line') : t('end_' + G.ending + '_line');
+  $('again').textContent = againLabel();
 }
 const zoom = () => clamp(Math.min(W, H) / 600, 0.62, 1.4);
 const wx = x => W / 2 + (x - G.cam.x) * zoom(), wy = y => H / 2 + (y - G.cam.y) * zoom();
@@ -566,12 +603,16 @@ function stepGarden(dt) {
     else if (!drag) G.target = null;
   }
   // the people of the garden walk over to the keeper when the keeper comes near, and drift home after
+  // and now and then walk the path to a neighbour and stand together a while
+  const T = now();
   for (const it of G.items) if (it.kind === 'person') {
-    const d = Math.hypot(k.x - it.hx, k.y - it.hy), goal = d < 170 && !reduced ? { x: k.x + (it.hx - k.x) / Math.max(1, d) * 54, y: k.y + (it.hy - k.y) / Math.max(1, d) * 30 } : { x: it.hx, y: it.hy };
+    const d = Math.hypot(k.x - it.hx, k.y - it.hy), together = it.meet && !reduced && Math.sin(T * 0.22 + it.ph * 1.7) > 0.35;
+    const goal = d < 170 && !reduced ? { x: k.x + (it.hx - k.x) / Math.max(1, d) * 54, y: k.y + (it.hy - k.y) / Math.max(1, d) * 30 } : together ? it.meet : { x: it.hx, y: it.hy };
+    it.walking = Math.hypot(goal.x - it.x, goal.y - it.y) > 6;
     it.x += (goal.x - it.x) * Math.min(1, dt * 1.2); it.y += (goal.y - it.y) * Math.min(1, dt * 1.2);
   }
-  const lim = PLOT_R * 1.25, r = Math.hypot(k.x, k.y / 0.8);
-  if (r > lim) { k.x *= lim / r; k.y *= lim / r; }
+  const r = Math.hypot(k.x / G.bounds.rx, k.y / G.bounds.ry);
+  if (r > 1) { k.x /= r; k.y /= r; }
   G.cam.x += (k.x - G.cam.x) * Math.min(1, dt * 3); G.cam.y += (k.y - G.cam.y) * Math.min(1, dt * 3);
 }
 const LIGHT_K = { light: 0.1, calm: 0.4, uneasy: 0.68, heavy: 0.9 };
@@ -580,13 +621,15 @@ function drawGarden(T) {
   sky(g, W, H, T, lk, true);
   // the ground: an oval garden, its colour set by the heart's light
   const grass = mixRGB([120, 160, 96], [44, 52, 70], lk);
-  const far = rgba(mixRGB(grass, [20, 14, 30], 0.6)), hz = wy(-PLOT_R * 0.75);
+  const far = rgba(mixRGB(grass, [20, 14, 30], 0.6)), hz = wy(-G.bounds.ry * 0.95), RX = G.bounds.rx, RY = G.bounds.ry;
   if (hz < H) { const gr = g.createLinearGradient(0, hz, 0, H); gr.addColorStop(0, rgba(mixRGB(grass, [20, 14, 30], 0.5), 0)); gr.addColorStop(0.25, far); gr.addColorStop(1, far); g.fillStyle = gr; g.fillRect(0, Math.max(0, hz), W, H); }
-  g.fillStyle = rgba(mixRGB(grass, [20, 14, 30], 0.35)); g.beginPath(); g.ellipse(wx(0), wy(0), PLOT_R * 1.45 * z, PLOT_R * 1.2 * z, 0, 0, TAU); g.fill();
-  g.fillStyle = rgba(grass); g.beginPath(); g.ellipse(wx(0), wy(0), PLOT_R * 1.35 * z, PLOT_R * 1.1 * z, 0, 0, TAU); g.fill();
-  g.strokeStyle = rgba(mixRGB([214, 180, 130], [90, 70, 80], lk), 0.8); g.lineWidth = 16 * z; g.beginPath(); g.ellipse(wx(0), wy(0), PLOT_R * 0.9 * z, PLOT_R * 0.72 * z, 0, 0, TAU); g.stroke();
+  g.fillStyle = rgba(mixRGB(grass, [20, 14, 30], 0.35)); g.beginPath(); g.ellipse(wx(0), wy(0), RX * 1.12 * z, RY * 1.12 * z, 0, 0, TAU); g.fill();
+  g.fillStyle = rgba(grass); g.beginPath(); g.ellipse(wx(0), wy(0), RX * 1.04 * z, RY * 1.04 * z, 0, 0, TAU); g.fill();
+  g.strokeStyle = rgba(mixRGB([214, 180, 130], [90, 70, 80], lk), 0.8); g.lineWidth = 16 * z; g.lineCap = 'round';
+  // paths from the middle to the grove, the village, the court and the stranger's corner
+  for (const p of G.paths) { g.beginPath(); g.moveTo(wx(p.from.x), wy(p.from.y)); g.quadraticCurveTo(wx((p.from.x + p.to.x) / 2 + (p.to.y - p.from.y) * 0.15), wy((p.from.y + p.to.y) / 2), wx(p.to.x), wy(p.to.y)); g.stroke(); }
   // fireflies in a light garden; lamplight carries a heavy one
-  if (G.light === 'light' || G.light === 'calm') for (let i = 0; i < 24; i++) { const x = wx(Math.sin(i * 7.1 + T * 0.3) * PLOT_R * 1.1), y = wy(Math.cos(i * 3.3 + T * 0.25) * PLOT_R * 0.85); g.fillStyle = `rgba(255,240,170,${0.3 + 0.4 * Math.sin(T * 2 + i)})`; g.beginPath(); g.arc(x, y, 2, 0, TAU); g.fill(); }
+  if (G.light === 'light' || G.light === 'calm') for (let i = 0; i < 24; i++) { const x = wx(Math.sin(i * 7.1 + T * 0.3) * RX * 0.9), y = wy(Math.cos(i * 3.3 + T * 0.25) * RY * 0.9); g.fillStyle = `rgba(255,240,170,${0.3 + 0.4 * Math.sin(T * 2 + i)})`; g.beginPath(); g.arc(x, y, 2, 0, TAU); g.fill(); }
   const list = [...G.items, { kind: 'keeper', x: G.keeper.x, y: G.keeper.y }].sort((a, b) => a.y - b.y);
   for (const it of list) {
     const x = wx(it.x), y = wy(it.y);
@@ -595,9 +638,9 @@ function drawGarden(T) {
     else if (it.kind === 'house') house(g, x, y, 46 * z, 0.8 + 0.2 * Math.sin(T * 0.7 + it.day));
     else if (it.kind === 'empty') { g.save(); g.strokeStyle = 'rgba(255,243,220,.35)'; g.setLineDash([6 * z, 6 * z]); g.lineWidth = 2; g.beginPath(); g.ellipse(x, y, 34 * z, 14 * z, 0, 0, TAU); g.stroke(); g.restore(); g.save(); g.globalAlpha = 0.3; house(g, x, y - 2, 36 * z, 0, '#3a2a3a'); g.restore(); }
     else if (it.kind === 'outsider') figure(g, x, y, 30 * z, it.gate ? '#b09ab8' : '#6a5a7a', { bob: it.gate ? Math.sin(T * 2 + it.ph) : 0, hair: '#2a1a2a' });
-    else if (it.kind === 'person') { const near = Math.hypot(G.keeper.x - it.x, G.keeper.y - it.y) < 90; figure(g, x, y, 34 * z, it.colour, { bob: Math.sin(T * 2 + it.ph) * (near ? 2 : 1), hair: '#3a2a2a' });
+    else if (it.kind === 'person') { const near = Math.hypot(G.keeper.x - it.x, G.keeper.y - it.y) < 90; figure(g, x, y, 34 * z, it.colour, { bob: Math.sin(T * (it.walking ? 9 : 2) + it.ph) * (near || it.walking ? 2 : 1), hair: '#3a2a2a' });
       if (near && !G.bubble) { g.fillStyle = 'rgba(255,240,210,.85)'; g.beginPath(); g.arc(x, y - 46 * z, 4, 0, TAU); g.fill(); } }
-    else if (it.kind === 'wall' || it.kind === 'gate' || it.kind === 'door') { g.save(); g.translate(x, y); g.rotate(Math.atan2(it.y * 1.25, it.x) + Math.PI / 2); g.translate(-x, -y); wall(g, x, y, 92 * z, 54 * z, it.kind, T, 1 - lk); g.restore(); }
+    else if (it.kind === 'wall' || it.kind === 'gate' || it.kind === 'door') { g.save(); g.translate(x, y); g.rotate(it.angle + Math.PI / 2); g.translate(-x, -y); wall(g, x, y, 92 * z, 54 * z, it.kind, T, 1 - lk); g.restore(); }
     else if (it.kind === 'orn') ornament(g, it.orn, x, y, 40 * z, T);
     else if (it.kind === 'weed') weed(g, x, y, 22 * z, T);
     else if (it.kind === 'centre') drawCentre(it.ending, x, y, z, T);
@@ -637,17 +680,20 @@ function gardenTap(x, y) {
     if (d < bd) { bd = d; best = it; }
   }
   if (!best) return false;
-  let text, tag = t('dayTag', { n: best.day });
-  if (best.kind === 'person') text = t(best.say ?? best.id + '.say');
-  else if (best.kind === 'tree') text = t(best.id + '.w') + (best.bloom ? ' ' + t('bloomLine', { n: best.bloom }) : '');
-  else if (best.kind === 'house') text = t('houseLine');
+  let text, tag = (s.season > 1 ? t('fromSeasonDay', { s: best.season, n: best.day }) : t('dayTag', { n: best.day }));
+  // a second tap on the same person, while the first answer is still up, tells what came of it later
+  const again = best.kind === 'person' && G.bubble && G.bubble.item === best && !G.bubble.later;
+  if (again) { text = t(best.after); tag = t('laterTag'); }
+  else if (best.kind === 'person') text = t(best.say ?? best.id + '.say');
+  else if (best.kind === 'tree') text = t(best.ret ? `ret.${best.id}.kind.w` : best.id + '.w') + (best.bloom ? ' ' + t('bloomLine', { n: best.bloom }) : '');
+  else if (best.kind === 'house') text = best.back ? t('homeLine', { s: best.back }) : t('houseLine');
   else if (best.kind === 'empty') text = t(best.why ?? 'emptyLine');
-  else text = t(best.id + '.wall') + (best.kind === 'gate' ? ' ' + t('gateLine', { n: best.mended }) : best.kind === 'door' ? ' ' + t('doorLine', { n: best.shut }) : '');
-  if (best.unripe) text += ' ' + t('unripeLine');
-  G.bubble = { text, tag, t0: now(), id: best.id, kind: best.kind };
+  else text = t(best.text ?? best.id + '.wall') + (best.kind === 'gate' ? ' ' + t('gateLine', { n: best.mended }) : best.kind === 'door' ? ' ' + t('doorLine', { n: best.shut }) : '');
+  if (best.unripe && !again) text += ' ' + t('unripeLine');
+  G.bubble = { text, tag, t0: now(), id: best.id, kind: best.kind, item: best, later: again };
   $('say').textContent = text;
   fx('speak', best.kind === 'person' || best.kind === 'tree' ? voice.speak : voice.stone, null);
-  rec.event('garden', { kind: best.kind, id: best.id, day: best.day });
+  rec.event('garden', { kind: best.kind, id: best.id, day: best.day, season: best.season, later: again });
   G.target = { x: best.x + (G.keeper.x < best.x ? -40 : 40), y: best.y + 14 };
   return true;
 }
@@ -689,6 +735,7 @@ canvas.addEventListener('pointerdown', e => {
   if (screen === 'garden' && G) {
     touched = true;
     if (gardenTap(e.clientX, e.clientY)) return;
+    fx('walk', voice.walk, null);
     drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, moved: false };
     G.target = toWorld(e.clientX, e.clientY);
     return;
@@ -723,7 +770,7 @@ const release = e => {
   else { wiggle = now(); fx('nudge', voice.nudge, null); }
 };
 canvas.addEventListener('pointerup', release);
-canvas.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id) { if (drag.moved) springBack = { from: drag.dx, t0: now() }; drag = null; } });
+canvas.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id) { if (drag.moved) springBack = { from: drag.dx, t0: now() }; drag = null; fx('back', voice.back, null); } });
 addEventListener('keydown', e => {
   if (isPauseKey(e)) { if (screen === 'play') { if (paused) resume(); else pause(); } return; }
   if (paused) return;
@@ -749,25 +796,28 @@ function show(name) {
 }
 function menuLabels() {
   const going = s && !s.done, done = s && s.done;
-  $('play').textContent = going ? t('continueDay', { n: s.day }) : done ? t('visitGarden') : t('begin');
+  $('play').textContent = going ? (s.season > 1 ? t('continueSeason', { s: s.season, n: s.day }) : t('continueDay', { n: s.day })) : done ? t('visitGarden') : t('begin');
   $('again2').hidden = !done;
+  $('again2').textContent = $('again').textContent = againLabel();
   $('leftNote').hidden = !going;
 }
+const againLabel = () => s?.done && s.season < YEAR ? t('againN', { n: s.season + 1 }) : s?.done ? t('newVillage') : t('again');
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(prefs.sound ? 'soundOn' : 'soundOff'); };
 function localize() {
   apply(); document.title = t('title'); menuLabels(); soundLabel();
   if (recordingNotice?.retext) {} // the kit follows <html lang>
-  if (G) { $('endTitle').textContent = t('end_' + G.ending); $('endLine').textContent = t('end_' + G.ending + '_line'); }
+  if (G) endWords();
   if (s && screen === 'play' && !leaving) shown = snapshot();
   redrawAll();
 }
 for (const button of document.querySelectorAll('.language')) button.addEventListener('click', () => { setLang(lang() === 'en' ? 'tr' : 'en'); localize(); fx('lang', () => tone(700, 0.08, 0.04), () => bump(button)); });
-const toggleSound = () => { prefs.sound = !prefs.sound; storePrefs(); soundLabel(); if (prefs.sound) { snd.unlock?.(); if (!paused) snd.release?.(); tone(660, 0.1, 0.05); } else snd.hold?.(); };
+// Turning sound on answers with a note; turning it off is answered by silence, as asked.
+const toggleSound = () => { prefs.sound = !prefs.sound; storePrefs(); soundLabel(); if (prefs.sound) { snd.unlock?.(); if (!paused) snd.release?.(); } else snd.hold?.(); fx('sound', () => tone(660, 0.1, 0.05), null); };
 $('sound').addEventListener('click', toggleSound);
 $('sound2').addEventListener('click', toggleSound);
 $('play').addEventListener('click', () => { fx('play', () => tone(523, 0.2, 0.05), () => bump('#play')); if (s) enterPlay(false); else beginSeason(); });
-$('again2').addEventListener('click', () => { G = null; beginSeason(); });
-$('again').addEventListener('click', () => { G = null; beginSeason(); });
+$('again2').addEventListener('click', () => { G = null; fx('again', voice.again, () => bump('#again2')); beginSeason(); });
+$('again').addEventListener('click', () => { G = null; fx('again', voice.again, () => bump('#again')); beginSeason(); });
 $('gardenMenu').addEventListener('click', () => { fx('menu', () => tone(440, 0.1, 0.04), null); show('menu'); });
 $('optsButton').addEventListener('click', () => {
   const open = $('menuOpts').hidden; $('menuOpts').hidden = !open; $('optsButton').setAttribute('aria-expanded', String(open));
@@ -778,13 +828,15 @@ const redraw = [opts.panel($('menuOpts'), optWords), opts.panel($('pauseOpts'), 
 function redrawAll() { for (const r of redraw) r(); }
 function pause() {
   if (screen !== 'play' || paused) return;
-  paused = true; drag = null; cardsOn('paused'); $('pause').style.display = 'none'; snd.hold?.();
+  paused = true; drag = null; cardsOn('paused'); $('pause').style.display = 'none';
+  // the cue first, then the sound is held (a held context would swallow it)
+  fx('pause', voice.pause, null); setTimeout(() => { if (paused) snd.hold?.(); }, 160);
   $('resume').focus({ preventScroll: true });
-  fx('pause', null, null);
 }
 function resume() {
   if (!paused) return;
   paused = false; snd.release?.(); cardsOn(null); $('pause').style.display = 'grid'; enter = now() - 1;
+  fx('resume', voice.resume, null);
   if (settleLater) settle();
 }
 $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
@@ -793,7 +845,7 @@ $('resume').addEventListener('click', resume);
 // Leaving keeps the season exactly where it is: there is no restart inside a season.
 $('toMenu').addEventListener('click', () => {
   if (s && !s.done) rec.end('left', { day: s.day, acts: s.acts.length, blur: s.blur });
-  paused = false; snd.release?.(); show('menu');
+  paused = false; snd.release?.(); fx('leave', voice.leave, null); show('menu');
 });
 onLeave(pause);
 
@@ -810,17 +862,17 @@ const help = hint(canvas, {
 const centre = r => ({ x: Math.round(r.x + r.w / 2), y: Math.round(r.y + r.h / 2) });
 window.advisorsState = () => ({
   screen, paused, sound: prefs.sound, touched, settings: opts.snapshot(),
-  day: s?.day ?? null, done: !!s?.done, blur: s?.blur ?? 0, shownBlur: +dispBlur.toFixed(3), heart: s ? heartState(s) : null, vil: s ? { ...s.vil } : null,
-  card: shown ? { kind: shown.c.kind, id: shown.c.id, from: shown.c.from } : null, sides: shown?.sides ?? null, busy: !!leaving, banner: !!banner,
+  season: s?.season ?? null, year: s ? yearEnding(s) : null, day: s?.day ?? null, done: !!s?.done, blur: s?.blur ?? 0, shownBlur: +dispBlur.toFixed(3), heart: s ? heartState(s) : null, lantern: s ? +lanternLevel(s.heart).toFixed(3) : null, lanternDrawn: dispLevel === null ? null : +dispLevel.toFixed(3), vil: s ? { ...s.vil } : null,
+  card: shown ? { kind: shown.c.kind, id: shown.c.id, from: shown.c.from, fromSeason: shown.c.fromSeason ?? null, line: lineOf(shown.c) } : null, sides: shown?.sides ?? null, busy: !!leaving, banner: !!banner,
   texts: shown ? Object.fromEntries(Object.entries(shown.panels).map(([k, p]) => [k, { who: p.who, text: p.text, mask: p.mask, later: !!p.later }])) : null, left: s?.left ?? 0,
   panels: L.panels ? { left: centre(L.panels.left), right: centre(L.panels.right) } : null, cardAt: L.card ? centre(L.card) : null,
   rects: { card: L.card, panels: L.panels, village: L.village, hud: L.hud },
   acts: s?.acts.length ?? 0, firstPickMs: firstPickAt === null ? null : Math.round(firstPickAt - loadAt), playMs: playAt === null ? null : Math.round(playAt - loadAt),
   ending: s?.done ? ending(s) : null,
-  garden: G ? { ending: G.ending, light: G.light, keeper: { x: Math.round(wx(G.keeper.x)), y: Math.round(wy(G.keeper.y)) }, bubble: G.bubble ? { kind: G.bubble.kind, id: G.bubble.id } : null,
+  garden: G ? { ending: G.ending, light: G.light, keeper: { x: Math.round(wx(G.keeper.x)), y: Math.round(wy(G.keeper.y)) }, bubble: G.bubble ? { kind: G.bubble.kind, id: G.bubble.id, later: !!G.bubble.later, text: G.bubble.text } : null, year: G.year, regions: [...new Set(G.items.map(i => i.region).filter(Boolean))],
     people: G.items.filter(i => i.kind === 'person').map(i => ({ id: i.id, x: Math.round(wx(i.x)), y: Math.round(wy(i.y) - 18 * zoom()) })), empty: G.items.filter(i => i.kind === 'empty').length,
     walls: G.items.filter(i => ['wall', 'gate', 'door'].includes(i.kind)).map(i => ({ kind: i.kind, x: Math.round(wx(i.x)), y: Math.round(wy(i.y) - 26 * zoom()) })) } : null,
-  fx: fxLog().slice(-20), hint: !!help?.shown, frames, squeezed,
+  fx: fxLog().slice(-20), cues, audio: snd.ctx?.state ?? null, hint: !!help?.shown, frames, squeezed,
 });
 // Checks may play a season forward (the same acts a player could make) to reach a screen quickly.
 window.advisorsPlay = acts => {

@@ -9,9 +9,9 @@ import * as net from '../src/net.mjs';
 import { createWorld, addAnt, removeAnt, step } from '../src/sim.mjs';
 import { MODES } from '../public/crumbwar/shared/modes.js';
 import { tables } from '../public/crumbwar/words.js';
-import { UPDATE_CODE } from '../public/crumbwar/shared/version.js';
+import { ROOM_FULL_CODE, UPDATE_CODE } from '../public/crumbwar/shared/version.js';
 
-async function page(t, mode = 'classic', recorder, { search = '', coarse = true, join = true, saved = {}, session = new Map(), storageBlocked = false, settingsPending = false } = {}) {
+async function page(t, mode = 'classic', recorder, { search = '', coarse = true, join = true, saved = {}, session = new Map(), storageBlocked = false, settingsPending = false, sharing = {} } = {}) {
   const win = new EventTarget(), doc = new EventTarget(), elements = [];
   const path = mode === 'classic' ? '' : mode + '/';
   const url = new URL('http://local/crumbwar/' + path + search);
@@ -84,7 +84,7 @@ async function page(t, mode = 'classic', recorder, { search = '', coarse = true,
   const store = new Map(Object.entries(saved));
   let releaseSettings;
   const globals = {
-    window: win, document: doc, crumbwarTestRecorder: recorder, location: url,
+    window: win, document: doc, navigator: { language: 'en', ...sharing }, crumbwarTestRecorder: recorder, location: url,
     history: { replaceState(_state, _title, newUrl) { url.href = newUrl.href; } },
     localStorage: storageBlocked ? null : { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)) },
     sessionStorage: storageBlocked ? null : { getItem: key => session.get(key) ?? null, setItem: (key, value) => session.set(key, String(value)), removeItem: key => session.delete(key) },
@@ -105,20 +105,70 @@ async function page(t, mode = 'classic', recorder, { search = '', coarse = true,
   const hooks = registerHooks({ resolve(spec, ctx, next) {
     if (settingsPending && spec === '/kit/settings.js') return { shortCircuit: true,
       url: 'data:text/javascript,await globalThis.crumbwarSettingsGate; throw new Error("settings unavailable")' };
-    if (['/kit/i18n.js', '/kit/settings.js'].includes(spec)) return next(new URL('../../../experiments' + spec, import.meta.url).href, ctx);
+    if (['/kit/i18n.js', '/kit/settings.js', '/kit/room.js'].includes(spec)) return next(new URL('../../../experiments' + spec, import.meta.url).href, ctx);
     if (spec === '/kit/hint.js') return { shortCircuit: true, url: 'data:text/javascript,export const hint = (...args) => globalThis.crumbwarHintProbe(...args)' };
     if (recorder && spec === '/kit/lab.js') return { shortCircuit: true, url: 'data:text/javascript,export const lab = () => globalThis.crumbwarTestRecorder' };
     if (spec.startsWith('/crumbwar/')) return next(new URL('../public' + spec, import.meta.url).href, ctx);
     return next(spec, ctx);
   } });
   t.after(() => hooks.deregister());
-  await import('../public/crumbwar/client.js?test=' + encodeURIComponent(t.name));
+  await import('../public/crumbwar/client.js?test=' + encodeURIComponent(t.fullName));
   await new Promise(resolve => setImmediate(resolve));
   const w = createWorld(3, mode), ant = addAnt(w, 0, false, 2, 3);
   const welcome = (roomMode = mode) => sockets.at(-1).receive(net.welcome(ant, w.tick, 0, 1, 'enam-0', roomMode));
   if (join) { doc.getElementById('play').dispatchEvent(new Event('click')); welcome(); }
   return { win, doc, links: doc.querySelectorAll('[data-mode-link]'), painted, sockets, frame: now => frame(now), w, ant, timers, intervals, welcome, store, url, releaseSettings };
 }
+
+for (const mode of ['classic', 'feast', 'rush']) {
+  test(mode + ' copies a link to the admitted room and joins it with a new seat', async t => {
+    let copied;
+    await t.test('host copies the link', async t => {
+      const host = await page(t, mode, null, { search: '?lang=tr&home=cards#unused', sharing: {
+        clipboard: { async writeText(url) { copied = url; } },
+        share() { assert.fail('clipboard is available'); },
+      } });
+      const invite = host.doc.getElementById('room-invite');
+      assert.equal(invite.textContent, tables.tr.inviteFriend);
+      invite.dispatchEvent(new Event('click'));
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(invite.textContent, tables.tr.inviteCopied);
+      const link = new URL(copied);
+      assert.equal(link.pathname, host.url.pathname);
+      assert.equal(link.search, '?room=enam-0&src=friend');
+      assert.equal(link.hash, '');
+    });
+    const friend = await page(t, mode, null, { search: new URL(copied).search, join: false });
+    assert.equal(friend.sockets.length, 0, 'the visitor can read the notice before playing');
+    friend.doc.getElementById('play').dispatchEvent(new Event('click'));
+    const request = friend.sockets[0].url;
+    assert.equal(request.searchParams.get('mode'), mode);
+    assert.equal(request.searchParams.get('room'), 'enam-0');
+    assert.equal(request.searchParams.has('resume'), false);
+    friend.sockets[0].onclose({ code: ROOM_FULL_CODE });
+    assert.equal(friend.doc.getElementById('status').textContent, tables.en.roomFull);
+    assert.equal(friend.doc.getElementById('play').disabled, false);
+  });
+}
+
+test('a blocked clipboard opens Web Share with the room link and localized text', async t => {
+  let shared;
+  const { doc } = await page(t, 'feast', null, { search: '?lang=tr', sharing: {
+    clipboard: { async writeText() { throw new Error('denied'); } },
+    async share(payload) { shared = payload; },
+  } });
+  const invite = doc.getElementById('room-invite');
+  invite.dispatchEvent(new Event('click'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(shared, { url: invite.href, text: tables.tr.inviteFriend });
+});
+
+test('choosing another mode drops the invitation before matchmaking', async t => {
+  const { doc, sockets } = await page(t, 'rush', null, { search: '?room=weur-2&lang=tr', join: false });
+  doc.querySelector('[data-play="feast"]').dispatchEvent(new Event('click'));
+  assert.equal(sockets[0].url.searchParams.get('mode'), 'feast');
+  assert.equal(sockets[0].url.searchParams.has('room'), false);
+});
 
 for (const event of ['blur', 'pagehide', 'visibilitychange']) {
   test(event + ' sends neutral steering before another frame', async t => {

@@ -86,7 +86,10 @@ export class Room extends DurableObject {
     const previous = token ? [...this.clients.values()].find(c => c.token === token) : null;
     this.expireGhosts();
     if (this.emptyTimer !== null && !this.ghosts.size) this.stopEmpty();
-    if (!previous && !this.ghosts.has(token) && this.people() + this.ghosts.size >= this.cap) { this.stat.refusedFull++; return new Response('full', { status: 409 }); }
+    const occupied = this.people() + this.ghosts.size;
+    if (q.has('invite') && !occupied) return new Response('gone', { status: 410 });
+    const limit = q.has('invite') ? this.cap - 2 : this.cap;
+    if (!previous && !this.ghosts.has(token) && occupied >= limit) { this.stat.refusedFull++; return new Response('full', { status: 409 }); }
     if (!trusted) {
       let seats = 0;
       for (const c of this.clients.values()) if (c !== previous && c.ip === ip) seats++;

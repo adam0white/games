@@ -6,6 +6,7 @@ import { createHaul, stepHaul, setPull, ROUND_TICKS } from '../public/haul/play/
 import { practiceOrders } from '../public/haul/play/practice.js';
 import { POOL } from '../src/arena-config.mjs';
 import { FINAL_HARVEST_SPEED } from '../public/haul/play/rules.js';
+import { setup, eloDelta } from './helpers/arena.mjs';
 
 const mockBase = 'export class DurableObject { constructor(ctx,env) { this.ctx=ctx; this.env=env; } }';
 const hook = registerHooks({ resolve(spec, context, next) {
@@ -16,8 +17,8 @@ const { ArenaMatch } = await import('../src/arena-match.mjs');
 hook.deregister();
 
 // Drive Worker upgrades, events and timers in-process. The simulation and wire codec are real.
-function arena(t, kind = 'ranked', settings = {}) {
-  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 100_000 });
+function arena(t, kind = 'ranked', settings = {}, backingLadder) {
+  if (!backingLadder) t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 100_000 });
   class Socket extends EventTarget {
     sent = [];
     accept() {}
@@ -38,7 +39,7 @@ function arena(t, kind = 'ranked', settings = {}) {
     if (originalPair) globalThis.WebSocketPair = originalPair;
     else delete globalThis.WebSocketPair;
   });
-  const players = [crypto.randomUUID(), ['practice', 'bot'].includes(kind) ? null : crypto.randomUUID()];
+  const players = settings.players ?? [crypto.randomUUID(), ['practice', 'bot'].includes(kind) ? null : crypto.randomUUID()];
   const claim = { id: crypto.randomUUID(), pool: POOL, season: 'opening', players, kind, expiresAt: Date.now() + 45_000, ...settings };
   let saved, alarmAt;
   const tasks = [];
@@ -47,7 +48,7 @@ function arena(t, kind = 'ranked', settings = {}) {
     async setAlarm(at) { alarmAt = at; }, async deleteAlarm() { alarmAt = null; },
     async deleteAll() { saved = undefined; },
   } };
-  const ladder = {
+  const ladder = backingLadder ?? {
     starts: 0, calls: [], receipts: new Map(), allow: true,
     async start(issued) {
       assert.deepEqual(issued, claim);
@@ -436,15 +437,40 @@ test('bot socket admission checks the reservation pinned on the first connection
   assert.equal(original.closed, undefined);
 });
 
-// Anti-cheat, accepted residual (DECISIONS.md, "Anti-cheat, 2026-11-30"): a guest who sees the opening of a rated
-// bot match (its layout; the seed is hidden since round 2) and leaves before any order gets a void. A void costs neither Elo nor an allowance
-// slot, so a guest can redraw the layout. The rule exists so a failed first connection never costs a rated game.
-test('anti-cheat residual: leaving a rated bot match before any order voids it', async t => {
-  const a = arena(t, 'bot', { bot: { id: 'marshal', k: 16 }, layout: 'short-sugar', seed: 7 });
+test('leaving a rated bot opening before any order applies the loss after grace', async t => {
+  const h = setup(t, 100_000, ['Date', 'setInterval']);
+  const before = h.lobby(0), terms = before.bots.find(bot => bot.id === 'tug');
+  const { match } = h.lobby(0, 'challenge', terms);
+  const claim = h.arena.roster(match.id, h.ids[0]);
+  const a = arena(t, 'bot', claim, h.arena);
   const left = await a.enter(0);
-  assert.equal(left.frames()[0].state.layout, 'short-sugar');
+  assert.equal(left.frames()[0].state.tick, 0);
   left.close(1000);
-  a.advance(16_000);
+  a.advance(11_950);
+  assert.equal(h.lobby(0).recent.length, 0);
+  a.advance(50);
+  await a.flush();
+  const { profile, recent } = h.lobby(0);
+  const delta = eloDelta(before.profile.rating, terms.elo, 0, terms.k);
+  assert.ok(delta < 0);
+  assert.deepEqual([recent[0].reason, recent[0].delta, profile.rating, profile.botGames],
+    ['forfeit', delta, before.profile.rating + delta, 1]);
+  assert.deepEqual((await a.enter(0)).result(), { kind: 'result', reason: 'forfeit', winner: 1 });
+});
+
+test('a failed opening frame in a rated bot duel still voids after grace', async t => {
+  const a = arena(t, 'bot', { bot: { id: 'tug', k: 32 } });
+  const start = a.ladder.start.bind(a.ladder);
+  a.ladder.start = async claim => {
+    const ws = a.match.peers[0].ws;
+    ws.send = () => { throw new Error('socket closed before the first frame'); };
+    return start(claim);
+  };
+  t.mock.method(console, 'error', () => {});
+  const left = await a.enter(0);
+  assert.equal(left.frames().length, 0);
+  assert.equal(left.closed, 1011);
+  a.advance(12_000);
   await a.flush();
   assert.deepEqual(a.ladder.calls, [{ reason: 'void', winner: null }]);
 });

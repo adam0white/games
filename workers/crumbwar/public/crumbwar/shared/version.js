@@ -13,6 +13,8 @@ export function lagCloseCode(session) {
 
 // The Worker closes a socket with this code when the page is not the version it serves. The page then reloads once.
 export const UPDATE_CODE = 4005;
+// The named room on a friend's invite has no seat for another player.
+export const ROOM_FULL_CODE = 4009;
 // A room refuses a join from a Worker of another protocol with this status. The Worker then asks for another room.
 export const STALE_ROOM_STATUS = 421;
 // Rooms from before rooms reported a protocol ran protocol 1: PROTO was 1 from the first commit until this check.

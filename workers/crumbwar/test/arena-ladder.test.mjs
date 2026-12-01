@@ -416,12 +416,105 @@ test('tester unlock persists all five opponents for one guest and preserves rati
     assert.deepEqual(after.bots.map(bot => bot.ratedLeft), before.bots.map(bot => bot.ratedLeft));
     assert.ok(after.bots.every(bot => bot.unlocked && bot.beaten && !bot.won));
     assert.ok(h.make().lobby(h.ids[0]).bots.every(bot => bot.beaten));
-    const rows = h.db.prepare('SELECT bot FROM bot_unlocks WHERE player=? ORDER BY bot').all(h.ids[0]);
-    assert.deepEqual(rows.map(row => row.bot), ['marshal', 'pollen', 'rival', 'tempo', 'tug']);
+    const marshal = after.bots.find(bot => bot.id === 'marshal');
+    assert.deepEqual([marshal.rated, marshal.k, marshal.reason], [false, 0, 'tester-unlock']);
   }
   assert.ok(h.lobby(1).bots.every(bot => !bot.beaten));
   assert.equal(h.lobby(1).bots.find(bot => bot.id === 'marshal').unlocked, false);
-  assert.ok(challenge(h, 'marshal').rated);
+  // Current Elo already unlocked Rival; the button does not change its terms.
+  assert.ok(terms(h, 'rival').rated);
+  const match = challenge(h, 'marshal');
+  assert.deepEqual([match.rated, match.k, match.unratedReason], [false, 0, 'tester-unlock']);
+  settleBot(h, match, 'horn', 0);
+  const after = h.lobby(0);
+  assert.equal(after.profile.rating, before.profile.rating);
+  assert.equal(after.profile.botGames, before.profile.botGames);
+  assert.equal(after.recent[0].unratedReason, 'tester-unlock');
+  assert.equal(after.bots.find(bot => bot.id === 'marshal').ratedLeft, 3);
+});
+
+test('a win over the preceding bot earns rated access before or after pressing the tester button', t => {
+  const h = setup(t);
+  for (const index of [0, 1]) {
+    if (index === 0) h.lobby(index, 'tester-unlock');
+    const rival = h.lobby(index).bots.find(bot => bot.id === 'rival');
+    const match = h.lobby(index, 'challenge', rival).match;
+    const claim = h.arena.roster(match.id, h.ids[index]);
+    assert.ok(h.arena.start(claim));
+    assert.ok(h.arena.settle(claim, { reason: 'horn', winner: 0 }).applied);
+    h.lobby(index, 'tester-unlock');
+    const marshal = h.make().lobby(h.ids[index]).bots.find(bot => bot.id === 'marshal');
+    assert.deepEqual([marshal.reason, marshal.k], ['eligible', 32]);
+    const earned = h.lobby(index, 'challenge', marshal).match;
+    assert.deepEqual([earned.rated, earned.k, earned.unratedReason], [true, 32, undefined]);
+  }
+});
+
+test('upgrading old tester grants preserves predecessor wins and past Elo unlocks', t => {
+  const h = setup(t);
+  for (const index of [0, 1, 2, 3]) h.lobby(index);
+  // One tester beat the predecessor, another reached the threshold and then fell below it.
+  const rival = h.lobby(1).bots.find(bot => bot.id === 'rival');
+  const match = h.lobby(1, 'challenge', rival).match;
+  const claim = h.arena.roster(match.id, h.ids[1]);
+  assert.ok(h.arena.start(claim));
+  assert.ok(h.arena.settle(claim, { reason: 'horn', winner: 0 }).applied);
+  // Under the old tester grant the win did not issue another unlock receipt.
+  h.db.prepare('UPDATE bot_terms SET unlocked=NULL WHERE match=?').run(match.id);
+  for (let i = 0; i < 8; i++) {
+    const opponent = crypto.randomUUID();
+    h.arena.lobby(opponent);
+    h.db.prepare('UPDATE players SET rating=? WHERE id=?').run(h.lobby(2).profile.rating, opponent);
+    h.arena.lobby(opponent, 'join');
+    const paired = h.lobby(2, 'join').match;
+    const played = h.arena.roster(paired.id, h.ids[2]);
+    assert.ok(h.arena.start(played));
+    const seat = played.players.indexOf(h.ids[2]);
+    assert.ok(h.arena.settle(played, { reason: 'forfeit', winner: i < 7 ? seat : 1 - seat }).applied);
+    h.advance(76_000);
+  }
+  const marshal = h.lobby(2).bots.find(bot => bot.id === 'marshal');
+  assert.ok(marshal.rated && h.lobby(2).profile.rating < marshal.unlockElo);
+  h.db.exec('ALTER TABLE bot_unlocks DROP COLUMN earned');
+  for (const index of [0, 1, 2, 3]) {
+    for (const bot of ['pollen', 'tug', 'tempo', 'rival', 'marshal']) {
+      h.db.prepare('INSERT OR IGNORE INTO bot_unlocks(player,bot) VALUES(?,?)').run(h.ids[index], bot);
+    }
+    // The earliest tester button only wrote the grants.
+    if (index !== 3) h.db.prepare('UPDATE players SET tester_unlock=1 WHERE id=?').run(h.ids[index]);
+  }
+  for (const index of [0, 1, 2, 3]) {
+    const arena = h.make();
+    const status = arena.lobby(h.ids[index]);
+    assert.ok(status.bots.every(bot => bot.unlocked));
+    const bot = status.bots.find(item => item.id === 'marshal');
+    const terms = arena.lobby(h.ids[index], 'challenge', bot).match;
+    assert.equal(terms.k, index === 1 || index === 2 ? 32 : 0);
+    if (!terms.k) assert.equal(terms.unratedReason, 'tester-unlock');
+  }
+});
+
+test('legacy calibration evidence resolves an Elo peak between the two Marshal thresholds', t => {
+  const h = setup(t);
+  for (const index of [0, 1]) {
+    h.lobby(index);
+    h.db.prepare('UPDATE players SET rating=1601 WHERE id=?').run(h.ids[index]);
+    const practice = h.lobby(index, 'practice').match;
+    const claim = h.arena.roster(practice.id, h.ids[index]);
+    assert.ok(h.arena.settle(claim, { reason: 'void', winner: null }).applied);
+    h.db.prepare('UPDATE match_settings SET version=? WHERE match=?')
+      .run(index === 0 ? 'haul-bots-2' : 'haul-bots-3', practice.id);
+    h.db.prepare('UPDATE players SET rating=1500,tester_unlock=1 WHERE id=?').run(h.ids[index]);
+  }
+  h.db.exec('ALTER TABLE bot_unlocks DROP COLUMN earned');
+  for (const index of [0, 1]) {
+    h.db.prepare("INSERT INTO bot_unlocks(player,bot) VALUES(?,'marshal')").run(h.ids[index]);
+  }
+  const arena = h.make();
+  for (const index of [0, 1]) {
+    const marshal = arena.lobby(h.ids[index]).bots.find(bot => bot.id === 'marshal');
+    assert.equal(marshal.reason, index === 0 ? 'eligible' : 'tester-unlock');
+  }
 });
 
 test('a provisional rating unlocks exactly 100 below the anchor and the unlock survives a loss', t => {
@@ -654,13 +747,12 @@ test('an idle bot-only player keeps earned progress and a tester-unlocked guest 
   h.lobby(1, 'tester-unlock');
   const voided = h.lobby(1, 'practice').match;
   assert.ok(h.arena.settle(h.arena.roster(voided.id, h.ids[1]), { reason: 'void', winner: null }).applied);
-  const unlocks = h.db.prepare('SELECT bot FROM bot_unlocks WHERE player=?');
-  assert.ok(unlocks.all(h.ids[1]).length > 0);
+  assert.ok(h.lobby(1).bots.every(bot => bot.unlocked));
   await h.ready();
   h.advance(31 * 86_400_000);
   await h.arena.alarm();
   assert.ok(h.db.prepare('SELECT id FROM players WHERE id=?').get(h.ids[1]));
-  assert.ok(unlocks.all(h.ids[1]).length > 0);
+  assert.ok(h.make().lobby(h.ids[1]).bots.every(bot => bot.unlocked));
   const after = h.make().lobby(h.ids[0]);
   assert.deepEqual(after.profile, before.profile);
   assert.deepEqual(after.recent, before.recent);

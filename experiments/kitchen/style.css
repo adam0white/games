@@ -18,7 +18,8 @@ p { margin: .35em 0; }
 .row { display: flex; justify-content: center; flex-wrap: wrap; }
 button { font: inherit; font-weight: bold; color: var(--ink); background: #ffe7c4; border: 2.5px solid var(--ink); border-radius: 16px; padding: .4em 1em; margin: .25em; min-height: 48px; min-width: 7em; touch-action: manipulation; cursor: pointer; box-shadow: 0 4px 0 var(--ink); }
 button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
-button.main { background: var(--accent); color: #fff; font-size: 1.3em; min-width: 9em; text-shadow: 0 2px 0 #0004; }
+button.main { background: #ff6122; color: #fff;   /* the accent hue, darkened just enough for white text at 3:1 (large-text AA) */
+  font-size: 1.3em; min-width: 9em; text-shadow: 0 2px 0 #0004; }
 button:disabled { opacity: .45; }
 button.small { min-width: 0; font-size: 15px; }
 .desk { display: none; } @media (pointer: fine) { .desk { display: block; } }
@@ -150,7 +151,7 @@ button.small { min-width: 0; font-size: 15px; }
 #storyMission .rw { white-space: nowrap; font-weight: 900; }
 #storyMission i.coin, #mission i.coin { width: 14px; height: 14px; vertical-align: -2px; }
 #storyBtns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; flex-wrap: wrap; }
-#storyBtns button { min-height: 44px; padding: .25em 1em; font-size: 16px; }
+#storyBtns button { min-height: 44px; padding: .25em 1em; font-size: 16px; } #storyBtns button.main { font-size: 19px; }   /* white on orange needs large text: 19 px bold */
 /* Mission chip under the rank pill */
 #mission { position: fixed; right: calc(10px + env(safe-area-inset-right)); bottom: calc(142px + env(safe-area-inset-bottom)); max-width: min(calc(100vw - 212px - env(safe-area-inset-left) - env(safe-area-inset-right)), 300px);   /* clear of the 178 px ticket on the left */ display: none; font-size: 12px; font-weight: 700; background: #fffdf5e8; border: 2px solid var(--ink); border-radius: 12px; padding: 3px 8px; pointer-events: none; }
 #mission div { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }   /* the count leads, so a clipped line still shows it */
@@ -318,7 +319,7 @@ body.rush.mis #banner { top: calc(var(--rb, 150px) + 46px); }
 @media (prefers-reduced-motion: reduce) { #swap.cook, #swap.burn { animation: none; } }
 
 /* Loading: the Play button fills as the models arrive, with moving stripes, and is not greyed like a dead button. */
-button.main.loading, button.main.loading:disabled { opacity: 1; cursor: progress; position: relative; overflow: hidden; background: linear-gradient(90deg, var(--accent) var(--load, 0%), #b9a58c var(--load, 0%)); }
+button.main.loading, button.main.loading:disabled { opacity: 1; cursor: progress; position: relative; overflow: hidden; background: linear-gradient(90deg, #ff6122 var(--load, 0%), #b9a58c var(--load, 0%)); }
 button.main.loading::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(-45deg, #ffffff38 0 10px, #0000 10px 20px); background-size: 28.28px 28.28px; animation: loadStripe .9s linear infinite; pointer-events: none; }
 @keyframes loadStripe { to { background-position: 28.28px 0; } }
 @media (prefers-reduced-motion: reduce) { button.main.loading::after { animation: none; } }
@@ -331,5 +332,11 @@ button.main.loading::after { content: ''; position: absolute; inset: 0; backgrou
 .juggleNote { margin: 2px 6px 6px; opacity: .8; }
 #play.main { width: 9.6em; white-space: nowrap; overflow: hidden; text-overflow: clip; }   /* one size loading and ready, so nothing on the card moves when it turns */
 
-/* Reduced motion: one-off and endless animations shrink to their end state. */
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+/* Reduced motion: no pops, shakes or pulses. Messages that fade out (floaters, the splat) still show, fading in place. */
+@media (prefers-reduced-motion: reduce) {
+  .coin.bump, #ticket.pop, #ticket.shake, .trow.bump img, #coachText, .bld.new, #starGo.ready, #story, #wheelBtn.hot, #wheelRing, #rush.pop, #rushClock.low { animation: none !important; }
+  .floater { animation: calmFloat 1s linear forwards !important; } .floater.pay { animation-duration: 1.25s !important; }
+  #splat.go i, #splat.go img { animation: calmSplat 1.9s linear forwards !important; }
+}
+@keyframes calmFloat { 0% { transform: translate(-50%, -60%); opacity: 0; } 12% { opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(-50%, -60%); opacity: 0; } }
+@keyframes calmSplat { 0% { transform: translate(-50%, -50%); opacity: 0; } 10% { opacity: .92; } 70% { opacity: .92; } 100% { transform: translate(-50%, -50%); opacity: 0; } }

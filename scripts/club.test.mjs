@@ -30,7 +30,7 @@ test('the device list: checked on read, at most five, one per code', () => {
 
 test('links: /today/?club=CODE, read back only when it is a real code', () => {
   const where = new URL('https://play.adamwhite.work/lantern/?daily=1#x');
-  assert.equal(clubLink('ABCDEFGH', where), 'https://play.adamwhite.work/today/?club=ABCDEFGH');
+  assert.equal(clubLink('ABCDEFGH', where), 'https://play.adamwhite.work/today/?club=ABCDEFGH&src=friend');
   assert.equal(clubFromLink(new URL('https://play.adamwhite.work/today/?club=abcd-efgh')), 'ABCDEFGH');
   for (const bad of ['?club=ABCDEFGI', '?club=ABC', '?club=', '', '?table=ABCDEFGH']) assert.equal(clubFromLink(new URL('https://play.adamwhite.work/today/' + bad)), '', bad);
   assert.equal(cleanClubCode('<script>'), '');
