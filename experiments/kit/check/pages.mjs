@@ -1004,9 +1004,9 @@ export const pageRuns = {
     await page.evaluate(() => { const n = JSON.parse(localStorage.getItem('hub:c:night')); n.stops['night-sand'].before = -1; localStorage.setItem('hub:c:night', JSON.stringify(n)); });
     await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
     await until(page, () => document.querySelector('#stops li:nth-child(2) .lamp').textContent === '✦', 'a page restored from the cache redraws its marks');
-    // kit/home.js, as a wired game would use it. Opened without ?from=small: no link back.
+    // kit/home.js, as a wired game would use it. Opened without ?from=small: no link back, a link on to the all-games page.
     await page.goto(`${base}/kit/`);
-    assert.equal(await page.evaluate(async () => { const { home } = await import('/kit/home.js'); const d = document.createElement('div'); document.body.append(d); home(null, { back: [d] }); return d.children.length; }), 0, 'no back link when not opened from the home');
+    assert.deepEqual(await page.evaluate(async () => { const { home } = await import('/kit/home.js'); const d = document.createElement('div'); document.body.append(d); home(null, { back: [d] }); return [...d.children].map(a => `${a.className} ${a.getAttribute('href')}`); }), ['kit-home kit-home-hub /'], 'no back link when not opened from the home; More games to / instead');
     await page.goto(`${base}/kit/?from=small`);
     const back = await page.evaluate(async () => {
       const { home } = await import('/kit/home.js'); const d = document.createElement('div'); document.body.append(d);
