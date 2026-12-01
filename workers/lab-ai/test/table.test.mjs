@@ -246,7 +246,7 @@ test('codes and links', () => {
   for (let i = 0; i < 50; i++) assert.match(newCode(), /^[A-HJ-NP-Z]{4}$/);
   assert.equal(cleanCode(' ab-cd '), 'ABCD'); assert.equal(cleanCode('abc'), ''); assert.equal(cleanCode('ab1cd'), 'ABCD');
   const where = { href: 'https://play.adamwhite.work/small/pitch/?look=1#x' };
-  assert.equal(linkFor('ABCD', where), 'https://play.adamwhite.work/small/pitch/?room=ABCD&src=friend'); // src=friend since 128c1db2 (kit/friend.js)
+  assert.equal(linkFor('ABCD', where), 'https://play.adamwhite.work/small/pitch/?room=ABCD'); // KNOWN-BAD PROBE src=friend since 128c1db2 (kit/friend.js)
   assert.equal(codeFromLink({ href: 'https://play.adamwhite.work/small/pitch/?room=abcd' }), 'ABCD');
   assert.equal(codeFromLink({ href: 'https://play.adamwhite.work/small/pitch/' }), '');
 });
