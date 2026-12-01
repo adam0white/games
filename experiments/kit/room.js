@@ -35,7 +35,7 @@ function seatKey(game, code, store) {
   return key;
 }
 
-export function table({ game, version = 1, name = () => '', onState = () => {}, onMove = () => {}, onSeats = () => {}, onGame = () => {}, onAgain = () => {}, onStatus = () => {},
+export function table({ game, version = 1, name = () => '', onState = () => {}, onMove = () => {}, onSeats = () => {}, onGame = () => {}, onAgain = () => {}, onRefused = () => {}, onStatus = () => {},
   Socket = globalThis.WebSocket, where = globalThis.location, store = (() => { try { return globalThis.localStorage; } catch { return null; } })(), timers = globalThis }) {
   let socket = null, epoch = 0, code = '', key = '', tries = 0, timer = null, wanted = false;
   // `count` is how many moves of the current game this page has been handed. `pending` is a move sent and not yet seen back.
@@ -82,6 +82,8 @@ export function table({ game, version = 1, name = () => '', onState = () => {}, 
       onMove(q.s, q.m, q.i);
     } else if (q.t === 'game') { count = 0; pending = null; onGame({ game: q.game, seed: q.seed }); }
     else if (q.t === 'again') onAgain(q.s);
+    // The table's referee refused this page's move (workers/lab-ai REFEREES): forget it, so the page can move again.
+    else if (q.t === 'refused' && pending && pending.i === q.i) { pending = null; onRefused(q.i); }
   }
   // A phone that comes back to the page reconnects at once instead of waiting out the timer.
   const wake = () => { if (wanted && globalThis.document?.visibilityState !== 'hidden' && (!socket || socket.readyState > 1)) { tries = 0; connect(); } };
