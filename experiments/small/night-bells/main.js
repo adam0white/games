@@ -53,6 +53,13 @@ const chapterOf = n => Math.ceil(n / 8);
 
 let palette = palettes[save.look], mode = 'menu', selected = unlocked(), chapter = chapterOf(selected), s = create(3, 17);
 let W = 0, H = 0, dpr = 1, top = 0, bottom = 0, safeLeft = 0, safeRight = 0;
+// Where the menu's words start (the first shown line of the menu card), so the belfry is drawn above them and never
+// behind the title or the level tabs (a Pixel 7, 412 x 915, had a bell on the eyebrow and the frame across "9-16").
+let menuTop = Infinity, menuBelfry = false; // menuBelfry: the roof's y while the menu draws a belfry, else false
+function measureMenu() {
+  const first = [...document.querySelectorAll('#menu .card > *')].find(e => e.offsetHeight);
+  menuTop = first ? first.getBoundingClientRect().top : Infinity;
+}
 let accumulator = 0, last = performance.now(), queue = [], activePointer = null, burst = 0, ringTime = 0;
 let pads = [], positions = [], markers = [], gallery = {}, fx = [], winPos = [], pops = new Float32Array(88), cueKey = '';
 let strikes = [], replay = null, replayFlash = [0, 0, 0], ropeFlash = 0, songAt = 0;
@@ -298,7 +305,9 @@ function layout() {
   pads = s.bells.map((_, i) => ({ x: left + span * (i + .5) / n, y: H - bottom - clearance, r: Math.min(43, (span / n - 16) / 2) }));
   pads.forEach((p, i) => Object.assign($('pad'+i).style, { left:`${p.x-p.r-7}px`, top:`${p.y-p.r-7}px`, width:`${2*p.r+14}px`, height:`${2*p.r+14}px` }));
 }
-addEventListener('resize', layout);
+addEventListener('resize', () => { layout(); measureMenu(); });
+// The card changes height with the language, the chapter and the lab notice.
+try { new ResizeObserver(measureMenu).observe($('menu').firstElementChild); } catch { addEventListener('load', measureMenu); }
 function spark(i, rankK) {
   const p = positions[i]; if (!p || reduced) { pops[Math.max(0, Math.min(87, rankK))] = .5; return; }
   fx.push({ kind: 'spark', x: p.x, y: p.y, k: Math.max(0, Math.min(87, rankK)), t: 0, life: .55, c: palette.bells[i] });
@@ -365,7 +374,16 @@ function village() {
 function tower() {
   const n = s.bells.length, sideMenu = mode === 'menu' && landscape.matches;
   const span = Math.min(sideMenu ? W * .3 : W - 34, 480), center = sideMenu ? W * .2 : W / 2, left = center - span / 2;
-  const roof = top + Math.max(H * .17, mode === 'menu' ? 0 : 112), base = roof + H * .29;
+  let roof = top + Math.max(H * .17, mode === 'menu' ? 0 : 112), base = roof + H * .29;
+  // On the portrait menu the belfry fits in the room above the card: it is lowered no further than the card's first line,
+  // and raised (down to just under the safe area) when that room is short. The bells' ropes shorten with it.
+  if (mode === 'menu' && !sideMenu && Number.isFinite(menuTop)) {
+    const floor = menuTop - 16;
+    // Too little room (a short phone, where the card fills the screen): no belfry on the menu at all.
+    if (floor - top < 150) { positions = []; markers = []; menuBelfry = false; return; }
+    if (base + 8 > floor) { base = floor - 8; roof = base - Math.min(H * .29, Math.max(150, base - top - 70)); }
+  }
+  menuBelfry = roof;
   g.fillStyle = palette.stone; g.fillRect(left - 10, roof - 14, span + 20, 16); g.fillStyle = palette.edge; g.fillRect(left - 15, roof - 18, span + 30, 5);
   g.fillStyle = palette.stone; g.fillRect(left - 7, roof, 9, base - roof + 8); g.fillRect(left + span - 2, roof, 9, base - roof + 8);
   // A shared beam (coupled or synced bells) is drawn as one heavy beam through the pivots.
@@ -461,7 +479,11 @@ function draw() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, palette.sky); bg.addColorStop(.7, palette.horizon); bg.addColorStop(1, palette.sky); g.fillStyle = bg; g.fillRect(0, 0, W, H);
   for (let i = 0; i < 45; i++) { const x = ((i * 83 + 19) % 397) / 397 * W, y = ((i * 47 + 13) % 271) / 271 * H * .55; circle(x, y, i % 5 === 0 ? 1.4 : .7, palette.ink + (i % 3 === 0 ? '88' : '40')); }
-  circle(W * .83, H * .11 + top, 17, palette.ink); circle(W * .83 - 7, H * .11 + top - 5, 16, palette.sky);
+  // The moon stays above the belfry's roof when the menu has raised it.
+  // On the menu it also keeps clear of the card, and is left out where the card leaves no sky.
+  let moonY = H * .11 + top;
+  if (mode === 'menu' && !landscape.matches) moonY = Math.min(moonY, menuBelfry !== false ? menuBelfry - 44 : menuTop - 30);
+  if (moonY >= top + 20) { circle(W * .83, moonY, 17, palette.ink); circle(W * .83 - 7, moonY - 5, 16, palette.sky); }
   village(); tower();
   if (burst > 0 && !reduced) { g.globalAlpha = burst * .10; g.fillStyle = palette.accent; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
   if (mode !== 'menu') {
