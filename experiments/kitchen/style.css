@@ -262,7 +262,7 @@ button.small { min-width: 0; font-size: 15px; }
 #rush small { color: #e89a00; }
 #rushRow { gap: 8px; flex-wrap: nowrap; }
 #menu .lane { margin: 8px 0 2px; font-size: 12px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; opacity: .62; } #menu .lane:empty { display: none; }
-#rush.main { background: #ffb347; } #rush.main small { color: #7a4300; text-shadow: none; }   /* the Rush lane: as wide as the Day button, its own colour */
+#rush.main { background: #ffb347; color: var(--ink); text-shadow: none; }   /* ink on amber (about 9:1): white was 1.8:1 */ #rush.main small { color: #7a4300; text-shadow: none; }   /* the Rush lane: as wide as the Day button, its own colour */
 #rushRow button { position: relative; display: inline-flex; flex-direction: column; align-items: center; line-height: 1.15; } #rushRow small { color: #b96f00; font-size: .72em; }
 /* the ladder: one pip a shift, scrolled sideways when they do not fit */
 #nights { display: flex; gap: 4px; overflow-x: auto; justify-content: safe center; padding: 2px 4px 8px; scrollbar-width: none; } #nights::-webkit-scrollbar { display: none; } #nights:empty { display: none; }
