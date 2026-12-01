@@ -5,6 +5,7 @@ import { home } from '../../kit/home.js';
 import { lab } from '../../kit/lab.js';
 import { isPauseKey, onLeave } from '../../kit/pause.js';
 import { shareLink } from '../../kit/room.js';
+import { withSrc } from '../../kit/friend.js';
 import { read, readJson, readNumber, write, writeJson } from '../../kit/save.js';
 import { screens } from '../../kit/screens.js';
 import { noZoom } from '../../kit/zoom.js';
@@ -438,7 +439,7 @@ function picture() {
   } catch { return Promise.resolve(null); }
 }
 // The link opens the same day's bench for whoever receives it.
-const shareUrl = () => location.origin + location.pathname + '?daily&day=' + today;
+const shareUrl = () => withSrc(location.origin + location.pathname + '?daily&day=' + today);
 window.splitlightShareUrl = () => shareUrl();
 async function shareResult() {
   const text = shareLine(), url = shareUrl();

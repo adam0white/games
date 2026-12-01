@@ -560,7 +560,7 @@ for (const [lang, words] of Object.entries(tables)) {
       assert.ok(p.get('invite-host').visible);
       await p.press('invite-host');
       check('share', 'cancelInvite');
-      assert.match(p.get('invite-url').value, /\/haul\/#invite=/);
+      assert.match(p.get('invite-url').value, /\/haul\/\?src=friend#invite=/, 'the invite counts as a friend\'s link');
       p.network.fail = true;
       await p.poll();
       check('retry');

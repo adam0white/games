@@ -9,15 +9,19 @@
 //     onStatus(status) {} });   // 'connecting' | 'live' | 'waiting' (retrying) | 'full' | 'version' | 'closed' | 'off'
 //   t.open(code) · t.move([..]) · t.again() · t.leave() · t.code · newCode() · linkFor(code) · codeFromLink() · share(code, words)
 
+import { withSrc } from './friend.js';
+
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export function newCode(random = Math.random) { let s = ''; for (let i = 0; i < 4; i++) s += LETTERS[Math.floor(random() * LETTERS.length)]; return s; }
 export const cleanCode = v => { const s = String(v ?? '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); return s.length === 4 ? s : ''; };
-export function linkFor(code, where = globalThis.location) { const u = new URL(where.href); u.search = ''; u.hash = ''; u.searchParams.set('room', code); return u.href; }
+export function linkFor(code, where = globalThis.location) { const u = new URL(where.href); u.search = ''; u.hash = ''; u.searchParams.set('room', code); return withSrc(u.href); } // src=friend: friend.js
 export function codeFromLink(where = globalThis.location) { try { return cleanCode(new URL(where.href).searchParams.get('room')); } catch { return ''; } }
 
 // Hand the link to the phone's share sheet; where there is none, copy it. Resolves to 'shared', 'copied' or 'shown'.
+// Every link it hands on carries src=friend (friend.js); a builder that tags its own link first loses nothing.
 export async function share(code, words = 'Play with me') { return shareLink(linkFor(code), words); }
 export async function shareLink(url, words = 'Play with me') { // any link; the same three answers
+  url = withSrc(url);
   try { if (navigator.share) { await navigator.share({ text: words, url }); return 'shared'; } } catch (e) { if (e?.name === 'AbortError') return 'shown'; }
   try { await navigator.clipboard.writeText(url); return 'copied'; } catch { return 'shown'; }
 }

@@ -13,6 +13,7 @@ import { hint } from '../../kit/hint.js?v=3';
 import { read, write } from '../../kit/save.js';
 import { settings } from '../../kit/settings.js';
 import { shareLink } from '../../kit/room.js';
+import { withSrc } from '../../kit/friend.js';
 import { t, lang } from '../words.js?v=8';
 import * as link from './flame-link.js';
 import { createRun, step, newChain, followEmbers, PACES, DIFFICULTIES } from './flame-sim.js';
@@ -554,7 +555,7 @@ export function mode(page) {
     if (!mayPass()) return;
     const name = nameNow(); nameIn.value = name; write(NAME_KEY, name);
     made = link.addCarrier(chain, name, run.distance, passLevel(), nextSeed, run.difficulty);
-    madeUrl = link.linkFor(made, location.href);
+    madeUrl = withSrc(link.linkFor(made, location.href)); // src=friend for the visit count
     let words = made.count === 1 ? t('flameShareOne', { m: num(run.distance) }) : t('flameShare', { n: num(made.count), m: num(run.distance) });
     if (opt.flameMilestone === 'on') words += ' ' + t('flameInviteMark', { km: num(nextKm(made.total)) });
     const got = received(), sent = passLevel(), sending = shareLink(madeUrl, words); // no await before it: the share sheet needs the tap

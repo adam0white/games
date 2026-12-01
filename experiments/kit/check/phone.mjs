@@ -1587,7 +1587,7 @@ const GAMES = {
     assert.equal(await page.inputValue('#flameName'), 'Old Sam', 'the name the lab page saved');
     await page.fill('#flameName', 'Deniz <i>'); await page.click('#flamePass');
     await until(page, () => window.lanternMode().how, 'the link is made');
-    m = await mode(); assert.match(m.link, /\/lantern\/\?mode=flame#f=3~[0-9a-f]{8}~2~\d+~\d+~\d+~1840:Sam~\d+-gentle:Deniz%20i$/, 'one new format, the chain one longer, the name as plain text');
+    m = await mode(); assert.match(m.link, /\/lantern\/\?mode=flame&src=friend#f=3~[0-9a-f]{8}~2~\d+~\d+~\d+~1840:Sam~\d+-gentle:Deniz%20i$/, 'one new format, the chain one longer, the name as plain text');
     for (let i = 0; i < 80 && !labRuns(page, 'lantern').some(r => r.data.outcome === 'dawn'); i++) await sleep(100);
     const run = labRuns(page, 'lantern').find(r => r.data.outcome === 'dawn'); assert.ok(run, 'the leg is recorded');
     assert.deepEqual([run.data.start.mode, run.data.start.flamePace, run.data.start.flameView, run.data.start.flameBrighter, run.data.start.linkFormat, run.data.start.carrier, run.data.start.arrived], ['flame', 'calm', 'horizon', 'on', 'a', 2, 47], 'the start holds the settings and the link');
@@ -1692,19 +1692,19 @@ const GAMES = {
     assert.equal(posts, 0, 'a dare takes no board ticket and sends no score'); assert.equal(await page.evaluate(() => localStorage.getItem('lantern-best-endless')), null, 'a dare is not a best endless score');
     await page.evaluate(() => { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => { throw new Error('none'); } }, configurable: true }); });
     await page.click('#dareSend'); await until(page, () => !document.getElementById('dareUrl').hidden, 'with no share sheet and no clipboard the link is shown');
-    assert.match(await page.inputValue('#dareUrl'), /\/lantern\/\?dare=k2j9x\.\d+\.1\.Ada$/, 'the link back: the same river, this score, this name');
+    assert.match(await page.inputValue('#dareUrl'), /\/lantern\/\?dare=k2j9x\.\d+\.1\.Ada&src=friend$/, 'the link back: the same river, this score, this name');
     assert.ok(await page.isHidden('#dareAsk'), 'a player with a name is not asked for one');
     assert.match(await page.textContent('#dareNote'), /your score and your name in it\.$/, 'the note says what the link carries');
     // Name asked at the first dare tap (share loop, 2026-11-27): optional; an empty field sends a link with no name and no trailing dot.
     const share0 = await page.evaluate(() => localStorage.getItem('lantern-share'));
     await page.evaluate(() => localStorage.removeItem('lantern-name'));
     await page.click('#dareSend'); assert.ok(await page.isVisible('#dareName'), 'with no name, the first dare tap asks for one'); assert.equal(await page.textContent('#dareSend'), 'Send the dare');
-    await page.click('#dareSend'); await until(page, () => /dare=k2j9x\.\d+\.1$/.test(document.getElementById('dareUrl').value), 'an empty name sends a link that ends at the number');
+    await page.click('#dareSend'); await until(page, () => /dare=k2j9x\.\d+\.1&src=friend$/.test(document.getElementById('dareUrl').value), 'an empty name sends a link that ends at the number');
     assert.match(await page.textContent('#dareNote'), /and no name\.$/, 'the note says the link has no name in it'); assert.equal((await page.evaluate(() => localStorage.getItem('lantern-dare-asked'))), '1');
     await page.click('#dareSend'); assert.ok(await page.isHidden('#dareAsk'), 'asked once: the next dare is sent without asking');
     await page.evaluate(() => localStorage.removeItem('lantern-dare-asked'));
     await page.click('#dareSend'); await page.fill('#dareName', 'Bo'); await page.keyboard.press('p'); assert.equal((await page.evaluate(() => window.lanternState().screen)), 'card', 'typing P in the name does nothing else');
-    await page.fill('#dareName', 'Bo'); await page.click('#dareSend'); await until(page, () => /dare=k2j9x\.\d+\.1\.Bo$/.test(document.getElementById('dareUrl').value), 'a typed name rides in the link');
+    await page.fill('#dareName', 'Bo'); await page.click('#dareSend'); await until(page, () => /dare=k2j9x\.\d+\.1\.Bo&src=friend$/.test(document.getElementById('dareUrl').value), 'a typed name rides in the link');
     assert.equal(await page.evaluate(() => localStorage.getItem('lantern-name')), 'Bo', 'the name is kept under the board\'s own key'); assert.equal(await page.evaluate(() => localStorage.getItem('lantern-share')), share0, 'and shares nothing by itself');
     // Back on the menu, a finished dare shows its result and Send it back, not the dare again.
     await page.click('#toMenu'); assert.match(await page.textContent('#dareText'), /You beat Sam by \d+ points\.$/); assert.ok(await page.isVisible('#dareText'));
@@ -1716,7 +1716,7 @@ const GAMES = {
     await page.click('#dareGo'); assert.ok(await page.isVisible('#menuDareAsk #dareName'), 'Send it back asks for a name too');
     await page.fill('#dareName', 'Bo'); await page.keyboard.press('Enter');
     await until(page, () => !document.getElementById('dareUrl').hidden, 'Send it back shows the fallback link');
-    assert.match(await page.inputValue('#menuDareShare #dareUrl'), /dare=k2j9x\.\d+\.1\.Bo$/, 'the menu uses the same link input');
+    assert.match(await page.inputValue('#menuDareShare #dareUrl'), /dare=k2j9x\.\d+\.1\.Bo&src=friend$/, 'the menu uses the same link input');
     assert.equal(await page.locator('#menuDareShare #dareUrl').evaluate(el => el.readOnly && el.selectionEnd === el.value.length && getComputedStyle(el).userSelect === 'text'), true, 'the link can be selected');
     await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('lantern-dare-done')); d.n = 0; localStorage.setItem('lantern-dare-done', JSON.stringify(d)); });
     await page.reload(); await until(page, () => window.lanternState, 'reload a zero result');
