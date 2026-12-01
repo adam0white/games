@@ -3,7 +3,9 @@
 // Two shapes arrive under format 'kit-lab/1':
 //   parts (since 2026-11-26): every record of a run has data.part (0, 1, ...); the last has final: true and parts: n.
 //     Each part holds only the trace (and, past the old event limits, the game events) since the one before, so a run
-//     is all its parts in order. Only the last names the run's start.
+//     is all its parts in order. Only the last names the run's start. A part sent as the page was hidden (since
+//     2026-12-01) also carries data.sofar = { start, events not yet sent }; it is used only when no final part arrived,
+//     so a phone run that was put away and never shown again keeps its start and game events (lab-5w7.83).
 //   one record per run (before): the run record when it ended, and sometimes an earlier copy sent when the page was
 //     hidden (outcome null). The latest copy with an outcome wins, else the latest copy.
 // joinRuns(records) takes any linked records (other kinds and other formats are ignored) and returns one record per
@@ -35,17 +37,23 @@ export function joinRuns(records) {
     const missing = [];
     for (let i = 0; i < expected; i++) if (!byPart.has(i)) missing.push(i);
     const last = final ?? parts.at(-1);
+    // Without a final part, the newest hide-time copy of the run so far fills in, unless a later part already sent those
+    // events (a part past the event limits sends and clears them).
+    const sofarAt = final ? -1 : parts.findLastIndex(r => r.data.sofar);
+    const sofar = sofarAt >= 0 ? parts[sofarAt].data.sofar : null;
+    const sofarEvents = sofar && !parts.slice(sofarAt + 1).some(r => r.data.events?.length) ? sofar.events ?? [] : [];
     out.push({
       ...last,
       data: {
         ...last.data,
         started: parts[0].data.started,
-        start: parts[0].data.start ?? last.data.start,
+        start: parts[0].data.start ?? last.data.start ?? sofar?.start ?? null,
         env: parts[0].data.env ?? last.data.env,
-        events: parts.flatMap(r => r.data.events ?? []),
+        events: [...parts.flatMap(r => r.data.events ?? []), ...sofarEvents],
         trace: parts.flatMap(r => r.data.trace ?? []),
         truncated: parts.some(r => r.data.truncated) || undefined,
-        joined: { parts: parts.length, missing, complete: !!final && missing.length === 0, duplicates },
+        sofar: undefined,
+        joined: { parts: parts.length, missing, complete: !!final && missing.length === 0, duplicates, ...(sofar ? { sofar: true } : {}) },
       },
     });
   }
