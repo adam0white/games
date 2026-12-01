@@ -51,7 +51,8 @@ main { padding-bottom: 56px; }
 .count { margin: -4px 0 10px; min-height: 19px; font: 500 13.5px/1.4 var(--sans); color: var(--dim); font-variant-numeric: tabular-nums; }
 .fresh { animation: fresh .32s ease-out; }
 @keyframes fresh { from { opacity: .25; } to { opacity: 1; } }
-/* The language. */
+/* The language: the switch, and beside it the smaller "+" that asks for another language (kit/lang.js). */
+.langs { display: flex; align-items: center; flex: none; }
 .lang { min-height: 44px; min-width: 44px; padding: 0 13px; border: 0; border-radius: 11px; background: none; color: var(--paper); font: 500 14px/1 var(--sans); cursor: pointer; touch-action: manipulation; }
 .lang:hover { background: #ffffff14; }
 .lang { flex: none; border: 1px solid var(--line); border-radius: 14px; background: #0000002e; }
@@ -92,7 +93,7 @@ main { padding-bottom: 56px; }
 }
 @media (max-width: 359px) {
   /* The title and the language button on one row, in both languages. */
-  h1 { font-size: 28px; } .lang { padding: 0 9px; }
+  h1 { font-size: 28px; } .lang { padding: 0 9px; } .top { column-gap: 8px; }
   /* The filter buttons on one row: tighter. */
   .who { flex-wrap: nowrap; gap: 4px; }
   .who button { padding: 0 9px; font-size: 13.5px; }
