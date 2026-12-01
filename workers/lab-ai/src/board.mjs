@@ -121,14 +121,18 @@ function roll(sql, day, bots = null, now = Date.now()) {
   const stored = getMeta(sql, 'day');
   if (stored < day) { sql.exec('DELETE FROM scores'); setMeta(sql, 'day', day); }
   const current = stored > day ? stored : day;
-  if (bots && getMeta(sql, 'bots') !== current) boardBots(sql, current, bots, now);
+  // Seeding never fails the request that set it off: whatever goes wrong is logged and the board answers without it.
+  if (bots && getMeta(sql, 'bots') !== current) { try { boardBots(sql, current, bots, now); } catch (error) { console.error(error); } }
 }
 /** Write the day's bot rows, replacing any older ones. Reached only from inside the Durable Object, never from a post. */
 export function boardBots(sql, day, bots, now) {
   tables(sql);
   let rows = [];
   // The runs are the same for everyone, so a failure would fail again: it is logged and the day is marked done all the same.
+  // null: the rows are not ready (bots.mjs slingBots); nothing is written and the day stays open, so a later call writes them.
   try { rows = bots(day, sql); } catch (error) { console.error(error); }
+  if (rows === null) return;
+  if (!Array.isArray(rows)) rows = [];
   sql.exec('DELETE FROM scores WHERE b = 1');
   for (const r of rows) {
     if (!/^bot:[a-z]{1,16}$/.test(r.id) || !Number.isInteger(r.s) || r.s < 1 || r.s > BOARD.maxScore) continue;
@@ -136,6 +140,21 @@ export function boardBots(sql, day, bots, now) {
     feedAdd(sql, r.id, r.n, r.s, now, 1);
   }
   setMeta(sql, 'bots', day);
+}
+// A seeder that needs work too long for a request (Sling's garden build) asks for the board's alarm: boardLater notes the
+// board and day, and boardAlarm, run by the alarm outside any request, writes the rows. The alarm catches everything, so
+// a failure is logged once and not retried; the day is then marked done as boardBots marks it.
+export function boardLater(sql, game, day) { tables(sql); setMeta(sql, 'later', JSON.stringify([game, day])); }
+export function boardAlarm(sql, seederFor, now = Date.now()) {
+  try {
+    tables(sql);
+    const later = getMeta(sql, 'later');
+    if (!later) return;
+    sql.exec("DELETE FROM meta WHERE k = 'later'");
+    const [game, day] = JSON.parse(later), bots = seederFor(game);
+    // Only the board's own day, and only once.
+    if (bots && day === getMeta(sql, 'day') && getMeta(sql, 'bots') !== day) boardBots(sql, day, bots, now);
+  } catch (error) { console.error(error); }
 }
 const shownRow = r => (r.b ? { n: r.n, s: r.s, b: 1 } : { n: r.n, s: r.s });
 /** A run ticket: the run's random id and the time it started. Old tickets go; a full table drops its oldest to make room.

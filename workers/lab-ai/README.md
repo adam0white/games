@@ -502,12 +502,22 @@ at once and still counts against the day's new-player cap. A cached read can be 
   pace, less one second. A post without `p` (a page from before this change, on either board) gets 422. `p` is not stored.
 - **Bounds.** Body 2,048 bytes on `sling` and `sling-daily` (256 elsewhere); at most 40 throws, a last tick of at most
   300,000, pulls within ±1000, flower index under 64. A replay of 300,000 ticks took 166 to 548 ms in Node on a loaded
-  machine (`test/sling.test.mjs` prints it). The day's garden is built once per day per board and kept in `meta.garden`;
-  a build took 3 to 973 ms in Node over 150 days.
-- **Bots.** `sling-daily` gets three bot rows once per UTC day (`src/bots.mjs`, `experiments/sling/policies.mjs`): Quick
-  bot (the greedy solver's route, thrown at once), Careful bot (aims 2 s, pulls ±3) and Shaky bot (aims 3 s, pulls ±7). A
-  bot that does not finish has no row. Over 150 days: 150, 150 and 124 finished; 246 ms of CPU on average for garden and
-  bots, 3.96 s on the worst day. This runs in the first request of the day, inside the object.
+  machine (`test/sling.test.mjs` prints it). The day's garden is built once per day per board and kept in `meta.garden`
+  with the route its solver found; a build took 3 to 973 ms in Node over 150 days. The first proof of the day pays for
+  that build, as part of its own check. The Worker sets no CPU limit (`wrangler.jsonc` has no `limits`), so the plan's
+  default applies; a limit under about 1 s would refuse real runs on the days with the slowest builds.
+- **Bots.** `sling-daily` gets three bot rows once per UTC day (`src/bots.mjs`, `experiments/sling/policies.mjs`). All
+  three follow the route the garden's build found and run no search: Quick bot throws it at once; Careful bot pauses a
+  whole wind and bird cycle (at least 2 s) and pulls ±1; Shaky bot pauses one cycle longer and pulls ±4. A throw that does
+  not do what the route's throw does is thrown again at the same phase. The three runs share a budget of 30,000 ticks a
+  day, and a bot that does not finish within it has no row. Over the 150 days from 2026-12-01, in Node: 150, 150 and 112
+  finished, Quick always at par; 0.5 ms on average and at most 8 ms for all three (the test asserts under 50 ms and the
+  budget). Lower bots scored above higher ones on 4 days and tied on 8.
+- **Who pays for the garden.** A request never builds the garden for the bots. When the bots are due and the garden is not
+  kept, the request notes the day (`meta.later`), sets the object's alarm and answers at once without bot rows; the alarm
+  builds the garden and writes the rows. A proof that arrives first builds it inline (its own check needs it), and the
+  bots then come with that request. A seeder that throws is logged and the day is marked done; it never fails a read or a
+  post (tested).
 - **What it does not stop.** A script that runs Sling's own solver can post a real par route. The replay proves that the
   throws win the garden with that score; it does not prove a person threw them. Pull values from two engines could in
   principle differ in the last bit of `Math.sin` or `Math.hypot`; the Sling browser check replays WebKit and Chromium

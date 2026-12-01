@@ -59,10 +59,12 @@ and no fewer seconds than the ticks allow (aiming ticks counted at the quick pac
 sends no throws and gets 422 ("The board did not take this run"). Bounds, bots and what it does not stop:
 `workers/lab-ai/README.md`, "Sling's daily board and its proof".
 
-Bots (2026-11-30, `policies.mjs`): Quick bot throws the greedy solver's route at once (par, a few seconds); Careful bot
-aims 2 s and pulls up to 3 units off; Shaky bot aims 3 s and pulls up to 7 off, and plans again with the guide after
-each wait. Over the 150 days from 2026-12-01: 150, 150 and 124 finished; Careful 0.01 and Shaky 0.84 seeds over par on
-average; on one day a lower bot scored above a higher one. Pages and `/today/` number people only and tag a bot.
+Bots (2026-11-30, `policies.mjs`): all three follow the route the garden's build found (`dailyRoute`), with no search, so
+seeding a day costs about a millisecond. Quick bot throws it at once (par, a few seconds); Careful bot pauses a whole wind
+and bird cycle and pulls up to 1 unit off; Shaky bot pauses one cycle longer and pulls up to 4 off. A throw that misses
+the route's patch is thrown again at the same phase of the cycle. One day's three runs share 30,000 ticks. Over the 150
+days from 2026-12-01: 150, 150 and 112 finished; on 4 days a lower bot scored above a higher one. Pages and `/today/`
+number people only and tag a bot.
 
 Keys: arrows aim, Space slings, Tab changes flower, 1 2 3 pick a seed, R restarts, P or Escape pauses.
 
