@@ -693,7 +693,7 @@ const GAMES = {
     // Today's river: the same seed for the whole UTC day, its own shared board, and nothing on the endless boards.
     const d0 = dposts.length; assert.ok(dposts.every(b => b.remove === true), 'only removals reached the daily board so far');
     const rows0 = (await state()).board.length, best0 = (await saved())['lantern-best-endless'], seedNow = () => page.evaluate(() => window.lanternSim().seed);
-    await page.click('#toModes'); await page.click('#daily'); assert.equal((await state()).daily, true, 'daily on from the menu'); const seed1 = await seedNow(); await endlessRun();
+    await page.click('#toModes'); await page.click('#daily'); assert.equal((await state()).screen, 'dayStart', 'today\'s river opens on its start card'); await page.click('#dayStartGo'); assert.equal((await state()).daily, true, 'daily on from the menu'); const seed1 = await seedNow(); await endlessRun();
     assert.match(await page.textContent('#line'), /Today's river: your best today is \d+/); assert.equal(dposts.length - d0 + dstarts.length, 0, 'not sharing: nothing is sent');
     const kept1 = JSON.parse((await saved())['lantern-daily']); assert.match(kept1.d, /^\d{4}-\d\d-\d\d$/); assert.ok(kept1.s >= 30);
     assert.equal((await state()).board.length, rows0, 'a daily run stays off the phone\'s endless board'); assert.equal((await saved())['lantern-best-endless'], best0);
@@ -1007,7 +1007,7 @@ const GAMES = {
       await serve({ t: 'roster', ids: [1, 2] }); await serve({ t: 'round', seed: 12345, start: await page.evaluate(() => Date.now() + 1500) });
       await until(page, () => window.lanternState().screen === 'play' && window.lanternMode().phase === 'countdown', 'the round counts down');
       assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('raceCount')).display), 'grid', 'the countdown shows');
-      const hearts = await page.evaluate(async () => { const { create } = await import('/lantern/sim.js?v=19'), m = window.lanternMode(), s = window.lanternSim(); return [s.hearts, create(m.seed, m.night, false, []).hearts, s.powers.length]; });
+      const hearts = await page.evaluate(async () => { const { create } = await import('/lantern/sim.js?v=20'), m = window.lanternMode(), s = window.lanternSim(); return [s.hearts, create(m.seed, m.night, false, []).hearts, s.powers.length]; });
       assert.deepEqual(hearts.slice(0, 2), [hearts[1], hearts[1]], 'a race starts bare: no stats');
       await until(page, () => window.lanternMode().phase === 'race', 'the race starts', 6000);
       await page.evaluate(() => { const s = window.lanternSim(); s.safe = 1e9; s.rocks = []; s.next = Infinity; });
@@ -1664,7 +1664,7 @@ const GAMES = {
     for (const bad of ['k2j9x.0.1', 'k2j9x.100001.1', 'k2j9x.101.129']) { await page.goto(`${base}/lantern/?lang=en&dare=${bad}`); await until(page, () => window.lanternState, 'load'); assert.ok(await page.isHidden('#dareCard'), `${bad}: a score the mode cannot make shows no dare`); }
     // A tower dare: the same level from the same floor, scored in percent; the player's own climb is untouched.
     await page.evaluate(() => { localStorage.setItem('lantern-tower-at', '4'); localStorage.setItem('lantern-tower-floor', '0'); });
-    const tower = await page.evaluate(async () => { const { riverBits } = await import('/lantern/dare-river.js?v=5'); const { create } = await import('/lantern/sim.js?v=19'); return riverBits(create(99, 2, 'tower', [], {}, 12, 0), 2); });
+    const tower = await page.evaluate(async () => { const { riverBits } = await import('/lantern/dare-river.js?v=6'); const { create } = await import('/lantern/sim.js?v=20'); return riverBits(create(99, 2, 'tower', [], {}, 12, 0), 2); });
     await page.goto(`${base}/lantern/?lang=en&dare=2r.19.${tower}.Sam`);
     await until(page, () => window.lanternState, 'load'); assert.ok(await page.isHidden('#dareCard'), 'a score below the starting floor is invalid');
     await page.goto(`${base}/lantern/?lang=en&dare=2r.40.${tower}.Sam`); await until(page, () => !document.getElementById('dareCard').hidden, 'a tower dare');
@@ -1703,7 +1703,7 @@ const GAMES = {
       finally { Math.random = random; }
     });
     const practice = await page.evaluate(async () => {
-      const { centre, half } = await import('/lantern/sim.js?v=19');
+      const { centre, half } = await import('/lantern/sim.js?v=20');
       const river = window.lanternSim(), firstX = river.x, limit = performance.now() + 65000;
       const keyEvent = (type, key) => window.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
       let held = '', failure, passed, rockAt;
@@ -2016,6 +2016,14 @@ const GAMES = {
         await until(page, () => window.lanternState().screen === 'card', 'the endless card');
         assert.ok(await page.isVisible('#ask'), `${label}: the leaderboard question`);
         assert.deepEqual(await fit('#card > div', true), [], `${label} endless card with the question`);
+        // Today's river: its start card, then its result card with the question in the daily's words.
+        await page.click('#toMenu'); await page.click('#toModes'); await page.click('#daily'); await until(page, () => window.lanternState().screen === 'dayStart', 'the daily start card');
+        assert.deepEqual(await fit('#dayStart > div'), [], `${label} daily start card`);
+        await page.click('#dayStartGo'); await until(page, () => window.lanternState().playing, 'a daily run');
+        await page.evaluate(() => { Object.assign(window.lanternSim(), { t: 40, taken: 9, embersMissed: 2, grazes: 2, extra: 80, safe: 5, light: 0.00001, warm: 0 }); });
+        await until(page, () => window.lanternState().screen === 'card', 'the daily card');
+        assert.ok(await page.isVisible('#ask'), `${label}: the daily's leaderboard question`);
+        assert.deepEqual(await fit('#card > div', true), [], `${label} daily card with the question`);
       }
     }
   },

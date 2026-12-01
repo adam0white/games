@@ -1,14 +1,14 @@
 // Repeatable, delayed steering trials against the default Gentle Night 1.
 import assert from 'node:assert/strict';
 import { dareLink, dareRead } from '../kit/dare.js';
-import { readRiver, riverBits } from './dare-river.js?v=5';
+import { readRiver, riverBits } from './dare-river.js?v=6';
 import { simAt } from './sim-at.mjs?v=1';
 
 const SEEDS = 300;
 const firstSeed = Number(process.argv.find(arg => /^\d+$/.test(arg)) ?? 1);
 const baseline = process.argv.find(arg => arg.startsWith('--baseline='))?.slice('--baseline='.length);
-const { create, step, boat, centre, half, sight, speed, DT, NIGHTS, ABILITIES, STATS } =
-  await (baseline ? simAt(baseline) : import('./sim.js?v=19'));
+const { create, dailyRiver, step, boat, centre, half, sight, speed, DT, NIGHTS, ABILITIES, STATS } =
+  await (baseline ? simAt(baseline) : import('./sim.js?v=20'));
 const DELAY = Math.round(0.25 / DT);
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
 
@@ -182,6 +182,16 @@ if (!baseline) {
       assert.equal(other.light, sender.light);
     }
   }
+  // Today's river (2026-11-30): a dare from it carries the calm opening, so the friend rides the same rocks; an older endless
+  // link (no bit) still replays the plain endless river.
+  for (const day of [true, false]) {
+    const sender = day ? dailyRiver(4242, ['boost']) : create(4242, 1, true, ['boost'], {});
+    const friend = readRiver(dareRead({ href: dareLink({ seed: sender.seed, score: 50, extra: riverBits(sender), name: 'Sam' }, home) }));
+    assert.deepEqual([friend.daily, friend.gentle, friend.night], [day, false, 0]);
+    const other = friend.daily ? dailyRiver(friend.seed, friend.abilities, friend.stats) : create(friend.seed, 1, true, friend.abilities, friend.stats);
+    for (let tick = 0; tick < 900 && !sender.over; tick++) { step(sender, centre(sender, sender.y)); step(other, centre(other, other.y)); assert.deepEqual(other.rocks, sender.rocks); }
+  }
+  assert.equal(legacy.daily, false);
   assert.equal(readRiver({ ...legacy, extra: 1 << 30 }), null);
   const tower = create(99, 2, 'tower', [], {}, 12);
   const towerDare = { seed: tower.seed, extra: riverBits(tower, 2), name: 'Sam' };
@@ -189,4 +199,23 @@ if (!baseline) {
   assert.equal(readRiver({ ...towerDare, score: 20 }).floor, 2);
 
   console.log('Legacy and story dare links preserve the seed, abilities, river rules and upgrades.');
+
+  // Today's river (2026-11-30, first-visitor review: from /today/ the first rock ended the run in about three seconds).
+  // Twenty days, one heart, no abilities: no rock reaches the boat in the first eight seconds, and the delayed newcomer
+  // above (a quarter-second lag) gets past the first ten seconds every day. Before the calm opening its median was 23 s,
+  // with 6 of 20 days over in under 10 s; a still thumb's median was 5 s.
+  const daySeed = d => { let h = 2166136261; for (const c of `lantern ${d}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) % 2147483647 || 1; };
+  const days = Array.from({ length: 20 }, (_, i) => new Date(Date.UTC(2026, 11, 1) + i * 864e5).toISOString().slice(0, 10));
+  const lives = days.map(d => {
+    const s = dailyRiver(daySeed(d), []);
+    let target = s.x, queued = s.x, random = s.seed ^ 0x19de3438;
+    for (let tick = 0; !s.over && tick < 300 / DT; tick++) {
+      if (tick % DELAY === 0) { target = queued; random = (Math.imul(random, 1664525) + 1013904223) >>> 0; queued = steer(s, (random / 2 ** 32 - 0.5) * 0.08); }
+      step(s, target);
+      if (s.t < 8) assert.ok(!s.rocks.some(k => k.y - k.rad - boat(s) <= s.y), `${d}: a rock reached the boat at ${s.t.toFixed(1)} s`);
+    }
+    return s.t;
+  });
+  assert.ok(lives.every(t => t >= 10), `today's river: a newcomer fell inside ten seconds (${lives.map(t => t.toFixed(0)).join(', ')})`);
+  console.log(`Today's river, delayed newcomer over 20 days: median ${median([...lives]).toFixed(1)} s, shortest ${Math.min(...lives).toFixed(1)} s.`);
 }

@@ -15,7 +15,7 @@ if (mutate) registerHooks({ load(url, context, next) {
   return { ...out, source: src.replace(from, 'const between = false;') };
 } });
 const { create, step, centre, half, baseHalf, fall, ropeMax, progress, speed, BOAT, NIGHTS, WARN_TIME, GOAL, DT } = await import('./duet-sim.js?v=4');
-const L = await import('../sim.js?v=19');
+const L = await import('../sim.js?v=20');
 if (mutate) process.on('exit', code => console.log(code ? 'mutation caught: the claims failed, as they must' : 'MUTATION NOT CAUGHT'));
 
 const SEEDS = 30;

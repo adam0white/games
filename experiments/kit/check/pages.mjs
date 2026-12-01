@@ -1053,10 +1053,24 @@ export const pageRuns = {
     await until(page, () => /full/.test(document.querySelector('#clubNote').textContent), 'a full club says so');
     assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('kit:clubs'))).list.map(c => c.c), ['CREW2345']);
     await page.unroute('**/lab-api/club/**'); await page.evaluate(() => localStorage.removeItem('kit:clubs'));
-    // Lantern's ?daily=1 starts Today's river.
+    // Lantern's ?daily=1 opens Today's river on its start card (first-visitor review, 2026-11-30): nothing moves until Start.
     await page.goto(`${base}/lantern/?daily=1&lang=en`);
-    await until(page, () => { const s = window.lanternState?.(); return s && s.daily && s.endless && s.playing; }, 'Today\'s river is running', 10000);
+    await until(page, () => { const s = window.lanternState?.(); return s && s.screen === 'dayStart' && s.daily && s.endless; }, 'Today\'s river start card', 10000);
     assert.equal(new URL(page.url()).searchParams.get('daily'), '1', 'the address keeps ?daily=1');
+    await page.waitForTimeout(600); assert.equal((await page.evaluate(() => window.lanternState())).playing, false, 'the river waits for Start');
+    assert.match(await page.textContent('#dayStart'), /same river for everyone today/); assert.match(await page.textContent('#dayStartSteer'), /^Steer by /);
+    await page.click('#dayStartGo');
+    await until(page, () => { const s = window.lanternState(); return s.daily && s.endless && s.playing; }, 'Today\'s river is running');
+    // A first run ever ends on the score, how it ended, Play again and the dare: no personal best, no embers line, no board question.
+    await page.evaluate(() => { const s = window.lanternSim(); s.extra = 30; s.light = 0.0001; s.warm = 0; });
+    await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'the first daily run ends');
+    assert.equal(await page.isVisible('#ask'), false, 'no board question on a first run'); assert.doesNotMatch(await page.textContent('#title'), /best/); assert.equal(await page.textContent('#sub'), '');
+    assert.equal(await page.isVisible('#go'), true); assert.equal(await page.isVisible('#dareSend'), true);
+    // The second run asks, in the words of today's table; Play again goes straight back on the river.
+    await page.click('#go'); await until(page, () => window.lanternState().playing, 'play again skips the start card');
+    await page.evaluate(() => { const s = window.lanternSim(); s.extra = 30; s.light = 0.0001; s.warm = 0; });
+    await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'the second daily run ends');
+    assert.equal(await page.isVisible('#ask'), true, 'the board question from the second run'); assert.match(await page.textContent('#askText'), /today's table/);
   },
   async small(page, { base, until }) {
     const gameKeys = () => page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter(k => !/^(hub:|kit:|hf-lab-)/.test(k)).map(k => [k, localStorage.getItem(k)])));

@@ -478,10 +478,14 @@ at once and still counts against the day's new-player cap. A cached read can be 
   against the new-player cap or `BOARD.keep`. A person's `place` counts people only; Lantern's page numbers
   people only and draws a bot with a "bot" tag and no number, and says "No one yet today. Beat the bots." when only bots are on.
 - **Real bot scores.** On `lantern-daily`, the first request that touches a UTC day runs Lantern's own `sim.js` on that
-  day's river (the page's `daySeed`, `create(seed, 1, true, [], {})`: no shop abilities) with the three policies in
+  day's river (the page's `daySeed`, `dailyRiver(seed, [], {})` with its calm opening since 2026-11-30: no shop abilities) with the three policies in
   `experiments/lantern/policies.mjs` (Drift, Careful, Greedy bot), inside the object, once per day (`meta.bots`). The
   three runs took at most 48 ms in Node over two years of days; a run past 30,000 steps is left out. The sim is bundled
   at deploy time: a change to Lantern's sim reaches the bots only with a lab-ai deploy. Code: `src/bots.mjs`.
+  Deploy order for a change to the daily river (such as the calm opening): deploy lab-ai and the site together, best just
+  after 00:00 UTC. The object writes a day's bots once (`meta.bots`), so a day whose bots were written before the deploy
+  keeps bot scores from the old river until the next UTC day, and people's scores from before the deploy that day were
+  also made on the old river.
 - **Feed.** Each board keeps its newest 30 personal bests in `feed (k, id, n, s, t, b)`. A rename, a worse score or a
   repeated post adds nothing. A removal deletes the player's events too. The id never leaves the object.
 - **`GET /lab-api/pulse`** answers `{ day, boards: [{ game, daily, rows, today }], feed: [{ game, n, s, t, b? }] }`:
