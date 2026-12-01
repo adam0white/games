@@ -189,9 +189,13 @@ test('the root page row: Lantern first, then played dailies, never a locked one;
   }
 });
 
-test('the newsletter form and the Discord button are absent while off', () => {
-  assert.deepEqual(COMMUNITY, { newsletter: false, discord: '' }, 'both off until the owner turns them on');
-  assert.deepEqual(renderFollow(doc, t), [], 'off: nothing in the page at all');
+test('the newsletter form stays off; the Discord button links the server invite', () => {
+  assert.equal(COMMUNITY.newsletter, false, 'newsletter off until the owner picks a provider');
+  assert.match(COMMUNITY.discord, /^https:\/\/discord\.gg\/\w+$/, 'Discord is a never-expiring invite');
+  const live = renderFollow(doc, t);
+  assert.deepEqual(live.map(n => n.tagName), ['A'], 'only the Discord button, no form');
+  assert.equal(live[0].getAttribute('href'), COMMUNITY.discord);
+  assert.deepEqual(renderFollow(doc, t, { newsletter: false, discord: '' }), [], 'off: nothing in the page at all');
   assert.deepEqual(renderFollow(doc, t, { newsletter: 'javascript:alert(1)', discord: 'http://x' }), [], 'only https addresses turn them on');
   const on = renderFollow(doc, t, { newsletter: 'https://example.com/join', discord: 'https://discord.gg/abc' });
   assert.deepEqual(on.map(n => n.tagName), ['FORM', 'A']);

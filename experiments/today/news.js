@@ -3,6 +3,21 @@
 // `at` is its merge time (gh pr view <n> --json mergedAt), `pr` its number. Write only what shipped, in a player's words.
 // Add an entry when a change players can see is merged; keep ids stable (a feed reader uses them to spot new entries).
 export const NEWS = [
+  { id: 'lantern-daily-start', at: '2026-12-01T04:37:13Z', pr: 576, href: '/lantern/?daily=1',
+    title: { en: "Lantern: today's river", tr: 'Fener: günün nehri' },
+    text: { en: 'The daily river now starts calm, and your result shows the par to beat.', tr: 'Günün nehri artık sakin başlıyor; sonucunda geçilecek puan yazıyor.' } },
+  { id: 'sling-daily', at: '2026-12-01T03:41:09Z', pr: 573, href: '/sling/?daily=1',
+    title: { en: 'Seed Sling: a daily garden', tr: 'Tohum Sapanı: günlük bahçe' },
+    text: { en: 'One garden for everyone each day, with three labelled bots to beat.', tr: 'Her gün herkese aynı bahçe, geçmen için etiketli üç bot.' } },
+  { id: 'clubs', at: '2026-12-01T02:48:22Z', pr: 564, href: '/today/',
+    title: { en: "Friends' clubs", tr: 'Arkadaş kulüpleri' },
+    text: { en: 'Make a small board for your friends on the Today page and send them the link.', tr: 'Bugün sayfasında arkadaşların için küçük bir tablo aç, bağlantıyı gönder.' } },
+  { id: 'share-cards', at: '2026-12-01T02:37:36Z', pr: 571, href: '/today/',
+    title: { en: 'Share your day', tr: 'Gününü paylaş' },
+    text: { en: 'Seven dailies now make a spoiler-free card you can share.', tr: 'Yedi günlük oyun artık sürprizi bozmayan, paylaşılabilir bir kart veriyor.' } },
+  { id: 'long-river', at: '2026-12-01T02:27:15Z', pr: 561, href: '/today/',
+    title: { en: 'Light the long river', tr: 'Uzun nehri aydınlat' },
+    text: { en: 'Every Lantern run this week adds to one shared distance.', tr: 'Bu hafta her Fener koşusu ortak bir mesafeye eklenir.' } },
   { id: 'exile-0.8', at: '2026-11-29T22:30:19Z', pr: 537, href: '/exile/',
     title: { en: 'Exile 0.8', tr: 'Exile 0.8' },
     text: { en: 'A new build: trades now happen where you can see them, plus fixes.', tr: 'Yeni sürüm: takaslar artık gözünün önünde oluyor, bir de düzeltmeler.' } },
