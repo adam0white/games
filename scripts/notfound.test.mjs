@@ -1,0 +1,93 @@
+// The "not here" page, /sitemap.xml and /robots.txt (src/notfound.mjs, answered in src/worker.mjs).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createHandler, experimentPath, foldedPath, labPath } from '../src/worker.mjs';
+import registry from '../games.json' with { type: 'json' };
+import { MAIN, EXPERIMENTS } from '../experiments/experiments/catalog.js';
+import { SMALL } from '../experiments/small/catalog.js';
+import { SITE_NAME } from '../experiments/all/site.js';
+
+const PLAY = 'https://play.adamwhite.work';
+const top = ['all', 'small', 'experiments', 'today', 'about', 'kit', 'lantern', 'rope'];
+const handler = createHandler(registry.games, [], top);
+const HTML = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
+const call = async (path, { accept = HTML, lang, method = 'GET', status = 200 } = {}) => {
+  const asked = [];
+  const env = { ASSETS: { fetch: async request => { asked.push(new URL(request.url).pathname); return new Response(status === 404 ? '' : 'asset', { status }); } } };
+  const headers = { ...(accept ? { Accept: accept } : {}), ...(lang ? { 'Accept-Language': lang } : {}) };
+  const res = await handler.fetch(new Request(`${PLAY}${path}`, { method, headers }), env);
+  return { res, body: await res.text(), asked };
+};
+
+test('a page address the site does not have answers the "not here" page, 404, noindex, English or Turkish', async () => {
+  for (const [path, asked] of [['/no-such-game/', 0], ['/lantern/no-such-page', 1], ['/small/gone/', 1], ['/old.html', 0]]) {
+    const { res, body, asked: seen } = await call(path, { status: 404 });
+    assert.equal(res.status, 404, path);
+    assert.equal(seen.length, asked, `${path}: an unknown top-level name never reaches the assets`);
+    assert.match(res.headers.get('Content-Type'), /^text\/html/, path);
+    assert.equal(res.headers.get('X-Robots-Tag'), 'noindex');
+    assert.match(body, /<meta name="robots" content="noindex">/);
+    assert.match(body, /<link rel="stylesheet" href="\/all\/hub.css">/, 'the root page\'s look');
+    assert.match(body, /<a href="\/">Pick a game<\/a>/);
+    assert.match(body, /<a href="\/small\/">Small games<\/a>/);
+    assert.match(body, /This page isn’t here\./);
+    assert.ok(body.includes(SITE_NAME.en), 'the site name');
+    for (const bit of ['no-such', 'gone', 'old.html']) assert.ok(!body.includes(bit), `${path}: the address asked for is not echoed`);
+    assert.doesNotMatch(body, /<script/i, 'no script');
+  }
+  const tr = await call('/yok/', { lang: 'tr-TR,tr;q=0.9,en;q=0.5' });
+  assert.equal(tr.res.status, 404);
+  assert.match(tr.body, /<html lang="tr">/);
+  assert.match(tr.body, /<a href="\/">Bir oyun seç<\/a>/);
+  assert.match(tr.body, /Küçük oyunlar/);
+  assert.match((await call('/yok/?lang=tr')).body, /lang="tr"/, '?lang=tr');
+  assert.match((await call('/yok/?lang=de', { lang: 'de-DE,en;q=0.5' })).body, /lang="en"/, 'another language falls back to English');
+  const head = await call('/yok/', { method: 'HEAD' });
+  assert.equal(head.res.status, 404);
+  assert.equal(head.body, '');
+});
+
+test('a scanner\'s probe, a script or an image keeps the short 404', async () => {
+  for (const [path, opts] of [['/.env', {}], ['/wp-login.php', {}], ['/no-such-game/', { accept: null }], ['/no-such-game/', { accept: '*/*' }], ['/lantern/missing.js', { status: 404 }], ['/lantern/missing.png', { status: 404, accept: 'image/avif,image/webp,*/*' }], ['/no-such-game/', { method: 'POST' }]]) {
+    const { res, body } = await call(path, opts);
+    assert.equal(res.status, 404, path);
+    assert.doesNotMatch(body, /<html/, `${path} ${JSON.stringify(opts)}`);
+  }
+  // A real page still comes from the assets untouched.
+  const ok = await call('/lantern/');
+  assert.equal(ok.res.status, 200);
+  assert.equal(ok.body, 'asset');
+});
+
+test('the classes the "not here" page uses are in the root stylesheet', () => {
+  const css = readFileSync(new URL('../experiments/all/hub.css', import.meta.url), 'utf8');
+  for (const selector of ['.top', '.title .brand', '.lost nav a']) assert.ok(css.includes(selector), selector);
+});
+
+test('/sitemap.xml lists the root, the homes, every main game, experiment and small game; none of them redirects', async () => {
+  const { res, body, asked } = await call('/sitemap.xml', { accept: 'application/xml' });
+  assert.equal(res.status, 200);
+  assert.equal(asked.length, 0);
+  assert.match(res.headers.get('Content-Type'), /^application\/xml/);
+  assert.match(body, /^<\?xml version="1.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www.sitemaps.org\/schemas\/sitemap\/0.9">/);
+  const locs = [...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
+  assert.equal(locs[0], `${PLAY}/`);
+  const want = ['/', '/small/', '/experiments/', '/today/', '/about/', ...MAIN.map(e => e[0]), ...EXPERIMENTS.map(e => e[0]), ...SMALL.map(g => g.href)];
+  assert.deepEqual(new Set(locs), new Set(want.map(p => PLAY + p)));
+  assert.equal(locs.length, new Set(locs).size, 'no duplicates');
+  for (const loc of locs) {
+    const path = loc.slice(PLAY.length);
+    assert.equal(experimentPath(path) ?? labPath(path) ?? foldedPath(path), null, `${path} is not a redirect`);
+  }
+  assert.equal((await call('/sitemap.xml', { method: 'POST' })).res.status, 405);
+});
+
+test('/robots.txt allows everything and names the sitemap', async () => {
+  const { res, body } = await call('/robots.txt', { accept: 'text/plain' });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('Content-Type'), /^text\/plain/);
+  assert.match(body, /^User-agent: \*$/m);
+  assert.match(body, /^Allow: \/$/m);
+  assert.match(body, /^Sitemap: https:\/\/play\.adamwhite\.work\/sitemap\.xml$/m);
+});
