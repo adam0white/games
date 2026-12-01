@@ -4,6 +4,11 @@ dist/
 .cloudflare/
 .env*
 !.env.example
+# Wrangler local secrets and private keys, in every directory (only workers/crumbwar had its own rule).
+.dev.vars
+.dev.vars.*
+*.pem
+.DS_Store
 .superpowers/
 
 # Beads / Dolt files (added by bd init)
