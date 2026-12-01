@@ -1,7 +1,7 @@
 {
   "version": "haul-bots-4",
   "ruleset": "haul:opening-v2",
-  "policyDigest": "28c14a8a4d4e0501e9951e9171b36fd1ea8592526b82d7aac5cd43f51b73de94",
+  "policyDigest": "5440a0a331afebe4566482fcccbe567901b679e7f44b963d476aa9297c65f10f",
   "anchor": "practice",
   "humanValidated": false,
   "sample": {
@@ -32,46 +32,46 @@
     },
     {
       "id": "pollen",
-      "elo": 1298,
+      "elo": 1300,
       "interval": [
-        1287,
-        1309
+        1290,
+        1311
       ],
       "rated": true
     },
     {
       "id": "tug",
-      "elo": 1385,
+      "elo": 1408,
       "interval": [
-        1358,
-        1409
+        1380,
+        1431
       ],
       "rated": true
     },
     {
       "id": "tempo",
-      "elo": 1476,
+      "elo": 1520,
       "interval": [
-        1456,
-        1496
+        1495,
+        1543
       ],
       "rated": true
     },
     {
       "id": "rival",
-      "elo": 1595,
+      "elo": 1638,
       "interval": [
-        1585,
-        1606
+        1624,
+        1652
       ],
       "rated": true
     },
     {
       "id": "marshal",
-      "elo": 1714,
+      "elo": 1724,
       "interval": [
-        1705,
-        1725
+        1707,
+        1740
       ],
       "rated": true
     }
@@ -82,7 +82,7 @@
         "practice",
         "pollen"
       ],
-      "gap": 98.22843776,
+      "gap": 100.16828795,
       "interval": [
         0.61791992,
         0.65405273
@@ -94,10 +94,10 @@
         "pollen",
         "tug"
       ],
-      "gap": 86.73584376,
+      "gap": 108.11174783,
       "interval": [
-        0.60522461,
-        0.64624023
+        0.60546875,
+        0.63818359
       ],
       "passed": true
     },
@@ -106,10 +106,10 @@
         "tug",
         "tempo"
       ],
-      "gap": 91.08690039,
+      "gap": 111.42878145,
       "interval": [
-        0.66552734,
-        0.69482422
+        0.62402344,
+        0.65161133
       ],
       "passed": true
     },
@@ -118,10 +118,10 @@
         "tempo",
         "rival"
       ],
-      "gap": 119.38610452,
+      "gap": 117.94728225,
       "interval": [
-        0.62353516,
-        0.65332031
+        0.60571289,
+        0.62988281
       ],
       "passed": true
     },
@@ -130,10 +130,10 @@
         "rival",
         "marshal"
       ],
-      "gap": 118.82789326,
+      "gap": 86.56821415,
       "interval": [
-        0.64746094,
-        0.66918945
+        0.64501953,
+        0.66516113
       ],
       "passed": true
     }
@@ -160,38 +160,38 @@
         0.2421875,
         0.44140625
       ],
-      "meanMarginGain": 255.33984375,
+      "meanMarginGain": 257.15234375,
       "marginInterval": [
-        238.328125,
-        270.54296875
+        239.9296875,
+        272.83984375
       ],
       "passed": true
     },
     {
       "family": "answer-tug",
-      "scoreGain": 0.30859375,
+      "scoreGain": 0.08984375,
       "interval": [
-        0.26953125,
-        0.34765625
+        0.0234375,
+        0.16015625
       ],
-      "meanMarginGain": 81.7421875,
+      "meanMarginGain": 89.83984375,
       "marginInterval": [
-        69.65625,
-        93.96875
+        63.453125,
+        118.44921875
       ],
       "passed": true
     },
     {
       "family": "brace-expiry",
-      "scoreGain": 0.03125,
+      "scoreGain": 0.0703125,
       "interval": [
-        0.01171875,
-        0.05078125
+        0.03125,
+        0.11328125
       ],
-      "meanMarginGain": 7.3359375,
+      "meanMarginGain": 23.80859375,
       "marginInterval": [
-        2.5234375,
-        12.66015625
+        15.546875,
+        31.8515625
       ],
       "passed": true
     },
@@ -211,15 +211,15 @@
     },
     {
       "family": "draw-brace",
-      "scoreGain": 0.16015625,
+      "scoreGain": 0.07421875,
       "interval": [
-        0.12109375,
-        0.19921875
+        0.046875,
+        0.10546875
       ],
-      "meanMarginGain": 34.74609375,
+      "meanMarginGain": 15.84765625,
       "marginInterval": [
-        26.33203125,
-        43.51953125
+        10.05078125,
+        22.765625
       ],
       "passed": true
     }
@@ -335,10 +335,10 @@
         "score": 0.68359375
       },
       "answer-tug": {
-        "wins": 188,
+        "wins": 512,
         "draws": 0,
-        "losses": 324,
-        "score": 0.3671875
+        "losses": 0,
+        "score": 1
       },
       "brace-expiry": {
         "wins": 188,
@@ -371,16 +371,16 @@
         "score": 0.484375
       },
       "staged-spends": {
-        "wins": 328,
+        "wins": 348,
         "draws": 0,
-        "losses": 184,
-        "score": 0.640625
+        "losses": 164,
+        "score": 0.6796875
       },
       "layout-farmer": {
-        "wins": 334,
+        "wins": 350,
         "draws": 0,
-        "losses": 178,
-        "score": 0.65234375
+        "losses": 162,
+        "score": 0.68359375
       },
       "match-commitment": {
         "wins": 188,
@@ -413,178 +413,178 @@
         "score": 1,
         "openings": {
           "short-haul": "early-bank",
-          "short-sugar": "horn-bait"
+          "short-sugar": "answer-tug"
         }
       }
     },
     {
       "novice": {
-        "wins": 164,
+        "wins": 108,
         "draws": 0,
-        "losses": 348,
-        "score": 0.3203125
+        "losses": 404,
+        "score": 0.2109375
       },
       "early-bank": {
-        "wins": 194,
+        "wins": 156,
         "draws": 0,
-        "losses": 318,
-        "score": 0.37890625
+        "losses": 356,
+        "score": 0.3046875
       },
       "answer-tug": {
-        "wins": 322,
+        "wins": 154,
         "draws": 0,
-        "losses": 190,
-        "score": 0.62890625
+        "losses": 358,
+        "score": 0.30078125
       },
       "brace-expiry": {
-        "wins": 100,
+        "wins": 224,
         "draws": 0,
-        "losses": 412,
-        "score": 0.1953125
+        "losses": 288,
+        "score": 0.4375
       },
       "horn-bait": {
-        "wins": 164,
+        "wins": 172,
         "draws": 0,
-        "losses": 348,
-        "score": 0.3203125
+        "losses": 340,
+        "score": 0.3359375
       },
       "draw-brace": {
-        "wins": 100,
+        "wins": 224,
         "draws": 0,
-        "losses": 412,
-        "score": 0.1953125
+        "losses": 288,
+        "score": 0.4375
       },
       "minimum-defense": {
-        "wins": 190,
+        "wins": 204,
         "draws": 0,
-        "losses": 322,
-        "score": 0.37109375
+        "losses": 308,
+        "score": 0.3984375
       },
       "sugar-timing": {
-        "wins": 164,
+        "wins": 256,
         "draws": 0,
-        "losses": 348,
-        "score": 0.3203125
+        "losses": 256,
+        "score": 0.5
       },
       "staged-spends": {
-        "wins": 246,
+        "wins": 122,
         "draws": 0,
-        "losses": 266,
-        "score": 0.48046875
+        "losses": 390,
+        "score": 0.23828125
       },
       "layout-farmer": {
-        "wins": 338,
+        "wins": 252,
         "draws": 0,
-        "losses": 174,
-        "score": 0.66015625
+        "losses": 260,
+        "score": 0.4921875
       },
       "match-commitment": {
-        "wins": 146,
-        "draws": 0,
-        "losses": 366,
-        "score": 0.28515625
-      },
-      "one-fewer": {
-        "wins": 190,
-        "draws": 0,
-        "losses": 322,
-        "score": 0.37109375
-      },
-      "scoreboard": {
-        "wins": 190,
-        "draws": 0,
-        "losses": 322,
-        "score": 0.37109375
-      },
-      "single-brace": {
-        "wins": 322,
-        "draws": 0,
-        "losses": 190,
-        "score": 0.62890625
-      },
-      "selected-by-layout": {
-        "wins": 420,
-        "draws": 0,
-        "losses": 92,
-        "score": 0.8203125,
-        "openings": {
-          "short-haul": "layout-farmer",
-          "short-sugar": "staged-spends"
-        }
-      }
-    },
-    {
-      "novice": {
-        "wins": 92,
-        "draws": 0,
-        "losses": 420,
-        "score": 0.1796875
-      },
-      "early-bank": {
         "wins": 116,
         "draws": 0,
         "losses": 396,
         "score": 0.2265625
       },
-      "answer-tug": {
-        "wins": 216,
+      "one-fewer": {
+        "wins": 238,
         "draws": 0,
-        "losses": 296,
-        "score": 0.421875
+        "losses": 274,
+        "score": 0.46484375
+      },
+      "scoreboard": {
+        "wins": 238,
+        "draws": 0,
+        "losses": 274,
+        "score": 0.46484375
+      },
+      "single-brace": {
+        "wins": 116,
+        "draws": 0,
+        "losses": 396,
+        "score": 0.2265625
+      },
+      "selected-by-layout": {
+        "wins": 302,
+        "draws": 0,
+        "losses": 210,
+        "score": 0.58984375,
+        "openings": {
+          "short-haul": "minimum-defense",
+          "short-sugar": "sugar-timing"
+        }
+      }
+    },
+    {
+      "novice": {
+        "wins": 104,
+        "draws": 0,
+        "losses": 408,
+        "score": 0.203125
+      },
+      "early-bank": {
+        "wins": 122,
+        "draws": 0,
+        "losses": 390,
+        "score": 0.23828125
+      },
+      "answer-tug": {
+        "wins": 68,
+        "draws": 0,
+        "losses": 444,
+        "score": 0.1328125
       },
       "brace-expiry": {
-        "wins": 98,
+        "wins": 174,
         "draws": 0,
-        "losses": 414,
-        "score": 0.19140625
+        "losses": 338,
+        "score": 0.33984375
       },
       "horn-bait": {
-        "wins": 190,
+        "wins": 104,
         "draws": 0,
-        "losses": 322,
-        "score": 0.37109375
+        "losses": 408,
+        "score": 0.203125
       },
       "draw-brace": {
-        "wins": 82,
+        "wins": 122,
         "draws": 0,
-        "losses": 430,
-        "score": 0.16015625
+        "losses": 390,
+        "score": 0.23828125
       },
       "minimum-defense": {
-        "wins": 262,
+        "wins": 130,
         "draws": 0,
-        "losses": 250,
-        "score": 0.51171875
+        "losses": 382,
+        "score": 0.25390625
       },
       "sugar-timing": {
-        "wins": 338,
+        "wins": 214,
         "draws": 0,
-        "losses": 174,
-        "score": 0.66015625
+        "losses": 298,
+        "score": 0.41796875
       },
       "staged-spends": {
-        "wins": 78,
+        "wins": 156,
         "draws": 0,
-        "losses": 434,
-        "score": 0.15234375
+        "losses": 356,
+        "score": 0.3046875
       },
       "layout-farmer": {
-        "wins": 266,
+        "wins": 188,
         "draws": 0,
-        "losses": 246,
-        "score": 0.51953125
+        "losses": 324,
+        "score": 0.3671875
       },
       "match-commitment": {
-        "wins": 418,
-        "draws": 26,
-        "losses": 68,
-        "score": 0.84179688
+        "wins": 84,
+        "draws": 20,
+        "losses": 408,
+        "score": 0.18359375
       },
       "one-fewer": {
-        "wins": 0,
+        "wins": 8,
         "draws": 0,
-        "losses": 512,
-        "score": 0
+        "losses": 504,
+        "score": 0.015625
       },
       "scoreboard": {
         "wins": 0,
@@ -593,19 +593,19 @@
         "score": 0
       },
       "single-brace": {
-        "wins": 338,
+        "wins": 28,
         "draws": 0,
-        "losses": 174,
-        "score": 0.66015625
+        "losses": 484,
+        "score": 0.0546875
       },
       "selected-by-layout": {
-        "wins": 418,
-        "draws": 26,
-        "losses": 68,
-        "score": 0.84179688,
+        "wins": 270,
+        "draws": 0,
+        "losses": 242,
+        "score": 0.52734375,
         "openings": {
-          "short-haul": "match-commitment",
-          "short-sugar": "match-commitment"
+          "short-haul": "sugar-timing",
+          "short-sugar": "early-bank"
         }
       }
     },
@@ -707,76 +707,76 @@
     },
     {
       "novice": {
-        "wins": 0,
+        "wins": 40,
         "draws": 0,
-        "losses": 512,
-        "score": 0
+        "losses": 472,
+        "score": 0.078125
       },
       "early-bank": {
-        "wins": 78,
+        "wins": 38,
         "draws": 0,
-        "losses": 434,
-        "score": 0.15234375
+        "losses": 474,
+        "score": 0.07421875
       },
       "answer-tug": {
-        "wins": 0,
+        "wins": 92,
         "draws": 0,
-        "losses": 512,
-        "score": 0
+        "losses": 420,
+        "score": 0.1796875
       },
       "brace-expiry": {
-        "wins": 16,
+        "wins": 38,
         "draws": 0,
-        "losses": 496,
-        "score": 0.03125
+        "losses": 474,
+        "score": 0.07421875
       },
       "horn-bait": {
-        "wins": 30,
+        "wins": 92,
         "draws": 0,
-        "losses": 482,
-        "score": 0.05859375
+        "losses": 420,
+        "score": 0.1796875
       },
       "draw-brace": {
-        "wins": 98,
+        "wins": 76,
         "draws": 0,
-        "losses": 414,
-        "score": 0.19140625
+        "losses": 436,
+        "score": 0.1484375
       },
       "minimum-defense": {
-        "wins": 70,
+        "wins": 38,
         "draws": 0,
-        "losses": 442,
-        "score": 0.13671875
+        "losses": 474,
+        "score": 0.07421875
       },
       "sugar-timing": {
-        "wins": 348,
-        "draws": 0,
-        "losses": 164,
-        "score": 0.6796875
+        "wins": 402,
+        "draws": 34,
+        "losses": 76,
+        "score": 0.81835938
       },
       "staged-spends": {
-        "wins": 52,
+        "wins": 28,
         "draws": 0,
-        "losses": 460,
-        "score": 0.1015625
+        "losses": 484,
+        "score": 0.0546875
       },
       "layout-farmer": {
-        "wins": 298,
-        "draws": 0,
-        "losses": 214,
-        "score": 0.58203125
+        "wins": 222,
+        "draws": 6,
+        "losses": 284,
+        "score": 0.43945313
       },
       "match-commitment": {
-        "wins": 50,
-        "draws": 0,
-        "losses": 462,
-        "score": 0.09765625
-      },
-      "one-fewer": {
         "wins": 0,
         "draws": 0,
         "losses": 512,
         "score": 0
+      },
+      "one-fewer": {
+        "wins": 210,
+        "draws": 0,
+        "losses": 302,
+        "score": 0.41015625
       },
       "scoreboard": {
         "wins": 0,
@@ -791,10 +791,10 @@
         "score": 0
       },
       "selected-by-layout": {
-        "wins": 348,
-        "draws": 0,
-        "losses": 164,
-        "score": 0.6796875,
+        "wins": 402,
+        "draws": 34,
+        "losses": 76,
+        "score": 0.81835938,
         "openings": {
           "short-haul": "sugar-timing",
           "short-sugar": "sugar-timing"
@@ -828,17 +828,17 @@
         "practice",
         "tug"
       ],
-      "wins": 5284,
+      "wins": 6112,
       "draws": 0,
-      "losses": 2908,
-      "score": 0.64501953,
+      "losses": 2080,
+      "score": 0.74609375,
       "interval": [
-        0.62451172,
-        0.66552734
+        0.7265625,
+        0.76367188
       ],
       "layoutScores": [
-        0.64501953,
-        0.64501953
+        0.74609375,
+        0.74609375
       ],
       "reversal": false,
       "lowSugarStalemates": 0
@@ -848,17 +848,17 @@
         "practice",
         "tempo"
       ],
-      "wins": 6536,
+      "wins": 6280,
       "draws": 0,
-      "losses": 1656,
-      "score": 0.79785156,
+      "losses": 1912,
+      "score": 0.76660156,
       "interval": [
-        0.77978516,
-        0.81542969
+        0.74609375,
+        0.78417969
       ],
       "layoutScores": [
-        0.79785156,
-        0.79785156
+        0.76660156,
+        0.76660156
       ],
       "reversal": false,
       "lowSugarStalemates": 0
@@ -908,40 +908,40 @@
         "pollen",
         "tug"
       ],
-      "wins": 5130,
+      "wins": 5104,
       "draws": 0,
-      "losses": 3062,
-      "score": 0.6262207,
+      "losses": 3088,
+      "score": 0.62304688,
       "interval": [
-        0.60522461,
-        0.64624023
+        0.60546875,
+        0.63818359
       ],
       "layoutScores": [
-        0.61962891,
-        0.6328125
+        0.5,
+        0.74609375
       ],
       "reversal": false,
-      "lowSugarStalemates": 104
+      "lowSugarStalemates": 1008
     },
     {
       "pair": [
         "pollen",
         "tempo"
       ],
-      "wins": 5532,
+      "wins": 6280,
       "draws": 0,
-      "losses": 2660,
-      "score": 0.67529297,
+      "losses": 1912,
+      "score": 0.76660156,
       "interval": [
-        0.65600586,
-        0.69702148
+        0.74609375,
+        0.78417969
       ],
       "layoutScores": [
-        0.68017578,
-        0.67041016
+        0.76660156,
+        0.76660156
       ],
       "reversal": false,
-      "lowSugarStalemates": 482
+      "lowSugarStalemates": 0
     },
     {
       "pair": [
@@ -968,17 +968,17 @@
         "pollen",
         "marshal"
       ],
-      "wins": 8162,
+      "wins": 8192,
       "draws": 0,
-      "losses": 30,
-      "score": 0.99633789,
+      "losses": 0,
+      "score": 1,
       "interval": [
-        0.99438477,
-        0.99780273
+        1,
+        1
       ],
       "layoutScores": [
         1,
-        0.99267578
+        1
       ],
       "reversal": false,
       "lowSugarStalemates": 0
@@ -988,77 +988,77 @@
         "tug",
         "tempo"
       ],
-      "wins": 5576,
-      "draws": 0,
-      "losses": 2616,
-      "score": 0.68066406,
+      "wins": 5208,
+      "draws": 48,
+      "losses": 2936,
+      "score": 0.63867188,
       "interval": [
-        0.66552734,
-        0.69482422
+        0.62402344,
+        0.65161133
       ],
       "layoutScores": [
-        0.83203125,
-        0.52929688
+        0.58544922,
+        0.69189453
       ],
       "reversal": false,
-      "lowSugarStalemates": 254
+      "lowSugarStalemates": 1230
     },
     {
       "pair": [
         "tug",
         "rival"
       ],
-      "wins": 5642,
+      "wins": 6564,
       "draws": 0,
-      "losses": 2550,
-      "score": 0.6887207,
+      "losses": 1628,
+      "score": 0.80126953,
       "interval": [
-        0.67822266,
-        0.69873047
+        0.78979492,
+        0.8112793
       ],
       "layoutScores": [
-        1,
-        0.37744141
+        0.88964844,
+        0.71289063
       ],
-      "reversal": true,
-      "lowSugarStalemates": 162
+      "reversal": false,
+      "lowSugarStalemates": 2362
     },
     {
       "pair": [
         "tug",
         "marshal"
       ],
-      "wins": 6434,
+      "wins": 6672,
       "draws": 0,
-      "losses": 1758,
-      "score": 0.78540039,
+      "losses": 1520,
+      "score": 0.81445313,
       "interval": [
-        0.77392578,
-        0.79638672
+        0.80419922,
+        0.82519531
       ],
       "layoutScores": [
-        0.87792969,
-        0.69287109
+        0.62890625,
+        1
       ],
       "reversal": false,
-      "lowSugarStalemates": 0
+      "lowSugarStalemates": 2652
     },
     {
       "pair": [
         "tempo",
         "rival"
       ],
-      "wins": 5226,
-      "draws": 0,
-      "losses": 2966,
-      "score": 0.63793945,
+      "wins": 4600,
+      "draws": 924,
+      "losses": 2668,
+      "score": 0.61791992,
       "interval": [
-        0.62353516,
-        0.65332031
+        0.60571289,
+        0.62988281
       ],
       "layoutScores": [
-        0.88476563,
-        0.39111328
+        0.86450195,
+        0.37133789
       ],
       "reversal": true,
       "lowSugarStalemates": 0
@@ -1068,40 +1068,40 @@
         "tempo",
         "marshal"
       ],
-      "wins": 6296,
+      "wins": 5330,
       "draws": 0,
-      "losses": 1896,
-      "score": 0.76855469,
+      "losses": 2862,
+      "score": 0.65063477,
       "interval": [
-        0.75634766,
-        0.77905273
+        0.63671875,
+        0.66381836
       ],
       "layoutScores": [
-        0.57617188,
-        0.9609375
+        0.66162109,
+        0.63964844
       ],
       "reversal": false,
-      "lowSugarStalemates": 0
+      "lowSugarStalemates": 2078
     },
     {
       "pair": [
         "rival",
         "marshal"
       ],
-      "wins": 5396,
-      "draws": 0,
-      "losses": 2796,
-      "score": 0.65869141,
+      "wins": 5268,
+      "draws": 184,
+      "losses": 2740,
+      "score": 0.65429688,
       "interval": [
-        0.64746094,
-        0.66918945
+        0.64501953,
+        0.66516113
       ],
       "layoutScores": [
-        0.36279297,
-        0.95458984
+        0.30859375,
+        1
       ],
       "reversal": true,
-      "lowSugarStalemates": 0
+      "lowSugarStalemates": 3144
     }
   ],
   "robustness": [
@@ -1133,17 +1133,17 @@
             "practice",
             "tug"
           ],
-          "wins": 44,
+          "wins": 48,
           "draws": 0,
-          "losses": 20,
-          "score": 0.6875,
+          "losses": 16,
+          "score": 0.75,
           "interval": [
-            0.4375,
+            0.5625,
             0.9375
           ],
           "layoutScores": [
-            0.6875,
-            0.6875
+            0.75,
+            0.75
           ],
           "reversal": false,
           "lowSugarStalemates": 0
@@ -1153,17 +1153,17 @@
             "practice",
             "tempo"
           ],
-          "wins": 52,
+          "wins": 48,
           "draws": 0,
-          "losses": 12,
-          "score": 0.8125,
+          "losses": 16,
+          "score": 0.75,
           "interval": [
-            0.625,
-            1
+            0.5625,
+            0.9375
           ],
           "layoutScores": [
-            0.8125,
-            0.8125
+            0.75,
+            0.75
           ],
           "reversal": false,
           "lowSugarStalemates": 0
@@ -1213,20 +1213,20 @@
             "pollen",
             "tug"
           ],
-          "wins": 32,
+          "wins": 38,
           "draws": 0,
-          "losses": 32,
-          "score": 0.5,
+          "losses": 26,
+          "score": 0.59375,
           "interval": [
-            0.28125,
-            0.75
+            0.40625,
+            0.8125
           ],
           "layoutScores": [
-            0.375,
-            0.625
+            0.4375,
+            0.75
           ],
           "reversal": true,
-          "lowSugarStalemates": 2
+          "lowSugarStalemates": 8
         },
         {
           "pair": [
@@ -1234,103 +1234,43 @@
             "tempo"
           ],
           "wins": 42,
-          "draws": 0,
-          "losses": 22,
-          "score": 0.65625,
+          "draws": 2,
+          "losses": 20,
+          "score": 0.671875,
           "interval": [
-            0.46875,
+            0.484375,
             0.875
           ],
           "layoutScores": [
-            0.5,
-            0.8125
-          ],
-          "reversal": false,
-          "lowSugarStalemates": 8
-        },
-        {
-          "pair": [
-            "pollen",
-            "rival"
-          ],
-          "wins": 52,
-          "draws": 0,
-          "losses": 12,
-          "score": 0.8125,
-          "interval": [
-            0.65625,
-            0.96875
-          ],
-          "layoutScores": [
-            0.8125,
-            0.8125
-          ],
-          "reversal": false,
-          "lowSugarStalemates": 6
-        },
-        {
-          "pair": [
-            "pollen",
-            "marshal"
-          ],
-          "wins": 44,
-          "draws": 0,
-          "losses": 20,
-          "score": 0.6875,
-          "interval": [
-            0.46875,
-            0.84375
-          ],
-          "layoutScores": [
-            0.75,
-            0.625
-          ],
-          "reversal": false,
-          "lowSugarStalemates": 8
-        },
-        {
-          "pair": [
-            "tug",
-            "tempo"
-          ],
-          "wins": 24,
-          "draws": 0,
-          "losses": 40,
-          "score": 0.375,
-          "interval": [
-            0.15625,
-            0.625
-          ],
-          "layoutScores": [
-            0.3125,
-            0.4375
+            0.5625,
+            0.78125
           ],
           "reversal": false,
           "lowSugarStalemates": 4
         },
         {
           "pair": [
-            "tug",
+            "pollen",
             "rival"
           ],
-          "wins": 60,
-          "draws": 0,
+          "wins": 58,
+          "draws": 2,
           "losses": 4,
-          "score": 0.9375,
+          "score": 0.921875,
           "interval": [
-            0.84375,
+            0.828125,
             1
           ],
           "layoutScores": [
-            1,
-            0.875
+            0.84375,
+            1
           ],
           "reversal": false,
-          "lowSugarStalemates": 2
+          "lowSugarStalemates": 0
         },
         {
           "pair": [
-            "tug",
+            "pollen",
             "marshal"
           ],
           "wins": 58,
@@ -1338,24 +1278,44 @@
           "losses": 6,
           "score": 0.90625,
           "interval": [
-            0.78125,
+            0.8125,
             1
           ],
           "layoutScores": [
-            0.875,
-            0.9375
+            0.8125,
+            1
           ],
           "reversal": false,
-          "lowSugarStalemates": 0
+          "lowSugarStalemates": 6
         },
         {
           "pair": [
-            "tempo",
+            "tug",
+            "tempo"
+          ],
+          "wins": 34,
+          "draws": 0,
+          "losses": 30,
+          "score": 0.53125,
+          "interval": [
+            0.34375,
+            0.71875
+          ],
+          "layoutScores": [
+            0.375,
+            0.6875
+          ],
+          "reversal": true,
+          "lowSugarStalemates": 14
+        },
+        {
+          "pair": [
+            "tug",
             "rival"
           ],
-          "wins": 56,
-          "draws": 4,
-          "losses": 4,
+          "wins": 58,
+          "draws": 0,
+          "losses": 6,
           "score": 0.90625,
           "interval": [
             0.8125,
@@ -1370,43 +1330,83 @@
         },
         {
           "pair": [
-            "tempo",
+            "tug",
             "marshal"
           ],
-          "wins": 40,
+          "wins": 50,
           "draws": 0,
-          "losses": 24,
-          "score": 0.625,
+          "losses": 14,
+          "score": 0.78125,
           "interval": [
-            0.46875,
-            0.78125
+            0.65625,
+            0.90625
           ],
           "layoutScores": [
-            0.5,
-            0.75
+            0.5625,
+            1
+          ],
+          "reversal": false,
+          "lowSugarStalemates": 22
+        },
+        {
+          "pair": [
+            "tempo",
+            "rival"
+          ],
+          "wins": 46,
+          "draws": 4,
+          "losses": 14,
+          "score": 0.75,
+          "interval": [
+            0.640625,
+            0.859375
+          ],
+          "layoutScores": [
+            1,
+            0.5
           ],
           "reversal": false,
           "lowSugarStalemates": 0
         },
         {
           "pair": [
+            "tempo",
+            "marshal"
+          ],
+          "wins": 46,
+          "draws": 0,
+          "losses": 18,
+          "score": 0.71875,
+          "interval": [
+            0.59375,
+            0.84375
+          ],
+          "layoutScores": [
+            0.8125,
+            0.625
+          ],
+          "reversal": false,
+          "lowSugarStalemates": 18
+        },
+        {
+          "pair": [
             "rival",
             "marshal"
           ],
-          "wins": 32,
-          "draws": 0,
-          "losses": 32,
-          "score": 0.5,
+          "wins": 30,
+          "draws": 6,
+          "losses": 28,
+          "score": 0.515625,
           "interval": [
-            0.5,
-            0.5
+            0.390625,
+            0.65625
           ],
           "layoutScores": [
-            0,
-            1
+            0.1875,
+            0.84375
           ],
           "reversal": true,
-          "lowSugarStalemates": 32
+          "lowSugarStalemates": 12
         }
       ]
     },
@@ -1438,17 +1438,17 @@
             "practice",
             "tug"
           ],
-          "wins": 44,
+          "wins": 48,
           "draws": 0,
-          "losses": 20,
-          "score": 0.6875,
+          "losses": 16,
+          "score": 0.75,
           "interval": [
-            0.4375,
+            0.5625,
             0.9375
           ],
           "layoutScores": [
-            0.6875,
-            0.6875
+            0.75,
+            0.75
           ],
           "reversal": false,
           "lowSugarStalemates": 0
@@ -1458,17 +1458,17 @@
             "practice",
             "tempo"
           ],
-          "wins": 52,
+          "wins": 48,
           "draws": 0,
-          "losses": 12,
-          "score": 0.8125,
+          "losses": 16,
+          "score": 0.75,
           "interval": [
-            0.625,
-            1
+            0.5625,
+            0.9375
           ],
           "layoutScores": [
-            0.8125,
-            0.8125
+            0.75,
+            0.75
           ],
           "reversal": false,
           "lowSugarStalemates": 0
@@ -1518,200 +1518,200 @@
             "pollen",
             "tug"
           ],
-          "wins": 32,
-          "draws": 0,
-          "losses": 32,
-          "score": 0.5,
-          "interval": [
-            0.28125,
-            0.75
-          ],
-          "layoutScores": [
-            0.375,
-            0.625
-          ],
-          "reversal": true,
-          "lowSugarStalemates": 2
-        },
-        {
-          "pair": [
-            "pollen",
-            "tempo"
-          ],
           "wins": 38,
           "draws": 0,
           "losses": 26,
           "score": 0.59375,
           "interval": [
             0.40625,
-            0.84375
+            0.8125
           ],
           "layoutScores": [
-            0.5,
-            0.6875
+            0.4375,
+            0.75
           ],
-          "reversal": false,
+          "reversal": true,
           "lowSugarStalemates": 8
         },
         {
           "pair": [
             "pollen",
-            "rival"
-          ],
-          "wins": 56,
-          "draws": 0,
-          "losses": 8,
-          "score": 0.875,
-          "interval": [
-            0.78125,
-            0.96875
-          ],
-          "layoutScores": [
-            1,
-            0.75
-          ],
-          "reversal": false,
-          "lowSugarStalemates": 0
-        },
-        {
-          "pair": [
-            "pollen",
-            "marshal"
-          ],
-          "wins": 44,
-          "draws": 0,
-          "losses": 20,
-          "score": 0.6875,
-          "interval": [
-            0.46875,
-            0.84375
-          ],
-          "layoutScores": [
-            0.75,
-            0.625
-          ],
-          "reversal": false,
-          "lowSugarStalemates": 6
-        },
-        {
-          "pair": [
-            "tug",
             "tempo"
           ],
-          "wins": 12,
-          "draws": 6,
-          "losses": 46,
-          "score": 0.234375,
+          "wins": 42,
+          "draws": 0,
+          "losses": 22,
+          "score": 0.65625,
           "interval": [
-            0.09375,
-            0.453125
+            0.46875,
+            0.875
           ],
           "layoutScores": [
-            0.21875,
-            0.25
+            0.5625,
+            0.75
           ],
           "reversal": false,
           "lowSugarStalemates": 4
         },
         {
           "pair": [
+            "pollen",
+            "rival"
+          ],
+          "wins": 54,
+          "draws": 4,
+          "losses": 6,
+          "score": 0.875,
+          "interval": [
+            0.75,
+            0.984375
+          ],
+          "layoutScores": [
+            0.875,
+            0.875
+          ],
+          "reversal": false,
+          "lowSugarStalemates": 0
+        },
+        {
+          "pair": [
+            "pollen",
+            "marshal"
+          ],
+          "wins": 52,
+          "draws": 0,
+          "losses": 12,
+          "score": 0.8125,
+          "interval": [
+            0.6875,
+            0.9375
+          ],
+          "layoutScores": [
+            0.625,
+            1
+          ],
+          "reversal": false,
+          "lowSugarStalemates": 10
+        },
+        {
+          "pair": [
+            "tug",
+            "tempo"
+          ],
+          "wins": 26,
+          "draws": 0,
+          "losses": 38,
+          "score": 0.40625,
+          "interval": [
+            0.1875,
+            0.625
+          ],
+          "layoutScores": [
+            0.375,
+            0.4375
+          ],
+          "reversal": false,
+          "lowSugarStalemates": 14
+        },
+        {
+          "pair": [
             "tug",
             "rival"
           ],
-          "wins": 64,
+          "wins": 58,
           "draws": 0,
-          "losses": 0,
-          "score": 1,
+          "losses": 6,
+          "score": 0.90625,
           "interval": [
-            1,
+            0.8125,
             1
           ],
           "layoutScores": [
             1,
-            1
+            0.8125
           ],
           "reversal": false,
-          "lowSugarStalemates": 2
+          "lowSugarStalemates": 14
         },
         {
           "pair": [
             "tug",
             "marshal"
           ],
-          "wins": 38,
+          "wins": 48,
           "draws": 0,
-          "losses": 26,
-          "score": 0.59375,
+          "losses": 16,
+          "score": 0.75,
           "interval": [
-            0.4375,
-            0.75
+            0.625,
+            0.90625
           ],
           "layoutScores": [
-            0.875,
-            0.3125
+            0.5,
+            1
           ],
-          "reversal": true,
+          "reversal": false,
+          "lowSugarStalemates": 14
+        },
+        {
+          "pair": [
+            "tempo",
+            "rival"
+          ],
+          "wins": 48,
+          "draws": 4,
+          "losses": 12,
+          "score": 0.78125,
+          "interval": [
+            0.65625,
+            0.875
+          ],
+          "layoutScores": [
+            1,
+            0.5625
+          ],
+          "reversal": false,
           "lowSugarStalemates": 0
         },
         {
           "pair": [
             "tempo",
-            "rival"
-          ],
-          "wins": 60,
-          "draws": 0,
-          "losses": 4,
-          "score": 0.9375,
-          "interval": [
-            0.84375,
-            1
-          ],
-          "layoutScores": [
-            1,
-            0.875
-          ],
-          "reversal": false,
-          "lowSugarStalemates": 16
-        },
-        {
-          "pair": [
-            "tempo",
             "marshal"
           ],
-          "wins": 50,
+          "wins": 46,
           "draws": 0,
-          "losses": 14,
-          "score": 0.78125,
+          "losses": 18,
+          "score": 0.71875,
           "interval": [
-            0.65625,
-            0.90625
+            0.59375,
+            0.84375
           ],
           "layoutScores": [
-            0.5625,
-            1
+            0.8125,
+            0.625
           ],
           "reversal": false,
-          "lowSugarStalemates": 2
+          "lowSugarStalemates": 18
         },
         {
           "pair": [
             "rival",
             "marshal"
           ],
-          "wins": 4,
-          "draws": 0,
-          "losses": 60,
-          "score": 0.0625,
+          "wins": 18,
+          "draws": 4,
+          "losses": 42,
+          "score": 0.3125,
           "interval": [
-            0,
-            0.15625
+            0.203125,
+            0.421875
           ],
           "layoutScores": [
             0,
-            0.125
+            0.625
           ],
-          "reversal": false,
-          "lowSugarStalemates": 2
+          "reversal": true,
+          "lowSugarStalemates": 4
         }
       ]
     }

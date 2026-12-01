@@ -28,24 +28,61 @@ A forfeit requires a live frame and at least one accepted move. In a bot duel th
 
 ### Current calibration · haul-bots-4
 
-Tug, Tempo and Marshal watch for a jump from a small opposing crew to a heavy pull within one second while the cracker is locked. A small crew means six or fewer ants, or up to nine if the bot saw that many before three seconds. Tug and Tempo recognize a jump to eighteen or more. Marshal recognizes sixteen. From three seconds onward the chance of answering that jump immediately is 55% for Tug, 80% for Tempo and 75% for Marshal. The match seed fixes that choice. All three defend if the opponent maintains the heavy crew and pulls the cracker more than halfway to its nest.
+Tug opens with twelve pullers at one second, Tempo with two at one second, and Marshal with one scout at two seconds. Their reactive orders use a published frame and execute ten ticks later. Pollen keeps its seeded opening guard at tick zero and uses the same delay for subsequent decisions. Its cracker-position threshold moved from 0.30 to 0.26 to account for that delay.
 
-The defense sends all twenty to the rope. From twelve seconds onward each bot estimates how many pullers it can return to sugar, using the cracker position and time left before the horn. Tug keeps all twenty if the opponent has bought Sprint or Brace. A recall below the threshold pauses the defense. The bot remembers the opening until the opponent returns to its small crew, so it can answer a second commitment even after the cracker unlocks. Tug still opens with twelve at one second, Tempo with two at one second and Marshal with one at two seconds.
+While the cracker is locked, Tug, Tempo and Marshal watch for an opposing crew of at least fifteen. They recognize pressure when the opposing crew outnumbers their own, adds at least nine pullers within two seconds, or reaches parity after three increases without a recall. Each bot can cover from three seconds onward. The seed fixes the chance of early cover at 50% for Tug, 60% for Tempo and 87% for Marshal. All three cover a sustained opening that has pulled the cracker over 0.45 board units toward the opponent. A drop below twelve ends that opening.
 
-The fit anchors Coach at 1200. The release gate requires a fitted gap of 80–120 Elo between each pair of neighboring bots. The stronger bot’s 95% score interval must lie within 60–70% across both layouts and both seats on the held-out seeds. Draws count half. Each paired counter must still have a positive lower confidence bound on its gain in expected score.
+The defenders use the visible position, opposing crew and ticks left to estimate how many foragers they can spare. On short-haul, Tempo keeps enough foragers to afford Sprint when the opponent stages a reinforcement. Marshal ordinarily sends sixteen at four seconds on short-sugar, and sixteen or twenty at four and a half seconds on short-haul, where it buys Sprint when it can.
 
-Run `node calibration/fixed-openings.mjs` from the Worker directory for the seat-zero opening check. It tests all twenty at 2, 3, 4, 5 and 6 seconds, and four at 1 second followed by twenty at 5 seconds. Each opening uses 256 seeds per layout, disjoint from the fit and ladder evaluation. The maximum human scores are 65% against Tug, 55% against Tempo and 45% against Marshal.
+#### Fitted ladder
 
-| Bot | Elo | Fitted gap | Pooled score | Short-haul | Short-sugar |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Coach (Practice) | 1200 | — | — | — | — |
-| Pollen | 1298 | 98.2 | 63.6% | 72.9% | 54.3% |
-| Tug | 1385 | 86.7 | 62.6% | 62.0% | 63.3% |
-| Tempo | 1476 | 91.1 | 68.1% | 83.2% | 52.9% |
-| Rival | 1595 | 119.4 | 63.8% | 88.5% ⚠ | 39.1% ⚠ |
-| Marshal | 1714 | 118.8 | 65.9% | 36.3% ⚠ | 95.5% ⚠ |
+The fit uses 1,024 seeds. Each adjacent score below uses 2,048 separate seeds, both seats and both layouts, for 8,192 grade-one matches. The release gates require 80–120 fitted Elo between neighbors, a pooled 95% score interval inside 60–70%, and a positive lower bound for each of the six paired counters. A dagger marks a layout advisory below 45% or above 85%. [Calibration evidence](calibration/haul-bots-4.json)
 
-Scores are for the higher bot against its immediate predecessor. Each pooled score covers 8,192 grade-one games. A ⚠ marks a layout score below 45% or above 85%. The intervals and paired counter results are in the [aggregate calibration evidence](calibration/haul-bots-4.json).
+| Bot | Elo | Fitted gap | Pooled score | 95% score interval | Short-haul | Short-sugar |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Coach | 1200 | — | — | — | — | — |
+| Pollen | 1300 | 100.2 | 63.6% | 61.8–65.4% | 72.9% | 54.3% |
+| Tug | 1408 | 108.1 | 62.3% | 60.5–63.8% | 50% | 74.6% |
+| Tempo | 1520 | 111.4 | 63.9% | 62.4–65.2% | 58.5% | 69.2% |
+| Rival | 1638 | 117.9 | 61.8% | 60.6–63% | 86.5% † | 37.1% † |
+| Marshal | 1724 | 86.6 | 65.4% | 64.5–66.5% | 30.9% † | 100% † |
+
+Rival moved from 1595 to 1638 through the joint fit. A fresh 1500-rated guest now unlocks Rival by beating Tempo or reaching 1538. Coach remains unrated.
+
+#### Fixed openings and literal cues
+
+The comparison uses commit `64b6b9c` as the baseline. Each cell uses the same 512 seeds starting at `seedFor(5_000_000)`, with the human playing both seats. Values are human percentages in short-haul/short-sugar order. An arrow shows before → after. A single pair gives the same rounded percentages in both runs. Scheduled openings count a draw as half. The cue row counts outright wins and uses a ten-tick human reaction.
+
+| Human order | Tug | Tempo | Marshal | Coach | Pollen | Rival |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 20 at 2s | 40/17 → 24.8/23.8 | 21.2/19.1 → 10/27.5 | 22.1/4.3 → 0/0 | 100/100 | 43/43 | 0/0 |
+| 20 at 3s | 40/35.1 → 24.8/39.8 | 21.2/19.1 → 10/29.5 | 22.1/19.7 → 0/9.2 | 100/100 | 43/43 | 0/0 |
+| 20 at 4s | 40/35.5 → 24.8/40 | 21.2/22.9 → 10/43.8 | 13.7/21.5 → 0/12.9 | 100/100 | 43/43 | 0/0 |
+| 20 at 5s | 38.3/41.2 → 24.8/39.9 | 19.5/22.9 → 10/43.8 | 0/26.8 → 6.9/15.4 | 100/100 | 70.3/43 | 3.2/0 |
+| 20 at 6s | 17/36.7 → 11.9/48 | 8.8/10 → 10/10.2 | 0/26.6 → 0/9.8 | 100/100 | 43/48.8 | 0/0 |
+| 20 at 7s | 17/17 → 11.9/11.9 | 5.1/8.4 → 10/10 | 0/0 | 100/100 | 43/53.9 | 0/0 |
+| 4 at 1s, 20 at 5s | 36.9/35.1 → 24.8/39.8 | 22.9/22.9 → 10/43.8 | 0/26.6 → 0/15.4 | 100/100 | 100/43 | 0/0 |
+| 8 at 3s, 20 at 4s | 94.9/98.6 → 24.8/39.8 | 93.6/82.2 → 10/29.5 | 99/76.9 → 0/9.2 | 100/100 | 70.3/43 | 0/0 |
+| 8 at 3s, 20 at 5s | 94.9/98.6 → 24.8/39.8 | 93.6/82.2 → 10/29.5 | 96.3/93.5 → 0/14.5 | 100/100 | 100/43 | 0/0 |
+| 8 at 3s, 20 at 6s | 94.9/100 → 24.8/39.8 | 87.1/100 → 55.3/43.8 | 58.4/100 → 11.5/15.4 | 100/100 | 100/75.8 | 0/0 |
+| 8 at 4s, 20 at 5s | 94.9/100 → 24.8/40 | 93.6/100 → 10/43.8 | 96.3/100 → 0/15.4 | 100/100 | 100/43 | 0/0 |
+| 8 at 4s, 20 at 6s | 94.9/100 → 24.8/44 | 87.1/100 → 55.3/43.8 | 58.4/100 → 11.5/15.4 | 100/100 | 100/75.8 | 0/0 |
+| 8 at 4s, 20 at 7s | 94.9/84.6 → 24.8/48 | 87.1/62.3 → 52.5/15.8 | 96.3/18.4 → 13.7/2.7 | 100/100 | 100/100 | 42.6/0 |
+| 8 at 5s, 20 at 6s | 53.4/100 → 24.5/44 | 87.1/100 → 52.5/43.8 | 28.1/100 → 10.9/15.4 | 100/100 | 81.1/75.8 | 2.5/0 |
+| 8 at 5s, 20 at 7s | 94.9/84.6 → 24.8/48 | 87.1/62.3 → 52.5/15.8 | 85.7/18.4 → 0/12.1 | 100/100 | 70.3/100 | 0/0 |
+| 8 at 5s, 20 at 8s | 94.9/35.7 → 37.1/23.8 | 87.1/44.5 → 52.5/10 | 65.8/0 → 0/0 | 100/100 | 70.3/100 | 0/0 |
+| 20 at 7s, Sprint at 7.5s | 100/100 → 48/60.4 | 55.7/22.9 → 52.5/43.8 | 47.7/26.8 → 1/15.4 | 100/100 | 100/100 | 100/0.4 |
+| 17 at 4s | 94.9/35.7 → 24.8/24 | 87.1/44.5 → 37.5/10 | 23.4/0 → 1.8/0 | 100/100 | 43/43 | 0/0 |
+| 15 at 4s | 39.5/35.7 → 11.9/23.8 | 87.1/44.5 → 10/10 | 0/0 | 100/100 | 43/43 | 0/0 |
+| 4 at 3s, 17 at 5s | 94.9/35.7 → 24.8/24 | 87.1/44.5 → 37.5/10 | 94.5/0 → 0/0 | 100/100 | 70.3/43 | 94.2/3.7 |
+| 11 at 2.5s, 15 at 4.5s, 19 at 6.5s | 100/100 → 47.1/48 | 100/100 → 16.2/43.8 | 100/100 → 0/15.4 | 100/100 | 43/43 → 100/43 | 0/0 |
+| 7 at 2s, 11 at 4s, 15 at 6s, 20 at 8s | 94.9/100 → 24.8/39.8 | 100/100 → 16.2/43.8 | 100/93.5 → 0/10.5 | 100/100 | 100/61.3 | 0/0 |
+| 8 at 2.5s, 12 at 4.5s, 16 at 6.5s, 20 at 8.5s | 94.9/99.8 → 24.8/39.8 | 100/100 → 16.2/38 | 90.2/100 → 0/15.4 | 100/100 | 43/43 → 100/45.3 | 11.5/0 |
+| Literal cue | 100/74.4 → 100/85 | 100/82.2 → 100/99.8 | 4.5/26.8 → 98.8/100 | — | — | — |
+
+Run `node calibration/fixed-openings.mjs` from the Worker directory to repeat the 23 opening checks and the three cue replays. The final three scheduled rows cover slower ramps discovered during review. Each layout has its own cap of 70% against Tug, 60% against Tempo and 50% against Marshal. Each literal cue must win at least 75% on each layout. The same command accepts a starting seed index. Additional 512-seed runs used 9,000,000, 11,000,000 and 13,000,000. The final policies and cues were fixed before the 13,000,000 sample was opened. All four batches passed. On that last sample the highest human opening scores (short-haul/short-sugar) were 48.4/60.4% against Tug, 49.6/38.1% against Tempo and 12.5/14.1% against Marshal. The corresponding cue wins out of 1,024 were 1,024/876, 1,024/1,022 and 1,010/1,024.
+
+The first 20 openings gave the same scores against Pollen before and after. On two of the additional slow ramps, the delayed Pollen gave up 100% on short-haul, up from 43%. The opening caps apply to Tug, Tempo and Marshal.
 
 ### Earlier calibration · haul-bots-3
 

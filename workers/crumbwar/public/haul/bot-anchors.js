@@ -2,8 +2,8 @@
 export const BOT_ANCHORS = {
   "version": "haul-bots-4",
   "ruleset": "haul:opening-v2",
-  "policyDigest": "28c14a8a4d4e0501e9951e9171b36fd1ea8592526b82d7aac5cd43f51b73de94",
-  "quickDigest": "ce76661dace0e2c9ef94299f083a1ce73e99d443a4d8e952d8e9903be142d89c",
+  "policyDigest": "5440a0a331afebe4566482fcccbe567901b679e7f44b963d476aa9297c65f10f",
+  "quickDigest": "06d9b5fb8560a241fe9c0d66603e47d09252e32fcf3457739e491c7dc4663423",
   "anchor": "practice",
   "humanValidated": false,
   "bots": [
@@ -18,46 +18,46 @@ export const BOT_ANCHORS = {
     },
     {
       "id": "pollen",
-      "elo": 1298,
+      "elo": 1300,
       "interval": [
-        1287,
-        1309
+        1290,
+        1311
       ],
       "rated": true
     },
     {
       "id": "tug",
-      "elo": 1385,
+      "elo": 1408,
       "interval": [
-        1358,
-        1409
+        1380,
+        1431
       ],
       "rated": true
     },
     {
       "id": "tempo",
-      "elo": 1476,
+      "elo": 1520,
       "interval": [
-        1456,
-        1496
+        1495,
+        1543
       ],
       "rated": true
     },
     {
       "id": "rival",
-      "elo": 1595,
+      "elo": 1638,
       "interval": [
-        1585,
-        1606
+        1624,
+        1652
       ],
       "rated": true
     },
     {
       "id": "marshal",
-      "elo": 1714,
+      "elo": 1724,
       "interval": [
-        1705,
-        1725
+        1707,
+        1740
       ],
       "rated": true
     }

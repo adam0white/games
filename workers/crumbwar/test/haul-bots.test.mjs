@@ -85,14 +85,16 @@ function openingPulls(id, layout, seed, pressure) {
 test('Tug, Tempo and Marshal keep their opening order and respond to a visible early full crew', () => {
   const first = { tug: [HZ, 12], tempo: [HZ, 2], marshal: [2 * HZ, 1] };
   for (const id of Object.keys(first)) for (const layout of ['short-haul', 'short-sugar']) {
-    let responses = 0;
+    let responses = 0, idleChanges = 0;
     for (let seed = 0; seed < 32; seed++) {
       const idle = openingPulls(id, layout, seed, false);
       const pressure = openingPulls(id, layout, seed, true);
       const context = [id, layout, seed].join(' ');
       assert.deepEqual(idle[0], first[id], context);
-      assert.ok(idle.length > 1, context + ' re-crews against an idle slider');
-      const beforePressure = orders => orders.filter(([tick]) => tick < 3 * HZ + FRAME_EVERY);
+      // A twelve-ant ordinary crew leaves Tug's opening slider in place.
+      if (idle.length > 1) idleChanges++;
+      const visibleTick = 3 * HZ + FRAME_EVERY;
+      const beforePressure = orders => orders.filter(([tick]) => tick < visibleTick + HZ / 2);
       assert.deepEqual(beforePressure(pressure), beforePressure(idle), context);
       // Compare on the same board so changes in timing or count are attributable
       // to the opponent. Some openings already have enough defenders.
@@ -101,12 +103,64 @@ test('Tug, Tempo and Marshal keep their opening order and respond to a visible e
         !idle.some(([idleTick, idlePull]) => idleTick === tick && idlePull === pull));
       if (response) responses++;
     }
+    assert.ok(idleChanges > 0, id + ' must re-crew on some idle boards on ' + layout);
     assert.ok(responses > 0, id + ' must respond to pressure on ' + layout);
   }
 });
 
+// Fork the simulation just before publishing an opponent's order. Record
+// everything the bot would send before a response to that order is due.
+function ordersDuringLag(sim, events, memory, bot, seat, change) {
+  const fork = structuredClone(sim), due = fork.tick + fork.difficulty.botLag;
+  let visibleEvents = events.slice();
+  const emit = e => visibleEvents.push(e);
+  if (change && !applyHaulInput(fork, 1, 1 - seat, [1, ...change], emit)) return [];
+  const orders = [];
+  while (fork.tick < due && fork.cracker.owner === null && !fork.result) {
+    const next = bot.decide(botFrame(fork, 1, visibleEvents), memory, seat, sim.seed);
+    orders.push(next.order);
+    memory = next.memory;
+    visibleEvents = [];
+    if (next.order) applyHaulInput(fork, 1, seat, next.order, emit);
+    for (let j = 0; j < FRAME_EVERY; j++) stepHaul(fork, emit);
+  }
+  return orders;
+}
+
+test('an opponent change cannot affect a bot order until its published frame is ten ticks old', () => {
+  for (const id of ['pollen', 'tug', 'tempo', 'rival', 'marshal']) {
+    for (const layout of ['short-haul', 'short-sugar']) for (const seat of [0, 1]) {
+      const foe = 1 - seat, sim = createHaul(15, { layout, round: 1 });
+      assert.ok(sim.difficulty.botLag >= 10);
+      let memory, events = [];
+      const emit = e => events.push(e);
+      const bot = BOTS[id];
+      while (!sim.result && sim.cracker.owner === null) {
+        if (sim.tick % FRAME_EVERY === 0) {
+          if (sim.tick >= 2 * HZ) {
+            const control = ordersDuringLag(sim, events, memory, bot, seat);
+            for (const change of [['pull', sim.pull[foe] < 15 ? 20 : 4], ['spend', 'rush'], ['spend', 'grip']]) {
+              const changed = ordersDuringLag(sim, events, memory, bot, seat, change);
+              // A bank or horn may end either trace before the next frame.
+              const frames = Math.min(control.length, changed.length);
+              assert.deepEqual(changed.slice(0, frames), control.slice(0, frames),
+                [id, layout, seat, sim.tick, change].join(' '));
+            }
+          }
+          const next = bot.decide(botFrame(sim, 1, events), memory, seat, sim.seed);
+          memory = next.memory;
+          events = [];
+          if (next.order) applyHaulInput(sim, 1, seat, next.order, emit);
+          if (sim.tick === 6 * HZ) setPull(sim, foe, 17, emit);
+        }
+        stepHaul(sim, emit);
+      }
+    }
+  }
+});
+
 test('Tug covers a renewed pull after a brief recall past unlock, and resumes foraging after a retreat', () => {
-  // This board gives Tug a two-ant ordinary crew and an early twenty-ant defense.
+  // This board gives Tug a two-ant ordinary crew. Nineteen defend the opening.
   const arena = haulAdapter.create(15, { pool: POOL, kind: 'bot', layout: 'short-haul', bot: { id: 'tug' } });
   function frameAt(second) {
     while (arena.sim.tick < second * HZ) haulAdapter.tick(arena);
@@ -118,11 +172,12 @@ test('Tug covers a renewed pull after a brief recall past unlock, and resumes fo
   pull(20);
   const lockedIn = frameAt(10);
   assert.ok(lockedIn.tick > lockedIn.difficulty.unlockTick);
-  assert.deepEqual(lockedIn.pull, [20, 20]);
+  assert.deepEqual(lockedIn.pull, [20, 19]);
   pull(15);
   assert.equal(frameAt(10.5).pull[0], 15);
   pull(20);
-  assert.deepEqual(frameAt(11).pull, [20, 20], 'cover the renewed pull');
+  assert.deepEqual(frameAt(11).pull, [20, 14], 'the response to the recall is already due');
+  assert.deepEqual(frameAt(11.75).pull, [20, 19], 'cover the renewed pull after observing it');
 
   pull(0);
   assert.deepEqual(frameAt(14).pull, [0, 2], 'resume the ordinary crew after the retreat');

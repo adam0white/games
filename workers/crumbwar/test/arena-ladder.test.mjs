@@ -350,6 +350,16 @@ function finishPlacement(h, guest) {
 function terms(h, id) { return h.lobby(0).bots.find(bot => bot.id === id); }
 function challenge(h, id) { return h.lobby(0, 'challenge', terms(h, id)).match; }
 
+// These fixtures need natural access to Rival while Marshal is still locked.
+function reachRivalThreshold(h, index = 0) {
+  const threshold = h.lobby(index).bots.find(bot => bot.id === 'rival').unlockElo;
+  h.db.prepare('UPDATE players SET rating=? WHERE id=?').run(threshold, h.ids[index]);
+  const status = h.lobby(index);
+  assert.ok(status.bots.find(bot => bot.id === 'rival').rated);
+  assert.equal(status.bots.find(bot => bot.id === 'marshal').unlocked, false);
+  return status;
+}
+
 function nextOffer(h) {
   assert.ok(h.lobby(0, 'join').queued);
   h.advance(10_000);
@@ -365,12 +375,19 @@ function settleBot(h, match, reason, winner) {
   return claim;
 }
 
+test('a fresh guest gets the starters and the published Elo unlocks at 1500', t => {
+  const h = setup(t);
+  const first = h.lobby(0);
+  assert.equal(first.profile.rating, 1500);
+  assert.ok(first.bots.every(bot => bot.beaten === false));
+  const expected = h.arena.anchors.bots.filter((bot, tier) => tier < 3 || bot.elo - 100 <= 1500);
+  assert.deepEqual(first.bots.filter(bot => bot.unlocked).map(bot => bot.id), expected.map(bot => bot.id));
+});
+
 test('a direct challenge uses current terms; only a horn win permanently unlocks the next bot', t => {
   const h = setup(t);
   const botId = 'rival';
-  const first = h.lobby(0);
-  assert.ok(first.bots.every(bot => bot.beaten === false));
-  assert.deepEqual(first.bots.filter(b => b.unlocked).map(b => b.id), ['practice', 'pollen', 'tug', 'tempo', 'rival']);
+  const first = reachRivalThreshold(h);
   assert.equal(h.lobby(0, 'challenge', { id: 'unknown' }).status, 400);
   assert.equal(h.lobby(0, 'challenge', { id: 'marshal' }).status, 409);
   const terms = first.bots.find(b => b.id === botId);
@@ -407,6 +424,7 @@ test('a horn win after the daily rated allowance reveals only that bot', t => {
 
 test('tester unlock persists all five opponents for one guest and preserves rating and allowance on retry', t => {
   const h = setup(t);
+  reachRivalThreshold(h);
   settleBot(h, challenge(h, 'tug'), 'forfeit', 1);
   const before = h.lobby(0);
   assert.equal(before.bots.find(bot => bot.id === 'marshal').unlocked, false);
@@ -422,7 +440,7 @@ test('tester unlock persists all five opponents for one guest and preserves rati
   }
   assert.ok(h.lobby(1).bots.every(bot => !bot.beaten));
   assert.equal(h.lobby(1).bots.find(bot => bot.id === 'marshal').unlocked, false);
-  // Current Elo already unlocked Rival; the button does not change its terms.
+  // The guest earned Rival before the loss. The button preserves its rated terms.
   assert.ok(terms(h, 'rival').rated);
   const match = challenge(h, 'marshal');
   assert.deepEqual([match.rated, match.k, match.unratedReason], [false, 0, 'tester-unlock']);
@@ -437,6 +455,7 @@ test('tester unlock persists all five opponents for one guest and preserves rati
 test('a win over the preceding bot earns rated access before or after pressing the tester button', t => {
   const h = setup(t);
   for (const index of [0, 1]) {
+    reachRivalThreshold(h, index);
     if (index === 0) h.lobby(index, 'tester-unlock');
     const rival = h.lobby(index).bots.find(bot => bot.id === 'rival');
     const match = h.lobby(index, 'challenge', rival).match;
@@ -634,6 +653,7 @@ test('both entry points share three rated games per bot per UTC day; a midnight 
 
 test('a guest can play nine rated bot games in one day across three bots', t => {
   const h = setup(t);
+  reachRivalThreshold(h);
   let played = 0;
   for (const id of ['tug', 'tempo', 'rival']) {
     for (let i = 0; i < 3; i++) {
@@ -703,6 +723,7 @@ test('retry checks every consent term against the reservation and stale UTC-day 
 
 test('successor is reserved before the policy changes and its unlock receipt survives retry', t => {
   const h = setup(t);
+  reachRivalThreshold(h);
   const match = challenge(h, 'rival');
   const claim = h.arena.roster(match.id, h.ids[0]);
   assert.ok(h.arena.start(claim));
@@ -743,11 +764,12 @@ test('the daily alarm prunes only private, idle guests with zero games and no ac
 
 test('an idle bot-only player keeps earned progress and a tester-unlocked guest keeps its unlocks', async t => {
   const h = setup(t);
+  const startingRating = reachRivalThreshold(h).profile.rating;
   settleBot(h, challenge(h, 'rival'), 'horn', 0);
   const before = h.lobby(0);
   assert.equal(before.profile.games, 0);
   assert.equal(before.profile.botGames, 1);
-  assert.ok(before.profile.rating > 1500);
+  assert.ok(before.profile.rating > startingRating);
   h.lobby(1, 'tester-unlock');
   const voided = h.lobby(1, 'practice').match;
   assert.ok(h.arena.settle(h.arena.roster(voided.id, h.ids[1]), { reason: 'void', winner: null }).applied);
@@ -789,6 +811,7 @@ test('migration gives old rows 30 days from upgrade and a socket visit refreshes
 
 test('a saved bot claim without a UTC day keeps its original settlement terms', t => {
   const h = setup(t);
+  reachRivalThreshold(h);
   const match = challenge(h, 'rival');
   h.db.prepare('DELETE FROM bot_terms WHERE match=?').run(match.id);
   const recovered = h.make();
