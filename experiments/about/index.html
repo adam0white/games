@@ -51,7 +51,7 @@ account and install nothing.</p>
 
 <h2 id="privacy">Privacy</h2>
 <p>The full notice is the lab's <a href="https://human.adamwhite.work/lab/privacy/">privacy page</a>; this is a short
-version of what it says for these games.</p>
+version of what it says for these games. <a href="#gizlilik" hreflang="tr" lang="tr">Türkçe özet</a></p>
 <ul>
   <li><b>Play recording is on by default</b>, with a notice on each game's menu and a switch, "Record this play for the game
   lab", to stop it. A browser that sends Do Not Track or Global Privacy Control is not recorded unless you tick that switch.
@@ -66,7 +66,8 @@ version of what it says for these games.</p>
   it does not say who you are. A play record holds no name, email, account, cookie, IP address or user agent. If you add a
   name when you send feedback, that name labels your player id and the play linked to it in the lab's private records.</li>
   <li>Records are private to the people making the games and expire after 180 days. Switching recording off stops uploads
-  and removes the stored player id; records already received stay until they expire.</li>
+  and removes the stored player id; records already received stay until they expire. A record that cannot be sent at
+  once waits in this browser and is sent again later, for up to 30 days; switching recording off deletes it.</li>
   <li>Some pages also send one anonymous visit count per page load: the game's name, the name of the website that linked
   here, a campaign tag from the link, the country and whether the screen is a phone, tablet or desktop. It holds no id or cookie, and
   nothing is sent under Do Not Track or Global Privacy Control.</li>
@@ -88,6 +89,39 @@ version of what it says for these games.</p>
   believe a child under 13 has sent a name or play records, tell us the same way and we will delete them.</li>
 </ul>
 
+<section id="gizlilik" lang="tr">
+<h2>Gizlilik (Türkçe özet)</h2>
+<p>Tam bildirim İngilizcedir: laboratuvarın <a href="https://human.adamwhite.work/lab/privacy/">gizlilik sayfası</a>. Bu
+oyunlar için özeti şöyledir.</p>
+<ul>
+  <li><b>Oyun kaydı varsayılan olarak açıktır.</b> Her oyunun menüsünde bir bildirim ve “Bu oyunu oyun laboratuvarı için
+  kaydet” anahtarı vardır; işaretini kaldırınca kayıt durur. Tarayıcın Do Not Track veya Global Privacy Control
+  gönderiyorsa, bu anahtarı işaretlemedikçe kayıt yapılmaz. Tek anahtar bu tarayıcıdaki bütün laboratuvar oyunları için
+  geçerlidir.</li>
+  <li>Kayıt açıkken oyun, oyun olaylarını ve bir girdi izini gönderir: parmağın, farenin veya kalemin ekranda nereye
+  bastığı, nasıl hareket ettiği ve nerede kalktığı, metin alanları dışında basılan tuşlar, dokunduğun düğmelerin etiketleri,
+  sayfanın gizlenmesi veya yeniden boyutlanması, kare süreleri, sayfa hataları, cihaz türü ve pencere boyutu. Bir metin
+  alanında yalnızca bir tuşa basıldığı kaydedilir; yazdığın şey asla kaydedilmez.</li>
+  <li>Her kayıt, bu tarayıcıda saklanan rastgele bir oyuncu kimliği taşır. Bu kimlik, bu cihazdaki laboratuvar
+  oyunlarındaki oyununu birbirine bağlar; kim olduğunu söylemez. Bir oyun kaydında ad, e-posta, hesap, çerez, IP adresi
+  veya tarayıcı bilgisi yoktur.</li>
+  <li>Kayıtları yalnızca oyunları yapanlar görür ve 180 gün sonra silinir. Hemen gönderilemeyen bir kayıt bu tarayıcıda en
+  fazla 30 gün bekler ve sonra yeniden gönderilir. Kaydı kapatmak oyuncu kimliğini ve bekleyen kayıtları siler; daha önce
+  alınmış kayıtlar süreleri dolana kadar kalır.</li>
+  <li>Bazı sayfalar her açılışta anonim bir ziyaret sayımı gönderir: oyunun adı, buraya bağlantı veren site, bağlantıdaki
+  kampanya etiketi, ülke ve cihaz türü. Kimlik veya çerez içermez; Do Not Track veya Global Privacy Control varken
+  gönderilmez.</li>
+  <li>Lantern’in ortak tablosuna veya bir meydan okuma bağlantısına yazdığın ad diğer oyunculara görünür. Gerçek adını
+  kullanma. Haul’da takma adın ve puanın yalnızca ilgili kutuyu işaretlersen başkalarına gösterilir.</li>
+  <li>Siteyi barındıran Cloudflare her isteğin IP adresini görür. Sunucular IP adresini yalnızca istek sınırı için kullanır
+  ve saklamaz. İstek kayıtları en fazla yedi gün tutulur. Cloudflare Web Analytics çerez kullanmadan sayfa görüntülemelerini
+  sayar.</li>
+  <li>Bir adın veya oyun kayıtlarının silinmesini istemek için <a href="https://github.com/adam0white/games/issues">GitHub</a>’da
+  bir konu (issue) aç; yalnızca adı ya da oyunun gösterdiği oyuncu veya oyun numarasını yaz, başka kişisel bilgi yazma.</li>
+  <li>Oyunlar 13 yaşından küçük çocuklara yönelik değildir.</li>
+</ul>
+</section>
+
 <section id="support" hidden>
 <h2>Support the games</h2>
 <p>If you enjoy them, you can help pay for the next one.</p>
@@ -98,7 +132,7 @@ version of what it says for these games.</p>
 <p>Game code is under the MIT licence; the source is on <a href="https://github.com/adam0white/games">GitHub</a>, where you
 can also report a problem. Third-party art and sound are credited in each game's notes.</p>
 
-<p class="muted">Last changed 2026-11-30.</p>
+<p class="muted">Last changed 2026-12-01.</p>
 </main>
 <script type="module">
 import { supportButton } from '../kit/income.js';
