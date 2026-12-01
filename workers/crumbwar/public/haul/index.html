@@ -36,21 +36,25 @@
         </div>
         <div id="your-rating">
           <div class="alias-line" id="card-identity" hidden><span data-i18n="alias">Alias</span> <b id="card-alias"></b></div>
+          <span id="first-rating" hidden data-i18n="firstRating"></span>
           <span class="elo-label" data-i18n="yourRating">Your Elo</span>
           <strong id="rating">—</strong>
           <span id="rank-label"></span><span id="published-rank"></span><span id="last-result" hidden></span>
         </div>
-        <p class="pitch" data-i18n="pitch">Bank sugar or pull the cracker home. Most points after 45 seconds wins.</p>
+        <p class="pitch" id="pitch" data-i18n="pitch">Bank sugar or pull the cracker home. Sprint and Brace cost points. Most points at the horn wins. Each rematch is a few seconds shorter.</p>
       </section>
       <section class="play-card" id="play-card" aria-label="Play Haul" data-i18n-aria="play">
         <p id="feedback" role="status" aria-live="polite"></p>
         <div id="choices">
+          <p id="first-goal" hidden data-i18n="firstGoal"></p>
           <div class="action-row" id="main-actions">
+            <button id="first-play" class="primary" type="button" hidden data-i18n="firstPlay"></button>
             <button id="next-bot" class="primary" hidden></button>
             <button id="ranked" hidden></button>
             <button id="pick-bot" aria-controls="bot-ladder" hidden data-i18n="pickBot">Play a bot · choose opponent</button>
           </div>
           <p id="arena-terms" hidden data-i18n="arenaTerms"></p>
+          <button id="first-skip" class="text-button" type="button" hidden data-i18n="firstSkip"></button>
           <div id="secondary" class="secondary">
             <button id="invite-host" hidden data-i18n="invite">Invite a friend · unrated</button>
             <a id="solo" href="./play/?mode=practice" data-i18n="solo">Learn with Coach · unrated</a>

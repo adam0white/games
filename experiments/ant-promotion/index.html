@@ -1015,8 +1015,8 @@ function translatePage() {
   document.title = t('title');
   apply();
   howItems.forEach((li, i) => { li.innerHTML = en ? howEn[i] : tables[lang()]?.how?.[i] ?? howEn[i]; });
-  if (noticeText) noticeText.data = en ? noticeEn : t('labNotice') + ' ';
-  const privacy = notice?.querySelector('a'); if (privacy) privacy.textContent = t('privacy');
+  if (noticeText && !notice.dataset.style) noticeText.data = en ? noticeEn : t('labNotice') + ' '; // a styled notice (?notice=) follows <html lang> itself
+  const privacy = notice?.dataset.style ? null : notice?.querySelector('a'); if (privacy) privacy.textContent = t('privacy');
   if (toggleText) toggleText.data = en ? toggleEn : t('labToggle');
   syncNotes();
   for (const b of document.querySelectorAll('.language')) b.lastElementChild.textContent = t(en ? 'enCode' : 'trCode');

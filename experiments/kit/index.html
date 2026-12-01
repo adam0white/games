@@ -178,6 +178,23 @@ async function labChecks() {
     check('lab: after the page switches language, they follow', () => p.textContent.startsWith('The game lab records play') && p.querySelector('a').textContent === 'Privacy' && l.textContent.trim() === 'Record this play for the game lab');
     check('lab: without a language they are in English', () => { const q = lab('kit-selftest', { fetch: fake }).notice(document.createElement('div')); return q.textContent.startsWith('The game lab records play'); });
   }
+  {
+    // Notice styles (draft): each says 180 days and links Privacy; its own control turns recording off in one tap, every
+    // switch on the page follows, and a second tap turns it back on. The device's keys are put back afterwards.
+    const keys = ['hf-lab-recording-off', 'hf-lab-events-off:kit-selftest', 'hf-lab-player', 'hf-lab-kit-queue', 'hf-lab-privacy-override', 'hf-lab-privacy-override:kit-selftest'];
+    const kept = keys.map(k => localStorage.getItem(k));
+    for (const style of ['a', 'b', 'c']) {
+      const box = document.createElement('div'), r = lab('kit-selftest', { fetch: fake, notice: style }), p = r.notice(box), l = r.toggle(box), was = l.querySelector('input').checked;
+      const control = () => p.querySelector(style === 'c' ? 'input' : '.lab-notice-turn');
+      check(`lab: notice style ${style} says what is kept and for how long, and links Privacy`, () => /180 days/.test(p.textContent) && p.querySelector('a, .lab-notice-more') !== null && p.dataset.style === style);
+      if (!was) continue; // recording is off or under a privacy signal in this browser: the one-tap check needs it on
+      control().click();
+      check(`lab: style ${style} turns recording off in one tap, and the pause-card switch follows`, () => localStorage.getItem('hf-lab-recording-off') === '1' && !l.querySelector('input').checked && !r.on);
+      control().click();
+      check(`lab: style ${style} turns it back on`, () => localStorage.getItem('hf-lab-recording-off') === null && l.querySelector('input').checked);
+    }
+    keys.forEach((k, i) => kept[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, kept[i]));
+  }
   if (!rec.on) { check('lab: recording is switched off in this browser, so the send checks are skipped', () => true); return; }
   rec.event('before', 1); await flushed(); const between = sent.splice(0);
   rec.start({ night: 3 }); rec.event('buy', { pack: 'boat' }); rec.end('dawn', { embers: 7 }); await flushed();
