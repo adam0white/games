@@ -849,7 +849,7 @@ function menu() {
   // The full menu has one layout with every tool in view; nothing on it opens or folds (owner, 2026-11-29: "Don't move buttons
   // between views"). More is only on the compact first screen, and it leads one way, to the full menu.
   $('menu').classList.toggle('expanded', !compact);
-  $('menu').classList.toggle('preDawn', !compact && !dare && opened === 1); // no dawn reached yet: lantern-night rises only at a dawn
+  $('menu').classList.toggle('preDawn', !compact && !dare && opened === 1 && !reborn); // no dawn reached yet: lantern-night rises at a dawn, and a rebirth sets it back to 1
   $('moreOptions').hidden = !compact;
   $('moreOptions').setAttribute('aria-expanded', String(!compact));
   $('moreOptions').textContent = t('moreOptions');

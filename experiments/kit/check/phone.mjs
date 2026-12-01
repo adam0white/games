@@ -2424,6 +2424,8 @@ const GAMES = {
     await open('en', { 'lantern-tutorial': '1', 'lantern-bank': '5', 'lantern-hint': '1', 'notes.k': 'check' });
     assert.deepEqual(await page.evaluate(() => [document.getElementById('menu').classList.contains('preDawn'), document.getElementById('play').textContent, document.getElementById('toModes').getClientRects().length > 0]), [true, 'Play night 1', true], 'before a dawn, Play night 1 leads');
     await open('en'); assert.equal(await page.evaluate(() => document.getElementById('menu').classList.contains('preDawn')), false, 'after a dawn, the menu is as before');
+    await open('en', { 'lantern-tutorial': '1', 'lantern-bank': '5', 'lantern-night': '1', 'lantern-rebirths': '1', 'lantern-hint': '1', 'notes.k': 'check' });
+    assert.equal(await page.evaluate(() => document.getElementById('menu').classList.contains('preDawn')), false, 'a rebirth back to night 1 is not a first session');
     await page.setViewportSize(first);
   },
   async 'lantern round seven'(page) {

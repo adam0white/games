@@ -1,5 +1,5 @@
 import { sound } from '../../kit/audio.js';
-import { drag } from '../../kit/drag.js';
+import { drag } from '../../kit/drag.js?v=2';
 import { hint } from '../../kit/hint.js';
 import { home } from '../../kit/home.js';
 import { lab, agentRun } from '../../kit/lab.js';

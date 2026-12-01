@@ -2,7 +2,7 @@ import { W, H, create, step, press, move, release, grips } from './sim.js';
 import { renderer } from './art.js';
 import { t, lang, apply, setLang, langs } from './words.js';
 import { NAMES } from '../../kit/lang.js';
-import { drag } from '../../kit/drag.js';
+import { drag } from '../../kit/drag.js?v=2';
 import { sound } from '../../kit/audio.js';
 import { hint } from '../../kit/hint.js';
 import { isPauseKey, onLeave } from '../../kit/pause.js';
