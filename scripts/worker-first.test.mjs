@@ -100,7 +100,13 @@ test('a visit from another site, an oversized body or a busy address writes noth
   // The page's own beacon, with and without the fetch metadata headers older browsers leave out.
   await send({ headers: { 'Sec-Fetch-Site': 'same-origin', Origin: 'https://play.adamwhite.work' } });
   await send({});
-  assert.equal(points.length, 3);
+  // Haul and Crumbwar pages set Referrer-Policy: no-referrer, so their beacon (a no-cors POST) carries Origin: null.
+  // Sec-Fetch-Site still says same-origin, and that decides.
+  await send({ headers: { 'Sec-Fetch-Site': 'same-origin', Origin: 'null' } });
+  assert.equal(points.length, 4, 'a same-origin beacon from a no-referrer page is counted');
+  // Without Sec-Fetch-Site (an older browser), a foreign Origin is still refused.
+  await send({ headers: { Origin: 'https://evil.example' } });
+  assert.equal(points.length, 4);
   assert.deepEqual(points.at(-1).blobs, ['lantern', 'none', 'none', 'XX', 'phone']);
 });
 
