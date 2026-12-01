@@ -293,7 +293,7 @@ function order() {
   SFX.happy();
   if (g.tut === 0) coach(t('t1'));
   if (g.mood) { g.model?.bubble.show(null, g.mood); coach(t('mood_' + g.mood), 3); later(1100, () => { if (g?.model && phase === 'order') g.model.bubble.show(art.thumb(dishModel(g.recipe))); }); }
-  wheelBtn(wheelOn());
+  wheelBtn(wheelOn() || (wheelSoon() ? 'locked' : false));
   wait(g.tut === 0 ? 2.2 : g.mood ? 3.2 : wheelOn() ? 1.6 : 1.1, () => { if (phase !== 'order') return; wheelBtn(false); if (storyOpen()) pendingCatch = g; else startCatch(); });
 }
 function dishModel(id) { const r = RECIPES[id]; if (r.dish) return r.dish; if (r.bowl) return 'bowl'; const first = Object.keys(r.need)[0]; return ING[first]?.chop ?? ING[first]?.model ?? 'carrot'; }
@@ -1012,7 +1012,12 @@ const WHEEL_ICON = { kick_out: '🥾', slap: '🐟', fridge: '🧊', pan: '🍳'
 const NAMES = ['Gus', 'Pip', 'Mo', 'Dot', 'Bo', 'Fig', 'Lou', 'Tib', 'Nell', 'Ozzy', 'Rue', 'Wim'];
 let wheelCtx = null, fight = null, throwNext = false;
 const wheelOn = () => save.tutorial && save.tier >= sim.MOOD_FROM && !!g?.model;
-function wheelBtn(on) { $('wheelBtn').style.display = on ? 'flex' : 'none'; $('wheelBtn').classList.toggle('hot', on && !!g?.mood); }
+// Before the Bistro the Wheel shows locked, so players know it exists and when it comes (a tester looked for it at rank 0).
+const wheelSoon = () => save.tutorial && save.tier < sim.MOOD_FROM && !!g?.model && g.tut !== 0;
+function wheelBtn(on) {
+  const b = $('wheelBtn'), locked = on === 'locked'; b.style.display = on ? 'flex' : 'none'; b.classList.toggle('hot', on === true && !!g?.mood); b.classList.toggle('locked', locked);
+  $('wheelBtnText').textContent = locked ? `🔒 ${rankName(sim.MOOD_FROM)}` : t('wheelBtn'); b.setAttribute('aria-label', locked ? t('wheelSoon', { rank: rankName(sim.MOOD_FROM) }) : 'Manners Wheel');
+}
 function openWheel(ctx) {
   if (!g?.model) return;
   wheelCtx = ctx; phase = 'wheel'; wheelBtn(false); coach(null); fingerOff(); SFX.spin();
@@ -1028,7 +1033,7 @@ function openWheel(ctx) {
 function closeWheel() { $('wheel').style.display = 'none'; }
 $('wheelMid').addEventListener('click', e => { e.stopPropagation(); if (paused) return; SFX.tap(); closeWheel(); if (!g) return; if (wheelCtx === 'payback') { phase = 'serve'; payUp(); } else { phase = 'order'; wait(0.4, () => { if (phase === 'order') goCatch(); }); } });
 for (const [id, d] of [['focusL', -1], ['focusR', 1]]) $(id).addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (phase === 'pick') focusTo(focusI + d); });
-$('wheelBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (phase === 'order' && wheelOn()) openWheel('order'); });
+$('wheelBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if ($('wheelBtn').classList.contains('locked')) { SFX.tap(); buzz(8); coach(t('wheelSoon', { rank: rankName(sim.MOOD_FROM) }), 3); rec.event('wheelLocked', {}); return; } if (phase === 'order' && wheelOn()) openWheel('order'); });
 function pickWheel(id) {
   if (paused) return;
   const ctx = wheelCtx, me = g, w = sim.WHEEL[id];
