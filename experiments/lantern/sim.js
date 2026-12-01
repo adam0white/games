@@ -24,6 +24,10 @@ export const FIELD = 4;
 // After a rebirth the story nights run faster (tester t1, answer to question #79): REBORN_PACE a rebirth, counted up to five rebirths.
 export const REBORN_PACE = 0.06;
 export const STATS = { hearts: 2, barrier: 2, calm: 3, wick: 3, pull: 3 }; // the top level of each
+// A damaged save (review round of 2026-11-30): a number read from it is a whole number from lo to hi, and anything not finite reads as lo.
+export const whole = (v, lo, hi) => { const n = Math.floor(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : lo; };
+// lantern-stats as read: only the stats named in STATS, each from 0 to its top. The stored text keeps its format; this only reads it.
+export const cleanStats = raw => Object.fromEntries(Object.keys(STATS).filter(k => raw && typeof raw === 'object' && Object.hasOwn(raw, k)).map(k => [k, whole(raw[k], 0, STATS[k])]));
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -139,7 +143,7 @@ export function sight(s) { return reach(s.light) * (fog(s, s.y) ? 0.6 : 1) * (da
 
 export function create(seed, stage = 1, mode = false, powers = ABILITIES, stats = {}, climb = 1, reborn = 0) { // reborn: rebirths so far; story nights only // mode: false for a story night, true for the endless river, 'tower' for the climb; climb: the tower level
   const endless = mode === true, tower = mode === 'tower';
-  const st = Object.fromEntries(Object.entries(STATS).map(([k, top]) => [k, Math.max(0, Math.min(top, Math.floor(stats[k] || 0)))]));
+  const st = Object.fromEntries(Object.entries(STATS).map(([k, top]) => [k, whole(stats?.[k], 0, top)]));
   const r = rng(seed), q = rng(seed ^ 0x9e3779b9); // powers draw from their own stream, so the rocks and embers of a seed never change
   const s = { seed, stage, endless, tower, climb: Math.max(1, Math.min(LEVELS * SECTORS, Math.floor(climb) || 1)), q, st, calm: 1 - 0.04 * st.calm, take: 0.05 + 0.012 * st.pull, on: powers.filter(k => POWERS.includes(k)), gifts: powers.filter(k => GIFTS.includes(k)), powers: [], nextPower: 10 + q() * 10, boost: 0, slow: 0, size: 0, magnet: 0, flare: 0, big: false, bonus: 0, extra: 0, hearts: 1 + st.hearts, ice: -9, iceSide: 1, isle: -9, warm: 0, shield: 0, field: 0, hard: mode ? 1 : 1 + REBORN_PACE * Math.max(0, Math.min(5, Math.floor(reborn) || 0)), safe: 0, nextGift: 9 + r() * 5, r, p1: r() * 6.28, p2: r() * 6.28, t: 0, y: 0, x: 0.5, light: 1, rocks: [], embers: [], next: FIRST_ROW, events: [], over: null, taken: 0, grazes: 0 };
   if (endless) s.courseRocks = [];

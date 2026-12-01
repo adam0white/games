@@ -142,8 +142,7 @@ its SQLite storage is deliberately unused.
 What is stored: only the current round (seed, start), connected peers (slot id and cleaned name),
 participant/done flags and each socket's last-second message timestamps. This state lives in memory
 and socket attachments, never in SQLite. Attachments preserve it through hibernation, then disappear
-with the sockets. Names are not saved beyond the connection. There is no address in an attachment,
-no history and no account, and the code logs nothing from a room. An empty room loses its round. A restart can disconnect clients;
+with the sockets. Names are not saved beyond the connection. There is no address in an attachment, no history and no account, and the code logs nothing from a room. An empty room loses its round. A restart can disconnect clients;
 the page must reconnect and accept the current round or ask for a new one.
 
 | Client text frame | Server action |
@@ -164,7 +163,9 @@ Guards: Origin must be the game site or allowed localhost Origin, including on u
 gets 405; a GET without WebSocket Upgrade gets 426. `PER_IP` limits upgrades to 6 per minute per
 address per Cloudflare location, using `room:<address>` apart from model and board keys. A limiter
 failure refuses with 429; an unavailable room gives 503. A ninth socket upgrades then closes with
-code 4001. Each client frame must be JSON text at most 200 UTF-8 bytes, with exactly the expected
+code 4001. Since 2026-12-01 (security review: eight silent sockets filled Quick Race), a race
+socket that has not sent `hi` within 15 s is closed with 1008 at the next arrival or Ready alarm (not by a timer of its
+own: the room has one alarm, the Ready deadline's). Relay rooms send no `hi` and have neither rule. Each client frame must be JSON text at most 200 UTF-8 bytes, with exactly the expected
 fields and finite numeric ranges; invalid frames are ignored. A rolling second counts every frame,
 including invalid frames. More than 12 closes that socket with 1008. Position and score reports are
 client claims, with no authoritative race simulation or score verification.
@@ -335,7 +336,7 @@ bots on the river), no new paid service (one more instance of an existing Durabl
   overlaps the same player's last one), 429 (limiter), 503 `{ error: 'paused' }` while `READ_ONLY` is true.
 - Stored, in the `DailyCounter` class's instance named `river` (no migration): the week and its total; per player a
   SHA-256 of `river:<week>:<board id>` (cut to 128 bits) with their metres and last time, deleted when the week turns;
-  tickets (a run id and a time) for 6 hours. No name, no address, no board id.
+  tickets (a run id and a time) for 2 hours (6 until 2026-12-01). No name, no address, no board id.
 - Not done: stopping sharing does not take metres back out of the week's total (they carry no name; the row goes on Monday).
 - Kill switch: set `READ_ONLY = true` in `src/river.mjs` and deploy. The pages keep showing the week; runs send nothing that lands.
 - The goal (`RIVER.goal`, 100 km) is a first guess, about 60 endless runs or 130 story nights. Tune it from the week's totals.
@@ -348,11 +349,11 @@ Assume the page is edited and every endpoint is called directly. What the server
 |---|---|---|---|
 | `POST /lab-api/persona`, `/quest` | The server writes the whole prompt from enumerated fields | Field allow-lists; 2 KB body, read with a cap (a chunked body stops at the limit); `PER_IP` 6/min keyed by address (IPv6: its /64); `GLOBAL` 10/min; exact global daily cap `DAILY_CAP` (2000 calls) in the `DailyCounter` object; output word filter; 1 h cache per input | Rate limits count per Cloudflare location. Anyone can spend the day's 2000 calls; the pages then fall back to offline text. `Origin` is a browser control only |
 | `GET /lab-api/spend` | Server | Read only; no PII | Not cached: each read is one Durable Object call |
-| `/lab-api/board/<game>` | **The page reports the score.** | Score 1 to 1,000,000; name cut to 16 safe characters plus a word filter; 256-byte body read with a cap; `PER_IP` 6/min per address (/64); 2000 new players a day; ids never returned; run tickets for `lantern` and `lantern-daily` bound a score by elapsed time (18/s + 50, at most 6 h) | **Scores are unverified.** Boards outside `RUN.need` accept any score up to the cap from a direct POST (shown against `wrangler dev`, 2026-11-30). A ticket only delays a forged score: start one, wait, post up to about 389,000. A sender with many addresses can fill the top 20. Fix belongs in the pages: send tickets, then add the game to `RUN.need`; mark board rows as unverified in each page's UI. A server-side replay check would need each game's seed and input log |
-| `/lab-api/room/...` | Pages (race results are relayed, not stored) | Origin; `PER_IP` per address (/64); 8 sockets (2 in a relay); 200-byte frames; rolling-second message limit; names cleaned | A racer can claim any finish; nothing is stored or ranked |
+| `/lab-api/board/<game>` | **The page reports the score.** | Score 1 to 1,000,000; name cut to 16 safe characters plus a word filter; 256-byte body read with a cap; `PER_IP` 6/min per address (/64); 2000 new players a day; ids never returned; run tickets for `lantern` and `lantern-daily` bound a score by elapsed time (since 2026-12-01: 14/s + 50, a ticket at most 3 h old, at most 100,000) | **Scores are unverified.** Boards outside `RUN.need` accept any score up to the cap from a direct POST (shown against `wrangler dev`, 2026-11-30). A ticket only delays a forged score: start one, wait 2 h, post up to 100,000 (until 2026-12-01 about 389,000 after 6 h). A sender with many addresses can fill the top 20. Fix belongs in the pages: send tickets, then add the game to `RUN.need`; mark board rows as unverified in each page's UI. A server-side replay check would need each game's seed and input log |
+| `/lab-api/room/...` | Pages (race results are relayed, not stored) | Origin; `PER_IP` per address (/64); 8 sockets (2 in a relay); a race socket without `hi` for 15 s is closed; 200-byte frames; rolling-second message limit; names cleaned | A racer can claim any finish; nothing is stored or ranked. A sender can still fill Quick Race with 8 sockets that say hi |
 | `/lab-api/table/...` | Pages check moves with their own sim | Origin; `TABLE_JOIN` 60/min per address (/64); 16 sockets; 300-byte frames; 800 moves; seat keys never echoed; deleted after 24 h idle | Anyone with a four-letter code can take an empty seat or start the table again on another rules version when nobody is connected. Writes: at most 20 per socket per 10 s (2/s), but sockets per address are limited only by `TABLE_JOIN` (60 a minute), so a sender holding many tables can still write about 2 rows a second per socket; a Durable Objects spending limit is the backstop |
 
-| `/lab-api/river` | **The page reports the metres.** | A ticket per run; metres at most the run's time at 60 m/s plus 50, at most 30,000 a run; one player's runs may not overlap in time; 256-byte body; `PER_IP` 6/min per address under `river:` and `riverrun:`; `READ_ONLY` switch | Like the board: a ticket bounds a forged distance, it does not prove it. Many addresses with new board ids can fill the week's goal. Nothing is ranked and no name is shown, so the harm is a lit river that was not earned |
+| `/lab-api/river` | **The page reports the metres.** | A ticket per run, used within 2 h; metres at most the run's time at 40 m/s plus 250 m, at most 30,000 a run; one player's runs may not overlap in time; 256-byte body; `PER_IP` 6/min per address under `river:` and `riverrun:`; `READ_ONLY` switch | Like the board: a ticket bounds a forged distance, it does not prove it. One address with fresh board ids can still reach the 100 km goal in about 12 minutes (four tickets, 30,000 m each after 744 s); many addresses do it faster. Nothing is ranked and no name is shown, so the harm is a lit river that was not earned |
 
 No address, user agent or other PII is stored: the address is only a limiter key. No secrets are in `wrangler.jsonc`.
 Tests: `test/abuse.test.mjs` (failed before the 2026-11-30 fixes: seven IPv6 addresses in one /64 got seven 200s, and a
@@ -385,8 +386,8 @@ Either way the game keeps working.
 The page reports its own score, so an edited page could post any number. A run ticket limits that. When a player who
 shares starts an endless run, the page posts `{ start: true, r }`, where `r` is a random id for that run (not the
 player's id). The server stores `r` and the time in a `runs` table. The score post carries `r`, and the server takes the
-score only if it is at most `seconds since the start * 18 + 50` (the endless score grows by 10 a second, 18 during a
-boost). A ticket works once, is dropped after 6 hours, and the table holds at most 20,000; when it is full a new start drops the oldest ticket (until 2026-12-01 it was refused; by arithmetic, not shown live, ten limiter keys minting six a minute for six hours filled it and refused every honest score). Eviction has its own cost: a flood now drops honest tickets older than 20,000 / (mint rate), so dropping a 30-minute run's ticket takes about 110 keys minting at once, a 5-minute run's about 670. A refused score gets 422
+score only if it is at most `seconds since the start * perSecond + 50` (Lantern since 2026-12-01: 14; it was 18, the
+rate during a boost, see NOTES.md). A ticket works once, may be used for `LIMITS[game].hours` (Lantern 3, others 6), is dropped after 6 hours, and the table holds at most 20,000; when it is full a new start drops the oldest ticket (until 2026-12-01 it was refused; by arithmetic, not shown live, ten limiter keys minting six a minute for six hours filled it and refused every honest score). Eviction has its own cost: a flood now drops honest tickets older than 20,000 / (mint rate), so dropping a 30-minute run's ticket takes about 110 keys minting at once, a 5-minute run's about 670. A refused score gets 422
 `{ error: 'run' }` and changes nothing. Starts are limited per address under their own key (`boardrun:<address>`).
 
 What this does and does not do: it caps how fast a false score can grow. A person who waits an hour can still post an
@@ -397,7 +398,7 @@ chosen to share.
 
 `LIMITS[game].need` (until 2026-11-30 the list `RUN.need`) marks the games whose scores are refused without a ticket: `lantern` and `lantern-daily` since 2026-11-24,
 once the page with tickets was live. A Lantern page left open from before that has its scores refused until it reloads. Other games on the board are not
-affected: the 18 points a second is Lantern's rule and applies only to a post that carries a ticket.
+affected: the 14 points a second is Lantern's rule and applies only to a post that carries a ticket.
 
 ### Daily boards (2026-11-24)
 
@@ -429,11 +430,13 @@ at once and still counts against the day's new-player cap. A cached read can be 
 
 ### Limits per game, bot rows, the feed and /lab-api/pulse (2026-11-30)
 
-- **Limits per game.** `LIMITS` in `src/board.mjs` holds `{ perSecond, max, need }` per board; a game without a line gets
-  `DEFAULT_LIMITS`, the numbers every game had before. `lantern` and `lantern-daily` keep 18 a second, 1,000,000 and tickets.
+- **Limits per game.** `LIMITS` in `src/board.mjs` holds `{ perSecond, max, need, hours }` per board; a game without a line gets
+  `DEFAULT_LIMITS`, the numbers every game had before. `lantern` and `lantern-daily` kept 18 a second, 1,000,000 and 6 h
+  until 2026-12-01; now 14 a second, 100,000 and 3 h (NOTES.md has why).
 - **Bot rows.** A `scores` row has a `b` column (added once with `ALTER TABLE` on boards made before; no migration). A
   person's row reads `{ n, s }`, a bot's `{ n, s, b: 1 }`. Only the Board object writes bots; a post carrying `b` is
-  refused, a bot's id (`bot:<policy>`) is not a valid post id, and a person cannot take a bot's name. Bots do not count
+  refused, a bot's id (`bot:<policy>`) is not a valid post id, and a person cannot take a bot's name (since 2026-12-01 a
+  name whose flattened form, as the rude-word filter flattens it, ends in "bot" or equals a bot's is shown as Player). Bots do not count
   against the new-player cap or `BOARD.keep`. A person's `place` counts people only; Lantern's page numbers
   people only and draws a bot with a "bot" tag and no number, and says "No one yet today. Beat the bots." when only bots are on.
 - **Real bot scores.** On `lantern-daily`, the first request that touches a UTC day runs Lantern's own `sim.js` on that

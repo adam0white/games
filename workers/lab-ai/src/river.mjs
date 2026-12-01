@@ -2,19 +2,28 @@
 // player who shares on Lantern's board adds its distance (metres) to one total for the ISO week (UTC, from Monday 00:00).
 // When the total reaches the goal, every page shows the river lit. Nobody is ranked; the answer has no names.
 // Stored, for one week only: a hash of (week, the player's board id) with that player's metres and last time, the week's
-// total, and the run tickets (a random run id and a time) for RIVER.hours. No address, no name. The week's rows go at the
-// first read or post of the next week. One instance of an existing Durable Object class holds it (DailyCounter, named
+// total, and the run tickets (a random run id and a time) for RIVER.hours. No address, no name. The week's rows go at the first read or post of the next week. One instance of an existing Durable Object class holds it (DailyCounter, named
 // 'river'), so no migration is needed.
 // Distances are reported by the page. A run ticket caps them: a run's metres may not pass the time since its ticket at the
-// fastest speed the boat can go, and one player's runs may not overlap in time. This bounds a forged total; it does not prove a run.
+// fastest speed the boat can go, and one player's runs may not overlap in time. This bounds a forged total; it does not
+// prove a run (security review 2026-12-01; see NOTES.md).
 import { originAllowed, readCapped, clientKey } from './core.mjs';
 
 // The kill switch: true makes the river read-only. GET still answers; every POST gets 503 { error: 'paused' }.
 export const READ_ONLY = false;
 // goal: metres for the week. The first goal is a guess (about 60 endless runs, or 130 story nights); tune it from the
-// totals. perSecond: the boat's top speed in metres a second (sim.js forwardSpeed at endless pace 2.7 with a waterfall:
-// 1.24 x 2.7 x 1.7 = 5.7 river units, one unit is 10 m, rounded up). perRun: a longer run is counted up to this.
-export const RIVER = { goal: 100_000, perSecond: 60, slack: 50, perRun: 30_000, hours: 6, keep: 20_000, body: 256, cacheSeconds: 20, cacheVersion: 1 };
+// totals. perRun: a longer run is counted up to this (the page cuts it too, kit/river.js).
+// perSecond (2026-12-01, was 60): the most metres a second a run may claim, over the whole run. Lantern's sim with no
+// hazards and a boost taken at every place a power can lie (one per 26 river units) averages 34.4 m/s on night 50 after
+// five rebirths (780 m in 22.7 s), 33.8 m/s on the top tower level and 30 m/s on the endless river up to perRun (about
+// 1,000 s). A tower try that starts part-way up the top level (sim.js startAt) is faster still over its few seconds:
+// 387 m in 8.4 s from floor 5 with a boost at once. The ticket can reach the server up to 4 s after the run starts. At
+// 40 m/s those short tries need up to 212 m of slack with the ticket 4 s late; slack (was 50) is 250 m. A test runs the
+// sim against this bound.
+// hours (was 6): a ticket's life, and how long a used one is remembered. The slowest honest perRun is an endless run of
+// about half an hour; two hours leaves room for pauses. A run paused past it adds nothing.
+// keep: open tickets in all; a full table drops its oldest (2026-12-01; until then it refused, so a flood refused everyone).
+export const RIVER = { goal: 100_000, perSecond: 40, slack: 250, perRun: 30_000, hours: 2, keep: 20_000, body: 256, cacheSeconds: 20, cacheVersion: 1 };
 // The winter-solstice week (owner brief, 2026-11-30): the week of 2026-12-21 is named "the longest night". Copy only.
 export const THEMES = { '2026-W52': 'solstice' };
 
@@ -60,13 +69,16 @@ export function riverRead(sql, week) {
   const people = sql.exec('SELECT COUNT(*) AS c FROM river_people').toArray()[0].c;
   return { week: now, total, goal: RIVER.goal, people, done: total >= RIVER.goal };
 }
-/** A run ticket. Old tickets go; a full table refuses new ones; a used ticket does not open again. */
+/** A run ticket. Old tickets go; past RIVER.keep open tickets the oldest go to make room. A used or open ticket does not
+ * open again. */
 export function riverStart(sql, r, now) {
   tables(sql);
   for (const table of ['river_runs', 'river_done']) sql.exec(`DELETE FROM ${table} WHERE t < ?`, now - RIVER.hours * 3600_000);
   if (sql.exec('SELECT 1 FROM river_done WHERE r = ?', r).toArray().length) return { ok: true };
-  if (sql.exec('SELECT COUNT(*) AS c FROM river_runs').toArray()[0].c >= RIVER.keep) return { ok: false };
-  sql.exec('INSERT OR IGNORE INTO river_runs (r, t) VALUES (?, ?)', r, now);
+  if (sql.exec('SELECT 1 FROM river_runs WHERE r = ?', r).toArray().length) return { ok: true };
+  const over = sql.exec('SELECT COUNT(*) AS c FROM river_runs').toArray()[0].c - RIVER.keep + 1;
+  if (over > 0) sql.exec('DELETE FROM river_runs WHERE r IN (SELECT r FROM river_runs ORDER BY t ASC LIMIT ?)', over);
+  sql.exec('INSERT INTO river_runs (r, t) VALUES (?, ?)', r, now);
   return { ok: true };
 }
 /** Add a finished run's metres. who is the hashed player (riverWho). Returns { ok, state } or { ok: false, why: 'run' }.

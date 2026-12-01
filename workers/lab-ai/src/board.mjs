@@ -14,21 +14,32 @@ export const DAILY = ['lantern-daily'];
 // Closed boards (2026-11-30): games whose page is gone from experiments/. They still answer a read, and their stored rows
 // stay, but every POST (a score, a ticket or a removal) gets 410. The test checks that none of them has a folder again.
 export const CLOSED = ['breath', 'matchmaker', 'lantern-fp', 'ant-swarm'];
+// hours: how long a used ticket and a removed id are remembered, and the default ticket life (LIMITS[game].hours).
 export const RUN = { slack: 50, hours: 6, keep: 20000 };
 // Limits per game (2026-11-30). These were Lantern's numbers applied to every game; each game now has its own line, and a
 // game with no line gets DEFAULT_LIMITS, which is exactly what every game had before. max: the highest score a post may carry.
 // perSecond: how fast a score may grow during a run with a ticket. need: scores are refused without a ticket.
-export const DEFAULT_LIMITS = { perSecond: 18, max: BOARD.maxScore, need: false };
+// hours: how long a ticket may be used (RUN.hours unless set).
+export const DEFAULT_LIMITS = { perSecond: 18, max: BOARD.maxScore, need: false, hours: RUN.hours };
+// Lantern (security review 2026-12-01; until then 18 a second, 1,000,000 and 6 h, so a ticket left open posted about
+// 388,000). sim.js scores 10 a second of play plus 8 a second while a boost lasts (2.5 s a boost); play time never runs
+// ahead of the clock (the page caps a frame at 0.1 s). With no hazards and a boost taken at every place a power can lie
+// (one per 26 river units), the endless score is 10.8 a second at 1 min, 12.0 at 10 min, 13.0 at 1 h and 13.2 at 2 h.
+// 14 covers that with the ticket reaching the server 4 s late; a test runs the sim against it. max: 100,000, the
+// page's own ENDLESS_TOP (experiments/lantern/dare-river.js), close to three hours of play at 10 a second. hours: 3, so a
+// run long enough to reach max at the plain 10 a second still counts; a run paused past 3 h does not.
+// Today's river (lantern-daily) is the same endless river on a seed of the day, so it has the same line.
+const LANTERN = { perSecond: 14, max: 100_000, need: true, hours: 3 };
 export const LIMITS = {
-  lantern: { perSecond: 18, max: BOARD.maxScore, need: true },
-  'lantern-daily': { perSecond: 18, max: BOARD.maxScore, need: true },
+  lantern: { ...LANTERN },
+  'lantern-daily': { ...LANTERN },
   // Sling scores a won garden once, at the win, as 1,000,000 - 1000 per seed - 1 per second; the score does not grow
   // during a run. So for Sling, perSecond only sets the shortest run the board believes: a score s needs a ticket at least
   // s / perSecond seconds old. The page itself holds the end of a won garden on screen for 0.9 s before Share appears
   // (experiments/sling/main.js, endDelay), after at least one throw. Half of that, 0.5 s, leaves room for network delay
   // on the ticket. max: a win uses at least one seed, so 999,000 is the most a real garden scores. 999,000 / 0.5 s.
   // This refuses a post with no ticket and makes each post spend one ticket; it does not prove the garden was won.
-  sling: { perSecond: 1_998_000, max: 999_000, need: true },
+  sling: { perSecond: 1_998_000, max: 999_000, need: true, hours: RUN.hours },
 };
 export const limitsFor = game => (Object.hasOwn(LIMITS, game) ? LIMITS[game] : DEFAULT_LIMITS);
 // Bot rows (2026-11-30). A daily board can hold a few rows written by the server itself: the score a fixed computer
@@ -52,8 +63,13 @@ export const tidyName = v => (typeof v === 'string' ? v.normalize('NFKC').replac
 const RUDE = ['fuck', 'shit', 'bitch', 'cunt', 'nigg', 'fagg', 'whore', 'slut', 'pussy', 'penis', 'vagina', 'asshole', 'bastard', 'nazi', 'hitler', 'porn', 'retard'];
 // Left out on purpose because they sit inside ordinary names and words: sex (Essex), dick (Dickens), cock (Hancock), rape (grape).
 const SWAPS = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b' };
-export const rudeName = n => { const flat = n.toLowerCase().replace(/[ _.-]/g, '').replace(/[0134578]/g, d => SWAPS[d]); return RUDE.some(w => flat.includes(w)); };
-const botName = n => Object.values(BOT_NAMES).some(b => b.toLowerCase() === n.toLowerCase());
+const flatName = n => n.toLowerCase().replace(/[ _.-]/g, '').replace(/[0134578]/g, d => SWAPS[d]);
+export const rudeName = n => { const flat = flatName(n); return RUDE.some(w => flat.includes(w)); };
+// A person may not pose as a bot (security review 2026-12-01; until then the names were compared exactly, so "Drift.bot"
+// and "Drlft bot" passed). The flattened name may not end in "bot" or equal a bot's flattened name. This also turns
+// Abbot, Talbot and Robot into Player; a letter from another script (a Cyrillic o) still passes.
+const BOT_FLAT = Object.values(BOT_NAMES).map(flatName);
+const botName = n => { const flat = flatName(n); return flat.endsWith('bot') || BOT_FLAT.includes(flat); };
 export const shownName = v => { const n = tidyName(v); return n && (rudeName(n) || botName(n)) ? 'Player' : n; };
 const goodId = v => typeof v === 'string' && /^[A-Za-z0-9-]{20,64}$/.test(v);
 
@@ -154,18 +170,18 @@ export function boardPulse(sql, day = null, bots = null, now = Date.now()) {
   return { rows, feed, today };
 }
 /** Keep the player's best score and newest name. A new player counts against the day's cap. Returns { ok, place, rows };
- * a refusal carries why: 'run' (no ticket, a ticket older than RUN.hours, a ticket from another UTC day on a daily board, or
+ * a refusal carries why: 'run' (no ticket, a ticket older than hours (the game's LIMITS line; RUN.hours by default), a ticket from another UTC day on a daily board, or
  * more score than the run's time allows), 'gone' (the id's row was taken away) or 'cap'. A ticket works once; the same post
  * sent again (the first answer was lost on the way) gets the answer again and changes nothing. */
 // b is not read from the request: a person's row is always written with b = 0, whatever the caller passes.
-export function boardPut(sql, { id, n, s, r }, now, cap = BOARD.dailyNew, need = false, day = null, { perSecond = DEFAULT_LIMITS.perSecond, bots = null } = {}) {
+export function boardPut(sql, { id, n, s, r }, now, cap = BOARD.dailyNew, need = false, day = null, { perSecond = DEFAULT_LIMITS.perSecond, hours = RUN.hours, bots = null } = {}) {
   roll(sql, day, bots, now);
   const no = why => ({ ok: false, why, place: 0, rows: [] });
   if (sql.exec('SELECT 1 FROM gone WHERE id = ?', id).toArray().length) return no('gone');
   if (r) {
     const run = sql.exec('SELECT t FROM runs WHERE r = ?', r).toArray()[0];
     if (!run) { const was = sql.exec('SELECT id, s FROM done WHERE r = ?', r).toArray()[0]; return was && was.id === id && was.s === s ? { ok: true, place: placeOf(sql, id), rows: boardTop(sql) } : no('run'); }
-    if (now < run.t || now - run.t > RUN.hours * 3600_000 || (day && utcDay(run.t) !== day) || s > (now - run.t) / 1000 * perSecond + RUN.slack) return no('run');
+    if (now < run.t || now - run.t > hours * 3600_000 || (day && utcDay(run.t) !== day) || s > (now - run.t) / 1000 * perSecond + RUN.slack) return no('run');
   } else if (need) return no('run');
   const old = sql.exec('SELECT s FROM scores WHERE id = ?', id).toArray()[0];
   if (!old) {
@@ -247,7 +263,7 @@ export async function handleBoard(request, env, ctx = { waitUntil() {} }, deps =
     try { return (await board().start(q.r, now)).ok ? json(200, { ok: true }, origin) : json(503, { error: 'runs' }, origin); } catch { return json(503, { error: 'board' }, origin); }
   }
   let out;
-  try { out = q.remove ? await board().remove(q.id, now, day, game) : await board().put(q, now, limits.need, day, limits.perSecond, game); } catch { return json(503, { error: 'board' }, origin); }
+  try { out = q.remove ? await board().remove(q.id, now, day, game) : await board().put(q, now, limits.need, day, limits.perSecond, game, limits.hours); } catch { return json(503, { error: 'board' }, origin); }
   if (!out.ok) return out.why === 'run' ? json(422, { error: 'run' }, origin) : out.why === 'gone' ? json(410, { error: 'gone' }, origin) : json(503, { error: 'daily cap' }, origin);
   if (cache) ctx.waitUntil(cache.delete(key));
   return json(200, { place: out.place, rows: out.rows }, origin);
