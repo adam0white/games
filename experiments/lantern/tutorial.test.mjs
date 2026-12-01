@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ABILITIES, centre, create, DT, half, step, whole, cleanStats, STATS } from './sim.js?v=21';
-import { againKey, createTutor, startTutor, steerProgress, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=6';
+import { ABILITIES, centre, create, DT, half, step, whole, cleanStats, STATS } from './sim.js?v=22';
+import { againKey, createTutor, startTutor, steerProgress, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=7';
 import { policies } from './policies.mjs';
 
 function practice(seed = 2026) {
@@ -195,7 +195,7 @@ test('the first missed ember is a miss the page can name, and each repeat has it
 });
 
 test('every retry and miss names a cause the page has words for', async () => {
-  const { tables: words } = await import('./words.js?v=18');
+  const { tables: words } = await import('./words.js?v=19');
   for (const lang of Object.keys(words)) for (const why of WHY) assert.ok(words[lang][whyKey(why)], `${lang} ${whyKey(why)}`);
   for (const lang of Object.keys(words)) for (const key of ['tutSteerAgain', 'tutSteerMouseAgain', 'tutTiltAgain', 'tutPressAgain', 'tutEmberAgain', 'tutFadeAgain', 'tutHeartAgain', 'tutRockAgain', 'tutFieldAgain']) {
     const lines = [1, 2, 3].map(n => words[lang][againKey(key, n)]);
@@ -207,7 +207,7 @@ test('every retry and miss names a cause the page has words for', async () => {
 // Third blind pair, 2026-12-01, the native reader's review: one Turkish name for the force field, and Lantern's own Turkish wording of the
 // recording switch and notice. English keeps the kit's words; the kit itself is unchanged, since other games word their switch their own way.
 test('Turkish names the force field one way and words the recording switch as Lantern does', async () => {
-  const { tables: words } = await import('./words.js?v=18'), { WORDS: LAB } = await import('../kit/lab.js');
+  const { tables: words } = await import('./words.js?v=19'), { WORDS: LAB } = await import('../kit/lab.js');
   const tr = Object.values(words.tr).filter(v => typeof v === 'string');
   assert.deepEqual(tr.filter(v => /koruma alan/i.test(v)), [], 'no "koruma alanı" left');
   assert.equal(words.tr.powerName_field, 'Kalkan');

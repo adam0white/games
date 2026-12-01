@@ -3,7 +3,7 @@
 // labelled as bots. The river and the run are made exactly as the page makes a daily endless run (experiments/lantern/
 // index.html: daySeed, then dailyRiver(seed, abilities, {}), which has the calm opening), with no abilities: a player who has bought nothing.
 // The sim is bundled into this Worker at deploy time, so a change to sim.js reaches the bots only with a lab-ai deploy.
-import { dailyRiver, step, score } from '../../../experiments/lantern/sim.js?v=21';
+import { dailyRiver, step, score } from '../../../experiments/lantern/sim.js?v=22';
 import { policies } from '../../../experiments/lantern/policies.mjs?v=2';
 import { daily as slingDaily, dailyRoute as slingRoute, solve as slingSolve, keepDaily, score as slingScore } from '../../../experiments/sling/sim.js';
 import { play as slingPlay } from '../../../experiments/sling/policies.mjs';
