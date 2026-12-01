@@ -90,6 +90,14 @@ test('partial saves count what was done, in the formats players have', () => {
   assert.equal(progress('night-bells').score, 3, 'Night Bells: nights 9 on count, from their own key');
   seed({ 'night-rubbing:save': { level: 2, unlocked: 2 } });
   assert.equal(progress('night-rubbing').score, 1, 'Carbon Cabinet: one print filed');
+  // The deeper sheet (deep.js, the default page since 2026-11-26): night-rubbing:save stops at plate 6; plates past it
+  // open in night-rubbing:more, and a lifted plate is kept in night-rubbing:deep (0-based) whether or not a proof files.
+  seed({ 'night-rubbing:save': { level: 6, unlocked: 6 }, 'night-rubbing:more': { v: 1, level: 10, unlocked: 10 }, 'night-rubbing:deep': { v: 1, survey: Object.fromEntries(ones(9).map((_, i) => [i, { stars: 1 }])), name: {}, craft: {}, finds: {} } });
+  assert.equal(progress('night-rubbing').score, 9, 'Carbon Cabinet: nine plates lifted on the deeper sheet');
+  seed({ 'night-rubbing:deep': { v: 1, survey: { 0: { stars: 2 }, 1: { stars: 0 } }, name: { 1: { stars: 1 } }, craft: {}, finds: {} } });
+  assert.equal(progress('night-rubbing').score, 2, 'Carbon Cabinet: plates count once whichever way they were lifted');
+  seed({ 'night-rubbing:save': { level: 6, unlocked: 6 }, 'night-rubbing:more': { v: 1, level: 12, unlocked: 12 }, 'night-rubbing:deep': { v: 1, survey: Object.fromEntries(ones(12).map((_, i) => [i, { stars: 1 }])), name: {}, craft: {}, finds: {} } });
+  assert.deepEqual(progress('night-rubbing'), { score: 12, of: 12, finished: true }, 'Carbon Cabinet: the last plate lifted finishes the cabinet');
   seed({ 'wild2-face-shift:save': { v: 1, runs: 2, stars: [1, 0, 0, 0] }, 'wild2-face-shift:booth': { v: 1, runs: 3 } });
   assert.equal(progress('wild2-face-shift').score, 5, 'Face Shift: classic and booth runs both count');
   // The ten of 2026-11-29: a level counts once won, never because it is open.
