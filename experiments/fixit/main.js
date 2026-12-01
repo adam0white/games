@@ -508,7 +508,8 @@ function finishLevel() {
 const lostTitle = why => why === 'rival' ? (racing ? 'friendWon' : 'rivalWon') : why === 'time' ? (s.rival && s.rival.n > s.served ? (racing ? 'friendWon' : 'rivalWon') : 'outOfTime') : why === 'hearts' ? 'outOfHearts' : 'walkOff';
 let raceLink = '';
 function raceOffer() { // after a won race without the slower clock: a link that carries this run
-  raceLink = s.lv.rival && s.cleared && !s.assisted && s.times?.length >= s.lv.goal.fix ? withSrc(`${location.origin}${location.pathname}?race=${raceText(lvN, s.times.slice(0, s.lv.goal.fix))}`) : '';
+  const text = s.lv.rival && s.cleared && !s.assisted && s.times?.length >= s.lv.goal.fix ? raceText(lvN, s.times.slice(0, s.lv.goal.fix)) : '';
+  raceLink = text && raceFrom(text) ? withSrc(`${location.origin}${location.pathname}?race=${text}`) : ''; // never offer a link the friend's page would refuse
 }
 function finishPractice() {
   store(); rec.end(s.cleared ? 'won' : 'closed', { ...summary(), why: s.over, race: true });
