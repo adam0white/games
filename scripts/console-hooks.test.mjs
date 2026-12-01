@@ -27,7 +27,7 @@ test('every live-state console hook is set only in an agent run', () => {
 });
 
 test('agentRun: the query or a driven browser, and nothing else', () => {
-  const was = { location: globalThis.location, navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator') };
+  const was = { location: Object.getOwnPropertyDescriptor(globalThis, 'location'), navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator') };
   const as = (search, webdriver) => {
     globalThis.location = { search };
     Object.defineProperty(globalThis, 'navigator', { value: { webdriver }, configurable: true, writable: true });
@@ -41,7 +41,7 @@ test('agentRun: the query or a driven browser, and nothing else', () => {
     assert.equal(as('?level=3&labRunSource=agent', undefined), true);
     assert.equal(as('', true), true, 'a driven browser');
   } finally {
-    globalThis.location = was.location;
+    if (was.location) Object.defineProperty(globalThis, 'location', was.location); else delete globalThis.location;
     if (was.navigator) Object.defineProperty(globalThis, 'navigator', was.navigator); else delete globalThis.navigator;
   }
 });
