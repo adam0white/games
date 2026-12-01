@@ -330,6 +330,11 @@ void main() {
           + uOutline * vec3(0.20, 0.26, 0.29) * rim);
     }
   }
+  if (vKind != 2. && vKind != 5.) {
+    // hazard outline: a pale silhouette edge that does not need the lamp, so rocks and ice read far up the river
+    float edge = pow(1. - abs(dot(normalize(vN), v)), 2.) * smoothstep(0.002, 0.01, vW.y);
+    col += uOutline * edge * (vKind == 1. ? vec3(0.18, 0.23, 0.26) : vec3(0.16, 0.19, 0.21));
+  }
   o = vec4(post(atmos(col, vW)), 1.);
 }`;
 

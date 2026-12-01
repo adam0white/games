@@ -758,7 +758,8 @@ const GAMES = {
     if (page.context().browser().browserType().name() === 'chromium') { assert.equal(tune.ctx, 'running', 'the audio clock runs after Play'); assert.equal(embers.length, 4, 'four embers, four melody notes'); }
     if (tune.ctx === 'running' && ticks.length) { const a = ticks[0].at - ticks[0].step * tune.STEP; assert.ok(embers.length >= 1 && embers.every(l => { const g = (l.at - a) / tune.HALF; return Math.abs(g - Math.round(g)) < 1e-3; }), `ember notes on the sixteenth grid (${embers.length})`); }
     await page.evaluate(() => { const s = window.lanternSim(); s.safe = 0; s.light = 0.0001; s.warm = 0; }); await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'end card after the melody');
-    assert.ok(await page.isVisible('#resultMelody'), 'melody stats are visible immediately'); assert.equal(await page.textContent('#resultMelody'), 'Melody played: 100%', 'details show how much of the melody was played'); await page.click('#toMenu');
+    // The melody share repeated the embers row and players could not read it (2026-12-01): the card no longer shows it; the lab record keeps melodyPct.
+    assert.equal(await page.locator('#resultMelody').count(), 0, 'no melody row on the card'); assert.doesNotMatch(await page.textContent('#resultDetails'), /Melody/); await page.click('#toMenu');
     await sleep(400); await page.reload(); st = await state(); assert.equal(st.name, 'Rio <b>river</b'); assert.equal(st.board.length, 5, 'the board is kept');
     await page.evaluate(() => localStorage.setItem('hf-lab-recording-off', '1')); await page.reload(); // recording off again, as the steps below expect
     // Views (notes #158, #159): 2D, 3D and first person, saved under lantern-view.
@@ -1906,7 +1907,7 @@ const GAMES = {
     await light(0.2, 'low'); await until(page, () => window.lanternState().flameCues.join() === 'half,low', 'the low cue');
     await page.evaluate(() => { window.lanternSim().light = 1; });
     // Reeds: the line shows on the first brush, clears as the boat leaves them, and does not come back in the same run.
-    const brush = 'The reeds push you back. Steer for open water.';
+    const brush = 'The reeds hold you back and dim the flame. Steer for open water.';
     const into = async (key, want, what) => { await page.keyboard.down(key); await until(page, want => window.lanternSim().brushed === want, what, 10000, want); await page.keyboard.up(key); };
     await page.evaluate(() => { const s = window.lanternSim(); s.safe = 0; s.rocks = []; s.next = Infinity; }); // the bank only holds a boat in while it is safe
     await into('ArrowLeft', true, 'the boat reaches the reeds');
@@ -2185,6 +2186,24 @@ const GAMES = {
         assert.deepEqual(await fit('#card > div', true), [], `${label} daily card with the question`);
       }
     }
+    // The pause card (blind player, 2026-12-01, 844x390 Turkish: Controls was cut off and the language button sat on the title):
+    // every button and the record switch on the screen, and the language button clear of the title, on its side and upright.
+    for (const size of [{ width: 844, height: 390 }, { width: 667, height: 375 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      for (const lang of ['en', 'tr']) {
+        const label = `${size.width}x${size.height} ${lang} pause card`;
+        await open(lang);
+        await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run to pause');
+        await page.evaluate(() => { window.lanternSim().safe = 600; }); await page.keyboard.press('Escape'); await until(page, () => window.lanternState().paused, 'paused');
+        assert.deepEqual(await fit('#card > div'), [], label);
+        const clear = await page.evaluate(() => {
+          const a = document.getElementById('pauseLanguage').getBoundingClientRect(), words = document.createRange(), sw = document.querySelector('#recordCard .lab-toggle input');
+          words.selectNodeContents(document.getElementById('title')); const r = sw?.getBoundingClientRect();
+          return { overlap: [...words.getClientRects()].some(b => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom), controls: !document.getElementById('pauseControls').hidden, switchOn: Boolean(r && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth) };
+        });
+        assert.deepEqual(clear, { overlap: false, controls: true, switchOn: true }, label);
+      }
+    }
   },
   async 'lantern shop taps'(page) {
     // The owner's shop notes (2026-11-29). The first tap on an owned thing uses it or switches it and marks it chosen, with a cue that
@@ -2391,6 +2410,97 @@ const GAMES = {
       riverSeconds: 12, embersCaught: 7, embersPassed: 9, grazes: 3, hearts: 2, bestNightPct: 40,
     }, 'the record carries the numbers shown on the card, and the hearts a flame-out card leaves off');
   },
+  async 'lantern hazard round'(page) {
+    // Two blind first players (2026-12-01, experiments/lantern/NOTES.md "Hazard readability round"): far rocks were too dark to read,
+    // the HUD covered the top of the river, nobody said rocks cost a heart, powers showed no time left, a first result said "Personal best",
+    // a gentle river swallowed a bought heart, the shop moved its buttons after a purchase and the record notice filled the menu.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const open = async (entries, lang = 'en') => {
+      await page.goto(`${base}/lantern/?lang=${lang}`);
+      await page.evaluate(entries => { localStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, entries);
+      await page.goto(`${base}/lantern/?lang=${lang}`); await until(page, () => window.lanternState?.().screen === 'menu', 'menu');
+    };
+    const returning = { 'lantern-night': '3', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '40', 'lantern-steer-independent': '1', 'lantern:set:river': 'classic', 'notes.k': 'check' };
+    const play = async () => { await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run'); };
+    const ROCK = { kind: '', len: 0, on: true, a: 0, w: 0, b: 0, wy: 0, ph: 0, phy: 0, vy: 0, ice: false, grazed: false };
+    // A rock far up the river, above the lamp's light and the blue route band: its brightest pixel, with hazard outlines on and off.
+    const far = () => page.evaluate(async ROCK => {
+      const s = window.lanternSim(), c = document.getElementById('c'), unit = Math.min(c.width, c.height * 0.62), left = (c.width - unit) / 2;
+      Object.assign(s, { safe: 9999, embers: [], next: Infinity }); const rock = { ...ROCK, x: 0.5, x0: 0.5, y: s.y + 1.25, y0: s.y + 1.25, rad: 0.05 }; s.rocks = [rock];
+      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const x = Math.round(left + rock.x * unit), y = Math.round(c.height * 0.76 - (rock.y - s.y) * unit), r = Math.round(0.05 * unit * 1.25);
+      const px = c.getContext('2d').getImageData(x - r, y - r, 2 * r, 2 * r).data; let top = 0;
+      for (let i = 0; i < px.length; i += 4) top = Math.max(top, 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]);
+      return Math.round(top);
+    }, ROCK);
+    const lit = {};
+    for (const outline of ['1', '0']) { await open({ ...returning, 'lantern:set:outline': outline }); await play(); lit[outline] = await far(); }
+    assert.ok(lit['1'] >= 90 && lit['1'] - lit['0'] >= 50, `a far rock reads with its rim and not without (${lit['1']} against ${lit['0']})`);
+    // A rock or ember under a HUD part fades that part; it comes back when the river is clear.
+    const under = id => page.evaluate(async ([id, ROCK]) => {
+      const s = window.lanternSim(), c = document.getElementById('c'), dpr = c.width / innerWidth, unit = Math.min(c.width, c.height * 0.62), left = (c.width - unit) / 2;
+      const b = document.getElementById(id).getBoundingClientRect(), cx = (b.left + b.right) / 2 * dpr, cy = (b.top + b.bottom) / 2 * dpr, rock = { ...ROCK, x: (cx - left) / unit, x0: (cx - left) / unit, rad: 0.03 };
+      s.rocks = [rock]; const end = performance.now() + 900;
+      await new Promise(done => { const hold = () => { rock.y = rock.y0 = s.y + (c.height * 0.76 - cy) / unit; if (performance.now() < end) requestAnimationFrame(hold); else done(); }; hold(); });
+      const faded = [document.getElementById(id).classList.contains('see'), Number(getComputedStyle(document.getElementById(id)).opacity)];
+      s.rocks = []; await new Promise(done => setTimeout(done, 700));
+      return [...faded, document.getElementById(id).classList.contains('see')];
+    }, [id, ROCK]);
+    for (const id of ['hearts', 'big']) { const [on, alpha, after] = await under(id); assert.ok(on && alpha < 0.5 && !after, `#${id} fades over a rock and comes back (${on}, ${alpha}, ${after})`); }
+    // The flame bar has no notch; a timed power shows its name and a draining bar, and the first one of a visit says what the bar means.
+    assert.equal(await page.locator('#fuel .mid').count(), 0, 'no notch on the flame bar');
+    await page.evaluate(() => { window.lanternSim().flare = 6; });
+    await until(page, () => document.querySelector('#powers [data-power="flare"]'), 'the flare timer');
+    assert.equal(await page.textContent('#powers'), 'Flare');
+    assert.equal(await page.textContent('#fedNote'), 'Flare lasts until its bar runs out.'); assert.ok(await page.evaluate(() => document.getElementById('fedNote').classList.contains('on')));
+    const left = () => page.evaluate(() => parseFloat(document.querySelector('#powers [data-power="flare"]').style.getPropertyValue('--left')));
+    const a = await left(); await sleep(1200); const b = await left(); assert.ok(b < a && a <= 100, `the bar drains (${a} then ${b})`);
+    await until(page, () => !document.querySelector('#powers').children.length, 'the timer goes when the flare ends', 9000);
+    await sleep(3800); await page.evaluate(() => { window.lanternSim().magnet = 7; }); await until(page, () => document.querySelector('#powers [data-power="magnet"]'), 'the magnet timer');
+    assert.ok(!(await page.evaluate(() => document.getElementById('fedNote').classList.contains('on'))), 'the bar is explained once a visit');
+    // A first run: rocks cost a heart, ice drifts, and the first hit says what it cost.
+    await open({});
+    await play(); await until(page, () => window.lanternState().fedOnce, 'the lesson ember', 12000);
+    await page.evaluate(() => { Object.assign(window.lanternSim(), { safe: 600, next: Infinity, rocks: [] }); }); await until(page, () => !document.getElementById('fedNote').classList.contains('on'), 'the ember note goes', 6000);
+    await page.evaluate(ROCK => { const s = window.lanternSim(); Object.assign(s, { safe: 600, next: Infinity, embers: [] }); s.rocks = [{ ...ROCK, x: s.x + 0.25, x0: s.x + 0.25, y: s.y + 1, y0: s.y + 1, rad: 0.04 }]; }, ROCK);
+    await until(page, () => document.getElementById('say').textContent === 'Rocks cost a heart. Steer around them.' && document.getElementById('say').style.opacity === '1', 'the rock line', 9000);
+    await until(page, () => document.getElementById('say').style.opacity === '0', 'the rock line goes', 6000);
+    await page.evaluate(ROCK => { const s = window.lanternSim(); s.rocks = [{ ...ROCK, ice: true, x: s.x + 0.25, x0: s.x + 0.25, y: s.y + 1, y0: s.y + 1, rad: 0.06 }]; }, ROCK);
+    await until(page, () => document.getElementById('say').textContent === 'Ice drifts down the river. Steer around it.' && document.getElementById('say').style.opacity === '1', 'the ice line', 9000);
+    await sleep(3000);
+    await page.evaluate(ROCK => { const s = window.lanternSim(); s.safe = 0; s.rocks = [{ ...ROCK, x: s.x, x0: s.x, y: s.y + 0.02, y0: s.y + 0.02, rad: 0.03 }]; }, ROCK);
+    await until(page, () => document.getElementById('say').textContent === 'You struck a rock. Rocks cost a heart.', 'the first hit says it cost a heart', 6000);
+    // A first result shows no "personal best"; beating a best that was there does.
+    const end = y => page.evaluate(y => { Object.assign(window.lanternSim(), { y, safe: 600, rocks: [], next: Infinity, light: 0.00001, warm: 0 }); }, y);
+    await open(returning); await play(); await end(8); await until(page, () => window.lanternState().screen === 'card', 'a first night 3 card');
+    assert.doesNotMatch(await page.textContent('#resultDetails'), /personal best/i, 'no personal best on a first result');
+    await page.click('#go'); await until(page, () => window.lanternState().playing, 'again'); await end(16); await until(page, () => window.lanternState().screen === 'card', 'a better card');
+    assert.equal(await page.textContent('#resultBest'), 'New personal best!');
+    // A gentle river and a bought Hearts +1: three hearts, not two.
+    await open({ ...returning, 'lantern:set:river': 'gentle', 'lantern-stats': '{"hearts":1}' }); await play();
+    assert.equal(await page.evaluate(() => window.lanternState().hearts), 3, 'gentle river plus Hearts +1');
+    assert.equal(await page.textContent('#hearts'), '♥♥♥');
+    // The shop: a purchase writes its line without moving a button.
+    await open({ ...returning, 'lantern-bank': '500' }); await page.click('#toShop');
+    const tops = () => page.evaluate(() => { const box = document.querySelector('#shop > div'), at = box.getBoundingClientRect().top - box.scrollTop; return [...document.querySelectorAll('#shop [data-stat], #shop [data-pack], #shop .back')].map(b => Math.round(b.getBoundingClientRect().top - at)); }); // within the shop's scrolling card
+    const before = await tops();
+    await page.click('[data-stat="hearts"]'); assert.match(await page.textContent('#got'), /^Hearts 1 of/); assert.deepEqual(await tops(), before, 'a stat purchase moves no button');
+    await page.click('[data-pack="boat"]'); await until(page, () => /^You found: .+!/.test(document.getElementById('got').textContent), 'the find', 9000);
+    const after = await tops(); assert.deepEqual(after.slice(0, 5), before.slice(0, 5), 'a short line after a long one moves no stat button');
+    assert.ok(await page.isVisible('#shopIntro'), 'the shop still says how it works');
+    // The record notice: in full on a first visit; one line, Details, Privacy and the switch for a returning player, with the full text kept.
+    await open({});
+    assert.equal(await page.evaluate(() => document.getElementById('recordMenu').classList.contains('brief')), false, 'a first visit shows the whole notice');
+    const full = await page.evaluate(() => document.getElementById('recordMenu').getBoundingClientRect().height);
+    await open(returning);
+    const brief = await page.evaluate(() => { const n = document.querySelector('#recordMenu .lab-notice'); return [document.getElementById('recordMenu').classList.contains('brief'), document.getElementById('recordMenu').getBoundingClientRect().height, n.innerText, n.textContent]; });
+    assert.ok(brief[0] && brief[1] < full * 0.85, `a returning player sees a short notice (${brief[1]} against ${full} px)`);
+    assert.match(brief[2], /^The game lab records this play\. Details Privacy$/); assert.ok(brief[3].includes(NOTICE + ' Privacy'), 'the full notice stays on the page');
+    assert.ok(await page.isVisible('#recordMenu .lab-toggle input'), 'the switch stays');
+    const tap = await page.evaluate(() => { const b = document.querySelector('#recordMenu button.brief'), r = b.getBoundingClientRect(); return [0.2, 0.5, 0.8].every(f => b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height * f))); });
+    assert.ok(tap, 'all of the 44 px Details target takes a tap');
+    await page.click('#recordMenu button.brief'); assert.ok((await page.innerText('#recordMenu .lab-notice')).includes(NOTICE), 'Details shows the whole notice');
+  },
   async 'lantern ripples'(page) {
     if (MUTATE) await page.route(/\/lantern\/view3d\.js/, async route => { const r = await route.fetch(), body = (await r.text()).replace('* uRip.w, c) * k;', '* uRip.w, c) * 0.;'); return route.fulfill({ response: r, body }); });
     await page.goto(`${base}/lantern/`);
@@ -2522,7 +2632,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';
