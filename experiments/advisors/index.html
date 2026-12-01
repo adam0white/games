@@ -179,7 +179,10 @@ const rec = home(labRec, { slug: 'advisors', back: ['#menu > div'], lang });
 const opts = settings('advisors', {
   hints: { values: ['on', 'off'], def: 'on' },
   pace: { values: ['calm', 'brisk'], def: 'calm' },
+  // tester note #293 (2026-12-01): show exactly what a choice costs and what the village has
+  numbers: { values: ['on', 'off'], def: 'on' },
 }, { rec: labRec });
+const numbersOn = () => opts.get('numbers') === 'on';
 const hintsOn = () => opts.get('hints') === 'on';
 const pace = () => opts.get('pace') === 'brisk' ? 0.65 : 1;
 const recordingNotice = rec.notice($('menu').firstElementChild);
@@ -204,7 +207,7 @@ function resize() {
 }
 function layout() {
   portrait = W < H * 1.05;
-  const hudH = 50, top = safe.t + 8 + hudH + 4;
+  const nums = numbersOn(), hudH = nums ? 70 : 50, top = safe.t + 8 + hudH + 4;
   const vilH = Math.round(clamp(H * 0.15, 70, 140));
   const village = { x: 0, y: H - safe.b - vilH, w: W, h: vilH + safe.b };
   const bottom = village.y - 8, mid = bottom - top;
@@ -230,7 +233,7 @@ function layout() {
   }
   const pic = { x: card.x + 8, y: card.y + 8, w: card.w - 16, h: card.h - textH - 8 };
   L = { top, bottom, village, card, pic, text: { x: card.x + 14, y: pic.y + pic.h + 8, w: card.w - 28, h: textH - 14 }, panels, fs, fs2,
-    hud: { x: safe.l + 12, y: safe.t + 8, h: hudH } };
+    hud: { x: safe.l + 12, y: safe.t + 8, h: hudH }, nums };
 }
 addEventListener('resize', resize);
 
@@ -442,7 +445,26 @@ function drawHud(T) {
     g.fillStyle = past ? '#ffcf7a' : today ? '#fff3dc' : 'rgba(255,243,220,.25)';
     g.beginPath(); g.arc(x, y, today ? 4 : 3, 0, TAU); g.fill();
   }
+  if (L.nums) drawStore(T);
 }
+// The store in numbers (note #293): grain sacks, coins, folk and cheer, read from the state itself, never the heart.
+// A count that just changed glows for a moment.
+const storeWas = {}, storeAt = {};
+const STORE_KEYS = ['g', 'c', 'f', 'ch'], STORE_OF = { g: 'grain', c: 'coins', f: 'folk', ch: 'cheer' };
+function storeCounts() { const v = s?.vil ?? { grain: 10, coins: 4, folk: 24, cheer: 2 }; return Object.fromEntries(STORE_KEYS.map(k => [k, Math.round(v[STORE_OF[k]])])); }
+function drawStore(T) {
+  const h = L.hud, n = storeCounts(), y = h.y + 60, step = Math.min(64, (Math.min(W - safe.r - 62, W) - h.x) / 4);
+  g.font = `700 15px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle';
+  STORE_KEYS.forEach((k, i) => {
+    if (storeWas[k] !== n[k]) { if (storeWas[k] !== undefined) storeAt[k] = now(); storeWas[k] = n[k]; }
+    const x = h.x + 4 + i * step, glow = Math.max(0, 1 - (now() - (storeAt[k] ?? -9)) / 0.9);
+    icon(g, k, x + 8, y, 16);
+    g.fillStyle = glow ? `rgb(255,${Math.round(233 + 22 * glow)},${Math.round(200 - 120 * glow)})` : '#ffe9c8';
+    g.fillText(String(n[k]), x + 19, y + 1);
+  });
+}
+// An effect as a number: '+2' or '−3' (a true minus sign), the same in both panels.
+const amount = v => (v > 0 ? '+' : '\u2212') + Math.abs(v);
 function drawCard(snap, dx, dy, rot, alpha, T) {
   const c = snap.c, r = L.card;
   g.save(); g.globalAlpha = Math.max(0, alpha);
@@ -499,10 +521,21 @@ function drawPanel(side, snap, T) {
   drawLines(f, r.x + r.w / 2, top + Math.max(0, (room - used) / 2), 'center', '#fff3dc');
   // effect pictures: what it gives or costs now, and, while the lights are clear, a mark if it comes back later
   const marks = [];
-  for (const key of ['g', 'c', 'f', 'ch']) if (p.fx[key]) marks.push({ key, plus: p.fx[key] > 0 });
+  for (const key of ['g', 'c', 'f', 'ch']) if (p.fx[key]) marks.push({ key, plus: p.fx[key] > 0, n: p.fx[key] });
   if (p.later) marks.push({ key: p.who === 'w' ? 'later+' : 'later-' });
-  const gap = 40, x0 = r.x + r.w / 2 - (marks.length - 1) * gap / 2, iy = r.y + r.h - iconsH / 2 - 4;
-  marks.forEach((m, i) => { icon(g, m.key, x0 + i * gap, iy, 24, m.a ?? 1); if (m.plus !== undefined) sign(g, x0 + i * gap + 15, iy - 11, 10, m.plus); });
+  // with numbers on, each mark is an icon and its amount beside it: wider steps, the pair centred
+  const gap = L.nums ? Math.min(56, (r.w - 16) / Math.max(1, marks.length)) : 40, iy = r.y + r.h - iconsH / 2 - 4;
+  const x0 = r.x + r.w / 2 - (marks.length - 1) * gap / 2 - (L.nums && marks.some(m => m.n) ? 9 : 0);
+  marks.forEach((m, i) => {
+    icon(g, m.key, x0 + i * gap, iy, 24, m.a ?? 1);
+    if (m.plus === undefined) return;
+    if (!L.nums) { sign(g, x0 + i * gap + 15, iy - 11, 10, m.plus); return; }
+    // the exact amount at the icon's shoulder, with a dark edge so it reads over the art
+    const tx = x0 + i * gap + 14, ty = iy + 2;
+    g.font = `800 16px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.strokeStyle = 'rgba(23,15,42,.9)'; g.lineWidth = 3; g.strokeText(amount(m.n), tx, ty);
+    g.fillStyle = m.plus ? '#ffe9a8' : '#f0b0b8'; g.fillText(amount(m.n), tx, ty);
+  });
   g.restore();
 }
 function drawQuietLights(snap, T) {
@@ -718,6 +751,7 @@ let last = performance.now();
 let frames = 0, squeezed = 0;
 function frame(ms) {
   requestAnimationFrame(frame); frames++;
+  if (L.nums !== undefined && L.nums !== numbersOn()) layout();
   const dt = Math.min(0.05, (ms - last) / 1000); last = ms;
   const T = ms / 1000;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -869,7 +903,8 @@ window.advisorsState = () => ({
   panels: L.panels ? { left: centre(L.panels.left), right: centre(L.panels.right) } : null, cardAt: L.card ? centre(L.card) : null,
   rects: { card: L.card, panels: L.panels, village: L.village, hud: L.hud },
   acts: s?.acts.length ?? 0, firstPickMs: firstPickAt === null ? null : Math.round(firstPickAt - loadAt), playMs: playAt === null ? null : Math.round(playAt - loadAt),
-  ending: s?.done ? ending(s) : null,
+  ending: s?.done ? ending(s) : null, numbers: L.nums ? storeCounts() : null,
+  amounts: L.nums && shown ? Object.fromEntries(Object.entries(shown.panels).map(([k, p]) => [k, Object.fromEntries(STORE_KEYS.filter(q => p.fx[q]).map(q => [q, amount(p.fx[q])]))])) : null,
   garden: G ? { ending: G.ending, light: G.light, keeper: { x: Math.round(wx(G.keeper.x)), y: Math.round(wy(G.keeper.y)) }, bubble: G.bubble ? { kind: G.bubble.kind, id: G.bubble.id, later: !!G.bubble.later, text: G.bubble.text } : null, year: G.year, regions: [...new Set(G.items.map(i => i.region).filter(Boolean))],
     people: G.items.filter(i => i.kind === 'person').map(i => ({ id: i.id, x: Math.round(wx(i.x)), y: Math.round(wy(i.y) - 18 * zoom()) })), empty: G.items.filter(i => i.kind === 'empty').length,
     walls: G.items.filter(i => ['wall', 'gate', 'door'].includes(i.kind)).map(i => ({ kind: i.kind, x: Math.round(wx(i.x)), y: Math.round(wy(i.y) - 26 * zoom()) })) } : null,

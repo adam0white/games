@@ -989,3 +989,8 @@ The tester picked "Some skills did nothing when I tried them" from the lab's que
 - How the walk-in feels to a person on a real phone, and whether 4 s is the right wait.
 - Line 2 checks that the world changes, not that the change can be seen. A skill whose whole effect is on you (the Giraffe's view, the Cheetah's speed) passes on its own effect.
 - Whether a real hunt (not the staged one) should also pulse the button earlier. That is the real game, and it is left as it is.
+
+## 2026-12-01: two answers from tester t1 (notes #294, #295)
+
+- **#294, answering #284 (sound after the iPhone audio-session change):** "Yes, sound works." The tester heard sound. Their next note (#301, about Exile) says they did not play that one on a phone, and #294 does not name a device. So this does not yet confirm sound on an iPhone with the silent switch on. `kit/README.md` rule 7 stays as written.
+- **#295, answering #285 (faster animals pounce, repeated speed picks capped):** "Better, mobs keep up." The outrun problem the tester reported is answered for now. No change made.
