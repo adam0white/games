@@ -77,10 +77,9 @@ export function clubVouch(sql, r, id, s, day) {
 }
 
 // ---------- inside a club's own object ----------
-/** Is there a club here? Reads sqlite_master only, so asking about a code nobody made stores nothing. */
+/** Is there a club here? Only reads: in an object with no club the table is missing, the read throws, and nothing is stored. */
 export function clubExists(sql) {
-  return sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'club_meta'").toArray().length > 0
-    && sql.exec("SELECT 1 FROM club_meta WHERE k = 'name'").toArray().length > 0;
+  try { return sql.exec("SELECT 1 FROM club_meta WHERE k = 'name'").toArray().length > 0; } catch { return false; }
 }
 function clubTables(sql) {
   sql.exec('CREATE TABLE IF NOT EXISTS club_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');

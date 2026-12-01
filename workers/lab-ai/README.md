@@ -264,8 +264,8 @@ right after the public post; a post that arrives after midnight UTC is refused (
 **Limits.** 30 members a club; 5 clubs a device (page and `score`/`remove` bodies); 500 clubs made a day for the whole
 world (`CLUB.dailyNew`, in `club:count`); `PER_IP` 6/min per address under `clubnew:` for making and `club:` for join,
 leave, score and remove; reads are cached 20 s per club and day, and a cache miss counts against `TABLE_JOIN` 60/min under
-`clubread:`, so guessing codes costs one limited try each. A read of a code nobody made creates no storage (it checks
-`sqlite_master`). 512-byte bodies read with a cap, exact field lists, same Origin rule as boards. A club nobody writes to
+`clubread:`, so guessing codes costs one limited try each. A read of a code nobody made creates no storage (it only
+reads `club_meta`, and a missing table counts as no club). 512-byte bodies read with a cap, exact field lists, same Origin rule as boards. A club nobody writes to
 for 30 days is deleted by its alarm (only an object with club tables acts on an alarm, so a public board never deletes
 itself); the last member to leave deletes it at once.
 
