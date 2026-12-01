@@ -393,6 +393,7 @@ import { dareLink, dareRead, shareLink } from '../kit/dare.js?v=4'; // a dare by
 import { readRiver, riverBits } from './dare-river.js?v=7';
 import { drawHazards, poolLead } from './hazards.js?v=6';
 import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
+import { langLabel } from '../kit/lang.js'; // the language button: the target language's code and name
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas, .duetPad' }); // menus and text zoom, the river does not (WCAG 1.4.4; note #74)
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
@@ -2332,21 +2333,13 @@ function frame(now) {
 }
 // Language (experiments/kit/i18n.js): ?lang=tr, else the saved kit:lang, else the browser's language. The globe button on the menu and on
 // the pause card switches between English and Turkish and redraws every word at once; no reload, and a paused run stays as it is.
-const GLOBE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor"/><ellipse cx="12" cy="12" rx="4" ry="9" fill="none" stroke="currentColor"/><path d="M3 12h18" stroke="currentColor"/></svg>';
 const localizeNotes = () => $('notes-button')?.setAttribute('aria-label', t('notes')); $('notesScript')?.addEventListener('load', localizeNotes);
-// The button shows the language a press switches TO, as the hub, /small/ and Haul do: "TR" on an English page. Its accessible name
-// starts with the code it shows (WCAG 2.5.3): "TR · Türkçe". The same output as langLabel() in the kit's lang.js convention.
-const LANG_NAMES = { en: 'English', tr: 'Türkçe' };
+// The button shows the language a press switches TO (kit/lang.js langLabel): "TR" on an English page, named "TR · Türkçe" (WCAG 2.5.3).
 const langTarget = () => langs[(langs.indexOf(lang()) + 1) % langs.length];
-function langButton(b) {
-  const to = langTarget(), code = to.toUpperCase();
-  b.innerHTML = GLOBE + `<span class="kit-lang-code" aria-hidden="true">${code}</span>`;
-  b.setAttribute('aria-label', `${code} · ${LANG_NAMES[to] ?? code}`); b.title = LANG_NAMES[to] ?? code; b.lang = to; b.dataset.to = to;
-}
 function redraw() {
   document.title = t('title'); apply(); musicShow(); controls(); localizeNotes();
   $('name').placeholder = $('askName').placeholder = t('typeName'); $('got').textContent = t('gotTap');
-  for (const id of ['menuLanguage', 'pauseLanguage']) langButton($(id));
+  for (const id of ['menuLanguage', 'pauseLanguage']) langLabel($(id), lang());
   const label = document.querySelector('.kit-hint[data-kind="drag"] .label'); if (label && label.textContent) label.textContent = t('hint');
   if (screen === 'menu') {
     menu();
