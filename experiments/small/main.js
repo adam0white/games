@@ -317,7 +317,7 @@ $('lang').onclick = () => {
   draw();
 };
 // An address that names a language names the one on screen (after a switch, or Back to an address from before one).
-function langAddress() { const u = new URL(location.href); if (u.searchParams.has('lang') && u.searchParams.get('lang') !== W.lang()) { u.searchParams.set('lang', W.lang()); history.replaceState(history.state, '', u); } }
+function langAddress() { try { const u = new URL(location.href); if (u.searchParams.has('lang') && u.searchParams.get('lang') !== W.lang()) { u.searchParams.set('lang', W.lang()); history.replaceState(history.state, '', u); } } catch { /* the language still holds for this visit */ } }
 function draw() {
   W.apply(); document.title = t('docTitle');
   // The name starts with the code on the button ("TR"), so a voice command that says what it sees finds it.

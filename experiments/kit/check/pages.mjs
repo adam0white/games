@@ -501,6 +501,12 @@ export const pageRuns = {
     await page.click('#lang'); await until(page, () => window.smallState().lang === 'en', 'English chosen on the small games');
     await page.goBack(); await ready();
     assert.deepEqual(await page.evaluate(() => [document.documentElement.lang, localStorage.getItem('kit:lang'), new URL(location.href).searchParams.get('lang')]), ['en', 'en', null], 'Back keeps the language chosen on the other page');
+    // A page that does not correct its own address (here /experiments/, as any game): kit/i18n.js does, so a reload keeps English.
+    await page.goto(`${base}/experiments/?lang=tr`); await page.goto(`${base}/small/`); await until(page, () => window.smallState?.().lang === 'tr', 'Turkish from the address');
+    await page.click('#lang'); await until(page, () => window.smallState().lang === 'en', 'English on the small games');
+    await page.goBack(); await page.reload();
+    assert.deepEqual(await page.evaluate(() => [document.documentElement.lang, new URL(location.href).searchParams.get('lang')]), ['en', 'en'], 'Back then reload keeps the language chosen on the other page');
+    await page.goto(`${base}/`); await ready();
     await page.evaluate(() => { localStorage.setItem('kit:lang', 'tr'); dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
     assert.deepEqual(await page.evaluate(() => [document.documentElement.lang, window.hubState().lang, document.querySelector('#main a.card').getAttribute('href').endsWith('?lang=tr'), new URL(location.href).searchParams.get('lang')]), ['tr', 'tr', true, 'tr'], 'back from the cache: the language chosen elsewhere');
     await page.click('#lang'); await until(page, () => window.hubState().lang === 'en', 'English again');

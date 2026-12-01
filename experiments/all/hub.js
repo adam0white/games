@@ -107,9 +107,9 @@ const langQuery = () => W.lang() === 'en' ? '' : `?lang=${W.lang()}`;
 function address() {
   try { const u = new URL(location.href); if (W.lang() === 'en') u.searchParams.delete('lang'); else u.searchParams.set('lang', W.lang()); if (who === 'all') u.searchParams.delete('who'); else u.searchParams.set('who', who); history.replaceState(history.state, '', u); } catch { /* the choice still holds for this visit */ }
 }
-// ?who=single opens Solo, and the address says so. Back to a ?lang=tr address after English was chosen on another page
-// shows English (kit/i18n.js), and the address is corrected to match.
-if (Object.hasOwn(OLD_WHO, asked) || (new URLSearchParams(location.search).get('lang') ?? W.lang()) !== W.lang()) address();
+// ?who=single opens Solo, and the address says so. An address that names a language is written in this page's form
+// (none for English): Back to a ?lang=tr address after English was chosen on another page shows English (kit/i18n.js).
+if (Object.hasOwn(OLD_WHO, asked) || new URLSearchParams(location.search).has('lang')) address();
 const lineOf = game => (tr() && game.tr) || game.line;
 // Who plays, one piece per way the catalog lists: "Solo", "2 on one phone", "Friends by link", "Online". A duel
 // played alone is against a bot and says so.
@@ -252,6 +252,9 @@ const watch = new IntersectionObserver(entries => { for (const e of entries) { i
 let queued = false, scrolled = -1e9; // when the page last scrolled
 addEventListener('scroll', () => { scrolled = performance.now(); if (queued || fine.matches) return; queued = true; requestAnimationFrame(() => { queued = false; choose(); }); }, { passive: true });
 document.addEventListener('visibilitychange', () => { if (document.hidden) dropEarly(); choose(); });
+// Leaving the page (Play, a link, Back): a loop still on its way is cancelled here, not cut off by the browser (WebKit
+// logs a cut-off fetch as an error), and the page leaves with no request open, which suits the back-forward cache.
+addEventListener('pagehide', () => { play(null); dropEarly(); });
 for (const q of [...less, fine, roomy]) q.addEventListener('change', choose);
 function heat(card) {
   card.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { hot = card; hotBy = 'mouse'; choose(); } });

@@ -30,7 +30,11 @@ export function words(tables) {
     // Reached by Back or Forward, the address is an old one: a language chosen since then on another page wins over it.
     try { back = performance.getEntriesByType('navigation')[0]?.type === 'back_forward'; } catch { /* no timing outside a page */ }
     const saved = short(read(KEY));
-    if (back && saved && has(saved)) return saved;
+    if (back && saved && has(saved)) {
+      // The address is corrected too, so a reload, or a link copied from it, keeps the language on screen.
+      if (asked && asked !== saved) try { const u = new URL(location.href); u.searchParams.set('lang', saved); history.replaceState(history.state, '', u); } catch { /* the language still holds for this visit */ }
+      return saved;
+    }
     if (asked && has(asked)) { write(KEY, asked); return asked; }
     if (saved && has(saved)) return saved;
     const prefs = typeof navigator === 'undefined' ? [] : navigator.languages?.length ? navigator.languages : [navigator.language];
