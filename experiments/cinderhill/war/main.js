@@ -13,6 +13,7 @@ import { onLeave, isPauseKey } from '../../kit/pause.js';
 import { sound } from '../../kit/audio.js';
 import { music } from '../../kit/music.js';
 import { lab } from '../../kit/lab.js';
+import { hubLink } from '../../kit/home.js';
 import { settings } from '../../kit/settings.js';
 
 noZoom();
@@ -27,6 +28,8 @@ const ROOM_URL = /^wss?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(query.get('ro
 // ---- recording and settings: every taste choice is a setting with a default, and each change is recorded ----
 const rec = lab('cinderhill', { lang: () => 'en' });
 rec.notice($('menuLab')); rec.toggle($('menuLab')); rec.toggle($('pauseLab'));
+// "More games" to the all-games page on the menu and the dusk card (kit/home.js): a player who came straight here finds the other games.
+hubLink('#menu .card', { lang: () => 'en' }); hubLink('#over .card', { lang: () => 'en' });
 const set = settings('cinderhill', {
   rival: { values: ['timid', 'steady', 'bold'], def: 'timid', key: 'cinderhill:war:rival' },
   manners: { values: ['natural', 'sharp'], def: 'natural', key: 'cinderhill:war:manners' },

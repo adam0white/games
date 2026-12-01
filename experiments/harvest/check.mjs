@@ -435,7 +435,8 @@ async function returning(browser, device, phone) {
   assert.equal(st.bank, 103, 'the barn starts with the best of each passed morning');
   assert.equal(st.unlocked, 4, 'the next day is day 4');
   assert.match(await page.textContent('#play'), /Day 4/);
-  assert.equal(await page.locator('.kit-home').count(), 0, 'no way-back link unless the player came from the small games');
+  assert.equal(await page.locator('.kit-home-small').count(), 0, 'no way-back link unless the player came from the small games');
+  assert.equal(await page.locator('#menu .kit-home-hub').count(), 1, 'opened directly: the menu links on to the other games');
   // Days after twelve.
   const far = { ...old, stars: Array(12).fill(1), best: Array(12).fill(30), more: { stars: { 13: 2 }, best: { 13: 80 } }, bank: 500, paid: {}, tools: { boots: 4, straps: 3, glass: 3, tarp: 1, ox: 1 } };
   await setSave(page, far);

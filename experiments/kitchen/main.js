@@ -9,6 +9,7 @@ import { music } from '../kit/music.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
+import { hubLink } from '../kit/home.js';
 import { settings } from '../kit/settings.js';
 import * as story from './story.js';
 import * as sh from './shift.js';
@@ -123,6 +124,8 @@ const buzz = ms => { if (save.sound && navigator.vibrate) try { navigator.vibrat
 
 // ---------- lab recording
 const rec = lab('kitchen', { lang: W.lang });
+// "More games" to the all-games page, on the menu and the day's end (kit/home.js): a player who came straight here finds the other games.
+hubLink('#menu .card', { lang: W.lang }); hubLink('#dayEnd .card', { lang: W.lang });
 const opts = settings('kitchen', { look: { values: LOOK_ORDER, def: 'diner', key: LOOK_KEY }, people: { values: ['on', 'off'], def: 'on', key: PEOPLE_KEY }, pace: { values: ['calm', 'lively', 'wild'], def: 'lively', key: PACE_KEY }, lag: { values: ['heavy', 'light'], def: 'heavy', key: LAG_KEY }, juggle: { values: ['one', 'juggle'], def: 'one', key: JUGGLE_KEY } }, { rec });
 // How fast things fall. Calm is the speed before 2026-11-28. Lively grows with the story on an ordinary day and is half as fast again in a Rush.
 // Difficulty: one gradient (sim.js gradeOf). Rank and days move along it; the Pace setting and a Rush multiply rates.

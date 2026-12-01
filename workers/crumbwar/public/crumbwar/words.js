@@ -115,6 +115,7 @@ export const tables = {
     namesB: ['Mandible', 'Forager', 'Scout', 'Digger', 'Carrier', 'Sentry', 'Tunneler', 'Raider', 'Nurse', 'Harvester', 'Drifter', 'Climber', 'Biter', 'Hauler', 'Walker', 'Runner', 'Tracker', 'Gnawer', 'Weaver', 'Keeper', 'Rover', 'Lifter', 'Packer', 'Marcher', 'Picker', 'Stalker', 'Warden', 'Seeker', 'Burrower', 'Skitter', 'Crumbler', 'Nibbler'],
     again: 'Play again',
     modes: 'Modes',
+    moreGames: 'More games', // the all-games page at /
     howTo: 'How to play {mode}',
     healthBar: 'Health',
     promotionBar: 'Next rank',
@@ -235,6 +236,7 @@ export const tables = {
     namesB: ['Çene', 'Toplayıcı', 'İzci', 'Kazıcı', 'Taşıyıcı', 'Nöbetçi', 'Tünelci', 'Akıncı', 'Dadı', 'Hasatçı', 'Gezgin', 'Tırmanıcı', 'Isırgan', 'Hamal', 'Yürüyücü', 'Koşucu', 'Takipçi', 'Kemirgen', 'Dokumacı', 'Bekçi', 'Seyyah', 'Halterci', 'İstifçi', 'Er', 'Çöpçü', 'Pusucu', 'Muhafız', 'Kâşif', 'Köstebek', 'Fırıldak', 'Kırıntıcı', 'Lokmacı'],
     again: 'Tekrar oyna',
     modes: 'Oyun modları',
+    moreGames: 'Diğer oyunlar', // not read by a native speaker
     howTo: '{mode} nasıl oynanır?',
     healthBar: 'Can',
     promotionBar: 'Terfi',

@@ -211,6 +211,7 @@ header a { color: var(--muted); text-decoration: none; }
 .heap { min-width: 0; align-self: center; font-size: 12px; }
 .end-actions { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .end-actions button { min-height: 44px; }
+.end-actions .more-games { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .4em; color: var(--muted); font-size: 14px; text-underline-offset: 3px; } /* the all-games page at / */
 
 @media (max-width: 680px) {
   .controls { grid-template-columns: minmax(0, 1fr); gap: 5px; }

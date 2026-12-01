@@ -14,6 +14,7 @@
 .lobby button:hover { border-color: var(--muted); }
 .lobby button.primary { background: var(--green); color: #20311e; border-color: var(--green); }
 .lobby button:disabled { opacity: .55; }
+.lobby .entry .more-games { margin-left: auto; display: inline-flex; align-items: center; min-height: 44px; padding: 0 .6em; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; } /* the all-games page at / */
 .lobby .text-button { min-width: 44px; border-radius: 50%; background: transparent; }
 .lobby a { color: var(--green); }
 .hero { padding: clamp(16px, 3vw, 32px) 0 14px; position: relative; }
