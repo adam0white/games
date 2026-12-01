@@ -1,6 +1,7 @@
 import { W, H, create, step, press, move, release, grips } from './sim.js';
 import { renderer } from './art.js';
 import { t, lang, apply, setLang, langs } from './words.js';
+import { NAMES } from '../../kit/lang.js';
 import { drag } from '../../kit/drag.js';
 import { sound } from '../../kit/audio.js';
 import { hint } from '../../kit/hint.js';
@@ -271,6 +272,9 @@ for (const code of langs) {
   const button = document.createElement('button');
   button.value = code;
   button.textContent = code.toUpperCase();
+  // Both languages side by side, the one in use pressed. Each is named by the code it shows, then in full (kit/lang.js).
+  button.setAttribute('aria-label', `${code.toUpperCase()} · ${NAMES[code] ?? code}`);
+  button.lang = code;
   button.onclick = () => { setLang(code); words(); };
   el('langs').append(button);
 }

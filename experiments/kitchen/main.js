@@ -11,6 +11,7 @@ import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
 import { hubLink } from '../kit/home.js';
 import { settings } from '../kit/settings.js';
+import { langLabel } from '../kit/lang.js';
 import * as story from './story.js';
 import * as sh from './shift.js';
 // Story beats and daily specials (data). A failed load just means a day without story.
@@ -187,6 +188,7 @@ const show = screens(['menu', 'paused', 'extra', 'dayEnd', 'shop'], name => {
   labels(); hud();
 });
 function labels() {
+  langLabel($('lang'), W.lang());
   for (const id of ['sound1', 'sound2']) { $(id).textContent = t(save.sound ? 'soundOn' : 'soundOff'); $(id).setAttribute('aria-pressed', String(save.sound)); }
   for (const id of ['music1', 'music2']) { $(id).textContent = t(musicOn ? 'musicOn' : 'musicOff'); $(id).setAttribute('aria-pressed', String(musicOn)); }
   for (const id of ['look1', 'look2']) $(id).textContent = t('look', { name: t('looks_' + lookId) });

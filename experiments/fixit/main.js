@@ -15,6 +15,7 @@ import { noZoom } from '../kit/zoom.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { home } from '../kit/home.js';
 import { settings } from '../kit/settings.js';
+import { langLabel } from '../kit/lang.js';
 import { t as translate, lang, apply, setLang, num, seconds, starsLabel, dateLabel } from './words.js';
 
 const $ = id => document.getElementById(id);
@@ -904,9 +905,7 @@ function translatePage() {
   updateRecording();
   syncNotes();
   for (const d of prefsPanels) d?.();
-  for (const button of document.querySelectorAll('.language')) {
-    button.lastElementChild.textContent = translate(lang() === 'en' ? 'enCode' : 'trCode');
-  }
+  for (const button of document.querySelectorAll('.language')) langLabel(button, lang());
   const hintLabel = document.querySelector('.kit-hint .label');
   if (hintLabel) hintLabel.textContent = translate('screwMove');
   if (screen === 'menu') menu();
@@ -918,7 +917,6 @@ function translatePage() {
 }
 for (const id of ['langMenu', 'langPause']) {
   const button = $(id);
-  button.append($('languageIcon').content.cloneNode(true));
   button.addEventListener('click', () => {
     setLang(lang() === 'en' ? 'tr' : 'en');
     // Keep an explicit link consistent with the new choice after refresh.
