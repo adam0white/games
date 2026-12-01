@@ -32,6 +32,7 @@ export const CARD_GAMES = {
   'night-bells': { icon: '🔔', en: 'Night Bells · Daily peal', tr: 'Gece Çanları · Günün çanları' },
   'wild2-face-shift': { icon: '🎭', en: 'Face Shift · Daily face', tr: 'Face Shift · Günün yüzü' },
   'wild-pour': { icon: '🥛', en: 'Pour · Daily pour', tr: 'Pour · Günün dökümü' },
+  sling: { icon: '🌱', en: 'Seed Sling · Today’s garden', tr: 'Tohum Sapanı · Bugünün bahçesi' },
 };
 // The words of the button that shares the card (dayShare in share.js). The Turkish has not been read by a native speaker.
 export const CARD_WORDS = {

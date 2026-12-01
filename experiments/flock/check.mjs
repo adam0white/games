@@ -912,6 +912,9 @@ async function turkish(browser, profile, name) {
       await beginner(page, input);
       await sleep(900);
       await capture('3-result');
+      const trEnd = (await state(page)).game;
+      assert.equal(await page.locator('#stars .why').nth(2).textContent(), `${trEnd.time.toFixed(1)} sn sürdü · en çok ${trEnd.par} sn gerek`, 'the Turkish par star names its threshold');
+      assert.match(await page.locator('#end-score').textContent(), / sn sürdü · \d+∶\d\d ışık kaldı$/, 'the Turkish result names the time taken and the light left');
       const run = await sentRun(lab, 'won');
       assert.equal(run.data.start.lang, 'tr');
       assert.equal(run.data.start.level, 1);
@@ -1228,6 +1231,15 @@ async function run({ name, engine, device }) {
     const dailyResult = await finishLesson(page, await steering(page, name));
     assert.equal(dailyResult.home, daily.game.sheep.length);
     assert.ok(await page.locator('#shareDay').isVisible(), 'Share today on the daily end card');
+    // Each time says what it measures, and each star says what earns it (2026-11-30: "59.5 s / 19 s par" beside a 1∶11 clock).
+    const end = (await state(page)).game, took = end.time.toFixed(1), left = Math.max(0, Math.ceil(end.limit - end.time));
+    assert.match(await page.locator('#end-score').textContent(), new RegExp(` · Took ${took.replace('.', '\\.')} s · ${Math.floor(left / 60)}∶${String(left % 60).padStart(2, '0')} of light left$`), 'the time taken and the light left are named');
+    assert.deepEqual(await page.locator('#stars .why').allTextContents(), [
+      `${end.home} of ${end.sheep.length} home · needs all`,
+      `Lowest calm ${Math.round(end.minCalm * 100)}% · needs 78%+`,
+      `Took ${took} s · needs ${end.par} s or less`,
+    ], 'each star names its threshold and the evening against it');
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('#stars .star')].every(s => { const r = s.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })), 'the three stars fit across the card');
     const afterDaily = await state(page);
     assert.equal(afterDaily.saved.unlocked, 2, 'a high daily clear cannot unlock a campaign evening');
     assert.equal(afterDaily.stars[daily.game.level], undefined, 'daily stars are separate from the campaign');

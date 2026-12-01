@@ -92,6 +92,8 @@ header {margin-bottom:9px}
 .star {font-size:12px;color:var(--muted)}
 .star span {display:block;font:27px/1.15 Georgia,serif;color:#7b8071}
 .star.earned span {color:#ae633a}
+#stars .star {flex:1 1 0;min-width:0}
+.star .why {display:block;margin-top:3px;font-size:11px;line-height:1.25;color:var(--muted)}
 #end-score {font-size:12px}
 .atlas {padding:18px;width:min(100%,390px)}
 .atlas-title {display:flex;align-items:center;justify-content:space-between;text-align:left}
