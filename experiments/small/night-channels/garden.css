@@ -97,3 +97,4 @@ button:active { transform:scale(.94) }
 @keyframes fresh { from { opacity:.35 } }
 @media (prefers-reduced-motion: reduce) { button,button:active { transition:none;transform:none } .pop,.shake,#garden.fresh { animation:none } }
 @media(max-height:660px) { .card { padding:14px 18px 14px } .card-mark { display:none } .card h2 { font-size:28px;margin:0 0 10px } #levels button { min-height:40px } }
+#lang { display:inline-flex;align-items:center;gap:6px } /* kit/lang.js: globe and the code of the language a tap switches to */

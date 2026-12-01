@@ -16,6 +16,7 @@ import { screens } from '../kit/screens.js';
 import { stick } from '../kit/stick.js';
 import { noZoom } from '../kit/zoom.js';
 import { t, lang, setLang, apply } from './words.js';
+import { langLabel } from '../kit/lang.js';
 import { dayCard, starMarks } from '../kit/daycard.js';
 import { dayShare } from '../kit/share.js';
 const { aim, createBed, cue, CUE, prune, tick, stars, weedCut, leader, frostAt, BEDS, REACH } = sim;
@@ -605,7 +606,7 @@ function translatePage() {
   document.title = t('title');
   apply();
   for (const b of el('beds').children) b.setAttribute('aria-label', t('bed', { n: b.dataset.bed }));
-  for (const b of document.querySelectorAll('.language')) b.lastElementChild.textContent = t('lang');
+  for (const b of document.querySelectorAll('.language')) { langLabel(b, lang(), { globe: false }); b.prepend(document.getElementById('languageIcon').content.firstElementChild.cloneNode(true)); }
   document.getElementById('notes-button')?.setAttribute('aria-label', t('notes'));
   const words = document.querySelector('.kit-hint .label');
   if (words) words.textContent = t('tapHint');
@@ -615,7 +616,6 @@ function translatePage() {
 }
 for (const id of ['langBoard', 'langPause']) {
   const b = el(id);
-  b.append(document.getElementById('languageIcon').content.cloneNode(true));
   b.addEventListener('click', () => {
     setLang(lang() === 'en' ? 'tr' : 'en');
     // An explicit ?lang= in the address follows the choice, so a reload keeps it.

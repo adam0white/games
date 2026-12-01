@@ -15,6 +15,7 @@ import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { cue, steerable } from './teach.js';
 import { t, lang, apply, setLang, num } from './words.js';
+import { langLabel } from '../kit/lang.js';
 import { dayCard } from '../kit/daycard.js';
 import { dayShare } from '../kit/share.js';
 
@@ -687,10 +688,7 @@ function translatePage() {
   updateRecording();
   syncNotes();
   hintLabels();
-  for (const button of document.querySelectorAll('.language')) {
-    button.lastElementChild.textContent = t(lang() === 'en' ? 'enCode' : 'trCode');
-    button.setAttribute('aria-label', t('switchLanguage'));
-  }
+  for (const button of document.querySelectorAll('.language')) langLabel(button, lang());
   if (screen === 'paused') renderPause();
   if (screen === 'end') renderEnd();
   if (screen === 'evenings') fields();
@@ -699,7 +697,6 @@ function translatePage() {
 }
 for (const id of ['lang-start', 'lang-pause']) {
   const button = el(id);
-  button.append(el('language-icon').content.cloneNode(true));
   button.onclick = () => {
     setLang(lang() === 'en' ? 'tr' : 'en');
     // Keep an explicit link consistent with the new choice after refresh.

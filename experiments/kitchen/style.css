@@ -340,3 +340,6 @@ button.main.loading::after { content: ''; position: absolute; inset: 0; backgrou
 }
 @keyframes calmFloat { 0% { transform: translate(-50%, -60%); opacity: 0; } 12% { opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(-50%, -60%); opacity: 0; } }
 @keyframes calmSplat { 0% { transform: translate(-50%, -50%); opacity: 0; } 10% { opacity: .92; } 70% { opacity: .92; } 100% { transform: translate(-50%, -50%); opacity: 0; } }
+
+/* The language button (kit/lang.js): a globe and the code of the language a tap switches to. */
+#lang { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }

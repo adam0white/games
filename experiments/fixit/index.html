@@ -144,15 +144,9 @@
     <path d="M11 21V9a2 2 0 0 1 4 0v8l7 1a4 4 0 0 1 3 5l-2 7H12l-6-9a2 2 0 0 1 3-2l2 2z" fill="#2f8f8a"/>
   </svg>
 </button>
-<template id="languageIcon">
-  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-    <circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.5" ry="8"/><path d="M2 10h16"/>
-  </svg>
-  <span aria-hidden="true"></span>
-</template>
 
 <div id="menu" class="screen on"><div class="card">
-  <h1 data-i18n="title"></h1><button id="langMenu" class="language" data-i18n-aria="switchLanguage"></button>
+  <h1 data-i18n="title"></h1><button id="langMenu" class="language"></button>
   <div class="stats"><span><span class="coin" role="img" data-i18n-aria="coins"></span><b id="bank"></b></span><span><span class="st">★</span> <b id="starsAll"></b>/<span id="starsMax"></span></span><span><span data-i18n="jobsUnlocked"></span> <b id="jobs"></b>/<span id="jobsAll"></span></span></div>
   <p id="playActions"><button id="play" class="main"></button><button id="menuAssist" class="help-icon" hidden></button></p>
   <p id="playLine" class="sub"></p>
@@ -178,7 +172,7 @@
 </div></div>
 
 <div id="paused" class="screen"><div class="card">
-  <h2 data-i18n="paused"></h2><button id="langPause" class="language" data-i18n-aria="switchLanguage"></button>
+  <h2 data-i18n="paused"></h2><button id="langPause" class="language"></button>
   <p><button id="resume" class="main" data-i18n="resume"></button></p>
   <p><button id="quit" data-i18n="menu"></button><button id="sound2" class="small"></button><button id="optsPause" class="small opts" data-i18n-aria="options" data-i18n-title="options" aria-expanded="false" aria-controls="prefsPause">⚙</button></p>
   <div id="prefsPause" class="prefs" hidden></div>

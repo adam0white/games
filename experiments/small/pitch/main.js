@@ -12,6 +12,7 @@ import { home, backLink } from '../../kit/home.js';
 import { table, newCode, cleanCode, linkFor, codeFromLink, share } from '../../kit/room.js';
 import { shareImage } from '../../kit/share.js';
 import { withSrc } from '../../kit/friend.js';
+import { langLabel } from '../../kit/lang.js';
 import { feedback } from '../../kit/fx.js';
 
 noZoom();
@@ -1006,6 +1007,7 @@ hint(canvas, {
 // Every visible word again after the language changes: static markup, then text the page sets from code.
 function retext() {
   applyWords();
+  for (const id of ['langMenu', 'langPause']) langLabel($(id), lang());
   document.title = t('title');
   $('pic').alt = t('pictureAlt');
   setPauseLabel();

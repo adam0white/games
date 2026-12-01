@@ -125,14 +125,16 @@
     /* The More villages row: the two start rows share one gap, so the menu still fits 320x568 without scrolling. */
     .start-actions { margin: 4px 0; }
     .start-actions.more-row { margin: 0 0 4px; }
-    .more-row #more { line-height: 1.05; } /* when More games beside it wraps it to two lines, the row stays 44 px */
+    .more-row #more, .start-actions #daily { line-height: 1.05; } /* a label that wraps to two lines (Turkish) keeps its row 44 px */
     .start-actions button { min-height: 44px; padding-block: 0; }
     #grid { margin: 4px 0; }
     #menu h1 { margin: 0; }
     #tabs { margin-top: 2px; }
     #menu .settings { margin: 2px 0; }
     #tabs button { min-height: 44px; }
-    #menu .lab-notice { line-height: 1.2 !important; margin-top: 4px !important; }
+    #menu .lab-notice { line-height: 1.2 !important; margin-top: 2px !important; font-size: 12px !important; }
+    /* Short screens: the privacy link ends the sentence's last line. 15 px padding above and below makes its box 44 px; a negative top margin keeps that box from opening a blank line above it, so the Turkish notice fits 320x568. */
+    #menu .lab-notice a { display: inline-block; width: auto; min-height: 0; padding: 15px 0; margin: -15px 0 0 .3em; }
   }
 </style>
 </head>
@@ -151,7 +153,7 @@
   <p id="unlockStatus" class="sr-only" role="status"></p>
   <div class="settings">
     <button id="sound"></button>
-    <button id="language-menu" class="language" data-i18n-aria="switchLanguage"><span aria-hidden="true">🌐</span><span class="language-code" data-i18n="languageCode"></span></button>
+    <button id="language-menu" class="language"></button>
   </div>
 </div></div>
 <div id="paused" class="screen veil"><div>
@@ -161,7 +163,7 @@
   <div id="options"></div>
   <div class="settings">
     <button id="sound2"></button>
-    <button id="language-pause" class="language" data-i18n-aria="switchLanguage"><span aria-hidden="true">🌐</span><span class="language-code" data-i18n="languageCode"></span></button>
+    <button id="language-pause" class="language"></button>
   </div>
 </div></div>
 <div id="done" class="screen veil"><div>
@@ -197,6 +199,7 @@ import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { home } from '../kit/home.js';
+import { langLabel } from '../kit/lang.js';
 import { dayCard, starMarks } from '../kit/daycard.js';
 import { dayShare } from '../kit/share.js';
 import { settings } from '../kit/settings.js';
@@ -1750,6 +1753,7 @@ const optionsPanel = set.panel($('options'), {
   onChange: (id, v) => { if (id === 'pace') HOP = PACE[v] ?? 18; if (id === 'marks') setMarks(v); },
 });
 function staticWords() {
+  for (const b of document.querySelectorAll('.language')) langLabel(b, lang());
   applyWords();
   optionsPanel();
   noticeText.textContent = word('privacyNotice', { days: number(180) });

@@ -5,6 +5,7 @@ import {
 } from './sim.js';
 import * as art from './art.js';
 import { t, lang, apply, setLang } from './words.js';
+import { langLabel } from '../kit/lang.js';
 import { readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
@@ -301,7 +302,7 @@ function menuLabels() {
   $('again2').hidden = !going; $('leftNote').hidden = !going;
 }
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(prefs.sound ? 'soundOn' : 'soundOff'); };
-function localize() { apply(); document.title = t('title'); menuLabels(); soundLabel(); redrawOpts(); lastHud = ''; if (s && done(s)) endCard(result(s)); }
+function localize() { apply(); for (const b of document.querySelectorAll('.language')) langLabel(b, lang()); document.title = t('title'); menuLabels(); soundLabel(); redrawOpts(); lastHud = ''; if (s && done(s)) endCard(result(s)); }
 for (const b of document.querySelectorAll('.language')) b.addEventListener('click', () => { setLang(lang() === 'en' ? 'tr' : 'en'); localize(); fx('lang', voice.button, () => bump(b)); });
 const toggleSound = () => { prefs.sound = !prefs.sound; storePrefs(); soundLabel(); if (prefs.sound) { snd.unlock?.(); if (!paused) snd.release?.(); } else snd.hold?.(); fx('sound', voice.button, () => bump('#sound')); };
 $('sound').addEventListener('click', toggleSound); $('sound2').addEventListener('click', toggleSound);

@@ -134,3 +134,4 @@ h2 { font-size:35px; line-height:1.05; letter-spacing:-.045em; margin:7px 0 10px
 .how svg { width:27px; height:27px }
 @media (max-width:360px) { .card { padding:16px } h2 { font-size:30px } }
 @media (max-width:360px) { #edition { letter-spacing:.02em; font-size:9px } }
+@media (max-width:359px) { h1 { font-size:clamp(24px,8vw,30px) } } /* 320 wide: the longest title (Gece Asması) beside the language and pause buttons */
