@@ -1004,8 +1004,8 @@ export const pageRuns = {
   },
   // /today/ (experiments/today/) and the root page's Today row, with the pulse from kit/check/pulse.json (phone.mjs routes
   // it): each daily read from its game's save and linked to its own daily, Today's river featured, people listed and the
-  // bots one marked par line, a hostile name shown as text, no streak and nothing written, the community switches off (no
-  // form, no Discord), and with the pulse down the dailies stay and the tables say why. The root page's row names no
+  // bots one marked par line, a hostile name shown as text, no streak and nothing written, no newsletter form but a Discord button (the
+  // server invite), and with the pulse down the dailies stay and the tables say why. The root page's row names no
   // player. Then Lantern's ?daily=1 starts Today's river and keeps the parameter, so a copied address opens it too.
   async today(page, { base, until }) {
     const day = new Date().toISOString().slice(0, 10);
@@ -1062,7 +1062,9 @@ export const pageRuns = {
     assert.equal(await page.$$eval('#news > li', l => l.length), 3, 'three news items, the rest behind More');
     assert.equal(await page.$eval('#newsAll', d => d.open), false);
     assert.equal(await page.getAttribute('#boards', 'aria-live'), null, 'the tables are not read out again on each redraw');
-    assert.equal(await page.$('#followMore form, #followMore .discord'), null, 'newsletter and Discord are not in the page while off');
+    // The newsletter is off (no form); Discord is on: one button to the server's invite (kit/community.js).
+    assert.equal(await page.locator('#followMore form').count(), 0, 'no newsletter form while it is off');
+    assert.deepEqual(await page.$$eval('#followMore .discord', a => a.map(x => [x.getAttribute('href'), x.textContent])), [['https://discord.gg/nrGeCnhXFH', 'Join the Discord']], 'one Discord button to the invite');
     assert.equal(await page.getAttribute('.feedlink', 'href'), '/feed.xml');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
     // Lantern's weekly co-op river (today/river.js, the answer from phone.mjs's stand-in): a line, ten lanterns, four lit; Turkish after the switch.
