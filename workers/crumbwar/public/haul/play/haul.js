@@ -38,6 +38,7 @@ const text = {
     keepsForaging: "Stays on sugar",
     updatingAnt: n => `Ant ${n} · waiting for the new order`,
     rush: "Sprint", grip: "Brace", rushDetail: "Walk speed", gripDetail: "Pull strength",
+    needPoints: n => `Needs ${n} points banked`, noWalkers: "No ants walking to the rope", noGrip: "No ants on the rope yet",
     dropping: n => `${n} carrying sugar now · switching can drop the grain`,
     releasing: n => `${n} pulling · switching releases the rope`,
     opening: "Gathering sugar", countdown: s => `Rope opens in ${s}`,
@@ -100,6 +101,7 @@ const text = {
     keepsForaging: "Şeker toplamaya devam eder",
     updatingAnt: n => `${n}. karınca · yeni emir bekleniyor`,
     rush: "Koş", grip: "Sıkı tut", rushDetail: "İpe gidiş hızı", gripDetail: "Çekiş gücü",
+    needPoints: n => `${n} puan biriktirmen gerek`, noWalkers: "İpe yürüyen karınca yok", noGrip: "İpte henüz karınca yok",
     dropping: n => `${n} karınca şu an şeker taşıyor · görev değişince şeker düşebilir`,
     releasing: n => `${n} karınca çekiyor · görev değişince ipi bırakır`,
     opening: "Şeker toplanıyor", countdown: s => `İp ${s} sonra açılır`,
@@ -656,8 +658,21 @@ slider.addEventListener("input", sampleSlider);
 slider.addEventListener("change", sampleSlider);
 for (const effect of ["rush", "grip"]) {
   $(effect).onclick = () => {
-    if (admittedFrame && !$(effect).disabled) connection?.spend(effect);
+    // An unavailable spend stays pressable (aria-disabled) so the press shows why instead of doing nothing.
+    if (!admittedFrame || $(effect).disabled) return;
+    if ($(effect).getAttribute("aria-disabled") === "true") {
+      $(effect).classList.remove("refused");
+      void $(effect).offsetWidth;
+      $(effect).classList.add("refused");
+    } else connection?.spend(effect);
   };
+}
+// Why a live spend can't be bought now, in the order a player can fix it. Mirrors canSpend in rules.js.
+function spendReason(effect, w) {
+  if (state.banks[seat] < SPENDS[effect].cost) return w.needPoints(SPENDS[effect].cost);
+  if (effect === "rush" && state.pull[seat] <= state.grips[seat]) return w.noWalkers;
+  if (effect === "grip" && state.grips[seat] <= 0) return w.noGrip;
+  return "";
 }
 function updateRematch() {
   const finished = Boolean(state?.result && !connection?.recordingMode && rematchesUsedUp(state.round));
@@ -787,12 +802,14 @@ function update() {
     const spec = SPENDS[effect];
     const remaining = Math.max(0, (state?.effects[seat][effect] || 0) - (state?.tick || 0));
     const active = Boolean(live && remaining);
-    $(effect).disabled = !live || !canSpend(state, seat, effect);
+    const reason = live && !active && !canSpend(state, seat, effect) ? spendReason(effect, w) : "";
+    $(effect).disabled = !live || active;
+    $(effect).setAttribute("aria-disabled", String(Boolean(reason)));
     $(effect).classList.toggle("active", active);
     $(effect + "-label").textContent = active ? `${w[effect]} · ${Math.ceil(remaining / HZ)}${lang === "tr" ? " sn" : "s"}` : `${w[effect]} · −${spec.cost} ${w.points}`;
     const percent = Math.round((spec.multiplier - 1) * 100);
     const boost = effect === "rush" ? `${spec.multiplier}×` : lang === "tr" ? `+%${percent}` : `+${percent}%`;
-    $(effect + "-detail").textContent = `${w[effect + "Detail"]} ${boost} · ${spec.ticks / HZ}${lang === "tr" ? " sn" : "s"}`;
+    $(effect + "-detail").textContent = reason || `${w[effect + "Detail"]} ${boost} · ${spec.ticks / HZ}${lang === "tr" ? " sn" : "s"}`;
   }
   if (!state) {
     showShare(0);

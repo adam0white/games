@@ -125,6 +125,7 @@ test('a rejected start produces a void without any simulation ticks', async t =>
   await a.enter(1);
   assert.equal(left.frames().length, 0);
   assert.deepEqual(left.result(), { kind: 'result', reason: 'void', winner: null });
+  assert.equal(a.metrics.find(point => point.blobs[1] === 'terminal').blobs[5], 'refused');
 });
 
 test('an expired pre-start roster never launches and clears the waiting seat', async t => {
@@ -244,6 +245,7 @@ test('a double drop waits for both reconnect windows and then voids', async t =>
   a.advance(5500);
   await a.flush();
   assert.deepEqual(a.ladder.calls, [{ reason: 'void', winner: null }]);
+  assert.equal(a.metrics.find(point => point.blobs[1] === 'terminal').blobs[5], 'both-left');
 });
 
 test('the later leaver can still reclaim their seat and win by forfeit', async t => {
@@ -264,7 +266,8 @@ test('an interrupted running round is voided even when the object wakes only for
   a.restart();
   await a.match.alarm();
   assert.deepEqual(a.ladder.calls, [{ reason: 'void', winner: null }]);
-  assert.deepEqual(a.saved.result, { reason: 'void', winner: null });
+  assert.deepEqual(a.saved.result, { reason: 'void', winner: null }, 'the cause is not stored');
+  assert.equal(a.metrics.find(point => point.blobs[1] === 'terminal').blobs[5], 'reset');
 });
 
 test('a missing initial watchdog leaves the guest able to retry admission', async t => {
@@ -288,6 +291,7 @@ test('a server stall beyond the heartbeat timeout voids before either guest can 
   a.match.wake();
   await a.flush();
   assert.deepEqual(right.result(), { kind: 'result', reason: 'void', winner: null });
+  assert.equal(a.metrics.find(point => point.blobs[1] === 'terminal').blobs[5], 'stall');
 });
 
 test('a persisted horn survives a lost settlement acknowledgment, reset, retry and terminal reconnect', async t => {
@@ -383,6 +387,7 @@ test('closing a ranked seat without an opening move voids for both seats', async
   await a.flush();
   assert.deepEqual(a.ladder.calls, [{ reason: 'void', winner: null }]);
   assert.equal((await a.enter(1)).result().reason, 'void');
+  assert.equal(a.metrics.find(point => point.blobs[1] === 'terminal').blobs[5], 'no-move');
 });
 
 for (const recovery of ['restart', 'timer', 'watchdog']) test('abandonment survives a failed terminal write and ' + recovery + ' retry', async t => {

@@ -484,8 +484,14 @@ test("a thumb drag samples the latest split and a spend needs banked sugar and a
   p.click("play");
   const ws = p.sockets[0], s = enter(p, ws, 1);
   assert.equal(p.doc.getElementById("allocation-label").textContent, "Sugar 20 · Pull 0");
-  assert.equal(p.doc.getElementById("rush").disabled, true);
-  assert.equal(p.doc.getElementById("grip").disabled, true);
+  const unavailable = id => p.doc.getElementById(id).disabled || p.doc.getElementById(id).getAttribute("aria-disabled") === "true";
+  assert.equal(unavailable("rush"), true);
+  assert.equal(unavailable("grip"), true);
+  // A live but unaffordable spend stays pressable and says why; the press sends nothing.
+  assert.equal(p.doc.getElementById("grip").disabled, false);
+  assert.equal(p.doc.getElementById("grip-detail").textContent, `Needs ${SPENDS.grip.cost} points banked`);
+  p.click("grip");
+  assert.deepEqual(ws.sent, []);
   for (const ant of s.crews[1]) ant.phase = "back";
   frame(ws, s, 1);
   moveSlider(p, 1);
@@ -503,14 +509,15 @@ test("a thumb drag samples the latest split and a spend needs banked sugar and a
   s.pull[1] = 15;
   s.banks[1] = SPENDS.rush.cost;
   frame(ws, s, 1);
-  assert.equal(p.doc.getElementById("rush").disabled, false);
+  assert.equal(unavailable("rush"), false);
+  assert.equal(p.doc.getElementById("grip-detail").textContent, `Needs ${SPENDS.grip.cost} points banked`);
   p.click("rush");
   assert.equal(ws.sent.at(-1), '[1,"spend","rush"]');
   s.effects[1].rush = s.tick + 70;
   s.banks[1] = 0;
   frame(ws, s, 1, [{ type: "spend", seat: 1, effect: "rush", cost: 10, tick: s.tick }]);
   assert.equal(p.doc.getElementById("score-cost").textContent, "−10");
-  assert.equal(p.doc.getElementById("rush").disabled, true);
+  assert.equal(p.doc.getElementById("rush").disabled, true, "an active spend is plainly disabled");
   assert.match(p.doc.getElementById("rush-label").textContent, /4s/);
   p.click("language");
   assert.equal(p.doc.getElementById("allocation-label").textContent, "Şeker 5 · Çekiş 15");
@@ -540,7 +547,7 @@ test("the slider forecasts the nearest inbound ant, includes Sprint expiry and c
   assert.equal(helper.textContent, "Already sent · rope in ~2s");
   p.click("language");
   assert.match(helper.textContent, /~2 sn/);
-  assert.match(p.doc.getElementById("grip-detail").textContent, /%35/);
+  assert.equal(p.doc.getElementById("grip-detail").textContent, `${SPENDS.grip.cost} puan biriktirmen gerek`);
   s.tick = s.difficulty.roundTicks - 1;
   frame(ws, s, 1);
   assert.match(helper.textContent, /süreye yetişemez/);
