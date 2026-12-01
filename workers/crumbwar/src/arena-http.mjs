@@ -1,4 +1,5 @@
 import { ARENA_API, LEGACY_ARENA_API, POOL } from './arena-config.mjs';
+import { addrKey } from './addr-key.mjs';
 import { guestCookie, LEGACY_COOKIE_PATH, newGuest, readGuest, UUID } from './arena-identity.mjs';
 import { BOT_ANCHORS } from '../public/haul/bot-anchors.js';
 import { botListing, DAY_MS } from '../public/haul/ratings.js';
@@ -14,7 +15,7 @@ const limited = new Set(['join', 'challenge', 'practice', 'fallback', 'invite', 
 const polled = new Set(['status', 'play']);
 // Only the rate limiter sees the address. A guest can clear their cookie.
 const overLimit = async (env, request, scope, limiter = env.JOIN_LIMIT) => !!limiter &&
-  !(await limiter.limit({ key: scope + ':' + (request.headers.get('CF-Connecting-IP') || 'local') })).success;
+  !(await limiter.limit({ key: scope + ':' + addrKey(request.headers.get('CF-Connecting-IP') || 'local') })).success;
 // Reads fail open, as joins do in index.mjs: a limiter outage must not hide the board.
 const readOverLimit = (env, request, scope, limiter) => overLimit(env, request, scope, limiter).catch(() => false);
 const json = (value, status = 200, headers) => Response.json(value, {

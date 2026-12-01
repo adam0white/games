@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
+import { expectedRankedDelta } from '../loadtest/arena-round-robin.mjs';
 
 const base = 'export class DurableObject { constructor(ctx, env) { this.ctx=ctx; this.env=env; } }';
 const hook = registerHooks({ resolve(spec, context, next) {
@@ -45,7 +46,7 @@ function setup(t) {
     assert.equal(match.kind, 'ranked');
     return arena.roster(match.id, ids[a]);
   };
-  return { arena, ids, db, make, lobby, pair, metrics, advance: ms => t.mock.timers.tick(ms) };
+  return { arena, ids, db, make, lobby, pair, metrics, sql: storage.sql, advance: ms => t.mock.timers.tick(ms) };
 }
 
 test('Elo uses the 400 point logistic curve and a fixed K of 32', () => {
@@ -294,6 +295,45 @@ test('public board requires opt-in, hides identity, and removal takes effect imm
   assert.deepEqual(arena.board(), []);
 });
 
+test('polls share the board and reuse each published rank for five seconds', t => {
+  const { arena, lobby, advance, sql } = setup(t);
+  lobby(0, 'profile', { alias: 'Ash', publicAlias: true });
+  lobby(1, 'profile', { alias: 'Birch', publicAlias: true });
+  advance(6_250);
+  const queries = t.mock.method(sql, 'exec');
+  const scans = () => {
+    const statements = queries.mock.calls.map(call => call.arguments[0]);
+    return [
+      statements.filter(q => q.includes('FROM players p WHERE published=1')).length,
+      statements.filter(q => q.includes('AS publishedRank')).length,
+    ];
+  };
+  const first = lobby(0);
+  assert.equal(lobby(1).profile.publishedRank, 2);
+  assert.deepEqual(scans(), [1, 2]);
+  advance(3_750);
+  assert.deepEqual(arena.board(), first.board);
+  assert.equal(lobby(0).profile.publishedRank, 1);
+  assert.deepEqual(scans(), [1, 2]);
+  advance(2_500);
+  assert.equal(lobby(0).profile.publishedRank, 1);
+  assert.deepEqual(scans(), [2, 3]);
+});
+
+test('settling a match immediately updates the cached board and both cached ranks', t => {
+  const h = setup(t);
+  h.lobby(0, 'profile', { alias: 'Ash', publicAlias: true });
+  h.lobby(1, 'profile', { alias: 'Birch', publicAlias: true });
+  const c = h.pair(0, 1);
+  assert.equal(h.lobby(0).profile.publishedRank, 1);
+  assert.equal(h.lobby(1).profile.publishedRank, 2);
+  assert.ok(h.arena.start(c));
+  assert.ok(h.arena.settle(c, { reason: 'horn', winner: c.players.indexOf(h.ids[1]) }).applied);
+  assert.equal(h.arena.board()[0].alias, 'Birch');
+  assert.equal(h.lobby(0).profile.publishedRank, 2);
+  assert.equal(h.lobby(1).profile.publishedRank, 1);
+});
+
 test('a published player outside the first 50 sees their rank among all published players', t => {
   const { db, lobby } = setup(t);
   const other = db.prepare('INSERT INTO players(id,alias,rating,published) VALUES(?,?,1600,1)');
@@ -339,6 +379,18 @@ test('queue metrics count each committed transition once and contain only a pool
   assert.deepEqual(metrics, transitions.map(([event, value]) =>
     ({ indexes: ['arena'], blobs: [pool, event], doubles: [value] })));
 });
+
+function finishPlacement(h, guest) {
+  for (let i = 0; i < 5; i++) {
+    const opponent = crypto.randomUUID();
+    h.arena.lobby(opponent, 'join');
+    const { match } = h.arena.lobby(guest, 'join');
+    const claim = h.arena.roster(match.id, guest);
+    assert.ok(h.arena.start(claim));
+    assert.ok(h.arena.settle(claim, { reason: 'horn', winner: null }).applied);
+  }
+  h.advance(76_000);
+}
 
 function terms(h, id) { return h.lobby(0).bots.find(bot => bot.id === id); }
 function challenge(h, id) { return h.lobby(0, 'challenge', terms(h, id)).match; }
@@ -437,7 +489,7 @@ test('a provisional rating unlocks exactly 100 below the anchor and the unlock s
 test('bots above the player always count, bots more than 200 below stop counting; Practice is always unrated', t => {
   const h = setup(t);
   const bots = h.lobby(0).bots;
-  h.db.prepare('UPDATE players SET games=5 WHERE id=?').run(h.ids[0]);
+  finishPlacement(h, h.ids[0]);
   for (const [id, gap, expectedK] of [
     ['practice', 0, 0], ['tug', -600, 16], ['tug', -201, 16], ['tug', -200, 16], ['tug', 200, 16], ['tug', 201, 0],
   ]) {
@@ -673,11 +725,60 @@ test('a newly eligible human takes precedence over a fallback request with stale
 // Anti-cheat (DECISIONS.md, "Anti-cheat, 2026-11-30"). A guest costs one request, so one person can hold a main
 // profile and many throwaways. Each throwaway queues with the main and forfeits. Without a damping rule the main
 // gains about 16 points per throwaway, two per throwaway per day (PAIR_LIMIT), with no limit on throwaways.
+test('ranked and rated bot forfeits count in totals but never establish a guest', t => {
+  const h = setup(t);
+  finishPlacement(h, h.ids[4]);
+  for (const opponent of [1, 2, 3, 1, 2]) {
+    const c = h.pair(0, opponent);
+    assert.ok(h.arena.start(c));
+    assert.ok(h.arena.settle(c, { reason: 'forfeit', winner: c.players.indexOf(h.ids[0]) }).applied);
+  }
+  assert.equal(h.lobby(0).profile.provisional, true);
+  h.advance(76_000);
+  for (const bot of ['tempo', 'tempo', 'tempo', 'rival', 'rival']) {
+    settleBot(h, challenge(h, bot), 'forfeit', 1);
+  }
+  const { profile, bots } = h.lobby(0);
+  assert.deepEqual([profile.games, profile.botGames, profile.finishedGames], [5, 5, 10]);
+  assert.equal(profile.provisional, true);
+  assert.equal(bots.find(bot => bot.id === 'rival').k, 32);
+  const c = h.pair(0, 4);
+  assert.ok(h.arena.start(c));
+  assert.ok(h.arena.settle(c, { reason: 'forfeit', winner: c.players.indexOf(h.ids[4]) }).applied);
+  assert.equal(h.lobby(4).recent[0].delta, 0, 'an established winner gains nothing from this guest');
+});
+
+test('the schema upgrade preserves establishment from old ranked and rated bot forfeits exactly once', t => {
+  const h = setup(t);
+  for (let i = 0; i < 4; i++) {
+    const c = h.pair(0, 1 + i % 2);
+    assert.ok(h.arena.start(c));
+    assert.ok(h.arena.settle(c, { reason: 'forfeit', winner: i % 2 }).applied);
+  }
+  settleBot(h, challenge(h, 'tempo'), 'forfeit', 1);
+  // Reopen the pre-upgrade schema with its persisted match and player rows.
+  if (h.db.prepare('PRAGMA table_info(players)').all().some(col => col.name === 'established')) {
+    h.db.exec('ALTER TABLE players DROP COLUMN established');
+  }
+  const upgraded = h.make();
+  assert.equal(upgraded.lobby(h.ids[0]).profile.provisional, false);
+  assert.equal(upgraded.lobby(h.ids[0]).bots.find(b => b.id === 'tempo').k, 16);
+  assert.equal(upgraded.lobby(h.ids[1]).profile.provisional, true);
+  for (const rival of [3, 4, 3]) {
+    const c = h.pair(1, rival);
+    assert.ok(upgraded.start(c));
+    assert.ok(upgraded.settle(c, { reason: 'forfeit', winner: 0 }).applied);
+  }
+  const restarted = h.make();
+  assert.equal(restarted.lobby(h.ids[0]).profile.provisional, false);
+  assert.equal(restarted.lobby(h.ids[1]).profile.provisional, true);
+});
+
 test('anti-cheat: an established guest gains nothing from beating fresh throwaway guests in ranked', t => {
-  const { arena, db, advance } = setup(t);
+  const h = setup(t);
+  const { arena, advance } = h;
   const main = crypto.randomUUID();
-  arena.lobby(main);
-  db.prepare('UPDATE players SET games=5 WHERE id=?').run(main);
+  finishPlacement(h, main);
   for (let n = 0; n < 6; n++) {
     const throwaway = crypto.randomUUID();
     advance(61_000); // the main's admission window
@@ -697,8 +798,28 @@ test('anti-cheat: an established guest gains nothing from beating fresh throwawa
   assert.equal(profile.rating, 1500, 'six throwaway wins move the main by nothing');
 });
 
+test('round-robin climb predicts the sixth horn win against a fresh opponent in either seat', t => {
+  const { arena, ids } = setup(t);
+  const climber = ids[0];
+  for (let i = 0; i < 6; i++) {
+    const rival = crypto.randomUUID();
+    assert.ok(arena.lobby(rival, 'join').queued);
+    const { match } = arena.lobby(climber, 'join');
+    const claim = arena.roster(match.id, climber);
+    const { rating } = arena.lobby(climber).profile;
+    const main = { rating, ratedHorns: i }, fresh = { rating: 1500, ratedHorns: 0 };
+    assert.ok(arena.start(claim));
+    assert.ok(arena.settle(claim, { reason: 'horn', winner: claim.players.indexOf(climber) }).applied);
+    const { delta } = arena.lobby(climber).recent[0];
+    assert.equal(delta, expectedRankedDelta(main, fresh, 1));
+    assert.equal(delta, -expectedRankedDelta(fresh, main, 0) || 0);
+    if (i === 5) assert.deepEqual([rating, delta], [1573, 0]);
+  }
+});
+
 test('anti-cheat: the damping leaves fresh pairs, established pairs and upsets by a newcomer unchanged', t => {
-  const { arena, db, ids, pair, lobby } = setup(t);
+  const h = setup(t);
+  const { arena, ids, pair, lobby } = h;
   const settle = (a, b, winner) => {
     const claim = pair(a, b);
     arena.start(claim);
@@ -706,7 +827,7 @@ test('anti-cheat: the damping leaves fresh pairs, established pairs and upsets b
   };
   settle(0, 1, 0); // both provisional
   assert.deepEqual([lobby(0).profile.rating, lobby(1).profile.rating], [1516, 1484]);
-  db.prepare('UPDATE players SET games=5, rating=1500 WHERE id IN (?,?,?)').run(ids[2], ids[3], ids[4]);
+  for (const guest of ids.slice(2)) finishPlacement(h, guest);
   settle(2, 3, 2); // both established
   assert.deepEqual([lobby(2).profile.rating, lobby(3).profile.rating], [1516, 1484]);
   settle(1, 4, 1); // a provisional newcomer beats an established player: both move

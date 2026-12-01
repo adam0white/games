@@ -4,6 +4,7 @@ import { POOL } from './arena-config.mjs';
 
 const GRACE_MS = 12_000, HEARTBEAT_MS = 12_000, WATCHDOG_MS = 120_000;
 const RETRY_MS = 5000;
+const RESULT_RETENTION_MS = 24 * 60 * 60 * 1000;
 const MAX_CLOCK_STALL = 5000;
 const VOID = { reason: 'void', winner: null };
 
@@ -60,6 +61,7 @@ export class ArenaMatch extends DurableObject {
     const { phase } = this.saved;
     const seat = this.saved.claim.players.indexOf(player), now = Date.now();
     if (seat < 0) return new Response('no seat', { status: 403 });
+    if (phase === 'settled' && !this.saved.deleteAt) await this.retainLegacyResult();
     if (phase === 'waiting' && now >= this.saved.claim.expiresAt) this.finish(VOID);
     if (this.saved.phase === 'running') {
       this.resolveDrops(now);
@@ -268,9 +270,11 @@ export class ArenaMatch extends DurableObject {
       const retry = await this.ladder().settle(claim, result);
       if (!retry.ok || retry.applied !== false) throw new Error('Arena applied duplicate settlement');
     }
-    this.write({ phase: 'settled', checked });
+    const deleteAt = Date.now() + RESULT_RETENTION_MS;
+    this.write({ phase: 'settled', checked, deleteAt });
     for (const seat of [0, 1]) this.tellResult(seat);
-    await this.ctx.storage.deleteAlarm();
+    // The retry alarm is still armed if installing the cleanup alarm fails.
+    await this.ctx.storage.setAlarm(deleteAt);
   }
 
   tellResult(seat) {
@@ -281,8 +285,22 @@ export class ArenaMatch extends DurableObject {
     this.disconnect(seat, peer, 1000, 'finished');
   }
 
+  async retainLegacyResult() {
+    // Older settled objects have no settlement timestamp. Start retention on their next visit.
+    const deleteAt = Date.now() + RESULT_RETENTION_MS;
+    await this.ctx.storage.setAlarm(deleteAt);
+    this.write({ deleteAt });
+  }
+
   async alarm() {
-    if (!this.saved || this.saved.phase === 'settled') return;
+    if (!this.saved) return;
+    if (this.saved.phase === 'settled') {
+      if (!this.saved.deleteAt) return this.retainLegacyResult();
+      if (Date.now() < this.saved.deleteAt) return this.ctx.storage.setAlarm(this.saved.deleteAt);
+      await this.ctx.storage.deleteAll();
+      this.saved = undefined;
+      return;
+    }
     if (this.saved.phase !== 'terminal') {
       const until = this.saved.phase === 'waiting' ? this.saved.claim.expiresAt : this.saved.watchdog;
       if (!this.pendingResult && Date.now() < until) return this.ctx.storage.setAlarm(until);

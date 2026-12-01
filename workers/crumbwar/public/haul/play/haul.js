@@ -1,4 +1,4 @@
-import { HAUL_VERSION } from "./wire.js";
+import { HAUL_VERSION, MAX_REMATCHES, rematchesUsedUp } from "./wire.js";
 import { tables as lobbyWords } from "../lobby-words.js";
 import { connectHaul } from "./transport.js";
 import { pullForce } from "./decision.js";
@@ -17,6 +17,8 @@ const text = {
     connected: "MATCH LIVE",
     final: "FINAL",
     lost: "CONNECTION LOST",
+    addressLimit: "TOO MANY GAMES",
+    addressLimitHelp: "Too many games open from this connection. Close one and try again.",
     waiting: "WAITING FOR OPPONENT",
     shares: (sugar, pull) => `Sugar ${sugar} · Pull ${pull}`,
     rivalShare: (name, pull) => `${name} · Pull ${pull}`,
@@ -38,22 +40,23 @@ const text = {
     rush: "Sprint", grip: "Brace", rushDetail: "Walk speed", gripDetail: "Pull strength",
     dropping: n => `${n} carrying sugar now · switching can drop the grain`,
     releasing: n => `${n} pulling · switching releases the rope`,
-    opening: "Gathering sugar", countdown: "Rope opens in",
+    opening: "Gathering sugar", countdown: s => `Rope opens in ${s}`,
     collecting: "Collecting sugar", pulling: "Pulling home", rivalPulling: name => `${name} pulling`,
     title: "One cracker. Twenty ants.",
-    copy: `Each banked grain is 1 point. Slide ants from sugar to the rope. Bring the cracker home for ${CRACKER_VALUE} points. Most points at the horn wins.`,
-    play: "Play a person or Rival · unrated", practice: "Learn with Coach · unrated", practiceMatch: "PRACTICE", changeRival: "Change opponent",
+    copy: `Each banked grain is 1 point, or 3 in the middle of the round. Slide ants from sugar to the rope. Bring the cracker home for ${CRACKER_VALUE} points. Most points at the horn wins.`,
+    play: "Play a person or the Rival bot · unrated", practice: "Learn with Coach · unrated", practiceMatch: "PRACTICE", changeRival: "Change opponent",
     end: "THE PICNIC IS OVER",
     win: "You win.",
     lose: name => `${name} wins.`,
     draw: "A tie.",
     rematch: "Rematch", practiceAgain: "Practice again", retryPractice: "Retry practice", retry: "Retry",
     again: "Waiting for opponent…",
+    tableFinished: `This table has finished all ${MAX_REMATCHES} rematches.`, leaveTable: "Leave table",
     human: "Player",
     rules: "Cracker home = 240 points. Most points wins.",
     points: "points",
     notice:
-      "Lab records device-linked play for 180 days.",
+      "The game lab records your play, links it to other lab play on this device, and keeps it for 180 days. Turn recording off in Settings.",
     record: "Record play", settingsLabel: "Settings and recording",
     updated: "UPDATE REQUIRED",
     update: "Reload game",
@@ -76,6 +79,8 @@ const text = {
     connected: "OYUN BAŞLADI",
     final: "SONUÇ",
     lost: "BAĞLANTI KESİLDİ",
+    addressLimit: "ÇOK FAZLA OYUN AÇIK",
+    addressLimitHelp: "Bu bağlantıdan çok fazla oyun açık. Birini kapatıp tekrar dene.",
     waiting: "RAKİP BEKLENİYOR",
     shares: (sugar, pull) => `Şeker ${sugar} · Çekiş ${pull}`,
     rivalShare: (name, pull) => `${name} · Çekiş ${pull}`,
@@ -97,22 +102,23 @@ const text = {
     rush: "Koş", grip: "Sıkı tut", rushDetail: "İpe gidiş hızı", gripDetail: "Çekiş gücü",
     dropping: n => `${n} karınca şu an şeker taşıyor · görev değişince şeker düşebilir`,
     releasing: n => `${n} karınca çekiyor · görev değişince ipi bırakır`,
-    opening: "Şeker toplanıyor", countdown: "Çekişe",
+    opening: "Şeker toplanıyor", countdown: s => `İp ${s} sonra açılır`,
     collecting: "Şeker toplanıyor", pulling: "Yuvana doğru", rivalPulling: name => `${name} çekiyor`,
     title: "Bir kraker. Yirmi karınca.",
-    copy: `Yuvadaki her şeker tanesi 1 puan. Kaydırarak ipe karınca gönder. Krakeri yuvaya çekmek ${CRACKER_VALUE} puan. Süre dolunca en çok puanı olan kazanır.`,
-    play: "Oyuncuya veya Rival’a karşı oyna · derecesiz", practice: "Antrenör ile öğren · derecesiz", practiceMatch: "ALIŞTIRMA", changeRival: "Rakibi değiştir",
+    copy: `Yuvadaki her şeker tanesi 1 puan, turun ortasında 3 puan. Kaydırarak ipe karınca gönder. Krakeri yuvaya çekmek ${CRACKER_VALUE} puan. Süre dolunca en çok puanı olan kazanır.`,
+    play: "Oyuncuya veya Rival botuna karşı oyna · derecesiz", practice: "Antrenör ile öğren · derecesiz", practiceMatch: "ALIŞTIRMA", changeRival: "Rakibi değiştir",
     end: "PİKNİK BİTTİ",
     win: "Kazandın.",
     lose: name => `${name} kazandı.`,
     draw: "Berabere.",
     rematch: "Rövanş", practiceAgain: "Tekrar alıştırma yap", retryPractice: "Alıştırmayı yeniden başlat", retry: "Tekrar dene",
     again: "Rakip bekleniyor…",
+    tableFinished: `Bu masada ${MAX_REMATCHES} rövanş tamamlandı.`, leaveTable: "Masadan ayrıl",
     human: "Oyuncu",
     rules: "Krakeri yuvaya getirmek 240 puan. En çok puanı alan kazanır.",
     points: "puan",
     notice:
-      "Cihaza bağlı oyun kayıtları 180 gün saklanır.",
+      "Oyun laboratuvarı oyununu kaydeder, bu cihazdaki diğer lab oyunlarıyla ilişkilendirir ve 180 gün saklar. Kaydı Ayarlar’dan kapatabilirsin.",
     record: "Oyunu kaydet", settingsLabel: "Ayarlar ve oyun kaydı",
     updated: "GÜNCELLEME GEREKLİ",
     update: "Oyunu yenile",
@@ -120,7 +126,7 @@ const text = {
 
     on: "Açık",
     off: "Kapalı",
-    bank: "Yuvana ~", rivalBank: () => "Rakip yuvaya ~",
+    bank: "Yuvana ~", rivalBank: name => `${name} yuvasına ~`,
     stalled: "Dengede",
     spent: "Kraker teslim edildi", forage: "Hepsi şeker toplar. Saat son sayıma kadar hızlanır.",
     series: "Seri", seriesFinal: "Seri sonucu", gamesTied: "beraberlik",
@@ -228,8 +234,6 @@ function translate() {
     back.href = lobbyUrl().href;
     back.hidden = queuedPractice;
   }
-  $("more-games").textContent = lang === "tr" ? "Diğer oyunlar" : "More games"; // the all-games page; the Turkish is not native-reviewed
-  $("more-games").hidden = queuedPractice; // like the Lobby link: a player waiting in the queue stays on the page
   $("language").hidden = queuedPractice;
   settingsDraw?.();
   $("language").textContent = lang === "en" ? "TR" : "EN";
@@ -240,18 +244,19 @@ function translate() {
   $("your-label").textContent = w.your;
   $("gear").setAttribute("aria-label", w.settingsLabel);
   $("gear").title = w.settingsLabel;
-  $("practice").textContent = status === "lost" ? w.retryPractice : w.practice;
+  const retry = status === "lost" || status === "addressLimit";
+  $("practice").textContent = retry ? w.retryPractice : w.practice;
   $("play").hidden = entryMode === "practice" && status !== "updated";
   $("change-rival").textContent = w.changeRival;
   $("practice").hidden = entryMode === "rival" || status === "updated";
   $("welcome-title").textContent = w.title;
-  $("welcome-copy").textContent = w.copy;
+  $("welcome-copy").textContent = status === "addressLimit" ? w.addressLimitHelp : w.copy;
   $("play").innerHTML =
     (!kitReady
       ? w.loading
       : status === "updated"
         ? w.update
-        : status === "lost" ? w.retry : w.play) + " <span>→</span>";
+        : retry ? w.retry : w.play) + " <span>→</span>";
   $("tile-own").textContent = w.your;
   $("end-kicker").textContent = w.end;
   $("rematch").innerHTML = (queuedPractice ? w.practiceAgain : w.rematch) + " <span>→</span>";
@@ -519,7 +524,7 @@ function onStatus(s) {
     pendingRematch = false;
     $("rematch-status").textContent = "";
   }
-  if (s === "lost" || s === "updated") {
+  if (s === "lost" || s === "updated" || s === "addressLimit") {
     endRecord("lost-connection");
     armed = false;
     if (captureAttached) mountNotice(false);
@@ -655,12 +660,25 @@ for (const effect of ["rush", "grip"]) {
   };
 }
 function updateRematch() {
-  $("rematch").disabled = !admittedFrame || !state?.result || status !== "connected"
+  const finished = Boolean(state?.result && !connection?.recordingMode && rematchesUsedUp(state.round));
+  if (!$("back").dataset.ranked) {
+    const exit = $("more-games");
+    exit.hidden = queuedPractice && !finished;
+    const label = finished ? t().leaveTable : lang === "tr" ? "Diğer oyunlar" : "More games";
+    if (exit.textContent !== label) {
+      exit.textContent = label;
+      exit.href = finished ? lobbyUrl().href : "/";
+      exit.target = finished && queuedPractice ? "_top" : "_self";
+    }
+    $("rematch").hidden = finished;
+  }
+  $("rematch").disabled = finished || !admittedFrame || !state?.result || status !== "connected"
     || pendingRematch || performance.now() < rematchAfter;
-  $("change-rival").hidden = queuedPractice || state?.mode !== "practice";
+  if (finished) $("rematch-status").textContent = t().tableFinished;
+  $("change-rival").hidden = finished || queuedPractice || state?.mode !== "practice";
   $("change-rival").disabled = $("change-rival").hidden || $("rematch").disabled;
   const cloth = $("cloth-vote");
-  cloth.hidden = queuedPractice || !setting;
+  cloth.hidden = finished || queuedPractice || !setting;
   cloth.disabled = cloth.hidden || $("rematch").disabled;
   if (setting && state?.result) {
     cloth.textContent = `${lobbyWords[lang].cloth} · ${t()[resultCloth]}`;
@@ -687,7 +705,9 @@ $("rematch").onclick = () => {
 addEventListener("pagehide", () => endRecord("left"));
 // Some browsers (Firefox for Android) close the socket as soon as a navigation starts, 20-60 ms
 // before pagehide. End the run on the tap itself so a deliberate leave is not logged as a connection gap.
-$("back").addEventListener("click", () => { leaving = true; endRecord("left"); });
+function leaveTable() { leaving = true; endRecord("left"); }
+$("back").addEventListener("click", leaveTable);
+$("more-games").addEventListener("click", leaveTable);
 addEventListener("pageshow", e => { if (e.persisted) leaving = false; });
 addEventListener("storage", e => {
   // The later value may already be in storage while the earlier off event is queued.
@@ -750,7 +770,7 @@ function update() {
   updateRematch();
   const w = t();
   $("status").textContent = state?.result && status === "connected" ? w.final : (w[status] || w.ready);
-  if (state?.mode === "practice" && status === "connected") $("status").textContent = w.practiceMatch;
+  if (state?.mode === "practice" && status === "connected" && !state.result) $("status").textContent = w.practiceMatch;
   if (state?.series) $("status").textContent += ` · ${state.series.game}/5`;
   const name = opponentName(), id = botId();
   $("rules-strip").hidden = casualFinished + arenaFinished >= 3 || Boolean(state?.result) || (state?.tick ?? 0) > 6 * HZ;
@@ -819,7 +839,7 @@ function update() {
     : hint;
   let callout = w.collecting;
   if (state.cracker.owner !== null) callout = w.spent;
-  else if (state.tick < unlockTick) callout = `${w.countdown} ${seconds(secondsTo(unlockTick))}`;
+  else if (state.tick < unlockTick) callout = w.countdown(seconds(secondsTo(unlockTick)));
   else if (state.grips.some(Boolean)) {
     const dir = state.cracker.dir * (seat ? 1 : -1);
     const bank = state.cracker.bankTicks;

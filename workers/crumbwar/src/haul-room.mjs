@@ -2,9 +2,9 @@
 // A ghost reserves its seat for 12 seconds. Its rival can keep playing against a bot during the gap.
 import { createHaul, stepHaul, HZ } from '../public/haul/play/sim.js';
 import { ANTS, FRAME_EVERY, FINAL_HARVEST_SPEED, loserStart } from '../public/haul/play/rules.js';
-import { HAUL_VERSION, PRACTICE_MODE, packFrame } from '../public/haul/play/wire.js';
+import { HAUL_VERSION, PRACTICE_MODE, packFrame, rematchesUsedUp } from '../public/haul/play/wire.js';
 import { applyHaulInput, BotScheduler } from './haul-bot-scheduler.mjs';
-import { STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
+import { STALE_ROOM_STATUS, UPDATE_CODE } from '../public/crumbwar/shared/version.js';
 import { ROOM_COUNTS, delta } from './metrics.mjs';
 
 const STEP_MS = 1000 / HZ, RESUME_MS = 12_000, VOTE_MS = 90_000;
@@ -73,7 +73,7 @@ export class HaulRoom {
     return !this.state.series && this.clients.size > 0 && this.clients.size + this.ghosts.size < 2 && this.state.tick < 10 * HZ && this.state.cracker.owner === null && !this.state.result;
   }
 
-  join(q) {
+  join(q, address) {
     const host = this.host;
     const refuse = (counter, status, message) => {
       host.stat[counter]++;
@@ -89,6 +89,14 @@ export class HaulRoom {
     const previous = resume && [...this.clients.values()].find(c => c.token === resume);
     const reserved = this.ghosts.get(resume);
     if (resume && !previous && !reserved) return refuse('refusedGone', 410, 'gone');
+    const returning = previous || reserved;
+    const recover = q.get('recover') === '1' && returning?.receipt;
+    const deadline = Number(q.get('deadline'));
+    if (q.has('deadline') && Date.now() >= deadline) return refuse('refusedFull', 409, 'seat reservation expired');
+    // A ghost or changed address normally needs a grant. During a Directory outage
+    // the Worker can resume a seat this room still holds until reports resume.
+    if (address && q.has('explicit') && previous?.address !== address && !recover)
+      return new Response('seat reservation required', { status: 428 });
     if (!resume && !this.joinable()) return refuse('refusedFull', 409, 'full');
 
     if (previous) {
@@ -104,8 +112,11 @@ export class HaulRoom {
     const pair = new WebSocketPair(), ws = pair[1];
     host.ctx.acceptWebSocket(ws);
     const now = Date.now();
-    const returning = previous || reserved;
-    const c = { seat, ws, token: resume || token(), heard: now, refill: returning?.refill ?? now, tokens: returning?.tokens ?? 20,
+    // After an address change, the next successful report omits this unconfirmed
+    // receipt. The client then redials for a grant at its current address.
+    let receipt = deadline ? q.get('reservation') : returning?.receipt;
+    if (recover && returning.address !== address) receipt = crypto.randomUUID();
+    const c = { seat, ws, address, receipt, token: resume || token(), heard: now, refill: returning?.refill ?? now, tokens: returning?.tokens ?? 20,
       again: returning?.again ?? false, cloth: returning?.cloth ?? false, lagRetryUntil: returning?.lagRetryUntil ?? 0 };
     this.clients.set(ws, c);
     // A human may join a bot seat during the opening. A replacement after
@@ -192,7 +203,7 @@ export class HaulRoom {
     if (reserveSeat && !this.voteExpired(c, now)) {
       const voteDeadline = c.again || this.finishedAt == null ? Infinity : this.finishedAt + VOTE_MS;
       this.ghosts.set(c.token, {
-        seat: c.seat, again: c.again, cloth: c.cloth, lagRetryUntil: c.lagRetryUntil,
+        seat: c.seat, address: c.address, receipt: c.receipt, again: c.again, cloth: c.cloth, lagRetryUntil: c.lagRetryUntil,
         tokens: c.tokens, refill: c.refill, until: Math.min(now + RESUME_MS, voteDeadline),
       });
     } else this.endDepartedSeries();
@@ -233,6 +244,12 @@ export class HaulRoom {
     if (cmd[0] !== this.round) return; // late packet from a completed round
     if (cmd[1] === 'again' && (cmd.length === 2 || (cmd.length === 3 && cmd[2] === 1))) {
       if (!s.result) return;
+      if (rematchesUsedUp(this.round)) {
+        // Only a cached page still offers this vote. Its update handler offers a reload.
+        try { ws.close(UPDATE_CODE, 'table finished'); } catch {}
+        this.drop(ws, false);
+        return;
+      }
       if (this.voteExpired(c, now)) return this.host.kick(c, 4003, 'idle', 'kickIdle');
       // An ordinary vote vetoes the cloth for this rematch, even on a retry.
       c.cloth = cmd[2] === 1 && (!c.again || c.cloth);
@@ -281,6 +298,17 @@ export class HaulRoom {
       if (idle || now - c.heard > 12_000) {
         this.host.kick(c, idle ? 4003 : 4004, idle ? 'idle' : 'lagging', idle ? 'kickIdle' : 'kickNoPing');
       }
+    }
+  }
+
+  confirmSeats(receipts, leases) {
+    const revoked = receipts.filter(receipt => !leases.some(row => row.receipt === receipt));
+    for (const ghost of this.ghosts.values()) if (revoked.includes(ghost.receipt)) ghost.receipt = null;
+    for (const c of this.clients.values()) {
+      if (!revoked.includes(c.receipt)) continue;
+      c.receipt = null;
+      this.drop(c.ws);
+      try { c.ws.close(4002, 'seat expired'); } catch {}
     }
   }
 

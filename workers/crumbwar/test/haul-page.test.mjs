@@ -460,6 +460,20 @@ test("a lost Practice session offers retry in the chosen mode", async t => {
   assert.equal(p.sockets[1].url.searchParams.get("mode"), PRACTICE_MODE);
 });
 
+for (const [lang, message] of [
+  ["en", "Too many games open from this connection. Close one and try again."],
+  ["tr", "Bu bağlantıdan çok fazla oyun açık. Birini kapatıp tekrar dene."],
+]) {
+  test("a refused seat explains the address limit in " + lang + " and offers a retry", async t => {
+    const p = await page(t, { search: "?mode=practice&lang=" + lang });
+    p.sockets[0].onclose({ code: 4029 });
+    assert.equal(p.doc.getElementById("welcome").hidden, false);
+    assert.equal(p.doc.getElementById("welcome-copy").textContent, message);
+    p.click("practice");
+    assert.equal(p.sockets[1].url.searchParams.get("mode"), PRACTICE_MODE);
+  });
+}
+
 test("a thumb drag samples the latest split and a spend needs banked sugar and approaching ants", async t => {
   const p = await page(t);
   // Put both the sample timer and its elapsed-time calculation on the same clock.
@@ -1223,7 +1237,7 @@ test("a reserved bot has its own scoreboard name and opening habit before the fi
   assert.equal(el("rules-strip").hidden, false);
 });
 
-for (const tapped of [false, true]) test(`a socket close ${tapped ? "after a Lobby tap is a leave, not" : "without a tap is"} a connection gap`, async t => {
+for (const tapped of [null, "back", "more-games"]) test(`a socket close ${tapped ? "after tapping " + tapped + " is a leave, not" : "without a tap is"} a connection gap`, async t => {
   // Firefox for Android closes the socket 20-60 ms after the tap, before pagehide (lab runs 2026-11-29).
   const p = await page(t);
   p.click("play");
@@ -1233,10 +1247,31 @@ for (const tapped of [false, true]) test(`a socket close ${tapped ? "after a Lob
   frame(ws, s, 1);
   s.tick = 40;
   frame(ws, s, 1);
-  if (tapped) p.click("back");
+  if (tapped) p.click(tapped);
   ws.onclose({ code: 1001 });
   if (!tapped) p.click("back");
   const runs = await flush(p.received, 1);
   assert.equal(runs[0].data.outcome, "left");
   assert.equal(runs[0].data.events.some(e => e.type === "connection_gap"), !tapped);
 });
+
+for (const [lang, limit, leave] of [['en', /20 rematches/i, /leave/i], ['tr', /20 rövanş/i, /ayrıl/i]]) {
+  test('the last practice end card offers only leaving in ' + lang, async t => {
+    const p = await page(t, { search: '?queued=1&lang=' + lang });
+    const [ws] = p.sockets, s = enter(p, ws);
+    s.mode = 'practice';
+    s.result = { winner: null };
+    frame(ws, s, 21);
+    const el = id => p.doc.getElementById(id);
+    assert.equal(el('end').hidden, false);
+    assert.match(el('rematch-status').textContent, limit);
+    for (const action of ['rematch', 'change-rival', 'cloth-vote']) {
+      assert.equal(el(action).hidden, true);
+      assert.equal(el(action).disabled, true);
+    }
+    assert.equal(el('more-games').hidden, false);
+    assert.match(el('more-games').textContent, leave);
+    assert.match(el('more-games').href, /\/haul\/\?lang=/);
+    assert.equal(el('more-games').target, '_top');
+  });
+}

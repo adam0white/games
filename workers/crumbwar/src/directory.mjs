@@ -12,6 +12,8 @@ import { PROTO } from '../public/crumbwar/shared/config.js';
 import { fold, hourOf, isPeak, HOUR, KEEP_HOURS } from './metrics.mjs';
 
 const FRESH = 45_000;
+// Live Haul seats one address key may hold per region and mode. Above 2 so households and carrier NAT still fit.
+export const HAUL_SEATS_PER_ADDRESS = 6;
 
 export class Directory extends DurableObject {
   rooms = new Map();
@@ -33,14 +35,69 @@ export class Directory extends DurableObject {
       return { ...row, mode };
     });
   }
-  assign(prefix, cap, exclude, proto, reservation) { return assign(this.rooms, prefix, cap, exclude, Date.now(), proto, reservation); }
-  cancel(name, reservation) {
+  assign(prefix, cap, exclude, proto, reservation, address, resumeRoom) {
+    const now = Date.now();
+    if (address) {
+      const sql = this.seatStorage();
+      if (sql.exec('SELECT COUNT(*) AS seats FROM haul_seat WHERE address = ? AND expires > ?', address, now).toArray()[0].seats >= (Number(this.env?.HAUL_SEATS_PER_ADDRESS) || HAUL_SEATS_PER_ADDRESS)) return null;
+    }
+    const name = assign(this.rooms, prefix, cap, exclude, now, proto, reservation, resumeRoom);
+    if (address) {
+      this.ctx.storage.sql.exec('INSERT INTO haul_seat (receipt, address, room, expires, live) VALUES (?, ?, ?, ?, 0)',
+        reservation, address, name, now + FRESH);
+      this.scheduleSeatCleanup(now);
+    }
+    return name;
+  }
+  // A receipt identifies one admission attempt. The key is a digest of the address prefix.
+  // Neither field is exposed in list(), metrics, or room marks.
+  seatStorage() {
+    const sql = this.ctx.storage.sql;
+    if (!this.seatsReady) {
+      sql.exec('CREATE TABLE IF NOT EXISTS haul_seat (receipt TEXT PRIMARY KEY, address TEXT NOT NULL, room TEXT NOT NULL, expires INTEGER NOT NULL, live INTEGER NOT NULL)');
+      sql.exec('CREATE INDEX IF NOT EXISTS haul_seat_address ON haul_seat(address, expires)');
+      sql.exec('CREATE INDEX IF NOT EXISTS haul_seat_room ON haul_seat(room)');
+      sql.exec('CREATE INDEX IF NOT EXISTS haul_seat_expiry ON haul_seat(expires)');
+      sql.exec('DELETE FROM haul_seat WHERE expires <= ?', Date.now());
+      this.seatsReady = true;
+    }
+    return sql;
+  }
+  scheduleSeatCleanup(now) {
+    if (this.seatCleanupScheduled) return;
+    this.seatCleanupScheduled = true;
+    const storage = this.ctx.storage;
+    this.ctx.waitUntil(storage.getAlarm().then(at => {
+      if (at == null) return storage.setAlarm(now + FRESH);
+    }).catch(error => {
+      this.seatCleanupScheduled = false;
+      console.error(error);
+    }));
+  }
+  async alarm() {
+    const sql = this.seatStorage(), now = Date.now();
+    sql.exec('DELETE FROM haul_seat WHERE expires <= ?', now);
+    this.seatCleanupScheduled = Boolean(sql.exec('SELECT 1 FROM haul_seat LIMIT 1').toArray().length);
+    if (this.seatCleanupScheduled) await this.ctx.storage.setAlarm(now + FRESH);
+  }
+  reportSeats(name, receipts, now) {
+    const sql = this.seatStorage(), [a = '', b = ''] = receipts;
+    // Other admissions can still be in flight when a room reports an empty seat.
+    sql.exec('DELETE FROM haul_seat WHERE room = ? AND live = 1 AND receipt NOT IN (?, ?)', name, a, b);
+    if (!receipts.length) return;
+    // Every heartbeat renews the seat, so a single missed report leaves time to retry.
+    sql.exec('UPDATE haul_seat SET live = 1, expires = ? WHERE room = ? AND receipt IN (?, ?) AND expires > ?',
+      now + FRESH, name, a, b, now);
+    return sql.exec('SELECT receipt, expires FROM haul_seat WHERE room = ? AND live = 1 AND expires > ?', name, now).toArray();
+  }
+  cancel(name, reservation, releaseSeat = false) {
+    if (releaseSeat) this.seatStorage().exec('DELETE FROM haul_seat WHERE room = ? AND receipt = ? AND live = 0', name, reservation);
     const room = this.rooms.get(name);
     if (room) clearReservations(room, Date.now(), reservation);
   }
   // name '' carries only counts (the Worker's refusals); an `lt-` name carries only counts (load test rooms are
   // never offered). `proto` and `counts` are optional, so a room from before this change still reports.
-  report(name, people, proto, counts, reservation, heldSeats = 0, joinable = true) {
+  report(name, people, proto, counts, reservation, heldSeats = 0, joinable = true, receipts) {
     const now = Date.now();
     if (name && !name.startsWith('lt-')) {
       // An empty room of another protocol stays listed (with no people) until it goes stale, so its name is not
@@ -65,6 +122,7 @@ export class Directory extends DurableObject {
       this.peak.peakRoom = Math.max(this.peak.peakRoom, people);
     }
     if (counts && typeof counts === 'object') this.tally(counts, now);
+    if (receipts) return this.reportSeats(name, receipts, now);
   }
   // One write per report that carries counts: at most one a minute per running room, plus the Worker's batches.
   tally(counts, now = Date.now()) {

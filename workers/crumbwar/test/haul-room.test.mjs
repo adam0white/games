@@ -181,7 +181,7 @@ test('an occupied table keeps its crews and reserves the disconnected seat until
   const team = host.haul.state.crews[b.seat], positions = team.map(c => c.x);
   assert.equal(host.haul.state.pull[b.seat], 12, 'an allocation persists beyond the steering timeout');
   host.webSocketClose(b.ws, 1006);
-  assert.deepEqual(reports.at(-1).slice(5), [1, false]);
+  assert.deepEqual(reports.at(-1).slice(5, 7), [1, false]);
   assert.equal(reports.at(-1)[1], 1);
   assert.equal((await request(host)).status, 409);
   for (let i = 0; i < 20; i++) host.haul.tick();
@@ -191,7 +191,7 @@ test('an occupied table keeps its crews and reserves the disconnected seat until
   assert.notDeepEqual(team.map(c => c.x), positions);
   assert.equal(frame(back).state.difficulty.value, 1);
   assert.deepEqual(frame(back), frame(a));
-  assert.deepEqual(reports.at(-1).slice(5), [0, false]);
+  assert.deepEqual(reports.at(-1).slice(5, 7), [0, false]);
 });
 
 test('a second Haul lag kick ends the resume across a socket replacement and ordinary disconnect', async t => {
@@ -292,10 +292,10 @@ test('the directory learns an occupied early table is open when the other reserv
   host.webSocketClose(b.ws, 1006);
   t.mock.timers.tick(11_100);
   await enter(host, '&resume=' + a.token);
-  assert.deepEqual(reports.at(-1).slice(5), [1, false]);
+  assert.deepEqual(reports.at(-1).slice(5, 7), [1, false]);
   for (let i = 0; i < 20; i++) t.mock.timers.tick(50);
   assert.equal(host.haul.joinable(), true);
-  assert.deepEqual(reports.at(-1).slice(5), [0, true]);
+  assert.deepEqual(reports.at(-1).slice(5, 7), [0, true]);
 });
 
 test('reservation expiry reaches the directory before the final admission tick', async t => {
@@ -311,9 +311,9 @@ test('reservation expiry reaches the directory before the final admission tick',
   await enter(host, '&resume=' + a.token);
   t.mock.timers.tick(49);
   await enter(host, '&resume=' + a.token);
-  assert.deepEqual(reports.at(-1).slice(5), [1, false]);
+  assert.deepEqual(reports.at(-1).slice(5, 7), [1, false]);
   t.mock.timers.tick(1);
-  assert.deepEqual(reports.at(-1).slice(5), [0, true]);
+  assert.deepEqual(reports.at(-1).slice(5, 7), [0, true]);
   t.mock.timers.tick(50);
   assert.equal(room.state.tick, 199);
   const newcomer = await enter(host);
@@ -593,4 +593,24 @@ test('forced harvest resolves at eightfold speed with normal deposits, horn, fra
   assert.equal(elapsed, 1000 / HZ * (capture.tick + Math.ceil((ROUND_TICKS - capture.tick) / 8)));
   assert.ok(elapsed - capture.tick * 1000 / HZ < 5500, 'a player waits under 5.5 seconds from cracker to horn');
   assert.ok(Math.abs(minutes.reduce((a, b) => a + b, 0) - elapsed / 60_000) < 1e-10);
+});
+
+test('twenty rematches are playable and another vote cannot extend the final table', async t => {
+  const host = table(t), a = await enter(host), b = await enter(host), room = host.haul;
+  for (let round = 1; round <= 21; round++) {
+    assert.equal(room.round, round);
+    finishRound(room, null);
+    t.mock.timers.tick(100);
+    vote(host, a, true);
+    if (round < 21) vote(host, b);
+  }
+  assert.equal(room.round, 21);
+  assert.ok(room.state.result);
+  assert.equal(a.again, false);
+  assert.equal(a.ws.closed, 4005, 'cached pages offer Reload game on this close code');
+  assert.equal(room.clients.size, 1);
+  assert.equal(room.ghosts.size, 0);
+  assert.equal(b.ws.closed, undefined);
+  room.checkPeers(Date.now() + 115_000);
+  assert.equal(b.ws.closed, 4003);
 });

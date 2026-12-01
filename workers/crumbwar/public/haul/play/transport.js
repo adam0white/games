@@ -1,5 +1,5 @@
 import { ANTS } from './rules.js';
-import { HAUL_VERSION, PRACTICE_MODE, unpackFrame } from './wire.js';
+import { HAUL_ADDRESS_LIMIT_CODE, HAUL_VERSION, PRACTICE_MODE, unpackFrame } from './wire.js';
 import { REPEATED_LAG_CODE } from '../../crumbwar/shared/config.js';
 import { lagCloseCode, UPDATE_CODE } from '../../crumbwar/shared/version.js';
 
@@ -34,6 +34,7 @@ export function connectHaul({ mode = 'rival', onState, onStatus, onEvent }) {
       if (code === 4004) code = lagCloseCode(session);
       round = null; // Never replay an uncertain purchase or allocation on reconnect.
       if (code === UPDATE_CODE) onStatus('updated');
+      else if (code === HAUL_ADDRESS_LIMIT_CODE) onStatus('addressLimit');
       else if (token && ![4001, 4003, REPEATED_LAG_CODE, 1008].includes(code) && attempts < 4) {
         onStatus('connecting');
         retry = setTimeout(dial, [250, 750, 1500, 3000][attempts++]);
