@@ -39,6 +39,8 @@
     <p id="clubMax" class="quiet" data-i18n="clubMaxNote" hidden></p>
     <p class="quiet" data-i18n="clubHow">Your Today's river score reaches your clubs when you share it on Lantern's board.</p>
   </section>
+  <!-- Lantern's weekly co-op river (today/river.js fills it; hidden until the server answers). -->
+  <section id="river" class="river" hidden></section>
   <section aria-labelledby="h-boards">
     <h2 id="h-boards" data-i18n="boards">Live boards</h2>
     <div id="boards" class="boards" aria-busy="true" aria-live="polite"></div>
@@ -60,6 +62,7 @@
   </section>
 </main>
 <script type="module" src="/today/today.js"></script>
+<script type="module" src="/today/river.js"></script>
 <script type="module" src="../kit/visit.js"></script>
 </body>
 </html>

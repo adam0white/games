@@ -1,9 +1,11 @@
 // Sky Kitchen: the 3D view. Models from Kenney (CC0, models/), three.js (MIT, vendor/).
 // One scene: the counter with its stations, the dining room in front, sky above the back wall.
 // The page asks for views (catch, chop, fry, micro, blend, serve, room) and this file moves the camera there.
-import * as THREE from './vendor/three.module.js';
-import { GLTFLoader } from './vendor/GLTFLoader.js';
-import { clone as cloneSkinned } from './vendor/SkeletonUtils.js';
+// vendor/r187/ is three.js r187, minified (see NOTES.md, "Load size"). Its folder is named by version and served as
+// immutable (_headers): a new three.js goes in a new folder, never over these files.
+import * as THREE from './vendor/r187/three.module.js';
+import { GLTFLoader } from './vendor/r187/GLTFLoader.js';
+import { clone as cloneSkinned } from './vendor/r187/SkeletonUtils.js';
 import { TUNE } from './sim.js';
 
 export { THREE };
@@ -30,14 +32,32 @@ export const LOOK_IDS = Object.keys(LOOKS);
 // Every Kenney model points at the same Textures/colormap.png. Without three's cache each of the ~90 models fetched and
 // decoded it again: on WebKit that was ~90 full downloads (~1 MB) before Play. The cache keeps one image per address.
 THREE.Cache.enabled = true;
-const loader = new GLTFLoader();
+// Models and their textures are served as immutable (_headers). MODELS names their bytes (pack-models.mjs writes it,
+// scripts/kitchen-models.test.mjs fails when it is stale), so a changed model gets a new address.
+export const MODELS = '9797364b52';
+const manager = new THREE.LoadingManager();
+manager.setURLModifier(url => (/(^|\/)models\/.*\.png$/.test(url) && !url.includes('?') ? `${url}?v=${MODELS}` : url));
+const loader = new GLTFLoader(manager);
 const cache = new Map();
 export const loading = { done: 0, total: 0 };   // model fetches, for the Play button's progress
 // At most sixteen model fetches at a time: a phone (or a slow test browser) given ~90 at once can drop some.
 let busy = 0; const queue = [];
 function slot() { return new Promise(go => { if (busy < 16) { busy++; go(); } else queue.push(go); }); }
 function free() { const next = queue.shift(); if (next) next(); else busy--; }
-async function get(path) { const r = await fetch(path); if (!r.ok) throw new Error(r.status); return loader.parseAsync(await r.arrayBuffer(), path.slice(0, path.lastIndexOf('/') + 1)); }
+// Each .glb has a gzipped copy beside it (.glb.gz, a fifth of the size): the host does not compress model/gltf-binary.
+// Where the browser cannot unzip a stream, or the copy is missing or is not gzip, the plain .glb is fetched instead.
+const unzip = typeof DecompressionStream === 'function';
+async function zipped(path) {
+  try {
+    const r = await fetch(`${path}.gz?v=${MODELS}`); if (!r.ok) return null;
+    const b = new Uint8Array(await r.arrayBuffer());
+    if (b[0] === 0x67 && b[1] === 0x6c && b[2] === 0x54 && b[3] === 0x46) return b.buffer;   // 'glTF': already unzipped on the way
+    if (b[0] !== 0x1f || b[1] !== 0x8b) return null;
+    return await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  } catch { return null; }
+}
+async function bytes(path) { const z = unzip ? await zipped(path) : null; if (z) return z; const r = await fetch(`${path}?v=${MODELS}`); if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }
+async function get(path) { return loader.parseAsync(await bytes(path), path.slice(0, path.lastIndexOf('/') + 1)); }
 async function fetchModel(path) { await slot(); try { return await get(path); } catch { try { return await get(path); } catch { return null; } } finally { free(); } }
 function load(path) { if (!cache.has(path)) { loading.total++; cache.set(path, fetchModel(path).finally(() => { loading.done++; })); } return cache.get(path); }
 

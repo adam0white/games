@@ -2,14 +2,19 @@ import { DurableObject } from 'cloudflare:workers';
 import { handle, takeOne, readSpend, originAllowed, clientKey } from './core.mjs';
 import { handleBoard, handlePulse, boardTop, boardPut, boardRemove, boardStart, boardPulse } from './board.mjs';
 import { seederFor } from './bots.mjs';
+import { handleRiver, riverRead, riverStart, riverAdd } from './river.mjs';
 import { ROOM, RELAY, roomName, roomMessage, relayMessage, rateWindow, needsRound, freshRound, freeId, gameOf, limitsOf, seatKey } from './room.mjs';
-import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown } from './table.mjs';
+import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown, writeWindow } from './table.mjs';
 import { CLUB, handleClub, clubVouch, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount } from './club.mjs';
 
-// One instance of this class (named "global") counts model calls per UTC day for the shared daily cap.
+// One instance of this class (named "global") counts model calls per UTC day for the shared daily cap. A second instance,
+// named "river", holds Lantern's weekly co-op total (river.mjs); it reuses this class so that no migration is needed.
 export class DailyCounter extends DurableObject {
   take(day, cap, endpoint = 'persona') { return takeOne(this.ctx.storage.sql, day, cap, endpoint); }
   spend(day) { return readSpend(this.ctx.storage.sql, day); }
+  riverRead(week) { return riverRead(this.ctx.storage.sql, week); }
+  riverStart(r, now) { return riverStart(this.ctx.storage.sql, r, now); }
+  riverAdd(q, now, week) { return riverAdd(this.ctx.storage.sql, q, now, week); }
 }
 
 // One instance per game (named by the game) holds that game's shared leaderboard. See board.mjs. game names the board,
@@ -164,7 +169,10 @@ export class Table extends DurableObject {
   on() { return [...new Set(this.sockets().map(ws => ws.deserializeAttachment()?.seat).filter(seat => Number.isInteger(seat)))]; }
   send(ws, q) { try { ws.send(JSON.stringify(q)); } catch { try { ws.close(1011, 'socket error'); } catch {} } }
   broadcast(q) { for (const ws of this.sockets()) if (Number.isInteger(ws.deserializeAttachment()?.seat)) this.send(ws, q); }
-  async keep(now) { await this.ctx.storage.put('table', this.table); await this.ctx.storage.setAlarm(now + TABLE.idleMs); }
+  // The alarm is set once per object lifetime: alarm() moves it on from table.touched, so each write need not set it again.
+  async keep(now) { await this.ctx.storage.put('table', this.table); if (!this.armed) { await this.ctx.storage.setAlarm(now + TABLE.idleMs); this.armed = true; } }
+  // A frame that can write spends the socket's write budget; over it the socket is closed, as a frame flood is.
+  spend(ws, c, now) { const w = writeWindow(c.w, now); c.w = w.times; ws.serializeAttachment(c); if (!w.ok) ws.close(1008, 'write rate'); return w.ok; }
   async fetch(request) {
     if (request.method !== 'GET') return new Response('method', { status: 405 });
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('websocket required', { status: 426 });
@@ -184,6 +192,8 @@ export class Table extends DurableObject {
     if (!rate.ok) { ws.close(1008, 'message rate'); return; }
     const q = tableMessage(text); if (!q) return;
     if (q.t === 'hi') {
+      // A socket takes a seat once; a page sends hi only when its socket opens. A repeat would only rewrite the table.
+      if (Number.isInteger(c.seat) || !this.spend(ws, c, now)) return;
       this.table ??= freshTable(TABLE.games[c.game].seats, this.seed(), now);
       const got = sit(this.table, q, this.on(), this.seed(), now);
       if (got.refuse) { this.send(ws, { t: 'no', why: got.refuse }); ws.close(got.refuse === 'full' ? 4001 : 4002, got.refuse); return; }
@@ -197,6 +207,8 @@ export class Table extends DurableObject {
       return;
     }
     if (!Number.isInteger(c.seat) || !this.table) return;
+    if (q.t === 'again' && (this.table.seats.some(s => !s) || this.table.again.includes(c.seat))) return; // changes nothing
+    if (!this.spend(ws, c, now)) return;
     if (q.t === 'm') {
       const result = move(this.table, c.seat, q, now);
       if (result === 'ok') { await this.keep(now); this.broadcast({ t: 'm', i: q.i, s: c.seat, m: q.m }); }
@@ -225,9 +237,9 @@ export class Table extends DurableObject {
   async alarm() {
     await this.ready;
     const now = Date.now();
-    if (this.table && now - this.table.touched < TABLE.idleMs) { await this.ctx.storage.setAlarm(this.table.touched + TABLE.idleMs); return; }
+    if (this.table && now - this.table.touched < TABLE.idleMs) { await this.ctx.storage.setAlarm(this.table.touched + TABLE.idleMs); this.armed = true; return; }
     for (const ws of this.sockets()) { try { ws.close(4004, 'table closed'); } catch {} }
-    this.table = null; await this.ctx.storage.deleteAll();
+    this.table = null; this.armed = false; await this.ctx.storage.deleteAll();
   }
 }
 
@@ -262,6 +274,7 @@ export default {
       if (path.startsWith('/lab-api/board/')) return await handleBoard(request, env, ctx, { cache: caches.default });
       if (path === '/lab-api/pulse') return await handlePulse(request, env, ctx, { cache: caches.default });
       if (path.startsWith('/lab-api/club/')) return await handleClub(request, env, ctx, { cache: caches.default });
+      if (path === '/lab-api/river') return await handleRiver(request, env, ctx, { cache: caches.default });
       if (path.startsWith('/lab-api/room/')) return await handleRoom(request, env);
       if (path.startsWith('/lab-api/table/')) return await handleTable(request, env);
       return await handle(request, env, ctx, { cache: caches.default });

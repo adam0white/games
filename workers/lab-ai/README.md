@@ -215,7 +215,7 @@ move or vote, and closes any socket still open with code 4004.
 
 | Client text frame | Server action |
 |---|---|
-| `{t:'hi', n, k, v}` | Seat the player: the same key gets its own seat back, else the first empty seat. Answer `{t:'you', seat, v, game, seed, seats, log, again}` (the whole game so far) and send `{t:'seats', seats}` to the others. A full table closes the socket with 4001. A rules version other than the table's closes with 4002 while anyone else is connected; alone, it restarts the table on the new version. A second socket with the same key takes the seat and the first closes with 4003. |
+| `{t:'hi', n, k, v}` | Seat the player: the same key gets its own seat back, else the first empty seat. Answer `{t:'you', seat, v, game, seed, seats, log, again}` (the whole game so far) and send `{t:'seats', seats}` to the others. A full table closes the socket with 4001. A rules version other than the table's closes with 4002 while anyone else is connected; alone, it restarts the table on the new version. A second socket with the same key takes the seat and the first closes with 4003. A second `hi` on a socket that already has a seat is ignored. |
 | `{t:'m', i, m}` | Accept only when every seat is taken and `i` is the next place in the list. Then store it and send `{t:'m', i, s, m}` to everyone, the sender included. The same move resent for a place it already holds is ignored; any other index gets the sender a fresh `you` with the whole list. |
 | `{t:'again'}` | Record a vote and send `{t:'again', s}`. When every seat has voted: clear the list, add one to the game number, draw a new seed and send `{t:'game', game, seed}`. |
 
@@ -229,8 +229,11 @@ race rooms' 6). A limiter failure refuses with 429. At most 16 sockets per table
 JSON text of at most 300 UTF-8 bytes with exactly the expected fields; anything else is ignored. More
 than 12 frames in a rolling second closes the socket with 1008.
 
-Cost: no model calls. One storage write per seat taken, move and vote, bounded by the frame rate and
-the 800-move list; one alarm per table. Sockets hibernate, so an idle table costs nothing while
+Cost: no model calls. One storage write per seat taken, move and vote that changes something; a second `hi` on a seated
+socket and a vote that changes nothing write nothing. The alarm is set once per object lifetime (`alarm()` moves it on).
+Each socket may send at most `TABLE.writes` (20) frames that can write in a rolling `TABLE.writeMs` (10 s); over it the
+socket closes with 1008. Before 2026-12-01 every `hi` and vote wrote two rows (a put and a `setAlarm`, each billed as a
+row written), so one socket at the frame limit wrote 24 rows a second, about 2 million a day. Sockets hibernate, so an idle table costs nothing while
 phones sleep.
 
 ## Friends' clubs (2026-11-30)
@@ -351,6 +354,32 @@ Local run (needs a Cloudflare login; the AI binding calls the real model even in
 npx wrangler dev -c workers/lab-ai/wrangler.jsonc
 ```
 
+## Light the long river (2026-11-30)
+
+Lantern's weekly co-op event: every finished run of a player who shares on Lantern's board adds its distance to one total
+for the week, toward a goal; when the goal is reached, the river shows lit on Lantern's menu and on /today/. Owner rules it
+follows: co-op over competition, social play without compulsion, no fake people (the count is players only; there are no
+bots on the river), no new paid service (one more instance of an existing Durable Object; reads are cached 20 s).
+
+- Code: `src/river.mjs`; tests `test/river.test.mjs`; the pages' side `experiments/kit/river.js` (Lantern's menu,
+  `experiments/today/river.js`).
+- `GET /lab-api/river` answers `{ week, total, goal, people, done }`, plus `theme: 'solstice'` in week `2026-W52` (from
+  Monday 2026-12-21, the longest night; copy only). `week` is the ISO week in UTC; the total starts again on Monday 00:00 UTC.
+  Read rule as for a board: no Origin is needed for a GET. Cached 20 s per week.
+- `POST /lab-api/river` with `{ start: true, r }` when a run starts, then `{ id, r, m }` when it ends: `id` is the
+  player's board id, `r` a new random id for the run, `m` whole metres (one river unit is 10 m). The page sends both only
+  when the player already shares on the board (`lantern-share` is `'1'`); nothing is sent otherwise. Runs that count:
+  story nights, the endless river, Today's river, the tower, dares and replays. Not the tutorial, and not the modes
+  (Race, Spark, Tide, Duet, Pass the Flame), which run on their own sims.
+- Refusals: 422 `{ error: 'run' }` (no ticket, a stale or used ticket, more metres than the time allows, or a run that
+  overlaps the same player's last one), 429 (limiter), 503 `{ error: 'paused' }` while `READ_ONLY` is true.
+- Stored, in the `DailyCounter` class's instance named `river` (no migration): the week and its total; per player a
+  SHA-256 of `river:<week>:<board id>` (cut to 128 bits) with their metres and last time, deleted when the week turns;
+  tickets (a run id and a time) for 6 hours. No name, no address, no board id.
+- Not done: stopping sharing does not take metres back out of the week's total (they carry no name; the row goes on Monday).
+- Kill switch: set `READ_ONLY = true` in `src/river.mjs` and deploy. The pages keep showing the week; runs send nothing that lands.
+- The goal (`RIVER.goal`, 100 km) is a first guess, about 60 endless runs or 130 story nights. Tune it from the week's totals.
+
 ## Security posture (review 2026-11-30)
 
 Assume the page is edited and every endpoint is called directly. What the server trusts, endpoint by endpoint:
@@ -361,7 +390,8 @@ Assume the page is edited and every endpoint is called directly. What the server
 | `GET /lab-api/spend` | Server | Read only; no PII | Not cached: each read is one Durable Object call |
 | `/lab-api/board/<game>` | **The page reports the score.** | Score 1 to 1,000,000; name cut to 16 safe characters plus a word filter; 256-byte body read with a cap; `PER_IP` 6/min per address (/64); 2000 new players a day; ids never returned; run tickets for `lantern` and `lantern-daily` bound a score by elapsed time (18/s + 50, at most 6 h) | **Scores are unverified.** Boards outside `RUN.need` accept any score up to the cap from a direct POST (shown against `wrangler dev`, 2026-11-30). A ticket only delays a forged score: start one, wait, post up to about 389,000. A sender with many addresses can fill the top 20. Fix belongs in the pages: send tickets, then add the game to `RUN.need`; mark board rows as unverified in each page's UI. A server-side replay check would need each game's seed and input log |
 | `/lab-api/room/...` | Pages (race results are relayed, not stored) | Origin; `PER_IP` per address (/64); 8 sockets (2 in a relay); 200-byte frames; rolling-second message limit; names cleaned | A racer can claim any finish; nothing is stored or ranked |
-| `/lab-api/table/...` | Pages check moves with their own sim | Origin; `TABLE_JOIN` 60/min per address (/64); 16 sockets; 300-byte frames; 800 moves; seat keys never echoed; deleted after 24 h idle | Anyone with a four-letter code can take an empty seat or start the table again on another rules version when nobody is connected |
+| `/lab-api/table/...` | Pages check moves with their own sim | Origin; `TABLE_JOIN` 60/min per address (/64); 16 sockets; 300-byte frames; 800 moves; seat keys never echoed; deleted after 24 h idle | Anyone with a four-letter code can take an empty seat or start the table again on another rules version when nobody is connected. Writes: at most 20 per socket per 10 s (2/s), but sockets per address are limited only by `TABLE_JOIN` (60 a minute), so a sender holding many tables can still write about 2 rows a second per socket; a Durable Objects spending limit is the backstop |
+| `/lab-api/river` | **The page reports the metres.** | A ticket per run; metres at most the run's time at 60 m/s plus 50, at most 30,000 a run; one player's runs may not overlap in time; 256-byte body; `PER_IP` 6/min per address under `river:` and `riverrun:`; `READ_ONLY` switch | Like the board: a ticket bounds a forged distance, it does not prove it. Many addresses with new board ids can fill the week's goal. Nothing is ranked and no name is shown, so the harm is a lit river that was not earned |
 | `/lab-api/club/...` | **The public daily board** (a club copies a score only after that board took the same ticket, id and score today) | Origin; codes drawn on the server (32^8); `PER_IP` per address for writes, `TABLE_JOIN` for cache-missing reads; 30 members; 500 new clubs a day worldwide; 512-byte bodies; member keys and ids never returned; deleted after 30 days idle | A member can post any score the public board would accept from them, no more. Anyone with the link can join until the club is full |
 
 No address, user agent or other PII is stored: the address is only a limiter key. No secrets are in `wrangler.jsonc`.
@@ -396,7 +426,7 @@ The page reports its own score, so an edited page could post any number. A run t
 shares starts an endless run, the page posts `{ start: true, r }`, where `r` is a random id for that run (not the
 player's id). The server stores `r` and the time in a `runs` table. The score post carries `r`, and the server takes the
 score only if it is at most `seconds since the start * 18 + 50` (the endless score grows by 10 a second, 18 during a
-boost). A ticket works once, is dropped after 6 hours, and the table holds at most 20,000. A refused score gets 422
+boost). A ticket works once, is dropped after 6 hours, and the table holds at most 20,000; when it is full a new start drops the oldest ticket (until 2026-12-01 it was refused; by arithmetic, not shown live, ten limiter keys minting six a minute for six hours filled it and refused every honest score). Eviction has its own cost: a flood now drops honest tickets older than 20,000 / (mint rate), so dropping a 30-minute run's ticket takes about 110 keys minting at once, a 5-minute run's about 670. A refused score gets 422
 `{ error: 'run' }` and changes nothing. Starts are limited per address under their own key (`boardrun:<address>`).
 
 What this does and does not do: it caps how fast a false score can grow. A person who waits an hour can still post an

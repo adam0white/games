@@ -139,7 +139,7 @@ test('the endpoint: the per-address limit, a limiter error and a broken board al
   await handleBoard(req({ id: ID(2), n: 'B', s: 9 }), e, c, { cache }); await Promise.all(c.waits); assert.equal(cache.store.size, 0, 'a post clears the cached read');
 });
 
-test('run tickets, storage: a score needs the time it claims; a ticket works once; old tickets go; a full table refuses', () => {
+test('run tickets, storage: a score needs the time it claims; a ticket works once; old tickets go; a full table drops its oldest', () => {
   const sql = fakeSql(), t0 = 1_800_000_000_000, R = n => `run-${String(n).padStart(20, '0')}`;
   assert.deepEqual(validateScore({ start: true, r: R(1) }), { start: true, r: R(1) });
   assert.equal(validateScore({ start: true, r: 'short' }), null); assert.equal(validateScore({ start: true, r: R(1), id: ID(1) }), null);
@@ -163,7 +163,14 @@ test('run tickets, storage: a score needs the time it claims; a ticket works onc
   assert.deepEqual(sql.db.prepare('SELECT r FROM runs').all().map(x => x.r), [R(3)]);
   assert.deepEqual(Object.keys(sql.db.prepare('SELECT * FROM runs').all()[0]).sort(), ['r', 't'], 'a ticket holds the run id and a time only');
   const keep = RUN.keep; RUN.keep = 2;
-  try { assert.equal(boardStart(sql, R(4), t0 + RUN.hours * 3600_000 + 2).ok, true); assert.equal(boardStart(sql, R(5), t0 + RUN.hours * 3600_000 + 3).ok, false); } finally { RUN.keep = keep; }
+  // A full table drops its oldest tickets instead of refusing new ones (2026-12-01). Refusing let a sender who filled it
+  // (20,000 starts: about ten addresses at six a minute for six hours) refuse every honest score on a ticketed board.
+  try {
+    const h = t0 + RUN.hours * 3600_000;
+    assert.equal(boardStart(sql, R(4), h + 2).ok, true); assert.equal(boardStart(sql, R(5), h + 3).ok, true, 'a full table still gives a ticket');
+    assert.deepEqual(sql.db.prepare('SELECT r FROM runs ORDER BY t').all().map(x => x.r), [R(4), R(5)], 'the oldest ticket went');
+    assert.equal(boardPut(sql, { id: ID(5), n: 'Fa', s: 1, r: R(5) }, h + 4).ok, true, 'the newest ticket works');
+  } finally { RUN.keep = keep; }
 });
 
 test('run tickets, the endpoint: a start, a score in time, a score too soon; starts are limited apart and leave the cache alone', async () => {

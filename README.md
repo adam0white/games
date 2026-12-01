@@ -48,10 +48,10 @@ These games use [Human Framework](https://github.com/adam0white/human-framework)
 ## How it is built
 
 - **One Worker serves the site.** `src/worker.mjs` runs on Cloudflare Workers with static assets and serves every game at `play.adamwhite.work/<slug>/`. Vite bundles it; `.github/workflows/deploy.yml` deploys main after CI passes and checks each game's live `release.json`.
-- **Experiments need no build.** Each game in `experiments/<slug>/` is plain HTML and ES modules. They share `experiments/kit/` (served at `/kit/`): input, sound, music, pause, saves, settings, translations, rooms for friends by code or link, lockstep for two phones, and small formula modules for difficulty curves, prices and game feel.
+- **Experiments need no build.** Each game in `experiments/<slug>/` is plain HTML and ES modules (Haul and Crumbwar are the exception: their pages ship with their Worker in `workers/crumbwar/public/`). They share `experiments/kit/` (served at `/kit/`): input, sound, music, pause, saves, settings, translations, rooms for friends by code or link, lockstep for two phones, and small formula modules for difficulty curves, prices and game feel.
 - **Rendering.** Canvas 2D and WebGL; Sky Kitchen uses Three.js. Exile is a Unity WebGL build and The Left Hand is a Godot 4 export.
 - **Multiplayer on Durable Objects.** `workers/crumbwar` runs one Durable Object per room for Crumbwar and Haul, plus the Haul matchmaking and bot ladder. `workers/cinderhill` runs Cinderhill's friend rooms. `workers/lab-ai` holds the shared boards, two-phone rooms and turn-based friend tables that `kit/room.js` connects to.
-- **Story games** in `games/<slug>/` are TypeScript and Vite projects that pin `@adam0white/human-framework` 4.17.0 from npm. `games.json` records each one's original repository and commit.
+- **Story games** in `games/<slug>/` are TypeScript and Vite projects that pin `@adam0white/human-framework` 4.17.0 from npm. `games.json` records each one's original repository and commit; those repositories are private archives now, and their history is imported here.
 
 ## Repository layout
 
@@ -59,7 +59,7 @@ These games use [Human Framework](https://github.com/adam0white/human-framework)
 | --- | --- |
 | `experiments/` | the main and small games, the all-games page (`all/`, served at `/`), the small-games page (`small/`) and the shared kit (`kit/`) |
 | `games/` | the story games built on HF, each with its own README, tests and checks |
-| `workers/` | separate Workers: multiplayer rooms (`crumbwar`, `cinderhill`, `lab-ai`) and supporting services |
+| `workers/` | separate Workers: multiplayer rooms (`crumbwar`, `cinderhill`, `lab-ai`) and supporting services; Haul and Crumbwar's pages are in `workers/crumbwar/public/` |
 | `src/` | the Worker that serves the site |
 | `scripts/` | build, deploy and repository checks (`*.test.mjs`) |
 | `docs/` | design principles, process notes, [development and deployment](docs/development.md) |
@@ -67,15 +67,24 @@ These games use [Human Framework](https://github.com/adam0white/human-framework)
 
 ## Run it locally
 
-You need Node 26.12.0 (`.node-version`) and pnpm 12.16.1.
+You need Node 26.12.0 exactly (`.node-version`; `pnpm install` refuses other versions) and pnpm 12.16.1. With [fnm](https://github.com/Schniz/fnm):
 
 ```sh
+fnm install && fnm use                      # reads .node-version
+npm install -g pnpm@12.16.1                 # if pnpm is missing
 pnpm install --frozen-lockfile
 pnpm test                                   # repository checks: catalogues, registry, routes
 python3 -m http.server -d experiments 8000  # any static server works
 ```
 
 Then open `http://localhost:8000/all/` for the all-games page or `http://localhost:8000/lantern/` for a single game. Locally the all-games page is at `/all/`; the Worker serves it at `/` in production.
+
+Haul and Crumbwar need their Worker, which runs their rooms and bots on local Durable Objects:
+
+```sh
+cd workers/crumbwar
+npx wrangler dev --port 8799   # http://localhost:8799/haul/ and /crumbwar/
+```
 
 A story game runs on its own Vite dev server, and has its own check:
 
@@ -85,7 +94,7 @@ node scripts/prepare-game.mjs rope   # installs the browsers and tools that game
 node scripts/check-game.mjs rope
 ```
 
-`pnpm check` runs every game's checks in turn and takes about an hour. [docs/development.md](docs/development.md) covers cloud sessions, the full suite, deployment and recovery; [AGENTS.md](AGENTS.md) holds the working rules.
+`pnpm check` runs every game's checks in turn and takes about an hour. [docs/development.md](docs/development.md) covers cloud sessions, the full suite, deployment and recovery; [AGENTS.md](AGENTS.md) holds the working rules, written for people and AI coding agents. Report security problems as [SECURITY.md](SECURITY.md) describes.
 
 ## License
 

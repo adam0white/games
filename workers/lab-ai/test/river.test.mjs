@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+import { handleRiver, validateRiver, isoWeek, riverRead, riverStart, riverAdd, riverWho, RIVER, THEMES } from '../src/river.mjs';
+
+function fakeSql() {
+  const db = new DatabaseSync(':memory:');
+  return { db, exec: (q, ...binds) => { const st = db.prepare(q); const rows = /^\s*SELECT/i.test(q) ? st.all(...binds) : (st.run(...binds), []); return { toArray: () => rows }; } };
+}
+// One object per name on its own SQLite, as env.DAILY would give; the limiter counts per key.
+function fakeEnv({ perIp = 1000 } = {}) {
+  const objects = new Map(), counts = {}, keys = [];
+  return {
+    objects, keys,
+    PER_IP: { limit: async ({ key }) => { keys.push(key); counts[key] = (counts[key] || 0) + 1; return { success: counts[key] <= perIp }; } },
+    DAILY: { idFromName: n => n, get: id => { if (!objects.has(id)) { const sql = fakeSql(); objects.set(id, { sql, riverRead: async w => riverRead(sql, w), riverStart: async (r, now) => riverStart(sql, r, now), riverAdd: async (q, now, w) => riverAdd(sql, q, now, w) }); } return objects.get(id); } },
+  };
+}
+const ID = n => `player-${String(n).padStart(4, '0')}-0123456789abcdef`, RUN = n => `run-${String(n).padStart(6, '0')}-0123456789abcdef`;
+function req(body, { method = 'POST', origin = 'https://play.adamwhite.work', ip = '203.0.113.5', type = 'application/json' } = {}) {
+  return new Request('https://play.adamwhite.work/lab-api/river', { method, body: method === 'POST' ? JSON.stringify(body) : undefined, headers: { ...(origin ? { Origin: origin } : {}), ...(method === 'POST' ? { 'Content-Type': type } : {}), 'CF-Connecting-IP': ip } });
+}
+const get = () => req(null, { method: 'GET', origin: null });
+const MON = Date.UTC(2026, 11, 7); // Monday 2026-12-07 00:00 UTC
+// A clock the test moves by hand.
+const clock = (t = MON + 3600_000) => { const c = { t, now: () => c.t }; return c; };
+const call = async (env, c, body, opts = {}, extra = {}) => { const res = await handleRiver(body === null ? get() : req(body, opts), env, undefined, { now: c.now, ...extra }); return { status: res.status, body: await res.json() }; };
+async function run(env, c, id, r, m, secs) { assert.equal((await call(env, c, { start: true, r })).status, 200); c.t += secs * 1000; return call(env, c, { id, r, m }); }
+
+test('ISO weeks in UTC, Monday to Sunday, across year ends', () => {
+  assert.equal(isoWeek(Date.UTC(2026, 10, 30)), '2026-W49'); // Monday
+  assert.equal(isoWeek(Date.UTC(2026, 11, 6, 23, 59, 59)), '2026-W49'); // Sunday night
+  assert.equal(isoWeek(Date.UTC(2026, 11, 7)), '2026-W50');
+  assert.equal(isoWeek(Date.UTC(2026, 11, 21)), '2026-W52'); // the solstice
+  assert.equal(isoWeek(Date.UTC(2026, 11, 27)), '2026-W52');
+  assert.equal(isoWeek(Date.UTC(2026, 11, 28)), '2026-W53'); // 2026 has 53 weeks: Jan 1 2026 is a Thursday
+  assert.equal(isoWeek(Date.UTC(2027, 0, 3)), '2026-W53');
+  assert.equal(isoWeek(Date.UTC(2027, 0, 4)), '2027-W01');
+  assert.equal(isoWeek(Date.UTC(2024, 11, 30)), '2025-W01');
+  assert.equal(THEMES[isoWeek(Date.UTC(2026, 11, 21, 12))], 'solstice');
+});
+
+test('validation: a ticket, or an id, a ticket and whole metres; nothing else', () => {
+  assert.deepEqual(validateRiver({ start: true, r: RUN(1) }), { start: true, r: RUN(1) });
+  assert.deepEqual(validateRiver({ id: ID(1), r: RUN(1), m: 500 }), { id: ID(1), r: RUN(1), m: 500 });
+  for (const bad of [null, [], {}, { start: true }, { start: true, r: 'x' }, { id: ID(1), m: 5 }, { id: ID(1), r: RUN(1), m: 0 }, { id: ID(1), r: RUN(1), m: 1.5 },
+    { id: ID(1), r: RUN(1), m: RIVER.perRun + 1 }, { id: ID(1), r: RUN(1), m: '5' }, { id: ID(1), r: RUN(1), m: 5, n: 'Ada' }, { id: 'short', r: RUN(1), m: 5 }]) assert.equal(validateRiver(bad), null, JSON.stringify(bad));
+});
+
+test('GET answers the week, total, goal, people and done; no Origin needed for a read', async () => {
+  const env = fakeEnv(), c = clock();
+  assert.deepEqual((await call(env, c, null)).body, { week: '2026-W50', total: 0, goal: RIVER.goal, people: 0, done: false });
+  const ok = await run(env, c, ID(1), RUN(1), 600, 60);
+  assert.equal(ok.status, 200); assert.deepEqual(ok.body, { week: '2026-W50', total: 600, goal: RIVER.goal, people: 1, done: false });
+  await run(env, c, ID(2), RUN(2), 900, 60);
+  await run(env, c, ID(1), RUN(3), 300, 60);
+  assert.deepEqual((await call(env, c, null)).body, { week: '2026-W50', total: 1800, goal: RIVER.goal, people: 2, done: false });
+  // Nothing about a player is in the store: the id appears only as a hash with the week.
+  const sql = env.objects.get('river').sql, dump = JSON.stringify(sql.db.prepare('SELECT * FROM river_people').all());
+  assert.ok(!dump.includes(ID(1)) && dump.includes(await riverWho(ID(1), '2026-W50')));
+});
+
+test('a contribution needs a ticket, and the ticket works once', async () => {
+  const env = fakeEnv(), c = clock();
+  assert.deepEqual(await call(env, c, { id: ID(1), r: RUN(9), m: 50 }), { status: 422, body: { error: 'run' } }); // no ticket
+  const first = await run(env, c, ID(1), RUN(1), 600, 60);
+  assert.equal(first.status, 200);
+  // The same post again (its answer was lost) gets the state and adds nothing; another player or number on it is refused.
+  assert.equal((await call(env, c, { id: ID(1), r: RUN(1), m: 600 })).body.total, 600);
+  assert.equal((await call(env, c, { id: ID(2), r: RUN(1), m: 600 })).status, 422);
+  assert.equal((await call(env, c, { id: ID(1), r: RUN(1), m: 700 })).status, 422);
+  // A used ticket does not open again.
+  assert.equal((await call(env, c, { start: true, r: RUN(1) })).status, 200);
+  assert.equal((await call(env, c, { id: ID(1), r: RUN(1), m: 1 })).status, 422); // still used: nothing new is added
+  assert.equal((await call(env, c, null)).body.total, 600);
+});
+
+test('a run adds no more metres than its time allows; a stale ticket is refused', async () => {
+  const env = fakeEnv(), c = clock();
+  assert.equal((await run(env, c, ID(1), RUN(1), 60 * RIVER.perSecond + RIVER.slack + 1, 60)).status, 422);
+  assert.equal((await call(env, c, { id: ID(1), r: RUN(1), m: 60 * RIVER.perSecond + RIVER.slack })).status, 200);
+  assert.equal((await call(env, c, { start: true, r: RUN(2) })).status, 200);
+  c.t += RIVER.hours * 3600_000 + 1;
+  assert.equal((await call(env, c, { id: ID(1), r: RUN(2), m: 10 })).status, 422);
+});
+
+test('flood from one device: parallel tickets cannot overlap, the limiter refuses bursts', async () => {
+  const env = fakeEnv(), c = clock();
+  // Ten tickets at once, all posted 60 s later under one id: only the first gets the minute; the rest find no time left.
+  for (let i = 0; i < 10; i++) assert.equal((await call(env, c, { start: true, r: RUN(i) })).status, 200);
+  c.t += 60_000;
+  const answers = [];
+  for (let i = 0; i < 10; i++) answers.push((await call(env, c, { id: ID(1), r: RUN(i), m: 3000 })).status);
+  assert.deepEqual(answers, [200, 422, 422, 422, 422, 422, 422, 422, 422, 422]);
+  assert.equal((await call(env, c, null)).body.total, 3000);
+  // The limiter is asked for every post, under keys of the river's own, apart from the board's.
+  assert.ok(env.keys.every(k => /^river(run)?:203\.0\.113\.5$/.test(k)));
+  const tight = fakeEnv({ perIp: 6 }), c2 = clock(), statuses = [];
+  for (let i = 0; i < 8; i++) statuses.push((await call(tight, c2, { start: true, r: RUN(i) })).status);
+  assert.deepEqual(statuses, [200, 200, 200, 200, 200, 200, 429, 429]);
+  assert.equal((await call(tight, c2, { start: true, r: RUN(99) }, { ip: '198.51.100.7' })).status, 200);
+});
+
+test('the week resets at Monday 00:00 UTC, and only moves forward', async () => {
+  const env = fakeEnv(), c = clock(MON + 7 * 86400_000 - 120_000); // Sunday 23:58
+  await run(env, c, ID(1), RUN(1), 1000, 30);
+  assert.deepEqual((await call(env, c, null)).body, { week: '2026-W50', total: 1000, goal: RIVER.goal, people: 1, done: false });
+  // A run started before midnight and finished after counts for the new week.
+  assert.equal((await call(env, c, { start: true, r: RUN(2) })).status, 200);
+  c.t = MON + 7 * 86400_000 + 30_000;
+  assert.deepEqual((await call(env, c, { id: ID(1), r: RUN(2), m: 500 })).body, { week: '2026-W51', total: 500, goal: RIVER.goal, people: 1, done: false });
+  // A request stamped in the old week, arriving late, does not empty or go back.
+  const sql = env.objects.get('river').sql;
+  assert.deepEqual(riverRead(sql, '2026-W50'), { week: '2026-W51', total: 500, goal: RIVER.goal, people: 1, done: false });
+});
+
+test('done when the goal is reached; the solstice week carries its theme', async () => {
+  const env = fakeEnv(), c = clock(Date.UTC(2026, 11, 21, 1)), n = Math.ceil(RIVER.goal / 3000);
+  for (let i = 0; i < n; i++) assert.equal((await run(env, c, ID(i), RUN(i), 3000, 60)).status, 200);
+  const out = (await call(env, c, null)).body;
+  assert.equal(out.week, '2026-W52'); assert.equal(out.theme, 'solstice'); assert.equal(out.done, true); assert.equal(out.people, n);
+});
+
+test('the kill switch makes the river read-only', async () => {
+  const env = fakeEnv(), c = clock();
+  await run(env, c, ID(1), RUN(1), 600, 60);
+  assert.deepEqual(await call(env, c, { start: true, r: RUN(2) }, {}, { readOnly: true }), { status: 503, body: { error: 'paused' } });
+  assert.deepEqual(await call(env, c, { id: ID(1), r: RUN(2), m: 5 }, {}, { readOnly: true }), { status: 503, body: { error: 'paused' } });
+  assert.equal((await call(env, c, null, {}, { readOnly: true })).body.total, 600);
+  assert.equal(env.keys.length, 2); // a paused post never reaches the limiter or the object
+});
+
+test('origins, methods and body size', async () => {
+  const env = fakeEnv(), c = clock();
+  assert.equal((await call(env, c, { start: true, r: RUN(1) }, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await call(env, c, { start: true, r: RUN(1) }, { origin: null })).status, 403);
+  assert.equal((await call(env, c, { start: true, r: RUN(1) }, { type: 'text/plain' })).status, 400);
+  const big = await handleRiver(new Request('https://play.adamwhite.work/lab-api/river', { method: 'POST', body: 'x'.repeat(RIVER.body + 1), headers: { Origin: 'https://play.adamwhite.work', 'Content-Type': 'application/json' } }), env, undefined, { now: c.now });
+  assert.equal(big.status, 413);
+  const put = await handleRiver(new Request('https://play.adamwhite.work/lab-api/river', { method: 'PUT', headers: { Origin: 'https://play.adamwhite.work' } }), env, undefined, { now: c.now });
+  assert.equal(put.status, 405);
+});
+
+test('the pages read the answer the server gives, in English and Turkish', async () => {
+  const kit = await import('../../../experiments/kit/river.js');
+  assert.equal(kit.RIVER_PER_RUN, RIVER.perRun);
+  assert.deepEqual(Object.keys(kit.RIVER_WORDS.tr).sort(), Object.keys(kit.RIVER_WORDS.en).sort());
+  const env = fakeEnv(), c = clock(Date.UTC(2026, 11, 22));
+  await run(env, c, ID(1), RUN(1), 12_345, 300);
+  const m = kit.riverModel((await call(env, c, null)).body);
+  assert.deepEqual({ ...m }, { week: '2026-W52', total: 12_345, goal: RIVER.goal, people: 1, done: false, frac: 12_345 / RIVER.goal, theme: 'solstice' });
+  assert.equal(kit.riverText(m, 'en'), "This week's river: 12 of 100 km · 1 player");
+  assert.equal(kit.riverText({ ...m, total: RIVER.goal + 4000, done: true, people: 3 }, 'tr'), 'Nehir aydınlandı! Bu hafta 104 km · 3 oyuncu');
+  for (const bad of [null, {}, { week: 'x', total: 1, goal: 1, people: 0 }, { week: '2026-W50', total: -1, goal: 10, people: 0 }, { week: '2026-W50', total: 1, goal: 0, people: 0 }]) assert.equal(kit.riverModel(bad), null);
+});
