@@ -345,6 +345,7 @@
 import { create, step, centre, half, sight, fall, fog, wind, rain, dazzle, level, score, boat, progress, DT, GOAL, BOAT, NIGHTS, STATS, POWERS, LAST, FLOORS, LEVELS, SECTORS, towerStage, climbPace, FIELD, REBORN_PACE, GIFTS, ABILITIES, startAt, pace, gradeOf } from './sim.js?v=19';
 import { TUTOR, rock, createTutor, startTutor, stepTutor, tutorCanSkip, againKey, whyKey } from './tutorial.js?v=2';
 import { read, readNumber, readJson, write } from '../kit/save.js';
+import { clubScore, clubForget } from '../kit/club.js';
 import { sound } from '../kit/audio.js';
 import { music } from './music.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
@@ -1208,6 +1209,7 @@ function boardTicket() {
 const gone = () => [].concat(store.json('lantern-board-gone', []) ?? []).filter(x => typeof x === 'string').slice(-8);
 async function boardForget(id) {
   if (id) store.set('lantern-board-gone', JSON.stringify([...new Set([...gone(), id])]));
+  if (id && !PORTAL) clubForget(id); // stop sharing takes the rows off this phone's clubs too
   for (const g of gone()) {
     const [a, d] = await Promise.all([boardCall({ id: g, remove: true }), boardCall({ id: g, remove: true }, DAY_URL)]);
     if (a) shared = a.rows; if (d) { sharedDay = d.rows; mineDay = 0; }
@@ -1227,6 +1229,7 @@ async function boardSend(pts, run) {
   // One more try after a bad answer (a slow network, or too many posts in a minute): the ticket is still good, and without this the run would never go up.
   if (!out && sharing && boardId === sent) { await new Promise(done => setTimeout(done, BOARD_RETRY)); if (sharing && boardId === sent) out = await boardCall(body, url); }
   if (!out || !sharing || boardId !== sent) return; // after a no given meanwhile, the removal and the server's memory of the id keep the row away
+  if (day && r) clubScore({ g: 'lantern-daily', id: sent, n: body.n, s: body.s, r }); // the player's friends' clubs (kit/club.js): only a score the public daily took, and only when this phone is in a club
   if (k !== sends[+day]) return; // a later run's answer already came or is on its way
   if (day) { sharedDay = out.rows; mineDay = out.place; if (screen === 'board') boardShow(); if (mineDay && s === ran && !playing && s.over && (screen === 'play' || screen === 'card')) $('sub').textContent += ' ' + t('placeDay', { n: mineDay }); return; }
   shared = out.rows; mine = out.place; if (screen === 'board') boardShow();

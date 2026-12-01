@@ -4,6 +4,7 @@ import { handleBoard, handlePulse, boardTop, boardPut, boardRemove, boardStart, 
 import { seederFor } from './bots.mjs';
 import { ROOM, RELAY, roomName, roomMessage, relayMessage, rateWindow, needsRound, freshRound, freeId, gameOf, limitsOf, seatKey } from './room.mjs';
 import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown } from './table.mjs';
+import { CLUB, handleClub, clubVouch, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount } from './club.mjs';
 
 // One instance of this class (named "global") counts model calls per UTC day for the shared daily cap.
 export class DailyCounter extends DurableObject {
@@ -19,6 +20,22 @@ export class Board extends DurableObject {
   remove(id, now, day, game) { return boardRemove(this.ctx.storage.sql, id, now, day, seederFor(game)); }
   start(r, now) { return boardStart(this.ctx.storage.sql, r, now); }
   pulse(day, game, now) { return boardPulse(this.ctx.storage.sql, day, seederFor(game), now); }
+  // Friends' clubs (club.mjs). clubVouch runs on a public daily board and only reads. The others run on an object named
+  // club:<CODE> (or club:count), which no board call can reach. A write that keeps a club sets its expiry alarm.
+  clubVouch(r, id, s, day) { return clubVouch(this.ctx.storage.sql, r, id, s, day); }
+  clubTake(day, cap) { return clubCount(this.ctx.storage.sql, day, cap); }
+  clubRead(day) { return clubRead(this.ctx.storage.sql, day); }
+  clubRemove(id) { return clubRemove(this.ctx.storage.sql, id); }
+  clubMake(name, k, now) { return this.clubKept(clubMake(this.ctx.storage.sql, name, k, now), now); }
+  clubJoin(k, now) { return this.clubKept(clubJoin(this.ctx.storage.sql, k, now), now); }
+  clubPut(q, now) { return this.clubKept(clubPut(this.ctx.storage.sql, q, now), now); }
+  async clubLeave(k, now) { const out = clubLeave(this.ctx.storage.sql, k, now); if (out.empty) { await this.ctx.storage.deleteAll(); return out; } return this.clubKept(out, now); }
+  async clubKept(out, now) { if (out.ok) await this.ctx.storage.setAlarm(now + CLUB.idleMs); return out; }
+  // Only a club sets an alarm. The check here means an alarm can never delete a public board: that object is not a club.
+  async alarm() {
+    const at = clubExpiry(this.ctx.storage.sql, Date.now());
+    if (at === 'drop') await this.ctx.storage.deleteAll(); else if (at !== 'none') await this.ctx.storage.setAlarm(at);
+  }
 }
 
 // One instance per <game>/<code>. An alarm handles the Ready deadline. Socket attachments carry the
@@ -244,6 +261,7 @@ export default {
       const path = new URL(request.url).pathname;
       if (path.startsWith('/lab-api/board/')) return await handleBoard(request, env, ctx, { cache: caches.default });
       if (path === '/lab-api/pulse') return await handlePulse(request, env, ctx, { cache: caches.default });
+      if (path.startsWith('/lab-api/club/')) return await handleClub(request, env, ctx, { cache: caches.default });
       if (path.startsWith('/lab-api/room/')) return await handleRoom(request, env);
       if (path.startsWith('/lab-api/table/')) return await handleTable(request, env);
       return await handle(request, env, ctx, { cache: caches.default });
