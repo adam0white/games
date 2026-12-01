@@ -180,6 +180,9 @@ test('the feed: true personal bests only, removals take a player\'s events away,
   let out = boardPulse(sql, null, null, 10_000);
   assert.deepEqual(out.feed, [{ n: 'Cy', s: 30, t: 9000 }, { n: 'Bo', s: 7, t: 4000 }, { n: 'Ada', s: 20, t: 3000 }, { n: 'Ada', s: 10, t: 1000 }]);
   assert.deepEqual(out.rows, [{ n: 'Cy', s: 30 }, { n: 'Ada', s: 20 }, { n: 'Bo', s: 7 }]);
+  // A rename shows in the player's older events too.
+  boardPut(sql, { id: ID(2), n: 'Bob', s: 1 }, 10_500);
+  assert.deepEqual(boardPulse(sql, null, null, 10_600).feed.filter(f => f.s === 7), [{ n: 'Bob', s: 7, t: 4000 }]);
   boardRemove(sql, ID(1), 11_000);
   out = boardPulse(sql, null, null, 12_000);
   assert.ok(!out.feed.some(f => f.n.startsWith('Ada')), 'a removed player leaves no event behind');

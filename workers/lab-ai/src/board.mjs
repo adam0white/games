@@ -165,6 +165,8 @@ export function boardPut(sql, { id, n, s, r }, now, cap = BOARD.dailyNew, need =
     sql.exec('DELETE FROM scores WHERE b = 0 AND id NOT IN (SELECT id FROM scores WHERE b = 0 ORDER BY s DESC, t ASC LIMIT ?)', BOARD.keep);
   } else if (s > old.s) { sql.exec('UPDATE scores SET n = ?, s = ?, t = ? WHERE id = ? AND b = 0', n, s, now, id); feedAdd(sql, id, n, s, now); }
   else sql.exec('UPDATE scores SET n = ? WHERE id = ? AND b = 0', n, id);
+  // The player's newest name is the one shown, in the feed as on the board.
+  sql.exec('UPDATE feed SET n = ? WHERE id = ? AND b = 0', n, id);
   if (r) { sql.exec('DELETE FROM runs WHERE r = ?', r); sql.exec('INSERT OR REPLACE INTO done (r, id, s, t) VALUES (?, ?, ?, ?)', r, id, s, now); }
   return { ok: true, place: placeOf(sql, id), rows: boardTop(sql) };
 }
