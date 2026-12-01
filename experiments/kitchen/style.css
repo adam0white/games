@@ -131,6 +131,7 @@ button.small { min-width: 0; font-size: 15px; }
 #starBox .nextStep { font-weight: 900; color: var(--accent); margin: 2px 0 6px; }
 #starGo.ready { animation: pulse 1s ease-in-out infinite alternate; }
 .bld.goal { border-color: var(--accent); box-shadow: 0 0 0 3px #ffb34766; }
+.bld.step { box-shadow: 0 0 0 4px var(--gold); } .bld.step .name::before { content: '➜ '; }   /* the one to buy first */
 .bld .for { display: block; font-size: 11px; color: #b8461a; font-weight: 800; }
 @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.06); } }
 /* Golden recipe ticket */
