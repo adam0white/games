@@ -136,3 +136,7 @@ export const workerFirst = [
 export const assets = { notFoundHandling: 'none', runWorkerFirst: workerFirst };
 // The Analytics Engine dataset for the anonymous visit count (src/visit.mjs, scripts/referrals.mjs).
 export const visitsDataset = 'play_visits';
+// The per-address limit on that count (src/visit.mjs): counts per Cloudflare location, so it is approximate. 120 a minute
+// leaves room for many phones behind one carrier address and stops one looping script from filling the count.
+// The namespace id is this account's only 7101 (lab-ai uses 41xx, crumbwar 7001, cinderhill 7002).
+export const visitLimit = { namespace: '7101', simple: { limit: 120, period: 60 } };

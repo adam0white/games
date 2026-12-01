@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { BOT_ANCHORS } from '../public/haul/bot-anchors.js';
 import { POOL } from './arena-config.mjs';
+import { rudeName } from '../../../experiments/kit/names.js';
 import { botListing, botUnlockElo, DAY_MS, PROVISIONAL_GAMES } from '../public/haul/ratings.js';
 
 const SEASON = 'opening';
@@ -316,6 +317,8 @@ export class Arena extends DurableObject {
       if (!/^[\p{L}\p{N}][\p{L}\p{N} -]{0,23}$/u.test(alias) || typeof body.publicAlias !== 'boolean') {
         return refused(400, 'Use 1–24 letters, digits, spaces or hyphens for your alias.');
       }
+      // The alias can go on the public board, so the shared boards' rude-name list applies (kit/names.js).
+      if (rudeName(alias)) return refused(400, 'Pick another alias.');
       this.sql.exec('UPDATE players SET alias=?,published=? WHERE id=?', alias, Number(body.publicAlias), id);
       return;
     }

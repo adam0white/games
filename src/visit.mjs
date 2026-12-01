@@ -32,6 +32,25 @@ export function hostOf(value) {
 export const sourceOf = value => { const s = String(value ?? '').toLowerCase(); return SOURCES.includes(s) ? s : (s ? 'other' : ''); };
 export const deviceOf = value => DEVICES.includes(value) ? value : 'unknown';
 
+const MAX_BODY = 1024;
+// At most max bytes of the body as text, or null when it is longer.
+async function readCapped(request, max) {
+  if (!request.body) return '';
+  const reader = request.body.getReader(), parts = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) { reader.cancel().catch(() => {}); return null; }
+    parts.push(value);
+  }
+  const all = new Uint8Array(total);
+  let at = 0;
+  for (const part of parts) { all.set(part, at); at += part.byteLength; }
+  return new TextDecoder().decode(all);
+}
+
 export async function visit(request, env, topLevel = null) {
   const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
   if (request.method !== 'POST' && request.method !== 'GET') return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET, POST' } });
@@ -39,13 +58,23 @@ export async function visit(request, env, topLevel = null) {
   if (request.headers.get('Sec-GPC') === '1' || request.headers.get('DNT') === '1') return new Response(null, { status: 204, headers });
   // Crawlers and scripts that say what they are are not visitors.
   if (BOT.test(request.headers.get('User-Agent') ?? '')) return new Response(null, { status: 204, headers });
-  let fields = new URL(request.url).searchParams;
+  // Only this site's own pages count (launch abuse scan, 2026-11-30). Another site's page could otherwise spend its own
+  // visitors on this count with an <img>, a form or a beacon. A browser names where a request comes from in
+  // Sec-Fetch-Site and, for a POST, in Origin; a browser that sends neither is still counted.
+  const url = new URL(request.url), site = request.headers.get('Sec-Fetch-Site'), origin = request.headers.get('Origin');
+  if ((site && site !== 'same-origin' && site !== 'none') || (origin && origin !== url.origin)) return new Response(null, { status: 204, headers });
+  let fields = url.searchParams;
   if (request.method === 'POST') {
-    try {
-      const text = (await request.text()).slice(0, 1024);
-      if (text) fields = new URLSearchParams(text);
-    } catch { /* an unreadable body counts with what the address carries */ }
+    // The page's beacon is a few hundred bytes. A longer body is refused before it is read in full.
+    if (Number(request.headers.get('Content-Length') || 0) > MAX_BODY) return new Response(null, { status: 204, headers });
+    let text;
+    try { text = await readCapped(request, MAX_BODY); } catch { text = ''; /* an unreadable body counts with what the address carries */ }
+    if (text === null) return new Response(null, { status: 204, headers });
+    if (text) fields = new URLSearchParams(text);
   }
+  // A script that loops on /r from one address is counted at most VISIT_LIMIT's rate (wrangler.jsonc) per Cloudflare
+  // location. The address is the limiter's key only; it is not written anywhere. If the limiter fails, the visit counts.
+  try { if (env.VISIT_LIMIT && !(await env.VISIT_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') || 'local' })).success) return new Response(null, { status: 204, headers }); } catch { /* count it */ }
   // The referring site: what the page sent (document.referrer's host, empty for a typed or bookmarked address). Only a
   // caller that sends no ref field falls back to the Referer header; a beacon's own Referer is the page itself.
   const ref = hostOf(fields.has('ref') ? fields.get('ref') : request.headers.get('Referer') ?? '');
