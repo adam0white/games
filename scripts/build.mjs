@@ -14,8 +14,11 @@ if (run('git', ['rev-parse', '--is-shallow-repository']) === 'true') run('git', 
 // The redirect preflight compares this checkout with the live release, which must be one of its ancestors. A
 // branch that Cloudflare builds for a preview is behind live as soon as main deploys again, so every preview
 // build failed there. A preview deploys nothing to production; scripts/deploy.mjs runs the preflight itself.
-const preview = process.env.WORKERS_CI === '1' && process.env.WORKERS_CI_BRANCH !== 'main';
-if (preview) console.log('Preview build: redirect preflight skipped');
+// A pull request's check has the same race: main merges and deploys while the check runs, the live release is then
+// newer than the checked merge commit, and the check failed with "live release commit is not a clean known ancestor"
+// (seen on games PR 593 three times running, 2026-12-01). main's own CI and scripts/deploy.mjs still run it.
+const preview = (process.env.WORKERS_CI === '1' && process.env.WORKERS_CI_BRANCH !== 'main') || process.env.GITHUB_EVENT_NAME === 'pull_request';
+if (preview) console.log('Preview or pull request build: redirect preflight skipped');
 else run('node', ['scripts/check-redirects.mjs'], { stdio: 'inherit' });
 // Checked before the long game builds, so a slug collision fails at once.
 const experiments = planExperiments('.', registry);
