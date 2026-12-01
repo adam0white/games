@@ -282,7 +282,7 @@ test('public board requires opt-in, hides identity, and removal takes effect imm
   for (const alias of ['Nazim', 'Nazik', 'Nazif', 'Scunthorpe', 'Penistone']) assert.equal(lobby(0, 'profile', { alias, publicAlias: false }).profile.alias, alias, alias);
   const body = { alias: 'Gölge-7', publicAlias: true };
   const published = lobby(0, 'profile', body);
-  assert.deepEqual(published.board, [{ alias: body.alias, rating: 1500, games: 0, botGames: 0 }]);
+  assert.deepEqual(published.board, [{ alias: body.alias, rating: 1500, games: 0, botGames: 0, provisional: true }]);
   assert.ok(!JSON.stringify(published).includes(ids[0]));
   assert.equal(published.profile.publishedRank, 1);
   assert.equal(published.profile.publishedTotal, 1);
@@ -541,6 +541,7 @@ test('rated fallback requires the offered terms and pins them through restart, v
   assert.equal(profile.rating, 1500 + eloDelta(1500, running.bot.elo, 0, running.bot.k));
   assert.deepEqual([profile.games, profile.botGames, profile.provisional], [0, 1, true]);
   assert.equal(recent[0].botElo, offer.elo);
+  assert.equal(recent[0].layout, running.layout, 'a bot result names its table so the lobby can pick the right counter');
 });
 
 test('both entry points share three rated games per bot per UTC day; a midnight finish uses its reservation day', t => {
@@ -592,7 +593,7 @@ test('a guest can play nine rated bot games in one day across three bots', t => 
     h.advance(76_000);
   }
   const status = h.lobby(0, 'profile', { alias: 'Clover', publicAlias: true });
-  assert.deepEqual(status.board[0], { alias: 'Clover', rating: status.profile.rating, games: 0, botGames: 9 });
+  assert.deepEqual(status.board[0], { alias: 'Clover', rating: status.profile.rating, games: 0, botGames: 9, provisional: false });
   assert.equal(status.profile.provisional, false);
 });
 

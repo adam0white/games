@@ -175,8 +175,9 @@ export class Arena extends DurableObject {
   board() {
     const cache = this.#standings();
     return cache.board ??= this.#rows(`SELECT alias,rating,games,(SELECT count(*) FROM matches m
-        JOIN match_settings s ON s.match=m.id WHERE m.a=p.id AND s.k>0 AND m.reason<>'void') AS botGames
-      FROM players p WHERE published=1 ORDER BY rating DESC,games DESC,alias,id LIMIT 50`);
+        JOIN match_settings s ON s.match=m.id WHERE m.a=p.id AND s.k>0 AND m.reason<>'void') AS botGames,established
+      FROM players p WHERE published=1 ORDER BY rating DESC,games DESC,alias,id LIMIT 50`)
+      .map(({ established, ...row }) => ({ ...row, provisional: !established }));
   }
 
   #standing(p, id) {
@@ -245,14 +246,14 @@ export class Arena extends DurableObject {
     const profile = { alias: p.alias, publicAlias: Boolean(p.published), rating: p.rating,
       games: p.games, botGames, finishedGames, provisional: !p.established };
     const recent = this.#rows(`SELECT m.id AS matchId,kind,m.reason,ended AS at,s.bot_id AS botId,
-        s.elo AS botElo,s.k,t.reason AS unratedReason,t.unlocked AS unlockedBot,
+        s.elo AS botElo,s.k,s.layout,t.reason AS unratedReason,t.unlocked AS unlockedBot,
         CASE WHEN m.reason='void' THEN 'void' WHEN winner IS NULL THEN 'draw'
           WHEN (a=? AND winner=0) OR (b=? AND winner=1) THEN 'win' ELSE 'loss' END AS result,
         CASE WHEN a=? THEN delta ELSE -delta END AS delta
       FROM matches m LEFT JOIN match_settings s ON s.match=m.id LEFT JOIN bot_terms t ON t.match=m.id
       WHERE (a=? OR b=?) AND ended IS NOT NULL
       ORDER BY ended DESC,m.rowid DESC LIMIT 10`, id, id, id, id, id)
-      .map(({ botId, botElo, k, unratedReason, unlockedBot, ...row }) => botId ? { ...row, botId, botElo,
+      .map(({ botId, botElo, k, layout, unratedReason, unlockedBot, ...row }) => botId ? { ...row, botId, botElo, layout,
         rated: k > 0 && row.result !== 'void', ...(unratedReason && { unratedReason }), ...(unlockedBot && { unlockedBot }) } : row);
     const active = p.active && this.#match(p.active);
     const other = active?.b && this.#player(active.a === id ? active.b : active.a);

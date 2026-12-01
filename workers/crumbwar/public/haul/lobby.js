@@ -19,7 +19,11 @@ const botRows = () => lobby?.bots ?? publicLobby.bots ?? [];
 const myElo = () => lobby?.profile?.rating ?? 1500;
 const challengeLabel = bot => t('botTerms', { challenge: t('challengeBot', { name: botName(bot.id) }), status: t(bot.rated ? 'counts' : 'unrated') });
 
+// A guest who has finished no game at all (Coach included) starts with Coach, which never counts toward Elo.
+const freshGuest = () => initialized && !offline && !lobby?.recent?.length && (lobby?.profile?.finishedGames ?? 0) === 0;
+const coachRow = () => botRows().find(bot => bot.id === 'practice' && bot.unlocked);
 function nextBot() {
+  if (freshGuest() && coachRow()) return coachRow();
   const available = botRows().filter(bot => bot.unlocked && bot.id !== 'practice');
   return available.find(bot => !bot.won) ?? available.at(-1);
 }
@@ -41,6 +45,8 @@ function resumeLabel(match) {
 }
 const deltaLabel = delta => (delta > 0 ? '+' : '') + delta + ' Elo';
 const tipsOn = () => settings?.get('botTips') !== 'off';
+// Rival's counter depends on the table: far sugar (short-haul) or near sugar (short-sugar).
+const cueKey = item => item.botId === 'rival' && item.layout === 'short-sugar' ? 'cue-rival-short-sugar' : 'cue-' + item.botId;
 const terms = ({ id, version, elo, rated, k, day }) => ({ id, version, elo, rated, k, day });
 
 async function api(action, body) {
@@ -105,8 +111,10 @@ function drawStandings() {
   $('profile').hidden = !profile;
   const known = profile || (initialized && !offline);
   $('rating').textContent = known ? myElo() : '—';
+  // The server decides placement (players.established: five rated games that reached the horn). The count below
+  // also includes forfeits, so it is approximate; it stays under the total while the server says provisional.
   $('rank-label').textContent = !known ? '' : profile?.provisional === false ? t('established')
-    : t('provisionalCount', { n: (profile?.games ?? 0) + (profile?.botGames ?? 0), total: PROVISIONAL_GAMES });
+    : t('provisionalCount', { n: Math.min(PROVISIONAL_GAMES - 1, (profile?.games ?? 0) + (profile?.botGames ?? 0)), total: PROVISIONAL_GAMES });
   $('published-rank').hidden = home() !== 'climb' || !known;
   let standing = t('unpublished');
   if (profile?.publishedRank) {
@@ -144,7 +152,7 @@ function drawStandings() {
       tr.append(elo, label);
       return tr;
     }
-    const rating = item.games + (item.botGames ?? 0) < PROVISIONAL_GAMES ? item.rating + ' · ' + t('provisional') : item.rating;
+    const rating = item.provisional ? item.rating + ' · ' + t('provisional') : item.rating;
     for (const value of [rating, item.games, item.botGames ?? 0]) {
       const td = document.createElement('td'); td.textContent = value; tr.append(td);
     }
@@ -160,7 +168,7 @@ function drawStandings() {
     const fields = [t(item.result), matchLabel(item)];
     if (item.reason === 'forfeit') fields.push(t('forfeit'));
     if ((item.kind === 'ranked' || item.rated) && item.result !== 'void') fields.push(deltaLabel(item.delta));
-    if (tipsOn() && botRows().some(bot => bot.id === item.botId && bot.beaten) && item.result === 'loss') fields.push(t('cue-' + item.botId));
+    if (tipsOn() && botRows().some(bot => bot.id === item.botId && bot.beaten) && item.result === 'loss') fields.push(t(cueKey(item)));
     li.textContent = fields.join(' · '); return li;
   }));
 }
@@ -213,6 +221,7 @@ function drawHome(idle) {
     const button = $('tab-' + id);
     button.setAttribute('aria-expanded', String(tab === id && !button.hidden));
   }
+  $('solo').hidden = !$('next-bot').hidden && next?.id === 'practice'; // the main button is already Coach
 }
 
 for (const id of ['bots','board','results','you','options']) {
