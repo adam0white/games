@@ -14,7 +14,7 @@ import { dayCard, starMarks } from '../kit/daycard.js';
 import { dayShare } from '../kit/share.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
-import { lab } from '../kit/lab.js';
+import { lab, agentRun } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
 import { noZoom } from '../kit/zoom.js'; noZoom();
 
@@ -829,7 +829,7 @@ window.harvestState = () => ({
   stars: save.stars.slice(), best: save.best.slice(), board: save.board.slice(), dailyBest: save.daily[today] ?? null, sound: save.sound, runs: save.runs,
   hint: !!document.querySelector('.kit-hint.on'), finger: !!finger, parts: parts.length, rainWheat: soakedWheat.length,
 });
-window.harvestSim = () => s;
+if (agentRun()) window.harvestSim = () => s; // only in an agent run (kit/lab.js agentRun)
 
 // First-time help: after 3 s of play with no touch, a see-through finger presses, holds and moves (kit/hint.js).
 hint(cv, {
