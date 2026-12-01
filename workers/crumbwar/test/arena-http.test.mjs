@@ -199,3 +199,30 @@ test('cached pre-bot lobbies cannot enter a bot or throw while reading history',
   const history = await call('status', 'GET', { Cookie });
   assert.equal((await history.json()).recent[0].kind, 'practice');
 });
+
+// Anti-cheat (DECISIONS.md, "Anti-cheat, 2026-11-30"). One Arena object serves every guest and the board needs no
+// cookie, so board reads are limited per address on their own key. Match sockets are not: a dropped page redials
+// every 500 ms for 22 s, and a refused redial would cost an honest player a forfeit.
+test('anti-cheat: board reads are limited per address before they reach the ladder; match redials are not', async () => {
+  const { call, enroll, env } = harness();
+  const counts = new Map();
+  env.JOIN_LIMIT = { limit: async ({ key }) => {
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    return { success: counts.get(key) <= 60 };
+  } };
+  let boards = 0;
+  env.ARENA.getByName(POOL).board = () => { boards++; return []; };
+  const ip = { 'CF-Connecting-IP': '203.0.113.9' };
+  const statuses = [];
+  for (let n = 0; n < 61; n++) statuses.push((await call('board', 'GET', ip)).status);
+  assert.equal(statuses.at(-1), 429);
+  assert.equal(boards, 60);
+  const Cookie = await enroll();
+  const id = crypto.randomUUID();
+  const socket = { ...ip, Cookie, Upgrade: 'websocket' };
+  const plays = [];
+  for (let n = 0; n < 45; n++) plays.push((await call('play?match=' + id + '&v=' + HAUL_VERSION, 'GET', socket)).status);
+  assert.ok(plays.every(status => status !== 429), 'a 22 s redial burst is never refused by the limiter');
+  env.JOIN_LIMIT = { limit: async () => { throw new Error('limiter down'); } };
+  assert.equal((await call('board', 'GET', ip)).status, 200, 'a limiter outage leaves the board readable');
+});

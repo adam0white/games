@@ -1,5 +1,6 @@
-// The private notes page. The key arrives once in the URL fragment, which browsers never send to a
-// server; it is kept in localStorage and sent only as a request header.
+// The private notes page. Cloudflare Access signs the tester in before this page loads and vouches for them on
+// every API request, so the page holds no key. After the first good load it sets localStorage 'notes.k', the
+// signal games use to show tester tools and the in-game notes button.
 (() => {
   const KEY = 'notes.k';
   // Games offered for a new note and linked from the games menu: [slug, name] pairs, read from the site's shared
@@ -16,8 +17,7 @@
       earlier: 'Önceki mesajlar', empty: 'Henüz not yok. İlk notunu gönder!', sending: 'Gönderiliyor…', working: 'Ses yazıya çevriliyor…',
       voice: 'Sesli not', failedVoice: 'Sesli not alındı, ama yazıya çevrilemedi. Kaydın bizde, tekrar deneyeceğiz.',
       failedText: 'Not alındı.', retry: 'Tekrar dene', notSent: 'Gönderilemedi. İnternetini kontrol et.',
-      noKey: 'Bu sayfa özel bir bağlantıyla açılır. Sana gönderilen bağlantıyı kullan.',
-      badKey: 'Bağlantı geçerli değil. Yeni bir bağlantı iste.', limit: 'Bugünlük not sınırına ulaşıldı. Yarın tekrar dene.',
+      signIn: 'Oturumun süresi doldu. Yeniden giriş yapmak için buraya dokun.', limit: 'Bugünlük not sınırına ulaşıldı. Yarın tekrar dene.',
       noMic: 'Mikrofon açılamadı. Tarayıcıya mikrofon izni ver ya da yazarak gönder.', original: 'İngilizce aslı', heard: 'Anladığımız',
       question: 'Sana bir sorumuz var', open: 'Oyunu aç ▶', answer: 'Yazarak cevapla', answering: 'Cevaplanan soru', answered: 'Cevaplandı ✓', to: 'Soruya cevap',
     },
@@ -28,8 +28,7 @@
       earlier: 'Earlier messages', empty: 'No notes yet. Send the first one!', sending: 'Sending…', working: 'Turning speech into text…',
       voice: 'Voice note', failedVoice: 'Voice note received, but we could not turn it into text. We kept the recording and will retry.',
       failedText: 'Note received.', retry: 'Try again', notSent: 'Could not send. Check your connection.',
-      noKey: 'This page opens with a private link. Use the link that was sent to you.',
-      badKey: 'This link is not valid. Ask for a new one.', limit: 'Daily note limit reached. Try again tomorrow.',
+      signIn: 'Your sign-in has expired. Tap here to sign in again.', limit: 'Daily note limit reached. Try again tomorrow.',
       noMic: 'Could not open the microphone. Allow microphone access, or type instead.', original: 'Original', heard: 'What we heard',
       question: 'A question for you', open: 'Open the game ▶', answer: 'Type an answer', answering: 'Answering', answered: 'Answered ✓', to: 'Answer to',
     },
@@ -38,12 +37,8 @@
   const params = new URLSearchParams(location.search);
   const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 
-  const fragment = /^#k=([A-Za-z0-9_-]{20,200})$/.exec(location.hash);
-  if (fragment) {
-    store.set(KEY, fragment[1]);
-    history.replaceState(null, '', location.pathname + location.search);
-  }
-  const key = fragment ? fragment[1] : store.get(KEY);
+  // Old private links carried a key after #k=. It no longer means anything; drop it from the address bar.
+  if (location.hash.startsWith('#k=')) history.replaceState(null, '', location.pathname + location.search);
   let lang = store.get('notes.lang') || ((navigator.language || '').toLowerCase().startsWith('en') ? 'en' : 'tr');
   let t = STRINGS[lang];
   let lastId = 0;
@@ -151,7 +146,7 @@
         const image = document.createElement('img');
         image.alt = '';
         node.append(image);
-        fetch(`/notes/api/image?id=${message.id}`, { cache: 'no-store', headers: { Authorization: `Bearer ${key}` } })
+        fetch(`/notes/api/image?id=${message.id}`, { cache: 'no-store', redirect: 'manual' })
           .then(response => (response.ok ? response.blob() : null))
           .then(blob => { if (blob) image.src = URL.createObjectURL(blob); else image.remove(); }).catch(() => image.remove());
       }
@@ -258,8 +253,15 @@
   }
 
   async function api(path, options = {}) {
-    const response = await fetch(`/notes/api/${path}`, { ...options, cache: 'no-store', headers: { ...options.headers, Authorization: `Bearer ${key}` } });
-    if (response.status === 401) { notice(t.badKey); $('composer').hidden = true; throw new Error('unauthorized'); }
+    // When the Access session runs out, Access answers with a redirect to its sign-in page. Stop and offer a reload,
+    // which walks through that sign-in, rather than polling into it.
+    const response = await fetch(`/notes/api/${path}`, { ...options, cache: 'no-store', redirect: 'manual' });
+    if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
+      notice(t.signIn);
+      $('notice').onclick = () => location.reload();
+      $('composer').hidden = true;
+      throw new Error('unauthorized');
+    }
     if (response.status === 429) { notice(t.limit); throw new Error('limit'); }
     if (!response.ok) throw new Error(`status ${response.status}`);
     return response.json();
@@ -270,6 +272,7 @@
       const data = await api(`thread?after=${waiting.size ? Math.min(...waiting) - 1 : lastId}`);
       if (data.lang && data.lang !== lang && STRINGS[data.lang]) { lang = data.lang; store.set('notes.lang', lang); applyLanguage(); }
       $('composer').hidden = false;
+      if (store.get(KEY) !== 'access') store.set(KEY, 'access');
       show(data.messages);
     } catch { /* shown by api(), or a network blip: the next poll retries */ }
   }
@@ -382,7 +385,6 @@
   }
 
   applyLanguage();
-  if (!key) { notice(t.noKey); return; }
   $('send').addEventListener('click', () => {
     const text = $('text').value.trim();
     if (!text) return;

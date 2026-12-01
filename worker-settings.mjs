@@ -13,11 +13,10 @@ export const observability = {
   traces: { enabled: true, headSamplingRate: 0.1 },
   issues: { enabled: true },
 };
-export const assets = { notFoundHandling: 'none', runWorkerFirst: true };
 // Top-level paths on play.adamwhite.work that are not games or experiments: /proto/ and /lab/ redirect old
 // experiment links (src/worker.mjs), /notes/ and /lab-api/ are other Workers' routes (workers/*/wrangler.jsonc), and
-// /cdn-cgi/ is Cloudflare's. An experiment or game slug may not take one; scripts/experiments.mjs checks.
-export const reservedPaths = ['proto', 'lab', 'notes', 'lab-api', 'cdn-cgi', 'crumbwar', 'haul'];
+// /cdn-cgi/ is Cloudflare's, /r is the visit count (src/visit.mjs). An experiment or game slug may not take one; scripts/experiments.mjs checks.
+export const reservedPaths = ['proto', 'lab', 'notes', 'lab-api', 'cdn-cgi', 'crumbwar', 'haul', 'r'];
 // Legacy per-game origins that still route to this Worker. scripts/check-redirects.mjs verifies this list
 // against games.json before every build and deploy.
 export const legacyRoutes = [
@@ -110,3 +109,30 @@ export const pageMoved = {
   'breath': '/',
   'matchmaker': '/',
 };
+// Which requests run src/worker.mjs before the static assets (launch-scale, 2026-11-30). Every other request that names
+// a file in dist/ is served by the assets alone: such a request costs no Worker invocation and counts toward no daily
+// Worker limit (https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/). A request that names
+// no file still reaches the Worker, which answers probes and 404s (src/probe.mjs). A pattern without * is exact; * matches
+// the rest of the path, including nothing. Built below from the redirect tables, so a new entry there is covered;
+// wrangler.jsonc repeats the list and scripts/worker-first.test.mjs keeps the two equal and checks each route.
+// Asset matching ignores the hostname, so legacy and archived hosts (other hostnames) are only safe while their paths
+// name no file: /sw.js is listed for repair.adamwhite.work/sw.js, and archivedHosts must stay empty (the test fails
+// otherwise; with an archived host, go back to runWorkerFirst: true).
+export const workerFirst = [
+  // The site root is the all-games page from /all/; /all and /all/ redirect to it. The page's own files under /all/
+  // (hub.js, previews) are plain assets.
+  '/', '/all', '/all/',
+  // The anonymous visit count (src/visit.mjs).
+  '/r',
+  // repair.adamwhite.work/sw.js answers with an unregistering service worker (legacyRoutes).
+  '/sw.js',
+  // Old experiment and lab addresses (experimentPath and labPath in src/worker.mjs; labMoved is all under /lab/).
+  '/proto', '/proto/*', '/lab', '/lab/*',
+  // Lefthand's engine: the Worker serves game-*.wasm from the stored .wasm.gz.
+  '/lefthand/engine/*',
+  // Pages folded into a game (pageMoved above): /<name> and anything under it.
+  ...Object.keys(pageMoved).flatMap(name => [`/${name}`, `/${name}/*`]),
+];
+export const assets = { notFoundHandling: 'none', runWorkerFirst: workerFirst };
+// The Analytics Engine dataset for the anonymous visit count (src/visit.mjs, scripts/referrals.mjs).
+export const visitsDataset = 'play_visits';
