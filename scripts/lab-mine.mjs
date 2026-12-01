@@ -125,13 +125,24 @@ export function settings(runs, between) {
 // The first session of each player id in the range: how many runs it had and which outcomes it reached at least once.
 // It answers "do new players get anywhere without help". A player id that played before the range looks new here, so
 // start the range early enough. sessions: [{ player, runs }] with runs in time order.
-export function firstSessions(sessions) {
+// First sessions. Two corrections from the 2026-12-01 analysis: ids seen in one tab's session are one browser (a tab
+// can hold several ids when recording is switched off and on, or storage is lost), so they are merged before taking
+// the first session; and a first run that starts past the beginning (night, level, day or tier above 1, carried over
+// from a save) is not a newcomer's first session, so `fresh` counts only first sessions whose first run starts at 1.
+const CARRY = ['night', 'level', 'day', 'tier'];
+export const freshStart = start => !CARRY.some(k => Number.isFinite(Number(start?.[k])) && Number(start[k]) > 1);
+export function firstSessions(sessions, sessionIds = null) {
+  const root = new Map(), find = x => { while (root.get(x) !== x) { root.set(x, root.get(root.get(x))); x = root.get(x); } return x; };
+  const add = x => { if (!root.has(x)) root.set(x, x); };
+  for (const s of sessions) add(s.player);
+  for (const ids of (sessionIds?.values() ?? [])) { const [a, ...rest] = [...ids]; for (const b of rest) { add(a); add(b); root.set(find(b), find(a)); } }
   const first = new Map();
-  for (const s of sessions) { if (!s.runs.length) continue; const had = first.get(s.player); if (!had || s.runs[0].data.started < had.runs[0].data.started) first.set(s.player, s); }
-  const list = [...first.values()];
-  return { players: list.length, oneRun: list.filter(s => s.runs.length === 1).length, runsP50: q(list.map(s => s.runs.length), 0.5),
-    reached: count(list.flatMap(s => [...new Set(s.runs.map(r => String(r.data.outcome ?? 'unfinished')))]), v => v),
-    byMode: count(list.map(s => String(s.runs[0].data.start?.mode ?? '-')), v => v) };
+  for (const s of sessions) { if (!s.runs.length) continue; const k = find(s.player), had = first.get(k); if (!had || s.runs[0].data.started < had.runs[0].data.started) first.set(k, s); }
+  const list = [...first.values()], fresh = list.filter(s => freshStart(s.runs[0].data.start));
+  const reached = l => count(l.flatMap(s => [...new Set(s.runs.map(r => String(r.data.outcome ?? 'unfinished')))]), v => v);
+  return { players: list.length, ids: sessions.reduce((a, s) => a.add(s.player), new Set()).size, oneRun: list.filter(s => s.runs.length === 1).length, runsP50: q(list.map(s => s.runs.length), 0.5),
+    reached: reached(list), byMode: count(list.map(s => String(s.runs[0].data.start?.mode ?? '-')), v => v),
+    fresh: { players: fresh.length, oneRun: fresh.filter(s => s.runs.length === 1).length, reached: reached(fresh), byMode: count(fresh.map(s => String(s.runs[0].data.start?.mode ?? '-')), v => v) } };
 }
 
 export function analyse(records) {
@@ -149,6 +160,8 @@ export function analyse(records) {
     const sessions = new Map();
     for (const r of g.records) { if (!sessions.has(r.session)) sessions.set(r.session, { player: r.player, runs: [] }); }
     for (const run of runs) sessions.get(run.session)?.runs.push(run);
+    const sessionIds = new Map();
+    for (const r of g.records) { if (!sessionIds.has(r.session)) sessionIds.set(r.session, new Set()); sessionIds.get(r.session).add(r.player); }
     // A retry: a run that starts in the same session within two minutes of the previous run's end.
     const retries = [];
     for (const s of sessions.values()) for (let i = 1; i < s.runs.length; i++) {
@@ -193,7 +206,7 @@ export function analyse(records) {
         worstFrame: q(fps.map(f => f.worst), 1), slowWindows: fps.filter(f => f.p95 > 33.4).length } : null,
       errors: count(trace.filter(({ x }) => x[1] === 'err'), ({ x }) => `${x[2]}: ${x[3]}`),
       settings: settings(runs, g.between),
-      first: firstSessions([...sessions.values()]),
+      first: firstSessions([...sessions.values()], sessionIds),
       other: count(g.other, r => `${r.kind} ${r.data?.format ?? ''}`.trim()),
     };
   }
@@ -236,8 +249,10 @@ function gameReport(game, r) {
   if (r.idle.top.length) L.push('', table(['run', 'from', 'idle', 'last game event before'], r.idle.top.map(x => [x.runId.slice(0, 8), secs(x.from), secs(x.ms), x.before])));
   L.push('', '## Game events', '', table(['event', 'times'], r.events.slice(0, 30)));
   if (r.between.length) L.push('', '**Outside a run:**', '', table(['event', 'times'], r.between));
-  if (r.first?.players) L.push('', '## First session of each player id', '', `${r.first.players} player id(s) have a first session in this range; ${r.first.oneRun} played one run and stopped; runs in a first session (median): ${r.first.runsP50}. First run's mode: ${r.first.byMode.map(([k, n]) => `${k} ×${n}`).join(', ')}.`,
-    '', 'Outcomes reached at least once in that first session (player ids):', '', table(['outcome', 'player ids'], r.first.reached));
+  if (r.first?.players) L.push('', '## First session of each browser', '', `${r.first.players} browser(s) have a first session in this range (${r.first.ids} player id(s); ids that shared a tab's session are one browser); ${r.first.oneRun} played one run and stopped; runs in a first session (median): ${r.first.runsP50}. First run's mode: ${r.first.byMode.map(([k, n]) => `${k} ×${n}`).join(', ')}.`,
+    '', 'Outcomes reached at least once in that first session (browsers):', '', table(['outcome', 'browsers'], r.first.reached),
+    '', `**Fresh first sessions** (first run starts at night/level/day/tier 1, not from a carried save): ${r.first.fresh.players}; ${r.first.fresh.oneRun} played one run and stopped. First run's mode: ${r.first.fresh.byMode.map(([k, n]) => `${k} ×${n}`).join(', ') || '-'}. A gate such as "reached dawn in the first session" reads this row.`,
+    '', table(['outcome', 'browsers'], r.first.fresh.reached));
   if (r.settings?.length) {
     L.push('', '## Settings', '', `Of ${r.players} player id(s): who changed each setting, and to what.`, '');
     L.push(table(['setting', 'players who changed it', 'changes', 'their last pick', 'runs played with'], r.settings.map(x => [x.name, x.changers, x.changes,
