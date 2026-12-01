@@ -2362,6 +2362,9 @@ const GAMES = {
       assert.ok(await page.isVisible('[data-setting="hit"]') && await page.isVisible('[data-setting="lamp"]') && await fits(), `${w}x${h} ${lang}: hit and light on page one, no scroll`);
       await page.click('#setMore'); assert.ok(await page.isVisible('[data-setting="music"]') && await page.isHidden('[data-setting="hit"]') && await fits(), `${w}x${h} ${lang}: page two fits`);
     }
+    // The buttons write their keys, and the next run reads them.
+    await page.click('#setMore'); await page.click('[data-setting="hit"] [data-value="short"]'); await page.click('[data-setting="lamp"] [data-value="band"]');
+    assert.deepEqual(await page.evaluate(() => [localStorage.getItem('lantern:set:hit'), localStorage.getItem('lantern:set:lamp'), window.lanternSet().hit, window.lanternSet().lamp]), ['short', 'band', 'short', 'band'], 'Settings saves both');
     await page.setViewportSize({ width: 390, height: 844 });
     // Dares, boards and today's river use one rule: the default grace and the flame light, whatever the settings say.
     const off = { ...returning, 'lantern:set:hit': 'short', 'lantern:set:lamp': 'band', 'lantern-intro': '["endless"]', 'lantern-name': 'Ada', 'lantern-share': '1', 'lantern-board-id': '11111111-2222-4333-8444-555555555555' };
@@ -2397,13 +2400,15 @@ const GAMES = {
     await open({ 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-music': '0' }); await page.click('#toModes');
     assert.deepEqual(Object.fromEntries(await modes()), { daily: 'open', tide: 'Reach dawn 1 to open', spark: 'Reach dawn 2 to open', endless: 'Reach dawn 3 to open', tower: 'Reach dawn 4 to open', duet: 'Reach dawn 5 to open', flame: 'Reach dawn 6 to open', race: 'Reach dawn 7 to open' }, 'one mode open, the rest say their dawn');
     assert.match(await page.textContent('#modesNow'), /^1 of 8 open/);
-    await open({ ...returning, 'lantern-best-endless': '40', 'lantern-duet': '{}' }); await page.click('#toModes');
+    await open({ ...returning, 'lantern-best-endless': '40', 'lantern-mode-duet:save': '{}' }); await page.click('#toModes');
     assert.deepEqual((await modes()).filter(([, v]) => v === 'open').map(([id]) => id).sort(), ['daily', 'duet', 'endless', 'spark', 'tide'], 'night 3 opens three; a best and a Duet save keep theirs');
     // Links into a mode work for a new player, and the menu then keeps that mode open.
-    for (const id of ['tide', 'spark', 'race']) {
+    for (const id of ['race', 'spark', 'tide']) {
       await open({ 'lantern-music': '0' }, `&mode=${id}`); await until(page, () => window.lanternState().screen === 'mode' && window.lanternMode(), `the ${id} card`);
       assert.equal((await page.evaluate(() => window.lanternMode().id)), id, `?mode=${id} opens for a new player`);
     }
+    await page.click('#modePlay'); await until(page, () => window.lanternState().playing, 'a Tide run'); await page.evaluate(() => { localStorage.setItem('lantern-tutorial', '1'); localStorage.setItem('lantern-hint', '1'); }); await page.goto(`${base}/lantern/?lang=en`); await until(page, () => window.lanternState?.().screen === 'menu', 'menu'); await page.waitForLoadState('networkidle');
+    await page.click('#toModes'); assert.deepEqual((await modes()).filter(([, v]) => v === 'open').map(([id]) => id).sort(), ['daily', 'tide'], 'a mode played from a link stays open on the menu');
     await open({ 'lantern-music': '0', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern:set:hit': 'short', 'lantern:set:lamp': 'band' }, '&dare=k2j9x.7.1.Sam'); await until(page, () => !document.getElementById('dareCard').hidden, 'the dare');
     await page.click('#dareGo'); await until(page, () => window.lanternState().playing, 'the dare starts');
     assert.deepEqual(await page.evaluate(() => [window.lanternState().endless, window.lanternSim().pass, window.lanternState().lit]), [true, true, true], "a new player's dare runs on the endless river with the fixed rule");
@@ -2439,11 +2444,15 @@ const GAMES = {
     await open(returning); await play(); await page.evaluate(() => { window.lanternSim().safe = 9999; });
     const rim = await page.evaluate(async () => {
       const s = window.lanternSim(), rock = { kind: '', len: 0, on: true, a: 0, w: 0, b: 0, wy: 0, ph: 0, phy: 0, vy: 0, ice: false, grazed: false, x: 0.5, x0: 0.5, y: 0, y0: 0, rad: 0.05 }; s.rocks = [rock];
-      const end = performance.now() + 300; await new Promise(done => { const hold = () => { s.light = 0.2; s.warm = 1; rock.x = rock.x0 = s.x; rock.y = rock.y0 = s.y + 1.25; if (performance.now() < end) requestAnimationFrame(hold); else done(); }; hold(); });
-      const [x, y, r] = window.lanternAt(rock.x, rock.y, rock.rad), c = document.getElementById('c'), k = c.width / innerWidth, L = [];
-      const px = c.getContext('2d').getImageData(Math.round((x - r) * k), Math.round((y - r) * k), Math.round(2 * r * k), Math.round(2 * r * k)).data;
-      for (let i = 0; i < px.length; i += 4) L.push(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]); L.sort((a, b) => a - b); s.rocks = [];
-      return { past: window.lanternState().litAhead < 1.25, edge: Math.round(L[Math.floor(L.length * 0.98)]) };
+      // The rim's glint pulses (period about 2 s), so the brightest of the frames over 2.2 s is read.
+      const c = document.getElementById('c'), k = c.width / innerWidth, end = performance.now() + 2200; let edge = 0;
+      await new Promise(done => { const hold = () => {
+        s.light = 0.2; s.warm = 1; rock.x = rock.x0 = s.x; rock.y = rock.y0 = s.y + 1.25;
+        const [x, y, r] = window.lanternAt(rock.x, rock.y, rock.rad), px = c.getContext('2d').getImageData(Math.round((x - r) * k), Math.round((y - r) * k), Math.round(2 * r * k), Math.round(2 * r * k)).data, L = [];
+        for (let i = 0; i < px.length; i += 4) L.push(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]); L.sort((a, b) => a - b); edge = Math.max(edge, L[Math.floor(L.length * 0.98)]);
+        if (performance.now() < end) requestAnimationFrame(hold); else done();
+      }; hold(); });
+      s.rocks = []; return { past: window.lanternState().litAhead < 1.25, edge: Math.round(edge) };
     });
     assert.ok(rim.past && rim.edge >= 120, `a rock past the light's edge keeps its rim (${JSON.stringify(rim)})`);
     // The lab record keeps both settings and the pulses.

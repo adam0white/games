@@ -605,8 +605,8 @@ function modeEarned(id) {
   if ([].concat(store.json('lantern-intro', []) ?? []).includes(id)) return true;
   if (id === 'endless') return whole(store.get('lantern-best-endless'), 0, Number.MAX_SAFE_INTEGER) > 0;
   if (id === 'tower') return whole(store.get('lantern-best-level'), 0, LEVELS * SECTORS) > 0 || towerAt() > 1 || whole(store.get('lantern-tower-floor'), 0, FLOORS) > 0 || whole(store.get('lantern-best-tower'), 0, FLOORS) > 0;
-  if (id === 'race') return read('lantern-race-played') !== null;
-  return ['spark', 'tide', 'duet'].includes(id) && read(`lantern-${id}`) !== null;
+  const old = { tide: ['lantern-tide:night'], duet: ['lantern-duet:v1'], race: ['lantern-race-played', 'lantern-race-best'], flame: ['lantern-mode-flame:played'] }[id] ?? [];
+  return [`lantern-mode-${id}:save`, ...old].some(k => read(k) !== null); // each mode's own save (modes/*.js KEY), or the key it moved from
 }
 const modeOpen = id => !UNLOCK.includes(id) || UNLOCK.indexOf(id) <= dawnsReached() || modeEarned(id);
 function modeLocks() {
@@ -1502,7 +1502,7 @@ const AGAIN_BUTTONS = [['sameRiver', true], ['wonSameRiver', true], ['wonNewRive
 const againPrice = same => Math.max(1, Math.ceil(statsValue(runBought) * (same ? AGAIN_SAME : AGAIN_NEW)));
 function againShow(story, fresh = false) { // fresh: the card has just set the buttons' own words
   const row = $('againRow'), on = Boolean(story && runBought);
-  if (fresh) for (const [id] of AGAIN_BUTTONS) $(id).dataset.plain = $(id).textContent;
+  if (fresh) { againOn = false; for (const [id] of AGAIN_BUTTONS) $(id).dataset.plain = $(id).textContent; } // off on every new card: nothing is spent without a tap there
   row.hidden = !on; if (!on) return;
   const list = STAT.filter(id => runBought[id] > 0).map(id => t('statLevel', { label: t(`stat_${id}`), n: runBought[id] })).join(', ');
   const full = statsValue(runBought), same = againPrice(true), other = againPrice(false);
