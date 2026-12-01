@@ -807,12 +807,12 @@ const GAMES = {
     // Crashes, victories and abilities play on the whole screen (note #112), over and over, change nothing and send nothing.
     for (const [id, field] of [['bolt', 'crash'], ['vbow', 'win']]) {
       await page.locator(`[data-item="${id}"]`).scrollIntoViewIfNeeded(); await page.click(`[data-item="${id}"]`); assert.equal(await page.isVisible('#shop'), true, `the first tap on ${id} switches it and shows nothing`);
-      await sleep(300); const before = await saved(), sent = labSent(page).length; await page.locator(`[data-item="${id}"]`).scrollIntoViewIfNeeded(); const top = await page.evaluate(() => document.querySelector('#shop > div').scrollTop);
+      await sleep(300); const before = await saved(), sent = labSent(page).length; await page.locator(`[data-item="${id}"]`).scrollIntoViewIfNeeded(); const top = await page.evaluate(() => document.getElementById('shopList').scrollTop);
       await page.click(`[data-item="${id}"]`); assert.equal(await page.isVisible('#shop'), false, `the second tap shows ${id}`);
       await until(page, x => window.lanternState()[x[1]] === x[0], `${id} plays in the shop`, 4000, [id, field]);
       await until(page, x => window.lanternState()[x[1]] !== x[0], `${id} ends`, 5000, [id, field]); await until(page, x => window.lanternState()[x[1]] === x[0], `${id} plays again`, 5000, [id, field]);
       await page.click('#look'); st = await state(); assert.equal(st.crash, null, 'no wreck is left after a look'); assert.equal(st.win, null);
-      assert.deepEqual(await saved(), before, 'showing changes no save'); assert.equal(labSent(page).length, sent, 'showing sends nothing'); assert.ok(Math.abs(await page.evaluate(() => document.querySelector('#shop > div').scrollTop) - top) < 2, 'the shop comes back where it was');
+      assert.deepEqual(await saved(), before, 'showing changes no save'); assert.equal(labSent(page).length, sent, 'showing sends nothing'); assert.ok(Math.abs(await page.evaluate(() => document.getElementById('shopList').scrollTop) - top) < 2, 'the shop comes back where it was');
     }
     // Each ability is shown doing its work (note #123): staged on a short real river, by the clock. Nothing is saved or sent. The first
     // tap switches it (or says only two can be on); the second shows it.
@@ -2199,10 +2199,115 @@ const GAMES = {
         const clear = await page.evaluate(() => {
           const a = document.getElementById('pauseLanguage').getBoundingClientRect(), words = document.createRange(), sw = document.querySelector('#recordCard .lab-toggle input');
           words.selectNodeContents(document.getElementById('title')); const r = sw?.getBoundingClientRect();
-          return { overlap: [...words.getClientRects()].some(b => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom), controls: !document.getElementById('pauseControls').hidden, switchOn: Boolean(r && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth) };
+          const t = words.getBoundingClientRect(), upright = innerHeight > innerWidth; // upright, the button has a row of its own above the title (third blind pair, 2026-12-01)
+          return { overlap: [...words.getClientRects()].some(b => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom), above: !upright || (a.bottom <= t.top - 12 && a.top >= 0), controls: !document.getElementById('pauseControls').hidden, switchOn: Boolean(r && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth) };
         });
-        assert.deepEqual(clear, { overlap: false, controls: true, switchOn: true }, label);
+        assert.deepEqual(clear, { overlap: false, above: true, controls: true, switchOn: true }, label);
       }
+    }
+  },
+  async 'lantern round four'(page) {
+    // The third pair of blind first players (2026-12-01): EN at 390x844 upright, TR at 844x390 on its side. Each fix has a line here.
+    const returning = { 'lantern-night': '3', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '120', 'lantern-steer-independent': '1', 'lantern:set:river': 'classic', 'lantern-music': '0', 'notes.k': 'check' };
+    const open = async (lang, entries = returning) => {
+      await page.goto(`${base}/lantern/?lang=${lang}`);
+      await page.evaluate(entries => { localStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, entries);
+      await page.goto(`${base}/lantern/?lang=${lang}`);
+      await until(page, () => window.lanternState?.().screen === 'menu', 'menu');
+    };
+    const play = async () => { await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run'); };
+    const upright = { width: 390, height: 844 }, sideways = { width: 844, height: 390 };
+    // 1. Look-ahead. Every TR death was a rock seen under a second before impact. On its side the boat rests lower and the lit route runs
+    // to the top, so the lit river ahead is at least as long as upright; the run's lines, Dawn % and its bar sit beside the river.
+    // Measured from rendered pixels (NOTES, round four): warning time on its side went from 0.92 s to 1.63 s, upright 1.47 s.
+    const lit = () => page.evaluate(() => { const { row, reach, unit } = window.lanternState(); return (row - reach) * innerHeight / unit; });
+    const rockAt = ahead => page.evaluate(async ahead => {
+      const s = window.lanternSim(); Object.assign(s, { safe: 9999, embers: [], next: Infinity }); s.light = 1;
+      const rock = { kind: '', len: 0, on: true, a: 0, w: 0, b: 0, wy: 0, ph: 0, phy: 0, vy: 0, ice: false, grazed: false, x: 0.5, x0: 0.5, y: s.y + ahead, y0: s.y + ahead, rad: 0.05 }; s.rocks = [rock];
+      const say = document.getElementById('say'), warn = document.getElementById('warn'); say.textContent = 'Kayalar bir can götürür. Yanlarından geç.'; say.style.opacity = '1'; warn.textContent = 'Alev azalıyor'; warn.classList.add('on');
+      const end = performance.now() + 400; await new Promise(done => { const hold = () => { rock.y = rock.y0 = s.y + ahead; if (performance.now() < end) requestAnimationFrame(hold); else done(); }; hold(); });
+      const [x, y, r] = window.lanternAt(rock.x, rock.y, rock.rad), c = document.getElementById('c'), k = c.width / innerWidth;
+      const px = c.getContext('2d').getImageData(Math.round((x - r) * k), Math.round((y - r) * k), Math.max(1, Math.round(2 * r * k)), Math.max(1, Math.round(2 * r * k))).data; let top = 0;
+      for (let i = 0; i < px.length; i += 4) top = Math.max(top, 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]);
+      const boxes = ['say', 'warn', 'big', 'dawnBar', 'hud', 'pause', 'rival', 'fedNote'].flatMap(id => { const el = document.getElementById(id); if (!el || el.hidden || getComputedStyle(el).display === 'none' || Number(getComputedStyle(el).opacity) < 0.5) return [];
+        if (['say', 'warn', 'big'].includes(id)) { const range = document.createRange(); range.selectNodeContents(el); return [...range.getClientRects()].map(b => [id, b]); } return [[id, el.getBoundingClientRect()]]; });
+      const river = [innerWidth / 2 - window.lanternState().unit / 2, innerWidth / 2 + window.lanternState().unit / 2];
+      say.style.opacity = '0'; warn.classList.remove('on');
+      return { onScreen: y - r >= 0, top: Math.round(top), over: boxes.filter(([, b]) => b.width && b.right > river[0] && b.left < river[1] && b.top < y + r).map(([id]) => id) };
+    }, ahead);
+    await page.setViewportSize(upright); await open('en'); await play(); const tall = await lit();
+    await page.setViewportSize(sideways); await open('tr'); await play(); const wide = await lit(), sideRock = await rockAt(1.1);
+    assert.ok(tall > 1.1 && wide >= tall, `the lit river ahead on its side is at least as long as upright (${wide.toFixed(2)} against ${tall.toFixed(2)} river widths)`);
+    assert.deepEqual({ ...sideRock, top: sideRock.top >= 100 }, { onScreen: true, top: true, over: [] }, `a rock 1.1 river widths ahead on its side, past where the old layout's light ended (0.89): on screen, lit (brightest ${sideRock.top}), under no line or HUD`);
+    await page.setViewportSize(upright);
+    // 3. Stats on retry, as the shop says: a stat is used up when the next night starts, and Same river does not bring it back.
+    await open('en', { ...returning, 'lantern-stats': '{"hearts":1}' }); await play();
+    const first = await page.evaluate(() => [window.lanternState().hearts, document.getElementById('say').textContent, localStorage.getItem('lantern-stats')]);
+    assert.ok(first[1].includes('Your stats are on for this run') && first[2] === '{}', `the bought heart is on and used up (${first})`);
+    await page.evaluate(() => { const s = window.lanternSim(); s.safe = 600; s.rocks = []; s.warm = 0; s.light = 0.0001; });
+    await until(page, () => window.lanternState().screen === 'card', 'the flame goes out', 15000);
+    await page.click('#sameRiver'); await until(page, () => window.lanternState().playing, 'Same river');
+    const again = await page.evaluate(() => [window.lanternState().hearts, document.getElementById('say').textContent, localStorage.getItem('lantern-stats')]);
+    assert.deepEqual([again[0], again[1].includes('stats'), again[2]], [first[0] - 1, false, '{}'], 'Same river runs without the spent stat and says nothing about stats');
+    // 6. A spoken line never shows behind a card.
+    await page.evaluate(() => { const say = document.getElementById('say'); say.textContent = 'Missed that one.'; say.style.opacity = '1'; }); await page.keyboard.press('Escape'); await until(page, () => window.lanternState().paused, 'paused');
+    assert.equal(await page.evaluate(() => document.getElementById('say').style.opacity), '0', 'the pause card hides the spoken line');
+    // 4 and 5. On its side, Game mode and the shop show Back and every line, with nothing cut off.
+    await page.setViewportSize(sideways);
+    for (const lang of ['en', 'tr']) {
+      await open(lang); await page.click('#toModes');
+      const modes = await page.evaluate(() => { const box = document.querySelector('#modes > div'), back = box.querySelector('.back').getBoundingClientRect();
+        return { back: back.top >= 0 && back.bottom <= innerHeight && back.right <= innerWidth, lines: [...box.querySelectorAll('small, button')].filter(el => el.getClientRects().length).every(el => { const b = el.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth; }), scrolls: box.scrollHeight > box.clientHeight + 1 }; });
+      assert.deepEqual(modes, { back: true, lines: true, scrolls: false }, `${lang} Game mode on its side`);
+      await page.click('#modes .back'); await page.click('#toShop');
+      const shop = await page.evaluate(() => { const back = document.querySelector('#shop .back').getBoundingClientRect(), list = document.getElementById('shopList'); list.scrollTop = 1e6; const after = document.querySelector('#shop .back').getBoundingClientRect();
+        return { back: back.top >= 0 && back.bottom <= innerHeight && after.top === back.top, got: document.getElementById('got').getBoundingClientRect().bottom <= list.getBoundingClientRect().top + 1 || document.getElementById('got').getBoundingClientRect().right <= list.getBoundingClientRect().left + 1 }; });
+      assert.deepEqual(shop, { back: true, got: true }, `${lang} the shop on its side: Back stays put while the packs scroll; the purchase line is beside or above them`);
+    }
+    // 2. The rock line on a first run comes when the first rock is in reach and before any hit, even with the reeds line held up (TR on its
+    // side drifted into the reeds and the rock line came three seconds late; the old rule waited for the line to go).
+    await open('tr', { 'lantern-music': '0', 'notes.k': 'check' }); await play();
+    const rockLine = await page.evaluate(async () => {
+      const s = window.lanternSim(), say = document.getElementById('say'), end = performance.now() + 15000, hearts = s.hearts; let reach = null, said = null, hurt = null;
+      await new Promise(done => { const tick = () => { const t = s.t;
+        if (said === null && t > 4 && say.textContent !== 'Kayalar bir can götürür. Yanlarından geç.') { say.textContent = 'Sazlar seni tutar ve alevini azaltır. Açık suya yönel.'; say.style.opacity = '1'; } // another line held up when the rock comes
+        if (reach === null && s.rocks.some(k => !k.ice && (!k.kind || k.kind === 'hidden' || k.kind === 'chaser') && k.y - s.y > 0.15 && k.y - s.y < 1.3)) reach = t;
+        if (said === null && say.style.opacity === '1' && say.textContent === 'Kayalar bir can götürür. Yanlarından geç.') said = t;
+        if (hurt === null && s.hearts < hearts) hurt = t;
+        if (said !== null || performance.now() > end || window.lanternState().screen !== 'play') done(); else requestAnimationFrame(tick); }; tick(); });
+      return { reach, said, hurt };
+    });
+    assert.ok(rockLine.reach !== null && rockLine.said !== null && rockLine.said - rockLine.reach <= 0.25 && (rockLine.hurt === null || rockLine.said <= rockLine.hurt), `the rock line comes with the first rock and before the first hit (${JSON.stringify(rockLine)})`);
+    // 6. A reason in the practice is said once: missing embers again and again said "Missed that one." each time.
+    await page.setViewportSize(upright); await open('en'); await page.evaluate(() => document.getElementById('toTutor').click()); await until(page, () => window.lanternState().playing, 'the practice');
+    const missed = await page.evaluate(async () => {
+      const { centre, half } = await import('/lantern/sim.js?v=21');
+      const river = window.lanternSim(), firstX = river.x, limit = performance.now() + 40000, said = [], say = document.getElementById('say');
+      const keyEvent = (type, key) => window.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
+      let held = '', last = '';
+      const steer = x => { const dx = x - river.x, key = dx > 0.016 ? 'ArrowRight' : dx < -0.016 ? 'ArrowLeft' : ''; if (key === held) return; if (held) keyEvent('keyup', held); if (key) keyEvent('keydown', key); held = key; };
+      try {
+        while (performance.now() < limit && window.lanternState().screen === 'play' && (window.lanternState().tutorRepeats[1] || 0) < 3) {
+          const state = window.lanternState(), v = say.style.opacity === '1' ? say.textContent : '';
+          if (v !== last) { if (v) said.push(v); last = v; }
+          const pickup = river.embers.find(e => !e.got && e.y >= river.y - 0.1); let goal = river.x;
+          if (state.tutor === 0) goal = firstX + 0.19;
+          if (state.tutor === 1 && pickup) { const c = centre(river, pickup.y); goal = c + (pickup.x > c ? -1 : 1) * half(river, pickup.y) * 0.6; } // steer away from every ember
+          steer(goal); await new Promise(done => requestAnimationFrame(done));
+        }
+      } finally { if (held) keyEvent('keyup', held); }
+      return { missed: said.filter(v => v === 'Missed that one.').length, repeats: window.lanternState().tutorRepeats[1] };
+    });
+    assert.deepEqual(missed, { missed: 1, repeats: 3 }, 'three failed ember lessons say "Missed that one." once');
+    await page.setViewportSize(sideways);
+    // 6. The practice on its side: its line on at most two lines, clear of the HUD and the pause button; Skip beside the river.
+    for (const lang of ['en', 'tr']) {
+      await open(lang); await page.evaluate(() => document.getElementById('toTutor').click()); await until(page, () => window.lanternState().playing && window.lanternState().tutor === 0 && document.getElementById('tip').textContent.length > 10, 'the practice and its first line');
+      const tip = await page.evaluate(() => { const el = document.getElementById('tip'), range = document.createRange(); range.selectNodeContents(el); const lines = new Set([...range.getClientRects()].map(b => Math.round(b.top))).size, box = range.getBoundingClientRect();
+        const skip = document.getElementById('tutSkip'); skip.hidden = false; const k = skip.getBoundingClientRect(), half = window.lanternState().unit / 2; skip.hidden = true;
+        const clear = ['hud', 'pause'].every(id => { const b = document.getElementById(id).getBoundingClientRect(); return !(box.left < b.right && box.right > b.left && box.top < b.bottom && box.bottom > b.top); });
+        return { words: el.textContent.length > 10, lines: lines <= 2, clear, skip: k.left >= innerWidth / 2 + half && k.right <= innerWidth && k.bottom <= innerHeight }; });
+      assert.deepEqual(tip, { words: true, lines: true, clear: true, skip: true }, `${lang} the practice line and Skip on its side ${JSON.stringify(tip)}`);
     }
   },
   async 'lantern shop taps'(page) {
@@ -2355,8 +2460,8 @@ const GAMES = {
             const controls = [...document.querySelectorAll('#menu button, #ordinaryPlay, #recordMenu .lab-toggle, #recordMenu .lab-notice a, #notes-button')].filter(el => el.getClientRects().length);
             const content = [...document.querySelectorAll('#menuMain h1, #menuMain > p:not(:has(button)), #dareText, #recordMenu .lab-notice')].filter(el => el.getClientRects().length);
             const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-            const { x, unit } = window.lanternState();
-            const boatX = innerWidth / 2 + (x - 0.5) * unit, boatY = innerHeight * 0.76;
+            const { x, unit, row } = window.lanternState();
+            const boatX = innerWidth / 2 + (x - 0.5) * unit, boatY = innerHeight * row;
             const boat = { left: boatX - unit * 0.05, right: boatX + unit * 0.05, top: boatY - unit * 0.09, bottom: boatY + unit * 0.045 };
             const targets = controls.map(el => ({ name: el.id || el.className, box: el.getBoundingClientRect() }));
             for (const [i, { name, box }] of targets.entries()) {
@@ -2428,7 +2533,7 @@ const GAMES = {
       const s = window.lanternSim(), c = document.getElementById('c'), unit = Math.min(c.width, c.height * 0.62), left = (c.width - unit) / 2;
       Object.assign(s, { safe: 9999, embers: [], next: Infinity }); const rock = { ...ROCK, x: 0.5, x0: 0.5, y: s.y + 1.25, y0: s.y + 1.25, rad: 0.05 }; s.rocks = [rock];
       await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
-      const x = Math.round(left + rock.x * unit), y = Math.round(c.height * 0.76 - (rock.y - s.y) * unit), r = Math.round(0.05 * unit * 1.25);
+      const x = Math.round(left + rock.x * unit), y = Math.round(c.height * window.lanternState().row - (rock.y - s.y) * unit), r = Math.round(0.05 * unit * 1.25);
       const px = c.getContext('2d').getImageData(x - r, y - r, 2 * r, 2 * r).data; let top = 0;
       for (let i = 0; i < px.length; i += 4) top = Math.max(top, 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]);
       return Math.round(top);
@@ -2441,7 +2546,7 @@ const GAMES = {
       const s = window.lanternSim(), c = document.getElementById('c'), dpr = c.width / innerWidth, unit = Math.min(c.width, c.height * 0.62), left = (c.width - unit) / 2;
       const b = document.getElementById(id).getBoundingClientRect(), cx = (b.left + b.right) / 2 * dpr, cy = (b.top + b.bottom) / 2 * dpr, rock = { ...ROCK, x: (cx - left) / unit, x0: (cx - left) / unit, rad: 0.03 };
       s.rocks = [rock]; const end = performance.now() + 900;
-      await new Promise(done => { const hold = () => { rock.y = rock.y0 = s.y + (c.height * 0.76 - cy) / unit; if (performance.now() < end) requestAnimationFrame(hold); else done(); }; hold(); });
+      await new Promise(done => { const hold = () => { rock.y = rock.y0 = s.y + (c.height * window.lanternState().row - cy) / unit; if (performance.now() < end) requestAnimationFrame(hold); else done(); }; hold(); });
       const faded = [document.getElementById(id).classList.contains('see'), Number(getComputedStyle(document.getElementById(id)).opacity)];
       s.rocks = []; await new Promise(done => setTimeout(done, 700));
       return [...faded, document.getElementById(id).classList.contains('see')];
@@ -2482,12 +2587,24 @@ const GAMES = {
     assert.equal(await page.textContent('#hearts'), '♥♥♥');
     // The shop: a purchase writes its line without moving a button.
     await open({ ...returning, 'lantern-bank': '500' }); await page.click('#toShop');
-    const tops = () => page.evaluate(() => { const box = document.querySelector('#shop > div'), at = box.getBoundingClientRect().top - box.scrollTop; return [...document.querySelectorAll('#shop [data-stat], #shop [data-pack], #shop .back')].map(b => Math.round(b.getBoundingClientRect().top - at)); }); // within the shop's scrolling card
+    const tops = () => page.evaluate(() => { const box = document.getElementById('shopList'), at = box.getBoundingClientRect().top - box.scrollTop; return [...document.querySelectorAll('#shop [data-stat], #shop [data-pack]')].map(b => Math.round(b.getBoundingClientRect().top - at)).concat(Math.round(document.querySelector('#shop .back').getBoundingClientRect().top), Math.round(box.getBoundingClientRect().top)); }); // the packs within their scrolling list; Back and the list's top on the screen
     const before = await tops();
     await page.click('[data-stat="hearts"]'); assert.match(await page.textContent('#got'), /^Hearts 1 of/); assert.deepEqual(await tops(), before, 'a stat purchase moves no button');
     await page.click('[data-pack="boat"]'); await until(page, () => /^You found: .+!/.test(document.getElementById('got').textContent), 'the find', 9000);
-    const after = await tops(); assert.deepEqual(after.slice(0, 5), before.slice(0, 5), 'a short line after a long one moves no stat button');
-    assert.ok(await page.isVisible('#shopIntro'), 'the shop still says how it works');
+    const after = await tops(); assert.deepEqual(after, before, 'a pack purchase after a stat purchase moves no button');
+    // Third blind pair, 2026-12-01: the things to find come first, the purchase line sits above the scrolling packs and never over a row,
+    // the tap hint is said once, and How it works folds the rules away and opens them over the packs without moving a button.
+    const shopLayout = () => page.evaluate(() => { const got = document.getElementById('got').getBoundingClientRect(), list = document.getElementById('shopList').getBoundingClientRect(), first = document.querySelector('#packs > .pack');
+      return { first: Boolean(first?.querySelector('.items')), statsAfter: document.querySelector('#packs > .pack .stat')?.closest('.pack') !== first, clear: got.bottom <= list.top + 1, hints: [...document.querySelectorAll('#packs .pick.hint')].filter(p => p.textContent).length }; });
+    assert.deepEqual(await shopLayout(), { first: true, statsAfter: true, clear: true, hints: 1 }, 'packs first, the purchase line clear of the rows, one tap hint');
+    await page.evaluate(() => { document.getElementById('shopList').scrollTop = 1e6; }); assert.equal((await shopLayout()).clear, true, 'scrolled to the end, the purchase line still covers no row');
+    await page.evaluate(() => { document.getElementById('shopList').scrollTop = 0; });
+    assert.equal(await page.isVisible('#shopIntro'), false, 'the rules start folded');
+    assert.equal(await page.getAttribute('#shopHow', 'aria-expanded'), 'false');
+    await page.click('#shopHow'); assert.equal(await page.isVisible('#shopIntro'), true, 'How it works opens the rules'); assert.equal(await page.getAttribute('#shopHow', 'aria-expanded'), 'true');
+    assert.match(await page.textContent('#shopIntro'), /Crashes are what your boat does when a run ends on a rock or the bank, and victories are the show at dawn: both are only for show/, 'crashes and victories in plain words');
+    assert.deepEqual(await tops(), before, 'opening the rules moves no button');
+    await page.click('#shopHow'); assert.equal(await page.isVisible('#shopIntro'), false, 'a second tap folds them');
     // The record notice: in full on a first visit; one line, Details, Privacy and the switch for a returning player, with the full text kept.
     await open({});
     assert.equal(await page.evaluate(() => document.getElementById('recordMenu').classList.contains('brief')), false, 'a first visit shows the whole notice');
@@ -2632,7 +2749,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';
