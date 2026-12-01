@@ -1,12 +1,13 @@
 // The Today row on the root page (experiments/all/index.html, #today): the date, up to three dailies with ✓ when this
 // device has done them, one line from the shared tables, and the way to /today/. Read-only: it writes nothing.
-// The line names no player (owner, 2026-11-30): a count of people, and Today's river's best score or the bots' par.
+// The line names no player (owner, 2026-11-30): a count of people, and Today's river's best score or the bots' par
+// ("Beat the bot's 738 on today's river").
 // Without the pulse (offline, or the server down) the line is left out and nothing else changes. It follows the root
 // page's language: hub.js switches with kit/i18n.js, which sets <html lang>, and this row listens for that.
 import { words } from '../kit/i18n.js';
 import { readJson } from '../kit/save.js';
 import { TABLES } from './words.js';
-import { today as dailiesNow, utcDay } from './dailies.js';
+import { today as dailiesNow, utcDay, utcDate, withLang } from './dailies.js';
 import { model, fetchPulse, el } from './pulse.js';
 
 const { t, lang, setLang } = words(TABLES);
@@ -32,7 +33,8 @@ export function stripLine(p, tr, num) {
 function draw() {
   if (!box) return;
   const num = n => new Intl.NumberFormat(lang()).format(n);
-  const date = new Intl.DateTimeFormat(lang(), { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date());
+  // The UTC day, as on /today/: the boards and most dailies change at 00:00 UTC.
+  const date = utcDate(lang(), { weekday: 'short', day: 'numeric', month: 'short' });
   const head = el(document, 'span', 'ts-head'); head.append(el(document, 'b', null, t('title')), el(document, 'span', 'ts-date', date));
   const chips = el(document, 'span', 'ts-chips');
   for (const d of pickChips(dailiesNow({ json: k => readJson(k, null) }))) {
@@ -45,6 +47,8 @@ function draw() {
   box.replaceChildren(head, chips, line, el(document, 'span', 'ts-more', t('stripMore') + ' →'));
   // The link's own text is its name: no aria-label, so a screen reader hears the dailies and the line too.
   box.removeAttribute('aria-label');
+  // From the Turkish page, /today/ opens in Turkish too.
+  box.setAttribute('href', withLang('/today/', lang()));
 }
 // A page kept open (or brought back) past midnight UTC asks for the new day's pulse.
 function refresh() { if (pulse?.day && pulse.day !== utcDay()) { pulse = null; fetchPulse().then(p => { if (p) pulse = model(p); draw(); }); } else draw(); }

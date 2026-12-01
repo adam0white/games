@@ -30,25 +30,26 @@ export const GRAPEVINE_DAILY_AT = 25;
 
 // slug: the game's folder (its name comes from the catalogs); href: where Play goes, ?daily=1 opening the game's daily
 // itself (each game handles it, 2026-11-30); zone: 'utc' or 'local'.
-// read(store, day) gives { done, best: [wordKey, n] | null, days: [past days with a result], locked? }. A locked daily
-// (the game opens it later) links to the game itself, and the page shows when it opens instead of Play.
+// read(store, day) gives { done, best: [wordKey, n] | null, days: [past days with a result], locked?, seen? }. A locked daily
+// (the game opens it later) links to the game itself, and the page shows when it opens instead of Play. seen: this device
+// has a save for the game at all; a locked daily is shown only then (a first visit sees only dailies it can play).
 export const DAILIES = [
   { slug: 'lantern', href: '/lantern/?daily=1', zone: 'utc', read(store, day) {
     const r = obj(store.json('lantern-daily')); if (!r || !DAY.test(r.d)) return { done: false, best: null, days: [] };
     return { done: r.d === day, best: r.d === day ? ['points', int(r.s)] : null, days: [r.d] };
   } },
   { slug: 'grapevine', href: '/grapevine/?daily=1', zone: 'local', read(store, day) {
-    const s = obj(store.json('grapevine-save')) ?? {}, daily = obj(s.daily) ?? {}, late = obj(s.dailyLate) ?? {};
+    const save = obj(store.json('grapevine-save')), s = save ?? {}, daily = obj(s.daily) ?? {}, late = obj(s.dailyLate) ?? {};
     const locked = !(int(s.opened) > GRAPEVINE_DAILY_AT || Object.keys(daily).length || Object.keys(late).length);
     const n = int(daily[day]);
-    return { done: n > 0, best: n > 0 ? ['stars', Math.min(3, n)] : null, days: daysOf(daily).filter(k => int(daily[k]) > 0), locked };
+    return { done: n > 0, best: n > 0 ? ['stars', Math.min(3, n)] : null, days: daysOf(daily).filter(k => int(daily[k]) > 0), locked, seen: !!save };
   } },
   // Harvest shows Today's field once day 1 has a star (harvest/main.js menu, starsOf(1) > 0).
   { slug: 'harvest', href: '/harvest/?daily=1', zone: 'utc', read(store, day) {
     const save = obj(store.json('harvest-save')), d = obj(save?.daily) ?? {};
     const has = Object.hasOwn(d, day) && Number.isFinite(Number(d[day]));
     const locked = !(Array.isArray(save?.stars) && int(save.stars[0]) > 0) && !daysOf(d).length;
-    return { done: has, best: has ? ['kept', int(d[day])] : null, days: daysOf(d), locked };
+    return { done: has, best: has ? ['kept', int(d[day])] : null, days: daysOf(d), locked, seen: !!save };
   } },
   { slug: 'flock', href: '/flock/?daily=1', zone: 'utc', read(store, day) {
     const r = obj(store.json('night-flock-2:daily')); if (!r || !DAY.test(r.date)) return { done: false, best: null, days: [] };
@@ -82,9 +83,26 @@ export function today(store, now = new Date()) {
   const days = { utc: utcDay(now), local: localDay(now) };
   return DAILIES.map(d => {
     let r; try { r = d.read(store, days[d.zone]); } catch { r = null; }
-    return { slug: d.slug, href: d.href, zone: d.zone, done: false, best: null, days: [], locked: false, ...(r ?? {}) };
+    return { slug: d.slug, href: d.href, zone: d.zone, done: false, best: null, days: [], locked: false, seen: false, ...(r ?? {}) };
   });
 }
+
+// The dailies /today/ lists, in order: Lantern's river first, then the ones this device has played (done today or on
+// another day), then the rest in DAILIES order, locked ones last. A locked daily is left out for a device that never
+// opened its game.
+// shown: the first `n` (the featured river counts as one); more: the rest, behind "More dailies".
+export function listDailies(state, n = 4) {
+  const open = state.filter(d => !d.locked || d.seen);
+  const first = open.filter(d => d.slug === 'lantern'), played = open.filter(d => d.slug !== 'lantern' && (d.done || d.days.length));
+  const rest = open.filter(d => !first.includes(d) && !played.includes(d));
+  const list = [...first, ...played, ...rest.filter(d => !d.locked), ...rest.filter(d => d.locked)];
+  return { shown: list.slice(0, n), more: list.slice(n) };
+}
+
+// The page's day is the UTC day (the boards and most dailies change at 00:00 UTC), written in the reader's language.
+export const utcDate = (lang, opts, now = new Date()) => new Intl.DateTimeFormat(lang, { ...opts, timeZone: 'UTC' }).format(now);
+// From a Turkish page, links keep ?lang=tr: every game /today/ links to reads it (kit/i18n.js). English links stay bare.
+export const withLang = (href, lang) => (lang === 'tr' ? href + (href.includes('?') ? '&' : '?') + 'lang=tr' : href);
 
 // No streak and no day tracking (owner, 2026-11-30: no streaks, notifications or attention hooks): only each daily's
 // own ✓ and today's best. An old today:days key on a phone is left alone and never read.

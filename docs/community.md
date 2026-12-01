@@ -21,14 +21,14 @@ Counter-evidence: Adrian Hon found Puzzmo's percentile graphs discouraging ("bot
 A Wordle/Puzzmo daily ritual on top of the existing typed-name boards, made lively by labeled bots and true activity, with a small real group (testers, friends) as the first players. Money later through a tip jar, then itch.io and licensing; ads last. Promise now that the daily and the share card stay free.
 
 Build order:
-1. Today page: one daily per game, day-scoped boards. **Built 2026-11-30.**
-2. Spoiler-free share card per daily (Lantern has dare links; extend). **Built 2026-11-30** for seven dailies (`kit/daycard.js`); Lantern and Seed Sling not yet.
-3. Labeled bots that really play today's seed, as par lines. **Built for Lantern's daily.**
-4. True activity: new bests feed; human counts only. **Built.**
-5. Device streaks and personal trend, not percentiles. **Streak built.**
-6. Tables by link (Puzzmo clubs) + a name-claim token. **Clubs built 2026-11-30** for Lantern's Today's river: "Your clubs" on /today/, joined by `/today/?club=CODE` (kit/club.js, workers/lab-ai/src/club.mjs). Called clubs, not tables, because /today/ already calls the public boards "Today's tables" and lab-ai has turn-based tables at /lab-api/table/. Name-claim token not built.
+1. Today page: one daily per game, day-scoped boards. **Built** (2026-11-30; polished after the second visitor review, 2026-12-01).
+2. Spoiler-free share card per daily. **Built** (PR 571, `kit/daycard.js`; Sling in PR 612).
+3. Labeled bots that really play today's seed, as par lines. **Built** for Lantern's and Sling's dailies (PRs 551, 573, 576).
+4. True activity: new bests feed; human counts only. **Built** (PR 572: distinct people, not bests).
+5. Device streaks and personal trend. **Removed** by owner rule (2026-11-30): no streak and no day count; only each daily's own ✓ and today's best.
+6. Tables by link (Puzzmo clubs) + a name-claim token. **Built as friends' clubs** (PR 564; a link asks before joining, PR 611). Called clubs because /today/ already calls the public boards "Today's tables". Name-claim token not built.
 7. Follow channel: Atom feed (**built**), Discord with a daily webhook (needs Adam to create the server), newsletter (needs storage of emails and a sender; switched off).
-8. A weekly limited shared-state event (eieio style), rate-limited, with a kill switch.
+8. A weekly limited shared-state event (eieio style), rate-limited, with a kill switch. **Built as "Light the long river"** (PR 561), Lantern's weekly co-op distance.
 
 Income to prepare, switched off (kit/income.js): tip jar; a cosmetic supporter badge (reserve a board field, no gameplay edge); itch.io mirror with devlogs; embed/licensing build; paid archive later (needs accounts); ads last. Skip merch.
 

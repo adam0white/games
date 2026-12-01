@@ -6,6 +6,9 @@
 <meta name="theme-color" content="#0b0d14">
 <meta name="description" content="Today's daily games, the live boards and what changed lately at play.adamwhite.work.">
 <title>Today</title>
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/all/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/all/apple-touch-icon.png">
 <link rel="alternate" type="application/atom+xml" title="New at play.adamwhite.work" href="/feed.xml">
 <link rel="stylesheet" href="/all/hub.css">
 <link rel="stylesheet" href="/today/today.css">
@@ -15,17 +18,19 @@
   <div class="title">
     <h1 data-i18n="title">Today</h1>
     <p><time id="date"></time></p>
+    <p id="invite" class="invite" data-i18n="invite">Everyone gets the same daily games today. Play one, then see how others did.</p>
   </div>
   <button type="button" id="lang" class="lang" hidden></button>
 </header>
 <main>
-  <p class="back"><a href="/" data-i18n="back">← All games</a></p>
+  <p class="back"><a id="home" href="/" data-i18n="back">← All games</a></p>
   <section aria-labelledby="h-dailies">
     <h2 id="h-dailies" data-i18n="dailies">Today's dailies</h2>
     <p id="newAt" class="quiet"></p>
     <!-- The script puts Today's river here, big, and replaces the list with the other dailies and what this device did in them. -->
     <div id="featured" class="featured"></div>
     <ul id="dailies" class="dailies"><li><a href="/lantern/?daily=1">Lantern: Today's river</a></li><li><a href="/flock/?daily=1">Night Flock: Daily evening</a></li><li><a href="/sling/?daily=1">Seed Sling: Today's garden</a></li><li><a href="/small/night-bells/?daily=1">Night Bells: Daily peal</a></li></ul>
+    <details id="dailiesMore" class="dailies-more" hidden><summary></summary><ul id="dailiesRest" class="dailies"></ul></details>
   </section>
   <section aria-labelledby="h-clubs">
     <h2 id="h-clubs" data-i18n="clubsTitle">Your clubs</h2>

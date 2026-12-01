@@ -2,7 +2,8 @@
 .today-page main { max-width: 760px; }
 .today-page .top { max-width: 760px; }
 .today-page .title p { font-family: var(--sans); font-size: 15px; }
-.today-page section { margin-top: 28px; }
+/* The page's own sections only: a board, a club and the river card are sections too, and keep their own spacing. */
+.today-page main > section { margin-top: 28px; }
 .today-page h2 { margin-bottom: 10px; }
 .back { margin: 8px 0 0; font: 500 15px/1 var(--sans); }
 .back a, .today-page a { color: var(--amber); }
@@ -125,6 +126,29 @@ ul.club-rows { list-style: none; margin: 0; padding: 0; }
 .daily .play { padding: 7px 11px; font-size: 13.5px; }
 .dailies a.go { margin: 0; align-self: stretch; }
 /* hub.css pads .text for its game cards; a daily row has its own spacing. */
-.daily .text { padding: 0; gap: 1px 6px; flex: initial; }
+.daily .text { padding: 0; gap: 1px 6px; flex: 1 1 auto; }
 .foot { margin: 28px 0 8px; opacity: .75; font-size: 14px; }
 .foot a { display: inline-block; min-height: 44px; line-height: 44px; color: inherit; }
+
+/* The opening line under the date. */
+.today-page .title .invite { margin: 4px 0 0; color: var(--paper); font: 15px/1.45 var(--sans); max-width: 34em; }
+/* A daily row is a flex row: a ✓ only when done (no empty circles), the words, then Play. */
+.dailies a.go { display: flex; align-items: center; }
+.daily .mark { flex: none; }
+.daily .play { flex: none; margin-left: auto; }
+/* More dailies: a disclosure under the four in view. */
+.dailies-more { margin-top: 6px; }
+.dailies-more summary { min-height: 44px; display: flex; align-items: center; color: var(--amber); font: 600 15px var(--sans); cursor: pointer; }
+.dailies-more[open] summary { margin-bottom: 4px; }
+/* A bot's name and its tag (and in Lately the tag and the time) never wrap apart. */
+.who-bot { white-space: nowrap; }
+.rows-head { margin: 4px 0 2px; color: var(--dim); font: 600 11.5px/1.4 var(--sans); letter-spacing: .08em; text-transform: uppercase; }
+/* Light the long river: a card like the boards and clubs, in the page's type, with Play Lantern as a button. */
+.river-card { padding: 12px 14px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); font-family: var(--sans); }
+.river.lit .river-card { border-color: #ffd9a088; }
+.river-line { margin: 0; color: var(--paper); font: 600 16px/1.45 var(--sans); }
+.river-line .river-bar { margin-right: 4px; }
+.river-card .quiet { margin: 6px 0 10px; }
+.river-go { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 99px; background: var(--paper); color: #14151c !important; font: 600 15px/1 var(--sans); text-decoration: none; }
+.river-go:hover { background: #fff; }
+.club-tools .club-leave.armed { border-color: var(--amber); color: var(--amber); }
