@@ -1508,7 +1508,7 @@ Rooms. The Workers security review round 2 (PR 562) landed the same day with the
 Not fixed: a reload mid-match replays every past event as a toast and records the match again (`news()` during catch-up). By design: every page runs the whole sim and can read all of it; anyone with the link can join.
 
 Words, fixed: weevil setting names High Summer too and says cells, not steps; Timid says it plays as Steady in The Wall; Quarters house ants or young; the full-hill toast says how to dig Quarters; Store says 8 seeds, 8 meat; first steps: tap a pile, dig Quarters, take a ford, and the end line names the queen kill; clearer empty-pile, no-seeds, Recall-off and not-enough-seeds messages; Locked for closed missions; Leave to missions on the pause card; an empty heading no longer shows on Young (`.head[hidden]`).
-Words, proposed and left for a taste call: two effects are both called Thrift (a way of living and a craft) and two are Swift; the reviewer proposed "Small appetite" and "Quick hatch". Setting labels "The tree" and "Rival's hands" read as unclear.
+Words, renamed after review (the ids stay `thrift` and `swift`): the way of living Thrift is now "Small appetite" and Swift brood "Quick hatch", so Thrift and Swift name only the crafts. The war game has no Turkish words yet (bead "Turkish words for the game"); add these two when it does. Setting labels "The tree" and "Rival's hands" read as unclear.
 
 ## 2026-11-30: a copy for other sites
 
