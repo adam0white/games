@@ -39,6 +39,19 @@ test('play root is the all-games page and game paths reach assets', async () => 
   for (const path of ['/all/NOTES.md', '/all-x/', '/alley/']) assert.equal(await (await get(`https://play.adamwhite.work${path}`)).text(), 'asset', path);
   assert.equal(await (await get('https://play.adamwhite.work/rope/')).text(), 'asset');
 });
+test('icons a browser asks for at the root are the root page\'s icons', async () => {
+  // dist/ has no files at its top level, so with the real top-level list these were 404s (seen live, 2026-12-01).
+  const live = createHandler(games, [], ['all', 'rope']), seen = [];
+  const env = { ASSETS: { fetch: request => { seen.push(new URL(request.url).pathname); return new Response('icon'); } } };
+  for (const [path, file] of Object.entries({ '/favicon.ico': '/all/favicon.ico', '/apple-touch-icon.png': '/all/apple-touch-icon.png', '/apple-touch-icon-precomposed.png': '/all/apple-touch-icon.png' })) {
+    seen.length = 0;
+    const response = await live.fetch(new Request(`https://play.adamwhite.work${path}`), env);
+    assert.equal(response.status, 200, path);
+    assert.deepEqual(seen, [file], path);
+  }
+  // Other root names stay probes.
+  assert.equal((await live.fetch(new Request('https://play.adamwhite.work/favicon.png'), env)).status, 404);
+});
 test('old experiment links move permanently to the top level and keep the query', async () => {
   const cases = {
     '/proto/lantern/?x=1': '/lantern/?x=1', '/proto/lantern/': '/lantern/', '/proto/kit/save.js': '/kit/save.js',
