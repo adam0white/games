@@ -1389,6 +1389,6 @@ A reviewer reproduced seven faults and a bilingual review listed word fixes. Eac
 - Rebirths cap at 999: each rebirth needs every pack and all 50 nights again, so play does not reach it; the stars show five and then the count.
 - The tap guard is keyed on position as well as time, so it stops a double tap but not a fast tap elsewhere.
 
-**Checks.** PASS_COUNTS_HERE
+**Checks.** Node tests 202 pass; lab-ai worker tests 107 pass; `bots.mjs 30`, first-minute and all five mode bots ok; phone checks for lantern 17 of 17 on chromium and 17 of 17 on webkit. The Turkish dare result lines dropped the rival's name (it is already on the line above), which kept the 360x640 dare menu clear of the boat.
 
 **Unverified.** A real phone (the double tap was tested with Playwright touch taps, not a finger); the live `_headers` on Cloudflare (whether `/lantern/*` also covers `/lantern/`); a real browser with site data blocked (tested with a throwing getter, not a browser setting).
