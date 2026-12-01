@@ -201,6 +201,29 @@ export const labPages = {
     expect: { save: saves.bells, play: 'Play level 2' },
     touch: ringBell,
     hint: { delay: 1600, timing: { start: '#play' }, input: ringBell },
+    // The menu's belfry stays above the card (2026-12-01: on a Pixel 7, 412 x 915, a bell sat on the eyebrow and the frame
+    // crossed the "9-16" tab): at 320, 390 and 412 wide, in English and Turkish, every bell hangs above the card's first line.
+    async after(page, { until, base }) {
+      const size = page.viewportSize();
+      let drawn = 0;
+      for (const [width, height] of [[320, 568], [320, 640], [390, 844], [412, 915], [430, 932]]) for (const lang of ['en', 'tr']) {
+        await page.setViewportSize({ width, height });
+        await page.goto(`${base}/small/night-bells/?lang=${lang}&hint=0`); await until(page, () => window.bellsState?.().screen === 'menu', 'the menu');
+        await page.waitForTimeout(300);
+        const { lowest, cardTop, belfry, bells } = await page.evaluate(() => {
+          const first = [...document.querySelectorAll('#menu .card > *')].find(e => e.offsetHeight), st = window.bellsState();
+          return { lowest: Math.max(0, ...st.positions.map(p => p.lowest)), bells: st.positions.length, cardTop: first.getBoundingClientRect().top, belfry: st.belfry };
+        });
+        const at = `${width} x ${height} ${lang}`;
+        // A phone whose card leaves too little sky draws no belfry on the menu: then no bells either.
+        if (!belfry) { assert.equal(bells, 0, `${at}: no belfry, no bells`); continue; }
+        drawn++;
+        assert.ok(bells > 0 && lowest < cardTop - 8, `${at}: the bells (lowest ${Math.round(lowest)}) hang above the menu's words (${Math.round(cardTop)})`);
+        assert.ok(belfry.base + 8 < cardTop, `${at}: the belfry's frame (to ${Math.round(belfry.base + 8)}) ends above the menu's words (${Math.round(cardTop)})`);
+      }
+      assert.ok(drawn >= 4, `the belfry is drawn on most of these phones (${drawn})`);
+      await page.setViewportSize(size);
+    },
   }),
   'small/night-channels': pageEntry('night-channels:save', saves.channels, 'night-channels:hint', {
     startsOnBoard: true, menu: '#gardens', sound: '#sound',
