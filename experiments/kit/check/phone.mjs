@@ -159,7 +159,8 @@ async function savedPhone(page, g) {
   const tune = () => page.evaluate(g.music.hook);
   if (g.music) {
     assert.equal(await page.textContent(g.music.button), g.music.on, 'music: on at first');
-    await until(page, hook => { const m = (0, eval)(hook)(); return m && m.on && m.kinds.includes('pad'); }, 'music: the score plays during a run', 8000, g.music.hook.toString());
+    // Polled from Node: an in-page eval of the hook is refused under a script-src without 'unsafe-eval' (WebKit).
+    for (let end = Date.now() + 8000; ; await page.waitForTimeout(100)) { const m = await tune(); if (m && m.on && m.kinds.includes('pad')) break; if (Date.now() > end) throw new Error('timed out waiting for: music: the score plays during a run'); }
   }
   await shot(page, 'play');
   await pause();
