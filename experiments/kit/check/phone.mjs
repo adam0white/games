@@ -2295,7 +2295,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     // A load the page or the check cut short (a reload, a preview frame taken down) is not a page error; WebKit reports
     // it as 'Load request cancelled', Chromium as net::ERR_ABORTED (Lantern nightly and the small home on a PR,
     // 2026-11-26). A missing file still fails through the 4xx response below.
-    page.on('requestfailed', r => { const why = r.failure()?.errorText ?? ''; if (/cancel|ERR_ABORTED|Blocked by Web Inspector/i.test(why)) return; // WebKit names a route.abort() 'Blocked by Web Inspector' errors.push(`request failed: ${r.url()} (${why})`); }); page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
+    page.on('requestfailed', r => { const why = r.failure()?.errorText ?? ''; if (/cancel|ERR_ABORTED|Blocked by Web Inspector/i.test(why)) return; errors.push(`request failed: ${r.url()} (${why})`); }); page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
     // Lantern's check is the longest: its seven ability showings (note #123) took it past 150 s on WebKit.
     // Cinderhill's ground shader on CI's software WebGL is another slow one, and 'lantern controls' plays six runs in 3D.
     // 'lantern controls' took about 65 s locally and passed 240 s on CI chromium's software WebGL in full runs (PR 516,
