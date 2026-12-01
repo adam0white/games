@@ -2039,7 +2039,7 @@ An eighth pair of blind first players. Difficulty and the owner's calls are unch
 
 **Changed assertions.** `lantern owner calls`: the `#againPrices` text. `lantern shop taps`: the pack hint. `lantern` (the main check): its `pick` helper now taps the Switch off button for an item that is on. `lantern compact menu and results` (the HUD fade): `#dawnBar` fades over a rock; `#big` never fades. Reed line text. Turkish `resultEmbers`.
 
-**Checks.** New `lantern round nine` (in `WITH.lantern`) covers items 1, 2, 3, 5 (ladder), 6, 7, 8, 9, 10, 11 and 13 and the `lantern-pulsed` key. On origin/main with the new phone.mjs it fails at item 2 (a finger tap 0.1 s after the card started the river). Results of the other checks are in the round's report (CHECKS below).
+**Checks.** New `lantern round nine` (in `WITH.lantern`) covers items 1, 2, 3, 5 (ladder), 6, 7, 8, 9, 10, 11 and 13 and the `lantern-pulsed` key. On origin/main with the new phone.mjs it fails at item 2 (a finger tap 0.1 s after the card started the river). After the last change: node tests 263 pass; lab-ai 150 pass; `npm run check:lane` 247 pass; `bots.mjs 30`, parity, `first-minute.mjs` and the five mode bots exit 0; the full phone `lantern` run passes on chromium (27 checks) and webkit (26). In one earlier run with both engines at once, `lantern first run` (chromium) and `lantern round five` (webkit) timed out under load; each passed alone, and the next full runs, one engine at a time, passed.
 
 **Not verified:** a real phone and real fingers; 3D and first person for items 9 and 11; whether the pulse lesson reads in time at 360x640; the dare row on a won card with both river buttons at 844x390 (the lost card with stats fits with 0 px to spare).
 
