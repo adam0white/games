@@ -83,7 +83,7 @@
 <script type="module">
 import {
   newSeason, card, choose, ack, course, sides, voice as voiceFor, heartState, garden, ending, toSave, fromSave, isPrefix, decisions,
-  BY_ID, LATER, DAYS, SAVE_KEY, LEGACY_KEY, YEAR, nextSeason, yearEnding, returnKey,
+  lanternLevel, BY_ID, LATER, DAYS, SAVE_KEY, LEGACY_KEY, YEAR, nextSeason, yearEnding, returnKey,
 } from './sim.js';
 import { sky, hills, figure, house, sack, coin, tree, orb, lantern, icon, sign, scene, wall, ornament, weed, fountain, roundRect, lightColour, rgba, mixRGB, WARM, COOL } from './art.js';
 import { t, lang, apply, setLang } from './words.js';
@@ -156,6 +156,7 @@ const voice = {
   step: () => noise(0.05, 0.025, 500),
   speak: () => { tone(587, 0.25, 0.04, 'triangle'); setTimeout(() => tone(740, 0.3, 0.035, 'triangle'), 90); },
   stone: () => tone(196, 0.35, 0.05, 'triangle', -30),
+  lamp: lighter => tone(lighter ? 660 : 220, 0.18, 0.025, 'sine', lighter ? 40 : -20),
 };
 
 // ---------------------------------------------------------------- lab and options
@@ -250,7 +251,7 @@ let springBack = null;   // { from, t0 }
 let wiggle = 0;
 let parts = [];          // effect icons flying to the village
 let banner = null;       // { n, t0 }
-let dispBlur = 0, dispVil = null, heartWas = null, heartPulse = 0;
+let dispBlur = 0, dispVil = null, heartWas = null, heartPulse = 0, dispLevel = null, lastHeart = null;
 let firstPickAt = null, loadAt = performance.now(), playAt = null, touched = false;
 let pickN = 0;
 function snapshot() {
@@ -287,7 +288,7 @@ function enterPlay(fresh) {
   show('play');
   playAt = playAt ?? performance.now();
   rec.start({ ...opts.snapshot(), seed: s.seed, day: s.day, acts: s.acts.length, fresh: !!fresh, lang: lang() });
-  dispBlur = s.blur; dispVil = { ...s.vil }; heartWas = heartState(s);
+  dispBlur = s.blur; dispVil = { ...s.vil }; heartWas = heartState(s); dispLevel = lanternLevel(s.heart); lastHeart = s.heart;
   shown = snapshot(); enter = now(); banner = { t0: now() };
   fx('day', voice.day, () => bump('#pause'));
 }
@@ -333,7 +334,10 @@ function onNews() {
 }
 function afterAct(heartBefore) {
   const h = heartState(s);
+  // the lantern answers every change of the heart, to the last day; a change of state also says so in words
   if (h !== heartBefore) { const order = ['heavy', 'uneasy', 'calm', 'light']; const lighter = order.indexOf(h) > order.indexOf(heartBefore); heartPulse = now(); fx('heart', () => voice.heart(lighter), () => { $('say').textContent = t('heart_' + h); }); }
+  else if (lastHeart !== null && s.heart !== lastHeart) { const lighter = s.heart < lastHeart; heartPulse = now(); fx('lamp', () => voice.lamp(lighter), null); }
+  lastHeart = s.heart;
   if (s.done) finishSeason();
   settleDay = shown.day;
   clearTimeout(actTimer);
@@ -413,7 +417,8 @@ function drawPlay(T) {
 }
 function drawHud(T) {
   const h = L.hud, st = s ? heartState(s) : 'calm', pulse = Math.max(0, 1 - (now() - heartPulse) / 0.8);
-  lantern(g, h.x + 20, h.y + 26, 26, st, T, pulse);
+  if (s) dispLevel = dispLevel === null ? lanternLevel(s.heart) : dispLevel + (lanternLevel(s.heart) - dispLevel) * 0.08;
+  lantern(g, h.x + 20, h.y + 26, 26, st, T, pulse, dispLevel);
   g.font = `700 ${portrait && W < 360 ? 16 : 18}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#ffe9c8';
   g.fillText((s?.season ?? 1) > 1 ? t('seasonDay', { s: s.season, n: s.day }) : t('dayOf', { n: s?.day ?? 1 }), h.x + 48, h.y + 16);
   for (let i = 0; i < DAYS; i++) {
@@ -837,7 +842,7 @@ const help = hint(canvas, {
 const centre = r => ({ x: Math.round(r.x + r.w / 2), y: Math.round(r.y + r.h / 2) });
 window.advisorsState = () => ({
   screen, paused, sound: prefs.sound, touched, settings: opts.snapshot(),
-  season: s?.season ?? null, year: s ? yearEnding(s) : null, day: s?.day ?? null, done: !!s?.done, blur: s?.blur ?? 0, shownBlur: +dispBlur.toFixed(3), heart: s ? heartState(s) : null, vil: s ? { ...s.vil } : null,
+  season: s?.season ?? null, year: s ? yearEnding(s) : null, day: s?.day ?? null, done: !!s?.done, blur: s?.blur ?? 0, shownBlur: +dispBlur.toFixed(3), heart: s ? heartState(s) : null, lantern: s ? +lanternLevel(s.heart).toFixed(3) : null, lanternDrawn: dispLevel === null ? null : +dispLevel.toFixed(3), vil: s ? { ...s.vil } : null,
   card: shown ? { kind: shown.c.kind, id: shown.c.id, from: shown.c.from, fromSeason: shown.c.fromSeason ?? null, line: lineOf(shown.c) } : null, sides: shown?.sides ?? null, busy: !!leaving, banner: !!banner,
   texts: shown ? Object.fromEntries(Object.entries(shown.panels).map(([k, p]) => [k, { who: p.who, text: p.text, mask: p.mask, later: !!p.later }])) : null, left: s?.left ?? 0,
   panels: L.panels ? { left: centre(L.panels.left), right: centre(L.panels.right) } : null, cardAt: L.card ? centre(L.card) : null,

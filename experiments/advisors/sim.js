@@ -38,6 +38,8 @@ export const LEGACY_KEY = 'advisors:season:v1'; // round 1: { v: 1, seed, acts }
 export const YEAR = 4;         // seasons in a village's year; the garden after the fourth shows the whole year
 // A new season's harvest adds to what the store kept: more hands bring in more (8, and 4 for each eight folk).
 export const harvest = folk => 8 + 4 * Math.ceil(folk / 8);
+export const HEART_MAX = 24; // the heart runs -24 (light) to 24 (heavy), wide enough that no season reaches the end before day 12
+export const LATE_FROM = 9, LATE_WEIGHT = 1.5; // from day 9, each turn of the heart weighs one step more
 export const TURN_WEIGHT = 0.5; // what one turn between care and the easy road adds to the heart
 export const START = { grain: 19, coins: 4, folk: 24, cheer: 2 };
 export const FAMILY = 3;       // folk in one family
@@ -174,7 +176,7 @@ export function newSeason(seed, opts = {}) {
   seed = seed >>> 0;
   const s = {
     v: SAVE_VERSION, seed, season: 1, day: 1, deck: deal(seed, 1, new Set()),
-    queue: [], pending: [], carry: [], log: [], acts: [], blur: 0, blurByDay: [], heart: 0, vil: { ...START },
+    queue: [], pending: [], carry: [], log: [], acts: [], blur: 0, blurByDay: [], heartByDay: [], heart: 0, vil: { ...START },
     items: [], left: 0, done: false, n: 0, strict: opts.strict !== false,
     blurStep: opts.blurStep ?? BLUR_STEP, excuses: {},
     chain: [], history: [], endings: [], past: [], returned: [], returns: {},
@@ -208,7 +210,7 @@ export function nextSeason(prev, seed, opts = {}) {
   const s = {
     v: SAVE_VERSION, seed, season: prev.season + 1, day: 1, deck: deal(seed, prev.season + 1, seen),
     queue: [], pending: prev.carry.map(p => ({ ...p, at: Math.max(1, Math.min(3, p.at - DAYS)) })), carry: [],
-    log: [], acts: [], blur: prev.blur, blurByDay: [], heart: Math.max(-6, Math.min(6, Math.round(prev.heart / 2))),
+    log: [], acts: [], blur: prev.blur, blurByDay: [], heartByDay: [], heart: Math.max(-3, Math.min(3, Math.round(prev.heart / 4))),
     vil: { grain: prev.vil.grain + harvest(prev.vil.folk), coins: prev.vil.coins, folk: prev.vil.folk + FAMILY * newcomers(prev.vil), cheer: Math.max(START.cheer, prev.vil.cheer - 2) },
     items: [], left: 0, done: false, n: 0, strict: opts.strict ?? prev.strict, blurStep: opts.blurStep ?? prev.blurStep,
     excuses: { ...prev.excuses }, chain: [...prev.chain, { seed: prev.seed, acts: prev.acts.slice() }],
@@ -247,6 +249,7 @@ function pastItem(s, c) {
 
 function startDay(s) {
   s.blurByDay[s.day] = s.blur; // the blur the player sees as the day opens
+  s.heartByDay[s.day] = s.heart; // and the heart
   const due = s.pending.filter(p => p.at === s.day);
   s.pending = s.pending.filter(p => p.at !== s.day);
   const winter = s.day >= WINTER ? [{ kind: 'winter', id: 'winter', day: s.day, from: null }] : [];
@@ -304,7 +307,7 @@ function apply(s, fx = {}) {
   v.coins = Math.max(0, v.coins + (fx.c ?? 0));
   v.folk = Math.max(FAMILY, v.folk + (fx.f ?? 0));
   v.cheer = Math.max(0, Math.min(9, v.cheer + (fx.ch ?? 0)));
-  s.heart = Math.max(-6, Math.min(9, s.heart + (fx.h ?? 0)));
+  s.heart = Math.max(-HEART_MAX, Math.min(HEART_MAX, s.heart + (fx.h ?? 0)));
 }
 // A family leaves the village: fewer folk, and an empty place in the garden.
 function leave(s, id, day, why) {
@@ -345,7 +348,10 @@ export function choose(s, side) {
   apply(s, co.fx);
   // A divided heart: each turn between care and the easy road weighs a little, so a keeper who wavers is never light.
   const prev = turns(s).at(-1);
-  if (dir && prev && prev.dir !== dir) s.heart = Math.min(9, s.heart + TURN_WEIGHT);
+  if (dir && prev && prev.dir !== dir) s.heart = Math.min(HEART_MAX, s.heart + TURN_WEIGHT);
+  // The season's last days weigh more: every choice for care or the easy road from day 9 on moves the heart one more
+  // step, so the lantern keeps moving to the end.
+  if (dir && s.day >= LATE_FROM) s.heart = Math.max(-HEART_MAX, Math.min(HEART_MAX, s.heart - dir * LATE_WEIGHT));
   s.log.push({ day: s.day, id: c.id, kind: c.kind, pick: side, mark, dir, from: c.from, root: c.root ?? c.id, ...(c.fromSeason ? { fromSeason: c.fromSeason } : {}), ...(c.variant ? { variant: c.variant } : {}) });
   s.acts.push(side);
   s.blur = Math.max(0, Math.min(1, +(s.blur - dir * s.blurStep).toFixed(4)));
@@ -405,7 +411,7 @@ function next(s) {
   s.queue.shift(); s.n++;
   if (s.queue.length) return;
   if (s.day >= DAYS) {
-    s.done = true;
+    s.done = true; s.heartByDay[DAYS + 1] = s.heart;
     // what was still on its way when the season closed stays unripe in the garden
     for (const p of s.pending) { const it = s.items.find(i => i.day === p.from && i.id === LATER[p.id].root); if (it) it.unripe = true; }
     s.pending = [];
@@ -440,9 +446,13 @@ export function favouriteExcuse(s) {
 }
 
 // How the keeper feels, never a number on screen.
+// The lantern's drawn level, 0.1 (heavy) to 1.36 (light), straight from the heart with no plateau, so every step of
+// the heart moves the lantern to the last day. art.js draws the flame 0.5 * size * level high and the glow
+// (1.3 + level) * size wide.
+export function lanternLevel(h) { return 0.73 - 0.63 / HEART_MAX * Math.max(-HEART_MAX, Math.min(HEART_MAX, h)); }
 export function heartState(s) {
   const h = s.heart;
-  return h <= -5 ? 'light' : h <= 0 ? 'calm' : h <= 4 ? 'uneasy' : 'heavy';
+  return h <= -9 ? 'light' : h <= 0 ? 'calm' : h <= 6 ? 'uneasy' : 'heavy'; // round 2: the heart runs wider (HEART_MAX, LATE_WEIGHT)
 }
 
 // The decisions made (news and winter are not decisions), and the turns between care and the easy road. Gifts,

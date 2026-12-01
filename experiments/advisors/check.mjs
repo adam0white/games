@@ -176,7 +176,7 @@ line('7. a v1 save from round 1 migrates and replays to the same season (golden 
     assert.deepEqual([s.day, s.done, s.vil, s.blur, s.left], [g.day, g.done, g.vil, g.blur, g.left], `seed ${g.save.seed}: the village`);
     assert.deepEqual({ trees: gd.trees, people: gd.people, walls: gd.walls, gates: gd.gates, doors: gd.doors, empty: gd.empty, unripe: gd.unripe }, g.garden, `seed ${g.save.seed}: the garden`);
     assert.equal(s.done ? ending(s) : null, g.ending);
-    assert.equal(SIM.heartState(s), SIM.heartState({ heart: g.heart }), `seed ${g.save.seed}: the heart`);
+    // the heart is not compared: round 2 weighs days 9 to 12 more (LATE_WEIGHT), on purpose; cards, village and garden are
     assert.equal(toSave(s).v, 2, 'a migrated save is written as v2');
   }
 });
@@ -341,9 +341,45 @@ line('year: careful reaches the orchard in every season and the year; always-coo
   }
 });
 
+// ---------------------------------------------------------------- the late season
+// The lantern's drawn level (sim lanternLevel, what art.js draws) must still move on days 9 to 12. One pixel of flame
+// at the HUD's lantern (size 26, flame 0.5 * size * level) is 1 / 13 of a level.
+const PX = 1 / 13, GLOW_PX = 1 / 26; // one pixel of flame height; one pixel of glow radius
+const PAGE = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+function lateMoves(ss, clampTo = null) {
+  const lv = d => { let h = ss.heartByDay?.[d]; if (h === undefined) return null; if (clampTo) h = Math.max(clampTo[0], Math.min(clampTo[1], h)); return SIM.lanternLevel?.(h) ?? null; };
+  const steps = [9, 10, 11, 12].map(d => (lv(d + 1) === null || lv(d) === null) ? 0 : Math.abs(lv(d + 1) - lv(d)));
+  const edge = h => clampTo ? (h < 0 ? h <= clampTo[0] : h >= clampTo[1]) : Math.abs(h) >= SIM.HEART_MAX;
+  const pinned = [9, 10, 11, 12].some(d => edge(ss.heartByDay?.[d] ?? 0));
+  return { moved: steps.filter(x => x >= GLOW_PX).length, total: Math.abs((lv(13) ?? 0) - (lv(9) ?? 0)), pinned };
+}
+line('late: the lantern still moves on days 9 to 12 for warm, cool and careful keepers, never pinned, in every season of the year', () => {
+  assert.equal(typeof SIM.lanternLevel, 'function', 'sim has no lanternLevel');
+  for (const name of ['always-warm', 'always-cool', 'careful']) {
+    let ok = 0, n = 0;
+    for (let seed = 1; seed <= 100; seed++) for (const ss of BOTMOD.playYear(name, seed)) { const m = lateMoves(ss); n++; if (m.moved >= 2 && m.total >= PX && !m.pinned) ok++; }
+    assert.ok(ok / n >= 0.9, `${name}: the lantern moved (a pixel of glow on 2 of the last 4 days, a pixel of flame in all, never pinned) in ${ok} of ${n} seasons`);
+  }
+  for (let h = -SIM.HEART_MAX; h < SIM.HEART_MAX; h++) assert.ok(SIM.lanternLevel(h) > SIM.lanternLevel(h + 1), `level not falling at ${h}`);
+  assert.ok(SIM.lanternLevel(-SIM.HEART_MAX) * 0.5 <= 0.7 && SIM.lanternLevel(SIM.HEART_MAX) > 0, 'the flame leaves the lantern');
+});
+line('late: known bad: the round-1 heart clamp (-6 to 9) pins the warm keeper’s lantern before day 9', () => {
+  let pinned = 0;
+  for (let seed = 1; seed <= 100; seed++) { const m = lateMoves(BOTMOD.play('always-warm', seed), [-6, 9]); if (m.pinned || m.moved < 2) pinned++; }
+  assert.ok(pinned >= 90, `only ${pinned} of 100 pinned`);
+});
+line('late: the page draws the lantern from lanternLevel and shows it in advisorsState', () => {
+  assert.match(PAGE, /lanternLevel\(/);
+  assert.match(PAGE, /lantern: s \? \+lanternLevel/);
+});
+line('late: what is still owed at the season’s close shows unripe in the garden', () => {
+  let seen = 0;
+  for (let seed = 1; seed <= 60; seed++) { const ss = BOTMOD.play('random', seed), gd = SIM.garden(ss); const owed = ss.carry.length; if (owed) { assert.ok(gd.unripe >= 1, `seed ${seed}: ${owed} owed, nothing unripe`); seen++; } }
+  assert.ok(seen > 10);
+});
+
 // ---------------------------------------------------------------- the garden as a place
 const LAYOUT = await import('./layout.js').catch(() => null);
-const PAGE = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 // the round-1 ring: each day's things on one spot of a ring, people stepped inward (the known bad layout)
 function ringLayout(items) {
   const place = new Map(), onDay = {};
