@@ -265,10 +265,15 @@
   #pause { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 44px; height: 44px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: #ffffff14; display: none; place-items: center; touch-action: none; }
   #pulseBtn { position: fixed; right: calc(14px + env(safe-area-inset-right)); bottom: calc(64px + env(safe-area-inset-bottom)); width: 60px; height: 60px; min-width: 0; min-height: 0; margin: 0; padding: 0; border-radius: 50%; display: none; place-items: center; touch-action: none; z-index: 5;
     background: radial-gradient(circle at 50% 42%, #ffe9b8 0, #ffaa50 34%, #3a1c08 78%, #1a0e04 100%); border: 2px solid #ffd9a0; box-shadow: 0 0 18px #ffaa5080; }
-  #pulseBtn::before { content: ''; width: 22px; height: 22px; background: #fff8e8; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
-  #pulseBtn.empty { filter: grayscale(.9) brightness(.55); }
-  html[data-view="first"] #pulseBtn { bottom: calc(26% + env(safe-area-inset-bottom)); } /* clear of the press pads' arrows at 0.9 of the height */
-  @media (orientation: landscape) and (max-height: 500px) { #pulseBtn { right: auto; left: calc(18px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom)); } } /* on its side the right margin holds the run's lines */
+  #pulseBtn { flex-direction: column; align-items: center; justify-content: center; gap: 1px; } #pulseBtn::before { content: ''; width: 26px; height: 22px; margin-top: 4px; background: linear-gradient(#fff8e8, #ffd890); clip-path: polygon(42% 100%, 58% 100%, 100% 10%, 80% 2%, 50% 0, 20% 2%, 0 10%); } /* round nine: a beam of light from the lamp, not a star (a blind player read the star as a force field) */
+  #pulseBtn.empty { filter: grayscale(.9) brightness(.55); } #pulseBtn.wait:not(.empty) { filter: brightness(.7); }
+  #pulseLabel { white-space: nowrap; color: #2a1405; font: 700 12px/1 Georgia, serif; pointer-events: none; } /* the price, on the button */
+  #pulseBtn.no { animation: pulse-no .32s; } @keyframes pulse-no { 25% { translate: -5px 0; } 75% { translate: 5px 0; } }
+  #pulseBtn.teach { animation: pulse-teach 1.1s ease-in-out infinite; } @keyframes pulse-teach { 50% { box-shadow: 0 0 0 8px #ffaa5066, 0 0 26px #ffd9a0; } }
+  #pulseTip { position: fixed; right: calc(14px + 60px + 12px + env(safe-area-inset-right)); bottom: calc(64px + env(safe-area-inset-bottom)); max-width: min(15em, calc(100vw - 120px)); padding: .35em .7em; border-radius: 12px; background: #0b1421e6; border: 1px solid #ffd9a0; color: #ffe6bd; font-size: 16px; line-height: 1.3; text-align: right; pointer-events: none; opacity: 0; transition: opacity .3s; z-index: 5; }
+  #pulseTip.on { opacity: 1; } #pulseTip:empty { display: none; }
+  html[data-view="first"] #pulseBtn, html[data-view="first"] #pulseTip { bottom: calc(26% + env(safe-area-inset-bottom)); } /* clear of the press pads' arrows at 0.9 of the height */
+  @media (orientation: landscape) and (max-height: 500px) { #pulseBtn { right: auto; left: calc(18px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom)); } #pulseTip { right: auto; left: calc(18px + 60px + 12px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom)); max-width: max(8em, calc(50vw - 31vh - 100px)); text-align: left; } } /* on its side the right margin holds the run's lines */
   #pause::before { content: ''; width: 4px; height: 16px; border: solid #ffd9a0aa; border-width: 0 5px; }
   #look { position: fixed; inset: 0; display: none; z-index: 5; } #look.on { display: block; } /* a shop look shown on the whole screen: one tap anywhere goes back */
   body.looking #notes-button { visibility: hidden; }
@@ -396,7 +401,7 @@
 <canvas id="c3" hidden></canvas>
 <canvas id="c"></canvas>
 <div id="hud"><div id="hearts"></div><div id="fuelRow"><svg id="fuelIcon" viewBox="0 0 16 20" aria-hidden="true"><path d="M9 0c1 5 6 8 6 12a7 7 0 1 1-14 0c0-3 2-5 4-7 0 2 1 4 2 4C9 6 9 3 9 0z"/></svg><div id="fuel" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" data-i18n-aria="fuel"></div><span id="fuelGain" aria-hidden="true"></span></div><div id="embers"><span class="dot"></span><span id="count">0</span></div><div id="powers"></div></div>
-<div id="big"></div><div id="dawnBar" aria-hidden="true"><div class="done"></div><div class="best" hidden></div></div><div id="heartLoss" aria-hidden="true"></div><div id="resumeBeat" role="status" hidden><span data-i18n="resumeReady">Ready</span><i></i></div><div id="reedGlow" aria-hidden="true"></div><div id="fedNote" role="status"></div><div id="fly" aria-hidden="true"></div><div id="rival" hidden></div><button id="tutSkip" hidden data-i18n="tutSkip">Skip</button>
+<div id="big"></div><div id="dawnBar" aria-hidden="true"><div class="done"></div><div class="best" hidden></div></div><div id="heartLoss" aria-hidden="true"></div><div id="resumeBeat" role="status" hidden><span data-i18n="resumeReady">Ready</span><i></i></div><div id="reedGlow" aria-hidden="true"></div><div id="pulseTip" role="status"></div><div id="fedNote" role="status"></div><div id="fly" aria-hidden="true"></div><div id="rival" hidden></div><button id="tutSkip" hidden data-i18n="tutSkip">Skip</button>
 <div id="warn" role="status"></div>
 <div id="say"></div>
 <div id="tip" aria-live="polite"></div>
@@ -582,8 +587,28 @@ const pulseK = now => { const a = (now - pulseAt) / PULSE_MS; return a < 0 || a 
 function pulse() { // the experiment's one button: some flame for a look far ahead. Never takes the flame to 0, which would end the run.
   const now = performance.now();
   if (!PULSE || !litRun() || !playing || paused || now - pulseAt < PULSE_GAP || s.light < PULSE_COST + 0.05) return false;
-  s.light -= PULSE_COST; pulseAt = now; pulses++; rec.event('pulse', { light: Number(s.light.toFixed(2)) }); hud(); fuelGain(t('pulseCost', { n: Math.round(PULSE_COST * 100) })); return true;
+  s.light -= PULSE_COST; pulseAt = now; pulses++; rec.event('pulse', { light: Number(s.light.toFixed(2)) }); hud(); fuelGain(t('pulseCost', { n: Math.round(PULSE_COST * 100) }));
+  if (!pulsed) { pulsed = true; store.set('lantern-pulsed', 1); pulseTeach(false); }
+  return true;
 }
+let pulsed = read('lantern-pulsed', '') === '1', pulseTaught = false, byKeys = false; // byKeys: the last steering came from the keyboard, so lines may name a key
+const pulseWords = () => { const l = $('pulseLabel'); if (l) l.textContent = t('pulseLabel', { n: Math.round(PULSE_COST * 100) }); };
+function pulseTap() {
+  if (!PULSE || !litRun() || !playing) return;
+  if (resumeAt) goOn(); // the look after Go on: a tap here means play
+  if (paused) return;
+  const b = $('pulseBtn'), now = performance.now();
+  if (pulse()) { b.classList.remove('no'); return; }
+  b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); // a refused tap shakes the button
+  fuelGain(t(s.light < PULSE_COST + 0.05 ? 'pulseLow' : 'pulseWait', { s: Math.max(1, Math.ceil((PULSE_GAP - (now - pulseAt)) / 1000)) }));
+}
+function pulseTeach(on) { // the pointer at the button in the first lit run, until the player has used it
+  const tip = $('pulseTip'); if (!tip) return;
+  if (on) { pulseTaught = true; tip.textContent = t('pulseTeach', { n: Math.round(PULSE_COST * 100) }); }
+  tip.classList.toggle('on', on); $('pulseBtn')?.classList.toggle('teach', on);
+  clearTimeout(pulseTeachTimer); if (on) pulseTeachTimer = setTimeout(() => pulseTeach(false), 7000);
+}
+let pulseTeachTimer = 0;
 if (PORTAL) for (const id of ['race', 'flame']) document.querySelector(`.mode[data-mode="${id}"]`)?.closest('.opt')?.remove(); // a portal copy has no rooms and no links to pass
 let gain = Number(query.get('gain')) || 1.3; // boat travel per finger travel; ?gain= to compare; the Settings card's "Steering feel" sets it (opts below)
 const store = { get: k => readNumber(k), set: write, json: readJson }; // keys and formats are listed in NOTES.md and must not change
@@ -789,6 +814,7 @@ document.addEventListener('touchstart', touched, { capture: true, passive: true 
 // Steering feel. The words follow the last pointer seen; a page that has seen no mouse says the finger words.
 let byMouse = false;
 for (const type of ['pointerdown', 'pointermove']) document.addEventListener(type, e => { byMouse = e.pointerType === 'mouse'; }, { capture: true, passive: true });
+document.addEventListener('pointerdown', () => { byKeys = false; }, { capture: true, passive: true }); // round nine: a touch or a click, so the lines name no key
 const steerKey = () => byMouse ? 'steerMouse' : 'steerRelative';
 document.addEventListener('click', e => {
   if (!e.detail) return;
@@ -844,13 +870,13 @@ function show(name) {
   resetDareShare();
 
   const play = name === 'play';
-  $('hud').style.display = $('big').style.display = play ? 'block' : 'none'; pauseButton.style.display = play ? 'grid' : 'none'; if (PULSE && $('pulseBtn')) $('pulseBtn').style.display = play && litRun() ? 'grid' : 'none';
+  $('hud').style.display = $('big').style.display = play ? 'block' : 'none'; pauseButton.style.display = play ? 'grid' : 'none'; if (PULSE && $('pulseBtn')) $('pulseBtn').style.display = play && litRun() ? 'flex' : 'none';
   $('dawnBar').style.display = play && dawnBarOn() ? 'block' : 'none';
   // Keyboard focus follows the screen (hub accessibility review, 2026-12-01): a run puts it on the pause button, the pause card and a
   // result card on their first action (#go: Go on, Play again), so it never stays on a button that is no longer shown.
   if (play) focusQuiet(pauseButton); else if (name === 'card') focusQuiet($('go'));
   if (!play) {
-    for (const id of ['fedNote', 'heartLoss', 'fuelGain', 'reedGlow']) $(id).classList.remove('on');
+    for (const id of ['fedNote', 'heartLoss', 'fuelGain', 'reedGlow', 'pulseTip']) $(id).classList.remove('on');
     for (const id of NOTES) { clearTimeout(cueTimers.get($(id))); $(id).textContent = ''; } // no passing note is left in the page when its run's screen goes (round eight)
     $('say').textContent = ''; // and the spoken line
     $('tutMeter').hidden = true;
@@ -1875,10 +1901,11 @@ function hud() {
   const flamePct = Math.round(flame);
   if (fuel.getAttribute('aria-valuenow') !== String(flamePct)) fuel.setAttribute('aria-valuenow', flamePct);
   fuel.style.setProperty('--level', `${flame}%`);
-  $('pulseBtn')?.classList.toggle('empty', s.light < PULSE_COST + 0.05);
+  $('pulseBtn')?.classList.toggle('empty', s.light < PULSE_COST + 0.05); $('pulseBtn')?.classList.toggle('wait', performance.now() - pulseAt < PULSE_GAP);
   $('fuelRow').classList.toggle('low', flame < 25);
   fuel.classList.toggle('low', flame < 25);
-  if (playing && !paused && !tutor && !mod && litRun() && !litSaid && !s.lesson && flame < 60 && s.t > 8) { litSaid = true; say(t('litHello') + ' ' + t('litPulse'), 6500); } // once a visit, when the light first shrinks; not over the start line or the lesson
+  if (playing && !paused && !tutor && !mod && litRun() && !litSaid && !s.lesson && flame < 60 && s.t > 8) { litSaid = true; say(t('litHello') + ' ' + t(byKeys ? 'litPulseKey' : 'litPulse'), 6500); } // round nine: a key is named only after the keyboard steered
+  if (playing && !paused && !tutor && !mod && litRun() && !pulsed && !pulseTaught && flame >= 80 && s.t > 1.2 && !document.body.classList.contains('steer-demo')) pulseTeach(true); // round nine: the first lit run at full flame // once a visit, when the light first shrinks; not over the start line or the lesson
   if (playing && !paused && !tutor && !mod) { if (flame >= 60) halfArmed = true; else if (halfArmed && flame < 50) { halfArmed = false; flameCue('half'); } }
   if (!lowSaid && playing && !paused && !tutor && flame < 25) {
     lowSaid = true; if (!mod) flameCue('low');
@@ -2242,7 +2269,7 @@ function pause(why) { // why: 'button', 'key', 'back' (the browser's Back), 'tur
 // during the look never steered until it was lifted: drag.js anchors a finger only at its touch-down, and during the look it was ignored.
 const RESUME_LOOK = 500, SLIDE_ENDS_LOOK = 12;
 const downs = new Map(); // fingers and pens down now: where each went down
-addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') downs.set(e.pointerId, { x: e.clientX, y: e.clientY }); }, true);
+addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' && !e.target.closest?.('#pulseBtn, #pause')) downs.set(e.pointerId, { x: e.clientX, y: e.clientY }); }, true); // round nine: a finger on the pulse or pause button never becomes the steering finger
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => downs.delete(e.pointerId), true);
 addEventListener('pointermove', e => {
   const at = downs.get(e.pointerId);
@@ -2291,8 +2318,13 @@ addEventListener('resize', () => {
   if (turned && playing && (!paused || resumeAt) && !mod?.pause) pause('turn');
 });
 pauseButton.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); pause('button'); });
-if (PULSE) { const b = document.createElement('button'); b.id = 'pulseBtn'; b.dataset.i18nAria = 'pulseBtn'; b.setAttribute('aria-label', t('pulseBtn')); pauseButton.after(b); } // shown during a run with the flame light (litRun)
-if (PULSE) $('pulseBtn').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); pulse(); }); // the flame-light experiment's pulse (LIT above)
+// Round nine (2026-12-01, a blind pair: EN took the round button for a force field, TR spent 12% flame before reading the line): the button
+// carries its name and price ("Light far · −12%") and a beam for an icon, and the first lit run at full flame points at it until the
+// player has used it once (lantern-pulsed). A refused tap (the 2.5 s gap, a flame too low) shakes the button and says why, so a tap is
+// never silent; a tap during the look after Go on ends the look and fires.
+if (PULSE) { const b = document.createElement('button'); b.id = 'pulseBtn'; b.dataset.i18nAria = 'pulseBtn'; b.setAttribute('aria-label', t('pulseBtn')); const l = document.createElement('span'); l.id = 'pulseLabel'; l.setAttribute('aria-hidden', 'true'); b.append(l); pauseButton.after(b); pulseWords(); } // shown during a run with the flame light (litRun)
+if (PULSE) $('pulseBtn').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); pulseTap(); });
+if (PULSE) $('pulseBtn').addEventListener('click', e => { if (e.detail === 0) pulseTap(); }); // Enter or Space on the focused button
 pauseButton.addEventListener('click', e => { if (e.detail === 0) pause('button'); }); // Enter or Space on the focused button
 onLeave(pause);
 const keys = new Set();
@@ -2310,8 +2342,8 @@ addEventListener('keydown', e => {
     return;
   }
   const key = e.key.toLowerCase();
-  if (PULSE && playing && litRun() && (key === 'arrowup' || key === 'w')) { e.preventDefault(); pulse(); return; }
-  if (playing && KEY_SIDE.has(key)) { e.preventDefault(); keys.add(key); deliberateSteer(); }
+  if (PULSE && playing && litRun() && (key === 'arrowup' || key === 'w')) { e.preventDefault(); byKeys = true; pulseTap(); return; }
+  if (playing && KEY_SIDE.has(key)) { e.preventDefault(); keys.add(key); byKeys = true; deliberateSteer(); }
 });
 addEventListener('keyup', e => {
   if (keys.delete(e.key.toLowerCase()) && !keys.size) { target = s.x; slide = 0; steer.rebase(); }
@@ -3056,6 +3088,7 @@ function redraw() {
   clearTimeout(sayTimer); clearTimeout(lowTimer); $('say').style.opacity = 0;
   for (const id of ['say', 'warn', 'fedNote', 'fuelGain', 'heartLoss']) { $(id).classList.remove('on'); $(id).textContent = ''; }
   if (tutor && $('tip').textContent) $('tip').textContent = tutorInstruction();
+  if (PULSE) { pulseWords(); if ($('pulseTip').classList.contains('on')) $('pulseTip').textContent = t('pulseTeach', { n: Math.round(PULSE_COST * 100) }); }
   shown = ''; timersShown = ''; if (playing) { hud(); powerTimers(); }
   if (paused) pauseText(); if (screen === 'mode') mod?.card($('modePanel'));
 }
