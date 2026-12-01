@@ -1067,7 +1067,8 @@ export const pageRuns = {
     assert.deepEqual(await moving(), ['rs-flow', 'rs-flicker', 'rs-twinkle'], 'the water, the flames and the stars move');
     await page.emulateMedia({ reducedMotion: 'reduce' }); assert.deepEqual(await moving(), ['none', 'none', 'none'], 'and stop under reduced motion'); await page.emulateMedia({ reducedMotion: null });
     { const size = page.viewportSize(); await page.setViewportSize({ width: 320, height: 640 }); await page.waitForTimeout(400);
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, '320 px: no sideways scroll with the pictures'); await page.setViewportSize(size); }
+      const wider = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth ? '' : `${document.documentElement.scrollWidth} > ${innerWidth}: ` + [...document.querySelectorAll('main *')].filter(e => e.getBoundingClientRect().right > innerWidth + 0.5).slice(0, 6).map(e => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}@${Math.round(e.getBoundingClientRect().right)}`).join(' '));
+      assert.equal(wider, '', '320 px: no sideways scroll with the pictures'); await page.setViewportSize(size); }
     await page.click('#lang'); assert.equal(await page.textContent('h1'), 'Bugün'); await until(page, () => /^ Bu haftanın nehri: 41 \/ 100\u00a0km · 7 oyuncu$/.test(document.querySelector('#river .river-line').textContent), 'the river card in Turkish');
     // In Turkish Lantern is Fener, as the game calls itself: the featured daily, the tables and the river's button.
     assert.equal(await page.textContent('.feat .game'), 'Fener'); assert.equal(await page.textContent('#river .river-go'), "Fener'i oyna");
