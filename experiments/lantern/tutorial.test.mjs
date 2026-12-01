@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { centre, create, DT, half } from './sim.js?v=20';
-import { againKey, createTutor, startTutor, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=2';
+import { centre, create, DT, half, whole, cleanStats, STATS } from './sim.js?v=21';
+import { againKey, createTutor, startTutor, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=4';
 
 function practice(seed = 2026) {
   const s = create(seed, 1, false, []), tutor = createTutor();
@@ -182,11 +182,22 @@ test('the first missed ember is a miss the page can name, and each repeat has it
 });
 
 test('every retry and miss names a cause the page has words for', async () => {
-  const { tables: words } = await import('./words.js?v=8');
+  const { tables: words } = await import('./words.js?v=10');
   for (const lang of Object.keys(words)) for (const why of WHY) assert.ok(words[lang][whyKey(why)], `${lang} ${whyKey(why)}`);
   for (const lang of Object.keys(words)) for (const key of ['tutSteerAgain', 'tutTiltAgain', 'tutPressAgain', 'tutEmberAgain', 'tutFadeAgain', 'tutHeartAgain', 'tutRockAgain', 'tutFieldAgain']) {
     const lines = [1, 2, 3].map(n => words[lang][againKey(key, n)]);
     assert.ok(lines.every(Boolean), `${lang} ${key}`);
     assert.equal(new Set(lines).size, 3, `${lang} ${key}: three distinct lines`);
   }
+});
+
+// Review round of 2026-11-30: a damaged save reads as numbers in range, and a run built from damaged stats is a normal run.
+test('damaged saves read as numbers in range', () => {
+  assert.deepEqual([whole('7', 0, 100), whole(250, 0, 100), whole(-3, 0, 100), whole('x', 0, 100), whole(Infinity, 0, 100), whole('9e999', 0, 100), whole(NaN, 0, 100), whole(2.9, 0, 100), whole(null, 1, 9)], [7, 100, 0, 0, 0, 0, 0, 2, 1]);
+  assert.deepEqual(cleanStats({ hearts: '9e999', barrier: 1e9, calm: -4, wick: 'x', pull: 2.7, gold: 5 }), { hearts: 0, barrier: 2, calm: 0, wick: 0, pull: 2 }, 'each stat from 0 to its top; an unknown key is dropped');
+  assert.deepEqual(cleanStats({ calm: 1 }), { calm: 1 }, 'a stat not saved stays absent'); assert.deepEqual(cleanStats(null), {}); assert.deepEqual(cleanStats('{"hearts":2}'), {});
+  const s = create(7, 3, false, [], { hearts: 'x', barrier: Infinity, calm: '2', wick: {}, pull: -1 });
+  assert.deepEqual(s.st, { hearts: 0, barrier: 0, calm: 2, wick: 0, pull: 0 }, 'the sim takes only whole stats in range');
+  for (const [k, v] of Object.entries(s.st)) assert.ok(Number.isInteger(v) && v >= 0 && v <= STATS[k], k);
+  assert.ok(Number.isFinite(s.calm) && Number.isFinite(s.take), 'the run’s numbers stay finite');
 });

@@ -3,12 +3,12 @@
 // come from archive/lab/lantern-duet/sim.js and use Lantern's night pace. This file draws them as the lab page did, with its own
 // camera, steers each boat from its own half of the screen, and keeps Duet's own save. How a mode plugs in is in ../NOTES.md
 // ("How a mode plugs in"); why Duet is built this way is under "Duet is a mode inside Lantern".
-import { create, step, centre, half, fall, progress, speed, NIGHTS } from './duet-sim.js?v=4';
+import { create, step, centre, half, fall, progress, speed, NIGHTS } from './duet-sim.js?v=6';
 import { hull, wake, reeds, stone, stoneRim } from '../looks.js?v=5';
 import { drag } from '../../kit/drag.js';
-import { hint } from '../../kit/hint.js?v=3';
+import { hint } from '../../kit/hint.js?v=4';
 import { read, readJson, writeJson } from '../../kit/save.js';
-import { t } from '../words.js?v=8';
+import { t } from '../words.js?v=10';
 
 // Save. lantern-mode-duet:save is { v: 1, best: { night, pct }, unlocked: nights open, played: runs }.
 // The lab page's save (lantern-duet:v1, { best, unlocked, sound }) is read once for its best and its nights, and never written.

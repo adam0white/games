@@ -1,7 +1,10 @@
 // Race rooms: only protocol rules here. Sockets and their short-lived attachments live in index.mjs.
 import { shownName } from './board.mjs';
 
-export const ROOM = { games: ['lantern-race'], sockets: 8, bytes: 200, messages: 12, windowMs: 1000, roundMs: 150_000, countdownMs: 4000, readyMs: 8000 };
+// helloMs (security review 2026-12-01; until then eight silent sockets from one sender filled Quick Race): a race socket
+// that has not sent hi within helloMs is closed at the next arrival or alarm (the page sends hi as its socket opens).
+// Relay rooms send no hi and are exempt.
+export const ROOM = { games: ['lantern-race'], sockets: 8, bytes: 200, messages: 12, windowMs: 1000, roundMs: 150_000, countdownMs: 4000, readyMs: 8000, helloMs: 15_000 };
 // Relay rooms (2026-11-24): two seats that pass short integer frames to each other and nothing else. No round, no name,
 // nothing stored. Thumb Duel plays one seeded duel on two phones in lockstep through one (experiments/kit/lockstep.js).
 // A duel sends its inputs about 20 times a second, so its rolling-second limit is 30 rather than the race's 12.
