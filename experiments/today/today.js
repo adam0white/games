@@ -8,11 +8,12 @@ import { today as dailiesNow, utcDay, knownDays, mergeDays, streak, weekCount, m
 import { model, fetchPulse, renderBoard, renderFeedItem, el } from './pulse.js';
 import { NEWS } from './news.js';
 import { gameName } from './names.js';
+import { startClubs } from './clubs.js';
 
 const { t, lang, setLang, apply, langs } = words(TABLES);
 const $ = id => document.getElementById(id);
 const store = { json: k => readJson(k, null) };
-let pulse = null, pulseState = 'waiting', state = [], run = 0, week = 0, mine = {};
+let pulse = null, pulseState = 'waiting', state = [], run = 0, week = 0, mine = {}, clubs = null;
 
 const num = n => new Intl.NumberFormat(lang()).format(n);
 const boardName = game => t('b_' + game);
@@ -81,7 +82,7 @@ function draw() {
   $('date').setAttribute('datetime', day);
   $('newAt').textContent = t('newAt', { time: nextAt() });
   $('lang').textContent = t('langCode'); $('lang').setAttribute('aria-label', t('switchLanguage')); $('lang').hidden = false;
-  drawDailies(); drawPulse(); drawNews(); drawFollow();
+  drawDailies(); drawPulse(); drawNews(); drawFollow(); clubs?.draw();
 }
 
 $('lang').addEventListener('click', () => {
@@ -94,8 +95,10 @@ addEventListener('pageshow', e => { if (e.persisted) { readDevice(); draw(); } }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { readDevice(); drawDailies(); } });
 
 readDevice(); draw();
+// Friends' clubs (clubs.js): drawn in draw() as well, so they follow the language.
+clubs = startClubs({ t, num });
 fetchPulse().then(p => { pulse = p ? model(p) : null; pulseState = pulse ? 'on' : 'off'; drawPulse(); if (pulse?.day) $('date').textContent = dayDate(pulse.day); });
 
 // For checks (experiments/kit/check/pages.mjs).
 window.todayState = () => ({ lang: lang(), pulse: pulseState, streak: run, week, mine, dailies: state.map(d => ({ slug: d.slug, done: d.done, locked: d.locked, best: d.best })),
-  boards: pulse ? pulse.boards.map(b => b.game) : [], feed: pulse ? pulse.feed.length : 0 });
+  boards: pulse ? pulse.boards.map(b => b.game) : [], feed: pulse ? pulse.feed.length : 0, clubs: clubs ? clubs.state() : null });

@@ -980,6 +980,49 @@ export const pageRuns = {
     assert.equal(await page.textContent('#today .ts-pulse'), '5 people played today · leading: Mira 1,240', 'the leader named is a person, not the bot above her');
     await page.click('#lang'); await until(page, () => /Bugün/.test(document.querySelector('#today .ts-head').textContent), 'the row follows the page\'s language');
     await page.click('#lang');
+    // Friends' clubs: a stand-in server. Opening /today/?club=CODE joins on this device and drops the parameter; a club
+    // shows who played today with no places; a hostile name stays text; Make adds a club; Invite copies its link; Leave
+    // forgets it here and tells the server; a full club says so.
+    const clubSent = [], clubRows = [{ g: 'lantern-daily', n: '<img src=x onerror=alert(1)>', s: 1500 }, { g: 'lantern-daily', n: 'Mira', s: 1240 }];
+    const clubs = { RAVEN234: { name: 'River crew', members: 2 }, FULLFULL: { name: 'Packed', members: 30 } };
+    await page.route('**/lab-api/club/**', route => {
+      const r = route.request(), code = new URL(r.url()).pathname.split('/').pop(), body = r.method() === 'POST' ? r.postDataJSON() : null;
+      clubSent.push({ code, body });
+      const reply = (status, out) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(out) });
+      if (code === 'new') { clubs.CREW2345 = { name: body.name.replace(/[<>]/g, ''), members: 1 }; return reply(200, { code: 'CREW2345', name: clubs.CREW2345.name }); }
+      const c = clubs[code]; if (!c) return reply(404, { error: 'none' });
+      if (body?.join) { if (c.members >= 30) return reply(409, { error: 'full' }); c.members++; return reply(200, { name: c.name, members: c.members }); }
+      if (body?.leave) { c.members--; return reply(200, { ok: true }); }
+      return reply(200, { name: c.name, members: c.members, day, rows: code === 'RAVEN234' ? clubRows : [] });
+    });
+    await page.goto(`${base}/today/?club=RAVEN234&lang=en`);
+    await until(page, () => window.todayState?.().clubs?.clubs[0]?.members === 3, 'the link joins the club');
+    assert.equal(new URL(page.url()).searchParams.has('club'), false, 'the address drops ?club=');
+    assert.match(clubSent[0].body.join, /^[a-z0-9]{24}$/, 'a join sends only a new member key');
+    assert.equal(await page.textContent('.club .club-name'), 'River crew');
+    assert.equal(await page.textContent('.club .club-who'), "Lantern · Today's river · 2 of 3 played today");
+    assert.deepEqual(await page.$$eval('.club .club-row', rows => rows.map(r => r.textContent)), ['<img src=x onerror=alert(1)>1,500', 'Mira1,240']);
+    assert.equal(await page.$('.club img, .club .place'), null, 'no element from a name, and no places');
+    assert.equal(await page.textContent('#clubNote'), 'You joined River crew.');
+    assert.ok(await page.$$eval('.board .row', r => r.length) >= 9, 'the public tables are still drawn');
+    await page.fill('#clubName', 'Sunday <b>'); await page.click('#clubMakeGo');
+    await until(page, () => window.todayState().clubs.clubs.length === 2, 'Make adds a club');
+    assert.equal(await page.textContent('.club[data-code="CREW2345"] .club-line'), 'Invite a friend: a club needs two.');
+    assert.match(await page.textContent('.club[data-code="CREW2345"] .club-note'), /^Club made\./);
+    await page.evaluate(() => { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } }, configurable: true }); });
+    await page.click('.club[data-code="CREW2345"] .club-invite');
+    await until(page, () => window.copied, 'Invite copies the link');
+    assert.equal(await page.evaluate(() => window.copied), `${base}/today/?club=CREW2345`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll with clubs');
+    await page.click('#lang'); assert.equal(await page.textContent('#h-clubs'), 'Kulüplerin'); assert.match(await page.textContent('.club .club-who'), /Bugün 3 kişiden 2 kişi oynadı/); await page.click('#lang');
+    await page.click('.club[data-code="RAVEN234"] .club-leave');
+    await until(page, () => window.todayState().clubs.clubs.length === 1, 'Leave forgets the club');
+    assert.deepEqual(clubSent.filter(x => x.body?.leave).map(x => x.body), [{ leave: clubSent[0].body.join }], 'leaving sends the same member key, once');
+    page.context().clubFull = true;
+    await page.goto(`${base}/today/?club=FULLFULL&lang=en`);
+    await until(page, () => /full/.test(document.querySelector('#clubNote').textContent), 'a full club says so');
+    assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('kit:clubs'))).list.map(c => c.c), ['CREW2345']);
+    await page.unroute('**/lab-api/club/**'); await page.evaluate(() => localStorage.removeItem('kit:clubs'));
     // Lantern's ?daily=1 starts Today's river.
     await page.goto(`${base}/lantern/?daily=1&lang=en`);
     await until(page, () => { const s = window.lanternState?.(); return s && s.daily && s.endless && s.playing; }, 'Today\'s river is running', 10000);

@@ -27,6 +27,18 @@
     <ul id="dailies" class="dailies"><li><a href="/lantern/?daily=1">Lantern: Today's river</a></li><li><a href="/grapevine/">Grapevine: Daily village</a></li><li><a href="/harvest/">Harvest Morning: Today's field</a></li><li><a href="/sling/">Seed Sling: Today's garden</a></li></ul>
     <p id="streak" class="streak"></p>
   </section>
+  <section aria-labelledby="h-clubs">
+    <h2 id="h-clubs" data-i18n="clubsTitle">Your clubs</h2>
+    <p class="quiet" data-i18n="clubsWhat">A small board for you and your friends, shared by link. No account.</p>
+    <p id="clubNote" class="club-note" role="status" hidden></p>
+    <div id="clubs" class="clubs" aria-live="polite"></div>
+    <form id="clubMake" class="club-make">
+      <label for="clubName" data-i18n="clubNameLabel">Make a club for friends</label>
+      <span class="club-make-row"><input id="clubName" name="name" type="text" maxlength="24" autocomplete="off" enterkeyhint="go" data-i18n-aria="clubNameLabel"><button id="clubMakeGo" type="submit" data-i18n="clubMakeGo">Make</button></span>
+    </form>
+    <p id="clubMax" class="quiet" data-i18n="clubMaxNote" hidden></p>
+    <p class="quiet" data-i18n="clubHow">Your Today's river score reaches your clubs when you share it on Lantern's board.</p>
+  </section>
   <!-- Lantern's weekly co-op river (today/river.js fills it; hidden until the server answers). -->
   <section id="river" class="river" hidden></section>
   <section aria-labelledby="h-boards">
