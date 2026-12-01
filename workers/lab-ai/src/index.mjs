@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { handle, takeOne, readSpend, originAllowed } from './core.mjs';
-import { handleBoard, boardTop, boardPut, boardRemove, boardStart } from './board.mjs';
+import { handleBoard, handlePulse, boardTop, boardPut, boardRemove, boardStart, boardPulse } from './board.mjs';
+import { seederFor } from './bots.mjs';
 import { ROOM, RELAY, roomName, roomMessage, relayMessage, rateWindow, needsRound, freshRound, freeId, gameOf, limitsOf, seatKey } from './room.mjs';
 import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown } from './table.mjs';
 
@@ -10,12 +11,14 @@ export class DailyCounter extends DurableObject {
   spend(day) { return readSpend(this.ctx.storage.sql, day); }
 }
 
-// One instance per game (named by the game) holds that game's shared leaderboard. See board.mjs.
+// One instance per game (named by the game) holds that game's shared leaderboard. See board.mjs. game names the board,
+// so a board with bot rows (bots.mjs) can write them; the bots are run here, inside the object, never by a request's body.
 export class Board extends DurableObject {
-  top(limit, day) { return boardTop(this.ctx.storage.sql, limit, day); }
-  put(q, now, need, day) { return boardPut(this.ctx.storage.sql, q, now, undefined, need, day); }
-  remove(id, now, day) { return boardRemove(this.ctx.storage.sql, id, now, day); }
+  top(limit, day, game) { return boardTop(this.ctx.storage.sql, limit, day, seederFor(game)); }
+  put(q, now, need, day, perSecond, game) { return boardPut(this.ctx.storage.sql, q, now, undefined, need, day, { perSecond, bots: seederFor(game) }); }
+  remove(id, now, day, game) { return boardRemove(this.ctx.storage.sql, id, now, day, seederFor(game)); }
   start(r, now) { return boardStart(this.ctx.storage.sql, r, now); }
+  pulse(day, game, now) { return boardPulse(this.ctx.storage.sql, day, seederFor(game), now); }
 }
 
 // One instance per <game>/<code>. An alarm handles the Ready deadline. Socket attachments carry the
@@ -240,6 +243,7 @@ export default {
     try {
       const path = new URL(request.url).pathname;
       if (path.startsWith('/lab-api/board/')) return await handleBoard(request, env, ctx, { cache: caches.default });
+      if (path === '/lab-api/pulse') return await handlePulse(request, env, ctx, { cache: caches.default });
       if (path.startsWith('/lab-api/room/')) return await handleRoom(request, env);
       if (path.startsWith('/lab-api/table/')) return await handleTable(request, env);
       return await handle(request, env, ctx, { cache: caches.default });

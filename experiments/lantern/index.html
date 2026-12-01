@@ -109,7 +109,7 @@
   .pack.test { border-top: 1px dashed #ff7a7a88; } .pack.test b { color: #ff9a9a; }
   #name, #askName { font: inherit; font-size: 17px; color: #ffe6bd; background: #ffffff10; border: 1.5px solid #ffd9a088; border-radius: 999px; padding: .5em 1em; width: 11em; text-align: center; margin: .3em; }
   #rows { list-style: none; padding: 0; margin: .6em auto; max-width: 20em; text-align: left; } #rows li { display: flex; gap: .6em; padding: .3em .2em; border-bottom: 1px solid #ffd9a022; } #rows li.me { color: #ffe08a; }
-  #rows .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #rows .k { width: 1.6em; opacity: .6; } #rows .d { opacity: .5; font-size: .85em; }
+  #rows .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #rows .k { width: 1.6em; opacity: .6; } #rows .d { opacity: .5; font-size: .85em; } #rows li.bot { color: #9fd3ffcc; } #rows .bot-tag { font-size: .72em; line-height: 1.5; padding: 0 .45em; border: 1px solid #9fd3ff99; border-radius: .7em; color: #9fd3ff; text-transform: uppercase; letter-spacing: .04em; align-self: center; } #rows li.note { opacity: .75; font-style: italic; }
   .hint { font-size: .85em; opacity: .7; }
   #share { width: 20px; height: 20px; vertical-align: middle; } #ask { pointer-events: auto; background: #070b14e6; border-radius: 16px; padding: .4em; } #ask button { min-width: 6em; }
   #tabs button { min-width: 7em; min-height: 40px; margin: .15em; font-size: .9em; } #tabs button.on { color: #2a1606; background: #ffb45a; border-color: #ffb45a; }
@@ -361,7 +361,7 @@ import { lab } from '../kit/lab.js'; // lab recording: the rec lines below
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
 import { noZoom } from '../kit/zoom.js'; noZoom(); // no double-tap or pinch zoom (note #74)
 import { hull, wake, stone as drawStone, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=5';
-import { t, lang, setLang, apply, langs } from './words.js?v=7'; // every word the player sees, in English and Turkish
+import { t, lang, setLang, apply, langs } from './words.js?v=8'; // every word the player sees, in English and Turkish
 
 const query = new URLSearchParams(location.search);
 const dare = readRiver(dareRead());
@@ -520,7 +520,7 @@ window.lanternSim = () => s; // the browser checks use this to reach late stretc
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=9'), tide: () => import('./modes/tide.js?v=9'), duet: () => import('./modes/duet.js?v=9'), race: () => import('./modes/race.js?v=9'), flame: () => import('./modes/flame.js?v=3') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=10'), tide: () => import('./modes/tide.js?v=10'), duet: () => import('./modes/duet.js?v=10'), race: () => import('./modes/race.js?v=10'), flame: () => import('./modes/flame.js?v=4') }, made = {};
 let mod = null;
 const pct = () => mod ? mod.reach() : progress(s);
 async function chooseMode(id) {
@@ -1191,7 +1191,7 @@ async function boardCall(body, url = BOARD_URL) {
     if (!res.ok) return null;
     const out = await res.json();
     if (!Array.isArray(out?.rows)) return null;
-    return { place: Number.isInteger(out.place) ? out.place : 0, rows: out.rows.filter(r => r && Number.isFinite(r.s) && r.s > 0).map(r => ({ n: cleanName(r.n), s: Math.floor(r.s) })).slice(0, 20) };
+    return { place: Number.isInteger(out.place) ? out.place : 0, rows: out.rows.filter(r => r && Number.isFinite(r.s) && r.s > 0).map(r => ({ n: cleanName(r.n), s: Math.floor(r.s), ...(r.b === 1 ? { b: 1 } : {}) })).slice(0, 20) };
   } catch { return null; } finally { clearTimeout(timer); }
 }
 // A run ticket: when a sharing player starts an endless run, the page tells the server a random id for the run. The score
@@ -1250,9 +1250,12 @@ function boardShow() {
   $('share').checked = sharing;
   $('shareNote').textContent = sharing ? (boardName(playerName()) ? t('shareOn', { name: boardName(playerName()) }) : t('shareNoName')) : t('shareOff');
   if (!list.length) { const li = document.createElement('li'); li.textContent = day ? (sharedDay ? t('emptyDay') : '…') : t(all ? 'emptyAll' : 'emptyPhone'); ol.append(li); return; }
+  // Bot rows (b: 1, written by the server on today's river) get a tag and no number: places count people only, as the server's does.
+  if (!list.some(r => !r.b)) { const li = document.createElement('li'); li.className = 'note'; li.textContent = t('onlyBots'); ol.append(li); }
+  let k = 0;
   list.forEach((r, i) => {
-    const li = document.createElement('li'); if (day ? i + 1 === mineDay : all ? i + 1 === mine : r === lastRun) li.className = 'me';
-    for (const [c, v] of [['k', `${i + 1}`], ['n', r.n || t('noName')], ['s', `${r.s}`], ['d', r.d ? (lang() === 'tr' ? r.d.slice(5).split('-').reverse().join('.') : r.d.slice(5).replace('-', '/')) : '']]) { const sp = document.createElement('span'); sp.className = c; sp.textContent = v; li.append(sp); } // a Turkish date is day.month
+    const li = document.createElement('li'), place = r.b ? 0 : ++k; if (!r.b && (day ? place === mineDay : all ? place === mine : r === lastRun)) li.className = 'me'; else if (r.b) { li.className = 'bot'; li.title = t('botTitle'); }
+    for (const [c, v] of [['k', r.b ? '' : `${place}`], ['n', r.n || t('noName')], ['s', `${r.s}`], ['d', r.d ? (lang() === 'tr' ? r.d.slice(5).split('-').reverse().join('.') : r.d.slice(5).replace('-', '/')) : '']]) { const sp = document.createElement('span'); sp.className = c; sp.textContent = v; li.append(sp); if (c === 'n' && r.b) { const tag = document.createElement('span'); tag.className = 'bot-tag'; tag.textContent = t('botTag'); li.append(tag); } } // a Turkish date is day.month
     ol.append(li);
   });
 }
