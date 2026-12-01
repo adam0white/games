@@ -13,6 +13,8 @@ body { margin: 0; min-height: 100vh; color: var(--paper); font: 17px/1.5 var(--s
 /* The title and the language button share a row; the line under them has the full width. */
 .title { display: contents; }
 .title h1 { flex: 1 1 0; min-width: 0; }
+/* The site's name: a small wordmark on its own line above the heading. */
+.title .brand { order: -1; flex-basis: 100%; margin: 0 0 -2px; font: 600 13px/1.2 var(--sans); letter-spacing: .18em; text-transform: uppercase; color: var(--dim); }
 .title p { order: 3; flex-basis: 100%; text-wrap: balance; }
 h1 { margin: 0; font-weight: normal; font-size: clamp(30px, 5.2vw, 46px); line-height: 1.1; letter-spacing: .01em; color: var(--amber); }
 .title p { margin: 0; color: var(--dim); font-size: 16px; line-height: 1.4; }
@@ -51,7 +53,8 @@ main { padding-bottom: 56px; }
 .count { margin: -4px 0 10px; min-height: 19px; font: 500 13.5px/1.4 var(--sans); color: var(--dim); font-variant-numeric: tabular-nums; }
 .fresh { animation: fresh .32s ease-out; }
 @keyframes fresh { from { opacity: .25; } to { opacity: 1; } }
-/* The language. */
+/* The language: the switch, and beside it the smaller "+" that asks for another language (kit/lang.js). */
+.langs { display: flex; align-items: center; flex: none; }
 .lang { min-height: 44px; min-width: 44px; padding: 0 13px; border: 0; border-radius: 11px; background: none; color: var(--paper); font: 500 14px/1 var(--sans); cursor: pointer; touch-action: manipulation; }
 .lang:hover { background: #ffffff14; }
 .lang { flex: none; border: 1px solid var(--line); border-radius: 14px; background: #0000002e; }
@@ -92,7 +95,7 @@ main { padding-bottom: 56px; }
 }
 @media (max-width: 359px) {
   /* The title and the language button on one row, in both languages. */
-  h1 { font-size: 28px; } .lang { padding: 0 9px; }
+  h1 { font-size: 28px; } .lang { padding: 0 9px; } .top { column-gap: 8px; }
   /* The filter buttons on one row: tighter. */
   .who { flex-wrap: nowrap; gap: 4px; }
   .who button { padding: 0 9px; font-size: 13.5px; }
@@ -199,3 +202,7 @@ section:has(#main:not([data-look])) ~ * { animation: late 0s 4s both; }
 .plain a { display: flex; align-items: center; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; color: var(--amber); font: 500 20px/1.2 var(--serif); text-decoration: none; }
 .foot { margin: 28px 0 8px; color: var(--dim); font: 500 14px/1.4 var(--sans); }
 .foot a { display: inline-block; min-height: 44px; line-height: 44px; color: inherit; text-underline-offset: 3px; }
+/* The "not here" page (src/notfound.mjs): the root's header and two ways back. */
+.lost nav { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.lost nav a { display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--paper); font: 500 16px/1 var(--sans); text-decoration: none; }
+.lost nav a:first-child { border-color: var(--amber); background: var(--amber); color: #1a1408; }

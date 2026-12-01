@@ -18,18 +18,20 @@ import { MAIN, EXPERIMENTS, TRIALS, SMALL_HOME, EXPERIMENTS_HOME, STORY_HOME } f
 import { SMALL } from '/small/catalog.js';
 import { settings } from '/kit/settings.js';
 import { words } from '/kit/i18n.js';
+import { langAsk } from '/kit/lang.js';
+import { siteName } from './site.js';
 
 // Games that have files in previews/. A main game added to the catalog before it is captured gets a plain card.
 const PREVIEWS = new Set(['lantern', 'ant-promotion', 'kitchen', 'cinderhill', 'exile', 'haul', 'crumbwar']);
 // Games with a 960 px still (previews/<slug>-l.webp, written by capture.mjs only where the capture is that sharp). It is
 // offered to the large pictures only: the lead card and the Trailer slides.
 const LARGE = new Set(['lantern']);
-// Per game: the Turkish of the catalog's line, `name` (the game's own Turkish name, where it has one), and one tag
+// Per game: the Turkish of the catalog's line (the game's own Turkish name is the catalog's trTitle), and one tag
 // that sets the game apart (lines, tags and order chosen 2026-11-29 by blind judging, experiments/all/NOTES.md). `focus`: how far down the picture (in %) the play is, so the
 // Trailer's wide cut of a 4:5 picture keeps it. `key` tags show on every card in both looks.
 const FACTS = {
-  lantern: { name: 'Fener', focus: 72, start: true, fact: 'endless', tr: 'Küçük bir tekneyi karanlık nehirde yönet, alevini şafağa kadar yanık tut.' },
-  'ant-promotion': { name: 'Karınca Terfisi', focus: 50, fact: 'animals52', tr: 'Karınca olarak başla, senden zayıf hayvanları ye ve sırada ne olacağını seç.' },
+  lantern: { focus: 72, start: true, fact: 'endless', tr: 'Küçük bir tekneyi karanlık nehirde yönet, alevini şafağa kadar yanık tut.' },
+  'ant-promotion': { focus: 50, fact: 'animals52', tr: 'Karınca olarak başla, senden zayıf hayvanları ye ve sırada ne olacağını seç.' },
   kitchen: { focus: 45, fact: 'cart', tr: 'Düşen yiyecekleri tepsiyle yakala ve misafirlerin siparişleri için pişir.' },
   cinderhill: { focus: 50, fact: 'rts', tr: 'Yuva kaz, yiyeceğe koku izleri çiz ve rakip karınca kolonisinden uzun yaşa.' },
   exile: { focus: 45, fact: 'computer', key: true, enOnly: true, tr: 'Ormanda bir kamp kur, baskını püskürt, sonra kardeşinin kalesine yürü.' },
@@ -49,7 +51,7 @@ const W = words({
     experiments: 'Experiments', expLine: '{n} unfinished ideas you can try.', expLine1: 'One unfinished idea you can try.',
     story: 'Story games', storyLine: 'Run a kitchen or lead a climb. The people you guide can say no.',
     endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', enOnly: 'English only',
-    about: 'About', privacy: 'Privacy',
+    about: 'About', privacy: 'Privacy', follow: 'Follow (feed)',
     langTo: 'Türkçe', langCode: 'TR', langAria: 'Türkçe: sayfayı Türkçe göster',
   },
   tr: {
@@ -64,7 +66,7 @@ const W = words({
     experiments: 'Denemeler', expLine: 'Deneyebileceğin {n} bitmemiş fikir.', expLine1: 'Deneyebileceğin bir bitmemiş fikir.',
     story: 'Hikâye oyunları', storyLine: 'Bir mutfak işlet ya da dağa tırmanan bir ekibi yönet. Yol gösterdiğin insanlar hayır diyebilir.',
     endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', enOnly: 'Yalnızca İngilizce',
-    about: 'Hakkında', privacy: 'Gizlilik',
+    about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)',
     langTo: 'English', langCode: 'EN', langAria: 'English: show the page in English',
   },
 });
@@ -92,7 +94,7 @@ const fine = matchMedia('(hover: hover) and (pointer: fine)');
 
 // How a game is played: the catalog's words (MAIN entries, fourth item, `players`).
 const WAYS = ['solo', 'same-phone', 'friend-link', 'online'];
-const games = MAIN.map(([href, title, line, more]) => { const slug = slugOf(href); return { href, title, line, slug, has: PREVIEWS.has(slug), players: WAYS.filter(w => (more?.players || []).includes(w)), ...(FACTS[slug] || {}) }; });
+const games = MAIN.map(([href, title, line, more]) => { const slug = slugOf(href); return { href, title, line, slug, has: PREVIEWS.has(slug), players: WAYS.filter(w => (more?.players || []).includes(w)), name: more?.trTitle, ...(FACTS[slug] || {}) }; });
 // The filter: all, the games one person can play alone, the games for two who know each other (on one phone or by a
 // link), and the games against strangers online. It is a view of the list, not a taste setting; it is kept in the
 // address (?who=friend) so it survives Play and Back.
@@ -467,17 +469,22 @@ $('motion').addEventListener('click', () => { pressed = still() ? 'moving' : 'st
 for (const q of less) q.addEventListener('change', drawMotion);
 navigator.connection?.addEventListener?.('change', () => { drawMotion(); choose(); }); // Save-Data turned on or off
 function text() {
-  document.documentElement.lang = W.lang(); W.apply(); document.title = t('title');
+  document.documentElement.lang = W.lang(); W.apply();
+  // The site's name (site.js) above the heading and after it in the tab.
+  $('brand').textContent = siteName(W.lang()); document.title = `${t('title')} · ${siteName(W.lang())}`;
   // A globe and the code of the language a press switches to; the name is the button's accessible name and its tooltip.
   const b = $('lang'); b.hidden = false; b.innerHTML = GLOBE; b.append(el('span', 'code', t('langCode')));
   // The name starts with the code on the button, so a voice command that says what it sees ("TR") finds it.
   b.lastChild.setAttribute('aria-hidden', 'true'); b.setAttribute('aria-label', `${t('langCode')} · ${t('langTo')}`); b.title = t('langAria'); b.lang = tr() ? 'en' : 'tr';
   $('who').setAttribute('aria-label', t('whoLabel'));
+  langMore?.relabel();
   drawView(); drawMotion(); drawWho(); more(); draw();
 }
 $('lang').addEventListener('click', () => {
   W.setLang(tr() ? 'en' : 'tr'); address(); text();
 });
+// Beside the language button, a smaller "+": request another language (kit/lang.js). The button itself stays one tap.
+const langMore = langAsk($('lang'), { lang: W.lang });
 text(); mosaic.observe($('small'));
 // Back from a game can bring this page out of the browser's back-forward cache without running the script again. A
 // language chosen meanwhile on another page (kit:lang) is shown, as a fresh load would show it.

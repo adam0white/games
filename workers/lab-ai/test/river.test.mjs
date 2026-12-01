@@ -91,10 +91,10 @@ test('flood from one device: parallel tickets cannot overlap, the limiter refuse
   for (let i = 0; i < 10; i++) assert.equal((await call(env, c, { start: true, r: RUN(i) })).status, 200);
   c.t += 60_000;
   const answers = [];
-  for (let i = 0; i < 10; i++) answers.push((await call(env, c, { id: ID(1), r: RUN(i), m: 3000 })).status);
+  for (let i = 0; i < 10; i++) answers.push((await call(env, c, { id: ID(1), r: RUN(i), m: 2000 })).status);
   assert.equal(RIVER.perAddress, 4);
   assert.deepEqual(answers, [422, 422, 422, 422, 422, 422, 200, 422, 422, 422]);
-  assert.equal((await call(env, c, null)).body.total, 3000);
+  assert.equal((await call(env, c, null)).body.total, 2000);
   // The limiter is asked for every post, under keys of the river's own, apart from the board's.
   assert.ok(env.keys.every(k => /^river(run)?:203\.0\.113\.5$/.test(k)));
   const tight = fakeEnv({ perIp: 6 }), c2 = clock(), statuses = [];
@@ -117,8 +117,8 @@ test('the week resets at Monday 00:00 UTC, and only moves forward', async () => 
 });
 
 test('done when the goal is reached; the solstice week carries its theme', async () => {
-  const env = fakeEnv(), c = clock(Date.UTC(2026, 11, 21, 1)), n = Math.ceil(RIVER.goal / 3000);
-  for (let i = 0; i < n; i++) assert.equal((await run(env, c, ID(i), RUN(i), 3000, 60)).status, 200);
+  const env = fakeEnv(), c = clock(Date.UTC(2026, 11, 21, 1)), n = Math.ceil(RIVER.goal / 2000);
+  for (let i = 0; i < n; i++) assert.equal((await run(env, c, ID(i), RUN(i), 2000, 60)).status, 200);
   const out = (await call(env, c, null)).body;
   assert.equal(out.week, '2026-W52'); assert.equal(out.theme, 'solstice'); assert.equal(out.done, true); assert.equal(out.people, n);
 });
@@ -148,12 +148,63 @@ test('the pages read the answer the server gives, in English and Turkish', async
   assert.equal(kit.RIVER_PER_RUN, RIVER.perRun);
   assert.deepEqual(Object.keys(kit.RIVER_WORDS.tr).sort(), Object.keys(kit.RIVER_WORDS.en).sort());
   const env = fakeEnv(), c = clock(Date.UTC(2026, 11, 22));
-  await run(env, c, ID(1), RUN(1), 12_345, 300);
+  await run(env, c, ID(1), RUN(1), 12_345, 310);
   const m = kit.riverModel((await call(env, c, null)).body);
   assert.deepEqual({ ...m }, { week: '2026-W52', total: 12_345, goal: RIVER.goal, people: 1, done: false, frac: 12_345 / RIVER.goal, theme: 'solstice' });
   assert.equal(kit.riverText(m, 'en'), "This week's river: 12 of 100 km · 1 player");
   assert.equal(kit.riverText({ ...m, total: RIVER.goal + 4000, done: true, people: 3 }, 'tr'), 'Nehir aydınlandı! Bu hafta 104 km · 3 oyuncu');
   for (const bad of [null, {}, { week: 'x', total: 1, goal: 1, people: 0 }, { week: '2026-W50', total: -1, goal: 10, people: 0 }, { week: '2026-W50', total: 1, goal: 0, people: 0 }]) assert.equal(kit.riverModel(bad), null);
+});
+
+// Security review 2026-12-01, finding 1: a fresh board id per run skipped the overlap rule, and a ticket lived 6 h, so one
+// address with four tickets reached the 100 km goal in about 8 minutes (30,000 m each after a 500 s wait).
+test('review 2026-12-01: fresh ids cannot claim 30,000 m after a 500 s wait', async () => {
+  const env = fakeEnv(), c = clock();
+  for (let i = 0; i < 4; i++) assert.equal((await call(env, c, { start: true, r: RUN(i) })).status, 200);
+  c.t += 500_000;
+  for (let i = 0; i < 4; i++) await call(env, c, { id: ID(100 + i), r: RUN(i), m: 30_000 });
+  const total = (await call(env, c, null)).body.total;
+  assert.ok(total < RIVER.goal, `total ${total} reached the goal`);
+  assert.equal(total, 0, '30,000 m in 500 s is faster than the boat goes');
+  // A ticket holds a run id, a time and a hash of (day, address) for RIVER.perAddress: never the address itself.
+  const sql = env.objects.get('river').sql;
+  assert.deepEqual(sql.db.prepare('PRAGMA table_info(river_runs)').all().map(x => x.name).sort(), ['ip', 'r', 't']);
+  assert.ok(!JSON.stringify(sql.db.prepare('SELECT * FROM river_runs').all()).includes('203.0.113'));
+});
+
+test('review 2026-12-01: a ticket lives two hours, not six', async () => {
+  const env = fakeEnv(), c = clock();
+  assert.equal((await call(env, c, { start: true, r: RUN(1) })).status, 200);
+  c.t += 2 * 3600_000 + 1;
+  assert.equal((await call(env, c, { id: ID(1), r: RUN(1), m: 10 })).status, 422);
+  assert.equal((await call(env, c, { start: true, r: RUN(2) })).status, 200);
+  c.t += 2 * 3600_000;
+  assert.equal((await call(env, c, { id: ID(1), r: RUN(2), m: 10 })).status, 200, 'a ticket exactly two hours old still counts');
+});
+
+// The bound must not refuse a real run. Lantern's own sim, without hazards, taking a boost at every place a power can be
+// (one per 26 river units, the closest sim.js lays them): the fastest night, the top tower level and the endless river.
+// The ticket may reach the server up to 4 s after the run starts (BOARD_WAIT in the page), so the window is 4 s shorter.
+test('review 2026-12-01: the river speed bound covers the fastest honest runs, with the ticket 4 s late', async () => {
+  const { create, speed, DT, NIGHTS, LEVELS, SECTORS, GOAL, FLOORS, startAt } = await import('../../../experiments/lantern/sim.js');
+  const fastest = (s, until) => { let next = 10, b = 0, t = 0; while (until(s, t)) { if (s.y >= next) { b = 2.5; next = s.y + 26; } s.boost = b > 0 ? b : 0; s.y += speed(s) * DT; s.t += DT; t += DT; b = Math.max(0, b - DT); } return t; };
+  const runs = [];
+  for (const reborn of [0, 5]) { const s = create(1, NIGHTS, false, undefined, {}, 1, reborn); runs.push([`night ${NIGHTS} reborn ${reborn}`, fastest(s, s => s.y < GOAL), GOAL * 10]); }
+  { const s = create(1, 1, 'tower', undefined, {}, LEVELS * SECTORS); runs.push(['top tower level', fastest(s, s => s.y < GOAL), GOAL * 10]); }
+  // A try that starts part-way up the level (startAt): the page takes the ticket after it, so the metres count from there.
+  for (let f = 1; f < FLOORS; f++) { const s = startAt(create(1, 1, 'tower', undefined, {}, LEVELS * SECTORS), f), y0 = s.y; runs.push([`top tower level from floor ${f}`, fastest(s, s => s.y < GOAL), Math.floor((GOAL - y0) * 10)]); }
+  { const s = create(1, 1, true); const t = fastest(s, s => s.y * 10 < RIVER.perRun); runs.push(['endless to perRun', t, RIVER.perRun]); }
+  for (const [name, secs, m] of runs) assert.ok(m <= Math.max(0, secs - 4) * RIVER.perSecond + RIVER.slack, `${name}: ${m} m in ${secs.toFixed(1)} s`);
+});
+
+// Finding 2: a full ticket table refused new tickets (503), so 20,000 open tickets refused every honest run. Now it drops
+// its oldest, as boardStart does since PR 559.
+test('review 2026-12-01: a full ticket table drops its oldest ticket instead of refusing', () => {
+  const sql = fakeSql(), keep = RIVER.keep; RIVER.keep = 2;
+  try {
+    for (let i = 0; i < 3; i++) assert.equal(riverStart(sql, RUN(i), MON + i).ok, true, `ticket ${i}`);
+    assert.deepEqual(sql.db.prepare('SELECT r FROM river_runs ORDER BY t').all().map(x => x.r), [RUN(1), RUN(2)]);
+  } finally { RIVER.keep = keep; }
 });
 
 // Review 2026-12-01: a board id is made on the phone, so the no-overlap rule per id does not bound a sender who uses many.
@@ -163,10 +214,10 @@ test('one address holds at most RIVER.perAddress open tickets: many ids count as
   for (let i = 0; i < 2; i++) assert.equal((await call(env, c, { start: true, r: RUN(50 + i) }, { ip: '198.51.100.7' })).status, 200);
   c.t += 60_000;
   const ok = [];
-  for (let i = 0; i < 10; i++) ok.push((await call(env, c, { id: ID(i), r: RUN(i), m: 3000 })).status === 200);
+  for (let i = 0; i < 10; i++) ok.push((await call(env, c, { id: ID(i), r: RUN(i), m: 2000 })).status === 200);
   assert.equal(ok.filter(Boolean).length, RIVER.perAddress, 'ten phones on one address add as four boats');
-  for (let i = 0; i < 2; i++) assert.equal((await call(env, c, { id: ID(50 + i), r: RUN(50 + i), m: 3000 }, { ip: '198.51.100.7' })).status, 200, 'another address is not touched');
-  assert.equal((await call(env, c, null)).body.total, (RIVER.perAddress + 2) * 3000);
+  for (let i = 0; i < 2; i++) assert.equal((await call(env, c, { id: ID(50 + i), r: RUN(50 + i), m: 2000 }, { ip: '198.51.100.7' })).status, 200, 'another address is not touched');
+  assert.equal((await call(env, c, null)).body.total, (RIVER.perAddress + 2) * 2000);
   // A ticket started again while it is held drops nothing.
   const sql = env.objects.get('river').sql;
   for (let i = 0; i < 4; i++) await call(env, c, { start: true, r: RUN(100 + i) });

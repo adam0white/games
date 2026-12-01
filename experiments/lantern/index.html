@@ -119,10 +119,30 @@
   #hearts .empty { color: #b8b1aa; }
   #hearts.hit .empty { color: #ff5c64; }
   #fuelRow { display: flex; align-items: center; gap: 5px; margin: 4px 0 2px; }
-  #fuelIcon { width: 13px; height: 16px; fill: #ffbc6d; }
+  #fuelIcon { width: 16px; height: 20px; fill: #ffbc6d; }
   #fuelRow.low #fuelIcon { animation: pulse .65s infinite alternate; fill: #ffe9b2; }
   @media (prefers-reduced-motion: reduce) { #fuelRow.low #fuelIcon { animation: none; } }
-  #fuel { position: relative; width: 72px; height: 8px; overflow: hidden; border: 1px solid #ffd9a066; border-radius: 8px; background: #100f13; }
+  #fuel { position: relative; width: 116px; height: 12px; overflow: hidden; border: 1px solid #ffd9a088; border-radius: 8px; background: #100f13; } /* the run's timer: larger since 2026-12-01 (two blind first players did not read it as one) */
+  #fuel .mid { position: absolute; z-index: 1; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #100f13aa; } /* a notch at half, where the bar pulses on the way down */
+  #fuelRow.cue #fuel { animation: fuel-cue .7s ease-out 2; } #fuelRow.cue #fuelIcon { animation: fuel-cue .7s ease-out 2; }
+  #fuelRow.fed #fuel { animation: fuel-fed 1.1s ease-out; } #fuelRow.fed #fuelIcon { animation: fuel-fed 1.1s ease-out; }
+  @keyframes fuel-cue { 40% { transform: scale(1.18); box-shadow: 0 0 10px 3px #ffbc6dcc; filter: brightness(1.5); } }
+  @keyframes fuel-fed { 30% { transform: scale(1.3); box-shadow: 0 0 16px 6px #fff2bbdd; filter: brightness(1.8); } }
+  #fuelGain { margin-left: 4px; padding: 1px 7px; border-radius: 9px; background: #0b1421e6; color: #ffe39a; font: bold 15px/1.3 system-ui, sans-serif; text-shadow: none; opacity: 0; transition: opacity .25s; white-space: nowrap; }
+  #fuelGain.on { opacity: 1; transition: none; }
+  #fly { position: fixed; z-index: 3; left: 0; top: 0; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: radial-gradient(#fffbe0, #ffc257 55%, #ff9a3c00 75%); box-shadow: 0 0 14px 6px #ffbc6daa; pointer-events: none; display: none; }
+  #hearts.shake { animation: heart-shake .5s ease-out; }
+  @keyframes heart-shake { 15%, 55% { transform: translateX(-6px); } 35%, 75% { transform: translateX(6px); } }
+  #heartLoss { position: fixed; top: calc(4px + env(safe-area-inset-top)); left: calc(96px + env(safe-area-inset-left)); padding: 2px 9px; border-radius: 10px; background: #2a0b10e6; color: #ffb0b5; font: bold 20px/1.3 system-ui, sans-serif; pointer-events: none; opacity: 0; transition: opacity .4s; }
+  #heartLoss.on { opacity: 1; transition: none; }
+  #fedNote { position: fixed; top: calc(100px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); max-width: min(17em, 70vw); padding: .35em .6em; border-radius: 10px; background: #0b1421f0; border: 1px solid #ffd9a088; color: #ffe6bd; font-size: 16px; line-height: 1.3; pointer-events: none; opacity: 0; transition: opacity .5s; }
+  #fedNote::before { content: ''; position: absolute; top: -7px; left: 40px; border: 7px solid transparent; border-top: 0; border-bottom-color: #ffd9a088; }
+  #fedNote.on { opacity: 1; transition: opacity .2s; }
+  #dawnBar { position: fixed; top: calc(30px + clamp(22px, 7vw, 36px) * 1.15 + env(safe-area-inset-top)); left: 50%; width: min(46vw, 220px); height: 6px; margin-left: calc(min(46vw, 220px) / -2); border-radius: 3px; background: #ffd9a02e; pointer-events: none; display: none; }
+  #dawnBar .done { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: #ffd9a0cc; }
+  #dawnBar .best { position: absolute; top: -4px; width: 3px; height: 14px; margin-left: -1.5px; border-radius: 2px; background: #9fe0ff; box-shadow: 0 0 4px #000; }
+  #dawnBar .best[hidden] { display: none; }
+  @media (prefers-reduced-motion: reduce) { #fuelRow.cue #fuel, #fuelRow.cue #fuelIcon, #fuelRow.fed #fuel, #fuelRow.fed #fuelIcon, #hearts.shake { animation: none; } }
   #fuel::before, #fuel::after { content: ''; position: absolute; inset: 0 auto 0 0; background: #ffbc6d; }
   #fuel::before { width: var(--level, 100%); }
   #fuel::after { left: var(--restored-from, 0%); width: var(--restored-size, 0%); background: #fff2bb; opacity: var(--restored-alpha, 0); }
@@ -205,6 +225,11 @@
     #menu.expanded #menuTools button { flex-basis: calc((100% - 6px) / 2); }
     #menu.expanded #recordMenu { width: var(--menu-column); justify-self: end; margin-inline-end: var(--menu-edge); }
   }
+  @media (max-width: 480px) and (max-height: 340px), (max-width: 300px) { /* 400% zoom (320 CSS px wide) and other tiny screens: one scrolling column with Play first and the record notice after it, so the notice never covers Play (WCAG 1.4.10) */
+    #menu.on { display: block; overflow-y: auto; pointer-events: auto; }
+    #menu > div:first-child, #menu.expanded #menuContent { display: block; width: calc(100% - 1em); max-height: none; margin-inline: auto; padding: 8px 0 0; }
+    #menu #recordMenu, #menu.expanded #recordMenu { width: auto; margin: 4px 8px 8px; }
+  }
 
   #card.result > div { width: min(calc(100% - 20px), 22em); max-width: none; max-height: 100dvh; box-sizing: border-box; padding: .5em .7em; overflow-y: auto; line-height: 1.25; } /* fits a phone; anything that still cannot fit scrolls, never clips */
   #card.result h1 { font-size: clamp(1.6rem, 7vw, 2.35rem); line-height: 1.1; }
@@ -241,8 +266,8 @@
 <body>
 <canvas id="c3" hidden></canvas>
 <canvas id="c"></canvas>
-<div id="hud"><div id="hearts"></div><div id="fuelRow"><svg id="fuelIcon" viewBox="0 0 16 20" aria-hidden="true"><path d="M9 0c1 5 6 8 6 12a7 7 0 1 1-14 0c0-3 2-5 4-7 0 2 1 4 2 4C9 6 9 3 9 0z"/></svg><div id="fuel" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" data-i18n-aria="fuel"></div></div><div id="embers"><span class="dot"></span><span id="count">0</span></div></div>
-<div id="big"></div><div id="rival" hidden></div><button id="tutSkip" hidden data-i18n="tutSkip">Skip</button>
+<div id="hud"><div id="hearts"></div><div id="fuelRow"><svg id="fuelIcon" viewBox="0 0 16 20" aria-hidden="true"><path d="M9 0c1 5 6 8 6 12a7 7 0 1 1-14 0c0-3 2-5 4-7 0 2 1 4 2 4C9 6 9 3 9 0z"/></svg><div id="fuel" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" data-i18n-aria="fuel"><i class="mid"></i></div><span id="fuelGain" aria-hidden="true"></span></div><div id="embers"><span class="dot"></span><span id="count">0</span></div></div>
+<div id="big"></div><div id="dawnBar" aria-hidden="true"><div class="done"></div><div class="best" hidden></div></div><div id="heartLoss" aria-hidden="true"></div><div id="fedNote" role="status"></div><div id="fly" aria-hidden="true"></div><div id="rival" hidden></div><button id="tutSkip" hidden data-i18n="tutSkip">Skip</button>
 <div id="warn" role="status"></div>
 <div id="say"></div>
 <div id="tip" aria-live="polite"></div>
@@ -343,7 +368,7 @@
   <p><button id="boardPlay" class="main">Play the endless river</button></p>
   <p><button class="back" data-i18n="back">Back</button></p>
 </div></div>
-<div id="card" class="screen"><div><button id="pauseLanguage" class="language" hidden></button><div id="resultInfo"><h1 id="title"></h1><p id="line"></p><p id="sub"></p>
+<div id="card" class="screen"><div><button id="pauseLanguage" class="language" hidden></button><div id="resultInfo"><h1 id="title"></h1><p id="line"></p><p id="sub"></p><p id="bankParts" class="hint" hidden></p>
   <ul id="resultDetails" hidden data-i18n-aria="resultDetails">
     <li id="resultTime"></li><li id="resultEmbers"></li><li id="resultGrazes"></li>
     <li id="resultHearts"></li><li id="resultMelody"></li><li id="resultBest"></li>
@@ -354,8 +379,8 @@
   <div id="ask" hidden><p id="askText" data-i18n="ask">Show your endless scores to everyone on the leaderboard? After a yes, every run from the next one goes up by itself.</p><p><input id="askName" maxlength="16" autocomplete="nickname" enterkeyhint="done" placeholder="Type a name"></p><p class="hint" id="askNote">Your name and your score are sent, and a signal when a run starts. Nothing else.</p><p><button id="askYes" data-i18n="askYes">Yes, show them</button><button id="askNo" data-i18n="askNo">No</button></p></div>
   <p><button id="toMenu">Menu</button><button class="music"></button></p><p><button id="pauseControls" data-i18n="controls" hidden>Controls</button></p><div id="recordCard"></div></div></div></div>
 <script type="module">
-import { create, step, centre, half, sight, fall, fog, wind, rain, dazzle, level, score, boat, progress, DT, GOAL, BOAT, NIGHTS, STATS, POWERS, LAST, FLOORS, LEVELS, SECTORS, towerStage, climbPace, FIELD, REBORN_PACE, GIFTS, ABILITIES, startAt, pace, gradeOf, dailyRiver } from './sim.js?v=20';
-import { TUTOR, rock, createTutor, startTutor, stepTutor, tutorCanSkip, againKey, whyKey } from './tutorial.js?v=2';
+import { create, step, centre, half, sight, fall, fog, wind, rain, dazzle, level, score, boat, progress, DT, GOAL, BOAT, NIGHTS, STATS, POWERS, LAST, FLOORS, LEVELS, SECTORS, towerStage, climbPace, FIELD, REBORN_PACE, GIFTS, ABILITIES, startAt, pace, gradeOf, whole, cleanStats, dailyRiver } from './sim.js?v=21';
+import { TUTOR, rock, createTutor, startTutor, stepTutor, tutorCanSkip, againKey, whyKey } from './tutorial.js?v=4';
 import { read, readNumber, readJson, write } from '../kit/save.js';
 import { clubScore, clubForget } from '../kit/club.js';
 import { sound } from '../kit/audio.js';
@@ -365,17 +390,18 @@ import { screens } from '../kit/screens.js';
 import { drag } from '../kit/drag.js';
 import { sides } from '../kit/sides.js';
 import { tiltSteer } from '../kit/tilt.js';
-import { hint } from '../kit/hint.js?v=3';
+import { hint } from '../kit/hint.js?v=4';
 import { feedback } from '../kit/fx.js';
-import { dareLink, dareRead, shareLink } from '../kit/dare.js?v=3'; // a dare by link: the same river for a friend, no account (dare below)
-import { readRiver, riverBits } from './dare-river.js?v=6';
-import { drawHazards, poolLead } from './hazards.js?v=4';
+import { dareLink, dareRead, shareLink } from '../kit/dare.js?v=4'; // a dare by link: the same river for a friend, no account (dare below)
+import { readRiver, riverBits } from './dare-river.js?v=7';
+import { drawHazards, poolLead } from './hazards.js?v=6';
 import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
+import { langLabel } from '../kit/lang.js'; // the language button: the target language's code and name
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas, .duetPad' }); // menus and text zoom, the river does not (WCAG 1.4.4; note #74)
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
 import { hull, wake, stone as drawStone, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=5';
-import { t, lang, setLang, apply, langs } from './words.js?v=8'; // every word the player sees, in English and Turkish
+import { t, lang, setLang, apply, langs } from './words.js?v=11'; // every word the player sees, in English and Turkish
 import { RIVER_URL, RIVER_PER_RUN, fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT } from '../kit/river.js'; // the week's co-op river: riverTicket below
 
 const query = new URLSearchParams(location.search);
@@ -389,14 +415,17 @@ const dareDone = () => { const d = plain(readJson('lantern-dare-done', {})); ret
 const dawnTarget = d => pctDare(d) && d.score === 100;
 const meetsDare = (n, d) => n > d.score || (dawnTarget(d) && n === 100);
 const dareName = d => d.name || t('dareAnon');
+// A line about a dare's sender. Without a name it says "a friend" (dareAnon), which some lines open with: there its first letter is
+// raised, in the language's own case rules. A name the sender typed is shown as typed.
+const dareT = (key, d, params = {}) => { const line = t(key, { name: dareName(d), ...params }); return !d.name && line.startsWith(t('dareAnon')) ? line.replace(/^./u, c => c.toLocaleUpperCase(lang())) : line; };
 function dareCaption(d) {
-  return t(d.tower ? 'dareRivalTower' : d.night ? 'dareRivalNight' : 'dareRival', { name: dareName(d), n: d.score, night: d.night, level: d.climb });
+  return dareT(d.tower ? 'dareRivalTower' : d.night ? 'dareRivalNight' : 'dareRival', d, { n: d.score, night: d.night, level: d.tower ? tag(d.climb) : '' }); // the tower level as the game names it ("sector 2, level 13")
 }
 function dareGap(n, d) {
-  const name = dareName(d), pc = pctDare(d);
-  if (dawnTarget(d)) return t(meetsDare(n, d) ? 'dareMatched' : 'dareMatch', { name });
-  if (n === d.score) return t('dareTied', { name });
-  return t(n > d.score ? (pc ? 'dareByPct' : 'dareBy') : (pc ? 'dareShortPct' : 'dareShort'), { name, d: n > d.score ? n - d.score : d.score - n + 1 });
+  const pc = pctDare(d);
+  if (dawnTarget(d)) return dareT(meetsDare(n, d) ? 'dareMatched' : 'dareMatch', d);
+  if (n === d.score) return dareT('dareTied', d);
+  return dareT(n > d.score ? (pc ? 'dareByPct' : 'dareBy') : (pc ? 'dareShortPct' : 'dareShort'), d, { d: n > d.score ? n - d.score : d.score - n + 1 });
 }
 let landingMore = false;
 // A portal copy (scripts/portal-zip.mjs sets window.PORTAL before this script): the page runs inside another site's frame, so it
@@ -408,7 +437,7 @@ let gain = Number(query.get('gain')) || 1.3; // boat travel per finger travel; ?
 const store = { get: k => readNumber(k), set: write, json: readJson }; // keys and formats are listed in NOTES.md and must not change
 // Story: a night is one river. Reaching dawn opens the next night, up to night 50. Any opened night can be replayed.
 let opened = Math.min(NIGHTS, Math.max(1, Math.floor(Number(query.get('night')) || store.get('lantern-night') || 1)));
-let stage = opened, endless = false, tower = false, climb = 1, climbNext = 1, onward = false, runStats = {}, bank = store.get('lantern-bank'); // climb: the tower level being played; onward: this level follows a cleared one in the same climb
+let stage = opened, endless = false, tower = false, climb = 1, climbNext = 1, onward = false, runStats = {}, bank = whole(store.get('lantern-bank'), 0, Number.MAX_SAFE_INTEGER); // climb: the tower level being played; onward: this level follows a cleared one in the same climb
 // The tower goes on where the player left off (tester t1, note #73): lantern-tower-at is the level the next climb starts at, a number.
 const towerAt = () => Math.max(1, Math.min(LEVELS * SECTORS, Math.floor(store.get('lantern-tower-at')) || 1));
 // A lost level is tried again three floors below the floor reached (tester t1, note #142): lantern-tower-floor is that floor, a number, 0 for the level's start.
@@ -437,14 +466,16 @@ const itemName = it => t(`item_${it[0]}`), itemDesc = it => t(`desc_${it[0]}`);
 // Rebirth (tester t1, note #73): once every pack is found and all 50 nights are open, the player may start over from night 1 with nothing.
 // The reward is kept for good: each rebirth adds 25% to the embers every run banks, and a star by the ember count. Bests stay.
 // lantern-rebirths: the number of rebirths, a number.
-let reborn = Math.max(0, Math.floor(store.get('lantern-rebirths')) || 0);
+// A damaged count reads as a whole number up to REBIRTHS (review round of 2026-11-30): far past what play reaches, as each rebirth needs every pack and all 50 nights again.
+const REBIRTHS = 999;
+let reborn = whole(store.get('lantern-rebirths'), 0, REBIRTHS);
 const boon = () => 1 + 0.25 * reborn, ALL = PACKS.reduce((n, p) => n + p.items.length, 0);
 const found = () => PACKS.reduce((n, p) => n + p.items.filter(i => owned.has(i[0])).length, 0), ripe = () => found() >= ALL && opened >= NIGHTS;
 // Stats: bought a level at a time for the next run only, then used up when that run starts (tester t1, 2026-11-23). They change the run itself, where packs change only its looks.
 // The save keeps its format: lantern-stats holds the levels ready for the next run.
 const STAT = ['hearts', 'barrier', 'calm', 'wick', 'pull']; // names and what each does: stat_<id> and statWhat_<id> in words.js
 const plain = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}); // a damaged save must not stop the game
-let stats = plain(store.json('lantern-stats', {}));
+let stats = cleanStats(plain(store.json('lantern-stats', {}))); // each stat from 0 to its top, read only: the stored text is not rewritten here
 const statCost = id => 15 * ((stats[id] || 0) + 1);
 // The first ability (tester t1, note #122): a new player, and every rebirth, starts with one ability picked at random, not always Boost.
 // lantern-start: the id of that ability, text. It is not in lantern-owned, as the starting boat is not. A save from before this key
@@ -454,7 +485,7 @@ let start = read('lantern-start', '');
 if (!ABILITIES.includes(start)) { start = ['lantern-bank', 'lantern-owned', 'lantern-night', 'lantern-stats', 'lantern-off'].some(k => read(k) !== null) ? 'boost' : pickStart(); store.set('lantern-start', start); }
 const BASE = () => ['oak', 'blue', 'amber', start];
 let owned = new Set([...BASE(), ...[].concat(store.json('lantern-owned', []) ?? []).filter(x => typeof x === 'string')]);
-let worn = { boat: 'oak', water: 'blue', flame: 'amber', ...store.json('lantern-worn', {}) };
+let worn = { boat: 'oak', water: 'blue', flame: 'amber', ...plain(store.json('lantern-worn', {})) };
 let off = new Set([].concat(store.json('lantern-off', [])).filter(k => typeof k === 'string')); // abilities the player switched off in the shop
 const powersOwned = () => ABILITIES.filter(k => owned.has(k) && !off.has(k)); // only abilities found in the shop, and not switched off, lie in the river
 // Two abilities at a time (tester t1, note #75): the player picks which two lie in the river. Owned abilities past the first two on, in the order
@@ -478,7 +509,7 @@ let winOn = [].concat(store.json('lantern-win', [])).filter(k => typeof k === 's
 // endless runs, best first, each { n: name, s: score, d: 'YYYY-MM-DD' }. Neither is sent anywhere, and neither goes into the lab recording.
 const BOARD = 10, cleanName = t => String(t ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 16);
 const boardName = t => cleanName(t).normalize('NFKC').replace(/[^\p{L}\p{N} _.-]/gu, '').trim(); // what the shared board keeps of a name: letters, numbers, space, _ . -
-let board = [].concat(store.json('lantern-board', [])).filter(r => r && typeof r.s === 'number' && Number.isFinite(r.s)).map(r => ({ n: cleanName(r.n), s: r.s, d: typeof r.d === 'string' ? r.d.slice(0, 10) : '' })).slice(0, BOARD);
+let board = [].concat(store.json('lantern-board', [])).filter(r => r && typeof r.n === 'string' && typeof r.s === 'number' && Number.isFinite(r.s)).map(r => ({ n: cleanName(r.n), s: r.s, d: typeof r.d === 'string' ? r.d.slice(0, 10) : '' })).slice(0, BOARD);
 if (read('lantern-board') === null && store.get('lantern-best-endless') > 0) { board = [{ n: cleanName(read('lantern-name', '')), s: store.get('lantern-best-endless'), d: '' }]; store.set('lantern-board', JSON.stringify(board)); } // a best from before the board
 const skin = kind => { if (looking === kind && peek) return peek; const pack = PACKS.find(p => p.id === kind); return pack.items.find(i => i[0] === worn[kind]) ?? pack.items[0]; };
 // A shop button shows the thing itself: the boat drawn small, or the flame after half a second of burning.
@@ -522,7 +553,7 @@ addEventListener('resize', () => { resize(); size3(); }); resize();
 
 let s = create(1, stage), playing = false, paused = false, target = 0.5, acc = 0, last = 0, shake = 0, glow = 0, sparks = [], ended = -1e9, screen = 'menu', lastLevel = 1, nearFall = false, sayTimer = 0, shown = '', weather = '';
 const sx = x => left + x * unit, sy = y => H * 0.76 - (y - s.y) * unit;
-window.lanternState = () => ({ tutor: tutor ? tutor.at : -1, tutorRepeats: tutor ? [...tutor.repeats] : [], steering, activeSteering: activeSteering(), pressing: steering === 'press', tilting: tilting(), lean: tilt.lean(), slide, music: musicOn, songStep: song ? song.step : -1, daily, view, viewReady: !!R3, sharing, tab, asked, shared: shared ? shared.length : -1, x: s.x, y: s.y, t: s.t, over: s.over, target, playing, paused, stage, opened, endless, tower, climb, screen, hearts: s.hearts, shield: s.shield, light: s.light, taken: s.taken, stats, on: s.on, busy, boost: s.boost, slow: s.slow, size: s.size, big: s.big, progress: progress(s), score: score(s), bank, owned: [...owned], worn, looking, towerAt: towerAt(), reborn, peek: peek && peek[0], field: s.field, crashOn, crash: crash && crash.how, winOn, win: victory && victory.how, name: playerName(), board, unit: unit / dpr, start, magnet: s.magnet, flare: s.flare, scene: scene && scene.kind });
+window.lanternState = () => ({ tutor: tutor ? tutor.at : -1, tutorRepeats: tutor ? [...tutor.repeats] : [], steering, activeSteering: activeSteering(), pressing: steering === 'press', tilting: tilting(), lean: tilt.lean(), slide, music: musicOn, songStep: song ? song.step : -1, daily, view, viewReady: !!R3, sharing, tab, asked, shared: shared ? shared.length : -1, x: s.x, y: s.y, t: s.t, over: s.over, target, playing, paused, stage, opened, endless, tower, climb, screen, hearts: s.hearts, shield: s.shield, light: s.light, taken: s.taken, stats, on: s.on, busy, boost: s.boost, slow: s.slow, size: s.size, big: s.big, progress: progress(s), score: score(s), bank, owned: [...owned], worn, looking, towerAt: towerAt(), reborn, peek: peek && peek[0], field: s.field, crashOn, crash: crash && crash.how, winOn, win: victory && victory.how, name: playerName(), board, unit: unit / dpr, start, magnet: s.magnet, flare: s.flare, scene: scene && scene.kind, modeBuilds, lesson: Boolean(s.lesson), lessonY: s.lessonY ?? null, fedOnce, flameCues: [...flameCues] });
 window.lanternCentre = () => centre(s, s.y);
 window.lanternTicks = plan => { // the checks steer some ticks by real presses, [ticks, side] each: how far the boat went from the middle, its last tick's move, hearts lost
   const tap = (type, side) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: 'touch', clientX: innerWidth * (0.5 + 0.3 * side), clientY: innerHeight * 0.7, bubbles: true }));
@@ -532,26 +563,48 @@ window.lanternTicks = plan => { // the checks steer some ticks by real presses, 
 };
 if (agentRun()) window.lanternSim = () => s; // only in an agent run (kit/lab.js agentRun); the browser checks use this to reach late stretches quickly
 
+// A double tap across a screen change (review round of 2026-11-30): the second tap of a quick pair must not press what the new
+// screen put under the finger (the shop's Back, then a night; the pause card's Menu, then Credits). For SETTLE ms after a tap
+// changes the screen (the change comes within 100 ms of the tap: its own handler), a click within NEAR px of that tap on a button
+// or link of a card is dropped. A later screen change without a tap (a pause, a run's end) ends the guard. A click from the
+// keyboard (detail 0) or a script always goes through.
+// Only a finger's click (the last pointer down was a touch) or the second click of a mouse double click (detail 2) is dropped: a
+// single mouse click, as a desktop player or a scripted check makes, always goes through.
+const SETTLE = 350, NEAR = 48;
+let lastTap = null, changeTap = null, byFinger = false;
+const touched = e => { byFinger = e.type === 'touchstart' || e.pointerType === 'touch'; };
+document.addEventListener('touchstart', touched, { capture: true, passive: true }); document.addEventListener('pointerdown', touched, true);
+document.addEventListener('click', e => {
+  if (!e.detail) return;
+  const now = performance.now(), finger = byFinger || e.detail > 1;
+  if (finger && changeTap && now - changeTap.t < SETTLE && Math.hypot(e.clientX - changeTap.x, e.clientY - changeTap.y) < NEAR && e.target.closest?.('.screen button, .screen a')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  lastTap = { t: now, x: e.clientX, y: e.clientY };
+}, true);
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings', 'dayStart']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=10'), tide: () => import('./modes/tide.js?v=10'), duet: () => import('./modes/duet.js?v=10'), race: () => import('./modes/race.js?v=10'), flame: () => import('./modes/flame.js?v=4') }, made = {};
-let mod = null;
+const MODES = { spark: () => import('./modes/spark.js?v=13'), tide: () => import('./modes/tide.js?v=13'), duet: () => import('./modes/duet.js?v=13'), race: () => import('./modes/race.js?v=13'), flame: () => import('./modes/flame.js?v=7') }, made = {};
+let mod = null, modeBuilds = 0, modePick = 0; // modeBuilds: modes built on this page, read by the browser checks
 const pct = () => mod ? mod.reach() : progress(s);
 async function chooseMode(id) {
   if (!Object.hasOwn(MODES, id ?? '') || (PORTAL && id === 'flame')) return;
-  const m = made[id] ??= (await MODES[id]()).mode({ canvas, g: () => g, size: () => ({ W, H, unit, left, dpr }), skin, outline: () => opts.get('outline') === '1', pickup: (now, project, wick) => { if (pickupFx) drawPickup(now, project, wick(pickupFx.x)); }, live: () => playing && !paused, paused: () => paused, resume: () => resume(), play: () => begin(), card: () => show('mode'), screen: () => screen, unlock: () => audio(), say, tone, noise: (...a) => snd.ctx && snd.noise(...a), ctx: () => snd.ctx, boat: now => boatAt(now, sx(s.x), sy(s.y)), crashed: () => !!crash, win: now => { if (victory) winDraw(now); },
-    rec, notice: host => rec.notice(host), toggle: host => rec.toggle(host), haptic: ms => { if (opts.get('haptics') === '1') navigator.vibrate?.(ms); } }); // the last four: the recorder, its notice and switch for a mode's own card, and a buzz that obeys the Settings switch
+  // Review round of 2026-11-30: the build is kept as a promise, so two quick taps build a mode once; a failed load is forgotten, so a later tap tries again.
+  const pick = ++modePick, from = screen;
+  const built = made[id] ??= MODES[id]().then(x => { modeBuilds++; return x.mode({ canvas, g: () => g, size: () => ({ W, H, unit, left, dpr }), skin, outline: () => opts.get('outline') === '1', pickup: (now, project, wick) => { if (pickupFx) drawPickup(now, project, wick(pickupFx.x)); }, live: () => playing && !paused, paused: () => paused, resume: () => resume(), play: () => begin(), card: () => show('mode'), screen: () => screen, unlock: () => audio(), say, tone, noise: (...a) => snd.ctx && snd.noise(...a), ctx: () => snd.ctx, boat: now => boatAt(now, sx(s.x), sy(s.y)), crashed: () => !!crash, win: now => { if (victory) winDraw(now); },
+    rec, notice: host => rec.notice(host), toggle: host => rec.toggle(host), haptic: ms => { if (opts.get('haptics') === '1') navigator.vibrate?.(ms); } }); }); // the last four: the recorder, its notice and switch for a mode's own card, and a buzz that obeys the Settings switch
+  let m; try { m = await built; } catch (e) { if (made[id] === built) delete made[id]; throw e; }
+  if (pick !== modePick || screen !== from) return; // a later choice, or a run or another screen the player went to while it loaded, wins
   mod = m; endless = tower = daily = false; tutor = null; setView('2d', false); show('mode'); // a mode is never the endless river, a climb or the tutorial, so it never takes a board ticket
 }
 window.lanternMode = () => mod ? { id: mod.id, ...mod.state() } : null; window.lanternSpark = () => mod?.game(); // read by the browser checks
 for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => chooseMode(b.dataset.mode));
 function show(name) {
+  if (name !== screen) { const now = performance.now(); changeTap = lastTap && now - lastTap.t < 100 ? { ...lastTap, t: now } : null; lastTap = null; } // only the tap that made this change, once
   screen = name;
   cards(name);
   $('skipCrash').hidden = true;
   $('card').classList.toggle('result', name === 'card' && !paused);
-  if (name !== 'card' || paused) $('resultDetails').hidden = true;
+  if (name !== 'card' || paused) $('resultDetails').hidden = $('bankParts').hidden = true;
   if (recording) $(name === 'card' && paused ? 'recordCard' : 'recordMenu').append(recording);
   const menuDare = name === 'menu' && dare;
   if (menuDare) {
@@ -565,7 +618,12 @@ function show(name) {
 
   const play = name === 'play';
   $('hud').style.display = $('big').style.display = play ? 'block' : 'none'; pauseButton.style.display = play ? 'grid' : 'none';
+  $('dawnBar').style.display = play && dawnBarOn() ? 'block' : 'none';
+  // Keyboard focus follows the screen (hub accessibility review, 2026-12-01): a run puts it on the pause button, the pause card and a
+  // result card on their first action (#go: Go on, Play again), so it never stays on a button that is no longer shown.
+  if (play) focusQuiet(pauseButton); else if (name === 'card') focusQuiet($('go'));
   if (!play) {
+    for (const id of ['fedNote', 'heartLoss', 'fuelGain']) $(id).classList.remove('on');
     $('warn').classList.remove('on');
     $('warn').textContent = '';
     $('tip').classList.remove('ember');
@@ -609,7 +667,7 @@ async function setView(v, keep = true) {
   if (!VIEWS.includes(v)) v = '2d';
   if (keep) noteView('');
   if (v !== '2d' && !R3) {
-    loading3 ??= import('./view3d.js?v=7').then(m => m.createRenderer(canvas3)).catch(() => null);
+    loading3 ??= import('./view3d.js?v=9').then(m => m.createRenderer(canvas3)).catch(() => null);
     const made = await loading3;
     if (pick !== viewPick) return;
     if (!made || made.errors.length) { loading3 = null; noteView('viewNoStart'); return; }
@@ -642,9 +700,9 @@ function menu() {
     const reply = done && readRiver({ score: done.n, extra: done.extra }) && PORTAL !== 'strict';
     $('dareGo').hidden = Boolean(done && !reply);
     $('dareGo').classList.toggle('main', !done);
-    $('dareGo').textContent = t(done ? 'dareSendBack' : 'darePlayNamed', { name: dareName(dare) });
+    $('dareGo').textContent = done ? t('dareSendBack') : dareT('darePlayNamed', dare);
     $('dareGo').setAttribute('aria-label', done ? t('dareSendBack') : t(dawnTarget(dare) ? 'dareAriaMatch' : pctDare(dare) ? 'dareAriaNight' : 'dareAria', { n: dare.score }));
-    $('dareText').textContent = [dareCaption(dare), !done && dawnTarget(dare) ? t('dareMatch', { name: dareName(dare) }) : '', done ? ownDareScore(done.n, dare) + ' ' + dareGap(done.n, dare) : ''].filter(Boolean).join(' ');
+    $('dareText').textContent = [dareCaption(dare), !done && dawnTarget(dare) ? dareT('dareMatch', dare) : '', done ? ownDareScore(done.n, dare) + ' ' + dareGap(done.n, dare) : ''].filter(Boolean).join(' ');
     $('dareAgain').hidden = !done;
   }
   $('rival').hidden = $('tutSkip').hidden = true;
@@ -652,11 +710,11 @@ function menu() {
   $('modesNow').textContent = t('modesNow'); $('shopNow').textContent = t('shopNow'); $('bank').textContent = bank; $('play').textContent = t('playNight', { n: stage });
   $('less').hidden = $('more').hidden = opened < 2;
   $('less').disabled = stage <= 1; $('more').disabled = stage >= opened;
-  const best = store.get(`lantern-best-${stage}`), top = store.get('lantern-best-endless');
+  const best = whole(store.get(`lantern-best-${stage}`), 0, 100), top = whole(store.get('lantern-best-endless'), 0, Number.MAX_SAFE_INTEGER);
   $('about').textContent = [reborn ? t('rebornNight', { pct: Math.round(REBORN_PACE * Math.min(5, reborn) * 100), k: 10 * Math.min(5, reborn) }) : '', ahead(stage), best ? t('bestPct', { n: best }) : ''].filter(Boolean).join(' ');
   const ready = STAT.filter(id => stats[id] > 0).map(id => t('statLevel', { label: t(`stat_${id}`), n: stats[id] })); $('ready').textContent = ready.length ? t('statsReady', { list: ready.join(', ') }) : '';
   $('endless').textContent = top ? t('endlessBest', { n: top }) : t('endless');
-  const high = store.get('lantern-best-level'), at = towerAt(); const fl = towerFloor(); $('tower').textContent = at > 1 || fl ? t(fl ? 'towerGoOnFloor' : 'towerGoOn', { tag: tag(at), f: fl }) : high ? t('towerBest', { what: high > LEVELS ? tag(high) : t('levelOf', { n: high, of: LEVELS }) }) : t('tower');
+  const high = whole(store.get('lantern-best-level'), 0, TOP), at = towerAt(); const fl = towerFloor(); $('tower').textContent = at > 1 || fl ? t(fl ? 'towerGoOnFloor' : 'towerGoOn', { tag: tag(at), f: fl }) : high ? t('towerBest', { what: high > LEVELS ? tag(high) : t('levelOf', { n: high, of: LEVELS }) }) : t('tower');
   $('anew').hidden = at <= 1 && !fl; $('anew').dataset.sure = ''; $('anew').textContent = t('anew');
   riverMenu();
 }
@@ -667,7 +725,7 @@ function shop(text) {
   const sdiv = document.createElement('div'); sdiv.className = 'pack'; const sname = document.createElement('b'); sname.textContent = t('statsHead'); const warn = document.createElement('small'); warn.className = 'once'; warn.textContent = t('statsWarn'); sdiv.append(sname, warn);
   for (const id of STAT) {
     const label = t(`stat_${id}`), what = t(`statWhat_${id}`);
-    const lv = stats[id] || 0, top = STATS[id], row = document.createElement('div'); row.className = 'stat';
+    const top = STATS[id], lv = whole(stats[id], 0, top), row = document.createElement('div'); row.className = 'stat';
     const txt = document.createElement('span'); txt.textContent = `${label} ${'●'.repeat(lv)}${'○'.repeat(top - lv)}`; const sm = document.createElement('small'); sm.textContent = what; txt.append(sm);
     const b = document.createElement('button'); b.className = 'small'; b.dataset.stat = id; b.textContent = lv >= top ? t('full') : `+1 · ${statCost(id)}`; b.disabled = lv >= top || bank < statCost(id); b.setAttribute('aria-label', t('statAria', { label, what }));
     b.addEventListener('click', () => {
@@ -757,7 +815,7 @@ function shop(text) {
       if (wipe.dataset.sure !== '1') { wipe.dataset.sure = '1'; wipe.textContent = t('testEraseSure'); $('got').textContent = t('testEraseWarn'); return; }
       rec.event('test', { tool: 'reset', bank });
       const left = sharing && boardId ? [...gone(), boardId] : gone();
-      for (const k of Object.keys(localStorage)) if (k.startsWith('lantern-')) localStorage.removeItem(k);
+      try { for (const k of Object.keys(localStorage)) if (k.startsWith('lantern-')) localStorage.removeItem(k); } catch { /* storage blocked: nothing was saved to erase */ }
       if (left.length) { store.set('lantern-board-gone', JSON.stringify(left)); boardForget(); } // the rows still to take away outlive the erase
       location.reload();
     });
@@ -786,19 +844,20 @@ function flip(pack, it) {
 let busy = false;
 function spin(row, hidden, it, pack, after = '') {
   busy = true; $('got').textContent = '…';
+  const foundLine = () => [pack.id === 'power' || pack.id === 'crash' || pack.id === 'win' ? t('foundDesc', { name: itemName(it), desc: itemDesc(it) }) : t('found', { name: itemName(it) }), after].filter(Boolean).join(' ');
   const tiles = hidden.map(id => row.querySelector(`[data-item="${id}"]`)), end = hidden.indexOf(it[0]), hops = (hidden.length > 1 ? 2 * hidden.length : 0) + end + (hidden.length > 1 ? hidden.length : 0);
   let n = 0, at = -1;
   const hop = () => {
-    if (screen !== 'shop') { busy = false; return; }
+    if (screen !== 'shop') { busy = false; $('got').textContent = foundLine(); return; } // left mid-spin: coming back to the shop says what was found
     if (at >= 0) tiles[at].classList.remove('hop');
     at = n % tiles.length; tiles[at].classList.add('hop'); tone(440 + 40 * (n % 8), 0.08, 0.06, 'square');
     if (n++ < hops) { setTimeout(hop, 60 + 260 * (n / (hops + 1)) ** 3); return; }
     setTimeout(() => {
-      busy = false; if (screen !== 'shop') return;
+      busy = false; if (screen !== 'shop') { $('got').textContent = foundLine(); return; }
       const col = pack.id === 'flame' || pack.id === 'power' ? `rgb(${it[2]})` : it[2], fl = $('flash');
       fl.style.transition = 'none'; fl.style.background = col; fl.style.opacity = 0.9; void fl.offsetWidth; fl.style.transition = 'opacity 1.1s ease-out'; fl.style.opacity = 0;
       tone(659.25, 0.5, 0.1, 'triangle'); setTimeout(() => tone(987.77, 0.8, 0.1, 'triangle'), 130); setTimeout(() => tone(1318.5, 1, 0.08, 'triangle'), 260);
-      shop([pack.id === 'power' || pack.id === 'crash' || pack.id === 'win' ? t('foundDesc', { name: itemName(it), desc: itemDesc(it) }) : t('found', { name: itemName(it) }), after].filter(Boolean).join(' '));
+      shop(foundLine());
     }, 420);
   };
   hop();
@@ -883,7 +942,7 @@ function say(text, ms = 2200) {
 // Music (kit/music.js through music.js, from the lab's Lantern Song): a score made as the run goes, a new tune for each river from its seed.
 // It fills out towards dawn and a low pulse comes in with danger. Each ember plays the next note of the night's melody (from the lab's
 // Lantern Rhythm): a streak adds harmony, a blow thins the music for two bars. lantern-music is '0' when the player turned it off.
-let water, waterGain, drone, droneGain, streak = 0, song = null, passed = new WeakSet(), musicOn = localStorage.getItem('lantern-music') !== '0';
+let water, waterGain, drone, droneGain, streak = 0, song = null, passed = new WeakSet(), musicOn = read('lantern-music') !== '0';
 const snd = sound({ setup: ac => { // the river and the low drone, built once
   const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
@@ -947,12 +1006,20 @@ function tutorEnd(why = 'done') {
   rec.end(why, { mode: 'tutorial', night: 0, repeats: [...tutor.repeats] });
   playing = false; ended = performance.now(); tutor = null; steer.drop(); pads.drop(); $('tip').textContent = ''; $('tutSkip').hidden = true;
   $('toMenu').textContent = t('menu'); $('ask').hidden = $('pauseControls').hidden = true; $('title').textContent = t('tutDone');
-  $('line').textContent = t(dare ? 'tutDoneDare' : 'tutDoneLine'); $('sub').textContent = '';
+  $('line').textContent = t(dare ? 'tutDoneDare' : 'tutDoneLine'); $('sub').textContent = ''; $('bankParts').hidden = true;
   $('go').textContent = dare ? t('dareGo') : t('playNight', { n: stage });
   practiceFinished = true;
   show('card');
 }
 let practiceFinished = false, firstRun = false;
+// The first night of a new player (2026-12-01: of 11 fresh first sessions one reached dawn; two blind first players learned only from
+// "Flame low" seconds before the end that embers are fuel). freshVisit: this page opened with no save at all. Until the player's first
+// ember, a gentle night 1 is a lesson run: its first ember lies in the boat's own path, one line says embers feed the flame before
+// it, and the first catch flies to the flame bar. A returning player (any save) never sees any of it. No new storage key.
+const freshVisit = newcomer();
+let fedOnce = false, reedRuns = 0, reedOn = false, halfArmed = false;
+const lessonRun = () => freshVisit && !fedOnce;
+const focusQuiet = el => { try { el.focus({ preventScroll: true }); } catch { /* a detached element */ } };
 function begin({ replay, challenge = null } = {}) {
   audio(); // a tower level holds the things of the nights up to towerStage(level); see sim.js
   // A new story river or climb consumes the saved upgrades. A replay or dare uses the original river's upgrades.
@@ -987,6 +1054,8 @@ function begin({ replay, challenge = null } = {}) {
   target = s.x; crash = null; victory = null; playing = true; paused = false; acc = 0; streak = 0; sparks = []; lastLevel = 1; size = 1; fire0 = flame(); nearFall = false; weather = ''; steer.reset(); pads.drop(); snap3 = true; slide = 0; tilt.zero();
   if (tutor) startTutor(s, tutor);
   if (challenge?.gentle ?? (replay ? Boolean(replay.gentle) : gentleRun())) { s.gentle = true; s.hearts = Math.max(s.hearts, 2); }
+  s.lesson = Boolean(s.gentle && s.stage === 1 && !challenge && !mod && (replay ? replay.lesson : lessonRun())); // a replay keeps its river, lesson ember included
+  halfArmed = s.light >= 0.6; reedOn = false;
   lowSaid = false;
   clearTimeout(lowTimer);
   $('warn').classList.remove('on');
@@ -995,7 +1064,8 @@ function begin({ replay, challenge = null } = {}) {
   $('tip').textContent = ''; shown = ''; show('play'); hud();
   const grade = Number(gradeOf(mod?.id === 'duet' ? { stage: s.night } : s).toFixed(3));
   if (tutor) { floor = 0; rec.start({ ...opts.snapshot(), view, mode: 'tutorial', night: 0, grade }); return; }
-  if (s.gentle && s.stage === 1 && !introDone) $('say').style.opacity = 0;
+  if (s.lesson && lessonRun()) say(t('lessonFeed'), 2600); // as the boat starts; the first ember is already ahead of the bow. Said until the first catch, not on every retry
+  else if (s.gentle && s.stage === 1 && !introDone) $('say').style.opacity = 0;
   else say(mod ? mod.hello() : (tower ? t(climb > LEVELS ? (fromFloor ? 'saySectorFloor' : 'saySector') : (fromFloor ? 'sayTowerFloor' : 'sayTower'), { n: climb > LEVELS ? climb - LEVELS : climb, of: LEVELS, f: fromFloor }) : endless ? t(daily && !challenge ? 'daily' : 'endless') : t('sayNight', { n: runNight })) + (boosted && !challenge ? '. ' + t('statsOn') : waiting ? '. ' + t('statsWait') : ''), waiting ? 2800 : 1800);
   floor = fromFloor;
   const river = challenge || replay ? (s.gentle ? 'gentle' : 'classic') : opts.get('river');
@@ -1025,7 +1095,7 @@ async function dareShare(url, words) {
   const how = await shareLink(url, words);
   return [how, t(how === 'copied' ? 'dareCopied' : how === 'shown' ? 'dareShown' : 'dareShared') + ' ' + t(playerName() ? 'dareHasName' : 'dareHasNoName')];
 }
-const dareWords = (ran, pts) => t(ran.endless ? 'dareWords' : ran.tower ? 'dareWordsTower' : pts === 100 ? 'dareWordsDawn' : 'dareWordsNight', { n: pts, night: ran.stage, level: ran.climb });
+const dareWords = (ran, pts) => t(ran.endless ? 'dareWords' : ran.tower ? 'dareWordsTower' : pts === 100 ? 'dareWordsDawn' : 'dareWordsNight', { n: pts, night: ran.stage, level: ran.tower ? tag(ran.climb) : '' });
 let shareGeneration = 0;
 function resetDareShare() {
   shareGeneration++;
@@ -1088,6 +1158,24 @@ function resultStats({ riverSeconds, embersCaught, embersPassed, grazes, hearts,
     $(id).textContent = value;
   }
 }
+// Every addition to the bank is named on a result card (2026-12-01: a first player saw the total jump from 3 to 9 after a run of +3).
+// The bank grows only in bankRun: at a run's end, and when a paused run is left for the menu, which shows no card. That second
+// addition, and the embers of a first-ever endless or daily run (its card leaves the embers line out), are carried to the next card.
+let unshown = 0;
+function bankParts(hide, plainLine, paid) {
+  const el = $('bankParts');
+  if (hide) { unshown += s.banked; el.textContent = ''; el.hidden = true; return; }
+  const caught = s.taken - paid, share = mod?.share ?? 1, got = Math.round(s.taken * boon() * share), parts = [];
+  if (plainLine && s.banked > 0 && s.banked !== caught) {
+    parts.push(t('partCaught', { n: caught }));
+    if (paid) parts.push(t('partDawn', { n: paid }));
+    if (got > Math.round(s.taken * share)) parts.push(t('partReborn', { n: got - Math.round(s.taken * share) }));
+    if (s.least) parts.push(t('partLeast', { n: s.banked - got, least: LEAST }));
+  }
+  if (unshown > 0) parts.push(t('partEarlier', { n: unshown }));
+  unshown = 0;
+  el.textContent = parts.join(' · '); el.hidden = !parts.length;
+}
 function finish() {
   const embersCaught = s.taken;
   const paid = s.over === 'dawn' && !tower && !endless && !mod && !s.dare && reborn ? 10 * Math.min(5, reborn) : 0; s.taken += paid; // a reborn night pays more at dawn
@@ -1098,7 +1186,7 @@ function finish() {
   const summary = { mode: mode(), night: runNightNumber(), reached: Math.floor(pct() * 100), score: endless ? score(s) : null, embers: s.taken, hearts: s.hearts, bank, ...(mod?.summary?.() ?? {}) };
   let personalBest = false, bestNightPct = 0, bestDareScore = 0;
   pauseButton.style.display = 'none';
-  if (!crash) $('hud').style.display = $('big').style.display = 'none';
+  if (!crash) $('hud').style.display = $('big').style.display = $('dawnBar').style.display = 'none';
   $('warn').classList.remove('on');
   const won = s.over === 'dawn', why = !won && t(['dark', 'bank', 'ice', 'log', 'pool', 'geyser', 'isle'].includes(s.over) ? `why_${s.over}` : 'why_rock');
   const gained = t(s.least ? 'gainedLeast' : s.banked > s.taken ? 'gainedBonus' : s.banked === 1 ? 'gained1' : 'gained', { n: s.banked, taken: s.taken, bank, least: LEAST });
@@ -1108,9 +1196,9 @@ function finish() {
   $('card').classList.toggle('story-loss', story && !won);
   if (mod) { const c = mod.end(); $('title').textContent = c.title; $('line').textContent = c.line; $('go').textContent = c.go; } // a mode keeps its own save: no board, no night, no best
   else if (tower && !s.dare) { // after each level: climb on to a harder one, or stop. The next climb goes on where this one left off (tester t1, note #73)
-    const at = Math.min(FLOORS, Math.floor(progress(s) * FLOORS)), priorFloor = store.get('lantern-best-tower');
+    const at = Math.min(FLOORS, Math.floor(progress(s) * FLOORS)), priorFloor = whole(store.get('lantern-best-tower'), 0, FLOORS);
     store.set('lantern-best-tower', Math.max(at, priorFloor)); // the old best floor, still kept
-    const cleared = won ? climb : climb - 1, priorLevel = store.get('lantern-best-level'), best = Math.max(cleared, priorLevel);
+    const cleared = won ? climb : climb - 1, priorLevel = whole(store.get('lantern-best-level'), 0, TOP), best = Math.max(cleared, priorLevel);
     store.set('lantern-best-level', best);
     personalBest = (won && cleared > priorLevel) || (at > s.fromFloor && at > priorFloor);
     climbNext = won && climb < TOP ? climb + 1 : won ? 1 : climb; store.set('lantern-tower-at', climbNext); // a lost level is tried again
@@ -1135,7 +1223,7 @@ function finish() {
     }
   } else if (endless && daily) {
     // A run that ends after midnight UTC was on yesterday's river: it counts for neither day and is not sent.
-    const late = ranDay !== today(), pts = score(s), was = plain(store.json('lantern-daily', {})), prior = was.d === today() ? Math.floor(was.s) || 0 : 0, best = Math.max(late ? 0 : pts, prior); if (!late) store.set('lantern-daily', JSON.stringify({ d: today(), s: best }));
+    const late = ranDay !== today(), pts = score(s), was = plain(store.json('lantern-daily', {})), prior = was.d === today() ? whole(was.s, 0, Number.MAX_SAFE_INTEGER) : 0, best = Math.max(late ? 0 : pts, prior); if (!late) store.set('lantern-daily', JSON.stringify({ d: today(), s: best }));
     if (!late) boardSend(pts, ticket); ticket = null;
     if (!decided && pts > 0 && !firstRun) askShow('askDay');
     personalBest = !late && pts > prior;
@@ -1143,7 +1231,7 @@ function finish() {
     const par = Math.max(0, ...(sharedDay || []).filter(r => r.b && Number.isInteger(r.s)).map(r => r.s)); // the best bot row on today's board, as fetched at Start; none known, no par
     $('line').textContent = (firstRun && !late ? why : t(late ? 'dailyLate' : 'dailyLine', { why, best })) + (par && !late ? ' ' + t('dailyPar', { par, n: pts }) : ''); $('go').textContent = t('playAgain');
   } else if (endless) {
-    const pts = score(s), prior = store.get('lantern-best-endless'), best = Math.max(pts, prior); store.set('lantern-best-endless', best);
+    const pts = score(s), prior = whole(store.get('lantern-best-endless'), 0, Number.MAX_SAFE_INTEGER), best = Math.max(pts, prior); store.set('lantern-best-endless', best);
     const place = onBoard(pts);
     boardSend(pts, ticket); ticket = null;
     if (!decided && pts > 0 && !firstRun) askShow('ask');
@@ -1152,13 +1240,14 @@ function finish() {
     $('line').textContent = firstRun ? why : t(place === 1 && board.length === 1 ? 'endlessFirst' : place ? 'endlessPlace' : 'endlessLine', { why, best, place }); $('go').textContent = t('playAgain');
   } else {
     const night = s.stage, key = `lantern-best-${night}`, reached = dareResult(s);
-    const prior = store.get(key);
+    const prior = whole(store.get(key), 0, 100);
     personalBest = reached > prior;
     if (!won && !personalBest) bestNightPct = prior;
     store.set(key, Math.max(reached, prior));
-    $('title').textContent = t('riverResult', { n: reached });
     const action = ['dark', 'bank', 'ice', 'log', 'pool', 'geyser', 'isle'].includes(s.over) ? s.over : 'rock';
-    $('line').textContent = won ? t(night >= NIGHTS ? 'allNights' : 'clearedNight', { n: night }) : why + ' ' + t(`next_${action}`);
+    // A flame-out says so first, and what feeds the flame (2026-12-01: a first player read "Hearts left: 2" as the result).
+    $('title').textContent = t(s.over === 'dark' ? 'outTitle' : 'riverResult', { n: reached });
+    $('line').textContent = won ? t(night >= NIGHTS ? 'allNights' : 'clearedNight', { n: night }) : s.over === 'dark' ? t('outLine') : why + ' ' + t(`next_${action}`);
     if (nextNight) {
       opened = Math.max(opened, nextNight); stage = nextNight; store.set('lantern-night', opened);
       $('go').textContent = t('playNight', { n: nextNight });
@@ -1171,11 +1260,13 @@ function finish() {
   $('dareRow').hidden = Boolean(mod || PORTAL === 'strict' || !readRiver({ score: dareResult(s), extra: riverBits(s, s.fromFloor) })); $('dareAsk').hidden = true;
   $('dareSend').textContent = t(resultDareLabel());
   $('dareUrl').hidden = true; $('dareNote').textContent = '';
-  $('sub').textContent = firstRun && endless && !s.dare ? '' : story || s.banked === 0 ? t(s.banked === 1 ? 'bankLine1' : 'bankLine', { n: s.banked, bank }) : gained;
+  const hideSub = firstRun && endless && !s.dare;
+  $('sub').textContent = hideSub ? '' : story || s.banked === 0 ? t(s.banked === 1 ? 'bankLine1' : 'bankLine', { n: s.banked, bank }) : gained;
+  bankParts(hideSub, story || s.banked === 0, paid);
   const tune = song?.melody;
   const melodyPct = musicOn && tune && tune.played + tune.missed >= 4 ? Math.round(tune.share * 100) : null;
   const extra = mod ? {} : { riverSeconds: Math.max(0, Math.floor(s.t)), embersCaught, embersPassed: embersCaught + s.embersMissed, grazes: s.grazes, melodyPct, personalBest, bestNightPct, bestDareScore };
-  if (!mod) resultStats({ ...extra, hearts: s.hearts });
+  if (!mod) resultStats({ ...extra, hearts: s.over === 'dark' ? 0 : s.hearts }); // hearts left mean nothing when the flame went out
   rec.end(s.over, { ...summary, ...extra });
   const ran = s;
   const isEnding = () => s === ran && !playing && screen === 'play';
@@ -1379,6 +1470,10 @@ const { bump } = feedback();
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const fuel = $('fuel');
 let maxHearts = 0, impactFx = null, pickupFx = null, lowSaid = false, lowTimer;
+// The way to dawn under "Dawn N%" (a DOM bar, so it shows in every view; it was a 3 px line on the 2D canvas only), with the
+// player's best on this night marked (lantern-best-<night>, read only).
+const dawnBarOn = () => !tutor && !mod && !endless && !tower;
+const bestMark = () => s.dare ? 0 : whole(store.get(`lantern-best-${s.stage}`), 0, 100);
 function hud() {
   const flame = Math.max(0, Math.min(100, s.light * 100));
   const flamePct = Math.round(flame);
@@ -1386,8 +1481,9 @@ function hud() {
   fuel.style.setProperty('--level', `${flame}%`);
   $('fuelRow').classList.toggle('low', flame < 25);
   fuel.classList.toggle('low', flame < 25);
+  if (playing && !paused && !tutor && !mod) { if (flame >= 60) halfArmed = true; else if (halfArmed && flame < 50) { halfArmed = false; flameCue('half'); } }
   if (!lowSaid && playing && !paused && !tutor && flame < 25) {
-    lowSaid = true;
+    lowSaid = true; if (!mod) flameCue('low');
     $('tip').textContent = '';
     $('say').style.opacity = 0;
     $('warn').textContent = t('fade');
@@ -1395,7 +1491,7 @@ function hud() {
     lowTimer = setTimeout(() => $('warn').classList.remove('on'), 2400);
   }
   maxHearts = Math.max(maxHearts, s.hearts);
-  if (s.dare && playing && !rivalPassed && meetsDare(dareResult(s), s.dare)) { rivalPassed = true; $('rival').classList.add('passed'); say(t(dawnTarget(s.dare) ? 'dareMatched' : 'darePassed', { name: dareName(s.dare) }), 1600); tone(880, 0.3, 0.08, 'triangle'); }
+  if (s.dare && playing && !rivalPassed && meetsDare(dareResult(s), s.dare)) { rivalPassed = true; $('rival').classList.add('passed'); say(dareT(dawnTarget(s.dare) ? 'dareMatched' : 'darePassed', s.dare), 1600); tone(880, 0.3, 0.08, 'triangle'); }
   const big = tutor ? '' : t(endless ? 'hudScore' : 'hudDawn', { n: endless ? score(s) : Math.floor(pct() * 100) });
   const now = `${s.hearts}|${maxHearts}|${s.taken}|${big}`;
   if (now === shown) return; shown = now; // touch the page only when a number changes
@@ -1403,6 +1499,11 @@ function hud() {
   empty.className = 'empty'; empty.textContent = '♡'.repeat(maxHearts - s.hearts);
   $('hearts').replaceChildren('♥'.repeat(s.hearts), empty);
   $('count').textContent = s.taken; $('big').textContent = big;
+  if (dawnBarOn()) {
+    $('dawnBar').querySelector('.done').style.width = `${Math.floor(pct() * 100)}%`;
+    const best = bestMark(), mark = $('dawnBar').querySelector('.best');
+    mark.hidden = !(best > 0 && best < 100); if (!mark.hidden) mark.style.left = `${best}%`;
+  }
 
 }
 
@@ -1473,8 +1574,10 @@ function glide() {
 const introAtLoad = read('lantern-bank') === null && read('lantern-hint') !== '1';
 let introDone = !introAtLoad;
 const demoBottom = () => innerHeight * 0.12;
+// The steering hint shows the move both ways on a track (kit 'drag': the finger slides left and right between two arrows) and stays
+// until the first real steer (2026-12-01: the one-pass 'hand-drag' showed no direction to a first player). A tap does not end it.
 const steerHint = hint(canvas, {
-  kind: 'hand-drag', once: true, label: t('hint'), key: 'lantern-hint', delay: 1000, reach: 35, manual: true, bottom: demoBottom,
+  kind: 'drag', label: t('hint'), key: 'lantern-hint', delay: 1000, reach: 35, manual: true, bottom: demoBottom,
   when: () => playing && !paused && screen === 'play' && dragging() && !tutor && !mod && !introDone,
   played: !introAtLoad,
 });
@@ -1487,7 +1590,6 @@ function deliberateSteer() {
   if (!tutor) $('tip').textContent = '';
 }
 canvas.addEventListener('pointerdown', () => { if (!playing || paused || tutor) return;
-  steerHint.dispose();
   if (activeSteering() === 'press') deliberateSteer(); });
 function introTick(project, bowY) {
   if (tutor) return;
@@ -1553,7 +1655,7 @@ $('toShop').addEventListener('click', () => { for (const k of Object.keys(chosen
 $('toCredits').addEventListener('click', () => show('credits'));
 $('toBoard').addEventListener('click', async () => { show('board'); if (gone().length) boardForget(); const out = await boardCall(); shared = out ? out.rows : null; asked++; tab = shared ? 'all' : 'phone'; if (screen === 'board') boardShow(); });
 const musicShow = () => { for (const b of document.querySelectorAll('button.music')) b.textContent = t(musicOn ? 'musicOn' : 'musicOff'); }; musicShow();
-for (const b of document.querySelectorAll('button.music')) b.addEventListener('click', () => { musicOn = !musicOn; store.set('lantern-music', musicOn ? '1' : '0'); musicShow(); opts.track('music', musicOn ? '1' : '0', musicOn ? '0' : '1'); });
+for (const b of document.querySelectorAll('button.music')) b.addEventListener('click', () => { opts.set('music', opts.get('music') === '1' ? '0' : '1'); }); // through Settings, so the three switches agree: its onChange sets musicOn and records the change
 $('tabPhone').addEventListener('click', () => { tab = 'phone'; boardShow(); });
 $('tabAll').addEventListener('click', () => { tab = 'all'; boardShow(); });
 $('tabDay').addEventListener('click', async () => { tab = 'day'; boardShow(); const out = await boardCall(null, DAY_URL); if (out) sharedDay = out.rows; else sharedDay = sharedDay || []; if (screen === 'board') boardShow(); });
@@ -1649,7 +1751,7 @@ $('toMenu').addEventListener('click', () => {
     rec.end('quit', { mode: mode(), night: runNightNumber(), reached: Math.floor(pct() * 100), embers: s.taken, hearts: s.hearts, ...(tutor ? { repeats: [...tutor.repeats] } : {}) });
     paused = false;
     playing = false;
-    if (!tutor && mod?.started?.() !== false) bankRun();
+    if (!tutor && mod?.started?.() !== false) { bankRun(); unshown += s.banked; }
     snd.release();
   }
   clearTutorHelp(); tutor = null; $('tip').textContent = ''; show(mod ? 'mode' : 'menu');
@@ -1673,6 +1775,7 @@ function resume() {
   show('play'); snd.release();
 }
 pauseButton.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); pause('button'); });
+pauseButton.addEventListener('click', e => { if (e.detail === 0) pause('button'); }); // Enter or Space on the focused button
 onLeave(pause);
 const keys = new Set();
 const KEY_SIDE = new Map([['arrowleft', -1], ['a', -1], ['arrowright', 1], ['d', 1]]);
@@ -1691,6 +1794,39 @@ addEventListener('keyup', e => {
   if (keys.delete(e.key.toLowerCase()) && !keys.size) { target = s.x; slide = 0; steer.rebase(); }
 });
 
+// Feedback at the HUD itself (2026-12-01), so it reads in every view: what an ember gave, beside the bar; a heart lost, beside the hearts.
+const cueTimers = new Map();
+function cue(el, cls, ms) { // restart a class-driven animation
+  clearTimeout(cueTimers.get(el)); el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
+  cueTimers.set(el, setTimeout(() => el.classList.remove(cls), ms));
+}
+function fuelGain(n) {
+  if (!(n > 0)) return;
+  const el = $('fuelGain'); el.textContent = t('fuelGain', { n }); cue(el, 'on', 1300);
+}
+function heartLost() {
+  cue($('hearts'), 'shake', 600);
+  const el = $('heartLoss'); el.textContent = t('heartLoss'); cue(el, 'on', 1100);
+  if (opts.get('haptics') === '1') navigator.vibrate?.([40, 60, 40]);
+}
+// The flame bar is the run's timer: it pulses, with a sound and a short buzz, once as it falls through half and once when low.
+// Half is armed again only above 60%, so an ember that lifts it just over half does not set it off twice.
+function flameCue(kind) {
+  cue($('fuelRow'), 'cue', 1500);
+  if (kind === 'half') { tone(587.33, 0.25, 0.07, 'triangle'); setTimeout(() => tone(440, 0.35, 0.07, 'triangle'), 160); }
+  else { tone(392, 0.3, 0.09, 'triangle'); setTimeout(() => tone(294, 0.5, 0.09, 'triangle'), 180); }
+  if (opts.get('haptics') === '1') navigator.vibrate?.(kind === 'half' ? 25 : [30, 70, 30]);
+  flameCues.push(kind);
+}
+const flameCues = []; // read by the browser checks
+// The first ember flies from the boat to the bar (the lesson run), so the ember and the bar are one thing.
+function flyToBar(x, y) {
+  const el = $('fly'), bar = fuel.getBoundingClientRect(), to = [bar.left + bar.width * Math.min(1, s.light), bar.top + bar.height / 2];
+  if (reducedMotion.matches || !el.animate) return;
+  el.style.display = 'block';
+  el.animate([{ transform: `translate(${x}px, ${y}px) scale(1.4)` }, { transform: `translate(${(x + to[0]) / 2 + 40}px, ${Math.min(y, to[1]) - 30}px) scale(1.1)`, offset: 0.45 }, { transform: `translate(${to[0]}px, ${to[1]}px) scale(.6)` }], { duration: 750, easing: 'ease-in' })
+    .finished.then(() => { el.style.display = 'none'; }, () => { el.style.display = 'none'; });
+}
 function markImpact() {
   const impact = s.impact;
   if (!impact) return;
@@ -1703,7 +1839,9 @@ function markImpact() {
 function react(e) {
   // With the music on in a run, an ember plays the next note of tonight's melody (kit/music.js); elsewhere (the shop's showings) a chime as before.
   if (e === 'ember') {
-    if (playing && !tutor && !mod && !endless && !tower && s.stage === 1) deliberateSteer();
+    // An ember caught on night 1 counts as a steer, except in a lesson run: its embers lie near the boat's path, and the steering
+    // hint stays until the boat is really steered.
+    if (playing && !tutor && !mod && !endless && !tower && s.stage === 1 && !s.lesson) deliberateSteer();
     tone(1500, 0.055, 0.08, 'triangle', -620);
     const n = streak++;
     if (!(song && musicOn && song.ember())) tone(song && musicOn ? song.chime(Math.min(n, 7)) : scale[Math.min(n, scale.length - 1)], 0.5, 0.12, 'triangle');
@@ -1715,6 +1853,15 @@ function react(e) {
       fuel.style.setProperty('--restored-size', `${(after - before) * 100}%`);
     }
     if (playing) { bump($('count')); bump(fuel); }
+    if (playing && !tutor && s.emberPickup) fuelGain(Math.round((s.emberPickup.after - s.emberPickup.before) * 100));
+    if (playing && !tutor && !mod && freshVisit && !fedOnce) { // the first ember of a new player: it flies to the bar, the bar flares, one line names it
+      fedOnce = true;
+      if ($('say').textContent === t('lessonFeed')) { clearTimeout(sayTimer); $('say').style.opacity = 0; } // the lesson line has done its job; the note below the bar takes over
+      if (pickupFx) pickupFx.fly = true;
+      cue($('fuelRow'), 'fed', 1200);
+      const note = $('fedNote'); note.textContent = t('lessonFed'); cue(note, 'on', 3200); // under the bar, so the river's own tips stay free
+      tone(784, 0.35, 0.08, 'triangle'); setTimeout(() => tone(1175, 0.5, 0.07, 'triangle'), 140);
+    }
   }
   if (e === 'graze') { tone(1320, 0.12, 0.05); glow = Math.max(glow, 0.5); }
   if (e === 'shield') { tone(880, 0.5, 0.1); setTimeout(() => tone(1320, 0.7, 0.08), 110); glow = 1; if (!tutor) say(t('sayField'), 1700); }
@@ -1730,6 +1877,7 @@ function react(e) {
   if (e === 'hurt') {
     // A heart took the blow. Steering restarts from where the boat now is.
     tone(180, 0.25, 0.18, 'triangle'); target = s.x; steer.rebase();
+    if (playing && !tutor) heartLost();
     if (!tutor) {
       const key = `why_${s.impact?.cause}`, cause = t(key);
       say(cause !== key ? cause : t(s.impact ? 'why_rock' : 'sayHurt'), 1500);
@@ -1746,6 +1894,17 @@ function react(e) {
   if (e === 'out') tone(110, 1.2, 0.2);
   if (e === 'dawn') { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => setTimeout(() => tone(f, 1.6, 0.1, 'triangle'), i * 180)); if (winOn.length) winFx(winOn[Math.floor(Math.random() * winOn.length)]); }
 }
+// The lesson run's first ember (see freshVisit): the gentle opening's first ember (sim.js gentleOpening, made on the run's first
+// step) moves into the boat's own path, so it is caught without steering. The slide tip moves on to the next ember, which needs
+// a steer. Only the page moves it: sim.js, its bots and every other river are unchanged.
+function lessonEmber() {
+  const e = s.embers.find(e => e.opening && !e.got);
+  if (!e) return;
+  const c = centre(s, e.y), room = Math.max(0, half(s, e.y) - 0.08);
+  e.x = Math.max(c - room, Math.min(c + room, s.x)); e.opening = false; s.lessonY = e.y;
+  const next = s.embers.find(n => n.kind === 'ember' && n.y > e.y);
+  if (next) next.opening = true;
+}
 function tick() {
   const keyed = keys.size > 0;
   if (!keyed && !dragging()) glide();
@@ -1756,9 +1915,16 @@ function tick() {
   if (keyed) { deliberateSteer(); target = s.x + 0.1 * KEY_SIDE.get([...keys].at(-1)); }
   const lesson = tutor ? stepTutor(s, tutor, target) : null;
   if (!tutor && !mod) step(s, target);
+  if (s.lesson && !s.lessonY) lessonEmber();
   const events = mod ? mod.step(target) : s.events;
   for (const e of events) { react(e); mod?.react(e); }
-  if (events.includes('brush')) { if (!tutor) say(t('brush'), 1900); tone(170, 0.2, 0.07, 'sine', -40); shake = Math.max(shake, 0.25); }
+  // The reeds (first players, 2026-12-01: the line stayed up for 30 s and nagged): said once a run, in at most two runs a visit,
+  // and taken down as soon as the boat is back in open water. Every touch still sounds and shakes.
+  if (events.includes('brush')) {
+    if (!tutor && !mod && !s.reedSaid && reedRuns < 2) { s.reedSaid = true; reedRuns++; reedOn = true; say(t('brush'), 4000); }
+    tone(170, 0.2, 0.07, 'sine', -40); shake = Math.max(shake, 0.25);
+  }
+  if (reedOn && !s.brushed) { reedOn = false; if ($('say').textContent === t('brush')) { clearTimeout(sayTimer); $('say').style.opacity = 0; } }
   // Past the magnet's reach: this ember was missed, including when the music is off.
   for (const e of s.embers) if (e.kind === 'ember' && !e.got && e.y < s.y - 0.35 && !passed.has(e)) {
     passed.add(e);
@@ -1863,6 +2029,7 @@ function drawContact(now, project, fx, radius) {
 function drawPickup(now, project, fx) {
   const pickupAge = fxAge(pickupFx, now);
   if (pickupAge >= 0.46) return;
+  if (pickupFx.fly && !pickupFx.flown) { pickupFx.flown = true; flyToBar(fx[0] / dpr, fx[1] / dpr); }
   g.save();
   const [x, y] = fx;
   const flare = g.createRadialGradient(x, y, 1 * dpr, x, y, 21 * dpr);
@@ -1873,11 +2040,11 @@ function drawPickup(now, project, fx) {
   g.globalCompositeOperation = 'source-over';
   const gain = Math.round((pickupFx.after - pickupFx.before) * 100);
   if (gain > 0) {
-    g.font = `bold ${13 * dpr}px system-ui, sans-serif`;
-    g.textBaseline = 'middle'; g.textAlign = 'center'; g.lineWidth = 3 * dpr;
-    g.strokeStyle = '#0b1421'; g.fillStyle = '#ffe39a';
-    const label = t('fuelGain', { n: gain });
-    g.strokeText(label, x, y - 27 * dpr); g.fillText(label, x, y - 27 * dpr);
+    g.font = `bold ${16 * dpr}px system-ui, sans-serif`; // on a dark pill: 13 px with an outline was hard to read (2026-12-01)
+    g.textBaseline = 'middle'; g.textAlign = 'center';
+    const label = t('fuelGain', { n: gain }), w = g.measureText(label).width + 12 * dpr, ly = y - 29 * dpr;
+    g.fillStyle = '#0b1421e0'; g.beginPath(); g.roundRect?.(x - w / 2, ly - 11 * dpr, w, 22 * dpr, 11 * dpr); g.fill();
+    g.fillStyle = '#ffe39a'; g.fillText(label, x, ly);
   }
   if (pickupAge < 0.32 && !reducedMotion.matches) {
     const p = (pickupAge / 0.32) ** 1.3;
@@ -2137,8 +2304,6 @@ function draw(now) {
     drawContact(now, (x, y) => [sx(x), sy(y)], [bx, by], 0.06 * unit);
     introTick((x, y) => [sx(x), sy(y)], by - 0.04 * unit);
   }
-  // progress: a thin line at the top edge on a story night
-  if (!s.endless && !looking) { g.fillStyle = 'rgba(255,217,160,.5)'; g.fillRect(0, 0, W * progress(s), 3 * dpr); }
 }
 
 function frame(now) {
@@ -2171,13 +2336,14 @@ function frame(now) {
 }
 // Language (experiments/kit/i18n.js): ?lang=tr, else the saved kit:lang, else the browser's language. The globe button on the menu and on
 // the pause card switches between English and Turkish and redraws every word at once; no reload, and a paused run stays as it is.
-const GLOBE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor"/><ellipse cx="12" cy="12" rx="4" ry="9" fill="none" stroke="currentColor"/><path d="M3 12h18" stroke="currentColor"/></svg>';
 const localizeNotes = () => $('notes-button')?.setAttribute('aria-label', t('notes')); $('notesScript')?.addEventListener('load', localizeNotes);
+// The button shows the language a press switches TO (kit/lang.js langLabel): "TR" on an English page, named "TR · Türkçe" (WCAG 2.5.3).
+const langTarget = () => langs[(langs.indexOf(lang()) + 1) % langs.length];
 function redraw() {
   document.title = t('title'); apply(); musicShow(); controls(); localizeNotes();
   $('name').placeholder = $('askName').placeholder = t('typeName'); $('got').textContent = t('gotTap');
-  for (const id of ['menuLanguage', 'pauseLanguage']) { $(id).innerHTML = GLOBE + `<span aria-hidden="true">${t('langCode')}</span>`; $(id).setAttribute('aria-label', t('switchLanguage')); }
-  const label = document.querySelector('.kit-hint[data-kind="hand-drag"] .label'); if (label && label.textContent) label.textContent = t('hint');
+  for (const id of ['menuLanguage', 'pauseLanguage']) langLabel($(id), lang());
+  const label = document.querySelector('.kit-hint[data-kind="drag"] .label'); if (label && label.textContent) label.textContent = t('hint');
   if (screen === 'menu') {
     menu();
     if (!$('dareAsk').hidden) { $('dareGo').textContent = t('dareSendNow'); $('dareGo').removeAttribute('aria-label'); }
@@ -2186,7 +2352,7 @@ function redraw() {
   if (paused) pauseText(); if (screen === 'mode') mod?.card($('modePanel'));
 }
 for (const id of ['menuLanguage', 'pauseLanguage']) $(id).addEventListener('click', () => {
-  setLang(langs[(langs.indexOf(lang()) + 1) % langs.length]);
+  setLang(langTarget());
   const url = new URL(location.href); if (url.searchParams.has('lang')) { url.searchParams.delete('lang'); history.replaceState(history.state, '', url); } // the address chose the first language; a tap is the saved choice
   redraw();
 });

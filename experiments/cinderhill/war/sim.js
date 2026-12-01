@@ -47,10 +47,12 @@ export const CMD = { TRAIL: 1, ERASE: 2, CREW: 3, DIET: 4, RALLY: 5, RECALL: 6, 
 /** A plug: an open tunnel cell packed shut again. It is clay with this in `room`, slow and dear to dig. */
 export const PLUG = 15;
 // Events: [type, a, b, c].
+/** Why an ant died, in EVENT.DIED's third field above its caste. Hunger: the store had no seeds for a minute. */
+export const DEATH = { FIGHT: 0, HUNGER: 1, BEAST: 2, WEEVIL: 3 };
 export const EVENT = {
   HOME: 1, // team, food kind, trail
   BORN: 2, // team, caste, cell
-  DIED: 3, // team, cell, caste
+  DIED: 3, // team, cell, caste | cause << 4 (DEATH)
   PILE_EMPTY: 4, // pile
   RESULT: 5, // winner team, reason (REASON)
   REJECTED: 6, // team, order id, why (WHY)
@@ -861,7 +863,7 @@ export class Sim {
         if (s >= 0 && s % C.STARVE_EVERY === 0) {
           let kill = Math.max(1, Math.floor(cg[o + CG.ADULTS] / this.cfg.starveDiv));
           if (cg[o + CG.ADULTS] === 0) cg[o + CG.QUEEN_HP] = 0;
-          for (let i = 0; i < this.n && kill > 0; i++) if (this.hp[i] > 0 && this.team[i] === t) { this.hurt(i, 255, -1); kill--; }
+          for (let i = 0; i < this.n && kill > 0; i++) if (this.hp[i] > 0 && this.team[i] === t) { this.hurt(i, 255, -1, DEATH.HUNGER); kill--; }
         }
       }
       if (cg[o + CG.RALLY_HOLD] > 0 && --cg[o + CG.RALLY_HOLD] === 0) { cg[o + CG.RALLY_CELL] = -1; this.rallyF[t] = null; }
@@ -1140,7 +1142,7 @@ export class Sim {
     return free;
   }
 
-  hurt(i, amount, by) {
+  hurt(i, amount, by, cause = DEATH.FIGHT) {
     const hp = this.hp[i];
     if (hp === 0) return;
     this.hp[i] = hp > amount ? hp - amount : 0;
@@ -1149,7 +1151,7 @@ export class Sim {
       this.cg[t * CG.SIZE + CG.DIED]++; this.anyDead = true;
       if (by >= 0) this.cg[by * CG.SIZE + CG.KILLS]++;
       const c = this.cellOf(i);
-      this.event(EVENT.DIED, t, c, this.caste[i]);
+      this.event(EVENT.DIED, t, c, this.caste[i] | (cause << 4));
       if (by >= 0 && c < this.L.nestBase) this.drop(c, FOOD.PROTEIN, 1); // the dead are food
     }
   }
@@ -1224,7 +1226,7 @@ export class Sim {
     if (!near.length) return;
     near.sort((a, b) => d(a) - d(b) || this.id[a] - this.id[b]);
     const n = Math.min(B.hits, near.length);
-    for (let k = 0; k < n; k++) this.hurt(near[k], B.bite, -1);
+    for (let k = 0; k < n; k++) this.hurt(near[k], B.bite, -1, DEATH.BEAST);
     this.event(EVENT.BEAST_BIT, bc, n, this.beast[0]);
   }
 
@@ -1252,7 +1254,7 @@ export class Sim {
           const cc = cellAt(L, NEST, cx + ox, cy + oy); if (cc < 0) continue;
           for (let j = this.head[cc]; j >= 0; j = this.nextAnt[j]) { if (this.hp[j] === 0) continue; const d = est(this.x[j] - px, this.y[j] - py); if (d < bd || (d === bd && best >= 0 && this.id[j] < this.id[best])) { bd = d; best = j; } }
         }
-        if (best >= 0) this.hurt(best, P.bite, -1);
+        if (best >= 0) this.hurt(best, P.bite, -1, DEATH.WEEVIL);
       }
       const F = this.lootF[t], going = this.pest[po + 3] === 1;
       if (going && this.lootAny[t] && F[c] === 0) { // at the food: it eats

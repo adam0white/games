@@ -678,3 +678,25 @@ Both pages share the settings slug `flame` (keys `flame:set:*`) and the nickname
 ## Folded, 2026-11-29
 
 The owner played the experiments and said: "Tiptoe museum is too elementary, and paper boat, too. Hold to breathe is too basic, too. I don't understand Good match." All four left the experiments page. Their code is in `archive/experiments/` (`nightshift`, `boat`, `breath`, `matchmaker`), and their addresses go to the all-games page through `pageMoved` in `worker-settings.mjs` (a 302 with the query kept). Their play records stay in the lab under the same slugs. The owner's other notes from the same message: Pass the Flame A and B become one game, and every other experiment moves to the small games after a polish pass.
+
+## Site name (2026-12-01)
+
+The root page's title and heading read only "Pick a game". The site now has a working name, kept in one constant:
+`SITE_NAME` in `experiments/all/site.js` (en and tr). The root page shows it as a small wordmark above the heading and
+in the tab title ("Pick a game · Mini Mola"). The heading stays "Pick a game". The owner's personal name is not used.
+
+Method: four candidates from the builder and three from a second writer, judged blind (authorship hidden, order
+shuffled) by an independent judge on fit for small cozy browser games, ease in English and Turkish, brand clash risk and
+wordmark look. Scores out of 10:
+
+| Name (en / tr) | From | Judge |
+| --- | --- | --- |
+| **Mini Mola / Mini Mola** | second writer | 8, winner: same in both languages; Turkish "mola" is a short break, which is what a phone game is |
+| Lantern Nook / Fener Köşesi | second writer | 8, runner-up: warmest, natural Turkish, leans on the lantern game |
+| Pocket Picnic / Cep Pikniği | second writer | 7, third: playful; the Turkish reads a little odd |
+| Ember & Crumb / Kor ve Kırıntı | builder | 6: evocative, reads like a bakery; the ampersand is a weak wordmark |
+| Lantern Table / Fener Masası | builder | 5: sounds like a restaurant |
+| Little Lamp / Küçük Lamba | builder | 5: generic, nightlight product |
+| Porchlight / Sundurma Işığı | builder | 3: a common brand name (judge, from memory); the Turkish is awkward |
+
+No trademark search was made. To swap in a runner-up, change `SITE_NAME` and the root page's static `<title>`.

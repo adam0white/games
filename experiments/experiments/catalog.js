@@ -10,10 +10,11 @@
 // players, how the game is played, in the words experiments/small/catalog.js uses: 'solo' (one player), 'same-phone'
 // (two on one phone), 'friend-link' (a friend by link or room code), 'online' (strangers matched online). List every
 // way the game offers; the page shows them on the card and filters by them: Solo ('solo'), With a friend ('same-phone'
-// or 'friend-link') and Online ('online').
+// or 'friend-link') and Online ('online'). trTitle: the game's own Turkish title, only where the game itself shows one
+// (its words.js), so the all-games page and /today/ call it what the game calls it.
 export const MAIN = [
-  ['/lantern/', 'Lantern', 'Steer a little boat down a dark river and keep its flame lit until dawn.', { players: ['solo', 'same-phone', 'friend-link', 'online'] }], // Duet: two thumbs on one phone; Race: a quick race or a room code; Pass the Flame: a relay handed on by link
-  ['/ant-promotion/', 'Ant Promotion', 'Start as an ant, eat weaker animals, and pick what you become next.', { players: ['solo'] }],
+  ['/lantern/', 'Lantern', 'Steer a little boat down a dark river and keep its flame lit until dawn.', { players: ['solo', 'same-phone', 'friend-link', 'online'], trTitle: 'Fener' }], // Duet: two thumbs on one phone; Race: a quick race or a room code; Pass the Flame: a relay handed on by link
+  ['/ant-promotion/', 'Ant Promotion', 'Start as an ant, eat weaker animals, and pick what you become next.', { players: ['solo'], trTitle: 'Karınca Terfisi' }],
   ['/kitchen/', 'Sky Kitchen', 'Catch falling food on a tray and cook it to fill guests’ orders.', { players: ['solo'] }],
   ['/haul/', 'Haul', 'Split 20 ants between pulling a cracker home and gathering sugar.', { players: ['solo', 'friend-link', 'online'] }], // Practice against a bot, Invite a friend, Find a rival and Ranked
   ['/cinderhill/', 'Cinderhill', 'Dig a nest, draw scent trails to food, and outlast a rival ant colony.', { players: ['solo', 'friend-link'] }],
@@ -27,6 +28,7 @@ export const MAIN = [
 export const EXPERIMENTS = [
   ['/advisors/', 'Two Advisors', 'Twelve days, two voices at your shoulders, one village that remembers what you chose.'],
   ['/defence/', 'Body Defence', 'Hold the gut lining: open pools of immune cells, carry protein home, and choose when to raise the alarm.'],
+  ['/pair/', 'Know Each Other', 'How well do you know each other? A quick, light game for two on one phone.'],
 ];
 
 // Trial pages for a bigger game (notes in experiments/all/NOTES.md). Fourth item: the game it is for.
