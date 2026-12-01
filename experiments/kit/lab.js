@@ -102,7 +102,8 @@ export function lab(game, options = {}) {
   const send = options.fetch ?? ((...a) => fetch(...a));
   const endpoint = options.endpoint ?? ENDPOINT;
   const build = /^[0-9A-Za-z.+-]{1,20}$/.test(options.version ?? '') ? { a: options.version } : {};
-  let agent = false; try { agent = new URLSearchParams(location.search).get('labRunSource') === 'agent'; } catch {}
+  // A browser driven by automation (navigator.webdriver: Playwright, WebDriver) is an agent run even without the query (lab-vy3).
+  let agent = false, driven = false; try { agent = new URLSearchParams(location.search).get('labRunSource') === 'agent'; driven = globalThis.navigator?.webdriver === true; } catch {}
   const eventsOff = `hf-lab-events-off:${game}`, overrideKey = `hf-lab-privacy-override:${game}`;
   let noticed = false, run = null, between = 0;
   const self = { sent: 0 };
@@ -244,7 +245,7 @@ export function lab(game, options = {}) {
     const id = player(); if (!id) return;
     const { sid } = session();
     const r = { v: 2, id: hex(), player: id, session: sid, runId, game, kind, at: Date.now(), build, data };
-    if (agent) r.runSource = 'agent';
+    if (agent || driven) r.runSource = 'agent';
     if (signal() && override()) r.privacyOverride = true;
     deliver(r);
   }

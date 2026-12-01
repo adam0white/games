@@ -499,7 +499,8 @@ const GAMES = {
     let runs = labRuns(page, 'lantern'); assert.equal(runs.length, 2, 'the run and the purchase sent');
     assert.equal(runs[0].data.outcome, 'dark'); assert.equal(runs[0].data.summary.embers, 7); assert.equal(runs[0].data.start.night, 3);
     assert.ok(labSent(page).some(r => r.game === 'lantern' && r.kind === 'events' && r.runId === runs[0].runId), 'events record for the dashboard');
-    assert.ok(!runs[0].runSource, 'a person\'s run is not marked as an agent run');
+    // Without ?labRunSource=agent only a browser driven by automation (navigator.webdriver, as here) marks the run (lab-vy3).
+    assert.equal(runs[0].runSource, (await page.evaluate(() => navigator.webdriver === true)) ? 'agent' : undefined, 'only the query or a driven browser marks a run as an agent run');
     await page.click('#play'); await page.evaluate(() => { const s = window.lanternSim(); s.light = 0.0001; });
     await until(page, () => !window.lanternState().playing, 'second run ends'); await sleep(300);
     runs = labRuns(page, 'lantern'); assert.equal(runs.length, 3); assert.equal(runs[1].data.outcome, 'between-runs');
