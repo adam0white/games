@@ -378,6 +378,29 @@ line('late: what is still owed at the season’s close shows unripe in the garde
   assert.ok(seen > 10);
 });
 
+// ---------------------------------------------------------------- sound
+// What the browser check (browser.mjs) hears is the live proof; here, the voices as numbers and the page's wiring.
+const VOICE = await import('./voice.js').catch(() => null);
+const spread = (a, b) => Math.abs(Math.log2(a.f / b.f)) + a.harm.reduce((t, x, i) => t + Math.abs(x - (b.harm[i] ?? 0)), 0) + Math.abs(a.pan - b.pan) + Math.abs(a.attack - b.attack) * 20;
+line('sound: the two lights have their own timbres, and the blur draws them into one voice', () => {
+  assert.ok(VOICE, 'voice.js did not load');
+  for (const side of ['left', 'right']) {
+    const w0 = VOICE.voiceParams('w', 0, side), c0 = VOICE.voiceParams('c', 0, side === 'left' ? 'right' : 'left');
+    assert.ok(Math.abs(Math.log2(w0.f / c0.f)) >= 1, 'an octave apart at no blur');
+    assert.ok(w0.harm.reduce((t, x, i) => t + Math.abs(x - c0.harm[i]), 0) > 0.4, 'different spectra at no blur');
+    assert.deepEqual(VOICE.voiceParams('w', 1, side), VOICE.voiceParams('c', 1, side === 'left' ? 'right' : 'left'), 'one voice at full blur');
+    let last = Infinity;
+    for (let b = 0; b <= 1.0001; b += 0.1) { const d = spread(VOICE.voiceParams('w', b, side), VOICE.voiceParams('c', b, side === 'left' ? 'right' : 'left')); assert.ok(d < last || d === 0, `not converging at ${b.toFixed(1)}`); last = d; }
+  }
+  for (const who of ['w', 'c']) for (const b of [0, 0.5, 1]) { const p = VOICE.voiceParams(who, b, 'left'); assert.ok(p.vol * p.harm.reduce((t, x) => t + x, 0) < 0.25, 'too loud'); }
+});
+line('sound: every action and event the page answers has a sound, and the first tap unlocks audio before it plays', () => {
+  assert.match(PAGE, /from '\.\/voice\.js'/);
+  assert.doesNotMatch(PAGE, /fx\('[a-z]+', null/, 'an fx with no sound');
+  for (const name of ['again', 'resume', 'leave', 'back', 'walk', 'early', 'pause', 'year', 'sound', 'lamp']) assert.match(PAGE, new RegExp(`fx\\('${name}'`), `no ${name} cue`);
+  assert.match(PAGE, /addEventListener\('pointerdown', \(\) => snd\.unlock\(\), true\)/, 'no unlock before the first cue');
+});
+
 // ---------------------------------------------------------------- the garden as a place
 const LAYOUT = await import('./layout.js').catch(() => null);
 // the round-1 ring: each day's things on one spot of a ring, people stepped inward (the known bad layout)
