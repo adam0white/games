@@ -55,7 +55,7 @@ const W = words({
     title: 'Bir oyun seç', sub: 'Telefonda ya da bilgisayarda oynanan tarayıcı oyunları. Kurulum yok: birini seç ve oyna.', skip: 'Oyunlara geç', main: 'Ana oyunlar', more: 'Oynanacak başka şeyler',
     list: 'Liste', motion: 'Hareket', motionLess: 'Cihazın daha az hareket ya da daha az veri istediği için sabit. Oynatmak için bas.',
     whoLabel: 'Oyunları kimin oynadığına göre göster', 'who.all': 'Hepsi', 'who.solo': 'Tek', 'who.friend': 'Arkadaşla', 'who.online': 'Çevrim içi', countAll: '{n} oyunun hepsi', countSome: '{all} oyundan {n} tanesi',
-    pSolo: 'Tek başına', pBot: 'Bota karşı', pPhone: 'Tek telefonda 2 kişi', pFriends: 'Bağlantıyla arkadaş', pOnline: 'Çevrim içi',
+    pSolo: 'Tek kişilik', pBot: 'Bota karşı', pPhone: 'Tek telefonda 2 kişi', pFriends: 'Davet bağlantısıyla', pOnline: 'Çevrim içi',
     alsoSmall: 'Küçük oyunlarda da iki kişilik oyunlar var: {names}.', alsoSmallPlain: 'Küçük oyunlarda da iki kişilik oyunlar var.',
     trailerLabel: 'Ana oyunlar, sırayla', prev: 'Önceki oyun', next: 'Sonraki oyun',
     play: 'Oyna', show: '{name} oyununu göster', showing: 'Gösterilen: {name}', others: 'Gösterilecek oyunu seç', start: 'Buradan başla', startWhy: 'en çabuk öğrenilen: tekneyi tek başparmak yönetir',
@@ -107,7 +107,9 @@ const langQuery = () => W.lang() === 'en' ? '' : `?lang=${W.lang()}`;
 function address() {
   try { const u = new URL(location.href); if (W.lang() === 'en') u.searchParams.delete('lang'); else u.searchParams.set('lang', W.lang()); if (who === 'all') u.searchParams.delete('who'); else u.searchParams.set('who', who); history.replaceState(history.state, '', u); } catch { /* the choice still holds for this visit */ }
 }
-if (Object.hasOwn(OLD_WHO, asked)) address(); // ?who=single opens Solo, and the address says so
+// ?who=single opens Solo, and the address says so. Back to a ?lang=tr address after English was chosen on another page
+// shows English (kit/i18n.js), and the address is corrected to match.
+if (Object.hasOwn(OLD_WHO, asked) || (new URLSearchParams(location.search).get('lang') ?? W.lang()) !== W.lang()) address();
 const lineOf = game => (tr() && game.tr) || game.line;
 // Who plays, one piece per way the catalog lists: "Solo", "2 on one phone", "Friends by link", "Online". A duel
 // played alone is against a bot and says so.
@@ -455,7 +457,8 @@ function text() {
   document.documentElement.lang = W.lang(); W.apply(); document.title = t('title');
   // A globe and the code of the language a press switches to; the name is the button's accessible name and its tooltip.
   const b = $('lang'); b.hidden = false; b.innerHTML = GLOBE; b.append(el('span', 'code', t('langCode')));
-  b.lastChild.setAttribute('aria-hidden', 'true'); b.setAttribute('aria-label', t('langTo')); b.title = t('langAria'); b.lang = tr() ? 'en' : 'tr';
+  // The name starts with the code on the button, so a voice command that says what it sees ("TR") finds it.
+  b.lastChild.setAttribute('aria-hidden', 'true'); b.setAttribute('aria-label', `${t('langCode')} · ${t('langTo')}`); b.title = t('langAria'); b.lang = tr() ? 'en' : 'tr';
   $('who').setAttribute('aria-label', t('whoLabel'));
   drawView(); drawMotion(); drawWho(); more(); draw();
 }
@@ -463,5 +466,12 @@ $('lang').addEventListener('click', () => {
   W.setLang(tr() ? 'en' : 'tr'); address(); text();
 });
 text(); mosaic.observe($('small'));
+// Back from a game can bring this page out of the browser's back-forward cache without running the script again. A
+// language chosen meanwhile on another page (kit:lang) is shown, as a fresh load would show it.
+addEventListener('pageshow', e => {
+  if (!e.persisted) return;
+  let saved = null; try { saved = localStorage.getItem('kit:lang'); } catch { /* storage blocked: the language holds */ }
+  if (saved && saved !== W.lang() && W.setLang(saved) === saved) { address(); text(); }
+});
 // For the checks: what the page is showing.
 window.hubState = () => ({ look: val('look'), previews: choice(), forced: forced(), still: still(), lang: W.lang(), cards: document.querySelectorAll('#main a.card').length, playing: live ? live.closest('[data-slug]')?.dataset.slug ?? null : null, loopMs: Number(live?.querySelector('img.loop')?.dataset.ms) || null, loops: document.querySelectorAll('img.loop').length, featured, who, shown: shown().map(g => g.slug), experiments: !$('experiments').hidden });

@@ -26,7 +26,7 @@ export const WORDS = {
     'hook:duel': 'Two thumbs. Tap faster, win the rope.',
     tried: 'You have tried {n} of {of}', triedNone: '{of} games, none tried yet', triedAll: 'You have tried all {of}', triedOne: 'New one tried · {n} of {of}',
     soundOn: 'Sound on', soundOff: 'Sound off', musicOn: '♪ Music: on', musicOff: '♪ Music: off',
-    'players:solo': 'Solo', 'players:same-phone': 'Two on one phone', 'players:friend-link': 'A friend by link', 'players:online': 'Online', together: 'Play together', rowTried: '{n} of {of} tried',
+    'players:solo': 'Solo', 'players:same-phone': '2 on one phone', 'players:friend-link': 'Friends by link', 'players:online': 'Online', together: 'Play together', rowTried: '{n} of {of} tried',
     record: 'About recording',
   },
   tr: {
@@ -54,7 +54,7 @@ export const WORDS = {
     'hook:duel': 'Seri dokun, halatı kendi tarafına çek.',
     tried: '{of} oyunun {n} tanesini denedin', triedNone: '{of} oyun var, henüz hiçbirini denemedin', triedAll: '{of} oyunun hepsini denedin', triedOne: 'Yeni bir oyun denedin · {n} / {of}',
     soundOn: 'Ses açık', soundOff: 'Ses kapalı', musicOn: '♪ Müzik: açık', musicOff: '♪ Müzik: kapalı',
-    'players:solo': 'Tek kişilik', 'players:same-phone': 'Tek telefonda iki kişi', 'players:friend-link': 'Davet bağlantısıyla', 'players:online': 'Çevrimiçi', together: 'Birlikte oyna', rowTried: '{n}/{of} denendi',
+    'players:solo': 'Tek kişilik', 'players:same-phone': 'Tek telefonda 2 kişi', 'players:friend-link': 'Davet bağlantısıyla', 'players:online': 'Çevrim içi', together: 'Birlikte oyna', rowTried: '{n}/{of} denendi',
     record: 'Kayıt hakkında',
   },
 };

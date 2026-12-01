@@ -492,6 +492,18 @@ export const pageRuns = {
     assert.equal((await hubState()).who, 'online', 'Back keeps the filter');
     assert.equal(await page.getAttribute('#who [data-who="online"]', 'aria-pressed'), 'true');
     await page.click('#who [data-who="all"]');
+    // A language chosen on another page is not undone by Back: Turkish here, English on the small games, Back shows
+    // English, keeps it stored, and corrects the address (kit/i18n.js). Then a return from the back-forward cache
+    // (a pageshow with persisted, as iOS Safari sends; the check's browsers do not keep pages in that cache) follows a
+    // language chosen elsewhere too.
+    await page.click('#lang'); assert.equal(new URL(page.url()).searchParams.get('lang'), 'tr');
+    await page.click('#small'); await until(page, () => window.smallState?.().lang === 'tr', 'the small games in Turkish');
+    await page.click('#lang'); await until(page, () => window.smallState().lang === 'en', 'English chosen on the small games');
+    await page.goBack(); await ready();
+    assert.deepEqual(await page.evaluate(() => [document.documentElement.lang, localStorage.getItem('kit:lang'), new URL(location.href).searchParams.get('lang')]), ['en', 'en', null], 'Back keeps the language chosen on the other page');
+    await page.evaluate(() => { localStorage.setItem('kit:lang', 'tr'); dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
+    assert.deepEqual(await page.evaluate(() => [document.documentElement.lang, window.hubState().lang, document.querySelector('#main a.card').getAttribute('href').endsWith('?lang=tr'), new URL(location.href).searchParams.get('lang')]), ['tr', 'tr', true, 'tr'], 'back from the cache: the language chosen elsewhere');
+    await page.click('#lang'); await until(page, () => window.hubState().lang === 'en', 'English again');
     // The two looks lay out without a sideways scroll and with every control at least 44 px.
     for (const look of ['list', 'trailer']) {
       if ((await hubState()).look !== look) await page.click('#view');
@@ -624,10 +636,10 @@ export const pageRuns = {
     assert.equal((await hubState()).still, false, 'without less motion and without a choice, the loops play');
     // Turkish: the address follows the choice, the cards carry it into the games, and the one game with no Turkish says so.
     assert.deepEqual(await page.evaluate(() => { const b = document.querySelector('#lang'), r = b.getBoundingClientRect(); return { code: b.textContent.trim(), name: b.getAttribute('aria-label'), globe: !!b.querySelector('svg'), tip: !!b.title, big: r.width >= 44 && r.height >= 44 }; }),
-      { code: 'TR', name: 'Türkçe', globe: true, tip: true, big: true }, 'the language button is a globe with the code of the language it switches to, named in full');
+      { code: 'TR', name: 'TR · Türkçe', globe: true, tip: true, big: true }, 'the language button is a globe with the code of the language it switches to, named by that code and in full');
     await page.click('#lang'); assert.equal(await page.textContent('h1'), TITLE.tr, 'Turkish');
     assert.equal(new URL(page.url()).searchParams.get('lang'), 'tr', 'the address follows the language');
-    assert.deepEqual(await page.evaluate(() => [document.querySelector('#lang').textContent.trim(), document.querySelector('#lang').getAttribute('aria-label')]), ['EN', 'English'], 'in Turkish the button offers English');
+    assert.deepEqual(await page.evaluate(() => [document.querySelector('#lang').textContent.trim(), document.querySelector('#lang').getAttribute('aria-label')]), ['EN', 'EN · English'], 'in Turkish the button offers English');
     await page.click('#view');
     assert.deepEqual(await cardHrefs(), MAIN.map(([href]) => `${href}?lang=tr`), 'the cards carry the language into the games');
     assert.match(await page.textContent('#main a.card[href^="/exile/"] .how'), /Yalnızca İngilizce/, 'Exile says it is in English only');
@@ -1064,6 +1076,18 @@ export const pageRuns = {
     assert.equal(await noSideways(), true, 'no sideways scroll in Turkish');
     await page.reload(); await until(page, () => window.smallState?.().lang === 'tr', 'Turkish is remembered');
     await page.click('#lang'); await until(page, () => document.documentElement.lang === 'en', 'English again');
+    assert.equal(await page.getAttribute('#lang', 'aria-label'), 'TR · Türkçe', 'the language button is named by the code it shows, then in full');
+    // A pinch still zooms this page of words (no maximum-scale); a double tap does not (touch-action on the deck's controls).
+    assert.doesNotMatch(await page.getAttribute('meta[name="viewport"]', 'content'), /maximum-scale|user-scalable/, 'a pinch zooms the small games\' home');
+    assert.equal(await page.$eval('#next', b => getComputedStyle(b).touchAction), 'manipulation', 'a double tap on the arrows does not zoom');
+    // The script fills every word, so nothing is drawn before it: with the script late, nothing moves when it arrives.
+    if (await page.evaluate(() => PerformanceObserver.supportedEntryTypes.includes('layout-shift'))) {
+      await page.route('**/small/main.js', async route => { await new Promise(done => setTimeout(done, 600)); await route.continue(); });
+      await page.reload(); await until(page, () => window.smallState, 'home script, late'); await page.waitForTimeout(500);
+      const shift = await page.evaluate(() => new Promise(done => { let sum = 0; new PerformanceObserver(list => { for (const e of list.getEntries()) if (!e.hadRecentInput) sum += e.value; }).observe({ type: 'layout-shift', buffered: true }); setTimeout(() => done(sum), 300); }));
+      assert.ok(shift < 0.02, `nothing moves when a late script draws the page (layout shift ${shift.toFixed(3)})`);
+      await page.unroute('**/small/main.js');
+    }
     // Taken before a game is opened: the games themselves write their own keys once they load.
     assert.deepEqual(await gameKeys(), before, 'the home wrote no game key');
     // The deck: opens on today's pick; the arrows move it; a side card's tap brings it to the middle and opens nothing.

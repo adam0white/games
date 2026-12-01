@@ -1,7 +1,6 @@
 // The home for the small games: tonight's three on top, the swipe deck of every small game below.
 // What it saves is in marks.js; what it shows is in catalog.js, art.js and words.js.
 import { words } from '../kit/i18n.js';
-import { noZoom } from '../kit/zoom.js';
 import { shareLink } from '../kit/room.js';
 import { lab } from '../kit/lab.js';
 import { sound } from '../kit/audio.js';
@@ -314,13 +313,15 @@ $('introOk').onclick = () => {
   li.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
 };
 $('lang').onclick = () => {
-  W.setLang(W.lang() === 'en' ? 'tr' : 'en');
-  const u = new URL(location.href); if (u.searchParams.has('lang')) { u.searchParams.set('lang', W.lang()); history.replaceState(null, '', u); }
+  W.setLang(W.lang() === 'en' ? 'tr' : 'en'); langAddress();
   draw();
 };
+// An address that names a language names the one on screen (after a switch, or Back to an address from before one).
+function langAddress() { const u = new URL(location.href); if (u.searchParams.has('lang') && u.searchParams.get('lang') !== W.lang()) { u.searchParams.set('lang', W.lang()); history.replaceState(history.state, '', u); } }
 function draw() {
   W.apply(); document.title = t('docTitle');
-  $('lang').textContent = t('langOther'); $('lang').setAttribute('aria-label', t('langName'));
+  // The name starts with the code on the button ("TR"), so a voice command that says what it sees finds it.
+  $('lang').textContent = t('langOther'); $('lang').setAttribute('aria-label', `${t('langOther')} · ${t('langName')}`);
   drawTonight(); drawDeck(); drawSound(); startLive();
   let back = null;
   try { const o = JSON.parse(sessionStorage.getItem('hub:small:open')); sessionStorage.removeItem('hub:small:open'); if (o?.slug) { rec.event('open', o); back = o; } } catch {}
@@ -332,13 +333,14 @@ function draw() {
 }
 // Coming back from a game with the back button can restore this page from the back-forward cache, and a game left
 // open in another tab can change its save: read everything again whenever the page is shown.
-addEventListener('pageshow', e => { if (e.persisted) draw(); });
+// A language chosen meanwhile on another page (kit:lang) is shown too, as a fresh load would show it.
+addEventListener('pageshow', e => { if (!e.persisted) return; const saved = read('kit:lang'); if (saved && saved !== W.lang()) { W.setLang(saved); langAddress(); } draw(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') draw(); });
 addEventListener('resize', () => show(at, false));
 try { const s = Number(sessionStorage.getItem('hub:small:at')); if (Number.isInteger(s) && s >= 0 && s < order.length) at = s; } catch {}
 // The notice goes on the page first: lab.js records nothing before it is shown.
 rec.notice($('foot')); rec.toggle($('foot'));
-noZoom(); draw();
+langAddress(); draw(); document.body.dataset.ready = '';
 
 // For the page checks: the state on screen, and tonight's share picture as a data address.
 window.smallPicture = () => new Promise(ok => { const f = picture?.file; if (!f) return ok(null); const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ok(null); r.readAsDataURL(f); });

@@ -7,7 +7,7 @@
 //   button.textContent = t('play');  hud.textContent = t('left', { n: 3 });
 //   apply();                          // fills every element that has data-i18n="key" (text), data-i18n-aria="key"
 //                                     // (aria-label) or data-i18n-title="key" (title); call again after setLang
-// Which language: ?lang=tr on the address (remembered), else the one the player chose with setLang, else the first of the
+// Which language: on a page reached by Back or Forward the remembered choice, else ?lang=tr on the address (remembered), else the one the player chose with setLang, else the first of the
 // browser's languages that the game has a table for, else English. `en` is the fallback for a key a table lacks, and the
 // key itself is returned when English lacks it too, so a missing string is visible and never throws.
 //   lang()         the language in use, e.g. 'tr'
@@ -25,10 +25,13 @@ export function words(tables) {
   const has = l => Object.prototype.hasOwnProperty.call(tables, l);
   let current = 'en';
   const pick = () => {
-    let asked = null;
+    let asked = null, back = false;
     try { asked = short(new URLSearchParams(location.search).get('lang')); } catch { /* no address outside a page */ }
-    if (asked && has(asked)) { write(KEY, asked); return asked; }
+    // Reached by Back or Forward, the address is an old one: a language chosen since then on another page wins over it.
+    try { back = performance.getEntriesByType('navigation')[0]?.type === 'back_forward'; } catch { /* no timing outside a page */ }
     const saved = short(read(KEY));
+    if (back && saved && has(saved)) return saved;
+    if (asked && has(asked)) { write(KEY, asked); return asked; }
     if (saved && has(saved)) return saved;
     const prefs = typeof navigator === 'undefined' ? [] : navigator.languages?.length ? navigator.languages : [navigator.language];
     return prefs.map(short).find(has) ?? 'en';

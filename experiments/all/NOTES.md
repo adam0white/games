@@ -1,5 +1,21 @@
 # The root page (all games)
 
+## 2026-12-01: sweep of the root, /small/ and /experiments/ (language on Back, layout shift, zoom, names, player words)
+
+Found by playing the three pages in Chromium (Pixel 7) and WebKit (iPhone 13) at 320x568, 390x844, 844x390 and 1920x1080 in both languages, and by Lighthouse 12.6 on a local copy served with the production cache header. Each fix has a check in `kit/check/pages.mjs` that was shown to fail without it.
+
+- Back undid a language chosen on another page. Root in Turkish (address `?lang=tr`), open Small games, press EN, press Back: the root read `?lang=tr` from its old address, showed Turkish and stored `tr` again. Fix in `kit/i18n.js`: on a page reached by Back or Forward (navigation type `back_forward`), the stored choice wins over the address; the root and /small/ then correct the address. A page restored from the back-forward cache (iOS Safari; the check browsers do not keep pages there) runs no script, so the root, /small/ and /experiments/ re-read `kit:lang` on `pageshow` with `persisted`. The check simulates that event; a real iPhone is not verified.
+- /small/ moved on load: every word there comes from `main.js`, so the first paint was an empty header and heading, and the deck heading and footer jumped when the words came (layout shift 0.24 on a phone with the script 600 ms late; Lighthouse 0.25 phone, 0.59 desktop). The page is now held out of sight until the first drawing (shown after 4 s should the script never run), as the root already does for its cards.
+- /small/ blocked pinch zoom (`kit/zoom.js` noZoom, meant for game canvases, set maximum-scale=1 on a page of words). It now keeps double tap off with `touch-action: manipulation` only.
+- The language buttons on the root and /small/ were named "Türkçe" while they show "TR", so a voice command that says what it sees did not find them. The name is now "TR · Türkçe" (in Turkish "EN · English").
+- /experiments/ had no icon, so browsers asked for /favicon.ico (a 404 in the console). It now uses the root's icon.
+- Player words differed between the root and /small/. Two variants per item (the two pages' words), judged blind by one fresh judge with the criteria: understood at once, accurate, short at 320 px, idiomatic. Picks: "2 on one phone" (over "Two on one phone"), "Friends by link" (over "A friend by link"), "Tek kişilik" (over "Tek başına"), "Tek telefonda 2 kişi" (over "Tek telefonda iki kişi"), "Davet bağlantısıyla" (over "Bağlantıyla arkadaş"). "Çevrimiçi" on /small/ is now "Çevrim içi", the TDK spelling the root already used.
+
+Looked at and left:
+- The loops (384 or 480 px) show at up to 512 CSS px on a computer. Wider needs a new capture, not a re-encode (see Tried and dropped), and the owner approved the current loops after the last round. Considered, not done.
+- Lighthouse flags low contrast on /small/'s side cards in the deck: they are dimmed to half opacity on purpose; the card in the middle passes.
+- The Today row (PR 572's) fetches `/lab-api/pulse`, served with `no-store`; Chrome keeps such a page out of its back-forward cache. Left to that row's owner.
+
 ## 2026-11-29 (later): Wall deleted, Trailer by default, List beside Motion, a visible filter, copy by blind judging
 
 The owner's words: "Delete Wall. Default to trailer. Move the choice at the bottom to near Motion control, to switch to the list view. ... Follow a similar process to rewrite descriptions and tags and order. Motion is disabled for me (works and looks good at [another person]'s iPhone); when reduce motion is on, default to off of course, but still give the option. ... the filters look confusing at first since all applies to lantern and thus it doesn't change things visibly. Change title from All Games, too; as well as writing a better description for HF (no need to say another website); maybe both with a similar due process."
