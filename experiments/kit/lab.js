@@ -343,7 +343,11 @@ export function lab(game, options = {}) {
     const put = (...item) => { if (live()) add([Date.now(), ...item]); };
     const pid = e => e.isPrimary === false ? [e.pointerId] : [];
     const pt = e => ({ mouse: 'm', touch: 't', pen: 'p' })[e.pointerType] ?? '';
-    addEventListener('pointerdown', e => { lastMove.set(e.pointerId, Date.now()); put('d', X(e.clientX), Y(e.clientY), pt(e), kindOf(e.target), ...pid(e)); }, opt);
+    addEventListener('pointerdown', e => {
+      lastMove.set(e.pointerId, Date.now()); put('d', X(e.clientX), Y(e.clientY), pt(e), kindOf(e.target), ...pid(e));
+      // The button's words at the press as well: a disabled button, or one that acts on pointerdown, sends no click (lab-fsf).
+      const b = near(e.target, BUTTON); if (b) put('p', label(b), ...(b.id ? [String(b.id).slice(0, 40)] : []));
+    }, opt);
     addEventListener('pointermove', e => {
       const now = Date.now(), held = lastMove.has(e.pointerId), was = held ? lastMove.get(e.pointerId) : hover;
       if (now - was < (held ? 50 : 200)) return;
