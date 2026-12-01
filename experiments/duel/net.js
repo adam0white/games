@@ -6,7 +6,7 @@
 // so the rounding is the same on both and the duel stays identical tick for tick.
 import { blank, step, DT, KINDS } from './sim.js';
 
-export const VERSION = 2;         // 2 (2026-11-29): new duels, hockey and launch retuned, balance out of the deck. Raise when the rules, the codec or the messages change: two versions are not seated together
+export const VERSION = 3;         // 3 (2026-12-01): taps over TAP_CAP are dropped on both phones. 2 (2026-11-29): new duels, hockey and launch retuned, balance out of the deck. Raise when the rules, the codec or the messages change: two versions are not seated together
 // The duels a match by link deals. Hockey is left out: it is decided by reacting to the puck within a few ticks, and a
 // network delay takes that away. In bots.mjs a careful bot wins 98% of hockey duels against a clumsy one with 1 tick of
 // delay, 53% with 6 (the smallest a link uses) and 45% with 14 (150 ms one way); every other duel keeps its order.
@@ -86,13 +86,32 @@ export const adaptFor = delay => ({ up: 2, downAfter: 1200, min: delay, max: Mat
 // compare state with the friend every 30 ticks. `m` is { ls, s, me, onTick }; `acc` is the time owed (s). Returns the
 // time still owed and whether the duel is held up waiting for the friend. The page and bots.mjs both run this.
 export const CHECK_EVERY = 30;
+// The most taps a side may land by link (2026-12-01). Nothing checks a friend's phone, so a script could send PER_TICK
+// taps every tick, 120 a second, and win tug in well under a second. Each side has a budget: it fills by `perSecond`
+// a second up to `burst` taps, and a tap that finds it empty is dropped. Both phones apply the same decoded inputs in
+// the same order, so both drop the same taps and the duel stays identical. 20 a second is above any thumb (bots tap
+// at most 8.5 a second, brain.js THUMB) and the burst of 3 lets two thumbs land on one tick. Whole-number credit, in
+// sixtieths of a tap, so no rounding differs between phones. A script at the cap still out-taps a person: this bounds
+// the cheat; it does not remove it.
+export const TAP_CAP = { perSecond: 20, burst: 3 };
+const TICKS = Math.round(1 / DT);
+export function capTaps(credit, side, inp) {
+  credit[side] = Math.min(TAP_CAP.burst * TICKS, credit[side] + TAP_CAP.perSecond);
+  let n = 0;
+  while (n < inp.taps.length && credit[side] >= TICKS) { credit[side] -= TICKS; n++; }
+  const dropped = inp.taps.length - n;
+  inp.taps.length = n;
+  return dropped;
+}
 export function drive(m, acc, sample) {
   while (acc >= DT && !m.s.over) {
     if (m.ls.canSample()) m.ls.push(encode(sample()));
     const pair = m.ls.ready();
     if (!pair) return { acc: Math.min(acc, DT) - (m.ls.takeOwed?.() ?? 0) * DT, stalled: true }; // adapt: fall back too
-    const mine = decode(pair.mine), theirs = decode(pair.theirs);
-    step(m.s, m.me === 0 ? [mine, theirs] : [theirs, mine]);
+    const mine = decode(pair.mine), theirs = decode(pair.theirs), both = m.me === 0 ? [mine, theirs] : [theirs, mine];
+    m.credit ??= [TAP_CAP.burst * TICKS, TAP_CAP.burst * TICKS];
+    for (const side of [0, 1]) m.dropped = (m.dropped ?? 0) + capTaps(m.credit, side, both[side]);
+    step(m.s, both);
     m.ls.advance();
     if (m.ls.tick % CHECK_EVERY === 0) m.ls.check(m.ls.tick, stateHash(m.s));
     m.onTick?.(mine, theirs);

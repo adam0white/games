@@ -11,7 +11,8 @@ import { drive, stateHash, MSG, hold as fillHold, adaptFor } from './net.js';
 
 export function mulberry(seed) { let r = seed >>> 0 || 1; return () => { r = (r + 0x6D2B79F5) >>> 0; let t = Math.imul(r ^ (r >>> 15), r | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-// opts: seed, only, intro, delay (ticks), latency, jitter, drop (0..1), cut ([from, to] ms or null), bots ([name, name]),
+// opts: seed, only, intro, delay (ticks), latency, jitter, drop (0..1), cut ([from, to] ms or null), bots ([name, name]; a
+// name or an object with act(s, side), such as a script),
 // hz ([a, b] frame rates), skew (test-only mutation: phone 1 files the friend's inputs this many ticks late), limit (ms),
 // adapt (each phone moves its own delay as the page does; false keeps it fixed), hold (ms the host waits after its "go"
 // before stepping, as the page does: half the round trip it measured; default the true half round trip)
@@ -21,7 +22,7 @@ export function linkMatch({ seed = 1, only = null, intro = 3, delay = 6, latency
   const rnd = mulberry(seed * 7919 + net);
   const start = [hold, latency + rnd() * jitter]; // the guest starts when the host's "go" arrives; the host waits `hold`
   const phones = [0, 1].map(me => {
-    const p = { me, s: createMatch({ seed, only, intro, kinds }), ls: lockstep({ id: 1, delay, adapt: adapt ? adaptFor(delay) : null, fill: fillHold }), bot: makeBot(bots[me], seed * 2 + me),
+    const p = { me, s: createMatch({ seed, only, intro, kinds }), ls: lockstep({ id: 1, delay, adapt: adapt ? adaptFor(delay) : null, fill: fillHold }), bot: typeof bots[me] === 'string' ? makeBot(bots[me], seed * 2 + me) : bots[me],
       acc: 0, next: start[me], last: start[me], sentAt: -1e9, hashes: [], pairs: [], stalls: 0, stalledMs: 0, sampled: new Map(), felt: [], stepped: 0, playMs: 0, playTicks: 0 };
     p.onTick = (mine, theirs) => {
       p.s.events.length = 0; p.hashes.push(stateHash(p.s)); p.pairs.push(me === 0 ? [mine, theirs] : [theirs, mine]);

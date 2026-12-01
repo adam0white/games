@@ -5,7 +5,8 @@
 // claims must then fail.
 import { createMatch, step, KINDS } from './sim.js';
 import { makeBot, STRENGTHS } from './brain.js';
-import { encode, decode, delayFor, FRIEND_KINDS, DELAY, PER_TICK } from './net.js';
+import { encode, decode, delayFor, FRIEND_KINDS, DELAY, PER_TICK, TAP_CAP } from './net.js';
+import { blank } from './sim.js';
 import { linkMatch, replay, mulberry } from './channel.mjs';
 import { lockstep } from '../kit/lockstep.js';
 
@@ -69,7 +70,7 @@ export function linkClaims({ claim, quick = false, late = false }) {
   // phone applied gives the same match. Each match draws its network at random.
   {
     const N = quick ? 40 : 160, rnd = mulberry(2026);
-    let same = 0, over = 0, replayed = 0, quiet = 0, maxChars = 0, maxInts = 0, perSecond = 0, ticks = 0, cuts = 0, lost = 0, sent = 0;
+    let same = 0, over = 0, replayed = 0, quiet = 0, dropped = 0, maxChars = 0, maxInts = 0, perSecond = 0, ticks = 0, cuts = 0, lost = 0, sent = 0;
     for (let i = 0; i < N; i++) {
       const latency = Math.round(10 + rnd() * 390), jitter = Math.round(rnd() * Math.min(150, latency)), drop = rnd() < 0.5 ? 0 : rnd() * 0.15;
       const cut = rnd() < 0.35 ? (() => { const a = 3000 + Math.round(rnd() * 20000); return [a, a + 500 + Math.round(rnd() * 3000)]; })() : null;
@@ -77,15 +78,32 @@ export function linkClaims({ claim, quick = false, late = false }) {
       const hz = rnd() < 0.3 ? [60, 30 + Math.round(rnd() * 90)] : [60, 60];
       const opts = { seed: 1000 + i, kinds: FRIEND_KINDS, delay: delayFor(2 * latency), latency, jitter, drop, cut, bots, hz, skew, net: i };
       const r = linkMatch(opts);
+      dropped += r.phones[0].dropped + r.phones[1].dropped;
       if (r.same) same++; if (r.over) over++; if (r.mismatch.every(m => m === null)) quiet++;
       const rp = replay(opts, r.phones[0].pairs);
       if (rp.hashes.length === r.phones[0].hashes.length && rp.hashes.every((h, j) => h === r.phones[0].hashes[j]) && JSON.stringify(rp.s.duels) === JSON.stringify(r.phones[1].s.duels)) replayed++;
       maxChars = Math.max(maxChars, r.maxChars); maxInts = Math.max(maxInts, r.maxInts); perSecond = Math.max(perSecond, r.perSecond); ticks += r.ticks[0]; if (cut) cuts++; lost += r.lost; sent += r.sent;
     }
     claim(same === N && over === N, `lockstep: ${same}/${N} matches identical on both phones to the last tick (${over} finished; ${ticks} ticks; one-way 10-400 ms, jitter to 150 ms, up to 15% of frames lost (${lost}/${sent}), ${cuts} cuts with a reconnect, one phone at 30-120 fps in some)`);
+    claim(dropped === 0, `thumb-rate bots lose no tap to the tap cap (${TAP_CAP.perSecond} a second): ${dropped} dropped over ${N} matches`);
     claim(replayed === N, `replay: in ${replayed}/${N} matches the inputs one phone applied, replayed with no network, give the same match`);
     claim(quiet === N, `checks: the phones' state checks every 30 ticks and at the end agree in ${quiet}/${N} matches`);
     claim(maxChars <= 200 && maxInts <= 64 && perSecond <= 30, `frames: the longest is ${maxChars} bytes and ${maxInts} integers (the relay takes 200 and 64) and a phone sends at most ${perSecond} a second (the relay takes 30)`);
+  }
+
+  // 8c2. A script that sends PER_TICK taps every tick (what a phone could send, 120 a second) lands no more than the tap
+  // cap on either phone, and both phones still agree. Before the cap (2026-12-01) it landed all of them.
+  {
+    const script = { act: () => ({ ...blank(), taps: Array.from({ length: PER_TICK.taps }, () => ({ x: 0.5, y: 0.5 })) }) };
+    const r = linkMatch({ seed: 11, only: 'tug', intro: 0.2, kinds: FRIEND_KINDS, delay: 6, latency: 40, bots: [script, 'careful'] });
+    let most = 0;
+    for (const p of r.phones) {
+      const at = []; p.pairs.forEach((pair, t) => { for (let k = 0; k < pair[0].taps.length; k++) at.push(t); });
+      for (let i = 0, j = 0; i < at.length; i++) { while (at[i] - at[j] >= 60) j++; most = Math.max(most, i - j + 1); }
+    }
+    const won = r.phones[0].s.duels[0];
+    claim(r.same && most <= TAP_CAP.perSecond + TAP_CAP.burst, `a script tapping ${PER_TICK.taps} a tick lands at most ${most} taps in any second on either phone (cap ${TAP_CAP.perSecond} a second, burst ${TAP_CAP.burst}); both phones agree`);
+    console.log(`     (at the cap the script still wins tug against the careful bot: winner ${won?.winner === 0 ? "the script" : "the bot"}, first duel won in ${won?.t} s)`);
   }
 
   // 8d. The detector: a phone that files the friend's inputs one tick early comes apart, and both phones notice.
