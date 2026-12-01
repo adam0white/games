@@ -2,7 +2,7 @@
 // answered with sound. One browser per run (the machine may be loaded):
 //
 //   PLAYWRIGHT=<dir with node_modules> node experiments/advisors/browser.mjs chromium
-//   PLAYWRIGHT=<dir with node_modules> node experiments/advisors/browser.mjs webkit      (iPhone 13, touch)
+//   PLAYWRIGHT=<dir with node_modules> node experiments/advisors/browser.mjs webkit      (iPhone 13, touch; also its 390x664)
 //   SHOTS=<dir> also saves a picture of each new round-2 screen at 390x844 and 320x568.
 //
 // For each size and language: the menu, season 1 played to its garden (a few cards by real taps, the rest with
@@ -112,6 +112,7 @@ async function playUntil(page, acts, from, stop) {
 
 const year = playYear('random', 5); // the same seed the page plays (?seed=5)
 const sizes = [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 844, height: 390 }];
+if (device) sizes.push(device.viewport); // the phone's own page area (Safari's bars taken off)
 for (const size of sizes) for (const lang of ['en', 'tr']) {
   const where = `${size.width}x${size.height} ${lang}`;
   const { ctx, page, errors } = await open(size, lang);
