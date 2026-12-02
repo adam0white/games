@@ -4,7 +4,7 @@
 // Volume from measuring the rendered mix (NOTES.md, 2026-11-24).
 export const SONG = { preset: 'flute', volume: 0.8 };
 const clamp = n => Math.max(0, Math.min(1, n));
-const worst = s => s.flowers.reduce((m, f) => Math.max(m, f.stress), 0);
+const worst = s => s.flowers.reduce((m, f) => (f.dead ? m : Math.max(m, f.stress)), 0);   // a wilted flower is past danger
 // Each frame: progress is the bed's own count of steps (tendrils caught, bunches ripe, the window) out of all of them;
 // danger is the most stressed flower under shade or the last part of the night running out; light is what is left of either.
 export function mood(s) {

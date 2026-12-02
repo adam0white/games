@@ -464,6 +464,29 @@ for (const level of wideFields) {
     'driving the uncalled bellwether first cannot take it beyond the grazing strip');
 }
 console.log(`Lead-first drag: 0/${wideFields.length} outrun fields brought every sheep home.`);
+// What ended a lost evening: evening 3 reaches dark with enough sheep after one early loss; on evening 8 the fifth
+// loss, to the stream, is the one that leaves too few (the first lost in the list was a wolf's).
+for (const [level, short, to] of [[3, false, 'stream'], [8, true, 'stream']]) {
+  const game = createGame(level, level);
+  step(game, 1 / 60, { x: game.dog.x, y: game.dog.y });
+  while (game.status === 'play') step(game, 1 / 60, null);
+  assert.equal(game.status, 'lost');
+  assert.equal(simulation.tooFew(game), short, `evening ${level}: ${short ? 'too few left' : 'dark, not lost'}`);
+  assert.equal(simulation.decisive(game).lostTo, to, `evening ${level}: the decisive loss`);
+}
+// A bellwether lost to the stream before she is called: the flank cue gives way and the next flick circles the flock.
+{
+  const game = createGame(3, 3);
+  step(game, 1 / 60, { x: game.dog.x, y: game.dog.y });
+  while (game.time < 6.3 && game.status === 'play') step(game, 1 / 60, null);
+  assert.equal(game.sheep[game.leadId].status, 'lost', 'evening 3 seed 3: the waiting bellwether is lost by 6.3 s');
+  assert.notEqual(cue(game)?.kind, 'outrun', 'no flank cue for a lost bellwether');
+  command(game, 'outrun', 1);
+  const lead = game.sheep[game.leadId], end = game.dog.route.at(-1);
+  assert.ok(Math.hypot(end.x - lead.x, end.y - lead.y) > 40, 'the outrun circles the flock, not the lost ewe');
+  for (let i = 0; i < 400 && game.status === 'play'; i++) step(game, 1 / 60, null);
+  assert.ok(steerable(game) && cue(game)?.kind !== 'outrun', 'after the outrun the dog takes orders and the cue moves on');
+}
 
 const median = values => values.toSorted((a,b) => a - b)[Math.floor(values.length / 2)];
 const stages = [[1,6], [7,13], [14,20]];

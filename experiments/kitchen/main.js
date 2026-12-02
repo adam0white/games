@@ -1154,7 +1154,9 @@ function rebel(who) {
   banner(t('rebel', { name: who.name }), t('rebelSub'));
   if (who.model) { art.walkTo(who.model, 3.25, 0.95, () => who.model?.play('attack-melee-right')); }
   rec.event('rebel', { name: who.name });
+  const me = day;   // the fight ends on a wall-clock timer: a day left or replaced meanwhile (quit, Rush) drops the result
   wait(1.6, () => fightStart(won => {
+    if (day !== me) return;
     if (won) { coach(t('rebelWon', { name: who.name }), 3); if (who.model) { const [x, z] = art.staffSpots[staff.indexOf(who) % art.staffSpots.length]; art.walkTo(who.model, x, z, () => { who.model.face = 0; }); } }
     else { coach(t('rebelQuit', { name: who.name }), 3); staff.splice(staff.indexOf(who), 1); storeStaff(); if (who.model) { who.model.speed = 4; art.walkTo(who.model, 6.5, 1.6, () => { who.model.gone = true; }); } }
     wait(1.2, nextGuest);
@@ -1813,7 +1815,7 @@ canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel
 addEventListener('keydown', e => { if (e.repeat && (e.key === 'Enter' || e.key === ' ') && e.target.closest?.('.screen, #story')) e.preventDefault(); }, true);
 addEventListener('keydown', e => {
   if (actsFor && e.key === 'Escape') { closeActs(); return; }   // Escape shuts the sheet before it pauses
-  if (isPauseKey(e)) { if (screen === 'paused') resume(); else if (screen === 'play') pause(); return; }
+  if (isPauseKey(e)) { if (e.repeat) { e.preventDefault(); return; } if (screen === 'paused') resume(); else if (screen === 'play') pause(); return; }   // a held key pauses once
   if (onControl(e)) { if (e.repeat) e.preventDefault(); return; } // Enter on a guest serves that guest (below), not the one nearest to walking out; a held key does not press again
   if (screen !== 'play' || paused) return;
   // While a story card is up, Enter and Space press its button. A held key (repeat) never does: it would pick a choice on the next card unseen.
@@ -1874,7 +1876,7 @@ $('quit').addEventListener('click', () => {
   else if (day && g) rec.end('left', { day: save.day, tier: save.tier, served: day.served, guest: day.i });
   if (g?.model) g.model.gone = true;
   for (const e of day?.line ?? []) if (e.model) e.model.gone = true;   // a guest still walking to a seat does not arrive on the menu
-  clearCatch(); for (const m of cook?.items ?? []) art.world.remove(m); for (const b of cook?.bits ?? []) art.world.remove(b.m); if (dish) { art.world.remove(dish); dish = null; }
+  clearCatch(); for (const m of cook?.items ?? []) art.world.remove(m); for (const b of cook?.bits ?? []) art.world.remove(b.m); for (const p of cook?.pieces ?? []) art.world.remove(p.m); if (dish) { art.world.remove(dish); dish = null; }
   g = null; cook = null; day = null; rush = null; clearRush(); phase = 'idle'; waits = []; fingerOff(); coach(null); gauge(null);
   art?.register.close();
   show('menu');

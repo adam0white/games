@@ -47,7 +47,7 @@ export function cue(game) {
   const { outrun, gate } = game.terrain;
   const bank = atBank(game);
   if (bank) return { kind: 'edge', ...bank };
-  if (outrun && !outrun.gathered) {
+  if (outrun && !outrun.gathered && !outrun.lost) {
     return game.dog.mode === 'outrun' ? { kind: 'circle' } : { kind: 'outrun', dir: outrun.x < 180 ? -1 : 1 };
   }
   const wolf = game.wolf;
@@ -62,5 +62,6 @@ export function cue(game) {
 
 // While the dog circles an uncalled bellwether, a finger on the field does not call it off.
 export function steerable(game) {
-  return !(game.dog.mode === 'outrun' && game.terrain.outrun && !game.terrain.outrun.gathered);
+  const patch = game.terrain.outrun;
+  return !(game.dog.mode === 'outrun' && patch && !patch.gathered && !patch.lost);
 }

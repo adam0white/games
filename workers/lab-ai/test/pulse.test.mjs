@@ -290,7 +290,11 @@ test('people today: posts of any score count, bots never; one id across Lantern\
   assert.deepEqual(Object.keys(body), ['day', 'people', 'boards', 'feed']);
   assert.equal(body.boards.find(b => b.game === 'lantern').today, 3);
   // Two people on Sling with their own ids: the Lantern space is larger, and nothing is summed.
-  for (const i of [7, 8]) await handleBoard(post({ id: ID(i), n: `S${i}`, s: 990_000 }, 'sling'), env, ctx(), deps);
+  // Sling's live board is sling-daily, which needs a ticket and a replayed proof: the two are put on it directly (the old
+  // 'sling' board answers 410, so posting there admitted nobody and the check below held with zero Sling players).
+  env.BOARD.get('sling-daily');
+  for (const i of [7, 8]) assert.equal(boardPut(env.objects.get('sling-daily').sql, { id: ID(i), n: `S${i}`, s: 990_000 }, now, 1e9, false, '2026-11-30').ok, true, `Sling player ${i} admitted`);
+  assert.equal(env.objects.get('sling-daily').sql.db.prepare('SELECT COUNT(*) AS c FROM seen').get().c, 2, 'two Sling players today');
   body = await get(); assert.equal(body.people, 3, 'the largest id space, not 3 + 2');
   assert.equal(peopleToday([{ game: 'lantern', ids: ['a', 'b'] }, { game: 'lantern-daily', ids: ['b', 'c'] }, { game: 'sling', ids: ['x', 'y', 'z', 'w'] }]), 4);
   assert.equal(peopleToday([{ game: 'lantern', ids: ['a', 'b'] }, { game: 'lantern-daily', ids: ['b'] }]), 0, 'under the floor');

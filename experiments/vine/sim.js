@@ -200,6 +200,9 @@ function grow(s, tip) {
   const distance = Math.hypot(dx, dy);
   const light = lightAt(s, tip);
   tip.lit = light;
+  // Frost is read before a tip that is not growing returns: a lamp held right on a frozen tip thaws it (sweep 2026-12-02).
+  const cold = frostAt(s, tip) && !(s.plant.hardy && !tip.weed) && dist(s.lamp, tip) > WARM ? FROST : 1;
+  tip.cold = cold < 1;
   if (!tip.weed && (distance < 8 || light <= 0)) return;
   const n = s.nodes[tip.node];
   const lateral = tip.depth ? tip.lean * (0.25 + 0.55 * tip.budget / 7) : 0;
@@ -207,12 +210,10 @@ function grow(s, tip) {
   const turn = tip.weed ? 0.09 : s.plant.turn;
   tip.angle += clamp(clampAngle(heading - tip.angle), -turn, turn);
   // Light at the tip drives extension. Old wood stays where it formed.
-  const cold = frostAt(s, tip) && !(s.plant.hardy && !tip.weed) && dist(s.lamp, tip) > WARM ? FROST : 1;
   const rate = tip.weed
     ? 35 * s.tune.weed * s.anger * (s.tune.creep + (1 - s.tune.creep) * light)
     : s.plant.rate * (tip.depth ? 0.62 : 1) * light * (1 - 0.3 * shadeAt(s, tip.x, tip.y)) * clamp((distance - 6) / 14, 0.14, 1);
   const step = DT * rate * cold;
-  tip.cold = cold < 1;
   tip.x = clamp(tip.x + step * Math.cos(tip.angle), 10, 350);
   tip.y = clamp(tip.y + step * Math.sin(tip.angle), 25, 435);
   tip.length = dist(tip, n);

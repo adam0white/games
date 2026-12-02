@@ -40,9 +40,9 @@ const check = (ok, text) => { if (!ok) fail(text); };
   const callbacks = {};
   const $ = id => ({ addEventListener: (_, callback) => { callbacks[id] = callback; }, click: () => callbacks[id]() });
   const snd = { unlock: noop, release: noop, hold: noop };
-  let saved = {};
-  const tab = () => ({ readJson: (_, fallback) => structuredClone(saved ?? fallback),
-    writeJson: (_, value) => { saved = structuredClone(value); return true; }, $, snd, tone: noop, word: x => x, paused: false });
+  let saved = {}, failWrite = false;
+  const tab = () => ({ readJson: (_, fallback) => structuredClone(saved ?? fallback), structuredClone,
+    writeJson: (_, value) => { if (failWrite) { failWrite = false; return false; } saved = structuredClone(value); return true; }, $, snd, tone: noop, word: x => x, paused: false });
   const saveCode = part("const KEY = 'grapevine-save'", '// More villages, the endless run');
   const staleSoundTab = tab();
   runInNewContext(saveCode + part('const soundLabel', "$('sound2').addEventListener"), staleSoundTab);
@@ -64,6 +64,13 @@ const check = (ok, text) => { if (!ok) fail(text); };
   saved = { sound: false, best: { 1: 3, 2: 3 }, opened: 3 };
   state.win();
   check(saved.opened === 3 && saved.best[2] === 3 && saved.sound === false, 'a stale replay preserves new progress and the sound preference');
+  // One failed write between two wins: the next reread must not drop the unsaved win.
+  saved = { sound: false, best: { 1: 3 }, opened: 2 };
+  failWrite = true;
+  runInNewContext('index = 1; win();', state);
+  runInNewContext('index = 2; win(); index = 0;', state);
+  check(saved.best[2] === 3 && saved.best[3] === 3 && saved.opened === 4, 'a failed write keeps its win for the next save: ' + JSON.stringify(saved));
+  outcomes.splice(1); // keep the first win's record for the exit check below
   state.tryLateSend();
   check(sendsAfterWin === 0, 'a late pointer release cannot send a second delivery after winning');
   state.pause();
@@ -82,6 +89,45 @@ const check = (ok, text) => { if (!ok) fail(text); };
       });
       check(replaced === !style, `recording notice ${style || 'default'} retains its controls`);
     } catch (error) { fail(`recording notice ${style || 'default'} stops startup (${error.message})`); }
+  }
+
+  // Refusal cues: a vine at the hop limit says so; a shut gate on a board with no bell does not promise one.
+  {
+    const cueBox = { textContent: '' };
+    const ctx = { $: () => cueBox, word: x => x, tone: noop, reduced: true, shake: 0, route: [0, 1], refuseT: [0, 0, 0], laneFlash: null, refusal: null, lesson: null,
+      level: { nodes: [{ kind: 'teller' }, { kind: 'painter' }, { kind: 'listener' }] } };
+    runInNewContext('var laneFlash, refusal, lesson, shake;' + part('let lastRefused', '// ---------------------------------------------------------------- input'), ctx);
+    runInNewContext("refused(2, 'long')", ctx);
+    check(cueBox.textContent === 'tooLong', 'a refusal at the hop limit names the limit: ' + cueBox.textContent);
+    runInNewContext("refused(1, 'shut')", ctx);
+    check(cueBox.textContent === 'gateShutNoBell', 'a shut gate on a board with no bell does not promise a bell: ' + cueBox.textContent);
+    ctx.level.nodes[1].kind = 'bell';
+    runInNewContext("lastRefused = -1; refused(1, 'shut')", ctx);
+    check(cueBox.textContent === 'gateShut', 'a shut gate with a bell on the board names the bell');
+  }
+  // Village 26's shortest route visits parrot 3 twice: during the delivery its badge shows the visit reached so far.
+  {
+    const lv = LEVELS[25], best = solve(lv).best, parrot = best.find((v, k) => lv.nodes[v].kind === 'parrot' && best.indexOf(v) !== best.lastIndexOf(v));
+    const ctx = { route: best, trail: walk(lv, best), sending: null };
+    runInNewContext(part('function parrotCopy', 'function person('), ctx);
+    const first = best.indexOf(parrot), second = best.lastIndexOf(parrot);
+    ctx.sending = { i: first };
+    const atFirst = runInNewContext(`parrotCopy(${parrot})`, ctx);
+    ctx.sending = { i: second };
+    const atSecond = runInNewContext(`parrotCopy(${parrot})`, ctx);
+    check(parrot !== undefined && atFirst === (ctx.trail.changes[first - 1] ?? null) && atSecond === ctx.trail.changes[second - 1] && atFirst !== atSecond,
+      `a parrot's badge follows the delivery (${best.join('→')}: ${atFirst}, ${atSecond})`);
+  }
+  // Lifting off the listener leaves the vine; lifting on it sends.
+  {
+    let sent = 0;
+    const ctx = { screen: 'play', paused: false, sending: null, route: [0, 2], level: { to: 2 }, R: 20, send: () => sent++,
+      nodeAt: (x, y) => Math.hypot(x - 100, y - 100) < 32 ? 2 : -1, finger: null };
+    runInNewContext('var finger;' + part('const lift =', "canvas.addEventListener('pointerup'"), ctx);
+    runInNewContext('finger = { id: 1, reached: true }; lift({ pointerId: 1, clientX: 180, clientY: 100 })', ctx);
+    check(sent === 0, 'a finger lifted 80 px past the listener does not send');
+    runInNewContext('finger = { id: 1, reached: true }; lift({ pointerId: 1, clientX: 104, clientY: 100 })', ctx);
+    check(sent === 1, 'a finger lifted on the listener sends');
   }
 
   const today = () => '2026-12-02', yesterday = '2026-12-01';

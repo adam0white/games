@@ -417,6 +417,20 @@ test('a player trimmed below the kept rows is not a new id again that day', asyn
   assert.equal(await post(ID(BOARD.perAddressNew + 1)), 429, 'distinct new ids from one address are still capped');
 });
 
+// Sweep 2026-12-02: the trimmed player's next score took the new-row branch and went into the feed as a best, even when it
+// was worse than the score they had already posted that day.
+test('a player trimmed below the kept rows does not put a worse score in the feed', () => {
+  const sql = fakeSql(), now = Date.UTC(2026, 11, 2, 12);
+  boardPut(sql, { id: ID(1), n: 'Low', s: 100 }, now, 1e9);
+  for (let i = 1; i <= BOARD.keep; i++) boardPut(sql, { id: ID(1000 + i), n: 'High', s: 10_000 + i }, now + 1, 1e9);
+  assert.equal(sql.db.prepare('SELECT COUNT(*) AS c FROM scores WHERE id = ?').get(ID(1)).c, 0, 'trimmed');
+  const before = sql.db.prepare('SELECT COUNT(*) AS c FROM feed WHERE id = ?').get(ID(1)).c;
+  boardPut(sql, { id: ID(1), n: 'Low', s: 1 }, now + 2, 1e9);
+  assert.equal(sql.db.prepare('SELECT COUNT(*) AS c FROM feed WHERE id = ?').get(ID(1)).c, before, 'the worse score is not a feed event');
+  boardPut(sql, { id: ID(2), n: 'New', s: 1 }, now + 3, 1e9);
+  assert.equal(sql.db.prepare('SELECT COUNT(*) AS c FROM feed WHERE id = ?').get(ID(2)).c, 1, 'a new player still makes the feed');
+});
+
 test('a post the admission caps refuse costs no replay and keeps its ticket; a returning player is replayed', () => {
   const sql = fakeSql(), now = Date.UTC(2026, 11, 2, 12), day = '2026-12-02', who = 'a'.repeat(32), R = n => `run-${String(n).padStart(20, '0')}`;
   for (let i = 1; i <= BOARD.perAddressNew; i++) assert.equal(boardPut(sql, { id: ID(i), n: 'P', s: 1 }, now, undefined, false, day, { who }).ok, true);

@@ -65,11 +65,13 @@ const zoomFor=w=>Math.max(1,Math.min(2.1,(w-92)/((lastCol()+1)*COL)));
 // With more than one day, a column holds several days one above another: grow them only as far as the rows allow,
 // so a day's flowers (two radii plus a head, 20 px at zoom 1) never reach into the next day's.
 const rowCap=(z,bandH)=>days().length<2?z:Math.max(1,Math.min(z,bandH*.9/(ROWS+.5)*.95/(2*Math.min(17,bandH/ROWS*.3)+20)));
-function band(h,bottom){const top=(state.look==='sky'?84:128);return {top,bottom:Math.max(top+150,bottom)};}
+// On the screen the garden gives way to the words below it, down to 60 px tall (a short phone with today's three done, tomorrow's
+// flowers and the way to more games); the kept picture keeps its 150.
+function band(h,bottom,floor=150){const top=(state.look==='sky'?84:128);return {top,bottom:Math.max(top+floor,bottom)};}
 let zoom=zoomFor(innerWidth),bottomNow=0;
 const maxPan=()=>Math.max(0,lastCol()*COL*zoom-W+92);
 function points(day,i,time,bd,w,offset,z,items=state.days[day]||[]){const q=place(i),lc=lastCol(),col=COL*z,radius=Math.min(17,(bd.bottom-bd.top)/ROWS*.3)*z,anchor=Math.min(w-46,w/2+lc*col/2),cx=anchor+(q.x-lc-.5)*col+offset,cy=bd.top+q.y*(bd.bottom-bd.top),drift=reduced?0:Math.sin(time/2600+i)*2;return items.map((item,n)=>{const p=member(day,n);return {...p,x:cx+p.dx*radius,y:cy+p.dy*radius+drift,cx,cy,item,day,k:item.k,species:species(day,item.k),index:n,radius};});}
-function scene(ctx,w,h,offset,time,bottom,z,animate=false){const r=renderers[state.look],bd=band(h,bottom),t=reduced?0:time;r.background(ctx,w,h,t,bd,offset);const found=[],all=days();let mine=null;const garden_=extras&&state.look==='garden',left=3-count(state,today);if(animate){bedAt=null;flying=0;}
+function scene(ctx,w,h,offset,time,bottom,z,animate=false){const r=renderers[state.look],bd=band(h,bottom,animate?60:150),t=reduced?0:time;r.background(ctx,w,h,t,bd,offset);const found=[],all=days();let mine=null;const garden_=extras&&state.look==='garden',left=3-count(state,today);if(animate){bedAt=null;flying=0;}
 if(garden_&&left>0){const i=all.indexOf(today),full=points(today,i,t,bd,w,offset,z,[{k:'spark'},{k:'spark'},{k:'spark'}]);const p0=full[0],depth=p0?.82+.36*(p0.cy-bd.top)/Math.max(1,bd.bottom-bd.top):1,root=p0&&{x:full.reduce((n,p)=>n+p.x,0)/3,y:Math.max(...full.map(p=>p.y))+p0.radius*1.05*depth};
 // Only where it is clear of the words below the garden (a short screen leaves the garden little room).
 if(root&&p0.cx>-60&&p0.cx<w+60&&(!animate||root.y<lineTop-p0.radius*.6)){garden.bed(ctx,root,left,t,p0.radius,z,reduced||!animate);if(animate)bedAt={...root,seeds:left};}}
