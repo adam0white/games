@@ -1,4 +1,4 @@
-Source: Mateo’s verbatim source-unread report, /Users/abdul/code/human-framework/scratch/followups/retest/rope.md. Screenshot links refer to that source folder and are not bundled here.
+Source: Mateo’s verbatim source-unread report, `<human-framework-root>/scratch/followups/retest/rope.md`. Screenshot links refer to that source folder and are not bundled here.
 
 # The Rope — source-unread playtest
 

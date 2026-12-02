@@ -65,8 +65,8 @@ Yes, in four places: Dilek's breaking point went from the 7th insist to the 4th 
 
 - **brat (seed 9090):** 10 nights, lost at the butcher end of week 2 ("₺3,100 short. The game is lost."). Never reached a Sunday with choices.
 - **brat2 (seed 9191):** paid the bank exactly at week 1, rolled debt at week 2, made the week-2 Sunday (refused Dilek's Wednesdays, hired Hülya, raised prices), played Wednesday week 3 to close. About 170 commands across both.
-- `/Users/abdul/code/pass/scratch/sessions/brat-export.json`
-- `/Users/abdul/code/pass/scratch/sessions/brat2-export.json` (rewritten after week 3 Wednesday; holds the full run)
+- `<standalone-pass-root>/scratch/sessions/brat-export.json`
+- `<standalone-pass-root>/scratch/sessions/brat2-export.json` (rewritten after week 3 Wednesday; holds the full run)
 
 ## What changed (pass@3, commit 3f9b231)
 

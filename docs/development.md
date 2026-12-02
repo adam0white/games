@@ -48,23 +48,25 @@ Commits made from a cloud session may be unsigned (owner, 2026-11-25), and `main
 
 Codespaces supplies the signing key. Do not copy a local signing-key path into the cloud workspace.
 
-Work on a branch. Run the checks for the games you changed and the root lane. Put independent changes in one combined pull request. Before you merge, wait for green required CI on the exact head commit. A hosted Codex review is optional; ask for one when a change touches signing, deployment or shared build scripts (AGENTS.md). Then merge normally.
+Work on a branch. Run the checks for the games you changed and the root lane. Put related changes in one pull request. Before you merge, wait for green required CI on the exact head commit. A hosted review is optional. Ask for one when a change touches signing, deployment or shared build scripts. See [AGENTS.md](../AGENTS.md).
 
-A pull request runs the checks for the games it changes. Every game and every phone check run nightly and on manual dispatch, not when a shared file changes. CI always builds the whole deployment bundle. After a merge, the run on `main` is the quick job only, and Deploy follows it.
+A pull request runs the checks for every registered game it changes, even if it also changes shared scripts or the lockfile. A shared-only pull request skips the game matrix. Phone checks run on Chromium and WebKit for selected experiments, with a smoke set for shared phone-related changes. CI validates selected names with `--list` before launching browsers. An unknown name fails, and a page explicitly listed as having no phone check is skipped.
+
+Nightly CI (09:17 UTC) and manual CI dispatch run all game and phone checks. Push CI on `main` skips those matrices and runs the root tests, the applicable Worker and Cinderhill checks, the full deployment build, and the aggregate CI gate. A running push CI continues when another merge lands. A newer push can replace a pending run. Pull request, nightly and manual CI also build the whole bundle.
 
 ## Workers
 
-`workers/<name>` holds standalone Workers that use the games rather than serve them. Each has its own `wrangler.jsonc` and its own `check` script, which the CI `workers` job runs. A change under `workers/` alone starts no game lane. `pnpm deploy` does not deploy these Workers. [`workers/wai-daily`](../workers/wai-daily/README.md) is the daily Workers AI playtester cron; its README records its deployment and status. [docs/cloudflare-settings.md](cloudflare-settings.md) lists the Cloudflare settings that no repository file records.
+`workers/<name>` holds standalone Workers deployed separately from the root `pnpm deploy`. CI runs the daily playtester, Crumbwar, Feedback (`node --test workers/feedback/test/`) and Cinderhill suites in the `Standalone Workers` step of the `changes` job. That step runs nightly, on manual CI dispatch and when paths selected by `scripts/affected.mjs` change, including files under `workers/`. The lab-ai Worker has a separate step. A change confined to `workers/` skips the game matrix. The [daily playtester README](../workers/wai-daily/README.md) records that Worker's deployment and status. [Cloudflare settings](cloudflare-settings.md) lists settings kept outside repository configuration.
 
 ## Production deployment
 
-When CI succeeds for a push to `main`, `.github/workflows/deploy.yml` checks out that exact commit and runs `pnpm deploy`. Only one production deploy runs at a time. The deploy script:
+After successful CI for a push to this repository's `main`, [Deploy](../.github/workflows/deploy.yml) checks out the triggering CI commit and runs `pnpm deploy`. A manual dispatch on `main` uses the dispatch commit. Deploy allows one running and one pending run. A new run can replace a pending run while the running deployment continues.
 
-1. Refuses to run unless the commit is on `main` and its own push CI succeeded. A green commit that `main` has since moved past still deploys; Deploy runs one at a time, in the order their CI runs finished (`scripts/deploy-preflight.mjs`).
+1. Requires a clean checkout. Before building and again before upload, it checks that the commit is the remote `main` tip or an ancestor of it, and that the latest push CI for that exact commit passed, including its aggregate `ci` job. See [deploy preflight](../scripts/deploy-preflight.mjs).
 2. Builds the complete bundle in a clean temporary checkout.
 3. Bundles the Worker with Vite.
-4. Uploads that exact output as `games-static` with `cf deploy --prebuilt`.
-5. After the upload returns, compares the upload input and the kept copy with the in-memory receipt.
+4. Uploads that output as `games-static` with `cf deploy --prebuilt` by default. The Wrangler rollback uploads `dist/` using `wrangler.jsonc`.
+5. Checks the Vite asset output and retained copy against the receipt before upload. After upload, it checks both the Vite output and `dist/` against the retained receipt. Actions enables bundle retention for these checks.
 6. Fetches every live `/<slug>/release.json` and checks it against the complete expected manifest and `dirty:false`.
 7. Deletes its temporary checkout on exit.
 
@@ -76,8 +78,10 @@ If Deploy reports a missing repository Actions secret, the owner supplies it:
 
 1. Create a Cloudflare API token for the account in `cloudflare.config.ts`. Give it Workers Scripts Edit and Account Settings Read. For the custom domain and routes, give it Zone Read and Workers Routes Edit on `adamwhite.work`. [Cloudflare deployment](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) and [route permissions](https://developers.cloudflare.com/workers/authorization/workers/) describe the token scope.
 2. Open [games Actions secrets](https://github.com/adam0white/games/settings/secrets/actions). Choose **New repository secret**. Name it `CLOUDFLARE_API_TOKEN` and paste the token there. Never paste the token in chat, in source or in `HANDOFF.md`.
-3. To roll back to the Wrangler upload path, run `gh workflow run deploy.yml --ref main -f deployer=wrangler -R adam0white/games`. A test keeps `wrangler.jsonc` in step with `cloudflare.config.ts` until `cf` deploys have run cleanly for a week.
-4. To recover, wait for push CI to pass on current `main`, then run `gh workflow run deploy.yml --ref main -R adam0white/games`. The workflow checks current `main` and its latest successful push CI again before it uploads. Read the new Deploy result and verify every live release manifest. A successful CI run alone does not prove a deployment.
+
+### Manual redeploy and Wrangler rollback
+
+Wait for push CI to pass on the `main` commit you are dispatching. To redeploy it with the default deployer, run `gh workflow run deploy.yml --ref main -R adam0white/games`. To use the Wrangler upload path, run `gh workflow run deploy.yml --ref main -f deployer=wrangler -R adam0white/games`. The same preflight runs in both cases. Read the new Deploy result and verify every live release manifest.
 
 The account ID is non-secret configuration and is committed. GitHub supplies the read-only `GH_TOKEN` that the script uses to check CI. Actions supplies the owner's stored Cloudflare token. Actions needs no credential file and no local OAuth session. A cloud session needs GitHub access to start and inspect the workflow; recovery uses the same stored deployment secret.
 

@@ -166,11 +166,11 @@ Ordinary failed-start/load messages preserve the saved week and offer visible Tr
 
 ## 2026-10-24 simplify stopped at disk threshold
 
-Goal: finish the owner's15-game simplify direction in /Users/abdul/code/.lab-scratch/simplify/owner-request.md. Technical done is reviewed source, signed/rebased commits, exact green CI, fresh clean deployment and both-engine four-size live checks; Adam accepts game readiness.
+Goal: finish the owner's15-game simplify direction in `<lab-scratch>/simplify/owner-request.md`. Technical done is reviewed source, signed/rebased commits, exact green CI, fresh clean deployment and both-engine four-size live checks; Adam accepts game readiness.
 
 ### Done and verified
 
-- source head f6e328af4792e79b804702ff800071e74959e0e2 has signature G. Central9b55b61 and Pass a4f69da have task live receipts; this repo's exact state is recorded in /Users/abdul/code/.lab-scratch/simplify/report.md.
+- source head f6e328af4792e79b804702ff800071e74959e0e2 has signature G. Central9b55b61 and Pass a4f69da have task live receipts; this repo's exact state is recorded in `<lab-scratch>/simplify/report.md`.
 
 ### Done but unchecked
 
@@ -182,7 +182,7 @@ Goal: finish the owner's15-game simplify direction in /Users/abdul/code/.lab-scr
 
 The disk guard measured 4.63 GiB (<owner 5 GB stop rule) and stopped task workers by exact PID. No implementation restart occurred. Preserve this source worktree and owner files. On explicit resume, first verify disk headroom, read the report/STOP-DISK.md, then resume THIS source session 01a16f07-6b6a-7010-b70d-325c7d440c5b rather than creating a duplicate writer. Required Node>=24/PATH, check:lane, signed Codex trailer, origin rebase, exact green CI and fresh latest-origin deploy rules still apply. No new playtest round or culture change is authorized.
 
-Next executable read: cat /Users/abdul/code/.lab-scratch/simplify/report.md. Reports/registry/queue/baselines and all saved session IDs are in that directory. The only post-stop repo write is this handoff bookkeeping; no new implementation or commit was made.
+Next executable read: `cat "$LAB_SCRATCH/simplify/report.md"`. Reports/registry/queue/baselines and all saved session IDs are in that directory. The only post-stop repo write is this handoff bookkeeping; no new implementation or commit was made.
 
 ## 2026-10-24 owner-authorized simplify resume
 

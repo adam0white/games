@@ -179,7 +179,7 @@ The dated sections below retain their original version claims, owner words and e
 
 ## HF plain narration adoption (2026-10-25)
 
-Remaining: Adam accepts feel. Technical delivery receipts are in `/Users/abdul/code/.lab-scratch/hfadopt/rope-report.md`.
+Remaining: Adam accepts feel. Technical delivery receipts are in `<lab-scratch>/hfadopt/rope-report.md`.
 
 HF is pinned exactly to published 2.21.0, including lab-client's dependency. Every fresh canonical party persists `lexicon.plainEnglish: true`; loaded runs retain their saved choice. The two commitment-label display mappings remain because they preserve cast wording and are not patches for clipped HF decisions. Incoming native Rope/Commonstead mapping and identity checks admit exactly historical 2.17.0 and current 2.21.0 dialects. Outgoing Rope source stamps use 2.21.0.
 
@@ -191,7 +191,7 @@ Immutable client0.4.4 and kit0.5.4 implement this direction. The owner directs a
 
 # Canonical cast and browser continuity (2026-10-24)
 
-Remaining: Adam accepts feel. Technical delivery evidence and any live journey limitations are in `/Users/abdul/code/.lab-scratch/cast/rope.md` and `rope-ledger.md`.
+Remaining: Adam accepts feel. Technical delivery evidence and any live journey limitations are in `<lab-scratch>/cast/rope.md` and `rope-ledger.md`.
 
 The five foreground people are Tamar Vale52, Oskar34, Nell23, Bilal41 and Wren29, constructed from the released canonical cast artifact. HF is exactly2.18.0 (engine2.17.0); lab-client0.4.4 and lab-kit0.5.4 are the current immutable feedback artifacts. Ezra remains absent remembered background; Nell’s mother remains incidental family. Tamar Vale is not Tamar of the Wall.
 
@@ -213,7 +213,7 @@ Workers AI behavior, caps, fallback and spend are unchanged; no model calls made
 - Local production browser checks cover title, hut, climb, pressure, info, menu, feedback, turnback/company/hurt calls, read-back and season at 360×690 and 1280×800. No page scroll and no visible targets below 44×44 in those screens. Pressure, menu and info hold the clock for 3.1 seconds.
 - Phone sheet is 216 px rather than the diagram's 200 px to preserve the required 44 px All answers target; scene is 318 px. Pacing remains presentation only. Workers AI spend unchanged; QA intercepts camp requests and uses the labelled deterministic fallback.
 - The replay CLI now uses the existing replayExport reconstruction, so partial downloads stop at the saved minute and legacy narration is selected correctly. A focused CLI regression failed before the fix. All 99 tests pass.
-- Final delivery identity, CI, live browser acceptance and screenshots: `/Users/abdul/code/.lab-scratch/codex/build-rope.md` and `/Users/abdul/code/.lab-scratch/ui-sweep/built/rope/`.
+- Final delivery identity, CI, live browser acceptance and screenshots: `<lab-scratch>/codex/build-rope.md` and `<lab-scratch>/ui-sweep/built/rope/`.
 
 # Handoff
 
@@ -222,7 +222,7 @@ Workers AI behavior, caps, fallback and spend are unchanged; no model calls made
 - Remaining: Adam accepts feel. HF package narration remains outside this rewrite and is assigned separately by the owner.
 - Game-authored story, dialogue, facts, outcomes, controls, status and errors now use plain English at their source. Route-name help explains retained climbing place names. Only two display mappings remain for immutable HF commitment labels. HF stays exactly 2.18.0; no model calls were made.
 - Thirty full climbs (all mountains, three seeds and three policies, plus one three-climb season) match baseline b1b73bc after blanking only explicit dialogue/journal/season-note prose. Complete HF state and checkpoint hash chains match separately. Current exports replay exactly. Old exports whose full state differs receive a plain start-fresh error.
-- Baseline-derived rules hashes and current full-state replay remain in tests. Independent Codex review corrected pack-transfer wording and bounded the debrief claim to selected inputs. Evidence, browser self-check, delivery and cleanup: `/Users/abdul/code/.lab-scratch/plain2/rope-report.md`; raw text: `rope-onscreen.txt` beside it.
+- Baseline-derived rules hashes and current full-state replay remain in tests. Independent Codex review corrected pack-transfer wording and bounded the debrief claim to selected inputs. Evidence, browser self-check, delivery and cleanup: `<lab-scratch>/plain2/rope-report.md`; raw text: `rope-onscreen.txt` beside it.
 
 ## Hint clipping bug hunt (2026-10-23)
 
@@ -250,14 +250,14 @@ Workers AI behavior, caps, fallback and spend are unchanged; no model calls made
 - Individual walks now use explicit `lead near`, reaching helping distance. A visible physical status names the active person, approximate distance and game-time ETA, with a moving-target caveat. Old saved `with` inputs keep their exact earshot behavior and are labelled accordingly.
 - A distance-blocked rope request offers **Close up**. Both named people answer through HF; accepted plans travel to a fixed meeting point and wait for a finite time. Refusals remain refusals. The result names acceptance and observed arrival; roping remains a separate request. Connected routes handle both forks and the summit without corrupting the return path.
 - Exact old owner exports, owner-night state hash and a pre-change rules-2 pursuit hash pass. New-input full-state replay and actual pack-transfer/rope-tie tests pass. `npm run check`: 22 files / 82 tests; three existing Biome warnings. HF stays exactly 2.8.0. The clock playback rate and Workers AI spend are unchanged; no model calls were made.
-- Mateo's report is retained verbatim in `docs/playtest-clarity-mateo-2026-10-20.md`. Phone/desktop renders, checks and delivery identity are in `/Users/abdul/code/human-framework/scratch/followups/rope-report.md`, **Round 4**, and its `rope/round4-*` evidence.
+- Mateo's report is retained verbatim in `docs/playtest-clarity-mateo-2026-10-20.md`. Phone/desktop renders, checks and delivery identity are in `<human-framework-root>/scratch/followups/rope-report.md`, **Round 4**, and its `rope/round4-*` evidence.
 
 ## F-230 phone and request results (2026-10-20)
 
 - Remaining: Adam accepts feel. A fresh source-unread retest remains unrun.
 - Help fits its full reserved strip at 360×690. An empty strip releases space to the mountain. Primary requests and movement stay on the main sheet; extra abilities live in “more actions”, with matching disclosure words and highlights. Outstanding company/hurt/turnback calls have a visible labelled button; opening it shows their original responses.
 - Latest-request results sit below controls. Rest names what was accepted. “We all turn” reports the leader’s descent and new urge, actual downhill movement, and the latest HF refusal with its reason. Recorded answers remain available on request; no simulation or replay changes.
-- Five new DOM regressions plus touch Chromium renders cover requests, movement, safe areas, pair selection, rest answers and renewed turnaround refusals. Report, screenshots, checks and live release identity: `/Users/abdul/code/human-framework/scratch/followups/rope-report.md`. No Workers AI calls were made.
+- Five new DOM regressions plus touch Chromium renders cover requests, movement, safe areas, pair selection, rest answers and renewed turnaround refusals. Report, screenshots, checks and live release identity: `<human-framework-root>/scratch/followups/rope-report.md`. No Workers AI calls were made.
 
 ## F-209 review follow-up (2026-10-20)
 
@@ -265,7 +265,7 @@ Workers AI behavior, caps, fallback and spend are unchanged; no model calls made
 - Rope request feedback now retains both partners’ HF answers, including either refusal, for either pair orientation. A different pair does not inherit their answers. Empty rations no longer disable eating at the hut; the UI cache follows hut availability.
 - Speed, journal and note-dismiss buttons have 44×44 minimum hit boxes. Continue names the saved climb, mountain and time.
 - Legacy narration is versioned separately from host decisions. Use `replayExport` to reconstruct an old export at its saved minute. The two unchanged owner exports now have full-state equality tests. Unversioned starts alone cannot distinguish releases; see docs/design.md. Current rules-2 replay and the owner-night hash stay unchanged.
-- Browser renders, check/deploy logs, live release identity and the finding-by-finding report are in `/Users/abdul/code/human-framework/scratch/clarity/rope-report.md` (Follow-up) and `rope/followup-*`. No Workers AI calls were made.
+- Browser renders, check/deploy logs, live release identity and the finding-by-finding report are in `<human-framework-root>/scratch/clarity/rope-report.md` (Follow-up) and `rope/followup-*`. No Workers AI calls were made.
 
 ## F-209 first-minute clarity (2026-10-20)
 
@@ -275,7 +275,7 @@ Workers AI behavior, caps, fallback and spend are unchanged; no model calls made
 - Mandatory opening story before the first meaningful choice: 136 → 27 words across title and hut. The cut story remains in “More about the season” and “At the hut”. The turnback choices and simulation inputs are unchanged.
 - Lab-kit 0.1.0's released stamp replaces the copied release script. Its lockfile integrity matches the common brief. No kit CSS, runtime menu or glossary was imported. HF remains exactly 2.8.0; no sim files changed; Workers AI usage is unchanged.
 - Six DOM regressions cover opening copy, disabled reasons and changing food/proximity, compact composers and accent classes, authentic updated refusal words, and open requests losing/regaining earshot. The existing stamp test now invokes the released bin; the night-page assertion follows the shortened question.
-- Before/after Chromium renders at 360×690 and 1280×800, the two-person rope request, safe-area checks, delivery identity and final check results are recorded in `/Users/abdul/code/human-framework/scratch/clarity/rope-report.md`. Screenshots live beside that report in `rope/`.
+- Before/after Chromium renders at 360×690 and 1280×800, the two-person rope request, safe-area checks, delivery identity and final check results are recorded in `<human-framework-root>/scratch/clarity/rope-report.md`. Screenshots live beside that report in `rope/`.
 
 ## Owner night transition (2026-10-20)
 
@@ -364,7 +364,7 @@ The owner explicitly lifted Rope’s freeze for this bounded change. Ordinary me
 
 Plain English uses a display projection for stored dialogue, stories and history. The simulation, deterministic inputs, legacy records, replay, climbing/descent rules, party autonomy, names, faith and uncertainty are unchanged. HF remains at the baseline’s exact 2.18.0 (engine 2.17.0). Shared owner-checkout notes referring to 2.8.0 are older than this baseline. Fluid text roles and canvas labels grow with width. Scrollable answers and forms retain their last line and Submit.
 
-External evidence: `/Users/abdul/code/.lab-scratch/simplify/workers/rope.md`, paired frozen-checker JSON, cultural inventory, local QA and review receipts. Original baseline: `9ded1174c17ad84917727603c65ba21311fd9382`. No Worker AI calls were made in this task; spend estimate is unchanged. Central catalogue art was already replaced by its producer; this repo does not edit it.
+External evidence: `<lab-scratch>/simplify/workers/rope.md`, paired frozen-checker JSON, cultural inventory, local QA and review receipts. Original baseline: `9ded1174c17ad84917727603c65ba21311fd9382`. No Worker AI calls were made in this task; spend estimate is unchanged. Central catalogue art was already replaced by its producer; this repo does not edit it.
 
 ### Simplify verification and independent review
 
@@ -380,9 +380,9 @@ Goal: finish the owner’s bounded simplify scope, then verify delivery. Adam se
 - **Implemented but awaiting full validation:** final staged source has NOT completed its required full lane. The earlier129-test lane passed on the preceding candidate. The final queued lane was interrupted before it acquired the lock, at the director’s explicit `PRIORITY-HF.md` instruction. Do not call that run passing. No new signed commit or push exists; HEAD remains baseline `9ded1174c17ad84917727603c65ba21311fd9382` on branch `simplify-20261024`.
 - **Untouched delivery gates:** final lane/sign/rebase/push, exact green CI, compact-kit central clearance/public proof, fresh latest-origin deployment, eight live browser cases and clean merged-tree removal. Owner acceptance stays open.
 
-Next action, only after `/Users/abdul/code/.lab-scratch/simplify/PRIORITY-HF.md` is removed: from `/Users/abdul/code/.lab-scratch/wt/rope/simplify-20261024`, run `PATH=/opt/homebrew/bin:$PATH node /Users/abdul/code/human-framework/scripts/suite-lock.ts -- npm run check:lane`. Then sign with the prepared `/Users/abdul/code/.lab-scratch/simplify/workers/rope-commit-message.txt`, rebase origin before push, and follow worker-contract.md’s exact-CI/central phase exit. Do not deploy old kit0.5.6. No extra reviewer.
+Next action, only after `<lab-scratch>/simplify/PRIORITY-HF.md` is removed: from `<lab-scratch>/wt/rope/simplify-20261024`, run `PATH=/opt/homebrew/bin:$PATH node "$HF_REPO_ROOT/scripts/suite-lock.ts" -- npm run check:lane`. Then sign with the prepared `<lab-scratch>/simplify/workers/rope-commit-message.txt`, rebase origin before push, and follow worker-contract.md’s exact-CI/central phase exit. Do not deploy old kit0.5.6. No extra reviewer.
 
-Resume this session: `01a17020-6825-7e33-aafa-be735803312b`. All evidence, fixtures, review/disposition, inventory, source patch and report are outside the tree in `/Users/abdul/code/.lab-scratch/simplify/workers/rope*`. The authoritative report is `workers/rope.md`. No owned reviewer, browser, dev server or suite waiter remains running. Verified own queued PID21005 was canceled for HF priority; no foreign process was signaled. Source remains staged and must be preserved until signed/on origin/exact CI green. No user-only question blocks source work.
+Resume this session: `01a17020-6825-7e33-aafa-be735803312b`. All evidence, fixtures, review/disposition, inventory, source patch and report are outside the tree in `<lab-scratch>/simplify/workers/rope*`. The authoritative report is `workers/rope.md`. No owned reviewer, browser, dev server or suite waiter remains running. Verified own queued PID21005 was canceled for HF priority; no foreign process was signaled. Source remains staged and must be preserved until signed/on origin/exact CI green. No user-only question blocks source work.
 
 ## Compact footer correction (2026-10-24)
 

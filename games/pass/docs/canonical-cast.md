@@ -2,7 +2,7 @@
 
 The current edition is `pass@19` (HF4.12.0/client0.5.12/kit0.5.29), using the seven public profiles from released `castForGame('pass')`. Exact HF traits and values replace the old partial constructors only for fresh current actors. Supported continuing traits/values take precedence. Older replay constructors retain their rules. Sam is an eighteen-year-old paid visiting dish trainee; his repair experience does not certify kitchen work. Murat is twenty-seven in an earlier grill chapter, before depot supervision.
 
-Done means the shared cast contract is delivered with independent review, exact green CI, live release and a genuine Good Hands source-to-Pass journey at both requested viewports. Adam reviews afterwards; agent controls are not owner acceptance. Dynamic receipts live in `/Users/abdul/code/.lab-scratch/cast/pass.md`.
+Done means the shared cast contract is delivered with independent review, exact green CI, live release and a genuine Good Hands source-to-Pass journey at both requested viewports. Adam reviews afterwards; agent controls are not owner acceptance. Dynamic receipts live in `<lab-scratch>/cast/pass.md`.
 
 ## Exhaustive foreground census
 
