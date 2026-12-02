@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { create, step, stars, LAST_STAGE, DT, SPEED, GAP, R_MOM, R_DUCK, LINE_MAX, QUACK_TIME, QUACK_SQUEEZE, TRAITS,
-  hitAny, moveMom, pathAt, stepDelay, duskRate, WAIT_APART, SETTLE } from './sim.js';
+  hitAny, moveMom, pathAt, stepDelay, duskRate, WAIT_APART, SETTLE, endlessAhead } from './sim.js';
 import { bands, routeCheck } from './route.mjs';
 import { LEVELS } from './levels.js';
 import { G, stageRows } from './difficulty.js';
@@ -336,6 +336,15 @@ function marshLake() {
   // Difficulty: every scalar on the one gradient is sane from the first row to far past the last stage.
   assert.deepEqual(G.problems([0, 1, 2, 4, 6, 10, 15, 20, 40, 80]), [], 'the gradient hardens early, keeps moving and keeps its promises');
   assert.ok(G.at(stageRows(LAST_STAGE)).logSpeed <= 0.21 && G.at(1e6).pikeW <= 1.4, 'promises hold far past the top');
+  // ...and on the hazards themselves, after each row's own variation (sweep 2026-12-02: endless seed 1 laid a 4.40 s
+  // pike lap at row 114 and a 0.2115 log at row 278). 400 endless rows on six seeds.
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const s = create({ endless: true, seed });
+    for (let k = 0; k < 400; k++) { s.mom.y = s.top - 3.49; endlessAhead(s); }
+    const logs = s.hazards.filter(h => h.kind === 'log'), pikes = s.hazards.filter(h => h.kind === 'pike');
+    assert.ok(logs.every(h => h.speed <= 0.21 + 1e-12), `seed ${seed}: a log at ${Math.max(...logs.map(h => h.speed)).toFixed(4)} widths a second`);
+    assert.ok(pikes.every(h => 2 * Math.PI / Math.abs(h.w) >= 4.5 - 1e-9), `seed ${seed}: a pike lap of ${(2 * Math.PI / Math.max(...pikes.map(h => Math.abs(h.w)))).toFixed(3)} s`);
+  }
 
   // Each idea switched off on its lesson stage. A plain player (straight for the nest) must fare differently.
   const off = {

@@ -9,6 +9,7 @@
 //   thaw     0: does not bring the lamp close in frost (every other gardener does)
 //   slip     share of inputs that land up to 60 units off
 import { previewCut } from './sim.js';
+import { fnv1a } from '../kit/seed.js';
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export const WHO = {
   idle: null,
@@ -99,3 +100,10 @@ export function fairSeed(sim, level, seed, mode, pace = 'brisk', tries = 8) {
   }
   return seed >>> 0;
 }
+
+// The daily glasshouse's starting seed for a local date (YYYY-MM-DD); fairSeed() then picks from it. Until DAILY_MIX_FROM
+// the date's digits were the seed, so the generator's first draw (which side the first trellis eye is on) stayed the
+// same for months (sweep 2026-12-02: the right side from 1 January to 28 October). From then the date is hashed.
+// Earlier dates keep their digits, so a glasshouse already played stays the same.
+export const DAILY_MIX_FROM = '2026-12-05';
+export const dailySeed = day => (day >= DAILY_MIX_FROM ? fnv1a('night-vine:' + day) : Number(day.replaceAll('-', ''))) >>> 0;

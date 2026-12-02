@@ -171,6 +171,15 @@ const notesProblems = M => {
 };
 line('5. notes: versioned key, round trip, delete; another version, no version and nonsense are refused', () => { const p = notesProblems(G); assert.deepEqual(p, [], p.join('; ')); });
 line('5. known bad: notes that load without a version are caught', () => assert.ok(notesProblems(BAD.unversioned).length > 0));
+line('5. full notes: Keep asks before the oldest sheet goes (sweep 2026-12-02), and a second Keep replaces only the oldest', () => {
+  let n = real.readNotes(null);
+  for (let i = 0; i < real.NOTES_CAP; i++) n = real.keepSheet(n, { id: 's' + i, at: i, about: '', picks: ['x'] });
+  assert.ok(real.full(n) && !real.full(real.dropSheet(n, 's3')), 'full at the cap only');
+  const after = real.keepSheet(n, { id: 'new', at: 99, about: '', picks: ['x'] }).sheets.map(s => s.id);
+  assert.deepEqual([after.length, after[0], after.includes('s0'), after.includes('s1')], [real.NOTES_CAP, 'new', false, true]);
+  const main = file('./main.js'), keep = main.slice(main.indexOf("$('keep').addEventListener"), main.indexOf("$('sheetNext').addEventListener"));
+  assert.ok(/full\(latestNotes\(\)\)[^\n]*return;[\s\S]*keepSheet/.test(keep), 'the Keep button checks full() and returns before keepSheet');
+});
 
 // ---------------------------------------------------------------- 6: the lab hears no answers
 const leakProblems = M => {

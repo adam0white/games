@@ -77,10 +77,14 @@ export function readNotes(raw, known = () => true) {
     .map(s => ({ id: s.id, at: Number(s.at) || 0, about: String(s.about ?? '').slice(0, 14), picks: s.picks.filter(p => typeof p === 'string' && known(p)) }));
   return { v: NOTES_VERSION, sheets };
 }
+// The notes hold NOTES_CAP sheets; keeping one more drops the oldest. The page asks before it does (full()), so a
+// player can leave the notes as they are (sweep 2026-12-02: sheet 31 used to delete the oldest without a word).
+export const NOTES_CAP = 30;
+export const full = notes => notes.sheets.length >= NOTES_CAP;
 export function keepSheet(notes, { id, at, about, picks }) {
   const sheets = notes.sheets.filter(s => s.id !== id);
   sheets.unshift({ id, at, about, picks: picks.slice() });
-  return { v: NOTES_VERSION, sheets: sheets.slice(0, 30) };
+  return { v: NOTES_VERSION, sheets: sheets.slice(0, NOTES_CAP) };
 }
 // Whose sheet a kept one is about (0 or 1), for a heading when no name was given: the id ends in the viewer's seat
 // (main.js keep), and the sheet is about the other player. null for an id from another shape.
