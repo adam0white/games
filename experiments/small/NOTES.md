@@ -124,9 +124,19 @@ in the game); Turkish lines for Alibi, Borrowed Time, Grapevine, Follow Me and T
 label were made more natural. The experiments phone check waits for the trial cards, since `#own` is empty.
 
 Left open: the daily pick and three change on the day this ships (a longer list reseeds them), so a player who
-started that night sees a different three. Fix-It Stall's "friend by link" is a race against a friend's recorded
+started that night sees a different three. Closed for the three on 2026-12-02 (see below); the pick still reseeds. Fix-It Stall's "friend by link" is a race against a friend's recorded
 run, not live play.
 
 ## 2026-11-29: the ♪ switch plays music
 
 The owner's words: "seeing the music button on the small games page made me think there's something there I can't hear." Until now the home had no music: ♪ switched only the short notes. It was on by default, so a first tap muted the page. Now the first touch anywhere starts a quiet bell bed (kit `sound({ music })`, `bell` at 60 a minute, volume 0.45, about 6 dB under Lantern's score above 300 Hz). The switch says what it does: "♪ Music: on" / "♪ Music: off" ("♪ Müzik: açık" / "♪ Müzik: kapalı"). It uses the same key as before (`hub:small:sound`) and still covers the notes and the buzz. Check: `phone.mjs small` runs 'small music'. Not yet heard by a person on a phone.
+
+## 2026-12-02: no streak on the home; tonight's three are kept
+
+- The home no longer shows a streak: no "N nights in a row", no "Best", no "Come back tomorrow to make it N" on the
+  result card, and no count on the share text or picture (both languages). The rule is the owner's "social play yes,
+  compulsion loops no: gentle streaks, no loss-aversion copy" (docs/community.md), applied here as /today/ already
+  applies it. `hub:c:streak` is still written in its old format; only the `night-done` lab event reads `run`.
+- Tonight's three are written to a new key, `hub:small:three` `{ day, three }`, when the first stop is opened, and read
+  back that day. A catalogue update the same day no longer swaps a game the player already opened; a kept game that
+  has left the catalogue gives way to the new draw for its kind. Check: `phone.mjs small` (both engines).

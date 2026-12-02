@@ -178,6 +178,7 @@ export function step(s) {
   if (done(s)) return;
   s.tick++;
   waves(s);
+  const finalWaveCleared = s.phase === 'wave' && s.wave >= WAVES.length && !s.queue.length && !s.foes.length;
   hosts(s);
   foes(s);
   cells(s);
@@ -189,6 +190,9 @@ export function step(s) {
   s.foes = s.foes.filter(f => !f.dead && !f.gone);
   s.drops = s.drops.filter(d => d.age < DROP_LIFE * TPS);
   if (s.vit <= 0) { s.vit = 0; s.phase = 'lost'; s.ev.push({ e: 'lost', wave: s.wave }); }
+  else if (finalWaveCleared && !s.foes.length) {
+    s.phase = 'won'; s.ev.push({ e: 'won' });
+  }
 }
 export function runFor(s, seconds) { for (let i = 0; i < seconds * TPS && !done(s); i++) step(s); }
 
@@ -206,9 +210,8 @@ function waves(s) {
   }
   if (s.phase === 'wave') {
     while (s.queue.length && s.queue[0].at <= s.tick) { const q = s.queue.shift(); spawn(s, q.k, q.lane, 0, q.hp, q.speed); }
-    if (!s.queue.length && !s.foes.length) {
-      if (s.wave >= WAVES.length) { s.phase = 'won'; s.ev.push({ e: 'won' }); }
-      else { s.phase = 'calm'; s.next = s.tick + CALM * TPS; s.ev.push({ e: 'calm', wave: s.wave }); }
+    if (s.wave < WAVES.length && !s.queue.length && !s.foes.length) {
+      s.phase = 'calm'; s.next = s.tick + CALM * TPS; s.ev.push({ e: 'calm', wave: s.wave });
     }
   }
 }

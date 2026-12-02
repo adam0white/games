@@ -159,14 +159,16 @@ function askSensor() {
 }
 $('tilt').addEventListener('click', () => { useSensor = !useSensor; $('tilt').classList.toggle('on', useSensor); tone(useSensor ? 700 : 400, 0.08, 0.06); });
 
-// ---------- finger: hold anywhere and slide right to tip the jug; let go and it stands up.
+// ---------- finger: slide sideways to tip the jug; let go to stand it up.
 // After a lost pour, one tap anywhere pours again.
 cv.addEventListener('pointerdown', e => {
   if (mode === 'play' && !paused && s?.over && !s.won) { e.preventDefault(); again(); return; }
   if (mode !== 'play' || paused) return;
   e.preventDefault();
   try { cv.setPointerCapture(e.pointerId); } catch {}
-  finger = { id: e.pointerId, x0: e.clientX, base: Math.min(0.9, s ? s.angle : 0), x: e.clientX };
+  const reach = Math.max(1, e.clientX, W - 1 - e.clientX);
+  const span = Math.min(reach, Math.max(120, Math.min(W, 520) * 0.55));
+  finger = { id: e.pointerId, x0: e.clientX, base: Math.min(0.9, s ? s.angle : 0), x: e.clientX, span };
   tone(300, 0.05, 0.05, 'triangle');
 });
 cv.addEventListener('pointermove', e => { if (finger && e.pointerId === finger.id) finger.x = e.clientX; });
@@ -179,7 +181,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'ArrowDown') keyDown = false; });
 
 function target() {
-  if (finger) { const span = Math.max(120, Math.min(W, 520) * 0.55); return Math.max(0, Math.min(MAX_TILT, finger.base + (finger.x - finger.x0) / span * MAX_TILT)); }
+  if (finger) { return Math.max(0, Math.min(MAX_TILT, finger.base + Math.abs(finger.x - finger.x0) / finger.span * MAX_TILT)); }
   if (keyDown) { keyTilt = Math.min(MAX_TILT, Math.max(keyTilt, 0.9) + 0.6 * DT); return keyTilt; }
   keyTilt = 0;
   if (useSensor && sensor !== null) return Math.max(0, Math.min(MAX_TILT, (sensor - 6) / 75 * MAX_TILT));

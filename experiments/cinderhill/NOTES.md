@@ -1516,7 +1516,8 @@ Words, renamed after review (the ids stay `thrift` and `swift`): the way of livi
 `src`). On such a copy `war/main.js` removes the "With friends" block and ignores `?room=`: rooms need this site's links
 and the room server. Checked on a local copy: the mission list shows, Play starts The Crossing, no "With friends" block,
 no request leaves the copy. Store page: `docs/store/cinderhill.md`. The six unused PNG screenshots in this folder
-(`nest1.png` to `nest5.png`, `narrows.png`, about 5.5 MB) ride along in the copy; removing them is open.
+(`nest1.png` to `nest5.png`, `narrows.png`, about 5.5 MB) moved intact to `docs/store/cinderhill-screens/` on
+2026-12-01; the site and the zip no longer carry them.
 
 ## 2026-12-01: review round 3 (room cheating, words, a blind play)
 

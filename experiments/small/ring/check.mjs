@@ -217,9 +217,18 @@ async function run(test, phone) {
   await page.click('#pause'); await page.click('#toMenu');
   assert.equal(await ring(page, 'r.mode'), 'menu', 'Menu returns to the menu');
 
-  // Today's meadow marks the day's scored run; a save survives reload.
+  // An untouched meadow stays available after either exit, even after reload.
   await page.click('#daily');
   assert.equal(await ring(page, 'r.kind'), 'daily');
+  await page.click('#pause'); await page.click('#toMenu');
+  assert.equal((await ring(page, 'r.save()')).daily[DATE], undefined);
+  await page.click('#daily');
+  await page.reload();
+  await until(page, () => window.__ring?.ready && window.__ring.mode === 'menu', 'menu after untouched reload');
+  assert.equal((await ring(page, 'r.save()')).daily[DATE], undefined);
+  await page.click('#daily');
+  const field = await page.locator('#c').boundingBox();
+  await page.mouse.click(field.x + field.width / 2, field.y + field.height / 2);
   await page.click('#pause'); await page.click('#toMenu');
   await page.click('#sound');
   assert.equal(await page.textContent('#sound'), 'Sound: off');

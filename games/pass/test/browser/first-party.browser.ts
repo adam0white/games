@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 
 test('first party start shows both Sunday choices and hands over the service before the party sits', async ({
@@ -36,5 +38,7 @@ test('first party start shows both Sunday choices and hands over the service bef
   await page.locator('#cont').click();
   await expect(page.locator('#caption .hand').first()).toHaveText(handover ?? '');
   if (process.env.PASS_SCREENSHOTS === '1')
-    await page.screenshot({ path: '/Users/abdul/code/.lab-scratch/pass-213/shots/first-party-phone.png' });
+    await page.screenshot({
+      path: join(process.env.PASS_SHOTS || join(tmpdir(), 'pass-shots'), 'first-party-phone.png'),
+    });
 });

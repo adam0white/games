@@ -19,6 +19,7 @@
 // Podwire, Saltplate, Carbon Cabinet, Firefly Ring, Thankful Garden, Follow Me.
 export const utcDay = (now = new Date()) => new Date(now).toISOString().slice(0, 10);
 export const localDay = (now = new Date()) => { const d = new Date(now); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export const dailyDateKey = (now = new Date()) => `${utcDay(now)}:${localDay(now)}`;
 export const dayBefore = day => new Date(Date.parse(day + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);

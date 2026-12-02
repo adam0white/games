@@ -19,6 +19,8 @@
 //     solver, never by doing nothing or by a straight path, never by the one-step player; the curve rises from
 //     level 60 (shortest route up, random wins down) and keeps going far past it; a flat spec fails the same test.
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { LEVELS, CHAPTERS } from './levels.js';
 import { walk, solve, straightPaths, essential, generate, daily, dailySeed, wander, stars, rng, step, startState,
   DAILY_SPEC, DAILY_TIERS, KINDS, ONEWAY, GATE_OPEN, GATE_SHUT, tierFor, decoys, filler, greedyRate, same,
@@ -29,6 +31,73 @@ const OPENING_HASH = '239f4f3b079579d1f33ba032ed3dea2cde915bb6e92cdac2af70351221
 let failures = 0;
 const fail = text => { failures++; console.log('FAIL ' + text); };
 const check = (ok, text) => { if (!ok) fail(text); };
+
+// Run page handlers without a browser. Each context represents a tab with its own cached state.
+{
+  const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+  const part = (start, end) => html.slice(html.indexOf(start), html.indexOf(end, html.indexOf(start)));
+  const noop = () => {};
+  const callbacks = {};
+  const $ = id => ({ addEventListener: (_, callback) => { callbacks[id] = callback; }, click: () => callbacks[id]() });
+  const snd = { unlock: noop, release: noop, hold: noop };
+  let saved = {};
+  const tab = () => ({ readJson: (_, fallback) => structuredClone(saved ?? fallback),
+    writeJson: (_, value) => { saved = structuredClone(value); return true; }, $, snd, tone: noop, word: x => x, paused: false });
+  const saveCode = part("const KEY = 'grapevine-save'", '// More villages, the endless run');
+  const staleSoundTab = tab();
+  runInNewContext(saveCode + part('const soundLabel', "$('sound2').addEventListener"), staleSoundTab);
+  const outcomes = [];
+  let frames = 0, sendsAfterWin = 0;
+  const state = { ...tab(), PACE: {}, SCALE: [], set: { get: noop }, level: LEVELS[0], winningRoute: solve(LEVELS[0]).best, walk,
+    checkpoint: noop, starsFor: stars, pos: [{}, {}, {}], R: 1, burst: noop, COLOUR: [], setTimeout: noop, CHAPTERS, LEVELS,
+    rec: { end: outcome => outcomes.push(outcome), event: () => { sendsAfterWin++; } }, performance: { now: () => 0 }, draw: noop, updateBoardCue: noop,
+    requestAnimationFrame: () => { frames++; }, showEnd: () => { if (!state.level.min) throw Error('result needs its level'); } };
+  runInNewContext(saveCode + part('const DT =', 'const next =') + part('function send()', 'function miss(')
+    + part('function tick()', '// ---------------------------------------------------------------- drawing') + part('function pause()', "$('pause').addEventListener")
+    + part('const replay =', "$('next').addEventListener")
+    + '\nfunction show(name) { screen = name; if (name === "menu") level = null; }'
+    + '\nroute = sentRoute = winningRoute; trail = walk(level, route); screen = "play";'
+    + '\nfunction tryLateSend() { send(); sending = null; }', state);
+  saved = { sound: true, best: { 1: 3 }, opened: 2 };
+  $('sound').click();
+  check(saved.opened === 2 && saved.best[1] === 3 && saved.sound === false, 'sound changes preserve another tab’s campaign progress');
+  saved = { sound: false, best: { 1: 3, 2: 3 }, opened: 3 };
+  state.win();
+  check(saved.opened === 3 && saved.best[2] === 3 && saved.sound === false, 'a stale replay preserves new progress and the sound preference');
+  state.tryLateSend();
+  check(sendsAfterWin === 0, 'a late pointer release cannot send a second delivery after winning');
+  state.pause();
+  $('toMenu').click();
+  try { for (let ms = 250; ms <= 1500; ms += 250) state.frame(ms); }
+  catch (error) { fail(`exiting a victory breaks the frame loop (${error.message})`); }
+  check(frames === 6 && outcomes.join(',') === 'won', 'exiting a victory keeps the frame loop and records only the win');
+
+  for (const style of ['', 'b', 'quiet']) {
+    const anchor = style ? null : { dataset: {} };
+    let replaced = false;
+    const notice = { dataset: style ? { style } : {}, querySelector: () => anchor, replaceChildren: () => { replaced = true; } };
+    try {
+      runInNewContext(part('const notice = rec.notice', '// ---------------------------------------------------------------- canvas'), {
+        $, document: { createElement: () => ({}) }, rec: { notice: () => notice, toggle: noop },
+      });
+      check(replaced === !style, `recording notice ${style || 'default'} retains its controls`);
+    } catch (error) { fail(`recording notice ${style || 'default'} stops startup (${error.message})`); }
+  }
+
+  const today = () => '2026-12-02', yesterday = '2026-12-01';
+  const started = [];
+  const daily = { today, $, nextDayFrom: () => yesterday,
+    dailyOpen: () => true, begin: (_, mode, day) => started.push(`${mode}:${day}`),
+    query: new URLSearchParams('daily=1'), screen: 'menu', save: { daily: { [today()]: 3 }, dailyLate: {} } };
+  runInNewContext(part('const dailyTarget', 'const openTo') + part("$('daily').addEventListener", "$('more').addEventListener")
+    + part("if (query.get('daily')", 'requestAnimationFrame(frame);\n</script>'), daily);
+  $('daily').click();
+  check(started.join(',') === `daily:${today()},daily:${yesterday}`, 'Today reopens today’s solved village while the menu offers catch-up');
+}
+if (process.argv.includes('--page')) {
+  if (!failures) console.log('Grapevine page handler checks passed');
+  process.exit(failures ? 1 : 0);
+}
 
 // 1. Determinism, and chapter 1 as it was.
 {

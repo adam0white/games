@@ -34,9 +34,9 @@ export function model(pulse, now = Date.now()) {
     .sort((a, z) => z.t - a.t).slice(0, FEED);
   const people = counted(p.people) ? p.people : 0;
   // What the root page says about Today's river, with no name in it: the best person's score, else the bots' par.
-  const river = boards.find(b => b.daily) ?? null;
+  const river = boards.find(b => b.game === 'lantern-daily') ?? null;
   const top = river && (river.rows[0] ? { game: river.game, s: river.rows[0].s, bot: false } : river.par ? { game: river.game, s: river.par.s, bot: true } : null);
-  return { day: /^\d{4}-\d{2}-\d{2}$/.test(str(p.day)) ? p.day : null, boards, feed, people, top, now };
+  return { day: /^\d{4}-\d{2}-\d{2}$/.test(str(p.day)) ? p.day : null, boards, river, feed, people, top, now };
 }
 // A people count is shown only from PEOPLE_MIN up; a pulse without the server's people line shows none.
 const counted = n => Number.isInteger(n) && n >= PEOPLE_MIN;

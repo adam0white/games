@@ -4,7 +4,7 @@ Three winter nights. Carry help to a family. Decide what to say when someone see
 
 Godot 4.7.2 draws a deterministic TypeScript host running Human Framework 4.17.0.
 
-Node 26.12.0, pnpm 12.16.1. Run workspace commands from the monorepo root. Run `pnpm install --frozen-lockfile`, `pnpm check`, `pnpm build`, `pnpm e2e`. Godot and matching templates download to `.godot-tools` on first build.
+Node 26.12.0, pnpm 12.16.1. Run workspace commands from the monorepo root. Run `pnpm install --frozen-lockfile`, then `pnpm --filter ./games/lefthand check`, `pnpm --filter ./games/lefthand build` and `pnpm --filter ./games/lefthand e2e`. Godot and matching templates download to `.godot-tools` on first build.
 
 See [design](docs/design.md). Code is MIT.
 

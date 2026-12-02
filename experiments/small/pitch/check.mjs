@@ -312,6 +312,13 @@ async function playFriend(browser, device, phone) {
       const d = direction ?? botTurn(state, seat === 0 ? 1 : 0, mulberry32(31 + taps))[0];
       const point = (await P(player, () => __pitch.legal)).find(p => p.d === d);
       assert.ok(point, `direction ${d} appears on ${names[seat]}'s screen`);
+      // At kickoff the ball is halfway between the goal ends.
+      if (taps === 0) {
+        const [top, bottom] = await P(player, () => __pitch.goalEnds);
+        await player.touchscreen.tap(top.x, (top.y + bottom.y) / 2);
+        assert.equal(await P(player, () => __pitch.room.waiting), false, 'a ball tap sends no move');
+        assert.equal(await P(player, () => __pitch.canTap), true, 'a ball tap keeps the turn');
+      }
       try {
         if (hold) await P(player, () => document.querySelector('#c').addEventListener('pointerup', () => {
           window.__pitchPendingAtTap = { waiting: __pitch.room.waiting, hidden: document.querySelector('#roomStatus').hidden };

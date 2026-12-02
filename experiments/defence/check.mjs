@@ -4,6 +4,8 @@
 // real one and must break the line. With --mutate=... the whole check runs against that bad rule and must exit 1.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import * as sim from './sim.js';
 import { newRun, step, act, done, result, toSave, fromSave, foeRadius, spawnFoe, GRADE, COST, KINDS, FIRST_WAVE_AT, SAVE_KEY, SAVE_VERSION, WAVES, TPS, DT, FOES, VITALITY } from './sim.js';
 import { play, summary, drive, OPTS, SWAPS } from './bots.mjs';
 import { tables } from './words.js';
@@ -117,6 +119,83 @@ line('13. save: versioned key, mid-wave round trip finishes exactly like an unbr
   assert.equal(load('nonsense'), null);
 });
 line('13. the same seed and the same inputs give the same run', () => assert.deepEqual(result(play('random', 9, opts)), result(play('random', 9, opts))));
+
+// Run the page's own event handlers without rendering its canvas.
+const noop = () => {};
+const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8').replace(/^import [\s\S]*?;\n/gm, '');
+const leave = readFileSync(new URL('../kit/pause.js', import.meta.url), 'utf8').replace(/^export /gm, '');
+function page(initial) {
+  const events = {}, elements = {}, data = new Map([[SAVE_KEY, JSON.stringify(toSave(initial))]]);
+  const listen = (type, fn) => (events[type] ??= []).push(fn);
+  const element = id => elements[id] ??= {
+    addEventListener: (type, fn) => listen(`${id}:${type}`, fn),
+    style: { setProperty: noop }, classList: { toggle: noop }, querySelector: () => element('canvas'),
+    getContext: noop, focus: noop, replaceChildren: noop,
+  };
+  const globals = {
+    ...sim, window: {}, performance: { now: () => 1 }, matchMedia: () => ({}),
+    URLSearchParams, location: { search: '' }, devicePixelRatio: 1, innerWidth: 800, innerHeight: 600,
+    document: { getElementById: element, createElement: element, querySelectorAll: () => [], addEventListener: noop, body: { append: noop, classList: { toggle: noop } } },
+    addEventListener: listen, getComputedStyle: () => ({}),
+    read: key => data.get(key) ?? null, write: (key, value) => !!data.set(key, value),
+    readJson: (key, fallback) => JSON.parse(data.get(key) ?? 'null') ?? fallback,
+    writeJson: (key, value) => !!data.set(key, JSON.stringify(value)),
+    art: { icon: noop, view: () => ({ s: 1, ox: 0, oy: 0 }), C: {} }, t: key => key, lang: () => 'en',
+    apply: noop, sound: () => ({}), noZoom: noop,
+    screens: () => noop, lab: () => ({}), home: () => ({ notice: noop, toggle: noop, start: noop, event: noop, end: noop }),
+    settings: () => ({ snapshot: () => ({}), panel: () => noop }), feedback: () => ({ fx: noop, bump: noop, log: () => [] }),
+    hint: () => ({ done: noop }), requestAnimationFrame: noop, setTimeout: noop, structuredClone,
+  };
+  const run = code => runInNewContext(code, globals);
+  run(leave + source);
+  return { data, fire: (type, event) => events[type].forEach(fn => fn(event)), run, state: globals.window.defenceState };
+}
+
+line('13. an idle tab keeps newer, cleared and replacement checkpoints', () => {
+  const original = newRun(1), advanced = newRun(1);
+  step(advanced);
+  const replacement = newRun(2); replacement.tick = 7;
+  for (const next of [toSave(advanced), null, toSave(replacement)]) for (const playing of [false, true]) {
+    const { data, fire, state } = page(original), checkpoint = JSON.stringify(next);
+    if (playing) fire('play:click');
+    data.set(SAVE_KEY, checkpoint);
+    fire('pagehide');
+    assert.equal(data.get(SAVE_KEY), checkpoint);
+    fire('storage', { key: SAVE_KEY });
+    assert.deepEqual([state().screen, state().tick, state().phase], ['menu', next?.tick ?? 0, next?.phase ?? null]);
+  }
+});
+line('14. a final tick records exactly one outcome, after host damage', () => {
+  for (const [vit, outcome] of [[1, 'lost'], [22, 'won']]) {
+    const s = newRun(1);
+    s.phase = 'wave'; s.wave = WAVES.length; s.vit = vit;
+    Object.assign(s.hosts[0], { inf: 2, shed: 1, sheds: 5 });
+    const { data, fire, run } = page(s);
+    fire('play:click');
+    const actual = run('step(s); for (const e of s.ev) handle(e); JSON.stringify(s.ev.map(e => e.e));');
+    assert.deepEqual(JSON.parse(actual), ['scar', outcome]);
+    assert.equal(JSON.parse(data.get('defence:prefs')).runs, 1);
+  }
+  const pending = newRun(1);
+  pending.phase = 'wave'; pending.wave = WAVES.length;
+  Object.assign(pending.hosts[0], { inf: 2, shed: 1, sheds: 0 });
+  step(pending);
+  assert.ok(!done(pending) && pending.foes.length > 0, 'a new foe keeps the final wave open');
+});
+line('15. the paused tray ignores both pointer and keyboard purchases', () => {
+  for (const detail of [0, 1]) {
+    const { fire, run, state } = page(newRun(1));
+    fire('play:click'); fire('keydown', { key: '1' }); fire('keydown', { key: 'Escape' });
+    const snapshot = () => JSON.stringify([state().prot, state().pools, state().tick]);
+    const before = snapshot();
+    fire('p_eat:click', { detail });
+    assert.equal(snapshot(), before);
+    assert.equal(run("$('tray').inert"), true);
+    fire('resume:click'); fire('p_eat:click', { detail });
+    assert.equal(state().pools[0].kind, 'eat');
+    assert.equal(run("$('tray').inert"), false);
+  }
+});
 
 line('13. a broken save is refused, not loaded (missing pools, hosts, collector, memory, stats; numbers that are not numbers)', () => {
   const good = toSave(newRun(4, opts));

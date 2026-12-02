@@ -8,7 +8,7 @@ import { home } from '../kit/home.js';
 import { C, side as cols, TAU, rrect, circle, shadow, noShadow, star, critter, beetle, lantern, firefly, seed, paddle, drop, finger } from './art.js';
 import { readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
-import { onLeave, isPauseKey } from '../kit/pause.js';
+import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
@@ -207,6 +207,7 @@ function inputFor(i) {
 }
 
 addEventListener('keydown', e => {
+  if (onControl(e)) return; // P typed into the room-code field is a letter, not pause
   if (isPauseKey(e)) {
     if (!e.repeat && screen === 'play') { paused ? resume() : pause(); }
     e.preventDefault();

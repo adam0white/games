@@ -53,3 +53,18 @@ test('pressing a button keeps keyboard focus on the redrawn button; a row is a n
   const row = host.children[0], head = row.children[0];
   assert.equal(row.getAttribute('role'), 'group'); assert.equal(row.getAttribute('aria-labelledby'), head.id); assert.ok(head.id);
 });
+
+test('a function default is kept from the first visit; with live: true it follows the system until the player picks', async () => {
+  const store = memory(); page(store);
+  const { settings } = await import(`../experiments/kit/settings.js?${Math.random()}`);
+  let reduce = false; const motion = live => ({ motion: { values: ['full', 'calm'], def: () => reduce ? 'calm' : 'full', live } });
+  assert.equal(settings('t', motion(false)).get('motion'), 'full');
+  reduce = true;
+  assert.equal(settings('t', motion(false)).get('motion'), 'full', 'kept: a new or returning player keeps the first answer');
+  const set = settings('t', motion(true));
+  assert.equal(set.get('motion'), 'calm', 'live: the system changed to reduce, and so does the default');
+  assert.deepEqual(set.changed(), []);
+  reduce = false; assert.equal(set.get('motion'), 'full', 'live: and back, on the same page');
+  set.set('motion', 'calm'); reduce = false;
+  assert.equal(settings('t', motion(true)).get('motion'), 'calm', 'a saved choice wins over the system');
+});

@@ -198,7 +198,7 @@ export function cancel(s) {
 
 export function release(s) {
   if (!s.grip) return false;
-  if (s.grip.depth < 5 || s.grip.travel < 5) { cancel(s); return false; }
+  if (s.won || s.grip.depth < 5 || s.grip.travel < 5) { cancel(s); return false; }
   if (s.live) for (let i = 0; i < COUNT; i++) s.u[i] += shape(s, s.grip.i, i) * s.grip.depth;
   s.grip = null;
   s.plucks++;

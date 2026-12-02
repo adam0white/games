@@ -6,15 +6,15 @@ read the menu again before posting.
 
 ## Portal copy
 
-`node scripts/portal-zip.mjs cinderhill` (itch, about 5.6 MB zipped) and `--portal=strict`.
+`node scripts/portal-zip.mjs cinderhill` (itch, about 0.34 MB zipped since the screenshots left, 2026-12-01) and `--portal=strict`.
 
 - Until 2026-11-30 the script refused this page (its module script is loaded by `src`); fixed generically.
 - **Solo only.** The friends' rooms need this site's links and the room server at `games-cinderhill.adamwhite.workers.dev`.
   On a portal copy (`window.PORTAL`) `war/main.js` removes the "With friends" block and ignores `?room=`.
 - Checked 2026-11-30: the copy served from its own root shows the mission list, Play starts The Crossing with its first
   guide card, there is no "With friends" block, and it asks nothing of any other address.
-- **Size:** about 5.5 MB of the zip is six PNG screenshots (`nest1.png` to `nest5.png`, `narrows.png`) that no page
-  loads. Removing them from the folder (or skipping them in the copy) is a follow-up; deleting them is the owner's call.
+- **Size:** the six PNG screenshots no page loads (`nest1.png` to `nest5.png`, `narrows.png`, about 5.5 MB) moved
+  intact to `docs/store/cinderhill-screens/` on 2026-12-01, so neither the site nor the zip carries them.
 - The copy also carries the unlinked trail painter, determinism check and one-colony page; nothing links to them.
 
 ## itch.io

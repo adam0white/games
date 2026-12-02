@@ -442,6 +442,10 @@ async function run(page, phone) {
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem('hf-lab-send-localhost', '1'); });
   await page.reload();
   await until(page, () => window.borrowedState && window.borrowedState().screen === 'menu', 'state hook on the menu');
+  const stale = await page.context().newPage();
+  await stale.goto(`${base}/borrowed/?notice=quiet`);
+  await until(stale, () => window.borrowedState?.().screen === 'menu', 'menu with quiet notice');
+  await page.bringToFront();
   assert.match(await page.textContent('#menu'), /The game lab records play/, 'lab notice on the menu');
   assert.equal(await page.evaluate(() => window.audioLog.made), 0, 'no sound before a touch');
   await sleep(500); await shot(page, phone, '1-menu');
@@ -574,6 +578,10 @@ async function run(page, phone) {
   await page.evaluate(() => dispatchEvent(new Event('blur')));
   assert.ok((await state(page)).paused, 'losing focus pauses');
   await page.keyboard.press('p'); assert.ok(!(await state(page)).paused, 'P resumes');
+  // Enter on a focused Pause pauses; it never opens the lineup underneath (the window key handler leaves controls alone).
+  await page.focus('#pause'); await page.keyboard.press('Enter');
+  assert.ok((await state(page)).paused, 'Enter on Pause pauses'); assert.notEqual((await state(page)).screen, 'lineup', 'Enter on Pause opens no lineup');
+  await page.keyboard.press('p');
   await finger(page, '#pause', [['pointerdown', 0, 0]]);
   await page.click('#toMenu');
   await until(page, () => window.borrowedState().screen === 'menu', 'back on the menu');
@@ -587,6 +595,10 @@ async function run(page, phone) {
   assert.ok(st.best > 300, 'best saved'); assert.equal(st.gallery, roles, 'gallery saved'); assert.equal(st.runs, 3, 'runs saved');
   const blob = await page.evaluate(() => JSON.parse(localStorage.getItem('borrowed-save')));
   assert.equal(Object.keys(blob.gallery).length, roles); assert.equal(blob.v, 1);
+  await stale.locator('#sound').evaluate(button => button.click());
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('borrowed-save'))), { ...blob, sound: !blob.sound });
+  await stale.locator('#sound').evaluate(button => button.click());
+  await stale.close();
   assert.match(await page.textContent('#bestLine'), new RegExp(`Found ${roles} of 16`));
   await sleep(300); await shot(page, phone, '12-menu-after');
 

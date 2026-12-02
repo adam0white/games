@@ -303,6 +303,16 @@ async function checkFirstPlay(page, url) {
     return page.locator('#playGuide').getAttribute('data-cue');
   };
   const touchAt = ({ x, y }) => page.touchscreen.tap(x, y);
+  const fresh = new URL(url);
+  fresh.searchParams.delete('level');
+  fresh.searchParams.set('notice', 'b');
+  await page.goto(fresh.href);
+  await press(page, '.lab-notice-more');
+  assert.equal(await page.locator('.lab-notice a').count(), 1, 'expanded notice exposes privacy');
+  await press(page, '#menuSound');
+  await press(page, '#play');
+  assert.equal((await state(page)).step, 0, 'muting on first visit still opens practice');
+  await page.evaluate(() => { localStorage.removeItem('alibi-save'); localStorage.removeItem('alibi-practice'); });
   await page.goto(url);
   await see(page, 'menu');
   await page.locator('#play').evaluate(button => button.click());
@@ -588,6 +598,11 @@ async function runDaily(page, profile) {
   assert.equal(first.points.suspects.length, expected.cast.length, 'daily cast matches the day seed');
   await checkFit(page);
   await delay(1150);
+  // Enter on a focused Pause pauses; it never accuses the suspect in view (keyboard: the window handler leaves controls alone).
+  await page.keyboard.press('1'); await page.focus('#pause'); await page.keyboard.press('Enter');
+  await see(page, 'paused');
+  assert.equal((await state(page)).stars, first.stars, 'Enter on Pause costs no star');
+  await press(page, '#resume'); await see(page, 'play');
   await accuse(page, expected.culprit);
   await see(page, 'reveal');
   await press(page, '#skipReveal');

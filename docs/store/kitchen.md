@@ -6,7 +6,7 @@ locally. The slug here is `kitchen`; the itch.io page name is `sky-kitchen` (`IT
 
 ## Portal copy
 
-`node scripts/portal-zip.mjs kitchen` (itch, about 1.4 MB zipped, 6.6 MB unpacked: 3D models and three.js) and
+`node scripts/portal-zip.mjs kitchen` (itch, about 2.0 MB zipped, 6.2 MB unpacked: 3D models with their .glb.gz copies, and three.js; 2026-12-01) and
 `--portal=strict`. Until 2026-11-30 the script refused this page (its module script is loaded by `src`); it now sets
 `window.PORTAL` before the first module script of either kind. Checked 2026-11-30: the copy served from its own root draws
 the 3D kitchen and menu, Play opens the first story day, and it asks nothing of any other address. The game has no links
@@ -43,7 +43,7 @@ out, so both copies are the same game. It needs WebGL.
 
 ## CrazyGames (basic launch)
 
-- **Build:** `node scripts/portal-zip.mjs kitchen --portal=strict`. 170 files, under the 1,500-file and 50 MB limits.
+- **Build:** `node scripts/portal-zip.mjs kitchen --portal=strict`. 301 files (2026-12-01), under the 1,500-file and 50 MB limits.
 - **Covers:** 1920x1080, 800x1200, 800x800. Raw menu captures in `docs/store/kitchen-covers/` (portal copy, 2026-11-30).
 - **Category:** Casual (cooking); tags: cooking, restaurant, 3D, mobile.
 - **Description:** the itch body.

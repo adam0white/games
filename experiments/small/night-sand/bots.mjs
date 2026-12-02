@@ -131,6 +131,18 @@ for (const [offset, expected] of [[1, 90], [2, 0]]) {
   assert.equal(shifted.score, expected);
 }
 
+// A handful released above the target is not a floor-supported pile.
+{
+  const s = create(7, 7350);
+  press(s, 8, 148);
+  move(s, 52, 148);
+  move(s, 60, 11);
+  release(s);
+  wait(s, 30);
+  assert.equal(s.status, 'play', 'a stream in flight cannot win the pile bed');
+  assert.ok(s.progress < 1);
+}
+
 // The informed player follows the moving hint: each stroke starts on sand that is there now.
 function play(level, seed, settle = 60) {
   const s = create(level, seed);

@@ -5,7 +5,7 @@ import { words } from '../kit/i18n.js';
 import { readJson } from '../kit/save.js';
 import { renderFollow } from './follow.js';
 import { TABLES } from './words.js';
-import { today as dailiesNow, utcDay, myBests, listDailies, utcDate, withLang, GRAPEVINE_DAILY_AT } from './dailies.js';
+import { today as dailiesNow, dailyDateKey, utcDay, myBests, listDailies, utcDate, withLang, GRAPEVINE_DAILY_AT } from './dailies.js';
 import { model, fetchPulse, renderBoard, renderFeed, parLine, el } from './pulse.js';
 import { NEWS } from './news.js';
 import { gameName } from './names.js';
@@ -16,6 +16,7 @@ const { t, lang, setLang, apply, langs } = words(TABLES);
 const $ = id => document.getElementById(id);
 const store = { json: k => readJson(k, null) };
 let pulse = null, pulseState = 'waiting', state = [], mine = {}, clubs = null;
+let shownDay;
 
 const num = n => new Intl.NumberFormat(lang()).format(n);
 const boardName = game => t('b_' + game);
@@ -31,8 +32,10 @@ const leftText = () => { const { h, m } = untilNext(); return h ? t('hm', { h: n
 const PREVIEW = '/all/previews/lantern';
 
 function readDevice() {
-  state = dailiesNow(store);
-  mine = myBests(store, utcDay());
+  const now = new Date();
+  shownDay = dailyDateKey(now);
+  state = dailiesNow(store, now);
+  mine = myBests(store, utcDay(now));
 }
 
 const statusOf = d => d.locked ? t('locked_' + d.slug, { n: num(GRAPEVINE_DAILY_AT) })
@@ -43,12 +46,12 @@ const hrefOf = d => withLang(d.locked ? d.href.replace(/\?daily=1$/, '') : d.hre
 // Lantern's Today's river, big with its art: the one daily the page leads with. The rest follow as a compact list.
 function drawFeatured(d) {
   const box = $('featured'); box.replaceChildren(); if (!d) return;
-  const a = el(document, 'a', 'feat' + (d.done ? ' done' : '')); a.setAttribute('href', hrefOf(d));
+  const a = el(document, 'a', 'feat' + (d.done ? ' done' : '')); a.setAttribute('href', hrefOf(d)); a.dataset.slug = d.slug;
   const img = el(document, 'img');
   for (const [k, v] of [['src', PREVIEW + '-m.webp'], ['srcset', `${PREVIEW}-m.webp 320w, ${PREVIEW}.webp 640w, ${PREVIEW}-l.webp 960w`], ['sizes', '(max-width: 760px) calc(100vw - 32px), 728px'], ['alt', ''], ['width', '640'], ['height', '800'], ['decoding', 'async']]) img.setAttribute(k, v);
   const text = el(document, 'span', 'feat-text');
   text.append(el(document, 'b', 'what', t('d_' + d.slug)), el(document, 'span', 'game', gameName(d.slug, lang())), el(document, 'span', 'line', t('featLine')));
-  const river = pulse?.boards.find(b => b.daily);
+  const river = pulse?.river;
   if (river?.rows[0]) text.append(el(document, 'span', 'target', t('featBest', { s: num(river.rows[0].s) })));
   else if (river?.par) text.append(parLine(document, river.par, { t, num }));
   text.append(el(document, 'span', 'status', statusOf(d)));
@@ -59,7 +62,7 @@ function drawFeatured(d) {
 // Four dailies in view (the river counts as one), played ones first; the rest behind "More dailies" (dailies.js listDailies).
 function dailyRow(d) {
   const li = el(document, 'li', 'daily' + (d.done ? ' done' : '') + (d.locked ? ' locked' : ''));
-  const a = el(document, 'a', 'go'); a.setAttribute('href', hrefOf(d));
+  const a = el(document, 'a', 'go'); a.setAttribute('href', hrefOf(d)); a.dataset.slug = d.slug;
   const text = el(document, 'span', 'text');
   text.append(el(document, 'b', 'what', t('d_' + d.slug)), el(document, 'span', 'game', gameName(d.slug, lang())));
   text.append(el(document, 'span', 'status', statusOf(d)));
@@ -72,6 +75,8 @@ function dailyRow(d) {
   li.append(a); return li;
 }
 function drawDailies() {
+  // The links are drawn again when the boards arrive: keep keyboard focus on the same daily (by its slug), not on <body>.
+  const had = document.activeElement?.closest?.('#featured a, #dailies a, #dailiesRest a')?.dataset.slug;
   const { shown: [first, ...rest], more } = listDailies(state);
   drawFeatured(first);
   $('dailies').replaceChildren(...rest.map(dailyRow));
@@ -79,6 +84,7 @@ function drawDailies() {
   $('dailiesMore').hidden = !more.length;
   $('dailiesMore').querySelector('summary').textContent = t('moreDailies', { n: num(more.length) });
   fillArt($('dailies').parentNode);
+  if (had) document.querySelector(`#featured a[data-slug="${had}"], #dailies a[data-slug="${had}"], #dailiesRest a[data-slug="${had}"]`)?.focus();
 }
 
 function drawPulse() {
@@ -158,9 +164,7 @@ function refresh() {
 }
 addEventListener('pageshow', e => { if (e.persisted) refresh(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
-// The countdown moves once a minute; at midnight UTC the whole page turns to the new day.
-let shownDay = utcDay();
-setInterval(() => { if (utcDay() !== shownDay) { shownDay = utcDay(); refresh(); } else drawNewAt(); }, 30e3);
+setInterval(() => { if (dailyDateKey() !== shownDay) refresh(); else drawNewAt(); }, 30e3);
 
 readDevice(); draw();
 // Friends' clubs (clubs.js): drawn in draw() as well, so they follow the language.
