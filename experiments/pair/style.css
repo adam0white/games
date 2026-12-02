@@ -52,8 +52,63 @@ button.link { background: none; border: none; font-size: .8em; font-weight: 600;
 .kit-home { color: var(--coralDark); font-size: .85em; }
 .quietRow { margin: 0; }
 .naming #blurb { display: none; } /* the names take the blurb's place */
-#namesBox { display: flex; gap: 8px; justify-content: center; margin: .2em 0 .4em; }
-#namesBox input { font: inherit; font-size: 16px; width: 9em; min-width: 0; flex: 1 1 0; max-width: 11em; padding: .45em .7em; border-radius: 14px; border: 2px solid #f0c3b5; background: #fff; color: var(--ink); -webkit-user-select: text; user-select: text; }
+#namesBox { margin: .2em 0 .4em; }
+.who { display: flex; gap: 8px; justify-content: center; align-items: center; margin: .3em 0; flex-wrap: wrap; }
+.who input, .joinRow input { font: inherit; font-size: 16px; width: 9em; min-width: 0; flex: 1 1 0; max-width: 11em; padding: .45em .7em; border-radius: 14px; border: 2px solid #f0c3b5; background: #fff; color: var(--ink); -webkit-user-select: text; user-select: text; }
+
+.stack { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.stack button { min-width: 12em; }
+#pairsMenu:empty { display: none; }
+#pairsMenu button, .pairs button:not(.forget) { border-color: var(--c); border-width: 3px; }
+.pairs { margin: .3em 0; }
+.pairRow { display: flex; justify-content: center; align-items: center; gap: 4px; margin: .15em 0; flex-wrap: wrap; }
+.forget { min-width: 44px; padding: 0 .6em; }
+.forget.sure { color: var(--coralDark); }
+
+/* colours: a round swatch per colour; the chosen one ticked, the other player's crossed */
+.swatches { display: inline-flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
+.swatch { width: 44px; height: 44px; min-width: 0; min-height: 0; margin: 0; padding: 0; border-radius: 50%; background: var(--c); border: 3px solid #fff; box-shadow: 0 0 0 2px #f0c3b5; position: relative; }
+.swatch.on { box-shadow: 0 0 0 3px var(--ink); }
+.swatch.on::after { content: ''; position: absolute; left: 14px; top: 9px; width: 9px; height: 16px; border: solid #fff; border-width: 0 4px 4px 0; transform: rotate(45deg); }
+.swatch.taken { opacity: .35; }
+.swatch.taken::after { content: ''; position: absolute; left: 50%; top: 4px; bottom: 4px; width: 3px; background: #fff; transform: rotate(45deg); }
+
+/* whose turn: the page takes that player's colour, and a band names them */
+body.tinted { background: radial-gradient(120% 90% at 30% 10%, color-mix(in srgb, var(--tint) 25%, #fff) 0%, color-mix(in srgb, var(--tint) 55%, #fff) 60%, var(--tint) 100%); }
+#whose { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); margin: 0; z-index: 4; display: none; align-items: center; gap: 6px; padding: 4px 14px 4px 6px; border-radius: 999px; background: var(--paper); font-weight: 800; max-width: calc(100% - 120px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 0 #0000001a; }
+body.tinted #whose { display: inline-flex; }
+#whose .tone { width: 22px; height: 22px; border-radius: 50%; background: var(--tint); flex: none; }
+body.tinted .card { box-shadow: 0 6px 0 color-mix(in srgb, var(--tint) 70%, #000), 0 14px 40px #0003; }
+
+/* two phones */
+.bigCode { font-size: 2.6em; font-weight: 800; letter-spacing: .18em; margin: .1em 0; color: var(--coralDark); -webkit-user-select: text; user-select: text; }
+.checkIcons { display: flex; justify-content: center; gap: 14px; margin: .3em 0; }
+.checkIcons svg { width: 60px; height: 60px; color: var(--ink); background: #ffe1a6; border-radius: 16px; padding: 4px; }
+.checkIcons svg .a { fill: #ffffffaa; }
+.joinRow { display: flex; justify-content: center; align-items: center; gap: 4px; }
+.joinRow input { text-transform: uppercase; letter-spacing: .15em; max-width: 6em; text-align: center; }
+#linkStatus { font-weight: 700; min-height: 1.3em; }
+.lockIcon { width: 44px; height: 36px; margin: 22px auto 6px; border-radius: 8px; background: var(--tint, var(--coral)); position: relative; }
+.lockIcon::before { content: ''; position: absolute; left: 9px; top: -20px; width: 18px; height: 20px; border: 4px solid var(--tint, var(--coral)); border-bottom: 0; border-radius: 14px 14px 0 0; }
+
+/* about you */
+fieldset { border: 0; padding: 0; margin: .3em 0; }
+legend { font-weight: 700; font-size: .9em; margin: 0 auto .2em; }
+.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.chip { min-width: 0; min-height: 44px; margin: 0; padding: 0 .8em; font-size: .88em; }
+.chips .chip.on { background: var(--coral); color: #fff; border-color: var(--coral); }
+
+#about .card > p:last-child { position: sticky; bottom: -14px; margin: 0 -16px -14px; padding: 6px 0 10px; background: var(--paper); } /* Save stays in reach on a short phone */
+/* what you found out */
+.facts { display: grid; gap: 6px; text-align: left; }
+.fact { background: #fff0e6; border-radius: 16px; padding: 6px 10px; }
+.fact h3 { margin: .1em 0; font-size: 1.05em; }
+.fact h3.tag { color: var(--ink); border-left: 6px solid var(--c); padding-left: 6px; }
+.picks { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.picks li { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-size: .9em; }
+.picks li svg { width: 26px; height: 26px; color: var(--ink); }
+.picks li svg .a { fill: #ffd3b8; }
+.picks li.none { font-weight: 400; color: var(--soft); }
 
 /* the logo: two speech bubbles leaning in */
 .logo { position: relative; height: 54px; width: 96px; margin: 2px auto 0; }
@@ -84,21 +139,21 @@ button.link { background: none; border: none; font-size: .8em; font-weight: 600;
 .choice.faded { opacity: .35; }
 @keyframes pop { from { transform: scale(.7); opacity: 0; } }
 
-/* the reveal */
-.duo { display: flex; justify-content: center; gap: 12px; margin: .3em 0; perspective: 600px; }
+/* the reveal: one row per player, their own pick and the other's guess for them */
+.rows { display: grid; gap: 6px; margin: .3em 0; }
+.row { display: flex; justify-content: center; gap: 8px; border-left: 6px solid var(--c); border-radius: 12px; padding-left: 4px; perspective: 600px; }
+.mini.yes { box-shadow: 0 0 0 3px #2e8b57, 0 4px 0 #0000001a; } .mini.no { opacity: .85; }
+.mini .mark { margin: 0; font-size: .75em; font-weight: 800; } .mini .mark.yes { color: #1f6e43; } .mini .mark.no { color: var(--soft); }
 .mini { flex: 0 1 9.5em; background: var(--hue); border-radius: 18px; padding: 6px 6px 8px; box-shadow: 0 4px 0 #0000001a; transform-style: preserve-3d; }
 .mini .who { font-size: .76em; font-weight: 700; margin: 0 0 2px; color: var(--soft); overflow-wrap: anywhere; }
 .mini .pic svg { width: 52px; height: 52px; color: var(--ink); }
 .mini .pic svg .a { fill: #ffffffaa; }
 .mini .w { font-weight: 700; margin: 0; font-size: .95em; line-height: 1.15; }
 /* not on a match: the flip would outrank the hug below and the matching cards would never come together */
-.card.go.slow:not(.hit) #revA { animation: flip .5s ease-out backwards; }
-.card.go.slow:not(.hit) #revB { animation: flip .5s ease-out .35s backwards; }
+.card.go.slow .row .mini:first-child { animation: flip .5s ease-out backwards; }
+.card.go.slow .row .mini + .mini { animation: flip .5s ease-out .35s backwards; }
 @keyframes flip { from { transform: rotateY(90deg) translateY(10px); opacity: .2; } }
-.card.hit #revA { animation: hugL .5s ease-out forwards; } .card.hit #revB { animation: hugR .5s ease-out forwards; }
-@keyframes hugL { 50% { transform: translateX(10px) rotate(4deg); } to { transform: translateX(4px) rotate(-3deg); } }
-@keyframes hugR { 50% { transform: translateX(-10px) rotate(-4deg); } to { transform: translateX(-4px) rotate(3deg); } }
-.card.miss .duo { animation: wobble .45s; }
+.card.miss .rows { animation: wobble .45s; }
 @keyframes wobble { 25% { transform: translateX(-6px); } 50% { transform: translateX(6px); } 75% { transform: translateX(-3px); } }
 #verdict { min-height: 1.2em; font-size: 1.6em; margin: .1em 0 0; }
 .card.hit #verdict { color: var(--coral); }
@@ -115,8 +170,7 @@ button.link { background: none; border: none; font-size: .8em; font-weight: 600;
 .bigScore b { font-size: 3.4em; line-height: 1; display: inline-block; }
 .bigScore span { font-size: 1.4em; color: var(--soft); }
 .playful { font-size: 1.15em; font-weight: 800; color: var(--coralDark); }
-#teaser { margin: .5em -4px .2em; padding: 8px 10px; border-radius: 18px; background: #fff0d6; border: 2px dashed var(--gold); animation: slideUp .45s ease-out; }
-#teaser h3 { margin: .1em 0 .2em; }
+#teaser .card { background: #fff0d6; border: 3px dashed var(--gold); animation: slideUp .45s ease-out; }
 @keyframes slideUp { from { transform: translateY(24px); opacity: 0; } }
 
 /* the cheat sheet and notes */
@@ -145,7 +199,9 @@ button.link { background: none; border: none; font-size: .8em; font-weight: 600;
   .card { padding: 10px 12px; }
   .choice { min-height: 88px; } .choice svg { width: 44px; height: 44px; }
   .handoff { height: 48px; }
-  .mini .pic svg { width: 42px; height: 42px; }
+  .mini .pic svg { width: 34px; height: 34px; } .mini { padding: 4px 4px 6px; } .mini .w { font-size: .85em; }
+  .swatch { width: 40px; height: 40px; } .swatch.on::after { left: 12px; top: 7px; }
+  .checkIcons svg { width: 48px; height: 48px; }
   .bigScore b { font-size: 2.8em; }
 }
 /* landscape phone: the four cards in one row */
