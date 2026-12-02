@@ -15,7 +15,7 @@ function distance(a, b) {
 function intent(game, {wide = true, lie = true, park = false, chase = 'near', main = false} = {}) {
   const {outrun, gate} = game.terrain;
   if (game.dog.mode === 'outrun') return {kind: 'wait'};
-  if (outrun && !outrun.gathered && wide) return {kind: 'outrun', dir: Math.sign(outrun.x - 180)};
+  if (outrun && !outrun.gathered && !outrun.lost && wide) return {kind: 'outrun', dir: Math.sign(outrun.x - 180)};
   if (gate && !gate.open && (lie || park)) {
     const atGate = game.sheep.some(s => s.status === 'field' && s.y < gate.y + 19 &&
       s.y > gate.y && Math.abs(s.x - gate.x) < gate.width / 2);
