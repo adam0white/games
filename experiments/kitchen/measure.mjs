@@ -24,8 +24,9 @@ export const OVERHEAD = 0.5; // seconds a dish costs besides its cooking steps. 
 export function saveAt(tier, tables = null) {
   const s = sim.newSave(); s.tutorial = true; s.tier = tier;
   for (let t = 1; t <= tier; t++) for (const [k, v] of Object.entries(sim.TIERS[t].needs)) s.built[k] = Math.max(s.built[k], v);
-  s.built.tray = Math.max(s.built.tray, Math.min(9, tier + 1));
+  s.built.tray = Math.max(s.built.tray, Math.min(sim.BUILDINGS.tray.max[tier], tier + 1));   // a tray players at this rank can buy
   if (tables != null) s.built.tables = tables;
+  for (const [k, v] of Object.entries(s.built)) { const cap = sim.BUILDINGS[k]?.max?.[tier]; if (cap != null && v > cap) throw new Error(`saveAt(${tier}): ${k} ${v} is past the rank's cap ${cap}`); }
   return s;
 }
 export function cookSecs(save, recipe, cook, x = 1.2, D = sim.gradeOf(save)) {   // x: the Rush's cook multiplier; D: where the save sits at this pace

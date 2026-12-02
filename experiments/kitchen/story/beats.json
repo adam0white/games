@@ -55,7 +55,7 @@
    "reward": 40},
   {"id": "r2d2_heckler", "rank": 2, "day": 2, "kind": "guest", "speaker": "Rude guest",
    "lines": ["This soup is WET. SPLAT!", "Soup drips off your nose. The Wheel creaks, turns, and points."],
-   "mission": {"id": "m_chill_out", "text": "Somebody needs to cool off. Fridge, then feed.", "goal": {"type": "wheel_use", "action": "fridge", "n": 1}, "needsMood": "rude"},
+   "mission": {"id": "m_chill_out", "text": "Somebody needs to cool off. Fridge, then feed.", "goal": {"type": "wheel_use", "action": "fridge", "n": 1, "then": "serve"}, "needsMood": "rude"},
    "reward": 40},
   {"id": "r2d2_crumb", "rank": 2, "day": 2, "kind": "toast", "speaker": "Crumb",
    "lines": ["A calzone on the counter wobbles. Cracks. Crumb hatches out. Coo."],
@@ -69,7 +69,7 @@
    "reward": 0},
   {"id": "r2d4_notvane", "rank": 2, "day": 4, "kind": "guest", "speaker": "Mr. Notvane",
    "lines": ["Hello. I am a normal guest with a normal mustache.", "The mustache drops into his soup. He eats around it, with dignity."],
-   "mission": {"id": "m_lock_notvane", "text": "A 'normal guest'. Lock him out, then feed him.", "goal": {"type": "wheel_use", "action": "lock_out", "n": 1}, "needsMood": "sneaky"},
+   "mission": {"id": "m_lock_notvane", "text": "A 'normal guest'. Lock him out, then feed him.", "goal": {"type": "wheel_use", "action": "lock_out", "n": 1, "then": "serve"}, "needsMood": "sneaky"},
    "reward": 40},
 
   {"id": "r3d1_siphon", "rank": 3, "day": 1, "kind": "scene", "spine": true, "speaker": "Sterling Vane",
@@ -93,7 +93,7 @@
   {"id": "r3d4_vane", "rank": 3, "day": 4, "kind": "guest", "speaker": "Sterling Vane",
    "lines": ["My compliments to the chef! SPLAT.", "Burger, on your face. The Wheel spins. Vane's eyes go very wide."],
    "payoffs": {"pan": "Hop, hop, sizzle. Vane lands outside, smoking gently, and orders fries."},
-   "mission": {"id": "m_vane_pan", "text": "He threw a burger. Pan him. Then feed him.", "goal": {"type": "wheel_use", "action": "pan", "n": 1}, "needsMood": "rude"},
+   "mission": {"id": "m_vane_pan", "text": "He threw a burger. Pan him. Then feed him.", "goal": {"type": "wheel_use", "action": "pan", "n": 1, "then": "serve"}, "needsMood": "rude"},
    "reward": 72},
 
   {"id": "r4d1_letter", "rank": 4, "day": 1, "kind": "note", "spine": true, "speaker": "Nana",

@@ -658,18 +658,18 @@ function stopMicro() {
 // Blend: tap fast to fill the jug before it settles.
 function startBlend() {
   phase = 'blend'; art.view('blend');
-  cook = { kind: 'blend', taps: 0, need: sim.blendTaps(save.built.blender, save.tier) + (g?.critic && !rush ? 4 : 0), fill: 0, t0: clock };
+  cook = { kind: 'blend', taps: 0, need: sim.blendTaps(save.built.blender, save.tier) + (g?.critic && !rush ? 4 : 0), fill: 0, kept: 0, t0: clock };
   banner(t('blend'), t('blendSub')); gauge('blend');
   if ((g.tut >= 0 && !save.tutorial) || (g.rush && (rushSave.plays ?? 0) < 2)) coach(t('blendSub'), g.rush ? 5 : 0);
 }
 function tapBlend() {
   if (!cook || cook.kind !== 'blend' || cook.over) return;
-  cook.fill = Math.min(1, cook.fill + 1 / cook.need); SFX.blend(); buzz(8);
+  cook.fill = Math.min(1, cook.fill + 1 / cook.need); cook.kept = Math.min(1, cook.kept + 1 / cook.need / 3); SFX.blend(); buzz(8);   // a third of each tap stays: slow tapping still finishes
   art.blender.rotation.z = (Math.random() - 0.5) * 0.08; art.shake(0.15);
   art.burst(art.blender.position.clone().add(new art.THREE.Vector3(0, 0.45, 0)), { n: 3, color: ['#ff5d8f', '#ffd84a', '#ffffff'][cook.taps++ % 3], speed: 0.6, up: 1.2, size: 0.02, life: 0.4 });
   if (cook.fill >= 1) { const sec = clock - cook.t0, par = cook.need * 0.22 + 1; finishStep('blend', sec <= par ? 1 : Math.max(0.4, 1 - (sec - par) / (par * 1.5))); art.blender.rotation.z = 0; }
 }
-function stepBlend(dt) { if (cook.over) return; cook.fill = Math.max(0, cook.fill - dt * 0.06); gaugeSet(cook.fill, null); }
+function stepBlend(dt) { if (cook.over) return; cook.fill = Math.max(cook.kept, cook.fill - dt * 0.06); gaugeSet(cook.fill, null); }
 
 function finishStep(kind, q) {
   cook.over = true; g.q.push(q); (g.cooked ??= []).push([kind, q]);   // g.q starts with the catch; g.cooked is the cook steps alone
@@ -756,7 +756,7 @@ function openRegister() {
   floater(from, `+${b.total}`, 'gold pay');
   // The coins are the guest's: count them as served now, whatever happens next.
   save.served++; day.served++; day.earned += b.price; day.tips += b.tip; day.stars.push(b.stars);
-  tally({ type: 'serve', recipe: g.recipe, stars: b.stars, tip: b.tip, coins: b.total, quick: g.wait <= TUNE.patience });
+  tally({ type: 'serve', recipe: g.recipe, stars: b.stars, tip: b.tip, coins: b.total, quick: g.wait <= TUNE.patience, who: `${save.day}:${day.i}` });
   store();
   setTimeout(() => { pendingCoins -= b.total - given; given = b.total; hud(); }, 380 + n * 60 + 900);
   rec.event('serve', { recipe: g.recipe, stars: b.stars, coins: b.total });
@@ -788,7 +788,7 @@ function endDay() {
   showFocus(false);
   phase = 'idle'; g = null; $('line').style.display = 'none';
   const first = !save.tutorial;
-  const fin = save.tutorial ? tally({ type: 'dayEnd', extras: day.extras }) ?? [] : [];
+  const fin = save.tutorial ? tally({ type: 'dayEnd', extras: day.extras, served: day.served }) ?? [] : [];
   save.tutorial = true; save.day++; save.dayAtTier++;
   save.best = Math.max(save.best, day.earned + day.tips);
   // Wages for hired staff (as much as there is); owed shifts are done.
@@ -877,6 +877,12 @@ function shop(fresh = null) {
     }).join('')}</div></div>`);
     for (const b of $('builds').querySelectorAll('button[data-tray]')) b.addEventListener('click', () => trayIt(b.dataset.tray));
   }
+  // Staff: hired cooks take a wage at the end of every day, so they can be let go here. Free-shift staff cost nothing.
+  if (staff.some(m => m.kind === 'hired')) {
+    $('builds').insertAdjacentHTML('beforeend', `<div class="toolsBox"><div class="name">${t('staffTitle')}</div><div class="tools">${staff.map((m, i) => m.kind !== 'hired' ? '' :
+      `<button class="tool" data-fire="${i}"><span class="ic">🧑‍🍳</span><span>${esc(m.name)}</span><small>${esc(t('staffWage', { n: sim.wage(save.tier) }))} · ${t('staffGo')}</small></button>`).join('')}</div></div>`);
+    for (const b of $('builds').querySelectorAll('button[data-fire]')) b.addEventListener('click', () => fireStaff(+b.dataset.fire));
+  }
   if (far > 0) $('builds').insertAdjacentHTML('beforeend', `<div class="farLine">🔒 ${esc(t('moreLater', { n: far }))}</div>`);
   // The gear, knives and trays sit under a long list: a row at the top jumps to them.
   const boxes = [...$('builds').querySelectorAll('.toolsBox')];
@@ -915,6 +921,13 @@ function toolIt(id) {
   else SFX.tap();
   if (tools.use !== id) settingChanged('tool', tools.use, id);
   tools.use = id; storeTools(); art.knife.setSkin(id); hud();
+  const sc = $('builds').scrollTop; shop(); $('builds').scrollTop = sc;
+}
+function fireStaff(i) {
+  const m = staff[i]; if (!m || m.kind !== 'hired') return;
+  staff.splice(i, 1); storeStaff(); SFX.tap(); buzz(8);
+  if (m.model) { m.model.speed = 4; art.walkTo(m.model, 6.5, 1.6, () => { m.model.gone = true; }); }
+  rec.event('staff', { kind: 'fired', n: staff.length });
   const sc = $('builds').scrollTop; shop(); $('builds').scrollTop = sc;
 }
 function buildIt(id) {
@@ -1065,7 +1078,7 @@ function pickWheel(id) {
   closeWheel(); if (!g?.model || !w) return;
   if (id === 'hire' && staff.length >= sim.STAFF_MAX) return;
   phase = 'stunt'; g.model.bubble.hide(); g.wheeled = id;
-  const fin = tally({ type: 'wheel', action: id }); rec.event('wheel', { action: id, mood: g.mood, when: ctx });
+  const fin = tally({ type: 'wheel', action: id, mood: g.mood, who: `${save.day}:${day?.i}` }); rec.event('wheel', { action: id, mood: g.mood, when: ctx });
   for (const o of fin ?? []) floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, `✓ ${doneText(o)} +${o.reward}`, 'gold');
   ({ kick_out: SFX.boing, slap: SFX.slap, fridge: SFX.whoosh, pan: SFX.sizzle, microwave: SFX.hum, cook_self: SFX.sizzle, lock_out: SFX.clunk, trash: SFX.crash, rob: SFX.jingle, hire: SFX.happy, fight: SFX.punch }[id] ?? SFX.tap)();
   if (w.stunt === 'fight') return fightStart(won => afterFight(won, me, ctx));
@@ -1152,7 +1165,7 @@ function addStaff(kind, model, walk = true) {
   const m = { look: g?.look ?? 0, kind, name: NAMES[Math.floor(Math.random() * NAMES.length)], model, ...(kind === 'owed' ? { fresh: true } : {}) };
   staff.push(m); storeStaff();
   if (model) { model.bubble.hide(); if (walk) art.stunt(model, 'join', { staffSlot: staff.length - 1 }); }
-  floater({ x: innerWidth / 2, y: innerHeight * 0.36 }, t(kind === 'hired' ? 'hiredLine' : 'owedLine', { name: m.name }), 'gold');
+  floater({ x: innerWidth / 2, y: innerHeight * 0.36 }, t(kind === 'hired' ? 'hiredLine' : 'owedLine', { name: m.name, n: sim.wage(save.tier) }), 'gold');
   rec.event('staff', { kind, n: staff.length });
   return true;
 }
@@ -1865,7 +1878,8 @@ function trayEdge() {
   if (phase !== 'catch' && phase !== 'sky') return 1;
   const p = art.toScreen(art.tray.group.getWorldPosition(new art.THREE.Vector3()));
   const right = art.toPlane(innerWidth, p.y, LANE.z).x / LANE.s;
-  return Number.isFinite(right) ? Math.max(0.6, Math.min(1, right - 0.1)) : 1;
+  const c = phase === 'catch' ? g?.catch : rush?.sky, counts = c?.half ? (sim.TUNE.lane - c.half * 0.6) * LANE.s : 1;   // no further than the catch itself counts the tray: past that it would be drawn where it catches nothing
+  return Math.min(counts, Number.isFinite(right) ? Math.max(0.6, Math.min(1, right - 0.1)) : 1);
 }
 function pointerX(e) { const w = art.toPlane(e.clientX, e.clientY, LANE.z); return Math.max(-1, Math.min(1, w.x)); }
 canvas.addEventListener('pointerdown', e => {
