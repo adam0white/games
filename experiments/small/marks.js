@@ -10,18 +10,16 @@
 //   hub:small:three { day, three: [slug, slug, slug] }       tonight's three as drawn when the first stop was opened
 import { read, readJson, readNumber, write, writeJson } from '../kit/save.js';
 import { SMALL } from './catalog.js';
+import { askedDay, seeded } from '../kit/seed.js';
 
 // ---------- days ----------
 // Seeded by the UTC date so everyone has the same pick and the same three; ?day=YYYY-MM-DD for checks.
 let asked = null;
 try { asked = new URLSearchParams(location.search).get('day'); } catch { /* not a page */ }
-export const today = /^\d{4}-\d{2}-\d{2}$/.test(asked || '') ? asked : new Date().toISOString().slice(0, 10);
+export const today = askedDay(asked);
 export const dayBefore = day => new Date(Date.parse(day + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-export function seeded(text) { // FNV-1a hash into mulberry32
-  let h = 2166136261; for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  return () => { h |= 0; h = (h + 0x6D2B79F5) | 0; let x = Math.imul(h ^ (h >>> 15), 1 | h); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
-}
+export { seeded }; // FNV-1a hash into mulberry32 (kit/seed.js)
 export const pickFor = day => SMALL[Math.floor(seeded('pocket ' + day)() * SMALL.length)];
 export const KINDS = ['quick', 'think', 'calm'];
 // One quick game, one to think about, one calm one. The deck's pick of the day is left out, so the two do not start

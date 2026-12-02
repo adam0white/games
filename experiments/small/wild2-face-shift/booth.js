@@ -10,6 +10,7 @@
 //   l eyelids          eyes: up opens wide, down closes
 //   n nose             nose: down grows it, up shrinks it
 //   e ears             ears: up pricks them tall, down makes them floppy
+import { mulberry32 as randomGenerator, fnv1a as daySeed } from '../../kit/seed.js';
 export const DT = 1 / 60;
 export const PARAMS = Object.freeze(['w', 'o', 'b', 'm', 'l', 'n', 'e']);
 export const PART_PARAM = Object.freeze({ brow: 'b', mouth: 'm', eyes: 'l', nose: 'n', ears: 'e' });
@@ -99,22 +100,10 @@ const clamp1 = n => Math.max(-1, Math.min(1, Number.isFinite(n) ? n : 0));
 export const neutral = () => ({ w: 0, o: 0, b: 0, m: 0, l: 0, n: 0, e: 0 });
 const full = p => ({ ...neutral(), ...p });
 
-export function randomGenerator(seed) {
-  let value = seed >>> 0;
-  return () => {
-    value = (value + 0x6d2b79f5) >>> 0;
-    let n = Math.imul(value ^ (value >>> 15), value | 1);
-    n ^= n + Math.imul(n ^ (n >>> 7), n | 61);
-    return ((n ^ (n >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export { randomGenerator }; // kit/seed.js
 
 // The UTC day as a seed: the same five sitters for everyone that day.
-export function daySeed(day) {
-  let seed = 2166136261;
-  for (const c of String(day)) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
-  return seed >>> 0;
-}
+export { daySeed }; // kit/seed.js
 
 export function unlockedAt(rungs, ri) {
   const open = new Set();

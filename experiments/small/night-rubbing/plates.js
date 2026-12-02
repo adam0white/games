@@ -1,4 +1,5 @@
 // Raised ridges in plate coordinates. Width is the full width of a ridge.
+import { fnv1a as dayHash } from '../../kit/seed.js';
 const tau = Math.PI * 2;
 const sample = (steps, point) => Array.from({ length: steps + 1 }, (_, i) => point(i / steps));
 const blend = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -367,11 +368,7 @@ export const DAILY_KINDS = [
   { kind: 'glaze', radius: 20, goal: 0.80, glaze: true },
   { kind: 'stone', radius: 15, goal: 0.80 },
 ];
-export function dayHash(day) {
-  let hash = 2166136261;
-  for (const char of String(day)) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0;
-  return hash;
-}
+export { dayHash }; // kit/seed.js
 export function dailySpec(day, pick = null) {
   const hash = dayHash(day);
   const plate = PLATES[pick?.plate ?? hash % PLATES.length];

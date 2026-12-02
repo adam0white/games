@@ -28,6 +28,7 @@ import { stick } from '../../kit/stick.js';
 import { playZoom } from '../../kit/zoom.js';
 import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
+import { askedDay } from '../../kit/seed.js';
 
 playZoom({ surface: '#field' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const { t, lang, apply } = words(WORDS);
@@ -101,7 +102,7 @@ const plate = () => daily ? PLATES.find(p => p.id === daily.spec.plate) : PLATES
 const kind = () => daily ? daily.spec.kind : kindOf(PLATES[s.level - 1]);
 const record = () => daily ? null : store[V][s.level - 1];
 const findName = f => t('find.' + f.id);
-const today = /^\d{4}-\d{2}-\d{2}$/.test(query.get('date') || '') ? query.get('date') : new Date().toISOString().slice(0, 10);
+const today = askedDay(query.get('date'));
 const dayInfo = () => daily ? { day: daily.day } : {};
 const touchedShare = () => s.touchedCount / (WIDTH * HEIGHT);
 

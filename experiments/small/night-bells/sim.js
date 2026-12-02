@@ -3,6 +3,7 @@
 // A timed impulse restores energy without moving the phase or reversing motion.
 // Each night is a spec (NIGHTS). A spec field that is absent leaves the rule exactly as main had it on
 // 2026-11-24 (LEGACY holds those eight nights; bots.mjs replays them against values taken from main).
+import { fnv1a } from '../../kit/seed.js';
 export const DT = 1 / 120;
 const TAU = Math.PI * 2;
 export const CHORD = .32; // seconds between two strikes that ring as one chord
@@ -67,8 +68,7 @@ export function rng(seed = 1) {
 }
 // The daily peal: one spec and one seed from the UTC day, the same on every phone.
 export function dayNumber(day) {
-  let h = 2166136261; for (const c of String(day)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  return (h >>> 0) % 2147483646 + 1;
+  return fnv1a(day) % 2147483646 + 1;
 }
 const DAILY_IDEAS = [
   { order: [0, 1, 2], harmony: 0, decay: .008, idea: 'rounds' },
