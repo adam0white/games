@@ -19,7 +19,7 @@ export const BOARD = { games: ['lantern', 'sling', 'breath', 'matchmaker', 'lant
 // the all-time board 'sling' before, which mixed scores from different gardens; that board keeps its rows for reading.
 export const DAILY = ['lantern-daily', 'sling-daily'];
 // Closed boards (2026-11-30): games whose page is gone from experiments/. They still answer a read, and their stored rows
-// stay, but every POST (a score, a ticket or a removal) gets 410. The test checks that none of them has a folder again.
+// stay, but a score or a ticket gets 410. A removal is still taken (2026-12-02), so a stored row can always be taken away. The test checks that none of them has a folder again.
 // 'sling' (2026-12-01): the page is there but posts only to sling-daily, so the old all-time board takes no more posts.
 export const CLOSED = ['breath', 'matchmaker', 'lantern-fp', 'ant-swarm', 'sling'];
 // hours: how long a used ticket and a removed id are remembered, and the default ticket life (LIMITS[game].hours).
@@ -255,28 +255,36 @@ export function boardPut(sql, { id, n, s, r, p }, now, cap = BOARD.dailyNew, nee
   const no = why => ({ ok: false, why, place: 0, rows: [] });
   if (day && getMeta(sql, 'day') > day) return no('run');
   if (sql.exec('SELECT 1 FROM gone WHERE id = ?', id).toArray().length) return no('gone');
+  let run = null;
   if (r) {
-    const run = sql.exec('SELECT t FROM runs WHERE r = ?', r).toArray()[0];
+    run = sql.exec('SELECT t FROM runs WHERE r = ?', r).toArray()[0];
     if (!run) { const was = sql.exec('SELECT id, s FROM done WHERE r = ?', r).toArray()[0]; return was && was.id === id && was.s === s ? { ok: true, place: placeOf(sql, id), rows: boardTop(sql) } : no('run'); }
     if (now < run.t || now - run.t > hours * 3600_000 || (day && utcDay(run.t) !== day) || s > (now - run.t) / 1000 * perSecond + RUN.slack) return no('run');
-    if (prove && (!p || !prove(sql, day || utcDay(run.t), p, s, now - run.t))) {
-      // done with no id and s 0 matches no later post, and boardStart does not open it again.
-      sql.exec('DELETE FROM runs WHERE r = ?', r);
-      sql.exec("INSERT OR REPLACE INTO done (r, id, s, t) VALUES (?, '', 0, ?)", r, now);
-      return no('run');
-    }
   } else if (need || prove) return no('run');
-  const old = sql.exec('SELECT s FROM scores WHERE id = ?', id).toArray()[0];
-  if (!old) {
-    const day = utcDay(now), made = sql.exec('SELECT n FROM days WHERE day = ?', day).toArray()[0]?.n ?? 0;
-    if (made >= cap) return { ok: false, why: 'cap', place: 0, rows: boardTop(sql) };
+  // Admission is settled before any replay (sweep 2026-12-02): a post the caps refuse costs no replay and keeps its ticket.
+  // A player is new only if they have no row and did not post today: a score trimmed below BOARD.keep is still today's
+  // player, so their next run is not charged as another new id.
+  const old = sql.exec('SELECT s FROM scores WHERE id = ?', id).toArray()[0], today = utcDay(now);
+  const fresh = !old && !sql.exec('SELECT 1 FROM seen WHERE day = ? AND id = ?', today, id).toArray().length;
+  if (fresh) {
+    if ((sql.exec('SELECT n FROM days WHERE day = ?', today).toArray()[0]?.n ?? 0) >= cap) return { ok: false, why: 'cap', place: 0, rows: boardTop(sql) };
     if (who) {
-      sql.exec('DELETE FROM newby WHERE day < ?', day);
-      if ((sql.exec('SELECT n FROM newby WHERE day = ? AND who = ?', day, who).toArray()[0]?.n ?? 0) >= BOARD.perAddressNew) return no('address');
-      sql.exec('INSERT INTO newby (day, who, n) VALUES (?, ?, 1) ON CONFLICT(day, who) DO UPDATE SET n = n + 1', day, who);
+      sql.exec('DELETE FROM newby WHERE day < ?', today);
+      if ((sql.exec('SELECT n FROM newby WHERE day = ? AND who = ?', today, who).toArray()[0]?.n ?? 0) >= BOARD.perAddressNew) return no('address');
     }
-    sql.exec('INSERT INTO days (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1', day);
-    sql.exec('DELETE FROM days WHERE day < ?', day);
+  }
+  if (prove && (!p || !prove(sql, day || utcDay(run.t), p, s, now - run.t))) {
+    // done with no id and s 0 matches no later post, and boardStart does not open it again.
+    sql.exec('DELETE FROM runs WHERE r = ?', r);
+    sql.exec("INSERT OR REPLACE INTO done (r, id, s, t) VALUES (?, '', 0, ?)", r, now);
+    return no('run');
+  }
+  if (fresh) {
+    if (who) sql.exec('INSERT INTO newby (day, who, n) VALUES (?, ?, 1) ON CONFLICT(day, who) DO UPDATE SET n = n + 1', today, who);
+    sql.exec('INSERT INTO days (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1', today);
+    sql.exec('DELETE FROM days WHERE day < ?', today);
+  }
+  if (!old) {
     sql.exec('INSERT INTO scores (id, n, s, t, b) VALUES (?, ?, ?, ?, 0)', id, n, s, now);
     feedAdd(sql, id, n, s, now);
     // Only the best rows are kept, so the table cannot grow without limit. Bot rows are not counted and never trimmed here.
@@ -323,7 +331,6 @@ export async function handleBoard(request, env, ctx = { waitUntil() {} }, deps =
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600', Vary: 'Origin' } });
   }
-  if (CLOSED.includes(game) && request.method === 'POST') return json(410, { error: 'closed' }, origin);
   const board = () => env.BOARD.get(env.BOARD.idFromName(game)), cache = deps.cache;
   // A POST is stamped again once its body is in, so a slow body from before midnight is judged by the day it arrives.
   const stamp = () => { const now = deps.now ? deps.now() : Date.now(), day = DAILY.includes(game) ? utcDay(now) : null; return { now, day, key: cacheKey(day ? `${game}/${day}` : game) }; };
@@ -347,6 +354,9 @@ export async function handleBoard(request, env, ctx = { waitUntil() {} }, deps =
   ({ now, day, key } = stamp());
   let body;
   try { body = JSON.parse(text); } catch { return json(400, { error: 'json' }, origin); }
+  // A closed board takes no ticket and no score, before the limiter is spent. A removal still works (sweep 2026-12-02):
+  // its stored rows are still read, so a player who stops sharing must be able to take theirs away.
+  if (CLOSED.includes(game) && body?.remove !== true) return json(410, { error: 'closed' }, origin);
   const q = validateScore(body, game), limits = limitsFor(game);
   if (!q) return json(400, { error: 'fields' }, origin);
 

@@ -104,3 +104,22 @@ test('a key that will not import is skipped, and the others still work', async (
   const fetcher = async () => new Response(JSON.stringify({ keys: [{ kty: 'RSA', kid: 'broken', e: 'AQAB' }, good.jwk] }));
   assert.ok(await verifyAccess(await sign(good, claims()), env, { now: NOW, fetcher }));
 });
+
+// Sweep 2026-12-02: a known key id was served from the isolate's cache with no age limit, so a key Access had retired
+// kept working in a warm isolate.
+test('a retired key stops working once the cached list is older than its life; a failing endpoint fails closed later', async () => {
+  resetKeys();
+  const old = await keyPair('old'), next = await keyPair('next');
+  let serve = [old], down = false, fetches = 0;
+  const fetcher = async () => { fetches++; return down ? new Response('down', { status: 500 }) : new Response(JSON.stringify({ keys: serve.map(k => k.jwk) })); };
+  const at = t => ({ now: NOW + t, fetcher }), long = claims({ exp: NOW / 1000 + 3 * 3600 });
+  assert.ok(await verifyAccess(await sign(old, long), env, at(0)));
+  serve = [next];
+  assert.ok(await verifyAccess(await sign(old, long), env, at(60_000)), 'within the list\'s life the cached key still works');
+  assert.equal(fetches, 1);
+  assert.equal(await verifyAccess(await sign(old, long), env, at(6 * 60_000)), null, 'past it the list is fetched again and the old key is gone');
+  assert.ok(await verifyAccess(await sign(next, long), env, at(6 * 60_000)), 'the new key works');
+  down = true;
+  assert.ok(await verifyAccess(await sign(next, long), env, at(12 * 60_000)), 'a brief outage keeps the last good list');
+  assert.equal(await verifyAccess(await sign(next, long), env, at(6 * 60_000 + 61 * 60_000)), null, 'an hour past the last good list nobody is admitted');
+});

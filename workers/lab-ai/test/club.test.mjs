@@ -268,3 +268,17 @@ test('a board alarm on an object that never held a board creates nothing', async
   await b.alarm();
   assert.deepEqual(b.ctx.storage.tables(), []);
 });
+
+// Sweep 2026-12-02: clubExists took every failed read as "no club", so one failed read during a leave deleted the club.
+test('a failed read during a leave is an error, not an empty club: members, scores and the alarm stay', async () => {
+  const env = fakeEnv();
+  const code = (await call(env, '/lab-api/club/new', { name: 'Crew', k: KEY(1) })).body.code, club = env.BOARD.get(`club:${code}`);
+  await call(env, `/lab-api/club/${code}`, { join: KEY(2) });
+  const s = storageOf(club), exec = s.sql.exec, alarm = s.alarm;
+  let fail = 1;
+  s.sql.exec = (q, ...b) => { if (fail && /FROM club_meta/.test(q)) { fail--; throw new Error('SQLITE_BUSY: storage read failed'); } return exec(q, ...b); };
+  assert.equal((await call(env, `/lab-api/club/${code}`, { leave: KEY(1) })).status, 503, 'the leave is refused and can be sent again');
+  assert.equal(s.wiped, undefined, 'nothing was deleted'); assert.equal(s.alarm, alarm, 'the expiry alarm stays');
+  assert.deepEqual((await read(env, code, DAY1 + 1)).body.members, 2);
+  assert.equal(clubExists({ exec: () => { throw new Error('no such table: club_meta'); } }), false, 'an object with no club is still "no club"');
+});

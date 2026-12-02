@@ -4,7 +4,7 @@ import { handleBoard, handlePulse, boardTop, boardPut, boardRemove, boardStart, 
 import { seederFor, proverFor } from './bots.mjs';
 import { handleRiver, riverRead, riverStart, riverAdd, riverSweep } from './river.mjs';
 import { handleLangRequest, langAdd, langRead } from './langreq.mjs';
-import { ROOM, RELAY, roomName, roomMessage, relayMessage, rateWindow, needsRound, freshRound, freeId, gameOf, limitsOf, seatKey } from './room.mjs';
+import { ROOM, isRelay, roomName, roomMessage, relayMessage, rateWindow, needsRound, freshRound, freeId, gameOf, limitsOf, seatKey } from './room.mjs';
 import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown, writeWindow } from './table.mjs';
 import { CLUB, handleClub, clubVouch, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount, clubCheck } from './club.mjs';
 
@@ -139,7 +139,7 @@ export class Room extends DurableObject {
     this.clearFinishedRound(now);
     this.startIfReady(now);
     // A relay room (RELAY in room.mjs) has two seats and passes frames on; a returning seat key replaces its own stale socket.
-    const url = new URL(request.url), game = gameOf(roomName(url.pathname)), relay = !!RELAY[game], key = relay ? seatKey(url.searchParams.get('k')) : null;
+    const url = new URL(request.url), game = gameOf(roomName(url.pathname)), relay = isRelay(game), key = relay ? seatKey(url.searchParams.get('k')) : null;
     if (key) for (const [old, c] of [...this.clients]) if (c.k === key) { try { old.close(4003, 'replaced'); } catch {} this.drop(old); }
     const pair = new WebSocketPair(), ws = pair[1];
     // The ninth socket (the third in a relay room) gets a WebSocket close, not an HTTP error. It never becomes a participant.
@@ -159,7 +159,7 @@ export class Room extends DurableObject {
     const now = Date.now(), rate = rateWindow(c.times, now, limitsOf(c.game).messages); c.times = rate.times;
     if (!rate.ok) { ws.close(1008, 'message rate'); this.drop(ws); return; }
     this.save(ws, c);
-    if (RELAY[c.game]) { const r = relayMessage(text); if (r) this.broadcast({ t: 'r', id: c.id, d: r.d }, ws); return; }
+    if (isRelay(c.game)) { const r = relayMessage(text); if (r) this.broadcast({ t: 'r', id: c.id, d: r.d }, ws); return; }
     const q = roomMessage(text); if (!q) return;
     if (q.t === 'hi') {
       c.n = q.n; c.hiBy = null; this.save(ws, c); this.broadcast({ t: 'join', id: c.id, n: c.n }, ws);
@@ -213,11 +213,13 @@ export class Table extends DurableObject {
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('websocket required', { status: 426 });
     const named = tableName(new URL(request.url).pathname);
     if (!named) return new Response('not found', { status: 404 });
-    const pair = new WebSocketPair(), ws = pair[1];
+    const pair = new WebSocketPair(), ws = pair[1], now = Date.now();
+    // An unseated socket past TABLE.helloMs gives its place up first (a socket from before `at` existed counts as overdue).
+    for (const other of this.sockets()) { const c = other.deserializeAttachment(); if (c && !Number.isInteger(c.seat) && now - (c.at ?? 0) >= TABLE.helloMs) { other.serializeAttachment(null); try { other.close(4005, 'no hello'); } catch {} } }
     // Seats are few, but a page may reconnect before its old socket has closed. Sixteen sockets is far above any honest use.
     if (this.sockets().length >= 16) { ws.accept(); ws.close(4001, 'full'); return new Response(null, { status: 101, webSocket: pair[0] }); }
     this.ctx.acceptWebSocket(ws);
-    ws.serializeAttachment({ game: named.game, seat: null, times: [] });
+    ws.serializeAttachment({ game: named.game, seat: null, times: [], at: now });
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
   async webSocketMessage(ws, text) {

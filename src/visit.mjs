@@ -26,6 +26,9 @@ export function hostOf(value) {
   if (!host) return '';
   try { if (/^[a-z][a-z0-9+.-]*:/.test(host)) host = new URL(host).hostname; } catch { return 'other'; }
   host = host.replace(/^www\./, '');
+  // An address is not a site name (sweep 2026-12-02): a dotted IPv4 literal, or any host whose last label is a number,
+  // would store the referring machine's address. IPv6 literals already fail the character test.
+  if (/(^|\.)\d+\.?$/.test(host)) return 'other';
   return /^[a-z0-9.-]{1,100}$/.test(host) && host.includes('.') ? host : 'other';
 }
 

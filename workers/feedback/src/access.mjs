@@ -6,6 +6,10 @@
 const SKEW = 60; // seconds of clock difference allowed on exp and nbf
 const REFETCH_GAP = 60 * 1000; // an unknown key id refetches the key list at most once a minute
 const FAIL_GAP = 5 * 1000; // after a failed fetch, wait this long before asking again
+// A key list is trusted for KEYS_TTL, then fetched again even for a known key id, so a key Access has retired stops
+// working (sweep 2026-12-02). While the endpoint fails, the old list is used until KEYS_MAX and then nobody is admitted.
+const KEYS_TTL = 5 * 60 * 1000;
+const KEYS_MAX = 60 * 60 * 1000;
 
 let cache = { url: null, keys: new Map(), at: 0, failedAt: 0 };
 let inflight = null; // requests that arrive while the keys load wait for the same fetch
@@ -20,7 +24,7 @@ const part = text => JSON.parse(decoder.decode(b64url(text)));
 
 // The routine load may come from the edge cache; a refetch for an unknown key id must not, or a key rotation
 // would keep serving the old set for minutes and refuse everyone.
-function loadKeys(url, fetcher, fresh = false) {
+function loadKeys(url, fetcher, fresh = false, now = Date.now()) {
   inflight ??= (async () => {
     try {
       const response = await fetcher(url, fresh ? { cache: 'no-store' } : { cf: { cacheTtl: 300 } });
@@ -34,10 +38,10 @@ function loadKeys(url, fetcher, fresh = false) {
             { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']));
         } catch { /* one bad key must not hide the others */ }
       }
-      cache = { url, keys: map, at: Date.now(), failedAt: 0 };
+      cache = { url, keys: map, at: now, failedAt: 0 };
     } catch (error) {
       // A failing certs endpoint is asked at most once per FAIL_GAP, not once per request.
-      cache = { ...cache, failedAt: Date.now() };
+      cache = { ...cache, failedAt: now };
       throw error;
     } finally {
       inflight = null;
@@ -46,14 +50,16 @@ function loadKeys(url, fetcher, fresh = false) {
   return inflight;
 }
 
-async function keyFor(kid, url, fetcher) {
-  const now = Date.now();
+async function keyFor(kid, url, fetcher, now) {
   const backingOff = now - cache.failedAt < FAIL_GAP;
   if (cache.url !== url) {
     if (backingOff && !inflight) return null;
-    await loadKeys(url, fetcher);
+    await loadKeys(url, fetcher, false, now);
+  } else if (now - cache.at > KEYS_TTL && !backingOff) {
+    try { await loadKeys(url, fetcher, false, now); } catch { /* the age check below decides */ }
   }
-  if (!cache.keys.has(kid) && now - cache.at > REFETCH_GAP && !backingOff) await loadKeys(url, fetcher, true);
+  if (now - cache.at > KEYS_MAX) return null;
+  if (!cache.keys.has(kid) && now - cache.at > REFETCH_GAP && !backingOff) await loadKeys(url, fetcher, true, now);
   return cache.keys.get(kid) ?? null;
 }
 
@@ -73,7 +79,7 @@ export async function verifyAccess(token, env, { now = Date.now(), fetcher = fet
   if (header?.alg !== 'RS256' || typeof header.kid !== 'string') return null;
   const issuer = `https://${env.ACCESS_TEAM}`;
   let key;
-  try { key = await keyFor(header.kid, `${issuer}/cdn-cgi/access/certs`, fetcher); } catch { return null; }
+  try { key = await keyFor(header.kid, `${issuer}/cdn-cgi/access/certs`, fetcher, now); } catch { return null; }
   if (!key) return null;
   let valid = false;
   try {
