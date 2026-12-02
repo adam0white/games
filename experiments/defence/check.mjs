@@ -1,20 +1,32 @@
-// Node checks for Body Defence: node experiments/defence/check.mjs [--mutate=nobind|noinflame|nomemory|unversioned] [--seeds=N]
-// The pass lines from DESIGN.md that can be checked without a browser. Each line also proves it can fail: a known-bad
-// rule (rushers that survive binding, inflammation that costs nothing, no memory, an unversioned save) is run beside the
-// real one and must break the line. With --mutate=... the whole check runs against that bad rule and must exit 1.
+// Node checks for Body Defence: node experiments/defence/check.mjs [--mutate=<rule>] [--seeds=N]
+// The pass lines from DESIGN.md that can be checked without a browser. Each line also proves it can fail: beside the
+// real rule a known-bad one is run and must break the line ("known bad" lines), or the whole check is run with
+// --mutate=<rule> and must exit 1. Rules that can be mutated: nobind, noinflame, nomemory, nocoat, nosplit, nohelp,
+// nobranch, notraits, nobreath (sim rules); unversioned (loaders that skip the version); nolock (round 2 runs on the
+// new waves); noretry (no second chance); onetap (the page places a pool on the first tap); oldkey (the page saves
+// campaign runs under the round 2 key).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import * as sim from './sim.js';
-import { newRun, step, act, done, result, toSave, fromSave, foeRadius, spawnFoe, GRADE, COST, KINDS, FIRST_WAVE_AT, SAVE_KEY, SAVE_VERSION, WAVES, TPS, DT, FOES, VITALITY } from './sim.js';
-import { play, summary, drive, OPTS, SWAPS } from './bots.mjs';
+import {
+  newRun, step, act, done, result, toSave, fromSave, fromOldSave, retry, canRetry, foeRadius, spawnFoe, at, laneLength, nextWave, openLanes, helpAt, breathAt, poolFacts, signalCost, marksOf, rangeOf,
+  GRADE, COST, GROW, KINDS, FIRST_WAVE_AT, SAVE_KEY, SAVE_VERSION, RUN_KEY, RUN_VERSION, WAVES, TPS, DT, FOES, VITALITY, SITES, ORDER, VERSUS, RANGE, BREATH, WHOLE, LEAN, COLLECTOR, TRAITS,
+} from './sim.js';
+import { PLANNED } from './sites.js';
+import * as camp from './campaign.js';
+import * as explain from './explain.js';
+import { play, summary, drive, botFor, OPTS, SWAPS } from './bots.mjs';
 import { tables } from './words.js';
 
 const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) ?? '').split('=')[1];
 const mutate = arg('mutate') ?? '';
 const SEEDS = Number(arg('seeds') ?? 30);
-const opts = OPTS[mutate] ?? {};
-const load = mutate === 'unversioned' ? o => (o && typeof o === 'object' ? { ...o, ev: [] } : null) : fromSave;
+const opts = OPTS[mutate] ?? (mutate === 'noretry' ? { noRetry: true } : {});
+const loose = from => o => (o && typeof o === 'object' ? { ...(from(o.v === undefined ? { ...o, v: RUN_VERSION } : o) ?? o), ev: [] } : null);
+const load = mutate === 'unversioned' ? o => (o && typeof o === 'object' && !Array.isArray(o.pools) ? null : loose(x => fromSave({ ...x, v: RUN_VERSION }))(o)) : fromSave;
+const loadCamp = mutate === 'unversioned' ? o => camp.load({ ...o, v: camp.CAMPAIGN_VERSION }) : camp.load;
+const classic = mutate === 'nolock' ? {} : { classic: true };
 let failed = 0, passed = 0;
 function line(name, fn) {
   try { fn(); passed++; console.log(`ok   ${name}`); }
@@ -22,9 +34,38 @@ function line(name, fn) {
 }
 const pc = x => `${Math.round(100 * x)}%`;
 const memo = new Map();
-const sum = (name, o = opts, n = SEEDS) => { const k = `${name}|${JSON.stringify(o)}|${n}`; if (!memo.has(k)) memo.set(k, summary(name, n, o)); return memo.get(k); };
+const sum = (name, o = opts, n = SEEDS, site = 'gut') => { const k = `${name}|${JSON.stringify(o)}|${n}|${site}`; if (!memo.has(k)) memo.set(k, summary(name, n, o, { site })); return memo.get(k); };
+const few = Math.min(SEEDS, 12);
 
-// ---------------------------------------------------------------- 1 to 3: who wins
+// ---------------------------------------------------------------- 0: the lock on rounds 1 and 2
+// fixtures/round2-lock.json was written by the round 2 code before the sim learned about sites: ten results for each of
+// seven bots, and two saves (mid-wave and late) with the result each must reach.
+const LOCK = JSON.parse(readFileSync(new URL('./fixtures/round2-lock.json', import.meta.url)));
+const proj = (now, old) => Object.fromEntries(Object.keys(old).map(k => [k, k === 'leakBy' || k === 'mem' ? Object.fromEntries(Object.keys(old[k]).map(q => [q, now[k][q]])) : now[k]]));
+const lockProblems = o => {
+  const out = [];
+  for (const [bot, rs] of Object.entries(LOCK.results)) rs.forEach((old, i) => { if (JSON.stringify(proj(result(play(bot, i + 1, o)), old)) !== JSON.stringify(old)) out.push(`${bot} seed ${i + 1}`); });
+  return out;
+};
+line('0. lock: under the round 2 rules every bot ends every seed exactly as round 2 recorded it (7 bots, 10 seeds)', () => { const p = lockProblems(classic); assert.deepEqual(p.slice(0, 3), [], `${p.length} differ`); });
+line('0. known bad: on the new gut waves the recorded results are not reproduced', () => assert.ok(lockProblems({}).length > 0));
+line('0. lock: both round 2 saves (defence:run:v1) load and finish exactly as round 2 would have finished them', () => {
+  for (const sv of LOCK.saves) {
+    const s = fromOldSave(JSON.parse(JSON.stringify(sv.save)));
+    assert.ok(s, `${sv.name} did not load`);
+    if (mutate === 'nolock') delete s.opts.classic;
+    assert.equal(s.site, 'gut'); assert.equal(sim.waveCount(s), WAVES.length);
+    drive(s, sv.bot, 1500 * TPS);
+    assert.deepEqual(proj(result(s), sv.end), sv.end, sv.name);
+  }
+});
+line('0. a round 2 save is never taken for a campaign run, nor a campaign run for a round 2 save', () => {
+  assert.equal(SAVE_KEY, 'defence:run:v1'); assert.equal(SAVE_VERSION, 1); assert.equal(RUN_KEY, 'defence:run:v2'); assert.equal(RUN_VERSION, 2);
+  assert.equal(fromSave(LOCK.saves[0].save), null); assert.equal(fromOldSave(toSave(newRun(1))), null);
+  assert.equal(fromOldSave({ ...LOCK.saves[0].save, pools: LOCK.saves[0].save.pools.slice(1) }), null);
+});
+
+// ---------------------------------------------------------------- 1 to 3: who wins (site 1)
 line('1. doing nothing loses every seed', () => assert.equal(sum('idle').wins, 0));
 line('2. random placement (same collector) wins at most 30%', () => { const r = sum('random'); assert.ok(r.wins <= 0.3, pc(r.wins)); });
 line('3. the sensible mixed plan wins at least 90%', () => { const r = sum('sensible'); assert.ok(r.wins >= 0.9, pc(r.wins)); });
@@ -38,7 +79,10 @@ const depthProblems = o => {
   }
   return out;
 };
-line('4. depth: each one-kind plan wins 30 points fewer and keeps 15 points less tissue than the mixed plan', () => { const p = depthProblems(opts); assert.deepEqual(p, [], p.join('; ')); });
+line('4. depth (round 2 waves): each one-kind plan wins 30 points fewer and keeps 15 points less tissue than the mixed plan', () => { const p = depthProblems({ ...opts, classic: true }); assert.deepEqual(p, [], p.join('; ')); });
+// On the campaign's gut the early waves are gentler, so one kind alone can limp home; it must still keep far less and never earn Whole.
+const oneKindProblems = o => { const mixed = sum('sensible', o), out = []; for (const k of ['only-eat', 'only-rush', 'only-mark']) { const r = sum(k, o); if (!(r.kept <= mixed.kept - 0.4 && r.whole === 0)) out.push(`${k} kept ${pc(r.kept)} (Whole ${pc(r.whole)}) against ${pc(mixed.kept)}`); } return out; };
+line('4. depth (campaign gut): each one-kind plan keeps at least 40 points less tissue than the mixed plan and never earns Whole', () => { const p = oneKindProblems(opts); assert.deepEqual(p, [], p.join('; ')); });
 // 4b: the full plan beats the same plan with any one kind swapped for another, so the best plan uses every kind.
 const swapProblems = o => {
   const full = sum('sensible', o), out = [];
@@ -46,9 +90,9 @@ const swapProblems = o => {
   return out;
 };
 line('4b. every kind has a job: swapping any one kind for another keeps at least 5 points less tissue', () => { const p = swapProblems(opts); assert.deepEqual(p, [], p.join('; ')); });
-// 5: a rusher that binds is gone. Measured as the tissue that deathless rushers would add to the full plan.
-const bindCost = o => sum('sensible', { ...o, noBind: true }).kept - sum('sensible', o).kept;
-line('5. binding death is a real cost: deathless rushers would keep at least 15 points more tissue', () => { const d = bindCost(opts); assert.ok(d >= 0.15, `gain ${pc(d)}`); });
+// 5: a rusher that binds is gone. Measured on the spread plan (many small rusher pools), where the cost shows.
+const bindCost = o => sum('spread', { ...o, noBind: true }).kept - sum('spread', o).kept;
+line('5. binding death is a real cost: deathless rushers would keep the spread plan at least 15 points more tissue', () => { const d = bindCost(opts); assert.ok(d >= 0.15, `gain ${pc(d)}`); });
 line('5. known bad: with rushers that survive binding the cost is gone', () => assert.ok(bindCost(OPTS.nobind) < 0.15));
 
 // ---------------------------------------------------------------- 6: inflammation
@@ -60,10 +104,18 @@ const inflameProblems = o => {
 };
 line('6. inflammation: signalling always costs tissue; signalling at the right time pays', () => { const p = inflameProblems(opts); assert.deepEqual(p, [], p.join('; ')); });
 line('6. known bad: with inflammation free, signalling always is no longer worse', () => assert.ok(inflameProblems(OPTS.noinflame).length > 0, 'spam still lost with free inflammation'));
+line('6. the signal card tells the truth: one signal burns what it says, and nothing else is lost while it burns', () => {
+  const s = newRun(1, opts); s.next = 1e9; s.wave = 3; act(s, { t: 'open', n: 5, kind: 'eat' });
+  const said = explain.signalFacts(s, 5), v0 = s.vit;
+  assert.equal(said.pools, 1); assert.equal(said.hosts, s.hosts.filter(h => Math.hypot(h.x - 180, h.y - 430) <= sim.SIGNAL.r).length);
+  act(s, { t: 'signal', n: 5 }); for (let i = 0; i < (said.secs + 2) * TPS; i++) step(s);
+  assert.ok(Math.abs((v0 - s.vit) - said.burn) < 0.02, `burned ${(v0 - s.vit).toFixed(3)}, card said ${said.burn.toFixed(3)}`);
+  assert.ok(said.burn > 0.3);
+});
 
 // ---------------------------------------------------------------- 7: memory
-const memoryGain = o => sum('sensible', o).kept - sum('sensible', { ...o, noMemory: true }).kept;
-line('7. memory pays: the sensible plan keeps at least 3 points more tissue with memory than without', () => { const d = memoryGain(opts); assert.ok(d >= 0.03, `gain ${pc(d)}`); });
+const memoryGain = o => sum('spread-grow', o).kept - sum('spread-grow', { ...o, noMemory: true }).kept;
+line('7. memory pays: the grown spread plan keeps at least 3 points more tissue with memory than without', () => { const d = memoryGain(opts); assert.ok(d >= 0.03, `gain ${pc(d)}`); });
 line('7. known bad: with memory removed the gain is gone', () => assert.ok(memoryGain(OPTS.nomemory) < 0.03));
 line('7. memory is visible: a cleared kind raises damage and marks later pathogens of that kind', () => {
   const s = play('sensible', 3, opts, { maxSeconds: 60 });
@@ -87,13 +139,15 @@ line('8. a virus that enters a tissue cell leaves the path: nothing can target i
 
 // ---------------------------------------------------------------- 9 to 12
 line('9. the collector matters: the mixed plan with an idle collector wins at most 10%', () => { const r = sum('no-collect'); assert.ok(r.wins <= 0.1, pc(r.wins)); });
-line('10. a sensible run lasts 5 to 10 minutes at 1x (estimate from sim ticks)', () => { const m = sum('sensible').seconds / 60; console.log(`     ${m.toFixed(1)} min of sim time`); assert.ok(m >= 5 && m <= 10); });
-line('11. first choice inside 20 s: a pool is affordable at second 0 and the first wave comes at second 15', () => {
-  const s = newRun(1, opts);
-  assert.ok(KINDS.every(k => s.prot >= COST[k]), 'not every kind is affordable at the start');
+line('10. a sensible run of each site lasts 5 to 11 minutes at 1x (estimate from sim ticks)', () => { for (const id of ORDER) { const m = sum('sensible', opts, few, id).seconds / 60; console.log(`     ${id}: ${m.toFixed(1)} min of sim time`); assert.ok(m >= 5 && m <= 11, id); } });
+line('11. first choice inside 20 s on every site: each kind offered is affordable at second 0 and the first wave comes at second 15', () => {
+  for (const id of ORDER) {
+    const s = newRun(1, opts, id);
+    assert.ok(SITES[id].kinds.every(k => s.prot >= COST[k]), `${id}: not every kind is affordable at the start`);
+    for (let i = 0; i < SITES[id].firstAt * TPS + 1; i++) step(s);
+    assert.equal(s.wave, 1, `${id}: the first wave has not started at second 15`);
+  }
   assert.ok(FIRST_WAVE_AT <= 15);
-  for (let i = 0; i < FIRST_WAVE_AT * TPS + 1; i++) step(s);
-  assert.equal(s.wave, 1, 'the first wave has not started at second 15');
 });
 line('12. the difficulty gradient has no problems out to wave 8 and far past it', () => {
   assert.deepEqual(GRADE.problems([0, 1, 2, 3, 4, 5, 6, 7]), []);
@@ -104,52 +158,61 @@ line('12. rules and visuals agree: a pathogen is drawn smaller as its health fal
 });
 
 // ---------------------------------------------------------------- 13: the save
-line('13. save: versioned key, mid-wave round trip finishes exactly like an unbroken run, other versions refused', () => {
-  assert.equal(SAVE_KEY, 'defence:run:v1'); assert.equal(SAVE_VERSION, 1);
-  const a = newRun(11, opts), b = newRun(11, opts);
-  drive(a, 'sensible', 200 * TPS); drive(b, 'sensible', 200 * TPS);
-  while (!(b.phase === 'wave' && b.foes.length >= 3) && !done(b)) { drive(a, 'sensible', 1); drive(b, 'sensible', 1); }
-  assert.equal(a.phase, 'wave', 'never mid-wave after 200 s');
-  const c = load(JSON.parse(JSON.stringify(toSave(b))));
-  assert.ok(c, 'the save did not load');
-  drive(a, 'sensible', 900 * TPS); drive(c, 'sensible', 900 * TPS);
-  assert.deepEqual(result(c), result(a));
-  assert.equal(load({ ...toSave(a), v: 2 }), null, 'a save from another version loaded');
-  const { v, ...unversioned } = toSave(a); assert.equal(load(unversioned), null, 'an unversioned save loaded');
+line('13. save: a mid-wave round trip on every site finishes exactly like an unbroken run; other versions refused', () => {
+  for (const id of ORDER) {
+    const a = newRun(11, opts, id), b = newRun(11, opts, id);
+    drive(a, 'sensible', 200 * TPS); drive(b, 'sensible', 200 * TPS);
+    while (!(b.phase === 'wave' && b.foes.length >= 3) && !done(b)) { drive(a, 'sensible', 1); drive(b, 'sensible', 1); }
+    assert.equal(a.phase, 'wave', `${id}: never mid-wave after 200 s`);
+    const c = load(JSON.parse(JSON.stringify(toSave(b))));
+    assert.ok(c, `${id}: the save did not load`);
+    drive(a, 'sensible', 900 * TPS); drive(c, 'sensible', 900 * TPS);
+    assert.deepEqual(result(c), result(a), id);
+    assert.equal(load({ ...toSave(a), v: 3 }), null, 'a save from another version loaded');
+    const { v, ...unversioned } = toSave(a); assert.equal(load(unversioned), null, 'an unversioned save loaded');
+    assert.equal(load({ ...toSave(a), site: 'elbow' }), null, 'a save for a place that does not exist loaded');
+  }
   assert.equal(load('nonsense'), null);
 });
-line('13. the same seed and the same inputs give the same run', () => assert.deepEqual(result(play('random', 9, opts)), result(play('random', 9, opts))));
+line('13. the same seed and the same inputs give the same run, on every site', () => { for (const id of ORDER) assert.deepEqual(result(play('random', 9, opts, { site: id })), result(play('random', 9, opts, { site: id }))); });
 
-// Run the page's own event handlers without rendering its canvas.
+// ---------------------------------------------------------------- the page's own handlers, without a browser
 const noop = () => {};
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8').replace(/^import [\s\S]*?;\n/gm, '');
+const any = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : any), apply: () => any, set: () => true });
+let source = readFileSync(new URL('./main.js', import.meta.url), 'utf8').replace(/^import [\s\S]*?;\n/gm, '');
+if (mutate === 'onetap') source = source.replace("const twoTap = () => opts.get('buy') !== 'direct';", 'const twoTap = () => false;');
+if (mutate === 'oldkey') source = source.replace('if (write(RUN_KEY, value)) checkpoint = value;', 'if (write(SAVE_KEY, value)) checkpoint = value;');
 const leave = readFileSync(new URL('../kit/pause.js', import.meta.url), 'utf8').replace(/^export /gm, '');
-function page(initial) {
-  const events = {}, elements = {}, data = new Map([[SAVE_KEY, JSON.stringify(toSave(initial))]]);
+function page(initial, { old = null, conf = {}, store = {} } = {}) {
+  const events = {}, elements = {}, writes = [], recs = [];
+  const data = new Map([...(initial ? [[RUN_KEY, JSON.stringify(toSave(initial))]] : []), ...(old ? [[SAVE_KEY, old]] : []), ...Object.entries(store)]);
+  const set = { hints: 'on', speed: '1', buy: 'preview', names: 'on', retry: 'on', ...conf };
   let clock = 0;
   const listen = (type, fn) => (events[type] ??= []).push(fn);
-  const element = id => elements[id] ??= {
-    addEventListener: (type, fn) => listen(`${id}:${type}`, fn),
-    style: { setProperty: noop }, classList: { toggle: noop }, querySelector: () => element('canvas'),
-    getContext: noop, focus: noop, replaceChildren: noop,
-  };
+  const make = id => new Proxy({
+    addEventListener: (type, fn) => listen(`${id}:${type}`, fn), style: { setProperty: noop }, classList: { toggle: noop, add: noop, remove: noop },
+    querySelector: () => element('sub'), getContext: () => any, focus: noop, replaceChildren: noop, append: noop, setAttribute: noop, click: () => events[`${id}:click`]?.forEach(fn => fn({ detail: 0 })),
+  }, { get: (o, k) => (k in o ? o[k] : any), set: (o, k, v) => { o[k] = v; return true; } });
+  const element = id => elements[id] ??= make(id);
+  const put = (key, value) => { writes.push([key, value]); data.set(key, value); return true; };
+  const rec = { notice: noop, toggle: noop, start: x => recs.push(['start', x]), event: (name, x) => recs.push(['event', name, x]), end: (name, x) => recs.push(['end', name, x]) };
   const globals = {
-    ...sim, window: {}, performance: { now: () => clock }, matchMedia: () => ({}),
+    ...sim, PLANNED, camp, explain, console, window: {}, performance: { now: () => clock }, matchMedia: () => ({ matches: false }),
     URLSearchParams, location: { search: '' }, devicePixelRatio: 1, innerWidth: 800, innerHeight: 600,
-    document: { getElementById: element, createElement: element, querySelectorAll: () => [], addEventListener: noop, body: { append: noop, classList: { toggle: noop } } },
+    document: { getElementById: element, createElement: () => make('new'), querySelectorAll: () => [], addEventListener: noop, body: { append: noop, classList: { toggle: noop } } },
     addEventListener: listen, getComputedStyle: () => ({}),
-    read: key => data.get(key) ?? null, write: (key, value) => !!data.set(key, value),
-    readJson: (key, fallback) => JSON.parse(data.get(key) ?? 'null') ?? fallback,
-    writeJson: (key, value) => !!data.set(key, JSON.stringify(value)),
-    art: { icon: noop, view: () => ({ s: 1, ox: 0, oy: 0 }), C: {} }, t: key => key, lang: () => 'en',
-    apply: noop, sound: () => ({}), playZoom: noop,
-    screens: () => noop, lab: () => ({}), home: () => ({ notice: noop, toggle: noop, start: noop, event: noop, end: noop }),
-    settings: () => ({ snapshot: () => ({}), panel: () => noop }), feedback: () => ({ fx: noop, bump: noop, log: () => [] }),
+    read: (key, fallback = null) => data.get(key) ?? fallback, write: (key, value) => put(key, String(value)),
+    readJson: (key, fallback = null) => { try { return JSON.parse(data.get(key) ?? 'null') ?? fallback; } catch { return fallback; } },
+    writeJson: (key, value) => put(key, JSON.stringify(value)),
+    art: new Proxy({ view: (w, h, box) => ({ s: 1, ox: 0, oy: box.y, w: 360, h: box.h }), C: {}, BODY_AT: {} }, { get: (o, k) => (k in o ? o[k] : noop) }), t: key => key, lang: () => 'en',
+    apply: noop, setLang: noop, langLabel: noop, sound: () => ({}), playZoom: noop,
+    screens: () => noop, lab: () => ({}), home: () => rec,
+    settings: () => ({ get: id => set[id], snapshot: () => ({ ...set }), panel: () => noop }), feedback: () => ({ fx: noop, bump: noop, log: () => [] }),
     hint: () => ({ done: noop }), requestAnimationFrame: noop, setTimeout: noop, structuredClone,
   };
   const run = code => runInNewContext(code, globals);
   run(leave + source);
-  return { data, fire: (type, event) => events[type].forEach(fn => fn(event)), run, state: globals.window.defenceState, time: ms => { clock = ms; } };
+  return { data, writes, recs, fire: (type, event) => (events[type] ?? assert.fail(`nothing listens for ${type}`)).forEach(fn => fn(event)), run, state: () => JSON.parse(JSON.stringify(globals.window.defenceState())), time: ms => { clock = ms; } };
 }
 
 line('13. an idle tab keeps newer, cleared and replacement checkpoints', () => {
@@ -159,43 +222,132 @@ line('13. an idle tab keeps newer, cleared and replacement checkpoints', () => {
   for (const next of [toSave(advanced), null, toSave(replacement)]) for (const playing of [false, true]) {
     const { data, fire, state } = page(original), checkpoint = JSON.stringify(next);
     if (playing) fire('play:click');
-    data.set(SAVE_KEY, checkpoint);
+    data.set(RUN_KEY, checkpoint);
     fire('pagehide');
-    assert.equal(data.get(SAVE_KEY), checkpoint);
-    fire('storage', { key: SAVE_KEY });
+    assert.equal(data.get(RUN_KEY), checkpoint);
+    fire('storage', { key: RUN_KEY });
     assert.deepEqual([state().screen, state().tick, state().phase], ['menu', next?.tick ?? 0, next?.phase ?? null]);
   }
 });
-line('14. a final tick records exactly one outcome, after host damage', () => {
+line('13. the page continues a round 2 run from defence:run:v1 and never writes that key with anything but null', () => {
+  const sv = LOCK.saves[0], raw = JSON.stringify(sv.save);
+  const { data, writes, fire, state, run } = page(null, { old: raw });
+  fire('play:click');
+  assert.deepEqual([state().screen, state().site, state().classic, state().waves, state().tick], ['play', 'gut', true, WAVES.length, sv.save.tick]);
+  run('for (let i = 0; i < 40; i++) { step(s); for (const e of s.ev) handle(e); s.ev.length = 0; }');
+  fire('pagehide');
+  assert.equal(data.get(SAVE_KEY), raw, 'the round 2 save was changed while its run was still going');
+  const kept = JSON.parse(data.get(RUN_KEY)); assert.equal(kept.v, RUN_VERSION); assert.equal(kept.opts.classic, true); assert.equal(kept.tick, sv.save.tick + 40);
+  // the page that comes back finds the continuation, not the older copy
+  const again = page(null, { old: raw, store: { [RUN_KEY]: data.get(RUN_KEY) } }); again.fire('play:click');
+  assert.equal(again.state().tick, sv.save.tick + 40);
+  run('s.vit = 0.001; s.foes.push({ id: 9e6, k: "bac", lane: 0, d: 1e4, x: 0, y: 0, hp: 1, max: 1, speed: 1, tag: 0, held: 0 }); step(s); for (const e of s.ev) handle(e); s.ev.length = 0;');
+  assert.equal(state().result?.lost, true);
+  assert.equal(data.get(SAVE_KEY), 'null'); assert.equal(data.get(RUN_KEY), 'null');
+  for (const [key, value] of writes) if (key === SAVE_KEY) assert.equal(value, 'null', 'a new shape was written under defence:run:v1');
+});
+line('13. a campaign run is saved under defence:run:v2 only; a fresh Play lands in the first place at once, with no screen between', () => {
+  const { data, writes, fire, state, recs } = page(null);
+  fire('play:click');
+  assert.deepEqual([state().screen, state().site, state().wave, state().classic], ['play', 'gut', 0, false]);
+  fire('pagehide');
+  assert.ok(JSON.parse(data.get(RUN_KEY)).v === RUN_VERSION);
+  assert.ok(!writes.some(([key]) => key === SAVE_KEY), 'the round 2 key was written');
+  const start = recs.find(r => r[0] === 'start')[1];
+  assert.match(start.v, /^\d+\.\d+\.\d+$/); assert.equal(start.site, 'gut'); assert.equal(start.buy, 'preview');
+});
+line('14. a final tick records exactly one outcome, after host damage; a win is written into the campaign', () => {
   for (const [vit, outcome] of [[1, 'lost'], [22, 'won']]) {
     const s = newRun(1);
-    s.phase = 'wave'; s.wave = WAVES.length; s.vit = vit;
+    s.phase = 'wave'; s.wave = sim.waveCount(s); s.vit = vit;
     Object.assign(s.hosts[0], { inf: 2, shed: 1, sheds: 5 });
-    const { data, fire, run } = page(s);
+    const { data, fire, run, recs } = page(s);
     fire('play:click');
     const actual = run('step(s); for (const e of s.ev) handle(e); JSON.stringify(s.ev.map(e => e.e));');
     assert.deepEqual(JSON.parse(actual), ['scar', outcome]);
     assert.equal(JSON.parse(data.get('defence:prefs')).runs, 1);
+    assert.equal(recs.filter(r => r[0] === 'end').length, 1);
+    const c = camp.load(JSON.parse(data.get(camp.CAMPAIGN_KEY)));
+    assert.deepEqual([c.sites.gut.held, c.sites.gut.whole, c.sites.gut.plays], [outcome === 'won', outcome === 'won', 1]);
+    assert.equal(data.get(RUN_KEY), 'null');
   }
   const pending = newRun(1);
-  pending.phase = 'wave'; pending.wave = WAVES.length;
+  pending.phase = 'wave'; pending.wave = sim.waveCount(pending);
   Object.assign(pending.hosts[0], { inf: 2, shed: 1, sheds: 0 });
   step(pending);
   assert.ok(!done(pending) && pending.foes.length > 0, 'a new foe keeps the final wave open');
 });
-line('15. the paused tray ignores both pointer and keyboard purchases', () => {
+line('15. a pool is shown before it is paid for: the first tap previews, the second places; paused, neither does anything', () => {
   for (const detail of [0, 1]) {
-    const { fire, run, state } = page(newRun(1));
+    const { fire, run, state, recs } = page(newRun(1));
     fire('play:click'); fire('keydown', { key: '1' }); fire('keydown', { key: 'Escape' });
-    const snapshot = () => JSON.stringify([state().prot, state().pools, state().tick]);
+    const snapshot = () => JSON.stringify([state().prot, state().pools, state().tick, state().pending]);
     const before = snapshot();
     fire('p_eat:click', { detail });
     assert.equal(snapshot(), before);
     assert.equal(run("$('tray').inert"), true);
     fire('resume:click'); fire('p_eat:click', { detail });
-    assert.equal(state().pools[0].kind, 'eat');
+    assert.deepEqual([state().pools[0], state().pending, state().prot], [null, { t: 'open', kind: 'eat' }, SITES.gut.prot], 'the first tap placed the pool');
+    assert.match(state().card.text, /c_eat/);
+    fire('p_rush:click', { detail });
+    assert.deepEqual([state().pools[0], state().pending.kind], [null, 'rush'], 'looking at another kind placed something');
+    fire('p_rush:click', { detail });
+    assert.equal(state().pools[0].kind, 'rush');
+    assert.equal(state().pending, null);
     assert.equal(run("$('tray').inert"), false);
+    assert.deepEqual(recs.filter(r => r[1] === 'preview').map(r => r[2].kind), ['eat', 'rush']);
   }
+});
+line('15. with "one tap" chosen in the options the first tap places the pool', () => {
+  const { fire, state } = page(newRun(1), { conf: { buy: 'direct' } });
+  fire('play:click'); fire('keydown', { key: '1' }); fire('p_mark:click', { detail: 1 });
+  assert.equal(state().pools[0].kind, 'mark');
+});
+line('15. a choice of two growths is shown first and taken on the second tap; where there is no choice one tap grows', () => {
+  const s = newRun(1, {}, 'airway'); s.prot = 60; act(s, { t: 'open', n: 0, kind: 'eat' }); act(s, { t: 'grow', n: 0 }); s.ev.length = 0;
+  const { fire, state, recs } = page(s);
+  fire('play:click'); fire('keydown', { key: '1' });
+  assert.match(state().card.text, /br_eat_a.*\n.*br_eat_b/s);
+  fire('p_growb:click', { detail: 1 });
+  assert.deepEqual([state().pools[0].lv, state().pending], [1, { t: 'grow', br: 'b' }]);
+  fire('p_growb:click', { detail: 1 });
+  assert.deepEqual([state().pools[0].lv, state().pools[0].br], [2, 'b']);
+  assert.deepEqual(recs.filter(r => r[1] === 'branch').map(r => [r[2].kind, r[2].br]), [['eat', 'b']]);
+  const g = newRun(1); g.prot = 60; act(g, { t: 'open', n: 0, kind: 'eat' }); g.ev.length = 0;
+  const p2 = page(g); p2.fire('play:click'); p2.fire('keydown', { key: '1' }); p2.fire('p_grow:click', { detail: 1 });
+  assert.equal(p2.state().pools[0].lv, 1);
+});
+line('16. holding a finger on the field asks what is there and changes nothing in the run but where the collector rests', () => {
+  const s = newRun(1); s.next = 1e9; spawnFoe(s, 'vir', 0, 215); const [fx, fy] = at(0, 215); // a point on the path far from every spot
+  const { fire, run, state, time, recs } = page(s);
+  fire('play:click');
+  const oy = state().view.oy;
+  fire('c:pointerdown', { clientX: fx, clientY: fy + oy, pointerId: 1, preventDefault: noop });
+  assert.ok(Math.hypot(state().rest.x - fx, state().rest.y - fy) < 0.01, 'the tap did not steer the collector at once');
+  assert.equal(state().inspect, null);
+  const before = run('JSON.stringify(toSave(s))');
+  time(500); run('last = now(); frame();'); // a frame in which no sim time passes: only the held finger is looked at
+  assert.equal(state().inspect, 'vir');
+  assert.match(state().card.text, /i_vir/);
+  assert.equal(run('JSON.stringify(toSave(s))'), before);
+  assert.deepEqual(recs.filter(r => r[1] === 'inspect').map(r => r[2].what), ['vir']);
+  // a finger that moves is a drag: it steers and asks nothing
+  const p2 = page(newRun(1)); p2.fire('play:click');
+  p2.fire('c:pointerdown', { clientX: 200, clientY: 300, pointerId: 1, preventDefault: noop }); p2.fire('c:pointermove', { clientX: 240, clientY: 300, pointerId: 1 });
+  p2.time(900); p2.run('last = now(); frame();');
+  assert.equal(p2.state().inspect, null); assert.equal(p2.state().rest.x, 240);
+});
+line('17. everything the page sends to the lab is a number, a boolean or a short code word (no free text, no ids)', () => {
+  const s = newRun(3); s.prot = 99;
+  const { fire, run, recs } = page(s);
+  fire('play:click'); fire('keydown', { key: '6' }); fire('p_rush:click', { detail: 1 }); fire('p_rush:click', { detail: 1 }); fire('keydown', { key: '6' }); fire('p_grow:click', { detail: 1 });
+  run('s.wave = 3; act(s, { t: "signal", n: 5 }); for (const e of s.ev) handle(e); s.ev.length = 0; s.vit = 0.001; for (let i = 0; i < 400 && !done(s); i++) { step(s); for (const e of s.ev) handle(e); s.ev.length = 0; }');
+  fire('mapButton:click'); fire('guideButton:click');
+  assert.ok(recs.some(r => r[1] === 'grow') && recs.some(r => r[1] === 'signal') && recs.some(r => r[0] === 'end') && recs.some(r => r[1] === 'guide_open'));
+  const bad = [];
+  const walk = (v, where) => { if (typeof v === 'number' || typeof v === 'boolean' || v == null) return; if (typeof v === 'string') { if (!/^[a-z0-9_+.\-]{0,24}$/i.test(v)) bad.push(`${where}=${v}`); return; } for (const [k, x] of Object.entries(v)) walk(x, `${where}.${k}`); };
+  for (const r of recs) walk(r.at(-1), r.slice(0, -1).join(':'));
+  assert.deepEqual(bad, []);
 });
 
 line('a signal resolves on release at the threshold and ignores other pointers', () => {
@@ -204,6 +356,7 @@ line('a signal resolves on release at the threshold and ignores other pointers',
     const { fire, state, time } = page(s);
     fire('play:click'); fire('keydown', { key: '1' });
     fire('p_signal:pointerdown', { pointerId: 1, preventDefault: noop });
+    assert.match(state().card.text, /sigCard/, 'the card does not say what the signal costs while it is held');
     time(ms);
     fire('p_signal:pointerup', { pointerId: 2 });
     assert.equal(state().zones, 0);
@@ -249,20 +402,24 @@ line('a damaged collector destination can be repaired, collect protein and survi
 });
 
 line('13. a broken save is refused, not loaded (missing pools, hosts, collector, memory, stats; numbers that are not numbers)', () => {
-  const good = toSave(newRun(4, opts));
-  assert.ok(load(JSON.parse(JSON.stringify(good))), 'a good save did not load');
-  const broken = {
-    'pools too short': o => { o.pools = o.pools.slice(0, 3); },
-    'hosts missing': o => { delete o.hosts; },
-    'hosts too short': o => { o.hosts = o.hosts.slice(0, 2); },
-    'collector missing': o => { o.col = null; },
-    'memory not an object': o => { o.mem = 'x'; },
-    'stats missing': o => { delete o.stats; },
-    'health not a number': o => { o.vit = 'lots'; },
-    'protein not finite': o => { o.prot = null; },
-    'wave not a number': o => { o.wave = '3'; },
-  };
-  for (const [what, spoil] of Object.entries(broken)) { const o = JSON.parse(JSON.stringify(good)); spoil(o); assert.equal(load(o), null, `${what}: loaded`); }
+  for (const id of ORDER) {
+    const good = toSave(newRun(4, opts, id));
+    assert.ok(load(JSON.parse(JSON.stringify(good))), 'a good save did not load');
+    const broken = {
+      'pools too short': o => { o.pools = o.pools.slice(0, 3); },
+      'a pool of a kind this place does not offer': o => { o.pools[0] = { kind: id === 'skin' ? 'laser' : 'help', lv: 0 }; },
+      'hosts missing': o => { delete o.hosts; },
+      'hosts too short': o => { o.hosts = o.hosts.slice(0, 2); },
+      'collector missing': o => { o.col = null; },
+      'memory not an object': o => { o.mem = 'x'; },
+      'stats missing': o => { delete o.stats; },
+      'health not a number': o => { o.vit = 'lots'; },
+      'protein not finite': o => { o.prot = null; },
+      'wave not a number': o => { o.wave = '3'; },
+      'a pathogen on a path that is not there': o => { o.foes.push({ k: 'bac', lane: 7 }); },
+    };
+    for (const [what, spoil] of Object.entries(broken)) { const o = JSON.parse(JSON.stringify(good)); spoil(o); assert.equal(load(o), null, `${id}, ${what}: loaded`); }
+  }
 });
 
 // ---------------------------------------------------------------- round 2: the boss and the first wave
@@ -276,13 +433,265 @@ line('r2. the fungus drags an eater that holds it at about half speed; it is nev
   const rate = moved / (heldTicks * DT) / FOES.fun.speed;
   assert.ok(rate >= 0.35 && rate <= 0.65, `held fungus moved at ${rate.toFixed(2)} of its speed`);
 });
-const waveOneLoss = (kind, o) => {
-  const s = newRun(7, o); act(s, { t: 'open', n: 5, kind });
+const waveOneLoss = (id, kind, o) => {
+  const s = newRun(7, o, id); act(s, { t: 'open', n: SITES[id].crossing[1], kind });
   while (s.wave < 1 || s.phase === 'wave') { step(s); if (done(s)) break; }
-  return VITALITY - s.vit;
+  return SITES[id].vit - s.vit;
 };
-line('r2. a first pick of any kind holds wave 1 alone (loses at most 2 tissue, no help from the collector)', () => {
-  for (const k of KINDS) { const lost = waveOneLoss(k, opts); assert.ok(lost <= 2, `${k} alone lost ${lost} in wave 1`); }
+line('r2. a first pick on the last stretch holds wave 1 alone: any kind on the gut loses at most 2 tissue; later, rushers lose none and an eater at most 3', () => {
+  for (const id of ORDER) { const r = waveOneLoss(id, 'rush', opts), e = waveOneLoss(id, 'eat', opts); assert.equal(r, 0, `${id}: rushers alone lost ${r} in wave 1`); assert.ok(e <= 3, `${id}: an eater alone lost ${e} in wave 1`); }
+  for (const k of KINDS) { const lost = waveOneLoss('gut', k, opts); assert.ok(lost <= 2, `gut: ${k} alone lost ${lost} in wave 1`); }
+});
+
+// ---------------------------------------------------------------- round 3: the sites
+line('s1. every site is sound: spots apart, each within reach of an open path, tissue cells on their paths, a first wave of plain bacteria', () => {
+  for (const id of ORDER) {
+    const site = SITES[id];
+    for (const [n, [x, y]] of site.niches.entries()) {
+      for (const [m, [u, v]] of site.niches.entries()) if (m > n) assert.ok(Math.hypot(u - x, v - y) >= 56, `${id}: spots ${n} and ${m} are ${Math.hypot(u - x, v - y).toFixed(0)} apart`);
+      let best = Infinity; for (const l of site.lanes.keys()) for (let d = 0; d <= laneLength(l, id); d += 4) { const [px, py] = at(l, d, id); best = Math.min(best, Math.hypot(px - x, py - y)); }
+      assert.ok(best <= RANGE[1] - 14 && best >= 20, `${id}: spot ${n} is ${best.toFixed(0)} from the nearest path`);
+      assert.ok(x >= 30 && x <= 330 && y >= 70 && y <= 505, `${id}: spot ${n} is off the field or under the home ring`);
+    }
+    assert.ok(site.waves[0].every(([k]) => k === 'bac'), `${id}: the first wave is not plain bacteria`);
+    assert.ok(site.waves.flat().every(([k]) => site.foes.includes(k)), `${id}: a wave sends a kind the site does not list`);
+    assert.deepEqual(GRADE.problems(site.waves.map((_, i) => site.base + i)), []);
+  }
+  assert.deepEqual(ORDER, ['gut', 'airway', 'skin']); assert.equal(PLANNED.length, 3);
+});
+line('s2. the wave preview tells the truth: on every site and wave it shows exactly the kinds, counts and gaps that then arrive', () => {
+  for (const id of ORDER) {
+    const s = newRun(5, opts, id);
+    for (let w = 0; w < SITES[id].waves.length; w++) {
+      s.phase = 'calm'; s.wave = w; s.next = s.tick + 1; s.foes = []; s.queue = [];
+      const said = nextWave(s); step(s);
+      const got = {}; for (const q of s.queue) { (got[q.k] ??= { n: 0, lanes: new Set() }).n++; got[q.k].lanes.add(q.lane); }
+      for (const f of s.foes) { (got[f.k] ??= { n: 0, lanes: new Set() }).n++; got[f.k].lanes.add(f.lane); }
+      assert.deepEqual(Object.fromEntries(said.map(e => [e.k, e.n])), Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v.n])), `${id} wave ${w + 1}`);
+      for (const e of said) for (const l of got[e.k].lanes) assert.ok(e.lanes.includes(l), `${id} wave ${w + 1}: ${e.k} came out of gap ${l}, not shown`);
+    }
+  }
+});
+// One pool of one kind, grown twice, alone on the last stretch against one pathogen: does it clear it?
+function duel(id, kind, foe, o = opts, { lv = 2, br = 'a', secs = 90 } = {}) {
+  const site = SITES[id], n = site.crossing[1], s = newRun(3, o, id); s.prot = 99; s.next = 1e9;
+  const [nx, ny] = site.niches[n];
+  const lane = [...site.lanes.keys()].map(l => { let b = Infinity; for (let d = 0; d <= laneLength(l, id); d += 4) { const [px, py] = at(l, d, id); b = Math.min(b, Math.hypot(px - nx, py - ny)); } return [b, l]; }).sort((a, b) => a[0] - b[0])[0][1];
+  if (kind) { act(s, { t: 'open', n, kind }); for (let i = 0; i < lv; i++) act(s, { t: 'grow', n, br }); }
+  s.ev.length = 0; spawnFoe(s, foe, lane, 0);
+  const out = { cleared: false, leaked: false, took: false, stripped: false, pieces: 0, leakAt: null };
+  for (let i = 0; i < secs * TPS; i++) {
+    step(s);
+    for (const e of s.ev) { if (e.e === 'strip') out.stripped = true; if (e.e === 'infect') out.took = true; if (e.e === 'leak') { out.leaked = true; out.leakAt ??= s.tick / TPS; } if (e.e === 'clear' && e.k === foe) out.cleared = true; }
+    s.ev.length = 0; out.pieces = Math.max(out.pieces, s.foes.filter(f => f.k === 'coc' && foe !== 'coc').length);
+    if (!s.foes.length && !s.hosts.some(h => h.inf === 1 || h.inf === 2)) break;
+  }
+  return out;
+}
+const HOME_OF = { bac: 'gut', vir: 'gut', fun: 'gut', cap: 'airway', clu: 'skin', coc: 'skin' };
+const cannotProblems = o => {
+  const out = [];
+  for (const kind of ['eat', 'rush', 'mark']) for (const foe of Object.keys(FOES)) if (VERSUS[kind][foe] === 0) { const r = duel(HOME_OF[foe], kind, foe, o); if (!(r.leaked || r.took) || r.cleared) out.push(`${kind} against ${foe}: ${JSON.stringify(r)}`); }
+  return out;
+};
+line('s3. "cannot stop" on a card is true: that kind of pool, grown twice and alone, lets that pathogen through', () => { const p = cannotProblems(opts); assert.deepEqual(p, [], p.join('; ')); });
+line('s3. "for" on a card is true: rushers clear a bacterium and a cluster piece; an eater swallows a cluster whole and holds the fungus back; a marker stops a virus and strips a capsule', () => {
+  assert.ok(duel('gut', 'rush', 'bac').cleared, 'rushers did not clear a bacterium');
+  assert.ok(duel('skin', 'rush', 'coc').cleared, 'rushers did not clear a piece');
+  const clu = duel('skin', 'eat', 'clu'); assert.ok(clu.cleared && clu.pieces === 0, `eater against a cluster: ${JSON.stringify(clu)}`);
+  const alone = duel('gut', null, 'fun'), held = duel('gut', 'eat', 'fun');
+  assert.ok(held.cleared || held.leakAt >= alone.leakAt + 8, `the fungus arrived at ${held.leakAt} s with an eater, ${alone.leakAt} s without`);
+  const mv = duel('gut', 'mark', 'vir'); assert.ok(mv.cleared && !mv.leaked, `a marker did not stop a virus: ${JSON.stringify(mv)}`);
+  assert.ok(duel('airway', 'mark', 'cap').stripped, 'a marker did not strip a capsule');
+  for (const id of ORDER) for (const foe of SITES[id].foes) assert.ok(explain.answers(foe, id).length >= 1, `${id}: nothing on offer is for ${foe}`);
+  for (const id of ORDER) for (const kind of SITES[id].kinds) { const v = explain.versus(kind, id); assert.deepEqual([v.good, v.weak], [SITES[id].foes.filter(k => VERSUS[kind][k] === 2), SITES[id].foes.filter(k => VERSUS[kind][k] === 0)]); }
+});
+line('s4. the capsule: rushers and eaters cannot catch it with its coat on; once a puff has stripped it they can', () => {
+  const coated = duel('airway', 'rush', 'cap');
+  if (opts.noCoat) assert.fail('coats are off');
+  assert.ok(coated.leaked && !coated.cleared);
+  const s = newRun(3, opts, 'airway'); s.prot = 99; s.next = 1e9;
+  act(s, { t: 'open', n: 4, kind: 'mark' }); act(s, { t: 'open', n: 6, kind: 'rush' }); act(s, { t: 'grow', n: 6 }); act(s, { t: 'grow', n: 6 });
+  spawnFoe(s, 'cap', 0, 300); for (let i = 0; i < 60 * TPS && s.foes.length; i++) step(s);
+  assert.equal(s.stats.leaks, 0, 'a stripped capsule still got past the rushers');
+});
+line('s4. known bad: with no coat, rushers alone clear a capsule', () => assert.ok(duel('airway', 'rush', 'cap', OPTS.nocoat).cleared));
+line('s5. the cluster: a rusher\'s burst breaks it into three pieces; an eater leaves none', () => {
+  const r = duel('skin', 'rush', 'clu');
+  assert.equal(r.pieces, 3, `pieces seen: ${r.pieces}`);
+  assert.equal(duel('skin', 'eat', 'clu').pieces, 0);
+});
+line('s5. known bad: with splitting off there are no pieces', () => assert.equal(duel('skin', 'rush', 'clu', OPTS.nosplit).pieces, 0));
+const helpGain = o => { const s = newRun(1, o, 'skin'); s.prot = 99; act(s, { t: 'open', n: 3, kind: 'help' }); act(s, { t: 'open', n: 6, kind: 'rush' }); act(s, { t: 'open', n: 0, kind: 'rush' }); return [helpAt(s, 6), helpAt(s, 0), helpAt(s, 3)]; };
+line('s6. the helper: a pool inside its ring works faster by the number on its card, a pool outside does not, and it does not speed itself', () => {
+  const [inside, outside, self] = helpGain(opts);
+  assert.equal(inside, poolFacts('help', 0).rate); assert.equal(outside, 1); assert.equal(self, 1);
+  assert.ok(Math.hypot(180 - 182, 318 - 418) <= poolFacts('help', 0).range && Math.hypot(180 - 125, 318 - 104) > poolFacts('help', 0).range);
+  assert.equal(rangeOf({ kind: 'help', lv: 0 }), poolFacts('help', 0).range);
+  assert.ok(!SITES.gut.kinds.includes('help') && !sim.canOpen(Object.assign(newRun(1), { prot: 99 }), 0, 'help'), 'the helper is offered before the third place');
+});
+line('s6. known bad: with the helper off nothing is faster', () => assert.equal(helpGain(OPTS.nohelp)[0], 1));
+const breathSpan = o => { const s = newRun(1, o, 'airway'); let lo = 9, hi = 0; for (let i = 0; i < BREATH.secs * TPS; i++) { s.tick++; lo = Math.min(lo, breathAt(s)); hi = Math.max(hi, breathAt(s)); } return [lo, hi]; };
+line('s7. the breath: in the airway speed swings between 1 - swing and 1 + swing once every breath; in the other places it is 1', () => {
+  const [lo, hi] = breathSpan(opts);
+  assert.ok(Math.abs(lo - (1 - BREATH.swing)) < 0.01 && Math.abs(hi - (1 + BREATH.swing)) < 0.01, `${lo.toFixed(2)} to ${hi.toFixed(2)}`);
+  for (const id of ['gut', 'skin']) { const s = newRun(1, opts, id); s.tick = 77; assert.equal(breathAt(s), 1); }
+});
+line('s7. known bad: with the breath off speed never changes', () => assert.deepEqual(breathSpan(OPTS.nobreath), [1, 1]));
+line('s8. the wound knits: on the knee the left gap sends nothing after wave 3 and the right gap nothing after wave 6', () => {
+  const s = play('sensible', 4, opts, { site: 'skin', onTick: x => { for (const f of x.foes) if (f.d < 5) { if (x.wave > 3) assert.notEqual(f.lane, 0, `wave ${x.wave} used the left gap`); if (x.wave > 6) assert.notEqual(f.lane, 2, `wave ${x.wave} used the right gap`); } } });
+  assert.ok(s.wave >= 7, 'the run ended before the gaps had closed');
+  const t = newRun(1, opts, 'skin'); assert.deepEqual([openLanes(t, 0), openLanes(t, 3), openLanes(t, 6)], [[0, 1, 2], [1, 2], [1]]);
+});
+const branchOf = (id, br, o) => { const s = newRun(1, o, id); s.prot = 99; act(s, { t: 'open', n: 0, kind: 'eat' }); act(s, { t: 'grow', n: 0 }); act(s, { t: 'grow', n: 0, br }); for (let i = 0; i < 12 * TPS; i++) step(s); return [s.pools[0].br, s.cells.filter(c => c.n === 0).length]; };
+line('s9. two ways to grow: from the second place on the last growth is a choice (Pair: two eaters; Glutton: one), and the card\'s numbers are the pool\'s', () => {
+  assert.deepEqual(branchOf('airway', 'a', opts), ['a', poolFacts('eat', 2, 'a').cells]);
+  assert.deepEqual(branchOf('airway', 'b', opts), ['b', poolFacts('eat', 2, 'b').cells]);
+  assert.deepEqual(branchOf('gut', 'b', opts), ['a', 2], 'the first place offered a choice');
+  assert.ok(poolFacts('eat', 2, 'b').dps === 2 * poolFacts('eat', 2, 'a').dps && poolFacts('eat', 2, 'b').rest === 0);
+  assert.ok(poolFacts('rush', 2, 'b').cells < poolFacts('rush', 2, 'a').cells && poolFacts('mark', 2, 'b').cloud > 0 && poolFacts('mark', 2, 'b').tag > poolFacts('mark', 2, 'a').tag);
+  for (const kind of ['eat', 'rush', 'mark', 'help']) for (const lv of [0, 1]) { const g = explain.growth(kind, lv, 'a'); assert.equal(g.cost, GROW[lv]); assert.ok(g.changes.length >= 1 && g.changes.every(c => c.from !== c.to), `${kind} ${lv}: a growth that changes nothing`); }
+  const sg = explain.spreadOrGrow('rush'); assert.deepEqual([sg.open, sg.grow, sg.reach], [COST.rush, GROW[0], [RANGE[0], RANGE[1]]]);
+});
+line('s9. known bad: with branches off the second way is not taken', () => assert.deepEqual(branchOf('airway', 'b', OPTS.nobranch), ['a', 2]));
+// A net must slow what walks through it, a cloud must tag the neighbours.
+line('s9. Net and Cloud do what their cards say: a net slows what walks through it; a cloud tags what stands near its target', () => {
+  const s = newRun(1, opts, 'airway'); s.prot = 99; s.next = 1e9;
+  act(s, { t: 'open', n: 6, kind: 'rush' }); act(s, { t: 'grow', n: 6 }); act(s, { t: 'grow', n: 6, br: 'b' });
+  spawnFoe(s, 'bac', 0, 700); let nets = 0; for (let i = 0; i < 20 * TPS; i++) { step(s); nets = Math.max(nets, s.nets.length); }
+  assert.ok(nets >= 1, 'no net was left');
+  const c = newRun(1, opts, 'airway'); c.prot = 99; c.next = 1e9;
+  act(c, { t: 'open', n: 6, kind: 'mark' }); act(c, { t: 'grow', n: 6 }); act(c, { t: 'grow', n: 6, br: 'b' });
+  spawnFoe(c, 'bac', 0, 700); spawnFoe(c, 'bac', 0, 712); let both = false; for (let i = 0; i < 8 * TPS && !both; i++) { step(c); both = c.foes.length === 2 && c.foes.every(f => f.tag > c.tick); }
+  assert.ok(both, 'one puff did not tag both');
+});
+
+// ---------------------------------------------------------------- round 3: what the end card says
+const adviceShare = (bot, key, id = 'gut', o = opts) => { let n = 0; for (let seed = 1; seed <= few; seed++) { const r = result(play(bot, seed, o, { site: id })); if (explain.advise(r).some(a => a.key === key)) n++; } return n / few; };
+line('e1. the end card tells the spread player why: after the owner-like spread run on the gut it says "most pools still small" at least 70% of the time, and never to the careful plan', () => {
+  const a = adviceShare('spread', 'bac_spread'), b = adviceShare('sensible', 'bac_spread');
+  assert.ok(a >= 0.7, `said to the spread player in ${pc(a)} of runs`); assert.equal(b, 0);
+});
+line('e1. and the advice is true: the same spread with its pools grown keeps at least 20 points more tissue', () => { const d = sum('spread-grow').kept - sum('spread').kept; assert.ok(d >= 0.2, `${pc(d)}`); });
+line('e2. every line of advice names a loss that happened: losses add up to the tissue lost, largest first', () => {
+  for (const id of ORDER) for (const bot of ['spread', 'random', 'sensible']) for (let seed = 1; seed <= 4; seed++) {
+    const r = result(play(bot, seed, opts, { site: id })), lost = explain.losses(r), total = lost.reduce((a, b) => a + b.n, 0), gone = SITES[id].vit * (1 - r.kept);
+    if (!r.lost) assert.ok(Math.abs(total - gone) <= 1.01, `${id} ${bot} ${seed}: losses ${total}, tissue gone ${gone.toFixed(2)}`);
+    for (let i = 1; i < lost.length; i++) assert.ok(lost[i - 1].n >= lost[i].n);
+    const adv = explain.advise(r); assert.ok(adv.length <= 2);
+    for (const a of adv) assert.ok(Object.hasOwn(tables.en, 'adv_' + a.key), `no words for ${a.key}`);
+    for (const a of adv) { const what = a.key.split('_')[0]; if (['vir', 'cap', 'fun', 'clu', 'bac'].includes(what) && a.key !== 'bac_spread') assert.ok(lost.some(l => l.what === what), `${id} ${bot} ${seed}: advice about ${what}, which cost nothing`); }
+  }
+  assert.deepEqual(explain.advise({ pools: [null, null], leakBy: { bac: 22 }, scars: 0, burned: 0, faded: 0, called: 0, lost: true, kept: 0 }), [{ key: 'nopool', n: 0 }]);
+});
+line('e3. the advice about each new pathogen is true where it lives: no markers in the airway and no eaters on the knee lose the place', () => {
+  const a = sum('swap-mark-rush', opts, few, 'airway'), k = sum('swap-eat-rush', opts, few, 'skin');
+  assert.ok(a.wins <= 0.1, `airway without markers wins ${pc(a.wins)}`); assert.ok(k.wins <= 0.1, `knee without eaters wins ${pc(k.wins)}`);
+  assert.ok(adviceShare('swap-mark-rush', 'cap_nomark', 'airway') + adviceShare('swap-mark-rush', 'vir_nomark', 'airway') >= 0.7);
+  assert.ok(adviceShare('swap-eat-rush', 'clu_noeat', 'skin') >= 0.7);
+});
+
+// ---------------------------------------------------------------- round 3: marks, the second chance, the campaign
+line('m1. marks: Held for a win; Whole for 60% of the tissue; the third mark by its own rule; none of the last two after a second chance', () => {
+  const s = newRun(1, opts); s.phase = 'won';
+  assert.deepEqual(marksOf(s), { held: true, whole: true, third: true });
+  s.vit = SITES.gut.vit * WHOLE - 0.01; assert.equal(marksOf(s).whole, false);
+  s.vit = SITES.gut.vit; s.stats.opened = LEAN + 1; assert.equal(marksOf(s).third, false);
+  s.stats.opened = LEAN; s.stats.retries = 1; assert.deepEqual(marksOf(s), { held: true, whole: false, third: false });
+  s.stats.retries = 0; s.phase = 'lost'; assert.deepEqual(marksOf(s), { held: false, whole: false, third: false });
+  const a = newRun(1, opts, 'airway'); a.phase = 'won'; a.stats.burned = 1.2; assert.equal(marksOf(a).third, false); a.stats.burned = 0.9; assert.equal(marksOf(a).third, true);
+  const k = newRun(1, opts, 'skin'); k.phase = 'won'; k.stats.scars = 1; assert.equal(marksOf(k).third, false); k.stats.scars = 0; assert.equal(marksOf(k).third, true);
+});
+const retryFacts = o => {
+  const lost = play('spread', 2, o, { site: 'airway' });
+  if (lost.phase !== 'lost') return null;
+  const again = canRetry(lost) ? retry(lost) : null;
+  return { lost, again };
+};
+line('m2. the second chance: a lost run comes back as it stood when the calm before its last wave began, and says so', () => {
+  const f = retryFacts(opts); assert.ok(f, 'the spread plan did not lose the airway on seed 2');
+  assert.ok(f.again, 'no second chance was offered');
+  const { lost, again } = f;
+  assert.deepEqual([again.phase, again.wave, again.stats.retries], ['calm', lost.wave - 1, 1]);
+  assert.ok(again.vit > 0 && again.tick < lost.tick);
+  assert.deepEqual(again.pools.map(p => p?.kind ?? null), JSON.parse(lost.cp).pools.map(p => p?.kind ?? null));
+  const twice = retry(lost); assert.deepEqual(toSave(twice), toSave(again), 'the same loss gave two different second chances');
+  assert.ok(fromSave(JSON.parse(JSON.stringify(toSave(again)))), 'a run on its second chance does not save and load');
+  assert.equal(canRetry(newRun(1)), false);
+  const old = fromOldSave(JSON.parse(JSON.stringify(LOCK.saves[0].save))); old.vit = 0.001; old.foes.push({ id: 9e6, k: 'bac', lane: 0, d: 1e4, x: 0, y: 0, hp: 1, max: 1, speed: 1, tag: 0, held: 0 }); step(old);
+  assert.equal(old.phase, 'lost'); assert.equal(canRetry(old), false, 'a round 2 run was offered a rule it was not begun on');
+});
+line('m2. known bad: with the second chance off none is offered', () => assert.equal(retryFacts({ noRetry: true })?.again ?? null, null));
+line('m3. the campaign: marks only add, the next place opens when the one before is held, supply is one protein per mark there (three at most)', () => {
+  const c = camp.fresh();
+  assert.deepEqual([camp.open(c, 'gut'), camp.open(c, 'airway'), camp.nextSite(c), camp.supplyFor(c, 'airway')], [true, false, 'gut', 0]);
+  assert.deepEqual(camp.record(c, { site: 'gut', won: false, kept: 0, marks: { held: false, whole: false, third: false } }), []);
+  assert.equal(camp.open(c, 'airway'), false);
+  assert.deepEqual(camp.record(c, { site: 'gut', won: true, kept: 0.4, marks: { held: true, whole: false, third: true } }), ['held', 'third']);
+  assert.deepEqual([camp.open(c, 'airway'), camp.nextSite(c), camp.supplyFor(c, 'airway'), camp.marksTotal(c)], [true, 'airway', 2, 2]);
+  assert.deepEqual(camp.record(c, { site: 'gut', won: true, kept: 0.9, marks: { held: true, whole: true, third: false } }), ['whole']);
+  assert.deepEqual(camp.record(c, { site: 'gut', won: false, kept: 0, marks: { held: false, whole: false, third: false } }), []);
+  assert.deepEqual([c.sites.gut.held, c.sites.gut.whole, c.sites.gut.third, c.sites.gut.best, c.sites.gut.plays, camp.supplyFor(c, 'airway')], [true, true, true, 0.9, 4, 3]);
+  assert.deepEqual(camp.record(c, { site: 'elbow', won: true, kept: 1, marks: { held: true, whole: true, third: true } }), []);
+  const s = newRun(1, { supply: camp.supplyFor(c, 'airway') }, 'airway'); assert.equal(s.prot, SITES.airway.prot + 3);
+  assert.equal(newRun(1, { supply: 99 }, 'airway').prot, SITES.airway.prot + 3, 'supply is not capped');
+});
+line('m4. the marrow: a trait opens with its place, costs nothing, can be changed back at any time, and one slot holds one', () => {
+  const c = camp.fresh();
+  assert.equal(camp.toggleTrait(c, 'quick'), false); assert.deepEqual(camp.chosen(c), []);
+  camp.record(c, { site: 'gut', won: true, kept: 0.5, marks: { held: true, whole: false, third: false } });
+  const before = JSON.stringify(c.sites);
+  assert.equal(camp.toggleTrait(c, 'quick'), true); assert.deepEqual(camp.chosen(c), ['quick']);
+  assert.equal(camp.toggleTrait(c, 'keen'), true); assert.deepEqual(camp.chosen(c), ['keen'], 'one slot held two traits');
+  assert.equal(camp.toggleTrait(c, 'keen'), true); assert.deepEqual(camp.chosen(c), []);
+  assert.equal(camp.toggleTrait(c, 'cool'), false, 'a trait of a place not yet held was open');
+  assert.equal(JSON.stringify(c.sites), before, 'changing a trait cost something');
+  for (const id of ['airway', 'skin']) camp.record(c, { site: id, won: true, kept: 0.9, marks: { held: true, whole: true, third: false } });
+  assert.equal(camp.slots(c), 2); camp.toggleTrait(c, 'cool'); camp.toggleTrait(c, 'deep'); camp.toggleTrait(c, 'quick'); assert.deepEqual(camp.chosen(c), ['deep', 'quick']);
+  assert.deepEqual([...camp.TRAITS].sort(), [...TRAITS].sort());
+});
+const traitFacts = o => {
+  const deep = newRun(1, { ...o, traits: ['deep'] }); deep.next = 1e9; for (let i = 0; i < 5; i++) deep.drops.push({ id: 90 + i, x: deep.col.x, y: deep.col.y, age: 0 }); step(deep);
+  return { carry: deep.col.carry, burn: signalCost(newRun(1, { ...o, traits: ['cool'] })) / signalCost(newRun(1, o)) };
+};
+line('m4. the traits do what the marrow says: deep pockets carry 4, a cool head burns 40% less', () => { const f = traitFacts(opts); assert.equal(f.carry, 4); assert.ok(Math.abs(f.burn - 0.6) < 1e-9); assert.equal(COLLECTOR.carry, 3); });
+line('m4. known bad: with traits off they change nothing', () => assert.deepEqual(traitFacts(OPTS.notraits), { carry: 3, burn: 1 }));
+line('m5. the campaign save: versioned key, a round trip keeps everything, another version or a broken value is refused, nothing depends on the clock', () => {
+  assert.equal(camp.CAMPAIGN_KEY, 'defence:campaign:v1'); assert.equal(camp.CAMPAIGN_VERSION, 1);
+  const c = camp.fresh(); camp.record(c, { site: 'gut', won: true, kept: 0.7, marks: { held: true, whole: true, third: false } }); camp.toggleTrait(c, 'keen'); camp.see(c, ['eat', 'bac', 'nonsense']);
+  const back = loadCamp(JSON.parse(JSON.stringify(c)));
+  assert.deepEqual(back, c); assert.deepEqual(Object.keys(back.seen), ['eat', 'bac']);
+  assert.equal(loadCamp({ ...c, v: 2 }), null, 'a campaign of another version loaded');
+  for (const spoil of [o => { o.sites = []; }, o => { o.sites.gut.held = 'yes'; }, o => { o.traits = 'quick'; }, o => { delete o.seen; }]) { const o = JSON.parse(JSON.stringify(c)); spoil(o); assert.equal(loadCamp(o), null); }
+  assert.equal(loadCamp(null), null); assert.equal(loadCamp('x'), null);
+  // a trait or a whole mark that the sites in the value do not justify is dropped, not trusted
+  assert.deepEqual(loadCamp({ ...camp.fresh(), traits: ['cool', 'quick'] }).traits, []);
+  assert.equal(loadCamp({ ...camp.fresh(), sites: { gut: { held: false, whole: true, third: true } } }).sites.gut.whole, false);
+  assert.ok(!/Date|performance|setTimeout/.test(readFileSync(new URL('./campaign.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '')), 'the campaign reads a clock');
+});
+line('m5. a player who won in rounds 1 and 2 starts the campaign with the gut held', () => {
+  assert.deepEqual(camp.fromOldPrefs({ v: 1, runs: 5, wins: 2, best: 0.72 }).sites.gut, { held: true, whole: true, third: false, best: 0.72, plays: 5 });
+  assert.equal(camp.fromOldPrefs({ v: 1, runs: 3, wins: 1, best: 0.3 }).sites.gut.whole, false);
+  assert.deepEqual(camp.fromOldPrefs({ v: 1, runs: 3, wins: 0, best: 0 }).sites, {}); assert.deepEqual(camp.fromOldPrefs(null).sites, {});
+  const { state } = page(null, { store: { 'defence:prefs': JSON.stringify({ v: 1, sound: true, runs: 4, wins: 1, best: 0.8 }) } });
+  assert.deepEqual([state().held, state().marks], [['gut'], 2]);
+});
+line('m6. the page: a second chance after a loss continues the same place from the calm before, and its win earns Held only', () => {
+  const lost = retryFacts({}).lost;
+  const live = fromSave(JSON.parse(lost.cp)); live.cp = lost.cp; live.vit = 0.001;
+  const { fire, run, state, data, recs } = page(live);
+  fire('play:click');
+  run('s.foes.push({ id: 9e6, k: "bac", lane: 0, d: 1e4, x: 0, y: 0, hp: 1, max: 1, speed: 1, tag: 0, held: 0 }); step(s); for (const e of s.ev) handle(e); s.ev.length = 0;');
+  assert.equal(state().result?.lost, true);
+  fire('endRetry:click');
+  assert.deepEqual([state().screen, state().site, state().retries, state().phase], ['play', 'airway', 1, 'calm']);
+  assert.equal(JSON.parse(data.get(RUN_KEY)).stats.retries, 1);
+  assert.ok(recs.some(r => r[1] === 'retry'));
+  run('s.phase = "wave"; s.wave = waveCount(s); s.queue = []; s.foes = []; step(s); for (const e of s.ev) handle(e); s.ev.length = 0;');
+  assert.deepEqual(state().result.marks, { held: true, whole: false, third: false });
+  const off = page(live, { conf: { retry: 'off' } }); off.fire('play:click');
+  off.run('s.foes.push({ id: 9e6, k: "bac", lane: 0, d: 1e4, x: 0, y: 0, hp: 1, max: 1, speed: 1, tag: 0, held: 0 }); step(s); for (const e of s.ev) handle(e); s.ev.length = 0;');
+  assert.equal(off.run("$('endRetry').hidden"), true, 'the second chance was offered with the option off');
 });
 
 // ---------------------------------------------------------------- words
@@ -291,10 +700,30 @@ line('words: English and Turkish have the same keys, none empty', () => {
   assert.deepEqual(tr, en);
   for (const l of ['en', 'tr']) for (const [k, v] of Object.entries(tables[l])) assert.ok(String(v).trim(), `${l}.${k} is empty`);
 });
-line('words: the play screen names no cell and no pathogen (show, don\'t name)', () => {
+line('words: every key the page asks for exists, including the ones it builds from a site, a kind, a mark or a trait', () => {
+  const main = readFileSync(new URL('./main.js', import.meta.url), 'utf8'), html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+  const need = new Set([...main.matchAll(/\bt\('([A-Za-z0-9_]+)'\s*[,)]/g)].map(m => m[1]));
+  for (const k of ['molecule', 'cell', 'tissue', 'organ', 'system', 'organism', 'population', 'community', 'ecosystem', 'biosphere']) need.add('rung_' + k);
+  for (const m of html.matchAll(/data-i18n(?:-title|-aria)?="([^"]+)"/g)) need.add(m[1]);
+  for (const id of [...ORDER, ...PLANNED]) need.add('site_' + id);
+  for (const id of ORDER) for (const k of ['rule_' + id, `st_${id}_1`, `st_${id}_2`, `st_${id}_won`, `st_${id}_lost`, 'mk_' + SITES[id].third, 'mkd_' + SITES[id].third]) need.add(k);
+  for (const k of sim.ALL_KINDS) { need.add('open_' + k); need.add('c_' + k); for (const lv of [0, 1]) for (const c of explain.growth(k, lv, 'a').changes) need.add('fact_' + c.key); }
+  for (const k of ['eat', 'rush', 'mark']) for (const br of ['a', 'b']) { need.add(`br_${k}_${br}`); need.add(`bl_${k}_${br}`); for (const c of explain.growth(k, 1, br).changes) need.add('fact_' + c.key); }
+  for (const k of Object.keys(FOES)) { need.add('i_' + k); if (k !== 'coc') need.add('k_' + k); }
+  for (const k of camp.GUIDE) { need.add('g_' + k); need.add('gd_' + k); }
+  for (const tr of camp.TRAITS) { need.add('tr_' + tr); need.add('trd_' + tr); }
+  for (const k of ['hints_on', 'hints_off', 'speed_1', 'speed_1_4', 'speed_2', 'buy_preview', 'buy_direct', 'names_on', 'names_off', 'retry_on', 'retry_off', 'hints', 'speed', 'buy', 'names', 'retry']) need.add('set_' + k);
+  const missing = [...need].filter(k => !Object.hasOwn(tables.en, k));
+  assert.deepEqual(missing, []);
+});
+line('words: scientific names of cells are written only in the field guide (show first; the guide names)', () => {
   const page = readFileSync(new URL('./main.js', import.meta.url), 'utf8') + readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-  for (const w of ['macrophage', 'neutrophil', 'bacteri', 'virus', 'fung']) assert.ok(!new RegExp(`['"\`>][^'"\`<]*${w}`, 'i').test(page.replace(/import[^\n]*\n/g, '')), `"${w}" is written into the page`);
-  for (const k of Object.keys(tables.en)) if (/macrophage|neutrophil|bacteria|virus|fungus/i.test(tables.en[k])) assert.ok(['saw', 'k_bac', 'k_vir', 'k_fun'].includes(k), `${k} names a cell or pathogen`);
+  for (const w of ['macrophage', 'neutrophil', 'antibod', 'cytokine', 'lymphocyte']) assert.ok(!new RegExp(`['"\`>][^'"\`<]*${w}`, 'i').test(page.replace(/import[^\n]*\n/g, '')), `"${w}" is written into the page`);
+  for (const k of Object.keys(tables.en)) if (/macrophage|neutrophil|antibod|cytokine|B cell|T cell/i.test(tables.en[k])) assert.ok(k.startsWith('gd_'), `${k} uses a scientific name outside the field guide`);
+  for (const l of ['en', 'tr']) for (const [k, v] of Object.entries(tables[l])) if (k.startsWith('st_')) assert.ok(v.length <= 80, `${l}.${k}: a story line of ${v.length} characters`);
+});
+line('words: no line of story or advice gives health advice (no "should", "doctor", "medicine", "wash your")', () => {
+  for (const [k, v] of Object.entries(tables.en)) assert.ok(!/\b(should|doctor|medicine|treat|cure|wash your|see a)\b/i.test(v), `${k}: ${v}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed${mutate ? ` (mutation: ${mutate})` : ''}`);

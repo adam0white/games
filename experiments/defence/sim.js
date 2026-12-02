@@ -58,7 +58,7 @@ const DROP_LIFE = 30, CARRY = 3, COLLECTOR_RATE = 1.6, COLLECTOR_TOP = 50;
 const FUNGUS_DRAG = 0.5;               // a held fungus moves at this share of its speed
 const HOST_EVERY = 16, INCUBATE = 7, SHED_EVERY = 6, SHEDS = 5, SCAR = 2;
 export const TRAITS = ['quick', 'patient', 'keen', 'cool', 'deep'];
-const TRAIT = { quick: 1.25, keen: 5, cool: 0.6, deep: 4 };
+const TRAIT = { quick: 1.25, patient: 0.5, keen: 5, cool: 0.6, deep: 4 };
 export const WHOLE = 0.6;               // the Whole mark: tissue kept
 export const LEAN = 5;                  // the Lean mark: pools opened at most
 export const CALM_BURN = 1;             // the Calm mark: tissue lost to inflammation at most
@@ -396,7 +396,7 @@ function cells(s) {
       if (tgt) {
         if (moveTo(c, tgt.x, tgt.y, sp) <= foeRadius(tgt) + 8) {
           tgt.held = c.id; tgt.grip = glut; c.hold = 1; hurt(s, tgt, EAT.dps * (glut ? EAT.glut : 1) * (tgt.k === 'clu' ? EAT.vsCluster : 1) * rate * DT, 'eat');
-          if (tgt.dead) { c.tgt = null; c.hold = 0; c.rest = glut || has(s, 'patient') ? 0 : s.tick + Math.round(EAT.rest / rate * TPS); }
+          if (tgt.dead) { c.tgt = null; c.hold = 0; c.rest = glut ? 0 : s.tick + Math.round(EAT.rest * (has(s, 'patient') ? TRAIT.patient : 1) / rate * TPS); }
         }
       } else if (c.host != null) {
         const h = s.hosts[c.host];

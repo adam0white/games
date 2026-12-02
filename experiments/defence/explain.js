@@ -1,6 +1,6 @@
 // Body Defence: what the cards say, worked out from the rules. Pure (no window), so check.mjs can hold every claim
 // against the sim. The page turns the keys into words (words.js) and pictures (art.js).
-import { VERSUS, FOES, COST, GROW, RANGE, SITES, poolFacts, signalCost, SIGNAL, LEAN } from './sim.js';
+import { VERSUS, FOES, COST, GROW, RANGE, SITES, poolFacts, signalCost, SIGNAL, LEAN, WHOLE } from './sim.js';
 
 // A kind's card: which of this site's pathogens it is for (2 in VERSUS) and which it cannot touch (0).
 export function versus(kind, siteId) {
@@ -37,10 +37,11 @@ export function losses(r) {
 // Every line is a claim about the rules that check.mjs measures (see "advice" there).
 export function advise(r) {
   const pools = r.pools.filter(Boolean), has = k => pools.some(p => p.kind === k), out = [];
-  const small = pools.filter(p => p.lv === 0).length;
   const add = (key, n = 0) => { if (out.length < 2 && !out.some(o => o.key === key)) out.push({ key, n }); };
   if (!pools.length) return [{ key: 'nopool', n: 0 }];
   const lost = losses(r), total = lost.reduce((a, b) => a + b.n, 0);
+  // many pools and none grown all the way: the first thing to say, whatever came through
+  if (pools.length > LEAN && !pools.some(p => p.lv === 2) && (r.lost || r.kept < WHOLE)) add('bac_spread', pools.length);
   for (const { what, n } of lost) {
     if (n < 2 && n < total * 0.25) continue;
     if (what === 'vir') add(has('mark') ? 'vir_more' : 'vir_nomark', n);
@@ -48,11 +49,10 @@ export function advise(r) {
     else if (what === 'cap') add(has('mark') ? 'cap_late' : 'cap_nomark', n);
     else if (what === 'fun') add(has('eat') ? 'fun_signal' : 'fun_noeat', n);
     else if (what === 'clu') add(has('eat') ? 'clu_more' : 'clu_noeat', n);
-    else if (what === 'bac') add(pools.length > LEAN && small >= pools.length / 2 ? 'bac_spread' : has('rush') ? 'bac_grow' : 'bac_norush', pools.length);
+    else if (what === 'bac') add(has('rush') ? 'bac_grow' : 'bac_norush', n);
     else if (what === 'burn') add('burn', n);
   }
   if (r.faded >= 10) add('faded', r.faded);
   if (r.lost && r.called >= 3) add('called', r.called);
-  if (!out.length && r.won && r.kept < 0.6 && pools.length > LEAN && small >= pools.length / 2) add('bac_spread', pools.length);
   return out;
 }
