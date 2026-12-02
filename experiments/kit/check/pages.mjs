@@ -440,6 +440,9 @@ export const pageRuns = {
     for (const file of ['index.html', 'hub.js', 'hub.css']) assert.doesNotMatch(await (await page.request.get(`${base}/all/${file}`)).text(), /look\.wall|Duvar|\bwall\(|data-look="wall"|def: 'wall'|\|\| 'wall'|'wall', 'trailer'/, `${file} has no Wall look`);
     assert.doesNotMatch(await (await page.request.get(`${base}/all/hub.css`)).text(), /wall/i, 'hub.css has no Wall rules');
     const cardHrefs = () => page.$$eval('#main a.card', cards => cards.map(a => a.getAttribute('href')));
+    // Crumbwar's card shows Feast, so its Play opens Feast (owner, 2026-12-02, lab-1dlc); every other card opens the catalog address.
+    const PLAY = { '/crumbwar/': '/crumbwar/feast/' }, played = href => PLAY[href] ?? href;
+    for (const href of Object.values(PLAY)) assert.ok(linkTarget(href), `${href} is a page in this checkout`);
     const stripSlugs = () => page.$$eval('.trailer .dot', dots => dots.map(d => d.dataset.slug));
     // The preload asks for the same file the first card does, in each look (the inline script and hub.js agree).
     const preloadMatches = () => page.evaluate(() => { const link = document.querySelector('link[rel=preload][as=image]'), img = document.querySelector('#main a.card img'); return !!link && link.imageSrcset === img.getAttribute('srcset') && link.imageSizes === img.sizes; });
@@ -510,7 +513,7 @@ export const pageRuns = {
       assert.equal(await page.getAttribute(`#who [data-who="${who}"]`, 'aria-pressed'), 'true');
       assert.equal(new URL(page.url()).searchParams.get('who'), who === 'all' ? null : who, `filter ${who}: the address carries it`);
       assert.equal(await page.isVisible('#also'), who === 'friend' && SMALL.length > 0, `filter ${who}: the small games' two-player line only under With a friend`);
-      await page.click('#view'); assert.deepEqual(await cardHrefs(), want, `filter ${who}, List`); await page.click('#view');
+      await page.click('#view'); assert.deepEqual(await cardHrefs(), want.map(played), `filter ${who}, List`); await page.click('#view');
     }
     // The filter survives a reload and a trip away and Back.
     await page.click('#who [data-who="online"]'); await page.reload(); await ready();
@@ -693,9 +696,10 @@ export const pageRuns = {
     await page.click('.kit-lang-dialog .close'); await page.unroute('**/lab-api/lang-request');
     assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('kit-lang-ask')), true, 'closing returns the focus to "+"');
     await page.click('#view');
-    assert.deepEqual(await cardHrefs(), MAIN.map(([href]) => `${href}?lang=tr`), 'the cards carry the language into the games');
-    assert.match(await page.textContent('#main a.card[href^="/exile/"] .how'), /Yalnızca İngilizce/, 'Exile says it is in English only');
-    assert.equal(await page.evaluate(() => [...document.querySelectorAll('#main a.card:not([href^="/exile/"]) .how')].some(h => /İngilizce/.test(h.textContent))), false, 'and no other game does');
+    assert.deepEqual(await cardHrefs(), MAIN.map(([href]) => `${played(href)}?lang=tr`), 'the cards carry the language into the games');
+    // Exile, and Cinderhill until its campaign is translated (owner, 2026-12-02, lab-094; translation lab-5w7.79).
+    for (const slug of ['exile', 'cinderhill']) assert.match(await page.textContent(`#main a.card[href^="/${slug}/"] .how`), /Yalnızca İngilizce/, `${slug} says it is in English only`);
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('#main a.card:not([href^="/exile/"]):not([href^="/cinderhill/"]) .how')].some(h => /İngilizce/.test(h.textContent))), false, 'and no other game does');
     await page.click('#view');
     await page.click('#lang'); assert.equal(new URL(page.url()).searchParams.has('lang'), false, 'back to English: the address drops the language');
     await page.reload(); await ready(); assert.equal(await page.textContent('h1'), TITLE.en, 'and a reload stays in English');
@@ -1039,7 +1043,7 @@ export const pageRuns = {
     assert.equal(await page.$eval('#boardsStatus', e => { const r = e.getBoundingClientRect(); return r.width <= 1 && r.height <= 1; }), true, '"Tables loaded." is for screen readers only');
     assert.equal(await page.getAttribute('link[rel="icon"][type="image/svg+xml"]', 'href'), '/all/icon.svg');
     assert.equal((await page.request.get(`${base}/favicon.ico`)).status(), 200, 'the browser\'s own /favicon.ico ask is answered');
-    assert.equal(await page.textContent('#peopleToday'), '5 people played today');
+    assert.equal(await page.textContent('#peopleToday'), '5 people shared a score today');
     const rows = await page.$$eval('.board .row', rows => rows.map(r => ({ chip: !!r.querySelector('.bot'), name: r.querySelector('.nm').textContent, place: r.querySelector('.place').textContent, fits: r.scrollWidth <= r.clientWidth + 1 })));
     assert.ok(rows.length >= 6 && rows.every(r => !r.chip && !/ bot$/.test(r.name)), 'the rows are people');
     const pars = await page.$$eval('.board .par', ps => ps.map(p => [p.querySelector('.nm').textContent, !!p.querySelector('.bot')]));
@@ -1128,7 +1132,7 @@ export const pageRuns = {
     await page.goto(`${base}/?lang=en`); await until(page, () => document.querySelector('#today .ts-pulse')?.textContent, 'the Today row\'s line');
     assert.equal(await page.getAttribute('#today', 'href'), '/today/');
     assert.deepEqual(await page.$$eval('#today .ts-chip', c => c.map(x => [x.classList.contains('done'), x.textContent])), [[true, "✓Done today: Today's river"], [true, "✓Done today: Today's field"], [false, 'Daily evening']]);
-    assert.equal(await page.textContent('#today .ts-pulse'), "5 people played today · Today's river: best today 1,240", 'no player named on the root page');
+    assert.equal(await page.textContent('#today .ts-pulse'), "5 people shared a score today · Today's river: best today 1,240", 'no player named on the root page');
     assert.equal(await page.getAttribute('#today', 'aria-label'), null, 'the link\'s own text is its name');
     await until(page, () => [...document.querySelectorAll('#today .chip-art')].length === 3 && [...document.querySelectorAll('#today .chip-art')].every(f => f.dataset.filled && getComputedStyle(f).backgroundImage !== 'none'), 'each chip with its game drawn');
     { const size = page.viewportSize(); await page.setViewportSize({ width: 320, height: 640 }); await page.waitForTimeout(400);

@@ -2156,6 +2156,9 @@ let albumIndex = 0, albumFrom = 'menu';
 function savePage(outcome) {
   const chapters = s.chapters.map(c => ({ portrait: c.portrait, photos: c.photos }));
   if (outcome === 'left' && chapters.length === s.chapter) chapters.push(keepsake(s, false));
+  // A life left with no face named adds no page (owner, 2026-12-02, lab-irr): the album is the people met, and an empty
+  // page would push a real one out of the last ALBUM_LIMIT. Pages already saved stay.
+  if (outcome === 'left' && !chapters.some(c => c.portrait)) return;
   // size: how many chapters the life had (a case may be one or two); pages from before the case book have three.
   save.album = [...save.album, { outcome, chapters, ...(total() < 3 ? { size: total() } : {}) }].slice(-ALBUM_LIMIT);
   store();

@@ -29,14 +29,17 @@ const LARGE = new Set(['lantern']);
 // Per game: the Turkish of the catalog's line (the game's own Turkish name is the catalog's trTitle), and one tag
 // that sets the game apart (lines, tags and order chosen 2026-11-29 by blind judging, experiments/all/NOTES.md). `focus`: how far down the picture (in %) the play is, so the
 // Trailer's wide cut of a 4:5 picture keeps it. `key` tags show on every card in both looks.
+// `enOnly`: the Turkish card says "English only" (Exile; Cinderhill, owner 2026-12-02, lab-094: most of its campaign is
+// English until lab-5w7.79). `play`: where the card's Play goes when that is not the catalog address (Crumbwar's picture
+// shows Feast, so Play opens Feast; owner 2026-12-02, lab-1dlc). The catalog address still names the game everywhere else.
 const FACTS = {
   lantern: { focus: 72, start: true, fact: 'endless', tr: 'Küçük bir tekneyi karanlık nehirde yönet, alevini şafağa kadar yanık tut.' },
   'ant-promotion': { focus: 50, fact: 'animals52', tr: 'Karınca olarak başla, senden zayıf hayvanları ye ve sırada ne olacağını seç.' },
   kitchen: { focus: 45, fact: 'cart', tr: 'Düşen yiyecekleri tepsiyle yakala ve misafirlerin siparişleri için pişir.' },
-  cinderhill: { focus: 50, fact: 'rts', tr: 'Yuva kaz, yiyeceğe koku izleri çiz ve rakip karınca kolonisinden uzun yaşa.' },
+  cinderhill: { focus: 50, fact: 'rts', enOnly: true, tr: 'Yuva kaz, yiyeceğe koku izleri çiz ve rakip karınca kolonisinden uzun yaşa.' },
   exile: { focus: 45, fact: 'computer', key: true, enOnly: true, tr: 'Ormanda bir kamp kur, baskını püskürt, sonra kardeşinin kalesine yürü.' },
   haul: { focus: 40, fact: 'duel45', bot: true, tr: '20 karıncayı krakeri eve çekmekle şeker toplamak arasında böl.' },
-  crumbwar: { focus: 50, fact: 'bots', tr: 'Kalabalık bir odada bir koloni yönet: yiyeceği eve taşı, rakipleri ısır, büyü.' },
+  crumbwar: { focus: 50, fact: 'bots', play: '/crumbwar/feast/', tr: 'Kalabalık bir odada bir koloni yönet: yiyeceği eve taşı, rakipleri ısır, büyü.' },
 };
 const W = words({
   en: {
@@ -273,7 +276,7 @@ function heat(card) {
 
 // ---------- the two looks ----------
 function card(game, i, sizes, opts) {
-  const a = el('a', 'card game'); a.href = game.href + langQuery(); a.dataset.slug = game.slug;
+  const a = el('a', 'card game'); a.href = (game.play || game.href) + langQuery(); a.dataset.slug = game.slug;
   const pic = shot(game, { eager: i === 0, sizes, big: !!opts?.lead });
   if (game.focus != null) pic.style.setProperty('--focus', `${game.focus}%`);
   a.append(pic, words3(game, opts)); heat(a); return a;

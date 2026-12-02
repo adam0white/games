@@ -777,15 +777,10 @@ async function puzzleTour(page, tag, seed) {
   await finger(page, '#pause', [['pointerdown', 0, 0]]);
   await page.click('#toMenu');
   assert.equal((await state(page)).puzzle, null, 'Menu leaves no puzzle open');
-  const next = (await saved()).album;
-  assert.deepEqual(next[0], album[0], 'a second run keeps the first album page');
-  assert.equal(next[1].outcome, 'left');
-  assert.equal(next[1].chapters[0].portrait, null, 'an unnamed face is not added to the album');
+  // Leaving with no face named adds no page (owner, 2026-12-02, lab-irr).
+  assert.deepEqual((await saved()).album, album, 'an empty exit adds no album page and keeps the first');
   await page.click('#menuAlbum');
-  assert.equal(await page.textContent('#albumCount'), '2 / 2');
-  await page.click('#albumPrev');
-  assert.equal(await page.textContent('#albumCount'), '1 / 2');
-  await page.click('#albumNext');
+  assert.equal(await page.textContent('#albumCount'), '1 / 1');
   await page.click('#albumBack');
 }
 
@@ -1069,6 +1064,10 @@ async function languageTour(browser, device, phone) {
       const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('borrowed-save')).album);
       assert.equal((await state(page)).albumPage, keep, 'the keepsake button opens that page');
       assert.ok(kept[keep].chapters.some(c => c.portrait && roleId(c.portrait) === found[1].id), 'the keepsake page holds the picked role');
+      // The arrows turn the page (this was checked on an empty exit's page until those stopped being saved, lab-irr).
+      assert.ok(kept.length > 1, 'the album has more than one page here');
+      await page.locator(keep > 0 ? '#albumPrev' : '#albumNext').tap();
+      await until(page, k => window.borrowedState().albumPage !== k, 'an arrow turns the album page', 8000, keep);
       await page.locator('#albumBack').tap();
       await until(page, () => window.borrowedState().screen === 'menu', 'menu after the keepsake');
       await page.locator('#play').tap();
