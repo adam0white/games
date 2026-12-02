@@ -108,7 +108,8 @@ const toScreen = (x, y) => ({ x: Math.round(V.ox + x * V.s), y: Math.round(V.oy 
 
 // ---------------------------------------------------------------- play state
 let screen = 'menu', paused = false, sel = null, acc = 0, last = now(), sparks = [], firstOpenAt = null, playAt = null, lastClear = 0, frames = 0;
-let hold = null; // a signal being held: { n, t0 }
+const SIGNAL_HOLD_MS = 700;
+let hold = null; // a signal being held: { n, pointerId, t0 }
 const playing = () => screen === 'play' && !paused && s && !done(s);
 
 function beginRun() {
@@ -187,8 +188,10 @@ function frame() {
     try { while (acc >= DT && !done(s)) { step(s); for (const e of s.ev) handle(e); s.ev.length = 0; acc -= DT; } }
     catch (err) { console.error(err); forget(); s = null; show('menu'); }
   }
-  if (screen === 'play' && !paused && s && !done(s)) {
-    if (hold) { const p = (tn - hold.t0) / 0.7; $('p_signal').style.setProperty('--fill', `${Math.min(100, p * 100)}%`); if (p >= 1) { act(s, { t: 'signal', n: hold.n }); for (const e of s.ev) handle(e); s.ev.length = 0; endHold(); } }
+  if (playing() && hold) {
+    const progress = (performance.now() - hold.t0) / SIGNAL_HOLD_MS;
+    sig.style.setProperty('--fill', `${Math.min(100, progress * 100)}%`);
+    if (progress >= 1) completeSignal(hold.n);
   }
   draw(tn);
   if (screen === 'play') hud();
@@ -280,12 +283,21 @@ $('p_grow').addEventListener('click', () => {
 // The signal is held, not tapped: the button fills over 0.7 s; letting go early cancels. A keyboard press signals at once.
 const sig = $('p_signal');
 sig.addEventListener('pointerdown', e => {
-  e.preventDefault(); if (sel === null || !playing()) return;
+  e.preventDefault(); if (sel === null || !playing() || hold) return;
   if (!canSignal(s, sel)) { act(s, { t: 'signal', n: sel }); for (const ev of s.ev) handle(ev); s.ev.length = 0; return; }
-  hold = { n: sel, t0: now() }; sig.setPointerCapture?.(e.pointerId); fx('charge', () => tone(220, 0.7, 0.03, 'sine', 200), null);
+  hold = { n: sel, pointerId: e.pointerId, t0: performance.now() }; sig.setPointerCapture?.(e.pointerId); fx('charge', () => tone(220, 0.7, 0.03, 'sine', 200), null);
 });
 function endHold() { hold = null; sig.style.setProperty('--fill', '0%'); lastHud = ''; }
-for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) sig.addEventListener(ev, () => { if (hold) { endHold(); fx('cancel', () => tone(180, 0.1, 0.03, 'sine'), null); } });
+function completeSignal(n) {
+  endHold(); act(s, { t: 'signal', n });
+  for (const e of s.ev) handle(e);
+  s.ev.length = 0;
+}
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) sig.addEventListener(type, e => {
+  if (!hold || hold.pointerId !== e.pointerId) return;
+  if (type === 'pointerup' && playing() && performance.now() - hold.t0 >= SIGNAL_HOLD_MS) completeSignal(hold.n);
+  else { endHold(); fx('cancel', () => tone(180, 0.1, 0.03, 'sine'), null); }
+});
 sig.addEventListener('click', e => { if (e.detail === 0 && sel !== null && playing()) { act(s, { t: 'signal', n: sel }); for (const ev of s.ev) handle(ev); s.ev.length = 0; } });
 
 addEventListener('keydown', e => {

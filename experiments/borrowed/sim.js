@@ -811,6 +811,7 @@ export function guess(s, i) {
   s.path = []; s.anim = null;
   if (right) s.right++;
   else s.life -= wrongCost(s);
+  s.score = s.right * SELF_POINTS;
   s.events.push({ type: 'guess', i, right, proven: s.proven, chapter: s.chapter, cost: right ? 0 : wrongCost(s) });
   if (s.life <= 0) { fade(s, right); return right; }
   record(s, right);

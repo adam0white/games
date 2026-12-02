@@ -146,7 +146,7 @@
 <script type="module">
 import {
   newRun, step, walkTo, use, ready, guess, nextChapter, consistent, tileOf, dailySeed, roleId,
-  ABILITIES, COST, LIFE, LEAP_TICKS, DT, FACES, wrongCost, CHAPTERS, SELF_POINTS, PICK, SHOW, pickLie, showMe, later, keepsake, solvePuzzle,
+  ABILITIES, COST, LIFE, LEAP_TICKS, DT, FACES, wrongCost, CHAPTERS, SELF_POINTS, PICK, SHOW, pickLie, showMe, later, keepsake, solvePuzzle, years,
 } from './sim.js';
 import { place, person, pet, portrait, value, kindIcon, abilityIcon, hand, candle, flame, star, hat, tool, roundRect, INK, CREAM, GOLD, ABILITY_COLOUR } from './art.js';
 import { read, readJson, write } from '../kit/save.js';
@@ -199,7 +199,7 @@ function store() {
   if (write(KEY, text)) saveText = text;
 }
 syncSave();
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const urlSeed = query.has('seed') ? Number(query.get('seed')) >>> 0 : null;
 
 // ---------------------------------------------------------------- sound
@@ -373,11 +373,11 @@ function begin(kind = 'case', n = 0) {
   mode = daily ? 'daily' : urlSeed !== null ? 'free' : 'case';
   caseN = mode === 'case' ? (n || nextCase(save.book)) : 0;
   const d = new Date();
-  dayKey = today();
+  dayKey = today(d);
   const tries = save.book.tries[caseN] ?? 0;
-  seed = urlSeed ?? (daily ? dailySeed(d.getFullYear(), d.getMonth() + 1, d.getDate()) : caseSeed(caseN, tries));
+  seed = daily ? dailySeed(d.getFullYear(), d.getMonth() + 1, d.getDate()) : (urlSeed ?? caseSeed(caseN, tries));
   const plan = mode === 'case' ? planOf(caseN, { pace: opts.get('pace') }) : undefined;
-  s = newRun(seed, { lies: LIES, plan });
+  s = newRun(seed, { lies: daily || LIES, plan });
   if (mode === 'case') { save.book.tries[caseN] = tries + 1; store(); }
   shownLife = s.life; touched = false; newRoles = 0; counting = false; scoringLine();
   hints.ability = {};
@@ -634,7 +634,8 @@ function puzzleTap(x, y) {
 const stuckPuzzle = () => !!pz && !pz.practice && !pz.fx && solvePuzzle(s.faces, s.known, pz.spot.puzzle, s.exposed) < 0;
 function layoutPuzzle() {
   const practice = !!pz.practice, form = pz.spot.puzzle.form;
-  const cw0 = Math.min(W - safe.l - safe.r, 460);
+  const sideBySide = W > H && H - safe.t - safe.b < 540 && form === 'lie';
+  const cw0 = Math.min(W - safe.l - safe.r, sideBySide ? 680 : 460);
   const bottom = H - safe.b - 12, bh = 52, bw = Math.min(176, (cw0 - 36) / 2);
   puzzleTop = safe.t + 76; // over the face row: the puzzle shows the faces itself
   const by = bottom - bh, cx = W / 2;
@@ -645,21 +646,24 @@ function layoutPuzzle() {
   // a stuck puzzle with a never photo has three lines over the photos (missing clue, price, never)
   const gap = 12, top = puzzleTop + (form === 'signed' ? 104 : practice ? 56 : 75) + (!practice && hasNever(pz.spot.puzzle) && stuckPuzzle() ? 16 : 0);
   const limit = practice ? bottom : by - 12;
-  const cw = Math.min((cw0 - 32 - gap) / 2, 190);
+  const faceW = sideBySide ? cw0 / 2 : cw0;
+  const photoX = cx - (sideBySide ? cw0 / 4 : 0), faceX = 2 * cx - photoX;
+  const cw = Math.min((faceW - 32 - gap) / 2, 190);
   const available = limit - top;
   const ch = form === 'torn' ? Math.min(94, available * 0.24)
     : Math.min(cw * 1.06, available * (practice ? 0.52 : 0.48));
   const refH = form === 'torn' ? ch * 0.73 : practice && form === 'lie' ? 62 : 0;
   const refY = top + (practice ? Math.min(76, available * 0.15) : 0)
     + (!practice && form === 'lie' ? 10 : 0);
-  reference = refH ? { x: cx - cw / 2, y: refY, w: cw, h: refH } : null;
+  reference = refH ? { x: photoX - cw / 2, y: refY, w: cw, h: refH } : null;
   const y = refY + (refH ? refH + 23 : 0);
-  puzzleCards = [0, 1].map(i => ({ x: cx + (i ? gap / 2 : -gap / 2 - cw), y, w: cw, h: ch }));
-  const fy = y + ch + 39, fg = 8;
-  const pw3 = Math.min(106, (cw0 - 42 - 2 * fg) / 3, (limit - fy - fg) / 2);
-  const cols = pw3 >= 68 ? 3 : FACES;
-  const pw = cols === 3 ? pw3 : Math.min(64, (cw0 - 30 - 5 * fg) / FACES, limit - fy);
-  puzzleFaces = { x0: (W - (pw * cols + fg * (cols - 1))) / 2, y: fy, pw, gap: fg, cols };
+  puzzleCards = [0, 1].map(i => ({ x: photoX + (i ? gap / 2 : -gap / 2 - cw), y, w: cw, h: sideBySide ? Math.min(ch, limit - y) : ch }));
+  const fy = sideBySide ? top : y + ch + (practice ? 44 : 39), fg = practice ? 10 : 8;
+  const pw3 = Math.min(106, (faceW - 42 - 2 * fg) / 3, (limit - fy - fg) / 2);
+  const cols = practice || sideBySide || pw3 >= 68 ? 3 : FACES;
+  const pw = practice ? Math.min(92, (faceW - 36 - 2 * fg) / 3, limit - fy)
+    : cols === 3 ? pw3 : Math.min(64, (faceW - 30 - 5 * fg) / FACES, limit - fy);
+  puzzleFaces = { x0: faceX - (pw * cols + fg * (cols - 1)) / 2, y: fy, pw, gap: fg, cols, sideBySide };
 }
 // One thing of a person, drawn big: a hat on a head, a held thing, a pet.
 function thing(d, v, x, y, R, time, ctx = g) {
@@ -872,9 +876,10 @@ function puzzleScene(time) {
     });
   } else if (reference && practice) {
     const { y } = reference;
+    const x = reference.x + reference.w / 2;
     g.fillStyle = '#e9d6ac';
-    g.beginPath(); g.arc(cx, y + 27, 31, 0, TAU); g.fill();
-    value(g, ...z.clue, cx, y + 27, 24, time);
+    g.beginPath(); g.arc(x, y + 27, 31, 0, TAU); g.fill();
+    value(g, ...z.clue, x, y + 27, 24, time);
   }
   const exposed = practice && signed ? [z.seal] : s.exposed;
   const sealY = ty + (practice ? 52 : 60);
@@ -883,7 +888,7 @@ function puzzleScene(time) {
   const cueSide = Math.floor((time * 0.68) % 2);
   if (comparing && practice && !torn) {
     if (signed || reference) {
-      const from = { x: cx, y: signed ? sealY + 20 : reference.y + 56 };
+      const from = signed ? { x: cx, y: sealY + 20 } : { x: reference.x + reference.w / 2, y: reference.y + 56 };
       for (const [i, card] of puzzleCards.entries()) {
         const related = signed ? i === target : i !== target;
         if (signed && !related) continue;
@@ -973,11 +978,9 @@ function puzzleScene(time) {
       g.restore();
     }
     if (z.form === 'lie') {
-      const bottom = puzzleCards[0].y + puzzleCards[0].h;
-      const p = Math.min(92, (Math.min(W, 440) - 56) / 3, H - safe.b - bottom - 57), gap = 10;
-      const start = cx - (3 * p + 2 * gap) / 2, y = bottom + 44;
+      const { x0, y, pw: p, gap } = puzzleFaces;
       practiceFaces.forEach((f, i) => {
-        const x = start + i * (p + gap), fits = f[z.clue[0]] === z.clue[1];
+        const x = x0 + i * (p + gap), fits = f[z.clue[0]] === z.clue[1];
         portrait(g, f, x, y, p, p, 0, { age: 0, dim: !fits });
         if (fits) trueMark(x + p - 9, y + 9, 7);
         else cross(x + p - 9, y + 9, 4, BAD, 2.5);
@@ -991,7 +994,8 @@ function puzzleScene(time) {
 
   const F = puzzleFaces, C = consistent(s.faces, s.known);
   if (compared) for (const [i, card] of puzzleCards.entries()) if (reduced || i === cueSide) {
-    arrow(g, card.x + card.w / 2, F.y - 20, Math.PI / 2, GOOD);
+    if (F.sideBySide) arrow(g, F.x0 - 16, F.y + F.pw / 2, 0, GOOD);
+    else arrow(g, card.x + card.w / 2, F.y - 20, Math.PI / 2, GOOD);
   }
   s.faces.forEach((face, i) => {
     const x = F.x0 + (i % F.cols) * (F.pw + F.gap), y = F.y + Math.floor(i / F.cols) * (F.pw + F.gap);
@@ -1196,7 +1200,7 @@ function lifeTitle(outcome, recovered) {
   if (outcome === 'mistaken') return t(['none', 'one', 'mostly'][recovered] ?? 'remembered');
   return t(outcome === 'left' ? 'unfinished' : outcome);
 }
-const yearsLeft = () => t('yearsLeft', { n: num(Math.ceil(Math.max(0, s.life))) });
+const yearsLeft = () => t('yearsLeft', { n: num(years(s)) });
 const total = () => (s?.last ?? CHAPTERS.length - 1) + 1;
 const fullLife = () => s?.plan?.life ?? LIFE;
 // "Low": a fifth of this run's candle (never under the classic 12 years).
@@ -2114,7 +2118,7 @@ $('galleryKeepsake').addEventListener('click', () => { if (galleryPick?.page >= 
 function drawGallery() {
   const rect = gal.getBoundingClientRect();
   if (!rect.width) return;
-  if (gal.width !== Math.round(rect.width * dpr)) { gal.width = Math.round(rect.width * dpr); gal.height = Math.round(rect.height * dpr); }
+  if (gal.width !== Math.round(rect.width * dpr) || gal.height !== Math.round(rect.height * dpr)) { gal.width = Math.round(rect.width * dpr); gal.height = Math.round(rect.height * dpr); }
   const w = rect.width, h = rect.height, time = clock / 60;
   gg.setTransform(dpr, 0, 0, dpr, 0, 0); gg.clearRect(0, 0, w, h);
   const cell = Math.min(w / 8, h / 2), r = cell * 0.4, x0 = (w - cell * 8) / 2 + cell / 2;
@@ -2387,8 +2391,9 @@ addEventListener('keydown', e => {
   }
   if (screen === 'chapter') { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goNext(); } return; }
   if (screen === 'puzzle') {
+    if (e.repeat) return;
     const n = '123'.indexOf(e.key);
-    if (n >= 0 && !e.repeat) selectPhoto(n);
+    if (n >= 0) selectPhoto(n);
     else if (e.key === 'Backspace' || e.key === 'Escape') puzzleAct(() => later(s));
     else if (e.key === 's' || e.key === '?') puzzleAct(() => showMe(s));
     return;
@@ -2399,6 +2404,7 @@ addEventListener('keydown', e => {
   if (vignette) { vignette.k = Math.max(vignette.k, VIG_SHOW); return; }
   const dir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] }[e.key];
   if (dir) { e.preventDefault(); const t = s.path.length ? s.path[s.path.length - 1] : tileOf(s); walkTo(s, t.x + dir[0], t.y + dir[1]); return; }
+  if (e.repeat) return;
   const n = '1234'.indexOf(e.key);
   if (n >= 0) { press(ABILITIES[n].id); return; }
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLineup(); }

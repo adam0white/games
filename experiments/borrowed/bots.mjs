@@ -413,6 +413,28 @@ function islandProblems(rows) {
   s.life -= 1;
   check(score(s) < before, 'saving a year increases score after a wrong name');
 }
+for (const legacy of [false, true]) {
+  const s = newRun(7);
+  if (legacy) delete s.last; // pre-case-book checkpoints
+  for (let k = 0; k < CHAPTERS.length; k++) {
+    s.known = [...s.faces[s.answer]];
+    guess(s, s.answer);
+    if (k < CHAPTERS.length - 1) {
+      check(s.score === 100 * (k + 1), `chapter ${k + 1} keeps its earned score`);
+      nextChapter(s);
+    }
+  }
+  check(s.score === 1650 && starsOf(s) === 3, `a ${legacy ? 'legacy' : 'current'} run earns its final bonus and stars`);
+}
+{
+  const s = newRun(7, { plan: planOf(1) });
+  s.known = [...s.faces[s.answer]];
+  guess(s, s.answer);
+  for (const [life, stars] of [[20, 1], [20.01, 2], [21, 2], [33, 2], [33.75, 3], [34, 3]]) {
+    s.life = life;
+    check(starsOf(s) === stars, `case 1 awards ${stars} stars when the candle shows ${Math.ceil(life)} years`);
+  }
+}
 // Regression: all four kinds have a route that does not require Rewind in the old chapter.
 {
   let missing = 0;

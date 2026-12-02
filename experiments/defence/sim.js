@@ -131,7 +131,8 @@ export function act(s, a) {
     s.prot -= COST[a.kind]; s.stats.spent += COST[a.kind]; s.stats.opened++;
     if (s.stats.firstOpen === null) s.stats.firstOpen = s.tick;
     const [x, y] = NICHES[a.n];
-    s.pools[a.n] = { kind: a.kind, lv: 0, x, y, regen: 0, fire: 0, hot: 0, cd: 0 };
+    const hot = Math.max(0, ...zonesNow(s).filter(z => Math.hypot(z.x - x, z.y - y) <= HOT.r).map(z => z.until));
+    s.pools[a.n] = { kind: a.kind, lv: 0, x, y, regen: 0, fire: 0, hot, cd: 0 };
     if (a.kind === 'eat') addCell(s, a.n, 'eat');
     if (a.kind === 'rush') for (let i = 0; i < 2; i++) addCell(s, a.n, 'rush');
     s.ev.push({ e: 'open', n: a.n, kind: a.kind });
@@ -306,6 +307,7 @@ function cells(s) {
       } else home(c, p, sp);
     } else if (c.kind === 'eat') {
       const sp = EAT.speed * (hot ? HOT.move : 1), rate = hot ? HOT.rate : 1;
+      if (tgt?.held && tgt.held !== c.id) { tgt = null; c.tgt = null; c.hold = 0; }
       // an infected tissue cell in range is cleaned when nothing walks nearer
       if (c.host != null && !(s.hosts[c.host].inf === 1 || s.hosts[c.host].inf === 2)) c.host = null;
       const resting = (c.rest ?? 0) > s.tick;
@@ -394,5 +396,6 @@ export function fromSave(o) {
   if (!['foes', 'cells', 'puffs', 'drops', 'queue'].every(k => Array.isArray(o[k]))) return null;
   if (!obj(o.col) || !num(o.col.x) || !num(o.col.y) || !obj(o.mem) || !obj(o.stats) || !obj(o.opts)) return null;
   if (!['calm', 'wave', 'won', 'lost'].includes(o.phase)) return null;
-  return { ...o, ev: [] };
+  const { x, y, ax, ay } = o.col;
+  return { ...o, col: { ...o.col, ax: num(ax) ? ax : x, ay: num(ay) ? ay : y }, ev: [] };
 }
