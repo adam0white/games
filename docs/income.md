@@ -116,7 +116,7 @@ The owner's business and tax steps are kept in a private document.
 | lab-f83: employment and IP check | Open. The owner's check of their own agreements |
 | lab-0fv: recording on by default with notice and switch, or wait for a yes, for public traffic | Open, owner's choice. The about page describes today's behaviour and does not change the default or the 180-day retention |
 | Governing law and liability wording for /about/ | Owner decision. The page says only "provided as is, no warranty" |
-| A contact address for privacy and removal requests | Owner. Until then the about page points to GitHub issues |
+| A contact address for privacy and removal requests | Owner. Until then the about page points to GitHub's private report form (Security tab), not a public issue (2026-12-02) |
 | Business and tax setup | Owner (private document) |
 | itch.io, CrazyGames, Newgrounds accounts | Owner |
 | First public post (lab-t64) | Owner |
