@@ -394,7 +394,8 @@ bots on the river), no new paid service (one more instance of an existing Durabl
 - Stored, in the `DailyCounter` class's instance named `river` (no migration): the week and its total; per player a
   SHA-256 of `river:<week>:<board id>` (cut to 128 bits) with their metres and last time, deleted when the week turns;
   tickets (a run id, a time and a SHA-256 of `river:<day>:<address key>`) for 2 hours (6 until 2026-12-01). No name, no
-  address, no board id.
+  address, no board id. The object's alarm (`riverSweep`) deletes tickets when their two hours are up and the week's rows
+  when it turns, also when nobody plays (until 2026-12-01 they went only at the next start, read or post).
 - Per address (2026-12-01): one address holds at most 4 open tickets (`RIVER.perAddress`); a fifth start drops that
   address's oldest. A board id is made on the phone, so the no-overlap rule per player does not bound a sender with many
   ids; the address does: at most 4 x 40 m/s from one address, as four boats (60 m/s until the same day's review). That

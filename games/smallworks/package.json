@@ -10,7 +10,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "node scripts/third-party-notices.mjs && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "build:archives": "node scripts/build-archives.mjs",
+    "build:archives": "node scripts/build-archives.mjs games/smallworks/dist",
     "test": "node scripts/suite-lock.ts -- vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "biome check src tests vite.config.ts",

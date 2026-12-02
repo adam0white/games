@@ -107,13 +107,21 @@ export function createDeep(spec, seed = 1, level = 0, finds = []) {
     main, relief, tooth, slopeX, slopeY, isMain, findOf, finds: finds.map((f, k) => ({ id: f.id, ...spots[k] })),
     findTargets, findMarks, found: finds.map(() => false), pigment: new Float32Array(cells), wear: new Float32Array(cells),
     torn: new Uint8Array(cells), tears: 0, touched: new Uint8Array(cells), touchedCount: 0,
-    column, row, bandTargets, bandMarks, target, dark: 0, coverage: 0, distance: 0, time: 0, done: false, filedAt: null };
+    column, row, bandTargets, bandMarks, target, remaining: target, bandRemaining: bandTargets.slice(), dark: 0, coverage: 0, distance: 0, time: 0, done: false, filedAt: null };
+}
+
+function coverage(s, total, bands) {
+  let least = 1;
+  for (let i = 0; i < 10; i++) if (s.bandTargets[i]) least = Math.min(least, bands[i] / s.bandTargets[i]);
+  return 0.40 * total / s.target + 0.60 * least;
 }
 
 function updateCoverage(s) {
-  let least = 1;
-  for (let i = 0; i < 10; i++) if (s.bandTargets[i]) least = Math.min(least, s.bandMarks[i] / s.bandTargets[i]);
-  s.coverage = 0.40 * s.dark / s.target + 0.60 * least;
+  s.coverage = coverage(s, s.dark, s.bandMarks);
+}
+
+export function canFile(s) {
+  return s.done || coverage(s, s.remaining, s.bandRemaining) >= s.goal;
 }
 
 // A specimen cell counts whole once it is dark (as in sim.js) and a little before: half credit at most, growing with
@@ -181,7 +189,10 @@ export function press(s, x0, y0, x1, y1, speed) {
         if (h > 0.2) {
           s.wear[i] += P * P * P * contact * radial * travel * WEAR * (0.7 + 0.6 * grain);
           if (s.wear[i] >= TEAR) {
-            if (s.isMain[i]) recredit(s, i, x, y, s.pigment[i], 0);
+            if (s.isMain[i]) {
+              recredit(s, i, x, y, s.pigment[i], 0);
+              s.remaining--; s.bandRemaining[s.column[x]]--; s.bandRemaining[s.row[y]]--;
+            }
             else if (s.findOf[i] && h >= TARGET_HEIGHT && s.pigment[i] >= DARK_MARK) s.findMarks[s.findOf[i] - 1]--;
             s.torn[i] = 1; s.tears++; s.pigment[i] = 0; out.tore++;
           }

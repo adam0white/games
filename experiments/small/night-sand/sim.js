@@ -479,8 +479,9 @@ function symmetry(s) {
 }
 
 function columnTop(s, x) {
-  for (let y = 1; y < H - 1; y++) if (s.cells[index(x, y)]) return y;
-  return H - 1;
+  let y = H - 1;
+  while (y > 1 && s.cells[index(x, y - 1)]) y--;
+  return y;
 }
 
 function measure(s) {

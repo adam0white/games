@@ -55,6 +55,29 @@ test('cinderhill: the copy has no friends\' rooms, which need this site', () => 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('kitchen: every compressed model art.js asks for first is in the copy, byte for byte', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'portal-'));
+  try {
+    const made = build({ slug: 'kitchen', portal: 'itch', out: join(dir, 'kitchen') });
+    const source = new URL('../experiments/kitchen/', import.meta.url);
+    const models = readdirSync(new URL('models/', source), { recursive: true }).filter(f => f.endsWith('.glb'));
+    assert.ok(models.length >= 118, `${models.length} models`);
+    for (const f of models) {
+      assert.ok(existsSync(join(made.out, 'models', `${f}.gz`)), `models/${f}.gz is in the copy`);
+      assert.ok(readFileSync(join(made.out, 'models', `${f}.gz`)).equals(readFileSync(new URL(`models/${f}.gz`, source))), `models/${f}.gz is unchanged`);
+    }
+    assert.ok(!made.dropped?.some(f => f.endsWith('.gz')), 'no compressed model is left out');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('cinderhill: the unused screenshots are not in the copy', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'portal-'));
+  try {
+    const made = build({ slug: 'cinderhill', portal: 'itch', out: join(dir, 'cinderhill') });
+    assert.deepEqual(readdirSync(made.out).filter(f => /^(nest[1-5]|narrows)\.png$/.test(f)), []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('files of a kind it does not copy are reported, not hidden (Exile: Unity .unityweb)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'portal-'));
   try {

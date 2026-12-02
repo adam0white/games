@@ -519,9 +519,9 @@ function holdIfStill(dt) {
   // A blocked display can also delay pointer events. Missing frames cannot certify a hold.
   gesture.stillFor += Math.min(dt, .05);
   if (gesture.stillFor < (PRESS[options.get('press')] ?? .43)) return;
-  // A distant press also lets the dog catch up to the point before it lies down.
-  if (target && Math.hypot(target.x - game.dog.x, target.y - game.dog.y) > 14 &&
-      Math.hypot(target.x - gesture.start.x, target.y - gesture.start.y) >= 14) return;
+  // Let the dog catch up while it is moving. At the bank it can come to a stop short of the finger.
+  const { dog } = game;
+  if (target && Math.hypot(target.x - dog.x, target.y - dog.y) > 14 && Math.hypot(dog.vx, dog.vy) > 1) return;
   gesture.held = true;
   target = null;
   whistle('hold');

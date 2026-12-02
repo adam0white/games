@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { handleRiver, validateRiver, isoWeek, riverRead, riverStart, riverAdd, riverWho, RIVER, THEMES } from '../src/river.mjs';
+import { handleRiver, validateRiver, isoWeek, riverRead, riverStart, riverAdd, riverWho, riverSweep, RIVER, THEMES } from '../src/river.mjs';
 
 function fakeSql() {
   const db = new DatabaseSync(':memory:');
@@ -246,4 +246,28 @@ test('a river from before 2026-12-01: its ticket table gets the address column o
   assert.deepEqual(riverStart(sql, RUN(2), MON + 1000, 'a'.repeat(32)), { ok: true });
   assert.deepEqual(sql.db.prepare('SELECT r, ip FROM river_runs ORDER BY t').all().map(x => ({ ...x })), [{ r: RUN(1), ip: '' }, { r: RUN(2), ip: 'a'.repeat(32) }]);
   assert.deepEqual(riverStart(sql, RUN(3), MON + 2000, 'a'.repeat(32)), { ok: true });
+});
+
+// Tickets and last week's rows go when their time is up, also when nobody starts another run.
+test('an idle river forgets tickets after RIVER.hours and last week\'s rows when the week turns', async () => {
+  const sql = fakeSql(), H = 3600_000, t0 = MON + H, week = isoWeek(t0);
+  const count = table => sql.exec(`SELECT COUNT(*) AS c FROM ${table}`).toArray()[0].c;
+  riverStart(sql, RUN(1), t0, 'tag-a');
+  riverStart(sql, RUN(2), t0 + 60_000, 'tag-a');
+  const who = await riverWho(ID(1), week);
+  assert.equal(riverAdd(sql, { who, r: RUN(2), m: 100 }, t0 + 120_000, week).ok, true);
+  assert.equal(riverSweep(sql, t0 + H), t0 + RIVER.hours * H + 1, 'the next sweep is the first ticket\'s expiry');
+  // A stale ticket is refused and its row goes with the refusal.
+  assert.equal(riverAdd(sql, { who, r: RUN(1), m: 10 }, t0 + 3 * H, week).ok, false);
+  assert.equal(count('river_runs'), 0);
+  riverRead(sql, week);
+  assert.equal(riverSweep(sql, t0 + 3 * H), MON + 7 * 24 * H, 'with tickets gone, the next sweep is Monday, for the player row');
+  assert.equal(count('river_done'), 0, 'the used-ticket row went too');
+  assert.equal(count('river_people'), 1);
+  assert.equal(riverSweep(sql, MON + 7 * 24 * H), null, 'nothing left to sweep');
+  assert.equal(count('river_people'), 0, 'the week\'s player rows went when the week turned, with no read or post');
+  // An untouched ticket goes by the sweep alone.
+  riverStart(sql, RUN(3), MON + 8 * 24 * H, '');
+  assert.equal(riverSweep(sql, MON + 8 * 24 * H + RIVER.hours * H + 1), null);
+  assert.equal(count('river_runs'), 0);
 });

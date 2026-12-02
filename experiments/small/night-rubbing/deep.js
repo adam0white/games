@@ -11,7 +11,7 @@
 // (unlocks, sound, ink, and a proof when the print would file on the classic page too); the deeper sheet adds
 // night-rubbing:deep and night-rubbing:print:<n>.
 import { WIDTH, HEIGHT, PROOFS, pigmentByte } from './sim.js';
-import { createDeep, press, loadDeep, contrast, deepSpec, pressureAt } from './deep-sim.js';
+import { createDeep, press, loadDeep, contrast, deepSpec, pressureAt, canFile } from './deep-sim.js';
 import { PLATES, kindOf, dailySpec, dayHash } from './plates.js';
 import { FINDS, findsFor } from './finds.js';
 import { WORDS } from './words.js';
@@ -279,6 +279,7 @@ function statusText() {
     return starText(got) + ' · ' + plateNameText();
   }
   if (V === 'name') return s.distance ? t('deep.probe') : t('deep.start.name');
+  if (!canFile(s)) return t('deep.unfileable');
   if (s.done) return V === 'survey' && !s.found.every(Boolean) ? t('deep.filed.survey') : t('deep.filed');
   if (!s.distance) return k === 'free' || k === 'lead' ? t('deep.start') : t('start.' + k);
   return t('going');
@@ -304,12 +305,12 @@ function setMode(next) {
   el('fill').style.width = (V === 'name' ? Math.min(100, touchedShare() * 100 / 0.25) : percent) + '%';
   el('fill').classList.toggle('touch', V === 'name');
   // The one button by the status: lift the sheet (survey, craft) once filed, name it (name), then the next plate.
-  const action = lifted ? 'next' : V === 'name' ? (s.distance ? 'name' : null) : s.done ? 'lift' : null;
+  const action = lifted ? 'next' : V === 'name' ? (s.distance ? 'name' : null) : s.done ? 'lift' : canFile(s) ? null : 'fresh';
   el('result').classList.toggle('on', !!action);
   el('next').dataset.action = action ?? '';
   el('next').firstChild.textContent = (action === 'lift' ? t('deep.lift') : action === 'name' ? t('deep.name')
-    : daily || s.level === PLATES.length ? t('again') : t('next')) + ' ';
-  el('next').querySelector('b').textContent = action === 'lift' ? '↑' : action === 'name' ? '?' : daily || s.level === PLATES.length ? '↺' : '→';
+    : action === 'fresh' ? t('restart') : daily || s.level === PLATES.length ? t('again') : t('next')) + ' ';
+  el('next').querySelector('b').textContent = action === 'lift' ? '↑' : action === 'name' ? '?' : action === 'fresh' || daily || s.level === PLATES.length ? '↺' : '→';
   el('share').hidden = !lifted;
   el('lead').hidden = true; el('rule').hidden = V === 'survey';
   el('smudge').hidden = !s.stone || V === 'name';
@@ -362,7 +363,7 @@ function runEnd(outcome) {
 // ---- Rubbing ----
 function stroke(a, b, pace) {
   if (mode !== 'play') return;
-  if (lifted && V === 'name') return;
+  if (V === 'name' ? lifted : !canFile(s)) return;
   const before = s.distance, wasDone = s.done;
   const out = press(s, a.x, a.y, b.x, b.y, pace);
   if (s.distance === before) return;
@@ -399,6 +400,7 @@ function stroke(a, b, pace) {
     if (!store.finds[find.id]) saveDeep(d => { d.finds[find.id] = { plate: daily ? 0 : s.level, day: today }; });
     findSlots();
   }
+  if (out.tore && V !== 'name' && !canFile(s)) { setMode('play'); return; }
   if (!wasDone && s.done && !lifted && V !== 'name') {
     fx('filed', () => { audio.tone(392, 0.24, 0.07, 'sine', 132); setTimeout(() => audio.tone(587, 0.2, 0.05, 'triangle'), 160); }, () => bump('#next'));
     buzz(20);
@@ -584,6 +586,7 @@ el('next').onclick = () => {
   fx('next-' + action, null, () => bump('#next'));
   if (action === 'lift') finish();
   else if (action === 'name') openChoices();
+  else if (action === 'fresh') again();
   else if (action === 'next') { if (daily || s.level === PLATES.length) again(); else open(s.level + 1); }
 };
 el('choose-back').onclick = () => { setMode('play'); field.focus({ preventScroll: true }); };

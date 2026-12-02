@@ -30,7 +30,6 @@ Served at /pair/. A first playable slice, 2026-11-30. Design and pass lines: DES
 ## Open
 
 - Two phones by link (kit/room.js).
-- Whether the lab may record that a cheat sheet was opened or kept (not an answer, but outside what the privacy line says).
 - Turkish written by the builder, not read by a native speaker.
 - Time per game is an estimate from taps and reading time (check.mjs line 9), not measured with players.
 

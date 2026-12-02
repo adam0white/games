@@ -83,14 +83,19 @@ export function gardener(kind, seed = 1) {
 // A generated bed (endless arbour, daily glasshouse) is only offered if the skilled gardener can take two stars on
 // it. Tries the seed, then the next few; returns the seed to use. The sim is passed in so a check can swap it.
 export function fairSeed(sim, level, seed, mode, pace = 'brisk', tries = 8) {
-  for (let k = 0; k < tries; k++) {
-    const use = (seed + Math.imul(k, 7919)) >>> 0, s = sim.createBed(level, use, mode, { pace }), step = gardener('skilled', use);
+  const paces = mode === 'daily' ? Object.keys(sim.PACE) : [pace];
+  const canPass = (use, pace) => {
+    const s = sim.createBed(level, use, mode, { pace }), step = gardener('skilled', use);
     while (s.status === 'growing' && s.time < 200) {
       const a = step(s);
       if (a?.aim) sim.aim(s, a.aim.x, a.aim.y); else if (a?.cut) sim.prune(s, a.cut.from.x, a.cut.from.y, a.cut.to.x, a.cut.to.y);
       sim.tick(s);
     }
-    if (sim.stars(s) >= 2) return use;
+    return sim.stars(s) >= 2;
+  };
+  for (let k = 0; k < tries; k++) {
+    const use = (seed + Math.imul(k, 7919)) >>> 0;
+    if (paces.every(pace => canPass(use, pace))) return use;
   }
   return seed >>> 0;
 }

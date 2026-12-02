@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { handle, takeOne, readSpend, originAllowed, clientKey } from './core.mjs';
 import { handleBoard, handlePulse, boardTop, boardPut, boardRemove, boardStart, boardPulse, boardLater, boardAlarm } from './board.mjs';
 import { seederFor, proverFor } from './bots.mjs';
-import { handleRiver, riverRead, riverStart, riverAdd } from './river.mjs';
+import { handleRiver, riverRead, riverStart, riverAdd, riverSweep } from './river.mjs';
 import { handleLangRequest, langAdd, langRead } from './langreq.mjs';
 import { ROOM, RELAY, roomName, roomMessage, relayMessage, rateWindow, needsRound, freshRound, freeId, gameOf, limitsOf, seatKey } from './room.mjs';
 import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown, writeWindow } from './table.mjs';
@@ -15,8 +15,16 @@ export class DailyCounter extends DurableObject {
   take(day, cap, endpoint = 'persona') { return takeOne(this.ctx.storage.sql, day, cap, endpoint); }
   spend(day) { return readSpend(this.ctx.storage.sql, day); }
   riverRead(week) { return riverRead(this.ctx.storage.sql, week); }
-  riverStart(r, now, who = null) { return riverStart(this.ctx.storage.sql, r, now, who); }
-  riverAdd(q, now, week) { return riverAdd(this.ctx.storage.sql, q, now, week); }
+  async riverStart(r, now, who = null) { const out = riverStart(this.ctx.storage.sql, r, now, who); await this.riverArm(now); return out; }
+  async riverAdd(q, now, week) { const out = riverAdd(this.ctx.storage.sql, q, now, week); await this.riverArm(now); return out; }
+  // Only the river sets this alarm: it sweeps old tickets and last week's rows when nobody plays (river.mjs riverSweep).
+  // An alarm already due earlier is kept, so new tickets do not postpone it.
+  async riverArm(now) {
+    const at = riverSweep(this.ctx.storage.sql, now), set = await this.ctx.storage.getAlarm();
+    if (at === null) { if (set !== null) await this.ctx.storage.deleteAlarm(); return; }
+    if (set === null || set > at) await this.ctx.storage.setAlarm(at);
+  }
+  async alarm() { await this.riverArm(Date.now()); }
   langAdd(q, day, who) { return langAdd(this.ctx.storage.sql, q, day, who); }
   langRead() { return langRead(this.ctx.storage.sql); }
 }

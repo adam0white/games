@@ -9,10 +9,9 @@ import { localHill } from './local-hill.ts';
 let server: ViteDevServer;
 let browser: Browser;
 let url: string;
-const evidence =
-  process.platform === 'darwin'
-    ? '/Users/abdul/code/.lab-scratch/patterns/warren-shots/regression/targets'
-    : join(tmpdir(), 'warren-target-shots');
+const evidence = process.env.WARREN_SHOTS
+  ? join(process.env.WARREN_SHOTS, 'targets')
+  : join(tmpdir(), 'warren-target-shots');
 
 beforeAll(async () => {
   server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });

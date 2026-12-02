@@ -489,12 +489,14 @@ async function run(name, engine, device, localizationOnly = false) {
     await tap(page, '#play');
     await shot('folding-leaves');
     await leave();
-    await goto('?level=20&fast=2');
+    await goto('?level=20&fast=2&seed=20');
     await tap(page, '#play');
     await shot('dash');
-    await drive(page, 8000);
+    st = await state(page);
+    const pondWidth = Math.min(page.viewportSize().width, page.viewportSize().height * .62);
+    await finger(page, [['pointerdown', st.mom.sx, st.mom.sy - (.65 - st.mom.y) * pondWidth]]);
     await end();
-    assert.equal((await state(page)).stars, 3, 'touch dash clears the moving current');
+    assert.equal((await state(page)).stars, 3, 'one stationary hold clears the moving current');
     assert.equal((await save()).opened, 3, 'preview did not unlock the map');
 
     // Middle and late game audit. A clock loss names the input that beats the clock.

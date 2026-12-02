@@ -67,7 +67,7 @@ The live browser uses HF choices for every resident. Recorded Inspector evidence
 
 The town is saved in IndexedDB on the current device. A shared revision transaction prevents another tab from silently overwriting a newer checkpoint; a stale tab pauses and offers to load the device town. Closing a session aborts its queued/in-flight writes. Existing clients opened before this protocol cannot be retroactively protected. A returning visitor restores that checkpoint before the town appears, then automatic pacing gives reading time before continuing. Saved-town controls report the time of the committed device save. Export downloads complete runtime JSON compressed losslessly as `.json.gz`. Import accepts both gzip and older plain `.json` files. Compressed input and expanded JSON each have a 50 MiB limit. IndexedDB keeps its existing uncompressed representation. Export request ownership prevents late compression from publishing a superseded download. Imports validate host state; they are user-supplied game data, not authenticated evidence of an unmodified historical run. Keep recorded experiment provenance separate from imported towns.
 
-Production uses `cloudflare.config.ts` and the official cf CLI. Run `npm run build:cloudflare`, inspect `cf deploy --prebuilt --dry-run --mode production`, then deploy with an authorized Cloudflare credential. No credential belongs in source or browser assets. `/release.json` identifies the commit, dirty flag, exact HF version and Python bundle digest. `/third-party-notices.txt` contains the distributed licenses.
+Production is the games monorepo's single guarded deployment: Neighbours is served at `https://play.adamwhite.work/neighbours/`, and `pnpm run deploy` from this folder or `neighbours/` forwards to the root `pnpm run deploy` and its preflight (see `docs/development.md` at the repository root). The former standalone `neighbours.adamwhite.work` Worker host was deleted on 2026-11-25. No credential belongs in source or browser assets. `/release.json` identifies the commit, dirty flag, exact HF version and Python bundle digest. `/third-party-notices.txt` contains the distributed licenses.
 
 Use `bd ready`, `bd show nbh-01z` and `bd list` for remaining work. The local project store is authoritative. Sync its Dolt remote independently of ordinary Git pushes.
 
@@ -77,7 +77,7 @@ The browser suite uses isolated Chromium. To additionally test an installed Fire
 
 ```sh
 python neighbours/scripts/check-firefox-nightly.py \
-  --base-url https://neighbours.adamwhite.work \
+  --base-url https://play.adamwhite.work/neighbours/ \
   --binary '/Applications/Firefox Nightly.app/Contents/MacOS/firefox' \
   --driver /path/to/geckodriver \
   --output /tmp/neighbours-nightly-check

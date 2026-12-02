@@ -16,8 +16,8 @@
 // in the game: an input trace (pointer down, move and up as fractions of the viewport, moves at most 20 a second while
 // pressed and 5 while hovering; keys by their key code, and only "a key was pressed" inside a text field; taps on
 // buttons by their label), page hide, show, focus and resize, frame times every 10 s during a run, page errors and
-// unhandled rejections (message and a short stack, addresses cut to their path), and a coarse device class and the
-// viewport size. All of it goes in the run's `trace`. Input made outside a run (a menu, the end card) is kept, bounded,
+// unhandled rejections (the error's kind, such as TypeError, and up to four stack frames with addresses cut to their path;
+// never the message, which can quote what a player typed), and a coarse device class and the viewport size. All of it goes in the run's `trace`. Input made outside a run (a menu, the end card) is kept, bounded,
 // and goes with the next run, never alone. A long run is sent in numbered parts (`part`, the same runId, the last one
 // has `final: true` and `parts`), so nothing is cut off; a part is sent when its buffer passes PART_BYTES of JSON
 // (never on a timer), when the page is hidden, and when the run ends. A short run is still one run record.
@@ -138,7 +138,8 @@ export function agentRun() {
   try { return new URLSearchParams(location.search).get('labRunSource') === 'agent' || globalThis.navigator?.webdriver === true; } catch { return false; }
 }
 
-// options: { version, endpoint, fetch } — fetch and endpoint are for tests; version goes in build.a.
+// options: { version, endpoint, fetch, trace } — fetch and endpoint are for tests; version goes in build.a; trace: false keeps
+// no input in the trace (no taps, keys, buttons, resizes or focus), only page errors, page hide and show, and frame times.
 export function lab(game, options = {}) {
   const none = { notice() {}, toggle() {}, retext() {}, start() {}, event() {}, end() {}, get on() { return false; }, sent: 0 };
   try { if (!/^[a-z0-9-]{1,40}$/.test(game) || !globalThis.crypto?.getRandomValues) return none; } catch { return none; }
@@ -302,7 +303,7 @@ export function lab(game, options = {}) {
   // MAX_BYTES. Only the last part names the run's start, so a reader that takes each record with a start as a whole run
   // still finds one per run. Times in the trace are ms from the run's start (negative for input made before it).
   function part(final) {
-    if (!run || !on()) return;
+    if (!run || run.dark || !on()) return;
     if (!final && run.part >= MAX_PARTS - 1) { run.capped = true; run.dropped.trace += run.trace.length; run.trace = []; run.traceBytes = 0; return; }
     const ended = Date.now(), at = run.started;
     let trace = run.trace.map(x => [x[0] - at, ...x.slice(1)]);
@@ -334,6 +335,7 @@ export function lab(game, options = {}) {
   // Adds to the open run, or to the bounded buffer of input made outside a run. A full part is sent at once.
   function add(item, isEvent) {
     if (open()) {
+      if (run.dark) return;
       if (isEvent) {
         if (run.eventCount >= MAX_GAME_EVENTS) { run.dropped.events++; return; }
         run.eventCount++; run.events.push(item); run.eventBytes += size(item);
@@ -385,8 +387,10 @@ export function lab(game, options = {}) {
   function trace() { try {
     if (tracing) return; tracing = true;
     const opt = { capture: true, passive: true };
-    // Every listener is wrapped: nothing here may throw into the page.
-    const addEventListener = (type, f, o) => globalThis.addEventListener(type, e => { try { f(e); } catch {} }, o);
+    // Every listener is wrapped: nothing here may throw into the page. With trace: false the input listeners (pointer, key,
+    // button, resize, focus) are not added; page errors, page hide and show, and frame times still are.
+    const input = new Set(['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'keydown', 'keyup', 'click', 'resize', 'blur', 'focus']);
+    const addEventListener = (type, f, o) => { if (options.trace === false && input.has(type)) return; globalThis.addEventListener(type, e => { try { f(e); } catch {} }, o); };
     const live = () => { try { return on(); } catch { return false; } };
     const put = (...item) => { if (live()) add([Date.now(), ...item]); };
     const pid = e => e.isPrimary === false ? [e.pointerId] : [];
@@ -416,9 +420,16 @@ export function lab(game, options = {}) {
     addEventListener('resize', () => { const now = Date.now(); if (now - sized < 500) return; sized = now; put('resize', innerWidth, innerHeight); }, opt);
     addEventListener('blur', e => { if (e.target === globalThis || e.target === undefined) put('blur'); }, opt);
     addEventListener('focus', e => { if (e.target === globalThis || e.target === undefined) put('focus'); }, opt);
-    const oops = (where, message, stack) => { if (errors++ >= 30) return; put('err', where, scrub(message, 160), scrub(String(stack ?? '').split('\n').slice(0, 4).map(l => l.trim()).join(' | '), 400)); };
-    addEventListener('error', e => { if (e && e.message !== undefined) oops('error', e.message, e.error?.stack ?? `${scrub(e.filename, 80)}:${e.lineno}`); }, opt);
-    addEventListener('unhandledrejection', e => { const r = e?.reason; oops('rejection', r?.message ?? r, r?.stack); }, opt);
+    // An error by its kind and where it happened, never its message: a message can quote what a player typed (a name in a
+    // rejected promise). Only lines shaped like a stack frame are kept: "at f (path:3:9)" (Chromium) or "f@path:3:9"
+    // (WebKit, Firefox; "@path:3:9" and "module code@path:3:9" at the top); a message line, also one of a message that runs
+    // over several lines, is not. With no frame left, the file and line of the error event.
+    const kind = v => { try { const n = v == null ? 'Error' : String(v.name ?? v.constructor?.name ?? typeof v); return /^[A-Za-z]{1,40}$/.test(n) ? n : 'Error'; } catch { return 'Error'; } };
+    const FRAME = /^(at\s.*|(?:global code|module code|eval code|[^\s@]*)@.*):\d+(:\d+)?\)?$/;
+    const framesOf = stack => String(stack ?? '').split('\n').map(l => l.trim()).filter(l => FRAME.test(l)).slice(0, 4).join(' | ');
+    const oops = (where, name, stack) => { if (errors++ >= 30) return; put('err', where, name, scrub(stack, 400)); };
+    addEventListener('error', e => { if (e && e.message !== undefined) oops('error', kind(e.error), framesOf(e.error?.stack) || `${scrub(e.filename, 80)}:${e.lineno}`); }, opt);
+    addEventListener('unhandledrejection', e => { const r = e?.reason; oops('rejection', kind(r), framesOf(r?.stack)); }, opt);
     document.addEventListener?.('visibilitychange', () => { try {
       const hidden = document.visibilityState === 'hidden';
       put(hidden ? 'hide' : 'show');
@@ -457,7 +468,7 @@ export function lab(game, options = {}) {
   const syncs = new Set(); const resync = () => syncs.forEach(f => { try { f(); } catch {} });
   const turn = want => {
     if (want) { if (get('localStorage', OFF) === '1' && !isHex(get('localStorage', PLAYER))) set('localStorage', FROM, 'switch'); set('localStorage', OFF, null); set('localStorage', eventsOff, null); if (signal()) { set('localStorage', OVERRIDE_ALL, '1'); set('localStorage', overrideKey, '1'); } clearWarn(); drain().catch(() => {}); }
-    else { offs++; set('localStorage', OFF, '1'); set('localStorage', PLAYER, null); set('localStorage', FROM, null); set('localStorage', OVERRIDE_ALL, null); set('localStorage', overrideKey, null); set('localStorage', QUEUE, null); forget(); clearWarn(); }
+    else { offs++; if (run) run.dark = true; set('localStorage', OFF, '1'); set('localStorage', PLAYER, null); set('localStorage', FROM, null); set('localStorage', OVERRIDE_ALL, null); set('localStorage', overrideKey, null); set('localStorage', QUEUE, null); forget(); clearWarn(); }
     resync();
   };
   const privacyLink = () => { const a = document.createElement('a'); a.href = say('href'); a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = say('privacy'); a.style.color = 'inherit'; return a; };
@@ -465,7 +476,14 @@ export function lab(game, options = {}) {
   const linkButton = () => { const b = document.createElement('button'); b.type = 'button'; b.className = 'lab-notice-turn';
     Object.assign(b.style, { font: 'inherit', color: 'inherit', background: 'none', border: '0', minWidth: '0', minHeight: '0', width: 'auto', height: 'auto', display: 'inline', lineHeight: 'inherit', borderRadius: '0', boxShadow: 'none', verticalAlign: 'baseline', transform: 'none', padding: '.8em .35em', margin: '-.8em 0', textDecoration: 'underline', cursor: 'pointer', pointerEvents: 'auto' }); return b; };
   // Draws a styled notice into p from the current words and switch state; called again on a language or switch change.
+  // The control that had keyboard focus gets it back after the redraw, which replaces it.
   function drawStyled(p) {
+    let had = '';
+    try { const a = document.activeElement; if (a && p.contains?.(a)) had = ['lab-notice-more', 'lab-notice-switch', 'lab-notice-turn'].find(c => a.classList?.contains(c)) ?? ''; } catch {}
+    draw(p);
+    if (had) try { p.querySelector('.' + had)?.focus(); } catch {}
+  }
+  function draw(p) {
     const on = allowed(), dot = ' · ';
     if (style === 'a' && !quiet) {
       const b = linkButton(); b.textContent = say(on ? 'off' : 'on'); b.onclick = () => turn(!allowed());
@@ -536,8 +554,13 @@ export function lab(game, options = {}) {
   } catch {} }
   self.start = (info) => { try {
     if (open()) { run.outcome = 'left'; part(true); }
-    run = { id: hex(), started: Date.now(), info: clean(info), events: [], trace: pre, eventBytes: 0, traceBytes: size(pre), spill: false, part: 0, eventCount: 0, outcome: null, summary: null, capped: false, dropped: { events: 0, trace: preDropped } };
+    // A run that starts while the player has recording off (or under a privacy signal with no tick) stays dark: nothing of
+    // it is kept or sent, even if recording comes back on before it ends. Switching off marks the open run dark too. The
+    // next start() records again.
+    const dark = !allowed();
+    run = { id: hex(), dark, started: Date.now(), info: dark ? null : clean(info), events: [], trace: pre, eventBytes: 0, traceBytes: size(pre), spill: false, part: 0, eventCount: 0, outcome: null, summary: null, capped: false, dropped: { events: 0, trace: preDropped } };
     pre = []; preDropped = 0;
+    if (dark) { run.trace = []; run.traceBytes = 0; }
     if (run.traceBytes > PART_BYTES) part(false);
     frames();
   } catch {} };

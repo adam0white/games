@@ -579,7 +579,7 @@ function fileChooser() {
     } catch {
       if (continuity.isFileSelection(selection) && result?.isConnected)
         result.textContent =
-          'That saved file could not be loaded. Your current game is unchanged. Choose another file, or start a new game from the Glance page at glance.adamwhite.work.';
+          'That saved file could not be loaded. Your current game is unchanged. Choose another file, or start a new game from the Glance page at play.adamwhite.work/glance/.';
     }
     if (continuity.isFileSelection(selection)) {
       file.value = '';

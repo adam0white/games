@@ -390,15 +390,21 @@ export function cleared(s) {
   return true;
 }
 
-function finish(s, why) {
-  s.over = true; s.why = why;
-  for (const id of HELPERS) s.helpers[id].hired = false;
+export function payout(s) {
   const { pay, each } = wages(s), cart = Math.floor(s.cart.grain + 1e-6);
   // The hare's nest pays only on a worked field: half of the first star's grain must be in the cart.
   const bonus = s.nestAlive && (!s.L.stars || cart >= s.L.stars[0] / 2) ? NEST_BONUS : 0;
   const kept = Math.max(0, cart - pay) + bonus;
   const stars = s.L.stars ? s.L.stars.filter(v => kept >= v).length : 0;
-  s.result = { why, cart, pay, each, bonus, kept, stars, passed: s.L.stars ? stars >= 1 : kept > 0, t: s.t, value: Math.round(s.value), lost: Math.round(s.stats.soaked + s.stats.eaten + s.stats.spoiled + s.stats.soggy) };
+  return { cart, pay, each, bonus, kept, stars };
+}
+
+function finish(s, why) {
+  s.over = true; s.why = why;
+  for (const id of HELPERS) s.helpers[id].hired = false;
+  const settled = payout(s);
+  const { kept, stars } = settled;
+  s.result = { why, ...settled, passed: s.L.stars ? stars >= 1 : kept > 0, t: s.t, value: Math.round(s.value), lost: Math.round(s.stats.soaked + s.stats.eaten + s.stats.spoiled + s.stats.soggy) };
   emit(s, 'end', { kept, stars });
 }
 // Leave the field before the rain: what is in the cart counts, helpers are paid for what they worked.
