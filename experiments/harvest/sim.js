@@ -257,7 +257,9 @@ function swing(s, a, rate, who) {
   for (let y = Math.floor(a.y - R); y <= Math.floor(a.y + R); y++) for (let x = Math.floor(a.x - R); x <= Math.floor(a.x + R); x++) {
     const i = idx(s, x, y); if (i < 0 || s.st[i] !== STAND) continue;
     if (Math.hypot(x + 0.5 - a.x, y + 0.5 - a.y) > R) continue;
-    if ((who === 'me' || who === 'fast') && s.nestAlive && s.nest.includes(i) && !s.nest.includes(idx(s, a.x, a.y))) continue; // the nest is cut only by walking into it
+    // The nest is cut only by the farmer walking into it; the fast one passing through on the way to other wheat never
+    // cuts it (2026-12-02: his straight walk crossed it and his swing took it).
+    if (s.nestAlive && s.nest.includes(i) && (who === 'fast' || who === 'me' && !s.nest.includes(idx(s, a.x, a.y)))) continue;
     s.prog[i] += rate * (s.flat[i] && who !== 'fast' ? FLAT : 1) * (s.gold[i] ? GOLD_CUT : 1) * DT; // the fast one's swing goes through flattened wheat
     any = 1;
     if (s.prog[i] >= 1) cutCell(s, i, who);
@@ -332,6 +334,8 @@ export function step(s, inp = null) {
   if (wet && me.carry > 0 && !s.mod.tarp) {
     const lost = Math.min(me.carry, SPOIL * me.carryN * DT), before = Math.ceil(me.carry - 1e-6);
     me.carry -= lost; s.stats.spoiled += lost;
+    // A load spoiled to nothing is nothing to carry: the back is free again (2026-12-02: three empty slots stayed full).
+    if (me.carry <= 1e-6) { me.carry = 0; me.carryN = 0; }
     if (Math.ceil(me.carry - 1e-6) < before) emit(s, 'spoil', { x: me.x, y: me.y });
   }
   unload(s, me, 'me');
