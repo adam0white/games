@@ -271,3 +271,24 @@ test('an idle river forgets tickets after RIVER.hours and last week\'s rows when
   assert.equal(riverSweep(sql, MON + 8 * 24 * H + RIVER.hours * H + 1), null);
   assert.equal(count('river_runs'), 0);
 });
+
+test('a failed column add leaves the river schema unmarked so the next call tries again', async () => {
+  const sql = fakeSql(), exec = sql.exec, week = isoWeek(Date.UTC(2026, 11, 1));
+  sql.exec = (q, ...b) => { if (/ALTER TABLE river_runs/i.test(q)) throw new Error('SQLITE_BUSY: database is locked'); return exec(q, ...b); };
+  await assert.rejects(async () => riverRead(sql, week), /locked/);
+  assert.equal(sql.db.prepare("SELECT v FROM river_meta WHERE k = 'schema'").all().length, 0);
+  sql.exec = exec;
+  await riverRead(sql, week);
+  assert.equal(sql.db.prepare("SELECT v FROM river_meta WHERE k = 'schema'").get().v, '2');
+});
+
+test('a Sunday finish that arrives after the river moved to Monday does not add a player to the new week', async () => {
+  const sql = fakeSql(), sun = MON - 600_000, sunWeek = isoWeek(sun), monWeek = isoWeek(MON + 60_000);
+  riverStart(sql, RUN(1), sun - 120_000, 'a');
+  riverRead(sql, monWeek); // the object turns to Monday first
+  const late = riverAdd(sql, { who: await riverWho('p-1', sunWeek), r: RUN(1), m: 100 }, MON + 60_000, sunWeek);
+  assert.equal(late.ok, false);
+  const state = riverRead(sql, monWeek);
+  assert.equal(state.people, 0);
+  assert.equal(state.total, 0);
+});

@@ -241,3 +241,15 @@ test('a room nobody joined stores nothing; a running room still leaves its mark'
   assert.deepEqual(alerts, [], 'a redeploy is logged, not alerted');
   assert.deepEqual(db.prepare('SELECT COUNT(*) AS c FROM mark').get().c, 0, 'the mark was read and cleared');
 });
+
+test('metrics name a region whose directory failed and log it', async t => {
+  const root = new URL('../', import.meta.url).pathname;
+  let source = fs.readFileSync(root + 'src/index.mjs', 'utf8');
+  source = source.replace(/export \{ (Room|Directory|Arena|ArenaMatch) \} from '[^']+';\n/g, '').replace(/from '([^']+)';/g, (_, spec) => `from '${pathToFileURL(root + 'src/' + spec).href}';`);
+  const worker = (await import('data:text/javascript,' + encodeURIComponent(source) + '%0A//metrics-missing')).default;
+  const errors = t.mock.method(console, 'error', () => {});
+  const env = { LOADTEST_KEY: 'test-key', METRICS: { writeDataPoint: () => {} }, DIRECTORY: { getByName: name => ({ metrics: async () => { if (name === 'dir:enam') throw new Error('storage down'); return []; } }) } };
+  const body = await (await worker.fetch(new Request('https://game.test/crumbwar/api/metrics?lt=test-key'), env, { waitUntil: p => p })).json();
+  assert.deepEqual(body.missing, ['enam']);
+  assert.ok(errors.mock.calls.some(c => c.arguments[1] === 'enam'));
+});

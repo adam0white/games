@@ -183,7 +183,7 @@ const json = (status, body, origin) => new Response(JSON.stringify(body), {
 });
 const cacheKey = (code, day) => new Request(`https://games-lab-ai.cache/club/v${CLUB.cacheVersion}/${code}/${day}`);
 export const clubObject = (env, code) => env.BOARD.get(env.BOARD.idFromName(`club:${code}`));
-const limited = async (env, name, key) => { try { return !(await env[name].limit({ key })).success; } catch { return true; } };
+const limited = async (env, name, key) => { try { return !(await env[name].limit({ key })).success; } catch (error) { console.error('limiter', error); return true; } };
 
 // deps.cache is a Cache (caches.default in the Worker); deps.now is a clock for the tests.
 export async function handleClub(request, env, ctx = { waitUntil() {} }, deps = {}) {

@@ -420,3 +420,17 @@ test('a retry after a failed translation keeps the transcript: no second transcr
   await call(env, 'staff/retry', { token: STAFF, method: 'POST', body: { ids: [1] } });
   assert.equal(env.calls.filter(c => c.model === 'whisper').length, 2);
 });
+
+test('a reply whose write fails leaves no reply, no closed note and no stored picture', async () => {
+  const env = fakeEnv();
+  const note = (await (await call(env, 'notes', { method: 'POST', body: { text: 'from t1' } })).json()).message.id;
+  const prepare = env.DB.prepare;
+  env.DB.prepare = (sql, args) => { const st = prepare(sql, args); if (!/^UPDATE messages SET handled_at/.test(sql)) return st; const bound = st.bind; return { ...st, bind: (...a) => ({ ...bound(...a), run: async () => { throw new Error('D1 down'); } }) }; };
+  const png = Buffer.from(new Uint8Array(120).fill(9)).toString('base64');
+  try { await call(env, 'staff/reply', { token: STAFF, method: 'POST', body: { tester: 't1', text: 'Fixed', translate: false, handled: [note], image: { type: 'image/png', data: png } } }); } catch { /* a thrown error is a failed request too */ }
+  env.DB.prepare = prepare;
+  const staff = await (await call(env, 'staff/notes', { token: STAFF })).json();
+  assert.deepEqual(staff.messages.map(m => m.dir), ['in']);
+  assert.equal(staff.messages[0].handled_at, null);
+  assert.equal([...env.objects.keys()].filter(k => k.includes('/out-')).length, 0);
+});

@@ -131,8 +131,10 @@ export default {
     if (path === base + '/api/metrics') {
       if (!trusted) return new Response('not found', { status: 404 });
       const hours = Math.min(KEEP_HOURS, Math.max(1, Number(q.get('hours')) || KEEP_HOURS)), since = hourOf(Date.now()) - (hours - 1) * HOUR, byRegion = {};
-      await Promise.all([...REGIONS, 'lt'].map(async r => { byRegion[r] = await env.DIRECTORY.getByName(directoryName(mode, r)).metrics(since).catch(() => []); }));
-      return Response.json({ now: Date.now(), hours, mode, protocol: version, ...summarize(byRegion) }, { headers: { 'Cache-Control': 'no-store' } });
+      // A region whose directory fails is logged and named in missing, so its gap is not read as an empty hour.
+      const missing = [];
+      await Promise.all([...REGIONS, 'lt'].map(async r => { byRegion[r] = await env.DIRECTORY.getByName(directoryName(mode, r)).metrics(since).catch(error => { console.error('metrics', r, String(error?.message ?? error)); missing.push(r); return []; }); }));
+      return Response.json({ now: Date.now(), hours, mode, protocol: version, ...summarize(byRegion), missing: missing.sort() }, { headers: { 'Cache-Control': 'no-store' } });
     }
     if (path !== (standalone ? '/haul/socket' : '/crumbwar/play')) return new Response('not found', { status: 404 });
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected a WebSocket', { status: 426 });

@@ -368,11 +368,20 @@ async function staff(request, env, path, now) {
       await env.LAB.put(imageKey, bytes, { httpMetadata: { contentType: imageType } });
     }
     const choices = input.ask ? choiceList(input.choices) : [];
-    const { meta } = await env.DB.prepare("INSERT INTO messages (tester, dir, kind, game, body, lang, translated, status, ask, choices, link, image_key, image_type, created_at) VALUES (?, 'out', 'text', ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?)")
-      .bind(tester.id, slug(input.game), text, translated ? tester.lang : null, translated, input.ask ? 1 : 0, choices.length ? JSON.stringify(choices) : null, sitePath(input.link), imageKey, imageType, now).run();
     const handled = idList(input.handled);
+    // The reply and the notes it closes are one D1 batch, so a failure leaves neither and a retry does not send it twice.
     // Only this tester's notes: a reply to one person never closes another person's note.
-    if (handled.length) await env.DB.prepare(`UPDATE messages SET handled_at = ? WHERE tester = ? AND dir = 'in' AND handled_at IS NULL AND id IN (${marks(handled)})`).bind(now, tester.id, ...handled).run();
+    const steps = [env.DB.prepare("INSERT INTO messages (tester, dir, kind, game, body, lang, translated, status, ask, choices, link, image_key, image_type, created_at) VALUES (?, 'out', 'text', ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?)")
+      .bind(tester.id, slug(input.game), text, translated ? tester.lang : null, translated, input.ask ? 1 : 0, choices.length ? JSON.stringify(choices) : null, sitePath(input.link), imageKey, imageType, now)];
+    if (handled.length) steps.push(env.DB.prepare(`UPDATE messages SET handled_at = ? WHERE tester = ? AND dir = 'in' AND handled_at IS NULL AND id IN (${marks(handled)})`).bind(now, tester.id, ...handled));
+    let meta;
+    try {
+      ({ meta } = (await env.DB.batch(steps))[0]);
+    } catch (error) {
+      // No row holds the picture, so it goes too, as a failed voice note's audio does.
+      if (imageKey) await env.LAB.delete(imageKey).catch(() => {});
+      throw error;
+    }
     return json({ message: forStaff(await env.DB.prepare('SELECT * FROM messages WHERE id = ?').bind(meta.last_row_id).first()), warning });
   }
   const ids = idList(input?.ids);

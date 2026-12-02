@@ -61,7 +61,8 @@ function tables(sql) {
   sql.exec('CREATE TABLE IF NOT EXISTS river_people (who TEXT PRIMARY KEY, m INTEGER NOT NULL, last INTEGER NOT NULL)');
   // A river_runs from before 2026-12-01 has no address hash. Add it once; the schema mark makes later calls skip this.
   if (getMeta(sql, 'schema') !== '2') {
-    try { sql.exec("ALTER TABLE river_runs ADD COLUMN ip TEXT NOT NULL DEFAULT ''"); } catch {} // a new table has it already
+    // A new table has it already. Any other failure is thrown (sweep 2026-12-02): the mark is set only once the column exists.
+    try { sql.exec("ALTER TABLE river_runs ADD COLUMN ip TEXT NOT NULL DEFAULT ''"); } catch (error) { if (!/duplicate column/i.test(String(error?.message ?? error))) throw error; }
     setMeta(sql, 'schema', '2');
   }
 }
@@ -100,7 +101,8 @@ export function riverStart(sql, r, now, ip = '') {
 /** Add a finished run's metres. who is the hashed player (riverWho). Returns { ok, state } or { ok: false, why: 'run' }.
  * A ticket works once; the same post sent again (its answer was lost) gets the state again and adds nothing. */
 export function riverAdd(sql, { who, r, m }, now, week) {
-  roll(sql, week);
+  // who is hashed with the request's week. Once the object has moved to a later week, that id would count as a new player there.
+  if (roll(sql, week) !== week) return { ok: false, why: 'run' };
   expire(sql, now); // a stale ticket is refused below as no ticket, and its row is gone
   const no = why => ({ ok: false, why });
   const run = sql.exec('SELECT t FROM river_runs WHERE r = ?', r).toArray()[0];
@@ -153,7 +155,10 @@ export async function handleRiver(request, env, ctx = { waitUntil() {} }, deps =
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600', Vary: 'Origin' } });
   }
-  const now = deps.now ? deps.now() : Date.now(), week = isoWeek(now), cache = deps.cache, key = cacheKey(week);
+  // A slow body can cross Monday 00:00 UTC, so a POST stamps the time again once the body is read (sweep 2026-12-02).
+  const stamp = () => { const now = deps.now ? deps.now() : Date.now(), week = isoWeek(now); return { now, week, key: cacheKey(week) }; };
+  let { now, week, key } = stamp();
+  const cache = deps.cache;
   const river = () => env.DAILY.get(env.DAILY.idFromName('river'));
   if (request.method === 'GET') {
     if (cache) { const hit = await cache.match(key); if (hit) return json(200, await hit.json(), origin); }
@@ -173,9 +178,10 @@ export async function handleRiver(request, env, ctx = { waitUntil() {} }, deps =
   try { body = JSON.parse(text); } catch { return json(400, { error: 'json' }, origin); }
   const q = validateRiver(body);
   if (!q) return json(400, { error: 'fields' }, origin);
+  ({ now, week, key } = stamp());
   // The shared per-address limiter, under keys of the river's own. The address is the limiter's key only; it is not stored.
   const ip = clientKey(request);
-  try { if (!(await env.PER_IP.limit({ key: `${q.start ? 'riverrun' : 'river'}:${ip}` })).success) return json(429, { error: 'busy' }, origin); } catch { return json(429, { error: 'busy' }, origin); }
+  try { if (!(await env.PER_IP.limit({ key: `${q.start ? 'riverrun' : 'river'}:${ip}` })).success) return json(429, { error: 'busy' }, origin); } catch (error) { console.error('limiter', error); return json(429, { error: 'busy' }, origin); }
   if (q.start) {
     try { return (await river().riverStart(q.r, now, await addressTag('river', utcDay(now), request))).ok ? json(200, { ok: true }, origin) : json(503, { error: 'runs' }, origin); } catch (error) { console.error(error); return json(503, { error: 'river' }, origin); }
   }
