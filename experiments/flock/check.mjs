@@ -9,6 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { leftEdge, rightEdge } from './sim.js';
+import { keyPlay, tabTo, keyShown } from '../kit/check/keys.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const notesButton = resolve(root, '../workers/feedback/public/notes/button.js');
@@ -1358,6 +1359,13 @@ try {
       console.error(profile.name, error);
     }
   }
+  // Keys only (kit/keys.js): Tab to Play and to the field; Up moves the dog's mark and starts the evening, H holds.
+  if (process.argv[2] !== 'webkit') try { await keyPlay(chromium, url, async page => {
+    await tabTo(page, '#play'); await page.keyboard.press('Enter'); await tabTo(page, '#field', { back: true }); await keyShown(page, '#field');
+    const dog = () => page.evaluate(() => ({ ...flockState().game.dog, started: flockState().game.started })), d0 = await dog();
+    for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowUp');
+    await page.waitForFunction(d => { const g = flockState().game; return g.started && Math.hypot(g.dog.x - d.x, g.dog.y - d.y) > 5; }, d0);
+  }); console.log('ok   flock by keys'); } catch (error) { process.exitCode = 1; console.error('keys', error); }
 } finally {
   await new Promise(resolve => server.close(resolve));
 }

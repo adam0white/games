@@ -33,7 +33,9 @@ const KEY = 'duel-save';
 const LADDER_KEY = 'duel-ladder';
 const save = { v: 1, sound: true, matches: 0, friend: { side: -1, run: 0, best: 0 }, solo: { easy: { won: 0, run: 0, best: 0 }, medium: { won: 0, run: 0, best: 0 }, hard: { won: 0, run: 0, best: 0 } },
   ladder: { top: 0, ranks: {}, crowns: 0 } };
-{
+// Another tab may have saved since this one loaded: load() runs again before every change, so a stale tab's Sound
+// switch or match result never writes old progress over newer progress.
+function load() {
   const old = readJson(KEY, null);
   const num = v => Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
   if (old && typeof old === 'object') {
@@ -50,6 +52,7 @@ const save = { v: 1, sound: true, matches: 0, friend: { side: -1, run: 0, best: 
   // A player of the first three bots starts the ladder past what they beat (ladder.js topFromOld).
   save.ladder.top = Math.max(save.ladder.top, topFromOld(save.solo));
 }
+load();
 const store = () => { const { ladder, ...first } = save; writeJson(KEY, first); writeJson(LADDER_KEY, ladder); };
 const rankRec = r => save.ladder.ranks[r] ?? (save.ladder.ranks[r] = { won: 0, run: 0, best: 0 });
 const open = r => r <= save.ladder.top;
@@ -273,6 +276,7 @@ function start(mode) {
 }
 function endMatch() {
   const w = s.winner;
+  load();
   save.matches++;
   if (link) return endLinkMatch(w);
   const line = ['', ''], news = ['', ''];
@@ -440,7 +444,9 @@ function linkFrame(now, dt) {
   // A guest whose host has not turned up: keep waiting, and offer the bot.
   if (!L.m && screen === 'friend' && L.f.role === 'guest' && now - L.since >= GUEST_OFFER) $('fFallback').hidden = false;
 }
-function toBot() { closeLink(); s = null; paused = false; menu(); screen = 'solo'; show('solo'); }
+function toBot() {
+  if (link && s && !s.over) rec.end('left', { score: s.score.slice(), solo: false, link: true, duels: s.duels.length, why: 'toBot' }); // a stalled link's run ends here, not at the next match
+  closeLink(); s = null; paused = false; menu(); screen = 'solo'; show('solo'); }
 $('toFriend').addEventListener('click', () => { snd.unlock(); openFriend(newCode(), 'host'); });
 $('fShare').addEventListener('click', async () => {
   if (!link) return;
@@ -503,7 +509,7 @@ $('resume').addEventListener('click', resume);
 $('quit').addEventListener('click', toMenu);
 $('endMenu').addEventListener('click', toMenu);
 for (const i of [0, 1]) $(`re${i}`).addEventListener('click', () => rematch(i));
-for (const n of [1, 2]) $(`sound${n}`).addEventListener('click', () => { save.sound = !save.sound; store(); menu(); if (save.sound) { snd.unlock(); voice.ready(); } });
+for (const n of [1, 2]) $(`sound${n}`).addEventListener('click', () => { load(); save.sound = !save.sound; store(); menu(); if (save.sound) { snd.unlock(); voice.ready(); } });
 
 // ---------------------------------------------------------------- effects
 function ring(x, y, i) { fx.push({ t: 'ring', x, y, r: 8, life: 0.45, max: 0.45, color: cols(i)[1] }); }

@@ -8,8 +8,8 @@ import { runInNewContext } from 'node:vm';
 import { Hill } from '../src/hill.mjs';
 import { PROTO, decodeSealed } from '../src/protocol.mjs';
 import { Host } from '../../../experiments/cinderhill/war/host.js';
-import { CG } from '../../../experiments/cinderhill/war/sim.js';
-import { NetHost, WIRE, encodeOrder, decodeOrder, roomSim } from '../../../experiments/cinderhill/war/wire.js';
+import { CASTE, CG, CMD, KIND } from '../../../experiments/cinderhill/war/sim.js';
+import { NetHost, WIRE, encodeOrder, decodeOrder, roomLink, roomOptions, roomSim } from '../../../experiments/cinderhill/war/wire.js';
 
 globalThis.Response = class { constructor(body, init) { this.status = init?.status; this.webSocket = init?.webSocket; } };
 function room() {
@@ -21,10 +21,10 @@ function room() {
   return { hill, advance };
 }
 /** A page: a NetHost joined to the room. `lose` drops the nth order it is handed (a broken page). */
-function page(hill, { team = 0, bot = null, sim = WIRE, lose = 0, token = '' } = {}) {
+function page(hill, { team = 0, bot = null, sim = WIRE, lose = 0, token = '', options = { seed: 77, mission: 'crossing', ai: {} } } = {}) {
   let n = 0, server = null;
   const p = { desync: 0, closed: null, text: [], token };
-  p.net = new NetHost({ seed: 77, mission: 'crossing', ai: {} }, { send: text => { if (server?.open) hill.message(server, text); }, team, bot });
+  p.net = new NetHost(options, { send: text => { if (server?.open) hill.message(server, text); }, team, bot });
   /** Join, or join again after a drop with the seat's token and the next tick this page needs. */
   p.join = () => {
     let attachment; const mine = server = {
@@ -42,6 +42,7 @@ function page(hill, { team = 0, bot = null, sim = WIRE, lose = 0, token = '' } =
     hill.join(new Request(`https://x/room/abcd/ws?${new URLSearchParams({ proto: PROTO, game: 'war', sim, seed: 77, have: p.net.have, ...(p.token ? { token: p.token } : {}) })}`), () => ({ 0: {}, 1: server }));
   };
   p.drop = () => { server.open = false; };
+  p.inFlight = m => hill.message(server, JSON.stringify(m));
   p.join();
   return p;
 }
@@ -123,6 +124,26 @@ test('a link with other rules cannot share the room', () => {
   assert.equal(first.closed, null); assert.equal(same.closed, null); assert.equal(other.closed?.code, 4005);
 });
 
+test('a Crossing room rejects revision 2 and current peers agree on the timid raid', () => {
+  const { hill } = room();
+  const rules = { mission: 'crossing', bot: 0 };
+  const options = roomOptions({ code: 'ABCD', ...rules }), sim = roomSim(rules);
+  const a = page(hill, { sim, options }), b = page(hill, { sim, options });
+  const old = page(hill, { sim: 200372 }); // revision 2 handshake for Crossing, timid rival on side 1
+  assert.equal(old.closed?.code, 4005);
+  assert.equal(a.closed, null);
+  assert.equal(b.closed, null);
+  for (const { net } of [a, b]) {
+    const s = net.sim;
+    for (let i = 0; i < 3; i++) s.spawn(1, CASTE.MAJOR, s.door[1]);
+    s.census();
+    s.tick = s.cfg.duskTick * 0.6;
+    net.inner.run(120);
+    assert.ok(net.log.some(o => o.type === CMD.TRAIL && o.kind === KIND.RAID && o.team === 1));
+  }
+  assert.equal(a.net.sim.hash(), b.net.sim.hash());
+});
+
 test('the same orders played without a room give the same hill (the wire changes nothing)', () => {
   const { hill, advance } = room();
   const a = page(hill, { team: 0, bot: { team: 0, mind: 2 } }); page(hill, { team: 1, bot: { team: 1, mind: 0 } });
@@ -165,6 +186,84 @@ test('a page that reloads takes up its seat\'s order ids where they stopped', as
   c.net.order({ type: 4, share: 3 }); advance(1000);
   assert.equal(hill.stats().dups, dups, 'not taken for an order the room already has');
   assert.equal(a.net.sim.cg[1 * CG.SIZE + CG.DIET], 3, 'the order after the reload is applied');
+});
+
+test('reclaiming a live seat displaces the old page and preserves pending orders', () => {
+  const { hill, advance } = room();
+  const sim = roomSim({ mission: 'crossing' });
+  const a = page(hill, { team: 0, sim }), b = page(hill, { team: 1, sim });
+  advance(500); a.net.begin(); advance(500);
+  b.net.order({ type: CMD.DIET, share: 1 });
+  const c = page(hill, { team: 1, sim, token: b.token });
+  // Even a message already in flight from the old socket cannot take the new page's next id.
+  b.inFlight({ t: 'cmd', id: c.net.nextId, tick: hill.sealed + 1, cmd: { ints: encodeOrder({ type: CMD.DIET, team: 1, share: 0 }) } });
+  c.net.order({ type: CMD.DIET, share: 3 });
+  advance(1000);
+  const orders = hill.log().commands.filter(o => o[1] === c.net.seat && o[3] === CMD.DIET);
+  assert.deepEqual(orders.map(o => decodeOrder(o, 3).share), [1, 3]);
+  assert.equal(b.closed?.code, 4006);
+  assert.equal(a.net.sim.g(1, CG.DIET), 3);
+  assert.equal(a.net.sim.hash(), c.net.sim.hash());
+});
+
+test('a displaced room link reports its status without reconnecting', () => {
+  let ws, retries = 0;
+  class Socket { constructor() { ws = this; } }
+  const host = new NetHost();
+  const link = roomLink({
+    url: 'wss://x', code: 'ABCD', seed: 77, host: () => host, Socket,
+    timers: { clearTimeout() {}, setTimeout() { retries++; } },
+  });
+  ws.onclose({ code: 4006 });
+  assert.equal(link.status, 'replaced');
+  assert.equal(retries, 0);
+});
+
+/** A page's real room link, joined to the room through a stand-in socket. `retries` counts reconnect timers. */
+function linked(hill, sim) {
+  const p = { retries: 0, host: new NetHost({ seed: 77, mission: 'crossing', ai: {} }) };
+  class Socket {
+    constructor(url) {
+      const client = this; let attachment; this.readyState = 1;
+      const server = {
+        open: true,
+        send: data => client.onmessage?.({ data }),
+        close: code => { server.open = false; client.readyState = 3; client.onclose?.({ code }); },
+        serializeAttachment: a => { attachment = a; }, deserializeAttachment: () => attachment,
+      };
+      this.send = text => { if (server.open) hill.message(server, text); };
+      queueMicrotask(() => hill.join(new Request(url.replace(/^wss:/, 'https:')), () => ({ 0: {}, 1: server })));
+    }
+  }
+  p.link = roomLink({ url: 'wss://x', code: 'ABCD', seed: 77, sim, host: () => p.host, Socket, timers: { clearTimeout() {}, setTimeout() { p.retries++; } } });
+  return p;
+}
+
+test('a page and a room of different revisions part with the version message, in both directions', async () => {
+  const rev = n => n * 100000 + (roomSim({ mission: 'crossing' }) % 100000);
+  assert.equal(rev(WIRE), roomSim({ mission: 'crossing' }));
+  for (const [roomRev, pageRev] of [[2, 3], [3, 2]]) {
+    const { hill, advance } = room();
+    const first = linked(hill, rev(roomRev)); await null;
+    const late = linked(hill, rev(pageRev)); await null;
+    assert.equal(first.link.status, 'live', `revision ${roomRev} room`);
+    assert.equal(late.link.status, 'version', `revision ${pageRev} page in a revision ${roomRev} room`);
+    assert.equal(late.retries, 0, 'the refused page does not knock again');
+    assert.equal(hill.stats().joins, 1); assert.equal(hill.stats().refused, 1);
+    // The refused page changed nothing: the room keeps its revision, and the first page still plays.
+    assert.equal(hill.stats().cfg.sim, rev(roomRev));
+    first.host.begin(); advance(500); first.host.order({ type: CMD.DIET, share: 2 }); advance(1000);
+    assert.deepEqual(hill.log().commands.filter(o => o[3] === CMD.DIET).map(o => decodeOrder(o, 3).share), [2]);
+    assert.equal(first.link.status, 'live'); assert.equal(first.retries, 0);
+  }
+});
+
+test('a revision 2 room never displaces a seat, because a revision 2 page would retry a 4006 and take the seat back', () => {
+  const { hill } = room();
+  const sim = 200000 + (roomSim({ mission: 'crossing' }) % 100000);
+  const a = page(hill, { team: 1, sim }), again = page(hill, { team: 1, sim, token: a.token });
+  assert.equal(again.net.seat, a.net.seat);
+  assert.equal(a.closed, null); assert.equal(again.closed, null);
 });
 
 test('a hash for a tick the room has not sealed sets no reference', () => {

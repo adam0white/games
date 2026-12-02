@@ -670,6 +670,14 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
   const t0 = Date.now();
   try {
     await run(page, phone, phone);
+    // Another tab's newer ladder survives this tab's Sound switch (stale tab, 2026-12-02).
+    const ladder = await page.evaluate(() => {
+      const L = JSON.parse(localStorage.getItem('duel-ladder') || '{"top":0,"ranks":{},"crowns":0}');
+      localStorage.setItem('duel-ladder', JSON.stringify({ ...L, top: 5, crowns: 7 }));
+      document.querySelector('#sound1').click(); document.querySelector('#sound1').click();
+      return JSON.parse(localStorage.getItem('duel-ladder'));
+    });
+    assert.ok(ladder.top >= 5 && ladder.crowns === 7, `the Sound switch keeps another tab's ladder (${JSON.stringify(ladder)})`);
     assert.deepEqual(errors, [], 'page errors');
     await context.close();
     if (phone === 'chromium') { await small(browser); await desktop(browser); }

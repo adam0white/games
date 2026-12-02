@@ -21,7 +21,8 @@ export function linkClaims({ claim, quick = false, late = false }) {
   // 8a. With the friend mode not chosen, the rules are exactly as recorded. The hash is of every tick of bot matches
   // (seeds 1-40, the full deck and each duel alone, medium v hard). Baselines: main 295d12a3 gave 3675900658 over
   // 1364242 ticks; the 2026-11-29 change (three new duels, a bigger hockey puck, five launch shots, the decider flag)
-  // gave 3277862346 over 1771824, and the fair hockey contact (both paddles resolved together) 89572490 over 1773384.
+  // gave 3277862346 over 1771824, the fair hockey contact (both paddles resolved together) 89572490 over 1773384, and a still seed before
+  // the hockey serve (2026-12-02) 892847938 over 1755145.
   // The seven duels that change did not touch (tug, draw, sumo, catch, memory, balance,
   // swipe) still step exactly as on main 1281167c: 1264999271 over 941108 ticks, alone.
   {
@@ -35,7 +36,7 @@ export function linkClaims({ claim, quick = false, late = false }) {
       }
       const j = JSON.stringify(s.duels); h = fnv(h, j); if (old) h7 = fnv(h7, j);
     }
-    claim(h === 89572490 && ticks === 1773384, `parity: one-phone and bot play step exactly as recorded (hash ${h} over ${ticks} ticks; recorded 89572490 over 1773384)`);
+    claim(h === 892847938 && ticks === 1755145, `parity: one-phone and bot play step exactly as recorded (hash ${h} over ${ticks} ticks; recorded 892847938 over 1755145)`);
     claim(h7 === 1264999271 && t7 === 941108, `parity: the seven unchanged duels step exactly as on main (hash ${h7} over ${t7} ticks; main 1264999271 over 941108)`);
   }
 

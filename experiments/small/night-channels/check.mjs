@@ -1,5 +1,6 @@
 // Exercise the served page through its controls. The state hook is read-only.
 import { answerLab, assertNotice, assertRun, assertOffSendsNothing, waitForRuns } from '../../kit/check/lab-record.mjs';
+import { keyPlay, tabTo, keyShown } from '../../kit/check/keys.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -582,6 +583,12 @@ try {
       console.error(name, error);
     }
   }
+  // Keys only (kit/keys.js): Tab to the garden; Space puts the spade down at the spring, arrows dig, Space lifts it.
+  if (selected !== 'webkit') try { await keyPlay(chromium, `http://127.0.0.1:${server.address().port}/small/night-channels/`, async page => {
+    await tabTo(page, '#garden'); await keyShown(page, '#garden'); const r0 = await page.evaluate(() => channelView().state.remaining);
+    await page.keyboard.press(' '); for (const k of ['ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowDown']) await page.keyboard.press(k); await page.keyboard.press(' ');
+    await page.waitForFunction(r => channelView().state.remaining < r, r0);
+  }); console.log('ok   night-channels by keys'); } catch (error) { process.exitCode = 1; console.error('keys', error); }
 } finally {
   await new Promise(done => server.close(done));
 }

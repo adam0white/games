@@ -670,6 +670,29 @@ test('The Hunt: the fall ends nothing; the hill that hurt it more starts ahead, 
   assert.equal(s.result, 1); assert.equal(s.deeds(0)[0], true); assert.equal(s.deeds(1)[0], false);
 });
 
+for (const free of [0, 1]) {
+  test(`The Hunt: workers can deliver the carcass with ${free} free pile slots at the fall`, () => {
+    const s = new Host({ seed: 4, mission: 'hunt' }).sim, bc = s.beast[1], G = s.mission.goals, sw = s.L.sw;
+    const filled = s.pileCell.length - free;
+    s.pileCell.fill(-1); s.pileAmount.fill(0); s.pileKind.fill(FOOD.SUGAR);
+    for (let p = 0; p < filled; p++) { s.pileCell[p] = sw * 4 + p + 1; s.pileAmount[p] = p + 1; }
+    s.cg[CG.SIZE + CG.HARM] = 900; s.beast[0] = 5;
+    s.spawn(0, CASTE.MAJOR, bc + 1);
+    for (let k = 0; k < 60 && !s.fallen; k++) s.step();
+    assert.equal(s.fallen, true); assert.equal(s.result, 0, 'the body is the prize, not the kill');
+    const carcass = s.pileNear(bc);
+    assert.ok(carcass >= 0, 'the carcass must have a food pile');
+    assert.equal(carcass, free ? filled : 0);
+    assert.equal(s.pileKind[carcass], FOOD.PROTEIN);
+    assert.equal(s.pileAmount[carcass], s.mission.beast.meat);
+    s.order({ team: 0, type: CMD.TRAIL, kind: KIND.FORAGE, level: 3, points: [bc % sw, Math.floor(bc / sw)] });
+    for (let i = 0; i < 20; i++) s.spawn(0, CASTE.WORKER, s.store[0]);
+    while (s.tick < 3000 && !s.result) s.step();
+    assert.ok(s.carried(0) >= G.carry);
+    assert.equal(s.result, 1);
+  });
+}
+
 test('The Hunt: two rivals play it to an end, and other missions have no beast', () => {
   const h = new Host({ seed: 2, mission: 'hunt', ai: { 0: 1, 1: 1 } }).run(9700);
   assert.ok(h.sim.result > 0); assert.ok(h.sim.g(0, CG.HARM) + h.sim.g(1, CG.HARM) > 0);

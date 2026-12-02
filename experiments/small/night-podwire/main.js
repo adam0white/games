@@ -1,4 +1,4 @@
-import { create, grab, pull, release, tick, cancel, fret, heldShape, pitchOf, partials, daily, podX, TICK, plates, PARS, MAX_PULL, COUNT } from './sim.js';
+import { create, grab, pull, release, tick, cancel, fret, heldShape, pitchOf, partials, daily, podX, TICK, plates, PARS, MAX_PULL, COUNT, at, BASE, SPACING } from './sim.js';
 import { draw, backdrop, PEG_Y, PEG_REACH } from './art.js';
 import { parSteps } from './solve.js';
 import { t, lang, setLang, apply, plantName, roman, dateLabel } from './words.js';
@@ -7,7 +7,8 @@ import { withSrc } from '../../kit/friend.js';
 import { sound } from '../../kit/audio.js';
 import { hint } from '../../kit/hint.js';
 import { screens } from '../../kit/screens.js';
-import { onLeave, isPauseKey } from '../../kit/pause.js';
+import { onLeave, isPauseKey, onControl } from '../../kit/pause.js';
+import { keyBoard, keyFocus, arrow, ring } from '../../kit/keys.js';
 import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
 import { playZoom } from '../../kit/zoom.js';
@@ -183,7 +184,7 @@ $('sound').onclick = () => {
 };
 $('lang').onclick = () => {
   setLang(lang() === 'tr' ? 'en' : 'tr');
-  apply(); updateHeading(); updateFooter();
+  apply(); keyTip.update(); updateHeading(); updateFooter();
 };
 $('share').onclick = async () => {
   const entry = days.days[today], n = entry?.plucks ?? state.plucks, par = entry?.par ?? dayPar ?? '…';
@@ -200,9 +201,33 @@ onLeave(pause);
 new ResizeObserver(abandonGrip).observe(board);
 addEventListener('keydown', e => {
   if (isPauseKey(e) && !e.repeat) {
+    if (e.key === 'Escape' && pointer === KEY) { abandonGrip(); return; }
     if (screen === 'paused') resume(); else pause();
-  }
+  } else if (!isPauseKey(e)) keyWire(e);
 });
+// Keys: Left and Right move a ring along the wire, Enter or Space takes the wire there, Down and Up set how far it is
+// pulled, Enter or Space again lets it go (the pluck), Escape puts it back unplucked, C clamps or frees the peg under the ring.
+const KEY = -2;
+let keyX = null;
+const keyTip = keyBoard(board, () => t('keys'));
+board.addEventListener('blur', () => { if (pointer === KEY) abandonGrip(); });
+function keyWire(e) {
+  if (onControl(e) || e.target !== board || screen !== 'play' || (pointer !== null && pointer !== KEY) || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (keyX === null || !state.zones.some(([a, b]) => keyX >= a && keyX <= b)) keyX = (state.zones[0][0] + state.zones[0][1]) / 2;
+  const k = arrow(e), g = state.grip;
+  if (k) {
+    e.preventDefault();
+    if (pointer === KEY && g) { if (k[1]) { pull(state, g.y + Math.max(0, Math.min(MAX_PULL, g.depth + k[1] * (e.shiftKey ? 20 : 8))) - g.start); buzz(4); } return; }
+    if (k[0] && pointer === null) keyX = Math.max(state.zones[0][0], Math.min(state.zones.at(-1)[1], keyX + k[0] * SPACING * (e.shiftKey ? 4 : 1)));
+  } else if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault(); if (e.repeat) return;
+    if (pointer === KEY) { const depth = state.grip.depth, index = state.grip.i; pointer = null; if (release(state)) { lastPluck = state.time; pluckSound(index, depth); buzz(Math.round(10 + depth / MAX_PULL * 22)); } return; }
+    if (grab(state, keyX, BASE + at(state, keyX))) { pullStep = 0; buzz(6); pointer = KEY; audio.unlock(); }
+  } else if (e.key === 'c' || e.key === 'C') {
+    const f = (state.frets || []).findIndex(f => Math.abs(keyX - nodeX(f.i)) < PEG_REACH);
+    if (pointer === null && f >= 0 && fret(state, f)) { audio.unlock(); audio.noise(.03, .12, 2600); audio.tone(pitchOf(state, state.frets[f].i - 1).freq * 2, .08, .03, 'square'); trail = []; }
+  }
+}
 function world(e) {
   const r = board.getBoundingClientRect();
   return { x: (e.clientX - r.left) * 360 / r.width, y: (e.clientY - r.top) * 380 / r.height };
@@ -352,6 +377,7 @@ function frame(now) {
   const jolt = shake * shake * 3 * w / 360;
   ctx.setTransform(w / 360, 0, 0, h / 380, jolt * Math.sin(now * .09), jolt * Math.cos(now * .113));
   draw(ctx, state, { look, cue: inWorldCue(), reduced: reduced.matches, wire: heldShape(state), trail });
+  if (screen === 'play' && keyFocus(board) && keyX !== null) ring(ctx, keyX, BASE + at(state, keyX), pointer === KEY ? 7 : 11);
   for (const b of bursts) {
     const k = b.age / .5, r = (b.big ? 12 : 8) + k * (b.big ? 90 : 55);
     ctx.save(); ctx.globalAlpha = (1 - k) * (1 - k); ctx.strokeStyle = burstInk; ctx.lineWidth = b.big ? 3 : 2;

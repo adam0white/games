@@ -14,6 +14,7 @@ import { homedir, tmpdir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { newRun, nextChapter, roleId, solvePuzzle, dailySeed, LIFE, WRONG, PICK, SHOW } from './sim.js';
+import { keyPlay, tabTo, keyShown } from '../kit/check/keys.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = process.env.SHOTS || join(tmpdir(), 'borrowed-shots');
@@ -1444,6 +1445,14 @@ async function reloadTour(page) {
     assert.ok(await page.locator('#continueRun').isHidden(), 'leaving discards the checkpoint');
   }
 }
+// Keys only (kit/keys.js): Tab to the role gallery on the menu; an arrow and Enter show a found role, as a tap does.
+if (!process.argv.includes('webkit')) try {
+  await keyPlay(chromium, `${base}/borrowed/`, async page => {
+    await tabTo(page, '#gallery'); await keyShown(page, '#gallery'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !document.querySelector('#galleryPick').hidden);
+  }, { init: () => { if (!localStorage.getItem('borrowed-save')) localStorage.setItem('borrowed-save', JSON.stringify({ v: 1, gallery: { 0: 1, 5: 1 } })); } });
+  console.log('ok   borrowed gallery by keys');
+} catch (e) { failed++; console.log(`FAIL borrowed gallery by keys: ${e.message}`); }
 server.close();
 console.log(`screenshots in ${SHOTS}`);
 process.exit(failed ? 1 : 0);
