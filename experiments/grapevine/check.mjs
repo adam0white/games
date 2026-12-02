@@ -572,6 +572,7 @@ async function moreVillages(page) {
   assert.deepEqual([(await moreKey()).hinted, (await moreKey()).run], [2, 0], 'the hint is kept against village 2 and ends the run at once');
   // Restart: the hint still counts against the run.
   await finger(page, '#pause', [['pointerdown', 0, 0]]);
+  assert.ok(await page.isVisible('#pauseHint'), 'Pause offers the hint whenever hints are on');
   await page.click('#restart');
   st = await state(page); assert.equal(st.hints, 0); assert.equal(st.moreN, 2);
   assert.deepEqual(await levelNow(page), lv2, 'the same seed gives the same village');

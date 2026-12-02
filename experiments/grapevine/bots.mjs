@@ -70,6 +70,13 @@ const check = (ok, text) => { if (!ok) fail(text); };
   runInNewContext('index = 1; win();', state);
   runInNewContext('index = 2; win(); index = 0;', state);
   check(saved.best[2] === 3 && saved.best[3] === 3 && saved.opened === 4, 'a failed write keeps its win for the next save: ' + JSON.stringify(saved));
+  // A ?seed= daily is practice: it leaves today's stars, fewest hops and streak alone; today's own board still records.
+  saved = { sound: false, best: { 1: 3 }, opened: 2, daily: {}, dailyHops: {}, dailyLate: {} };
+  state.streak = () => 1;
+  runInNewContext("var urlSeed = 1; mode = 'daily'; late = false; dailyKey = '2026-12-02'; win();", state);
+  check(saved.dailyHops?.['2026-12-02'] === undefined && saved.daily?.['2026-12-02'] === undefined, 'a ?seed= daily sets no record: ' + JSON.stringify(saved));
+  runInNewContext("urlSeed = null; win(); mode = 'level';", state);
+  check(saved.dailyHops?.['2026-12-02'] === runInNewContext('sentRoute.length - 1', state) && saved.daily?.['2026-12-02'] >= 1, 'today\'s own board records its hops: ' + JSON.stringify(saved));
   outcomes.splice(1); // keep the first win's record for the exit check below
   state.tryLateSend();
   check(sendsAfterWin === 0, 'a late pointer release cannot send a second delivery after winning');
@@ -117,6 +124,17 @@ const check = (ok, text) => { if (!ok) fail(text); };
     const atSecond = runInNewContext(`parrotCopy(${parrot})`, ctx);
     check(parrot !== undefined && atFirst === (ctx.trail.changes[first - 1] ?? null) && atSecond === ctx.trail.changes[second - 1] && atFirst !== atSecond,
       `a parrot's badge follows the delivery (${best.join('→')}: ${atFirst}, ${atSecond})`);
+  }
+  // Village 36 has one reachable outcome, so no wrong delivery can earn the hint: asking in Pause offers it; "never" still hides it.
+  {
+    check(solve(LEVELS[35], { any: true }).size === 1, 'village 36 has a single reachable outcome');
+    let hintsSetting = '3';
+    const ctx = { set: { get: () => hintsSetting } };
+    runInNewContext('var fails = 0, asked = false;' + part('const hintDue', 'function arrive('), ctx);
+    const due = code => runInNewContext(code + '; hintDue()', ctx);
+    check(!due('asked = false') && due('asked = true'), 'asking for a hint in Pause offers it before any wrong delivery');
+    hintsSetting = 'off';
+    check(!due('asked = true'), 'hints set to never stay hidden after asking');
   }
   // Lifting off the listener leaves the vine; lifting on it sends.
   {

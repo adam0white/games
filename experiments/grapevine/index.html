@@ -160,6 +160,7 @@
   <h2 data-i18n="paused"></h2>
   <p><button id="resume" class="main" data-i18n="resume"></button></p>
   <p><button id="restart" data-i18n="restart"></button><button id="toMenu" data-i18n="menu"></button></p>
+  <p><button id="pauseHint" data-i18n="hintNow" hidden></button></p>
   <div id="options"></div>
   <div class="settings">
     <button id="sound2"></button>
@@ -317,7 +318,7 @@ const voice = kind => { // each kind of villager says something as they pass it 
 const rec = home(lab('grapevine', { lang }), { slug: 'grapevine', back: ['#menu .more-row', '#done .result-actions'], lang });
 // Share today (kit/daycard.js): the daily village's stars; never the route, the hops or the news (the postcard has those).
 // The card links to the game itself: /today/ leaves out Grapevine on a device that has never opened it (2026-12-02).
-const dayButton = dayShare($('shareDay'), () => mode === 'daily' && result === 'won' ? dayCard({ game: 'grapevine', day: dailyKey, lang: lang(), marks: starMarks(lastStars), score: { n: lastStars, of: 3 }, link: '/grapevine/' }) : '', { lang });
+const dayButton = dayShare($('shareDay'), () => mode === 'daily' && !practice() && result === 'won' ? dayCard({ game: 'grapevine', day: dailyKey, lang: lang(), marks: starMarks(lastStars), score: { n: lastStars, of: 3 }, link: '/grapevine/' }) : '', { lang });
 // Options a player can change (kit/settings.js), each with a default; every run records the values in use.
 //   pace: how fast the news travels from villager to villager (ticks per hop: calm 24, normal 18, quick 10);
 //   hints: after how many wrong deliveries the hint button appears ('off': never);
@@ -414,8 +415,11 @@ let screen = 'menu', paused = false, t = 0, acc = 0, last = performance.now();
 let moreClean = false; // the last More win added to the run
 let mode = 'level', index = 0, dailyKey = null, moreN = 0; // index: 0-based level; moreN: the More village
 // The level name the play records use: a number, daily-<date> or more-<village>.
+// ?seed= makes another board on today's date: practice, so it writes no stars, hops or streak and offers no day card
+// (2026-12-02: a ?seed= board left a 5-hop record on a day whose own board needs 8).
+const practice = () => mode === 'daily' && !late && urlSeed !== null;
 const recLevel = () => mode === 'daily' ? `daily-${dailyKey}` : mode === 'more' ? `more-${moreN}` : index + 1;
-let route = [], trail = null, sends = 0, fails = 0, hints = 0, hintAt = 0, hintShown = [], touched = false, startT = 0;
+let route = [], trail = null, sends = 0, fails = 0, asked = false, hints = 0, hintAt = 0, hintShown = [], touched = false, startT = 0;
 let sending = null, result = null, wrong = null, lastStars = 0;
 let react = [], refuseT = [], happyT = 0, puzzledT = 0, particles = [], shake = 0, ripples = [], grow = 0, gone = [];
 let endTimer = -1, stripT = 0, sentRoute = null;
@@ -472,7 +476,7 @@ function begin(i, how = 'level', day = null) {
   introT = mode === 'level' && INTRO[i + 1] ? 1 : 0;
   bannerT = mode === 'level' && CHAPTERS.some(([a]) => a === i + 1) && i > 0 ? 1 : 0;
   route = [level.from]; trail = walk(level, route);
-  sends = 0; fails = 0; hints = 0; hintAt = 0; hintShown = []; touched = false; startT = t;
+  sends = 0; fails = 0; asked = false; hints = 0; hintAt = 0; hintShown = []; touched = false; startT = t;
   sending = null; result = null; wrong = null; endTimer = -1; sentRoute = null;
   react = level.nodes.map(() => 0); refuseT = level.nodes.map(() => 0); gone = level.nodes.map(() => 0);
   happyT = 0; puzzledT = 0; particles = []; ripples = []; grow = 1; sparks = []; morphs = []; waves = [];
@@ -625,7 +629,9 @@ function send() {
   tone(SCALE[0], 0.2, 0.08, 'triangle');
 }
 // The hint button is offered after the number of wrong sends the `hints` option names, or never.
-const hintDue = () => { const after = set.get('hints'); return after !== 'off' && fails >= Number(after); };
+// Pause also offers the hint whenever hints are on: some boards have no wrong delivery to make, so a stuck player could
+// never earn the button (2026-12-02: village 36 has one reachable outcome). Asking once keeps the button for the village.
+const hintDue = () => { const after = set.get('hints'); return after !== 'off' && (asked || fails >= Number(after)); };
 function arrive(s) {
   const v = s.route[s.i], node = level.nodes[v], p = pos[v];
   const before = s.msgs[s.i - 1] ?? s.msgs[0];
@@ -657,7 +663,7 @@ function win() {
   waves.push({ x: p.x, y: p.y, t: 0, col: COLOUR[level.want.c] }, { x: p.x, y: p.y, t: -0.25, col: '#ffd98a' });
   [0, 4, 7, 12].forEach((k, i) => setTimeout(() => tone(SCALE[2] * 2 ** (k / 12), 0.6, 0.07, 'triangle'), i * 90));
   sentRoute.forEach(v => { react[v] = 1; });
-  if (mode === 'daily') {
+  if (mode === 'daily' && !practice()) {
     // a village from an earlier day keeps its stars apart, so the streak still counts only days played on the day
     if (late) save.dailyLate[dailyKey] = Math.max(save.dailyLate[dailyKey] || 0, lastStars);
     else save.daily[dailyKey] = Math.max(save.daily[dailyKey] || 0, lastStars);
@@ -701,7 +707,9 @@ function burst(x, y, col, n) {
 }
 
 // ---------------------------------------------------------------- hint
-$('hint').addEventListener('click', () => {
+$('pauseHint').addEventListener('click', () => { asked = true; resume(); useHint(); });
+$('hint').addEventListener('click', () => useHint());
+function useHint() {
   if (screen !== 'play' || paused || sending || result === 'won') return;
   hintAt++; hints++;
   if (mode === 'more') { freshMore(); if (moreN >= moreSave.at) { moreSave.hinted = moreN; moreSave.run = 0; storeMore(); } } // a hint ends the run at once
@@ -710,7 +718,7 @@ $('hint').addEventListener('click', () => {
   const v = route[route.length - 1]; react[v] = 1;
   tone(SCALE[Math.min(SCALE.length - 1, route.length)], 0.25, 0.07, 'sine');
   rec.event('hint');
-});
+}
 
 // ---------------------------------------------------------------- the fixed tick
 function tick() {
@@ -1392,7 +1400,7 @@ function resultWords() {
     if (moreSave.best > moreSave.run) lines.push(labelledPicture(`🏅 ${top}`, word('moreBest', { n: top })));
   }
   week();
-  dayButton.show(mode === 'daily');
+  dayButton.show(mode === 'daily' && !practice());
   $('doneLine').replaceChildren(...lines);
   const pay = $('payoff');
   pay.hidden = !payoff;
@@ -1693,6 +1701,7 @@ function nudgePlay() {
 function pause() {
   if (screen !== 'play' || paused) return;
   paused = true; finger = null; show('paused'); snd.hold();
+  $('pauseHint').hidden = set.get('hints') === 'off' || result === 'won' || !!sending;
 }
 function resume() {
   if (!paused) return;
