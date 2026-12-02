@@ -96,7 +96,7 @@ const ITEMS = [
   { id: 'cat', cost: 280 },
   { id: 'charm', cost: 400 },
 ];
-const has = id => save.owned.includes(id);
+const has = id => save.owned.includes(id) || stallGrowth().includes(id); // stars also earn the lights and the cat (MILESTONES)
 
 // ---------- canvas and layout (CSS pixels)
 const cv = $('c'), g = cv.getContext('2d');
@@ -468,12 +468,13 @@ function finish() {
   const newBest = !daily && s.coins > save.best; if (!daily) save.best = Math.max(save.best, s.coins); // the daily stall keeps its own best per day
   save.bestStreak = Math.max(save.bestStreak, s.bestStreak);
   let unlocked = null, dayBest = false;
-  if (daily) { dayBest = !(today in save.days) || s.coins > save.days[today]; save.days[today] = Math.max(save.days[today] ?? 0, s.coins); save.days = Object.fromEntries(Object.entries(save.days).sort().slice(-30)); }
+  let todayBest = 0; // read before the oldest days drop off: an old ?date= replay may be one of them
+  if (daily) { dayBest = !(today in save.days) || s.coins > save.days[today]; todayBest = save.days[today] = Math.max(save.days[today] ?? 0, s.coins); save.days = Object.fromEntries(Object.entries(save.days).sort().slice(-30)); }
   unlocked = earnJob();
   store();
   rec.end(why === 'time' ? 'won' : 'closed', { ...summary(), why, ...(daily ? { daily: today } : {}) });
   const title = daily ? (why === 'hearts' ? 'dailyHearts' : 'dailyClosed') : why === 'hearts' ? 'outOfHearts' : 'closed';
-  const line = daily ? [translate('dailyBest') + ' ', metric('coins', num(save.days[today]))]
+  const line = daily ? [translate('dailyBest') + ' ', metric('coins', num(todayBest))]
     : [metric('coins', num(save.bank), translate('coinCount', { n: num(save.bank) }))];
   const note = daily ? [] : unlocked ? [jobMetric(unlocked, translate('newJobNextShift', { object: translate(unlocked) }))]
     : save.unlocked.length < KINDS.length && s.served < 4 ? [metric('fix', count(s.served, 4), translate('unlockJob')), ' → ', metric('new', '', translate('jobsUnlocked'))] : [];
@@ -730,9 +731,10 @@ $('shareDaily').addEventListener('click', async () => {
 // Everything the sim reported: sound, symbols, sparks. Called after each input and each tick, so a touch is answered in the same frame.
 function drain() {
   if (!s) return;
+  // Repairs first: the loss that ends a shift belongs to that shift's recording, which 'over' closes.
+  while (recCount < s.log.length && recCount < 120) { const l = s.log[recCount++]; rec.event('repair', l); }
   for (const e of s.events) react(e);
   s.events.length = 0;
-  while (recCount < s.log.length && recCount < 120) { const l = s.log[recCount++]; rec.event('repair', l); }
   renderTickets();
   const key = s.cust && `${s.cust.n}:${s.stepN}`;
   if (key !== jobKey) { // a new job on the bench: note how often this kind was seen before, for the hint
@@ -1005,7 +1007,9 @@ addEventListener('keyup', e => { if (isSpace(e)) kbRelease(); });
 addEventListener('blur', kbRelease);
 function pause() {
   if (!playing || paused || s.cleared) return;
-  kbRelease(); // lift the keyboard's finger while the sim still takes input
+  // Space held at pause lets go without acting, like a finger: a release here could finish the goal behind the pause card.
+  if (kb?.down) { input(s, { type: 'cancel', x: kb.x, y: kb.y }); drain(); }
+  kb = null;
   paused = true;
   if (finger) { input(s, { type: 'cancel', x: 0, y: 0 }); drain(); finger = null; } // the sim lets go of whatever was held
   snd.hold(); show('paused');

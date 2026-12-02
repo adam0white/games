@@ -788,7 +788,7 @@ function tickPatience(s, c) {
 
 function lose(s, c) {
   s.hearts--; s.lost++; s.streak = 0;
-  s.log.push({ kind: c.kinds.join('+'), ms: Math.round(c.patience * 1000), ok: false, ...(c.golden ? { golden: true } : {}) });
+  s.log.push({ kind: c.kinds.join('+'), ms: Math.round(c.elapsed * 1000), ok: false, ...(c.golden ? { golden: true } : {}) });
   if (c !== s.cust) {
     if (s.finger.down) input(s, { type: 'cancel', x: s.finger.x, y: s.finger.y });
     s.station = s.lanes.indexOf(c);
@@ -812,7 +812,7 @@ export function step(s) {
     if (s.rival.n >= s.rival.goal) { end(s, 'rival'); return; }
   }
 
-  if (s.hurry && !s.cleared && !c.tutor) { // the hurried clocks in the places on screen
+  if (s.hurry && !s.cleared && !c.tutor && s.hearts > 0) { // the hurried clocks in the places on screen; none after the last heart
     for (let i = 0; i < Math.min(QUEUE_SEEN, s.queue.length); i++) {
       const q = s.queue[i];
       if (!q.hurry) continue;

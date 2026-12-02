@@ -561,6 +561,17 @@ async function run(page, phone) {
   assert.equal((await state()).sound, false);
   await page.reload();
   assert.equal(await page.textContent('#sound1'), 'Sound: off', 'sound setting kept');
+  // Stars earn the lights (40) and the cat (66): the shop shows them owned and never charges for them (2026-12-02).
+  const keep = await page.evaluate(() => localStorage.getItem('fixit-save'));
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('fixit-save')); s.bank = 500; s.owned = ['teal']; s.levels = Object.fromEntries(Array.from({ length: 22 }, (_, i) => [i + 1, 3])); localStorage.setItem('fixit-save', JSON.stringify(s)); });
+  await page.reload();
+  await page.click('#toShop');
+  await page.locator('[data-item="cat"]').evaluate(b => b.click());
+  await page.locator('[data-item="lights"]').evaluate(b => b.click());
+  assert.equal((await state()).bank, 500, 'earned stall items cost nothing');
+  assert.equal(await page.locator('[data-item="cat"]').textContent(), 'Owned', 'the earned cat shows as owned');
+  await page.evaluate(v => localStorage.setItem('fixit-save', v), keep);
+  await page.reload();
 
   await nextGoal(page);
   await chapter(page, phone);
@@ -746,6 +757,7 @@ async function lateShift(browser, device) {
   const run = context.labSent.filter(r => r.game === 'fixit' && r.kind === 'run' && r.data.outcome === 'closed').at(-1);
   assert.equal(run?.data.summary.why, 'hearts', 'the lab run says the hearts ran out');
   assert.ok(run.data.events.some(e => e.type === 'repair' && e.data.ok === false), 'lost repairs are recorded');
+  assert.equal(run.data.events.filter(e => e.type === 'repair' && e.data.ok === false).length, st.lost, 'the loss that ends the shift is in its run');
   await page.reload();
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('fixit-save')).regular), 5, 'the regular\'s visit is saved');
   assert.deepEqual(errors, [], 'page errors in the late shift');
@@ -869,6 +881,12 @@ async function dailyStall(browser, device, phone) {
   assert.equal(run?.data.summary.daily, '2026-11-20', 'the lab run names the day');
   await page.click('#toMenu');
   assert.match(await page.textContent('#dailyLine'), new RegExp(`best[\\s:]+${end.coins}`, 'i'), 'the menu shows today\'s best');
+  // An old ?date= replay older than the 30 kept days still shows its best, not NaN.
+  await setSave(page, { shifts: 1, days: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`2026-12-${String(i + 1).padStart(2, '0')}`, 5])) });
+  await page.goto(`${base}/fixit/?date=2026-11-20&day=6`);
+  await page.click('#daily');
+  await until(page, () => window.fixitState().screen === 'end', 'the old daily to end', 30000);
+  assert.ok(!/NaN/.test(await page.textContent('#end')), 'an old daily replay shows a number for its best');
   await page.goto(`${base}/fixit/?date=2026-11-21`);
   await page.click('#daily');
   const c = await state();

@@ -268,6 +268,34 @@ for (const other of ['slow-human', 'easy', 'rank 0']) {
   claim(Object.values(SKILLS).every(k => k.react >= THUMB.react), `no bot reacts faster than ${THUMB.react} s`);
 }
 
+// 7b. Hockey's serve wait: paddles move, the seed does not; a paddle parked on it scores nothing (2026-12-02).
+{
+  let moved = 0, hits = 0, goals = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const s = createMatch({ seed, only: 'hockey', intro: 0.05 });
+    while (s.phase === 'intro') step(s, [blank(), blank()]);
+    while (s.d.wait > 2 * 1 / 60) {
+      const p0 = { x: s.d.puck.x, y: s.d.puck.y };
+      const inp = [{ ...blank(), held: true, px: 0.5, py: 0.054 }, { ...blank(), held: true, px: 0.9, py: -0.8 }];
+      step(s, inp);
+      if (Math.hypot(s.d.puck.x - p0.x, s.d.puck.y - p0.y) > 1e-9) moved++;
+      hits += s.events.filter(e => e.e === 'hit').length; goals += s.events.filter(e => e.e === 'goal').length;
+      s.events.length = 0;
+    }
+  }
+  claim(moved === 0 && hits === 0 && goals === 0, `hockey: before the serve the seed stays put (${moved} moves, ${hits} hits, ${goals} goals over 20 seeds)`);
+}
+// 7c. Snap's first pair makes the same turn event, with its match flag, as every later pair.
+{
+  let missing = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const s = createMatch({ seed, only: 'snap', intro: 0.05 }), seen = [];
+    while (s.phase === 'intro') { step(s, [blank(), blank()]); seen.push(...s.events); s.events.length = 0; }
+    if (!seen.some(e => e.e === 'turn' && e.same === s.d.same)) missing++;
+  }
+  claim(missing === 0, `snap: the opening pair sounds its turn (${missing}/20 without)`);
+}
+
 // 8. Playing a friend by link: two phones, one duel, a bad network in between (link-bots.mjs).
 console.log('\nPlaying a friend by link:');
 linkClaims({ claim, quick: QUICK });

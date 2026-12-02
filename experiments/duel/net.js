@@ -6,7 +6,7 @@
 // so the rounding is the same on both and the duel stays identical tick for tick.
 import { blank, step, DT, KINDS } from './sim.js';
 
-export const VERSION = 3;         // 3 (2026-12-01): taps over TAP_CAP are dropped on both phones. 2 (2026-11-29): new duels, hockey and launch retuned, balance out of the deck. Raise when the rules, the codec or the messages change: two versions are not seated together
+export const VERSION = 4;         // 4 (2026-12-02): no hockey hits or goals before the serve. 3 (2026-12-01): taps over TAP_CAP are dropped on both phones. 2 (2026-11-29): new duels, hockey and launch retuned, balance out of the deck. Raise when the rules, the codec or the messages change: two versions are not seated together
 // The duels a match by link deals. Hockey is left out: it is decided by reacting to the puck within a few ticks, and a
 // network delay takes that away. In bots.mjs a careful bot wins 98% of hockey duels against a clumsy one with 1 tick of
 // delay, 53% with 6 (the smallest a link uses) and 45% with 14 (150 ms one way); every other duel keeps its order.
