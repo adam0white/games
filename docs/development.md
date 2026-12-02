@@ -60,7 +60,7 @@ A pull request runs the checks for the games it changes. Every game and every ph
 
 When CI succeeds for a push to `main`, `.github/workflows/deploy.yml` checks out that exact commit and runs `pnpm deploy`. Only one production deploy runs at a time. The deploy script:
 
-1. Refuses to run unless the commit is on `main` and its own push CI succeeded. A green commit that `main` has since moved past still deploys (`scripts/deploy-preflight.test.mjs`); when several merges land close together, only the last one's Deploy run uploads (AGENTS.md).
+1. Refuses to run unless the commit is on `main` and its own push CI succeeded. A green commit that `main` has since moved past still deploys; Deploy runs one at a time, in the order their CI runs finished (`scripts/deploy-preflight.mjs`).
 2. Builds the complete bundle in a clean temporary checkout.
 3. Bundles the Worker with Vite.
 4. Uploads that exact output as `games-static` with `cf deploy --prebuilt`.
