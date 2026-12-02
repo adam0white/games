@@ -250,6 +250,18 @@ for (let level = 2; level <= BEDS; level++) assert.ok(createBed(level, 1).tune.s
     if (stars(play(sim, level, use, 'skilled', 'endless')) >= 2) fair++;
   }
   assert.ok(fair >= total - 1, `arbour spans the skilled gardener takes two stars on: ${fair} of ${total}`);
+  for (const seed of [20260401, ...seeds.slice(0, 6)]) {
+    const brisk = fairSeed(sim, 1, seed, 'daily', 'brisk');
+    const calm = fairSeed(sim, 1, seed, 'daily', 'calm');
+    assert.equal(brisk, calm, 'a daily bed has the same seed at every pace');
+    const geometry = (use, pace) => {
+      const { window, arms, flowers, frost } = createBed(1, use, 'daily', { pace });
+      return { window, arms, flowers, frost };
+    };
+    assert.deepEqual(geometry(brisk, 'brisk'), geometry(calm, 'calm'));
+    for (const pace of ['brisk', 'calm'])
+      assert.ok(stars(play(sim, 1, brisk, 'skilled', 'daily', pace)) >= 2, `daily ${seed}: two stars at ${pace}`);
+  }
   const daily = seeds.map(seed => fairSeed(sim, 1, seed, 'daily')).map(seed => [stars(play(sim, 1, seed, 'skilled', 'daily')), play(sim, 1, seed, 'casual', 'daily').status === 'won']);
   assert.ok(daily.every(d => d[0] >= 2), 'every daily glasshouse can be won with two stars');
   const casualDaily = daily.filter(d => d[1]).length;

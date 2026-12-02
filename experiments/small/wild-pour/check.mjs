@@ -204,7 +204,7 @@ async function run(name) {
   // Full tilt must remain below both the dots and clock, including the handle stroke.
   await page.evaluate(() => {
     const c = document.getElementById('c');
-    for (const [type,x] of [['pointerdown',80],['pointermove',360]])
+    for (const [type,x] of [['pointerdown',innerWidth * .9],['pointermove',1]])
       c.dispatchEvent(new PointerEvent(type,{pointerId:8,pointerType:'touch',clientX:x,clientY:400,bubbles:true}));
   });
   await until(page, () => window.pourState().angle >= 2.39, 'full tilt');

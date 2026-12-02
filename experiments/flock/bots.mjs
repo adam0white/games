@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
 
 const mutation = process.argv.includes('--mutate');
 // node bots.mjs music [--mutate]: only the music claims (below), and --mutate then breaks the music, not the rules.
@@ -20,6 +21,24 @@ const { createGame, step, command, leftEdge, rightEdge, GATE, PEN, HOME_POINTS, 
 const { cue, steerable } = await import('./teach.js');
 const { players } = await import('./players.mjs');
 const FRAME = 1 / 30;
+
+// A stationary press on the gate cue must wait for the approaching dog.
+{
+  const page = await readFile(new URL('./main.js', import.meta.url), 'utf8');
+  const hold = page.slice(page.indexOf('function holdIfStill('), page.indexOf('const hints ='));
+  for (const dragged of [false, true]) {
+    const game = createGame(2, 2), gate = game.terrain.gate, point = { x: 180, y: 275 };
+    Object.assign(game.dog, { x: 180, y: 490 });
+    Object.assign(game.sheep[0], { x: gate.x, y: gate.y + gate.height + 1 });
+    const gesture = { held: false, stillFor: 0, start: dragged ? { x: 180, y: 490 } : point };
+    const advance = runInNewContext(hold + '\n() => { holdIfStill(1/60); step(game, 1/60, target); }', {
+      game, step, gesture, target: point, steerable, PRESS: { firm: .43 }, options: { get: () => 'firm' },
+      whistle: type => command(game, type),
+    });
+    for (let i = 0; i < 450; i++) advance();
+    assert.ok(gate.open, dragged ? 'drag then hold opens the gate' : 'a direct hold opens the gate');
+  }
+}
 
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 

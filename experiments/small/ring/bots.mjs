@@ -272,8 +272,9 @@ check('greedy clears fewer levels and scores clearly less than careful', () => {
   assert.ok(g < c, `greedy cleared ${g} vs careful ${c}`);
   assert.ok(gs < 0.6 * cs, `greedy scored ${gs} vs careful ${cs}`);
 });
-check('idle never clears level 1', () => {
+check('idle never clears level 1 or earns a star', () => {
   assert.equal(results.idle.filter(x => x.l1).length, 0);
+  assert.ok(results.idle.every(x => x.stars === 0));
 });
 check('creature count stays under 60', () => {
   assert.ok(MAXC < 60);
