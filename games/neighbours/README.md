@@ -1,6 +1,6 @@
 # Neighbours: Alder Quay
 
-[Play Neighbours](https://neighbours.adamwhite.work) · [Design and milestones](docs/neighbours/DESIGN.md) · [Current handoff](HANDOFF.md) · [Prior art](docs/neighbours/PRIOR_ART.md)
+[Play Neighbours](https://play.adamwhite.work/neighbours/) · [Design and milestones](docs/neighbours/DESIGN.md) · [Current handoff](HANDOFF.md) · [Prior art](docs/neighbours/PRIOR_ART.md)
 
 Help a riverside town reopen its flooded community hall. A fresh browser town has six residents. The 206-person model remains a separate research workload. Residents choose for themselves. Help can be refused, delayed or left unfinished.
 
@@ -34,16 +34,16 @@ verdict and note. See HANDOFF for source versus live-delivery status.
 
 ## Run and verify
 
-Use Node **24 or newer**. The repository’s CI uses Node 26.12.0 and Python 3.12.13. TypeScript consumers need **7 or newer**. Install from the application directory; Concordia has no root npm lockfile.
+Use Node 26.12.0 and pnpm 12.16.1, as the games monorepo pins them; native checks use Python 3.12.13. Install once from the monorepo root, then work in the application directory:
 
 ```sh
-cd neighbours
-npm ci
-npm run dev -- --port 5190
-npm run check:lane
+pnpm install --frozen-lockfile        # at the monorepo root
+cd games/neighbours/neighbours
+pnpm run dev --port 5190
+pnpm run check:lane
 ```
 
-`check:lane` runs the full local lint, three typechecks, unit tests, plain-Node imports and build. Native checks additionally need Python and `neighbours/native-gm-requirements.txt`; browser checks use actual Python WASM. See `.github/workflows/neighbours.yml` for the current native, browser, parity, restored-continuation, zero-call replay and evidence commands. [Run and debug](docs/neighbours/RUNNING.md) retains older delivery instructions and counts; current source and this handoff take precedence for the cast, clock and ordinary controls.
+`check:lane` runs the full local lint, three typechecks, unit tests, plain-Node imports and build. Native checks additionally need Python and `neighbours/native-gm-requirements.txt`; browser checks use actual Python WASM. CI runs Neighbours through the monorepo's `.github/workflows/ci.yml` and `node scripts/check-game.mjs neighbours`, which runs this folder's package scripts; the nested `.github/workflows/neighbours.yml` is the imported repository's workflow, kept as a record, and GitHub does not run it. [Run and debug](docs/neighbours/RUNNING.md) retains older delivery instructions and counts; current source and this handoff take precedence for the cast, clock and ordinary controls.
 
 ## Delivery and limits
 

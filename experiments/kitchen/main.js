@@ -6,7 +6,7 @@ import { W, t, many, one } from './words.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { music } from '../kit/music.js';
-import { onLeave, isPauseKey } from '../kit/pause.js';
+import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
 import { hubLink } from '../kit/home.js';
@@ -1807,6 +1807,7 @@ addEventListener('keydown', e => { if (e.repeat && (e.key === 'Enter' || e.key =
 addEventListener('keydown', e => {
   if (actsFor && e.key === 'Escape') { closeActs(); return; }   // Escape shuts the sheet before it pauses
   if (isPauseKey(e)) { if (screen === 'paused') resume(); else if (screen === 'play') pause(); return; }
+  if (onControl(e)) { if (e.repeat) e.preventDefault(); return; } // Enter on a guest serves that guest (below), not the one nearest to walking out; a held key does not press again
   if (screen !== 'play' || paused) return;
   // While a story card is up, Enter and Space press its button. A held key (repeat) never does: it would pick a choice on the next card unseen.
   if ((e.key === ' ' || e.key === 'Enter') && $('story').style.display === 'block') { if (e.repeat || !e.target.closest?.('#story')) { e.preventDefault(); if (!e.repeat) $('storyBtns').querySelector('button')?.click(); } return; }
@@ -1854,6 +1855,8 @@ function resume() {
   for (const [id, d] of overlays) if (id !== 'fight' || (fight && !fight.over)) $(id).style.display = d; overlays = [];
 }
 $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
+// These buttons act on pointerdown, at once under a finger. A click from a keyboard or a switch (detail 0) does the same, once.
+document.addEventListener('click', e => { const b = e.detail === 0 && e.target.closest?.('#line button, #wheelBtn, #focusL, #focusR, #fightTap, #chopBtn, #swap'); if (b) b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); });
 $('pause').addEventListener('click', e => { e.preventDefault(); pause(); });
 $('resume').addEventListener('click', resume);
 $('quit').addEventListener('click', () => {

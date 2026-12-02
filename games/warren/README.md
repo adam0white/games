@@ -1,6 +1,6 @@
 # The Warren
 
-[Play The Warren](https://warren.adamwhite.work/). Dig a shelter where the village can survive attacks by riders. You mark work and ring the bell. Each person chooses what to do.
+[Play The Warren](https://play.adamwhite.work/warren/). Dig a shelter where the village can survive attacks by riders. You mark work and ring the bell. Each person chooses what to do.
 
 ## How to play
 

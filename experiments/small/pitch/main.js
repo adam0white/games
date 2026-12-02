@@ -902,6 +902,7 @@ canvas.addEventListener('pointerup', e => {
   const g = drag; drag = null;
   if (!canTap()) return;
   const b = viewBall(s.ball);
+  if (!g.moved && Math.hypot(e.clientX - b.x, e.clientY - b.y) < L.cell * 0.35) return;
   const d = g.moved ? aimFrom(e.clientX - b.x, e.clientY - b.y) : nearest(e.clientX, e.clientY);
   if (d < 0) {
     // A tap that reaches no point: a ring where the finger was and a dull tick, so the tap is not lost in silence.

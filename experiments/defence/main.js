@@ -219,7 +219,7 @@ let lastHud = '';
 function hud() {
   const vit = Math.ceil(s.vit), burning = zonesNow(s).length > 0, secs = Math.max(0, Math.ceil((s.next - s.tick) / TPS));
   const status = s.phase === 'calm' ? t(s.wave === 0 ? 'firstIn' : 'nextIn', { n: secs }) + (canCall(s) && callBonus(s) > 0 ? ` · ${t('callNow', { n: callBonus(s) })}` : '') : t('holding', { n: s.wave });
-  $('status').classList.toggle('call', canCall(s));
+  $('status').classList.toggle('call', canCall(s)); $('status').setAttribute('aria-disabled', String(!canCall(s)));
   const key = [vit, burning, canCall(s), s.prot, s.wave, s.phase, sel, status, lang(), ...s.pools.map(p => p ? p.kind + p.lv + (p.cd > s.tick ? Math.ceil((p.cd - s.tick) / TPS) : 0) : '-'), Object.values(s.mem).map(m => m > 0).join()].join('|');
   if (key === lastHud) return; lastHud = key;
   $('vitBar').classList.toggle('burn', zonesNow(s).length > 0);
@@ -292,7 +292,8 @@ addEventListener('keydown', e => {
   if (isPauseKey(e)) { if (screen === 'play') { paused ? resume() : pause(); } return; }
   if (screen !== 'play' || paused || !s) return;
   const n = Number(e.key);
-  if (n >= 1 && n <= NICHES.length) { sel = n - 1; lastHud = ''; fx('select', voice.select, null); return; }
+  // The same number again lets go of the niche, and the status line (call the next wave early) comes back.
+  if (n >= 1 && n <= NICHES.length) { sel = sel === n - 1 ? null : n - 1; lastHud = ''; fx('select', voice.select, null); return; }
   // Arrow keys and WASD nudge where the collector rests, 30 units a press.
   const nudge = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
   if (nudge) { e.preventDefault(); act(s, { t: 'aim', x: s.col.ax + 30 * nudge[0], y: s.col.ay + 30 * nudge[1] }); fx('aim', null, null); }
@@ -347,6 +348,7 @@ $('toMenu').addEventListener('click', () => {
 });
 // Calling the next wave early: tap the status line between waves.
 $('status').addEventListener('click', () => { if (!playing() || !canCall(s)) return; act(s, { t: 'call' }); for (const e of s.ev) handle(e); s.ev.length = 0; lastHud = ''; });
+$('status').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('status').click(); } }); // focusable (Tab), so a keyboard can call a wave early too
 onLeave(pause);
 function refreshRun() {
   const value = read(SAVE_KEY);

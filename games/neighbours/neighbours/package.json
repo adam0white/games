@@ -22,8 +22,7 @@
 		"lint": "biome check --error-on-warnings src tests scripts e2e *.ts *.json",
 		"check": "npm run lint && npm run typecheck && npm test && npm run test:node-imports && npm run build",
 		"test:parity": "node scripts/check-parity.mjs",
-		"build:cloudflare": "node scripts/prepare-runtime.mjs && tsc --noEmit && CF_BUILD=1 cf build && node scripts/check-release.mjs .cloudflare/output/v0/workers/default/assets/release.json",
-		"deploy": "node scripts/check-release.mjs .cloudflare/output/v0/workers/default/assets/release.json --clean && cf deploy --prebuilt --mode production",
+		"deploy": "cd ../../.. && pnpm run deploy",
 		"test:e2e": "playwright test",
 		"test:node-imports": "node scripts/check-node-imports.mjs",
 		"check:lane": "npm run check"

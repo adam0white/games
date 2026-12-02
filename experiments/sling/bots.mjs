@@ -8,6 +8,7 @@
 //   node experiments/sling/bots.mjs --off pods    pods stop bursting: the pod checks must fail, exit 1
 //   node experiments/sling/bots.mjs --off pouch   the pouch never empties: the random-player and loss checks must fail, exit 1
 import { readFile, writeFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
 const arg = name => process.argv.includes(name);
 const off = process.argv.includes('--off') ? process.argv[process.argv.indexOf('--off') + 1] : '';
 let source = await readFile(new URL('./sim.js', import.meta.url), 'utf8');
@@ -32,6 +33,18 @@ const wait = (s, n) => { for (let i = 0; i < n; i++) step(s); };
 const rng = seed => { let r = seed >>> 0; return () => { r = (Math.imul(r, 1664525) + 1013904223) >>> 0; return r / 4294967296; }; };
 const garden = raw => build({ k: 'probe', ...raw }, 0, 'probe');
 const throwAt = (s, dx, dy, kind = 'd') => { choose(s, kind); launch(s, dx, dy); return resolve(s); };
+
+// At full extension, copy the first dot drawn by the tutorial into a real launch.
+{
+  const page = await readFile(new URL('./main.js', import.meta.url), 'utf8');
+  const draw = page.slice(page.indexOf('  const demo = show ?'), page.indexOf('  const aim = finger'));
+  const s = create(level(0)), flower = s.flowers[s.selected], dots = [];
+  runInNewContext(draw, { s, show: true, clock: 1.5, line() {}, preview, ellipse: (x, y) => dots.push([x, y]) });
+  const [[x, y]] = dots;
+  launch(s, x - flower.x, y - (flower.y - 20));
+  resolve(s);
+  check(remaining(s) === 1, 'copying the tutorial finger lands on the first patch');
+}
 
 // ---- 1. Rule probes: explicit small gardens with outcomes stated here, not read from the rules.
 {

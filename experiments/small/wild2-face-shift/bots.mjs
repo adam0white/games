@@ -1,5 +1,28 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
+import { createBooth as makeBooth, stepBooth as advanceBooth } from './booth.js';
 import { create, step, DT, LEVELS, MIN_POSE_TIME, PHOTO_TIME, starsFor } from './sim.js';
+
+// An empty Encore strip remains available, with a loss recorded for the gallery.
+{
+  let b = makeBooth({ mode: 'encore', seed: 11 });
+  for (let n = 0; n < 30000 && b.phase !== 'done'; n++) b = advanceBooth(b, {}, DT);
+  assert.equal(b.phase, 'done');
+  assert.equal(b.missed, 3);
+  assert.ok(b.shots.every(shot => shot.missed));
+  const page = await readFile(new URL('./main.js', import.meta.url), 'utf8');
+  const start = page.indexOf('function boothEnd()');
+  const end = page.slice(start, page.indexOf("\n$('play').onclick", start));
+  const outcomes = [], screens = [];
+  runInNewContext(end + '\nboothEnd();', {
+    b, game: 'encore', boothSave: { photos: 0 }, storeBooth() {}, resetInput() {},
+    runEnd: outcome => outcomes.push(outcome), show: screen => screens.push(screen),
+    endCard() {}, burst() {}, cx: 0, cy: 0, setTimeout() {},
+  });
+  assert.deepEqual(outcomes, ['lost']);
+  assert.deepEqual(screens, ['end']);
+}
 
 const mutate = process.argv.includes('--mutate');
 const start = (seed, level = 0) => create(seed, level, { mutate });

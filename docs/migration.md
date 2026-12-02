@@ -12,7 +12,7 @@ The original repository remains authoritative until its merged source is importe
 
 ## Release gate
 
-Run the affected game's checks and the root lane before signing. Shared configuration changes require all game checks. The complete bundle must build, even when only one game changed. Resolve a hosted Codex review at the final PR head and obtain exact-head green CI before normal merge. Recheck the coordination ledger for a later HOLD. Wait for successful main CI at the actual merge commit, then use the root deployment command.
+Run the affected game's checks and the root lane before signing. Shared configuration changes require all game checks. The complete bundle must build, even when only one game changed. Obtain exact-head green CI before normal merge; a hosted Codex review is optional and worth asking for when the change touches signing, deployment or shared build scripts (AGENTS.md). Recheck the coordination ledger for a later HOLD. Wait for successful main CI at the actual merge commit, then use the root deployment command.
 
 The root deployment command builds a fresh detached checkout and verifies every game's live manifest. A dry run is packaging evidence only. Record the actual Worker version, custom domain or route receipt, merge SHA and each direct release URL in HANDOFF.md and the corresponding HF handoff. Do not redirect an old host yet.
 

@@ -17,7 +17,9 @@
 //
 // What is saved: values are strings. An option without `key` is kept under '<slug>:set:<id>'. `def` may be a function;
 // it is asked once, on the first visit that meets the option, and its answer is kept under '<key>~def', so a default
-// that depends on who the player is (new or returning) stays the same on later visits.
+// that depends on who the player is (new or returning) stays the same on later visits. With `live: true` the function is
+// asked on every get() and nothing is kept, for a default that follows the system now (reduced motion): a player who never
+// chose follows a changed system setting, and a saved choice still wins.
 // What is recorded: on a change, rec.event('setting', { name, from, to, def }) — outside a run the lab gets it at once.
 // Spread snapshot() into rec.start (rec.start({ ...set.snapshot(), mode })) to see the share of runs played on each
 // value, including by players who never opened the settings. scripts/lab-mine.mjs reads both in its Settings section. Nothing here reads or writes anything but the options named.
@@ -34,14 +36,16 @@ export function settings(slug, defs, { rec = null } = {}) {
   const defaults = {};
   for (const id of ids) {
     const d = defs[id], vals = d.values.map(String);
-    if (typeof d.def === 'function') {
+    if (typeof d.def === 'function' && d.live) { const v = String(d.def()); defaults[id] = vals.includes(v) ? v : vals[0]; }
+    else if (typeof d.def === 'function') {
       const kept = read(`${keyOf(id)}~def`);
       if (kept !== null && vals.includes(kept)) defaults[id] = kept;
       else { const v = String(d.def()); defaults[id] = vals.includes(v) ? v : vals[0]; write(`${keyOf(id)}~def`, defaults[id]); }
     } else defaults[id] = vals.includes(String(d.def)) ? String(d.def) : vals[0];
   }
-  const get = id => { const v = chosen[id] ?? read(keyOf(id)); return v !== null && defs[id].values.map(String).includes(v) ? v : defaults[id]; };
-  const track = (id, value, from = null) => { try { rec?.event('setting', { name: id, from: from === null ? null : String(from), to: String(value), def: defaults[id] ?? null }); } catch { /* recording never breaks a game */ } };
+  const defOf = id => { if (!defs[id]?.live) return defaults[id]; const v = String(defs[id].def()); return defs[id].values.map(String).includes(v) ? v : defaults[id]; };
+  const get = id => { const v = chosen[id] ?? read(keyOf(id)); return v !== null && defs[id].values.map(String).includes(v) ? v : defOf(id); };
+  const track = (id, value, from = null) => { try { rec?.event('setting', { name: id, from: from === null ? null : String(from), to: String(value), def: defOf(id) ?? null }); } catch { /* recording never breaks a game */ } };
   function set(id, value) {
     value = String(value);
     if (!defs[id] || !defs[id].values.map(String).includes(value)) return get(id);
@@ -50,7 +54,7 @@ export function settings(slug, defs, { rec = null } = {}) {
     return value;
   }
   const snapshot = () => Object.fromEntries(ids.map(id => [id, get(id)]));
-  const changed = () => ids.filter(id => get(id) !== defaults[id]);
+  const changed = () => ids.filter(id => get(id) !== defOf(id));
   // The buttons. label(id) names an option, name(id, value) names a choice, what(id, value) is an optional line under
   // the row for the choice in use. Text is the game's own, so it follows the game's language: call the returned
   // function after a language change, or after set() from elsewhere.

@@ -22,7 +22,7 @@ const [a0, a1, a2, a3] = process.argv.slice(2);
 
 if (a0 === 'serve') {
   const port = Number(a1);
-  const url = a2 ?? 'https://warren.adamwhite.work/';
+  const url = a2 ?? 'https://play.adamwhite.work/warren/';
   const shots = a3 ?? join(process.cwd(), 'scratch', `shots-${port}`);
   mkdirSync(shots, { recursive: true });
   const browser = await chromium.launch();

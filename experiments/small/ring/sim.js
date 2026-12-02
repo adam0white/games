@@ -523,8 +523,9 @@ export function step(s, hx, hy) {
   return s;
 }
 
-// 1 star for any finished run, a second for 6 full levels, a third for all 8. Running out of wicks keeps 1.
+// 1 star for making a catch, a second for 6 full levels, a third for all 8. Running out of wicks caps it at 1.
 export function stars(s) {
+  if (s.score === 0) return 0;
   if (s.reason === 'wicks') return 1;
   return 1 + (s.cleared >= 6 ? 1 : 0) + (s.cleared >= NIGHT ? 1 : 0);
 }

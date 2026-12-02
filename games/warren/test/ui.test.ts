@@ -10,10 +10,9 @@ type Debug = typeof import('../src/ui/app.ts')['_debug'];
 let server: ViteDevServer;
 let browser: Browser;
 let url: string;
-const shots =
-  process.platform === 'darwin'
-    ? '/Users/abdul/code/.lab-scratch/patterns/warren-shots/regression/owner'
-    : join(tmpdir(), 'warren-owner-shots');
+const shots = process.env.WARREN_SHOTS
+  ? join(process.env.WARREN_SHOTS, 'owner')
+  : join(tmpdir(), 'warren-owner-shots');
 
 beforeAll(async () => {
   server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });

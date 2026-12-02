@@ -896,7 +896,7 @@ const rec = home(lab('fixit', { lang }), { slug: 'fixit', back: ['#menu > .card'
 // Options (kit/settings.js), recorded with each run. motion: 'calm' stills shakes, bobbing and most confetti; its default
 // follows the system's reduced-motion choice. callHint: the tapping finger on a hurried customer who can be called.
 const prefs = settings('fixit', {
-  motion: { values: ['full', 'calm'], def: () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'calm' : 'full' },
+  motion: { values: ['full', 'calm'], def: () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'calm' : 'full', live: true }, // follows a changed system setting until the player picks
   callHint: { values: ['first', 'always', 'off'], def: 'first' },
 }, { rec });
 calm = prefs.get('motion') === 'calm';
@@ -908,6 +908,7 @@ for (const [btn, panel] of [['optsMenu', 'prefsMenu'], ['optsPause', 'prefsPause
   const open = $(panel).hidden; $(panel).hidden = !open; $(btn).setAttribute('aria-expanded', String(open));
   if (open) $(panel).scrollIntoView({ block: 'nearest' });
 });
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => { calm = prefs.get('motion') === 'calm'; for (const d of prefsPanels) d?.(); });
 const notice = rec.notice($('menu').firstElementChild);
 const recordingToggle = rec.toggle($('paused').firstElementChild);
 const legacyNotice = notice?.dataset.style ? null : notice;

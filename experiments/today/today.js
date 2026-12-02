@@ -46,7 +46,7 @@ const hrefOf = d => withLang(d.locked ? d.href.replace(/\?daily=1$/, '') : d.hre
 // Lantern's Today's river, big with its art: the one daily the page leads with. The rest follow as a compact list.
 function drawFeatured(d) {
   const box = $('featured'); box.replaceChildren(); if (!d) return;
-  const a = el(document, 'a', 'feat' + (d.done ? ' done' : '')); a.setAttribute('href', hrefOf(d));
+  const a = el(document, 'a', 'feat' + (d.done ? ' done' : '')); a.setAttribute('href', hrefOf(d)); a.dataset.slug = d.slug;
   const img = el(document, 'img');
   for (const [k, v] of [['src', PREVIEW + '-m.webp'], ['srcset', `${PREVIEW}-m.webp 320w, ${PREVIEW}.webp 640w, ${PREVIEW}-l.webp 960w`], ['sizes', '(max-width: 760px) calc(100vw - 32px), 728px'], ['alt', ''], ['width', '640'], ['height', '800'], ['decoding', 'async']]) img.setAttribute(k, v);
   const text = el(document, 'span', 'feat-text');
@@ -62,7 +62,7 @@ function drawFeatured(d) {
 // Four dailies in view (the river counts as one), played ones first; the rest behind "More dailies" (dailies.js listDailies).
 function dailyRow(d) {
   const li = el(document, 'li', 'daily' + (d.done ? ' done' : '') + (d.locked ? ' locked' : ''));
-  const a = el(document, 'a', 'go'); a.setAttribute('href', hrefOf(d));
+  const a = el(document, 'a', 'go'); a.setAttribute('href', hrefOf(d)); a.dataset.slug = d.slug;
   const text = el(document, 'span', 'text');
   text.append(el(document, 'b', 'what', t('d_' + d.slug)), el(document, 'span', 'game', gameName(d.slug, lang())));
   text.append(el(document, 'span', 'status', statusOf(d)));
@@ -75,6 +75,8 @@ function dailyRow(d) {
   li.append(a); return li;
 }
 function drawDailies() {
+  // The links are drawn again when the boards arrive: keep keyboard focus on the same daily (by its slug), not on <body>.
+  const had = document.activeElement?.closest?.('#featured a, #dailies a, #dailiesRest a')?.dataset.slug;
   const { shown: [first, ...rest], more } = listDailies(state);
   drawFeatured(first);
   $('dailies').replaceChildren(...rest.map(dailyRow));
@@ -82,6 +84,7 @@ function drawDailies() {
   $('dailiesMore').hidden = !more.length;
   $('dailiesMore').querySelector('summary').textContent = t('moreDailies', { n: num(more.length) });
   fillArt($('dailies').parentNode);
+  if (had) document.querySelector(`#featured a[data-slug="${had}"], #dailies a[data-slug="${had}"], #dailiesRest a[data-slug="${had}"]`)?.focus();
 }
 
 function drawPulse() {

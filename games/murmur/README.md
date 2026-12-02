@@ -1,6 +1,6 @@
 # Murmur: Two Voices
 
-[Play Two Voices](https://murmur.adamwhite.work/). You suggest what Dilan should do during an ordinary week. She can agree, refuse or choose another action. Her other inner voice offers its own advice.
+[Play Two Voices](https://play.adamwhite.work/murmur/). You suggest what Dilan should do during an ordinary week. She can agree, refuse or choose another action. Her other inner voice offers its own advice.
 
 Application 0.10.0 uses HF 4.17.0, client 0.5.19 and kit 0.5.36. Fresh runs use the 0.10 rules. Older notebooks cannot continue; download them to keep them, then start a new week. Eligible people carry between games automatically. People who cannot join stay at their source.
 

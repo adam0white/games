@@ -17,7 +17,7 @@ import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const KEEP = new Set(['.html', '.js', '.css', '.json', '.png', '.jpg', '.jpeg', '.webp', '.svg', '.gif', '.mp3', '.ogg', '.wav', '.woff2', '.glb', '.ktx2', '.txt']);
+const KEEP = new Set(['.html', '.js', '.css', '.json', '.png', '.jpg', '.jpeg', '.webp', '.svg', '.gif', '.mp3', '.ogg', '.wav', '.woff2', '.glb', '.ktx2', '.txt', '.gz']); // .gz: Sky Kitchen's .glb.gz models, which art.js asks for first
 const SKIP = /(^|\/)(NOTES\.md|share\.jpg|bots\.mjs|.*\.mjs|.*\.test\.js|check)(\/|$)/;
 export const PORTALS = ['itch', 'strict'];
 

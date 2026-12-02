@@ -151,7 +151,7 @@ import {
 import { place, person, pet, portrait, value, kindIcon, abilityIcon, hand, candle, flame, star, hat, tool, roundRect, INK, CREAM, GOLD, ABILITY_COLOUR } from './art.js';
 import { read, readJson, write } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
-import { onLeave, isPauseKey } from '../kit/pause.js';
+import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
@@ -2368,6 +2368,7 @@ $('again').addEventListener('click', () => begin(mode === 'daily' ? 'daily' : 'c
 $('doneMenu').addEventListener('click', () => { s = null; show('menu'); });
 onLeave(pause);
 addEventListener('keydown', e => {
+  if (onControl(e)) return; // Enter on Pause pauses: it never opens the lineup
   if (isPauseKey(e)) { if (paused) resume(); else pause(); return; }
   if (paused) return;
   if (screen === 'lineup') {

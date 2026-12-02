@@ -13,7 +13,7 @@ const directories = path => (existsSync(path) ? readdirSync(path, { withFileType
 // experiment, or the same slug in the other root.
 export function planExperiments(cwd, registry, legacy = legacyRoutes) {
   const games = new Set([...registry.games.map(game => game.slug), ...legacy.map(route => route.split('.')[0])]);
-  const archived = new Set(['games', 'prototypes'].flatMap(dir => directories(join(cwd, 'archive', dir))));
+  const archived = new Set(['games', 'prototypes', 'experiments', 'lab'].flatMap(dir => directories(join(cwd, 'archive', dir))));
   const seen = new Map(), plan = [];
   for (const root of experimentRoots) for (const slug of directories(join(cwd, root))) {
     const from = `${root}/${slug}`;
