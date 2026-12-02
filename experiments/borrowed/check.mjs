@@ -442,6 +442,10 @@ async function run(page, phone) {
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem('hf-lab-send-localhost', '1'); });
   await page.reload();
   await until(page, () => window.borrowedState && window.borrowedState().screen === 'menu', 'state hook on the menu');
+  const stale = await page.context().newPage();
+  await stale.goto(`${base}/borrowed/?notice=quiet`);
+  await until(stale, () => window.borrowedState?.().screen === 'menu', 'menu with quiet notice');
+  await page.bringToFront();
   assert.match(await page.textContent('#menu'), /The game lab records play/, 'lab notice on the menu');
   assert.equal(await page.evaluate(() => window.audioLog.made), 0, 'no sound before a touch');
   await sleep(500); await shot(page, phone, '1-menu');
@@ -587,6 +591,10 @@ async function run(page, phone) {
   assert.ok(st.best > 300, 'best saved'); assert.equal(st.gallery, roles, 'gallery saved'); assert.equal(st.runs, 3, 'runs saved');
   const blob = await page.evaluate(() => JSON.parse(localStorage.getItem('borrowed-save')));
   assert.equal(Object.keys(blob.gallery).length, roles); assert.equal(blob.v, 1);
+  await stale.locator('#sound').evaluate(button => button.click());
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('borrowed-save'))), { ...blob, sound: !blob.sound });
+  await stale.locator('#sound').evaluate(button => button.click());
+  await stale.close();
   assert.match(await page.textContent('#bestLine'), new RegExp(`Found ${roles} of 16`));
   await sleep(300); await shot(page, phone, '12-menu-after');
 

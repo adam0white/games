@@ -271,6 +271,10 @@ async function run(page, phone) {
   await page.reload();
   await until(page, () => window.fixitState && window.fixitState().screen === 'menu', 'menu');
   assert.match(await page.textContent('#menu'), /The game lab records play/, 'lab notice on the menu');
+  const stale = await ctx.newPage();
+  await stale.goto(`${base}/fixit/?notice=b`);
+  await until(stale, () => window.fixitState?.().screen === 'menu', 'menu with collapsed notice');
+  await page.bringToFront();
   // The map: three chapters, level 1 marked next, the rest locked; no open or daily stall yet.
   assert.ok(COUNT >= 44, 'the campaign has at least 44 levels');
   assert.equal(await page.locator('.lv').count(), COUNT, 'the map shows every level');
@@ -342,6 +346,11 @@ async function run(page, phone) {
   assert.ok(await page.isVisible('#next'), 'Next level on the cleared card');
   assert.equal(st.levels[1], st.stars, 'stars saved');
   assert.equal(st.bank, st.coins + st.stars * 5, 'coins and the star bonus banked');
+  const clearedSave = await page.evaluate(() => JSON.parse(localStorage.getItem('fixit-save')));
+  await stale.locator('#sound1').evaluate(button => button.click());
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('fixit-save'))), { ...clearedSave, sound: !clearedSave.sound });
+  await stale.locator('#sound1').evaluate(button => button.click());
+  await stale.close();
   await page.screenshot({ path: join(SHOTS, `${phone}-4-cleared.png`) });
   await sleep(300);
   const r1 = runs(ctx, 'won');

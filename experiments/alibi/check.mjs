@@ -303,6 +303,16 @@ async function checkFirstPlay(page, url) {
     return page.locator('#playGuide').getAttribute('data-cue');
   };
   const touchAt = ({ x, y }) => page.touchscreen.tap(x, y);
+  const fresh = new URL(url);
+  fresh.searchParams.delete('level');
+  fresh.searchParams.set('notice', 'b');
+  await page.goto(fresh.href);
+  await press(page, '.lab-notice-more');
+  assert.equal(await page.locator('.lab-notice a').count(), 1, 'expanded notice exposes privacy');
+  await press(page, '#menuSound');
+  await press(page, '#play');
+  assert.equal((await state(page)).step, 0, 'muting on first visit still opens practice');
+  await page.evaluate(() => { localStorage.removeItem('alibi-save'); localStorage.removeItem('alibi-practice'); });
   await page.goto(url);
   await see(page, 'menu');
   await page.locator('#play').evaluate(button => button.click());
