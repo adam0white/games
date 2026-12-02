@@ -63,17 +63,24 @@ export function create3D(canvas, WORLD) {
   const prog = (vs, fs) => { const p = gl.createProgram(); for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); gl.attachShader(p, sh); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; };
   let P, T;
   try { P = prog(VS, FS); T = prog(TVS, TFS); } catch (e) { console.warn('3D look unavailable', e); return null; }
-  const U = (p, n) => gl.getUniformLocation(p, n), M = mesh(), MAX = 6000, STRIDE = 15;
+  const U = (p, n) => gl.getUniformLocation(p, n), M = mesh(), INITIAL = 6000, STRIDE = 15;
   const inst = kind => {
     const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
     const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, kind ? M.cy : M.sp, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, kind ? M.ci : M.si, gl.STATIC_DRAW);
-    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, MAX * STRIDE * 4, gl.DYNAMIC_DRAW);
+    const data = new Float32Array(INITIAL * STRIDE);
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
     for (let i = 0; i < 5; i++) { gl.enableVertexAttribArray(2 + i); gl.vertexAttribPointer(2 + i, 3, gl.FLOAT, false, STRIDE * 4, i * 12); gl.vertexAttribDivisor(2 + i, 1); }
-    return { vao, buf, data: new Float32Array(MAX * STRIDE), n: 0, count: (kind ? M.ci : M.si).length };
+    return { vao, buf, data, bytes: data.byteLength, n: 0, count: (kind ? M.ci : M.si).length };
   };
   const balls = inst(0), rods = inst(1);
+  function reserve(batch) {
+    if (batch.n * STRIDE < batch.data.length) return;
+    const data = new Float32Array(batch.data.length * 2);
+    data.set(batch.data);
+    batch.data = data;
+  }
   const tri = layer => { const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, 9000 * 7 * 4, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12); return { vao, buf, data: new Float32Array(9000 * 7), n: 0, layer }; };
   const plates = tri(), decals = tri(), floor = tri();
   floor.data.set([-3000, 0, -3000, 0, 0, 0, 1, WORLD + 3000, 0, -3000, 0, 0, 0, 1, -3000, 0, WORLD + 3000, 0, 0, 0, 1, WORLD + 3000, 0, -3000, 0, 0, 0, 1, WORLD + 3000, 0, WORLD + 3000, 0, 0, 0, 1, -3000, 0, WORLD + 3000, 0, 0, 0, 1]); floor.n = 6;
@@ -103,9 +110,9 @@ export function create3D(canvas, WORLD) {
       const cw = vp[3] * x + vp[7] * h + vp[11] * y + vp[15];
       return [((vp[0] * x + vp[4] * h + vp[8] * y + vp[12]) / cw * 0.5 + 0.5) * vw, (0.5 - (vp[1] * x + vp[5] * h + vp[9] * y + vp[13]) / cw * 0.5) * vh, cw];
     },
-    ball(x, h, y, ux, uy, vx, vy, hz, c) { if (balls.n >= MAX) return; const d = balls.data, o = balls.n++ * STRIDE; d[o] = ux; d[o + 1] = 0; d[o + 2] = uy; d[o + 3] = 0; d[o + 4] = hz; d[o + 5] = 0; d[o + 6] = vx; d[o + 7] = 0; d[o + 8] = vy; d[o + 9] = x; d[o + 10] = h; d[o + 11] = y; d[o + 12] = c[0]; d[o + 13] = c[1]; d[o + 14] = c[2]; },
+    ball(x, h, y, ux, uy, vx, vy, hz, c) { reserve(balls); const d = balls.data, o = balls.n++ * STRIDE; d[o] = ux; d[o + 1] = 0; d[o + 2] = uy; d[o + 3] = 0; d[o + 4] = hz; d[o + 5] = 0; d[o + 6] = vx; d[o + 7] = 0; d[o + 8] = vy; d[o + 9] = x; d[o + 10] = h; d[o + 11] = y; d[o + 12] = c[0]; d[o + 13] = c[1]; d[o + 14] = c[2]; },
     rod(x0, h0, y0, x1, h1, y1, rad, c) {
-      if (rods.n >= MAX) return; const ax = x1 - x0, ay = h1 - h0, az = y1 - y0; let nx = -az, nz = ax, nl = Math.hypot(nx, nz); if (nl < 1e-4) { nx = 1; nz = 0; nl = 1; } nx = nx / nl * rad; nz = nz / nl * rad;
+      reserve(rods); const ax = x1 - x0, ay = h1 - h0, az = y1 - y0; let nx = -az, nz = ax, nl = Math.hypot(nx, nz); if (nl < 1e-4) { nx = 1; nz = 0; nl = 1; } nx = nx / nl * rad; nz = nz / nl * rad;
       let bx = ay * nz, by = az * nx - ax * nz, bz = -ay * nx; const bl = Math.hypot(bx, by, bz) || 1; bx = bx / bl * rad; by = by / bl * rad; bz = bz / bl * rad;
       const d = rods.data, o = rods.n++ * STRIDE; d[o] = nx; d[o + 1] = 0; d[o + 2] = nz; d[o + 3] = ax; d[o + 4] = ay; d[o + 5] = az; d[o + 6] = bx; d[o + 7] = by; d[o + 8] = bz; d[o + 9] = x0; d[o + 10] = h0; d[o + 11] = y0; d[o + 12] = c[0]; d[o + 13] = c[1]; d[o + 14] = c[2];
       api.ball(x1, h1, y1, rad, 0, 0, rad, rad, c);
@@ -117,7 +124,14 @@ export function create3D(canvas, WORLD) {
     end() {
       gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0.13, 0.25, 0.11, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.disable(gl.CULL_FACE);
-      const up = buf => { gl.bindBuffer(gl.ARRAY_BUFFER, buf.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, buf.data.subarray(0, buf.n * (buf.count ? STRIDE : 7))); };
+      const up = buf => {
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf.buf);
+        if (buf.count && buf.bytes < buf.data.byteLength) {
+          buf.bytes = buf.data.byteLength;
+          gl.bufferData(gl.ARRAY_BUFFER, buf.bytes, gl.DYNAMIC_DRAW);
+        }
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, buf.data.subarray(0, buf.n * (buf.count ? STRIDE : 7)));
+      };
       up(balls); up(rods); up(plates); up(decals);
       const tris = (buf, shadow, ground) => { gl.useProgram(T); gl.uniformMatrix4fv(U(T, 'vp'), false, vp); gl.uniform3fv(U(T, 'sun'), sun); gl.uniform1f(U(T, 'shadow'), shadow); gl.uniform1f(U(T, 'ground'), ground); gl.uniform1f(U(T, 'world'), WORLD); gl.bindVertexArray(buf.vao); gl.drawArrays(gl.TRIANGLES, 0, buf.n); };
       const solids = shadow => { gl.useProgram(P); gl.uniformMatrix4fv(U(P, 'vp'), false, vp); gl.uniform3fv(U(P, 'sun'), sun); gl.uniform3fv(U(P, 'eye'), eye); gl.uniform1f(U(P, 'shadow'), shadow); for (const b of [balls, rods]) { gl.bindVertexArray(b.vao); gl.drawElementsInstanced(gl.TRIANGLES, b.count, gl.UNSIGNED_SHORT, 0, b.n); } };

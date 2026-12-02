@@ -5,6 +5,11 @@
 // 1. the contact rule, every cell   2. the form tree   3. food exists for every form   4. bots play
 // 5. the rival: a death makes one, it persists and gains power, no animal eats it, temperaments differ, it can be eaten
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { stick } from '../kit/stick.js';
+import { isPauseKey } from '../kit/pause.js';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { SKILLS, skillFor } from './skills.js';
 import './rig-bots.mjs';
 import './cover-bots.mjs';
@@ -239,6 +244,26 @@ console.log('wild rules: hide and hunt checks pass; hunters tire');
     Thunderbird() { const s = stage('Thunderbird', [['weak', 180]]), [m] = s.placed; press(s); go(s, 60); assert.ok(far(s, m) < 160 && Math.abs(m.y - s.player.y) > 30); },
     Hydra() { const s = stage('Hydra', [['weak', 60], ['weak', -80], ['weak', 0, 90], ['weak', 0, -90]]); press(s); assert.equal(s.eaten, 3); },
   };
+  for (const alert of [false, true]) for (const web of [false, true]) {
+    const s = stage('Spider', [['weak', 10, 0, { a: 0, alert }]]);
+    s.placed[0].f = named('Mite').id;
+    step(s, { x: 1, power: web });
+    assert.equal(s.eaten, Number(web || !alert), 'Web lets Spider bite an alert Mite');
+  }
+  { const s = stage('Mole', [['strong', 105, 0, { a: Math.PI }]]);
+    const [dog] = s.placed; dog.f = named('Dog').id; dog.alert = true;
+    crown(s, dog.id, { temperament: 'stalker' });
+    Object.assign(s.nemesis, { chase: 2, stalk: 2, commit: true });
+    press(s); go(s, 5);
+    const { escapes, chase, stalk, commit } = s.nemesis;
+    assert.deepEqual([escapes, chase, stalk, commit], [1, 0, 0, false], 'Dig ends one rival chase');
+  }
+  { const ant = mob(named('Ant'), 600, 600), beetle = mob(named('Beetle'), 608, 600, { id: 2, chase: ant });
+    const s = as('Scorpion'); s.mobs = [ant, beetle, mob(named('Scorpion'), 616, 600, { id: 3, chase: beetle })];
+    step(s, {});
+    assert.ok(s.mobs.includes(ant));
+    assert.deepEqual(s.events.filter(e => e.t === 'mobeat').map(e => e.by), ['Scorpion'], 'eaten mobs cannot feed');
+  }
   for (const [name, k] of Object.entries(SKILLS)) if (!k.kept) { assert.ok(OWN[name], name + ' has a test'); try { OWN[name](); } catch (e) { console.error('SKILL FAILS', name, e.message.slice(0, 120)); process.exitCode = 1; } }
   { const s = stage('Scorpion', [['strong', 400]]); press(s); assert.equal(s.powers, 0, 'nothing in reach: not spent'); assert.ok(s.player.cd <= 1); }
   { const s = stage('Gorilla', []); press(s); s.choosing = optionsFor(11); choose(s, 0); assert.equal(s.player.fx, null, 'a promotion ends the old skill'); }
@@ -612,3 +637,78 @@ console.log('rival checks pass');
   }
 }
 console.log('old animals: checks pass');
+
+const page = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+const section = (start, end) => page.slice(page.indexOf(start), page.indexOf(end, page.indexOf(start)));
+test('an idle tab keeps another tab\'s promotion and book when it changes a preference or starts', () => {
+  const source = section('const COLOURS', "if (query.has('look')") + section('const PLAYABLE', 'let arrowTo') +
+    section("$('sound').onclick", "for (const b of document") + '({ sound: button.onclick, store, save, refreshProgress })';
+  let stored = { stack: [ANT], seen: [], xp: 0 };
+  const tab = (button = {}) => runInNewContext(source, {
+    KEY: 'save', ANT, FORMS, button, $: () => button, menu() {}, blip() {},
+    readJson: () => structuredClone(stored), writeJson: (_, value) => { stored = structuredClone(value); return true; },
+  });
+  const a = tab(), b = tab();
+  a.save.stack.push(4); a.save.seen.push(4); a.store(); b.sound();
+  assert.deepEqual([stored.stack, stored.seen, stored.sound], [[ANT, 4], [ANT, 4], false], 'a preference merges into the newer save');
+  b.refreshProgress(); b.store(); // the menu tab hears the storage event, then starts a run
+  assert.deepEqual([b.save.stack, stored.stack, stored.seen, stored.sound], [[ANT, 4], [ANT, 4], [ANT, 4], false]);
+  b.save.stack.pop(); b.store();
+  assert.deepEqual(stored.stack, [ANT], 'a death or restart can still lower the level');
+  stored = {}; b.refreshProgress();
+  assert.deepEqual(JSON.parse(JSON.stringify([b.save.stack, b.save.xp, b.save.gens, b.save.nem])), [[ANT], 0, 0, null], 'a cleared save refreshes to the defaults');
+});
+test('a tap and Tab leave the steering lesson open while real steering retires it', () => {
+  const listeners = {}, key = {};
+  const cv = { addEventListener(type, fn) { listeners[type] = fn; } };
+  let completed = false;
+  const drive = runInNewContext(section('const pad = stick', "addEventListener('keyup'") + section('function input()', '// ---------- drawing') + 'input', {
+    cv, stick, mode: 'play', keys: new Set(), isPauseKey, show() {}, save: { stack: [ANT] }, readJson: () => null, KEY: '', t: x => x,
+    addEventListener: (type, handler) => { key[type] = handler; },
+    hint: (_, { manual }) => {
+      if (!manual) { const down = listeners.pointerdown; listeners.pointerdown = e => { down(e); completed = true; }; }
+      return { done: () => { completed = true; } };
+    },
+  });
+  const touch = { pointerId: 1, clientX: 100, clientY: 100 };
+  listeners.pointerdown(touch); drive(); listeners.pointerup(touch);
+  assert.equal(completed, false, 'bare tap');
+  key.keydown({ key: 'Tab' }); drive(); assert.equal(completed, false, 'Tab');
+  listeners.pointerdown(touch); listeners.pointermove({ ...touch, clientX: 120 }); drive();
+  assert.equal(completed, true, 'stick deflection');
+  completed = false; listeners.pointerup(touch); key.keydown({ key: 'w' }); drive();
+  assert.equal(completed, true, 'movement key');
+});
+test('a held pause key toggles only on the first keydown', () => {
+  let press;
+  const state = { mode: 'play', isPauseKey, addEventListener: (_, fn) => { press = fn; }, show: mode => { state.mode = mode; } };
+  runInNewContext(section("addEventListener('keydown'", "addEventListener('keyup'"), state);
+  press({ key: 'p' }); press({ key: 'p', repeat: true }); assert.equal(state.mode, 'paused');
+  press({ key: 'p' }); assert.equal(state.mode, 'play');
+});
+test('old and malformed skin values preserve valid campaign data', () => {
+  for (const [skin, want] of [[null, ['#3a2a22', 'plain']], [{ p: 'spots' }, ['#3a2a22', 'spots']], [{ c: '#c0271f', p: 'bad' }, ['#c0271f', 'plain']]]) {
+    const save = runInNewContext(section('const COLOURS', "if (query.has('look'))") + 'save', { ANT, readJson: () => ({ stack: [ANT, 4], xp: 3, skin }), KEY: '' });
+    assert.deepEqual([save.skin?.c, save.skin?.p], want);
+    assert.deepEqual([save.stack.at(-1), save.xp], [4, 3]);
+  }
+});
+test('the win event closes the completed run before a restart can replace it', () => {
+  const calls = [], rec = { event: (...args) => calls.push(args), end: (...args) => calls.push(args) };
+  const win = page.split('\n').find(line => line.trimStart().startsWith("if (e.t === 'win') rec.") || line.trimStart().startsWith("if (e.t === 'win') { rec."));
+  runInNewContext(win, { e: { t: 'win' }, rec, life: () => ({ level: TOP }) });
+  assert.deepEqual(calls, [['win', { level: TOP }], ['won', { level: TOP }]]);
+});
+test('WebGL restoration permits renderer reinitialization', () => {
+  const handlers = new EventTarget(); let setups = 0;
+  const save = { look: 3 };
+  const use3d = runInNewContext(section('let R3 = null;', 'const pose =') + 'use3d', {
+    save, $: () => handlers, WORLD, create3D: () => ({ n: ++setups }), setLook() {}, store() {}, say() {}, t: x => x,
+  });
+  assert.equal(use3d(), true);
+  const lost = new Event('webglcontextlost', { cancelable: true });
+  assert.equal(handlers.dispatchEvent(lost), false, 'restoration is allowed');
+  assert.equal(use3d(), false, 'falls back while context remains lost');
+  handlers.dispatchEvent(new Event('webglcontextrestored')); save.look = 3;
+  assert.equal(use3d(), true); assert.equal(setups, 2);
+});
