@@ -180,7 +180,7 @@
   #tabs button { min-width: 7em; min-height: 40px; margin: .15em; font-size: .9em; } #tabs button.on { color: #2a1606; background: #ffb45a; border-color: #ffb45a; }
   #got { min-height: 3.65em; box-sizing: border-box; color: #ffe6bd; margin: 0; padding: .3em .3em; } /* what a purchase did; it sits in the header above the scrolling packs, and its room is kept when empty so no button moves (owner: never move buttons between views) */
   #fuelRow, #embers, #powers, #big, #dawnBar { transition: opacity .25s; }
-  #embers.see, #powers.see, #dawnBar.see { opacity: .3; } /* #big never fades (round nine): its words get a dark halo instead */
+  #embers.see, #powers.see, #dawnBar.see, #big.see { opacity: .3; } /* round twelve: Dawn % fades too (round nine kept it, and a rock under it took a last heart) */
   #powers div { display: flex; align-items: center; gap: 6px; margin-top: 3px; color: var(--tint); font: bold 14px/1.2 Georgia, 'Times New Roman', serif; } /* serif like every other word of the game (round six: "Kalkan" stood out in a sans) */ /* each timed power: its name and a bar that drains as it runs out */
   #powers span { min-width: 5.6em; }
   #powers i { position: relative; width: 70px; height: 7px; overflow: hidden; border: 1px solid var(--tint); border-radius: 4px; background: #100f13; }
@@ -198,7 +198,7 @@
   #fuelRow.fed #fuel { animation: fuel-fed 1.1s ease-out; } #fuelRow.fed #fuelIcon { animation: fuel-fed 1.1s ease-out; }
   @keyframes fuel-cue { 40% { transform: scale(1.18); box-shadow: 0 0 10px 3px #ffbc6dcc; filter: brightness(1.5); } }
   @keyframes fuel-fed { 30% { transform: scale(1.3); box-shadow: 0 0 16px 6px #fff2bbdd; filter: brightness(1.8); } }
-  #fuelGain { margin-left: 4px; padding: 1px 7px; border-radius: 9px; background: #0b1421e6; color: #ffe39a; font: bold 15px/1.3 system-ui, sans-serif; text-shadow: none; opacity: 0; transition: opacity .25s; white-space: nowrap; }
+  #fuelGain { position: absolute; left: 8px; top: calc(100% + 4px); padding: 1px 7px; border-radius: 9px; background: #0b1421e6; color: #ffe39a; font: bold 15px/1.3 system-ui, sans-serif; text-shadow: none; opacity: 0; transition: opacity .25s; white-space: nowrap; }
   #fuelGain.on { opacity: 1; transition: none; }
   #fly { position: fixed; z-index: 3; left: 0; top: 0; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: radial-gradient(#fffbe0, #ffc257 55%, #ff9a3c00 75%); box-shadow: 0 0 14px 6px #ffbc6daa; pointer-events: none; display: none; }
   #hearts.shake { animation: heart-shake .5s ease-out; }
@@ -276,6 +276,13 @@
   #resumeBeat { position: fixed; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: .2em .8em .45em; border-radius: 12px; background: #0b1421d9; color: #ffe6bd; font-size: 20px; text-align: center; pointer-events: none; } /* round seven: the river shows, still, before it moves again */
   #resumeBeat[hidden] { display: none; } #resumeBeat i { display: block; height: 4px; margin-top: .25em; border-radius: 2px; background: #ffd9a0; transform-origin: left; } #resumeBeat.run i { animation: resume-look var(--look, 1s) linear forwards; }
   @media (orientation: landscape) and (max-height: 500px) { #resumeBeat { left: calc(50vw + 31vh + 12px); right: auto; top: 50%; bottom: auto; transform: translateY(-50%); } } /* round nine (844x390): Ready sat on the boat; on its side it goes in the right margin, off the river */
+  /* Round twelve (844x390, first person: "Ready" and the magnet and reed lines sat mid-right on the river, since that margin is the 2D
+     river's and the first-person river fills the width): in first person on its side they go up into the sky, between the HUD and Dawn %. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    html[data-view="first"] #resumeBeat { left: 50%; top: calc(12px + env(safe-area-inset-top)); bottom: auto; transform: translateX(-50%); }
+    html[data-view="first"] :is(#say, #warn) { left: calc(196px + env(safe-area-inset-left)); right: calc(50vw - 31vh + 12px); top: calc(64px + env(safe-area-inset-top)); bottom: auto; text-align: center; font-size: 17px; line-height: 1.25; }
+    html[data-view="first"] #warn { top: calc(64px + 4.2em + env(safe-area-inset-top)); }
+  }
   @keyframes resume-look { to { transform: scaleX(0); } }
   #pause { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 44px; height: 44px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: #ffffff14; display: none; place-items: center; touch-action: none; }
   #pulseBtn { position: fixed; right: calc(12px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 52px; height: 52px; min-width: 0; min-height: 0; margin: 0; padding: 0; border-radius: 50%; display: none; place-items: center; touch-action: none; z-index: 5;
@@ -286,8 +293,10 @@
   #pulseBtn.no { animation: pulse-no .32s; } @keyframes pulse-no { 25% { translate: -5px 0; } 75% { translate: 5px 0; } }
   #pulseBtn.teach { animation: pulse-teach 1.1s ease-in-out infinite; } @keyframes pulse-teach { 50% { box-shadow: 0 0 0 8px #ffaa5066, 0 0 26px #ffd9a0; } }
   #pulseTip { position: fixed; right: calc(12px + 52px + 12px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); max-width: min(15em, calc(100vw - 120px)); padding: .35em .7em; border-radius: 12px; background: #0b1421e6; border: 1px solid #ffd9a0; color: #ffe6bd; font-size: 16px; line-height: 1.3; text-align: right; pointer-events: none; opacity: 0; transition: opacity .3s; z-index: 5; }
+  #sideOffer { font-size: 14px; line-height: 1.35; margin-top: 8px; } #sideOffer button { min-height: 36px; padding: 4px 12px; margin: 4px 2px 0; }
   #pulseTip.on { opacity: 1; } #pulseTip:empty { display: none; }
-  html[data-view="first"] #pulseBtn, html[data-view="first"] #pulseTip { bottom: calc(26% + env(safe-area-inset-bottom)); } /* clear of the press pads' arrows at 0.9 of the height */
+  #pulseName { position: absolute; bottom: calc(100% + 4px); left: 50%; translate: -50% 0; white-space: nowrap; padding: 1px 6px; border-radius: 8px; background: #0b1421cc; color: #ffe6bd; font: 600 12px/1.3 Georgia, serif; pointer-events: none; } /* round twelve: the button's name until it has been used once */
+  /* Round twelve: the light button stays in its corner in every view (first person had moved it to mid-right); the press pads' arrows move up instead. */
   @media (orientation: landscape) and (max-height: 500px) { #pulseBtn { right: auto; left: calc(18px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom)); } #pulseTip { right: auto; left: calc(18px + 52px + 12px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom)); max-width: max(8em, calc(50vw - 31vh - 100px)); text-align: left; } } /* on its side the right margin holds the run's lines */
   #pause::before { content: ''; width: 4px; height: 16px; border: solid #ffd9a0aa; border-width: 0 5px; }
   #look { position: fixed; inset: 0; display: none; z-index: 5; } #look.on { display: block; } /* a shop look shown on the whole screen: one tap anywhere goes back */
@@ -434,7 +443,8 @@
   /* The HUD at 200% and 400% zoom: the flame bar ends before the pause button (it ran under it at 206 px). Dawn % and its bar are placed by
      fitHud() below, clear of the hearts and the pause button. */
   #fuel { width: min(116px, calc(100vw - 96px - env(safe-area-inset-left) - env(safe-area-inset-right))); }
-  @media (max-width: 300px) { #fuelRow { position: relative; } #fuelGain { position: absolute; left: 21px; top: 100%; margin: 2px 0 0; } } /* "+3" under the bar, not under pause */
+  /* Round twelve ("+18% flame" sat on the dawn bar at 412x915): the pill goes under the HUD's backdrop on the left, never beside the flame bar,
+     so the backdrop no longer widens toward the middle of the river and Dawn % and its bar keep their room. */
   /* A short tip (the light button's lesson, a power's note) and a mode-opened line on the dawn card. */
   #modeNew { margin: .35em 0 .1em; color: #ffe6bd; font-size: .9em; line-height: 1.25; } #modeNew button { margin: .2em 0 0 .4em; padding: .25em .9em; min-height: 44px; font-size: 1em; } /* compact: the dawn card had no room to spare sideways */
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -485,6 +495,7 @@
   <p id="about" class="menuOption"></p>
   <p id="ready" class="menuOption"></p>
   <p id="riverLine" class="menuOption" hidden></p>
+  <p id="sideOffer" class="menuOption" hidden><span data-i18n="side3d"></span> <button id="side3dYes" class="small" data-i18n="side3dYes">Try 3D</button> <button id="side3dNo" class="small" data-i18n="side3dNo">Keep 2D</button></p>
   </div><div id="menuTools">
   <div class="menuLinks"><p class="foot menuOption"><button id="toBoard" data-i18n="board">Leaderboard</button></p>
   <p><button id="moreOptions" aria-controls="menuOptions" aria-expanded="false" data-i18n="moreOptions">More</button></p></div>
@@ -605,7 +616,7 @@ import { settings } from '../kit/settings.js'; // options with a default, and a 
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas, .duetPad' }); // menus and text zoom, the river does not (WCAG 1.4.4; note #74)
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
 import { hull, wake, stone as drawStone, stoneEdge, stoneRadius, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=6';
-import { t, lang, setLang, apply, langs } from './words.js?v=22'; // every word the player sees, in English and Turkish
+import { t, lang, setLang, apply, langs } from './words.js?v=23'; // every word the player sees, in English and Turkish
 import { RIVER_URL, RIVER_PER_RUN, fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT } from '../kit/river.js'; // the week's co-op river: riverTicket below
 
 const query = new URLSearchParams(location.search);
@@ -651,11 +662,11 @@ function pulse() { // the experiment's one button: some flame for a look far ahe
   const now = performance.now();
   if (!PULSE || !litRun() || !playing || paused || now - pulseAt < PULSE_GAP || s.light < PULSE_COST + 0.05) return false;
   s.light -= PULSE_COST; pulseAt = now; pulses++; rec.event('pulse', { light: Number(s.light.toFixed(2)) }); hud(); fuelGain(t('pulseCost', { n: Math.round(PULSE_COST * 100) }));
-  if (!pulsed) { pulsed = true; store.set('lantern-pulsed', 1); pulseTeach(false); }
+  if (!pulsed) { pulsed = true; store.set('lantern-pulsed', 1); pulseTeach(false); pulseWords(); }
   return true;
 }
 let pulsed = read('lantern-pulsed', '') === '1', pulseTaught = false, byKeys = false; // byKeys: the last steering came from the keyboard, so lines may name a key
-const pulseWords = () => { const l = $('pulseLabel'); if (l) l.textContent = t('pulseLabel', { n: Math.round(PULSE_COST * 100) }); };
+const pulseWords = () => { const l = $('pulseLabel'), n = $('pulseName'); if (l) l.textContent = t('pulseLabel', { n: Math.round(PULSE_COST * 100) }); if (n) { n.textContent = t('pulseName'); n.hidden = pulsed; } };
 function pulseTap() {
   if (!PULSE || !litRun() || !playing) return;
   if (resumeAt) goOn(); // the look after Go on: a tap here means play
@@ -728,7 +739,10 @@ const towerFloorNow = () => Math.min(FLOORS, Math.floor(progress(s) * FLOORS));
 const tag = n => n > LEVELS ? t('tagSector', { n: n - LEVELS }) : t('tagLevel', { n }), Tag = n => tag(n).replace(/^./, c => c.toUpperCase()), TOP = LEVELS * SECTORS;
 // Night 1 says how to steer: by thumb on a phone, by mouse or arrow keys on a computer (both always work).
 const mouseFirst = matchMedia('(hover: hover) and (pointer: fine)');
-const ahead = n => n === 1 && mouseFirst.matches ? t('night1Desk') : n >= 1 && n <= 20 ? t(`night${n}`) : n > 20 && n <= NIGHTS ? t(n === NIGHTS ? 'nightLast' : 'nightLate', { front: t(`front${(n - 21) % 8 + 1}`) }) : '';
+// Round twelve (after choosing Press a side, the menu still said "Slide your finger"): night 1's line follows the steering setting.
+const NIGHT1 = { desk: 'night1Desk', slide: 'night1', press: 'night1Press', tilt: 'night1Tilt' };
+const steerNow = () => { if (mouseFirst.matches) return 'desk'; try { return desk() ? 'desk' : steering; } catch { return 'slide'; } }; // the menu may draw before the steering lines below have run
+const ahead = n => n === 1 ? t(NIGHT1[steerNow()] ?? 'night1') : n >= 1 && n <= 20 ? t(`night${n}`) : n > 20 && n <= NIGHTS ? t(n === NIGHTS ? 'nightLast' : 'nightLate', { front: t(`front${(n - 21) % 8 + 1}`) }) : '';
 
 // The shop. Embers are the money. A pack gives one thing you do not own yet, picked at random.
 const PACKS = [
@@ -915,7 +929,7 @@ document.addEventListener('click', e => {
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings', 'dayStart']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=24'), tide: () => import('./modes/tide.js?v=24'), duet: () => import('./modes/duet.js?v=24'), race: () => import('./modes/race.js?v=24'), flame: () => import('./modes/flame.js?v=18') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=25'), tide: () => import('./modes/tide.js?v=25'), duet: () => import('./modes/duet.js?v=25'), race: () => import('./modes/race.js?v=25'), flame: () => import('./modes/flame.js?v=19') }, made = {};
 let mod = null, modeBuilds = 0, modePick = 0; // modeBuilds: modes built on this page, read by the browser checks
 const pct = () => mod ? mod.reach() : progress(s);
 const dawnPct = () => Math.floor(pct() * 100); // one rounding for the HUD, its bar and the pause card (round seven: the HUD said 1% while the card said 2%)
@@ -948,7 +962,7 @@ function show(name) {
   $('toHome').hidden = !(name === 'card' && mod && MODE_NAMES[mod.id]); // round eleven: a mode's card offers the menu too, beside "Back to <mode>"
   if (name !== 'shop') $('reveal').classList.remove('on');
   if (recording) $(name === 'card' && paused ? 'recordCard' : 'recordMenu').append(recording);
-  if (name === 'menu') briefNotice();
+  if (name === 'menu') { briefNotice(); sideOffer(); }
   if ((name === 'menu' || name === 'mode') && !playing) dropRun(); // a run's history entry goes when its menu comes, so Back from the menu leaves the page
   const menuDare = name === 'menu' && dare;
   if (menuDare) {
@@ -1019,7 +1033,7 @@ function markChoice(group, key, value) {
 function controls() {
   markChoice('views', 'view', view);
   markChoice('steers', 'steer', steering);
-  $('controlsNow').textContent = `${t(`view_${view}`)} · ${t(`steer_${steering}`)}`;
+  $('controlsNow').textContent = `${t(`view_${view}`)} · ${t(desk() ? 'steer_mouse' : `steer_${steering}`)}`; // round twelve: a computer is not told "Slide a finger"
   $('viewDescription').textContent = t(`viewWhat_${view}`);
   $('keysNote').hidden = !desk(); $('keysNote').textContent = t(PULSE ? 'keysLine' : 'keysSteer'); // round ten: the keys, documented where the controls are
   noteView(viewNote);
@@ -1038,7 +1052,7 @@ async function setView(v, keep = true) {
   if (!VIEWS.includes(v)) v = '2d';
   if (keep) noteView('');
   if (v !== '2d' && !R3) {
-    loading3 ??= import('./view3d.js?v=12').then(m => m.createRenderer(canvas3)).catch(() => null);
+    loading3 ??= import('./view3d.js?v=13').then(m => m.createRenderer(canvas3)).catch(() => null);
     const made = await loading3;
     if (pick !== viewPick) return;
     if (!made || made.errors.length) { loading3 = null; noteView('viewNoStart'); return; }
@@ -1141,7 +1155,7 @@ function shop(text) {
     }
     box.append(r);
   }
-  let hinted = false;
+  let hinted = false, againSaid = false;
   for (const pack of PACKS) {
     const rest = pack.items.filter(i => !owned.has(i[0])), div = document.createElement('div'); div.className = 'pack';
     const name = document.createElement('b'); name.textContent = t(`pack_${pack.id}`);
@@ -1182,7 +1196,7 @@ function shop(text) {
       sw.textContent = pack.id === 'boat' || pack.id === 'water' || pack.id === 'flame' ? t('useIt') : on ? t('switchOff') : t('switchOn'); sw.disabled = on && (pack.id === 'boat' || pack.id === 'water' || pack.id === 'flame');
       sw.addEventListener('click', () => { if (!busy) flip(pack, it); });
       pick.append(what, sw);
-      again = document.createElement('p'); again.className = 'again'; again.textContent = t('tapAgain');
+      if (!againSaid) { again = document.createElement('p'); again.className = 'again'; again.textContent = t('tapAgain'); againSaid = true; } // round twelve: said once, under the first pack with a chosen item
     } else { pick.className = 'pick hint'; pick.textContent = !hinted && owns ? t('tapOneUse') : ''; } // said once, under the first pack with something owned (third blind pair, 2026-12-01)
     hinted ||= owns;
     div.append(name, row, pick, ...again ? [again] : [], buy); box.append(div);
@@ -1970,7 +1984,7 @@ function boardShow() {
   $('boardHint').textContent = day ? [t('hintDay'), dayText()].filter(Boolean).join(' ') : t(all ? 'hintAll' : shared ? 'hintShared' : sharing ? 'hintOffline' : 'hintPhone') + ' ' + t('hintNoStats');
   $('share').checked = sharing;
   $('shareNote').textContent = sharing ? (boardName(playerName()) ? t('shareOn', { name: boardName(playerName()) }) : t('shareNoName')) : t('shareOff');
-  if (!list.length) { const li = document.createElement('li'); li.textContent = day ? (sharedDay ? t('emptyDay') : '…') : all ? t('emptyAll') : dayText() ? t('emptyPhoneDay', { line: dayText() }) : t('emptyPhone'); ol.append(li); return; }
+  if (!list.length) { const li = document.createElement('li'); li.textContent = day ? (sharedDay ? t('emptyDay') : '…') : all ? t('emptyAll') : dayText() ? t('emptyPhoneDay', { line: dayText() }) : modeOpen('endless') ? t('emptyPhone') : t('emptyLocked', { n: UNLOCK.indexOf('endless') }); ol.append(li); return; } // round twelve: before endless opens, say when, and what is open now
   // Bot rows (b: 1, written by the server on today's river) get a tag and no number: places count people only, as the server's does.
   if (!list.some(r => !r.b)) { const li = document.createElement('li'); li.className = 'note'; li.textContent = t('onlyBots'); ol.append(li); }
   let k = 0;
@@ -2167,7 +2181,13 @@ const canResumeFromRiver = () => paused && screen === 'card';
 // the boat, so the practice never saw the player steer and every catch counted as the river's luck. In the practice any slide steers;
 // tutorial.js still counts only the boat's own motion toward the target.
 function steerTo(x) { if (tutor || Math.abs(x - s.x) > 0.014) deliberateSteer(); aim(x); }
-const steer = drag(canvas, { playing: () => playing && !paused && dragging(), paused: () => (canResumeFromRiver() || resumeAt > 0) && dragging(), resume: () => resume(), from: () => s.x, travel: dx => dx * dpr / unit * gain, aim: steerTo, mouse: e => steerTo(mouseX(e)), settle: 12 });
+// Round twelve (desktop: after ← or → was let go, the boat went back to the resting mouse pointer): once a key steers, the pointer's
+// place is stale, and a mouse event steers again only after the pointer has moved MOUSE_WAKE px from where it rested (a browser may
+// send a move without one when the page changes under a still pointer).
+const MOUSE_WAKE = 4; let mouseAt = null, mouseRest = null;
+document.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') mouseAt = { x: e.clientX, y: e.clientY }; }, { capture: true, passive: true });
+const mouseWoke = e => { if (!mouseRest) return true; mouseRest.x ??= e.clientX; mouseRest.y ??= e.clientY; if (Math.hypot(e.clientX - mouseRest.x, e.clientY - mouseRest.y) < MOUSE_WAKE) return false; mouseRest = null; return true; };
+const steer = drag(canvas, { playing: () => playing && !paused && dragging(), paused: () => (canResumeFromRiver() || resumeAt > 0) && dragging(), resume: () => resume(), from: () => s.x, travel: dx => dx * dpr / unit * gain, aim: steerTo, mouse: e => { if (e.type === 'pointerdown' || mouseWoke(e)) { mouseRest = null; steerTo(mouseX(e)); } }, settle: 12 });
 const mouseX = e => { if (view === 'first') return centre(s, s.y) + (e.clientX / innerWidth - 0.5) * 2 * half(s, s.y); if (view === '2d' || !R3) return (e.clientX * dpr - left) / unit; const row = R3.boatRow(), k = canvas3.width / innerWidth; return (e.clientX * k - row.left) / row.unit; };
 const pads = sides(canvas, { on: () => activeSteering() === 'press', playing: () => playing && !paused, paused: canResumeFromRiver, resume: () => resume() });
 canvas.addEventListener('pointerdown', () => { if (canResumeFromRiver() && tilting()) resume(); });
@@ -2460,6 +2480,14 @@ if (notice) {
   more.addEventListener('click', () => { $('recordMenu').dataset.open = '1'; $('recordMenu').classList.remove('brief'); more.setAttribute('aria-expanded', 'true'); });
   notice.prepend(short, ' ', more, ' ');
 }
+// Round twelve (a blind tester held the phone sideways in 2D and played a strip about 130 px wide): the menu offers 3D once, when the phone is
+// sideways and the view is 2D. Either answer writes lantern-side3d = '1' and the offer never comes back; "Try 3D" goes through the view
+// setting (kit/settings.js). What the sim sees does not change: a wider 2D river would show less of it ahead, and that is difficulty.
+const sideMq = matchMedia('(orientation: landscape) and (max-height: 500px)'); // the same test as sideways (resize)
+function sideOffer() { const p = $('sideOffer'); if (p) p.hidden = !(sideMq.matches && view === '2d' && !mod && read('lantern-side3d') !== '1'); }
+sideMq.addEventListener?.('change', () => { if (screen === 'menu') sideOffer(); });
+$('side3dYes').addEventListener('click', () => { write('lantern-side3d', '1'); sideOffer(); setView('3d'); });
+$('side3dNo').addEventListener('click', () => { write('lantern-side3d', '1'); sideOffer(); });
 function briefNotice() { const m = $('recordMenu'); m.classList.toggle('brief', Boolean(m.querySelector('button.brief')) && m.dataset.open !== '1' && !newcomer()); }
 if (recording) { const input = recording.querySelector('input'), copy = document.createElement('span'); copy.dataset.i18n = 'record'; recording.replaceChildren(input, ' ', copy); }
 // Leaving a paused run for the menu ends it and keeps its embers.
@@ -2500,6 +2528,15 @@ const RESUME_LOOK = 500, SLIDE_ENDS_LOOK = 12;
 const downs = new Map(); // fingers and pens down now: where each went down
 addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' && !e.target.closest?.('#pulseBtn, #pause')) downs.set(e.pointerId, { x: e.clientX, y: e.clientY }); }, true); // round nine: a finger on the pulse or pause button never becomes the steering finger
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => downs.delete(e.pointerId), true);
+// Round twelve (desktop: a mouse moved during the look after Go on did nothing): as a finger's slide does (round eight), a mouse that moves
+// SLIDE_ENDS_LOOK px from where it was when the look began ends the look and steers to the pointer.
+let lookFrom = null;
+addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse' || !playing || !paused || !resumeAt || !dragging() || screen !== 'play') return;
+  lookFrom ??= { x: e.clientX, y: e.clientY };
+  if (Math.hypot(e.clientX - lookFrom.x, e.clientY - lookFrom.y) < SLIDE_ENDS_LOOK) return;
+  goOn(); mouseRest = null; steerTo(mouseX(e));
+}, true);
 addEventListener('pointermove', e => {
   const at = downs.get(e.pointerId);
   if (!at || !playing || !paused && steer.held() || !dragging() || screen !== 'play') return;
@@ -2510,7 +2547,7 @@ addEventListener('pointermove', e => {
 }, true);
 function resume() {
   if (!paused || resumeAt) return;
-  resumeAt = performance.now() + RESUME_LOOK; target = s.x; slide = 0; show('play');
+  resumeAt = performance.now() + RESUME_LOOK; target = s.x; slide = 0; lookFrom = mouseAt && { ...mouseAt }; show('play');
   const beat = $('resumeBeat'); beat.hidden = false; beat.querySelector('i').getAnimations?.().forEach(a => a.cancel()); beat.style.setProperty('--look', `${RESUME_LOOK}ms`); beat.classList.remove('run'); void beat.offsetWidth; beat.classList.add('run');
   resumeTimer = setTimeout(goOn, RESUME_LOOK);
 }
@@ -2547,11 +2584,14 @@ addEventListener('resize', () => {
   if (turned && playing && (!paused || resumeAt) && !mod?.pause) pause('turn');
 });
 pauseButton.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); pause('button'); });
+// Round twelve (the pause card said "Touch the river to go on", but on a phone it covers the river and a mid-screen tap opened View and
+// controls): a finger or pen on the card's own space, not on a control, goes on as a touch on the river does; the card now says so.
+$('card').addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' && canResumeFromRiver() && !e.target.closest?.('button, a, input, label, select, textarea, summary, [role="button"]')) resume(); });
 // Round nine (2026-12-01, a blind pair: EN took the round button for a force field, TR spent 12% flame before reading the line): the button
 // carries its name and price ("Light far · −12%") and a beam for an icon, and the first lit run at full flame points at it until the
 // player has used it once (lantern-pulsed). A refused tap (the 2.5 s gap, a flame too low) shakes the button and says why, so a tap is
 // never silent; a tap during the look after Go on ends the look and fires.
-if (PULSE) { const b = document.createElement('button'); b.id = 'pulseBtn'; b.dataset.i18nAria = 'pulseBtn'; b.setAttribute('aria-label', t('pulseBtn')); const l = document.createElement('span'); l.id = 'pulseLabel'; l.setAttribute('aria-hidden', 'true'); b.append(l); pauseButton.after(b); pulseWords(); } // shown during a run with the flame light (litRun)
+if (PULSE) { const b = document.createElement('button'); b.id = 'pulseBtn'; b.dataset.i18nAria = 'pulseBtn'; b.setAttribute('aria-label', t('pulseBtn')); const l = document.createElement('span'); l.id = 'pulseLabel'; l.setAttribute('aria-hidden', 'true'); const n = document.createElement('span'); n.id = 'pulseName'; n.setAttribute('aria-hidden', 'true'); b.append(l, n); pauseButton.after(b); pulseWords(); } // shown during a run with the flame light (litRun)
 if (PULSE) $('pulseBtn').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); pulseTap(); });
 if (PULSE) $('pulseBtn').addEventListener('click', e => { if (e.detail === 0) pulseTap(); }); // Enter or Space on the focused button
 pauseButton.addEventListener('click', e => { if (e.detail === 0) pause('button'); }); // Enter or Space on the focused button
@@ -2572,7 +2612,7 @@ addEventListener('keydown', e => {
   }
   const key = e.key.toLowerCase();
   if (PULSE && playing && litRun() && (key === 'arrowup' || key === 'w')) { e.preventDefault(); byKeys = true; pulseTap(); return; }
-  if (playing && KEY_SIDE.has(key)) { e.preventDefault(); keys.add(key); byKeys = true; deliberateSteer(); }
+  if (playing && KEY_SIDE.has(key)) { e.preventDefault(); keys.add(key); byKeys = true; deliberateSteer(); mouseRest = { x: mouseAt?.x, y: mouseAt?.y }; } // the pointer's place is stale now (round twelve)
 });
 addEventListener('keyup', e => {
   if (keys.delete(e.key.toLowerCase()) && !keys.size) { target = s.x; slide = 0; steer.rebase(); }
@@ -2922,9 +2962,7 @@ function hudRims(list) {
     overDrawn = true;
   }
   og.globalAlpha = 1;
-  // Round nine (390x844: an ice floe's rim crossed "Dawn %"): the HUD words stay readable, so no rim is drawn over #big's own text.
-  const big = hudBoxes.find(h => h.el.id === 'big');
-  if (overDrawn && big) og.clearRect((big.b.left - 2) * k, (big.b.top - 2) * k, (big.b.width + 4) * k, (big.b.height + 4) * k);
+  // Round nine kept the rim off "Dawn %"'s words; round twelve (a rock under them took a last heart at 53%) draws it whole, and the words fade.
 }
 function clearHud(now, project) {
   if (now - hudRead > 500) {
@@ -2938,11 +2976,11 @@ function clearHud(now, project) {
       if (id === 'big' && el.firstChild) { const range = document.createRange(); range.selectNodeContents(el); b = range.getBoundingClientRect(); }
       return { el, b };
     }).filter(h => h.b.width > 0);
-    hudAll = [...hudBoxes.map(h => h.b), $('hearts').getBoundingClientRect(), $('fuelRow').getBoundingClientRect(), pauseButton.getBoundingClientRect()].filter(b => b.width > 0);
+    hudAll = [...hudBoxes.map(h => h.b), $('hud').getBoundingClientRect(), $('fuelGain').getBoundingClientRect(), $('hearts').getBoundingClientRect(), $('fuelRow').getBoundingClientRect(), pauseButton.getBoundingClientRect()].filter(b => b.width > 0); // round twelve: the HUD's backdrop and the +N pill too
   }
   const k = canvas.width / innerWidth, pad = 14;
   const near = [...s.rocks.filter(r => r.kind !== 'hidden' || r.y - s.y < 0.45), ...s.embers.filter(e => !e.got)].filter(o => o.y - s.y > 0.8).map(o => project(o.x, o.y).map(v => v / k));
-  for (const { el, b } of hudBoxes) if (el.id !== 'big') el.classList.toggle('see', playing && near.some(([x, y]) => x > b.left - pad && x < b.right + pad && y > b.top - pad && y < b.bottom + pad));
+  for (const { el, b } of hudBoxes) el.classList.toggle('see', playing && near.some(([x, y]) => x > b.left - pad && x < b.right + pad && y > b.top - pad && y < b.bottom + pad));
 }
 // Round seven (a blind player in 3D and first person, 844x390): the stones are low domes, so from the 3D camera they read smaller than
 // the water they take. A faint ring on the water marks each near rock's or floe's own edge, the line the sim tests (rad, and len for a
@@ -2976,6 +3014,7 @@ function draw3(now, dt, dawn, day) {
     g.fillStyle = mg; g.fillRect(mx - mr * 4, my - mr * 4, mr * 8, mr * 8); g.fillStyle = `rgba(232,236,250,${0.85 * f})`; g.beginPath(); g.arc(mx, my, mr, 0, 7); g.fill();
   }
   if (markHazards()) drawHazards(g, s, at, dpr);
+  if (first && playing && !crash) besideMarks(now, at);
   if (playing && opts.get('outline') === '1' && !fog(s, s.y)) waterRings(at, first);
   clearHud(now, at);
   if (s.tower) for (let f = 1; f < FLOORS; f++) { // each floor's ledge, with its number
@@ -3008,13 +3047,31 @@ function draw3(now, dt, dawn, day) {
     if (s.t < 4 && !introDone && !s.gentle && !$('tip').textContent) { g.fillStyle = `rgba(255,230,189,${Math.min(0.9, 4 - s.t)})`; g.font = `${16 * dpr}px Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText(t('tiltHint'), W / 2, y - 16 * dpr); }
   }
   else if (first && playing && !paused && !dragging()) for (const d of [-1, 1]) { // the two halves to press
-    const on = pads.side() === d, x = W / 2 + d * W * 0.38, y = H * 0.9, r = 12 * dpr; g.strokeStyle = `rgba(255,217,160,${on ? 0.95 : 0.4})`; g.lineWidth = (on ? 5 : 3.5) * dpr; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x - d * r * 0.5, y - r); g.lineTo(x + d * r * 0.5, y); g.lineTo(x - d * r * 0.5, y + r); g.stroke();
+    const on = pads.side() === d, x = W / 2 + d * W * 0.38, y = Math.min(H * 0.9, document.body.classList.contains('pulse-on') ? H - 118 * dpr : H), r = 12 * dpr; // round twelve: above the light button and its name g.strokeStyle = `rgba(255,217,160,${on ? 0.95 : 0.4})`; g.lineWidth = (on ? 5 : 3.5) * dpr; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x - d * r * 0.5, y - r); g.lineTo(x + d * r * 0.5, y); g.lineTo(x - d * r * 0.5, y + r); g.stroke();
   }
   if (victory) winDraw(now);
   drawContact(now, at, R3.lampPosition().map(v => v * k), 0.06 * row);
   introTick((x, y) => at(x, y, 0.045), R3.lampPosition()[1] * k);
   // The strip along the top edge shows the climb in the tower. On a story night the HUD's dawn bar says it (round seven: the strip read as a stray line).
   if (!s.endless && !dawnBarOn()) { g.fillStyle = 'rgba(255,217,160,.5)'; g.fillRect(0, 0, W * progress(s), 3 * dpr); }
+}
+// Round twelve (a blind tester in first person: "a rock reappeared under the boat"): the first-person camera sees no water closer than about
+// 0.05 river units ahead of the boat, nor much to either side, so a stone that can still touch the hull may be off the screen. The sim is
+// right (no blow in 1,350 runs came from a stone that had passed the hull); the view hid the stone. Such a stone now shows as a red-amber
+// wedge at the screen's edge, pointing at it, brighter the closer it is. Drawing only.
+function besideMarks(now, at) {
+  const reach = boat(s) + 0.07, marks = [];
+  for (const k of s.rocks) {
+    const dy = k.y - s.y; if (dy < -0.09 || dy > 0.2) continue;
+    const gap = Math.hypot(Math.max(0, Math.abs(k.x - s.x) - (k.len || 0)), dy) - k.rad; if (gap > reach) continue;
+    const nx = Math.max(k.x - (k.len || 0), Math.min(k.x + (k.len || 0), s.x)), [px, py] = at(nx, k.y, 0.01);
+    const m = 14 * dpr; if (px > m && px < W - m && py > m && py < H - m) continue; // on the screen: it is seen
+    const x = Math.max(m, Math.min(W - m, px)), y = Math.max(m, Math.min(H - 130 * dpr, py)), // above the light button, its name and the press pads' arrows a = Math.atan2(py - y || (py > H / 2 ? 1 : -1) * 1e-3, px - x), near = 1 - Math.max(0, gap - boat(s)) / 0.07;
+    g.save(); g.translate(x, y); g.rotate(Math.abs(px - x) + Math.abs(py - y) > 0.5 ? a : Math.PI / 2); g.globalAlpha = 0.45 + 0.5 * Math.max(0, Math.min(1, near));
+    g.fillStyle = '#ff7a4a'; g.strokeStyle = '#2a0e04'; g.lineWidth = 2 * dpr; g.beginPath(); g.moveTo(m, 0); g.lineTo(-m * 0.6, -m * 0.8); g.lineTo(-m * 0.6, m * 0.8); g.closePath(); g.stroke(); g.fill(); g.restore();
+    marks.push([x / dpr, y / dpr]);
+  }
+  if (agentRun()) window.lanternBeside = marks; // the round-twelve check reads where the wedges are, in CSS px
 }
 function boatAt(now, bx, by) { // the boat in its looks, or its crash; a mode draws it with this too
   const lean = Math.max(-0.5, Math.min(0.5, (target - s.x) * 4)) + (s.brushed && playing && !mod && !crash && !reducedMotion.matches ? Math.sin(now / 45) * 0.12 : 0); // the hull rocks while it rubs the reeds (round six)
@@ -3049,6 +3106,16 @@ function litDark(top, dark, now, fire, edge) {
   g.strokeStyle = line; g.lineCap = 'round';
   g.globalAlpha = 0.35; g.lineWidth = 7 * dpr; g.beginPath(); g.moveTo(l, top); g.lineTo(r, top); g.stroke();
   g.globalAlpha = 1; g.lineWidth = 2 * dpr; g.beginPath(); g.moveTo(l, top); g.lineTo(r, top); g.stroke(); g.lineCap = 'butt';
+}
+// Round twelve (a blind tester could not see what the light button did in 2D: at a high flame the light already reaches near the top, so
+// the edge hardly moved): a pulse also sends a bright line from the boat to the top of the river and warms the river for a moment. Drawing
+// only; the sim sees nothing of it.
+function pulseSweep(by, now, fire, edge) {
+  const k = pulseK(now); if (k <= 0 || reducedMotion.matches && k < 0.05) return;
+  const a = Math.min(1, (now - pulseAt) / (PULSE_MS * 0.5)), top = by * (1 - a), y = s.y + (sy(s.y) - top) / unit, l = edge(y, -1), r = edge(y, 1);
+  g.fillStyle = `rgba(${fire},${0.1 * k})`; g.fillRect(-20, -20, W + 40, by + 20);
+  if (a >= 1 || reducedMotion.matches) return;
+  g.strokeStyle = `rgba(${fire},${0.9 * (1 - a)})`; g.lineCap = 'round'; g.lineWidth = 4 * dpr; g.beginPath(); g.moveTo(l, top); g.lineTo(r, top); g.stroke(); g.lineCap = 'butt';
 }
 function draw(now) {
   const step3 = Math.min(0.1, (now - lastDraw) / 1000 || 0); lastDraw = now;
@@ -3184,6 +3251,7 @@ function draw(now) {
   g.globalAlpha = 1;
   if (lit) {
     litDark(bandTop, dark, now, fire, edge);
+    pulseSweep(by, now, fire, edge);
     // Past the light's edge a stone keeps its glinting rim (round six) over the dark, as with the old light, so the dark hides no stone
     // the old light showed; only its body goes dark (owner calls, 2026-12-01).
     if (rim) for (const k of stones) if (sy(k.y) - k.rad * unit < bandTop) { // any stone reaching into the dark, below the old band's end too
