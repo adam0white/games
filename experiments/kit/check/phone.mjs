@@ -67,7 +67,9 @@ await new Promise(done => server.listen(0, '127.0.0.1', done));
 const base = `http://127.0.0.1:${server.address().port}`;
 
 const require = createRequire(process.env.PLAYWRIGHT ? join(resolve(process.env.PLAYWRIGHT), 'x.js') : import.meta.url);
-const { webkit, chromium, devices } = require('playwright');
+// --list resolves the selectors and exits before any browser starts, so it needs no Playwright (the CI changes job runs it).
+const LIST = process.argv.includes('--list');
+const { webkit, chromium, devices } = LIST ? { devices: {} } : require('playwright');
 const PHONES = { webkit: [webkit, devices['iPhone 13']], chromium: [chromium, devices['Pixel 7']] };
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -3681,7 +3683,7 @@ GAMES['small music'] = async page => {
   await page.click('#play'); assert.ok(await oscGrowth(page, 5000) >= 2, 'Seed Sling plays music after Play');
 };
 const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' reads it: its check must then fail
-const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate');
+const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate' && a !== '--list');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
 const WITH = { lantern: ['lantern owner calls', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
@@ -3693,6 +3695,19 @@ const picked = game => !onlyGame || onlyGame === 'all' || onlyGame.split(',').so
 const within = (p, ms, what) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(`no answer in ${ms / 1000}s: ${what}`)), ms); })]).finally(() => clearTimeout(t)); };
 let failed = 0;
 WITH.small = ['small live', 'small tried', 'small music']; // the small games' home: its extra checks run with 'small'
+// Every named experiment must have its own check, and the phone must be one we have. An unknown name used to skip every
+// case and exit green (small/night-sand, 2026-12-01).
+{
+  // Pages with no check here, each named with why. A name on neither list fails.
+  const NONE = { about: 'a static text page', exile: 'a Unity build, checked in its own repository', 'small/night-sand': 'only its own check.mjs, not run in CI yet', 'small/night-saltplate': 'only its own check.mjs, not run in CI yet' };
+  const named = onlyGame && onlyGame !== 'all' ? onlyGame.split(',') : [];
+  for (const only of named.filter(only => Object.hasOwn(NONE, only))) console.log(`skip ${only}: no phone check (${NONE[only]})`);
+  const unknown = named.filter(only => !Object.hasOwn(GAMES, only) && !Object.hasOwn(NONE, only));
+  if (onlyPhone && !Object.hasOwn(PHONES, onlyPhone)) unknown.push(`phone ${onlyPhone}`);
+  for (const name of unknown) console.log(`FAIL ${name}: no check by that name`);
+  if (LIST) console.log(unknown.length ? '' : `${Object.keys(GAMES).filter(picked).length} checks: ${Object.keys(GAMES).filter(picked).join(', ')}`);
+  if (unknown.length || LIST) { server.close(); process.exit(unknown.length ? 1 : 0); }
+}
 for (const [phone, [engine, device]] of Object.entries(PHONES)) {
   if (onlyPhone && onlyPhone !== phone) continue;
   // Headless macOS WebKit still needs a display link to schedule animation frames.
