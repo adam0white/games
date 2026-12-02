@@ -20,6 +20,20 @@ export async function keyShown(page, selector) {
   assert.ok(v.focus && v.outline !== 'none' && v.tip.length > 10, `${selector} shows keyboard focus and the keys: ${JSON.stringify(v)}`);
 }
 
+// Enter on Play, with no Tab after it, gives the board keyboard focus without scrolling, so the next Tab never leaves the page
+// (kit/keys.js). With { click: true } a mouse click on Play instead, which must leave the focus alone: touch play looks as before.
+export async function playFocus(page, play, board, { click = false } = {}) {
+  const at = () => page.evaluate(s => ({ board: document.activeElement === document.querySelector(s), on: document.activeElement?.id || document.activeElement?.tagName, scroll: [scrollX, scrollY], tip: !!document.querySelector('.kit-keys.on') }), board);
+  const before = (await at()).scroll;
+  if (click) await page.click(play); else { await tabTo(page, play); await page.keyboard.press('Enter'); }
+  if (click) await page.waitForTimeout(500); else await page.waitForFunction(s => document.activeElement === document.querySelector(s), board, { timeout: 3000 }).catch(() => {});
+  const v = await at();
+  if (click) return assert.ok(!v.board && !v.tip, `a click on ${play} leaves the focus alone: ${JSON.stringify(v)}`);
+  assert.ok(v.board, `Enter on ${play} gives ${board} the focus: ${JSON.stringify(v)}`);
+  assert.deepEqual(v.scroll, before, 'and the page does not scroll');
+  await keyShown(page, board);
+}
+
 export async function keyPlay(engine, url, play, { init } = {}) {
   const browser = await engine.launch({ headless: true });
   try {
