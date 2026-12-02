@@ -72,6 +72,14 @@ function resetSteering(tutor) {
   tutor.steering = false;
   tutor.motion = tutor.left = tutor.right = tutor.travel = 0;
 }
+// Round ten (a blind player held the ember step with 2 embers caught, on the line "Get in front of the ember and wait"): embers
+// alternate sides, so a player slid toward the next one before it was laid and then held still. The boat was still travelling to
+// that target when lay() reset the steering, so the rest of its trip did not count and both catches counted as the river's luck.
+// A boat still on its way to the player's own target at the moment of laying keeps steering.
+const MOVING = 0.002;
+function keepSteering(s, tutor, target) {
+  if (Math.abs(target - s.x) > MOVING) tutor.steering = true;
+}
 // How far step one is, 0 to 1: the page draws it as a bar under the line.
 export function steerProgress(tutor) {
   if (!tutor || tutor.at !== 0) return 0;
@@ -149,6 +157,7 @@ export function stepTutor(s, tutor, target) {
     if (s.t >= tutor.ready) {
       s.hearts = Math.max(2, s.hearts);
       lay(s, tutor, lesson.rocks ? 'rock' : lesson.pickup);
+      keepSteering(s, tutor, target);
     }
   } else if (lesson.rocks) {
     if (s.y - item.y > CLEAR) {
@@ -173,6 +182,7 @@ export function stepTutor(s, tutor, target) {
         if (lesson.pickup !== 'shield') return complete(s, tutor);
         tutor.field = true;
         lay(s, tutor, 'fieldRock', target);
+        keepSteering(s, tutor, target);
         return null;
       }
     } else {

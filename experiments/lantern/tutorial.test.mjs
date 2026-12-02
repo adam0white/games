@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ABILITIES, centre, create, DT, half, step, whole, cleanStats, STATS } from './sim.js?v=22';
-import { againKey, createTutor, startTutor, steerProgress, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=7';
+import { againKey, createTutor, startTutor, steerProgress, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=8';
 import { policies } from './policies.mjs';
 
 function practice(seed = 2026) {
@@ -195,7 +195,7 @@ test('the first missed ember is a miss the page can name, and each repeat has it
 });
 
 test('every retry and miss names a cause the page has words for', async () => {
-  const { tables: words } = await import('./words.js?v=20');
+  const { tables: words } = await import('./words.js?v=21');
   for (const lang of Object.keys(words)) for (const why of WHY) assert.ok(words[lang][whyKey(why)], `${lang} ${whyKey(why)}`);
   for (const lang of Object.keys(words)) for (const key of ['tutSteerAgain', 'tutSteerMouseAgain', 'tutTiltAgain', 'tutPressAgain', 'tutEmberAgain', 'tutFadeAgain', 'tutHeartAgain', 'tutRockAgain', 'tutFieldAgain']) {
     const lines = [1, 2, 3].map(n => words[lang][againKey(key, n)]);
@@ -207,7 +207,7 @@ test('every retry and miss names a cause the page has words for', async () => {
 // Third blind pair, 2026-12-01, the native reader's review: one Turkish name for the force field, and Lantern's own Turkish wording of the
 // recording switch and notice. English keeps the kit's words; the kit itself is unchanged, since other games word their switch their own way.
 test('Turkish names the force field one way and words the recording switch as Lantern does', async () => {
-  const { tables: words } = await import('./words.js?v=20'), { WORDS: LAB } = await import('../kit/lab.js');
+  const { tables: words } = await import('./words.js?v=21'), { WORDS: LAB } = await import('../kit/lab.js');
   const tr = Object.values(words.tr).filter(v => typeof v === 'string');
   assert.deepEqual(tr.filter(v => /koruma alan/i.test(v)), [], 'no "koruma alanı" left');
   assert.equal(words.tr.powerName_field, 'Kalkan');
@@ -215,7 +215,7 @@ test('Turkish names the force field one way and words the recording switch as La
   assert.ok(words.tr.notice.startsWith('Oyun laboratuvarı oynanışını kaydeder,') && words.tr.notice.includes('“Oynanışımı oyun laboratuvarıyla paylaş” işaretini kaldır'), 'the notice names the switch as it reads');
   assert.equal(words.tr.notice.replace('oynanışını', 'oyunu').replace('Oynanışımı oyun laboratuvarıyla paylaş', 'Bu oyunu oyun laboratuvarı için kaydet'), LAB.tr.notice, 'the same notice as the kit\'s in meaning: only the two wordings differ');
   assert.equal(words.en.notice, LAB.en.notice); assert.equal(words.en.record, LAB.en.toggle);
-  assert.ok(words.en.shopHow && words.tr.shopHow && /Crashes \(how a wreck looks\) and victories \(the show at dawn\)/.test(words.en.gotTap) && /Kazalar \(.+\) ve zaferler \(.+\)/.test(words.tr.gotTap), 'How it works says what crashes and victories are (three short lines since round six)');
+  assert.ok(words.en.shopHow && words.tr.shopHow && /Crashes \(how a wreck looks\) and victories \(the show at dawn\)/.test(words.en.gotTap) && /Çarpışma efektleri ve zaferler \(.+\)/.test(words.tr.gotTap), 'How it works says what crashes and victories are (three short lines since round six)');
 });
 
 // Review round of 2026-11-30: a damaged save reads as numbers in range, and a run built from damaged stats is a normal run.
@@ -289,4 +289,44 @@ test('no rock takes two hearts: blows come at least the grace time apart and nev
   assert.ok(blows > 200, `enough blows to judge (${blows})`);
   assert.equal(same, 0, 'no rock struck twice');
   assert.ok(gap >= 1.6, `the closest blows are ${gap.toFixed(3)} s apart`);
+});
+
+test('a slide toward the next ember that ends before it is laid still counts: "get in front and wait" finishes the ember step', () => {
+  // Round ten, 2026-12-01: a blind player on the line "Get in front of the ember and wait" caught two embers and the step held. Embers
+  // alternate sides; the player slid across early and held still, so the boat was still travelling when lay() reset the steering.
+  for (const seed of [1, 7, 2026]) {
+    const run = practice(seed), { s, tutor } = run;
+    until(run, () => tutor.at === 1);
+    let caught = 0;
+    for (let n = 0; n < 2; n++) {
+      const before = s.taken;
+      until(run, () => tutor.at !== 1 || (!tutor.item && s.t >= tutor.ready - 0.05), stopped);
+      if (tutor.at !== 1) break;
+      // The flick: one move toward the far side, then the finger rests. The page sets tutor.steering only while the finger moves.
+      const y = s.y + 0.9 + 0.08 * tutor.assist, c = centre(s, y), far = s.x <= c ? c + half(s, y) - 0.08 : c - half(s, y) + 0.08;
+      tutor.steering = true; stepTutor(s, tutor, far);
+      for (let i = 0; i < 8 / DT && s.taken === before && tutor.at === 1; i++) stepTutor(s, tutor, far);
+      if (s.taken > before) caught++;
+    }
+    assert.equal(caught, 2, `two embers caught (seed ${seed})`);
+    for (let i = 0; i < 1 / DT && tutor.at === 1; i++) stepTutor(s, tutor, s.x);
+    assert.equal(tutor.at, 2, `the ember step finished (seed ${seed}, repeats ${tutor.repeats})`);
+    assert.equal(tutor.repeats[1], 0);
+  }
+});
+
+test('round ten words: the Turkish fixes, one name for the settings toggle, a reed line without colour, keys and readouts in both languages', async () => {
+  const { tables: words } = await import('./words.js?v=21');
+  const tr = words.tr, en = words.en;
+  assert.equal(tr.goalStat.replace('{low}', 'can'), 'sonraki gece ya da kule için +1 can');
+  assert.ok(tr.riverWhat_gentle.includes('yedek bir canla') && !/kalp/.test(tr.riverWhat_gentle));
+  assert.deepEqual([tr.hit_pass, tr.hit_short], ['Uzun koruma', 'Kısa koruma']);
+  assert.equal(tr.pack_crash, 'Çarpışma efektleri');
+  for (const key of ['hitWhat_pass', 'lampWhat_flame']) assert.ok(tr[key].endsWith('Meydan okumalarda ve sıralamalarda hep bu ayar kullanılır.'), key);
+  assert.ok(!/Kaza|kaza/.test(Object.values(tr).join(' ').replace(/kazan/gi, '')), 'no "kaza" left for a crash effect');
+  for (const t of [en, tr]) {
+    assert.equal(t.setMore, t.setLess, 'the settings toggle keeps one name');
+    assert.ok(!/green|yeşil/i.test(t.brush), 'the reed line does not rely on a colour');
+    for (const key of ['fuelText', 'heartsText', 'keysLine', 'keysSteer', 'pulseKey', 'touchGoDesk', 'dayMine', 'dayMineEver', 'resultBestDay', 'emptyPhoneDay']) assert.ok(t[key], key);
+  }
 });
