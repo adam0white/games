@@ -8,12 +8,12 @@ import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
-import { noZoom } from '../kit/zoom.js';
+import { playZoom } from '../kit/zoom.js';
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { home } from '../kit/home.js';
 
-noZoom();
+playZoom({ surface: null }); // all of it zooms: play is taps on buttons (WCAG 1.4.4); no double-tap zoom (note #74)
 const $ = id => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const loadAt = performance.now();

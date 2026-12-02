@@ -8,14 +8,14 @@ import { withSrc } from '../../kit/friend.js';
 import { sound } from '../../kit/audio.js';
 import { isPauseKey, onLeave, onControl } from '../../kit/pause.js';
 import { keyBoard, keyFocus, arrow, ring } from '../../kit/keys.js';
-import { noZoom } from '../../kit/zoom.js';
+import { playZoom } from '../../kit/zoom.js';
 import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
 import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
 import { langLabel } from '../../kit/lang.js';
 
-noZoom();
+playZoom({ surface: '#garden' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const get = id => document.getElementById(id);
 const canvas = get('garden');
 const terrain = get('terrain');

@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#e6efdf">
 <title>Seed Sling</title>
 <style>
 #rows li.bot { opacity: .8; } #rows .bot-tag { font-size: .72em; padding: 0 .45em; margin: 0 .5em; border: 1px solid currentColor; border-radius: .7em; text-transform: uppercase; letter-spacing: .04em; opacity: .8; }
-*{box-sizing:border-box;touch-action:none}
+*{box-sizing:border-box;}
 html,body{margin:0;height:100%;overflow:hidden;background:#e6efdf;color:#25493e;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 body{font:16px/1.4 ui-rounded,system-ui,sans-serif}
 body[data-look=dusk]{background:#d7dce4}
@@ -18,10 +18,10 @@ button.primary{background:#286450;color:#fffbea;border:0;font-size:20px;padding:
 button:disabled{opacity:.45}
 button.busy{opacity:.6;animation:busy .7s ease-in-out infinite alternate}
 @keyframes busy{to{opacity:.3}}
-.screen{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));background:#e6efdf55;backdrop-filter:blur(8px);overflow:auto;touch-action:pan-y;z-index:5}
+.screen{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));background:#e6efdf55;backdrop-filter:blur(8px);overflow:auto;touch-action:manipulation;z-index:5}
 .screen.on{display:flex}
-.card{width:100%;max-width:372px;max-height:100%;overflow:auto;touch-action:pan-y;border:1px solid #ffffffbb;border-radius:32px;background:#fffbedee;box-shadow:0 20px 70px #25493e18;padding:24px;text-align:center}
-.card>*,.card p>*{touch-action:pan-y}
+.card{width:100%;max-width:372px;max-height:100%;overflow:auto;touch-action:manipulation;border:1px solid #ffffffbb;border-radius:32px;background:#fffbedee;box-shadow:0 20px 70px #25493e18;padding:24px;text-align:center}
+.card>*,.card p>*{touch-action:manipulation}
 h1,h2{font-family:Georgia,serif;font-weight:400;line-height:1;letter-spacing:-1.5px;margin:0 0 14px}
 h1{font-size:54px}h2{font-size:38px}
 p{margin:10px 0}

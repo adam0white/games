@@ -5,7 +5,7 @@ import test from 'node:test';
 import { EXPECTED, EXPECTED_COLONY, quick, quickColony } from '../quick.js';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { CMD, KIND, REASON, TRAILS } from '../war/sim.js';
+import { CG, CMD, KIND, REASON, TRAILS } from '../war/sim.js';
 import { decodeOrder, roomSim } from '../war/wire.js';
 
 const LONG = process.env.CINDERHILL_LONG === '1' ? false : 'over 15 s: runs nightly (CINDERHILL_LONG=1)';
@@ -69,7 +69,7 @@ function fixture(search = '', rival = 'timid') {
     roomLink: ({ host }) => { host().send = text => sent.push(decodeOrder(JSON.parse(text).cmd.ints)); return {}; }, shareLink: href => { shared = href; return 'copied'; },
     GameRenderer: { create: () => null },
   };
-  const page = runInNewContext(source.replace(/^import .*$/gm, '') + '\n({ sim, pickTrailAt, trailMesh, trailMid, toScreen, finish, select: () => sel })', runtime);
+  const page = runInNewContext(source.replace(/^import .*$/gm, '') + '\n({ sim, pickTrailAt, trailMesh, trailMid, toScreen, finish, needLine, select: () => sel })', runtime);
   return { ...page, get, values, sent, shared: () => new URL(shared) };
 }
 
@@ -100,6 +100,23 @@ test('ending a room preserves a newer campaign in storage', () => {
   const solo = fixture('?mission=crossing');
   solo.finish(true, REASON.DUSK);
   assert.equal(JSON.parse(solo.values.get(key)).done.crossing.won, true);
+});
+
+test('the seed forecast compares income with winter meals per minute', () => {
+  const p = fixture('?mission=frost&seed=1');
+  const { sim } = p, forecast = () => p.needLine(40, 100, 0, 100, 100);
+  sim.cg[CG.ADULTS] = 40;
+  sim.cg[CG.SUGAR] = 10;
+  const frost = sim.cfg.frostTick;
+  sim.tick = frost - 1201;
+  forecast();
+  sim.tick = frost - 1;
+  sim.cg[CG.LOADS_S] = 4;
+  forecast();
+  assert.equal(p.get('need').innerHTML, '');
+  sim.tick = frost;
+  forecast();
+  assert.match(p.get('need').innerHTML, /the hill eats 16 a minute and 4 came in/);
 });
 
 test('onward invitation preserves the co-op handshake', async () => {

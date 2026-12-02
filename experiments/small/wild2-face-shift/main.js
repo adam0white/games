@@ -8,12 +8,12 @@ import {keyBoard, keyFocus, ring} from '../../kit/keys.js';
 import {screens} from '../../kit/screens.js';
 import {stick} from '../../kit/stick.js';
 import {hint} from '../../kit/hint.js';
-import {noZoom} from '../../kit/zoom.js';
+import {playZoom} from '../../kit/zoom.js';
 import {lab} from '../../kit/lab.js';
 import {home} from '../../kit/home.js';
 import {dayCard} from '../../kit/daycard.js';
 import {dayShare} from '../../kit/share.js';
-noZoom();
+playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const $=id=>document.getElementById(id), canvas=$('c'), g=canvas.getContext('2d');
 // Save contract (unchanged): the classic four rounds. New state lives under new keys below.
 const KEY='wild2-face-shift:save', old=readJson(KEY), save={v:1,best:0,runs:0,stars:[0,0,0,0],sound:true};

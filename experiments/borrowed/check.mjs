@@ -334,7 +334,7 @@ async function houseRules(page) {
     const ev = new MouseEvent('dblclick', { bubbles: true, cancelable: true }); document.body.dispatchEvent(ev);
     return { meta: document.querySelector('meta[name=viewport]').content, loose, cancelled: ev.defaultPrevented };
   });
-  assert.match(r.meta, /maximum-scale=1/); assert.deepEqual(r.loose, [], 'no visible element at touch-action auto'); assert.ok(r.cancelled, 'a double tap does not zoom');
+  assert.doesNotMatch(r.meta, /maximum-scale|user-scalable/, 'menus zoom (kit/zoom.js playZoom)'); assert.deepEqual(r.loose, [], 'no visible element at touch-action auto'); assert.ok(r.cancelled, 'a double tap does not zoom');
   assert.equal(await page.evaluate(() => window.audioLog.made), 0, 'no audio before a touch');
   await page.click('#play'); await until(page, () => window.borrowedState().screen !== 'menu', 'a run starts');
   assert.equal(await page.evaluate(() => window.audioLog.made), 1, 'Play starts audio');

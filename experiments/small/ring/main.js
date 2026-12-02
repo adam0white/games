@@ -7,13 +7,13 @@ import { feedback } from '../../kit/fx.js';
 import { sound } from '../../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../../kit/pause.js';
 import { keyBoard, keyFocus, arrow, ring } from '../../kit/keys.js';
-import { noZoom } from '../../kit/zoom.js';
+import { playZoom } from '../../kit/zoom.js';
 import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
 import { lab } from '../../kit/lab.js';
 import { t, lang, apply, setLang, num, dateLabel } from './words.js';
 
-noZoom();
+playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const $ = id => document.getElementById(id);
 const canvas = $('c'), g = canvas.getContext('2d');
 const query = new URLSearchParams(location.search);

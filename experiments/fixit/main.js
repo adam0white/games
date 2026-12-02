@@ -11,7 +11,7 @@ import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { hint as kitHint } from '../kit/hint.js';
-import { noZoom } from '../kit/zoom.js';
+import { playZoom } from '../kit/zoom.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { home } from '../kit/home.js';
 import { settings } from '../kit/settings.js';
@@ -21,7 +21,7 @@ import { t as translate, lang, apply, setLang, num, seconds, starsLabel, dateLab
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
 // ORDER (levels.js) is the order new jobs come: one per level on the map, and the open stall's unlock order.
-noZoom();
+playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 let calm = matchMedia('(prefers-reduced-motion: reduce)').matches; // replaced by the motion setting once it is read (below)
 
 // ---------- the save: one JSON blob. Fields are listed in NOTES.md and only ever grow.

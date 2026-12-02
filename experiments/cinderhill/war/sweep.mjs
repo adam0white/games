@@ -17,9 +17,9 @@ function match(a, b, seed) {
   const ai = { 1: b }; if (typeof a !== 'string') ai[0] = a;
   const h = new Host({ seed, ai, swap: seed % 2 === 0, mission }); // even seeds change sides, so a bias of the side cancels
   if (a === 'novice') novice(h);
-  h.run(20000);
+  h.run(h.sim.cfg.duskTick || 20000);
   const s = h.sim, q = s.g(0, CG.QUEEN_HP) <= 0 || s.g(1, CG.QUEEN_HP) <= 0;
-  return { win: s.result - 1, tick: s.tick, queen: q };
+  return { result: s.result, tick: s.tick, queen: q };
 }
 const NB = mood => ({ mood, build: false }); // a mind that never digs
 const R = (...rooms) => ({ mood: 1, rooms }); // a steady mind that digs only these: 1 stores, 2 nursery, 3 quarters
@@ -29,8 +29,15 @@ const rows = [];
 const only = process.argv[3] ? process.argv[3].split(',').map(Number) : null;
 for (const [a, b] of [['idle', 1], ['novice', 0], ['novice', 1], ['novice', 2], [0, 1], [1, 1], [2, 1], [0, 2], [2, 2], [1, 0], [1, NB(1)], [2, NB(2)], [0, NB(0)], [NB(1), NB(1)], [1, R(1)], [1, R(2)], [1, R(3)], [1, R(1, 3)], [1, R(2, 3)],
   [P(1, 2), 1], [P(1, 3), 1], [P(1, 2), P(1, 3)], [P(2, 2), P(2, 3)], [P(1, 2, 2), 1], [P(1, 3, 2), 1]].filter((_, i) => !only || only.includes(i))) {
-  let w = 0, q = 0, t = 0;
-  for (let seed = 1; seed <= seeds; seed++) { const r = match(a, b, seed); if (r.win === 0) w++; if (r.queen) q++; t += r.tick; }
-  rows.push({ first: name(a), second: name(b), 'first wins %': Math.round(100 * w / seeds), 'by queen %': Math.round(100 * q / seeds), 'mean end (s)': Math.round(t / seeds / 20) });
+  let w = 0, q = 0, t = 0, completed = 0;
+  for (let seed = 1; seed <= seeds; seed++) {
+    const r = match(a, b, seed);
+    if (!r.result) continue;
+    completed++;
+    if (r.result === 1) w++;
+    if (r.queen) q++;
+    t += r.tick;
+  }
+  rows.push({ first: name(a), second: name(b), 'first wins %': completed ? Math.round(100 * w / completed) : null, 'by queen %': completed ? Math.round(100 * q / completed) : null, 'mean end (s)': completed ? Math.round(t / completed / 20) : null, unfinished: seeds - completed });
 }
 console.table(rows);

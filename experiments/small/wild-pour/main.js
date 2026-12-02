@@ -3,7 +3,7 @@ import { create, step, band, forecast, levelY, toWorld, jugAngle, jugSurface, po
 import { readJson, writeJson } from '../../kit/save.js';
 import { sound } from '../../kit/audio.js';
 import { onLeave, isPauseKey } from '../../kit/pause.js';
-import { noZoom } from '../../kit/zoom.js';
+import { playZoom } from '../../kit/zoom.js';
 import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
 import { lab } from '../../kit/lab.js';
@@ -14,7 +14,7 @@ import { liquidSurface } from './liquid.js';
 import { DAILY_KEY, dailyPour, validBest, dailyBest } from './daily.js';
 import { t, apply, lang } from './words.js';
 
-noZoom();
+playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 apply();
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);

@@ -16,7 +16,7 @@ import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
-import { noZoom } from '../kit/zoom.js'; noZoom();
+import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);

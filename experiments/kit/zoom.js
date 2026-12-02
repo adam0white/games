@@ -1,4 +1,6 @@
-// No zoom on a game page (tester t1, note #74). A phone zooms in on a double tap or a pinch. iOS Safari ignores user-scalable=no,
+// No zoom on a game page (tester t1, note #74). Kept for a page already open (kit rule 4); since 2026-12-02 every game page outside Exile calls
+// playZoom() below instead, and scripts/zoom.test.mjs fails on a noZoom() call or a viewport cap.
+// A phone zooms in on a double tap or a pinch. iOS Safari ignores user-scalable=no,
 // and a page whose body has touch-action: none then cannot be pinched back out: the only way out was to close the tab.
 //   noZoom()   call once, from a page
 // It does four things. The viewport meta gets minimum-scale=1 and maximum-scale=1. Every element without its own touch-action
@@ -30,7 +32,8 @@ export function noZoom() {
 }
 
 // Zoom for menus and text, none on the play surface (WCAG 1.4.4, 2026-11-30). Replaces noZoom() on pages that call this instead.
-//   playZoom({ surface })   call once, from a page; surface: a selector for the play surface (default 'canvas')
+//   playZoom({ surface })   call once, from a page; surface: a selector for the play surface (default 'canvas'), or null for a
+//                           page with no play surface (a page of words, or a game played by taps on buttons): all of it zooms
 // The viewport meta loses maximum-scale and user-scalable=no, so a pinch on a menu, a card or text zooms the page.
 // Every element without its own touch-action gets manipulation (pinch and pan, no double-tap zoom); the play surface gets none, so a
 // pinch or a double tap there steers the game and never zooms. The page itself must not set touch-action: none on html or body:
@@ -47,9 +50,9 @@ export function playZoom({ surface = 'canvas' } = {}) {
     .filter(p => p && !/^(maximum-scale|user-scalable)=/.test(p)).join(', ');
   meta.content = open;
   const style = document.createElement('style');
-  style.textContent = `:where(*) { touch-action: manipulation; } :where(${surface}) { touch-action: none; }`;
+  style.textContent = `:where(*) { touch-action: manipulation; }` + (surface ? ` :where(${surface}) { touch-action: none; }` : '');
   document.head.prepend(style); // first, so the page's own rules come after it
-  const onSurface = e => !!e.target?.closest?.(surface);
+  const onSurface = e => !!(surface && e.target?.closest?.(surface));
   const stop = e => { if (onSurface(e)) e.preventDefault(); };
   for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(type, stop, { passive: false });
   document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });

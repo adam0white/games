@@ -4,7 +4,7 @@ import { Host } from './host.js';
 import { freePile } from './ai.js';
 import { NetHost, roomLink, roomSeed, roomOptions, roomSim } from './wire.js';
 import { newCode, cleanCode, shareLink } from '../../kit/room.js';
-import { CMD, KIND, MODE, CG, EVENT, DEATH, REASON, TASK, CASTE, STAGE, MAT, ROOM, TRAILS, PATH_MAX, MAX_PILES, C, LEVEL_SHARE, RAID_SHARE, PLUG, PEST, WHY } from './sim.js';
+import { CMD, KIND, MODE, CG, EVENT, DEATH, REASON, TASK, CASTE, STAGE, MAT, ROOM, TRAILS, PATH_MAX, MAX_PILES, C, TICK_HZ, LEVEL_SHARE, RAID_SHARE, PLUG, PEST, WHY } from './sim.js';
 import { CAMPAIGN, LINEAGE, LOSS_ANTS, MISSIONS, TRAITS, TIERS, BRANCH, ROAD, VISITOR } from './tables.js';
 import { makeGestures } from '../gestures.js';
 import { GameRenderer, sky } from '../game/gl.js';
@@ -323,7 +323,7 @@ function renderPath() {
     }
   }
   if (more) { const p = document.createElement('p'); p.className = 'more'; p.textContent = `${more} more mission${more === 1 ? '' : 's'} open as you play.`; el.append(p); }
-  const m = MISSIONS[missionId], t = TEXT[missionId], lost = startAnts()[0] < m.kit.ants;
+  const m = MISSIONS[missionId], t = TEXT[missionId], lost = !NET && startAnts()[0] < m.kit.ants;
   $('mKicker').textContent = m.name; $('mSub').textContent = t.sub;
   $('mGoals').textContent = ''; const hill = hillOf(missionId), kept = hill ? (() => { const n = [0, 0, 0, 0], l = hill.nests[ME] ?? []; for (let j = 2; j < l.length; j += 3) n[l[j] < 4 ? l[j] : 0]++; return `You start in your hill as you left it at ${MISSIONS[hill.from].name}: ${l.length / 3} cells dug, ${n[ROOM.STORE]} of them stores, ${n[ROOM.NURSERY]} nursery. Your ${n[ROOM.REST]} quarters cells are bare tunnels again: paint them as Quarters when you want the ants, with no digging to do.${(sidesOf(missionId)?.[ME] ?? -1) >= 0 ? ' Your second door is still open.' : ''} The rival starts in its own.`; })() : m.from && set.get('home') === 'carried' ? (camp.done[m.from] ? `This is the hill of ${MISSIONS[m.from].name}. Play that mission again to its end and you start here in the nest you dug there.` : `This is the hill of ${MISSIONS[m.from].name}. Finish that mission and you start here in the nest you dug there.`) : Object.values(MISSIONS).some(x => x.from === missionId) && set.get('home') === 'carried' ? 'What you dig here stays: the next mission on this hill starts in this nest.' : null;
   const other = ROAD.pair.find(x => x !== missionId), road = !ROAD.pair.includes(missionId) ? null : late(missionId) ? `You went to ${MISSIONS[other].name} first. ${ROAD.text[missionId]}` : camp.forks.road || ROAD.pair.some(x => camp.done[x]) ? null : `A fork in the road. ${MISSIONS[ROAD.pair[0]].name} and ${MISSIONS[ROAD.pair[1]].name} are both open, and the one you leave for later changes while you are away. Leave ${MISSIONS[ROAD.pair[0]].name}: ${ROAD.text[ROAD.pair[0]]} Leave ${MISSIONS[ROAD.pair[1]].name}: ${ROAD.text[ROAD.pair[1]]}`;
@@ -403,7 +403,7 @@ function roomHref(code, { side = 0, mission = missionId, bot = null, botSide = 1
   return u.href;
 }
 let link = null, netState = 'connecting', netHere = new Map();
-const NET_SAY = { connecting: 'Joining the room…', live: '', waiting: 'The room is out of reach. Trying again…', full: 'This room has four players already.', version: 'This room runs other rules or another version of the game. Open the link the room was shared with, or start a new room.', drift: 'This page and another in the room no longer agree on the game. Reload to catch up; if it happens again, start a new room.' };
+const NET_SAY = { connecting: 'Joining the room…', live: '', waiting: 'The room is out of reach. Trying again…', full: 'This room has four players already.', replaced: 'This seat was opened in another tab.', version: 'This room runs other rules or another version of the game. Open the link the room was shared with, or start a new room.', drift: 'This page and another in the room no longer agree on the game. Reload to catch up; if it happens again, start a new room.' };
 function netCard() {
   if (!NET) return;
   const mates = [...netHere.values()], mine = mates.filter(s => s.team === ME).length, theirs = mates.length - mine, bots = mates.filter(s => s.bot).length;
@@ -971,16 +971,17 @@ function needLine(pop, capA, brood, capB, capF) {
   const span = sim.tick - seedLog[0][0], grown = sim.gardens[ME] * sim.stat[ME].garden;
   const income = span >= 1100 ? Math.round((home - seedLog[0][1]) * 1200 / span) + grown : -1;
   const fed = C.MESS_FEEDS * sim.mess[ME], sol = g(ME, CG.MAJORS), meal = Math.ceil((g(ME, CG.ADULTS) + 2 * Math.max(0, sol - fed)) / sim.stat[ME].eatPer);
+  const use = meal * (60 * TICK_HZ) / sim.mealInterval();
   const can = r => { const b = document.querySelector(`#rooms [data-room="${r}"]`); return b && !b.hidden; };
   let text = '', room = '', dig = '';
   if (sim.tick < 400) text = ''; /* the opening brood is over the nursery's count for a moment: not a thing to act on */
   else if (pop >= capA) { room = 'rest'; text = `<b>The hill is full</b> (${pop} of ${capA}): the queen has stopped laying.`; dig = 'Dig quarters.'; }
-  else if (income >= 0 && income < meal && seeds < 3 * meal) { room = 'garden'; text = `<b>Seeds are running out</b>: the hill eats ${meal} a minute and ${income} came in.`; dig = 'A garden cell grows one a minute.'; if (!can('garden') && can('mess') && sol - fed >= C.MESS_FEEDS) { room = 'mess'; dig = `A mess cell feeds ${C.MESS_FEEDS} soldiers at a third of the cost.`; } }
+  else if (income >= 0 && income < use && seeds < 3 * meal) { room = 'garden'; text = `<b>Seeds are running out</b>: the hill eats ${use} a minute and ${income} came in.`; dig = 'A garden cell grows one a minute.'; if (!can('garden') && can('mess') && sol - fed >= C.MESS_FEEDS) { room = 'mess'; dig = `A mess cell feeds ${C.MESS_FEEDS} soldiers at a third of the cost.`; } }
   else if (g(ME, CG.DIET) > 0 && g(ME, CG.PROTEIN) < 3 && sim.tick >= 600) text = `<b>No soldier can hatch</b>: a young soldier eats 3 meat and the store holds ${g(ME, CG.PROTEIN)}. Red food is meat: draw a trail to it.`;
   else if (brood >= capB) { room = 'nursery'; text = `<b>The nursery is full</b> (${brood} of ${capB}): new eggs wait.`; dig = 'Dig nursery.'; }
   else if (Math.max(seeds, g(ME, CG.PROTEIN)) >= capF) { room = 'store'; text = `<b>The store is full</b> (${capF}): loads are left outside.`; dig = 'Dig store.'; }
   else if (pop * 10 >= capA * 9) { room = 'rest'; text = `<b>The hill is nearly full</b> (${pop} of ${capA}).`; dig = 'Dig quarters soon.'; }
-  else if (income >= 0 && income < meal) text = `The hill eats ${meal} seeds a minute and ${income} came in. The store covers it for now.`;
+  else if (income >= 0 && income < use) text = `The hill eats ${use} seeds a minute and ${income} came in. The store covers it for now.`;
   if (markAt > sim.tick || sim.tick - markAt >= 20) { markAt = sim.tick; markN = 0; markPay = 0; for (let k = 0; k < sim.mark.length; k++) if (sim.mark[k] === ME + 1) { markN++; if (sim.room[k] && sim.room[k] !== PLUG) markPay++; } }
   { const spare = Math.max(0, seeds - C.DIG_KEEP), cost = markPay * sim.cfg.digSugar, q = $('digQueue'), want = !markN ? '' : cost > spare ? `<b>${markPay} room cells marked</b>, ${spare} seeds to spend: <b class="short">${markPay - Math.floor(spare / sim.cfg.digSugar)} wait for seeds</b>. The hill keeps ${C.DIG_KEEP} to eat. Tunnels cost nothing.` : `${markN} cells marked, ${cost ? cost + ' seeds for the room cells' : 'no seed'} to dig them.`; if (q.dataset.text !== want) { q.dataset.text = want; q.innerHTML = want; }
     if (!text && markPay && cost > spare && markPay - spare >= 8) text = `<b>Diggers are waiting for seeds</b>: ${markPay} room cells marked and ${spare} seeds to spend. A room cell costs a seed; a tunnel costs nothing.`; }

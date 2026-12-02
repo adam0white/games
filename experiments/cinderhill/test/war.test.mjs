@@ -1,11 +1,19 @@
 // The war sim: bots as acceptance. An idle colony loses, a run replays from its orders, a save carries on the same.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Sim, CG, CMD, KIND, MODE, CASTE, TEAMS, ROOM, EVENT, MAT } from '../war/sim.js';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { Sim, CG, CMD, KIND, MODE, CASTE, TASK, TEAMS, ROOM, EVENT, MAT, SURFACE } from '../war/sim.js';
 import { Host } from '../war/host.js';
 import { think, THINK_EVERY, cacheRun, breachRun, mouth } from '../war/ai.js';
 import { PLUG, C, FOOD, TRAILS, PATH_MAX } from '../war/sim.js';
 import { CAMPAIGN, TRAITS, MISSIONS, MAPS, TIERS, BRANCH, ROAD } from '../war/tables.js';
+
+test('the sweep counts a High Summer win at dusk', () => {
+  const sweep = fileURLToPath(new URL('../war/sweep.mjs', import.meta.url));
+  const output = execFileSync(process.execPath, [sweep, '1', '12', 'summer'], { encoding: 'utf8' });
+  assert.match(output, /'0 no rooms'\s*│\s*100\s*│\s*0\s*│\s*1200\s*│\s*0\s*│/);
+});
 
 test('an idle colony loses to the rival', () => {
   const h = new Host({ seed: 3 }).run(7200);
@@ -662,6 +670,29 @@ test('The Hunt: the fall ends nothing; the hill that hurt it more starts ahead, 
   assert.equal(s.result, 1); assert.equal(s.deeds(0)[0], true); assert.equal(s.deeds(1)[0], false);
 });
 
+for (const free of [0, 1]) {
+  test(`The Hunt: workers can deliver the carcass with ${free} free pile slots at the fall`, () => {
+    const s = new Host({ seed: 4, mission: 'hunt' }).sim, bc = s.beast[1], G = s.mission.goals, sw = s.L.sw;
+    const filled = s.pileCell.length - free;
+    s.pileCell.fill(-1); s.pileAmount.fill(0); s.pileKind.fill(FOOD.SUGAR);
+    for (let p = 0; p < filled; p++) { s.pileCell[p] = sw * 4 + p + 1; s.pileAmount[p] = p + 1; }
+    s.cg[CG.SIZE + CG.HARM] = 900; s.beast[0] = 5;
+    s.spawn(0, CASTE.MAJOR, bc + 1);
+    for (let k = 0; k < 60 && !s.fallen; k++) s.step();
+    assert.equal(s.fallen, true); assert.equal(s.result, 0, 'the body is the prize, not the kill');
+    const carcass = s.pileNear(bc);
+    assert.ok(carcass >= 0, 'the carcass must have a food pile');
+    assert.equal(carcass, free ? filled : 0);
+    assert.equal(s.pileKind[carcass], FOOD.PROTEIN);
+    assert.equal(s.pileAmount[carcass], s.mission.beast.meat);
+    s.order({ team: 0, type: CMD.TRAIL, kind: KIND.FORAGE, level: 3, points: [bc % sw, Math.floor(bc / sw)] });
+    for (let i = 0; i < 20; i++) s.spawn(0, CASTE.WORKER, s.store[0]);
+    while (s.tick < 3000 && !s.result) s.step();
+    assert.ok(s.carried(0) >= G.carry);
+    assert.equal(s.result, 1);
+  });
+}
+
 test('The Hunt: two rivals play it to an end, and other missions have no beast', () => {
   const h = new Host({ seed: 2, mission: 'hunt', ai: { 0: 1, 1: 1 } }).run(9700);
   assert.ok(h.sim.result > 0); assert.ok(h.sim.g(0, CG.HARM) + h.sim.g(1, CG.HARM) > 0);
@@ -745,6 +776,29 @@ test('a second door: opened from a tunnel, trails start at the nearer door, it s
   const plain = new Sim({ seed: 3, mission: 'crossing' }); for (let x = dx + 1; x <= ox; x++) plain.mat[L.nestBase + 2 * L.nw + x] = 0;
   plain.cg[CG.SUGAR] = 60; plain.order({ team: 0, type: CMD.DOOR, x: ox }); plain.step(); plain.step();
   assert.equal(plain.side[0], -1, 'no second door without the trait or the option');
+});
+
+for (const [seed, x, target] of [[6, 7, [7, 57]], [2208, 26, [28, 56]]]) test(`a paid second door opens through new stones in seed ${seed}`, () => {
+  const crossing = new Sim({ seed: 1, mission: 'crossing', sideDoor: 1, sugar: 70 });
+  const { L } = crossing, y = 56, surface = y * L.sw + x, shaft = L.nestBase + x;
+  for (let col = x; col < crossing.door[0] % L.sw; col++) crossing.mat[L.nestBase + 2 * L.nw + col] = MAT.OPEN;
+  crossing.apply({ team: 0, type: CMD.DOOR, x });
+  assert.equal(crossing.side[0], surface);
+  const bare = new Sim({ seed, mission: 'frost' });
+  assert.equal(bare.mat[surface], MAT.STONE);
+  const frost = new Sim({ seed, mission: 'frost', nests: crossing.nests(), sides: [x, -1] });
+  assert.equal(frost.side[0], surface);
+  assert.equal(frost.link[surface], shaft);
+  assert.equal(frost.link[shaft], surface);
+  frost.apply({ team: 0, type: CMD.TRAIL, kind: KIND.FORAGE, points: target });
+  assert.equal(frost.trLive[0], 1, 'a trail can reach open ground from the restored door');
+  assert.equal(frost.trPath[0], surface);
+  const worker = frost.spawn(0, CASTE.WORKER, shaft);
+  frost.tr[worker] = 0;
+  frost.task[worker] = TASK.OUT;
+  frost.step();
+  assert.equal(frost.layer[worker], SURFACE, 'a worker traverses the restored link');
+  assert.equal(frost.cellOf(worker), surface);
 });
 
 test('High Summer: food keeps falling, told beforehand, the same on both sides, and a save carries on the same', () => {
