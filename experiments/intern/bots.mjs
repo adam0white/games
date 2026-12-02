@@ -1,60 +1,174 @@
-// Scripted players for Intern to CEO. One input every 2 s at the bench or 5 s in management.
+// Scripted players for Intern to CEO. They issue the same actions the page does and pay the seconds a person pays:
+// one input every `pace` seconds (2 by default). Run: node experiments/intern/bots.mjs [--off=NAME]
+//   --off=bench    flagged houses never wait for the bench (every wrinkle is known from the start)
+//   --off=prices   every price is multiplied by four
+// Either switch must move the table; check.mjs holds the bands.
 import { pathToFileURL } from 'node:url';
 import * as rules from './sim.js';
 
-function repair({ bench }) {
-  if (bench.phase === 'closed') return ['open'];
-  if (bench.phase === 'lit') return ['next'];
-  if (bench.gauge !== bench.target) return ['adjust', bench.target];
+// A bench input for a player who misses the mark by `aim` gauge units (0 is exact).
+function benchStep(state, aim = 0) {
+  const b = state.bench;
+  if (b.phase === 'hold' || b.until > state.t) return null;
+  if (b.phase === 'lit') return ['next'];
+  if (b.phase === 'closed') return ['open'];
+  const want = Math.max(0, Math.min(100, b.target + b.spring + (b.target >= 50 ? -aim : aim)));
+  if (b.gauge !== want) return ['adjust', want];
   return ['test'];
 }
 
+// The policy table. Each entry is one kind of player; `sensible` is the reference and the others change one thing.
+const BASE = {
+  aim: 1, coach: 'fix', handoff: true, bench: 'pile', buy: ['hands', 'jig', 'crew'], method: 'auto', policy: 'auto',
+  send: true, orders: true, rush: false,
+};
 export const BOTS = {
-  idle: () => null,
-  'tap-only': ({ bench }) => [bench.phase === 'closed' ? 'open' : 'test'],
-  'never-prestige': repair,
-  sensible(state, view, prefer) {
-    if (state.solo) return null;
-    if (view.canHandoff) return ['handoff'];
-    if (state.stage === 0) return repair(state);
-    const choice = prefer ?? (state.stage === 6
-      ? (state.relays > 0 ? 'b' : 'a')
-      : (state.completed[state.stage] % 2 === 0 ? 'a' : 'b'));
-    if (choice === 'b' && view.canB) return ['b'];
-    if (view.canA) return ['a'];
-    if (view.canB) return ['b'];
-    return null;
-  },
+  idle: null,
+  sensible: {},
+  'bench-specialist': { bench: 'always', buy: [], method: 'a', policy: 'a', rush: true },
+  'manager-no-bench': { bench: 'never', buy: ['hands', 'jig', 'gauge', 'crew'] },
+  'never-prestige': { handoff: false, bench: 'always', buy: [] },
+  rough: { aim: 9 },
+  'coach-trust': { coach: 'trust' },
+  'method-reuse': { method: 'a' },
+  'method-buy': { method: 'b' },
+  'fixture-both': { buy: ['hands', 'jig', 'gauge', 'crew'] },
+  'fixture-gauge': { buy: ['hands', 'gauge', 'crew'] },
+  'fixture-none': { buy: ['hands', 'crew'] },
+  'no-hands': { buy: ['jig', 'crew'] },
+  'no-crews': { buy: ['hands', 'jig'] },
+  'policy-locals': { policy: 'a' },
+  'policy-large': { policy: 'b' },
+  'buys-nothing': { buy: [] },
+};
+// One control, pressed again and again from the start of a chapter. None of them may move the chapter on.
+export const TAPS = {
+  'tap-open': () => ['open'],
+  'tap-test': s => [s.bench.phase === 'closed' ? 'open' : 'test'],
+  'tap-next': () => ['next'],
+  'tap-handoff': () => ['handoff'],
+  'tap-hire': () => ['buy', 'hands', 0],
+  'tap-jig': () => ['buy', 'jig'],
+  'tap-method': s => ['method', s.method === 'a' ? 'b' : 'a'],
+  'tap-policy': s => ['policy', s.policy === 'a' ? 'b' : 'a'],
+  'tap-send': () => ['send', 0, 1],
+  'tap-order': () => ['a'],
 };
 
-export function play(name, {
-  seed = 1, maxSeconds = 1800, sim = rules, prefer, until = () => false,
-} = {}) {
-  const decide = BOTS[name];
-  if (!decide) throw new Error(`Unknown bot ${name}`);
-
-  let state = sim.create(seed);
-  let elapsed = 0;
-  const inputs = [];
-  while (elapsed < maxSeconds && !state.done && !until(state)) {
-    const cadence = state.stage === 0 ? 2 : 5;
-    const seconds = Math.min(cadence, maxSeconds - elapsed);
-    state = sim.advance(state, seconds);
-    elapsed += seconds;
-    if (state.done || until(state) || seconds < cadence) break;
-    const action = decide(state, sim.view(state), prefer);
-    if (!action) continue;
-    inputs.push({ at: elapsed, stage: state.stage, action });
-    state = sim.act(state, ...action);
+function decide(p, state, view) {
+  if (state.solo) return null;
+  const b = state.bench;
+  if (b.phase === 'open' || b.phase === 'hold') {
+    // Mina's second coached try: let it stand, or nudge it exact.
+    if (b.src === 'guide' && state.coach?.unit === 1 && p.coach === 'trust' && !b.failed) return b.until > state.t || b.phase === 'hold' ? null : ['test'];
+    return benchStep(state, p.aim);
   }
-  return { state, inputs };
+  if (state.coach) return null;
+  if (view.canHandoff && p.handoff) return ['handoff'];
+  if (state.stage === 0) return benchStep(state, p.aim);
+  if (state.late) {
+    if (p.rush && view.source) return benchStep(state, p.aim);
+    if (!p.orders || state.late.order) return null;
+    const L = view.late, stage = state.late.stage;
+    const choice = stage === 6 ? (state.late.relays > 0 ? 'b' : 'a') : (state.late.completed[stage] % 2 === 0 ? 'a' : 'b');
+    if (choice === 'b' && L.canB) return ['b'];
+    return L.canA ? ['a'] : L.canB ? ['b'] : null;
+  }
+  if (p.send && view.idleCrews.length && view.free.length) {
+    const best = view.free[0];
+    return ['send', view.idleCrews[0], best];
+  }
+  if (p.bench !== 'never' && view.piled > 0 && view.source?.src === 'pile') return benchStep(state, p.aim);
+  // Cheapest thing that can be paid for now.
+  const offers = [];
+  if (p.buy.includes('hands')) view.price.hands.forEach((cost, i) => { if (cost !== null && state.coins >= cost) offers.push([cost, ['buy', 'hands', i]]); });
+  if (p.buy.includes('crew') && view.price.crew !== null && state.coins >= view.price.crew) offers.push([view.price.crew, ['buy', 'crew']]);
+  for (const what of ['jig', 'gauge']) {
+    if (p.buy.includes(what) && view.price[what] !== null && state.salvage >= view.price[what]) offers.push([view.price[what], ['buy', what]]);
+  }
+  if (offers.length) return offers.sort((x, y) => x[0] - y[0])[0][1];
+  // Reuse while a fixture is still wanted, then buy new for pace.
+  const wantsParts = ['jig', 'gauge'].some(what => p.buy.includes(what) && view.price[what] !== null);
+  const method = p.method === 'auto' ? (wantsParts ? 'a' : 'b') : p.method;
+  if (state.method !== method) return ['method', method];
+  if (state.stage === 2) {
+    const locked = rules.TOWN.some(site => !rules.isOpen(state, site));
+    const policy = p.policy === 'auto' ? (locked ? 'a' : 'b') : p.policy;
+    if (state.policy !== policy) return ['policy', policy];
+  }
+  if (p.bench === 'always' && view.source) return benchStep(state, p.aim);
+  return null;
+}
+
+const DECISION = new Set(['handoff', 'buy', 'send', 'method', 'policy', 'a', 'b']);
+
+// Play one policy. `from` is a state to start from (a chapter's first moment); `off` breaks a rule on purpose.
+export function play(name, { seed = 1, maxSeconds = 3600, sim = rules, from = null, until = () => false, pace = 2, off = null, tap = null } = {}) {
+  const p = tap ? null : BOTS[name] === null ? null : { ...BASE, ...BOTS[name] };
+  if (!tap && !(name in BOTS)) throw new Error(`Unknown bot ${name}`);
+  let state = from ?? sim.create(seed);
+  if (off === 'bench') state = { ...state, learn: [0, sim.LESSONS, sim.LESSONS] };
+  const startT = state.t;
+  const inputs = [], decisions = [], marks = [];
+  let seen = state.stage;
+  const wait = step => { state = sim.advance(state, step); };
+  while ((state.t - startT) / 1000 < maxSeconds && !state.done && !until(state)) {
+    wait(pace);
+    if (state.stage !== seen) { marks[state.stage] = state.t / 1000; seen = state.stage; }
+    if (state.done || until(state)) break;
+    const view = sim.view(state);
+    let action = tap ? TAPS[tap](state, view) : p && decide(p, state, view);
+    if (!action) continue;
+    if (off === 'prices' && action[0] === 'buy') {
+      // Four times the price: the purchase goes through only when four times the money is there.
+      const cost = action[1] === 'hands' ? view.price.hands[action[2]] : view.price[action[1]];
+      const purse = action[1] === 'jig' || action[1] === 'gauge' ? state.salvage : state.coins;
+      if (purse < cost * 4) continue;
+    }
+    const before = state;
+    state = sim.act(state, ...action);
+    if (state.stage !== seen) { marks[state.stage] = state.t / 1000; seen = state.stage; }
+    const at = state.t / 1000;
+    inputs.push({ at, stage: before.stage, action });
+    // A decision: a purchase, a route, a switch, a handoff or a commission, or starting a flagged or coached unit.
+    const pileStart = action[0] === 'open' && state.bench.phase === 'open' && state.bench.src === 'pile';
+    const coachCall = action[0] === 'test' && before.bench.src === 'guide';
+    if (state !== before && (DECISION.has(action[0]) || pileStart || coachCall) && JSON.stringify(state) !== JSON.stringify(before)) decisions.push(at);
+  }
+  return { state, inputs, decisions, marks };
+}
+
+// Longest wait between decisions in the window [from, from + span] seconds. The table uses first handoff to minute ten.
+export function longestGap(decisions, from, span) {
+  const inside = [from, ...decisions.filter(at => at > from && at < from + span), from + span];
+  let gap = 0;
+  for (let i = 1; i < inside.length; i++) gap = Math.max(gap, inside[i] - inside[i - 1]);
+  return gap;
+}
+
+export function row(name, options = {}) {
+  const { state, inputs, decisions, marks } = play(name, options);
+  const min = n => (n === undefined ? '' : (n / 60).toFixed(1));
+  const h1 = marks[1];
+  return {
+    name, stage: state.stage, done: state.done, 'h1 s': h1 === undefined ? '' : Math.round(h1), 'h2 min': min(marks[2]), 'h3 min': min(marks[3]),
+    'end min': state.done ? min(state.t / 1000) : '', lit: state.lit, coins: state.coins, parts: state.recovered, trust: state.trust,
+    waiting: state.sites.reduce((n, site) => n + site.flag[1] + site.flag[2], 0), inputs: inputs.length,
+    'gap10 s': h1 === undefined ? '' : Math.round(longestGap(decisions, h1, 600 - h1)), hand: state.hand.n, misses: state.hand.misses,
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  console.log('Intern to CEO at standard pace, up to 30 minutes');
-  console.table(Object.keys(BOTS).map(name => {
-    const { state, inputs } = play(name);
-    return { name, stage: state.stage, done: state.done, seconds: state.elapsed,
-      inputs: inputs.length, manual: state.manual, delegated: state.jobs, worlds: state.worlds };
-  }));
+  const off = process.argv.find(arg => arg.startsWith('--off='))?.slice(6) ?? null;
+  console.log(`Intern to CEO, build ${rules.BUILD}, seed 1, one input every 2 s, up to 60 minutes${off ? `, with ${off} off` : ''}`);
+  console.table(Object.keys(BOTS).map(name => row(name, { off })));
+  const starts = [1, 2, 3].map(stage => play('sensible', { until: s => s.stage === stage }).state);
+  console.log('One control pressed for five minutes from the first moment of each chapter (the chapter must not move on):');
+  console.table(Object.keys(TAPS).flatMap(tap => [null, ...starts].map((from, chapter) => {
+    const idle = play('idle', { from, maxSeconds: 300 }).state;
+    const { state } = play('idle', { from, maxSeconds: 300, tap });
+    return { tap, chapter, stage: state.stage, lit: state.lit - idle.lit, coins: state.coins - idle.coins, trust: state.trust - idle.trust, hand: state.hand.n };
+  })));
+  console.log('Sensible player by seed:');
+  console.table([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(seed => row('sensible', { seed, off })));
 }
