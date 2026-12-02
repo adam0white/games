@@ -973,8 +973,11 @@ async function turkish(browser, profile, name) {
         await sleep(900);
         await capture('7-finale');
         assert.ok(await page.locator('#end').evaluate(card => card.classList.contains('finale')));
-        assert.equal(await page.locator('#end-title').textContent(), tables.tr.finale);
-        assert.equal(await page.locator('#end-line').textContent(), tables.tr.finaleLine);
+        // The all-home finale is for 80 of 80; a fold shut with sheep still out keeps the finale card and tells the count.
+        const out = last.game.sheep.length - last.game.home;
+        assert.equal(await page.locator('#end-title').textContent(), out ? tables.tr.shut : tables.tr.finale);
+        assert.equal(await page.locator('#end-line').textContent(), out
+          ? tables.tr.shutLine.replace('{home}', last.game.home).replace('{total}', last.game.sheep.length).replace('{out}', out) : tables.tr.finaleLine);
         assert.match(await page.locator('#end-score').textContent(), /★ \d+ \/ 60/);
         assert.equal(await page.locator('#next').textContent(), tables.tr.endless);
         const final = await sentRun(lab, 'won', 2);
@@ -1103,6 +1106,14 @@ async function run({ name, engine, device }) {
       await page.goto('about:blank');
       await wakeDisplay(page);
     }
+    // The kit's styled notices have no link to relabel; until 2026-12-02 they stopped the game before its first card.
+    for (const variant of ['b', 'quiet']) {
+      const before = errors.length;
+      await page.goto(`${url}?notice=${variant}`);
+      await waitForScreen(page, 'start');
+      assert.deepEqual(errors.slice(before), [], `notice=${variant} reaches the first card with no page errors`);
+    }
+    await page.evaluate(() => localStorage.clear());
     await page.goto(url);
     await page.bringToFront();
     await waitForScreen(page, 'start');
@@ -1237,7 +1248,7 @@ async function run({ name, engine, device }) {
     assert.match(await page.locator('#end-score').textContent(), new RegExp(` · Took ${took.replace('.', '\\.')} s · ${Math.floor(left / 60)}∶${String(left % 60).padStart(2, '0')} until dark$`), 'the time taken and the time until dark (the round clock) are named');
     assert.deepEqual(await page.locator('#stars .why').allTextContents(), [
       `${end.home} of ${end.sheep.length} home · needs all`,
-      `Lowest calm ${Math.round(end.minCalm * 100)}% · needs 78%+`,
+      `Lowest calm ${Math.floor(end.minCalm * 100 + 1e-9)}% · needs 78%+`,
       `Took ${took} s · needs ${end.par} s or less`,
     ], 'each star names its threshold and the evening against it');
     assert.ok(await page.evaluate(() => [...document.querySelectorAll('#stars .star')].every(s => { const r = s.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })), 'the three stars fit across the card');

@@ -10,7 +10,7 @@
 export const PULSE_URL = '/lab-api/pulse';
 // The boards this site shows, in this order, and where each one is played. Other ids (retired boards) are left out.
 // Sling's board is its daily one since 2026-11-30 (sling-daily); the old all-time 'sling' board is no longer in the pulse.
-export const BOARDS = { 'lantern-daily': '/lantern/?daily=1', 'sling-daily': '/sling/', lantern: '/lantern/' };
+export const BOARDS = { 'lantern-daily': '/lantern/?daily=1', 'sling-daily': '/sling/?daily=1', lantern: '/lantern/' };
 export const TOP = 5, FEED = 8, PEOPLE_MIN = 3;
 
 const str = v => (typeof v === 'string' ? v : '');
