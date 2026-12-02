@@ -1,4 +1,5 @@
 // Pure rules. Coordinates describe the face; rendering never changes a match.
+import { mulberry32 as randomGenerator } from '../../kit/seed.js';
 export const DT = 1 / 60;
 export const MIN_POSE_TIME = 3;
 export const PHOTO_TIME = 0.65;
@@ -10,16 +11,6 @@ export const LEVELS = Object.freeze([
 ]);
 const EPSILON = 1e-9;
 const clamp = n => Math.max(-1, Math.min(1, Number.isFinite(n) ? n : 0));
-
-function randomGenerator(seed) {
-  let value = seed >>> 0;
-  return () => {
-    value = (value + 0x6d2b79f5) >>> 0;
-    let n = Math.imul(value ^ (value >>> 15), value | 1);
-    n ^= n + Math.imul(n ^ (n >>> 7), n | 61);
-    return ((n ^ (n >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 export function create(seed, level = 0, { mutate = false } = {}) {
   if (!Number.isInteger(level) || !LEVELS[level]) throw new RangeError('Unknown level');

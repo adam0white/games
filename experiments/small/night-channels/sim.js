@@ -1,6 +1,7 @@
 // Coordinates are cell centres, x across the hill and y downhill. One tick is 1/30 s.
 // A digit is a seedbed, ~ is an existing furrow, = is an old dry furrow, : is sand and # is bedrock.
 // Gardens 11 onwards are appended; gardens 1-10 and the daily are unchanged.
+import { fnv1a as hash } from '../../kit/seed.js';
 const gardens = [
   [5, ['...S...', '.#.~...', '...~..#', '.......', '#.....:', '.......', '...1...', '.:...#.', '.......']],
   [8, ['.S.....', '.~...#.', '...#...', '.##....', '.......', '.:..1..', '..:....', '.....#.', '.......']],
@@ -34,12 +35,6 @@ const gardens = [
   [14,['......S', '.####~.', '.#.....', '.#.####', '.#.....', '.####..', '......#', '.###...', '1......']], // 29 The long way down
   [14,['S.....S', '~..#..~', '.1.....', '..:.:..', '.#.==2.', '...#...', '.3:.:..', '....#..', '.4...5.']] // 30 The whole hillside
 ];
-
-function hash(text) {
-  let h = 2166136261;
-  for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-  return h >>> 0;
-}
 
 function generator(seed) {
   return () => {

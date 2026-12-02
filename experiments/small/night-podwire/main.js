@@ -13,6 +13,7 @@ import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
 import { playZoom } from '../../kit/zoom.js';
 import { shareLink } from '../../kit/room.js';
+import { askedDay } from '../../kit/seed.js';
 
 playZoom({ surface: '#board' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const $ = id => document.getElementById(id);
@@ -42,7 +43,7 @@ const days = { v: 1, days: { ...(readDays()?.days || {}) } };
 const audio = sound({ on: () => save.sound });
 const query = new URLSearchParams(location.search);
 const look = query.get('look') === 'blueprint' ? 'blueprint' : 'herbarium';
-const today = /^\d{4}-\d{2}-\d{2}$/.test(query.get('date') || '') ? query.get('date') : new Date().toISOString().slice(0, 10);
+const today = askedDay(query.get('date'));
 document.documentElement.dataset.look = look;
 document.querySelector('meta[name="theme-color"]').content = look === 'blueprint' ? '#15374b' : '#f5efde';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');

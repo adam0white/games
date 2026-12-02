@@ -1,10 +1,9 @@
 // One UTC calendar day, one repeatable pour. No identity or network storage.
+import { fnv1a } from '../../kit/seed.js';
 export const DAILY_KEY = 'wild-pour:daily';
 export function dailyPour(now = new Date()) {
   const day = now.toISOString().slice(0, 10);
-  let seed = 2166136261;
-  for (const c of day) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
-  return { day, seed: seed >>> 0, level: 1 };
+  return { day, seed: fnv1a(day), level: 1 };
 }
 export function validBest(value, day) {
   return value?.v === 1 && value.day === day && Number.isInteger(value.off) && value.off >= 0 &&

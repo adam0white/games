@@ -12,6 +12,7 @@ import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
 import { lab } from '../../kit/lab.js';
 import { t, lang, apply, setLang, num, dateLabel } from './words.js';
+import { askedDay } from '../../kit/seed.js';
 
 playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const $ = id => document.getElementById(id);
@@ -22,7 +23,7 @@ const KEY = 'ring:v1';
 const stored = readJson(KEY, null), played = stored !== null;
 const save = { v: 1, sound: true, nights: 0, dawns: 0, best: 0, bestRing: 0, endless: false, endlessBest: 0, daily: {}, ...(stored || {}) };
 const persist = () => writeJson(KEY, save);
-const today = /^\d{4}-\d{2}-\d{2}$/.test(query.get('date') || '') ? query.get('date') : new Date().toISOString().slice(0, 10);
+const today = askedDay(query.get('date'));
 const practiceLevel = Math.max(0, Math.min(NIGHT, Number(query.get('level')) | 0));
 // Nights 2 and 3 have their own key; ring:v1 keeps its shape. A player who already saw dawn on night 1 finds night 2 open.
 // save.best stays the best of night 1; best[1] and best[2] are the later nights.
