@@ -9,7 +9,7 @@
 //   tilt.lean()    degrees from straight: negative left, positive right; 0 when not live
 const MOST = 15, FRESH = 1500;
 export function tiltSteer() {
-  let lock = null, held = null, on = false, waiting = 0, raw = 0, at = -Infinity, base = 0, pending = false;
+  let lock = null, held = null, retryAt = 0, on = false, waiting = 0, raw = 0, at = -Infinity, base = 0, pending = false;
   const read = e => {
     if (!Number.isFinite(e.beta) || !Number.isFinite(e.gamma)) return; // a computer may send one event with no numbers
     const r = Math.PI / 180, b = e.beta * r, c = e.gamma * r, ux = -Math.cos(b) * Math.sin(c), uy = Math.sin(b); // "up" in the phone's own axes
@@ -30,9 +30,21 @@ export function tiltSteer() {
       try { D.requestPermission().then(a => { done(); if (a === 'granted') start(); }, done); } catch { done(); }
     },
     awake(want) { // a phone steered by tilt sees no touches, so it would dim and lock
-      if (!want) { held = null; lock?.release?.().catch(() => {}); lock = null; return; }
-      if (lock || held) return; const mine = held = {};
-      navigator.wakeLock?.request('screen').then(l => { if (held !== mine) { l.release().catch(() => {}); return; } lock = l; l.addEventListener('release', () => { if (lock === l) { lock = null; held = null; } }); }, () => {});
+      if (!want) { held = null; retryAt = 0; lock?.release?.().catch(() => {}); lock = null; return; }
+      const wake = navigator.wakeLock;
+      if (!wake || lock || held || performance.now() < retryAt) return;
+      const mine = held = {};
+      const failed = () => {
+        if (held !== mine) return;
+        held = null;
+        retryAt = performance.now() + 1000;
+      };
+      const acquired = l => {
+        if (held !== mine) { l.release().catch(() => {}); return; }
+        lock = l;
+        l.addEventListener('release', () => { if (lock === l) { lock = null; held = null; } });
+      };
+      try { wake.request('screen').then(acquired, failed); } catch { failed(); }
     },
     asking: () => waiting > 0 && performance.now() - waiting < 20000,
     live,

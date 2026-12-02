@@ -16,7 +16,6 @@ const send = () => {
     if (navigator.webdriver) return;
     const host = location.hostname;
     if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host) || host.endsWith('.localhost')) return;
-    if (typeof navigator.sendBeacon !== 'function') return;
     let ref = '';
     try { if (document.referrer) ref = new URL(document.referrer).hostname; } catch {}
     const w = innerWidth, d = w < 600 ? 'phone' : w < 1024 ? 'tablet' : 'desktop';
@@ -24,7 +23,10 @@ const send = () => {
     const src = SOURCES.includes(raw) ? raw : raw ? 'other' : '';
     const first = location.pathname.split('/').filter(Boolean)[0];
     // A form body is a simple request: no preflight, and the Worker reads it as URLSearchParams.
-    navigator.sendBeacon('/r', new URLSearchParams({ p: first ? `/${first}/` : '/', ref, src, d }));
+    fetch('/r', {
+      method: 'POST', body: new URLSearchParams({ p: first ? `/${first}/` : '/', ref, src, d }),
+      keepalive: true, referrerPolicy: 'no-referrer', credentials: 'omit',
+    }).catch(() => {});
   } catch {}
 };
 // Once per page load, also when the module is imported twice.

@@ -62,6 +62,7 @@ export function sound({ on = () => true, setup = null, floor = 0.0001, music: be
     release() { held = false; if (ctx && on()) wake(); conduct(); },
     // A note that fades out. `slide` moves the pitch by that many hertz over the note.
     tone(freq, dur = 0.08, vol = 0.12, type = 'sine', slide = 0) {
+      if (held) return;
       const ac = get(); if (!ac) return;
       try {
         const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime;
@@ -72,6 +73,7 @@ export function sound({ on = () => true, setup = null, floor = 0.0001, music: be
     },
     // A short burst of filtered noise: a crunch, a splash.
     noise(dur = 0.12, vol = 0.2, hz = 1800) {
+      if (held) return;
       const ac = get(); if (!ac) return;
       try {
         const n = Math.ceil(ac.sampleRate * dur), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);

@@ -29,6 +29,7 @@ let panels = 0;
 
 export function settings(slug, defs, { rec = null } = {}) {
   const ids = Object.keys(defs), listeners = [];
+  const redraws = new Map();
   // A choice made on this page holds for this page even when storage is blocked (private mode, blocked site data):
   // write() then fails quietly and a later read() would give the default back, so the buttons would do nothing.
   const chosen = {};
@@ -50,14 +51,18 @@ export function settings(slug, defs, { rec = null } = {}) {
     value = String(value);
     if (!defs[id] || !defs[id].values.map(String).includes(value)) return get(id);
     const from = get(id); chosen[id] = value; write(keyOf(id), value);
-    if (from !== value) { track(id, value, from); for (const f of listeners) f(id, value, from); }
+    if (from !== value) {
+      track(id, value, from);
+      for (const f of listeners) f(id, value, from);
+      for (const redraw of redraws.values()) redraw(id);
+    }
     return value;
   }
   const snapshot = () => Object.fromEntries(ids.map(id => [id, get(id)]));
   const changed = () => ids.filter(id => get(id) !== defOf(id));
   // The buttons. label(id) names an option, name(id, value) names a choice, what(id, value) is an optional line under
   // the row for the choice in use. Text is the game's own, so it follows the game's language: call the returned
-  // function after a language change, or after set() from elsewhere.
+  // function after a language change.
   function panel(host, { label = id => id, name = (id, v) => v, what = null, onChange = null, only = ids } = {}) {
     if (onChange) listeners.push(onChange);
     const seq = ++panels;
@@ -72,7 +77,12 @@ export function settings(slug, defs, { rec = null } = {}) {
           const b = document.createElement('button'); b.type = 'button'; b.dataset.value = v; b.textContent = name(id, v);
           b.className = v === get(id) ? 'on' : ''; b.setAttribute('aria-pressed', v === get(id));
           // The row is drawn again, so keep keyboard focus on the button just pressed (else it falls to <body>).
-          b.addEventListener('click', () => { const focused = document.activeElement === b; set(id, v); draw(); if (focused) host.querySelector(`[data-setting="${id}"] [data-value="${v}"]`)?.focus(); });
+          b.addEventListener('click', () => {
+            const focused = document.activeElement === b, same = get(id) === v;
+            set(id, v);
+            if (same) draw();
+            if (focused) host.querySelector(`[data-setting="${id}"] [data-value="${v}"]`)?.focus();
+          });
           row.append(b);
         }
         const line = what?.(id, get(id));
@@ -80,6 +90,7 @@ export function settings(slug, defs, { rec = null } = {}) {
         host.append(row);
       }
     };
+    redraws.set(host, id => { if (only.includes(id)) draw(); });
     draw(); return draw;
   }
   return { get, set, track, snapshot, changed, panel, defaults: () => ({ ...defaults }), ids };

@@ -2011,6 +2011,14 @@ const GAMES = {
     // An iPhone shows the motion prompt only inside a tap: a saved Tilt must not ask at boot, and must ask in the Play click.
     await page.addInitScript(() => {
       window.motionCalls = [];
+      window.wakeAttempts = [];
+      Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: {
+        async request() {
+          window.wakeAttempts.push(performance.now());
+          if (window.wakeAttempts.length === 1) throw new Error('first request denied');
+          return Object.assign(new EventTarget(), { release: () => Promise.resolve() });
+        },
+      } });
       Object.defineProperty(window, 'DeviceOrientationEvent', {
         configurable: true,
         value: { requestPermission() { window.motionCalls.push(window.event ? window.event.type : 'none'); return Promise.resolve('granted'); } },
@@ -2027,6 +2035,12 @@ const GAMES = {
     assert.deepEqual(await page.evaluate(() => window.motionCalls), ['click'], 'the Play click asks once, inside the click');
     await until(page, () => window.lanternState().playing, 'the run starts');
     await until(page, () => { dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 0, gamma: 0 })); return window.lanternState().tilting; }, 'a granted permission steers by tilt');
+    await until(page, () => {
+      dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 0, gamma: 0 }));
+      return window.wakeAttempts.length === 2;
+    }, 'tilt retries a refused wake lock');
+    const attempts = await page.evaluate(() => window.wakeAttempts);
+    assert.ok(attempts[1] - attempts[0] >= 1000, 'a refusal does not retry every frame');
     await finger(page, '#c', [['pointerdown', 100, 400], ['pointerup', 100, 400]]);
     assert.equal((await page.evaluate(() => window.motionCalls)).length, 1, 'later taps do not ask again');
   },
@@ -2369,10 +2383,11 @@ const GAMES = {
     const returning = { 'lantern-night': '3', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '200', 'lantern:set:river': 'classic', 'lantern-music': '0', 'notes.k': 'check', 'hf-lab-send-localhost': '1' };
     const posts = []; await page.route('**/lab-api/board/**', r => { if (r.request().method() === 'POST') posts.push(r.request().url()); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"rows":[],"place":0}' }); });
     await page.route('**/lab-api/river', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
-    const open = async (entries, q = '') => {
+    const open = async (entries, q = '', lang = 'en') => {
       // Each load finishes its module imports first: WebKit reports an import a navigation cuts off as a page error.
-      await page.goto(`${base}/lantern/?lang=en${q}`); await page.waitForLoadState('networkidle'); await page.evaluate(e => { localStorage.clear(); for (const [k, v] of Object.entries(e)) localStorage.setItem(k, v); }, entries);
-      await page.goto(`${base}/lantern/?lang=en${q}`); await until(page, () => window.lanternState?.().screen, 'the page'); await page.waitForLoadState('networkidle');
+      const url = `${base}/lantern/?lang=${lang}${q}`;
+      await page.goto(url); await page.waitForLoadState('networkidle'); await page.evaluate(e => { localStorage.clear(); for (const [k, v] of Object.entries(e)) localStorage.setItem(k, v); }, entries);
+      await page.goto(url); await until(page, () => window.lanternState?.().screen, 'the page'); await page.waitForLoadState('networkidle');
     };
     const state = () => page.evaluate(() => window.lanternState());
     const calm = () => page.evaluate(() => { const s = window.lanternSim(); Object.assign(s, { embers: [], powers: [], next: Infinity, rocks: [] }); s.warm = 1; });
@@ -2393,7 +2408,8 @@ const GAMES = {
     await open({ ...returning, 'lantern:set:hit': 'short' }); await play(); assert.deepEqual(await twoRocks(), [1, false], 'with "Short" the second rock takes a heart');
     // The two new settings fit Settings' first page at 844x390 and 360x640 without scrolling, in both languages; sound and touch are on the second.
     for (const [w, h] of [[844, 390], [360, 640]]) for (const lang of ['en', 'tr']) {
-      await page.setViewportSize({ width: w, height: h }); await open(returning, `&lang=${lang}`); await page.click('#toSettings');
+      await page.setViewportSize({ width: w, height: h }); await open(returning, '', lang); await page.click('#toSettings');
+      assert.equal(await page.getAttribute('html', 'lang'), lang, 'settings layout uses the requested language');
       const fits = () => page.evaluate(() => { const b = document.querySelector('#settings > div'), d = document.scrollingElement; return b.scrollHeight <= b.clientHeight + 1 && d.scrollHeight <= d.clientHeight; });
       assert.ok(await page.isVisible('[data-setting="hit"]') && await page.isVisible('[data-setting="lamp"]') && await fits(), `${w}x${h} ${lang}: hit and light on page one, no scroll`);
       await page.click('#setMore'); assert.ok(await page.isVisible('[data-setting="music"]') && await page.isHidden('[data-setting="hit"]') && await fits(), `${w}x${h} ${lang}: page two fits`);

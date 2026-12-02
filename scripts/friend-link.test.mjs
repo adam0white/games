@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { withSrc } from '../experiments/kit/friend.js';
-import { linkFor, codeFromLink, shareLink } from '../experiments/kit/room.js';
+import { linkFor, codeFromLink, shareLink, relay } from '../experiments/kit/room.js';
 import { dareLink, dareRead } from '../experiments/kit/dare.js';
 import { clubLink, clubFromLink } from '../experiments/kit/club.js';
 import { dayCard, SITE } from '../experiments/kit/daycard.js';
@@ -12,6 +12,30 @@ import { SOURCES, sourceOf } from '../src/visit.mjs';
 
 const where = { href: 'https://play.adamwhite.work/small/pitch/?lang=tr&room=ZZZZ#x' };
 const srcOf = href => new URL(href).searchParams.getAll('src');
+
+test('a relay removes wake listeners on leave and restores them on reopen', t => {
+  const visible = new Set(), online = new Set(), sockets = [];
+  const globals = {
+    document: { addEventListener: (_, fn) => visible.add(fn), removeEventListener: (_, fn) => visible.delete(fn) },
+    addEventListener: (_, fn) => online.add(fn), removeEventListener: (_, fn) => online.delete(fn),
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => { if (previous) Object.defineProperty(globalThis, key, previous); else delete globalThis[key]; });
+  }
+  class Socket { constructor() { sockets.push(this); } close() {} }
+  const r = relay({ game: 'duel', Socket, where });
+  for (let i = 0; i < 2; i++) {
+    assert.equal(r.open('ABCD'), true);
+    assert.deepEqual([visible.size, online.size], [1, 1]);
+    sockets.at(-1).readyState = 3;
+    for (const wake of online) wake();
+    assert.equal(sockets.length, (i + 1) * 2, 'online wakes the reopened relay');
+    r.leave();
+    assert.deepEqual([visible.size, online.size], [0, 0]);
+  }
+});
 
 test('withSrc adds src=friend once and keeps the rest of the address as written', () => {
   assert.ok(SOURCES.includes('friend') && sourceOf('friend') === 'friend', 'friend is on the visit count list');
