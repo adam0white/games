@@ -24,11 +24,10 @@ export const MAIN = [
 
 // Stand-alone experiments, each waiting for a play and a decision: fold into a bigger game, move to small games, or drop.
 // Empty since 2026-11-29: the owner moved all ten into the small games ("Other experiments can be moved into small
-// games"); they keep their addresses and are listed in experiments/small/catalog.js.
+// games"); they keep their addresses and are listed in experiments/small/catalog.js. Two Advisors, Body Defence, Know
+// Each Other and Intern to CEO were added here later and moved the same way on 2026-12-02 ("All 3 experiments are nice
+// and should be graduated"). How to move one: docs/runbooks/small-games.md.
 export const EXPERIMENTS = [
-  ['/intern/', 'Intern to CEO', 'Repair a reading lamp, teach someone your job, and send the first light to three planets.', { trTitle: 'Stajyerden CEO’ya' }],
-  ['/defence/', 'Body Defence', 'Hold the gut lining: open pools of immune cells, carry protein home, and choose when to raise the alarm.'],
-  ['/pair/', 'Know Each Other', 'How well do you know each other? A quick, light game for two on one phone.'],
 ];
 
 // Trial pages for a bigger game (notes in experiments/all/NOTES.md). Fourth item: the game it is for.
