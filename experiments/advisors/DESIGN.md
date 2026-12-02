@@ -47,7 +47,8 @@ player who keeps choosing left. A player who keeps choosing right keeps clear ad
 
 **Random tapping.** Because advisors may swap sides once blurred, and consequences chain, a random tapper drifts to a
 muddy middle. That is allowed, but the ending must make it plain that the keeper did not choose: the garden is
-overgrown and unplanned. A bot that taps at random must not reach either of the two most complete endings.
+overgrown and unplanned. A bot that taps at random must almost never reach either of the two most complete endings:
+at most 1 season in 5000 (a random run of legal choices can, rarely, be a coherent one; check.mjs sweeps 30000).
 
 **Both ways are fun.** The left path has its own pleasures: the village grows fat and loud, coins pile up, a feast.
 The right path has quiet friends who return, a garden of gifts. Neither is a lose screen.
@@ -73,7 +74,7 @@ via `kit/settings.js` (hints on/off, pace). First-time help via `kit/hint.js`. L
 2. A whole season in 5 to 10 minutes at a careful pace.
 3. Bots in Node (`bots.mjs` over `sim.js`): always-right, always-left, random, alternate, "left then repent" (left for
    6 days then right). Their endings must differ: always-right and always-left reach their own complete gardens;
-   random reaches neither; repent shows the walls turning to gates.
+   random almost never reaches either (at most 1 in 5000); repent shows the walls turning to gates.
 4. Blur: always-left reaches full blur by day 6; always-right stays at zero; the check fails if the blur is removed.
 5. Delayed consequences: at least half of the day-1 to day-8 choices schedule a later event; every scheduled event
    names its source day; a test fails if a consequence fires without its cause.

@@ -83,7 +83,7 @@
 <script type="module">
 import {
   newSeason, card, choose, ack, course, sides, voice as voiceFor, heartState, garden, ending, toSave, fromSave, isPrefix, decisions,
-  lanternLevel, BY_ID, LATER, DAYS, SAVE_KEY, LEGACY_KEY, YEAR, nextSeason, yearEnding, returnKey,
+  lanternLevel, BY_ID, LATER, DAYS, SAVE_KEY, OLD_KEYS, YEAR, nextSeason, yearEnding, returnKey,
 } from './sim.js';
 import { sky, hills, figure, house, sack, coin, tree, orb, lantern, icon, sign, scene, wall, ornament, weed, fountain, roundRect, lightColour, rgba, mixRGB, WARM, COOL } from './art.js';
 import { t, lang, apply, setLang } from './words.js';
@@ -110,15 +110,15 @@ const ease = p => p <= 0 ? 0 : p >= 1 ? 1 : p * p * (3 - 2 * p);
 const now = () => performance.now() / 1000;
 
 // ---------------------------------------------------------------- saves
-// The year: SAVE_KEY from sim.js (version 2), { v: 2, seasons: [{ seed, acts }, ...] }. Replayed from its seeds, so
-// choices stick. A round-1 save under LEGACY_KEY ({ v: 1, seed, acts }) is read as the year's first season, copied
-// to SAVE_KEY, and left in place.
+// The village: SAVE_KEY from sim.js (version 3), { v: 3, seasons: [{ seed, acts, r }, ...] }, each season with the
+// rules it was played under. Replayed from its seeds, so choices stick. An older save under OLD_KEYS (round 2's v2,
+// round 1's v1) is read under its old rules, copied to SAVE_KEY, and left in place.
 // The player's own things (sound, seasons finished) live apart, so a season save never carries them.
 const PREFS = 'advisors:prefs';
 const prefs = { v: 1, sound: true, seasons: 0, ...readJson(PREFS, {}) };
 prefs.sound = prefs.sound !== false;
 const storePrefs = () => writeJson(PREFS, prefs);
-const firstSave = readJson(SAVE_KEY, null) ?? readJson(LEGACY_KEY, null);
+const firstSave = [SAVE_KEY, ...OLD_KEYS].map(k => readJson(k, null)).find(x => x !== null) ?? null;
 const hadSave = firstSave !== null;
 let s = fromSave(firstSave);
 if (s && readJson(SAVE_KEY, null) === null) writeJson(SAVE_KEY, toSave(s));
