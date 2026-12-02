@@ -1,20 +1,53 @@
-// Scripted players for Body Defence: node experiments/defence/bots.mjs [seeds] [--mutate=nobind|noinflame|nomemory]
-// They use only a player's inputs (open, grow, signal, aim the collector), decide at most once a second, and pay the
-// collector's travel time like a person does. Every bot but `idle` uses the same competent collector, so a difference
-// between them is a difference in placement, kind and signalling. Prints a table; exits non-zero when a pass line fails.
-import { zonesNow, newRun, step, act, done, result, canOpen, canGrow, canSignal, signalOpen, NICHES, RANGE, HOME, TPS, COLLECTOR, KINDS, WAVES } from './sim.js';
+// Scripted players for Body Defence: node experiments/defence/bots.mjs [seeds] [--site=gut|airway|skin] [--mutate=...]
+// They use only a player's inputs (open, grow, signal, call, aim the collector), decide at most once a second, and pay
+// the collector's travel time like a person does. Every bot but `idle` and `tapone` uses the same competent collector,
+// so a difference between them is a difference in placement, kind, growth and signalling. Prints one table per site and
+// the campaign's pass lines (DESIGN.md L1 to L12); exits non-zero when one fails. With --mutate=<rule> the whole run
+// uses that known-bad rule and must exit 1.
+import { zonesNow, newRun, step, act, done, result, retry, canRetry, canOpen, canGrow, canSignal, canCall, signalOpen, siteFor, SITES, ORDER, RANGE, HOME, TPS, COLLECTOR, KINDS, TRAITS } from './sim.js';
 
-// The order a careful player builds in: a rusher pool at the low crossing, markers above it, eaters by the upper tissue
-// cells, then growth, then the lower tissue cells.
+// Each site's careful plan. ['open', spot, kind] or ['grow', spot, branch].
+// Gut: rushers at the low crossing, markers above, eaters by the upper tissue cells, then growth, then the low cells.
 export const PLAN = [
   ['open', 5, 'rush'], ['open', 4, 'mark'], ['open', 0, 'eat'], ['open', 1, 'eat'], ['grow', 5], ['grow', 4],
   ['open', 6, 'eat'], ['open', 7, 'eat'], ['open', 2, 'rush'], ['open', 3, 'rush'], ['grow', 5], ['grow', 0], ['grow', 1],
   ['grow', 4], ['grow', 2], ['grow', 3], ['grow', 6], ['grow', 7], ['grow', 0], ['grow', 1], ['grow', 2], ['grow', 3], ['grow', 6], ['grow', 7],
 ];
-const only = kind => PLAN.map(a => a[0] === 'open' ? ['open', a[1], kind] : a);
-// The same plan with one kind of pool swapped for another: the full plan must beat each of these.
-const swap = (from, to) => PLAN.map(a => a[0] === 'open' && a[2] === from ? ['open', a[1], to] : a);
+export const PLANS = {
+  gut: PLAN,
+  // Airway: a marker inside the first bend so capsules reach the rushers stripped; rushers on the long diagonal; an
+  // eater by each tissue cell; a second marker before the last stretch.
+  airway: [
+    ['open', 1, 'mark'], ['open', 2, 'rush'], ['open', 3, 'eat'], ['grow', 2], ['open', 4, 'mark'], ['open', 6, 'rush'], ['grow', 1],
+    ['open', 5, 'eat'], ['grow', 6], ['grow', 2, 'b'], ['open', 0, 'rush'], ['grow', 1, 'b'], ['grow', 4], ['grow', 6, 'a'], ['grow', 3], ['grow', 5],
+    ['grow', 4, 'a'], ['grow', 0], ['grow', 3, 'b'], ['grow', 5, 'b'], ['grow', 0, 'a'],
+  ],
+  // Skin: built for the middle gap, which stays open: eaters on the shared trunk for the clusters, a marker over the
+  // middle, the helper at the low centre once three pools stand around it.
+  skin: [
+    ['open', 3, 'eat'], ['open', 0, 'rush'], ['open', 5, 'mark'], ['open', 4, 'eat'], ['grow', 3], ['open', 6, 'help'], ['open', 7, 'eat'],
+    ['open', 8, 'rush'], ['grow', 6], ['open', 1, 'mark'], ['grow', 7], ['grow', 4], ['grow', 3, 'b'], ['open', 2, 'eat'], ['grow', 8], ['grow', 1],
+    ['grow', 7, 'a'], ['grow', 4, 'a'], ['grow', 0], ['grow', 8, 'b'], ['grow', 6], ['grow', 1, 'b'], ['grow', 5], ['grow', 2], ['grow', 0, 'a'], ['grow', 5, 'a'], ['grow', 2, 'a'],
+  ],
+};
+// The owner-like spread: every spot filled before anything grows, a few growths after, every wave called early.
+const SPREAD = {
+  gut: [[5, 'eat'], [0, 'rush'], [1, 'mark'], [4, 'rush'], [2, 'mark'], [3, 'eat'], [6, 'rush'], [7, 'mark']],
+  airway: [[3, 'eat'], [0, 'rush'], [1, 'mark'], [4, 'rush'], [2, 'mark'], [5, 'eat'], [6, 'rush']],
+  skin: [[3, 'eat'], [0, 'rush'], [1, 'mark'], [6, 'rush'], [2, 'mark'], [4, 'eat'], [5, 'rush'], [7, 'mark'], [8, 'eat']],
+};
+// Five pools and no more, each grown: the Lean mark.
+const LEAN = {
+  gut: [['open', 5, 'rush'], ['open', 4, 'mark'], ['open', 0, 'eat'], ['open', 1, 'eat'], ['grow', 5], ['grow', 4], ['open', 2, 'rush'], ['grow', 5], ['grow', 0], ['grow', 1], ['grow', 4], ['grow', 2], ['grow', 0], ['grow', 1], ['grow', 2]],
+};
 export const SWAPS = [['mark', 'rush'], ['mark', 'eat'], ['eat', 'rush'], ['eat', 'mark'], ['rush', 'eat'], ['rush', 'mark']];
+const kindAt = (plan, n) => plan.find(a => a[0] === 'open' && a[1] === n)?.[2];
+const only = (plan, kind) => plan.map(a => a[0] === 'open' ? ['open', a[1], kind] : a);
+const swap = (plan, from, to) => plan.map(a => a[0] === 'open' && a[2] === from ? ['open', a[1], to] : a);
+const exchange = (plan, x, y) => plan.map(a => a[0] === 'open' && a[2] === x ? ['open', a[1], y] : a[0] === 'open' && a[2] === y ? ['open', a[1], x] : a);
+const oneGrowth = plan => { const seen = new Set(); return plan.filter(a => a[0] !== 'grow' || (!seen.has(a[1]) && seen.add(a[1]))); };
+const branch = (plan, kind, br) => plan.map(a => a[0] === 'grow' && a[2] && kindAt(plan, a[1]) === kind ? ['grow', a[1], br] : a);
+const carried = id => PLAN.filter(a => a[1] < SITES[id].niches.length).map(a => a[0] === 'grow' ? ['grow', a[1]] : a);
 
 function inRange(s, n) { const p = s.pools[n]; return p ? s.foes.filter(f => !f.dead && !f.gone && Math.hypot(f.x - p.x, f.y - p.y) <= RANGE[p.lv]) : []; }
 const CROWD = 5;
@@ -23,9 +56,10 @@ function signalWhenNeeded(s) {
   if (!signalOpen(s)) return null;
   let best = null, score = 0;
   if (zonesNow(s).length) return null; // one zone at a time
-  for (let n = 0; n < NICHES.length; n++) if (canSignal(s, n)) {
+  const last = siteFor(s).crossing;
+  for (let n = 0; n < s.pools.length; n++) if (canSignal(s, n)) {
     // the last line (the crossing pools) when a crowd reaches it, or wherever the fungus is
-    const fs = inRange(s, n), v = (n === 4 || n === 5 ? fs.length : 0) + 11 * fs.some(f => f.k === 'fun');
+    const fs = inRange(s, n), v = (last.includes(n) ? fs.length : 0) + 11 * fs.some(f => f.k === 'fun');
     if (v >= CROWD && v > score) { best = n; score = v; }
   }
   return best === null ? null : { t: 'signal', n: best };
@@ -35,122 +69,209 @@ function followPlan(plan) {
     const i = s.botPlan ?? 0, a = plan[i];
     if (!a) return null;
     if (a[0] === 'open' && s.pools[a[1]]) { s.botPlan = i + 1; return null; }
-    if (a[0] === 'open' ? canOpen(s, a[1], a[2]) : canGrow(s, a[1])) { s.botPlan = i + 1; return a[0] === 'open' ? { t: 'open', n: a[1], kind: a[2] } : { t: 'grow', n: a[1] }; }
-    if (a[0] === 'grow' && s.pools[a[1]]?.lv >= 2) { s.botPlan = i + 1; }
+    if (a[0] === 'open' ? canOpen(s, a[1], a[2]) : canGrow(s, a[1])) { s.botPlan = i + 1; return a[0] === 'open' ? { t: 'open', n: a[1], kind: a[2] } : { t: 'grow', n: a[1], br: a[2] ?? 'a' }; }
+    if (a[0] === 'grow' && (!s.pools[a[1]] || s.pools[a[1]].lv >= 2)) { s.botPlan = i + 1; }
     return null;
   };
 }
-
-export const BOTS = {
-  idle: { collect: false, decide: () => null },
-  random: {
+const planned = (plan, extra = {}) => ({ decide: s => signalWhenNeeded(s) ?? followPlan(plan)(s), ...extra });
+const quiet = plan => ({ decide: followPlan(plan) });
+function spread(id, grows) {
+  const order = SPREAD[id];
+  return {
+    aimEvery: 30, nearest: true,
     decide(s, r) {
-      if (s.prot >= 6 && r() < 0.35) {
-        const empty = NICHES.map((_, n) => n).filter(n => !s.pools[n]), mine = NICHES.map((_, n) => n).filter(n => s.pools[n]);
-        if (empty.length && (r() < 0.6 || !mine.length)) return { t: 'open', n: empty[Math.floor(r() * empty.length)], kind: KINDS[Math.floor(r() * 3)] };
-        if (mine.length) return { t: 'grow', n: mine[Math.floor(r() * mine.length)] };
-      }
-      if (signalOpen(s) && r() < 0.03) { const mine = NICHES.map((_, n) => n).filter(n => canSignal(s, n)); if (mine.length) return { t: 'signal', n: mine[Math.floor(r() * mine.length)] }; }
+      if (canCall(s)) return { t: 'call' };
+      const i = s.botPlan ?? 0;
+      if (i < order.length) { if (canOpen(s, ...order[i])) { s.botPlan = i + 1; return { t: 'open', n: order[i][0], kind: order[i][1] }; } return null; }
+      if (i < order.length + grows) { const n = Math.floor(r() * order.length); if (canGrow(s, n)) { s.botPlan = i + 1; return { t: 'grow', n, br: r() < 0.5 ? 'a' : 'b' }; } return null; }
+      if (signalOpen(s) && s.wave >= 3 && r() < 0.02) { const mine = s.pools.map((_, n) => n).filter(n => canSignal(s, n)); if (mine.length) return { t: 'signal', n: mine[Math.floor(r() * mine.length)] }; }
       return null;
     },
-  },
-  sensible: { decide: s => signalWhenNeeded(s) ?? followPlan(PLAN)(s) },
-  'sensible-nosignal': { decide: followPlan(PLAN) },
-  'only-eat': { decide: s => signalWhenNeeded(s) ?? followPlan(only('eat'))(s) },
-  'only-rush': { decide: s => signalWhenNeeded(s) ?? followPlan(only('rush'))(s) },
-  'only-mark': { decide: s => signalWhenNeeded(s) ?? followPlan(only('mark'))(s) },
-  // signals whenever any pool can, at the pool with most in reach
-  spam: {
-    decide(s) {
-      if (signalOpen(s)) { let best = null, v = -1; for (let n = 0; n < NICHES.length; n++) if (canSignal(s, n) && inRange(s, n).length > v) { v = inRange(s, n).length; best = n; } if (best !== null) return { t: 'signal', n: best }; }
-      return followPlan(PLAN)(s);
-    },
-  },
-  'no-collect': { collect: false, decide: s => signalWhenNeeded(s) ?? followPlan(PLAN)(s) },
-  // the same plan, steering the collector only every 2.5 s (a relaxed player, not a twitchy one)
-  'sensible-slow-steer': { aimEvery: 50, decide: s => signalWhenNeeded(s) ?? followPlan(PLAN)(s) },
-  ...Object.fromEntries(SWAPS.map(([a, b]) => [`swap-${a}-${b}`, { decide: s => signalWhenNeeded(s) ?? followPlan(swap(a, b))(s) }])),
-  'swap-mark-rush-nosignal': { decide: followPlan(swap('mark', 'rush')) },
-};
+  };
+}
+
+// Every bot, for a site. A name the site has no use for returns null.
+export function botFor(name, id = 'gut') {
+  const P = PLANS[id], site = SITES[id], spots = site.niches.map((_, n) => n);
+  const m = /^(only|swap|branch)-(\w+?)(?:-(\w+?))?(-nosignal)?$/.exec(name);
+  if (m?.[1] === 'only') return planned(only(P, m[2]));
+  if (m?.[1] === 'swap') return m[4] ? quiet(swap(P, m[2], m[3])) : planned(swap(P, m[2], m[3]));
+  if (m?.[1] === 'branch') return site.branches ? planned(branch(P, m[2], m[3])) : null;
+  switch (name) {
+    case 'idle': return { collect: false, decide: () => null };
+    // one tap: a pool on the last line, and never another input
+    case 'tapone': return { collect: false, decide: s => s.pools[site.crossing[1]] ? null : { t: 'open', n: site.crossing[1], kind: 'rush' } };
+    case 'random': return {
+      decide(s, r) {
+        if (s.prot >= 6 && r() < 0.35) {
+          const empty = spots.filter(n => !s.pools[n]), mine = spots.filter(n => s.pools[n]);
+          if (empty.length && (r() < 0.6 || !mine.length)) return { t: 'open', n: empty[Math.floor(r() * empty.length)], kind: KINDS[Math.floor(r() * 3)] };
+          if (mine.length) return { t: 'grow', n: mine[Math.floor(r() * mine.length)] };
+        }
+        if (signalOpen(s) && r() < 0.03) { const mine = spots.filter(n => canSignal(s, n)); if (mine.length) return { t: 'signal', n: mine[Math.floor(r() * mine.length)] }; }
+        return null;
+      },
+    };
+    case 'sensible': return planned(P);
+    case 'sensible-nosignal': return quiet(P);
+    // signals whenever any pool can, at the pool with most in reach
+    case 'spam': return {
+      decide(s) {
+        if (signalOpen(s)) { let best = null, v = -1; for (const n of spots) if (canSignal(s, n) && inRange(s, n).length > v) { v = inRange(s, n).length; best = n; } if (best !== null) return { t: 'signal', n: best }; }
+        return followPlan(P)(s);
+      },
+    };
+    case 'no-collect': return planned(P, { collect: false });
+    // the same plan, steering the collector only every 2.5 s (a relaxed player, not a twitchy one)
+    case 'sensible-slow-steer': return planned(P, { aimEvery: 50 });
+    // the same plan, calling every wave as early as it can
+    case 'sensible-call': return { decide: s => canCall(s) && s.next - s.tick > 4 * TPS ? { t: 'call' } : signalWhenNeeded(s) ?? followPlan(P)(s) };
+    case 'spread': return spread(id, id === 'gut' ? 5 : 0);
+    case 'spread-grow': return spread(id, 30);
+    case 'lean': return LEAN[id] ? planned(LEAN[id]) : null;
+    case 'one-growth': return planned(oneGrowth(P));
+    case 'gut-plan': return id === 'gut' ? null : planned(carried(id));
+    // markers and rushers change places: the capsules meet the rushers before a puff has reached them
+    case 'marks-late': return id === 'airway' ? planned(exchange(P, 'mark', 'rush')) : null;
+    case 'no-helper': return id === 'skin' ? planned(swap(P, 'help', 'rush')) : null;
+    default: return null;
+  }
+}
+// The gut's bots under their names (the page's check hook and older callers).
+export const BOTS = new Proxy({}, { get: (_, name) => botFor(name, 'gut'), has: (_, name) => !!botFor(name, 'gut') });
 
 // The shared collector: the drop that can be reached before it fades, cheapest by travel time there and home; home when
 // full or when nothing is worth the walk. Re-aimed twice a second.
-function aim(s) {
-  const c = s.col;
-  if (c.carry >= COLLECTOR.carry) return { t: 'aim', x: HOME.x, y: HOME.y };
+function aim(s, bot) {
+  const c = s.col, carry = s.opts.traits?.includes('deep') && !s.opts.noTraits ? 4 : COLLECTOR.carry;
+  if (c.carry >= carry) return { t: 'aim', x: HOME.x, y: HOME.y };
   let best = null, cost = Infinity;
   for (const d of s.drops) {
     const go = Math.hypot(d.x - c.x, d.y - c.y) / COLLECTOR.top, back = Math.hypot(d.x - HOME.x, d.y - HOME.y) / COLLECTOR.top;
+    if (bot.nearest) { if (go < cost) { cost = go; best = d; } continue; }
     if (d.age / TPS + go + 1 > COLLECTOR.dropLife) continue;
     const k = go + back * 0.5;
     if (k < cost) { cost = k; best = d; }
   }
-  if (best && !(c.carry && cost > 14)) return { t: 'aim', x: best.x, y: best.y };
+  if (best && (bot.nearest || !(c.carry && cost > 14))) return { t: 'aim', x: best.x, y: best.y };
   if (c.carry) return { t: 'aim', x: HOME.x, y: HOME.y };
   return { t: 'aim', x: 180, y: 400 };
 }
 
 // Play an existing run forward with a bot for `ticks` ticks (the page's check hook uses this to reach a screen).
 export function drive(s, name, ticks, onEvent) {
-  const bot = BOTS[name]; let r = (s.seed * 9301 + 49297) >>> 0; const rr = () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; };
+  const bot = typeof name === 'string' ? botFor(name, s.site) : name; let r = (s.seed * 9301 + 49297) >>> 0; const rr = () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; };
   for (let i = 0; i < ticks && !done(s); i++) {
     if (s.tick % TPS === 7) { const a = bot.decide(s, rr); if (a) act(s, a); }
-    if (bot.collect !== false && s.tick % (bot.aimEvery ?? 10) === 3) act(s, aim(s));
+    if (bot.collect !== false && s.tick % (bot.aimEvery ?? 10) === 3) act(s, aim(s, bot));
     step(s); for (const e of s.ev) onEvent?.(e); s.ev.length = 0;
   }
   return s;
 }
 
-export function play(name, seed, opts = {}, { maxSeconds = 1500, onTick } = {}) {
-  const bot = BOTS[name], s = newRun(seed, opts);
+// One run. `retries`: how many times a lost run takes its second chance.
+export function play(name, seed, opts = {}, { maxSeconds = 1500, onTick, site = 'gut', retries = 0 } = {}) {
+  const bot = typeof name === 'string' ? botFor(name, site) : name; let s = newRun(seed, opts, site), left = retries;
   let r = (seed * 9301 + 49297) >>> 0; const rr = () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; };
-  while (!done(s) && s.tick < maxSeconds * TPS) {
-    if (s.tick % TPS === 7) { const a = bot.decide(s, rr); if (a) act(s, a); }
-    if (bot.collect !== false && s.tick % (bot.aimEvery ?? 10) === 3) act(s, aim(s));
-    step(s); s.ev.length = 0;
-    onTick?.(s);
+  for (;;) {
+    while (!done(s) && s.tick < maxSeconds * TPS) {
+      if (s.tick % TPS === 7) { const a = bot.decide(s, rr); if (a) act(s, a); }
+      if (bot.collect !== false && s.tick % (bot.aimEvery ?? 10) === 3) act(s, aim(s, bot));
+      step(s); s.ev.length = 0;
+      onTick?.(s);
+    }
+    if (left > 0 && canRetry(s)) { left--; s = retry(s); continue; }
+    return s;
   }
-  return s;
 }
 
-export function summary(name, seeds, opts = {}) {
-  const out = { name, n: seeds, wins: 0, kept: 0, wave: 0, seconds: 0, bound: 0, burned: 0, signals: 0, infected: 0, gathered: 0, leaks: 0 };
+export function summary(name, seeds, opts = {}, how = {}) {
+  const out = { name, n: seeds, wins: 0, kept: 0, wave: 0, seconds: 0, bound: 0, burned: 0, signals: 0, infected: 0, gathered: 0, leaks: 0, whole: 0, third: 0, opened: 0, scars: 0, retries: 0 };
   for (let seed = 1; seed <= seeds; seed++) {
-    const r = result(play(name, seed, opts));
+    const r = result(play(name, seed, opts, how));
     out.wins += r.won / seeds; out.kept += r.kept / seeds; out.wave += r.wave / seeds; out.seconds += r.seconds / seeds;
     out.bound += r.bound / seeds; out.burned += r.burned / seeds; out.signals += r.signals / seeds; out.infected += r.infectedSecs / seeds;
-    out.gathered += r.gathered / seeds; out.leaks += r.leaks / seeds;
+    out.gathered += r.gathered / seeds; out.leaks += r.leaks / seeds; out.whole += r.marks.whole / seeds; out.third += r.marks.third / seeds;
+    out.opened += r.opened / seeds; out.scars += r.scars / seeds; out.retries += r.retries / seeds;
   }
   return out;
 }
 
-export const OPTS = { nobind: { noBind: true }, noinflame: { noInflame: true }, nomemory: { noMemory: true } };
+export const OPTS = {
+  nobind: { noBind: true }, noinflame: { noInflame: true }, nomemory: { noMemory: true },
+  nocoat: { noCoat: true }, nosplit: { noSplit: true }, nohelp: { noHelp: true }, nobranch: { noBranch: true }, notraits: { noTraits: true }, nobreath: { noBreath: true },
+};
+export const SITE_BOTS = {
+  gut: ['idle', 'tapone', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-call', 'lean', 'spam', 'no-collect', 'sensible-slow-steer', 'only-eat', 'only-rush', 'only-mark', ...SWAPS.map(([a, b]) => `swap-${a}-${b}`), 'swap-mark-rush-nosignal'],
+  airway: ['idle', 'tapone', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-call', 'gut-plan', 'one-growth', 'marks-late', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
+  skin: ['idle', 'tapone', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-call', 'gut-plan', 'one-growth', 'no-helper', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
+};
+const pc = x => `${Math.round(100 * x)}%`, f1 = x => x.toFixed(1);
+export function table(id, rows) {
+  const out = [`| Bot (${id}) | Wins | Tissue kept | Whole | ${SITES[id].third} | Wave | Minutes | Pools | Burned | Signals | Scars | Protein home | Leaks |`, '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'];
+  for (const r of rows) out.push(`| ${r.name} | ${pc(r.wins)} | ${pc(r.kept)} | ${pc(r.whole)} | ${pc(r.third)} | ${f1(r.wave)} | ${(r.seconds / 60).toFixed(1)} | ${f1(r.opened)} | ${f1(r.burned)} | ${f1(r.signals)} | ${f1(r.scars)} | ${f1(r.gathered)} | ${f1(r.leaks)} |`);
+  return out.join('\n');
+}
+
+// The campaign's measured pass lines (DESIGN.md L1 to L12). Returns [{ ok, text }].
+export function lines(seeds, opts = {}, sites = ORDER) {
+  const memo = new Map(), out = [];
+  const sum = (id, name, o = {}, how = {}) => { const k = JSON.stringify([id, name, o, how]); if (!memo.has(k)) memo.set(k, summary(name, seeds, { ...opts, ...o }, { ...how, site: id })); return memo.get(k); };
+  const need = (ok, text) => out.push({ ok: !!ok, text });
+  const pts = x => `${x >= 0 ? '+' : ''}${(100 * x).toFixed(1)}`;
+  for (const id of sites) {
+    const S = sum(id, 'sensible'), idle = sum(id, 'idle'), tap = sum(id, 'tapone');
+    need(idle.wins === 0 && tap.wins === 0, `L1 ${id}: doing nothing and one tap both lose every seed (${pc(idle.wins)}, ${pc(tap.wins)})`);
+    need(S.wins >= 0.9, `L3 ${id}: the site's plan wins at least 90% with no trait and no supply (${pc(S.wins)}, keeps ${pc(S.kept)})`);
+    const sp = sum(id, 'spread');
+    if (id === 'gut') need(sp.wins >= 0.4 && sp.wins <= 0.85 && sp.kept <= S.kept - 0.2 && sp.whole <= 0.1 && sp.third === 0, `L2 gut: the spread plan wins 40 to 85%, keeps 20 points less than the plan, earns neither Whole (at most 10% of seeds) nor Lean (${pc(sp.wins)} wins; ${pc(sp.kept)} vs ${pc(S.kept)}; Whole ${pc(sp.whole)}, Lean ${pc(sp.third)})`);
+    if (id === 'airway') need(sp.wins <= 0.25 && sum(id, 'spread-grow').wins >= sp.wins + 0.2, `L2 airway: the spread plan without growth wins at most 25%; with growth at least 20 points more (${pc(sp.wins)}, ${pc(sum(id, 'spread-grow').wins)})`);
+    if (id !== 'gut') {
+      const g = sum(id, 'gut-plan');
+      need(g.kept <= S.kept - 0.1, `L4 ${id}: site 1's plan carried here keeps at least 10 points less (${pc(g.kept)} vs ${pc(S.kept)})`);
+      for (const k of ['swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat']) { const r = sum(id, k); need(r.kept <= S.kept - 0.05, `L5 ${id}: ${k} keeps at least 5 points less (${pc(r.kept)} vs ${pc(S.kept)})`); }
+      const one = sum(id, 'one-growth');
+      for (const kind of ['eat', 'rush', 'mark']) {
+        const a = sum(id, `branch-${kind}-a`), b = sum(id, `branch-${kind}-b`);
+        need(Math.abs(a.kept - b.kept) <= 0.15 && Math.max(a.kept, b.kept) > one.kept, `L6 ${id} ${kind}: branches within 15 points, the better one above one growth (A ${pc(a.kept)}, B ${pc(b.kept)}, one growth ${pc(one.kept)})`);
+      }
+    }
+    if (id === 'airway') { const r = sum(id, 'marks-late'); need(r.kept <= S.kept - 0.1, `L7 airway: markers behind the rushers keep at least 10 points less (${pc(r.kept)} vs ${pc(S.kept)})`); }
+    if (id === 'skin') {
+      const r = sum(id, 'swap-eat-rush'), h = sum(id, 'no-helper'), d = S.kept - h.kept;
+      need(r.kept <= S.kept - 0.05, `L8 skin: eaters swapped for rushers keep at least 5 points less (${pc(r.kept)} vs ${pc(S.kept)})`);
+      need(d > 0 && d <= 0.12, `L8 skin: the helper pays, in a band: 0 to 12 points over a fourth attacking pool (${pts(d)})`);
+    }
+    const gains = TRAITS.map(tr => sum(id, 'sensible', { traits: [tr] }).kept - S.kept);
+    need(gains.every(g => g >= -0.01 && g <= 0.12), `L9 ${id}: each trait keeps 0 to 12 points more tissue (${TRAITS.map((tr, i) => `${tr} ${pts(gains[i])}`).join(', ')})`);
+    const sup = sum(id, 'sensible', { supply: 3 }).kept - S.kept;
+    need(sup >= -0.01 && sup <= 0.12, `L10 ${id}: three marks of supply add 0 to 12 points (${pts(sup)})`);
+    const thirdBy = { gut: 'lean', airway: 'sensible-nosignal', skin: 'sensible' }[id], T = sum(id, thirdBy);
+    need(S.whole >= 0.3 && T.third >= 0.3 && sum(id, 'spread').whole <= 0.1, `L11 ${id}: Whole on at least 30% of seeds by the plan (${pc(S.whole)}), the third mark by ${thirdBy} (${pc(T.third)}); neither plan calls a wave early`);
+    const call = sum(id, 'sensible-call');
+    need(call.kept <= S.kept + 0.03, `L11 ${id}: calling every wave early keeps no more tissue than waiting (${pc(call.kept)} vs ${pc(S.kept)})`);
+    const again = sum(id, 'idle', {}, { retries: 3 }), sr = sum(id, 'spread', {}, { retries: 2 });
+    need(again.wins === 0 && sr.wins >= sp.wins && (sr.retries === 0 || (sr.whole < sp.whole + 1e-9 && sr.third <= sp.third + 1e-9)), `L12 ${id}: doing nothing with three second chances still loses (${pc(again.wins)}); the spread plan with two wins ${pc(sr.wins)} (${pc(sp.wins)} without) and earns no more marks`);
+  }
+  if (sites.length === ORDER.length) {
+    const best = ORDER.map(id => { const base = sum(id, 'sensible').kept, g = TRAITS.map(tr => sum(id, 'sensible', { traits: [tr] }).kept - base), top = Math.max(...g), second = [...g].sort((a, b) => b - a)[1]; return { tr: TRAITS[g.indexOf(top)], lead: top - second }; });
+    need(!(best.every(b => b.tr === best[0].tr) && best.every(b => b.lead > 0.03)), `L9: no trait is best on all three sites by more than 3 points (${best.map(b => `${b.tr} by ${pts(b.lead)}`).join('; ')})`);
+    const better = ['eat', 'rush', 'mark'].map(kind => ['airway', 'skin'].map(id => sum(id, `branch-${kind}-a`).kept - sum(id, `branch-${kind}-b`).kept));
+    need(better.some(([x, y]) => Math.sign(x) !== Math.sign(y) || (Math.abs(x) <= 0.05 && Math.abs(y) <= 0.05)), `L6: for at least one kind the better branch differs between sites 2 and 3, or the two are within 5 (A minus B: ${better.map(([x, y], i) => `${['eat', 'rush', 'mark'][i]} ${pts(x)}, ${pts(y)}`).join('; ')})`);
+  }
+  return { out, sum };
+}
 
 if (typeof process !== 'undefined' && import.meta.url === `file://${process.argv[1]}`) {
-  const seeds = Number(process.argv.slice(2).find(a => /^\d+$/.test(a)) ?? 200);
-  const mut = (process.argv.find(a => a.startsWith('--mutate=')) ?? '').split('=')[1] ?? '';
-  const opts = OPTS[mut] ?? {};
-  const rows = Object.keys(BOTS).map(n => summary(n, seeds, opts));
-  const pc = x => `${Math.round(100 * x)}%`, f1 = x => x.toFixed(1);
-  console.log(`Body Defence bots, ${seeds} seeds each${mut ? `, mutation ${mut}` : ''}, ${WAVES.length} waves\n`);
-  console.log('| Bot | Wins | Tissue kept | Wave reached | Minutes (1x) | Rushers spent | Inflammation | Signals | Lost cell-s | Protein home | Leaks |');
-  console.log('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
-  for (const r of rows) console.log(`| ${r.name} | ${pc(r.wins)} | ${pc(r.kept)} | ${f1(r.wave)} | ${(r.seconds / 60).toFixed(1)} | ${f1(r.bound)} | ${f1(r.burned)} | ${f1(r.signals)} | ${f1(r.infected)} | ${f1(r.gathered)} | ${f1(r.leaks)} |`);
-  const by = Object.fromEntries(rows.map(r => [r.name, r]));
+  const seeds = Number(process.argv.slice(2).find(a => /^\d+$/.test(a)) ?? 100);
+  const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) ?? '').split('=')[1];
+  const mut = arg('mutate') ?? '', opts = OPTS[mut] ?? {}, sites = arg('site') ? [arg('site')] : ORDER;
+  console.log(`Body Defence bots, ${seeds} seeds each${mut ? `, mutation ${mut}` : ''}\n`);
+  for (const id of sites) console.log(table(id, SITE_BOTS[id].map(n => summary(n, seeds, opts, { site: id }))) + '\n');
+  if (process.argv.includes('--table')) process.exit(0);
+  const { out } = lines(seeds, opts, sites);
   let fails = 0;
-  const need = (ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if (!ok) fails++; };
-  console.log('');
-  need(by.idle.wins === 0, `1. doing nothing loses every seed (${pc(by.idle.wins)})`);
-  need(by.random.wins <= 0.3, `2. random placement wins at most 30% (${pc(by.random.wins)})`);
-  need(by.sensible.wins >= 0.9, `3. the sensible mixed plan wins at least 90% (${pc(by.sensible.wins)})`);
-  for (const k of ['only-eat', 'only-rush', 'only-mark']) need(by[k].wins <= by.sensible.wins - 0.3 && by[k].kept <= by.sensible.kept - 0.15, `4. ${k} wins 30 points fewer and keeps 15 points less tissue than mixed (${pc(by[k].wins)} vs ${pc(by.sensible.wins)}; ${pc(by[k].kept)} vs ${pc(by.sensible.kept)})`);
-  need(by['sensible-nosignal'].kept <= by.sensible.kept - 0.05, `6. a well-timed signal pays: never signalling keeps at least 5 points less tissue (${pc(by['sensible-nosignal'].kept)} vs ${pc(by.sensible.kept)})`);
-  need(by.spam.kept <= by.sensible.kept - 0.05, `6. signalling whenever possible keeps at least 5 points less tissue (${pc(by.spam.kept)} vs ${pc(by.sensible.kept)})`);
-  need(by['swap-eat-rush'].infected >= 2 * by.sensible.infected, `8. without eaters (eaters swapped for rushers), tissue cells stay taken or scarred at least twice as long (${f1(by['swap-eat-rush'].infected)} s vs ${f1(by.sensible.infected)} s)`);
-  need(by['sensible-slow-steer'].wins >= 0.8, `1b. steering the collector only every 2.5 s, the sensible plan still wins at least 80% (${pc(by['sensible-slow-steer'].wins)})`);
-  for (const k of [...SWAPS.map(([a, b]) => `swap-${a}-${b}`), 'swap-mark-rush-nosignal']) need(by[k].kept <= by.sensible.kept - 0.05 && by[k].wins <= by.sensible.wins, `4b. ${k} keeps at least 5 points less tissue than the full plan and wins no more (${pc(by[k].kept)} vs ${pc(by.sensible.kept)}; ${pc(by[k].wins)} wins)`);
-  need(by['no-collect'].wins <= 0.1, `9. with an idle collector the mixed plan wins at most 10% (${pc(by['no-collect'].wins)})`);
-  const min = by.sensible.seconds / 60;
-  need(min >= 5 && min <= 10, `10. a sensible run lasts 5 to 10 minutes at 1x (estimate: ${min.toFixed(1)} min of sim time)`);
+  for (const l of out) { console.log(`${l.ok ? 'ok  ' : 'FAIL'} ${l.text}`); if (!l.ok) fails++; }
   if (fails) { console.log(`\n${fails} failed`); process.exit(1); }
 }
