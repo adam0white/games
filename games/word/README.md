@@ -1,6 +1,6 @@
 # His Word
 
-[Play His Word](https://word.adamwhite.work).
+[Play His Word](https://play.adamwhite.work/word/).
 
 Your uncle Nuri, an Istanbul tailor, died last week. He promised Halil morning
 repair work and Rıza cart storage on the same floor. Ferda must decide whether

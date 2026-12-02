@@ -1,3 +1,8 @@
+> **Historical record (marked 2026-12-01).** This file records the monorepo migration of 2026-11. Its "current goal", the
+> pause on new experiments and the Worker status below are superseded: the goal and rules are in `AGENTS.md`, open work
+> is in the beads list (`docs/todo.md`), `workers/wai-daily/README.md` holds that Worker's status, and what is live is
+> the exact successful Deploy run and its `games-static-<commit>` receipt (`docs/development.md`).
+
 # Daily Workers AI cron — 2026-11-13
 
 Owner direction, 2026-11-13: Human Framework's repository and Worker hold the framework; usage such as the Workers AI cron lives here. The owner chose a separate Worker in this repository. `workers/wai-daily` (`games-wai-daily`) is source only: not deployed, no live run verified. Remaining: owner go-ahead to deploy, the ledger seed, one qualified scheduled run, then the reading, variants and inbox stages (target 2026-11-20). Its README gives the deploy order. `docs/cloudflare-settings.md` records the 2026-11-13 dashboard audit and an open decision on Workers Builds against the guarded Actions deploy.

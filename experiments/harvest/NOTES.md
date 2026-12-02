@@ -239,7 +239,7 @@ Mutation run, `node experiments/harvest/bots.mjs --mutate`: helpers work for fre
 - "best beats everyone" on fields 7 to 12, where the two tie at 106.0, 105.0, 127.6, 130.0, 126.3 and 124.2;
 - "the new neighbour (old) is in the best choice" on field 7.
 
-## Baseline phone check (`PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules node experiments/harvest/check.mjs`)
+## Baseline phone check (`PLAYWRIGHT=<dir with playwright> node experiments/harvest/check.mjs`)
 
 Both phones pass, with zero page errors, console errors, failed requests or HTTP errors: WebKit iPhone 13 in 97 s, Chromium Pixel 7 in 117 s.
 

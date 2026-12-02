@@ -32,8 +32,6 @@ h1, h2 { font-weight: normal; color: var(--gold); margin: 0; line-height: 1.15; 
 .head h1 { font-size: 2.05em; letter-spacing: .03em; }
 .date { font: 12px/1 -apple-system, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); border: 1px solid var(--line); border-radius: 99px; padding: .5em .8em; white-space: nowrap; }
 .lead { color: var(--dim); margin: .4em 0 0; font-size: .92em; }
-.run { margin: .5em 0 0; font: 13px/1.3 -apple-system, system-ui, sans-serif; color: var(--green); }
-.run:empty { display: none; }
 
 .intro { margin: 1em 0 0; padding: .9em 1em 1em; border-radius: 16px; background: #ffd9a00d; border: 1px solid #ffd9a055; }
 .intro ol { margin: 0; padding: 0; list-style: none; display: grid; gap: .45em; }

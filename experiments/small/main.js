@@ -9,7 +9,7 @@ import { read, write } from '../kit/save.js';
 import { SMALL, playersOf } from './catalog.js';
 import { WORDS } from './words.js';
 import { artOf, svgOf, liveOf, groundOf } from './art.js';
-import { today, pickFor, threeFor, KINDS, mark, markOpened, openStop, status, SIGN, signs, streak, introSeen, seeIntro, night } from './marks.js';
+import { today, pickFor, tonightFor, keepTonight, KINDS, mark, markOpened, openStop, status, SIGN, signs, streak, introSeen, seeIntro, night } from './marks.js';
 
 const W = words(WORDS), t = W.t;
 const $ = id => document.getElementById(id);
@@ -31,7 +31,7 @@ const homeUrl = () => { const u = new URL(location.href); u.search = ''; u.hash 
 function toast(key, vars) { const el = $('toast'); el.textContent = t(key, vars); el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1600); }
 
 const rec = lab('small', { lang: W.lang });
-const set = threeFor(today);
+const set = tonightFor(today);
 const pick = pickFor(today);
 // The deck starts on today's pick, then the games this player has not tried yet, then the rest, each in catalogue order
 // from the pick. Kept for the session (hub:small:order), so the deck does not reshuffle when a game is tried mid-visit.
@@ -78,7 +78,6 @@ function drawTonight() {
   const st = set.map(game => status(game.slug));
   const now = st.findIndex(s => !s), done = now === -1, s = streak(set);
   if (s.completed) { rec.start({ day: today }); rec.end('night-done', { signs: signs(set), run: s.run }); }
-  $('run').textContent = !done && s.run > 0 ? t('run', { n: s.run }) : '';
   const fresh = !introSeen() && !Object.keys(night().stops).length && !s.best;
   $('intro').hidden = !fresh;
   $('stops').innerHTML = set.map((game, i) => {
@@ -98,18 +97,16 @@ function drawTonight() {
   $('result').innerHTML = `<div class="result"><h2>${esc(t('done'))}</h2>
     <div class="signs">${set.map((game, i) => `<span title="${esc(nameOf(game))} · ${esc(t(st[i]))}">${artOf(game.slug)}<b>${SIGN[st[i]]}</b></span>`).join('')}</div>
     <p class="big">${esc(how)}</p>
-    <p>${esc(s.run > 1 ? t('streak', { n: s.run }) : t('streak1'))}${s.best > 1 ? ` · ${esc(t('best', { n: s.best }))}` : ''}</p>
-    <p class="dim">${esc(t('streakNext', { n: s.run + 1 }))}</p>
     <button type="button" id="share">${esc(t('share'))}</button></div>`;
-  const text = `${t('shareText', { day: dayLabel(today), marks: signs(set) })}${s.run > 1 ? ' · ' + t('streak', { n: s.run }) : ''}`;
-  const key = `${W.lang()} ${signs(set)} ${s.run} ${s.best}`;
-  if (picture?.key !== key) { picture = { key, file: null }; makePicture(st, s, how).then(file => { if (picture.key === key) picture.file = file; }); }
+  const text = t('shareText', { day: dayLabel(today), marks: signs(set) });
+  const key = `${W.lang()} ${signs(set)}`;
+  if (picture?.key !== key) { picture = { key, file: null }; makePicture(st, how).then(file => { if (picture.key === key) picture.file = file; }); }
   $('share').onclick = () => shareTonight(text);
 }
 
-// The share picture: tonight's three drawn with their signs, the streak and the address, 1080 × 1350 (a phone's
+// The share picture: tonight's three drawn with their signs and the address, 1080 × 1350 (a phone's
 // portrait post). Made ahead so the share sheet opens straight from the tap.
-function pictureSvg(st, s, how) {
+function pictureSvg(st, how) {
   const rows = set.map((game, i) => {
     const y = 330 + i * 270;
     return `<clipPath id="c${i}"><rect x="90" y="${y}" width="320" height="240" rx="28"/></clipPath>
@@ -128,13 +125,12 @@ function pictureSvg(st, s, how) {
     ${rows}
     <path d="M90 1172h900" stroke="#ffd9a033" stroke-width="2"/>
     <text x="90" y="1236" font-size="40" fill="#efe8da">${esc(how)}</text>
-    <text x="90" y="1290" font-size="34" fill="#a8e0a0">${esc(s.run > 1 ? t('streak', { n: s.run }) : t('streak1'))}</text>
     <text x="990" y="1290" font-family="-apple-system, system-ui, sans-serif" font-size="28" text-anchor="end" fill="#efe8da99">${esc(t('pictureUrl'))}</text>
   </svg>`;
 }
-async function makePicture(st, s, how) {
+async function makePicture(st, how) {
   try {
-    const img = new Image(), svg = pictureSvg(st, s, how);
+    const img = new Image(), svg = pictureSvg(st, how);
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     await img.decode();
     const c = document.createElement('canvas'); c.width = 1080; c.height = 1350;
@@ -301,7 +297,7 @@ document.addEventListener('click', e => {
   if (pointer && (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12 || (card && Math.abs(deck.scrollLeft - down.left) > 4))) { e.preventDefault(); return; }
   const slug = a.dataset.slug, where = a.dataset.where, fresh = !tried(SMALL.find(game => game.slug === slug));
   sfx.play();
-  if (where === 'tonight') { openStop(slug); seeIntro(); } else markOpened(slug);
+  if (where === 'tonight') { keepTonight(today, set); openStop(slug); seeIntro(); } else markOpened(slug);
   // Recorded when the player comes back: a send started now would be cut off by the page leaving.
   try { sessionStorage.setItem('hub:small:open', JSON.stringify({ slug, where, i: where === 'deck' ? at : set.findIndex(game => game.slug === slug), fresh })); } catch {}
 }, true);
@@ -349,5 +345,5 @@ window.smallState = () => ({
   lang: W.lang(), today, pick: pick.slug, three: set.map(game => game.slug), kinds: KINDS, signs: signs(set), at,
   order: order.map(game => game.slug), tried: order.filter(tried).map(game => game.slug), sound: soundOn(),
   intro: !$('intro').hidden, live: [...document.querySelectorAll('canvas.live.on')].map(c => c.dataset.live), result: !!$('result').firstElementChild, picture: !!picture?.file,
-  run: $('run').textContent, links: [...document.querySelectorAll('a[data-slug]')].map(a => ({ slug: a.dataset.slug, where: a.dataset.where, href: a.getAttribute('href') })),
+  links: [...document.querySelectorAll('a[data-slug]')].map(a => ({ slug: a.dataset.slug, where: a.dataset.where, href: a.getAttribute('href') })),
 });
