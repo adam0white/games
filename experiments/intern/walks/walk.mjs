@@ -152,6 +152,8 @@ async function seeded(page, tag, name, state, { ago = 0, lang = 'en', theme = 'l
 }
 
 const positions = {
+  benchOpen: rules.act(rules.create(3), 'open'),
+  minaAsks: play('sensible', { until: s => Boolean(s.coach) && s.bench.phase === 'open' }).state,
   street: play('sensible', { until: s => s.stage === 1 && s.sites[0].done >= 30 }).state,
   town: play('sensible', { until: s => s.stage === 2 && s.crews.length === 3 }).state,
   townFull: play('sensible', { until: s => s.stage === 2 && s.crews.length === 4 && s.sites[5].done > 20 }).state,
@@ -176,6 +178,8 @@ try {
     page.on('pageerror', error => { failed = failed ?? new Error(`${size.tag}: page error: ${error.message}`); });
     await page.route('**/*', route => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
     if (size.full && !quick) await firstChapter(page, size.tag);
+    await seeded(page, size.tag, 'bench-open', positions.benchOpen);
+    await seeded(page, size.tag, 'mina-asks', positions.minaAsks);
     await seeded(page, size.tag, 'street', positions.street, { tabs: ['shop', 'people', 'bench'] });
     await seeded(page, size.tag, 'town', positions.town, { tabs: ['shop', 'people', 'bench'] });
     await seeded(page, size.tag, 'town-tr-garden', positions.townFull, { lang: 'tr', theme: 'garden', tabs: ['shop', 'people'] });

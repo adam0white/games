@@ -316,14 +316,17 @@ function ledger(finished) {
     for (const line of [
       t('readLit', { lit: state.lit, hand: state.hand.n, avg: average() }),
       t('readMina', { a: state.std[0], b: state.std[1], habit: t('pHabit_' + state.habit) }),
-      t('readParts', { recovered: state.recovered, bought: state.bought }),
       t('readMiss', { misses: state.hand.misses }),
     ]) read.append(make('small', { text: line }));
     list.append(read);
   }
   for (const row of L.ledger) {
     const li = make('li', {}, make('b', { text: t('delegate' + row.stage) }));
-    li.append(t('legacy' + row.stage, row.stage === 0 ? L : row));
+    // The street and the town were played on the round 2 rules: their rows read from those counters.
+    const grown = state.recovered + state.bought > 0;
+    if (grown && row.stage === 1) li.append(t('ledgerJo', { recovered: state.recovered, bought: state.bought }));
+    else if (grown && row.stage === 2) li.append(t('ledgerInez', { lit: state.lit, trust: state.trust }));
+    else li.append(t('legacy' + row.stage, row.stage === 0 ? L : row));
     if (row.stage < 6 && L.carried[row.stage]) li.append(make('small', { text: t('carried', { n: L.carried[row.stage] }) }));
     list.append(li);
   }
@@ -537,7 +540,9 @@ function operation(v, rebuilt) {
     return;
   }
   const heading = L.canHandoff ? t('handoffReady', { who: t('delegate' + i) }) : t('stageTitle' + i);
-  const next = L.canHandoff ? t('handoffTerms') : dest ? dest + ' ' + t('relayTrade') : t('stageStory' + i);
+  // The header changes books at the third handoff; the first company screen says so.
+  const books = i === 3 && s.completed[3] === 0 && state.lit > 0;
+  const next = L.canHandoff ? t('handoffTerms') : dest ? dest + ' ' + t('relayTrade') : t(books ? 'lateBooks' : 'stageStory' + i);
   section(chapter, heading, next);
   meter(progress, s.completed[i] + ' / ' + L.goal, s.completed[i], L.goal);
   if (!rebuilt) return;

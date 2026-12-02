@@ -59,7 +59,7 @@ The map is the game board the idle loop fills. In the street every house is draw
 
 ### Apprentices as characters
 
-Mina: steady (a jig costs her half the usual quality). Her standard for each shape is the best the player showed her. Her habit (confident, careful or wary) comes from the two coached repairs before her solo. Her lines quote those facts. Jo: quick on his feet (crews walk in half the time); his lines follow the policy the player ran. Inez, Ravi, Ada and Nico keep their roles, gain a trait in name, and speak from the commission choices.
+Mina: steady (she does what she was shown; the trait is a name this round and changes no number). Her standard for each shape is the best the player showed her. Her habit (confident, careful or wary) comes from the two coached repairs before her solo. Her lines quote those facts. Jo: quick on his feet (crews walk in half the time); his lines follow the policy the player ran. Inez, Ravi, Ada and Nico keep their roles, gain a trait in name, and speak from the commission choices.
 
 ### Whole-run shape
 

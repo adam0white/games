@@ -7,7 +7,7 @@ import * as old from './sim-v1.js';
 import * as skins from './themes.js';
 import * as growth from './growth.js';
 import { renderArt } from './art.js';
-import { renderMap, places } from './map.js';
+import * as maps from './map.js';
 import { play, longestGap, BOTS, TAPS } from './bots.mjs';
 
 const STAGES = ['bench', 'workshop', 'business', 'company', 'conglomerate', 'world', 'planets'];
@@ -134,11 +134,11 @@ const checks = {
         }
       }
       for (const s of [street, mid, town]) {
-        const svg = renderMap(s, ctx.sim.view(s), { theme, names: ctx.sim.TOWN.map(String), label: 'map' });
+        const svg = ctx.map.renderMap(s, ctx.sim.view(s), { theme, names: ctx.sim.TOWN.map(String), label: 'map' });
         assert.ok(svg.includes('<svg') && !/NaN|undefined/.test(svg), `${theme}: the map did not draw`);
       }
     }
-    const shown = places(mid, 0);
+    const shown = ctx.map.places(mid, 0);
     assert.equal(shown.filter(p => p === 'lit').length, mid.sites[0].done, 'the street shows a different number lit than the count');
     assert.equal(shown.filter(p => p === 'flag').length, mid.sites[0].flag[1] + mid.sites[0].flag[2], 'the street shows a different number flagged');
   },
@@ -453,6 +453,8 @@ const mutations = {
     from: "    kind1: 'Kuru fasulye',\n", to: '' },
   'silent-habit': { check: 'every line the people can say exists, in both languages, for a whole run', file: './growth.js',
     from: 'say_habit_wary: \'Mina artık', to: 'say_habit_weary: \'Mina artık' },
+  'hidden-flag': { check: 'every scene and both maps draw in every theme', file: './map.js',
+    from: "else if (flags[tr] > 0) { flags[tr]--; out[i] = 'flag'; }", to: "else if (flags[tr] > 0) { flags[tr]--; out[i] = 'lit'; }" },
   'free-test': { check: 'a test with nothing adjusted is a miss, earns nothing and costs two seconds',
     from: 'if (error > b.band) {', to: 'if (error > 100) {' },
   'near-start': { check: 'a test with nothing adjusted is a miss, earns nothing and costs two seconds',
@@ -517,7 +519,8 @@ async function variantOf(name) {
 async function changed(name) {
   const variant = await variantOf(name);
   const file = mutations[name].file ?? './sim.js';
-  return { sim: file === './sim.js' ? variant : rules, themes: file === './themes.js' ? variant : skins, growth: file === './growth.js' ? variant : growth };
+  return { sim: file === './sim.js' ? variant : rules, themes: file === './themes.js' ? variant : skins, growth: file === './growth.js' ? variant : growth,
+    map: file === './map.js' ? variant : maps };
 }
 
 let passed = 0, failed = 0;
@@ -551,7 +554,8 @@ if (requested === 'all') {
   await report(mutations[requested].check, () => checks[mutations[requested].check](ctx));
 } else {
   for (const name of Object.keys(mutations)) assert.ok(Object.hasOwn(checks, mutations[name].check), `${name} names no check`);
-  for (const [label, run] of Object.entries(checks)) await report(label, () => run({ sim: rules, themes: skins, growth }));
+  for (const label of Object.keys(checks)) assert.ok(Object.values(mutations).some(m => m.check === label), `no broken version of: ${label}`);
+  for (const [label, run] of Object.entries(checks)) await report(label, () => run({ sim: rules, themes: skins, growth, map: maps }));
   for (const name of Object.keys(BOTS)) assert.ok(name);
   console.log(`${passed} checks passed, ${failed} failed; ${Object.keys(mutations).length} mutations (run --mutate=all)`);
 }
