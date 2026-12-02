@@ -282,7 +282,8 @@ async function checkHome(context, url) {
     await page.waitForFunction(() => window.channelView().screen === 'selection');
     const list = await look();
     for (const card of [paused, list]) {
-      assert.equal(card.link, from ? '/small/' : null, (from || 'direct') + ': the way back to the small games ' + JSON.stringify(card));
+      // Opened directly, the card links on to the all-games page (kit/home.js, 2026-11-30).
+      assert.equal(card.link, from ? '/small/' : '/', (from || 'direct') + ': the way back to the small games, or on to the others ' + JSON.stringify(card));
       assert.ok(card.over <= 0 && card.bottom <= card.height, (from || 'direct') + ': the card fits 320 x 568 ' + JSON.stringify(card));
     }
     out[from || 'direct'] = { paused: paused.bottom, list: list.bottom };

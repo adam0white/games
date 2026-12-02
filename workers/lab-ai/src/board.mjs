@@ -287,7 +287,9 @@ export function boardPut(sql, { id, n, s, r, p }, now, cap = BOARD.dailyNew, nee
   }
   if (!old) {
     sql.exec('INSERT INTO scores (id, n, s, t, b) VALUES (?, ?, ?, ?, 0)', id, n, s, now);
-    feedAdd(sql, id, n, s, now);
+    // A player who already posted today but whose row was trimmed below BOARD.keep has a best we no longer know: their
+    // score is not news, so it stays out of the feed (sweep 2026-12-02: a worse score showed as a new best).
+    if (fresh) feedAdd(sql, id, n, s, now);
     // Only the best rows are kept, so the table cannot grow without limit. Bot rows are not counted and never trimmed here.
     sql.exec('DELETE FROM scores WHERE b = 0 AND id NOT IN (SELECT id FROM scores WHERE b = 0 ORDER BY s DESC, t ASC LIMIT ?)', BOARD.keep);
   } else if (s > old.s) { sql.exec('UPDATE scores SET n = ?, s = ?, t = ? WHERE id = ? AND b = 0', n, s, now, id); feedAdd(sql, id, n, s, now); }

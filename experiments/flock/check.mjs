@@ -586,6 +586,10 @@ async function valleyChecks(page, name) {
     const save = JSON.parse(localStorage.getItem(key));
     localStorage.setItem(key, JSON.stringify({ ...save, unlocked: 20 }));
   }, saveKey);
+  // Another tab's later evening: the open map merges it before drawing (until 2026-12-02 it kept this tab's unlock).
+  await page.tap('#pause');
+  await page.tap('#evenings');
+  assert.ok(await page.getByRole('button', { name: 'Evening 15', exact: true }).isEnabled(), 'the map opens an evening unlocked in another tab');
   await page.goto(url);
   await enter(page, name);
   let game = await selectEvening(page, 2);
@@ -1113,6 +1117,25 @@ async function run({ name, engine, device }) {
       await waitForScreen(page, 'start');
       assert.deepEqual(errors.slice(before), [], `notice=${variant} reaches the first card with no page errors`);
     }
+    // The daily link (from /today/) opens on the first card with the day's field: until 2026-12-02 it skipped the card
+    // and its recording notice. Play starts the daily.
+    await page.goto(`${url}?daily=1`);
+    await waitForScreen(page, 'start');
+    await inViewport(page, '#start .lab-notice', 'the daily link shows the recording notice before play');
+    assert.equal((await state(page)).mode, 'daily', 'the daily link prepares the daily');
+    const linkedSeed = (await state(page)).game.seed;
+    await enter(page, name);
+    assert.equal((await state(page)).mode, 'daily', 'Play on the daily link starts the daily');
+    assert.equal((await state(page)).game.seed, linkedSeed, 'Play keeps the daily seed');
+    // A daily left for a campaign evening from the map is recorded as the daily it was (until 2026-12-02 its summary
+    // took the new mode).
+    const linked = (await state(page)).game, dailyInput = await steering(page, name);
+    await dailyInput.down(1, linked.dog.x, linked.dog.y);
+    await dailyInput.up(1);
+    await selectEvening(page, 1);
+    const leftDaily = await sentRun(lab, 'left');
+    assert.equal(leftDaily.data.summary?.mode, 'daily', 'the abandoned daily keeps its mode in the summary');
+    lab.sent.length = 0; lab.tried = 0; // the first-visit checks below start from nothing sent
     await page.evaluate(() => localStorage.clear());
     await page.goto(url);
     await page.bringToFront();

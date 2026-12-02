@@ -15,6 +15,7 @@ const HOOKS = {
   'experiments/small/thankful/main.js': 'window.__thankful',
   'experiments/lantern/index.html': 'window.lanternSim',
   'experiments/ant-promotion/index.html': 'window.__ant',
+  'experiments/pair/main.js': 'window.pairCheck',
 };
 
 test('every live-state console hook is set only in an agent run', () => {
