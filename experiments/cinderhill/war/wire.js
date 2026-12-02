@@ -7,7 +7,7 @@ import { act, THINK_EVERY } from './ai.js';
 import { MISSIONS } from './tables.js';
 import { TEAMS, CMD, TICK_HZ as HZ } from './sim.js';
 
-export const WIRE = 2; // raise when two pages of different code could not share a room
+export const WIRE = 3; // raise when simulation, AI, mission or wire rules change
 export const START = 0, HELLO = -1; // wire-only types: the match begins on the next room tick; a seat says which colony it plays
 const SCALARS = ['team', 'trail', 'level', 'kind', 'on', 'mode', 'x', 'y', 'special', 'hold', 'craft', 'caste', 'share', 'dig', 'branch'];
 const LISTS = ['points', 'cells', 'under'];
@@ -161,7 +161,7 @@ export function roomLink({ url, code, seed, host, sim = WIRE, store = null, side
       else if (m.t === 'desync') { host().desync = m.tick; say('drift'); }
       else if (m.t === 'reload') { wanted = false; say('version'); }
     };
-    ws.onclose = ev => { if (mine !== ws) return; if (ev.code === 4001) { wanted = false; say('full'); } else if (ev.code === 4005) { wanted = false; say('version'); } else retry(); };
+    ws.onclose = ev => { if (mine !== ws) return; if (ev.code === 4001) { wanted = false; say('full'); } else if (ev.code === 4005) { wanted = false; say('version'); } else if (ev.code === 4006) { wanted = false; say('replaced'); } else retry(); };
     ws.onerror = () => { /* onclose follows */ };
   }
   function retry() { if (!wanted) return; say('waiting'); timers.clearTimeout(timer); timer = timers.setTimeout(connect, Math.min(8000, 500 * 2 ** Math.min(tries++, 4))); }
