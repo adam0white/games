@@ -51,6 +51,13 @@ jobs:
           node scripts/affected.mjs "$BASE"
       - name: Root tests
         run: npm test
+      # Every experiment the phone job will be given has a check by that name (or is listed as having none). An unknown
+      # name used to run zero cases and pass. Under a second, no browser.
+      - name: Phone check names
+        if: steps.affected.outputs.phoneOnly != ''
+        env:
+          ONLY: ${{ steps.affected.outputs.phoneOnly }}
+        run: node experiments/kit/check/phone.mjs "$ONLY" --list
       # The phone check's own code is otherwise only run when a phone check is picked: a syntax error fails here.
       - name: Phone check parses
         run: for f in experiments/kit/check/*.mjs; do node --check "$f"; done
@@ -80,6 +87,8 @@ jobs:
         run: |
           pnpm --filter games-wai-daily run check
           node --test workers/crumbwar/test/
+          # Feedback: tester access, note isolation and the watcher. Under a second.
+          node --test workers/feedback/test/
           # Cinderhill hill room: protocol tests in Node, then a restart test in workerd (wrangler dev). About 30 s.
           node --test workers/cinderhill/test/
       - run: node scripts/build.mjs

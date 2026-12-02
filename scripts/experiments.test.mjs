@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -36,7 +37,7 @@ test('a slug may not collide with the other root, a game, a reserved path or an 
 
 test('the real checkout plans without a collision, and a game slug may not take a reserved path', () => {
   const real = JSON.parse(readFileSync(new URL('../games.json', import.meta.url), 'utf8'));
-  assert.ok(planExperiments(new URL('..', import.meta.url).pathname, real).some(e => e.slug === 'kit'));
+  assert.ok(planExperiments(fileURLToPath(new URL('..', import.meta.url)), real).some(e => e.slug === 'kit'));
   const game = real.games[0];
   for (const slug of reservedPaths) assert.throws(() => validateRegistry({ ...real, games: [{ ...game, slug }] }), /Invalid or duplicate slug/);
 });

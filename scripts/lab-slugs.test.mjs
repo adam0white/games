@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 // Every page that records through kit/lab.js sends under a slug the lab accepts. The lab (human-framework
 // apps/site/src/lab/games.ts, LAB_PROTOTYPES) answers 400 "bad game" for any other slug, and that play is lost.
 // Order: register the slug in human-framework, merge and deploy it, then merge the page here.
@@ -7,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-const ROOT = new URL('..', import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SOURCE = 'https://raw.githubusercontent.com/adam0white/human-framework/main/apps/site/src/lab/games.ts';
 
 export function acceptedSlugs(source) {

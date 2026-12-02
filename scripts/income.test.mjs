@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 // The income switch (experiments/kit/income.js) stays off until the owner clears todo item lab-f83, and no served file
 // loads a payment or ad script, on or off: there are no ads on this site, ever. A portal SDK belongs only in a portal
 // copy under dist/ (scripts/portal-zip.mjs). See docs/income.md.
@@ -8,7 +9,7 @@ import { join } from 'node:path';
 import { experimentRoots } from './experiments.mjs';
 import { INCOME, ITCH_PAGES, incomeOn, supportButton, supportUrl, tipsUrl } from '../experiments/kit/income.js';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 // Folders never walked; test and build folders are skipped only under games/ and workers/, where they are not served.
 const ALWAYS = ['node_modules', '.git'], NOT_SERVED = [...ALWAYS, 'dist', 'test', 'tests'];
 const files = (dir, skip = ALWAYS) => !existsSync(dir) ? [] : readdirSync(dir).flatMap(name => {
