@@ -7,7 +7,7 @@
 import { words } from '../kit/i18n.js';
 import { readJson } from '../kit/save.js';
 import { TABLES } from './words.js';
-import { today as dailiesNow, utcDay, utcDate, withLang } from './dailies.js';
+import { today as dailiesNow, dailyDateKey, utcDay, utcDate, withLang } from './dailies.js';
 import { model, fetchPulse, el } from './pulse.js';
 import { artFrame, fillArt } from './art.js';
 
@@ -15,7 +15,7 @@ const { t, lang, setLang } = words(TABLES);
 const box = typeof document === 'undefined' ? null : document.getElementById('today');
 // The one-line way to /today/ on a phone's first screen, beside the games' count (all/index.html #todayTop).
 const top = typeof document === 'undefined' ? null : document.getElementById('todayTop');
-let pulse = null;
+let pulse = null, shownDay;
 
 // Lantern first, then dailies this device has played, then the rest in list order; never a locked one.
 export function pickChips(state, n = 3) {
@@ -35,12 +35,14 @@ export function stripLine(p, tr, num) {
 
 function draw() {
   if (!box) return;
+  const now = new Date();
+  shownDay = dailyDateKey(now);
   const num = n => new Intl.NumberFormat(lang()).format(n);
   // The UTC day, as on /today/: the boards and most dailies change at 00:00 UTC.
   const date = utcDate(lang(), { weekday: 'short', day: 'numeric', month: 'short' });
   const head = el(document, 'span', 'ts-head'); head.append(el(document, 'b', null, t('title')), el(document, 'span', 'ts-date', date));
   const chips = el(document, 'span', 'ts-chips');
-  for (const d of pickChips(dailiesNow({ json: k => readJson(k, null) }))) {
+  for (const d of pickChips(dailiesNow({ json: k => readJson(k, null) }, now))) {
     const c = el(document, 'span', 'ts-chip' + (d.done ? ' done' : ''));
     // The game's small drawing (today/art.js): a picture only, so the chip's words stay what a screen reader hears.
     c.append(artFrame(document, d.slug, 'chip-art'));
@@ -59,7 +61,13 @@ function draw() {
   if (top) { top.textContent = t('dailies') + ' →'; top.setAttribute('href', withLang('/today/', lang())); }
 }
 // A page kept open (or brought back) past midnight UTC asks for the new day's pulse.
-function refresh() { if (pulse?.day && pulse.day !== utcDay()) { pulse = null; fetchPulse().then(p => { if (p) pulse = model(p); draw(); }); } else draw(); }
+function loadPulse() {
+  fetchPulse().then(p => { if (p) { pulse = model(p); draw(); } });
+}
+function refresh() {
+  if (pulse?.day && pulse.day !== utcDay()) { pulse = null; loadPulse(); }
+  draw();
+}
 
 if (box) {
   draw();
@@ -67,5 +75,6 @@ if (box) {
     .observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   addEventListener('pageshow', e => { if (e.persisted) refresh(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
-  fetchPulse().then(p => { if (p) { pulse = model(p); draw(); } });
+  loadPulse();
+  setInterval(() => { if (dailyDateKey() !== shownDay) refresh(); }, 30e3);
 }

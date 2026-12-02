@@ -149,7 +149,7 @@ import {
   ABILITIES, COST, LIFE, LEAP_TICKS, DT, FACES, wrongCost, CHAPTERS, SELF_POINTS, PICK, SHOW, pickLie, showMe, later, keepsake, solvePuzzle,
 } from './sim.js';
 import { place, person, pet, portrait, value, kindIcon, abilityIcon, hand, candle, flame, star, hat, tool, roundRect, INK, CREAM, GOLD, ABILITY_COLOUR } from './art.js';
-import { readJson, writeJson } from '../kit/save.js';
+import { read, readJson, write } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
@@ -184,10 +184,21 @@ const back = p => 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2; // ease out with 
 const KEY = 'borrowed-save';
 const PRACTICED = { lie: 1, torn: 2, signed: 4, never: 8 };
 const ALBUM_LIMIT = 12;
-const save = { v: 1, sound: true, best: 0, runs: 0, gallery: {}, daily: {}, taught: 0, practice: 0, album: [], ...readJson(KEY, {}) };
-// The case book (added with the cases; an older save has none): best stars per case, and deals tried per case.
-save.book = { stars: {}, tries: {}, ...(save.book && typeof save.book === 'object' ? save.book : {}) };
-const store = () => writeJson(KEY, save);
+const save = { v: 1, sound: true, best: 0, runs: 0, gallery: {}, daily: {}, taught: 0, practice: 0, album: [], book: { stars: {}, tries: {} } };
+let saveText;
+function syncSave() {
+  const text = read(KEY);
+  if (text === saveText) return;
+  saveText = text;
+  try { Object.assign(save, JSON.parse(text)); } catch {}
+  // An older save can lack the case book.
+  save.book = { stars: {}, tries: {}, ...(save.book && typeof save.book === 'object' ? save.book : {}) };
+}
+function store() {
+  const text = JSON.stringify(save);
+  if (write(KEY, text)) saveText = text;
+}
+syncSave();
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const urlSeed = query.has('seed') ? Number(query.get('seed')) >>> 0 : null;
 
@@ -223,9 +234,10 @@ const opts = settings('borrowed', {
 const applyLook = () => { GLOOM = query.get('gloom') !== '0' && opts.get('look') === 'rain'; };
 applyLook();
 const hintsOn = () => opts.get('hints') === 'on';
-const recordingNotice = rec.notice($('menu').firstElementChild);
+const notice = rec.notice($('menu').firstElementChild);
+const recordingNotice = notice?.dataset.style ? null : notice;
 const recordingToggle = rec.toggle($('paused').firstElementChild);
-recordingNotice?.querySelector('a').setAttribute('data-i18n', 'privacy');
+recordingNotice?.querySelector('a')?.setAttribute('data-i18n', 'privacy');
 
 function localizeNotes() {
   const link = $('notes-button');
@@ -355,6 +367,7 @@ $('continueRun').addEventListener('click', continueRun);
 // the whole classic life on that seed.
 function begin(kind = 'case', n = 0) {
   clearCheckpoint();
+  syncSave();
   snd.unlock();
   const daily = kind === 'daily';
   mode = daily ? 'daily' : urlSeed !== null ? 'free' : 'case';
@@ -555,6 +568,7 @@ function selectPhoto(i) {
     }
     pz.practice.result = true;
     pz.practice.t = 0;
+    syncSave();
     save.practice |= PRACTICED[practiceKey()];
     store();
     tone(784, 0.22, 0.07, 'triangle', 130);
@@ -1109,6 +1123,7 @@ function drain() {
       const n = s.found;
       [0, 4, 7, 12].forEach((k, i) => setTimeout(() => tone(SCALE[Math.min(7, n)] * 2 ** (k / 12), 0.4, 0.06, 'triangle'), i * 80));
       rec.event('memory', { lock: e.lock, kinds: e.dims, fresh: e.fresh });
+      syncSave();
       if (!(save.taught & 1)) { save.taught |= 1; store(); }
     } else if (e.type === 'faded') {
       startReveal('faded');
@@ -1137,6 +1152,7 @@ function puff(x, y, col, n) {
 // when the candle goes out; its outcome is s.status (remembered, mistaken or faded).
 const runOver = () => s.status === 'remembered' || s.status === 'mistaken' || s.status === 'faded';
 function startReveal(outcome) {
+  syncSave();
   finger = null; vignette = null; pz = null; // a lethal Rewind must show the fading scene, not its memory card
   reveal = { outcome, t: 0 };
   screen = 'reveal'; $('pause').style.display = 'none';
@@ -2239,6 +2255,7 @@ function show(name) {
   if (name === 'menu') menu();
 }
 function menu() {
+  syncSave();
   finger = null;
   galleryPick = null; galleryCells = []; // drawn again with the gallery as it is now
   menuLabels();
@@ -2309,7 +2326,7 @@ for (const button of document.querySelectorAll('.language')) {
     localize();
   });
 }
-const toggleSound = () => { save.sound = !save.sound; store(); soundLabel(); if (save.sound) { snd.unlock(); if (!paused) snd.release(); tone(660, 0.1, 0.06); } else snd.hold(); };
+const toggleSound = () => { syncSave(); save.sound = !save.sound; store(); soundLabel(); if (save.sound) { snd.unlock(); if (!paused) snd.release(); tone(660, 0.1, 0.06); } else snd.hold(); };
 $('sound').addEventListener('click', toggleSound);
 $('sound2').addEventListener('click', toggleSound);
 $('play').addEventListener('click', () => begin('case'));
@@ -2341,6 +2358,7 @@ $('pause').addEventListener('click', e => { e.preventDefault(); pause(); });
 $('resume').addEventListener('click', resume);
 function leaveRun() {
   clearCheckpoint();
+  syncSave();
   rec.end('left', { score: 0, years: Math.round(s.life), right: s.right, reached: s.chapter + 1, found: s.found, used: { ...s.used }, seconds: Math.round(s.t / 60), daily: mode === 'daily', ...(caseN ? { case: caseN } : {}), chapters: s.chapters.map(c => ({ id: c.id, right: c.right, years: Math.round(c.yearsSpent), uses: c.uses })) });
   savePage('left');
   paused = false; snd.release(); s = null; pz = null; show('menu');

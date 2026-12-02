@@ -225,6 +225,7 @@ const KEY = 'grapevine-save';
 // dailyLate: best stars for a date's village solved on a later day) default here, so an old save loads as it was.
 // `daily` keeps only villages solved on their own day, so the streak counts days played on the day.
 const save = { v: 1, sound: true, best: {}, opened: 1, daily: {}, dailyHops: {}, dailyTier: {}, bestStreak: 0, dailyLate: {}, ...readJson(KEY, {}) };
+const freshSave = () => Object.assign(save, readJson(KEY, {}));
 const store = () => writeJson(KEY, save);
 // More villages, the endless run after the levels, keeps its own key so grapevine-save never changes shape.
 // at: the next village; run: villages solved in a row, each the first time, without a hint; best: the longest run;
@@ -308,8 +309,8 @@ setMarks(set.get('marks'));
 const notice = rec.notice($('menu').firstElementChild);
 const recording = rec.toggle($('paused').firstElementChild);
 const noticeText = document.createElement('span');
-if (notice) {
-  const link = notice.querySelector('a');
+const link = notice?.dataset.style ? null : notice?.querySelector('a');
+if (link) {
   link.dataset.i18n = 'privacy';
   notice.replaceChildren(noticeText, ' ', link);
 }
@@ -418,6 +419,7 @@ const nowMemo = () => sending ? sending.memos[sending.i] : trail.state.memo;
 // A date already played before tiers existed stays on the first tier.
 function dailyTier(key) {
   if (urlTier !== null) return urlTier;
+  freshSave();
   if (save.dailyTier[key] === undefined) { save.dailyTier[key] = save.daily[key] ? 0 : tierFor(save.opened); store(); }
   return save.dailyTier[key];
 }
@@ -578,6 +580,7 @@ canvas.addEventListener('pointercancel', e => { finger = null; });
 
 // ---------------------------------------------------------------- sending the message
 function send() {
+  if (result === 'won') return;
   sends++;
   sentRoute = [...route];
   sending = { route: sentRoute, msgs: trail.msgs, changes: trail.changes, phases: trail.phases, memos: trail.memos, i: 0, p: 0, ok: trail.correct, shown: trail.msgs[0], squash: 0 };
@@ -610,6 +613,7 @@ const kindOfChange = c => c === 0 ? null : c <= 4 ? 'paint' : c === 5 ? 'more' :
 function win() {
   result = 'won';
   checkpoint();
+  if (mode !== 'more') freshSave();
   const hops = sentRoute.length - 1;
   lastStars = starsFor(hops, level.min);
   happyT = 1;
@@ -663,7 +667,7 @@ function burst(x, y, col, n) {
 
 // ---------------------------------------------------------------- hint
 $('hint').addEventListener('click', () => {
-  if (screen !== 'play' || paused || sending) return;
+  if (screen !== 'play' || paused || sending || result === 'won') return;
   hintAt++; hints++;
   if (mode === 'more') { freshMore(); if (moreN >= moreSave.at) { moreSave.hinted = moreN; moreSave.run = 0; storeMore(); } } // a hint ends the run at once
   setRoute(hintRoute(level, hintAt)); grow = 0;
@@ -1504,7 +1508,7 @@ function show(name) {
   updateBoardCue();
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
   if (name !== 'play') $('hint').style.display = 'none';
-  else $('hint').style.display = hintDue() ? 'block' : 'none';
+  else $('hint').style.display = result !== 'won' && hintDue() ? 'block' : 'none';
   if (name === 'menu') { menu(); checkpoint(); }
 }
 let tab = 0, prerequisite = null; // the chapter (0-based) whose levels the menu shows
@@ -1617,7 +1621,7 @@ function levelGrid() {
   showPrerequisite();
 }
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = word(save.sound ? 'soundOn' : 'soundOff'); };
-const toggleSound = () => { save.sound = !save.sound; store(); soundLabel(); if (save.sound) { snd.unlock(); if (!paused) snd.release(); tone(660, 0.1, 0.06); } else snd.hold(); };
+const toggleSound = () => { freshSave(); save.sound = !save.sound; store(); soundLabel(); if (save.sound) { snd.unlock(); if (!paused) snd.release(); tone(660, 0.1, 0.06); } else snd.hold(); };
 $('sound').addEventListener('click', toggleSound);
 $('sound2').addEventListener('click', toggleSound);
 $('play').addEventListener('click', () => {
@@ -1652,12 +1656,14 @@ function resume() {
 $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
 $('resume').addEventListener('click', resume);
 const replay = () => begin(mode === 'more' ? moreN : index, mode, dailyKey);
+const leaveRun = () => { if (result !== 'won') rec.end('left', { level: recLevel(), stars: 0, sends, hints }); };
 $('restart').addEventListener('click', () => {
-  rec.end('left', { level: recLevel(), stars: 0, sends, hints });
+  leaveRun();
   replay();
 });
 $('toMenu').addEventListener('click', () => {
-  rec.end('left', { level: recLevel(), stars: 0, sends, hints });
+  leaveRun();
+  endTimer = -1; sending = null;
   paused = false; snd.release(); show('menu');
 });
 $('next').addEventListener('click', () => {
@@ -1673,7 +1679,7 @@ $('doneMenu').addEventListener('click', () => show('menu'));
 onLeave(pause);
 addEventListener('keydown', e => {
   if (isPauseKey(e)) { if (screen === 'play') paused ? resume() : pause(); else if (paused) resume(); return; }
-  if (screen !== 'play' || paused || sending) return;
+  if (screen !== 'play' || paused || sending || result === 'won') return;
   if (e.key === 'Backspace' || e.key === 'z') { backtrack(); }
   else if (e.key === 'Enter' && route[route.length - 1] === level.to) send();
 });
@@ -1809,7 +1815,7 @@ resize();
 staticWords();
 menu();
 resumeReload();
-if (query.get('daily') === '1' && screen === 'menu' && dailyOpen()) $('daily').click();
+if (query.get('daily') === '1' && screen === 'menu' && dailyOpen()) begin(0, 'daily', today());
 requestAnimationFrame(frame);
 </script>
 <script id="notes-script" src="/notes/button.js" defer></script>
