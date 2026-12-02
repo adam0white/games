@@ -80,6 +80,7 @@ function readProfile(value) {
     daily: readDaily(daily), hardDaily: readDaily(hardDaily) };
 }
 const profile = readProfile(loaded);
+const newcomer = () => !validLevel(forceLevel) && save.read(PRACTICE_KEY) === null && profile.level === 1 && !Object.keys(profile.stars).length && !Object.keys(profile.retries).length;
 // The small-games home (kit/home.js): a "‹ Small games" link on the menu and end
 // cards when the page came from there, and each finished case reported to it.
 // Alibi's own lab outcomes stay 'solved', 'wrong' and 'left'; the home counts
@@ -271,7 +272,7 @@ const starTotal = () => `${t('starTotal', {
 function updateMenu() {
   const current = validLevel(forceLevel) ? forceLevel : profile.level;
   $('progress').textContent = `${number(current)}/${number(CASES.length)}`;
-  $('learn').classList.toggle('fresh', save.readJson(KEY) === null);
+  $('learn').classList.toggle('fresh', newcomer());
   $('caseStars').textContent = starTotal();
   if (screen === 'done') updateGoal();
   const today = dayKey();
@@ -563,8 +564,11 @@ function toggleSound() {
   updateMenu();
 }
 
-const newcomer = () => !validLevel(forceLevel) && save.readJson(KEY) === null && save.read(PRACTICE_KEY) === null;
-$('play').onclick = () => newcomer() ? learn() : start(false, validLevel(forceLevel) ? forceLevel : profile.level);
+$('play').onclick = () => {
+  if (save.readJson(KEY) !== null) syncProfile();
+  if (newcomer()) learn();
+  else start(false, validLevel(forceLevel) ? forceLevel : profile.level);
+};
 $('learn').onclick = learn;
 $('coachOk').onclick = () => { if (playing() && STEPS[step]?.tap) nextStep(); };
 $('daily').onclick = () => start(true);
@@ -590,10 +594,11 @@ $('share').onclick = openShare;
 $('closeShare').onclick = () => setScreen('done');
 $('sendShare').onclick = shareImage;
 const notice = rec.notice($('menu').querySelector('.panel'));
-const noticeLead = notice?.firstChild;
+const legacyNotice = notice?.dataset.style ? null : notice;
+const noticeLead = legacyNotice?.firstChild;
 const recordingToggle = rec.toggle($('paused').querySelector('.panel'));
 const recording = recordingToggle?.querySelector('input');
-if (notice) notice.querySelector('a').dataset.i18n = 'privacy';
+legacyNotice?.querySelector('a')?.setAttribute('data-i18n', 'privacy');
 if (recordingToggle) {
   const label = document.createElement('span');
   label.dataset.i18n = 'recordPlay';

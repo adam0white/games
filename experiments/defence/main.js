@@ -6,7 +6,7 @@ import {
 import * as art from './art.js';
 import { t, lang, apply, setLang } from './words.js';
 import { langLabel } from '../kit/lang.js';
-import { readJson, writeJson } from '../kit/save.js';
+import { read, write, readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
@@ -29,13 +29,24 @@ const loadAt = performance.now();
 const PREFS = 'defence:prefs';
 const prefs = { v: 1, sound: true, runs: 0, wins: 0, best: 0, ...readJson(PREFS, {}) };
 const storePrefs = () => writeJson(PREFS, prefs);
+let checkpoint = read(SAVE_KEY);
+function loadRun(value) {
+  try {
+    const run = fromSave(JSON.parse(value));
+    return run && !done(run) ? run : null;
+  } catch { return null; }
+}
+function writeCheckpoint(run) {
+  const value = JSON.stringify(run ? toSave(run) : null);
+  if (write(SAVE_KEY, value)) checkpoint = value;
+}
+const ownsCheckpoint = () => read(SAVE_KEY) === checkpoint;
+const forget = () => { if (ownsCheckpoint()) writeCheckpoint(null); };
 const hadSave = readJson(SAVE_KEY, null) !== null;
-const forget = () => writeJson(SAVE_KEY, null);
-let s = fromSave(readJson(SAVE_KEY, null));
-if (s && done(s)) s = null;
+let s = loadRun(checkpoint);
 // A save that passes fromSave but breaks the rules on its first step is dropped, never left to freeze the page.
 if (s) { try { step(structuredClone(s)); } catch (err) { console.error(err); forget(); s = null; } }
-const store = () => { if (s && !done(s)) writeJson(SAVE_KEY, toSave(s)); };
+const store = () => { if (screen === 'play' && s && !done(s) && ownsCheckpoint()) writeCheckpoint(s); };
 
 // ---------------------------------------------------------------- sound and feedback
 const snd = sound({ on: () => prefs.sound });
@@ -98,10 +109,11 @@ const toScreen = (x, y) => ({ x: Math.round(V.ox + x * V.s), y: Math.round(V.oy 
 // ---------------------------------------------------------------- play state
 let screen = 'menu', paused = false, sel = null, acc = 0, last = now(), sparks = [], firstOpenAt = null, playAt = null, lastClear = 0, frames = 0;
 let hold = null; // a signal being held: { n, t0 }
+const playing = () => screen === 'play' && !paused && s && !done(s);
 
 function beginRun() {
   s = newRun((Date.now() ^ (Math.random() * 1e9)) >>> 0);
-  store(); enterPlay(true);
+  writeCheckpoint(s); enterPlay(true);
 }
 function enterPlay(fresh) {
   snd.unlock?.(); snd.release?.();
@@ -147,7 +159,8 @@ function finish() {
   fx(r.won ? 'won' : 'lost', r.won ? voice.won : voice.lost, null);
   say(t(r.won ? 'say_won' : 'say_lost'));
   endCard(r);
-  setTimeout(() => show('end'), reduced ? 0 : 900);
+  const completed = s;
+  setTimeout(() => { if (s === completed) show('end'); }, reduced ? 0 : 900);
 }
 function endCard(r) {
   $('endTitle').textContent = t(r.won ? 'won' : 'lost');
@@ -240,7 +253,7 @@ function nicheAt(x, y) {
   return best;
 }
 canvas.addEventListener('pointerdown', e => {
-  if (screen !== 'play' || paused || !s) return;
+  if (!playing()) return;
   e.preventDefault(); help.done();
   const n = nicheAt(e.clientX, e.clientY);
   if (n !== null) { sel = sel === n ? null : n; lastHud = ''; fx('select', voice.select, () => { const [x, y] = NICHES[n]; if (!reduced) sparks.push({ x, y, col: '#ffffff', r0: 18, r1: 14, life: 0.3, t0: now() }); }); return; }
@@ -255,25 +268,25 @@ const stopDrag = e => { if (e.pointerId === dragging) dragging = null; };
 canvas.addEventListener('pointerup', stopDrag); canvas.addEventListener('pointercancel', stopDrag);
 
 for (const k of KINDS) $('p_' + k).addEventListener('click', () => {
-  if (sel === null || !s) return;
+  if (sel === null || !playing()) return;
   const n = sel;
   if (act(s, { t: 'open', n, kind: k })) { sel = null; bump('#p_' + k); }
   for (const e of s.ev) handle(e); s.ev.length = 0; lastHud = '';
 });
 $('p_grow').addEventListener('click', () => {
-  if (sel === null || !s) return;
+  if (sel === null || !playing()) return;
   act(s, { t: 'grow', n: sel }); for (const e of s.ev) handle(e); s.ev.length = 0; lastHud = ''; bump('#p_grow');
 });
 // The signal is held, not tapped: the button fills over 0.7 s; letting go early cancels. A keyboard press signals at once.
 const sig = $('p_signal');
 sig.addEventListener('pointerdown', e => {
-  e.preventDefault(); if (sel === null || !s) return;
+  e.preventDefault(); if (sel === null || !playing()) return;
   if (!canSignal(s, sel)) { act(s, { t: 'signal', n: sel }); for (const ev of s.ev) handle(ev); s.ev.length = 0; return; }
   hold = { n: sel, t0: now() }; sig.setPointerCapture?.(e.pointerId); fx('charge', () => tone(220, 0.7, 0.03, 'sine', 200), null);
 });
 function endHold() { hold = null; sig.style.setProperty('--fill', '0%'); lastHud = ''; }
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) sig.addEventListener(ev, () => { if (hold) { endHold(); fx('cancel', () => tone(180, 0.1, 0.03, 'sine'), null); } });
-sig.addEventListener('click', e => { if (e.detail === 0 && sel !== null && s) { act(s, { t: 'signal', n: sel }); for (const ev of s.ev) handle(ev); s.ev.length = 0; } });
+sig.addEventListener('click', e => { if (e.detail === 0 && sel !== null && playing()) { act(s, { t: 'signal', n: sel }); for (const ev of s.ev) handle(ev); s.ev.length = 0; } });
 
 addEventListener('keydown', e => {
   if (isPauseKey(e)) { if (screen === 'play') { paused ? resume() : pause(); } return; }
@@ -294,6 +307,7 @@ function show(name) {
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
   $('hud').classList.toggle('on', name === 'play' || name === 'end');
   $('tray').classList.toggle('on', name === 'play');
+  $('tray').inert = name !== 'play';
   if (name === 'menu') menuLabels();
   lastHud = '';
 }
@@ -307,7 +321,7 @@ function localize() { apply(); for (const b of document.querySelectorAll('.langu
 for (const b of document.querySelectorAll('.language')) b.addEventListener('click', () => { setLang(lang() === 'en' ? 'tr' : 'en'); localize(); fx('lang', voice.button, () => bump(b)); });
 const toggleSound = () => { prefs.sound = !prefs.sound; storePrefs(); soundLabel(); if (prefs.sound) { snd.unlock?.(); if (!paused) snd.release?.(); } else snd.hold?.(); fx('sound', voice.button, () => bump('#sound')); };
 $('sound').addEventListener('click', toggleSound); $('sound2').addEventListener('click', toggleSound);
-$('play').addEventListener('click', () => { fx('play', voice.button, () => bump('#play')); if (s && !done(s)) enterPlay(false); else beginRun(); });
+$('play').addEventListener('click', () => { refreshRun(); fx('play', voice.button, () => bump('#play')); if (s && !done(s)) enterPlay(false); else beginRun(); });
 $('again2').addEventListener('click', () => { fx('again', voice.button, () => bump('#again2')); beginRun(); });
 $('endAgain').addEventListener('click', () => { fx('again', voice.button, () => bump('#endAgain')); beginRun(); });
 $('endMenu').addEventListener('click', () => { fx('menu', voice.button, null); s = null; show('menu'); });
@@ -318,11 +332,12 @@ function redrawOpts() { for (const r of redraws) r(); }
 function pause() {
   if (screen !== 'play' || paused) return;
   paused = true; endHold(); dragging = null; cards('paused'); $('pause').style.display = 'none'; snd.hold?.(); store();
+  $('tray').inert = true;
   $('resume').focus({ preventScroll: true }); fx('pause', voice.button, null);
 }
 function resume() {
   if (!paused) return;
-  paused = false; snd.release?.(); cards(null); $('pause').style.display = 'grid'; last = now(); fx('resume', voice.button, () => bump('#pause'));
+  paused = false; $('tray').inert = false; snd.release?.(); cards(null); $('pause').style.display = 'grid'; last = now(); fx('resume', voice.button, () => bump('#pause'));
 }
 $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
 $('pause').addEventListener('click', e => { e.preventDefault(); pause(); });
@@ -332,12 +347,17 @@ $('toMenu').addEventListener('click', () => {
   paused = false; snd.release?.(); fx('menu', voice.button, null); show('menu');
 });
 // Calling the next wave early: tap the status line between waves.
-$('status').addEventListener('click', () => { if (screen !== 'play' || paused || !s || !canCall(s)) return; act(s, { t: 'call' }); for (const e of s.ev) handle(e); s.ev.length = 0; lastHud = ''; });
+$('status').addEventListener('click', () => { if (!playing() || !canCall(s)) return; act(s, { t: 'call' }); for (const e of s.ev) handle(e); s.ev.length = 0; lastHud = ''; });
 $('status').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('status').click(); } }); // focusable (Tab), so a keyboard can call a wave early too
 onLeave(pause);
-// Another tab changed the run: this tab stops playing it and goes back to the menu, so two tabs never overwrite each other.
-addEventListener('storage', e => { if (e.key !== SAVE_KEY || screen === 'menu') return; s = fromSave(readJson(SAVE_KEY, null)); if (s && done(s)) s = null; show('menu'); });
-addEventListener('pagehide', store);
+function refreshRun() {
+  const value = read(SAVE_KEY);
+  if (value === checkpoint) return;
+  checkpoint = value;
+  s = loadRun(value);
+  show('menu');
+}
+addEventListener('storage', e => { if (e.key === SAVE_KEY || e.key === null) refreshRun(); });
 
 // ---------------------------------------------------------------- first-time help
 const help = hint(canvas, {

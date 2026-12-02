@@ -13,7 +13,7 @@ export const TABLES = {
     locked_grapevine: 'Opens at village {n}', locked_harvest: 'Opens once day 1 has a star',
     featLine: 'Everyone gets this same river today.', featBest: 'Best today: {s}', moreDailies: 'More dailies ({n})',
     play: 'Play', playAgain: 'Play again',
-    boards: "Today's tables", boardsOff: 'The tables need a connection. The dailies above work without one.',
+    boards: "Today's tables", boardsOff: 'The tables are unavailable. Results saved on this device appear above.',
     // A table with no person on it yet: an open table, said plainly (no count of nobody).
     first: 'Open today: share a score to put your name here.', noBoards: 'The tables are quiet for now. The dailies above are ready.', firstBoard: 'Open: share a score to put your name here.',
     // Seed Sling's board score encodes seeds and seconds (sling/sim.js score()); it is shown in the game's own words.
@@ -62,7 +62,7 @@ export const TABLES = {
     locked_grapevine: '{n}. köyde açılır', locked_harvest: '1. gün bir yıldız alınca açılır',
     featLine: 'Bugün herkese bu aynı nehir.', featBest: 'Bugünün en iyisi: {s}', moreDailies: 'Diğer günlükler ({n})',
     play: 'Oyna', playAgain: 'Yine oyna',
-    boards: 'Bugünün masaları', boardsOff: 'Masalar için bağlantı gerekir. Yukarıdaki günlük oyunlar bağlantısız da çalışır.',
+    boards: 'Bugünün masaları', boardsOff: 'Masalara şu anda ulaşılamıyor. Bu cihazda kayıtlı sonuçlar yukarıda gösteriliyor.',
     first: 'Bugün açık: adını buraya yazmak için bir skor paylaş.', noBoards: 'Masalar şimdilik sessiz. Yukarıdaki günlük oyunlar hazır.', firstBoard: 'Açık: adını buraya yazmak için bir skor paylaş.',
     seedsTime: '{s} tohum, {t} sn', seedsTimeOne: '1 tohum, {t} sn',
     mine: 'Seninki: {v}', mineToday: 'Bugün seninki: {v}',
