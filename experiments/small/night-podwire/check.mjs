@@ -217,7 +217,7 @@ async function run(name, base) {
     await page.waitForFunction(() => window.podwireView().cue);
     const start = await view(page);
     assert.deepEqual([start.level, start.opened, start.plucks], [1, 0, 0]);
-    assert.match(await page.locator('meta[name=viewport]').getAttribute('content'), /maximum-scale=1/);
+    assert.doesNotMatch(await page.locator('meta[name=viewport]').getAttribute('content'), /maximum-scale|user-scalable/, 'menus zoom (kit/zoom.js playZoom)');
     await shot(page, name + '-01-opening');
     await hand.pull(180, 44);
     assert.equal((await view(page)).opened, 0, 'holding alone must not open a pod');

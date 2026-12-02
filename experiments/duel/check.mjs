@@ -548,7 +548,7 @@ async function run(page, phone, engine) {
       await page.setViewportSize({ width: portrait.height, height: 280 });
       const canScroll = await page.evaluate(() => {
         const menu = document.querySelector('#menu');
-        return getComputedStyle(menu).touchAction === 'pan-y'
+        return getComputedStyle(menu).touchAction === 'manipulation' // pan and pinch (kit/zoom.js playZoom)
           && [document.documentElement, document.body].every(el => getComputedStyle(el).touchAction !== 'none')
           && menu.scrollHeight > menu.clientHeight && menu.firstElementChild.getBoundingClientRect().top >= 0;
       });

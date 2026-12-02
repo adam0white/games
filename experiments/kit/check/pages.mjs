@@ -211,7 +211,7 @@ async function cinderhillOrders(page, { base, until }) {
 export const pages = {
   sling: {
     seeds: saved('sling-save', { v: 1, stars: stars(15), best: 840, days: { '2026-11-20': { seeds: 3, seconds: 19, score: 840 } }, sound: true, look: 'dusk', level: 1, runs: 4 }, 'sling:hint', { 'sling-name': 'seed-check', 'sling-board-id': '11111111-1111-4111-8111-111111111111', 'sling-gardens': JSON.stringify({ v: 1, g: [3, 2, ...Array(22).fill(0)], at: 2 }) }),
-    saveKey: 'sling-save', changed: { 'sling-save': { runs: 1 } }, sound: '#sound', menu: '#quit',
+    saveKey: 'sling-save', changed: { 'sling-save': { runs: 1 } }, sound: '#sound', menu: '#quit', zoom: '#c', // menus zoom, the play surface does not (kit/zoom.js playZoom)
     state: () => { const s = window.slingState?.(); return s && { ...s, t: s.seconds, paused: s.screen === 'paused' }; },
     verify: () => window.slingState().save,
     expect: { v: 1, stars: stars(15), best: 840, days: { '2026-11-20': { seeds: 3, seconds: 19, score: 840 } }, sound: true, look: 'dusk', level: 1, runs: 4 },
@@ -248,7 +248,7 @@ export const pages = {
   duel: {
     seeds: saved('duel-save', { v: 1, sound: true, matches: 4, friend: { side: 1, run: 2, best: 3 }, solo: { easy: { won: 2, run: 1, best: 2 }, medium: { won: 1, run: 0, best: 1 }, hard: { won: 0, run: 0, best: 0 } } }, 'duel:hint',
       { 'duel-ladder': JSON.stringify({ top: 3, ranks: { 2: { won: 1, run: 1, best: 1 } }, crowns: 0 }) }),
-    saveKey: 'duel-save', sound: '#sound2', menu: '#quit',
+    saveKey: 'duel-save', sound: '#sound2', menu: '#quit', zoom: '#c', // menus zoom, the play surface does not (kit/zoom.js playZoom)
     state: () => window.duelState?.(),
     verify: () => { const s = window.duelState(); return [s.save.matches, s.save.friend, s.save.solo.easy, s.save.solo.medium, s.sound, s.top, s.save.ladder.ranks[2]]; },
     expect: [4, { side: 1, run: 2, best: 3 }, { won: 2, run: 1, best: 2 }, { won: 1, run: 0, best: 1 }, true, 3, { won: 1, run: 1, best: 1 }],
@@ -262,7 +262,7 @@ export const pages = {
   },
   harvest: {
     seeds: saved('harvest-save', { v: 1, sound: true, stars: stars(12), best: [25, ...Array(11).fill(0)], runs: 4, daily: { '2026-11-20': 75 }, board: [{ d: '2026-11-20', k: 75 }] }, 'harvest:hint'),
-    saveKey: 'harvest-save', sound: '#sound2', menu: '#quit',
+    saveKey: 'harvest-save', sound: '#sound2', menu: '#quit', zoom: '#c', // menus zoom, the play surface does not (kit/zoom.js playZoom)
     state: () => window.harvestState?.(),
     verify: () => { const s = window.harvestState(); return [s.stars, s.best, s.runs, s.board, s.sound]; },
     expect: [stars(12), [25, ...Array(11).fill(0)], 4, [{ d: '2026-11-20', k: 75 }], true],
@@ -290,7 +290,7 @@ export const pages = {
     },
   },
   flock: {
-    clock: true, sound: '#sound', saveKey: 'night-flock-2:save', pausePosition: { x: 8, y: 23 },
+    clock: true, sound: '#sound', saveKey: 'night-flock-2:save', pausePosition: { x: 8, y: 23 }, zoom: '#field', // menus zoom, the play surface does not (kit/zoom.js playZoom)
     seeds: {
       'night-flock-2:save': JSON.stringify(flockSave),
       'night-flock-2:stars': JSON.stringify(flockStars),
@@ -320,7 +320,7 @@ export const pages = {
   vine: {
     seeds: saved('night-vine:save', { v: 1, unlocked: 3, level: 2, best: 7, sound: true, look: 'cobalt' }, 'night-vine:hint',
       { 'night-vine:garden': JSON.stringify({ v: 1, unlocked: 3, level: 2, stars: { 1: 3, 2: 2 }, daily: null }), 'vine:set:pace': 'calm' }),
-    saveKey: 'night-vine:save', startsOnBoard: true, pause: '#pauseButton', sound: '#sound',
+    saveKey: 'night-vine:save', startsOnBoard: true, pause: '#pauseButton', sound: '#sound', zoom: '#field', // menus zoom, the play surface does not (kit/zoom.js playZoom)
     state: () => { const s = window.vineState?.(); return s && { screen: s.screen === 'pause' ? 'paused' : s.screen, t: s.time }; },
     verify: () => { const { level, unlocked, best, garden, settings } = window.vineState(); return { level, unlocked, best, look: document.body.dataset.look, stars: garden.stars, pace: settings.pace }; },
     expect: { level: 2, unlocked: 3, best: 7, look: 'cobalt', stars: { 1: 3, 2: 2 }, pace: 'calm' },
@@ -366,6 +366,7 @@ export const pages = {
   // Cinderhill's trail painter: one finger on the canvas draws a trail; it becomes an order when the finger lifts.
   'cinderhill painter': {
     at: 'cinderhill', page: 'painter.html', // the game took /cinderhill/ on 2026-11-28; the painter runs nightly with the cinderhill extras
+    zoom: '#c, #crewCtl', // menus zoom, the play surface does not (kit/zoom.js playZoom)
     seeds: saved('cinderhill:save', { v: 1, sound: true, ants: 500, tapTrail: false }, 'cinderhill:hint'),
     saveKey: 'cinderhill:save', sound: '#sound', menu: '#toMenu',
     state: () => { const s = window.painter?.state(); return s && { screen: s.screen, t: s.t, paused: s.paused }; },

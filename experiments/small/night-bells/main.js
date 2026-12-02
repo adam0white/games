@@ -8,11 +8,11 @@ import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
 import { shareImage, shareText } from '../../kit/share.js';
 import { dayCard } from '../../kit/daycard.js';
-import { noZoom } from '../../kit/zoom.js';
+import { playZoom } from '../../kit/zoom.js';
 import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
 
-noZoom();
+playZoom({ surface: '#c, .pad' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const t = WORDS.t;
 const $ = id => document.getElementById(id), query = new URLSearchParams(location.search);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;

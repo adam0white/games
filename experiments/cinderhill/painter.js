@@ -9,7 +9,7 @@ import { Renderer } from './render.js';
 import { LOOKS, pickLook } from './looks.js';
 import { WORDS } from './words.js';
 import { line } from './sim/sim.js';
-import { noZoom } from '../kit/zoom.js';
+import { playZoom } from '../kit/zoom.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { sound } from '../kit/audio.js';
 import { hint } from '../kit/hint.js';
@@ -19,7 +19,7 @@ import { findRooms, drawNest } from './nestview.js';
 import { crewLines } from './hud.js';
 import { readJson, writeJson } from '../kit/save.js';
 
-noZoom();
+playZoom({ surface: '#c, #crewCtl' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const { t, lang, setLang, apply } = WORDS;
 const $ = id => document.getElementById(id);
 const SAVE = 'cinderhill:save', HINT = 'cinderhill:hint';

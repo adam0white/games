@@ -2,7 +2,7 @@ import {LOOKS,ROWS,TRAY,ALIAS,localDay,validDay,load,count,counts,addStar,place,
 import {hint} from '../../kit/hint.js';
 import * as sky from './sky.js';import * as lamps from './lamps.js';import * as garden from './garden.js';
 import {t,lang,setLang,apply} from './words.js';
-import {readJson,writeJson} from '../../kit/save.js';import {sound} from '../../kit/audio.js';import {onLeave} from '../../kit/pause.js';import {noZoom} from '../../kit/zoom.js';import {screens} from '../../kit/screens.js';import {lab,agentRun} from '../../kit/lab.js';import {home} from '../../kit/home.js';
+import {readJson,writeJson} from '../../kit/save.js';import {sound} from '../../kit/audio.js';import {onLeave} from '../../kit/pause.js';import {playZoom} from '../../kit/zoom.js';import {screens} from '../../kit/screens.js';import {lab,agentRun} from '../../kit/lab.js';import {home} from '../../kit/home.js';
 const $=id=>document.getElementById(id),query=new URLSearchParams(location.search),override=query.get('day'),isDemo=query.has('demo'),KEY='thankful:v1';
 let today=validDay(override)?override:localDay(),state=isDemo?demo(today,Number(query.get('demo'))||0):load(readJson(KEY)),W=0,H=0,dpr=1,pan=0,drag=null,hits=[],flight=null,bloom=0,shoot=0,paused=false,card='',labelTimer,lookFade=0;
 if(LOOKS.includes(query.get('look')))state.look=query.get('look');
@@ -12,7 +12,7 @@ if(LOOKS.includes(query.get('look')))state.look=query.get('look');
 const V=query.get('v')==='b'?'b':'a',extras=V==='a';let caption=null,petals=null,arrive=0,bedAt=null,flying=0;
 let pad=null;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,renderers={sky,lamps,garden},cv=$('c'),g=cv.getContext('2d'),snd=sound({on:()=>state.sound,setup:ac=>{pad=ac.createGain();pad.gain.value=0;pad.connect(ac.destination);for(const f of [130.815,196]){const o=ac.createOscillator();o.frequency.value=f;o.connect(pad);o.start();}}}),cards=screens(['settingsCard','confirm','words']);
-noZoom();
+playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 // Play recording for the game lab. One run is the day's thanks: it starts with the first thank given in this
 // visit and ends 'won' with the third. Record only the count, with no input trace.
 // Opened from the small games' home (?from=small): a way back on the settings card and under the tray, and a finished day reported there.

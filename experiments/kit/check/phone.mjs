@@ -153,7 +153,7 @@ async function savedPhone(page, g) {
   await readyRenderer(page, g);
   assert.deepEqual(await page.evaluate(g.verify), g.expect, 'old save: loaded by the page');
   assert.equal(await page.evaluate(() => window.audioLog.made), 0, 'no audio before the first tap');
-  await (g.zoom ? zoomable(page, g.zoom) : noZoomed(page)); await shot(page, g.startsOnBoard ? 'opening' : 'menu');
+  await zoomable(page, g.zoom); await shot(page, g.startsOnBoard ? 'opening' : 'menu');
   await play();
   if (!g.startsOnBoard) assert.equal(await page.evaluate(() => window.audioLog.made), 1, 'Play starts one audio context');
   await g.touch(page, { finger, until, sleep });
@@ -253,25 +253,18 @@ async function dragNumbers(page) {
 }
 
 
-// No zoom (note #74, kit/zoom.js): the viewport caps the scale, no visible element is left at touch-action auto, and a double tap's default is cancelled.
-async function noZoomed(page) {
-  const r = await page.evaluate(() => {
-    const loose = [...document.querySelectorAll('body *')].filter(el => el.getClientRects().length && getComputedStyle(el).touchAction === 'auto').map(el => el.id || el.tagName);
-    const ev = new MouseEvent('dblclick', { bubbles: true, cancelable: true }); document.body.dispatchEvent(ev);
-    return { meta: document.querySelector('meta[name=viewport]').content, loose, cancelled: ev.defaultPrevented };
-  });
-  assert.match(r.meta, /maximum-scale=1/); assert.deepEqual(r.loose, [], 'no visible element at touch-action auto'); assert.ok(r.cancelled, 'a double tap does not zoom');
-}
 // Zoom for menus and text, none on the play surface (WCAG 1.4.4, kit/zoom.js playZoom, 2026-11-30). The viewport does not cap the
 // scale; every visible control and line of text can be pinched (its touch-action and every ancestor's allow pinch-zoom); the play
 // surface (a canvas) is at none; no visible element is left at auto (double-tap zoom); a pinch on the surface is cancelled, one on a
-// control is not; a double tap's default is cancelled.
+// control is not; a double tap's default is cancelled. surface null (2026-12-02): a page with no play surface, all of it zooms.
+// Since 2026-12-02 every game page in this check is held to this (noZoom() is no longer called).
 async function zoomable(page, surface = 'canvas') {
   const r = await page.evaluate(surface => {
     const pinch = el => { for (let e = el; e; e = e.parentElement) { const t = getComputedStyle(e).touchAction; if (!(t === 'auto' || t === 'manipulation' || t.includes('pinch-zoom'))) return false; } return true; };
     const seen = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
-    const play = [...document.querySelectorAll(surface)];
-    const text = [...document.querySelectorAll('body button, body a, body p, body h1, body h2, body h3, body label')].filter(el => seen(el) && !el.closest(surface));
+    const target = el => getComputedStyle(el).pointerEvents !== 'none'; // a touch passes through it to what is under it
+    const play = surface ? [...document.querySelectorAll(surface)] : [];
+    const text = [...document.querySelectorAll('body button, body a, body p, body h1, body h2, body h3, body label')].filter(el => seen(el) && target(el) && !(surface && el.closest(surface)));
     const loose = [...document.querySelectorAll('body *')].filter(el => seen(el) && getComputedStyle(el).touchAction === 'auto').map(el => el.id || el.tagName);
     const gesture = el => { const ev = new Event('gesturestart', { bubbles: true, cancelable: true }); el.dispatchEvent(ev); return ev.defaultPrevented; };
     const ev = new MouseEvent('dblclick', { bubbles: true, cancelable: true }); document.body.dispatchEvent(ev);
@@ -279,10 +272,11 @@ async function zoomable(page, surface = 'canvas') {
       texts: text.length, loose, surfaceStops: play.length ? gesture(play[0]) : null, textStops: text.length ? gesture(text[0]) : null, cancelled: ev.defaultPrevented };
   }, surface);
   assert.doesNotMatch(r.meta, /maximum-scale|user-scalable/, 'zoom: the viewport does not cap the scale');
-  assert.ok(r.surfaces.length && r.surfaces.every(t => t === 'none'), `zoom: the play surface is at touch-action none (${r.surfaces})`);
+  if (surface) assert.ok(r.surfaces.length && r.surfaces.every(t => t === 'none'), `zoom: the play surface is at touch-action none (${r.surfaces})`);
   assert.ok(r.texts > 0, 'zoom: some menu text or control is on screen'); assert.deepEqual(r.stuck, [], 'zoom: menus and text can be pinched');
   assert.deepEqual(r.loose, [], 'zoom: no visible element at touch-action auto (double-tap zoom)');
-  assert.equal(r.surfaceStops, true, 'zoom: a pinch on the play surface is cancelled'); assert.equal(r.textStops, false, 'zoom: a pinch on a menu is not cancelled');
+  if (surface) assert.equal(r.surfaceStops, true, 'zoom: a pinch on the play surface is cancelled');
+  assert.equal(r.textStops, false, 'zoom: a pinch on a menu is not cancelled');
   assert.ok(r.cancelled, 'zoom: a double tap does not zoom');
 }
 function observeHintTiming({ board, start, result, selector = '.kit-hint' }) {
@@ -395,12 +389,13 @@ async function startedAtOnce(page) {
   assert.deepEqual([st.playing, st.screen, st.tutor, st.question], [true, 'play', -1, false], 'the first tap on Play starts the night, with no tutorial question');
 }
 // A game that follows the house layout: #play on the menu, #pause in play, a state hook with `screen`, and a save blob.
-async function started(page, slug, hook, toMenu) {
+async function started(page, slug, hook, toMenu, zoom) {
   const wait = async (fn, what) => { try { await page.waitForFunction(fn, hook, { timeout: 8000 }); } catch { throw new Error(`timed out waiting for: ${what}`); } };
   // A pause button may listen for the finger going down, so send that before the click.
   const tap = sel => page.evaluate(sel => { const el = document.querySelector(sel); el.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, pointerType: 'touch', bubbles: true, cancelable: true })); el.click(); }, sel);
   await page.goto(`${base}/${slug}/?labRunSource=agent`); await page.evaluate(LAB_LOCAL); await page.reload();
   await wait(hook => window[hook]?.().screen === 'menu', 'menu');
+  if (zoom !== undefined) await zoomable(page, zoom);
   assert.equal(await page.evaluate(() => window.audioLog?.made ?? 0), 0, 'no audio before a touch');
   await page.click('#play'); await wait(hook => window[hook]().screen !== 'menu', 'a run starts');
   await tap('#pause'); await wait(hook => window[hook]().paused === true, 'pause');
@@ -1336,6 +1331,7 @@ const GAMES = {
     await page.goto(`${base}/grapevine/?labRunSource=agent`); await page.evaluate(LAB_LOCAL);
     await page.evaluate(s => { localStorage.setItem('grapevine-save', s); localStorage.removeItem('grapevine-more'); }, save);
     await page.reload(); await until(page, () => window.grapevineState?.().screen === 'menu', 'menu');
+    await zoomable(page, '#c'); // menus zoom, the play surface does not (kit/zoom.js playZoom)
     await page.click('#more'); await until(page, () => window.grapevineState().mode === 'more', 'a More village starts');
     assert.equal((await page.evaluate(() => window.grapevineState().moreN)), 1, 'village 1');
     await page.evaluate(() => { const el = document.querySelector('#pause'); el.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, pointerType: 'touch', bubbles: true, cancelable: true })); el.click(); });
@@ -1349,13 +1345,14 @@ const GAMES = {
     assert.deepEqual([more.at ?? 1, more.run ?? 0, more.solved ?? 0], [1, 0, 0], 'no More progress from leaving');
     await page.evaluate(() => { localStorage.removeItem('grapevine-save'); localStorage.removeItem('grapevine-more'); });
   },
-  ducklings: page => started(page, 'ducklings', 'ducklingsState', '#pauseMenu'),
+  ducklings: page => started(page, 'ducklings', 'ducklingsState', '#pauseMenu', '#c, #quack'),
   async fixit(page) {
     await started(page, 'fixit', 'fixitState', '#quit');
     // A friend's link: the race is offered, won and lost, offers a link of its own, and saves nothing for a level not opened yet.
     const link = await page.evaluate(async () => { const L = await import('./levels.js'), n = L.levelDef(8).goal.fix; return L.raceText(8, Array.from({ length: n }, (_, i) => (i + 1) * 4)); });
     const race = async lang => {
       await page.goto(`${base}/fixit/?labRunSource=agent&lang=${lang}&race=${link}`); await until(page, () => window.fixitState && document.querySelector('#raceFriend') && !document.querySelector('#raceFriend').hidden, 'the race is on the menu');
+      if (lang === 'en') await zoomable(page, '#c'); // menus zoom, the play surface does not (kit/zoom.js playZoom)
       await page.evaluate(() => { window.copied = ''; Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } }, configurable: true }); });
       await page.click('#raceFriend'); await until(page, () => window.fixitState().level === 8 && window.fixitState().card, 'the goal card of the race'); await page.click('#startLevel');
     };
@@ -1384,7 +1381,7 @@ const GAMES = {
     for (let i = 0; i < 80 && !dailyRun(); i++) await sleep(100);
     assert.ok(dailyRun(), 'the daily run is recorded'); assert.equal(dailyRun().data.start.hooks, undefined, 'a daily the parameters left alone is recorded as ordinary play');
   },
-  borrowed: page => started(page, 'borrowed', 'borrowedState', '#toMenu'),
+  borrowed: page => started(page, 'borrowed', 'borrowedState', '#toMenu', '#c'),
   advisors: page => started(page, 'advisors', 'advisorsState', '#toMenu'),
   // Note #293: the store and each choice in exact numbers (setting "Numbers", key advisors:set:numbers, default on).
   // Read from the state, not the eased picture: right after a pick the numbers already equal the village.
@@ -1419,9 +1416,9 @@ const GAMES = {
     const off = await page.evaluate(() => window.advisorsState());
     assert.deepEqual([off.numbers, off.amounts, off.rects.hud.h], [null, null, 50], 'Numbers off: no numbers row, the old HUD height');
   },
-  defence: page => started(page, 'defence', 'defenceState', '#toMenu'),
+  defence: page => started(page, 'defence', 'defenceState', '#toMenu', '#c'),
   intern: page => checkInternPhone(page, { base, shot, labSent, until }),
-  pair: page => started(page, 'pair', 'pairState', '#toMenu'),
+  pair: page => started(page, 'pair', 'pairState', '#toMenu', null),
   async alibi(page) {
     await started(page, 'alibi', 'alibiState', '#toMenu');
     // A new player's first Play opened the practice case (note #260); alibi-practice remembers it, so the next Play is case 1.
@@ -1430,6 +1427,7 @@ const GAMES = {
       assert.equal(await page.evaluate(() => localStorage.getItem('alibi-practice')), '1', 'the first Play opened practice');
       assert.equal(await page.evaluate(() => localStorage.getItem('alibi-save')), null, 'opening practice writes no game save');
       await page.evaluate(() => localStorage.removeItem('alibi-practice')); await page.reload(); await until(page, () => window.alibiState?.().screen === 'menu', 'menu');
+      await zoomable(page, '#c'); // menus zoom, the play surface does not (kit/zoom.js playZoom)
       await play(); assert.equal((await st()).step, 0, 'a fresh save: Play opens practice'); await back();
       await page.reload(); await until(page, () => window.alibiState?.().screen === 'menu', 'menu'); await play(); assert.equal((await st()).step, null, 'after practice, Play opens case 1'); await back();
       await page.evaluate(() => { localStorage.removeItem('alibi-practice'); localStorage.setItem('alibi-save', JSON.stringify({ level: 3, campaignVersion: 2, stars: { 1: 3, 2: 2 } })); }); await page.reload(); await until(page, () => window.alibiState?.().screen === 'menu', 'menu');
@@ -1497,6 +1495,7 @@ const GAMES = {
     await page.evaluate(k => localStorage.setItem(k, JSON.stringify({ v: 1, days: { '2026-11-21': [{ k: 'bread' }, { k: 'water' }], '2026-11-22': [{ k: 'home' }, { k: 'family' }, { k: 'friend' }] }, look: 'sky', sound: true })), KEY);
     await page.reload(); await until(page, () => window.__thankful?.lights.length === 5, 'five old lights');
     assert.equal(await page.evaluate(() => window.__thankful.lights.length), 5, 'old save: five lights survive reload');
+    await zoomable(page, '#c'); // menus zoom, the play surface does not (kit/zoom.js playZoom)
     assert.equal(await page.evaluate(() => window.audioLog.made), 0, 'no audio before the first tap');
     await page.click('[data-kind="bread"]');
     assert.equal(await page.evaluate(() => window.audioLog.made), 1, 'first tap starts audio');
@@ -1518,6 +1517,7 @@ const GAMES = {
     // Paper Pitch: an old save survives, a tap on a pulsing point draws a line, leaving the page pauses.
     await page.goto(`${base}/notes/button.js`); await page.evaluate(() => { localStorage.clear(); localStorage.setItem('pitch:v1', '{"played":1,"level":1,"lossStreak":0,"wins":1,"sound":true,"daily":{}}'); localStorage.setItem('pitch:hint', '1'); });
     await page.goto(`${base}/small/pitch/`); await until(page, () => window.__pitch?.ready, 'game script');
+    await zoomable(page, '#c'); // menus zoom, the play surface does not (kit/zoom.js playZoom)
     const kept = await page.evaluate(() => window.__pitch.save());
     assert.equal(kept.played, 1, 'old save: games played survive'); assert.equal(kept.wins, 1, 'old save: wins survive'); assert.equal(kept.level, 1, 'old save: level survives');
     assert.equal(await page.evaluate(() => window.__pitch.rung), 6, 'old save: Medium becomes the Medium rung (level 7 of 8)');
@@ -1540,6 +1540,7 @@ const GAMES = {
     // Firefly Ring: an old save survives, a dragged finger lays thread, leaving the page pauses.
     await page.goto(`${base}/notes/button.js`); await page.evaluate(() => { localStorage.clear(); localStorage.setItem('ring:v1', '{"v":1,"sound":true,"nights":2,"dawns":1,"best":412,"bestRing":16,"endless":false,"endlessBest":0,"daily":{}}'); localStorage.setItem('ring:hint', '1'); });
     await page.goto(`${base}/small/ring/`); await until(page, () => window.__ring, 'game script');
+    await zoomable(page, '#c'); // menus zoom, the play surface does not (kit/zoom.js playZoom)
     const kept = await page.evaluate(() => window.__ring.save());
     assert.equal(kept.best, 412, 'old save: best score survives'); assert.equal(kept.nights, 2, 'old save: nights survive'); assert.equal(kept.bestRing, 16, 'old save: best ring survives');
     assert.equal(await page.evaluate(() => window.__ring.nights()), null, 'nights 2 and 3 have their own key, not written at load'); assert.equal(await page.isVisible('#nights'), true, 'old save with a dawn: night 2 is open');

@@ -2,15 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#86ad55">
 <title>Harvest Morning</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #86ad55; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #86ad55; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   body { font: 17px/1.4 ui-rounded, 'SF Pro Rounded', 'Arial Rounded MT Bold', system-ui, sans-serif; color: #3b2a1a; }
   canvas#c { display: block; width: 100vw; height: 100dvh; touch-action: none; }
   #probe { position: fixed; top: 0; left: 0; width: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); visibility: hidden; pointer-events: none; }
-  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; overflow-y: auto; touch-action: pan-y; box-sizing: border-box;
+  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; overflow-y: auto; touch-action: manipulation; box-sizing: border-box;
     padding: calc(10px + env(safe-area-inset-top)) env(safe-area-inset-right) calc(10px + env(safe-area-inset-bottom)) env(safe-area-inset-left); background: #3b2a1a66; }
   #menu { background: radial-gradient(ellipse at 50% 45%, #3b2a1a88, #3b2a1a22 75%); }
   .screen.on { display: grid; }

@@ -142,7 +142,7 @@ function page(initial) {
     readJson: (key, fallback) => JSON.parse(data.get(key) ?? 'null') ?? fallback,
     writeJson: (key, value) => !!data.set(key, JSON.stringify(value)),
     art: { icon: noop, view: () => ({ s: 1, ox: 0, oy: 0 }), C: {} }, t: key => key, lang: () => 'en',
-    apply: noop, sound: () => ({}), noZoom: noop,
+    apply: noop, sound: () => ({}), playZoom: noop,
     screens: () => noop, lab: () => ({}), home: () => ({ notice: noop, toggle: noop, start: noop, event: noop, end: noop }),
     settings: () => ({ snapshot: () => ({}), panel: () => noop }), feedback: () => ({ fx: noop, bump: noop, log: () => [] }),
     hint: () => ({ done: noop }), requestAnimationFrame: noop, setTimeout: noop, structuredClone,

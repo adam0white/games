@@ -12,7 +12,7 @@ import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
-import { noZoom } from '../kit/zoom.js'; noZoom(); // no double-tap or pinch zoom (note #74)
+import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 import { newCode, cleanCode, codeFromLink, linkFor, share } from '../kit/room.js';
 import { sameMath } from '../kit/samemath.js';
 import { FRIEND_KINDS, PER_TICK, drive, stateHash, sendTaps } from './net.js';

@@ -131,7 +131,7 @@ button.link { background: none; border: none; font-size: .8em; font-weight: 600;
 .note .del { font-size: .8em; }
 
 #sheet .card, #notes .card { display: flex; flex-direction: column; }
-#notesList { overflow-y: auto; min-height: 0; flex: 0 1 auto; touch-action: pan-y; }
+#notesList { overflow-y: auto; min-height: 0; flex: 0 1 auto; touch-action: manipulation; }
 @media (max-height: 640px) {
   body { font-size: 16px; }
   #menu .logo { display: none; }
