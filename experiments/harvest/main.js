@@ -310,7 +310,9 @@ function finish() {
 
 function endText() {
   const r = s.result, L = s.L, won = r.passed;
-  $('endTitle').textContent = daily ? t('daily') : won ? (r.why === 'cleared' ? t('endAll') : t('endSafe')) : r.why === 'stopped' ? t('endStopped') : t('endLost');
+  // A field cleared before the rain but short of the first star was not lost to the rain (2026-12-02).
+  $('endTitle').textContent = daily ? t('daily') : won ? (r.why === 'cleared' ? t('endAll') : t('endSafe')) : r.why === 'stopped' ? t('endStopped')
+    : r.why === 'cleared' && L.stars ? t('endShort', { n: L.stars[0] - r.kept }) : t('endLost');
   const rows = [[t('inCart'), r.cart, '']];
   for (const id of HELPERS) if (r.each[id]) rows.push([t(id), `−${r.each[id]}`, 'minus']);
   if (r.bonus) rows.push([t('nest'), `+${r.bonus}`, 'plus']);

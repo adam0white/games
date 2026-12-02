@@ -191,6 +191,25 @@ const { STAND, LYING, GONE } = sim;
   }
 }
 {
+  // A load spoiled to nothing frees the back (day 1, seed 1: carry in the rain, then dry ground with sheaves to pick up).
+  const s = sim.create({ level: 0, seed: 1 });
+  while (!s.over && s.t < 18) sim.step(s, { x: 0.5, y: 0.5 });
+  while (!s.over && s.t < 21) sim.step(s, { x: 2.5, y: 3.5 });
+  check(!(s.me.carry < 1e-6 && s.me.carryN > 0), `a spoiled load leaves no full back (${s.me.carry.toFixed(2)} grain, ${s.me.carryN} sheaves)`);
+  // The fast one never cuts the hare's nest on his way to other wheat (day 8, seed 1, the farmer in the lane).
+  const f = sim.create({ level: 7, seed: 1 });
+  sim.hire(f, 'fast');
+  for (let n = 0; !f.over && f.t < 40 && f.nestAlive; n++) sim.step(f, { x: f.cart.x + (Math.floor(n / 30) % 2 ? 0.65 : -0.65), y: f.cart.y + 0.5 });
+  check(f.nestAlive, `the fast one passes the nest (${f.t.toFixed(2)} s)`);
+  // The end card: a field cleared before the rain but short of the first star says how short, not that the rain won.
+  const page = await readFile(new URL('./main.js', import.meta.url), 'utf8');
+  const at = page.indexOf("  $('endTitle').textContent"), title = page.slice(at, page.indexOf(';', at) + 1);
+  const box = {};
+  const say = (r, L) => runInNewContext(title, { $: () => box, daily: false, won: r.passed, r, L, t: (k, v) => k + (v ? ':' + v.n : '') }) && box.textContent;
+  check(say({ passed: false, why: 'cleared', kept: 88 }, { stars: [90] }) === 'endShort:2', 'a cleared field short of the star says by how much');
+  check(say({ passed: false, why: 'rain', kept: 50 }, { stars: [90] }) === 'endLost', 'a field the rain reached says the rain won');
+}
+{
   // The rival: the fast one will not work once the strong one has been hired. Sending someone home ends their work.
   const s = sim.create({ level: 8, seed: 1 });
   check(sim.hire(s, 'strong') === 'hired', 'hire the strong one');
