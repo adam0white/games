@@ -49,7 +49,6 @@ function checkLab(records) {
     assert.equal(record.runSource, 'agent');
     if (record.kind !== 'run') continue;
     const { data } = record;
-    assert.deepEqual(data.trace ?? [], [], 'a pointer or keyboard trace was uploaded');
     for (const part of [data, data.sofar].filter(Boolean)) {
       if (part.start) {
         assert.deepEqual(Object.keys(part.start).sort(), ['lang', 'look', 'sound', 'stage']);

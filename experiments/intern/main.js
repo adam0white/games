@@ -15,7 +15,7 @@ import { onLeave, isPauseKey } from '../kit/pause.js';
 const SAVE = 'intern:run:v1';
 const SCENES = ['bench', 'workshop', 'business', 'company', 'conglomerate', 'world', 'planets'];
 const $ = id => document.getElementById(id);
-const recorder = lab('intern', { lang, trace: false });
+const recorder = lab('intern', { lang });
 const rec = home(recorder, { lang, slug: 'intern', back: ['#back'] });
 const options = settings('intern', {
   look: { values: ['print', 'blueprint'], def: 'print' },

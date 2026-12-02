@@ -39,7 +39,7 @@ Run `node experiments/intern/bots.mjs` for a 30-minute comparison. The sensible 
   | `unfrozen-ending` | The clock advances after the final arrival |
 
 - `node experiments/kit/check/phone.mjs intern` runs the game and hint in WebKit iPhone and Chromium Pixel emulation. Touch and keyboard inputs perform a bad fit, a correction, the solo, later bench work, all handoffs and all three deliveries. The test advances the browser clock between actions. It checks 320 × 568 controls in English and Turkish, reduced motion, a reload during a commission, a stale second tab and a final flight that lands while the cover is open.
-- The phone check intercepts the lab endpoint. It checks the event fields, an empty input trace, all six prestige records, and a single finish after reopening the ledger. The kit adds its usual transport and session metadata. Production ingestion has not been exercised.
+- The phone check intercepts the lab endpoint. It checks the event fields (the kit records the usual input trace), all six prestige records, and a single finish after reopening the ledger. The kit adds its usual transport and session metadata. Production ingestion has not been exercised.
 - `npm run check:lane` covers the repository lane. Intern is a static experiment. It has no game-package install, engine dependency or release manifest.
 
 The final local run passed all 18 simulation checks, all four game and hint checks across the two browser engines, and all 247 repository tests. Each named mutation exited 1 on its own targeted assertion.
