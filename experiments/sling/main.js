@@ -3,7 +3,7 @@ import { DT, RADIUS, LEVELS, KINDS, KIND_IDS, level, daily as dailyGarden, keepD
 import { WORDS } from './words.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
-import { onLeave, isPauseKey } from '../kit/pause.js';
+import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { hint } from '../kit/hint.js';
 import { noZoom } from '../kit/zoom.js';
@@ -289,13 +289,14 @@ function fling(dx, dy) {
   updateHud(); pouch();
 }
 addEventListener('keydown', e => {
-  if (e.target instanceof HTMLInputElement) return;
+  if (e.target instanceof HTMLInputElement || onControl(e)) return; // Space on Pause pauses: it never slings
   if (isPauseKey(e)) { e.preventDefault(); if (screen === 'paused') resume(); else pause(); return; }
   if (screen !== 'play' || !s || busy(s) || s.status !== 'play') return;
   const k = e.key;
-  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Tab', 'r', 'R', '1', '2', '3'].includes(k)) return;
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'f', 'F', 'r', 'R', '1', '2', '3'].includes(k)) return;
   e.preventDefault();
-  if (k === 'Tab') { select(s, (s.selected + 1) % s.flowers.length); s.events.length = 0; fx('select', () => tone(540, 0.06, 0.03)); }
+  if (k === 'f' || k === 'F') { // not Tab: Tab and Shift+Tab move between Pause and the seed buttons
+    select(s, (s.selected + 1) % s.flowers.length); s.events.length = 0; fx('select', () => tone(540, 0.06, 0.03)); }
   else if (k === ' ') { if (!e.repeat) fling(keyAim.dx, keyAim.dy); }
   else if (k === 'r' || k === 'R') begin(isDaily, at);
   else if ('123'.includes(k)) pick(KIND_IDS[Number(k) - 1]);

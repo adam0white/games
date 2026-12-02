@@ -546,7 +546,7 @@ function draw(alpha) {
   const left = s.L.time - s.t, gloom = Math.min(0.3, Math.max(0, 12 - Math.max(0, left)) / 12 * 0.16 + (s.t >= s.L.time ? 0.05 + 0.09 * Math.min(1, (s.t - s.L.time) / s.sweep) : 0));
   if (gloom > 0) { g.fillStyle = `rgba(40,46,64,${gloom})`; g.fillRect(0, 0, W, H); }
   if (dusk) { const d = g.createLinearGradient(0, 0, 0, H); d.addColorStop(0, 'rgba(255,140,60,0.20)'); d.addColorStop(1, 'rgba(70,40,110,0.22)'); g.fillStyle = d; g.fillRect(0, 0, W, H); }
-  if (flash) { g.fillStyle = `rgba(255,255,255,${flash * 0.6})`; g.fillRect(0, 0, W, H); }
+  if (flash && !calm) { g.fillStyle = `rgba(255,255,255,${flash * 0.6})`; g.fillRect(0, 0, W, H); } // reduced motion: no full-screen flash; the rain banner and gloom stay
   for (const f of floats) { g.globalAlpha = 1 - f.t; text(f.text, f.x, f.y - f.t * 40, f.big ? 20 : 16, f.col); g.globalAlpha = 1; }
   for (const r of ripple) { g.strokeStyle = `rgba(255,255,255,${0.7 * (1 - r.t / 0.5)})`; g.lineWidth = 3; ell(g, r.x, r.y, 10 + r.t * 50, 10 + r.t * 50); g.stroke(); }
   if (banner && screen === 'play') drawBanner();

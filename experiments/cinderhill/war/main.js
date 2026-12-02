@@ -440,6 +440,12 @@ document.body.dataset.nest = set.get('nest');
 function setNest(on) { nestOpen = on; document.body.dataset.nest = set.get('nest'); document.body.classList.toggle('nest', on); $('nestBtn').setAttribute('aria-pressed', String(on)); $('diet').classList.toggle('on', on); if (on) $('route').classList.remove('on'); if (running) rec.event('nest', { on: on ? 1 : 0, at: sim.tick }); requestAnimationFrame(resize); }
 for (const b of document.querySelectorAll('[data-tool]')) b.addEventListener('click', () => setTool(b.dataset.tool));
 $('nestBtn').addEventListener('click', () => setNest(!nestOpen));
+// A closed sheet is see-through and takes no taps: make it inert too, so Tab never stops on its hidden buttons.
+// Focus inside a sheet that closes goes back to its opener: the Nest button, or the tool in use for a trail.
+for (const sheet of document.querySelectorAll('.sheet')) {
+  const sync = () => { const on = sheet.classList.contains('on'); if (!on && sheet.contains(document.activeElement)) (sheet.id === 'diet' ? $('nestBtn') : document.querySelector('[data-tool][aria-pressed="true"]') ?? $('nestBtn'))?.focus(); sheet.inert = !on; };
+  new MutationObserver(sync).observe(sheet, { attributes: true, attributeFilter: ['class'] }); sync();
+}
 function order(o) { const id = host.order({ ...o, team: ME }); if (running) rec.event('order', { at: sim.tick, t: o.type, k: o.kind ?? null, l: o.level ?? o.share ?? o.on ?? null, n: o.points ? o.points.length / 2 : null }); return id; }
 $('raise').addEventListener('click', () => { setNest(true); document.querySelector('#diet .tabs [data-tab="young"]').click(); if (!g(ME, CG.DIET)) toast('Pick how many of the young become soldiers. Each costs meat.', 3600); });
 $('recall').addEventListener('click', () => { const on = !g(ME, CG.RECALL); order({ type: CMD.RECALL, on: on ? 1 : 0 }); toast(on ? 'Everyone comes home' : 'Recall off: ants go back to their trails'); tone(on ? 330 : 520, 0.2, 0.05, 'triangle', on ? -120 : 160); });

@@ -476,8 +476,13 @@ async function sizes(browser) {
         await page.keyboard.press('Space'); await settle(page);
         st = await state(page);
         assert.equal(st.state.flowers.length, 2, 'the keyboard slings and grows a flower');
+        await page.keyboard.press('f');
+        assert.equal((await state(page)).state.selected, (st.state.selected + 1) % 2, 'F changes the flower');
         await page.keyboard.press('Tab');
-        assert.equal((await state(page)).state.selected, (st.state.selected + 1) % 2, 'Tab changes the flower');
+        assert.notEqual(await page.evaluate(() => document.activeElement.tagName), 'BODY', 'Tab leaves the board for the buttons (no keyboard trap)');
+        await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');
+        assert.notEqual(await page.evaluate(() => document.activeElement.tagName), 'BODY', 'Shift+Tab too');
+        await page.evaluate(() => document.activeElement.blur());
         await page.keyboard.press('Escape');
         assert.equal((await state(page)).screen, 'paused'); await page.click('#resume');
         await page.keyboard.press('r');
