@@ -437,3 +437,19 @@ test('turnstile: an existing guest is never checked', async t => {
   }
   assert.equal(seen.length, 0);
 });
+
+// Sweep 2026-12-02: a returning guest's `guest` call and `cancel` reached the one Arena object outside every limiter.
+test('a returning guest refresh counts on the status budget, and cancel on the write budget', async () => {
+  const { call, enroll, calls, env } = harness();
+  const Cookie = await enroll(), before = calls.length;
+  env.POLL_LIMIT = { limit: async () => ({ success: false }) };
+  env.JOIN_LIMIT = { limit: async () => ({ success: false }) };
+  assert.equal((await call('guest', 'POST', { Cookie })).status, 429, 'refresh refused by the status limiter');
+  assert.equal((await call('cancel', 'POST', { Cookie })).status, 429, 'cancel refused by the write limiter');
+  assert.equal(calls.length, before, 'neither reached the lobby');
+  env.POLL_LIMIT = { limit: async () => ({ success: true }) };
+  env.JOIN_LIMIT = { limit: async () => ({ success: true }) };
+  assert.equal((await call('guest', 'POST', { Cookie })).status, 200);
+  assert.equal((await call('cancel', 'POST', { Cookie })).status, 200);
+  assert.deepEqual(calls.slice(before).map(c => c.action), ['status', 'cancel']);
+});

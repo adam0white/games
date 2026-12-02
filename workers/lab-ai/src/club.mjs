@@ -80,9 +80,13 @@ export function clubVouch(sql, r, id, s, day) {
 }
 
 // ---------- inside a club's own object ----------
-/** Is there a club here? Only reads: in an object with no club the table is missing, the read throws, and nothing is stored. */
+/** Is there a club here? Only reads: in an object with no club the table is missing, the read throws, and nothing is stored.
+ * Any other failed read is thrown on (sweep 2026-12-02): taken as "no club", one failed read let a leave delete a full club. */
 export function clubExists(sql) {
-  try { return sql.exec("SELECT 1 FROM club_meta WHERE k = 'name'").toArray().length > 0; } catch { return false; }
+  try { return sql.exec("SELECT 1 FROM club_meta WHERE k = 'name'").toArray().length > 0; } catch (error) {
+    if (/no such table/i.test(String(error?.message ?? error))) return false;
+    throw error;
+  }
 }
 function clubTables(sql) {
   sql.exec('CREATE TABLE IF NOT EXISTS club_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');

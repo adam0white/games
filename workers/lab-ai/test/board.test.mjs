@@ -226,7 +226,7 @@ test('all six boards have independent rows and cache entries; unlisted games rem
   assert.equal((await handleBoard(get({ path: '/lab-api/board/lantern-race' }), env, c)).status, 404);
 });
 
-test('closed boards (2026-11-30): no page, so every post is refused with 410; reads and stored rows stay', async () => {
+test('closed boards (2026-11-30): no page, so scores and tickets are refused with 410; reads stay; a removal is taken', async () => {
   assert.deepEqual(CLOSED, ['breath', 'matchmaker', 'lantern-fp', 'ant-swarm', 'sling']);
   const env = fakeEnv(), R = n => `run-${String(n).padStart(20, '0')}`;
   for (const game of CLOSED) {
@@ -235,13 +235,20 @@ test('closed boards (2026-11-30): no page, so every post is refused with 410; re
     else assert.ok(!existsSync(new URL(`../../../experiments/${game}/`, import.meta.url)), `${game} has no page; a page back means its board opens again`);
     const path = `/lab-api/board/${game}`;
     boardPut(env.BOARD.get(game).sql, { id: ID(1), n: 'Old', s: 7 }, Date.now());
-    for (const body of [{ id: ID(2), n: 'Mallory', s: 1_000_000 }, { start: true, r: R(1) }, { id: ID(1), remove: true }, { id: ID(2), n: 'M', s: 5, r: R(1) }]) {
+    for (const body of [{ id: ID(2), n: 'Mallory', s: 1_000_000 }, { start: true, r: R(1) }, { id: ID(2), n: 'M', s: 5, r: R(1) }]) {
       const res = await handleBoard(req(body, { path }), env, ctx());
       assert.equal(res.status, 410, `${game}: ${JSON.stringify(body)}`); assert.deepEqual(await res.json(), { error: 'closed' });
     }
     assert.deepEqual(await (await handleBoard(get({ path }), env, ctx())).json(), { rows: [{ n: 'Old', s: 7 }] }, `${game}: the stored row stays`);
+    // Sweep 2026-12-02: until then the removal got 410 too, and the row stayed on a board that is still read.
+    const cache = fakeCache();
+    await handleBoard(get({ path }), env, ctx(), { cache });
+    const gone = await handleBoard(req({ id: ID(1), remove: true }, { path }), env, { waitUntil: p => p }, { cache });
+    assert.equal(gone.status, 200, `${game}: a removal is taken`);
+    assert.deepEqual(await (await handleBoard(get({ path }), env, ctx(), { cache })).json(), { rows: [] }, `${game}: and the row is gone at once`);
+    assert.equal((await handleBoard(req({ id: ID(1), n: 'Old', s: 8 }, { path }), env, ctx())).status, 410, `${game}: no score after it`);
   }
-  assert.deepEqual(env.keys, [], 'a closed board is refused before the limiter is spent');
+  assert.deepEqual(env.keys, CLOSED.map(() => `board:203.0.113.5`), 'only the removals spend the limiter');
   for (const game of BOARD.games.filter(g => !CLOSED.includes(g))) assert.ok(existsSync(new URL(`../../../experiments/${game}/index.html`, import.meta.url)), `${game} is open and has a page`);
 });
 
@@ -395,4 +402,31 @@ test('new ids per address: at most BOARD.perAddressNew a day on a board; others,
   const dump = JSON.stringify(db.prepare('SELECT * FROM newby').all());
   assert.ok(!dump.includes('203.0.113') && /"who":"[0-9a-f]{32}"/.test(dump), 'only a hash, only today');
   assert.equal(db.prepare('SELECT COUNT(*) AS c FROM newby').get().c, 1);
+});
+
+// Sweep 2026-12-02: a new id was found by its absence from the kept rows, so a player whose score fell below BOARD.keep
+// was charged as a new id on every run, and an address ran out of its BOARD.perAddressNew with one player.
+test('a player trimmed below the kept rows is not a new id again that day', async () => {
+  const env = fakeEnv({ perIp: 1000 }), now = Date.UTC(2026, 11, 2, 12), deps = { now: () => now }, sql = env.BOARD.get('lantern').sql;
+  for (let i = 1; i <= BOARD.keep; i++) boardPut(sql, { id: ID(1000 + i), n: 'High', s: 10_000 + i }, now);
+  const post = async (id, ip = '203.0.113.5') => (await handleBoard(req({ id, n: 'Low', s: 5 }, { ip }), env, ctx(), deps)).status;
+  for (let run = 1; run <= BOARD.perAddressNew + 1; run++) assert.equal(await post(ID(1)), 200, `run ${run} of one player`);
+  assert.equal(sql.db.prepare('SELECT n FROM newby').get().n, 1, 'one admission');
+  assert.equal(sql.db.prepare('SELECT COUNT(*) AS c FROM scores WHERE id = ?').get(ID(1)).c, 0, 'the low score is still trimmed');
+  for (let i = 2; i <= BOARD.perAddressNew; i++) assert.equal(await post(ID(i)), 200);
+  assert.equal(await post(ID(BOARD.perAddressNew + 1)), 429, 'distinct new ids from one address are still capped');
+});
+
+test('a post the admission caps refuse costs no replay and keeps its ticket; a returning player is replayed', () => {
+  const sql = fakeSql(), now = Date.UTC(2026, 11, 2, 12), day = '2026-12-02', who = 'a'.repeat(32), R = n => `run-${String(n).padStart(20, '0')}`;
+  for (let i = 1; i <= BOARD.perAddressNew; i++) assert.equal(boardPut(sql, { id: ID(i), n: 'P', s: 1 }, now, undefined, false, day, { who }).ok, true);
+  let replays = 0; const prove = () => { replays++; return true; };
+  boardStart(sql, R(1), now - 60_000);
+  const late = { id: ID(99), n: 'New', s: 5, r: R(1), p: {} };
+  assert.equal(boardPut(sql, late, now, undefined, true, day, { prove, who }).why, 'address');
+  assert.equal(replays, 0, 'no replay for a refused new id');
+  assert.equal(sql.exec('SELECT 1 FROM runs WHERE r = ?', R(1)).toArray().length, 1, 'the ticket is not spent');
+  boardStart(sql, R(2), now - 60_000);
+  assert.equal(boardPut(sql, { id: ID(1), n: 'P', s: 5, r: R(2), p: {} }, now, undefined, true, day, { prove, who }).ok, true);
+  assert.equal(replays, 1, 'a returning player is replayed');
 });

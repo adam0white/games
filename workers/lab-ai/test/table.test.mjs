@@ -338,3 +338,20 @@ test('pitch: the referee rules are pinned to their version', async () => {
   let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
   assert.equal(h >>> 0, 3360212690, 'pitch rules changed: raise REFEREE_VERSION and main.js table version together, then pin the new hash here');
 });
+
+// Sweep 2026-12-02: every open socket counted toward the 16, with no deadline to take a seat, so silent sockets kept
+// friends out of a table. Now an unseated socket past TABLE.helloMs gives its place up when another socket arrives.
+test('silent sockets past the hello deadline give their places up; a seated socket stays', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 2, 12) });
+  ctx = context(); const room = new Table(ctx, {});
+  const seated = await raw(room); await say(room, seated, { t: 'hi', n: 'Ada', k: key('a'), v: 1 });
+  const silent = []; for (let i = 0; i < 15; i++) silent.push(await raw(room));
+  const early = await raw(room); assert.equal(early.closed?.code, 4001, 'full while the silent sockets are young');
+  t.mock.timers.tick(TABLE.helloMs);
+  const friend = await raw(room);
+  assert.equal(friend.closed, undefined, 'a friend gets in');
+  assert.ok(silent.every(ws => ws.closed?.code === 4005), 'the silent sockets are closed');
+  assert.equal(seated.closed, undefined, 'the seated socket stays');
+  await say(room, friend, { t: 'hi', n: 'Bo', k: key('b'), v: 1 });
+  assert.equal(friend.frames[0].t, 'you'); assert.equal(friend.frames[0].seat, 1);
+});

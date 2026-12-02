@@ -547,7 +547,7 @@ at once and still counts against the day's new-player cap. A cached read can be 
   1/81 s, the quick pace; less one tick per throw). The ticket must also be as old as the replay's ticks at the quick
   pace, less one second. A post without `p` (a page from before this change, on either board) gets 422. `p` is not stored.
 - **Review fixes (2026-12-01).** `sling` is in `CLOSED`: the page posts only to `sling-daily`, so the old board answers
-  every POST with 410. Before the garden is built, the ticket must be as old as the last throw's tick at the quick pace
+  every POST with 410 (since 2026-12-02 a removal is the exception: it is taken, so a stored row can always go). Before the garden is built, the ticket must be as old as the last throw's tick at the quick pace
   (the replay runs at least that long), so a too-young ticket costs no build and no replay. A proof that fails spends its
   ticket (it goes to `done` with no id, so no later post matches it and a start does not open it again): one ticket buys
   at most one replay.

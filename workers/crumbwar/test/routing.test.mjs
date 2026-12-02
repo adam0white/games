@@ -223,3 +223,21 @@ test('health and socket joins apply their rate limits to IPv6 prefixes', async (
     assert.deepEqual(statuses, [200, 429, 200], path);
   }
 });
+
+// Sweep 2026-12-02: the Room constructor made its `mark` table, so a resume for any well-formed room name the directory
+// never issued left storage behind. The table is now made by the first mark of a running room.
+test('a room nobody joined stores nothing; a running room still leaves its mark', async () => {
+  const { DatabaseSync } = await import('node:sqlite'), { Room } = await import('./helpers/room.mjs');
+  const db = new DatabaseSync(':memory:'), tables = () => db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(r => r.name);
+  const sql = { exec: (q, ...b) => { const st = db.prepare(q); const rows = /^\s*SELECT/i.test(q) ? st.all(...b) : (st.run(...b), []); return { toArray: () => rows }; } };
+  const alerts = [], ctx = { getWebSockets: () => [], acceptWebSocket() {}, waitUntil() {}, storage: { sql } };
+  const env = { VERSION: { id: 'v1' }, DIRECTORY: { getByName: () => ({ report: async () => {}, alert: async (...a) => { alerts.push(a[0]); } }) } };
+  const room = new Room(ctx, env);
+  for (const mode of ['classic', 'haul']) await room.fetch(new Request(`https://room/?name=weur-77&mode=${mode}&resume=0123456789abcdef&explicit=1`)).catch(() => {});
+  assert.deepEqual(tables(), [], 'no table for a room nobody joined');
+  const running = new Room(ctx, env); running.name = 'weur-77'; running.mode = 'classic'; running.world = {}; running.mark();
+  assert.deepEqual(tables(), ['mark']);
+  new Room(ctx, { ...env, VERSION: { id: 'v2' } });
+  assert.deepEqual(alerts, [], 'a redeploy is logged, not alerted');
+  assert.deepEqual(db.prepare('SELECT COUNT(*) AS c FROM mark').get().c, 0, 'the mark was read and cleared');
+});

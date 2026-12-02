@@ -30,8 +30,9 @@ export class Room extends DurableObject {
     // memory was lost while the room ran: Cloudflare reset it for using too much CPU, moved it, or new code was
     // deployed. The mark names the code version, so a deploy is told apart from a reset. See DECISIONS.md, "Alerts".
     this.version = env.VERSION?.id || 'dev';
+    // The table is made by the first mark (sweep 2026-12-02): a room name nobody joined, such as a resume for a room the
+    // directory never issued, then stores nothing. An object with no table throws here, which means no mark.
     try {
-      ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS mark (k TEXT PRIMARY KEY, v TEXT)');
       const row = ctx.storage.sql.exec("SELECT v FROM mark WHERE k = 'run'").toArray()[0];
       if (row) {
         ctx.storage.sql.exec('DELETE FROM mark');
@@ -57,6 +58,7 @@ export class Room extends DurableObject {
   mark() {
     const w = this.haul?.state ?? this.world;
     try {
+      if (w) this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS mark (k TEXT PRIMARY KEY, v TEXT)');
       if (w) this.ctx.storage.sql.exec("INSERT OR REPLACE INTO mark VALUES ('run', ?)", JSON.stringify({ name: this.name, mode: this.mode, version: this.version, at: Date.now(), people: this.people(), rate: this.rate ?? C.TICK_HZ }));
       else this.ctx.storage.sql.exec('DELETE FROM mark');
     } catch {}

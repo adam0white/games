@@ -9,13 +9,15 @@ export const ROOM = { games: ['lantern-race'], sockets: 8, bytes: 200, messages:
 // nothing stored. Thumb Duel plays one seeded duel on two phones in lockstep through one (experiments/kit/lockstep.js).
 // A duel sends its inputs about 20 times a second, so its rolling-second limit is 30 rather than the race's 12.
 export const RELAY = { duel: { sockets: 2, messages: 30, ints: 64 } };
+// Own entries only (sweep 2026-12-02): a plain lookup took /room/constructor/ABCD for a relay game.
+export const isRelay = game => Object.hasOwn(RELAY, game);
 export function roomName(path) {
   const m = /^\/lab-api\/room\/([a-z-]+)\/(open|[A-Z]{4})$/.exec(path);
-  if (m && RELAY[m[1]]) return m[2] === 'open' ? null : `${m[1]}/${m[2]}`; // a relay room is for friends with a code only
+  if (m && isRelay(m[1])) return m[2] === 'open' ? null : `${m[1]}/${m[2]}`; // a relay room is for friends with a code only
   return m && ROOM.games.includes(m[1]) ? `${m[1]}/${m[2]}` : null;
 }
 export const gameOf = name => String(name ?? '').split('/')[0];
-export const limitsOf = game => RELAY[game] ?? ROOM;
+export const limitsOf = game => (isRelay(game) ? RELAY[game] : ROOM);
 // A seat key the page keeps for one code, sent as ?k= on the upgrade: a phone that comes back replaces its own
 // stale socket instead of finding the room full. Kept in the socket attachment only.
 export const seatKey = v => typeof v === 'string' && /^[a-z0-9]{16,40}$/.test(v) ? v : null;

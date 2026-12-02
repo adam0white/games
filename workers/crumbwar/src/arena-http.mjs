@@ -9,7 +9,8 @@ import { checkNewGuest } from './turnstile.mjs';
 const reads = new Set(['status', 'board', 'play']);
 const writes = new Set(['guest', 'profile', 'join', 'cancel', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock']);
 // `profile` too (2026-11-30): one Arena object serves every guest, and an alias change is a write to it.
-const limited = new Set(['join', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock', 'profile']);
+// `cancel` too (sweep 2026-12-02): it updates the guest's row in the same object.
+const limited = new Set(['join', 'cancel', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock', 'profile']);
 // `status` and `play` cannot share the 60 a minute limit: a queued page polls every second, and a dropped match page
 // redials every 500 ms for 22 s, where a refused redial is a forfeit. Each counts on its own key against POLL_LIMIT
 // (600 a minute per address), so polling tabs never use up the redials. See DECISIONS.md, "Round 2".
@@ -96,6 +97,10 @@ export async function arenaFetch(request, env, fetcher = fetch) {
     return new Response(null, { status: 307, headers: { Location: url.href, 'Cache-Control': 'private, no-store' } });
   }
   if (!guest.id && action === 'status') return json(null);
+  // A returning guest's `guest` call is a status read of the lobby (below), so it counts on the status budget (sweep 2026-12-02).
+  if (guest.id && action === 'guest' && await readOverLimit(env, request, 'arena-status', env.POLL_LIMIT)) {
+    return fail(429, 'Too many requests. Try again in a minute.', { 'Retry-After': '60' });
+  }
   if (!guest.id && action !== 'guest') return fail(401, 'Join as a guest first.');
   if ((limited.has(action) || !guest.id) && await overLimit(env, request, 'arena')) {
     return fail(429, 'Too many joins. Try again in a minute.', { 'Retry-After': '60' });
