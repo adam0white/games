@@ -19,7 +19,7 @@ function page() {
     // ?labdebug=1: a send failure shows its line (without it, only in the console; see the quiet test below).
     location: { hostname: 'play.adamwhite.work', search: '?labdebug=1' },
     navigator: { doNotTrack: null, globalPrivacyControl: false },
-    document: { createElement: el, body, documentElement: el(), visibilityState: 'visible' },
+    document: { ...el(), createElement: el, body, documentElement: el(), visibilityState: 'visible' },
     addEventListener() {}, innerWidth: 400,
   };
   // Node has its own navigator and localStorage getters; replace them for this test file only.
@@ -201,6 +201,7 @@ test('an expired queued record is removed without being sent', async () => {
   await settle(() => localStorage.getItem('hf-lab-kit-queue') === null);
   await settle();
   assert.equal(up.seen.length, 0, 'nothing expired or worn out was sent');
+  assert.equal(localStorage.getItem('hf-lab-kit-queue'), null, 'expired records are removed from storage');
 });
 
 // At most two sends at once per page (2026-11-29: one phone sent ~13 records within 3 s and the lab's counters answered
@@ -308,6 +309,69 @@ test('a record waiting for a place is not sent once recording is switched off, e
   assert.deepEqual(up.calls.map(c => c.r.data.events[0].type).sort(), ['a', 'b'], 'c is never posted');
 });
 
+test('recording opt-out survives quota errors', async () => {
+  for (const permanent of [false, true]) {
+    page();
+    const { lab } = await load(), up = await server(() => [200]);
+    const rec = lab('game-a', { fetch: up.fetch }), card = document.createElement('div');
+    rec.notice(card); rec.toggle(card);
+    localStorage.setItem('hf-lab-player', 'a'.repeat(32));
+    const write = localStorage.setItem;
+    localStorage.setItem = (key, value) => {
+      if (key === 'hf-lab-recording-off' && (permanent || localStorage.getItem('hf-lab-player'))) throw new DOMException('full', 'QuotaExceededError');
+      write(key, value);
+    };
+    const input = card.children[1].children[0]; input.checked = false; input.listeners.change();
+    assert.equal(rec.on, false);
+    assert.equal(input.checked, false);
+    assert.equal(localStorage.getItem('hf-lab-recording-off'), permanent ? null : '1');
+    rec.start(); rec.end('dawn');
+    await settle();
+    assert.equal(up.seen.length, 0);
+  }
+});
+
+test('another tab cannot send or continue a run revoked by the recording switch', async () => {
+  page();
+  const { lab } = await load(), other = await load(), up = handLab();
+  const a = lab('game-a', { fetch: up.fetch }), b = other.lab('game-b', { fetch: up.fetch });
+  const card = document.createElement('div'); a.notice(card); b.notice(card); b.toggle(card);
+  a.event('first'); a.event('second'); a.event('revoked'); a.start({ revoked: true });
+  await until(() => up.calls.length === 2);
+  const input = card.children[2].children[0]; input.checked = false; input.listeners.change();
+  input.checked = true; input.listeners.change();
+  up.calls.forEach(c => c.answer({ status: 200 }));
+  a.end('revoked');
+  a.start({ fresh: true }); a.end('fresh');
+  await until(() => up.calls.length >= 4);
+  assert.deepEqual(up.calls.slice(2).map(c => c.r.data.outcome ?? 'events').sort(), ['events', 'fresh']);
+  assert.notEqual(up.calls[0].r.player, up.calls[2].r.player);
+});
+
+test('switching off retires the open run and starts a new recording session', async () => {
+  page();
+  const { lab } = await load(), up = await server(() => [200]);
+  const rec = lab('game-a', { fetch: up.fetch }), card = document.createElement('div');
+  rec.notice(card); rec.toggle(card);
+  rec.start(); rec.end('complete');
+  await until(() => rec.sent === 2);
+  const complete = up.seen.find(r => r.data.outcome === 'complete');
+  rec.start({ old: true });
+  document.visibilityState = 'hidden'; document.listeners.visibilitychange();
+  document.visibilityState = 'visible'; document.listeners.visibilitychange();
+  await until(() => rec.sent === 3);
+  assert.deepEqual(up.seen[2].data.sofar.start, { old: true });
+  const input = card.children[1].children[0]; input.checked = false; input.listeners.change();
+  input.checked = true; input.listeners.change();
+  rec.end('revoked');
+  rec.start({ fresh: true }); rec.end('fresh');
+  await until(() => rec.sent === 5);
+  assert.ok(!up.seen.some(r => r.data.outcome === 'revoked'));
+  const fresh = up.seen.find(r => r.data.outcome === 'fresh');
+  for (const key of ['player', 'session', 'runId']) assert.notEqual(fresh[key], complete[key], key);
+  assert.deepEqual(fresh.data.start, { fresh: true });
+});
+
 test('a record accepted while the notice showed still goes when the page swaps in a detached notice', async () => {
   page();
   const { lab } = await load();
@@ -331,6 +395,7 @@ test('a drained record that answers after the timeout is settled by that answer;
   const { lab } = await load(source);
   const old = { r: { v: 2, id: 'a'.repeat(32), player: 'b'.repeat(32), session: 'c'.repeat(32), runId: 'd'.repeat(32), game: 'game-a', kind: 'run', at: Date.now(), data: { events: [{ type: 'q' }] } }, n: 0 };
   const next = { r: { ...old.r, id: 'f'.repeat(32) }, n: 0 };
+  localStorage.setItem('hf-lab-player', old.r.player);
   localStorage.setItem('hf-lab-kit-queue', JSON.stringify([old, next]));
   const up = handLab();
   const rec = lab('game-a', { fetch: up.fetch });
@@ -362,6 +427,7 @@ test('a drained record that hangs gives its place up after the timeout', async (
   page();
   const { lab } = await load(SOURCE.replace('30000', '1000'));
   const old = { r: { v: 2, id: 'a'.repeat(32), player: 'b'.repeat(32), session: 'c'.repeat(32), runId: 'd'.repeat(32), game: 'game-a', kind: 'run', at: Date.now(), data: { events: [{ type: 'q' }] } }, n: 0 };
+  localStorage.setItem('hf-lab-player', old.r.player);
   localStorage.setItem('hf-lab-kit-queue', JSON.stringify([old]));
   const up = handLab();
   const rec = lab('game-a', { fetch: up.fetch });
@@ -372,6 +438,22 @@ test('a drained record that hangs gives its place up after the timeout', async (
   await until(() => up.calls.length === 3, 800); // well before x's own timeout could free a place
   await new Promise(done => setTimeout(done, 50));
   assert.equal(up.calls.length, 3, 'both places are free for new records, and only two go');
+});
+
+test('the kit self-test storage cannot consume genuine queued play', async () => {
+  page();
+  const storage = { localStorage, sessionStorage };
+  page();
+  const { lab } = await load(), down = await server(() => ['throw']), up = await server(() => [200]);
+  const game = lab('game-a', { fetch: down.fetch }); game.notice(document.createElement('div')); game.event('genuine');
+  await settle(() => down.seen.length === 1);
+  const before = new Map(localStorage.m);
+  const selftest = lab('kit-selftest', { fetch: up.fetch, storage }), card = document.createElement('div');
+  selftest.notice(card); selftest.toggle(card); selftest.event('synthetic');
+  await settle(() => selftest.sent > 0);
+  const input = card.children[1].children[0]; input.checked = false; input.listeners.change();
+  assert.deepEqual(up.seen.map(r => r.game), ['kit-selftest']);
+  assert.deepEqual(localStorage.m, before);
 });
 
 test('switching off in one recorder stops the waiting sends of another on the page', async () => {

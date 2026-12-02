@@ -19,6 +19,7 @@ export function drag(el, { playing, paused, resume, from, travel, aim, mouse, se
   let hold = null, startTap = null;
   const anchor = e => { hold = { id: e.pointerId, x0: e.clientX, x: e.clientX, from: from() }; };
   el.addEventListener('pointerdown', e => {
+    if (hold && e.pointerType !== 'mouse') return; // a second finger neither takes nor ends the first one's steering
     if (paused()) { resume(); startTap = { id: e.pointerId, x: e.clientX, y: e.clientY }; anchor(e); return; }
     if (!playing()) return;
     startTap = null;
@@ -32,7 +33,10 @@ export function drag(el, { playing, paused, resume, from, travel, aim, mouse, se
     if (!hold || e.pointerId !== hold.id) return;
     hold.x = e.clientX; aim(hold.from + travel(e.clientX - hold.x0));
   });
-  for (const type of ['pointerup', 'pointercancel']) el.addEventListener(type, e => { if (e.pointerType !== 'mouse') startTap = null; if (hold && e.pointerId === hold.id) hold = null; });
+  for (const type of ['pointerup', 'pointercancel']) el.addEventListener(type, e => {
+    if (e.pointerType !== 'mouse' && startTap?.id === e.pointerId) startTap = null;
+    if (hold?.id === e.pointerId) hold = null;
+  });
   return {
     drop() { hold = null; },
     reset() { hold = null; startTap = null; },

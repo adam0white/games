@@ -370,7 +370,7 @@ test('a first visit and a first tick under Do Not Track are not marked as a swit
 });
 
 test('known bad case: marking every new id after a tick also marks a first tick under Do Not Track', async () => {
-  const broken = mutate("if (get('localStorage', OFF) === '1' && !isHex(get('localStorage', PLAYER)))", "if (!isHex(get('localStorage', PLAYER)))");
+  const broken = mutate("if ((optedOutHere || get('localStorage', OFF) === '1') && !isHex(get('localStorage', PLAYER)))", "if (!isHex(get('localStorage', PLAYER)))");
   const p = page(); navigator.doNotTrack = '1';
   const { mod, seen, fetch } = await lab(broken);
   const rec = mod.lab('lantern', { fetch }); rec.notice(p.el('DIV'));

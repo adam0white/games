@@ -105,14 +105,18 @@ export function lockstep({ id = 0, delay = 6, resendMs = 400, keepChecks = 32, a
       // that are never stepped and never deleted.
       if (!Number.isInteger(first) || !Number.isInteger(count) || count < 0 || first + count - 1 > tick + ahead) return false;
       let at = 6, prev = null;
+      const inputs = [];
       for (let n = 0; n < count; n++) {
         if (at >= q.length) return false;
         let ints;
         if (q[at] === -1) { if (!prev) return false; ints = prev; at += 1; }
         else { const len = q[at]; if (!Number.isInteger(len) || len < 0 || at + 1 + len > q.length) return false; ints = q.slice(at + 1, at + 1 + len); at += 1 + len; }
-        const t = first + n;
-        if (t >= tick && t >= start && !theirs.has(t)) theirs.set(t, ints);
+        inputs.push(ints);
         prev = ints;
+      }
+      for (let n = 0; n < inputs.length; n++) {
+        const t = first + n;
+        if (t >= tick && t >= start && !theirs.has(t)) theirs.set(t, inputs[n]);
       }
       while (theirs.has(have + 1)) have++;
       if (Number.isInteger(ack) && ack > peerAck) {

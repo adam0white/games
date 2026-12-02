@@ -13,12 +13,13 @@ async function beacon({ path, search = '', gpc = false, source = SOURCE }) {
   const globals = {
     window: globalThis, innerWidth: 400, document: { referrer: 'https://news.ycombinator.com/item?id=1' },
     location: { hostname: 'play.adamwhite.work', pathname: path, search },
-    navigator: { globalPrivacyControl: gpc, doNotTrack: null, webdriver: false, sendBeacon: (url, body) => { sent.push([url, String(body)]); return true; } },
+    navigator: { globalPrivacyControl: gpc, doNotTrack: null, webdriver: false, sendBeacon: (url, body) => { sent.push([url, body, {}]); return true; } },
+    fetch: async (url, { body, ...options }) => { sent.push([url, body, options]); },
   };
   for (const [k, value] of Object.entries(globals)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
   delete globalThis.__visitSent;
   await import(`data:text/javascript;base64,${Buffer.from(source + `\n//${Math.random()}`).toString('base64')}`);
-  return sent.map(([url, body]) => [url, Object.fromEntries(new URLSearchParams(body))]);
+  return sent.map(([url, body, options]) => [url, Object.fromEntries(new URLSearchParams(body)), options]);
 }
 
 const check = async source => {
@@ -45,6 +46,11 @@ test('the page list of campaign tokens is the Worker list', () => {
 
 test('Global Privacy Control sends no beacon', async () => {
   assert.equal((await beacon({ path: '/lantern/', gpc: true })).length, 0);
+});
+
+test('the visit request suppresses the page referrer and credentials', async () => {
+  const [[, , options]] = await beacon({ path: '/duel/', search: '?room=FIXTURE' });
+  assert.deepEqual(options, { method: 'POST', keepalive: true, referrerPolicy: 'no-referrer', credentials: 'omit' });
 });
 
 test('known bad case: the old beacon sent the full path and the raw token', async () => {

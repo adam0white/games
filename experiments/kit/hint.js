@@ -247,7 +247,7 @@ export function hint(el, { kind = 'stick', key, when, played = false, delay = 30
     press = null;
     if (e.type === 'pointerup' && when() && ++taps >= NUDGE_TAPS) idle = Math.max(idle, delay);
   };
-  const pressed = e => { if (when() && !isPauseKey(e) && !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) finish(true); };
+  const pressed = e => { if (when() && !e.repeat && !isPauseKey(e) && !['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) finish(true); };
   const hovered = e => { if (e.pointerType === 'mouse') touched(e); };
   if (!manual) {
     el.addEventListener('pointerdown', touched, true);

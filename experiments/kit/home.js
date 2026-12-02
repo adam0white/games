@@ -19,6 +19,8 @@
 //   when the page switches language. Without it the link uses ?lang=, then the player's saved choice, then the browser,
 //   so an English-only page passes { lang: () => 'en' }.
 // Never throws; a page without storage still plays. The game's own keys are never read or written.
+import { readJson } from './save.js';
+
 const HOME = '/small/', HUB = '/', FROM = 'small', RESULTS = 'hub:results', TAB = 'kit-home:from';
 // The Turkish has not been read by a native speaker.
 const WORDS = { small: { en: '‹ Small games', tr: '‹ Küçük oyunlar' }, hub: { en: 'More games', tr: 'Diğer oyunlar' } };
@@ -77,7 +79,8 @@ export function hubLink(where, { lang: given = null } = {}) { follow(given); ret
 export function homeResult(slug, outcome) {
   try {
     if (!/^[a-z0-9-]{1,40}$/.test(slug)) return false;
-    const all = JSON.parse(localStorage.getItem(RESULTS) || '{}') || {};
+    const saved = readJson(RESULTS);
+    const all = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
     const was = all[slug] && typeof all[slug] === 'object' ? all[slug] : {};
     const now = Date.now(), won = WINS.has(String(outcome));
     all[slug] = { runs: (Number(was.runs) || 0) + 1, wins: (Number(was.wins) || 0) + (won ? 1 : 0), last: String(outcome ?? 'end').slice(0, 40), at: now, wonAt: won ? now : Number(was.wonAt) || 0 };
