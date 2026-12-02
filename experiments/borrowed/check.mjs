@@ -836,7 +836,8 @@ async function languageTour(browser, device, phone) {
     page.on('pageerror', e => errors.push(String(e)));
     const folder = language === 'tr' ? WORDS_SHOTS : join(WORDS_SHOTS, 'english');
     await mkdir(folder, { recursive: true });
-    const seed = 28, decks = [0, 1, 2].map(k => chapterOf(seed, k));
+    const date = new Date(), seed = dailySeed(date.getFullYear(), date.getMonth() + 1, date.getDate());
+    const decks = [0, 1, 2].map(k => chapterOf(seed, k));
     await page.route('**/notes/button.js', route => route.fulfill({
       path: resolve(root, '../workers/feedback/public/notes/button.js'), contentType: 'text/javascript',
     }));
@@ -863,7 +864,7 @@ async function languageTour(browser, device, phone) {
       }
     });
     try {
-      await page.goto(`${base}/borrowed/?seed=${seed}&hint=hand&lang=${language}`);
+      await page.goto(`${base}/borrowed/?seed=28&lies=0&hint=hand&lang=${language}`);
       await until(page, () => window.borrowedState?.().screen === 'menu', 'localized menu');
       const tables = await page.evaluate(async () => (await import('/borrowed/words.js')).tables);
       assert.deepEqual(Object.keys(tables.en).sort(), Object.keys(tables.tr).sort(), 'both dictionaries have every key');
@@ -944,7 +945,8 @@ async function languageTour(browser, device, phone) {
       await inspect('first-island', 'play');
       // A Daily life carries a small calendar with today's day in the top strip, clear of the pause and notes buttons.
       const daily = await state(page), mark = daily.dailyMark;
-      assert.ok(daily.daily && mark?.day === new Date().getDate(), 'a Daily life shows today on a calendar while playing');
+      assert.ok(daily.daily && mark?.day === date.getDate(), 'a Daily life shows today on a calendar while playing');
+      assert.deepEqual([daily.seed, daily.lies], [seed, true], 'comparison parameters do not change the Daily');
       const apart = (a, b) => !b || a.x + a.w <= b.x || b.x + b.width <= a.x || a.y + a.h <= b.y || b.y + b.height <= a.y;
       for (const id of ['#pause', '#notes-button']) {
         const box = await page.locator(id).boundingBox({ timeout: 2000 }).catch(() => null);
@@ -1049,6 +1051,10 @@ async function languageTour(browser, device, phone) {
       await page.locator('#doneMenu').tap();
       // A found role in the gallery can be tapped: its name replaces the count line, and a button opens its keepsake page.
       await until(page, () => window.borrowedState().galleryCells?.length === 16, 'the gallery is drawn');
+      for (const height of [568, viewport.height]) {
+        await page.setViewportSize({ width: viewport.width, height });
+        await until(page, () => { const c = document.getElementById('gallery'); return c.height === Math.round(c.getBoundingClientRect().height * Math.min(2, devicePixelRatio)); }, 'gallery bitmap follows a height-only resize');
+      }
       const menuState = await state(page), found = menuState.galleryCells.filter(cell => cell.found);
       assert.equal(found.length, 3, 'three roles found in the gallery');
       await page.touchscreen.tap(found[1].x, found[1].y);
@@ -1246,9 +1252,16 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
       await p3.mouse.click(free.x, free.y);
       await until(p3, () => window.borrowedState().screen === 'puzzle', 'mouse walk to the free memory opens its puzzle', 8000);
       await waitPuzzle(p3);
+      for (const [width, height] of [[844, 390], [568, 320]]) {
+        await p3.setViewportSize({ width, height });
+        await clockMoves(p3, 'rotating the open first practice');
+      }
       await p3.keyboard.press('1');
       await until(p3, () => window.borrowedState().puzzle?.practice === false, 'the key finishes practice');
       await until(p3, () => window.borrowedState().puzzle?.settled, 'the live photos settle');
+      await p3.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { key: 's', repeat: true })));
+      assert.equal((await state(p3)).liesWon.shown, 0, 'holding the walk key cannot buy a Reveal');
+      await p3.setViewportSize({ width: 1280, height: 800 });
       await p3.keyboard.press(String(correctTap(puzzleOf(SEED, 0, 'free')) + 1));
       await until(p3, () => window.borrowedState().memoryShowing, 'the key finds the lie', 4000);
       await p3.keyboard.press(' '); // skips the memory scene
