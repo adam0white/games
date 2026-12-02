@@ -321,7 +321,7 @@ function endCard() {
   const r = s.result, won = r.passed;
   endText();
   const board = $('board');
-  if (daily) board.innerHTML = save.board.map((e, i) => `<tr class="${e.d === today && e.k === r.kept && e.n === runN ? 'me' : ''}"><td>${i + 1}.</td><td>${e.d.slice(5)}</td><td>${e.k}</td></tr>`).join('');
+  if (daily) board.innerHTML = save.board.map((e, i) => `<tr class="${e.d === today && e.k === r.kept && e.n === runN ? 'me' : ''}"><td>${i + 1}.</td><td>${t.day(e.d)}</td><td>${e.k}</td></tr>`).join('');
   else board.innerHTML = '';
   const hasNext = !daily && won;
   $('next').style.display = hasNext ? '' : 'none';

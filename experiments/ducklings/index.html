@@ -345,7 +345,7 @@ let parts = [], ripples = [], disp = new Map(), heads = new Map(), hops = new Ma
 let padGain = null;
 let sawCar = false;
 let caller = null, peepUntil = 0;
-const rec = lab('ducklings');
+const rec = lab('ducklings', { lang });
 // Opened from the small games' home (?from=small), the menu and end cards get the way back. A finished run is told to
 // the home here, with a win as 'won'; the lab keeps its own outcome words ('nest', 'lost-all', 'left').
 home(rec, { back: ['#menu > div', '#end > div'], slug: 'ducklings', lang });

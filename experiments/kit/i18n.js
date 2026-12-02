@@ -14,6 +14,12 @@
 //   setLang('tr')  switch and remember; returns the language now in use. The game redraws its own text afterwards.
 //   langs          the languages the game has tables for, English first
 //   t.plural(n, one, other)  picks a key by count for languages that need it (English: 1 is `one`)
+//   t.count('left', n, vars)  the count message by the language's own plural rule (Intl.PluralRules): 'left.one',
+//                 'left.few' and so on when the table in use has that form, else 'left'. {n} is n unless vars gives it
+//                 (a formatted number). English needs only 'left.one'; Turkish needs none.
+//   t.day('2026-12-01')  a calendar-day key as the language writes it ('Dec 1', '1 Ara'), never shifted across midnight
+// ?lang=xx is a test language: every string comes back bracketed and about 40% longer, in the language in use, so text
+// that skips t() and boxes too tight for a longer language show up. It is never saved, and lang() names the real language.
 // The choice is one key for every game, 'kit:lang', so a player who picks Turkish in one game has it in all of them.
 import { read, write } from './save.js';
 
@@ -41,14 +47,26 @@ export function words(tables) {
     return prefs.map(short).find(has) ?? 'en';
   };
   current = pick();
+  let pseudo = false;
+  try { pseudo = new URLSearchParams(location.search).get('lang') === 'xx'; } catch { /* no address outside a page */ }
   const setDoc = () => { if (typeof document !== 'undefined') document.documentElement.lang = current; };
   setDoc();
 
   function t(key, vars) {
     const s = tables[current]?.[key] ?? tables.en?.[key] ?? key;
-    return vars ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : s;
+    const out = vars ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : s;
+    return pseudo && typeof out === 'string' ? `[${out}${'·'.repeat(Math.ceil(out.length * 0.4))}]` : out;
   }
   t.plural = (n, one, other) => t(current === 'en' && n === 1 ? one : other, { n });
+  t.count = (key, n, vars) => {
+    let form = key;
+    try { form = `${key}.${new Intl.PluralRules(current).select(Number(n))}`; } catch { /* no plural rules: the plain key */ }
+    return t(Object.hasOwn(tables[current] || {}, form) ? form : key, { n, ...vars });
+  };
+
+  t.day = key => {
+    try { return new Intl.DateTimeFormat(current, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${key}T00:00:00Z`)); } catch { return String(key); }
+  };
 
   function apply(root = document) {
     for (const el of root.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);

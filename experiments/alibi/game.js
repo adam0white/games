@@ -85,7 +85,7 @@ const newcomer = () => !validLevel(forceLevel) && save.read(PRACTICE_KEY) === nu
 // cards when the page came from there, and each finished case reported to it.
 // Alibi's own lab outcomes stay 'solved', 'wrong' and 'left'; the home counts
 // a win only as 'won', so a solve is passed on under that word.
-const labRec = lab('alibi');
+const labRec = lab('alibi', { lang });
 const rec = home(labRec, { slug: 'alibi', back: ['#menu .panel', '#done .panel'], lang });
 rec.end = (outcome, summary) => {
   if (!c.practice) homeResult('alibi', outcome === 'solved' ? 'won' : outcome);
