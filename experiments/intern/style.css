@@ -134,8 +134,8 @@ h1:empty{display:none}
 #benchBadge{display:inline-block;margin-left:5px;min-width:18px;padding:1px 4px;border-radius:9px;background:var(--accent);color:#fff;font:700 11px var(--mono);animation:badge 1.2s ease-in-out infinite}
 @keyframes badge{50%{transform:scale(1.18)}}
 #panel{margin-top:8px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
-.cell{position:relative;min-width:0;min-height:44px;padding:4px 8px;text-align:left;border:1px solid var(--ink);border-radius:4px;background:transparent;display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:6px;line-height:1.15}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.cell{position:relative;min-width:0;min-height:44px;padding:4px 8px;text-align:left;border:1px solid var(--ink);border-radius:4px;background:transparent;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:6px;line-height:1.15;overflow-wrap:anywhere}
 .cell b{font-size:13px;font-weight:650;grid-column:1}
 .cell small{font-size:11px;color:var(--muted);grid-column:1/-1}
 .cell i{grid-column:2;grid-row:1;font:700 11px var(--mono);font-style:normal;text-align:right;white-space:nowrap;color:var(--accent)}
@@ -208,6 +208,10 @@ body[data-mode=manage] .facts{margin-top:8px;border-bottom:0}
   #voice{font-size:13.5px;margin-top:5px}
   body[data-mode=bench] .visual{height:clamp(96px,24svh,260px)}
 }
+@media (max-height:700px) and (orientation:portrait){
+  body[data-stage="2"][data-tab=work] .facts{display:none!important}
+  body[data-mode=manage] figcaption{display:none}
+}
 @media (max-height:600px) and (orientation:portrait){
   #hud{padding:3px 0}.chip b{font-size:13px}
   #voice{font-size:12.5px;min-height:0;line-height:1.22;margin-top:4px}
@@ -232,10 +236,11 @@ body[data-mode=manage] .facts{margin-top:8px;border-bottom:0}
   body[data-mode=manage] h1{font-size:18px;margin:2px 0}
   #voice{font-size:12px;min-height:0;margin-top:0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #tabs{margin-top:3px}#tabs button{min-height:36px;font-size:13px}
-  #panel{margin-top:4px}.grid{grid-template-columns:repeat(3,1fr);gap:3px}.cell{min-height:40px;padding:2px 6px}.cell b{font-size:11.5px}.cell small{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cell i{font-size:10px}
+  #panel{margin-top:4px}.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}.cell{min-height:40px;padding:2px 6px}.cell b{font-size:11.5px}.cell small{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cell i{font-size:10px}
   .shop .cell{grid-template-columns:1fr}.shop .cell small{display:none}.shop .cell i{grid-column:1;grid-row:2;text-align:left}
-  body[data-tab=people] #panel{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}body[data-tab=people] #playFoot{margin-top:-6px}
-  .grid.districts{grid-template-columns:repeat(4,1fr)}
+  body[data-mode=manage][data-tab=people] #workspace{grid-template-columns:1fr}body[data-mode=manage][data-tab=people] .plate{display:none}
+  body[data-tab=people] #panel{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:0 12px;align-items:start}body[data-tab=people] #playFoot{margin-top:0}
+  .grid.districts{grid-template-columns:repeat(4,minmax(0,1fr))}
   .crews{margin-bottom:3px}.crew{min-height:32px}
   .benches .row{min-height:20px}
   #story{font-size:13px;line-height:1.25}

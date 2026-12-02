@@ -161,6 +161,7 @@ const positions = {
 
 const sizes = [
   { tag: 'p390', browser: webkit, context: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, full: true },
+  { tag: 'p664', browser: webkit, context: { viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, full: false },   // a phone with the browser's bars showing
   { tag: 'd1280', browser: chromium, context: { viewport: { width: 1280, height: 720 }, hasTouch: true }, full: false },
   { tag: 'p320', browser: webkit, context: { viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, full: false },
   { tag: 'l568', browser: webkit, context: { viewport: { width: 568, height: 320 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, full: false },
