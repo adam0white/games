@@ -2,8 +2,8 @@
 // language button's menu (experiments/kit/lang.js). The name is matched to a known language here and only its code is kept:
 // a count per (language code, page, language in use). A name that matches nothing counts as 'other'. The typed text is never
 // stored, logged or shown, so nothing a player writes reaches another player or a lab thread (coordinator, 2026-12-01).
-// Stored: the counts, and for the current UTC day only, a hash of (day, address) with how many requests it sent (core.mjs
-// addressTag), so one address adds at most LANGREQ.perAddress a day. One instance of an existing Durable Object class holds
+// Stored: the counts, and for the current UTC day only, a keyed hash of (day, address) with how many requests it sent
+// (core.mjs keyedTag), so one address adds at most LANGREQ.perAddress a day. One instance of an existing Durable Object class holds
 // it (DailyCounter, named 'lang-requests'), so no migration is needed.
 import { originAllowed, readCapped, clientKey, addressTag, utcDay } from './core.mjs';
 import catalog from '../../../experiments/kit/games.json' with { type: 'json' };

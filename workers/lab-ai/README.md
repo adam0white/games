@@ -75,11 +75,13 @@ Guards:
   endpoint). The address is the limiter's key only and is not stored. A limiter error refuses.
 - At most 2000 new players a UTC day are added; known players can still post. Over it: 503.
 - At most 20 of those new players a UTC day from one address on one board (`BOARD.perAddressNew`, 2026-12-01), so one
-  address cannot spend the day's 2000. Over it: 429 `{ error: 'busy' }`. For this count the board keeps a SHA-256 of
-  `board:<game>:<day>:<address key>` (128 bits, `core.mjs addressTag`) with a number, for that UTC day only; there is no
-  secret in the hash, so an IPv4 address can be found from it by trying addresses until the row goes the next day.
+  address cannot spend the day's 2000. Over it: 429 `{ error: 'busy' }`. For this count the board keeps, with a number,
+  for that UTC day only, an HMAC-SHA-256 (128 bits, `core.mjs keyedTag`) of the SHA-256 of `board:<game>:<day>:<address
+  key>` under a random key the board makes for that day (`day_key`) and deletes at midnight UTC with the day's rows.
+  Without the key the stored value cannot be matched to an address by trying addresses (owner decision 2026-12-02,
+  lab-0wh0; until then it was the plain SHA-256, which could). Every stored address value below is keyed the same way.
 - Retention (2026-12-02). Rows kept "for that UTC day only" (`seen`, `newby`, a daily board's people and feed, a club's
-  scores, `club:count`'s and `lang-requests`' address hashes) are deleted by the object's alarm at midnight UTC, and used
+  scores, `club:count`'s and `lang-requests`' address hashes, and since 2026-12-02 each object's `day_key`) are deleted by the object's alarm at midnight UTC, and used
   tickets and removed ids (`done`, `gone`) after `RUN.hours`, with no further traffic (`board.mjs daySweep`, `armDays`).
   Until then they went only at the next post. Board reads, posts, removals and pulse, club reads and writes, the club
   counter and language requests run the same sweep (a failure there is logged; the answer stands); a ticket start does not.
@@ -243,7 +245,7 @@ and the board functions never run on one. Stored: the club name as typed (tidied
 name becomes "Friends"), each member's random key (made on the device; it is the only thing that lets that device post,
 and it is never returned), and for today only each member's best score per game with the name they shared and their public
 board id (kept so that "stop sharing" can take the row away). No address. One more object, `club:count`, counts clubs
-made per UTC day, and per address: a SHA-256 of `club:<day>:<address key>` with a number, for that UTC day only.
+made per UTC day, and per address: a keyed hash of `club:<day>:<address key>` (as on boards) with a number, for that UTC day only.
 
 **Where a score comes from.** A score reaches a club only after the same run was accepted on the game's public daily
 board. The Worker asks that board's object (`clubVouch`, read only) whether its `done` table holds this ticket `r` with
@@ -371,9 +373,9 @@ bots on the river), no new paid service (one more instance of an existing Durabl
   overlaps the same player's last one), 429 (limiter), 503 `{ error: 'paused' }` while `READ_ONLY` is true.
 - Stored, in the `DailyCounter` class's instance named `river` (no migration): the week and its total; per player a
   SHA-256 of `river:<week>:<board id>` (cut to 128 bits) with their metres and last time, deleted when the week turns;
-  tickets (a run id, a time and a SHA-256 of `river:<day>:<address key>`) for 2 hours (6 until 2026-12-01). No name, no
-  address, no board id. The object's alarm (`riverSweep`) deletes tickets when their two hours are up and the week's rows
-  when it turns, also when nobody plays (until 2026-12-01 they went only at the next start, read or post).
+  tickets (a run id, a time and a keyed hash of `river:<day>:<address key>`, as on boards) for 2 hours (6 until
+  2026-12-01). No name, no address, no board id. The object's alarm (`riverSweep`) deletes tickets when their two hours
+  are up, the week's rows when it turns and the past day's key at midnight UTC (`daySweep`), also when nobody plays (until 2026-12-01 they went only at the next start, read or post).
 - Per address (2026-12-01): one address holds at most 4 open tickets (`RIVER.perAddress`); a fifth start drops that
   address's oldest. A board id is made on the phone, so the no-overlap rule per player does not bound a sender with many
   ids; the address does: at most 4 x 40 m/s from one address, as four boats (60 m/s until the same day's review). That

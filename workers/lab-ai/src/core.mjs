@@ -26,12 +26,27 @@ export function addressKey(ip) {
   } catch { return 'unknown'; }
 }
 export const clientKey = request => addressKey(request.headers.get('CF-Connecting-IP') || 'unknown');
-// A per-address count key for a Durable Object (2026-12-01): SHA-256 of (scope, day, address key), 32 hex characters.
-// Only this hash is stored, for its day only. There is no secret in it, so an IPv4 hash can be found by trying addresses;
-// scope and day make one address's hashes differ between objects and between days.
+const hex = bytes => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+// A per-address count key, made in the Worker (2026-12-01): SHA-256 of (scope, day, address key), 32 hex characters.
+// It has no secret in it, so an IPv4 one could be found by trying addresses: it is never stored. The Durable Object that
+// counts it stores keyedTag() of it instead.
 export async function addressTag(scope, day, request) {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${scope}:${day}:${clientKey(request)}`)));
-  return [...bytes.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('');
+  return hex(bytes.slice(0, 16));
+}
+// What an object stores for an address (owner decision 2026-12-02, lab-0wh0): HMAC-SHA-256 of the addressTag under a key
+// of 32 random bytes that the object makes on its first use each UTC day and keeps in its own day_key table, cut to 32
+// hex characters. The midnight sweep deletes a past day's key with that day's rows (board.mjs daySweep, BY_DAY), so a
+// stored value cannot be turned back into an address by trying addresses, even with the storage in hand. One object,
+// one day, one address: one value, so per-address limits work as before. The key is never logged or sent.
+// The key is read or made before the first await, so two calls on one day cannot make two keys. '' and null pass through.
+export async function keyedTag(sql, day, tag) {
+  if (!tag) return tag;
+  sql.exec('CREATE TABLE IF NOT EXISTS day_key (day TEXT PRIMARY KEY, k TEXT NOT NULL)');
+  let k = sql.exec('SELECT k FROM day_key WHERE day = ?', day).toArray()[0]?.k;
+  if (!k) { k = hex(crypto.getRandomValues(new Uint8Array(32))); sql.exec('INSERT INTO day_key (day, k) VALUES (?, ?)', day, k); }
+  const key = await crypto.subtle.importKey('raw', new Uint8Array(k.match(/../g).map(x => parseInt(x, 16))), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(tag))).slice(0, 16));
 }
 // Reads a body as text, but stops once it passes max bytes (a chunked body has no Content-Length to check first).
 // Returns null when the body is too long.
