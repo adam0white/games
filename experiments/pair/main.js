@@ -1,5 +1,5 @@
 // Know Each Other: the page. game.js holds the rules; this file shows, listens, sounds and saves.
-import { newGame, act, done, subject, guesser, result, labSummary, sheetFor, readNotes, keepSheet, dropSheet, aboutSeat, N, NOTES_KEY } from './game.js';
+import { newGame, act, done, subject, guesser, result, labSummary, sheetFor, readNotes, keepSheet, dropSheet, aboutSeat, full, N, NOTES_KEY, NOTES_CAP } from './game.js';
 import { BANK, OPTION, t, lang, apply, setLang, say as sayIn } from './words.js';
 import { icon, HUES } from './art.js';
 import { readJson, writeJson } from '../kit/save.js';
@@ -269,7 +269,7 @@ function ideaItems(picks) {
   }
   return out;
 }
-let sheetPicks = [];
+let sheetPicks = [], fullAsked = false;
 function sheetCard() {
   sheetPicks = sheetFor(g, viewer, id => OPTION.get(id));
   $('sheetSub').textContent = t('sheet_sub', { other: nameOf(1 - viewer) });
@@ -277,6 +277,7 @@ function sheetCard() {
   if (!items.length) { const li = document.createElement('li'); li.textContent = t('sheet_empty'); items.push(li); }
   $('ideas').replaceChildren(...items);
   $('keep').hidden = !sheetPicks.length || keptThis; $('keptLine').hidden = !keptThis;
+  fullAsked = false; $('fullLine').hidden = true;
   $('sheetNext').textContent = t(viewer === 0 ? 'sheet_passOn' : 'sheet_done');
 }
 function openSheet() { sheetCard(); show('sheet'); fx('sheet', voice.sparkle, () => bump('#ideas')); }
@@ -286,6 +287,9 @@ $('sheetLater').addEventListener('click', () => { fx('sheetGo', voice.button, nu
 $('lookGo').addEventListener('click', () => openSheet());
 $('keep').addEventListener('click', () => {
   if (!g || !sheetPicks.length) return;
+  // Full notes: the first tap says the oldest sheet would go; a second tap keeps this one in its place.
+  if (full(latestNotes()) && !fullAsked) { fullAsked = true; $('fullLine').textContent = t('sheet_full', { n: NOTES_CAP }); $('fullLine').hidden = false; fx('full', voice.button, () => bump('#fullLine')); return; }
+  $('fullLine').hidden = true;
   changeNotes(n => keepSheet(n, { id: `${Date.now().toString(36)}-${gameNo}-${viewer}`, at: Date.now(), about: (g.names[1 - viewer] || '').trim(), picks: sheetPicks }));
   keptThis = true;
   $('keep').hidden = true; $('keptLine').hidden = false;

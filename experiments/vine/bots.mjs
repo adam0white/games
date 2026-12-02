@@ -5,7 +5,7 @@
 // music --mutate breaks the music two ways and must exit 1.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { WHO, gardener, fairSeed } from './gardener.js';
+import { WHO, gardener, fairSeed, dailySeed, DAILY_MIX_FROM } from './gardener.js';
 
 const source = new URL('./sim.js', import.meta.url);
 const curveUrl = JSON.stringify(new URL('../kit/curve.js', import.meta.url).href);
@@ -14,6 +14,7 @@ const SWAP = {
   anger: ['s.anger * 1.22', 's.anger * 1'],
   feed: ['(s.tune.creep + (1 - s.tune.creep) * light)', 's.tune.creep'],
   dawn: ["else if (s.time >= s.night) s.status = 'dawn';", ''],
+  guide: ['g.idle >= CUE.leadIdle || g.stalled', 'g.idle >= CUE.leadIdle'],
 };
 async function load(off) {
   let code = await readFile(source, 'utf8');
@@ -262,6 +263,17 @@ for (let level = 2; level <= BEDS; level++) assert.ok(createBed(level, 1).tune.s
     for (const pace of ['brisk', 'calm'])
       assert.ok(stars(play(sim, 1, brisk, 'skilled', 'daily', pace)) >= 2, `daily ${seed}: two stars at ${pace}`);
   }
+  // The first trellis eye's side changes with the date (sweep 2026-12-02: the date's digits kept it on the right for
+  // 307 days in a row). Dates before DAILY_MIX_FROM keep their seed.
+  assert.equal(dailySeed('2026-12-02'), 20261202, 'a glasshouse already played keeps its seed');
+  const sides = Array.from({ length: 90 }, (_, i) => {
+    const day = new Date(Date.parse(DAILY_MIX_FROM + 'T12:00:00Z') + i * 86400000).toISOString().slice(0, 10);
+    return createBed(1, fairSeed(sim, 1, dailySeed(day), 'daily'), 'daily').arms[0].x > 180;
+  });
+  let run = 1, longest = 1;
+  for (let i = 1; i < sides.length; i++) longest = Math.max(longest, run = sides[i] === sides[i - 1] ? run + 1 : 1);
+  const right = sides.filter(Boolean).length;
+  assert.ok(longest <= 10 && right >= 27 && right <= 63, `first eye on the right on ${right} of 90 days, longest run ${longest}`);
   const daily = seeds.map(seed => fairSeed(sim, 1, seed, 'daily')).map(seed => [stars(play(sim, 1, seed, 'skilled', 'daily')), play(sim, 1, seed, 'casual', 'daily').status === 'won']);
   assert.ok(daily.every(d => d[0] >= 2), 'every daily glasshouse can be won with two stars');
   const casualDaily = daily.filter(d => d[1]).length;
@@ -286,13 +298,29 @@ for (const level of [1, 5, 9, 15]) {
 // 14. The teaching is sound, and the gardeners above do not lean on it: a player who only does what the finger shows
 // (cue) wins beds 1 to 7, and gardener.js never calls cue.
 assert.ok(!/\bcue\s*\(/.test((await readFile(new URL('./gardener.js', import.meta.url), 'utf8')).replace(/\/\/.*$/gm, '')), 'gardener.js does not read the cue');
-for (let level = 1; level <= 7; level++) {
-  const s = createBed(level, 8731 + level * 271);
-  for (let f = 0; s.status === 'growing'; f++) {
-    if (f % 9 === 0) { const c = cue(s); if (c?.kind === 'flick') prune(s, c.from.x, c.from.y, c.to.x, c.to.y); else if (c) aim(s, c.at.x, c.at.y); }
-    tick(s);
+// The finger is timed as the page times it (sim.js guide(), steer() at 60 Hz, the bed at 30 Hz); the player does each
+// newly shown step 150 ms after it appears. Sweep 2026-12-02: with the 2.2 s wait after every input this player lost
+// beds 3, 5, 6 and 7. --guide-old swaps in that timing, and must fail.
+{
+  const rules = process.argv.includes('--guide-old') ? await load('guide') : sim;
+  for (let level = 1; level <= 7; level++) {
+    const s = rules.createBed(level, rules.bedSeed(level)), g = { idle: 0, threat: 0, planned: null, plannedAt: -1 };
+    let elapsed = 0, started = false, shown = null, key = '', seenAt = 0, last = -1, done = null;
+    for (let f = 1; s.status === 'growing'; f++) {
+      elapsed += 1 / 60;
+      if (f % 2 === 0) rules.tick(s);
+      if (s.status !== 'growing') break;
+      const next = rules.guide(s, g, 1 / 60, elapsed, { started });
+      const k = !next ? '' : next.kind === 'flick' ? 'flick' + next.why + Math.round(next.from.x / 60) + ':' + Math.round(next.from.y / 60) : next.kind + Math.round(next.at.x / 24) + ':' + Math.round(next.at.y / 24);
+      if (k !== key) { key = k; shown = next; seenAt = elapsed; }
+      if (!shown || shown === done || elapsed - seenAt < 0.15 || elapsed - last < 0.15) continue;
+      done = shown; last = elapsed; started = true;
+      const idle = g.idle; g.idle = 0;
+      if (shown.kind === 'flick') { if (rules.prune(s, shown.from.x, shown.from.y, shown.to.x, shown.to.y)) rules.afterCut(g, idle); }
+      else { rules.aim(s, shown.at.x, shown.at.y); if (!s.tips.some(t => !t.weed && rules.lightAt(s, t) > 0)) g.idle = rules.CUE.leadIdle; }
+    }
+    assert.ok(rules.stars(s) >= 2, `following the finger as shown takes two stars on bed ${level} (${s.status}, ${rules.stars(s)} stars)`);
   }
-  assert.equal(s.status, 'won', `following the finger wins bed ${level}`);
 }
 
 // 15. A careless cut costs: a flick across the player's own stem under a held bunch drops the bunch.
@@ -319,6 +347,47 @@ for (let level = 1; level <= 7; level++) {
   s.lamp = { x: tip.x, y: tip.y - 50 }; sim.tick(s); assert.ok(tip.cold, 'a tip in frost, lamp 50 away: cold');
   s.lamp = { x: tip.x, y: tip.y }; sim.tick(s);
   assert.ok(!tip.cold, 'the lamp on the tip thaws it');
+}
+
+// 18. A close finish goes to the first tip across the window's edge, and only before dawn (sweep 2026-12-02: the order of
+// the checks decided it; bed 13 casual 1737 lost to bindweed that arrived 5 ms later, bed 12 casual 142 won after dawn).
+{
+  const sim = await import('./sim.js');
+  // A bed with one vine tip and one bindweed tip aimed straight at the window; `v` and `w` say where along this tick's
+  // step each crosses the window's edge (0 start, 1 end); `dawn` is where along the tick the night ends.
+  const race = (v, w, dawn = 9) => {
+    const s = sim.createBed(3, sim.bedSeed(3)), vine = sim.leader(s), weed = s.tips.find(t => t.weed);
+    s.tips = [weed, vine]; s.lamp = { ...s.window };
+    const set = (t, gap) => { const a = Math.atan2(t.y - s.window.y, t.x - s.window.x) || 1; t.x = s.window.x + Math.cos(a) * gap; t.y = s.window.y + Math.sin(a) * gap; t.angle = a + Math.PI; t.sleep = 0; t.budget = Infinity; };
+    for (const t of s.tips) set(t, 60);
+    const dry = structuredClone(s), step = new Map();   // how far each tip moves in one tick from here
+    sim.tick(dry); dry.tips.forEach((t, i) => step.set(i, Math.hypot(t.x - s.tips[i].x, t.y - s.tips[i].y)));
+    set(weed, 22 + step.get(0) * w); set(vine, 22 + step.get(1) * v);
+    s.night = s.time + sim.DT * dawn;
+    sim.tick(s);
+    return s.status + (s.window.reached ? '+window' : '');
+  };
+  assert.equal(race(0.2, 0.8), 'won+window', 'the vine crossed first: the window is the vine\'s');
+  assert.equal(race(0.8, 0.2), 'choked', 'the bindweed crossed first');
+  assert.equal(race(0, 0), 'choked', 'a tie (both on the edge as the tick starts) goes to the bindweed');
+  assert.equal(race(0.6, 2, 0.3), 'dawn', 'the vine crossed after dawn: the night is lost');
+  assert.equal(race(0.3, 2, 0.6), 'won+window', 'the vine crossed before dawn');
+}
+
+// 20. The music turns on the final approach on every bed (sweep 2026-12-02: with two trellis eyes or fewer the
+// progress the chords read never passed four fifths, so the turn to major never came before the window).
+{
+  const sim = await import('./sim.js'), { mood } = await import('./song.js');
+  for (let level = 1; level <= BEDS; level++) {
+    const s = sim.createBed(level, sim.bedSeed(level));
+    let top = 0;
+    for (let f = 0; s.status === 'growing'; f++) {
+      if (f % 9 === 0) { const c = sim.cue(s); if (c?.kind === 'flick') sim.prune(s, c.from.x, c.from.y, c.to.x, c.to.y); else if (c) sim.aim(s, c.at.x, c.at.y); }
+      sim.tick(s);
+      if (s.status === 'growing') top = Math.max(top, mood(s).progress);
+    }
+    assert.ok(s.status !== 'won' || top > 0.8, `bed ${level}: the music turns before the window (progress reached ${top.toFixed(2)})`);
+  }
 }
 
 console.log(report.join('\n'));

@@ -62,6 +62,7 @@ export const checkGain = n => PAD_REFILL[Math.min(n, PAD_REFILL.length - 1)];
 // The drain reads the game's one gradient (difficulty.js): one extra unit per 36 s at first, never past DUSK.limit.
 export const duskRate = t => drain(t - DUSK_ONSET);
 export { DUSK };
+export const LOG_TOP = 0.21, PIKE_TOP = 2 * Math.PI / 4.5;   // the promises in difficulty.js, after each row's own variation
 export const ENDLESS_AFTER = 3; // endless opens when stage 3 is done
 export const stageSeed = n => 7919 * n + 13;
 
@@ -206,7 +207,8 @@ function row(kind, g, y0, v, n, s) {
   if (kind === 'log1' || kind === 'log' || kind === 'log2') {
     const lanes = kind === 'log2' ? 2 : 1, slow = kind === 'log1';
     for (let i = 0; i < lanes; i++) {
-      const speed = slow ? 0.075 : v.logSpeed + g() * 0.02, half = slow ? 0.14 : 0.1 + g() * 0.06;
+      // The variation stays inside the promise (difficulty.js: 0.21 widths a second; sweep 2026-12-02: row 278 reached 0.2115).
+      const speed = slow ? 0.075 : Math.min(LOG_TOP, v.logSpeed + g() * 0.02), half = slow ? 0.14 : 0.1 + g() * 0.06;
       const open = need + 0.6 + 0.9 * ease + (slow ? 2.5 : 0); // the free window at any one point
       const P = open + (2 * half + 2 * 0.04) / speed;
       add({ kind: 'log', y: y0 + 0.3 + i * 0.32, dir: i % 2 ? -1 : 1, speed, half, r: 0.04, P, phase: g() * P, warn: 1.0 });
@@ -220,7 +222,8 @@ function row(kind, g, y0, v, n, s) {
     return 1.0;
   }
   if (kind === 'pike') {
-    const R = 0.17 + g() * 0.05, w = (g() < 0.5 ? -1 : 1) * (v.pikeW + g() * 0.2);
+    // One lap never quicker than 4.5 s, variation included (sweep 2026-12-02: row 114 lapped in 4.40 s).
+    const R = 0.17 + g() * 0.05, w = (g() < 0.5 ? -1 : 1) * Math.min(PIKE_TOP, v.pikeW + g() * 0.2);
     add({ kind: 'pike', cx: 0.3 + g() * 0.4, cy: y0 + 0.5, R, w, phase: g() * 6.3 });
     return 1.05;
   }
