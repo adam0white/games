@@ -2078,3 +2078,33 @@ A Turkish player on a 360x640 touch phone and an accessibility reviewer. Difficu
 **Checks.** New `lantern round ten` (in `WITH.lantern`) covers items 1, 2, 3, 5, 7, 8, 12 and 13 and the `lantern-daily-best` key. On origin/main with the new phone.mjs it fails at item 1 (a Turkish `#say` line under the button); with item 1 cut out it fails at item 2 with `{ taken: 2, at: 1 }`, the tester's report. The new node test fails on origin/main's `tutorial.js` and passes on this one. After the last change: node tests 265 pass; lab-ai 150 pass; `npm run check:lane` 247 pass; `bots.mjs 30`, parity (0 of 359,887 ticks differ), `first-minute.mjs` and the five mode bots exit 0; the full phone `lantern` run passes on chromium (27 checks) and webkit (27). An earlier full webkit run, started at a 5-minute load of 7.7 (above the limit of 5), failed `lantern round ten` once with `{ taken: 1, at: 1, repeats: 4 }`: the first ember was caught, the second was not. Cause assumed, not observed: the flick's aim missed under load. The first-catch slide was made proportional (up to 6 px a frame) before the rerun; the rerun at a load of 4.1 passed all 27.
 
 **Not verified:** a real phone and real fingers; forced colours (no script check; read from the CSS only); screen reader speech (only the roles, labels and text were checked); the cause of item 2 on the tester's phone (inferred from the code and reproduced only in the test and the phone check).
+
+## Round eleven: a tenth blind pair (2026-12-01)
+
+Two blind testers on round ten: an impatient player at 360x640 (touch) and a low-vision, zoom and screen-reader reviewer (206x458 at 200%, 320x256 at 400%). Each claim was checked on the old build before a fix. Difficulty, saves and prices are untouched: no new storage key, no renamed or removed key.
+
+**Changed (by the brief's numbers).**
+1. The first-run "Slide anywhere…" hint and today's river's rule line ran under the light button and off the bottom (measured: lines to 643 and 653 px of 640; right edge 303 px with the button at 296). `steerWords()` now narrows left of the button and drops to 15 px if it would leave the screen; `fitSay()` tries full width above the button, then the inset width, at 17 and 15 px, then above the boat.
+2. A dawn that opens a mode says so on the card ("Lantern Tide is open. Ride the bright water. …") with "Play Lantern Tide". The open set is compared before and after `finish()` writes the save (`modeOpen`), so no key is added.
+3. Game mode, upright: the sticky Back row was see-through, so the Race row and its lock line showed under Back. The row is now solid, with a margin under the last row.
+4. **Not reproduced** (the Tide result focused its heading). Guarded anyway: a text field on a screen that a press began before is blurred and focus goes to the heading, and the two `.focus()` calls on name fields are gone.
+5. Too few embers for the same stats: the toggle is off and disabled and says "You have N embers: M more needed."
+6. A side mode's result card has Menu beside "Back to <mode>".
+7, 9. `fitHud()` keeps Dawn % clear of the hearts, the pause button and the flame bar (centred between them, smaller, or right-aligned under them); the bar is narrower at 200% and "+N" goes under it; `placeLoss()` now avoids pause and the light button. Below 560 px wide and 500 px high, the pause and result cards, Settings and Controls are one scrolling column.
+8. **High, reproduced 3 of 3** on Chromium 206x458: Pause opens on pointerdown, and the same tap's click landed on the pause card's language button. Any click whose press began before the current screen was shown is now dropped (keyboard clicks, detail 0, pass). Pause is the only control that opens a card on pointerdown; a run ending under a steering finger is covered by the same rule. Not reproduced on WebKit's emulation.
+10. The light-button tip is emptied once faded and when a card shows; a language switch re-renders it and the flame meter.
+11. The loss line starts "Your last heart is gone." and the advice is worded for the next run ("Next time, steer around the rocks."), both languages.
+12. A lost heart is read with the hearts left ("1 heart left." / "1 can kaldı."), in a visually hidden part of the same line. **Embers: nothing is announced** (the flame meter carries the value; an ember a second would drown the hit lines).
+13. Focus stays on a control: after a shop purchase on the same or a neighbouring button, else the shop heading; after "Earlier night" disables, on Play; at dawn, on "Show result" (now offered at a dawn as at a crash).
+14. A key press makes key wording the last input (a mouse that moves 24 px clears it): the steering hint, the practice lines, today's start line; the Leaderboard says "this device" on a computer.
+15. Forced colours: the globe keeps `ButtonText`; the tip and the other pills get `Canvas`/`CanvasText` and a border.
+16. "Dawn N%" is a `progressbar` with `aria-valuenow` on story nights.
+17. One hit, one change: the line and its hidden part go in with one `replaceChildren`, and `#say` is no longer hidden and shown around lines (a likely cause of the double read; not heard on a screen reader).
+
+**Checked, not a bug.** Unpausing "rewinds" the river: a rock's screen y is the same through pause, card and look, then advances (2D and 3D). Rocks under the HUD or tips: not measured beyond the fits above.
+
+**Versions.** `words.js?v=22` (index.html, tutorial.test.mjs, the five modes); modes spark, tide, duet, race `?v=24`, flame `?v=18`.
+
+**Checks.** New `lantern round eleven` (in `WITH.lantern`) covers 1, 2, 3, 4 (no focused field on the Tide and endless results), 5, 6, 7, 8 (a raw tap, and a 420 ms CDP press on Chromium), 9, 10, 13 (dawn) and 16. Round ten's item 1 also fails a line off the bottom edge. On origin/main with the new phone.mjs it fails at item 8 (language `tr`); run with soft asserts it also fails the HUD (3 and 5 hearts), both hints, Game mode Back, the dawn focus, the missing mode line, the same-stats toggle and the tip.
+
+**Not verified:** a real phone and real fingers; screen-reader speech (roles and text only); forced colours on a real high-contrast theme (Chromium's emulation only); the slow press producing a click at all in Chromium (it passes either way).
