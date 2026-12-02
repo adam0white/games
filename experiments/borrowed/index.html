@@ -216,7 +216,7 @@ const voice = {
 };
 
 // ---------------------------------------------------------------- lab recording
-const labRec = lab('borrowed');
+const labRec = lab('borrowed', { lang });
 // Opened from the small-games page: a way back on the menu and end cards, and each finished run reported there
 // (won = a case solved, or a whole life remembered on Daily). The lab keeps its own outcomes.
 const rec = home(labRec, { slug: 'borrowed', back: ['#menu > div', '#done > div'], lang });

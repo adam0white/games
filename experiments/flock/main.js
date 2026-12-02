@@ -125,7 +125,7 @@ const display = screens(['start', 'paused', 'evenings-screen', 'end', 'options']
 const farmName = n => t(farm(n));
 function describe() {
   if (mode === 'endless') return t('endlessRun', { n: wave });
-  if (mode === 'daily') return t('dailyRun', { date: dailyDate.slice(5) });
+  if (mode === 'daily') return t('dailyRun', { date: t.day(dailyDate) });
   return t('evening', { n: String(level).padStart(2, '0'), total: LIMIT_LEVEL });
 }
 // Every label that names the evening in play.

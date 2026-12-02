@@ -1343,7 +1343,7 @@ function resultWords() {
   }
   if (mode === 'more') {
     const run = number(moreSave.run), top = number(moreSave.best);
-    lines.push(labelledPicture(`🔥 ${run}`, word(moreSave.run === 1 ? 'moreRunOne' : 'moreRun', { n: run })));
+    lines.push(labelledPicture(`🔥 ${run}`, word.count('moreRun', moreSave.run, { n: run })));
     if (moreSave.best > moreSave.run) lines.push(labelledPicture(`🏅 ${top}`, word('moreBest', { n: top })));
   }
   week();
@@ -1565,7 +1565,7 @@ function moreLabel() {
   }
   const at = number(moreSave.at), run = moreSave.run > 0 ? `🔥\u00a0${number(moreSave.run)}` : '';
   button.querySelector('small').textContent = [`#${at}`, run].filter(Boolean).join(' · ');
-  button.setAttribute('aria-label', [word('moreVillages'), word('moreNext', { n: at }), moreSave.run > 0 ? word('moreRun', { n: number(moreSave.run) }) : ''].filter(Boolean).join(' · '));
+  button.setAttribute('aria-label', [word('moreVillages'), word('moreNext', { n: at }), moreSave.run > 0 ? word.count('moreRun', moreSave.run, { n: number(moreSave.run) }) : ''].filter(Boolean).join(' · '));
 }
 const dailyTarget = () => (save.daily[today()] || save.dailyLate[today()] ? nextDayFrom(null) : null) ?? today();
 const openTo = i => i + 1 <= save.opened || i + 1 === urlLevel; // can the player start 0-based level i?
