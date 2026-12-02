@@ -1,9 +1,19 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { LEDGER_KEY, type Ledger } from '../src/ledger.ts';
-import { BROWSER_FAILURE, CEILINGS, dayPrefix, RUN_DEADLINE_MS, type RunDeps, runScheduled } from '../src/run.ts';
+import {
+  BROWSER_FAILURE,
+  CEILINGS,
+  dayPrefix,
+  RECEIPT_FAILURE,
+  RUN_DEADLINE_MS,
+  type RunDeps,
+  runScheduled,
+  testerInstructions,
+} from '../src/run.ts';
 import { ai, bucket, op, page, stopOp } from './fakes.ts';
 
-const protocol = 'PROTOCOL';
+const protocol = 'COORDINATOR ONLY r-coordinator\n\n---\n\nPROTOCOL';
 const panel = ['Maya Chen', 'Emre Kaya', 'Nia Okafor']
   .map((name) => `### ${name}\nBrief of ${name}.\n`)
   .join('');
@@ -100,6 +110,8 @@ it('plays the focused game and the control once, and keeps every receipt private
   expect(turns.map((t) => t.snapshot.visible)).toEqual(['A dark room.', 'The lamp is lit.']);
   const sent = JSON.stringify(d.fake.calls[0]?.input);
   expect(sent).toContain('PROTOCOL');
+  expect(sent).not.toContain('COORDINATOR');
+  expect(outcome.lostReceipts).toEqual([]);
   expect(sent).toContain('Brief of');
   expect(b.text(`${focused}wall-clock.jsonl`).trim().split('\n')).toHaveLength(3);
   expect(b.keys().every((key) => key.startsWith(prefix) || key.startsWith('ai-budget/'))).toBe(true);
@@ -272,4 +284,36 @@ it('logs no error for a connected browser, whether the session reported or not',
   if (outcome.status !== 'ran') throw new Error('unreachable');
   expect(outcome.sessions.map((s) => s.status)).toEqual(['incomplete', 'model-report']);
   expect(errors).not.toHaveBeenCalled();
+});
+
+it('reports a summary that could not be stored, and a repeat delivery still spends nothing', async () => {
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  const b = bucket();
+  b.failNext('put', `${prefix}summary.json`);
+  const d = deps(b, [...play, stopOp('Control report.')]);
+  const outcome = await runScheduled(d.value);
+  expect(outcome).toMatchObject({ status: 'ran', lostReceipts: ['summary.json'] });
+  expect(b.keys()).not.toContain(`${prefix}summary.json`);
+  expect(errors).toHaveBeenCalledWith(new Error(RECEIPT_FAILURE), { receipts: ['summary.json'] });
+  const again = deps(b, [stopOp('must not be used')]);
+  expect(await runScheduled(again.value)).toEqual({ status: 'already-claimed' });
+  expect(again.fake.calls).toHaveLength(0);
+});
+
+it('sends the model only the tester part of the real protocol', () => {
+  const real = readFileSync(new URL('../docs/playtester-prompt.md', import.meta.url), 'utf8');
+  const sent = testerInstructions(real);
+  expect(sent.startsWith('Play the game below as the assigned person.')).toBe(true);
+  expect(sent).toContain('## Assignment');
+  expect(sent).not.toContain('For the coordinator');
+  expect(sent).not.toMatch(/\br-[a-z0-9]{10}\b/);
+  expect(() => testerInstructions('no divider')).toThrow();
+});
+
+it('refuses a protocol without its divider before claiming the day', async () => {
+  const b = bucket();
+  const d = deps(b, []);
+  await expect(runScheduled({ ...d.value, protocol: 'PROTOCOL' })).rejects.toThrow('divider');
+  expect(b.keys()).toEqual([LEDGER_KEY]);
 });
