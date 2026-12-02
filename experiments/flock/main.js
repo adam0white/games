@@ -501,11 +501,13 @@ canvas.addEventListener('pointermove', event => {
     if (lesson() === 'drag') hints.drag.done();
   }
 });
-// Evening 1 teaches the drag: until the first uphill drag, a held finger does not move the dog, so a still press on the
-// fold no longer drives the flock home for three stars (2026-12-02: 12/12 in 6.2 s at full calm, 9 of 9 seeds).
+// Evening 1 teaches the drag: until the first uphill drag, a finger held still above the dog does not send it, so a still
+// press on the fold no longer drives the flock home for three stars (2026-12-02: 12/12 in 6.2 s at full calm, 9 of 9
+// seeds). A press beside the dog and any drag still steer.
 function steer() {
-  if (owner !== null && mode === 'campaign' && level === 1 && !tutorialMoved) return { x: game.dog.x, y: game.dog.y };
-  return target;
+  if (owner === null || !target || !gesture || mode !== 'campaign' || level !== 1 || tutorialMoved) return target;
+  const still = Math.hypot(target.x - gesture.start.x, target.y - gesture.start.y) < 8;
+  return still && target.y < game.dog.y - 14 ? { x: game.dog.x, y: game.dog.y } : target;
 }
 function whistle(kind, direction) {
   if (kind === 'hold' && lesson() === 'hold') hints.hold.done();
