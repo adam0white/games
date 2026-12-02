@@ -295,7 +295,8 @@ const voice = kind => { // each kind of villager says something as they pass it 
 // reported there (kit/home.js).
 const rec = home(lab('grapevine', { lang }), { slug: 'grapevine', back: ['#menu .more-row', '#done .result-actions'], lang });
 // Share today (kit/daycard.js): the daily village's stars; never the route, the hops or the news (the postcard has those).
-const dayButton = dayShare($('shareDay'), () => mode === 'daily' && result === 'won' ? dayCard({ game: 'grapevine', day: dailyKey, lang: lang(), marks: starMarks(lastStars), score: { n: lastStars, of: 3 } }) : '', { lang });
+// The card links to the game itself: /today/ leaves out Grapevine on a device that has never opened it (2026-12-02).
+const dayButton = dayShare($('shareDay'), () => mode === 'daily' && result === 'won' ? dayCard({ game: 'grapevine', day: dailyKey, lang: lang(), marks: starMarks(lastStars), score: { n: lastStars, of: 3 }, link: '/grapevine/' }) : '', { lang });
 // Options a player can change (kit/settings.js), each with a default; every run records the values in use.
 //   pace: how fast the news travels from villager to villager (ticks per hop: calm 24, normal 18, quick 10);
 //   hints: after how many wrong deliveries the hint button appears ('off': never);
