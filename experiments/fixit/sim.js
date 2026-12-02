@@ -698,7 +698,7 @@ export function selectLane(s, i) {
 export function chooseTicket(s, i) {
   if (s.over || !s.choosing || s.phase !== 'work' || !s.reps[i] || i < s.stepN) return false;
   if (i !== s.stepN) {
-    s.cust.left = Math.max(0, s.cust.left - 0.75);
+    s.cust.left = Math.max(0, s.cust.left - 0.75); s.cust.left0 -= 0.75; // a wrong ticket also brings the quick-pay deadline closer
     s.events.push({ e: 'wrongTicket', ticket: i });
     return false;
   }
