@@ -269,7 +269,7 @@ function begin(lv, isDaily) {
   blow = spaced();
   daily = isDaily; level = lv; runN++;
   const pace = PACE[set.get('pace')] ?? 1;
-  let L = daily ? sim.dailyLevel(dateSeed(today), { pace }) : pace === 1 && LEVELS[lv] ? { ...LEVELS[lv] } : sim.dayLevel(lv + 1, { pace });
+  let L = daily ? { ...sim.dailyLevel(dateSeed(today), { pace }), ...(today < '2026-12-03' ? { nestEarly: true } : {}) } : pace === 1 && LEVELS[lv] ? { ...LEVELS[lv] } : sim.dayLevel(lv + 1, { pace });
   if (timeQ) L = { ...L, time: timeQ, sweep: 5 };
   const seed = daily ? dateSeed(today) : seedQ ?? ((lv + 1) * 7919 + runN * 104729) >>> 0;
   s = sim.create({ level: lv, seed, L, tools: toolsNow() }); prev = null;
@@ -342,6 +342,10 @@ function endCard() {
 function pause() {
   if (screen !== 'play' || paused) return;
   paused = true; finger = null; keys.clear(); snd.hold(); show('paused');
+  // What Stop here pays the barn now: only a morning with a star pays, and only what it adds to that day's best paid.
+  const r = sim.payout(s), need = s.L.stars ? s.L.stars[0] - r.kept : 0;
+  $('stopGain').textContent = s.L.stars && r.stars === 0 ? t('stopShort', { n: need })
+    : t('stopGain', { n: hooked ? 0 : Math.max(0, r.kept - (save.paid[dayKey()] ?? 0)) });
 }
 function resume() {
   if (!paused) return;
@@ -779,7 +783,11 @@ function drawVerge() {
         g.fillStyle = refused ? '#f6c3b8' : '#ffffff'; rrect(g, -bw / 2, by, bw, bh, 12); g.fill(); g.strokeStyle = C.ink; g.lineWidth = 2; g.stroke();
         g.beginPath(); g.moveTo(-5, by + bh - 1); g.lineTo(0, by + bh + 6); g.lineTo(5, by + bh - 1); g.fillStyle = refused ? '#f6c3b8' : '#ffffff'; g.fill();
         if (refused) { person(g, -bw * 0.15, by + bh / 2 + 3, 8, RIVAL[sl.id], { face: Math.PI / 2 }); g.strokeStyle = C.red; g.lineWidth = 3; g.beginPath(); g.moveTo(-bw * 0.15 - 9, by + 3); g.lineTo(-bw * 0.15 + 9, by + bh - 3); g.moveTo(-bw * 0.15 + 9, by + 3); g.lineTo(-bw * 0.15 - 9, by + bh - 3); g.stroke(); }
-        else { grain(g, -9, by + bh / 2, 15); text(`${HELP[sl.id].price}`, 1, by + bh / 2 + 1, 15, '#ffe08a', 'left'); }
+        else {
+          grain(g, -bw / 2 + 12, by + bh / 2, 15); text(`${HELP[sl.id].price}`, -bw / 2 + 22, by + bh / 2 + 1, 15, '#ffe08a', 'left');
+          // what they will do, before hiring (2026-12-02: the job showed only once hired, and a hire can close a rival's offer)
+          job(g, sl.id, bw / 2 - 13, by + bh / 2, 17);
+        }
         // their reason, by picture only, beside them
         reason(g, sl.id, w * 0.3, h * 0.2, Math.min(22, w * 0.28));
       } else { text(t('home'), 0, -h * 0.25, 14, '#fff4dc'); }
