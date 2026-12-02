@@ -79,7 +79,9 @@ const SPECS = {
   // 22 to 24: sleepy villagers, who speak once and go home
   22: { name: 'Bedtime', ...base, rows: [4, 5], villagers: [7, 8], kinds: k(['paint', 2], ['more', 2], 'less', 'honest'), must: 'once', sleepy: [1, 1], hops: [4, 8], drop: 0.1 },
   23: { name: 'Lights out', ...base, rows: [4, 5], villagers: [7, 8], kinds: k(['paint', 2], 'more', 'less', 'swap', 'carve'), must: 'once', sleepy: [1, 2], hops: [5, 7], drop: 0.2 },
-  24: { name: 'Night owls', ...base, rows: [5, 5], villagers: [8, 9], kinds: k(['paint', 2], 'more', 'less', 'flip', 'timid'), must: 'once', sleepy: [2, 2], hops: [5, 8], drop: 0.2 },
+  // 24's lesson is the timid villager: with sleep alone relaxed its best route stays 8 hops, with red refused it is 7
+  // (2026-12-02); the board is unchanged, only the label (essential() relaxes both rules at once).
+  24: { name: 'Night owls', ...base, rows: [5, 5], villagers: [8, 9], kinds: k(['paint', 2], 'more', 'less', 'flip', 'timid'), must: 'timid', sleepy: [2, 2], hops: [5, 8], drop: 0.2 },
   // 25 to 27: the parrot, who repeats what the last speaker did
   25: { name: 'Pretty bird', ...base, villagers: [6, 7], kinds: k(['paint', 2], 'more', ['parrot', 2]), must: 'parrot', hops: [3, 5] },
   26: { name: 'Echo', ...base, rows: [4, 5], villagers: [7, 8], kinds: k(['paint', 2], 'more', 'less', 'swap', ['parrot', 2]), must: 'parrot', hops: [4, 6] },

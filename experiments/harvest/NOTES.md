@@ -59,7 +59,8 @@ Played in a browser and read against the lab's play records (3 people, 5 runs, 2
   bring in and (with the storm from the top) the last to be lost. The wheat on the storm's side is the dearest and goes
   first. Cut more or carry now is the second: three sheaves on the back (each slows the walk 5%), more lying behind
   you for the crows and the rain.
-- **Golden wheat** (from day 3): three grain in a sheaf, slower to cut (0.45), grown on the storm's side.
+- **Golden wheat** (from day 3): three grain in a sheaf, slower to cut (0.45), grown far from the cart. That is often the
+  storm's side but not always: 30 of 100 day-3 seeds put none on the storm-facing half (day 3 seed 4: all in columns 5-6 of 7, rain from the west).
 - **Showers** (from day 9): announced 6 s ahead; a band crosses and halves every sheaf left lying.
 - **Stars** are marks on grain kept; the first star opens the next day. A morning without a star pays nothing.
 - **The barn and the market.** A starred morning pays its kept grain into the barn (a replay pays only the
@@ -71,8 +72,11 @@ Played in a browser and read against the lab's play records (3 people, 5 runs, 2
   one, the nest, a shower, a pond, a far cart, all of it). After twelve the season goes on without end: `sim.dayLevel`
   builds any day from the curve, a shape and a storm side.
 - **Neighbours** as before, with new prices: strong 18, child 6 (now also runs single sheaves to the cart between
-  crows), old woman 10, fast one 14. They stop when the farmer stands still for 5 s. The hare's nest pays only if
-  everything else is in before the rain reaches it.
+  crows), old woman 10, fast one 14. They stop when the farmer does no work for 5 s: cutting, sharpening, picking up,
+  unloading and walking a load count; standing or stepping about does not (2026-12-02: stepping 0.002 cell in the lane
+  kept them working and won day 7 without a cut). With nothing left to cut or pick up they still walk their last load
+  in. The hare's nest pays only if everything else is in before the rain reaches it; Stop here with wheat still standing
+  gets no nest bonus (it did until 2026-12-02; the 2026-12-02 daily keeps the old rule, its cards were shared).
 - **Settings** (kit/settings.js, recorded in every run's start): pace calm / **steady** / brisk (seconds per grain
   x1.3 / 1 / 0.82); finger aim **above** / under (34 px lift or none); look **morning** / dusk; shake **on** / off.
 - **Language**: English and Turkish, switch on the options card.
@@ -110,7 +114,8 @@ Kept grain and stars, no tools, no hires:
 - Storm-first is the better opening when the storm comes from the far side. When it comes from the cart's side (days
   5, 12, 24) near-first keeps as much or more, and golden wheat pulls a third way on days 3 and 6. No one order wins
   every day; storm-first is the best single rule.
-- From day 7 no bare-handed solo player earns a star: tools or neighbours are needed.
+- From day 7 a bare-handed solo player mostly misses the star: on the first 24 page seeds of day 7 (`7 * 7919 + n * 104729`)
+  storm-first passes 8 and gold-first 16 (2026-12-02). Tools or neighbours make it reliable.
 - Idle and tap-only players (hire and never move): no star and no barn grain on days 1 to 40 and on 40 daily fields,
   with and without every tool. Neighbours stop working when the farmer has stood still for 5 s.
 - First cart load: about 2 s for the bot on day 1 (asserted under 20 s).
@@ -126,6 +131,8 @@ Kept grain and stars, no tools, no hires:
   strong 92, child 82, old 78, fast 82; day 9 alone 72, strong 96, child 88, old 89, fast 86; day 12 alone 57, strong
   86, child 66, old 61, fast 89; day 20 alone 79, strong 106, child 98, old 85, fast 113. Pairs beat both trios on
   days 7 and 9 (strong+child 94 and 100 against 89 and 98); the fast one's trio is best on days 12 and 20.
+  Rerun 2026-12-02 after the work rule (careful, seeds 11-96, one neighbour): day 3 strong 60, day 12 strong 87 and fast 93,
+  day 20 strong 111; the rest unchanged (the strong one now walks his last load in while the farmer has nothing left).
 - The hare's nest bonus (12) is paid only when everything else is in before the rain reaches the nest: 0 of 24
   mornings bare-handed, 5 of 24 with three cheap tools, 23 of 24 with every tool.
 - `bots.mjs --mutate` (wages never taken): fails, 5 failures.
@@ -150,7 +157,7 @@ Twelve findings; what was done:
 | The strong one lost grain on day 3, the day he is offered | day 3's cart moved to the middle: alone 51, with him 60 |
 | A dismissed helper's load appears in the cart from a distance | left as it is |
 | The ox could be a permanent downgrade | an owned ox can rest in the stable |
-| Pace changed from Pause applies next morning without saying so; calm + glass exceeds 3 minutes | a line on the options card says so; the length is left (193 s at most) |
+| Pace changed from Pause applies next morning without saying so; calm + glass exceeds 3 minutes | a line on the options card says so; since 2026-12-02 a weather glass never takes a morning past 193 s (`MORNING_MAX`), or past its own length where calm is already longer: the longest morning is 213 s, day 73 at calm (days 1-400, every pace) |
 | The nest bonus was paid even when the rain took the nest | the rain takes the nest; the bonus is for finishing before it; the hare nests on the half the rain reaches last |
 
 ### Decisions

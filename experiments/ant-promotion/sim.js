@@ -2,6 +2,7 @@
 import { skillFor, skillTick, clearSkill, unseen, seenK, drive, touch, wideBites } from './skills.js';
 export { skillFor };
 import { COVER, layout, hidden, pushOut } from './cover.js';
+import { grade, toward } from '../kit/curve.js';
 export { COVER };
 export const WORLD = 2000, TOP = 18, MOBS = 64;
 const SPEED = { slow: 104, medium: 124, fast: 150 };
@@ -88,6 +89,12 @@ export const hideReady = s => !!s.wild && me(s).role === 'brute' && s.t >= s.pla
 // The animal that kills the player becomes the rival: one mob, marked `nem`, that stays in the world until the player eats it.
 // Power the rival gains each time it kills the player again (one level's worth), and the most it can gain in all.
 export const NEM_STEP = 10, NEM_MAX_BONUS = 30;
+// A rival wears down (owner, 2026-12-02, lab-63s): each escape from it takes a share of its power away for the next meeting, on the
+// log gradient (kit/curve.js), so a persistent player can beat even a top-form rival with the full +30. Escapes are already saved.
+export const NEM_WEAR = 0.3; // the share it nears and never reaches: a rival keeps more than 70% of its power, however often you escape
+export const NEM_WEAR_HALF = 4; // escapes that take half of NEM_WEAR; a Dragon +30 (214) drops under every top form (177) after 6
+export const nemWear = (raw, escapes) => Math.floor(raw * toward(0, NEM_WEAR, grade(escapes, NEM_WEAR_HALF)) + 1e-9); // 1e-9: exact steps (210 at 2 escapes is 21) floor the same in every engine
+const wearRival = (m, N) => { m.wear = nemWear(FORMS[m.f].power + (m.bonus || 0), N.escapes); };
 // Bar points for eating the rival, on top of the normal gain.
 export const NEM_PRIZE = 6;
 // How each temperament changes behaviour. sight and cone scale the sight wedge; idle false means it stands still
@@ -113,7 +120,7 @@ export function cleanKnobs(k = {}) {
 // so a small rival does not run from the ant it has just eaten.
 const fleeMargin = (T, power) => Math.min(T.flee, power * 0.25);
 // Power of a mob, counting the rival's gains. Use this, not FORMS[m.f].power, wherever a mob is compared with the player.
-export const powerOf = m => Math.max(1, FORMS[m.f].power + (m.bonus || 0) - (m.fx?.sap || 0));
+export const powerOf = m => Math.max(1, FORMS[m.f].power + (m.bonus || 0) - (m.wear || 0) - (m.fx?.sap || 0));
 
 // Old animals (tester t1, note #201, 2026-11-24): after a climb to the top, the top three animals of that climb hunt the player in the next one.
 // A bit past their best (OLD_WEAK off their power), they can all be eaten on the way up. Every OLD_EVERY seconds one that is still stronger
@@ -233,7 +240,8 @@ function placeNemesis(s, n) {
   const { x, y } = farSpot(s);
   const m = { id: s.nextId++, f: n.f, x, y, a: s.nrand() * 6.283, alert: false, lost: 0, timer: 0, want: 0, walk: false, ph: 0, nem: true, bonus: clamp(n.bonus | 0, 0, NEM_MAX_BONUS) };
   s.mobs.push(m);
-  s.nemesis = { id: m.id, f: n.f, bonus: m.bonus, kills: n.kills | 0, escapes: n.escapes | 0, kin: n.kin | 0, knobs: cleanKnobs(n.knobs), home: { x, y }, rest: 0, hunt: 20, seek: 0, chase: 0, stalk: 0, commit: false };
+  s.nemesis = { id: m.id, f: n.f, bonus: m.bonus, kills: n.kills | 0, escapes: Math.max(0, n.escapes | 0), kin: n.kin | 0, knobs: cleanKnobs(n.knobs), home: { x, y }, rest: 0, hunt: 20, seek: 0, chase: 0, stalk: 0, commit: false };
+  wearRival(m, s.nemesis);
 }
 // Make the mob that killed the player the rival. Only when no rival is alive. Call it after a 'die' event.
 // The rival takes no part in animals hunting each other: it drops its own chase, and whoever was chasing it lets go.
@@ -244,7 +252,7 @@ export function crown(s, mobId, knobs) {
     temperament: TEMPERAMENT_NAMES[Math.floor(s.nrand() * TEMPERAMENT_NAMES.length)],
     persistence: 1 + Math.floor(s.nrand() * 3), territory: 1 + Math.floor(s.nrand() * 3),
   };
-  m.nem = true; m.bonus = 0; m.chase = m.fear = null; m.fed = 0; m.hunt = 0; m.venom = 0;
+  m.nem = true; m.bonus = 0; m.wear = 0; m.chase = m.fear = null; m.fed = 0; m.hunt = 0; m.venom = 0;
   for (const o of s.mobs) { if (o.chase === m) o.chase = null; if (o.fear === m) o.fear = null; }
   s.nemesis = { id: m.id, f: m.f, bonus: 0, kills: 1, escapes: 0, kin: 0, knobs: cleanKnobs(knobs), home: { x: m.x, y: m.y }, rest: 20, hunt: SEEK[2], seek: 0, chase: 0, stalk: 0, commit: false };
   s.events.push({ t: 'nemRise', f: m.f });
@@ -330,6 +338,7 @@ export function step(s, input) {
     if (N.seek > 0) { N.seek -= dt; N.home = { x: p.x, y: p.y }; } // it comes looking for you
   }
   for (let i = s.mobs.length - 1; i >= 0; i--) {
+    if (s.mobs[i].gone) continue; // eaten earlier this tick (by another animal or a skill): it takes no turn (lab-eiy)
     const m = s.mobs[i], M = formOf(s, m), dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy), to = Math.atan2(dy, dx);
     if (m.hunt > 0) m.hunt -= dt;
     const T = m.nem ? TEMPERAMENTS[N.knobs.temperament] : null, power = powerOf(m);
@@ -418,8 +427,9 @@ export function step(s, input) {
     if (m.old && (!hunting || m.stun > 0)) oldCalm(m);
     if (m.fx || s.zones.length) { speed = drive(s, m, speed); if (m.fx?.go) { turn = 7; m.chase = null; } if (m.fx?.noturn) turn = 0; }
     if (m.stun > 0) { speed = 0; turn = 0; m.alert = false; m.chase = null; }
+    if (T && m.alert && power === F.power) N.chase += dt; // a rival of your own power watches you and cannot take you: getting away counts, so a tie wears down too
     if (T && rivalWasAlert && !m.alert) {
-      if (N.chase > 1.5 && power > F.power && !s.dead) { N.escapes++; s.events.push({ t: 'nemEscape', escapes: N.escapes }); }
+      if (N.chase > 1.5 && power >= F.power && !s.dead) { N.escapes++; wearRival(m, N); s.events.push({ t: 'nemEscape', escapes: N.escapes }); }
       N.chase = 0; N.stalk = 0; N.commit = false;
     }
     if (!hunting && m.tire > 0) m.tire = Math.max(0, m.tire - dt * 1.5);
@@ -444,7 +454,7 @@ export function step(s, input) {
         s.dead = { as: F.name, to: M.name, level: level(s), killer: m.id, nem: !!m.nem }; s.deaths++;
         s.events.push({ t: 'die', killer: m.id, nem: !!m.nem });
         if (m.nem) { // the rival gets stronger and goes home to rest
-          N.kills++; N.bonus = m.bonus = Math.min(NEM_MAX_BONUS, m.bonus + NEM_STEP);
+          N.kills++; N.bonus = m.bonus = Math.min(NEM_MAX_BONUS, m.bonus + NEM_STEP); wearRival(m, N);
           N.rest = 25; N.seek = 0; N.chase = 0; N.stalk = 0; N.commit = false; m.alert = false; m.hunt = 0;
           s.events.push({ t: 'nemKill', kills: N.kills, bonus: N.bonus });
         }
@@ -557,6 +567,7 @@ export function revive(s, restart) {
   if (s.oldAt) s.oldAt = Math.max(s.oldAt, s.t + 20);
   const n = nemesisMob(s); // the rival is not removed; if it is close it is moved away
   if (n && Math.hypot(n.x - p.x, n.y - p.y) < 650) { const at = farSpot(s); n.x = at.x; n.y = at.y; n.alert = false; n.hunt = 0; s.nemesis.home = at; s.nemesis.seek = 0; }
+  if (n) { n.alert = false; Object.assign(s.nemesis, { chase: 0, stalk: 0, commit: false }); } // a death is not an escape: the rival's chase ends here
   upkeep(s);
 }
 

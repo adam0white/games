@@ -1164,6 +1164,12 @@ async function run({ name, engine, device }) {
     assert.equal(lab.tried, 0, 'nothing is sent before the first touch on the field');
     assert.equal(await page.evaluate(() => localStorage.getItem('hf-lab-player')), null, 'no player number before the first run');
     let input = await steering(page, name);
+    // A still press on the fold is not a drive: until the first uphill drag the dog waits (2026-12-02: it won 3 stars).
+    await input.down(1, 180, 118);
+    await sleep(900);
+    const still = await state(page);
+    await input.up(1);
+    assert.ok(still.game.dog.y > 400 && still.game.home === 0, `a still press on the fold leaves the dog at the start (y ${still.game.dog.y.toFixed(0)})`);
     const first = await beginner(page, input);
     const firstRun = await sentRun(lab, 'won');
     assert.equal(firstRun.data.start.level, 1, 'the run names its evening');

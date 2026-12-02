@@ -570,6 +570,21 @@ async function run(page, phone) {
   await page.locator('[data-item="lights"]').evaluate(b => b.click());
   assert.equal((await state()).bank, 500, 'earned stall items cost nothing');
   assert.equal(await page.locator('[data-item="cat"]').textContent(), 'Owned', 'the earned cat shows as owned');
+  // The tea urn open in two tabs: a level bought in one makes the other's 80 stale; a click there charges nothing and
+  // shows the new price, and a second click buys at that price (2026-12-02; it charged 176 under an 80 button).
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('fixit-save')); s.bank = 500; s.tools = { ...s.tools, tea: 0 }; localStorage.setItem('fixit-save', JSON.stringify(s)); });
+  await page.reload(); await page.click('#toShop');
+  const other = await ctx.newPage();
+  await other.goto(`${base}/fixit/`); await other.click('#toShop'); await other.click('[data-item="tea"]');
+  const wallet = p => p.evaluate(() => { const s = JSON.parse(localStorage.getItem('fixit-save')); return [s.bank, s.tools.tea]; });
+  assert.deepEqual(await wallet(other), [420, 1], 'the other tab buys the first tea level for 80');
+  await other.close();
+  assert.equal(await page.locator('[data-item="tea"]').textContent(), 'Buy 80', 'this tab still shows the old price');
+  await page.click('[data-item="tea"]');
+  assert.deepEqual(await wallet(page), [420, 1], 'a click on the stale price charges nothing');
+  const fresh = await page.locator('[data-item="tea"]').textContent();
+  await page.click('[data-item="tea"]');
+  assert.deepEqual(await wallet(page), [420 - Number(fresh.replace(/\D/g, '')), 2], `the redrawn price (${fresh}) buys the next level`);
   await page.evaluate(v => localStorage.setItem('fixit-save', v), keep);
   await page.reload();
 

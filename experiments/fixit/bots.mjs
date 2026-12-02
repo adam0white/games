@@ -1,7 +1,7 @@
 // Proves the rules of Fix-It Stall: node experiments/fixit/bots.mjs
 // Bots play through the same input interface the page uses (down/move/up in object-local units), one step per tick,
 // with finger speeds capped at what a thumb can do (moves.js SKILLS). Exits non-zero when a claim fails.
-import { create, step, input, guide, rand, stars, chooseTicket, selectLane, callNext, HURRY_WAIT, HURRY_TIP, SKIP_COST, goalState, DT, KINDS, TUTOR, PATIENCE, LEVELS, HIT, RAMP, TWO_PATIENCE, THREAD_UP, THREAD_EYE, COIN } from './sim.js';
+import { create, step, input, guide, rand, stars, chooseTicket, selectLane, callNext, HURRY_WAIT, HURRY_TIP, SKIP_COST, goalState, DT, KINDS, TUTOR, PATIENCE, LEVELS, HIT, RAMP, TWO_PATIENCE, THREAD_UP, THREAD_EYE, COIN, SEAM_POINTS } from './sim.js';
 import { ghost, plan, SKILLS, THUMB_MAX } from './moves.js';
 import { drawGhost } from './art.js';
 import { MAP, COUNT, INTRO, BUSY_END, OPEN_ORDER, levelDef, goalLine, canAssist, levelReward, RIVAL, makeRival, stepRival, raceText, raceFrom, RACE_FLOOR } from './levels.js';
@@ -215,6 +215,26 @@ claim(goalLine(opening[2].goal).includes('One walk-off ends the level'),
     for (let i = 0; i < 60; i++) step(s);
     for (let i = 0; i < 60; i++) { input(s, { type: 'move', x: i % 20 < 10 ? g.from[0] : g.to[0], y: g.from[1] }); step(s); }
     claim(s.served === 1 && s.rep.best === 0, 'a finger still down from the last customer does nothing to the next job until it lifts');
+  }
+
+  // The teddy's seam has corners to follow (2026-12-02). Before, the needle took the nearest seam point anywhere ahead of
+  // it, so a finger held at the seam's far end, or dragged straight down its middle, sewed the whole teddy.
+  {
+    const sew = (path, every) => { // press at path[0], visit the rest (every: units between move events), then hold 3 s
+      const s = create({ seed: 1, unlocked: KINDS, only: 'sew', two: 0, golden: 0 });
+      input(s, { type: 'down', x: path[0][0], y: path[0][1] });
+      for (let i = 1; i < path.length; i++) {
+        const [ax, ay] = path[i - 1], [bx, by] = path[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / every));
+        for (let j = 1; j <= n; j++) { input(s, { type: 'move', x: ax + (bx - ax) * j / n, y: ay + (by - ay) * j / n }); step(s); }
+      }
+      for (let i = 0; i < 180 && !s.served; i++) step(s);
+      return s.served ? 1 : s.rep.p;
+    };
+    const P = SEAM_POINTS, inward = d => P.map((p, i) => i === 0 || i === P.length - 1 ? p : [p[0] + (p[0] > 50 ? -d : d), p[1]]);
+    const hold = sew([P[0], P.at(-1)], 999), straight = sew([P[0], [50, 46], [50, 82]], 1);
+    const sparse = sew(P, 999), dense = sew(P, 1), cut = sew(inward(4), 1);
+    console.log(`sew: hold at the end ${hold.toFixed(2)}, straight down the middle ${straight.toFixed(2)}, corners sparse ${sparse}, dense ${dense}, corners cut by 4 ${cut}`);
+    claim(hold < 0.4 && straight < 0.4 && sparse === 1 && dense === 1 && cut === 1, `the teddy is sewn by following its corners (one move per corner or one per unit; cut by 4 units still counts), not by holding at the far end (${hold.toFixed(2)}) or dragging straight down its middle (${straight.toFixed(2)})`);
   }
 
   // Middle and late game audit: in both browsers the clock hand stopped just short of the star after the finger was lifted
@@ -650,6 +670,38 @@ function queueChoice() {
     const jumped = t.queue[0], ok = callNext(t, 1);
     while (t.cust !== jumped && guard++ < 12000 && !t.over) finish();
     claim(ok && t.cust === jumped && jumped.left / jumped.patience < 0.9 && Math.abs(jumped.left / jumped.patience - (1 - SKIP_COST)) < 0.02, `a customer who was jumped arrives with ${(100 * (1 - SKIP_COST)).toFixed(0)}% of their patience`);
+  }
+  { // A called customer waits for the bench (2026-12-02): finishing the bench repair with one tick left on their clock
+    // serves them after the "it works" moment; one tick too late, they walk off. Level 2, its hurried fourth customer.
+    const trial = ticksLeft => {
+      const t = create({ lv: two }); let guard = 0;
+      const finish = () => { if (t.phase === 'work') { t.rep.p = 1; input(t, { type: 'down', x: -999, y: -999 }); input(t, { type: 'up', x: -999, y: -999 }); } step(t); };
+      while (!(t.queue[1]?.hurry && !t.queue[0].hurry) && guard++ < 6000 && !t.over) finish();
+      const called = t.queue[1]; callNext(t, 1);
+      while (t.phase === 'work' && called.wait > ticksLeft * DT + 1e-9 && t.walked === 0 && guard++ < 12000) step(t);
+      if (ticksLeft > 0) finish(); else step(t);
+      while (t.cust !== called && t.walked === 0 && guard++ < 12000 && !t.over) step(t);
+      return { served: t.cust === called, walked: t.walked };
+    };
+    const inTime = trial(1), late = trial(0);
+    claim(inTime.served && inTime.walked === 0 && !late.served && late.walked === 1, `a called customer whose clock has one tick left when the bench repair is finished is served (${inTime.served ? 'served' : 'walked off'}); one tick later they walk off (${late.walked} walked)`);
+  }
+  { // Quick pay for a jumped customer is one real-time deadline on either clock (2026-12-02): half the full allowance,
+    // counted from the patience they arrive with. The same repair two ticks either side of it pays the same with help.
+    const trial = (assisted, off) => {
+      const t = create({ lv: two, assisted }); let guard = 0;
+      const finish = () => { if (t.phase === 'work') { t.rep.p = 1; input(t, { type: 'down', x: -999, y: -999 }); input(t, { type: 'up', x: -999, y: -999 }); } step(t); };
+      while (!(t.queue[1]?.hurry && !t.queue[0].hurry) && guard++ < 6000 && !t.over) finish();
+      const jumped = t.queue[0]; callNext(t, 1);
+      while (t.cust !== jumped && guard++ < 12000 && !t.over) finish();
+      const by = jumped.patience * (1 - SKIP_COST) - jumped.patience * 0.5;
+      t.events.length = 0;
+      while (jumped.elapsed < by + off * DT - 1e-9 && guard++ < 12000) step(t);
+      finish();
+      return t.events.find(e => e.e === 'paid')?.quick;
+    };
+    const rows = [false, true].map(a => [trial(a, -2), trial(a, 2)]);
+    claim(rows.every(([early, late]) => early === true && late === false), `a jumped customer paid two ticks before / after the quick-pay deadline: quick ${rows[0].join(' / ')} unaided, ${rows[1].join(' / ')} on the slower clock`);
   }
   // The shop choice: the tea urn (hurried customers wait longer) against keeping the coins. Played by a slow player
   // who serves in order, the one it is for.

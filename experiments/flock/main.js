@@ -68,6 +68,9 @@ let mode = 'campaign', level = saved.unlocked, wave = 1, carried = 0, endlessSee
 let game, screen, lastFrame = null, owner = null, target = null, fromFields = 'paused';
 let gesture = null, tutorialMoved = false;
 let dailyDate = '', dailySeed = 0;
+// From the 2026-12-03 daily on, everyone plays the daily at standard pace, so a shared card compares like with like
+// (2026-12-02: Calm needed 34 of 40 and Brisk 37 of 40 on the same field). Earlier dailies keep the player's pace.
+const DAILY_STANDARD_FROM = '2026-12-03';
 const starNames = ['noneLost', 'calmKept', 'underPar'];
 // Play recording for the game lab: one run for each evening the player touches.
 // Opened from the small games' home (?from=small), the first and end cards get the way back, and a won run is reported there.
@@ -129,7 +132,7 @@ const display = screens(['start', 'paused', 'evenings-screen', 'end', 'options']
 const farmName = n => t(farm(n));
 function describe() {
   if (mode === 'endless') return t('endlessRun', { n: wave });
-  if (mode === 'daily') return t('dailyRun', { date: t.day(dailyDate) });
+  if (mode === 'daily') return t('dailyRun', { date: t.day(dailyDate) }) + (dailyDate >= DAILY_STANDARD_FROM ? ' · ' + t('dailySamePace') : '');
   return t('evening', { n: String(level).padStart(2, '0'), total: LIMIT_LEVEL });
 }
 // Every label that names the evening in play.
@@ -159,7 +162,7 @@ function fresh() {
   let seed = level;
   if (mode === 'endless') seed = (endlessSeed + Math.imul(wave, 2654435761)) >>> 0;
   if (mode === 'daily') seed = dailySeed;
-  game = createGame(mode === 'endless' ? LIMIT_LEVEL + wave : level, seed, { pace: options.get('pace') });
+  game = createGame(mode === 'endless' ? LIMIT_LEVEL + wave : level, seed, { pace: mode === 'daily' ? dailyPace() : options.get('pace') });
   game.mode = mode;
   el('close').hidden = true;
   wolfSeen = 0; bellAt = 0; bleatAt = 0; lostSeen.clear();
@@ -184,6 +187,9 @@ function endless() {
   carried = 0;
   endlessSeed = crypto.getRandomValues(new Uint32Array(1))[0];
   fresh();
+}
+function dailyPace() {
+  return dailyDate >= DAILY_STANDARD_FROM ? 'standard' : options.get('pace');
 }
 function daily() {
   dailyDate = new Date().toISOString().slice(0, 10);
@@ -470,7 +476,7 @@ canvas.addEventListener('pointerdown', event => {
   audio.unlock();
   if (!saved.played) { saved.played = true; store(); }
   // A quick tap can end between two animation frames. Accept its first step here.
-  if (!game.started) step(game, 1 / 60, target);
+  if (!game.started) step(game, 1 / 60, steer());
   began();
 });
 canvas.addEventListener('pointermove', event => {
@@ -495,6 +501,14 @@ canvas.addEventListener('pointermove', event => {
     if (lesson() === 'drag') hints.drag.done();
   }
 });
+// Evening 1 teaches the drag: until the first uphill drag, a finger held still above the dog does not send it, so a still
+// press on the fold no longer drives the flock home for three stars (2026-12-02: 12/12 in 6.2 s at full calm, 9 of 9
+// seeds). A press beside the dog and any drag still steer.
+function steer() {
+  if (owner === null || !target || !gesture || mode !== 'campaign' || level !== 1 || tutorialMoved) return target;
+  const still = Math.hypot(target.x - gesture.start.x, target.y - gesture.start.y) < 8;
+  return still && target.y < game.dog.y - 14 ? { x: game.dog.x, y: game.dog.y } : target;
+}
 function whistle(kind, direction) {
   if (kind === 'hold' && lesson() === 'hold') hints.hold.done();
   began();
@@ -587,7 +601,7 @@ function resize() {
 const plate = document.querySelector('.plate');
 function paint() {
   ctx.setTransform(canvas.width / 360, 0, 0, canvas.height / 520, 0, 0);
-  const guide = mode === 'campaign' && level === 1 && !tutorialMoved && !target && game.status === 'play'
+  const guide = mode === 'campaign' && level === 1 && !tutorialMoved && (!target || steer() !== target) && game.status === 'play'
     && query.get('hint') !== '0';
   const shown = game.status === 'play' && picture?.kind !== 'drag' && query.get('hint') !== '0' ? picture : null;
   plate.classList.toggle('cue-hold', shown?.kind === 'hold');
@@ -643,7 +657,7 @@ function frame(now) {
       const closed = game.terrain.gate && !game.terrain.gate.open;
       holdIfStill(dt);
       const before = counts(game);
-      step(game, dt, steerable(game) ? target : null);
+      step(game, dt, steerable(game) ? steer() : null);
       const heardNow = heard(before, game);
       began();
       picture = cue(game);

@@ -382,3 +382,27 @@ a second lands every one and drops none (it drops 8038 if the page sends 2 a tic
 The cap bounds the cheat; it does not remove it. A real fix needs a referee that sees both thumbs, and there is none.
 Releases are not capped: swipe already counts at most one stroke per 0.18 s (`SWIPE.gap`), and a launch release
 carries its own hold time, which a script can set to the mark exactly. A rate cap cannot catch that; it is left open.
+
+## 2026-12-02 — owner rules calls (lab-e7ml)
+
+The owner took the first option of each call ("good recommendations and tiny decisions overall, feel free to continue").
+
+- **Quick Draw by link: out of the friend deck.** A tap lands a delay after the thumb, so a tap 55 ms before the light
+  wins by link and loses on one phone (bots.mjs 8h, seed 2). Link VERSION 5: a phone on the old page and one on the new
+  will not seat together until both reload. A test `?only=draw` by link now deals the friend deck instead.
+- **Seed Launch by link: this phone's own meter reads the thumb's hold now** (main.js `heldNow`), the clock the release
+  is scored on. Letting go at the mark scored 72 a shot at 6 ticks of delay and 39 at 15 on the shared meter; on the own
+  meter it scores 98 at both (8i). The friend's meter stays on the shared state. No wire change.
+- **Hot Seed bot: one try per pass it sees.** A new jitter could show it an older moment and it acted on that pass again:
+  against a clumsy player at ranks 0 and 3 (200 seeds each), 45 of its 2323 throws came on the tick the seed landed or
+  the next; now 0 of 1220. Its fumbles fell from 1085 to 5 (most were second taps on a pass already thrown), and a careful bot's share against a clumsy one in Hot Seed fell from 78% / 72% to 56% / 63% (bots.mjs
+  section 4 now asks 52% of Hot Seed, 70% of the rest). How much skill Hot Seed should reward is open (lab-e7ml).
+- **No mashing deals no Balloon.** At equal sizes the earlier last tap wins it. Rank 0 keeps Quick Draw, Catch and Memory.
+- **Gentle climbs the same gradient at half pace** (kit/curve.js `pace`), a little slower throughout as before. Reaction
+  by rank 0-7: 829 652 540 465 413 375 347 325 ms (was 829 829 652 465 375 325 295 275). A player's share against Gentle
+  by rank, 40 seeds: clumsy 100 100 55 3 8 5 0 0% (was 100 100 95 3 0 0 0 0), medium 100 100 75 25 3 5 5 0% (was 100 100
+  100 25 10 3 0 0), careful 100% to the final (was 95-100%).
+- **Deferred:** Firefly Catch's opening (the opening is already random each duel, so the recommended option changes
+  nothing; the opening recipient still wins 200/200 between an 18-tick and a 12-tick catcher) and the opening Balloon
+  (the rank-0 bot reaches the red in 4 of 200 openings, so stopping at eleven wins 200/200; which duel goes second is a
+  taste call). Questions are in lab-e7ml.
