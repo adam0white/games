@@ -290,7 +290,7 @@ export async function handleTable(request, env) {
   if (request.method !== 'GET') return new Response('method', { status: 405 });
   if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('websocket required', { status: 426 });
   const ip = clientKey(request);
-  try { if (!(await env.TABLE_JOIN.limit({ key: `table:${ip}` })).success) return new Response('busy', { status: 429 }); } catch { return new Response('busy', { status: 429 }); }
+  try { if (!(await env.TABLE_JOIN.limit({ key: `table:${ip}` })).success) return new Response('busy', { status: 429 }); } catch (error) { console.error('limiter', error); return new Response('busy', { status: 429 }); }
   try { return await env.TABLE.get(env.TABLE.idFromName(named.name)).fetch(request); } catch { return new Response('table', { status: 503 }); }
 }
 
@@ -302,7 +302,7 @@ export async function handleRoom(request, env) {
   if (request.method !== 'GET') return new Response('method', { status: 405 });
   if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('websocket required', { status: 426 });
   const ip = clientKey(request);
-  try { if (!(await env.PER_IP.limit({ key: `room:${ip}` })).success) return new Response('busy', { status: 429 }); } catch { return new Response('busy', { status: 429 }); }
+  try { if (!(await env.PER_IP.limit({ key: `room:${ip}` })).success) return new Response('busy', { status: 429 }); } catch (error) { console.error('limiter', error); return new Response('busy', { status: 429 }); }
   try { return await env.ROOM.get(env.ROOM.idFromName(name)).fetch(request); } catch { return new Response('room', { status: 503 }); }
 }
 

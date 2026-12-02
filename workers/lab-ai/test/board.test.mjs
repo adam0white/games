@@ -430,3 +430,21 @@ test('a post the admission caps refuse costs no replay and keeps its ticket; a r
   assert.equal(boardPut(sql, { id: ID(1), n: 'P', s: 5, r: R(2), p: {} }, now, undefined, true, day, { prove, who }).ok, true);
   assert.equal(replays, 1, 'a returning player is replayed');
 });
+
+test('a failed column add leaves the schema unmarked so the next call tries again', async () => {
+  const sql = fakeSql(), exec = sql.exec;
+  sql.exec = (q, ...b) => { if (/ALTER TABLE scores/i.test(q)) throw new Error('SQLITE_BUSY: database is locked'); return exec(q, ...b); };
+  await assert.rejects(async () => boardTop(sql), /locked/);
+  assert.equal(sql.db.prepare("SELECT v FROM meta WHERE k = 'schema'").all().length, 0);
+  sql.exec = exec;
+  await boardTop(sql);
+  assert.equal(sql.db.prepare("SELECT v FROM meta WHERE k = 'schema'").get().v, '2');
+});
+
+test('a limiter that throws still refuses with 429 and is logged', async t => {
+  const env = fakeEnv(), errors = t.mock.method(console, 'error', () => {});
+  env.PER_IP.limit = async () => { throw new Error('limiter down'); };
+  const res = await handleBoard(req({ id: ID(1), n: 'Ada', s: 10 }), env, ctx());
+  assert.equal(res.status, 429);
+  assert.ok(errors.mock.calls.some(c => String(c.arguments[1]?.message).includes('limiter down')));
+});

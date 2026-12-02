@@ -136,7 +136,8 @@ function tables(sql) {
   sql.exec('CREATE TABLE IF NOT EXISTS newby (day TEXT NOT NULL, who TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, who))');
   // A board made before 2026-11-30 has a scores table without b. Add it once; the schema mark makes later calls skip this.
   if ((sql.exec("SELECT v FROM meta WHERE k = 'schema'").toArray()[0]?.v ?? '') !== '2') {
-    try { sql.exec('ALTER TABLE scores ADD COLUMN b INTEGER NOT NULL DEFAULT 0'); } catch {} // a new table has it already
+    // A new table has it already. Any other failure is thrown (sweep 2026-12-02): the mark is set only once the column exists.
+    try { sql.exec('ALTER TABLE scores ADD COLUMN b INTEGER NOT NULL DEFAULT 0'); } catch (error) { if (!/duplicate column/i.test(String(error?.message ?? error))) throw error; }
     sql.exec("INSERT INTO meta (k, v) VALUES ('schema', '2') ON CONFLICT(k) DO UPDATE SET v = excluded.v");
   }
 }
@@ -362,7 +363,7 @@ export async function handleBoard(request, env, ctx = { waitUntil() {} }, deps =
 
   // The same per-address limit as the persona endpoint, counted apart from it. The address is the limiter's key only; it is not stored.
   const ip = clientKey(request);
-  try { if (!(await env.PER_IP.limit({ key: `${q.start ? 'boardrun' : 'board'}:${ip}` })).success) return json(429, { error: 'busy' }, origin); } catch { return json(429, { error: 'busy' }, origin); }
+  try { if (!(await env.PER_IP.limit({ key: `${q.start ? 'boardrun' : 'board'}:${ip}` })).success) return json(429, { error: 'busy' }, origin); } catch (error) { console.error('limiter', error); return json(429, { error: 'busy' }, origin); }
 
   // A ticket changes no score, so it leaves the read cache alone. Its count is apart from the score posts' count.
   if (q.start) {

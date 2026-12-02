@@ -105,7 +105,7 @@ export async function handleLangRequest(request, env, ctx = { waitUntil() {} }, 
   if (request.method === 'GET') {
     if (cache) { const hit = await cache.match(cacheKey()); if (hit) return json(200, await hit.json(), origin); }
     // A read that misses the cache wakes the object, so it is limited per address too.
-    try { if (!(await env.PER_IP.limit({ key: `langread:${clientKey(request)}` })).success) return json(429, { error: 'busy' }, origin); } catch { return json(429, { error: 'busy' }, origin); }
+    try { if (!(await env.PER_IP.limit({ key: `langread:${clientKey(request)}` })).success) return json(429, { error: 'busy' }, origin); } catch (error) { console.error('limiter', error); return json(429, { error: 'busy' }, origin); }
     let state;
     try { state = await store().langRead(); } catch (error) { console.error(error); return json(503, { error: 'store' }, origin); }
     if (cache) ctx.waitUntil(cache.put(cacheKey(), new Response(JSON.stringify(state), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${LANGREQ.cacheSeconds}` } })));
@@ -122,7 +122,7 @@ export async function handleLangRequest(request, env, ctx = { waitUntil() {} }, 
   const q = validateLangRequest(body);
   if (!q) return json(400, { error: 'fields' }, origin);
   // The shared per-address limiter, under a key of its own. The address is the limiter's key only; it is not stored.
-  try { if (!(await env.PER_IP.limit({ key: `lang:${clientKey(request)}` })).success) return json(429, { error: 'busy' }, origin); } catch { return json(429, { error: 'busy' }, origin); }
+  try { if (!(await env.PER_IP.limit({ key: `lang:${clientKey(request)}` })).success) return json(429, { error: 'busy' }, origin); } catch (error) { console.error('limiter', error); return json(429, { error: 'busy' }, origin); }
   const now = deps.now ? deps.now() : Date.now(), day = utcDay(now);
   let out;
   try { out = await store().langAdd(q, day, await addressTag('lang', day, request)); } catch (error) { console.error(error); return json(503, { error: 'store' }, origin); }
