@@ -99,6 +99,7 @@ async function layoutOk(page, where) {
   ok(!r.scroll, `${where}: the page scrolls`);
   ok(!r.off.length, `${where}: off screen: ${r.off.join(', ')}`);
   ok(!r.over.length, `${where}: overlapping: ${r.over.join(', ')}`);
+  const cs = await page.evaluate(() => window.advisorsState()); if (cs.screen === 'play') ok(!cs.crowded, `${where}: a course overruns its panel`);
   return r;
 }
 async function shot(page, size, lang, name) {

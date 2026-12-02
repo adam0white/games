@@ -686,7 +686,7 @@ export const tables = {
     "aim_dawn": "Hedef: şafakta {goal} seçim · şimdiye dek {have}",
     "aim_met": "Hedefe ulaştın.",
     "aim_missed": "Hedefe ulaşamadın.",
-    "needs": "{need} gerek · sende {have} var",
+    "needs": "{need} gerek · {have} var",
     "locked": "Kilitli: sana borçlu biri yardım edebilir",
     "third.wait": "Bekle. Bugün ikisine de gücün yetmiyor.",
     "wood.t": "Yabancıya sor. Bütün yaz odun kesti.",

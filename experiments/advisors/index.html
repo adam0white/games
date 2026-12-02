@@ -266,7 +266,8 @@ function layout() {
     let panelH = Math.round(clamp(mid * 0.4, 150, 240));
     // the picture gives way first, then the panels (never under 72 px: two usable choices on any screen, Astra F19)
     let ph = Math.round(Math.min(mid - panelH - 12 - textH - thirdH, W > 600 ? 400 : 330));
-    if (ph < 70) { ph = 0; panelH = Math.max(72, mid - textH - 8 - thirdH); }
+    // a picture under 110 px tells little and costs the courses their room: on a small phone the courses win (note 7)
+    if (ph < 110) { ph = 0; panelH = Math.max(72, mid - textH - 8 - thirdH); }
     const used = ph + textH + 12 + panelH + thirdH, y0 = top + Math.max(0, Math.round((mid - used) / 2));
     card = { x: cx, y: y0, w: cw, h: ph + textH };
     const py = card.y + card.h + (ph ? 12 : 6), pw = Math.floor((cw - 10) / 2), phh = Math.max(72, Math.min(panelH, bottom - py - thirdH));
@@ -680,12 +681,19 @@ function drawPanel(side, snap, T) {
   // the course, in the same type, size and colour on both sides: only the lights' colour tells them apart, and the blur
   // takes that away. Both texts fit at the size the longer one needs, so length is no tell either.
   // under the course: what the village lacks for it, or (while the lights are clear) what comes later, as a size band
-  const note = p.short ?? (p.later ? laterText(p.later) : null), noteF = note ? fit(note, r.w - 14, 40, 14, 14, 600, 2) : null, noteH = noteF ? noteF.lines.length * 14 * 1.25 + 4 : 0;
-  const iconsH = 34, top = r.y + (r.h < 120 ? 34 : 44), room = r.h - (top - r.y) - iconsH - 4 - noteH;
+  // A shortfall is always shown. A later-band note gives way when the course would not fit beside it (it stays in the
+  // DOM choice and in the tap-to-read prompt), so the two never overlap (owner's note 7).
+  const iconsH = 34, top = r.y + (r.h < 120 ? 34 : r.h < 200 ? 38 : 44), roomAll = r.h - (top - r.y) - iconsH - 4;
+  const fitsIn = h => Object.values(snap.panels).every(q => { const w = wrap(q.text, r.w - 16, 14, 600); return w.length <= 6 && w.length * 14 * 1.25 <= h; });
+  let note = p.short ?? (p.later ? laterText(p.later) : null), noteF = note ? fit(note, r.w - 14, 40, 14, 14, 600, 2) : null;
+  const noteH0 = noteF ? noteF.lines.length * 14 * 1.25 + 4 : 0;
+  if (noteF && !p.short && !fitsIn(roomAll - noteH0)) { note = null; noteF = null; }
+  const noteH = noteF ? noteH0 : 0, room = roomAll - noteH;
   const sizes = Object.values(snap.panels).map(q => fit(q.text, r.w - 16, room, L.fs2, 14, 600, 6).size);
   const f = fit(p.text, r.w - 16, room, Math.min(...sizes), 14, 600, 6);
   const used = f.lines.length * f.size * 1.25;
   drawLines(f, r.x + r.w / 2, top + Math.max(0, (room - used) / 2), 'center', '#fff3dc');
+  p.crowded = used > room + 1; // the course overruns its room (advisorsState().crowded)
   if (noteF) drawLines(noteF, r.x + r.w / 2, r.y + r.h - iconsH - 2 - noteH, 'center', p.short ? '#ffb0a0' : '#e8d0ff');
   // effect pictures: exactly what it gives or costs today
   const marks = [];
@@ -1128,6 +1136,7 @@ window.advisorsState = () => ({
   acts: s?.acts.length ?? 0, firstPickMs: firstPickAt === null ? null : Math.round(firstPickAt - loadAt), playMs: playAt === null ? null : Math.round(playAt - loadAt),
   ending: s?.done ? ending(s) : null, numbers: L.nums ? storeCounts() : null, days: s ? daysOf(s) : null, rules: s?.r ?? null,
   options: shown && !quiet(shown.c) ? { left: sideOpt(shown.panels.left), right: sideOpt(shown.panels.right), third: shown.third ? { kind: shown.third.kind, ok: shown.third.ok, text: shown.third.text } : null } : null,
+  crowded: shown ? Object.values(shown.panels).some(p => p.crowded) : false,
   deltas: shown ? Object.fromEntries(Object.entries(shown.deltas).map(([k, d]) => [k, delta(d)])) : null,
   forecast: fcState, unsaved, textMin, seasonMs: Math.round(seasonMs), marks: shown && !quiet(shown.c) ? Object.fromEntries(['left', 'right'].map(k => [k, shown.panels[k].later])) : null,
   amounts: L.nums && shown ? Object.fromEntries(Object.entries(shown.panels).map(([k, p]) => [k, Object.fromEntries(STORE_KEYS.filter(q => p.fx[q]).map(q => [q, amount(p.fx[q])]))])) : null,
