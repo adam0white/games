@@ -19,22 +19,8 @@ tell() {
   osascript -e "display notification \"$2\" with title \"Game notes watcher\"" >/dev/null 2>&1
 }
 
-# Each run's clone is a full copy of the repository. Remove it when the run ends, unless it still holds
-# work that is nowhere else: uncommitted files, a stash, a linked worktree, or a commit missing from
-# GitHub. The fetch comes first because a remote-tracking ref outlives a branch deleted on GitHub.
-finish_clone() {
-  local run="$1"
-  [ -d "$run/.git" ] || return 0
-  perl -e 'alarm 120; exec @ARGV' git -C "$run" fetch -q --prune origin 2>/dev/null || { log "kept $(basename "$run"): could not reach GitHub"; return 0; }
-  if [ -n "$(git -C "$run" status --porcelain 2>/dev/null)" ] || [ -n "$(git -C "$run" stash list 2>/dev/null)" ] \
-    || [ -n "$(git -C "$run" log --oneline --branches HEAD --not --remotes 2>/dev/null)" ] \
-    || [ "$(git -C "$run" worktree list 2>/dev/null | wc -l | tr -d ' ')" != 1 ]; then
-    log "kept $(basename "$run"): it holds work that is not on GitHub"
-    return 0
-  fi
-  git -C "$run" fsmonitor--daemon stop >/dev/null 2>&1
-  cd "$STATE" && rm -rf "$run"
-}
+# finish_clone, sweep_work and settle_run: when a run's clone may be removed, and which notes a run settled.
+. "$HERE/clones.sh"
 
 # One run at a time. A lock older than three hours belongs to a run that died.
 LOCK="$STATE/lock"
@@ -73,8 +59,8 @@ if [ "$login" != "adam0white" ]; then
   tell "gh-login" "GitHub login is not adam0white. Notes are waiting."
   exit 1
 fi
-# A clone that was kept (see finish_clone) is removed after two days, so the disk does not fill.
-find "$STATE/work" -mindepth 1 -maxdepth 1 -type d -mtime +2 -exec rm -rf {} + 2>/dev/null
+# A clone older than two days is removed once finish_clone finds nothing in it that GitHub lacks.
+sweep_work
 RUN="$STATE/work/games-$(date +%s)"
 SOURCE="$(git -C "$HERE" rev-parse --show-toplevel)"
 # The run clone copies this checkout's objects, then fetches what is newer. Keep the pinned checkout's objects
@@ -98,14 +84,14 @@ wait "$pid"; status=$?
 kill "$timer" 2>/dev/null; wait "$timer" 2>/dev/null
 result="$(grep -E '^RESULT ' "$STATE/last-run.txt" | tail -1)"
 if [ "$status" -eq 0 ] && [ "${result:0:9}" = "RESULT ok" ]; then
-  for id in $new; do echo "$id" >> "$STATE/fired"; done
+  settle_run "$new" "$result"
   log "done for$new: ${result:0:200}"
   finish_clone "$RUN"
 elif grep -q 'Failed to authenticate' "$STATE/last-run.txt"; then
   # The command-line Claude on this computer is signed out. Not counted as a try; the next run tries again.
   log "claude is signed out; run 'claude' in a terminal and sign in. Waiting:$new"
   tell "signed-out-$(date +%Y-%m-%d)" "Claude on this Mac is signed out. Run claude in a terminal and sign in. Notes are waiting."
-  rm -rf "$RUN"
+  finish_clone "$RUN"
 else
   for id in $new; do echo "$id" >> "$STATE/failed"; done
   log "failed for$new (exit $status): ${result:0:200}"
