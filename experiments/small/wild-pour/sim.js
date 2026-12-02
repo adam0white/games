@@ -71,6 +71,7 @@ const GAP = 34; // distance between the two glasses on the belt
 
 export function create(n, seed = 1, opts = {}) {
   const L = level(n), rand = rng(seed * 7919 + L.n), liq = LIQUIDS[L.liquid];
+  if (Number.isInteger(opts.target)) L.target = opts.target;   // the daily pour's line (daily.js)
   const s = {
     L, liq, seed, t: 0, mutate: !!opts.mutate, rs: (seed * 2654435761 + L.n * 97) >>> 0 || 1,
     pivot: { x: SPOUT.x, y: SPOUT.y }, angle: 0, flow: 0, acc: 0,

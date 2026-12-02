@@ -128,6 +128,8 @@ const throwAt = (s, dx, dy, kind = 'd') => { choose(s, kind); launch(s, dx, dy);
   check(ok, 'every difficulty scalar moves one way along the gradient and keeps its floor at any progress');
   check(tune(0).spare === 3 && tune(0).width === 1, 'the first garden is the easy end of the gradient');
   for (let i = 0; i < LEVELS; i++) check(level(i).platforms.every(p => !p.target || p.w >= 30), `garden ${i + 1}: no patch narrower than 30 units`);
+  // The gust limit holds after a garden's own multiplier too (sweep 2026-12-02: garden 22 blew 69).
+  for (let i = 0; i < LEVELS; i++) check(Math.abs(level(i).wind) <= 64, `garden ${i + 1}: gust ${Math.abs(level(i).wind)} within 64 units/s^2`);
 }
 
 // ---- 3. Par: search and stored routes.
