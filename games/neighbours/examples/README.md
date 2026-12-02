@@ -33,7 +33,7 @@ add a row to the relevant table below as part of your pull request.
 
 | Example | What it models | Run |
 | --- | --- | --- |
-| [concordia_island](concordia_island/) | A town of 100+ agents with homes, jobs, and social life; shocks such as job loss or a mugging; repeated psychometric surveys; a map and memory dashboard. | `python -m examples.concordia_island.run ...` (see its README) |
+| [concordia_island](https://github.com/adam0white/concordia/tree/ec3c015fda5afb0854c07f61d901107dad644ddb/examples/concordia_island) | A town of 100+ agents with homes, jobs, and social life; shocks such as job loss or a mugging; repeated psychometric surveys; a map and memory dashboard. Not in this repository since 2026-12-01 (about 200 MB, no consumer here); the link is the exact upstream source, and the signed import `e99d8771` keeps it in history. | `python -m examples.concordia_island.run ...` (in that checkout; see its README) |
 | [signaling](signaling/) | A multi-day marketplace followed by dates: conspicuous consumption and status signaling. | `python -m examples.signaling.run` |
 | [resource_dilemma](resource_dilemma/) | Common-pool resource harvesting (pasture, irrigation, network, fishery) with and without elected leaders. | `python -m examples.resource_dilemma.run` |
 | [social_media](social_media/) | Agents posting and replying on a Reddit-like forum under the asynchronous engine; several scenarios. | `python -m examples.social_media.run` |
