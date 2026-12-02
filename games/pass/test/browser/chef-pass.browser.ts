@@ -1,4 +1,6 @@
 import { mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { boardDefaults, newGame, queueInput, step } from '../../src/sim/kitchen.ts';
 
@@ -67,7 +69,7 @@ test('station control reserves a portion immediately and keeps its exact label',
 });
 
 test('real touch and desktop renders show station work and the Game menu', async ({ page }) => {
-  const shots = '/Users/abdul/code/.lab-scratch/patterns/pass-shots/legacy6';
+  const shots = join(process.env.PASS_SHOTS || join(tmpdir(), 'pass-shots'), 'legacy6');
   mkdirSync(shots, { recursive: true });
   await start(page, 1060);
   await page.evaluate(() => document.fonts.ready);
@@ -132,7 +134,7 @@ test('cook inspection keeps every job reachable on the phone after a priority ca
   await onScreen(page, '.who, .station-duration, .verbs button, #sheet .hint');
   if (process.env.PASS_SCREENSHOTS === '1')
     await page.screenshot({
-      path: '/Users/abdul/code/.lab-scratch/patterns/pass-shots/legacy6/cook-phone-d.png',
+      path: join(process.env.PASS_SHOTS || join(tmpdir(), 'pass-shots'), 'legacy6', 'cook-phone-d.png'),
     });
 });
 

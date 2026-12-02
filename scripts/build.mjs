@@ -1,5 +1,6 @@
 import { assertSourceHistory } from './history.mjs';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { relative } from 'node:path';
 import { registry, run, head, clean } from './context.mjs';
 import { manifest, packageReleaseMetadata, scopedHeaders, scopedRedirects } from './lib.mjs';
 import { validateGame } from './game.mjs';
@@ -60,8 +61,10 @@ for (const { slug, from } of experiments) {
   // An experiment's own _headers file applies under its address, as a game's does; it is not served as a file.
   const own = `${from}/_headers`;
   if (existsSync(own)) headers.push(scopedHeaders(slug, readFileSync(own, 'utf8')));
-  // Dotfiles (.gitignore) are for the repository, not for players.
-  cpSync(from, `dist/${slug}`, { recursive: true, filter: source => source !== own && !/[/\\]\.[^/\\]+$/.test(source) });
+  // Dotfiles (.gitignore) are for the repository, not for players. So are working notes (NOTES.md, HANDOFF.md) and
+  // test programs: check.mjs and *-check.mjs, *.test.mjs, and test/, walks/ and check/ folders. They stay in the checkout, unpublished.
+  const authoring = /(?:^|\/)(?:NOTES\.md|HANDOFF\.md|(?:[^/]+-)?check\.mjs|[^/]+\.test\.m?js|test|walks|check)$/;
+  cpSync(from, `dist/${slug}`, { recursive: true, filter: source => source !== own && !/[/\\]\.[^/\\]+$/.test(source) && !authoring.test(relative(from, source).replaceAll('\\', '/')) });
 }
 // Every built file must be one the Worker serves (src/probe.mjs), checked as the Worker would see it.
 const topLevel = readdirSync('dist');

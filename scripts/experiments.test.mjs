@@ -30,6 +30,9 @@ test('a slug may not collide with the other root, a game, a reserved path or an 
   for (const slug of reservedPaths) fails([`experiments/${slug}/index.html`], /reserved path/);
   fails(['archive/games/hearsay/package.json', 'experiments/hearsay/index.html'], /archived name hearsay/);
   fails(['archive/prototypes/long-road/index.html', 'prototypes/long-road/index.html'], /archived name long-road/);
+  // Folded and archived pages redirect at the top level (pageMoved), so neither root may take their names again.
+  fails(['archive/experiments/boat/index.html', 'prototypes/boat/index.html'], /archived name boat/);
+  fails(['archive/lab/flame-a/index.html', 'experiments/flame-a/index.html'], /archived name flame-a/);
   fails(['experiments/Lantern/index.html'], /Invalid experiment/);
   fails(['experiments/lantern/game.js'], /Invalid experiment: experiments\/lantern/);
 });

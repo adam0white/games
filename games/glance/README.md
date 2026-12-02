@@ -1,6 +1,6 @@
 # The Glance
 
-[Play The Glance](https://glance.adamwhite.work).
+[Play The Glance](https://play.adamwhite.work/glance/).
 
 You work at the river authority’s night desk. Keep water below the top of the dam. Keep the town dry, or warn people before it floods. Every new game runs twelve nights, through the weekend and a second week. The watch ends at the second Friday’s first light, or when water comes over the dam.
 

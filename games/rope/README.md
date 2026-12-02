@@ -2,7 +2,7 @@
 
 Lead five people up a mountain and back. Every one of them can say no.
 
-A browser game built on the [Human Framework](https://github.com/adam0white/human-framework), a deterministic model of simulated people. [Play The Rope](https://rope.adamwhite.work).
+A browser game built on the [Human Framework](https://github.com/adam0white/human-framework), a deterministic model of simulated people. [Play The Rope](https://play.adamwhite.work/rope/).
 
 ## How to play
 

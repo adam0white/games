@@ -48,7 +48,7 @@ Commits made from a cloud session may be unsigned (owner, 2026-11-25), and `main
 
 Codespaces supplies the signing key. Do not copy a local signing-key path into the cloud workspace.
 
-Work on a branch. Run the checks for the games you changed and the root lane. Put independent changes in one combined pull request. Before you merge, wait for green required CI and a clean hosted Codex review of the exact head commit. Then merge normally.
+Work on a branch. Run the checks for the games you changed and the root lane. Put independent changes in one combined pull request. Before you merge, wait for green required CI on the exact head commit. A hosted Codex review is optional; ask for one when a change touches signing, deployment or shared build scripts (AGENTS.md). Then merge normally.
 
 A pull request runs the checks for the games it changes. Every game and every phone check run nightly and on manual dispatch, not when a shared file changes. CI always builds the whole deployment bundle. After a merge, the run on `main` is the quick job only, and Deploy follows it.
 
@@ -60,7 +60,7 @@ A pull request runs the checks for the games it changes. Every game and every ph
 
 When CI succeeds for a push to `main`, `.github/workflows/deploy.yml` checks out that exact commit and runs `pnpm deploy`. Only one production deploy runs at a time. The deploy script:
 
-1. Refuses to run if `main` has moved on or its CI did not succeed.
+1. Refuses to run unless the commit is on `main` and its own push CI succeeded. A green commit that `main` has since moved past still deploys (`scripts/deploy-preflight.test.mjs`); when several merges land close together, only the last one's Deploy run uploads (AGENTS.md).
 2. Builds the complete bundle in a clean temporary checkout.
 3. Bundles the Worker with Vite.
 4. Uploads that exact output as `games-static` with `cf deploy --prebuilt`.
@@ -85,4 +85,4 @@ The account ID is non-secret configuration and is committed. GitHub supplies the
 
 Saves from an old origin do not move to the new origin automatically. The new origin starts empty, so keep the original data and exports. All games share the play origin, and a URL path does not isolate one game from another. Each game's storage keys and service-worker scope must therefore stay distinct. Before you enable a redirect from an old host, check native export and replay, recording and privacy behaviour. Keep old hosts and source until the owner decides to retire them. Archiving or deleting a source directory is the owner's decision.
 
-Code is MIT licensed. Imported games keep their attribution and third-party notices. [AGENTS.md](../AGENTS.md) sets the working rules. [HANDOFF.md](../HANDOFF.md) records the release state.
+Code is MIT licensed. Imported games keep their attribution and third-party notices. [AGENTS.md](../AGENTS.md) sets the working rules. Open work is in the beads list ([docs/todo.md](todo.md)); a Worker's status is in its own README; what is live is the exact successful Deploy run and its `games-static-<commit>` receipt. [HANDOFF.md](../HANDOFF.md) is the historical record of the migration.

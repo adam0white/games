@@ -54,7 +54,7 @@ Independent behavioral assertions cover an opposite face, no input, release whil
 
 ## Browser evidence
 
-`PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules node experiments/lab/wild2-face-shift/check.mjs` serves `experiments/` itself and uses unaccelerated rules. WebKit iPhone 13 and Chromium Pixel 7 each complete all 4 rounds / 18 photos with browser-generated pointer drags. These are trusted mouse PointerEvents on the emulated phone profiles. Separate touch PointerEvents verify stick coordinates and cancellation. No rule state is set by the check; its exported snapshot is a copy.
+`PLAYWRIGHT=<dir with playwright> node experiments/lab/wild2-face-shift/check.mjs` serves `experiments/` itself and uses unaccelerated rules. WebKit iPhone 13 and Chromium Pixel 7 each complete all 4 rounds / 18 photos with browser-generated pointer drags. These are trusted mouse PointerEvents on the emulated phone profiles. Separate touch PointerEvents verify stick coordinates and cancellation. No rule state is set by the check; its exported snapshot is a copy.
 
 The check covers menu, idle finger hint, wrong face, audio creation only after Play, pause time freeze, all portraits, 1800 points, persistent stars/best/runs, one-tap restart, blur pause, reload, 360×640 layout, minimum 48 px buttons, touch cancellation, timeout/failure recovery, desktop keyboard capture and Space activating Resume. Page, console and HTTP errors must all be zero.
 

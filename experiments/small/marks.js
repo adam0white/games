@@ -7,6 +7,7 @@
 //   hub:c:streak   { last, run, best }                      nights with all three opened
 //   hub:results    written by kit/home.js when a wired game ends a run
 //   hub:small:intro '1' once the first-visit explanation is dismissed
+//   hub:small:three { day, three: [slug, slug, slug] }       tonight's three as drawn when the first stop was opened
 import { read, readJson, readNumber, write, writeJson } from '../kit/save.js';
 import { SMALL } from './catalog.js';
 
@@ -124,8 +125,9 @@ export function status(slug) {
 }
 export const SIGN = { won: '★', moved: '✦', opened: '○' };
 export const signs = set => set.map(game => SIGN[status(game.slug)] ?? '·').join('');
-// Counts a night once, when all three are opened. Returns the streak as the player should see it today, and
-// whether this call is the one that completed the night.
+// Counts a night once, when all three are opened, and says whether this call is the one that completed the night.
+// The home shows no streak and no day count (no-compulsion rule, docs/community.md); the record stays for the lab
+// event and the first-visit check, in its existing format.
 export function streak(set) {
   const s = readJson(STREAK, null) || { last: null, run: 0, best: 0 };
   let completed = false;
@@ -136,5 +138,14 @@ export function streak(set) {
   const alive = s.last === today || s.last === dayBefore(today);
   return { run: alive ? Number(s.run) || 0 : 0, best: Number(s.best) || 0, last: s.last, completed };
 }
+// Tonight's three as the player first saw them: a catalogue update later the same day reseeds threeFor, but a night
+// already begun keeps its games. A kept game that has left the catalogue gives way to tonight's new draw for its kind.
+const THREE = 'hub:small:three';
+export function tonightFor(day) {
+  const drawn = threeFor(day), kept = readJson(THREE, null);
+  if (!kept || kept.day !== day || !Array.isArray(kept.three) || kept.three.length !== KINDS.length) return drawn;
+  return kept.three.map((slug, i) => SMALL.find(game => game.slug === slug && game.kind === KINDS[i]) ?? drawn[i]);
+}
+export function keepTonight(day, set) { const kept = readJson(THREE, null); if (kept?.day !== day) writeJson(THREE, { day, three: set.map(game => game.slug) }); }
 export const introSeen = () => read('hub:small:intro') === '1';
 export const seeIntro = () => write('hub:small:intro', '1');

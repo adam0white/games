@@ -50,7 +50,7 @@ Failures retained:
 
 Initial quest cases returned 404 from the static server. After adding the local fixture, both sections passed on both profiles. The earlier 404 results are superseded by `/private/tmp/night-kit-quest.log`.
 
-Reproduction commands (prefix each with `PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules`; add `SHOTS=/private/tmp/night-kit-phone` for captures):
+Reproduction commands (prefix each with `PLAYWRIGHT=<dir with playwright>`; add `SHOTS=/private/tmp/night-kit-phone` for captures):
 
 ```sh
 fnm exec --using=26.12.0 node experiments/kit/check/phone.mjs breath,matchmaker,sling,duel,harvest,boat

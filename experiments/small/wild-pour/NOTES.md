@@ -105,7 +105,7 @@ fnm exec --using=26.12.0 node experiments/lab/wild-pour/bots.mjs --mutate
 fnm exec --using=26.12.0 node experiments/lab/wild-pour/bots.mjs --planner-only --from=100 --count=21
 fnm exec --using=26.12.0 node experiments/lab/wild-pour/daily.test.mjs
 fnm exec --using=26.12.0 node experiments/lab/wild-pour/grid-check.mjs
-PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules fnm exec --using=26.12.0 node experiments/lab/wild-pour/check.mjs
+PLAYWRIGHT=<dir with playwright> fnm exec --using=26.12.0 node experiments/lab/wild-pour/check.mjs
 ```
 
 `daily.test.mjs`: 11 assertions passed, covering UTC rollover, reproducible seeds, ranking and tie breaks, losses, stale/malformed records, and older-tab completion. Screenshots and raw results are local artifacts in ignored `screenshots/` and `verification/` directories.

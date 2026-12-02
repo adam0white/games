@@ -389,7 +389,7 @@ export const pages = {
 // The home for the small games (/small/). It is not a game, so it has its own run instead of the save, pause and touch
 // contract: both languages, every game link is a page in this checkout and says it came from the home, marks and a
 // streak made on the three draft homes carry over, the home never writes a game's own keys, a game opened from it
-// comes back with the browser's back, tonight's result card and streak, the first-visit card, and kit/home.js.
+// comes back with the browser's back, tonight's result card (no streak shown), the first-visit card, and kit/home.js.
 const checkoutRoot = new URL('../../../', import.meta.url);
 export function linkTarget(href) {
   const path = new URL(href, 'http://x').pathname;
@@ -1278,7 +1278,7 @@ export const pageRuns = {
       assert.ok(linkTarget(href), `${href} is a page in this checkout`);
     }
     // What the drafts left carries over.
-    assert.equal(state.run, '2 nights in a row so far', 'a streak from the drafts carries over');
+    assert.doesNotMatch(await page.textContent('body'), /in a row|come back tomorrow|art arda/i, 'no streak and no come-back prompt on the home');
     assert.equal(await page.getAttribute('#stops li:nth-child(1)', 'class'), 'opened', 'a stop opened on a draft stays opened');
     assert.equal(await page.getAttribute('#stops li:nth-child(2)', 'class'), 'now', 'the next stop is the one to play');
     assert.equal(await page.textContent('.card.night-saltplate .mark'), 'Opened', 'a game opened from a draft is marked');
@@ -1345,7 +1345,8 @@ export const pageRuns = {
     state = await smallState(page);
     assert.equal(state.signs, '○○○');
     assert.equal(await page.textContent('.result .big'), 'You played all three.');
-    assert.match(await page.textContent('.result'), /3 nights in a row · Best: 3/, 'the streak goes on from the drafts');
+    assert.doesNotMatch(await page.textContent('.result'), /in a row|Best|come back tomorrow/i, 'the result card shows no streak and no come-back prompt');
+    assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('hub:c:streak'))).run, 3, 'the night record keeps its format');
     await until(page, () => window.smallState().picture, 'the share picture is made', 8000);
     const picture = await page.evaluate(() => window.smallPicture());
     assert.ok(picture.startsWith('data:image/png') && picture.length > 40000, `a share picture (${picture.length} bytes as text)`);
@@ -1356,6 +1357,14 @@ export const pageRuns = {
     await page.evaluate(() => { const n = JSON.parse(localStorage.getItem('hub:c:night')); n.stops['night-sand'].before = -1; localStorage.setItem('hub:c:night', JSON.stringify(n)); });
     await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
     await until(page, () => document.querySelector('#stops li:nth-child(2) .lamp').textContent === '✦', 'a page restored from the cache redraws its marks');
+    // Tonight's three are kept from the first stop opened; a catalogue update the same day (which reseeds the draw)
+    // does not swap them (forgotten-features review F20). Stand in for a reseed by keeping three other games.
+    assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('hub:small:three'))), { day: DAY, three: ['wild-pour', 'night-sand', 'thankful'] }, 'the first stop keeps tonight\'s three');
+    const other = ['quick', 'think', 'calm'].map(kind => SMALL.find(game => game.kind === kind && !state.three.includes(game.slug) && game.slug !== 'night-podwire').slug);
+    await page.evaluate(([day, three]) => localStorage.setItem('hub:small:three', JSON.stringify({ day, three })), [DAY, other]);
+    await smallGo(page, until, base);
+    assert.deepEqual((await smallState(page)).three, other, 'a kept three is shown, not the day\'s fresh draw');
+    await page.evaluate(([day, three]) => localStorage.setItem('hub:small:three', JSON.stringify({ day, three })), [DAY, state.three]);
     // kit/home.js, as a wired game would use it. Opened without ?from=small: no link back, a link on to the all-games page.
     await page.goto(`${base}/kit/`);
     assert.deepEqual(await page.evaluate(async () => { const { home } = await import('/kit/home.js'); const d = document.createElement('div'); document.body.append(d); home(null, { back: [d] }); return [...d.children].map(a => `${a.className} ${a.getAttribute('href')}`); }), ['kit-home kit-home-hub /'], 'no back link when not opened from the home; More games to / instead');

@@ -1,4 +1,6 @@
 import { mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { boardDefaults, newGame, queueInput, step } from '../../src/sim/kitchen.ts';
 
@@ -54,7 +56,7 @@ test('active food remains reachable while inspecting Selim', async ({ page }) =>
   await expect(page.locator('.verbs button').first()).toBeVisible();
 });
 
-const shots = '/Users/abdul/code/.lab-scratch/patterns/pass-shots';
+const shots = process.env.PASS_SHOTS || join(tmpdir(), 'pass-shots');
 test('round two food surface renders at phone and desktop sizes', async ({ page }) => {
   mkdirSync(shots, { recursive: true });
   await start(page);
