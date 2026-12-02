@@ -8,8 +8,9 @@ and lines, and only swaps in the model's text when this Worker answers within 4 
 
 ## What it does
 
-Model endpoints: `POST /lab-api/persona` and `POST /lab-api/quest` on `play.adamwhite.work`.
-The persona request and response are described first; quest, spend, boards, rooms and friends' tables follow below.
+Model endpoint: `POST /lab-api/persona` on `play.adamwhite.work`. (`POST /lab-api/quest`, for the meadow quests page, was
+removed on 2026-12-02 because that page is archived; it now gets the 404 any unknown path gets.)
+The persona request and response are described first; spend, boards, rooms and friends' tables follow below.
 
 Request body (JSON, at most 2 KB, every field checked; any other field gives 400):
 
@@ -100,49 +101,20 @@ than the date in the config): post, read, a lower score keeping the best, rename
 without `Origin` refused, and the seventh post in a minute refused with 429. Not checked: the
 deployed Worker, the migration `v2` on Cloudflare, and the cache across locations.
 
-## Meadow quests and spend totals
+## Spend totals
 
-`POST /lab-api/quest` writes a quest-giver for `experiments/lab/ant-quests/`. Every field is required;
-unknown fields give 400. The JSON body limit is the same 2 KB as persona.
-
-| Field | Allowed values |
-|---|---|
-| `giver` | `beetle`, `snail`, `spider`, `frog`, `bird`, `mouse`, `ant-queen`, `firefly` |
-| `kind` | `fetch`, `hunt`, `escort`, `race`, `hide` |
-| `target` | `seed`, `berry`, `crumb`, `dewdrop`, `feather`, `aphid`, `ladybird`, `lost-ant`, `pebble` |
-| `count` | integer 1 to 9 |
-| `mood` | `grumpy`, `kind`, `sly`, `proud`, `sleepy` |
-| `variant` | integer 0 to 3 |
-
-Answer: `{ name, ask, thanks, scold, secret }`. The name has at most 24 characters and contains only
-letters, spaces, apostrophes and hyphens. `ask` and `secret` have at most 70 characters; `thanks` and
-`scold` have at most 60. The prompt asks for short, warm, funny, child-safe English. The giver asks the
-player for the task; `ask` must still contain the numeric count and target after cleaning, allowing
-natural plurals and “lost ants”. Otherwise the answer is 502. `secret` is one small piece of invented
-meadow lore. There is no client-written prompt text.
-
-Guards: the same Origin check, shared per-IP and global model rate-limit keys, JSON-schema output,
-`plain()` and banned-word filters, 6 second timeout, model, 220 output-token budget and error statuses
-as persona. Successful output is cached for one hour by all six inputs, apart from persona's cache.
-A cache hit consumes no model call, rate-limit count or daily allowance. The filters are a basic word
-list and cannot guarantee tone or meaning; rejected output leaves the page's offline text in place.
-
-What is stored: the Cache API holds validated quest inputs in the key and cleaned output for one hour.
-The existing `DailyCounter` (the same `global` object and `DAILY_CAP`) holds only the UTC day, combined
-call count and counts for `persona` and `quest`. No request bodies, addresses or personal data are
-stored in it. Calls count when admitted immediately before inference, including failed or timed-out
-inference; cache hits and requests refused by a guard do not count. Existing daily counts are preserved
-and attributed to persona once, because quest did not exist when they were made. Old days are pruned
-on the next admitted call, as before.
+The `DailyCounter` (the `global` object and `DAILY_CAP`) holds only the UTC day, the combined call count and counts for
+`persona` and `quest`. `quest` stays in the totals and the table, at 0 since the route was removed on 2026-12-02 (its
+page, `archive/lab/ant-quests/`, now gets a 404 and keeps its offline text). No request bodies, addresses or personal
+data are stored in it. Calls count when admitted immediately before inference, including failed or timed-out inference;
+cache hits and requests refused by a guard do not count. Old days are pruned on the next admitted call.
 
 `GET /lab-api/spend` returns `{ day, calls: { persona, quest }, cap }` for the current UTC day. It uses
 the same allowed Origins; a GET without Origin is allowed for same-site reads, as on boards. It returns
 `Cache-Control: no-store`, calls no model, consumes no model rate limits or allowance, and gives 503
 if the counter is unavailable. A new day reads as zero even before its first model call.
 
-Cost: quest shares the existing **2000 combined calls per UTC day**, rather than receiving another
-allowance. Its shorter prompt and identical output-token limit stay within the existing model estimate
-below. The added totals require small SQLite writes in the same counter request. Each spend read adds
+Cost: each spend read adds
 one Durable Object request; it is not covered by the model-call cap. No model spend is introduced by
 boards or rooms.
 
@@ -307,7 +279,7 @@ request path, as room and table codes are; observability keeps paths but redacts
 - Cache API: identical requests (same event, animals, numbers and variant) are served from the
   cache for an hour without calling the model or counting against the limits.
 - Daily cap: one SQLite-backed Durable Object (`DailyCounter`, binding `DAILY`, one instance named
-  `global`) counts persona and quest model calls together per UTC day for the whole world. The Worker asks it after the rate limits
+  `global`) counts model calls per UTC day for the whole world. The Worker asks it after the rate limits
   and before every model call; cache hits are not counted. Over `DAILY_CAP` (a var, default 2000) the
   answer is 503 and no model call is made. If the counter cannot be reached, the answer is also 503.
   A call that reaches the model counts even if the model then fails.
@@ -348,8 +320,7 @@ lab-ai or a page module its tests load (`labAiTestsNeeded` in `scripts/lib.mjs`)
 only by hand: `codes and links` failed on main from 128c1db2 (src=friend links, PR 618) until a later merge fixed the test.
 
 The tests use stand-ins for the AI binding, rate limiters, cache and sockets, with real SQLite for
-counter and board storage. They check the persona allow-list against the game's `sim.js`, quest
-allow-lists and required fields, rejection of free text, Origins, limits, cache, output filtering,
+counter and board storage. They check the persona allow-list against the game's `sim.js`, rejection of free text, Origins, limits, cache, output filtering,
 shared spend and legacy-count upgrades. Room tests cover the pure protocol, rolling rate window,
 round membership, relays, slot reuse and reconstruction from attachments. A regression test covers
 a close that wakes the object after the runtime has omitted the disconnected socket.
@@ -432,7 +403,7 @@ Assume the page is edited and every endpoint is called directly. What the server
 
 | Endpoint | Who computes the value | Enforced on the server | Accepted residual risk |
 |---|---|---|---|
-| `POST /lab-api/persona`, `/quest` | The server writes the whole prompt from enumerated fields | Field allow-lists; 2 KB body, read with a cap (a chunked body stops at the limit); `PER_IP` 6/min keyed by address (IPv6: its /64); `GLOBAL` 10/min; exact global daily cap `DAILY_CAP` (2000 calls) in the `DailyCounter` object; output word filter; 1 h cache per input | Rate limits count per Cloudflare location. Anyone can spend the day's 2000 calls; the pages then fall back to offline text. `Origin` is a browser control only |
+| `POST /lab-api/persona` | The server writes the whole prompt from enumerated fields | Field allow-lists; 2 KB body, read with a cap (a chunked body stops at the limit); `PER_IP` 6/min keyed by address (IPv6: its /64); `GLOBAL` 10/min; exact global daily cap `DAILY_CAP` (2000 calls) in the `DailyCounter` object; output word filter; 1 h cache per input | Rate limits count per Cloudflare location. Anyone can spend the day's 2000 calls; the pages then fall back to offline text. `Origin` is a browser control only |
 | `GET /lab-api/spend` | Server | Read only; no PII | Not cached: each read is one Durable Object call |
 | `/lab-api/board/<game>` | **The page reports the score.** | Score 1 to 1,000,000; name cut to 16 safe characters plus a word filter; 256-byte body read with a cap; `PER_IP` 6/min per address (/64); 2000 new players a day, 20 per address; ids never returned; run tickets for `lantern` and `lantern-daily` bound a score by elapsed time (since 2026-12-01: 14/s + 50, a ticket at most 3 h old, at most 100,000); `sling` and `sling-daily` replay the run's throws (2 KB body) | **Scores are unverified** except Sling's (see "Sling's proof" below). Boards outside `RUN.need` accept any score up to the cap from a direct POST (shown against `wrangler dev`, 2026-11-30). A ticket only delays a forged score: start one, wait 2 h, post up to 100,000 (until 2026-12-01 about 389,000 after 6 h). A sender with many addresses can fill the top 20. Fix belongs in the pages: send tickets, then add the game to `RUN.need`; mark board rows as unverified in each page's UI. A server-side replay check would need each game's seed and input log |
 | `/lab-api/room/...` | Pages (race results are relayed, not stored) | Origin; `PER_IP` per address (/64); 8 sockets (2 in a relay); a race socket without `hi` for 15 s is closed; 200-byte frames; rolling-second message limit; names cleaned | A racer can claim any finish; nothing is stored or ranked. A sender can still fill Quick Race with 8 sockets that say hi |
