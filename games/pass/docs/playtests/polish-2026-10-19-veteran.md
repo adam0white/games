@@ -60,7 +60,7 @@ It gets in the way in three places.
 - Reached Wednesday of week 2, at 21:59, mid-service. I stopped there because the command budget ran out (about 270 calls, against the target of roughly 300). I did not reach the end of week 2.
 - Till at last check: ₺580. Week 2 bank due Saturday: ₺3,350.
 - Week 1 bank: missed by ₺320. The till was ₺0 after the bank took the nights' takings.
-- Export file: `/Users/abdul/code/pass/scratch/sessions/vet-export.json`
+- Export file: `<standalone-pass-root>/scratch/sessions/vet-export.json`
 
 I did not read any source file. Every observation above comes from the harness output. The claims about why cooks moved, and what the rail glyphs mean, are my inference and are marked as such.
 

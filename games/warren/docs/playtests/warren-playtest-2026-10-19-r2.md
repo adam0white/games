@@ -114,7 +114,7 @@ Not changed (deferred, with dates in the design doc): goals judged on outcomes r
 > - The "Close" button stays listed (button 2) after I closed a card.
 > - The journal repeats the same "caught near the entrance and struck" line for different people, and the entries felt out of order. For example, "Kerem was caught near the entrance" was listed on the 22nd day of autumn, while the live margin line said the 23rd.
 > - When I started digging toward the water, the status line said "the jars below are empty" for about 100 days in year 1 winter and spring, with no consequence I could see.
-> - `export` printed "Saved … to export.json" but wrote the file into the driver's working directory (`/Users/abdul/code/human-framework`). I moved it to the path below.
+> - `export` printed "Saved … to export.json" but wrote the file into the driver's working directory (`<human-framework-root>`). I moved it to the path below.
 >
 > **8. How far I got.** I stopped on the 60th day of summer, year 5, with some 30 souls (up from nine) and 85 screenshots. The diary is at `/private/tmp/claude-504/-Users-abdul-code-human-framework/675a9839-8299-4863-91be-017a92a76ff0/scratchpad/warren-pt/r2-idle/diary.md`.
 >

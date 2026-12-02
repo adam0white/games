@@ -6,8 +6,8 @@ Build: commit `4b2e041` (stairwell@2, HF 2.8.0). The working tree also had an un
 
 ```fish
 export PATH=/opt/homebrew/bin:$PATH
-cd /Users/abdul/code/stairwell
-node scripts/hf-playtest/run.ts run seeds=3 personas=all out=/private/tmp/claude-504/-Users-abdul-code-human-framework/675a9839-8299-4863-91be-017a92a76ff0/scratchpad/stairwell-cohort.json
+cd "$STAIRWELL_ROOT"
+node scripts/hf-playtest/run.ts run seeds=3 personas=all out="$PLAYTEST_SCRATCH/stairwell-cohort.json"
 node scripts/hf-playtest/run.ts session persona=commuter seed=1
 node scripts/hf-playtest/run.ts session persona=mischief seed=1
 for p in unwinder completionist restless exploiter rulesLawyer; node scripts/hf-playtest/run.ts session persona=$p seed=1 | head -1; end

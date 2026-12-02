@@ -7,7 +7,7 @@
 
 ## Their words, verbatim
 
-This is Mira, the cozy story-seeker run of The Pass. I reached Sunday of week 3 on seed 5151 and stopped on the ledger page with my choices made. The run file is at `/Users/abdul/code/pass/scratch/sessions/cozy-export.json`.
+This is Mira, the cozy story-seeker run of The Pass. I reached Sunday of week 3 on seed 5151 and stopped on the ledger page with my choices made. The run file is at `<standalone-pass-root>/scratch/sessions/cozy-export.json`.
 
 One note on how I played. I put the waits in a small loop, 4 to 6 game minutes per step, so I could read many steps at once. The game ran exactly as it would by hand. Counting every wait, I used roughly the 300-command budget. I read no project files.
 
@@ -97,7 +97,7 @@ Debts:
 - **Week 2:** paid Ahmet the butcher's ₺3,000.
 - **Week 3:** ₺945 short on the landlord. The rest plus a fee is due next Saturday.
 
-Run file: `/Users/abdul/code/pass/scratch/sessions/cozy-export.json`
+Run file: `<standalone-pass-root>/scratch/sessions/cozy-export.json`
 
 ## What changed (pass@3, commit 3f9b231)
 

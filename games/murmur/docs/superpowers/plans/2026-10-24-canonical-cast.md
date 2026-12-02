@@ -3,7 +3,7 @@
 **Goal:** Deliver the four-person canonical cast with playable private discoveries, real received state, atomic chapter ownership and deterministic replay.
 **Architecture:** Preserve the two-week moment loop. A canonical cast module owns four complete Persons. A finite calendar adapter owns source semantics and admitted initial state. UI owns atomic claims and checkpoint publication.
 **Tech stack:** TypeScript, HF2.18.0, client0.4.4, kit0.5.4, existing Vite/Vitest app.
-**Spec:** /Users/abdul/code/.lab-scratch/cast/murmur-brief.md and game-common-brief.md; current-feedback-authority.md overrides old recording-consent requirements. Full delivery already authorized.
+**Spec:** `<lab-scratch>/cast/murmur-brief.md` and game-common-brief.md; current-feedback-authority.md overrides old recording-consent requirements. Full delivery already authorized.
 
 ## Constraints
 
