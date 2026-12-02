@@ -21,6 +21,7 @@ import { SMALL } from '../../small/catalog.js';
 import { labPages } from './lab-pages.mjs';
 import { NOTICE } from '../lab.js';
 import { pinClock } from './clock.mjs';
+import { checkInternPhone } from '../../intern/phone.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 // The notes page builds its games menu and game picker from kit/games.json, so every experiment has to be in it (not the shared code, the about page: terms, privacy, credits, or the today page).
@@ -1419,6 +1420,7 @@ const GAMES = {
     assert.deepEqual([off.numbers, off.amounts, off.rects.hud.h], [null, null, 50], 'Numbers off: no numbers row, the old HUD height');
   },
   defence: page => started(page, 'defence', 'defenceState', '#toMenu'),
+  intern: page => checkInternPhone(page, { base, shot, labSent, until }),
   pair: page => started(page, 'pair', 'pairState', '#toMenu'),
   async alibi(page) {
     await started(page, 'alibi', 'alibiState', '#toMenu');
@@ -1555,6 +1557,18 @@ const GAMES = {
     // round 3 (Astra F20): the hint is put away by an accepted choice, never by a press that chooses nothing
     input: async page => { const s = await page.evaluate(() => window.advisorsState()); const side = s.options?.left?.ok === false ? 'right' : 'left'; await page.mouse.click(s.panels[side].x, s.panels[side].y); await until(page, () => window.advisorsState().acts > 0, 'hint: a tap on a panel chooses', 8000); } }),
   'hint defence': page => hinted(page, { path: '/defence/', play: '#play', resume: '#resume', key: 'defence:hint', delay: 3000, moved: () => window.defenceState().sel !== null, legacy: { 'defence:run:v1': JSON.stringify({ v: 1 }) } }),
+  'hint intern': page => hinted(page, { path: '/intern/?lang=en&labRunSource=agent', play: '#play', resume: '#resume', key: 'intern:hint', delay: 3000,
+    waitHintState: true, async input(page, { until, knob }) {
+      const open = page.locator('#open');
+      const ghost = await knob.boundingBox(), button = await open.boundingBox();
+      assert.ok(ghost && button && Math.abs(ghost.x + ghost.width / 2 - button.x - button.width / 2) < button.width / 2
+        && Math.abs(ghost.y + ghost.height / 2 - button.y - button.height / 2) < button.height / 2,
+      'hint: the hand points at the lamp control');
+      await open.tap();
+      await until(page, () => window.internState().touched && window.internState().state.bench.phase === 'open',
+        'hint: a touch opens the lamp');
+    },
+  }),
   // Know Each Other: the hint points at Ready on the first hand-over; a tap on it starts the first answer.
   'hint pair': page => hinted(page, { path: '/pair/', play: '#play', resume: '#resume', key: 'pair:hint', delay: 3000, canvas: '#ready', releaseInput: true, waitInput: true, moved: () => window.pairState().phase === 'answer', legacy: { 'pair:prefs': '{"v":1,"sound":true,"games":1}' } }),
   'hint borrowed': page => hinted(page, { path: '/borrowed/', play: '#play', resume: '#resume', key: 'borrowed:hint', delay: 3000, moved: () => window.borrowedState().touched, legacy: { 'borrowed-save': '{"v":1,"sound":true,"best":530,"runs":4,"gallery":{"busker":1},"daily":{},"taught":1}' } }),
