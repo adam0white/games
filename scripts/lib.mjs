@@ -73,6 +73,15 @@ export function affectedGames(registry, paths) {
   if (paths.some(path => !path.startsWith('games/') || !registry.games.some(g => path.startsWith(`games/${g.slug}/`)))) return registry.games.map(g => g.slug);
   return registry.games.filter(g => paths.some(p => p.startsWith(`games/${g.slug}/`))).map(g => g.slug);
 }
+// The games a CI run checks. A pull request that changes shared code would check every game, about an hour; that run
+// happens nightly instead, but the pull request still checks each game it changes itself (a game PR that also touched
+// the lockfile or a script used to check none). The run on main after a merge checks none: Deploy waits for it.
+export function gamesToCheck(registry, paths, event) {
+  if (event === 'push') return [];
+  const affected = affectedGames(registry, paths);
+  if (event !== 'pull_request' || registry.games.length < 2 || affected.length < registry.games.length) return affected;
+  return registry.games.filter(g => paths.some(p => p.startsWith(`games/${g.slug}/`))).map(g => g.slug);
+}
 export function checkResults(results, count, total = count) {
   for (const job of ['tools', 'changes', 'workers']) if (results[job] !== 'success') throw new Error(`${job} ${results[job]}`);
   if (results.games !== (count === 0 ? 'skipped' : 'success')) throw new Error(`games ${results.games}`);

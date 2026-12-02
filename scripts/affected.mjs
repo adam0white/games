@@ -1,17 +1,13 @@
 import { appendFileSync } from 'node:fs';
-import { affectedGames, phoneChecks, labAiTestsNeeded } from './lib.mjs';
+import { gamesToCheck, phoneChecks, labAiTestsNeeded } from './lib.mjs';
 import { registry, run } from './context.mjs';
 const base = process.argv[2];
 if (!base) throw new Error('Base commit required');
 const paths = run('git', ['diff', '--name-only', base, 'HEAD']).split('\n').filter(Boolean);
-const affected = affectedGames(registry, paths);
-// A pull request that changes shared code would check every game, about an hour. That run happens nightly
-// instead. A pull request still checks a game it changes itself.
-const everyGame = registry.games.length > 1 && affected.length === registry.games.length;
-// The run on main after a merge checks no game and no phone: the pull request already checked what it changed,
-// and Deploy waits for this run. Every game and every phone check run nightly and by hand (schedule, workflow_dispatch).
+const games = gamesToCheck(registry, paths, process.env.EVENT);
+// The run on main after a merge checks no phone either: the pull request already checked what it changed.
+// Every game and every phone check run nightly and by hand (schedule, workflow_dispatch).
 const push = process.env.EVENT === 'push';
-const games = push || (process.env.EVENT === 'pull_request' && everyGame) ? [] : affected;
 const matrix = JSON.stringify(games);
 const every = process.env.EVENT === 'schedule' || process.env.EVENT === 'workflow_dispatch';
 const phoneOnly = push ? '' : every ? 'all' : phoneChecks(paths);
