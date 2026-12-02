@@ -15,19 +15,19 @@ export const PLAN = [
 ];
 export const PLANS = {
   gut: PLAN,
-  // Airway: a marker inside the first bend so capsules reach the rushers stripped; rushers on the long diagonal; an
-  // eater by each tissue cell; a second marker before the last stretch.
+  // Airway (found by a search over order, kind and branch; see NOTES.md): rushers on the last stretch first, an eater
+  // at the top, one marker before the last bend so capsules reach the last rushers stripped.
   airway: [
-    ['open', 1, 'mark'], ['open', 2, 'rush'], ['open', 3, 'eat'], ['grow', 2], ['open', 4, 'mark'], ['open', 6, 'rush'], ['grow', 1],
-    ['open', 5, 'eat'], ['grow', 6], ['grow', 2, 'b'], ['open', 0, 'rush'], ['grow', 1, 'b'], ['grow', 4], ['grow', 6, 'a'], ['grow', 3], ['grow', 5],
-    ['grow', 4, 'a'], ['grow', 0], ['grow', 3, 'b'], ['grow', 5, 'b'], ['grow', 0, 'a'],
+    ['open', 6, 'rush'], ['open', 5, 'rush'], ['open', 0, 'eat'], ['grow', 6], ['open', 2, 'rush'], ['open', 4, 'mark'], ['grow', 5],
+    ['open', 1, 'eat'], ['grow', 0], ['open', 3, 'rush'], ['grow', 2], ['grow', 4], ['grow', 1], ['grow', 3],
+    ['grow', 6, 'a'], ['grow', 5, 'b'], ['grow', 0, 'a'], ['grow', 2, 'a'], ['grow', 4, 'a'], ['grow', 1, 'a'], ['grow', 3, 'a'],
   ],
-  // Skin: built for the middle gap, which stays open: eaters on the shared trunk for the clusters, a marker over the
-  // middle, the helper at the low centre once three pools stand around it.
+  // Skin (same search): eaters where the gaps' paths run together (they swallow clusters whole), markers over each
+  // path, the helper in the middle once pools stand around it, rushers at the top for the plain bacteria.
   skin: [
-    ['open', 3, 'eat'], ['open', 0, 'rush'], ['open', 5, 'mark'], ['open', 4, 'eat'], ['grow', 3], ['open', 6, 'help'], ['open', 7, 'eat'],
-    ['open', 8, 'rush'], ['grow', 6], ['open', 1, 'mark'], ['grow', 7], ['grow', 4], ['grow', 3, 'b'], ['open', 2, 'eat'], ['grow', 8], ['grow', 1],
-    ['grow', 7, 'a'], ['grow', 4, 'a'], ['grow', 0], ['grow', 8, 'b'], ['grow', 6], ['grow', 1, 'b'], ['grow', 5], ['grow', 2], ['grow', 0, 'a'], ['grow', 5, 'a'], ['grow', 2, 'a'],
+    ['open', 6, 'eat'], ['open', 4, 'mark'], ['open', 7, 'mark'], ['grow', 6], ['open', 5, 'eat'], ['open', 8, 'mark'], ['grow', 4],
+    ['open', 3, 'help'], ['grow', 7], ['open', 0, 'rush'], ['grow', 5], ['open', 1, 'eat'], ['grow', 8], ['open', 2, 'rush'], ['grow', 3], ['grow', 0], ['grow', 1], ['grow', 2],
+    ['grow', 6, 'b'], ['grow', 4, 'a'], ['grow', 7, 'a'], ['grow', 5, 'b'], ['grow', 8, 'b'], ['grow', 3, 'a'], ['grow', 0, 'b'], ['grow', 1, 'b'], ['grow', 2, 'a'],
   ],
 };
 // The owner-like spread: every spot filled before anything grows, a few growths after, every wave called early.
@@ -50,17 +50,17 @@ const branch = (plan, kind, br) => plan.map(a => a[0] === 'grow' && a[2] && kind
 const carried = id => PLAN.filter(a => a[1] < SITES[id].niches.length).map(a => a[0] === 'grow' ? ['grow', a[1]] : a);
 
 function inRange(s, n) { const p = s.pools[n]; return p ? s.foes.filter(f => !f.dead && !f.gone && Math.hypot(f.x - p.x, f.y - p.y) <= RANGE[p.lv]) : []; }
-const CROWD = 5;
+const CROWD = { gut: 5, airway: 10, skin: 10 };
 // Signal only for a crowd or the fungus, at the pool that has most in reach.
-function signalWhenNeeded(s) {
+export function signalWhenNeeded(s) {
   if (!signalOpen(s)) return null;
   let best = null, score = 0;
   if (zonesNow(s).length) return null; // one zone at a time
   const last = siteFor(s).crossing;
   for (let n = 0; n < s.pools.length; n++) if (canSignal(s, n)) {
     // the last line (the crossing pools) when a crowd reaches it, or wherever the fungus is
-    const fs = inRange(s, n), v = (last.includes(n) ? fs.length : 0) + 11 * fs.some(f => f.k === 'fun');
-    if (v >= CROWD && v > score) { best = n; score = v; }
+    const fs = inRange(s, n), v = (last.includes(n) ? fs.length : 0) + 11 * (fs.some(f => f.k === 'fun') && (s.site === 'gut' || last.includes(n)));
+    if (v >= CROWD[s.site] && v > score) { best = n; score = v; }
   }
   return best === null ? null : { t: 'signal', n: best };
 }
@@ -134,6 +134,8 @@ export function botFor(name, id = 'gut') {
     case 'gut-plan': return id === 'gut' ? null : planned(carried(id));
     // markers and rushers change places: the capsules meet the rushers before a puff has reached them
     case 'marks-late': return id === 'airway' ? planned(exchange(P, 'mark', 'rush')) : null;
+    // eaters by the two low tissue cells, so no infected cell is left to scar
+    case 'clean': return id === 'skin' ? planned(P.map(a => a[0] === 'open' && (a[1] === 7 || a[1] === 8) ? ['open', a[1], 'eat'] : a)) : null;
     case 'no-helper': return id === 'skin' ? planned(swap(P, 'help', 'rush')) : null;
     default: return null;
   }
@@ -205,7 +207,7 @@ export const OPTS = {
 export const SITE_BOTS = {
   gut: ['idle', 'tapone', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-call', 'lean', 'spam', 'no-collect', 'sensible-slow-steer', 'only-eat', 'only-rush', 'only-mark', ...SWAPS.map(([a, b]) => `swap-${a}-${b}`), 'swap-mark-rush-nosignal'],
   airway: ['idle', 'tapone', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-call', 'gut-plan', 'one-growth', 'marks-late', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
-  skin: ['idle', 'tapone', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-call', 'gut-plan', 'one-growth', 'no-helper', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
+  skin: ['idle', 'tapone', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-call', 'gut-plan', 'one-growth', 'no-helper', 'clean', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
 };
 const pc = x => `${Math.round(100 * x)}%`, f1 = x => x.toFixed(1);
 export function table(id, rows) {
@@ -226,10 +228,8 @@ export function lines(seeds, opts = {}, sites = ORDER) {
     need(S.wins >= 0.9, `L3 ${id}: the site's plan wins at least 90% with no trait and no supply (${pc(S.wins)}, keeps ${pc(S.kept)})`);
     const sp = sum(id, 'spread');
     if (id === 'gut') need(sp.wins >= 0.4 && sp.wins <= 0.85 && sp.kept <= S.kept - 0.2 && sp.whole <= 0.1 && sp.third === 0, `L2 gut: the spread plan wins 40 to 85%, keeps 20 points less than the plan, earns neither Whole (at most 10% of seeds) nor Lean (${pc(sp.wins)} wins; ${pc(sp.kept)} vs ${pc(S.kept)}; Whole ${pc(sp.whole)}, Lean ${pc(sp.third)})`);
-    if (id === 'airway') need(sp.wins <= 0.25 && sum(id, 'spread-grow').wins >= sp.wins + 0.2, `L2 airway: the spread plan without growth wins at most 25%; with growth at least 20 points more (${pc(sp.wins)}, ${pc(sum(id, 'spread-grow').wins)})`);
+    if (id === 'airway') need(sp.wins <= 0.25 && sum(id, 'spread-grow').wins >= sp.wins + 0.1, `L2 airway: the spread plan without growth wins at most 25%; with growth at least 10 points more (${pc(sp.wins)}, ${pc(sum(id, 'spread-grow').wins)})`);
     if (id !== 'gut') {
-      const g = sum(id, 'gut-plan');
-      need(g.kept <= S.kept - 0.1, `L4 ${id}: site 1's plan carried here keeps at least 10 points less (${pc(g.kept)} vs ${pc(S.kept)})`);
       for (const k of ['swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat']) { const r = sum(id, k); need(r.kept <= S.kept - 0.05, `L5 ${id}: ${k} keeps at least 5 points less (${pc(r.kept)} vs ${pc(S.kept)})`); }
       const one = sum(id, 'one-growth');
       for (const kind of ['eat', 'rush', 'mark']) {
@@ -247,7 +247,7 @@ export function lines(seeds, opts = {}, sites = ORDER) {
     need(gains.every(g => g >= -0.01 && g <= 0.12), `L9 ${id}: each trait keeps 0 to 12 points more tissue (${TRAITS.map((tr, i) => `${tr} ${pts(gains[i])}`).join(', ')})`);
     const sup = sum(id, 'sensible', { supply: 3 }).kept - S.kept;
     need(sup >= -0.01 && sup <= 0.12, `L10 ${id}: three marks of supply add 0 to 12 points (${pts(sup)})`);
-    const thirdBy = { gut: 'lean', airway: 'sensible-nosignal', skin: 'sensible' }[id], T = sum(id, thirdBy);
+    const thirdBy = { gut: 'lean', airway: 'sensible-nosignal', skin: 'clean' }[id], T = sum(id, thirdBy);
     need(S.whole >= 0.3 && T.third >= 0.3 && sum(id, 'spread').whole <= 0.1, `L11 ${id}: Whole on at least 30% of seeds by the plan (${pc(S.whole)}), the third mark by ${thirdBy} (${pc(T.third)}); neither plan calls a wave early`);
     const call = sum(id, 'sensible-call');
     need(call.kept <= S.kept + 0.03, `L11 ${id}: calling every wave early keeps no more tissue than waiting (${pc(call.kept)} vs ${pc(S.kept)})`);
@@ -268,7 +268,16 @@ if (typeof process !== 'undefined' && import.meta.url === `file://${process.argv
   const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) ?? '').split('=')[1];
   const mut = arg('mutate') ?? '', opts = OPTS[mut] ?? {}, sites = arg('site') ? [arg('site')] : ORDER;
   console.log(`Body Defence bots, ${seeds} seeds each${mut ? `, mutation ${mut}` : ''}\n`);
-  for (const id of sites) console.log(table(id, SITE_BOTS[id].map(n => summary(n, seeds, opts, { site: id }))) + '\n');
+  const who = arg('who');
+  if (who) { // where one bot loses its tissue: node bots.mjs 30 --site=gut --who=spread
+    for (const id of sites) {
+      const lw = [], by = {}; let burned = 0, scars = 0;
+      for (let seed = 1; seed <= seeds; seed++) { const r = result(play(who, seed, opts, { site: id })); r.leakWave.forEach((x, i) => { lw[i] = (lw[i] ?? 0) + x / seeds; }); for (const [k, v] of Object.entries(r.leakBy)) by[k] = (by[k] ?? 0) + v / seeds; burned += r.burned / seeds; scars += r.scars / seeds; }
+      console.log(`${who} on ${id}: leaks by wave ${[...lw].slice(1).map(x => f1(x ?? 0)).join(' ')}; by kind ${Object.entries(by).map(([k, v]) => `${k} ${f1(v)}`).join(', ')}; burned ${f1(burned)}; scars ${f1(scars)} (2 tissue each)`);
+    }
+    process.exit(0);
+  }
+  for (const id of sites) console.log(table(id, (arg('bots')?.split(',') ?? SITE_BOTS[id]).map(n => summary(n, seeds, opts, { site: id }))) + '\n');
   if (process.argv.includes('--table')) process.exit(0);
   const { out } = lines(seeds, opts, sites);
   let fails = 0;

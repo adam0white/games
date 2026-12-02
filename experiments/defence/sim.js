@@ -43,10 +43,10 @@ export const ALL_KINDS = ['eat', 'rush', 'mark', 'help'];
 export const COST = { eat: 5, rush: 4, mark: 5, help: 6 };
 export const GROW = [6, 9];             // the first and second growth
 export const RANGE = [72, 90, 108];     // by level
-const EAT = { cap: [1, 1, 2], speed: 36, dps: 7, rest: 2, regen: 8, cleanse: 3, glut: 2 };
+const EAT = { cap: [1, 1, 2], speed: 36, dps: 7, rest: 2, regen: 8, cleanse: 3, glut: 2, vsCluster: 3 };
 const RUSH = { cap: [3, 4, 6], speed: 112, burst: 22, regen: [3.6, 2.8, 2.0], vsFungus: 0.3, netCap: 4, netRegen: 2.6 };
 const MARK = { every: [1.3, 1.0, 0.8], speed: 150, hit: 3, tag: 3, slow: 0.5, amp: 1.5, cloudEvery: 1.1, cloudR: 28, cloudTag: 5 };
-const HELP = { rate: [1.3, 1.4, 1.5], range: [110, 125, 140] };
+const HELP = { rate: [1.35, 1.5, 1.65], range: [125, 140, 155] };
 // How far a pool reaches: a helper's ring is wider (it reaches pools, not pathogens).
 export const rangeOf = p => p.kind === 'help' ? HELP.range[p.lv] : RANGE[p.lv];
 const NET = { r: 24, secs: 3, slow: 0.5 };
@@ -68,9 +68,9 @@ export const FOES = {
   bac: { hp: 30, speed: 22, r: 9, leak: 1, drop: 1 },
   vir: { hp: 6, speed: 32, r: 4.5, leak: 1, drop: 0 },
   fun: { hp: 220, speed: 10, r: 19, leak: 3, drop: 4 },
-  cap: { hp: 34, speed: 20, r: 9.5, leak: 1, drop: 1 },   // a slick coat until a marker's puff strips it
-  clu: { hp: 40, speed: 19, r: 12, leak: 2, drop: 2 },    // a rusher's burst breaks it into three small ones
-  coc: { hp: 9, speed: 30, r: 5, leak: 1, drop: 0 },      // one of the small ones
+  cap: { hp: 44, speed: 20, r: 9.5, leak: 1, drop: 1 },   // a slick coat until a marker's puff strips it
+  clu: { hp: 32, speed: 19, r: 12, leak: 2, drop: 2 },    // a rusher's burst breaks it into three small ones
+  coc: { hp: 7, speed: 34, r: 5, leak: 1, drop: 0 },      // one of the small ones
 };
 const SPLIT = 3;
 const memKind = k => k === 'coc' ? 'clu' : k;
@@ -395,7 +395,7 @@ function cells(s) {
       }
       if (tgt) {
         if (moveTo(c, tgt.x, tgt.y, sp) <= foeRadius(tgt) + 8) {
-          tgt.held = c.id; tgt.grip = glut; c.hold = 1; hurt(s, tgt, EAT.dps * (glut ? EAT.glut : 1) * rate * DT, 'eat');
+          tgt.held = c.id; tgt.grip = glut; c.hold = 1; hurt(s, tgt, EAT.dps * (glut ? EAT.glut : 1) * (tgt.k === 'clu' ? EAT.vsCluster : 1) * rate * DT, 'eat');
           if (tgt.dead) { c.tgt = null; c.hold = 0; c.rest = glut || has(s, 'patient') ? 0 : s.tick + Math.round(EAT.rest / rate * TPS); }
         }
       } else if (c.host != null) {
