@@ -1,11 +1,11 @@
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateGame } from './game.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { validateRegistry, affectedGames, phoneCheckNeeded, labAiTestsNeeded, checkResults, phoneChecks, PHONE_SMOKE, manifest, assertFrameworkGraph, scopedHeaders, scopedRedirects, checkRelease, checkMainCI } from './lib.mjs';
+import { validateRegistry, affectedGames, gamesToCheck, phoneCheckNeeded, labAiTestsNeeded, checkResults, phoneChecks, PHONE_SMOKE, manifest, assertFrameworkGraph, scopedHeaders, scopedRedirects, checkRelease, checkMainCI } from './lib.mjs';
 const game = { slug: 'rope', source: { repository: 'https://github.com/adam0white/rope', commit: 'a'.repeat(40) }, saveSchema: 'v1' };
 const registry = { hfVersion: '4.17.0', games: [game] };
 test('interactive cloud suites honor one shared configured lock without a home checkout', () => {
@@ -39,6 +39,21 @@ test('rejects unsafe lineage and catches shared paths', () => {
   assert.deepEqual(affectedGames(registry, ['experiments.md']), registry.games.map(g => g.slug));
   assert.deepEqual(affectedGames(registry, ['archive/README.md', 'archive/prototypes/long-road/index.html']), []);
   assert.deepEqual(affectedGames(registry, ['docs/triage-2026-11-23.md', 'archive/README.md']), []);
+});
+test('a pull request checks each game it changes even when it also changes shared code; main checks none', async () => {
+  const { registry: real } = await import('./context.mjs');
+  const all = real.games.map(g => g.slug), pr = paths => gamesToCheck(real, paths, 'pull_request');
+  assert.ok(all.length > 2 && all.includes('rope') && all.includes('glance'));
+  assert.deepEqual(pr(['games/rope/src/main.ts']), ['rope']);
+  assert.deepEqual(pr(['pnpm-lock.yaml']), [], 'shared only: every game waits for the nightly run');
+  assert.deepEqual(pr(['games/rope/package.json', 'pnpm-lock.yaml']), ['rope']);
+  assert.deepEqual(pr(['games/glance/src/ui/dawn.ts', 'scripts/lib.mjs']), ['glance']);
+  assert.deepEqual(pr(['games/rope/a.ts', 'games/glance/b.ts', 'games.json', '.github/workflows/ci.yml']), all.filter(s => s === 'rope' || s === 'glance'));
+  assert.deepEqual(pr(all.map(slug => `games/${slug}/x`)), all);
+  for (const event of ['schedule', 'workflow_dispatch']) assert.deepEqual(gamesToCheck(real, ['README.md'], event), all, event);
+  assert.deepEqual(gamesToCheck(real, ['games/rope/src/main.ts', 'pnpm-lock.yaml'], 'push'), []);
+  // A one-game registry: a shared change is that game's own change.
+  assert.deepEqual(gamesToCheck(registry, ['scripts/lib.mjs'], 'pull_request'), ['rope']);
 });
 test('the phone check runs for experiments, the notes button and what the check imports, not for games', () => {
   for (const path of ['experiments/lantern/index.html', 'experiments/kit/check/phone.mjs', 'prototypes/x/index.html', 'workers/feedback/public/notes/button.js', 'src/worker.mjs', 'scripts/experiments.mjs', '.github/workflows/ci.yml']) assert.equal(phoneCheckNeeded([path]), true, path);
@@ -188,4 +203,10 @@ test('manual deploy selects main and keeps the exact-main CI preflight', () => {
   assert.match(workflow, /ref: \$\{\{ github\.event\.workflow_run\.head_sha \|\| github\.sha \}\}/);
   const deploy = readFileSync('scripts/deploy.mjs', 'utf8');
   assert.match(deploy, /checkLatestMainCI\(commit, run\)/);
+});
+test('CI runs every standalone Worker\'s tests', () => {
+  const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
+  const missing = readdirSync('workers').filter(name => existsSync(`workers/${name}/test`))
+    .filter(name => !ci.includes(`node --test workers/${name}/test/`) && !(existsSync(`workers/${name}/package.json`) && ci.includes(`pnpm --filter ${JSON.parse(readFileSync(`workers/${name}/package.json`, 'utf8')).name} run check`)));
+  assert.deepEqual(missing, [], 'add these Workers\' tests to the Standalone Workers step of .github/workflows/ci.yml');
 });
