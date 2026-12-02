@@ -263,7 +263,6 @@ let arrowTo = null; // the id the green food arrow points at, for the checks
 const L4 = living(), isLiving = () => save.look === 4; // the Living look's rigs; stepped with the sim (frame) and drawn in draw()
 let work = []; // milliseconds of page work in each of the last 120 frames, for the checks
 let s = null, mode = 'menu', W = 0, H = 0, dpr = 1, zoom = 1, last = 0, acc = 0, shake = 0, sayTimer = 0;
-const stillView = matchMedia('(prefers-reduced-motion: reduce)'); // read live: with reduced motion a hit never jolts the camera; the red flash, the cry and the buzz stay
 const floats = [], bits = [], keys = new Set(); let flash = 0, dying = 0, streak = 0, streakAt = 0, hideWas = false;
 
 // ---------- the rival: the animal that killed you, with a name, a temperament and things to say. All of it comes from the
@@ -682,7 +681,7 @@ function draw(now) {
   if (!s) { g.fillStyle = '#3f6a34'; g.fillRect(0, 0, W, H); return; }
   const p = s.player, F = me(s), N = s.nemesis, persona = P();
   zoom = Math.sqrt(W * H) / (480 + 14 * level(s)) / (s.player.fx?.view || 1);
-  const sx = shake > 0 && !stillView.matches ? (Math.random() - 0.5) * shake * 14 : 0;
+  const sx = shake > 0 ? (Math.random() - 0.5) * shake * 14 : 0;
   ground(p.x, p.y);
   g.translate(sx, 0); // still inside the world transform that ground() set; restored below
   const vw = W / zoom / 2 + 260, vh = H / zoom / 2 + 260, edge = [], C = coverOn(s), vbox = [p.x - vw, p.y - vh, p.x + vw, p.y + vh];
@@ -831,7 +830,7 @@ const GREEN = [[0.2, 0.42, 0.14], [0.26, 0.5, 0.18]];
 function draw3d(now) {
   const p = s.player, F = me(s), R = R3, rec = R.recorder;
   zoom = Math.sqrt(W * H) / (480 + 14 * level(s)) / (s.player.fx?.view || 1);
-  const jolt = shake > 0 && !stillView.matches ? (Math.random() - 0.5) * shake * 14 / zoom : 0;
+  const jolt = shake > 0 ? (Math.random() - 0.5) * shake * 14 / zoom : 0;
   R.begin(W, H, dpr, p.x + jolt, p.y, W / zoom);
   const vw = W / zoom / 2 + 240, vh = H / zoom / 2 + 420, edge = [], cell = 90;
   // grass, stones and flowers, from the same pattern as the flat meadow

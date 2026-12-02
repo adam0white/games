@@ -1807,7 +1807,7 @@ addEventListener('keydown', e => { if (e.repeat && (e.key === 'Enter' || e.key =
 addEventListener('keydown', e => {
   if (actsFor && e.key === 'Escape') { closeActs(); return; }   // Escape shuts the sheet before it pauses
   if (isPauseKey(e)) { if (screen === 'paused') resume(); else if (screen === 'play') pause(); return; }
-  if (onControl(e)) return; // Enter on a guest serves that guest (below), not the one nearest to walking out
+  if (onControl(e)) { if (e.repeat) e.preventDefault(); return; } // Enter on a guest serves that guest (below), not the one nearest to walking out; a held key does not press again
   if (screen !== 'play' || paused) return;
   // While a story card is up, Enter and Space press its button. A held key (repeat) never does: it would pick a choice on the next card unseen.
   if ((e.key === ' ' || e.key === 'Enter') && $('story').style.display === 'block') { if (e.repeat || !e.target.closest?.('#story')) { e.preventDefault(); if (!e.repeat) $('storyBtns').querySelector('button')?.click(); } return; }

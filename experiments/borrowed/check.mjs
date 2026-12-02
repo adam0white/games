@@ -574,6 +574,10 @@ async function run(page, phone) {
   await page.evaluate(() => dispatchEvent(new Event('blur')));
   assert.ok((await state(page)).paused, 'losing focus pauses');
   await page.keyboard.press('p'); assert.ok(!(await state(page)).paused, 'P resumes');
+  // Enter on a focused Pause pauses; it never opens the lineup underneath (the window key handler leaves controls alone).
+  await page.focus('#pause'); await page.keyboard.press('Enter');
+  assert.ok((await state(page)).paused, 'Enter on Pause pauses'); assert.notEqual((await state(page)).screen, 'lineup', 'Enter on Pause opens no lineup');
+  await page.keyboard.press('p');
   await finger(page, '#pause', [['pointerdown', 0, 0]]);
   await page.click('#toMenu');
   await until(page, () => window.borrowedState().screen === 'menu', 'back on the menu');
