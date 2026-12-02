@@ -1,4 +1,4 @@
-import { calmPercent, canClose, closeFold, command, createGame, LIMIT_LEVEL, NEWS, RESCUE_POINTS, step, underPar } from './sim.js';
+import { calmPercent, canClose, closeFold, command, createGame, decisive, LIMIT_LEVEL, NEWS, RESCUE_POINTS, step, tooFew, underPar } from './sim.js';
 import { farm, valley } from './valley.js';
 import { draw } from './art.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
@@ -46,12 +46,15 @@ function readStars() {
 }
 readStars();
 let storageOK = true;
-function store(soundChanged = false) {
-  // Another open field can have a higher count or a later evening.
-  const latest = readJson(key);
+// Another open field can have a higher count or a later evening; the map merges them too before it draws.
+function merge(latest = readJson(key)) {
   if (Number.isSafeInteger(latest?.best)) saved.best = Math.max(saved.best, latest.best);
   if (Number.isInteger(latest?.unlocked)) saved.unlocked = Math.min(LIMIT_LEVEL, Math.max(saved.unlocked, latest.unlocked));
   if (latest?.played === true) saved.played = true;
+  return latest;
+}
+function store(soundChanged = false) {
+  const latest = merge();
   if (!soundChanged && typeof latest?.sound === 'boolean') saved.sound = latest.sound;
   storageOK = writeJson(key, saved);
 }
@@ -89,8 +92,8 @@ const AIM_ABOVE = 34; // world units above the contact: about a thumb's width at
 const { fx, bump, log: fxLog } = feedback({ canSound: () => saved.sound });
 let running = false, tally = null, picture = null;
 function summary() {
-  const missing = game.sheep.find(sheep => sheep.status === 'lost');
-  return { level: game.level, mode, home: game.home, sheep: game.sheep.length, lost: game.lost, rescued: game.rescued,
+  const missing = decisive(game);
+  return { level: game.level, mode: game.mode, home: game.home, sheep: game.sheep.length, lost: game.lost, rescued: game.rescued,
     t: Math.round(game.time * 10) / 10, calm: Math.round(game.minCalm * 100), stars: countStars(resultStars()),
     need: game.need, taken: game.taken, closed: !!game.closed,
     ...tally, ...(missing ? { lostTo: missing.lostTo } : {}) };
@@ -99,7 +102,7 @@ function began() {
   if (running || !game.started) return;
   running = true;
   tally = { holds: 0, flicks: 0, wrongFlicks: 0, gateAt: null, gatheredAt: null };
-  rec.start({ ...options.snapshot(), level: game.level, mode, wave: mode === 'endless' ? wave : undefined, seed: game.seed, sheep: game.sheep.length, need: game.need, lang: lang() });
+  rec.start({ ...options.snapshot(), pace: game.pace, level: game.level, mode: game.mode, wave: game.mode === 'endless' ? wave : undefined, seed: game.seed, sheep: game.sheep.length, need: game.need, lang: lang() });
 }
 function ended(outcome) {
   if (!running) return;
@@ -157,6 +160,7 @@ function fresh() {
   if (mode === 'endless') seed = (endlessSeed + Math.imul(wave, 2654435761)) >>> 0;
   if (mode === 'daily') seed = dailySeed;
   game = createGame(mode === 'endless' ? LIMIT_LEVEL + wave : level, seed, { pace: options.get('pace') });
+  game.mode = mode;
   el('close').hidden = true;
   wolfSeen = 0; bellAt = 0; bleatAt = 0; lostSeen.clear();
   el('hint-outrun').classList.toggle('left', (game.terrain.outrun?.x ?? 180) < 180);
@@ -276,12 +280,12 @@ function renderEnd() {
   const last = won && mode === 'campaign' && level === LIMIT_LEVEL;
   el('end').classList.toggle('finale', last);
   el('end-caption').textContent = describe();
-  const missing = game.sheep.find(sheep => sheep.status === 'lost');
+  const missing = decisive(game);
   const out = game.sheep.length - game.home;
-  const tooFew = !won && game.sheep.length - game.lost < Math.min(game.need, game.sheep.length);
+  const short = !won && tooFew(game);
   // The all-home finale is for 80 of 80; a final fold shut early keeps the celebration but tells the real count.
   const whole = last && !out;
-  el('end-title').textContent = t(whole ? 'finale' : won ? (out ? 'shut' : 'won') : tooFew ? (missing?.lostTo === 'woods' ? 'woods' : missing?.lostTo === 'stream' ? 'stream' : 'tooFew') : 'night');
+  el('end-title').textContent = t(whole ? 'finale' : won ? (out ? 'shut' : 'won') : short ? (missing?.lostTo === 'woods' ? 'woods' : missing?.lostTo === 'stream' ? 'stream' : 'tooFew') : 'night');
   el('end-line').textContent = whole ? t('finaleLine') : won && out ? t('shutLine', { home: game.home, total: game.sheep.length, out }) : t('inFold', { home: game.home, total: game.sheep.length }) +
     (game.rescued ? ' · ' + t(game.rescued === 1 ? 'stray' : 'strays', { n: game.rescued }) : '') + '.';
   el('end-score').textContent = (mode === 'endless'
@@ -346,6 +350,7 @@ function resume() {
 }
 function fields() {
   if (screen !== 'evenings') fromFields = screen;
+  merge();
   readStars();
   valley(el('valley'), el('levels'), saved.unlocked, mode === 'campaign' ? level : null, stars, n => { campaign(n); display('play'); }, t);
   const starCount = Object.values(stars).reduce((n, bits) => n + countStars(bits), 0);
@@ -619,7 +624,7 @@ function juice() {
 }
 // The evening is over (the field ended it, or the player shut the fold): record it, award it, let go of the dog.
 function settle() {
-  ended(game.status === 'won' ? 'won' : game.lost ? 'lost' : 'dark');
+  ended(game.status === 'won' ? 'won' : tooFew(game) ? 'lost' : 'dark');
   award();
   release();
   endWait = .65;
@@ -748,4 +753,5 @@ window.flockState = () => structuredClone({game, screen, mode, wave, saved, star
   lang: lang(), picture: picture?.kind ?? null, recording: rec.on, sent: rec.sent, music: musicOn, options: options.snapshot(),
   closable: !el('close').hidden, fx: fxLog()});
 window.flockMusic = () => song && { ...song.melody, on: song.state.on, step: song.step, notes: song.log.length, kinds: song.log.map(l => l.kind) }; // read by the phone check
-if (query.get('daily') === '1') el('daily').click();
+// The daily link opens on the first card with the day's field ready: the recording notice is seen before Play.
+if (query.get('daily') === '1') daily();
