@@ -50,8 +50,9 @@ const voice = {
 };
 
 // ---------------------------------------------------------------- lab and options
-// The lab hears that a game started, finished or was left, and the score. Never an answer, a guess, a question or a name.
-const labRec = lab('pair', { lang });
+// The lab hears that a game started, finished or was left, the score, the settings, the screen size and page errors. Never
+// a tap, an answer, a guess, a question or a name: the kit keeps no input in the trace for this game (trace: false).
+const labRec = lab('pair', { lang, trace: false }); // no input trace: the cheat sheet and notes taps stay on the phone
 const rec = home(labRec, { slug: 'pair', back: ['#menu > .card'], lang });
 const opts = settings('pair', {
   hints: { values: ['on', 'off'], def: 'on' },
