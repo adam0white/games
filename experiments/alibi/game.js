@@ -1,6 +1,6 @@
 import { sound } from '../kit/audio.js';
 import * as save from '../kit/save.js';
-import { onLeave, isPauseKey } from '../kit/pause.js';
+import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
 import { home, homeResult } from '../kit/home.js';
@@ -1034,6 +1034,7 @@ canvas.addEventListener('pointerdown', begin);
 canvas.addEventListener('pointermove', move);
 for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(event, release);
 addEventListener('keydown', e => {
+  if (onControl(e)) return; // Enter on Pause pauses: it never accuses the suspect in view
   if (isPauseKey(e)) {
     if (playing()) pause();
     else if (screen === 'paused') resume();

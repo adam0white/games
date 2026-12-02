@@ -224,7 +224,11 @@ $('tiles').addEventListener('click', e => {
   deck.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
   cards()[Number(b.dataset.i)]?.querySelector('a.play')?.focus({ preventScroll: true }); // keyboard focus follows the chosen card
 });
-deck.addEventListener('keydown', e => { if (e.key === 'ArrowRight') { e.preventDefault(); show(at + 1); } if (e.key === 'ArrowLeft') { e.preventDefault(); show(at - 1); } });
+deck.addEventListener('keydown', e => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  e.preventDefault(); show(at + (e.key === 'ArrowRight' ? 1 : -1));
+  cards()[at]?.querySelector('a.play')?.focus({ preventScroll: true }); // focus follows the card in view: the old link is now hidden and inert
+});
 // Surprise me: a game not played yet if there is one, never the card on screen.
 $('surprise').onclick = () => {
   const others = order.map((game, i) => ({ game, i })).filter(({ i }) => i !== at);

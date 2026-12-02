@@ -66,7 +66,7 @@ the route's patch is thrown again at the same phase of the cycle. One day's thre
 days from 2026-12-01: 150, 150 and 112 finished; on 4 days a lower bot scored above a higher one. Pages and `/today/`
 number people only and tag a bot.
 
-Keys: arrows aim, Space slings, Tab changes flower, 1 2 3 pick a seed, R restarts, P or Escape pauses.
+Keys: arrows aim, Space slings, F changes flower (Tab moves between the buttons), 1 2 3 pick a seed, R restarts, P or Escape pauses.
 
 ## Rules worth knowing before changing anything
 

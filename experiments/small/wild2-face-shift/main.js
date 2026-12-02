@@ -223,7 +223,7 @@ function background(){g.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);g.c
 function draw(){background();
  if((mode==='play'||mode==='paused')&&game==='classic'&&s)drawClassic();
  if((mode==='play'||mode==='paused')&&game!=='classic'&&b)drawBooth();
- for(const p of particles){g.save();g.globalAlpha=Math.min(1,p.life);g.translate(p.x,p.y);if(p.dot)ellipse(g,0,0,3,3,p.color);else{g.rotate(p.rot+clock*3);rounded(g,-3,-5,6,10,2,p.color);}g.restore();}if(flash>0){g.fillStyle=`rgba(255,249,224,${flash*.6})`;g.fillRect(0,0,W,H);}
+ for(const p of particles){g.save();g.globalAlpha=Math.min(1,p.life);g.translate(p.x,p.y);if(p.dot)ellipse(g,0,0,3,3,p.color);else{g.rotate(p.rot+clock*3);rounded(g,-3,-5,6,10,2,p.color);}g.restore();}if(flash>0&&!calm){g.fillStyle=`rgba(255,249,224,${flash*.6})`;g.fillRect(0,0,W,H);}/* reduced motion: no full-screen shutter flash; the photo strip shows the shot */
 }
 function drawClassic(){const config=LEVELS[s.level],target=s.targets[Math.min(s.index,s.targets.length-1)];text(g,t('round',{n:s.level+1}),cx-145*unit,top+36,14,'#bcd4cf','left');text(g,t('photos',{n:allShots.length+s.shots.length}),cx-145*unit,top+58,14,'#8daeb0','left');
  const time=clamp(1-s.elapsed/config.limit,0,1);rounded(g,cx-145*unit,top+76,290*unit,4,2,'#ffffff15');rounded(g,cx-145*unit,top+76,290*unit*time,4,2,time<.2?'#f68e7f':'#d9f681');
