@@ -227,7 +227,22 @@ const KEY = 'grapevine-save';
 // dailyLate: best stars for a date's village solved on a later day) default here, so an old save loads as it was.
 // `daily` keeps only villages solved on their own day, so the streak counts days played on the day.
 const save = { v: 1, sound: true, best: {}, opened: 1, daily: {}, dailyHops: {}, dailyTier: {}, bestStreak: 0, dailyLate: {}, ...readJson(KEY, {}) };
-const freshSave = () => Object.assign(save, readJson(KEY, {}));
+// Another tab may have moved on, and this tab may hold a win whose write failed: the reread keeps the better of each
+// (2026-12-02: a failed write let the next reread drop the earlier win).
+const most = (mine = {}, theirs = {}, pick = Math.max) => {
+  const out = { ...mine };
+  for (const [k, v] of Object.entries(theirs ?? {})) out[k] = k in out ? pick(out[k], v) : v;
+  return out;
+};
+const freshSave = () => {
+  const mine = structuredClone(save), theirs = readJson(KEY, {}) ?? {};
+  Object.assign(save, theirs);
+  for (const k of ['best', 'daily', 'dailyLate']) save[k] = most(mine[k], theirs[k]);
+  save.dailyHops = most(mine.dailyHops, theirs.dailyHops, Math.min);
+  save.dailyTier = { ...mine.dailyTier, ...theirs.dailyTier };
+  save.opened = Math.max(mine.opened || 1, theirs.opened || 1);
+  save.bestStreak = Math.max(mine.bestStreak || 0, theirs.bestStreak || 0);
+};
 const store = () => writeJson(KEY, save);
 // More villages, the endless run after the levels, keeps its own key so grapevine-save never changes shape.
 // at: the next village; run: villages solved in a row, each the first time, without a hint; best: the longest run;
@@ -236,7 +251,12 @@ const MORE_KEY = 'grapevine-more';
 // pin: { n, t } the tier the current village was first opened at, so a reload or Again after the player learns a new
 // piece shows the same board. Another tab may have moved on: every change reads the key again first (freshMore).
 const moreSave = { v: 1, at: 1, run: 0, best: 0, solved: 0, hinted: 0, pin: null, ...readJson(MORE_KEY, {}) };
-const freshMore = () => Object.assign(moreSave, readJson(MORE_KEY, {}));
+const freshMore = () => {
+  const mine = { ...moreSave };
+  Object.assign(moreSave, readJson(MORE_KEY, {}));
+  if (mine.at > moreSave.at) Object.assign(moreSave, { at: mine.at, run: mine.run, solved: Math.max(mine.solved, moreSave.solved) });
+  moreSave.best = Math.max(mine.best, moreSave.best);
+};
 const storeMore = () => writeJson(MORE_KEY, moreSave);
 // The tier of More village n: the pinned one for the current village, else the player's daily tier now.
 function moreTier(n) {
@@ -395,7 +415,7 @@ let moreClean = false; // the last More win added to the run
 let mode = 'level', index = 0, dailyKey = null, moreN = 0; // index: 0-based level; moreN: the More village
 // The level name the play records use: a number, daily-<date> or more-<village>.
 const recLevel = () => mode === 'daily' ? `daily-${dailyKey}` : mode === 'more' ? `more-${moreN}` : index + 1;
-let route = [], trail = null, sends = 0, fails = 0, hints = 0, hintAt = 0, touched = false, startT = 0;
+let route = [], trail = null, sends = 0, fails = 0, hints = 0, hintAt = 0, hintShown = [], touched = false, startT = 0;
 let sending = null, result = null, wrong = null, lastStars = 0;
 let react = [], refuseT = [], happyT = 0, puzzledT = 0, particles = [], shake = 0, ripples = [], grow = 0, gone = [];
 let endTimer = -1, stripT = 0, sentRoute = null;
@@ -452,7 +472,7 @@ function begin(i, how = 'level', day = null) {
   introT = mode === 'level' && INTRO[i + 1] ? 1 : 0;
   bannerT = mode === 'level' && CHAPTERS.some(([a]) => a === i + 1) && i > 0 ? 1 : 0;
   route = [level.from]; trail = walk(level, route);
-  sends = 0; fails = 0; hints = 0; hintAt = 0; touched = false; startT = t;
+  sends = 0; fails = 0; hints = 0; hintAt = 0; hintShown = []; touched = false; startT = t;
   sending = null; result = null; wrong = null; endTimer = -1; sentRoute = null;
   react = level.nodes.map(() => 0); refuseT = level.nodes.map(() => 0); gone = level.nodes.map(() => 0);
   happyT = 0; puzzledT = 0; particles = []; ripples = []; grow = 1; sparks = []; morphs = []; waves = [];
@@ -504,13 +524,14 @@ function refused(v, why) {
   if (why === 'far' || why === 'done' || why === 'long' || why === 'teller') {
     // not next to the end of the route: the end shakes and the villagers it can reach light up (see refusalCue)
     refuseT[end] = 1;
-    cue = why === 'far' ? 'notNext' : '';
+    cue = why === 'far' ? 'notNext' : why === 'long' ? 'tooLong' : '';
     tone(220, 0.08, 0.05, 'sine');
   } else if (why === 'oneway' || why === 'shut') {
     // a lane that runs the other way, or a shut gate: the path itself flashes red; a lane gets a no-entry sign,
     // a gate's barrier rattles
     laneFlash = { a: end, b: v, t: 1, why };
-    cue = why === 'shut' ? 'gateShut' : 'oneWay';
+    // A board with no bell keeps its gate shut: send the player another way (2026-12-02: the cue named a missing bell).
+    cue = why === 'shut' ? (level.nodes.some(n => n.kind === 'bell') ? 'gateShut' : 'gateShutNoBell') : 'oneWay';
     tone(why === 'shut' ? 180 : 200, 0.14, 0.06, 'square', -30);
     if (!reduced) shake = Math.max(shake, 2);
   } else {
@@ -581,10 +602,13 @@ canvas.addEventListener('pointermove', e => {
   }
   finger.x = x; finger.y = y;
 });
+// The message goes when the finger lifts on the listener; lifted elsewhere, the vine stays for a tap on the listener
+// (2026-12-02: a finger that passed the listener and lifted in empty space still sent it).
 const lift = e => {
   if (!finger || e.pointerId !== finger.id) return;
   const reached = finger.reached; finger = null;
-  if (screen === 'play' && !paused && !sending && reached && route[route.length - 1] === level.to) send();
+  if (screen === 'play' && !paused && !sending && reached && route[route.length - 1] === level.to
+    && nodeAt(e.clientX, e.clientY, R * 1.6) === level.to) send();
 };
 canvas.addEventListener('pointerup', lift);
 canvas.addEventListener('pointercancel', e => { finger = null; });
@@ -681,7 +705,8 @@ $('hint').addEventListener('click', () => {
   if (screen !== 'play' || paused || sending || result === 'won') return;
   hintAt++; hints++;
   if (mode === 'more') { freshMore(); if (moreN >= moreSave.at) { moreSave.hinted = moreN; moreSave.run = 0; storeMore(); } } // a hint ends the run at once
-  setRoute(hintRoute(level, hintAt)); grow = 0;
+  hintShown = hintRoute(level, hintAt);
+  setRoute(hintShown); grow = 0;
   const v = route[route.length - 1]; react[v] = 1;
   tone(SCALE[Math.min(SCALE.length - 1, route.length)], 0.25, 0.07, 'sine');
   rec.event('hint');
@@ -921,15 +946,17 @@ function banner() {
 // The route as a growing grapevine, with leaves and a grape at each villager.
 function vine(time) {
   if (route.length < 2) return;
-  const hinted = hints > 0;
+  // Gold marks the disclosed route only while the vine still follows it (2026-12-02: an edited branch stayed gold).
+  let gold = hints > 0;
   for (let i = 1; i < route.length; i++) {
+    gold = gold && i <= hintAt && route[i] === hintShown[i] && route[i - 1] === hintShown[i - 1];
     const A = pos[route[i - 1]], B = pos[route[i]];
     const f = i === route.length - 1 ? ease(grow) : 1;
     const x2 = A.x + (B.x - A.x) * f, y2 = A.y + (B.y - A.y) * f;
     const off = (i % 2 ? 1 : -1) * 3;
     g.beginPath(); g.moveTo(A.x, A.y); g.quadraticCurveTo((A.x + x2) / 2 + off, (A.y + y2) / 2 - off, x2, y2);
     g.strokeStyle = '#1d3a1c'; g.lineWidth = 9; g.stroke();
-    g.strokeStyle = hinted && i <= hintAt ? '#ffe07a' : '#7fd65a'; g.lineWidth = 5; g.stroke();
+    g.strokeStyle = gold ? '#ffe07a' : '#7fd65a'; g.lineWidth = 5; g.stroke();
     // leaves
     const len = Math.hypot(x2 - A.x, y2 - A.y), n = Math.floor(len / 28), ang = Math.atan2(y2 - A.y, x2 - A.x);
     for (let k = 1; k <= n; k++) {
@@ -945,6 +972,12 @@ function vine(time) {
       g.restore();
     }
   }
+}
+// What a parrot repeats: its visit on the route; during a delivery, the visit reached so far, so a second visit's
+// change does not show on the first (2026-12-02). Before its first visit the plain parrot badge.
+function parrotCopy(i) {
+  const k = sending ? route.lastIndexOf(i, sending.i) : route.lastIndexOf(i);
+  return k > 0 ? trail.changes[k - 1] ?? null : null;
 }
 function person(i, time, onRoute) {
   const node = level.nodes[i], p = pos[i];
@@ -965,7 +998,7 @@ function person(i, time, onRoute) {
   villager(g, node, p.x, p.y, R, mood);
   // the badge: what this villager does
   let copy = null;
-  if (node.kind === 'parrot') { const k = route.lastIndexOf(i); if (k > 0) copy = trail.changes[k - 1] ?? null; }
+  if (node.kind === 'parrot') copy = parrotCopy(i);
   const memo = node.kind === 'keeper' ? fromKey(nowMemo()[keepers.indexOf(i)]) : null;
   badge(g, node, p.x, p.y + R * 1.42, R * 2.1, R * 0.86, { copy, dim: mood.gone > 0.5, memo, rung: node.kind === 'bell' ? react[i] : 0 });
   // timid refusing red: a red cross over them
