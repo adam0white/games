@@ -2,7 +2,7 @@
 // game holds one row per player: a random id made on the player's phone, the name they typed, their best score. For the
 // day's people count it also keeps, for the current UTC day only, which ids posted (the seen table, PEOPLE below).
 // No account, no password, no address and nothing else about the player is stored, and nothing is logged. For the
-// per-address cap on new ids (BOARD.perAddressNew) a hash of (board, day, address) is kept for that day only (core.mjs addressTag).
+// per-address cap on new ids (BOARD.perAddressNew) a keyed hash of (board, day, address) is kept for that day only (core.mjs keyedTag).
 // Scores are reported by the page. A run ticket limits them: the page says when an endless run starts, and a score
 // is accepted only if that much time has passed. This caps how fast a false score can grow; it does not prove a run.
 import { originAllowed, utcDay, readCapped, clientKey, addressTag } from './core.mjs';
@@ -202,7 +202,8 @@ export function boardAlarm(sql, seederFor, now = Date.now()) {
 // something is due (river.mjs riverSweep is the model). The same rule covers a club's scores (club.mjs), the club counter's
 // address hashes and the language requests' (langreq.mjs). On a daily board an older day's people and feed go too; meta.day
 // stays, so roll() still writes the new day's bots. All-time rows (a board's best scores, a club's members) are not touched.
-const BY_DAY = ['seen', 'newby', 'days', 'club_scores', 'club_made', 'club_made_by', 'lang_day'], BY_AGE = ['runs', 'done', 'gone'];
+// day_key: the day's key for stored address values (core.mjs keyedTag); it goes with the day's rows (2026-12-02).
+const BY_DAY = ['seen', 'newby', 'days', 'club_scores', 'club_made', 'club_made_by', 'lang_day', 'day_key'], BY_AGE = ['runs', 'done', 'gone'];
 /** Delete what is past its keep and return when to look again (ms), or null. Creates no table. A failure throws, so the alarm is retried. */
 export function daySweep(sql, now) {
   const have = new Set(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray().map(r => r.name));
@@ -279,7 +280,7 @@ export function peopleToday(answers) {
 // runs after the ticket's checks, so a post without a good ticket costs no replay. Its day is the board's day, or the
 // ticket's UTC day on a board that is not daily. A post with no p, or a p that fails, is refused as 'run'. p is not stored.
 // A p that fails spends the ticket (2026-12-01), so one ticket buys at most one replay.
-// who: the address hash (core.mjs addressTag) for BOARD.perAddressNew; a new id past it is refused as 'address'.
+// who: the keyed address hash (core.mjs keyedTag) for BOARD.perAddressNew; a new id past it is refused as 'address'.
 // A daily board that has moved on to a later day than the request's refuses it as 'run' (a slow post from before midnight).
 // hours: how long a ticket may be used (the game's LIMITS line; RUN.hours by default).
 export function boardPut(sql, { id, n, s, r, p }, now, cap = BOARD.dailyNew, need = false, day = null, { perSecond = DEFAULT_LIMITS.perSecond, hours = RUN.hours, bots = null, prove = null, who = null } = {}) {

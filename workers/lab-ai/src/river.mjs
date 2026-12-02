@@ -81,7 +81,7 @@ export function riverRead(sql, week) {
   const people = sql.exec('SELECT COUNT(*) AS c FROM river_people').toArray()[0].c;
   return { week: now, total, goal: RIVER.goal, people, done: total >= RIVER.goal };
 }
-/** A run ticket. Old tickets go; a used ticket does not open again. ip: the address hash (core.mjs addressTag). Past
+/** A run ticket. Old tickets go; a used ticket does not open again. ip: the keyed address hash (core.mjs keyedTag). Past
  * RIVER.perAddress that address's oldest ticket goes, and a full table drops its oldest (as board.mjs boardStart does). */
 const expire = (sql, now) => { for (const table of ['river_runs', 'river_done']) sql.exec(`DELETE FROM ${table} WHERE t < ?`, now - RIVER.hours * 3600_000); };
 export function riverStart(sql, r, now, ip = '') {
