@@ -200,8 +200,18 @@ export class Sim {
     if (cfg.nests) this.inherit(cfg.nests);
     // Second doors kept from an earlier mission, as the surface column of each (or -1): open where the tunnel below still is.
     if (cfg.sides) for (let t = 0; t < TEAMS; t++) {
-      const x = cfg.sides[t] | 0, L = this.L; if (!(x >= 2) || x >= L.nw - 2 || this.mat[L.nestBase + 2 * L.nw + x] !== MAT.OPEN) continue;
-      const up = Math.floor(this.door[t] / L.sw) * L.sw + x; if (this.mat[up] !== MAT.OPEN) continue;
+      const x = cfg.sides[t] | 0, L = this.L, k = 2 * L.nw + x, dx = this.door[t] % L.sw;
+      if (x < 2 || x >= Math.min(L.nw, L.sw) - 2 || Math.abs(x - dx) < C.DOOR_APART || this.owner(k) !== t || this.mat[L.nestBase + k] !== MAT.OPEN) continue;
+      const up = Math.floor(this.door[t] / L.sw) * L.sw + x;
+      if (this.mat[up] !== MAT.OPEN) {
+        if (this.mission.map !== 'crossing' || this.mat[up] !== MAT.STONE) continue;
+        // Clear rerolled stones along the door row up to the first cell reachable from the main door.
+        const reach = this.field(this.doorF[t], [this.door[t]], false), toward = Math.sign(dx - x);
+        let join = up;
+        while (reach[join] === FAR && (this.mat[join] === MAT.STONE || this.mat[join] === MAT.OPEN)) join += toward;
+        if (reach[join] === FAR) continue; // the creek still divides the hills
+        for (let c = up; c !== join; c += toward) this.mat[c] = MAT.OPEN;
+      }
       for (let y = 0; y < 2; y++) this.mat[L.nestBase + y * L.nw + x] = MAT.OPEN;
       this.side[t] = up; this.link[up] = L.nestBase + x; this.link[L.nestBase + x] = up;
     }
@@ -211,6 +221,8 @@ export class Sim {
   }
 
   g(t, k) { return this.cg[t * CG.SIZE + k]; }
+
+  mealInterval() { return this.cfg.frostTick && this.tick >= this.cfg.frostTick ? this.cfg.frostEat : C.EAT_EVERY; }
 
   /** Each colony's nest as dug: [cells out from its door towards the middle of the map, depth, room] for every open cell
    *  it owns. A page keeps this at a mission's end so that a later mission on the same hill starts in it (`nests`). */
@@ -851,7 +863,7 @@ export class Sim {
         for (let i = 0; i < this.n; i++) if (this.team[i] === t && this.hp[i] > 0 && this.layer[i] === NEST && this.hp[i] < max[this.caste[i]] && this.owner((this.y[i] >> 8) * nw + (this.x[i] >> 8)) === t) this.hp[i] = Math.min(max[this.caste[i]], this.hp[i] + Math.max(1, max[this.caste[i]] >> 4));
       }
       // Meals: a major eats as three.
-      const eat = this.cfg.frostTick && this.tick >= this.cfg.frostTick ? this.cfg.frostEat : C.EAT_EVERY;
+      const eat = this.mealInterval();
       if (this.tick % eat === eat - 1) {
         const mouths = cg[o + CG.ADULTS] + 2 * Math.max(0, cg[o + CG.MAJORS] - C.MESS_FEEDS * this.mess[t]), per = this.stat[t].eatPer, need = Math.floor((mouths + per - 1) / per);
         this.take(t, FOOD.SUGAR, need);

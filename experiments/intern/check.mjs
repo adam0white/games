@@ -2,10 +2,26 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import * as rules from './sim.js';
+import * as skins from './themes.js';
+import { renderArt } from './art.js';
 import { play } from './bots.mjs';
 
 const HALF_HOUR = 1800;
 const STAGES = ['bench', 'workshop', 'business', 'company', 'conglomerate', 'world', 'planets'];
+const SCENES = ['title', ...STAGES, 'finish'];
+const RESOURCES = ['cash', 'parts', 'reused', 'newParts', 'trust', 'crews', 'branches', 'stores',
+  'freight', 'depots', 'kits', 'relays', 'worlds', 'ready'];
+const LANGS = ['en', 'tr'];
+const holes = text => [...String(text).matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
+
+// A line as main.js asks for it: the theme's table, then the shared one. Unlike the game, no fallback to English.
+function say(themes, id, lang, key, vars = {}) {
+  const raw = themes.THEMES[id][lang][key] ?? themes.COMMON[lang][key];
+  assert.ok(typeof raw === 'string' && raw.trim(), `${id} ${lang} is missing ${key}`);
+  const text = raw.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+  assert.doesNotMatch(text, /\{\w+\}/, `${id} ${lang} ${key} left a placeholder`);
+  return text;
+}
 
 function tap(sim, state, ...action) {
   return sim.act(sim.advance(state, 2), ...action);
@@ -56,6 +72,96 @@ function replay(sim, state, seconds) {
 }
 
 const checks = {
+  'every theme has the same complete word tables in English and Turkish'(sim, themes) {
+    const { THEME_IDS, THEMES, COMMON } = themes;
+    assert.deepEqual(THEME_IDS, Object.keys(THEMES), 'the theme list and the tables differ');
+    assert.equal(THEME_IDS[0], 'lamp', 'the lamp theme is no longer the first and default');
+    const reference = THEMES.lamp.en;
+    const keys = Object.keys(reference).sort();
+    assert.deepEqual(Object.keys(COMMON.tr).sort(), Object.keys(COMMON.en).sort(), 'the shared tables differ');
+    for (const id of THEME_IDS) {
+      assert.ok(COMMON.en[id] && COMMON.tr[id], `theme ${id} has no name`);
+      for (const lang of LANGS) {
+        const table = THEMES[id][lang];
+        for (const key of keys) assert.ok(typeof table[key] === 'string' && table[key].trim(), `${id} ${lang} is missing ${key}`);
+        for (const key of Object.keys(table)) {
+          assert.ok(Object.hasOwn(reference, key), `${id} ${lang} has the stray key ${key}`);
+          assert.ok(!Object.hasOwn(COMMON.en, key), `${id} ${lang} hides the shared key ${key}`);
+          assert.deepEqual(holes(table[key]), holes(reference[key]), `${id} ${lang} ${key}: placeholders differ`);
+        }
+        const units = THEMES[id].units[lang];
+        for (const key of RESOURCES) {
+          const unit = units[key];
+          const ok = lang === 'tr' ? typeof unit === 'string' && unit.trim()
+            : Array.isArray(unit) && unit.length >= 1 && unit.length <= 2 && unit.every(word => word.trim());
+          assert.ok(ok, `${id} ${lang} is missing the unit for ${key}`);
+        }
+      }
+    }
+    console.log(`     ${THEME_IDS.length} themes × ${LANGS.length} languages × ${keys.length} keys, plus ${Object.keys(COMMON.en).length} shared`);
+  },
+
+  'every theme plays start to finish and can say every line it shows'(sim, themes) {
+    const { state, inputs } = play('sensible', { seed: 3, sim });
+    assert.ok(state.done, 'the scripted run did not finish');
+    for (const id of themes.THEME_IDS) {
+      for (const lang of LANGS) {
+        const lines = [];
+        const line = (key, vars) => lines.push(say(themes, id, lang, key, vars));
+        // The cover, the bench in each phase, the solo and the ending.
+        for (const key of ['title', 'titleKicker', 'titleStory', 'play', 'continue', 'imprint', 'gauge', 'plateTitle',
+          'plateFinish', 'open', 'test', 'next', 'soloTitle', 'soloButton', 'fitTime', 'returnBench', 'returnRole', 'banked',
+          'ledger', 'chain', 'finishTitle', 'finishStory', 'routeTitle', 'theme', 'pickTheme', ...themes.THEME_IDS]) line(key);
+        for (const origin of ['closed', 'closedSecond', 'closedReturn']) { line(origin + 'Title'); line(origin + 'Story'); }
+        for (const kind of [0, 1]) line('kind' + kind);
+        for (const quality of ['precise', 'rough']) line('litStory', { quality: say(themes, id, lang, quality) });
+        line('openStory', { target: 3 }); line('failedStory', { target: 7, gauge: 2 }); line('reading', { gauge: 2, target: 7 });
+        line('learned', { n: 1 }); line('litTitle'); line('openTitle');
+        for (let i = 0; i < 3; i++) line('solo' + i);
+        line('soloCost', { seconds: 12, saving: 5 }); line('benchHelp', { n: 8 }); line('shelf', { n: 4 });
+        // Every responsibility the scripted player held, with the numbers it saw.
+        for (let i = 0; i < STAGES.length; i++) {
+          line('plate' + i); line('stage' + i); line('chapter', { n: i + 1 });
+          line('roleName' + i); line('delegate' + i);
+          if (i === 0) continue;
+          for (const key of ['stageTitle', 'stageStory', 'a', 'b', 'progress']) line(key + i);
+          if (i < 6) line('handoff' + i);
+          line('handoffReady', { who: say(themes, id, lang, 'delegate' + i) });
+          line('workStory', { person: say(themes, id, lang, 'roleName' + i) });
+        }
+        for (const key of ['relayLeg', 'flightLeg', 'relayTrade', 'timeLeft', 'onArrival', 'handoffTerms', 'savedLight']) line(key);
+        line('support', { n: 9 });
+        for (const row of state.ledger) {
+          line('legacy' + row.stage, row.stage === 0 ? state : row);
+          if (row.stage < 6) line('carried', { n: state.carried[row.stage] });
+        }
+        for (const delivery of state.deliveries) {
+          const name = say(themes, id, lang, 'world' + delivery.world);
+          line('destination', { name });
+          line('arrival', { name, seconds: Math.round(delivery.arrived - delivery.departed),
+            method: say(themes, id, lang, delivery.choice === 'a' ? 'viaRelay' : 'direct') });
+        }
+        line('firstLamp', { method: say(themes, id, lang, 'kind' + state.first.kind), quality: say(themes, id, lang, 'precise') });
+        assert.ok(lines.every(text => !/undefined|NaN/.test(text)), `${id} ${lang} printed a missing value`);
+      }
+      // Each picture the run passes through, in both looks, draws from this theme and not another's.
+      for (const look of ['print', 'blueprint']) {
+        for (const scene of SCENES) {
+          const svg = renderArt({ scene, theme: id, look, lit: scene === 'planets' ? 2 : 0, flight: true });
+          assert.match(svg, /^<svg[\s\S]*<\/svg>$/, `${id} ${scene} is not one picture`);
+          assert.doesNotMatch(svg, /undefined|NaN|\[object/, `${id} ${look} ${scene} drew a missing value`);
+        }
+        for (const phase of ['closed', 'open', 'fitted', 'lit']) for (const method of ['kind0', 'kind1']) for (const dial of [0, 3, 7, 10]) {
+          const svg = renderArt({ scene: 'bench', theme: id, look, phase, method, dial, target: 3, solo: phase === 'open' });
+          assert.doesNotMatch(svg, /undefined|NaN/, `${id} bench ${phase} ${method} ${dial} drew a missing value`);
+        }
+      }
+    }
+    const benches = themes.THEME_IDS.map(id => renderArt({ scene: 'bench', theme: id, phase: 'open', dial: 3, target: 3 }));
+    assert.equal(new Set(benches).size, benches.length, 'two themes share one bench picture');
+    console.log(`     ${themes.THEME_IDS.join(', ')}: ${inputs.length} inputs to the finish, every line and picture resolved`);
+  },
+
   'fit follows the visible gauge and the same lamp can be corrected'(sim) {
     const initial = sim.create();
     assert.equal(initial.stage, 0);
@@ -373,6 +479,20 @@ const checks = {
 };
 
 const mutations = {
+  'missing-key': {
+    file: './themes.js',
+    check: 'every theme has the same complete word tables in English and Turkish',
+    from: "    soloButton: 'Mina tek başına pişirsin',\n",
+    to: '',
+    diagnostic: 'kitchen tr is missing soloButton',
+  },
+  'lost-placeholder': {
+    file: './themes.js',
+    check: 'every theme has the same complete word tables in English and Turkish',
+    from: "failedStory: '{gauge} derinlikte tohum",
+    to: "failedStory: 'Bu derinlikte tohum",
+    diagnostic: 'garden tr failedStory: placeholders differ',
+  },
   'early-handoff': {
     check: 'waiting cannot teach and one demonstrated shape cannot start a handoff',
     from: 'return s.completed[s.stage] >= GOAL[s.stage];',
@@ -412,8 +532,8 @@ const mutations = {
 };
 
 async function changedRules(name) {
-  const { from, to } = mutations[name];
-  const variant = new URL(`./sim.js?mutate=${name}`, import.meta.url).href;
+  const { from, to, file = './sim.js' } = mutations[name];
+  const variant = new URL(`${file}?mutate=${name}`, import.meta.url).href;
   const hook = registerHooks({
     load(url, context, nextLoad) {
       const loaded = nextLoad(url, context);
@@ -428,6 +548,12 @@ async function changedRules(name) {
   } finally {
     hook.deregister();
   }
+}
+
+// A mutation replaces either the rules or the theme tables; the other module stays as shipped.
+async function changed(name) {
+  const variant = await changedRules(name);
+  return mutations[name].file === './themes.js' ? [rules, variant] : [variant, skins];
 }
 
 let passed = 0;
@@ -446,13 +572,13 @@ async function report(label, run) {
 const requested = process.argv.find(arg => arg.startsWith('--mutate='))?.slice('--mutate='.length);
 if (requested !== undefined) {
   if (!Object.hasOwn(mutations, requested)) throw new Error(`Mutation must be one of ${Object.keys(mutations).join(', ')}`);
-  await report(mutations[requested].check, async () => checks[mutations[requested].check](await changedRules(requested)));
+  await report(mutations[requested].check, async () => checks[mutations[requested].check](...await changed(requested)));
 } else {
-  for (const [label, run] of Object.entries(checks)) await report(label, () => run(rules));
+  for (const [label, run] of Object.entries(checks)) await report(label, () => run(rules, skins));
   for (const [name, { check, diagnostic }] of Object.entries(mutations)) {
     await report(`rejects ${name} (${diagnostic})`, async () => {
-      const variant = await changedRules(name);
-      assert.throws(() => checks[check](variant), error =>
+      const variant = await changed(name);
+      assert.throws(() => checks[check](...variant), error =>
         error.code === 'ERR_ASSERTION' && error.message.includes(diagnostic));
     });
   }

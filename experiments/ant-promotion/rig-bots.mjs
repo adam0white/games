@@ -14,12 +14,25 @@ import { FORMS, ANT, create, step, choose, revive, me, level, powerOf, sightOf, 
 import { update, numbers, mutate } from './rig.js';
 import { speciesFor, creature, drawCreature } from './creature.js';
 import { living, portraitLiving } from './living.js';
+import { create3D } from './look3d.js';
 
 const RIG_MUTATIONS = ['gait', 'clamp', 'spine'], asked = process.argv.find(a => a.startsWith('--mutate'));
 const arg = asked && RIG_MUTATIONS.includes(asked.split('=')[1] || 'gait') ? asked : null; // other names (rocks) belong to bots.mjs section 7
 if (arg) { const m = arg.split('=')[1] || 'gait'; mutate(m); console.log(`MUTATION ON: ${m}`); }
 let failed = 0;
 const claim = (ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if (!ok) failed++; };
+{
+  const draws = [];
+  const gl = new Proxy({
+    getShaderParameter: () => true, getProgramParameter: () => true,
+    drawElementsInstanced: (...args) => draws.push(args.at(-1)),
+  }, { get: (target, key) => target[key] ?? (() => {}) });
+  const view = create3D({ getContext: () => gl }, 2000);
+  view.begin(1280, 720, 1, 1000, 1000, 800);
+  for (let i = 0; i < 6542; i++) view.ball(1000, 1, 1000, 1, 0, 0, 1, 1, [1, 1, 1]);
+  view.end();
+  claim(draws[0] === 6542 && draws[2] === 6542, '3D submits all spheres beyond the initial batch in both passes');
+}
 function rng(seed) { let a = seed >>> 0 || 1; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const DT = 1 / 60, TAU = Math.PI * 2;
 const wrap = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };

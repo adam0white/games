@@ -2,6 +2,8 @@
 
 The proposed Turkish title is **Stajyerden CEO’ya**. A battery reading lamp on the kitchen table goes dark when someone turns the page. A bent contact has stopped pressing on the battery. By the last shift, people on separate planets can repair their own lamps. The run ends when the last settlement lights up.
 
+The lamp is one of three themes. Kitchen and Garden tell the same rules with a pot of soup and a planted seed; see NOTES.md.
+
 ## Whose idea
 
 The owner's public catalogue describes moving up through “hired/trained subagents” (B3). In the repair-game vision the first prestige is to “let your apprentice handle an entire repair by themselves”. Those short fragments are his wording. The rest of this design paraphrases or proposes. He wanted the player to start with a tiny, realistic task, transfer expertise to someone they trained, retain the people, methods, parts and relationships, and have a reason to return to the bench. He wanted reuse to feel worthwhile in itself. In B2 he made the speed of spreading between planets the last problem. A1 gives the rule for apparent uncertainty and asks that every result have an observable cause.

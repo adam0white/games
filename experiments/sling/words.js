@@ -12,7 +12,7 @@ export const WORDS = {
     pull: 'Pull back, then let go',
     kind_d: 'Dandelion', kind_a: 'Acorn', kind_p: 'Puff',
     won: 'All in bloom.', wonKick: 'GARDEN {n} COMPLETE', dailyKick: 'TODAY · {d}', lostEmpty: 'Out of seeds.', lostOver: 'Overgrown.', lostKick: 'So close', lostFar: '{a} of {b} patches in bloom',
-    lostEmptyLine: '{n} patches were still bare. Pods and careful throws save seeds.', lostOverLine: 'The thistle holds a patch and no acorn or pod is left to clear it.',
+    lostEmptyLine: '{n} patches were still bare. Pods and careful throws save seeds.', 'lostEmptyLine.one': '1 patch was still bare. Pods and careful throws save seeds.', lostOverLine: 'The thistle holds a patch and no acorn or pod is left to clear it.',
     result: '{s} seeds · par {p} · {t}s', chainBest: 'Best chain ×{n}', next: 'Next garden', again: 'Play again', retry: 'Try again', toDaily: "Today's garden", toToday: 'Back to Today',
     allDone: 'Every garden is in bloom. A new garden grows each day.',
     dailyBest: 'Your best today: {s} seeds · {t}s',
@@ -41,7 +41,6 @@ export const WORDS = {
     i_thistle: 'The thistle takes the ringed patch after your throw. An acorn or a pod clears it.', i_bee: 'A bee carries your seed along its arrow.',
     i_daily: 'Nine patches. Pods save seeds.',
     e_bird: 'Eaten!', e_water: 'Splash', e_thorn: 'Snagged', e_weed: 'Needs an acorn', e_chain: 'Chain ×{n}', e_break: 'Crack!', e_root: 'Thistle gone!', e_taken: 'Taken!', e_denied: 'Blocked!',
-    homeDesc: 'Sling seeds from flower to flower until every patch blooms.',
   },
   tr: {
     title: 'Tohum Sapanı', tag: 'Tohumları çiçekten çiçeğe fırlat, her yatak çiçek açsın.',
@@ -83,6 +82,5 @@ export const WORDS = {
     i_thistle: 'Deve dikeni atışından sonra halkalı yatağı alır. Palamut ya da tomurcuk temizler.', i_bee: 'Arı tohumunu okunun yönünde taşır.',
     i_daily: 'Dokuz yatak. Tomurcuklar tohum kazandırır.',
     e_bird: 'Yedi!', e_water: 'Cup', e_thorn: 'Takıldı', e_weed: 'Palamut gerek', e_chain: 'Zincir ×{n}', e_break: 'Çatırt!', e_root: 'Diken gitti!', e_taken: 'Kaptı!', e_denied: 'Engellendi!',
-    homeDesc: 'Tohumları çiçekten çiçeğe fırlat, her yatak çiçek açsın.',
   },
 };

@@ -165,7 +165,7 @@ function pick(k) {
 
 function updateHud() {
   if (!s) return;
-  $('gardenLabel').textContent = isDaily ? t('today', { d: date.slice(5) }) : t('garden', { n: String(at + 1).padStart(2, '0'), max: LEVELS });
+  $('gardenLabel').textContent = isDaily ? t('today', { d: t.day(date) }) : t('garden', { n: String(at + 1).padStart(2, '0'), max: LEVELS });
   $('seedsLabel').textContent = t('n_' + s.level.key);
   const all = s.level.platforms.filter(p => p.target).length, f = $('footer');
   const idea = !threw && s.level.idea ? t('i_' + s.level.idea) : '';
@@ -424,7 +424,7 @@ function doneText() {
   $('doneScore').textContent = d.won ? t('result', { s: d.seeds, p: par, t: d.seconds }) : '';
   $('doneScore').hidden = !d.won;
   const last = !isDaily && at === LEVELS - 1;
-  $('doneBest').textContent = !d.won ? t(d.reason === 'overgrown' ? 'lostOverLine' : 'lostEmptyLine', { n: d.bare })
+  $('doneBest').textContent = !d.won ? (d.reason === 'overgrown' ? t('lostOverLine') : t.count('lostEmptyLine', d.bare))
     : isDaily ? t('dailyBest', { s: save.days[date].seeds, t: save.days[date].seconds })
     : (d.chain >= 3 ? t('chainBest', { n: d.chain }) + ' · ' : '') + t('stars', { n: starSum(), max: LEVELS * 3 }) + (last ? ' ' + t('allDone') : '');
   $('next').hidden = d.won && isDaily;

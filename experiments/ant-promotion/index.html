@@ -244,20 +244,46 @@ const pick = list => list[Math.floor(Math.random() * list.length)];
 // wild: Wild rules are the default from 2026-11-23 (tester t1, note #88). A save that already holds wild: false keeps Classic.
 // nem: the living rival (null when there is none). trophies: rivals eaten. gens: how many rivals there have been. Saves from before the rival have none of the three.
 let save = { skin: { c: COLOURS[0], p: 'plain' }, stack: [ANT], xp: 0, sound: true, look: 1, seen: [], wild: true, nem: null, trophies: [], gens: 0, old: [] }; // old: the top animals of the last climb, still to be eaten (note #201); absent in older saves
-Object.assign(save, readJson(KEY, {}));
+const blank = JSON.parse(JSON.stringify(save)), loadedSave = readJson(KEY, {});
+Object.assign(save, loadedSave);
+save.skin = {
+  c: COLOURS.includes(save.skin?.c) ? save.skin.c : COLOURS[0],
+  p: PATTERNS.some(([p]) => p === save.skin?.p) ? save.skin.p : 'plain',
+};
 if (query.has('look')) save.look = Number(query.get('look')); // ?look=0 flat, 1 cartoon, 2 soft, 3 3D, 4 living
 if (!LOOKS[save.look]) save.look = 1;
 if (query.has('wild')) save.wild = query.get('wild') === '1'; // ?wild=1 wild rules, ?wild=0 classic
 setLook(save.look);
-if (!Array.isArray(save.stack) || !save.stack.length || save.stack.some((id, i) => !FORMS[id] || FORMS[id].level !== i + 1)) { save.stack = [ANT]; save.xp = 0; }
-if (!Array.isArray(save.seen)) save.seen = [];
-save.old = (Array.isArray(save.old) ? save.old : []).filter(id => FORMS[id]?.level >= 2).slice(0, 3);
-save.trophies = (Array.isArray(save.trophies) ? save.trophies : []).filter(t => t && typeof t.name === 'string').slice(-50);
 const PLAYABLE = FORMS.filter(f => f.level >= 1);
-const saw = ids => { for (const id of ids) if (!save.seen.includes(id)) save.seen.push(id); }; saw(save.stack); // the animal book: every animal you have been
+const saw = ids => { for (const id of ids) if (!save.seen.includes(id)) save.seen.push(id); };
+function cleanProgress() {
+  if (!Array.isArray(save.stack) || !save.stack.length || save.stack.some((id, i) => !FORMS[id] || FORMS[id].level !== i + 1)) { save.stack = [ANT]; save.xp = 0; }
+  save.seen = Array.isArray(save.seen) ? save.seen.slice() : [];
+  save.old = (Array.isArray(save.old) ? save.old : []).filter(id => FORMS[id]?.level >= 2).slice(0, 3);
+  save.trophies = (Array.isArray(save.trophies) ? save.trophies : []).filter(t => t && typeof t.name === 'string').slice(-50);
+  saw(save.stack);
+}
+cleanProgress();
 const buzz = ms => { try { if (save.sound) navigator.vibrate?.(ms); } catch {} };
 let practice = null, practiceSaved = null; // the practice meadow: the animal being tried, and the real save kept aside while it runs
-const store = () => { if (!practice) writeJson(KEY, save); }; // practice writes nothing
+const progressKeys = ['stack', 'xp', 'seen', 'nem', 'trophies', 'gens', 'old'];
+const progress = record => JSON.stringify(progressKeys.map(k => record[k]));
+let savedProgress = progress(loadedSave);
+function refreshProgress() {
+  const latest = readJson(KEY, {}), snapshot = progress(latest);
+  if (snapshot === savedProgress) return;
+  for (const key of progressKeys) save[key] = key in latest ? latest[key] : blank[key];
+  cleanProgress();
+  savedProgress = snapshot;
+}
+function store(preference) {
+  if (practice) return;
+  const latest = readJson(KEY, {});
+  if (preference) { writeJson(KEY, { ...latest, ...preference }); return; }
+  const next = { ...latest };
+  for (const key of progressKeys) next[key] = save[key];
+  if (writeJson(KEY, next)) savedProgress = progress(next);
+}
 
 let arrowTo = null; // the id the green food arrow points at, for the checks
 const L4 = living(), isLiving = () => save.look === 4; // the Living look's rigs; stepped with the sim (frame) and drawn in draw()
@@ -358,6 +384,7 @@ function book() {
 const topThree = stack => stack.slice(-3);
 function retire(stack) { if (stack.length < TOP) return false; save.old = topThree(stack); return true; } // a climb that reached the top leaves its top animals behind as hunters
 function start(fresh) {
+  refreshProgress();
   const retired = fresh && retire(save.stack);
   if (fresh) { save.stack = [ANT]; save.xp = 0; store(); } // the rival stays: it remembers you
   // cover (cover.js): rocks and tall grass from level 4. The first rock is taught once per device (its own key, so the save is untouched); ?cover=0 turns it off.
@@ -433,9 +460,9 @@ function back(restart) {
 
 $('continue').onclick = () => { unlock(); start(false); }; $('fresh').onclick = () => { unlock(); start(true); };
 $('toSkins').onclick = () => { skins(); show('skins'); }; $('toHow').onclick = () => show('how'); $('toBook').onclick = () => { book(); show('book'); };
-$('rules').onclick = () => { save.wild = !save.wild; store(); menu(); say(t(save.wild ? 'rulesSayWild' : 'rulesSayClassic')); };
-$('look').onclick = () => { save.look = (save.look + 1) % LOOKS.length; setLook(save.look); L4.clear(); store(); menu(); };
-$('sound').onclick = () => { save.sound = !save.sound; store(); menu(); blip(660); };
+$('rules').onclick = () => { save.wild = !save.wild; store({ wild: save.wild }); menu(); say(t(save.wild ? 'rulesSayWild' : 'rulesSayClassic')); };
+$('look').onclick = () => { save.look = (save.look + 1) % LOOKS.length; setLook(save.look); L4.clear(); store({ look: save.look }); menu(); };
+$('sound').onclick = () => { save.sound = !save.sound; store({ sound: save.sound }); menu(); blip(660); };
 for (const b of document.querySelectorAll('.back')) b.onclick = () => show('menu');
 for (const b of document.querySelectorAll('.toMenu')) b.onclick = () => { if (s?.dead) revive(s, false); riseNow = false; if (s) { save.stack = s.player.stack.slice(); save.xp = s.player.xp; keepNem(); store(); } s = null; show('menu'); };
 $('goOn').onclick = () => back(false); $('restart').onclick = () => back(true);
@@ -456,7 +483,7 @@ const rec = lab('ant-promotion', { notice: 'b' }), notice = rec.notice($('menu')
 // A player who came straight here from a shared link finds the other games (kit/home.js); from the all-games page it goes back.
 for (const id of ['menu', 'dead', 'win']) hubLink($(id).firstElementChild, { lang });
 const life = () => s ? { level: level(s), form: me(s).name, xp: s.player.xp } : null;
-for (const id of ['continue', 'fresh', 'goOn', 'restart', 'winNew']) $(id).addEventListener('click', () => rec.start({ how: id, ...life() }));
+for (const id of ['continue', 'fresh', 'goOn', 'restart', 'winOn', 'winNew']) $(id).addEventListener('click', () => rec.start({ how: id, ...life() }));
 document.addEventListener('click', e => { if (e.target.closest?.('.toMenu')) rec.end('menu', life()); }, true);
 $('opts').addEventListener('click', e => { if (e.target.closest('.opt')) rec.event('promote', life()); });
 $('skins').addEventListener('click', e => { if (e.target.closest('button:not(.back)')) rec.event('skin', save.skin); });
@@ -464,15 +491,22 @@ const mp = meadowPage({ show, say, portrait, rec, mode: () => mode }); // the ev
 
 function skins() {
   const cs = $('colours'), ps = $('patterns'); cs.textContent = ps.textContent = '';
-  for (const c of COLOURS) { const b = document.createElement('button'); b.className = 'sw' + (save.skin.c === c ? ' on2' : ''); b.style.background = c; b.setAttribute('aria-label', t('colour', { c })); b.onclick = () => { save.skin.c = c; store(); skins(); }; cs.append(b); }
-  for (const [p, label] of PATTERNS) { const b = document.createElement('button'); b.className = 'pat' + (save.skin.p === p ? ' on2' : ''); b.textContent = tx('pattern.', label); b.onclick = () => { save.skin.p = p; store(); skins(); }; ps.append(b); }
+  for (const c of COLOURS) { const b = document.createElement('button'); b.className = 'sw' + (save.skin.c === c ? ' on2' : ''); b.style.background = c; b.setAttribute('aria-label', t('colour', { c })); b.onclick = () => { save.skin.c = c; store({ skin: save.skin }); skins(); }; cs.append(b); }
+  for (const [p, label] of PATTERNS) { const b = document.createElement('button'); b.className = 'pat' + (save.skin.p === p ? ' on2' : ''); b.textContent = tx('pattern.', label); b.onclick = () => { save.skin.p = p; store({ skin: save.skin }); skins(); }; ps.append(b); }
   portrait($('skinView'), FORMS[ANT], 40);
 }
 
 // ---------- input: drag from where the finger lands; the distance dragged sets the speed
 const pad = stick(cv, { when: () => mode === 'play', reach: 55, leash: 70, dead: 0.15 }); // experiments/kit/stick.js
-hint(cv, { kind: 'stick', key: 'ant-promotion:hint', when: () => mode === 'play', played: readJson(KEY) !== null, label: t('hint') }); // a first-time player who does not touch sees how (experiments/kit/hint.js)
-addEventListener('keydown', e => { if (isPauseKey(e)) { if (mode === 'play') show('paused'); else if (mode === 'paused') show('play'); return; } keys.add(e.key.toLowerCase()); if (e.key.startsWith('Arrow')) e.preventDefault(); });
+const steerHint = hint(cv, { kind: 'stick', key: 'ant-promotion:hint', when: () => mode === 'play', played: readJson(KEY) !== null, label: t('hint'), manual: true });
+addEventListener('keydown', e => {
+  if (isPauseKey(e)) {
+    if (e.repeat) return;
+    if (mode === 'play') show('paused'); else if (mode === 'paused') show('play');
+    return;
+  }
+  keys.add(e.key.toLowerCase()); if (e.key.startsWith('Arrow')) e.preventDefault();
+});
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keys.clear());
 onLeave(() => { if (mode === 'play') show('paused'); }); // another app, a call, a locked phone, another window
@@ -516,6 +550,7 @@ function input() {
   let { x, y } = pad.vector();
   if (keys.has('arrowleft') || keys.has('a')) x -= 1; if (keys.has('arrowright') || keys.has('d')) x += 1;
   if (keys.has('arrowup') || keys.has('w')) y -= 1; if (keys.has('arrowdown') || keys.has('s')) y += 1;
+  if (mode === 'play' && (x || y)) steerHint.done();
   return { x, y };
 }
 
@@ -815,13 +850,12 @@ function lightBeam(me) {
 
 // ---------- the 3D look: same world, drawn as lit solids by look3d.js; numbers stay on the 2D canvas above
 let R3 = null;
+$('gl').addEventListener('webglcontextlost', e => { e.preventDefault(); R3 = false; });
+$('gl').addEventListener('webglcontextrestored', () => { R3 = null; });
 function use3d() {
   if (save.look !== 3) return false;
-  if (R3 === null) {
-    R3 = create3D($('gl'), WORLD) || false;
-    $('gl').addEventListener('webglcontextlost', e => { e.preventDefault(); R3 = false; }); // a phone may drop the context when the tab is in the background
-  }
-  if (!R3) { save.look = 1; setLook(1); store(); say(t('no3d')); }
+  if (R3 === null) R3 = create3D($('gl'), WORLD) || false;
+  if (!R3) { save.look = 1; setLook(1); store({ look: 1 }); say(t('no3d')); }
   return !!R3;
 }
 const pose = (M, ph) => M.kind === 'bird' ? { flat: M.r * (0.9 + Math.sin(ph * 2) * 0.08) } : { lift: Math.abs(Math.sin(ph * 3)) * M.r * 0.07, squash: M.kind === 'bug' ? 0.62 : M.kind === 'snake' ? 0.8 : 0.72 };
@@ -964,7 +998,7 @@ function frame(now) {
         if (e.t === 'full') { if (now < offerAt) pendingOffer = true; else offer(); } // after the rival is eaten the card waits for the celebration
         if (e.t === 'die' && !practice) rec.end('died', { ...life(), by: s.dead?.to ?? null });
         if (e.t === 'win' && practice) continue;
-        if (e.t === 'win') rec.event('win', life());
+        if (e.t === 'win') { rec.event('win', life()); rec.end('won', life()); }
         if (e.t === 'die') { // show the bite for a moment, then the card
           const F = me(s), p = s.player;
           if (!practice && !e.nem && crown(s, e.killer)) { // crown() adds a 'nemRise' to the list being read here.
@@ -1040,6 +1074,7 @@ for (const id of ['langMenu', 'langPause']) {
 }
 translatePage();
 
+addEventListener('storage', e => { if (e.key === KEY && mode === 'menu') { refreshProgress(); menu(); } });
 addEventListener('pagehide', () => { if (s && !s.dead) { save.stack = s.player.stack.slice(); save.xp = s.player.xp; keepNem(); store(); } });
 if (agentRun()) window.__ant = { get s() { return s; }, get mode() { return mode; }, get input() { return input(); }, get arrowTo() { return arrowTo; }, get save() { return save; }, get bubble() { return bubble; }, get beam() { return beam; }, get living() { return isLiving() ? L4 : null; }, get work() { return work.slice(); }, get meadow() { return mp; }, get practice() { return practice; }, look(n) { save.look = n; setLook(n); }, FORMS, me, level, step, powerOf, nemesisMob };
 show('menu'); requestAnimationFrame(frame);

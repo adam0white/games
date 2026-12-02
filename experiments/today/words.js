@@ -2,9 +2,9 @@
 // the one its game uses (each game's words.js), so a player finds the same button there.
 export const TABLES = {
   en: {
-    title: 'Today', sub: "The daily games, today's tables, and what changed lately.", back: '← All games',
+    title: 'Today', back: '← All games',
     // The language button, as on the root page: a globe and the code of the language a press switches to.
-    langCode: 'TR', switchLanguage: 'TR · Türkçe', langAria: 'Türkçe: sayfayı Türkçe göster', dailiesHub: 'Dailies',
+    langCode: 'TR', switchLanguage: 'TR · Türkçe', langAria: 'Türkçe: sayfayı Türkçe göster',
     dailies: "Today's dailies", newAt: 'New dailies in {left}, at midnight UTC.', hm: '{h} h {m} min', m: '{m} min',
     // The page's day is the UTC day; the games that follow the phone's own midnight are named once (today.js drawNewAt).
     dayUtc: '{date} (UTC)', invite: 'Everyone gets the same daily games today. Play one, then see how others did.',
@@ -53,8 +53,8 @@ export const TABLES = {
     stars: '{n}/3 stars', points: '{n} points', kept: '{n} wheat',
   },
   tr: {
-    title: 'Bugün', sub: 'Günlük oyunlar, bugünün masaları ve son değişenler.', back: '← Tüm oyunlar',
-    langCode: 'EN', switchLanguage: 'EN · English', langAria: 'English: show the page in English', dailiesHub: 'Günlükler',
+    title: 'Bugün', back: '← Tüm oyunlar',
+    langCode: 'EN', switchLanguage: 'EN · English', langAria: 'English: show the page in English',
     dailies: 'Bugünün oyunları', newAt: 'Yeni günlükler {left} sonra, UTC gece yarısında.', hm: '{h} sa {m} dk', m: '{m} dk',
     dayUtc: '{date} (UTC)', invite: 'Bugün herkese aynı günlük oyunlar. Birini oyna, sonra başkalarının nasıl yaptığına bak.',
     newLocal: '{names} ise telefonundaki gece yarısında değişir.', newLocalMany: '{names} ise telefonundaki gece yarısında değişir.',

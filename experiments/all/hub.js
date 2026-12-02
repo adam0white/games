@@ -241,8 +241,10 @@ function play(box) {
 }
 function choose() {
   let box = null;
+  const stills = still();
+  if (stills) dropEarly();
   // The List look on a phone has pictures 84 px wide: a loop there costs data and shows little.
-  if (!still() && !document.hidden && !(val('look') === 'list' && !roomy.matches)) {
+  if (!stills && !document.hidden && !(val('look') === 'list' && !roomy.matches)) {
     // The card under the pointer or with focus plays only while it is on screen (a focused card scrolled away does not).
     if (hot?.isConnected) { const s = hot.querySelector('.shot[data-loop]'); if (s && seen.has(s)) box = s; }
     const on = [...seen].filter(s => s.isConnected);
@@ -282,6 +284,7 @@ const TRAILER_SIZES = '(min-width: 700px) 512px, 94vw', SLIDE = 5200, TWICE = 45
 const OVER = 64; // on a phone, the height of the Trailer's name and Play row over the bottom of the picture (hub.css)
 const STRIP = 66; // the strip of games under the Trailer, with its margin (hub.css .dots)
 let endTrailer = null; // stops the Trailer look's timer and listeners when the page is drawn again
+let autoTurn = true;
 const LOOKS = {
   // A quiet list with a small picture beside each game and the full line.
   list(box) {
@@ -297,7 +300,7 @@ const LOOKS = {
   // nothing turns by itself.
   trailer(box) {
     const list = shown(); if (!list.length) return;
-    let at = Math.max(0, list.findIndex(g => g.slug === wanted)), auto = true, timer = 0, held = false;
+    let at = Math.max(0, list.findIndex(g => g.slug === wanted)), timer = 0, held = false;
     featured = list[at].slug; // a filter without the wanted game starts at its first, and remembers the wanted one
     const wrap = el('div', 'trailer'); wrap.setAttribute('role', 'group'); wrap.setAttribute('aria-roledescription', 'carousel'); wrap.setAttribute('aria-label', t('trailerLabel'));
     const slide = g => { const a = card(g, 0, TRAILER_SIZES, { big: true, lead: true }); a.classList.add('slide'); a.draggable = false; return a; };
@@ -306,7 +309,7 @@ const LOOKS = {
     const dots = el('div', 'dots'); dots.setAttribute('role', 'group'); dots.setAttribute('aria-label', t('others'));
     const mark = () => dots.querySelectorAll('.dot').forEach((d, i) => { d.setAttribute('aria-pressed', String(i === at)); d.tabIndex = i === at ? 0 : -1; });
     const show = (i, manual) => {
-      i = (i + list.length) % list.length; clearTimeout(timer); if (manual) { auto = false; dropEarly(); }
+      i = (i + list.length) % list.length; clearTimeout(timer); if (manual) { autoTurn = false; dropEarly(); }
       if (i === at) return;
       const inCard = stage.contains(document.activeElement), inDots = dots.contains(document.activeElement);
       at = i; featured = list[at].slug; keepFeatured(); const next = slide(list[at]), old = stage.firstChild.querySelector('.shot');
@@ -329,9 +332,9 @@ const LOOKS = {
     // The loop has loaded: let it play to its end (twice when it is short), fetch the next game's loop AHEAD ms before,
     // then turn. After a hold the turn waits for the next end of the loop, so the game never changes mid-loop.
     const turn = () => {
-      clearTimeout(timer); if (!auto || held || list.length < 2 || still()) return;
+      clearTimeout(timer); if (!autoTurn || held || list.length < 2 || still()) return;
       // The loop element itself marks this playing: a loop stopped and started again is a new element, so an old timer lapses.
-      const loopNow = stage.querySelector('img.loop'), nextGame = list[(at + 1) % list.length], playing = () => auto && !held && !still() && loopNow?.isConnected;
+      const loopNow = stage.querySelector('img.loop'), nextGame = list[(at + 1) % list.length], playing = () => autoTurn && !held && !still() && loopNow?.isConnected;
       if (!loopNow) return;
       const ms = Number(loopNow.dataset.ms) || SLIDE, ran = performance.now() - Number(loopNow.dataset.from || performance.now());
       const end = Math.max(ms < TWICE ? 2 * ms : ms, Math.ceil(ran / ms) * ms), due = performance.now() + end - ran; // the next end of the loop
@@ -353,9 +356,13 @@ const LOOKS = {
     });
     // A sideways swipe on a touch screen turns the game; the tap that would follow it does not open the game.
     let down = null, swiped = false;
-    stage.addEventListener('pointerdown', e => { down = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY }; swiped = false; });
+    stage.addEventListener('pointerdown', e => {
+      down = e.pointerType !== 'mouse' && e.isPrimary && !down ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+      swiped = false;
+    });
     stage.addEventListener('pointerup', e => {
-      if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y; down = null;
+      if (!down || e.pointerId !== down.id) return;
+      const dx = e.clientX - down.x, dy = e.clientY - down.y; down = null;
       if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) { swiped = true; setTimeout(() => { swiped = false; }, 500); show(at + (dx < 0 ? 1 : -1), true); } // only the click that follows the swipe is cancelled
     });
     stage.addEventListener('pointercancel', () => { down = null; });
@@ -383,7 +390,7 @@ const LOOKS = {
     // The Today row can grow a line when its pulse arrives or the language changes; the picture follows.
     let todayH = 0; const rowSeen = new ResizeObserver(([e]) => { const h = Math.round(e.contentRect.height); if (h !== todayH) { todayH = h; if (roomy.matches) fit(); } });
     const todayRow = document.getElementById('today'); if (todayRow) rowSeen.observe(todayRow);
-    endTrailer = () => { clearTimeout(timer); auto = false; dropEarly(); cancelAnimationFrame(refit); removeEventListener('resize', resized); rowSeen.disconnect(); };
+    endTrailer = () => { clearTimeout(timer); dropEarly(); cancelAnimationFrame(refit); removeEventListener('resize', resized); rowSeen.disconnect(); };
     wrap.append(stage, arrow('prev', 'prev', -1), arrow('next', 'next', 1), dots, said); box.append(wrap); fit();
   },
 };
@@ -465,7 +472,7 @@ function drawMotion() {
   b.replaceChildren(el('span', 'ico'), el('span', '', t('motion')));
   if (why) b.title = t('motionLess'); else b.removeAttribute('title');
 }
-$('motion').addEventListener('click', () => { pressed = still() ? 'moving' : 'still'; pick('previews', pressed); if (still()) dropEarly(); drawMotion(); choose(); });
+$('motion').addEventListener('click', () => { pressed = still() ? 'moving' : 'still'; pick('previews', pressed); drawMotion(); choose(); });
 for (const q of less) q.addEventListener('change', drawMotion);
 navigator.connection?.addEventListener?.('change', () => { drawMotion(); choose(); }); // Save-Data turned on or off
 function text() {

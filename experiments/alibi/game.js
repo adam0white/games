@@ -85,7 +85,7 @@ const newcomer = () => !validLevel(forceLevel) && save.read(PRACTICE_KEY) === nu
 // cards when the page came from there, and each finished case reported to it.
 // Alibi's own lab outcomes stay 'solved', 'wrong' and 'left'; the home counts
 // a win only as 'won', so a solve is passed on under that word.
-const labRec = lab('alibi');
+const labRec = lab('alibi', { lang });
 const rec = home(labRec, { slug: 'alibi', back: ['#menu .panel', '#done .panel'], lang });
 rec.end = (outcome, summary) => {
   if (!c.practice) homeResult('alibi', outcome === 'solved' ? 'won' : outcome);
@@ -138,12 +138,14 @@ const locales = Object.fromEntries(['en', 'tr'].map(code => {
   return [code, { integers, padded, shortDate, longDate }];
 }));
 const number = n => locales[lang()].integers.format(n);
+const starLabel = stars => t(stars === 1 ? 'oneStar' : 'manyStars', { n: number(stars) });
 const twoDigits = n => locales[lang()].padded.format(n);
 const dateValue = day => new Date(`${day}T00:00:00Z`);
 const dateLabel = (day, style = 'longDate') => locales[lang()][style].format(dateValue(day));
 
 let c = createCase({ seed, level: 1 });
 let board = [];
+let maskOnBeat = -1;
 let cast = [];
 let rooms = [];
 let screen = 'menu';
@@ -204,7 +206,7 @@ let outlineLesson = null;
 function outlineState(frame) {
   const mode = guide().outline;
   const person = cast[selected];
-  if (!mode || !person || notebook || !claims(person).some(claim => claim.beat === frame.beat)) return null;
+  if (time !== frame.beat || !mode || !person || notebook || !claims(person).some(claim => claim.beat === frame.beat)) return null;
   if (mode === 'full') return { shrink: 0 };
   outlineLesson ??= { id: selected, at: phase };
   if (outlineLesson.id !== selected) return null;
@@ -252,6 +254,7 @@ const persist = () => save.writeJson(KEY, profile);
 const playing = () => screen === 'play';
 const setScreen = next => {
   stampArmed = false;
+  if (next === 'paused') snd.hold();
   if (next !== 'play') {
     $('playGuide').textContent = '';
     delete $('playGuide').dataset.cue;
@@ -340,10 +343,12 @@ function openCases(chapter = CASES[profile.level - 1].chapter) {
     button.disabled = level > profile.level;
     button.classList.toggle('primary', level === profile.level);
     button.textContent = number(level);
+    const earned = profile.stars[level] ?? 0;
     const stars = document.createElement('span');
-    stars.textContent = '★'.repeat(profile.stars[level] ?? 0);
+    stars.textContent = '★'.repeat(earned);
     button.append(stars);
-    button.setAttribute('aria-label', t('chapterCase', { chapter: number(spec.chapter), caseNumber: number(level) }));
+    const title = t('chapterCase', { chapter: number(spec.chapter), caseNumber: number(level) });
+    button.setAttribute('aria-label', `${title}, ${earned ? starLabel(earned) : t('caseUnsolved')}`);
     button.addEventListener('click', () => start(false, level));
     return button;
   });
@@ -389,6 +394,7 @@ function loadBoard(next) {
   cast = dossiers(c);
   rooms = roomLayout(c.spec.rooms);
   board = Array.from({ length: c.beatCount }, (_, beat) => observe(c, beat));
+  maskOnBeat = c.frames.findIndex(frame => frame.some(actor => actor.mask !== null));
 }
 
 function start(isDaily, level = profile.level, isHard = false, dailyDate = dayKey(), restoredCase = null) {
@@ -509,9 +515,9 @@ function updateCoach() {
 
 function pause() {
   if (!playing()) return;
+  if (pointer?.type === 'clock') time = beatNow();
   pointer = null;
   playedMs += performance.now() - activeSince;
-  snd.hold();
   setScreen('paused');
 }
 
@@ -1009,7 +1015,10 @@ function release(e) {
   if (pointer?.id !== e.pointerId) return;
   const { type, suspect, moved, start } = pointer;
   pointer = null;
-  if (e.type !== 'pointerup') return;
+  if (e.type !== 'pointerup') {
+    if (type === 'clock') time = beatNow();
+    return;
+  }
   const p = point(e);
   if (type === 'clock') {
     scrubAt(p.x, true);
@@ -1414,10 +1423,8 @@ function floorSoundPoint(frame, sound) {
 
 const TAG = '#fff4e0';
 function drawMaskTags(frame, actors) {
-  const firstMasks = frame.beat > 0 && frame.actors.some(actor => actor.mask !== null)
-    && !board[frame.beat - 1].actors.some(actor => actor.mask !== null);
   const tags = maskGuide();
-  if (!tags || !(firstMasks || (tags === 'all' && frame.exchange))) return;
+  if (!tags || !(frame.beat === maskOnBeat || (tags === 'all' && frame.exchange))) return;
   const wearers = c.frames[frame.beat];
   for (const actor of actors) {
     if (actor.mask === null) continue;
@@ -1437,6 +1444,7 @@ function drawMaskTags(frame, actors) {
 }
 
 function teachingCue(frame) {
+  if (time !== frame.beat) return 'settle';
   if (stampArmed) return 'armed';
   if (notebook) {
     if (noteFlash && phase - noteFlash.at < 3) {
@@ -1920,7 +1928,10 @@ function drawLossReveal(context, progress) {
 
 function drawResult() {
   const progress = calm.matches ? 1 : Math.min(1, (performance.now() - resultStart) / 1000 / REVEAL_MOVE);
-  if (lossReveal && progress < 1) requestAnimationFrame(() => { if (lossReveal) drawResult(); });
+  if (lossReveal && progress < 1) {
+    const resultRun = run;
+    requestAnimationFrame(() => { if (screen === 'done' && run === resultRun) drawResult(); });
+  }
   const context = $('resultArt').getContext('2d');
   context.setTransform(2, 0, 0, 2, 0, 0);
   context.clearRect(0, 0, 240, 107);
@@ -1981,7 +1992,7 @@ function openShare() {
   text(context, date, 120, 132, 14, CREAM, 'Georgia');
   text(context, time, 120, 146, 12, CREAM, 'Georgia');
   card.setAttribute('aria-label', t('shareCardLabel', {
-    title, date, time, stars: t(run.stars === 1 ? 'oneStar' : 'manyStars', { n: number(run.stars) }),
+    title, date, time, stars: starLabel(run.stars),
   }));
   shareFile = null;
   showShareStatus();

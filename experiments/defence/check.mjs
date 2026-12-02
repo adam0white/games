@@ -126,6 +126,7 @@ const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8').repla
 const leave = readFileSync(new URL('../kit/pause.js', import.meta.url), 'utf8').replace(/^export /gm, '');
 function page(initial) {
   const events = {}, elements = {}, data = new Map([[SAVE_KEY, JSON.stringify(toSave(initial))]]);
+  let clock = 0;
   const listen = (type, fn) => (events[type] ??= []).push(fn);
   const element = id => elements[id] ??= {
     addEventListener: (type, fn) => listen(`${id}:${type}`, fn),
@@ -133,7 +134,7 @@ function page(initial) {
     getContext: noop, focus: noop, replaceChildren: noop,
   };
   const globals = {
-    ...sim, window: {}, performance: { now: () => 1 }, matchMedia: () => ({}),
+    ...sim, window: {}, performance: { now: () => clock }, matchMedia: () => ({}),
     URLSearchParams, location: { search: '' }, devicePixelRatio: 1, innerWidth: 800, innerHeight: 600,
     document: { getElementById: element, createElement: element, querySelectorAll: () => [], addEventListener: noop, body: { append: noop, classList: { toggle: noop } } },
     addEventListener: listen, getComputedStyle: () => ({}),
@@ -148,7 +149,7 @@ function page(initial) {
   };
   const run = code => runInNewContext(code, globals);
   run(leave + source);
-  return { data, fire: (type, event) => events[type].forEach(fn => fn(event)), run, state: globals.window.defenceState };
+  return { data, fire: (type, event) => events[type].forEach(fn => fn(event)), run, state: globals.window.defenceState, time: ms => { clock = ms; } };
 }
 
 line('13. an idle tab keeps newer, cleared and replacement checkpoints', () => {
@@ -194,6 +195,56 @@ line('15. the paused tray ignores both pointer and keyboard purchases', () => {
     fire('resume:click'); fire('p_eat:click', { detail });
     assert.equal(state().pools[0].kind, 'eat');
     assert.equal(run("$('tray').inert"), false);
+  }
+});
+
+line('a signal resolves on release at the threshold and ignores other pointers', () => {
+  for (const [event, ms, zones] of [['pointerup', 699, 0], ['pointerup', 701, 1], ['pointercancel', 701, 0]]) {
+    const s = newRun(1); s.wave = 3; act(s, { t: 'open', n: 0, kind: 'eat' });
+    const { fire, state, time } = page(s);
+    fire('play:click'); fire('keydown', { key: '1' });
+    fire('p_signal:pointerdown', { pointerId: 1, preventDefault: noop });
+    time(ms);
+    fire('p_signal:pointerup', { pointerId: 2 });
+    assert.equal(state().zones, 0);
+    fire(`p_signal:${event}`, { pointerId: 1 });
+    assert.equal(state().zones, zones);
+    fire('p_signal:lostpointercapture', { pointerId: 1 });
+    assert.equal(state().zones, zones);
+  }
+});
+
+line('a late pool gets the same heat expiry as a pool opened before signalling', () => {
+  for (const order of [['signal', 'open'], ['open', 'signal']]) {
+    const s = newRun(1); s.wave = 3; s.prot = 20;
+    act(s, { t: 'open', n: 0, kind: 'rush' });
+    for (const t of order) act(s, { t, n: t === 'open' ? 1 : 0, kind: 'rush' });
+    assert.ok(s.pools[0].hot > s.tick);
+    assert.equal(s.pools[1].hot, s.pools[0].hot);
+  }
+});
+
+line('each eater grips a separate foe when another eligible foe is available', () => {
+  const s = newRun(1); s.prot = 99;
+  act(s, { t: 'open', n: 4, kind: 'eat' });
+  for (let i = 0; i < 2; i++) act(s, { t: 'grow', n: 4 });
+  spawnFoe(s, 'bac', 0, 390); spawnFoe(s, 'bac', 1, 390);
+  for (const c of s.cells) Object.assign(c, { x: s.foes[0].x, y: s.foes[0].y, tgt: s.foes[0].id });
+  step(s);
+  assert.deepEqual(s.cells.map(c => c.tgt), s.foes.map(f => f.id));
+  assert.equal(s.foes[0].held, s.cells[0].id);
+});
+
+line('a damaged collector destination can be repaired, collect protein and survive another save', () => {
+  for (const ax of [undefined, Infinity]) {
+    const saved = toSave(newRun(1)); saved.col.ax = ax; saved.col.ay = null;
+    const s = fromSave(saved);
+    assert.deepEqual([s.col.ax, s.col.ay], [s.col.x, s.col.y]);
+    s.drops.push({ x: s.col.x, y: s.col.y, age: 0 });
+    step(s); act(s, { t: 'aim', x: sim.HOME.x, y: sim.HOME.y });
+    for (let i = 0; i < TPS; i++) step(s);
+    assert.equal(s.stats.gathered, 1);
+    assert.deepEqual(fromSave(toSave(s)).col, s.col);
   }
 });
 

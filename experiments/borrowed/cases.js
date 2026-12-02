@@ -9,6 +9,7 @@
 //
 // Every number difficulty touches reads one gradient (kit/curve.js) at progress = case - 1.
 import { gradient } from '../kit/curve.js';
+import { CHAPTERS, LIFE, years } from './sim.js';
 
 export const CASES = 12; // the book; after case 12 Play replays the case with the fewest stars
 export const PER_CHAPTER = 45; // the classic candle is 135 years for three chapters
@@ -50,12 +51,12 @@ export function planOf(n, { pace = 'normal' } = {}) {
 // as a share of the case's candle.
 export const PAR = [0.3, 0.5];
 export function solvedRun(s) {
-  return s.status === 'remembered' && s.chapters.length === s.last + 1 && s.chapters.every(c => c.right && c.proven);
+  return s.status === 'remembered' && s.chapters.length === (s.last ?? CHAPTERS.length - 1) + 1 && s.chapters.every(c => c.right && c.proven);
 }
 export function starsOf(s) {
   if (!solvedRun(s)) return 0;
-  const share = Math.max(0, s.life) / (s.plan?.life ?? 135);
-  return 1 + (share >= PAR[0]) + (share >= PAR[1]);
+  const full = s.plan?.life ?? LIFE;
+  return 1 + PAR.filter(share => years(s) >= Math.ceil(share * full)).length;
 }
 // The next case Play deals: the first unsolved one; when all are solved, the lowest with fewer than three stars,
 // else the last.
