@@ -315,7 +315,7 @@ function busy() { return !!anim || queue.length > 0 || paused || screen !== 'pla
 function canTap() {
   return !!s && mode !== 'demo' && !paused && screen === 'play' && !ended && !queue.length && s.winner < 0 && !isBot(s.turn)
     && ((mode !== 'daily' && mode !== 'puzzle') || s.turn === 0) && (!anim || anim.player === s.turn)
-    && (mode !== 'table' || (roomSeat === s.turn && room.status === 'live' && !room.waiting && roomSeats[1 - roomSeat]));
+    && (mode !== 'table' || (roomSeat === s.turn && room.status === 'live' && !room.waiting && !!roomSeats[1 - roomSeat]));
 }
 function later(ms, fn) { after.push({ at: clock + ms, fn }); }
 
