@@ -782,6 +782,16 @@ async function puzzleTour(page, tag, seed) {
   await page.click('#menuAlbum');
   assert.equal(await page.textContent('#albumCount'), '1 / 1');
   await page.click('#albumBack');
+  // The arrows (checked on the empty exit's page until those stopped being saved): a save holding the page twice.
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('borrowed-save')); s.album = [s.album[0], s.album[0]]; localStorage.setItem('borrowed-save', JSON.stringify(s)); });
+  await page.reload(); await until(page, () => window.borrowedState?.().screen === 'menu', 'menu after reload');
+  await page.click('#menuAlbum');
+  assert.equal(await page.textContent('#albumCount'), '2 / 2');
+  await page.click('#albumPrev');
+  assert.equal(await page.textContent('#albumCount'), '1 / 2');
+  await page.click('#albumNext');
+  assert.equal(await page.textContent('#albumCount'), '2 / 2');
+  await page.click('#albumBack');
 }
 
 // Exercise the menu, field guidance and results without substituting internal state for visible feedback.
@@ -1064,10 +1074,6 @@ async function languageTour(browser, device, phone) {
       const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('borrowed-save')).album);
       assert.equal((await state(page)).albumPage, keep, 'the keepsake button opens that page');
       assert.ok(kept[keep].chapters.some(c => c.portrait && roleId(c.portrait) === found[1].id), 'the keepsake page holds the picked role');
-      // The arrows turn the page (this was checked on an empty exit's page until those stopped being saved, lab-irr).
-      assert.ok(kept.length > 1, 'the album has more than one page here');
-      await page.locator(keep > 0 ? '#albumPrev' : '#albumNext').tap();
-      await until(page, k => window.borrowedState().albumPage !== k, 'an arrow turns the album page', 8000, keep);
       await page.locator('#albumBack').tap();
       await until(page, () => window.borrowedState().screen === 'menu', 'menu after the keepsake');
       await page.locator('#play').tap();
