@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { handle, takeOne, readSpend, originAllowed, clientKey } from './core.mjs';
-import { handleBoard, handlePulse, boardTop, boardPut, boardRemove, boardStart, boardPulse, boardLater, boardAlarm } from './board.mjs';
+import { handleBoard, handlePulse, boardTop, boardPut, boardRemove, boardStart, boardPulse, boardLater, boardAlarm, armDays } from './board.mjs';
 import { seederFor, proverFor } from './bots.mjs';
 import { handleRiver, riverRead, riverStart, riverAdd, riverSweep } from './river.mjs';
 import { handleLangRequest, langAdd, langRead } from './langreq.mjs';
@@ -24,19 +24,27 @@ export class DailyCounter extends DurableObject {
     if (at === null) { if (set !== null) await this.ctx.storage.deleteAlarm(); return; }
     if (set === null || set > at) await this.ctx.storage.setAlarm(at);
   }
-  async alarm() { await this.riverArm(Date.now()); }
-  langAdd(q, day, who) { return langAdd(this.ctx.storage.sql, q, day, who); }
-  langRead() { return langRead(this.ctx.storage.sql); }
+  // The river's alarm, or the language requests' (lang-requests keeps address hashes for the UTC day: board.mjs armDays).
+  // Each object runs only its own code: river code would make river tables in lang-requests.
+  async alarm() {
+    const now = Date.now();
+    if (this.ctx.storage.sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lang_day'").toArray().length) await armDays(this.ctx.storage, now, null, true);
+    else await this.riverArm(now);
+  }
+  async langAdd(q, day, who) { const out = langAdd(this.ctx.storage.sql, q, day, who); await armDays(this.ctx.storage, Date.parse(day)); return out; }
+  async langRead() { const out = langRead(this.ctx.storage.sql); await armDays(this.ctx.storage, Date.now()); return out; }
 }
 
 // One instance per game (named by the game) holds that game's shared leaderboard. See board.mjs. game names the board,
 // so a board with bot rows (bots.mjs) can write them; the bots are run here, inside the object, never by a request's body.
 export class Board extends DurableObject {
-  top(limit, day, game) { return boardTop(this.ctx.storage.sql, limit, day, this.bots(game)); }
-  put(q, now, need, day, perSecond, game, who = null, hours = undefined) { return boardPut(this.ctx.storage.sql, q, now, undefined, need, day, { perSecond, hours, bots: this.bots(game), prove: proverFor(game), who }); }
-  remove(id, now, day, game) { return boardRemove(this.ctx.storage.sql, id, now, day, this.bots(game)); }
+  // Each call also deletes what is past its keep and arms the retention alarm (board.mjs armDays), so the first call after a
+  // quiet spell or a deploy cleans the older days. A read without a clock (a test) leaves that to the alarm.
+  async top(limit, day, game, now) { const rows = boardTop(this.ctx.storage.sql, limit, day, this.bots(game)); if (now) await armDays(this.ctx.storage, now); return rows; }
+  async put(q, now, need, day, perSecond, game, who = null, hours = undefined) { const out = boardPut(this.ctx.storage.sql, q, now, undefined, need, day, { perSecond, hours, bots: this.bots(game), prove: proverFor(game), who }); await armDays(this.ctx.storage, now); return out; }
+  async remove(id, now, day, game) { const out = boardRemove(this.ctx.storage.sql, id, now, day, this.bots(game)); await armDays(this.ctx.storage, now); return out; }
   start(r, now) { return boardStart(this.ctx.storage.sql, r, now); }
-  pulse(day, game, now) { return boardPulse(this.ctx.storage.sql, day, this.bots(game), now); }
+  async pulse(day, game, now) { const out = boardPulse(this.ctx.storage.sql, day, this.bots(game), now); if (now) await armDays(this.ctx.storage, now); return out; }
   // The board's seeder, given a way to finish outside the request: later() notes the day and sets the alarm (now), and the
   // alarm writes the rows (Sling's bots wait for their garden this way; bots.mjs slingBots).
   bots(game) {
@@ -50,25 +58,28 @@ export class Board extends DurableObject {
   // Friends' clubs (club.mjs). clubVouch runs on a public daily board and only reads. The others run on an object named
   // club:<CODE> (or club:count), which no board call can reach. A write that keeps a club sets its expiry alarm.
   clubVouch(r, id, s, day) { return clubVouch(this.ctx.storage.sql, r, id, s, day); }
-  clubCheck(day, who) { return clubCheck(this.ctx.storage.sql, day, who); }
-  clubTake(day, who) { return clubCount(this.ctx.storage.sql, day, who); }
+  async clubCheck(day, who) { const out = clubCheck(this.ctx.storage.sql, day, who); await armDays(this.ctx.storage, Date.parse(day)); return out; }
+  async clubTake(day, who) { const out = clubCount(this.ctx.storage.sql, day, who); await armDays(this.ctx.storage, Date.parse(day)); return out; }
   // A club made past a cap (another make won the race) is taken back whole.
   async clubDrop() { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); }
-  clubRead(day) { return clubRead(this.ctx.storage.sql, day); }
+  async clubRead(day) { const out = clubRead(this.ctx.storage.sql, day); if (out.ok) await armDays(this.ctx.storage, Date.parse(day)); return out; }
   clubRemove(id) { return clubRemove(this.ctx.storage.sql, id); }
   clubMake(name, k, now) { return this.clubKept(clubMake(this.ctx.storage.sql, name, k, now), now); }
   clubJoin(k, now) { return this.clubKept(clubJoin(this.ctx.storage.sql, k, now), now); }
   clubPut(q, now) { return this.clubKept(clubPut(this.ctx.storage.sql, q, now), now); }
   // deleteAll leaves the alarm set, so it is deleted first.
   async clubLeave(k, now) { const out = clubLeave(this.ctx.storage.sql, k, now); if (out.empty) { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); return out; } return this.clubKept(out, now); }
-  async clubKept(out, now) { if (out.ok) await this.ctx.storage.setAlarm(now + CLUB.idleMs); return out; }
+  // A club's alarm: its idle expiry, or the next midnight UTC while it holds a day's scores, whichever comes first.
+  async clubKept(out, now) { if (out.ok) await armDays(this.ctx.storage, now, now + CLUB.idleMs, true); return out; }
   // One alarm for both kinds of object. A club (club.mjs keeps its tables) expires or looks again later, and is never
-  // seeded. Any other object is a public board: its alarm only writes bot rows a request left for it (board.mjs
-  // boardAlarm), and it never deletes anything, since clubExpiry answers 'none' for an object that is not a club.
+  // seeded. Any other object (a public board, club:count) writes bot rows a request left for it (board.mjs boardAlarm);
+  // clubExpiry answers 'none' for it, so it is never deleted whole. Both then delete what is past its keep (armDays) and
+  // set the next alarm. A failure there throws, and the platform runs the alarm again.
   async alarm() {
-    const sql = this.ctx.storage.sql, at = clubExpiry(sql, Date.now());
-    if (at === 'none') { boardAlarm(sql, seederFor); return; }
-    if (at === 'drop') await this.ctx.storage.deleteAll(); else await this.ctx.storage.setAlarm(at);
+    const sql = this.ctx.storage.sql, now = Date.now(), at = clubExpiry(sql, now);
+    if (at === 'drop') { await this.ctx.storage.deleteAll(); return; }
+    if (at === 'none') boardAlarm(sql, seederFor);
+    await armDays(this.ctx.storage, now, at === 'none' ? null : at, true);
   }
 }
 

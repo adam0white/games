@@ -196,6 +196,35 @@ export function boardAlarm(sql, seederFor, now = Date.now()) {
     if (bots && day === getMeta(sql, 'day') && getMeta(sql, 'bots') !== day) boardBots(sql, day, bots, now);
   } catch (error) { console.error(error); }
 }
+// Retention (sweep 2026-12-02). seen and newby are kept "for that UTC day only", and done and gone for RUN.hours, but they
+// were pruned only by the next post or ticket, so on a quiet board a device id or an address hash stayed for days. daySweep
+// deletes them by their own rule; the object runs it on each call and from its alarm, which armDays sets for the next time
+// something is due (river.mjs riverSweep is the model). The same rule covers a club's scores (club.mjs), the club counter's
+// address hashes and the language requests' (langreq.mjs). On a daily board an older day's people and feed go too; meta.day
+// stays, so roll() still writes the new day's bots. All-time rows (a board's best scores, a club's members) are not touched.
+const BY_DAY = ['seen', 'newby', 'days', 'club_scores', 'club_made', 'club_made_by', 'lang_day'], BY_AGE = ['runs', 'done', 'gone'];
+/** Delete what is past its keep and return when to look again (ms), or null. Creates no table. A failure throws, so the alarm is retried. */
+export function daySweep(sql, now) {
+  const have = new Set(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray().map(r => r.name));
+  const today = utcDay(now), start = Date.parse(today), keep = RUN.hours * 3600_000;
+  for (const t of BY_DAY) if (have.has(t)) sql.exec(`DELETE FROM ${t} WHERE day < ?`, today);
+  for (const t of BY_AGE) if (have.has(t)) sql.exec(`DELETE FROM ${t} WHERE t < ?`, now - keep);
+  const daily = have.has('meta') && have.has('scores') && have.has('feed') ? getMeta(sql, 'day') : '';
+  if (daily && daily < today) { sql.exec('DELETE FROM scores WHERE b = 0'); sql.exec('DELETE FROM feed WHERE b = 0 AND t < ?', start); }
+  const any = q => sql.exec(q).toArray().length > 0;
+  let next = BY_DAY.some(t => have.has(t) && any(`SELECT 1 FROM ${t} LIMIT 1`)) || (daily && any('SELECT 1 FROM scores WHERE b = 0 LIMIT 1')) ? start + 86400_000 : null;
+  for (const t of ['done', 'gone']) { const first = have.has(t) ? sql.exec(`SELECT MIN(t) AS t FROM ${t}`).toArray()[0]?.t : null; if (first != null) next = Math.min(next ?? Infinity, first + keep + 1); }
+  return next;
+}
+/** Sweep, then make sure the alarm comes by the next due time (or later, a club's idle expiry). replace: from the alarm
+ * itself, or a club write, which owns its alarm; otherwise an earlier alarm (bot seeding, boardLater) is kept. */
+export async function armDays(storage, now, later = null, replace = false) {
+  const due = [daySweep(storage.sql, now), later].filter(t => t !== null);
+  if (!due.length || typeof storage.setAlarm !== 'function') return;
+  const at = Math.min(...due);
+  if (!replace) { if (typeof storage.getAlarm !== 'function') return; const set = await storage.getAlarm(); if (set !== null && set <= at) return; }
+  await storage.setAlarm(at);
+}
 const shownRow = r => (r.b ? { n: r.n, s: r.s, b: 1 } : { n: r.n, s: r.s });
 /** A run ticket: the run's random id and the time it started. Old tickets go; a full table drops its oldest to make room.
  * (Until 2026-12-01 a full table refused new tickets, so filling it refused every honest score on a ticketed board.) */
@@ -343,7 +372,7 @@ export async function handleBoard(request, env, ctx = { waitUntil() {} }, deps =
     // Reads are answered from the cache for a few seconds, so a flood of reads does not reach the Durable Object.
     if (cache) { const hit = await cache.match(key); if (hit) return json(200, await hit.json(), origin); }
     let rows;
-    try { rows = await board().top(BOARD.top, day, game); } catch { return json(503, { error: 'board' }, origin); }
+    try { rows = await board().top(BOARD.top, day, game, now); } catch { return json(503, { error: 'board' }, origin); }
     if (cache) ctx.waitUntil(cache.put(key, new Response(JSON.stringify({ rows }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${BOARD.cacheSeconds}` } })));
     return json(200, { rows }, origin);
   }

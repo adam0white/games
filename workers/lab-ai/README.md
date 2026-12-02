@@ -77,6 +77,11 @@ Guards:
   address cannot spend the day's 2000. Over it: 429 `{ error: 'busy' }`. For this count the board keeps a SHA-256 of
   `board:<game>:<day>:<address key>` (128 bits, `core.mjs addressTag`) with a number, for that UTC day only; there is no
   secret in the hash, so an IPv4 address can be found from it by trying addresses until the row goes the next day.
+- Retention (2026-12-02). Rows kept "for that UTC day only" (`seen`, `newby`, a daily board's people and feed, a club's
+  scores, `club:count`'s and `lang-requests`' address hashes) are deleted by the object's alarm at midnight UTC, and used
+  tickets and removed ids (`done`, `gone`) after `RUN.hours`, with no further traffic (`board.mjs daySweep`, `armDays`).
+  Until then they went only at the next post. Every call to the object runs the same sweep. A failed sweep fails the alarm,
+  and the platform runs it again.
 - A POST is stamped with its time and UTC day after its body is read, and a daily board that is already on a later day
   refuses a post for the day before (422 `run`), so a slow body sent before midnight cannot land on the new day's board.
 - Reads are answered from the Cache API for 20 seconds; a post clears that entry at the location
