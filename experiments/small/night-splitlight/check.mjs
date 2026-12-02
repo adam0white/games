@@ -430,7 +430,7 @@ async function watchRequests(context, page) {
 async function checkLabStorage(page) {
   assert.deepEqual(await page.evaluate(() => window.splitlightCheckLabWrites), [], 'no other lab storage writes attempted');
   assert.deepEqual(await page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)]
-    .filter(key => !/^hf-lab-(?:send-localhost|player|session:night-splitlight)$/.test(key) && /^(hf-lab-|night-splitlight:lab)/.test(key))),
+    .filter(key => !/^hf-lab-(?:send-localhost|player|kit-queue|session:night-splitlight)$/.test(key) && /^(hf-lab-|night-splitlight:lab)/.test(key))),
   [], 'no other lab state stored');
 }
 

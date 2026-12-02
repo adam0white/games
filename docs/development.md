@@ -52,7 +52,7 @@ Work on a branch. Run the checks for the games you changed and the root lane. Pu
 
 A pull request runs the checks for every registered game it changes, even if it also changes shared scripts or the lockfile. A shared-only pull request skips the game matrix. Phone checks run on Chromium and WebKit for selected experiments, with a smoke set for shared phone-related changes. CI validates selected names with `--list` before launching browsers. An unknown name fails, and a page explicitly listed as having no phone check is skipped.
 
-Nightly CI (09:17 UTC) and manual CI dispatch run all game and phone checks. Push CI on `main` skips those matrices and runs the root tests, the applicable Worker and Cinderhill checks, the full deployment build, and the aggregate CI gate. A running push CI continues when another merge lands. A newer push can replace a pending run. Pull request, nightly and manual CI also build the whole bundle.
+Nightly CI (09:17 UTC) and manual CI dispatch run all game and phone checks. The per-game `experiments/**/check.mjs` files run on Chromium in their own nightly workflow, Game checks (10:17 UTC, or `gh workflow run "Game checks"`), outside the required `ci` check: a failure there turns that run red and blocks no pull request. The list and the checks left out, each with its tracker item, are in `scripts/nightly-checks.mjs`; a new `check.mjs` goes on one of its two lists or `npm test` fails. Push CI on `main` skips those matrices and runs the root tests, the applicable Worker and Cinderhill checks, the full deployment build, and the aggregate CI gate. A running push CI continues when another merge lands. A newer push can replace a pending run. Pull request, nightly and manual CI also build the whole bundle.
 
 ## Workers
 
