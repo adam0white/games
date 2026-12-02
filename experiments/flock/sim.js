@@ -624,6 +624,10 @@ function advanceSheep(game) {
 
 // The shepherd may shut the fold once it holds the evening's need: a win now, without the sheep still out (they cost the
 // "every sheep home" star). A choice with a cost: the par star and safety from the next wolf, or the last sheep.
+// The clock adds sixtieths, so a fold shut on the par tick can read 19.000000000000203 against a 19 s par: the par star
+// takes the same tolerance as the deadline. The calm star's reason rounds down, so a missed star never shows the need.
+export const underPar = game => game.time <= game.par + 1e-9;
+export const calmPercent = calm => Math.floor(calm * 100 + 1e-9);
 export function canClose(game) {
   return game.status === 'play' && game.started && game.home >= Math.min(game.need, game.sheep.length) && game.home < game.sheep.length;
 }

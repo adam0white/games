@@ -133,6 +133,15 @@ assert.equal(waiting.started, true);
 step(waiting, waiting.limit, null);
 assert.equal(waiting.status, 'lost', 'touching once and leaving the dog there times out');
 assert.equal(waiting.time, waiting.limit);
+// A fold shut on the exact par tick earns the time star; one tick later does not (evening 4: 19.000000000000203 s).
+const onPar = createGame(4, 4), ticks = Math.round(onPar.par * 60);
+for (let i = 0; i < ticks; i++) onPar.time += 1 / 60;
+assert.ok(onPar.time > onPar.par && simulation.underPar(onPar), `the par tick earns the time star (${onPar.time})`);
+onPar.time += 1 / 60;
+assert.ok(!simulation.underPar(onPar), 'one tick after par misses the time star');
+// The calm reason never shows the needed percentage beside a missed star (evening 11: 0.7779531 read 78%).
+assert.equal(simulation.calmPercent(.7779531), 77);
+assert.equal(simulation.calmPercent(.78), 78);
 assert.equal(waiting.home, 0);
 
 const tutorial = play(1, 1, sweep);
