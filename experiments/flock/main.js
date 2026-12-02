@@ -5,7 +5,8 @@ import { read, write, readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { music } from '../kit/music.js';
 import { SONG, mood, look as counts, heard } from './song.js';
-import { onLeave, isPauseKey } from '../kit/pause.js';
+import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
+import { keyBoard, arrow } from '../kit/keys.js';
 import { noZoom } from '../kit/zoom.js';
 import { screens } from '../kit/screens.js';
 import { hint } from '../kit/hint.js';
@@ -432,7 +433,8 @@ matchMedia('(orientation: portrait)').addEventListener('change', () => {
   if (game.started || owner !== null) pause();
 });
 addEventListener('keydown', event => {
-  if (!isPauseKey(event) || event.repeat) return;
+  if (!isPauseKey(event)) { keyField(event); return; }
+  if (event.repeat) return;
   if (screen === 'play') pause();
   else if (screen === 'paused') resume();
   else if (screen === 'evenings') closeMap();
@@ -511,6 +513,27 @@ canvas.addEventListener('pointerup', event => {
 });
 for (const name of ['pointercancel', 'lostpointercapture']) {
   canvas.addEventListener(name, event => { if (event.pointerId === owner) release(); });
+}
+// Keys: arrows move the dog's destination (the marker a press draws) and the first one starts the clock as a first press
+// does; H is the hold whistle, Q and E the outrun to the left and to the right, the same orders a still finger and a flick give.
+const keyTip = keyBoard(canvas, () => t('keys'));
+function keyField(event) {
+  if (onControl(event) || event.target !== canvas || screen !== 'play' || game.status !== 'play' || owner !== null || event.altKey || event.ctrlKey || event.metaKey) return;
+  const k = arrow(event), key = event.key.toLowerCase();
+  if (k) {
+    event.preventDefault();
+    const from = target ?? { x: game.dog.x, y: game.dog.y }, n = event.shiftKey ? 40 : 16;
+    target = { x: Math.min(360, Math.max(0, from.x + k[0] * n)), y: Math.min(520, Math.max(0, from.y + k[1] * n)) };
+    audio.release(); audio.unlock();
+    if (!saved.played) { saved.played = true; store(); }
+    if (!game.started) step(game, 1 / 60, target);
+    began();
+    if (k[1] < 0) { tutorialMoved = true; if (lesson() === 'drag') hints.drag.done(); }
+  } else if (key === 'h' || key === 'q' || key === 'e') {
+    event.preventDefault();
+    if (event.repeat || !game.started) return;
+    if (key === 'h') { if (!steerable(game)) return; target = null; whistle('hold'); } else whistle('outrun', key === 'q' ? -1 : 1);
+  }
 }
 function holdIfStill(dt) {
   if (!gesture || gesture.held) return;
@@ -682,7 +705,7 @@ function syncNotes() {
 document.addEventListener('DOMContentLoaded', syncNotes, { once: true });
 function translatePage() {
   document.title = t('title');
-  apply();
+  apply(); keyTip.update();
   relabel();
   updateLedger();
   updateRecording();

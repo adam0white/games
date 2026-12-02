@@ -195,7 +195,8 @@ import { MAX_HOPS, walk, refuse, hint as hintRoute, stars as starsFor, same, dai
 import { token, villager, badge, bubble, backdrop, lanterns, barrier, look, emblem, sun, change, shape, tapHand, WIDE, BOARD_HALF, COLOUR, INK, CREAM, roundRect, setMarks } from './art.js';
 import { readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
-import { onLeave, isPauseKey } from '../kit/pause.js';
+import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
+import { keyBoard, keyFocus, arrow as arrowKey, nearest, ring } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { home } from '../kit/home.js';
@@ -425,7 +426,7 @@ function dailyTier(key) {
 }
 
 function begin(i, how = 'level', day = null) {
-  snd.unlock();
+  snd.unlock(); keyAt = -1;
   mode = how;
   if (how === 'daily') {
     dailyKey = inWeek(day) ? day : today();
@@ -547,6 +548,10 @@ canvas.addEventListener('pointerdown', e => {
   const reset = result === 'wrong' ? resetSpot() : null, near = nodeAt(x, y, R * 1.6);
   const v = reset && Math.hypot(x - reset.x, y - reset.y) < 24 && (near < 0 || near === level.from) ? level.from : near;
   if (v < 0) { tone(660, 0.04, 0.03, 'sine'); return; }
+  tap(v);
+});
+// A tap on a villager, or Enter on the one in the keys' ring.
+function tap(v) {
   if (v === level.from) { if (route.length > 1) tone(300, 0.1, 0.05, 'sine'); setRoute([level.from]); react[v] = 0.6; return; }
   const at = route.lastIndexOf(v);
   // A villager already on the route: if the route can go on to them (a loop back), it does; otherwise the route is cut there.
@@ -556,9 +561,13 @@ canvas.addEventListener('pointerdown', e => {
     setRoute(route.slice(0, at + 1)); tone(SCALE[Math.max(0, at - 1)] / 2, 0.1, 0.05, 'sine'); return;
   }
   // the route already ends here; at the listener (a full hint leaves it there) a tap sends it on release
-  if (at === route.length - 1) { if (v === level.to) finger.reached = true; react[v] = 0.4; tone(SCALE[Math.min(SCALE.length - 1, at)], 0.06, 0.04); return; }
+  if (at === route.length - 1) { if (v === level.to && finger) finger.reached = true; react[v] = 0.4; tone(SCALE[Math.min(SCALE.length - 1, at)], 0.06, 0.04); return; }
   enter(v);
-});
+}
+// Keys: arrows move a ring from villager to villager, Enter or Space adds the one in it (the same as a tap), Enter on the
+// listener at the route's end sends. The ring shows only while the board has keyboard focus.
+let keyAt = -1;
+const keyTip = keyBoard(canvas, () => word('keys'));
 canvas.addEventListener('pointermove', e => {
   if (!finger || e.pointerId !== finger.id || screen !== 'play' || paused || sending || result === 'won') return;
   // sample the finger's path so a quick drag cannot skip over a villager
@@ -754,6 +763,7 @@ function draw(alpha) {
   refusalCue(time);
   cutCue();
   juice();
+  if (keyFocus(canvas) && pos[keyAt]) ring(g, pos[keyAt].x, pos[keyAt].y, R * 1.4);
   if (sending) flying(alpha);
   else if (route.length && !result && !(mode === 'level' && index === 0)) headRing(time);
   for (const p of particles) { g.globalAlpha = Math.max(0, p.life); g.fillStyle = p.col; g.beginPath(); g.arc(p.x, p.y, p.size, 0, Math.PI * 2); g.fill(); }
@@ -1679,7 +1689,10 @@ $('doneMenu').addEventListener('click', () => show('menu'));
 onLeave(pause);
 addEventListener('keydown', e => {
   if (isPauseKey(e)) { if (screen === 'play') paused ? resume() : pause(); else if (paused) resume(); return; }
-  if (screen !== 'play' || paused || sending || result === 'won') return;
+  if (onControl(e) || screen !== 'play' || paused || sending || result === 'won') return;
+  const d = e.target === canvas && arrowKey(e);
+  if (d) { e.preventDefault(); const n = nearest(pos, keyAt >= 0 ? keyAt : route.at(-1), d); if (n >= 0) keyAt = n; else if (keyAt < 0) keyAt = route.at(-1); return; }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target === canvas && keyAt >= 0 && keyAt !== route.at(-1)) { e.preventDefault(); if (!e.repeat) { lastRefused = -1; tap(keyAt); } return; }
   if (e.key === 'Backspace' || e.key === 'z') { backtrack(); }
   else if (e.key === 'Enter' && route[route.length - 1] === level.to) send();
 });
@@ -1760,7 +1773,7 @@ const optionsPanel = set.panel($('options'), {
 });
 function staticWords() {
   for (const b of document.querySelectorAll('.language')) langLabel(b, lang());
-  applyWords();
+  applyWords(); keyTip.update();
   optionsPanel();
   noticeText.textContent = word('privacyNotice', { days: number(180) });
   notesLabel();

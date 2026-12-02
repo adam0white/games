@@ -5,7 +5,8 @@ import { shareImage } from '../../kit/share.js';
 import { withSrc } from '../../kit/friend.js';
 import { feedback } from '../../kit/fx.js';
 import { sound } from '../../kit/audio.js';
-import { onLeave, isPauseKey } from '../../kit/pause.js';
+import { onLeave, isPauseKey, onControl } from '../../kit/pause.js';
+import { keyBoard, keyFocus, arrow, ring } from '../../kit/keys.js';
 import { noZoom } from '../../kit/zoom.js';
 import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
@@ -150,7 +151,7 @@ function pauseText() {
 function resume() { if (mode !== 'paused') return; snd.release(); mode = 'play'; last = performance.now(); acc = 0; show('play'); }
 function toMenu() { recEnd('quit'); snd.release(); mode = 'menu'; menuText(); show('menu'); }
 onLeave(pauseGame);
-addEventListener('keydown', e => { if (!isPauseKey(e)) return; if (mode === 'play') pauseGame(); else if (mode === 'paused') resume(); });
+addEventListener('keydown', e => { if (!isPauseKey(e)) return; if (e.key === 'Escape' && keyCancel()) return; if (mode === 'play') pauseGame(); else if (mode === 'paused') resume(); });
 $('pause').addEventListener('click', pauseGame);
 $('resume').addEventListener('click', resume);
 $('restart').addEventListener('click', () => { snd.release(); begin(kind === 'daily' ? 'night' : kind); });
@@ -171,9 +172,10 @@ $('daily').addEventListener('click', () => begin('daily'));
 $('endless').addEventListener('click', () => { if (save.endless) begin('endless'); });
 for (const id of ['sound', 'sound2']) $(id).addEventListener('click', () => { save.sound = !save.sound; persist(); soundText(); if (save.sound) snd.unlock(); });
 function soundText() { for (const id of ['sound', 'sound2']) $(id).textContent = t(save.sound ? 'soundOn' : 'soundOff'); }
+const keyTip = keyBoard(canvas, () => t('keys')); // the keys' line (kit/keys.js); the keys themselves are under Input
 // Switching language redraws every piece of text the page owns, including the card in view and the words on the canvas.
 function allText() {
-  apply();
+  apply(); keyTip.update();
   document.title = t('title');
   for (const id of ['lang', 'lang2']) { $(id).textContent = t('otherLang'); $(id).lang = lang() === 'en' ? 'tr' : 'en'; }
   const words = document.querySelector('.kit-hint .label');
@@ -218,6 +220,30 @@ const up = e => { if (e.pointerId === finger.id && finger.down) { finger.x = e.c
 canvas.addEventListener('pointerup', up);
 canvas.addEventListener('pointercancel', e => { if (e.pointerId === finger.id) { finger.down = false; finger.lift = false; finger.id = -1; dropThread(s); } });
 
+// Keys: held arrows move a ring at a steady pace, Space or Enter puts the thread down there and lifts it, so the lasso is
+// drawn as a slow finger draws it. Escape, pause or leaving the field drops an unfinished thread.
+const kc = { x: innerWidth / 2, y: innerHeight / 2 }, held = new Set();
+function keyCancel() { if (finger.id !== -2 || !finger.down) return false; finger.down = false; finger.lift = false; finger.id = -1; dropThread(s); return true; }
+canvas.addEventListener('blur', () => { held.clear(); keyCancel(); });
+addEventListener('keyup', e => held.delete(e.key));
+addEventListener('keydown', e => {
+  if (onControl(e) || e.target !== canvas || mode !== 'play' || isPauseKey(e) || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (arrow(e)) { e.preventDefault(); held.add(e.key); return; }
+  if (e.key !== ' ' && e.key !== 'Enter') return;
+  e.preventDefault(); if (e.repeat) return;
+  if (finger.id === -2 && finger.down) { finger.lift = true; return; }
+  if (s.phase === 'done' || finger.down) return;
+  reserveDaily(); snd.unlock();
+  finger.id = -2; finger.down = true; finger.lift = false; finger.x = kc.x; finger.y = kc.y;
+  fx('penDown', () => snd.tone(880, 0.05, 0.015, 'sine'), () => burst(kc.x, kc.y, 4, 4, 35, 0.35));
+});
+function keyStep(dt) {
+  if (mode !== 'play' || !held.size) return;
+  let dx = 0, dy = 0; for (const k of held) { const a = arrow({ key: k }); if (a) { dx += a[0]; dy += a[1]; } }
+  const r = canvas.getBoundingClientRect(), v = 240 * dt / (Math.hypot(dx, dy) || 1);
+  kc.x = Math.min(r.right - 4, Math.max(r.left + 4, kc.x + dx * v)); kc.y = Math.min(r.bottom - 4, Math.max(r.top + 4, kc.y + dy * v));
+  if (finger.id === -2 && finger.down && !finger.lift) { finger.x = kc.x; finger.y = kc.y; }
+}
 // Every button answers with a click and a small bump.
 document.addEventListener('click', e => { const b = e.target.closest?.('button'); if (b) fx('button', () => snd.tone(1250, 0.025, 0.025, 'square'), () => bump(b)); }, true);
 hint(canvas, { kind: 'hold-and-move', key: 'ring:hint', when: () => mode === 'play' && s.phase === 'play', played, label: t('hintLabel') });
@@ -731,6 +757,7 @@ function render(t, dt) {
   drawParticles(dt);
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawHud(t);
+  if (mode === 'play' && keyFocus(canvas)) ring(g, kc.x, kc.y, finger.id === -2 && finger.down ? 9 : 16);
   drawBanner(dt);
   if (mode === 'ending' && performance.now() >= endAt) finish();
 }
@@ -748,6 +775,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.1) dt = 0.1; if (dt < 0) dt = 0;
+  keyStep(dt);
   if (mode === 'play' || mode === 'ending') {
     acc += dt;
     while (acc >= DT) { acc -= DT; tick(); }

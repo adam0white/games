@@ -62,7 +62,7 @@ function fixture(search = '', rival = 'timid') {
   const runtime = {
     ...actual, document, location, window: {}, URLSearchParams, URL, localStorage: storage, innerWidth: 1024,
     innerHeight: 768, devicePixelRatio: 1, performance: { now: () => 1000 },
-    addEventListener: noop, requestAnimationFrame: noop, setTimeout: noop, clearTimeout: noop, onLeave: noop, playZoom: noop, hubLink: noop,
+    addEventListener: noop, requestAnimationFrame: noop, setTimeout: noop, clearTimeout: noop, onLeave: noop, playZoom: noop, hubLink: noop, keyBoard: () => ({ update: noop }), keyFocus: () => false,
     sound: () => ({ hold: noop, release: noop, tone: noop }),
     lab: () => ({ notice: noop, toggle: noop, event: noop, end: noop }),
     settings: (_, defs) => ({ ids: Object.keys(defs), panel: () => noop, get: id => id === 'rival' ? rival : defs[id].def }),

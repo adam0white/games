@@ -3,7 +3,8 @@ import {createBooth, stepBooth, RUNGS, PARAMS, PART_PARAM, REACH, PHOTO_TIME, NE
 import {t, lang, setLang, apply} from './words.js';
 import {readJson, writeJson} from '../../kit/save.js';
 import {sound} from '../../kit/audio.js';
-import {onLeave, isPauseKey} from '../../kit/pause.js';
+import {onLeave, isPauseKey, onControl} from '../../kit/pause.js';
+import {keyBoard, keyFocus, ring} from '../../kit/keys.js';
 import {screens} from '../../kit/screens.js';
 import {stick} from '../../kit/stick.js';
 import {hint} from '../../kit/hint.js';
@@ -83,7 +84,8 @@ function endCard(won){dayButton.show(game==='daily');const booth=game!=='classic
  else{$('end-score').textContent=String(total);$('stats').textContent=t('statsClassic',{n:allShots.length,b:save.best});$('stars').textContent=save.stars.map(n=>'★'.repeat(n)+'☆'.repeat(3-n)).join('  ');}
  drawAlbum();}
 // Every word on the page and the canvas comes from words.js; switching redraws the card in view.
-function allText(){apply();soundText();menuText();for(const id of ['lang','lang2']){$(id).textContent=t('otherLang');$(id).lang=lang()==='en'?'tr':'en';}if(mode==='end')endCard(s?.phase==='won'||game!=='classic');}
+const keyTip=keyBoard(canvas,()=>t('keys')); // the keys' line (kit/keys.js); the keys are below
+function allText(){apply();keyTip.update();soundText();menuText();for(const id of ['lang','lang2']){$(id).textContent=t('otherLang');$(id).lang=lang()==='en'?'tr':'en';}if(mode==='end')endCard(s?.phase==='won'||game!=='classic');}
 for(const id of ['lang','lang2'])$(id).onclick=()=>{setLang(lang()==='en'?'tr':'en');tap();allText();};
 allText();
 // The recording notice is on the menu card, which the player sees before Play; its switch is on the pause card.
@@ -92,8 +94,19 @@ onLeave(pause);
 canvas.addEventListener('pointerdown',()=>{if(mode==='play'){snd.unlock();tone(240,.12,.05,130);}});
 canvas.addEventListener('pointerup',()=>{if(mode==='play'){if(game==='classic')tone(280,.09,.035,-80);else boing();}});
 const help=hint(canvas,{kind:'stick',key:'wild2-face-shift:hint',when:()=>mode==='play'&&(game==='classic'?s?.phase==='play':b?.phase==='play'),played:save.runs>0||boothSave.runs>0,delay:1600,bottom:()=>Math.max(95,H-(cy+150*unit)),reach:55,label:t('hint')});
-addEventListener('keydown',e=>{if(isPauseKey(e)){e.preventDefault();if(mode==='play')pause();else if(mode==='paused')resume();return;}if(mode==='play'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)){e.preventDefault();if(mode==='play'){keys.add(e.key);snd.unlock();help.done();}else if(e.key===' '&&mode==='menu')start();}});
+addEventListener('keydown',e=>{if(isPauseKey(e)){e.preventDefault();if(mode==='play')pause();else if(mode==='paused')resume();return;}if(onControl(e)||keyPick(e))return;if(mode==='play'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)){e.preventDefault();if(mode==='play'){keys.add(e.key);keyUsed=true;snd.unlock();help.done();}else if(e.key===' '&&mode==='menu')start();}});
 addEventListener('keyup',e=>keys.delete(e.key));
+// Keys in the booth: C steps through the parts open on this rung (H, B, E, M and N go straight to head, brow, eyes, mouth
+// and nose), 1 and 2 pick the sitter on a twins rung, and the arrows stretch that part as a drag on it would. A ring marks it.
+const KEY_PARTS=['head','brow','eyes','mouth','nose','ears'],KEY_LETTER={h:'head',b:'brow',e:'eyes',m:'mouth',n:'nose'};
+let keyPart='head',keyFace=0,keyUsed=false;
+const keyOpen=()=>KEY_PARTS.filter(p=>p==='head'||b?.open.includes(PART_PARAM[p]));
+canvas.addEventListener('pointerdown',()=>{keyUsed=false;});
+function keyPick(e){if(mode!=='play'||game==='classic'||!b||keys.size||e.altKey||e.ctrlKey||e.metaKey)return false;const k=e.key.toLowerCase(),open=keyOpen();
+ if((k==='1'||k==='2')&&b.faces.length===2){keyFace=+k-1;keyUsed=true;e.preventDefault();return true;}
+ const p=k==='c'?open[(open.indexOf(keyPart)+1)%open.length]:open.includes(KEY_LETTER[k])?KEY_LETTER[k]:null;if(!p)return false;keyPart=p;keyUsed=true;e.preventDefault();return true;}
+function keyRing(){const spots=faceSpots(),f=Math.min(keyFace,spots.length-1),sp=spots[f],v=springs?.[f]?.p??b.faces[f],{wide,tall}=shapeOf(v),part=keyOpen().includes(keyPart)?keyPart:'head';
+ if(part==='head'){ring(g,sp.x,sp.y,sp.r*1.25);return;}const [x,y]=CUE_SPOT[PART_PARAM[part]];ring(g,sp.x+x*(sp.r/100)*wide,sp.y+y*(sp.r/100)*tall,Math.max(14,sp.r*.2));}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 // ---- Classic: the four rounds, unchanged rules (sim.js).
@@ -114,7 +127,7 @@ let springs=null,pull=null,lastPart=null,strip=[],leftAt=-9,laughAt=-9,sneezeAt=
 function tickBooth(){
  let inp={active:false};
  if(pad.touch){if(!down||down.id!==pad.touch.id)down={id:pad.touch.id,x:pad.touch.ox,y:pad.touch.oy};if(!down.grab)down.grab=grabAt(down.x,down.y);inp={active:true,part:down.grab.part,face:down.grab.face,dx:(pad.touch.x-down.x)/REACH,dy:(pad.touch.y-down.y)/REACH};}
- else if(keys.size){keyTravel.x+=((keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0))*DT*.8;keyTravel.y+=((keys.has('ArrowDown')?1:0)-(keys.has('ArrowUp')?1:0))*DT*.8;inp={active:true,part:'head',face:0,dx:keyTravel.x,dy:keyTravel.y};}
+ else if(keys.size){keyTravel.x+=((keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0))*DT*.8;keyTravel.y+=((keys.has('ArrowDown')?1:0)-(keys.has('ArrowUp')?1:0))*DT*.8;inp={active:true,part:keyOpen().includes(keyPart)?keyPart:'head',face:Math.min(keyFace,b.faces.length-1),dx:keyTravel.x,dy:keyTravel.y};}
  else{keyTravel={x:0,y:0};if(down&&!pad.touch)down=null;}
  if(pending&&inp.active){runOpen=true;rec.start(pending);pending=false;}
  const before=b;b=stepBooth(b,inp,DT);
@@ -223,6 +236,7 @@ function background(){g.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);g.c
 function draw(){background();
  if((mode==='play'||mode==='paused')&&game==='classic'&&s)drawClassic();
  if((mode==='play'||mode==='paused')&&game!=='classic'&&b)drawBooth();
+ if(mode==='play'&&game!=='classic'&&b&&b.phase==='play'&&(keyFocus(canvas)||keyUsed))keyRing();
  for(const p of particles){g.save();g.globalAlpha=Math.min(1,p.life);g.translate(p.x,p.y);if(p.dot)ellipse(g,0,0,3,3,p.color);else{g.rotate(p.rot+clock*3);rounded(g,-3,-5,6,10,2,p.color);}g.restore();}if(flash>0&&!calm){g.fillStyle=`rgba(255,249,224,${flash*.6})`;g.fillRect(0,0,W,H);}/* reduced motion: no full-screen shutter flash; the photo strip shows the shot */
 }
 function drawClassic(){const config=LEVELS[s.level],target=s.targets[Math.min(s.index,s.targets.length-1)];text(g,t('round',{n:s.level+1}),cx-145*unit,top+36,14,'#bcd4cf','left');text(g,t.count('photos',allShots.length+s.shots.length),cx-145*unit,top+58,14,'#8daeb0','left');
