@@ -27,7 +27,7 @@ Run `node experiments/intern/bots.mjs` for a 30-minute comparison. The sensible 
 
 ## Checks
 
-- `node experiments/intern/check.mjs` covers the lamp, teaching, costs, carry-forward, clock, handoffs and terminal state. Its 18 checks include six deliberately broken versions. Each separate `--mutate=NAME` invocation must exit 1.
+- `node experiments/intern/check.mjs` covers the lamp, teaching, costs, carry-forward, clock, handoffs and terminal state. Its 22 checks include eight deliberately broken versions. Each separate `--mutate=NAME` invocation must exit 1.
 
   | Mutation | Regression the check detects |
   | --- | --- |
@@ -37,12 +37,14 @@ Run `node experiments/intern/bots.mjs` for a 30-minute comparison. The sensible 
   | `inert-relay` | The next flight gets no benefit from a relay |
   | `lost-bend` | Reload moves the contact |
   | `unfrozen-ending` | The clock advances after the final arrival |
+  | `missing-key` | A theme's Turkish table lacks a line |
+  | `lost-placeholder` | A theme's Turkish line drops a `{placeholder}` |
 
 - `node experiments/kit/check/phone.mjs intern` runs the game and hint in WebKit iPhone and Chromium Pixel emulation. Touch and keyboard inputs perform a bad fit, a correction, the solo, later bench work, all handoffs and all three deliveries. The test advances the browser clock between actions. It checks 320 × 568 controls in English and Turkish, reduced motion, a reload during a commission, a stale second tab and a final flight that lands while the cover is open.
 - The phone check intercepts the lab endpoint. It checks the event fields (the kit records the usual input trace), all six prestige records, and a single finish after reopening the ledger. The kit adds its usual transport and session metadata. Production ingestion has not been exercised.
 - `npm run check:lane` covers the repository lane. Intern is a static experiment. It has no game-package install, engine dependency or release manifest.
 
-The final local run passed all 18 simulation checks, all four game and hint checks across the two browser engines, and all 247 repository tests. Each named mutation exited 1 on its own targeted assertion.
+After the themes were added (2026-12-02), the local run passed all 22 simulation checks, all four game and hint checks across the two browser engines, and all 260 repository tests. Each named mutation exited 1 on its own targeted assertion.
 
 ## What changed in review
 
@@ -70,7 +72,7 @@ Code: `themes.js` holds the theme list, the shared words and each theme's Englis
 
 - `check.mjs` now has 22 checks. Two are new: every theme's English and Turkish tables have exactly the lamp table's keys with the same `{placeholders}`, plus units for every resource; and for every theme and language, a scripted run to the finish can say every line the game shows with that run's numbers, and every scene draws in both looks without a missing value. Two new mutations each exit 1: `missing-key` (a Kitchen Turkish line removed) and `lost-placeholder` (a Garden Turkish placeholder dropped).
 - `phone.mjs` now expects `theme` in the lab start keys and allows `theme` setting events. It picks Garden on the cover, checks the cover story and 320-pixel layout, and switches to Kitchen and back in Options during an order, checking the heading and the save. It passed in WebKit and Chromium locally with `PLAYWRIGHT=/path/to/a/playwright/install`.
-- A scratch script (not in the repository) played each theme from the cover to the ending in Chromium at 390 × 844, in English and in Turkish, with no page errors and no unfilled text.
+- A scratch script (not in the repository) played each theme from the cover to the ending in Chromium at 390 × 844, in English and in Turkish, with no page errors and no unfilled placeholder on the ending screen. The Blueprint look of Kitchen and Garden was looked at in a still render of the title, bench, market and planets: readable, though the Garden Blueprint keeps a sun in a night sky.
 
 Not verified: native Turkish reading of the new lines, how the new pictures read on a real phone, sound, and whether either new theme is more fun than the lamp. The ledger line for planets says "1 relays" or "1 seed stations" in all themes; that plural was already in the lamp ledger and was left as it was.
 
