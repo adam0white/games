@@ -303,6 +303,24 @@ for (let level = 1; level <= 7; level++) {
   assert.ok(prune(s, n.x - 30, n.y, n.x + 30, n.y) > 0 && s.arms[0].grip === -1 && !s.arms[0].ripe, 'cutting the stem drops the bunch');
 }
 
+// 16. A wilted flower is past danger (sweep 2026-12-02): it held the danger music at full for the rest of the night.
+{
+  const { mood } = await import('./song.js');
+  const s = createBed(4, 5);
+  for (const f of s.flowers) { f.dead = true; f.stress = 1; }
+  assert.ok(s.flowers.length > 0 && mood(s).danger < 0.5, `danger ${mood(s).danger} with only wilted flowers early in the night`);
+}
+
+// 17. A lamp held right on a frozen tip thaws it (sweep 2026-12-02): the frost warning stayed on while the tip waited.
+{
+  const sim = await import('./sim.js');
+  const s = sim.createBed(6, sim.bedSeed(6)), tip = s.tips.find(t => !t.weed);
+  s.plant.hardy = false; s.frost = [{ x: tip.x, y: tip.y, r: 60 }];
+  s.lamp = { x: tip.x, y: tip.y - 50 }; sim.tick(s); assert.ok(tip.cold, 'a tip in frost, lamp 50 away: cold');
+  s.lamp = { x: tip.x, y: tip.y }; sim.tick(s);
+  assert.ok(!tip.cold, 'the lamp on the tip thaws it');
+}
+
 console.log(report.join('\n'));
 assert.equal(await musicClaims(), 0, 'the music claims hold');
 console.log('bots ok');
