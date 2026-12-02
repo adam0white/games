@@ -42,8 +42,8 @@ function writeCheckpoint(run) {
 }
 const ownsCheckpoint = () => read(SAVE_KEY) === checkpoint;
 const forget = () => { if (ownsCheckpoint()) writeCheckpoint(null); };
+const hadSave = readJson(SAVE_KEY, null) !== null;
 let s = loadRun(checkpoint);
-const hadSave = s !== null;
 // A save that passes fromSave but breaks the rules on its first step is dropped, never left to freeze the page.
 if (s) { try { step(structuredClone(s)); } catch (err) { console.error(err); forget(); s = null; } }
 const store = () => { if (screen === 'play' && s && !done(s) && ownsCheckpoint()) writeCheckpoint(s); };

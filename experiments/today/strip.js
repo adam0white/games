@@ -62,7 +62,7 @@ function draw() {
 }
 // A page kept open (or brought back) past midnight UTC asks for the new day's pulse.
 function loadPulse() {
-  fetchPulse().then(p => { if (p && (!p.day || p.day === utcDay())) { pulse = model(p); draw(); } });
+  fetchPulse().then(p => { if (p) { pulse = model(p); draw(); } });
 }
 function refresh() {
   if (pulse?.day && pulse.day !== utcDay()) { pulse = null; loadPulse(); }
