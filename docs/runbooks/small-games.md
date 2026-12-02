@@ -60,7 +60,7 @@ If the search runs past a few hundred thousand days, one of those four games has
 1. Remove its line from `SMALL`.
 2. Remove its hook (both languages), still, live preview and `P` reader, and its fixture and any `UNCOUNTED` or `NO_PROGRESS` entry in the test. The test fails on a live preview for a slug not in `SMALL`.
 3. Remove its README link and lower the count.
-4. If it goes back to the experiments page, add it to `EXPERIMENTS`. If it is archived, follow the archive rules in `AGENTS.md`.
+4. If it goes back to the experiments page, add it to `EXPERIMENTS`. If it is archived, move it under `archive/` and list it in `archive/README.md` (see `AGENTS.md`).
 5. If its address stops serving, add a redirect (next section).
 6. Move the check day (step 10 above). Write a dated NOTES section.
 
@@ -81,14 +81,14 @@ The slug stays; only `href` changes.
 
 ## Verify
 
-From the repo root (on the Mac mini, one Playwright browser at a time):
+From the repo root. `PLAYWRIGHT` names a folder where Playwright is installed (see the top of `phone.mjs`); run one browser at a time on a loaded machine.
 
 ```sh
 node --test scripts/small-catalog.test.mjs
 npm run check:lane
-PLAYWRIGHT=/Users/abdul/code/human-framework timeout 600 node experiments/kit/check/phone.mjs small webkit
-PLAYWRIGHT=/Users/abdul/code/human-framework timeout 600 node experiments/kit/check/phone.mjs small chromium
-PLAYWRIGHT=/Users/abdul/code/human-framework timeout 600 node experiments/kit/check/phone.mjs experiments,all,today webkit
+PLAYWRIGHT=<folder with playwright> timeout 600 node experiments/kit/check/phone.mjs small webkit
+PLAYWRIGHT=<folder with playwright> timeout 600 node experiments/kit/check/phone.mjs small chromium
+PLAYWRIGHT=<folder with playwright> timeout 600 node experiments/kit/check/phone.mjs experiments,all,today webkit
 ```
 
 Then look at `/small/` at 390x844: the new card shows its name, hook and a moving preview, and its tile has a picture.
