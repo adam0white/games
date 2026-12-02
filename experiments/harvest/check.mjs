@@ -158,6 +158,7 @@ async function firstMorning(page, phone, labSent) {
   // Pause freezes the morning; Keep going resumes; losing focus pauses; P resumes.
   await page.click('#pause');
   st = await state(); assert.ok(st.paused && (await page.isVisible('#paused')), 'pause button pauses');
+  assert.match(await page.textContent('#stopGain'), /Stopping now adds (nothing to the barn: \d+ more grain|\d+ to the barn)/, 'the pause card says what Stop here pays the barn');
   await sleep(300); assert.equal((await state()).t, st.t, 'time stands still while paused');
   await page.click('#resume');
   await until(page, t => window.harvestState().t > t, 'time moves after resume', 3000, st.t);
