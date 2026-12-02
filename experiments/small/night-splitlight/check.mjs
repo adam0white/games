@@ -554,6 +554,22 @@ async function run({ name, engine, device }) {
     assert.ok(!replay.started && !replay.won, 'replay resets the first plate');
     assert.equal(replay.sound, sound, 'replay keeps the sound preference');
     assert.equal(Number(await stored(page)), 2, 'replay preserves the unlocked plate');
+    const turns = await page.evaluate(() => {
+      const now = performance.now;
+      performance.now = () => 1000;
+      try {
+        const slider = document.getElementById('angle');
+        const dial = value => { slider.value = value; slider.dispatchEvent(new Event('input')); };
+        dial(Number(slider.value) + 1);
+        document.getElementById('restart').click();
+        const restarted = Number(slider.value);
+        dial(slider.max);
+        const first = splitlightState().turns;
+        if (restarted !== Number(slider.max)) dial(Number(slider.max) - 1);
+        return [first, splitlightState().turns];
+      } finally { performance.now = now; }
+    });
+    assert.deepEqual(turns, [1, 1], 'a restart separates two close key gestures and groups moves in the new gesture');
     await checkLabStorage(page);
 
     await page.goto(`${url}?look=oxide&labRunSource=agent`);

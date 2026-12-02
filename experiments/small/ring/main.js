@@ -120,14 +120,22 @@ function begin(k) {
   else if (k === 'practice') s = create(seed, { ...RULES, night });
   else s = create(seed, { ...RULES, night, mode: k === 'endless' ? 'endless' : 'night' });
   jarsSeen = 0;
-  scored = k === 'daily' && !save.daily[today];
-  if (scored) { save.daily[today] = { score: 0, fills: [], stars: 0, ring: 0 }; trimDaily(); persist(); }
+  scored = false;
   acc = 0; last = performance.now(); finger.down = false; finger.lift = false; finger.id = -1;
   effects.length = 0; pops.length = 0; banner = 0; flare = 0; shake = 0;
   for (let i = 0; i < NP; i++) pl[i] = 0;
   handle();
   mode = 'play'; show('play');
   running = true; rec.start({ kind, night: night + 1, level: s.level + 1, lang: lang() });
+}
+function reserveDaily() {
+  if (kind !== 'daily' || save.daily[today]) return;
+  Object.assign(save.daily, readJson(KEY, null)?.daily);
+  if (save.daily[today]) return;
+  scored = true;
+  save.daily[today] = { score: 0, fills: [], stars: 0, ring: 0 };
+  trimDaily();
+  persist();
 }
 function trimDaily() { const keys = Object.keys(save.daily).sort(); while (keys.length > 40) delete save.daily[keys.shift()]; }
 function pauseGame() {
@@ -195,7 +203,8 @@ allText();
 // Input: one finger. The head is sampled once per sim step; a lift waits until a step has seen the last position.
 const toFieldX = x => (x - ox) / sc, toFieldY = y => (y - oy) / sc;
 canvas.addEventListener('pointerdown', e => {
-  if (mode !== 'play' || finger.down) return;
+  if (mode !== 'play' || s.phase === 'done' || finger.down) return;
+  reserveDaily();
   e.preventDefault();
   try { canvas.setPointerCapture(e.pointerId); } catch {}
   finger.id = e.pointerId; finger.down = true; finger.lift = false; finger.x = e.clientX; finger.y = e.clientY;
@@ -360,7 +369,7 @@ function finish() {
     if (kind === 'daily') {
       top = t('dailyTop', { date: dateLabel(today) });
       if (scored) { save.daily[today] = { score: s.score, fills: fills.map(f => Math.round(f * 100) / 100), stars: st, ring: s.bestRing }; lines.push(t('scoredRun')); }
-      else lines.push(t('practiceDaily', { n: num(save.daily[today]?.score ?? 0) }));
+      else if (save.daily[today]) lines.push(t('practiceDaily', { n: num(save.daily[today].score) }));
     } else if (night === 0 && s.score > save.best) { save.best = s.score; lines.push(t('newBestNight')); }
     else if (night > 0 && s.score > (nights.best[night] || 0)) { nights.best[night] = s.score; lines.push(t('newBestNight')); }
     // The next night opens when this one ends, by dawn or by wicks, with OPEN levels or more full.
@@ -376,8 +385,8 @@ function finish() {
   if (running) {
     rec.event('dawn', { kind, night: night + 1, stars: st, cleared: s.cleared, wicks });
     if (kind === 'daily') rec.event('daily-finished', { scored, stars: st });
-    // A night is won by reaching dawn with a wick lit; one practice level only by filling its jars (the home counts 'won' as a win).
-    const won = kind === 'practice' && practiceLevel ? s.cleared > 0 : !wicks;
+    // A win requires a catch and reaching dawn, or filling the jars in single-level practice.
+    const won = kind === 'practice' && practiceLevel ? s.cleared > 0 : !wicks && s.score > 0;
     recEnd(won ? 'won' : 'lost', { stars: st, round: s.round || 0 });
   }
   shareText = t('shareLine', { title: t('title'), top, score: num(s.score), ring: num(s.bestRing) }) + (kind === 'night' || kind === 'daily' ? ' ' + '★'.repeat(st) + '☆'.repeat(3 - st) : '');

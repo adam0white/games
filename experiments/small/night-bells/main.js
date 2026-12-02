@@ -154,15 +154,15 @@ function cue() {
 function finish() {
   queue = []; activePointer = null; song?.set({ on: false });
   const isDaily = !!s.daily;
+  const stars = s.won && !s.endless && !isDaily ? (s.misses === 0 ? 3 : s.misses < 4 ? 2 : 1) : 0;
   if (s.endless) save.best = Math.max(save.best, Math.floor(s.score));
   else if (isDaily) {
     daily.plays++;
     if (Math.floor(s.score) >= daily.best) Object.assign(daily, { best: Math.floor(s.score), won: s.won, rings: s.hits, together: s.harmony + s.chords, misses: s.misses,
       peal: strikes.slice(0, 160).map(n => [n.i, Math.round(n.t * 10)]) });
     writeJson(DAILY, daily);
-  } else if (s.won) { setStar(s.level, s.misses === 0 ? 3 : s.misses < 4 ? 2 : 1); selected = Math.min(LEVELS, s.level + 1); }
+  } else if (s.won) { setStar(s.level, stars); selected = Math.min(LEVELS, s.level + 1); }
   store();
-  const stars = !s.endless && !isDaily ? star(s.level) : 0;
   if (s.won && !s.endless && !isDaily) rec.event('level-complete', { level: s.level, stars, idea: s.idea });
   if (s.endless) rec.event('endless-finished', { score: Math.floor(s.score), best: save.best });
   if (isDaily) rec.event('daily-finished', { day: s.daily, idea: s.idea, won: s.won, score: Math.floor(s.score) });

@@ -725,17 +725,16 @@ function drawHud() {
   cloud(g, cxs, y + h / 2, 18, s.t >= L.time - 10);
   if (s.t >= L.time - 10 && s.t < L.time && Math.sin(clock * 20) > 0.6) { g.strokeStyle = '#ffe36b'; g.lineWidth = 3; g.beginPath(); g.moveTo(cxs, y + h / 2); g.lineTo(cxs - 5, y + h); g.lineTo(cxs + 2, y + h); g.lineTo(cxs - 3, y + h + 10); g.stroke(); }
   // second row: grain in the cart against the need, stars
-  const ry = y + h + 6 + 14, cartN = Math.floor(s.cart.grain);
+  const ry = y + h + 6 + 14;
+  const { cart: cartN, pay, stars } = sim.payout(s);
   g.fillStyle = '#fff4dccc'; rrect(g, x, ry - 14, Math.min(w + 56, 230), 28, 14); g.fill(); g.strokeStyle = C.ink; g.lineWidth = 2; g.stroke();
   grain(g, x + 16, ry, 16);
   const need = L.stars ? L.stars[0] : null;
-  text(need ? `${cartN} / ${need}` : `${cartN}`, x + 32, ry + 1, 17, cartN - paySoFar() >= (need ?? 1e9) ? '#ffe08a' : '#fff4dc', 'left');
-  const pay = paySoFar(); // the stars light for what would be kept now: the cart less the pay owed so far
-  if (L.stars) for (let k = 0; k < 3; k++) star(g, x + 128 + k * 22, ry, 8, cartN - pay >= L.stars[k]);
+  text(need ? `${cartN} / ${need}` : `${cartN}`, x + 32, ry + 1, 17, stars > 0 ? '#ffe08a' : '#fff4dc', 'left');
+  if (L.stars) for (let k = 0; k < 3; k++) star(g, x + 128 + k * 22, ry, 8, k < stars);
   if (pay) text(`−${pay}`, x + Math.min(w + 56, 230) - 10, ry + 1, 15, '#ffb3a3', 'right');
   if (banner === null && !daily && level === 0 && s.t < 1 && !hadSave) {}
 }
-function paySoFar() { let p = 0; for (const id of HELPERS) { const h = s.helpers[id]; if (h.worked > 0) p += Math.ceil(HELP[id].price * Math.min(1, h.worked / sim.morning(s)) - 1e-9); } return p; }
 function drawVerge() {
   if (!slots.length) return;
   for (const sl of slots) {

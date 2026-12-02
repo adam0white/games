@@ -139,7 +139,7 @@ Opened from `/small/` (`?from=small`), the page shows "‹ Small games" ("‹ K�
 
 ## 2026-11-26 — cold open: the page opens on the first sitter
 
-**Why.** On 2026-11-26 the lab records showed Adam opening Face Shift twice on an Android phone with no run recorded. A run started only at Play on the menu, so an open that never reached Play left nothing behind. `kit/lab.js` already sends an unfinished run when the page is hidden (`visibilitychange`), so the menu tap was the only gap.
+**Why.** On 2026-11-26 the lab records showed two opens on an Android phone with no run recorded. A run started only at Play on the menu, so an open that never reached Play left nothing behind. `kit/lab.js` already sends an unfinished run when the page is hidden (`visibilitychange`), so the menu tap was the only gap.
 
 **What changed.**
 - By default the page opens straight onto the booth's first sitter. A strip at the bottom shows the name, one line of how to play ("Grab the face and drag to copy the portrait.") and the lab recording notice. The strip goes away at the first photo.
@@ -175,11 +175,11 @@ Opened from `/small/` (`?from=small`), the page shows "‹ Small games" ("‹ K�
 - The older classic and booth flows in `check.mjs` and `review.mjs` load `?v=b` and are otherwise unchanged.
 - The kit phone entry (`kit/check/lab-pages.mjs`, this game's block only) is now `startsOnBoard`, with the hint timed from the board. Both pass on both engines.
 
-**Not verified.** A real phone. Whether a first-time player reads the strip or simply drags. Firefox on Android, which is what Adam uses; the checks run WebKit and Chromium only.
+**Not verified.** A real phone. Whether a first-time player reads the strip or simply drags. Firefox on Android; the checks run WebKit and Chromium only.
 
 ## 2026-11-26 — variety: sitters with looks, sneeze and mood-swing rungs, an endless encore
 
-**Why.** Adam (2026-11-24): "face shift but improve as it needs more variety and gameplay". Every sitter was the same blob in one of four colours, and the ladder ended at the laugh.
+**Why.** Owner feedback (2026-11-24): "face shift but improve as it needs more variety and gameplay". Every sitter was the same blob in one of four colours, and the ladder ended at the laugh.
 
 **What changed (player-visible).**
 - **Each sitter has a look** (drawing only; the rules never see it): a bowler, beanie, cap, top hat, nightcap or beret; curls, a bun, a bob, spikes, clown puffs; round glasses or a monocle; a moustache, a bow, a flower; whiskers, frog spots, a dog's eye patch, a pig's snout, stubble, warts; and animal skins. Your face wears the sitter's look while you copy it, from the first sitter on. Nothing covers a part you must read: glasses are rims, hats and hair sit above the highest brow, whiskers stay off the mouth. The strip and the end card's photos wear them too.
