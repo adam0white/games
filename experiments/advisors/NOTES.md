@@ -4,7 +4,7 @@ Built 2026-11-30 on branch exp/advisors from DESIGN.md. Address: /advisors/. Lis
 
 ## Files
 
-- sim.js: the season, pure and seeded. 20 situations (15 classics, 3 dilemmas, 2 where the warm light overreaches), 12 days, winter on days 10 to 12, delayed consequences (news and asks), the blur, the heart, the garden, the ending, the versioned save.
+- sim.js: the season, pure and seeded. 20 situations (15 classics, 3 dilemmas, 2 where the warm light overreaches), 12 days, winter on days 10 to 12, delayed consequences (news and asks), the blur, the heart, the garden, the ending, the versioned save. Since round 3 these are rules 2 (old saves); the game now runs rules 3: 16 days, winter on days 14 to 16, two years of four seasons.
 - words.js: English and Turkish (same keys; check.mjs compares them and pins the reviewers' exact strings).
 - art.js: canvas drawing in a dusk palette.
 - index.html: the page. Tap a side or drag the card. News and winter cards: tap anywhere. The season saves after every act under SAVE_KEY and resumes on Continue; there is no restart inside a season.
@@ -12,7 +12,7 @@ Built 2026-11-30 on branch exp/advisors from DESIGN.md. Address: /advisors/. Lis
 - voice.js: the two lights' voices: voiceParams (pure) and sing (Web Audio).
 - golden-v1.json: six round-1 saves and what they replayed to, made from the round-1 code; the v1 migration check reads it.
 - bots.mjs: ten bots, a season table and a year table, with assertions. `node experiments/advisors/bots.mjs [seasons]`.
-- check.mjs: pass lines 3, 4, 5 and 7, the year, the late season, sound, the garden layout and the words, with known-bad cases. `--mutate=noblur|orphan|unversioned` must exit 1.
+- check.mjs: pass lines 3, 4, 5 and 7, the year, the late season, sound, the garden layout and the words, with known-bad cases. `--mutate=noblur|orphan|unversioned|forgive|widow|colourmarks|restartmain|fruitxy` must each exit 1.
 - browser.mjs: one browser per run (`PLAYWRIGHT=<dir> node experiments/advisors/browser.mjs chromium|webkit`, `SHOTS=<dir>` for pictures): every screen of a year at 320x568, 390x844, 844x390 (and the iPhone 13 page area 390x664 on WebKit), English and Turkish, and every action's sound.
 
 ## Design after round 2
@@ -165,7 +165,9 @@ Not verified: whether numbers change how people choose. The lab records carry th
 - Readability: text floor 14 px; on a portrait phone the card picture gives way when under 110 px, so the courses keep their room; a later-band note gives way before a course would overrun its panel (a shortfall never does). A scratch sweep of 338 cards at 320x568 (EN and TR, two seeds) found 145 overrun panels without these rules and 0 with them. The Turkish shortfall is "{need} gerek · {have} var" for the same reason.
 - The menu continues the village (the main button); "Start a new village" is a small link behind a confirm. A finished year goes on to year two; its garden is behind "stay in the garden".
 - Garden: fruit and blossom seeded by the tree's place in the garden (a tree keeps its apples as the camera moves); a reveal (the dusk lifts, the camera glides from the centre to the keeper); no reveal and no sway under reduced motion. The bubble lets taps through to the garden.
-- Graduated to the small games (experiments/small/catalog.js, kind think, `minRound` 8, no `of`); scripts/small-catalog.test.mjs lists it with the uncounted games.
+- At a year's close the garden tells the lights' meaning (STORY.md) in an orchard, open, mended or court year; the court adds that the sun is still at the gate. A tangled or walled year is not told.
+- Not built from the plan: the keeper's secret clues, returners beyond the beekeeper, season words beyond the travellers' card, a grey-violet fog colour and a dawn rim in the garden.
+- Graduated to the small games (experiments/small/catalog.js, kind think, `minRound` 8, assumed, not measured: a season of 16 cards; no `of`); scripts/small-catalog.test.mjs lists it with the uncounted games.
 
 ## Round 3: bots (`node experiments/advisors/bots.mjs`, 2000 seasons, rules 3)
 

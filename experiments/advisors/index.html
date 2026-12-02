@@ -345,6 +345,7 @@ function snapshot() {
     }
     if (opt.t) out.third = { kind: opt.t.kind, ok: opt.t.ok, text: opt.t.ok ? t(voiceFor(s, c, 't').key) : t('locked'), fx: opt.t.ok ? preview(s, 't') : null };
   } else out.deltas.n = preview(s, 'n');
+  out.sub = subOf(c, out.deltas.n);
   return out;
 }
 const shortText = short => Object.values(short).map(x => t('needs', x)).join(' · ');
@@ -364,8 +365,9 @@ function lineOf(c) {
 // A second, smaller line on a card read without choosing (owner's note 8): its exact change to the village, then for
 // winter the folk counted, for news the day and the choice it came from.
 const deltaText = d => d ? STORE_KEYS.filter(k => d[k]).map(k => `${amount(d[k])} ${t('res_' + k)}`).join(' · ') : '';
-function subOf(c) {
-  const d = DECIDE.has(c.kind) ? '' : deltaText(preview(s, 'n'));
+// Read when the snapshot is taken (the card may still be leaving after the sim has moved on): dn is its own change.
+function subOf(c, dn) {
+  const d = DECIDE.has(c.kind) ? '' : deltaText(dn);
   let more = null;
   if (c.kind === 'winter') more = t('winter_folk', { folk: c.folk, families: Math.floor(c.folk / 3) });
   if (c.kind === 'news' && c.from && (!c.fromSeason || c.fromSeason === s.season)) {
@@ -392,7 +394,7 @@ function setShown(snap) {
   const box = $('choices'), refocus = box.contains(document.activeElement);
   box.replaceChildren();
   if (!snap) { $('prompt').textContent = ''; return; }
-  const sub = subOf(snap.c);
+  const sub = snap.sub;
   $('prompt').textContent = lineOf(snap.c) + (sub ? ' ' + sub : '');
   const add = (side, text, okay, act) => {
     const b = document.createElement('button'); b.className = 'sr'; b.dataset.side = side; b.textContent = text;
@@ -639,7 +641,7 @@ function drawCard(snap, dx, dy, rot, alpha, T) {
     g.fillStyle = '#e8d0ff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(tag, pic.x + 17, pic.y + 8 + L.fs * 0.7);
   }
   const tr = { x: L.text.x - r.x, y: L.text.y - r.y, w: L.text.w, h: L.text.h };
-  const news = quiet(c), sub = subOf(c), subF = sub ? fit(sub, tr.w, Math.max(15, L.fs * 0.82) * 2.5, Math.max(15, L.fs * 0.82), 14, 600, 2) : null;
+  const news = quiet(c), sub = snap.sub, subF = sub ? fit(sub, tr.w, Math.max(15, L.fs * 0.82) * 2.5, Math.max(15, L.fs * 0.82), 14, 600, 2) : null;
   const subH = subF ? subF.lines.length * subF.size * 1.25 + 2 : 0, goH = news ? L.fs * 1.1 : 0;
   const f = fit(lineOf(c), tr.w, tr.h - goH - subH, L.fs, 14, 600, L.short ? 3 : 4);
   const used = f.lines.length * f.size * 1.25, y0 = tr.y + Math.max(0, (tr.h - used - goH - subH) / 2);
@@ -799,7 +801,9 @@ function enterGarden() {
 function endWords() {
   const y = G.year;
   $('endTitle').textContent = y ? t('year_' + y) : t('end_' + G.ending);
-  $('endLine').textContent = y ? t('year_' + y + '_line') : t('end_' + G.ending + '_line');
+  // at a year's close the lights' meaning is told (STORY.md): a dawn year or the court; a tangled year is not told it
+  const told = !['orchard', 'open', 'mended', 'court'].includes(y) ? '' : ' ' + t('year_moon') + (y === 'court' ? ' ' + t('year_court_sun') : '');
+  $('endLine').textContent = (y ? t('year_' + y + '_line') : t('end_' + G.ending + '_line')) + told;
   $('again').textContent = againLabel();
   const a = aim(s), el = $('endAim');
   el.hidden = !a; if (a) el.textContent = t(`aim_${a.key}`, { goal: a.goal, have: a.have }) + ' · ' + t(a.met ? 'aim_met' : 'aim_missed');
@@ -1136,6 +1140,7 @@ window.advisorsState = () => ({
   acts: s?.acts.length ?? 0, firstPickMs: firstPickAt === null ? null : Math.round(firstPickAt - loadAt), playMs: playAt === null ? null : Math.round(playAt - loadAt),
   ending: s?.done ? ending(s) : null, numbers: L.nums ? storeCounts() : null, days: s ? daysOf(s) : null, rules: s?.r ?? null,
   options: shown && !quiet(shown.c) ? { left: sideOpt(shown.panels.left), right: sideOpt(shown.panels.right), third: shown.third ? { kind: shown.third.kind, ok: shown.third.ok, text: shown.third.text } : null } : null,
+  sub: shown?.sub ?? null,
   crowded: shown ? Object.values(shown.panels).some(p => p.crowded) : false,
   deltas: shown ? Object.fromEntries(Object.entries(shown.deltas).map(([k, d]) => [k, delta(d)])) : null,
   forecast: fcState, unsaved, textMin, seasonMs: Math.round(seasonMs), marks: shown && !quiet(shown.c) ? Object.fromEntries(['left', 'right'].map(k => [k, shown.panels[k].later])) : null,

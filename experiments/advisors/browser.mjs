@@ -65,8 +65,8 @@ const AUDIO_TAP = () => {
 const browser = await pw[which].launch(which === 'chromium' ? { args: ['--autoplay-policy=no-user-gesture-required'] } : {});
 const device = which === 'webkit' ? pw.devices['iPhone 13'] : null;
 if (device) console.log(`iPhone 13 profile: viewport ${JSON.stringify(device.viewport)}, touch ${device.hasTouch}, mobile ${device.isMobile}`);
-async function open(size, lang, save = null, extra = '') {
-  const ctx = await browser.newContext({ ...(device ?? {}), viewport: size, screen: size });
+async function open(size, lang, save = null, extra = '', more = {}) {
+  const ctx = await browser.newContext({ ...(device ?? {}), viewport: size, screen: size, ...more });
   await ctx.addInitScript(AUDIO_TAP);
   await ctx.addInitScript(save => { try { localStorage.setItem('advisors:hint', '1'); if (save && !sessionStorage.getItem('seeded')) { localStorage.setItem(save.key, save.value); sessionStorage.setItem('seeded', '1'); } } catch {} }, save);
   const page = await ctx.newPage(), errors = [];
@@ -361,18 +361,20 @@ const P = { width: 390, height: 844 };
   // 4. exact numbers: what a side shows is what the village gets (F9), and news shows its source
   await r3('exact', P, null, async ({ page }) => {
     await toPlay(page);
-    let bad = [], seen = 0, news = 0;
+    let bad = [], seen = 0, news = 0, sums = 0;
     for (let k = 0; k < 40; k++) {
       const s = await st(page); if (s.done || s.screen !== 'play') break;
       const side = decide(s.card) ? (s.options?.left?.ok === false ? 'right' : 'left') : null;
       const shown = side ? s.deltas?.[side] : s.deltas?.n, before = s.vil;
+      // a card read without choosing prints its exact change, on the card and in the prompt (owner's note 8)
+      if (!side) { const p = await page.textContent('#prompt'); for (const q of ['g', 'c', 'f', 'ch']) if (shown?.[q]) { sums++; const w = `${shown[q] > 0 ? '+' : '\u2212'}${Math.abs(shown[q])} ${({ g: 'grain', c: 'coins', f: 'people', ch: 'cheer' })[q]}`; if (!p.includes(w) || !s.sub?.includes(w)) bad.push(`${s.card.id} does not print ${w}`); } }
       if (!side && s.card.kind === 'news') { news++; if (!/From day \d+/.test(await page.textContent('#prompt'))) bad.push(`news ${s.card.id} has no source`); }
       if (side) await page.evaluate(sd => window.advisorsPlay([window.advisorsState().sides[sd]]), side); else await page.evaluate(() => window.advisorsPlay(['n']));
       const after = (await st(page)).vil, got = { g: after.grain - before.grain, c: after.coins - before.coins, f: after.folk - before.folk, ch: after.cheer - before.cheer };
       seen++;
       for (const q of ['g', 'c', 'f', 'ch']) if ((shown?.[q] ?? 0) !== got[q]) bad.push(`${s.card.id} ${side ?? 'n'} ${q}: shown ${shown?.[q] ?? 0}, got ${got[q]}`);
     }
-    ok(seen > 20 && !bad.length, `r3 9 F9: every shown change is the change made (${seen} cards, ${news} news): ${bad.slice(0, 4).join('; ')}`);
+    ok(seen > 20 && sums > 0 && !bad.length, `r3 8 9 F9: every shown change is the change made, and quiet cards print theirs (${seen} cards, ${news} news, ${sums} printed): ${bad.slice(0, 4).join('; ')}`);
   });
   // 5. the forecast strip, the day-before warning, the aim, the winter folk count
   const w = findSave((s, c) => decide(c) && SIM.forecast(s).warn);
@@ -396,6 +398,28 @@ const P = { width: 390, height: 844 };
   // 6. a finished season: the main button goes on in the village; a new village is behind a confirm
   const done1 = playYear('careful', 5, undefined, 1);
   const doneSave = { v: 3, seasons: [{ seed: 5, acts: done1[0].acts, r: 3 }] };
+  // the garden's reveal: the camera starts over the centre and settles on the keeper; under reduced motion it starts there
+  if (want('reveal')) for (const motion of ['no-preference', 'reduce']) {
+    const o = await open(P, 'en', V3(doneSave), '', { reducedMotion: motion });
+    try {
+      await o.page.click('#stayGarden'); await until(o.page, () => window.advisorsState().screen === 'garden', null, 'garden');
+      const k0 = (await st(o.page)).garden.keeper.y; await sleep(2500); const k1 = (await st(o.page)).garden.keeper.y;
+      if (motion === 'reduce') ok(Math.abs(k0 - k1) < 3, `r3 6 reduced motion: the garden opens on the keeper, still (${k0} then ${k1})`);
+      else ok(k0 - k1 > 60, `r3 6: the garden opens with the camera settling on the keeper (${k0} then ${k1})`);
+      ok(o.errors.length === 0, `r3 reveal ${motion}: page errors: ${o.errors.join(' | ')}`);
+    } catch (e) { ok(false, `r3 reveal ${motion}: ${e.message}`); }
+    await o.ctx.close();
+  }
+  // the year's close tells the lights' meaning in a dawn year, not in a tangled one (STORY.md)
+  for (const [bot, told] of [['careful', true], ['random', false]]) {
+    const yr = playYear(bot, 5);
+    await r3(`year told ${bot}`, { width: 320, height: 568 }, { v: 3, seasons: yr.map(q => ({ seed: q.seed, acts: q.acts, r: q.r })) }, async ({ page }) => {
+      await page.click('#stayGarden'); await until(page, () => window.advisorsState().screen === 'garden', null, 'garden'); await sleep(300);
+      const line = await page.textContent('#endLine');
+      await sleep(400); await layoutOk(page, `r3 year told ${bot} 320x568`);
+      ok(/no light of its own/.test(line) === told, `r3 year: ${bot}'s year ${told ? 'tells' : 'does not tell'} the lights' meaning ("${line}")`);
+    });
+  }
   await r3('continue', P, doneSave, async ({ page }) => {
     const main = await page.textContent('#play');
     ok(/season 2/i.test(main), `r3 13: the main button goes on to season 2 ("${main}")`);
