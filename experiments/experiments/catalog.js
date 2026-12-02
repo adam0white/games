@@ -26,7 +26,6 @@ export const MAIN = [
 // Empty since 2026-11-29: the owner moved all ten into the small games ("Other experiments can be moved into small
 // games"); they keep their addresses and are listed in experiments/small/catalog.js.
 export const EXPERIMENTS = [
-  ['/advisors/', 'Two Advisors', 'Twelve days, two voices at your shoulders, one village that remembers what you chose.'],
   ['/defence/', 'Body Defence', 'Hold the gut lining: open pools of immune cells, carry protein home, and choose when to raise the alarm.'],
   ['/pair/', 'Know Each Other', 'How well do you know each other? A quick, light game for two on one phone.'],
 ];
