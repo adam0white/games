@@ -862,7 +862,7 @@ const GAMES = {
       await page.keyboard.press(' '); await until(page, () => window.lanternMode().used === 2, 'Space strikes a spark');
       await page.click('#sparkBtn'); await until(page, () => window.lanternMode().used === 3, 'the button strikes a spark');
       await page.keyboard.press('p'); assert.ok((await state()).paused, 'P pauses Spark');
-      assert.match(await page.textContent('#line'), /^Spark, night 3, \d+% of the way\.$/); assert.ok(await page.evaluate(() => document.getElementById('pauseControls').hidden), 'Spark keeps its own controls');
+      assert.match(await page.textContent('#line'), /^Spark, night 3, Dawn \d+%\.$/); assert.ok(await page.evaluate(() => document.getElementById('pauseControls').hidden), 'Spark keeps its own controls');
       await page.keyboard.press('p'); await until(page, () => !window.lanternState().paused, 'P resumes Spark, after the look at the river (round seven)', 3000);
       await page.evaluate(() => { const e = window.lanternSpark(), s = e.s; s.rocks = []; s.embers = [{ x: s.x, y: s.y + 0.02, got: false }]; s.bonus = e.cf.length * 78 - s.y - 0.05; }); // an ember just ahead, then dawn
       await until(page, () => window.lanternState().screen === 'card', 'the end card', 12000);
@@ -902,7 +902,7 @@ const GAMES = {
       const l0 = (await state()).light; await sleep(1500); const l1 = (await state()).light;
       assert.ok(l0 - l1 < 0.12 * 1.5 * 0.5, `in the channel the flame holds (${l0.toFixed(3)} to ${l1.toFixed(3)} in 1.5 s)`);
       await page.keyboard.press('p'); assert.ok((await state()).paused, 'P pauses Tide');
-      assert.match(await page.textContent('#line'), /^Tide 2, \d+% of the way\.$/); assert.ok(await page.evaluate(() => document.getElementById('pauseControls').hidden), 'Tide keeps its own controls');
+      assert.match(await page.textContent('#line'), /^Tide 2, Dawn \d+%\.$/); assert.ok(await page.evaluate(() => document.getElementById('pauseControls').hidden), 'Tide keeps its own controls');
       await page.keyboard.press('p');
       await page.evaluate(() => { const s = window.lanternSim(); s.rocks = []; s.embers = [{ x: s.x, y: s.y + 0.02, got: false, kind: 'ember' }]; s.bonus = 78 - s.y - 0.05; }); // an ember just ahead, then dawn
       await until(page, () => window.lanternState().screen === 'card', 'the end card', 12000);
@@ -958,7 +958,7 @@ const GAMES = {
       assert.ok(b2[0] > b1[0] + 0.01 && Math.abs(b2[1] - b1[1]) < 0.01, `the left thumb moves only the left boat (${b1.map(v => v.toFixed(3))} to ${b2.map(v => v.toFixed(3))})`);
       await touch('pointerup', vw * 0.25, vh * 0.6, 11); await touch('pointerup', vw * 0.75, vh * 0.6, 12);
       await page.keyboard.press('p'); assert.ok((await state()).paused, 'P pauses Duet');
-      assert.match(await page.textContent('#line'), /^Duet night 2, \d+% to dawn\. Two boats, one flame\.$/); assert.equal((await page.evaluate(() => window.lanternMode())).pads, true, 'the pads stay under the pause card, which lets touches through');
+      assert.match(await page.textContent('#line'), /^Duet night 2, Dawn \d+%\. Two boats, one flame\.$/); assert.equal((await page.evaluate(() => window.lanternMode())).pads, true, 'the pads stay under the pause card, which lets touches through');
       // A thumb on the left half, below the card's buttons, resumes the run, and moving it steers the left boat (kit/drag.js waits 12 px before it steers).
       const p0 = await boats(); assert.equal(await touch('pointerdown', vw * 0.25, vh * 0.85, 11), 'duetL', 'under the pause card the left half is still the left boat\'s');
       await until(page, () => !window.lanternState().paused, 'a touch on a pad resumes Duet, after the look at the river (round seven)', 3000);
@@ -988,7 +988,7 @@ const GAMES = {
       await page.evaluate(() => { const s = window.lanternSim(), m = (s.left + s.right) / 2; s.safe = 0; s.hearts = 1; s.light = 1; s.rocks = [{ x: m, y: s.y + 0.03, rad: 0.012, snagged: false, spent: false, warned: false }]; s.narrows = []; s.left = m - 0.06; s.right = m + 0.06; window.lanternDuetAim(m - 0.06, m + 0.06); });
       await until(page, () => window.lanternState().screen === 'card', 'the snag ends the run', 12000);
       assert.equal(await page.evaluate(() => window.lanternSim().over), 'rope');
-      assert.match(await page.textContent('#title'), /^Dawn \d+%$/, 'the card leads with the result'); assert.match(await page.textContent('#line'), /^The snagged rope cost the last heart\. Snags: 1\. Best: night \d, \d+% to dawn\.$/, 'the card says why the run ended and the best');
+      assert.match(await page.textContent('#title'), /^Dawn \d+%$/, 'the card leads with the result'); assert.match(await page.textContent('#line'), /^The snagged rope cost the last heart\. Snags: 1\. Best: night \d, Dawn \d+%\.$/, 'the card says why the run ended and the best');
       const after = await saved(); mine = JSON.parse(after['lantern-mode-duet:save']);
       assert.equal(mine.played, 2); assert.equal(mine.unlocked, 3, 'a loss opens nothing');
       assert.equal(after['lantern-duet:v1'], before['lantern-duet:v1'], 'the lab save is never written');
@@ -2622,6 +2622,16 @@ const GAMES = {
       }
     }
     assert.ok(corner.every(c => c[0] === corner[0][0] && c[1] === corner[0][1]), `the light button keeps its corner in every view (${JSON.stringify(corner)})`);
+    // 14. First person with press steering at 360x640: the press pads' arrows are drawn, above the light button and its name.
+    await page.setViewportSize({ width: 360, height: 640 });
+    await open(page, 'en', { ...returning, 'lantern-view': 'first', 'lantern-steer': 'press', 'lantern-steer-independent': '1', 'lantern-pulsed': '' }); await play(page); await safe(page); await sleep(800);
+    const arrows = await page.evaluate(() => {
+      const c = document.getElementById('c'), k = c.width / innerWidth, d = c.getContext('2d').getImageData(Math.round(innerWidth * 0.82 * k), 0, Math.round(innerWidth * 0.1 * k), c.height).data, w = Math.round(innerWidth * 0.1 * k);
+      let lo = Infinity, hi = -1; for (let y = Math.round(c.height / 2); y < c.height; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (d[i + 3] > 60 && d[i] > 200 && d[i + 1] > 150 && d[i + 2] > 100 && d[i + 2] < 200) { lo = Math.min(lo, y / k); hi = Math.max(hi, y / k); } }
+      const b = document.getElementById('pulseBtn').getBoundingClientRect(), n = document.getElementById('pulseName').getBoundingClientRect();
+      return { drawn: hi >= 0, bottom: Math.round(hi), top: Math.round(lo), clear: hi < Math.min(b.top, n.height ? n.top : b.top) };
+    });
+    assert.ok(arrows.drawn && arrows.clear, `first person: the press arrows are drawn above the light button and its name (${JSON.stringify(arrows)})`);
     // 16. Sideways in 2D the menu offers 3D once; the answer is kept (lantern-side3d).
     await page.setViewportSize({ width: 844, height: 390 }); await open(page, 'en');
     assert.equal(await page.isVisible('#sideOffer'), true, 'sideways in 2D the menu offers 3D');

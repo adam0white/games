@@ -3047,7 +3047,8 @@ function draw3(now, dt, dawn, day) {
     if (s.t < 4 && !introDone && !s.gentle && !$('tip').textContent) { g.fillStyle = `rgba(255,230,189,${Math.min(0.9, 4 - s.t)})`; g.font = `${16 * dpr}px Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText(t('tiltHint'), W / 2, y - 16 * dpr); }
   }
   else if (first && playing && !paused && !dragging()) for (const d of [-1, 1]) { // the two halves to press
-    const on = pads.side() === d, x = W / 2 + d * W * 0.38, y = Math.min(H * 0.9, document.body.classList.contains('pulse-on') ? H - 118 * dpr : H), r = 12 * dpr; // round twelve: above the light button and its name g.strokeStyle = `rgba(255,217,160,${on ? 0.95 : 0.4})`; g.lineWidth = (on ? 5 : 3.5) * dpr; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x - d * r * 0.5, y - r); g.lineTo(x + d * r * 0.5, y); g.lineTo(x - d * r * 0.5, y + r); g.stroke();
+    // round twelve: the arrows sit above the light button and its name
+    const on = pads.side() === d, x = W / 2 + d * W * 0.38, y = Math.min(H * 0.9, document.body.classList.contains('pulse-on') ? H - 118 * dpr : H), r = 12 * dpr; g.strokeStyle = `rgba(255,217,160,${on ? 0.95 : 0.4})`; g.lineWidth = (on ? 5 : 3.5) * dpr; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x - d * r * 0.5, y - r); g.lineTo(x + d * r * 0.5, y); g.lineTo(x - d * r * 0.5, y + r); g.stroke();
   }
   if (victory) winDraw(now);
   drawContact(now, at, R3.lampPosition().map(v => v * k), 0.06 * row);
