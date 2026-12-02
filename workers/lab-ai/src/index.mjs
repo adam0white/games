@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
-import { handle, takeOne, readSpend, originAllowed, clientKey } from './core.mjs';
-import { handleBoard, handlePulse, boardTop, boardPut, boardRemove, boardStart, boardPulse, boardLater, boardAlarm, armDays, armQuietly } from './board.mjs';
+import { handle, takeOne, readSpend, originAllowed, clientKey, keyedTag, utcDay } from './core.mjs';
+import { handleBoard, handlePulse, boardTop, boardPut, boardRemove, boardStart, boardPulse, boardLater, boardAlarm, armDays, armQuietly, daySweep } from './board.mjs';
 import { seederFor, proverFor } from './bots.mjs';
 import { handleRiver, riverRead, riverStart, riverAdd, riverSweep } from './river.mjs';
 import { handleLangRequest, langAdd, langRead } from './langreq.mjs';
@@ -15,12 +15,15 @@ export class DailyCounter extends DurableObject {
   take(day, cap, endpoint = 'persona') { return takeOne(this.ctx.storage.sql, day, cap, endpoint); }
   spend(day) { return readSpend(this.ctx.storage.sql, day); }
   riverRead(week) { return riverRead(this.ctx.storage.sql, week); }
-  async riverStart(r, now, who = null) { const out = riverStart(this.ctx.storage.sql, r, now, who); await this.riverArm(now); return out; }
+  // who (core.mjs addressTag) is stored only as keyedTag of it, here and in langAdd, Board.put, clubCheck and clubTake.
+  async riverStart(r, now, who = null) { const ip = await keyedTag(this.ctx.storage.sql, utcDay(now), who); const out = riverStart(this.ctx.storage.sql, r, now, ip); await this.riverArm(now); return out; }
   async riverAdd(q, now, week) { const out = riverAdd(this.ctx.storage.sql, q, now, week); await this.riverArm(now); return out; }
-  // Only the river sets this alarm: it sweeps old tickets and last week's rows when nobody plays (river.mjs riverSweep).
-  // An alarm already due earlier is kept, so new tickets do not postpone it.
+  // Only the river sets this alarm: it sweeps old tickets and last week's rows when nobody plays (river.mjs riverSweep),
+  // and past days' address keys at midnight UTC (board.mjs daySweep). An alarm already due earlier is kept, so new
+  // tickets do not postpone it.
   async riverArm(now) {
-    const at = riverSweep(this.ctx.storage.sql, now), set = await this.ctx.storage.getAlarm();
+    const due = [riverSweep(this.ctx.storage.sql, now), daySweep(this.ctx.storage.sql, now)].filter(t => t !== null);
+    const at = due.length ? Math.min(...due) : null, set = await this.ctx.storage.getAlarm();
     if (at === null) { if (set !== null) await this.ctx.storage.deleteAlarm(); return; }
     if (set === null || set > at) await this.ctx.storage.setAlarm(at);
   }
@@ -31,7 +34,7 @@ export class DailyCounter extends DurableObject {
     if (this.ctx.storage.sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lang_day'").toArray().length) await armDays(this.ctx.storage, now, null, true);
     else await this.riverArm(now);
   }
-  async langAdd(q, day, who) { const out = langAdd(this.ctx.storage.sql, q, day, who); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
+  async langAdd(q, day, who) { const out = langAdd(this.ctx.storage.sql, q, day, await keyedTag(this.ctx.storage.sql, day, who)); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
   async langRead() { const out = langRead(this.ctx.storage.sql); await armQuietly(this.ctx.storage, Date.now()); return out; }
 }
 
@@ -42,7 +45,7 @@ export class Board extends DurableObject {
   // quiet spell or a deploy cleans the older days; a failure there is logged, not answered. A read without a clock (a test)
   // leaves that to the alarm.
   async top(limit, day, game, now) { const rows = boardTop(this.ctx.storage.sql, limit, day, this.bots(game)); if (now) await armQuietly(this.ctx.storage, now); return rows; }
-  async put(q, now, need, day, perSecond, game, who = null, hours = undefined) { const out = boardPut(this.ctx.storage.sql, q, now, undefined, need, day, { perSecond, hours, bots: this.bots(game), prove: proverFor(game), who }); await armQuietly(this.ctx.storage, now); return out; }
+  async put(q, now, need, day, perSecond, game, who = null, hours = undefined) { who = await keyedTag(this.ctx.storage.sql, utcDay(now), who); const out = boardPut(this.ctx.storage.sql, q, now, undefined, need, day, { perSecond, hours, bots: this.bots(game), prove: proverFor(game), who }); await armQuietly(this.ctx.storage, now); return out; }
   async remove(id, now, day, game) { const out = boardRemove(this.ctx.storage.sql, id, now, day, this.bots(game)); await armQuietly(this.ctx.storage, now); return out; }
   start(r, now) { return boardStart(this.ctx.storage.sql, r, now); }
   async pulse(day, game, now) { const out = boardPulse(this.ctx.storage.sql, day, this.bots(game), now); if (now) await armQuietly(this.ctx.storage, now); return out; }
@@ -59,8 +62,8 @@ export class Board extends DurableObject {
   // Friends' clubs (club.mjs). clubVouch runs on a public daily board and only reads. The others run on an object named
   // club:<CODE> (or club:count), which no board call can reach. A write that keeps a club sets its expiry alarm.
   clubVouch(r, id, s, day) { return clubVouch(this.ctx.storage.sql, r, id, s, day); }
-  async clubCheck(day, who) { const out = clubCheck(this.ctx.storage.sql, day, who); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
-  async clubTake(day, who) { const out = clubCount(this.ctx.storage.sql, day, who); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
+  async clubCheck(day, who) { const out = clubCheck(this.ctx.storage.sql, day, await keyedTag(this.ctx.storage.sql, day, who)); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
+  async clubTake(day, who) { const out = clubCount(this.ctx.storage.sql, day, await keyedTag(this.ctx.storage.sql, day, who)); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
   // A club made past a cap (another make won the race) is taken back whole.
   async clubDrop() { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); }
   async clubRead(day) { const out = clubRead(this.ctx.storage.sql, day); if (out.ok) await armQuietly(this.ctx.storage, Date.parse(day)); return out; }

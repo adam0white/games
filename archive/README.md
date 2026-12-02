@@ -30,7 +30,7 @@ Code that is no longer built, deployed or checked. Nothing under `archive/` is s
 | `archive/lab/ant-swarm/` | Lab page: a pheromone simulation; the player paints scent for hundreds of ants. | 2026-11-24 | Owner rejected it. |
 | `archive/lab/ant-draft/` | Lab page: eight waves, defend the queen, pick a card after each wave (build A). | 2026-11-24 | Owner rejected it. |
 | `archive/lab/ant-draft-b/` | Lab page: the same brief by a second builder (build B). | 2026-11-24 | Owner rejected it. |
-| `archive/lab/ant-quests/` | Lab page: four meadow residents give tasks; lines can come from `/lab-api/quest`. | 2026-11-24 | Owner rejected it. The endpoint is still deployed. |
+| `archive/lab/ant-quests/` | Lab page: four meadow residents give tasks; lines can come from `/lab-api/quest`. | 2026-11-24 | Owner rejected it. The endpoint was removed from lab-ai on 2026-12-02; restored, the page gets a 404 there and keeps its built-in lines. |
 | `archive/lab/ant-nest/` | Lab page: draw where ants dig in a nest cross-section; rain floods it. | 2026-11-24 | Retired by the lab: parked since the tester did not notice the idea under test. |
 | `archive/lab/night-flock/` | Lab page: the first sheepdog page. | 2026-11-24 | Retired by the lab: Night Flock (`experiments/flock/`) is its deeper rebuild. |
 | `archive/lab/boat-b/` | Lab page: a second build of Paper Boat, six streets. | 2026-11-24 | Owner rejected it. |
