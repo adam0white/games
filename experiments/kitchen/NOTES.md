@@ -1364,3 +1364,18 @@ Phone check (`kit/check/phone.mjs kitchen`) passes on WebKit and Chromium, with 
 - A famous chef with their own look (a tall white hat, a gold name plate) instead of an ordinary guest model, and a short tasting scene before the verdict.
 - Famous chefs and robbers inside a Rush shift (the shift's rules live in `shift.js`).
 - Robbers in the line: the robber walks in with the other guests, and Lock out from the Wheel keeps them out.
+
+## Review sweep, 2026-12-02: the economy calls (lab-9xb1)
+
+An outside review of the game found six places where coins or progress did not match what the player sees. The owner's standing rule for small decisions is to take the review's recommended option; each one below is that option.
+
+- **Tidy day.** "A day with no extra ingredients" paid on a day that served nobody. It now needs at least one guest served (`story.js`, `dayEnd` carries `served`).
+- **"Fridge, then feed" missions.** Three Wheel missions (fridge, lock out, pan) said "then feed" but paid on the Wheel action alone. A goal with `then: "serve"` is now armed by the action on a guest with the asked mood and pays when that same guest is served (`story.js`; guests are named by day and place in line). In a Rush these missions no longer finish, since a Rush has no per-guest serve.
+- **Tray at the edge.** The drawn tray could slide further out than the catch counts it, so food it visibly touched was missed. The drawn tray now stops where the catch stops (`trayEdge` in `main.js`).
+- **Blender.** The fill drained to zero between slow taps, so a slow tapper could never finish. A third of each tap now stays.
+- **Staff.** Hired staff could not be let go and took a wage every day. The shop lists hired staff with the wage and a Let go button; the hire line shows the wage. Free-shift staff are not listed. Recorded as a `staff` event with `kind: 'fired'`.
+- **Rank-8 Rush targets.** The measuring fixture gave rank 8 a level-9 tray, which rank 8 cannot buy. `saveAt` now keeps every building inside the rank's cap and throws if not. Rank 8 targets measured again with `node measure.mjs lines 60`: Rush [465, 1120, 1655] to [450, 1115, 1660], Lunch [460, 1170, 1750] to [440, 1150, 1730]. Other ranks also drift by a few coins from changes since the last calibration; they are left as they were.
+
+**Pass.** `node bots.mjs` all ok, with new checks that the action alone does not pay, serving another guest does not pay, serving that guest does, and a day that fed nobody is not tidy. `npm test` 287 pass, 0 fail. New walk `walks/staff.mjs` (en and tr): the shop lists the hired cook with 26/day, Let go removes them, and the free-shift cook stays saved.
+
+**Not verified.** No person has played these. The tray edge and blender changes were not walked in a browser.

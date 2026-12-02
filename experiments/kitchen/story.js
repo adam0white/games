@@ -93,7 +93,8 @@ export function pickSpecial(save, specials, menu, seed) {
 }
 
 // Count one game event toward the open missions and today's special. Returns the missions finished by it.
-// Events: { type: 'serve', recipe, stars, tip, coins, quick } | { type: 'catch', clean } | { type: 'dayEnd', extras } | { type: 'wheel', action }
+// Events: { type: 'serve', recipe, stars, tip, coins, quick, who } | { type: 'catch', clean } | { type: 'dayEnd', extras, served } | { type: 'wheel', action, mood, who }
+// A goal with then: 'serve' ("Fridge, then feed") pays when the guest the action was used on is served: the action only arms it.
 export function count(save, ev) {
   const s = state(save), done = [];
   const add = (goal, got) => {
@@ -105,12 +106,18 @@ export function count(save, ev) {
       case 'tips': return ev.type === 'serve' ? got + (ev.tip ?? 0) : got;
       case 'coins': return ev.type === 'serve' ? got + (ev.coins ?? 0) : got;
       case 'clean_catch': return ev.type === 'catch' && ev.clean ? got + 1 : got;
-      case 'no_extra_day': return ev.type === 'dayEnd' && ev.extras === 0 ? got + 1 : got;
+      case 'no_extra_day': return ev.type === 'dayEnd' && ev.extras === 0 && (ev.served ?? 1) > 0 ? got + 1 : got;   // a day that fed nobody is not a tidy day
       case 'wheel_use': return ev.type === 'wheel' && (!goal.action || ev.action === goal.action) ? got + 1 : got;
       default: return got;
     }
   };
   for (const o of s.open) {
+    if (o.goal.then === 'serve') {
+      if (ev.type === 'wheel' && ev.who != null && add(o.goal, 0) > 0 && (!o.needsMood || ev.mood === o.needsMood)) o.armed = ev.who;
+      else if (ev.type === 'serve' && ev.who != null && o.armed === ev.who) { o.got++; delete o.armed; }
+      if (o.got >= (o.goal.n ?? 1)) done.push(o);
+      continue;
+    }
     o.got = add(o.goal, o.got);
     if (o.got >= (o.goal.n ?? 1)) done.push(o);
   }
@@ -125,7 +132,7 @@ export function count(save, ev) {
 export const specialText = (sp, dishName = d => d) => sp.textTpl.replace('{n}', sp.n).replace('{dish}', sp.goal.dish ? dishName(sp.goal.dish) : '');
 // Keep only well-formed parts of a stored story (it lives in localStorage, so it can be edited or broken).
 const num = v => typeof v === 'number' && Number.isFinite(v);
-const goalOk = g => g && typeof g === 'object' && COUNTABLE.has(g.type) && (g.n === undefined || num(g.n)) && (g.dish == null || typeof g.dish === 'string') && (g.action == null || typeof g.action === 'string');
+const goalOk = g => g && typeof g === 'object' && COUNTABLE.has(g.type) && (g.n === undefined || num(g.n)) && (g.dish == null || typeof g.dish === 'string') && (g.action == null || typeof g.action === 'string') && (g.then == null || g.then === 'serve');
 export function clean(st) {
   if (!st || typeof st !== 'object' || !Array.isArray(st.seen)) return null;
   const strs = a => Array.isArray(a) ? a.filter(x => typeof x === 'string') : [];
