@@ -13,15 +13,17 @@ no scroll on phone; choices stick; a consistent world revealed slowly.
 
 ## Tone and care
 
-Faith-inspired, not preachy, and never a claim about the hereafter. The two advisors are a conscience and a
-temptation, shown as two small lights or figures at your shoulders. No scripture, no religious names, no symbols of
+Faith-inspired, not preachy, and never a claim about the hereafter. The two advisors are two honest lights: giving
+and keeping, a sun and a moon at your shoulders. Neither is evil: the moon may be wrong but is never cruel and never
+lies (STORY.md, the moon rule). No scripture, no religious names, no symbols of
 any faith on screen. The ending is "the garden of your heart": a place grown or walled off by what you did. Both
 endings must be beautiful enough to look at; the hard one is quiet and lonely, not gory or punishing. The game never
 says "good" or "evil". Players work it out.
 
 ## The slice
 
-One run of twelve days as the keeper of a small hill village through one season. About 6 to 9 minutes.
+One season of sixteen days as the keeper of a small hill village (twelve before round 3), about 8 to 12 minutes; four
+seasons make a year, and year two goes on in the same village.
 
 **Each day**: one situation, shown as a picture first (drawn in code) and one short line ("A stranger at the gate
 at dusk."). Two advisors speak, one at each shoulder: right (a warm light) and left (a cool, attractive light). Each
@@ -42,7 +44,8 @@ flame, never a number. The heart does not track the store: you can be rich and h
 **The blur.** The two advisors start clearly different (colour, voice tone, side, wording). Each time you follow the
 left one, the two drift toward each other: colours converge, the right one's line gets shorter and fainter, the
 pictures of effects stop showing the delayed cost. Following the right one sharpens them again. At full blur they
-look alike and the sides may swap. This is the core mechanic and must be visible within the first five days for a
+look alike and the sides may swap. Since round 3 the sun stands at the right shoulder on every card while the lights
+are clear; from mid blur the shoulders are dealt per card, and a swap is shown (the two lights cross over). This is the core mechanic and must be visible within the first five days for a
 player who keeps choosing left. A player who keeps choosing right keeps clear advisors and a harder outer life.
 
 **Random tapping.** Because advisors may swap sides once blurred, and consequences chain, a random tapper drifts to a
@@ -73,7 +76,9 @@ via `kit/settings.js` (hints on/off, pace). First-time help via `kit/hint.js`. L
 1. First choice inside 20 s for a first-timer (measured in the browser).
 2. A whole season in 5 to 10 minutes at a careful pace.
 3. Bots in Node (`bots.mjs` over `sim.js`): always-right, always-left, random, alternate, "left then repent" (left for
-   6 days then right). Their endings must differ: always-right and always-left reach their own complete gardens;
+   6 days then right). Their endings must differ. Round 3 (the sun fixed at the right while clear): always-left (the
+   moon) reaches the court; a careful reader the orchard; always-right (the sun, blindly) an open garden, because some
+   cards make blind giving cost a family; tapping the right side stays under 1 season in 100 at a complete garden;
    random almost never reaches either (at most 1 in 5000); repent shows the walls turning to gates.
 4. Blur: always-left reaches full blur by day 6; always-right stays at zero; the check fails if the blur is removed.
 5. Delayed consequences: at least half of the day-1 to day-8 choices schedule a later event; every scheduled event
