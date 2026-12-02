@@ -2,7 +2,9 @@
 // a page that joins late, and a page that loses an order (the room must notice).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { runInNewContext } from 'node:vm';
 import { Hill } from '../src/hill.mjs';
 import { PROTO, decodeSealed } from '../src/protocol.mjs';
 import { Host } from '../../../experiments/cinderhill/war/host.js';
@@ -48,6 +50,28 @@ test('an order survives the wire: every field and list comes back as it went', (
   const o = { type: 8, team: 1, kind: 3, dig: 1, cells: [4, 5, 6, 7], on: false, x: -3 };
   assert.deepEqual(decodeOrder(encodeOrder(o)), { ...o, on: 0 });
   assert.deepEqual(decodeOrder(encodeOrder({ type: 1, points: [1, 2, 3, 4], under: [] })), { type: 1, points: [1, 2, 3, 4], under: [] });
+});
+
+test('the room load test requires completed seats and a compared hash', async () => {
+  const source = readFileSync(new URL('../loadtest/warbot.mjs', import.meta.url), 'utf8').replace(/^import .*$/m, '');
+  for (const [tick, result, compared, want] of [[0, 0, 0, 1], [20, 0, 0, 1], [20, 0, 1, 0], [12, 1, 1, 0]]) {
+    let now = 0, exit;
+    const timers = [];
+    runInNewContext(source, {
+      process: { argv: ['--ticks', '20'], exit: code => { exit = code; } },
+      console: { log() {} },
+      Date: { now: () => now },
+      setInterval: fn => timers.push(fn),
+      clearInterval() {},
+      fetch: async () => ({ json: async () => ({ compared, mismatches: 0 }) }),
+      NetHost: class { sim = { tick, result }; desync = null; post() {} },
+      roomLink: ({ onStatus }) => { onStatus('live'); return { leave() {} }; },
+      roomOptions: () => ({}), roomSim: () => 1,
+    });
+    now = 32000;
+    await timers.at(-1)();
+    assert.equal(exit, want, `tick ${tick}, result ${result}, compared ${compared}`);
+  }
 });
 
 test('two machine players in a room stay identical for five minutes, and a late page catches up to them', () => {

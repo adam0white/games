@@ -298,6 +298,7 @@ export function step(s, input) {
   s.events.length = 0;
   if (s.choosing || s.dead) return s;
   const dt = 1 / 60, p = s.player, N = s.nemesis; let F = me(s);
+  const rivalWasAlert = nemesisMob(s)?.alert;
   s.t += dt; s.tick++;
   if (p.safe > 0) p.safe -= dt;
   if (p.busy > 0) p.busy -= dt;
@@ -340,7 +341,6 @@ export function step(s, input) {
     const hid = C && (m.alert || m.hunt > 0 || d < range * F.stealth + F.r) && hidden(C, m, p, (M.r + F.r) * (M.look || 1)); // meadow: M.look, it looks into grass. cover: a rock between, or creeping in grass
     const sees = p.safe <= 0 && !(p.veil > 0) && !unseen(s, m, d, power > F.power) && !(m.winded > 0) && !(m.stun > 0) && (m.hunt > 0 || d < range * F.stealth * seenK(s) + F.r && Math.abs(wrap(to - m.a)) < cone) && !hid;
     if (m.alert && unseen(s, m, d, power > F.power)) m.alert = false; // skills.js: a skill that hides you (both lost in the cover merge, restored)
-    const wasAlert = m.alert;
     if (sees) { if (!m.alert && power !== F.power) s.events.push({ t: 'notice', strong: power > F.power, id: m.id, nem: !!m.nem }); m.alert = true; m.lost = 0; if (C) m.seen = { x: p.x, y: p.y }; }
     else if (m.alert) {
       const forget = T ? FORGET[N.knobs.persistence] * T.reach : 1.8, hold = T ? HOLD[N.knobs.persistence] * T.hold : 1.5;
@@ -398,7 +398,7 @@ export function step(s, input) {
     } else if (m.chase && !(m.stun > 0)) { // a stunned animal does not eat
       const gap = Math.hypot(m.chase.x - m.x, m.chase.y - m.y), reach = M.r + FORMS[m.chase.f].r;
       turn = 6; speed = M.speed * (gap < reach * PREY.close ? PREY.lunge : PREY.run); m.want = Math.atan2(m.chase.y - m.y, m.chase.x - m.x);
-      if (gap < reach * 0.8) {
+      if (!m.gone && gap < reach * 0.8) {
         m.chase.gone = true; m.fed = PREY.fed; s.mobEats++; s.events.push({ t: 'mobeat', name: FORMS[m.chase.f].name, by: M.name, x: m.chase.x, y: m.chase.y }); m.chase = null;
       }
     } else {
@@ -416,12 +416,12 @@ export function step(s, input) {
     }
     if (!m.alert) m.pounce = 0;
     if (m.old && (!hunting || m.stun > 0)) oldCalm(m);
-    if (T && wasAlert && !m.alert) { // the player got away
+    if (m.fx || s.zones.length) { speed = drive(s, m, speed); if (m.fx?.go) { turn = 7; m.chase = null; } if (m.fx?.noturn) turn = 0; }
+    if (m.stun > 0) { speed = 0; turn = 0; m.alert = false; m.chase = null; }
+    if (T && rivalWasAlert && !m.alert) {
       if (N.chase > 1.5 && power > F.power && !s.dead) { N.escapes++; s.events.push({ t: 'nemEscape', escapes: N.escapes }); }
       N.chase = 0; N.stalk = 0; N.commit = false;
     }
-    if (m.fx || s.zones.length) { speed = drive(s, m, speed); if (m.fx?.go) { turn = 7; m.chase = null; } if (m.fx?.noturn) turn = 0; }
-    if (m.stun > 0) { speed = 0; turn = 0; m.alert = false; m.chase = null; }
     if (!hunting && m.tire > 0) m.tire = Math.max(0, m.tire - dt * 1.5);
     m.a += clamp(wrap(m.want - m.a), -turn * dt, turn * dt);
     m.x = clamp(m.x + Math.cos(m.a) * speed * dt, M.r, WORLD - M.r); m.y = clamp(m.y + Math.sin(m.a) * speed * dt, M.r, WORLD - M.r);
@@ -429,7 +429,7 @@ export function step(s, input) {
     m.ph += speed * dt * 0.09;
 
     if (!m.gone && d < (M.r + F.r) * 0.85) {
-      let out = encounter(p.boost > 0 ? { power: F.power, speed: F.speed * p.boostK } : F, { power, speed: M.speed, alert: m.alert }); // a sprint or a dive also catches faster prey
+      let out = encounter(p.boost > 0 ? { power: F.power, speed: F.speed * p.boostK } : F, { power, speed, alert: m.alert });
       out = touch(s, m, out, F, power);
       if (out === 'bump') continue;
       if (out === 'die' && m.stun > 0) out = 'none'; // a stunned animal cannot bite
@@ -522,7 +522,7 @@ function usePower(s) {
   }
   const W = { ...powerFor(F), label: K.label, cd: K.cd };
   const reach = (W.reach || 0) * (1 + F.level * 0.02); let hit = 0;
-  const calm = m => { m.alert = false; m.hunt = 0; if (m.nem && s.nemesis) { s.nemesis.chase = 0; s.nemesis.stalk = 0; s.nemesis.commit = false; } }; // the rival starts its hunt again from nothing
+  const calm = m => { m.alert = false; m.hunt = 0; };
   if (W.kind === 'sting') {
     let best = null, bd = reach + F.r;
     for (const m of s.mobs) { if (m.guard > 0) continue; const d = Math.hypot(m.x - p.x, m.y - p.y) - FORMS[m.f].r; if (d < bd) { bd = d; best = m; } }

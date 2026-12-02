@@ -33,6 +33,21 @@ const fill = (vals, runs = MW.GRACE) => { const M = MW.newMeadow(); M.runs = run
 const WORST = { grass: 1, stay: 1, lead: 1, shake: 1, wary: 1, bold: 0 }; // every trait at the bound that is hardest on the player (bold helps the player; wary cuts both ways)
 const HUNTERS = { grass: 1, stay: 1, lead: 1, shake: 1 }; // the hunters at their hardest, the prey as it was
 
+{
+  const runs = (M, n, tally) => {
+    for (let i = 0; i < n; i++) M = MW.advance(M, { ...MW.newTally(), time: MW.MIN_RUN, ...tally }).meadow;
+    return M;
+  };
+  const hunt = { Wolf: { chase: 10, grass: 0, rock: 0, dash: 0, tired: 0 } };
+  const lead = hx => MW.traitsOf(runs(MW.newMeadow(), 20, { hunt, hx, runs: 100 }), 'Wolf')[T.lead];
+  claim(lead(100) > 0.9 && lead(2) < 0.05 && lead(0) < 0.05, 'interception learns consistent headings');
+  const prey = { Wolf: { met: 10, eaten: 0 } };
+  const trained = runs(MW.newMeadow(), 8, { prey, stun: { Wolf: 5 } });
+  const shake = M => MW.traitsOf(M, 'Wolf')[T.shake];
+  claim(shake(trained) > 0.8 && shake(runs(trained, 100, { prey })) < 0.01 &&
+    shake(runs(trained, 100, {})) === shake(trained), 'prey forget resistance only after unstunned encounters');
+}
+
 // ---- 1. Parity
 {
   claim(MW.makeMeadow(fill(WORST, MW.GRACE - 1)) === null, `before ${MW.GRACE} runs the page gets no meadow, whatever has been learned`);
