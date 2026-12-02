@@ -3,7 +3,7 @@
 // that overtake each other, dropped frames that are sent again, and cuts with a reconnect. They must stay identical
 // tick for tick. --mutate=late files the friend's inputs one tick early on one phone (the wrong tick): the identity
 // claims must then fail.
-import { createMatch, step, KINDS } from './sim.js';
+import { createMatch, step, KINDS, DT, LAUNCH } from './sim.js';
 import { makeBot, STRENGTHS } from './brain.js';
 import { encode, decode, delayFor, FRIEND_KINDS, DELAY, PER_TICK, TAP_CAP, sendTaps } from './net.js';
 import { blank } from './sim.js';
@@ -22,7 +22,8 @@ export function linkClaims({ claim, quick = false, late = false }) {
   // (seeds 1-40, the full deck and each duel alone, medium v hard). Baselines: main 295d12a3 gave 3675900658 over
   // 1364242 ticks; the 2026-11-29 change (three new duels, a bigger hockey puck, five launch shots, the decider flag)
   // gave 3277862346 over 1771824, the fair hockey contact (both paddles resolved together) 89572490 over 1773384, and a still seed before
-  // the hockey serve (2026-12-02) 892847938 over 1755145.
+  // the hockey serve (2026-12-02) 892847938 over 1755145, and the Hot Seed bot taking one try per pass it sees (2026-12-02,
+  // a bot change only) 3512728204 over 1768401.
   // The seven duels that change did not touch (tug, draw, sumo, catch, memory, balance,
   // swipe) still step exactly as on main 1281167c: 1264999271 over 941108 ticks, alone.
   {
@@ -36,7 +37,7 @@ export function linkClaims({ claim, quick = false, late = false }) {
       }
       const j = JSON.stringify(s.duels); h = fnv(h, j); if (old) h7 = fnv(h7, j);
     }
-    claim(h === 892847938 && ticks === 1755145, `parity: one-phone and bot play step exactly as recorded (hash ${h} over ${ticks} ticks; recorded 892847938 over 1755145)`);
+    claim(h === 3512728204 && ticks === 1768401, `parity: one-phone and bot play step exactly as recorded (hash ${h} over ${ticks} ticks; recorded 3512728204 over 1768401)`);
     claim(h7 === 1264999271 && t7 === 941108, `parity: the seven unchanged duels step exactly as on main (hash ${h7} over ${t7} ticks; main 1264999271 over 941108)`);
   }
 
@@ -183,5 +184,43 @@ export function linkClaims({ claim, quick = false, late = false }) {
     claim(share.hockey1 >= 0.85 && share.hockey6 <= 0.65 && share.hockey14 <= 0.65 && !FRIEND_KINDS.includes('hockey'), `hockey loses its skill to a delay (careful wins ${pct(share.hockey1, 1)} at 1 tick, ${pct(share.hockey6, 1)} at 6, ${pct(share.hockey14, 1)} at 14), so the friend deck leaves it out`);
     const kept = FRIEND_KINDS.filter(k => share[k + 6] >= share[k + 1] - 0.15);
     claim(kept.length === FRIEND_KINDS.length, `every duel in the friend deck keeps its skill at 6 ticks of delay (within 15 points): ${kept.length}/${FRIEND_KINDS.length}`);
+  }
+
+  // 8h. Quick Draw is left out of the friend deck too (2026-12-02): a tap lands a delay after the thumb, so a tap a little
+  // before the light lands after it. Seed 2, the bottom seat taps once a flash when the wait shows under 55 ms, the top
+  // seat never taps: on one phone the bottom loses every flash; by link (6 ticks, no network) it wins them.
+  {
+    const idle = { act: () => blank() };
+    const early = () => { let n = -1; return { act(s) { const inp = blank(), d = s.d;
+      if (s.phase === 'play' && s.kind === 'draw' && d.st === 'wait' && d.timer < 0.055 && n !== d.flashes) { n = d.flashes; inp.taps.push({ x: 0.5, y: 0.5 }); }
+      return inp; } }; };
+    const one = createMatch({ seed: 2, only: 'draw', intro: 0.1 }), a = early();
+    while (!one.over && !one.duels.length) { step(one, [a.act(one, 0), idle.act()]); one.events.length = 0; }
+    const linked = linkMatch({ seed: 2, only: 'draw', intro: 0.1, delay: 6, latency: 0, adapt: false, sendMs: 1, bots: [early(), idle] }).phones[0].s.duels[0];
+    claim(one.duels[0]?.winner === 1 && linked?.winner === 0 && !FRIEND_KINDS.includes('draw'), `a tap 55 ms before the light loses Quick Draw on one phone (winner ${one.duels[0]?.winner}) and wins it by link (winner ${linked?.winner}), so the friend deck leaves it out`);
+  }
+
+  // 8i. Seed Launch by link (2026-12-02): a player who lets go when their own meter reaches the mark scores about full
+  // marks at any delay. The release is scored on the thumb's own clock, so the page draws its own meter from that clock
+  // (main.js heldNow); the duel's shared charge runs a delay behind it. Bottom seat only, the top seat idle, 6 and 15 ticks.
+  {
+    const idle = { act: () => blank() };
+    const launcher = (own, out) => { let held = 0, shot = -1; return { act(s, side) {
+      const inp = blank(), d = s.d;
+      if (s.phase !== 'play' || s.kind !== 'launch' || s.duels.length) return inp;
+      out.score = d.scores[side]; out.shots = d.shots[side];
+      if (d.shots[side] >= LAUNCH.shots || d.shots[side] === shot) return inp; // wait for the next mark
+      held += DT;
+      if ((own ? held : d.charge[side]) >= d.targets[d.shots[side]]) { inp.releases.push({ seconds: held }); shot = d.shots[side]; held = 0; return inp; }
+      return { ...inp, held: true, heldFor: held };
+    } }; };
+    const per = {};
+    for (const own of [false, true]) for (const D of [6, 15]) {
+      const out = {};
+      linkMatch({ seed: 2, only: 'launch', intro: 0.1, delay: D, latency: 0, adapt: false, sendMs: 1, bots: [launcher(own, out), idle], limit: 40_000 });
+      per[`${own ? 'own' : 'shared'}${D}`] = out.shots ? out.score / out.shots : 0;
+    }
+    const f = v => Math.round(v);
+    claim(per.own6 >= 95 && per.own15 >= 95 && per.shared15 < 90, `Seed Launch by link: letting go at the mark on this phone's own meter scores ${f(per.own6)} a shot at 6 ticks and ${f(per.own15)} at 15 (on the duel's shared meter, a delay behind: ${f(per.shared6)} and ${f(per.shared15)})`);
   }
 }
