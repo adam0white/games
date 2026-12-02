@@ -11,6 +11,7 @@ import { dayCard } from '../../kit/daycard.js';
 import { playZoom } from '../../kit/zoom.js';
 import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
+import { askedDay } from '../../kit/seed.js';
 
 playZoom({ surface: '#c, .pad' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const t = WORDS.t;
@@ -40,7 +41,7 @@ const more = { v:1, stars:Array(LEVELS - CLASSIC).fill(0) };
 const oldMore = readJson(MORE);
 if (oldMore && Array.isArray(oldMore.stars)) more.stars = more.stars.map((_,i) => starOk(oldMore.stars[i]));
 let musicOn = read(MUSIC, '1') !== '0';
-const asked = query.get('day'), today = /^\d{4}-\d{2}-\d{2}$/.test(asked || '') ? asked : new Date().toISOString().slice(0, 10);
+const asked = query.get('day'), today = askedDay(asked);
 const freshDaily = () => ({ v:1, day:today, plays:0, best:0, won:false, rings:0, together:0, misses:0, peal:[] });
 let daily = readJson(DAILY);
 if (!daily || daily.v !== 1 || daily.day !== today || !Number.isFinite(daily.best) || !Array.isArray(daily.peal)) daily = freshDaily();

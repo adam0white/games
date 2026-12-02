@@ -4,17 +4,15 @@
 // answer is a knife edge (a nudge of 1% of travel on either control loses it).
 import { controlsOf, distanceAngle, makeBench, trace } from './bench.js';
 import { miss, search } from './solver.js';
+import { askedDay, seeded as random } from '../../kit/seed.js';
 
 let asked = null;
 try { asked = new URLSearchParams(location.search).get('day'); } catch { /* not a page */ }
 export const current = new Date().toISOString().slice(0, 10);
 // A shared link names its day; that bench plays the same for everyone, but only the real day's result is saved.
-export const today = /^\d{4}-\d{2}-\d{2}$/.test(asked || '') ? asked : current;
+export const today = askedDay(asked, current);
 
-export function random(text) { // FNV-1a into mulberry32, as the small games' home does
-  let h = 2166136261; for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  return () => { h |= 0; h = (h + 0x6D2B79F5) | 0; let x = Math.imul(h ^ (h >>> 15), 1 | h); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
-}
+export { random }; // FNV-1a into mulberry32, as the small games' home does (kit/seed.js)
 const C = [180, 196];
 const CUTS = [[0, 120, 240], [-5, 92, 224], [8, 132, 240], [0, 26, 120, 240], [-11, 105, 228]];
 const FAMILIES = [
