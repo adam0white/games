@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -30,13 +31,16 @@ test('a slug may not collide with the other root, a game, a reserved path or an 
   for (const slug of reservedPaths) fails([`experiments/${slug}/index.html`], /reserved path/);
   fails(['archive/games/hearsay/package.json', 'experiments/hearsay/index.html'], /archived name hearsay/);
   fails(['archive/prototypes/long-road/index.html', 'prototypes/long-road/index.html'], /archived name long-road/);
+  // Folded and archived pages redirect at the top level (pageMoved), so neither root may take their names again.
+  fails(['archive/experiments/boat/index.html', 'prototypes/boat/index.html'], /archived name boat/);
+  fails(['archive/lab/flame-a/index.html', 'experiments/flame-a/index.html'], /archived name flame-a/);
   fails(['experiments/Lantern/index.html'], /Invalid experiment/);
   fails(['experiments/lantern/game.js'], /Invalid experiment: experiments\/lantern/);
 });
 
 test('the real checkout plans without a collision, and a game slug may not take a reserved path', () => {
   const real = JSON.parse(readFileSync(new URL('../games.json', import.meta.url), 'utf8'));
-  assert.ok(planExperiments(new URL('..', import.meta.url).pathname, real).some(e => e.slug === 'kit'));
+  assert.ok(planExperiments(fileURLToPath(new URL('..', import.meta.url)), real).some(e => e.slug === 'kit'));
   const game = real.games[0];
   for (const slug of reservedPaths) assert.throws(() => validateRegistry({ ...real, games: [{ ...game, slug }] }), /Invalid or duplicate slug/);
 });

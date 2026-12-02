@@ -2,7 +2,7 @@ import {LOOKS,ROWS,TRAY,ALIAS,localDay,validDay,load,count,counts,addStar,place,
 import {hint} from '../../kit/hint.js';
 import * as sky from './sky.js';import * as lamps from './lamps.js';import * as garden from './garden.js';
 import {t,lang,setLang,apply} from './words.js';
-import {readJson,writeJson} from '../../kit/save.js';import {sound} from '../../kit/audio.js';import {onLeave} from '../../kit/pause.js';import {noZoom} from '../../kit/zoom.js';import {screens} from '../../kit/screens.js';import {lab,agentRun} from '../../kit/lab.js';import {home} from '../../kit/home.js';
+import {readJson,writeJson} from '../../kit/save.js';import {sound} from '../../kit/audio.js';import {onLeave,onControl} from '../../kit/pause.js';import {keyBoard,keyFocus,arrow,nearest,ring} from '../../kit/keys.js';import {playZoom} from '../../kit/zoom.js';import {screens} from '../../kit/screens.js';import {lab,agentRun} from '../../kit/lab.js';import {home} from '../../kit/home.js';
 const $=id=>document.getElementById(id),query=new URLSearchParams(location.search),override=query.get('day'),isDemo=query.has('demo'),KEY='thankful:v1';
 let today=validDay(override)?override:localDay(),state=isDemo?demo(today,Number(query.get('demo'))||0):load(readJson(KEY)),W=0,H=0,dpr=1,pan=0,drag=null,hits=[],flight=null,bloom=0,shoot=0,paused=false,card='',labelTimer,lookFade=0;
 if(LOOKS.includes(query.get('look')))state.look=query.get('look');
@@ -12,13 +12,14 @@ if(LOOKS.includes(query.get('look')))state.look=query.get('look');
 const V=query.get('v')==='b'?'b':'a',extras=V==='a';let caption=null,petals=null,arrive=0,bedAt=null,flying=0;
 let pad=null;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,renderers={sky,lamps,garden},cv=$('c'),g=cv.getContext('2d'),snd=sound({on:()=>state.sound,setup:ac=>{pad=ac.createGain();pad.gain.value=0;pad.connect(ac.destination);for(const f of [130.815,196]){const o=ac.createOscillator();o.frequency.value=f;o.connect(pad);o.start();}}}),cards=screens(['settingsCard','confirm','words']);
-noZoom();
+playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
+const keyTip=keyBoard(cv,()=>t('keys'));
 // Play recording for the game lab. One run is the day's thanks: it starts with the first thank given in this
-// visit and ends 'won' with the third. Only the kind of each thanks is sent, never the typed words.
+// visit and ends 'won' with the third. Record only the count, with no input trace.
 // Opened from the small games' home (?from=small): a way back on the settings card and under the tray, and a finished day reported there.
-const rec=home(lab('thankful',{lang}),{back:['#settingsCard .card','#ritual'],lang});let running=false,opened=0;
+const rec=home(lab('thankful',{lang,trace:false}),{back:['#settingsCard .card','#ritual'],lang});let running=false;
 rec.notice($('ritual'));rec.toggle($('settingsCard').firstElementChild);
-function recGive(k,n){if(isDemo)return;if(!running){running=true;opened=n-1;rec.start({day:today===localDay()?'today':'set',look:state.look,already:n-1,lang:lang()});}rec.event('thanks',{kind:k,n,flower:species(today,k)});if(n===3){running=false;rec.event('daily-finished',{look:state.look});rec.end('won',{thanks:3,look:state.look,kinds:(state.days[today]||[]).map(i=>i.k),flowers:(state.days[today]||[]).map(i=>species(today,i.k))});}}
+function recGive(n){if(isDemo)return;if(!running){running=true;rec.start({day:today===localDay()?'today':'set',look:state.look,already:n-1,lang:lang()});}rec.event('thanks',{n});if(n===3){running=false;rec.event('daily-finished',{look:state.look});rec.end('won',{thanks:3,look:state.look});}}
 
 // Sound and motion for every action. Each kind has its own note (a pentatonic scale), so a day is a little chord.
 const PENT=[0,2,4,7,9,12,14,16,19,21,24,26],note=k=>392*2**(PENT[Math.max(0,TRAY.indexOf(ALIAS[k]||k))]/12);
@@ -48,9 +49,9 @@ function show(name=''){card=name;cards(name);if(name==='words')setTimeout(()=>$(
 // Tomorrow's flowers for the kinds given today: a reason to come back, drawn small under the finished day.
 const nextDay=day=>{const d=new Date(`${day}T12:00:00`);d.setDate(d.getDate()+1);return localDay(d);};
 function drawTomorrow(on){const T=$('tomorrow');T.hidden=!on;if(!on)return;const next=nextDay(today),kinds=[...new Set((state.days[today]||[]).map(i=>ALIAS[i.k]||i.k))];T.querySelector('b').textContent=t('tomorrow');const row=T.querySelector('span');row.textContent='';for(const k of kinds){const f=species(next,k),el=document.createElement('i'),c=document.createElement('canvas');c.width=c.height=56;garden.flower(c.getContext('2d'),f,28,28,56,0,1.3);el.append(c,document.createTextNode(t(f)));el.title=kindName(k);row.append(el);}}
-function update(){const done=count(state,today)===3,L=NAME[state.look];apply();$('line').textContent=done?t('done'+L):t('line');const n=counts(state);const fresh=extras&&!isDemo&&Object.keys(state.days).length===0;$('info').textContent=done?(n.days===1&&n.lights===3?t('info1'):t('info',{n:n.days,f:n.lights})):fresh?t('firstTap'):'';$('tray').classList.toggle('invite',extras&&count(state,today)===0);drawTomorrow(done&&extras);$('name').textContent=t('name'+L);document.title=t('name'+L);$('ritual').classList.toggle('done',done);$('picture').hidden=!done;for(const b of $('tray').children)b.disabled=done;lookButton.textContent=t('look'+L);lookButton.setAttribute('aria-label',t('changeLook',{look:t('look'+L)}));$('sound').textContent=state.sound?t('soundOn'):t('soundOff');$('word').placeholder=t('fewWords');$('lang').lang=lang()==='tr'?'en':'tr';drawTray();}
+function update(){const done=count(state,today)===3,L=NAME[state.look];apply();keyTip.update();$('line').textContent=done?t('done'+L):t('line');const n=counts(state);const fresh=extras&&!isDemo&&Object.keys(state.days).length===0;$('info').textContent=done?(n.days===1&&n.lights===3?t('info1'):t('info',{n:n.days,f:n.lights})):fresh?t('firstTap'):'';$('tray').classList.toggle('invite',extras&&count(state,today)===0);drawTomorrow(done&&extras);$('name').textContent=t('name'+L);document.title=t('name'+L);$('ritual').classList.toggle('done',done);$('picture').hidden=!done;for(const b of $('tray').children)b.disabled=done;lookButton.textContent=t('look'+L);lookButton.setAttribute('aria-label',t('changeLook',{look:t('look'+L)}));$('sound').textContent=state.sound?t('soundOn'):t('soundOff');$('word').placeholder=t('fewWords');$('lang').lang=lang()==='tr'?'en':'tr';drawTray();}
 function refreshDay(){const day=validDay(override)?override:localDay();if(day!==today){today=day;pan=0;update();}}
-function give(k,text=''){refreshDay();if(!addStar(state,today,k,text))return false;const ac=snd.unlock();if(ac&&pad)pad.gain.setTargetAtTime(.006,ac.currentTime,2);const n=count(state,today);if(!reduced)flight={start:performance.now(),index:n-1,x:launchFrom?launchFrom.x+launchFrom.width/2:W*.5,y:launchFrom?launchFrom.y:H*.8};snd.tone([261.63,329.63,392][n-1],1.5,.055,'sine');snd.tone(note(k),.9,.025,'triangle');recGive(k,n);if(extras){caption={start:performance.now()+(reduced?0:1000),index:n-1,k};try{navigator.vibrate?.(n===3?[16,70,28]:12);}catch{}}if(n===3){bloom=performance.now();if(extras)arrive=performance.now()+1200;if(celebration(state))shoot=performance.now();}pan=0;persist();update();return true;}
+function give(k,text=''){refreshDay();if(!addStar(state,today,k,text))return false;const ac=snd.unlock();if(ac&&pad)pad.gain.setTargetAtTime(.006,ac.currentTime,2);const n=count(state,today);if(!reduced)flight={start:performance.now(),index:n-1,x:launchFrom?launchFrom.x+launchFrom.width/2:W*.5,y:launchFrom?launchFrom.y:H*.8};snd.tone([261.63,329.63,392][n-1],1.5,.055,'sine');snd.tone(note(k),.9,.025,'triangle');recGive(n);if(extras){caption={start:performance.now()+(reduced?0:1000),index:n-1,k};try{navigator.vibrate?.(n===3?[16,70,28]:12);}catch{}}if(n===3){bloom=performance.now();if(extras)arrive=performance.now()+1200;if(celebration(state))shoot=performance.now();}pan=0;persist();update();return true;}
 $('settings').onclick=()=>{sfx.open();show('settingsCard');};for(const b of document.querySelectorAll('.close'))b.onclick=()=>{sfx.close();show();};$('sound').onclick=()=>{state.sound=!state.sound;persist();update();if(state.sound){snd.release();snd.unlock();sfx.open();}else snd.hold();};$('reset').onclick=()=>{sfx.close();show('confirm');};$('clear').onclick=()=>{sfx.clear();state=load(null);snd.release();persist();pan=0;show();update();};$('wordForm').onsubmit=e=>{e.preventDefault();give('spark',$('word').value);$('word').value='';show();};
 $('lang').onclick=()=>{setLang(lang()==='tr'?'en':'tr');sfx.tick();update();};
 onLeave(()=>{paused=true;snd.hold();drag=null;});document.addEventListener('visibilitychange',()=>{if(!document.hidden){paused=false;snd.release();refreshDay();}});addEventListener('focus',()=>{paused=false;snd.release();refreshDay();});
@@ -64,11 +65,13 @@ const zoomFor=w=>Math.max(1,Math.min(2.1,(w-92)/((lastCol()+1)*COL)));
 // With more than one day, a column holds several days one above another: grow them only as far as the rows allow,
 // so a day's flowers (two radii plus a head, 20 px at zoom 1) never reach into the next day's.
 const rowCap=(z,bandH)=>days().length<2?z:Math.max(1,Math.min(z,bandH*.9/(ROWS+.5)*.95/(2*Math.min(17,bandH/ROWS*.3)+20)));
-function band(h,bottom){const top=(state.look==='sky'?84:128);return {top,bottom:Math.max(top+150,bottom)};}
+// On the screen the garden gives way to the words below it, down to 60 px tall (a short phone with today's three done, tomorrow's
+// flowers and the way to more games); the kept picture keeps its 150.
+function band(h,bottom,floor=150){const top=(state.look==='sky'?84:128);return {top,bottom:Math.max(top+floor,bottom)};}
 let zoom=zoomFor(innerWidth),bottomNow=0;
 const maxPan=()=>Math.max(0,lastCol()*COL*zoom-W+92);
 function points(day,i,time,bd,w,offset,z,items=state.days[day]||[]){const q=place(i),lc=lastCol(),col=COL*z,radius=Math.min(17,(bd.bottom-bd.top)/ROWS*.3)*z,anchor=Math.min(w-46,w/2+lc*col/2),cx=anchor+(q.x-lc-.5)*col+offset,cy=bd.top+q.y*(bd.bottom-bd.top),drift=reduced?0:Math.sin(time/2600+i)*2;return items.map((item,n)=>{const p=member(day,n);return {...p,x:cx+p.dx*radius,y:cy+p.dy*radius+drift,cx,cy,item,day,k:item.k,species:species(day,item.k),index:n,radius};});}
-function scene(ctx,w,h,offset,time,bottom,z,animate=false){const r=renderers[state.look],bd=band(h,bottom),t=reduced?0:time;r.background(ctx,w,h,t,bd,offset);const found=[],all=days();let mine=null;const garden_=extras&&state.look==='garden',left=3-count(state,today);if(animate){bedAt=null;flying=0;}
+function scene(ctx,w,h,offset,time,bottom,z,animate=false){const r=renderers[state.look],bd=band(h,bottom,animate?60:150),t=reduced?0:time;r.background(ctx,w,h,t,bd,offset);const found=[],all=days();let mine=null;const garden_=extras&&state.look==='garden',left=3-count(state,today);if(animate){bedAt=null;flying=0;}
 if(garden_&&left>0){const i=all.indexOf(today),full=points(today,i,t,bd,w,offset,z,[{k:'spark'},{k:'spark'},{k:'spark'}]);const p0=full[0],depth=p0?.82+.36*(p0.cy-bd.top)/Math.max(1,bd.bottom-bd.top):1,root=p0&&{x:full.reduce((n,p)=>n+p.x,0)/3,y:Math.max(...full.map(p=>p.y))+p0.radius*1.05*depth};
 // Only where it is clear of the words below the garden (a short screen leaves the garden little room).
 if(root&&p0.cx>-60&&p0.cx<w+60&&(!animate||root.y<lineTop-p0.radius*.6)){garden.bed(ctx,root,left,t,p0.radius,z,reduced||!animate);if(animate)bedAt={...root,seeds:left};}}
@@ -84,6 +87,7 @@ if(bloom&&mine&&mine[0]){const u=(time-bloom)/2400;if(u>1)bloom=0;else{const c=m
 if(shoot&&!reduced){const u=(time-shoot-900)/1300;if(u>1)shoot=0;else if(u>0){const x=W*(.05+u*.9),y=H*(.08+u*.14),gr=g.createLinearGradient(x-90,y-22,x,y);gr.addColorStop(0,'rgba(255,240,200,0)');gr.addColorStop(1,'rgba(255,240,200,.9)');g.strokeStyle=gr;g.lineWidth=2;g.beginPath();g.moveTo(x-90,y-22);g.lineTo(x,y);g.stroke();}}
 if(petals&&!reduced&&!garden.burst(g,petals,time))petals=null;
 if(caption&&mine&&mine[caption.index]){const u=(time-caption.start)/1000,p=mine[caption.index];if(u>3.2)caption=null;else if(u>0){const a=Math.min(1,u/.3)*Math.min(1,(3.2-u)/.6),x=Math.max(70,Math.min(W-70,p.x)),y=p.y-24*Math.sqrt(zoom)-14-(reduced?0:u*6);g.textAlign='center';g.fillStyle=`rgba(255,246,222,${a})`;g.font='italic 16px Georgia, serif';g.fillText(t(p.species),x,y);g.font='12px system-ui, sans-serif';g.fillStyle=`rgba(255,246,222,${a*.7})`;g.fillText(p.item.t||kindName(p.k),x,y+16);}}
+{const kh=keyFocus(cv)&&keyHit();if(kh)ring(g,kh.x,kh.y,Math.max(16,18*Math.sqrt(zoom)));}
 $('older').style.visibility=maxPan()>0&&!flight?'visible':'hidden';
 }
 const fmt=day=>new Date(`${day}T12:00:00`).toLocaleDateString(lang()==='tr'?'tr-TR':'en-GB',{weekday:'short',day:'numeric',month:'short'}).replaceAll(',','');
@@ -107,3 +111,10 @@ if(agentRun())window.__thankful={picture,get state(){return state;},give,get tod
 addEventListener('pointerdown',()=>{const ac=snd.unlock();if(ac&&pad)pad.gain.setTargetAtTime(.006,ac.currentTime,2);},{once:true});
 
 addEventListener('keydown',e=>{if(e.key==='Escape'&&card){show();$('settings').focus();}});
+// Keys on the garden: arrows move a ring from flower to flower (Left past the oldest one in view visits older days, Right
+// comes back), Enter or Space reads that flower's note and date as a tap on it does, Escape puts the note away.
+let keySel=null;const keyHit=()=>keySel&&hits.find(p=>p.day===keySel.day&&p.index===keySel.index);
+addEventListener('keydown',e=>{if(onControl(e)||e.target!==cv||card||e.altKey||e.ctrlKey||e.metaKey)return;const k=arrow(e),cur=keyHit();
+ if(k){e.preventDefault();refreshDay();const n=cur?nearest(hits,hits.indexOf(cur),k):hits.length-1;if(n>=0){keySel={day:hits[n].day,index:hits[n].index};sfx.tick();}else if(k[0])pan=Math.max(0,Math.min(maxPan(),pan-k[0]*COL*zoom));return;}
+ if((e.key==='Enter'||e.key===' ')&&cur){e.preventDefault();if(e.repeat)return;label(cur);sfx.flower(cur.k);garden.poke(cur.day,cur.index,performance.now());}
+ else if(e.key==='Escape'&&!$('label').hidden){$('label').hidden=true;}});

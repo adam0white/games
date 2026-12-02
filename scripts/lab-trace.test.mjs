@@ -233,6 +233,12 @@ async function typing(source) {
   p.fire('click', { target: go });
   p.fire('keydown', { target: p.body, key: 'ArrowLeft', code: 'ArrowLeft' });
   p.fire('error', { message: 'boom at https://play.adamwhite.work/pitch/?room=QWER7', error: { stack: 'Error: boom\n at f (https://play.adamwhite.work/pitch/main.js?room=QWER7:3:9)' } });
+  // A message that quotes the typed name: a Chromium stack whose message runs over two lines, a WebKit stack (no message
+  // line), and a bare string.
+  const [first, last] = secret.split(' ');
+  p.fire('error', { message: `Uncaught TypeError: ${secret}`, error: { name: 'TypeError', stack: `TypeError: no seat for ${first}\n${last} at 4:2\n    at join (https://play.adamwhite.work/pitch/room.js:12:5)` } });
+  p.fire('unhandledrejection', { reason: { name: 'Error', message: `bad ${secret}`, stack: `join@https://play.adamwhite.work/pitch/room.js:9:2\nsend@https://play.adamwhite.work/pitch/room.js:1:1` } });
+  p.fire('unhandledrejection', { reason: `no room for ${secret}` });
   rec.end('quit', {});
   await settle(() => seen.some(r => r.kind === 'events'));
   return { seen, secret };
@@ -246,12 +252,27 @@ function assertNoText({ seen, secret }) {
   for (const part of [secret, ...secret.split(' '), 'KeyZ', 'KeyQ', 'Zelda', 'QWER7', 'room=', 'play.adamwhite.work']) assert.ok(!text.includes(part), `"${part}" is not sent`);
   const tap = tr.find(x => x[1] === 'b');
   assert.deepEqual(tap.slice(2), ['Join …', 'join'], 'the button by its words, with the typed name cut out, and its id');
-  const err = tr.find(x => x[1] === 'err');
-  assert.equal(err[3], 'boom at /pitch/'); assert.match(err[4], /\/pitch\/main\.js/);
+  const errs = tr.filter(x => x[1] === 'err');
+  assert.deepEqual(errs.map(x => x[3]), ['Object', 'TypeError', 'Error', 'String'], 'each error by its kind only, never its message');
+  assert.equal(errs[0][4], 'at f (/pitch/main.js:3:9)');
+  assert.equal(errs[1][4], 'at join (/pitch/room.js:12:5)', 'a message line is not a frame, also when it runs over two lines');
+  assert.equal(errs[2][4], 'join@/pitch/room.js:9:2 | send@/pitch/room.js:1:1');
+  assert.equal(errs[3][4], '');
 }
 
 test('the input trace never contains what was typed in a text field', async () => {
   assertNoText(await typing());
+});
+
+test('known bad case: a lab.js that sends the error message fails the no-text check', async () => {
+  const broken = mutate("put('err', where, name, scrub(stack, 400))", "put('err', where, name, scrub(stack, 400), JSON.stringify(e2m))").replace('const oops = (where, name, stack) =>', 'let e2m = []; const oops = (where, name, stack) =>')
+    .replace("const r = e?.reason; oops(", "const r = e?.reason; e2m = r?.message ?? r; oops(");
+  await assert.rejects(async () => assertNoText(await typing(broken)), /not sent/);
+});
+
+test('known bad case: a lab.js that keeps every stack line fails the no-text check', async () => {
+  const broken = mutate('.filter(l => FRAME.test(l))', '');
+  await assert.rejects(async () => assertNoText(await typing(broken)), /not sent|kind|frame/);
 });
 
 test('known bad case: a lab.js that records key codes inside fields fails the no-text check', async () => {
@@ -259,26 +280,69 @@ test('known bad case: a lab.js that records key codes inside fields fails the no
   await assert.rejects(async () => assertNoText(await typing(broken)), /key|not sent/);
 });
 
-test('nothing is traced before the notice or while recording is off, and switching off forgets the buffers', async () => {
+// A run that saw recording switched off is never sent, even if recording comes back on before it ends; nor is a run that
+// started while recording was off (its start, its time and its events). The next run records.
+async function switching(source) {
   const p = page();
-  const { mod, seen, fetch } = await lab();
+  const { mod, seen, fetch } = await lab(source);
   const rec = mod.lab('lantern', { fetch });
   p.fire('pointerdown', { clientX: 1, clientY: 1 }); // no listeners yet
   rec.notice(p.el('DIV'));
   const pause = p.el('DIV'); rec.toggle(pause);
-  rec.start({});
-  p.fire('pointerdown', { clientX: 10, clientY: 10 });
   const input = pause.children[0].children[0];
+  rec.start({ mark: 'switched_off_mid_run' });
+  p.fire('pointerdown', { clientX: 10, clientY: 10 });
   input.checked = false; input.listeners.change();
   p.fire('pointerdown', { clientX: 20, clientY: 20 });
   input.checked = true; input.listeners.change();
   p.fire('pointerdown', { clientX: 40, clientY: 40 });
   rec.end('dawn', {});
-  await settle(() => seen.some(r => r.kind === 'events'));
+  await new Promise(d => setTimeout(d, 150)); // a send of that run would have gone by now
+  input.checked = false; input.listeners.change();
+  clock += 1000; const offAt = clock;
+  rec.start({ mark: 'before_consent_479' }); rec.event('buy', { mark: 'event_while_off' });
+  input.checked = true; input.listeners.change();
+  p.fire('pointerdown', { clientX: 60, clientY: 60 });
+  rec.end('dawn', {});
+  clock += 1000;
+  rec.start({ mark: 'after' }); p.fire('pointerdown', { clientX: 80, clientY: 80 }); rec.end('dawn', {});
+  await settle(() => seen.some(r => r.data?.start?.mark === 'after') && seen.some(r => r.kind === 'events'));
+  return { seen, offAt };
+}
+
+test('nothing is traced before the notice or while recording is off; a run that saw it off is never sent', async () => {
+  const { seen, offAt } = await switching();
+  const text = JSON.stringify(seen);
+  for (const mark of ['switched_off_mid_run', 'before_consent_479', 'event_while_off']) assert.ok(!text.includes(mark), `${mark} is not sent`);
+  assert.ok(!seen.some(r => r.data?.started === offAt), 'the start time of the run begun while off is not sent');
+  const runs = joinRuns(seen);
+  assert.equal(runs.length, 1, 'only the run that started with recording on');
+  assert.equal(runs[0].data.start.mark, 'after');
+  assert.deepEqual(runs[0].data.trace.filter(x => x[1] === 'd').map(x => x[2]), [200], 'only the press made in that run');
+  assert.equal(runs[0].data.env.device, 'phone');
+  assert.equal(runs[0].data.env.idFrom, 'switch', 'the id made by switching back on says so (lab-43n)');
+});
+
+test('known bad case: a lab.js that keeps a run begun while off fails it', async () => {
+  const broken = mutate('const dark = !allowed();', 'const dark = false;');
+  await assert.rejects(async () => { const { seen } = await switching(broken); assert.ok(!JSON.stringify(seen).includes('before_consent_479'), 'not sent'); }, /not sent/);
+});
+
+test('trace: false keeps no input in the trace, only page errors, hide and show', async () => {
+  const p = page();
+  const { mod, seen, fetch } = await lab();
+  const rec = mod.lab('pair', { fetch, trace: false });
+  rec.notice(p.el('DIV'));
+  const keep = p.el('BUTTON', { id: 'keep', textContent: 'Keep on this phone' });
+  p.fire('click', { target: keep });
+  rec.start({ mode: 'mix' }); p.fire('pointerdown', { clientX: 10, clientY: 10 }); p.fire('click', { target: keep });
+  p.fire('error', { message: 'x', error: { name: 'TypeError', stack: 'TypeError: x\n    at f (https://play.adamwhite.work/pair/main.js:3:9)' } });
+  rec.end('finished', { score: 7 });
+  await settle(() => seen.some(r => r.data?.final));
   const [run] = joinRuns(seen);
-  assert.deepEqual(run.data.trace.filter(x => x[1] === 'd').map(x => x[2]), [100], 'only the press made after recording came back on');
-  assert.equal(run.data.env.device, 'phone');
-  assert.equal(run.data.env.idFrom, 'switch', 'the id made by switching back on says so (lab-43n)');
+  assert.deepEqual(run.data.trace.map(x => x[1]), ['err'], 'no taps, keys or buttons; the page error stays');
+  assert.ok(!JSON.stringify(seen).includes('keep'), 'the button is not named');
+  assert.deepEqual([run.data.start, run.data.summary, run.data.env.device], [{ mode: 'mix' }, { score: 7 }, 'phone']);
 });
 
 // lab-43n: only an id made by switching recording back on is marked; a first visit, and a first tick under a browser
@@ -306,7 +370,7 @@ test('a first visit and a first tick under Do Not Track are not marked as a swit
 });
 
 test('known bad case: marking every new id after a tick also marks a first tick under Do Not Track', async () => {
-  const broken = mutate("if (get('localStorage', OFF) === '1' && !isHex(get('localStorage', PLAYER)))", "if (!isHex(get('localStorage', PLAYER)))");
+  const broken = mutate("if ((optedOutHere || get('localStorage', OFF) === '1') && !isHex(get('localStorage', PLAYER)))", "if (!isHex(get('localStorage', PLAYER)))");
   const p = page(); navigator.doNotTrack = '1';
   const { mod, seen, fetch } = await lab(broken);
   const rec = mod.lab('lantern', { fetch }); rec.notice(p.el('DIV'));

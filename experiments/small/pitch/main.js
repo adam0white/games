@@ -3,8 +3,9 @@ import { t, lang, apply as applyWords, setLang, dateLabel, rungName } from './wo
 import { PUZZLES } from './puzzles.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { sound } from '../../kit/audio.js';
-import { onLeave, isPauseKey } from '../../kit/pause.js';
-import { noZoom } from '../../kit/zoom.js';
+import { onLeave, isPauseKey, onControl } from '../../kit/pause.js';
+import { keyBoard, keyFocus, arrow, ring } from '../../kit/keys.js';
+import { playZoom } from '../../kit/zoom.js';
 import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
 import { lab } from '../../kit/lab.js';
@@ -15,7 +16,7 @@ import { withSrc } from '../../kit/friend.js';
 import { langLabel } from '../../kit/lang.js';
 import { feedback } from '../../kit/fx.js';
 
-noZoom();
+playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const KEY = 'pitch:v1';
 const INK = ['#1d4fb8', '#c4302b'], GRAPHITE = '#4b4a47', PAPER = '#f6f1e4', GRID = '#a9c3e099';
 const HUMAN_MS = 150, BOT_MS = 250, BOT_WAIT = 380, DEMO_MS = 420;
@@ -280,6 +281,7 @@ function drawEffects(ball) {
     ctx.fillText(againPop.n > 1 ? t('againN', { n: againPop.n }) : t('again'), againPop.p.x, againPop.p.y - L.cell * (0.45 + 0.6 * k));
     ctx.globalAlpha = 1;
   }
+  if (keyFocus(canvas) && canTap() && legal(s).includes(keyDir)) { const p = viewBall(target(s, keyDir)); ring(ctx, p.x, p.y, Math.max(14, L.cell * 0.4)); }
   if (missRing && clock - missRing.t < 380) {
     const k = (clock - missRing.t) / 380;
     ctx.globalAlpha = 0.5 * (1 - k); ctx.strokeStyle = GRAPHITE; ctx.lineWidth = 2;
@@ -313,7 +315,7 @@ function busy() { return !!anim || queue.length > 0 || paused || screen !== 'pla
 function canTap() {
   return !!s && mode !== 'demo' && !paused && screen === 'play' && !ended && !queue.length && s.winner < 0 && !isBot(s.turn)
     && ((mode !== 'daily' && mode !== 'puzzle') || s.turn === 0) && (!anim || anim.player === s.turn)
-    && (mode !== 'table' || (roomSeat === s.turn && room.status === 'live' && !room.waiting && roomSeats[1 - roomSeat]));
+    && (mode !== 'table' || (roomSeat === s.turn && room.status === 'live' && !room.waiting && !!roomSeats[1 - roomSeat]));
 }
 function later(ms, fn) { after.push({ at: clock + ms, fn }); }
 
@@ -902,6 +904,7 @@ canvas.addEventListener('pointerup', e => {
   const g = drag; drag = null;
   if (!canTap()) return;
   const b = viewBall(s.ball);
+  if (!g.moved && Math.hypot(e.clientX - b.x, e.clientY - b.y) < L.cell * 0.35) return;
   const d = g.moved ? aimFrom(e.clientX - b.x, e.clientY - b.y) : nearest(e.clientX, e.clientY);
   if (d < 0) {
     // A tap that reaches no point: a ring where the finger was and a dull tick, so the tap is not lost in silence.
@@ -915,6 +918,22 @@ canvas.addEventListener('pointerup', e => {
   } else startSegment(d, HUMAN_MS);
 });
 canvas.addEventListener('pointercancel', () => { drag = null; });
+// Keys: arrows step a ring round the legal points next to the ball, Enter or Space draws the line to it (as a tap there).
+let keyDir = -1;
+const keyTip = keyBoard(canvas, () => t('keys'));
+function keyDirs() {
+  const b = viewBall(s.ball), ang = d => { const p = viewBall(target(s, d)); return Math.atan2(p.y - b.y, p.x - b.x); };
+  return legal(s).sort((a, c) => ang(a) - ang(c));
+}
+function keyMove(e) {
+  if (onControl(e) || e.target !== canvas || !canTap()) return;
+  const k = arrow(e);
+  if (k) { e.preventDefault(); const ds = keyDirs(), i = ds.indexOf(keyDir); if (ds.length) keyDir = ds[i < 0 ? 0 : (i + (k[0] + k[1] > 0 ? 1 : -1) + ds.length) % ds.length]; return; }
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  e.preventDefault(); if (e.repeat || !legal(s).includes(keyDir)) return;
+  const d = keyDir; keyDir = -1;
+  if (mode === 'table') { snd.unlock(); if (room.move([d])) watchRoomLag(); } else startSegment(d, HUMAN_MS);
+}
 
 function pause() {
   if (paused || screen !== 'play' || mode === 'demo' || !s) return;
@@ -985,7 +1004,7 @@ $('next').onclick = () => { show(null); game++; kickOff(); };
 $('savePic').onclick = savePicture;
 $('soundMenu').onclick = toggleSound;
 $('soundPause').onclick = toggleSound;
-addEventListener('keydown', e => { if (isPauseKey(e)) { if (paused) resume(); else pause(); } });
+addEventListener('keydown', e => { if (isPauseKey(e)) { if (paused) resume(); else pause(); return; } keyMove(e); });
 addEventListener('resize', layout);
 onLeave(() => {
   if (mode !== 'table') pause();
@@ -1006,7 +1025,7 @@ hint(canvas, {
 
 // Every visible word again after the language changes: static markup, then text the page sets from code.
 function retext() {
-  applyWords();
+  applyWords(); keyTip.update();
   for (const id of ['langMenu', 'langPause']) langLabel($(id), lang());
   document.title = t('title');
   $('pic').alt = t('pictureAlt');

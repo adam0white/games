@@ -2,16 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#241a46" id="theme">
 <title data-i18n="title"></title>
 <style>
-  html, body { margin: 0; height: 100%; background: #241a46; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #241a46; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   body { font: 17px/1.4 ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', sans-serif; color: #fff4dc; }
   canvas#c { display: block; width: 100vw; height: 100dvh; touch-action: none; }
   .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; }
   .screen.on { display: grid; }
-  .screen > div { box-sizing: border-box; max-width: 22em; width: calc(100% - 24px); max-height: 100dvh; overflow-y: auto; touch-action: pan-y;
+  .screen > div { box-sizing: border-box; max-width: 22em; width: calc(100% - 24px); max-height: 100dvh; overflow-y: auto; touch-action: manipulation;
     padding: calc(12px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom)); pointer-events: auto; }
   .veil { background: #1a1233cc; }
   #menu.veil { background: linear-gradient(#1a1233ee, #1a123388 45%, #1a1233ee); }
@@ -56,7 +56,7 @@
   /* The result card fills the screen: the story scrolls in the middle and the buttons stay at the bottom, so Next is
      at the same place whatever the strip, the chapter line or the week above it need. */
   #done > div { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
-  #done .result-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; touch-action: pan-y; }
+  #done .result-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; touch-action: manipulation; }
   #done .result-body > div { margin: auto 0; }
   #done .result-actions { flex: none; }
   #done .result-actions p { margin: .1em 0; }
@@ -82,7 +82,7 @@
   #share { min-width: 9em; }
   /* A daily result has two share buttons on one row: the postcard and the spoiler-free Share today (kit/daycard.js). */
   #done p:has(> #shareDay:not([hidden])) button { min-width: 0; padding-inline: .8em; }
-  #postcardDialog { box-sizing: border-box; width: min(95vw, 480px); max-height: 92dvh; overflow-y: auto; touch-action: pan-y; padding: 14px; text-align: center; color: #fff4dc; background: #281e3d; border: 2px solid #ffd98a; border-radius: 18px; }
+  #postcardDialog { box-sizing: border-box; width: min(95vw, 480px); max-height: 92dvh; overflow-y: auto; touch-action: manipulation; padding: 14px; text-align: center; color: #fff4dc; background: #281e3d; border: 2px solid #ffd98a; border-radius: 18px; }
   #postcardDialog::backdrop { background: #130d24dc; }
   #cardPreview canvas { display: block; width: 100%; height: auto; border-radius: 10px; }
   #postcardDialog:has(#manualShare:not([hidden])) #cardPreview canvas {
@@ -160,6 +160,7 @@
   <h2 data-i18n="paused"></h2>
   <p><button id="resume" class="main" data-i18n="resume"></button></p>
   <p><button id="restart" data-i18n="restart"></button><button id="toMenu" data-i18n="menu"></button></p>
+  <p><button id="pauseHint" data-i18n="hintNow" hidden></button></p>
   <div id="options"></div>
   <div class="settings">
     <button id="sound2"></button>
@@ -195,8 +196,10 @@ import { MAX_HOPS, walk, refuse, hint as hintRoute, stars as starsFor, same, dai
 import { token, villager, badge, bubble, backdrop, lanterns, barrier, look, emblem, sun, change, shape, tapHand, WIDE, BOARD_HALF, COLOUR, INK, CREAM, roundRect, setMarks } from './art.js';
 import { readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
-import { onLeave, isPauseKey } from '../kit/pause.js';
+import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
+import { keyBoard, keyFocus, arrow as arrowKey, nearest, ring } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
+import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 import { lab, agentRun } from '../kit/lab.js';
 import { home } from '../kit/home.js';
 import { langLabel } from '../kit/lang.js';
@@ -225,6 +228,22 @@ const KEY = 'grapevine-save';
 // dailyLate: best stars for a date's village solved on a later day) default here, so an old save loads as it was.
 // `daily` keeps only villages solved on their own day, so the streak counts days played on the day.
 const save = { v: 1, sound: true, best: {}, opened: 1, daily: {}, dailyHops: {}, dailyTier: {}, bestStreak: 0, dailyLate: {}, ...readJson(KEY, {}) };
+// Another tab may have moved on, and this tab may hold a win whose write failed: the reread keeps the better of each
+// (2026-12-02: a failed write let the next reread drop the earlier win).
+const most = (mine = {}, theirs = {}, pick = Math.max) => {
+  const out = { ...mine };
+  for (const [k, v] of Object.entries(theirs ?? {})) out[k] = k in out ? pick(out[k], v) : v;
+  return out;
+};
+const freshSave = () => {
+  const mine = structuredClone(save), theirs = readJson(KEY, {}) ?? {};
+  Object.assign(save, theirs);
+  for (const k of ['best', 'daily', 'dailyLate']) save[k] = most(mine[k], theirs[k]);
+  save.dailyHops = most(mine.dailyHops, theirs.dailyHops, Math.min);
+  save.dailyTier = { ...mine.dailyTier, ...theirs.dailyTier };
+  save.opened = Math.max(mine.opened || 1, theirs.opened || 1);
+  save.bestStreak = Math.max(mine.bestStreak || 0, theirs.bestStreak || 0);
+};
 const store = () => writeJson(KEY, save);
 // More villages, the endless run after the levels, keeps its own key so grapevine-save never changes shape.
 // at: the next village; run: villages solved in a row, each the first time, without a hint; best: the longest run;
@@ -233,7 +252,12 @@ const MORE_KEY = 'grapevine-more';
 // pin: { n, t } the tier the current village was first opened at, so a reload or Again after the player learns a new
 // piece shows the same board. Another tab may have moved on: every change reads the key again first (freshMore).
 const moreSave = { v: 1, at: 1, run: 0, best: 0, solved: 0, hinted: 0, pin: null, ...readJson(MORE_KEY, {}) };
-const freshMore = () => Object.assign(moreSave, readJson(MORE_KEY, {}));
+const freshMore = () => {
+  const mine = { ...moreSave };
+  Object.assign(moreSave, readJson(MORE_KEY, {}));
+  if (mine.at > moreSave.at) Object.assign(moreSave, { at: mine.at, run: mine.run, solved: Math.max(mine.solved, moreSave.solved) });
+  moreSave.best = Math.max(mine.best, moreSave.best);
+};
 const storeMore = () => writeJson(MORE_KEY, moreSave);
 // The tier of More village n: the pinned one for the current village, else the player's daily tier now.
 function moreTier(n) {
@@ -293,7 +317,8 @@ const voice = kind => { // each kind of villager says something as they pass it 
 // reported there (kit/home.js).
 const rec = home(lab('grapevine', { lang }), { slug: 'grapevine', back: ['#menu .more-row', '#done .result-actions'], lang });
 // Share today (kit/daycard.js): the daily village's stars; never the route, the hops or the news (the postcard has those).
-const dayButton = dayShare($('shareDay'), () => mode === 'daily' && result === 'won' ? dayCard({ game: 'grapevine', day: dailyKey, lang: lang(), marks: starMarks(lastStars), score: { n: lastStars, of: 3 } }) : '', { lang });
+// The card links to the game itself: /today/ leaves out Grapevine on a device that has never opened it (2026-12-02).
+const dayButton = dayShare($('shareDay'), () => mode === 'daily' && !practice() && result === 'won' ? dayCard({ game: 'grapevine', day: dailyKey, lang: lang(), marks: starMarks(lastStars), score: { n: lastStars, of: 3 }, link: '/grapevine/' }) : '', { lang });
 // Options a player can change (kit/settings.js), each with a default; every run records the values in use.
 //   pace: how fast the news travels from villager to villager (ticks per hop: calm 24, normal 18, quick 10);
 //   hints: after how many wrong deliveries the hint button appears ('off': never);
@@ -308,8 +333,8 @@ setMarks(set.get('marks'));
 const notice = rec.notice($('menu').firstElementChild);
 const recording = rec.toggle($('paused').firstElementChild);
 const noticeText = document.createElement('span');
-if (notice) {
-  const link = notice.querySelector('a');
+const link = notice?.dataset.style ? null : notice?.querySelector('a');
+if (link) {
   link.dataset.i18n = 'privacy';
   notice.replaceChildren(noticeText, ' ', link);
 }
@@ -390,8 +415,11 @@ let screen = 'menu', paused = false, t = 0, acc = 0, last = performance.now();
 let moreClean = false; // the last More win added to the run
 let mode = 'level', index = 0, dailyKey = null, moreN = 0; // index: 0-based level; moreN: the More village
 // The level name the play records use: a number, daily-<date> or more-<village>.
+// ?seed= makes another board on today's date: practice, so it writes no stars, hops or streak and offers no day card
+// (2026-12-02: a ?seed= board left a 5-hop record on a day whose own board needs 8).
+const practice = () => mode === 'daily' && !late && urlSeed !== null;
 const recLevel = () => mode === 'daily' ? `daily-${dailyKey}` : mode === 'more' ? `more-${moreN}` : index + 1;
-let route = [], trail = null, sends = 0, fails = 0, hints = 0, hintAt = 0, touched = false, startT = 0;
+let route = [], trail = null, sends = 0, fails = 0, asked = false, hints = 0, hintAt = 0, hintShown = [], touched = false, startT = 0;
 let sending = null, result = null, wrong = null, lastStars = 0;
 let react = [], refuseT = [], happyT = 0, puzzledT = 0, particles = [], shake = 0, ripples = [], grow = 0, gone = [];
 let endTimer = -1, stripT = 0, sentRoute = null;
@@ -418,12 +446,13 @@ const nowMemo = () => sending ? sending.memos[sending.i] : trail.state.memo;
 // A date already played before tiers existed stays on the first tier.
 function dailyTier(key) {
   if (urlTier !== null) return urlTier;
+  freshSave();
   if (save.dailyTier[key] === undefined) { save.dailyTier[key] = save.daily[key] ? 0 : tierFor(save.opened); store(); }
   return save.dailyTier[key];
 }
 
 function begin(i, how = 'level', day = null) {
-  snd.unlock();
+  snd.unlock(); keyAt = -1;
   mode = how;
   if (how === 'daily') {
     dailyKey = inWeek(day) ? day : today();
@@ -447,7 +476,7 @@ function begin(i, how = 'level', day = null) {
   introT = mode === 'level' && INTRO[i + 1] ? 1 : 0;
   bannerT = mode === 'level' && CHAPTERS.some(([a]) => a === i + 1) && i > 0 ? 1 : 0;
   route = [level.from]; trail = walk(level, route);
-  sends = 0; fails = 0; hints = 0; hintAt = 0; touched = false; startT = t;
+  sends = 0; fails = 0; asked = false; hints = 0; hintAt = 0; hintShown = []; touched = false; startT = t;
   sending = null; result = null; wrong = null; endTimer = -1; sentRoute = null;
   react = level.nodes.map(() => 0); refuseT = level.nodes.map(() => 0); gone = level.nodes.map(() => 0);
   happyT = 0; puzzledT = 0; particles = []; ripples = []; grow = 1; sparks = []; morphs = []; waves = [];
@@ -499,13 +528,14 @@ function refused(v, why) {
   if (why === 'far' || why === 'done' || why === 'long' || why === 'teller') {
     // not next to the end of the route: the end shakes and the villagers it can reach light up (see refusalCue)
     refuseT[end] = 1;
-    cue = why === 'far' ? 'notNext' : '';
+    cue = why === 'far' ? 'notNext' : why === 'long' ? 'tooLong' : '';
     tone(220, 0.08, 0.05, 'sine');
   } else if (why === 'oneway' || why === 'shut') {
     // a lane that runs the other way, or a shut gate: the path itself flashes red; a lane gets a no-entry sign,
     // a gate's barrier rattles
     laneFlash = { a: end, b: v, t: 1, why };
-    cue = why === 'shut' ? 'gateShut' : 'oneWay';
+    // A board with no bell keeps its gate shut: send the player another way (2026-12-02: the cue named a missing bell).
+    cue = why === 'shut' ? (level.nodes.some(n => n.kind === 'bell') ? 'gateShut' : 'gateShutNoBell') : 'oneWay';
     tone(why === 'shut' ? 180 : 200, 0.14, 0.06, 'square', -30);
     if (!reduced) shake = Math.max(shake, 2);
   } else {
@@ -545,6 +575,10 @@ canvas.addEventListener('pointerdown', e => {
   const reset = result === 'wrong' ? resetSpot() : null, near = nodeAt(x, y, R * 1.6);
   const v = reset && Math.hypot(x - reset.x, y - reset.y) < 24 && (near < 0 || near === level.from) ? level.from : near;
   if (v < 0) { tone(660, 0.04, 0.03, 'sine'); return; }
+  tap(v);
+});
+// A tap on a villager, or Enter on the one in the keys' ring.
+function tap(v) {
   if (v === level.from) { if (route.length > 1) tone(300, 0.1, 0.05, 'sine'); setRoute([level.from]); react[v] = 0.6; return; }
   const at = route.lastIndexOf(v);
   // A villager already on the route: if the route can go on to them (a loop back), it does; otherwise the route is cut there.
@@ -554,9 +588,13 @@ canvas.addEventListener('pointerdown', e => {
     setRoute(route.slice(0, at + 1)); tone(SCALE[Math.max(0, at - 1)] / 2, 0.1, 0.05, 'sine'); return;
   }
   // the route already ends here; at the listener (a full hint leaves it there) a tap sends it on release
-  if (at === route.length - 1) { if (v === level.to) finger.reached = true; react[v] = 0.4; tone(SCALE[Math.min(SCALE.length - 1, at)], 0.06, 0.04); return; }
+  if (at === route.length - 1) { if (v === level.to && finger) finger.reached = true; react[v] = 0.4; tone(SCALE[Math.min(SCALE.length - 1, at)], 0.06, 0.04); return; }
   enter(v);
-});
+}
+// Keys: arrows move a ring from villager to villager, Enter or Space adds the one in it (the same as a tap), Enter on the
+// listener at the route's end sends. The ring shows only while the board has keyboard focus.
+let keyAt = -1;
+const keyTip = keyBoard(canvas, () => word('keys'));
 canvas.addEventListener('pointermove', e => {
   if (!finger || e.pointerId !== finger.id || screen !== 'play' || paused || sending || result === 'won') return;
   // sample the finger's path so a quick drag cannot skip over a villager
@@ -568,16 +606,20 @@ canvas.addEventListener('pointermove', e => {
   }
   finger.x = x; finger.y = y;
 });
+// The message goes when the finger lifts on the listener; lifted elsewhere, the vine stays for a tap on the listener
+// (2026-12-02: a finger that passed the listener and lifted in empty space still sent it).
 const lift = e => {
   if (!finger || e.pointerId !== finger.id) return;
   const reached = finger.reached; finger = null;
-  if (screen === 'play' && !paused && !sending && reached && route[route.length - 1] === level.to) send();
+  if (screen === 'play' && !paused && !sending && reached && route[route.length - 1] === level.to
+    && nodeAt(e.clientX, e.clientY, R * 1.6) === level.to) send();
 };
 canvas.addEventListener('pointerup', lift);
 canvas.addEventListener('pointercancel', e => { finger = null; });
 
 // ---------------------------------------------------------------- sending the message
 function send() {
+  if (result === 'won') return;
   sends++;
   sentRoute = [...route];
   sending = { route: sentRoute, msgs: trail.msgs, changes: trail.changes, phases: trail.phases, memos: trail.memos, i: 0, p: 0, ok: trail.correct, shown: trail.msgs[0], squash: 0 };
@@ -587,7 +629,9 @@ function send() {
   tone(SCALE[0], 0.2, 0.08, 'triangle');
 }
 // The hint button is offered after the number of wrong sends the `hints` option names, or never.
-const hintDue = () => { const after = set.get('hints'); return after !== 'off' && fails >= Number(after); };
+// Pause also offers the hint whenever hints are on: some boards have no wrong delivery to make, so a stuck player could
+// never earn the button (2026-12-02: village 36 has one reachable outcome). Asking once keeps the button for the village.
+const hintDue = () => { const after = set.get('hints'); return after !== 'off' && (asked || fails >= Number(after)); };
 function arrive(s) {
   const v = s.route[s.i], node = level.nodes[v], p = pos[v];
   const before = s.msgs[s.i - 1] ?? s.msgs[0];
@@ -610,6 +654,7 @@ const kindOfChange = c => c === 0 ? null : c <= 4 ? 'paint' : c === 5 ? 'more' :
 function win() {
   result = 'won';
   checkpoint();
+  if (mode !== 'more') freshSave();
   const hops = sentRoute.length - 1;
   lastStars = starsFor(hops, level.min);
   happyT = 1;
@@ -618,7 +663,7 @@ function win() {
   waves.push({ x: p.x, y: p.y, t: 0, col: COLOUR[level.want.c] }, { x: p.x, y: p.y, t: -0.25, col: '#ffd98a' });
   [0, 4, 7, 12].forEach((k, i) => setTimeout(() => tone(SCALE[2] * 2 ** (k / 12), 0.6, 0.07, 'triangle'), i * 90));
   sentRoute.forEach(v => { react[v] = 1; });
-  if (mode === 'daily') {
+  if (mode === 'daily' && !practice()) {
     // a village from an earlier day keeps its stars apart, so the streak still counts only days played on the day
     if (late) save.dailyLate[dailyKey] = Math.max(save.dailyLate[dailyKey] || 0, lastStars);
     else save.daily[dailyKey] = Math.max(save.daily[dailyKey] || 0, lastStars);
@@ -662,15 +707,18 @@ function burst(x, y, col, n) {
 }
 
 // ---------------------------------------------------------------- hint
-$('hint').addEventListener('click', () => {
-  if (screen !== 'play' || paused || sending) return;
+$('pauseHint').addEventListener('click', () => { asked = true; resume(); useHint(); });
+$('hint').addEventListener('click', () => useHint());
+function useHint() {
+  if (screen !== 'play' || paused || sending || result === 'won') return;
   hintAt++; hints++;
   if (mode === 'more') { freshMore(); if (moreN >= moreSave.at) { moreSave.hinted = moreN; moreSave.run = 0; storeMore(); } } // a hint ends the run at once
-  setRoute(hintRoute(level, hintAt)); grow = 0;
+  hintShown = hintRoute(level, hintAt);
+  setRoute(hintShown); grow = 0;
   const v = route[route.length - 1]; react[v] = 1;
   tone(SCALE[Math.min(SCALE.length - 1, route.length)], 0.25, 0.07, 'sine');
   rec.event('hint');
-});
+}
 
 // ---------------------------------------------------------------- the fixed tick
 function tick() {
@@ -750,6 +798,7 @@ function draw(alpha) {
   refusalCue(time);
   cutCue();
   juice();
+  if (keyFocus(canvas) && pos[keyAt]) ring(g, pos[keyAt].x, pos[keyAt].y, R * 1.4);
   if (sending) flying(alpha);
   else if (route.length && !result && !(mode === 'level' && index === 0)) headRing(time);
   for (const p of particles) { g.globalAlpha = Math.max(0, p.life); g.fillStyle = p.col; g.beginPath(); g.arc(p.x, p.y, p.size, 0, Math.PI * 2); g.fill(); }
@@ -905,15 +954,17 @@ function banner() {
 // The route as a growing grapevine, with leaves and a grape at each villager.
 function vine(time) {
   if (route.length < 2) return;
-  const hinted = hints > 0;
+  // Gold marks the disclosed route only while the vine still follows it (2026-12-02: an edited branch stayed gold).
+  let gold = hints > 0;
   for (let i = 1; i < route.length; i++) {
+    gold = gold && i <= hintAt && route[i] === hintShown[i] && route[i - 1] === hintShown[i - 1];
     const A = pos[route[i - 1]], B = pos[route[i]];
     const f = i === route.length - 1 ? ease(grow) : 1;
     const x2 = A.x + (B.x - A.x) * f, y2 = A.y + (B.y - A.y) * f;
     const off = (i % 2 ? 1 : -1) * 3;
     g.beginPath(); g.moveTo(A.x, A.y); g.quadraticCurveTo((A.x + x2) / 2 + off, (A.y + y2) / 2 - off, x2, y2);
     g.strokeStyle = '#1d3a1c'; g.lineWidth = 9; g.stroke();
-    g.strokeStyle = hinted && i <= hintAt ? '#ffe07a' : '#7fd65a'; g.lineWidth = 5; g.stroke();
+    g.strokeStyle = gold ? '#ffe07a' : '#7fd65a'; g.lineWidth = 5; g.stroke();
     // leaves
     const len = Math.hypot(x2 - A.x, y2 - A.y), n = Math.floor(len / 28), ang = Math.atan2(y2 - A.y, x2 - A.x);
     for (let k = 1; k <= n; k++) {
@@ -929,6 +980,12 @@ function vine(time) {
       g.restore();
     }
   }
+}
+// What a parrot repeats: its visit on the route; during a delivery, the visit reached so far, so a second visit's
+// change does not show on the first (2026-12-02). Before its first visit the plain parrot badge.
+function parrotCopy(i) {
+  const k = sending ? route.lastIndexOf(i, sending.i) : route.lastIndexOf(i);
+  return k > 0 ? trail.changes[k - 1] ?? null : null;
 }
 function person(i, time, onRoute) {
   const node = level.nodes[i], p = pos[i];
@@ -949,7 +1006,7 @@ function person(i, time, onRoute) {
   villager(g, node, p.x, p.y, R, mood);
   // the badge: what this villager does
   let copy = null;
-  if (node.kind === 'parrot') { const k = route.lastIndexOf(i); if (k > 0) copy = trail.changes[k - 1] ?? null; }
+  if (node.kind === 'parrot') copy = parrotCopy(i);
   const memo = node.kind === 'keeper' ? fromKey(nowMemo()[keepers.indexOf(i)]) : null;
   badge(g, node, p.x, p.y + R * 1.42, R * 2.1, R * 0.86, { copy, dim: mood.gone > 0.5, memo, rung: node.kind === 'bell' ? react[i] : 0 });
   // timid refusing red: a red cross over them
@@ -1339,11 +1396,11 @@ function resultWords() {
   }
   if (mode === 'more') {
     const run = number(moreSave.run), top = number(moreSave.best);
-    lines.push(labelledPicture(`🔥 ${run}`, word(moreSave.run === 1 ? 'moreRunOne' : 'moreRun', { n: run })));
+    lines.push(labelledPicture(`🔥 ${run}`, word.count('moreRun', moreSave.run, { n: run })));
     if (moreSave.best > moreSave.run) lines.push(labelledPicture(`🏅 ${top}`, word('moreBest', { n: top })));
   }
   week();
-  dayButton.show(mode === 'daily');
+  dayButton.show(mode === 'daily' && !practice());
   $('doneLine').replaceChildren(...lines);
   const pay = $('payoff');
   pay.hidden = !payoff;
@@ -1504,7 +1561,7 @@ function show(name) {
   updateBoardCue();
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
   if (name !== 'play') $('hint').style.display = 'none';
-  else $('hint').style.display = hintDue() ? 'block' : 'none';
+  else $('hint').style.display = result !== 'won' && hintDue() ? 'block' : 'none';
   if (name === 'menu') { menu(); checkpoint(); }
 }
 let tab = 0, prerequisite = null; // the chapter (0-based) whose levels the menu shows
@@ -1561,7 +1618,7 @@ function moreLabel() {
   }
   const at = number(moreSave.at), run = moreSave.run > 0 ? `🔥\u00a0${number(moreSave.run)}` : '';
   button.querySelector('small').textContent = [`#${at}`, run].filter(Boolean).join(' · ');
-  button.setAttribute('aria-label', [word('moreVillages'), word('moreNext', { n: at }), moreSave.run > 0 ? word('moreRun', { n: number(moreSave.run) }) : ''].filter(Boolean).join(' · '));
+  button.setAttribute('aria-label', [word('moreVillages'), word('moreNext', { n: at }), moreSave.run > 0 ? word.count('moreRun', moreSave.run, { n: number(moreSave.run) }) : ''].filter(Boolean).join(' · '));
 }
 const dailyTarget = () => (save.daily[today()] || save.dailyLate[today()] ? nextDayFrom(null) : null) ?? today();
 const openTo = i => i + 1 <= save.opened || i + 1 === urlLevel; // can the player start 0-based level i?
@@ -1617,7 +1674,7 @@ function levelGrid() {
   showPrerequisite();
 }
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = word(save.sound ? 'soundOn' : 'soundOff'); };
-const toggleSound = () => { save.sound = !save.sound; store(); soundLabel(); if (save.sound) { snd.unlock(); if (!paused) snd.release(); tone(660, 0.1, 0.06); } else snd.hold(); };
+const toggleSound = () => { freshSave(); save.sound = !save.sound; store(); soundLabel(); if (save.sound) { snd.unlock(); if (!paused) snd.release(); tone(660, 0.1, 0.06); } else snd.hold(); };
 $('sound').addEventListener('click', toggleSound);
 $('sound2').addEventListener('click', toggleSound);
 $('play').addEventListener('click', () => {
@@ -1644,6 +1701,7 @@ function nudgePlay() {
 function pause() {
   if (screen !== 'play' || paused) return;
   paused = true; finger = null; show('paused'); snd.hold();
+  $('pauseHint').hidden = set.get('hints') === 'off' || result === 'won' || !!sending;
 }
 function resume() {
   if (!paused) return;
@@ -1652,12 +1710,14 @@ function resume() {
 $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
 $('resume').addEventListener('click', resume);
 const replay = () => begin(mode === 'more' ? moreN : index, mode, dailyKey);
+const leaveRun = () => { if (result !== 'won') rec.end('left', { level: recLevel(), stars: 0, sends, hints }); };
 $('restart').addEventListener('click', () => {
-  rec.end('left', { level: recLevel(), stars: 0, sends, hints });
+  leaveRun();
   replay();
 });
 $('toMenu').addEventListener('click', () => {
-  rec.end('left', { level: recLevel(), stars: 0, sends, hints });
+  leaveRun();
+  endTimer = -1; sending = null;
   paused = false; snd.release(); show('menu');
 });
 $('next').addEventListener('click', () => {
@@ -1673,7 +1733,10 @@ $('doneMenu').addEventListener('click', () => show('menu'));
 onLeave(pause);
 addEventListener('keydown', e => {
   if (isPauseKey(e)) { if (screen === 'play') paused ? resume() : pause(); else if (paused) resume(); return; }
-  if (screen !== 'play' || paused || sending) return;
+  if (onControl(e) || screen !== 'play' || paused || sending || result === 'won') return;
+  const d = e.target === canvas && arrowKey(e);
+  if (d) { e.preventDefault(); const n = nearest(pos, keyAt >= 0 ? keyAt : route.at(-1), d); if (n >= 0) keyAt = n; else if (keyAt < 0) keyAt = route.at(-1); return; }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target === canvas && keyAt >= 0 && keyAt !== route.at(-1)) { e.preventDefault(); if (!e.repeat) { lastRefused = -1; tap(keyAt); } return; }
   if (e.key === 'Backspace' || e.key === 'z') { backtrack(); }
   else if (e.key === 'Enter' && route[route.length - 1] === level.to) send();
 });
@@ -1754,7 +1817,7 @@ const optionsPanel = set.panel($('options'), {
 });
 function staticWords() {
   for (const b of document.querySelectorAll('.language')) langLabel(b, lang());
-  applyWords();
+  applyWords(); keyTip.update();
   optionsPanel();
   noticeText.textContent = word('privacyNotice', { days: number(180) });
   notesLabel();
@@ -1809,7 +1872,7 @@ resize();
 staticWords();
 menu();
 resumeReload();
-if (query.get('daily') === '1' && screen === 'menu' && dailyOpen()) $('daily').click();
+if (query.get('daily') === '1' && screen === 'menu' && dailyOpen()) begin(0, 'daily', today());
 requestAnimationFrame(frame);
 </script>
 <script id="notes-script" src="/notes/button.js" defer></script>

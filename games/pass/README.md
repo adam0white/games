@@ -1,6 +1,6 @@
 # The Pass
 
-Run Nevin’s neighbourhood restaurant kitchen in Turkey for four weeks. Every cook can say no. [Play The Pass](https://pass.adamwhite.work).
+Run Nevin’s neighbourhood restaurant kitchen in Turkey for four weeks. Every cook can say no. [Play The Pass](https://play.adamwhite.work/pass/).
 
 ## How to play
 

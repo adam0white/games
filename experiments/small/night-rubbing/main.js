@@ -12,11 +12,12 @@ import { hint } from '../../kit/hint.js';
 import { isPauseKey, onLeave } from '../../kit/pause.js';
 import { screens } from '../../kit/screens.js';
 import { stick } from '../../kit/stick.js';
-import { noZoom } from '../../kit/zoom.js';
+import { playZoom } from '../../kit/zoom.js';
 import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
+import { askedDay } from '../../kit/seed.js';
 
-noZoom();
+playZoom({ surface: '#field' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const { t, lang, apply } = words(WORDS);
 apply();
 const el = id => document.getElementById(id);
@@ -85,7 +86,7 @@ function saveStars(level, got) {
 // The daily plate: chosen by the date (UTC), or ?date=YYYY-MM-DD. Its best result is kept for the day; its
 // pigment is not (one stored print a day would fill the phone's storage).
 const query = new URLSearchParams(location.search);
-const today = /^\d{4}-\d{2}-\d{2}$/.test(query.get('date') || '') ? query.get('date') : new Date().toISOString().slice(0, 10);
+const today = askedDay(query.get('date'));
 function dailyRecord() {
   const saved = readJson(dailyKey, null);
   return saved && saved.day === today ? saved : { v: 1, day: today, stars: 0, distance: null, tries: 0 };

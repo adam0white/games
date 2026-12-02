@@ -274,7 +274,7 @@ The older signed Rafi artifact and its source stamps remain unchanged.
 
 Source baseline: signed `453be90356e344bc90508ace10e066baf25519b9` (signature G, Codex trailer), exact CI `40251166453` SUCCESS. App package `0.1.0`; new games `pass@13`; continuation rules `pass-13`; cast chapter `pass-cast/1`. HF package `3.0.0` and Person engine `2.23.0` are separate versions. Immutable lab-client `0.4.10` / lab-kit `0.5.11`, TypeScript `7.0.2` (support: 7+), Node 26, Worker compatibility date `2026-10-25`. These were the pins at this historical checkpoint; the current adopted SDK pins are recorded above. Future HF3.2 candidates do not change the current HF3.0.0/Person2.23.0 pins.
 
-The prior app deployment is Cloudflare `98df70f7-77d9-42ed-9098-d0bf4d79f079`. Its release manifest reports that source, HF3.0.0 and `dirty:false`. The director’s final closure is `/Users/abdul/code/.lab-scratch/v3/pass/director-delivery-verified.json`; the phase history is `v3/pass/report.md` and `STATUS` under the same scratch root. Final closure supersedes older pending paragraphs there. It records 385 unit tests in 43 files and 119 WebKit controls passing. Eight non-HTML public files matched exactly. Cloudflare Fonts transformed the served HTML; it was not byte-equal to the build.
+The prior app deployment is Cloudflare `98df70f7-77d9-42ed-9098-d0bf4d79f079`. Its release manifest reports that source, HF3.0.0 and `dirty:false`. The director’s final closure is `<lab-scratch>/v3/pass/director-delivery-verified.json`; the phase history is `v3/pass/report.md` and `STATUS` under the same scratch root. Final closure supersedes older pending paragraphs there. It records 385 unit tests in 43 files and 119 WebKit controls passing. Eight non-HTML public files matched exactly. Cloudflare Fonts transformed the served HTML; it was not byte-equal to the build.
 
 Final checks passed at 360×690, 1280×800, 820×1180 and 1180×820: Chrome used the static manifest and literal served HTML in a mirror with network blocked; WebKit used fresh production contexts. These controls establish neither a complete human journey nor shared browser/server ownership. No owner storage, run, CAS or Submit actions were taken; screenshots: zero. Prior migration worktrees and branches were removed. This later root-documentation change requires its own signed commit and exact CI, but no app redeploy.
 
@@ -300,7 +300,7 @@ The following body records earlier checkpoints and instructions. Its version pin
 
 ## What remains
 
-Adam’s play accepts the cast and whether recurrence adds attachment. Owner review is2026-11-03. The delivery artifact is the current deployed kitchen edition, exact current replay and native source-to-target browser receipts. Dynamic CI/deployment/journey status and limitations live in `/Users/abdul/code/.lab-scratch/cast/pass.md`; ledger proposals are in `pass-ledger.md`. Agent controls and telemetry do not establish human recognition or owner acceptance.
+Adam’s play accepts the cast and whether recurrence adds attachment. Owner review is2026-11-03. The delivery artifact is the current deployed kitchen edition, exact current replay and native source-to-target browser receipts. Dynamic CI/deployment/journey status and limitations live in `<lab-scratch>/cast/pass.md`; ledger proposals are in `pass-ledger.md`. Agent controls and telemetry do not establish human recognition or owner acceptance.
 
 ## Current kitchen
 
@@ -322,18 +322,18 @@ Use the exact package/lock pins; preserve newer authorized SDK patches. The late
 
 ## Simplify increment, 2026-10-24
 
-Delivery evidence is recorded separately. Owner request: `/Users/abdul/code/.lab-scratch/simplify/owner-request.md`. Evidence: `/Users/abdul/code/.lab-scratch/simplify/workers/pass.md`. Baseline: `6c7337d4a3d90d81ecc7d93d58b11b8055f3adca`. Follow [player text rules](docs/lab/plain-english.md). Owner acceptance of game readiness remains required. Friends’ playtests and Show HN remain paused. No new playtest rounds.
+Delivery evidence is recorded separately. Owner request: `<lab-scratch>/simplify/owner-request.md`. Evidence: `<lab-scratch>/simplify/workers/pass.md`. Baseline: `6c7337d4a3d90d81ecc7d93d58b11b8055f3adca`. Follow [player text rules](docs/lab/plain-english.md). Owner acceptance of game readiness remains required. Friends’ playtests and Show HN remain paused. No new playtest rounds.
 
 Pass now enables fictional continuity automatically. Ordinary menus offer Resume, Feedback, Full screen, All games, Recording and inline-confirmed New game. Diagnostic starts, imports, continuity controls and exports require exact `?lab=1`. Conversations, work offers and releases remain gameplay in People. The actual SDK notice node mounts in a stable footer below the game so central suppression works across page replacements. New navigation identity applies to future recording; it never merges historical IDs or invents shared fictional history when browser storage blocks the shelf. UI sentence rewrites leave simulation strings and replay rules unchanged. Final CI, clean release and both-engine receipts live in the worker evidence above.
 
 
 ## 2026-10-24 simplify stopped at disk threshold
 
-Goal: finish the owner's15-game simplify direction in /Users/abdul/code/.lab-scratch/simplify/owner-request.md. Technical done is reviewed source, signed/rebased commits, exact green CI, fresh clean deployment and both-engine four-size live checks; Adam accepts game readiness.
+Goal: finish the owner's15-game simplify direction in `<lab-scratch>/simplify/owner-request.md`. Technical done is reviewed source, signed/rebased commits, exact green CI, fresh clean deployment and both-engine four-size live checks; Adam accepts game readiness.
 
 ### Done and verified
 
-- source head 4f6aa084580a4284a0536d187a4dad5f9ca21af1 has signature G. Central9b55b61 and Pass a4f69da have task live receipts; this repo's exact state is recorded in /Users/abdul/code/.lab-scratch/simplify/report.md.
+- source head 4f6aa084580a4284a0536d187a4dad5f9ca21af1 has signature G. Central9b55b61 and Pass a4f69da have task live receipts; this repo's exact state is recorded in `<lab-scratch>/simplify/report.md`.
 
 ### Done but unchecked
 
@@ -345,7 +345,7 @@ Goal: finish the owner's15-game simplify direction in /Users/abdul/code/.lab-scr
 
 The disk guard measured 4.63 GiB (<owner 5 GB stop rule) and stopped task workers by exact PID. No implementation restart occurred. Preserve this source worktree and owner files. On explicit resume, first verify disk headroom, read the report/STOP-DISK.md, then resume THIS source session 01a16f07-6b67-72a2-bb6d-6bac5b58a5d9 rather than creating a duplicate writer. Required Node>=24/PATH, check:lane, signed Codex trailer, origin rebase, exact green CI and fresh latest-origin deploy rules still apply. No new playtest round or culture change is authorized.
 
-Next executable read: cat /Users/abdul/code/.lab-scratch/simplify/report.md. Reports/registry/queue/baselines and all saved session IDs are in that directory. The only post-stop repo write is this handoff bookkeeping; no new implementation or commit was made.
+Next executable read: `cat "$LAB_SCRATCH/simplify/report.md"`. Reports/registry/queue/baselines and all saved session IDs are in that directory. The only post-stop repo write is this handoff bookkeeping; no new implementation or commit was made.
 
 ## 2026-10-24 owner resume and final source follow-up
 
@@ -360,13 +360,13 @@ Kit0.5.7 replaces0.5.6; client0.4.6 and HF/engine pins remain unchanged. Pass mo
 
 ## 2026-10-25 plain English at source
 
-All player-visible English in `src/sim` and `src/ui` was rewritten in place into complete plain sentences (pilot for other games). Replay pins now hash state with prose blanked (`test/hash.ts`); the fixtures' hashes were regenerated from the pre-rewrite code, so the legacy tests still prove the rules are unchanged. HF `label:` values stay as recorded. Saves replay from seed and inputs, so existing saves continue; no edition bump. Old exported files fail the lab-only import check (its fingerprint includes report and quit wording) and are refused with a start-fresh message. The display lookup table shrank to money and the HF prayer label. Report: `/Users/abdul/code/.lab-scratch/plain2/pass-report.md`.
+All player-visible English in `src/sim` and `src/ui` was rewritten in place into complete plain sentences (pilot for other games). Replay pins now hash state with prose blanked (`test/hash.ts`); the fixtures' hashes were regenerated from the pre-rewrite code, so the legacy tests still prove the rules are unchanged. HF `label:` values stay as recorded. Saves replay from seed and inputs, so existing saves continue; no edition bump. Old exported files fail the lab-only import check (its fingerprint includes report and quit wording) and are refused with a start-fresh message. The display lookup table shrank to money and the HF prayer label. Report: `<lab-scratch>/plain2/pass-report.md`.
 
 ## 2026-10-25 published HF plain narration adoption
 
 HF is pinned exactly to 2.21.0, including the lab client's dependency through a host override. Every current fresh kitchen, chef and canonical actor opts into persisted plain narration. Saves/exports pin the host narration choice; absence preserves historical narration. Historical edition simulations retain their old default. Loaded chapter actors retain their pinned lexicon. No new faculty is enabled.
 
-The 42-run before/after proof preserves semantic line history, RNG and mechanical state. Only identified narration fields and version/opt-in metadata are excluded; `missed` intention sentinels and action labels remain exact. Focused upgrade fixtures and replay tests live in `test/hf-plain.test.ts`. Delivery, review, CI and live evidence: `/Users/abdul/code/.lab-scratch/hfadopt/pass-report.md`. Adam still accepts readiness; no new player playtest was run.
+The 42-run before/after proof preserves semantic line history, RNG and mechanical state. Only identified narration fields and version/opt-in metadata are excluded; `missed` intention sentinels and action labels remain exact. Focused upgrade fixtures and replay tests live in `test/hf-plain.test.ts`. Delivery, review, CI and live evidence: `<lab-scratch>/hfadopt/pass-report.md`. Adam still accepts readiness; no new player playtest was run.
 
 The pre-delivery coordinator audit found current outgoing 2.21.0 envelopes rejected by historical-only native gates. Four real current projection regressions reproduced the failure. The finite adapters now admit exactly 2.17.0 and 2.21.0 with all existing map/rules/identity/duty checks. Snapshot validation remains in HF. Final commit/CI/live receipts supersede the first adoption commit in the external report.
 

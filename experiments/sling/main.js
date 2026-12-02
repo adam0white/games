@@ -3,10 +3,10 @@ import { DT, RADIUS, LEVELS, KINDS, KIND_IDS, level, daily as dailyGarden, keepD
 import { WORDS } from './words.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
-import { onLeave, isPauseKey } from '../kit/pause.js';
+import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { hint } from '../kit/hint.js';
-import { noZoom } from '../kit/zoom.js';
+import { playZoom } from '../kit/zoom.js';
 import { lab } from '../kit/lab.js';
 import { home } from '../kit/home.js';
 import { words } from '../kit/i18n.js';
@@ -15,7 +15,7 @@ import { feedback } from '../kit/fx.js';
 import { dayCard, starMarks } from '../kit/daycard.js';
 import { dayShare } from '../kit/share.js';
 
-noZoom();
+playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const $ = id => document.getElementById(id), query = new URLSearchParams(location.search);
 const { t, lang, setLang, apply } = words(WORDS);
 
@@ -37,7 +37,23 @@ if (old?.days && typeof old.days === 'object') for (const [d, v] of Object.entri
 }
 const was = readJson('sling-gardens', {});
 const prog = { v: 1, g: Array.from({ length: LEVELS }, (_, i) => int(was?.g?.[i], 0, 3)), at: int(was?.at, 0, LEVELS - 1) };
-const store = () => writeJson('sling-save', save), keep = () => writeJson('sling-gardens', prog);
+// Another tab may have written since this one read (sweep 2026-12-02: a second tab erased stars and relocked a garden),
+// so each write first folds in what is stored: stars and unlocks by maximum, each day's result by fewest seeds then
+// shortest time. Sound and look are this tab's last choice.
+const better = (a, b) => !b || a.seeds < b.seeds || (a.seeds === b.seeds && a.seconds < b.seconds);
+function store() {
+  const now = readJson('sling-save', {});
+  if (now?.days && typeof now.days === 'object') for (const [d, v] of Object.entries(now.days)) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isInteger(v?.seeds) && v.seeds > 0 && Number.isFinite(v.seconds) && v.seconds >= 0 && Number.isInteger(v.score) && better(v, save.days[d])) save.days[d] = v;
+  }
+  save.best = Math.max(save.best, Number(now?.best) || 0); save.runs = Math.max(save.runs, Number(now?.runs) || 0);
+  writeJson('sling-save', save);
+}
+function keep() {
+  const now = readJson('sling-gardens', {});
+  prog.g = prog.g.map((n, i) => Math.max(n, int(now?.g?.[i], 0, 3))); prog.at = Math.max(prog.at, int(now?.at, 0, LEVELS - 1));
+  writeJson('sling-gardens', prog);
+}
 const open = () => Math.max(prog.at, Math.min(save.level, LEVELS - 1));   // the furthest garden that may be played
 const starSum = () => prog.g.reduce((a, b) => a + b, 0);
 
@@ -165,7 +181,7 @@ function pick(k) {
 
 function updateHud() {
   if (!s) return;
-  $('gardenLabel').textContent = isDaily ? t('today', { d: date.slice(5) }) : t('garden', { n: String(at + 1).padStart(2, '0'), max: LEVELS });
+  $('gardenLabel').textContent = isDaily ? t('today', { d: t.day(date) }) : t('garden', { n: String(at + 1).padStart(2, '0'), max: LEVELS });
   $('seedsLabel').textContent = t('n_' + s.level.key);
   const all = s.level.platforms.filter(p => p.target).length, f = $('footer');
   const idea = !threw && s.level.idea ? t('i_' + s.level.idea) : '';
@@ -289,13 +305,14 @@ function fling(dx, dy) {
   updateHud(); pouch();
 }
 addEventListener('keydown', e => {
-  if (e.target instanceof HTMLInputElement) return;
+  if (e.target instanceof HTMLInputElement || onControl(e)) return; // Space on Pause pauses: it never slings
   if (isPauseKey(e)) { e.preventDefault(); if (screen === 'paused') resume(); else pause(); return; }
   if (screen !== 'play' || !s || busy(s) || s.status !== 'play') return;
   const k = e.key;
-  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Tab', 'r', 'R', '1', '2', '3'].includes(k)) return;
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'f', 'F', 'r', 'R', '1', '2', '3'].includes(k)) return;
   e.preventDefault();
-  if (k === 'Tab') { select(s, (s.selected + 1) % s.flowers.length); s.events.length = 0; fx('select', () => tone(540, 0.06, 0.03)); }
+  if (k === 'f' || k === 'F') { // not Tab: Tab and Shift+Tab move between Pause and the seed buttons
+    select(s, (s.selected + 1) % s.flowers.length); s.events.length = 0; fx('select', () => tone(540, 0.06, 0.03)); }
   else if (k === ' ') { if (!e.repeat) fling(keyAim.dx, keyAim.dy); }
   else if (k === 'r' || k === 'R') begin(isDaily, at);
   else if ('123'.includes(k)) pick(KIND_IDS[Number(k) - 1]);
@@ -384,7 +401,10 @@ function events() {
 
 // ---- The end of a garden
 let doneInfo = null;
-function finish() {
+// settle() keeps the result on the frame the garden ends; finish() shows it after the bloom (sweep 2026-12-02: a
+// Restart or a closed tab during the bloom lost a completed win).
+let settled = null;
+function settle() {
   const won = s.status === 'won', stars = won ? starsFor(s.seeds, par) : 0;
   finalScore = won && s.seeds <= 999 ? score(s.seeds, seconds) : 0;
   if (won && isDaily) {
@@ -398,6 +418,10 @@ function finish() {
   }
   store();
   endRun(won ? 'won' : 'lost', { stars, score: finalScore, reason: s.reason || null });
+  settled = { won, stars };
+}
+function finish() {
+  const { won, stars } = settled;
   doneInfo = { won, stars, seeds: s.seeds, seconds: Math.floor(seconds), bare: remaining(s), patches: s.level.platforms.filter(p => p.target).length, reason: s.reason, chain: s.best };
   $('name').value = read('sling-name', '').slice(0, 16);
   $('rows').replaceChildren(); $('boardStatus').textContent = '';
@@ -423,9 +447,9 @@ function doneText() {
   $('doneScore').textContent = d.won ? t('result', { s: d.seeds, p: par, t: d.seconds }) : '';
   $('doneScore').hidden = !d.won;
   const last = !isDaily && at === LEVELS - 1;
-  $('doneBest').textContent = !d.won ? t(d.reason === 'overgrown' ? 'lostOverLine' : 'lostEmptyLine', { n: d.bare })
+  $('doneBest').textContent = !d.won ? (d.reason === 'overgrown' ? t('lostOverLine') : t.count('lostEmptyLine', d.bare))
     : isDaily ? t('dailyBest', { s: save.days[date].seeds, t: save.days[date].seconds })
-    : (d.chain >= 3 ? t('chainBest', { n: d.chain }) + ' · ' : '') + t('stars', { n: starSum(), max: LEVELS * 3 }) + (last ? ' ' + t('allDone') : '');
+    : (d.chain >= 3 ? t('chainBest', { n: d.chain }) + ' · ' : '') + t('stars', { n: starSum(), max: LEVELS * 3 }) + (last && prog.g.every(n => n > 0) ? ' ' + t('allDone') : '');
   $('next').hidden = d.won && isDaily;
   $('next').textContent = !d.won ? t('retry') : last ? t('toDaily') : t('next');
   $('again').hidden = !d.won;
@@ -457,10 +481,12 @@ const dayButton = dayShare($('shareDay'), () => {
 const BOARD = '/lab-api/board/sling-daily';
 let ticket = null;
 function boardTicket() {
-  if (ticket && !ticket.used && ticket.good !== false && Date.now() - ticket.at < 5 * 3600_000) return;
+  // A ticket is for one UTC day's garden and one score: once a score was sent with it, or the day changed, a new run
+  // asks for a new one (sweep 2026-12-02: a reused ticket was refused with 422).
+  if (ticket && !ticket.used && !ticket.sent && ticket.d === date && ticket.good !== false && Date.now() - ticket.at < 5 * 3600_000) return;
   ticket = null;
   if (!/^[A-Za-z0-9-]{20,64}$/.test(read('sling-board-id', ''))) return;
-  const r = crypto.randomUUID(), stop = new AbortController(), timer = setTimeout(() => stop.abort(), 4000), tk = { r, at: Date.now(), used: false, good: undefined };
+  const r = crypto.randomUUID(), stop = new AbortController(), timer = setTimeout(() => stop.abort(), 4000), tk = { r, d: date, at: Date.now(), used: false, sent: false, good: undefined };
   tk.ok = fetch(BOARD, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ start: true, r }), signal: stop.signal })
     .then(res => res.ok, () => false).then(ok => { tk.good = ok; return ok; }).finally(() => clearTimeout(timer));
   ticket = tk;
@@ -512,6 +538,7 @@ $('share').onclick = async () => {
   const token = boardEpoch, ready = await tk.ok;
   if (token !== boardEpoch) return;
   if (!ready) { if (ticket === tk) ticket = null; $('share').disabled = false; $('boardStatus').textContent = t('shareFail'); return; }
+  tk.sent = true;   // a retry of this Share may reuse it; the next run may not
   const out = await boardCall({ id, n, s: finalScore, r: tk.r, p: { d: date, t: thrown } });
   if (token !== boardEpoch) return;
   $('share').disabled = false;
@@ -668,7 +695,8 @@ function draw() {
   if (demo && demo.u > 0.1) {
     const f = s.flowers[s.selected], hx = f.x + demo.dx * 0.42, hy = f.y - 20 + demo.dy * 0.42;
     line(f.x - 5, f.y - 20, hx, hy, '#b8905699', 2); line(f.x + 5, f.y - 20, hx, hy, '#b8905699', 2);
-    ellipse(hx, hy, 9, 9, '#28645044'); ellipse(hx, hy, 4, 4, '#286450aa');
+    const x = f.x + demo.dx, y = f.y - 20 + demo.dy;
+    ellipse(x, y, 9, 9, '#28645044'); ellipse(x, y, 4, 4, '#286450aa');
     for (const [i, p] of preview(s, demo.dx, demo.dy, 46).entries()) ellipse(p.x, p.y, 2, 2, `rgba(40,100,80,${0.4 * demo.u * Math.max(0.3, 1 - i / 50)})`);
   }
   const aim = finger && Math.hypot(finger.dx, finger.dy) > 7 ? finger : matchMedia('(pointer:fine)').matches && !finger && !demo ? keyAim : null;
@@ -714,7 +742,7 @@ function frame(now) {
       while (acc >= DT) { step(s); acc -= DT; if (s.events.length) events(); if (s.status !== 'play') break; }
     } else {
       if (!endDelay) {
-        endDelay = 0.001;
+        endDelay = 0.001; settle();
         if (s.status === 'won') {
           for (const f of s.flowers) burst(f.x, f.y - 24, PETAL[Math.abs(f.seed) % PETAL.length], 14, 1.5);
           fx('won', () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => { if (screen === 'play') tone(f, 0.5, 0.055, 'triangle'); }, i * 100)));
@@ -729,4 +757,5 @@ function frame(now) {
 }
 window.slingState = () => ({ screen, state: s ? JSON.parse(JSON.stringify(s)) : null, map: { ...map }, daily: isDaily, date, levelIndex: at, par, seconds, score: finalScore, save: JSON.parse(JSON.stringify(save)), gardens: JSON.parse(JSON.stringify(prog)), settings: set.snapshot(), fx: fxLog(), lang: lang() });
 menu(); requestAnimationFrame(frame);
-if (query.get('daily') === '1') $('daily').click();
+// A first visit stays on the menu, where the recording notice is, until the player starts (sweep 2026-12-02).
+if (query.get('daily') === '1' && played) $('daily').click();

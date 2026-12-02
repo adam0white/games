@@ -27,7 +27,7 @@ const server = createServer(async (req, res) => {
 await new Promise(done => server.listen(0, '127.0.0.1', done));
 const base = `http://127.0.0.1:${server.address().port}`;
 
-const require = createRequire(process.env.PLAYWRIGHT ? join(resolve(process.env.PLAYWRIGHT), 'x.js') : '/Users/abdul/code/human-framework/node_modules/x.js');
+const require = createRequire(process.env.PLAYWRIGHT ? join(resolve(process.env.PLAYWRIGHT), 'x.js') : import.meta.url);
 const { webkit, chromium, devices } = require('playwright');
 const PHONES = { webkit: [webkit, devices['iPhone 13']], chromium: [chromium, devices['Pixel 7']] };
 const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -548,7 +548,7 @@ async function run(page, phone, engine) {
       await page.setViewportSize({ width: portrait.height, height: 280 });
       const canScroll = await page.evaluate(() => {
         const menu = document.querySelector('#menu');
-        return getComputedStyle(menu).touchAction === 'pan-y'
+        return getComputedStyle(menu).touchAction === 'manipulation' // pan and pinch (kit/zoom.js playZoom)
           && [document.documentElement, document.body].every(el => getComputedStyle(el).touchAction !== 'none')
           && menu.scrollHeight > menu.clientHeight && menu.firstElementChild.getBoundingClientRect().top >= 0;
       });
@@ -670,6 +670,14 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
   const t0 = Date.now();
   try {
     await run(page, phone, phone);
+    // Another tab's newer ladder survives this tab's Sound switch (stale tab, 2026-12-02).
+    const ladder = await page.evaluate(() => {
+      const L = JSON.parse(localStorage.getItem('duel-ladder') || '{"top":0,"ranks":{},"crowns":0}');
+      localStorage.setItem('duel-ladder', JSON.stringify({ ...L, top: 5, crowns: 7 }));
+      document.querySelector('#sound1').click(); document.querySelector('#sound1').click();
+      return JSON.parse(localStorage.getItem('duel-ladder'));
+    });
+    assert.ok(ladder.top >= 5 && ladder.crowns === 7, `the Sound switch keeps another tab's ladder (${JSON.stringify(ladder)})`);
     assert.deepEqual(errors, [], 'page errors');
     await context.close();
     if (phone === 'chromium') { await small(browser); await desktop(browser); }

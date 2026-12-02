@@ -1,6 +1,6 @@
 import * as sim from './sim.js';
 import { draw } from './art.js';
-import { fairSeed } from './gardener.js';
+import { fairSeed, dailySeed } from './gardener.js';
 import { sound } from '../kit/audio.js';
 import { hint } from '../kit/hint.js';
 import { home } from '../kit/home.js';
@@ -14,14 +14,14 @@ import { music } from '../kit/music.js';
 import { SONG, mood, look as counts, heard } from './song.js';
 import { screens } from '../kit/screens.js';
 import { stick } from '../kit/stick.js';
-import { noZoom } from '../kit/zoom.js';
+import { playZoom } from '../kit/zoom.js';
 import { t, lang, setLang, apply } from './words.js';
 import { langLabel } from '../kit/lang.js';
 import { dayCard, starMarks } from '../kit/daycard.js';
 import { dayShare } from '../kit/share.js';
-const { aim, createBed, cue, CUE, prune, tick, stars, weedCut, leader, frostAt, BEDS, REACH } = sim;
+const { aim, createBed, cue, CUE, guide, afterCut, prune, tick, stars, weedCut, leader, frostAt, BEDS, REACH } = sim;
 
-noZoom();
+playZoom({ surface: '#field' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const el = id => document.getElementById(id);
 const field = el('field');
 const ctx = field.getContext('2d');
@@ -48,8 +48,12 @@ function save() {
   saved.best = Math.max(saved.best, integer(latest.best, 0, Number.MAX_SAFE_INTEGER, 0));
   garden.unlocked = Math.max(garden.unlocked, saved.unlocked, integer(latestPlot.unlocked, 1, BEDS, 1));
   for (let i = 1; i <= BEDS; i++) { const n = Math.max(garden.stars[i] ?? 0, integer(latestPlot.stars?.[i], 1, 3, 0)); if (n) garden.stars[i] = n; }
-  storageAvailable = writeJson(saveKey, saved);
-  writeJson(gardenKey, garden);
+  // The daily too: another tab may have won tonight's bed. The later night wins; on the same night, the better result.
+  const d = latestPlot.daily, date = typeof d?.date === 'string' ? d.date.slice(0, 10) : '';
+  if (date && (!garden.daily || date > garden.daily.date || (date === garden.daily.date && integer(d.stars, 0, 3, 0) > garden.daily.stars))) garden.daily = { date, stars: integer(d.stars, 0, 3, 0) };
+  // Both keys must be written: the garden key holds beds 11-15, the stars and the daily.
+  const a = writeJson(saveKey, saved), b = writeJson(gardenKey, garden);
+  storageAvailable = a && b;
 }
 let playDay = null; // the day the daily on the bed began (local), for its save and its share
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -63,10 +67,12 @@ let s, screen, started, score = 0, cuts = 0, arbourSeed = 0, gesture = null, mod
 let elapsed = 0, previous = null, debt = 0, lastDraw = -1, reveal = 0, snip = null;
 // The finger the bed shows (sim.js cue): what it points at, how long the player has been idle, how long a threat
 // has stood, and when the finger appeared (its motion restarts when it changes).
-let shown = null, idle = 0, threat = 0, cueAt = 0, cueKey = '', planned = null, plannedAt = -1, wonAt = 0;
+let shown = null, g, cueAt = 0, cueKey = '', wonAt = 0;
+const timing = () => ({ idle: 0, threat: 0, planned: null, plannedAt: -1, tipAt: null, stalled: false });   // sim.js guide()'s timing
+g = timing();
 // What the picture adds to the rules: the lamp glides to a tap, bits fall from a cut, a hard cut shakes the glass.
 let lampAt = { x: 150, y: 300 }, bits = [], trauma = 0, seen = null, lastPluck = 0;
-const rec = home(lab('vine'), { slug: 'vine', back: ['#pause .pause-actions', '#result .actions'], lang });
+const rec = home(lab('vine', { lang }), { slug: 'vine', back: ['#pause .pause-actions', '#result .actions'], lang });
 // Share today (kit/daycard.js): tonight's stars, or X for a bed lost to dawn or choked; never the bed or the cuts.
 const dayButton = dayShare(el('shareDay'), () => {
   if (mode !== 'daily' || !s || s.status === 'growing') return '';
@@ -133,14 +139,14 @@ function begin(level, how = 'bed') {
   let seed = sim.bedSeed(level);
   if (mode === 'endless') seed = fairSeed(sim, level, (arbourSeed + Math.imul(level, 65537)) >>> 0, mode, pace);
   // A daily keeps the day it began on: one won after midnight is still that night's glasshouse, saved and shared as it.
-  if (mode === 'daily') { playDay = today(); seed = fairSeed(sim, 1, Number(playDay.replaceAll('-', '')), mode, pace); }
+  if (mode === 'daily') { playDay = today(); seed = fairSeed(sim, 1, dailySeed(playDay), mode); }
   s = createBed(level, seed, mode, { pace });
   started = false; cuts = 0; snip = null; reveal = 0; debt = 0; lastDraw = -1;
-  shown = null; idle = 0; threat = 0; planned = null; plannedAt = -1; wonAt = 0; stepsKey = ''; cueKey = '';
+  shown = null; g = timing(); wonAt = 0; stepsKey = ''; cueKey = '';
   lampAt = { ...s.lamp }; bits = []; trauma = 0; seen = watch();
   tally = { grips: 0, ripe: 0 };
   heardFrom = counts(s, 0);
-  rec.start({ ...set.snapshot(), look: saved.look, level, mode, endless: mode === 'endless', seed, lang: lang() });
+  rec.start({ ...set.snapshot(), look: saved.look, sound: saved.sound ? 'on' : 'off', music: musicOn ? 'on' : 'off', level, mode, endless: mode === 'endless', seed, lang: lang() });
   if (mode === 'bed' && garden.level !== level) { garden.level = level; saved.level = Math.min(level, saved.unlocked); save(); }
   const first = cue(s)?.to ?? s.window;
   el('frame').style.setProperty('--hint-left', first.x / 360 * 100 + '%');
@@ -194,9 +200,9 @@ function result() {
   if (mode === 'endless') line = t('endlessOver', { n: score, best: saved.best }) + (won ? '' : ' · ' + line);
   else if (won && last && n >= 2) line = t('allBeds') + ' · ' + t('total', { n: Object.values(garden.stars).reduce((a, b) => a + b, 0) });
   setText('outcome', line);
-  if (!storageAvailable) el('outcome').textContent += ' ' + t('noStorage');
   const again = mode === 'endless' ? t('newArbour') : t('replant'), on = through();
   if (won && !on && mode !== 'daily') setText('outcome', (mode === 'endless' ? t('needTwoSpan') + ' ' : last ? '' : t('needTwo') + ' ') + (kept ? '' : t('starTreasure')) + (mode === 'endless' ? ' · ' + t('endlessOver', { n: score, best: saved.best }) : ''));
+  if (!storageAvailable) el('outcome').textContent += ' ' + t('noStorage');   // after the line is final, so no branch drops it
   setText('next', on ? (last ? t('enterEndless') : t('next')) : again);
   el('replay').title = again;
   el('replay').setAttribute('aria-label', again);
@@ -215,6 +221,7 @@ function pauseText() {
   setText('pausedBed', edition());
   setText('campaign', t(mode === 'bed' ? 'choose' : 'toGlasshouse'));
   setText('endless', mode === 'endless' ? t('newArbour') : t('endless') + '　∞');
+  el('restart').hidden = mode === 'endless';   // in the arbour it would start a new arbour too; that button says so
   setText('daily', garden.daily?.date === today() ? t('dailyDone', { n: garden.daily.stars }) : t('daily'));
   setText('record', t('total', { n: Object.values(garden.stars).reduce((a, b) => a + b, 0) }) + ' · ' + t('record', { n: saved.best }));
 }
@@ -269,10 +276,12 @@ el('ink').onclick = () => {
 };
 el('sound').onclick = () => {
   saved.sound = !saved.sound;
+  set.track('sound', saved.sound ? 'on' : 'off', saved.sound ? 'off' : 'on');
   save(); buttons();
 };
 el('music').onclick = () => {
   musicOn = !musicOn;
+  set.track('music', musicOn ? 'on' : 'off', musicOn ? 'off' : 'on');
   write(musicKey, musicOn ? '1' : '0');
   buttons();
 };
@@ -307,7 +316,7 @@ const place = p => aim(s, p.x, p.y);
 function dark() {
   const own = s.tips.filter(tip => !tip.weed);
   if (!own.length || own.some(tip => sim.lightAt(s, tip) > 0)) return;
-  idle = CUE.leadIdle;
+  g.idle = CUE.leadIdle;
   fx('dark', () => audio.tone(196,.16,.03,'sine'), () => bump('#frame'));
 }
 function begun() {
@@ -319,15 +328,15 @@ field.addEventListener('pointerdown', e => {
   if (screen !== 'play' || s.status !== 'growing' || pad.touch?.id !== e.pointerId) return;
   const r = field.getBoundingClientRect();
   const p = point(e, r);
-  gesture = { id:e.pointerId, p, at:e.timeStamp, lamp:{...s.lamp}, bounds:r };
+  gesture = { id:e.pointerId, p, at:e.timeStamp, lamp:{...s.lamp}, bounds:r, idle:g.idle };
   if (!started) rec.event('touch', { x: Math.round(p.x), y: Math.round(p.y) });
-  idle = 0; begun(); place(p);
+  g.idle = 0; begun(); place(p);
   fx('lamp', () => audio.tone(523 + (425 - s.lamp.y) * .6, .09, .02, 'sine'));
 });
 field.addEventListener('pointermove', e => {
   if (gesture?.id !== e.pointerId || screen !== 'play' || s.status !== 'growing') return;
   const p = dragPoint(e);
-  if (p) { place(p); idle = 0; if (e.timeStamp - gesture.at > 320) lampAt = { ...s.lamp }; }
+  if (p) { place(p); g.idle = 0; if (e.timeStamp - gesture.at > 320) lampAt = { ...s.lamp }; }
 });
 function cut(a, b) {
   const n = prune(s,a.x,a.y,b.x,b.y);
@@ -342,13 +351,13 @@ function cut(a, b) {
 }
 field.addEventListener('pointerup', e => {
   if (gesture?.id !== e.pointerId) return;
-  const {p,at,lamp} = gesture, end = dragPoint(e);
+  const {p,at,lamp,idle} = gesture, end = dragPoint(e);
   gesture = null;
   // The recording notice leaves once the first gesture is over, so the glass never moves under a finger.
   el('notice').classList.add('gone');
   if (!end || screen !== 'play' || s.status !== 'growing') return;
   if (e.timeStamp-at <= 320 && Math.hypot(end.x-p.x,end.y-p.y) >= 30 && cut(p,end)) {
-    aim(s,lamp.x,lamp.y);
+    aim(s,lamp.x,lamp.y); afterCut(g, idle);
   } else { place(end); dark(); }
 });
 // A press anywhere beside the bed is answered: the bed pulses and the finger starts over, so the next press lands on
@@ -368,16 +377,16 @@ window.addEventListener('keydown', e => {
     e.preventDefault(); return;
   }
   if (screen !== 'play' || s.status !== 'growing') return;
-  idle = 0;
+  const idle = g.idle; g.idle = 0;
   const p = s.lamp, keys = { ArrowLeft:[-14,0], ArrowRight:[14,0], ArrowUp:[0,-14], ArrowDown:[0,14] };
   if (keys[e.key]) {
     const [dx,dy] = keys[e.key]; place({x:p.x+dx,y:p.y+dy}); begun(); el('notice').classList.add('gone'); e.preventDefault();
   } else if (e.key.toLowerCase() === 'x') {
-    cut({x:p.x-23,y:p.y},{x:p.x+23,y:p.y}); begun(); el('notice').classList.add('gone'); e.preventDefault();
+    if (cut({x:p.x-23,y:p.y},{x:p.x+23,y:p.y})) afterCut(g, idle); begun(); el('notice').classList.add('gone'); e.preventDefault();
   }
 });
 const help = hint(field, {
-  kind:'tap', key:'night-vine:hint', when:() => screen === 'play' && !started,
+  kind:'tap', key:'night-vine:hint', when:() => screen === 'play' && !started && set.get('guide') !== 'off',
   played: old.unlocked > 1, delay:3100, look:'hand', label:t('tapHint')
 });
 // The first-time help (kit/hint.js) taps where the lamp should go first; while it shows, the bed's own finger waits.
@@ -491,16 +500,10 @@ function beat(age) {
 // The plan is worked out four times a second; the finger stays put while the goal holds.
 function steer(dt) {
   if (s.status !== 'growing') { shown = null; return; }
-  idle += dt;
-  if (elapsed - plannedAt >= .25 || plannedAt < 0) { planned = cue(s); plannedAt = elapsed; }
-  threat = planned?.kind === 'flick' ? threat + dt : 0;
-  const guide = set.get('guide'), fresh = mode === 'bed' && !garden.stars[s.level] && (s.level <= 7 || !Object.keys(garden.stars).length);
-  const stuck = idle >= 8 && !(leader(s)?.lit > 0);
-  let next = null;
-  if (planned && guide !== 'off' && (guide === 'always' || fresh || stuck) && !helpPending()) {
-    if (planned.kind === 'flick') { if (threat >= CUE.flickAfter) next = planned; }
-    else if (!started ? elapsed >= .7 : idle >= CUE.leadIdle) next = planned;
-  }
+  const plan = guide(s, g, dt, elapsed, { started });
+  const how = set.get('guide'), learning = mode === 'bed' && !garden.stars[s.level] && (s.level <= 7 || !Object.keys(garden.stars).length);
+  const stuck = g.idle >= 8 && !(leader(s)?.lit > 0);
+  const next = plan && how !== 'off' && (how === 'always' || learning || stuck) && !helpPending() ? plan : null;
   const key = !next ? '' : next.kind === 'flick' ? 'flick' + next.why + Math.round(next.from.x / 60) + ':' + Math.round(next.from.y / 60) : next.kind + Math.round(next.at.x / 24) + ':' + Math.round(next.at.y / 24);
   if (key !== cueKey) {
     cueKey = key; cueAt = elapsed; shown = next;
@@ -594,7 +597,8 @@ const notice = rec.notice(el('notice'));
 const recordToggle = rec.toggle(el('recordSlot'));
 function recordText() {
   const box = recordToggle?.querySelector('input');
-  if (notice) {
+  // The plain notice only: a styled one (?notice=b, quiet) has no link of its own and is drawn by the kit in the language.
+  if (notice?.querySelector('a') && !notice.dataset.style) {
     notice.firstChild.data = t(box && !box.checked ? 'recordingOff' : 'recordingOn') + ' ';
     notice.querySelector('a').textContent = t('privacy');
   }
@@ -636,7 +640,7 @@ window.vineState = () => structuredClone({
 window.vineFx = () => fxLog();
 window.vineMusic = () => song && { ...song.melody, on: song.state.on, step: song.step, notes: song.log.length, kinds: song.log.map(l => l.kind) }; // read by the phone check
 buttons();
-begin(garden.level);
-if (new URLSearchParams(location.search).get('daily') === '1') el('daily').click();
+// One run at load: the nightly link starts the daily, not the campaign bed first (that left a campaign run as 'left').
+if (new URLSearchParams(location.search).get('daily') === '1') el('daily').click(); else begin(garden.level);
 translatePage();
 requestAnimationFrame(frame);

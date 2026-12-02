@@ -173,7 +173,7 @@ export function createGame(level = 1, seed = 1, { pace = 'standard' } = {}) {
       }
       sheep.push({
         id: sheep.length, x: sx, y: sy, vx: 0, vy: 0, angle: -Math.PI / 2,
-        kind: 'ewe', status: 'field', stray: count === 1, rescued: false,
+        kind: 'ewe', status: 'field', stray: count === 1, lone: count === 1, rescued: false,
         phase: random() * TAU, isolatedFor: 0, hazardFor: 0, panic: 0
       });
     }
@@ -241,7 +241,7 @@ export function command(game, kind, direction = 1) {
   if (kind === 'hold') return;
   const field = game.sheep.filter(s => s.status === 'field');
   const lead = game.sheep[game.leadId];
-  const mark = game.terrain.outrun && !game.terrain.outrun.gathered ? lead :
+  const mark = game.terrain.outrun && !game.terrain.outrun.gathered && !game.terrain.outrun.lost ? lead :
     field.reduce((sum, s) => ({x: sum.x + s.x / field.length, y: sum.y + s.y / field.length}), {x: 0, y: 0});
   const sign = direction < 0 ? -1 : 1;
   const outside = sign < 0 ? leftEdge(mark.y) - 7 : rightEdge(mark.y) + 7;
@@ -322,7 +322,8 @@ function moveWolf(game, field) {
         wolf.phase = 'leave'; wolf.active = false; wolf.age = 0; wolf.angle = wolf.side < 0 ? Math.PI : 0;
         continue;
       }
-      // The hunt: the sheep with the fewest flock-mates near it, nearest first.
+      // The hunt: the lowest of 60 units per flock-mate within 24 units plus the distance, so a mate weighs like 60 units
+      // of ground: a near sheep with one more mate can still be picked over a far, lonelier one (NOTES, the wolf takes).
       let prey = game.sheep[wolf.prey];
       if (!prey || prey.status !== 'field' || wolf.age % 1 < TICK) {
         let best = Infinity;
@@ -341,7 +342,7 @@ function moveWolf(game, field) {
       wolf.angle = Math.atan2(dy, dx);
       if (gap < game.knob.grab && separated(game, field, prey)) {
         prey.status = 'lost'; prey.lostTo = 'wolf'; prey.lostAt = time; prey.vx = prey.vy = 0;
-        game.lost++; game.taken++;
+        game.lost++; game.taken++; leadLost(game, prey);
         wolf.carry = prey.id; wolf.phase = 'leave'; wolf.active = false; wolf.age = 0;
         field.splice(field.indexOf(prey), 1); // a second wolf in the same step cannot take (or count) it again
         wolf.angle = wolf.side < 0 ? Math.PI : 0;
@@ -375,7 +376,9 @@ function enterPen(game, animal) {
   animal.vy = 0;
   game.home++;
   game.score += HOME_POINTS;
-  if (animal.stray) {
+  // Only a sheep the evening put out on its own (evening 5's far bank) pays the rescue. A sheep the dog split off
+  // keeps its stray mark (a missed note) but pays like any other: a detour must not outscore a clean drive (2026-12-02).
+  if (animal.lone) {
     animal.rescued = true;
     game.rescued++;
     game.score += RESCUE_POINTS;
@@ -389,6 +392,13 @@ function loseSheep(game, animal) {
   animal.vx = 0;
   animal.vy = 0;
   game.lost++;
+  leadLost(game, animal);
+}
+// A bellwether lost before she is gathered can no longer be called: the flank lesson, its cue and the outrun's mark
+// move on to the flock that is left (2026-12-02: the cue stayed and the whistle circled the lost ewe).
+function leadLost(game, animal) {
+  const patch = game.terrain.outrun;
+  if (patch && !patch.gathered && animal.id === game.leadId) patch.lost = true;
 }
 
 function guideSheep(game, field, index, barriers, out) {
@@ -624,6 +634,15 @@ function advanceSheep(game) {
 
 // The shepherd may shut the fold once it holds the evening's need: a win now, without the sheep still out (they cost the
 // "every sheep home" star). A choice with a cost: the par star and safety from the next wolf, or the last sheep.
+// The clock adds sixtieths, so a fold shut on the par tick can read 19.000000000000203 against a 19 s par: the par star
+// takes the same tolerance as the deadline. The calm star's reason rounds down, so a missed star never shows the need.
+export const underPar = game => game.time <= game.par + 1e-9;
+export const calmPercent = calm => Math.floor(calm * 100 + 1e-9);
+// Too few left to fill the fold: the evening was lost to its casualties, and the last one lost decided it. Any other
+// defeat is dark, even after an earlier loss (2026-12-02: the card named the first lost sheep in the list, and a dark
+// evening with an early loss was recorded as lost).
+export const tooFew = game => game.sheep.length - game.lost < Math.min(game.need, game.sheep.length);
+export const decisive = game => game.sheep.reduce((last, s) => s.status === 'lost' && (!last || s.lostAt >= last.lostAt) ? s : last, null);
 export function canClose(game) {
   return game.status === 'play' && game.started && game.home >= Math.min(game.need, game.sheep.length) && game.home < game.sheep.length;
 }

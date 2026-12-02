@@ -12,6 +12,10 @@ A third-person prototype made in Unity, to decide whether the idea is worth more
 
 Not checked by `kit/check/phone.mjs`. Touch play was checked by hand-written Playwright runs with a phone profile, not on a real phone.
 
+## 0.9.3: characters, motion and effects (2026-12-01)
+
+Skinned characters with walk, ride, swing, block, hit and death motion; riders sit an animated saddle and bodies come to rest on clear ground. Blade trails, contact sparks, embers, hearth smoke and hoof dust. Damage numbers ride on the struck character. A stationary fight frames over a shoulder and fades props that block it. Menu > Options > Picture: Classic (default) or Painted, Effects Full or Light (for phones), and an experimental Woodcut look, off by default; the choices are kept and recorded. On phones Block and Roll share the bottom row. No balance or rule changes. Download grew by about 0.4 MB. Built from exile-unity PR 26.
+
 ## 0.9.2 (2026-12-01)
 
 Polish past the opening: mounted raid prompts name the dismount control and the king's spin warning tells riders to leave the red ring; the toll fort says to defeat the guards, then free the witness; the toll tower no longer lets the camera inside it; follower notices no longer cover the Keep gate flag; revival keeps running behind Help, Enter accepts the throne when a follower beats the king while the hero is down, and revival or travel cancels an interrupted climb; shorter reign, court and ending text. The in-game version reads 0.9.2. Built from exile-unity commit 0a5d7e6 (PR 25): 640 scripted checks pass over 83 steps; opening balance unchanged.
@@ -82,3 +86,10 @@ For whoever resumes Exile. In the tester's order, in my words:
 4. People's needs: the hero should tend to them, and people should come to the hero with requests.
 5. Difficulty: far too easy. Build 0.5's difficulty levels, also undeployed, are a start.
 6. "Add anything else that would make it better": an open licence for the lab's own ideas.
+
+## 2026-12-01: "too hard or confusing" (tester t1, notes #300, #301)
+
+- **#300, answering #290 (Exile 0.9 and holding Block while moving):** "Too hard or confusing (I'll say where)". The tester did not say where. The lab asked back where it was (2026-12-01).
+- **#301:** "did not play on mobile". So the Block question (does the shield stay up while the left thumb moves) is still unanswered on a phone.
+
+Nothing changed in Exile in this run.

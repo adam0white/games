@@ -1,4 +1,6 @@
 import { mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 
 async function title(page: Page) {
@@ -180,7 +182,7 @@ test('an arriving party leaves the previous table target in place', async ({ pag
   expect(await page.locator('.chef-stations').boundingBox()).toEqual(workBefore);
 });
 
-const shots = '/Users/abdul/code/.lab-scratch/pass-more/ui-shots';
+const shots = join(process.env.PASS_SHOTS || join(tmpdir(), 'pass-shots'), 'ui-shots');
 for (const width of [360, 1280]) {
   test(`pass@9 title and Sunday renders at ${width}`, async ({ page }) => {
     mkdirSync(shots, { recursive: true });
@@ -376,8 +378,7 @@ test('the second-week board says nobody is on the oven and goes when someone tak
   const note = page.locator('.board-uncovered');
   await expect(note).toContainText('Nobody is working at the oven tonight.');
   await expect(note).toContainText('The oven stays hot only while a cook stands at it.');
-  if (process.env.PASS_SCREENSHOTS === '1')
-    await page.screenshot({ path: '/Users/abdul/code/.lab-scratch/pass-more/ui-shots/board-oven-phone.png' });
+  if (process.env.PASS_SCREENSHOTS === '1') await page.screenshot({ path: `${shots}/board-oven-phone.png` });
   const rafi = page.locator('[data-board-cook="rafi"]');
   await rafi.getByRole('button', { name: 'Change', exact: true }).tap();
   await page

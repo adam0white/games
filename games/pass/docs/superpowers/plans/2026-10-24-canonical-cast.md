@@ -1,6 +1,6 @@
 # Pass canonical cast implementation plan
 
-Spec: /Users/abdul/code/.lab-scratch/cast/pass-brief.md and game-common-brief.md.
+Spec: `<lab-scratch>/cast/pass-brief.md` and game-common-brief.md.
 Done: seven canonical people, choice-dependent discoveries, whole-cast atomic fresh admission, pinned deterministic replay, eligible native checkpoints, scoped recording, independent review, signed delivery, exact green CI and live genuine Good Hands journey at both viewports. Owner accepts afterwards.
 
 - [x] Add current edition canonical constructors and novice Sam; retain historical replay constructors.

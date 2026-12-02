@@ -200,6 +200,9 @@ function grow(s, tip) {
   const distance = Math.hypot(dx, dy);
   const light = lightAt(s, tip);
   tip.lit = light;
+  // Frost is read before a tip that is not growing returns: a lamp held right on a frozen tip thaws it (sweep 2026-12-02).
+  const cold = frostAt(s, tip) && !(s.plant.hardy && !tip.weed) && dist(s.lamp, tip) > WARM ? FROST : 1;
+  tip.cold = cold < 1;
   if (!tip.weed && (distance < 8 || light <= 0)) return;
   const n = s.nodes[tip.node];
   const lateral = tip.depth ? tip.lean * (0.25 + 0.55 * tip.budget / 7) : 0;
@@ -207,12 +210,10 @@ function grow(s, tip) {
   const turn = tip.weed ? 0.09 : s.plant.turn;
   tip.angle += clamp(clampAngle(heading - tip.angle), -turn, turn);
   // Light at the tip drives extension. Old wood stays where it formed.
-  const cold = frostAt(s, tip) && !(s.plant.hardy && !tip.weed) && dist(s.lamp, tip) > WARM ? FROST : 1;
   const rate = tip.weed
     ? 35 * s.tune.weed * s.anger * (s.tune.creep + (1 - s.tune.creep) * light)
     : s.plant.rate * (tip.depth ? 0.62 : 1) * light * (1 - 0.3 * shadeAt(s, tip.x, tip.y)) * clamp((distance - 6) / 14, 0.14, 1);
   const step = DT * rate * cold;
-  tip.cold = cold < 1;
   tip.x = clamp(tip.x + step * Math.cos(tip.angle), 10, 350);
   tip.y = clamp(tip.y + step * Math.sin(tip.angle), 25, 435);
   tip.length = dist(tip, n);
@@ -234,7 +235,7 @@ function grow(s, tip) {
   }
 }
 
-function tend(s) {
+function tend(s, from) {
   for (const arm of s.arms) {
     if (arm.grip === -1 && arm.choked === -1) {
       const tip = s.tips.find(t => dist(t, arm) <= 19 && dist(s.nodes[t.node], arm) <= 25);
@@ -253,22 +254,36 @@ function tend(s) {
     flower.stress = clamp(flower.stress + DT * (flower.shade - 0.38) / (s.tune.wilt * 0.62), 0, 1);
     if (flower.stress >= 1) flower.dead = true;
   }
+  // The window goes to the tip that crossed its edge first within this tick, and only before dawn (sweep 2026-12-02:
+  // the order of the checks used to decide a close finish). A tie between the vine and the bindweed goes to the bindweed.
+  let first = null;
   for (const tip of s.tips) {
-    if (dist(tip, s.window) >= 22) continue;
-    if (tip.weed) { s.status = 'choked'; return; }
-    s.window.reached = true;
+    if (dist(tip, s.window) >= WINDOW) continue;
+    const at = s.time - DT * (1 - crossing(from?.get(tip) ?? tip, tip, s.window));
+    if (!first || at < first.at || (at === first.at && tip.weed)) first = { at, weed: tip.weed };
   }
-  if (s.window.reached) s.status = 'won';
-  else if (s.time >= s.night) s.status = 'dawn';
+  if (first && first.at <= s.night) {
+    if (first.weed) { s.status = 'choked'; return; }
+    s.window.reached = true;
+    s.status = 'won';
+  } else if (s.time >= s.night) s.status = 'dawn';
+}
+const WINDOW = 22;
+// Where along the step from a to b a tip first comes within WINDOW of the window w: 0 at a, 1 at b.
+function crossing(a, b, w) {
+  const dx = b.x - a.x, dy = b.y - a.y, fx = a.x - w.x, fy = a.y - w.y;
+  const A = dx * dx + dy * dy, B = 2 * (fx * dx + fy * dy), C = fx * fx + fy * fy - WINDOW * WINDOW;
+  if (C <= 0 || !A) return 0;
+  return clamp((-B - Math.sqrt(Math.max(0, B * B - 4 * A * C))) / (2 * A), 0, 1);
 }
 
 export function tick(s) {
   if (s.status !== 'growing') return;
   s.time += DT;
-  const tips = s.tips.slice();
+  const tips = s.tips.slice(), from = new Map(tips.map(t => [t, { x: t.x, y: t.y }]));
   for (const tip of tips) grow(s, tip);
   s.tips = s.tips.filter(t => t.budget > 0);
-  tend(s);
+  tend(s, from);
 }
 
 // Stars for a finished bed: the window; every bunch ripe and every flower alive; and, with those, home before
@@ -349,7 +364,27 @@ export function prune(s, x1, y1, x2, y2) {
 }
 
 // ---- What the screen teaches. The page draws it as a finger while a rule is new (the Guide setting).
-export const CUE = { leadIdle: 2.2, flickAfter: 1 };
+export const CUE = { leadIdle: 2.2, flickAfter: 1, afterCut: 0.6, stall: 1, near: 20 };
+
+// When the finger shows the plan (the page's steer() and bots.mjs both run this). g carries the timing from frame to frame:
+// { idle, threat, planned, plannedAt, tipAt, stalled }. A flick shows once its threat has lasted CUE.flickAfter; a carry
+// shows after CUE.leadIdle seconds with no input, or at once when the growing tip has stopped (sweep 2026-12-02: a
+// player who did each carry as shown waited 2.2 s at every stop and lost four of the first seven beds).
+export function guide(s, g, dt, elapsed, { started = true } = {}) {
+  g.idle += dt;
+  if (elapsed - g.plannedAt >= .25 || g.plannedAt < 0) {
+    const tip = leader(s);
+    g.stalled = !!(tip && ((g.tipAt && Math.hypot(tip.x - g.tipAt.x, tip.y - g.tipAt.y) < CUE.stall) || dist(tip, s.lamp) < CUE.near));
+    g.tipAt = tip && { x: tip.x, y: tip.y };
+    g.planned = cue(s); g.plannedAt = elapsed;
+  }
+  g.threat = g.planned?.kind === 'flick' ? g.threat + dt : 0;
+  if (!g.planned) return null;
+  if (g.planned.kind === 'flick') return g.threat >= CUE.flickAfter ? g.planned : null;
+  return (!started ? elapsed >= .7 : g.idle >= CUE.leadIdle || g.stalled) ? g.planned : null;
+}
+// A cut is not a carry: after one the next carry waits CUE.afterCut at most, not the whole CUE.leadIdle.
+export function afterCut(g, idleBefore) { g.idle = Math.max(idleBefore, CUE.leadIdle - CUE.afterCut); }
 
 // What a flick from a to b would do, without changing the bed.
 export function previewCut(s, x1, y1, x2, y2) {

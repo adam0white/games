@@ -1516,7 +1516,8 @@ Words, renamed after review (the ids stay `thrift` and `swift`): the way of livi
 `src`). On such a copy `war/main.js` removes the "With friends" block and ignores `?room=`: rooms need this site's links
 and the room server. Checked on a local copy: the mission list shows, Play starts The Crossing, no "With friends" block,
 no request leaves the copy. Store page: `docs/store/cinderhill.md`. The six unused PNG screenshots in this folder
-(`nest1.png` to `nest5.png`, `narrows.png`, about 5.5 MB) ride along in the copy; removing them is open.
+(`nest1.png` to `nest5.png`, `narrows.png`, about 5.5 MB) moved intact to `docs/store/cinderhill-screens/` on
+2026-12-01; the site and the zip no longer carry them.
 
 ## 2026-12-01: review round 3 (room cheating, words, a blind play)
 
@@ -1548,3 +1549,9 @@ Open from this round (not changed; most need play evidence or Adam's taste):
 then the road. The road lists played missions, open forks and the next mission, and folds every later mission into one
 line ("N more missions open as you play.") instead of rows of "Locked". Side missions stay listed. Phone check passes
 on chromium and webkit.
+
+## 2026-12-01: "I did not know what to do first" (tester t1, note #299, answering #289)
+
+Asked to play the first mission for five minutes and say where they stopped, the tester chose "I did not know what to do first". The six-step "First steps" card has been on since 28 November, so this is evidence that it did not reach this player. It is not a missing feature. Recorded; the lab asked back which screen they were on when they stopped (2026-12-01).
+
+Left as a proposal (2026-12-01): a first-play check of the opening by a person who has not seen it, looking for why the card's first step is not read. For example, it may sit under the score where the eye does not go, or the first step may not say which finger move draws a trail. A see-through finger drawing the first trail (`kit/hint.js`, as Lantern and Ant Promotion use it) would show the move without words.

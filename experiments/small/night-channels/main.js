@@ -6,15 +6,16 @@ import { t, lang, apply, setLang } from './words.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { withSrc } from '../../kit/friend.js';
 import { sound } from '../../kit/audio.js';
-import { isPauseKey, onLeave } from '../../kit/pause.js';
-import { noZoom } from '../../kit/zoom.js';
+import { isPauseKey, onLeave, onControl } from '../../kit/pause.js';
+import { keyBoard, keyFocus, arrow, ring } from '../../kit/keys.js';
+import { playZoom } from '../../kit/zoom.js';
 import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
 import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
 import { langLabel } from '../../kit/lang.js';
 
-noZoom();
+playZoom({ surface: '#garden' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const get = id => document.getElementById(id);
 const canvas = get('garden');
 const terrain = get('terrain');
@@ -185,7 +186,7 @@ function thirsty() {
   return connected && !state.won && state.ticks - lastCutTick > 30 * 25 && state.beds.some(i => state.cells[i].growth === 0);
 }
 function words() {
-  apply();
+  apply(); keyTip.update();
   langLabel(get('lang'), lang());
   document.title = t('title');
   get('title').innerHTML = t('titleHtml');
@@ -195,7 +196,7 @@ function lift() {
   const id = pointer;
   pointer = null;
   previous = null;
-  line = null;
+  line = null; keyPen = false;
   if (id !== null && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
 }
 // Play recording for the game lab: one run is one garden, from the first cut to bloom, replant or leaving it.
@@ -311,8 +312,10 @@ get('sound').onclick = () => {
 get('lang').onclick = () => { setLang(lang() === 'tr' ? 'en' : 'tr'); words(); feel.button(); };
 onLeave(pause);
 addEventListener('keydown', e => {
-  if (!isPauseKey(e) || e.repeat) return;
+  if (!isPauseKey(e)) { keyDig(e); return; }
+  if (e.repeat) return;
   e.preventDefault();
+  if (e.key === 'Escape' && keyPen) { lift(); return; }
   if (screen === 'play') pause();
   else back();
 });
@@ -409,6 +412,27 @@ canvas.addEventListener('pointerup', e => {
 for (const type of ['pointercancel','lostpointercapture']) {
   canvas.addEventListener(type, e => { if (e.pointerId === pointer) lift(); });
 }
+// Keys: arrows move a ring over the garden; Space or Enter puts the spade down there, so moving digs as a drag does,
+// and again lifts it. Escape, pause or leaving the garden lifts it.
+let keyPen = false, keyCell = -1, keyFor = null;
+const keyTip = keyBoard(canvas, () => t('keys'));
+canvas.addEventListener('blur', () => { if (keyPen) lift(); });
+function keyDig(e) {
+  if (onControl(e) || e.target !== canvas || screen !== 'play' || pointer !== null || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (keyFor !== state || !state.cells[keyCell]) { keyFor = state; keyCell = Math.max(0, state.cells.findIndex(c => c.kind === 'spring')); }
+  const k = arrow(e);
+  if (k) {
+    e.preventDefault();
+    const x = Math.min(state.cols - 1, Math.max(0, keyCell % state.cols + k[0])), y = Math.min(state.rows - 1, Math.max(0, Math.floor(keyCell / state.cols) + k[1]));
+    keyCell = y * state.cols + x;
+    if (keyPen) cut(x, y);
+  } else if (e.key === ' ' || e.key === 'Enter') {
+    e.preventDefault(); if (e.repeat) return;
+    if (keyPen) { lift(); return; }
+    audio.unlock(); line = stroke(state, dig); lastCell = -1; keyPen = true;
+    cut(keyCell % state.cols, Math.floor(keyCell / state.cols));
+  }
+}
 const hintControl = hint(canvas, {
   key:'night-channels:hint', kind:'path', look:'hand', reach:22,
   when:() => screen === 'play' && !touched && (level !== 1 || Boolean(day)),
@@ -421,6 +445,11 @@ function paint() {
       query.get('hint') !== '0' && !hintControl.shown,
     look, reduced:reduced.matches,
   });
+  if (keyFocus(canvas) && keyFor === state && screen === 'play') {
+    const g = geometry(canvas,state), c = canvas.getContext('2d'), r = canvas.width / canvas.clientWidth;
+    const x = g.x + (keyCell % state.cols + 0.5) * g.size, y = g.y + (Math.floor(keyCell / state.cols) + 0.5) * g.size;
+    c.setTransform(r, 0, 0, r, 0, 0); ring(c, x, y, g.size * (keyPen ? 0.38 : 0.6));
+  }
 }
 // The old pointer coordinates belong to the pre-resize board. End that
 // stroke before accepting a new one, including when the page is paused.

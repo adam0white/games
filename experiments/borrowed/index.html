@@ -2,16 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#160f2c">
 <title></title>
 <style>
-  html, body { margin: 0; height: 100%; background: #160f2c; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #160f2c; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   body { font: 17px/1.4 ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', sans-serif; color: #fff3dc; }
   canvas#c { display: block; width: 100vw; height: 100dvh; touch-action: none; }
   .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; }
   .screen.on { display: grid; }
-  .screen > div { box-sizing: border-box; max-width: 22em; width: calc(100% - 24px); max-height: 100dvh; overflow-y: auto; touch-action: pan-y;
+  .screen > div { box-sizing: border-box; max-width: 22em; width: calc(100% - 24px); max-height: 100dvh; overflow-y: auto; touch-action: manipulation;
     padding: calc(12px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom)); pointer-events: auto; }
   .veil { background: #120a26cc; }
   #menu.veil { background: radial-gradient(ellipse at 50% 45%, #120a26c0, #120a2640 75%); }
@@ -82,8 +82,11 @@
   #menu.optsOpen #gallery, #menu.optsOpen #galleryPick, #menu.optsOpen #bestLine { display: none; }
   @media (max-height: 600px) { #menu #hero { display: none; } #menu #gallery { height: 62px; margin: .2em auto 0; } #menu .controls button { margin-top: .15em; margin-bottom: .15em; } /* Options, Sound and the language button share one row, so the English menu fits 320x568 */ #menu .controls { gap: 4px; } #menu .controls button:not(.language) { padding-inline: 9px; } #menu .controls .language { min-width: 56px; padding-inline: 8px; } /* The privacy link ends the notice's last line: 15 px padding above and below makes its box 44 px, and a negative top margin keeps that box from opening a blank line */ #menu .lab-notice { margin-top: .3em !important; } #menu .lab-notice a { display: inline-block; min-height: 0; padding: 15px 0; margin: -15px 0 0 .3em; } #menu h1 { margin-top: .1em; margin-bottom: .15em; } }
   @media (max-height: 720px) { #menu:has(#continueRun:not([hidden])) #hero { height: 52px; } }
+  /* Once the Album button joins the controls they take two rows; a shorter gallery keeps the menu on one screen */
+  @media (max-height: 700px) { #menu:has(#menuAlbum:not([hidden])) #gallery { height: 58px; } }
+  @media (max-height: 600px) { #menu:has(#menuAlbum:not([hidden])) #gallery { height: 44px; } }
   .lab-notice { max-width: 26em; margin-left: auto !important; margin-right: auto !important; }
-  @media (max-height: 700px) { #hero { height: 72px; } #gallery { height: 80px; } h1 { font-size: 2.1em; } button { min-height: 44px; } #doneArt { height: 181px; } #done h2 { font-size: 1.7em; } #done p { margin: .25em 0; } }
+  @media (max-height: 700px) { #hero { height: 72px; } #gallery { height: 80px; } h1 { font-size: 2.1em; } button { min-height: 44px; } #doneArt { height: 132px; } #done h2 { font-size: 1.7em; } #done p { margin: .25em 0; } }
 </style>
 </head>
 <body>
@@ -143,18 +146,19 @@
 <script type="module">
 import {
   newRun, step, walkTo, use, ready, guess, nextChapter, consistent, tileOf, dailySeed, roleId,
-  ABILITIES, COST, LIFE, LEAP_TICKS, DT, FACES, wrongCost, CHAPTERS, SELF_POINTS, PICK, SHOW, pickLie, showMe, later, keepsake, solvePuzzle,
+  ABILITIES, COST, LIFE, LEAP_TICKS, DT, FACES, wrongCost, CHAPTERS, SELF_POINTS, PICK, SHOW, pickLie, showMe, later, keepsake, solvePuzzle, years,
 } from './sim.js';
 import { place, person, pet, portrait, value, kindIcon, abilityIcon, hand, candle, flame, star, hat, tool, roundRect, INK, CREAM, GOLD, ABILITY_COLOUR } from './art.js';
-import { readJson, writeJson } from '../kit/save.js';
+import { read, readJson, write } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
-import { onLeave, isPauseKey } from '../kit/pause.js';
+import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
+import { keyBoard, keyFocus, arrow as arrowKey, nearest, ring } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
 import { t, lang, apply, setLang, num, dateLabel } from './words.js';
 import { langLabel } from '../kit/lang.js';
-import { noZoom } from '../kit/zoom.js'; noZoom(); // no double-tap or pinch zoom (note #74)
+import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 import { settings } from '../kit/settings.js';
 import { home, homeResult } from '../kit/home.js';
 import { CASES, planOf, caseSeed, starsOf, solvedRun, nextCase, PAR } from './cases.js';
@@ -181,11 +185,22 @@ const back = p => 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2; // ease out with 
 const KEY = 'borrowed-save';
 const PRACTICED = { lie: 1, torn: 2, signed: 4, never: 8 };
 const ALBUM_LIMIT = 12;
-const save = { v: 1, sound: true, best: 0, runs: 0, gallery: {}, daily: {}, taught: 0, practice: 0, album: [], ...readJson(KEY, {}) };
-// The case book (added with the cases; an older save has none): best stars per case, and deals tried per case.
-save.book = { stars: {}, tries: {}, ...(save.book && typeof save.book === 'object' ? save.book : {}) };
-const store = () => writeJson(KEY, save);
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const save = { v: 1, sound: true, best: 0, runs: 0, gallery: {}, daily: {}, taught: 0, practice: 0, album: [], book: { stars: {}, tries: {} } };
+let saveText;
+function syncSave() {
+  const text = read(KEY);
+  if (text === saveText) return;
+  saveText = text;
+  try { Object.assign(save, JSON.parse(text)); } catch {}
+  // An older save can lack the case book.
+  save.book = { stars: {}, tries: {}, ...(save.book && typeof save.book === 'object' ? save.book : {}) };
+}
+function store() {
+  const text = JSON.stringify(save);
+  if (write(KEY, text)) saveText = text;
+}
+syncSave();
+const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const urlSeed = query.has('seed') ? Number(query.get('seed')) >>> 0 : null;
 
 // ---------------------------------------------------------------- sound
@@ -202,7 +217,7 @@ const voice = {
 };
 
 // ---------------------------------------------------------------- lab recording
-const labRec = lab('borrowed');
+const labRec = lab('borrowed', { lang });
 // Opened from the small-games page: a way back on the menu and end cards, and each finished run reported there
 // (won = a case solved, or a whole life remembered on Daily). The lab keeps its own outcomes.
 const rec = home(labRec, { slug: 'borrowed', back: ['#menu > div', '#done > div'], lang });
@@ -220,9 +235,10 @@ const opts = settings('borrowed', {
 const applyLook = () => { GLOOM = query.get('gloom') !== '0' && opts.get('look') === 'rain'; };
 applyLook();
 const hintsOn = () => opts.get('hints') === 'on';
-const recordingNotice = rec.notice($('menu').firstElementChild);
+const notice = rec.notice($('menu').firstElementChild);
+const recordingNotice = notice?.dataset.style ? null : notice;
 const recordingToggle = rec.toggle($('paused').firstElementChild);
-recordingNotice?.querySelector('a').setAttribute('data-i18n', 'privacy');
+recordingNotice?.querySelector('a')?.setAttribute('data-i18n', 'privacy');
 
 function localizeNotes() {
   const link = $('notes-button');
@@ -352,16 +368,17 @@ $('continueRun').addEventListener('click', continueRun);
 // the whole classic life on that seed.
 function begin(kind = 'case', n = 0) {
   clearCheckpoint();
+  syncSave();
   snd.unlock();
   const daily = kind === 'daily';
   mode = daily ? 'daily' : urlSeed !== null ? 'free' : 'case';
   caseN = mode === 'case' ? (n || nextCase(save.book)) : 0;
   const d = new Date();
-  dayKey = today();
+  dayKey = today(d);
   const tries = save.book.tries[caseN] ?? 0;
-  seed = urlSeed ?? (daily ? dailySeed(d.getFullYear(), d.getMonth() + 1, d.getDate()) : caseSeed(caseN, tries));
+  seed = daily ? dailySeed(d.getFullYear(), d.getMonth() + 1, d.getDate()) : (urlSeed ?? caseSeed(caseN, tries));
   const plan = mode === 'case' ? planOf(caseN, { pace: opts.get('pace') }) : undefined;
-  s = newRun(seed, { lies: LIES, plan });
+  s = newRun(seed, { lies: daily || LIES, plan });
   if (mode === 'case') { save.book.tries[caseN] = tries + 1; store(); }
   shownLife = s.life; touched = false; newRoles = 0; counting = false; scoringLine();
   hints.ability = {};
@@ -552,6 +569,7 @@ function selectPhoto(i) {
     }
     pz.practice.result = true;
     pz.practice.t = 0;
+    syncSave();
     save.practice |= PRACTICED[practiceKey()];
     store();
     tone(784, 0.22, 0.07, 'triangle', 130);
@@ -617,7 +635,8 @@ function puzzleTap(x, y) {
 const stuckPuzzle = () => !!pz && !pz.practice && !pz.fx && solvePuzzle(s.faces, s.known, pz.spot.puzzle, s.exposed) < 0;
 function layoutPuzzle() {
   const practice = !!pz.practice, form = pz.spot.puzzle.form;
-  const cw0 = Math.min(W - safe.l - safe.r, 460);
+  const sideBySide = W > H && H - safe.t - safe.b < 540 && form === 'lie';
+  const cw0 = Math.min(W - safe.l - safe.r, sideBySide ? 680 : 460);
   const bottom = H - safe.b - 12, bh = 52, bw = Math.min(176, (cw0 - 36) / 2);
   puzzleTop = safe.t + 76; // over the face row: the puzzle shows the faces itself
   const by = bottom - bh, cx = W / 2;
@@ -628,21 +647,24 @@ function layoutPuzzle() {
   // a stuck puzzle with a never photo has three lines over the photos (missing clue, price, never)
   const gap = 12, top = puzzleTop + (form === 'signed' ? 104 : practice ? 56 : 75) + (!practice && hasNever(pz.spot.puzzle) && stuckPuzzle() ? 16 : 0);
   const limit = practice ? bottom : by - 12;
-  const cw = Math.min((cw0 - 32 - gap) / 2, 190);
+  const faceW = sideBySide ? cw0 / 2 : cw0;
+  const photoX = cx - (sideBySide ? cw0 / 4 : 0), faceX = 2 * cx - photoX;
+  const cw = Math.min((faceW - 32 - gap) / 2, 190);
   const available = limit - top;
   const ch = form === 'torn' ? Math.min(94, available * 0.24)
     : Math.min(cw * 1.06, available * (practice ? 0.52 : 0.48));
   const refH = form === 'torn' ? ch * 0.73 : practice && form === 'lie' ? 62 : 0;
   const refY = top + (practice ? Math.min(76, available * 0.15) : 0)
     + (!practice && form === 'lie' ? 10 : 0);
-  reference = refH ? { x: cx - cw / 2, y: refY, w: cw, h: refH } : null;
+  reference = refH ? { x: photoX - cw / 2, y: refY, w: cw, h: refH } : null;
   const y = refY + (refH ? refH + 23 : 0);
-  puzzleCards = [0, 1].map(i => ({ x: cx + (i ? gap / 2 : -gap / 2 - cw), y, w: cw, h: ch }));
-  const fy = y + ch + 39, fg = 8;
-  const pw3 = Math.min(106, (cw0 - 42 - 2 * fg) / 3, (limit - fy - fg) / 2);
-  const cols = pw3 >= 68 ? 3 : FACES;
-  const pw = cols === 3 ? pw3 : Math.min(64, (cw0 - 30 - 5 * fg) / FACES, limit - fy);
-  puzzleFaces = { x0: (W - (pw * cols + fg * (cols - 1))) / 2, y: fy, pw, gap: fg, cols };
+  puzzleCards = [0, 1].map(i => ({ x: photoX + (i ? gap / 2 : -gap / 2 - cw), y, w: cw, h: sideBySide ? Math.min(ch, limit - y) : ch }));
+  const fy = sideBySide ? top : y + ch + (practice ? 44 : 39), fg = practice ? 10 : 8;
+  const pw3 = Math.min(106, (faceW - 42 - 2 * fg) / 3, (limit - fy - fg) / 2);
+  const cols = practice || sideBySide || pw3 >= 68 ? 3 : FACES;
+  const pw = practice ? Math.min(92, (faceW - 36 - 2 * fg) / 3, limit - fy)
+    : cols === 3 ? pw3 : Math.min(64, (faceW - 30 - 5 * fg) / FACES, limit - fy);
+  puzzleFaces = { x0: faceX - (pw * cols + fg * (cols - 1)) / 2, y: fy, pw, gap: fg, cols, sideBySide };
 }
 // One thing of a person, drawn big: a hat on a head, a held thing, a pet.
 function thing(d, v, x, y, R, time, ctx = g) {
@@ -855,9 +877,10 @@ function puzzleScene(time) {
     });
   } else if (reference && practice) {
     const { y } = reference;
+    const x = reference.x + reference.w / 2;
     g.fillStyle = '#e9d6ac';
-    g.beginPath(); g.arc(cx, y + 27, 31, 0, TAU); g.fill();
-    value(g, ...z.clue, cx, y + 27, 24, time);
+    g.beginPath(); g.arc(x, y + 27, 31, 0, TAU); g.fill();
+    value(g, ...z.clue, x, y + 27, 24, time);
   }
   const exposed = practice && signed ? [z.seal] : s.exposed;
   const sealY = ty + (practice ? 52 : 60);
@@ -866,7 +889,7 @@ function puzzleScene(time) {
   const cueSide = Math.floor((time * 0.68) % 2);
   if (comparing && practice && !torn) {
     if (signed || reference) {
-      const from = { x: cx, y: signed ? sealY + 20 : reference.y + 56 };
+      const from = signed ? { x: cx, y: sealY + 20 } : { x: reference.x + reference.w / 2, y: reference.y + 56 };
       for (const [i, card] of puzzleCards.entries()) {
         const related = signed ? i === target : i !== target;
         if (signed && !related) continue;
@@ -956,11 +979,9 @@ function puzzleScene(time) {
       g.restore();
     }
     if (z.form === 'lie') {
-      const bottom = puzzleCards[0].y + puzzleCards[0].h;
-      const p = Math.min(92, (Math.min(W, 440) - 56) / 3, H - safe.b - bottom - 57), gap = 10;
-      const start = cx - (3 * p + 2 * gap) / 2, y = bottom + 44;
+      const { x0, y, pw: p, gap } = puzzleFaces;
       practiceFaces.forEach((f, i) => {
-        const x = start + i * (p + gap), fits = f[z.clue[0]] === z.clue[1];
+        const x = x0 + i * (p + gap), fits = f[z.clue[0]] === z.clue[1];
         portrait(g, f, x, y, p, p, 0, { age: 0, dim: !fits });
         if (fits) trueMark(x + p - 9, y + 9, 7);
         else cross(x + p - 9, y + 9, 4, BAD, 2.5);
@@ -974,7 +995,8 @@ function puzzleScene(time) {
 
   const F = puzzleFaces, C = consistent(s.faces, s.known);
   if (compared) for (const [i, card] of puzzleCards.entries()) if (reduced || i === cueSide) {
-    arrow(g, card.x + card.w / 2, F.y - 20, Math.PI / 2, GOOD);
+    if (F.sideBySide) arrow(g, F.x0 - 16, F.y + F.pw / 2, 0, GOOD);
+    else arrow(g, card.x + card.w / 2, F.y - 20, Math.PI / 2, GOOD);
   }
   s.faces.forEach((face, i) => {
     const x = F.x0 + (i % F.cols) * (F.pw + F.gap), y = F.y + Math.floor(i / F.cols) * (F.pw + F.gap);
@@ -1106,6 +1128,7 @@ function drain() {
       const n = s.found;
       [0, 4, 7, 12].forEach((k, i) => setTimeout(() => tone(SCALE[Math.min(7, n)] * 2 ** (k / 12), 0.4, 0.06, 'triangle'), i * 80));
       rec.event('memory', { lock: e.lock, kinds: e.dims, fresh: e.fresh });
+      syncSave();
       if (!(save.taught & 1)) { save.taught |= 1; store(); }
     } else if (e.type === 'faded') {
       startReveal('faded');
@@ -1134,6 +1157,7 @@ function puff(x, y, col, n) {
 // when the candle goes out; its outcome is s.status (remembered, mistaken or faded).
 const runOver = () => s.status === 'remembered' || s.status === 'mistaken' || s.status === 'faded';
 function startReveal(outcome) {
+  syncSave();
   finger = null; vignette = null; pz = null; // a lethal Rewind must show the fading scene, not its memory card
   reveal = { outcome, t: 0 };
   screen = 'reveal'; $('pause').style.display = 'none';
@@ -1177,7 +1201,7 @@ function lifeTitle(outcome, recovered) {
   if (outcome === 'mistaken') return t(['none', 'one', 'mostly'][recovered] ?? 'remembered');
   return t(outcome === 'left' ? 'unfinished' : outcome);
 }
-const yearsLeft = () => t('yearsLeft', { n: num(Math.ceil(Math.max(0, s.life))) });
+const yearsLeft = () => t('yearsLeft', { n: num(years(s)) });
 const total = () => (s?.last ?? CHAPTERS.length - 1) + 1;
 const fullLife = () => s?.plan?.life ?? LIFE;
 // "Low": a fifth of this run's candle (never under the classic 12 years).
@@ -2091,11 +2115,20 @@ gal.addEventListener('pointerup', e => {
   const near = galleryCells.find(c => Math.hypot(c.x - r.left - x, c.y - r.top - y) <= c.cell / 2);
   if (near?.found) { pickRole(near.id); tone(660, 0.08, 0.05); }
 });
+// Keys on the role gallery: arrows move a ring over the roles found so far, Enter or Space shows that role as a tap does.
+let keyRole = -1;
+const galTip = keyBoard(gal, () => t('galleryKeys'));
+gal.addEventListener('keydown', e => {
+  const found = galleryCells.filter(c => c.found), k = arrowKey(e);
+  if (!found.length || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (k) { e.preventDefault(); e.stopPropagation(); const i = found.findIndex(c => c.id === keyRole), n = i < 0 ? 0 : nearest(found, i, k); if (n >= 0) keyRole = found[n].id; return; }
+  if ((e.key === 'Enter' || e.key === ' ') && keyRole >= 0) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) { pickRole(keyRole); tone(660, 0.08, 0.05); } }
+});
 $('galleryKeepsake').addEventListener('click', () => { if (galleryPick?.page >= 0) openAlbum(galleryPick.page); });
 function drawGallery() {
   const rect = gal.getBoundingClientRect();
   if (!rect.width) return;
-  if (gal.width !== Math.round(rect.width * dpr)) { gal.width = Math.round(rect.width * dpr); gal.height = Math.round(rect.height * dpr); }
+  if (gal.width !== Math.round(rect.width * dpr) || gal.height !== Math.round(rect.height * dpr)) { gal.width = Math.round(rect.width * dpr); gal.height = Math.round(rect.height * dpr); }
   const w = rect.width, h = rect.height, time = clock / 60;
   gg.setTransform(dpr, 0, 0, dpr, 0, 0); gg.clearRect(0, 0, w, h);
   const cell = Math.min(w / 8, h / 2), r = cell * 0.4, x0 = (w - cell * 8) / 2 + cell / 2;
@@ -2104,6 +2137,7 @@ function drawGallery() {
     const x = x0 + (i % 8) * cell, y = cell / 2 + Math.floor(i / 8) * cell + (h - cell * 2) / 2;
     const hv = Math.floor(i / 4), tv = i % 4;
     galleryCells.push({ id: i, found: !!save.gallery[i], x: rect.left + x, y: rect.top + y, r, cell });
+    if (keyRole === i && keyFocus(gal)) ring(gg, x, y, r + 8);
     if (galleryPick?.id === i) { gg.beginPath(); gg.arc(x, y, r + 3, 0, TAU); gg.strokeStyle = GOLD; gg.lineWidth = 3; gg.stroke(); }
     if (save.gallery[i]) {
       gg.beginPath(); gg.arc(x, y, r, 0, TAU); gg.fillStyle = '#ffe9a8'; gg.fill(); gg.strokeStyle = INK; gg.lineWidth = 2; gg.stroke();
@@ -2236,6 +2270,7 @@ function show(name) {
   if (name === 'menu') menu();
 }
 function menu() {
+  syncSave();
   finger = null;
   galleryPick = null; galleryCells = []; // drawn again with the gallery as it is now
   menuLabels();
@@ -2283,7 +2318,7 @@ const scoringLine = () => { $('scoring').textContent = t('scoring', { base: num(
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(save.sound ? 'soundOn' : 'soundOff'); };
 
 function localize() {
-  apply();
+  apply(); galTip.update();
   for (const b of document.querySelectorAll('.language')) langLabel(b, lang());
   document.title = t('title');
   menuLabels();
@@ -2306,7 +2341,7 @@ for (const button of document.querySelectorAll('.language')) {
     localize();
   });
 }
-const toggleSound = () => { save.sound = !save.sound; store(); soundLabel(); if (save.sound) { snd.unlock(); if (!paused) snd.release(); tone(660, 0.1, 0.06); } else snd.hold(); };
+const toggleSound = () => { syncSave(); save.sound = !save.sound; store(); soundLabel(); if (save.sound) { snd.unlock(); if (!paused) snd.release(); tone(660, 0.1, 0.06); } else snd.hold(); };
 $('sound').addEventListener('click', toggleSound);
 $('sound2').addEventListener('click', toggleSound);
 $('play').addEventListener('click', () => begin('case'));
@@ -2338,6 +2373,7 @@ $('pause').addEventListener('click', e => { e.preventDefault(); pause(); });
 $('resume').addEventListener('click', resume);
 function leaveRun() {
   clearCheckpoint();
+  syncSave();
   rec.end('left', { score: 0, years: Math.round(s.life), right: s.right, reached: s.chapter + 1, found: s.found, used: { ...s.used }, seconds: Math.round(s.t / 60), daily: mode === 'daily', ...(caseN ? { case: caseN } : {}), chapters: s.chapters.map(c => ({ id: c.id, right: c.right, years: Math.round(c.yearsSpent), uses: c.uses })) });
   savePage('left');
   paused = false; snd.release(); s = null; pz = null; show('menu');
@@ -2347,6 +2383,7 @@ $('again').addEventListener('click', () => begin(mode === 'daily' ? 'daily' : 'c
 $('doneMenu').addEventListener('click', () => { s = null; show('menu'); });
 onLeave(pause);
 addEventListener('keydown', e => {
+  if (onControl(e)) return; // Enter on Pause pauses: it never opens the lineup
   if (isPauseKey(e)) { if (paused) resume(); else pause(); return; }
   if (paused) return;
   if (screen === 'lineup') {
@@ -2365,8 +2402,9 @@ addEventListener('keydown', e => {
   }
   if (screen === 'chapter') { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goNext(); } return; }
   if (screen === 'puzzle') {
+    if (e.repeat) return;
     const n = '123'.indexOf(e.key);
-    if (n >= 0 && !e.repeat) selectPhoto(n);
+    if (n >= 0) selectPhoto(n);
     else if (e.key === 'Backspace' || e.key === 'Escape') puzzleAct(() => later(s));
     else if (e.key === 's' || e.key === '?') puzzleAct(() => showMe(s));
     return;
@@ -2377,6 +2415,7 @@ addEventListener('keydown', e => {
   if (vignette) { vignette.k = Math.max(vignette.k, VIG_SHOW); return; }
   const dir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] }[e.key];
   if (dir) { e.preventDefault(); const t = s.path.length ? s.path[s.path.length - 1] : tileOf(s); walkTo(s, t.x + dir[0], t.y + dir[1]); return; }
+  if (e.repeat) return;
   const n = '1234'.indexOf(e.key);
   if (n >= 0) { press(ABILITIES[n].id); return; }
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLineup(); }

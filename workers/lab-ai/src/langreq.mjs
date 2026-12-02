@@ -2,8 +2,8 @@
 // language button's menu (experiments/kit/lang.js). The name is matched to a known language here and only its code is kept:
 // a count per (language code, page, language in use). A name that matches nothing counts as 'other'. The typed text is never
 // stored, logged or shown, so nothing a player writes reaches another player or a lab thread (coordinator, 2026-12-01).
-// Stored: the counts, and for the current UTC day only, a hash of (day, address) with how many requests it sent (core.mjs
-// addressTag), so one address adds at most LANGREQ.perAddress a day. One instance of an existing Durable Object class holds
+// Stored: the counts, and for the current UTC day only, a keyed hash of (day, address) with how many requests it sent
+// (core.mjs keyedTag), so one address adds at most LANGREQ.perAddress a day. One instance of an existing Durable Object class holds
 // it (DailyCounter, named 'lang-requests'), so no migration is needed.
 import { originAllowed, readCapped, clientKey, addressTag, utcDay } from './core.mjs';
 import catalog from '../../../experiments/kit/games.json' with { type: 'json' };
@@ -105,7 +105,7 @@ export async function handleLangRequest(request, env, ctx = { waitUntil() {} }, 
   if (request.method === 'GET') {
     if (cache) { const hit = await cache.match(cacheKey()); if (hit) return json(200, await hit.json(), origin); }
     // A read that misses the cache wakes the object, so it is limited per address too.
-    try { if (!(await env.PER_IP.limit({ key: `langread:${clientKey(request)}` })).success) return json(429, { error: 'busy' }, origin); } catch { return json(429, { error: 'busy' }, origin); }
+    try { if (!(await env.PER_IP.limit({ key: `langread:${clientKey(request)}` })).success) return json(429, { error: 'busy' }, origin); } catch (error) { console.error('limiter', error); return json(429, { error: 'busy' }, origin); }
     let state;
     try { state = await store().langRead(); } catch (error) { console.error(error); return json(503, { error: 'store' }, origin); }
     if (cache) ctx.waitUntil(cache.put(cacheKey(), new Response(JSON.stringify(state), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${LANGREQ.cacheSeconds}` } })));
@@ -122,7 +122,7 @@ export async function handleLangRequest(request, env, ctx = { waitUntil() {} }, 
   const q = validateLangRequest(body);
   if (!q) return json(400, { error: 'fields' }, origin);
   // The shared per-address limiter, under a key of its own. The address is the limiter's key only; it is not stored.
-  try { if (!(await env.PER_IP.limit({ key: `lang:${clientKey(request)}` })).success) return json(429, { error: 'busy' }, origin); } catch { return json(429, { error: 'busy' }, origin); }
+  try { if (!(await env.PER_IP.limit({ key: `lang:${clientKey(request)}` })).success) return json(429, { error: 'busy' }, origin); } catch (error) { console.error('limiter', error); return json(429, { error: 'busy' }, origin); }
   const now = deps.now ? deps.now() : Date.now(), day = utcDay(now);
   let out;
   try { out = await store().langAdd(q, day, await addressTag('lang', day, request)); } catch (error) { console.error(error); return json(503, { error: 'store' }, origin); }

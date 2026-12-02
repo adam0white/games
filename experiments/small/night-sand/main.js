@@ -8,12 +8,12 @@ import { hint } from '../../kit/hint.js';
 import { isPauseKey, onLeave } from '../../kit/pause.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { screens } from '../../kit/screens.js';
-import { noZoom } from '../../kit/zoom.js';
+import { playZoom } from '../../kit/zoom.js';
 import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
 import { shareImage } from '../../kit/share.js';
 
-noZoom();
+playZoom({ surface: '#field' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const el = id => document.getElementById(id);
 const field = el('field');
 const paint = renderer(field);

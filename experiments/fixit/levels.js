@@ -272,7 +272,7 @@ export function raceFrom(text) {
   const m = /^(\d{1,2})\.([0-9a-z]{1,3}(?:-[0-9a-z]{1,3}){0,60})$/.exec(text ?? ''); if (!m) return null;
   const def = levelDef(Number(m[1])); if (!def?.rival) return null;
   let t = 0; const times = m[2].split('-').map(v => { t += parseInt(v, 36); return t / 10; });
-  const humanly = t / 10 >= def.stars[0] * RACE_FLOOR.total - 1e-9 && times.every((v, i) => v - (times[i - 1] ?? 0) >= RACE_FLOOR.gap - 1e-9);
+  const humanly = t / 10 >= def.stars[0] * RACE_FLOOR.total - 1e-9 && times.every((v, i) => i === 0 || v - times[i - 1] >= RACE_FLOOR.gap - 1e-9); // the first repair has no handoff before it
   return times.length === def.goal.fix && times.every((v, i) => v > (times[i - 1] ?? 0)) && t / 10 <= def.goal.time + 1 && humanly ? { n: def.n, times } : null;
 }
 

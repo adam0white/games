@@ -1,5 +1,6 @@
 // Exercise the served page through its controls. The state hook is read-only.
 import { answerLab, assertNotice, assertRun, assertOffSendsNothing, waitForRuns } from '../../kit/check/lab-record.mjs';
+import { keyPlay, tabTo, keyShown } from '../../kit/check/keys.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -281,7 +282,8 @@ async function checkHome(context, url) {
     await page.waitForFunction(() => window.channelView().screen === 'selection');
     const list = await look();
     for (const card of [paused, list]) {
-      assert.equal(card.link, from ? '/small/' : null, (from || 'direct') + ': the way back to the small games ' + JSON.stringify(card));
+      // Opened directly, the card links on to the all-games page (kit/home.js, 2026-11-30).
+      assert.equal(card.link, from ? '/small/' : '/', (from || 'direct') + ': the way back to the small games, or on to the others ' + JSON.stringify(card));
       assert.ok(card.over <= 0 && card.bottom <= card.height, (from || 'direct') + ': the card fits 320 x 568 ' + JSON.stringify(card));
     }
     out[from || 'direct'] = { paused: paused.bottom, list: list.bottom };
@@ -345,7 +347,7 @@ async function run(name, engine, profile, origin) {
     assert.equal(first.level, 1);
     assert.equal(first.unlocked, 1);
     assert.ok(first.geometry.size >= 32, 'board cells are at least 32 CSS px on this profile');
-    assert.match(await page.locator('meta[name=viewport]').getAttribute('content'), /maximum-scale=1/);
+    assert.doesNotMatch(await page.locator('meta[name=viewport]').getAttribute('content'), /maximum-scale|user-scalable/, 'menus zoom (kit/zoom.js playZoom)');
     await page.waitForFunction(() => window.channelView().state.ticks >= 45);
     await stamp(page, name + '-01-spring');
     const terrainPaints = await page.evaluate(() => window.terrainPaints);
@@ -582,6 +584,12 @@ try {
       console.error(name, error);
     }
   }
+  // Keys only (kit/keys.js): Tab to the garden; Space puts the spade down at the spring, arrows dig, Space lifts it.
+  if (selected !== 'webkit') try { await keyPlay(chromium, `http://127.0.0.1:${server.address().port}/small/night-channels/`, async page => {
+    await tabTo(page, '#garden'); await keyShown(page, '#garden'); const r0 = await page.evaluate(() => channelView().state.remaining);
+    await page.keyboard.press(' '); for (const k of ['ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowDown']) await page.keyboard.press(k); await page.keyboard.press(' ');
+    await page.waitForFunction(r => channelView().state.remaining < r, r0);
+  }); console.log('ok   night-channels by keys'); } catch (error) { process.exitCode = 1; console.error('keys', error); }
 } finally {
   await new Promise(done => server.close(done));
 }

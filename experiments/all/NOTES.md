@@ -683,7 +683,7 @@ The owner played the experiments and said: "Tiptoe museum is too elementary, and
 
 The root page's title and heading read only "Pick a game". The site now has a working name, kept in one constant:
 `SITE_NAME` in `experiments/all/site.js` (en and tr). The root page shows it as a small wordmark above the heading and
-in the tab title ("Pick a game · Mini Mola"). The heading stays "Pick a game". The owner's personal name is not used.
+in the tab title ("Pick a game · Pocket Picnic"). The heading stays "Pick a game". The owner's personal name is not used.
 
 Method: four candidates from the builder and three from a second writer, judged blind (authorship hidden, order
 shuffled) by an independent judge on fit for small cozy browser games, ease in English and Turkish, brand clash risk and
@@ -698,5 +698,7 @@ wordmark look. Scores out of 10:
 | Lantern Table / Fener Masası | builder | 5: sounds like a restaurant |
 | Little Lamp / Küçük Lamba | builder | 5: generic, nightlight product |
 | Porchlight / Sundurma Işığı | builder | 3: a common brand name (judge, from memory); the Turkish is awkward |
+
+**Owner pick (2026-12-02):** Pocket Picnic / Cep Pikniği replaces the judge's winner, because the owner finds it more inclusive.
 
 No trademark search was made. To swap in a runner-up, change `SITE_NAME` and the root page's static `<title>`.

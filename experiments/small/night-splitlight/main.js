@@ -8,7 +8,7 @@ import { shareLink } from '../../kit/room.js';
 import { withSrc } from '../../kit/friend.js';
 import { read, readJson, readNumber, write, writeJson } from '../../kit/save.js';
 import { screens } from '../../kit/screens.js';
-import { noZoom } from '../../kit/zoom.js';
+import { playZoom } from '../../kit/zoom.js';
 import { bandColour, draw, effects, receiverPoint } from './art.js';
 import { controlsOf, denseLights, expose, fed, makeBench, setValue, trace } from './bench.js';
 import { current, dailyLevel, today } from './daily.js';
@@ -23,14 +23,14 @@ const canvas = el('field'), ctx = canvas.getContext('2d'), slider = el('angle');
 const key = 'night-splitlight:';
 const look = new URLSearchParams(location.search).get('look') === 'oxide' ? 'oxide' : 'nocturne';
 document.documentElement.dataset.look = look;
-noZoom();
+playZoom({ surface: '#field' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const COUNT = LEVELS.length;
 // The saved plate is the highest unlocked plate, a plain number, as in the first version (1 to 6 then, 1 to 18 now).
 const lastPlate = () => Math.min(COUNT, Math.max(1, Math.trunc(readNumber(key + 'plate', 1))));
 let high = lastPlate(), audible = read(key + 'sound') !== 'off';
 const audio = sound({ on: () => audible });
 let level, state, rules, dense, screen, reveal = 0, previous = performance.now(), redraw = true, mode = 'plates';
-let parInfo = { par: 1 }, gesture = null, lastKeyTurn = -1e9, nextTickSound = 0;
+let parInfo = { par: 1 }, gesture = null, lastKeyTurn = -Infinity, nextTickSound = 0;
 // Each colour is a pitch of a pentatonic scale on C, red lowest, so any set of receivers sounds as a chord.
 const PITCH = [261.63, 293.66, 329.63, 392, 440, 523.25];
 // White sounds as an open C major triad on the same pitches as the colours, so it never beats against red.
@@ -169,6 +169,7 @@ function dailySave() { const d = readJson(key + 'daily', null); return d && type
 function open(next, nextMode = 'plates') {
   if (state) runEnd('quit');
   steering.reset();
+  gesture = null; lastKeyTurn = -Infinity;
   mode = nextMode;
   level = mode === 'daily' ? dailyLevel(today) : LEVELS[next - 1];
   state = makeBench(level);
@@ -366,7 +367,7 @@ function finishPlate() {
     high = Math.max(high, lastPlate(), Math.min(COUNT, state.id + 1));
     saved = write(key + 'plate', high);
     const b = best();
-    if (!(b[state.id] <= state.turns)) { b[state.id] = state.turns; writeJson(key + 'best', b); }
+    if (!(b[state.id] > 0 && b[state.id] <= state.turns)) { b[state.id] = state.turns; writeJson(key + 'best', b); }
     if (state.id === COUNT) write(key + 'done', '1');
   }
   runEnd('won');

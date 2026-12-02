@@ -17,8 +17,11 @@
 //   pour        wild-pour:daily { v: 1, day, off, spilled }: written on a won pour only (daily.js)
 // Not read yet (their dailies exist; their saves were not traced): Borrowed Time, Alibi, Paper Pitch, Splitlight,
 // Podwire, Saltplate, Carbon Cabinet, Firefly Ring, Thankful Garden, Follow Me.
+import { validBest } from '../small/wild-pour/daily.js';   // the pour's own check of a kept result
+
 export const utcDay = (now = new Date()) => new Date(now).toISOString().slice(0, 10);
 export const localDay = (now = new Date()) => { const d = new Date(now); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export const dailyDateKey = (now = new Date()) => `${utcDay(now)}:${localDay(now)}`;
 export const dayBefore = day => new Date(Date.parse(day + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
@@ -47,7 +50,7 @@ export const DAILIES = [
   // Harvest shows Today's field once day 1 has a star (harvest/main.js menu, starsOf(1) > 0).
   { slug: 'harvest', href: '/harvest/?daily=1', zone: 'utc', read(store, day) {
     const save = obj(store.json('harvest-save')), d = obj(save?.daily) ?? {};
-    const has = Object.hasOwn(d, day) && Number.isFinite(Number(d[day]));
+    const has = Object.hasOwn(d, day) && Number.isFinite(d[day]);   // as harvest/main.js reads it: null is not a result
     const locked = !(Array.isArray(save?.stars) && int(save.stars[0]) > 0) && !daysOf(d).length;
     return { done: has, best: has ? ['kept', int(d[day])] : null, days: daysOf(d), locked, seen: !!save };
   } },
@@ -61,19 +64,21 @@ export const DAILIES = [
     return { done: date === day, best: date === day ? ['stars', Math.min(3, int(r.stars))] : null, days: [date] };
   } },
   { slug: 'sling', href: '/sling/?daily=1', zone: 'utc', read(store, day) {
-    const d = obj(obj(store.json('sling-save'))?.days) ?? {}, r = obj(d[day]);
-    return { done: !!r, best: r && Number.isFinite(r.score) ? ['points', int(r.score)] : null, days: daysOf(d) };
+    // A day's result as sling/main.js keeps it: seeds a whole number above 0, seconds finite, score a whole number.
+    const d = obj(obj(store.json('sling-save'))?.days) ?? {}, ok = v => Number.isInteger(v?.seeds) && v.seeds > 0 && Number.isFinite(v.seconds) && v.seconds >= 0 && Number.isInteger(v.score);
+    const r = ok(obj(d[day])) ? d[day] : null;
+    return { done: !!r, best: r ? ['points', int(r.score)] : null, days: daysOf(d).filter(k => ok(obj(d[k]))) };
   } },
   { slug: 'night-bells', href: '/small/night-bells/?daily=1', zone: 'utc', read(store, day) {
     const r = obj(store.json('night-bells:daily')); if (!r || r.v !== 1 || !DAY.test(r.day) || !(int(r.plays) > 0)) return { done: false, best: null, days: [] };
     return { done: r.day === day, best: r.day === day ? ['points', int(r.best)] : null, days: [r.day] };
   } },
   { slug: 'wild2-face-shift', href: '/small/wild2-face-shift/?daily=1', zone: 'utc', read(store, day) {
-    const r = obj(store.json('wild2-face-shift:daily')); if (!r || r.v !== 1 || !DAY.test(r.day)) return { done: false, best: null, days: [] };
-    return { done: r.day === day, best: r.day === day && Number.isFinite(r.best) ? ['points', int(r.best)] : null, days: [r.day] };
+    const r = obj(store.json('wild2-face-shift:daily')); if (!r || r.v !== 1 || !DAY.test(r.day) || !Number.isFinite(r.best)) return { done: false, best: null, days: [] };
+    return { done: r.day === day, best: r.day === day ? ['points', int(r.best)] : null, days: [r.day] };
   } },
   { slug: 'wild-pour', href: '/small/wild-pour/?daily=1', zone: 'utc', read(store, day) {
-    const r = obj(store.json('wild-pour:daily')); if (!r || r.v !== 1 || !DAY.test(r.day)) return { done: false, best: null, days: [] };
+    const r = obj(store.json('wild-pour:daily')); if (!r || !DAY.test(r.day) || !validBest(r, r.day)) return { done: false, best: null, days: [] };
     return { done: r.day === day, best: null, days: [r.day] };
   } },
 ];

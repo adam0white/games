@@ -2,7 +2,7 @@
 
 You are the building’s caretaker at Lale Apartmanı, a seven-flat block with five occupied flats in Istanbul. Rıza left you his notebook. Deliver bread, shopping and parcels, do small jobs, and take down the bins through Saturday. On Sunday, residents vote on your tea money, the extra pay for your work.
 
-[Play The Stairwell](https://stairwell.adamwhite.work).
+[Play The Stairwell](https://play.adamwhite.work/stairwell/).
 
 ## How to play
 

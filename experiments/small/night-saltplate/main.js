@@ -6,12 +6,13 @@ import { hint } from '../../kit/hint.js';
 import { isPauseKey, onLeave } from '../../kit/pause.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { screens } from '../../kit/screens.js';
-import { noZoom } from '../../kit/zoom.js';
+import { playZoom } from '../../kit/zoom.js';
 import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
 import { shareImage } from '../../kit/share.js';
+import { askedDay } from '../../kit/seed.js';
 
-noZoom();
+playZoom({ surface: '#plate, #tuner' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const byId = id => document.getElementById(id);
 const work = byId('work');
 const tuner = byId('tuner');
@@ -29,7 +30,7 @@ const query = new URLSearchParams(location.search);
 const queryLook = query.get('look');
 let look = (queryLook ?? prefs.look) === 'oxide' ? 'oxide' : 'blue';
 let audible = prefs.sound !== false;
-const today = /^\d{4}-\d{2}-\d{2}$/.test(query.get('date') || '') ? query.get('date') : new Date().toISOString().slice(0, 10);
+const today = askedDay(query.get('date'));
 const shapes = Object.keys(SHAPES);
 let freeShape = shapes.includes(readJson(FREE_KEY, {}).shape) ? readJson(FREE_KEY, {}).shape : 'square';
 const freeSpecs = Object.fromEntries(shapes.map(shape => [shape, freeSpec(shape)]));

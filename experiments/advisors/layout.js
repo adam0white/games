@@ -75,8 +75,9 @@ export function layout(items) {
       ?? find(p, ['tree'], true) ?? find(p, ['house', 'home'], true) ?? find(p, ['tree']) ?? find(p, ['gate', 'house', 'home']);
     if (by) {
       const b = place.get(by), n = beside.get(by) ?? 0; beside.set(by, n + 1);
-      // inside a gate (toward the court's middle), else beside the thing, a step further for each extra person
-      const ins = by.kind === 'gate' ? 0.72 : 1;
+      // just inside a gate (a short step toward the court's middle, however wide the ring), else beside the thing, a
+      // step further for each extra person
+      const d = Math.hypot(b.x - court.x, b.y - court.y) || 1, ins = by.kind === 'gate' ? 1 - Math.min(70, d * 0.28) / d : 1;
       const cx = b.region === 'court' ? court.x + (b.x - court.x) * ins : b.x, cy = b.region === 'court' ? court.y + (b.y - court.y) * ins : b.y;
       set(p, cx + (b.region === 'court' ? 0 : 34 + n * 22), cy + 14 + n * 6, b.region, { by: key(by) + ':' + by.kind });
     } else {

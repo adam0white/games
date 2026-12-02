@@ -2,17 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#05080f">
 <title data-i18n="title">Firefly Ring</title>
 <link rel="icon" href="data:,">
 <style>
-  html, body { margin: 0; height: 100%; background: #05080f; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #05080f; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   body { font: 16px/1.45 Georgia, 'Times New Roman', serif; color: #f3e6cf; }
   canvas { display: block; width: 100vw; height: 100dvh; touch-action: none; }
   .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); box-sizing: border-box; }
   .screen.on { display: grid; }
-  .screen > div { max-width: 21em; width: calc(100% - 32px); box-sizing: border-box; padding: 1em .6em; max-height: 100dvh; overflow-y: auto; touch-action: pan-y; }
+  .screen > div { max-width: 21em; width: calc(100% - 32px); box-sizing: border-box; padding: 1em .6em; max-height: 100dvh; overflow-y: auto; touch-action: manipulation; }
   .veil { background: #05080fcc; }
   #menu.veil { background: #05080f88; }
   h1 { font-weight: normal; font-size: 2.5em; letter-spacing: .1em; line-height: 1.1; margin: 0 0 .25em; color: #ffd9a0; text-shadow: 0 0 28px #ff9a3c88; }

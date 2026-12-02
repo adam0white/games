@@ -364,7 +364,7 @@ All 15 ranked asks and 5 return decisions below remain **Deferred / open**. Lite
 
 > Would I return voluntarily? I would come back another evening only if I could expect neighbours to respond to my choices and hear something beyond the familiar Monday stories; I would not return tonight or leave it running.
 
-Source: [maya/report.md, lines 1–1](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/maya/report.md). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
+Source: maya/report.md, lines 1–1 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/maya/report.md`). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
 
 Reason and route: Maya would return another evening only for responses to her choices and fresher stories, not tonight or left running. Hacer saw the gate and swap; no later consequence was reached. Root separately inspected two Maya screenshots, without establishing tester image viewing.
 
@@ -372,7 +372,7 @@ Reason and route: Maya would return another evening only for responses to her ch
 
 > **I would not return voluntarily as it stands: the notebook now moves, but I do not want to play through six days of similar conversations to find out what the Sunday vote does.** I would not leave it running, and I would not come back another evening unless talking offered more distinct, visible consequences.
 
-Source: [jonas/report.md, lines 1–1](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/jonas/report.md). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
+Source: jonas/report.md, lines 1–1 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/jonas/report.md`). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
 
 Reason and route: Jonas would consider another evening if talking produced distinct visible consequences; he would not return as it stands or leave it running. He saw the notebook move but did not reach Sunday. The first bakery tap was acknowledged but movement began after a second tap; cause unknown.
 
@@ -380,7 +380,7 @@ Reason and route: Jonas would consider another evening if talking produced disti
 
 > **Would I return voluntarily?** Maybe another evening on my laptop, only if conversations gave me more distinct responses to what I say and less repeated gossip; I would not leave it running.
 
-Source: [leila/report.md, lines 1–1](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/leila/report.md). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
+Source: leila/report.md, lines 1–1 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/leila/report.md`). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
 
 Reason and route: Leila might return on laptop only for distinct responses and less repeated gossip. She says none beyond ranked asks are new blockers; lemon-candy provenance confused her but repeated conversation caused her stop. Surprise and pastry coincided without a proven causal link.
 
@@ -388,7 +388,7 @@ Reason and route: Leila might return on laptop only for distinct responses and l
 
 > I would return voluntarily another evening, on either device, to spend more time with the neighbours and see the Sunday vote; I would close the game now, not leave it running.
 
-Source: [rosa/report.md, lines 1–1](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/rosa/report.md). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
+Source: rosa/report.md, lines 1–1 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/rosa/report.md`). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
 
 Reason and route: Rosa would return voluntarily another evening on either device even without an explanation of the vote, and would close the game. She did not reach Skip or Sunday. A wish for vote explanation is not a condition of return.
 
@@ -396,7 +396,7 @@ Reason and route: Rosa would return voluntarily another evening on either device
 
 > I would not return voluntarily soon: I liked the clear delivery results and some resident details, but the repeated jobs and similar conversations lost me.
 
-Source: [ivo/report.md, lines 1–1](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/ivo/report.md). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
+Source: ivo/report.md, lines 1–1 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/ivo/report.md`). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
 
 Reason and route: Ivo would not return soon but might be curious another evening if he could continue into different situations without repeating the opening. The director treats parcel and order-selection issues as blocking candidates pending source investigation; Ivo gives no explicit new-blocker classification.
 
@@ -404,7 +404,7 @@ Reason and route: Ivo would not return soon but might be curious another evening
 
 > Let neighbours respond to things they saw me do. Hacer saw the gate and the newspaper swap, but greeted me with familiar praise; Sevim did not mention the swapped paper in the conversation I reached.
 
-Source: [maya/report.md, lines 5–5](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/maya/report.md). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
+Source: maya/report.md, lines 5–5 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/maya/report.md`). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
 
 Reason and route: Inspect responses to the gate and swapped paper in the conversations Maya reached. Witnessing was visible, but later consequences were not reached; do not infer none exist.
 
@@ -412,7 +412,7 @@ Reason and route: Inspect responses to the gate and swapped paper in the convers
 
 > Give conversations more varied responses. Hacer and Sevim both said “Tarık is kind,” and Hacer and Tarık both declined to continue after my replies, though in slightly different words.
 
-Source: [maya/report.md, lines 6–6](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/maya/report.md). Owner: **Stairwell**. Date: **2026-11-10**. Status: **Deferred / open**.
+Source: maya/report.md, lines 6–6 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/maya/report.md`). Owner: **Stairwell**. Date: **2026-11-10**. Status: **Deferred / open**.
 
 Reason and route: Review Maya’s preference for varied neighbour responses and gossip; Hacer and Tarik used slightly different words but both declined to continue. Preserve resident agency and do not infer hidden belief.
 
@@ -420,7 +420,7 @@ Reason and route: Review Maya’s preference for varied neighbour responses and 
 
 > Give Tarık something on the first “Anything new?” ask. He said he had no news, then told the ferry story when I sat with him.
 
-Source: [maya/report.md, lines 7–7](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/maya/report.md). Owner: **Stairwell**. Date: **2026-11-10**. Status: **Deferred / open**.
+Source: maya/report.md, lines 7–7 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/maya/report.md`). Owner: **Stairwell**. Date: **2026-11-10**. Status: **Deferred / open**.
 
 Reason and route: Inspect Tarik’s first news answer alongside the separate ferry story reached by sitting. Maya wants something on the initial ask; this is a variety preference, not a proven broken response.
 
@@ -428,7 +428,7 @@ Reason and route: Inspect Tarik’s first news answer alongside the separate fer
 
 > Give sitting and replying a visible consequence I can understand before the Sunday vote.
 
-Source: [jonas/report.md, lines 5–5](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/jonas/report.md). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
+Source: jonas/report.md, lines 5–5 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/jonas/report.md`). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
 
 Reason and route: Review whether sitting and reply effects can be made understandable before Sunday while preserving hidden feelings and trust. Jonas did not reach the vote; no missing effect is established.
 
@@ -436,7 +436,7 @@ Reason and route: Review whether sitting and reply effects can be made understan
 
 > Make conversations produce more distinct outcomes; the two replies I tried both ended the discussion.
 
-Source: [jonas/report.md, lines 6–6](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/jonas/report.md). Owner: **Stairwell**. Date: **2026-11-10**. Status: **Deferred / open**.
+Source: jonas/report.md, lines 6–6 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/jonas/report.md`). Owner: **Stairwell**. Date: **2026-11-10**. Status: **Deferred / open**.
 
 Reason and route: Review the two observed conversation outcomes for variety. The game said reply wording does not control continuation; do not force resident agreement or change difficulty automatically.
 
@@ -444,7 +444,7 @@ Reason and route: Review the two observed conversation outcomes for variety. The
 
 > Show why a story I hear does or does not enter the notebook.
 
-Source: [jonas/report.md, lines 7–7](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/jonas/report.md). Owner: **Stairwell**. Date: **2026-11-10**. Status: **Deferred / open**.
+Source: jonas/report.md, lines 7–7 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/jonas/report.md`). Owner: **Stairwell**. Date: **2026-11-10**. Status: **Deferred / open**.
 
 Reason and route: Inspect how heard stories reach the notebook. Jonas saw news add a line while a personal story did not appear when checked; do not infer hidden facts or a general missing-record defect.
 
@@ -454,7 +454,7 @@ Candidate scope: the actual notebook shows a received generic `tarik:kind` claim
 
 > Give residents more distinct answers to my words, including the replies after their stories. Hacer’s surprise at my invented romance held me; the repeated refusals did not.
 
-Source: [leila/report.md, lines 5–5](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/leila/report.md). Owner: **Stairwell**. Date: **2026-11-10**. Status: **Deferred / open**.
+Source: leila/report.md, lines 5–5 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/leila/report.md`). Owner: **Stairwell**. Date: **2026-11-10**. Status: **Deferred / open**.
 
 Reason and route: Review Leila’s preference for distinct reactions to her words. Hacer showed surprise at invented romance, while story replies ended similarly; the observed pastry is not proven caused by the story.
 
@@ -462,7 +462,7 @@ Reason and route: Review Leila’s preference for distinct reactions to her word
 
 > Put the stories I hear into the notebook, and make it clear where a detail came from.
 
-Source: [leila/report.md, lines 6–6](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/leila/report.md). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
+Source: leila/report.md, lines 6–6 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/leila/report.md`). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
 
 Reason and route: Inspect notebook story recording and provenance including the unexplained lemon-candy detail. Preserve uncertainty and do not reveal private feelings or invent a source.
 
@@ -472,7 +472,7 @@ Candidate scope: the actual notebook shows a received generic `tarik:kind` claim
 
 > Vary the everyday gossip between residents. Hacer and Sevim both told me Tarık was kind.
 
-Source: [leila/report.md, lines 7–7](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/leila/report.md). Owner: **Stairwell**. Date: **2026-11-10**. Status: **Deferred / open**.
+Source: leila/report.md, lines 7–7 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/leila/report.md`). Owner: **Stairwell**. Date: **2026-11-10**. Status: **Deferred / open**.
 
 Reason and route: Review repeated everyday gossip between Hacer and Sevim as a variety preference, not a causally established simulation fault.
 
@@ -480,7 +480,7 @@ Reason and route: Review repeated everyday gossip between Hacer and Sevim as a v
 
 > Tell me, in plain words, how the Sunday vote works. I know it concerns my extra pay, but I did not learn how the decision is made.
 
-Source: [rosa/report.md, lines 5–5](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/rosa/report.md). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
+Source: rosa/report.md, lines 5–5 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/rosa/report.md`). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
 
 Reason and route: Explain the Sunday vote in plain words where the rules support it. Rosa did not reach the vote and would return even without this explanation; do not invent a voting rule or expose private state.
 
@@ -488,7 +488,7 @@ Reason and route: Explain the Sunday vote in plain words where the rules support
 
 > Keep the explanation of the newspaper swap, and add that it may upset someone.
 
-Source: [rosa/report.md, lines 6–6](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/rosa/report.md). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
+Source: rosa/report.md, lines 6–6 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/rosa/report.md`). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
 
 Reason and route: Review whether the swap warning can convey the possibility that someone may be upset without promising a reaction. Rosa saw the prank and witness warning; an upset outcome was not observed.
 
@@ -496,7 +496,7 @@ Reason and route: Review whether the swap warning can convey the possibility tha
 
 > Say how far Skip will take me. I did not reach it on this visit, so my earlier question remains open.
 
-Source: [rosa/report.md, lines 7–7](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/rosa/report.md). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
+Source: rosa/report.md, lines 7–7 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/rosa/report.md`). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
 
 Reason and route: Review how Skip communicates its destination. Rosa did not reach Skip in this visit; this is her earlier unresolved question, not an observed current failure.
 
@@ -504,7 +504,7 @@ Reason and route: Review how Skip communicates its destination. Rosa did not rea
 
 > Make it clear what to do with a parcel when its recipient is out, and why the order still says “Go to” the flat I am already at.
 
-Source: [ivo/report.md, lines 5–5](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/ivo/report.md). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
+Source: ivo/report.md, lines 5–5 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/ivo/report.md`). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
 
 Reason and route: Inspect parcel status and Go-to label when the recipient is out. Ivo later saw a waiting message; no automatic delivery or underlying defect is established. Director blocking candidate pending cause.
 
@@ -514,7 +514,7 @@ Candidate scope: actual tripActions controls cover the public pending parcel, al
 
 > Make selecting another order give a visible result, or explain why it cannot be selected.
 
-Source: [ivo/report.md, lines 6–6](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/ivo/report.md). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
+Source: ivo/report.md, lines 6–6 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/ivo/report.md`). Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
 
 Reason and route: Inspect order-list selection and the map-flat path. Ivo saw no visible switch after tapping another order and the flat route worked; native input acknowledgment is not proof of action and cause is unknown. Director blocking candidate.
 
@@ -524,7 +524,7 @@ Candidate scope: production retained-row behavioral RED established captured old
 
 > Give residents more varied things to say when asked what is new.
 
-Source: [ivo/report.md, lines 7–7](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/ivo/report.md). Owner: **Stairwell**. Date: **2026-11-10**. Status: **Deferred / open**.
+Source: ivo/report.md, lines 7–7 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/ivo/report.md`). Owner: **Stairwell**. Date: **2026-11-10**. Status: **Deferred / open**.
 
 Reason and route: Review Ivo’s preference for varied responses to news; he heard the same remark from two residents. Do not infer a global repetition defect.
 
@@ -532,7 +532,7 @@ Reason and route: Review Ivo’s preference for varied responses to news; he hea
 
 > I was surprised that the game reported the work done while she was out, because the request was to help carry a table.
 
-Source: [ivo/report.md, section 5](/Users/abdul/code/.lab-scratch/playtest/light-1030/source-packets/stairwell-retest1/ivo/report.md). Folded under F-2675 / F-2689; no fourth ranked ask. Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
+Source: ivo/report.md, section 5 (`<lab-scratch>/playtest/light-1030/source-packets/stairwell-retest1/ivo/report.md`). Folded under F-2675 / F-2689; no fourth ranked ask. Owner: **Stairwell**. Date: **2026-11-03**. Status: **Deferred / open**.
 
 Reason: the stored task label “help carry a folding work table” also appears in HF activity and recorded completion words. This UI candidate has no verified projection for every display surface. A partial replacement could contradict retained activity or journal words. Keep the lead open for a complete display-only wording review. Do not change stored text, HF words, job rules, resident presence or clock to resolve it.
 

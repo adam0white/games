@@ -8,11 +8,12 @@ import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
 import { shareImage, shareText } from '../../kit/share.js';
 import { dayCard } from '../../kit/daycard.js';
-import { noZoom } from '../../kit/zoom.js';
+import { playZoom } from '../../kit/zoom.js';
 import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
+import { askedDay } from '../../kit/seed.js';
 
-noZoom();
+playZoom({ surface: '#c, .pad' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const t = WORDS.t;
 const $ = id => document.getElementById(id), query = new URLSearchParams(location.search);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -40,7 +41,7 @@ const more = { v:1, stars:Array(LEVELS - CLASSIC).fill(0) };
 const oldMore = readJson(MORE);
 if (oldMore && Array.isArray(oldMore.stars)) more.stars = more.stars.map((_,i) => starOk(oldMore.stars[i]));
 let musicOn = read(MUSIC, '1') !== '0';
-const asked = query.get('day'), today = /^\d{4}-\d{2}-\d{2}$/.test(asked || '') ? asked : new Date().toISOString().slice(0, 10);
+const asked = query.get('day'), today = askedDay(asked);
 const freshDaily = () => ({ v:1, day:today, plays:0, best:0, won:false, rings:0, together:0, misses:0, peal:[] });
 let daily = readJson(DAILY);
 if (!daily || daily.v !== 1 || daily.day !== today || !Number.isFinite(daily.best) || !Array.isArray(daily.peal)) daily = freshDaily();
@@ -154,15 +155,15 @@ function cue() {
 function finish() {
   queue = []; activePointer = null; song?.set({ on: false });
   const isDaily = !!s.daily;
+  const stars = s.won && !s.endless && !isDaily ? (s.misses === 0 ? 3 : s.misses < 4 ? 2 : 1) : 0;
   if (s.endless) save.best = Math.max(save.best, Math.floor(s.score));
   else if (isDaily) {
     daily.plays++;
     if (Math.floor(s.score) >= daily.best) Object.assign(daily, { best: Math.floor(s.score), won: s.won, rings: s.hits, together: s.harmony + s.chords, misses: s.misses,
       peal: strikes.slice(0, 160).map(n => [n.i, Math.round(n.t * 10)]) });
     writeJson(DAILY, daily);
-  } else if (s.won) { setStar(s.level, s.misses === 0 ? 3 : s.misses < 4 ? 2 : 1); selected = Math.min(LEVELS, s.level + 1); }
+  } else if (s.won) { setStar(s.level, stars); selected = Math.min(LEVELS, s.level + 1); }
   store();
-  const stars = !s.endless && !isDaily ? star(s.level) : 0;
   if (s.won && !s.endless && !isDaily) rec.event('level-complete', { level: s.level, stars, idea: s.idea });
   if (s.endless) rec.event('endless-finished', { score: Math.floor(s.score), best: save.best });
   if (isDaily) rec.event('daily-finished', { day: s.daily, idea: s.idea, won: s.won, score: Math.floor(s.score) });

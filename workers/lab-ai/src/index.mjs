@@ -1,10 +1,10 @@
 import { DurableObject } from 'cloudflare:workers';
-import { handle, takeOne, readSpend, originAllowed, clientKey } from './core.mjs';
-import { handleBoard, handlePulse, boardTop, boardPut, boardRemove, boardStart, boardPulse, boardLater, boardAlarm } from './board.mjs';
+import { handle, takeOne, readSpend, originAllowed, clientKey, keyedTag, utcDay } from './core.mjs';
+import { handleBoard, handlePulse, boardTop, boardPut, boardRemove, boardStart, boardPulse, boardLater, boardAlarm, armDays, armQuietly, daySweep } from './board.mjs';
 import { seederFor, proverFor } from './bots.mjs';
-import { handleRiver, riverRead, riverStart, riverAdd } from './river.mjs';
+import { handleRiver, riverRead, riverStart, riverAdd, riverSweep } from './river.mjs';
 import { handleLangRequest, langAdd, langRead } from './langreq.mjs';
-import { ROOM, RELAY, roomName, roomMessage, relayMessage, rateWindow, needsRound, freshRound, freeId, gameOf, limitsOf, seatKey } from './room.mjs';
+import { ROOM, isRelay, roomName, roomMessage, relayMessage, rateWindow, needsRound, freshRound, freeId, gameOf, limitsOf, seatKey } from './room.mjs';
 import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown, writeWindow } from './table.mjs';
 import { CLUB, handleClub, clubVouch, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount, clubCheck } from './club.mjs';
 
@@ -15,20 +15,40 @@ export class DailyCounter extends DurableObject {
   take(day, cap, endpoint = 'persona') { return takeOne(this.ctx.storage.sql, day, cap, endpoint); }
   spend(day) { return readSpend(this.ctx.storage.sql, day); }
   riverRead(week) { return riverRead(this.ctx.storage.sql, week); }
-  riverStart(r, now, who = null) { return riverStart(this.ctx.storage.sql, r, now, who); }
-  riverAdd(q, now, week) { return riverAdd(this.ctx.storage.sql, q, now, week); }
-  langAdd(q, day, who) { return langAdd(this.ctx.storage.sql, q, day, who); }
-  langRead() { return langRead(this.ctx.storage.sql); }
+  // who (core.mjs addressTag) is stored only as keyedTag of it, here and in langAdd, Board.put, clubCheck and clubTake.
+  async riverStart(r, now, who = null) { const ip = await keyedTag(this.ctx.storage.sql, utcDay(now), who); const out = riverStart(this.ctx.storage.sql, r, now, ip); await this.riverArm(now); return out; }
+  async riverAdd(q, now, week) { const out = riverAdd(this.ctx.storage.sql, q, now, week); await this.riverArm(now); return out; }
+  // Only the river sets this alarm: it sweeps old tickets and last week's rows when nobody plays (river.mjs riverSweep),
+  // and past days' address keys at midnight UTC (board.mjs daySweep). An alarm already due earlier is kept, so new
+  // tickets do not postpone it.
+  async riverArm(now) {
+    const due = [riverSweep(this.ctx.storage.sql, now), daySweep(this.ctx.storage.sql, now)].filter(t => t !== null);
+    const at = due.length ? Math.min(...due) : null, set = await this.ctx.storage.getAlarm();
+    if (at === null) { if (set !== null) await this.ctx.storage.deleteAlarm(); return; }
+    if (set === null || set > at) await this.ctx.storage.setAlarm(at);
+  }
+  // The river's alarm, or the language requests' (lang-requests keeps address hashes for the UTC day: board.mjs armDays).
+  // Each object runs only its own code: river code would make river tables in lang-requests.
+  async alarm() {
+    const now = Date.now();
+    if (this.ctx.storage.sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lang_day'").toArray().length) await armDays(this.ctx.storage, now, null, true);
+    else await this.riverArm(now);
+  }
+  async langAdd(q, day, who) { const out = langAdd(this.ctx.storage.sql, q, day, await keyedTag(this.ctx.storage.sql, day, who)); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
+  async langRead() { const out = langRead(this.ctx.storage.sql); await armQuietly(this.ctx.storage, Date.now()); return out; }
 }
 
 // One instance per game (named by the game) holds that game's shared leaderboard. See board.mjs. game names the board,
 // so a board with bot rows (bots.mjs) can write them; the bots are run here, inside the object, never by a request's body.
 export class Board extends DurableObject {
-  top(limit, day, game) { return boardTop(this.ctx.storage.sql, limit, day, this.bots(game)); }
-  put(q, now, need, day, perSecond, game, who = null, hours = undefined) { return boardPut(this.ctx.storage.sql, q, now, undefined, need, day, { perSecond, hours, bots: this.bots(game), prove: proverFor(game), who }); }
-  remove(id, now, day, game) { return boardRemove(this.ctx.storage.sql, id, now, day, this.bots(game)); }
+  // Each call also deletes what is past its keep and arms the retention alarm (board.mjs armDays), so the first call after a
+  // quiet spell or a deploy cleans the older days; a failure there is logged, not answered. A read without a clock (a test)
+  // leaves that to the alarm.
+  async top(limit, day, game, now) { const rows = boardTop(this.ctx.storage.sql, limit, day, this.bots(game)); if (now) await armQuietly(this.ctx.storage, now); return rows; }
+  async put(q, now, need, day, perSecond, game, who = null, hours = undefined) { who = await keyedTag(this.ctx.storage.sql, utcDay(now), who); const out = boardPut(this.ctx.storage.sql, q, now, undefined, need, day, { perSecond, hours, bots: this.bots(game), prove: proverFor(game), who }); await armQuietly(this.ctx.storage, now); return out; }
+  async remove(id, now, day, game) { const out = boardRemove(this.ctx.storage.sql, id, now, day, this.bots(game)); await armQuietly(this.ctx.storage, now); return out; }
   start(r, now) { return boardStart(this.ctx.storage.sql, r, now); }
-  pulse(day, game, now) { return boardPulse(this.ctx.storage.sql, day, this.bots(game), now); }
+  async pulse(day, game, now) { const out = boardPulse(this.ctx.storage.sql, day, this.bots(game), now); if (now) await armQuietly(this.ctx.storage, now); return out; }
   // The board's seeder, given a way to finish outside the request: later() notes the day and sets the alarm (now), and the
   // alarm writes the rows (Sling's bots wait for their garden this way; bots.mjs slingBots).
   bots(game) {
@@ -42,25 +62,28 @@ export class Board extends DurableObject {
   // Friends' clubs (club.mjs). clubVouch runs on a public daily board and only reads. The others run on an object named
   // club:<CODE> (or club:count), which no board call can reach. A write that keeps a club sets its expiry alarm.
   clubVouch(r, id, s, day) { return clubVouch(this.ctx.storage.sql, r, id, s, day); }
-  clubCheck(day, who) { return clubCheck(this.ctx.storage.sql, day, who); }
-  clubTake(day, who) { return clubCount(this.ctx.storage.sql, day, who); }
+  async clubCheck(day, who) { const out = clubCheck(this.ctx.storage.sql, day, await keyedTag(this.ctx.storage.sql, day, who)); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
+  async clubTake(day, who) { const out = clubCount(this.ctx.storage.sql, day, await keyedTag(this.ctx.storage.sql, day, who)); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
   // A club made past a cap (another make won the race) is taken back whole.
   async clubDrop() { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); }
-  clubRead(day) { return clubRead(this.ctx.storage.sql, day); }
+  async clubRead(day) { const out = clubRead(this.ctx.storage.sql, day); if (out.ok) await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
   clubRemove(id) { return clubRemove(this.ctx.storage.sql, id); }
   clubMake(name, k, now) { return this.clubKept(clubMake(this.ctx.storage.sql, name, k, now), now); }
   clubJoin(k, now) { return this.clubKept(clubJoin(this.ctx.storage.sql, k, now), now); }
   clubPut(q, now) { return this.clubKept(clubPut(this.ctx.storage.sql, q, now), now); }
   // deleteAll leaves the alarm set, so it is deleted first.
   async clubLeave(k, now) { const out = clubLeave(this.ctx.storage.sql, k, now); if (out.empty) { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); return out; } return this.clubKept(out, now); }
-  async clubKept(out, now) { if (out.ok) await this.ctx.storage.setAlarm(now + CLUB.idleMs); return out; }
+  // A club's alarm: its idle expiry, or the next midnight UTC while it holds a day's scores, whichever comes first.
+  async clubKept(out, now) { if (out.ok) await armDays(this.ctx.storage, now, now + CLUB.idleMs, true); return out; }
   // One alarm for both kinds of object. A club (club.mjs keeps its tables) expires or looks again later, and is never
-  // seeded. Any other object is a public board: its alarm only writes bot rows a request left for it (board.mjs
-  // boardAlarm), and it never deletes anything, since clubExpiry answers 'none' for an object that is not a club.
+  // seeded. Any other object (a public board, club:count) writes bot rows a request left for it (board.mjs boardAlarm);
+  // clubExpiry answers 'none' for it, so it is never deleted whole. Both then delete what is past its keep (armDays) and
+  // set the next alarm. A failure there throws, and the platform runs the alarm again.
   async alarm() {
-    const sql = this.ctx.storage.sql, at = clubExpiry(sql, Date.now());
-    if (at === 'none') { boardAlarm(sql, seederFor); return; }
-    if (at === 'drop') await this.ctx.storage.deleteAll(); else await this.ctx.storage.setAlarm(at);
+    const sql = this.ctx.storage.sql, now = Date.now(), at = clubExpiry(sql, now);
+    if (at === 'drop') { await this.ctx.storage.deleteAll(); return; }
+    if (at === 'none') boardAlarm(sql, seederFor);
+    await armDays(this.ctx.storage, now, at === 'none' ? null : at, true);
   }
 }
 
@@ -131,7 +154,7 @@ export class Room extends DurableObject {
     this.clearFinishedRound(now);
     this.startIfReady(now);
     // A relay room (RELAY in room.mjs) has two seats and passes frames on; a returning seat key replaces its own stale socket.
-    const url = new URL(request.url), game = gameOf(roomName(url.pathname)), relay = !!RELAY[game], key = relay ? seatKey(url.searchParams.get('k')) : null;
+    const url = new URL(request.url), game = gameOf(roomName(url.pathname)), relay = isRelay(game), key = relay ? seatKey(url.searchParams.get('k')) : null;
     if (key) for (const [old, c] of [...this.clients]) if (c.k === key) { try { old.close(4003, 'replaced'); } catch {} this.drop(old); }
     const pair = new WebSocketPair(), ws = pair[1];
     // The ninth socket (the third in a relay room) gets a WebSocket close, not an HTTP error. It never becomes a participant.
@@ -151,7 +174,7 @@ export class Room extends DurableObject {
     const now = Date.now(), rate = rateWindow(c.times, now, limitsOf(c.game).messages); c.times = rate.times;
     if (!rate.ok) { ws.close(1008, 'message rate'); this.drop(ws); return; }
     this.save(ws, c);
-    if (RELAY[c.game]) { const r = relayMessage(text); if (r) this.broadcast({ t: 'r', id: c.id, d: r.d }, ws); return; }
+    if (isRelay(c.game)) { const r = relayMessage(text); if (r) this.broadcast({ t: 'r', id: c.id, d: r.d }, ws); return; }
     const q = roomMessage(text); if (!q) return;
     if (q.t === 'hi') {
       c.n = q.n; c.hiBy = null; this.save(ws, c); this.broadcast({ t: 'join', id: c.id, n: c.n }, ws);
@@ -205,11 +228,13 @@ export class Table extends DurableObject {
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('websocket required', { status: 426 });
     const named = tableName(new URL(request.url).pathname);
     if (!named) return new Response('not found', { status: 404 });
-    const pair = new WebSocketPair(), ws = pair[1];
+    const pair = new WebSocketPair(), ws = pair[1], now = Date.now();
+    // An unseated socket past TABLE.helloMs gives its place up first (a socket from before `at` existed counts as overdue).
+    for (const other of this.sockets()) { const c = other.deserializeAttachment(); if (c && !Number.isInteger(c.seat) && now - (c.at ?? 0) >= TABLE.helloMs) { other.serializeAttachment(null); try { other.close(4005, 'no hello'); } catch {} } }
     // Seats are few, but a page may reconnect before its old socket has closed. Sixteen sockets is far above any honest use.
     if (this.sockets().length >= 16) { ws.accept(); ws.close(4001, 'full'); return new Response(null, { status: 101, webSocket: pair[0] }); }
     this.ctx.acceptWebSocket(ws);
-    ws.serializeAttachment({ game: named.game, seat: null, times: [] });
+    ws.serializeAttachment({ game: named.game, seat: null, times: [], at: now });
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
   async webSocketMessage(ws, text) {
@@ -280,7 +305,7 @@ export async function handleTable(request, env) {
   if (request.method !== 'GET') return new Response('method', { status: 405 });
   if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('websocket required', { status: 426 });
   const ip = clientKey(request);
-  try { if (!(await env.TABLE_JOIN.limit({ key: `table:${ip}` })).success) return new Response('busy', { status: 429 }); } catch { return new Response('busy', { status: 429 }); }
+  try { if (!(await env.TABLE_JOIN.limit({ key: `table:${ip}` })).success) return new Response('busy', { status: 429 }); } catch (error) { console.error('limiter', error); return new Response('busy', { status: 429 }); }
   try { return await env.TABLE.get(env.TABLE.idFromName(named.name)).fetch(request); } catch { return new Response('table', { status: 503 }); }
 }
 
@@ -292,7 +317,7 @@ export async function handleRoom(request, env) {
   if (request.method !== 'GET') return new Response('method', { status: 405 });
   if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('websocket required', { status: 426 });
   const ip = clientKey(request);
-  try { if (!(await env.PER_IP.limit({ key: `room:${ip}` })).success) return new Response('busy', { status: 429 }); } catch { return new Response('busy', { status: 429 }); }
+  try { if (!(await env.PER_IP.limit({ key: `room:${ip}` })).success) return new Response('busy', { status: 429 }); } catch (error) { console.error('limiter', error); return new Response('busy', { status: 429 }); }
   try { return await env.ROOM.get(env.ROOM.idFromName(name)).fetch(request); } catch { return new Response('room', { status: 503 }); }
 }
 

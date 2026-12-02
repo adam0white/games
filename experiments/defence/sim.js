@@ -11,6 +11,7 @@
 import { gradient } from '../kit/curve.js';
 import { share } from '../kit/econ.js';
 import { follow } from '../kit/feel.js';
+import { mulberry32 as rng } from '../kit/seed.js';
 
 export const SAVE_KEY = 'defence:run:v1';
 export const SAVE_VERSION = 1;
@@ -77,7 +78,7 @@ export const WAVES = [
 ];
 
 // ---------------------------------------------------------------- randomness
-export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+export { rng }; // kit/seed.js
 function rand(s) { s.r = (s.r + 0x6d2b79f5) >>> 0; let t = s.r; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
 
 // ---------------------------------------------------------------- geometry
@@ -131,7 +132,8 @@ export function act(s, a) {
     s.prot -= COST[a.kind]; s.stats.spent += COST[a.kind]; s.stats.opened++;
     if (s.stats.firstOpen === null) s.stats.firstOpen = s.tick;
     const [x, y] = NICHES[a.n];
-    s.pools[a.n] = { kind: a.kind, lv: 0, x, y, regen: 0, fire: 0, hot: 0, cd: 0 };
+    const hot = Math.max(0, ...zonesNow(s).filter(z => Math.hypot(z.x - x, z.y - y) <= HOT.r).map(z => z.until));
+    s.pools[a.n] = { kind: a.kind, lv: 0, x, y, regen: 0, fire: 0, hot, cd: 0 };
     if (a.kind === 'eat') addCell(s, a.n, 'eat');
     if (a.kind === 'rush') for (let i = 0; i < 2; i++) addCell(s, a.n, 'rush');
     s.ev.push({ e: 'open', n: a.n, kind: a.kind });
@@ -178,6 +180,7 @@ export function step(s) {
   if (done(s)) return;
   s.tick++;
   waves(s);
+  const finalWaveCleared = s.phase === 'wave' && s.wave >= WAVES.length && !s.queue.length && !s.foes.length;
   hosts(s);
   foes(s);
   cells(s);
@@ -189,6 +192,9 @@ export function step(s) {
   s.foes = s.foes.filter(f => !f.dead && !f.gone);
   s.drops = s.drops.filter(d => d.age < DROP_LIFE * TPS);
   if (s.vit <= 0) { s.vit = 0; s.phase = 'lost'; s.ev.push({ e: 'lost', wave: s.wave }); }
+  else if (finalWaveCleared && !s.foes.length) {
+    s.phase = 'won'; s.ev.push({ e: 'won' });
+  }
 }
 export function runFor(s, seconds) { for (let i = 0; i < seconds * TPS && !done(s); i++) step(s); }
 
@@ -206,9 +212,8 @@ function waves(s) {
   }
   if (s.phase === 'wave') {
     while (s.queue.length && s.queue[0].at <= s.tick) { const q = s.queue.shift(); spawn(s, q.k, q.lane, 0, q.hp, q.speed); }
-    if (!s.queue.length && !s.foes.length) {
-      if (s.wave >= WAVES.length) { s.phase = 'won'; s.ev.push({ e: 'won' }); }
-      else { s.phase = 'calm'; s.next = s.tick + CALM * TPS; s.ev.push({ e: 'calm', wave: s.wave }); }
+    if (s.wave < WAVES.length && !s.queue.length && !s.foes.length) {
+      s.phase = 'calm'; s.next = s.tick + CALM * TPS; s.ev.push({ e: 'calm', wave: s.wave });
     }
   }
 }
@@ -303,6 +308,7 @@ function cells(s) {
       } else home(c, p, sp);
     } else if (c.kind === 'eat') {
       const sp = EAT.speed * (hot ? HOT.move : 1), rate = hot ? HOT.rate : 1;
+      if (tgt?.held && tgt.held !== c.id) { tgt = null; c.tgt = null; c.hold = 0; }
       // an infected tissue cell in range is cleaned when nothing walks nearer
       if (c.host != null && !(s.hosts[c.host].inf === 1 || s.hosts[c.host].inf === 2)) c.host = null;
       const resting = (c.rest ?? 0) > s.tick;
@@ -391,5 +397,6 @@ export function fromSave(o) {
   if (!['foes', 'cells', 'puffs', 'drops', 'queue'].every(k => Array.isArray(o[k]))) return null;
   if (!obj(o.col) || !num(o.col.x) || !num(o.col.y) || !obj(o.mem) || !obj(o.stats) || !obj(o.opts)) return null;
   if (!['calm', 'wave', 'won', 'lost'].includes(o.phase)) return null;
-  return { ...o, ev: [] };
+  const { x, y, ax, ay } = o.col;
+  return { ...o, col: { ...o.col, ax: num(ax) ? ax : x, ay: num(ay) ? ay : y }, ev: [] };
 }

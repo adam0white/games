@@ -199,7 +199,9 @@ async function existing(env, tester, id) {
 async function testerThread(request, env, tester, now) {
   const after = Number(new URL(request.url).searchParams.get('after')) || 0;
   const { results } = await env.DB.prepare('SELECT * FROM messages WHERE tester = ? AND id > ? ORDER BY id LIMIT 500').bind(tester.id, after).all();
-  await env.DB.prepare("UPDATE messages SET seen_at = ? WHERE tester = ? AND dir = 'out' AND seen_at IS NULL").bind(now, tester.id).run();
+  // Only the replies this page returned are marked seen (sweep 2026-12-02): the ids are this tester's, in order, from after.
+  const last = results.at(-1)?.id;
+  if (last) await env.DB.prepare("UPDATE messages SET seen_at = ? WHERE tester = ? AND dir = 'out' AND seen_at IS NULL AND id > ? AND id <= ?").bind(now, tester.id, after, last).run();
   const replies = await env.DB.prepare('SELECT DISTINCT reply_to FROM messages WHERE tester = ? AND reply_to IS NOT NULL').bind(tester.id).all();
   const answered = new Set(replies.results.map(row => row.reply_to));
   return json({ lang: tester.lang, messages: results.map(row => forTester(row, answered)) });
@@ -223,7 +225,9 @@ async function question(env, tester, value) {
 async function testerNote(request, env, tester, now) {
   const url = new URL(request.url);
   const type = (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
-  if (await recentCount(env, tester.id, now) >= DAILY_NOTES) return fail(429, 'daily-limit');
+  // The daily limits are checked after the duplicate lookup (sweep 2026-12-02), so a resend of the last note that got
+  // in receives its receipt, not 429.
+  const full = async kind => await recentCount(env, tester.id, now) >= DAILY_NOTES || (kind && await recentCount(env, tester.id, now, kind) >= DAILY_VOICE);
   if (type === 'application/json') {
     const read = await readJson(request, MAX_NOTE_JSON);
     if (read.error) return fail(read.status, read.error);
@@ -233,6 +237,7 @@ async function testerNote(request, env, tester, now) {
     const cid = clientId(input.client_id);
     const prior = await existing(env, tester.id, cid);
     if (prior) return json({ message: forTester(prior) });
+    if (await full()) return fail(429, 'daily-limit');
     const asked = await question(env, tester.id, input.reply_to);
     let meta;
     try {
@@ -248,16 +253,17 @@ async function testerNote(request, env, tester, now) {
   }
   const extension = AUDIO_TYPES[type];
   if (!extension) return fail(415, 'bad-type');
-  if (await recentCount(env, tester.id, now, 'voice') >= DAILY_VOICE) return fail(429, 'daily-limit');
   const bytes = await readCapped(request, MAX_AUDIO);
   if (!bytes) return fail(413, 'too-large');
   if (bytes.length < 200) return fail(400, 'bad-audio');
   const cid = clientId(url.searchParams.get('client_id'));
   const prior = await existing(env, tester.id, cid);
   if (prior) return json({ message: forTester(prior) });
+  if (await full('voice')) return fail(429, 'daily-limit');
+  // The question is looked up before the audio is stored, so a failed lookup leaves no object without a row.
+  const asked = await question(env, tester.id, url.searchParams.get('reply_to'));
   const key = `private/feedback/${tester.id}/${now}-${crypto.randomUUID()}.${extension}`;
   await env.LAB.put(key, bytes, { httpMetadata: { contentType: type } });
-  const asked = await question(env, tester.id, url.searchParams.get('reply_to'));
   let meta;
   try {
     ({ meta } = await env.DB.prepare("INSERT INTO messages (tester, dir, kind, game, build, audio_key, audio_type, status, client_id, reply_to, created_at) VALUES (?, 'in', 'voice', ?, ?, ?, ?, 'pending', ?, ?, ?)")
@@ -316,7 +322,8 @@ async function staff(request, env, path, now) {
       const orphan = await env.DB.prepare('SELECT 1 FROM messages WHERE tester = ? LIMIT 1').bind(id).first();
       if (orphan) return fail(409, 'id-has-notes');
     }
-    const release = takeover ? [env.DB.prepare('DELETE FROM testers WHERE id = ? AND removed_at IS NOT NULL').bind(id)] : [];
+    // The removed address keeps its removal under a fresh id (sweep 2026-12-02): deleting its row let it in again.
+    const release = takeover ? [env.DB.prepare('UPDATE testers SET id = ? WHERE id = ? AND removed_at IS NOT NULL').bind(newId(), id)] : [];
     if (!current) {
       await env.DB.batch([...release, env.DB.prepare('INSERT INTO testers (id, email, lang, created_at) VALUES (?, ?, ?, ?)').bind(id, email, lang ?? 'en', now)]);
     } else {
@@ -361,11 +368,20 @@ async function staff(request, env, path, now) {
       await env.LAB.put(imageKey, bytes, { httpMetadata: { contentType: imageType } });
     }
     const choices = input.ask ? choiceList(input.choices) : [];
-    const { meta } = await env.DB.prepare("INSERT INTO messages (tester, dir, kind, game, body, lang, translated, status, ask, choices, link, image_key, image_type, created_at) VALUES (?, 'out', 'text', ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?)")
-      .bind(tester.id, slug(input.game), text, translated ? tester.lang : null, translated, input.ask ? 1 : 0, choices.length ? JSON.stringify(choices) : null, sitePath(input.link), imageKey, imageType, now).run();
     const handled = idList(input.handled);
+    // The reply and the notes it closes are one D1 batch, so a failure leaves neither and a retry does not send it twice.
     // Only this tester's notes: a reply to one person never closes another person's note.
-    if (handled.length) await env.DB.prepare(`UPDATE messages SET handled_at = ? WHERE tester = ? AND dir = 'in' AND handled_at IS NULL AND id IN (${marks(handled)})`).bind(now, tester.id, ...handled).run();
+    const steps = [env.DB.prepare("INSERT INTO messages (tester, dir, kind, game, body, lang, translated, status, ask, choices, link, image_key, image_type, created_at) VALUES (?, 'out', 'text', ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?)")
+      .bind(tester.id, slug(input.game), text, translated ? tester.lang : null, translated, input.ask ? 1 : 0, choices.length ? JSON.stringify(choices) : null, sitePath(input.link), imageKey, imageType, now)];
+    if (handled.length) steps.push(env.DB.prepare(`UPDATE messages SET handled_at = ? WHERE tester = ? AND dir = 'in' AND handled_at IS NULL AND id IN (${marks(handled)})`).bind(now, tester.id, ...handled));
+    let meta;
+    try {
+      ({ meta } = (await env.DB.batch(steps))[0]);
+    } catch (error) {
+      // No row holds the picture, so it goes too, as a failed voice note's audio does.
+      if (imageKey) await env.LAB.delete(imageKey).catch(() => {});
+      throw error;
+    }
     return json({ message: forStaff(await env.DB.prepare('SELECT * FROM messages WHERE id = ?').bind(meta.last_row_id).first()), warning });
   }
   const ids = idList(input?.ids);
@@ -381,8 +397,9 @@ async function staff(request, env, path, now) {
   if (path === 'retry') {
     const messages = [];
     for (const id of ids) {
-      // A voice note is transcribed again from its audio; a typed note only gets a new translation.
-      await env.DB.prepare("UPDATE messages SET body = CASE WHEN kind = 'voice' THEN NULL ELSE body END, status = 'pending' WHERE id = ? AND dir = 'in'").bind(id).run();
+      // A voice note is transcribed again from its audio; a typed note only gets a new translation. A failed voice note
+      // that already has its transcript keeps it (sweep 2026-12-02): only the translation failed, so only that is paid again.
+      await env.DB.prepare("UPDATE messages SET body = CASE WHEN kind = 'voice' AND status <> 'failed' THEN NULL ELSE body END, status = 'pending' WHERE id = ? AND dir = 'in'").bind(id).run();
       const row = await processNote(env, id);
       if (row) messages.push(forStaff(row));
     }

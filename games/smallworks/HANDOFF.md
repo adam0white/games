@@ -161,7 +161,7 @@ Current Small Works uses published HF2.18.0 / engine2.17.0 and exact immutable c
 
 Finite receiving dialects are the native workshop calendar, Voice Halil (subject to actual clinical restrictions), and native Commonstead Nora. The latter requires commonstead-3/engine2.17.0, commonstead-cast/1, canonical Nora source role and Person source.id, commonstead-calendar/1, full checkpoint and exact source norm meanings. Its v1 boundary is healthy, no family/bonds, no portable qualifications or continuing obligations; unknown extensions refuse. The calendar offset changes chapter coordinates with zero duration, preserving age/RNG/fitness/profile. Unsupported source stores stay in the named archive; no travel, healing or repair qualification is implied. Title/Continue never publishes a competing fresh preview claim.
 
-Adam accepts feel separately. Dynamic review/CI/deployment and genuine source→target journey receipts, plus any remaining acceptance gaps, are in `/Users/abdul/code/.lab-scratch/cast/smallworks.md`. Do not infer completed live acceptance from a source fixture or a page visit.
+Adam accepts feel separately. Dynamic review/CI/deployment and genuine source→target journey receipts, plus any remaining acceptance gaps, are in `<lab-scratch>/cast/smallworks.md`. Do not infer completed live acceptance from a source fixture or a page visit.
 
 ## Plain-English source rewrite, 2026-10-25
 

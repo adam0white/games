@@ -489,12 +489,14 @@ async function run(name, engine, device, localizationOnly = false) {
     await tap(page, '#play');
     await shot('folding-leaves');
     await leave();
-    await goto('?level=20&fast=2');
+    await goto('?level=20&fast=2&seed=20');
     await tap(page, '#play');
     await shot('dash');
-    await drive(page, 8000);
+    st = await state(page);
+    const pondWidth = Math.min(page.viewportSize().width, page.viewportSize().height * .62);
+    await finger(page, [['pointerdown', st.mom.sx, st.mom.sy - (.65 - st.mom.y) * pondWidth]]);
     await end();
-    assert.equal((await state(page)).stars, 3, 'touch dash clears the moving current');
+    assert.equal((await state(page)).stars, 3, 'one stationary hold clears the moving current');
     assert.equal((await save()).opened, 3, 'preview did not unlock the map');
 
     // Middle and late game audit. A clock loss names the input that beats the clock.
@@ -592,7 +594,55 @@ async function run(name, engine, device, localizationOnly = false) {
     await tap(page, '#again');
     assert.equal((await state(page)).mode, 'daily', 'again plays today\'s pond again');
     await leave();
+    // Today's pond is the date's pond even with ?seed= in the address, so every daily best is on the same pond.
+    await goto('?fast=8&seed=1');
+    await tap(page, '#daily');
+    assert.equal((await state(page)).seed, await page.evaluate(() => { let h = 2166136261; for (const c of new Date().toISOString().slice(0, 10)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }), 'daily ignores ?seed=');
+    await leave();
     await page.evaluate(old => localStorage.setItem('ducklings-save', JSON.stringify(old)), kept);
+    // Another tab's newer progress survives this tab's Sound switch and its next finish (stale tab, 2026-12-02).
+    await goto('?fast=8');
+    await until(page, () => window.ducklingsState?.().screen === 'menu', 'menu ready');
+    await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('ducklings-save')); localStorage.setItem('ducklings-save', JSON.stringify({ ...d, opened: 3, home: 99, stars: { ...d.stars, 2: 3 } })); });
+    await page.click('#sound');
+    let after = await save();
+    assert.ok(after.opened >= 3 && after.home === 99 && after.stars[2] === 3, `the Sound switch keeps another tab's progress (${JSON.stringify(after)})`);
+    await page.click('#sound');
+    // A held pause key toggles once; its repeats do nothing.
+    await page.locator('#nodes button[data-level="2"]').tap();
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('p');
+    assert.ok((await state(page)).paused, 'p pauses');
+    await page.evaluate(() => { for (let i = 0; i < 5; i++) dispatchEvent(new KeyboardEvent('keydown', { key: 'p', repeat: true, bubbles: true })); });
+    assert.ok((await state(page)).paused, 'a held p does not resume');
+    await page.keyboard.press('p');
+    // Arrow keys take her out of the nest again (stage 2: in by Up, out by Down).
+    await page.keyboard.down('ArrowUp');
+    await until(page, () => window.ducklingsState().home || window.ducklingsState().over, 'up reaches the stage 2 nest', 20000);
+    await page.keyboard.up('ArrowUp');
+    if (!(await state(page)).over) {
+      await sleep(600);
+      const inNest = (await state(page)).mom.y;
+      await page.keyboard.down('ArrowDown');
+      await until(page, y => window.ducklingsState().mom.y < y - .1 || window.ducklingsState().over, 'down leaves the nest', 8000, inNest);
+      await page.keyboard.up('ArrowDown');
+    }
+    // 'She stops': a quick drag is a hold, so lifting it stops her; a quick tap still keeps its spot.
+    await page.evaluate(() => localStorage.setItem('ducklings:set:steer', 'hold'));
+    await goto('?fast=1&level=3');
+    await until(page, () => window.ducklingsState?.().screen === 'menu', 'menu ready');
+    await page.locator('#play').tap();
+    st = await state(page);
+    await finger(page, [['pointerdown', st.mom.sx, st.mom.sy - 40], ['pointermove', st.mom.sx + 150, st.mom.sy - 60], ['pointerup', st.mom.sx + 150, st.mom.sy - 60]]);
+    assert.equal((await state(page)).aiming, false, 'a quick drag lifted in She stops mode stops her');
+    await finger(page, [['pointerdown', st.mom.sx, st.mom.sy - 60], ['pointerup', st.mom.sx, st.mom.sy - 60]]);
+    assert.equal((await state(page)).aiming, true, 'a quick tap keeps its spot');
+    await page.evaluate(() => localStorage.removeItem('ducklings:set:steer'));
+    await leave();
+    await page.evaluate(old => localStorage.setItem('ducklings-save', JSON.stringify(old)), kept);
+    // A styled recording notice (?notice=b, quiet) has no link of the default kind; the menu still starts.
+    for (const v of ['b', 'quiet']) { await goto(`?notice=${v}`); await until(page, () => window.ducklingsState?.().screen === 'menu', `menu with notice ${v}`); }
+    assert.deepEqual(errors, [], 'page errors with styled notices');
     // The small games' home: no way back without ?from=small (a link on to the other games instead); with it, on the menu and end cards, and a win is told to it.
     await goto('');
     assert.equal(await page.locator('.kit-home-small').count(), 0, 'no link to the small games without ?from=small');

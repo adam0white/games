@@ -28,7 +28,7 @@ import { read, write, readNumber, readJson, writeJson } from './save.js';
 import { sound } from './audio.js';
 import { onLeave, isPauseKey } from './pause.js';
 import { screens } from './screens.js';
-import { lab } from './lab.js';
+import { lab as playRecorder } from './lab.js';
 import { stick } from './stick.js';
 import { drag } from './drag.js?v=2';
 import { hint } from './hint.js';
@@ -68,6 +68,8 @@ check('audio: stays silent and builds nothing while switched off', () => snd.ctx
 enabled = true;
 check('audio: unlock makes one context and runs setup once', () => { const a = snd.unlock(), b = snd.unlock(); snd.tone(440, 0.01, 0.0001); snd.noise(0.01, 0.0001); return !!a && a === b && built === 1; });
 check('audio: hold and release do not throw', () => { snd.hold(); snd.release(); return true; });
+const heldSound = sound(); heldSound.hold(); heldSound.tone(440); heldSound.noise();
+check('audio: effects requested while held do not create a context', () => heldSound.ctx === null);
 document.getElementById('beep').addEventListener('click', () => { snd.unlock(); snd.tone(523.25, 0.4, 0.15, 'triangle'); snd.noise(0.15, 0.1); document.getElementById('heard').textContent = `Context is ${snd.ctx?.state}. You should have heard a note and a crunch.`; });
 
 // music.js: on a clock this page drives (as the audio clock runs, stops for a pause, and jumps for a slow tab), then rendered offline for loudness.
@@ -145,6 +147,8 @@ check('drag: drop lets go of the finger', () => aimed === null);
 touch('pointerup', 160);
 still = true; at = 0.5; touch('pointerdown', 100);
 check('drag: a touch while paused resumes', () => resumed === 1 && !still && aimed === null);
+still = true; touch('pointerdown', 400, 0, 2); still = false; touch('pointermove', 450, 0, 2); touch('pointercancel', 450, 0, 2);
+check('drag: a second finger cannot take steering during resume', () => resumed === 1 && aimed === null && steer.held());
 touch('pointermove', 109); check('drag: the resuming finger does not steer inside settle', () => aimed === null);
 touch('pointermove', 111); check('drag: past settle it re-anchors there and does not jump', () => near(aimed, 0.5));
 touch('pointermove', 121); check('drag: then steers from the re-anchor', () => near(aimed, 0.7));
@@ -157,15 +161,18 @@ check('drag: nothing steers while not playing', () => aimed === null);
 touch('pointerup', 150); steer.reset();
 
 // lab.js, with a stand-in for the network: this page never sends anything to the lab.
-// It restores the shared player id afterwards, so opening this page changes nothing for a player.
+// All recorder keys are isolated from the device's stored play and preferences.
 const gunzip = async body => new Response(new Blob([body]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
 const flushed = () => new Promise(done => setTimeout(done, 200));
 async function labChecks() {
-  const keepPlayer = localStorage.getItem('hf-lab-player'), sent = [];
+  const store = (entries = new Map()) => ({ getItem: k => entries.get(k) ?? null, setItem: (k, v) => entries.set(k, v), removeItem: k => entries.delete(k) });
+  const storage = { localStorage: store(), sessionStorage: store() }, { localStorage } = storage;
+  const lab = (slug, options) => playRecorder(slug, { ...options, storage });
+  const sent = [];
   const fake = async (url, init) => { sent.push({ url, body: await gunzip(init.body) }); return { status: 200 }; };
   const rec = lab('kit-selftest', { fetch: fake, version: 'kit-1' });
   rec.start({ n: 1 }); rec.event('buy', { x: 1 }); rec.end('won', { s: 1 }); await flushed();
-  check('lab: nothing is recorded or sent before the notice is on the page', () => sent.length === 0 && localStorage.getItem('hf-lab-player') === keepPlayer);
+  check('lab: nothing is recorded or sent before the notice is on the page', () => sent.length === 0 && localStorage.getItem('hf-lab-player') === null);
   check('lab: the notice says what the lab records and links to the privacy page', () => { const p = rec.notice(document.getElementById('labbox')); return /keeps it for 180 days/.test(p.textContent) && p.querySelector('a').href.endsWith('/lab/privacy/'); });
   // The notice names the switch, so the switch is on this page too (nothing changes unless it is unticked).
   check('lab: the notice names the switch, and the switch says the same words', () => { const l = rec.toggle(document.getElementById('labbox')); return rec.notice && document.querySelector('#labbox .lab-notice').textContent.includes(`“${l.textContent.trim()}”`); });
@@ -180,7 +187,7 @@ async function labChecks() {
   }
   {
     // Notice styles (draft): each says 180 days and links Privacy; its own control turns recording off in one tap, every
-    // switch on the page follows, and a second tap turns it back on. The device's keys are put back afterwards.
+    // switch on the page follows, and a second tap turns it back on. The original fixture state is restored afterwards.
     const keys = ['hf-lab-recording-off', 'hf-lab-events-off:kit-selftest', 'hf-lab-player', 'hf-lab-kit-queue', 'hf-lab-privacy-override', 'hf-lab-privacy-override:kit-selftest'];
     const kept = keys.map(k => localStorage.getItem(k));
     for (const style of ['a', 'b', 'c']) {
@@ -226,8 +233,6 @@ async function labChecks() {
   check('lab: a bad game name gives a recorder that does nothing', () => { const r = lab('Bad Name!'); r.start(); r.end('x'); return r.on === false; });
   await flushed();
   check('lab: an ended run was sent once', () => sent.length === 2);
-  if (keepPlayer === null) localStorage.removeItem('hf-lab-player'); else localStorage.setItem('hf-lab-player', keepPlayer);
-  sessionStorage.removeItem('hf-lab-session:kit-selftest');
   for (const el of document.querySelectorAll('#labbox > *')) el.remove();
 }
 // hint.js, with a short delay and its own key, removed afterwards.
@@ -250,6 +255,8 @@ async function hintChecks() {
   await wait(300); check('hint: it does not come back', () => !document.querySelector('.kit-hint'));
   // travel (lab-7rm): a bare tap neither ends it nor remembers the player; two bring it before its delay; a press that travels ends it.
   localStorage.removeItem(HK); const moving = hint(el, { kind: 'hold-and-move', key: HK, when: () => true, delay: 60000, travel: true });
+  dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+  check('hint: Tab does not retire the travel hint', () => !!document.querySelector('.kit-hint') && localStorage.getItem(HK) === null);
   tap(); check('hint: with travel, a bare tap does not end it', () => !!document.querySelector('.kit-hint') && localStorage.getItem(HK) === null);
   tap(); const early = await soon(() => moving.shown);
   check('hint: with travel, two bare taps bring it before its delay', () => early && localStorage.getItem(HK) === null);

@@ -16,7 +16,7 @@ import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
-import { noZoom } from '../kit/zoom.js'; noZoom();
+import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -27,15 +27,19 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // day has already paid in `paid`, the tools in `tools`, the resting ox in `stable`.
 const KEY = 'harvest-save', BARN = 'harvest-barn';
 const hadSave = readJson(KEY, null) !== null;
-const save = { v: 1, sound: true, stars: Array(LEVELS.length).fill(0), best: Array(LEVELS.length).fill(0), runs: 0, daily: {}, board: [], more: { stars: {}, best: {} }, bank: 0, paid: {}, tools: {}, stable: false };
-{
+const blank = () => ({ v: 1, sound: true, stars: Array(LEVELS.length).fill(0), best: Array(LEVELS.length).fill(0), runs: 0, daily: {}, board: [], more: { stars: {}, best: {} }, bank: 0, paid: {}, tools: {}, stable: false });
+const save = blank();
+// Read again before every write (Sound, a purchase, a finished morning), so a tab opened earlier never writes its old
+// copy over another tab's progress or grain (2026-12-02).
+function load() {
+  Object.assign(save, blank());
   const old = readJson(KEY, null);
   const barn = (b => b && typeof b === 'object' ? b : null)(readJson(BARN, null));
   const num = v => Number.isFinite(v) && v >= 0;
   if (old && typeof old === 'object') {
     if (typeof old.sound === 'boolean') save.sound = old.sound;
     if (Number.isFinite(old.runs)) save.runs = old.runs;
-    for (const k of ['stars', 'best']) if (Array.isArray(old[k])) old[k].forEach((v, i) => { if (i < LEVELS.length && num(v)) save[k][i] = v; });
+    for (const k of ['stars', 'best']) if (Array.isArray(old[k])) old[k].forEach((v, i) => { if (i < LEVELS.length && num(v)) save[k][i] = k === 'stars' ? Math.min(3, Math.floor(v)) : v; });
     if (old.daily && typeof old.daily === 'object' && !Array.isArray(old.daily)) save.daily = Object.fromEntries(Object.entries(old.daily).filter(([d, v]) => /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(v)).sort().slice(-30));
     if (Array.isArray(old.board)) save.board = old.board.filter(e => e && /^\d{4}-\d{2}-\d{2}$/.test(e.d) && Number.isFinite(e.k)).slice(0, 10);
   }
@@ -50,6 +54,7 @@ const save = { v: 1, sound: true, stars: Array(LEVELS.length).fill(0), best: Arr
     save.stars.forEach((n, i) => { if (n > 0 && save.best[i] > 0) { save.bank += Math.floor(save.best[i]); save.paid[i + 1] = save.best[i]; } });
   }
 }
+load();
 const store = () => {
   const { more, bank, paid, tools, stable, ...old } = save;
   writeJson(KEY, old); writeJson(BARN, { v: 1, more, bank, paid, tools, stable });
@@ -228,6 +233,7 @@ function market() {
     const swap = id === 'ox' && own >= max; // an owned ox works or rests: one tap
     b.textContent = swap ? t(save.stable ? 'oxOff' : 'oxOn') : own >= max ? t('owned') : t('buy', { n: p }); b.disabled = own >= max && !swap; b.classList.toggle('can', own < max && p <= save.bank);
     b.addEventListener('click', () => {
+      load();
       if (swap) { save.stable = !save.stable; store(); rec.event('ox', { stable: save.stable }); fx('ox', SFX.tap); market(); return; }
       if (price(id) > save.bank) { fx('buy-no', SFX.no, () => bump($('bankLine'))); return; }
       save.bank -= price(id); save.tools[id] = (save.tools[id] ?? 0) + 1; store();
@@ -263,7 +269,7 @@ function begin(lv, isDaily) {
   blow = spaced();
   daily = isDaily; level = lv; runN++;
   const pace = PACE[set.get('pace')] ?? 1;
-  let L = daily ? sim.dailyLevel(dateSeed(today), { pace }) : pace === 1 && LEVELS[lv] ? { ...LEVELS[lv] } : sim.dayLevel(lv + 1, { pace });
+  let L = daily ? { ...sim.dailyLevel(dateSeed(today), { pace }), ...(today < '2026-12-03' ? { nestEarly: true } : {}) } : pace === 1 && LEVELS[lv] ? { ...LEVELS[lv] } : sim.dayLevel(lv + 1, { pace });
   if (timeQ) L = { ...L, time: timeQ, sweep: 5 };
   const seed = daily ? dateSeed(today) : seedQ ?? ((lv + 1) * 7919 + runN * 104729) >>> 0;
   s = sim.create({ level: lv, seed, L, tools: toolsNow() }); prev = null;
@@ -278,6 +284,7 @@ function begin(lv, isDaily) {
 
 function finish() {
   playing = false;
+  load();
   const r = s.result, d = level + 1;
   if (!daily) {
     if (d <= LEVELS.length) { save.best[level] = Math.max(save.best[level], r.kept); save.stars[level] = Math.max(save.stars[level], r.stars); }
@@ -303,7 +310,9 @@ function finish() {
 
 function endText() {
   const r = s.result, L = s.L, won = r.passed;
-  $('endTitle').textContent = daily ? t('daily') : won ? (r.why === 'cleared' ? t('endAll') : t('endSafe')) : r.why === 'stopped' ? t('endStopped') : t('endLost');
+  // A field cleared before the rain but short of the first star was not lost to the rain (2026-12-02).
+  $('endTitle').textContent = daily ? t('daily') : won ? (r.why === 'cleared' ? t('endAll') : t('endSafe')) : r.why === 'stopped' ? t('endStopped')
+    : r.why === 'cleared' && L.stars ? t('endShort', { n: L.stars[0] - r.kept }) : t('endLost');
   const rows = [[t('inCart'), r.cart, '']];
   for (const id of HELPERS) if (r.each[id]) rows.push([t(id), `−${r.each[id]}`, 'minus']);
   if (r.bonus) rows.push([t('nest'), `+${r.bonus}`, 'plus']);
@@ -321,7 +330,7 @@ function endCard() {
   const r = s.result, won = r.passed;
   endText();
   const board = $('board');
-  if (daily) board.innerHTML = save.board.map((e, i) => `<tr class="${e.d === today && e.k === r.kept && e.n === runN ? 'me' : ''}"><td>${i + 1}.</td><td>${e.d.slice(5)}</td><td>${e.k}</td></tr>`).join('');
+  if (daily) board.innerHTML = save.board.map((e, i) => `<tr class="${e.d === today && e.k === r.kept && e.n === runN ? 'me' : ''}"><td>${i + 1}.</td><td>${t.day(e.d)}</td><td>${e.k}</td></tr>`).join('');
   else board.innerHTML = '';
   const hasNext = !daily && won;
   $('next').style.display = hasNext ? '' : 'none';
@@ -333,6 +342,10 @@ function endCard() {
 function pause() {
   if (screen !== 'play' || paused) return;
   paused = true; finger = null; keys.clear(); snd.hold(); show('paused');
+  // What Stop here pays the barn now: only a morning with a star pays, and only what it adds to that day's best paid.
+  const r = sim.payout(s), need = s.L.stars ? s.L.stars[0] - r.kept : 0;
+  $('stopGain').textContent = s.L.stars && r.stars === 0 ? t('stopShort', { n: need })
+    : t('stopGain', { n: hooked ? 0 : Math.max(0, r.kept - (save.paid[dayKey()] ?? 0)) });
 }
 function resume() {
   if (!paused) return;
@@ -362,9 +375,10 @@ $('optionsBack').addEventListener('click', () => show(optionsFrom));
 $('next').addEventListener('click', () => { snd.unlock(); begin(level + 1, false); });
 $('again').addEventListener('click', () => { snd.unlock(); begin(level, daily); });
 $('toMenu').addEventListener('click', () => show('menu'));
-for (const id of ['sound1', 'sound2']) $(id).addEventListener('click', () => { save.sound = !save.sound; store(); if (save.sound) { snd.unlock(); snd.release(); SFX.tap(); } show(screen); });
+for (const id of ['sound1', 'sound2']) $(id).addEventListener('click', () => { load(); save.sound = !save.sound; store(); if (save.sound) { snd.unlock(); snd.release(); SFX.tap(); } show(screen); });
 for (const id of ['music1', 'music2']) $(id).addEventListener('click', () => { musicOn = !musicOn; write(MUSIC_KEY, musicOn ? '1' : '0'); show(screen); });
-onLeave(pause);
+// A morning already decided is saved when the page is left during its celebration, not lost with the tab (2026-12-02).
+onLeave(() => { if (playing && s?.over) { ending = null; finish(); } else pause(); });
 
 // ---------- the verge: neighbours to hire, and the whetstone
 function placeSlots() {
@@ -405,6 +419,7 @@ cv.addEventListener('pointermove', e => { if (finger && e.pointerId === finger.i
 const lift = e => { if (finger && e.pointerId === finger.id) finger = null; };
 cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift); cv.addEventListener('lostpointercapture', lift);
 addEventListener('keydown', e => {
+  if (e.repeat && !['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(e.key.toLowerCase())) return; // one press, one hire or pause
   if (isPauseKey(e)) { if (screen === 'play' && playing) { paused ? resume() : pause(); } else if (paused) resume(); return; }
   if (screen !== 'play' || paused || !playing) return;
   snd.unlock();
@@ -546,7 +561,7 @@ function draw(alpha) {
   const left = s.L.time - s.t, gloom = Math.min(0.3, Math.max(0, 12 - Math.max(0, left)) / 12 * 0.16 + (s.t >= s.L.time ? 0.05 + 0.09 * Math.min(1, (s.t - s.L.time) / s.sweep) : 0));
   if (gloom > 0) { g.fillStyle = `rgba(40,46,64,${gloom})`; g.fillRect(0, 0, W, H); }
   if (dusk) { const d = g.createLinearGradient(0, 0, 0, H); d.addColorStop(0, 'rgba(255,140,60,0.20)'); d.addColorStop(1, 'rgba(70,40,110,0.22)'); g.fillStyle = d; g.fillRect(0, 0, W, H); }
-  if (flash) { g.fillStyle = `rgba(255,255,255,${flash * 0.6})`; g.fillRect(0, 0, W, H); }
+  if (flash && !calm) { g.fillStyle = `rgba(255,255,255,${flash * 0.6})`; g.fillRect(0, 0, W, H); } // reduced motion: no full-screen flash; the rain banner and gloom stay
   for (const f of floats) { g.globalAlpha = 1 - f.t; text(f.text, f.x, f.y - f.t * 40, f.big ? 20 : 16, f.col); g.globalAlpha = 1; }
   for (const r of ripple) { g.strokeStyle = `rgba(255,255,255,${0.7 * (1 - r.t / 0.5)})`; g.lineWidth = 3; ell(g, r.x, r.y, 10 + r.t * 50, 10 + r.t * 50); g.stroke(); }
   if (banner && screen === 'play') drawBanner();
@@ -725,17 +740,16 @@ function drawHud() {
   cloud(g, cxs, y + h / 2, 18, s.t >= L.time - 10);
   if (s.t >= L.time - 10 && s.t < L.time && Math.sin(clock * 20) > 0.6) { g.strokeStyle = '#ffe36b'; g.lineWidth = 3; g.beginPath(); g.moveTo(cxs, y + h / 2); g.lineTo(cxs - 5, y + h); g.lineTo(cxs + 2, y + h); g.lineTo(cxs - 3, y + h + 10); g.stroke(); }
   // second row: grain in the cart against the need, stars
-  const ry = y + h + 6 + 14, cartN = Math.floor(s.cart.grain);
+  const ry = y + h + 6 + 14;
+  const { cart: cartN, pay, stars } = sim.payout(s);
   g.fillStyle = '#fff4dccc'; rrect(g, x, ry - 14, Math.min(w + 56, 230), 28, 14); g.fill(); g.strokeStyle = C.ink; g.lineWidth = 2; g.stroke();
   grain(g, x + 16, ry, 16);
   const need = L.stars ? L.stars[0] : null;
-  text(need ? `${cartN} / ${need}` : `${cartN}`, x + 32, ry + 1, 17, cartN - paySoFar() >= (need ?? 1e9) ? '#ffe08a' : '#fff4dc', 'left');
-  const pay = paySoFar(); // the stars light for what would be kept now: the cart less the pay owed so far
-  if (L.stars) for (let k = 0; k < 3; k++) star(g, x + 128 + k * 22, ry, 8, cartN - pay >= L.stars[k]);
+  text(need ? `${cartN} / ${need}` : `${cartN}`, x + 32, ry + 1, 17, stars > 0 ? '#ffe08a' : '#fff4dc', 'left');
+  if (L.stars) for (let k = 0; k < 3; k++) star(g, x + 128 + k * 22, ry, 8, k < stars);
   if (pay) text(`−${pay}`, x + Math.min(w + 56, 230) - 10, ry + 1, 15, '#ffb3a3', 'right');
   if (banner === null && !daily && level === 0 && s.t < 1 && !hadSave) {}
 }
-function paySoFar() { let p = 0; for (const id of HELPERS) { const h = s.helpers[id]; if (h.worked > 0) p += Math.ceil(HELP[id].price * Math.min(1, h.worked / sim.morning(s)) - 1e-9); } return p; }
 function drawVerge() {
   if (!slots.length) return;
   for (const sl of slots) {
@@ -770,6 +784,8 @@ function drawVerge() {
         g.beginPath(); g.moveTo(-5, by + bh - 1); g.lineTo(0, by + bh + 6); g.lineTo(5, by + bh - 1); g.fillStyle = refused ? '#f6c3b8' : '#ffffff'; g.fill();
         if (refused) { person(g, -bw * 0.15, by + bh / 2 + 3, 8, RIVAL[sl.id], { face: Math.PI / 2 }); g.strokeStyle = C.red; g.lineWidth = 3; g.beginPath(); g.moveTo(-bw * 0.15 - 9, by + 3); g.lineTo(-bw * 0.15 + 9, by + bh - 3); g.moveTo(-bw * 0.15 + 9, by + 3); g.lineTo(-bw * 0.15 - 9, by + bh - 3); g.stroke(); }
         else { grain(g, -9, by + bh / 2, 15); text(`${HELP[sl.id].price}`, 1, by + bh / 2 + 1, 15, '#ffe08a', 'left'); }
+        // what they will do, before hiring (2026-12-02: the job showed only once hired, and a hire can close a rival's offer)
+        if (!refused) job(g, sl.id, w * 0.3, -h * 0.05, Math.min(18, w * 0.3));
         // their reason, by picture only, beside them
         reason(g, sl.id, w * 0.3, h * 0.2, Math.min(22, w * 0.28));
       } else { text(t('home'), 0, -h * 0.25, 14, '#fff4dc'); }

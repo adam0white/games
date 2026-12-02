@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  at, BASE, cancel, clone, COUNT, create, cueDepth, daily, fret, grab, harmonic, LEFT, MAX_PULL, PARS,
+  at, BASE, cancel, clone, COUNT, create, cueOf, cueWait, cueDepth, daily, fret, grab, harmonic, LEFT, MAX_PULL, PARS,
   partials, pitchOf, plates, podX, pull, release, SPACING, tick, TICK,
 } from './sim.js';
 import { followCue, par, random, solve, wait } from './solve.js';
@@ -49,6 +49,24 @@ function make(level, seed = level * 417) {
   if (broken === 'fret') for (const f of s.frets || []) f.i = 0;
   if (broken === 'pump') s.live = false;
   return s;
+}
+
+// A pluck already travelling can win while the next pull is still held.
+{
+  const s = make(9, 3753);
+  for (const cue of cueOf(s)) {
+    wait(s, cueWait(s, cue));
+    assert.ok(grab(s, cue.x, BASE));
+    pull(s, BASE + cue.depth);
+    assert.ok(release(s));
+  }
+  assert.ok(grab(s, 102, BASE));
+  pull(s, BASE + 45);
+  wait(s, 2);
+  assert.ok(s.won);
+  assert.equal(release(s), false, 'releasing after the last pod opens cannot pluck');
+  assert.equal(s.grip, null);
+  assert.equal(s.plucks, 2);
 }
 
 // ---------- plates I-VI: the claims that shipped, unchanged ----------

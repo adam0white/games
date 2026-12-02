@@ -10,6 +10,7 @@ import { create, restore, snapshot, botTurn, mulberry32, daily, legal, apply, cl
 import { PUZZLES } from './puzzles.js';
 import { tables } from './words.js';
 import { answerLab, allowLocalSend, withAgent, assertNotice, assertRun, assertNoLeak, assertOffSendsNothing, waitForRuns, runRecords } from '../../kit/check/lab-record.mjs';
+import { keyPlay, playFocus } from '../../kit/check/keys.mjs';
 import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown } from '../../../workers/lab-ai/src/table.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -312,6 +313,13 @@ async function playFriend(browser, device, phone) {
       const d = direction ?? botTurn(state, seat === 0 ? 1 : 0, mulberry32(31 + taps))[0];
       const point = (await P(player, () => __pitch.legal)).find(p => p.d === d);
       assert.ok(point, `direction ${d} appears on ${names[seat]}'s screen`);
+      // At kickoff the ball is halfway between the goal ends.
+      if (taps === 0) {
+        const [top, bottom] = await P(player, () => __pitch.goalEnds);
+        await player.touchscreen.tap(top.x, (top.y + bottom.y) / 2);
+        assert.equal(await P(player, () => __pitch.room.waiting), false, 'a ball tap sends no move');
+        assert.equal(await P(player, () => __pitch.canTap), true, 'a ball tap keeps the turn');
+      }
       try {
         if (hold) await P(player, () => document.querySelector('#c').addEventListener('pointerup', () => {
           window.__pitchPendingAtTap = { waiting: __pitch.room.waiting, hidden: document.querySelector('#roomStatus').hidden };
@@ -1033,6 +1041,13 @@ try {
       await shot(test.page, phone, 'failure').catch(() => {});
     } finally { await test.context.close(); await browser.close(); }
   }
+  // Keys only (kit/keys.js): Tab to Play and to the pitch; an arrow and Enter draw a line from the ball.
+  if (!process.argv.includes('webkit')) try { await keyPlay(chromium, `${base}/small/pitch/`, async page => {
+    await playFocus(page, '#play', '#c'); await page.waitForFunction(() => window.__pitch.canTap); const b0 = await page.evaluate(() => JSON.stringify(__pitch.ball));
+    await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter'); await page.waitForFunction(b => JSON.stringify(__pitch.ball) !== b, b0);
+  });
+    await keyPlay(chromium, `${base}/small/pitch/`, page => playFocus(page, '#play', '#c', { click: true }));
+    console.log('ok   pitch by keys'); } catch (e) { failed++; console.error(`FAIL pitch by keys: ${e.stack}`); }
 } finally { await new Promise(done => server.close(done)); }
 if (usedMouse) console.log('note: some taps fell back to mouse clicks');
 console.log(`screenshots in ${SHOTS}`);

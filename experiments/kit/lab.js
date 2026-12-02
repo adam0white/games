@@ -16,8 +16,8 @@
 // in the game: an input trace (pointer down, move and up as fractions of the viewport, moves at most 20 a second while
 // pressed and 5 while hovering; keys by their key code, and only "a key was pressed" inside a text field; taps on
 // buttons by their label), page hide, show, focus and resize, frame times every 10 s during a run, page errors and
-// unhandled rejections (message and a short stack, addresses cut to their path), and a coarse device class and the
-// viewport size. All of it goes in the run's `trace`. Input made outside a run (a menu, the end card) is kept, bounded,
+// unhandled rejections (the error's kind, such as TypeError, and up to four stack frames with addresses cut to their path;
+// never the message, which can quote what a player typed), and a coarse device class and the viewport size. All of it goes in the run's `trace`. Input made outside a run (a menu, the end card) is kept, bounded,
 // and goes with the next run, never alone. A long run is sent in numbered parts (`part`, the same runId, the last one
 // has `final: true` and `parts`), so nothing is cut off; a part is sent when its buffer passes PART_BYTES of JSON
 // (never on a timer), when the page is hidden, and when the run ends. A short run is still one run record.
@@ -91,8 +91,6 @@ export const MAX_EVENTS = 300, MAX_BYTES = 96 * 1024;
 export const PART_BYTES = 64 * 1024, MAX_PARTS = 120, PRE_ITEMS = 600, MAX_GAME_EVENTS = 20000, FINAL_BYTES = 384 * 1024;
 export const QUEUE_MAX = 60, QUEUE_BYTES = 1024 * 1024, QUEUE_DAYS = 30, QUEUE_TRIES = 20;
 
-const get = (area, k) => { try { return globalThis[area].getItem(k); } catch { return null; } };
-const set = (area, k, v) => { try { v === null ? globalThis[area].removeItem(k) : globalThis[area].setItem(k, v); } catch {} };
 const hex = () => { const b = new Uint8Array(16); crypto.getRandomValues(b); return [...b].map(x => x.toString(16).padStart(2, '0')).join(''); };
 const isHex = v => typeof v === 'string' && /^[a-f0-9]{32}$/.test(v);
 const local = () => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.hostname.endsWith('.localhost');
@@ -112,7 +110,7 @@ const free = () => { const go = waiting.shift(); if (go) go(); else sending--; }
 // both, and drain leaves them alone), and how many times recording was switched off.
 const inFlight = new Set(), helds = new Set();
 const isHeld = id => [...helds].some(list => list().some(h => h.id === id));
-let offs = 0;
+let offs = 0, optedOutHere = false;
 async function limited(send, still, { wait = false, late = () => {} } = {}) {
   await place();
   let go = false; try { go = still(); } catch {}
@@ -138,12 +136,16 @@ export function agentRun() {
   try { return new URLSearchParams(location.search).get('labRunSource') === 'agent' || globalThis.navigator?.webdriver === true; } catch { return false; }
 }
 
-// options: { version, endpoint, fetch } — fetch and endpoint are for tests; version goes in build.a.
+// options: { version, endpoint, fetch, trace } — fetch and endpoint are for tests; version goes in build.a; trace: false keeps
+// no input in the trace (no taps, keys, buttons, resizes or focus), only page errors, page hide and show, and frame times.
 export function lab(game, options = {}) {
   const none = { notice() {}, toggle() {}, retext() {}, start() {}, event() {}, end() {}, get on() { return false; }, sent: 0 };
   try { if (!/^[a-z0-9-]{1,40}$/.test(game) || !globalThis.crypto?.getRandomValues) return none; } catch { return none; }
   if (typeof globalThis.PORTAL === 'string' && globalThis.PORTAL) return none; // a copy on another site (scripts/portal-zip.mjs): nothing is recorded, so there is no notice
   const send = options.fetch ?? ((...a) => fetch(...a));
+  const storage = options.storage ?? globalThis;
+  const get = (area, k) => { try { return storage[area].getItem(k); } catch { return null; } };
+  const set = (area, k, v) => { try { v === null ? storage[area].removeItem(k) : storage[area].setItem(k, v); } catch {} };
   const endpoint = options.endpoint ?? ENDPOINT;
   const build = /^[0-9A-Za-z.+-]{1,20}$/.test(options.version ?? '') ? { a: options.version } : {};
   // A browser driven by automation (navigator.webdriver: Playwright, WebDriver) is an agent run even without the query (lab-vy3).
@@ -164,14 +166,15 @@ export function lab(game, options = {}) {
   // and the page is not a local development copy (a check can allow that with hf-lab-send-localhost).
   const override = () => get('localStorage', OVERRIDE_ALL) === '1' || get('localStorage', overrideKey) === '1';
   const on = () => { try {
-    return noticed && get('localStorage', OFF) !== '1' && get('localStorage', eventsOff) !== '1' && (!signal() || override()) &&
+    return noticed && allowed() &&
       (!local() || options.fetch !== undefined || get('localStorage', 'hf-lab-send-localhost') === '1');
   } catch { return false; } };
   const player = () => { const old = get('localStorage', PLAYER); if (isHex(old)) return old; const id = hex(); set('localStorage', PLAYER, id); return isHex(get('localStorage', PLAYER)) ? id : null; };
+  const sessionKey = `hf-lab-session:${game}`;
   const session = () => {
-    const key = `hf-lab-session:${game}`, [sid, at] = (get('sessionStorage', key) ?? '').split(':');
+    const [sid, at] = (get('sessionStorage', sessionKey) ?? '').split(':');
     if (isHex(sid) && Number.isFinite(Number(at))) return { sid, started: Number(at) };
-    const fresh = { sid: hex(), started: Date.now() }; set('sessionStorage', key, `${fresh.sid}:${fresh.started}`); return fresh;
+    const fresh = { sid: hex(), started: Date.now() }; set('sessionStorage', sessionKey, `${fresh.sid}:${fresh.started}`); return fresh;
   };
   const viewport = () => { const w = innerWidth; return w < 600 ? 'phone' : w < 1024 ? 'tablet' : 'desktop'; };
 
@@ -197,11 +200,18 @@ export function lab(game, options = {}) {
   // The queue: records the lab did not store, oldest first, shared by every kit page on this origin.
   // Expired or worn-out items are dropped on every read, so none is sent before it is removed.
   const fresh = x => x && x.r && Number.isFinite(x.r.at) && Date.now() - x.r.at < QUEUE_DAYS * 86400000 && (x.n ?? 0) < QUEUE_TRIES;
-  const readQueue = () => { try { const q = JSON.parse(get('localStorage', QUEUE) ?? '[]'); return Array.isArray(q) ? q.filter(fresh) : []; } catch { return []; } };
+  const readQueue = () => { try {
+    const q = JSON.parse(get('localStorage', QUEUE) ?? '[]');
+    if (!Array.isArray(q)) return [];
+    const kept = q.filter(fresh);
+    if (kept.length !== q.length) set('localStorage', QUEUE, kept.length ? JSON.stringify(kept) : null);
+    return kept;
+  } catch { return []; } };
   // A queued record may come from another game. It is sent only while recording is on for that game now:
   // not switched off, its events not switched off, and under a privacy signal only with the device's tick (or that game's own older one).
-  const allowedFor = g => typeof g === 'string' && /^[a-z0-9-]{1,40}$/.test(g) && get('localStorage', OFF) !== '1' &&
+  const allowedFor = g => !optedOutHere && typeof g === 'string' && /^[a-z0-9-]{1,40}$/.test(g) && get('localStorage', OFF) !== '1' &&
     get('localStorage', `hf-lab-events-off:${g}`) !== '1' && (!signal() || get('localStorage', OVERRIDE_ALL) === '1' || get('localStorage', `hf-lab-privacy-override:${g}`) === '1');
+  const current = r => isHex(r.player) && r.player === get('localStorage', PLAYER) && allowedFor(r.game);
   const writeQueue = q => {
     const kept = q.filter(x => fresh(x) && allowedFor(x.r.game));
     while (kept.length > QUEUE_MAX || (kept.length && JSON.stringify(kept).length > QUEUE_BYTES)) kept.shift();
@@ -215,11 +225,11 @@ export function lab(game, options = {}) {
       for (const item of readQueue()) {
         if (!on()) break;
         if (inFlight.has(item.r?.id) || isHeld(item.r?.id)) continue; // held: posted when the page is back
-        if (!fresh(item) || !allowedFor(item.r.game)) { dequeue(item.r.id); continue; }
+        if (!fresh(item) || !current(item.r)) { dequeue(item.r.id); continue; }
         // The list was read before the wait for a place: by then a send of this page may have taken the record, or
         // recording may be off for this game or that one.
-        const id = item.r.id, game = item.r.game;
-        const still = () => on() && allowedFor(game) && !inFlight.has(id) && readQueue().some(x => x.r?.id === id);
+        const id = item.r.id;
+        const still = () => on() && current(item.r) && !inFlight.has(id) && readQueue().some(x => x.r?.id === id);
         // The privacy flag says what holds when it is sent, not what held when the record was made.
         const out = () => { const o = { ...item.r }; delete o.privacyOverride; if (signal()) o.privacyOverride = true; return o; };
         const answer = await limited(() => post(out()), still, { wait: true });
@@ -255,10 +265,11 @@ export function lab(game, options = {}) {
       // off for this game. on() is not asked again: a page that swaps its notice for a detached one as a run ends (Haul)
       // leaves noticed false, and the final record, accepted while the notice showed, still goes (before the cap it was
       // posted in the same tick).
-      const still = () => offs === was && allowedFor(r.game);
+      const still = () => offs === was && current(r);
       try { answer = await limited(() => post(r), still, { late: a => { if (a === 'ok' || a === 'skip') dequeue(r.id); } }); } catch { answer = 'network'; } finally { inFlight.delete(r.id); }
       if (answer === GONE) return;
       if (answer === 'ok' || answer === 'skip') dequeue(r.id);
+      if (!still()) return;
       if (answer === 'ok') { clearWarn(); drain().catch(() => {}); return; }
       if (answer !== 'skip') warn(answer);
     }).catch(() => {});
@@ -269,7 +280,7 @@ export function lab(game, options = {}) {
   // A browser privacy signal stops recording on this page until the player ticks its switch; say so rather than
   // record nothing silently. Not shown when the player switched recording off.
   const signalOnly = () => { try {
-    if (noticed && signal() && !override() && get('localStorage', OFF) !== '1' && get('localStorage', eventsOff) !== '1') warn('privacy-signal (tick the switch once to record in every lab game on this device)', true);
+    if (!optedOutHere && noticed && signal() && !override() && get('localStorage', OFF) !== '1' && get('localStorage', eventsOff) !== '1') warn('privacy-signal (tick the switch once to record in every lab game on this device)', true);
   } catch {} };
 
   // One small line at the bottom of the page while the lab is not storing this page's play. A privacy-signal line is a
@@ -290,7 +301,8 @@ export function lab(game, options = {}) {
   } catch {} }
   function clearWarn() { try { line?.remove(); line = null; } catch {} }
   function record(kind, runId, data) {
-    const id = player(); if (!id) return;
+    const id = isHex(seenPlayer) ? seenPlayer : player(); if (!id) return;
+    seenPlayer = id;
     const { sid } = session();
     const r = { v: 2, id: hex(), player: id, session: sid, runId, game, kind, at: Date.now(), build, data };
     if (agent || driven) r.runSource = 'agent';
@@ -302,7 +314,7 @@ export function lab(game, options = {}) {
   // MAX_BYTES. Only the last part names the run's start, so a reader that takes each record with a start as a whole run
   // still finds one per run. Times in the trace are ms from the run's start (negative for input made before it).
   function part(final) {
-    if (!run || !on()) return;
+    if (!run || !on() || run.dark) return;
     if (!final && run.part >= MAX_PARTS - 1) { run.capped = true; run.dropped.trace += run.trace.length; run.trace = []; run.traceBytes = 0; return; }
     const ended = Date.now(), at = run.started;
     let trace = run.trace.map(x => [x[0] - at, ...x.slice(1)]);
@@ -334,6 +346,7 @@ export function lab(game, options = {}) {
   // Adds to the open run, or to the bounded buffer of input made outside a run. A full part is sent at once.
   function add(item, isEvent) {
     if (open()) {
+      if (run.dark) return;
       if (isEvent) {
         if (run.eventCount >= MAX_GAME_EVENTS) { run.dropped.events++; return; }
         run.eventCount++; run.events.push(item); run.eventBytes += size(item);
@@ -348,7 +361,11 @@ export function lab(game, options = {}) {
     pre.push(item); if (pre.length > PRE_ITEMS) { pre.shift(); preDropped++; }
   }
   let pre = [], preDropped = 0;
-  const forget = () => { pre = []; preDropped = 0; if (run) { run.events = []; run.trace = []; run.eventBytes = 0; run.traceBytes = 0; } };
+  const forget = () => {
+    pre = []; preDropped = 0;
+    if (run) { run.dark = true; run.info = null; run.events = []; run.trace = []; run.eventBytes = 0; run.traceBytes = 0; }
+    set('sessionStorage', sessionKey, null);
+  };
 
   // The trace. Listeners go on when the notice is on the page; nothing is kept while recording is off.
   const X = v => Math.round(Math.min(1, Math.max(0, v / Math.max(1, innerWidth))) * 1000);
@@ -385,8 +402,10 @@ export function lab(game, options = {}) {
   function trace() { try {
     if (tracing) return; tracing = true;
     const opt = { capture: true, passive: true };
-    // Every listener is wrapped: nothing here may throw into the page.
-    const addEventListener = (type, f, o) => globalThis.addEventListener(type, e => { try { f(e); } catch {} }, o);
+    // Every listener is wrapped: nothing here may throw into the page. With trace: false the input listeners (pointer, key,
+    // button, resize, focus) are not added; page errors, page hide and show, and frame times still are.
+    const input = new Set(['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'keydown', 'keyup', 'click', 'resize', 'blur', 'focus']);
+    const addEventListener = (type, f, o) => { if (options.trace === false && input.has(type)) return; globalThis.addEventListener(type, e => { try { f(e); } catch {} }, o); };
     const live = () => { try { return on(); } catch { return false; } };
     const put = (...item) => { if (live()) add([Date.now(), ...item]); };
     const pid = e => e.isPrimary === false ? [e.pointerId] : [];
@@ -416,9 +435,16 @@ export function lab(game, options = {}) {
     addEventListener('resize', () => { const now = Date.now(); if (now - sized < 500) return; sized = now; put('resize', innerWidth, innerHeight); }, opt);
     addEventListener('blur', e => { if (e.target === globalThis || e.target === undefined) put('blur'); }, opt);
     addEventListener('focus', e => { if (e.target === globalThis || e.target === undefined) put('focus'); }, opt);
-    const oops = (where, message, stack) => { if (errors++ >= 30) return; put('err', where, scrub(message, 160), scrub(String(stack ?? '').split('\n').slice(0, 4).map(l => l.trim()).join(' | '), 400)); };
-    addEventListener('error', e => { if (e && e.message !== undefined) oops('error', e.message, e.error?.stack ?? `${scrub(e.filename, 80)}:${e.lineno}`); }, opt);
-    addEventListener('unhandledrejection', e => { const r = e?.reason; oops('rejection', r?.message ?? r, r?.stack); }, opt);
+    // An error by its kind and where it happened, never its message: a message can quote what a player typed (a name in a
+    // rejected promise). Only lines shaped like a stack frame are kept: "at f (path:3:9)" (Chromium) or "f@path:3:9"
+    // (WebKit, Firefox; "@path:3:9" and "module code@path:3:9" at the top); a message line, also one of a message that runs
+    // over several lines, is not. With no frame left, the file and line of the error event.
+    const kind = v => { try { const n = v == null ? 'Error' : String(v.name ?? v.constructor?.name ?? typeof v); return /^[A-Za-z]{1,40}$/.test(n) ? n : 'Error'; } catch { return 'Error'; } };
+    const FRAME = /^(at\s.*|(?:global code|module code|eval code|[^\s@]*)@.*):\d+(:\d+)?\)?$/;
+    const framesOf = stack => String(stack ?? '').split('\n').map(l => l.trim()).filter(l => FRAME.test(l)).slice(0, 4).join(' | ');
+    const oops = (where, name, stack) => { if (errors++ >= 30) return; put('err', where, name, scrub(stack, 400)); };
+    addEventListener('error', e => { if (e && e.message !== undefined) oops('error', kind(e.error), framesOf(e.error?.stack) || `${scrub(e.filename, 80)}:${e.lineno}`); }, opt);
+    addEventListener('unhandledrejection', e => { const r = e?.reason; oops('rejection', kind(r), framesOf(r?.stack)); }, opt);
     document.addEventListener?.('visibilitychange', () => { try {
       const hidden = document.visibilityState === 'hidden';
       put(hidden ? 'hide' : 'show');
@@ -453,11 +479,25 @@ export function lab(game, options = {}) {
 
   // The switch's state and its two actions, shared by rec.toggle() and the notice styles' own off control. Every switch
   // and styled notice on the page redraws after a change here (the storage event only reaches other tabs).
-  const allowed = () => get('localStorage', OFF) !== '1' && get('localStorage', eventsOff) !== '1' && (!signal() || override());
+  let seenOffs = offs, seenPlayer = get('localStorage', PLAYER);
+  const allowed = () => {
+    const id = get('localStorage', PLAYER);
+    if (seenOffs !== offs || (isHex(seenPlayer) && seenPlayer !== id)) forget();
+    seenOffs = offs; seenPlayer = id;
+    return allowedFor(game);
+  };
   const syncs = new Set(); const resync = () => syncs.forEach(f => { try { f(); } catch {} });
   const turn = want => {
-    if (want) { if (get('localStorage', OFF) === '1' && !isHex(get('localStorage', PLAYER))) set('localStorage', FROM, 'switch'); set('localStorage', OFF, null); set('localStorage', eventsOff, null); if (signal()) { set('localStorage', OVERRIDE_ALL, '1'); set('localStorage', overrideKey, '1'); } clearWarn(); drain().catch(() => {}); }
-    else { offs++; set('localStorage', OFF, '1'); set('localStorage', PLAYER, null); set('localStorage', FROM, null); set('localStorage', OVERRIDE_ALL, null); set('localStorage', overrideKey, null); set('localStorage', QUEUE, null); forget(); clearWarn(); }
+    if (want) { if ((optedOutHere || get('localStorage', OFF) === '1') && !isHex(get('localStorage', PLAYER))) set('localStorage', FROM, 'switch'); optedOutHere = false; set('localStorage', OFF, null); set('localStorage', eventsOff, null); if (signal()) { set('localStorage', OVERRIDE_ALL, '1'); set('localStorage', overrideKey, '1'); } clearWarn(); drain().catch(() => {}); }
+    else {
+      offs++; optedOutHere = true; if (run) run.dark = true; forget();
+      set('localStorage', OFF, '1');
+      for (const key of [PLAYER, FROM, OVERRIDE_ALL, overrideKey, QUEUE]) set('localStorage', key, null);
+      if (get('localStorage', OFF) !== '1') set('localStorage', OFF, '1');
+      optedOutHere = get('localStorage', OFF) !== '1';
+      clearWarn();
+      if (optedOutHere) warn('recording preference could not be saved for future visits', true);
+    }
     resync();
   };
   const privacyLink = () => { const a = document.createElement('a'); a.href = say('href'); a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = say('privacy'); a.style.color = 'inherit'; return a; };
@@ -465,7 +505,14 @@ export function lab(game, options = {}) {
   const linkButton = () => { const b = document.createElement('button'); b.type = 'button'; b.className = 'lab-notice-turn';
     Object.assign(b.style, { font: 'inherit', color: 'inherit', background: 'none', border: '0', minWidth: '0', minHeight: '0', width: 'auto', height: 'auto', display: 'inline', lineHeight: 'inherit', borderRadius: '0', boxShadow: 'none', verticalAlign: 'baseline', transform: 'none', padding: '.8em .35em', margin: '-.8em 0', textDecoration: 'underline', cursor: 'pointer', pointerEvents: 'auto' }); return b; };
   // Draws a styled notice into p from the current words and switch state; called again on a language or switch change.
+  // The control that had keyboard focus gets it back after the redraw, which replaces it.
   function drawStyled(p) {
+    let had = '';
+    try { const a = document.activeElement; if (a && p.contains?.(a)) had = ['lab-notice-more', 'lab-notice-switch', 'lab-notice-turn'].find(c => a.classList?.contains(c)) ?? ''; } catch {}
+    draw(p);
+    if (had) try { p.querySelector('.' + had)?.focus(); } catch {}
+  }
+  function draw(p) {
     const on = allowed(), dot = ' · ';
     if (style === 'a' && !quiet) {
       const b = linkButton(); b.textContent = say(on ? 'off' : 'on'); b.onclick = () => turn(!allowed());
@@ -500,7 +547,7 @@ export function lab(game, options = {}) {
       if (style === 'b') Object.assign(p.style, { position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 'calc(env(safe-area-inset-bottom, 0px) + 8px)',
         width: 'max-content', maxWidth: 'min(560px, calc(100vw - 16px))', boxSizing: 'border-box', margin: '0', padding: '6px 12px', borderRadius: '14px',
         background: 'rgba(16,16,16,.86)', color: '#fff', opacity: '1', zIndex: '2147483000', textAlign: 'left', boxShadow: '0 2px 10px rgba(0,0,0,.35)' });
-      made.styled.push(p); syncs.add(() => drawStyled(p)); addEventListener('storage', () => drawStyled(p));
+      made.styled.push(p); syncs.add(() => drawStyled(p));
     } else p.append(say('notice') + ' ', privacyLink());
     parent.append(p); noticed = p.isConnected; made.notices.push(p); watch(); if (noticed) trace(); signalOnly(); drain().catch(() => {}); return p;
   } catch { return null; } };
@@ -512,7 +559,7 @@ export function lab(game, options = {}) {
     Object.assign(input.style, { width: '22px', height: '22px', margin: '0' });
     const sync = () => { input.checked = allowed(); };
     input.addEventListener('change', () => turn(input.checked));
-    syncs.add(sync); addEventListener('storage', sync); sync(); // another tab or game may change the switch
+    syncs.add(sync); sync();
     label.append(input, ' ' + say('toggle')); parent.append(label); made.toggles.push(label); watch(); return label;
   } catch { return null; } };
   // Puts the kit's words in the page's language again (after the page switched language). Called by itself when the
@@ -536,8 +583,13 @@ export function lab(game, options = {}) {
   } catch {} }
   self.start = (info) => { try {
     if (open()) { run.outcome = 'left'; part(true); }
-    run = { id: hex(), started: Date.now(), info: clean(info), events: [], trace: pre, eventBytes: 0, traceBytes: size(pre), spill: false, part: 0, eventCount: 0, outcome: null, summary: null, capped: false, dropped: { events: 0, trace: preDropped } };
+    // A run that starts while the player has recording off (or under a privacy signal with no tick) stays dark: nothing of
+    // it is kept or sent, even if recording comes back on before it ends. Switching off marks the open run dark too. The
+    // next start() records again.
+    const dark = !allowed();
+    run = { id: hex(), dark, started: Date.now(), info: dark ? null : clean(info), events: [], trace: pre, eventBytes: 0, traceBytes: size(pre), spill: false, part: 0, eventCount: 0, outcome: null, summary: null, capped: false, dropped: { events: 0, trace: preDropped } };
     pre = []; preDropped = 0;
+    if (dark) { run.trace = []; run.traceBytes = 0; }
     if (run.traceBytes > PART_BYTES) part(false);
     frames();
   } catch {} };
@@ -552,6 +604,9 @@ export function lab(game, options = {}) {
     if (!open()) return;
     run.outcome = String(outcome ?? 'end').slice(0, 40); run.summary = clean(summary); part(true);
   } catch {} };
+  if (!options.storage) globalThis.addEventListener?.('storage', e => {
+    allowed(); resync();
+  });
   Object.defineProperty(self, 'on', { get: on });
   return self;
 }

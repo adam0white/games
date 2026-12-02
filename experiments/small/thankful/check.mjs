@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join, extname, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { answerLab, allowLocalSend, withAgent, assertNotice, assertRun, assertNoLeak, assertOffSendsNothing, waitForRuns, runRecords, eventRecords } from '../../kit/check/lab-record.mjs';
+import { keyPlay, tabTo, keyShown } from '../../kit/check/keys.mjs';
 const here=dirname(fileURLToPath(import.meta.url)), root=resolve(here,'../..');
 const shots=process.env.SHOTS || join(tmpdir(),'thankful-shots'); await mkdir(shots,{recursive:true});
 const server=createServer(async(req,res)=>{try {
@@ -75,10 +76,12 @@ async function recording(name,engine,device,base){
  assert.equal(lab.sent.length,0,'a run that is not finished sends nothing yet');
  await page.locator('[data-kind="spark"]').tap();await page.fill('#word','SECRETWORD');await page.locator('#wordForm button[type=submit]').tap();
  await waitForRuns(lab,'thankful',1);
- const run=assertRun(lab,'thankful',{outcomes:['won'],summaryKeys:['thanks','kinds']});
- assert.equal(run.data.summary.thanks,3);assert.deepEqual(run.data.summary.kinds,['bread','water','spark']);
+ const run=assertRun(lab,'thankful',{outcomes:['won'],summaryKeys:['thanks']});
+ assert.deepEqual(run.data.summary,{thanks:3,look:'lamps'});
+ assert.deepEqual(run.data.events.filter(e=>e.type==='thanks').map(e=>e.data),[{n:1},{n:2},{n:3}]);
  const events=run.data.events.map(e=>e.type);assert.deepEqual(events,['thanks','thanks','thanks','daily-finished']);
- assertNoLeak(lab,['SECRETWORD']);assert.equal(await page.evaluate(()=>window.__thankful.state.days['2026-11-24'][2].t),'SECRETWORD','the words stay on the device');
+ assertNoLeak(lab,['SECRETWORD','bread','water','spark','wheat','sunflower']);
+ for(const record of lab.sent)assert.ok((record.data.trace??[]).every(item=>!['d','u','m','x','p','b','k','K','kf'].includes(item[1])),'no input trace');assert.equal(await page.evaluate(()=>window.__thankful.state.days['2026-11-24'][2].t),'SECRETWORD','the words stay on the device');
  await page.locator('#settings').tap();await assertOffSendsNothing(page,lab,'thankful',{play:async()=>{await page.locator('#settingsCard .close').tap();await page.goto(url('2026-11-25'));await page.waitForFunction(()=>!!window.__thankful);for(const k of ['bread','water','home'])await page.locator(`[data-kind="${k}"]`).tap();}});
  assert.equal(runRecords(lab,'thankful').length,1,'one run record in all');assert.equal(eventRecords(lab,'thankful').length,1);
  assert.deepEqual(errors,[],'no browser exceptions');console.log(`ok thankful recording ${name}`);
@@ -185,4 +188,7 @@ async function firstMinute(name,engine,device,base){
  assert.deepEqual(errors,[],'no browser exceptions');console.log(`ok thankful first minute ${name}`);
  }finally{await browser.close();}}
 await new Promise(done=>server.listen(0,'127.0.0.1',done));const base=`http://127.0.0.1:${server.address().port}`;
-try{const failures=[];for(const [name,engine,device] of [['iphone13',webkit,devices['iPhone 13']],['pixel7',chromium,devices['Pixel 7']]]){try{await run(name,engine,device,base);await recording(name,engine,device,base);await extras(name,engine,device,base);await firstMinute(name,engine,device,base);}catch(error){console.error(`${name}: ${error.stack || error}`);failures.push(error);}}if(failures.length)throw new AggregateError(failures,'Phone checks failed');console.log(`Screenshots: ${shots}`);}finally{await new Promise(done=>server.close(done));}
+try{const failures=[];for(const [name,engine,device] of [['iphone13',webkit,devices['iPhone 13']],['pixel7',chromium,devices['Pixel 7']]]){try{await run(name,engine,device,base);await recording(name,engine,device,base);await extras(name,engine,device,base);await firstMinute(name,engine,device,base);}catch(error){console.error(`${name}: ${error.stack || error}`);failures.push(error);}}// Keys only (kit/keys.js): Tab to the garden; an arrow and Enter read a flower's note, Escape puts it away.
+if(!process.argv.includes('webkit'))try{await keyPlay(chromium,`${base}/small/thankful/?demo=40`,async page=>{await tabTo(page,'#c');await keyShown(page,'#c');await page.keyboard.press('ArrowLeft');await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>!document.querySelector('#label').hidden);await page.keyboard.press('Escape');assert.ok(await page.evaluate(()=>document.querySelector('#label').hidden),'Escape puts the note away');});console.log('ok thankful by keys');}catch(error){console.error(`keys: ${error.stack||error}`);failures.push(error);}
+if(failures.length)throw new AggregateError(failures,'Phone checks failed');console.log(`Screenshots: ${shots}`);}finally{await new Promise(done=>server.close(done));}

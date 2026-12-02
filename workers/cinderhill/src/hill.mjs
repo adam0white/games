@@ -21,6 +21,7 @@ const MAX_BATCH = 2 * HZ; // a late timer seals at most 2 s of ticks at once; be
 const AHEAD = 10 * HZ; // a command may ask for a tick at most 10 s ahead
 const STOP_AFTER = 5000; // ms with no socket before the clock stops
 const KEEP_HASHES = 30; // seconds of hashes kept for comparison
+const WAR_REPLACEMENT_MIN = 300000; // war room revision 3 understands the terminal seat-replaced close
 // Abuse limits (security review 2026-11-30). A page can be edited, so one seat must not be able to make the room store
 // without bound. A new order past CMD_PER_SECOND in a rolling second, or past ROOM_BYTES / SEATS of one seat's stored orders, is dropped
 // unacknowledged and counted in stat.limited. Honest play sends about one order a second per seat (wire.js, loadtest).
@@ -134,6 +135,11 @@ export class Hill {
       mine = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
       this.sql.exec(`INSERT INTO seats VALUES (?, ?)`, seat, mine);
     }
+    if (war && simWant >= WAR_REPLACEMENT_MIN) for (const ws of this.ctx.getWebSockets()) {
+      if (ws === server || ws.deserializeAttachment()?.seat !== seat) continue;
+      ws.serializeAttachment({}); // a message already in flight must not claim an order id
+      ws.close(4006, 'seat replaced');
+    }
     server.serializeAttachment({ seat });
     this.stat.joins++;
     this.start();
@@ -177,7 +183,7 @@ export class Hill {
       else if (now - this.emptySince > STOP_AFTER) return this.stop();
     } else this.emptySince = 0;
     let due = this.anchorTick + Math.floor((now - this.anchorAt) / TICK_MS) - 1;
-    if (due - this.sealed > MAX_BATCH) { this.stat.slips++; this.anchorTick += due - this.sealed - MAX_BATCH; due = this.sealed + MAX_BATCH; }
+    if (due - this.sealed > MAX_BATCH) { this.stat.slips++; this.anchorTick -= due - this.sealed - MAX_BATCH; due = this.sealed + MAX_BATCH; }
     while (this.sealed < due) this.seal(this.sealed + 1);
   }
 

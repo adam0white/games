@@ -26,6 +26,17 @@ export const dayPrefix = (day: string) => `private/wai-daily/${day}/`;
  * and is therefore ignored. No page text and no browser session id are logged.
  */
 export const BROWSER_FAILURE = 'wai-daily: a session lost its browser';
+/** Logged at error level, with the receipt names only, when a receipt could not be stored. */
+export const RECEIPT_FAILURE = 'wai-daily: a receipt was not stored';
+/**
+ * The tester-facing part of the protocol: everything after its first `---` line. The part before it is
+ * for the coordinator who dispatches a round, and the model must not see it.
+ */
+export function testerInstructions(protocol: string): string {
+  const at = protocol.search(/^---$/m);
+  if (at < 0) throw new Error('Protocol has no divider before the tester instructions');
+  return protocol.slice(at + 3).trimStart();
+}
 
 export interface RunDeps {
   LAB: Bucket;
@@ -43,13 +54,22 @@ export interface RunDeps {
 }
 export type RunOutcome =
   | { status: 'not-due' | 'already-claimed' }
-  | { status: 'ran'; day: string; halted: boolean; sessions: { game: string; status: string }[] };
+  | {
+      status: 'ran';
+      day: string;
+      halted: boolean;
+      sessions: { game: string; status: string }[];
+      /** Receipts that could not be stored. The day stays claimed, so a repeat cannot restore them. */
+      lostReceipts: string[];
+    };
 
 export async function runScheduled(deps: RunDeps): Promise<RunOutcome> {
   const now = deps.now ?? Date.now;
   const started = new Date(now());
   // A cron can fire late. Outside the window nothing is read, written or spent.
   if (!scheduledDue(started)) return { status: 'not-due' };
+  // Before the claim, so a protocol without its divider fails loudly and spends nothing.
+  const protocol = testerInstructions(deps.protocol);
   const day = utcDay(now());
   const prefix = dayPrefix(day);
   const put = (name: string, body: string | Uint8Array, contentType = 'application/json') =>
@@ -70,10 +90,16 @@ export async function runScheduled(deps: RunDeps): Promise<RunOutcome> {
   const budget = createBudget(deps, now, deadline);
   const jsonl = (rows: unknown[]) => rows.map((row) => `${JSON.stringify(row)}\n`).join('');
   // A killed invocation runs no cleanup, so a receipt that failed to store is at least logged by name.
+  const lost = new Set<string>();
   const keep = (name: string, body: string) =>
     put(name, body).then(
-      () => {},
-      () => console.log(JSON.stringify({ wai_daily: 'receipt not stored', name })),
+      () => {
+        lost.delete(name);
+      },
+      () => {
+        lost.add(name);
+        console.log(JSON.stringify({ wai_daily: 'receipt not stored', name }));
+      },
     );
   // Every request's receipts are stored as soon as it settles, whether it succeeded or not.
   const infer: typeof budget.infer = async (...request) => {
@@ -107,7 +133,7 @@ export async function runScheduled(deps: RunDeps): Promise<RunOutcome> {
         result = await playSession({
           session,
           page: browser.page,
-          protocol: deps.protocol,
+          protocol,
           panel: deps.panel,
           expectedDay: day,
           infer,
@@ -194,5 +220,7 @@ export async function runScheduled(deps: RunDeps): Promise<RunOutcome> {
       ),
     );
   }
-  return { status: 'ran', day, halted, sessions };
+  const lostReceipts = [...lost].sort();
+  if (lostReceipts.length) console.error(new Error(RECEIPT_FAILURE), { receipts: lostReceipts });
+  return { status: 'ran', day, halted, sessions, lostReceipts };
 }

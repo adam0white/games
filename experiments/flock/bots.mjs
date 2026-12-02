@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
 
 const mutation = process.argv.includes('--mutate');
 // node bots.mjs music [--mutate]: only the music claims (below), and --mutate then breaks the music, not the rules.
@@ -20,6 +21,24 @@ const { createGame, step, command, leftEdge, rightEdge, GATE, PEN, HOME_POINTS, 
 const { cue, steerable } = await import('./teach.js');
 const { players } = await import('./players.mjs');
 const FRAME = 1 / 30;
+
+// A stationary press on the gate cue must wait for the approaching dog.
+{
+  const page = await readFile(new URL('./main.js', import.meta.url), 'utf8');
+  const hold = page.slice(page.indexOf('function holdIfStill('), page.indexOf('const hints ='));
+  for (const dragged of [false, true]) {
+    const game = createGame(2, 2), gate = game.terrain.gate, point = { x: 180, y: 275 };
+    Object.assign(game.dog, { x: 180, y: 490 });
+    Object.assign(game.sheep[0], { x: gate.x, y: gate.y + gate.height + 1 });
+    const gesture = { held: false, stillFor: 0, start: dragged ? { x: 180, y: 490 } : point };
+    const advance = runInNewContext(hold + '\n() => { holdIfStill(1/60); step(game, 1/60, target); }', {
+      game, step, gesture, target: point, steerable, PRESS: { firm: .43 }, options: { get: () => 'firm' },
+      whistle: type => command(game, type),
+    });
+    for (let i = 0; i < 450; i++) advance();
+    assert.ok(gate.open, dragged ? 'drag then hold opens the gate' : 'a direct hold opens the gate');
+  }
+}
 
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 
@@ -114,6 +133,15 @@ assert.equal(waiting.started, true);
 step(waiting, waiting.limit, null);
 assert.equal(waiting.status, 'lost', 'touching once and leaving the dog there times out');
 assert.equal(waiting.time, waiting.limit);
+// A fold shut on the exact par tick earns the time star; one tick later does not (evening 4: 19.000000000000203 s).
+const onPar = createGame(4, 4), ticks = Math.round(onPar.par * 60);
+for (let i = 0; i < ticks; i++) onPar.time += 1 / 60;
+assert.ok(onPar.time > onPar.par && simulation.underPar(onPar), `the par tick earns the time star (${onPar.time})`);
+onPar.time += 1 / 60;
+assert.ok(!simulation.underPar(onPar), 'one tick after par misses the time star');
+// The calm reason never shows the needed percentage beside a missed star (evening 11: 0.7779531 read 78%).
+assert.equal(simulation.calmPercent(.7779531), 77);
+assert.equal(simulation.calmPercent(.78), 78);
 assert.equal(waiting.home, 0);
 
 const tutorial = play(1, 1, sweep);
@@ -269,6 +297,12 @@ assert.ok(ordinary.home >= 10 && ordinary.rescued === 0, 'the bulk run collects 
 assert.ok(RESCUE_POINTS > 60 * HOME_POINTS, 'one rescue is worth more than the largest ordinary flock');
 assert.ok(RESCUE_POINTS > 99 * HOME_POINTS, 'one rescue exceeds 99 ordinary arrivals');
 assert.ok(herd.score >= ordinary.score + RESCUE_POINTS);
+// A detour that splits a sheep off and fetches it back must not outscore the clean drive (2026-12-02: 2,900 against 400).
+const clean = play(2, 2, careful), detour = play(2, 2, g => g.time < 4 ? { x: 140, y: 330 } : careful(g));
+assert.ok(detour.sheep.some(s => s.stray && s.status === 'home'), 'the detour still brings a stray home');
+assert.equal(detour.rescued, 0, 'a sheep the dog split off is not a rescue');
+assert.ok(detour.score <= clean.score, `the detour (${detour.score}) does not beat the clean drive (${clean.score})`);
+console.log(`Evening 2 detour: ${detour.home} home, ${detour.score} points against the clean drive's ${clean.home} home, ${clean.score} points.`);
 console.log(`Level 5 rescue: ${herd.home}/${herd.sheep.length}, ${herd.rescued} rescued, ${herd.score} points. Bulk: ${ordinary.home}/${ordinary.sheep.length}, ${ordinary.score} points.`);
 
 const endless = [21, 22, 25, 28, 50].flatMap(level => seeds.map(seed => play(level, seed, careful)));
@@ -436,6 +470,29 @@ for (const level of wideFields) {
     'driving the uncalled bellwether first cannot take it beyond the grazing strip');
 }
 console.log(`Lead-first drag: 0/${wideFields.length} outrun fields brought every sheep home.`);
+// What ended a lost evening: evening 3 reaches dark with enough sheep after one early loss; on evening 8 the fifth
+// loss, to the stream, is the one that leaves too few (the first lost in the list was a wolf's).
+for (const [level, short, to] of [[3, false, 'stream'], [8, true, 'stream']]) {
+  const game = createGame(level, level);
+  step(game, 1 / 60, { x: game.dog.x, y: game.dog.y });
+  while (game.status === 'play') step(game, 1 / 60, null);
+  assert.equal(game.status, 'lost');
+  assert.equal(simulation.tooFew(game), short, `evening ${level}: ${short ? 'too few left' : 'dark, not lost'}`);
+  assert.equal(simulation.decisive(game).lostTo, to, `evening ${level}: the decisive loss`);
+}
+// A bellwether lost to the stream before she is called: the flank cue gives way and the next flick circles the flock.
+{
+  const game = createGame(3, 3);
+  step(game, 1 / 60, { x: game.dog.x, y: game.dog.y });
+  while (game.time < 6.3 && game.status === 'play') step(game, 1 / 60, null);
+  assert.equal(game.sheep[game.leadId].status, 'lost', 'evening 3 seed 3: the waiting bellwether is lost by 6.3 s');
+  assert.notEqual(cue(game)?.kind, 'outrun', 'no flank cue for a lost bellwether');
+  command(game, 'outrun', 1);
+  const lead = game.sheep[game.leadId], end = game.dog.route.at(-1);
+  assert.ok(Math.hypot(end.x - lead.x, end.y - lead.y) > 40, 'the outrun circles the flock, not the lost ewe');
+  for (let i = 0; i < 400 && game.status === 'play'; i++) step(game, 1 / 60, null);
+  assert.ok(steerable(game) && cue(game)?.kind !== 'outrun', 'after the outrun the dog takes orders and the cue moves on');
+}
 
 const median = values => values.toSorted((a,b) => a - b)[Math.floor(values.length / 2)];
 const stages = [[1,6], [7,13], [14,20]];

@@ -1320,6 +1320,18 @@ Pass line: three read-only reviews (bugs, cheating and trust, English and Turkis
 - **Main button contrast (2026-12-01).** White on the accent orange was 2.6:1. The main buttons now use #ff6122: the same hue, lightness down from 64% to 57%, the smallest step that reaches 3:1 (large-text AA; the buttons are 21 px bold). The story card's OK grew to 19 px so it counts as large text. Titles and other accent uses keep #ff7a45. Still under 3:1: white on the amber Rush button (#ffb347).
 - **Rush button contrast (2026-12-01).** White on the amber Rush button was 1.8:1; its text is now ink (about 9:1), the amber stays.
 
+## 2026-12-01: tester t1's ideas for normal days, and Spanish (notes #291, #298)
+
+**#291, answering #278 ("which should we build first?", "Something else"), in my words:**
+1. A rare visit (about 4% a shift) from a famous chef who tastes your food. A heartbeat on screen and its sound, because you are nervous. The cooking is much harder, with only one retry, and if the chef is not satisfied they take half your money.
+2. For normal guests: a microwave, pan or blender result that is not on the green gets thrown back in your face, and the guest pays half or less.
+3. Robbers (about 3% a shift) who come into the shop. If they succeed they take half your money. The player gets choices for dealing with them ("I will leave that up to you").
+
+**#298, answering #288 (the Turkish story):** the tester usually plays in English and asks for a Spanish option, as more common than Turkish. The Turkish lines therefore still have no tester review.
+
+Built since (PR 672, below): the famous chef, thrown-back dishes and robbers. Still a proposal:
+- **Spanish.** `kit/i18n.js` takes any language table, so a third language is a new `es` table for `words.js` (about 30 KB) and the story (`story/`, the Turkish is `tr.json`, 13 KB), plus a language button that can cycle through three (`kit/lang.js` assumes two today). The lab already collects requests for other languages through `langAsk`.
+
 ## Tester note of 2026-12-01 (t1, note #291, answering #278): famous chefs, strict guests, robbers
 
 Asked what to build first, the tester asked for three things:

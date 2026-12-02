@@ -6,6 +6,7 @@ import { cost, share } from '../kit/econ.js';
 
 export const DT = 1 / 30;
 export const SWEEP = 5; // seconds the rain takes to cross a field whose level names no sweep
+export const MORNING_MAX = 193; // seconds: the longest morning a weather glass can make (NOTES)
 export const GRACE = 2; // seconds after the rain has crossed the field before the cart leaves: the last dash, in the rain
 export const IDLE = 5; // seconds the farmer may stand still before hired neighbours stop working
 export const MUD = 0.72, SPOIL = 0.3; // in the rain: walking speed times MUD; each sheaf on the back loses SPOIL grain a second
@@ -191,7 +192,10 @@ export function create({ level = 0, seed = 1, L = null, tools = null } = {}) {
   const helpers = {};
   for (const id of HELPERS) helpers[id] = { id, offered: L.help.includes(id), hired: false, ever: false, gone: false, worked: 0, x: cart.x, y: cart.y + 0.2, carry: 0, carryN: 0, tx: null, ty: null, back: false, think: 0, face: 0, cutting: 0 };
   const mod = toolMods(tools ?? {});
-  if (mod.time > 1) L = { ...L, time: Math.round(L.time * mod.time), sweep: Math.round((L.sweep ?? SWEEP) * mod.time) };
+  // A weather glass lengthens the morning, but never past MORNING_MAX (2026-12-02: calm pace with three glasses ran
+  // 247 s on day 73); a calm morning already longer than that keeps its own length and gains nothing from the glass.
+  const stretch = Math.min(mod.time, Math.max(1, (MORNING_MAX - GRACE) / (L.time + (L.sweep ?? SWEEP))));
+  if (stretch > 1) L = { ...L, time: Math.round(L.time * stretch), sweep: Math.round((L.sweep ?? SWEEP) * stretch) };
   const dir = L.dir ?? 'w', lines = dir === 'n' ? rows : cols;
   return {
     L, level, seed, r, t: 0, cols, rows, st, grain, prog, flat, gold, soggy, nest, nestAlive: nest.length > 0, stones, found: [],
@@ -257,7 +261,9 @@ function swing(s, a, rate, who) {
   for (let y = Math.floor(a.y - R); y <= Math.floor(a.y + R); y++) for (let x = Math.floor(a.x - R); x <= Math.floor(a.x + R); x++) {
     const i = idx(s, x, y); if (i < 0 || s.st[i] !== STAND) continue;
     if (Math.hypot(x + 0.5 - a.x, y + 0.5 - a.y) > R) continue;
-    if ((who === 'me' || who === 'fast') && s.nestAlive && s.nest.includes(i) && !s.nest.includes(idx(s, a.x, a.y))) continue; // the nest is cut only by walking into it
+    // The nest is cut only by the farmer walking into it; the fast one passing through on the way to other wheat never
+    // cuts it (2026-12-02: his straight walk crossed it and his swing took it).
+    if (s.nestAlive && s.nest.includes(i) && (who === 'fast' || who === 'me' && !s.nest.includes(idx(s, a.x, a.y)))) continue;
     s.prog[i] += rate * (s.flat[i] && who !== 'fast' ? FLAT : 1) * (s.gold[i] ? GOLD_CUT : 1) * DT; // the fast one's swing goes through flattened wheat
     any = 1;
     if (s.prog[i] >= 1) cutCell(s, i, who);
@@ -324,6 +330,7 @@ export function step(s, inp = null) {
     }
     me.cutting = swing(s, me, CUT * (me.blunt ? BLUNT : 1), 'me');
   }
+  const backBefore = me.carryN;
   gather(s, me, limit(s), 'me');
   // In the rain the load on the back spoils (a tarpaulin keeps it dry).
   const wet = inRain(s, me.x, me.y) && MUT !== 'no-storm';
@@ -332,6 +339,8 @@ export function step(s, inp = null) {
   if (wet && me.carry > 0 && !s.mod.tarp) {
     const lost = Math.min(me.carry, SPOIL * me.carryN * DT), before = Math.ceil(me.carry - 1e-6);
     me.carry -= lost; s.stats.spoiled += lost;
+    // A load spoiled to nothing is nothing to carry: the back is free again (2026-12-02: three empty slots stayed full).
+    if (me.carry <= 1e-6) { me.carry = 0; me.carryN = 0; }
     if (Math.ceil(me.carry - 1e-6) < before) emit(s, 'spoil', { x: me.x, y: me.y });
   }
   unload(s, me, 'me');
@@ -343,8 +352,12 @@ export function step(s, inp = null) {
   // The neighbours
   // Neighbours work beside the farmer, not for an idle one: when the farmer has stood still for IDLE seconds they stop
   // (and are still paid) until the farmer moves again.
-  me.still = me.moving || me.cutting || me.whet > 0 ? 0 : me.still + DT;
-  const lazy = me.still >= IDLE;
+  // Only work restarts their clock: cutting, sharpening, picking up, unloading, or walking a load (2026-12-02: stepping
+  // 0.004 cell back and forth in the lane kept them working, and a day was won without a cut).
+  const worked = me.cutting || me.whet > 0 || me.carryN !== backBefore || (me.moving && me.carryN > 0);
+  me.still = worked ? 0 : me.still + DT;
+  // With nothing left for the farmer to cut or pick up, a neighbour still walks his last load in.
+  const lazy = me.still >= IDLE && s.st.some((v, i) => v === LYING || (v === STAND && !(s.nestAlive && s.nest.includes(i))));
   if (lazy && !s.lazy && HELPERS.some(id => s.helpers[id].hired)) emit(s, 'lazy');
   s.lazy = lazy;
   for (const id of HELPERS) { const h = s.helpers[id]; if (h.hired) { h.worked += DT; if (!lazy) ACT[id](s, h); else h.cutting = 0; } }
@@ -390,15 +403,23 @@ export function cleared(s) {
   return true;
 }
 
+export function payout(s) {
+  const { pay, each } = wages(s), cart = Math.floor(s.cart.grain + 1e-6);
+  // The hare's nest pays only when everything else is in (NOTES; 2026-12-02 it also paid on Stop here with wheat still
+  // standing) on a worked field: half of the first star's grain in the cart. L.nestEarly keeps the old rule for the
+  // 2026-12-02 daily, whose cards were already shared.
+  const bonus = s.nestAlive && (s.L.nestEarly || cleared(s)) && (!s.L.stars || cart >= s.L.stars[0] / 2) ? NEST_BONUS : 0;
+  const kept = Math.max(0, cart - pay) + bonus;
+  const stars = s.L.stars ? s.L.stars.filter(v => kept >= v).length : 0;
+  return { cart, pay, each, bonus, kept, stars };
+}
+
 function finish(s, why) {
   s.over = true; s.why = why;
   for (const id of HELPERS) s.helpers[id].hired = false;
-  const { pay, each } = wages(s), cart = Math.floor(s.cart.grain + 1e-6);
-  // The hare's nest pays only on a worked field: half of the first star's grain must be in the cart.
-  const bonus = s.nestAlive && (!s.L.stars || cart >= s.L.stars[0] / 2) ? NEST_BONUS : 0;
-  const kept = Math.max(0, cart - pay) + bonus;
-  const stars = s.L.stars ? s.L.stars.filter(v => kept >= v).length : 0;
-  s.result = { why, cart, pay, each, bonus, kept, stars, passed: s.L.stars ? stars >= 1 : kept > 0, t: s.t, value: Math.round(s.value), lost: Math.round(s.stats.soaked + s.stats.eaten + s.stats.spoiled + s.stats.soggy) };
+  const settled = payout(s);
+  const { kept, stars } = settled;
+  s.result = { why, ...settled, passed: s.L.stars ? stars >= 1 : kept > 0, t: s.t, value: Math.round(s.value), lost: Math.round(s.stats.soaked + s.stats.eaten + s.stats.spoiled + s.stats.soggy) };
   emit(s, 'end', { kept, stars });
 }
 // Leave the field before the rain: what is in the cart counts, helpers are paid for what they worked.

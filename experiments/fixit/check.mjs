@@ -33,7 +33,7 @@ const server = createServer(async (req, res) => {
 await new Promise(done => server.listen(0, '127.0.0.1', done));
 const base = `http://127.0.0.1:${server.address().port}`;
 
-const require = createRequire(process.env.PLAYWRIGHT ? join(resolve(process.env.PLAYWRIGHT), 'x.js') : '/Users/abdul/code/human-framework/node_modules/x.js');
+const require = createRequire(process.env.PLAYWRIGHT ? join(resolve(process.env.PLAYWRIGHT), 'x.js') : import.meta.url);
 const { webkit, chromium, devices } = require('playwright');
 const PHONES = { webkit: [webkit, devices['iPhone 13']], chromium: [chromium, devices['Pixel 7']] };
 const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -271,6 +271,10 @@ async function run(page, phone) {
   await page.reload();
   await until(page, () => window.fixitState && window.fixitState().screen === 'menu', 'menu');
   assert.match(await page.textContent('#menu'), /The game lab records play/, 'lab notice on the menu');
+  const stale = await ctx.newPage();
+  await stale.goto(`${base}/fixit/?notice=b`);
+  await until(stale, () => window.fixitState?.().screen === 'menu', 'menu with collapsed notice');
+  await page.bringToFront();
   // The map: three chapters, level 1 marked next, the rest locked; no open or daily stall yet.
   assert.ok(COUNT >= 44, 'the campaign has at least 44 levels');
   assert.equal(await page.locator('.lv').count(), COUNT, 'the map shows every level');
@@ -342,6 +346,11 @@ async function run(page, phone) {
   assert.ok(await page.isVisible('#next'), 'Next level on the cleared card');
   assert.equal(st.levels[1], st.stars, 'stars saved');
   assert.equal(st.bank, st.coins + st.stars * 5, 'coins and the star bonus banked');
+  const clearedSave = await page.evaluate(() => JSON.parse(localStorage.getItem('fixit-save')));
+  await stale.locator('#sound1').evaluate(button => button.click());
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('fixit-save'))), { ...clearedSave, sound: !clearedSave.sound });
+  await stale.locator('#sound1').evaluate(button => button.click());
+  await stale.close();
   await page.screenshot({ path: join(SHOTS, `${phone}-4-cleared.png`) });
   await sleep(300);
   const r1 = runs(ctx, 'won');
@@ -552,6 +561,32 @@ async function run(page, phone) {
   assert.equal((await state()).sound, false);
   await page.reload();
   assert.equal(await page.textContent('#sound1'), 'Sound: off', 'sound setting kept');
+  // Stars earn the lights (40) and the cat (66): the shop shows them owned and never charges for them (2026-12-02).
+  const keep = await page.evaluate(() => localStorage.getItem('fixit-save'));
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('fixit-save')); s.bank = 500; s.owned = ['teal']; s.levels = Object.fromEntries(Array.from({ length: 22 }, (_, i) => [i + 1, 3])); localStorage.setItem('fixit-save', JSON.stringify(s)); });
+  await page.reload();
+  await page.click('#toShop');
+  await page.locator('[data-item="cat"]').evaluate(b => b.click());
+  await page.locator('[data-item="lights"]').evaluate(b => b.click());
+  assert.equal((await state()).bank, 500, 'earned stall items cost nothing');
+  assert.equal(await page.locator('[data-item="cat"]').textContent(), 'Owned', 'the earned cat shows as owned');
+  // The tea urn open in two tabs: a level bought in one makes the other's 80 stale; a click there charges nothing and
+  // shows the new price, and a second click buys at that price (2026-12-02; it charged 176 under an 80 button).
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('fixit-save')); s.bank = 500; s.tools = { ...s.tools, tea: 0 }; localStorage.setItem('fixit-save', JSON.stringify(s)); });
+  await page.reload(); await page.click('#toShop');
+  const other = await ctx.newPage();
+  await other.goto(`${base}/fixit/`); await other.click('#toShop'); await other.click('[data-item="tea"]');
+  const wallet = p => p.evaluate(() => { const s = JSON.parse(localStorage.getItem('fixit-save')); return [s.bank, s.tools.tea]; });
+  assert.deepEqual(await wallet(other), [420, 1], 'the other tab buys the first tea level for 80');
+  await other.close();
+  assert.equal(await page.locator('[data-item="tea"]').textContent(), 'Buy 80', 'this tab still shows the old price');
+  await page.click('[data-item="tea"]');
+  assert.deepEqual(await wallet(page), [420, 1], 'a click on the stale price charges nothing');
+  const fresh = await page.locator('[data-item="tea"]').textContent();
+  await page.click('[data-item="tea"]');
+  assert.deepEqual(await wallet(page), [420 - Number(fresh.replace(/\D/g, '')), 2], `the redrawn price (${fresh}) buys the next level`);
+  await page.evaluate(v => localStorage.setItem('fixit-save', v), keep);
+  await page.reload();
 
   await nextGoal(page);
   await chapter(page, phone);
@@ -737,6 +772,7 @@ async function lateShift(browser, device) {
   const run = context.labSent.filter(r => r.game === 'fixit' && r.kind === 'run' && r.data.outcome === 'closed').at(-1);
   assert.equal(run?.data.summary.why, 'hearts', 'the lab run says the hearts ran out');
   assert.ok(run.data.events.some(e => e.type === 'repair' && e.data.ok === false), 'lost repairs are recorded');
+  assert.equal(run.data.events.filter(e => e.type === 'repair' && e.data.ok === false).length, st.lost, 'the loss that ends the shift is in its run');
   await page.reload();
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('fixit-save')).regular), 5, 'the regular\'s visit is saved');
   assert.deepEqual(errors, [], 'page errors in the late shift');
@@ -860,6 +896,12 @@ async function dailyStall(browser, device, phone) {
   assert.equal(run?.data.summary.daily, '2026-11-20', 'the lab run names the day');
   await page.click('#toMenu');
   assert.match(await page.textContent('#dailyLine'), new RegExp(`best[\\s:]+${end.coins}`, 'i'), 'the menu shows today\'s best');
+  // An old ?date= replay older than the 30 kept days still shows its best, not NaN.
+  await setSave(page, { shifts: 1, days: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`2026-12-${String(i + 1).padStart(2, '0')}`, 5])) });
+  await page.goto(`${base}/fixit/?date=2026-11-20&day=6`);
+  await page.click('#daily');
+  await until(page, () => window.fixitState().screen === 'end', 'the old daily to end', 30000);
+  assert.ok(!/NaN/.test(await page.textContent('#end')), 'an old daily replay shows a number for its best');
   await page.goto(`${base}/fixit/?date=2026-11-21`);
   await page.click('#daily');
   const c = await state();

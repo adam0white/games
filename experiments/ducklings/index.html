@@ -2,15 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#9ccf7a">
 <title data-i18n="title"></title>
 <style>
-  html, body { margin: 0; height: 100%; background: #9ccf7a; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+  html, body { margin: 0; height: 100%; background: #9ccf7a; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
   body { font: 17px/1.4 ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS', system-ui, sans-serif; color: #24464a; }
   canvas#c { display: block; width: 100vw; height: 100dvh; }
   #safe { position: fixed; top: 0; left: 0; width: 0; height: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); visibility: hidden; pointer-events: none; }
-  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; background: #e9f6efe0; overflow-y: auto; touch-action: pan-y; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
+  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; background: #e9f6efe0; overflow-y: auto; touch-action: manipulation; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
   #menu.screen { background: radial-gradient(ellipse at 50% 13%, #fffae5, #f0f4db 52%, #cee7d1); }
   .screen.on { display: grid; }
   .screen > div { max-width: 22em; width: calc(100% - 32px); padding: 12px 0; box-sizing: border-box; }
@@ -169,6 +169,18 @@
     #menuArt { height: 52px; width: 136px; }
     #menu h1 { font-size: 2.1em; }
   }
+  /* Chapters with seven or more stages take a third row of stops; on a short phone the header gives that row its room. */
+  @media (max-height: 720px) {
+    #menu:has(#nodes > :nth-child(7)) > div { padding-block: 3px; }
+    #menu:has(#nodes > :nth-child(7)) #menuArt { height: 52px; width: 136px; }
+    #menu:has(#nodes > :nth-child(7)) h1 { font-size: 2.1em; }
+    #menu:has(#nodes > :nth-child(7)) #map { padding-block: 4px; }
+    #menu:has(#nodes > :nth-child(7)) #nodes { row-gap: 2px; }
+  }
+  @media (max-height: 660px) {
+    #menu:has(#nodes > :nth-child(7)) #menuArt { display: none; }
+    #menu:has(#nodes > :nth-child(7)) h1 { margin-top: 6px; }
+  }
   @media (prefers-reduced-motion: reduce) {
     #endStars span { transition: none; }
     #quackDemo .icon:nth-child(2) { animation: none; transform: translateX(6px); }
@@ -248,6 +260,7 @@ import { icon } from './icons.js';
 import { t, lang, setLang, apply, langs, number } from './words.js';
 import * as save from '../kit/save.js';
 import { sound } from '../kit/audio.js';
+import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c, #quack' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
@@ -266,6 +279,9 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const KEY = 'ducklings-save';
 const data = { v: 1, sound: true, opened: 1, stars: {}, best: {}, endless: 0, home: 0, album: {}, looks: {}, taught: false, ...save.readJson(KEY, {}) };
 const store = () => save.writeJson(KEY, data);
+// Another tab may have saved since this one loaded: every change starts from the stored copy, so a stale tab's
+// Sound switch or finish never writes old progress over newer progress.
+const reread = () => Object.assign(data, save.readJson(KEY, {}));
 // A save from before the Marsh and Lake chapters that finished the old last stage (24) opens the next one. The format
 // is the same; only the value moves on, as winning stage 24 now does.
 if (Number(data.opened) === 24 && Number(data.stars?.[24]) > 0) { data.opened = 25; store(); }
@@ -345,7 +361,7 @@ let parts = [], ripples = [], disp = new Map(), heads = new Map(), hops = new Ma
 let padGain = null;
 let sawCar = false;
 let caller = null, peepUntil = 0;
-const rec = lab('ducklings');
+const rec = lab('ducklings', { lang });
 // Opened from the small games' home (?from=small), the menu and end cards get the way back. A finished run is told to
 // the home here, with a win as 'won'; the lab keeps its own outcome words ('nest', 'lost-all', 'left').
 home(rec, { back: ['#menu > div', '#end > div'], slug: 'ducklings', lang });
@@ -474,7 +490,7 @@ function drawMap() {
 addEventListener('resize', () => { if (screen === 'menu') drawMap(); });
 function soundLabels() { for (const id of ['sound', 'sound2']) $(id).textContent = t(data.sound ? 'soundOn' : 'soundOff'); }
 for (const id of ['sound', 'sound2']) $(id).addEventListener('click', () => {
-  data.sound = !data.sound; store(); soundLabels();
+  reread(); data.sound = !data.sound; store(); soundLabels();
   if (data.sound) { snd.unlock(); if (!paused) snd.release(); sfx.touch(); } else snd.hold();
 });
 
@@ -484,7 +500,7 @@ function begin(kind = 'stage') {
   mode = kind === 'daily' ? 'daily' : kind === 'endless' ? 'endless' : 'stage';
   const endless = mode !== 'stage';
   dailyDay = mode === 'daily' ? today() : null;
-  s = create(endless ? { endless: true, seed: SEED ?? (mode === 'daily' ? dailySeed(dailyDay) : (Math.random() * 2 ** 31) | 0) } : { stage, seed: SEED });
+  s = create(endless ? { endless: true, seed: mode === 'daily' ? dailySeed(dailyDay) : SEED ?? (Math.random() * 2 ** 31) | 0 } : { stage, seed: SEED });
   $('flockHud').classList.toggle('endless', s.endless);
   playTop = 0; setAnchor(); intro = null; introRun = [];
   cam = camShown = s.mom.y + (s.endless ? .20 : s.stage === 1 ? .32 : .27) * H / u; acc = 0; last = performance.now(); prevMom = { x: s.mom.x, y: s.mom.y }; momA = 0;
@@ -511,6 +527,7 @@ function finish() {
   playing = false;
   $('pause').style.display = 'none'; $('quack').style.display = 'none';
   const won = s.over === 'nest', got = stars(s), n = s.arrived.length;
+  reread();
   endRun(won ? 'nest' : 'lost-all', { stage: s.stage, arrived: n, collected: s.joins, stars: got, score: s.score, why: s.why, mode });
   data.home += n; data.looks ||= {};
   for (const f of s.arrived) { data.album[f.name] = (data.album[f.name] || 0) + 1; data.looks[f.name.split(' ')[0]] = f.trait; }
@@ -601,9 +618,15 @@ function finish() {
 }
 
 // ---------------------------------------------------------------- input
-// Keep the chosen spot in pond coordinates while the camera follows the flock.
+let fingerPoint;
 function aimAt(e) {
   destination = { x: wx(e.clientX * dpr), y: wy(e.clientY * dpr) };
+  fingerPoint = { x: e.clientX, y: e.clientY, lead: destination.y - s.mom.y };
+}
+function aimHeld() {
+  if (finger === null || s.endless || LEVELS[s.stage].lesson !== 'clock' || fingerPoint.lead <= 0) return destination;
+  // In the clock lesson, keep the finger's lead when the camera waits or stops at the nest.
+  return { x: wx(fingerPoint.x * dpr), y: Math.max(wy(fingerPoint.y * dpr), s.mom.y + fingerPoint.lead) };
 }
 function setOff() {
   if (!waitTouch) return;
@@ -617,7 +640,7 @@ canvas.addEventListener('pointerdown', e => {
   if (finger !== null && e.pointerId !== finger) { wantQuack = true; return; } // a second finger
   const now = performance.now();
   if (finger === null && lastTap && now - lastTap.t < 300 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) wantQuack = true; // double tap
-  lastTap = { t: now, x: e.clientX, y: e.clientY };
+  lastTap = { t: now, x: e.clientX, y: e.clientY, moved: 0 };
   finger = e.pointerId;
   aimAt(e);
   try { canvas.setPointerCapture(e.pointerId); } catch {}
@@ -635,12 +658,17 @@ function rollCall(delay0) {
     later(delay0 + i * 170, () => { if (playing && !paused) peep(note(i + 3) * 1.6, 0.035); });
   });
 }
-canvas.addEventListener('pointermove', e => { if (e.pointerId === finger) aimAt(e); });
+canvas.addEventListener('pointermove', e => {
+  if (e.pointerId !== finger) return;
+  aimAt(e);
+  if (lastTap) lastTap.moved = Math.max(lastTap.moved, Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y));
+});
 canvas.addEventListener('pointerup', e => {
   if (e.pointerId !== finger) return;
+  // A quick tap keeps the pond location. A long hold ends at its latest target, or stops in hold-only steering.
+  // A drag past tap size counts as a hold however quick it was.
+  if (lastTap && (performance.now() - lastTap.t > 300 || lastTap.moved >= 40)) destination = set.get('steer') === 'hold' ? null : aimHeld();
   finger = null;
-  // 'She stops': lifting a held finger stops her; a quick tap still sends her to the spot, as the first stages teach.
-  if (set.get('steer') === 'hold' && lastTap && performance.now() - lastTap.t > 300) destination = null;
 });
 for (const type of ['pointercancel', 'lostpointercapture']) canvas.addEventListener(type, e => {
   if (e.pointerId === finger) finger = destination = null;
@@ -650,7 +678,7 @@ $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopProp
 $('pause').addEventListener('click', pause);
 $('quack').addEventListener('click', () => { if (playing && !paused && !waitTouch) wantQuack = true; });
 addEventListener('keydown', e => {
-  if (isPauseKey(e)) { if (playing) paused ? resume() : pause(); return; }
+  if (isPauseKey(e)) { if (playing && !e.repeat) paused ? resume() : pause(); return; }
   if (!playing) return;
   if (paused) {
     if (e.target instanceof HTMLElement && e.target.closest('button, input, a, select')) return;
@@ -664,7 +692,9 @@ addEventListener('keyup', e => keys.delete(e.key));
 function keyTarget() {
   const dx = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0), dy = (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0);
   if (!dx && !dy) return null;
-  const d = Math.hypot(dx, dy); return { x: s.mom.x + dx / d * 0.25, y: s.mom.y + dy / d * 0.25 };
+  // In the nest she settles on any target within NEST_R * 1.5 of its middle, so an arrow there aims past that.
+  const d = Math.hypot(dx, dy), reach = s.home ? NEST_R * 1.5 + 0.05 : 0.25;
+  return { x: s.mom.x + dx / d * reach, y: s.mom.y + dy / d * reach };
 }
 
 // ---------------------------------------------------------------- pause
@@ -711,7 +741,7 @@ $('endMenu').addEventListener('click', () => {
 });
 // Localize the labels around the kit's original link and checkbox.
 const notice = rec.notice($('menu').firstElementChild);
-if (notice) {
+if (notice && !notice.dataset.style) { // a styled notice (?notice=b, quiet) has its own words and may have no link
   const link = notice.querySelector('a'), copy = document.createElement('span');
   copy.dataset.i18n = 'notice'; link.dataset.i18n = 'privacy'; notice.replaceChildren(copy, link);
 }
@@ -764,7 +794,7 @@ $('quackDemo').innerHTML = icon('duck') + icon('duck') + icon('duck');
 // ---------------------------------------------------------------- one tick
 function tick() {
   prevMom = { x: s.mom.x, y: s.mom.y };
-  const target = destination ?? keyTarget();
+  const target = aimHeld() ?? keyTarget();
   step(s, target, wantQuack); wantQuack = false;
   for (const e of s.events) {
     if (e.type === 'join') {
@@ -987,7 +1017,9 @@ function drawLine(now, alpha) {
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < pos.length; i++) {
       const a = pos[i];
-      const dm = Math.hypot(a.d.x - m.x, a.d.y - m.y); if (dm < 0.07) { const k = (0.07 - dm) / (dm || 1); a.d.x += (a.d.x - m.x || 0.01 * (i % 2 ? 1 : -1)) * k * 0.5; a.d.y += (a.d.y - m.y || -0.01) * k * 0.5; }
+      // Push out along the unit direction from her; on top of her (to rounding), a fixed side. Never more than the gap.
+      const dm = Math.hypot(a.d.x - m.x, a.d.y - m.y);
+      if (dm < 0.07) { const far = dm > 1e-6, ux = far ? (a.d.x - m.x) / dm : (i % 2 ? 1 : -1), uy = far ? (a.d.y - m.y) / dm : 0; a.d.x += ux * (0.07 - dm) * 0.5; a.d.y += uy * (0.07 - dm) * 0.5; }
       for (let j = i + 1; j < pos.length; j++) {
         const b = pos[j], dx = b.d.x - a.d.x, dy = b.d.y - a.d.y, d = Math.hypot(dx, dy);
         if (d < 0.048) { const k = (0.048 - d) / 2 / (d || 1), ex = d ? dx : (j % 2 ? 0.01 : -0.01), ey = d ? dy : -0.01; a.d.x -= ex * k; a.d.y -= ey * k; b.d.x += ex * k; b.d.y += ey * k; }
@@ -1617,7 +1649,7 @@ function watchIntro(now) {
     const [, hy, hr] = introSpot(h), y = sy(hy);
     if (y - (hr || .08) * u < playTop + 10 * dpr || y > H * .75) continue; // as soon as all of it is in view
     intro = { kind: h.kind, h, t0: now }; introRun.push(h.kind);
-    data.met = { ...data.met, [h.kind]: 1 }; store();
+    reread(); data.met = { ...data.met, [h.kind]: 1 }; store();
     return;
   }
 }
@@ -1707,7 +1739,7 @@ function drawLeafClock(h) {
 
 // ---------------------------------------------------------------- hooks for checks
 window.ducklingsState = () => ({
-  screen, mode, chapter: tab + 1, stage: s.stage, need: s.endless ? null : LEVELS[s.stage].need, playing, paused, waiting: waitTouch, t: s.t, over: s.over, why: s.why, score: s.score, hearts: s.hearts,
+  screen, mode, chapter: tab + 1, stage: s.stage, seed: s.seed, aiming: !!destination, need: s.endless ? null : LEVELS[s.stage].need, playing, paused, waiting: waitTouch, t: s.t, over: s.over, why: s.why, score: s.score, hearts: s.hearts,
   line: s.line.length, lost: s.lost.length, arrived: s.arrived.length, total: s.total, stars: stars(s), home: s.home, quackCool: s.quackCool,
   mom: { x: s.mom.x, y: s.mom.y, sx: sx(s.mom.x) / dpr, sy: sy(s.mom.y) / dpr },
   nest: s.nest ? { sx: sx(s.nest.x) / dpr, sy: sy(s.nest.y) / dpr } : null,

@@ -68,13 +68,15 @@ export function coin(g, x, y, s) {
   g.fillStyle = '#f2c14e'; g.beginPath(); g.ellipse(x, y, s * 0.42, s * 0.42, 0, 0, TAU); g.fill();
   g.strokeStyle = '#a8761c'; g.lineWidth = Math.max(1, s * 0.08); g.beginPath(); g.arc(x, y, s * 0.26, 0, TAU); g.stroke();
 }
+// o.seed places the fruit and blossom: a tree keeps its own apples wherever the camera puts it on screen
 export function tree(g, x, y, s, o = {}) {
-  const sway = Math.sin((o.t ?? 0) * 0.8 + x * 0.01) * s * 0.03;
+  const k = o.seed ?? 0;
+  const sway = Math.sin((o.t ?? 0) * 0.8 + k * 0.37) * s * 0.03;
   g.fillStyle = '#5a3a2e'; g.fillRect(x - s * 0.07, y - s * 0.55, s * 0.14, s * 0.55);
   g.fillStyle = o.leaf ?? '#4f7a4a';
   for (const [dx, dy, r] of [[0, -0.85, 0.42], [-0.28, -0.66, 0.3], [0.3, -0.68, 0.3], [0, -1.12, 0.3]]) { g.beginPath(); g.arc(x + dx * s + sway, y + dy * s, r * s, 0, TAU); g.fill(); }
-  if (o.fruit) { g.fillStyle = o.fruit; for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(x + (hash(i + x) - 0.5) * s * 0.7 + sway, y - s * (0.6 + hash(i * 5 + y) * 0.55), s * 0.06, 0, TAU); g.fill(); } }
-  if (o.bloom) { g.fillStyle = '#ffd6e6'; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(x + (hash(i * 3 + x) - 0.5) * s * 0.8 + sway, y - s * (0.55 + hash(i * 11 + y) * 0.75), s * 0.05, 0, TAU); g.fill(); } }
+  if (o.fruit) { g.fillStyle = o.fruit; for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(x + (hash(i + k * 131) - 0.5) * s * 0.7 + sway, y - s * (0.6 + hash(i * 5 + k * 977 + 3) * 0.55), s * 0.06, 0, TAU); g.fill(); } }
+  if (o.bloom) { g.fillStyle = '#ffd6e6'; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(x + (hash(i * 3 + k * 131 + 1) - 0.5) * s * 0.8 + sway, y - s * (0.55 + hash(i * 11 + k * 977 + 5) * 0.75), s * 0.05, 0, TAU); g.fill(); } }
 }
 function star4(g, x, y, r) { g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr = i % 2 ? r * 0.3 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill(); }
 

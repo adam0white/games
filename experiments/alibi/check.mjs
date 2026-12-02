@@ -303,6 +303,16 @@ async function checkFirstPlay(page, url) {
     return page.locator('#playGuide').getAttribute('data-cue');
   };
   const touchAt = ({ x, y }) => page.touchscreen.tap(x, y);
+  const fresh = new URL(url);
+  fresh.searchParams.delete('level');
+  fresh.searchParams.set('notice', 'b');
+  await page.goto(fresh.href);
+  await press(page, '.lab-notice-more');
+  assert.equal(await page.locator('.lab-notice a').count(), 1, 'expanded notice exposes privacy');
+  await press(page, '#menuSound');
+  await press(page, '#play');
+  assert.equal((await state(page)).step, 0, 'muting on first visit still opens practice');
+  await page.evaluate(() => { localStorage.removeItem('alibi-save'); localStorage.removeItem('alibi-practice'); });
   await page.goto(url);
   await see(page, 'menu');
   await page.locator('#play').evaluate(button => button.click());
@@ -407,6 +417,16 @@ async function checkFirstPlay(page, url) {
 }
 
 async function runCampaign(page, profile, url) {
+  if (!shotsOnly) await page.addInitScript(() => {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    window.audioStarts = 0;
+    window.AudioContext = new Proxy(Audio, {
+      construct(target, args) {
+        window.audioStarts++;
+        return Reflect.construct(target, args);
+      },
+    });
+  });
   await page.goto(url);
   await see(page, 'menu');
   await checkFit(page);
@@ -455,7 +475,10 @@ async function runCampaign(page, profile, url) {
     const interrupted = await state(page);
     await page.reload();
     assert.equal((await state(page)).screen, 'paused', 'reload offers to resume the interrupted investigation');
+    await press(page, '#options [data-setting="look"] [aria-pressed="true"]');
+    assert.equal(await page.evaluate(() => window.audioStarts), 0, 'a settings click cannot start the audio on restored Pause');
     await press(page, '#resume');
+    assert.equal(await page.evaluate(() => window.audioStarts), 1, 'Resume unlocks audio');
     const restored = await state(page);
     for (const field of ['frame', 'selected', 'notes', 'notebook', 'stars']) {
       assert.deepEqual(restored[field], interrupted[field], `reload restores ${field}`);
@@ -588,6 +611,11 @@ async function runDaily(page, profile) {
   assert.equal(first.points.suspects.length, expected.cast.length, 'daily cast matches the day seed');
   await checkFit(page);
   await delay(1150);
+  // Enter on a focused Pause pauses; it never accuses the suspect in view (keyboard: the window handler leaves controls alone).
+  await page.keyboard.press('1'); await page.focus('#pause'); await page.keyboard.press('Enter');
+  await see(page, 'paused');
+  assert.equal((await state(page)).stars, first.stars, 'Enter on Pause costs no star');
+  await press(page, '#resume'); await see(page, 'play');
   await accuse(page, expected.culprit);
   await see(page, 'reveal');
   await press(page, '#skipReveal');
@@ -839,6 +867,22 @@ async function checkGuides(page, url) {
   await open(1);
   await choose(1);
   assert.ok(await draws(page, halo) > 0, 'chapter I circles the chosen suspect in the scene');
+  const { points } = await state(page);
+  const mark = points.claim[0].beat;
+  const from = points.clock.ticks[mark - 1];
+  const tick = points.clock.ticks[mark];
+  const midway = { x: from.x + (tick.x - from.x) * .51, y: tick.y };
+  for (const stop of ['pointercancel', 'lostpointercapture', 'pause']) {
+    await touch(page, [['pointerdown', from], ['pointermove', midway]]);
+    await pauseForRender(page);
+    assert.equal(await page.locator('#playGuide').getAttribute('data-cue'), 'settle', 'comparison waits until the clock settles');
+    if (stop === 'pause') {
+      await page.keyboard.press('p');
+      await see(page, 'paused');
+      await press(page, '#resume');
+    } else await touch(page, [[stop, midway]]);
+    assert.equal((await state(page)).time, mark, `${stop} settles at the displayed mark`);
+  }
   await open(16);
   await choose(1);
   assert.equal(await draws(page, halo), 0, 'chapter III leaves the chosen suspect unmarked in the scene');
@@ -856,6 +900,9 @@ async function checkGuides(page, url) {
     await scrub(page, 4);
     assert.equal(await draws(page, tag), 0, `case ${level} has no mask tags between mask changes`);
   }
+  await open(36);
+  await scrub(page, createCase({ seed, level: 36 }).blackoutBeat + 1);
+  assert.equal(await draws(page, tag), 0, 'case 36 does not identify masks after the blackout');
   // A player who has not reached the mask lesson meets masks first in the
   // Daily, so the Daily also tags the exchange until the campaign teaches it.
   // A returning player's Daily tags the mask-on mark only (this replaced "no
@@ -961,7 +1008,10 @@ async function checkOpenItems(page, url) {
   await open(0, 20);
   await play('#hardDaily');
   let st = await state(page);
-  assert.equal(await compareAt(dailyCase(st.day, true), 0), 0, 'Hard Daily draws no claimed-room outline');
+  const hardDay = dailyCase(st.day, true);
+  assert.equal(await compareAt(hardDay, 0), 0, 'Hard Daily draws no claimed-room outline');
+  await scrub(page, hardDay.blackoutBeat + 1);
+  assert.equal(await draws(page, ['fill', '#fff4e0']), 0, 'Hard Daily does not identify masks after the blackout');
   await open(22);
   await play('#play');
   const blackout = createCase({ seed, level: 22 });
@@ -1114,6 +1164,10 @@ async function checkProgress(page, profile, url) {
   const ratio = contrast(ink, paper);
   assert.ok(ratio >= 4.5, `stars on the current case read at ${ratio.toFixed(2)}:1`);
   await shot(page, profile, 'picker-stars');
+  await page.locator('#chapterTabs button').first().tap();
+  for (const [index, label] of [[0, /3 stars/], [1, /2 stars/], [2, /unsolved/]]) {
+    assert.match(await page.locator('#caseGrid button').nth(index).getAttribute('aria-label'), label);
+  }
   await press(page, '#caseMenu');
   assert.match(await solve(36), /All 36 cases solved\.[\s\S]*Stars 8 of 108/);
   await shot(page, profile, 'finale');
@@ -1184,6 +1238,16 @@ async function checkProgress(page, profile, url) {
   await press(page, '#skipReveal');
   await see(page, 'done');
   assert.equal((await state(page)).stars, 1, 'which scores one star');
+
+  await begin(14, {});
+  await press(page, '#play');
+  const largeCase = createCase({ seed, level: 14 });
+  const wrong = largeCase.cast.map(person => person.id).filter(id => id !== largeCase.culprit);
+  for (const id of [...wrong.slice(0, 2), wrong.at(-1)]) await accuse(page, id);
+  await see(page, 'done');
+  await page.locator('#endMenu').evaluate(button => button.click());
+  await see(page, 'menu');
+  await pauseForRender(page);
 }
 
 // The owl must read as an owl at the small portrait size (24 px at 3x): big
@@ -1509,8 +1573,8 @@ async function runProfile(profile, engine, device, origin) {
         await checkPractice(page, url);
         await checkGuides(page, url);
         await checkOpenItems(page, url);
-        assert.deepEqual(errors, [], 'guide browser errors');
         await checkProgress(page, profile, url);
+        assert.deepEqual(errors, [], 'guide and campaign browser errors');
         console.log(`PASS ${profile} training marks retire after their lessons; star totals, chapter ends and finale show`);
       } finally {
         await guideContext.close();

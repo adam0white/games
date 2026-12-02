@@ -74,6 +74,20 @@ test('ticks seal on the clock with no client input, about 20 a second', () => {
   assert.equal(p.got.at(-1).through, hill.sealed);
 });
 
+test('a stalled clock discards the excess catch-up ticks', () => {
+  const w = world(), hill = room(w), p = player(hill, w, { ants: 30 });
+  w.clock.t += 5000;
+  hill.pump();
+  assert.equal(hill.sealed, 39);
+  p.say({ t: 'hash', tick: 20, h: 0 });
+  assert.equal(hill.sealed, 39, 'an incoming message at the same time seals no more ticks');
+  for (let tick = 40; tick < 45; tick++) {
+    advance(w, 50);
+    assert.equal(hill.sealed, tick);
+  }
+  assert.equal(hill.stats().slips, 1);
+});
+
 test('a repeated command id is applied once and acknowledged again', () => {
   const w = world(), hill = room(w), p = player(hill, w, {});
   advance(w, 500);

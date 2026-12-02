@@ -94,6 +94,9 @@ test('routing: duel codes reach their own object through the same limiter; open 
   assert.equal((await handleRoom(req(undefined, { origin: 'https://evil.example' }), env)).status, 403);
   assert.equal((await handleRoom(req(undefined, { k: 'a'.repeat(18) }), env)).status, 200);
   assert.deepEqual(names, ['duel/ABCD']); assert.deepEqual(keys, ['room:203.0.113.9']);
+  // Sweep 2026-12-02: an inherited property (constructor) of the relay list is no game, and reaches no object.
+  for (const game of ['constructor', 'tostring', 'valueof']) assert.equal((await handleRoom(req(`/lab-api/room/${game}/ABCD`), env)).status, 404, game);
+  assert.deepEqual(names, ['duel/ABCD']);
 });
 
 // The page side: the real kit relay client and the real kit lockstep, two phones and the real Room class between them.

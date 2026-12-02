@@ -9,6 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { leftEdge, rightEdge } from './sim.js';
+import { keyPlay, tabTo, keyShown } from '../kit/check/keys.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const notesButton = resolve(root, '../workers/feedback/public/notes/button.js');
@@ -585,6 +586,10 @@ async function valleyChecks(page, name) {
     const save = JSON.parse(localStorage.getItem(key));
     localStorage.setItem(key, JSON.stringify({ ...save, unlocked: 20 }));
   }, saveKey);
+  // Another tab's later evening: the open map merges it before drawing (until 2026-12-02 it kept this tab's unlock).
+  await page.tap('#pause');
+  await page.tap('#evenings');
+  assert.ok(await page.getByRole('button', { name: 'Evening 15', exact: true }).isEnabled(), 'the map opens an evening unlocked in another tab');
   await page.goto(url);
   await enter(page, name);
   let game = await selectEvening(page, 2);
@@ -972,8 +977,11 @@ async function turkish(browser, profile, name) {
         await sleep(900);
         await capture('7-finale');
         assert.ok(await page.locator('#end').evaluate(card => card.classList.contains('finale')));
-        assert.equal(await page.locator('#end-title').textContent(), tables.tr.finale);
-        assert.equal(await page.locator('#end-line').textContent(), tables.tr.finaleLine);
+        // The all-home finale is for 80 of 80; a fold shut with sheep still out keeps the finale card and tells the count.
+        const out = last.game.sheep.length - last.game.home;
+        assert.equal(await page.locator('#end-title').textContent(), out ? tables.tr.shut : tables.tr.finale);
+        assert.equal(await page.locator('#end-line').textContent(), out
+          ? tables.tr.shutLine.replace('{home}', last.game.home).replace('{total}', last.game.sheep.length).replace('{out}', out) : tables.tr.finaleLine);
         assert.match(await page.locator('#end-score').textContent(), /★ \d+ \/ 60/);
         assert.equal(await page.locator('#next').textContent(), tables.tr.endless);
         const final = await sentRun(lab, 'won', 2);
@@ -1102,6 +1110,33 @@ async function run({ name, engine, device }) {
       await page.goto('about:blank');
       await wakeDisplay(page);
     }
+    // The kit's styled notices have no link to relabel; until 2026-12-02 they stopped the game before its first card.
+    for (const variant of ['b', 'quiet']) {
+      const before = errors.length;
+      await page.goto(`${url}?notice=${variant}`);
+      await waitForScreen(page, 'start');
+      assert.deepEqual(errors.slice(before), [], `notice=${variant} reaches the first card with no page errors`);
+    }
+    // The daily link (from /today/) opens on the first card with the day's field: until 2026-12-02 it skipped the card
+    // and its recording notice. Play starts the daily.
+    await page.goto(`${url}?daily=1`);
+    await waitForScreen(page, 'start');
+    await inViewport(page, '#start .lab-notice', 'the daily link shows the recording notice before play');
+    assert.equal((await state(page)).mode, 'daily', 'the daily link prepares the daily');
+    const linkedSeed = (await state(page)).game.seed;
+    await enter(page, name);
+    assert.equal((await state(page)).mode, 'daily', 'Play on the daily link starts the daily');
+    assert.equal((await state(page)).game.seed, linkedSeed, 'Play keeps the daily seed');
+    // A daily left for a campaign evening from the map is recorded as the daily it was (until 2026-12-02 its summary
+    // took the new mode).
+    const linked = (await state(page)).game, dailyInput = await steering(page, name);
+    await dailyInput.down(1, linked.dog.x, linked.dog.y);
+    await dailyInput.up(1);
+    await selectEvening(page, 1);
+    const leftDaily = await sentRun(lab, 'left');
+    assert.equal(leftDaily.data.summary?.mode, 'daily', 'the abandoned daily keeps its mode in the summary');
+    lab.sent.length = 0; lab.tried = 0; // the first-visit checks below start from nothing sent
+    await page.evaluate(() => localStorage.clear());
     await page.goto(url);
     await page.bringToFront();
     await waitForScreen(page, 'start');
@@ -1129,6 +1164,12 @@ async function run({ name, engine, device }) {
     assert.equal(lab.tried, 0, 'nothing is sent before the first touch on the field');
     assert.equal(await page.evaluate(() => localStorage.getItem('hf-lab-player')), null, 'no player number before the first run');
     let input = await steering(page, name);
+    // A still press on the fold is not a drive: until the first uphill drag the dog waits (2026-12-02: it won 3 stars).
+    await input.down(1, 180, 118);
+    await sleep(900);
+    const still = await state(page);
+    await input.up(1);
+    assert.ok(still.game.dog.y > 400 && still.game.home === 0, `a still press on the fold leaves the dog at the start (y ${still.game.dog.y.toFixed(0)})`);
     const first = await beginner(page, input);
     const firstRun = await sentRun(lab, 'won');
     assert.equal(firstRun.data.start.level, 1, 'the run names its evening');
@@ -1236,7 +1277,7 @@ async function run({ name, engine, device }) {
     assert.match(await page.locator('#end-score').textContent(), new RegExp(` · Took ${took.replace('.', '\\.')} s · ${Math.floor(left / 60)}∶${String(left % 60).padStart(2, '0')} until dark$`), 'the time taken and the time until dark (the round clock) are named');
     assert.deepEqual(await page.locator('#stars .why').allTextContents(), [
       `${end.home} of ${end.sheep.length} home · needs all`,
-      `Lowest calm ${Math.round(end.minCalm * 100)}% · needs 78%+`,
+      `Lowest calm ${Math.floor(end.minCalm * 100 + 1e-9)}% · needs 78%+`,
       `Took ${took} s · needs ${end.par} s or less`,
     ], 'each star names its threshold and the evening against it');
     assert.ok(await page.evaluate(() => [...document.querySelectorAll('#stars .star')].every(s => { const r = s.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })), 'the three stars fit across the card');
@@ -1347,6 +1388,13 @@ try {
       console.error(profile.name, error);
     }
   }
+  // Keys only (kit/keys.js): Tab to Play and to the field; Up moves the dog's mark and starts the evening, H holds.
+  if (process.argv[2] !== 'webkit') try { await keyPlay(chromium, url, async page => {
+    await tabTo(page, '#play'); await page.keyboard.press('Enter'); await tabTo(page, '#field', { back: true }); await keyShown(page, '#field');
+    const dog = () => page.evaluate(() => ({ ...flockState().game.dog, started: flockState().game.started })), d0 = await dog();
+    for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowUp');
+    await page.waitForFunction(d => { const g = flockState().game; return g.started && Math.hypot(g.dog.x - d.x, g.dog.y - d.y) > 5; }, d0);
+  }); console.log('ok   flock by keys'); } catch (error) { process.exitCode = 1; console.error('keys', error); }
 } finally {
   await new Promise(resolve => server.close(resolve));
 }

@@ -19,9 +19,10 @@ import { createRequire } from 'node:module';
 import { join, resolve, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as SIM from './sim.js';
-import { playYear } from './bots.mjs';
+import { playYear, BOTS, legal } from './bots.mjs';
 
 const which = process.argv[2] ?? 'chromium';
+const ONLY = process.argv[3] ?? ''; // 'r3': only the round-3 section
 const require = createRequire(process.env.PLAYWRIGHT ? join(resolve(process.env.PLAYWRIGHT), 'x.js') : import.meta.url);
 const pw = require('playwright');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -64,8 +65,8 @@ const AUDIO_TAP = () => {
 const browser = await pw[which].launch(which === 'chromium' ? { args: ['--autoplay-policy=no-user-gesture-required'] } : {});
 const device = which === 'webkit' ? pw.devices['iPhone 13'] : null;
 if (device) console.log(`iPhone 13 profile: viewport ${JSON.stringify(device.viewport)}, touch ${device.hasTouch}, mobile ${device.isMobile}`);
-async function open(size, lang, save = null, extra = '') {
-  const ctx = await browser.newContext({ ...(device ?? {}), viewport: size, screen: size });
+async function open(size, lang, save = null, extra = '', more = {}) {
+  const ctx = await browser.newContext({ ...(device ?? {}), viewport: size, screen: size, ...more });
   await ctx.addInitScript(AUDIO_TAP);
   await ctx.addInitScript(save => { try { localStorage.setItem('advisors:hint', '1'); if (save && !sessionStorage.getItem('seeded')) { localStorage.setItem(save.key, save.value); sessionStorage.setItem('seeded', '1'); } } catch {} }, save);
   const page = await ctx.newPage(), errors = [];
@@ -76,12 +77,15 @@ async function open(size, lang, save = null, extra = '') {
   return { ctx, page, errors };
 }
 const st = page => page.evaluate(() => window.advisorsState());
+// the act a bot would take here: read a quiet card; take the planned side if the village can pay it, else one it can
+const legalAct = (s, a) => { if (!SIM.DECIDE.has(s.card.kind)) return 'n'; const o = Object.fromEntries([s.options?.left, s.options?.right].filter(Boolean).map(x => [x.who, x])); return (a === 'w' || a === 'c') && o[a]?.ok ? a : o.w?.ok ? 'w' : o.c?.ok ? 'c' : 't'; };
+async function playOut(page, acts) { for (let k = 0; k < 400; k++) { const s = await st(page); if (s.screen !== 'play' || s.done || !s.card) break; await page.evaluate(a => window.advisorsPlay([a]), legalAct(s, acts[s.acts])); } }
 const until = (page, fn, arg, what) => page.waitForFunction(fn, arg, { timeout: 15000 }).catch(() => { throw new Error(`timed out: ${what}`); });
 
 // no scroll; every visible control on screen, none overlapping another
 async function layoutOk(page, where) {
   const r = await page.evaluate(() => {
-    const vis = [...document.querySelectorAll('button, #endTitle, #endLine, .head p, select, input')].filter(el => { const b = el.getBoundingClientRect(), cs = getComputedStyle(el); return b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity > 0.05 && !el.closest('[hidden]'); });
+    const vis = [...document.querySelectorAll('button, #endTitle, #endLine, .head p, select, input')].filter(el => { const b = el.getBoundingClientRect(), cs = getComputedStyle(el); return b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity > 0.05 && !el.closest('[hidden]') && (!el.classList.contains('sr') || el === document.activeElement); });
     const rects = vis.map(el => ({ id: el.id || el.textContent.trim().slice(0, 18), b: el.getBoundingClientRect() }));
     const off = rects.filter(({ b }) => b.left < -1 || b.top < -1 || b.right > innerWidth + 1 || b.bottom > innerHeight + 1).map(r => r.id);
     const over = [];
@@ -95,6 +99,7 @@ async function layoutOk(page, where) {
   ok(!r.scroll, `${where}: the page scrolls`);
   ok(!r.off.length, `${where}: off screen: ${r.off.join(', ')}`);
   ok(!r.over.length, `${where}: overlapping: ${r.over.join(', ')}`);
+  const cs = await page.evaluate(() => window.advisorsState()); if (cs.screen === 'play') ok(!cs.crowded, `${where}: a course overruns its panel`);
   return r;
 }
 async function shot(page, size, lang, name) {
@@ -111,6 +116,7 @@ async function playUntil(page, acts, from, stop) {
 }
 
 const year = playYear('random', 5); // the same seed the page plays (?seed=5)
+if (!ONLY) {
 const sizes = [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 844, height: 390 }];
 if (device) sizes.push(device.viewport); // the phone's own page area (Safari's bars taken off)
 for (const size of sizes) for (const lang of ['en', 'tr']) {
@@ -123,13 +129,13 @@ for (const size of sizes) for (const lang of ['en', 'tr']) {
     // two cards by real taps on a light's panel
     for (let k = 0; k < 2; k++) {
       const s = await st(page);
-      if (s.card && s.card.kind !== 'news' && s.card.kind !== 'winter') { const side = s.sides.left === year[0].acts[s.acts] ? 'left' : 'right'; await tapAt(page, s.panels[side].x, s.panels[side].y); }
+      if (s.card && SIM.DECIDE.has(s.card.kind)) { const side = s.sides.left === year[0].acts[s.acts] ? 'left' : 'right'; await tapAt(page, s.panels[side].x, s.panels[side].y); }
       else await page.evaluate(() => window.advisorsPlay(['n']));
       await until(page, n => window.advisorsState().acts > n && !window.advisorsState().busy, s.acts, 'a tapped card leaves');
       await sleep(700);
     }
     let i = (await st(page)).acts;
-    ok(JSON.stringify(year[0].acts.slice(0, i)) === JSON.stringify((await page.evaluate(() => JSON.parse(localStorage.getItem('advisors:season:v2')).seasons[0].acts)).slice(0, i)), `${where}: taps made the bot's choices`);
+    ok(JSON.stringify(year[0].acts.slice(0, i)) === JSON.stringify((await page.evaluate(() => JSON.parse(localStorage.getItem('advisors:season:v3')).seasons[0].acts)).slice(0, i)), `${where}: taps made the bot's choices`);
     if (where === '390x844 en') {
       // the drawn lantern in the late season: day 9 against the last card (the flame is about 13 px tall per level)
       i = await playUntil(page, year[0].acts, i, s => s.day >= 9); await sleep(2500);
@@ -144,7 +150,8 @@ for (const size of sizes) for (const lang of ['en', 'tr']) {
     await until(page, () => window.advisorsState().screen === 'garden', null, 'garden 1');
     await sleep(600); await layoutOk(page, `${where} season 1 garden`);
     // a person, tapped twice: what they say, then what came of it later
-    let g = (await st(page)).garden, person = g.people.find(p => p.x > 20 && p.x < size.width - 20 && p.y > 60 && p.y < size.height - 140);
+    let g = (await st(page)).garden, open = await page.evaluate(ps => ps.map(p => document.elementFromPoint(p.x, p.y)?.tagName === 'CANVAS'), g.people);
+    let person = g.people.find((p, k) => open[k] && p.x > 20 && p.x < size.width - 20 && p.y > 40 && p.y < size.height - 60);
     if (person) {
       await tapAt(page, person.x, person.y); await sleep(1500); g = (await st(page)).garden;
       const p2 = g.people.find(p => p.id === person.id) ?? person; await tapAt(page, p2.x, p2.y); await sleep(300);
@@ -168,10 +175,11 @@ for (const size of sizes) for (const lang of ['en', 'tr']) {
   await ctx.close();
 
   // a finished year, from its save
-  const saved = { v: 2, seasons: year.map(s => ({ seed: s.seed, acts: s.acts })) };
+  const saved = { v: 3, seasons: year.map(s => ({ seed: s.seed, acts: s.acts, r: s.r })) };
   const y = await open(size, lang, { key: SIM.SAVE_KEY, value: JSON.stringify(saved) });
   try {
-    await y.page.click('#play'); await until(y.page, () => window.advisorsState().screen === 'garden', null, 'year garden');
+    // a finished year is not a finished village (year two follows): its garden is behind 'stay in the garden'
+    await y.page.click(await y.page.isVisible('#stayGarden') ? '#stayGarden' : '#play'); await until(y.page, () => window.advisorsState().screen === 'garden', null, 'year garden');
     const s = await st(y.page);
     ok(s.garden.year === SIM.yearEnding(year[3]) && s.garden.regions.length >= 3, `${where}: the year's garden (${s.garden.year}, ${s.garden.regions})`);
     const title = await y.page.textContent('#endTitle');
@@ -208,19 +216,19 @@ for (const size of sizes) for (const lang of ['en', 'tr']) {
     let s = await st(page);
     ok(s.fx.includes('day'), 'sound: the first day is announced');
     await sleep(600); s = await st(page);
-    while (s.card.kind === 'news' || s.card.kind === 'winter') { await page.evaluate(() => window.advisorsPlay(['n'])); s = await st(page); }
+    while (!SIM.DECIDE.has(s.card.kind)) { await page.evaluate(() => window.advisorsPlay(['n'])); s = await st(page); }
     await act('pick', () => tapAt(page, s.panels.right.x, s.panels.right.y), { wait: 120 });
     // a tap while the chosen card is still leaving chooses nothing, and says so softly
     await act('early', () => tapAt(page, s.panels.left.x, s.panels.left.y), { wait: 300, alone: false });
     await sleep(500); s = await st(page);
-    while (s.card.kind === 'news' || s.card.kind === 'winter') { await page.evaluate(() => window.advisorsPlay(['n'])); s = await st(page); }
+    while (!SIM.DECIDE.has(s.card.kind)) { await page.evaluate(() => window.advisorsPlay(['n'])); s = await st(page); }
     await act('nudge', async () => { await page.mouse.move(s.cardAt.x, s.cardAt.y); await page.mouse.down(); await page.mouse.move(s.cardAt.x + 30, s.cardAt.y, { steps: 3 }); await page.mouse.up(); });
     await act('back', () => page.evaluate(({ x, y }) => { const c = document.querySelector('canvas'); const ev = (t, dx) => c.dispatchEvent(new PointerEvent(t, { pointerId: 7, clientX: x + dx, clientY: y, bubbles: true })); ev('pointerdown', 0); ev('pointermove', 40); ev('pointercancel', 40); }, s.cardAt));
     await act('pause', () => page.click('#pause'));
     await act('resume', () => page.click('#resume'));
     await sleep(300);
     // a consequence card arriving: news
-    for (let k = 0; k < 40; k++) { s = await st(page); if (s.card?.kind === 'news') break; await page.evaluate(a => window.advisorsPlay([a]), year[0].acts[s.acts]); }
+    for (let k = 0; k < 40; k++) { s = await st(page); if (s.card?.kind === 'news') break; await page.evaluate(a => window.advisorsPlay([a]), legalAct(s, year[0].acts[s.acts])); }
     if (s.card?.kind === 'news') { await sleep(700); await act('news', () => page.keyboard.press('Enter'), { wait: 400 }); } else ok(false, 'sound: no news card reached');
     await act('pause', () => page.click('#pause'));
     await act('leave', () => page.click('#toMenu'));
@@ -231,7 +239,7 @@ for (const size of sizes) for (const lang of ['en', 'tr']) {
     await act('sound', () => page.click('#sound'), { expectCue: false });
     await act('sound', () => page.click('#sound'));
     await act('play', () => page.click('#play'));
-    await page.evaluate(acts => window.advisorsPlay(acts), year[0].acts);
+    await playOut(page, year[0].acts);
     await until(page, () => window.advisorsState().screen === 'garden', null, 'garden');
     ok((await st(page)).fx.includes('garden'), 'sound: the garden opens with its chord');
     await sleep(500);
@@ -263,7 +271,291 @@ for (const size of sizes) for (const lang of ['en', 'tr']) {
   console.log(`voices offline: warm peak ${v.w0.peak.toFixed(3)} rms ${v.w0.rms.toFixed(4)}; cool peak ${v.c0.peak.toFixed(3)} rms ${v.c0.rms.toFixed(4)}; apart ${v.apart.toFixed(3)}; at full blur ${v.same}`);
   await ctx.close();
 }
+} // !ONLY
 
+// ---------------------------------------------------------------- round 3
+// Each line here was run against the round-2 page first and failed (scratchpad record in NOTES.md).
+const V3 = acts => ({ key: SIM.SAVE_KEY, value: JSON.stringify(acts) });
+// The first point in a careful-or-other bot's season (rules 3) where `pred` holds: its save.
+function findSave(pred, bots = ['always-warm', 'careful', 'random', 'always-cool', 'watcher'], seeds = 300) {
+  for (const name of bots) for (let seed = 1; seed < seeds; seed++) {
+    const s = SIM.newSeason(seed), r = SIM.rng(seed ^ 0x5bd1e995);
+    for (let k = 0; !s.done && k < 400; k++) {
+      const c = SIM.card(s);
+      if (pred(s, c)) return { seed, name, s, save: { v: 3, seasons: [{ seed, acts: s.acts.slice(), r: s.r }] } };
+      if (!SIM.DECIDE.has(c.kind)) { SIM.act(s, 'n'); continue; }
+      let p = BOTS[name](s, c, r); if (p === 'L') p = SIM.sides(s).left; else if (p === 'R') p = SIM.sides(s).right;
+      SIM.act(s, legal(s, p));
+    }
+  }
+  return null;
+}
+const decide = c => SIM.DECIDE.has(c.kind);
+const R3ONLY = process.argv[4] ?? '', want = name => !R3ONLY || name.includes(R3ONLY); // r3 <part of a name>: those alone
+async function r3(name, size, save, fn, extra = '') {
+  if (!want(name)) return;
+  const o = await open(size, 'en', save ? V3(save) : null, extra);
+  try { await fn(o); ok(o.errors.length === 0, `r3 ${name}: page errors: ${o.errors.join(' | ')}`); }
+  catch (e) { ok(false, `r3 ${name}: ${e.message}`); }
+  await o.ctx.close();
+}
+const toPlay = async page => { await page.click('#play'); await until(page, () => window.advisorsState().screen === 'play', null, 'play'); await sleep(700); };
+const stored = page => page.evaluate(k => JSON.parse(localStorage.getItem(k)), SIM.SAVE_KEY);
+const P = { width: 390, height: 844 };
+{
+  // 1. a side the village cannot pay is shown with its shortfall, and a tap on it does nothing
+  const f = findSave((s, c) => { const o = decide(c) && SIM.options(s); return o && (o.w.ok !== o.c.ok); });
+  ok(!!f, 'r3 disabled: a season with an unpayable side exists');
+  if (f) await r3('disabled', P, f.save, async ({ page }) => {
+    await toPlay(page);
+    const s = await st(page), bad = ['left', 'right'].find(k => s.options?.[k] && !s.options[k].ok), good = bad === 'left' ? 'right' : 'left';
+    ok(!!bad, `r3 disabled: the page marks the unpayable side (${JSON.stringify(s.options)})`);
+    if (!bad) return;
+    ok(/needs \d+ · you have \d+/.test(s.options[bad].short ?? ''), `r3 disabled: its shortfall is written ("${s.options[bad].short}")`);
+    ok(await page.getAttribute(`#choices [data-side=${bad}]`, 'aria-disabled') === 'true', 'r3 disabled: its DOM choice is disabled');
+    await tapAt(page, s.panels[bad].x, s.panels[bad].y); await sleep(900);
+    ok((await st(page)).acts === s.acts, 'r3 disabled: a tap on it chooses nothing');
+    await page.keyboard.press(bad === 'left' ? 'ArrowLeft' : 'ArrowRight'); await sleep(900);
+    ok((await st(page)).acts === s.acts, 'r3 disabled: its arrow key chooses nothing');
+    await tapAt(page, s.panels[good].x, s.panels[good].y); await sleep(900);
+    ok((await st(page)).acts === s.acts + 1, 'r3 disabled: the payable side is chosen');
+  });
+  // 2. neither side payable: the third course waits; a helper's idea is a third course too
+  for (const kind of ['wait', 'idea']) {
+    const g = findSave((s, c) => { const o = decide(c) && SIM.options(s); return o?.t?.kind === kind && o.t.ok; });
+    ok(!!g, `r3 third ${kind}: a season offering it exists`);
+    if (g) await r3(`third ${kind}`, P, g.save, async ({ page }) => {
+      await toPlay(page);
+      const s = await st(page);
+      ok(s.options?.third?.kind === kind && await page.isVisible('#third'), `r3 third ${kind}: the third course is offered (${JSON.stringify(s.options?.third)})`);
+      await page.click('#third', { timeout: 3000 }); await sleep(900);
+      const after = await stored(page);
+      ok(after.seasons[0].acts.length === s.acts + 1 && after.seasons[0].acts.at(-1) === 't', `r3 third ${kind}: it is taken and saved`);
+    });
+  }
+  // 3. the prompt and named choices in the DOM; Enter on a choice chooses it; a held key chooses once (F4)
+  await r3('dom choices', P, null, async ({ page }) => {
+    await toPlay(page);
+    let s = await st(page);
+    ok((await page.textContent('#prompt'))?.includes(s.card.line), `r3 dom: the prompt is the card's line`);
+    const names = await page.$$eval('#choices button', bs => bs.map(b => ({ side: b.dataset.side, text: b.textContent })));
+    ok(names.length >= 2 && names[0].side === 'left' && names[1].side === 'right' && names[0].text.includes(s.texts.left.text) && names[1].text.includes(s.texts.right.text), `r3 dom: the choices are named in screen order (${JSON.stringify(names)})`);
+    await page.focus('#choices [data-side=right]'); await page.keyboard.press('Enter'); await sleep(1000);
+    ok((await st(page)).acts === 1, 'r3 dom: Enter on a named choice chooses it');
+    for (let k = 0; k < 10; k++) { s = await st(page); if (decide(s.card)) break; await page.evaluate(() => window.advisorsPlay(['n'])); await sleep(200); }
+    await sleep(500); s = await st(page);
+    await page.evaluate(async () => {
+      const key = repeat => dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', repeat, bubbles: true }));
+      key(false); for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); key(true); }
+    });
+    await sleep(300);
+    ok((await st(page)).acts === s.acts + 1, `r3 F4: a held arrow makes one act (${(await st(page)).acts - s.acts})`);
+    // F8: a press begun while a card leaves chooses nothing on the next card
+    for (let k = 0; k < 10; k++) { s = await st(page); if (decide(s.card) && !s.busy) break; await page.evaluate(() => window.advisorsPlay(['n'])); await sleep(300); }
+    await sleep(600); s = await st(page);
+    await page.mouse.click(s.panels.left.x, s.panels.left.y);
+    await sleep(60); await page.mouse.move(s.panels.right.x, s.panels.right.y); await page.mouse.down();
+    await sleep(1400); await page.mouse.up(); await sleep(600);
+    ok((await st(page)).acts === s.acts + 1, `r3 F8: a press across two cards adds no act to the second (${(await st(page)).acts - s.acts})`);
+  });
+  // 4. exact numbers: what a side shows is what the village gets (F9), and news shows its source
+  await r3('exact', P, null, async ({ page }) => {
+    await toPlay(page);
+    let bad = [], seen = 0, news = 0, sums = 0;
+    for (let k = 0; k < 40; k++) {
+      const s = await st(page); if (s.done || s.screen !== 'play') break;
+      const side = decide(s.card) ? (s.options?.left?.ok === false ? 'right' : 'left') : null;
+      const shown = side ? s.deltas?.[side] : s.deltas?.n, before = s.vil;
+      // a card read without choosing prints its exact change, on the card and in the prompt (owner's note 8)
+      if (!side) { const p = await page.textContent('#prompt'); for (const q of ['g', 'c', 'f', 'ch']) if (shown?.[q]) { sums++; const w = `${shown[q] > 0 ? '+' : '\u2212'}${Math.abs(shown[q])} ${({ g: 'grain', c: 'coins', f: 'people', ch: 'cheer' })[q]}`; if (!p.includes(w) || !s.sub?.includes(w)) bad.push(`${s.card.id} does not print ${w}`); } }
+      if (!side && s.card.kind === 'news') { news++; if (!/From day \d+/.test(await page.textContent('#prompt'))) bad.push(`news ${s.card.id} has no source`); }
+      if (side) await page.evaluate(sd => window.advisorsPlay([window.advisorsState().sides[sd]]), side); else await page.evaluate(() => window.advisorsPlay(['n']));
+      const after = (await st(page)).vil, got = { g: after.grain - before.grain, c: after.coins - before.coins, f: after.folk - before.folk, ch: after.cheer - before.cheer };
+      seen++;
+      for (const q of ['g', 'c', 'f', 'ch']) if ((shown?.[q] ?? 0) !== got[q]) bad.push(`${s.card.id} ${side ?? 'n'} ${q}: shown ${shown?.[q] ?? 0}, got ${got[q]}`);
+    }
+    ok(seen > 20 && sums > 0 && !bad.length, `r3 8 9 F9: every shown change is the change made, and quiet cards print theirs (${seen} cards, ${news} news, ${sums} printed): ${bad.slice(0, 4).join('; ')}`);
+  });
+  // 5. the forecast strip, the day-before warning, the aim, the winter folk count
+  const w = findSave((s, c) => decide(c) && SIM.forecast(s).warn);
+  ok(!!w, 'r3 forecast: a season with a winter warning exists');
+  if (w) await r3('forecast', P, w.save, async ({ page }) => {
+    await toPlay(page);
+    const s = await st(page), text = await page.textContent('#forecast').catch(() => '');
+    ok(s.forecast?.warn === true && /Tomorrow the store won't last/.test(text), `r3 2: the day-before warning shows ("${text}")`);
+  });
+  await r3('aim', P, null, async ({ page }) => {
+    await toPlay(page);
+    const text = await page.textContent('#forecast').catch(() => '');
+    ok(/in \d+ days · needs \d+ sacks/.test(text) && /Aim: no family leaves/.test(text), `r3 2 14: the forecast and the season's aim at the start ("${text}")`);
+  });
+  const wc = findSave((s, c) => c.kind === 'winter');
+  if (wc) await r3('winter card', P, wc.save, async ({ page }) => {
+    await toPlay(page);
+    const text = await page.textContent('#prompt');
+    ok(/\d+ people \(\d+ families\)/.test(text), `r3 2: the winter card counts the folk ("${text}")`);
+  });
+  // 6. a finished season: the main button goes on in the village; a new village is behind a confirm
+  const done1 = playYear('careful', 5, undefined, 1);
+  const doneSave = { v: 3, seasons: [{ seed: 5, acts: done1[0].acts, r: 3 }] };
+  // the garden's reveal: the camera starts over the centre and settles on the keeper; under reduced motion it starts there
+  if (want('reveal')) for (const motion of ['no-preference', 'reduce']) {
+    const o = await open(P, 'en', V3(doneSave), '', { reducedMotion: motion });
+    try {
+      await o.page.click('#stayGarden'); await until(o.page, () => window.advisorsState().screen === 'garden', null, 'garden');
+      const k0 = (await st(o.page)).garden.keeper.y; await sleep(2500); const k1 = (await st(o.page)).garden.keeper.y;
+      if (motion === 'reduce') ok(Math.abs(k0 - k1) < 3, `r3 6 reduced motion: the garden opens on the keeper, still (${k0} then ${k1})`);
+      else ok(k0 - k1 > 60, `r3 6: the garden opens with the camera settling on the keeper (${k0} then ${k1})`);
+      ok(o.errors.length === 0, `r3 reveal ${motion}: page errors: ${o.errors.join(' | ')}`);
+    } catch (e) { ok(false, `r3 reveal ${motion}: ${e.message}`); }
+    await o.ctx.close();
+  }
+  // the year's close tells the lights' meaning in a dawn year, not in a tangled one (STORY.md)
+  for (const [bot, told] of [['careful', true], ['random', false]]) {
+    const yr = playYear(bot, 5);
+    await r3(`year told ${bot}`, { width: 320, height: 568 }, { v: 3, seasons: yr.map(q => ({ seed: q.seed, acts: q.acts, r: q.r })) }, async ({ page }) => {
+      await page.click('#stayGarden'); await until(page, () => window.advisorsState().screen === 'garden', null, 'garden'); await sleep(300);
+      const line = await page.textContent('#endLine');
+      await sleep(400); await layoutOk(page, `r3 year told ${bot} 320x568`);
+      ok(/no light of its own/.test(line) === told, `r3 year: ${bot}'s year ${told ? 'tells' : 'does not tell'} the lights' meaning ("${line}")`);
+    });
+  }
+  await r3('continue', P, doneSave, async ({ page }) => {
+    const main = await page.textContent('#play');
+    ok(/season 2/i.test(main), `r3 13: the main button goes on to season 2 ("${main}")`);
+    ok(await page.isVisible('#newVillage') && !(await page.getAttribute('#newVillage', 'class') ?? '').includes('main'), 'r3 13: a new village is a small control');
+    await page.click('#newVillage'); await sleep(200);
+    ok(await page.isVisible('#leaveAsk') && (await stored(page)).seasons[0].acts.length === done1[0].acts.length, 'r3 13: it asks first and changes nothing');
+    await page.click('#leaveNo'); await sleep(200);
+    ok(!(await page.isVisible('#leaveAsk')), 'r3 13: No keeps the village');
+    await page.click('#play'); await until(page, () => window.advisorsState().season === 2 && window.advisorsState().screen === 'play', null, 'season 2');
+    ok((await st(page)).days === 16, 'r3 13: season 2 has 16 days');
+  });
+  // 7. F2: two tabs; B starts a new village and chooses; A's later "new village" must not erase B's choice, even when
+  // A never heard B's writes (its storage events blocked)
+  // 7. F2: two tabs on a finished season. A opens "new village"; meanwhile B starts a new village and chooses. A's
+  // confirm must not erase B's choice: with storage events heard (A takes up B's village, its confirm closes) and
+  // with them never heard (A's Yes finds the stored save changed and takes it up instead).
+  for (const heard of [true, false]) if (want('F2')) {
+    const what = heard ? 'events heard' : 'events unheard';
+    const o = await open(P, 'en', V3(doneSave));
+    try {
+      const a = o.page, b = await o.ctx.newPage(); b.on('pageerror', e => o.errors.push(String(e)));
+      await b.goto(`${base}/advisors/?lang=en&seed=5&labRunSource=agent`); await until(b, () => window.advisorsState?.().screen === 'menu', null, 'B menu');
+      if (!heard) await a.evaluate(() => Object.defineProperty(StorageEvent.prototype, 'key', { get: () => null }));
+      await a.click('#newVillage');
+      await b.click('#newVillage'); await b.click('#leaveYes'); await until(b, () => window.advisorsState().screen === 'play', null, 'B play'); await sleep(600);
+      await b.evaluate(() => window.advisorsPlay([window.advisorsState().sides.right]));
+      const bs = await stored(b); await sleep(300);
+      if (heard) ok(!(await a.isVisible('#leaveYes')), `r3 F2 ${what}: A's confirm closes when it takes up B's village`);
+      else await a.click('#leaveYes');
+      await sleep(900);
+      const after = await stored(a), as = await st(a);
+      ok(bs.seasons.length === 1 && bs.seasons[0].acts.length === 1 && JSON.stringify(after) === JSON.stringify(bs) && as.acts === 1, `r3 F2 ${what}: B's new village and its choice survive (${JSON.stringify(after.seasons.map(x => x.acts.length))}, A shows ${as.acts} acts)`);
+      ok(o.errors.length === 0, `r3 F2 ${what}: page errors: ${o.errors.join(' | ')}`);
+    } catch (e) { ok(false, `r3 F2 ${what}: ${e.message}`); }
+    await o.ctx.close();
+  }
+  // 8. F3: a refused write is shown, kept in memory, and retried
+  await r3('unsaved', P, null, async ({ page }) => {
+    await toPlay(page);
+    await page.evaluate(k => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (key, v) { if (key === k && window.__fail) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, key, v); }; window.__fail = true; }, SIM.SAVE_KEY);
+    await page.evaluate(() => window.advisorsPlay([window.advisorsState().sides.right]));
+    await sleep(300);
+    ok((await st(page)).unsaved === true && await page.isVisible('#unsaved'), 'r3 F3: a refused write is shown');
+    ok((await stored(page)).seasons[0].acts.length === 0, 'r3 F3: (the write was refused)');
+    await page.evaluate(() => { window.__fail = false; }); await sleep(2600);
+    const s = await st(page);
+    ok(s.unsaved === false && !(await page.isVisible('#unsaved')) && (await stored(page)).seasons[0].acts.length === s.acts, 'r3 F3: the retry saves it and the notice goes');
+  });
+  // 9. F11: the keyboard reaches a resident and hears both accounts
+  await r3('garden keys', P, doneSave, async ({ page }) => {
+    await page.click('#stayGarden').catch(() => page.evaluate(() => window.advisorsGarden?.()));
+    await until(page, () => window.advisorsState().screen === 'garden', null, 'garden'); await sleep(800);
+    let s = await st(page), target = s.garden.people[0];
+    for (let k = 0; k < 40 && target; k++) {
+      s = await st(page); target = s.garden.people.find(p => p.id === target.id); const dx = target.x - s.garden.keeper.x, dy = target.y + 18 - s.garden.keeper.y;
+      if (Math.hypot(dx, dy) < 50) break;
+      await page.keyboard.press(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'ArrowRight' : 'ArrowLeft') : (dy > 0 ? 'ArrowDown' : 'ArrowUp')); await sleep(450);
+    }
+    await page.keyboard.press('Enter'); await sleep(300);
+    const b1 = (await st(page)).garden.bubble;
+    await page.keyboard.press('Enter'); await sleep(300);
+    const b2 = (await st(page)).garden.bubble;
+    ok(b1?.kind === 'person' && !b1.later && b2?.later === true && (await page.textContent('#say')) === b2.text, `r3 F11: Enter twice by a resident: their account, then what came later (${JSON.stringify([b1, b2])})`);
+  });
+  // 10. F18: a door or wall is hit at its drawn centre (foot, angle and size, computed here)
+  const walled = playYear('always-cool', 1, undefined, 1);
+  await r3('wall hit', { width: 1280, height: 800 }, { v: 3, seasons: [{ seed: 1, acts: walled[0].acts, r: 3 }] }, async ({ page }) => {
+    await page.click('#stayGarden').catch(() => {}); await until(page, () => window.advisorsState().screen === 'garden', null, 'garden'); await sleep(1500);
+    const n = ((await st(page)).garden.walls ?? []).filter(q => q.foot).length;
+    let hit = 0, tried = 0;
+    for (let k = 0; k < n && tried < 4; k++) {
+      // the keeper walks to each tap and the camera follows, so every wall is placed afresh before its tap
+      await sleep(2500);
+      const s = await st(page), z = s.garden.zoom, q = s.garden.walls.filter(w => w.foot)[k];
+      const a = q.angle + Math.PI / 2, cx = q.foot.x + Math.sin(a) * 27 * z, cy = q.foot.y - Math.cos(a) * 27 * z;
+      if (cx < 20 || cy < 80 || cx > 1260 || cy > 700) continue;
+      tried++; await page.mouse.click(cx, cy); await sleep(300);
+      const b = (await st(page)).garden.bubble; if (b && b.kind === q.kind && b.id === q.id) hit++; else console.log(`F18 miss: ${q.kind} ${q.id} at ${cx.toFixed(0)},${cy.toFixed(0)}: ${JSON.stringify(b)}`);
+    }
+    ok(tried > 0 && hit === tried, `r3 F18: walls hit at their drawn centre (${hit}/${tried} of ${n})`);
+  });
+  // 11. F19: a short square screen still has two usable choices
+  await r3('320x320', { width: 320, height: 320 }, null, async ({ page }) => {
+    await toPlay(page);
+    const s = await st(page);
+    ok(s.rects.panels.left.h > 40 && s.rects.panels.right.h > 40, `r3 F19: both panels usable at 320x320 (${s.rects.panels.left.h}, ${s.rects.panels.right.h})`);
+    await tapAt(page, s.panels.left.x, s.panels.left.y); await sleep(900);
+    ok((await st(page)).acts === 1, 'r3 F19: a tap on a panel chooses at 320x320');
+  });
+  // 12. readability at 320x568: no line squeezed below 14 px through a whole season
+  await r3('320x568 text', { width: 320, height: 568 }, null, async ({ page }) => {
+    await toPlay(page);
+    let min = 99, cards = 0;
+    for (let k = 0; k < 40; k++) {
+      await sleep(250); const s = await st(page); if (s.screen !== 'play' || s.done) break;
+      min = Math.min(min, s.textMin ?? 0); cards++;
+      await page.evaluate(() => { const s = window.advisorsState(); window.advisorsPlay([s.card && ['day', 'ask', 'return'].includes(s.card.kind) ? (s.options?.left?.ok === false ? s.sides.right : s.sides.left) : 'n']); });
+    }
+    ok(cards > 20 && min >= 14, `r3 7: smallest text at 320x568 over ${cards} cards: ${min} px`);
+    await layoutOk(page, 'r3 320x568');
+  });
+  // 13. F22: menu and pause show the same setting
+  await r3('settings', P, null, async ({ page }) => {
+    await page.click('#optsButton'); await page.click('#menuOpts .setting:nth-of-type(3) button:nth-of-type(2)');
+    await toPlay(page); await page.click('#pause'); await sleep(300);
+    const pressed = sel => page.$$eval(`${sel} button`, bs => bs.map(b => b.getAttribute('aria-pressed')));
+    ok(JSON.stringify(await pressed('#menuOpts')) === JSON.stringify(await pressed('#pauseOpts')), 'r3 F22: menu and pause agree');
+  });
+  // 14. F21: an ordinary visit (no agent mark, webdriver false) has no check hooks
+  if (want('F21')) {
+    const ctx = await browser.newContext({ ...(device ?? {}), viewport: P });
+    await ctx.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
+    const page = await ctx.newPage();
+    await page.goto(`${base}/advisors/?lang=en`); await page.waitForFunction(() => document.querySelector('#play')?.textContent, null, { timeout: 15000 });
+    ok(await page.evaluate(() => typeof window.advisorsPlay === 'undefined' && typeof window.advisorsState === 'undefined'), 'r3 F21: no check hooks on an ordinary visit');
+    await ctx.close();
+  }
+  // 15. a round-2 save mid-season: it loads under its old rules, finishes in 12 days, goes on into a 16-day season,
+  // and the round-2 key is never written
+  if (want('v2')) {
+    const r2 = playYear('random', 5, { r: 2 }, 1)[0], half = r2.acts.slice(0, 9), v2 = JSON.stringify({ v: 2, seasons: [{ seed: 5, acts: half }] });
+    const o = await open(P, 'en', { key: 'advisors:season:v2', value: v2 });
+    try {
+      const page = o.page; await toPlay(page);
+      ok((await st(page)).days === 12 && (await st(page)).forecast === null, 'r3 v2: a round-2 season keeps 12 days and no forecast');
+      await page.evaluate(a => window.advisorsPlay(a), r2.acts.slice(9));
+      await until(page, () => window.advisorsState().screen === 'garden', null, 'v2 garden');
+      await page.click('#again'); await until(page, () => window.advisorsState().season === 2 && window.advisorsState().screen === 'play', null, 'v2 season 2');
+      const s = await st(page), sv = await stored(page);
+      ok(s.days === 16 && sv.v === 3 && sv.seasons[0].r === 2 && sv.seasons[1].r === 3, `r3 v2: it goes on into a 16-day season (${s.days}, ${JSON.stringify(sv.seasons.map(x => x.r))})`);
+      ok(await page.evaluate(() => localStorage.getItem('advisors:season:v2')) === v2, 'r3 v2: the round-2 key is untouched');
+      ok(o.errors.length === 0, `r3 v2: page errors: ${o.errors.join(' | ')}`);
+    } catch (e) { ok(false, `r3 v2: ${e.message}`); }
+    await o.ctx.close();
+  }
+}
 await browser.close(); server.close();
 console.log(`\n${which}: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

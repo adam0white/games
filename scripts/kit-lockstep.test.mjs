@@ -67,3 +67,21 @@ test('the frame edge: the last tick at tick + ahead is filed, one past it is ref
   assert.equal(ls.receive(frame(1, 98, 3)), true);
   assert.equal(ls.receive(frame(1, 99, 3)), false);
 });
+
+test('a truncated frame leaves no input, acknowledgment, or checksum behind', () => {
+  const frame = [1, 6, 0, 25, 6, 3, 2, 31, 32, -1, 1, 33];
+  const fresh = lockstep({ id: 1 });
+  fresh.check(0, 24);
+  const before = fresh.stats;
+  assert.equal(fresh.receive(frame), true);
+  for (let end = 0; end < frame.length; end++) {
+    const ls = lockstep({ id: 1 });
+    ls.check(0, 24);
+    assert.equal(ls.receive(frame.slice(0, end)), false, `truncated at ${end}`);
+    assert.deepEqual(ls.stats, before, `state after truncation at ${end}`);
+    assert.equal(ls.mismatch, null);
+    assert.equal(ls.receive(frame), true);
+    assert.deepEqual(ls.stats, fresh.stats);
+    assert.equal(ls.mismatch, fresh.mismatch);
+  }
+});

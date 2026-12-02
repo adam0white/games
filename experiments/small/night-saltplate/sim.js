@@ -1,3 +1,4 @@
+import { fnv1a } from '../../kit/seed.js';
 const STEP = 1 / 60;
 const GRAIN_COUNT = 460;
 const POWDER_COUNT = 240;
@@ -894,8 +895,7 @@ for (const shape of Object.keys(SHAPES)) {
   for (const mode of SHAPES[shape].modes.slice(1)) if (!NOT_DAILY.has(mode.id)) DAILY_POOL.push([shape, mode.id]);
 }
 export function dailySpec(day) {
-  let hash = 2166136261;
-  for (const char of String(day)) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0;
+  const hash = fnv1a(day);
   const [shape, mode] = DAILY_POOL[hash % DAILY_POOL.length];
   return { kind: 'modal', daily: day, shape, mode, target: SHAPES[shape].modes.find(item => item.id === mode).d,
     threshold: 0.85, hold: 0.8, id: 'daily-' + day, level: 0, seed: hash };

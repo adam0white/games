@@ -24,6 +24,7 @@
 //   s.events                               what happened since the page last emptied it
 //
 // Tiles are 1 x 1; the player's position is in tile units, centre of tile (i, j) is (i + 0.5, j + 0.5).
+import { mulberry32 as rng } from '../kit/seed.js';
 
 export const DT = 1 / 60;
 export const LIFE = 135; // years on the candle at the start of the run; 150 left a careful player 50 to 90 years, so no
@@ -216,15 +217,7 @@ export const CHAPTERS = [
 ];
 const LOCK_OF = { F: 'free', P: 'push', L: 'leap', D: 'dark', M: 'rewind' };
 
-export function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export { rng }; // kit/seed.js
 const pick = (r, n) => Math.floor(r() * n);
 function shuffle(r, list) {
   for (let i = list.length - 1; i > 0; i--) {
@@ -811,6 +804,7 @@ export function guess(s, i) {
   s.path = []; s.anim = null;
   if (right) s.right++;
   else s.life -= wrongCost(s);
+  s.score = s.right * SELF_POINTS;
   s.events.push({ type: 'guess', i, right, proven: s.proven, chapter: s.chapter, cost: right ? 0 : wrongCost(s) });
   if (s.life <= 0) { fade(s, right); return right; }
   record(s, right);

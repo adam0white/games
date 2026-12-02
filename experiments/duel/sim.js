@@ -78,6 +78,7 @@ export function step(s, inputs) {
       s.d = DUELS[s.kind].init({ r: Math.floor(rand(s.box) * 4294967296) >>> 0 || 7 });
       s.d.t = 0;
       s.events.push({ e: 'go', kind: s.kind });
+      if (s.kind === 'snap') s.events.push({ e: 'turn', same: s.d.same }); // the first pair sounds like every later one
     }
     return;
   }
@@ -281,7 +282,8 @@ const hockey = {
       d.wait -= DT;
       if (d.wait <= 0) { d.puck.vy = d.serve === 0 ? H.serve : -H.serve; d.puck.vx = (rand(d.box) - 0.5) * 0.5; }
     }
-    const pk = d.puck, N = 4, h = DT / N;
+    // Before the serve the paddles move and the seed stays put: no hits, no goals (2026-12-02).
+    const pk = d.puck, N = d.wait > 0 ? 0 : 4, h = DT / 4;
     for (let n = 0; n < N; n++) {
       pk.x += pk.vx * h; pk.y += pk.vy * h;
       if (pk.x < H.puck) { pk.x = H.puck; pk.vx = Math.abs(pk.vx) * H.e; ev.push({ e: 'wall' }); }

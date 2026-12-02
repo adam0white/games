@@ -1,10 +1,10 @@
 # Two Advisors: notes
 
-Built 2026-11-30 on branch exp/advisors from DESIGN.md. Address: /advisors/. Listed in experiments/experiments/catalog.js (EXPERIMENTS), not in the small games. Round 2 (same day) applied the reviewers' fix list: endings read outcomes, per-card sides, winter, dilemmas, honest blur, reviewed words, and the phone review items A to G.
+Built 2026-11-30 on branch exp/advisors from DESIGN.md. Address: /advisors/. Listed in experiments/experiments/catalog.js (EXPERIMENTS) until round 3; since 2026-12-02 a small game in experiments/small/catalog.js (SMALL, no `of`: a village has no fixed level count), at the same address. Round 2 (same day) applied the reviewers' fix list: endings read outcomes, per-card sides, winter, dilemmas, honest blur, reviewed words, and the phone review items A to G.
 
 ## Files
 
-- sim.js: the season, pure and seeded. 20 situations (15 classics, 3 dilemmas, 2 where the warm light overreaches), 12 days, winter on days 10 to 12, delayed consequences (news and asks), the blur, the heart, the garden, the ending, the versioned save.
+- sim.js: the season, pure and seeded. 20 situations (15 classics, 3 dilemmas, 2 where the warm light overreaches), 12 days, winter on days 10 to 12, delayed consequences (news and asks), the blur, the heart, the garden, the ending, the versioned save. Since round 3 these are rules 2 (old saves); the game now runs rules 3: 16 days, winter on days 14 to 16, two years of four seasons.
 - words.js: English and Turkish (same keys; check.mjs compares them and pins the reviewers' exact strings).
 - art.js: canvas drawing in a dusk palette.
 - index.html: the page. Tap a side or drag the card. News and winter cards: tap anywhere. The season saves after every act under SAVE_KEY and resumes on Continue; there is no restart inside a season.
@@ -12,7 +12,7 @@ Built 2026-11-30 on branch exp/advisors from DESIGN.md. Address: /advisors/. Lis
 - voice.js: the two lights' voices: voiceParams (pure) and sing (Web Audio).
 - golden-v1.json: six round-1 saves and what they replayed to, made from the round-1 code; the v1 migration check reads it.
 - bots.mjs: ten bots, a season table and a year table, with assertions. `node experiments/advisors/bots.mjs [seasons]`.
-- check.mjs: pass lines 3, 4, 5 and 7, the year, the late season, sound, the garden layout and the words, with known-bad cases. `--mutate=noblur|orphan|unversioned` must exit 1.
+- check.mjs: pass lines 3, 4, 5 and 7, the year, the late season, sound, the garden layout and the words, with known-bad cases. `--mutate=noblur|orphan|unversioned|forgive|widow|colourmarks|restartmain|fruitxy` must each exit 1.
 - browser.mjs: one browser per run (`PLAYWRIGHT=<dir> node experiments/advisors/browser.mjs chromium|webkit`, `SHOTS=<dir>` for pictures): every screen of a year at 320x568, 390x844, 844x390 (and the iPhone 13 page area 390x664 on WebKit), English and Turkish, and every action's sound.
 
 ## Design after round 2
@@ -128,3 +128,82 @@ Unverified or open:
 - After the year: "Start a new village" begins again from nothing. Open: a "next year" that keeps the garden, or a shelf of finished years.
 - A tapped person's later fact needs two taps on the same person while the first answer shows; no hint says so.
 - The page's inline module script is unchanged (not moved to a file); no _headers added here (PR 610 adds it).
+
+## 2026-12-01: exact numbers (tester t1, note #293, answering #283)
+
+The tester asked for clear amounts: exactly what a choice costs and exactly how much the village has, for example coins and sacks. Until now a choice showed only an icon with a plus or minus mark, and the store showed only as pictures (sacks, coins, houses).
+
+What changed:
+- A new setting, "Numbers" (`numbers`, on or off, default on, key `advisors:set:numbers`, recorded through `kit/settings.js`). With it on:
+  - a row under the day shows the store in numbers: grain sacks, coins, folk and cheer. A number that just changed glows for a moment. The numbers come from the state (`s.vil`), not the eased village picture, so they are exact the moment a choice lands.
+  - each choice shows its immediate amount beside the icon ("+4", "−1"). Both panels use the same size, colour rule and place, so the numbers add no tell between the warm and the cool light. Only immediate effects get a number. A "comes back later" mark stays a picture, and the heart is never shown (DESIGN.md: "a flame, never a number").
+- With it off, the page is as before (the sign marks and the 50 px HUD).
+- No sim change, so `golden-v1.json` and the bots are untouched.
+
+Checked: `check.mjs` 39/39. `browser.mjs` chromium 240/242 and webkit 305/306. The same failures occur on unchanged main ("the drawn lantern reaches its level late in the season" on both engines, and the chromium sound level at the destination), so this change did not cause them. Screenshots read by eye at 320x568 and 390x844 in English and Turkish: the row fits beside the pause button, and the amounts sit beside their icons. New phone check `advisors numbers`: after two real taps on panels the row equals the village, the amounts read +n or −n, and with the setting off there is no row and the HUD is 50 px. Known bad: drawing the row from the eased picture (`dispVil`) fails it (`g: 17` against the state).
+
+Not verified: whether numbers change how people choose. The lab records carry the setting in each run's start (`numbers`), so a later read can compare. Also unverified: real phones, and whether the Turkish "Sayılar" label reads naturally.
+
+## Round 3 (2026-12-02, branch exp/advisors-r3): decisions
+
+
+- Rules versions, not regenerated goldens. `RULES[2]` (12 days, winter 10, costs forgiven, one sack a family) replays round-1 and round-2 saves; `RULES[3]` is the game now (16 days, winter 14, every cost real, two missing sacks send one family, news read before the winter meal, 6 starting coins). Each saved season carries its `r`. golden-v1.json is unchanged. golden-v2.json (new) holds 48 round-2 saves with what the round-2 code replayed them to (`expect`), and check.mjs replays every season of each and compares cards met, village, garden and ending.
+- F7 applies to old saves too: a departure is recorded once, where round 2 sometimes took folk without one or counted one with no folk left to go. Old saves keep their cards, village, garden and ending; only the count of empty homes changes (seeds 17, 29, 53 of golden-v1 and 41 seasons of golden-v2). A hungry winter day (one missing sack) costs cheer under rules 3 only.
+- Save v3 under `advisors:season:v3`; the page reads v3, then v2, then v1, copies the first it finds to v3 and leaves the old key in place.
+- Costs are real (complaint 1). A course the village cannot pay is refused; with neither side payable a third course ('t') waits. Bots take only courses they can pay: a refused side falls to the other side, then to 't'.
+- Overreach (travellers, sorry): the sun's course sends a family away when its news arrives (a departure with its own words), and moves the lights by 0 under rules 3.
+- Each season deals one trap card (an overreach, or a dilemma whose urgent side is the moon's) by day 10, so its departure lands inside the season and blind giving costs a family.
+- The roof costs 2 coins (was 3): at 3, with real costs, a careful keeper who met the roof and its follow-up early lost a family for want of coins in 7% of seasons.
+- The heart runs -40 to 40 (was 24): with 16 days the warm and cool keepers pinned the lantern on the last four days.
+- Good-vs-better cards (fallow: the moon's plough is better; beams: the sun's own hands are better). The court ending does not count a tree planted on a better card's moon side.
+- Returners: the beekeeper only (autumn, day 3). The potter, carter and rival were cut for this round.
+- Aims: stay (no family leaves), trees 5, help 6, dawn 3. Season tests: late frost, dry weeks, early frost, deep winter.
+- Two years, 8 seasons; a story card on the last day of seasons 4 (the telling) and 8 (the lamp).
+- Bot pass lines relaxed, each with its reason: always-cool court at least 99% (the moon's own course can be unpayable); repent mended at least 90% (a late wall can stay unmended); tap-right complete gardens under 1% (an unpayable sun course falls to the moon and can dodge the trap); random and tap-left at most 1 in 5000 seasons over a 30000-season sweep (F24: seed 8769 is a legal random orchard).
+- Round 2's pinned lines apples.c, apples.wall, barn.c and fence.c were rewritten for an honest, not cruel, moon (STORY.md); check.mjs pins the new lines.
+- Page decisions: a course the village cannot pay is drawn dimmed and dashed with its shortfall ("needs 3 · you have 1"); the third course is a row under the panels. Today's effects are exact (sim `preview()`, the same transition `choose()` runs); a later effect shows only as a size band while the lights are clear. News and winter cards print their exact change and, for news, the day and choice it came from. In fog the sides are dealt per card and a swap shows as the orbs crossing (an ⇄ under reduced motion).
+- Readability: text floor 14 px; on a portrait phone the card picture gives way when under 110 px, so the courses keep their room; a later-band note gives way before a course would overrun its panel (a shortfall never does). A scratch sweep of 338 cards at 320x568 (EN and TR, two seeds) found 145 overrun panels without these rules and 0 with them. The Turkish shortfall is "{need} gerek · {have} var" for the same reason.
+- The menu continues the village (the main button); "Start a new village" is a small link behind a confirm. A finished year goes on to year two; its garden is behind "stay in the garden".
+- Garden: fruit and blossom seeded by the tree's place in the garden (a tree keeps its apples as the camera moves); a reveal (the dusk lifts, the camera glides from the centre to the keeper); no reveal and no sway under reduced motion. The bubble lets taps through to the garden.
+- At a year's close the garden tells the lights' meaning (STORY.md) in an orchard, open, mended or court year; the court adds that the sun is still at the gate. A tangled or walled year is not told.
+- Not built from the plan: the keeper's secret clues, returners beyond the beekeeper, season words beyond the travellers' card, a grey-violet fog colour and a dawn rim in the garden.
+- Graduated to the small games (experiments/small/catalog.js, kind think, `minRound` 8, assumed, not measured: a season of 16 cards; no `of`); scripts/small-catalog.test.mjs lists it with the uncounted games.
+
+## Round 3: bots (`node experiments/advisors/bots.mjs`, 2000 seasons, rules 3)
+
+| Bot | Endings | Families left a season |
+| --- | --- | --- |
+| always-warm | open 96%, tangle 3% | 1.6 |
+| always-cool | court 100% | 2.7 |
+| tap-right | open 96%, tangle 3% | 1.6 |
+| tap-left | tangle 100% | 1.9 |
+| random | tangle 100% | 1.7 |
+| alternate | tangle 100% | 1.6 |
+| repent | mended 96%, tangle 4% | 1.7 |
+| careful | orchard 99%, open 1% | 0.0 |
+| careful-gifts | orchard 99%, open 1% | 0.0 |
+| cool-then-warm | court 100% | 2.7 |
+| watcher | orchard 99% | 0.0 |
+
+Year table (500 villages, 4 seasons): year gardens careful/watcher orchard 100%, always-warm open 95%, always-cool court 100%, random/tap-left tangle 100%, repent mended 100%. Random, tap-right and tap-left reach no orchard in 2000 seasons; F24's sweep found one legal random orchard in 30000.
+
+## Round 3: checked
+
+- Old code first: the round-3 sim lines failed 20 of 20 on the round-2 sim; the 7 page lines failed 7 of 7 on the round-2 page; the browser r3 section passed 16 and failed 26 on the round-2 page. Mutations forgive, widow, colourmarks, restartmain and fruitxy (with noblur, orphan, unversioned) each exit 1; the clean check exits 0.
+- check.mjs 66/0; bots all pass; browser.mjs on Chromium and WebKit (numbers in the round's report); phone checks `advisors`, `advisors numbers`, `hint advisors`; `npm run check:lane`.
+- golden-v1.json is unchanged; only its empty-home counts differ under F7 (seeds 17, 29, 53), as noted above.
+- Known gap: the F2 fault injection (the old prefix rule) broke the second tab before the race, so the bad case is shown only by the static line and the "unheard" browser mode, not by a clean failing replay.
+
+## Round 3: not checked
+
+- No human play. No real iPhone. Sound not heard (headless levels only). The Turkish has not been read by a native speaker since round 2; every new line was written short in the existing terms.
+- At most two effect icons per side with detail behind a tap (owner's note 7) was not done: sides still show every effect, at most four.
+- The garden's reveal and camera were seen in screenshots only.
+
+## Round 3: open taste calls
+
+1. Picture or room on small phones: the card picture now drops below 110 px (most 320x568 cards have no picture). Keep, or shrink the forecast strip to one line and keep a small picture.
+2. The moon's rewritten lines (apples.c, apples.wall, barn.c, fence.c): honest, not cruel. Keep these, or go back to round 2's harder words.
+3. The shortfall wording: "needs 3 · you have 1" (EN) and "3 gerek · 1 var" (TR), or the longer "sende 1 var".
+4. The garden reveal: dusk lifting with a camera glide (now), a quicker fade only, or none.
+

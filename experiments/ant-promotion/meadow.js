@@ -170,7 +170,7 @@ export function targets(T, way = [0, 0]) {
     if (r.met < 2) continue;
     const share = r.eaten / r.met, o = at(n);
     o[I.wary] = clamp(1.6 * share, 0, 1); o[I.bold] = clamp(0.5 - 2 * share, 0, 1);
-    if (o[I.shake] === null && T.stun[n]) o[I.shake] = clamp(3 * T.stun[n] / r.met, 0, 1);
+    if (o[I.shake] === null) o[I.shake] = clamp(3 * (T.stun[n] || 0) / r.met, 0, 1);
   }
   return out;
 }
@@ -180,7 +180,7 @@ const band = v => Math.sign(v) * Math.floor(Math.abs(v) / 0.25 + 1e-9);
 export function advance(M0, T) {
   if (!(T.time >= MIN_RUN)) return { meadow: M0, counted: false, changes: [] };
   const M = { v: 1, runs: M0.runs + 1, way: (M0.way || [0, 0]).slice(), sp: {}, shown: {} };
-  if (T.runs >= 6) { const l = Math.hypot(T.hx, T.hy) || 1; M.way = M.way.map((w, i) => w + (([T.hx, T.hy][i] / l) - w) * WAY); } // each run's way, as a unit arrow, into the average
+  if (T.runs >= 6) M.way = M.way.map((w, i) => w + ([T.hx, T.hy][i] / T.runs - w) * WAY);
   for (const n in M0.sp) { M.sp[n] = M0.sp[n].slice(); M.shown[n] = (M0.shown[n] || zero()).slice(); }
   for (const [n, goal] of Object.entries(targets(T, M.way))) {
     if (!NAMES.has(n)) continue;

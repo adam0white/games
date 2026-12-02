@@ -31,7 +31,6 @@ export function parts(records) {
 export function replayChain(chain, { stopAtDivergence = false } = {}) {
   const s0 = chain[0].start, notes = [];
   if (s0.sim !== SIM_VERSION) notes.push(`recorded on sim ${s0.sim}; this checkout is sim ${SIM_VERSION}: hashes will not match`);
-  for (let k = 0; k < chain.length; k++) if (chain[k].start.part !== k + 1) notes.push(`part ${k + 1} is missing; replay stops before it`);
   const host = new Host(s0.ants, s0.seed, { colony: !!s0.colony, dayTicks: s0.dayTicks ?? undefined });
   const obs = new Observer(host);
   let divergence = null, checks = 0;
@@ -45,9 +44,10 @@ export function replayChain(chain, { stopAtDivergence = false } = {}) {
     if (host.tick > t) throw new Error(`the record goes back to tick ${t} from ${host.tick} without a restart`);
     while (host.tick < t) { obs.before(); host.step(); obs.after(); }
   };
-  let end = null;
-  for (let k = 0; k < chain.length && chain[k].start.part === k + 1; k++) {
+  let end = null, complete = false;
+  for (let k = 0; k < chain.length; k++) {
     const d = chain[k];
+    if (d.start.part !== k + 1) { notes.push(`part ${k + 1} is missing; replay stops before it`); break; }
     stepTo(d.start.from); check(`part ${d.start.part} start`, d.start.from, d.start.hash);
     for (const ev of d.events ?? []) {
       if (stopAtDivergence && divergence) break;
@@ -63,10 +63,14 @@ export function replayChain(chain, { stopAtDivergence = false } = {}) {
       else if (ev.type === 'dusk') obs.mark(`dusk day ${x.day}: ${x.won ? 'won' : 'lost'}`, host.tick);
     }
     if (d.summary?.tick !== undefined) { stepTo(d.summary.tick); check(d.outcome === 'continued' ? `part ${d.start.part} end` : 'final', d.summary.tick, d.summary.hash); end = d.summary; }
+    if (d.outcome === 'continued') continue;
+    if (k < chain.length - 1) { notes.push(`unexpected parts after part ${k + 1}`); break; }
+    complete = typeof d.outcome === 'string' && d.outcome !== '' && Number.isInteger(d.summary?.tick) && Number.isInteger(d.summary?.hash);
   }
+  if (!complete) notes.push('a contiguous recording with a terminal outcome and final hash is required');
   obs.finish();
   const stats = obs.stats();
-  return { ok: !divergence && checks > 0, divergence, checks, notes, start: s0, summary: end, stats, report: report(s0, end, divergence, checks, notes, stats, chain.length) };
+  return { ok: !divergence && complete, divergence, checks, notes, start: s0, summary: end, stats, report: report(s0, complete ? end : null, divergence, checks, notes, stats, chain.length) };
 }
 
 /** Watches the replay tick by tick. Also used live by the pace gate's bots (pace-gate.mjs), on the same Host calls.
@@ -242,7 +246,7 @@ function report(s0, end, divergence, checks, notes, st, parts) {
   const L = [];
   L.push(`# Cinderhill lab record: ${s0.mode}, seed ${s0.seed}, ${s0.ants} ants${s0.colony ? `, days of ${s0.dayTicks} ticks` : ''}`);
   L.push('', `Sim ${s0.sim}, snapshot format ${s0.snap}, look ${s0.look}, viewport ${JSON.stringify(s0.vp)}, ${parts} part(s), ${sec(st.steps)} of play replayed.`);
-  L.push('', divergence ? `**Replay diverged** at ${divergence.what}, tick ${divergence.tick}: the record says ${divergence.want}, the replay ${divergence.got}. Everything below is from the replay and may not be the game played.` : `**Replay matches**: ${checks} hash checks, all equal.`);
+  L.push('', divergence ? `**Replay diverged** at ${divergence.what}, tick ${divergence.tick}: the record says ${divergence.want}, the replay ${divergence.got}. Everything below is from the replay and may not be the game played.` : `**Replay ${end ? 'matches' : 'incomplete'}**: ${checks} hash checks, all equal.`);
   for (const n of notes) L.push(`- ${n}`);
   if (end) L.push('', `Final: tick ${end.tick}, ${end.workers} workers, ${end.majors} majors, ${end.delivered} loads home, sugar ${end.sugar}, protein ${end.protein}, brood ${end.brood}; orders ${JSON.stringify(end.orders)}; longest play with no order ${sec(end.idleTicks)}${end.daysWon !== null ? `; day ${end.day}, days won ${end.daysWon}` : ''}.`);
   L.push('', '## Per minute', '', '| Min | Tick | Sugar loads | Protein loads | Working | Idle | Other | Queued | Workers | Majors | Eggs / larvae / pupae | Born | Died | Brood lost | Dug |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');

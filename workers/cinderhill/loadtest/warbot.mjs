@@ -33,7 +33,8 @@ function seat(code, team, begin) {
 const all = [];
 for (let r = 0; r < rooms; r++) { const code = named || newCode(); all.push({ code, seats: sides.map((t, i) => seat(code, t, start && i === 0)) }); }
 const t0 = Date.now();
-const done = () => all.every(r => r.seats.every(s => s.host.sim.result || (ticks > 0 && s.host.sim.tick >= ticks) || s.status === 'full' || s.status === 'version'));
+const finished = s => s.host.sim.result || (ticks > 0 && s.host.sim.tick >= ticks);
+const done = () => all.every(r => r.seats.every(s => finished(s) || s.status === 'full' || s.status === 'version'));
 const timer = setInterval(async () => {
   if (!done() && (ticks === 0 || Date.now() - t0 < (ticks / 20 + 30) * 1000)) return;
   clearInterval(timer);
@@ -41,7 +42,8 @@ const timer = setInterval(async () => {
   for (const r of all) {
     let stats = {}; try { stats = await (await fetch(`${http}/room/${r.code.toLowerCase()}/stats`)).json(); } catch { /* the room could not be read */ }
     const line = r.seats.map(s => `${s.status} tick ${s.host.sim.tick} behind ${s.host.behind} sent ${s.sent}${s.host.desync === null ? '' : ` DRIFT at ${s.host.desync}`}${s.host.sim.result ? ` result ${JSON.stringify(s.host.sim.result)}` : ''}`).join(' | ');
-    if (stats.mismatches || r.seats.some(s => s.host.desync !== null || s.status !== 'live')) bad++;
+    if (stats.mismatches || (r.seats.length > 1 && !(stats.compared > 0)) ||
+        r.seats.some(s => !finished(s) || s.host.desync !== null || s.status !== 'live')) bad++;
     console.log(`${r.code}: ${line} || room cmds ${stats.cmds} compared ${stats.compared} mismatches ${stats.mismatches} late ${stats.late} bad ${stats.bad}`);
     for (const s of r.seats) { clearInterval(s.pump); s.link.leave(); }
   }

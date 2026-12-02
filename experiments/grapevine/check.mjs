@@ -12,6 +12,7 @@ import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { solve, walk, step, startState, refuse, ONEWAY, DAILY_TIERS } from './sim.js';
 import { LEVELS } from './levels.js';
+import { tabTo, keyShown } from '../kit/check/keys.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = process.env.SHOTS || join(tmpdir(), 'grapevine-shots');
@@ -35,7 +36,7 @@ const server = createServer(async (req, res) => {
 await new Promise(done => server.listen(0, '127.0.0.1', done));
 const base = `http://127.0.0.1:${server.address().port}`;
 
-const require = createRequire('/Users/abdul/code/human-framework/node_modules/x.js');
+const require = createRequire(process.env.PLAYWRIGHT ? join(resolve(process.env.PLAYWRIGHT), 'x.js') : import.meta.url);
 const { webkit, chromium, devices } = require(process.env.PLAYWRIGHT ? join(resolve(process.env.PLAYWRIGHT), 'playwright') : 'playwright');
 const PHONES = { webkit: [webkit, devices['iPhone 13']], chromium: [chromium, devices['Pixel 7']] };
 const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -201,7 +202,7 @@ async function chapters(page, phone) {
   await tickClear(page, 'the daily village');
   const nb2 = await page.locator('#again').boundingBox();
   assert.ok(nb2.y + nb2.height <= vp.height, 'the daily card fits');
-  // Share today (kit/daycard.js): the share sheet gets the text alone, with the stars, the day and /today/, and no route or hops.
+  // Share today (kit/daycard.js): the share sheet gets the text alone, with the stars, the day and /grapevine/, and no route or hops.
   assert.ok(await page.isVisible('#shareDay'), 'Share today on the daily result');
   const sb = await page.locator('#shareDay').boundingBox(), vb = await page.locator('#share').boundingBox();
   assert.ok(Math.abs(sb.y - vb.y) < 2, 'Share today sits beside the postcard button');
@@ -209,7 +210,7 @@ async function chapters(page, phone) {
   await page.click('#shareDay'); await until(page, () => window.__day.length, 'Share today hands the card to the share sheet');
   const dayCardSent = await page.evaluate(() => window.__day[0]);
   assert.deepEqual(Object.keys(dayCardSent), ['text'], 'text alone, no file and no url');
-  assert.match(dayCardSent.text, /^🍇 Grapevine · Daily village · [A-Z][a-z]{2} \d{1,2}\n[⭐☆]{3} [1-3]\/3\nhttps:\/\/play\.adamwhite\.work\/today\/\?src=friend$/u);
+  assert.match(dayCardSent.text, /^🍇 Grapevine · Daily village · [A-Z][a-z]{2} \d{1,2}\n[⭐☆]{3} [1-3]\/3\nhttps:\/\/play\.adamwhite\.work\/grapevine\/\?src=friend$/u, 'the card opens Grapevine itself: /today/ hides it from a device that never opened it');
   // Preview works even when a native sheet is cancelled or clipboard access is denied.
   await page.click('#share');
   const preview = page.locator('#postcardDialog');
@@ -571,6 +572,7 @@ async function moreVillages(page) {
   assert.deepEqual([(await moreKey()).hinted, (await moreKey()).run], [2, 0], 'the hint is kept against village 2 and ends the run at once');
   // Restart: the hint still counts against the run.
   await finger(page, '#pause', [['pointerdown', 0, 0]]);
+  assert.ok(await page.isVisible('#pauseHint'), 'Pause offers the hint whenever hints are on');
   await page.click('#restart');
   st = await state(page); assert.equal(st.hints, 0); assert.equal(st.moreN, 2);
   assert.deepEqual(await levelNow(page), lv2, 'the same seed gives the same village');
@@ -1600,8 +1602,14 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
         assert.ok(sn.nodes.every(q => Math.abs(q.x - 640) <= 300), `level ${n}: a phone-wide column`);
         await sleep(400); await shot(p3, 'desktop', `4-level${n}`);
       }
+      // Keys only (kit/keys.js): Tab to Play and to the board; an arrow and Enter add a villager to the route.
+      await p3.goto(`${base}/grapevine/?level=1`); await until(p3, () => window.grapevineState, 'state hook');
+      await tabTo(p3, '#play'); await p3.keyboard.press('Enter'); await tabTo(p3, '#c', { back: true }); await keyShown(p3, '#c');
+      const r0 = (await state(p3)).route.length;
+      for (const k of ['ArrowRight', 'ArrowDown', 'ArrowUp', 'ArrowLeft']) { await p3.keyboard.press(k); await p3.keyboard.press('Enter'); if ((await state(p3)).route.length > r0) break; }
+      assert.ok((await state(p3)).route.length > r0, 'an arrow and Enter add a villager to the route');
       assert.deepEqual(errs3, []);
-      console.log('ok   grapevine on chromium desktop 1280x800');
+      console.log('ok   grapevine on chromium desktop 1280x800 (and by keys)');
     } catch (e) { failed++; console.log(`FAIL grapevine on chromium desktop: ${e.message}`); }
     await desk.close();
   }

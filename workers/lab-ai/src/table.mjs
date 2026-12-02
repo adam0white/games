@@ -22,6 +22,9 @@ export const TABLE = {
   writes: 20, writeMs: 10_000,
   // A table nobody has touched for this long is deleted, with its names and moves.
   idleMs: 24 * 60 * 60 * 1000,
+  // A socket that has not taken a seat within helloMs is closed when another socket arrives (sweep 2026-12-02), so silent
+  // sockets cannot hold all of a table's places. The page (kit/room.js) sends hi as its socket opens.
+  helloMs: 15_000,
 };
 
 export function tableName(path) {

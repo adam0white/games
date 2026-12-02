@@ -3,7 +3,7 @@ import { create, step, band, forecast, levelY, toWorld, jugAngle, jugSurface, po
 import { readJson, writeJson } from '../../kit/save.js';
 import { sound } from '../../kit/audio.js';
 import { onLeave, isPauseKey } from '../../kit/pause.js';
-import { noZoom } from '../../kit/zoom.js';
+import { playZoom } from '../../kit/zoom.js';
 import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
 import { lab } from '../../kit/lab.js';
@@ -14,7 +14,7 @@ import { liquidSurface } from './liquid.js';
 import { DAILY_KEY, dailyPour, validBest, dailyBest } from './daily.js';
 import { t, apply, lang } from './words.js';
 
-noZoom();
+playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 apply();
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -131,7 +131,7 @@ function start(n, challenge = null) {
   daily = challenge;
   lvl = n; save.tries++; store();
   const seed = daily ? daily.seed : query.has('seed') ? +query.get('seed') : save.tries * 101 + n;
-  s = create(n, seed); finger = null; keyDown = false; keyTilt = 0; want = 0; fx = []; shake = 0; acc = 0; endAt = 0; lineFlash = 0; overAt = 0; endShownAt = 0;
+  s = create(n, seed, { target: daily?.target }); finger = null; keyDown = false; keyTilt = 0; want = 0; fx = []; shake = 0; acc = 0; endAt = 0; lineFlash = 0; overAt = 0; endShownAt = 0;
   waves = s.glasses.map(gl => ({ h: new Float32Array(16), v: new Float32Array(16), x: [gl.x, gl.x] }));
   mode = 'play'; paused = false; show('play'); snd.release(); heading = 'low'; told = false;
   runOpen = true; rec.start({ level: n, daily: !!daily, v: 'a', forecast: forecastOn() });
@@ -159,14 +159,16 @@ function askSensor() {
 }
 $('tilt').addEventListener('click', () => { useSensor = !useSensor; $('tilt').classList.toggle('on', useSensor); tone(useSensor ? 700 : 400, 0.08, 0.06); });
 
-// ---------- finger: hold anywhere and slide right to tip the jug; let go and it stands up.
+// ---------- finger: slide sideways to tip the jug; let go to stand it up.
 // After a lost pour, one tap anywhere pours again.
 cv.addEventListener('pointerdown', e => {
   if (mode === 'play' && !paused && s?.over && !s.won) { e.preventDefault(); again(); return; }
   if (mode !== 'play' || paused) return;
   e.preventDefault();
   try { cv.setPointerCapture(e.pointerId); } catch {}
-  finger = { id: e.pointerId, x0: e.clientX, base: Math.min(0.9, s ? s.angle : 0), x: e.clientX };
+  const reach = Math.max(1, e.clientX, W - 1 - e.clientX);
+  const span = Math.min(reach, Math.max(120, Math.min(W, 520) * 0.55));
+  finger = { id: e.pointerId, x0: e.clientX, base: Math.min(0.9, s ? s.angle : 0), x: e.clientX, span };
   tone(300, 0.05, 0.05, 'triangle');
 });
 cv.addEventListener('pointermove', e => { if (finger && e.pointerId === finger.id) finger.x = e.clientX; });
@@ -179,7 +181,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'ArrowDown') keyDown = false; });
 
 function target() {
-  if (finger) { const span = Math.max(120, Math.min(W, 520) * 0.55); return Math.max(0, Math.min(MAX_TILT, finger.base + (finger.x - finger.x0) / span * MAX_TILT)); }
+  if (finger) { return Math.max(0, Math.min(MAX_TILT, finger.base + Math.abs(finger.x - finger.x0) / finger.span * MAX_TILT)); }
   if (keyDown) { keyTilt = Math.min(MAX_TILT, Math.max(keyTilt, 0.9) + 0.6 * DT); return keyTilt; }
   keyTilt = 0;
   if (useSensor && sensor !== null) return Math.max(0, Math.min(MAX_TILT, (sensor - 6) / 75 * MAX_TILT));

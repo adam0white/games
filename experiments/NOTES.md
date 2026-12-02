@@ -22,6 +22,18 @@ The owner asked for the live games to be kept on shared code as a standing pract
 
 `npm run check:lane` fails one test, "the real checkout plans without a collision", in a clone whose path contains a space, such as the feedback watcher's `~/Library/Application Support/...`. The test reads `new URL('..', import.meta.url).pathname`, which keeps the `%20` escape. Clean `main` fails the same way, and CI passes. Unresolved; the fix would be `fileURLToPath`.
 
+## 2026-12-02: menus and text zoom on every game page (WCAG 1.4.4)
+
+Decision (lab sweep, accessibility finding F12, extending the owner's four-game decision below): allow pinch zoom on the remaining pages with the same split. Menus, instructions, pause cards and end cards zoom; the play surface does not.
+
+- The 25 pages that called `noZoom()` or capped the viewport in their HTML now call `playZoom({ surface })`. Each surface is named by id, so art canvases on menus and end cards zoom too. The ids come from where each page's play pointer listeners attach: `#c` on most pages, `#field`, `#board`, `#garden` or `#plate` on others. Three pages add DOM play controls that were already at `touch-action: none`: Night Bells' `.pad`, Saltplate's `#tuner` and the painter's `#crewCtl`. Grapevine and Follow Me had only an HTML cap and now call `playZoom` too.
+- Pair is played by taps on buttons, so it has no play surface. It uses the new `playZoom({ surface: null })` option, which makes the whole page zoom while still turning off double-tap zoom. The root page's trailer slides were the one place on the site pages that blocked a pinch. They went from `pan-y` to `pan-y pinch-zoom`, which keeps the swipe.
+- Each page also dropped its blockers: `user-scalable=no` and `maximum-scale=1`; `touch-action: none` on `html, body` or `*` (Sling, Face Shift); and `pan-y` on menu cards, which became `manipulation`.
+- `noZoom()` stays exported (kit rule 4), and no page calls it. `scripts/zoom.test.mjs` fails on a `noZoom()` call, a viewport cap, or a pinch-blocking rule on `html`, `body` or `*` anywhere under `experiments/` except Exile. On main it listed 73 such places. `check/phone.mjs` holds every game page it opens to the `zoomable` contract. The `noZoomed` check is gone.
+- Evidence came from emulated Pixel 7 Chromium with trusted CDP input, on nine games, Pair, the root page and About. Before the change, a pinch on the menu left the scale at 1 on every capped page. After it, the menu reaches 2.5. In play, a pinch on the surface stays at 1, and a one-finger drag on the surface delivers its pointer events with no `pointercancel`. When a zoomed menu leads into play, a touch on the surface returns the page to 1. A pinch on a root-page trailer slide went from 1 to 2.5.
+- Unchanged: Exile, whose cap in its HTML belongs to another thread. Lantern, Ant Promotion and Advisors were already on `playZoom`. Intern's `#gauge` keeps `pan-y`, because it is a play control.
+- Not verified: a real iPhone. Emulated WebKit does not zoom, so it gets only the static contract.
+
 ## 2026-11-30: menus and text zoom again in the four main games (WCAG 1.4.4)
 
 Owner request (2026-11-30, project thread): allow browser pinch-zoom on Lantern, Ant Promotion, Sky Kitchen and Cinderhill. This reverses the entry below for those four pages; every other page still calls `noZoom()`.
@@ -160,6 +172,7 @@ Asked which of Night Flock and Night Vine they would keep playing, the tester ch
 - **#206, answering #174:** the best of the six are Thumb Duel, Paper Boat and Seed Sling, between which the tester did not choose. Recorded; no game was dropped.
 - **#207, answering #175:** keep Ant Draft A, Lantern Spark, Lantern Race and one the transcript calls "Lantern pulls", which matches no page (asked back). The tester wants the Lantern ones inside Lantern as modes. Ant Draft changes are in `lab/ant-draft/NOTES.md`.
 
-## 2026-12-01: Haul, what was unclear in a first game (tester t1, note #292, answering #282)
+## 2026-12-01: Haul and Crumbwar (tester t1, notes #292, #297)
 
-Asked what was unclear in their first Haul game with Coach, the tester picked "Why I won or lost". Recorded only: Haul's page and rules live under `workers/crumbwar/`, outside the folders a tester note may change, so the lab's next working session picks it up. A proposal for that session: after the final whistle, show one line that names the deciding moment, for example "Your cracker was 3 ant-lengths short; their sugar gave them +4", with a small timeline of who pulled ahead when.
+- **Haul, #292 answering #282 ("what was unclear in your first game with Coach?"):** "Why I won or lost". The end of a Haul game does not explain the result well enough. Haul's page is in `workers/crumbwar/public/haul/`, outside `experiments/` and `games/`, so a tester note does not change it. Recorded only. Left as a proposal: an end card that says the deciding moment in one line ("You lost the middle at 0:31 and never got it back"), and points by phase.
+- **Crumbwar, #297 answering #287 ("does the field still feel empty?"):** "the game just feels bad with bad graphics and bad animations and no thrill". This follows "boring" (#135) and the fuller-field change. Recorded only, for the same reason (`workers/crumbwar/`). Whether to keep, rework or drop Crumbwar is the owner's decision; nothing was changed.

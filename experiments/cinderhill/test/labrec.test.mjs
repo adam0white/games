@@ -127,3 +127,20 @@ test('an order still buffered when a part rolls over is in the stream (a page ev
   const out = replayChain(parts(rec.runs)[0]);
   assert.equal(out.divergence, null); assert.ok(out.ok);
 });
+
+test('a matching replay prefix cannot pass as the whole run', () => {
+  const host = new Host(4, 1), rec = fakeLab(), lab = new LabRecord(rec, { rollEvents: 1 });
+  lab.start(host);
+  for (let i = 0; i < 2; i++) { lab.event('speed', { x: 2 }); host.step(); lab.tick(); }
+  lab.end('left');
+  const [a, b, c] = rec.runs;
+  assert.equal(replayChain([a, b, c]).ok, true);
+  const partials = [[a, c], [a, b], [a, b, { ...c, outcome: null }],
+    [a, b, { ...c, summary: { tick: c.summary.tick } }], [a, b, { ...c, summary: { hash: c.summary.hash } }]];
+  for (const partial of partials) {
+    const replay = replayChain(partial);
+    assert.equal(replay.divergence, null);
+    assert.equal(replay.ok, false);
+    assert.match(replay.report, /Replay incomplete/);
+  }
+});

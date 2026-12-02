@@ -2,7 +2,7 @@
 // game holds one row per player: a random id made on the player's phone, the name they typed, their best score. For the
 // day's people count it also keeps, for the current UTC day only, which ids posted (the seen table, PEOPLE below).
 // No account, no password, no address and nothing else about the player is stored, and nothing is logged. For the
-// per-address cap on new ids (BOARD.perAddressNew) a hash of (board, day, address) is kept for that day only (core.mjs addressTag).
+// per-address cap on new ids (BOARD.perAddressNew) a keyed hash of (board, day, address) is kept for that day only (core.mjs keyedTag).
 // Scores are reported by the page. A run ticket limits them: the page says when an endless run starts, and a score
 // is accepted only if that much time has passed. This caps how fast a false score can grow; it does not prove a run.
 import { originAllowed, utcDay, readCapped, clientKey, addressTag } from './core.mjs';
@@ -19,7 +19,7 @@ export const BOARD = { games: ['lantern', 'sling', 'breath', 'matchmaker', 'lant
 // the all-time board 'sling' before, which mixed scores from different gardens; that board keeps its rows for reading.
 export const DAILY = ['lantern-daily', 'sling-daily'];
 // Closed boards (2026-11-30): games whose page is gone from experiments/. They still answer a read, and their stored rows
-// stay, but every POST (a score, a ticket or a removal) gets 410. The test checks that none of them has a folder again.
+// stay, but a score or a ticket gets 410. A removal is still taken (2026-12-02), so a stored row can always be taken away. The test checks that none of them has a folder again.
 // 'sling' (2026-12-01): the page is there but posts only to sling-daily, so the old all-time board takes no more posts.
 export const CLOSED = ['breath', 'matchmaker', 'lantern-fp', 'ant-swarm', 'sling'];
 // hours: how long a used ticket and a removed id are remembered, and the default ticket life (LIMITS[game].hours).
@@ -136,7 +136,8 @@ function tables(sql) {
   sql.exec('CREATE TABLE IF NOT EXISTS newby (day TEXT NOT NULL, who TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, who))');
   // A board made before 2026-11-30 has a scores table without b. Add it once; the schema mark makes later calls skip this.
   if ((sql.exec("SELECT v FROM meta WHERE k = 'schema'").toArray()[0]?.v ?? '') !== '2') {
-    try { sql.exec('ALTER TABLE scores ADD COLUMN b INTEGER NOT NULL DEFAULT 0'); } catch {} // a new table has it already
+    // A new table has it already. Any other failure is thrown (sweep 2026-12-02): the mark is set only once the column exists.
+    try { sql.exec('ALTER TABLE scores ADD COLUMN b INTEGER NOT NULL DEFAULT 0'); } catch (error) { if (!/duplicate column/i.test(String(error?.message ?? error))) throw error; }
     sql.exec("INSERT INTO meta (k, v) VALUES ('schema', '2') ON CONFLICT(k) DO UPDATE SET v = excluded.v");
   }
 }
@@ -195,6 +196,38 @@ export function boardAlarm(sql, seederFor, now = Date.now()) {
     if (bots && day === getMeta(sql, 'day') && getMeta(sql, 'bots') !== day) boardBots(sql, day, bots, now);
   } catch (error) { console.error(error); }
 }
+// Retention (sweep 2026-12-02). seen and newby are kept "for that UTC day only", and done and gone for RUN.hours, but they
+// were pruned only by the next post or ticket, so on a quiet board a device id or an address hash stayed for days. daySweep
+// deletes them by their own rule; the object runs it on each call and from its alarm, which armDays sets for the next time
+// something is due (river.mjs riverSweep is the model). The same rule covers a club's scores (club.mjs), the club counter's
+// address hashes and the language requests' (langreq.mjs). On a daily board an older day's people and feed go too; meta.day
+// stays, so roll() still writes the new day's bots. All-time rows (a board's best scores, a club's members) are not touched.
+// day_key: the day's key for stored address values (core.mjs keyedTag); it goes with the day's rows (2026-12-02).
+const BY_DAY = ['seen', 'newby', 'days', 'club_scores', 'club_made', 'club_made_by', 'lang_day', 'day_key'], BY_AGE = ['runs', 'done', 'gone'];
+/** Delete what is past its keep and return when to look again (ms), or null. Creates no table. A failure throws, so the alarm is retried. */
+export function daySweep(sql, now) {
+  const have = new Set(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray().map(r => r.name));
+  const today = utcDay(now), start = Date.parse(today), keep = RUN.hours * 3600_000;
+  for (const t of BY_DAY) if (have.has(t)) sql.exec(`DELETE FROM ${t} WHERE day < ?`, today);
+  for (const t of BY_AGE) if (have.has(t)) sql.exec(`DELETE FROM ${t} WHERE t < ?`, now - keep);
+  const daily = have.has('meta') && have.has('scores') && have.has('feed') ? getMeta(sql, 'day') : '';
+  if (daily && daily < today) { sql.exec('DELETE FROM scores WHERE b = 0'); sql.exec('DELETE FROM feed WHERE b = 0 AND t < ?', start); }
+  const any = q => sql.exec(q).toArray().length > 0;
+  let next = BY_DAY.some(t => have.has(t) && any(`SELECT 1 FROM ${t} LIMIT 1`)) || (daily && any('SELECT 1 FROM scores WHERE b = 0 LIMIT 1')) ? start + 86400_000 : null;
+  for (const t of ['done', 'gone']) { const first = have.has(t) ? sql.exec(`SELECT MIN(t) AS t FROM ${t}`).toArray()[0]?.t : null; if (first != null) next = Math.min(next ?? Infinity, first + keep + 1); }
+  return next;
+}
+/** Sweep, then make sure the alarm comes by the next due time (or later, a club's idle expiry). replace: from the alarm
+ * itself, or a club write, which owns its alarm; otherwise an earlier alarm (bot seeding, boardLater) is kept. */
+export async function armDays(storage, now, later = null, replace = false) {
+  const due = [daySweep(storage.sql, now), later].filter(t => t !== null);
+  if (!due.length || typeof storage.setAlarm !== 'function') return;
+  const at = Math.min(...due);
+  if (!replace) { if (typeof storage.getAlarm !== 'function') return; const set = await storage.getAlarm(); if (set !== null && set <= at) return; }
+  await storage.setAlarm(at);
+}
+// From a request: a sweep that fails is logged and never fails the answer (the alarm still retries it).
+export const armQuietly = (storage, now) => armDays(storage, now).catch(error => console.error(error));
 const shownRow = r => (r.b ? { n: r.n, s: r.s, b: 1 } : { n: r.n, s: r.s });
 /** A run ticket: the run's random id and the time it started. Old tickets go; a full table drops its oldest to make room.
  * (Until 2026-12-01 a full table refused new tickets, so filling it refused every honest score on a ticketed board.) */
@@ -247,7 +280,7 @@ export function peopleToday(answers) {
 // runs after the ticket's checks, so a post without a good ticket costs no replay. Its day is the board's day, or the
 // ticket's UTC day on a board that is not daily. A post with no p, or a p that fails, is refused as 'run'. p is not stored.
 // A p that fails spends the ticket (2026-12-01), so one ticket buys at most one replay.
-// who: the address hash (core.mjs addressTag) for BOARD.perAddressNew; a new id past it is refused as 'address'.
+// who: the keyed address hash (core.mjs keyedTag) for BOARD.perAddressNew; a new id past it is refused as 'address'.
 // A daily board that has moved on to a later day than the request's refuses it as 'run' (a slow post from before midnight).
 // hours: how long a ticket may be used (the game's LIMITS line; RUN.hours by default).
 export function boardPut(sql, { id, n, s, r, p }, now, cap = BOARD.dailyNew, need = false, day = null, { perSecond = DEFAULT_LIMITS.perSecond, hours = RUN.hours, bots = null, prove = null, who = null } = {}) {
@@ -255,30 +288,40 @@ export function boardPut(sql, { id, n, s, r, p }, now, cap = BOARD.dailyNew, nee
   const no = why => ({ ok: false, why, place: 0, rows: [] });
   if (day && getMeta(sql, 'day') > day) return no('run');
   if (sql.exec('SELECT 1 FROM gone WHERE id = ?', id).toArray().length) return no('gone');
+  let run = null;
   if (r) {
-    const run = sql.exec('SELECT t FROM runs WHERE r = ?', r).toArray()[0];
+    run = sql.exec('SELECT t FROM runs WHERE r = ?', r).toArray()[0];
     if (!run) { const was = sql.exec('SELECT id, s FROM done WHERE r = ?', r).toArray()[0]; return was && was.id === id && was.s === s ? { ok: true, place: placeOf(sql, id), rows: boardTop(sql) } : no('run'); }
     if (now < run.t || now - run.t > hours * 3600_000 || (day && utcDay(run.t) !== day) || s > (now - run.t) / 1000 * perSecond + RUN.slack) return no('run');
-    if (prove && (!p || !prove(sql, day || utcDay(run.t), p, s, now - run.t))) {
-      // done with no id and s 0 matches no later post, and boardStart does not open it again.
-      sql.exec('DELETE FROM runs WHERE r = ?', r);
-      sql.exec("INSERT OR REPLACE INTO done (r, id, s, t) VALUES (?, '', 0, ?)", r, now);
-      return no('run');
-    }
   } else if (need || prove) return no('run');
-  const old = sql.exec('SELECT s FROM scores WHERE id = ?', id).toArray()[0];
-  if (!old) {
-    const day = utcDay(now), made = sql.exec('SELECT n FROM days WHERE day = ?', day).toArray()[0]?.n ?? 0;
-    if (made >= cap) return { ok: false, why: 'cap', place: 0, rows: boardTop(sql) };
+  // Admission is settled before any replay (sweep 2026-12-02): a post the caps refuse costs no replay and keeps its ticket.
+  // A player is new only if they have no row and did not post today: a score trimmed below BOARD.keep is still today's
+  // player, so their next run is not charged as another new id.
+  const old = sql.exec('SELECT s FROM scores WHERE id = ?', id).toArray()[0], today = utcDay(now);
+  const fresh = !old && !sql.exec('SELECT 1 FROM seen WHERE day = ? AND id = ?', today, id).toArray().length;
+  if (fresh) {
+    if ((sql.exec('SELECT n FROM days WHERE day = ?', today).toArray()[0]?.n ?? 0) >= cap) return { ok: false, why: 'cap', place: 0, rows: boardTop(sql) };
     if (who) {
-      sql.exec('DELETE FROM newby WHERE day < ?', day);
-      if ((sql.exec('SELECT n FROM newby WHERE day = ? AND who = ?', day, who).toArray()[0]?.n ?? 0) >= BOARD.perAddressNew) return no('address');
-      sql.exec('INSERT INTO newby (day, who, n) VALUES (?, ?, 1) ON CONFLICT(day, who) DO UPDATE SET n = n + 1', day, who);
+      sql.exec('DELETE FROM newby WHERE day < ?', today);
+      if ((sql.exec('SELECT n FROM newby WHERE day = ? AND who = ?', today, who).toArray()[0]?.n ?? 0) >= BOARD.perAddressNew) return no('address');
     }
-    sql.exec('INSERT INTO days (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1', day);
-    sql.exec('DELETE FROM days WHERE day < ?', day);
+  }
+  if (prove && (!p || !prove(sql, day || utcDay(run.t), p, s, now - run.t))) {
+    // done with no id and s 0 matches no later post, and boardStart does not open it again.
+    sql.exec('DELETE FROM runs WHERE r = ?', r);
+    sql.exec("INSERT OR REPLACE INTO done (r, id, s, t) VALUES (?, '', 0, ?)", r, now);
+    return no('run');
+  }
+  if (fresh) {
+    if (who) sql.exec('INSERT INTO newby (day, who, n) VALUES (?, ?, 1) ON CONFLICT(day, who) DO UPDATE SET n = n + 1', today, who);
+    sql.exec('INSERT INTO days (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1', today);
+    sql.exec('DELETE FROM days WHERE day < ?', today);
+  }
+  if (!old) {
     sql.exec('INSERT INTO scores (id, n, s, t, b) VALUES (?, ?, ?, ?, 0)', id, n, s, now);
-    feedAdd(sql, id, n, s, now);
+    // A player who already posted today but whose row was trimmed below BOARD.keep has a best we no longer know: their
+    // score is not news, so it stays out of the feed (sweep 2026-12-02: a worse score showed as a new best).
+    if (fresh) feedAdd(sql, id, n, s, now);
     // Only the best rows are kept, so the table cannot grow without limit. Bot rows are not counted and never trimmed here.
     sql.exec('DELETE FROM scores WHERE b = 0 AND id NOT IN (SELECT id FROM scores WHERE b = 0 ORDER BY s DESC, t ASC LIMIT ?)', BOARD.keep);
   } else if (s > old.s) { sql.exec('UPDATE scores SET n = ?, s = ?, t = ? WHERE id = ? AND b = 0', n, s, now, id); feedAdd(sql, id, n, s, now); }
@@ -323,7 +366,6 @@ export async function handleBoard(request, env, ctx = { waitUntil() {} }, deps =
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600', Vary: 'Origin' } });
   }
-  if (CLOSED.includes(game) && request.method === 'POST') return json(410, { error: 'closed' }, origin);
   const board = () => env.BOARD.get(env.BOARD.idFromName(game)), cache = deps.cache;
   // A POST is stamped again once its body is in, so a slow body from before midnight is judged by the day it arrives.
   const stamp = () => { const now = deps.now ? deps.now() : Date.now(), day = DAILY.includes(game) ? utcDay(now) : null; return { now, day, key: cacheKey(day ? `${game}/${day}` : game) }; };
@@ -333,7 +375,7 @@ export async function handleBoard(request, env, ctx = { waitUntil() {} }, deps =
     // Reads are answered from the cache for a few seconds, so a flood of reads does not reach the Durable Object.
     if (cache) { const hit = await cache.match(key); if (hit) return json(200, await hit.json(), origin); }
     let rows;
-    try { rows = await board().top(BOARD.top, day, game); } catch { return json(503, { error: 'board' }, origin); }
+    try { rows = await board().top(BOARD.top, day, game, now); } catch { return json(503, { error: 'board' }, origin); }
     if (cache) ctx.waitUntil(cache.put(key, new Response(JSON.stringify({ rows }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${BOARD.cacheSeconds}` } })));
     return json(200, { rows }, origin);
   }
@@ -347,12 +389,15 @@ export async function handleBoard(request, env, ctx = { waitUntil() {} }, deps =
   ({ now, day, key } = stamp());
   let body;
   try { body = JSON.parse(text); } catch { return json(400, { error: 'json' }, origin); }
+  // A closed board takes no ticket and no score, before the limiter is spent. A removal still works (sweep 2026-12-02):
+  // its stored rows are still read, so a player who stops sharing must be able to take theirs away.
+  if (CLOSED.includes(game) && body?.remove !== true) return json(410, { error: 'closed' }, origin);
   const q = validateScore(body, game), limits = limitsFor(game);
   if (!q) return json(400, { error: 'fields' }, origin);
 
   // The same per-address limit as the persona endpoint, counted apart from it. The address is the limiter's key only; it is not stored.
   const ip = clientKey(request);
-  try { if (!(await env.PER_IP.limit({ key: `${q.start ? 'boardrun' : 'board'}:${ip}` })).success) return json(429, { error: 'busy' }, origin); } catch { return json(429, { error: 'busy' }, origin); }
+  try { if (!(await env.PER_IP.limit({ key: `${q.start ? 'boardrun' : 'board'}:${ip}` })).success) return json(429, { error: 'busy' }, origin); } catch (error) { console.error('limiter', error); return json(429, { error: 'busy' }, origin); }
 
   // A ticket changes no score, so it leaves the read cache alone. Its count is apart from the score posts' count.
   if (q.start) {

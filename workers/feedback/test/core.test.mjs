@@ -116,8 +116,11 @@ test('a new person gets their own empty thread with a random id; staff can tie t
   assert.equal((await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'six-new@example.test', id: sixId } })).status, 409);
   assert.equal((await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'six-new@example.test', id: sixId, adopt: true } })).status, 200);
   assert.deepEqual((await (await call(env, 'thread', { token: { email: 'six-new@example.test' } })).json()).messages.map(m => m.body), ['six']);
-  assert.equal((await call(env, 'thread', { token: { email: 'six@example.test' } })).status, 200, 'the old address is a stranger again');
-  assert.deepEqual((await (await call(env, 'thread', { token: { email: 'six@example.test' } })).json()).messages, []);
+  // Sweep 2026-12-02: until then the old address was a stranger again (200, an empty thread) and could post. Its
+  // removal now stays with it; adding it again by name is the only way back.
+  assert.equal((await call(env, 'thread', { token: { email: 'six@example.test' } })).status, 403, 'the old address stays removed');
+  assert.equal((await call(env, 'notes', { token: { email: 'six@example.test' }, method: 'POST', body: { text: 'back' } })).status, 403);
+  assert.deepEqual((await (await call(env, 'thread', { token: { email: 'six-new@example.test' } })).json()).messages.map(m => m.body), ['six'], 'the thread stays with the new address');
   // A live holder's id is never taken, adopt or not.
   assert.equal((await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'six@example.test', id: 't1', adopt: true } })).status, 409);
   // Adding them again lets them back into their own thread.
@@ -374,4 +377,60 @@ test('an endless body with no Content-Length is cut off at the cap, not read who
   const staffRequest = new Request('https://play.adamwhite.work/notes/api/staff/reply', { method: 'POST', body: request.body, duplex: 'half', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${STAFF}` } });
   assert.equal((await handleApi(staffRequest, env, SERVICE)).status, 413);
   assert.ok(read() <= 6 * 1024 * 1024, `staff: read ${read()} bytes`);
+});
+
+// Sweep 2026-12-02: reading one page marked every unseen reply seen, including replies the page did not return.
+test('a thread page marks only the replies it returned as seen', async () => {
+  const env = fakeEnv();
+  await call(env, 'notes', { method: 'POST', body: { text: 'hi' } });
+  const insert = env.DB.prepare("INSERT INTO messages (tester, dir, kind, body, status, created_at) VALUES ('t1', 'out', 'text', 'r', 'ready', 1)");
+  for (let i = 0; i < 500; i++) await insert.run();
+  const page = (await (await call(env, 'thread')).json()).messages;
+  assert.equal(page.length, 500);
+  const unseen = async () => (await env.DB.prepare("SELECT id FROM messages WHERE dir = 'out' AND seen_at IS NULL").all()).results.map(r => r.id);
+  assert.deepEqual(await unseen(), [501], 'the reply past the page is still unseen');
+  await call(env, `thread?after=${page.at(-1).id}`);
+  assert.deepEqual(await unseen(), []);
+});
+
+test('a resend of the note that reached the daily limit gets its receipt, not 429', async () => {
+  const env = fakeEnv();
+  const insert = env.DB.prepare("INSERT INTO messages (tester, dir, kind, body, status, created_at) VALUES ('t1', 'in', 'text', 'x', 'ready', ?)");
+  for (let i = 0; i < 149; i++) await insert.bind(Date.now()).run();
+  const first = await call(env, 'notes', { method: 'POST', body: { text: 'last one', client_id: 'cid-last-0001' } });
+  assert.equal(first.status, 200);
+  const again = await call(env, 'notes', { method: 'POST', body: { text: 'last one', client_id: 'cid-last-0001' } });
+  assert.equal(again.status, 200, 'the same note sent again');
+  assert.equal((await again.json()).message.id, (await first.json()).message.id);
+  assert.equal((await call(env, 'notes', { method: 'POST', body: { text: 'new', client_id: 'cid-next-0001' } })).status, 429);
+  assert.equal((await call(env, 'notes', { method: 'POST', body: audio, type: 'audio/webm' })).status, 429, 'voice too');
+});
+
+test('a retry after a failed translation keeps the transcript: no second transcription', async () => {
+  let translating = false;
+  const env = fakeEnv({ ai: (model, input) => { if (model !== 'whisper' && !translating) throw new Error('chat down'); return defaultAi(model, input); } });
+  const sent = await (await call(env, 'notes', { method: 'POST', body: audio, type: 'audio/webm' })).json();
+  assert.deepEqual([sent.message.status, sent.message.body], ['failed', 'merhaba oyun güzel']);
+  for (let i = 0; i < 3; i++) await call(env, 'staff/retry', { token: STAFF, method: 'POST', body: { ids: [1] } });
+  translating = true;
+  const done = (await (await call(env, 'staff/retry', { token: STAFF, method: 'POST', body: { ids: [1] } })).json()).messages[0];
+  assert.equal(done.status, 'ready');
+  assert.equal(env.calls.filter(c => c.model === 'whisper').length, 1, 'transcribed once');
+  // A ready voice note asked to retry is still transcribed again from its audio.
+  await call(env, 'staff/retry', { token: STAFF, method: 'POST', body: { ids: [1] } });
+  assert.equal(env.calls.filter(c => c.model === 'whisper').length, 2);
+});
+
+test('a reply whose write fails leaves no reply, no closed note and no stored picture', async () => {
+  const env = fakeEnv();
+  const note = (await (await call(env, 'notes', { method: 'POST', body: { text: 'from t1' } })).json()).message.id;
+  const prepare = env.DB.prepare;
+  env.DB.prepare = (sql, args) => { const st = prepare(sql, args); if (!/^UPDATE messages SET handled_at/.test(sql)) return st; const bound = st.bind; return { ...st, bind: (...a) => ({ ...bound(...a), run: async () => { throw new Error('D1 down'); } }) }; };
+  const png = Buffer.from(new Uint8Array(120).fill(9)).toString('base64');
+  try { await call(env, 'staff/reply', { token: STAFF, method: 'POST', body: { tester: 't1', text: 'Fixed', translate: false, handled: [note], image: { type: 'image/png', data: png } } }); } catch { /* a thrown error is a failed request too */ }
+  env.DB.prepare = prepare;
+  const staff = await (await call(env, 'staff/notes', { token: STAFF })).json();
+  assert.deepEqual(staff.messages.map(m => m.dir), ['in']);
+  assert.equal(staff.messages[0].handled_at, null);
+  assert.equal([...env.objects.keys()].filter(k => k.includes('/out-')).length, 0);
 });

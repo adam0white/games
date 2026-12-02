@@ -14,6 +14,7 @@
     { "slug": "sling", "name": "Seed Sling", "fresh": true },
     { "slug": "alibi", "name": "Alibi", "fresh": true },
     { "slug": "borrowed", "name": "Borrowed Time", "fresh": true },
+    { "slug": "intern", "name": "Intern to CEO", "fresh": true },
     { "slug": "advisors", "name": "Two Advisors", "fresh": true },
     { "slug": "defence", "name": "Body Defence", "fresh": true },
     { "slug": "pair", "name": "Know Each Other", "fresh": true },

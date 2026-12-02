@@ -1,4 +1,4 @@
-// Node checks for Two Advisors: node experiments/advisors/check.mjs [--mutate=noblur|orphan|unversioned]
+// Node checks for Two Advisors: node experiments/advisors/check.mjs [--mutate=noblur|orphan|unversioned|forgive|widow|colourmarks|restartmain|fruitxy] [--only=<part of a line's name>]
 // Pass lines from DESIGN.md checked here: 3 (endings read what happened), 4 (blur), 5 (delayed consequences), 7 (save),
 // plus the 2026-11-30 review fixes (dealt sides, honest blur, winter, gifts, two tabs, the reviewed words).
 // Each line also proves it can fail: a known-bad season (blur removed, a consequence with no cause, an unversioned
@@ -16,21 +16,34 @@ const { play, summary, BOTS } = BOTMOD;
 const mutate = (process.argv.find(a => a.startsWith('--mutate=')) ?? '').split('=')[1] ?? '';
 const SEEDS = 600;
 let failed = 0, passed = 0;
+const only = (process.argv.find(a => a.startsWith('--only=')) ?? '').slice(7);
 function line(name, fn) {
-  try { fn(); passed++; console.log(`ok   ${name}`); }
+  if (only && !name.includes(only)) return;
+  const t0 = Date.now();
+  try { fn(); passed++; console.log(`ok   ${name}${Date.now() - t0 > 5000 ? ` (${Math.round((Date.now() - t0) / 1000)} s)` : ''}`); }
   catch (e) { failed++; console.log(`FAIL ${name}\n     ${e.message.split('\n')[0]}`); }
 }
 // The rules under test. A mutation swaps in a known-bad rule.
 const opts = mutate === 'noblur' ? { blurStep: 0 } : {};
+// One step of play: read a single-option card, or take the course asked for if the village can pay it (else the
+// other side, else the third course), as the bots do.
+const move = (s, x) => act(s, SIM.DECIDE.has(card(s).kind) ? BOTMOD.legal(s, x) : 'n');
 
 // ---------------------------------------------------------------- pass line 4: the blur
 // always-cool (the cool light every time, wherever it stands) reaches full blur by day 6; always-warm stays at zero.
 function blurProblems(o) {
   const out = [];
   for (let seed = 1; seed <= SEEDS; seed++) {
-    const cool = play('always-cool', seed, o), warm = play('always-warm', seed, o);
+    const cool = play('always-cool', seed, o);
     if (!(cool.blurByDay[6] >= 1)) out.push(`seed ${seed}: always-cool blur on day 6 is ${cool.blurByDay[6]}`);
-    if (warm.blurByDay.some(b => b !== undefined && b !== 0) || warm.blur !== 0) out.push(`seed ${seed}: always-warm blur moved`);
+    // always-warm takes the sun whenever the village can pay it; only a day it could not (and fell to the moon) may
+    // raise the blur the blur (and the sun's courses after it may bring it back down)
+    let was = 0, fell = false;
+    drive(SIM.newSeason(seed, o), BOTS['always-warm'], null, (w, c, p) => {
+      fell ||= p === 'c';
+      if ((w.blur > was && p !== 'c' || w.blur !== was && !fell) && out.length < 6) out.push(`seed ${seed}: always-warm blur moved on ${c.id}.${p}`);
+      was = w.blur;
+    });
     if (out.length > 5) break;
   }
   return out;
@@ -40,17 +53,6 @@ line('4. always-cool reaches full blur by day 6; always-warm stays at zero', () 
 });
 line('4. known bad: with the blur removed the blur line fails', () => {
   assert.ok(blurProblems({ blurStep: 0 }).length > 0, 'a season with no blur passed the blur line');
-});
-line('4. the warm shoulder is dealt per card from the seed, from day 1: both sides, about half each', () => {
-  let right = 0, cards = 0, firstLeft = 0;
-  for (let seed = 1; seed <= 400; seed++) {
-    const s = newSeason(seed, opts);
-    if (sides(s).left === 'w') firstLeft++;
-    while (!s.done) { const c = card(s); if (c.kind === 'day' || c.kind === 'ask') { cards++; if (sides(s).right === 'w') right++; } act(s, c.kind === 'news' || c.kind === 'winter' ? 'n' : 'w'); }
-    assert.deepEqual(sides(newSeason(seed, opts)), sides(newSeason(seed, opts)), 'the same seed deals the same side');
-  }
-  assert.ok(right / cards > 0.4 && right / cards < 0.6, `warm on the right on ${right} of ${cards} cards`);
-  assert.ok(firstLeft > 120 && firstLeft < 280, `day 1 warm on the left in ${firstLeft} of 400 seasons`);
 });
 line('4. honest blur: from mid blur the cool light borrows warm words and neither side shows what comes later', () => {
   for (let seed = 1; seed <= 200; seed++) {
@@ -64,7 +66,7 @@ line('4. honest blur: from mid blur the cool light borrows warm words and neithe
           if (c.kind === 'day' && BY_ID[c.id].type === 'classic') { assert.equal(k.key, `${c.id}.c.mask`); assert.ok(k.excuse); }
         } else { assert.equal(w.later, true); assert.equal(k.later, true); assert.ok(!k.key.endsWith('.mask')); }
       }
-      act(s, c.kind === 'news' || c.kind === 'winter' ? 'n' : (seed % 2 ? 'c' : (s.n % 3 ? 'c' : 'w')));
+      move(s, seed % 2 ? 'c' : (s.n % 3 ? 'c' : 'w'));
     }
   }
 });
@@ -74,10 +76,9 @@ line('5. every situation and every course is written: at least 14 situations, ea
   assert.ok(DECK.length >= 14, `only ${DECK.length} situations`);
   for (const d of DECK) for (const side of ['w', 'c']) assert.ok(d[side].later, `${d.id}.${side} schedules nothing`);
 });
-line('5. at least a third of each season’s days are hard (two defensible sides, or the warm light overreaching): every season deals them all', () => {
-  assert.ok(HARD.length * 3 >= DAYS, `${HARD.length} hard cards in a ${DAYS}-day season`);
+line('5. rules 2 (saves from rounds 1 and 2) still deal all five old hard cards every season; rules 3 deals two or three (r3 4)', () => {
   assert.ok(DECK.some(d => d.type === 'dilemma') && DECK.some(d => d.type === 'over'));
-  for (let seed = 1; seed <= 300; seed++) { const s = newSeason(seed, opts); for (const id of HARD) assert.ok(s.deck.includes(id), `seed ${seed} lacks ${id}`); }
+  for (let seed = 1; seed <= 300; seed++) { const s = newSeason(seed, { ...opts, r: 2 }); for (const id of SIM.HARD_OLD) assert.ok(s.deck.includes(id), `seed ${seed} lacks ${id}`); }
 });
 line('5. at least half of the day-1 to day-8 choices schedule a later event that arrives, for every bot', () => {
   for (const name of Object.keys(BOTS)) {
@@ -108,17 +109,17 @@ line('5. every arriving event names its source day, and that day holds its cause
         assert.ok(cause, `${c.id} on day ${c.day} has no cause on day ${c.from}`);
         assert.ok(c.day - c.from >= 1 && c.day - c.from <= 6, `${c.id} arrives ${c.day - c.from} days later`);
       }
-      if (c.kind === 'news' || c.kind === 'winter') { ack(s); continue; }
+      if (!SIM.DECIDE.has(c.kind)) { ack(s); continue; }
       let p = r(s, c, () => 0.3); if (p === 'L') p = sides(s).left; if (p === 'R') p = sides(s).right;
-      choose(s, p);
+      choose(s, BOTMOD.legal(s, p));
     }
   }
 });
 line('5. known bad: a consequence with no cause is refused', () => {
   const s = newSeason(7, opts);
-  for (let i = 0; i < 3; i++) act(s, ['news', 'winter'].includes(card(s).kind) ? 'n' : 'w'); // care only: no scale.c can exist
+  for (let i = 0; i < 3; i++) move(s, 'w'); // care only: no scale.c can exist
   s.pending.push({ at: s.day + 1, id: 'scale.c', from: 1, src: 'scale', side: 'c' });
-  const forge = () => { let c; while (!s.done && (c = card(s))) act(s, c.kind === 'news' || c.kind === 'winter' ? 'n' : 'w'); };
+  const forge = () => { while (!s.done && card(s)) move(s, 'w'); };
   if (mutate === 'orphan') { s.strict = false; forge(); assert.fail('the orphan consequence was let through (mutation)'); }
   assert.throws(forge, /without its cause/);
 });
@@ -130,12 +131,22 @@ line('3. a careful reader reaches the orchard, with or without accepting gifts; 
   const w = by['always-warm'].endings;
   assert.ok((w.orchard ?? 0) < SEEDS / 2 && (w.orchard ?? 0) + (w.open ?? 0) >= SEEDS * 0.95, `always-warm: ${JSON.stringify(w)}`);
   assert.equal(by['always-cool'].endings.court, SEEDS, `always-cool: ${JSON.stringify(by['always-cool'].endings)}`);
-  assert.equal(by.repent.endings.mended, SEEDS, `repent: ${JSON.stringify(by.repent.endings)}`);
-  for (let seed = 1; seed <= SEEDS; seed++) assert.ok(garden(play('repent', seed, opts)).gates >= 1, `repent seed ${seed}: no wall turned to a gate`);
+  // repent: the moon until day 6, then the sun. With real costs a late wall can stay unmended (tangle), so 90%.
+  assert.ok((by.repent.endings.mended ?? 0) >= SEEDS * 0.9, `repent: ${JSON.stringify(by.repent.endings)}`);
+  for (let seed = 1; seed <= SEEDS; seed++) { const r = play('repent', seed, opts); if (ending(r) === 'mended') assert.ok(garden(r).gates >= 1, `repent seed ${seed}: mended with no wall turned to a gate`); }
   for (const e of COMPLETE) assert.ok(!by.alternate.endings[e], `alternate reached the ${e}`);
 });
-line('3. tapping one side of the screen, or at random, never reaches a complete garden over 5000 seasons', () => {
-  for (const name of ['tap-right', 'tap-left', 'random']) for (let seed = 1; seed <= 5000; seed++) assert.ok(!COMPLETE.includes(ending(play(name, seed, opts))), `${name} seed ${seed}`);
+line('3. tapping one side of the screen, or at random, almost never reaches a complete garden: 30000 seasons each (F24)', () => {
+  // F24: a random tapper can draw a coherent run of legal choices, so "never" is a rate. Random and tap-left: at most
+  // 1 in 5000 (seed 8769 is a legal random orchard under rules 3; 25679 was one under rules 2). tap-right is the sun
+  // every time; a sun course the village cannot pay falls to the moon and now and then dodges the season's trap: under 1%.
+  const N = 30000, cap = { 'tap-right': N / 100, 'tap-left': N / 5000, random: N / 5000 };
+  for (const name of Object.keys(cap)) {
+    let n = 0;
+    for (let seed = 1; seed <= N; seed++) if (COMPLETE.includes(ending(play(name, seed, opts)))) n++;
+    assert.ok(n <= cap[name], `${name}: ${n} complete gardens in ${N}`);
+  }
+  assert.ok(COMPLETE.includes(ending(play('random', 8769, opts))), 'the known random orchard (seed 8769) is still legal play, so the rate is what is checked');
 });
 line('3. accepting thanks is not wavering: gifts move neither the lights nor the heart’s turns', () => {
   for (let seed = 1; seed <= 200; seed++) {
@@ -146,23 +157,24 @@ line('3. accepting thanks is not wavering: gifts move neither the lights nor the
 });
 line('3. winter: the store feeds the village, coins buy what is short, and when both run out families leave', () => {
   const s = newSeason(5, opts);
-  while (s.day < WINTER) act(s, ['news', 'winter'].includes(card(s).kind) ? 'n' : 'w');
-  assert.equal(card(s).kind, 'winter');
-  s.vil.grain = 1; s.vil.coins = 2; s.vil.folk = 24;
-  const w = winterOutcome(s); assert.deepEqual([w.eat, w.fromStore, w.bought, w.families], [3, 1, 1, 1]);
+  while (card(s).kind !== 'winter') move(s, 'w');
+  // rules 3: two missing sacks send one family (one missing is a hungry day, r3 2)
+  s.vil.grain = 0; s.vil.coins = 2; s.vil.folk = 24;
+  const w = winterOutcome(s); assert.deepEqual([w.eat, w.fromStore, w.bought, w.missing, w.families], [3, 0, 1, 2, 1]);
   const left = s.left; ack(s); assert.equal(s.left, left + 1); assert.equal(s.vil.grain, 0); assert.equal(s.vil.coins, 0);
   assert.ok(s.items.some(i => i.kind === 'empty' && i.id === 'winter'), 'an empty place in the garden');
   assert.ok(summary('always-warm', 200, opts).left > summary('careful', 200, opts).left, 'the overreach costs nothing in winter');
 });
 
 // ---------------------------------------------------------------- pass line 7: the save (v2 since round 2: a village of seasons)
-line('7. the save key and format are versioned: v2 now, and the v1 key is read for migration', () => {
-  assert.equal(SAVE_KEY, 'advisors:season:v2');
-  assert.equal(SAVE_VERSION, 2);
+line('7. the save key and format are versioned: v3 now, and the v2 and v1 keys are read for migration', () => {
+  assert.equal(SAVE_KEY, 'advisors:season:v3');
+  assert.equal(SAVE_VERSION, 3);
   assert.equal(SIM.LEGACY_KEY, 'advisors:season:v1');
+  assert.deepEqual(SIM.OLD_KEYS, ['advisors:season:v2', 'advisors:season:v1']);
   const page = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
   assert.match(page, /SAVE_KEY/, 'the page saves under SAVE_KEY');
-  assert.match(page, /LEGACY_KEY/, 'the page reads the v1 key');
+  assert.match(page, /OLD_KEYS/, 'the page reads the v2 and v1 keys');
   assert.doesNotMatch(page, /['"]advisors:season:v[0-9]+['"]/, 'the page names no key of its own');
 });
 line('7. a v1 save from round 1 migrates and replays to the same season (golden saves made from the round-1 code)', () => {
@@ -170,25 +182,28 @@ line('7. a v1 save from round 1 migrates and replays to the same season (golden 
   for (const g of golden) {
     const s = fromSave({ v: 1, seed: g.save.seed, acts: [...g.save.acts] });
     assert.ok(s, `seed ${g.save.seed}: the v1 save did not load`);
-    const cards = []; const t = newSeason(g.save.seed); for (const a of g.save.acts) { cards.push(card(t).id); act(t, a); }
+    const cards = []; const t = newSeason(g.save.seed, { r: 2 }); for (const a of g.save.acts) { cards.push(card(t).id); act(t, a); }
     assert.equal(cards.join(' '), g.cards, `seed ${g.save.seed}: the deal changed`);
     const gd = garden(s);
-    assert.deepEqual([s.day, s.done, s.vil, s.blur, s.left], [g.day, g.done, g.vil, g.blur, g.left], `seed ${g.save.seed}: the village`);
-    assert.deepEqual({ trees: gd.trees, people: gd.people, walls: gd.walls, gates: gd.gates, doors: gd.doors, empty: gd.empty, unripe: gd.unripe }, g.garden, `seed ${g.save.seed}: the garden`);
+    assert.deepEqual([s.day, s.done, s.vil, s.blur], [g.day, g.done, g.vil, g.blur], `seed ${g.save.seed}: the village`);
+    assert.deepEqual({ trees: gd.trees, people: gd.people, walls: gd.walls, gates: gd.gates, doors: gd.doors, unripe: gd.unripe }, (({ empty, ...rest }) => rest)(g.garden), `seed ${g.save.seed}: the garden`);
+    // F7: round 2 took a family's folk on a shut door or an overreach without counting a departure. The folk are the
+    // same; the departures counted (and their empty homes) can only go up, and now agree.
+    assert.ok(s.left >= g.left && gd.empty === s.left - (g.left - g.garden.empty), `seed ${g.save.seed}: left ${s.left} (was ${g.left}), empty ${gd.empty}`);
     assert.equal(s.done ? ending(s) : null, g.ending);
     // the heart is not compared: round 2 weighs days 9 to 12 more (LATE_WEIGHT), on purpose; cards, village and garden are
-    assert.equal(toSave(s).v, 2, 'a migrated save is written as v2');
+    assert.equal(toSave(s).v, 3, 'a migrated save is written as v3'); assert.equal(toSave(s).seasons[0].r, 2, 'under its old rules');
   }
 });
 line('7. a season saved mid-way comes back exactly, and goes on the same', () => {
   for (let seed = 1; seed <= 100; seed++) {
     const a = newSeason(seed), cut = 3 + (seed % 9);
-    while (!a.done && a.day <= cut) act(a, ['news', 'winter'].includes(card(a).kind) ? 'n' : (a.n % 3 ? 'w' : 'c'));
+    while (!a.done && a.day <= cut) move(a, a.n % 3 ? 'w' : 'c');
     const saved = JSON.parse(JSON.stringify(toSave(a)));
     const b = mutate === 'unversioned' ? fromSave({ ...saved, v: undefined }) : fromSave(saved);
     assert.ok(b, 'the save did not load');
     assert.deepEqual([b.day, b.blur, b.heart, b.vil, b.left, card(b)], [a.day, a.blur, a.heart, a.vil, a.left, card(a)]);
-    while (!a.done) { const x = ['news', 'winter'].includes(card(a).kind) ? 'n' : 'c'; act(a, x); act(b, x); }
+    while (!a.done) { const x = SIM.DECIDE.has(card(a).kind) ? BOTMOD.legal(a, 'c') : 'n'; act(a, x); act(b, x); }
     assert.deepEqual(garden(b), garden(a)); assert.equal(ending(b), ending(a));
   }
 });
@@ -196,12 +211,13 @@ line('7. known bad: an unversioned, wrong-version or tampered save is refused, n
   const a = newSeason(3); act(a, 'w');
   const ok = toSave(a);
   assert.equal(fromSave({ ...ok, v: undefined }), null);
-  assert.equal(fromSave({ ...ok, v: 3 }), null);
+  assert.equal(fromSave({ ...ok, v: 4 }), null);
   assert.equal(fromSave({ v: 2, seed: a.seed, acts: a.acts }), null, 'a v2 save in the v1 shape');
   assert.equal(fromSave({ ...ok, seasons: [{ seed: 3, acts: ['n'] }] }), null, 'a news act on a day card is not a legal save');
   assert.equal(fromSave({ ...ok, seasons: [{ seed: 3, acts: [...ok.seasons[0].acts, ...Array(80).fill('w')] }] }), null, 'acts past the season end');
-  assert.equal(fromSave({ v: 2, seasons: [{ seed: 3, acts: ['w'] }, { seed: 4, acts: [] }] }), null, 'a second season after an unfinished first');
-  assert.equal(fromSave({ v: 2, seasons: [] }), null, 'no season at all');
+  assert.equal(fromSave({ v: 3, seasons: [{ seed: 3, acts: ['w'], r: 3 }, { seed: 4, acts: [], r: 3 }] }), null, 'a second season after an unfinished first');
+  assert.equal(fromSave({ v: 3, seasons: [] }), null, 'no season at all');
+  assert.equal(fromSave({ v: 3, seasons: [{ seed: 3, acts: [], r: 5 }] }), null, 'rules that do not exist');
 });
 line('7. two tabs: a save that is not an earlier point of ours is never overwritten, and the page listens for it', () => {
   const a = newSeason(9); act(a, 'w'); const early = toSave(a); act(a, 'c'); const late = toSave(a);
@@ -214,7 +230,8 @@ line('7. two tabs: a save that is not an earlier point of ours is never overwrit
   assert.ok(!isPrefix(second, first));
   assert.ok(!isPrefix(toSave(BOTMOD.playYear('random', 10, {}, 2)[1]), second), 'another village is not a prefix');
   const page = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-  assert.match(page, /isPrefix\(/, 'the page checks the stored save before writing');
+  // round 3 (Astra F2): stricter than a prefix: the stored save must be exactly the one this tab last read or wrote
+  assert.match(page, /sameSave\(stored, known\)/, 'the page checks the stored save before writing');
   assert.match(page, /addEventListener\('storage'/, 'the page listens for another tab');
 });
 line('7. no restart inside a season: the sim has no undo, and a finished season takes no more acts', () => {
@@ -245,14 +262,15 @@ line('year: at least two people from season 1 come back in season 2, changed by 
   const variants = {};
   for (const name of Object.keys(BOTS)) for (let seed = 1; seed <= 150; seed++) {
     const [s1, s2] = BOTMOD.playYear(name, seed, {}, 2); n++;
-    const rets = s2.log.filter(e => e.kind === 'return' && SIM.RETURNERS.includes(e.root) && e.fromSeason === 1);
+    const rets = s2.log.filter(e => e.kind === 'return' && e.id === `ret.${e.root}` && SIM.RETURNERS_NOW.includes(e.root) && e.fromSeason === 1);
     if (rets.length >= 2) two++;
     for (const e of rets) {
       // the cause is in season 1's log: that person was met on that day
       assert.ok(s1.log.some(x => x.day === e.from && x.id === e.root && x.kind === 'day'), `${name} seed ${seed}: ${e.id} has no cause in season 1`);
       // hurt if that person's wall or door still stood when the season closed (unless a carried consequence settled it first)
       const stood = s1.items.some(i => i.day === e.from && i.id === e.root && ['wall', 'door'].includes(i.kind));
-      const settled = s2.log.some(x => x.fromSeason === 1 && x.from === e.from && x.root === e.root && x.kind === 'ask' && x.day < e.day);
+      // (F1: the return reads the village as it stands that morning, after any follow-up read before it)
+      const settled = s2.log.some((x, i) => x.fromSeason === 1 && x.from === e.from && x.root === e.root && x.kind === 'ask' && i < s2.log.indexOf(e));
       if (!settled) assert.equal(e.variant, stood ? 'hurt' : 'kind', `${name} seed ${seed}: ${e.id} came back as ${e.variant}`);
       variants[e.variant] = (variants[e.variant] ?? 0) + 1;
     }
@@ -291,7 +309,8 @@ line('year: a consequence still on its way at a season’s close arrives early n
         const next = y[k + 1], came = next.log.find(e => e.fromSeason === k + 1 && e.from === it.day && e.root === it.id);
         if (!came) continue; carried++;
         assert.ok(came.day <= 3, `seed ${seed}: arrived on day ${came.day}`);
-        const later = garden(next).items.find(i => i.season === k + 1 && i.day === it.day && i.id === it.id && i.kind === it.kind);
+        // a wall mended by its follow-up is the same thing, now a gate
+        const later = garden(next).items.find(i => i.season === k + 1 && i.day === it.day && i.id === it.id && (i.kind === it.kind || it.kind === 'wall' && i.kind === 'gate'));
         assert.ok(later && !later.unripe, `seed ${seed}: ${it.id} did not ripen`);
       }
     }
@@ -299,14 +318,15 @@ line('year: a consequence still on its way at a season’s close arrives early n
   }
   assert.ok(carried > 150, `only ${carried} consequences carried`);
 });
-line('year: the year closes after four seasons; a fifth is refused; the closing garden has an ending of its own', () => {
-  const y = BOTMOD.playYear('careful', 5, {}, SIM.YEAR);
-  assert.equal(y.length, 4); assert.ok(y[3].done);
-  assert.equal(SIM.nextSeason(y[3]), null, 'a fifth season');
-  assert.ok(SIM.yearEnding(y[3]));
+line('year: a year closes after four seasons with an ending of its own; the village goes on into year two; a ninth season is refused', () => {
+  const y = BOTMOD.playYear('careful', 5, {}, SIM.SEASONS);
+  assert.equal(y.length, 8); assert.ok(y[3].done && y[7].done);
+  assert.ok(SIM.nextSeason(y[3]), 'year two');
+  assert.equal(SIM.nextSeason(y[7]), null, 'a ninth season');
+  assert.ok(SIM.yearEnding(y[3]) && SIM.yearEnding(y[7]));
   assert.equal(SIM.yearEnding(y[2]), null, 'no year ending before the fourth season closes');
-  const five = toSave(y[3]); five.seasons.push({ seed: 1, acts: [] });
-  assert.equal(fromSave(five), null, 'a five-season save');
+  const nine = toSave(y[7]); nine.seasons.push({ seed: 1, acts: [], r: 3 });
+  assert.equal(fromSave(nine), null, 'a nine-season save');
 });
 line('year: every card that comes back from an earlier season names that season and day, and its cause is there', () => {
   for (const name of Object.keys(BOTS)) for (let seed = 1; seed <= 60; seed++) {
@@ -325,11 +345,16 @@ line('year: known bad: a returning person with no past is refused', () => {
   if (mutate === 'orphan') { s2.strict = false; }
   assert.throws(() => SIM.choose(s2, 'w'), /without its cause|no past/);
 });
-line('year: tapping one side, or at random, never completes a season or the year (1500 years each)', () => {
-  for (const name of ['tap-right', 'tap-left', 'random']) for (let seed = 1; seed <= 1500; seed++) {
-    const y = BOTMOD.playYear(name, seed, opts, SIM.YEAR);
-    for (const s of y) assert.ok(!COMPLETE.includes(ending(s)), `${name} seed ${seed} season ${s.season}: ${ending(s)}`);
-    assert.ok(!SIM.COMPLETE_YEAR.includes(SIM.yearEnding(y.at(-1))), `${name} seed ${seed}: year ${SIM.yearEnding(y.at(-1))}`);
+line('year: tapping one side, or at random, almost never completes a season or the year (1500 years each)', () => {
+  const N = 1500, cap = { 'tap-right': N * SIM.YEAR / 100, 'tap-left': 1, random: 1 };
+  for (const name of Object.keys(cap)) {
+    let seasons = 0, years = 0;
+    for (let seed = 1; seed <= N; seed++) {
+      const y = BOTMOD.playYear(name, seed, opts, SIM.YEAR);
+      seasons += y.filter(s => COMPLETE.includes(ending(s))).length;
+      if (SIM.COMPLETE_YEAR.includes(SIM.yearEnding(y.at(-1)))) years++;
+    }
+    assert.ok(seasons <= cap[name] && years === 0, `${name}: ${seasons} complete seasons, ${years} complete years`);
   }
 });
 line('year: careful reaches the orchard in every season and the year; always-cool the court in every season and the year', () => {
@@ -348,12 +373,14 @@ const PX = 1 / 13, GLOW_PX = 1 / 26; // one pixel of flame height; one pixel of 
 const PAGE = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 function lateMoves(ss, clampTo = null) {
   const lv = d => { let h = ss.heartByDay?.[d]; if (h === undefined) return null; if (clampTo) h = Math.max(clampTo[0], Math.min(clampTo[1], h)); return SIM.lanternLevel?.(h) ?? null; };
-  const steps = [9, 10, 11, 12].map(d => (lv(d + 1) === null || lv(d) === null) ? 0 : Math.abs(lv(d + 1) - lv(d)));
+  // the last four days under the season's rules: 9 to 12 (rules 2), 13 to 16 (rules 3)
+  const D = SIM.daysOf(ss), last = [D - 3, D - 2, D - 1, D];
+  const steps = last.map(d => (lv(d + 1) === null || lv(d) === null) ? 0 : Math.abs(lv(d + 1) - lv(d)));
   const edge = h => clampTo ? (h < 0 ? h <= clampTo[0] : h >= clampTo[1]) : Math.abs(h) >= SIM.HEART_MAX;
-  const pinned = [9, 10, 11, 12].some(d => edge(ss.heartByDay?.[d] ?? 0));
-  return { moved: steps.filter(x => x >= GLOW_PX).length, total: Math.abs((lv(13) ?? 0) - (lv(9) ?? 0)), pinned };
+  const pinned = last.some(d => edge(ss.heartByDay?.[d] ?? 0));
+  return { moved: steps.filter(x => x >= GLOW_PX).length, total: Math.abs((lv(D + 1) ?? 0) - (lv(D - 3) ?? 0)), pinned };
 }
-line('late: the lantern still moves on days 9 to 12 for warm, cool and careful keepers, never pinned, in every season of the year', () => {
+line('late: the lantern still moves on the last four days (13 to 16) for warm, cool and careful keepers, never pinned, in every season of the year', () => {
   assert.equal(typeof SIM.lanternLevel, 'function', 'sim has no lanternLevel');
   for (const name of ['always-warm', 'always-cool', 'careful']) {
     let ok = 0, n = 0;
@@ -363,7 +390,7 @@ line('late: the lantern still moves on days 9 to 12 for warm, cool and careful k
   for (let h = -SIM.HEART_MAX; h < SIM.HEART_MAX; h++) assert.ok(SIM.lanternLevel(h) > SIM.lanternLevel(h + 1), `level not falling at ${h}`);
   assert.ok(SIM.lanternLevel(-SIM.HEART_MAX) * 0.5 <= 0.7 && SIM.lanternLevel(SIM.HEART_MAX) > 0, 'the flame leaves the lantern');
 });
-line('late: known bad: the round-1 heart clamp (-6 to 9) pins the warm keeper’s lantern before day 9', () => {
+line('late: known bad: the round-1 heart clamp (-6 to 9) pins the warm keeper’s lantern before the last four days', () => {
   let pinned = 0;
   for (let seed = 1; seed <= 100; seed++) { const m = lateMoves(BOTMOD.play('always-warm', seed), [-6, 9]); if (m.pinned || m.moved < 2) pinned++; }
   assert.ok(pinned >= 90, `only ${pinned} of 100 pinned`);
@@ -434,8 +461,9 @@ line('garden: laid out by what grew: the grove, the stranger’s corner, the cou
       if (['wall', 'gate', 'door'].includes(it.kind) && it.id !== 'stranger') assert.equal(p.region, 'court', `${name} ${seed}: ${it.kind} off the ring`);
       if (it.kind === 'tree' && it.id !== 'stranger') assert.ok(p.region === 'grove' && p.y < 0, `${name} ${seed}: a tree outside the grove`);
       if (it.kind === 'person' && it.ret && it.say?.endsWith('.mend')) {
-        const gate = items.find(i => i.kind === 'gate' && i.id === it.id), g = lay.place.get(gate);
-        assert.ok(gate && Math.hypot(g.x - p.x, g.y - p.y) < 120, `${name} ${seed}: ${it.id} came back through a gate but does not stand by it`);
+        // one of that person's gates (a wall can be mended in more than one season)
+        const near = items.filter(i => i.kind === 'gate' && i.id === it.id).map(g => lay.place.get(g)).some(g => Math.hypot(g.x - p.x, g.y - p.y) < 120);
+        assert.ok(near, `${name} ${seed}: ${it.id} came back through a gate but does not stand by it`);
       }
     }
     n++;
@@ -466,7 +494,7 @@ line('words: every key in both languages, courses at most eight words, every con
     for (const d of DECK) {
       for (const k of [d.id, `${d.id}.w`, `${d.id}.c`]) assert.ok(tb[k], `${l} ${k}`);
       if (d.type === 'classic') for (const k of [`${d.id}.say`, `${d.id}.wall`, `${d.id}.c.mask`]) assert.ok(tb[k], `${l} ${k}`);
-      else for (const k of [`${d.id}.say.w`, `${d.id}.say.c`, `${d.id}.gone`]) assert.ok(tb[k], `${l} ${k}`);
+      else for (const k of [`${d.id}.say.w`, `${d.id}.say.c`, ...(d.type === 'better' ? [] : [`${d.id}.gone`])]) assert.ok(tb[k], `${l} ${k}`); // a good-or-better card sends nobody away
       if (d.type === 'dilemma') assert.ok(tb[`${d.id}.say.u`], `${l} ${d.id}.say.u`);
     }
     for (const k of ['winter_ok', 'winter_buy', 'winter_short', 'winter.gone']) assert.ok(tb[k], `${l} ${k}`);
@@ -498,9 +526,10 @@ line('words: the review’s lines, word for word (cool voice tempting, walls nam
   const en = words.tables.en, tr = words.tables.tr;
   const want = {
     'en:later.fire.c.c': 'Send a blanket. You have done enough.', 'tr:later.fire.c.c': 'Bir battaniye yolla. Yeterince yaptın.',
-    'en:apples.c': 'Shame him at market. That stops thieves.', 'tr:apples.c': 'Onu pazarda rezil et. Hırsızlık biter.',
-    'en:apples.wall': 'A boy shamed at market.', 'tr:apples.wall': 'Pazarda rezil edilen bir oğlan.',
-    'en:barn.c': 'Stay dry. His buyers will come to you.', 'tr:barn.c': 'Uzak dur. Müşterileri sana gelir.',
+    // round 3: the moon's courses are honest prudence, not cruelty (STORY.md); these replace round 2's lines
+    'en:apples.c': 'Fence the tree. Keep what is yours.', 'tr:apples.c': 'Ağacı çitle. Senin olanı koru.',
+    'en:apples.wall': 'A tree fenced against a hungry boy.', 'tr:apples.wall': 'Aç bir oğlana karşı çitlenen ağaç.',
+    'en:barn.c': 'Stay dry. Your family needs you whole.', 'tr:barn.c': 'Uzak dur. Ailenin sana sağ salim ihtiyacı var.',
     'en:quarrel.wall': 'A quarrel judged for kin.', 'tr:quarrel.wall': 'Akraba için verilen bir karar.',
     'en:barn.wall': 'Smoke across the river.', 'tr:barn.wall': 'Nehrin ötesinde duman.',
     'en:doorLine': 'This door closed on day {n}.', 'tr:doorLine': 'Bu kapı {n}. gün kapandı.',
@@ -511,7 +540,7 @@ line('words: the review’s lines, word for word (cool voice tempting, walls nam
     'tr:later.well.c.c': 'Ona kuyunun herkes için azaldığını söyle.', 'tr:barn.w': 'Kovaları kap, kayıkla karşıya geç.',
     'tr:debt.say': 'Çuvalları istemedin. Hiç unutmadım.', 'tr:quarrel.say': 'Karşında akraban vardı, yine de adil davrandın.',
     'en:later.clay.c.c': 'Tell him the clay is sold.', 'tr:later.clay.c.c': 'Kil satıldı de.',
-    'en:fence.c': 'Shift it a stride his way, at night.', 'tr:fence.c': 'Gece çiti bir adım onun tarafına kaydır.',
+    'en:fence.c': 'Leave it. Plant your rows up to it.', 'tr:fence.c': 'Bırak. Ekinini çite kadar ek.',
   };
   for (const [k, v] of Object.entries(want)) { const [l, key] = k.split(':'); assert.equal(words.tables[l][key], v, k); }
   for (const [k, v] of Object.entries({ 'tr:later.toy.c': 'her akşam kuyu başında bir şey arıyor', 'tr:end_orchard_line': 'Tanıştığın insanlar', 'tr:later.debt.c': 'dokuma tezgâhını', 'tr:later.barn.w': 'bir çuval tahılla sana geldi', 'tr:later.stranger.w.w': 'köşesini ödünç ver', 'tr:later.flock.c.w': 'aldığın fiyata', 'en:clay': 'clay from your riverbank' })) {
@@ -521,6 +550,350 @@ line('words: the review’s lines, word for word (cool voice tempting, walls nam
   for (const k of ['later.well.c.c', 'later.quarrel.c.c']) assert.ok(!/shutter|wave her off/i.test(en[k]), `en ${k} still dismisses: ${en[k]}`);
   assert.ok(!/gate/i.test(en.end_orchard_line) && !/kapı/i.test(tr.end_orchard_line), 'the orchard line speaks of gates it may not have');
 });
+
+// ---------------------------------------------------------------- round 3 (the owner's review and the Astra review)
+// Each line below was run against the round-2 sim first and failed there (NOTES.md, round 3).
+const daysIn = s => (SIM.daysOf ?? (() => DAYS))(s), winterIn = s => (SIM.winterOf ?? (() => WINTER))(s);
+const has = name => { assert.equal(typeof SIM[name], 'function', `the sim has no ${name}()`); return SIM[name]; };
+if (mutate === 'widow') BY_ID.debt.w.fx = { g: -3, h: -1 };
+const r3opts = { ...opts, ...(mutate === 'forgive' ? { lenient: true } : {}) };
+// A keeper who only takes courses the village can pay: a refused side falls to the other side, then to the third.
+function legal(s, p) {
+  const o = SIM.options?.(s);
+  if (!o || p === 't') return p;
+  if (o[p].ok) return p;
+  const other = p === 'w' ? 'c' : 'w';
+  return o[other].ok ? other : 't';
+}
+function drive(s, pick, r, each) {
+  for (let g = 0; !s.done && g < 400; g++) {
+    const c = card(s);
+    if (!['day', 'ask', 'return'].includes(c.kind)) { const before = structuredClone(s.vil); act(s, 'n'); each?.(s, c, 'n', before); continue; }
+    let p = pick(s, c, r);
+    if (p === 'L') p = sides(s).left; else if (p === 'R') p = sides(s).right;
+    p = legal(s, p);
+    const before = structuredClone(s.vil), co = SIM.course(c, p, s);
+    if (!act(s, p)) throw new Error(`seed ${s.seed} day ${s.day}: ${p} refused on ${c.id}`);
+    each?.(s, c, p, before, co);
+  }
+  return s;
+}
+const yearOf = (name, seed, o = r3opts, n = 4, each) => {
+  const r = SIM.rng(seed ^ 0x5bd1e995), out = [drive(SIM.newSeason(seed, o), BOTS[name], r, each)];
+  while (out.length < n) { const nx = SIM.nextSeason(out.at(-1), undefined, o); if (!nx) break; out.push(drive(nx, BOTS[name], r, each)); }
+  return out;
+};
+const firstSeasonWith = (id, name = 'always-warm', o = r3opts) => {
+  for (let seed = 1; seed < 400; seed++) {
+    const s = SIM.newSeason(seed, o), r = SIM.rng(seed);
+    for (let g = 0; !s.done && g < 400; g++) { const c = card(s); if (c.kind === 'day' && c.id === id) return s; drive1(s, BOTS[name], r); }
+  }
+  throw new Error(`no season deals ${id}`);
+};
+function drive1(s, pick, r) { const c = card(s); if (!['day', 'ask', 'return'].includes(c.kind)) return act(s, 'n'); let p = pick(s, c, r); if (p === 'L') p = sides(s).left; if (p === 'R') p = sides(s).right; return act(s, legal(s, p)); }
+
+line('r3 1. no cost is forgiven: every course takes exactly the grain and coins it names, or it cannot be chosen', () => {
+  const bad = [];
+  for (const name of ['always-warm', 'careful', 'random', 'repent']) for (let seed = 1; seed <= 150 && bad.length < 4; seed++)
+    yearOf(name, seed, r3opts, 2, (s, c, p, before, co) => {
+      if (!co) return;
+      for (const [k, key] of [['g', 'grain'], ['c', 'coins']]) {
+        const want = co.fx?.[k] ?? 0, got = s.vil[key] - before[key];
+        if (want < 0 && got !== want && bad.length < 4) bad.push(`${name} seed ${seed} ${c.id}.${p}: ${key} ${want} named, ${got} taken`);
+      }
+    });
+  assert.deepEqual(bad, [], bad.join('; '));
+});
+line('r3 1. a course the village cannot pay is refused and shows what it lacks; with no side payable a third course waits', () => {
+  const options = has('options');
+  const s = firstSeasonWith('roof'); s.vil.coins = 1;
+  const o = options(s);
+  assert.equal(o.w.ok, false, 'the roof is offered with 1 coin'); assert.deepEqual(o.w.short.c, { need: 2, have: 1 });
+  assert.equal(o.t?.kind, 'wait', 'no third course when neither side can be paid');
+  assert.equal(choose(s, 'w'), false, 'an unpayable course was taken');
+  const left = s.left; assert.equal(choose(s, 't'), true); assert.equal(s.left, left + 1, 'waiting on the roof sends nobody away');
+});
+line('r3 3. forgiving the widow’s debt takes nothing from the store', () => {
+  const s = firstSeasonWith('debt'), g = s.vil.grain;
+  choose(s, 'w'); assert.equal(s.vil.grain, g, `forgiving took ${g - s.vil.grain} sacks`);
+});
+line('r3 4. a season deals two or three hard cards (one good-or-better), the first season three; no hard card every season', () => {
+  const bad = [];
+  let allFour = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const y = yearOf('careful', seed);
+    for (const s of y) {
+      const hard = s.deck.filter(id => HARD.includes(id)).length;
+      if (s.deck.length !== daysIn(s)) bad.push(`seed ${seed} s${s.season}: ${s.deck.length} cards for ${daysIn(s)} days`);
+      if (s.season === 1 ? hard !== 3 : hard < 2 || hard > 3) bad.push(`seed ${seed} s${s.season}: ${hard} hard cards`);
+    }
+    for (const id of HARD) if (y.every(s => s.deck.includes(id))) allFour++;
+    if (bad.length > 4) break;
+  }
+  assert.deepEqual(bad, [], bad.join('; ')); assert.equal(allFour, 0, `${allFour} years deal one hard card in all four seasons`);
+});
+line('r3 5. overreach is no step toward care: the lights do not sharpen, and its word brings no cheer', () => {
+  const s = firstSeasonWith('travellers'); s.blur = 0.5;
+  choose(s, 'w'); assert.equal(s.blur, 0.5, `overreach moved the blur to ${s.blur}`);
+  assert.equal(Object.keys(LATER['travellers.w'].fx ?? {}).filter(k => k === 'ch').length, 0, 'the follow-up still adds cheer');
+});
+line('r3 11. while the lights are clear the moon stands left and the sun right on every card', () => {
+  const bad = [];
+  for (let seed = 1; seed <= 200 && bad.length < 3; seed++) {
+    const s = SIM.newSeason(seed, r3opts), r = SIM.rng(seed);
+    for (let g = 0; !s.done && g < 400; g++) { if (s.blur < MASK_AT && (sides(s).left !== 'c')) { bad.push(`seed ${seed} card ${s.n}`); break; } drive1(s, BOTS['always-warm'], r); }
+  }
+  assert.deepEqual(bad, [], `sun on the left with clear lights: ${bad.join(', ')}`);
+});
+line('r3 11. in the blur the shoulders stay or swap with no pattern (F6): both happen from each side, and replay is identical', () => {
+  const t = { stay: 0, swap: 0 };
+  for (let seed = 1; seed <= 200; seed++) {
+    const s = SIM.newSeason(seed, r3opts), r = SIM.rng(seed); let prev = null;
+    const seq = [];
+    for (let g = 0; !s.done && g < 400; g++) { const now = s.blur >= MASK_AT ? sides(s).left : null; if (now && prev) t[now === prev ? 'stay' : 'swap']++; prev = now; seq.push(now); drive1(s, BOTS['always-cool'], r); }
+    const again = SIM.newSeason(seed, r3opts), r2 = SIM.rng(seed), seq2 = [];
+    for (let g = 0; !again.done && g < 400; g++) { seq2.push(again.blur >= MASK_AT ? sides(again).left : null); drive1(again, BOTS['always-cool'], r2); }
+    assert.deepEqual(seq2, seq, `seed ${seed} deals differently on replay`);
+  }
+  const n = t.stay + t.swap;
+  assert.ok(t.stay / n > 0.35 && t.swap / n > 0.35, `in the blur ${t.stay} stays and ${t.swap} swaps`);
+});
+line('r3 4. what comes later is marked from the consequence, never from the light: the side that loses a family shows it', () => {
+  const laterMark = has('laterMark');
+  for (const id of ['roof', 'wood', 'kin']) {
+    const d = BY_ID[id], other = d.urgent === 'w' ? 'c' : 'w';
+    assert.equal(laterMark(d[other]).kind, 'leave', `${id}: the side that cannot help the urgent need shows ${laterMark(d[other]).kind}`);
+    assert.equal(laterMark(d[d.urgent]).kind, 'ask', `${id}: the urgent side shows ${laterMark(d[d.urgent]).kind}`);
+  }
+  assert.equal(laterMark(BY_ID.scale.w).kind, 'gain'); assert.equal(laterMark(BY_ID.scale.w).size, 'large');
+  assert.equal(laterMark(BY_ID.stranger.c).kind, 'cost'); assert.equal(laterMark(BY_ID.stranger.c).size, 'small');
+});
+line('r3 9. the preview is the transition: every shown change equals the change the choice makes (F9)', () => {
+  const preview = has('preview'), bad = [];
+  for (const name of ['always-warm', 'random', 'careful']) for (let seed = 1; seed <= 80 && bad.length < 3; seed++) {
+    const s = SIM.newSeason(seed, r3opts), r = SIM.rng(seed);
+    for (let g = 0; !s.done && g < 400; g++) {
+      const c = card(s); let p = 'n';
+      if (['day', 'ask', 'return'].includes(c.kind)) { p = BOTS[name](s, c, r); if (p === 'L') p = sides(s).left; if (p === 'R') p = sides(s).right; p = legal(s, p); }
+      const pv = preview(s, p), before = { ...s.vil }; act(s, p);
+      const got = { g: s.vil.grain - before.grain, c: s.vil.coins - before.coins, f: s.vil.folk - before.folk, ch: s.vil.cheer - before.cheer };
+      for (const k of ['g', 'c', 'f', 'ch']) if (pv[k] !== got[k]) { bad.push(`${name} ${seed} ${c.id}.${p} ${k}: shown ${pv[k]}, made ${got[k]}`); break; }
+    }
+  }
+  assert.deepEqual(bad, [], bad.join('; '));
+});
+line('r3 2. winter: same-day news is read before the meal; two missing sacks send one family; a hungry day is said as one (F12)', () => {
+  const s = firstSeasonWith('roof');
+  // the queue on a winter morning with news due
+  let seen = false;
+  for (let seed = 1; seed <= 200 && !seen; seed++) {
+    const y = SIM.newSeason(seed, r3opts), r = SIM.rng(seed);
+    for (let g = 0; !y.done && g < 400; g++) {
+      const q = y.queue.map(c => c.kind);
+      if (q.includes('winter') && q.includes('news')) { assert.ok(q.indexOf('news') < q.indexOf('winter'), `seed ${seed} day ${y.day}: ${q.join(' ')}`); seen = true; break; }
+      drive1(y, BOTS['always-warm'], r);
+    }
+  }
+  assert.ok(seen, 'no winter morning with news');
+  const w = { ...s, vil: { grain: 0, coins: 0, folk: 24, cheer: 3 } };
+  const two = SIM.winterOutcome(w); assert.equal(two.eat, 3); assert.equal(two.families, 1, `3 missing sacks send ${two.families} families`);
+  const one = SIM.winterOutcome({ ...w, vil: { grain: 2, coins: 0, folk: 24, cheer: 3 } });
+  assert.equal(one.families, 0, 'one missing sack sends a family'); assert.equal(one.line, 'winter_hungry');
+  const home = SIM.winterOutcome({ ...w, vil: { grain: 0, coins: 0, folk: 3, cheer: 3 } });
+  assert.equal(home.line, 'winter_hungry', `the keeper's household alone, nothing to eat, reads ${home.line}`); assert.equal(home.ate, 0);
+});
+line('r3 2. the forecast counts winter ahead from early in the season and warns the day before', () => {
+  const forecast = has('forecast');
+  const s = SIM.newSeason(3, r3opts), f = forecast(s);
+  assert.equal(f.inDays, winterIn(s) - 1); assert.equal(f.needs, f.meals * Math.ceil(s.vil.folk / 8)); assert.equal(f.meals, daysIn(s) - winterIn(s) + 1);
+  s.vil.grain = 0; s.vil.coins = 0; s.day = winterIn(s) - 1;
+  assert.equal(forecast(s).warn, true); assert.ok(forecast(s).families > 0);
+});
+line('r3 13. a season runs sixteen days; the village lives two years, continuing; a ninth season is refused', () => {
+  const y = yearOf('careful', 4, r3opts, 9);
+  assert.equal(y.length, 8, `${y.length} seasons`); assert.ok(y.every(s => s.done && s.day === 16));
+  assert.equal(SIM.nextSeason(y.at(-1)), null);
+  assert.ok(SIM.yearEnding(y[3]) && SIM.yearEnding(y[7]) && !SIM.yearEnding(y[5]), 'a year closes after seasons 4 and 8');
+  assert.ok(y[3].log.some(e => e.kind === 'story' && e.id === 'tell') && y[7].log.some(e => e.kind === 'story' && e.id === 'lamp'), 'the telling and the lamp');
+  assert.ok(y[4].past.length >= y[3].past.length + y[3].items.length, 'year two forgets year one');
+});
+line('r3 14. each season has an aim, read in the garden; the dawn counts the better choice', () => {
+  const aim = has('aim');
+  const y = yearOf('careful', 2);
+  assert.deepEqual(y.map(s => aim(s).key), ['stay', 'trees', 'help', 'dawn']);
+  assert.ok(y.every(s => garden(s).aim), 'the garden has no aim');
+  assert.ok(y.at(-1).dawn > 0, 'careful has no dawn');
+  const d = SIM.isDawn ?? (() => false); assert.equal(d({ kind: 'day', id: 'fallow' }, 'c'), true); assert.equal(d({ kind: 'day', id: 'fallow' }, 'w'), false);
+});
+line('r3 12. on the hard dilemmas a helped person’s idea is a third course: locked until someone owes you', () => {
+  const options = has('options');
+  let locked = 0, open = 0;
+  for (let seed = 1; seed <= 120; seed++) for (const name of ['always-warm', 'always-cool']) {
+    yearOf(name, seed, r3opts, 2, () => {});
+  }
+  for (let seed = 1; seed <= 120 && !(locked && open); seed++) for (const name of ['always-warm', 'always-cool']) {
+    const r = SIM.rng(seed); let s = SIM.newSeason(seed, r3opts);
+    for (let k = 0; k < 2; k++) {
+      for (let g = 0; !s.done && g < 400; g++) {
+        const c = card(s);
+        if (c.kind === 'day' && (c.id === 'wood' || c.id === 'kin')) { const o = options(s); if (o.t?.kind === 'idea') { if (o.t.locked) { locked++; assert.equal(choose(s, 't'), false, 'a locked idea was taken'); } else { open++; const dawn = s.dawn, left = s.left; assert.ok(choose(s, 't')); assert.equal(s.dawn, dawn + 1); assert.equal(s.left, left); continue; } } }
+        drive1(s, BOTS[name], r);
+      }
+      s = SIM.nextSeason(s, undefined, r3opts) ?? s;
+    }
+  }
+  assert.ok(locked > 0 && open > 0, `locked ${locked}, open ${open}`);
+});
+line('r3 F1. a repaired wall’s visit does not come; the saved village never blocks (seed 8)', () => {
+  const s = SIM.newSeason(8, { r: 2 });
+  for (const a of 'wwwwwnwwnncwcnnwcnwnnnwcnwc') assert.ok(act(s, a), `season 1 refused ${a} on day ${s.day}`);
+  const s2 = SIM.nextSeason(s, undefined, { r: 2 });
+  drive(s2, () => 'w');
+  assert.ok(s2.done);
+  const s5 = SIM.newSeason(5, { r: 2 }); drive(s5, () => 'c');
+  const t5 = SIM.nextSeason(s5, undefined, { r: 2 }); drive(t5, () => 'w');
+  assert.ok(t5.log.filter(e => e.kind === 'return' && e.root === 'flock').length <= 1, 'the shepherd’s flock is offered back twice');
+});
+line('r3 F5. a follow-up mends its own wall, not the wall a returning person left that morning (seed 16)', () => {
+  let s = SIM.newSeason(16, { r: 2 }); drive(s, () => 'w');
+  s = SIM.nextSeason(s, undefined, { r: 2 }); drive(s, () => 'w');
+  s = SIM.nextSeason(s, undefined, { r: 2 });
+  drive(s, (x, c) => (x.day === 3 && (c.root ?? c.id) === 'debt' ? 'c' : 'w'));
+  const day3 = s.items.filter(i => i.id === 'debt' && i.day === 3 && ['wall', 'gate', 'door'].includes(i.kind));
+  assert.equal(day3.length, 2, `day-3 debt walls: ${day3.map(i => i.kind).join(',')}`);
+  assert.equal(day3.find(i => !i.ret).kind, 'gate', 'the debt wall still stands'); assert.equal(day3.find(i => i.ret).kind, 'wall', 'the cloth wall was mended instead');
+});
+line('r3 F7. a family leaves only through one departure that records who went; folk and empty homes agree', () => {
+  for (const d of Object.values(LATER)) for (const side of ['w', 'c']) assert.ok(!((d[side]?.fx?.f ?? 0) <= -3), `${d.id}.${side} takes a family's worth of folk without a departure`);
+  const bad = [];
+  for (const name of ['always-cool', 'always-warm', 'random']) for (let seed = 1; seed <= 100; seed++) {
+    for (const s of yearOf(name, seed, r3opts, 4)) {
+      const empties = s.items.filter(i => i.kind === 'empty');
+      if (empties.length !== s.left || empties.some(i => !(i.gone > 0))) bad.push(`${name} ${seed} s${s.season}: left ${s.left}, empty homes ${empties.map(i => i.gone).join(',')}`);
+    }
+    if (bad.length > 3) break;
+  }
+  assert.deepEqual(bad, [], bad.join('; '));
+});
+line('r3 F13/F14/F15. a declined feast, a kept seed and a return-built wall each keep their own words', () => {
+  // F13: the feast declined on the follow-up has its own reason
+  let s = firstSeasonWith('roof');
+  choose(s, 'w'); while (card(s).kind !== 'ask' || card(s).id !== 'roof.u') act(s, ['day', 'ask', 'return'].includes(card(s).kind) ? legal(s, 'w') : 'n');
+  choose(s, 'c'); assert.equal(s.items.find(i => i.kind === 'empty' && i.id === 'roof')?.why, 'roof.u.gone');
+  // F14: keep the seed, and the stranger does not remember sowing
+  s = SIM.newSeason(1, r3opts); drive(s, (x, c) => (c.kind === 'ask' && c.id === 'stranger.w' ? 'c' : 'w'));
+  assert.equal(s.items.find(i => i.kind === 'person' && i.id === 'stranger' && !i.ret)?.after, 'stranger.after.kept');
+  // F15: careful, but demand the stranger's field at his return: the later wall visit names that wall
+  const careful = BOTS.careful, demand = (x, cc, r) => (cc.kind === 'return' && cc.id === 'ret.stranger' ? 'c' : careful(x, cc, r));
+  let found = null;
+  for (let seed = 1; seed < 40 && !found; seed++) {
+    let v = SIM.newSeason(seed, r3opts); drive(v, careful);
+    for (let k = 0; k < 6 && !found && v; k++) {
+      v = SIM.nextSeason(v, undefined, r3opts);
+      for (let g = 0; v && !v.done && g < 400; g++) {
+        const c = card(v);
+        if (c.kind === 'return' && c.id === 'ret.wall' && c.root === 'stranger') { found = c; break; }
+        drive1(v, demand, SIM.rng(g));
+      }
+    }
+  }
+  assert.ok(found, 'the return-built wall is never visited'); assert.equal(found.text, 'ret.stranger.wall');
+});
+line('r3 F16. a last-day choice leaves its tree or wall unripe, not the person or ornament beside it', () => {
+  for (const name of ['always-warm', 'always-cool']) {
+    const s = drive(SIM.newSeason(1, r3opts), BOTS[name], SIM.rng(1)), last = daysIn(s);
+    const un = s.items.filter(i => i.day === last && i.unripe).map(i => i.kind);
+    assert.ok(un.length && un.every(k => k === 'tree' || k === 'wall'), `${name}: unripe on day ${last}: ${un.join(',')}`);
+  }
+});
+line('r3 7. saves are v3 under a new key, each season with its rules; v1 and v2 saves keep loading under their old rules', () => {
+  assert.equal(SAVE_KEY, 'advisors:season:v3'); assert.equal(SAVE_VERSION, 3);
+  const s = drive(SIM.newSeason(5, r3opts), BOTS.careful, SIM.rng(5));
+  assert.deepEqual(toSave(s).seasons[0].r, 3);
+  const v1 = fromSave({ v: 1, seed: 5, acts: ['w'] }); assert.ok(v1 && v1.r === 2 && SIM.daysOf(v1) === 12, 'the v1 save');
+  const old = JSON.parse(readFileSync(new URL('./golden-v2.json', import.meta.url), 'utf8'));
+  const saveOf = o => ({ v: 2, seasons: o.save.seasons.map(x => ({ seed: x.seed, acts: [...x.acts] })) });
+  const bad = old.filter(o => { const x = fromSave(saveOf(o)); return !x || x.chain.length + 1 !== o.save.seasons.length; });
+  assert.deepEqual(bad.map(o => `${o.name} ${o.seed}`), [], 'old saves no longer load in full');
+  // every season of every round-2 save replays as round 2 played it: the same cards met, village, ending and garden
+  // (golden-v2.json `expect`, made from the round-2 code). Only the count of empty homes may differ: F7 now records
+  // each departure once, where round 2 sometimes took folk without one or counted one with no folk to go.
+  for (const o of old) {
+    let prev = null;
+    for (const [k, se] of o.save.seasons.entries()) {
+      const s = k ? SIM.nextSeason(prev, se.seed, { r: 2 }) : newSeason(se.seed, { r: 2 }), cards = [];
+      for (const a of se.acts) { cards.push(card(s).id); assert.ok(act(s, a), `${o.name} ${o.seed} season ${k + 1}: act ${a} refused`); }
+      const gd = garden(s), e = o.expect[k];
+      assert.deepEqual({ cards: cards.join(' '), vil: s.vil, done: s.done, ending: s.done ? ending(s) : null, garden: { trees: gd.trees, people: gd.people, walls: gd.walls, gates: gd.gates, doors: gd.doors } }, e, `${o.name} ${o.seed} season ${k + 1}`);
+      prev = s;
+    }
+  }
+});
+
+// ---------------------------------------------------------------- round 3: the page (static reads of index.html)
+// --mutate=colourmarks puts back the round-2 later mark chosen by which light speaks; --mutate=restartmain puts the
+// new-village control back as the menu's main button with no confirm. Each must fail its line.
+const PAGE3 = mutate === 'colourmarks' ? PAGE + "\nif (p.later) marks.push({ key: p.who === 'w' ? 'later+' : 'later-' });"
+  : mutate === 'restartmain' ? PAGE.replace(/id="newVillage" class="[^"]*"/, 'id="newVillage" class="main"').replace(/askLeave\(\)/g, 'beginNew()') : PAGE;
+line('r3 page 4. later marks come from the consequence (laterMark), never from which light offers it', () => {
+  assert.doesNotMatch(PAGE3, /p\.who === 'w' \? 'later\+'/, 'the mark follows the light');
+  assert.match(PAGE3, /laterMark\(/);
+});
+line('r3 page 13. the menu continues the village; a new village is a small control behind a confirm', () => {
+  const tag = PAGE3.match(/<button id="newVillage"[^>]*>/)?.[0];
+  assert.ok(tag, 'no new-village control');
+  assert.doesNotMatch(tag, /class="[^"]*\bmain\b/, 'the new village is the main button');
+  assert.match(PAGE3, /\$\('newVillage'\)\.addEventListener\('click', [^\n]*askLeave\(\)/, 'a new village needs no confirm');
+  assert.match(PAGE3, /leaveSure/);
+});
+line('r3 page: rules-3 seasons on the page (days, winter, story cards, closing, saves)', () => {
+  assert.doesNotMatch(PAGE3, /\bDAYS\b/, 'the page counts the days of rules 3 for every season');
+  assert.match(PAGE3, /daysOf\(s\)/); assert.match(PAGE3, /closing\(s\)/); assert.match(PAGE3, /finished\(s\)/);
+  assert.match(PAGE3, /DECIDE\.has\(/, 'quiet cards named one by one');
+  assert.match(PAGE3, /OLD_KEYS/);
+  assert.match(PAGE3, /forecast\(s\)/); assert.match(PAGE3, /aim\(s\)/); assert.match(PAGE3, /options\(s\)/);
+});
+line('r3 page F2 F3. a new village never overwrites another tab\'s; a refused write is shown and retried', () => {
+  assert.match(PAGE3, /sameSave\(/);
+  assert.match(PAGE3, /const wrote = writeJson\(SAVE_KEY/, 'the write result is ignored');
+  assert.match(PAGE3, /'unsaved'/);
+});
+line('r3 page F4 F8. a held key makes one choice; a gesture belongs to its card', () => {
+  assert.match(PAGE3, /e\.repeat/);
+  assert.match(PAGE3, /drag\.card !== shown/);
+});
+line('r3 page F11 F20 F21. the prompt and choices are in the DOM; help ends; check hooks only for agents', () => {
+  assert.match(PAGE3, /id="choices"/); assert.match(PAGE3, /id="prompt"/);
+  assert.match(PAGE3, /help\.done\(/);
+  assert.match(PAGE3, /if \(agentRun\(\)\)/);
+});
+line('r3 page zoom. menus and text zoom; only the play surface keeps gestures', () => {
+  assert.doesNotMatch(PAGE3, /user-scalable=no/); assert.doesNotMatch(PAGE3, /noZoom\(\)/);
+  assert.match(PAGE3, /playZoom\(\{ surface: 'canvas' \}\)/);
+  assert.doesNotMatch(PAGE3, /html, body \{[^}]*touch-action: none/);
+});
+
+// ---------------------------------------------------------------- round 3: the garden's fruit (owner's note 6)
+// Fruit and blossom hang where the tree's own seed puts them, so a tree keeps its apples as the camera moves.
+// --mutate=fruitxy loads art.js with the round-2 rule (fruit hashed from screen coordinates) and must fail.
+{
+  const { writeFileSync, rmSync, mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join: pjoin } = await import('node:path');
+  let src = readFileSync(new URL('./art.js', import.meta.url), 'utf8');
+  if (mutate === 'fruitxy') src = src.replace(/const k = o\.seed \?\? 0;/, 'const k = x + y;');
+  const dir = mkdtempSync(pjoin(tmpdir(), 'advisors-art-')), file = pjoin(dir, 'art.mjs');
+  writeFileSync(file, src);
+  const ART = await import(file);
+  rmSync(dir, { recursive: true, force: true });
+  // a canvas that records where each small round thing (fruit, blossom) is drawn
+  const rec = () => { const arcs = []; const g = new Proxy({ arcs }, { get: (o, k) => k in o ? o[k] : k === 'arc' ? (x, y, r) => arcs.push([x, y, r]) : () => {}, set: () => true }); return g; };
+  const fruitAt = (x, y, seed) => { const g = rec(); ART.tree(g, x, y, 70, { t: 0, fruit: '#f00', bloom: true, seed }); return g.arcs.slice(4).map(([ax, ay]) => [+(ax - x).toFixed(3), +(ay - y).toFixed(3)]); };
+  line('r3 garden 6. a tree keeps its fruit where it is as the camera moves; two trees differ', () => {
+    assert.deepEqual(fruitAt(100, 200, 7), fruitAt(163.5, 241.25, 7), 'the fruit moves with the screen position');
+    assert.notDeepEqual(fruitAt(100, 200, 7), fruitAt(100, 200, 8), 'every tree has the same fruit');
+  });
+}
 
 console.log(`\n${passed} passed, ${failed} failed${mutate ? ` (mutation: ${mutate})` : ''}`);
 process.exit(failed ? 1 : 0);

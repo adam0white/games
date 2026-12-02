@@ -2,15 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f6d7b0">
 <title>Pour</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #f6d7b0; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #f6d7b0; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   body { font: 17px/1.4 ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS', system-ui, sans-serif; color: #3b2a3f; }
   canvas#c { display: block; width: 100vw; height: 100dvh; touch-action: none; }
   #probe { position: fixed; top: 0; left: 0; width: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); visibility: hidden; pointer-events: none; }
-  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; background: #3b2a3f66; overflow-y: auto; touch-action: pan-y; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
+  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; background: #3b2a3f66; overflow-y: auto; touch-action: manipulation; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
   #menu.screen { background: transparent; align-items: end; }
   .screen.on { display: grid; }
   .card { max-width: 21em; width: calc(100% - 32px); box-sizing: border-box; padding: 18px 16px 14px; margin: 12px 0 24px; background: #fff6ea; border: 3px solid #3b2a3f; border-radius: 24px; box-shadow: 0 8px 0 #3b2a3f44; }
@@ -22,7 +22,7 @@
   .stars .off { color: #e6d6c3; }
   button { font: inherit; font-weight: bold; color: #3b2a3f; background: #ffe9cc; border: 2.5px solid #3b2a3f; border-radius: 16px; padding: .4em 1em; margin: .25em; min-height: 48px; min-width: 7em; touch-action: manipulation; cursor: pointer; box-shadow: 0 4px 0 #3b2a3f; }
   button:active { transform: translateY(3px); box-shadow: 0 1px 0 #3b2a3f; }
-  button.main { background: #ff8a3d; color: #fff8ee; font-size: 1.35em; min-width: 8em; }
+  button.main { background: #ff8a3d; color: #3b2a3f; font-size: 1.35em; min-width: 8em; } /* dark on orange: 5.6:1 (cream was 2.2:1) */
   button.small { min-width: 0; font-size: .9em; }
   #levels { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: .4em 0; }
   #levels button { min-width: 52px; width: 52px; height: 56px; padding: 0; margin: 0; font-size: 1em; line-height: 1; display: grid; place-items: center; border-radius: 14px; }

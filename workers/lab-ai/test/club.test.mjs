@@ -22,7 +22,7 @@ const DAY1 = Date.parse('2026-11-30T12:00:00Z');
 function storage() {
   let db = new DatabaseSync(':memory:');
   const sql = { exec: (q, ...binds) => { const st = db.prepare(q); const rows = /^\s*SELECT/i.test(q) ? st.all(...binds) : (st.run(...binds), []); return { toArray: () => rows }; } };
-  const s = { sql, alarm: null, setAlarm: async at => { s.alarm = at; }, deleteAlarm: async () => { s.alarm = null; }, deleteAll: async () => { db = new DatabaseSync(':memory:'); s.wiped = (s.wiped || 0) + 1; }, tables: () => db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(r => r.name) };
+  const s = { sql, alarm: null, getAlarm: async () => s.alarm, setAlarm: async at => { s.alarm = at; }, deleteAlarm: async () => { s.alarm = null; }, deleteAll: async () => { db = new DatabaseSync(':memory:'); s.wiped = (s.wiped || 0) + 1; }, tables: () => db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(r => r.name) };
   return s;
 }
 function fakeEnv({ perIp = 1000, reads = 1000 } = {}) {
@@ -52,7 +52,7 @@ let runs = 0;
 async function publicDaily(env, id, n, s, at = DAY1) {
   const r = RUNID(++runs), board = env.BOARD.get('lantern-daily'), day = new Date(at).toISOString().slice(0, 10);
   assert.equal(board.start(r, at - 600_000).ok, true);
-  const out = board.put({ id, n, s, r }, at, true, day, 18, 'lantern-daily');
+  const out = await board.put({ id, n, s, r }, at, true, day, 18, 'lantern-daily');
   assert.equal(out.ok, true, JSON.stringify(out));
   return r;
 }
@@ -107,7 +107,7 @@ test('make, read, join, score: a friend\'s accepted daily run shows on the club,
   const today = (await read(env, code)).body;
   assert.deepEqual(today.rows, [{ g: 'lantern-daily', n: 'Ada', s: 950 }, { g: 'lantern-daily', n: 'Bo', s: 900 }]);
   assert.equal(JSON.stringify(today).includes(KEY(1)) || JSON.stringify(today).includes(ID(1)), false, 'no key and no id leaves');
-  assert.ok(env.BOARD.get('lantern-daily').top(20, '2026-11-30', 'lantern-daily').some(r => r.b), 'the public daily has its bots');
+  assert.ok((await env.BOARD.get('lantern-daily').top(20, '2026-11-30', 'lantern-daily')).some(r => r.b), 'the public daily has its bots');
   assert.equal(today.rows.some(r => /bot/i.test(r.n)), false, 'a club never has a bot row');
   // The next UTC day starts empty.
   assert.deepEqual((await read(env, code, DAY1 + 86400_000)).body.rows, []);
@@ -144,7 +144,7 @@ test('a run from yesterday, or under an id that stopped sharing, does not reach 
   assert.equal((await score(env, { id: ID(1), n: 'Ada', s: 400, r, c: [[code, KEY(1)]] }, late + 60_000)).status, 422, 'posted to the club after midnight UTC');
   assert.equal((await score(env, { id: ID(1), n: 'Ada', s: 400, r, c: [[code, KEY(1)]] }, late + 10_000)).status, 200, 'the same post before midnight');
   // Stop sharing: the public row and the club row go, and the id is refused afterwards.
-  env.BOARD.get('lantern-daily').remove(ID(1), late + 20_000, '2026-11-30', 'lantern-daily');
+  await env.BOARD.get('lantern-daily').remove(ID(1), late + 20_000, '2026-11-30', 'lantern-daily');
   assert.deepEqual((await call(env, '/lab-api/club/remove', { id: ID(1), c: [code, 'ZZZZZZZZ'] }, {}, late + 20_000)).body, { ok: true });
   assert.deepEqual((await read(env, code, late + 20_000)).body.rows, []);
   assert.equal((await score(env, { id: ID(1), n: 'Ada', s: 400, r, c: [[code, KEY(1)]] }, late + 25_000)).status, 422, 'a removed id is not vouched for');
@@ -196,7 +196,7 @@ test('origin, method, size and the board path: the same rules as the boards', as
   assert.equal(env.objects.size, 0, 'none of that touched an object');
 });
 
-test('expiry: an idle club is deleted by its alarm; a public board\'s alarm deletes nothing; the last to leave empties it', async () => {
+test('expiry: an idle club is deleted by its alarm; a public board\'s alarm keeps today\'s rows; the last to leave empties it', async () => {
   const env = fakeEnv();
   const code = (await call(env, '/lab-api/club/new', { name: 'Crew', k: KEY(1) })).body.code, club = env.BOARD.get(`club:${code}`);
   await call(env, `/lab-api/club/${code}`, { join: KEY(2) }, {}, DAY1 + 86400_000);
@@ -207,10 +207,11 @@ test('expiry: an idle club is deleted by its alarm; a public board\'s alarm dele
     assert.equal(club.ctx.storage.alarm, DAY1 + 86400_000 + CLUB.idleMs, 'not idle yet: looks again later'); assert.equal(club.ctx.storage.wiped, undefined);
     Date.now = () => DAY1 + 86400_000 + CLUB.idleMs; await club.alarm();
     assert.equal(club.ctx.storage.wiped, 1); assert.equal((await read(env, code, DAY1 + 86400_000 + CLUB.idleMs)).status, 404);
-    // A public board that somehow got an alarm keeps every row.
+    // A public board's alarm is never a club's expiry: the object is not wiped and the day's rows stay (since 2026-12-02 an
+    // older day's people go at the day's end; see the retention tests).
     const r = await publicDaily(env, ID(1), 'Ada', 500), board = env.BOARD.get('lantern-daily');
-    Date.now = () => DAY1 + 10 * CLUB.idleMs; await board.alarm();
-    assert.equal(board.ctx.storage.wiped, undefined); assert.ok(board.top(20, '2026-11-30', 'lantern-daily').some(x => x.n === 'Ada')); assert.ok(r);
+    Date.now = () => DAY1 + 3600_000; await board.alarm();
+    assert.equal(board.ctx.storage.wiped, undefined); assert.ok((await board.top(20, '2026-11-30', 'lantern-daily')).some(x => x.n === 'Ada')); assert.ok(r);
   } finally { Date.now = realNow; }
   const code2 = (await call(env, '/lab-api/club/new', { name: 'Two', k: KEY(1) })).body.code, club2 = env.BOARD.get(`club:${code2}`);
   await call(env, `/lab-api/club/${code2}`, { join: KEY(2) });
@@ -267,4 +268,18 @@ test('a board alarm on an object that never held a board creates nothing', async
   const env = fakeEnv(), b = env.BOARD.get('lantern-daily');
   await b.alarm();
   assert.deepEqual(b.ctx.storage.tables(), []);
+});
+
+// Sweep 2026-12-02: clubExists took every failed read as "no club", so one failed read during a leave deleted the club.
+test('a failed read during a leave is an error, not an empty club: members, scores and the alarm stay', async () => {
+  const env = fakeEnv();
+  const code = (await call(env, '/lab-api/club/new', { name: 'Crew', k: KEY(1) })).body.code, club = env.BOARD.get(`club:${code}`);
+  await call(env, `/lab-api/club/${code}`, { join: KEY(2) });
+  const s = storageOf(club), exec = s.sql.exec, alarm = s.alarm;
+  let fail = 1;
+  s.sql.exec = (q, ...b) => { if (fail && /FROM club_meta/.test(q)) { fail--; throw new Error('SQLITE_BUSY: storage read failed'); } return exec(q, ...b); };
+  assert.equal((await call(env, `/lab-api/club/${code}`, { leave: KEY(1) })).status, 503, 'the leave is refused and can be sent again');
+  assert.equal(s.wiped, undefined, 'nothing was deleted'); assert.equal(s.alarm, alarm, 'the expiry alarm stays');
+  assert.deepEqual((await read(env, code, DAY1 + 1)).body.members, 2);
+  assert.equal(clubExists({ exec: () => { throw new Error('no such table: club_meta'); } }), false, 'an object with no club is still "no club"');
 });

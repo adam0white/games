@@ -278,7 +278,9 @@ test('one alarm, two kinds of object: a board alarm never deletes, a club alarm 
   await handleBoard(get('sling-daily'), env, ctx(), deps);
   const board = env.objects.get('sling-daily');
   board.sql.exec("INSERT INTO scores (id, n, s, t, b) VALUES ('p', 'Ada', 5, 1, 0)");
-  await board.alarm();
+  // On the board's own day: an older day's people go at midnight (retention, 2026-12-02).
+  const realNow = Date.now; Date.now = () => T0;
+  try { await board.alarm(); } finally { Date.now = realNow; }
   assert.equal(board.storage.deleted, undefined, 'a board alarm never deletes');
   assert.equal(board.sql.db.prepare('SELECT COUNT(*) AS c FROM scores WHERE b = 0').get().c, 1, 'the person stays');
   assert.ok(board.sql.db.prepare('SELECT COUNT(*) AS c FROM scores WHERE b = 1').get().c > 0, 'the bots are written');

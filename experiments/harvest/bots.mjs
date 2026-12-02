@@ -9,6 +9,8 @@
 //    each tool and each neighbour change what is kept, and the same measure shows nothing with the rule switched off;
 //    a whole season with and without tools.
 // 6. The music claims (kit/check/music-claims.mjs).
+import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
 import * as sim from './sim.js';
 import { careful, clumsy, play } from './brain.js';
 import { run as measure, season } from './measure.mjs';
@@ -171,6 +173,46 @@ const { STAND, LYING, GONE } = sim;
   check(idle.result.bonus === 0 && idle.result.kept === 0, 'an idle morning gets no nest bonus');
 }
 {
+  // At the first-star boundary, the HUD and Stop use the same bonus and wages. The nest pays only when everything else
+  // is in: Stop here with wheat still standing gets no bonus (2026-12-02: it did, and day 10 unlocked on it).
+  const page = await readFile(new URL('./main.js', import.meta.url), 'utf8');
+  const start = page.indexOf('  // second row: grain in the cart');
+  const hud = page.slice(start, page.indexOf('\n}', start));
+  for (const [nestAlive, allIn] of [[true, true], [true, false], [false, true]]) {
+    const s = sim.create({ level: 7, seed: 7 });
+    s.nestAlive = nestAlive; s.cart.grain = s.L.stars[0] - 1;
+    if (allIn) for (let i = 0; i < s.st.length; i++) if (s.st[i] === STAND && !s.nest.includes(i)) s.st[i] = GONE;
+    const paid = Number(nestAlive && allIn);
+    const stars = [];
+    runInNewContext(hud, {
+      s, L: s.L, sim, g: { fill() {}, stroke() {} }, C: {}, x: 0, y: 0, w: 200, h: 0,
+      banner: 0, rrect() {}, grain() {}, text() {}, paySoFar: () => 0, star: (...args) => stars.push(args.at(-1)),
+    });
+    sim.stop(s);
+    check(stars.filter(Boolean).length === paid && s.result.stars === paid && s.result.bonus === paid * sim.NEST_BONUS,
+      `live stars match settlement with nest ${nestAlive ? 'standing' : 'gone'}, ${allIn ? 'all else in' : 'wheat standing'} (${s.result.bonus})`);
+  }
+}
+{
+  // A load spoiled to nothing frees the back (day 1, seed 1: carry in the rain, then dry ground with sheaves to pick up).
+  const s = sim.create({ level: 0, seed: 1 });
+  while (!s.over && s.t < 18) sim.step(s, { x: 0.5, y: 0.5 });
+  while (!s.over && s.t < 21) sim.step(s, { x: 2.5, y: 3.5 });
+  check(!(s.me.carry < 1e-6 && s.me.carryN > 0), `a spoiled load leaves no full back (${s.me.carry.toFixed(2)} grain, ${s.me.carryN} sheaves)`);
+  // The fast one never cuts the hare's nest on his way to other wheat (day 8, seed 1, the farmer in the lane).
+  const f = sim.create({ level: 7, seed: 1 });
+  sim.hire(f, 'fast');
+  for (let n = 0; !f.over && f.t < 40 && f.nestAlive; n++) sim.step(f, { x: f.cart.x + (Math.floor(n / 30) % 2 ? 0.65 : -0.65), y: f.cart.y + 0.5 });
+  check(f.nestAlive, `the fast one passes the nest (${f.t.toFixed(2)} s)`);
+  // The end card: a field cleared before the rain but short of the first star says how short, not that the rain won.
+  const page = await readFile(new URL('./main.js', import.meta.url), 'utf8');
+  const at = page.indexOf("  $('endTitle').textContent"), title = page.slice(at, page.indexOf(';', at) + 1);
+  const box = {};
+  const say = (r, L) => runInNewContext(title, { $: () => box, daily: false, won: r.passed, r, L, t: (k, v) => k + (v ? ':' + v.n : '') }) && box.textContent;
+  check(say({ passed: false, why: 'cleared', kept: 88 }, { stars: [90] }) === 'endShort:2', 'a cleared field short of the star says by how much');
+  check(say({ passed: false, why: 'rain', kept: 50 }, { stars: [90] }) === 'endLost', 'a field the rain reached says the rain won');
+}
+{
   // The rival: the fast one will not work once the strong one has been hired. Sending someone home ends their work.
   const s = sim.create({ level: 8, seed: 1 });
   check(sim.hire(s, 'strong') === 'hired', 'hire the strong one');
@@ -239,13 +281,14 @@ const { STAND, LYING, GONE } = sim;
   for (const id of sim.TOOL_IDS) { const p = Array.from({ length: sim.TOOLS[id].max }, (_, k) => sim.price(id, k)); check(p.every((v, k) => k === 0 || v > p[k - 1]) && sim.price(id, sim.TOOLS[id].max) === Infinity, `${id}: each level costs more (${p.join(', ')}) and there is a last one`); }
   check(Math.min(...sim.TOOL_IDS.map(id => sim.price(id, 0))) <= sim.LEVELS[0].stars[1], 'two stars on day 1 buy a first tool');
 }
-// The fast neighbour cuts, bundles and delivers on his own while the farmer works elsewhere; when the farmer stands
-// still for sim.IDLE seconds every neighbour stops, and starts again when the farmer moves.
+// The fast neighbour cuts, bundles and delivers on his own while the farmer works elsewhere; when the farmer does no
+// work (cut, sharpen, pick up, unload, walk a load) for sim.IDLE seconds every neighbour stops, and starts again when
+// the farmer works.
 {
   const s = sim.create({ level: 6, seed: 7 });
   sim.hire(s, 'fast');
   let maxLoad = 0;
-  const pace = n => ({ x: s.cart.x + (Math.floor(n / 20) % 2 ? 0.6 : -0.6), y: s.cart.y + 0.6 }); // the farmer walks up and down the lane
+  const farmer = careful(), pace = () => { const out = farmer(s); if (out?.whet) { sim.whet(s); return null; } return out; };
   for (let n = 0; n < ticks(25); n++) { sim.step(s, pace(n)); maxLoad = Math.max(maxLoad, s.helpers.fast.carryN); }
   check(s.cart.grain >= 6 && s.stats.cut >= 6, `the fast neighbour cuts, bundles and delivers on his own (${s.cart.grain.toFixed(1)} in the cart)`);
   check(maxLoad === sim.HELP.fast.carry, `the fast neighbour carries at most ${sim.HELP.fast.carry} sheaves (${maxLoad})`);
@@ -258,7 +301,17 @@ const { STAND, LYING, GONE } = sim;
   check(s.helpers.fast.x === at.x && s.helpers.fast.y === at.y && s.stats.cut === at.cut && s.cart.grain === at.cart, 'while the farmer stands still the neighbour does nothing');
   check(s.helpers.fast.worked > at.worked + 3.9, 'and is still paid for the time');
   for (let n = 0; n < ticks(6); n++) sim.step(s, pace(n));
-  check(!s.lazy && s.stats.cut > at.cut, 'the farmer moves: the neighbour works again');
+  check(!s.lazy && (s.helpers.fast.x !== at.x || s.helpers.fast.y !== at.y), 'the farmer works: the neighbour works again');
+}
+// Walking without working does not keep them busy (2026-12-02): day 7 seed 37, fast and child hired, the farmer by the
+// cart. Standing still, stepping 0.002 cell either way, or pacing 0.6 cell along the lane earns nothing (before: 70, a star).
+{
+  for (const d of [0, 0.002, 0.6]) {
+    let at = null;
+    const s = play(sim, { level: 6, seed: 37, hires: ['fast', 'child'], hireAt: 31 * sim.DT,
+      brain: s => { at ??= { x: s.cart.x, y: s.cart.y + 0.6 }; return { x: at.x + (Math.floor(s.t / 4.9) % 2 ? d : -d), y: at.y }; } });
+    check(!s.result.passed && s.result.kept < s.L.stars[0], `a farmer stepping ${d} cell in the lane wins nothing with neighbours (kept ${s.result.kept})`);
+  }
 }
 
 // ---------------------------------------------------------------- 2. determinism
@@ -280,6 +333,14 @@ const { STAND, LYING, GONE } = sim;
   for (const [name, pace] of Object.entries(sim.PACE)) { const bad = sim.CURVE.problems(steps, { mode: { sec: pace } }); check(bad.length === 0, `the curve keeps its promises for 400 days at pace ${name} (${bad.slice(0, 2).join('; ')})`); }
   const days = Array.from({ length: 60 }, (_, i) => sim.dayLevel(i + 1));
   check(days.every(L => L.cols <= 10 && L.rows <= 14 && L.cols >= 5), 'no field is wider than 10 or longer than 14 cells (a 320 px phone)');
+  // The composed clock: a weather glass never takes a morning past 193 s, or past its own length when calm already is
+  // longer (2026-12-02: day 73, calm, three glasses ran 247 s). Days 1 to 400, every pace, glass 0 to 3.
+  let longest = 0, glassOver = 0;
+  for (let d = 1; d <= 400; d++) for (const pace of Object.values(sim.PACE)) {
+    const L = sim.dayLevel(d, { pace }), bare = sim.endTime(sim.create({ L, seed: 1 }));
+    for (const glass of [1, 2, 3]) { const e = sim.endTime(sim.create({ L, seed: 1, tools: { glass } })); longest = Math.max(longest, e); if (e > Math.max(193, bare)) glassOver++; }
+  }
+  check(glassOver === 0, `no weather glass makes a morning longer than 193 s (${glassOver} cases; longest ${longest} s)`);
   check(days.every(L => L.time + L.sweep + sim.GRACE <= 180), `no morning is longer than 3 minutes (longest ${Math.max(...days.map(L => L.time + L.sweep))} s)`);
   check(days.every(L => L.stars[0] < L.stars[1] && L.stars[1] < L.stars[2] && L.stars[2] <= L.value), 'three rising star marks, the third within the field');
   const per = L => (L.time + L.sweep) / L.value;

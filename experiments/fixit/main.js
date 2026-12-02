@@ -1,17 +1,17 @@
 // Fix-It Stall: the page. View, input, sound, save, cards. The rules are in sim.js.
-import { create, step, input, guide, hint, multiplier, goalState, stars, selectLane, chooseTicket, lampAt, DAY, RAMP, DT, KINDS, TUTOR, OBJECT, HIT, zipStuck, WORKS, LEAVE, LEVELS, callNext, HURRY_TIP, QUEUE_SEEN, TEA_STEP, TEA_MAX } from './sim.js';
+import { create, step, input, guide, hint, multiplier, goalState, stars, selectLane, chooseTicket, lampAt, DAY, RAMP, DT, KINDS, TUTOR, OBJECT, HIT, zipStuck, WORKS, LEAVE, LEVELS, callNext, HURRY_TIP, QUEUE_SEEN, TEA_STEP, TEA_MAX, quickBy } from './sim.js';
 import { cost } from '../kit/econ.js';
 import { COUNT, ORDER, OPEN_ORDER, INTRO, BUSY_END, CHAPTERS, ASSIST_RATE, STAR_BONUS, canAssist, levelDef, goalLine, levelReward, resultSeconds, raceText, raceFrom } from './levels.js';
 import { plan, SKILLS } from './moves.js';
 import { drawJob, drawGhost, stepIcon, person, looks, REGULAR, cat, heart, coin, sillyList, drawSilly, goalIcon, symbol, starShape, C, circle, rrect, star, wage, tapFinger } from './art.js';
-import { readJson, writeJson } from '../kit/save.js';
+import { read, write } from '../kit/save.js';
 import { shareLink } from '../kit/room.js';
 import { withSrc } from '../kit/friend.js';
 import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { hint as kitHint } from '../kit/hint.js';
-import { noZoom } from '../kit/zoom.js';
+import { playZoom } from '../kit/zoom.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { home } from '../kit/home.js';
 import { settings } from '../kit/settings.js';
@@ -21,24 +21,28 @@ import { t as translate, lang, apply, setLang, num, seconds, starsLabel, dateLab
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
 // ORDER (levels.js) is the order new jobs come: one per level on the map, and the open stall's unlock order.
-noZoom();
+playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 let calm = matchMedia('(prefers-reduced-motion: reduce)').matches; // replaced by the motion setting once it is read (below)
 
 // ---------- the save: one JSON blob. Fields are listed in NOTES.md and only ever grow.
 const KEY = 'fixit-save';
-const save = { v: 1, bank: 0, best: 0, shifts: 0, unlocked: TUTOR.slice(), seen: {}, owned: ['teal'], awning: 'teal', sound: true, regular: 0, pending: null, bestStreak: 0, served: 0, days: {}, levels: {}, times: {}, attempts: {}, assists: {}, tools: {} };
+const save = { v: 1, bank: 0, best: 0, shifts: 0, unlocked: TUTOR.slice(), seen: {}, owned: ['teal'], awning: 'teal', sound: true, regular: 0, pending: null, bestStreak: 0, served: 0, days: {}, levels: {}, times: {}, attempts: {}, assists: {}, tools: { tea: 0 } };
 let migrated = 0; // levels given to an old save this load (shown once on the menu)
-{
-  const old = readJson(KEY, null);
-  if (old && typeof old === 'object') for (const k of Object.keys(save)) if (k in old && typeof old[k] === typeof save[k]) save[k] = old[k];
-  if (old && typeof old.pending === 'string') save.pending = old.pending; // pending starts as null, so the type test above skips it
+let saveText, seenChanges = {}, regularChanges = 0;
+function syncSave() {
+  const text = read(KEY);
+  if (text === saveText) return;
+  saveText = text;
+  let old;
+  try { old = JSON.parse(text); } catch { return; }
+  if (!old || typeof old !== 'object') return;
+  for (const k of Object.keys(save)) if (k in old && typeof old[k] === typeof save[k]) save[k] = old[k];
+  save.pending = KINDS.includes(old.pending) ? old.pending : null;
   for (const k of ['bank', 'best', 'shifts', 'regular', 'bestStreak', 'served']) if (!Number.isFinite(save[k]) || save[k] < 0) save[k] = 0;
   save.unlocked = OPEN_ORDER.filter(k => Array.isArray(save.unlocked) && save.unlocked.includes(k));
   for (const k of TUTOR) if (!save.unlocked.includes(k)) save.unlocked.push(k);
   if (!Array.isArray(save.owned)) save.owned = ['teal'];
   if (!save.owned.includes('teal')) save.owned.push('teal');
-  if (save.pending !== null && !KINDS.includes(save.pending)) save.pending = null;
-  if (!save.seen || typeof save.seen !== 'object' || Array.isArray(save.seen)) save.seen = {};
   // tools (2026-11-29): levels of shop tools that change play, today only tea (0..TEA_MAX)
   const tools = save.tools && typeof save.tools === 'object' && !Array.isArray(save.tools) ? save.tools : {};
   save.tools = { tea: Number.isInteger(tools.tea) ? Math.max(0, Math.min(TEA_MAX, tools.tea)) : 0 };
@@ -47,6 +51,10 @@ let migrated = 0; // levels given to an old save this load (shown once on the me
   save.days = Object.fromEntries(Object.entries(days).filter(([d, v]) => /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(v) && v >= 0).sort().slice(-30));
   // levels: best stars (1..3) per cleared map level; times: best clear seconds per level. Anything else is dropped.
   const plain = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+  // Repair and regular-customer counts can accumulate locally until settlement.
+  save.seen = plain(old.seen);
+  for (const [kind, count] of Object.entries(seenChanges)) save.seen[kind] = (save.seen[kind] ?? 0) + count;
+  save.regular = (Number.isFinite(old.regular) && old.regular >= 0 ? old.regular : 0) + regularChanges;
   save.levels = Object.fromEntries(Object.entries(plain(save.levels)).filter(([n, v]) => levelDef(+n) && [1, 2, 3].includes(v)));
   save.times = Object.fromEntries(Object.entries(plain(save.times)).filter(([n, v]) => save.levels[n] && Number.isFinite(v) && v > 0));
   for (const key of ['attempts', 'assists']) {
@@ -54,16 +62,27 @@ let migrated = 0; // levels given to an old save this load (shown once on the me
   }
   // A save from before the map (it has no levels field) that shows play starts past the levels that only teach jobs it
   // already has: the longest run of levels from 1 whose new job is in its unlocked list, each with one star. Once.
-  if (old && typeof old === 'object' && !('levels' in old) && (old.shifts > 0 || old.served > 0 || (Array.isArray(old.unlocked) && old.unlocked.length > TUTOR.length))) {
+  if (!('levels' in old) && (old.shifts > 0 || old.served > 0 || (Array.isArray(old.unlocked) && old.unlocked.length > TUTOR.length))) {
     for (let n = 1; n <= INTRO && save.unlocked.includes(ORDER[n - 1]); n++) { save.levels[n] = 1; migrated = n; }
-    writeJson(KEY, save);
+    store();
   }
   for (const n of Object.keys(save.levels)) {
     const kind = levelDef(+n).intro;
     if (kind && !save.unlocked.includes(kind)) save.unlocked.push(kind);
   }
 }
-const store = () => writeJson(KEY, save);
+function store() {
+  const text = JSON.stringify(save);
+  if (!write(KEY, text)) return;
+  saveText = text;
+  seenChanges = {};
+  regularChanges = 0;
+}
+function noteSeen(kind) {
+  seenChanges[kind] = (seenChanges[kind] ?? 0) + 1;
+  save.seen[kind] = (save.seen[kind] ?? 0) + 1;
+}
+syncSave();
 
 // ---------- the shop
 const AWNING = { teal: ['#2f8f8a', '#fff1d6'], copper: ['#c8743a', '#fbe6c2'], berry: ['#a8325a', '#f7c9d6'], stripes: ['#e0a43a', '#2f8f8a'] };
@@ -77,7 +96,7 @@ const ITEMS = [
   { id: 'cat', cost: 280 },
   { id: 'charm', cost: 400 },
 ];
-const has = id => save.owned.includes(id);
+const has = id => save.owned.includes(id) || stallGrowth().includes(id); // stars also earn the lights and the cat (MILESTONES)
 
 // ---------- canvas and layout (CSS pixels)
 const cv = $('c'), g = cv.getContext('2d');
@@ -214,6 +233,7 @@ function updateSound() {
 }
 let menuHelp = null, mapChapter = null;
 function menu() {
+  syncSave();
   $('bank').textContent = num(save.bank); $('starsAll').textContent = num(starTotal()); $('starsMax').textContent = num(COUNT * 3);
   $('jobs').textContent = num(save.unlocked.length); $('jobsAll').textContent = num(KINDS.length);
   const next = MILESTONES.find(([, need]) => starTotal() < need);
@@ -328,9 +348,10 @@ function shop() {
     else if (it.awning) { b.textContent = translate(save.awning === it.id ? 'inUse' : 'use'); if (save.awning === it.id) b.classList.add('on'); }
     else { b.textContent = translate('owned'); b.classList.add('on'); b.disabled = true; }
     b.addEventListener('click', () => {
+      syncSave();
       snd.unlock();
       if (!has(it.id)) {
-        if (save.bank < it.cost) return;
+        if (save.bank < it.cost) { shop(); return; }
         save.bank -= it.cost; save.owned.push(it.id); if (it.awning) save.awning = it.id; store();
         rec.event('buy', { item: it.id });
         [784, 988, 1319].forEach((f, i) => setTimeout(() => tone(f, 0.25, 0.08, 'triangle'), i * 90));
@@ -354,9 +375,13 @@ function toolRow() {
   const full = save.tools.tea >= TEA_MAX, price = teaPrice();
   if (full) { b.textContent = translate('full'); b.classList.add('on'); b.disabled = true; }
   else { b.textContent = translate('buy', { n: num(price) }); b.disabled = save.bank < price; }
+  const shownLevel = save.tools.tea;
   b.addEventListener('click', () => {
+    syncSave();
     snd.unlock();
-    if (full || save.bank < price) return;
+    // Another tab may have bought a level since this button was drawn: then the price on it is stale, so redraw and
+    // charge nothing (2026-12-02; the button said 80 and charged 176).
+    if (save.tools.tea !== shownLevel || teaPrice() !== price || save.tools.tea >= TEA_MAX || save.bank < price) { shop(); return; }
     save.bank -= price; save.tools.tea++; store();
     rec.event('buy', { item: 'tea', level: save.tools.tea, price });
     [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.2, 0.08, 'triangle'), i * 80));
@@ -391,6 +416,7 @@ function hooks() {
 }
 const runMetadata = () => ({ ...(mode === 'level' ? { mode: 'level', level: lvN, goal: goalLine(s.lv.goal), ...(racing ? { race: true } : {}) } : daily ? { mode: 'daily', date: today } : { mode: 'day', unlocked: save.unlocked.length, shift: save.shifts + 1, only }), ...hooks() });
 function begin(how = 'level', n = null, assisted = false, ghost = null) {
+  syncSave();
   snd.unlock(); racing = how === 'level' && !only ? ghost : null; rivalSays = null;
   mode = only ? 'open' : how; daily = mode === 'daily';
   const hearts = daily ? 3 : 3 + (has('charm') ? 1 : 0);
@@ -434,6 +460,7 @@ function earnJob() {
 }
 const summary = () => ({ coins: s.coins, served: s.served, lost: s.lost, bestStreak: s.bestStreak, ...(mode === 'level' ? { mode: 'level', level: lvN, cleared: s.cleared, stars: stars(s), secs: Math.round(s.clock * 10) / 10, assisted: s.assisted } : {}) });
 function finish() {
+  syncSave();
   playing = false; ended = performance.now();
   if (mode === 'level') return finishLevel();
   const why = s.over;
@@ -443,12 +470,13 @@ function finish() {
   const newBest = !daily && s.coins > save.best; if (!daily) save.best = Math.max(save.best, s.coins); // the daily stall keeps its own best per day
   save.bestStreak = Math.max(save.bestStreak, s.bestStreak);
   let unlocked = null, dayBest = false;
-  if (daily) { dayBest = !(today in save.days) || s.coins > save.days[today]; save.days[today] = Math.max(save.days[today] ?? 0, s.coins); save.days = Object.fromEntries(Object.entries(save.days).sort().slice(-30)); }
+  let todayBest = 0; // read before the oldest days drop off: an old ?date= replay may be one of them
+  if (daily) { dayBest = !(today in save.days) || s.coins > save.days[today]; todayBest = save.days[today] = Math.max(save.days[today] ?? 0, s.coins); save.days = Object.fromEntries(Object.entries(save.days).sort().slice(-30)); }
   unlocked = earnJob();
   store();
   rec.end(why === 'time' ? 'won' : 'closed', { ...summary(), why, ...(daily ? { daily: today } : {}) });
   const title = daily ? (why === 'hearts' ? 'dailyHearts' : 'dailyClosed') : why === 'hearts' ? 'outOfHearts' : 'closed';
-  const line = daily ? [translate('dailyBest') + ' ', metric('coins', num(save.days[today]))]
+  const line = daily ? [translate('dailyBest') + ' ', metric('coins', num(todayBest))]
     : [metric('coins', num(save.bank), translate('coinCount', { n: num(save.bank) }))];
   const note = daily ? [] : unlocked ? [jobMetric(unlocked, translate('newJobNextShift', { object: translate(unlocked) }))]
     : save.unlocked.length < KINDS.length && s.served < 4 ? [metric('fix', count(s.served, 4), translate('unlockJob')), ' → ', metric('new', '', translate('jobsUnlocked'))] : [];
@@ -577,6 +605,7 @@ function endCard({ title, stars: st, coins, stats, line, note, again, next, offe
 }
 function quit() {
   if (!s || !playing) { show('menu'); return; }
+  syncSave();
   rec.end('left', { ...summary(), why: 'menu' });
   if (mode !== 'level') save.bank += s.coins;
   save.served += s.served; earnJob(); store();
@@ -704,14 +733,15 @@ $('shareDaily').addEventListener('click', async () => {
 // Everything the sim reported: sound, symbols, sparks. Called after each input and each tick, so a touch is answered in the same frame.
 function drain() {
   if (!s) return;
+  // Repairs first: the loss that ends a shift belongs to that shift's recording, which 'over' closes.
+  while (recCount < s.log.length && recCount < 120) { const l = s.log[recCount++]; rec.event('repair', l); }
   for (const e of s.events) react(e);
   s.events.length = 0;
-  while (recCount < s.log.length && recCount < 120) { const l = s.log[recCount++]; rec.event('repair', l); }
   renderTickets();
   const key = s.cust && `${s.cust.n}:${s.stepN}`;
   if (key !== jobKey) { // a new job on the bench: note how often this kind was seen before, for the hint
     jobKey = key;
-    const k = s.rep.kind; seenBase = save.seen[k] ?? 0; save.seen[k] = seenBase + 1;
+    const k = s.rep.kind; seenBase = save.seen[k] ?? 0; noteSeen(k);
     pop = 0;
   }
   updateBenchLabel();
@@ -788,7 +818,7 @@ function react(e) {
       walkOff();
       if (e.golden) { banner = { kind: 'gold', t: 0 }; shimmer(); }
       else if (e.fresh && (!s.lv || !cleared(s.lv.n))) { banner = { kind: 'new', t: 0 }; [523, 784, 1047].forEach((f, i) => later(i * 110, () => tone(f, 0.25, 0.08, 'triangle'))); }
-      else if (e.regular) { banner = { kind: 'regular', t: 0 }; tone(392, 0.15, 0.08, 'triangle'); later(130, () => tone(523, 0.2, 0.08, 'triangle')); save.regular++; }
+      else if (e.regular) { banner = { kind: 'regular', t: 0 }; tone(392, 0.15, 0.08, 'triangle'); later(130, () => tone(523, 0.2, 0.08, 'triangle')); save.regular++; regularChanges++; }
       else tone(300, 0.05, 0.05, 'triangle');
       break;
     }
@@ -801,7 +831,7 @@ function react(e) {
       else tone(150, 0.5, 0.05, 'triangle', -50);
       break;
     case 'call': {
-      if (e.hurry) save.seen.call = (save.seen.call ?? 0) + 1; // only calls of a hurried customer use up the hint
+      if (e.hurry) noteSeen('call'); // only calls of a hurried customer use up the hint
       tone(990, 0.08, 0.08, 'triangle'); later(90, () => tone(1320, 0.12, 0.07, 'triangle'));
       const sp = spots.get(e.n); if (sp) sp.base -= calm ? 0 : 14;
       buzz(12);
@@ -870,7 +900,7 @@ const rec = home(lab('fixit', { lang }), { slug: 'fixit', back: ['#menu > .card'
 // Options (kit/settings.js), recorded with each run. motion: 'calm' stills shakes, bobbing and most confetti; its default
 // follows the system's reduced-motion choice. callHint: the tapping finger on a hurried customer who can be called.
 const prefs = settings('fixit', {
-  motion: { values: ['full', 'calm'], def: () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'calm' : 'full' },
+  motion: { values: ['full', 'calm'], def: () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'calm' : 'full', live: true }, // follows a changed system setting until the player picks
   callHint: { values: ['first', 'always', 'off'], def: 'first' },
 }, { rec });
 calm = prefs.get('motion') === 'calm';
@@ -882,17 +912,19 @@ for (const [btn, panel] of [['optsMenu', 'prefsMenu'], ['optsPause', 'prefsPause
   const open = $(panel).hidden; $(panel).hidden = !open; $(btn).setAttribute('aria-expanded', String(open));
   if (open) $(panel).scrollIntoView({ block: 'nearest' });
 });
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => { calm = prefs.get('motion') === 'calm'; for (const d of prefsPanels) d?.(); });
 const notice = rec.notice($('menu').firstElementChild);
 const recordingToggle = rec.toggle($('paused').firstElementChild);
-const recordingChoice = recordingToggle.querySelector('input');
-const noticeText = notice.firstChild;
-const recordingLabel = recordingToggle.lastChild;
-notice.querySelector('a').dataset.i18n = 'privacy';
-recordingChoice.addEventListener('change', updateRecording);
+const legacyNotice = notice?.dataset.style ? null : notice;
+const recordingChoice = recordingToggle?.querySelector('input');
+const noticeText = legacyNotice?.firstChild;
+const recordingLabel = recordingToggle?.lastChild;
+legacyNotice?.querySelector('a')?.setAttribute('data-i18n', 'privacy');
+recordingChoice?.addEventListener('change', updateRecording);
 addEventListener('storage', updateRecording);
 function updateRecording() {
-  noticeText.data = translate(recordingChoice.checked ? 'recordingOn' : 'recordingOff') + ' ';
-  recordingLabel.data = ' ' + translate('recordingToggle');
+  if (noticeText) noticeText.data = translate(recordingChoice?.checked ? 'recordingOn' : 'recordingOff') + ' ';
+  if (recordingLabel) recordingLabel.data = ' ' + translate('recordingToggle');
 }
 function syncNotes() {
   document.getElementById('notes-button')?.setAttribute('aria-label', translate('notes'));
@@ -928,7 +960,7 @@ for (const id of ['langMenu', 'langPause']) {
     translatePage();
   });
 }
-$('play').addEventListener('click', () => begin(only ? 'open' : 'level', qLevel ?? nextLevel()));
+$('play').addEventListener('click', () => begin(only ? 'open' : 'level', qLevel));
 for (const id of ['menuAssist', 'assist']) $(id).append($('helpIcon').content.cloneNode(true));
 const assistLevel = document.createElement('span');
 assistLevel.id = 'assistLevel';
@@ -952,7 +984,7 @@ $('toMenu').addEventListener('click', () => show('menu'));
 $('resume').addEventListener('click', resume);
 $('quit').addEventListener('click', quit);
 for (const id of ['sound1', 'sound2']) $(id).addEventListener('click', () => {
-  save.sound = !save.sound; store();
+  syncSave(); save.sound = !save.sound; store();
   if (save.sound) { snd.unlock(); tone(660, 0.1, 0.06, 'triangle'); }
   updateSound();
 });
@@ -977,7 +1009,9 @@ addEventListener('keyup', e => { if (isSpace(e)) kbRelease(); });
 addEventListener('blur', kbRelease);
 function pause() {
   if (!playing || paused || s.cleared) return;
-  kbRelease(); // lift the keyboard's finger while the sim still takes input
+  // Space held at pause lets go without acting, like a finger: a release here could finish the goal behind the pause card.
+  if (kb?.down) { input(s, { type: 'cancel', x: kb.x, y: kb.y }); drain(); }
+  kb = null;
   paused = true;
   if (finger) { input(s, { type: 'cancel', x: 0, y: 0 }); drain(); finger = null; } // the sim lets go of whatever was held
   snd.hold(); show('paused');
@@ -1191,8 +1225,8 @@ function people(t, dt) {
     g.lineCap = 'round';
     g.strokeStyle = 'rgba(58,34,22,.25)'; g.lineWidth = 7; g.beginPath(); g.arc(hx, hy, rr * pulse, 0, Math.PI * 2); g.stroke();
     g.strokeStyle = col; g.lineWidth = 6; g.beginPath(); g.arc(hx, hy, rr * pulse, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac); g.stroke();
-    // The quick-pay notch marks the same elapsed time even when the ring drains slower.
-    const notch = -Math.PI / 2 + 2 * Math.PI * (1 - 0.5 * (s.assisted ? ASSIST_RATE : 1));
+    // The quick-pay notch sits where the ring will be at the quick-pay deadline, on either clock.
+    const notch = -Math.PI / 2 + 2 * Math.PI * ((c.left0 ?? c.patience) - quickBy(c) * (s.assisted ? ASSIST_RATE : 1)) / c.patience;
     const nx = Math.cos(notch), ny = Math.sin(notch);
     g.strokeStyle = C.ink; g.lineWidth = 2.5; g.beginPath();
     g.moveTo(hx + nx * (rr * pulse - 6), hy + ny * (rr * pulse - 6));

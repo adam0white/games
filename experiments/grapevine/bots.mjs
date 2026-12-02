@@ -19,6 +19,8 @@
 //     solver, never by doing nothing or by a straight path, never by the one-step player; the curve rises from
 //     level 60 (shortest route up, random wins down) and keeps going far past it; a flat spec fails the same test.
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { LEVELS, CHAPTERS } from './levels.js';
 import { walk, solve, straightPaths, essential, generate, daily, dailySeed, wander, stars, rng, step, startState,
   DAILY_SPEC, DAILY_TIERS, KINDS, ONEWAY, GATE_OPEN, GATE_SHUT, tierFor, decoys, filler, greedyRate, same,
@@ -29,6 +31,137 @@ const OPENING_HASH = '239f4f3b079579d1f33ba032ed3dea2cde915bb6e92cdac2af70351221
 let failures = 0;
 const fail = text => { failures++; console.log('FAIL ' + text); };
 const check = (ok, text) => { if (!ok) fail(text); };
+
+// Run page handlers without a browser. Each context represents a tab with its own cached state.
+{
+  const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+  const part = (start, end) => html.slice(html.indexOf(start), html.indexOf(end, html.indexOf(start)));
+  const noop = () => {};
+  const callbacks = {};
+  const $ = id => ({ addEventListener: (_, callback) => { callbacks[id] = callback; }, click: () => callbacks[id]() });
+  const snd = { unlock: noop, release: noop, hold: noop };
+  let saved = {}, failWrite = false;
+  const tab = () => ({ readJson: (_, fallback) => structuredClone(saved ?? fallback), structuredClone,
+    writeJson: (_, value) => { if (failWrite) { failWrite = false; return false; } saved = structuredClone(value); return true; }, $, snd, tone: noop, word: x => x, paused: false });
+  const saveCode = part("const KEY = 'grapevine-save'", '// More villages, the endless run');
+  const staleSoundTab = tab();
+  runInNewContext(saveCode + part('const soundLabel', "$('sound2').addEventListener"), staleSoundTab);
+  const outcomes = [];
+  let frames = 0, sendsAfterWin = 0;
+  const state = { ...tab(), PACE: {}, SCALE: [], set: { get: noop }, level: LEVELS[0], winningRoute: solve(LEVELS[0]).best, walk,
+    checkpoint: noop, starsFor: stars, pos: [{}, {}, {}], R: 1, burst: noop, COLOUR: [], setTimeout: noop, CHAPTERS, LEVELS,
+    rec: { end: outcome => outcomes.push(outcome), event: () => { sendsAfterWin++; } }, performance: { now: () => 0 }, draw: noop, updateBoardCue: noop,
+    requestAnimationFrame: () => { frames++; }, showEnd: () => { if (!state.level.min) throw Error('result needs its level'); } };
+  runInNewContext(saveCode + part('const DT =', 'const next =') + part('function send()', 'function miss(')
+    + part('function tick()', '// ---------------------------------------------------------------- drawing') + part('function pause()', "$('pause').addEventListener")
+    + part('const replay =', "$('next').addEventListener")
+    + '\nfunction show(name) { screen = name; if (name === "menu") level = null; }'
+    + '\nroute = sentRoute = winningRoute; trail = walk(level, route); screen = "play";'
+    + '\nfunction tryLateSend() { send(); sending = null; }', state);
+  saved = { sound: true, best: { 1: 3 }, opened: 2 };
+  $('sound').click();
+  check(saved.opened === 2 && saved.best[1] === 3 && saved.sound === false, 'sound changes preserve another tab’s campaign progress');
+  saved = { sound: false, best: { 1: 3, 2: 3 }, opened: 3 };
+  state.win();
+  check(saved.opened === 3 && saved.best[2] === 3 && saved.sound === false, 'a stale replay preserves new progress and the sound preference');
+  // One failed write between two wins: the next reread must not drop the unsaved win.
+  saved = { sound: false, best: { 1: 3 }, opened: 2 };
+  failWrite = true;
+  runInNewContext('index = 1; win();', state);
+  runInNewContext('index = 2; win(); index = 0;', state);
+  check(saved.best[2] === 3 && saved.best[3] === 3 && saved.opened === 4, 'a failed write keeps its win for the next save: ' + JSON.stringify(saved));
+  // A ?seed= daily is practice: it leaves today's stars, fewest hops and streak alone; today's own board still records.
+  saved = { sound: false, best: { 1: 3 }, opened: 2, daily: {}, dailyHops: {}, dailyLate: {} };
+  state.streak = () => 1;
+  runInNewContext("var urlSeed = 1; mode = 'daily'; late = false; dailyKey = '2026-12-02'; win();", state);
+  check(saved.dailyHops?.['2026-12-02'] === undefined && saved.daily?.['2026-12-02'] === undefined, 'a ?seed= daily sets no record: ' + JSON.stringify(saved));
+  runInNewContext("urlSeed = null; win(); mode = 'level';", state);
+  check(saved.dailyHops?.['2026-12-02'] === runInNewContext('sentRoute.length - 1', state) && saved.daily?.['2026-12-02'] >= 1, 'today\'s own board records its hops: ' + JSON.stringify(saved));
+  outcomes.splice(1); // keep the first win's record for the exit check below
+  state.tryLateSend();
+  check(sendsAfterWin === 0, 'a late pointer release cannot send a second delivery after winning');
+  state.pause();
+  $('toMenu').click();
+  try { for (let ms = 250; ms <= 1500; ms += 250) state.frame(ms); }
+  catch (error) { fail(`exiting a victory breaks the frame loop (${error.message})`); }
+  check(frames === 6 && outcomes.join(',') === 'won', 'exiting a victory keeps the frame loop and records only the win');
+
+  for (const style of ['', 'b', 'quiet']) {
+    const anchor = style ? null : { dataset: {} };
+    let replaced = false;
+    const notice = { dataset: style ? { style } : {}, querySelector: () => anchor, replaceChildren: () => { replaced = true; } };
+    try {
+      runInNewContext(part('const notice = rec.notice', '// ---------------------------------------------------------------- canvas'), {
+        $, document: { createElement: () => ({}) }, rec: { notice: () => notice, toggle: noop },
+      });
+      check(replaced === !style, `recording notice ${style || 'default'} retains its controls`);
+    } catch (error) { fail(`recording notice ${style || 'default'} stops startup (${error.message})`); }
+  }
+
+  // Refusal cues: a vine at the hop limit says so; a shut gate on a board with no bell does not promise one.
+  {
+    const cueBox = { textContent: '' };
+    const ctx = { $: () => cueBox, word: x => x, tone: noop, reduced: true, shake: 0, route: [0, 1], refuseT: [0, 0, 0], laneFlash: null, refusal: null, lesson: null,
+      level: { nodes: [{ kind: 'teller' }, { kind: 'painter' }, { kind: 'listener' }] } };
+    runInNewContext('var laneFlash, refusal, lesson, shake;' + part('let lastRefused', '// ---------------------------------------------------------------- input'), ctx);
+    runInNewContext("refused(2, 'long')", ctx);
+    check(cueBox.textContent === 'tooLong', 'a refusal at the hop limit names the limit: ' + cueBox.textContent);
+    runInNewContext("refused(1, 'shut')", ctx);
+    check(cueBox.textContent === 'gateShutNoBell', 'a shut gate on a board with no bell does not promise a bell: ' + cueBox.textContent);
+    ctx.level.nodes[1].kind = 'bell';
+    runInNewContext("lastRefused = -1; refused(1, 'shut')", ctx);
+    check(cueBox.textContent === 'gateShut', 'a shut gate with a bell on the board names the bell');
+  }
+  // Village 26's shortest route visits parrot 3 twice: during the delivery its badge shows the visit reached so far.
+  {
+    const lv = LEVELS[25], best = solve(lv).best, parrot = best.find((v, k) => lv.nodes[v].kind === 'parrot' && best.indexOf(v) !== best.lastIndexOf(v));
+    const ctx = { route: best, trail: walk(lv, best), sending: null };
+    runInNewContext(part('function parrotCopy', 'function person('), ctx);
+    const first = best.indexOf(parrot), second = best.lastIndexOf(parrot);
+    ctx.sending = { i: first };
+    const atFirst = runInNewContext(`parrotCopy(${parrot})`, ctx);
+    ctx.sending = { i: second };
+    const atSecond = runInNewContext(`parrotCopy(${parrot})`, ctx);
+    check(parrot !== undefined && atFirst === (ctx.trail.changes[first - 1] ?? null) && atSecond === ctx.trail.changes[second - 1] && atFirst !== atSecond,
+      `a parrot's badge follows the delivery (${best.join('→')}: ${atFirst}, ${atSecond})`);
+  }
+  // Village 36 has one reachable outcome, so no wrong delivery can earn the hint: asking in Pause offers it; "never" still hides it.
+  {
+    check(solve(LEVELS[35], { any: true }).size === 1, 'village 36 has a single reachable outcome');
+    let hintsSetting = '3';
+    const ctx = { set: { get: () => hintsSetting } };
+    runInNewContext('var fails = 0, asked = false;' + part('const hintDue', 'function arrive('), ctx);
+    const due = code => runInNewContext(code + '; hintDue()', ctx);
+    check(!due('asked = false') && due('asked = true'), 'asking for a hint in Pause offers it before any wrong delivery');
+    hintsSetting = 'off';
+    check(!due('asked = true'), 'hints set to never stay hidden after asking');
+  }
+  // Lifting off the listener leaves the vine; lifting on it sends.
+  {
+    let sent = 0;
+    const ctx = { screen: 'play', paused: false, sending: null, route: [0, 2], level: { to: 2 }, R: 20, send: () => sent++,
+      nodeAt: (x, y) => Math.hypot(x - 100, y - 100) < 32 ? 2 : -1, finger: null };
+    runInNewContext('var finger;' + part('const lift =', "canvas.addEventListener('pointerup'"), ctx);
+    runInNewContext('finger = { id: 1, reached: true }; lift({ pointerId: 1, clientX: 180, clientY: 100 })', ctx);
+    check(sent === 0, 'a finger lifted 80 px past the listener does not send');
+    runInNewContext('finger = { id: 1, reached: true }; lift({ pointerId: 1, clientX: 104, clientY: 100 })', ctx);
+    check(sent === 1, 'a finger lifted on the listener sends');
+  }
+
+  const today = () => '2026-12-02', yesterday = '2026-12-01';
+  const started = [];
+  const daily = { today, $, nextDayFrom: () => yesterday,
+    dailyOpen: () => true, begin: (_, mode, day) => started.push(`${mode}:${day}`),
+    query: new URLSearchParams('daily=1'), screen: 'menu', save: { daily: { [today()]: 3 }, dailyLate: {} } };
+  runInNewContext(part('const dailyTarget', 'const openTo') + part("$('daily').addEventListener", "$('more').addEventListener")
+    + part("if (query.get('daily')", 'requestAnimationFrame(frame);\n</script>'), daily);
+  $('daily').click();
+  check(started.join(',') === `daily:${today()},daily:${yesterday}`, 'Today reopens today’s solved village while the menu offers catch-up');
+}
+if (process.argv.includes('--page')) {
+  if (!failures) console.log('Grapevine page handler checks passed');
+  process.exit(failures ? 1 : 0);
+}
 
 // 1. Determinism, and chapter 1 as it was.
 {

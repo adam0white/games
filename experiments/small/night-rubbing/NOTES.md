@@ -188,7 +188,7 @@ Three loops, behind `?v=`, for a pick:
 
 **Also fixed.** In landscape on a phone the lab recording notice sat on top of the page heading (classic too); it now sits under the drawer.
 
-**Not verified.** No person has played the deep page; whether pressure-by-speed reads on a real finger, whether 30-90 s feels good rather than slow, and which loop is best are Adam's call. Firefox (Adam's browser) is not in the checks. Tears were seen only from bots. Sound and haptics were not heard or felt.
+**Not verified.** No person has played the deep page; whether pressure-by-speed reads on a real finger, whether 30-90 s feels good rather than slow, and which loop is best remain open. Firefox is not in the checks. Tears were seen only from bots. Sound and haptics were not heard or felt.
 
 **Reproduce.** `node experiments/small/night-rubbing/deep-bots.mjs` and `--mutate`; screenshots with the phone check above.
 

@@ -8,11 +8,11 @@ import { home } from '../kit/home.js';
 import { C, side as cols, TAU, rrect, circle, shadow, noShadow, star, critter, beetle, lantern, firefly, seed, paddle, drop, finger } from './art.js';
 import { readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
-import { onLeave, isPauseKey } from '../kit/pause.js';
+import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
-import { noZoom } from '../kit/zoom.js'; noZoom(); // no double-tap or pinch zoom (note #74)
+import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 import { newCode, cleanCode, codeFromLink, linkFor, share } from '../kit/room.js';
 import { sameMath } from '../kit/samemath.js';
 import { FRIEND_KINDS, PER_TICK, drive, stateHash, sendTaps } from './net.js';
@@ -33,7 +33,9 @@ const KEY = 'duel-save';
 const LADDER_KEY = 'duel-ladder';
 const save = { v: 1, sound: true, matches: 0, friend: { side: -1, run: 0, best: 0 }, solo: { easy: { won: 0, run: 0, best: 0 }, medium: { won: 0, run: 0, best: 0 }, hard: { won: 0, run: 0, best: 0 } },
   ladder: { top: 0, ranks: {}, crowns: 0 } };
-{
+// Another tab may have saved since this one loaded: load() runs again before every change, so a stale tab's Sound
+// switch or match result never writes old progress over newer progress.
+function load() {
   const old = readJson(KEY, null);
   const num = v => Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
   if (old && typeof old === 'object') {
@@ -50,6 +52,7 @@ const save = { v: 1, sound: true, matches: 0, friend: { side: -1, run: 0, best: 
   // A player of the first three bots starts the ladder past what they beat (ladder.js topFromOld).
   save.ladder.top = Math.max(save.ladder.top, topFromOld(save.solo));
 }
+load();
 const store = () => { const { ladder, ...first } = save; writeJson(KEY, first); writeJson(LADDER_KEY, ladder); };
 const rankRec = r => save.ladder.ranks[r] ?? (save.ladder.ranks[r] = { won: 0, run: 0, best: 0 });
 const open = r => r <= save.ladder.top;
@@ -183,14 +186,21 @@ cv.addEventListener('pointercancel', e => { forgetPointer(e); for (const q of pe
 cv.addEventListener('lostpointercapture', forgetPointer);
 cv.addEventListener('contextmenu', e => e.preventDefault());
 
+// How long side i's thumb has held its gesture now (s): what a release now is scored on (pointerup, Space up).
+function heldNow(i) {
+  let held = 0;
+  for (const p of pointers.values()) if (p.side === i && p.duel && p.duel === s.d) held = (performance.now() - p.at) / 1000;
+  if (i === keySide() && kb.chargeAt !== null && held === 0) held = (performance.now() - kb.chargeAt) / 1000;
+  return held;
+}
 function inputFor(i) {
   const inp = blank();
   let latest = null;
   for (const p of pointers.values()) if (p.side === i) {
     inp.held = true;
     if (!latest || p.at > latest.at) latest = p;
-    if (p.duel && p.duel === s.d) inp.heldFor = (performance.now() - p.at) / 1000;
   }
+  inp.heldFor = heldNow(i);
   if (latest) { inp.px = latest.x; inp.py = latest.y; }
   // By link one tick carries at most PER_TICK taps and releases (net.js); the rest wait for the next tick.
   // By link the page also sends no more taps than the tap cap lets land (net.js sendTaps), so none of this phone's is dropped.
@@ -198,7 +208,6 @@ function inputFor(i) {
   inp.releases = link ? releases[i].splice(0, PER_TICK.releases) : releases[i].splice(0);
   if (i === keySide()) { // the keyboard, in this side's own frame
     if (kb.held) inp.held = true;
-    if (kb.chargeAt !== null && inp.heldFor === 0) inp.heldFor = (performance.now() - kb.chargeAt) / 1000;
     for (; kb.tap > 0; kb.tap--) { const [x, y] = mirror(i, 0.5, 0.5); inp.taps.push({ x, y }); }
     for (const pad of kb.pads.splice(0)) { const [x, y] = mirror(i, PADS[pad].x, PADS[pad].y); inp.taps.push({ x, y }); }
     if (kb.keys.size && !latest) [inp.px, inp.py] = mirror(i, kb.px, kb.py);
@@ -207,6 +216,7 @@ function inputFor(i) {
 }
 
 addEventListener('keydown', e => {
+  if (onControl(e)) return; // P typed into the room-code field is a letter, not pause
   if (isPauseKey(e)) {
     if (!e.repeat && screen === 'play') { paused ? resume() : pause(); }
     e.preventDefault();
@@ -272,6 +282,7 @@ function start(mode) {
 }
 function endMatch() {
   const w = s.winner;
+  load();
   save.matches++;
   if (link) return endLinkMatch(w);
   const line = ['', ''], news = ['', ''];
@@ -374,7 +385,7 @@ function friendState(state) {
 function startLink(go, ls) {
   if (!link) return;
   useMath(sameMath); flip = link.me === 1; matchNo++; link.matches++;
-  s = createMatch({ seed: go.seed, only: go.only, first: go.first, intro: go.intro || undefined, kinds: FRIEND_KINDS });
+  s = createMatch({ seed: go.seed, only: FRIEND_KINDS.includes(go.only) ? go.only : null, first: go.first, intro: go.intro || undefined, kinds: FRIEND_KINDS });
   solo = null; bot = null;
   link.m = { ls, s, me: link.me, onTick };
   link.acc = 0; link.stalledAt = null; link.wait = false; link.startAt = performance.now() + (go.hold || 0); // host: when the go reaches the guest
@@ -439,7 +450,9 @@ function linkFrame(now, dt) {
   // A guest whose host has not turned up: keep waiting, and offer the bot.
   if (!L.m && screen === 'friend' && L.f.role === 'guest' && now - L.since >= GUEST_OFFER) $('fFallback').hidden = false;
 }
-function toBot() { closeLink(); s = null; paused = false; menu(); screen = 'solo'; show('solo'); }
+function toBot() {
+  if (link && s && !s.over) rec.end('left', { score: s.score.slice(), solo: false, link: true, duels: s.duels.length, why: 'toBot' }); // a stalled link's run ends here, not at the next match
+  closeLink(); s = null; paused = false; menu(); screen = 'solo'; show('solo'); }
 $('toFriend').addEventListener('click', () => { snd.unlock(); openFriend(newCode(), 'host'); });
 $('fShare').addEventListener('click', async () => {
   if (!link) return;
@@ -502,7 +515,7 @@ $('resume').addEventListener('click', resume);
 $('quit').addEventListener('click', toMenu);
 $('endMenu').addEventListener('click', toMenu);
 for (const i of [0, 1]) $(`re${i}`).addEventListener('click', () => rematch(i));
-for (const n of [1, 2]) $(`sound${n}`).addEventListener('click', () => { save.sound = !save.sound; store(); menu(); if (save.sound) { snd.unlock(); voice.ready(); } });
+for (const n of [1, 2]) $(`sound${n}`).addEventListener('click', () => { load(); save.sound = !save.sound; store(); menu(); if (save.sound) { snd.unlock(); voice.ready(); } });
 
 // ---------------------------------------------------------------- effects
 function ring(x, y, i) { fx.push({ t: 'ring', x, y, r: 8, life: 0.45, max: 0.45, color: cols(i)[1] }); }
@@ -985,7 +998,9 @@ const DRAW_KIND = {
       const shot = d.shots[i], target = d.targets[shot], last = d.last[i];
       rrect(g, x, y, w, h, 12); g.fillStyle = '#1b1328'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#f7e6c480'; g.stroke();
       if (target !== undefined) {
-        const meter = Math.min(1, d.charge[i] / LAUNCH.scale);
+        // By link the duel on screen is a few ticks behind this phone's thumb (net.js DELAY), so this phone's own meter
+        // reads the hold now, the same clock its release is scored on; the friend's meter stays on the shared state.
+        const meter = Math.min(1, (link && local(i) ? heldNow(i) : d.charge[i]) / LAUNCH.scale);
         g.save(); rrect(g, x + 2, y + 2, w - 4, h - 4, 10); g.clip();
         g.fillStyle = cols(i)[0]; g.fillRect(x, y, w * meter, h); g.restore();
         const mark = x + w * target / LAUNCH.scale;

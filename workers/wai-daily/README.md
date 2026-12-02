@@ -15,7 +15,7 @@ Each day at 16:00 America/Chicago it plays one rotating game and the A Dark Room
 | Inference      | The `AI` binding. No API token, secret or environment variable is configured.                                                                                                                                                     |
 | Budget         | `ai-budget/cron-ledger-v1.json` in the private `hf-lab` bucket. It continues the archived Mac ledger from $1.68 of the $4 envelope. A missing or unreadable ledger refuses inference. Never delete it to recover capacity.                                                          |
 | Daily ceilings | 8,000 neurons on this ledger, because the Worker cannot read account analytics. The shared 12,000-neuron counter (`ai-budget/daily-v1/<date>.json`) still bounds this ledger and the translator together.                         |
-| Receipts       | `private/wai-daily/<UTC-date>/`: `plan.json`, `<n>-<game>/{report.json,turns/*.json,wall-clock.jsonl}`, `inference.jsonl` (rewritten after every request), `live-text.jsonl`, `skipped.jsonl`, `summary.json`. Reports are not submitted as feedback.             |
+| Receipts       | `private/wai-daily/<UTC-date>/`: `plan.json`, `<n>-<game>/{report.json,turns/*.json,wall-clock.jsonl}`, `inference.jsonl` (rewritten after every request), `live-text.jsonl`, `skipped.jsonl`, `summary.json`. Reports are not submitted as feedback. A receipt that cannot be stored is listed in the run's `lostReceipts` and logged once at error level as `wai-daily: a receipt was not stored`, with receipt names only; the day stays claimed.             |
 | Errors         | A session whose browser could not be opened, or had disconnected when the session ended, logs `console.error` with the fixed message `wai-daily: a session lost its browser`, the game, the session status and which of the two happened. No page text and no browser session id. The library's own `Websocket error: SessionID: ...` line fires at every normal `browser.close()` ([cloudflare/playwright#230](https://github.com/cloudflare/playwright/issues/230)) and its Cloudflare issue is ignored; see `workers/OBSERVABILITY.md`. |
 
 Bindings: `AI` (Workers AI), `BROWSER` (Browser Rendering), `LAB` (R2 bucket `hf-lab`).
@@ -31,7 +31,7 @@ Bindings: `AI` (Workers AI), `BROWSER` (Browser Rendering), `LAB` (R2 bucket `hf
 
 ## Copied code
 
-`src/instrument/` and `docs/` are copies from Human Framework at `c2f7d0d` plus its pull request 130. `src/instrument/daily-counter.ts` must stay in step with the translator's `admitDaily` in Human Framework: both write `ai-budget/daily-v1/<date>.json`. The translator must know the `cron` field before this Worker's first run, or the shared 12,000-neuron ceiling undercounts.
+`src/instrument/` and `docs/` are copies from Human Framework at `c2f7d0d` plus its pull request 130. The model receives only the part of `docs/playtester-prompt.md` after its first `---` line (`testerInstructions` in `src/run.ts`, since 2026-12-01); the part before it is the coordinator's and names attributed play records. A copy without that line stops the run before it claims the day. `src/instrument/daily-counter.ts` must stay in step with the translator's `admitDaily` in Human Framework: both write `ai-budget/daily-v1/<date>.json`. The translator must know the `cron` field before this Worker's first run, or the shared 12,000-neuron ceiling undercounts.
 
 ## Operating it
 

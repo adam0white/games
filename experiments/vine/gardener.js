@@ -9,6 +9,7 @@
 //   thaw     0: does not bring the lamp close in frost (every other gardener does)
 //   slip     share of inputs that land up to 60 units off
 import { previewCut } from './sim.js';
+import { fnv1a } from '../kit/seed.js';
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export const WHO = {
   idle: null,
@@ -83,14 +84,26 @@ export function gardener(kind, seed = 1) {
 // A generated bed (endless arbour, daily glasshouse) is only offered if the skilled gardener can take two stars on
 // it. Tries the seed, then the next few; returns the seed to use. The sim is passed in so a check can swap it.
 export function fairSeed(sim, level, seed, mode, pace = 'brisk', tries = 8) {
-  for (let k = 0; k < tries; k++) {
-    const use = (seed + Math.imul(k, 7919)) >>> 0, s = sim.createBed(level, use, mode, { pace }), step = gardener('skilled', use);
+  const paces = mode === 'daily' ? Object.keys(sim.PACE) : [pace];
+  const canPass = (use, pace) => {
+    const s = sim.createBed(level, use, mode, { pace }), step = gardener('skilled', use);
     while (s.status === 'growing' && s.time < 200) {
       const a = step(s);
       if (a?.aim) sim.aim(s, a.aim.x, a.aim.y); else if (a?.cut) sim.prune(s, a.cut.from.x, a.cut.from.y, a.cut.to.x, a.cut.to.y);
       sim.tick(s);
     }
-    if (sim.stars(s) >= 2) return use;
+    return sim.stars(s) >= 2;
+  };
+  for (let k = 0; k < tries; k++) {
+    const use = (seed + Math.imul(k, 7919)) >>> 0;
+    if (paces.every(pace => canPass(use, pace))) return use;
   }
   return seed >>> 0;
 }
+
+// The daily glasshouse's starting seed for a local date (YYYY-MM-DD); fairSeed() then picks from it. Until DAILY_MIX_FROM
+// the date's digits were the seed, so the generator's first draw (which side the first trellis eye is on) stayed the
+// same for months (sweep 2026-12-02: the right side from 1 January to 28 October). From then the date is hashed.
+// Earlier dates keep their digits, so a glasshouse already played stays the same.
+export const DAILY_MIX_FROM = '2026-12-05';
+export const dailySeed = day => (day >= DAILY_MIX_FROM ? fnv1a('night-vine:' + day) : Number(day.replaceAll('-', ''))) >>> 0;

@@ -117,10 +117,16 @@ export function relay({ game, onFrame = () => {}, onPeer = () => {}, onStatus = 
   const say = s => { if (s !== status) { status = s; onStatus(s); } };
   const setPeer = here => { if (here !== peer) { peer = here; onPeer(here); } };
   function close() { epoch++; timers.clearTimeout(timer); const old = socket; socket = null; if (old) { old.onopen = old.onmessage = old.onclose = old.onerror = null; try { old.close(); } catch {} } }
+  function stop(status) {
+    wanted = false;
+    globalThis.document?.removeEventListener?.('visibilitychange', wake);
+    globalThis.removeEventListener?.('online', wake);
+    close(); setPeer(false); say(status);
+  }
   function retry() {
     if (!wanted) return;
     close(); setPeer(false);
-    if (tries >= (wasLive ? laterTries : firstTries)) { wanted = false; say('failed'); return; }
+    if (tries >= (wasLive ? laterTries : firstTries)) { stop('failed'); return; }
     say('waiting');
     const wait = Math.min(8000, 500 * 2 ** Math.min(tries, 4)); tries++;
     timer = timers.setTimeout(connect, wait);
@@ -128,7 +134,7 @@ export function relay({ game, onFrame = () => {}, onPeer = () => {}, onStatus = 
   function connect() {
     if (!wanted) return;
     close(); const mine = epoch;
-    if (!Socket) { wanted = false; say('failed'); return; }
+    if (!Socket) { stop('failed'); return; }
     if (!wasLive && tries === 0) say('connecting');
     try { socket = new Socket(`${where.protocol === 'https:' ? 'wss' : 'ws'}://${where.host}/lab-api/room/${game}/${code}?k=${key}`); } catch { retry(); return; }
     socket.onmessage = event => {
@@ -143,23 +149,24 @@ export function relay({ game, onFrame = () => {}, onPeer = () => {}, onStatus = 
     socket.onerror = () => { if (mine === epoch) retry(); };
     socket.onclose = event => {
       if (mine !== epoch) return;
-      if (event?.code === 4001) { wanted = false; close(); setPeer(false); say('full'); }
-      else if (event?.code === 4003) { wanted = false; close(); setPeer(false); say('closed'); }
+      if (event?.code === 4001) stop('full');
+      else if (event?.code === 4003) stop('closed');
       else retry();
     };
   }
   const wake = () => { if (wanted && globalThis.document?.visibilityState !== 'hidden' && (!socket || socket.readyState > 1)) { tries = 0; connect(); } };
-  try { globalThis.document?.addEventListener('visibilitychange', wake); globalThis.addEventListener?.('online', wake); } catch {}
   return {
     open(c) {
       code = cleanCode(c); if (!code) return false;
       const at = `kit-relay:${game}:${code}`;
       try { key = store?.getItem(at) || ''; } catch { key = ''; }
       if (!/^[a-z0-9]{16,40}$/.test(key)) { key = seatKey(game, code, null); try { store?.setItem(at, key); } catch {} }
+      globalThis.document?.addEventListener?.('visibilitychange', wake);
+      globalThis.addEventListener?.('online', wake);
       wanted = true; wasLive = false; tries = 0; setPeer(false); connect(); return true;
     },
     send(ints) { try { if (socket && socket.readyState === 1 && Array.isArray(ints)) { socket.send(JSON.stringify({ t: 'r', d: ints })); return true; } } catch {} return false; },
-    leave() { wanted = false; close(); setPeer(false); say('off'); },
+    leave() { stop('off'); },
     get code() { return code; }, get peer() { return peer; }, get status() { return status; },
   };
 }
