@@ -1,5 +1,5 @@
 // Fix-It Stall: the page. View, input, sound, save, cards. The rules are in sim.js.
-import { create, step, input, guide, hint, multiplier, goalState, stars, selectLane, chooseTicket, lampAt, DAY, RAMP, DT, KINDS, TUTOR, OBJECT, HIT, zipStuck, WORKS, LEAVE, LEVELS, callNext, HURRY_TIP, QUEUE_SEEN, TEA_STEP, TEA_MAX } from './sim.js';
+import { create, step, input, guide, hint, multiplier, goalState, stars, selectLane, chooseTicket, lampAt, DAY, RAMP, DT, KINDS, TUTOR, OBJECT, HIT, zipStuck, WORKS, LEAVE, LEVELS, callNext, HURRY_TIP, QUEUE_SEEN, TEA_STEP, TEA_MAX, quickBy } from './sim.js';
 import { cost } from '../kit/econ.js';
 import { COUNT, ORDER, OPEN_ORDER, INTRO, BUSY_END, CHAPTERS, ASSIST_RATE, STAR_BONUS, canAssist, levelDef, goalLine, levelReward, resultSeconds, raceText, raceFrom } from './levels.js';
 import { plan, SKILLS } from './moves.js';
@@ -375,11 +375,13 @@ function toolRow() {
   const full = save.tools.tea >= TEA_MAX, price = teaPrice();
   if (full) { b.textContent = translate('full'); b.classList.add('on'); b.disabled = true; }
   else { b.textContent = translate('buy', { n: num(price) }); b.disabled = save.bank < price; }
+  const shownLevel = save.tools.tea;
   b.addEventListener('click', () => {
     syncSave();
-    const price = teaPrice();
     snd.unlock();
-    if (save.tools.tea >= TEA_MAX || save.bank < price) { shop(); return; }
+    // Another tab may have bought a level since this button was drawn: then the price on it is stale, so redraw and
+    // charge nothing (2026-12-02; the button said 80 and charged 176).
+    if (save.tools.tea !== shownLevel || teaPrice() !== price || save.tools.tea >= TEA_MAX || save.bank < price) { shop(); return; }
     save.bank -= price; save.tools.tea++; store();
     rec.event('buy', { item: 'tea', level: save.tools.tea, price });
     [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.2, 0.08, 'triangle'), i * 80));
@@ -1223,8 +1225,8 @@ function people(t, dt) {
     g.lineCap = 'round';
     g.strokeStyle = 'rgba(58,34,22,.25)'; g.lineWidth = 7; g.beginPath(); g.arc(hx, hy, rr * pulse, 0, Math.PI * 2); g.stroke();
     g.strokeStyle = col; g.lineWidth = 6; g.beginPath(); g.arc(hx, hy, rr * pulse, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac); g.stroke();
-    // The quick-pay notch marks the same elapsed time even when the ring drains slower.
-    const notch = -Math.PI / 2 + 2 * Math.PI * (1 - 0.5 * (s.assisted ? ASSIST_RATE : 1));
+    // The quick-pay notch sits where the ring will be at the quick-pay deadline, on either clock.
+    const notch = -Math.PI / 2 + 2 * Math.PI * ((c.left0 ?? c.patience) - quickBy(c) * (s.assisted ? ASSIST_RATE : 1)) / c.patience;
     const nx = Math.cos(notch), ny = Math.sin(notch);
     g.strokeStyle = C.ink; g.lineWidth = 2.5; g.beginPath();
     g.moveTo(hx + nx * (rr * pulse - 6), hy + ny * (rr * pulse - 6));

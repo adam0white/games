@@ -334,34 +334,46 @@ export function seamAt(u) {
   const k = (u - SEAM_LEN[i - 1]) / (SEAM_LEN[i] - SEAM_LEN[i - 1]);
   return [SEAM[i - 1][0] + (SEAM[i][0] - SEAM[i - 1][0]) * k, SEAM[i - 1][1] + (SEAM[i][1] - SEAM[i - 1][1]) * k];
 }
-// The point on the seam nearest (x, y), not more than `back` units behind u0: [u, distance].
-function seamNear(x, y, u0, back) {
-  let best = [u0, Infinity];
-  for (let i = 1; i < SEAM.length; i++) {
-    if (SEAM_LEN[i] < u0 - back) continue;
-    const [ax, ay] = SEAM[i - 1], [bx, by] = SEAM[i], L = SEAM_LEN[i] - SEAM_LEN[i - 1];
+// Corners of the seam the finger must turn (2026-12-02): a sample counts for corner i when it is within reach of it and
+// no more than SEAM_IN units on the inner side of it, so a straight drag down the middle or a hold at the far end stalls.
+const SEAM_IN = 5, SEAM_OUT = SEAM.map((p, i) => {
+  if (i === 0 || i === SEAM.length - 1) return null;
+  const ox = 2 * p[0] - SEAM[i - 1][0] - SEAM[i + 1][0], oy = 2 * p[1] - SEAM[i - 1][1] - SEAM[i + 1][1], l = Math.hypot(ox, oy);
+  return [ox / l, oy / l];
+});
+// One finger sample: the finger's place along the seam moves only through consecutive segments, corner by corner.
+function seamFollow(r, x, y) {
+  for (;;) {
+    const i = r.ci, [ax, ay] = SEAM[i - 1], [bx, by] = SEAM[i], L = SEAM_LEN[i] - SEAM_LEN[i - 1];
     const k = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / (L * L), 0, 1);
-    const u = SEAM_LEN[i - 1] + k * L, d = dist(x, y, ax + (bx - ax) * k, ay + (by - ay) * k);
-    if (u >= u0 - back && d < best[1]) best = [u, d];
+    if (dist(x, y, ax + (bx - ax) * k, ay + (by - ay) * k) <= 18) r.fu = Math.max(r.fu, SEAM_LEN[i - 1] + k * L);
+    const o = SEAM_OUT[i];
+    if (!o || dist(x, y, bx, by) > 18 || (x - bx) * o[0] + (y - by) * o[1] < -SEAM_IN) return;
+    r.fu = Math.max(r.fu, SEAM_LEN[i]); r.ci++;
   }
-  return best;
 }
 K.sew = {
   // Torn teddy: drag the needle along the dotted seam. The thread is slow, so the needle follows the finger at its
   // own pace (always in sight, never under the finger) and leaves stitches behind it.
-  make: () => ({ u: 0, L: SEAM_LEN.at(-1), fx: 0, fy: 0, st: 0 }),
+  make: () => ({ u: 0, L: SEAM_LEN.at(-1), fx: 0, fy: 0, st: 0, fu: 0, ci: 1 }),
   down(r, x, y) {
     const [nx, ny] = seamAt(r.u);
     if (dist(x, y, nx, ny) > HIT.sew) return false;
     r.grab = true; r.fx = x; r.fy = y;
+    seamFollow(r, x, y);
     return true;
   },
-  move(r, x, y) { if (r.grab) { r.fx = x; r.fy = y; } },
+  move(r, x, y) {
+    if (!r.grab) return;
+    // sweep from the last finger point so sparse move events still pass every corner they cross
+    const n = Math.max(1, Math.ceil(dist(r.fx, r.fy, x, y) / 2));
+    for (let j = 1; j <= n; j++) seamFollow(r, r.fx + (x - r.fx) * j / n, r.fy + (y - r.fy) * j / n);
+    r.fx = x; r.fy = y;
+  },
   up(r) { r.grab = false; },
   tick(r, dt, s) {
     if (!r.grab) return;
-    const [u, d] = seamNear(r.fx, r.fy, r.u, 2);
-    if (d <= 18 && u > r.u) r.u = Math.min(u, r.u + 40 * dt);
+    if (r.fu > r.u) r.u = Math.min(r.fu, r.u + 40 * dt);
     const n = Math.floor(r.u / 12);
     if (n > r.st) { r.st = n; s.events.push({ e: 'stitch', n }); }
     r.p = r.u >= r.L - 0.5 ? 1 : r.u / r.L;
@@ -614,6 +626,7 @@ function takeCustomer(s) {
   // In the rush, the second customer has the tighter deadline.
   if (lv?.rule === 'rush' && c.n % 2) c.patience *= 0.75;
   c.left = c.patience * Math.pow(1 - SKIP_COST, c.skips || 0); // jumped by a hurried customer: they arrive already cross
+  c.left0 = c.left; // quick pay is a real-time deadline from here: half the full allowance after any skips, on either clock
   const queueR = s.r, current = s.cust;
   s.r = c.rs; s.cust = c; // repairs draw from the customer's own numbers
   c.reps = c.kinds.map((k, i) => makeRepair(s, k, i > 0 && k === 'screw' && !lv?.tickets ? SCREW_SPOT[c.kinds[0]] : undefined));
@@ -632,7 +645,7 @@ export function callNext(s, i) {
   if (s.over || !s.hurry || s.lanes.length || !(i >= 1 && i < Math.min(QUEUE_SEEN, s.queue.length))) return false;
   const [c] = s.queue.splice(i, 1);
   for (let k = 0; k < i; k++) s.queue[k].skips++;
-  s.queue.unshift(c); s.calls++;
+  s.queue.unshift(c); s.calls++; c.called = true;
   s.events.push({ e: 'call', n: c.n, hurry: !!c.hurry, from: i });
   return true;
 }
@@ -767,7 +780,7 @@ function pay(s) {
   if (c.hurry) { base += HURRY_TIP; s.tips++; } // the repair's price: the part of the pay that counts toward a level's coin goal
   s.goalCoins += wage;
   c.done = true;
-  const quick = s.assisted ? c.elapsed <= c.patience * 0.5 : c.left / c.patience >= 0.5;
+  const quick = c.elapsed <= quickBy(c);
   if (quick) { s.streak++; base += QUICK_BONUS; } else s.streak = 0;
   s.bestStreak = Math.max(s.bestStreak, s.streak);
   const coins = base * multiplier(s) * (c.regular ? 2 : 1) * (c.golden ? GOLDEN_PAY : 1);
@@ -780,6 +793,9 @@ function pay(s) {
     s.events.push({ e: 'goal', secs: s.clearT, stars: stars(s) });
   }
 }
+
+// Seconds of real time a customer allows for quick pay: the same with or without the slower clock.
+export function quickBy(c) { return (c.left0 ?? c.patience) - c.patience * 0.5; }
 
 function tickPatience(s, c) {
   c.elapsed += DT;
@@ -816,6 +832,9 @@ export function step(s) {
     for (let i = 0; i < Math.min(QUEUE_SEEN, s.queue.length); i++) {
       const q = s.queue[i];
       if (!q.hurry) continue;
+      // A customer the player called up waits for the bench, not for the player, while the last repair finishes or a
+      // customer walks off: their clock stops until the bench is free (2026-12-02). Everyone else keeps counting.
+      if (i === 0 && q.called && s.phase !== 'work' && !s.lanes.length) continue;
       q.wait -= DT * (s.assisted ? ASSIST_RATE : 1);
       if (q.wait <= 0) { walkOut(s, i); if (s.hearts <= 0) { end(s, 'hearts'); return; } break; }
     }
