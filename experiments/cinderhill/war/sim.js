@@ -1142,7 +1142,7 @@ export class Sim {
   }
 
   /** Add food at a surface cell: to a pile of that kind within a cell, or as a new pile. */
-  drop(c, kind, amount) {
+  drop(c, kind, amount, reclaim = false) {
     const sw = this.L.sw, x = c % sw, y = Math.floor(c / sw);
     let free = -1;
     for (let p = 0; p < MAX_PILES; p++) {
@@ -1150,6 +1150,8 @@ export class Sim {
       const pc = this.pileCell[p];
       if (this.pileKind[p] === kind && Math.abs((pc % sw) - x) <= 1 && Math.abs(Math.floor(pc / sw) - y) <= 1) { this.pileAmount[p] += amount; return p; }
     }
+    // An objective food pile takes precedence over the smallest ordinary pile when all slots are in use.
+    if (free < 0 && reclaim) free = this.pileAmount.indexOf(Math.min(...this.pileAmount));
     if (free >= 0) { this.pileCell[free] = c; this.pileKind[free] = kind; this.pileAmount[free] = amount; }
     return free;
   }
@@ -1332,7 +1334,7 @@ export class Sim {
     const cg = this.cg, B = this.mission.beast;
     const score = t => cg[t * CG.SIZE + CG.HARM] * 4096 + cg[t * CG.SIZE + CG.ADULTS]; // equal harm: the larger hill, as at dusk
     let best = 0; for (let t = 1; t < TEAMS; t++) if (score(t) > score(best)) best = t;
-    this.drop(this.beast[1], FOOD.PROTEIN, B.meat);
+    this.drop(this.beast[1], FOOD.PROTEIN, B.meat, !!this.mission.goals.carry);
     this.event(EVENT.BEAST_DEAD, this.beast[1], best);
     // Where the mission says `carry`, the fall ends nothing: the body is the prize, and the hill that hurt it more starts `lead` loads ahead.
     if (this.mission.goals.carry) { for (let t = 0; t < TEAMS; t++) cg[t * CG.SIZE + CG.MEAT0] = t === best ? this.mission.goals.lead | 0 : 0; return; }

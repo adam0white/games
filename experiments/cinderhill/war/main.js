@@ -402,7 +402,7 @@ function roomHref(code, { side = 0, mission = missionId, bot = null, botSide = 1
   return u.href;
 }
 let link = null, netState = 'connecting', netHere = new Map();
-const NET_SAY = { connecting: 'Joining the room…', live: '', waiting: 'The room is out of reach. Trying again…', full: 'This room has four players already.', version: 'This room runs other rules or another version of the game. Open the link the room was shared with, or start a new room.', drift: 'This page and another in the room no longer agree on the game. Reload to catch up; if it happens again, start a new room.' };
+const NET_SAY = { connecting: 'Joining the room…', live: '', waiting: 'The room is out of reach. Trying again…', full: 'This room has four players already.', replaced: 'This seat was opened in another tab.', version: 'This room runs other rules or another version of the game. Open the link the room was shared with, or start a new room.', drift: 'This page and another in the room no longer agree on the game. Reload to catch up; if it happens again, start a new room.' };
 function netCard() {
   if (!NET) return;
   const mates = [...netHere.values()], mine = mates.filter(s => s.team === ME).length, theirs = mates.length - mine, bots = mates.filter(s => s.bot).length;
