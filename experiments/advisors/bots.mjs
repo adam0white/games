@@ -115,7 +115,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   need(share('repent', 'mended') >= 0.9 && by.repent.gates >= 2, `repent ends mended with walls turned to gates every season (gates ${f1(by.repent.gates)} a season)`);
   need(by['always-warm'].left > by.careful.left, 'the warm light’s overreach costs families');
   need(by.watcher.left < 0.1 && share('watcher', 'orchard') >= 0.95, `a keeper who watches the forecast rarely loses a family (${f1(by.watcher.left)} a season)`);
-  for (const n of ['tap-right', 'tap-left', 'random']) need(share(n, 'orchard') < (n === 'tap-right' ? 0.01 : 1e-9), `${n} never reaches the orchard (tap-right: under 1%)`);
+  for (const n of ['tap-right', 'tap-left', 'random']) need(share(n, 'orchard') < (n === 'tap-right' ? 0.01 : 1e-9), `${n} never reaches the orchard (${n === 'tap-right' ? 'under 1%' : 'none'})`);
   need(by['always-cool'].coins > by.careful.coins && by['always-cool'].grain > by.careful.grain * 0.8, 'the cool road is richer: its pleasures are real');
   need(by.careful.folk > by['always-cool'].folk, 'a careful keeper keeps more people in the village');
   // ---------------------------------------------------------------- the year: four seasons of one village

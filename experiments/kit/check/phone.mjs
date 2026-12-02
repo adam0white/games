@@ -1402,9 +1402,10 @@ const GAMES = {
     // real taps on a panel (advisorsPlay would reset the eased picture and hide a lag); a card with no effect is skipped
     let moved = 0;
     for (let i = 0; i < 8 && moved < 2; i++) {
-      await until(page, () => { const s = window.advisorsState(); return s.card && !s.busy && s.card.kind !== 'news' && s.panels; }, 'a choice card', 12000);
+      await until(page, () => { const s = window.advisorsState(); if (s.card && !s.busy && !['day', 'ask', 'return'].includes(s.card.kind)) window.advisorsPlay(['n']); return s.card && !s.busy && ['day', 'ask', 'return'].includes(s.card.kind) && s.panels; }, 'a choice card', 12000);
       await sleep(900);
-      const before = await page.evaluate(() => window.advisorsState()), at = before.panels[i % 2 ? 'right' : 'left'];
+      // a side the village cannot pay chooses nothing (round 3), so the tap goes to a side it can
+      const before = await page.evaluate(() => window.advisorsState()), want = i % 2 ? 'right' : 'left', side = before.options?.[want]?.ok === false ? (want === 'left' ? 'right' : 'left') : want, at = before.panels[side];
       await page.mouse.click(at.x, at.y);
       await until(page, n => window.advisorsState().acts > n, 'the pick', 8000, before.acts);
       const after = await page.evaluate(() => window.advisorsState());
@@ -1550,7 +1551,9 @@ const GAMES = {
   // The first-time help (kit/hint.js) on each page that uses it.
   'hint ant-promotion': page => hinted(page, { path: '/ant-promotion/', play: '#continue', resume: '#resume', key: 'ant-promotion:hint', delay: 3000, moved: () => window.__ant.input.x > 0, legacy: { 'ant-promotion:v1': '{"skin":{"c":"#c0271f","p":"stripes"},"xp":0,"sound":true,"look":2}' } }),
   'hint lantern': page => hinted(page, { point: '.hand', path: '/lantern/', play: '#play', resume: '#go', key: 'lantern-hint', seed: { 'lantern-tutorial': '1' }, delay: 1000, timing: { start: '#play' }, before: () => window.lanternState().target, moved: t => window.lanternState().target !== t, alive: () => { const s = window.lanternSim(); s.safe = 60; s.light = 1; }, legacy: { 'lantern-bank': '120', 'lantern-night': '3' } }),
-  'hint advisors': page => hinted(page, { path: '/advisors/', play: '#play', resume: '#resume', key: 'advisors:hint', delay: 3000, moved: () => window.advisorsState().touched, legacy: { 'advisors:season:v1': '{"v":1,"seed":5,"acts":["w"]}' } }),
+  'hint advisors': page => hinted(page, { path: '/advisors/', play: '#play', resume: '#resume', key: 'advisors:hint', delay: 3000, moved: () => window.advisorsState().touched, legacy: { 'advisors:season:v1': '{"v":1,"seed":5,"acts":["w"]}' },
+    // round 3 (Astra F20): the hint is put away by an accepted choice, never by a press that chooses nothing
+    input: async page => { const s = await page.evaluate(() => window.advisorsState()); const side = s.options?.left?.ok === false ? 'right' : 'left'; await page.mouse.click(s.panels[side].x, s.panels[side].y); await until(page, () => window.advisorsState().acts > 0, 'hint: a tap on a panel chooses', 8000); } }),
   'hint defence': page => hinted(page, { path: '/defence/', play: '#play', resume: '#resume', key: 'defence:hint', delay: 3000, moved: () => window.defenceState().sel !== null, legacy: { 'defence:run:v1': JSON.stringify({ v: 1 }) } }),
   // Know Each Other: the hint points at Ready on the first hand-over; a tap on it starts the first answer.
   'hint pair': page => hinted(page, { path: '/pair/', play: '#play', resume: '#resume', key: 'pair:hint', delay: 3000, canvas: '#ready', releaseInput: true, waitInput: true, moved: () => window.pairState().phase === 'answer', legacy: { 'pair:prefs': '{"v":1,"sound":true,"games":1}' } }),

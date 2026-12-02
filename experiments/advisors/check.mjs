@@ -1,4 +1,4 @@
-// Node checks for Two Advisors: node experiments/advisors/check.mjs [--mutate=noblur|orphan|unversioned]
+// Node checks for Two Advisors: node experiments/advisors/check.mjs [--mutate=noblur|orphan|unversioned|forgive|widow|colourmarks|restartmain] [--only=<part of a line's name>]
 // Pass lines from DESIGN.md checked here: 3 (endings read what happened), 4 (blur), 5 (delayed consequences), 7 (save),
 // plus the 2026-11-30 review fixes (dealt sides, honest blur, winter, gifts, two tabs, the reviewed words).
 // Each line also proves it can fail: a known-bad season (blur removed, a consequence with no cause, an unversioned
@@ -230,7 +230,8 @@ line('7. two tabs: a save that is not an earlier point of ours is never overwrit
   assert.ok(!isPrefix(second, first));
   assert.ok(!isPrefix(toSave(BOTMOD.playYear('random', 10, {}, 2)[1]), second), 'another village is not a prefix');
   const page = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-  assert.match(page, /isPrefix\(/, 'the page checks the stored save before writing');
+  // round 3 (Astra F2): stricter than a prefix: the stored save must be exactly the one this tab last read or wrote
+  assert.match(page, /sameSave\(stored, known\)/, 'the page checks the stored save before writing');
   assert.match(page, /addEventListener\('storage'/, 'the page listens for another tab');
 });
 line('7. no restart inside a season: the sim has no undo, and a finished season takes no more acts', () => {
@@ -827,6 +828,49 @@ line('r3 7. saves are v3 under a new key, each season with its rules; v1 and v2 
       prev = s;
     }
   }
+});
+
+// ---------------------------------------------------------------- round 3: the page (static reads of index.html)
+// --mutate=colourmarks puts back the round-2 later mark chosen by which light speaks; --mutate=restartmain puts the
+// new-village control back as the menu's main button with no confirm. Each must fail its line.
+const PAGE3 = mutate === 'colourmarks' ? PAGE + "\nif (p.later) marks.push({ key: p.who === 'w' ? 'later+' : 'later-' });"
+  : mutate === 'restartmain' ? PAGE.replace(/id="newVillage" class="[^"]*"/, 'id="newVillage" class="main"').replace(/askLeave\(\)/g, 'beginNew()') : PAGE;
+line('r3 page 4. later marks come from the consequence (laterMark), never from which light offers it', () => {
+  assert.doesNotMatch(PAGE3, /p\.who === 'w' \? 'later\+'/, 'the mark follows the light');
+  assert.match(PAGE3, /laterMark\(/);
+});
+line('r3 page 13. the menu continues the village; a new village is a small control behind a confirm', () => {
+  const tag = PAGE3.match(/<button id="newVillage"[^>]*>/)?.[0];
+  assert.ok(tag, 'no new-village control');
+  assert.doesNotMatch(tag, /class="[^"]*\bmain\b/, 'the new village is the main button');
+  assert.match(PAGE3, /\$\('newVillage'\)\.addEventListener\('click', [^\n]*askLeave\(\)/, 'a new village needs no confirm');
+  assert.match(PAGE3, /leaveSure/);
+});
+line('r3 page: rules-3 seasons on the page (days, winter, story cards, closing, saves)', () => {
+  assert.doesNotMatch(PAGE3, /\bDAYS\b/, 'the page counts the days of rules 3 for every season');
+  assert.match(PAGE3, /daysOf\(s\)/); assert.match(PAGE3, /closing\(s\)/); assert.match(PAGE3, /finished\(s\)/);
+  assert.match(PAGE3, /DECIDE\.has\(/, 'quiet cards named one by one');
+  assert.match(PAGE3, /OLD_KEYS/);
+  assert.match(PAGE3, /forecast\(s\)/); assert.match(PAGE3, /aim\(s\)/); assert.match(PAGE3, /options\(s\)/);
+});
+line('r3 page F2 F3. a new village never overwrites another tab\'s; a refused write is shown and retried', () => {
+  assert.match(PAGE3, /sameSave\(/);
+  assert.match(PAGE3, /const wrote = writeJson\(SAVE_KEY/, 'the write result is ignored');
+  assert.match(PAGE3, /'unsaved'/);
+});
+line('r3 page F4 F8. a held key makes one choice; a gesture belongs to its card', () => {
+  assert.match(PAGE3, /e\.repeat/);
+  assert.match(PAGE3, /drag\.card !== shown/);
+});
+line('r3 page F11 F20 F21. the prompt and choices are in the DOM; help ends; check hooks only for agents', () => {
+  assert.match(PAGE3, /id="choices"/); assert.match(PAGE3, /id="prompt"/);
+  assert.match(PAGE3, /help\.done\(/);
+  assert.match(PAGE3, /if \(agentRun\(\)\)/);
+});
+line('r3 page zoom. menus and text zoom; only the play surface keeps gestures', () => {
+  assert.doesNotMatch(PAGE3, /user-scalable=no/); assert.doesNotMatch(PAGE3, /noZoom\(\)/);
+  assert.match(PAGE3, /playZoom\(\{ surface: 'canvas' \}\)/);
+  assert.doesNotMatch(PAGE3, /html, body \{[^}]*touch-action: none/);
 });
 
 console.log(`\n${passed} passed, ${failed} failed${mutate ? ` (mutation: ${mutate})` : ''}`);
