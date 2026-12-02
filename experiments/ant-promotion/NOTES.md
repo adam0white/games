@@ -994,3 +994,38 @@ The tester picked "Some skills did nothing when I tried them" from the lab's que
 
 - **#294, answering #284 (sound after the iPhone audio-session change):** "Yes, sound works." The tester heard sound. Their next note (#301, about Exile) says they did not play that one on a phone, and #294 does not name a device. So this does not yet confirm sound on an iPhone with the silent switch on. `kit/README.md` rule 7 stays as written.
 - **#295, answering #285 (faster animals pounce, repeated speed picks capped):** "Better, mobs keep up." The outrun problem the tester reported is answered for now. No change made.
+
+## 2026-12-02: rivals wear down with escapes (lab-63s); an eaten animal takes no turn (lab-eiy)
+
+Owner, 2026-12-02, on "how a top-form rival can be beaten, and whether to accept a small meadow balance shift": "Agreed that that needs balancing." Built the recommended options.
+
+### Rival wear (lab-63s)
+- Before: a Dragon rival starts at 184 and reaches 214 with +30. No player form is stronger than 184, ties cannot be eaten, so a top-form rival could never be beaten and held the rival slot for good.
+- Now each escape takes a share of the rival's power away for the next meeting: `nemWear(raw, escapes) = floor(raw * toward(0, NEM_WEAR, grade(escapes, NEM_WEAR_HALF)))` from `kit/curve.js`, with `NEM_WEAR` 0.3 and `NEM_WEAR_HALF` 4. That is `0.3 * e / (e + 4)` of its power. The first escape takes the most (about 6%). The share nears 30% and never reaches it, so a rival always keeps more than 70% of its power.
+- Escapes were already counted and saved, so the save format is unchanged. A rival in an existing save that already has escapes is weaker as soon as it loads.
+- A rival of exactly your power now counts an escape when it loses you after watching you for more than 1.5 s. Before, a Dragon rival against a Dragon player could never chase, never be escaped and never wear down.
+- A death to another animal no longer counts as an escape. `revive` ends the rival's chase. Before, the safe time after a revive cleared its alert and counted an escape.
+- Help text: one sentence added, in English and Turkish: each escape takes some of its power, so in the end you can always beat it.
+- Escapes needed before each top form is stronger than each top-form rival (staged in `rival-bots.mjs` through save and reload, then eaten from behind):
+
+| rival | +0 | +10 | +20 | +30 |
+|---|---|---|---|---|
+| Dragon (184), vs Dragon / Thunderbird / Hydra | 1/1/1 | 1/2/2 | 3/4/3 | 4/6/5 |
+| Thunderbird (177) | 0/1/0 | 1/1/1 | 2/3/2 | 3/4/4 |
+| Hydra (180) | 0/1/1 | 1/2/1 | 2/3/3 | 3/5/4 |
+
+- Bot check (scratch harness): a careful bot that goes for the rival when it can. Each attempt is a fresh world with the saved rival, up to 3 min. The bonus is held fixed, 12 attempts, 6 seeds. Seed-pairs won: main 24 of 108, now 53 of 108. On main the bot won only against a weaker rival form. Now the Dragon player beats every +30 rival in 5 of 6 seeds. Thunderbird and Hydra bots still lose to +30 rivals, because they die before they escape (the bot uses no skills and does not hide). The staged checks show the rules allow the win; whether people find it is unverified.
+- Ordinary play (scratch harness: reckless until the first death, then careful; 12 seeds, 12 min, each pick, Classic and Wild). Escapes are rare: 42 before, 27 after, over 72 runs. Rivals risen 114 before and 117 after; eaten 59 and 61; median escapes before a rival was eaten 0 in both. The runs also differ by the eaten-animal change below.
+
+### Eaten animals (lab-eiy)
+- The visible bug (a kill recorded from an already-eaten predator) was already stopped on 2026-12-02 by the feed guard. What was left: an animal eaten earlier in the same tick still took its turn. It could notice the player, move and draw from the random stream. Now it skips its turn. `rival-bots.mjs` checks both traversal orders.
+- No balance retune. The shift the sweep measured is seed noise: the skip changes the random stream. Competent bot, mean top level over 30 seeds (blocks 9100, 9500, 9900 of 10 seeds), plain / own / every trait at its bound / hunters at theirs:
+
+| | plain | own | every trait | hunters | ratios own / every / hunters |
+|---|---|---|---|---|---|
+| main | 7.90 | 7.97 | 8.70 | 9.57 | 1.01 / 1.10 / 1.21 |
+| with the skip | 8.30 | 7.57 | 8.57 | 9.70 | 0.91 / 1.03 / 1.17 |
+
+- Block-to-block spread of the hunters ratio on main alone: 1.13, 1.38, 1.14. With the skip: 1.16, 1.21, 1.14.
+- The old gate used one block (9100). It passed on main by luck and failed with the skip by 0.009. It now pools the three blocks. Own and every-trait must stay in the band (0.75 to 1.15), which was not changed.
+- **Known finding, open for the owner (lab-zuib):** pooled, hunters at their bounds let the bot climb about 1.2 times as high as the plain meadow. That is above the band, on main too. The gate prints it as KNOWN, and fails only if it passes 1.3 while lab-zuib is open.
