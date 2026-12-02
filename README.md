@@ -20,13 +20,13 @@ Small, original browser games for a phone or a computer. Nothing to install: ope
 
 ## Small games
 
-[play.adamwhite.work/small/](https://play.adamwhite.work/small/) holds 22 short games, most of them a few minutes a level, in English and Turkish. Each night the page picks three: a quick one, one to think about and one to end on.
+[play.adamwhite.work/small/](https://play.adamwhite.work/small/) holds 26 short games, most of them a few minutes a level, in English and Turkish. Each night the page picks three: a quick one, one to think about and one to end on.
 
 <img src="docs/screenshots/small.webp" width="640" alt="The small games page with tonight's three games">
 
-- **Quick:** [Night Bells](https://play.adamwhite.work/small/night-bells/), [Pour](https://play.adamwhite.work/small/wild-pour/), [Podwire](https://play.adamwhite.work/small/night-podwire/), [Face Shift](https://play.adamwhite.work/small/wild2-face-shift/), [Fix-It Stall](https://play.adamwhite.work/fixit/), [Follow Me](https://play.adamwhite.work/ducklings/), [Harvest Morning](https://play.adamwhite.work/harvest/), [Thumb Duel](https://play.adamwhite.work/duel/).
-- **Think:** [Night Channels](https://play.adamwhite.work/small/night-channels/), [Night Sand](https://play.adamwhite.work/small/night-sand/), [Splitlight](https://play.adamwhite.work/small/night-splitlight/), [Firefly Ring](https://play.adamwhite.work/small/ring/), [Paper Pitch](https://play.adamwhite.work/small/pitch/), [Alibi](https://play.adamwhite.work/alibi/), [Grapevine](https://play.adamwhite.work/grapevine/), [Borrowed Time](https://play.adamwhite.work/borrowed/), [Night Flock](https://play.adamwhite.work/flock/), [Night Vine](https://play.adamwhite.work/vine/).
-- **Calm:** [Saltplate](https://play.adamwhite.work/small/night-saltplate/), [Carbon Cabinet](https://play.adamwhite.work/small/night-rubbing/), [Thankful Garden](https://play.adamwhite.work/small/thankful/), [Seed Sling](https://play.adamwhite.work/sling/).
+- **Quick:** [Night Bells](https://play.adamwhite.work/small/night-bells/), [Pour](https://play.adamwhite.work/small/wild-pour/), [Podwire](https://play.adamwhite.work/small/night-podwire/), [Face Shift](https://play.adamwhite.work/small/wild2-face-shift/), [Fix-It Stall](https://play.adamwhite.work/fixit/), [Follow Me](https://play.adamwhite.work/ducklings/), [Harvest Morning](https://play.adamwhite.work/harvest/), [Thumb Duel](https://play.adamwhite.work/duel/), [Know Each Other](https://play.adamwhite.work/pair/).
+- **Think:** [Night Channels](https://play.adamwhite.work/small/night-channels/), [Night Sand](https://play.adamwhite.work/small/night-sand/), [Splitlight](https://play.adamwhite.work/small/night-splitlight/), [Firefly Ring](https://play.adamwhite.work/small/ring/), [Paper Pitch](https://play.adamwhite.work/small/pitch/), [Alibi](https://play.adamwhite.work/alibi/), [Grapevine](https://play.adamwhite.work/grapevine/), [Borrowed Time](https://play.adamwhite.work/borrowed/), [Night Flock](https://play.adamwhite.work/flock/), [Night Vine](https://play.adamwhite.work/vine/), [Two Advisors](https://play.adamwhite.work/advisors/), [Body Defence](https://play.adamwhite.work/defence/).
+- **Calm:** [Saltplate](https://play.adamwhite.work/small/night-saltplate/), [Carbon Cabinet](https://play.adamwhite.work/small/night-rubbing/), [Thankful Garden](https://play.adamwhite.work/small/thankful/), [Seed Sling](https://play.adamwhite.work/sling/), [Intern to CEO](https://play.adamwhite.work/intern/).
 
 ## Story games
 

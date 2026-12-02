@@ -1,14 +1,16 @@
 # Small games home (`/small/`)
 
+Adding, removing, renaming or moving a small game: follow [docs/runbooks/small-games.md](../../docs/runbooks/small-games.md). `scripts/small-catalog.test.mjs` fails when a game is missing a part.
+
 The home for the small games, picked by the owner on 2026-11-24 from three drafts (now `archive/lab/hub-a`, `hub-b`, `hub-c`): draft C ("Three tonight") on top, with draft B's swipe deck in place of C's plain list. English and Turkish.
 
 ## Files
 
 | File | What |
 | --- | --- |
-| `catalog.js` | Every small game (twenty-two since 2026-11-29) in deck order: slug, address, name, line, time, kind, `tr`, `of`. The only place that knows a game's address and its number of levels. |
+| `catalog.js` | Every small game (twenty-six since 2026-12-02) in deck order: slug, address, name, line, time, kind, `tr`, `of`. The only place that knows a game's address and its number of levels. |
 | `art.js` | A drawn preview per game. Drawn without CSS, so the share picture can use the same drawings. |
-| `arrivals.js` | The drawings and moving previews of the ten games that joined on 2026-11-29; `art.js` merges them in. |
+| `arrivals.js` | The drawings and moving previews of the games that joined from the experiments page (ten on 2026-11-29, four on 2026-12-02); `art.js` merges them in. |
 | `draw.js` | The drawing helpers the moving previews share (finger, sparks, easing). |
 | `marks.js` | Today's pick, tonight's three, progress read from each game's own save (read only), the stops, results and streak. |
 | `words.js` | Every string, English and Turkish. |
@@ -140,3 +142,49 @@ The owner's words: "seeing the music button on the small games page made me thin
 - Tonight's three are written to a new key, `hub:small:three` `{ day, three }`, when the first stop is opened, and read
   back that day. A catalogue update the same day no longer swaps a game the player already opened; a kept game that
   has left the catalogue gives way to the new draw for its kind. Check: `phone.mjs small` (both engines).
+
+## 2026-12-02: four experiments join (twenty-two to twenty-six), and a runbook
+
+The owner, 2026-12-02: "The 2 advisors is missing an image, a hook, and who knows what else on the small games page. Do
+a run book to make sure we do all the updates and edits whenever making a change to the list of small games." And: "All
+3 experiments are nice and should be graduated, though they need polish."
+
+- **Two Advisors** had joined `SMALL` that morning (#689) with its catalogue line only: its card had no drawing, no
+  moving preview and no hook, and its mark never left New. It now has all of them.
+- **Body Defence, Know Each Other and Intern to CEO** moved from `EXPERIMENTS` (now empty) to `SMALL`, at the same
+  addresses. Their own folders were not touched (other builders had them open); their NOTES still say "experiment".
+- **The runbook**: `docs/runbooks/small-games.md`, every file and field a game in the list needs, for adding,
+  removing, renaming and moving one. **The test**: `scripts/small-catalog.test.mjs` now fails for a `SMALL` entry with
+  no hook (en and tr), no still, no moving preview, a preview that throws, no progress reader that sees a played save,
+  a save key its game does not write, no README link, no testers' list entry (top-level games), or a place on another
+  list. On main before this change it failed for Two Advisors on the hook, the still, the preview, the reader and the
+  README.
+- **Kinds.** Think: Two Advisors (#689), Body Defence (one level of eight waves, with choices of kind, niche and when to
+  signal). Warm up: Know Each Other (ten questions, about five minutes). Wind down: Intern to CEO (sim.js has no lost
+  run: a failed test only leaves the gauge where it was). Know Each Other is `same-phone`, so it also shows in Play together. Now 9 quick, 12 think, 5 calm.
+- **Times** (assumed from each game's design notes, not timed with people): Two Advisors 8 min a round (a sixteen-day
+  season), Body Defence 8 (DESIGN.md: 5 to 10 minutes a run), Know Each Other 5 (DESIGN.md: 4 to 7), Intern to CEO 20
+  (NOTES.md: the sensible bot finishes in about 21 minutes; it is one run, not a level).
+- **Previews** (`arrivals.js`), drawn from screenshots of each game at 390 x 844 on main that day: the card of the day
+  dragged to the warm light and a tree growing in the village; a pool of eater cells opened in a niche, a bacterium
+  eaten, the protein drop carried home; a secret answer, the card turning as the phone changes hands, the same answer
+  guessed and both bubbles jumping; the contact gauge slid to its mark, the lamp lit, the first light rising to a planet.
+- **Picks change** again with a longer list. The home's check day moved from 2029-04-24 to 2064-01-10, the first day
+  after 2026-11-24 with the same pick (Podwire) and three (Pour, Night Sand, Thankful Garden).
+
+### Progress of the four (read 2026-12-02 on main)
+
+None has `of`: the card says Played once the score is above 0, Finished where the game says so.
+
+| Game | Why no `of` | What `marks.js` counts (save key) | Finished |
+| --- | --- | --- | --- |
+| Two Advisors | a village is eight seasons, then a new village starts the season save over | `advisors:prefs` `seasons` (every season finished, any village), or the seasons begun in `advisors:season:v3` (else `v2`, `v1`) less one | never shown: telling whether the last season is done needs a replay of the sim |
+| Body Defence | one level of eight waves | `defence:prefs` `runs` (runs ended, won or lost); `defence:run:v1` is the run in progress and is not read | `defence:prefs` `wins` above 0 |
+| Know Each Other | ten questions, nothing to reach | `pair:prefs` `games` (games played to the end) | never |
+| Intern to CEO | one run of seven chapters; a new run replaces the save, and `GOAL` is not exported | `intern:run:v1` `state.stage` (0..6), plus 1 when `state.done` | `state.done` |
+
+### Not verified
+
+- How the four previews read to a person; only headless WebKit and Chromium drew them.
+- Whether the three builders working on Body Defence, Know Each Other and Intern to CEO that day change a save key or
+  the look; the test fails on a key that leaves the game's code, not on a changed look.

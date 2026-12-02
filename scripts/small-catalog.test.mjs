@@ -1,6 +1,8 @@
 // The small games' home (experiments/small/) shows "n / of" on a game's card. `of` lives in catalog.js; this test
 // reads each game's own level count from its code and fails when the two disagree, so a game that gains levels
 // cannot leave the home's count behind. It also reads a finished save of each counted game through marks.js.
+// Since 2026-12-02 it also fails when a SMALL entry lacks any part the home needs (hook, drawing, moving preview,
+// progress reader, tester list, README line): the parts and why are in docs/runbooks/small-games.md.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -38,8 +40,11 @@ const COUNTS = {
   vine: async () => (await top('vine/sim.js')).BEDS,
   sling: async () => (await top('sling/sim.js')).LEVELS,
 };
-// Games with no fixed number of levels: the card says "Played" or "Finished", never "n / of".
-const UNCOUNTED = new Set(['thankful', 'pitch', 'ring', 'wild2-face-shift', 'advisors']);
+// Games with no fixed number of levels: the card says "Played" or "Finished", never "n / of". The four of 2026-12-02:
+// a Two Advisors village is eight seasons and then a new village starts over; Body Defence is one level of eight
+// waves; a Know Each Other game is ten questions with nothing to reach; an Intern to CEO run is seven chapters of one
+// run, and a new run replaces the save.
+const UNCOUNTED = new Set(['thankful', 'pitch', 'ring', 'wild2-face-shift', 'advisors', 'defence', 'pair', 'intern']);
 // The ten games that joined on 2026-11-29 and kept their own addresses.
 const ARRIVALS = ['alibi', 'borrowed', 'grapevine', 'fixit', 'ducklings', 'vine', 'flock', 'harvest', 'sling', 'duel'];
 
@@ -159,4 +164,113 @@ test('every small game says how it is played, in the shared words', () => {
   assert.deepEqual(playersOf(SMALL.find(game => game.slug === 'duel')), ['same-phone', 'solo', 'friend-link']);
   assert.deepEqual(playersOf(SMALL.find(game => game.slug === 'fixit')), ['solo', 'friend-link']);
   assert.equal(SMALL.find(game => game.slug === 'pitch').friend, 'byLink', 'the older field stays');
+});
+
+// ---------- every part a small game needs (docs/runbooks/small-games.md) ----------
+// Two Advisors joined SMALL on 2026-12-02 with only its catalogue line: no hook, a blank card, no progress. These
+// tests fail for any entry that is missing a part, so the next one cannot.
+const { WORDS } = await import('../experiments/small/words.js');
+const { svgOf, groundOf, liveOf, LIVE_SLUGS } = await import('../experiments/small/art.js');
+const { EXPERIMENTS, TRIALS, MAIN } = await import('../experiments/experiments/catalog.js');
+const { readFileSync, readdirSync, statSync } = await import('node:fs');
+const fromRoot = path => new URL(`../${path}`, import.meta.url);
+
+test('every small game has a hook in English and Turkish', () => {
+  for (const game of SMALL) for (const lang of ['en', 'tr']) {
+    const hook = WORDS[lang][`hook:${game.slug}`];
+    assert.ok(typeof hook === 'string' && hook.trim().length > 4 && hook.length <= 44, `${game.slug}: 'hook:${game.slug}' in experiments/small/words.js (${lang}), a few words, at most 44 characters (the longest hook on 2026-12-02)`);
+  }
+});
+
+test('every small game has a drawing and a moving preview', () => {
+  for (const game of SMALL) {
+    const svg = svgOf(game.slug);
+    assert.match(svg, /^<rect width="160" height="120" fill="#[0-9a-f]{3,8}"\/>/i, `${game.slug}: a still in experiments/small/art.js or arrivals.js (ART), its first shape the ground`);
+    assert.notEqual(groundOf(game.slug), '#0b0d14', `${game.slug}: the drawing names its ground colour`);
+    assert.ok(LIVE_SLUGS.includes(game.slug), `${game.slug}: a moving preview in art.js or arrivals.js (LIVE)`);
+  }
+  for (const slug of LIVE_SLUGS) assert.ok(SMALL.some(game => game.slug === slug), `${slug}: a preview with no game in SMALL`);
+});
+
+// A 2D context that accepts every call and property, so a preview that throws (a typo, a missing helper) fails here.
+const stub = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'measureText' ? () => ({ width: 10 }) : stub()), set: () => true, apply: () => stub() });
+test('every moving preview draws through a whole loop without an error', () => {
+  for (const game of SMALL) {
+    const draw = liveOf(game.slug), g = stub();
+    assert.equal(typeof draw, 'function', `${game.slug}: liveOf gives a draw function`);
+    for (let t = 0; t < 12; t += 0.25) draw(g, t);
+  }
+});
+
+// A save that has seen some play, in each game's own format, for every game: progress() must read it as more than
+// nothing. Counted games use their finished save above. A game whose saves cannot say it was played goes in
+// NO_PROGRESS with the reason; its card then says New or Opened, never Played.
+const played = {
+  thankful: { 'thankful:v1': { days: { '2026-11-20': ['sun'] } } },
+  pitch: { 'pitch:v1': { played: 1 } },
+  ring: { 'ring:v1': { nights: 1 } },
+  'wild2-face-shift': { 'wild2-face-shift:booth': { v: 1, runs: 1 } },
+  // the four of 2026-12-02, in the formats their code writes on main that day
+  advisors: { 'advisors:prefs': { v: 1, sound: true, seasons: 1 }, 'advisors:season:v3': { v: 3, seasons: [{ seed: 5, acts: ['w', 'c'], r: 3 }] } },
+  defence: { 'defence:prefs': { v: 1, sound: true, runs: 1, wins: 0, best: 0 } },
+  pair: { 'pair:prefs': { v: 1, sound: true, games: 1, names: ['', ''] } },
+  intern: { 'intern:run:v1': { state: { v: 1, seed: 3, stage: 2, done: false, worlds: 0 }, at: 0, revision: 4, theme: 'lamp' } },
+};
+const NO_PROGRESS = {};
+test('every small game has a progress reader in marks.js that sees play in its own saves', () => {
+  for (const game of SMALL) {
+    if (NO_PROGRESS[game.slug]) continue;
+    const saves = finished[game.slug] ?? played[game.slug];
+    assert.ok(saves, `${game.slug}: give it a reader in experiments/small/marks.js (P) and a save here (finished or played), or a reason in NO_PROGRESS`);
+    seed(saves);
+    assert.ok(progress(game.slug).score > 0, `${game.slug}: marks.js reads its save as played`);
+  }
+});
+
+// The keys those saves use are the games' own: each one is written somewhere in the game's folder (a key built from a
+// prefix, like night-rubbing:proof:<n>, is found by its prefix).
+const filesOf = dir => readdirSync(dir).flatMap(name => { const p = `${dir}/${name}`; return statSync(p).isDirectory() ? filesOf(p) : /\.(js|mjs|html)$/.test(name) && !/check|bots|browser|measure|golden/.test(name) ? [p] : []; });
+test('the saves the progress readers read are the keys the games write', () => {
+  for (const game of SMALL) {
+    const saves = finished[game.slug] ?? played[game.slug]; if (!saves) continue;
+    const code = filesOf(fromRoot(`experiments${game.href}`).pathname.replace(/\/$/, '')).map(f => readFileSync(f, 'utf8')).join('\n');
+    for (const key of Object.keys(saves)) assert.ok(code.includes(key) || code.includes(key.replace(/[^:]*$/, '')), `${game.slug}: no file in experiments${game.href} names the key ${key}`);
+  }
+});
+
+test('every small game is on the testers\' list, in the README, and on no other list', () => {
+  const testers = JSON.parse(readFileSync(fromRoot('experiments/kit/games.json'), 'utf8')).games.map(game => game.slug);
+  const readme = readFileSync(fromRoot('README.md'), 'utf8');
+  for (const game of SMALL) {
+    // games.json lists top-level folders; the games under /small/<slug>/ are reached through the home's own entry
+    if (!game.href.startsWith('/small/')) assert.ok(testers.includes(game.slug), `${game.slug}: add it to experiments/kit/games.json`);
+    assert.ok(readme.includes(`](https://play.adamwhite.work${game.href})`), `${game.slug}: link it under "Small games" in README.md`);
+    for (const [name, list] of Object.entries({ EXPERIMENTS, TRIALS, MAIN })) assert.ok(!list.some(([href]) => href === game.href), `${game.slug}: take ${game.href} off ${name} in experiments/experiments/catalog.js`);
+  }
+  assert.match(readme, new RegExp(`holds ${SMALL.length} short games`), 'README.md counts the small games');
+});
+
+test('the four of 2026-12-02 count what their saves say was done', () => {
+  // Two Advisors: seasons finished, in any village; an old save's seasons begun count one less (the last may be open)
+  seed({ 'advisors:season:v3': { v: 3, seasons: [{ seed: 5, acts: ['w'], r: 3 }] } });
+  assert.equal(progress('advisors').score, 0, 'Two Advisors: a first season begun is not a season finished');
+  seed({ 'advisors:season:v2': { v: 2, seasons: [{ seed: 5, acts: [] }, { seed: 6, acts: [] }, { seed: 7, acts: [] }] } });
+  assert.equal(progress('advisors').score, 2, 'Two Advisors: a round-2 save in its third season has finished two');
+  seed({ 'advisors:prefs': { v: 1, seasons: 9 }, 'advisors:season:v3': { v: 3, seasons: [{ seed: 9, acts: [], r: 3 }] } });
+  assert.deepEqual(progress('advisors'), { score: 9, of: null }, 'Two Advisors: a new village keeps the seasons finished before; never Finished');
+  seed({ 'advisors:season:v1': { v: 1, seed: 5, acts: ['w', 'c'] } });
+  assert.equal(progress('advisors').score, 0, 'Two Advisors: a round-1 save is one season, maybe open');
+  // Body Defence: runs ended; a run that held all eight waves finishes it
+  seed({ 'defence:run:v1': { v: 1, wave: 3 } });
+  assert.equal(progress('defence').score, 0, 'Body Defence: a run in progress is not read');
+  seed({ 'defence:prefs': { v: 1, runs: 3, wins: 1, best: 14 } });
+  assert.deepEqual(progress('defence'), { score: 3, of: null, finished: true }, 'Body Defence: three runs, one won');
+  // Know Each Other: games played to the end
+  seed({ 'pair:prefs': { v: 1, sound: true, games: 0, names: ['A', 'B'] } });
+  assert.equal(progress('pair').score, 0, 'Know Each Other: names typed, no game ended');
+  // Intern to CEO: chapters passed, and the run done
+  seed({ 'intern:run:v1': { state: { stage: 0, done: false }, at: 10, revision: 1 } });
+  assert.equal(progress('intern').score, 0, 'Intern to CEO: still at the bench');
+  seed({ 'intern:run:v1': { state: { stage: 6, done: true, worlds: 3 }, at: 1300, revision: 90 } });
+  assert.deepEqual(progress('intern'), { score: 7, of: null, finished: true }, 'Intern to CEO: the third planet reached ends the run');
 });
