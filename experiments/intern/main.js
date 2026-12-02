@@ -1,9 +1,10 @@
 // The clock and input live here. The simulation receives only a seed, actions and elapsed seconds.
 import { create, restore, act, advance, view } from './sim.js';
 import { renderArt } from './art.js';
-import { t, unit, apply, setLang, lang } from './words.js';
+import { t, unit, apply, setLang, lang, setTheme, theme } from './words.js';
+import { THEME_IDS } from './themes.js';
 import { langLabel } from '../kit/lang.js';
-import { readJson, writeJson } from '../kit/save.js';
+import { read, readJson, writeJson } from '../kit/save.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { home } from '../kit/home.js';
 import { settings } from '../kit/settings.js';
@@ -18,6 +19,7 @@ const $ = id => document.getElementById(id);
 const recorder = lab('intern', { lang });
 const rec = home(recorder, { lang, slug: 'intern', back: ['#back'] });
 const options = settings('intern', {
+  theme: { values: THEME_IDS, def: 'lamp' },
   look: { values: ['print', 'blueprint'], def: 'print' },
   sound: { values: ['on', 'off'], def: 'on' },
 }, { rec });
@@ -30,15 +32,19 @@ function loadSave() {
   const save = readJson(SAVE);
   const state = restore(save?.state);
   if (!state || !Number.isSafeInteger(save.at) || save.at < 0) return null;
-  return { state, at: save.at, revision: Number.isSafeInteger(save.revision) ? save.revision : 0 };
+  return { state, at: save.at, revision: Number.isSafeInteger(save.revision) ? save.revision : 0,
+    theme: THEME_IDS.includes(save.theme) ? save.theme : null };
 }
 const saved = loadSave();
+// The run save names the theme it was played in. The Options choice wins; the save fills in when that is missing.
+if (saved?.theme && read('intern:set:theme') === null) options.set('theme', saved.theme);
+setTheme(options.get('theme'));
 let state = saved?.state ?? null;
 let at = saved?.at ?? 0, revision = saved?.revision ?? -1;
 let screen = 'menu', benchVisit = false, touched = false, recording = false, away = false;
 let artKey = '', lastPage = '';
 
-const method = kind => kind === 0 ? 'leaf' : 'coil';
+const method = kind => kind === 0 ? 'kind0' : 'kind1';
 const quality = n => t(n === 2 ? 'precise' : 'rough');
 const clock = seconds => {
   const n = Math.max(0, Math.ceil(seconds));
@@ -48,7 +54,7 @@ let persistent = true;
 function store() {
   if (!persistent) return;
   const next = revision + 1;
-  if (writeJson(SAVE, { state, at, revision: next })) revision = next;
+  if (writeJson(SAVE, { state, at, revision: next, theme: theme() })) revision = next;
 }
 
 function adoptLatest() {
@@ -176,7 +182,7 @@ function section(kicker, heading, story) {
   put('story', story);
 }
 function art(scene, extra = {}) {
-  const spec = { scene, look: options.get('look'), ...extra };
+  const spec = { scene, theme: theme(), look: options.get('look'), ...extra };
   const key = JSON.stringify(spec);
   if (key !== artKey) {
     $('picture').innerHTML = renderArt(spec);
@@ -345,10 +351,30 @@ function operation(v, staticUpdate) {
   foot('bench', t('returnBench'));
   foot('chain', t('ledger'));
 }
+// First visit: the theme is chosen on the cover, under Play, and can change later in Options.
+function picker() {
+  const group = document.createElement('div');
+  group.className = 'themes';
+  group.setAttribute('role', 'group');
+  const label = document.createElement('span');
+  label.id = 'themeLabel';
+  label.textContent = t('pickTheme');
+  group.setAttribute('aria-labelledby', label.id);
+  group.append(label);
+  for (const id of THEME_IDS) {
+    const button = document.createElement('button');
+    button.id = 'theme-' + id;
+    button.type = 'button';
+    button.textContent = t(id);
+    button.setAttribute('aria-pressed', String(id === theme()));
+    group.append(button);
+  }
+  $('actions').append(group);
+}
 let readingLedger = false;
 function render(force = false) {
   const v = state && view(state);
-  const signature = [screen, lang(), options.get('look'), benchVisit, readingLedger, state?.stage,
+  const signature = [screen, lang(), theme(), options.get('look'), benchVisit, readingLedger, state?.stage,
     state?.order?.start, state?.solo?.phase, state?.bench.phase, state?.bench.failed,
     state?.manual, state?.completed.join(','), state?.ready, state?.worlds, away].join('|');
   const changed = force || signature !== lastPage;
@@ -363,12 +389,14 @@ function render(force = false) {
     document.body.dataset.busy = screen === 'play' && state.stage > 0;
     document.body.dataset.offer = screen === 'play' && state.stage > 0 && !state.order && !benchVisit && !readingLedger;
     document.body.dataset.look = options.get('look');
+    document.body.dataset.theme = theme();
   }
   if (screen === 'menu') {
     if (!changed) return;
     art('title');
     section(t('titleKicker'), t('title'), t('titleStory'));
     action('play', t(state?.done ? 'ledger' : state ? 'continue' : 'play'), null, true);
+    if (!state) picker();
   } else if (screen === 'finish' || readingLedger) {
     if (!changed) return;
     const finished = screen === 'finish';
@@ -393,7 +421,15 @@ function refreshWords() {
   $('resume').textContent = t(screen === 'menu' ? 'close' : 'resume');
 }
 const drawOptions = options.panel($('settingRows'), { label: t, name: (_, value) => t(value),
-  onChange() { render(true); } });
+  onChange(id, value) {
+    if (id === 'theme') {
+      setTheme(value);
+      refreshWords();
+      drawOptions();
+      if (state) transaction(() => store());
+    }
+    render(true);
+  } });
 function openOptions() {
   if ($('optionsDialog').open) return;
   $('resume').textContent = t(screen === 'menu' ? 'close' : 'resume');
@@ -430,6 +466,11 @@ $('entry').addEventListener('click', e => {
   if (!id || e.target.closest('#menuLinks')) return;
   audio.unlock();
   if (id === 'play') return begin();
+  if (id.startsWith('theme-')) {
+    options.set('theme', id.slice('theme-'.length));
+    $(id)?.focus({ preventScroll: true });
+    return;
+  }
   if (id === 'bench' || id === 'role' || id === 'chain') {
     benchVisit = id === 'bench'; readingLedger = id === 'chain'; render(true); return;
   }

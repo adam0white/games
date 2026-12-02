@@ -107,3 +107,13 @@ dialog h2{font-size:38px}
   body[data-offer=true] .facts{gap:0 9px;padding:4px 0}
   body[data-offer=true] .action small{font-size:12px}
 }
+/* Themes: the page follows the illustration's palette. Print is the light look and Blueprint the dark one. */
+body[data-theme=kitchen]{--paper:#f6ead6;--ink:#3a2720;--muted:#6a5246;--ruling:#cdb08c;--accent:#b2442f;--green:#5d7d3a;--pale:#ecdcc0}
+body[data-theme=kitchen][data-look=blueprint]{--paper:#f0e3dc;--ink:#3b2430;--ruling:#c6a9a8;--accent:#a63e33;--green:#6b6a2f;--pale:#e5d2cc}
+body[data-theme=garden]{--paper:#eef2e2;--ink:#26341e;--muted:#4f5c44;--ruling:#a9b892;--accent:#9a4f25;--green:#4f7f33;--pale:#dfe8cc}
+body[data-theme=garden][data-look=blueprint]{--paper:#e2ece4;--ink:#183326;--ruling:#94ae9c;--accent:#8c4a2a;--green:#2f6b44;--pale:#d2e1d5}
+.themes{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:4px;font-size:13px;color:var(--muted)}
+.themes span{margin-right:auto;font:600 12px var(--mono)}
+.themes button{min-height:44px;padding:6px 11px;border:1px solid var(--ruling);background:transparent;border-radius:3px;font-size:14px;color:var(--ink)}
+.themes button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.setting{flex-wrap:wrap}

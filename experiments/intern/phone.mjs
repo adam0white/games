@@ -1,6 +1,7 @@
 // The phone harness supplies a local origin and intercepts all game lab traffic.
 import assert from 'node:assert/strict';
 import { view } from './sim.js';
+import { THEME_IDS, THEMES } from './themes.js';
 
 const SAVE = 'intern:run:v1';
 const text = (page, selector) => page.locator(selector).innerText();
@@ -51,7 +52,8 @@ function checkLab(records) {
     const { data } = record;
     for (const part of [data, data.sofar].filter(Boolean)) {
       if (part.start) {
-        assert.deepEqual(Object.keys(part.start).sort(), ['lang', 'look', 'sound', 'stage']);
+        assert.deepEqual(Object.keys(part.start).sort(), ['lang', 'look', 'sound', 'stage', 'theme']);
+        assert.ok(THEME_IDS.includes(part.start.theme));
         assert.ok(['en', 'tr'].includes(part.start.lang));
         assert.ok(['print', 'blueprint'].includes(part.start.look));
         assert.ok(['on', 'off'].includes(part.start.sound));
@@ -67,7 +69,7 @@ function checkLab(records) {
         } else {
           assert.equal(event.type, 'setting', 'an unspecified event was uploaded');
           assert.deepEqual(Object.keys(event.data).sort(), ['def', 'from', 'name', 'to']);
-          const allowed = { look: ['print', 'blueprint'], sound: ['on', 'off'] }[event.data.name];
+          const allowed = { look: ['print', 'blueprint'], sound: ['on', 'off'], theme: THEME_IDS }[event.data.name];
           assert.ok(allowed, 'an unspecified setting was uploaded');
           for (const key of ['def', 'from', 'to']) assert.ok(allowed.includes(event.data[key]));
         }
@@ -77,6 +79,7 @@ function checkLab(records) {
   }
   assert.ok(events.some(e => e.type === 'setting' && e.data.name === 'look' && e.data.to === 'blueprint'));
   assert.ok(events.some(e => e.type === 'setting' && e.data.name === 'sound' && e.data.to === 'off'));
+  assert.ok(events.some(e => e.type === 'setting' && e.data.name === 'theme' && e.data.to === 'garden'));
   assert.deepEqual([...new Set(events.filter(e => e.type === 'prestige')
     .map(e => e.data.stage))].sort(), [1, 2, 3, 4, 5, 6]);
   const wins = records.filter(r => r.kind === 'run' && r.data.final && r.data.outcome === 'won');
@@ -141,8 +144,20 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await layout(page, '320px Turkish cover', ['#play']);
   await tap(page, '#language');
 
+  // First visit: the theme picker sits under Play. A garden pick redraws the cover; the run below plays the lamp.
+  assert.equal(await page.locator('.themes button').count(), THEME_IDS.length);
+  assert.equal(await page.locator('#theme-lamp').getAttribute('aria-pressed'), 'true');
+  await tap(page, '#theme-garden');
+  await until(page, () => document.body.dataset.theme === 'garden', 'the garden theme is drawn');
+  assert.equal(await text(page, '#story'), THEMES.garden.en.titleStory);
+  assert.equal(await page.locator('#theme-garden').getAttribute('aria-pressed'), 'true');
+  await layout(page, '320px garden cover', ['#play', '#theme-garden']);
+  await tap(page, '#theme-lamp');
+  await until(page, () => document.body.dataset.theme === 'lamp', 'the lamp theme is drawn again');
+
   await tap(page, '#play');
   await waitScreen('play');
+  assert.equal(await page.locator('.themes').count(), 0, 'the theme picker stays on the cover');
   assert.equal(await page.locator('#actions button').count(), 1);
   await layout(page, '320px first repair', ['#open']);
   await shot(page, 'intern-bench-320');
@@ -241,6 +256,14 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await tap(page, '[data-setting="look"] [data-value="blueprint"]');
   await tap(page, '[data-setting="sound"] [data-value="off"]');
   assert.equal(await page.locator('body').getAttribute('data-look'), 'blueprint');
+  // A theme change in Options re-skins the running order and is written into the run save.
+  await tap(page, '[data-setting="theme"] [data-value="kitchen"]');
+  await until(page, () => document.body.dataset.theme === 'kitchen', 'the kitchen theme in Options');
+  assert.equal(await text(page, '#heading'), THEMES.kitchen.tr.a1);
+  await until(page, key => JSON.parse(localStorage.getItem(key)).theme === 'kitchen', 'the save names the theme', 8000, SAVE);
+  await tap(page, '[data-setting="theme"] [data-value="lamp"]');
+  await until(page, () => document.body.dataset.theme === 'lamp', 'the lamp theme in Options');
+  assert.equal(await text(page, '#heading'), THEMES.lamp.tr.a1);
   await tap(page, '#resume');
   await waitOptions(false);
   await tap(page, '#bench');
