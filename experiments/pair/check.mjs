@@ -100,6 +100,23 @@ const mixProblems = (M, seeds = 3000) => {
 };
 line('3. over 3000 draws, each player\'s five always include at least three that feed the cheat sheet', () => { const p = mixProblems(G); assert.deepEqual(p, [], p.join('; ')); });
 line('3. known bad: a draw that ignores who is asked breaks it', () => assert.ok(mixProblems(BAD.nomix).length > 0));
+// Sweep 2026-12-02: the draw rejected only same-parity spots, so 64% of seeds put two fun questions side by side.
+const spacingProblems = (M, seeds = 3000) => {
+  let bad = 0, at = 0;
+  for (let seed = 1; seed <= seeds; seed++) {
+    const light = M.newGame(BANK, { seed }).qs.map((id, i) => (BANK.find(q => q.id === id).kind === 'g' ? -1 : i)).filter(i => i >= 0);
+    if (light.some((i, k) => k && i - light[k - 1] < 2)) { bad++; at ||= seed; }
+  }
+  return bad ? [`${bad} of ${seeds} draws put fun questions side by side (seed ${at})`] : [];
+};
+line('3. over 3000 draws, no two fun questions sit side by side', () => { const p = spacingProblems(G); assert.deepEqual(p, [], p.join('; ')); });
+line('3. known bad: a draw that ignores who is asked breaks the spacing too', () => assert.ok(spacingProblems(BAD.nomix).length > 0));
+line('5. a kept sheet with no name is headed by the right player: the id ends in the viewer\'s seat', () => {
+  assert.equal(real.aboutSeat('m1-3-0'), 1); assert.equal(real.aboutSeat('m1-3-1'), 0); assert.equal(real.aboutSeat('old'), null);
+  const main = file('./main.js');
+  assert.match(main, /id: `\$\{Date\.now\(\)\.toString\(36\)\}-\$\{gameNo\}-\$\{viewer\}`/, 'the id still ends in the viewer');
+  assert.match(main, /aboutSeat\(s\.id\) === 0 \? 'p1' : 'p2'/, 'the heading reads the seat');
+});
 line('3. a full game gives each player a sheet of at least three ideas', () => {
   for (let seed = 1; seed <= 200; seed++) {
     const { g } = scripted(G, { seed, first: seed % 2 });

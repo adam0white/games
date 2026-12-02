@@ -168,6 +168,27 @@ test('each daily reads its game’s own save format', () => {
   for (const game of Object.keys(BOARDS)) assert.ok(TABLES.en['b_' + game] && TABLES.tr['b_' + game], game);
 });
 
+test('a daily is done only with a result its game would read back (sweep 2026-12-02); a real zero counts', () => {
+  const now = new Date('2026-11-30T12:00:00Z'), day = '2026-11-30';
+  const read = (key, v) => Object.fromEntries(today({ json: k => (k === key ? v : null) }, now).map(d => [d.slug, d]));
+  const cases = [
+    ['harvest', 'harvest-save', { v: 1, daily: { [day]: null } }, { v: 1, daily: { [day]: 0 } }],
+    ['sling', 'sling-save', { v: 1, days: { [day]: {} } }, { v: 1, days: { [day]: { seeds: 4, seconds: 0, score: 996_000 } } }],
+    ['wild2-face-shift', 'wild2-face-shift:daily', { v: 1, day }, { v: 1, day, best: 0 }],
+    ['wild-pour', 'wild-pour:daily', { v: 1, day }, { v: 1, day, off: 0, spilled: 0 }],
+  ];
+  for (const [slug, key, bad, good] of cases) {
+    assert.equal(read(key, bad)[slug].done, false, `${slug}: an incomplete record is not done`);
+    assert.equal(read(key, good)[slug].done, true, `${slug}: a whole record is done, zero included`);
+  }
+  assert.deepEqual(read('harvest-save', { v: 1, daily: { [day]: 0 } }).harvest.best, ['kept', 0]);
+});
+
+test('a daily board links to the same place as its daily card', () => {
+  const card = Object.fromEntries(DAILIES.map(d => [d.slug, d.href]));
+  for (const [game, href] of Object.entries(BOARDS)) if (game.endsWith('-daily')) assert.equal(href, card[game.slice(0, -'-daily'.length)], game);
+});
+
 test('the root page row: Lantern first, then played dailies, never a locked one; a line only with a pulse', () => {
   const st = [{ slug: 'lantern', days: [], locked: false }, { slug: 'grapevine', days: [], locked: true }, { slug: 'harvest', days: [], locked: false }, { slug: 'sling', days: ['2026-11-20'], locked: false }, { slug: 'flock', days: [], locked: false }];
   assert.deepEqual(pickChips(st).map(d => d.slug), ['lantern', 'sling', 'harvest']);
