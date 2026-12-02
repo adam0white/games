@@ -211,7 +211,21 @@ console.log('wild rules: hide and hunt checks pass; hunters tire');
     Zebra() { const s = stage('Zebra', [['strong', 120, 0, { a: Math.PI, alert: true }]]), [m] = s.placed; press(s); go(s, 5); assert.equal(m.alert, false); },
     Tiger() { const s = stage('Tiger', [['weak', 150]]), [m] = s.placed; press(s); m.x = s.player.x; m.y = s.player.y; const xp = s.player.xp; go(s, 1); assert.equal(s.player.xp - xp, 9); },
     Hippo() { const s = stage('Hippo', [['weak', 70]]), n = me(s).r; press(s); go(s, 1); assert.ok(s.eaten === 1, 'bites wide ' + n); },
-    Komodo() { const s = stage('Komodo', [['strong', 90]]), [m] = s.placed; m.bonus = 5 - (FORMS[m.f].power - me(s).power); press(s); s.player.x -= 400; go(s, 250); assert.ok(m.gone && s.items.some(i => i.k === 'meal')); },
+    Komodo() {
+      const s = stage('Komodo', [['strong', 90]]), [m] = s.placed; m.bonus = 5 - (FORMS[m.f].power - me(s).power); press(s); s.player.x -= 400; go(s, 250); assert.ok(m.gone && s.items.some(i => i.k === 'meal'));
+      const a = stage('Komodo', [['strong', 90]]), [hippo] = a.placed;
+      hippo.f = named('Hippo').id; a.player.stack = stackTo(named('Komodo'));
+      press(a); assert.ok(hippo.venom > 0);
+      hippo.x = a.player.x + 3; go(a, 1); assert.ok(a.dead && crown(a, hippo.id));
+      revive(a, false);
+      const saved = JSON.parse(JSON.stringify(nemesisSave(a)));
+      const b = create(1, a.player.stack, 0, SPAWN_WEIGHTS, false, saved);
+      b.placed = [nemesisMob(b)];
+      for (const world of [a, b]) {
+        go(world, 250);
+        assert.ok(nemesisMob(world) && !nemesisMob(world).gone && !world.eaten && !world.items.some(i => i.k === 'meal'), 'venom cannot take a crowned rival');
+      }
+    },
     Elephant() { const s = stage('Elephant', [['strong', 120], ['strong', -120]]), [m, n] = s.placed, d = far(s, n); press(s); assert.ok(far(s, m) > 270 && Math.abs(far(s, n) - d) < 10); },
     Giraffe() { const s = stage('Giraffe', []); press(s); assert.ok(s.player.fx.view > 1); },
     Sabertooth() { const s = stage('Sabertooth', [['weak', 90, 0, { a: 0 }]]), [m] = s.placed, xp = s.player.xp; press(s); for (let i = 0; i < 200; i++) { m.x = s.player.x + 90; m.y = s.player.y; go(s, 1); } assert.ok(s.player.xp >= xp + 2 && s.player.xp <= xp + 4); },
@@ -314,7 +328,7 @@ const KNOBS = t => ({ temperament: t, persistence: 2, territory: 2 });
 const snap = s => [s.tick, s.player.x.toFixed(6), s.player.y.toFixed(6), s.player.xp, s.deaths, s.eaten, s.mobs.length, s.mobs.map(m => m.x.toFixed(3) + ',' + m.y.toFixed(3)).join(';')].join('|');
 const levelStack = (lv, pick = 0) => { const st = [ANT]; for (let l = 2; l <= lv; l++) st.push(optionsFor(l - 1)[pick].id); return st; };
 // A run where a death to a stronger animal crowns the killer if no rival is alive, as the page does.
-function play(seed, policy, { ticks, knobs = KNOBS('stalker'), stack, nemesis = null, pick = 0, wild = false, onEvent } = {}) {
+function play(seed, policy, { ticks, knobs, stack, nemesis = null, pick = 0, wild = false, onEvent } = {}) {
   const s = create(seed, stack, 0, SPAWN_WEIGHTS, wild, nemesis);
   const log = { rise: 0, kills: 0, escapes: 0, eaten: 0, notices: 0, chases: [], chase: 0, idleMoves: [], closing: [], top: 1 };
   for (let i = 0; i < ticks; i++) {
@@ -349,10 +363,15 @@ function play(seed, policy, { ticks, knobs = KNOBS('stalker'), stack, nemesis = 
   const plain = create(5); assert.equal(plain.nemesis, null); assert.equal(plain.mobs.length, MOBS); assert.ok(plain.mobs.every(m => !m.nem && powerOf(m) === FORMS[m.f].power), 'a world made without a rival has none');
   assert.equal(create(5, [ANT], 0, SPAWN_WEIGHTS, false, { f: 9999 }).nemesis, null, 'a saved rival with an unknown animal is ignored');
 }
-{ // determinism: the same seed, inputs and knobs give the same world; other knobs give another
-  const a = play(7, reckless, { ticks: 4 * 3600 }), b = play(7, reckless, { ticks: 4 * 3600 });
+{ // The same seed and input create the same rival and world under different cosmetic random draws.
+  const run = extraDraws => play(7, s => { for (let i = 0; i < extraDraws; i++) Math.random(); return reckless(s); }, { ticks: 4 * 3600 });
+  const a = run(0), b = run(3);
   assert.equal(snap(a.s), snap(b.s)); assert.deepEqual(nemesisSave(a.s), nemesisSave(b.s));
   assert.ok(a.log.rise > 0, 'the reckless bot made a rival');
+  const s = create(7), m = s.mobs[0], draws = [0.99, 0, 0.99];
+  s.nrand = () => draws.shift();
+  assert.ok(crown(s, m.id));
+  assert.deepEqual(nemesisSave(s).knobs, { temperament: 'coward', persistence: 1, territory: 3 });
   // the rival is present from the start here, so the two temperaments have time to act (a rival crowned late in a short run may never meet the player)
   const from = t => play(7, reckless, { ticks: 4 * 3600, stack: levelStack(3), nemesis: { f: optionsFor(4)[0].id, bonus: 0, kills: 1, knobs: KNOBS(t) } });
   const c = from('stalker'), d = from('brute'), e = from('brute');

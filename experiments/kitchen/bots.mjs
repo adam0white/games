@@ -3,6 +3,8 @@
 // It chases the lowest item it still needs and steps away from an item it does not want that is about to land.
 // --mutate breaks the rule that an extra stops the catch; the check must then fail.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import * as sim from './sim.js';
 
 const runs = Number(process.argv[2]) || 60;
@@ -100,10 +102,50 @@ for (let tier = 0; tier < sim.TIERS.length; tier++) {
 }
 console.log('bots: ok');
 
+// Run the page's register, wheel and banner callbacks with controlled timers and DOM stubs.
+{
+  const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+  const pageFn = name => source.match(new RegExp(`^function ${name}\\([\\s\\S]*?^}`, 'm'))[0];
+  const noop = () => {};
+  const save = { coins: 5, served: 2 }, writes = [], coinTimers = [], arrivals = [], fallback = [];
+  const banner = { style: { display: 'none' }, replaceChildren: noop, classList: { add: noop, remove: noop } };
+  const wallet = { getBoundingClientRect: () => ({}), firstElementChild: { classList: banner.classList } };
+  const props = { banner, coins: wallet, story: { style: {} } };
+  const ctx = {
+    phase: 'ring', save, g: { bill: { total: 19, price: 15, tip: 4, stars: 3 } }, pendingCoins: 0,
+    day: { served: 0, earned: 0, tips: 0, stars: [] }, TUNE: sim.TUNE, TOP: 1,
+    art: { register: { open: noop, pay: noop, display: noop, drawerWorld: noop }, THREE: { Vector3: class {} }, toScreen: () => ({}) },
+    $: id => props[id], SFX: { open: noop, coin: noop }, buzz: noop, fingerOff: noop, later: (_, f) => coinTimers.push(f),
+    flyCoin: (_, __, f) => arrivals.push(f), floater: noop, tally: noop, store: () => writes.push({ ...save }), hud: noop,
+    rec: { event: noop }, wait: noop, setTimeout: f => fallback.push(f),
+  };
+  const openRegister = runInNewContext(`${pageFn('openRegister')}\nopenRegister`, ctx);
+  openRegister(); openRegister();
+  assert.deepEqual(writes, [{ coins: 24, served: 3 }], 'opening the tutorial register saves one whole payment immediately');
+  coinTimers.forEach(f => f()); arrivals.shift()();
+  assert.deepEqual(save, writes[0], 'coin arrivals never change the stored balance');
+  fallback.shift()(); arrivals.forEach(f => f());
+  assert.equal(ctx.pendingCoins, 0, 'the display reconciles even if some coin arrivals are late');
+
+  const start = source.indexOf("addEventListener('keydown', e => {\n  if (actsFor");
+  let keydown;
+  runInNewContext(source.slice(start, source.indexOf("addEventListener('keyup'", start)), {
+    addEventListener: (_, f) => { keydown = f; }, actsFor: null, isPauseKey: () => false, screen: 'play', paused: false,
+    $: ctx.$, keys: new Set(), touched: false, phase: 'wheel', fight: null,
+  });
+  for (const key of ['Enter', ' ']) {
+    let prevented = false;
+    keydown({ key, target: { closest: sel => sel === '#wheel button' }, preventDefault: () => { prevented = true; } });
+    assert.equal(prevented, false, `${key} can activate a focused wheel button`);
+  }
+  runInNewContext(`${pageFn('banner')}\nbanner('Chop', 'Use the knife')`, { $: ctx.$, document: { createElement: () => ({ append: noop }) }, setTimeout: noop, clearTimeout: noop });
+  assert.equal(banner.style.display, 'block', 'a stage banner is shown after returning to play');
+  console.log('page callbacks: ok');
+}
+
 // ---------- the story: beats come in order, missed plot beats catch up, missions count and pay, mission dishes get served
 {
   const story = await import('./story.js');
-  const { readFileSync } = await import('node:fs');
   const beats = JSON.parse(readFileSync(new URL('./story/beats.json', import.meta.url)));
   const specials = JSON.parse(readFileSync(new URL('./story/specials.json', import.meta.url))).specials;
   { // a hand-edited story save is cleaned: bad missions and specials drop out, good ones stay, nothing throws
@@ -129,6 +171,13 @@ console.log('bots: ok');
   const shown = [];
   for (let d = 0; d < 12; d++) { const { cards } = story.due(s2, beats); assert.ok(cards.length <= 3); for (const b of cards) { story.see(s2, b); shown.push(b.id); } }
   for (const id of spine) assert.ok(shown.includes(id), `spine beat ${id} never shown after a quick rank-up`);
+  const fork = beats.find(b => b.choice);
+  const atFork = { ...fresh(), tier: fork.rank, dayAtTier: fork.day - 1 };
+  const eligible = save => story.due(save, [fork]).cards.includes(fork);
+  story.see(atFork, fork); // old saves could mark the card seen before the player answered
+  const reloaded = () => ({ ...atFork, story: story.clean(JSON.parse(JSON.stringify(atFork.story))) });
+  assert.ok(eligible(reloaded()), 'an unanswered story choice returns after reload');
+  for (const c of fork.choice) { atFork.story.choice[fork.id] = c.id; assert.ok(!eligible(reloaded()), 'either answer survives reload'); }
   // A dish mission counts the right dish only, and pays once.
   const s3 = fresh(); const m = beats.find(b => b.mission?.goal.type === 'dish'); story.see(s3, m);
   const coins0 = s3.coins;
@@ -139,6 +188,14 @@ console.log('bots: ok');
   // The day plan serves a mission dish that is on the menu.
   const plan = story.forceDishes(sim.dayPlan(s0, 5), ['sticks'], sim.menuFor(s0));
   assert.ok(plan.some(p => p.recipe === 'sticks'));
+  const spreadPlan = ['salad', 'hotdog', 'fries', 'pancakes'].map(recipe => ({ recipe }));
+  const assertOrders = (plan, wanted, menu) => {
+    const actual = story.forceDishes(plan, wanted, menu);
+    for (const d of new Set(wanted.filter(d => menu.includes(d))))
+      assert.ok(actual.filter(p => p.recipe === d).length >= wanted.filter(x => x === d).length, `day plan supplies every required ${d}`);
+  };
+  assertOrders(spreadPlan, ['egg', 'melon', 'melon'], ['salad', 'hotdog', 'fries', 'pancakes', 'egg', 'melon']);
+  assertOrders(spreadPlan.map(() => ({ recipe: 'egg' })), ['egg', 'melon', 'melon'], ['egg', 'melon']);
   // Specials: one a day, deterministic, countable.
   const sp = story.pickSpecial(s0, specials, sim.menuFor(s0), 77);
   assert.ok(sp && story.COUNTABLE.has(sp.goal.type) && sp.pay > 0);

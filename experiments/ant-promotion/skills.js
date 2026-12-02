@@ -107,7 +107,7 @@ export function skillTick(s, F, moving, dt) {
     const K = SKILLS[p.fx.name]; p.fx.moving = moving; K.tick?.(c, dt);
     if (p.fx && (p.fx.t -= dt) <= 0) { K.end?.(c); p.fx = null; }
   }
-  for (const m of s.mobs.slice()) if (m.venom > 0 && (m.venom -= dt) <= 0 && !m.gone) cook(s, m);
+  for (const m of s.mobs.slice()) if (!m.nem && m.venom > 0 && (m.venom -= dt) <= 0 && !m.gone) cook(s, m);
   for (let i = s.zones.length - 1; i >= 0; i--) {
     const z = s.zones[i]; if ((z.t -= dt) <= 0) { s.zones.splice(i, 1); continue; }
     for (const m of s.mobs) { const d = Math.hypot(m.x - z.x, m.y - z.y), r = FORMS[m.f].r;

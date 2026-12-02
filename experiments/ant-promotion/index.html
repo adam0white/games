@@ -215,7 +215,7 @@
 
 <script type="module">
 import { FORMS, ANT, WORLD, TOP, sightOf, sightWords, create, step, choose, revive, me, level, needFor, article, SPAWN_WEIGHTS, hideReady, fastBoost, SAME_SNEAK,
-  crown, powerOf, nemesisMob, nemesisSave, cleanKnobs, TEMPERAMENTS, TEMPERAMENT_NAMES, powerFor, skillFor, paceAgainst, placeOld, OLD_DIM, oldAims, coverOn } from './sim.js';
+  crown, powerOf, nemesisMob, nemesisSave, TEMPERAMENTS, powerFor, skillFor, paceAgainst, placeOld, OLD_DIM, oldAims, coverOn } from './sim.js';
 import { sightCut } from './cover.js';
 import { rocks2d, grassUnder, grassOver, eyes2d, hiddenFromPlayer, playerHidden, rocks3d, grass3d, eyes3d } from './cover-draw.js'; // rocks and tall grass, from level 4
 import { drawForm, setLook, LOOKS } from './art.js';
@@ -271,8 +271,7 @@ const floats = [], bits = [], keys = new Set(); let flash = 0, dying = 0, streak
 // and the Turkish is looked up when it is drawn.
 const RIVAL_COLOURS = ['#ff4fd8', '#b45cff', '#3ad0ff', '#ff8a1c', '#2ef2a0'];
 const SPEAKS = ['rise', 'notice', 'escape', 'kill', 'beaten'];
-function newPersona(f, gen) {
-  const knobs = cleanKnobs({ temperament: pick(TEMPERAMENT_NAMES), persistence: 1 + Math.floor(Math.random() * 3), territory: 1 + Math.floor(Math.random() * 3) });
+function newPersona(f, gen, knobs) {
   const L = LINES[knobs.temperament], lines = {};
   for (const k of SPEAKS) lines[k] = pick(L[k]);
   return { name: `${pick(EPITHETS)} the ${FORMS[f].name}`, title: pick(TITLES[knobs.temperament]), colour: RIVAL_COLOURS[gen % RIVAL_COLOURS.length], lines, knobs };
@@ -967,10 +966,10 @@ function frame(now) {
         if (e.t === 'win' && practice) continue;
         if (e.t === 'win') rec.event('win', life());
         if (e.t === 'die') { // show the bite for a moment, then the card
-          const F = me(s), p = s.player, killer = s.mobs.find(m => m.id === e.killer);
-          if (!practice && !e.nem && !s.nemesis && killer && !killer.old) { // the animal that killed you becomes your rival. crown() adds a 'nemRise' to the list being read here.
-            const gen = (save.gens | 0) + 1, persona = newPersona(killer.f, gen);
-            if (crown(s, e.killer, persona.knobs)) { save.gens = gen; save.nem = { gen, persona, history: [], sim: nemesisSave(s) }; }
+          const F = me(s), p = s.player;
+          if (!practice && !e.nem && crown(s, e.killer)) { // crown() adds a 'nemRise' to the list being read here.
+            const gen = (save.gens | 0) + 1, sim = nemesisSave(s);
+            save.gens = gen; save.nem = { gen, persona: newPersona(sim.f, gen, sim.knobs), history: [], sim };
           }
           shake = 0.6; flash = 1; streak = 0; buzz([40, 60, 120]); burst(p.x, p.y, [F.c, F.d, '#c0271f', '#ff5a3a'], 30, 140 + F.r * 7, F.r * 0.36);
           bits.push({ ring: 1, x: p.x, y: p.y, r: F.r * 1.4, c: '#ff3a2a', age: 0, life: 0.5 });

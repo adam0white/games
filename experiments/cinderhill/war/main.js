@@ -1,5 +1,5 @@
 // Cinderhill: The Crossing. The page for the war sim (./sim.js): two colonies on one hill. No game rule lives here:
-// everything on screen is read from the sim or its events, and every order goes through host.order() under seat 0.
+// everything on screen is read from the sim or its events, and every order goes through host.order().
 import { Host } from './host.js';
 import { freePile } from './ai.js';
 import { NetHost, roomLink, roomSeed, roomOptions, roomSim } from './wire.js';
@@ -25,6 +25,7 @@ const query = new URLSearchParams(location.search);
 const PORTAL = typeof window.PORTAL === 'string' ? window.PORTAL : '';
 if (PORTAL) $('friends')?.remove();
 const NET = PORTAL ? '' : cleanCode(query.get('room')), NET_BOT = NET && /^[012]$/.test(query.get('bot') ?? '') ? Number(query.get('bot')) : null;
+const NET_BOT_SIDE = query.get('botSide') === '0' ? 0 : 1;
 const ME = NET && query.get('side') === '1' ? 1 : 0, FOE = 1 - ME;
 const ROOM_URL = /^wss?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(query.get('roomHost') ?? '') ? query.get('roomHost') : 'wss://games-cinderhill.adamwhite.workers.dev';
 
@@ -130,7 +131,7 @@ const visitorOf = id => (MISSIONS[id].visitor && set.get('visitor') !== 'never' 
 // A long mission (High Summer): its length and how much falls are settings. Noon, when the truce ends, stays at two fifths of the day.
 const FALLS = { lean: 2, fair: 3, rich: 4.5 };
 const longOpts = id => { const m = MISSIONS[id]; if (!m.long) return {}; const duskTick = +set.get('day') * 1200, f = FALLS[set.get('falls')] / 3, fl = m.kit.falls; return { duskTick, truce: Math.round(duskTick * 0.4), falls: { ...fl, amount: Math.round(fl.amount * f), mid: Math.round(fl.mid * f) } }; };
-const newHost = () => NET ? new NetHost(roomOptions({ code: NET, mission: missionId, bot: NET_BOT, botSide: query.get('botSide') === '0' ? 0 : 1 }), { team: ME, onStart: () => netStarted(), onSeats: s => netSeats(s) }) : new Host({ seed, mission: missionId, ...lateOpts(missionId), ...longOpts(missionId), ...(visitorOf(missionId) ? { pest: visitorOf(missionId) } : {}), ...(hillOf(missionId) ? { nests: hillOf(missionId).nests } : {}), ...(sidesOf(missionId) ? { sides: sidesOf(missionId) } : {}), antsBy: startAnts(), traits: traitsNow(), tiers: set.get('growth') !== 'deeds', ai: { [FOE]: MOOD[set.get('rival')] } });
+const newHost = () => NET ? new NetHost(roomOptions({ code: NET, mission: missionId, bot: NET_BOT, botSide: NET_BOT_SIDE }), { team: ME, onStart: () => netStarted(), onSeats: s => netSeats(s) }) : new Host({ seed, mission: missionId, ...lateOpts(missionId), ...longOpts(missionId), ...(visitorOf(missionId) ? { pest: visitorOf(missionId) } : {}), ...(hillOf(missionId) ? { nests: hillOf(missionId).nests } : {}), ...(sidesOf(missionId) ? { sides: sidesOf(missionId) } : {}), antsBy: startAnts(), traits: traitsNow(), tiers: set.get('growth') !== 'deeds', ai: { [FOE]: MOOD[set.get('rival')] } });
 let host = newHost(), sim = host.sim;
 let shownMenu = 'menu', screen = 'menu', tool = 'trail', nestOpen = false, running = false, speed = 1, lastT = 0;
 const Gs = makeGestures();
@@ -393,7 +394,13 @@ function restart(newSeed = true) {
   uploadTerrain(); uploadAnts(); startRun(); resume();
 }
 // ---- friends' rooms: the menu's block, and what a page in a room shows before the match ----
-function roomHref(code, kind, side = 0) { const u = new URL(location.href); u.search = ''; u.searchParams.set('room', code); u.searchParams.set('mission', missionId); if (kind === 'coop') u.searchParams.set('bot', String(MOOD[set.get('rival')])); if (side) u.searchParams.set('side', '1'); if (query.get('roomHost')) u.searchParams.set('roomHost', query.get('roomHost')); if (query.get('labRunSource')) u.searchParams.set('labRunSource', query.get('labRunSource')); return u.href; }
+function roomHref(code, { side = 0, mission = missionId, bot = null, botSide = 1 } = {}) {
+  const u = new URL(location.href); u.search = ''; u.searchParams.set('room', code); u.searchParams.set('mission', mission);
+  if (bot !== null) { u.searchParams.set('bot', String(bot)); if (botSide === 0) u.searchParams.set('botSide', '0'); }
+  if (side) u.searchParams.set('side', '1');
+  for (const key of ['roomHost', 'labRunSource']) if (query.get(key)) u.searchParams.set(key, query.get(key));
+  return u.href;
+}
 let link = null, netState = 'connecting', netHere = new Map();
 const NET_SAY = { connecting: 'Joining the room…', live: '', waiting: 'The room is out of reach. Trying again…', full: 'This room has four players already.', version: 'This room runs other rules or another version of the game. Open the link the room was shared with, or start a new room.', drift: 'This page and another in the room no longer agree on the game. Reload to catch up; if it happens again, start a new room.' };
 function netCard() {
@@ -406,12 +413,12 @@ function netSeats(s) { netHere = new Map(s); netCard(); }
 function netStarted() { netCard(); if (!running) { uploadTerrain(); uploadAnts(); startRun(); } resume(); toast(host.behind > 40 ? 'Catching up with the room…' : 'The match begins', 2400); }
 if (NET) {
   document.body.classList.add('room'); $('speed').hidden = true;
-  $('roomShare').addEventListener('click', async () => { const how = await shareLink(roomHref(NET, NET_BOT === null ? 'vs' : 'coop', NET_BOT === null ? 1 - ME : ME), NET_BOT === null ? 'Play Cinderhill against me' : 'Play Cinderhill with me'); toast(how === 'copied' ? 'Link copied' : how === 'shared' ? 'Sent' : 'Copy the link from the address bar', 2400); });
-  link = roomLink({ url: ROOM_URL, code: NET, seed, sim: roomSim({ mission: missionId, bot: NET_BOT, botSide: query.get('botSide') === '0' ? 0 : 1 }), host: () => host, store: (() => { try { return localStorage; } catch { return null; } })(), side: ME, onStatus: s => { netState = s; netCard(); if (s !== 'live' && s !== 'connecting' && screen === 'play') toast(NET_SAY[s], 4000, true); } });
+  $('roomShare').addEventListener('click', async () => { const how = await shareLink(roomHref(NET, { side: NET_BOT === null ? FOE : ME, mission: host.sim.mission.id, bot: NET_BOT, botSide: NET_BOT_SIDE }), NET_BOT === null ? 'Play Cinderhill against me' : 'Play Cinderhill with me'); toast(how === 'copied' ? 'Link copied' : how === 'shared' ? 'Sent' : 'Copy the link from the address bar', 2400); });
+  link = roomLink({ url: ROOM_URL, code: NET, seed, sim: roomSim({ mission: missionId, bot: NET_BOT, botSide: NET_BOT_SIDE }), host: () => host, store: (() => { try { return localStorage; } catch { return null; } })(), side: ME, onStatus: s => { netState = s; netCard(); if (s !== 'live' && s !== 'connecting' && screen === 'play') toast(NET_SAY[s], 4000, true); } });
   netCard();
 } else if (!PORTAL) {
-  $('roomVs').addEventListener('click', () => { location.href = roomHref(newCode(), 'vs'); });
-  $('roomCoop').addEventListener('click', () => { location.href = roomHref(newCode(), 'coop'); });
+  $('roomVs').addEventListener('click', () => { location.href = roomHref(newCode()); });
+  $('roomCoop').addEventListener('click', () => { location.href = roomHref(newCode(), { bot: MOOD[set.get('rival')] }); });
 }
 $('play').addEventListener('click', play);
 $('pause').addEventListener('click', pauseGame);
@@ -419,7 +426,7 @@ $('resume').addEventListener('click', resume);
 $('restart').addEventListener('click', () => restart());
 $('again').addEventListener('click', () => restart());
 $('toMenu').addEventListener('click', toMenu);
-$('next').addEventListener('click', () => { if (NET) { location.href = roomHref(newCode(), NET_BOT === null ? 'vs' : 'coop'); return; } missionId = firstOpen(); toMenu(); });
+$('next').addEventListener('click', () => { if (NET) { location.href = roomHref(newCode(), { bot: NET_BOT === null ? null : MOOD[set.get('rival')] }); return; } missionId = firstOpen(); toMenu(); });
 $('fresh').addEventListener('click', () => { if (!freshArmed) { freshArmed = true; $('fresh').textContent = 'Tap again to erase the campaign'; return; } camp = { v: 1, done: {}, caste: null, forks: {} }; saveCamp(); line = { v: 1, deeds: {} }; saveLine(); hills = { v: 1, after: {} }; saveHills(); doors = { v: 1, after: {} }; saveDoors(); rec.event('campaign', { fresh: 1 }); missionId = STEPS[0]; renderPath(); });
 $('harder').addEventListener('click', () => { const v = set.get('rival'); set.set('rival', won ? (v === 'timid' ? 'steady' : 'bold') : v === 'bold' ? 'steady' : 'timid'); restart(); });
 onLeave(pauseGame);
@@ -474,9 +481,10 @@ function snapEnd(x, y, kind) {
   return best && bd > 0 ? best : null;
 }
 const trailMid = new Map();
+const ownsTrail = slot => Math.floor(slot / TRAILS) === ME;
 function pickTrailAt(sx, sy) {
   let best = -1, bd = 30 * 30;
-  for (const [k, m] of trailMid) { if (k >= TRAILS) continue; const p = toScreen(m.x, m.y, 1.6), d = (p.x - sx) ** 2 + (p.y - sy) ** 2; if (d < bd) { bd = d; best = k; } }
+  for (const [k, m] of trailMid) { if (!ownsTrail(k) || !sim.trLive[k]) continue; const p = toScreen(m.x, m.y, 1.6), d = (p.x - sx) ** 2 + (p.y - sy) ** 2; if (d < bd) { bd = d; best = k; } }
   if (best < 0) {
     // A tap is a short order: Raid sends the soldiers to that spot, Forage sends workers to a food pile under the finger.
     routeUntil = 0;
@@ -493,7 +501,7 @@ function pickTrailAt(sx, sy) {
     }
     return;
   }
-  sel = best; showRoute(); hud(); tone(600, 0.05, 0.03, 'triangle');
+  sel = best % TRAILS; showRoute(); hud(); tone(600, 0.05, 0.03, 'triangle');
 }
 function act(a) {
   switch (a.type) {
@@ -795,8 +803,12 @@ function finish(w, reason) {
   won = w;
   const s = summary(), T = (t, k) => g(t, k);
   rec.end(w ? 'won' : 'lost', { ...s, reason });
-  const text = TEXT[missionId], was = camp.done[missionId];
-  if (!NET) camp.done[missionId] = { won: w || !!was?.won, best: Math.max(was?.best ?? 0, w ? s.adults : 0) }; saveCamp();
+  const text = TEXT[missionId];
+  if (!NET) {
+    const was = camp.done[missionId];
+    camp.done[missionId] = { won: w || !!was?.won, best: Math.max(was?.best ?? 0, w ? s.adults : 0) };
+    saveCamp();
+  }
   if (!NET && ROAD.pair.includes(missionId) && !camp.forks.road && !camp.done[ROAD.pair.find(x => x !== missionId)]) { camp.forks.road = missionId; saveCamp(); rec.event('road', { first: missionId }); }
   if (!NET && set.get('home') === 'carried' && (sim.mission.from || Object.values(MISSIONS).some(x => x.from === missionId))) { hills.after[missionId] = { nests: sim.nests() }; saveHills(); doors.after[missionId] = [0, 1].map(t => (sim.side[t] >= 0 ? sim.side[t] % L0.sw : -1)); saveDoors(); }
   // Deeds: the sim judges them; the page only keeps which were done, and which are new this time.
@@ -921,7 +933,7 @@ function trailMesh() {
   for (let s = 0; s < 2 * TRAILS; s++) {
     if (!sim.trLive[s]) continue;
     if (sim.trPath[s * PATH_MAX] >= L0.nestBase) continue; // a raid under ground has no line outside
-    const mine = s < TRAILS, raid = sim.trKind[s] === KIND.RAID, len = sim.trLen[s], HW = mine ? 0.42 : 0.3;
+    const mine = ownsTrail(s), raid = sim.trKind[s] === KIND.RAID, len = sim.trLen[s], HW = mine ? 0.42 : 0.3;
     let col = mine ? (raid ? [1, 0.25, 0.15] : TRAIL_COL[s % TRAILS]) : raid ? [0.75, 0.3, 1] : [0.35, 0.5, 0.95];
     if (sim.trDry[s] || !mine) col = col.map(v => v * (sim.trDry[s] ? 0.3 : 0.6));
     const speed = sim.trDry[s] ? 0 : 1.6 + 0.9 * sim.trLevel[s];
@@ -971,14 +983,15 @@ function drawOverlay(now) {
   if (screen === 'play') {
     const shown = performance.now() < routeUntil ? sel : -1;
     for (const [s, m] of trailMid) {
-      if (s >= TRAILS || !sim.trLive[s]) continue;
-      const p = toScreen(m.x, m.y, 1.6), q = toScreen(m.x, m.y, 0.05), raid = sim.trKind[s] === KIND.RAID, css = raid ? '#ff5a3c' : TRAIL_CSS[s];
+      if (!ownsTrail(s) || !sim.trLive[s]) continue;
+      const p = toScreen(m.x, m.y, 1.6), q = toScreen(m.x, m.y, 0.05), raid = sim.trKind[s] === KIND.RAID, css = raid ? '#ff5a3c' : TRAIL_CSS[s % TRAILS];
       if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
       ctx.strokeStyle = css; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+      const selected = s % TRAILS === shown;
       const label = sim.trDry[s] ? 'dry' : sim.crew[s] >= sim.want[s] ? String(sim.crew[s]) : `${sim.crew[s]}/${sim.want[s]}`, w = 30 + label.length * 7.5;
-      ctx.fillStyle = s === shown ? css : 'rgba(26, 18, 14, 0.92)'; ctx.strokeStyle = s === shown ? '#fff8ea' : css; ctx.lineWidth = 2;
+      ctx.fillStyle = selected ? css : 'rgba(26, 18, 14, 0.92)'; ctx.strokeStyle = selected ? '#fff8ea' : css; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.roundRect(p.x - w / 2, p.y - 12, w, 22, 11); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = s === shown ? '#1b0f08' : '#f3e6d6';
+      ctx.fillStyle = selected ? '#1b0f08' : '#f3e6d6';
       const ax = p.x - w / 2 + 12; for (const [dx, r] of raid ? [[-3.6, 2.8], [0, 2.1], [3.6, 3.2]] : [[-3.6, 2.6], [0, 1.9], [3.2, 2.2]]) { ctx.beginPath(); ctx.arc(ax + dx, p.y - 1, r, 0, 7); ctx.fill(); }
       ctx.font = '700 12px ui-rounded, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(label, ax + 9, p.y - 0.5);
     }

@@ -18,7 +18,7 @@ export function due(save, beats) {
   const s = state(save), today = (save.dayAtTier ?? 0) + 1;
   const out = [];
   for (const b of beats) {
-    if (s.seen.includes(b.id)) continue;
+    if (b.choice ? b.choice.some(c => c.id === s.choice[b.id]) : s.seen.includes(b.id)) continue;
     const reached = save.tier > b.rank || (save.tier === b.rank && today >= b.day);
     if (!reached) continue;
     if (b.rank < save.tier && !b.spine) { s.seen.push(b.id); continue; }
@@ -62,16 +62,18 @@ export function wantedDishes(save) {
   return out;
 }
 export function forceDishes(plan, dishes, menu) {
-  const want = dishes.filter(d => menu.includes(d));
   const out = plan.map(p => ({ ...p }));
-  // Put each wanted dish on a slot that does not already hold a wanted dish, skipping the first guest for variety.
-  let slot = Math.min(1, out.length - 1);
-  for (const d of want) {
-    if (out.filter(p => p.recipe === d).length >= want.filter(x => x === d).length) continue;
-    while (slot < out.length && want.includes(out[slot].recipe)) slot++;
-    if (slot >= out.length) break;
-    out[slot].recipe = d; slot += 2;
+  const missing = new Map(), slots = [];
+  for (const d of dishes) if (menu.includes(d)) missing.set(d, (missing.get(d) ?? 0) + 1);
+  for (const [i, { recipe }] of out.entries()) {
+    const count = missing.get(recipe) ?? 0;
+    if (count > 0) missing.set(recipe, count - 1);
+    else slots.push(i);
   }
+  // Spread new orders through odd slots first, then fill the gaps, leaving the first guest until last.
+  slots.sort((a, b) => b % 2 - a % 2 || (a || out.length) - (b || out.length));
+  let slot = 0;
+  for (const [d, count] of missing) for (let n = 0; n < count && slot < slots.length; n++) out[slots[slot++]].recipe = d;
   return out;
 }
 

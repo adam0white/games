@@ -240,7 +240,11 @@ function placeNemesis(s, n) {
 export function crown(s, mobId, knobs) {
   if (s.nemesis) return false;
   const m = s.mobs.find(x => x.id === mobId); if (!m || m.gone || m.old) return false;
-  m.nem = true; m.bonus = 0; m.chase = m.fear = null; m.fed = 0; m.hunt = 0;
+  if (knobs === undefined) knobs = {
+    temperament: TEMPERAMENT_NAMES[Math.floor(s.nrand() * TEMPERAMENT_NAMES.length)],
+    persistence: 1 + Math.floor(s.nrand() * 3), territory: 1 + Math.floor(s.nrand() * 3),
+  };
+  m.nem = true; m.bonus = 0; m.chase = m.fear = null; m.fed = 0; m.hunt = 0; m.venom = 0;
   for (const o of s.mobs) { if (o.chase === m) o.chase = null; if (o.fear === m) o.fear = null; }
   s.nemesis = { id: m.id, f: m.f, bonus: 0, kills: 1, escapes: 0, kin: 0, knobs: cleanKnobs(knobs), home: { x: m.x, y: m.y }, rest: 20, hunt: SEEK[2], seek: 0, chase: 0, stalk: 0, commit: false };
   s.events.push({ t: 'nemRise', f: m.f });
