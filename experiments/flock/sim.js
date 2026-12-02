@@ -173,7 +173,7 @@ export function createGame(level = 1, seed = 1, { pace = 'standard' } = {}) {
       }
       sheep.push({
         id: sheep.length, x: sx, y: sy, vx: 0, vy: 0, angle: -Math.PI / 2,
-        kind: 'ewe', status: 'field', stray: count === 1, rescued: false,
+        kind: 'ewe', status: 'field', stray: count === 1, lone: count === 1, rescued: false,
         phase: random() * TAU, isolatedFor: 0, hazardFor: 0, panic: 0
       });
     }
@@ -322,7 +322,8 @@ function moveWolf(game, field) {
         wolf.phase = 'leave'; wolf.active = false; wolf.age = 0; wolf.angle = wolf.side < 0 ? Math.PI : 0;
         continue;
       }
-      // The hunt: the sheep with the fewest flock-mates near it, nearest first.
+      // The hunt: the lowest of 60 units per flock-mate within 24 units plus the distance, so a mate weighs like 60 units
+      // of ground: a near sheep with one more mate can still be picked over a far, lonelier one (NOTES, the wolf takes).
       let prey = game.sheep[wolf.prey];
       if (!prey || prey.status !== 'field' || wolf.age % 1 < TICK) {
         let best = Infinity;
@@ -375,7 +376,9 @@ function enterPen(game, animal) {
   animal.vy = 0;
   game.home++;
   game.score += HOME_POINTS;
-  if (animal.stray) {
+  // Only a sheep the evening put out on its own (evening 5's far bank) pays the rescue. A sheep the dog split off
+  // keeps its stray mark (a missed note) but pays like any other: a detour must not outscore a clean drive (2026-12-02).
+  if (animal.lone) {
     animal.rescued = true;
     game.rescued++;
     game.score += RESCUE_POINTS;

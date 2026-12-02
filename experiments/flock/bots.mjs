@@ -297,6 +297,12 @@ assert.ok(ordinary.home >= 10 && ordinary.rescued === 0, 'the bulk run collects 
 assert.ok(RESCUE_POINTS > 60 * HOME_POINTS, 'one rescue is worth more than the largest ordinary flock');
 assert.ok(RESCUE_POINTS > 99 * HOME_POINTS, 'one rescue exceeds 99 ordinary arrivals');
 assert.ok(herd.score >= ordinary.score + RESCUE_POINTS);
+// A detour that splits a sheep off and fetches it back must not outscore the clean drive (2026-12-02: 2,900 against 400).
+const clean = play(2, 2, careful), detour = play(2, 2, g => g.time < 4 ? { x: 140, y: 330 } : careful(g));
+assert.ok(detour.sheep.some(s => s.stray && s.status === 'home'), 'the detour still brings a stray home');
+assert.equal(detour.rescued, 0, 'a sheep the dog split off is not a rescue');
+assert.ok(detour.score <= clean.score, `the detour (${detour.score}) does not beat the clean drive (${clean.score})`);
+console.log(`Evening 2 detour: ${detour.home} home, ${detour.score} points against the clean drive's ${clean.home} home, ${clean.score} points.`);
 console.log(`Level 5 rescue: ${herd.home}/${herd.sheep.length}, ${herd.rescued} rescued, ${herd.score} points. Bulk: ${ordinary.home}/${ordinary.sheep.length}, ${ordinary.score} points.`);
 
 const endless = [21, 22, 25, 28, 50].flatMap(level => seeds.map(seed => play(level, seed, careful)));
