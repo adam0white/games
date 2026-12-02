@@ -7,17 +7,41 @@
 //   nearest(points, from, [dx, dy])   // the index of the point nearest `from` in that direction (a cone of 60 degrees each side), or -1
 //   ring(ctx, x, y, r)      // the focus ring: white over a dark edge, readable on light and dark boards
 // A game's key handler still returns early on onControl(e) (pause.js) and never takes Tab.
+// When a button pressed from the keyboard (Enter or Space on Play, Resume, Again) hides itself and the board is on top, the board
+// takes focus, without scrolling. Before, focus fell to the page, and the next Tab could leave the page, which pauses the game.
+// A tap or a click never moves focus, and neither does a button that keeps its focus, an open dialog or a text field.
 const CSS = `.kit-keys { position: fixed; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: min(92vw, 520px);
   padding: 6px 12px; border-radius: 10px; background: #000c; color: #fff; font: 600 14px/1.35 system-ui, sans-serif; text-align: center;
   pointer-events: none; z-index: 50; display: none; }
 .kit-keys.on { display: block; }
 .kit-key-board:focus-visible { outline: 3px solid #fff; outline-offset: -3px; box-shadow: inset 0 0 0 6px #0a0806cc; }`;
 let styled = false;
+const boards = [];
 
 export const keyFocus = el => document.activeElement === el && el.matches(':focus-visible');
 
+// The board the player now sees: shown, and the top element at its centre (no menu or card over it).
+function onTop(el) {
+  if (!el.isConnected || !(el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : el.getClientRects().length)) return false;
+  const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return !!hit && (hit === el || el.contains(hit));
+}
+const lost = () => { const a = document.activeElement; return !a || a === document.body || a === document.documentElement || !a.isConnected || !(a.checkVisibility ? a.checkVisibility({ visibilityProperty: true }) : a.getClientRects().length); };
+function afterKeyPress(e) {
+  if (e.detail !== 0 || !e.target?.closest?.('button, [role=button], input[type=button], input[type=submit]')) return; // a tap or a click: detail 1
+  let tries = 0;
+  const look = () => {
+    if (!lost() || document.querySelector('dialog[open], [aria-modal="true"]:not([hidden])')) return;
+    const board = boards.find(onTop);
+    if (board) board.focus({ preventScroll: true });
+    else if (++tries < 12) requestAnimationFrame(look); // a screen that closes on the next frames
+  };
+  requestAnimationFrame(() => requestAnimationFrame(look));
+}
+
 export function keyBoard(el, text) {
-  if (!styled) { const s = document.createElement('style'); s.textContent = CSS; document.head.append(s); styled = true; }
+  if (!styled) { const s = document.createElement('style'); s.textContent = CSS; document.head.append(s); styled = true; document.addEventListener('click', afterKeyPress, true); }
+  boards.push(el);
   el.tabIndex = 0; el.classList.add('kit-key-board');
   const tip = document.createElement('p'); tip.className = 'kit-keys'; tip.setAttribute('aria-hidden', 'true'); document.body.append(tip);
   const update = () => { tip.textContent = text(); el.setAttribute('aria-description', tip.textContent); };

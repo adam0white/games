@@ -10,7 +10,7 @@ import { create, restore, snapshot, botTurn, mulberry32, daily, legal, apply, cl
 import { PUZZLES } from './puzzles.js';
 import { tables } from './words.js';
 import { answerLab, allowLocalSend, withAgent, assertNotice, assertRun, assertNoLeak, assertOffSendsNothing, waitForRuns, runRecords } from '../../kit/check/lab-record.mjs';
-import { keyPlay, tabTo, keyShown } from '../../kit/check/keys.mjs';
+import { keyPlay, playFocus } from '../../kit/check/keys.mjs';
 import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown } from '../../../workers/lab-ai/src/table.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -1043,10 +1043,11 @@ try {
   }
   // Keys only (kit/keys.js): Tab to Play and to the pitch; an arrow and Enter draw a line from the ball.
   if (!process.argv.includes('webkit')) try { await keyPlay(chromium, `${base}/small/pitch/`, async page => {
-    await tabTo(page, '#play'); await page.keyboard.press('Enter'); await page.waitForFunction(() => window.__pitch.canTap);
-    await tabTo(page, '#c', { back: true }); await keyShown(page, '#c'); const b0 = await page.evaluate(() => JSON.stringify(__pitch.ball));
+    await playFocus(page, '#play', '#c'); await page.waitForFunction(() => window.__pitch.canTap); const b0 = await page.evaluate(() => JSON.stringify(__pitch.ball));
     await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter'); await page.waitForFunction(b => JSON.stringify(__pitch.ball) !== b, b0);
-  }); console.log('ok   pitch by keys'); } catch (e) { failed++; console.error(`FAIL pitch by keys: ${e.stack}`); }
+  });
+    await keyPlay(chromium, `${base}/small/pitch/`, page => playFocus(page, '#play', '#c', { click: true }));
+    console.log('ok   pitch by keys'); } catch (e) { failed++; console.error(`FAIL pitch by keys: ${e.stack}`); }
 } finally { await new Promise(done => server.close(done)); }
 if (usedMouse) console.log('note: some taps fell back to mouse clicks');
 console.log(`screenshots in ${SHOTS}`);
