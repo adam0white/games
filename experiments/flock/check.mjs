@@ -491,10 +491,8 @@ async function playWave(page, input, carried, finishWave) {
 async function selectEvening(page, level) {
   if ((await state(page)).screen === 'end') await page.tap('#end-evenings');
   else {
-    // On a slow runner the evening can end between reading the screen and the pause tap;
-    // then the end card's map button is the way to the valley map.
     await page.tap('#pause');
-    await page.locator('#evenings:visible, #end-evenings:visible').first().tap();
+    await page.tap('#evenings');
   }
   await page.getByRole('button', { name: 'Evening ' + level, exact: true }).tap();
   await waitForScreen(page, 'play');
