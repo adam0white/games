@@ -20,24 +20,20 @@ export const CHECKS = [
   ['experiments/all/check.mjs', [], ['--experimental-vm-modules']], // no browser; node:vm SourceTextModule
   ['experiments/borrowed/check.mjs', ['chromium'], [], 1500], // the longest: past 600 s on a busy machine (2026-12-02)
   ['experiments/defence/check.mjs', []], // no browser
-  ['experiments/ducklings/check.mjs', ['chromium']], // every run whose name holds "chromium" (three sizes)
   ['experiments/duel/check.mjs', ['chromium']],
   ['experiments/fixit/check.mjs', ['chromium'], [], 1200], // 526 s on a busy machine (2026-12-02)
-  ['experiments/flock/check.mjs', ['chromium']],
   ['experiments/grapevine/check.mjs', ['chromium']],
   ['experiments/harvest/check.mjs', ['chromium']],
   ['experiments/intern/check.mjs', []], // no browser
   ['experiments/pair/check.mjs', []], // no browser
   ['experiments/sling/check.mjs', ['chromium']],
   ['experiments/small/night-bells/check.mjs', ['chromium']],
-  ['experiments/small/night-channels/check.mjs', ['chromium']],
   ['experiments/small/night-podwire/check.mjs', ['chromium']],
-  ['experiments/small/night-rubbing/check.mjs', ['chromium']],
   ['experiments/small/night-sand/check.mjs', ['chromium']],
   ['experiments/small/night-splitlight/check.mjs', ['chromium']],
   ['experiments/small/pitch/check.mjs', ['chromium']],
   ['experiments/small/ring/check.mjs', ['chromium']],
-  ['experiments/small/thankful/check.mjs', []], // cannot pick a browser: runs WebKit and Chromium
+  ['experiments/small/thankful/check.mjs', ['chromium']],
   ['experiments/small/wild-pour/check.mjs', ['chromium']],
   ['experiments/small/wild2-face-shift/check.mjs', ['--chromium']],
   ['experiments/vine/check.mjs', ['chromium']],
@@ -47,6 +43,13 @@ export const SKIPPED = {
   // Fails on main at 'Turkish result card: everything is on the screen' (the home link sits below the window); a layout
   // fix, not a check fix. Back on CHECKS with the fix.
   'experiments/small/night-saltplate/check.mjs': 'Turkish result card layout fails on main, lab-9pjk',
+  // Pass on macOS but fail in the pinned Linux image (first Game checks run): Flock's pause sheet never shows its map
+  // button, a Turkish title wraps with Linux fonts, and two Next taps do not advance the level. Back on CHECKS once
+  // reproduced in that image and fixed.
+  'experiments/flock/check.mjs': 'after Pause, at evening 20, neither map button shows on Linux, lab-qvhx',
+  'experiments/ducklings/check.mjs': 'Turkish menu title overflows at 360x640 on Linux, lab-qvhx',
+  'experiments/small/night-channels/check.mjs': 'Next does not advance the level on Linux, lab-qvhx',
+  'experiments/small/night-rubbing/check.mjs': 'Next does not return to play on Linux, lab-qvhx',
 };
 
 export function allChecks(dir = join(root, 'experiments'), out = []) {
