@@ -476,7 +476,7 @@ export const pageRuns = {
     await page.reload(); await ready(); assert.equal((await hubState()).look, 'list', 'List is remembered');
     // In List every game shows: its picture, name, line and who plays.
     const lab = await page.$$eval('a.card:not([hidden])', cards => cards.map(a => a.getAttribute('href')));
-    for (const href of [...MAIN.map(([href]) => href), '/small/', 'https://human.adamwhite.work/games/']) assert.ok(lab.includes(href), `the all-games page links to ${href}`);
+    for (const href of [...MAIN.map(([href]) => played(href)), '/small/', 'https://human.adamwhite.work/games/']) assert.ok(lab.includes(href), `the all-games page links to ${href}`);
     assert.equal(lab.includes('/experiments/'), waiting > 0, 'the experiments card is there only while something waits');
     assert.equal((await hubState()).experiments, waiting > 0);
     assert.equal(lab.some(href => /^\/(murmur|stairwell|alibi)\//.test(href)), false, 'story games and experiments are one card each on the all-games page');
@@ -709,7 +709,7 @@ export const pageRuns = {
 
     await page.goto(`${base}/experiments/`); await until(page, () => window.experimentsState, 'the experiments page script');
     if (!waiting) {
-      for (const href of lab) if (href.startsWith('/') && !['/crumbwar/', '/haul/'].includes(href)) assert.equal(await page.evaluate(async href => (await fetch(href)).status, href), 200, `${href} answers`); // Worker routes the check server does not serve
+      for (const href of lab) if (href.startsWith('/') && !href.startsWith('/crumbwar/') && href !== '/haul/') assert.equal(await page.evaluate(async href => (await fetch(href)).status, href), 200, `${href} answers`); // Worker routes the check server does not serve
       assert.equal(await page.isVisible('#none'), true, 'nothing waiting: the page says so');
       await page.goto(`${base}/experiments/?lang=tr`); await until(page, () => window.experimentsState, 'the experiments page script');
       assert.match(await page.textContent('#none'), /bekleyen deneme yok/, 'and says so in Turkish'); await page.goto(`${base}/experiments/?lang=en`); await until(page, () => window.experimentsState, 'the experiments page script');
@@ -724,7 +724,7 @@ export const pageRuns = {
     const cards = await page.$$eval('a.card', cards => cards.map(a => a.getAttribute('href')));
     assert.ok(cards.length >= 1 && new Set(cards).size === cards.length, 'cards, no address twice');
     for (const href of [...lab, ...cards]) {
-      if (!href.startsWith('/') || ['/crumbwar/', '/haul/'].includes(href)) continue; // another site, and Worker routes the check server does not serve
+      if (!href.startsWith('/') || href.startsWith('/crumbwar/') || href === '/haul/') continue; // another site, and Worker routes the check server does not serve
       const status = await page.evaluate(async href => (await fetch(href)).status, href);
       assert.equal(status, 200, `${href} answers`);
     }
