@@ -1,0 +1,30 @@
+import { createServer } from 'node:http'; import { readFile } from 'node:fs/promises'; import { join, normalize } from 'node:path'; import { createRequire } from 'node:module';
+const root = process.argv[2], out = process.argv[3], tag = process.argv[4] ?? 'a';
+const types = { html: 'text/html; charset=utf-8', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', json: 'application/json', glb: 'model/gltf-binary', png: 'image/png', webp: 'image/webp', mp3: 'audio/mpeg', svg: 'image/svg+xml' };
+const server = createServer(async (req, res) => { let p = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)); if (p.endsWith('/')) p += 'index.html'; try { const b = await readFile(join(root, p)); res.writeHead(200, { 'content-type': types[p.split('.').pop()] ?? 'application/octet-stream' }); res.end(b); } catch { res.writeHead(404); res.end(); } });
+await new Promise(d => server.listen(0, '127.0.0.1', d)); const base = `http://127.0.0.1:${server.address().port}`;
+const require = createRequire(process.env.PLAYWRIGHT + '/x.js'); const { chromium } = require('playwright');
+const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu'] });
+const VW = +(process.env.VW || 390), VH = +(process.env.VH || 844);
+const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: 2, hasTouch: true, locale: process.env.LOC ?? 'en-US' });
+const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(String(e))); page.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) errs.push(m.text()); });
+await page.route('**/lab/**', r => r.fulfill({ status: 204, body: '' }));
+await page.goto(`${base}/kitchen/`);
+// Letting hired staff go (review sweep, lab-9xb1): the shop lists hired staff with the wage and a Let go button;
+// free-shift staff are not listed. Prints one JSON line and ok or FAIL.
+const SAVE = { v: 1, coins: 200, tier: 3, day: 9, served: 40, best: 90, tutorial: true, sound: false, dayAtTier: 2, built: { tray: 3, knife: 2, stove: 2, micro: 1, blender: 1, tables: 3, decor: 1 } };
+const STAFF = [{ look: 1, kind: 'hired', name: 'Ada' }, { look: 2, kind: 'owed', name: 'Bo', fresh: true }];   // two is the most staff a kitchen has (sim.STAFF_MAX)
+await page.evaluate(([S, F]) => { localStorage.clear(); localStorage.setItem('kitchen-save', JSON.stringify(S)); localStorage.setItem('kitchen:hint', '1'); localStorage.setItem('kitchen-story', JSON.stringify({ seen: 99 })); localStorage.setItem('kitchen-staff', JSON.stringify(F)); }, [SAVE, STAFF]);
+await page.reload(); await page.waitForFunction(() => window.kitchenState?.()?.screen === 'menu', null, { timeout: 60000 });
+await page.tap('#toShop'); await page.waitForSelector('#builds button[data-fire]', { timeout: 10000 });
+const res = {};
+res.listed = await page.$$eval('#builds button[data-fire]', bs => bs.map(b => b.innerText.replace(/\s+/g, ' ').trim()));
+await page.locator('#builds button[data-fire]').first().scrollIntoViewIfNeeded(); await page.screenshot({ path: `${out}/${tag}-shop.png` });
+await page.tap('#builds button[data-fire]');
+res.after = await page.$$eval('#builds button[data-fire]', bs => bs.length);
+res.saved = await page.evaluate(() => JSON.parse(localStorage.getItem('kitchen-staff')).map(m => m.name));
+res.errs = errs;
+console.log(JSON.stringify(res));
+const ok = res.listed.length === 1 && /Ada/.test(res.listed[0]) && /\b26\b/.test(res.listed[0]) && /Let go|İşten çıkar/.test(res.listed[0]) && res.after === 0 && res.saved.join() === 'Bo' && !errs.length;
+console.log(ok ? 'staff: ok' : 'staff: FAIL');
+await browser.close(); server.close(); process.exit(ok ? 0 : 1);

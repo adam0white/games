@@ -207,7 +207,16 @@ console.log('bots: ok');
   const forced = sim.forceMoods(sim.dayPlan(s4, 9), story.wantedMoods(s4));
   assert.ok(forced.some(p => p.mood === heck.mission.needsMood), 'the day brings the guest the mission needs');
   story.count(s4, { type: 'wheel', action: 'slap' }); assert.equal(s4.story.open.length, heck.mission.goal.action === 'slap' ? 0 : 1, 'another action does not count');
-  story.count(s4, { type: 'wheel', action: heck.mission.goal.action }); assert.equal(s4.story.open.length, 0, 'the asked action finishes it');
+  if (heck.mission.goal.then === 'serve') {   // "Fridge, then feed": the action arms the mission on that guest, and serving that guest pays it
+    const mood = heck.mission.needsMood, act = heck.mission.goal.action;
+    story.count(s4, { type: 'wheel', action: act, mood: 'nobody', who: '1:1' }); story.count(s4, { type: 'serve', who: '1:1' }); assert.equal(s4.story.open.length, 1, 'the action on a guest without the mood does not arm it');
+    assert.equal(story.count(s4, { type: 'wheel', action: act, mood, who: '1:2' }).length, 0, 'the action alone does not pay');
+    story.count(s4, { type: 'serve', who: '1:3' }); assert.equal(s4.story.open.length, 1, 'serving another guest does not pay');
+    story.count(s4, { type: 'serve', who: '1:2' }); assert.equal(s4.story.open.length, 0, 'serving that guest finishes it');
+  } else { story.count(s4, { type: 'wheel', action: heck.mission.goal.action }); assert.equal(s4.story.open.length, 0, 'the asked action finishes it'); }
+  { const t = { ...fresh(), story: { seen: [], open: [{ id: 'tidy', text: 't', goal: { type: 'no_extra_day', n: 1 }, reward: 5, got: 0 }], done: [], choice: {} } };
+    story.count(t, { type: 'dayEnd', extras: 0, served: 0 }); assert.equal(t.story.open.length, 1, 'a day that fed nobody is not tidy');
+    story.count(t, { type: 'dayEnd', extras: 0, served: 3 }); assert.equal(t.story.open.length, 0, 'a day with no extras and guests fed is'); }
   // Moods start at the Bistro, never on the first guest, and never change the dishes.
   assert.ok(sim.dayPlan(fresh(), 3).every(p => !p.mood), 'no moods at the cart');
   for (let d = 0; d < 20; d++) { const p = sim.dayPlan({ ...fresh(), tier: 4 }, d); assert.ok(!p[0].mood); assert.ok(p.filter(x => x.mood).length <= 2); }
