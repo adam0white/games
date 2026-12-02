@@ -2565,7 +2565,7 @@ const GAMES = {
       const p0 = window.lanternAt(0.5, s.y), p1 = window.lanternAt(0.6, s.y + 0.5), ux = (p1[0] - p0[0]) / 0.1, uy = (p0[1] - p1[1]) / 0.5;
       const big = document.getElementById('big'), range = document.createRange(); range.selectNodeContents(big); const bb = range.getBoundingClientRect(), hb = document.getElementById('hud').getBoundingClientRect(), fb = document.getElementById('fuelRow').getBoundingClientRect();
       const spots = [[bb.left + bb.width / 2, bb.top + bb.height / 2], [Math.min(hb.right - 6, fb.right + 8), hb.bottom - 6]];
-      const pinned = s.rocks.filter(k => !k.ice && !k.kind && k.y > s.y + 0.3).slice(0, spots.length);
+      const pinned = s.rocks.filter(k => k.kind !== 'hidden').sort((a, b) => b.y - a.y).slice(0, spots.length);
       let n = 0, under = 0; const out = [];
       for (let f = 0; f < frames && !s.over; f++) {
         pinned.forEach((k, i) => { const [x, y] = spots[i], q = window.lanternAt(0.5, s.y); k.x = k.x0 = 0.5 + (x - q[0]) / ux; k.y = k.y0 = s.y + (q[1] - y) / uy; k.a = 0; if (!s.rocks.includes(k)) s.rocks.push(k); });
@@ -2573,13 +2573,15 @@ const GAMES = {
         const boxes = ids.map(boxOf).filter(Boolean), k = over.width / innerWidth;
         for (const r of s.rocks) {
           if (r.kind === 'hidden' || r.y < s.y) continue;
-          const [x, y, R] = window.lanternAt(r.x, r.y, r.rad), on = boxes.filter(({ b }) => x + R > b.left && x - R < b.right && y + R > b.top && y - R < b.bottom);
+          const [x, y, R] = window.lanternAt(r.x, r.y, r.rad), on = boxes.filter(({ b }) => x + R > b.left + 4 && x - R < b.right - 4 && y + R > b.top + 4 && y - R < b.bottom - 4);
           if (!on.length) continue;
           under++;
           const lo = Math.max(0, R * 0.6), hi = R * 1.6 + 8, x0 = Math.max(0, Math.floor((x - hi) * k)), y0 = Math.max(0, Math.floor((y - hi) * k)), w = Math.min(over.width - x0, Math.ceil(2 * hi * k)), h = Math.min(over.height - y0, Math.ceil(2 * hi * k));
-          let rim = false;
-          if (w > 0 && h > 0) { const d = og.getImageData(x0, y0, w, h).data; for (let j = 0; j < h && !rim; j++) for (let i = 0; i < w; i++) { const dd = Math.hypot((x0 + i) / k - x, (y0 + j) / k - y); if (dd >= lo && dd <= hi && d[(j * w + i) * 4 + 3] > 128) { rim = true; break; } } }
-          if (!rim) { n++; if (out.length < 4) out.push({ f, at: [Math.round(x), Math.round(y), Math.round(R)], boxes: on.map(o => o.id) }); }
+          // The rim must show inside every box that covers the rock (round nine cleared it over Dawn %'s words).
+          const lit = new Set();
+          if (w > 0 && h > 0) { const d = og.getImageData(x0, y0, w, h).data; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const cx = (x0 + i) / k, cy = (y0 + j) / k, dd = Math.hypot(cx - x, cy - y); if (dd < lo || dd > hi || d[(j * w + i) * 4 + 3] <= 128) continue; for (const o of on) if (cx >= o.b.left - 1 && cx <= o.b.right + 1 && cy >= o.b.top - 1 && cy <= o.b.bottom + 1) lit.add(o.id); } }
+          const rim = on.every(o => lit.has(o.id));
+          if (!rim) { n++; if (out.length < 4) out.push({ f, at: [Math.round(x), Math.round(y), Math.round(R)], boxes: on.map(o => o.id), lit: [...lit] }); }
         }
       }
       return { frames, under, hidden: n, out };
