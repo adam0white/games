@@ -1,4 +1,4 @@
-// Node checks for Two Advisors: node experiments/advisors/check.mjs [--mutate=noblur|orphan|unversioned|forgive|widow|colourmarks|restartmain] [--only=<part of a line's name>]
+// Node checks for Two Advisors: node experiments/advisors/check.mjs [--mutate=noblur|orphan|unversioned|forgive|widow|colourmarks|restartmain|fruitxy] [--only=<part of a line's name>]
 // Pass lines from DESIGN.md checked here: 3 (endings read what happened), 4 (blur), 5 (delayed consequences), 7 (save),
 // plus the 2026-11-30 review fixes (dealt sides, honest blur, winter, gifts, two tabs, the reviewed words).
 // Each line also proves it can fail: a known-bad season (blur removed, a consequence with no cause, an unversioned
@@ -872,6 +872,28 @@ line('r3 page zoom. menus and text zoom; only the play surface keeps gestures', 
   assert.match(PAGE3, /playZoom\(\{ surface: 'canvas' \}\)/);
   assert.doesNotMatch(PAGE3, /html, body \{[^}]*touch-action: none/);
 });
+
+// ---------------------------------------------------------------- round 3: the garden's fruit (owner's note 6)
+// Fruit and blossom hang where the tree's own seed puts them, so a tree keeps its apples as the camera moves.
+// --mutate=fruitxy loads art.js with the round-2 rule (fruit hashed from screen coordinates) and must fail.
+{
+  const { writeFileSync, rmSync, mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join: pjoin } = await import('node:path');
+  let src = readFileSync(new URL('./art.js', import.meta.url), 'utf8');
+  if (mutate === 'fruitxy') src = src.replace(/const k = o\.seed \?\? 0;/, 'const k = x + y;');
+  const dir = mkdtempSync(pjoin(tmpdir(), 'advisors-art-')), file = pjoin(dir, 'art.mjs');
+  writeFileSync(file, src);
+  const ART = await import(file);
+  rmSync(dir, { recursive: true, force: true });
+  // a canvas that records where each small round thing (fruit, blossom) is drawn
+  const rec = () => { const arcs = []; const g = new Proxy({ arcs }, { get: (o, k) => k in o ? o[k] : k === 'arc' ? (x, y, r) => arcs.push([x, y, r]) : () => {}, set: () => true }); return g; };
+  const fruitAt = (x, y, seed) => { const g = rec(); ART.tree(g, x, y, 70, { t: 0, fruit: '#f00', bloom: true, seed }); return g.arcs.slice(4).map(([ax, ay]) => [+(ax - x).toFixed(3), +(ay - y).toFixed(3)]); };
+  line('r3 garden 6. a tree keeps its fruit where it is as the camera moves; two trees differ', () => {
+    assert.deepEqual(fruitAt(100, 200, 7), fruitAt(163.5, 241.25, 7), 'the fruit moves with the screen position');
+    assert.notDeepEqual(fruitAt(100, 200, 7), fruitAt(100, 200, 8), 'every tree has the same fruit');
+  });
+}
 
 console.log(`\n${passed} passed, ${failed} failed${mutate ? ` (mutation: ${mutate})` : ''}`);
 process.exit(failed ? 1 : 0);

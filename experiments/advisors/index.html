@@ -781,7 +781,7 @@ function enterGarden() {
   const weeds = gd.weeds + (e === 'tangle' ? 10 : 0), { rx, ry } = lay.bounds;
   for (let i = 0; i < weeds; i++) { const a = rnd() * TAU, r = 0.2 + rnd() * 0.75; items.push({ kind: 'weed', x: Math.cos(a) * rx * r, y: Math.sin(a) * ry * r }); }
   items.push({ kind: 'centre', x: 0, y: -10, ending: e });
-  G = { items, paths: lay.paths, bounds: lay.bounds, keeper: { x: 0, y: 70, face: 1, walk: 0 }, target: null, cam: { x: 0, y: 70 }, ending: e, year: yearEnding(s), light: st, bubble: null, lastStep: 0, blur: s.blur };
+  G = { items, paths: lay.paths, bounds: lay.bounds, keeper: { x: 0, y: 70, face: 1, walk: 0 }, target: null, cam: reduced ? { x: 0, y: 70 } : { x: 0, y: -150 }, t0: now(), ending: e, year: yearEnding(s), light: st, bubble: null, lastStep: 0, blur: s.blur };
   showBubble();
   endWords();
   if (G.year) fx('year', voice.year, null);
@@ -818,7 +818,9 @@ function stepGarden(dt) {
   }
   const r = Math.hypot(k.x / G.bounds.rx, k.y / G.bounds.ry);
   if (r > 1) { k.x /= r; k.y /= r; }
-  G.cam.x += (k.x - G.cam.x) * Math.min(1, dt * 3); G.cam.y += (k.y - G.cam.y) * Math.min(1, dt * 3);
+  // the reveal: for its first seconds the camera glides down from the centre, then it follows the keeper closely
+  const settle = Math.min(1, dt * (now() - G.t0 < 1.4 ? 1.6 : 3));
+  G.cam.x += (k.x - G.cam.x) * settle; G.cam.y += (k.y - G.cam.y) * settle;
 }
 const LIGHT_K = { light: 0.1, calm: 0.4, uneasy: 0.68, heavy: 0.9 };
 function drawGarden(T) {
@@ -839,7 +841,7 @@ function drawGarden(T) {
   for (const it of list) {
     const x = wx(it.x), y = wy(it.y);
     if (x < -120 || x > W + 120 || y < -160 || y > H + 80) continue;
-    if (it.kind === 'tree') tree(g, x, y, (it.unripe ? 50 : 70) * z, { t: T, bloom: !!it.bloom, fruit: it.unripe ? '#8fb060' : '#f2a05a', leaf: rgba(mixRGB([86, 140, 80], [50, 80, 70], lk)) });
+    if (it.kind === 'tree') tree(g, x, y, (it.unripe ? 50 : 70) * z, { t: reduced ? 0 : T, seed: Math.round(it.x * 31 + it.y * 7), bloom: !!it.bloom, fruit: it.unripe ? '#8fb060' : '#f2a05a', leaf: rgba(mixRGB([86, 140, 80], [50, 80, 70], lk)) });
     else if (it.kind === 'house') house(g, x, y, 46 * z, 0.8 + 0.2 * Math.sin(T * 0.7 + it.day));
     else if (it.kind === 'empty') { g.save(); g.strokeStyle = 'rgba(255,243,220,.35)'; g.setLineDash([6 * z, 6 * z]); g.lineWidth = 2; g.beginPath(); g.ellipse(x, y, 34 * z, 14 * z, 0, 0, TAU); g.stroke(); g.restore(); g.save(); g.globalAlpha = 0.3; house(g, x, y - 2, 36 * z, 0, '#3a2a3a'); g.restore(); }
     else if (it.kind === 'outsider') figure(g, x, y, 30 * z, it.gate ? '#b09ab8' : '#6a5a7a', { bob: it.gate ? Math.sin(T * 2 + it.ph) : 0, hair: '#2a1a2a' });
@@ -855,11 +857,14 @@ function drawGarden(T) {
       orb(g, x + 16 * z, y - 46 * z, 5 * z, 'w', G.blur, T); orb(g, x - 16 * z, y - 46 * z, 5 * z, 'c', G.blur, T);
     }
   }
+  // the reveal: the dusk over the garden lifts in the first second and a half (none under reduced motion)
+  const veil = reduced ? 0 : 1 - Math.min(1, (now() - G.t0) / 1.5);
+  if (veil > 0) { g.fillStyle = `rgba(20,14,30,${0.85 * veil * veil})`; g.fillRect(0, 0, W, H); }
   if (G.bubble && now() - G.bubble.t0 > 7) { G.bubble = null; showBubble(); }
 }
 function drawCentre(e, x, y, z, T) {
-  if (e === 'orchard') tree(g, x, y, 130 * z, { t: T, bloom: true, fruit: '#f2a05a', leaf: '#5f9a5a' });
-  else if (e === 'open') { tree(g, x, y, 110 * z, { t: T, fruit: '#f2a05a', leaf: '#5f9a5a' }); g.save(); g.strokeStyle = 'rgba(255,243,220,.4)'; g.setLineDash([6 * z, 6 * z]); g.lineWidth = 2; g.beginPath(); g.ellipse(x + 80 * z, y + 10 * z, 30 * z, 12 * z, 0, 0, TAU); g.stroke(); g.restore(); }
+  if (e === 'orchard') tree(g, x, y, 130 * z, { t: reduced ? 0 : T, seed: 1, bloom: true, fruit: '#f2a05a', leaf: '#5f9a5a' });
+  else if (e === 'open') { tree(g, x, y, 110 * z, { t: reduced ? 0 : T, seed: 2, fruit: '#f2a05a', leaf: '#5f9a5a' }); g.save(); g.strokeStyle = 'rgba(255,243,220,.4)'; g.setLineDash([6 * z, 6 * z]); g.lineWidth = 2; g.beginPath(); g.ellipse(x + 80 * z, y + 10 * z, 30 * z, 12 * z, 0, 0, TAU); g.stroke(); g.restore(); }
   else if (e === 'court') { fountain(g, x, y, 60 * z, T); ornament(g, 'table', x, y + 60 * z, 60 * z, T); }
   else if (e === 'mended') { wall(g, x, y, 110 * z, 70 * z, 'gate', T, 1); }
   else if (e === 'walled') { tree(g, x, y - 4, 80 * z, { t: T, leaf: '#4a6a4a' }); for (const dx of [-70, 70]) wall(g, x + dx * z, y + 10 * z, 70 * z, 60 * z, 'wall', T); }
