@@ -2317,7 +2317,7 @@ const GAMES = {
     await until(page, () => window.lanternState().hearts === 3, 'the first blow');
     await until(page, () => window.lanternSim().safe <= 0, 'the grace time ends', 4000); await strike();
     await until(page, () => window.lanternState().hearts === 2, 'the second blow');
-    assert.equal(await page.textContent('#say'), 'Another rock. Each rock costs a heart.', 'the second rock is named as another rock');
+    assert.equal(await page.textContent('#say'), 'Another rock. Each rock costs a heart. 2 hearts left.', 'the second rock is named as another rock (round eleven: and the hearts left, read out only)');
     // 4. Practice step one: a bar under the line fills with each slide, short ones too, and short slides finish the step.
     await open('en', { 'lantern-music': '0', 'notes.k': 'check', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '5' });
     // A mouse steers by where it is, so park it at the slide's start before practice begins.
@@ -2539,6 +2539,9 @@ const GAMES = {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(400);
       assert.deepEqual(await page.evaluate(() => [window.lanternState().screen, document.documentElement.lang]), ['card', 'en'], 'a slow press on Pause changes nothing either');
     }
+    // A click with no press of its own (as some screen readers send, detail 1) still acts on the card, once the last press has lifted.
+    await sleep(600); await page.evaluate(() => document.getElementById('pauseLanguage').dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true, cancelable: true })));
+    assert.equal(await page.evaluate(() => document.documentElement.lang), 'tr', 'a click without a press switches the language');
     // 7 and 9. At 206x458 the HUD fits: Dawn % clears the hearts and the pause button; the −1 ♥ pill is not on the pause button.
     for (const hearts of [3, 5]) {
       await open('en');
@@ -2569,7 +2572,7 @@ const GAMES = {
     await until(page, () => !window.lanternState().playing, 'dawn', 15000); await sleep(500);
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'skipCrash', 'focus at dawn is on Show result, not the page');
     await until(page, () => window.lanternState().screen === 'card', 'the dawn card', 8000);
-    assert.equal(await page.textContent('#modeNewText'), 'Lantern Tide is open. Ride the bright water. Slack water burns the flame.');
+    assert.equal(await page.textContent('#modeNewText'), 'Lantern Tide is open. Ride the bright water.');
     assert.equal(await page.textContent('#modeNewGo'), 'Play Lantern Tide');
     await page.click('#modeNewGo'); await until(page, () => window.lanternMode()?.id === 'tide', 'Lantern Tide');
     // 6. A side mode's result has Menu beside Back to the mode. 4: no result card focuses a text field.
@@ -2615,10 +2618,11 @@ const GAMES = {
     const focused = () => page.evaluate(() => { const a = document.activeElement; return a?.id || (a?.closest('.screen') ? `${a.closest('.screen').id} ${a.tagName.toLowerCase()}` : a?.tagName.toLowerCase()); });
     // 1. At 360x640 in Turkish, the run's lines wrap clear of the light button, and the button sits in the bottom corner, below the boat.
     await page.setViewportSize({ width: 360, height: 640 }); await open('tr'); await run(); await sleep(300);
-    const clash = await page.evaluate(() => {
+    const clash = await page.evaluate(async () => {
       const say = document.getElementById('say'), warn = document.getElementById('warn'), b = document.getElementById('pulseBtn').getBoundingClientRect(), out = [];
       say.textContent = 'Gece 1. Güçlendirmelerin bu turda etkin. Mıknatıs: korlar sana geliyor, alevini beslemek için korları topla.'; say.style.opacity = '1';
       warn.textContent = 'Alevini beslemek için korları topla: fener sönmeye başlıyor.'; warn.classList.add('on');
+      await new Promise(done => requestAnimationFrame(done)); // round eleven: the page fits a changed line before it is painted
       for (const el of [say, warn]) { const r = document.createRange(); r.selectNodeContents(el); for (const q of r.getClientRects()) if (q.width && ((q.left < b.right && q.right > b.left && q.top < b.bottom && q.bottom > b.top) || q.bottom > innerHeight)) out.push([el.id, Math.round(q.left), Math.round(q.right), Math.round(q.top)]); }
       const [, boatY] = window.lanternAt(window.lanternSim().x, window.lanternSim().y, 0);
       return { out, size: Math.round(b.width), below: b.top > boatY + 20 };
@@ -3505,7 +3509,7 @@ const GAMES = {
     await until(page, () => document.getElementById('say').textContent === 'Ice drifts down the river. Steer around it.' && document.getElementById('say').style.opacity === '1', 'the ice line', 9000);
     await sleep(3000);
     await page.evaluate(ROCK => { const s = window.lanternSim(); s.safe = 0; s.rocks = [{ ...ROCK, x: s.x, x0: s.x, y: s.y + 0.02, y0: s.y + 0.02, rad: 0.03 }]; }, ROCK);
-    await until(page, () => document.getElementById('say').textContent === 'You struck a rock. Rocks cost a heart.', 'the first hit says it cost a heart', 6000);
+    await until(page, () => /^You struck a rock\. Rocks cost a heart\. \d hearts? left\.$/.test(document.getElementById('say').textContent), 'the first hit says it cost a heart (and, read out only, the hearts left)', 6000);
     // A first result shows no "personal best"; beating a best that was there does.
     const end = y => page.evaluate(y => { Object.assign(window.lanternSim(), { y, safe: 600, rocks: [], next: Infinity, light: 0.00001, warm: 0 }); }, y);
     await open(returning); await play(); await end(8); await until(page, () => window.lanternState().screen === 'card', 'a first night 3 card');

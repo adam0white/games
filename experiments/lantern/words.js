@@ -1424,7 +1424,7 @@ export const tables = {
     touchGoPress: 'Devam etmek için nehre dokun. Yön için ekranın soluna ya da sağına bas.',
     goOn: 'Devam',
     menu: 'Menü',
-    modeNew: '{mode} açıldı. {what}', modeNewGo: '{mode} oyna',
+    modeNew: '{mode} açıldı. {what}', modeNewGo: 'Oyna: {mode}',
     againNeed: 'Aynı güçlendirmeleri yine al? {list}. Sende {bank} kor var: {n} kor daha gerek.',
     heartsLeft1: '1 can kaldı.', heartsLeft: '{n} can kaldı.',
     lastHeart: 'Son canın da gitti.',

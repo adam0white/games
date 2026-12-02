@@ -436,7 +436,7 @@
   #fuel { width: min(116px, calc(100vw - 96px - env(safe-area-inset-left) - env(safe-area-inset-right))); }
   @media (max-width: 300px) { #fuelRow { position: relative; } #fuelGain { position: absolute; left: 21px; top: 100%; margin: 2px 0 0; } } /* "+3" under the bar, not under pause */
   /* A short tip (the light button's lesson, a power's note) and a mode-opened line on the dawn card. */
-  #modeNew { margin: .5em 0 .2em; color: #ffe6bd; } #modeNew button { margin: .3em auto 0; display: block; }
+  #modeNew { margin: .35em 0 .1em; color: #ffe6bd; font-size: .9em; line-height: 1.25; } #modeNew button { margin: .2em 0 0 .4em; padding: .25em .9em; min-height: 44px; font-size: 1em; } /* compact: the dawn card had no room to spare sideways */
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   #againStats:disabled { opacity: .7; }
   @media (forced-colors: active) { /* round eleven: the globe vanished and the light button's tip was grey on grey */
@@ -878,12 +878,16 @@ let lastTap = null, changeTap = null, byFinger = false, resultAt = -1e9;
 // landed on the card's language button, 3 of 3): a click whose press began before the screen it lands on was shown is not for that
 // screen, so it is dropped, however long the press was held. This covers every card that opens under a finger (pause, a result, a
 // mode's card). A key (detail 0) and a script still act at once.
-let downAt = -1e9, shownAt = -1e9;
-document.addEventListener('pointerdown', () => { downAt = performance.now(); }, { capture: true, passive: true });
+// downAt is the press of the click to come, and is cleared by that click, so a click with no press of its own (a screen reader's) acts.
+let downAt = null, shownAt = -1e9, pressing = false;
+document.addEventListener('pointerdown', () => { downAt = performance.now(); pressing = true; }, { capture: true, passive: true });
+// A press that ends with no click (a slide, or WebKit's tap under a new card) is forgotten soon after it lifts.
+for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, () => { pressing = false; const at = downAt; setTimeout(() => { if (downAt === at) downAt = null; }, type === 'pointercancel' ? 0 : 500); }, { capture: true, passive: true });
+const earlyPress = () => downAt !== null && downAt < shownAt;
 // Round eleven (a results screen's name field took focus by itself; on a phone that opens the keyboard): no text field is focused by
 // code, and a press that began before its screen was shown cannot focus one either. Focus goes to the screen's heading instead.
 document.addEventListener('focusin', e => {
-  if (downAt < shownAt && e.target.matches?.('.screen input:not([readonly]):not([type="checkbox"])')) { e.target.blur(); const head = e.target.closest('.screen')?.querySelector('h1, h2'); if (head) { head.tabIndex = -1; focusQuiet(head); } }
+  if (pressing && earlyPress() && e.target.matches?.('.screen input:not([readonly]):not([type="checkbox"])')) { e.target.blur(); const head = e.target.closest('.screen')?.querySelector('h1, h2'); if (head) { head.tabIndex = -1; focusQuiet(head); } }
 }, true);
 const touched = e => { byFinger = e.type === 'touchstart' || e.pointerType === 'touch'; };
 document.addEventListener('touchstart', touched, { capture: true, passive: true }); document.addEventListener('pointerdown', touched, true);
@@ -902,7 +906,8 @@ const steerKey = () => byKeys ? 'steerKeys' : byMouse ? 'steerMouse' : 'steerRel
 document.addEventListener('click', e => {
   if (!e.detail) return;
   const now = performance.now(), finger = byFinger || e.detail > 1;
-  if (downAt < shownAt && e.target.closest?.('.screen')) { e.preventDefault(); e.stopImmediatePropagation(); return; } // round eleven: pressed before this screen came
+  const early = earlyPress(); downAt = null;
+  if (early && e.target.closest?.('.screen')) { e.preventDefault(); e.stopImmediatePropagation(); return; } // round eleven: pressed before this screen came
   if (finger && screen === 'card' && !paused && now - resultAt < CARD_GUARD && e.target.closest?.('#card button')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (finger && changeTap && now - changeTap.t < SETTLE && Math.hypot(e.clientX - changeTap.x, e.clientY - changeTap.y) < NEAR && e.target.closest?.('.screen button, .screen a')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   lastTap = { t: now, x: e.clientX, y: e.clientY };
@@ -1375,6 +1380,7 @@ function fitSay() {
   el.style.top = `${Math.round(Math.max(8, boatTop - 12 - el.offsetHeight))}px`;
 }
 addEventListener('resize', () => { if (screen === 'play' && $('say').style.opacity === '1') fitSay(); });
+new MutationObserver(() => { if (screen === 'play') fitSay(); }).observe($('say'), { childList: true, characterData: true, subtree: true }); // any writer of the line, not only say()
 
 // Sound: all synthesized, started by the first touch.
 // Music (kit/music.js through music.js, from the lab's Lantern Song): a score made as the run goes, a new tune for each river from its seed.
@@ -1722,7 +1728,8 @@ let modeNew = '';
 function modeNewShow(id = modeNew) {
   modeNew = id; $('modeNew').hidden = !id; if (!id) return;
   const [name, what] = MODE_WORDS[id];
-  $('modeNewText').textContent = t('modeNew', { mode: t(name), what: t(what) }); $('modeNewGo').textContent = t('modeNewGo', { mode: t(name) });
+  $('modeNewText').textContent = t('modeNew', { mode: t(name), what: t(what).match(/^.*?[.!?](?=\s|$)/u)?.[0] ?? t(what) }); // its first sentence: the dawn card has little room
+  $('modeNewGo').textContent = t('modeNewGo', { mode: t(name) });
 }
 $('modeNewGo').addEventListener('click', () => {
   const id = modeNew; if (!id || playing) return;
@@ -1821,7 +1828,7 @@ function finish() {
   const hideSub = firstRun && endless && !s.dare;
   grouped($('sub'), hideSub ? '' : story || s.banked === 0 ? t(s.banked === 1 ? 'bankLine1' : 'bankLine', { n: s.banked, bank }) : gained);
   bankParts(hideSub, story || s.banked === 0, paid);
-  const goal = hideSub ? '' : nextGoal(); $('nextGoal').textContent = goal; $('nextGoal').hidden = !goal;
+  const goal = hideSub || modeNew ? '' : nextGoal(); $('nextGoal').textContent = goal; $('nextGoal').hidden = !goal; // round eleven: a new mode is the next goal
   const tune = song?.melody;
   const melodyPct = musicOn && tune && tune.played + tune.missed >= 4 ? Math.round(tune.share * 100) : null;
   const extra = mod ? {} : { riverSeconds: Math.max(0, Math.floor(s.t)), embersCaught, embersPassed: embersCaught + s.embersMissed, grazes: s.grazes, melodyPct, personalBest, bestNightPct, bestDareScore };
