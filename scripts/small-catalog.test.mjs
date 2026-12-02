@@ -39,7 +39,7 @@ const COUNTS = {
   sling: async () => (await top('sling/sim.js')).LEVELS,
 };
 // Games with no fixed number of levels: the card says "Played" or "Finished", never "n / of".
-const UNCOUNTED = new Set(['thankful', 'pitch', 'ring', 'wild2-face-shift']);
+const UNCOUNTED = new Set(['thankful', 'pitch', 'ring', 'wild2-face-shift', 'advisors']);
 // The ten games that joined on 2026-11-29 and kept their own addresses.
 const ARRIVALS = ['alibi', 'borrowed', 'grapevine', 'fixit', 'ducklings', 'vine', 'flock', 'harvest', 'sling', 'duel'];
 

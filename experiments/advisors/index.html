@@ -2,16 +2,34 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#170f2a">
 <title>Two Advisors</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #170f2a; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #170f2a; overflow: hidden; -webkit-tap-highlight-color: transparent; }
   body { font: 17px/1.4 ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', sans-serif; color: #fff3dc; }
-  canvas#c { position: fixed; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+  canvas#c { position: fixed; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; -webkit-user-select: none; user-select: none; }
+  /* the play surface keeps its gestures (kit/zoom.js playZoom); menus, rules and the garden's words can be selected and zoomed */
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #choices button.sr:focus { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); width: auto; height: auto; clip-path: none; white-space: normal; z-index: 5; background: #1c1230; }
+  #forecast { position: fixed; margin: 0; pointer-events: none; font-size: 14px; line-height: 1.3; color: #f3d9c0; text-shadow: 0 1px 3px #000c; }
+  #forecast span { display: block; }
+  #forecast .warn { color: #ffcf7a; font-weight: 700; }
+  #forecast[hidden], #third[hidden], #unsaved[hidden] { display: none; }
+  #third { position: fixed; margin: 0; min-width: 0; font-size: 15px; line-height: 1.2; padding: .3em .9em; background: #2a1c3cee; }
+  #third[aria-disabled="true"] { opacity: .6; border-style: dashed; }
+  #unsaved { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(8px + env(safe-area-inset-bottom)); width: min(24em, calc(100% - 24px)); box-sizing: border-box; margin: 0; padding: 6px 10px; font-size: 14px; border-radius: 12px; background: #5a2030ee; text-align: center; }
+  #bubble { position: fixed; left: 50%; transform: translateX(-50%); box-sizing: border-box; width: min(440px, calc(100% - 24px)); padding: 10px 14px 12px; border-radius: 16px; background: #1c1230eb; border: 1.5px solid #ffd98a80; text-align: center; pointer-events: none; transition: opacity .3s; }
+  #bubble[hidden] { display: none; }
+  #bubble small { display: block; color: #ffcf7a; font-weight: 700; font-size: 13px; }
+  #bubble p { margin: .2em 0 0; font-weight: 600; }
+  button.link { background: none; border: none; min-width: 0; min-height: 44px; font-size: .86em; font-weight: 500; text-decoration: underline; opacity: .85; padding: 0 .6em; }
+  #leaveAsk[hidden], #villageDone[hidden] { display: none; }
+  #leaveAsk { font-size: .92em; }
+  #leaveAsk button { min-width: 0; font-size: .92em; }
   .screen { position: fixed; inset: 0; display: none; text-align: center; pointer-events: none; }
   .screen.on { display: grid; }
-  .screen > div { box-sizing: border-box; max-width: 23em; width: calc(100% - 24px); max-height: 100dvh; overflow-y: auto; touch-action: pan-y;
+  .screen > div { -webkit-user-select: text; user-select: text; box-sizing: border-box; max-width: 23em; width: calc(100% - 24px); max-height: 100dvh; overflow-y: auto; touch-action: pan-y;
     padding: 12px 14px; pointer-events: auto; }
   #menu { place-items: end center; }
   #menu > div { margin-bottom: calc(10px + env(safe-area-inset-bottom)); background: #1c1230d9; border: 1px solid #ffd98a33; border-radius: 22px; }
@@ -44,7 +62,7 @@
   #pause::before { content: ''; width: 4px; height: 16px; border: solid #ffd98a; border-width: 0 5px; }
   #gardenUi { position: fixed; inset: 0; pointer-events: none; display: none; }
   #gardenUi.on { display: block; }
-  #gardenUi .head { box-sizing: border-box; padding: 6px 12px 8px; border-radius: 16px; background: #1c1230b3; position: absolute; left: 50%; transform: translateX(-50%); top: calc(10px + env(safe-area-inset-top)); width: min(30em, calc(100% - 24px)); text-align: center; transition: opacity 1.2s; }
+  #gardenUi .head { -webkit-user-select: text; user-select: text; pointer-events: auto; box-sizing: border-box; padding: 6px 12px 8px; border-radius: 16px; background: #1c1230b3; position: absolute; left: 50%; transform: translateX(-50%); top: calc(10px + env(safe-area-inset-top)); width: min(30em, calc(100% - 24px)); text-align: center; transition: opacity 1.2s; }
   #gardenUi .head.faint { opacity: .55; }
   #gardenUi h2 { font-size: 1.5em; margin: 0; }
   #gardenUi .head p { margin: .2em 0; text-shadow: 0 1px 4px #000c; }
@@ -58,14 +76,23 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<output id="say" class="quiet" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></output>
+<output id="say" class="quiet sr" aria-live="polite"></output>
+<!-- the card in words, and its choices as buttons: the same words the canvas draws, in screen order, for a keyboard or a screen reader -->
+<p id="prompt" class="sr" aria-live="polite"></p>
+<div id="choices"></div>
+<p id="forecast" hidden aria-live="polite"></p>
+<button id="third" hidden></button>
+<p id="unsaved" role="status" hidden data-i18n="unsaved"></p>
 <button id="pause" data-i18n-aria="pause"></button>
 <div id="menu" class="screen on"><div>
   <h1 data-i18n="title"></h1>
   <p class="tagline" data-i18n="tagline"></p>
   <p><button id="play" class="main"></button></p>
-  <p><button id="again2" hidden data-i18n="again"></button></p>
+  <p><button id="stayGarden" hidden data-i18n="visitGarden"></button></p>
   <p class="small" id="leftNote" hidden data-i18n="leftNote"></p>
+  <p class="small" id="villageDone" hidden data-i18n="villageDone"></p>
+  <p><button id="newVillage" class="link" hidden data-i18n="newVillage"></button></p>
+  <div id="leaveAsk" hidden><p data-i18n="leaveSure"></p><p><button id="leaveYes" data-i18n="leaveYes"></button><button id="leaveNo" data-i18n="leaveNo"></button></p></div>
   <div id="menuOpts" class="opts" hidden></div>
   <p class="controls"><button id="optsButton" data-i18n="options" aria-expanded="false"></button><button id="sound"></button><button type="button" class="language"></button></p>
 </div></div>
@@ -77,13 +104,15 @@
   <p class="controls"><button id="sound2"></button><button type="button" class="language"></button></p>
 </div></div>
 <div id="gardenUi">
-  <div class="head"><h2 id="endTitle"></h2><p id="endLine"></p><p class="small" data-i18n="walk"></p></div>
+  <div class="head"><h2 id="endTitle"></h2><p id="endLine"></p><p class="small" id="endAim" hidden></p><p class="small" data-i18n="walk"></p></div>
+  <div id="bubble" hidden><small id="bubbleTag"></small><p id="bubbleText"></p></div>
   <div class="row"><button id="gardenMenu" data-i18n="menu"></button><button id="again" class="main" data-i18n="again"></button></div>
 </div>
 <script type="module">
 import {
-  newSeason, card, choose, ack, course, sides, voice as voiceFor, heartState, garden, ending, toSave, fromSave, isPrefix, decisions,
-  lanternLevel, BY_ID, LATER, DAYS, SAVE_KEY, LEGACY_KEY, YEAR, nextSeason, yearEnding, returnKey,
+  newSeason, card, choose, ack, course, sides, voice as voiceFor, heartState, garden, ending, toSave, fromSave, sameSave, decisions,
+  lanternLevel, BY_ID, SAVE_KEY, OLD_KEYS, nextSeason, yearEnding, returnKey, closing, finished, daysOf, winterOf, DECIDE,
+  options, preview, forecast, aim, laterMark, laterArrives, seasonName, yearOf, MASK_AT,
 } from './sim.js';
 import { sky, hills, figure, house, sack, coin, tree, orb, lantern, icon, sign, scene, wall, ornament, weed, fountain, roundRect, lightColour, rgba, mixRGB, WARM, COOL } from './art.js';
 import { t, lang, apply, setLang } from './words.js';
@@ -94,9 +123,9 @@ import { readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
-import { lab } from '../kit/lab.js';
+import { lab, agentRun } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
-import { noZoom } from '../kit/zoom.js'; noZoom();
+import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas' });
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { home } from '../kit/home.js';
@@ -110,29 +139,39 @@ const ease = p => p <= 0 ? 0 : p >= 1 ? 1 : p * p * (3 - 2 * p);
 const now = () => performance.now() / 1000;
 
 // ---------------------------------------------------------------- saves
-// The year: SAVE_KEY from sim.js (version 2), { v: 2, seasons: [{ seed, acts }, ...] }. Replayed from its seeds, so
-// choices stick. A round-1 save under LEGACY_KEY ({ v: 1, seed, acts }) is read as the year's first season, copied
-// to SAVE_KEY, and left in place.
+// The village: SAVE_KEY from sim.js (version 3), { v: 3, seasons: [{ seed, acts, r }, ...] }, each season with the
+// rules it was played under. Replayed from its seeds, so choices stick. An older save under OLD_KEYS (round 2's v2,
+// round 1's v1) is read under its old rules, copied to SAVE_KEY, and left in place.
 // The player's own things (sound, seasons finished) live apart, so a season save never carries them.
 const PREFS = 'advisors:prefs';
 const prefs = { v: 1, sound: true, seasons: 0, ...readJson(PREFS, {}) };
 prefs.sound = prefs.sound !== false;
 const storePrefs = () => writeJson(PREFS, prefs);
-const firstSave = readJson(SAVE_KEY, null) ?? readJson(LEGACY_KEY, null);
-const hadSave = firstSave !== null;
+const firstSave = [SAVE_KEY, ...OLD_KEYS].map(k => readJson(k, null)).find(x => x !== null) ?? null;
 let s = fromSave(firstSave);
 if (s && readJson(SAVE_KEY, null) === null) writeJson(SAVE_KEY, toSave(s));
-// Two tabs share one save. Before acting or writing, this tab checks that the stored season is an earlier point of its
-// own (same seed, acts a prefix). If another tab has moved on or begun a new season, this tab takes up the stored one
-// and goes to the menu instead of overwriting it. A new season (`fresh`) replaces the stored one on purpose.
-const inStep = () => { const stored = readJson(SAVE_KEY, null); return !stored || (!!s && isPrefix(stored, toSave(s))); };
-function store(fresh = false) {
+// Two tabs share one save. `known` is the save this tab last read or wrote. Before acting or writing, the stored save
+// must still be exactly that one (sameSave). If another tab has moved on, begun a new season or a new village, this
+// tab takes up the stored one and goes to the menu instead of overwriting it, whether or not it heard the other tab's
+// storage events (Astra F2).
+let known = readJson(SAVE_KEY, null);
+const inStep = () => { const stored = readJson(SAVE_KEY, null); return stored === null || (known !== null && sameSave(stored, known)); };
+// A write the browser refuses (full or blocked storage) is shown, the season goes on in memory, and the latest state is
+// written again every two seconds until one is taken (Astra F3).
+let unsaved = false, retry = 0;
+function store() {
   if (!s) return false;
-  if (!fresh && !inStep()) { adopt(); return false; }
-  writeJson(SAVE_KEY, toSave(s)); return true;
+  if (!inStep()) { adopt(); return false; }
+  const save = toSave(s);
+  const wrote = writeJson(SAVE_KEY, save);
+  if (wrote) known = save;
+  unsaved = !wrote; $('unsaved').hidden = wrote;
+  if (wrote) { clearInterval(retry); retry = 0; } else if (!retry) retry = setInterval(store, 2000);
+  return true;
 }
 function adopt() {
-  s = fromSave(readJson(SAVE_KEY, null)); G = null;
+  s = fromSave(readJson(SAVE_KEY, null)); known = readJson(SAVE_KEY, null); G = null;
+  $('leaveAsk').hidden = true; // a confirm opened for the old village does not carry over to the one taken up
   rec.event('otherTab', { day: s?.day ?? null });
   show('menu');
 }
@@ -207,34 +246,49 @@ function resize() {
 }
 function layout() {
   portrait = W < H * 1.05;
-  const nums = numbersOn(), hudH = nums ? 70 : 50, top = safe.t + 8 + hudH + 4;
-  const vilH = Math.round(clamp(H * 0.15, 70, 140));
+  const nums = numbersOn(), hudH = nums ? 70 : 50, short = H < 480;
+  // the forecast strip sits under the HUD (hidden on a very short screen: its warning then comes in the day's banner)
+  const fc = $('forecast'), fcOn = !fc.hidden && !short;
+  fc.style.left = `${safe.l + 12}px`; fc.style.top = `${safe.t + 8 + hudH}px`; fc.style.width = `${W - safe.l - safe.r - 24}px`;
+  fc.style.visibility = fcOn ? 'visible' : 'hidden';
+  const top = safe.t + 8 + hudH + 4 + (fcOn ? fc.offsetHeight + 4 : 0);
+  const vilH = short ? 40 : Math.round(clamp(H * 0.15, 70, 140));
   const village = { x: 0, y: H - safe.b - vilH, w: W, h: vilH + safe.b };
   const bottom = village.y - 8, mid = bottom - top;
-  const fs = portrait ? clamp(W / 21, 15, 21) : clamp(H / 34, 16, 21);
-  const fs2 = portrait ? clamp(W / 26, 14, 18) : clamp(H / 40, 15, 18);
-  const textH = Math.round(fs * 1.3 * 3 + 18);
-  let card, panels;
+  // round 3 (owner's note 7): larger type, read at 320x568 with nothing under 14 px
+  const fs = portrait ? clamp(W / 20, 16, 22) : clamp(H / 32, 16, 22);
+  const fs2 = portrait ? clamp(W / 24, 15, 19) : clamp(H / 38, 15, 19);
+  const textH = Math.round(fs * 1.3 * (short ? 2 : 3) + 18);
+  const thirdH = hasThird ? 52 : 0; // a row under the panels for the third course, only when a card offers one
+  let card, panels, third = null;
   if (portrait) {
     const cw = Math.min(W - 24, W > 600 ? 580 : 460), cx = Math.round((W - cw) / 2);
-    const panelH = Math.round(clamp(mid * 0.38, 136, 230));
-    const ph = Math.round(clamp(mid - panelH - 12 - textH, 86, W > 600 ? 400 : 330));
-    const used = ph + textH + 12 + panelH, y0 = top + Math.max(0, Math.round((mid - used) / 2));
+    let panelH = Math.round(clamp(mid * 0.4, 150, 240));
+    // the picture gives way first, then the panels (never under 72 px: two usable choices on any screen, Astra F19)
+    let ph = Math.round(Math.min(mid - panelH - 12 - textH - thirdH, W > 600 ? 400 : 330));
+    // a picture under 110 px tells little and costs the courses their room: on a small phone the courses win (note 7)
+    if (ph < 110) { ph = 0; panelH = Math.max(72, mid - textH - 8 - thirdH); }
+    const used = ph + textH + 12 + panelH + thirdH, y0 = top + Math.max(0, Math.round((mid - used) / 2));
     card = { x: cx, y: y0, w: cw, h: ph + textH };
-    const py = card.y + card.h + 12, pw = Math.floor((cw - 10) / 2), phh = Math.min(panelH, bottom - py);
+    const py = card.y + card.h + (ph ? 12 : 6), pw = Math.floor((cw - 10) / 2), phh = Math.max(72, Math.min(panelH, bottom - py - thirdH));
     panels = { left: { x: cx, y: py, w: pw, h: phh }, right: { x: cx + cw - pw, y: py, w: pw, h: phh } };
+    if (hasThird) third = { x: cx, y: py + phh + 6, w: cw, h: 46 };
   } else {
     const aw = W - safe.l - safe.r, cw = Math.round(clamp(aw * 0.36, 280, 470)), cx = safe.l + Math.round((aw - cw) / 2);
-    const ph = Math.round(clamp(mid - textH - 8, 110, 340)), y0 = top + Math.max(0, Math.round((mid - ph - textH) / 2));
+    const ph = Math.round(clamp(mid - textH - 8 - thirdH, 0, 340)), y0 = top + Math.max(0, Math.round((mid - ph - textH - thirdH) / 2));
     card = { x: cx, y: y0, w: cw, h: ph + textH };
-    const pw = Math.round(clamp((aw - cw) / 2 - 30, 140, 290)), phh = Math.round(clamp(card.h * 0.78, 150, 270));
+    const pw = Math.round(clamp((aw - cw) / 2 - 30, 140, 290)), phh = Math.round(clamp(card.h * 0.85, 150, 280));
     const py = card.y + Math.round((card.h - phh) * 0.25), lx = Math.max(safe.l + 8, cx - 18 - pw);
     panels = { left: { x: lx, y: py, w: Math.min(pw, cx - 10 - lx), h: phh }, right: { x: cx + cw + 18, y: py, w: Math.min(pw, W - safe.r - 8 - (cx + cw + 18)), h: phh } };
+    if (hasThird) third = { x: cx, y: card.y + card.h + 6, w: cw, h: 46 };
   }
   const pic = { x: card.x + 8, y: card.y + 8, w: card.w - 16, h: card.h - textH - 8 };
   L = { top, bottom, village, card, pic, text: { x: card.x + 14, y: pic.y + pic.h + 8, w: card.w - 28, h: textH - 14 }, panels, fs, fs2,
-    hud: { x: safe.l + 12, y: safe.t + 8, h: hudH }, nums };
+    hud: { x: safe.l + 12, y: safe.t + 8, h: hudH }, nums, third, short, fcH: fcOn ? fc.offsetHeight : 0 };
+  const tb = $('third');
+  if (third) Object.assign(tb.style, { left: `${third.x}px`, top: `${third.y}px`, width: `${third.w}px`, minHeight: `${third.h}px` });
 }
+let hasThird = false;
 addEventListener('resize', resize);
 
 // ---------------------------------------------------------------- text
@@ -249,10 +303,11 @@ function wrap(text, maxW, size, weight = 600) {
   return out;
 }
 // The largest size from `size` down to `min` whose lines fit maxLines and maxH.
-function fit(text, maxW, maxH, size, min = 12, weight = 600, maxLines = 5) {
-  for (let fsz = size; fsz >= min; fsz -= 0.5) { const lines = wrap(text, maxW, fsz, weight); if (lines.length <= maxLines && lines.length * fsz * 1.25 <= maxH) return { lines, size: fsz }; }
-  squeezed++; return { lines: wrap(text, maxW, min, weight), size: min };
+function fit(text, maxW, maxH, size, min = 14, weight = 600, maxLines = 5) {
+  for (let fsz = size; fsz >= min; fsz -= 0.5) { const lines = wrap(text, maxW, fsz, weight); if (lines.length <= maxLines && lines.length * fsz * 1.25 <= maxH) { textMin = Math.min(textMin, fsz); return { lines, size: fsz }; } }
+  squeezed++; textMin = Math.min(textMin, min); return { lines: wrap(text, maxW, min, weight), size: min };
 }
+let textMin = 99; // the smallest size fit() gave the card on screen (advisorsState().textMin)
 function drawLines(f, x, y, align = 'center', colour = '#fff3dc', weight = 600) {
   g.font = `${weight} ${f.size}px ${FONT}`; g.textAlign = align; g.textBaseline = 'top'; g.fillStyle = colour;
   f.lines.forEach((l, i) => g.fillText(l, x, y + i * f.size * 1.25));
@@ -270,35 +325,120 @@ let parts = [];          // effect icons flying to the village
 let banner = null;       // { n, t0 }
 let dispBlur = 0, dispVil = null, heartWas = null, heartPulse = 0, dispLevel = null, lastHeart = null;
 let firstPickAt = null, loadAt = performance.now(), playAt = null, touched = false;
+let seasonMs = 0; // this season's time on the play screen, unpaused (Astra F23: never the menu, the garden or another season)
 let pickN = 0;
+// The card on screen. Each side's numbers are the exact change taking it makes now (sim preview(): the same transition
+// choose() runs, with its floors and departures, Astra F9). A side the village cannot pay is shown with what it lacks
+// and cannot be taken (owner's note 1). What comes later is a size band read from the consequence itself (laterMark),
+// never from which light offers it (owner's note 9, Astra F10).
 function snapshot() {
   const c = card(s); if (!c) return null;
-  const sd = sides(s), out = { c, sides: sd, blur: s.blur, day: s.day, panels: {} };
-  if (!quiet(c)) for (const side of ['left', 'right']) {
-    // what each light says: from mid blur the cool light borrows warm words, and neither shows what comes later
-    const who = sd[side], co = course(c, who), v = voiceFor(s, c, who);
-    const later = v.later && co.later && s.day < DAYS ? co.later : null;
-    out.panels[side] = { who, text: t(v.key), mask: v.key.endsWith('.mask'), excuse: v.excuse, fx: co.fx ?? {}, later };
-  }
+  const sd = sides(s), out = { c, sides: sd, blur: s.blur, day: s.day, panels: {}, third: null, deltas: {} };
+  if (DECIDE.has(c.kind)) {
+    const opt = options(s);
+    for (const side of ['left', 'right']) {
+      // what each light says: from mid blur the cool light borrows warm words, and neither shows what comes later
+      const who = sd[side], co = course(c, who, s), v = voiceFor(s, c, who), o = opt[who], d = preview(s, who);
+      const later = v.later && laterArrives(s, co) ? laterMark(co) : null;
+      out.panels[side] = { who, text: t(v.key), mask: v.key.endsWith('.mask'), excuse: v.excuse, fx: d ?? co.fx ?? {}, later, ok: o.ok, short: o.ok ? null : shortText(o.short) };
+      out.deltas[side] = d;
+    }
+    if (opt.t) out.third = { kind: opt.t.kind, ok: opt.t.ok, text: opt.t.ok ? t(voiceFor(s, c, 't').key) : t('locked'), fx: opt.t.ok ? preview(s, 't') : null };
+  } else out.deltas.n = preview(s, 'n');
+  out.sub = subOf(c, out.deltas.n);
   return out;
 }
-const quiet = c => c.kind === 'news' || c.kind === 'winter';
+const shortText = short => Object.values(short).map(x => t('needs', x)).join(' · ');
+const laterText = m => t(m.size ? `later_${m.kind}_${m.size}` : `later_${m.kind}`);
+const quiet = c => !DECIDE.has(c.kind);
+const has = key => t(key) !== key;
+// A day's line in its season's words where the season has its own (`id@spring`), from rules 3 on.
+const tw = (key, vars) => { if (s && s.r !== 2) { const k = `${key}@${seasonName(s)}`; if (has(k)) return t(k, vars); } return t(key, vars); };
+const testName = () => t(s.r === 2 ? 'test_old' : `test_${seasonName(s)}`);
 function lineOf(c) {
-  if (c.kind === 'day') return t(c.id);
-  if (c.kind === 'winter') return t(c.families ? 'winter_short' : c.bought ? 'winter_buy' : 'winter_ok', { eat: c.eat, bought: c.bought, families: c.families });
+  if (c.kind === 'day') return tw(c.id);
+  if (c.kind === 'winter') return t(c.line === 'winter_short' && c.families === 1 ? 'winter_short1' : c.line, { eat: c.eat, bought: c.bought, families: c.families, test: testName() });
   if (c.kind === 'return') return t(returnKey(c), { s: c.fromSeason, what: t(c.root + '.wall') });
+  if (c.kind === 'story') return t(c.id);
   return t(`later.${c.id}`, { day: c.from });
 }
-const sceneOf = c => c.kind === 'winter' || (c.kind === 'return' && !BY_ID[c.root]) ? 'sacks' : BY_ID[c.kind === 'day' ? c.id : c.root].scene;
+// A second, smaller line on a card read without choosing (owner's note 8): its exact change to the village, then for
+// winter the folk counted, for news the day and the choice it came from.
+const deltaText = d => d ? STORE_KEYS.filter(k => d[k]).map(k => `${amount(d[k])} ${t('res_' + k)}`).join(' · ') : '';
+// Read when the snapshot is taken (the card may still be leaving after the sim has moved on): dn is its own change.
+function subOf(c, dn) {
+  const d = DECIDE.has(c.kind) ? '' : deltaText(dn);
+  let more = null;
+  if (c.kind === 'winter') more = t('winter_folk', { folk: c.folk, families: Math.floor(c.folk / 3) });
+  if (c.kind === 'news' && c.from && (!c.fromSeason || c.fromSeason === s.season)) {
+    const key = [`${c.src}.${c.side}`, `later.${c.src}.${c.side}`].find(has);
+    if (key) more = t('fromChoice', { day: c.from, choice: t(key) });
+  }
+  return [d, more].filter(Boolean).join(' · ') || null;
+}
+const goOnOf = c => c.kind === 'story' ? t(`${c.id}.ok`) : t('goOn');
+const sceneOf = c => c.kind === 'winter' || c.kind === 'story' || (c.kind === 'return' && !BY_ID[c.root]) ? 'sacks' : BY_ID[c.kind === 'day' ? c.id : c.root].scene;
+// What is on screen also goes to the DOM: the prompt in words, and each choice as a real button bound to the same pick()
+// (owner's a11y note, Astra F11). The buttons carry the same words the canvas draws (masked in the blur), never who speaks.
+let lastSides = null, swapAt = -9;
+function setShown(snap) {
+  shown = snap; textMin = 99;
+  const third = !!snap?.third;
+  if (third !== hasThird) { hasThird = third; layout(); }
+  const tb = $('third');
+  tb.hidden = !third;
+  if (third) { tb.textContent = snap.third.text; tb.setAttribute('aria-disabled', String(!snap.third.ok)); }
+  // in the blur the shoulders are dealt per card: a swap is shown (owner's note 11)
+  if (snap && !quiet(snap.c)) { if (lastSides && snap.blur >= MASK_AT && lastSides.left !== snap.sides.left) swapAt = now(); lastSides = snap.sides; }
+  forecastWords();
+  const box = $('choices'), refocus = box.contains(document.activeElement);
+  box.replaceChildren();
+  if (!snap) { $('prompt').textContent = ''; return; }
+  const sub = snap.sub;
+  $('prompt').textContent = lineOf(snap.c) + (sub ? ' ' + sub : '');
+  const add = (side, text, okay, act) => {
+    const b = document.createElement('button'); b.className = 'sr'; b.dataset.side = side; b.textContent = text;
+    if (!okay) b.setAttribute('aria-disabled', 'true');
+    b.addEventListener('click', act); box.append(b); return b;
+  };
+  if (quiet(snap.c)) add('n', goOnOf(snap.c), true, () => onNews());
+  else {
+    for (const side of ['left', 'right']) {
+      const p = snap.panels[side], nums = Object.entries(p.fx).filter(([k, v]) => v && STORE_OF[k]).map(([k, v]) => `${t('icon_' + k)} ${amount(v)}`);
+      add(side, [p.text, nums.join(', '), p.short, p.later ? laterText(p.later) : ''].filter(Boolean).join(' · '), p.ok, () => pick(side, 'key'));
+    }
+    if (snap.third) add('third', snap.third.text, snap.third.ok, () => pick('third', 'key'));
+  }
+  if (refocus) box.querySelector('button')?.focus({ preventScroll: true });
+}
+// The forecast strip (owner's note 2) and the season's aim (note 14): rules 3 only.
+let fcState = null;
+function forecastWords() {
+  const el = $('forecast'), was = el.hidden, wasH = el.offsetHeight;
+  if (!s || s.r === 2 || s.done) { el.hidden = true; fcState = null; }
+  else {
+    const f = forecast(s), a = aim(s), test = testName();
+    const head = f.winter ? t('fc_now', { test, meals: f.meals, need: f.needs, store: f.store, cover: f.cover }) : t('fc_ahead', { test, n: f.inDays, need: f.needs, store: f.store, cover: f.cover });
+    const state = f.warn ? t('fc_warn', { families: f.families }) : f.missing ? t(f.families ? 'fc_short' : 'fc_hungry', { missing: f.missing, families: f.families }) : t('fc_ok');
+    const goal = a ? t(`aim_${a.key}`, { goal: a.goal, have: a.have }) + (a.failed ? ' · ' + t('aim_missed') : a.met && a.key !== 'stay' ? ' · ' + t('aim_met') : '') : '';
+    el.replaceChildren(...[[head + ' · ' + state, f.warn || f.missing ? 'warn' : ''], [goal, '']].filter(x => x[0]).map(([x, cls]) => { const sp = document.createElement('span'); sp.textContent = x; if (cls) sp.className = cls; return sp; }));
+    el.hidden = false; fcState = { warn: f.warn, missing: f.missing, families: f.families, aim: a?.key ?? null, text: el.textContent };
+  }
+  if (el.hidden !== was || el.offsetHeight !== wasH) layout();
+}
 
 // ---------------------------------------------------------------- the season
 // After a finished season the same village goes on (nextSeason) until the year's last season; then a new village.
+// After a finished season the same village goes on until its last season (two years); a new village only through
+// beginNew(), behind the menu's confirm. Either way the stored save must still be the one this tab knows (Astra F2).
 function beginSeason() {
-  const next = s?.done ? nextSeason(s) : null;
-  if (next) { if (!inStep()) { adopt(); return; } s = next; store(); }
-  else { const seed = query.has('seed') ? Number(query.get('seed')) >>> 0 : (Math.random() * 2 ** 32) >>> 0; s = newSeason(seed); store(true); }
+  if (!inStep()) { adopt(); return; }
+  const next = s?.done && !finished(s) ? nextSeason(s) : null;
+  s = next ?? newSeason(query.has('seed') ? Number(query.get('seed')) >>> 0 : (Math.random() * 2 ** 32) >>> 0);
+  seasonMs = 0; store();
   enterPlay(true);
 }
+function beginNew() { if (!inStep()) { adopt(); return; } s = null; G = null; beginSeason(); }
 function enterPlay(fresh) {
   snd.unlock?.();
   if (s.done) { enterGarden(); return; }
@@ -306,27 +446,32 @@ function enterPlay(fresh) {
   playAt = playAt ?? performance.now();
   rec.start({ ...opts.snapshot(), seed: s.seed, day: s.day, acts: s.acts.length, fresh: !!fresh, lang: lang() });
   dispBlur = s.blur; dispVil = { ...s.vil }; heartWas = heartState(s); dispLevel = lanternLevel(s.heart); lastHeart = s.heart;
-  shown = snapshot(); enter = now(); banner = { t0: now() };
+  setShown(snapshot()); enter = now(); banner = { t0: now() };
   fx('day', voice.day, () => bump('#pause'));
 }
 function guardOk() { return now() - enter > (shown && quiet(shown.c) ? 0.55 : 0.32) * pace() && !leaving; }
 
-// side: 'left' or 'right' of the screen. how: 'tap', 'drag' or 'key'.
+// side: 'left' or 'right' of the screen, or 'third'. how: 'tap', 'drag' or 'key'.
+// A side the village cannot pay does nothing but say what it lacks: the page never takes the other side instead.
 function pick(side, how) {
   if (screen !== 'play' || paused || !shown || quiet(shown.c)) return;
   if (!guardOk()) { fx('early', voice.early, null); return; } // too soon after the card came: a soft tick, nothing chosen
+  const p = side === 'third' ? shown.third : shown.panels[side];
+  if (!p) return;
+  if (!p.ok) { wiggle = now(); $('say').textContent = p.short ?? p.text; fx('nudge', voice.nudge, null); rec.event('refused', { day: shown.c.day, id: shown.c.id, side, how }); return; }
   if (!inStep()) { adopt(); return; }
-  const who = shown.sides[side], c = shown.c, heartBefore = heartState(s);
+  const who = side === 'third' ? 't' : shown.sides[side], c = shown.c, heartBefore = heartState(s), vilBefore = { ...s.vil };
+  if (!choose(s, who)) { wiggle = now(); fx('nudge', voice.nudge, null); return; }
   touched = true; banner = null;
-  choose(s, who); store(); pickN++;
+  store(); pickN++; help?.done();
   if (firstPickAt === null) firstPickAt = performance.now();
-  rec.event('pick', { day: c.day, id: c.id, kind: c.kind, who, side, how, blur: shown.blur, swapped: shown.sides.left === 'w', masked: !!p0(side).mask, excuse: p0(side).excuse, ms: Math.round((now() - enter) * 1000) });
-  const p = shown.panels[side];
-  leaving = { snap: shown, side, t0: now(), dx: drag?.dx ?? 0 };
+  rec.event('pick', { day: c.day, id: c.id, kind: c.kind, who, side, how, blur: shown.blur, swapped: shown.sides.left === 'w', masked: !!p.mask, excuse: p.excuse ?? null, ms: Math.round((now() - enter) * 1000) });
+  leaving = { snap: shown, side: side === 'third' ? 'up' : side, t0: now(), dx: drag?.dx ?? 0 };
   drag = null; springBack = null;
-  fx('pick', () => voice.pick(who, shown.blur, side), reduced ? null : () => {
+  floatDeltas(vilBefore);
+  fx('pick', () => voice.pick(who === 't' ? 'w' : who, shown.blur, side === 'third' ? 'left' : side), reduced ? null : () => {
     // the course's immediate effect flies from its panel to the village
-    const r = L.panels[side]; let k = 0;
+    const r = side === 'third' ? L.third : L.panels[side]; let k = 0;
     for (const key of ['g', 'c', 'f', 'ch']) {
       const v = p.fx[key]; if (!v) continue;
       for (let i = 0; i < Math.min(3, Math.abs(v)); i++) parts.push({ kind: key, plus: v > 0, x0: r.x + r.w / 2 + (i - 1) * 14, y0: r.y + r.h - 22, x1: targetFor(key).x, y1: targetFor(key).y, t0: now() + 0.12 * k++ * pace(), dur: 0.75 * pace() });
@@ -334,16 +479,16 @@ function pick(side, how) {
   });
   afterAct(heartBefore);
 }
-const p0 = side => shown?.panels[side] ?? {};
 function onNews() {
   if (screen !== 'play' || paused || !shown || !quiet(shown.c)) return;
   if (!guardOk()) { fx('early', voice.early, null); return; }
   if (!inStep()) { adopt(); return; }
-  const heartBefore = heartState(s), c = shown.c;
-  const fxs = c.kind === 'winter' ? { g: -c.fromStore, c: -c.bought * 2 } : LATER[c.id].fx ?? {};
+  const heartBefore = heartState(s), c = shown.c, vilBefore = { ...s.vil };
+  const fxs = shown.deltas.n ?? {};
   touched = true; banner = null;
   ack(s); store();
-  rec.event(c.kind === 'winter' ? 'winter' : 'news', c.kind === 'winter' ? { day: c.day, eat: c.eat, bought: c.bought, families: c.families } : { day: c.day, id: c.id, from: c.from });
+  floatDeltas(vilBefore);
+  rec.event(c.kind === 'winter' ? 'winter' : c.kind === 'story' ? 'story' : 'news', c.kind === 'winter' ? { day: c.day, eat: c.eat, bought: c.bought, families: c.families } : { day: c.day, id: c.id, from: c.from });
   leaving = { snap: shown, side: 'up', t0: now(), dx: 0 };
   fx('news', voice.news, reduced ? null : () => {
     let k = 0;
@@ -371,15 +516,15 @@ function settle() {
   if (paused) { settleLater = true; return; }
   settleLater = false; leaving = null;
   if (s.done) { enterPlay(false); return; }
-  shown = snapshot(); enter = now();
-  if (s.day !== settleDay) { banner = { t0: now() }; fx('day', voice.day, null); }
+  setShown(snapshot()); enter = now();
+  if (s.day !== settleDay) { banner = { t0: now() }; fx('day', voice.day, null); if (fcState?.warn) $('say').textContent = fcState.text; }
   else fx('card', () => tone(660, 0.12, 0.025, 'sine'), null);
 }
 // The season's end is recorded once, when its last act is made.
 function finishSeason() {
   const gd = garden(s);
   prefs.seasons++; storePrefs();
-  rec.end('won', { season: s.season, year: yearEnding(s), ending: ending(s), light: heartState(s), trees: gd.trees, people: gd.people, walls: gd.walls, gates: gd.gates, doors: gd.doors, left: gd.left, empty: gd.empty, unripe: gd.unripe, decisions: decisions(s).length, blur: s.blur, seconds: Math.round((performance.now() - (playAt ?? loadAt)) / 1000), vil: s.vil });
+  rec.end('won', { season: s.season, rules: s.r, year: yearEnding(s), ending: ending(s), aim: aim(s)?.met ?? null, light: heartState(s), trees: gd.trees, people: gd.people, walls: gd.walls, gates: gd.gates, doors: gd.doors, left: gd.left, empty: gd.empty, unripe: gd.unripe, decisions: decisions(s).length, blur: s.blur, seconds: Math.round(seasonMs / 1000), vil: s.vil });
 }
 // where each kind of effect lands in the village strip
 function targetFor(key) {
@@ -389,7 +534,7 @@ function targetFor(key) {
 
 // ---------------------------------------------------------------- drawing: play
 function drawPlay(T) {
-  const k = 0.35 + 0.45 * ((s?.day ?? 1) - 1) / (DAYS - 1);
+  const k = 0.35 + 0.45 * ((s?.day ?? 1) - 1) / ((s ? daysOf(s) : 16) - 1);
   sky(g, W, H, T, k, true);
   hills(g, 0, H * 0.45, W, H * 0.3, '#3e2550', 1);
   drawVillage(T);
@@ -431,6 +576,8 @@ function drawPlay(T) {
       g.save(); g.globalAlpha = a; g.fillStyle = 'rgba(23,15,42,.7)'; g.fillRect(0, v.y, W, bh);
       g.font = `700 ${Math.round(clamp(bh * 0.6, 22, 34))}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffd98a';
       g.fillText(t('day', { n: s.day }), W / 2, v.y + bh / 2); g.restore();
+      // on a short screen the forecast strip is hidden: its warning comes with the day's name
+      if (L.short && fcState?.warn) { g.save(); g.globalAlpha = a; g.font = `700 14px ${FONT}`; g.fillStyle = '#ffcf7a'; g.textAlign = 'center'; g.fillText(t('fc_warn', { families: fcState.families }), W / 2, L.top - 10); g.restore(); }
     }
   }
 }
@@ -439,29 +586,41 @@ function drawHud(T) {
   if (s) dispLevel = dispLevel === null ? lanternLevel(s.heart) : dispLevel + (lanternLevel(s.heart) - dispLevel) * 0.08;
   lantern(g, h.x + 20, h.y + 26, 26, st, T, pulse, dispLevel);
   g.font = `700 ${portrait && W < 360 ? 16 : 18}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#ffe9c8';
-  g.fillText((s?.season ?? 1) > 1 ? t('seasonDay', { s: s.season, n: s.day }) : t('dayOf', { n: s?.day ?? 1 }), h.x + 48, h.y + 16);
-  for (let i = 0; i < DAYS; i++) {
-    const x = h.x + 52 + i * 11, y = h.y + 36, past = i < (s?.day ?? 1) - 1, today = i === (s?.day ?? 1) - 1;
-    g.fillStyle = past ? '#ffcf7a' : today ? '#fff3dc' : 'rgba(255,243,220,.25)';
+  const days = s ? daysOf(s) : 16, winter = s ? winterOf(s) : 14;
+  g.fillText((s?.season ?? 1) > 1 ? t('seasonDay', { s: s.season, n: s.day }) : t('dayOf', { n: s?.day ?? 1, days }), h.x + 48, h.y + 16);
+  // one dot a day; the winter days are frost-blue, so the lean days are seen coming (owner's note 2)
+  const step = Math.min(11, (W - safe.r - 66 - h.x - 52) / days);
+  for (let i = 0; i < days; i++) {
+    const x = h.x + 52 + i * step, y = h.y + 36, past = i < (s?.day ?? 1) - 1, today = i === (s?.day ?? 1) - 1, cold = i >= winter - 1;
+    g.fillStyle = past ? (cold ? '#a8c8ff' : '#ffcf7a') : today ? '#fff3dc' : cold ? 'rgba(168,200,255,.45)' : 'rgba(255,243,220,.25)';
     g.beginPath(); g.arc(x, y, today ? 4 : 3, 0, TAU); g.fill();
   }
   if (L.nums) drawStore(T);
 }
 // The store in numbers (note #293): grain sacks, coins, folk and cheer, read from the state itself, never the heart.
 // A count that just changed glows for a moment.
-const storeWas = {}, storeAt = {};
+const storeWas = {}, storeAt = {}, storeDiff = {};
 const STORE_KEYS = ['g', 'c', 'f', 'ch'], STORE_OF = { g: 'grain', c: 'coins', f: 'folk', ch: 'cheer' };
-function storeCounts() { const v = s?.vil ?? { grain: 10, coins: 4, folk: 24, cheer: 2 }; return Object.fromEntries(STORE_KEYS.map(k => [k, Math.round(v[STORE_OF[k]])])); }
+function storeCounts() { const v = s?.vil ?? { grain: 19, coins: 6, folk: 24, cheer: 2 }; return Object.fromEntries(STORE_KEYS.map(k => [k, Math.round(v[STORE_OF[k]])])); }
 function drawStore(T) {
   const h = L.hud, n = storeCounts(), y = h.y + 60, step = Math.min(64, (Math.min(W - safe.r - 62, W) - h.x) / 4);
   g.font = `700 15px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle';
   STORE_KEYS.forEach((k, i) => {
     if (storeWas[k] !== n[k]) { if (storeWas[k] !== undefined) storeAt[k] = now(); storeWas[k] = n[k]; }
     const x = h.x + 4 + i * step, glow = Math.max(0, 1 - (now() - (storeAt[k] ?? -9)) / 0.9);
-    icon(g, k, x + 8, y, 16);
+    // a counter that changes pulses, and its change floats up from it (owner's note 8)
+    const pulse = reduced ? 1 : 1 + 0.25 * Math.sin(Math.min(1, glow * 1.2) * Math.PI);
+    icon(g, k, x + 8, y, 16 * pulse);
     g.fillStyle = glow ? `rgb(255,${Math.round(233 + 22 * glow)},${Math.round(200 - 120 * glow)})` : '#ffe9c8';
+    g.font = `700 ${Math.round(15 * pulse)}px ${FONT}`;
     g.fillText(String(n[k]), x + 19, y + 1);
+    const f = storeDiff[k], age = f ? now() - f.t0 : 9;
+    if (age < 1.6) { g.save(); g.globalAlpha = Math.min(1, (1.6 - age) / 0.4); g.font = `800 15px ${FONT}`; g.fillStyle = f.v > 0 ? '#ffe9a8' : '#f0b0b8'; g.fillText(amount(f.v), x + 19, y + 18 - (reduced ? 0 : age * 10)); g.restore(); }
   });
+}
+function floatDeltas(before) {
+  const d = { g: s.vil.grain - before.grain, c: s.vil.coins - before.coins, f: s.vil.folk - before.folk, ch: s.vil.cheer - before.cheer };
+  for (const k of STORE_KEYS) if (d[k]) storeDiff[k] = { v: d[k], t0: now() + 0.5 * pace() };
 }
 // An effect as a number: '+2' or '−3' (a true minus sign), the same in both panels.
 const amount = v => (v > 0 ? '+' : '\u2212') + Math.abs(v);
@@ -473,8 +632,8 @@ function drawCard(snap, dx, dy, rot, alpha, T) {
   g.fillStyle = '#2a1c3c'; roundRect(g, 0, 0, r.w, r.h, 18); g.fill();
   g.strokeStyle = c.kind === 'day' ? 'rgba(255,217,138,.45)' : 'rgba(200,170,230,.55)'; g.lineWidth = 1.5; g.stroke();
   const pic = { x: 8, y: 8, w: L.pic.w, h: L.pic.h };
-  scene(g, sceneOf(c), pic, T, { late: c.kind !== 'day' });
-  if (c.from) {
+  if (pic.h > 0) scene(g, sceneOf(c), pic, T, { late: c.kind !== 'day' });
+  if (c.from && pic.h > 0) {
     // a thread back to the day it came from
     const tag = c.fromSeason && c.fromSeason !== s.season ? t('fromSeasonDay', { s: c.fromSeason, n: c.from }) : t('fromDay', { n: c.from });
     g.font = `700 ${Math.round(L.fs * 0.78)}px ${FONT}`; const tw = g.measureText(tag).width + 18;
@@ -482,14 +641,16 @@ function drawCard(snap, dx, dy, rot, alpha, T) {
     g.fillStyle = '#e8d0ff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(tag, pic.x + 17, pic.y + 8 + L.fs * 0.7);
   }
   const tr = { x: L.text.x - r.x, y: L.text.y - r.y, w: L.text.w, h: L.text.h };
-  const news = quiet(c);
-  const f = fit(lineOf(c), tr.w, tr.h - (news ? L.fs * 1.1 : 0), L.fs, 12, 600, 3);
-  const used = f.lines.length * f.size * 1.25, y0 = tr.y + Math.max(0, (tr.h - used - (news ? L.fs * 1.1 : 0)) / 2);
+  const news = quiet(c), sub = snap.sub, subF = sub ? fit(sub, tr.w, Math.max(15, L.fs * 0.82) * 2.5, Math.max(15, L.fs * 0.82), 14, 600, 2) : null;
+  const subH = subF ? subF.lines.length * subF.size * 1.25 + 2 : 0, goH = news ? L.fs * 1.1 : 0;
+  const f = fit(lineOf(c), tr.w, tr.h - goH - subH, L.fs, 14, 600, L.short ? 3 : 4);
+  const used = f.lines.length * f.size * 1.25, y0 = tr.y + Math.max(0, (tr.h - used - goH - subH) / 2);
   drawLines(f, r.w / 2, y0);
+  if (subF) drawLines(subF, r.w / 2, y0 + used + 2, 'center', '#e8d0ff');
   if (news) {
     const a = 0.45 + 0.35 * Math.sin(T * 3);
-    g.font = `600 ${Math.round(L.fs * 0.78)}px ${FONT}`; g.fillStyle = `rgba(255,217,138,${a})`; g.textAlign = 'center'; g.textBaseline = 'top';
-    g.fillText(t('goOn'), r.w / 2, y0 + used + 4);
+    g.font = `600 ${Math.max(14, Math.round(L.fs * 0.78))}px ${FONT}`; g.fillStyle = `rgba(255,217,138,${a})`; g.textAlign = 'center'; g.textBaseline = 'top';
+    g.fillText(goOnOf(c), r.w / 2, y0 + used + subH + 4);
   }
   g.restore();
 }
@@ -504,25 +665,41 @@ function drawPanel(side, snap, T) {
   if (other) g.globalAlpha = 1 - ease((now() - leaving.t0) / 0.35) * 0.7;
   const enterP = ease((now() - enter) / (0.4 * pace()));
   if (!leaving) g.globalAlpha = enterP;
+  if (!p.ok) g.globalAlpha *= 0.55; // a side the village cannot pay: dimmed, with what it lacks
   g.fillStyle = rgba(col, 0.1 + 0.12 * lit); roundRect(g, r.x, r.y, r.w, r.h, 16); g.fill();
-  g.strokeStyle = rgba(col, 0.45 + 0.45 * lit); g.lineWidth = 1.5 + 1.5 * lit; g.stroke();
-  // the light at the shoulder: top corner nearest the card
-  const ox = portrait ? r.x + r.w / 2 : side === 'left' ? r.x + r.w - 26 : r.x + 26, oy = r.y + 22;
+  g.strokeStyle = rgba(col, 0.45 + 0.45 * lit); g.lineWidth = 1.5 + 1.5 * lit; if (!p.ok) g.setLineDash([6, 5]); g.stroke(); g.setLineDash([]);
+  // the light at the shoulder: top corner nearest the card. When the shoulders swap in the blur, the lights cross over.
+  let ox = portrait ? r.x + r.w / 2 : side === 'left' ? r.x + r.w - 26 : r.x + 26, oy = r.y + 22;
+  const sw = (now() - swapAt) / 0.7;
+  if (sw < 1 && !leaving) {
+    const o = L.panels[side === 'left' ? 'right' : 'left'], from = portrait ? o.x + o.w / 2 : side === 'left' ? o.x + 26 : o.x + o.w - 26, e = ease(sw);
+    if (reduced) { if (sw < 0.6) drawLines({ lines: ['\u21c4'], size: 18 }, r.x + r.w / 2, r.y + 4, 'center', '#e8d0ff'); }
+    else { ox = from + (ox - from) * e; oy -= Math.sin(e * Math.PI) * 26; }
+  }
   // a gentle call to each light in turn as a card arrives, so the eye goes to both sides
   const since = now() - enter, call = (side === 'right' ? since : since - 0.35);
   const speak = call > 0 && call < 0.7 ? Math.sin(call / 0.7 * Math.PI) : 0;
   orb(g, ox, oy, 13, p.who, b, T, Math.max(lit, speak * 0.6), other ? 0.6 : 0);
   // the course, in the same type, size and colour on both sides: only the lights' colour tells them apart, and the blur
   // takes that away. Both texts fit at the size the longer one needs, so length is no tell either.
-  const iconsH = 36, top = oy + 22, room = r.h - (top - r.y) - iconsH - 6;
-  const sizes = Object.values(snap.panels).map(q => fit(q.text, r.w - 18, room, L.fs2, 12, 600, 5).size);
-  const f = fit(p.text, r.w - 18, room, Math.min(...sizes), 12, 600, 5);
+  // under the course: what the village lacks for it, or (while the lights are clear) what comes later, as a size band
+  // A shortfall is always shown. A later-band note gives way when the course would not fit beside it (it stays in the
+  // DOM choice and in the tap-to-read prompt), so the two never overlap (owner's note 7).
+  const iconsH = 34, top = r.y + (r.h < 120 ? 34 : r.h < 200 ? 38 : 44), roomAll = r.h - (top - r.y) - iconsH - 4;
+  const fitsIn = h => Object.values(snap.panels).every(q => { const w = wrap(q.text, r.w - 16, 14, 600); return w.length <= 6 && w.length * 14 * 1.25 <= h; });
+  let note = p.short ?? (p.later ? laterText(p.later) : null), noteF = note ? fit(note, r.w - 14, 40, 14, 14, 600, 2) : null;
+  const noteH0 = noteF ? noteF.lines.length * 14 * 1.25 + 4 : 0;
+  if (noteF && !p.short && !fitsIn(roomAll - noteH0)) { note = null; noteF = null; }
+  const noteH = noteF ? noteH0 : 0, room = roomAll - noteH;
+  const sizes = Object.values(snap.panels).map(q => fit(q.text, r.w - 16, room, L.fs2, 14, 600, 6).size);
+  const f = fit(p.text, r.w - 16, room, Math.min(...sizes), 14, 600, 6);
   const used = f.lines.length * f.size * 1.25;
   drawLines(f, r.x + r.w / 2, top + Math.max(0, (room - used) / 2), 'center', '#fff3dc');
-  // effect pictures: what it gives or costs now, and, while the lights are clear, a mark if it comes back later
+  p.crowded = used > room + 1; // the course overruns its room (advisorsState().crowded)
+  if (noteF) drawLines(noteF, r.x + r.w / 2, r.y + r.h - iconsH - 2 - noteH, 'center', p.short ? '#ffb0a0' : '#e8d0ff');
+  // effect pictures: exactly what it gives or costs today
   const marks = [];
   for (const key of ['g', 'c', 'f', 'ch']) if (p.fx[key]) marks.push({ key, plus: p.fx[key] > 0, n: p.fx[key] });
-  if (p.later) marks.push({ key: p.who === 'w' ? 'later+' : 'later-' });
   // with numbers on, each mark is an icon and its amount beside it: wider steps, the pair centred
   const gap = L.nums ? Math.min(56, (r.w - 16) / Math.max(1, marks.length)) : 40, iy = r.y + r.h - iconsH / 2 - 4;
   const x0 = r.x + r.w / 2 - (marks.length - 1) * gap / 2 - (L.nums && marks.some(m => m.n) ? 9 : 0);
@@ -586,7 +763,8 @@ let G = null; // { items, keeper, target, cam, ending, bubble, built }
 // court and its ring of walls south, paths from the middle where the season's ending stands.
 function enterGarden() {
   show('garden');
-  const gd = garden(s), e = ending(s), st = heartState(s), lay = gardenLayout(gd.items);
+  // the centre stands for what the title names: the year's ending at a year's close, else the season's (Astra F17)
+  const gd = garden(s), e = closing(s), st = heartState(s), lay = gardenLayout(gd.items);
   $('gardenUi').querySelector('.head').classList.remove('faint');
   setTimeout(() => $('gardenUi').querySelector('.head').classList.add('faint'), 7000);
   const items = [], byItem = new Map();
@@ -613,7 +791,8 @@ function enterGarden() {
   const weeds = gd.weeds + (e === 'tangle' ? 10 : 0), { rx, ry } = lay.bounds;
   for (let i = 0; i < weeds; i++) { const a = rnd() * TAU, r = 0.2 + rnd() * 0.75; items.push({ kind: 'weed', x: Math.cos(a) * rx * r, y: Math.sin(a) * ry * r }); }
   items.push({ kind: 'centre', x: 0, y: -10, ending: e });
-  G = { items, paths: lay.paths, bounds: lay.bounds, keeper: { x: 0, y: 70, face: 1, walk: 0 }, target: null, cam: { x: 0, y: 70 }, ending: e, year: yearEnding(s), light: st, bubble: null, lastStep: 0, blur: s.blur };
+  G = { items, paths: lay.paths, bounds: lay.bounds, keeper: { x: 0, y: 70, face: 1, walk: 0 }, target: null, cam: reduced ? { x: 0, y: 70 } : { x: 0, y: -150 }, t0: now(), ending: e, year: yearEnding(s), light: st, bubble: null, lastStep: 0, blur: s.blur };
+  showBubble();
   endWords();
   if (G.year) fx('year', voice.year, null);
   else fx('garden', () => { tone(392, 1.2, 0.04, 'sine'); setTimeout(() => tone(523, 1.2, 0.035, 'sine'), 250); setTimeout(() => tone(659, 1.4, 0.03, 'sine'), 500); }, null);
@@ -622,8 +801,12 @@ function enterGarden() {
 function endWords() {
   const y = G.year;
   $('endTitle').textContent = y ? t('year_' + y) : t('end_' + G.ending);
-  $('endLine').textContent = y ? t('year_' + y + '_line') : t('end_' + G.ending + '_line');
+  // at a year's close the lights' meaning is told (STORY.md): a dawn year or the court; a tangled year is not told it
+  const told = !['orchard', 'open', 'mended', 'court'].includes(y) ? '' : ' ' + t('year_moon') + (y === 'court' ? ' ' + t('year_court_sun') : '');
+  $('endLine').textContent = (y ? t('year_' + y + '_line') : t('end_' + G.ending + '_line')) + told;
   $('again').textContent = againLabel();
+  const a = aim(s), el = $('endAim');
+  el.hidden = !a; if (a) el.textContent = t(`aim_${a.key}`, { goal: a.goal, have: a.have }) + ' · ' + t(a.met ? 'aim_met' : 'aim_missed');
 }
 const zoom = () => clamp(Math.min(W, H) / 600, 0.62, 1.4);
 const wx = x => W / 2 + (x - G.cam.x) * zoom(), wy = y => H / 2 + (y - G.cam.y) * zoom();
@@ -647,7 +830,9 @@ function stepGarden(dt) {
   }
   const r = Math.hypot(k.x / G.bounds.rx, k.y / G.bounds.ry);
   if (r > 1) { k.x /= r; k.y /= r; }
-  G.cam.x += (k.x - G.cam.x) * Math.min(1, dt * 3); G.cam.y += (k.y - G.cam.y) * Math.min(1, dt * 3);
+  // the reveal: for its first seconds the camera glides down from the centre, then it follows the keeper closely
+  const settle = Math.min(1, dt * (now() - G.t0 < 1.4 ? 1.6 : 3));
+  G.cam.x += (k.x - G.cam.x) * settle; G.cam.y += (k.y - G.cam.y) * settle;
 }
 const LIGHT_K = { light: 0.1, calm: 0.4, uneasy: 0.68, heavy: 0.9 };
 function drawGarden(T) {
@@ -668,7 +853,7 @@ function drawGarden(T) {
   for (const it of list) {
     const x = wx(it.x), y = wy(it.y);
     if (x < -120 || x > W + 120 || y < -160 || y > H + 80) continue;
-    if (it.kind === 'tree') tree(g, x, y, (it.unripe ? 50 : 70) * z, { t: T, bloom: !!it.bloom, fruit: it.unripe ? '#8fb060' : '#f2a05a', leaf: rgba(mixRGB([86, 140, 80], [50, 80, 70], lk)) });
+    if (it.kind === 'tree') tree(g, x, y, (it.unripe ? 50 : 70) * z, { t: reduced ? 0 : T, seed: Math.round(it.x * 31 + it.y * 7), bloom: !!it.bloom, fruit: it.unripe ? '#8fb060' : '#f2a05a', leaf: rgba(mixRGB([86, 140, 80], [50, 80, 70], lk)) });
     else if (it.kind === 'house') house(g, x, y, 46 * z, 0.8 + 0.2 * Math.sin(T * 0.7 + it.day));
     else if (it.kind === 'empty') { g.save(); g.strokeStyle = 'rgba(255,243,220,.35)'; g.setLineDash([6 * z, 6 * z]); g.lineWidth = 2; g.beginPath(); g.ellipse(x, y, 34 * z, 14 * z, 0, 0, TAU); g.stroke(); g.restore(); g.save(); g.globalAlpha = 0.3; house(g, x, y - 2, 36 * z, 0, '#3a2a3a'); g.restore(); }
     else if (it.kind === 'outsider') figure(g, x, y, 30 * z, it.gate ? '#b09ab8' : '#6a5a7a', { bob: it.gate ? Math.sin(T * 2 + it.ph) : 0, hair: '#2a1a2a' });
@@ -684,36 +869,54 @@ function drawGarden(T) {
       orb(g, x + 16 * z, y - 46 * z, 5 * z, 'w', G.blur, T); orb(g, x - 16 * z, y - 46 * z, 5 * z, 'c', G.blur, T);
     }
   }
-  if (G.bubble) drawBubble(T);
+  // the reveal: the dusk over the garden lifts in the first second and a half (none under reduced motion)
+  const veil = reduced ? 0 : 1 - Math.min(1, (now() - G.t0) / 1.5);
+  if (veil > 0) { g.fillStyle = `rgba(20,14,30,${0.85 * veil * veil})`; g.fillRect(0, 0, W, H); }
+  if (G.bubble && now() - G.bubble.t0 > 7) { G.bubble = null; showBubble(); }
 }
 function drawCentre(e, x, y, z, T) {
-  if (e === 'orchard') tree(g, x, y, 130 * z, { t: T, bloom: true, fruit: '#f2a05a', leaf: '#5f9a5a' });
-  else if (e === 'open') { tree(g, x, y, 110 * z, { t: T, fruit: '#f2a05a', leaf: '#5f9a5a' }); g.save(); g.strokeStyle = 'rgba(255,243,220,.4)'; g.setLineDash([6 * z, 6 * z]); g.lineWidth = 2; g.beginPath(); g.ellipse(x + 80 * z, y + 10 * z, 30 * z, 12 * z, 0, 0, TAU); g.stroke(); g.restore(); }
+  if (e === 'orchard') tree(g, x, y, 130 * z, { t: reduced ? 0 : T, seed: 1, bloom: true, fruit: '#f2a05a', leaf: '#5f9a5a' });
+  else if (e === 'open') { tree(g, x, y, 110 * z, { t: reduced ? 0 : T, seed: 2, fruit: '#f2a05a', leaf: '#5f9a5a' }); g.save(); g.strokeStyle = 'rgba(255,243,220,.4)'; g.setLineDash([6 * z, 6 * z]); g.lineWidth = 2; g.beginPath(); g.ellipse(x + 80 * z, y + 10 * z, 30 * z, 12 * z, 0, 0, TAU); g.stroke(); g.restore(); }
   else if (e === 'court') { fountain(g, x, y, 60 * z, T); ornament(g, 'table', x, y + 60 * z, 60 * z, T); }
   else if (e === 'mended') { wall(g, x, y, 110 * z, 70 * z, 'gate', T, 1); }
+  else if (e === 'walled') { tree(g, x, y - 4, 80 * z, { t: T, leaf: '#4a6a4a' }); for (const dx of [-70, 70]) wall(g, x + dx * z, y + 10 * z, 70 * z, 60 * z, 'wall', T); }
   else if (e === 'halfwalled') { tree(g, x - 30 * z, y, 90 * z, { t: T }); wall(g, x + 40 * z, y + 4, 70 * z, 54 * z, 'wall', T); }
   else { for (let i = 0; i < 7; i++) weed(g, x + (i - 3) * 14 * z, y + (i % 2) * 8 * z, 40 * z, T); tree(g, x, y - 6, 60 * z, { t: T, leaf: '#4a6a4a' }); }
 }
-function drawBubble(T) {
-  const b = G.bubble, age = now() - b.t0;
-  if (age > 7) { G.bubble = null; return; }
-  const a = Math.min(1, age / 0.2, (7 - age) / 0.5), bw = Math.min(W - 24, 440);
-  const f = fit(b.text, bw - 28, 90, portrait ? 17 : 19, 13, 600, 4);
-  const bh = f.lines.length * f.size * 1.25 + 44, bx = (W - bw) / 2, rowTop = $('gardenUi').querySelector('.row').getBoundingClientRect().top;
-  const by = Math.min(H - safe.b - bh - 70, rowTop - bh - 8);
-  g.save(); g.globalAlpha = a; g.fillStyle = 'rgba(28,18,48,.92)'; roundRect(g, bx, by, bw, bh, 16); g.fill(); g.strokeStyle = 'rgba(255,217,138,.5)'; g.lineWidth = 1.5; g.stroke();
-  g.font = `700 13px ${FONT}`; g.fillStyle = '#ffcf7a'; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(b.tag, W / 2, by + 10);
-  drawLines(f, W / 2, by + 30); g.restore();
+// What a garden thing says is a DOM box over the canvas, so it can be read, selected and zoomed (and #say speaks it).
+function showBubble() {
+  const box = $('bubble'), b = G?.bubble;
+  box.hidden = !b; if (!b) return;
+  $('bubbleTag').textContent = b.tag; $('bubbleText').textContent = b.text;
+  const rowTop = $('gardenUi').querySelector('.row').getBoundingClientRect().top;
+  box.style.bottom = `${Math.max(H - rowTop + 8, safe.b + 70)}px`;
+}
+const TALKABLE = ['person', 'wall', 'gate', 'door', 'tree', 'house', 'empty'];
+// Where a thing is drawn, on screen: walls, gates and doors are drawn rotated about their foot (Astra F18), so their
+// centre is the foot moved half the wall's height along the rotated upright.
+function drawnAt(it) {
+  const z = zoom(), x = wx(it.x), y = wy(it.y);
+  if (['wall', 'gate', 'door'].includes(it.kind)) { const a = it.angle + Math.PI / 2; return { x: x + Math.sin(a) * 27 * z, y: y - Math.cos(a) * 27 * z }; }
+  return { x, y: y - (it.kind === 'person' ? 18 : it.kind === 'tree' ? 40 : it.kind === 'empty' ? 4 : 26) * z };
 }
 function gardenTap(x, y) {
   // a person, a wall, a gate or a door within reach of the finger
   const z = zoom(); let best = null, bd = 46 * Math.max(1, z);
   for (const it of G.items) {
-    if (!['person', 'wall', 'gate', 'door', 'tree', 'house', 'empty'].includes(it.kind)) continue;
-    const ix = wx(it.x), iy = wy(it.y) - (it.kind === 'person' ? 18 : it.kind === 'tree' ? 40 : it.kind === 'empty' ? 4 : 26) * z, d = Math.hypot(ix - x, iy - y);
+    if (!TALKABLE.includes(it.kind)) continue;
+    const at = drawnAt(it), d = Math.hypot(at.x - x, at.y - y);
     if (d < bd) { bd = d; best = it; }
   }
-  if (!best) return false;
+  return best ? talkTo(best) : false;
+}
+// The keyboard's way to the same words: Enter or Space by a resident or a wall (Astra F11).
+function gardenTalk() {
+  const k = G.keeper; let best = null, bd = 110;
+  for (const it of G.items) { if (!TALKABLE.includes(it.kind)) continue; const d = Math.hypot(it.x - k.x, it.y - k.y); if (d < bd) { bd = d; best = it; } }
+  if (!best) { fx('nudge', voice.nudge, null); return false; }
+  return talkTo(best);
+}
+function talkTo(best) {
   let text, tag = (s.season > 1 ? t('fromSeasonDay', { s: best.season, n: best.day }) : t('dayTag', { n: best.day }));
   // a second tap on the same person, while the first answer is still up, tells what came of it later
   const again = best.kind === 'person' && G.bubble && G.bubble.item === best && !G.bubble.later;
@@ -725,7 +928,7 @@ function gardenTap(x, y) {
   else text = t(best.text ?? best.id + '.wall') + (best.kind === 'gate' ? ' ' + t('gateLine', { n: best.mended }) : best.kind === 'door' ? ' ' + t('doorLine', { n: best.shut }) : '');
   if (best.unripe && !again) text += ' ' + t('unripeLine');
   G.bubble = { text, tag, t0: now(), id: best.id, kind: best.kind, item: best, later: again };
-  $('say').textContent = text;
+  $('say').textContent = text; showBubble();
   fx('speak', best.kind === 'person' || best.kind === 'tree' ? voice.speak : voice.stone, null);
   rec.event('garden', { kind: best.kind, id: best.id, day: best.day, season: best.season, later: again });
   G.target = { x: best.x + (G.keeper.x < best.x ? -40 : 40), y: best.y + 14 };
@@ -756,6 +959,7 @@ function frame(ms) {
   const T = ms / 1000;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (s && screen === 'play') dispBlur += (s.blur - dispBlur) * Math.min(1, dt * 2.5);
+  if (s && screen === 'play' && !paused && !s.done) seasonMs += dt * 1000;
   if (screen === 'menu') drawMenu(T);
   else if (screen === 'play') drawPlay(T);
   else if (screen === 'garden' && G) { if (!paused) stepGarden(dt); drawGarden(T); }
@@ -776,9 +980,11 @@ canvas.addEventListener('pointerdown', e => {
     return;
   }
   if (screen !== 'play' || !shown) return;
+  // a press while a card leaves belongs to no card: it chooses nothing (Astra F8)
+  if (leaving) { fx('early', voice.early, null); return; }
   touched = true; banner = null;
   const from = inside(L.panels.left, e.clientX, e.clientY) ? 'left' : inside(L.panels.right, e.clientX, e.clientY) ? 'right' : null;
-  drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, moved: false, from };
+  drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, moved: false, from, card: shown };
   try { canvas.setPointerCapture(e.pointerId); } catch {}
 });
 canvas.addEventListener('pointermove', e => {
@@ -791,6 +997,7 @@ canvas.addEventListener('pointermove', e => {
 });
 const release = e => {
   if (!drag || e.pointerId !== drag.id) return;
+  if (drag.card && drag.card !== shown) { drag = null; return; } // the card it began on has gone
   const d = drag;
   if (screen === 'garden') { drag = null; return; }
   if (screen !== 'play' || !shown) { drag = null; return; }
@@ -807,14 +1014,18 @@ const release = e => {
 canvas.addEventListener('pointerup', release);
 canvas.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id) { if (drag.moved) springBack = { from: drag.dx, t0: now() }; drag = null; fx('back', voice.back, null); } });
 addEventListener('keydown', e => {
+  // a held key makes one choice, one acknowledgement or one pause: only walking in the garden repeats (Astra F4)
+  if (e.repeat && screen !== 'garden') return;
   if (isPauseKey(e)) { if (screen === 'play') { if (paused) resume(); else pause(); } return; }
   if (paused) return;
+  const control = e.target?.closest?.('button, a, input, select, textarea'); // a focused control answers its own Enter
   if (screen === 'play' && shown) {
-    if (quiet(shown.c)) { if (['Enter', ' ', 'ArrowRight', 'ArrowLeft'].includes(e.key)) { e.preventDefault(); onNews(); } return; }
+    if (quiet(shown.c)) { if (['ArrowRight', 'ArrowLeft'].includes(e.key) || (!control && ['Enter', ' '].includes(e.key))) { e.preventDefault(); onNews(); } return; }
     if (e.key === 'ArrowLeft') pick('left', 'key'); else if (e.key === 'ArrowRight') pick('right', 'key');
   } else if (screen === 'garden' && G) {
     const d = { ArrowUp: [0, -60], ArrowDown: [0, 60], ArrowLeft: [-60, 0], ArrowRight: [60, 0] }[e.key];
     if (d) { e.preventDefault(); G.target = { x: G.keeper.x + d[0], y: G.keeper.y + d[1] }; }
+    else if (!control && !e.repeat && ['Enter', ' '].includes(e.key)) { e.preventDefault(); touched = true; gardenTalk(); }
   }
 });
 
@@ -827,16 +1038,24 @@ function show(name) {
   cardsOn(name === 'menu' ? 'menu' : null);
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
   $('gardenUi').classList.toggle('on', name === 'garden');
-  if (name === 'menu') menuLabels();
+  if (name !== 'garden') $('bubble').hidden = true;
+  if (name !== 'play') { $('third').hidden = true; $('forecast').hidden = true; $('choices').replaceChildren(); $('prompt').textContent = ''; }
+  if (name === 'menu') { menuLabels(); redrawAll(); }
 }
+// The main button always goes on in this village (owner's note 13): the day in hand, or the next season. "Start a new
+// village" is a small control behind a confirm, and the only way to leave a village.
 function menuLabels() {
-  const going = s && !s.done, done = s && s.done;
-  $('play').textContent = going ? (s.season > 1 ? t('continueSeason', { s: s.season, n: s.day }) : t('continueDay', { n: s.day })) : done ? t('visitGarden') : t('begin');
-  $('again2').hidden = !done;
-  $('again2').textContent = $('again').textContent = againLabel();
+  const going = s && !s.done, done = s && s.done, over = finished(s);
+  $('play').textContent = going ? (s.season > 1 ? t('continueSeason', { s: s.season, n: s.day }) : t('continueDay', { n: s.day })) : over ? t('visitGarden') : done ? t('againN', { n: s.season + 1 }) : t('begin');
+  $('stayGarden').hidden = !done || over;
+  $('again').textContent = againLabel();
   $('leftNote').hidden = !going;
+  $('villageDone').hidden = !over;
+  $('newVillage').hidden = !s || !$('leaveAsk').hidden;
 }
-const againLabel = () => s?.done && s.season < YEAR ? t('againN', { n: s.season + 1 }) : s?.done ? t('newVillage') : t('again');
+const againLabel = () => finished(s) ? t('newVillage') : s?.done ? t('againN', { n: s.season + 1 }) : t('again');
+function askLeave() { $('leaveAsk').hidden = false; $('newVillage').hidden = true; $('leaveNo').focus({ preventScroll: true }); fx('options', () => tone(500, 0.1, 0.04), null); }
+function keepVillage() { $('leaveAsk').hidden = true; menuLabels(); $('newVillage').focus({ preventScroll: true }); fx('back', voice.back, null); }
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(prefs.sound ? 'soundOn' : 'soundOff'); };
 function localize() {
   apply(); for (const b of document.querySelectorAll('.language')) langLabel(b, lang()); document.title = t('title'); menuLabels(); soundLabel();
@@ -850,9 +1069,19 @@ for (const button of document.querySelectorAll('.language')) button.addEventList
 const toggleSound = () => { prefs.sound = !prefs.sound; storePrefs(); soundLabel(); if (prefs.sound) { snd.unlock?.(); if (!paused) snd.release?.(); } else snd.hold?.(); fx('sound', () => tone(660, 0.1, 0.05), null); };
 $('sound').addEventListener('click', toggleSound);
 $('sound2').addEventListener('click', toggleSound);
-$('play').addEventListener('click', () => { fx('play', () => tone(523, 0.2, 0.05), () => bump('#play')); if (s) enterPlay(false); else beginSeason(); });
-$('again2').addEventListener('click', () => { G = null; fx('again', voice.again, () => bump('#again2')); beginSeason(); });
-$('again').addEventListener('click', () => { G = null; fx('again', voice.again, () => bump('#again')); beginSeason(); });
+$('play').addEventListener('click', () => {
+  fx('play', () => tone(523, 0.2, 0.05), () => bump('#play'));
+  if (s && s.done && !finished(s)) { G = null; beginSeason(); } else if (s) enterPlay(false); else beginSeason();
+});
+$('stayGarden').addEventListener('click', () => { fx('play', () => tone(523, 0.2, 0.05), null); enterPlay(false); });
+$('third').addEventListener('click', () => pick('third', 'tap'));
+$('newVillage').addEventListener('click', () => askLeave());
+$('leaveNo').addEventListener('click', keepVillage);
+$('leaveYes').addEventListener('click', () => { $('leaveAsk').hidden = true; fx('again', voice.again, null); beginNew(); });
+$('again').addEventListener('click', () => {
+  fx('again', voice.again, () => bump('#again'));
+  if (finished(s)) { show('menu'); askLeave(); } else { G = null; beginSeason(); }
+});
 $('gardenMenu').addEventListener('click', () => { fx('menu', () => tone(440, 0.1, 0.04), null); show('menu'); });
 $('optsButton').addEventListener('click', () => {
   const open = $('menuOpts').hidden; $('menuOpts').hidden = !open; $('optsButton').setAttribute('aria-expanded', String(open));
@@ -863,7 +1092,7 @@ const redraw = [opts.panel($('menuOpts'), optWords), opts.panel($('pauseOpts'), 
 function redrawAll() { for (const r of redraw) r(); }
 function pause() {
   if (screen !== 'play' || paused) return;
-  paused = true; drag = null; cardsOn('paused'); $('pause').style.display = 'none';
+  paused = true; drag = null; cardsOn('paused'); $('pause').style.display = 'none'; redrawAll(); // Astra F22: the panel shown is current
   // the cue first, then the sound is held (a held context would swallow it)
   fx('pause', voice.pause, null); setTimeout(() => { if (paused) snd.hold?.(); }, 160);
   $('resume').focus({ preventScroll: true });
@@ -890,11 +1119,17 @@ const help = hint(canvas, {
   label: t('pickHint'),
   bottom: () => Math.round(H - safe.b - (L.card.y + L.card.h * 0.55)),
   when: () => screen === 'play' && !paused && hintsOn() && !!shown && !quiet(shown.c) && !leaving,
-  played: hadSave || prefs.seasons > 0,
+  // put away only by an accepted choice (help.done() in pick), never by a hover; a saved season with no act is no play (Astra F20)
+  manual: true, played: prefs.seasons > 0 || !!(s && (s.acts.length || s.chain.length)),
 });
 
 // ---------------------------------------------------------------- for checks
+// Installed only for an agent's run (kit/lab.js agentRun: ?labRunSource=agent or a driven browser), so an ordinary
+// visit can neither read who speaks nor play a season by script (Astra F21).
 const centre = r => ({ x: Math.round(r.x + r.w / 2), y: Math.round(r.y + r.h / 2) });
+const sideOpt = p => p ? { who: p.who, ok: p.ok, short: p.short } : null;
+const delta = d => d ? { g: d.g, c: d.c, f: d.f, ch: d.ch } : null;
+if (agentRun()) {
 window.advisorsState = () => ({
   screen, paused, sound: prefs.sound, touched, settings: opts.snapshot(),
   season: s?.season ?? null, year: s ? yearEnding(s) : null, day: s?.day ?? null, done: !!s?.done, blur: s?.blur ?? 0, shownBlur: +dispBlur.toFixed(3), heart: s ? heartState(s) : null, lantern: s ? +lanternLevel(s.heart).toFixed(3) : null, lanternDrawn: dispLevel === null ? null : +dispLevel.toFixed(3), vil: s ? { ...s.vil } : null,
@@ -903,21 +1138,27 @@ window.advisorsState = () => ({
   panels: L.panels ? { left: centre(L.panels.left), right: centre(L.panels.right) } : null, cardAt: L.card ? centre(L.card) : null,
   rects: { card: L.card, panels: L.panels, village: L.village, hud: L.hud },
   acts: s?.acts.length ?? 0, firstPickMs: firstPickAt === null ? null : Math.round(firstPickAt - loadAt), playMs: playAt === null ? null : Math.round(playAt - loadAt),
-  ending: s?.done ? ending(s) : null, numbers: L.nums ? storeCounts() : null,
+  ending: s?.done ? ending(s) : null, numbers: L.nums ? storeCounts() : null, days: s ? daysOf(s) : null, rules: s?.r ?? null,
+  options: shown && !quiet(shown.c) ? { left: sideOpt(shown.panels.left), right: sideOpt(shown.panels.right), third: shown.third ? { kind: shown.third.kind, ok: shown.third.ok, text: shown.third.text } : null } : null,
+  sub: shown?.sub ?? null,
+  crowded: shown ? Object.values(shown.panels).some(p => p.crowded) : false,
+  deltas: shown ? Object.fromEntries(Object.entries(shown.deltas).map(([k, d]) => [k, delta(d)])) : null,
+  forecast: fcState, unsaved, textMin, seasonMs: Math.round(seasonMs), marks: shown && !quiet(shown.c) ? Object.fromEntries(['left', 'right'].map(k => [k, shown.panels[k].later])) : null,
   amounts: L.nums && shown ? Object.fromEntries(Object.entries(shown.panels).map(([k, p]) => [k, Object.fromEntries(STORE_KEYS.filter(q => p.fx[q]).map(q => [q, amount(p.fx[q])]))])) : null,
   garden: G ? { ending: G.ending, light: G.light, keeper: { x: Math.round(wx(G.keeper.x)), y: Math.round(wy(G.keeper.y)) }, bubble: G.bubble ? { kind: G.bubble.kind, id: G.bubble.id, later: !!G.bubble.later, text: G.bubble.text } : null, year: G.year, regions: [...new Set(G.items.map(i => i.region).filter(Boolean))],
     people: G.items.filter(i => i.kind === 'person').map(i => ({ id: i.id, x: Math.round(wx(i.x)), y: Math.round(wy(i.y) - 18 * zoom()) })), empty: G.items.filter(i => i.kind === 'empty').length,
-    walls: G.items.filter(i => ['wall', 'gate', 'door'].includes(i.kind)).map(i => ({ kind: i.kind, x: Math.round(wx(i.x)), y: Math.round(wy(i.y) - 26 * zoom()) })) } : null,
+    walls: G.items.filter(i => ['wall', 'gate', 'door'].includes(i.kind)).map(i => ({ kind: i.kind, id: i.id, day: i.day, ...drawnAt(i), foot: { x: wx(i.x), y: wy(i.y) }, angle: i.angle })), zoom: zoom(), centre: G.items.find(i => i.kind === 'centre')?.ending ?? null } : null,
   fx: fxLog().slice(-20), cues, audio: snd.ctx?.state ?? null, hint: !!help?.shown, frames, squeezed,
 });
 // Checks may play a season forward (the same acts a player could make) to reach a screen quickly.
 window.advisorsPlay = acts => {
   if (!inStep()) { adopt(); return s?.acts.length ?? 0; }
-  for (const a of acts) { if (!s || s.done) break; const c = card(s); if (a === 'n' ? !quiet(c) : quiet(c)) { ack(s); continue; } a === 'n' ? ack(s) : choose(s, a); if (s.done) finishSeason(); }
+  for (const a of acts) { if (!s || s.done) break; const c = card(s); if (a === 'n' && !quiet(c)) break; if (a !== 'n' && quiet(c)) { ack(s); if (s.done) finishSeason(); continue; } if (!(a === 'n' ? ack(s) : choose(s, a))) break; if (s.done) finishSeason(); }
   store(); banner = null;
-  if (screen === 'play') { if (s.done) enterPlay(false); else { shown = snapshot(); enter = now() - 1; dispBlur = s.blur; dispVil = { ...s.vil }; } }
+  if (screen === 'play') { if (s.done) enterPlay(false); else { setShown(snapshot()); enter = now() - 1; dispBlur = s.blur; dispVil = { ...s.vil }; } }
   return s.acts.length;
 };
+}
 
 resize();
 localize();
