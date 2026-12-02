@@ -38,10 +38,12 @@ export const LADDER = gradient({ half: 3 }, {
   smart: { start: 0.08, limit: 1.0, rate: R, hard: [0, 1] },
   lapse: { start: 0.42, limit: 0.008, rate: R, hard: [0, 1] },
 });
-// The bot setting: 'gentle' plays a rank and a half lower and a little slower, 'fierce' two ranks higher. Never below rank 0.
-export const BOT_MODS = { gentle: { shift: -1.5, mode: { react: 1.12, rate: 0.9 } }, fair: { shift: 0, mode: {} }, fierce: { shift: 2, mode: {} } };
+// The bot setting: 'gentle' climbs the same gradient at half pace and is a little slower throughout, so it hardens from
+// rank 0, most at first (2026-12-02). It was a rank and a half lower: flat for two ranks, then rising in growing steps.
+// Both meet at rank 3; the gentle final plays as rank 3.5 (it was 5.5). 'fierce' plays two ranks higher.
+export const BOT_MODS = { gentle: { shift: 0, pace: 0.5, mode: { react: 1.12, rate: 0.9 } }, fair: { shift: 0, mode: {} }, fierce: { shift: 2, mode: {} } };
 export function rankSkill(rank, bot = 'fair') {
-  const m = BOT_MODS[bot] ?? BOT_MODS.fair, v = LADDER.at(Math.max(0, rank + m.shift), { mode: m.mode });
+  const m = BOT_MODS[bot] ?? BOT_MODS.fair, v = LADDER.at(Math.max(0, rank + m.shift), { mode: m.mode, pace: m.pace ?? 1 });
   return { react: v.react, jit: v.jit, rate: v.rate, early: v.early, miss: v.miss, err: v.err, speed: v.speed, lead: v.lead, smart: v.smart, lapse: v.lapse };
 }
 
@@ -238,7 +240,10 @@ export function makeBot(skill, seed = 1) {
     potato(s, side) {
       const v = seen(m.extra ?? 0);
       if (!v) return out(side, false, null);
-      const key = `${v.round}:${v.passes}`;
+      // One look and one try per possession it sees (2026-12-02): a fresh jitter can show an older moment, and acting on
+      // that one again would throw a seed that has only just landed, quicker than this bot can react.
+      const key = v.round * 1000 + v.passes;
+      if (m.key !== undefined && key < m.key) return out(side, false, null);
       if (m.key !== key) { m.key = key; m.extra = jitter(); m.done = false; m.jump = rand(box) < skill.early * 1.5; }
       if (m.done || s.d.fumble[side] > 0 || lapsing()) return out(side, false, null);
       if (v.coming && m.jump) { m.done = true; return out(side, false, true); } // too eager: tapped before it landed

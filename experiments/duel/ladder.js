@@ -16,7 +16,7 @@ export const RETIRED = ['balance']; // least clear in play (NOTES.md 2026-11-29)
 export const ROTATION = {
   mixed: KINDS.filter(k => !RETIRED.includes(k)),
   taps: ['tug', 'draw', 'catch', 'memory', 'pump', 'snap', 'potato'],
-  calm: ['draw', 'catch', 'memory', 'launch', 'pump', 'snap'],
+  calm: ['draw', 'catch', 'memory', 'launch', 'snap'], // no Balloon (2026-12-02): equal sizes go to the faster tapper
   all: KINDS.slice(),
 };
 // The options a player can change (kit/settings.js); the first value listed is not necessarily the default.
