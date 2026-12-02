@@ -3,7 +3,8 @@
 // When the total reaches the goal, every page shows the river lit. Nobody is ranked; the answer has no names.
 // Stored, for one week only: a hash of (week, the player's board id) with that player's metres and last time, the week's
 // total, and the run tickets (a random run id, a time and a hash of (day, address)) for RIVER.hours. No address, no name.
-// The week's rows go at the first read or post of the next week. One instance of an existing Durable Object class holds it
+// The week's rows go at the first read or post of the next week, and the object's alarm (riverSweep) removes tickets
+// when their time is up and the week's rows when it turns, also when nobody plays. One instance of an existing Durable Object class holds it
 // (DailyCounter, named 'river'), so no migration is needed.
 // Distances are reported by the page. A run ticket caps them: a run's metres may not pass the time since its ticket at the
 // fastest speed the boat can go, and one player's runs may not overlap in time. This bounds a forged total; it does not
@@ -81,9 +82,10 @@ export function riverRead(sql, week) {
 }
 /** A run ticket. Old tickets go; a used ticket does not open again. ip: the address hash (core.mjs addressTag). Past
  * RIVER.perAddress that address's oldest ticket goes, and a full table drops its oldest (as board.mjs boardStart does). */
+const expire = (sql, now) => { for (const table of ['river_runs', 'river_done']) sql.exec(`DELETE FROM ${table} WHERE t < ?`, now - RIVER.hours * 3600_000); };
 export function riverStart(sql, r, now, ip = '') {
   tables(sql);
-  for (const table of ['river_runs', 'river_done']) sql.exec(`DELETE FROM ${table} WHERE t < ?`, now - RIVER.hours * 3600_000);
+  expire(sql, now);
   if (sql.exec('SELECT 1 FROM river_done WHERE r = ?', r).toArray().length) return { ok: true };
   if (sql.exec('SELECT 1 FROM river_runs WHERE r = ?', r).toArray().length) return { ok: true };
   if (ip) {
@@ -99,6 +101,7 @@ export function riverStart(sql, r, now, ip = '') {
  * A ticket works once; the same post sent again (its answer was lost) gets the state again and adds nothing. */
 export function riverAdd(sql, { who, r, m }, now, week) {
   roll(sql, week);
+  expire(sql, now); // a stale ticket is refused below as no ticket, and its row is gone
   const no = why => ({ ok: false, why });
   const run = sql.exec('SELECT t FROM river_runs WHERE r = ?', r).toArray()[0];
   if (!run) { const was = sql.exec('SELECT who, m FROM river_done WHERE r = ?', r).toArray()[0]; return was && was.who === who && was.m === m ? { ok: true, state: riverRead(sql, week) } : no('run'); }
@@ -112,6 +115,19 @@ export function riverAdd(sql, { who, r, m }, now, week) {
   sql.exec('DELETE FROM river_runs WHERE r = ?', r);
   sql.exec('INSERT OR REPLACE INTO river_done (r, who, m, t) VALUES (?, ?, ?, ?)', r, who, m, now);
   return { ok: true, state: riverRead(sql, week) };
+}
+
+/** For the object's alarm: removes tickets and used-ticket rows past RIVER.hours and, once the week has turned, the
+ * week's player rows. Returns when to sweep again (ms): the next ticket's expiry or the next Monday 00:00 UTC while player
+ * rows remain, whichever is first; null when nothing is left. */
+export function riverSweep(sql, now) {
+  roll(sql, isoWeek(now));
+  expire(sql, now);
+  const first = sql.exec('SELECT MIN(t) AS t FROM (SELECT t FROM river_runs UNION ALL SELECT t FROM river_done)').toArray()[0]?.t;
+  const d = new Date(now), monday = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - (d.getUTCDay() + 6) % 7 + 7);
+  const people = sql.exec('SELECT COUNT(*) AS c FROM river_people').toArray()[0].c;
+  const next = [first == null ? null : first + RIVER.hours * 3600_000 + 1, people ? monday : null].filter(t => t !== null);
+  return next.length ? Math.min(...next) : null;
 }
 
 // The player's board id is never stored here: only a hash of it with the week, so a row cannot be matched to the board

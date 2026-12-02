@@ -75,10 +75,12 @@ async function recording(name,engine,device,base){
  assert.equal(lab.sent.length,0,'a run that is not finished sends nothing yet');
  await page.locator('[data-kind="spark"]').tap();await page.fill('#word','SECRETWORD');await page.locator('#wordForm button[type=submit]').tap();
  await waitForRuns(lab,'thankful',1);
- const run=assertRun(lab,'thankful',{outcomes:['won'],summaryKeys:['thanks','kinds']});
- assert.equal(run.data.summary.thanks,3);assert.deepEqual(run.data.summary.kinds,['bread','water','spark']);
+ const run=assertRun(lab,'thankful',{outcomes:['won'],summaryKeys:['thanks']});
+ assert.deepEqual(run.data.summary,{thanks:3,look:'lamps'});
+ assert.deepEqual(run.data.events.filter(e=>e.type==='thanks').map(e=>e.data),[{n:1},{n:2},{n:3}]);
  const events=run.data.events.map(e=>e.type);assert.deepEqual(events,['thanks','thanks','thanks','daily-finished']);
- assertNoLeak(lab,['SECRETWORD']);assert.equal(await page.evaluate(()=>window.__thankful.state.days['2026-11-24'][2].t),'SECRETWORD','the words stay on the device');
+ assertNoLeak(lab,['SECRETWORD','bread','water','spark','wheat','sunflower']);
+ for(const record of lab.sent)assert.ok((record.data.trace??[]).every(item=>!['d','u','m','x','p','b','k','K','kf'].includes(item[1])),'no input trace');assert.equal(await page.evaluate(()=>window.__thankful.state.days['2026-11-24'][2].t),'SECRETWORD','the words stay on the device');
  await page.locator('#settings').tap();await assertOffSendsNothing(page,lab,'thankful',{play:async()=>{await page.locator('#settingsCard .close').tap();await page.goto(url('2026-11-25'));await page.waitForFunction(()=>!!window.__thankful);for(const k of ['bread','water','home'])await page.locator(`[data-kind="${k}"]`).tap();}});
  assert.equal(runRecords(lab,'thankful').length,1,'one run record in all');assert.equal(eventRecords(lab,'thankful').length,1);
  assert.deepEqual(errors,[],'no browser exceptions');console.log(`ok thankful recording ${name}`);

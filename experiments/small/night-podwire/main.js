@@ -285,6 +285,7 @@ function inWorldCue() {
     (state.plucks === 0 || (!knownOpened && state.time - lastPluck > 2.8));
 }
 function won() {
+  abandonGrip();
   winTime = state.time;
   rec.event('plate-complete', { plate: state.level, plucks: state.plucks, mode });
   recEnd('won');

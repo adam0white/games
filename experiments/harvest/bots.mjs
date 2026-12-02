@@ -9,6 +9,8 @@
 //    each tool and each neighbour change what is kept, and the same measure shows nothing with the rule switched off;
 //    a whole season with and without tools.
 // 6. The music claims (kit/check/music-claims.mjs).
+import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
 import * as sim from './sim.js';
 import { careful, clumsy, play } from './brain.js';
 import { run as measure, season } from './measure.mjs';
@@ -169,6 +171,24 @@ const { STAND, LYING, GONE } = sim;
   check(!s.nestAlive, 'cutting into the nest loses the hare');
   const idle = play(sim, { level: 7, seed: 5, brain: () => null });
   check(idle.result.bonus === 0 && idle.result.kept === 0, 'an idle morning gets no nest bonus');
+}
+{
+  // At the first-star boundary, the HUD and Stop use the same bonus and wages.
+  const page = await readFile(new URL('./main.js', import.meta.url), 'utf8');
+  const start = page.indexOf('  // second row: grain in the cart');
+  const hud = page.slice(start, page.indexOf('\n}', start));
+  for (const nestAlive of [true, false]) {
+    const s = sim.create({ level: 7, seed: 7 });
+    s.nestAlive = nestAlive; s.cart.grain = s.L.stars[0] - 1;
+    const stars = [];
+    runInNewContext(hud, {
+      s, L: s.L, sim, g: { fill() {}, stroke() {} }, C: {}, x: 0, y: 0, w: 200, h: 0,
+      banner: 0, rrect() {}, grain() {}, text() {}, paySoFar: () => 0, star: (...args) => stars.push(args.at(-1)),
+    });
+    sim.stop(s);
+    check(stars.filter(Boolean).length === Number(nestAlive) && s.result.stars === Number(nestAlive),
+      `live stars match settlement with nest ${nestAlive ? 'standing' : 'gone'}`);
+  }
 }
 {
   // The rival: the fast one will not work once the strong one has been hired. Sending someone home ends their work.

@@ -157,7 +157,17 @@ for (const kind of KINDS) {
   console.log(`${kind.padEnd(8)} ${String(idleWins).padStart(5)}/40      ${pct(cb, N).padStart(5)} / ${pct(ct, N).padEnd(5)}             ${pct(bottom, decided).padStart(4)} of ${decided}          ${median(tMed).toFixed(2).padStart(5)}                       ${median(tMix).toFixed(2).padStart(5)}`);
   claim(idleWins === 40, `${kind}: a careful bot beats a player who does nothing, from either seat (${idleWins}/40)`);
   claim(cb >= 0.7 * N && ct >= 0.7 * N, `${kind}: careful beats clumsy from either seat (${pct(cb, N)} bottom, ${pct(ct, N)} top)`);
-  claim(decided >= N && bottom / decided >= 0.4 && bottom / decided <= 0.6, `${kind}: no seat advantage, the bottom seat wins ${pct(bottom, decided)} of ${decided} decided duels between equal bots`);
+  if (kind === 'tug') {
+    let mismatches = 0;
+    for (let seed = 1; seed <= 2 * N; seed++) {
+      const run = (p, q) => duel(kind, seed + 500, makeBot('medium', p), makeBot('medium', q)).s.duels[0].winner;
+      const a = run(seed, seed + 7), b = run(seed + 7, seed);
+      if (b !== (a < 0 ? a : 1 - a)) mismatches++;
+    }
+    claim(mismatches === 0, `tug: exact seat reversal flips the winner (${mismatches} mismatches)`);
+  } else {
+    claim(decided >= N && bottom / decided >= 0.4 && bottom / decided <= 0.6, `${kind}: no seat advantage, the bottom seat wins ${pct(bottom, decided)} of ${decided} decided duels between equal bots`);
+  }
   if (kind === 'hockey') {
     const draws = 2 * N - decided, med = durations[kind].med;
     claim(med >= 10 && med <= 14, `hockey: median ${med.toFixed(2)} s is in 10–14 s`);

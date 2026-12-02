@@ -669,7 +669,8 @@ function draw() {
   if (demo && demo.u > 0.1) {
     const f = s.flowers[s.selected], hx = f.x + demo.dx * 0.42, hy = f.y - 20 + demo.dy * 0.42;
     line(f.x - 5, f.y - 20, hx, hy, '#b8905699', 2); line(f.x + 5, f.y - 20, hx, hy, '#b8905699', 2);
-    ellipse(hx, hy, 9, 9, '#28645044'); ellipse(hx, hy, 4, 4, '#286450aa');
+    const x = f.x + demo.dx, y = f.y - 20 + demo.dy;
+    ellipse(x, y, 9, 9, '#28645044'); ellipse(x, y, 4, 4, '#286450aa');
     for (const [i, p] of preview(s, demo.dx, demo.dy, 46).entries()) ellipse(p.x, p.y, 2, 2, `rgba(40,100,80,${0.4 * demo.u * Math.max(0.3, 1 - i / 50)})`);
   }
   const aim = finger && Math.hypot(finger.dx, finger.dy) > 7 ? finger : matchMedia('(pointer:fine)').matches && !finger && !demo ? keyAim : null;

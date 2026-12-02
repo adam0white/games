@@ -4,6 +4,7 @@
 // node bots.mjs --mutate=hold   the clock no longer waits on a full bar: must exit nonzero
 // The timing policies use the oscillator equation and the night's spec, never the simulator's ready flag.
 import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
 const arg = process.argv.find(a => a.startsWith('--mutate'));
 const MUTATE = arg ? arg.split('=')[1] || 'apex' : '';
 let rules = await import('./sim.js');
@@ -23,6 +24,24 @@ const { create, step, view, DT, LEVELS, LEGACY, NIGHTS, CHORD, rng, digest, melo
 const SEEDS = 32;
 let failures = 0;
 function check(condition, message) { console.log(`${condition ? 'ok' : 'FAIL'} ${message}`); if (!condition) failures++; }
+// Exercise the result view and recording against an existing three-star best.
+{
+  const page = await readFile(new URL('./main.js', import.meta.url), 'utf8');
+  const start = page.indexOf('function finish()');
+  const finish = page.slice(start, page.indexOf('\nfunction ', start + 1));
+  const elements = {}, events = [];
+  let best = 3;
+  runInNewContext(finish + '\nfinish();', {
+    queue: [], activePointer: null, song: null, s: { level: 1, won: true, misses: 4, bells: [{}], t: 1 },
+    save: {}, selected: 1, LEVELS, setStar: (_, stars) => { best = Math.max(best, stars); },
+    star: () => best, store() {}, rec: { event: (_, data) => events.push(data) },
+    recEnd: (_, data) => events.push(data), $: id => elements[id] ??= {},
+    strikes: [], show() {}, t: key => key, chime() {}, playTune() {}, buzz() {},
+  });
+  check(best === 3 && elements.endMark.textContent === '✦' &&
+    events.length === 2 && events.every(e => e.stars === 1), 'a one-star replay keeps the three-star best');
+}
+
 const nearExpected = (phase, width) => Math.abs(Math.sin(phase)) <= Math.sin(width) + 1e-10;
 const mod2 = k => ((k % 2) + 2) % 2;
 // What the night's rules allow for bell i at apex k, read from the spec fields on the state.

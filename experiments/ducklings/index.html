@@ -601,9 +601,15 @@ function finish() {
 }
 
 // ---------------------------------------------------------------- input
-// Keep the chosen spot in pond coordinates while the camera follows the flock.
+let fingerPoint;
 function aimAt(e) {
   destination = { x: wx(e.clientX * dpr), y: wy(e.clientY * dpr) };
+  fingerPoint = { x: e.clientX, y: e.clientY, lead: destination.y - s.mom.y };
+}
+function aimHeld() {
+  if (finger === null || s.endless || LEVELS[s.stage].lesson !== 'clock' || fingerPoint.lead <= 0) return destination;
+  // In the clock lesson, keep the finger's lead when the camera waits or stops at the nest.
+  return { x: wx(fingerPoint.x * dpr), y: Math.max(wy(fingerPoint.y * dpr), s.mom.y + fingerPoint.lead) };
 }
 function setOff() {
   if (!waitTouch) return;
@@ -638,9 +644,9 @@ function rollCall(delay0) {
 canvas.addEventListener('pointermove', e => { if (e.pointerId === finger) aimAt(e); });
 canvas.addEventListener('pointerup', e => {
   if (e.pointerId !== finger) return;
+  // A quick tap keeps the pond location. A long hold ends at its latest target, or stops in hold-only steering.
+  if (lastTap && performance.now() - lastTap.t > 300) destination = set.get('steer') === 'hold' ? null : aimHeld();
   finger = null;
-  // 'She stops': lifting a held finger stops her; a quick tap still sends her to the spot, as the first stages teach.
-  if (set.get('steer') === 'hold' && lastTap && performance.now() - lastTap.t > 300) destination = null;
 });
 for (const type of ['pointercancel', 'lostpointercapture']) canvas.addEventListener(type, e => {
   if (e.pointerId === finger) finger = destination = null;
@@ -764,7 +770,7 @@ $('quackDemo').innerHTML = icon('duck') + icon('duck') + icon('duck');
 // ---------------------------------------------------------------- one tick
 function tick() {
   prevMom = { x: s.mom.x, y: s.mom.y };
-  const target = destination ?? keyTarget();
+  const target = aimHeld() ?? keyTarget();
   step(s, target, wantQuack); wantQuack = false;
   for (const e of s.events) {
     if (e.type === 'join') {

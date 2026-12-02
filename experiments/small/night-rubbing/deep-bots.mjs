@@ -15,7 +15,7 @@ if (process.argv.includes('--mutate')) {
     return { format: 'module', source: code.replace(from, 'export const pressureAt = speed => 1;'), shortCircuit: true };
   } });
 }
-const { createDeep, press, loadDeep, deepSpec, pressureAt, contrast } = await import(source);
+const { createDeep, press, loadDeep, deepSpec, pressureAt, contrast, canFile } = await import(source);
 const { createPlate, rub, pigmentByte, PROOFS } = await import(new URL('./sim.js', import.meta.url));
 const { PLATES, dailySpec, dayHash } = await import(new URL('./plates.js', import.meta.url));
 const { findsFor, FINDS } = await import(new URL('./finds.js', import.meta.url));
@@ -103,6 +103,18 @@ claim('lingering wears the paper through; a few steady passes do not', () => {
   assert.equal(scrub(6, 220), 0, 'six steady passes tear');
   assert.ok(scrub(30, 100) > 0, 'thirty slow passes on one line never tear');
   assert.ok(scrub(30, 400) < scrub(30, 100), 'quick passes wear less');
+});
+claim('severe tears make a fresh sheet necessary, while a light tear still allows filing', () => {
+  const s = make(1);
+  for (let i = 0; i < 15; i++) press(s, i % 2 ? 205 : 35, 71, i % 2 ? 35 : 205, 71, 100);
+  assert.equal(s.tears, 693);
+  assert.equal(canFile(s), false);
+  const light = make(1);
+  while (!light.tears && light.time < 30) press(light, 35, 71, 49, 71, 100);
+  assert.ok(light.tears > 0);
+  assert.equal(canFile(light), true);
+  assert.ok(careful(light, 220).done);
+  assert.ok(careful(make(1), 220).done);
 });
 claim('heavy pressure muddies: slow strokes leave less contrast than quick ones', () => {
   const c = pace => { const s = make(2); sweep(s, pace, 60); return contrast(s); };
