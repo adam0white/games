@@ -203,8 +203,9 @@ function labels() {
 const rankName = tier => t('rank_' + TIERS[tier].name);
 // Five stars, then a moon for each rank above the clouds.
 const starText = tier => '★'.repeat(Math.min(5, tier)) + '☆'.repeat(Math.max(0, 5 - tier)) + '☾'.repeat(Math.max(0, tier - 5));
+let pendingCoins = 0;   // already in the save, still on their way to the HUD
 function hud() {
-  $('coinText').textContent = save.coins;
+  $('coinText').textContent = save.coins - pendingCoins;
   $('rankStars').textContent = starText(save.tier);
   $('dayText').textContent = t('day', { n: save.day });
 }
@@ -729,6 +730,7 @@ function openRegister() {
   phase = 'open';
   art.register.open(); SFX.open(); buzz(20); fingerOff();
   const b = g.bill; let given = 0;
+  save.coins += b.total; pendingCoins += b.total;
   art.register.display(String(b.total));
   // The guest pays in bills and coins; they flutter into their slots in the drawer.
   art.register.pay(b.total, new art.THREE.Vector3(3.05, TOP + 0.45, 0.85), kind => (kind === 'coin' ? SFX.coin() : SFX.bill()));
@@ -736,13 +738,14 @@ function openRegister() {
   const n = Math.min(14, 3 + Math.round(b.total / 4));
   for (let i = 0; i < n; i++) {
     const share = Math.round(b.total * (i + 1) / n) - Math.round(b.total * i / n);
-    later(380 + i * 60, () => flyCoin(from, { x: to.left + 16, y: to.top + 14 }, () => { const add = Math.min(share, b.total - given); if (add <= 0) return; given += add; save.coins += add; hud(); SFX.coin(); $('coins').firstElementChild.classList.remove('bump'); void $('coins').offsetWidth; $('coins').firstElementChild.classList.add('bump'); }));
+    later(380 + i * 60, () => flyCoin(from, { x: to.left + 16, y: to.top + 14 }, () => { const add = Math.min(share, b.total - given); if (add <= 0) return; given += add; pendingCoins -= add; hud(); SFX.coin(); $('coins').firstElementChild.classList.remove('bump'); void $('coins').offsetWidth; $('coins').firstElementChild.classList.add('bump'); }));
   }
   floater(from, `+${b.total}`, 'gold pay');
   // The coins are the guest's: count them as served now, whatever happens next.
   save.served++; day.served++; day.earned += b.price; day.tips += b.tip; day.stars.push(b.stars);
   tally({ type: 'serve', recipe: g.recipe, stars: b.stars, tip: b.tip, coins: b.total, quick: g.wait <= TUNE.patience });
-  setTimeout(() => { if (given < b.total) { save.coins += b.total - given; given = b.total; hud(); } store(); }, 380 + n * 60 + 900);
+  store();
+  setTimeout(() => { pendingCoins -= b.total - given; given = b.total; hud(); }, 380 + n * 60 + 900);
   rec.event('serve', { recipe: g.recipe, stars: b.stars, coins: b.total });
   wait(0.95, () => { phase = 'close'; closeRegister(); });
 }
@@ -1025,9 +1028,10 @@ function wheelBtn(on) {
   const b = $('wheelBtn'), locked = on === 'locked'; b.style.display = on ? 'flex' : 'none'; b.classList.toggle('hot', on === true && !!g?.mood); b.classList.toggle('locked', locked);
   $('wheelBtnText').textContent = locked ? `🔒 ${rankName(sim.MOOD_FROM)}` : t('wheelBtn'); b.setAttribute('aria-label', locked ? t('wheelSoon', { rank: rankName(sim.MOOD_FROM) }) : t('ariaWheel'));
 }
+let wheelAt = 0;   // when the wheel opened: a tap or key within 300 ms was meant for what came before (as the story card)
 function openWheel(ctx) {
   if (!g?.model) return;
-  wheelCtx = ctx; phase = 'wheel'; wheelBtn(false); coach(null); fingerOff(); SFX.spin();
+  wheelAt = performance.now(); wheelCtx = ctx; phase = 'wheel'; wheelBtn(false); coach(null); fingerOff(); SFX.spin();
   const ids = sim.WHEEL_IDS.filter(id => !(ctx === 'payback' && (id === 'rob' || id === 'hire')));
   $('wheelItems').innerHTML = ids.map((id, i) => {
     const a = (i / ids.length) * Math.PI * 2 - Math.PI / 2, r = 40, off = id === 'hire' && staff.length >= sim.STAFF_MAX;
@@ -1035,10 +1039,11 @@ function openWheel(ctx) {
   }).join('');
   $('wheelMid').textContent = ctx === 'payback' ? t('letGo') : '✖';
   $('wheel').style.display = 'block'; $('wheelRing').style.animation = 'none'; void $('wheelRing').offsetWidth; $('wheelRing').style.animation = '';
-  for (const b of $('wheelItems').querySelectorAll('button')) b.addEventListener('click', e => { e.stopPropagation(); pickWheel(b.dataset.w); });
+  $('wheelMid').focus({ preventScroll: true });
+  for (const b of $('wheelItems').querySelectorAll('button')) b.addEventListener('click', e => { e.stopPropagation(); if (performance.now() - wheelAt < 300) return; pickWheel(b.dataset.w); });
 }
 function closeWheel() { $('wheel').style.display = 'none'; }
-$('wheelMid').addEventListener('click', e => { e.stopPropagation(); if (paused) return; SFX.tap(); closeWheel(); if (!g) return; if (wheelCtx === 'payback') { phase = 'serve'; payUp(); } else { phase = 'order'; wait(0.4, () => { if (phase === 'order') goCatch(); }); } });
+$('wheelMid').addEventListener('click', e => { e.stopPropagation(); if (paused || performance.now() - wheelAt < 300) return; SFX.tap(); closeWheel(); if (!g) return; if (wheelCtx === 'payback') { phase = 'serve'; payUp(); } else { phase = 'order'; wait(0.4, () => { if (phase === 'order') goCatch(); }); } });
 for (const [id, d] of [['focusL', -1], ['focusR', 1]]) $(id).addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (phase === 'pick') focusTo(focusI + d); });
 $('wheelBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if ($('wheelBtn').classList.contains('locked')) { SFX.tap(); buzz(8); coach(t('wheelSoon', { rank: rankName(sim.MOOD_FROM) }), 3); rec.event('wheelLocked', {}); return; } if (phase === 'order' && wheelOn()) openWheel('order'); });
 function pickWheel(id) {
@@ -1685,7 +1690,8 @@ let storyAt = 0;   // when the card opened: a tap or key within 300 ms was meant
 function nextStory() {
   const raw = storyQueue.shift(), b = raw && (raw.translated ? raw : beatText(raw));
   if (!b) { $('story').style.display = 'none'; if (pendingCatch && pendingCatch === g && phase === 'order') { pendingCatch = null; startCatch(); } else pendingCatch = null; toastNext(); return; }
-  const m = story.see(save, raw); store();
+  const m = b.choice ? null : story.see(save, raw);
+  if (!b.choice) store();
   $('storyWho').textContent = b.speaker ?? '';
   $('story').className = 'k-' + b.kind;
   $('storyLines').innerHTML = b.lines.map(l => `<p>${esc(l)}</p>`).join('');
@@ -1693,7 +1699,7 @@ function nextStory() {
   const btns = $('storyBtns');
   if (b.choice) {
     btns.innerHTML = b.choice.map(c => `<button data-c="${c.id}">${esc(c.text)}</button>`).join('');
-    for (const el of btns.querySelectorAll('button')) el.onclick = e => { e.stopPropagation(); if (performance.now() - storyAt < 300) return; SFX.tap(); const c = b.choice.find(x => x.id === el.dataset.c); save.story.choice[raw.id] = c.id; store(); rec.event('choice', { beat: raw.id, choice: c.id }); storyQueue.unshift({ ...b, id: raw.id + ':' + c.id, choice: null, mission: null, lines: c.lines, translated: true }); nextStory(); };
+    for (const el of btns.querySelectorAll('button')) el.onclick = e => { e.stopPropagation(); if (performance.now() - storyAt < 300) return; SFX.tap(); const c = b.choice.find(x => x.id === el.dataset.c); story.see(save, raw); save.story.choice[raw.id] = c.id; store(); rec.event('choice', { beat: raw.id, choice: c.id }); storyQueue.unshift({ ...b, id: raw.id + ':' + c.id, choice: null, mission: null, lines: c.lines, translated: true }); nextStory(); };
   } else { btns.innerHTML = `<button class="main">${t('okBtn')}</button>`; btns.firstChild.onclick = e => { e.stopPropagation(); if (performance.now() - storyAt < 300) return; SFX.tap(); nextStory(); }; }
   $('story').style.display = 'block'; storyAt = performance.now();
   btns.querySelector('button')?.focus({ preventScroll: true });
@@ -1725,7 +1731,8 @@ function missionChip() {
 let waits = [];
 function wait(sec, fn) { waits.push({ at: clock + sec, fn, g }); }
 function banner(text, sub = '') {
-  const b = $('banner'); const plate = document.createElement('span'); plate.className = 'plate'; plate.textContent = text; if (sub) { const sm = document.createElement('small'); sm.textContent = sub; plate.append(sm); } b.replaceChildren(plate);   // on a plate: a banner must read over the sign, the awning and the sky b.style.display = 'block';
+  const b = $('banner'); const plate = document.createElement('span'); plate.className = 'plate'; plate.textContent = text; if (sub) { const sm = document.createElement('small'); sm.textContent = sub; plate.append(sm); } b.replaceChildren(plate);
+  b.style.display = 'block';
   b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
   clearTimeout(banner.t); banner.t = setTimeout(() => b.classList.remove('on'), sub ? 1800 : 1000);
 }
@@ -1811,6 +1818,7 @@ addEventListener('keydown', e => {
   if (screen !== 'play' || paused) return;
   // While a story card is up, Enter and Space press its button. A held key (repeat) never does: it would pick a choice on the next card unseen.
   if ((e.key === ' ' || e.key === 'Enter') && $('story').style.display === 'block') { if (e.repeat || !e.target.closest?.('#story')) { e.preventDefault(); if (!e.repeat) $('storyBtns').querySelector('button')?.click(); } return; }
+  if (phase === 'wheel') { if (e.repeat && (e.key === ' ' || e.key === 'Enter')) e.preventDefault(); return; }
   keys.add(e.key); touched = true;
   if (e.repeat) return;
   if (phase === 'pick' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { focusTo(focusI + (e.key === 'ArrowRight' ? 1 : -1)); return; }
@@ -1853,6 +1861,7 @@ function resume() {
   if (!paused) return;
   paused = false; last = performance.now(); snd.release(); show(before === 'extra' ? 'extra' : 'play');
   for (const [id, d] of overlays) if (id !== 'fight' || (fight && !fight.over)) $(id).style.display = d; overlays = [];
+  if (phase === 'wheel') $('wheelMid').focus({ preventScroll: true });
 }
 $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
 // These buttons act on pointerdown, at once under a finger. A click from a keyboard or a switch (detail 0) does the same, once.

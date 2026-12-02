@@ -177,7 +177,7 @@ export class Hill {
       else if (now - this.emptySince > STOP_AFTER) return this.stop();
     } else this.emptySince = 0;
     let due = this.anchorTick + Math.floor((now - this.anchorAt) / TICK_MS) - 1;
-    if (due - this.sealed > MAX_BATCH) { this.stat.slips++; this.anchorTick += due - this.sealed - MAX_BATCH; due = this.sealed + MAX_BATCH; }
+    if (due - this.sealed > MAX_BATCH) { this.stat.slips++; this.anchorTick -= due - this.sealed - MAX_BATCH; due = this.sealed + MAX_BATCH; }
     while (this.sealed < due) this.seal(this.sealed + 1);
   }
 
