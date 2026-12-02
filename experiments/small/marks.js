@@ -87,6 +87,21 @@ const P = {
   vine() { const of = OF.vine, g = J('night-vine:garden') || {}, ok = v => Number(v) >= 2; return levels('vine', ok(g.stars?.[of]) ? of : Math.max(won(g.stars, of, ok), num(g.unlocked, of) - 1, num(J('night-vine:save')?.unlocked, 10) - 1)); },
   // sling-gardens { g: stars per garden from 0, at }; sling-save's stars are the first version's fifteen lessons, not these
   sling() { return levels('sling', won(J('sling-gardens')?.g, OF.sling, undefined, 0)); },
+  // The four that joined on 2026-12-02, read that day from each game's code on main. None has `of`, so the card says
+  // Played or Finished; score only has to grow with play.
+  // Two Advisors: advisors:prefs `seasons` counts every season finished, in any village (index.html finishSeason); a new
+  // village starts the season save over but not this count. The season save (advisors:season:v3, else the older v2, v1;
+  // sim.js SAVE_KEY, OLD_KEYS) lists the seasons begun, so a save with n seasons has finished n - 1, for a player from
+  // before the count. Whether the last season is done needs a replay of the sim, so the card never says Finished.
+  advisors() { const save = ['advisors:season:v3', 'advisors:season:v2', 'advisors:season:v1'].map(J).find(s => s && typeof s === 'object'), begun = Array.isArray(save?.seasons) ? save.seasons.length : 0; return { score: Math.max(num(J('advisors:prefs')?.seasons, 1e6), num(begun - 1, 8)) }; },
+  // Body Defence: one level of eight waves. defence:prefs `runs` counts runs ended, won or lost; `wins` the runs that held
+  // all eight waves (main.js). The run in progress (defence:run:v1) is not read: it is the whole sim state.
+  defence() { const p = J('defence:prefs') || {}; return { score: num(p.runs, 1e6), finished: num(p.wins, 1e6) > 0 }; },
+  // Know Each Other: pair:prefs `games` counts games played to the end (main.js); a game has no level to finish.
+  pair() { return { score: num(J('pair:prefs')?.games, 1e6) }; },
+  // Intern to CEO: intern:run:v1 { state: { stage 0..6, done } } (main.js SAVE, sim.js restore). A chapter counts once
+  // passed, and the last when the run is done. A new run replaces the save, so the count can go back to 0.
+  intern() { const st = J('intern:run:v1')?.state || {}, done = st.done === true; return { score: num(st.stage, 6) + (done ? 1 : 0), finished: done }; },
 };
 export function progress(slug) { try { return { score: 0, of: null, ...P[slug]?.() }; } catch { return { score: 0, of: null }; } }
 export const results = () => { const r = readJson('hub:results', {}); return r && typeof r === 'object' ? r : {}; };
