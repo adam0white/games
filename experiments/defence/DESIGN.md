@@ -1,4 +1,155 @@
-# Body Defence: first slice design (2026-11-30)
+# Body Defence: campaign design (round 3, 2026-12-02)
+
+Rows marked *(builder's)* are provisional: the owner has not spoken on them. The round 1 and 2 design is kept below
+and still describes the cells, the collector and the gut lining.
+
+## The owner's words (2026-12-02, after playing)
+
+"Body defence, I'm glad we have somewhat of a tower defense game now. Explain what things do. Improve/extend gameplay.
+Add variety, levels, things to do in between, story and scale. I like it, this should be build up to be a very nice and
+long tower defense game, get advantages and disadvantages of existing games to build better informed."
+
+What his play showed (two runs, a phone): he opened a pool of every kind on all eight spots, grew five times, called
+every wave early, steered the collector with taps, lost ten of 22 tissue in wave 4 and the run in wave 6 of 8 to plain
+bacteria and viruses. Nothing on screen had told him what a kind is for, what growing gives, what the signal costs or
+what a called wave brings. A scripted player built from that record (`spread` in bots.mjs) reproduces it on the round 2
+rules: 0 wins in 30 seeds, wave 6.3 reached, 66 protein carried home (his: 63), tissue 20 to 11 in wave 4.
+
+## Target table
+
+| His word | What the player decides or learns | Round 2 | This round |
+|---|---|---|---|
+| Explain what things do | Before spending: what this kind does, what it is good and weak against, what growing gives against opening another, what the signal burns. Before a wave: what comes and where. After a loss: what leaked, where, and what stops it | Nothing | A card above the field for whatever is chosen (a moving picture, one line, good against, weak against, real numbers); a first tap on a kind previews it with its ring, the second buys; the signal shows its zone and the tissue cells it will burn; the next wave's kinds, counts and gaps are drawn at the gaps and in the tray; hold on anything to inspect it; the end card names the leak and the answer; a field guide fills as things are met *(builder's)* |
+| Improve/extend gameplay | More decisions than "which kind where": a branch at the second growth, order along a path (mark before you bind), a cell that makes its neighbours faster, a rhythm to time the signal against | 3 kinds, 2 grows, 1 signal | Branches from site 2, the helper cell from site 3, capsules that need a mark first, the breath *(builder's)* |
+| Variety | New cells, pathogens and site rules, each with a counter that can be found on the screen | 3 cells, 3 pathogens, 1 map | 4 cells, 6 branches, 5 pathogens, 3 maps, 2 site rules |
+| Levels | A campaign of sites, each a different map and rule, difficulty reading one gradient | 1 | 3 built of 6 planned for the tissue rung |
+| Things to do in between | A place between sites with choices that carry forward and can be undone | None | The marrow: one remembered trait (two later), free to change before any site; three marks per site for three different ways of holding it *(builder's)* |
+| Story | Someone to care about, told in a few lines | None | One child's day; the oldest memory cell speaks two lines before a site and one after *(builder's)* |
+| Scale | Sites build to an organ, organs to a body; a held site keeps itself and feeds the next | A locked label | Marks on a held site send protein to the next site (drawn as the supply line on the map); the organ rung is shown locked with what it will be *(builder's)* |
+| Long | Hours across sittings, new things arriving steadily | 7 minutes | About 30 to 40 minutes for a first pass of three sites, more for all nine marks. Not hours yet |
+
+## Campaign plan *(builder's)*
+
+Three rungs of the owner's ladder are planned as play: tissue, organ, body. Only the tissue rung has sites this round.
+
+| # | Site | Map | Arrives here | Its counter | Third mark |
+|---|---|---|---|---|---|
+| 1 | Gut lining | Two paths that cross (the round 2 map) | Eaters, rushers, markers; bacteria, viruses, the fungus; the signal from wave 3 | Round 2's | Lean: held with five pools or fewer |
+| 2 | Airway | One long path with three bends | The **breath** (pathogens surge on the in-breath and stall on the out-breath, a 12 s rhythm drawn on the path); **capsules** (a slick coat: rushers slide off and eaters cannot grip until a marker's puff strips it); **branches** at the second growth | Markers upstream of the cells that kill; signal on the in-breath | Calm: held with at most 1 tissue lost to inflammation |
+| 3 | Skin (a scraped knee) | Three gaps that close one by one as the wound knits (after waves 3 and 6) | **Clusters** (a clump that a rusher's burst breaks into three small ones; an eater digests it whole); the **helper** cell (no attack: pools inside its ring act faster, with no burn) | Eaters for clusters; a helper where rings overlap; build for the gap that stays open | Clean: held with no tissue cell scarred |
+| 4 | Gum | planned | A film that shelters what walks under it | planned | |
+| 5 | Eye | planned | Almost no tissue to burn: the signal is nearly forbidden | planned | |
+| 6 | Tonsil | planned | The rung's exam: every kind, and the first look at the organ | planned | |
+| | **Organ rung** (locked, explained on the map) | The lymph node: the three or more held sites are its inlets | A held site keeps itself; you teach new cells from what the sites learned | | |
+| | **Body rung** (named only) | | | | |
+
+Difficulty: one gradient (`GRADE` in sim.js, kit `gradient`), read at `site.base + wave`. Site 1 starts at 0, site 2
+at 3, site 3 at 5, so each site opens a little past where the last one's middle was and late steps are small; what
+makes a later site harder is its rule and its new pathogen, not the scalar (principle 1). Site 1 is now the teaching
+site: the spread plan must be able to hold it.
+
+Marks: every site has three. **Held** (won). **Whole** (won with at least 60% of the tissue). The third is the site's
+own (table above). A run that used the second chance (below) earns Held only. No mark needs a wave called early.
+
+### Branches (from site 2; on site 1 the second growth is branch A, as in round 2)
+
+| Kind | A | B |
+|---|---|---|
+| Eater | **Pair**: a second eater | **Glutton**: one eater that digests twice as fast, does not rest, and stops the fungus in its grip instead of being dragged |
+| Rushers | **Swarm**: six cells, fast regrowth | **Net**: four cells; each one that binds leaves a net for 3 s that halves the speed of pathogens in it |
+| Markers | **Rapid**: a puff every 0.8 s | **Cloud**: a puff every 1.1 s that also tags everything within 28 units of its target; tags last 5 s |
+
+## Between sites: the marrow *(builder's)*
+
+The map shows the child's outline with the sites on it and the supply line between them. Under it, the marrow: a row
+of traits, one slot (a second at five marks). Pick before any site; change freely; nothing is spent.
+
+| Trait | Effect | Opens |
+|---|---|---|
+| Quick marrow | Rushers regrow 25% faster | Site 1 held |
+| Patient eaters | Eaters do not rest after a meal | Site 1 held |
+| Keen markers | A tag lasts 5 s (3 s) | Site 1 held |
+| Cool head | A signal burns 40% less tissue | Site 2 held |
+| Deep pockets | The collector carries 4 (3) | Four marks |
+
+Supply: each mark on the site before sends +1 starting protein (at most +3). Nothing else carries: protein, pools and
+in-run memory start fresh at every site. The baseline (no trait, no supply) must hold every site.
+
+## Story *(builder's)*
+
+One child, Mira, on one day: a plum eaten unwashed off a market stall (gut), a sneeze at the next desk (airway), a fall
+from a mulberry tree (skin). The voice is the oldest memory cell in the marrow. Two short lines sit over the top of the
+field during the first calm of a site (they never block a tap), one line on the end card. No advice, no diagnosis.
+
+## Wildcard: a second chance
+
+When a site is lost, the end card offers "Try wave N again": the run goes back to the moment that wave began (pools,
+protein, tissue as they were). A run that used it can earn Held, not the other two marks, and the card says so before
+the tap. Setting `retry` (on, off), default on. Why: the genre's known complaint that a late loss costs the whole
+level; here a first-time loss in wave 6 costs one wave.
+
+## What was taken from the blind design, and what was not
+
+A second model designed from the premise and the play digest alone. Shared core: preview before spending, a campaign in
+three tiers, marks that feed the next tier, short narration by a cell, traits picked between levels.
+Taken: its breathing rule for the airway (mine was a plain speed rule), an armoured pathogen that needs a tag first, and
+flashing the tissue a signal will burn. Not taken: eighteen levels named up front (three are built; the rest are a plan);
+permanent memory tiers earned by kills (a grind that replaces placement); a pathogen that wipes learned memory (it
+punishes the one thing that visibly grows); a cell that banks protein (the collector's job); a hold to guard the wave
+call (he calls on purpose: show him what it brings instead); a 0.75x pace.
+
+## Genre lessons used (written generically)
+
+One new idea per site with its counter shown in its first wave; every cell a role and a blind spot; branching growth
+that changes the drawing; the whole board on one screen; inspect anything for real numbers; a wave preview; calling
+early is optional and never needed for a mark; between-level upgrades are few, sidegrade-shaped and free to change; the
+map and a guide carry story and biology, never a text wall; no streaks, timers or pressure.
+
+## First slice and pass lines (written before building; bands that can fail)
+
+Sim lines run in Node over seeds 1..N (bots.mjs, check.mjs). Page lines run in a headless browser (walks/).
+
+- **L0. Old runs.** Two real `defence:run:v1` saves made by the round 2 code (fixtures/round2-lock.json) load, continue
+  under the round 2 rules and end exactly as they did there; seven bots x ten seeds give the round 2 results bit for
+  bit under `classic`. Known bad: the new wave table in place of the old must break it.
+- **L1. Do nothing loses every site, every seed. Tap one thing** (open one pool, never touch again) loses every site
+  and earns no mark.
+- **L2. The spread plan** (his play) on site 1: wins 40 to 85%, keeps at least 20 points less tissue than the sensible
+  plan, earns neither Whole nor Lean. On site 2 without growing it wins at most 25%.
+- **L3. The sensible plan** wins at least 90% on each site with no trait and no supply.
+- **L4. Sites differ.** Site 1's plan carried to sites 2 and 3 keeps at least 10 points less tissue than each site's own plan.
+- **L5. Every kind has a job on site 2 and 3**: the site's plan with one kind swapped away keeps at least 5 points less.
+- **L6. Branches are a band.** For each kind, on sites 2 and 3: A against B on the same seeds differ by at most 15
+  points of tissue, each beats the plan that stops at one growth, and for at least one kind the better branch differs
+  between the two sites or the two are within 5.
+- **L7. Capsules.** Site 2's plan with markers moved downstream of the rushers keeps at least 10 points less.
+- **L8. Clusters and the helper.** Site 3's plan with its eaters swapped for rushers keeps at least 5 points less; with
+  the helper swapped for a fourth attacking pool it keeps 0 to 12 points less (the helper pays, in a band).
+- **L9. Traits are a band.** On each site each trait keeps 0 to 12 points more tissue than no trait; no trait is best
+  on all three sites by more than 3 points.
+- **L10. Supply is a band.** Three marks of supply add at most 12 points of tissue; without it L3 still holds.
+- **L11. Marks.** On each site: Held, Whole and the third mark are each earned by some scripted plan on at least 30% of
+  seeds; the spread plan earns only Held; no plan calls a wave early to earn one.
+- **L12. Second chance.** A retried wave starts from exactly the state saved at that wave's start; a retried run cannot
+  earn Whole or the third mark. Do nothing with a second chance still loses.
+- **L13. Campaign save.** New key `defence:campaign:v1`; a broken or other-version value is refused and play starts
+  fresh; a held site, its marks and the chosen trait survive a reload; `defence:run:v1` is never written with a new
+  shape.
+- **L14. The round 2 lines** 1, 3, 6, 7, 8, 9, 10, 11, 12 still hold on site 1. Lines 2, 4, 4b and 5 are measured and
+  reported; if softening site 1 for L2 moves them, they are restated on site 2 (where the difficulty now sits) and the
+  move is written in NOTES.md.
+- **P1 (page). First minute.** Fresh storage: Play goes straight into site 1; the story lines never cover a niche; a
+  first tap on a kind shows its card and ring and spends nothing; the second tap buys.
+- **P2 (page). Inspect never eats a steer.** A hold on a pathogen shows its card and the collector's resting spot is
+  where the finger is.
+- **P3 (page). Layout.** No scroll in play and nothing outside the screen at 320x568, 390x844, 768x1024, 1280x720 and
+  844x390, English and Turkish, with the card open.
+- **P4 (page). The loss card** names what leaked and one answer; the win card shows the marks; the map shows the next
+  site open after a win and the trait row.
+
+---
+
+# Round 1 and 2 design: the first slice (2026-11-30)
 
 Source: the owner's own idea, catalogued in `docs/ideas/pkm-scan-2026-11-30.md` as B1 (Body Defence), B2 (small to
 big) and G7 (unbuilt mechanics), and the owner's 2024 prototype (read for intent only; it ended on an unfixed error and
