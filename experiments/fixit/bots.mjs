@@ -413,6 +413,25 @@ claim(fastest <= THUMB_MAX + 1, `no bot finger moved faster than ${THUMB_MAX} un
 levels();
 queueChoice();
 
+// Sweep checks (2026-12-02): hearts end at zero, a failed repair logs the time it took, a fast first pin keeps its link.
+{
+  const s = create({ seed: 6, hurry: true, regular: 0 }); let i = 0;
+  while (!s.over && i++ < 60 * 600) step(s);
+  const failedCount = s.log.filter(l => !l.ok).length;
+  claim(s.hearts === 0 && s.lost === 3 && failedCount === 3, `a three-heart shift ends at three losses (seed 6: hearts ${s.hearts}, lost ${s.lost}, failed repairs ${failedCount})`);
+}
+{
+  const s = create({ lv: levelDef(1), assisted: true }); let i = 0, ticks = 0;
+  while (!s.over && !s.log.some(l => !l.ok) && i++ < 60 * 600) { const c = s.cust; step(s); if (c === s.cust || s.log.some(l => !l.ok)) ticks++; }
+  const miss = s.log.find(l => !l.ok);
+  claim(miss && Math.abs(miss.ms - ticks * DT * 1000) < 100, `a walk-off logs the time it waited (${miss?.ms} ms logged, about ${Math.round(ticks * DT * 1000)} ms waited)`);
+}
+{
+  const def = levelDef(16), n = def.goal.fix, g = (def.stars[0] - 0.3) / (n - 1);
+  const times = Array.from({ length: n }, (_, i) => 0.3 + i * g);
+  claim(g >= RACE_FLOOR.gap && raceFrom(raceText(16, times)) !== null, `a race whose first pin comes out in 0.3 s keeps its link (level 16, later gaps ${g.toFixed(2)} s)`);
+}
+
 console.log(`\n${failed ? failed + ' claim(s) FAILED' : 'all claims hold'} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 process.exit(failed ? 1 : 0);
 
