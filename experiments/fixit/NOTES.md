@@ -765,3 +765,28 @@ runs take at least 1.47 x the floor and never less than 0.57 s between repairs, 
 then one at 30 s) is accepted; it failed before the floor. A forged link above the floor still works: this bounds
 a forgery, it does not prove a run. Race runs were already marked `race: true` in their lab record, and nothing
 ranks them.
+
+## 2026-12-02 — owner rules calls (lab-jj6s)
+
+The owner took the first option of each call. Four are built, one is a question.
+
+- **Tea in two tabs.** A shop button now buys only at the level and price it shows. If another tab bought first,
+  the click charges nothing and the shop redraws with the new price. `check.mjs` buys in tab B, then clicks tab A's
+  stale "Buy 80": the bank stays put, and the redrawn button buys the next level.
+- **A called customer waits for the bench.** Once called to the front, a hurried customer's clock stops while the
+  bench repair's "it works" moment or a walk-off plays, and runs again while a repair is being worked. A `bots.mjs`
+  claim: finishing the bench repair with one tick left serves them; one tick later they walk off. It failed before
+  (they walked off during "it works"). Other customers' clocks still run.
+- **Quick pay is one real-time deadline.** Half the full patience, counted from what the customer arrives with
+  after any skips, on either clock. The notch on the ring sits where the ring will be at that moment. A jumped
+  customer on level 2, two ticks before and after the deadline: quick / not quick both unaided and with help
+  (before: quick / quick with help).
+- **The teddy has corners.** The finger's place on the seam moves through one segment at a time. To pass a corner,
+  a finger sample must come within 18 units of it and no more than 5 units on its inner side. Moves are swept
+  in 2-unit steps, so sparse move events still count. Holding at the far end now sews 19% (was all of it); a
+  straight drag down the middle sews 20% (was 94%). A trace through the corners, with one move per corner or
+  one per unit, or cutting each corner by 4 units, still sews it all.
+- **Final chapter: not changed.** The bot table shows the slow bot clearing levels 33–44 unaided more often
+  (84/84) than levels 16–32 (27/119). But the earlier audit kept the rush levels clearable because two touch
+  testers lost level 42 on every first try. Question for the owner in lab-jj6s.
+- Friend-race rounding (lab-jj6s, the fairness note) needs versioned tick links. It is left open.
