@@ -28,6 +28,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 W.apply();
 
 // ---------- the save: one JSON blob; fields only ever grow. Keys never change once shipped.
+const STRICT_KEY = 'kitchen-strict';
 const KEY = 'kitchen-save', MUSIC_KEY = 'kitchen-music', LOOK_KEY = 'kitchen-look', PEOPLE_KEY = 'kitchen-people', PACE_KEY = 'kitchen-pace', LAG_KEY = 'kitchen-traylag', JUGGLE_KEY = 'kitchen-juggle';
 const hadSave = readJson(KEY, null) !== null;
 const save = sim.newSave();
@@ -129,13 +130,13 @@ const buzz = ms => { if (save.sound && navigator.vibrate) try { navigator.vibrat
 const rec = lab('kitchen', { lang: W.lang, notice: 'b' });
 // "More games" to the all-games page, on the menu and the day's end (kit/home.js): a player who came straight here finds the other games.
 hubLink('#menu .card', { lang: W.lang }); hubLink('#dayEnd .card', { lang: W.lang });
-const opts = settings('kitchen', { look: { values: LOOK_ORDER, def: 'diner', key: LOOK_KEY }, people: { values: ['on', 'off'], def: 'on', key: PEOPLE_KEY }, pace: { values: ['calm', 'lively', 'wild'], def: 'lively', key: PACE_KEY }, lag: { values: ['heavy', 'light'], def: 'heavy', key: LAG_KEY }, juggle: { values: ['one', 'juggle'], def: 'one', key: JUGGLE_KEY } }, { rec });
+const opts = settings('kitchen', { look: { values: LOOK_ORDER, def: 'diner', key: LOOK_KEY }, people: { values: ['on', 'off'], def: 'on', key: PEOPLE_KEY }, pace: { values: ['calm', 'lively', 'wild'], def: 'lively', key: PACE_KEY }, lag: { values: ['heavy', 'light'], def: 'heavy', key: LAG_KEY }, juggle: { values: ['one', 'juggle'], def: 'one', key: JUGGLE_KEY }, strict: { values: ['on', 'off'], def: 'on', key: STRICT_KEY } }, { rec });
 // How fast things fall. Calm is the speed before 2026-11-28. Lively grows with the story on an ordinary day and is half as fast again in a Rush.
 // Difficulty: one gradient (sim.js gradeOf). Rank and days move along it; the Pace setting and a Rush multiply rates.
 // The pace is fixed when a day or a Rush begins (paceId): changing it in the pause card applies from the next one.
 const mitts = band => (rush?.G.mitts ? sim.widen(band, sh.RELIEF.mitts) : band);   // oven mitts: wider fry and dial windows in a Rush
 let paceId = null, rushMul = null;   // rushMul: this Rush's multipliers, fixed when the shift starts
-const paceNow = () => paceId ?? opts.get('pace'), pace = () => sim.paceOf(paceNow()), paceIn = () => (rush && rushMul) || pace().day, gradeNow = (extra = 0) => sim.gradeOf(save, paceNow(), extra);
+const paceNow = () => paceId ?? opts.get('pace'), pace = () => sim.paceOf(paceNow()), paceIn = () => (rush && rushMul) || pace().day, gradeNow = (extra = 0) => sim.gradeOf(save, paceNow(), extra + (g?.critic && !rush ? sim.CRITIC.hard : 0));   // a famous chef's visit is harder
 rec.notice($('menu').firstElementChild);
 rec.toggle($('paused').firstElementChild);
 rec.toggle($('menuSetIn'));   // the switch the notice names is also one tap away on the menu, behind the cog
@@ -196,6 +197,7 @@ function labels() {
   $('people2').textContent = t(peopleOn() ? 'peopleOn' : 'peopleOff');
   $('pace2').textContent = t('pace_' + opts.get('pace'));
   $('lag2').textContent = t('lag_' + opts.get('lag'));
+  for (const id of ['strict1', 'strict2']) $(id).textContent = t('strict_' + opts.get('strict'));
   for (const id of ['juggle1', 'juggle2']) $(id).textContent = t('juggle_' + opts.get('juggle'));
   for (const id of ['juggleNote1', 'juggleNote2']) $(id).textContent = t('juggleNote_' + opts.get('juggle'));
   $('chopBtnText').textContent = t('chop'); $('wheelBtnText').textContent = t('wheelBtn');
@@ -250,13 +252,16 @@ function beginDay() {
     plan = story.forceDishes(plan, story.wantedDishes(save), menuNow);
     if (save.tier >= sim.MOOD_FROM) plan = sim.forceMoods(plan, story.wantedMoods(save));
   }
-  day = { plan, i: -1, served: 0, earned: 0, tips: 0, stars: [], seed, t0: clock, extras: 0, robbed: 0, rebels: [], line: sim.lineOn(save) ? [] : null, next: 0, arriveT: 0.3, lost: 0, pickT: 0 };
+  if (save.tutorial) plan = sim.rareGuests(plan, seed, save.tier);   // a famous chef (4% a guest) or a robber (3% a guest, from the Diner); never on the first day
+  if (criticNext && save.tutorial) { criticNext = false; const k = plan.findIndex((p, i) => i > 0 && !p.mood); if (k > 0) plan[k].critic = 1; }
+  let robAt = plan.findIndex(p => p.robber); if (robberNext && save.tutorial) { robberNext = false; robAt = 1; }
+  day = { plan, i: -1, served: 0, earned: 0, tips: 0, stars: [], seed, t0: clock, extras: 0, robbed: 0, rebels: [], robAt: robAt > 0 ? robAt : null, stolen: 0, criticTook: 0, line: sim.lineOn(save) ? [] : null, next: 0, arriveT: 0.3, lost: 0, pickT: 0 };
   // Staff come in for the shift. A guest who owes a shift may rebel at some point today.
   const rr = sim.rng(seed ^ 0xbad);
   staff.forEach(m => { m.model = null; if (m.kind === 'owed' && rr() < sim.REBEL_CHANCE) day.rebels.push({ at: 1 + Math.floor(rr() * Math.max(1, plan.length - 1)), who: m }); });
   staffIn();
   song?.start(seed);
-  rec.start({ ...tamperMark(), day: save.day, tier: save.tier, grade: +gradeNow().toFixed(2), tutorial: !save.tutorial, pace: opts.get('pace'), lag: opts.get('lag'), look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
+  rec.start({ ...tamperMark(), day: save.day, tier: save.tier, grade: +gradeNow().toFixed(2), tutorial: !save.tutorial, pace: opts.get('pace'), lag: opts.get('lag'), strict: opts.get('strict'), look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
   paused = false; snd.release(); show('play'); hud();
   if (storyBook) { const d = story.due(save, storyBook.beats); storyQueue = d.cards.slice(); storyToasts = d.toasts.slice(); for (const b of d.toasts) story.see(save, b); store(); }
   nextStory(); missionChip();
@@ -268,16 +273,17 @@ async function nextGuest() {
   if (!day.line && day.i >= day.plan.length) return endDay();
   const reb = day.rebels.find(x => x.at === day.i && staff.includes(x.who));
   if (reb) { day.rebels = day.rebels.filter(x => x !== reb); day.i--; return rebel(reb.who); }
+  if (day.robAt != null && day.i >= day.robAt) { day.robAt = null; day.i--; return robbery(); }
   if (day.line) return pickPhase();
   startGuest(day.plan[day.i], null);
 }
 // The guest at the counter. With the line, `model` is the guest already waiting in the room.
 async function startGuest(p, model) {
   const r = RECIPES[p.recipe];
-  g = { mood: p.mood ?? null, look: p.look, recipe: p.recipe, q: [], steps: r.steps.slice(), step: -1, wait: 0, extras: 0, restarts: 0, paid: 0, model: null, tut: !save.tutorial ? day.i : -1 };
+  g = { critic: p.critic ? sim.CRITIC.names[(p.critic - 1) % sim.CRITIC.names.length] : null, mood: p.critic ? null : p.mood ?? null, look: p.look, recipe: p.recipe, q: [], steps: r.steps.slice(), step: -1, wait: 0, extras: 0, restarts: 0, paid: 0, model: null, tut: !save.tutorial ? day.i : -1 };
   // A golden recipe: rare, more ingredients, a harder catch, and triple pay if every step is clean.
-  g.golden = goldenNext || (save.tutorial && save.tier >= 1 && day.i > 0 && sim.rng(day.seed * 7 + day.i * 131)() < sim.TUNE.golden);
-  goldenNext = false;
+  g.golden = !g.critic && (goldenNext || (save.tutorial && save.tier >= 1 && day.i > 0 && sim.rng(day.seed * 7 + day.i * 131)() < sim.TUNE.golden));   // a famous chef's dish is never also golden
+  if (!g.critic) goldenNext = false;
   g.need = g.golden ? Object.fromEntries(Object.entries(r.need).map(([k, n]) => [k, n + Math.max(1, Math.round(n * 0.6))])) : { ...r.need };
   const me = g;
   phase = 'enter'; art.view('serve');
@@ -297,9 +303,10 @@ function order() {
   $('ticket').style.display = 'block'; $('ticket').classList.remove('pop'); void $('ticket').offsetWidth; $('ticket').classList.add('pop');
   SFX.happy();
   if (g.tut === 0) coach(t('t1'));
+  if (g.critic) { banner(t('criticIn'), t('criticSub', { name: g.critic })); coach(t('criticRules'), 5); heartOn(true); rec.event('critic', { step: 'in', recipe: g.recipe }); }
   if (g.mood) { g.model?.bubble.show(null, g.mood); coach(t('mood_' + g.mood), 3); later(1100, () => { if (g?.model && phase === 'order') g.model.bubble.show(art.thumb(dishModel(g.recipe))); }); }
-  wheelBtn(wheelOn() || (wheelSoon() ? 'locked' : false));
-  wait(g.tut === 0 ? 2.2 : g.mood ? 3.2 : wheelOn() ? 1.6 : 1.1, () => { if (phase !== 'order') return; wheelBtn(false); if (storyOpen()) pendingCatch = g; else startCatch(); });
+  wheelBtn(!g.critic && (wheelOn() || (wheelSoon() ? 'locked' : false)));
+  wait(g.tut === 0 ? 2.2 : g.critic ? 3.6 : g.mood ? 3.2 : wheelOn() ? 1.6 : 1.1, () => { if (phase !== 'order') return; wheelBtn(false); if (storyOpen()) pendingCatch = g; else startCatch(); });
 }
 function dishModel(id) { const r = RECIPES[id]; if (r.dish) return r.dish; if (r.bowl) return 'bowl'; const first = Object.keys(r.need)[0]; return ING[first]?.chop ?? ING[first]?.model ?? 'carrot'; }
 const itemModel = id => (ING[id] ?? JUNK[id]).model;
@@ -308,9 +315,9 @@ const itemModel = id => (ING[id] ?? JUNK[id]).model;
 function startCatch() {
   phase = 'catch'; art.view('catch');
   const tutorial = g.tut === 0 ? 'first' : g.tut >= 1 ? true : false;
-  g.catch = sim.newCatch({ need: g.need, hard: sim.hardness(save) + (g.golden ? 2.5 : 0), trayLevel: save.built.tray, twist: sim.twistFor(save.tier), seed: day.seed + day.i * 101 + g.restarts * 7, tutorial, speed: pace().day.catch, ease: pace().x });
+  g.catch = sim.newCatch({ need: g.need, hard: sim.hardness(save) + (g.golden ? 2.5 : 0) + (g.critic ? sim.CRITIC.hard : 0), trayLevel: save.built.tray, twist: sim.twistFor(save.tier), seed: day.seed + day.i * 101 + g.restarts * 7, tutorial, speed: pace().day.catch, ease: pace().x });
   g.catchT0 = clock;
-  banner(g.golden ? t('golden') : t('catch'), g.golden ? t('goldenSub') : '');
+  banner(g.critic ? t('criticIn') : g.golden ? t('golden') : t('catch'), g.critic ? t('criticRules') : g.golden ? t('goldenSub') : '');
   if (g.tut === 0) coach(t('t2'), 4); else if (g.tut === 1) coach(t('t6'), 6); else coach(null);
   ticket();
 }
@@ -385,11 +392,13 @@ function extraCard() {
   const can = save.coins >= cost;
   $('payOn').innerHTML = `<i class="coin"></i> ${t(can ? 'pay' : 'payPoor', { n: cost })}`;
   $('payOn').disabled = !can;
-  $('extraNote').textContent = t('extraNote');
+  $('extraNote').textContent = g.critic ? t(g.restarts >= sim.CRITIC.restarts ? 'criticNoMore' : 'criticOneMore') : t('extraNote');
+  $('restart').textContent = g.critic && g.restarts >= sim.CRITIC.restarts ? t('criticGiveUp') : t('restartCatch');
   show('extra');
 }
 $('restart').addEventListener('click', () => {
   if (!g?.catch) return;
+  if (g.critic && g.restarts >= sim.CRITIC.restarts) { show('play'); clearCatch(); return criticFail(); }   // one Catch again for a famous chef
   SFX.tap(); g.restarts++;
   sim.restartCatch(g.catch); clearCatch(); ticket();
   show('play'); banner(t('catch'));
@@ -412,7 +421,7 @@ function ticket(bumped = null) {
   if (!g) return;
   const r = RECIPES[g.recipe], c = g.catch;
   $('ticket').classList.toggle('gold', !!g.golden);
-  $('ticketHead').innerHTML = `${g.golden ? `<b class="goldTag">${t('golden')}</b>` : ''}<img alt="" src="${art.thumb(dishModel(g.recipe))}"><span>${t('r_' + g.recipe)}</span>`;
+  $('ticketHead').innerHTML = `${g.golden ? `<b class="goldTag">${t('golden')}</b>` : ''}${g.critic ? `<b class="goldTag">⭐ ${esc(g.critic)}</b>` : ''}<img alt="" src="${art.thumb(dishModel(g.recipe))}"><span>${t('r_' + g.recipe)}</span>`;
   $('ticketRows').innerHTML = Object.entries(g.need).map(([id, n]) => {
     const got = Math.min(n, c?.got[id] ?? 0);
     return `<div class="trow${got >= n ? ' done' : ''}${bumped === id ? ' bump' : ''}"><img alt="" src="${art.thumb(itemModel(id))}"><span class="n">${c ? `${got}/${n}` : n}</span><span>${many(id, n).replace(/^\d+ /, '')}</span></div>`;
@@ -649,7 +658,7 @@ function stopMicro() {
 // Blend: tap fast to fill the jug before it settles.
 function startBlend() {
   phase = 'blend'; art.view('blend');
-  cook = { kind: 'blend', taps: 0, need: sim.blendTaps(save.built.blender, save.tier), fill: 0, t0: clock };
+  cook = { kind: 'blend', taps: 0, need: sim.blendTaps(save.built.blender, save.tier) + (g?.critic && !rush ? 4 : 0), fill: 0, t0: clock };
   banner(t('blend'), t('blendSub')); gauge('blend');
   if ((g.tut >= 0 && !save.tutorial) || (g.rush && (rushSave.plays ?? 0) < 2)) coach(t('blendSub'), g.rush ? 5 : 0);
 }
@@ -663,7 +672,7 @@ function tapBlend() {
 function stepBlend(dt) { if (cook.over) return; cook.fill = Math.max(0, cook.fill - dt * 0.06); gaugeSet(cook.fill, null); }
 
 function finishStep(kind, q) {
-  cook.over = true; g.q.push(q);
+  cook.over = true; g.q.push(q); (g.cooked ??= []).push([kind, q]);   // g.q starts with the catch; g.cooked is the cook steps alone
   const word = kind === 'fry' && q === 0 ? 'burnt' : q >= 0.9 ? 'perfect' : q >= 0.6 ? 'good' : 'ok';
   if (word === 'burnt') { SFX.burnt(); art.steam(new art.THREE.Vector3(PAN.x, TOP + 0.15, PAN.z), 8); } else SFX.good();
   banner(t(word)); coach(null); fingerOff();
@@ -690,6 +699,7 @@ function plate() {
 }
 function serve() {
   phase = 'serve';
+  if (g.critic && !sim.criticPleased(g.q)) return wait(0.6, criticFail);
   slide = { from: dish.position.clone(), to: new art.THREE.Vector3(2.9, TOP, 0.42), t: 0 };
   const q = g.q.reduce((a, b) => a + b, 0) / g.q.length;
   g.bill = sim.bill(save, g.recipe, q, g.wait);
@@ -702,6 +712,9 @@ function serve() {
     g.goldenWon = g.extras === 0 && g.paid === 0 && g.q.every(x => x >= 0.75);
     if (g.goldenWon) { g.bill.price *= 3; g.bill.tip *= 3; g.bill.total = g.bill.price + g.bill.tip; }
   }
+  if (g.critic) { g.bill.price *= sim.CRITIC.pay; g.bill.tip *= sim.CRITIC.pay; g.bill.total = g.bill.price + g.bill.tip; g.bill.thrown = false; heartOn(false); banner(t('criticWon'), t('criticWonSub', { name: g.critic, n: sim.CRITIC.pay })); flash(); SFX.star(); rec.event('critic', { step: 'won', coins: g.bill.total }); }
+  // Strict guests (a setting, on by default; tester t1, 2026-12-01): a pan, microwave or blender step off the green comes back in your face, at half the price.
+  else if (save.tutorial && opts.get('strict') === 'on' && sim.strictMissed(g.cooked ?? [])) { g.bill.thrown = true; g.bill.strict = true; g.bill.price = sim.halfOf(g.bill.price); g.bill.total = g.bill.price; }
   wait(0.6, () => (g.bill.thrown ? thrown() : payUp()));
 }
 // The guest is happy (or at least paying): stars, the total keyed in, then the register.
@@ -771,7 +784,7 @@ function flyCoin(from, to, done) {
 
 // ---------- the end of a day
 function endDay() {
-  lastMode = 'day';
+  lastMode = 'day'; heartOn(false);
   showFocus(false);
   phase = 'idle'; g = null; $('line').style.display = 'none';
   const first = !save.tutorial;
@@ -790,7 +803,7 @@ function endDay() {
   rec.end('day', { day: save.day - 1, tier: save.tier, served: day.served, coins: day.earned + day.tips, stars });
   $('dayTitle').textContent = t('dayDone', { n: save.day - 1 });
   $('dayStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
-  $('ledger').innerHTML = `<tr><td>${t('served')}</td><td>${day.served}</td></tr><tr><td>${t('earned')}</td><td>${day.earned}</td></tr><tr><td>${t('tips')}</td><td>${day.tips}</td></tr>${day.lost ? `<tr><td>${t('walkouts')}</td><td>${day.lost}</td></tr>` : ''}${day.robbed ? `<tr><td>${t('robbed')}</td><td>${day.robbed}</td></tr>` : ''}${wages ? `<tr><td>${t('wages')}</td><td>−${wages}</td></tr>` : ''}<tr class="total"><td><i class="coin"></i></td><td>${save.coins}</td></tr>`;
+  $('ledger').innerHTML = `<tr><td>${t('served')}</td><td>${day.served}</td></tr><tr><td>${t('earned')}</td><td>${day.earned}</td></tr><tr><td>${t('tips')}</td><td>${day.tips}</td></tr>${day.lost ? `<tr><td>${t('walkouts')}</td><td>${day.lost}</td></tr>` : ''}${day.robbed ? `<tr><td>${t('robbed')}</td><td>${day.robbed}</td></tr>` : ''}${day.stolen ? `<tr><td>${t('stolen')}</td><td>−${day.stolen}</td></tr>` : ''}${day.criticTook ? `<tr><td>${t('criticTookRow')}</td><td>−${day.criticTook}</td></tr>` : ''}${wages ? `<tr><td>${t('wages')}</td><td>−${wages}</td></tr>` : ''}<tr class="total"><td><i class="coin"></i></td><td>${save.coins}</td></tr>`;
   $('dayLine').textContent = first ? t('t7') : '';
   $('dayMissions').innerHTML = fin.map(o => `<li class="won">✓ ${esc(doneText(o))} <b>+${o.reward}</b></li>`).join('') + (save.story?.open ?? []).slice(0, 3).map(o => `<li>${esc(storyMissionText(o))} <b>${story.progress(o)}</b></li>`).join('');
   coach(null); fingerOff(); gauge(null);
@@ -979,12 +992,12 @@ function walkOut(e) {
   renderLine();
 }
 function stepLine(dt) {
-  if (!day?.line || storyOpen() || $('fight').style.display === 'flex') return;
+  if (!day?.line || storyOpen() || $('fight').style.display === 'flex' || phase === 'robber') return;
   if (day.next < day.plan.length && day.line.length < sim.lineSeats(save)) {
     if (phase === 'pick' && !day.line.length) day.arriveT = Math.min(day.arriveT, 0.6);
     if ((day.arriveT -= dt) <= 0) { day.arriveT = day.next < sim.LINE_OPEN - 1 ? 1.2 : sim.arriveEvery(save.tier); arrive(); }
   }
-  for (const e of sim.stepLine(day.line, dt)) walkOut(e);
+  for (const e of sim.stepLine(day.line.filter(x => !x.p.critic), dt)) walkOut(e);   // a famous chef waits as long as it takes: they cannot be dodged
   if (phase === 'pick') {
     if (lineDue()) return endDay();
     if (day.line.length && !day.looking && (day.pickT += dt) > sim.AUTO_CALL) callGuest(sim.nextInLine(day.line));
@@ -1007,7 +1020,7 @@ function renderLine() {
   const el = $('line');
   if (!day?.line || screen !== 'play') { el.style.display = 'none'; showFocus(false); return; }
   el.style.display = 'flex'; el.classList.toggle('mini', phase !== 'pick');
-  el.innerHTML = day.line.map((e, i) => `<button data-i="${i}" class="${e.p.mood ? 'mood' : ''}"><img alt="" src="${art.thumb(dishModel(e.p.recipe))}"><span class="nm">${esc(t('r_' + e.p.recipe))}</span><span class="pr"><i class="coin"></i>${sim.bill(save, e.p.recipe, 1, 0).price}${e.p.mood ? ' ' + MOOD_ICON[e.p.mood] : ''}</span><span class="pat"><i></i></span></button>`).join('');
+  el.innerHTML = day.line.map((e, i) => `<button data-i="${i}" class="${e.p.mood ? 'mood' : ''}"><img alt="" src="${art.thumb(dishModel(e.p.recipe))}"><span class="nm">${esc(t('r_' + e.p.recipe))}</span><span class="pr"><i class="coin"></i>${sim.bill(save, e.p.recipe, 1, 0).price}${e.p.mood ? ' ' + MOOD_ICON[e.p.mood] : ''}${e.p.critic ? ' ⭐' : ''}</span><span class="pat"><i></i></span></button>`).join('');
   [...el.children].forEach((b, i) => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); callGuest(day.line[i]); }));
   lineBars();
 }
@@ -1099,8 +1112,8 @@ function thrown() {
   m?.play('attack-melee-right', true); m?.bubble.show(null, 'rude');
   g.bill.tip = 0; g.bill.total = g.bill.price;
   later(320, () => { SFX.splat(); splat(); art.shake(0.9); buzz([40, 30, 60]); if (dish) { art.world.remove(dish); dish = null; } });
-  banner(t('thrown'), wheelOn() ? t('thrownSub') : '');
-  rec.event('thrown', { recipe: g.recipe, mood: g.mood });
+  banner(t('thrown'), g.bill.strict ? t('strictSub', { n: g.bill.price }) : wheelOn() ? t('thrownSub') : '');
+  rec.event('thrown', { recipe: g.recipe, mood: g.mood, strict: g.bill.strict ? 1 : 0 });
   wait(1.1, () => { if (phase !== 'thrown') return; if (wheelOn()) openWheel('payback'); else payUp(); });
 }
 function splat() {
@@ -1163,6 +1176,84 @@ function rebel(who) {
   }));
 }
 
+
+
+// ---------- rare visitors (tester t1, 2026-12-01): a famous chef tastes your food; a robber comes in.
+let criticNext = false, robberNext = false;
+// The heartbeat while a famous chef is in: a red pulse at the screen's edge and a heart, with a lub-dub (sound on).
+const heart = { on: false, t: 0 };
+function heartOn(on) { heart.on = on; heart.t = 0; $('heart').style.display = on ? 'block' : 'none'; }
+function stepHeart(dt) {
+  if (!heart.on) return;
+  if ((heart.t -= dt) > 0) return;
+  const fast = phase === 'catch' || phase === 'fry' || phase === 'micro' || phase === 'blend' || phase === 'chop';
+  heart.t = fast ? 0.5 : 0.75;
+  tone(62, 0.11, 0.22, 'sine', -20); later(150, () => { if (heart.on) tone(52, 0.13, 0.16, 'sine', -15); });
+  buzz(12);
+  if (!calm) { const el = $('heart'); el.classList.remove('beat'); void el.offsetWidth; el.classList.add('beat'); }
+}
+// Not pleased: the chef takes half your coins and leaves. Nothing is paid for the dish.
+function criticFail() {
+  if (!g?.critic || phase === 'verdict') return;
+  phase = 'verdict'; heartOn(false); art.view('serve'); coach(null); gauge(null);
+  const n = sim.halfOf(save.coins);
+  save.coins -= n; day.criticTook += n; store(); hud();
+  if (dish) { art.world.remove(dish); dish = null; }
+  g.model?.play('attack-melee-right', true); g.model?.bubble.show(null, 'angry');
+  SFX.wrong(); art.shake(0.6); buzz([60, 40, 80]);
+  banner(t('criticLost'), t('criticTook', { name: g.critic, n }));
+  floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, `−${n}`, 'bad');
+  rec.event('critic', { step: 'lost', took: n, restarts: g.restarts });
+  wait(1.8, leaveNow);
+}
+// A robber walks in between guests. Three ways to deal with them.
+let robber = null;
+function robberCard(on) { $('robber').style.display = on ? 'flex' : 'none'; }
+async function robbery() {
+  phase = 'robber'; g = null; art.view('serve'); $('ticket').style.display = 'none';
+  const me = day, take = sim.halfOf(save.coins), till = Math.min(save.coins, day.earned + day.tips);
+  robber = { take, till, model: null };
+  SFX.crash(); art.shake(0.5);   // the card carries the words
+  rec.event('robber', { step: 'in', coins: save.coins });
+  const m = await art.guest(7);
+  if (me !== day || !robber) { if (m) m.gone = true; return; }
+  robber.model = m;
+  if (m) { m.speed = 3.4; art.walkTo(m, 3.25, 0.95, () => { m.face = -Math.PI * 0.6; m.play('attack-melee-right'); }); }
+  $('robTill').textContent = t('robTill', { n: till }); $('robLine').textContent = t('robLine', { n: take });
+  robberCard(true); $('rob_fight').focus({ preventScroll: true });
+  heartOn(true);
+}
+function robbed(n, how) {
+  n = Math.min(n, save.coins); save.coins -= n; day.stolen += n; store(); hud();
+  if (n) { floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, `−${n}`, 'bad'); SFX.jingle(); }
+  rec.event('robber', { step: how, took: n });
+}
+function robberGone(won) {
+  heartOn(false);
+  const m = robber?.model; robber = null;
+  if (m) { m.speed = 4.4; m.play('sprint'); art.walkTo(m, 6.5, 1.6, () => { m.gone = true; }); }
+  wait(1.3, () => { if (day && phase === 'robber') nextGuest(); });
+}
+function robChoice(id) {
+  if (!robber || paused || phase !== 'robber') return;
+  robberCard(false); SFX.tap();
+  if (id === 'give') { robbed(robber.till, 'gave'); banner(t('robGave', { n: robber.till })); return robberGone(false); }
+  if (id === 'alarm') {
+    SFX.ding(); later(200, () => SFX.ding());
+    const ok = Math.random() < 0.5;
+    if (ok) { banner(t('robAlarmOk')); rec.event('robber', { step: 'alarm', took: 0 }); } else { banner(t('robAlarmNo', { n: robber.take })); robbed(robber.take, 'alarmFailed'); }
+    return robberGone(ok);
+  }
+  // fight: tap faster than they swing. Win: they drop a reward and run. Lose: they take half.
+  heartOn(false);
+  fightStart(won => {
+    if (!robber) return;
+    if (won) { const n = 10 + 6 * save.tier; save.coins += n; store(); hud(); banner(t('robWon', { n })); floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, `+${n}`, 'gold'); rec.event('robber', { step: 'fightWon', reward: n }); robber.model?.play('die', true); }
+    else { banner(t('robLost', { n: robber.take })); robbed(robber.take, 'fightLost'); }
+    robberGone(won);
+  });
+}
+for (const id of ['fight', 'give', 'alarm']) $('rob_' + id).addEventListener('click', e => { e.stopPropagation(); robChoice(id); });
 
 // ---------- the Rush shift: one shift on a clock with one shared sky. The rules are in shift.js.
 // Every seated guest's food falls at once, two things at a time and far apart. The ring round a falling thing is the
@@ -1821,6 +1912,8 @@ addEventListener('keydown', e => {
   // While a story card is up, Enter and Space press its button. A held key (repeat) never does: it would pick a choice on the next card unseen.
   if ((e.key === ' ' || e.key === 'Enter') && $('story').style.display === 'block') { if (e.repeat || !e.target.closest?.('#story')) { e.preventDefault(); if (!e.repeat) $('storyBtns').querySelector('button')?.click(); } return; }
   if (phase === 'wheel') { if (e.repeat && (e.key === ' ' || e.key === 'Enter')) e.preventDefault(); return; }
+  // The robber's card: its focused button takes Enter and Space; 1, 2, 3 pick fight, till, alarm.
+  if (phase === 'robber' && $('robber').style.display === 'flex') { if (!e.repeat && '123'.includes(e.key)) robChoice(['fight', 'give', 'alarm'][Number(e.key) - 1]); else if ((e.key === ' ' || e.key === 'Enter') && !e.target.closest?.('#robber')) e.preventDefault(); return; }
   keys.add(e.key); touched = true;
   if (e.repeat) return;
   if (phase === 'pick' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { focusTo(focusI + (e.key === 'ArrowRight' ? 1 : -1)); return; }
@@ -1854,7 +1947,7 @@ function pause() {
   // Settings a player has not met yet stay out of the way: the Rush rows until a Rush, the heavy-tray rows until the first rank-up.
   { const rushMet = !!rush || (rushSave.plays ?? 0) > 0, trayMet = save.tier > 0; $('juggleRow2').style.display = $('juggleNote2').style.display = rushMet ? '' : 'none'; $('lag2').style.display = $('trayNote2').style.display = trayMet ? '' : 'none'; }
   // The fist fight and the Manners Wheel sit above the pause card: hide them while paused, so Resume and Quit can be tapped.
-  overlays = ['wheel', 'fight'].filter(id => $(id).style.display && $(id).style.display !== 'none').map(id => [id, $(id).style.display]); for (const [id] of overlays) $(id).style.display = 'none';
+  overlays = ['wheel', 'fight', 'robber'].filter(id => $(id).style.display && $(id).style.display !== 'none').map(id => [id, $(id).style.display]); for (const [id] of overlays) $(id).style.display = 'none';
   if (cook?.kind === 'fry') { const was = cook.held; cook.held = false; if (was && !rush?.away && cook.d >= 0.04 && !cook.over && !(cook.grace > 0)) cook.grace = FRY_GRACE; }   // a pause is a lift: the grace runs on the game clock after resume
   $('quitNote').textContent = t(rush ? 'quitNoteRush' : 'quitNote');
   show('paused');
@@ -1871,7 +1964,7 @@ document.addEventListener('click', e => { const b = e.detail === 0 && e.target.c
 $('pause').addEventListener('click', e => { e.preventDefault(); pause(); });
 $('resume').addEventListener('click', resume);
 $('quit').addEventListener('click', () => {
-  paused = false; snd.release(); overlays = []; closeWheel();
+  paused = false; snd.release(); overlays = []; closeWheel(); heartOn(false); robberCard(false); if (robber?.model) robber.model.gone = true; robber = null;
   if (rush) rec.end('left', { mode: 'rush', night: rush.night, tier: save.tier, t: Math.round(rush.t), served: rush.served, coins: rush.coins });
   else if (day && g) rec.end('left', { day: save.day, tier: save.tier, served: day.served, guest: day.i });
   if (g?.model) g.model.gone = true;
@@ -1889,6 +1982,7 @@ for (const id of ['sound1', 'sound2']) $(id).addEventListener('click', () => { s
 for (const id of ['music1', 'music2']) $(id).addEventListener('click', () => { musicOn = !musicOn; write(MUSIC_KEY, musicOn ? '1' : '0'); settingChanged('music', !musicOn, musicOn); labels(); });
 $('pace2').addEventListener('click', () => { const v = ['calm', 'lively', 'wild'], i = v.indexOf(opts.get('pace')); opts.set('pace', v[(i + 1) % v.length]); SFX.tap(); labels(); });   // takes effect at the next catch
 for (const id of ['juggle1', 'juggle2']) $(id).addEventListener('click', () => { opts.set('juggle', opts.get('juggle') === 'one' ? 'juggle' : 'one'); SFX.tap(); labels(); });   // takes effect from the next Rush
+for (const id of ['strict1', 'strict2']) $(id).addEventListener('click', () => { opts.set('strict', opts.get('strict') === 'on' ? 'off' : 'on'); SFX.tap(); labels(); });   // strict guests: a missed green comes back in your face at half pay
 $('lag2').addEventListener('click', () => { opts.set('lag', opts.get('lag') === 'heavy' ? 'light' : 'heavy'); SFX.tap(); labels(); });   // light: the tray follows as it does on day one, at any rank
 $('people2').addEventListener('click', () => { opts.set('people', peopleOn() ? 'off' : 'on'); if (!peopleOn()) clearPeople(); else if (rush) syncPeople(); SFX.tap(); labels(); });
 for (const id of ['look1', 'look2']) $(id).addEventListener('click', () => {
@@ -1938,6 +2032,7 @@ function frame(now) {
     else if (phase === 'chop' && cook) { if (cook.slide) stepChop(dt); stepKnife(dt); }
     else if (phase === 'blend' && cook) stepBlend(dt);
     if (fight) stepFight(dt);
+    stepHeart(dt);
     stepLine(dt);
     if (rush) stepRush(dt);
     if (!(g && phase === 'catch')) { const bar = $('patience').firstElementChild; bar.style.transform = ''; bar.style.background = ''; }
@@ -1972,7 +2067,7 @@ hint(canvas, {
 // Defined once the 3D kitchen has loaded, so checks that reload the page wait for the models first.
 window.kitchenState = () => art && peopleIn && ({
   screen, paused, t: +clock.toFixed(3), phase, coins: save.coins, tier: save.tier, day: save.day, tray: +trayX.toFixed(3), lean: +art.tray.lean.toFixed(4), sound: save.sound,
-  built: { ...save.built }, tutorial: save.tutorial, served: save.served, touched, ready: !!art, recipe: g?.recipe ?? null,
+  built: { ...save.built }, tutorial: save.tutorial, served: save.served, strict: opts.get('strict'), touched, ready: !!art, recipe: g?.recipe ?? null,
   guest: day?.i ?? -1, guests: day?.plan.length ?? 0, need: g?.catch ? { ...g.catch.need } : null, got: g?.catch ? { ...g.catch.got } : null,
   extra: g?.catch?.extra?.id ?? null, items: g?.catch ? g.catch.items.map(it => ({ id: it.id, x: it.x, y: it.y })) : [], half: g?.catch?.half ?? 0,
   grade: gradeNow(), rushX: rush ? rushMul : null, cook: cook ? { kind: cook.kind, over: !!cook.over, d: cook.d, p: cook.p, band: cook.band, rate: cook.rate, speed: cook.speed, slow: cook.slow, reach: cook.reach, fill: cook.fill, left: cook.pieces?.filter(p => !p.done).length, misses: cook.misses ?? 0, striking: !!cook.strike, cuts: cook.pieces?.reduce((n, p) => n + p.cuts, 0), xs: cook.pieces?.map(p => p.done ? null : [p.m.position.x, p.m.position.z]), aim } : null, q: g?.q,
@@ -1997,13 +2092,17 @@ window.kitchenRush = (seed, night, mission, rung) => { if (screen !== 'menu' && 
 window.kitchenRushAct = (n, id, won = true) => { const e = rush?.line.find(x => x.n === n); if (!e || phase !== 'sky' || actsFor) return false; openActs(e); if (actsFor !== e) return false; actsAt = 0; doAct(id); if (id === 'fight' && fight) window.kitchenFight(won); return true; };
 window.kitchenSkipCatch = () => { skipCatch = true; };
 window.kitchenGolden = () => { goldenNext = true; };
+window.kitchenCritic = () => { criticNext = true; };
+window.kitchenExtra = () => { const c = g?.catch; if (phase !== 'catch' || !c || c.extra) return false; c.extra = { id: 'bones', n: -1 }; c.tray.push(c.extra); extraCard(); return true; };   // an unwanted catch, now   // the next day has a famous chef as its second guest
+window.kitchenRobber = () => { robberNext = true; };   // the next day has a robber after its first guest
+window.kitchenRareState = () => ({ phase, critic: g?.critic ?? null, heart: heart.on, robber: $('robber').style.display, coins: save.coins, stolen: day?.stolen ?? 0, criticTook: day?.criticTook ?? 0, thrown: !!g?.bill?.thrown, strict: !!g?.bill?.strict, price: g?.bill?.price ?? null, q: g?.q ?? null, steps: g?.steps ?? null, fry: cook?.kind === "fry" ? +cook.d.toFixed(2) : null, held: !!cook?.held, robAt: day?.robAt ?? null, i: day?.i ?? null, plan: day?.plan?.map(p => (p.critic ? "C" : "") + (p.robber ? "R" : "") + p.recipe) ?? null });
 window.kitchenAlive = () => { if (g?.catch) { g.catch.got = {}; g.catch.tray = []; g.catch.done = false; } };
 // For checks: how far the lowest chop piece or settled bit sits above the board's top (negative is inside the board).
 window.kitchenChopLow = () => cook?.kind === 'chop' ? { flying: cook.bits.filter(b => b.t > 0 && b.t < 1 && b.m.position.y > b.y0 + 0.005).length, pieces: cook.pieces.filter(p => !p.done).map(p => ({ id: p.id, low: +(lowOf(p.m) - boardTop()).toFixed(4) })), bits: cook.bits.filter(b => { if (b.t < 1) return false; const bb = new art.THREE.Box3().setFromObject(art.board); return b.m.position.x > bb.min.x && b.m.position.x < bb.max.x && b.m.position.z > bb.min.z && b.m.position.z < bb.max.z; }).map(b => +(lowOf(b.m) - boardTop()).toFixed(4)) } : null;
 // For checks: every ingredient laid on the board the old way (a fixed height) and seated; lowest point above the board top.
 window.kitchenBoardFit = () => Object.keys(ING).map(id => { const m = lie(art.item(itemModel(id), 0.24)); m.position.set(0, TOP + 0.045, 0.12); const old = +(lowOf(m) - boardTop()).toFixed(4); seat(m); return { id, old, now: +(lowOf(m) - boardTop()).toFixed(4) }; });
 // Runs driven by a test hook or a test URL are marked in the lab record, so they never count as ordinary play.
-for (const k of ['kitchenWheel', 'kitchenFight', 'kitchenCall', 'kitchenThrow', 'kitchenMood', 'kitchenRush', 'kitchenRushAct', 'kitchenSkipCatch', 'kitchenGolden', 'kitchenAlive']) {
+for (const k of ['kitchenWheel', 'kitchenFight', 'kitchenCall', 'kitchenThrow', 'kitchenMood', 'kitchenRush', 'kitchenRushAct', 'kitchenSkipCatch', 'kitchenGolden', 'kitchenAlive', 'kitchenCritic', 'kitchenRobber', 'kitchenExtra']) {
   const f = window[k]; if (typeof f !== 'function') continue;
   window[k] = (...a) => { if (!tampered) { tampered = true; rec.event('hook', { id: k }); } return f(...a); };
 }

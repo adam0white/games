@@ -357,6 +357,26 @@ export function dayPlan(save, seed) {
   }
   return out;
 }
+// ---------- rare visitors (tester t1, 2026-12-01). Each guest after the first has a small chance to be a famous chef who tastes
+// the food (CRITIC.chance) or a robber (ROBBER.chance). Drawn from their own seeded stream, so dishes and moods stay as they were.
+// The famous chefs are invented; none is a real person.
+export const CRITIC = { chance: 0.04, hard: 2.5, restarts: 1, pay: 3, take: 0.5, names: ['Chef Blaze Marlowe', 'Chef Rosa Thunder', 'Chef Kenji Stormpot', 'Chef Vivi Saucier'] };
+export const ROBBER = { chance: 0.03, take: 0.5, from: 1 };
+export function rareGuests(plan, seed, tier = 0) {
+  const r = rng(seed ^ 0xc41c), out = plan.map(p => ({ ...p }));
+  let robber = false;   // at most one robbery a day
+  for (let i = 1; i < out.length; i++) {
+    const a = r(), b = r(), n = r();
+    if (!out[i].mood && a < CRITIC.chance) out[i].critic = 1 + Math.floor(n * CRITIC.names.length);   // a guest with a mood stays themselves
+    if (!robber && tier >= ROBBER.from && b < ROBBER.chance) { out[i].robber = true; robber = true; }
+  }
+  return out;
+}
+// The famous chef is pleased only by a three-star dish with nothing burnt.
+export const criticPleased = qs => qs.length > 0 && !qs.some(q => q === 0) && dishStars(qs.reduce((a, b) => a + b, 0) / qs.length) === 3;
+// Strict guests (a setting, on by default): a pan, microwave or blender step that missed the green comes back in your face, at half the price.
+export const strictMissed = cooked => cooked.some(([kind, q]) => kind !== 'chop' && q < 1);   // cooked: [kind, quality] for each cook step
+export const halfOf = n => Math.floor(n * 0.5);
 export const MOOD_FROM = 2;
 export const MOODS = ['rude', 'picky', 'sneaky'];
 // Make sure today has a guest of each mood an open mission asks for (skipping the first guest).
