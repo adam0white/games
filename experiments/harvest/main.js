@@ -783,11 +783,9 @@ function drawVerge() {
         g.fillStyle = refused ? '#f6c3b8' : '#ffffff'; rrect(g, -bw / 2, by, bw, bh, 12); g.fill(); g.strokeStyle = C.ink; g.lineWidth = 2; g.stroke();
         g.beginPath(); g.moveTo(-5, by + bh - 1); g.lineTo(0, by + bh + 6); g.lineTo(5, by + bh - 1); g.fillStyle = refused ? '#f6c3b8' : '#ffffff'; g.fill();
         if (refused) { person(g, -bw * 0.15, by + bh / 2 + 3, 8, RIVAL[sl.id], { face: Math.PI / 2 }); g.strokeStyle = C.red; g.lineWidth = 3; g.beginPath(); g.moveTo(-bw * 0.15 - 9, by + 3); g.lineTo(-bw * 0.15 + 9, by + bh - 3); g.moveTo(-bw * 0.15 + 9, by + 3); g.lineTo(-bw * 0.15 - 9, by + bh - 3); g.stroke(); }
-        else {
-          grain(g, -bw / 2 + 12, by + bh / 2, 15); text(`${HELP[sl.id].price}`, -bw / 2 + 22, by + bh / 2 + 1, 15, '#ffe08a', 'left');
-          // what they will do, before hiring (2026-12-02: the job showed only once hired, and a hire can close a rival's offer)
-          job(g, sl.id, bw / 2 - 13, by + bh / 2, 17);
-        }
+        else { grain(g, -9, by + bh / 2, 15); text(`${HELP[sl.id].price}`, 1, by + bh / 2 + 1, 15, '#ffe08a', 'left'); }
+        // what they will do, before hiring (2026-12-02: the job showed only once hired, and a hire can close a rival's offer)
+        if (!refused) job(g, sl.id, w * 0.3, -h * 0.05, Math.min(18, w * 0.3));
         // their reason, by picture only, beside them
         reason(g, sl.id, w * 0.3, h * 0.2, Math.min(22, w * 0.28));
       } else { text(t('home'), 0, -h * 0.25, 14, '#fff4dc'); }
