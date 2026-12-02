@@ -225,6 +225,8 @@ export async function armDays(storage, now, later = null, replace = false) {
   if (!replace) { if (typeof storage.getAlarm !== 'function') return; const set = await storage.getAlarm(); if (set !== null && set <= at) return; }
   await storage.setAlarm(at);
 }
+// From a request: a sweep that fails is logged and never fails the answer (the alarm still retries it).
+export const armQuietly = (storage, now) => armDays(storage, now).catch(error => console.error(error));
 const shownRow = r => (r.b ? { n: r.n, s: r.s, b: 1 } : { n: r.n, s: r.s });
 /** A run ticket: the run's random id and the time it started. Old tickets go; a full table drops its oldest to make room.
  * (Until 2026-12-01 a full table refused new tickets, so filling it refused every honest score on a ticketed board.) */

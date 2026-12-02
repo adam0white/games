@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
-import { BOARD, RUN, daySweep } from '../src/board.mjs';
+import { BOARD, RUN, daySweep, handleBoard, handlePulse } from '../src/board.mjs';
 import { CLUB } from '../src/club.mjs';
 
 // Retention (sweep 2026-12-02): rows that carry a device id or an address hash and are said to be kept for one UTC day
@@ -128,6 +128,34 @@ test('language requests: the day\'s address hashes go at midnight, the counts st
   await fire(river, T + 3 * 3600_000);
   assert.equal(count(r, 'river_runs'), 0, 'the river alarm still sweeps its tickets');
   assert.equal(r.db.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE name = 'lang_day'").get().c, 0);
+});
+
+// Rows stored before this change (no alarm was ever set): the first read through the Worker after midnight cleans them.
+test('rows from before the deploy: the first board read or pulse of a later day deletes them and arms the alarm', async () => {
+  const objects = new Map(), env = { BOARD: { idFromName: n => n, get: id => { if (!objects.has(id)) objects.set(id, new Board({ storage: storage() }, {})); return objects.get(id); } } };
+  const plant = async game => {
+    const b = env.BOARD.get(game), s = b.ctx.storage;
+    await play(b, game, ID(1), 500, T); await s.deleteAlarm();
+    return s;
+  };
+  const open = await plant('lantern'), daily = await plant('lantern-daily');
+  const next = { now: () => MIDNIGHT + 3600_000 };
+  assert.equal((await handleBoard(new Request('https://play.adamwhite.work/lab-api/board/lantern'), env, undefined, next)).status, 200);
+  assert.equal(count(open, 'seen'), 0); assert.equal(count(open, 'newby'), 0); assert.equal(count(open, 'scores'), 1, 'the all-time row stays');
+  assert.equal((await handlePulse(new Request('https://play.adamwhite.work/lab-api/pulse'), env, undefined, next)).status, 200);
+  assert.equal(count(daily, 'seen'), 0); assert.equal(count(daily, 'newby'), 0); assert.equal(count(daily, 'scores', 'b = 0'), 0);
+  assert.equal(daily.alarm, T + RUN.hours * 3600_000 + 1, 'armed for the used tickets still kept');
+});
+
+test('a sweep that fails during a request is logged; the answer stands', async () => {
+  const s = storage(), board = new Board({ storage: s }, {}), error = console.error, logged = [];
+  console.error = e => logged.push(e);
+  try {
+    board.start(R(1), T - 600_000); s.sql.fail = 0;
+    const exec = s.sql.exec; s.sql.exec = (q, ...b) => { if (/sqlite_master/.test(q)) throw new Error('storage down'); return exec.call(s.sql, q, ...b); };
+    assert.equal((await board.put({ id: ID(1), n: 'Ada', s: 500, r: R(1) }, T, true, DAY, 18, 'lantern-daily', WHO(1))).ok, true);
+    assert.equal(logged.length, 1);
+  } finally { console.error = error; }
 });
 
 test('the sweep creates nothing in an empty object', () => {

@@ -80,8 +80,10 @@ Guards:
 - Retention (2026-12-02). Rows kept "for that UTC day only" (`seen`, `newby`, a daily board's people and feed, a club's
   scores, `club:count`'s and `lang-requests`' address hashes) are deleted by the object's alarm at midnight UTC, and used
   tickets and removed ids (`done`, `gone`) after `RUN.hours`, with no further traffic (`board.mjs daySweep`, `armDays`).
-  Until then they went only at the next post. Every call to the object runs the same sweep. A failed sweep fails the alarm,
-  and the platform runs it again.
+  Until then they went only at the next post. Board reads, posts, removals and pulse, club reads and writes, the club
+  counter and language requests run the same sweep (a failure there is logged; the answer stands); a ticket start does not.
+  A failed sweep fails the alarm, and the platform runs it again. Checked under `wrangler dev --local`: the calls answer and
+  the alarms are set; the alarm itself has run only in the unit tests.
 - A POST is stamped with its time and UTC day after its body is read, and a daily board that is already on a later day
   refuses a post for the day before (422 `run`), so a slow body sent before midnight cannot land on the new day's board.
 - Reads are answered from the Cache API for 20 seconds; a post clears that entry at the location
