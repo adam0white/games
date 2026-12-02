@@ -501,6 +501,62 @@ async function leaveAtTheEnd(browser, device) {
   await context.close();
 }
 
+// 2026-12-02: a legacy star count above three, Sound switched in a tab opened earlier, held hire and pause keys, and the
+// page left during the win celebration.
+async function staleTabAndKeys(browser, device) {
+  const { context, page, errors } = await open(browser, { ...device });
+  cur = page;
+  await page.goto(`${base}/harvest/`);
+  await setSave(page, { v: 1, sound: true, stars: [4, ...blank(11)], best: [30, ...blank(11)], runs: 1, daily: {}, board: [] });
+  await page.evaluate(() => localStorage.setItem('harvest:hint', '1'));
+  await page.reload();
+  await until(page, () => window.harvestState?.().screen === 'menu', 'menu with a legacy four-star count');
+  assert.equal((await state()).stars[0], 3, 'a legacy star count above three loads as three');
+  await page.click('#fields');
+  await until(page, () => window.harvestState().screen === 'levels', 'the Days screen opens with a legacy four-star count');
+  await page.click('#levelsBack');
+  // Another tab finishes day 2 and banks its grain; this tab, opened earlier, then switches Sound off.
+  await page.evaluate(() => {
+    const o = JSON.parse(localStorage.getItem('harvest-save')); o.stars[1] = 2; o.best[1] = 26; o.runs = 2;
+    localStorage.setItem('harvest-save', JSON.stringify(o));
+    localStorage.setItem('harvest-barn', JSON.stringify({ v: 1, more: { stars: {}, best: {} }, bank: 56, paid: { 1: 30, 2: 26 }, tools: {}, stable: false }));
+  });
+  await page.click('#sound1');
+  const kept = await readSave(page);
+  assert.ok(kept.sound === false && kept.stars[1] === 2 && kept.runs === 2 && kept.bank === 56, `Sound in an older tab keeps the other tab's morning: ${JSON.stringify(kept)}`);
+  // A held number key hires once and does not send the helper home on its key repeat; a held P stays paused.
+  await page.goto(`${base}/harvest/?level=3&seed=5`);
+  await setSave(page, { v: 1, stars: [3, 3, ...blank(10)], best: blank() });
+  await page.reload();
+  await startGame(page);
+  await sleep(800);
+  const key = String((await state()).slots.filter(r => r.id !== 'whet').findIndex(r => r.id === 'strong') + 1);
+  const press = (k, repeat) => page.evaluate(([k, repeat]) => dispatchEvent(new KeyboardEvent('keydown', { key: k, repeat, bubbles: true })), [k, repeat]);
+  await press(key, false);
+  assert.ok((await state()).helpers.strong.hired, 'the number key hires the strong one');
+  await sleep(1100);
+  await press(key, true);
+  assert.ok((await state()).helpers.strong.hired, 'its key repeat a second later does not send them home');
+  await press('p', false);
+  await press('p', true);
+  assert.ok((await state()).paused, 'a held P stays paused');
+  await press('p', false);
+  assert.ok(!(await state()).paused, 'a second press of P resumes');
+  // The page is left during the celebration: the morning is saved, not lost with the tab.
+  await page.goto(`${base}/harvest/?seed=7&hint=0`);
+  await setSave(page, { v: 1, stars: blank(), best: blank() });
+  await page.reload();
+  await startGame(page);
+  await drive(page, { ms: 90000 });
+  const end = await state();
+  assert.ok(end.over && end.result.passed && end.stars[0] === 0, 'the morning is won and still in its celebration');
+  await page.evaluate(() => dispatchEvent(new Event('pagehide')));
+  const left = await readSave(page);
+  assert.ok(left.stars[0] === end.result.stars && left.runs === 1, `leaving in the celebration saves the morning: ${JSON.stringify(left.stars)}`);
+  assert.deepEqual(errors, [], 'page errors for a stale tab and held keys');
+  await context.close();
+}
+
 // A tablet (768 x 1024): the field and the cards fit and are not stretched off screen.
 async function tablet(browser) {
   const { context, page, errors } = await open(browser, { viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -535,7 +591,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     await returning(browser, device, phone);
     await rain(browser, device, phone);
     if (phone === 'chromium') await rain(browser, device, phone, 'reduce');
-    if (phone === 'chromium') { await leaveAtTheEnd(browser, device); await small(browser); await tablet(browser); await desktop(browser); }
+    if (phone === 'chromium') { await leaveAtTheEnd(browser, device); await staleTabAndKeys(browser, device); await small(browser); await tablet(browser); await desktop(browser); }
     console.log(`ok   harvest on ${phone} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
   } catch (e) {
     failed++;

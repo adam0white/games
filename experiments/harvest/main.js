@@ -27,15 +27,19 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // day has already paid in `paid`, the tools in `tools`, the resting ox in `stable`.
 const KEY = 'harvest-save', BARN = 'harvest-barn';
 const hadSave = readJson(KEY, null) !== null;
-const save = { v: 1, sound: true, stars: Array(LEVELS.length).fill(0), best: Array(LEVELS.length).fill(0), runs: 0, daily: {}, board: [], more: { stars: {}, best: {} }, bank: 0, paid: {}, tools: {}, stable: false };
-{
+const blank = () => ({ v: 1, sound: true, stars: Array(LEVELS.length).fill(0), best: Array(LEVELS.length).fill(0), runs: 0, daily: {}, board: [], more: { stars: {}, best: {} }, bank: 0, paid: {}, tools: {}, stable: false });
+const save = blank();
+// Read again before every write (Sound, a purchase, a finished morning), so a tab opened earlier never writes its old
+// copy over another tab's progress or grain (2026-12-02).
+function load() {
+  Object.assign(save, blank());
   const old = readJson(KEY, null);
   const barn = (b => b && typeof b === 'object' ? b : null)(readJson(BARN, null));
   const num = v => Number.isFinite(v) && v >= 0;
   if (old && typeof old === 'object') {
     if (typeof old.sound === 'boolean') save.sound = old.sound;
     if (Number.isFinite(old.runs)) save.runs = old.runs;
-    for (const k of ['stars', 'best']) if (Array.isArray(old[k])) old[k].forEach((v, i) => { if (i < LEVELS.length && num(v)) save[k][i] = v; });
+    for (const k of ['stars', 'best']) if (Array.isArray(old[k])) old[k].forEach((v, i) => { if (i < LEVELS.length && num(v)) save[k][i] = k === 'stars' ? Math.min(3, Math.floor(v)) : v; });
     if (old.daily && typeof old.daily === 'object' && !Array.isArray(old.daily)) save.daily = Object.fromEntries(Object.entries(old.daily).filter(([d, v]) => /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(v)).sort().slice(-30));
     if (Array.isArray(old.board)) save.board = old.board.filter(e => e && /^\d{4}-\d{2}-\d{2}$/.test(e.d) && Number.isFinite(e.k)).slice(0, 10);
   }
@@ -50,6 +54,7 @@ const save = { v: 1, sound: true, stars: Array(LEVELS.length).fill(0), best: Arr
     save.stars.forEach((n, i) => { if (n > 0 && save.best[i] > 0) { save.bank += Math.floor(save.best[i]); save.paid[i + 1] = save.best[i]; } });
   }
 }
+load();
 const store = () => {
   const { more, bank, paid, tools, stable, ...old } = save;
   writeJson(KEY, old); writeJson(BARN, { v: 1, more, bank, paid, tools, stable });
@@ -228,6 +233,7 @@ function market() {
     const swap = id === 'ox' && own >= max; // an owned ox works or rests: one tap
     b.textContent = swap ? t(save.stable ? 'oxOff' : 'oxOn') : own >= max ? t('owned') : t('buy', { n: p }); b.disabled = own >= max && !swap; b.classList.toggle('can', own < max && p <= save.bank);
     b.addEventListener('click', () => {
+      load();
       if (swap) { save.stable = !save.stable; store(); rec.event('ox', { stable: save.stable }); fx('ox', SFX.tap); market(); return; }
       if (price(id) > save.bank) { fx('buy-no', SFX.no, () => bump($('bankLine'))); return; }
       save.bank -= price(id); save.tools[id] = (save.tools[id] ?? 0) + 1; store();
@@ -278,6 +284,7 @@ function begin(lv, isDaily) {
 
 function finish() {
   playing = false;
+  load();
   const r = s.result, d = level + 1;
   if (!daily) {
     if (d <= LEVELS.length) { save.best[level] = Math.max(save.best[level], r.kept); save.stars[level] = Math.max(save.stars[level], r.stars); }
@@ -362,9 +369,10 @@ $('optionsBack').addEventListener('click', () => show(optionsFrom));
 $('next').addEventListener('click', () => { snd.unlock(); begin(level + 1, false); });
 $('again').addEventListener('click', () => { snd.unlock(); begin(level, daily); });
 $('toMenu').addEventListener('click', () => show('menu'));
-for (const id of ['sound1', 'sound2']) $(id).addEventListener('click', () => { save.sound = !save.sound; store(); if (save.sound) { snd.unlock(); snd.release(); SFX.tap(); } show(screen); });
+for (const id of ['sound1', 'sound2']) $(id).addEventListener('click', () => { load(); save.sound = !save.sound; store(); if (save.sound) { snd.unlock(); snd.release(); SFX.tap(); } show(screen); });
 for (const id of ['music1', 'music2']) $(id).addEventListener('click', () => { musicOn = !musicOn; write(MUSIC_KEY, musicOn ? '1' : '0'); show(screen); });
-onLeave(pause);
+// A morning already decided is saved when the page is left during its celebration, not lost with the tab (2026-12-02).
+onLeave(() => { if (playing && s?.over) { ending = null; finish(); } else pause(); });
 
 // ---------- the verge: neighbours to hire, and the whetstone
 function placeSlots() {
@@ -405,6 +413,7 @@ cv.addEventListener('pointermove', e => { if (finger && e.pointerId === finger.i
 const lift = e => { if (finger && e.pointerId === finger.id) finger = null; };
 cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift); cv.addEventListener('lostpointercapture', lift);
 addEventListener('keydown', e => {
+  if (e.repeat && !['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(e.key.toLowerCase())) return; // one press, one hire or pause
   if (isPauseKey(e)) { if (screen === 'play' && playing) { paused ? resume() : pause(); } else if (paused) resume(); return; }
   if (screen !== 'play' || paused || !playing) return;
   snd.unlock();

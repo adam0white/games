@@ -1,4 +1,4 @@
-import { canClose, closeFold, command, createGame, LIMIT_LEVEL, NEWS, RESCUE_POINTS, step } from './sim.js';
+import { calmPercent, canClose, closeFold, command, createGame, LIMIT_LEVEL, NEWS, RESCUE_POINTS, step, underPar } from './sim.js';
 import { farm, valley } from './valley.js';
 import { draw } from './art.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
@@ -195,7 +195,7 @@ function daily() {
 // flock kept calm, and the evening under par. Until 2026-11-29 a lost sheep ended the evening, so the first was free.
 function resultStars() {
   if (game.status !== 'won') return 0;
-  return (game.home === game.sheep.length ? 1 : 0) | (game.minCalm >= calmStar ? 2 : 0) | (game.time <= game.par ? 4 : 0);
+  return (game.home === game.sheep.length ? 1 : 0) | (game.minCalm >= calmStar ? 2 : 0) | (underPar(game) ? 4 : 0);
 }
 function award() {
   if (game.status !== 'won' || mode === 'endless') return;
@@ -279,8 +279,10 @@ function renderEnd() {
   const missing = game.sheep.find(sheep => sheep.status === 'lost');
   const out = game.sheep.length - game.home;
   const tooFew = !won && game.sheep.length - game.lost < Math.min(game.need, game.sheep.length);
-  el('end-title').textContent = t(last ? 'finale' : won ? (out ? 'shut' : 'won') : tooFew ? (missing?.lostTo === 'woods' ? 'woods' : missing?.lostTo === 'stream' ? 'stream' : 'tooFew') : 'night');
-  el('end-line').textContent = last ? t('finaleLine') : won && out ? t('shutLine', { home: game.home, total: game.sheep.length, out }) : t('inFold', { home: game.home, total: game.sheep.length }) +
+  // The all-home finale is for 80 of 80; a final fold shut early keeps the celebration but tells the real count.
+  const whole = last && !out;
+  el('end-title').textContent = t(whole ? 'finale' : won ? (out ? 'shut' : 'won') : tooFew ? (missing?.lostTo === 'woods' ? 'woods' : missing?.lostTo === 'stream' ? 'stream' : 'tooFew') : 'night');
+  el('end-line').textContent = whole ? t('finaleLine') : won && out ? t('shutLine', { home: game.home, total: game.sheep.length, out }) : t('inFold', { home: game.home, total: game.sheep.length }) +
     (game.rescued ? ' · ' + t(game.rescued === 1 ? 'stray' : 'strays', { n: game.rescued }) : '') + '.';
   el('end-score').textContent = (mode === 'endless'
     ? t('endlessScore', { points: num(game.score), count: carried + game.home, best: saved.best }) : t('points', { n: num(game.score) })) +
@@ -291,7 +293,7 @@ function renderEnd() {
   const took = game.time.toFixed(1);
   starRow(el('stars'), starNames.map(name => t(name)), resultStars(), [
     t('homeWhy', { home: game.home, total: game.sheep.length }),
-    t('calmWhy', { calm: Math.round(game.minCalm * 100), need: Math.round(calmStar * 100) }),
+    t('calmWhy', { calm: calmPercent(game.minCalm), need: Math.round(calmStar * 100) }),
     t('parWhy', { time: took, par: game.par }),
   ]);
   if (mode !== 'endless') el('end-score').textContent += ' · ' + t('result', { time: took, left: clockText(game.limit - game.time) });
@@ -692,9 +694,11 @@ function frame(now) {
 const notice = rec.notice(el('start').firstElementChild);
 const recordingToggle = rec.toggle(el('paused').firstElementChild);
 const recordingChoice = recordingToggle?.querySelector('input');
-if (notice) notice.querySelector('a').dataset.i18n = 'privacy';
+// The kit draws and translates its styled notices (?notice=b, quiet), which have no link or leading text to swap.
+const plainNotice = notice && !notice.dataset.style ? notice : null;
+if (plainNotice) plainNotice.querySelector('a').dataset.i18n = 'privacy';
 function updateRecording() {
-  if (notice) notice.firstChild.data = t(recordingChoice?.checked ? 'recordingOn' : 'recordingOff') + ' ';
+  if (plainNotice) plainNotice.firstChild.data = t(recordingChoice?.checked ? 'recordingOn' : 'recordingOff') + ' ';
   if (recordingToggle) recordingToggle.lastChild.data = ' ' + t('recordingToggle');
 }
 recordingChoice?.addEventListener('change', updateRecording);
