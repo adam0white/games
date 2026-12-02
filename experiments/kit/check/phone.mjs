@@ -2317,7 +2317,7 @@ const GAMES = {
     await until(page, () => window.lanternState().hearts === 3, 'the first blow');
     await until(page, () => window.lanternSim().safe <= 0, 'the grace time ends', 4000); await strike();
     await until(page, () => window.lanternState().hearts === 2, 'the second blow');
-    assert.equal(await page.textContent('#say'), 'Another rock. Each rock costs a heart.', 'the second rock is named as another rock');
+    assert.equal(await page.textContent('#say'), 'Another rock. Each rock costs a heart. 2 hearts left.', 'the second rock is named as another rock (round eleven: and the hearts left, read out only)');
     // 4. Practice step one: a bar under the line fills with each slide, short ones too, and short slides finish the step.
     await open('en', { 'lantern-music': '0', 'notes.k': 'check', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '5' });
     // A mouse steers by where it is, so park it at the slide's start before practice begins.
@@ -2504,6 +2504,103 @@ const GAMES = {
     await open({ ...returning, 'lantern:set:lamp': 'band' }, '&light=flame'); await play();
     assert.ok((await at(1)).lit && await page.isVisible('#pulseBtn'), '?light=flame still lights by the flame');
   },
+  async 'lantern round eleven'(page) {
+    // The tenth blind pair (2026-12-01): an impatient player at 360x640 and a low-vision, zoom and screen-reader reviewer. Numbers as in
+    // NOTES.md, "Round eleven". Difficulty is untouched.
+    const returning = { 'lantern-night': '3', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '40', 'lantern:set:river': 'classic', 'lantern-music': '0', 'notes.k': 'check', 'lantern-pulsed': '1' };
+    const first = page.viewportSize(), engine = page.context().browser().browserType().name();
+    await page.route('**/lab-api/board/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"rows":[]}' }));
+    const open = async (lang, entries = returning) => {
+      await page.goto(`${base}/lantern/?lang=${lang}`);
+      await page.evaluate(entries => { localStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, entries);
+      await page.goto(`${base}/lantern/?lang=${lang}`);
+      await until(page, () => window.lanternState?.().screen === 'menu', 'menu');
+    };
+    const calm = () => page.evaluate(() => { Object.assign(window.lanternSim(), { safe: 600, rocks: [], next: Infinity }); });
+    const lose = async () => { await page.evaluate(() => { const s = window.lanternSim(); s.light = 0.0001; s.warm = 0; }); await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'the result card', 15000); };
+    const middle = async sel => { const b = await page.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    // Lines of an element that leave the screen or run under the light button.
+    const astray = sel => page.evaluate(sel => {
+      const el = document.querySelector(sel), b = document.getElementById('pulseBtn').getBoundingClientRect(), r = document.createRange(), out = [];
+      r.selectNodeContents(el);
+      for (const q of r.getClientRects()) if (q.width && (q.bottom > innerHeight || q.left < 0 || q.right > innerWidth || (q.left < b.right && q.right > b.left && q.top < b.bottom && q.bottom > b.top))) out.push([Math.round(q.left), Math.round(q.right), Math.round(q.top), Math.round(q.bottom)]);
+      return { text: el.textContent, out };
+    }, sel);
+    // 8. At 206x458 (200% zoom) a finger on Pause opens the pause card under it; the tap's click lands on nothing there (it switched the
+    // language to Turkish). A quick tap, and on Chromium a slower press.
+    await page.setViewportSize({ width: 206, height: 458 }); await open('en');
+    await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run'); await calm(); await sleep(500);
+    await page.touchscreen.tap(...await middle('#pause')); await sleep(400);
+    assert.deepEqual(await page.evaluate(() => [window.lanternState().screen, document.documentElement.lang]), ['card', 'en'], 'a tap on Pause pauses and changes nothing on the pause card');
+    if (engine === 'chromium') {
+      await page.keyboard.press('Escape'); await until(page, () => window.lanternState().playing && !window.lanternState().paused, 'the run again', 6000); await calm();
+      const [x, y] = await middle('#pause'), cdp = await page.context().newCDPSession(page);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await sleep(420);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(400);
+      assert.deepEqual(await page.evaluate(() => [window.lanternState().screen, document.documentElement.lang]), ['card', 'en'], 'a slow press on Pause changes nothing either');
+    }
+    // A click with no press of its own (as some screen readers send, detail 1) still acts on the card, once the last press has lifted.
+    await sleep(600); await page.evaluate(() => document.getElementById('pauseLanguage').dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true, cancelable: true })));
+    assert.equal(await page.evaluate(() => document.documentElement.lang), 'tr', 'a click without a press switches the language');
+    // 7 and 9. At 206x458 the HUD fits: Dawn % clears the hearts and the pause button; the −1 ♥ pill is not on the pause button.
+    for (const hearts of [3, 5]) {
+      await open('en');
+      await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run'); await calm(); await page.evaluate(n => { window.lanternSim().hearts = n; }, hearts); await sleep(500);
+      const hud = await page.evaluate(() => { const r = id => document.getElementById(id).getBoundingClientRect(), hit = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; const h = document.getElementById('hearts'); const hr = document.createRange(); hr.selectNodeContents(h); const hearts = hr.getBoundingClientRect(); return { n: window.lanternSim().hearts, big: hit(r('big'), hearts) || hit(r('big'), r('pause')), bar: hit(r('dawnBar'), r('pause')) || hit(r('fuel'), r('pause')), role: document.getElementById('big').getAttribute('role'), now: document.getElementById('big').getAttribute('aria-valuenow') }; });
+      assert.deepEqual(hud, { n: hearts, big: false, bar: false, role: 'progressbar', now: '0' }, `the HUD fits with ${hearts} hearts (16: Dawn % is a progress bar)`);
+    }
+    // 1. At 360x640 the first-run hint and today's river's rule stay on the screen, clear of the light button.
+    await page.setViewportSize({ width: 360, height: 640 });
+    for (const lang of ['en', 'tr']) {
+      await open(lang, { 'lantern-tutorial': '1', 'lantern:set:river': 'classic', 'lantern-music': '0' });
+      await page.tap('#play'); await sleep(300); if (await page.isVisible('#tutorNo')) await page.tap('#tutorNo');
+      await until(page, () => window.lanternState().playing, 'the first run'); await calm(); await sleep(2500);
+      const words = await astray('#steerWords'); assert.ok(words.text && !words.out.length, `${lang}: the steering hint fits (${JSON.stringify(words)})`);
+      await open(lang); await page.click('#toModes'); await page.click('#daily'); await page.click('#dayStartGo');
+      await until(page, () => window.lanternState().playing, "today's river"); await calm(); await sleep(600);
+      const rule = await astray('#say'); assert.ok(rule.text && !rule.out.length, `${lang}: today's rule line fits (${JSON.stringify(rule)})`);
+    }
+    // 3. Game mode at 360x640: the Back row is solid, and scrolled to the end the last row's lock line is above it.
+    await open('en', { ...returning, 'lantern-night': '2' }); await page.click('#toModes'); await sleep(200);
+    const back = await page.evaluate(() => { const box = document.querySelector('#modes > div'); box.scrollTop = box.scrollHeight; const row = document.querySelector('#modes .back').parentElement, lock = document.querySelector('#modes [data-mode="race"] ~ small.lock').getBoundingClientRect(); return { solid: !/rgba\(.*, 0\)|transparent/.test(getComputedStyle(row).backgroundColor), clear: lock.bottom <= row.getBoundingClientRect().top }; });
+    assert.deepEqual(back, { solid: true, clear: true }, 'Game mode: the Back row hides nothing under it');
+    // 2. Reaching dawn on night 1 says Lantern Tide opened, with a button that plays it. 13: focus on Pause moves to Show result at dawn.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open('en', { 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-music': '0', 'lantern:set:river': 'classic', 'lantern-pulsed': '1' });
+    await page.click('#play'); await until(page, () => window.lanternState().playing, 'night 1'); await calm(); await page.focus('#pause');
+    await page.evaluate(() => { const s = window.lanternSim(); s.safe = 99; s.bonus = 1000; });
+    await until(page, () => !window.lanternState().playing, 'dawn', 15000); await sleep(500);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'skipCrash', 'focus at dawn is on Show result, not the page');
+    await until(page, () => window.lanternState().screen === 'card', 'the dawn card', 8000);
+    assert.equal(await page.textContent('#modeNewText'), 'Lantern Tide is open. Ride the bright water.');
+    assert.equal(await page.textContent('#modeNewGo'), 'Play Lantern Tide');
+    await page.click('#modeNewGo'); await until(page, () => window.lanternMode()?.id === 'tide', 'Lantern Tide');
+    // 6. A side mode's result has Menu beside Back to the mode. 4: no result card focuses a text field.
+    await until(page, () => window.lanternState().playing || window.lanternState().screen === 'mode', 'Lantern Tide opens');
+    if (await page.evaluate(() => window.lanternState().screen === 'mode')) await page.evaluate(() => document.querySelector('#modePanel button.main, #modePanel p button').click());
+    await until(page, () => window.lanternState().playing, 'a Tide run');
+    await page.evaluate(() => { const s = window.lanternSpark().s; s.light = 0.0001; s.warm = 0; }); await until(page, () => window.lanternState().screen === 'card', 'the Tide result', 15000); await sleep(700);
+    assert.ok(await page.isVisible('#toHome'), 'the Tide result has Menu'); assert.equal(await page.textContent('#toHome'), 'Menu');
+    assert.notEqual(await page.evaluate(() => document.activeElement?.tagName), 'INPUT', 'no text field takes focus on the Tide result');
+    await page.click('#toHome'); await until(page, () => window.lanternState?.().screen === 'menu' && !window.lanternMode?.(), 'Menu goes to the menu');
+    await open('en', { ...returning, 'lantern-best-endless': '1' }); await page.click('#toModes'); await page.click('#endless');
+    await until(page, () => window.lanternState().playing, 'an endless run'); await calm(); await sleep(300); await lose(); await sleep(700);
+    assert.notEqual(await page.evaluate(() => document.activeElement?.tagName), 'INPUT', 'no text field takes focus on the endless result');
+    // 5. Too few embers for the same stats: the toggle is off and disabled, and says how many more it needs.
+    await open('en', { ...returning, 'lantern-bank': '30' }); await page.click('#toShop'); await page.click('[data-stat="hearts"]'); await page.click('[data-stat="hearts"]'); await page.click('#shop .back');
+    await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run with stats'); await calm();
+    await page.evaluate(() => { window.lanternSim().bonus = 30; }); await sleep(300); await lose(); // past 20% of the river: no half back
+    const again = await page.evaluate(() => { const b = document.getElementById('againStats'); return { shown: !document.getElementById('againRow').hidden, disabled: b.disabled, pressed: b.getAttribute('aria-pressed'), text: b.textContent }; });
+    assert.ok(again.shown && again.disabled && again.pressed === 'false' && /You have \d+ embers: \d+ more needed\.$/.test(again.text), `the same stats cannot be bought (${JSON.stringify(again)})`);
+    // 10. The light button's tip goes once shown: after the run it is empty, not left in its status region.
+    await open('en', { ...returning, 'lantern-pulsed': '' });
+    await page.evaluate(() => localStorage.removeItem('lantern-pulsed')); await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'menu');
+    await page.click('#play'); await until(page, () => window.lanternState().playing, 'a lit run'); await calm();
+    await until(page, () => document.getElementById('pulseTip').classList.contains('on'), 'the light button tip', 8000);
+    await lose(); await sleep(500);
+    assert.equal(await page.textContent('#pulseTip'), '', 'the tip is cleared after the run');
+    await page.setViewportSize(first);
+  },
   async 'lantern round ten'(page) {
     // The ninth blind pair (2026-12-01): a Turkish player at 360x640 and an accessibility reviewer. Numbers as in NOTES.md, "Round ten".
     const returning = { 'lantern-night': '3', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '40', 'lantern:set:river': 'classic', 'lantern-music': '0', 'notes.k': 'check', 'lantern-pulsed': '1' };
@@ -2521,11 +2618,12 @@ const GAMES = {
     const focused = () => page.evaluate(() => { const a = document.activeElement; return a?.id || (a?.closest('.screen') ? `${a.closest('.screen').id} ${a.tagName.toLowerCase()}` : a?.tagName.toLowerCase()); });
     // 1. At 360x640 in Turkish, the run's lines wrap clear of the light button, and the button sits in the bottom corner, below the boat.
     await page.setViewportSize({ width: 360, height: 640 }); await open('tr'); await run(); await sleep(300);
-    const clash = await page.evaluate(() => {
+    const clash = await page.evaluate(async () => {
       const say = document.getElementById('say'), warn = document.getElementById('warn'), b = document.getElementById('pulseBtn').getBoundingClientRect(), out = [];
       say.textContent = 'Gece 1. Güçlendirmelerin bu turda etkin. Mıknatıs: korlar sana geliyor, alevini beslemek için korları topla.'; say.style.opacity = '1';
       warn.textContent = 'Alevini beslemek için korları topla: fener sönmeye başlıyor.'; warn.classList.add('on');
-      for (const el of [say, warn]) { const r = document.createRange(); r.selectNodeContents(el); for (const q of r.getClientRects()) if (q.width && q.left < b.right && q.right > b.left && q.top < b.bottom && q.bottom > b.top) out.push([el.id, Math.round(q.left), Math.round(q.right), Math.round(q.top)]); }
+      await new Promise(done => requestAnimationFrame(done)); // round eleven: the page fits a changed line before it is painted
+      for (const el of [say, warn]) { const r = document.createRange(); r.selectNodeContents(el); for (const q of r.getClientRects()) if (q.width && ((q.left < b.right && q.right > b.left && q.top < b.bottom && q.bottom > b.top) || q.bottom > innerHeight)) out.push([el.id, Math.round(q.left), Math.round(q.right), Math.round(q.top)]); }
       const [, boatY] = window.lanternAt(window.lanternSim().x, window.lanternSim().y, 0);
       return { out, size: Math.round(b.width), below: b.top > boatY + 20 };
     });
@@ -3411,7 +3509,7 @@ const GAMES = {
     await until(page, () => document.getElementById('say').textContent === 'Ice drifts down the river. Steer around it.' && document.getElementById('say').style.opacity === '1', 'the ice line', 9000);
     await sleep(3000);
     await page.evaluate(ROCK => { const s = window.lanternSim(); s.safe = 0; s.rocks = [{ ...ROCK, x: s.x, x0: s.x, y: s.y + 0.02, y0: s.y + 0.02, rad: 0.03 }]; }, ROCK);
-    await until(page, () => document.getElementById('say').textContent === 'You struck a rock. Rocks cost a heart.', 'the first hit says it cost a heart', 6000);
+    await until(page, () => /^You struck a rock\. Rocks cost a heart\. \d hearts? left\.$/.test(document.getElementById('say').textContent), 'the first hit says it cost a heart (and, read out only, the hearts left)', 6000);
     // A first result shows no "personal best"; beating a best that was there does.
     const end = y => page.evaluate(y => { Object.assign(window.lanternSim(), { y, safe: 600, rocks: [], next: Infinity, light: 0.00001, warm: 0 }); }, y);
     await open(returning); await play(); await end(8); await until(page, () => window.lanternState().screen === 'card', 'a first night 3 card');
@@ -3586,7 +3684,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['lantern owner calls', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['lantern owner calls', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';
