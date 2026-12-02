@@ -916,7 +916,7 @@ const GAMES = {
       await page.click('#go'); await until(page, () => window.lanternState().screen === 'play' && window.lanternMode().stage === 3, 'a Tide run on stage 3');
       await page.evaluate(() => { clearInterval(window.__hold); const s = window.lanternSim(); s.safe = 1e9; s.light = 0.002; });
       await until(page, () => window.lanternState().screen === 'card', 'the flame goes out', 12000);
-      assert.match(await page.textContent('#title'), /^\d+% to dawn$/, 'the card leads with the result'); assert.match(await page.textContent('#line'), /^The flame went out\. Best: \d+%\.$/, 'the card says why the run ended and the best');
+      assert.match(await page.textContent('#title'), /^Dawn \d+%$/, 'the card leads with the result'); assert.match(await page.textContent('#line'), /^The flame went out\. Best: \d+%\.$/, 'the card says why the run ended and the best');
       const after = await saved(); mine = JSON.parse(after['lantern-mode-tide:save']);
       assert.equal(mine.played, 2); assert.equal(mine.best, 3, 'a loss opens nothing');
       assert.equal(after['lantern-tide:night'], '2', 'the lab save is never written');
@@ -988,7 +988,7 @@ const GAMES = {
       await page.evaluate(() => { const s = window.lanternSim(), m = (s.left + s.right) / 2; s.safe = 0; s.hearts = 1; s.light = 1; s.rocks = [{ x: m, y: s.y + 0.03, rad: 0.012, snagged: false, spent: false, warned: false }]; s.narrows = []; s.left = m - 0.06; s.right = m + 0.06; window.lanternDuetAim(m - 0.06, m + 0.06); });
       await until(page, () => window.lanternState().screen === 'card', 'the snag ends the run', 12000);
       assert.equal(await page.evaluate(() => window.lanternSim().over), 'rope');
-      assert.match(await page.textContent('#title'), /^\d+% to dawn$/, 'the card leads with the result'); assert.match(await page.textContent('#line'), /^The snagged rope cost the last heart\. Snags: 1\. Best: night \d, \d+% to dawn\.$/, 'the card says why the run ended and the best');
+      assert.match(await page.textContent('#title'), /^Dawn \d+%$/, 'the card leads with the result'); assert.match(await page.textContent('#line'), /^The snagged rope cost the last heart\. Snags: 1\. Best: night \d, \d+% to dawn\.$/, 'the card says why the run ended and the best');
       const after = await saved(); mine = JSON.parse(after['lantern-mode-duet:save']);
       assert.equal(mine.played, 2); assert.equal(mine.unlocked, 3, 'a loss opens nothing');
       assert.equal(after['lantern-duet:v1'], before['lantern-duet:v1'], 'the lab save is never written');
@@ -1064,7 +1064,7 @@ const GAMES = {
       await serve({ t: 'roster', ids: [1, 2] }); await serve({ t: 'round', seed: 777, start: await page.evaluate(() => Date.now() + 1000) });
       await until(page, () => window.lanternMode().phase === 'race', 'a second round', 8000);
       await page.keyboard.press('p'); await until(page, () => window.lanternState().screen === 'card', 'P retires a live boat');
-      assert.equal(await page.evaluate(() => window.lanternSim().over), 'left'); assert.match(await page.textContent('#title'), /^\d+% to dawn$/, 'the card leads with the result'); assert.match(await page.textContent('#line'), /^Boat retired · /, 'and says the boat was retired'); assert.equal((await state()).paused, false);
+      assert.equal(await page.evaluate(() => window.lanternSim().over), 'left'); assert.match(await page.textContent('#title'), /^Dawn \d+%$/, 'the card leads with the result'); assert.match(await page.textContent('#line'), /^Boat retired · /, 'and says the boat was retired'); assert.equal((await state()).paused, false);
       const paidBank = (await saved())['lantern-bank'];
       await serve({ t: 'done', id: 1, s: 62000 });
       await page.click('#go');

@@ -2484,7 +2484,7 @@ if (notice) {
 // sideways and the view is 2D. Either answer writes lantern-side3d = '1' and the offer never comes back; "Try 3D" goes through the view
 // setting (kit/settings.js). What the sim sees does not change: a wider 2D river would show less of it ahead, and that is difficulty.
 const sideMq = matchMedia('(orientation: landscape) and (max-height: 500px)'); // the same test as sideways (resize)
-function sideOffer() { const p = $('sideOffer'); if (p) p.hidden = !(sideMq.matches && view === '2d' && !mod && read('lantern-side3d') !== '1'); }
+function sideOffer() { const p = $('sideOffer'); if (p) p.hidden = !(sideMq.matches && view === '2d' && !mod && !newcomer() && read('lantern-side3d') !== '1'); } // not on a first visit, whose sideways menu is already full
 sideMq.addEventListener?.('change', () => { if (screen === 'menu') sideOffer(); });
 $('side3dYes').addEventListener('click', () => { write('lantern-side3d', '1'); sideOffer(); setView('3d'); });
 $('side3dNo').addEventListener('click', () => { write('lantern-side3d', '1'); sideOffer(); });
