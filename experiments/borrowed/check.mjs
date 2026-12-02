@@ -777,15 +777,20 @@ async function puzzleTour(page, tag, seed) {
   await finger(page, '#pause', [['pointerdown', 0, 0]]);
   await page.click('#toMenu');
   assert.equal((await state(page)).puzzle, null, 'Menu leaves no puzzle open');
-  const next = (await saved()).album;
-  assert.deepEqual(next[0], album[0], 'a second run keeps the first album page');
-  assert.equal(next[1].outcome, 'left');
-  assert.equal(next[1].chapters[0].portrait, null, 'an unnamed face is not added to the album');
+  // Leaving with no face named adds no page (owner, 2026-12-02, lab-irr).
+  assert.deepEqual((await saved()).album, album, 'an empty exit adds no album page and keeps the first');
+  await page.click('#menuAlbum');
+  assert.equal(await page.textContent('#albumCount'), '1 / 1');
+  await page.click('#albumBack');
+  // The arrows (checked on the empty exit's page until those stopped being saved): a save holding the page twice.
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('borrowed-save')); s.album = [s.album[0], s.album[0]]; localStorage.setItem('borrowed-save', JSON.stringify(s)); });
+  await page.reload(); await until(page, () => window.borrowedState?.().screen === 'menu', 'menu after reload');
   await page.click('#menuAlbum');
   assert.equal(await page.textContent('#albumCount'), '2 / 2');
   await page.click('#albumPrev');
   assert.equal(await page.textContent('#albumCount'), '1 / 2');
   await page.click('#albumNext');
+  assert.equal(await page.textContent('#albumCount'), '2 / 2');
   await page.click('#albumBack');
 }
 

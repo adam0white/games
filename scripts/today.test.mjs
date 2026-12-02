@@ -86,7 +86,7 @@ test('a board lists people, and its bots as one marked par line; names as text',
   assert.equal(nasty.textContent, NASTY);
   assert.equal(all(box).filter(n => n.tagName === 'IMG').length, 0, 'no element came from a name');
   assert.equal(byClass(box, 'mine')[0].textContent, 'Yours today: 640', 'this device’s own best sits beside the table');
-  assert.equal(byClass(box, 'people')[0].textContent, '3 people played today');
+  assert.equal(byClass(box, 'people')[0].textContent, '3 people shared a score today');
   const empty = renderBoard(doc, { ...m.boards.find(b => b.game === 'lantern'), rows: [] }, ctx);
   assert.equal(byClass(empty, 'empty')[0].textContent, 'Open: share a score to put your name here.');
   // Sling's daily board: its bots are the marked par line, and the person below them is number 1.
@@ -193,7 +193,7 @@ test('the root page row: Lantern first, then played dailies, never a locked one;
   const st = [{ slug: 'lantern', days: [], locked: false }, { slug: 'grapevine', days: [], locked: true }, { slug: 'harvest', days: [], locked: false }, { slug: 'sling', days: ['2026-11-20'], locked: false }, { slug: 'flock', days: [], locked: false }];
   assert.deepEqual(pickChips(st).map(d => d.slug), ['lantern', 'sling', 'harvest']);
   assert.equal(stripLine(null, t, num), '');
-  assert.equal(stripLine(model(PULSE), t, num), "5 people played today · Today's river: best today 1,240");
+  assert.equal(stripLine(model(PULSE), t, num), "5 people shared a score today · Today's river: best today 1,240");
   const parOnly = model({ boards: [{ game: 'lantern-daily', daily: true, today: 0, rows: [{ n: 'Greedy bot', s: 738, b: 1 }] }] });
   assert.equal(stripLine(parOnly, t, num), "Beat the bot's 738 on today's river", 'no person yet: the bots’ par, in plain words (2026-12-01)');
   assert.equal(stripLine(parOnly, tTr, num), 'Günün nehrinde botun 738 puanını geç');
@@ -351,4 +351,15 @@ test('a Seed Sling score reads as seeds and seconds; other games keep the number
   assert.equal(byClass(box, 'mine')[0].textContent, 'Yours today: 7 seeds, 900s');
   const item = renderFeedItem(doc, { game: 'sling-daily', n: 'Fern', s: 993_020, t: ctx.now }, ctx);
   assert.equal(byClass(item, 'score')[0].textContent, '6 seeds, 980s');
+});
+
+// Owner, 2026-12-02 (lab-1ewu): the counts say what they count (people who shared a score), and Seed Sling's share
+// notice says the throws are sent, replayed to check the score, and then discarded (workers/lab-ai/src/board.mjs).
+test('the share wording says what is sent and what is counted', () => {
+  for (const lang of ['en', 'tr']) for (const key of ['people', 'stripPeople']) assert.doesNotMatch(TABLES[lang][key], /played|oynadı/, `${lang}.${key} counts shares, not plays`);
+  const sling = readFileSync(new URL('../experiments/sling/words.js', import.meta.url), 'utf8');
+  const notes = [...sling.matchAll(/boardNote: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1]);
+  assert.equal(notes.length, 2, 'one notice per language');
+  assert.match(notes[0], /throws.*check the score, then discards them/, 'English: the throws are sent, checked and discarded');
+  assert.match(notes[1], /atışlarını.*doğrulamak için.*sonra siler/, 'Turkish: the same');
 });
