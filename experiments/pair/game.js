@@ -19,7 +19,7 @@ export function draw(bank, seed) {
   const light = shuffle(bank.filter(q => q.kind !== 'g'), r).slice(0, N - GIFTY);
   let spots;
   do { spots = shuffle([...Array(N).keys()], r).slice(0, light.length).sort((a, b) => a - b); }
-  while (light.length > 1 && spots.every(s => s % 2 === spots[0] % 2));
+  while (light.length > 1 && (spots.every(s => s % 2 === spots[0] % 2) || spots.some((s, k) => k && s - spots[k - 1] < 2)));
   const out = []; let gi = 0, li = 0;
   for (let i = 0; i < N; i++) out.push(spots.includes(i) ? light[li++] : gifty[gi++]);
   return out.map(q => q.id);
@@ -82,4 +82,7 @@ export function keepSheet(notes, { id, at, about, picks }) {
   sheets.unshift({ id, at, about, picks: picks.slice() });
   return { v: NOTES_VERSION, sheets: sheets.slice(0, 30) };
 }
+// Whose sheet a kept one is about (0 or 1), for a heading when no name was given: the id ends in the viewer's seat
+// (main.js keep), and the sheet is about the other player. null for an id from another shape.
+export const aboutSeat = id => { const m = /-([01])$/.exec(String(id)); return m ? 1 - Number(m[1]) : null; };
 export const dropSheet = (notes, id) => ({ v: NOTES_VERSION, sheets: notes.sheets.filter(s => s.id !== id) });

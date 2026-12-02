@@ -91,8 +91,9 @@ button.link { background: none; border: none; font-size: .8em; font-weight: 600;
 .mini .pic svg { width: 52px; height: 52px; color: var(--ink); }
 .mini .pic svg .a { fill: #ffffffaa; }
 .mini .w { font-weight: 700; margin: 0; font-size: .95em; line-height: 1.15; }
-.card.go.slow #revA { animation: flip .5s ease-out backwards; }
-.card.go.slow #revB { animation: flip .5s ease-out .35s backwards; }
+/* not on a match: the flip would outrank the hug below and the matching cards would never come together */
+.card.go.slow:not(.hit) #revA { animation: flip .5s ease-out backwards; }
+.card.go.slow:not(.hit) #revB { animation: flip .5s ease-out .35s backwards; }
 @keyframes flip { from { transform: rotateY(90deg) translateY(10px); opacity: .2; } }
 .card.hit #revA { animation: hugL .5s ease-out forwards; } .card.hit #revB { animation: hugR .5s ease-out forwards; }
 @keyframes hugL { 50% { transform: translateX(10px) rotate(4deg); } to { transform: translateX(4px) rotate(-3deg); } }
