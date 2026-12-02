@@ -367,7 +367,7 @@ export const tables = {
       'Hayvanlar birbirini de avlar. Kırmızı kesikli çizgi kimin kimi kovaladığını gösterir. Meşgul bir avcının yanından gizlice geçmek daha kolaydır.',
       '<b>Vahşi kurallar</b> normal oyundur; menüdeki Kurallar düğmesi Klasik kurallara geçer. Vahşi kurallar iki şey ekler. Güçlü bir hayvanın kalın bir derisi vardır: bir ısırığa dayanır, sonra derinin yenilenmesi 25 saniye sürer. Bir de her 45 saniyede bir, yakındaki daha güçlü bir hayvan nereye bakarsa baksın 5 saniye boyunca seni avlar.',
       '<b>Rakibin.</b> Seni öldüren hayvan rakibin olur. Bir adı, bir tacı ve renkli bir halkası olur, konuşma balonlarıyla konuşur. Ekranda değilken kendi renginde bir ok nerede olduğunu gösterir.',
-      'Rakibin gitmez. Dünyada kalır, arada bir seni aramaya gelir ve seni her öldürdüğünde 10 güçlenir (en fazla 30) ve bir yara izi alır.',
+      'Rakibin gitmez. Dünyada kalır, arada bir seni aramaya gelir ve seni her öldürdüğünde 10 güçlenir (en fazla 30) ve bir yara izi alır. Ondan her kaçışında biraz güç kaybeder, böylece sonunda onu her zaman yenebilirsin.',
       'Rakipler farklı davranır. Kimi kıpırdamadan bekler ve uzağı görür. Kimi seni izler ve yemek yerken saldırır. Kimi üstüne atılır ve uzun süre kovalar. Kimi de zorbadır, sen neredeyse onun kadar güçlü olunca kaçar.',
       'Sayın rakibininkinden büyükse onu ye, büyük bir ödül kazan. Seni öldüren bir sonraki hayvan yeni rakibin olur.',
       'Ölürsen bir önceki hayvana dönersin ya da karınca olarak baştan başlayabilirsin.',
