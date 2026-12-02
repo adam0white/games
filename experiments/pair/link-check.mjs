@@ -104,6 +104,28 @@ async function tapOption(page, k) {
 // Round r: A picks r%4 for herself and guesses B right on even rounds; B picks (r+1)%4 and always guesses A right.
 const A_SELF = r => r % 4, A_GUESS = r => (r % 2 ? r + 2 : r + 1) % 4, B_SELF = r => (r + 1) % 4, B_GUESS = r => r % 4;
 
+async function rounds(qs, first) {
+  for (let r = 0; r < qs.length; r++) {
+    // A answers both sides and locks; only then does B.
+    await tapOption(A.page, A_SELF(r));
+    if (first && r === 0) await shot(A.page, 'a-guess-en');
+    await tapOption(A.page, A_GUESS(r));
+    await until(A.page, () => pairState().screen === 'wait' || pairState().screen === 'reveal', 'A locked in');
+    if (first && r === 0) await shot(A.page, 'a-wait-en');
+    if (first && r === 3) {
+      // A reloads while waiting for B: A comes back to the same table, the same question, still locked in.
+      await A.page.reload();
+      await until(A.page, i => pairState().i === i && pairState().phase === 'wait', 'A back after reload', r);
+    }
+    await new Promise(res => setTimeout(res, 300)); // A's lock is surely at the table and on its way to B
+    await tapOption(B.page, B_SELF(r));
+    await tapOption(B.page, B_GUESS(r));
+    for (const X of [A, B]) await until(X.page, () => pairState().phase === 'reveal', `${X.name} reveal ${r}`);
+    if (first && r === 0) { await new Promise(res => setTimeout(res, 1200)); await shot(A.page, 'a-reveal-en'); await shot(B.page, 'b-reveal-tr-320'); }
+    for (const X of [A, B]) { await until(X.page, () => !document.getElementById('next').disabled, `${X.name} next ${r}`); await X.page.click('#next'); }
+  }
+}
+
 const results = [];
 const ok = (name, fn) => fn().then(() => { results.push(['ok', name]); console.log(`ok   ${name}`); });
 const browser = await chromium.launch();
@@ -157,25 +179,7 @@ try {
 
   const qs = await P(A.page, () => pairState().qs);
   await ok('both phones drew the same questions', async () => assert.deepEqual(await P(B.page, () => pairState().qs), qs));
-  for (let r = 0; r < qs.length; r++) {
-    // A answers both sides and locks; only then does B.
-    await tapOption(A.page, A_SELF(r));
-    if (r === 0) await shot(A.page, 'a-guess-en');
-    await tapOption(A.page, A_GUESS(r));
-    await until(A.page, () => pairState().screen === 'wait' || pairState().screen === 'reveal', 'A locked in');
-    if (r === 0) await shot(A.page, 'a-wait-en');
-    if (r === 3) {
-      // A reloads while waiting for B: A comes back to the same table, the same question, still locked in.
-      await A.page.reload();
-      await until(A.page, i => pairState().i === i && pairState().phase === 'wait', 'A back after reload', r);
-    }
-    await new Promise(res => setTimeout(res, 300)); // A's lock is surely at the table and on its way to B
-    await tapOption(B.page, B_SELF(r));
-    await tapOption(B.page, B_GUESS(r));
-    for (const X of [A, B]) await until(X.page, () => pairState().phase === 'reveal', `${X.name} reveal ${r}`);
-    if (r === 0) { await new Promise(res => setTimeout(res, 1200)); await shot(A.page, 'a-reveal-en'); await shot(B.page, 'b-reveal-tr-320'); }
-    for (const X of [A, B]) { await until(X.page, () => !document.getElementById('next').disabled, `${X.name} next ${r}`); await X.page.click('#next'); }
-  }
+  await rounds(qs, true);
   await ok('a reload mid-question: A came back at the same table and question and kept its locked answers (the game went on to the end)', async () => {
     assert.equal(await P(A.page, () => pairState().screen), 'end');
   });
@@ -241,6 +245,37 @@ try {
   await ok('playing again: same pair id, the pair\'s own table, no check pictures, straight into the game', async () => {
     const [a, b] = await Promise.all([A, B].map(X => P(X.page, () => pairState().link)));
     assert.equal(a.mode, 'pair'); assert.equal(a.pair, b.pair); assert.notEqual(a.code, code); assert.equal(a.code, b.code);
+  });
+  // Play again on the pair's own table: finish this game, A taps Play again first and waits, then B.
+  const both = async (fn, what) => { for (const X of [A, B]) await until(X.page, fn, `${X.name} ${what}`); };
+  const fresh = async (game, what) => {
+    await both(() => pairState().screen === 'ask' && pairState().phase === 'answer' && pairState().i === 0, what);
+    const [a, b] = await Promise.all([A, B].map(X => P(X.page, () => ({ game: pairState().link.game, qs: pairState().qs, code: pairState().link.code }))));
+    assert.ok(a.game > game, `${what}: game ${a.game} after ${game}`); assert.deepEqual(b, a);
+    return a;
+  };
+  let now = await P(A.page, () => ({ game: pairState().link.game, qs: pairState().qs }));
+  await rounds(now.qs, false);
+  await both(() => pairState().screen === 'end', 'end of the second game');
+  await A.page.click('#learnedGo'); await A.page.click('#learnedNext'); await A.page.click('#sheetSkip');
+  await A.page.click('#again');
+  await until(A.page, () => pairState().screen === 'link', 'A waits for B');
+  await A.page.waitForTimeout(1500);
+  await ok('Play again: while A waits for B\'s tap, the screen says so', async () => {
+    assert.match(await P(A.page, () => document.getElementById('linkStatus').textContent), /Bo/);
+  });
+  await B.page.click('#learnedGo'); await B.page.click('#learnedNext'); await B.page.click('#sheetSkip'); await B.page.click('#again');
+  now = await fresh(now.game, 'a new game after Play again');
+  await ok('Play again on the pair\'s table: a new game for both, from question 1', async () => assert.ok(now.qs.length === 8));
+  await rounds(now.qs, false);
+  await both(() => pairState().screen === 'end', 'end of the third game');
+  // Both leave and reload; A taps "Play with Bo again" first, B two seconds later. The table still holds the finished game.
+  for (const X of [A, B]) { await X.page.click('#learnedGo'); await X.page.click('#learnedNext'); await X.page.click('#sheetSkip'); await X.page.click('#endMenu'); await X.page.reload(); }
+  await A.page.click('#pairsMenu button'); await A.page.waitForTimeout(2000); await B.page.click('#pairsMenu button');
+  now = await fresh(now.game, 'a new game after both came back to a finished table');
+  await ok('coming back to the pair\'s table after a finished game, one phone well after the other: a new game for both', async () => assert.ok(now.qs.length === 8));
+  await ok('Skip on "about you" keeps details given before', async () => {
+    assert.ok((await P(A.page, () => JSON.parse(localStorage.getItem('pair:me:v1')).details?.tags ?? [])).includes('cooks'));
   });
   await ok('no page errors on either phone', async () => { assert.deepEqual([...A.errors, ...B.errors], []); });
 } catch (e) {

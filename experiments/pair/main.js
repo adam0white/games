@@ -366,6 +366,7 @@ function linkScreen() {
   else if (!(s.seats[0] && s.seats[1]) || (s.seats[other] && !s.seats[other].on)) line = s.pair?.name ? t('pairWait', { name: theirs }) : t('waitFriend');
   else if (!s.key) line = t('pairing');
   else if (s.ready && !v.firsts[other]) line = t('pairWait', { name: theirs });
+  else if (s.key) line = t('pairWait', { name: theirs }); // e.g. Play again: waiting for the other phone's tap
   $('linkStatus').textContent = line;
   $('linkRetry').hidden = !(bad && bad !== 'stranger'); $('linkHere').hidden = !bad;
 }
@@ -500,7 +501,13 @@ function saveAbout(d) {
   else { local.details[aboutWho] = d; storeLocal(); if (g) g.details[aboutWho] = d; }
 }
 $('aboutSave').addEventListener('click', () => { fx('save', voice.keep, null); saveAbout(cleanDetails(draftDetails)); aboutThen?.(); });
-$('aboutSkip').addEventListener('click', () => { fx('skip', voice.button, null); saveAbout({ age: '', gender: 'n', tags: [] }); aboutThen?.(); });
+// Skip remembers "asked" only for a player with nothing saved: it never wipes details given before.
+$('aboutSkip').addEventListener('click', () => {
+  fx('skip', voice.button, null);
+  const had = aboutWho === 'me' || mode === 'two' ? me.details : local.details[aboutWho];
+  if (!had) saveAbout({ age: '', gender: 'n', tags: [] });
+  aboutThen?.();
+});
 $('aboutStart').addEventListener('click', () => { fx('about', voice.button, null); aboutFor('me', () => show('menu')); });
 
 function teaser() {
@@ -681,7 +688,7 @@ window.pairState = () => ({
   phase: g?.phase ?? null, i: g?.i ?? null, step: g?.step ?? null, first: g?.first ?? null, score: g ? result(g).score : null, qs: g?.qs ?? null,
   turn: g && mode === 'one' && !done(g) ? turn(g) : null, result: g && done(g) ? result(g, id => OPTION.get(id)) : null, notes: notes.sheets.length,
   colours: g?.colours ?? null, names: g?.names ?? null, details: g?.details ?? null, tint: document.body.classList.contains('tinted') ? getComputedStyle(document.body).getPropertyValue('--tint').trim() : null,
-  link: linkView && { status: linkView.status, code: linkView.code, seat: linkView.seat, mode: linkView.mode, paired: !!linkView.key, ready: linkView.ready, moves: linkView.view.locks && Object.keys(linkView.view.locks).length, pair: linkView.pair?.id ?? null },
+  link: linkView && { status: linkView.status, code: linkView.code, game: linkView.game.game, seat: linkView.seat, mode: linkView.mode, paired: !!linkView.key, ready: linkView.ready, moves: linkView.view.locks && Object.keys(linkView.view.locks).length, pair: linkView.pair?.id ?? null },
   pairs: pairs().pairs.map(p => ({ id: p.id, name: p.name, colour: p.colour, games: p.games })),
   firstTapMs: firstTapAt === null ? null : Math.round(firstTapAt - loadAt), fx: fxLog().slice(-30), hint: !!help?.shown,
 });
