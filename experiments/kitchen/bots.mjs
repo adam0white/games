@@ -130,7 +130,7 @@ console.log('bots: ok');
   const start = source.indexOf("addEventListener('keydown', e => {\n  if (actsFor");
   let keydown;
   runInNewContext(source.slice(start, source.indexOf("addEventListener('keyup'", start)), {
-    addEventListener: (_, f) => { keydown = f; }, actsFor: null, isPauseKey: () => false, screen: 'play', paused: false,
+    addEventListener: (_, f) => { keydown = f; }, actsFor: null, isPauseKey: () => false, onControl: () => false, screen: 'play', paused: false,
     $: ctx.$, keys: new Set(), touched: false, phase: 'wheel', fight: null,
   });
   for (const key of ['Enter', ' ']) {
