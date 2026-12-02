@@ -497,6 +497,9 @@ export function view(s) {
   return {
     late, places, pile, piled: pile[1] + pile[2], rate: Math.round(rate * 10) / 10, busy, benches, total, done,
     canHandoff: canHandoff(s), source, idleCrews, free, crewsAt, waiting,
+    // How far along each bench is, 0 to 1, for the bars on the page.
+    work: s.crews.map(c => c.w.map(w => (w.task === 0 ? 0 :
+      clamp(1 - (w.end - s.t) / (w.task === 2 ? INSPECT : cycleMs(s, w.kind, w.via, w.buy, w.skill)), 0, 1)))),
     cycle: [cycleMs(s, 0, false), cycleMs(s, 1, false)],
     quality: [0, 1].map(k => workQuality(s, k, false, s.method === 'b')),
     price: {

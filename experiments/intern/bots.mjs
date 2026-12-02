@@ -100,6 +100,11 @@ function decide(p, state, view) {
   return null;
 }
 
+// What a named player would do now, for a driver that presses the page's own controls.
+export function choose(name, state, view) {
+  return BOTS[name] === null ? null : decide({ ...BASE, ...BOTS[name] }, state, view);
+}
+
 const DECISION = new Set(['handoff', 'buy', 'send', 'method', 'policy', 'a', 'b']);
 
 // Play one policy. `from` is a state to start from (a chapter's first moment); `off` breaks a rule on purpose.
