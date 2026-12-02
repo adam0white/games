@@ -2,6 +2,7 @@
 // Real mouse gestures only; positions are read from window.__ring, the page's simulation is never changed.
 // Serves experiments/ (the parent of lab/), so ../../kit/ imports resolve as on the site.
 import { answerLab, allowLocalSend, assertNotice, assertRun, assertOffSendsNothing } from '../../kit/check/lab-record.mjs';
+import { keyPlay, tabTo, keyShown } from '../../kit/check/keys.mjs';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -624,6 +625,14 @@ try {
     catch (e) { failed++; console.error(`FAIL ring on ${phone}: ${e.stack}`); if (test.errors.length) console.error(test.errors.join('\n')); await shot(test.page, phone, 'failure').catch(() => {}); }
     finally { await test.context.close(); await browser.close(); }
   }
+  // Keys only (kit/keys.js): Tab to Play and to the field; Space puts the thread down, held arrows draw a loop, Space lifts it.
+  if (!process.argv.includes('webkit')) try { await keyPlay(chromium, `${base}/small/ring/`, async page => {
+    await tabTo(page, '#play'); await page.keyboard.press('Enter'); await tabTo(page, '#c', { back: true }); await keyShown(page, '#c');
+    const fx0 = await page.evaluate(() => window.__ring.fx.length); await page.keyboard.press(' '); let drawn = 0;
+    for (const k of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) { await page.keyboard.down(k); await sleep(450); await page.keyboard.up(k); drawn = Math.max(drawn, await page.evaluate(() => window.__ring.threadPoints)); }
+    await page.keyboard.press(' '); assert.ok(drawn > 5, `the keys drew a thread (${drawn} points)`);
+    await page.waitForFunction(n => window.__ring.fx.length > n && !window.__ring.fingerDown, fx0);
+  }); console.log('ok   ring by keys'); } catch (e) { failed++; console.error(`FAIL ring by keys: ${e.stack}`); }
 } finally { await new Promise(done => server.close(done)); }
 console.log(`screenshots in ${SHOTS}`);
 process.exitCode = failed ? 1 : 0;

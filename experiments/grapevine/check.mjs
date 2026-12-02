@@ -12,6 +12,7 @@ import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { solve, walk, step, startState, refuse, ONEWAY, DAILY_TIERS } from './sim.js';
 import { LEVELS } from './levels.js';
+import { tabTo, keyShown } from '../kit/check/keys.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = process.env.SHOTS || join(tmpdir(), 'grapevine-shots');
@@ -1600,8 +1601,14 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
         assert.ok(sn.nodes.every(q => Math.abs(q.x - 640) <= 300), `level ${n}: a phone-wide column`);
         await sleep(400); await shot(p3, 'desktop', `4-level${n}`);
       }
+      // Keys only (kit/keys.js): Tab to Play and to the board; an arrow and Enter add a villager to the route.
+      await p3.goto(`${base}/grapevine/?level=1`); await until(p3, () => window.grapevineState, 'state hook');
+      await tabTo(p3, '#play'); await p3.keyboard.press('Enter'); await tabTo(p3, '#c', { back: true }); await keyShown(p3, '#c');
+      const r0 = (await state(p3)).route.length;
+      for (const k of ['ArrowRight', 'ArrowDown', 'ArrowUp', 'ArrowLeft']) { await p3.keyboard.press(k); await p3.keyboard.press('Enter'); if ((await state(p3)).route.length > r0) break; }
+      assert.ok((await state(p3)).route.length > r0, 'an arrow and Enter add a villager to the route');
       assert.deepEqual(errs3, []);
-      console.log('ok   grapevine on chromium desktop 1280x800');
+      console.log('ok   grapevine on chromium desktop 1280x800 (and by keys)');
     } catch (e) { failed++; console.log(`FAIL grapevine on chromium desktop: ${e.message}`); }
     await desk.close();
   }

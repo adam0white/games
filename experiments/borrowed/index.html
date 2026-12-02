@@ -152,6 +152,7 @@ import { place, person, pet, portrait, value, kindIcon, abilityIcon, hand, candl
 import { read, readJson, write } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
+import { keyBoard, keyFocus, arrow as arrowKey, nearest, ring } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
@@ -2114,6 +2115,15 @@ gal.addEventListener('pointerup', e => {
   const near = galleryCells.find(c => Math.hypot(c.x - r.left - x, c.y - r.top - y) <= c.cell / 2);
   if (near?.found) { pickRole(near.id); tone(660, 0.08, 0.05); }
 });
+// Keys on the role gallery: arrows move a ring over the roles found so far, Enter or Space shows that role as a tap does.
+let keyRole = -1;
+const galTip = keyBoard(gal, () => t('galleryKeys'));
+gal.addEventListener('keydown', e => {
+  const found = galleryCells.filter(c => c.found), k = arrowKey(e);
+  if (!found.length || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (k) { e.preventDefault(); e.stopPropagation(); const i = found.findIndex(c => c.id === keyRole), n = i < 0 ? 0 : nearest(found, i, k); if (n >= 0) keyRole = found[n].id; return; }
+  if ((e.key === 'Enter' || e.key === ' ') && keyRole >= 0) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) { pickRole(keyRole); tone(660, 0.08, 0.05); } }
+});
 $('galleryKeepsake').addEventListener('click', () => { if (galleryPick?.page >= 0) openAlbum(galleryPick.page); });
 function drawGallery() {
   const rect = gal.getBoundingClientRect();
@@ -2127,6 +2137,7 @@ function drawGallery() {
     const x = x0 + (i % 8) * cell, y = cell / 2 + Math.floor(i / 8) * cell + (h - cell * 2) / 2;
     const hv = Math.floor(i / 4), tv = i % 4;
     galleryCells.push({ id: i, found: !!save.gallery[i], x: rect.left + x, y: rect.top + y, r, cell });
+    if (keyRole === i && keyFocus(gal)) ring(gg, x, y, r + 8);
     if (galleryPick?.id === i) { gg.beginPath(); gg.arc(x, y, r + 3, 0, TAU); gg.strokeStyle = GOLD; gg.lineWidth = 3; gg.stroke(); }
     if (save.gallery[i]) {
       gg.beginPath(); gg.arc(x, y, r, 0, TAU); gg.fillStyle = '#ffe9a8'; gg.fill(); gg.strokeStyle = INK; gg.lineWidth = 2; gg.stroke();
@@ -2307,7 +2318,7 @@ const scoringLine = () => { $('scoring').textContent = t('scoring', { base: num(
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(save.sound ? 'soundOn' : 'soundOff'); };
 
 function localize() {
-  apply();
+  apply(); galTip.update();
   for (const b of document.querySelectorAll('.language')) langLabel(b, lang());
   document.title = t('title');
   menuLabels();

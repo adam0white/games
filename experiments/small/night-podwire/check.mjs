@@ -1,6 +1,7 @@
 // Exercise the game through the board and its buttons. The view exposes observations only.
 import { assertHomeLinks } from '../../kit/check/home-link.mjs';
 import { answerLab, assertNotice, assertRun, assertOffSendsNothing, waitForRuns } from '../../kit/check/lab-record.mjs';
+import { keyPlay, tabTo, keyShown } from '../../kit/check/keys.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -610,6 +611,13 @@ await new Promise(done => server.listen(0, '127.0.0.1', done));
 try {
   const base = 'http://127.0.0.1:' + server.address().port;
   for (const name of selected.length ? selected : Object.keys(profiles)) await run(name, base);
+  // Keys only (kit/keys.js): Tab to the plate; Enter takes the wire, Down pulls it, Enter lets it go.
+  if (!selected.includes('webkit')) { await keyPlay(chromium, `${base}/small/night-podwire/`, async page => {
+    await tabTo(page, '#board'); await keyShown(page, '#board'); await page.keyboard.press('Enter');
+    assert.notEqual(await page.evaluate(() => podwireView().grip), null, 'Enter takes the wire');
+    for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+    await page.waitForFunction(() => podwireView().plucks === 1 && podwireView().grip === null);
+  }); console.log('ok   night-podwire by keys'); }
 } finally {
   await new Promise(done => server.close(done));
 }
