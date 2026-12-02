@@ -37,7 +37,23 @@ if (old?.days && typeof old.days === 'object') for (const [d, v] of Object.entri
 }
 const was = readJson('sling-gardens', {});
 const prog = { v: 1, g: Array.from({ length: LEVELS }, (_, i) => int(was?.g?.[i], 0, 3)), at: int(was?.at, 0, LEVELS - 1) };
-const store = () => writeJson('sling-save', save), keep = () => writeJson('sling-gardens', prog);
+// Another tab may have written since this one read (sweep 2026-12-02: a second tab erased stars and relocked a garden),
+// so each write first folds in what is stored: stars and unlocks by maximum, each day's result by fewest seeds then
+// shortest time. Sound and look are this tab's last choice.
+const better = (a, b) => !b || a.seeds < b.seeds || (a.seeds === b.seeds && a.seconds < b.seconds);
+function store() {
+  const now = readJson('sling-save', {});
+  if (now?.days && typeof now.days === 'object') for (const [d, v] of Object.entries(now.days)) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isInteger(v?.seeds) && v.seeds > 0 && Number.isFinite(v.seconds) && v.seconds >= 0 && Number.isInteger(v.score) && better(v, save.days[d])) save.days[d] = v;
+  }
+  save.best = Math.max(save.best, Number(now?.best) || 0); save.runs = Math.max(save.runs, Number(now?.runs) || 0);
+  writeJson('sling-save', save);
+}
+function keep() {
+  const now = readJson('sling-gardens', {});
+  prog.g = prog.g.map((n, i) => Math.max(n, int(now?.g?.[i], 0, 3))); prog.at = Math.max(prog.at, int(now?.at, 0, LEVELS - 1));
+  writeJson('sling-gardens', prog);
+}
 const open = () => Math.max(prog.at, Math.min(save.level, LEVELS - 1));   // the furthest garden that may be played
 const starSum = () => prog.g.reduce((a, b) => a + b, 0);
 
@@ -385,7 +401,10 @@ function events() {
 
 // ---- The end of a garden
 let doneInfo = null;
-function finish() {
+// settle() keeps the result on the frame the garden ends; finish() shows it after the bloom (sweep 2026-12-02: a
+// Restart or a closed tab during the bloom lost a completed win).
+let settled = null;
+function settle() {
   const won = s.status === 'won', stars = won ? starsFor(s.seeds, par) : 0;
   finalScore = won && s.seeds <= 999 ? score(s.seeds, seconds) : 0;
   if (won && isDaily) {
@@ -399,6 +418,10 @@ function finish() {
   }
   store();
   endRun(won ? 'won' : 'lost', { stars, score: finalScore, reason: s.reason || null });
+  settled = { won, stars };
+}
+function finish() {
+  const { won, stars } = settled;
   doneInfo = { won, stars, seeds: s.seeds, seconds: Math.floor(seconds), bare: remaining(s), patches: s.level.platforms.filter(p => p.target).length, reason: s.reason, chain: s.best };
   $('name').value = read('sling-name', '').slice(0, 16);
   $('rows').replaceChildren(); $('boardStatus').textContent = '';
@@ -426,7 +449,7 @@ function doneText() {
   const last = !isDaily && at === LEVELS - 1;
   $('doneBest').textContent = !d.won ? (d.reason === 'overgrown' ? t('lostOverLine') : t.count('lostEmptyLine', d.bare))
     : isDaily ? t('dailyBest', { s: save.days[date].seeds, t: save.days[date].seconds })
-    : (d.chain >= 3 ? t('chainBest', { n: d.chain }) + ' · ' : '') + t('stars', { n: starSum(), max: LEVELS * 3 }) + (last ? ' ' + t('allDone') : '');
+    : (d.chain >= 3 ? t('chainBest', { n: d.chain }) + ' · ' : '') + t('stars', { n: starSum(), max: LEVELS * 3 }) + (last && prog.g.every(n => n > 0) ? ' ' + t('allDone') : '');
   $('next').hidden = d.won && isDaily;
   $('next').textContent = !d.won ? t('retry') : last ? t('toDaily') : t('next');
   $('again').hidden = !d.won;
@@ -458,10 +481,12 @@ const dayButton = dayShare($('shareDay'), () => {
 const BOARD = '/lab-api/board/sling-daily';
 let ticket = null;
 function boardTicket() {
-  if (ticket && !ticket.used && ticket.good !== false && Date.now() - ticket.at < 5 * 3600_000) return;
+  // A ticket is for one UTC day's garden and one score: once a score was sent with it, or the day changed, a new run
+  // asks for a new one (sweep 2026-12-02: a reused ticket was refused with 422).
+  if (ticket && !ticket.used && !ticket.sent && ticket.d === date && ticket.good !== false && Date.now() - ticket.at < 5 * 3600_000) return;
   ticket = null;
   if (!/^[A-Za-z0-9-]{20,64}$/.test(read('sling-board-id', ''))) return;
-  const r = crypto.randomUUID(), stop = new AbortController(), timer = setTimeout(() => stop.abort(), 4000), tk = { r, at: Date.now(), used: false, good: undefined };
+  const r = crypto.randomUUID(), stop = new AbortController(), timer = setTimeout(() => stop.abort(), 4000), tk = { r, d: date, at: Date.now(), used: false, sent: false, good: undefined };
   tk.ok = fetch(BOARD, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ start: true, r }), signal: stop.signal })
     .then(res => res.ok, () => false).then(ok => { tk.good = ok; return ok; }).finally(() => clearTimeout(timer));
   ticket = tk;
@@ -513,6 +538,7 @@ $('share').onclick = async () => {
   const token = boardEpoch, ready = await tk.ok;
   if (token !== boardEpoch) return;
   if (!ready) { if (ticket === tk) ticket = null; $('share').disabled = false; $('boardStatus').textContent = t('shareFail'); return; }
+  tk.sent = true;   // a retry of this Share may reuse it; the next run may not
   const out = await boardCall({ id, n, s: finalScore, r: tk.r, p: { d: date, t: thrown } });
   if (token !== boardEpoch) return;
   $('share').disabled = false;
@@ -716,7 +742,7 @@ function frame(now) {
       while (acc >= DT) { step(s); acc -= DT; if (s.events.length) events(); if (s.status !== 'play') break; }
     } else {
       if (!endDelay) {
-        endDelay = 0.001;
+        endDelay = 0.001; settle();
         if (s.status === 'won') {
           for (const f of s.flowers) burst(f.x, f.y - 24, PETAL[Math.abs(f.seed) % PETAL.length], 14, 1.5);
           fx('won', () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => { if (screen === 'play') tone(f, 0.5, 0.055, 'triangle'); }, i * 100)));
@@ -731,4 +757,5 @@ function frame(now) {
 }
 window.slingState = () => ({ screen, state: s ? JSON.parse(JSON.stringify(s)) : null, map: { ...map }, daily: isDaily, date, levelIndex: at, par, seconds, score: finalScore, save: JSON.parse(JSON.stringify(save)), gardens: JSON.parse(JSON.stringify(prog)), settings: set.snapshot(), fx: fxLog(), lang: lang() });
 menu(); requestAnimationFrame(frame);
-if (query.get('daily') === '1') $('daily').click();
+// A first visit stays on the menu, where the recording notice is, until the player starts (sweep 2026-12-02).
+if (query.get('daily') === '1' && played) $('daily').click();

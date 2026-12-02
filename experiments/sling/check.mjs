@@ -50,7 +50,7 @@ async function until(page, fn, label, timeout = 12000, arg = null) {
 async function open(browser, device) {
   const context = await browser.newContext(device), page = await context.newPage();
   const errors = [], requests = [], labSent = [];
-  let fault = '';
+  let fault = '', held = null;
   await context.addInitScript(() => { localStorage.setItem('hf-lab-send-localhost', '1'); });
   await context.route('**/lab-api/board/sling**', async route => {
     const req = route.request();
@@ -58,6 +58,7 @@ async function open(browser, device) {
     if (fault === 'offline') return route.abort('internetdisconnected');
     if (fault === '404') return route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"not found"}' });
     if (req.method() === 'POST' && req.postDataJSON().start === true) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+    if (fault === 'hold' && req.method() === 'POST') await new Promise(go => { held = go; });
     if (fault === '422' && req.method() === 'POST') return route.fulfill({ status: 422, contentType: 'application/json', body: '{"error":"run"}' });
     const rows = req.method() === 'POST' ? [{ n: req.postDataJSON().n, s: req.postDataJSON().s }, { n: 'Moss', s: 1200 }] : [{ n: 'Moss', s: 1200 }];
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(req.method() === 'POST' ? { place: 1, rows } : { rows }) });
@@ -87,7 +88,7 @@ async function open(browser, device) {
   const labCut = r => new URL(r.url()).pathname === '/lab/api/linked' && /abort|cancel/i.test(r.failure()?.errorText || '');
   page.on('requestfailed', r => { if (!(fault && r.url().includes('/lab-api/board/sling')) && !workerLoad(r) && !labCut(r)) errors.push(`request failed: ${r.url()} ${r.failure()?.errorText || ''}`); });
   page.on('response', r => { if (r.status() >= 400 && !(fault && r.url().includes('/lab-api/board/sling'))) errors.push(`${r.status()} ${r.url()}`); });
-  return { context, page, errors, requests, labSent, setFault(value) { fault = value; } };
+  return { context, page, errors, requests, labSent, setFault(value) { fault = value; }, release() { held?.(); held = null; } };
 }
 
 // One throw: press on the flower (that selects it), pull by the route's vector, let go. The moves are browser mouse
@@ -260,6 +261,20 @@ async function run(test, phone) {
   assert.equal(judge(daily(DATE), posts[0].body.p, posts[0].body.s + 1000).why, 'seeds', 'and not one seed better');
   assert.equal(posts[0].body.n, 'Fern'); assert.equal(posts[0].body.s, st.score); assert.match(posts[0].body.id, /^[0-9a-f-]{36}$/i);
   assert.equal(posts[0].body.r, tickets()[0].body.r, 'the score carries the ticket of its own run'); assert.notEqual(posts[0].body.r, posts[0].body.id);
+  // A Share still waiting for its answer when Play again is tapped: the next run takes a new ticket, since the board may
+  // already have spent the first one (sweep 2026-12-02).
+  test.setFault('hold');
+  await page.click('#again'); await until(page, () => window.slingState().screen === 'play', 'today\'s garden, a third run');
+  for (let i = 0; i < 40 && tickets().length < 2; i++) await page.waitForTimeout(50);
+  await playRoute(page, solve(daily(DATE)).shots); await page.click('#share');
+  for (let i = 0; i < 40 && requests.filter(r => r.method === 'POST' && r.body?.start !== true).length < 2; i++) await page.waitForTimeout(50);
+  const sentTickets = tickets().length;
+  await page.click('#again'); await until(page, () => window.slingState().screen === 'play', 'again while Share waits');
+  for (let i = 0; i < 40 && tickets().length === sentTickets; i++) await page.waitForTimeout(50);
+  assert.equal(tickets().length, sentTickets + 1, 'a ticket sent with a score is not reused by the next run');
+  test.setFault(''); test.release();
+  await page.click('#pause'); await page.click('#quit'); await page.click('#daily'); await until(page, () => window.slingState().screen === 'play', 'today\'s garden from the menu');
+  await playRoute(page, solve(daily(DATE)).shots);
   await shot(page, phone, '09-daily-shared');
   for (const fault of ['404', 'offline']) {
     test.setFault(fault);
@@ -420,6 +435,25 @@ async function returning(test, phone) {
   assert.equal(st.gardens.g[0], 3); assert.equal(st.gardens.at, 1); assert.equal(st.save.runs, 13);
   assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('sling-save'))), { ...before, runs: 13 }, 'the old save is stored with the fields it always had and nothing more');
   assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('sling-gardens'))), st.gardens, 'the gardens are stored under their own key');
+  // Another tab wins gardens 2 and 3 and a day while this one is open: this tab's next win keeps them (sweep 2026-12-02).
+  await page.evaluate(() => {
+    localStorage.setItem('sling-gardens', JSON.stringify({ v: 1, g: [3, 3, 2, ...Array(21).fill(0)], at: 3 }));
+    const v = JSON.parse(localStorage.getItem('sling-save')); v.days['2026-11-21'] = { seeds: 3, seconds: 20, score: 996980 }; localStorage.setItem('sling-save', JSON.stringify(v));
+  });
+  await page.click('#again'); st = await playRoute(page, ROUTES[0]);
+  const other = JSON.parse(await page.evaluate(() => localStorage.getItem('sling-gardens')));
+  assert.deepEqual([other.g.slice(0, 3), other.at], [[3, 3, 2], 3], 'a win in this tab keeps the stars and unlocks another tab stored');
+  assert.ok(JSON.parse(await page.evaluate(() => localStorage.getItem('sling-save'))).days['2026-11-21'], 'and the day another tab stored');
+  // Restart on the frame the last patch blooms: the win is already kept (sweep 2026-12-02: it was lost).
+  await page.evaluate(() => localStorage.setItem('sling-gardens', JSON.stringify({ v: 1, g: Array(24).fill(0), at: 0 })));
+  await page.reload(); await until(page, () => window.slingState?.().screen === 'menu', 'menu, fresh gardens');
+  await page.click('#play');
+  for (const shot of ROUTES[0]) { await sling(page, shot); await until(page, () => { const s = window.slingState(); return s.state.status !== 'play' || (s.state.phase === 'aim' && !s.state.seed); }, 'the throw settles or the garden ends', 16000); }
+  assert.equal((await state(page)).state.status, 'won'); await page.click('#restart');
+  st = await state(page);
+  assert.deepEqual([st.screen, st.state.seeds, st.gardens.g[0], st.gardens.at], ['play', 0, 3, 1], 'a Restart during the bloom keeps the win and opens the next garden');
+  assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('sling-gardens'))).g[0], 3, 'and it is stored');
+  await page.click('#pause'); await page.click('#quit');
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem('sling-save', '{"v":1,"runs":4}'); });
   await page.reload(); await until(page, () => window.slingState?.().screen === 'menu', 'menu with the plain legacy save');
   st = await state(page); assert.equal(st.save.runs, 4); assert.equal(st.gardens.at, 0);

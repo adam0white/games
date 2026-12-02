@@ -1,12 +1,12 @@
 // Know Each Other: the page. game.js holds the rules; this file shows, listens, sounds and saves.
-import { newGame, act, done, subject, guesser, result, labSummary, sheetFor, readNotes, keepSheet, dropSheet, N, NOTES_KEY } from './game.js';
+import { newGame, act, done, subject, guesser, result, labSummary, sheetFor, readNotes, keepSheet, dropSheet, aboutSeat, N, NOTES_KEY } from './game.js';
 import { BANK, OPTION, t, lang, apply, setLang, say as sayIn } from './words.js';
 import { icon, HUES } from './art.js';
 import { readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
-import { lab } from '../kit/lab.js';
+import { lab, agentRun } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
 import { playZoom } from '../kit/zoom.js';
 import { settings } from '../kit/settings.js';
@@ -26,8 +26,10 @@ const PREFS = 'pair:prefs';
 const prefs = { v: 1, sound: true, games: 0, names: ['', ''], ...readJson(PREFS, {}) };
 if (!Array.isArray(prefs.names)) prefs.names = ['', ''];
 const storePrefs = () => writeJson(PREFS, prefs);
-let notes = readNotes(readJson(NOTES_KEY, null), id => OPTION.has(id));
-const storeNotes = () => writeJson(NOTES_KEY, notes);
+const latestNotes = () => readNotes(readJson(NOTES_KEY, null), id => OPTION.has(id));
+let notes = latestNotes();
+// Keep and Delete start from what is stored now, not from this tab's copy, so another tab's change is not undone.
+const changeNotes = f => { notes = f(latestNotes()); writeJson(NOTES_KEY, notes); };
 
 // ---------------------------------------------------------------- sound and feedback
 const snd = sound({ on: () => prefs.sound });
@@ -64,6 +66,7 @@ rec.notice($('menu').firstElementChild);
 rec.toggle($('paused').firstElementChild);
 
 // ---------------------------------------------------------------- state
+let held = null, stale = false; // a pick that came due while paused; words changed while paused
 let screen = 'menu', paused = false, g = null, busy = false, startedAt = null, firstTapAt = null, gameNo = 0, viewer = 0, keptThis = false;
 const cards = screens(['menu', 'pass', 'ask', 'reveal', 'end', 'look', 'sheet', 'notes', 'paused']);
 const nameOf = p => (g?.names[p] || prefs.names[p] || '').trim() || t(p ? 'p2' : 'p1');
@@ -119,9 +122,11 @@ function dots(el) {
 // The four answer cards. Not buttons: the lab's input trace names buttons by their words, so these are radios in a
 // radiogroup, labelled "Answer 1" to "Answer 4" for the trace and described by their words for a screen reader.
 // Their order is shuffled each time with an unrecorded random draw, so a tap position says nothing either.
-let order = [];
+let order = [], orderFor = null;
 function choices(q) {
-  order = q.opts.map((o, k) => ({ o, k, r: Math.random() })).sort((x, y) => x.r - y.r);
+  // Drawn again (a language change) for the same question and phase: the cards keep their places.
+  const key = `${gameNo}:${g.i}:${g.phase}:${q.id}`;
+  if (orderFor !== key) { order = q.opts.map((o, k) => ({ o, k, r: Math.random() })).sort((x, y) => x.r - y.r); orderFor = key; }
   const box = $('choices');
   box.replaceChildren(...order.map(({ o, k }, n) => {
     const c = document.createElement('div');
@@ -143,7 +148,11 @@ function choose(n) {
   els.forEach((el, i) => { el.classList.toggle('chosen', i === n); el.classList.toggle('faded', i !== n); el.setAttribute('aria-checked', String(i === n)); });
   const guessing = g.phase === 'guess';
   fx(guessing ? 'guess' : 'answer', () => voice.tap(n), () => bump(els[n]));
-  later(() => {
+  // The pick belongs to this game and this step: a game left or replaced meanwhile drops it, and a pause holds it.
+  const game = g, phase = g.phase, at = g.i;
+  later(function commit() {
+    if (g !== game || game.phase !== phase || game.i !== at) return;
+    if (paused) { held = commit; return; }
     act(g, { t: guessing ? 'guess' : 'answer', opt: pick.o.id });
     busy = false;
     if (guessing) { fx('flip', voice.flip, null); } else fx('lock', voice.lock, null);
@@ -217,7 +226,7 @@ function ending() {
   endCard(r);
   show('end');
   countUp(r.score);
-  $('teaser').hidden = true; $('endButtons').hidden = true;
+  $('teaser').hidden = true; $('endButtons').hidden = true; $('sheetLater').hidden = true;
   later(() => { if (screen === 'end' && !g.sheetsSeen) { $('teaser').hidden = false; fx('teaser', voice.sparkle, () => bump('#teaser')); } else $('endButtons').hidden = false; }, 1600);
   if (g.sheetsSeen) $('endButtons').hidden = false;
 }
@@ -272,12 +281,13 @@ function sheetCard() {
 }
 function openSheet() { sheetCard(); show('sheet'); fx('sheet', voice.sparkle, () => bump('#ideas')); }
 $('sheetGo').addEventListener('click', () => { fx('sheetGo', voice.button, null); lookAt(0); });
-$('sheetSkip').addEventListener('click', () => { fx('sheetSkip', voice.button, null); g.sheetsSeen = true; $('teaser').hidden = true; $('endButtons').hidden = false; });
+$('sheetSkip').addEventListener('click', () => { fx('sheetSkip', voice.button, null); g.sheetsSeen = true; $('teaser').hidden = true; $('endButtons').hidden = false; $('sheetLater').hidden = false; });
+$('sheetLater').addEventListener('click', () => { fx('sheetGo', voice.button, null); $('sheetLater').hidden = true; lookAt(0); });
 $('lookGo').addEventListener('click', () => openSheet());
 $('keep').addEventListener('click', () => {
   if (!g || !sheetPicks.length) return;
-  notes = keepSheet(notes, { id: `${Date.now().toString(36)}-${gameNo}-${viewer}`, at: Date.now(), about: (g.names[1 - viewer] || '').trim(), picks: sheetPicks });
-  storeNotes(); keptThis = true;
+  changeNotes(n => keepSheet(n, { id: `${Date.now().toString(36)}-${gameNo}-${viewer}`, at: Date.now(), about: (g.names[1 - viewer] || '').trim(), picks: sheetPicks }));
+  keptThis = true;
   $('keep').hidden = true; $('keptLine').hidden = false;
   fx('keep', voice.keep, () => bump('#keptLine'));
 });
@@ -290,14 +300,14 @@ $('sheetNext').addEventListener('click', () => {
 // ---------------------------------------------------------------- notes
 let sure = false;
 function notesCard() {
-  sure = false; $('deleteAll').textContent = t('notes_deleteAll');
+  notes = latestNotes(); sure = false; $('deleteAll').textContent = t('notes_deleteAll');
   const list = notes.sheets.map(s => {
     const box = document.createElement('div'); box.className = 'note';
-    const h = document.createElement('h3'); h.textContent = t('notes_about', { name: s.about || t('p2') });
+    const h = document.createElement('h3'); h.textContent = t('notes_about', { name: s.about || t(aboutSeat(s.id) === 0 ? 'p1' : 'p2') });
     const when = document.createElement('p'); when.className = 'small'; when.textContent = new Date(s.at).toLocaleDateString(lang());
     const ul = document.createElement('ul'); ul.className = 'ideas'; ul.append(...ideaItems(s.picks));
     const del = document.createElement('button'); del.className = 'quiet del'; del.textContent = t('notes_delete');
-    del.addEventListener('click', () => { notes = dropSheet(notes, s.id); storeNotes(); fx('drop', voice.drop, null); notesCard(); });
+    del.addEventListener('click', () => { changeNotes(n => dropSheet(n, s.id)); fx('drop', voice.drop, null); notesCard(); });
     box.append(h, when, ul, del); return box;
   });
   if (!list.length) { const p = document.createElement('p'); p.textContent = t('notes_none'); list.push(p); }
@@ -320,7 +330,7 @@ function menuLabels() {
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(prefs.sound ? 'soundOn' : 'soundOff'); };
 function localize() {
   apply(); document.title = t('title'); menuLabels(); soundLabel(); redrawOpts();
-  if (playing() && g) { const n = busy ? null : 1; if (n) render(); }
+  if (playing() && g && !busy) { if (paused) stale = true; else render(); }   // under Pause the card waits for Resume
   if (screen === 'end' && g) endCard(result(g));
   if (screen === 'sheet') sheetCard();
   if (screen === 'look') { $('lookTitle').textContent = t('sheet_onlyLooks', { name: nameOf(viewer) }); $('lookSub').textContent = t('sheet_onlyLooksSub', { other: nameOf(1 - viewer) }); }
@@ -353,20 +363,25 @@ function pause() {
 function resume() {
   if (!paused) return;
   paused = false; snd.release?.(); cards(pausedFrom); screen = pausedFrom; $('pause').style.display = 'grid'; fx('resume', voice.button, () => bump('#pause'));
+  const due = held; held = null;
+  if (due) due(); else if (stale) render();
+  stale = false;
 }
 $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
 $('pause').addEventListener('click', e => { e.preventDefault(); pause(); });
 $('resume').addEventListener('click', resume);
 $('toMenu').addEventListener('click', () => {
   if (g && !done(g)) rec.end('left', { at: g.i, of: N });
-  g = null; paused = false; snd.release?.(); fx('menu', voice.button, null); show('menu');
+  g = null; paused = false; held = null; stale = false; snd.release?.(); fx('menu', voice.button, null); show('menu');
 });
 addEventListener('keydown', e => { if (isPauseKey(e) && !e.target.closest?.('input')) { if (playing() || paused) { paused ? resume() : pause(); } } });
-onLeave(pause);
+// A private sheet left open (app switch, lock) is covered again on return: the next person sees "Only ... looks" first.
+const cover = () => { if (screen === 'sheet' && g) { const kept = keptThis; lookAt(viewer); keptThis = kept; } };
+onLeave(() => { cover(); pause(); });
 
 // ---------------------------------------------------------------- first-time help: the Ready button on the first hand-over
 const help = hint($('stage'), {
-  kind: 'tap', key: 'pair:hint', delay: 3000, label: t('hintTap'),
+  kind: 'tap', key: 'pair:hint', delay: 3000, label: t('hintTap'), manual: true,   // only Ready (or a pick) retires it, not a tap on the picture
   bottom: () => { const r = $('ready').getBoundingClientRect(); return Math.round(innerHeight - (r.top + r.height / 2)); },
   when: () => screen === 'pass' && !paused && hintsOn(),
   played: prefs.games > 0,
@@ -380,7 +395,7 @@ window.pairState = () => ({
   firstTapMs: firstTapAt === null ? null : Math.round(firstTapAt - loadAt), fx: fxLog().slice(-30), hint: !!help?.shown,
 });
 // Checks only: start a game with a given first player and seed, or show any question of the bank on the answer screen.
-window.pairCheck = {
+if (agentRun()) window.pairCheck = {
   begin: (first, seed) => begin(first, seed),
   // The words of the cards on screen, in order, so a check can tap a known answer.
   cards: () => order.map(({ o }) => o.id),
