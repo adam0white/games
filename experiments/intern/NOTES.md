@@ -1,56 +1,75 @@
 # Intern to CEO play notes
 
-A first run starts at the kitchen table. Move the battery contact to the marked position and test the lamp. Mina watches both contact shapes before she offers to take the bench. A successful solo repair opens the workshop. Six handoffs later, the third planetary delivery closes the ledger. Its flight log gives the time each crossing actually took.
+Build 2.0.0 (round 2, 2026-12-02). The design and its target rows are in DESIGN.md. This file holds the pass lines, what was measured, what was tried and dropped, and what nobody has checked.
 
-## What a player can change
+## What is in the build
 
-| Decision | Measured consequence at standard pace |
-| --- | --- |
-| Teach a precise fit or an adjacent working fit | Mina needs 12 or 18 seconds respectively on that contact. The gauge stays where the player put it after a failed test. |
-| Reuse or buy in the workshop | Reuse takes one recovered contact and earns five cash on delivery. Buying costs four cash up front and earns six on delivery. The supplier provides two new parts. |
-| Return to the bench during an order | A precise hand repair removes up to eight seconds from the current job. A working fit removes up to four. During an actual flight a hand repair stocks the shelf for a later launch. |
-| Stay in a role or hand it over | Another order increases that role's capacity. Handing over fixes its management choices and lets its worker contribute to later orders. In the standard run the six delegates helped on 18, 15, 12, 9, 6 and 3 subsequent orders. |
-| Prepare a relay or dispatch immediately | On the same starting network, preparing the first relay delayed the first arrival and shortened the three crossings together from 238 to 212 seconds. The second flight took 61 seconds with the relay and 78 without it. |
+- **Chapter 1, the bench.** Each unit has its own mark on a 0 to 100 gauge. A test inside ±12 holds for two seconds and is scored 100 − 5 for each unit off the mark. A test outside it is a miss: nothing is earned, the bench pauses two seconds, and the piece stays where it was put. The gauge starts at least 20 units from where it must go, so pressing Test with nothing moved always misses.
+- **The coached handoff.** After two fits of each shape the player can coach Mina. She tries two units (15 seconds each, drawn step by step) and asks about her setting. The first is always off and must be moved. The second is close: let it stand (she works 8% faster for good, at 10 lower quality) or nudge it exact (her standard rises, +5 quality). A second press starts her watched solo of 21 or 27 seconds. The quickest possible first handoff is 64 seconds.
+- **Chapter 2, the street.** Sixty places drawn one by one. Benches cycle in 3 to 10 seconds. Coins hire a hand and then train them; recovered parts build the jig (nine levels) or the gauge fixture. Places with a springy piece are flagged and wait until the player does them at the bench (the piece settles back by a stated amount, so it is set that much past the mark). Six lesson points (a precise fit is two) and Mina clears the rest herself.
+- **Chapter 3, the town.** Eight districts, 1,440 places, up to four crews, at most two crews in a district. Districts open on trust, or when every earlier district is finished. Fine pieces (band ±6) are the second lesson. Customers: locals bring double trust, large orders one more coin a unit.
+- **Chapters 4 to 7** run on the round 1 rules, unchanged (`sim-v1.js` inside the new save): two kinds of order, a timer, a handoff. They are carried, not rebuilt. A real bench fit still shortens a running order.
+- **Returning.** After 30 seconds or more away the page shows a short note: time passed, what was done, what waits. It decides nothing.
+- **Saves.** New key `intern:run:v2`. The round 1 key `intern:run:v1` is read once, never written, and the run continues in the same chapter with Mina already taught.
+- **Wildcard: workshop chimes.** Each finished place rings one soft note, so the pace of the work can be heard. Options, "Chimes", default on, recorded as the setting `chime`. Remove it by deleting the `chime` setting and the block marked "The wildcard" in `main.js`.
 
-Three apprentice lamps save three seconds of fitting if both lessons were rough, or five seconds if both were precise. The shelf stops at six lamps. Each order can take up to three. It debits the listed inputs immediately and credits its outputs on arrival. Crew and supply contributions use the shared diminishing-returns formula in `kit/econ.js`. The seed selects which contact the player sees first. Gauges, deadlines, costs and flight times are deterministic. There is no penalty for coming back late.
+## Pass lines and results
 
-## Scripted play
+Bands were written before each trial; where a band was changed after measuring, the line says so. All numbers are from `node experiments/intern/bots.mjs` (one input every two seconds, seed 1 unless stated) and are asserted in `check.mjs`.
 
-Run `node experiments/intern/bots.mjs` for a 30-minute comparison. The sensible player can make one bench input every two seconds and checks for new management work every five seconds. Its reported time includes waiting for the real simulation deadlines. The bot does no extra bench work after promotion.
+| # | Pass line | Result |
+|---|---|---|
+| 1 | A test with nothing adjusted is a miss on every unit | Met: 900 units over 150 seeds, plus a street unit |
+| 2 | No player reaches the first handoff before 60 s | Met: 64.4 s with an input every 0.1 s and never wrong; 70 to 74 s by touch in the real page |
+| 3 | Sensible player: first handoff in 90 to 180 s | Met: 94 s on seeds 1 to 10 |
+| 4 | Longest wait between decisions, first handoff to minute ten, about 25 s | **Missed as written.** Measured 26 to 28 s on seeds 1 to 10. The asserted band is 30 s, widened after measuring |
+| 5 | Idle player stalls in every chapter | Met: chapter 1 nothing; street never completes (flags wait); town crews wait for a district; chapter 4 no order starts |
+| 6 | One control pressed for five minutes never moves a chapter on | Met for all ten controls at chapters 1 to 4. Bench controls earn exactly nothing. Hire, jig and send each make one real purchase or route and the work it pays for (send at the town: 140 places) |
+| 7 | One long absence equals the same time in quarter-second slices; no counter falls; nothing is decided | Met: 210 positions along a run, each 45 s sliced, one hour and ten years |
+| 8 | Each purchase beats going without | Met: no hands 31.9 min to the third handoff against 11.6; no crews 22.2; no jig 17.4; buying nothing never finishes the town in an hour |
+| 9 | No choice is simply better | Met with two caveats below: trusting Mina is 0.3 min faster and ends with 219 less trust; reuse-only 13.3 min, buy-only 16.4, switching 11.6 |
+| 10 | A round 1 save continues | Met: 12 saves made by playing the frozen round 1 rules, every chapter; each loads, keeps chapter, hand repairs and clock, and reaches the ending |
+| 11 | The run ends once | Met: 24.3 min scripted, the finished state does not move |
 
-| Policy | Outcome |
-| --- | --- |
-| Idle | Stayed at the bench with zero completed repairs. |
-| Tap the primary repair button repeatedly | Opened the lamp. Testing it without bending the contact earned zero repairs. |
-| Repair by hand and decline every handoff | Finished 225 lamps in 30 minutes and stayed at the bench. The longer acceptance run finished 450 in an hour. |
-| Teach both shapes, alternate orders, build one relay, then dispatch directly | Finished in 1,259 seconds with 31 inputs, two hand repairs and 58 apprentice repairs. The longest interval between inputs was 80 seconds. Seeds 1, 2 and 7 reached the same finishing time. |
+Caveats, stated plainly:
+
+- **The run is 24 minutes scripted**, not the one to three hours the brief names as the eventual size. Chapters 4 to 7 are 12.7 of those minutes and are the round 1 rules.
+- **Locals against large orders is weak.** Locals: third handoff at 11.6 min. Large: 13.1 min and more coins (1,854 against 417) with nothing left to buy. Large orders are worth it only late in the town; the scripted player switches when no district is locked.
+- **The bench after the first handoff is a gate, not a speed-up.** With flags switched off (`--off=bench`) the sensible player reaches the third handoff at 11.8 min against 11.6: the same pace, 23 fewer inputs. What the bench does is stop an idle street from finishing, and offer a free alternative to the gauge fixture (a manager who buys the gauge and never returns to the bench finishes 2.7 min later). Whether that return feels like a reason or a chore needs a person.
+- **A wait of about 50 s** comes just before the third handoff, after everything is bought. It is outside the ten-minute window.
+- **The measurement can fail:** `--off=prices` (four times the prices) moves the longest wait from 26 to 86 s and the ending from 24.3 to 30.9 min.
+
+## Tried and dropped
+
+| Tried | Result | Why dropped |
+|---|---|---|
+| Four districts (250/300/300/400), one crew a district, three hand levels at 10/24/50, jig three levels at 6/14/26 parts | Longest wait 70 s; town 12 min; ending 29.3 min | Too few purchases to fill the wait |
+| The same with a denser street ladder and town prices 50 to 540 | Longest wait 58 s | Still a long tail |
+| Four districts re-priced | Longest wait 40 s, then 340 s with nothing to decide | Replaced by eight districts, two crews a district |
+| Six-step hand ladders, jig five levels, four lessons | Longest wait 48 s | Replaced by eight steps (hire, train), nine jig levels, six lessons |
+| Habit: confident 8% faster with no cost, careful 5% slower | Trusting reached the third handoff at 10.9 min against 12.1 | Dominated; now confident costs 10 quality and careful costs no speed |
+| A tolerance that drifts while the player is away (from the blind second design) | Not built | It charges absence, which the limits forbid |
+| Trust as a hard gate on the handoff (same source) | Not built | A run could dead-end; a district also opens when the earlier ones are done |
+
+A second design was written blind to this one from the same private brief. Taken from it: visible sub-cycles on every bench, a fixed header of counters, a miss that earns nothing and costs two seconds, and method, fixture and role as trade-offs. Not taken: the two ideas above and its 21-minute length.
 
 ## Checks
 
-- `node experiments/intern/check.mjs` covers the lamp, teaching, costs, carry-forward, clock, handoffs and terminal state. Its 22 checks include eight deliberately broken versions. Each separate `--mutate=NAME` invocation must exit 1.
+- `node experiments/intern/check.mjs`: 14 checks. `node experiments/intern/check.mjs --mutate=all` runs 24 deliberately broken versions, each in its own process, and each must exit 1 (24 of 24 caught). `--mutate=NAME` runs one.
+- `node experiments/intern/bots.mjs [--off=bench|prices]`: the tables above.
+- `PLAYWRIGHT=/path/to/a/playwright/install timeout 600 node experiments/kit/check/phone.mjs intern`: in WebKit iPhone and Chromium Pixel emulation the scripted sensible player's decisions are made by tapping the page's own controls, from the first unit to the ending, with the gauge set by a touch on its track. It asserts the blind miss, the 60-second floor, no scroll in any tab at 320 × 568 in both languages, a reload, a stale second tab, the options, the returning note after 95 seconds, one finish record, the lab event shapes and the build in the start record, and a round 1 save that continues without being written. While it was being written it failed on three real defects (a sideways scroll in the Turkish shop at 320 px, a 10 px scroll in the town at 390 × 664, a map with nothing to draw in the kitchen theme), now fixed.
+- `PLAYWRIGHT=… timeout 600 node experiments/intern/walks/walk.mjs [--quick]`: plays chapter 1 by touch at 390 × 844, then opens saved positions at 390 × 844, 390 × 664, 1280 × 720, 320 × 568, 568 × 320 and 768 × 1024, prints how far each screen overflows, and leaves screenshots in a temp folder. Every play screen is 0. The ending overflows (97 px at 390 × 844, 261 px at 1280 × 720): it is a page to read, and scrolls.
+- `npm run check:lane`: 288 tests pass.
 
-  | Mutation | Regression the check detects |
-  | --- | --- |
-  | `early-handoff` | An untrained helper takes over |
-  | `flat-learning` | Precise and rough lessons take the same time |
-  | `free-reuse` | Reuse consumes no recovered stock |
-  | `inert-relay` | The next flight gets no benefit from a relay |
-  | `lost-bend` | Reload moves the contact |
-  | `unfrozen-ending` | The clock advances after the final arrival |
-  | `missing-key` | A theme's Turkish table lacks a line |
-  | `lost-placeholder` | A theme's Turkish line drops a `{placeholder}` |
+## Not verified
 
-- `node experiments/kit/check/phone.mjs intern` runs the game and hint in WebKit iPhone and Chromium Pixel emulation. Touch and keyboard inputs perform a bad fit, a correction, the solo, later bench work, all handoffs and all three deliveries. The test advances the browser clock between actions. It checks 320 × 568 controls in English and Turkish, reduced motion, a reload during a commission, a stale second tab and a final flight that lands while the cover is open.
-- The phone check intercepts the lab endpoint. It checks the event fields (the kit records the usual input trace), all six prestige records, and a single finish after reopening the ledger. The kit adds its usual transport and session metadata. Production ingestion has not been exercised.
-- `npm run check:lane` covers the repository lane. Intern is a static experiment. It has no game-package install, engine dependency or release manifest.
+- No person has played this build. Whether the gauge is pleasant under a thumb, whether 94 seconds to the first handoff feels earned or slow, and whether the town holds attention are unknown.
+- Gauge size on the smallest phone: at 320 px wide the track is about 2.7 px a unit, so the ±12 band is about ±32 px and the fine band about ±16 px. The check sets it by touch and then single steps; a thumb may find the fine band tight. Arrow keys step by one.
+- Sound, including the chimes, has not been heard by anyone. Real-phone touch, reduced-motion feel and native Turkish reading of the new lines are unchecked.
+- Production lab ingestion was not exercised; the phone check intercepts the endpoint.
+- Landscape (568 × 320) is checked for overflow by the walk only, and its people tab hides the picture to fit.
 
-After the themes were added (2026-12-02), the local run passed all 22 simulation checks, all four game and hint checks across the two browser engines, and all 260 repository tests. Each named mutation exited 1 on its own targeted assertion.
-
-## What changed in review
-
-The first solo drawing used the last hand demonstration's gauge, which belongs to the other contact. The illustration now follows the apprentice's own contact and lights during her test. The active order names the worker who has the job. The ending uses Mina's lifetime count and lists each flight. Save writes are serialized across tabs so reopening a stale cover cannot roll back a completed order. On short phones, the offer screen puts the illustration beside the heading to keep all three decisions within reach.
-
-Astra 6.2 built the simulation and the save coordination. Terra 6.1 drew the illustrations and drafted the two language tables. Sol 6.2 built the bots and acceptance checks. The coordinator built the interface, integrated the kit and verified the browser runs.
+Claude Fable 5.2 built all of round 2: rules, page, words, map, checks and scripted players.
 
 ## Themes
 
@@ -68,20 +87,10 @@ The picker sits under Play on the cover until a run exists. Options has a Theme 
 
 Code: `themes.js` holds the theme list, the shared words and each theme's English and Turkish tables and units. `words.js` asks the theme table first, then the shared one. `art.js` has a palette per theme and look, and per theme the title, bench, workshop and business pictures, a settlement icon for the company, network and planet scenes, and its own ending emblem. The network and world scenes reuse one layout with the theme's icon and colours. Dead keys that no screen used (resource labels, `soloOffer`, `help` and similar) were dropped from the lamp table. The lamp strings that remain are unchanged.
 
-### Theme checks
+Round 2 adds `growth.js`: the shared round 2 lines in both languages and, per theme, seven nouns (the item, the header caption, the places, the two wrinkles, the jig and the gauge fixture) that every line can use. `map.js` draws the street and town with a house, a table or a plot per theme.
 
-- `check.mjs` now has 22 checks. Two are new: every theme's English and Turkish tables have exactly the lamp table's keys with the same `{placeholders}`, plus units for every resource; and for every theme and language, a scripted run to the finish can say every line the game shows with that run's numbers, and every scene draws in both looks without a missing value. Two new mutations each exit 1: `missing-key` (a Kitchen Turkish line removed) and `lost-placeholder` (a Garden Turkish placeholder dropped).
-- `phone.mjs` now expects `theme` in the lab start keys and allows `theme` setting events. It picks Garden on the cover, checks the cover story and 320-pixel layout, and switches to Kitchen and back in Options during an order, checking the heading and the save. It passed in WebKit and Chromium locally with `PLAYWRIGHT=/path/to/a/playwright/install`.
-- A scratch script (not in the repository) played each theme from the cover to the ending in Chromium at 390 × 844, in English and in Turkish, with no page errors and no unfilled placeholder on the ending screen. The Blueprint look of Kitchen and Garden was looked at in a still render of the title, bench, market and planets: readable, though the Garden Blueprint keeps a sun in a night sky.
+## Open taste calls
 
-Not verified: native Turkish reading of the new lines, how the new pictures read on a real phone, sound, and whether either new theme is more fun than the lamp. The ledger line for planets says "1 relays" or "1 seed stations" in all themes; that plural was already in the lamp ledger and was left as it was.
+**Which theme should be the default for a new player?** Lamp is the default because it shipped first. The lab records which theme each run used.
 
-### Open taste call
-
-**Which theme should be the default for a new player?** Lamp is the default because it is what ships today. Pick each theme on the cover and play to the first solo. If Kitchen or Garden is the default, change `def` in the `theme` setting in `main.js` and the default check in `check.mjs`. The lab now records which theme each run used, so the share of players who switch away from the default can settle it later.
-
-## Owner playtest
-
-**Print or Blueprint as the default?** Switch Illustration in Options after Mina's solo, then look again on the first flight. Print is the current default. Both looks are playable.
-
-**One relay or a direct launch first?** Both routes ship. The question for a player is whether the earlier first arrival makes the direct route worth considering. The numerical trade-off is measured. Its appeal, the amount of waiting, human first-play time, real-phone touch and sound, and native Turkish phrasing still need a person.
+**Print or Blueprint as the default?** Print is the current default. Both looks are playable.
