@@ -22,6 +22,18 @@ The owner asked for the live games to be kept on shared code as a standing pract
 
 `npm run check:lane` fails one test, "the real checkout plans without a collision", in a clone whose path contains a space, such as the feedback watcher's `~/Library/Application Support/...`. The test reads `new URL('..', import.meta.url).pathname`, which keeps the `%20` escape. Clean `main` fails the same way, and CI passes. Unresolved; the fix would be `fileURLToPath`.
 
+## 2026-12-02: menus and text zoom on every game page (WCAG 1.4.4)
+
+Decision (lab sweep, accessibility finding F12, extending the owner's four-game decision below): allow pinch zoom on the remaining pages with the same split. Menus, instructions, pause cards and end cards zoom; the play surface does not.
+
+- The 25 pages that called `noZoom()` or capped the viewport in their HTML now call `playZoom({ surface })`. Each surface is named by id, so art canvases on menus and end cards zoom too. The ids come from where each page's play pointer listeners attach: `#c` on most pages, `#field`, `#board`, `#garden` or `#plate` on others. Three pages add DOM play controls that were already at `touch-action: none`: Night Bells' `.pad`, Saltplate's `#tuner` and the painter's `#crewCtl`. Grapevine and Follow Me had only an HTML cap and now call `playZoom` too.
+- Pair is played by taps on buttons, so it has no play surface. It uses the new `playZoom({ surface: null })` option, which makes the whole page zoom while still turning off double-tap zoom. The root page's trailer slides were the one place on the site pages that blocked a pinch. They went from `pan-y` to `pan-y pinch-zoom`, which keeps the swipe.
+- Each page also dropped its blockers: `user-scalable=no` and `maximum-scale=1`; `touch-action: none` on `html, body` or `*` (Sling, Face Shift); and `pan-y` on menu cards, which became `manipulation`.
+- `noZoom()` stays exported (kit rule 4), and no page calls it. `scripts/zoom.test.mjs` fails on a `noZoom()` call, a viewport cap, or a pinch-blocking rule on `html`, `body` or `*` anywhere under `experiments/` except Exile. On main it listed 73 such places. `check/phone.mjs` holds every game page it opens to the `zoomable` contract. The `noZoomed` check is gone.
+- Evidence came from emulated Pixel 7 Chromium with trusted CDP input, on nine games, Pair, the root page and About. Before the change, a pinch on the menu left the scale at 1 on every capped page. After it, the menu reaches 2.5. In play, a pinch on the surface stays at 1, and a one-finger drag on the surface delivers its pointer events with no `pointercancel`. When a zoomed menu leads into play, a touch on the surface returns the page to 1. A pinch on a root-page trailer slide went from 1 to 2.5.
+- Unchanged: Exile, whose cap in its HTML belongs to another thread. Lantern, Ant Promotion and Advisors were already on `playZoom`. Intern's `#gauge` keeps `pan-y`, because it is a play control.
+- Not verified: a real iPhone. Emulated WebKit does not zoom, so it gets only the static contract.
+
 ## 2026-11-30: menus and text zoom again in the four main games (WCAG 1.4.4)
 
 Owner request (2026-11-30, project thread): allow browser pinch-zoom on Lantern, Ant Promotion, Sky Kitchen and Cinderhill. This reverses the entry below for those four pages; every other page still calls `noZoom()`.

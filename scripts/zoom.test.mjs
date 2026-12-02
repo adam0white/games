@@ -1,0 +1,47 @@
+// Pinch zoom on the game pages (WCAG 1.4.4, kit/zoom.js; 2026-11-30 for four games, 2026-12-02 for the rest).
+// Menus, instructions and end cards zoom; a game's play surface does not (playZoom({ surface })). This test fails when a
+// page under experiments/ calls noZoom(), caps the viewport (maximum-scale or user-scalable=no), or sets touch-action:
+// none on html, body or every element, which stops a pinch anywhere on the page. Exile (a Unity build owned by another
+// thread) still caps its viewport in its HTML and is the one listed exception.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../experiments/', import.meta.url));
+const EXCEPT = ['exile/'];
+const files = [];
+(function walk(dir) {
+  for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
+    const rel = dir + e.name + (e.isDirectory() ? '/' : '');
+    if (e.isDirectory()) { if (e.name !== 'node_modules' && !EXCEPT.includes(rel)) walk(rel); }
+    else if (/\.(html|css|js)$/.test(e.name) && rel !== 'kit/zoom.js') files.push(rel);
+  }
+})('');
+
+test('no page under experiments/ calls noZoom() or caps the viewport', () => {
+  const bad = [];
+  for (const file of files) {
+    const text = readFileSync(join(root, file), 'utf8');
+    if (/\bnoZoom\(/.test(text)) bad.push(`${file}: noZoom()`);
+    for (const [meta] of text.matchAll(/<meta name="viewport"[^>]*>/g)) if (/maximum-scale|user-scalable/.test(meta)) bad.push(`${file}: ${meta}`);
+    for (const [rule] of text.matchAll(/(?:^|[}\n])\s*(?:html\s*,\s*body|\*)\s*\{[^}]*\}/g)) if (/touch-action:\s*none/.test(rule)) bad.push(`${file}: ${rule.trim().slice(0, 60)}`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+// The site's own pages (the root, the small games' home, the experiments page, today, about) have no play surface: a
+// pinch zooms them anywhere. A swipe area keeps its pan but still allows pinch-zoom (the root's trailer slides).
+test('the site pages allow a pinch everywhere', () => {
+  const bad = [];
+  for (const file of files.filter(f => /^(all|experiments|today|about)\/|^small\/[^/]+$/.test(f))) {
+    for (const [, value] of readFileSync(join(root, file), 'utf8').matchAll(/touch-action:\s*([^;}"']+)/g)) if (!/auto|manipulation|pinch-zoom/.test(value)) bad.push(`${file}: touch-action: ${value.trim()}`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('a page that imports kit/zoom.js calls playZoom()', () => {
+  const bad = files.filter(file => /kit\/zoom\.js/.test(readFileSync(join(root, file), 'utf8')) && !/\bplayZoom\(/.test(readFileSync(join(root, file), 'utf8')) && !file.startsWith('kit/'));
+  assert.deepEqual(bad, []);
+});

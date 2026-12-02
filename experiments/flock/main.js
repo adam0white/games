@@ -6,7 +6,7 @@ import { sound } from '../kit/audio.js';
 import { music } from '../kit/music.js';
 import { SONG, mood, look as counts, heard } from './song.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
-import { noZoom } from '../kit/zoom.js';
+import { playZoom } from '../kit/zoom.js';
 import { screens } from '../kit/screens.js';
 import { hint } from '../kit/hint.js';
 import { lab } from '../kit/lab.js';
@@ -19,7 +19,7 @@ import { langLabel } from '../kit/lang.js';
 import { dayCard } from '../kit/daycard.js';
 import { dayShare } from '../kit/share.js';
 
-noZoom();
+playZoom({ surface: '#field' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const el = id => document.getElementById(id);
 const canvas = el('field');
 const ctx = canvas.getContext('2d');

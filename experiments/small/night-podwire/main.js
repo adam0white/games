@@ -10,10 +10,10 @@ import { screens } from '../../kit/screens.js';
 import { onLeave, isPauseKey } from '../../kit/pause.js';
 import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
-import { noZoom } from '../../kit/zoom.js';
+import { playZoom } from '../../kit/zoom.js';
 import { shareLink } from '../../kit/room.js';
 
-noZoom();
+playZoom({ surface: '#board' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const $ = id => document.getElementById(id);
 const board = $('board'), ctx = board.getContext('2d');
 // Saves. `progress` keeps its shipped meaning (plates I-VI: next 1-6, complete when VI is done) so older

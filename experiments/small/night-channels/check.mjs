@@ -345,7 +345,7 @@ async function run(name, engine, profile, origin) {
     assert.equal(first.level, 1);
     assert.equal(first.unlocked, 1);
     assert.ok(first.geometry.size >= 32, 'board cells are at least 32 CSS px on this profile');
-    assert.match(await page.locator('meta[name=viewport]').getAttribute('content'), /maximum-scale=1/);
+    assert.doesNotMatch(await page.locator('meta[name=viewport]').getAttribute('content'), /maximum-scale|user-scalable/, 'menus zoom (kit/zoom.js playZoom)');
     await page.waitForFunction(() => window.channelView().state.ticks >= 45);
     await stamp(page, name + '-01-spring');
     const terrainPaints = await page.evaluate(() => window.terrainPaints);

@@ -7,7 +7,7 @@ import { home, homeResult } from '../kit/home.js';
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { hint } from '../kit/hint.js';
-import { noZoom } from '../kit/zoom.js';
+import { playZoom } from '../kit/zoom.js';
 import { t, lang, setLang, apply } from './words.js';
 import { langLabel } from '../kit/lang.js';
 import {
@@ -621,7 +621,7 @@ drawOptions();
 localizeNotesButton();
 addEventListener('DOMContentLoaded', localizeNotesButton);
 onLeave(pause);
-noZoom();
+playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 
 function layout() {
   const box = canvas.getBoundingClientRect();

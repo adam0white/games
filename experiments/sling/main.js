@@ -6,7 +6,7 @@ import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { hint } from '../kit/hint.js';
-import { noZoom } from '../kit/zoom.js';
+import { playZoom } from '../kit/zoom.js';
 import { lab } from '../kit/lab.js';
 import { home } from '../kit/home.js';
 import { words } from '../kit/i18n.js';
@@ -15,7 +15,7 @@ import { feedback } from '../kit/fx.js';
 import { dayCard, starMarks } from '../kit/daycard.js';
 import { dayShare } from '../kit/share.js';
 
-noZoom();
+playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const $ = id => document.getElementById(id), query = new URLSearchParams(location.search);
 const { t, lang, setLang, apply } = words(WORDS);
 

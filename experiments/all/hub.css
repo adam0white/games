@@ -124,7 +124,7 @@ main { padding-bottom: 56px; }
    bottom (on a short gradient), and the line and who plays are under it. From 700 px the 4:5 picture is whole on the
    right over a blurred copy of itself, and the words are on the left, off the picture. */
 .trailer { position: relative; max-width: 960px; margin: 0 auto; --h: clamp(232px, 100svh - 300px, 640px); }
-.trailer .slide { flex-direction: column; border-radius: 22px; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.trailer .slide { flex-direction: column; border-radius: 22px; touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .trailer .slide:hover { background: var(--card); }
 .trailer .probe { position: absolute; inset: 0 0 auto; visibility: hidden; pointer-events: none; }
 .trailer .shot { position: relative; width: 100%; height: var(--h); aspect-ratio: auto; }

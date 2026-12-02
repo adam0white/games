@@ -14,14 +14,14 @@ import { music } from '../kit/music.js';
 import { SONG, mood, look as counts, heard } from './song.js';
 import { screens } from '../kit/screens.js';
 import { stick } from '../kit/stick.js';
-import { noZoom } from '../kit/zoom.js';
+import { playZoom } from '../kit/zoom.js';
 import { t, lang, setLang, apply } from './words.js';
 import { langLabel } from '../kit/lang.js';
 import { dayCard, starMarks } from '../kit/daycard.js';
 import { dayShare } from '../kit/share.js';
 const { aim, createBed, cue, CUE, prune, tick, stars, weedCut, leader, frostAt, BEDS, REACH } = sim;
 
-noZoom();
+playZoom({ surface: '#field' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const el = id => document.getElementById(id);
 const field = el('field');
 const ctx = field.getContext('2d');
