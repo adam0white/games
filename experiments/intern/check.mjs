@@ -53,7 +53,7 @@ const CO_FIRST = 'the Company: the line runs with no press, Jo names the first d
 const CO_AWAY = 'the Company: away, the line runs untouched to the first sign and holds there, for an hour or ten years; no rhythm of playing and leaving skips a sign';
 const CO_TRUE = 'the Company: no number on the Line tab follows a centre nobody measured; batch counts, door-check buttons (of 40, like the row) and resets do what they say';
 const CO_TRAY = 'the Company: a unit from before a reset never counts; a unit asked for by workshop comes; putting back is free; a full tray never blocks; the card follows the signs and the counts; a reset by 0 is never made';
-const CO_VOICES = 'the Company: one function decides whether a workshop needs the player; over 300 states the rows, the badge, the card and Jo never disagree, and Jo speaks of the workshop on screen';
+const CO_VOICES = 'the Company: one list says what is worth doing now; over 300 states (tray, gauge, after a reset, count met, held, a tight door, the account) the card, Jo, the badge, the rows and the bench table name the same workshop and action in both languages, state the level wherever they say steady or failing, and say "nothing needs you" only of an empty list';
 const CO_DOOR = 'the Company: a door check to 12 everywhere sends back under half of what none does (minutes for the door check and the routine sample are printed, OPEN where the band is not met)';
 const CO_LOAD = 'the Company: no value in a v3 save makes loading throw; a save the rules cannot read is kept aside and the page starts; one that loads can be viewed and played';
 const CO_SAVE = 'the Company: a save written by the first build of 2.3.0 loads with the new fields filled in, and plays on';
@@ -1076,6 +1076,7 @@ const checks = {
     assert.ok(off[0].every((one, i) => one >= 3 && one >= 1.5 * off[1][i]), `a workshop on its mark, reset from one reading, ends ${off[0].join(', ')} from the mark; from three, ${off[1].join(', ')}`);
     // A reset is judged by the next 40 the workshop makes: how many went out good, against how many did before.
     // "Helped" is said only when those 40 are steady; a workshop still failing is told so, better or not.
+    let over = 0;
     const judged = (centre, reading) => {
       let s = structuredClone(from);
       s.co.changes = line.METHODS.length; s.co.told = true;
@@ -1083,14 +1084,20 @@ const checks = {
       s = sim.act(s, 'set', 0);
       assert.equal(s.said.k, 'coSet');
       assert.equal(s.said.a % 1000 - 500, -reading, 'Jo named a reset other than the one made');
+      const before = s.co.shops[0].made;
       for (let n = 0; n < 400 && s.said.k === 'coSet'; n++) s = sim.advance(s, 1);
-      const now = Math.floor(s.said.a / 100) % 100, was = s.said.a % 100, shop = sim.view(s).co.shops[0];
-      assert.ok(Math.floor(s.said.a / 10000) === 1 && Math.abs(now - (shop.batch[0] - shop.batch[1])) <= 1, `the verdict counted ${now} good of the next 40; the row shows ${shop.batch.join('/')}`);
+      const now = Math.floor(s.said.a / 100) % 100, was = s.said.a % 100, shop = sim.view(s).co.shops[0], raw = s.co.shops[0];
+      // The verdict is per 40 made, like the number it is compared with: the batch itself runs up to a second past 40.
+      const batch = raw.made - before - raw.bm;
+      assert.ok(batch >= 40_000 && batch < 46_000, `the batch after a reset made ${batch / 1000}`);
+      if (batch > 41_000) over++;
+      assert.ok(Math.floor(s.said.a / 10000) === 1 && now === Math.round(40 * raw.lg / batch) && now <= 40, `the verdict counted ${now} good of the next 40; the batch made ${batch / 1000} and ${raw.lg / 1000} went out good`);
       if (s.said.k === 'coHelped') assert.ok(shop.steady && now > was, `"the reset helped" was said of a workshop with ${shop.batch[1]} of 40 back`);
       return s.said.k;
     };
     const verdicts = [judged(15000, 18), judged(0, 12), judged(0, 1), judged(30000, 12)];
     assert.deepEqual(verdicts, ['coHelped', 'coHurt', 'coSame', 'coShort'], `a reset was not judged by its next 40 (${verdicts.join(', ')})`);
+    assert.ok(over >= 1, 'no verdict here came from a batch that ran past 41: the scale of the verdict is not tested');
     console.log(`     a workshop on its mark, reset: from one reading it ends ${off[0].join(', ')} from the mark (by workshop); from three, ${off[1].join(', ')}`);
     said.forEach(text => console.log(text));
   },
@@ -1198,12 +1205,16 @@ const checks = {
         // Away is not a stopped clock: with a healthy line the count rises until the hold.
         assert.ok(ran >= bySign + byMethod, `the line stood from the first second of ${bySign + byMethod + byCount - ran} healthy absences`);
       }
-      // Leaving skips no decision. Whatever the rhythm of playing and leaving, the player reaches the handoff, with no
-      // workshop held or flagged at that moment, having made within one as many needed resets as the same player
-      // who never leaves (on the mean of the runs; each run is printed at its widest).
+      // Leaving lets nothing through. Whatever the rhythm of playing and leaving, the player reaches the handoff with
+      // no workshop held or flagged at that moment, sends no more back than the same player who never leaves, and
+      // makes no more resets. A leaver makes FEWER resets: Jo holds the line at each wear step, so the first reading
+      // after it is of the step itself, and fewer readings in all means fewer signs that were only scatter. So the
+      // band is one-sided, and the gap is printed (third fix round: 6/6 added, "within 1" was false there by 1.1).
       const signs = st => st.co.sets - st.co.spare;
-      const base = co.runs.slice(0, 10).map(from => signs(play('sensible', { sim, from, until: st => st.stage > 3 }).state)), parts = [];
-      for (const [on, off] of [[20, 60], [5, 300], [1, 3600], [60, 20]]) {
+      const sent = st => 100 * st.co.shops.reduce((sum, shop) => sum + shop.back, 0) / Math.max(1, st.co.shops.reduce((sum, shop) => sum + shop.good + shop.back, 0));
+      const stay = co.runs.slice(0, 10).map(from => play('sensible', { sim, from, until: st => st.stage > 3 }).state), parts = [];
+      const base = stay.map(signs), baseBack = mean(stay.map(sent));
+      for (const [on, off] of [[20, 60], [5, 300], [1, 3600], [60, 20], [6, 6]]) {
         const got = co.runs.slice(0, 10).map(from => {
           let s = from, attended = 0;
           for (let k = 0; k < 20000 && s.stage === 3; k++) {
@@ -1217,13 +1228,14 @@ const checks = {
             s = sim.advance(s, off, true);
           }
           assert.ok(s.stage > 3, `${label}: playing ${on} s and leaving ${off} s never reached the handoff`);
-          return [signs(s), attended / 60];
+          return [signs(s), attended / 60, sent(s)];
         });
-        const gap = mean(got.map(g => g[0])) - mean(base), widest = Math.max(...got.map((g, i) => Math.abs(g[0] - base[i])));
-        assert.ok(Math.abs(gap) <= 1, `${label}: playing ${on} s and leaving ${off} s answered ${mean(got.map(g => g[0])).toFixed(1)} signs on the mean, against ${mean(base).toFixed(1)} for never leaving`);
-        parts.push(`${on}/${off} ${mean(got.map(g => g[0])).toFixed(1)} (widest run ${widest}; ${mean(got.map(g => g[1])).toFixed(1)} attended min)`);
+        const gap = mean(got.map(g => g[0])) - mean(base), widest = Math.max(...got.map((g, i) => Math.abs(g[0] - base[i]))), back = mean(got.map(g => g[2]));
+        assert.ok(gap <= 0.5 && gap >= -2.5, `${label}: playing ${on} s and leaving ${off} s made ${mean(got.map(g => g[0])).toFixed(1)} resets on the mean, against ${mean(base).toFixed(1)} for never leaving`);
+        assert.ok(back <= baseBack + 0.3, `${label}: playing ${on} s and leaving ${off} s sent ${back.toFixed(1)} in 100 back, against ${baseBack.toFixed(1)} for never leaving`);
+        parts.push(`${on}/${off} ${mean(got.map(g => g[0])).toFixed(1)} (${back.toFixed(1)} in 100 back; widest run ${widest}; ${mean(got.map(g => g[1])).toFixed(1)} attended min)`);
       }
-      said.push(`     ${label}: needed resets to the handoff, never leaving ${mean(base).toFixed(1)}; play/away seconds: ${parts.join(', ')}${label === 'as built' ? `; ${compared} positions: ${stood} stood from the first second, ${bySign} held at a wear step, ${byMethod} at a change of method, ${byCount} at a count or the goal` : ''}`);
+      said.push(`     ${label}: resets the card did not rule out, to the handoff, never leaving ${mean(base).toFixed(1)} (${baseBack.toFixed(1)} in 100 back); play/away seconds: ${parts.join(', ')}${label === 'as built' ? `; ${compared} positions: ${stood} stood from the first second, ${bySign} held at a wear step, ${byMethod} at a change of method, ${byCount} at a count or the goal` : ''}`);
     }
     said.forEach(text => console.log(text));
   },
@@ -1234,6 +1246,7 @@ const checks = {
     const last = from.co.shops.map(shop => [shop.good, shop.back, shop.bs, shop.epoch, shop.band]);
     play('sensible', { sim, from, pace: 1, until: s => {
       if (s.stage > 3) return true;
+      if (s.co.closing) return false;      // the account is on the table: nothing on the line can be pressed
       const v = sim.view(s).co;
       // Nothing shown follows a centre: with every centre moved, the Line tab reads the same.
       for (const by of [9000, -13000]) {
@@ -1356,19 +1369,22 @@ const checks = {
     calm.co.shops.forEach((shop, i) => Object.assign(shop, { centre: 0, reads: [1, -2, 2], fresh: 3, held: true, seen: i + 1, proved: true, lg: 39000, lb: 1000, ls: 18, judge: null, stop: 0 }));
     calm.co.readsN = 3;
     calm.co.shops.forEach((shop, i) => { shop.band = sim.view(calm).co.shops[i].bands.slice().sort((x, y) => y.rate - x.rate)[0].band; });
-    assert.deepEqual(sim.view(calm).co.suggest, { what: 'pull', shop: 0, why: 'calm' }, 'with no sign anywhere the card did not say that nothing needs the player');
+    // The first thing on the list, as the card shows it: what, where, why, and whether it is only optional.
+    const top = st => { const g = sim.view(st).co.suggest; return [g.what, g.shop, g.why, Boolean(g.optional)]; };
+    assert.deepEqual(top(calm), ['pull', 0, 'routine', true], 'with no sign anywhere the card did not offer the routine sample of the workshop read longest ago, as optional');
+    assert.ok(sim.view(calm).co.todo.every(item => item.optional), 'with no sign anywhere the list holds something the player must do');
     const sure = sim.company.SURE;
     // One dot outside the band is a sign, and not yet a reset: that dot was picked for being far out. The dots after it decide.
     let out = withReads(calm, 2, [1, -2, 2, 14]);
     v = sim.view(out).co;
     assert.ok(v.shops[2].sign === 'out' && !v.shops[2].proposal.sure && v.shops[2].proposal.got === 0 && !v.shops[0].sign && !v.shops[1].sign, 'a dot outside the band is not a sign');
-    assert.deepEqual(v.suggest, { what: 'pull', shop: 2, why: 'sign' }, 'the card did not name the workshop whose chart shows a sign');
+    assert.deepEqual(top(out), ['pull', 2, 'sign', false], 'the card did not name the workshop whose chart shows a sign');
     out = withReads(calm, 2, [1, -2, 2, 14, 13, 15]);
-    assert.deepEqual([sim.view(out).co.suggest, sim.view(out).co.shops[2].proposal.shift, sim.view(out).co.shops[2].proposal.n], [{ what: 'set', shop: 2 }, 14, sure], 'two dots after a sign that agree with it, the card did not offer the reset from those two');
+    assert.deepEqual([top(out), sim.view(out).co.shops[2].proposal.shift, sim.view(out).co.shops[2].proposal.n], [['set', 2, 'out', false], 14, sure], 'two dots after a sign that agree with it, the card did not offer the reset from those two');
     out = withReads(calm, 2, [1, -2, 2, 14, 1, -2]);
-    assert.deepEqual([sim.view(out).co.shops[2].sign, sim.view(out).co.suggest], [null, { what: 'pull', shop: 0, why: 'calm' }], 'two dots back on the mark did not dismiss a single dot outside the band');
+    assert.deepEqual([sim.view(out).co.shops[2].sign, top(out)], [null, ['pull', 0, 'routine', true]], 'two dots back on the mark did not dismiss a single dot outside the band');
     let run = withReads(calm, 1, [-1, 6, 5, 7, 4, 6]);
-    assert.deepEqual([sim.view(run).co.shops[1].sign, sim.view(run).co.shops[1].proposal.n, sim.view(run).co.suggest], ['run', 5, { what: 'set', shop: 1 }], 'five dots in a row on one side, well off the mark, are not a sign');
+    assert.deepEqual([sim.view(run).co.shops[1].sign, sim.view(run).co.shops[1].proposal.n, top(run)], ['run', 5, ['set', 1, 'run', false]], 'five dots in a row on one side, well off the mark, are not a sign');
     run = withReads(calm, 1, [-1, 6, 5, 7, 4]);
     assert.equal(sim.view(run).co.shops[1].sign, null, 'four dots on one side were called a sign');
     run = withReads(calm, 1, [-1, 2, 1, 3, 1, 2]);
@@ -1376,9 +1392,9 @@ const checks = {
     // A workshop its counts show failing, with no sign on its chart: three dots say which way and how far.
     let failing = withReads(calm, 0, [5, 7]);
     failing.co.shops[0].lb = 6000; failing.co.shops[0].lg = 34000;
-    assert.deepEqual([sim.view(failing).co.shops[0].need, sim.view(failing).co.suggest], ['back', { what: 'pull', shop: 0, why: 'back' }]);
+    assert.deepEqual([sim.view(failing).co.shops[0].need, top(failing)], ['back', ['pull', 0, 'back', false]]);
     failing = withReads(failing, 0, [5, 7, 6]);
-    assert.deepEqual([sim.view(failing).co.shops[0].proposal.kind, sim.view(failing).co.shops[0].proposal.shift, sim.view(failing).co.suggest], ['count', 6, { what: 'set', shop: 0 }], 'three dots from a failing workshop did not offer a reset');
+    assert.deepEqual([sim.view(failing).co.shops[0].proposal.kind, sim.view(failing).co.shops[0].proposal.shift, top(failing)], ['count', 6, ['set', 0, 'count', false]], 'three dots from a failing workshop did not offer a reset');
     // Dots that centre on the mark offer no reset at all.
     const onMark = withReads(calm, 0, [2, -2, 0]);
     assert.ok(sim.view(onMark).co.shops[0].proposal.shift === 0 && sim.act(onMark, 'set', 0).co.sets === onMark.co.sets && sim.act(onMark, 'set', 0).co.shops[0].centre === 0 && sim.act(onMark, 'set', 0).co.shops[0].epoch === onMark.co.shops[0].epoch, 'a reset by 0 was offered or made');
@@ -1397,72 +1413,187 @@ const checks = {
     console.log('     struck-out units never count; a unit asked for by workshop is the one that comes; putting back is free; the card follows the signs and the counts');
   },
 
-  // One function decides whether a workshop needs the player (company.js `need`); Jo, the card, the tab's badge and
-  // the rows read it through `voices`. Checked on states the scripted players reach, each also with every workshop
-  // on screen in turn and with a line just spoken about each workshop.
+  // One list says what is worth doing now (company.js `todo`, in the view as `todo`); the card, Jo, the tabs' badge
+  // and the rows are read from it through `voices`, and worded through `words` with the two word tables. Checked on
+  // states the scripted players reach and on variations of each: samples on the tray and the gauge, just after a
+  // reset, the count met, Jo's hold on return, a door check at ±4, the account on the table.
+  // Third fix round: Jo's standing line is the first item on the list, whichever workshop is on screen (the second
+  // round had her speak of the workshop on screen, and the cold player then read two different suggestions).
   [CO_VOICES](ctx) {
-    const sim = ctx.sim, L = sim.company, co = companyRuns(sim);
-    const KINDS = ['sign', 'new', 'back', 'thin'];
-    let states = 0, needy = 0, calm = 0, ready = 0;
+    const sim = ctx.sim, L = sim.company, co = companyRuns(sim), { GROWTH } = ctx.growth;
+    const tOf = lang => (key, vars = {}) => {
+      const text = GROWTH[lang][key];
+      assert.ok(typeof text === 'string', `${lang}: no line ${key}`);
+      return text.replaceAll('{Shop}', 'WS').replaceAll('{shop}', 'ws').replaceAll('{item}', 'unit').replace(/\{(\w+)\}/g, (all, k) => (k in vars ? String(vars[k]) : all));
+    };
+    const rate = r => (r / 1000).toFixed(1);
+    const NOTHING = { en: /nothing needs you/i, tr: /sana gerek yok/i }, OPTIONAL = { en: /optional/i, tr: /[İi]steğe bağlı/ };
+    const LEVELLED = { en: /\b(steady|failing|fails)\b/i, tr: /düzende|aksıyor|aksar|aksadığını/i };
+    const ACT = {
+      en: { read: /Read/, take: /Gauge/, set: /Reset/, pull: /sample/i, band: /door check|Loosen/i, handoff: /Ravi keep the standards/ },
+      tr: { read: /oku/i, take: /ölç/i, set: /yeniden ayarla/, pull: /numune/i, band: /kapı kontrol|gevşet/i, handoff: /Standartları Ravi’ye bırak/ },
+    };
+    const clean = (text, tag) => assert.ok(!/[{}]|undefined|NaN|\bnull\b/.test(text), `${tag}: the text reads "${text}"`);
+    const named = text => [...text.matchAll(/WS (\d)/g)].map(m => Number(m[1]));
+    const tabFor = what => (what === 'read' || what === 'take' ? 'bench' : what === 'pull' || what === 'set' || what === 'band' ? 'work' : null);
+    const seen = { states: 0, needy: 0, optional: 0, ready: 0, tray: 0, gauge: 0, reset: 0, met: 0, held: 0, tight: 0, closing: 0, tables: 0, kinds: new Set() };
     const four = (state, tag) => {
-      const v = L.view(state.co), got = L.voices(v);
-      const rows = state.co.shops.map(shop => L.need(shop));
-      states++;
-      assert.deepEqual([got.rows, v.shops.map(shop => shop.need)], [rows, rows], `${tag}: a row does not read the one function`);
-      // Visibly failing by the numbers the row itself shows, or a red dot not yet settled: flagged.
+      const v = L.view(state.co), got = L.voices(v), list = v.todo, first = list[0];
+      const need = state.co.shops.map(shop => L.need(shop)), live = v.tray.filter(unit => !unit.stale).length;
+      seen.states++;
+      assert.ok(first, `${tag}: the list is empty`);
+      assert.deepEqual([got.card, got.jo, v.suggest], [first, { event: false, item: first }, first], `${tag}: the card or Jo is not the first thing on the list`);
+      // Rows: a workshop is flagged exactly when it needs the player, and each one that does has something on the list.
+      assert.deepEqual([got.rows, v.shops.map(shop => shop.need)], [need, need], `${tag}: a row does not read the list`);
+      need.forEach((why, i) => { if (why) assert.ok(list.some(item => item.shop === i && !item.optional), `${tag}: workshop ${i + 1} is flagged ${why} and nothing on the list is for it`); });
       v.shops.forEach((shop, i) => {
-        if (shop.proved && (shop.batch[1] >= L.LEVEL || Math.round(state.co.shops[i].lg / 1000) < L.FLOOR)) assert.ok(rows[i], `${tag}: workshop ${i + 1} shows ${shop.batch[1]} of 40 back and no flag`);
+        // One level, the one the texts state: LEVEL or more of the last 40 back, or under FLOOR good, and nothing else.
+        if (shop.proved && need[i] !== 'sign' && need[i] !== 'new') assert.equal(need[i] === 'back' || need[i] === 'thin', (shop.batch[1] >= L.LEVEL || Math.round(state.co.shops[i].lg / 1000) < L.FLOOR), `${tag}: workshop ${i + 1} shows ${shop.batch[1]} of 40 back, ${shop.batch[0] - shop.batch[1]} good, and is flagged ${need[i]}`);
         const fresh = shop.reads.slice(shop.reads.length - shop.fresh);
-        if (shop.fresh && Math.abs(fresh[fresh.length - 1]) > shop.scatter) assert.equal(rows[i], 'sign', `${tag}: workshop ${i + 1}'s newest dot is outside its band and it has no flag`);
+        if (shop.fresh && Math.abs(fresh[fresh.length - 1]) > shop.scatter) assert.equal(need[i], 'sign', `${tag}: workshop ${i + 1}'s newest dot is outside its band and it has no flag`);
       });
-      const n = rows.filter(Boolean).length, card = got.card, jo = got.jo;
-      assert.equal(got.badge, n, `${tag}: the badge reads ${got.badge} with ${n} workshops in need`);
-      if (n) {
-        needy++;
-        assert.ok(['read', 'take', 'set', 'pull'].includes(card.what) && !['calm', 'proving'].includes(card.why), `${tag}: with a workshop in need the card says ${JSON.stringify(card)}`);
-        if (card.what === 'pull') assert.ok(card.shop === v.need && card.why === rows[card.shop], `${tag}: the card pulls from ${card.shop + 1} for ${card.why}; the need is ${rows[v.need]} at ${v.need + 1}`);
-        if (card.what === 'set') assert.ok(rows[card.shop], `${tag}: the card resets a workshop with no need`);
-        assert.ok(!v.canHandoff && !sim.canHandoff(state), `${tag}: the handoff is open with a workshop in need`);
-      } else {
-        assert.ok(v.need === -1 && !(card.what === 'pull' && KINDS.includes(card.why)) && card.what !== 'set', `${tag}: with no workshop in need the card says ${JSON.stringify(card)}`);
-        if (card.what === 'pull' && card.why === 'calm') calm++;
-        assert.equal(card.what === 'handoff', v.canHandoff, `${tag}: the handoff is ${v.canHandoff ? 'open' : 'shut'} and the card says ${JSON.stringify(card)}`);
-        if (card.what === 'handoff') ready++;
+      // The badge: the tab the first item lives on, and no other.
+      assert.equal(got.badge.tab, tabFor(first.what), `${tag}: the first item is ${first.what} and the badge is lit on ${got.badge.tab}`);
+      assert.ok(got.badge.tab === null ? got.badge.n === 0 : got.badge.n >= 1, `${tag}: the lit badge counts ${got.badge.n}`);
+      // The list knows the tray and the gauge: nothing is pulled, and no door is touched, while a sample that can tell
+      // something waits; what is only optional is never offered while anything is required.
+      if (first.what === 'pull' || first.what === 'band') assert.ok(!v.at && live === 0, `${tag}: the card says ${first.what} with ${live} live on the tray${v.at ? ' and one on the gauge' : ''}`);
+      if (v.at && !v.canHandoff) assert.equal(first.what, 'read', `${tag}: a sample is on the gauge and the card says ${first.what}`);
+      assert.ok(list.every(item => Boolean(item.optional) === Boolean(first.optional)), `${tag}: the list mixes what is optional with what is not`);
+      if (need.some(Boolean)) { seen.needy++; assert.ok(!first.optional && first.what !== 'handoff' && !v.canHandoff && !sim.canHandoff(state), `${tag}: with a workshop in need the card says ${JSON.stringify(first)}`); }
+      assert.equal(first.what === 'handoff', v.canHandoff, `${tag}: the handoff is ${v.canHandoff ? 'open' : 'shut'} and the card says ${JSON.stringify(first)}`);
+      if (first.what === 'handoff') { seen.ready++; assert.equal(list.length, 1); assert.equal(first.why === 'account', state.co.closing); }
+      if (first.optional) seen.optional++;
+      if (v.tray.length) seen.tray++;
+      if (v.at) seen.gauge++;
+      // The words, in both languages: the same workshop and the same action from the card and from Jo.
+      for (const lang of LANGS) {
+        const t = tOf(lang), w = L.words(v, t, rate), at = `${tag}, ${lang}`;
+        seen.kinds.add(w.kind);
+        for (const text of [w.card.name, w.card.note, w.jo, ...w.rows]) clean(text, at);
+        const who = first.shop >= 0 ? [first.shop + 1] : [];
+        assert.deepEqual([[...new Set(named(w.card.name + ' ' + w.card.note))], [...new Set(named(w.jo))]], [who, who], `${at}: the list says workshop ${who}; the card reads "${w.card.name}" and Jo "${w.jo}"`);
+        for (const [what, re] of Object.entries(ACT[lang])) {
+          if (what === first.what) assert.ok(re.test(w.card.name) && re.test(w.jo), `${at}: the list says ${what}; the card reads "${w.card.name}" and Jo "${w.jo}"`);
+          else if (what === 'set' || what === 'handoff') assert.ok(!re.test(w.card.name) && !re.test(w.jo), `${at}: the list says ${first.what}; the card reads "${w.card.name}" and Jo "${w.jo}"`);
+        }
+        assert.ok(!NOTHING[lang].test(w.card.name) && !NOTHING[lang].test(w.jo), `${at}: with ${JSON.stringify(first)} on the list a voice says that nothing needs the player`);
+        assert.deepEqual([OPTIONAL[lang].test(w.card.name), OPTIONAL[lang].test(w.jo), w.card.optional], [Boolean(first.optional), Boolean(first.optional), Boolean(first.optional)], `${at}: ${JSON.stringify(first)} reads "${w.card.name}" and "${w.jo}"`);
+        // Wherever "steady" or "failing" is said, the level is said with it, as a number.
+        for (const text of [w.card.name + ' ' + w.card.note, w.jo, ...w.rows]) if (LEVELLED[lang].test(text)) assert.ok(new RegExp(`\\b(${L.LEVEL}|${L.FLOOR})\\b`).test(text), `${at}: "${text}" names no level`);
+        w.rows.forEach((text, i) => assert.equal(text !== '', Boolean(need[i]), `${at}: workshop ${i + 1} needs ${need[i]} and its row reads "${text}"`));
+        assert.equal(w.card.act, first.what === 'handoff' ? 'handoff' : [first.what, first.shop, first.band ?? ''].join('-'));
+        // The bench's table, for each workshop with dots: its line and its first button come from the same list.
+        v.shops.forEach((shop, i) => {
+          const table = L.table(v, i), mine = list.find(item => item.shop === i && !item.optional && item.what !== 'read' && item.what !== 'take');
+          if (!table) return;
+          seen.tables++;
+          clean(t('coProp_' + table.key, table.vars), `${at}, the table of workshop ${i + 1}`);
+          if (need[i]) assert.ok(!['none', 'zero'].includes(table.key) && table.first !== 'leave', `${at}: workshop ${i + 1} needs the player (${need[i]}) and its table says ${table.key}, ${table.first} first`);
+          assert.equal(table.first, mine?.what === 'set' ? 'set' : mine?.what === 'band' ? 'door' : mine || table.wait || need[i] ? 'more' : 'leave', `${at}: the table of workshop ${i + 1} puts ${table.first} first; the list has ${JSON.stringify(mine)}`);
+          if (table.first === 'set') assert.ok(table.plan.shift !== 0, `${at}: the table offers a reset by 0`);
+          if (LEVELLED[lang].test(t('coProp_' + table.key, table.vars))) assert.ok(/\{(level|floor)\}/.test(GROWTH[lang]['coProp_' + table.key]), `${at}: the table line ${table.key} names no level`);
+        });
+        clean(t('accLines', { ...L.account(v), needed: v.account.sets - v.account.spare }) + t('joEnd_' + L.account(v).jo, L.account(v)), `${at}, the account`);
       }
-      // Jo, with no workshop on screen or on the gauge: the one in need, or nothing.
-      if (!v.at) {
-        if (n) assert.ok(!jo.event && jo.shop === v.need && jo.k === rows[v.need], `${tag}: Jo says ${jo.k} of ${jo.shop + 1}; the need is ${rows[v.need]} at ${v.need + 1}`);
-        else assert.ok(['calm', 'ready', 'proving'].includes(jo.k) && (jo.k === 'ready') === v.canHandoff, `${tag}: with no workshop in need Jo says ${jo.k}`);
-      }
-      // With a workshop on screen she speaks of that one, and repeats a line just spoken only if it was about it.
-      state.co.shops.forEach((_, f) => {
-        const on = v.at ? v.at.shop : f, at = L.voices(v, f).jo;
-        assert.ok(!at.event && at.shop === on && (rows[on] ? at.k === rows[on] : ['proving', 'fine'].includes(at.k)), `${tag}: with workshop ${on + 1} on screen Jo says ${at.k} of ${at.shop + 1} (its need: ${rows[on]})`);
+      // Whichever workshop is on screen, Jo's standing line is the first item. A line just spoken is repeated only
+      // when it is about the workshop on screen (the one on the gauge first), or when none is.
+      for (let f = -1; f < state.co.shops.length; f++) {
+        const on = v.at ? v.at.shop : f;
+        assert.deepEqual(L.voices(v, f).jo, { event: false, item: first }, `${tag}: with workshop ${f + 1} on screen Jo does not speak of the first item`);
         state.co.shops.forEach((__, a) => {
           for (const said of [{ k: 'coRead', a: (a + 1) * 1000 }, { k: 'coHelped', a: (a + 1) * 10000 + 3836 }, { k: 'coMethod', a: a + 1 }]) {
             const heard = L.voices(v, f, said).jo;
-            assert.equal(heard.event, a === on, `${tag}: with workshop ${on + 1} on screen Jo ${heard.event ? 'repeats' : 'drops'} ${said.k} about workshop ${a + 1}`);
+            assert.equal(heard.event, on < 0 || a === on, `${tag}: with workshop ${on + 1} on screen Jo ${heard.event ? 'repeats' : 'drops'} ${said.k} about workshop ${a + 1}`);
             if (heard.event) assert.equal(heard.shop, a);
+            assert.equal(L.words(v, tOf('en'), rate, f, said).jo === null, heard.event);
           }
         });
-      });
+      }
+    };
+    // Variations of a state a player reaches, drawn from its own clock so that every run of the check sees the same.
+    let salt = 7;
+    const dice = n => { salt = (salt * 1103515245 + 12345) % 2147483648; return Math.floor(salt / 65536) % n; };
+    const vary = (s, tag) => {
+      const n = s.co.shops.length, kind = dice(6);
+      let x = s;
+      if (kind === 0) {             // samples on the tray, one perhaps on the gauge
+        for (let k = 1 + dice(3); k > 0; k--) x = sim.act(x, 'pull', dice(n));
+        if (dice(2)) x = sim.act(x, 'take');
+        four(x, tag + ', samples pulled');
+      } else if (kind === 1) {      // just after a reset, with a sample from before it still on the tray
+        const i = s.co.shops.findIndex((shop, k) => { const p = sim.view(s).co.shops[k].proposal; return p && p.shift !== 0; });
+        if (i < 0) return;
+        x = sim.act(sim.act(x, 'pull', i), 'set', i);
+        seen.reset++;
+        four(x, tag + ', just reset');
+        four(sim.advance(x, 1 + dice(20)), tag + ', a while after a reset');
+      } else if (kind === 2) {      // the count met
+        x = structuredClone(s); x.co.count = L.GOAL;
+        seen.met++;
+        four(x, tag + ', the count met');
+        if (dice(2)) four(sim.act(x, 'pull', dice(n)), tag + ', the count met, a sample pulled');
+      } else if (kind === 3) {      // Jo held the line here while the player was away
+        x = structuredClone(s); x.co.shops[dice(n)].away = true;
+        seen.held++;
+        four(x, tag + ', held');
+      } else if (kind === 4) {      // a door check at ±4, and its first 40 counted
+        x = sim.act(s, 'band', dice(n), 4);
+        four(x, tag + ', a door at 4');
+        x = sim.advance(x, 30 + dice(30));
+        if (x.co.shops.some((shop, i) => shop.band === 4 && L.view(x.co).shops[i].door !== undefined && L.need(shop) === 'thin')) seen.tight++;
+        four(x, tag + ', a door at 4, later');
+      } else {                      // the count met and a door at ±4 together
+        x = structuredClone(sim.act(s, 'band', dice(n), 4)); x.co.count = L.GOAL;
+        four(sim.advance(x, 40), tag + ', the count met behind a door at 4');
+      }
     };
     for (const name of ['sensible', 'line-cold', 'tamper', 'never-reset', 'timer-three', 'reads-off-6', 'line-wait']) co.runs.slice(0, 3).forEach((from, i) => {
       let k = 0, kept = 0;
-      play(name, { sim, from, pace: 2, maxSeconds: 1500, until: s => { if (s.stage > 3) return true; if (sim.canHandoff(s) || k++ % 7 === 0 && kept < 40) { kept++; four(s, `${name}, run ${i + 1}, ${Math.round((s.t - from.t) / 1000)} s`); } return false; } });
+      play(name, { sim, from, pace: 2, maxSeconds: 1500, until: s => {
+        if (s.stage > 3) return true;
+        if (s.co.closing) { if (seen.closing < 5) { seen.closing++; four(s, `${name}, run ${i + 1}, the account on the table`); } return false; }
+        if (sim.canHandoff(s) || k++ % 7 === 0 && kept < 40) { kept++; const tag = `${name}, run ${i + 1}, ${Math.round((s.t - from.t) / 1000)} s`; four(s, tag); if (!sim.canHandoff(s)) vary(s, tag); }
+        return false;
+      } });
     });
     // A sample left on the tray, or on the gauge, does not hide an open handoff.
     { const open = play('sensible', { sim, from: co.runs[0], pace: 2, until: s => s.stage > 3 || sim.canHandoff(s) }).state;
       assert.ok(sim.canHandoff(open));
       const left = sim.act(open, 'pull', 0);
-      four(left, 'the handoff open, a sample on the tray');
-      four(sim.act(left, 'take', 0), 'the handoff open, a sample on the gauge'); }
-    assert.ok(states >= 300 && needy >= 80 && calm >= 40 && ready >= 1, `too few states (${states}; ${needy} with a need, ${calm} calm, ${ready} ready to hand over)`);
-    // The page words these four and decides none of them.
-    for (const [what, text] of [['the card', 'const g = voices(co).card'], ['the badge', "['workBadge', 'tab-work', 'tabLine', v4.badge]"], ['Jo', 'voices(co, coShown, state.t - said.at <= SAID_FOR ? said : null).jo'], ['the row', "set(flag, sh.need ? t('coFlag_' + sh.need) : '')"]]) {
-      assert.ok(ctx.page.includes(text), `the page does not read ${what} from the one function`);
+      assert.equal(sim.view(left).co.suggest.what, 'handoff', 'a sample on the tray hides the open handoff');
+      assert.equal(sim.view(sim.act(left, 'take', 0)).co.suggest.what, 'handoff', 'a sample on the gauge hides the open handoff'); }
+    // Three states play seldom reaches, made by hand: failing by too few good behind a door that is not the cause,
+    // failing inside its first 40 after a change, and a workshop another door check would clearly speed up.
+    { const base = structuredClone(co.starts[0]);
+      base.co.shops.forEach((shop, i) => Object.assign(shop, { centre: 0, reads: [1, -2, 2], fresh: 3, held: true, away: false, seen: i + 1, proved: true, lg: 39000, lb: 1000, ls: 18, judge: null, stop: 0, band: 12 }));
+      base.co.readsN = 3;
+      const made = (change, tag) => { const x = structuredClone(base); change(x.co.shops[1]); four(x, tag); return L.kindOf(L.view(x.co), L.view(x.co).suggest); };
+      assert.equal(made(shop => Object.assign(shop, { lg: 20000, lb: 1000 }), 'by hand: too few good'), 'thin', `by hand: too few good`);
+      assert.equal(made(shop => Object.assign(shop, { proved: false, bm: 20000, bg: 12000, bb: 5000, bs: 9 }), 'by hand: failing in its first 40'), 'backEarly', `by hand: failing in its first 40`);
+      assert.equal(made(shop => Object.assign(shop, { band: 8, lg: 30000, lb: 1000, ls: 25 }), 'by hand: a door at 8 on a slow count'), 'better', `by hand: a door at 8 on a slow count`); }
+    // "Nothing needs you" is said of an empty list and of nothing else. While an order is open the list is never
+    // empty (above), so the line is shown here on a view whose list was emptied by hand.
+    { const v = { ...L.view(co.starts[0].co), todo: [] };
+      for (const lang of LANGS) {
+        const w = L.words(v, tOf(lang), rate);
+        assert.ok(NOTHING[lang].test(w.card.name) && NOTHING[lang].test(w.jo) && w.card.act === '' && w.badge.tab === null && w.badge.n === 0, `${lang}: with an empty list the card reads "${w.card.name}" and Jo "${w.jo}"`);
+      } }
+    // No word table says "steady" or "failing" of the line without the level beside it, and nothing Jo says of
+    // something that just happened is the "nothing needs you" line.
+    for (const lang of LANGS) for (const [key, text] of Object.entries(GROWTH[lang])) {
+      if (!/^(co|jo|say_co|acc|awayHold)/.test(key)) continue;
+      if (LEVELLED[lang].test(text)) assert.ok(/\{(level|floor)\}/.test(text), `${lang}: ${key} says steady or failing and names no level`);
+      if (key.startsWith('say_co') || (key.startsWith('coDo') && key !== 'coDo_none')) assert.ok(!NOTHING[lang].test(text), `${lang}: ${key} says that nothing needs the player`);
     }
-    console.log(`     ${states} states: ${needy} with a workshop in need, ${calm} with "nothing needs you", ${ready} ready to hand over; rows, badge, card and Jo agree in each, with each workshop on screen in turn`);
+    assert.ok(seen.states >= 300 && seen.needy >= 80 && seen.optional >= 40 && seen.ready >= 1 && seen.tray >= 30 && seen.gauge >= 20 && seen.reset >= 20 && seen.met >= 20 && seen.held >= 10 && seen.tight >= 5 && seen.closing >= 1 && seen.tables >= 300,
+      `too few states: ${JSON.stringify({ ...seen, kinds: seen.kinds.size })}`);
+    for (const kind of ['read', 'take', 'set', 'door', 'better', 'sign', 'new', 'held', 'back', 'backEarly', 'thin', 'proving', 'routine', 'handoff']) assert.ok(seen.kinds.has(kind), `no state here had the card say "${kind}"`);
+    // The page words these and decides none of them.
+    for (const [what, text] of [['the card', "put('suggestName', said4.card.name); put('suggestNote', said4.card.note);"], ['the badge', 'const k = said4.badge.tab === name ? said4.badge.n : 0;'], ['Jo', 'standing = said4.jo;'], ['the row', 'set(flag, lineWords(vv.co, t, perSecond).rows[i]);'], ['the table', 'lineTable(co, coShown)']]) {
+      assert.ok(ctx.page.includes(text), `the page does not read ${what} from the one list`);
+    }
+    console.log(`     ${seen.states} states (${seen.needy} with a workshop in need, ${seen.optional} with only something optional, ${seen.ready} ready to hand over; ${seen.tray} with samples on the tray, ${seen.gauge} on the gauge, ${seen.reset} just reset, ${seen.met} with the count met, ${seen.held} held, ${seen.tight} behind a door at 4, ${seen.closing} with the account on the table): card, Jo, badge, rows and ${seen.tables} bench tables agree in both languages; ${[...seen.kinds].sort().join(', ')}`);
   },
 
   // What the door check and the routine sample are worth. The brief's bands for these are not met in minutes: the
@@ -1590,10 +1721,11 @@ const mutations = {
   'co-handoff-on-count': { check: CO_PACE, file: './company.js', from: 'canHandoff: done && line,', to: 'canHandoff: done,' },
   'co-jo-names-none': { check: CO_PACE, file: './company.js', from: "said.push(worst(co) < 0 ? ['coCountOk', 0] :", to: "said.push(true ? ['coCountOk', 0] :" },
   'co-helped-while-failing': { check: CO_SIGNS, file: './company.js', from: "said.push([now <= was - 2 ? 'coHurt' : !fine ? 'coShort' :", to: "said.push([now <= was - 2 ? 'coHurt' : false ? 'coShort' :" },
+  'co-helped-over-forty': { check: CO_SIGNS, file: './company.js', from: "const now = Math.round(40 * shop.lg / batch), was = shop.judge.was;", to: "const now = Math.round(shop.lg / 1000), was = shop.judge.was;" },
   'co-helped-by-one': { check: CO_SIGNS, file: './company.js', from: "now >= was + 2 ? 'coHelped' : 'coSame',", to: "now > was ? 'coHelped' : 'coSame'," },
-  'co-no-suggestion': { check: CO_FIRST, file: './company.js', from: "  else suggest = { what: 'pull', shop: ids.sort((x, y) => shops[x].seen - shops[y].seen || x - y)[0], why: 'calm' };", to: "  else suggest = null;" },
+  'co-no-suggestion': { check: CO_FIRST, file: './company.js', from: "  if (on < 0 && room > 0) list.push(item('pull', ids.sort(", to: "  if (false) list.push(item('pull', ids.sort(" },
   'co-first-forty-unflagged': { check: CO_FIRST, file: './company.js', from: "if (!shop.proved) return n(shop.bb) >= LEVEL ? 'back' : null;", to: "if (!shop.proved) return null;" },
-  'co-proving-waits': { check: CO_FIRST, file: './company.js', from: "suggest = room > 0 ? { what: 'pull', shop: on, why: 'proving' } : { what: 'wait', shop: on };", to: "suggest = { what: 'wait', shop: on };" },
+  'co-proving-waits': { check: CO_FIRST, file: './company.js', from: "if (on >= 0 && room > 0) list.push(item('pull', on, 'proving', { optional: true }));", to: "if (false) list.push(item('pull', on, 'proving', { optional: true }));" },
   'co-away-runs': { check: CO_AWAY, file: './company.js', from: "step(shop, shop.wear); if (away) shop.away = true; }", to: "step(shop, shop.wear); }" },
   'co-away-never-holds': { check: CO_AWAY, file: './company.js', from: '    if (away && (!open || working.some(shop => need(shop)))) return ticks;\n', to: '    if (away && !open) return ticks;\n' },
   'co-away-stands': { check: CO_AWAY, file: './company.js', from: '    if (away && (!open || working.some(shop => need(shop)))) return ticks;\n', to: '    if (away) return ticks;\n' },
@@ -1605,16 +1737,24 @@ const mutations = {
   'co-band-keeps-counts': { check: CO_TRUE, file: './company.js', from: 'until they are in nothing is forecast for it and the line is not called steady.\n      Object.assign(shop, { proved: false, bm: 0, bg: 0, bb: 0, bs: 0 });', to: 'until they are in nothing is forecast for it and the line is not called steady.' },
   'co-reset-by-zero': { check: CO_TRAY, file: './company.js', from: 'if (!plan || plan.shift === 0) return null;', to: 'if (!plan) return null;' },
   'co-sign-stands-unread': { check: CO_TRAY, file: './company.js', from: "if (after && before && !miss) return ['coReadSign'", to: "if (after && !miss) return ['coReadSign'" },
-  'co-strip-ignores-signs': { check: CO_TRAY, file: './company.js', from: "const ready = ids.find(i => shops[i].sign && shops[i].proposal.sure && shops[i].proposal.shift !== 0) ?? -1;", to: "const ready = -1;" },
-  'co-card-miswords-calm': { check: CO_TRAY, file: './company.js', from: "x - y)[0], why: 'calm' };", to: "x - y)[0], why: 'back' };" },
+  'co-strip-ignores-signs': { check: CO_TRAY, file: './company.js', from: "for (const i of needy) if (sure(i)) list.push(item('set', i, shops[i].sign));", to: "for (const i of needy) if (false) list.push(item('set', i, shops[i].sign));" },
+  'co-card-miswords-calm': { check: CO_TRAY, file: './company.js', from: "'routine', { optional: true }));", to: "'back', { optional: true }));" },
   'co-run-of-four': { check: CO_TRAY, file: './company.js', from: 'export const RUN = 5; ', to: 'export const RUN = 4; ' },
-  'co-badge-counts-signs': { check: CO_VOICES, file: './company.js', from: 'badge = rows.filter(Boolean).length;', to: "badge = rows.filter(r => r === 'sign').length;" },
+  'co-badge-counts-signs': { check: CO_VOICES, file: './company.js', from: "const tab = tabOf(first);", to: "const tab = rows.some(Boolean) ? 'work' : tabOf(first);" },
   'co-jo-last-mentioned': { check: CO_VOICES, file: './company.js', from: "const heard = said && said.k.startsWith('co') && (", to: "const heard = said && said.k.startsWith('co') && (true || " },
-  'co-jo-ignores-screen': { check: CO_VOICES, file: './company.js', from: 'const on = v.at ? v.at.shop : focus >= 0 ? focus : v.need;', to: 'const on = v.need;' },
-  'co-tray-hides-handoff': { check: CO_VOICES, file: './company.js', from: "  if (done && line) suggest = { what: 'handoff', shop: -1 };\n  else if (co.at)", to: "  if (co.at)" },
-  'co-card-own-rule': { check: CO_VOICES, file: './company.js', from: 'else if (top >= 0) suggest = shops[top].waiting ?', to: 'else if (false) suggest = shops[top].waiting ?' },
+  'co-jo-ignores-screen': { check: CO_VOICES, file: './company.js', from: ": { event: false, item: first } };", to: ": { event: false, item: v.todo.find(item => item.shop === on) ?? first } };" },
+  'co-tray-hides-handoff': { check: CO_VOICES, file: './company.js', from: "  if (done && line) return [{ what: 'handoff',", to: "  if (done && line && !co.at && !co.tray.length) return [{ what: 'handoff'," },
+  'co-card-own-rule': { check: CO_VOICES, file: './company.js', from: "if (!sure(i)) list.push(item('take', i, 'tray'));", to: "if (false) list.push(item('take', i, 'tray'));" },
   'co-row-own-rule': { check: CO_VOICES, file: './company.js', from: 'need: need(shop), steady: steady(shop),', to: "need: sign(shop) ? 'sign' : null, steady: steady(shop)," },
-  'co-page-own-card': { check: CO_VOICES, file: './main.js', from: 'const g = voices(co).card', to: 'const g = co.suggest' },
+  'co-page-own-card': { check: CO_VOICES, file: './main.js', from: "put('suggestName', said4.card.name);", to: "put('suggestName', co.suggest.what);" },
+  'co-rows-own-answer': { check: CO_VOICES, file: './company.js', from: "const rows = v.shops.map((shop, i) => v.todo.find(item => item.shop === i && item.need)?.need ?? null);", to: "const rows = v.shops.map(shop => (shop.sign ? 'sign' : null));" },
+  'co-card-words-jo-apart': { check: CO_VOICES, file: './company.js', from: "jo = got.jo.event ? null : worded(v, got.jo.item, t, rate);", to: "jo = got.jo.event ? null : worded(v, v.todo.find(one => one.what === 'pull') ?? got.jo.item, t, rate);" },
+  'co-routine-says-nothing': { check: CO_VOICES, file: './growth.js', from: "coDo_routine: 'Optional: routine sample, {Shop} {n}',", to: "coDo_routine: 'Nothing needs you'," },
+  'co-level-unstated': { check: CO_VOICES, file: './growth.js', from: "coFlag_back: 'failing: {level}+ back',", to: "coFlag_back: 'failing'," },
+  'co-optional-unsaid': { check: CO_VOICES, file: './growth.js', from: "coDo_better: 'Optional: {Shop} {n}, door check {to}',", to: "coDo_better: '{Shop} {n}: door check {to}'," },
+  'co-table-own-answer': { check: CO_VOICES, file: './company.js', from: "item?.what === 'band' ? 'door' : item || wait || sh.need ? 'more' : 'leave';", to: "item?.what === 'band' ? 'door' : wait ? 'more' : 'leave';" },
+  'co-failing-reads-no-sign': { check: CO_VOICES, file: './company.js', from: "failing ? (sh.need === 'thin' ? 'thin' : 'failing') :", to: "false ? (sh.need === 'thin' ? 'thin' : 'failing') :" },
+  'co-jo-says-nothing-of-optional': { check: CO_VOICES, file: './growth.js', from: "jo_routine: 'Jo: “Optional: a routine sample from {Shop} {n}. It tightens the next reading for {Shop} {n}.”',", to: "jo_routine: 'Jo: “Nothing needs you.”'," },
   'co-door-stops-nothing': { check: CO_DOOR, file: './company.js', from: 'const pass = band ? phi((band - x) / e) - phi((-band - x) / e) : 1;', to: 'const pass = 1;' },
   'co-judge-unguarded': { check: CO_LOAD, file: './company.js', from: "if (s.judge && typeof s.judge === 'object' && 'left' in s.judge) s.judge = null;", to: "if (s.judge && 'left' in s.judge) s.judge = null;" },
   'co-load-throws': { check: CO_LOAD, file: './save.js', from: 'function read(rule, data) { try { return rule(data); } catch { return null; } }', to: 'function read(rule, data) { return rule(data); }' },
@@ -1630,7 +1770,7 @@ const mutations = {
   'co-no-scatter': { check: CO_SIGNS, file: './company.js', from: 'return Math.round((sum - 6000) * 1000 / 1414);', to: 'return 0;' },
   'co-centres-wander': { check: CO_SIGNS, file: './company.js', from: "{ rate: 2200, spread: 5000, eye: 1500, wear: 15000, every: 730_000, lean: 1, start: 0 },", to: "{ rate: 2200, spread: 5000, eye: 1500, wear: 5000, every: 120_000, lean: 1, start: 0 }," },
   'co-jo-silent': { check: CO_FIRST, from: "if (s.co.changes === 0 && s.co.count < company.GOAL) { const v = company.view(s.co); say(s, 'coFirst'", to: "if (s.co.changes > 0) { const v = company.view(s.co); say(s, 'coFirst'" },
-  'co-strip-tightens': { check: CO_FIRST, file: './company.js', from: "band: shops[better].bands.slice().sort((x, y) => y.rate - x.rate)[0].band };", to: "band: shops[better].band === 4 ? 8 : 4 };" },
+  'co-strip-tightens': { check: CO_FIRST, file: './company.js', from: "{ band: shops[better].better, optional: true }));", to: "{ band: shops[better].band === 4 ? 8 : 4, optional: true }));" },
   'co-batch-miscounts': { check: CO_TRUE, file: './company.js', from: 'shop.lb = shop.bb + first * back;', to: 'shop.lb = 0;' },
   'co-free-reset': { check: CO_TRUE, file: './company.js', from: 'export const STOP = 5; ', to: 'export const STOP = 0; ' },
   'co-give-flat': { check: CO_TRUE, file: './company.js', from: 'Math.round(shop.spread / 1000 / Math.sqrt(n)));', to: 'Math.round(shop.spread / 1000 / Math.sqrt(1)));' },
@@ -1848,6 +1988,16 @@ async function report(label, run) {
 }
 
 const requested = process.argv.find(arg => arg.startsWith('--mutate='))?.slice('--mutate='.length);
+if (process.argv.includes('--stale')) {
+  // Work in progress: which mutations no longer edit exactly one place (a rule that moved or was reworded).
+  let stale = 0;
+  for (const [name, m] of Object.entries(mutations)) {
+    const n = readFileSync(new URL(m.file ?? './sim.js', import.meta.url), 'utf8').split(m.from).length - 1;
+    if (n !== 1) { stale++; console.log(`${n} places  ${name}  [${m.check.slice(0, 60)}]  ${m.file ?? './sim.js'}\n    ${m.from.slice(0, 150).replace(/\n/g, '\\n')}`); }
+  }
+  console.log(`${stale} stale of ${Object.keys(mutations).length}`);
+  process.exit(stale ? 1 : 0);
+}
 if (requested === 'all') {
   // Every mutation in its own process: each must exit 1.
   const { spawnSync } = await import('node:child_process');

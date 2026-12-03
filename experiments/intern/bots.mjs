@@ -111,7 +111,7 @@ export function line(q, co, v) {
   if (q.follow) {
     const g = v.suggest;
     if (!g) return null;
-    return g.what === 'handoff' || g.what === 'wait' ? null : g.what === 'read' ? reading() : g.what === 'take' ? ['take', g.shop] : g.what === 'band' ? ['band', g.shop, g.band] : [g.what, g.shop];
+    return g.what === 'handoff' || g.what === 'none' ? null : g.what === 'read' ? reading() : g.what === 'take' ? ['take', g.shop] : g.what === 'band' ? ['band', g.shop, g.band] : [g.what, g.shop];
   }
   if (q.fixed !== null) { const i = co.shops.findIndex(shop => shop.band !== q.fixed); if (i >= 0) return ['band', i, q.fixed]; }
   // The count is met: check every door to 4, so nothing comes back (and nearly nothing ships).

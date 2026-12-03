@@ -502,6 +502,8 @@ function handoff(s) {
     return;
   }
   if (s.co) {
+    // The first press puts the chapter's account on the table (the line stands while it is read); the second hands over.
+    if (!s.co.closing) { s.co.closing = true; return; }
     // The Company hands on to the frozen chapters: the old chapter 4 is entered as done and handed over by its own
     // rules, so the state it leaves is one those rules made. Workshops with a standard count as its branches.
     const L = lateFrom(s);

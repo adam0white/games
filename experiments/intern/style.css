@@ -164,9 +164,11 @@ h1:empty{display:none}
 .card{padding:6px 0;border-top:1px solid var(--ruling);display:grid;gap:1px}
 .card b{font-size:14px;color:var(--green)}.card small{font-size:12.5px;line-height:1.3}
 .build{font:500 11px var(--mono);color:var(--muted);margin:8px 0}
-#awayDialog p{margin:8px 0;font-size:15px;line-height:1.35}
-#awayDialog h2{font-size:30px}
-#awayDialog .primary{margin-top:10px}
+#awayDialog p,#accountDialog p{margin:8px 0;font-size:15px;line-height:1.35}
+#awayDialog h2,#accountDialog h2{font-size:30px}
+#awayDialog .primary,#accountDialog .primary{margin-top:10px}
+#accountDialog .jo{font-style:italic;border-left:3px solid var(--accent,#a4472a);padding-left:10px}
+#accountDialog .kicker{margin:0}
 .readback{display:grid;gap:2px}
 /* The gauge: the mark, the band that works, where a springy one must be set, and where the last test rested. */
 #band{position:absolute;top:1px;height:6px;background:color-mix(in srgb,var(--green) 35%,transparent);border-radius:2px;pointer-events:none}
@@ -418,6 +420,12 @@ body[data-co=true] #voice span{white-space:pre-line}
 body[data-co=true] #strip .bars{grid-template-columns:minmax(0,3fr) minmax(0,1fr)}
 body[data-co=true] .bar small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 body[data-co=true] #suggest small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* The Company's card is the main control, so it is drawn as the button it is: filled when the line needs the thing done, outlined when it is optional, dotted when there is nothing to press. */
+body[data-co=true] #suggest:not(:disabled){background:var(--ink);color:var(--button-ink)}
+body[data-co=true] #suggest:not(:disabled) small{color:inherit;opacity:.86}
+body[data-co=true] #suggest:not(:disabled) i{color:inherit;font:700 18px/1 system-ui}
+body[data-co=true] #suggest[data-optional=true]:not(:disabled){background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+body[data-co=true] #suggest:active:not(:disabled){transform:translateY(1px)}
 body[data-co=true][data-tab=bench] :is(#suggest,#barB){display:none!important}
 body[data-co=true] h1:empty,body[data-co=true] #story:empty{display:none}
 body[data-co=true] h1{font-size:22px;margin:6px 0 2px}
