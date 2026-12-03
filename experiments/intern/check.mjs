@@ -1644,6 +1644,20 @@ const checks = {
       assert.ok(loaded && loaded.co.closing === true && loaded.stage === 3, 'the account did not survive a save');
       const b = sim.act(loaded, 'handoff');
       assert.ok(b.stage > 3 && b.late, 'the second press did not open chapter 5');
+      // A spoiled flag is read as "not showing" and the run is kept (closure review 4d, L1).
+      for (const junk of [null, 0, 1, 'true', '', [], {}]) {
+        const spoiled = JSON.parse(JSON.stringify(open)); spoiled.co.closing = junk;
+        const kept = sim.restore(spoiled);
+        assert.ok(kept && kept.co.closing === false && kept.co.count === open.co.count, `a save whose closing flag is ${JSON.stringify(junk)} was refused or kept the value`);
+      }
+      // A counter one unit from the largest whole number is refused: played on, it would write a save no boot reads (L5).
+      for (const key of ['made', 'good', 'back', 'bb', 'bm', 'lg', 'seen']) {
+        const huge = JSON.parse(JSON.stringify(open)); huge.co.shops[0][key] = Number.MAX_SAFE_INTEGER;
+        assert.equal(sim.restore(huge), null, `a save with ${key} at 2^53-1 loaded`);
+        const big = JSON.parse(JSON.stringify(open)); big.co.shops[0][key] = 1e12;
+        const on = sim.restore(big);
+        if (on) assert.ok(sim.restore(JSON.parse(JSON.stringify(sim.advance(on, 600)))), `a save with ${key} at 1e12 loaded and could not be saved after ten minutes`);
+      }
       shown++;
       // A save that carries the flag over a line that cannot be handed over (a spoiled or hand-made one) would stop
       // every press and the clock: it loads with the flag off, and plays on.
@@ -1886,7 +1900,9 @@ const mutations = {
   'co-account-line-runs': { check: CO_END, file: './company.js', from: "  if (co.closing) return ticks;          // the account", to: "  if (false) return ticks;          // the account" },
   'co-account-presses': { check: CO_END, file: './company.js', from: "  if (co.closing) return null;          // the account", to: "  if (false) return null;          // the account" },
   'co-account-locks-a-line': { check: CO_END, file: './company.js', from: "if (sound && co.closing && !view(co).canHandoff) co.closing = false;", to: "" },
-  'co-account-not-saved': { check: CO_END, file: './company.js', from: "if (co.closing === undefined) co.closing = false;", to: "co.closing = false;" },
+  'co-account-not-saved': { check: CO_END, file: './company.js', from: "if (typeof co.closing !== 'boolean') co.closing = false;", to: "co.closing = false;" },
+  'co-closing-junk-refused': { check: CO_END, file: './company.js', from: "if (typeof co.closing !== 'boolean') co.closing = false;", to: "if (co.closing === undefined) co.closing = false;" },
+  'co-counter-uncapped': { check: CO_END, file: './company.js', from: "const tally = n => natural(n) && n <= 1e15;", to: "const tally = n => natural(n);" },
   'co-spare-always': { check: CO_END, file: './company.js', from: "if (!offered && 40 * back < LEVEL * made", to: "if (40 * back < LEVEL * made" },
   'co-spare-never': { check: CO_END, file: './company.js', from: "if (!offered && 40 * back < LEVEL * made", to: "if (false && 40 * back < LEVEL * made" },
   'co-spare-of-failing': { check: CO_END, file: './company.js', from: "if (!offered && 40 * back < LEVEL * made && 40 * good >= FLOOR * made) co.spare++;", to: "if (!offered) co.spare++;" },

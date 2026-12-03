@@ -24,7 +24,7 @@ const tap = async (page, selector) => {
   await page.locator(selector).tap();
   const after = await slipCount(page);
   if (after[0] === before[0] && after[1] === before[1]) return;
-  if (after[0] > before[0]) retaps += 1; else freshTaps += 1;
+  if (after[0] > before[0]) { retaps += 1; console.log(`     retap: ${selector} at ${JSON.stringify(page.viewportSize())}, ${await page.evaluate(() => { const g = window.internState(); return [g.state.stage, g.tab, g.state.t].join(' '); })}`); } else freshTaps += 1;
   await page.clock.runFor(320);
   await page.locator(selector).tap();
   assert.deepEqual(await slipCount(page), after, `${selector}: a second tap 320 ms later was dropped as well`);
@@ -295,11 +295,20 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     for (const language of ['tr', 'en']) {
       await tap(page, '#language');
       assert.equal(await page.locator('html').getAttribute('lang'), language);
-      await layout(page, `320px town, the routing question, ${language}`, ['#routeGo', '#stay', '#suggest', '#crew-0'], { still: true, picture: false });
+      await layout(page, `320px town, the routing question, ${language}`, ['#routeGo', '#stay', '#suggest', '#crew-0'], { still: true, picture: false, spare: SPARE });
     }
     if (wide) await wide.evaluate(el => el.remove());
     await page.setViewportSize(phoneSize);
+    // The screen just changed size under the script, which no hand does between two taps: the bars the short phone
+    // hides come back and the crews move. Give the browser a real moment to lay the new size out, then let the
+    // page's 300 ms pass before the next tap (without this a tap on a crew was dropped as moved in 3 of 9 runs).
+    await nap(150);
     await settle(page);
+    // The first stretch lets the page draw at the new size (which is when it notes that the crews moved); the second
+    // lets its 300 ms pass.
+    await page.clock.runFor(320);
+    await settle(page);
+    await page.clock.runFor(320);
   }
   // A press that starts before the page is redrawn and ends after it still buys: the card under the finger is not
   // replaced while the finger is down (a redraw is forced here; in play a changed rate on any card causes one).

@@ -492,20 +492,22 @@ export function restore(co) {
   // dropped (verdicts are now told from the next 40 made).
   if (co && typeof co === 'object' && Array.isArray(co.shops)) {
     if (co.spare === undefined) { co.spare = 0; if (Number.isSafeInteger(co.count) && co.count > GOAL) co.count = GOAL; }   // the first build's order was longer
-    if (co.closing === undefined) co.closing = false;      // the third fix round's one field
+    if (typeof co.closing !== 'boolean') co.closing = false;      // the third fix round's one field: absent or spoiled, the account is not showing
     for (const s of co.shops) if (s && typeof s === 'object') { if (s.proved === undefined) s.proved = true; if (s.away === undefined) s.away = false; if (s.judge && typeof s.judge === 'object' && 'left' in s.judge) s.judge = null; }
   }
+  // A counter that only grows is refused near the largest whole number: one more unit would write a save no boot can read.
+  const tally = n => natural(n) && n <= 1e15;
   if (!co || typeof co !== 'object' || !natural(co.count) || co.count > GOAL || !natural(co.changes) || co.changes > METHODS.length ||
-      !natural(co.pulls) || !natural(co.seed) || !natural(co.sets) || !natural(co.spare) || co.spare > co.sets || !natural(co.readsN) || typeof co.told !== 'boolean' || typeof co.signs !== 'boolean' || typeof co.closing !== 'boolean') return false;
+      !tally(co.pulls) || !natural(co.seed) || !tally(co.sets) || !natural(co.spare) || co.spare > co.sets || !tally(co.readsN) || typeof co.told !== 'boolean' || typeof co.signs !== 'boolean' || typeof co.closing !== 'boolean') return false;
   const unit = u => u && natural(u.shop) && u.shop < co.shops.length && natural(u.epoch) && whole(u.off) && Math.abs(u.off) <= MARK;
   if (!Array.isArray(co.shops) || co.shops.length < 2 || co.shops.length > SHOPS.length) return false;
   if (!Array.isArray(co.tray) || co.tray.length > TRAY || !co.tray.every(unit)) return false;
   if (co.at !== null && !(unit(co.at) && natural(co.at.gauge) && co.at.gauge <= 100 && typeof co.at.moved === 'boolean' && co.tray.length < TRAY)) return false;
   const judged = j => j === null || (j && natural(j.was) && j.was <= 40 && Object.keys(j).length === 1);
   const sound = co.shops.every(s => s && typeof s === 'object' && natural(s.rate) && s.rate >= 200 && s.rate <= 5000 && natural(s.spread) && s.spread >= 500 && s.spread <= 12000 &&
-    natural(s.eye) && s.eye >= 200 && s.eye <= 8000 && natural(s.wear) && s.wear <= CAP && natural(s.every) && s.every >= 1000 && natural(s.worn) && whole(s.centre) && Math.abs(s.centre) <= CAP &&
-    (s.lean === 1 || s.lean === -1) && BANDS.includes(s.band) && natural(s.good) && natural(s.back) && natural(s.made) && natural(s.fresh) && natural(s.seen) && natural(s.epoch) && judged(s.judge) &&
-    [s.bm, s.bg, s.bb, s.bs, s.lg, s.lb].every(natural) && natural(s.ls) && s.ls >= 1 &&
+    natural(s.eye) && s.eye >= 200 && s.eye <= 8000 && natural(s.wear) && s.wear <= CAP && natural(s.every) && s.every >= 1000 && tally(s.worn) && whole(s.centre) && Math.abs(s.centre) <= CAP &&
+    (s.lean === 1 || s.lean === -1) && BANDS.includes(s.band) && tally(s.good) && tally(s.back) && tally(s.made) && tally(s.fresh) && tally(s.seen) && tally(s.epoch) && judged(s.judge) &&
+    [s.bm, s.bg, s.bb, s.bs, s.lg, s.lb].every(tally) && tally(s.ls) && s.ls >= 1 &&
     typeof s.held === 'boolean' && typeof s.away === 'boolean' && typeof s.proved === 'boolean' && natural(s.stop) && s.stop <= STOP && Array.isArray(s.reads) && s.reads.length <= CHART && s.reads.every(r => whole(r) && Math.abs(r) <= MARK));
   // The account is on the table only over a line that can be handed over: on any other line the flag would stop
   // every press and the clock, so a save that carries it there loses the flag, not the run.

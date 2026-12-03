@@ -436,8 +436,8 @@ body[data-co=true] #story{font-size:14px;line-height:1.3;margin-top:4px}
 @media (max-height:600px) and (orientation:portrait){
   body[data-co=true] .plate{display:none}
   body[data-co=true] #voice{font-size:12px}
-  .shopRow{padding:2px 0 3px;gap:2px}.chart{height:12px}.shopKeys .cell{min-height:38px}
-  body[data-co=true] #strip{gap:3px}body[data-co=true] .bar{min-height:26px}
+  .shopRow{padding:1px 0 2px;gap:1px}.chart{height:12px}.shopKeys .cell{min-height:38px}
+  body[data-co=true] #strip{gap:2px;margin-top:3px;padding-top:3px}body[data-co=true] .bar{min-height:24px}
 }
 @media (max-height:470px) and (orientation:landscape){
   body[data-co=true] .plate{display:none}body[data-co=true] #workspace{grid-template-columns:1fr}
@@ -463,5 +463,7 @@ body[data-co=true] #aim{top:-4px;width:16px;height:14px;border-radius:0 0 8px 8p
   #lead:has(#routeGo) button{padding:6px 8px;min-height:44px;font-size:13px;line-height:1.15}
   #lead:has(#routeGo) button small{font-size:10.5px;line-height:1.15}
   #lead:has(#routeGo) button::after,#lead:has(#routeGo) button .arrow{display:none}
+  /* While the routing question is up on a short phone the two bars step aside: the question, the crews and the card must fit under a taller font. */
+  body:has(#routeGo) #strip .bars{display:none}
 }
 
