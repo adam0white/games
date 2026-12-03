@@ -21,10 +21,12 @@ function benchStep(state, aim = 0) {
 const BASE = {
   aim: 1, coach: 'fix', handoff: true, bench: 'pile', buy: ['hands', 'jig', 'crew'], method: 'auto', policy: 'auto',
   send: true, orders: true, rush: false, route: 'auto', skip: 'second', trueJig: true,
-  // The Company's line. sample: 'signal' (a workshop never set, or losing work), 'always' (round and round) or
-  // 'never'. need: readings before a correction (a number, or 'side': three in a row on one side of the mark).
-  // err: how far off every reading is taken. bands: set each workshop's band to its best. fixed: one band everywhere.
-  line: { sample: 'signal', need: 3, err: 0, bands: true, fixed: null, byCount: false, follow: false },
+  // The Company's line. The bot sees what the page shows (the view), never a workshop's true centre.
+  // sample: 'routine' (the workshop read longest ago, round and round) or 'never'. reset: 'sign' (only when a chart
+  // shows a sign, once `need` readings stand since it began), 'every' (after every `need` readings, sign or not) or
+  // 'never'. err: how far off every reading is taken. bands: set each workshop's door check to the best its
+  // readings predict. fixed: one band everywhere. follow: do what the strip suggests, nothing else.
+  line: { sample: 'routine', reset: 'sign', need: 2, far: true, err: 0, bands: true, fixed: null, byCount: false, follow: false },
 };
 export const BOTS = {
   idle: null,
@@ -64,11 +66,17 @@ export const BOTS = {
   'never-sample': { line: { sample: 'never', byCount: true } },
   'no-bands': { line: { bands: false } },
   'reads-off-6': { line: { err: 6 } },
-  eager: { line: { need: 1 } },                              // the same signal, one reading
-  tamper: { line: { sample: 'always', need: 1 } },           // corrects on every single reading
-  'waits-three': { line: { sample: 'always', need: 3 } },    // the same sampling, three readings
-  'chart-side': { line: { sample: 'always', need: 'side' } },
-  'line-cold': { line: { follow: true } },                   // does what the strip suggests, nothing else
+  'sign-one': { line: { need: 1 } },                          // resets on the first dot of a sign
+  'sign-three': { line: { need: 3, far: false } },
+  'sign-two': { line: { far: false } },
+  'sign-three-far': { line: { need: 3 } },
+  tamper: { line: { reset: 'every', need: 1 } },              // resets on every single reading
+  'tamper-12': { line: { reset: 'every', need: 1, fixed: 12, bands: false } },   // the same, with every door checking to the customer's band
+  'tamper-16': { line: { reset: 'every', need: 1, fixed: 16, bands: false } },
+  'sensible-12': { line: { fixed: 12, bands: false } },
+  'timer-three': { line: { reset: 'every', need: 3 } },       // resets after every third reading, sign or not
+  'never-reset': { line: { reset: 'never' } },
+  'line-cold': { line: { follow: true } },                    // does what the strip suggests, nothing else
   'line-idle': { line: { sample: 'never', bands: false } },
 };
 // One control, pressed again and again from the start of a chapter. None of them may move the chapter on.
@@ -93,33 +101,33 @@ function benchOr(p, state, view) {
   const src = view.source?.src;
   return src === 'pile' || (src === 'back' && view.source.teach) ? benchStep(state, p.aim) : null;
 }
-// The line of workshops. `co` is the Company's state, `v` its view.
-function line(q, co, v) {
+// The line of workshops. `co` is the Company's state (read only for what is on the gauge), `v` its view.
+export function line(q, co, v) {
   const best = shop => shop.bands.slice().sort((x, y) => y.rate - x.rate)[0];
+  const here = shop => shop.bands.find(o => o.band === shop.band).rate;
   const reading = () => (!co.at.moved ? ['adjust', Math.max(0, Math.min(100, 50 + co.at.off + q.err))] : ['read']);
   if (q.follow) {
     const g = v.suggest;
     if (!g) return null;
-    return g.what === 'read' ? reading() : g.what === 'take' ? ['take'] : g.what === 'band' ? ['band', g.shop, g.band] : [g.what, g.shop];
+    return g.what === 'read' ? reading() : g.what === 'take' ? ['take', g.shop] : g.what === 'band' ? ['band', g.shop, g.band] : [g.what, g.shop];
   }
   if (q.fixed !== null) { const i = co.shops.findIndex(shop => shop.band !== q.fixed); if (i >= 0) return ['band', i, q.fixed]; }
   if (q.sample === 'never') {
-    if (q.byCount) for (let i = 0; i < v.shops.length; i++) if (best(v.shops[i]).band !== v.shops[i].band && best(v.shops[i]).rate > v.shops[i].run * 1.05) return ['band', i, best(v.shops[i]).band];
+    if (q.byCount) for (let i = 0; i < v.shops.length; i++) if (best(v.shops[i]).band !== v.shops[i].band && best(v.shops[i]).rate > here(v.shops[i]) * 1.05) return ['band', i, best(v.shops[i]).band];
     return null;
   }
-  if (co.at) return reading();
-  const side = shop => shop.fresh >= 3 && (shop.reads.slice(-3).every(r => r > 0) || shop.reads.slice(-3).every(r => r < 0));
-  const ready = v.shops.findIndex(shop => (q.need === 'side' ? side(shop) : shop.fresh >= q.need));
+  if (v.at) return v.at.stale ? ['back', -1] : reading();
+  const ids = v.shops.map((shop, i) => i);
+  const alarm = ids.find(i => v.shops[i].sign) ?? -1;
+  const ready = q.reset === 'never' ? -1 : ids.find(i => v.shops[i].proposal && (q.reset === 'every' ? v.shops[i].proposal.n >= q.need : v.shops[i].sign && (v.shops[i].proposal.n >= q.need || (q.far && v.shops[i].proposal.far)))) ?? -1;
   if (ready >= 0) return ['set', ready];
-  if (co.tray.length) return ['take'];
-  if (q.bands) for (let i = 0; i < v.shops.length; i++) if (v.shops[i].held && best(v.shops[i]).band !== v.shops[i].band && best(v.shops[i]).rate > v.shops[i].run * 1.03) return ['band', i, best(v.shops[i]).band];
+  const focus = q.reset === 'sign' ? alarm : q.reset === 'every' ? ids.find(i => v.shops[i].fresh > 0) ?? -1 : -1;
+  if (v.tray.some(unit => !unit.stale)) return ['take', focus >= 0 ? focus : undefined];
+  if (q.bands) for (const i of ids) if (v.shops[i].held && !v.shops[i].sign && best(v.shops[i]).band !== v.shops[i].band && best(v.shops[i]).rate > here(v.shops[i]) * 1.03) return ['band', i, best(v.shops[i]).band];
   if (v.room <= 0) return null;
-  const order = v.shops.map((shop, i) => i);
-  let target = v.shops.findIndex(shop => shop.fresh > 0);
-  if (q.sample === 'always') { if (target < 0) target = co.sets % v.shops.length; return ['pull', target]; }
-  if (target < 0) target = v.shops.findIndex(shop => !shop.held);
-  if (target < 0) { const worst = order.sort((x, y) => v.shops[y].lost - v.shops[x].lost)[0]; target = v.shops[worst].lost >= 25 || v.shops[worst].back >= 3 ? worst : -1; }
-  return target < 0 ? null : ['pull', target];
+  // No sign: a workshop whose last batch sent many back and that has not been read since is looked at first.
+  const blind = ids.find(i => !v.shops[i].fresh && v.shops[i].back >= 6) ?? -1;
+  return ['pull', focus >= 0 ? focus : blind >= 0 ? blind : ids.sort((x, y) => v.shops[x].seen - v.shops[y].seen || x - y)[0]];
 }
 function decide(p, state, view) {
   if (state.solo) return p.skip === 'all' && state.solo.phase < 2 ? ['skip'] : null;
@@ -188,7 +196,7 @@ export function choose(name, state, view) {
   return BOTS[name] === null ? null : decide({ ...BASE, ...BOTS[name] }, state, view);
 }
 
-const DECISION = new Set(['handoff', 'buy', 'send', 'stay', 'method', 'policy', 'a', 'b', 'skip', 'pull', 'take', 'read', 'set', 'band']);
+const DECISION = new Set(['handoff', 'buy', 'send', 'stay', 'method', 'policy', 'a', 'b', 'skip', 'pull', 'take', 'back', 'read', 'set', 'band']);
 
 // Play one policy. `from` is a state to start from (a chapter's first moment); `off` breaks a rule on purpose.
 export function play(name, { seed = 1, maxSeconds = 3600, sim = rules, from = null, until = () => false, pace = 2, off = null, tap = null } = {}) {

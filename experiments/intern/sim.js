@@ -569,9 +569,9 @@ export function act(state, action, value, extra) {
   const s = structuredClone(state);
   const b = s.bench;
   if (s.co && !s.late) {
-    // The line: pull a sample, take it to the gauge, read it, set a workshop's centre from its readings, set its band.
+    // The line: pull a sample, take it to the gauge (or put it back), read it, reset a workshop's centre from its readings, set its door check.
     if (action === 'handoff') handoff(s);
-    else if (['pull', 'take', 'adjust', 'read', 'set', 'band'].includes(action)) {
+    else if (['pull', 'take', 'back', 'adjust', 'read', 'set', 'band'].includes(action)) {
       const said = company.act(s.co, action, action === 'adjust' && Number.isFinite(value) ? clamp(Math.round(value), 0, 100) : value, extra);
       if (said) say(s, said[0], said[1]);
     }
