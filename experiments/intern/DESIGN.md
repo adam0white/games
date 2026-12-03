@@ -16,7 +16,7 @@ What his play showed: the first handoff came after 24 seconds; the bench then be
 | Bigger than just that | A map that fills, and an organisation the player diagnoses. Houses a crew cannot do are flagged on the map and wait; the player finds out why (a shape taught roughly, a wrinkle nobody showed them, no gauge) and fixes the cause. Each handoff changes the verb: do, coach, tune one shop, route crews across a town, then commission. | Seven layers with one screen shape | Layers 0 to 2 differ; 3 to 6 keep the commission rules |
 | A reason to return to the bench | Each layer adds one variable to the same gesture (spring-back at the workshop, fine tolerance in the town). Flagged houses can only be cleared by the player until the lead has had enough lessons, after which she clears the rest herself. | Shaved seconds | Layers 1 and 2; later layers keep the time saving, now only for a real fit |
 | An ending, and after | The ending reads back what was built: who was taught what and how well, fixtures, parts recovered, houses lit, flights. Charters after the ending are next round. | Ledger | Ledger plus the read-back |
-| Long enough to be a game | First handoff between 1.5 and 3 minutes and never under 60 seconds; a decision about every 25 seconds up to minute ten (measured: 26 to 28 s); offline work that stops at the edge of the map and waits. | 21 minutes scripted | 24 minutes scripted (measured); one to three hours needs layers 3 to 6 rebuilt |
+| Long enough to be a game | First handoff between 50 and 120 seconds and never under 30 (build 2.1; it was 1.5 to 3 minutes and 60 seconds); a decision about every 25 seconds up to minute ten (measured: 26 to 28 s); offline work that stops at the edge of the map and waits. | 21 minutes scripted | 24 minutes scripted (measured); one to three hours needs layers 3 to 6 rebuilt |
 
 ### The loop after the first handoff
 
@@ -31,13 +31,15 @@ Lit places (60 in the street, 1,440 across eight town districts), benches (1 to 
 
 ### The choice set, and why none is dominated
 
+Build 2.1 changed what several rows trade; the section after this table and NOTES.md hold the current numbers.
+
 | Choice | One side | The other side |
 |---|---|---|
 | Method: reuse or buy new | Reuse: 9 s base, the full fee and 1 recovered part a unit | Buy: 6 s base, 1 coin less a unit, finer work (+6 quality), no parts |
 | Coins: hands or crews | A hand is one more bench in every crew | A crew can open another district |
-| Parts: jig or gauge | Jig: nine levels, each 4 to 8% faster (half the time at level 9), 1 quality lost a level | Gauge: crews can do a wrinkle untaught, at double time and 15 lower quality |
+| Parts: jig or gauge | Jig: nine levels, each 4 to 8% faster (half the time at level 9), 1 quality lost a level | Gauge: crews can do a wrinkle untaught, at one and a half times the time and 15 lower quality |
 | Flagged houses: bench or gauge | Bench: free, needs the player's aim, teaches the lead for good | Gauge: costs parts, needs no attention |
-| Town policy: locals or large orders | Locals: double trust, so districts open sooner | Large orders: 1 more coin a unit |
+| Town policy: locals or large orders | Locals: double trust, so districts open sooner | Large orders: 1 more coin a unit and 12% quicker |
 | Coaching Mina's second try | Let it stand: she works 8% faster for good, at 10 lower quality | Nudge it exact: her standard rises and she double-checks (+5 quality, usual speed) |
 
 Each row is measured in `bots.mjs` as A, B and neither on the same seeds, with a band written in NOTES.md before the run.
@@ -48,7 +50,7 @@ The numbers and the before and after are in NOTES.md. The design in short:
 
 - **Crews are not the player.** Each crew has a tolerance (how close it works, of 100) and its own lessons. Some of what a crew makes does not work and comes back. The cause can be read at the bench from where the gauge stands: just outside the band (the crew's tolerance), high (the worn jig), never set (the hurried test Mina learned if her near miss was trusted).
 - **The player's hand changes what crews can do.** Putting a tolerance return right moves that crew halfway to the fit made, for good. A wrinkle lesson teaches every crew standing in that district. A hand unit pays no coins, so the bench never out-earns delegation.
-- **Each choice has a right and a wrong situation,** and the page says which: the jig is faster, looser and wears (true it when returns climb); the gauge fixture is for a player who will not teach; recovered parts lose their use when the last jig is built (switch to new parts); two crews in one district share lessons, one crew a district finishes sooner; locals bring trust (districts sooner, hires cheaper), large orders bring coins and pace; coins buy one more hand per crew late.
+- **Each choice has a right and a wrong situation,** and the page says which: the jig is faster, looser and wears (truing it cuts returns and keeps trust; it does not save time); the gauge fixture is for a player who will not teach; recovered parts lose their use when the last jig is built (switch to new parts); two crews in one district share lessons and need fewer bench visits, one crew a district has about half as many units come back (time does not separate them); locals bring trust (districts sooner, hires cheaper), large orders bring coins and pace; coins buy one more hand per crew late.
 - **Coaching lasts.** The button for Mina's near miss says before the tap what either answer does from then on.
 
 ### How the bench deepens
@@ -86,7 +88,7 @@ Layers 3 to 6 are carried, not rebuilt. They run on the frozen round 1 rules (`s
 The bench, the coached handoff and the workshop. Pass lines (the full list with results is in NOTES.md):
 
 - A test with the gauge untouched is a miss for every unit and seed; a tap-only player earns nothing at any layer.
-- No player reaches the first handoff before 60 simulated seconds; the sensible player reaches it between 90 and 180.
+- No player reaches the first handoff before 30 simulated seconds; the sensible player reaches it between 50 and 120 (build 2.1; 60 and 90 to 180 before).
 - From the first handoff to minute ten the sensible player's longest gap between decisions is 30 seconds or less (the brief's figure is about 25; measured 26 to 28).
 - An idle player after the first handoff cannot finish the street: its flagged houses wait for a decision.
 - Ten years away changes no setting, loses no counter and makes no decision; one long advance equals the same time in slices.
