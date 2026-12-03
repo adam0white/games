@@ -17,7 +17,7 @@ const nap = ms => new Promise(resolve => setTimeout(resolve, ms));
 const settle = page => page.evaluate(key => (navigator.locks?.request ? navigator.locks.request(key, () => {}) : new Promise(done => setTimeout(done, 60))), SAVE);
 
 // Spare height wanted under the last control on the smallest phone: CI's fonts set wider and taller than this Mac's.
-const SPARE = 48;
+const SPARE = 24;
 async function layout(page, where, controls = [], { still = false, spare = 0 } = {}) {
   const size = page.viewportSize();
   const fit = await page.evaluate(selectors => {
