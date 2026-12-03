@@ -61,7 +61,9 @@ policy did not change after step 1". That was false. What changed in the bot, an
   because the gut's guided signal teaches it. Evidence for the new habit: one cold play of 0.3.3, in which the player
   was taught the signal on the gut at wave 2 and then signalled about 9 times on the airway. One play, not a sample.
 - **With the step 1 habit on 0.3.3 rules the filler is where it began: 5%, 35%, 90%** over three tries (0.3.2: 5%,
-  38%, 90%). The names on the screen, the opening card and the change prompt do not move the recorded player by
+  38%, 90%). After the fix round below the same line reads 5%, 50%, 98%: a second chance the plan cannot win from is
+  now a new start of the place (with the loss card read), so its "second" and "third" tries are other runs than before.
+  The first try, the one the habit decides, is still 5%. The names on the screen, the opening card and the change prompt do not move the recorded player by
   themselves. bots.mjs prints this as an OPEN line ("the filler with its step 1 signal habit"); `oldHabit` is the switch.
 - **With the new habit:** 80%, 88%, 95%. With the screen's names off: 40%, 65%, 95%. So the names are worth about 40
   points to a player who signals, and nothing to one who does not.
@@ -166,7 +168,94 @@ Design in DESIGN.md ("0.3.3 as built"). Decisions taken by the builder, each cha
 - A scar costs 2 tissue in the sim (`SCAR_COST`); the cold player's "drops by 4" is not reproduced. Assumed, not
   confirmed: two scars, or a scar and a leak, within one glance. The toast says the true number.
 
-### Verified where (0.3.3)
+### Fix round (2026-12-03, still 0.3.3, before the merge): the review's lows and the second cold play
+
+Source: the closure review of 0.3.3 and a cold play of it (gut held 30 of 32, airway held on the first try 6 of 22,
+knee lost twice at wave 9). Storage keys and the save format did not change; `stats.from` and `stats.soldBy` are
+optional fields, as `cool` is.
+
+| Item | What it became | Check (check.mjs) |
+| --- | --- | --- |
+| B1 change asked at 0 protein | "tap the ringed pool to change it" only when the protein covers it; else the price and how much is missing (`need_swap_short`) | x1, mutation swapalways |
+| B2 guided hold ignores the choice | the lesson holds the game only while nothing or the taught pool is chosen | x2, mutation holdany |
+| B3 opening card hid the retry tip | the tip comes first on a second chance that begins before wave 1 | x3, mutation noretrytip |
+| B4 branch on a change unsaid; C8 price unclear | the change card names the branch the pool becomes and says the sum: what the old pool returns, what the new one costs at that size, what is paid (`explain.swapSum`) | x4 |
+| B5 lose-and-retry farmed protein | the calm a second chance adds feeds nothing: each tissue cell's next gift waits that calm out | x5, known bad farmretry |
+| C1 a tap on another pool only let go | with something chosen, a tap within 40 of another pool chooses that pool | x6, mutation nonear |
+| C2 build bar moved | Eater, Rushers, Markers, Helper in that order everywhere; where a place has no Helper the fourth slot is kept, unseen and dead; one line the first time Helper is offered | x7, mutation noghost; walk: Rushers at the same x on gut and knee |
+| C3 wave called by accident | two presses: the first asks ("tap again to bring wave N now", 4 s), the second calls; a tap in the half second after the line returns from under the build bar does nothing | 16., mutation onetapcall |
+| C4 percentages, red bar | the share is the share of the two numbers shown (`explain.keptOf`: 30 of 32 is 94%, 6 of 22 is 27%); the bar is as wide as the number; the red part is a second segment as wide as what signals burned | x8, mutation noburnbar |
+| C5 end card | a second chance is tallied from where it began (`explain.sinceTry`, a "This try: from a to b" row); "second chances taken" beside the button that offers one, "used" only when none is offered; a pathogen that came through after a pool of its answering kind was sold gets `sold_back`, never "more of them"; a trait pick says "X is on / off" | x9, mutation usedagain; x13 |
+| C6 hopeless second chance | `floor` per place and wave (sites.js); below it the card offers "Start {place} again" and says why (`sim.hopeless`) | x10, known bad nofloor |
+| C7 threat list, gaps, reach hint | see below | x11 (mutation calmwave), x12 (mutation nosoon) |
+| C9 running signal count | tissue legend "of 22 · signals −1.5"; the Signal button "hold · −0.5 tissue · so far −1.5" | x8; walk: legend clear of its neighbours and the pause button |
+| C10 plain words | KNOWN (once, when the row first shows), the vessel (once, on the first leak), the scab (opening card and the two gap lines), the plum (the gut's win line names it again) | x13 |
+
+Decisions and findings:
+
+- **C1 was not reproduced.** A tap on a pool already chose it (spot reach 25 to 40). One path does let go instead: a
+  tap nearer to a tissue cell than to the spot beside it counts as a tap on the cell, and with something chosen that
+  only let go. Assumed, not confirmed, to be what happened. The fix covers it either way.
+- **C7, wave numbers: the list was right.** x11 plays every place and compares the wave counter at each pathogen's
+  first step with the list: equal on all three (airway fungus: 7). What read as "6": between waves the counter showed
+  the wave just over (6/8) while the next wave's pathogens already waited at the gaps. Assumed cause. Now the counter
+  shows the wave that comes, under the legend "next", while it waits.
+- **C7, gaps:** the knee's opening card says which gap closes after which wave and what that means for a pool
+  (`explain.closures`). In the calm before a gap's last wave a line says so, and how many of the player's pools reach
+  only that path (`explain.closing`); the same when it closes.
+- **C7, "No Eater pool reaches their path":** the rule behind it is unchanged (a pool covers a path when its ring
+  crosses it by 14 or more; the bots follow the glow, and the bands were measured with it). What changed is the words:
+  when a pool of that kind touches the path by less, the line says "your Eater pool only touches the edge of their
+  path". Tried first and dropped: counting any touch as reaching. That silences the glow where a second pool is
+  still needed.
+- **C6, the floor.** For each place and wave: the least tissue at the start of that wave from which the `sensible`
+  plan holds on half of 20 seeds. Gut 3 3 3 3 3 3 2; airway 4 4 4 2 2 2 2; knee 8 8 7 7 3 3 2 2. (The table at 75%:
+  gut the same, airway 6 6 6 4 4 4 4, knee 9 9 8 8 4 3 2 2.) **The cold player's case, wave 9 of the knee at 5 tissue,
+  is above the floor (2): the rule does not fire there.** What made that retry hopeless was the board (the left Eater
+  sold after its gap closed, the fungus then came down another), not the tissue. That is answered by the gap lines and
+  by `sold_back` on the card, not by this rule. A floor from the player's own board is not built: it would need the
+  page to play the wave ahead.
+- A second chance lost again still offers another. Considered and not built: making "start again" the main button
+  after two losses of the same wave.
+- The old red end of the tissue bar (30% of the bar while a signal burned) is gone; the bar pulses while a signal burns.
+
+Bands after the fix round (`node bots.mjs 40`): all pass lines pass, the OPEN lines are the same ones. Airway filler
+80%, 90%, 95% (was 80%, 88%, 95%); knee filler 50%, 70%, 80%; cold-learner against cold on the airway 80% to 75%.
+
+### Round 5, with the fourth place: a use for late protein (not built)
+
+Measured in the cold play: about 60 s on the airway in waves 7 and 8 with 31 to 95 protein and a full, grown board.
+The two ways I would build, in this order:
+
+1. **During a wave: mend.** With a full board, protein repairs tissue: tap a scarred tissue cell, pay, and it is
+   whole again after a few seconds in which it gives nothing. The price rises with each mend in a place (say 12, 18,
+   27). Why this one: it turns surplus into the quantity the run is scored in, it asks a real question while the wave
+   walks (which cell, now or after the surge), and it gives the collector's late haul a point. It also gives signals
+   a price that can be paid back, which answers "0.5 looks cheap until the total". Risk: it makes Whole and Held
+   cheaper, so the bands move; the rising price and "never the cell a pathogen sits on" are the dials. Known-bad to
+   keep: mend free, mend at flat price.
+2. **Between places: send it ahead.** Today a held place sends one starting protein per mark (at most 3). Add: unspent
+   protein at the win is sent on at 1 for 5, at most 6, shown on the win card as its own line ("31 unspent: 6 go
+   ahead to the knee"). Why: it makes the last 30 s of a won place a choice (grow the last pool or bank), it is one
+   line of rule, and the next place's first minute is where a cold player is poorest. Risk: a rich start flattens the
+   first build choice; the cap is the dial, and the airway's first-try band (40 to 80%) is the line to watch.
+
+Considered and ranked below these: a fourth size for pools (more of the same choice, and the ceiling returns one
+size later), and paying protein instead of tissue for a signal (removes the one cost that makes a signal a decision).
+
+### Verified where (0.3.3; the first table is the fix round, final code)
+
+| What | Where | Result |
+| --- | --- | --- |
+| check.mjs, 162 lines, 30 seeds | Node | all pass |
+| New mutations, the one line each: onetapcall, swapalways, holdany, noretrytip (x3), farmretry, nonear, noghost, noburnbar, usedagain, nofloor, calmwave, nosoon | Node | 12 of 12 fail their line |
+| bots.mjs 40 | Node | pass lines pass; OPEN lines printed, the same set |
+| walks/campaign.mjs, 390 x 844 and 320 x 568, English and Turkish | Chromium, touch events, local server | no failed step, no page error. New steps: Rushers at the same x on gut and knee, Helper last, the knee opening card with its gap lines inside the screen, the top bar's legends clear of each other and of the pause button (also with the signal count), the full-board line with its price |
+| experiments/kit/check/phone.mjs defence | WebKit iPhone 13, Chromium Pixel 7 | ok, hint ok |
+| npm run check:lane | Node | pass |
+| Not checked in a browser: the end card's rows after a second chance (the fake page cannot see them; the figures are checked in x9), the trait confirmation by a real tap, the two-press call by touch, WebKit at 320 for the new lines | | gap |
+
+Before the fix round:
 
 | What | Where | Result |
 | --- | --- | --- |

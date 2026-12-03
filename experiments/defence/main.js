@@ -1,7 +1,7 @@
 // Body Defence: the page. sim.js holds the rules of one site, campaign.js what carries between sites, explain.js what
 // the cards say; this file draws, listens, sounds and saves.
 import {
-  newRun, step, act, done, result, toSave, fromSave, fromOldSave, retry, canRetry, canOpen, canGrow, canSignal, signalOpen, memoryOf, canCall, callBonus,
+  newRun, step, act, done, result, toSave, fromSave, fromOldSave, retry, canRetry, hopeless, retryAt, canOpen, canGrow, canSignal, signalOpen, memoryOf, canCall, callBonus,
   zonesNow, siteFor, waveCount, branching, nextWave, openLanes, foeRadius, breathAt, waiting, ringOf, carryOf, signalFree, rangeOf, scarIn, SCAR_COST,
   COST, GROW, ALL_KINDS, TPS, DT, SAVE_KEY, RUN_KEY, SIGNAL, HOME, COLLECTOR, ORDER, SITES, signalRate, canSell, canSwap, sellFor, swapCost, signalCost,
 } from './sim.js';
@@ -194,7 +194,7 @@ function want() {
 const GUIDE_HOLD = 20;
 let guideHeld = 0;
 const teachPool = () => hintsOn() ? explain.guide(s) : null;
-const guided = () => !!s && s.site === 'gut' && !s.opts.classic && !s.opts.noGuide && guideHeld < GUIDE_HOLD && teachPool() !== null;
+const guided = () => !!s && s.site === 'gut' && !s.opts.classic && !s.opts.noGuide && guideHeld < GUIDE_HOLD && teachPool() !== null && (sel === null || sel === teachPool()); // held only while the lesson card or the taught pool is what the player sees
 // A full board, every pool at full size, and protein lying idle: the status line says what it can still buy.
 const SPARE = 10;
 const spare = () => !!s && !done(s) && hintsOn() && s.prot >= SPARE && s.pools.every(p => p && p.lv >= 2) && canSell(s, 0);
@@ -281,14 +281,16 @@ function handle(e) {
     case 'calm': {
       store();
       // a gap that sends nothing more: the wound has knitted there
-      if (site().open && !s.opts.classic && openLanes(s, s.wave).length < openLanes(s, s.wave - 1).length) { toast(t('knit')); fx('knit', voice.knit, null); meet(['knit'], true); }
+      const cl = explain.closing(s);
+      if (cl?.shut.length) { toast(t('knitNow', { side: t('gap_' + cl.shut[0].side) }) + (cl.idle.length ? ' ' + t('knitIdle', { n: cl.idle.length }) : ''), 6500); fx('knit', voice.knit, null); meet(['knit'], true); }
+      else if (cl?.soon.length && hintsOn()) toast(t('knitSoon', { side: t('gap_' + cl.soon[0].side), n: s.wave + 1 }) + (cl.idle.length ? ' ' + t('knitIdle', { n: cl.idle.length }) : ''), 6500); // one wave ahead
       break;
     }
     case 'clear': if (now() - lastClear > 0.08) { lastClear = now(); fx('clear', e.split ? voice.split : voice.clear, null); } at(e.x, e.y, e.split ? art.C.clu : '#ffffff', 3, e.split ? 26 : 14, 0.4); if (s.stats.cleared === 6) meet(['memory']); break;
     case 'bind': at(e.x, e.y, art.C.rush, 2, e.net ? 22 : 10, 0.3); if (now() - lastClear > 0.06) { lastClear = now(); fx('bind', voice.bind, null); } break;
     case 'strip': at(e.x, e.y, art.C.coat, 6, 22, 0.45); fx('strip', voice.strip, null); break;
     case 'mark': if (e.cloud) at(e.x, e.y, art.C.mark, 6, 28, 0.4); break;
-    case 'leak': fx('leak', voice.leak, () => { bump('#vit'); if (!reduced) flash = now(); }); break;
+    case 'leak': fx('leak', voice.leak, () => { bump('#vit'); if (!reduced) flash = now(); }); if (!s.opts.classic) once('vessel', t('tellVessel')); break;
     case 'call': fx('call', voice.wave, () => { bump('#prot'); bump('#statusLine'); }); rec.event('call', { wave: s.wave, bonus: e.bonus, over: e.over ? 1 : 0 }); break;
     case 'infect': fx('infect', voice.infect, null); say(t('say_infect')); once('infect', t('tellInfect')); break;
     case 'cleanse': fx('cleanse', voice.cleanse, () => { const h = s.hosts[e.h]; at(h.x, h.y, '#ffffff', 10, 30, 0.6); }); say(t('say_cleanse')); break;
@@ -309,7 +311,7 @@ const adviceLine = a => { const text = a.foe ? t('adv_' + a.key, { n: num(Math.r
 function finish() {
   const r = result(s);
   // what this place's losses were already told is not told again; a second loss gets the concrete line first
-  advice = explain.advise(r, told[r.site] ?? []); if (r.lost) told[r.site] = [...(told[r.site] ?? []), ...advice.map(a => a.key)];
+  advice = explain.advise(explain.sinceTry(r), told[r.site] ?? []); if (r.lost) told[r.site] = [...(told[r.site] ?? []), ...advice.map(a => a.key)];
   prefs.runs++; if (r.won) prefs.wins++; prefs.best = Math.max(prefs.best, r.won ? r.kept : 0); storePrefs();
   const before = camp.TRAITS.filter(tr => camp.traitOpen(C, tr));
   gained = camp.record(C, r); storeCamp(); // storeCamp joins what another tab earned meanwhile
@@ -337,20 +339,27 @@ function endCard(r) {
     const got = r.won && r.marks[m], fresh = gained.includes(m);
     return el('span', `mark${got ? ' got' : ''}${fresh ? ' new' : ''}`, null, [pic(got ? 'mark_on' : 'mark_off', 26), el('b', null, markName(r.site, m)), el('i', null, fresh ? t('newMark') : markHow(r.site, m))]);
   }));
-  $('endSub').textContent = [r.won ? '' : t('lostAt', { n: r.wave, of: r.waves }), r.retries ? t('usedRetry') : ''].filter(Boolean).join(' ');
-  const lost = explain.losses(r);
-  $('endWent').replaceChildren(...(lost.length ? [el('b', null, t('went')), ...lost.map(x => el('span', 'loss', null, [pic(x.what === 'scar' ? 'tissue' : x.what === 'burn' ? 'signal' : x.what, 22),
+  // 0.3.3 fix: a second chance shows its own tally (explain.sinceTry: counted from where that try began), and the card
+  // never says the chance is "used" beside a button that offers it again
+  const again = canRetry(s) && opts.get('retry') === 'on', hope = again && hopeless(s), at = hope ? retryAt(s) : null, tr = explain.sinceTry(r), tried = !!r.from;
+  $('endSub').textContent = [r.won ? '' : t('lostAt', { n: r.wave, of: r.waves }), r.retries ? t(again && !hope ? 'retriedSoFar' : 'usedRetry', { n: r.retries }) : ''].filter(Boolean).join(' ');
+  const lost = explain.losses(tr);
+  $('endWent').replaceChildren(...(lost.length ? [el('b', null, t(tried ? 'wentTry' : 'went')), ...lost.map(x => el('span', 'loss', null, [pic(x.what === 'scar' ? 'tissue' : x.what === 'burn' ? 'signal' : x.what, 22),
     el('span', null, x.what === 'scar' ? t('whyScar', { n: num(x.n) }) : x.what === 'burn' ? t('whyBurn', { n: num(x.n) }) : t('whyLeak', { what: t('k_' + x.what), n: num(x.n) }))]))] : []));
   $('endAdvice').replaceChildren(...advice.map(a => el('p', null, adviceLine(a))));
-  const m = Math.floor(r.seconds / 60), sec = Math.round(r.seconds % 60);
-  const rows = [['kept', pct(r.kept)], ['gathered', num(r.gathered)], ['time', t('minutes', { m, s: sec })]];
+  const m = Math.floor(tr.seconds / 60), sec = Math.round(tr.seconds % 60);
+  // the share is the share of the numbers shown: 30 of 32 is 94%
+  const kept = explain.keptOf(r), left = kept.a, rows = [...(tried ? [['tryFrom', t('tryFromTo', { a: Math.ceil(tr.tissue - 1e-9), b: left })]] : []), ['kept', t('keptOf', { a: kept.a, b: kept.b, p: pct(kept.p) })], ['signalsRow', t('signalsCost', { n: tr.signals, b: loose(Math.round(tr.burned * 10) / 10) })], ['gathered', num(tr.gathered)], ['time', t('minutes', { m, s: sec })]];
   $('results').replaceChildren(...rows.flatMap(([k, v]) => [el('span', null, t(k)), el('b', null, v)]));
   const sends = r.won && next ? camp.supplyFor(C, next) : 0;
   $('endSends').textContent = sends ? t('sends', { site: name, n: sends, next: t('site_' + next) }) : '';
-  const again = canRetry(s) && opts.get('retry') === 'on';
   $('endNext').hidden = !(r.won && next); if (next) $('endNext').textContent = t('next', { site: t('site_' + next) });
-  $('endRetry').hidden = !again; $('retryNote').hidden = !again; if (again) $('endRetry').textContent = t('retry', { n: r.wave });
-  $('endAgain').classList.toggle('main', !(r.won && next) && !again);
+  // a second chance the place's plan itself would lose from (too little tissue held when that wave began) is not
+  // offered: the place's start is, and the card says why
+  $('endRetry').hidden = !again || hope; $('retryNote').hidden = !again; if (again) $('endRetry').textContent = t('retry', { n: r.wave });
+  $('retryNote').textContent = hope ? t('retryHopeless', { n: at.wave + 1, v: Math.ceil(at.vit - 1e-9), site: name }) : t('retryNote');
+  $('endAgain').textContent = hope ? t('startOver', { site: name }) : t('playAgain');
+  $('endAgain').classList.toggle('main', !(r.won && next) && (!again || hope));
   // 0.3.2: the marrow is offered on the win card when a trait is new or a slot stands empty
   const openTraits = camp.TRAITS.filter(tr => camp.traitOpen(C, tr)), free = camp.chosen(C).length < Math.min(camp.slots(C), openTraits.length);
   $('endMarrow').hidden = !(r.won && (newTraits.length > 0 || free));
@@ -424,7 +433,11 @@ function poolCard(p) {
   const title = [named(t('open_' + p.kind)), t('level', { n: p.lv + 1 })].filter(Boolean).join(' · ');
   const two = p.lv === 1 && branching(s) && p.kind !== 'help';
   // 0.3.3: changing or selling this pool
-  if (pending?.t === 'swap') { const k = pending.kind, cost = swapCost(p, k); return { icon: k, title: `${title} → ${t('open_' + k)}`, text: t('c_' + k), vs: explain.versus(k, s.site), more: shortOf(cost) || t('tapAgainSwap', { n: cost }) }; }
+  if (pending?.t === 'swap') {
+    // a grown pool keeps its size and its branch letter: the card names the branch it becomes; the price is shown as a sum
+    const k = pending.kind, sum = explain.swapSum(p, k), br = p.lv >= 2 && branching(s) && k !== 'help' ? p.br ?? 'a' : null, said = t('swapSum', { old: t('open_' + p.kind), back: sum.back, kind: t('open_' + k), full: sum.full, n: sum.pay });
+    return { icon: br ? `${k}_${br}` : k, title: `${title} → ${t('open_' + k)}${br ? ` · ${t(`br_${k}_${br}`)}` : ''}`, text: br ? `${t(`br_${k}_${br}`)}: ${t(`bl_${k}_${br}`)}` : t('c_' + k), vs: explain.versus(k, s.site), sum, becomes: br ? `${k}_${br}` : k, more: `${said} ${shortOf(sum.pay) || t('tapAgainSwap', { n: sum.pay })}` };
+  }
   if (pending?.t === 'sell') return { icon: 'protein', title, text: t('sellCard', { n: sellFor(p) }), more: t('tapAgainSell') };
   if (pending?.t === 'change') return { icon: 'branch', title, text: t('changeCard', { n: sellFor(p) }) };
   if (p.lv >= 2) return { icon: `${p.kind}_${p.br ?? 'a'}`, title, text: branching(s) ? `${t(`br_${p.kind}_${p.br ?? 'a'}`)}. ${t(`bl_${p.kind}_${p.br ?? 'a'}`)}` : t('c_' + p.kind) };
@@ -443,15 +456,16 @@ function cardNow() {
     if (p) return poolCard(p);
     if (pending?.t === 'open') { const k = pending.kind; return { icon: k, title: named(t('open_' + k)), text: t('c_' + k), vs: explain.versus(k, s.site), more: shortOf(COST[k]) || t('tapAgain') }; }
     // 0.3.3: the glowing spot says which kind it asks for, and why
-    const w = want(); if (w && w.n === sel && !w.swap && !w.mute && w.why !== 'host') return { icon: w.kind, title: '', text: t('spotWants', { kind: t('open_' + w.kind), foe: t('k_' + (w.why === 'coc' ? 'clu' : w.why)) }) };
+    const w = want(); if (w && w.n === sel && !w.swap && !w.mute && w.why !== 'host') return { icon: w.kind, title: '', text: t(w.edge ? 'spotWantsEdge' : 'spotWants', { kind: t('open_' + w.kind), foe: t('k_' + (w.why === 'coc' ? 'clu' : w.why)) }) };
     return { icon: 'grow', title: '', text: t('i_spot') };
   }
   // the story's two lines, in the calm before the first wave
   if (s.wave === 0 && s.tick < 10 * TPS && !s.pools.some(Boolean) && !waiting(s)) return { icon: 'memory', title: t('teller'), text: t(`st_${s.site}_${s.tick < 5 * TPS ? 1 : 2}`), story: true };
   // 0.3.3: then, until the first wave comes, what this place will send and what answers each (explain.brief)
-  if (s.wave === 0 && !s.opts.classic && hintsOn()) { const brief = explain.brief(s.site); return { icon: site().rule === 'breath' ? 'breath' : site().rule === 'knit' ? 'knit' : 'tissue', title: t('briefTitle'), text: '', brief, more: brief.some(b => b.foe === 'fun') ? t('briefFun') : '' }; }
-  // a second chance: what the loss card said to change, while the calm before the wave lasts
+  // a second chance: what the loss card said to change, while the calm before the wave lasts (before the opening card:
+  // a second chance at the first wave is still in wave 0)
   if (retryTip && s.phase === 'calm') return { icon: 'memory', title: t('retryTitle', { n: s.wave + 1 }), text: retryTip };
+  if (s.wave === 0 && !s.opts.classic && hintsOn()) { const brief = explain.brief(s.site), shut = explain.closures(s.site); return { icon: site().rule === 'breath' ? 'breath' : site().rule === 'knit' ? 'knit' : 'tissue', title: t('briefTitle'), text: '', brief, shut, more: [brief.some(b => b.foe === 'fun') ? t('briefFun') : '', ...shut.map(c => t('briefShut', { side: t('gap_' + c.side), n: c.after })), shut.length ? t('briefShutSo') : ''].filter(Boolean).join(' ') }; }
   // protein lies on the ground and the collector has never been sent anywhere
   if (strayDrop()) return { icon: 'col', title: '', text: t('colTeach') };
   return null;
@@ -516,27 +530,33 @@ function hud() {
   const w = want(), tp = teachPool(), holds = waiting(s);
   const foeWord = k => t('k_' + (k === 'coc' ? 'clu' : k));
   const prompt = holds ? t('placeFirst', { kind: t('open_' + (w?.kind ?? 'rush')), foe: foeWord(w?.why ?? 'bac') }) : tp !== null ? t(guided() ? 'teachWait' : 'teachSignal')
-    : w && !w.first && !w.mute ? (w.why === 'host' ? t('need_host') : w.swap ? t('need_swap', { foe: foeWord(w.why), kind: t('open_' + w.kind), n: w.cost })
-      : w.later ? t('need_later', { foe: foeWord(w.why), kind: t('open_' + w.kind), n: explain.brief(s.site).find(b => b.foe === w.why)?.wave ?? s.wave + 1 }) : t('need_foe', { foe: foeWord(w.why), kind: t('open_' + w.kind) }))
+    : w && !w.first && !w.mute ? (w.why === 'host' ? t('need_host') : w.swap ? t(s.prot >= w.cost ? 'need_swap' : 'need_swap_short', { foe: foeWord(w.why), kind: t('open_' + w.kind), n: w.cost, miss: w.cost - s.prot })
+      : w.later ? t('need_later', { foe: foeWord(w.why), kind: t('open_' + w.kind), n: explain.brief(s.site).find(b => b.foe === w.why)?.wave ?? s.wave + 1 }) : t(w.edge ? 'need_foe_edge' : 'need_foe', { foe: foeWord(w.why), kind: t('open_' + w.kind) }))
     : spare() ? t('spare') : '';
-  const status = prompt ? prompt : s.phase === 'calm' ? t(s.wave === 0 ? 'firstIn' : 'nextIn', { n: secs }) + (canCall(s) ? ` · ${callBonus(s) > 0 ? t('callNow', { n: callBonus(s) }) : t('callFree')}` : '') : canCall(s) ? t('callOver', { w: s.wave + 1, n: callBonus(s) }) : t('holding', { n: s.wave }) + breath;
+  if (callArm >= 0 && (!callArmed() || !canCall(s) || sel !== null)) callArm = -1;
+  const status = callArmed() ? t('callSure', { w: s.wave + 1, n: callBonus(s) }) : prompt ? prompt : s.phase === 'calm' ? t(s.wave === 0 ? 'firstIn' : 'nextIn', { n: secs }) + (canCall(s) ? ` · ${callBonus(s) > 0 ? t('callNow', { n: callBonus(s) }) : t('callFree')}` : '') : canCall(s) ? t('callOver', { w: s.wave + 1, n: callBonus(s) }) : t('holding', { n: s.wave }) + breath;
   drawCard();
   $('status').classList.toggle('call', canCall(s)); $('status').setAttribute('aria-disabled', String(!canCall(s)));
-  const key = [vit, burning, canCall(s), s.prot, s.wave, s.phase, sel, JSON.stringify(pending), status, lang(), secs, holds, tp, w?.n, w?.kind, w?.swap, guided(), ...s.pools.map(p => p ? p.kind + p.lv + (p.cd > s.tick ? Math.ceil((p.cd - s.tick) / TPS) : 0) : '-'), Object.values(s.mem).map(m => m > 0).join()].join('|');
+  const key = [vit, burning, canCall(s), s.prot, s.wave, s.phase, sel, JSON.stringify(pending), status, lang(), secs, holds, tp, Math.round(s.stats.burned * 10), w?.n, w?.kind, w?.swap, guided(), ...s.pools.map(p => p ? p.kind + p.lv + (p.cd > s.tick ? Math.ceil((p.cd - s.tick) / TPS) : 0) : '-'), Object.values(s.mem).map(m => m > 0).join()].join('|');
   if (key === lastHud) return; lastHud = key;
-  $('vitBar').classList.toggle('burn', burning); $('capTissue').textContent = t('cap_tissue_of', { n: here.vit });
-  $('vit').textContent = vit; $('vitBar').style.width = `${100 * Math.max(0, s.vit) / here.vit}%`;
-  $('prot').textContent = s.prot; $('waveHud').textContent = t('waveShort', { n: s.wave, of: waveCount(s) }); $('waveSecs').textContent = s.phase === 'calm' && !holds ? ` · ${t('unit_s', { n: secs })}` : '';
+  // the bar is the number: the pale part is the tissue shown, the red part what signals have burned so far (the
+  // caption says that number), the dark rest what pathogens and scars took
+  const burnt = Math.round(s.stats.burned * 10) / 10;
+  $('vitBar').classList.toggle('burn', burning); $('capTissue').textContent = burnt > 0 ? t('cap_tissue_burn', { n: here.vit, b: loose(burnt) }) : t('cap_tissue_of', { n: here.vit });
+  $('vit').textContent = vit; $('vitBar').style.width = `${100 * Math.max(0, vit) / here.vit}%`; $('burnBar').style.width = `${100 * Math.min(burnt, here.vit - vit) / here.vit}%`;
+  $('capWave').textContent = t(s.phase === 'calm' && !done(s) ? 'cap_next' : 'cap_wave');
+  $('prot').textContent = s.prot; $('waveHud').textContent = t('waveShort', { n: s.wave + (s.phase === 'calm' && !done(s) ? 1 : 0), of: waveCount(s) }); // in the calm it names the wave that comes, under "next" $('waveSecs').textContent = s.phase === 'calm' && !holds ? ` · ${t('unit_s', { n: secs })}` : '';
   for (const k of here.foes) { const m = $('m_' + k); if (m) { m.hidden = !(s.mem[k] > 0); m.style.opacity = String(0.6 + 0.4 * Math.min(1, (memoryOf(s, k) - 1) / 0.6)); } }
-  $('memCap').hidden = !here.foes.some(k => s.mem[k] > 0);
+  $('memCap').hidden = !here.foes.some(k => s.mem[k] > 0); if (!$('memCap').hidden && !s.opts.classic) once('known', t('tellKnown'));
   $('statusLine').textContent = status;
   $('dots').replaceChildren(...Array.from({ length: waveCount(s) }, (_, i) => el('i', i < s.wave - (s.phase === 'wave') ? 'done' : i === s.wave - 1 && s.phase === 'wave' ? 'now' : '')));
   const p = sel === null ? null : s.pools[sel], empty = sel !== null && !p;
+  if ($('status').hidden && sel === null) statusBack = performance.now();
   $('status').hidden = sel !== null;
   // 0.3.3: with a pool chosen, Change shows the other kinds (each at what the change costs) and Sell
   const chg = !!p && changing() && canSell(s, sel);
   for (const k of ALL_KINDS) {
-    const b = $('p_' + k), cost = chg ? swapCost(p, k) : COST[k]; b.hidden = !(empty || (chg && k !== p.kind)) || !here.kinds.includes(k); b.classList.toggle('poor', s.prot < cost); b.querySelector('.cost').textContent = cost;
+    const b = $('p_' + k), cost = chg ? swapCost(p, k) : COST[k]; const there = here.kinds.includes(k), ghost = !there && empty && k === 'help'; b.hidden = !(empty || (chg && k !== p.kind)) || (!there && !ghost); b.classList.toggle('ghost', ghost); b.disabled = ghost; // the build bar has the same four places everywhere: where no Helper is offered its place stays empty b.classList.toggle('poor', s.prot < cost); b.querySelector('.cost').textContent = cost;
     b.classList.toggle('chosen', (pending?.t === 'open' || pending?.t === 'swap') && pending.kind === k);
     b.classList.toggle('want', !!w && w.n === sel && w.kind === k && pending?.kind !== k && !w.mute && (empty || !!w.swap));
   }
@@ -556,7 +576,7 @@ function hud() {
   $('p_sell').hidden = !chg; if (chg) { $('p_sell').querySelector('.cost').textContent = `+${sellFor(p)}`; $('p_sell').classList.toggle('chosen', pending?.t === 'sell'); }
   $('p_signal').hidden = !p || !signalOpen(s) || chg;
   // the signal's price in tissue is the number on its button
-  if (p) { const wait = Math.ceil((p.cd - s.tick) / TPS); $('signalWord').textContent = wait > 0 ? t('signalWait', { n: wait }) : t('g_signal'); $('signalHold').textContent = wait > 0 ? '' : signalFree(s) ? t('signalFree') : t('signalCostWord', { n: loose(Math.round(signalCost(s) * 10) / 10) }); $('p_signal').classList.toggle('poor', wait > 0); $('p_signal').classList.toggle('want', tp !== null && tp === sel); }
+  if (p) { const wait = Math.ceil((p.cd - s.tick) / TPS); $('signalWord').textContent = wait > 0 ? t('signalWait', { n: wait }) : t('g_signal'); $('signalHold').textContent = wait > 0 ? '' : signalFree(s) ? t('signalFree') : t(burnt > 0 ? 'signalCostSoFar' : 'signalCostWord', { n: loose(Math.round(signalCost(s) * 10) / 10), b: loose(burnt) }); $('p_signal').classList.toggle('poor', wait > 0); $('p_signal').classList.toggle('want', tp !== null && tp === sel); }
 }
 art.icon($('p_swap').querySelector('canvas').getContext('2d'), 'branch', 80); art.icon($('p_sell').querySelector('canvas').getContext('2d'), 'protein', 80);
 
@@ -574,7 +594,9 @@ function nicheAt(x, y) {
   if (best !== null && s.hosts.some(h => { const d = Math.hypot(h.x - w.x, h.y - w.y); return d <= 18 && d < bd; })) return null;
   return best;
 }
-function choose(n) { endHold(); sel = sel === n ? null : n; pending = null; inspect = null; lastHud = ''; if (sel !== null && s.pools[sel]?.lv === 1 && branching(s)) meet(['branch'], true); }
+function poolNear(x, y) { const w = toWorld(x, y); let best = null, bd = 40; for (const [n, q] of s.pools.entries()) if (q) { const d = Math.hypot(q.x - w.x, q.y - w.y); if (d < bd) { bd = d; best = n; } } return best; }
+function choose(n) { endHold(); sel = sel === n ? null : n; pending = null; inspect = null; lastHud = ''; if (sel !== null && s.pools[sel]?.lv === 1 && branching(s)) meet(['branch'], true);
+  if (sel !== null && !s.pools[sel] && site().kinds.includes('help') && !C.seen.help) once('help', t('tellHelp')); }
 canvas.addEventListener('pointerdown', e => {
   if (!playing()) return;
   const asked = !!inspect; // 0.3.2: a card someone asked for is a panel too: a tap on open ground only closes it
@@ -583,7 +605,9 @@ canvas.addEventListener('pointerdown', e => {
   if (n !== null) { choose(n); fx('select', voice.select, () => { const [x, y] = site().niches[n]; if (!reduced) sparks.push({ x, y, col: '#ffffff', r0: 18, r1: 14, life: 0.3, t0: now() }); }); return; }
   // 0.3.1: only a tap on open field, with nothing chosen, moves the collector's ring. Closing a panel, a tap on the top
   // bar, on a card, on a tissue cell or on a pathogen never does; the last two show their card at once.
-  if (sel !== null) { endHold(); sel = null; pending = null; lastHud = ''; return; }
+  // 0.3.3 fix: with something chosen, a tap that lands near another pool (within 40, wider than a spot's own reach)
+  // chooses that pool; before, it only let go of the first one and the next tap went astray
+  if (sel !== null) { const near = poolNear(e.clientX, e.clientY); if (near !== null && near !== sel) { choose(near); fx('select', voice.select, null); return; } endHold(); sel = null; pending = null; lastHud = ''; return; }
   const w = toWorld(e.clientX, e.clientY);
   if (w.x < 0 || w.x > 360 || w.y < 0 || w.y > 600) return;
   const cardBox = $('card').hidden ? null : $('card').getBoundingClientRect();
@@ -718,15 +742,15 @@ function mapLabels() {
     const ok = camp.traitOpen(C, tr), o = camp.TRAIT_OPENS[tr];
     const b = el('button', `trait${mine.includes(tr) ? ' on' : ''}${ok ? '' : ' shut'}`, null, [pic(ok ? tr : 'lock', 30), el('span', null, null, [el('b', null, t('tr_' + tr)), el('i', null, ok ? t('trd_' + tr) : o.site ? t('trLockSite', { site: t('site_' + o.site) }) : t('trLockMarks', { n: o.marks }))])]);
     b.setAttribute('aria-pressed', String(mine.includes(tr))); b.disabled = !ok;
-    b.addEventListener('click', () => { if (camp.toggleTrait(C, tr)) { storeCamp(); rec.event?.('trait', { trait: tr, on: camp.chosen(C).includes(tr) }); fx('trait', voice.select, null); mapLabels(); } });
+    b.addEventListener('click', () => { if (camp.toggleTrait(C, tr)) { storeCamp(); rec.event?.('trait', { trait: tr, on: camp.chosen(C).includes(tr) }); traitSaid = { tr, on: camp.chosen(C).includes(tr) }; fx('trait', voice.select, null); mapLabels(); } });
     return b;
   }));
-  $('slotNote').textContent = camp.slots(C) < 2 ? t('slot2', { n: camp.SECOND_SLOT }) : '';
+  $('slotNote').textContent = [traitSaid ? t(traitSaid.on ? 'traitOn' : 'traitOff', { name: t('tr_' + traitSaid.tr) }) : '', camp.slots(C) < 2 ? t('slot2', { n: camp.SECOND_SLOT }) : ''].filter(Boolean).join(' ');
   $('mapPlaces').hidden = mapTab !== 'places'; $('mapMarrow').hidden = mapTab !== 'marrow';
   $('tabPlaces').classList.toggle('on', mapTab === 'places'); $('tabMarrow').classList.toggle('on', mapTab === 'marrow');
 }
 // The map is two short pages (the places, the marrow) so that neither is a list cut off by the edge of the screen.
-let mapTab = 'places';
+let mapTab = 'places', traitSaid = null;
 for (const [id, tab] of [['tabPlaces', 'places'], ['tabMarrow', 'marrow']]) $(id).addEventListener('click', () => { mapTab = tab; fx('tab', voice.select, null); mapLabels(); });
 // The map's Play: the run that waits there goes on; any other place first says which run would end.
 function playSite(id, button, warn) {
@@ -753,7 +777,7 @@ function guideLabels() {
   $('guideList').replaceChildren(...camp.GUIDE.filter(k => (GUIDE_TABS[guideTab].includes(k)) || (guideTab === 'body' && !Object.values(GUIDE_TABS).flat().includes(k))).map(k => { const seen = !!C.seen[k]; return el('div', `entry${seen ? '' : ' unmet'}`, null, [pic(seen ? k : 'lock', 34), el('span', null, null, [el('b', null, seen ? t('g_' + k) : '?'), el('i', null, seen ? t('gd_' + k) : t('notMet'))])]); }));
 }
 let cameFrom = 'menu';
-const openMap = from => { cameFrom = from; fx('map', voice.button, null); show('map'); };
+const openMap = from => { cameFrom = from; traitSaid = null; fx('map', voice.button, null); show('map'); };
 $('mapButton').addEventListener('click', () => openMap('menu'));
 $('endMap').addEventListener('click', () => { forget(); s = null; mapSel = camp.nextSite(C); openMap('menu'); });
 $('endMarrow').addEventListener('click', () => { fx('marrow', voice.button, null); rec.event('marrow_from_win', { fresh: newTraits.length }); forget(); s = null; mapSel = camp.nextSite(C); mapTab = 'marrow'; openMap('menu'); });
@@ -786,7 +810,7 @@ $('endNext').addEventListener('click', () => { fx('next', voice.button, () => bu
 // The second chance: the lost run as it stood when the calm before its last wave began. It can earn Held only.
 $('endRetry').addEventListener('click', () => {
   // never over a run another tab has started since this one was lost
-  const again = s && canRetry(s) && ownsCheckpoint() ? retry(s) : null; if (!again) { $('endRetry').hidden = true; $('retryNote').hidden = true; return; }
+  const again = s && canRetry(s) && !hopeless(s) && ownsCheckpoint() ? retry(s) : null; if (!again) { $('endRetry').hidden = true; $('retryNote').hidden = true; return; }
   retryTip = advice.map(adviceLine).join('\n') || null;
   s = again; writeCheckpoint(s); fx('retry', voice.button, () => bump('#endRetry')); enterPlay(false); rec.event('retry', { wave: s.wave, n: s.stats.retries });
 });
@@ -813,7 +837,16 @@ $('toMenu').addEventListener('click', () => {
   paused = false; snd.release?.(); fx('menu', voice.button, null); show('menu');
 });
 // Calling the next wave early: tap the status line between waves. What it brings already waits at the gaps.
-$('status').addEventListener('click', () => { if (!playing() || !canCall(s)) return; act(s, { t: 'call' }); pump(); });
+// 0.3.3 fix: a deliberate press. The first tap asks ("tap again to bring wave N now"), the second within 4 s calls. A
+// tap in the half second after the line came back (the build bar stood there a moment ago) does nothing.
+let callArm = -1, statusBack = 0;
+const callArmed = () => callArm >= 0 && performance.now() <= callArm;
+$('status').addEventListener('click', () => {
+  if (!playing() || !canCall(s)) return;
+  const tn = performance.now(); if (statusBack && tn - statusBack < 500) return;
+  if (!callArmed()) { callArm = tn + 4000; lastHud = ''; fx('ask', voice.select, () => bump('#statusLine')); rec.event('call_ask', { wave: s.wave }); return; }
+  callArm = -1; act(s, { t: 'call' }); pump();
+});
 $('status').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('status').click(); } }); // focusable (Tab), so a keyboard can call a wave early too
 onLeave(pause);
 // What another tab (or an older build in one) has stored since this page last looked: the campaign key, and the
@@ -824,7 +857,7 @@ function refreshRun() {
   if (s && done(s)) showLost(); else show('menu');
 }
 // A lost run that still has its second chance, found in storage: its end card again, counted once (finish() is not run).
-function showLost() { gained = []; newTraits = []; lastSite = s.site; advice = explain.advise(result(s), told[s.site] ?? []); endCard(result(s)); show('end'); }
+function showLost() { gained = []; newTraits = []; lastSite = s.site; advice = explain.advise(explain.sinceTry(result(s)), told[s.site] ?? []); endCard(result(s)); show('end'); }
 addEventListener('storage', e => {
   if (e.key === RUN_KEY || e.key === SAVE_KEY || e.key === null) refreshRun();
   if (e.key === camp.CAMPAIGN_KEY) { const there = camp.load(readJson(camp.CAMPAIGN_KEY, null)); if (there) C = camp.merge(C, there); else if (stored(read(camp.CAMPAIGN_KEY))) campRefused = true; if (screen !== 'play') show(screen); }
@@ -847,7 +880,7 @@ window.defenceState = () => ({
   foes: s?.foes.length ?? 0, carry: s?.col.carry ?? 0, collector: s ? toScreen(s.col.x, s.col.y) : null, rest: s ? { x: s.col.ax, y: s.col.ay } : null,
   niches: V && s ? site().niches.map(([x, y]) => toScreen(x, y)) : V ? SITES.gut.niches.map(([x, y]) => toScreen(x, y)) : null, view: V && { ox: V.ox, oy: V.oy, w: V.w, h: V.h, s: V.s },
   things: s && V ? { foes: s.foes.slice(0, 12).map(f => ({ k: f.k, ...toScreen(f.x, f.y) })), hosts: s.hosts.map(h => ({ inf: h.inf, ...toScreen(h.x, h.y) })), home: toScreen(HOME.x, HOME.y) } : null,
-  card: (() => { const c = s && screen === 'play' ? cardNow() : null; return c && { icon: c.icon, title: c.title, text: c.text, more: c.more ?? '', ...(c.brief ? { brief: c.brief } : {}) }; })(),
+  card: (() => { const c = s && screen === 'play' ? cardNow() : null; return c && { icon: c.icon, title: c.title, text: c.text, more: c.more ?? '', ...(c.brief ? { brief: c.brief } : {}), ...(c.shut ? { shut: c.shut } : {}), ...(c.sum ? { sum: c.sum, becomes: c.becomes } : {}) }; })(),
   guided: !!s && screen === 'play' && guided(), status: $('statusLine').textContent, want: s && screen === 'play' ? want() : null,
   inspect: inspect?.what ?? null, marks: camp.marksTotal(C), held: ORDER.filter(id => camp.held(C, id)), traits: camp.chosen(C), seen: Object.keys(C.seen).length,
   firstOpenMs: firstOpenAt === null ? null : Math.round(firstOpenAt - (playAt ?? loadAt)), result: s && done(s) ? result(s) : null,

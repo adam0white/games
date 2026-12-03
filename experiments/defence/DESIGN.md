@@ -189,6 +189,11 @@ chance on the same board.
 - **Saves.** Keys and formats are unchanged. A run may now carry `cool` (the signal wait of a sold pool's spot), an
   optional field; saves of 0.3.2, 0.3.1, 0.3.0 and round 2 load (fixtures/).
 
+Fix round (2026-12-03, before the merge; the table is in NOTES.md): calling a wave early takes two presses. The build
+bar has four fixed places (Eater, Rushers, Markers, Helper). The calm a second chance adds feeds nothing. A second
+chance is not offered when that wave would begin below the place's `floor` (sites.js): the place's start is. The
+knee's opening card and a line one wave ahead say which gap closes. The top bar counts the tissue signals have burned.
+
 ## 0.3.2 as built (2026-12-02; ledger, tables and dropped tries in NOTES.md)
 
 The step from place 1 to place 2. No new place and no new system.

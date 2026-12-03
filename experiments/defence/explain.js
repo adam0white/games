@@ -1,6 +1,6 @@
 // Body Defence: what the cards say, worked out from the rules. Pure (no window), so check.mjs can hold every claim
 // against the sim. The page turns the keys into words (words.js) and pictures (art.js).
-import { VERSUS, FOES, COST, GROW, RANGE, SITES, poolFacts, signalCost, SIGNAL, LEAN, WHOLE, nextWave, at, laneLength, rangeOf, wavesOf, waveCount, worth, swapCost, canSell, canSignal, signalOpen, signalFree, done } from './sim.js';
+import { VERSUS, FOES, COST, GROW, RANGE, SITES, poolFacts, signalCost, SIGNAL, LEAN, WHOLE, nextWave, at, laneLength, rangeOf, wavesOf, waveCount, worth, swapCost, sellFor, canSell, canSignal, signalOpen, signalFree, done, TPS } from './sim.js';
 
 // A kind's card: which of this site's pathogens it is for (2 in VERSUS) and which it cannot touch (0).
 export function versus(kind, siteId) {
@@ -70,7 +70,8 @@ export function advise(r, told = []) {
     if (what === 'burn') { add('burn', n); continue; }
     const kind = ANSWER[what]; if (!kind) continue;
     if (!aware) { add(has(kind) ? MORE[what] : NONE[what], n); continue; }
-    if (!has(kind)) add(free ? NONE[what] : !r.sells ? NONE[what] : what === 'scar' ? 'scar_swap' : 'swap_none', n, free || what === 'scar' ? {} : { foe: what, kind });
+    if (what !== 'scar' && has(kind) && !small(kind) && r.soldBy?.[kind] > 0) add('sold_back', n, { foe: what, kind }); // never "your pools were fully grown" of a kind one of which was sold
+    else if (!has(kind)) add(free ? NONE[what] : !r.sells ? NONE[what] : what === 'scar' ? 'scar_swap' : 'swap_none', n, free || what === 'scar' ? {} : { foe: what, kind });
     else if (what === 'scar') add('scar_reach', n);
     else if (what === 'fun') add(small('eat') ? 'fun_signal' : 'fun_hot', n);
     else if (what === 'bac' && (small('rush') || r.signals < 2)) add(small('rush') ? 'bac_grow' : 'bac_signal', n);
@@ -97,6 +98,7 @@ export function doable(a, r) {
     case 'swap_none': return !!r.sells && !has(a.kind) && pools.length > 0;
     case 'scar_swap': return !!r.sells && !has('eat') && pools.length > 0;
     case 'swap_more': case 'where_swap': case 'unspent': return !!r.sells && pools.length > 0;
+    case 'sold_back': return free || !!r.sells;
     case 'where_small': return small(a.kind);
     case 'bac_spread': return pools.some(p => p.lv < 2);
     default: return true;
@@ -142,7 +144,11 @@ export function need(s) {
   const want = new Map();   // 'kind|lane' -> count
   for (const f of s.foes) if (!f.dead && !f.gone) want.set(`${f.k}|${f.lane}`, (want.get(`${f.k}|${f.lane}`) ?? 0) + 1);
   for (const e of nextWave(s) ?? []) for (const lane of e.lanes) want.set(`${e.k}|${lane}`, (want.get(`${e.k}|${lane}`) ?? 0) + e.n / e.lanes.length);
+  // A pool covers a path when its ring crosses it by 14 or more. 0.3.3 fix: a pool whose ring only touches the path
+  // (by less than 14) still asks for a second pool, but the line no longer says "no pool reaches their path", which
+  // read as wrong with the ring drawn across it: `edge` makes the page say the pool only touches the edge.
   const reach = (kind, lane) => s.pools.some(p => p && p.kind === kind && nearLane(s.site, lane, p.x, p.y) <= rangeOf(p) - 14);
+  const touch = (kind, lane) => s.pools.some(p => p && p.kind === kind && nearLane(s.site, lane, p.x, p.y) <= rangeOf(p));
   for (const [key] of [...want].sort((a, b) => b[1] - a[1])) {
     const [foe, l] = key.split('|'), lane = +l, kind = site.kinds.find(k => VERSUS[k][foe] === 2);
     if (!kind || reach(kind, lane)) continue;
@@ -150,7 +156,7 @@ export function need(s) {
     if (!spots.length) continue;
     // the reaching spot the path passes latest (nearest the vessel), so a pool there also covers what was missed above
     const n = spots.sort((a, b) => site.niches[b][1] - site.niches[a][1])[0];
-    return { why: foe, kind, n, lane };
+    return { why: foe, kind, n, lane, ...(touch(kind, lane) ? { edge: true } : {}) };
   }
   // three pools stand and a kind of pathogen this place sends later has no pool of its answering kind anywhere
   if (empty.length <= site.niches.length - 3) for (const foe of site.foes) {
@@ -225,4 +231,33 @@ export function branchFor(s, n) {
   if (p.kind === 'mark') { const w = left.find(w => w.filter(g => g[0] === 'cap' || g[0] === 'vir').reduce((a, g) => a + g[1], 0) >= CROWD_OF); return w ? { br: 'b', why: w.some(g => g[0] === 'cap') ? 'cap' : 'vir' } : null; }
   if (p.kind === 'eat') return left.some(w => w.some(g => g[0] === 'fun')) ? { br: 'b', why: 'fun' } : null;
   return null;
+}
+
+// 0.3.3 fixes. A second chance's own tally: the run's figures counted from where this try began (sim: stats.from).
+// `tissue` becomes what the try began with, so losses() adds up to what this try lost.
+export function sinceTry(r) {
+  const f = r.from; if (!f) return r;
+  const leakBy = {}; for (const k of Object.keys(r.leakBy)) leakBy[k] = Math.max(0, r.leakBy[k] - (f.leakBy?.[k] ?? 0));
+  return { ...r, leakBy, scars: Math.max(0, r.scars - f.scars), burned: Math.max(0, r.burned - f.burned), signals: r.signals - f.signals, gathered: r.gathered - f.gathered, seconds: r.seconds - f.tick / TPS, tissue: f.vit, whole: r.tissue };
+}
+// The tissue kept, as the end card shows it: whole numbers, and the share of those same numbers (30 of 32 is 94%).
+export const keptOf = r => { const a = Math.ceil(r.left - 1e-9), b = r.tissue; return { a, b, p: a / b }; };
+// What a change costs, as a sum: what the old pool returns, what the new one costs at the same size, what is paid.
+export const swapSum = (p, kind) => ({ back: sellFor(p), full: worth({ kind, lv: p.lv }), pay: swapCost(p, kind) });
+// The gaps of a place that close, in order: { lane, side, after: the last wave that gap sends anything }.
+const sideOf = (site, lane) => { const x = site.lanes[lane][0][0]; return x < 140 ? 'left' : x > 220 ? 'right' : 'mid'; };
+export function closures(siteId) {
+  const site = SITES[siteId]; if (!site.open) return [];
+  return site.lanes.map((_, lane) => ({ lane, side: sideOf(site, lane), after: site.open.map(o => o.includes(lane)).lastIndexOf(true) + 1 })).filter(c => c.after < site.waves.length).sort((a, b) => a.after - b.after);
+}
+// In the calm before a gap's last wave, and when it has closed: which gaps (`after` = the wave about to come, or the
+// one just over), and which pools will be left with nothing to stop: pools (helpers aside) whose ring holds no path
+// that stays open. { soon: [closure], shut: [closure], idle: [spot numbers] } or null.
+export function closing(s) {
+  if (s.opts.classic || done(s) || s.phase !== 'calm') return null;
+  const all = closures(s.site), soon = all.filter(c => c.after === s.wave + 1), shut = all.filter(c => c.after === s.wave);
+  if (!soon.length && !shut.length) return null;
+  const gone = new Set(all.filter(c => c.after <= s.wave + (soon.length ? 1 : 0)).map(c => c.lane)), stay = SITES[s.site].lanes.map((_, i) => i).filter(i => !gone.has(i));
+  const idle = s.pools.map((p, n) => p && p.kind !== 'help' && !stay.some(l => nearLane(s.site, l, p.x, p.y) <= rangeOf(p)) ? n : -1).filter(n => n >= 0);
+  return { soon, shut, idle };
 }

@@ -4,8 +4,8 @@
 // so a difference between them is a difference in placement, kind, growth and signalling. Prints one table per site and
 // the campaign's pass lines (DESIGN.md L1 to L12); exits non-zero when one fails. With --mutate=<rule> the whole run
 // uses that known-bad rule and must exit 1.
-import { zonesNow, newRun, step, act, done, result, retry, canRetry, canOpen, canGrow, canSignal, canCall, canSwap, swapCost, signalOpen, siteFor, SITES, ORDER, RANGE, HOME, TPS, COLLECTOR, KINDS, TRAITS, VERSUS, COST, nextWave, carryOf, waveCount } from './sim.js';
-import { need, advise, nearLane, guide, pickSwap, branchFor } from './explain.js';
+import { zonesNow, newRun, step, act, done, result, retry, canRetry, hopeless, canOpen, canGrow, canSignal, canCall, canSwap, swapCost, signalOpen, siteFor, SITES, ORDER, RANGE, HOME, TPS, COLLECTOR, KINDS, TRAITS, VERSUS, COST, nextWave, carryOf, waveCount } from './sim.js';
+import { need, advise, nearLane, guide, pickSwap, branchFor, sinceTry } from './explain.js';
 
 // Each site's careful plan. ['open', spot, kind] or ['grow', spot, branch].
 // Gut: rushers at the low crossing, markers above, eaters by the upper tissue cells, then growth, then the low cells.
@@ -233,7 +233,9 @@ export function tries(seeds, opts = {}, site = 'airway') {
     if (r1.won) { out.first++; out.second++; out.third++; continue; }
     out.lostAt.push(r1.wave); out.unspent.push(s1.prot); if (s1.pools.every(p => p && p.lv === 2)) out.full++;
     const c1 = advise(r1); let c2 = null;
-    if (canRetry(s1)) { const s2 = run(retry(s1), filler(site, 6, [c1]), rng0(seed + 250)), r2 = result(s2); if (r2.won) { out.second++; out.third++; continue; } c2 = advise(r2, c1.map(a => a.key)); }
+    // 0.3.3 fix: as on the page, a second chance below the place's floor is not offered (the second try is then a new run), and the second card counts that try alone
+    if (canRetry(s1) && !hopeless(s1)) { const s2 = run(retry(s1), filler(site, 6, [c1]), rng0(seed + 250)), r2 = result(s2); if (r2.won) { out.second++; out.third++; continue; } c2 = advise(sinceTry(r2), c1.map(a => a.key)); }
+    else if (canRetry(s1)) { out.fresh = (out.fresh ?? 0) + 1; const r2 = result(run(newRun(seed + 250, o, site), filler(site, 6, [c1]), rng0(seed + 250))); if (r2.won) { out.second++; out.third++; continue; } c2 = advise(r2, c1.map(a => a.key)); }
     const r3 = result(run(newRun(seed + 500, o, site), filler(site, 6, c2 ? [c1, c2] : [c1]), rng0(seed + 500)));
     if (r3.won) out.third++;
   }
@@ -348,7 +350,7 @@ export function play(name, seed, opts = {}, { maxSeconds = 1500, onTick, site = 
       step(s); s.ev.length = 0;
       onTick?.(s);
     }
-    if (left > 0 && canRetry(s)) { left--; s = retry(s); continue; }
+    if (left > 0 && canRetry(s) && !hopeless(s)) { left--; s = retry(s); continue; }
     return s;
   }
 }
@@ -420,6 +422,7 @@ export function rich(name, seeds, opts = {}, site = 'airway') {
 export const OPTS = {
   nobind: { noBind: true }, noinflame: { noInflame: true }, nomemory: { noMemory: true },
   nocoat: { noCoat: true }, nosplit: { noSplit: true }, nohelp: { noHelp: true }, nobranch: { noBranch: true }, notraits: { noTraits: true }, nobreath: { noBreath: true }, noease: { noEase: true }, looseaim: { looseAim: true }, markhit: { markHit: true }, nopile: { noPile: true }, helpall: { helpAll: true }, nostack: { noStack: true }, noaid: { noAid: true }, notrade: { noTrade: true }, nosurge: { noSurge: true }, anyspot: { anySpot: true }, feedwait: { feedWait: true }, debtretry: { debtRetry: true }, shortfirst: { shortFirst: true }, oldland: { oldLand: true }, aidspots: { aidSpots: true }, nonames: { noNames: true }, noguide: { noGuide: true }, nosell: { noSell: true }, sellall: { sellAll: true }, swapfree: { swapFree: true }, swapopens: { swapOpens: true }, shortretry: { shortRetry: true }, sellcool: { sellCool: true }, flipbranch: { flipBranch: true },
+  farmretry: { farmRetry: true }, nofloor: { noFloor: true },
 };
 export const SITE_BOTS = {
   gut: ['idle', 'tapone', 'cold', 'cold-careless', 'cold-learner', 'filler', 'filler-glow', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'lean', 'spam', 'no-collect', 'sensible-slow-steer', 'only-eat', 'only-rush', 'only-mark', ...SWAPS.map(([a, b]) => `swap-${a}-${b}`), 'swap-mark-rush-nosignal'],

@@ -4,6 +4,9 @@
 //
 // A wave is a list of groups: [kind, count, lane, gap in seconds, start offset in seconds, health factor (default 1)].
 // lane is a path number, or 'a' for "alternate over the gaps open in this wave" (`open`, default every gap).
+// `floor` (0.3.3): by wave about to begin (0 = the first), the least tissue from which the place's plan (the `sensible`
+// bot, its own board) still holds on half of 20 seeds. A second chance that would begin below it is not offered
+// (sim.hopeless). Measured, not chosen: check.mjs holds two points of each against the sim.
 
 // The round 2 gut waves, kept exactly: a run saved under defence:run:v1 continues on these (opts.classic).
 export const CLASSIC_WAVES = [
@@ -21,7 +24,7 @@ export const SITES = {
   // 1. The gut lining: two paths that cross. The teaching site; the map of rounds 1 and 2.
   gut: {
     id: 'gut', n: 1, base: 0, vit: 32, prot: 6, firstAt: 15, calm: 14, signalFrom: 2, ring: 170, feed: 7, col: [2.2, 4, 24], aid: [3, 8],
-    kinds: ['eat', 'rush', 'mark'], branches: false, rule: null, third: 'lean',
+    kinds: ['eat', 'rush', 'mark'], branches: false, rule: null, third: 'lean', floor: [0, 3, 3, 3, 3, 3, 3, 2],
     foes: ['bac', 'vir', 'fun'],
     lanes: [
       [[90, 30], [90, 150], [42, 222], [58, 320], [150, 378], [122, 470], [104, 610]],
@@ -45,7 +48,7 @@ export const SITES = {
   // before anything can hold them; the second growth is a choice of two.
   airway: {
     id: 'airway', n: 2, base: 1, vit: 22, prot: 7, firstAt: 15, calm: 14, signalFrom: 1, pile: true, surge: true, ring: 250, rest: [200, 330], col: [1.4, 3, 20],
-    kinds: ['eat', 'rush', 'mark'], branches: true, rule: 'breath', third: 'calm',
+    kinds: ['eat', 'rush', 'mark'], branches: true, rule: 'breath', third: 'calm', floor: [0, 4, 4, 4, 2, 2, 2, 2],
     foes: ['bac', 'cap', 'vir', 'fun'],
     lanes: [[[70, 30], [70, 120], [290, 170], [290, 262], [70, 318], [70, 402], [250, 458], [250, 610]]],
     niches: [[150, 84], [242, 218], [150, 250], [118, 360], [190, 392], [306, 500], [190, 486]],
@@ -70,7 +73,7 @@ export const SITES = {
   // right one after wave 6. Clusters break into small ones under a rusher's burst; the helper cell arrives.
   skin: {
     id: 'skin', n: 3, base: 1, vit: 24, prot: 9, firstAt: 15, calm: 14, signalFrom: 1, pile: true, ring: 250, col: [1.4, 3, 20],
-    kinds: ['eat', 'rush', 'mark', 'help'], branches: true, rule: 'knit', third: 'clean',
+    kinds: ['eat', 'rush', 'mark', 'help'], branches: true, rule: 'knit', third: 'clean', floor: [0, 8, 8, 7, 7, 3, 3, 2, 2],
     foes: ['bac', 'clu', 'vir', 'cap', 'fun'],
     lanes: [
       [[70, 30], [70, 170], [120, 270], [120, 390], [150, 470], [140, 610]],

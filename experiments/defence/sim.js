@@ -222,7 +222,7 @@ export function act(s, a) {
     if (!canSell(s, a.n)) { s.ev.push({ e: 'refuse', n: a.n, why: 'sell' }); return false; }
     const p = s.pools[a.n], back = s.opts.sellAll ? worth(p) : sellFor(p);
     clear(s, a.n); if (!s.opts.sellCool) (s.cool ??= {})[a.n] = p.cd; s.pools[a.n] = null;
-    s.prot += back; s.stats.sold = (s.stats.sold ?? 0) + 1; s.stats.back = (s.stats.back ?? 0) + back;
+    s.prot += back; s.stats.sold = (s.stats.sold ?? 0) + 1; s.stats.back = (s.stats.back ?? 0) + back; (s.stats.soldBy ??= {})[p.kind] = (s.stats.soldBy[p.kind] ?? 0) + 1;
     s.ev.push({ e: 'sell', n: a.n, kind: p.kind, back });
     return true;
   }
@@ -583,6 +583,7 @@ export function result(s) {
     retries: s.stats.retries ?? 0, faded: s.stats.faded ?? 0, leakLane: [...(s.stats.leakLane ?? [])].map(x => x ?? 0), leakWave: [...(s.stats.leakWave ?? [])].map(x => x ?? 0),
     pools: s.pools.map(p => p && { kind: p.kind, lv: p.lv, br: p.br ?? null }), leakAt: { ...(s.stats.leakAt ?? {}) },
     prot: s.prot, tissue: site.vit, left: Math.max(0, s.vit), sells: modern(s) && !s.opts.noSell, lastLeak: s.stats.lastLeak ?? null,
+    from: s.stats.from ?? null, soldBy: { ...(s.stats.soldBy ?? {}) },
   };
 }
 export function toSave(s) { const { ev, _picked, ...rest } = s; return JSON.parse(JSON.stringify({ ...rest, ev: [] }, (k, v) => v === Infinity ? 1e9 : v)); }
@@ -612,12 +613,23 @@ export function fromOldSave(o) {
 }
 // The second chance: a lost run as it stood when the calm before its last wave began. Null when there is none.
 export function canRetry(s) { return !!s && s.phase === 'lost' && typeof s.cp === 'string' && !s.opts.classic && !s.opts.noRetry; }
+// A second chance that even the place's plan would lose: the tissue held when the lost wave began is under the
+// place's floor for that wave (sites.js `floor`, measured by bots.mjs). The page then offers the place's start instead.
+export function retryAt(s) { if (!canRetry(s)) return null; try { const o = JSON.parse(s.cp); return num(o.vit) && num(o.wave) ? { vit: o.vit, wave: o.wave } : null; } catch { return null; } }
+export function hopeless(s) { const at = retryAt(s); if (!at || s.opts.noFloor) return false; const f = siteFor(s).floor?.[at.wave]; return num(f) && Math.ceil(at.vit) < f; }
 export function retry(s) {
   if (!canRetry(s)) return null;
   let o = null; try { o = fromSave(JSON.parse(s.cp)); } catch { return null; }
   if (!o || done(o)) return null;
   o.cp = s.cp; o.stats.retries = (s.stats.retries ?? 0) + 1;
   if (!s.opts.debtRetry) o.prot = Math.max(0, o.prot); // 0.3.2: a checkpoint stored by 0.3.1 after a piled call could hold less than nothing
-  if (o.next <= o.tick + TPS) o.next = o.tick + (s.opts.shortRetry ? 8 : RETRY_CALM) * TPS; // a few seconds to build before the wave comes again
+  if (o.next <= o.tick + TPS) {
+    const add = (s.opts.shortRetry ? 8 : RETRY_CALM) * TPS; o.next = o.tick + add; // time to sell and change before the wave comes again
+    // That added calm feeds nothing: every tissue cell's next gift waits as long as the calm is long. Without this a
+    // run lost on purpose and tried again earned the calm's protein each time round (`farmRetry`: known bad).
+    if (!s.opts.farmRetry) for (const h of o.hosts) if (num(h.timer)) h.timer += add;
+  }
+  // where this try began, so the end card can say what this try cost (an optional field, like `cool`)
+  o.stats.from = { vit: o.vit, burned: o.stats.burned, signals: o.stats.signals, scars: o.stats.scars ?? 0, gathered: o.stats.gathered, tick: o.tick, leakBy: { ...(o.stats.leakBy ?? {}) } };
   return o;
 }

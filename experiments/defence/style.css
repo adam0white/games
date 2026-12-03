@@ -89,7 +89,7 @@ button[hidden] { display: none; }
 
 /* round 2 */
 .pick .cost[hidden] { display: none; }
-#hud .bar i.burn { background: linear-gradient(90deg, #e48a8a 0 70%, #ff4a2a 70%); animation: burn .8s ease-in-out infinite alternate; }
+#hud .bar i.burn { animation: burn .8s ease-in-out infinite alternate; } /* 0.3.3 fix: the red part is #burnBar, as wide as what signals burned */
 @keyframes burn { to { filter: brightness(1.35); } }
 @media (prefers-reduced-motion: reduce) { #hud .bar i.burn { animation: none; } }
 #status.call { cursor: pointer; pointer-events: auto; }
@@ -233,3 +233,9 @@ h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
 /* 0.3.3: with Change open on the knee the tray holds five buttons */
 @media (max-width: 400px) { #tray:has(#p_sell:not([hidden])) { gap: 4px; padding-left: calc(4px + env(safe-area-inset-left)); padding-right: calc(4px + env(safe-area-inset-right)); } #tray:has(#p_sell:not([hidden])) .pick { font-size: .7em; padding: 2px 1px; border-radius: 14px; } }
 @media (max-width: 340px) { #tray:has(#p_sell:not([hidden])) .pick { font-size: .62em; letter-spacing: -.02em; } }
+
+/* 0.3.3 fixes */
+#hud .bar { display: flex; }
+#hud .bar i#vitBar { flex: none; border-radius: 6px 0 0 6px; }
+#hud .bar i#burnBar { flex: none; background: #ff4a2a; border-radius: 0; transition: width .3s; }
+.pick.ghost { visibility: hidden; pointer-events: none; }
