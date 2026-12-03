@@ -16,9 +16,9 @@ export const STOP = 15;                 // seconds a workshop stands still while
 // wear: the centre moves by this much each time the workshop has made `every` more units (a tool wears, a stop
 // slips): between those moments it stands still. start: where the centre stands at the handoff.
 const SHOPS = [
-  { rate: 2000, spread: 3500, eye: 1500, wear: 7000, every: 260_000, start: 0 },
-  { rate: 1600, spread: 5000, eye: 3000, wear: -8000, every: 200_000, start: 7000 },
-  { rate: 1200, spread: 6000, eye: 1000, wear: 7000, every: 170_000, start: -2000 },
+  { rate: 2200, spread: 3500, eye: 1500, wear: 7000, every: 260_000, start: 0 },
+  { rate: 1760, spread: 5000, eye: 3000, wear: -8000, every: 200_000, start: 7000 },
+  { rate: 1320, spread: 6000, eye: 1000, wear: 7000, every: 170_000, start: -2000 },
 ];
 // A new method arrives twice: which workshop, and what it changes. The centre jumps: the new way is not yet set.
 export const METHODS = [
@@ -186,15 +186,17 @@ export function view(co) {
   if (!done) {
     const ready = shops.findIndex(shop => shop.fresh >= 3);
     const better = shops.findIndex(shop => shop.held && shop.bands.some(o => o.rate > shop.rate * 1.05 && o.band !== shop.band));
+    const started = shops.findIndex(shop => shop.fresh > 0);
     if (co.at) suggest = { what: 'read', shop: co.at.shop };
     else if (ready >= 0) suggest = { what: 'set', shop: ready };
     else if (co.tray.length) suggest = { what: 'take', shop: co.tray[0].shop };
+    else if (started >= 0) suggest = { what: 'pull', shop: started };
     else if (shops[worst].back >= 3 || !shops[worst].held) suggest = { what: 'pull', shop: worst };
     else if (better >= 0) suggest = { what: 'band', shop: better, band: shops[better].bands.slice().sort((x, y) => y.rate - x.rate)[0].band };
     else suggest = { what: 'pull', shop: shops.map((shop, i) => i).sort((x, y) => shops[x].rate / co.shops[x].rate - shops[y].rate / co.shops[y].rate)[0] };
   }
   return { goal: GOAL, count: co.count, done, shops, tray: co.tray.length, room: TRAY - co.tray.length - (co.at ? 1 : 0), at: co.at,
-    rate: shops.reduce((sum, shop) => sum + shop.rate, 0), suggest, canHandoff: done && !co.at };
+    rate: shops.reduce((sum, shop) => sum + shop.rate, 0), suggest, canHandoff: done };
 }
 
 export function restore(co) {
