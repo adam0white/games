@@ -4,7 +4,7 @@
 // rules (sim-v1.js), carried inside this state as `late`.
 import * as v1 from './sim-v1.js';
 
-export const BUILD = '2.0.0';
+export const BUILD = '2.1.0';
 export const NEED = 2;            // demonstrations of each shape before Mina tries
 export const LESSONS = 6;         // lessons on a wrinkle before a lead does it alone
 export const HOLD = 2000;         // a tested unit proves itself for this long before the next
@@ -482,7 +482,9 @@ export function view(s) {
   const total = places.reduce((sum, site) => sum + SITES[site].n, 0);
   const done = places.reduce((sum, site) => sum + s.sites[site].done, 0);
   const source = benchSource(s);
-  const idleCrews = s.crews.map((c, i) => (s.stage === 2 && c.to < 0 && (c.site < 0 || complete(s, c.site)) ? i : -1)).filter(i => i >= 0);
+  // A crew with nothing it can do where it stands is idle: not sent yet, its district finished, or only units it
+  // cannot do left there. (Every bench is offered work before this is read, so an empty bench means none.)
+  const idleCrews = s.crews.map((c, i) => (s.stage === 2 && c.to < 0 && c.w.every(w => w.task === 0) ? i : -1)).filter(i => i >= 0);
   const crewsAt = TOWN.map(site => s.crews.filter(c => c.to === site || (c.to < 0 && c.site === site)).length);
   const free = TOWN.filter(site => s.stage === 2 && isOpen(s, site) && !complete(s, site) && crewsAt[site - 1] < SHARE)
     .sort((x, y) => crewsAt[x - 1] - crewsAt[y - 1] || x - y);
@@ -490,7 +492,7 @@ export function view(s) {
   if (!s.done) {
     if (canHandoff(s)) waiting.push('handoff');
     if (pile[1] + pile[2] > 0) waiting.push('pile');
-    if (idleCrews.length && free.length) waiting.push('send');
+    if (idleCrews.some(i => free.some(site => site !== s.crews[i].site))) waiting.push('send');
     if (s.coach?.step === 3 && s.bench.phase === 'open') waiting.push('coach');
     if (late && !s.late.order && !late.canHandoff) waiting.push('order');
   }
@@ -516,11 +518,14 @@ export function view(s) {
 // What changed while nobody was looking, for the note a returning player reads. Counters only; nothing is decided here.
 export function summary(before, after) {
   const v = view(after);
+  // Chapters 4 to 7: what each resource moved by, and whether an order is still on its way.
+  const late = {};
+  if (after.late && before.late) for (const key of v1Resources) if (after.late[key] !== before.late[key]) late[key] = after.late[key] - before.late[key];
   return {
     seconds: Math.round((after.t - before.t) / 1000), lit: after.lit - before.lit, coins: after.coins - before.coins,
     salvage: after.salvage - before.salvage, trust: after.trust - before.trust, flagged: after.flagged - before.flagged,
     orders: after.late && before.late ? after.late.completed.reduce((a, b) => a + b, 0) - before.late.completed.reduce((a, b) => a + b, 0) : 0,
-    waiting: v.waiting,
+    late, running: Boolean(after.late?.order), waiting: v.waiting,
   };
 }
 
@@ -529,6 +534,16 @@ export function summary(before, after) {
 export function migrate(old) {
   const o = v1.restore(old);
   if (!o) return null;
+  if (o.order && (o.stage === 1 || o.stage === 2)) {
+    // An order on its way has no place in the new street or town: it lands now, and the lamps it took go back
+    // on the shelf. (The old order records the packing seconds they saved, not their number; the largest count
+    // that saves that much is returned.)
+    for (const [key, n] of Object.entries(o.order.gain)) o[key] += n;
+    o.completed[o.stage]++;
+    const packed = lamps => Math.round(lamps * (2 + o.skill[0] + o.skill[1]) / 4);
+    o.ready += [3, 2, 1, 0].find(lamps => packed(lamps) === o.order.support[0]) ?? 0;
+    o.order = null;
+  }
   const s = create(o.seed);
   s.t = Math.round(o.elapsed * 1000);
   s.std = o.skill.map(n => (n === 2 ? 90 : n === 1 ? 60 : 0));
@@ -551,13 +566,13 @@ export function migrate(old) {
   s.coins = o.cash; s.trust = o.trust;
   const fill = (site, n) => { s.sites[site].next = s.sites[site].done = n; s.lit += n; };
   if (o.stage === 1) {
-    fill(0, Math.min(45, 1 + 15 * o.completed[1]));
+    fill(0, Math.min(45, 1 + 15 * o.completed[1]) + o.ready);      // a lamp on the shelf lights a house
     s.crews[0].site = 0;
   } else {
     fill(0, SITES[0].n);
     s.learn[1] = LESSONS; s.jig = 2; s.crews[0].hands = 2; s.crews[0].w.push(worker(1));
     s.marks[2] = s.t; s.trust += 35; s.coins += 40;
-    if (o.stage === 2) fill(1, Math.min(130, 45 * o.completed[2]));
+    if (o.stage === 2) fill(1, Math.min(130, 45 * o.completed[2]) + o.ready);
     else {
       for (const site of TOWN) fill(site, SITES[site].n);
       s.learn[2] = LESSONS; s.stage = o.stage; s.done = o.done;
@@ -570,12 +585,13 @@ export function migrate(old) {
 }
 
 const natural = n => Number.isSafeInteger(n) && n >= 0;
-// The same keys and kinds of value as a new run, all the way down, then the ranges that matter.
+// Every key of a new run with the same kind of value, all the way down, then the ranges that matter. A key this
+// build does not know (a later 2.x build wrote it) is left alone and kept.
 function shaped(data, like) {
   if (like === null) return true;
   if (Array.isArray(like)) return Array.isArray(data) && data.length === like.length && data.every((d, i) => shaped(d, like[i]));
   if (typeof like === 'object') {
-    return data && typeof data === 'object' && !Array.isArray(data) && Object.keys(like).length === Object.keys(data).length &&
+    return data && typeof data === 'object' && !Array.isArray(data) &&
       Object.keys(like).every(key => key in data && shaped(data[key], like[key]));
   }
   return typeof like === 'number' ? Number.isSafeInteger(data) && data >= -1 : typeof data === typeof like;

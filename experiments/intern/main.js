@@ -5,7 +5,8 @@ import { renderMap, places } from './map.js';
 import { t, unit, apply, setLang, lang, setTheme, theme } from './words.js';
 import { THEME_IDS } from './themes.js';
 import { langLabel } from '../kit/lang.js';
-import { read, readJson, writeJson } from '../kit/save.js';
+import { read, write } from '../kit/save.js';
+import { SAVE, load, latest, envelope, clock as wallClock } from './save.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { home } from '../kit/home.js';
 import { settings } from '../kit/settings.js';
@@ -14,8 +15,6 @@ import { feedback } from '../kit/fx.js';
 import { hint } from '../kit/hint.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
 
-const SAVE = 'intern:run:v2';      // this build's run
-const OLD = 'intern:run:v1';       // a round 1 run: read once to continue it, never written
 const SCENES = ['bench', 'workshop', 'business', 'company', 'conglomerate', 'world', 'planets'];
 const BENCH_KEYS = new Set(['open', 'adjust', 'test', 'next']);
 const CHIME = [523, 587, 659, 784, 880, 1047];
@@ -33,27 +32,20 @@ const { fx, bump } = feedback({ canSound: () => options.get('sound') === 'on' })
 rec.notice($('recording'));
 rec.toggle($('recordToggle'));
 
-const whole = n => Number.isSafeInteger(n) && n >= 0;
-function loadSave() {
-  const save = readJson(SAVE);
-  const state = restore(save?.state);
-  if (!state || !whole(save.at)) return null;
-  return { state, at: save.at, revision: whole(save.revision) ? save.revision : 0,
-    theme: THEME_IDS.includes(save.theme) ? save.theme : null, migrated: false };
-}
-function loadOld() {
-  const save = readJson(OLD);
-  const state = save && migrate(save.state);
-  if (!state || !whole(save.at)) return null;
-  return { state, at: save.at, revision: -1, theme: THEME_IDS.includes(save.theme) ? save.theme : null, migrated: true };
-}
-const saved = loadSave() ?? loadOld();
+// Which save this tab plays is decided in save.js (and checked there): a readable v2 run, a round 1 run continued,
+// nothing, or 'blocked' when the v2 save cannot be read by this build.
+const io = { raw: key => read(key), put: (key, text) => write(key, text) };
+const rules = { restore, migrate };
+const first = load(io, rules);
+const saved = first.kind === 'run' ? first : null;
 // The run save names the theme it was played in. The Options choice wins; the save fills in when that is missing.
-if (saved?.theme && read('intern:set:theme') === null) options.set('theme', saved.theme);
+if (THEME_IDS.includes(saved?.theme) && read('intern:set:theme') === null) options.set('theme', saved.theme);
 setTheme(options.get('theme'));
 let state = saved?.state ?? null;
-let at = saved?.at ?? 0, revision = saved?.revision ?? -1;
-let migrated = Boolean(saved?.migrated);
+let at = saved?.at ?? 0, revision = saved?.revision ?? -1, owed = saved?.owed ?? 0, oldAt = saved?.old ?? null, extra = saved?.extra ?? {};
+let migrated = Boolean(saved?.migrated);       // continued from round 1 and not yet written under the v2 key
+let pristine = oldAt !== null;                 // continued from round 1 with no input stored since
+let blocked = first.kind === 'blocked';        // an unreadable v2 save is in storage: this tab writes nothing over it
 let screen = 'menu', tab = 'work', touched = false, recording = false, awayNote = null, readingLedger = false;
 let pickCrew = -1, artKey = '', lastPage = '', lastChime = 0, lastSaid = -1, live = [], shownPlaces = null;
 
@@ -69,18 +61,25 @@ const span = seconds => {
 };
 let persistent = true;
 function store() {
-  if (!persistent) return;
+  if (!persistent || blocked || !state) return;
   const next = revision + 1;
-  if (writeJson(SAVE, { state, at, revision: next, theme: theme() })) { revision = next; migrated = false; }
+  if (write(SAVE, envelope({ state, at, revision: next, theme: theme(), owed, old: oldAt, pristine, extra }))) { revision = next; migrated = false; }
 }
 
 function adoptLatest() {
-  if (!persistent) return;
-  const latest = loadSave();
-  if (!latest || latest.revision <= revision) return;
-  state = latest.state;
-  at = latest.at;
-  revision = latest.revision;
+  if (!persistent || blocked) return;
+  const now = latest(io, rules, revision);
+  if (now.kind === 'keep') return;
+  if (now.kind === 'block') {
+    // Another tab wrote a save this build cannot read. It is copied aside; this tab stops and says so.
+    blocked = true; state = null; screen = 'menu'; recording = false; awayNote = null; readingLedger = false;
+    for (const id of ['optionsDialog', 'awayDialog']) if ($(id).open) $(id).close();
+    return;
+  }
+  state = now.state;
+  at = now.at;
+  revision = now.revision;
+  owed = now.owed; oldAt = now.old; pristine = now.old !== null; extra = now.extra; migrated = false;
   if (state.done && (screen === 'play' || recording)) {
     screen = 'finish';
     recording = false;
@@ -91,8 +90,12 @@ function adoptLatest() {
 // The receipt, clock and input commit share one origin-wide critical section.
 // Only the tab that commits a handoff or finish reports it. A hide never writes:
 // the last saved input and its wall timestamp recreate unattended work exactly.
-function transaction(work) {
-  const run = () => { adoptLatest(); work(); };
+function transaction(work, starting = false) {
+  const run = () => {
+    adoptLatest();
+    if (blocked && !starting) { render(true); return; }
+    work();
+  };
   if (navigator.locks?.request) return navigator.locks.request(SAVE, run);
   return withDatabaseLock(run);
 }
@@ -130,14 +133,18 @@ function chirp(event, pitch, el) {
   }, () => { if (el) bump(el); });
 }
 function tick(wall = Date.now()) {
-  if (!state || state.done || wall <= at) return;
-  const previous = state, gap = wall - at;
+  if (!state || state.done || wall === at) return;
+  // A clock that moved backwards does not stop the run: the save follows it at once (save.js, clock).
+  const back = wall < at, step = wallClock({ at, owed }, wall);
+  at = step.at; owed = step.owed;
+  if (back) { store(); return; }
+  if (step.credit <= 0) return;
+  const previous = state, gap = step.credit;
   state = advance(state, gap / 1000);
-  at = wall;
   if (gap >= 30_000) {
     // A note for the returning player. It lists what happened and what waits; it decides nothing.
     const note = summary(previous, state);
-    if (note.lit || note.coins || note.orders || note.flagged || note.waiting.length) {
+    if (note.lit || note.coins || note.orders || note.flagged || Object.keys(note.late).length || note.waiting.length) {
       awayNote = note;
       rec.event('away', { seconds: note.seconds, lit: note.lit, waiting: note.waiting.length });
     }
@@ -172,6 +179,8 @@ function afterTransition(previous, input = false) {
 function begin() {
   audio.unlock();
   return transaction(() => {
+    // Starting again is the player's choice: from here this tab may write the v2 key (the unread save stays aside).
+    if (blocked) { blocked = false; state = null; revision = -1; owed = 0; oldAt = null; pristine = false; extra = {}; migrated = false; }
     if (!state) {
       state = create(crypto.getRandomValues(new Uint32Array(1))[0]);
       at = Date.now();
@@ -182,7 +191,7 @@ function begin() {
     tick();
     render(true);
     showAway();
-  });
+  }, true);
 }
 function doAction(key, value, extra) {
   const shown = { stage: state.stage, phase: state.bench.phase, n: state.benchN, coach: state.coach?.step };
@@ -195,6 +204,7 @@ function doAction(key, value, extra) {
       return;
     }
     touched = true;
+    pristine = false;
     help.done();
     const previous = state;
     state = act(state, key, value, extra);
@@ -586,6 +596,10 @@ function showAway() {
   const lines = [t('awayTime', { time: span(note.seconds) })];
   if (note.lit || note.coins || note.salvage || note.trust) lines.push(t('awayLine', { lit: note.lit, coins: note.coins, parts: note.salvage, trust: note.trust }));
   if (note.flagged) lines.push(t('awayFlag', { n: note.flagged }));
+  if (note.orders) lines.push(t('awayOrders', { n: note.orders }));
+  const moved = Object.entries(note.late);
+  if (moved.length) lines.push(t('awayLate') + ' ' + moved.map(([key, n]) => (n > 0 ? '+' : '−') + Math.abs(n) + ' ' + unit(key, Math.abs(n))).join(' · ') + '.');
+  if (note.running) lines.push(t('awayRunning'));
   if (note.waiting.length) lines.push(t('awayWait') + ' ' + note.waiting.map(w => t('wait_' + w)).join(', ') + '.');
   lines.push(t('awayNothing'));
   $('awayBody').replaceChildren(...lines.map(text => make('p', { text })));
@@ -635,8 +649,8 @@ function render(force = false) {
     if (!changed) return;
     $('voice').hidden = true;
     art('title');
-    section(t('titleKicker'), t('title'), t(migrated ? 'migrated' : 'titleStory'));
-    action('play', t(state?.done ? 'ledger' : state ? 'continue' : 'play'), null, true);
+    section(t('titleKicker'), t('title'), t(blocked ? 'keptAside' : migrated ? 'migrated' : 'titleStory'));
+    action('play', t(blocked ? 'startAgain' : state?.done ? 'ledger' : state ? 'continue' : 'play'), null, true);
     if (!state) picker();
     $('playFoot').hidden = false;
     $('playFoot').append(make('small', { id: 'buildFoot', class: 'build', text: t('build', { v: BUILD }) }));
@@ -765,8 +779,9 @@ onLeave(() => {
 });
 addEventListener('storage', e => {
   if (e.key !== SAVE) return;
+  const was = blocked;
   adoptLatest();
-  render();
+  render(blocked !== was);
 });
 let polling = false;
 setInterval(() => {
@@ -776,7 +791,7 @@ setInterval(() => {
 }, 250);
 if (agentRun()) {
   window.internState = () => ({ screen, tab, paused: $('optionsDialog').open, away: $('awayDialog').open, state: structuredClone(state),
-    bench: state?.stage === 0 || tab === 'bench', touched, view: state ? view(state) : null, build: BUILD });
+    bench: state?.stage === 0 || tab === 'bench', touched, view: state ? view(state) : null, build: BUILD, blocked, owed, at });
 }
 refreshWords();
 render(true);

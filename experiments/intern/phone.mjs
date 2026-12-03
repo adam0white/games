@@ -413,6 +413,49 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   assert.equal((await saved(page)).state.crews[0].hands, run.crews[0].hands);
   await layout(page, 'continued run', ['#tab-work'], { still: true });
 
+  // The clock moves back an hour: the run does not freeze, the save follows the clock, and the hour is remembered.
+  const ahead = await snapshot(page);
+  await page.clock.setSystemTime(ahead.at - 3_600_000);
+  await skip(1);      // the page's next tick sees the earlier time
+  await skip(4);
+  const rewound = await snapshot(page);
+  assert.ok(rewound.state.t - ahead.state.t >= 3000 && rewound.state.t - ahead.state.t <= 6000, `the run froze or jumped after the clock moved back (${rewound.state.t - ahead.state.t} ms in 4 s)`);
+  assert.ok(rewound.at < ahead.at && rewound.owed >= 3_590_000, 'the save did not follow the clock back');
+  assert.ok((await saved(page)).owed >= 3_590_000, 'the rewound hour is not in the save');
+  await page.reload();
+  await waitScreen('menu', 'cover after the clock moved back');
+  await page.clock.fastForward(1_800_000);
+  await tap(page, '#play');
+  await waitScreen('play');
+  await settle(page);
+  const returned = await snapshot(page);
+  assert.ok(returned.owed === 0 && returned.state.t - rewound.state.t < 10_000, `half an hour inside the rewound hour was credited (${returned.state.t - rewound.state.t} ms)`);
+
+  // A v2 save this build cannot read, beside the good round 1 save: kept byte for byte, copied aside, never replaced.
+  const unread = await page.evaluate(SAVE => {
+    const text = JSON.stringify({ state: { v: 2, stage: 11, from: 'a later build' }, at: Date.now(), revision: 900 });
+    localStorage.setItem(SAVE, text);
+    return text;
+  }, SAVE);
+  await skip(2);
+  await waitScreen('menu', 'the open tab stops at a save it cannot read');
+  const raw = key => page.evaluate(key => localStorage.getItem(key), key);
+  assert.equal(await raw(SAVE), unread, 'the open tab wrote over a save it could not read');
+  await page.reload();
+  await waitScreen('menu', 'cover over an unreadable save');
+  assert.ok((await snapshot(page)).blocked, 'the unreadable save was not noticed on load');
+  assert.ok((await text(page, '#story')).includes('copy is kept') && (await text(page, '#play')).includes('Start again'), 'the cover does not say the save was kept aside');
+  await layout(page, 'phone cover, save kept aside', ['#play', '#pause', '#language']);
+  await skip(6);
+  assert.equal(await raw(SAVE), unread, 'the unreadable save was replaced');
+  assert.equal(await raw('intern:run:v2:kept'), unread, 'the unreadable save was not copied aside');
+  assert.equal(await raw(OLD), oldText, 'the round 1 save was changed');
+  await tap(page, '#play');
+  await waitScreen('play');
+  await settle(page);
+  assert.equal((await saved(page)).state.stage, 0, 'starting again did not begin a new run');
+  assert.equal(await raw('intern:run:v2:kept'), unread);
+
   await nap(400);
   checkLab(runRecords());
 }

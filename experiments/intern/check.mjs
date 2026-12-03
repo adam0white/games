@@ -8,7 +8,9 @@ import * as skins from './themes.js';
 import * as growth from './growth.js';
 import { renderArt } from './art.js';
 import * as maps from './map.js';
-import { play, longestGap, BOTS, TAPS } from './bots.mjs';
+import * as saves from './save.js';
+import { readFileSync } from 'node:fs';
+import { play, choose, longestGap, BOTS, TAPS } from './bots.mjs';
 
 const STAGES = ['bench', 'workshop', 'business', 'company', 'conglomerate', 'world', 'planets'];
 const SCENES = ['title', ...STAGES, 'finish'];
@@ -378,7 +380,7 @@ const checks = {
     const good = all.find(s => s.stage === 2 && s.crews.length > 1);
     const broken = [
       s => { s.coins = -5; }, s => { s.stage = 9; }, s => { s.bench.gauge = 300; }, s => { s.crews[0].hands = 9; },
-      s => { s.sites[1].done = 99999; }, s => { s.method = 'c'; }, s => { delete s.trust; }, s => { s.extra = 1; },
+      s => { s.sites[1].done = 99999; }, s => { s.method = 'c'; }, s => { delete s.trust; }, s => { s.marks.push(1); },
       s => { s.crews[0].w.pop(); }, s => { s.late = {}; }, s => { s.v = 1; }, s => { s.learn[1] = 99; }, s => { s.jig = 12; },
     ];
     broken.forEach((damage, i) => {
@@ -387,6 +389,109 @@ const checks = {
       assert.equal(sim.restore(copy), null, `damaged save ${i} was accepted`);
     });
     for (const junk of [null, 0, 'x', [], {}, { v: 2 }]) assert.equal(sim.restore(junk), null);
+    // A field this build does not know (a later 2.x build wrote it) is ignored and kept, at the top and inside.
+    const later = structuredClone(good);
+    later.future = { any: [1, 2] }; later.bench.future = 3; later.crews[0].future = 'x'; later.sites[2].future = 1;
+    assert.deepEqual(sim.restore(JSON.parse(JSON.stringify(later))), later, 'a save with fields from a later build was refused or trimmed');
+    assert.deepEqual(sim.advance(later, 5).future, later.future, 'time dropped a field from a later build');
+    // Saves written by build 2.0.0 (captured from that build, never regenerated) still load and still finish.
+    const kept = JSON.parse(readFileSync(new URL('./saves-2.0.0.json', import.meta.url), 'utf8')).saves;
+    assert.ok(Object.keys(kept).length >= 9);
+    for (const [name, save] of Object.entries(kept)) {
+      const s = sim.restore(save.state);
+      assert.ok(s, `the 2.0.0 save "${name}" no longer loads`);
+      for (const key of ['lit', 'coins', 'salvage', 'trust', 'stage']) assert.equal(s[key], save.state[key], `2.0.0 save "${name}": ${key} changed on load`);
+      assert.ok(s.hand.n === save.state.hand.n && s.crews.length === save.state.crews.length, `2.0.0 save "${name}": people or hand repairs changed`);
+      assert.deepEqual(sim.restore(JSON.parse(JSON.stringify(s))), s, `2.0.0 save "${name}" cannot be saved again`);
+      const { state } = play('sensible', { sim, from: s, maxSeconds: 2 * HOUR });
+      assert.ok(state.done, `2.0.0 save "${name}" does not reach the ending (stopped in chapter ${state.stage + 1})`);
+    }
+  },
+
+  'which save a tab plays: an unreadable v2 is kept and never replaced, and a stale round 1 tab cannot roll a played run back'(ctx) {
+    const sim = ctx.sim, { load, latest, envelope, SAVE, OLD, KEPT } = ctx.save;
+    const disk = init => { const m = new Map(Object.entries(init)); return { raw: key => m.get(key) ?? null, put: (key, text) => { m.set(key, text); return true; }, m }; };
+    const town = reach(sim, 2), v1 = JSON.stringify({ state: oldRun(s => s.stage === 1), at: 200, revision: 3, theme: 'lamp' });
+    const v2 = envelope({ state: town, at: 5000, revision: 12, theme: 'kitchen' });
+    // Readable v2 beside a round 1 save: v2 is played.
+    let got = load(disk({ [SAVE]: v2, [OLD]: v1 }), sim);
+    assert.ok(got.kind === 'run' && !got.migrated && got.revision === 12 && got.at === 5000, 'a readable v2 save was not played');
+    assert.deepEqual(got.state, town);
+    // No v2: the round 1 save continues.
+    got = load(disk({ [OLD]: v1 }), sim);
+    assert.ok(got.kind === 'run' && got.migrated && got.state.stage === 1 && got.old === 200, 'a round 1 save was not continued');
+    assert.equal(load(disk({}), sim).kind, 'new');
+    // Unreadable v2 (damaged, not JSON, or from a build with rules this one does not know): copied aside, nothing played.
+    const future = JSON.stringify({ state: { ...town, v: 2, stage: 11 }, at: 9, revision: 40 });
+    for (const text of [future, 'not json', '{"state":null}', '[]', '7']) {
+      const d = disk({ [SAVE]: text, [OLD]: v1 });
+      assert.equal(load(d, sim).kind, 'blocked', `an unreadable v2 save (${text.slice(0, 12)}) was replaced by something else`);
+      assert.ok(d.m.get(SAVE) === text && d.m.get(KEPT) === text, 'the unreadable save was changed or not copied aside');
+      const e = disk({ [SAVE]: text });
+      assert.equal(latest(e, sim, 3).kind, 'block', 'a running tab ignored a save it cannot read');
+      assert.ok(e.m.get(KEPT) === text && e.m.get(SAVE) === text);
+    }
+    // A running tab adopts a newer save and keeps its own against an older or equal one.
+    assert.equal(latest(disk({ [SAVE]: v2 }), sim, 11).kind, 'adopt');
+    assert.equal(latest(disk({ [SAVE]: v2 }), sim, 12).kind, 'keep');
+    assert.equal(latest(disk({}), sim, 4).kind, 'keep');
+    // Fields a later build put on the envelope ride along when this build writes.
+    const extra = JSON.stringify({ ...JSON.parse(v2), later: { n: 1 } });
+    got = load(disk({ [SAVE]: extra }), sim);
+    assert.deepEqual(JSON.parse(envelope({ ...got, revision: 13 })).later, { n: 1 }, 'an envelope field from a later build was dropped');
+    // A tab still on the round 1 build keeps writing v1. While v2 is exactly as migration left it, a newer v1 is
+    // migrated again; once the player has put one input into v2, v2 wins.
+    const fresh = load(disk({ [OLD]: v1 }), sim);
+    const untouched = envelope({ ...fresh, revision: 0, pristine: true });
+    const v1Later = JSON.stringify({ state: oldRun(s => s.stage === 2), at: 900, revision: 30, theme: 'lamp' });
+    got = load(disk({ [SAVE]: untouched, [OLD]: v1Later }), sim);
+    assert.ok(got.migrated && got.state.stage === 2 && got.revision === 0 && got.old === 900, 'newer round 1 play was lost behind an untouched migration');
+    got = load(disk({ [SAVE]: untouched, [OLD]: v1 }), sim);
+    assert.ok(!got.migrated && got.state.stage === 1 && got.old === 200, 'an untouched migration was redone from the same round 1 save');
+    const played = envelope({ ...fresh, state: sim.act(fresh.state, 'buy', 'hands', 0), revision: 1, pristine: false });
+    got = load(disk({ [SAVE]: played, [OLD]: v1Later }), sim);
+    assert.ok(!got.migrated && got.state.stage === 1 && got.revision === 1, 'a round 1 tab rolled a played v2 run back');
+  },
+
+  'a clock that moves backwards does not freeze the run, and the rewound time is not credited twice'(ctx) {
+    const { clock, LIVE } = ctx.save;
+    let c = clock({ at: 100_000, owed: 0 }, 40_000);
+    assert.deepEqual(c, { at: 40_000, owed: 60_000, credit: 0 }, 'the save did not follow the clock back');
+    c = clock(c, 40_250);
+    assert.deepEqual(c, { at: 40_250, owed: 60_000, credit: 250 }, 'the open page did not run on after the clock moved back');
+    c = clock(c, 40_250 + LIVE);
+    assert.equal(c.credit, LIVE, 'live play was not credited');
+    c = clock(c, c.at + 100_000);
+    assert.deepEqual({ owed: c.owed, credit: c.credit }, { owed: 0, credit: 40_000 }, 'the next away gap was not shortened by the rewound time');
+    c = clock(c, c.at + 100_000);
+    assert.equal(c.credit, 100_000, 'the rewound time was charged twice');
+    assert.equal(clock({ at: 50, owed: 90_000 }, 30_050).credit, 0, 'a gap shorter than the rewind was credited');
+    assert.deepEqual(clock({ at: 7, owed: 0 }, 7 + 86_400_000), { at: 7 + 86_400_000, owed: 0, credit: 86_400_000 }, 'an ordinary absence was shortened');
+  },
+
+  'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle'(ctx) {
+    const sim = ctx.sim;
+    const { state: before } = play('sensible', { sim, until: s => s.stage >= 4 && Boolean(s.late.order) });
+    const mid = sim.summary(before, sim.advance(before, 1));
+    assert.ok(mid.running && mid.orders === 0 && Object.keys(mid.late).length === 0, 'a second away invented a change');
+    const after = sim.advance(before, 3600), note = sim.summary(before, after);
+    assert.equal(note.orders, 1, 'the order that finished is not in the note');
+    assert.ok(!note.running && note.waiting.includes('order'), 'the note does not say a choice of work waits');
+    const gain = Object.entries(before.late.order.gain);
+    assert.ok(gain.length && gain.every(([key, n]) => note.late[key] >= n), `the note does not list what the order brought (${JSON.stringify(note.late)})`);
+    // A crew standing where only units it cannot do are left.
+    const town = structuredClone(reach(sim, 2));
+    town.gauge = 0;
+    for (const c of town.crews) { c.site = 1; c.to = -1; c.walk = 0; if (c.learn) c.learn = [0, 0, 0]; for (const w of c.w) w.task = 0; }
+    town.learn = [0, 0, 0];
+    town.sites[1] = { ...town.sites[1], next: sim.SITES[1].n, done: sim.SITES[1].n - 3, flag: [0, 0, 3] };
+    const stuck = sim.advance(town, 30), v = sim.view(stuck);
+    assert.ok(!sim.complete(stuck, 1) && stuck.crews[0].site === 1, 'the fixture is not a stuck crew');
+    assert.ok(v.idleCrews.includes(0), 'a crew with nothing it can do is not shown as idle');
+    assert.ok(v.waiting.includes('send'), 'the stuck crew gets no send prompt');
+    const move = choose('sensible', stuck, v);
+    assert.ok(move && move[0] === 'send' && move[2] !== 1, `the scripted player does not move the stuck crew (${JSON.stringify(move)})`);
+    assert.notEqual(sim.act(stuck, ...move).crews[0].to, -1, 'the stuck crew cannot be sent on');
   },
 
   'a round 1 save continues: nothing the player had is lost, and the run still finishes'(ctx) {
@@ -426,6 +531,23 @@ const checks = {
       assert.ok(state.done, `${name}: the continued run does not reach the ending (stopped in chapter ${state.stage + 1})`);
       assert.ok(state.lit >= s.lit && state.hand.n >= s.hand.n);
     }
+    // An order in flight on the street or in the business lands on migration: what it would have brought is there,
+    // and the lamps it took from the shelf are back.
+    let flights = 0;
+    for (const stage of [1, 2]) for (const choice of ['a', 'b']) {
+      const idle = oldRun(s => s.stage === stage && !s.order && s.completed[stage] >= 1 && s.ready >= 1 && old.view(s)[choice === 'a' ? 'canA' : 'canB']);
+      const flying = old.advance(old.act(idle, choice), 9);
+      if (!flying.order) continue;
+      flights++;
+      const landed = old.advance(flying, 600);
+      assert.ok(!landed.order && landed.completed[stage] === idle.completed[stage] + 1);
+      const m = sim.migrate(JSON.parse(JSON.stringify(flying))), was = sim.migrate(JSON.parse(JSON.stringify(idle))), end = sim.migrate(JSON.parse(JSON.stringify(landed)));
+      assert.ok(m.coins === end.coins && m.trust === end.trust, `chapter ${stage + 1} order ${choice}: the order's pay was lost (coins ${m.coins}, delivered ${end.coins}; trust ${m.trust}, ${end.trust})`);
+      assert.ok(m.lit > was.lit && m.coins >= was.coins - (flying.order.gain.cash ? 4 : 0), `chapter ${stage + 1} order ${choice}: an order in flight is worth less than not having sent it`);
+      const site = stage === 1 ? 0 : 1, base = n => (stage === 1 ? Math.min(45, 1 + 15 * n) : Math.min(130, 45 * n));
+      assert.ok(m.sites[site].done - was.sites[site].done >= base(idle.completed[stage] + 1) - base(idle.completed[stage]), `chapter ${stage + 1} order ${choice}: the shelf lamps were lost (${m.sites[site].done} places, ${was.sites[site].done} before dispatch)`);
+    }
+    assert.ok(flights >= 3, 'too few orders in flight were tried');
     for (const junk of [null, {}, { v: 1 }, { ...old.create(1), stage: 9 }]) assert.equal(sim.migrate(junk), null, 'a damaged round 1 save was continued');
     console.log(`     ${Object.keys(fixtures).length} round 1 saves, each made by playing the frozen round 1 rules`);
   },
@@ -487,10 +609,32 @@ const mutations = {
     from: 's.learn[b.trait] = Math.min(LESSONS, had + (precise ? 2 : 1));', to: 's.learn[b.trait] = had;' },
   'no-spring': { check: 'the bench deepens: flagged units settle back or need a finer fit, and each one done is a lesson',
     from: 'const spring = springy ? 8 + (h >>> 8) % 13 : 0;', to: 'const spring = 0;' },
+  'order-lost': { check: 'a round 1 save continues: nothing the player had is lost, and the run still finishes',
+    from: '    for (const [key, n] of Object.entries(o.order.gain)) o[key] += n;\n    o.completed[o.stage]++;\n', to: '' },
+  'shelf-lost': { check: 'a round 1 save continues: nothing the player had is lost, and the run still finishes',
+    from: '    o.ready += [3, 2, 1, 0].find(lamps => packed(lamps) === o.order.support[0]) ?? 0;\n', to: '    o.ready = 0;\n' },
+  'strict-restore': { check: 'a save loads exactly, and a damaged one is refused',
+    from: "    return data && typeof data === 'object' && !Array.isArray(data) &&\n", to: "    return data && typeof data === 'object' && !Array.isArray(data) && Object.keys(like).length === Object.keys(data).length &&\n" },
+  'migrate-over-v2': { check: 'which save a tab plays: an unreadable v2 is kept and never replaced, and a stale round 1 tab cannot roll a played run back', file: './save.js',
+    from: "  if (now.kind === 'bad') { io.put(KEPT, now.text); return { kind: 'blocked' }; }\n  if (now.kind === 'none') return", to: "  if (now.kind !== 'run') return" },
+  'ignore-newer': { check: 'which save a tab plays: an unreadable v2 is kept and never replaced, and a stale round 1 tab cannot roll a played run back', file: './save.js',
+    from: "  if (now.kind === 'bad') { io.put(KEPT, now.text); return { kind: 'block' }; }\n", to: '' },
+  'stale-v1-wins': { check: 'which save a tab plays: an unreadable v2 is kept and never replaced, and a stale round 1 tab cannot roll a played run back', file: './save.js',
+    from: '  if (now.old !== null) {', to: '  {' },
+  'drop-later-fields': { check: 'which save a tab plays: an unreadable v2 is kept and never replaced, and a stale round 1 tab cannot roll a played run back', file: './save.js',
+    from: 'const save = { ...extra, state, at, revision, theme };', to: 'const save = { state, at, revision, theme };' },
+  'frozen-clock': { check: 'a clock that moves backwards does not freeze the run, and the rewound time is not credited twice', file: './save.js',
+    from: 'if (wall < at) return { at: wall, owed: owed + (at - wall), credit: 0 };', to: 'if (wall < at) return { at, owed, credit: 0 };' },
+  'free-rewind': { check: 'a clock that moves backwards does not freeze the run, and the rewound time is not credited twice', file: './save.js',
+    from: 'credit: gap - Math.min(gap, owed) };', to: 'credit: gap };' },
+  'quiet-late': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle',
+    from: 'if (after.late && before.late) for (const key of v1Resources)', to: 'if (false) for (const key of v1Resources)' },
+  'stuck-crew': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle',
+    from: 'c.to < 0 && c.w.every(w => w.task === 0) ? i : -1', to: 'c.to < 0 && (c.site < 0 || complete(s, c.site)) ? i : -1' },
   'loose-restore': { check: 'a save loads exactly, and a damaged one is refused',
     from: "data.stage > 6 || data.jig > 9 || ", to: '' },
   'drop-old': { check: 'a round 1 save continues: nothing the player had is lost, and the run still finishes',
-    from: '  if (!o) return null;\n  const s = create(o.seed);', to: '  return null;\n  const s = create(o.seed);' },
+    from: '  if (!o) return null;\n  if (o.order &&', to: '  return null;\n  if (o.order &&' },
   'forgetful-migration': { check: 'a round 1 save continues: nothing the player had is lost, and the run still finishes',
     from: '  s.hand.n = o.manual;\n', to: '  s.hand.n = 0;\n' },
   'unfrozen-ending': { check: 'the run ends once, and the ending does not move',
@@ -520,7 +664,7 @@ async function changed(name) {
   const variant = await variantOf(name);
   const file = mutations[name].file ?? './sim.js';
   return { sim: file === './sim.js' ? variant : rules, themes: file === './themes.js' ? variant : skins, growth: file === './growth.js' ? variant : growth,
-    map: file === './map.js' ? variant : maps };
+    map: file === './map.js' ? variant : maps, save: file === './save.js' ? variant : saves };
 }
 
 let passed = 0, failed = 0;
@@ -555,7 +699,7 @@ if (requested === 'all') {
 } else {
   for (const name of Object.keys(mutations)) assert.ok(Object.hasOwn(checks, mutations[name].check), `${name} names no check`);
   for (const label of Object.keys(checks)) assert.ok(Object.values(mutations).some(m => m.check === label), `no broken version of: ${label}`);
-  for (const [label, run] of Object.entries(checks)) await report(label, () => run({ sim: rules, themes: skins, growth, map: maps }));
+  for (const [label, run] of Object.entries(checks)) await report(label, () => run({ sim: rules, themes: skins, growth, map: maps, save: saves }));
   for (const name of Object.keys(BOTS)) assert.ok(name);
   console.log(`${passed} checks passed, ${failed} failed; ${Object.keys(mutations).length} mutations (run --mutate=all)`);
 }

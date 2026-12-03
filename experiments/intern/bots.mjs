@@ -74,9 +74,12 @@ function decide(p, state, view) {
     if (choice === 'b' && L.canB) return ['b'];
     return L.canA ? ['a'] : L.canB ? ['b'] : null;
   }
-  if (p.send && view.idleCrews.length && view.free.length) {
-    const best = view.free[0];
-    return ['send', view.idleCrews[0], best];
+  if (p.send) {
+    // The first idle crew goes to the first district with room that is not the one it already stands in.
+    for (const i of view.idleCrews) {
+      const best = view.free.find(site => site !== state.crews[i].site);
+      if (best !== undefined) return ['send', i, best];
+    }
   }
   if (p.bench !== 'never' && view.piled > 0 && view.source?.src === 'pile') return benchStep(state, p.aim);
   // Cheapest thing that can be paid for now.
