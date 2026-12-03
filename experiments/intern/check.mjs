@@ -993,10 +993,29 @@ const checks = {
       }
       const v = sim.view(sim.advance(from, 20)).co;
       assert.ok(v.suggest && v.suggest.what === 'pull' && v.suggest.shop === sim.advance(from, 20).said.a - 1 && v.shops[v.suggest.shop].back >= 3, 'the first suggestion is not the workshop Jo named');
+      // A line with every workshop on its mark at its best band, one of them standing still for a reset: the strip
+      // does not ask for another band there (a reset is not a reason), and whatever it asks for can be done.
+      const calm = structuredClone(from);
+      calm.co.shops.forEach((shop, k) => { shop.centre = 0; shop.held = true; shop.band = sim.view(calm).co.shops[k].bands.slice().sort((x, y) => y.rate - x.rate)[0].band; });
+      for (let k = 0; k < calm.co.shops.length; k++) {
+        const stopped = structuredClone(calm);
+        stopped.co.shops[k].stop = 10;
+        const to = sim.view(stopped).co.suggest;
+        assert.ok(to && !(to.what === 'band' && to.shop === k), `seed ${co.seeds[i]}: workshop ${k + 1} stands still for a reset and the strip asks for band ${to?.band} there`);
+      }
       // The first-time player: one input every five seconds, only what the strip suggests.
       // Quiet is the longest stretch in which following the strip changed nothing: a suggestion that cannot be
       // taken (or does nothing when taken) counts as nothing worth deciding.
-      const cold = play('line-cold', { sim, from, pace: 5, maxSeconds: 2 * HOUR, until: st => st.stage > 3 });
+      const cold = play('line-cold', { sim, from, pace: 5, maxSeconds: 2 * HOUR, until: st => {
+        if (st.stage > 3) return true;
+        // A band is suggested only when it beats what the workshop ships running: never because a reset has it standing still.
+        const v = sim.view(st).co, to = v.suggest;
+        if (to?.what === 'band') {
+          const rate = band => v.shops[to.shop].bands.find(o => o.band === band).rate;
+          assert.ok(rate(to.band) > rate(v.shops[to.shop].band), `seed ${co.seeds[i]}: the strip suggested band ${to.band} (${rate(to.band)}) over ${v.shops[to.shop].band} (${rate(v.shops[to.shop].band)})`);
+        }
+        return false;
+      } });
       const moments = [from.t / 1000, ...cold.decisions, cold.state.marks[4] / 1000];
       const quiet = 1000 * Math.max(...moments.slice(1).map((at, k) => at - moments[k]));
       quiets.push(quiet / 1000);
@@ -1111,7 +1130,8 @@ const mutations = {
   'co-free-reset': { check: 'the Company: a correction from one reading leaves a workshop that was on its mark worse than three readings do; correcting on every reading is at least 1.15 times slower than waiting for three; readings off by 6 cost a tenth; reading the chart beats no plan', file: './company.js', from: 'export const STOP = 15;', to: 'export const STOP = 0;' },
   'co-reset-is-exact': { check: 'the Company: a correction from one reading leaves a workshop that was on its mark worse than three readings do; correcting on every reading is at least 1.15 times slower than waiting for three; readings off by 6 cost a tenth; reading the chart beats no plan', file: './company.js', from: 'shop.centre = clamp(shop.centre - shift * 1000, -CAP, CAP);', to: 'shop.centre = 0;' },
   'co-jo-silent': { check: 'the Company: the line runs with no press, Jo names the first decision inside a minute, and the first-time player finishes within 1.6 times and never waits 20 s', from: "if (s.co.changes === 0 && s.co.count < company.GOAL) { const v = company.view(s.co); say(s, 'coFirst'", to: "if (s.co.changes > 0) { const v = company.view(s.co); say(s, 'coFirst'" },
-  'co-no-suggestion': { check: 'the Company: the line runs with no press, Jo names the first decision inside a minute, and the first-time player finishes within 1.6 times and never waits 20 s', file: './company.js', from: "    else suggest = { what: 'pull', shop: shops.map(", to: "    else suggest = null; if (done) suggest = { what: 'pull', shop: shops.map(" },
+  'co-no-suggestion': { check: 'the Company: the line runs with no press, Jo names the first decision inside a minute, and the first-time player finishes within 1.6 times and never waits 20 s', file: './company.js', from: "    else if (co.tray.length) suggest = { what: 'take', shop: co.tray[0].shop };", to: "    else if (co.tray.length) suggest = null;" },
+  'co-stopped-asks-looser': { check: 'the Company: the line runs with no press, Jo names the first decision inside a minute, and the first-time player finishes within 1.6 times and never waits 20 s', file: './company.js', from: 'o.rate > shop.run * 1.05', to: 'o.rate > shop.rate * 1.05' },
   'co-away-wear': { check: 'the Company: an hour away and ten years away leave the same centres and no smaller count, and leaving never passes a change of method or the goal', file: './company.js', from: '      if (away) shop.next += n * made;\n      else while', to: '      while' },
   'co-away-finishes': { check: 'the Company: an hour away and ten years away leave the same centres and no smaller count, and leaving never passes a change of method or the goal', file: './company.js', from: '    if (away && gain > 0 && co.count + gain >= limit(co)) return ticks;\n', to: '' },
   'co-away-ships-all': { check: 'the Company: an hour away and ten years away leave the same centres and no smaller count, and leaving never passes a change of method or the goal', file: './company.js', from: 'const working = co.shops.filter(shop => !away || shop.held);', to: 'const working = co.shops;' },
@@ -1152,9 +1172,9 @@ const mutations = {
   'crews-stand': { check: 'doing nothing stalls every chapter, and pressing one control never moves a chapter on',
     from: '  if (s.stage === 2) for (const c of s.crews) autoRoute(s, c);', to: '' },
   'away-tax': { check: 'absence: one long advance equals the same time in slices, loses nothing and decides nothing',
-    from: '  s.t = until;\n  if (s.late) {', to: '  s.t = until;\n  if (seconds > 3000) s.coins = Math.floor(s.coins / 2);\n  if (s.late) {' },
+    from: '  s.t = until;\n  if (s.co && !s.late) {', to: '  s.t = until;\n  if (seconds > 3000) s.coins = Math.floor(s.coins / 2);\n  if (s.co && !s.late) {' },
   'away-switch': { check: 'absence: one long advance equals the same time in slices, loses nothing and decides nothing',
-    from: '  s.t = until;\n  if (s.late) {', to: "  s.t = until;\n  if (seconds > 3000 && s.stage === 1) s.method = 'b';\n  if (s.late) {" },
+    from: '  s.t = until;\n  if (s.co && !s.late) {', to: "  s.t = until;\n  if (seconds > 3000 && s.stage === 1) s.method = 'b';\n  if (s.co && !s.late) {" },
   'away-cap': { check: 'absence: one long advance equals the same time in slices, loses nothing and decides nothing',
     from: 'const until = Math.min(Number.MAX_SAFE_INTEGER, s.t + ms(seconds));', to: 'const until = s.t + Math.min(ms(seconds), 30000);' },
   'flat-jig': { check: 'each choice beats doing neither, and neither alternative is simply better',
@@ -1240,7 +1260,7 @@ const mutations = {
   'piece-off-gauge': { check: 'a tab never blocks on a save it wrote: every state along 200 fuzzed runs loads again, blind tests on springy and rush units included',
     from: 'b.rest = Math.max(0, settles);', to: 'b.rest = settles;' },
   'sleeping-town': { check: 'a save loads exactly, and a damaged one is refused',
-    from: "  if (s.stage >= 1 && !s.late) wake(s);\n  for (;;) {", to: '  for (;;) {' },
+    from: "  if (s.stage >= 1 && !s.late && !s.co) wake(s);\n  for (;;) {", to: '  for (;;) {' },
   'unsent-reads-done': { check: 'a save loads exactly, and a damaged one is refused',
     from: " ? 'stuck' : s.stage === 2 && free.some(site => site !== c.site) ? 'walking' : 'done'));", to: " ? 'stuck' : 'done'));" },
   'solo-before-zero': { check: 'a tab never blocks on a save it wrote: every state along 200 fuzzed runs loads again, blind tests on springy and rush units included',

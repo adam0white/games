@@ -241,7 +241,7 @@ Five seeds, from the third handoff, one input every 2 s unless said. Minutes to 
 | never-sample at least 1.3 x | stalls at 1,287 | yes |
 | idle stalls | stalls at 1,353 | yes |
 | tap bots deliver no more than idle | tap-pull 1,353 (equal); tap-band 1,151 (less) | yes |
-| cold (every 5 s, only the suggestion) within 1.6 x, never 20 s with nothing suggested | 10.2, 10.0, 9.8, 10.4, 10.6 (1.11 to 1.19 x); longest gap between its decisions 10 to 15 s | yes |
+| cold (every 5 s, only the suggestion) within 1.6 x, never 20 s with nothing worth deciding | 10.2, 10.0, 9.8, 10.4, 10.6 (1.11 to 1.19 x); longest stretch in which following the strip changed nothing: 10 s on every seed | yes |
 | sensible with every reading off by 6: at least 1.2 x | 10.6, 10.7, 9.7, 11.1, 10.1: mean 1.17 x, lowest seed 1.08 x | **no: missed. The check holds 1.1 x of the mean** |
 | brief: corrects on every single reading at least 1.15 x the one that waits for three | 15.3 to 16.0 against 9.9 to 10.3: 1.5 to 1.6 x | yes, **through the 15 s stop, see below** |
 | added after the first trials: a workshop on its mark, set from one reading, ships at least 3 in 100 fewer, and at least 1.5 x the loss from three readings | 3.6, 14.7, 16.7 in 100 fewer by workshop; from three readings 1.1, 7.6, 8.9 | yes (the first line tried, 2 x, failed at workshop 2: 14.7 against 7.6) |
