@@ -3,6 +3,7 @@
 // Plates I-VI use exactly the wave physics they shipped with (the "plain" path below); IV-VI have lower pods.
 // Plates VII on add one real string effect each: harmonics, beads, a bridge,
 // felt, frets, a free end, moving pods, two-crest pods and pumping.
+import { upTo } from '../../kit/daily.js';
 export const BASE = 250;
 export const LEFT = 24;
 export const SPACING = 6;
@@ -329,10 +330,11 @@ export function clone(s) {
 // ---------- daily plate ----------
 // One plate for everyone each UTC day: a plate from II to XVIII, with its pods moved by that day's seed.
 export function dayNumber(iso) { return Math.floor(Date.parse(iso + 'T00:00:00Z') / 864e5); }
+export const DAILY_PLATES = [['', 17]];
 export function daily(iso) {
   const day = dayNumber(iso);
   let h = (day * 2654435761) >>> 0;
   h = (h ^ h >>> 15) >>> 0; h = Math.imul(h, 2246822519) >>> 0; h = (h ^ h >>> 13) >>> 0;
-  const pool = plates.length - 1; // plates II-XVIII
+  const pool = upTo(DAILY_PLATES, iso); // plates II-XVIII (kit/daily.js: a new plate joins the daily only by a dated step)
   return { level: 2 + (h % pool), seed: (h ^ 0x9e3779b9) >>> 0, spread: 2.2 };
 }

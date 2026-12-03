@@ -1,4 +1,4 @@
-import { calmPercent, canClose, closeFold, command, createGame, decisive, LIMIT_LEVEL, NEWS, RESCUE_POINTS, step, tooFew, underPar } from './sim.js';
+import { calmPercent, canClose, closeFold, command, createGame, dailyEvening, decisive, LIMIT_LEVEL, NEWS, RESCUE_POINTS, step, tooFew, underPar } from './sim.js';
 import { farm, valley } from './valley.js';
 import { draw } from './art.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
@@ -193,9 +193,7 @@ function dailyPace() {
 }
 function daily() {
   dailyDate = new Date().toISOString().slice(0, 10);
-  dailySeed = Number(dailyDate.replaceAll('-', ''));
-  const day = Math.floor(Date.parse(dailyDate) / 86400000);
-  level = 2 + day % (LIMIT_LEVEL - 1);
+  ({ level, seed: dailySeed } = dailyEvening(dailyDate));
   mode = 'daily';
   wave = 1;
   carried = 0;

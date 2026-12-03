@@ -1,5 +1,5 @@
 // Fix-It Stall: the page. View, input, sound, save, cards. The rules are in sim.js.
-import { create, step, input, guide, hint, multiplier, goalState, stars, selectLane, chooseTicket, lampAt, DAY, RAMP, DT, KINDS, TUTOR, OBJECT, HIT, zipStuck, WORKS, LEAVE, LEVELS, callNext, HURRY_TIP, QUEUE_SEEN, TEA_STEP, TEA_MAX, quickBy } from './sim.js';
+import { create, dailySeed, dailyJobs, step, input, guide, hint, multiplier, goalState, stars, selectLane, chooseTicket, lampAt, DAY, RAMP, DT, KINDS, TUTOR, OBJECT, HIT, zipStuck, WORKS, LEAVE, LEVELS, callNext, HURRY_TIP, QUEUE_SEEN, TEA_STEP, TEA_MAX, quickBy } from './sim.js';
 import { cost } from '../kit/econ.js';
 import { COUNT, ORDER, OPEN_ORDER, INTRO, BUSY_END, CHAPTERS, ASSIST_RATE, STAR_BONUS, canAssist, levelDef, goalLine, levelReward, resultSeconds, raceText, raceFrom } from './levels.js';
 import { plan, SKILLS } from './moves.js';
@@ -163,7 +163,7 @@ let runN = 0;
 const goldenQ = query.get('golden') === '1';
 // The daily stall: one seed for everyone on the same UTC date (?date=YYYY-MM-DD to pick another day).
 const today = /^\d{4}-\d{2}-\d{2}$/.test(query.get('date') ?? '') ? query.get('date') : new Date().toISOString().slice(0, 10);
-const dateSeed = d => { let h = 2166136261; for (const ch of 'fixit-daily-' + d) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+const dateSeed = dailySeed; // sim.js
 let daily = false;
 // ---------- the map: levels.js holds the levels; the save holds the stars
 const friend = only ? null : raceFrom(query.get('race')); // ?race=: a friend's run to race against, carried in the link
@@ -432,7 +432,7 @@ function begin(how = 'level', n = null, assisted = false, ghost = null) {
     runN++;
     const gold = goldenQ ? { golden: 1, goldenFrom: 0 } : {};
     s = daily
-      ? create({ seed, unlocked: KINDS, hearts, two: true, day: dailyDay() })
+      ? create({ seed, unlocked: dailyJobs(today), hearts, two: true, day: dailyDay() })
       : create({ seed, unlocked: save.unlocked, tutorial: false, hearts, newJob, only, regular: !only ? save.regular : -1, two: twoQ !== null ? twoQ : !only, day: dayLen, startLevel, hurry: !only, tools: { ...save.tools }, ...gold });
     if (newJob) { save.pending = null; store(); }
   }

@@ -1,5 +1,6 @@
 // Raised ridges in plate coordinates. Width is the full width of a ridge.
 import { fnv1a as dayHash } from '../../kit/seed.js';
+import { onDay } from '../../kit/daily.js';
 const tau = Math.PI * 2;
 const sample = (steps, point) => Array.from({ length: steps + 1 }, (_, i) => point(i / steps));
 const blend = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -369,10 +370,13 @@ export const DAILY_KINDS = [
   { kind: 'stone', radius: 15, goal: 0.80 },
 ];
 export { dayHash }; // kit/seed.js
+// The daily draws from the plates and ways it had on its date (kit/daily.js): a new plate or way goes at the end, with a
+// step here, and days before the step keep their plate. `pick` (the bots) indexes the whole lists.
+export const PLATE_STEPS = [['', 12]], KIND_STEPS = [['', 3]];
 export function dailySpec(day, pick = null) {
-  const hash = dayHash(day);
-  const plate = PLATES[pick?.plate ?? hash % PLATES.length];
-  const way = DAILY_KINDS[pick?.kind ?? (hash >>> 8) % DAILY_KINDS.length];
+  const hash = dayHash(day), plates = onDay(PLATES, PLATE_STEPS, day), ways = onDay(DAILY_KINDS, KIND_STEPS, day);
+  const plate = pick?.plate != null ? PLATES[pick.plate] : plates[hash % plates.length];
+  const way = pick?.kind != null ? DAILY_KINDS[pick.kind] : ways[(hash >>> 8) % ways.length];
   const mirror = pick?.mirror ?? ((hash >>> 16) & 1) === 1;
   // A lead day shrinks the specimen to seven tenths, somewhere on the sheet: sweeping the whole sheet never pays.
   const k = way.scale ?? 1, cx = 120 + (k < 1 ? ((hash >>> 20) % 41) - 20 : 0), cy = 145 + (k < 1 ? ((hash >>> 26) % 41) - 20 : 0);
