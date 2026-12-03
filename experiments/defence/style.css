@@ -5,9 +5,11 @@ canvas#c { position: fixed; inset: 0; display: block; width: 100%; height: 100%;
 .screen.on { display: grid; }
 .screen > div { box-sizing: border-box; max-width: 24em; width: calc(100% - 24px); max-height: calc(100dvh - 16px); overflow-y: auto; touch-action: manipulation; padding: 12px 14px; pointer-events: auto; }
 #menu { place-items: center; background: #1c0d16aa; }
-#menu > div, #paused > div, #end > div { background: #2b1422ee; border: 1px solid #ffd98a33; border-radius: 22px; }
+#menu > div, #paused > div, #end > div, #map > div, #guide > div { background: #2b1422ee; border: 1px solid #ffd98a33; border-radius: 22px; }
 #paused { place-items: center; background: #1a0c14cc; }
 #end { place-items: center; background: #1a0c14bb; }
+#map, #guide { place-items: start center; background: #1a0c14ee; } /* 0.3.2: from the top, so the tab row stays where it is when a tab's page is longer */
+#map > div, #guide > div { margin-top: calc(8px + env(safe-area-inset-top)); }
 h1 { font-size: 2.2em; line-height: 1; margin: .15em 0; color: #ffd98a; text-shadow: 0 3px 0 #6a2a40, 0 0 22px #ff7a5a66; }
 h2 { font-size: 1.55em; line-height: 1.1; margin: .1em 0 .3em; color: #ffd98a; text-shadow: 0 3px 0 #6a2a40; }
 p { margin: .35em 0; }
@@ -29,7 +31,8 @@ button[hidden] { display: none; }
 .opts .setting button.on { background: #ffb347; color: #3a1a10; border-color: #ffb347; }
 #menuOpts[hidden] { display: none; }
 .lab-notice { font-size: .74em !important; line-height: 1.3 !important; opacity: .8; margin: .3em auto !important; max-width: 26em; }
-.lab-notice a { display: inline-grid; min-width: 52px; min-height: 44px; place-items: center; touch-action: manipulation; }
+/* 0.3.2: a finger-sized link that does not make its line taller (the 44px box left a blank line in the notice) */
+.lab-notice a { display: inline-block; min-width: 52px; text-align: center; padding: 15px 4px; margin: -15px 0; touch-action: manipulation; }
 .kit-home { color: #ffd98a; }
 
 /* the top bar: tissue, protein, wave, memory, pause */
@@ -40,7 +43,7 @@ button[hidden] { display: none; }
 #hud .bar { width: clamp(40px, 16vw, 120px); height: 10px; border-radius: 6px; background: #ffffff22; overflow: hidden; }
 #hud .bar i { display: block; height: 100%; background: #e48a8a; border-radius: 6px; transition: width .3s; }
 #hud .mem { display: flex; gap: 2px; margin-left: auto; }
-#hud .mem canvas { width: 20px; height: 20px; opacity: .25; transition: opacity .4s; }
+#hud .mem canvas { width: 20px !important; height: 20px !important; opacity: .25; transition: opacity .4s; }
 #pause { position: fixed; top: calc(3px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); width: 46px; height: 46px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 2px solid #ffd98a55; border-radius: 50%; background: #2b1422cc; display: none; place-items: center; touch-action: none; }
 #pause::before { content: ''; width: 4px; height: 16px; border: solid #ffd98a; border-width: 0 5px; }
 
@@ -73,7 +76,8 @@ button[hidden] { display: none; }
   #hud { gap: 6px; font-size: .9em; padding-right: calc(58px + env(safe-area-inset-right)); }
   #hud .bar { width: 30px; }
   #hud canvas { width: 22px; height: 22px; }
-  #hud .mem canvas { width: 15px; height: 15px; }
+  #hud .mem canvas { width: 14px !important; height: 14px !important; }
+  #hud .mem { gap: 0; }
 }
 @media (max-height: 620px) {
   #end p { margin: .2em 0; }
@@ -111,3 +115,103 @@ button[hidden] { display: none; }
   #end h2 { font-size: 1.15em; margin: 0; }
   #end [data-i18n="ladder"] { display: none; }
 }
+
+/* round 3: the card, the toast, the end card's marks and advice, the map, the field guide */
+#card { position: fixed; box-sizing: border-box; display: flex; gap: 8px; align-items: center; padding: 6px 10px 6px 6px; min-height: 58px; border-radius: 16px; background: #1a0c14e0; border: 1px solid #ffd98a55; pointer-events: none; font-size: .78em; line-height: 1.22; text-align: left; z-index: 2; }
+#card[hidden], #toast[hidden], #cardVs[hidden], #cardMore[hidden], #cardTitle[hidden] { display: none; }
+#card canvas#cardIcon { width: 44px; height: 44px; flex: none; }
+#card > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+#cardTitle { color: #ffd98a; }
+#cardText { white-space: pre-line; }
+#cardMore { color: #ffd98a; opacity: .9; }
+#card.story { border-color: #ffd98aaa; font-size: .86em; }
+#card.story #cardTitle { font-size: .8em; font-weight: 600; opacity: .8; }
+#cardVs { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.vs { display: inline-flex; align-items: center; gap: 3px; }
+.vs i { font-style: normal; opacity: .75; }
+.vs canvas { flex: none; }
+#toast { position: fixed; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); box-sizing: border-box; padding: 5px 14px; border-radius: 999px; background: #1a0c14e6; border: 1px solid #ffd98a88; color: #ffd98a; font-size: .8em; font-weight: 700; pointer-events: none; text-align: center; z-index: 2; }
+body.side #toast { left: calc(50% - 62px); }
+.pick.chosen { background: #ffb34733; border-color: #ffb347; box-shadow: 0 0 0 2px #ffb34788; }
+h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
+.story { font-style: italic; color: #f3d3c6; }
+.marks { display: grid; gap: 3px; margin: .4em auto; max-width: 21em; text-align: left; }
+.mark { display: grid; grid-template-columns: 26px auto 1fr; gap: 6px; align-items: center; font-size: .82em; opacity: .6; }
+.mark.got { opacity: 1; }
+.mark i { font-style: normal; opacity: .8; font-size: .92em; text-align: right; }
+.mark.new i { color: #ffd45a; font-weight: 700; opacity: 1; }
+.mark.new canvas { animation: pop .7s ease-out; }
+@keyframes pop { 0% { transform: scale(.2) rotate(-40deg); } 60% { transform: scale(1.35); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mark.new canvas { animation: none; } }
+.went { display: flex; flex-wrap: wrap; gap: 2px 10px; justify-content: center; align-items: center; font-size: .8em; margin: .3em 0; }
+.went b { flex-basis: 100%; font-size: .95em; color: #ffd98a; }
+.loss { display: inline-flex; align-items: center; gap: 4px; }
+.advice p { font-size: .84em; text-align: left; background: #ffb3471c; border-left: 3px solid #ffb347; border-radius: 6px; padding: 4px 8px; margin: .3em 0; }
+.version { opacity: .55; font-size: .7em; }
+.mapRow { display: flex; gap: 8px; align-items: center; justify-content: center; }
+#bodyMap { width: 132px; height: 198px; flex: none; touch-action: manipulation; cursor: pointer; }
+.sites { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1; }
+.sites button, .traits button { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0; min-width: 0; width: 100%; border-radius: 14px; padding: .25em .7em; font-size: .86em; text-align: left; }
+.sites button.on, .traits button.on { background: #ffb34733; border-color: #ffb347; }
+.sites button.shut { opacity: .55; }
+.stars { display: inline-flex; gap: 1px; }
+.siteCard { border: 1px solid #ffd98a33; border-radius: 14px; padding: 6px 10px; margin: .5em 0; }
+.siteCard .supply { color: #ffb347; opacity: 1; font-weight: 700; }
+.traits { display: grid; gap: 5px; }
+.traits button { justify-content: flex-start; }
+.traits button span, .entry span { display: flex; flex-direction: column; min-width: 0; }
+.traits button i, .entry i { font-style: normal; font-weight: 400; font-size: .88em; opacity: .85; }
+.traits button:disabled { opacity: .5; border-style: dashed; }
+.guide { display: grid; gap: 6px; text-align: left; }
+.entry { display: grid; grid-template-columns: 34px 1fr; gap: 8px; align-items: start; font-size: .84em; }
+.entry.unmet { opacity: .45; }
+#map > div, #guide > div { max-width: 26em; }
+@media (min-aspect-ratio: 6/5) { #map > div, #guide > div { max-width: 44em; } .traits { grid-template-columns: 1fr 1fr; } .guide { grid-template-columns: 1fr 1fr; } }
+@media (max-height: 620px) { #end .marks { margin: .2em auto; } .mark { font-size: .76em; } .advice p { font-size: .78em; margin: .2em 0; } #card { font-size: .72em; min-height: 50px; } #card canvas#cardIcon { width: 36px; height: 36px; } }
+@media (max-height: 430px) { #end .marks { grid-template-columns: 1fr 1fr 1fr; max-width: none; } .mark { grid-template-columns: 22px 1fr; } .mark i { display: none; } }
+/* 0.3.1: the choice the status line asked for, and the signal while it is being taught */
+.pick.want { outline: 3px solid #ffe9a8; outline-offset: -3px; animation: want 1s ease-in-out infinite alternate; }
+@keyframes want { from { outline-color: #ffe9a8; } to { outline-color: #ffe9a844; } }
+@media (prefers-reduced-motion: reduce) { .pick.want { animation: none; } }
+#menuLab { margin-top: 10px; opacity: .85; }
+.warn { color: #ffd98a; font-weight: 700; }
+
+/* 0.3.1: captions under the top bar numbers, tabs on the map and the field guide, the signal hold as a ring */
+#hud .stat { position: relative; }
+#hud .stat small { position: absolute; left: 0; right: 0; top: calc(100% - 3px); text-align: center; font-size: 9.5px; line-height: 1; letter-spacing: .04em; text-transform: uppercase; opacity: .7; white-space: nowrap; pointer-events: none; }
+#hud .stat:first-child small { text-align: right; }
+#hud .memBox { margin-left: auto; }
+#hud .memBox small { left: auto; right: 0; text-align: right; } /* 0.3.2: the legend ends where the pictures end, clear of the pause button */
+#p_signal small { display: block; font-size: .78em; font-weight: 600; opacity: .8; line-height: 1; }
+#p_signal small:empty { display: none; }
+#hud .mem { margin-left: 0; }
+#hud .mem canvas { opacity: 1; }
+#hud .mem canvas[hidden] { display: none; }
+.tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: .3em 0 .5em; }
+.tabs .tab { margin: 0; padding: .3em .8em; font-size: .86em; border-radius: 14px; min-height: 40px; }
+.tabs .tab.on { background: #ffb34733; border-color: #ffb347; }
+.tabs .tab.back { opacity: .9; }
+#map > div, #guide > div { padding-bottom: 22px; }
+.quiet { opacity: .6; }
+#p_signal .fill { left: 50%; top: 4px; bottom: auto; width: 46px; height: 46px; transform: translateX(-50%); border-radius: 50%; background: conic-gradient(#ff8a4a var(--fill, 0%), #ffffff22 0); -webkit-mask: radial-gradient(circle, transparent 17px, #000 18px); mask: radial-gradient(circle, transparent 17px, #000 18px); }
+#hud .stat { min-height: 26px; }
+@media (max-height: 620px) {
+  #bodyMap { display: none; }
+  .tabs { gap: 4px; margin: .2em 0 .3em; } .tabs .tab { font-size: .74em; padding: .2em .6em; min-height: 36px; }
+  #map h2, #guide h2 { margin: .1em 0; font-size: 1.15em; }
+  .sites button { font-size: .8em; padding: .15em .6em; } .siteCard { font-size: .86em; } .siteCard p { margin: .25em 0; }
+  .guide { gap: 3px; font-size: .78em; } .entry canvas { width: 26px !important; height: 26px !important; }
+  #guideCount, #mapCount { margin: .1em 0; }
+  .sites { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; } .sites p { grid-column: 1 / -1; margin: .1em 0; } .sites button { min-height: 40px; flex-direction: column; align-items: flex-start; gap: 0; }
+  .siteCard .marks { margin: .2em auto; } #mapPlay { min-height: 42px; }
+  .siteCard .how, #marrowSub { display: none; } .traits { gap: 3px; } .traits button { font-size: .8em; padding: .2em .5em; min-height: 44px; } .traits button canvas { width: 24px !important; height: 24px !important; }
+}
+@media (max-width: 360px) { #hud .stat small { font-size: 8px; letter-spacing: 0; } #memCap { display: none; } }
+/* 0.3.1: a phone held sideways: the map's places in one row, a place's marks in one row, the rule line dropped */
+@media (max-height: 430px) {
+  .sites { grid-template-columns: 1fr 1fr 1fr; } .sites p { display: none; }
+  .siteCard { padding: 4px 10px; } .siteCard .small:not(.supply):not(.lock) { display: none; } .siteCard .marks { grid-template-columns: 1fr 1fr 1fr; max-width: none; }
+  #mapCount, #guideCount { display: none; }
+}
+/* 0.3.2: on a short screen the win card scrolls; the marrow button comes before Play again so it is seen without scrolling */
+@media (max-height: 620px) { #endNext, #endRetry { order: 0; } #endMarrow { order: 1; } #endAgain { order: 2; } }
