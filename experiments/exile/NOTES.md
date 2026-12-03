@@ -12,6 +12,10 @@ A third-person prototype made in Unity, to decide whether the idea is worth more
 
 Not checked by `kit/check/phone.mjs`. Touch play was checked by hand-written Playwright runs with a phone profile, not on a real phone.
 
+## 0.9.4: harvest camera, edges, quality of life (2026-12-03)
+
+Fixes from the owner's play: trees no longer vanish as you harvest them. The camera moves in past a neighbouring tree instead, and the tree you are cutting stays solid. A fallen lancer's horse lies on the ground. The map edges are faceted rock, and the camera stays out of it. The menu pages no longer repeat. Look sensitivity and the camera mode are in Options. Rendering uses about 35% fewer draw calls. Opening, rank and campaign outcomes match 0.9.3 on the tested seeds. Wild animals and outlaws close by now block healing and fast travel, the barracks cap counts barracks trainees, and sword hits need the target within reach in height. Not yet tested on a real phone.
+
 ## 0.9.3: characters, motion and effects (2026-12-01)
 
 Skinned characters with walk, ride, swing, block, hit and death motion; riders sit an animated saddle and bodies come to rest on clear ground. Blade trails, contact sparks, embers, hearth smoke and hoof dust. Damage numbers ride on the struck character. A stationary fight frames over a shoulder and fades props that block it. Menu > Options > Picture: Classic (default) or Painted, Effects Full or Light (for phones), and an experimental Woodcut look, off by default; the choices are kept and recorded. On phones Block and Roll share the bottom row. No balance or rule changes. Download grew by about 0.4 MB. Built from exile-unity PR 26.
