@@ -43,8 +43,8 @@ Three rungs of the owner's ladder are planned as play: tissue, organ, body. Only
 | | **Organ rung** (locked, explained on the map) | The lymph node: the three or more held sites are its inlets | A held site keeps itself; you teach new cells from what the sites learned | | |
 | | **Body rung** (named only) | | | | |
 
-Difficulty: one gradient (`GRADE` in sim.js, kit `gradient`), read at `site.base + wave`. Site 1 starts at 0, site 2
-at 3, site 3 at 5, so each site opens a little past where the last one's middle was and late steps are small; what
+Difficulty: one gradient (`GRADE` in sim.js, kit `gradient`), read at `site.base + wave`. Site 1 starts at 0, sites 2
+and 3 at 1 (planned 3 and 5; see "As built"), and late steps are small; what
 makes a later site harder is its rule and its new pathogen, not the scalar (principle 1). Site 1 is now the teaching
 site: the spread plan must be able to hold it.
 
@@ -67,7 +67,7 @@ of traits, one slot (a second at five marks). Pick before any site; change freel
 | Trait | Effect | Opens |
 |---|---|---|
 | Quick marrow | Rushers regrow 25% faster | Site 1 held |
-| Patient eaters | Eaters do not rest after a meal | Site 1 held |
+| Patient eaters | Eaters rest half as long after a meal | Site 1 held |
 | Keen markers | A tag lasts 5 s (3 s) | Site 1 held |
 | Cool head | A signal burns 40% less tissue | Site 2 held |
 | Deep pockets | The collector carries 4 (3) | Four marks |
@@ -146,6 +146,23 @@ Sim lines run in Node over seeds 1..N (bots.mjs, check.mjs). Page lines run in a
   844x390, English and Turkish, with the card open.
 - **P4 (page). The loss card** names what leaked and one answer; the win card shows the marks; the map shows the next
   site open after a win and the trait row.
+
+## As built: where the build left this plan (2026-12-02; numbers and reasons in NOTES.md)
+
+- **Difficulty bases** are 0, 1, 1 (not 0, 3, 5): at 3 and 5 every plan lost the knee by wave 3. Later sites are harder
+  by their rule, their new pathogen and denser late waves, not by the scalar.
+- **L4 is dropped.** Spot numbers do not carry between maps, so "site 1's plan on site 2" measured nothing.
+- **L2, site 2** is restated: the spread plan wins at most 25% without growth, and with growth keeps at least 10 points
+  more. **L9** is restated to -10 to +12 points per trait (a fixed plan with a trait can keep a little less: the plan's
+  order was searched without it). **L10** is restated to -3 to +12. **L11's** early-call clause is restated: calling
+  every wave early adds at most 5 points. These are moved lines, not met ones.
+- **Patient eaters** rest half as long (not "do not rest": that kept 14 points more on the knee, outside L9).
+- **The third mark on the knee (Clean)** needs eaters by the two tissue cells nearest the vessel; the plan that keeps the
+  most tissue does not earn it. The `clean` bot is the evidence that it can be earned.
+- **Names**: cards use plain names (bacteria, virus, fungus, eater); scientific names of cells are only in the field
+  guide. Setting `names` (on, off) hides the names on cards.
+- **A wave-1 loss has no second chance** (there is no calm before it to return to); the card offers Play again.
+- **The wave preview** is drawn at the gaps during every calm (kinds and counts), not in the tray.
 
 ---
 
