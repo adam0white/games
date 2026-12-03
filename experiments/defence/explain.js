@@ -1,6 +1,6 @@
 // Body Defence: what the cards say, worked out from the rules. Pure (no window), so check.mjs can hold every claim
 // against the sim. The page turns the keys into words (words.js) and pictures (art.js).
-import { VERSUS, FOES, COST, GROW, RANGE, SITES, poolFacts, signalCost, SIGNAL, LEAN, WHOLE, nextWave, at, laneLength, rangeOf, wavesOf, waveCount, worth, swapCost, sellFor, canSell, canSignal, signalOpen, signalFree, done, TPS } from './sim.js';
+import { VERSUS, FOES, COST, GROW, RANGE, SITES, poolFacts, signalCost, SIGNAL, LEAN, WHOLE, nextWave, at, laneLength, rangeOf, wavesOf, waveCount, worth, swapCost, sellFor, canSell, canSignal, signalOpen, signalFree, done, TPS, mendable, mendCost, mendGain } from './sim.js';
 
 // A kind's card: which of this site's pathogens it is for (2 in VERSUS) and which it cannot touch (0).
 export function versus(kind, siteId) {
@@ -35,7 +35,8 @@ export function losses(r) {
   if (r.scars) out.push({ what: 'scar', n: r.scars * 2 });
   if (r.tissue === undefined || r.raw) { if (r.burned >= 1) out.push({ what: 'burn', n: Math.round(r.burned) }); return out.sort((a, b) => b.n - a.n); }
   if (r.burned > 0) out.push({ what: 'burn', n: r.burned });
-  const gone = r.tissue - r.left; let over = out.reduce((a, b) => a + b.n, 0) - gone;
+  // 0.4.0: tissue mended back is not a loss undone in these parts: they sum to all that was lost, and the card's Mended row says what came back
+  const gone = r.tissue - r.left + (r.mended ?? 0); let over = out.reduce((a, b) => a + b.n, 0) - gone;
   if (over > 1e-9) { const last = out.find(o => o.what === r.lastLeak) ?? [...out].sort((a, b) => b.n - a.n)[0]; if (last) { const cut = Math.min(last.n, over); last.n -= cut; over -= cut; } }
   // largest remainder: whole numbers that sum to the whole
   const whole = Math.round(gone), floor = out.map(o => Math.floor(o.n + 1e-9)); let left = whole - floor.reduce((a, b) => a + b, 0);
@@ -239,7 +240,18 @@ export function sinceTry(r) {
   const f = r.from; if (!f) return r;
   const leakBy = {}; for (const k of Object.keys(r.leakBy)) leakBy[k] = Math.max(0, r.leakBy[k] - (f.leakBy?.[k] ?? 0));
   const leakAt = {}; for (const k of Object.keys(r.leakAt ?? {})) { const n = r.leakAt[k] - (f.leakAt?.[k] ?? 0); if (n > 0) leakAt[k] = n; }
-  return { ...r, leakBy, leakAt, called: Math.max(0, r.called - (f.called ?? 0)), faded: Math.max(0, r.faded - (f.faded ?? 0)), scars: Math.max(0, r.scars - f.scars), burned: Math.max(0, r.burned - f.burned), signals: r.signals - f.signals, gathered: r.gathered - f.gathered, seconds: r.seconds - f.tick / TPS, tissue: f.vit, whole: r.tissue };
+  return { ...r, leakBy, leakAt, called: Math.max(0, r.called - (f.called ?? 0)), faded: Math.max(0, r.faded - (f.faded ?? 0)), scars: Math.max(0, r.scars - f.scars), mends: Math.max(0, (r.mends ?? 0) - (f.mends ?? 0)), mended: Math.max(0, (r.mended ?? 0) - (f.mended ?? 0)), burned: Math.max(0, r.burned - f.burned), signals: r.signals - f.signals, gathered: r.gathered - f.gathered, seconds: r.seconds - f.tick / TPS, tissue: f.vit, whole: r.tissue };
+}
+// 0.4.0 Mend. When the board is full and fully grown, protein has one more use: the page rings a tissue cell and says
+// what mending it costs. Between waves a scarred cell comes first (it gives 2 back and feeds again). While a wave walks
+// a whole cell comes first: a scar made whole can be taken again by the viruses still on the path. Among equals, the
+// cell whose next gift is furthest off. { h, cost, gain, can } or null.
+export function mendHint(s) {
+  if (!s || done(s) || s.opts.classic || s.opts.noMend || s.wave < 1 || s.pools.some(p => !p || p.lv < 2)) return null;
+  const cells = s.hosts.map((_, h) => h).filter(h => mendable(s, h)); if (!cells.length) return null;
+  const scar = h => (s.hosts[h].inf === 3) === (s.phase === 'calm') ? 1 : 0;
+  const h = cells.sort((a, b) => scar(b) - scar(a) || s.hosts[b].timer - s.hosts[a].timer || a - b)[0];
+  return { h, cost: mendCost(s), gain: mendGain(s, h), can: s.prot >= mendCost(s) };
 }
 // The tissue kept, as the end card shows it: whole numbers, and the share of those same numbers (30 of 32 is 94%).
 export const keptOf = r => { const a = Math.max(0, Math.ceil(r.left - 1e-9)) || 0, b = r.tissue; return { a, b, p: a / b }; };

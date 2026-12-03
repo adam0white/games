@@ -4,6 +4,7 @@ import {
   newRun, step, act, done, result, toSave, fromSave, fromOldSave, retry, canRetry, hopeless, retryAt, canOpen, canGrow, canSignal, signalOpen, memoryOf, canCall, callBonus,
   zonesNow, siteFor, waveCount, branching, nextWave, openLanes, foeRadius, breathAt, waiting, ringOf, carryOf, signalFree, rangeOf, scarIn, SCAR_COST,
   COST, GROW, ALL_KINDS, TPS, DT, SAVE_KEY, RUN_KEY, SIGNAL, HOME, COLLECTOR, ORDER, SITES, signalRate, canSell, canSwap, sellFor, swapCost, signalCost,
+  mendable, mendCost, mendGain, owedOf, MEND,
 } from './sim.js';
 import * as camp from './campaign.js';
 import * as explain from './explain.js';
@@ -21,7 +22,7 @@ import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { home } from '../kit/home.js';
 
-const VERSION = '0.3.3';
+const VERSION = '0.4.0';
 playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const $ = id => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -206,7 +207,7 @@ const strayDrop = () => hintsOn() && !aimed && s.wave >= 1 ? s.drops.find(d => d
 
 function beginRun(id = camp.nextSite(C)) {
   if (!camp.open(C, id)) id = camp.nextSite(C);
-  s = newRun((Date.now() ^ (Math.random() * 1e9)) >>> 0, { traits: camp.chosen(C), supply: camp.supplyFor(C, id), ...(C.seen.signal ? {} : { teach: true }) }, id);
+  s = newRun((Date.now() ^ (Math.random() * 1e9)) >>> 0, { traits: camp.chosen(C), supply: camp.supplyFor(C, id), ...(camp.sentFor(C, id) ? { sent: camp.sentFor(C, id) } : {}), ...(C.seen.signal ? {} : { teach: true }) }, id);
   runRefused = false; // the player starts new: this is the one write over a refused run
   dropOld(); writeCheckpoint(s); storeCamp(); enterPlay(true);
 }
@@ -241,7 +242,7 @@ function enterPlay(fresh) {
   show('play'); ringAt = null;
   // 0.3.2: each place says its own tissue as its own, so a smaller number does not read as damage carried over
   if (fresh && !s.opts.classic) toast(t('ownTissue', { site: t('site_' + s.site), n: here.vit }));
-  rec.start({ ...opts.snapshot(), v: VERSION, seed: s.seed, wave: s.wave, fresh: !!fresh, lang: lang(), site: s.site, traits: (s.opts.traits ?? []).join('+'), supply: s.opts.supply ?? 0, classic: !!s.opts.classic, retries: s.stats.retries ?? 0 });
+  rec.start({ ...opts.snapshot(), v: VERSION, seed: s.seed, wave: s.wave, fresh: !!fresh, lang: lang(), site: s.site, traits: (s.opts.traits ?? []).join('+'), supply: s.opts.supply ?? 0, sent: s.opts.sent ?? 0, classic: !!s.opts.classic, retries: s.stats.retries ?? 0 });
   fx('enter', fresh ? voice.wave : voice.button, () => bump('#statusLine'));
 }
 
@@ -294,6 +295,8 @@ function handle(e) {
     case 'call': fx('call', voice.wave, () => { bump('#prot'); bump('#statusLine'); }); rec.event('call', { wave: s.wave, bonus: e.bonus, over: e.over ? 1 : 0 }); break;
     case 'infect': fx('infect', voice.infect, null); say(t('say_infect')); once('infect', t('tellInfect')); break;
     case 'cleanse': fx('cleanse', voice.cleanse, () => { const h = s.hosts[e.h]; at(h.x, h.y, '#ffffff', 10, 30, 0.6); }); say(t('say_cleanse')); break;
+    case 'mend': fx('mend', voice.cleanse, () => { const h = s.hosts[e.h]; at(h.x, h.y, '#ffe9c8', 12, 34, 0.7); }); toast(t(e.gain <= 0 ? 'mendedSay0' : e.now ? 'mendedSay' : 'mendedLater', { g: loose(e.gain), n: mendCost(s) })); rec.event('mend', { wave: s.wave, cost: e.cost, gain: e.gain, scar: e.scar, n: s.stats.mends }); break;
+    case 'mended': fx('mended', voice.cleanse, () => bump('#vit')); toast(t('mendedBack', { n: loose(e.n) })); break;
     case 'scar': fx('scar', voice.scar, () => bump('#vit')); once('scar', t('tellScar', { n: SCAR_COST })); break;
     case 'won': case 'lost': finish(); break;
   }
@@ -306,7 +309,7 @@ const loose = x => new Intl.NumberFormat(lang(), { maximumFractionDigits: 2 }).f
 const pct = x => new Intl.NumberFormat(lang(), { style: 'percent' }).format(x);
 function shakeTray() { for (const b of document.querySelectorAll('.pick')) if (!b.hidden) { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); } }
 
-let advice = [], newTraits = [], retryTip = null; const told = {};
+let advice = [], newTraits = [], retryTip = null, sentWas = 0; const told = {};
 const adviceLine = a => { const text = a.foe ? t('adv_' + a.key, { n: num(Math.round(a.n)), foe: t('k_' + a.foe), kind: t('open_' + a.kind), side: a.side ? t('side_' + a.side) : '' }) : t('adv_' + a.key, { n: num(Math.round(a.n)) }); return text.charAt(0).toLocaleUpperCase(lang()) + text.slice(1); };
 function finish() {
   const r = result(s);
@@ -314,9 +317,10 @@ function finish() {
   advice = explain.advise(explain.sinceTry(r), told[r.site] ?? []); if (r.lost) told[r.site] = [...(told[r.site] ?? []), ...advice.map(a => a.key)];
   prefs.runs++; if (r.won) prefs.wins++; prefs.best = Math.max(prefs.best, r.won ? r.kept : 0); storePrefs();
   const before = camp.TRAITS.filter(tr => camp.traitOpen(C, tr));
-  gained = camp.record(C, r); storeCamp(); // storeCamp joins what another tab earned meanwhile
+  sentWas = camp.sentBy(C, r.site); gained = camp.record(C, r); storeCamp(); // storeCamp joins what another tab earned meanwhile
   newTraits = camp.TRAITS.filter(tr => camp.traitOpen(C, tr) && !before.includes(tr));
   for (const m of gained) rec.event('mark', { site: r.site, mark: m === 'third' ? site().third : m });
+  if (r.won && ORDER[ORDER.indexOf(r.site) + 1]) rec.event('sent', { site: r.site, n: camp.sendOf(r.prot), unspent: Math.floor(r.prot) });
   const { pools, ...flat } = r;
   rec.end(r.won ? 'won' : 'lost', { ...flat, v: VERSION, marks: Object.keys(r.marks).filter(m => r.marks[m]).length, gained: gained.length, advice: advice.map(a => a.key).join('+'), seed: s.seed, seconds: Math.round(r.seconds), played: Math.round((performance.now() - (playAt ?? loadAt)) / 1000) });
   // a lost run that still has its second chance stays stored (phase lost), so a reload on the end card keeps the offer
@@ -349,10 +353,13 @@ function endCard(r) {
   $('endAdvice').replaceChildren(...advice.map(a => el('p', null, adviceLine(a))));
   const m = Math.floor(tr.seconds / 60), sec = Math.round(tr.seconds % 60);
   // the share is the share of the numbers shown: 30 of 32 is 94%
-  const kept = explain.keptOf(r), left = kept.a, rows = [...(tried ? [['tryFrom', t('tryFromTo', { a: Math.ceil(tr.tissue - 1e-9), b: left })]] : []), ['kept', t('keptOf', { a: kept.a, b: kept.b, p: pct(kept.p) })], ['signalsRow', tr.burned > 0 ? t('signalsCost', { n: tr.signals, b: loose(Math.round(tr.burned * 10) / 10) }) : num(tr.signals)], ['gathered', num(tr.gathered)], ['time', t('minutes', { m, s: sec })]];
+  const kept = explain.keptOf(r), left = kept.a, rows = [...(tried ? [['tryFrom', t('tryFromTo', { a: Math.ceil(tr.tissue - 1e-9), b: left })]] : []), ['kept', t('keptOf', { a: kept.a, b: kept.b, p: pct(kept.p) })], ...(tr.mended > 0 ? [['mendedRow', t('mendedOf', { n: loose(tr.mended), m: tr.mends })]] : []), ['signalsRow', tr.burned > 0 ? t('signalsCost', { n: tr.signals, b: loose(Math.round(tr.burned * 10) / 10) }) : num(tr.signals)], ['gathered', num(tr.gathered)], ['time', t('minutes', { m, s: sec })]];
   $('results').replaceChildren(...rows.flatMap(([k, v]) => [el('span', null, t(k)), el('b', null, v)]));
   const sends = r.won && next ? camp.supplyFor(C, next) : 0;
   $('endSends').textContent = sends ? t('sends', { site: name, n: sends, next: t('site_' + next) }) : '';
+  // 0.4.0 sent ahead: its own line, with the sum (what was unspent, what goes on, the rule); a poorer replay takes nothing back
+  const goes = camp.sendOf(r.prot), unspent = Math.floor(r.prot);
+  $('endSent').textContent = r.won && next ? (goes < sentWas ? t('sentKept', { p: unspent, n: goes, m: sentWas }) : goes > 0 ? t('sentLine', { p: unspent, n: goes, next: t('site_' + next) }) : t('sentNone', { p: unspent, next: t('site_' + next) })) : '';
   $('endNext').hidden = !(r.won && next); if (next) $('endNext').textContent = t('next', { site: t('site_' + next) });
   // a second chance the place's plan itself would lose from (too little tissue held when that wave began) is not
   // offered: the place's start is, and the card says why
@@ -415,6 +422,7 @@ function draw(tn) {
   art.collector(g, s, tt, !!strayDrop() || restGhost(), ringAt, restGhost() ? t('restHere') : null);
   if (tp !== null && sel !== tp) { const q = s.pools[tp]; art.inspectRing(g, q.x, q.y, 30, tt); }
   else if (w?.swap && s.pools[w.n]) { const q = s.pools[w.n]; art.inspectRing(g, q.x, q.y, 30, tt); } // the pool to change
+  if (!inspect && sel === null && playing()) { const mh = mendTip(); if (mh?.can) { const q = s.hosts[mh.h]; art.inspectRing(g, q.x, q.y, 16, tt); } }
   if (inspect) { const f = inspect.fid ? s.foes.find(x => x.id === inspect.fid) : null; art.inspectRing(g, f?.x ?? inspect.x, f?.y ?? inspect.y, inspect.r, tt); }
   sparks = sparks.filter(q => tn - q.t0 < q.life); art.sparks(g, sparks, tn);
   if (tn - flash < 0.4) { g.fillStyle = `rgba(255,60,60,${0.3 * (1 - (tn - flash) / 0.4)})`; g.fillRect(0, 560, 360, 40); }
@@ -492,9 +500,20 @@ function drawCard() {
 }
 
 // A held finger asks what is under it. The answer is a card and a ring; nothing in the run changes.
+// 0.4.0 Mend: what the tissue cell's card says about mending it, and which cell the tray's Mend button is for
+function mendWords(h) {
+  const q = s.hosts[h]; if (s.opts.classic || s.wave < 1 || done(s)) return '';
+  if (q.inf === 1 || q.inf === 2) return t('i_mend_taken');
+  const owed = owedOf(s) > 0 ? t('i_mend_owed', { n: loose(owedOf(s)) }) : '';
+  if (!mendable(s, h)) return owed || t('i_mend_full');
+  const g = mendGain(s, h), n = mendCost(s), w = t(s.phase === 'calm' ? 'mendNow' : 'mendWave');
+  return [q.inf === 3 ? t(g > 0 ? 'i_mend_scar' : 'i_mend_scar0', { n, g: loose(g), w }) : t('i_mend', { n, g: loose(g), w }), owed].filter(Boolean).join(' ');
+}
+const mendAt = () => s && sel === null && inspect?.what === 'host' && Number.isInteger(inspect.h) && mendable(s, inspect.h) ? inspect.h : null;
+const mendTip = () => s && hintsOn() ? explain.mendHint(s) : null;
 function look(cx, cy) {
   const w = toWorld(cx, cy), near = (x, y) => Math.hypot(x - w.x, y - w.y);
-  let what = null, card = null, x = w.x, y = w.y, r = 14, fid = null;
+  let what = null, card = null, x = w.x, y = w.y, r = 14, fid = null, hi = null;
   const f = s.foes.filter(q => !q.dead && !q.gone).map(q => [near(q.x, q.y) - foeRadius(q), q]).sort((a, b) => a[0] - b[0])[0];
   const h = s.hosts.map(q => [near(q.x, q.y), q]).sort((a, b) => a[0] - b[0])[0];
   if (f && f[0] <= 14) {
@@ -502,7 +521,7 @@ function look(cx, cy) {
     what = q.k; fid = q.id; r = foeRadius(q);
     card = { icon: k, title: '', text: t('i_' + k), by: explain.answers(q.k, s.site), more: [t('i_health', { a: Math.ceil(q.hp), b: Math.ceil(q.max) }), mem > 1.005 ? t('i_known', { n: Math.round((mem - 1) * 100) }) : '', q.tag > s.tick ? t('i_tagged') : ''].filter(Boolean).join(' · ') };
     meet([q.k === 'coc' ? 'clu' : q.k], true);
-  } else if (h && h[0] <= 22) { const q = h[1]; what = 'host'; x = q.x; y = q.y; r = 16; const reach = explain.hostReach(s, s.hosts.indexOf(q)), left = scarIn(s, q); card = { icon: 'tissue', title: '', text: t(q.inf === 3 ? 'i_host_scar' : q.inf ? 'i_host_inf' : 'i_host'), more: q.inf === 3 ? '' : [left !== null ? t('i_host_in', { n: Math.ceil(left), cost: SCAR_COST }) : '', t(reach.state === 'eater' ? 'i_host_reach' : reach.state === 'spot' ? 'i_host_noreach' : 'i_host_never')].filter(Boolean).join(' '), by: q.inf === 1 || q.inf === 2 ? ['eat'] : null }; rec.event('look_cell', { taken: q.inf === 1 || q.inf === 2, reach: reach.state }); }
+  } else if (h && h[0] <= 22) { const q = h[1]; what = 'host'; x = q.x; y = q.y; r = 16; hi = s.hosts.indexOf(q); const reach = explain.hostReach(s, s.hosts.indexOf(q)), left = scarIn(s, q); card = { icon: 'tissue', title: '', text: t(q.inf === 3 ? 'i_host_scar' : q.inf ? 'i_host_inf' : 'i_host'), more: q.inf === 3 ? mendWords(hi) : [mendWords(hi), left !== null ? t('i_host_in', { n: Math.ceil(left), cost: SCAR_COST }) : '', t(reach.state === 'eater' ? 'i_host_reach' : reach.state === 'spot' ? 'i_host_noreach' : 'i_host_never')].filter(Boolean).join(' '), by: q.inf === 1 || q.inf === 2 ? ['eat'] : null }; rec.event('look_cell', { taken: q.inf === 1 || q.inf === 2, reach: reach.state }); }
   else if (near(s.col.x, s.col.y) <= 20) { what = 'col'; x = s.col.x; y = s.col.y; card = { icon: 'col', title: '', text: t('i_col', { n: carryOf(s) }) }; }
   else if (s.drops.some(d => near(d.x, d.y) <= 14)) { const d = s.drops.find(q => near(q.x, q.y) <= 14); what = 'drop'; x = d.x; y = d.y; r = 6; card = { icon: 'protein', title: '', text: t('i_drop', { n: COLLECTOR.dropLife }) }; }
   else if (near(HOME.x, HOME.y) <= HOME.r + 4) { what = 'home'; x = HOME.x; y = HOME.y; r = HOME.r; card = { icon: 'protein', title: '', text: t('i_home') }; }
@@ -515,7 +534,7 @@ function look(cx, cy) {
     card = !open ? { icon: 'knit', title: '', text: t('knit') } : { icon: here.rule === 'breath' ? 'breath' : here.rule === 'knit' ? 'knit' : 'bac', title: '', text: [t('rule_' + here.id), breath].filter(Boolean).join(' '), chips: next ? next.filter(e => e.lanes.includes(lane)).map(e => ({ k: e.k, n: e.n })) : null };
   }
   if (!card) return;
-  inspect = { what, card, x, y, r, fid, until: performance.now() + INSPECT_SHOW_MS }; lastHud = '';
+  inspect = { what, card, x, y, r, fid, h: hi, until: performance.now() + INSPECT_SHOW_MS }; lastHud = '';
   rec.event('inspect', { what, wave: s.wave });
   fx('inspect', voice.look, null);
 }
@@ -527,17 +546,18 @@ let lastHud = '';
 function hud() {
   const here = site(), vit = Math.ceil(s.vit), burning = zonesNow(s).length > 0, secs = Math.max(0, Math.ceil((s.next - s.tick) / TPS));
   const breath = here.rule === 'breath' && s.phase === 'wave' ? ` · ${t(breathAt(s) >= 1 ? 'breathIn' : 'breathOut')}` : '';
-  const w = want(), tp = teachPool(), holds = waiting(s);
+  const w = want(), tp = teachPool(), holds = waiting(s), mh = mendTip(), ma = mendAt();
   const foeWord = k => t('k_' + (k === 'coc' ? 'clu' : k));
   const prompt = holds ? t('placeFirst', { kind: t('open_' + (w?.kind ?? 'rush')), foe: foeWord(w?.why ?? 'bac') }) : tp !== null ? t(guided() ? 'teachWait' : 'teachSignal')
     : w && !w.first && !w.mute ? (w.why === 'host' ? t('need_host') : w.swap ? t(s.prot >= w.cost ? 'need_swap' : 'need_swap_short', { foe: foeWord(w.why), kind: t('open_' + w.kind), n: w.cost, miss: w.cost - s.prot })
       : w.later ? t('need_later', { foe: foeWord(w.why), kind: t('open_' + w.kind), n: explain.brief(s.site).find(b => b.foe === w.why)?.wave ?? s.wave + 1 }) : t(w.edge ? 'need_foe_edge' : 'need_foe', { foe: foeWord(w.why), kind: t('open_' + w.kind) }))
-    : spare() ? t('spare') : '';
+    : mh?.can ? t('mendHint', { n: mh.cost, g: loose(mh.gain) }) : spare() ? t('spare') : '';
+  if (mh?.can) once('mend', t('tellMend', { cap: MEND.cap }));
   if (callArm >= 0 && (!callArmed() || !canCall(s) || sel !== null)) callArm = -1;
   const status = callArmed() ? t('callSure', { w: s.wave + 1, n: callBonus(s) }) : prompt ? prompt : s.phase === 'calm' ? t(s.wave === 0 ? 'firstIn' : 'nextIn', { n: secs }) + (canCall(s) ? ` · ${callBonus(s) > 0 ? t('callNow', { n: callBonus(s) }) : t('callFree')}` : '') : canCall(s) ? t('callOver', { w: s.wave + 1, n: callBonus(s) }) : t('holding', { n: s.wave }) + breath;
   drawCard();
   $('status').classList.toggle('call', canCall(s)); $('status').setAttribute('aria-disabled', String(!canCall(s)));
-  const key = [vit, burning, canCall(s), s.prot, s.wave, s.phase, sel, JSON.stringify(pending), status, lang(), secs, holds, tp, Math.round(s.stats.burned * 10), w?.n, w?.kind, w?.swap, guided(), ...s.pools.map(p => p ? p.kind + p.lv + (p.cd > s.tick ? Math.ceil((p.cd - s.tick) / TPS) : 0) : '-'), Object.values(s.mem).map(m => m > 0).join()].join('|');
+  const key = [vit, burning, canCall(s), s.prot, s.wave, s.phase, sel, ma, ma === null ? 0 : mendCost(s), JSON.stringify(pending), status, lang(), secs, holds, tp, Math.round(s.stats.burned * 10), w?.n, w?.kind, w?.swap, guided(), ...s.pools.map(p => p ? p.kind + p.lv + (p.cd > s.tick ? Math.ceil((p.cd - s.tick) / TPS) : 0) : '-'), Object.values(s.mem).map(m => m > 0).join()].join('|');
   if (key === lastHud) return; lastHud = key;
   // the bar is the number: the pale part is the tissue shown, the red part what signals have burned so far (the
   // caption says that number), the dark rest what pathogens and scars took
@@ -552,7 +572,8 @@ function hud() {
   $('dots').replaceChildren(...Array.from({ length: waveCount(s) }, (_, i) => el('i', i < s.wave - (s.phase === 'wave') ? 'done' : i === s.wave - 1 && s.phase === 'wave' ? 'now' : '')));
   const p = sel === null ? null : s.pools[sel], empty = sel !== null && !p;
   if ($('status').hidden && sel === null) statusBack = performance.now();
-  $('status').hidden = sel !== null;
+  $('status').hidden = sel !== null || ma !== null;
+  $('p_mend').hidden = ma === null; if (ma !== null) { $('p_mend').querySelector('.cost').textContent = mendCost(s); $('p_mend').classList.toggle('poor', s.prot < mendCost(s)); }
   // 0.3.3: with a pool chosen, Change shows the other kinds (each at what the change costs) and Sell
   const chg = !!p && changing() && canSell(s, sel);
   for (const k of ALL_KINDS) {
@@ -578,7 +599,7 @@ function hud() {
   // the signal's price in tissue is the number on its button
   if (p) { const wait = Math.ceil((p.cd - s.tick) / TPS); $('signalWord').textContent = wait > 0 ? t('signalWait', { n: wait }) : t('g_signal'); $('signalHold').textContent = wait > 0 ? '' : signalFree(s) ? t('signalFree') : t(burnt > 0 ? 'signalCostSoFar' : 'signalCostWord', { n: loose(Math.round(signalCost(s) * 10) / 10), b: loose(burnt) }); $('p_signal').classList.toggle('poor', wait > 0); $('p_signal').classList.toggle('want', tp !== null && tp === sel); }
 }
-art.icon($('p_swap').querySelector('canvas').getContext('2d'), 'branch', 80); art.icon($('p_sell').querySelector('canvas').getContext('2d'), 'protein', 80);
+art.icon($('p_swap').querySelector('canvas').getContext('2d'), 'branch', 80); art.icon($('p_mend').querySelector('canvas').getContext('2d'), 'tissue', 80); art.icon($('p_sell').querySelector('canvas').getContext('2d'), 'protein', 80);
 
 // ---------------------------------------------------------------- input
 const gaps = new Map();
@@ -655,6 +676,11 @@ for (const [id, br] of [['p_grow', 'a'], ['p_growb', 'b']]) $(id).addEventListen
 $('p_swap').addEventListener('click', () => {
   if (sel === null || !playing() || !s.pools[sel]) return;
   pending = changing() ? null : { t: 'change' }; lastHud = ''; fx('change', voice.select, null);
+});
+$('p_mend').addEventListener('click', () => {
+  const h = mendAt(); if (h === null || !playing()) return;
+  if (act(s, { t: 'mend', h })) { inspect = null; lastHud = ''; }
+  pump();
 });
 $('p_sell').addEventListener('click', () => {
   if (sel === null || !playing() || !s.pools[sel] || !changing()) return;
@@ -734,7 +760,8 @@ function mapLabels() {
     el('b', null, t('site_' + id)), el('p', 'small', t('rule_' + id)),
     el('div', 'marks', null, camp.MARKS.map(m => el('span', `mark${C.sites[id]?.[m] ? ' got' : ''}`, null, [pic(C.sites[id]?.[m] ? 'mark_on' : 'mark_off', 22), el('b', null, markName(id, m)), el('i', null, markHow(id, m))]))),
     ...(sup ? [el('p', 'small supply', t('supplyLine', { n: sup, site: t('site_' + ORDER[i - 1]) }))] : []),
-    el('p', 'small how', t('supplyHow')),
+    ...(camp.sentFor(C, id) ? [el('p', 'small supply', t('sentAhead', { n: camp.sentFor(C, id), site: t('site_' + ORDER[i - 1]) }))] : []),
+    el('p', 'small how', t('supplyHow') + (i < ORDER.length - 1 ? ' ' + t('sentHow') + (camp.sentBy(C, id) ? ' ' + t('sentSoFar', { n: camp.sentBy(C, id) }) : '') : '')),
     open ? go : el('p', 'small lock', t('lockedSite', { site: t('site_' + ORDER[i - 1]) })), warn,
   );
   const any = camp.TRAITS.some(tr => camp.traitOpen(C, tr)), mine = camp.chosen(C);

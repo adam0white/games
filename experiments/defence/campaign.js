@@ -12,6 +12,13 @@ export const TRAITS = ['quick', 'patient', 'keen', 'cool', 'deep'];
 export const TRAIT_OPENS = { quick: { site: 'gut' }, patient: { site: 'gut' }, keen: { site: 'gut' }, cool: { site: 'airway' }, deep: { marks: 4 } };
 export const SECOND_SLOT = 5;   // marks for a second trait
 export const SUPPLY_MAX = 3;
+// Sent ahead (0.4.0): protein left unspent when a place is held goes on to the next place, 1 for every 5, at most 6.
+// The place keeps the most it has ever sent (an optional field, `sent`, only there when it is above 0), so a poorer
+// replay never takes it back.
+export const SEND = { per: 5, cap: 6 };
+export const sendOf = (prot, all = false) => Math.max(0, all ? Math.min(60, Math.floor(prot)) : Math.min(SEND.cap, Math.floor((Number.isFinite(prot) ? prot : 0) / SEND.per)));
+const sentIn = x => Number.isFinite(x?.sent) ? Math.max(0, Math.min(SEND.cap, Math.floor(x.sent))) : 0;
+const withSent = (site, n) => { if (n > 0 && site.held) site.sent = n; else delete site.sent; return site; };
 // Everything the field guide can hold, in its order.
 export const GUIDE = ['eat', 'rush', 'mark', 'help', 'col', 'tissue', 'signal', 'memory', 'bac', 'vir', 'fun', 'cap', 'clu', 'breath', 'knit', 'branch'];
 
@@ -24,7 +31,7 @@ export function load(o) {
   for (const id of ORDER) {
     const x = o.sites[id]; if (x === undefined) continue;
     if (!obj(x) || MARKS.some(m => typeof x[m] !== 'boolean')) return null;
-    c.sites[id] = { held: x.held, whole: x.held && x.whole, third: x.held && x.third, best: Number.isFinite(x.best) ? Math.max(0, Math.min(1, x.best)) : 0, plays: Number.isFinite(x.plays) ? Math.max(0, Math.floor(x.plays)) : 0 };
+    c.sites[id] = withSent({ held: x.held, whole: x.held && x.whole, third: x.held && x.third, best: Number.isFinite(x.best) ? Math.max(0, Math.min(1, x.best)) : 0, plays: Number.isFinite(x.plays) ? Math.max(0, Math.floor(x.plays)) : 0 }, sentIn(x));
   }
   for (const k of GUIDE) if (o.seen[k] === true) c.seen[k] = true;
   c.runs = Number.isFinite(o.runs) ? Math.max(0, Math.floor(o.runs)) : 0;
@@ -48,6 +55,9 @@ export const nextSite = c => ORDER.find(id => !held(c, id)) ?? ORDER.at(-1);
 export const allHeld = c => ORDER.every(id => held(c, id));
 // What the site before sends along: one starting protein per mark there.
 export const supplyFor = (c, id) => { const i = ORDER.indexOf(id); return i > 0 ? Math.min(SUPPLY_MAX, marksAt(c, ORDER[i - 1])) : 0; };
+// What the place before sent ahead from its unspent protein (0 to 6), beside the marks' supply.
+export const sentFor = (c, id) => { const i = ORDER.indexOf(id); return i > 0 ? sentIn(c.sites[ORDER[i - 1]]) : 0; };
+export const sentBy = (c, id) => sentIn(c.sites[id]);
 export const slots = c => marksTotal(c) >= SECOND_SLOT ? 2 : 1;
 export const traitOpen = (c, tr) => { const o = TRAIT_OPENS[tr]; return !!o && (o.site ? held(c, o.site) : marksTotal(c) >= o.marks); };
 // The traits in use: those chosen that are open, at most as many as there are slots.
@@ -65,7 +75,7 @@ export function merge(mine, theirs) {
   const c = fresh();
   for (const id of ORDER) {
     const a = mine.sites[id], b = theirs.sites[id]; if (!a && !b) continue;
-    c.sites[id] = { held: !!(a?.held || b?.held), whole: !!(a?.whole || b?.whole), third: !!(a?.third || b?.third), best: Math.max(a?.best ?? 0, b?.best ?? 0), plays: Math.max(a?.plays ?? 0, b?.plays ?? 0) };
+    c.sites[id] = withSent({ held: !!(a?.held || b?.held), whole: !!(a?.whole || b?.whole), third: !!(a?.third || b?.third), best: Math.max(a?.best ?? 0, b?.best ?? 0), plays: Math.max(a?.plays ?? 0, b?.plays ?? 0) }, Math.max(sentIn(a), sentIn(b)));
   }
   for (const k of GUIDE) if (mine.seen[k] || theirs.seen[k]) c.seen[k] = true;
   c.runs = Math.max(mine.runs, theirs.runs);
@@ -77,7 +87,7 @@ export function record(c, r) {
   if (!Object.hasOwn(SITES, r.site)) return [];
   const was = c.sites[r.site] ?? { held: false, whole: false, third: false, best: 0, plays: 0 }, gained = [];
   const now = { ...was, plays: was.plays + 1 };
-  if (r.won) { for (const m of MARKS) if (r.marks[m] && !was[m]) { now[m] = true; gained.push(m); } now.best = Math.max(was.best, r.kept); }
+  if (r.won) { for (const m of MARKS) if (r.marks[m] && !was[m]) { now[m] = true; gained.push(m); } now.best = Math.max(was.best, r.kept); withSent(now, Math.max(sentIn(was), sendOf(r.prot))); }
   c.sites[r.site] = now; c.runs++;
   return gained;
 }

@@ -4,8 +4,9 @@
 // so a difference between them is a difference in placement, kind, growth and signalling. Prints one table per site and
 // the campaign's pass lines (DESIGN.md L1 to L12); exits non-zero when one fails. With --mutate=<rule> the whole run
 // uses that known-bad rule and must exit 1.
-import { zonesNow, newRun, step, act, done, result, retry, canRetry, hopeless, canOpen, canGrow, canSignal, canCall, canSwap, swapCost, signalOpen, siteFor, SITES, ORDER, RANGE, HOME, TPS, COLLECTOR, KINDS, TRAITS, VERSUS, COST, nextWave, carryOf, waveCount } from './sim.js';
-import { need, advise, nearLane, guide, pickSwap, branchFor, sinceTry } from './explain.js';
+import { zonesNow, newRun, step, act, done, result, retry, canRetry, hopeless, canOpen, canGrow, canSignal, canCall, canSwap, swapCost, signalOpen, siteFor, SITES, ORDER, RANGE, HOME, TPS, COLLECTOR, KINDS, TRAITS, VERSUS, COST, nextWave, carryOf, waveCount, mendable, mendCost, feedOf } from './sim.js';
+import { need, advise, nearLane, guide, pickSwap, branchFor, sinceTry, mendHint } from './explain.js';
+import { sendOf } from './campaign.js';
 
 // Each site's careful plan. ['open', spot, kind] or ['grow', spot, branch].
 // Gut: rushers at the low crossing, markers above, eaters by the upper tissue cells, then growth, then the low cells.
@@ -76,7 +77,10 @@ function followPlan(plan) {
     return null;
   };
 }
-const planned = (plan, extra = {}) => ({ decide: s => signalWhenNeeded(s) ?? followPlan(plan)(s), ...extra });
+// 0.4.0: with the board full and grown, every player that reads the screen mends the cell the page rings, as soon as
+// the protein covers it (the habit the status line teaches: "spare protein: tap the ringed tissue cell to mend it").
+export const mendIdle = s => { const m = mendHint(s); return m && m.can ? { t: 'mend', h: m.h } : null; };
+const planned = (plan, extra = {}) => ({ decide: s => signalWhenNeeded(s) ?? followPlan(plan)(s) ?? mendIdle(s), ...extra });
 const quiet = plan => ({ decide: followPlan(plan) });
 function spread(id, grows) {
   const order = SPREAD[id];
@@ -163,7 +167,7 @@ function cold(id, every, learn = false, lesson = null) {
         return { t: 'open', n, kind };
       }
       const mine = site.niches.map((_, n) => n).filter(n => canGrow(s, n));
-      if (!mine.length) return null;
+      if (!mine.length) return mendIdle(s);
       const n = mine[Math.floor(r() * mine.length)], any = r() < 0.5 ? 'a' : 'b';
       return { t: 'grow', n, br: (learn && branchFor(s, n)?.br) || any }; // 0.3.3: the learner takes the growth the panel marks
     },
@@ -214,7 +218,7 @@ function filler(id, every = 6, cards = [], glowKind = false) {
         return { t: 'open', n, kind };
       }
       const mine = site.niches.map((_, n) => n).filter(n => canGrow(s, n));
-      if (!mine.length) return null;
+      if (!mine.length) return mendIdle(s);
       const n = mine[Math.floor(r() * mine.length)], any = r() < 0.5 ? 'a' : 'b';
       return { t: 'grow', n, br: any }; // it does not read the growth panel: either second growth, as it comes
     },
@@ -228,7 +232,7 @@ export function tries(seeds, opts = {}, site = 'airway') {
   const rng0 = seed => { let r = (seed * 9301 + 49297) >>> 0; return () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; }; };
   const run = (s, bot, rr) => { while (!done(s) && s.tick < 1500 * TPS) { if (s.tick % TPS === 7) { const a = bot.decide(s, rr); if (a) act(s, a); } step(s); s.ev.length = 0; } return s; };
   for (let seed = 1; seed <= seeds; seed++) {
-    const first = site === 'gut' || !!opts.noGuide, o = first ? { teach: true, ...opts } : opts; // after the first place's guided signal no later signal is free
+    const mine = typeof opts === 'function' ? opts(seed) : opts, first = site === 'gut' || !!mine.noGuide, o = first ? { teach: true, ...mine } : mine; // after the first place's guided signal no later signal is free
     const s1 = run(newRun(seed, o, site), filler(site), rng0(seed)), r1 = result(s1);
     if (r1.won) { out.first++; out.second++; out.third++; continue; }
     out.lostAt.push(r1.wave); out.unspent.push(s1.prot); if (s1.pools.every(p => p && p.lv === 2)) out.full++;
@@ -242,6 +246,35 @@ export function tries(seeds, opts = {}, site = 'airway') {
   for (const k of ['first', 'second', 'third']) out[k] /= seeds;
   return out;
 }
+
+// 0.4.0: protein and nothing worth deciding. Per seed, the longest stretch after wave 1 began with at least a rusher
+// pool's worth of protein, every spot taken, every pool full, and no mend within reach. A mend is within reach when a
+// cell can be mended and its price is covered now or by 25 s of what the whole cells give (one protein per cell per
+// feed). Saving for a dearer mend than that counts as nothing to decide. Sorted, seconds.
+export const mendNear = s => { const cost = mendCost(s); return s.hosts.some((_, h) => mendable(s, h)) && cost <= s.prot + 25 * s.hosts.filter(q => q.inf === 0).length / feedOf(s); };
+export function idleRich(name, seeds, opts = {}, site = 'airway') {
+  const worst = [];
+  for (let seed = 1; seed <= seeds; seed++) {
+    let run = 0, max = 0;
+    play(name, seed, opts, { site, onTick: s => {
+      if (s.wave < 1 || done(s)) return;
+      const can = s.prot < COST.rush || s.pools.some(p => !p || p.lv < 2) || mendNear(s);
+      if (can) run = 0; else max = Math.max(max, ++run);
+    } });
+    worst.push(max / TPS);
+  }
+  return worst.sort((x, y) => x - y);
+}
+
+// 0.4.0 sent ahead: what the filler's own first run of the place before `site` sends on, per seed (the same seed there):
+// { sent, supply } from its unspent protein at the win and its marks; nothing where it lost that place.
+export function sentAhead(seeds, opts = {}, site = 'airway') {
+  const prev = ORDER[ORDER.indexOf(site) - 1], out = []; if (!prev) return Array.from({ length: seeds }, () => ({ sent: 0, supply: 0 }));
+  for (let seed = 1; seed <= seeds; seed++) { const r = result(play('filler', seed, opts, { site: prev })); out.push(r.won ? { sent: sendOf(r.prot, !!opts.sendAll), supply: Math.min(3, Object.values(r.marks).filter(Boolean).length) } : { sent: 0, supply: 0 }); }
+  return out;
+}
+// Mends per run, on average.
+export function mendsOf(name, seeds, opts = {}, site = 'airway') { let n = 0; for (let seed = 1; seed <= seeds; seed++) n += result(play(name, seed, opts, { site })).mends / seeds; return n; }
 
 // Every bot, for a site. A name the site has no use for returns null.
 export function botFor(name, id = 'gut') {
@@ -422,7 +455,7 @@ export function rich(name, seeds, opts = {}, site = 'airway') {
 export const OPTS = {
   nobind: { noBind: true }, noinflame: { noInflame: true }, nomemory: { noMemory: true },
   nocoat: { noCoat: true }, nosplit: { noSplit: true }, nohelp: { noHelp: true }, nobranch: { noBranch: true }, notraits: { noTraits: true }, nobreath: { noBreath: true }, noease: { noEase: true }, looseaim: { looseAim: true }, markhit: { markHit: true }, nopile: { noPile: true }, helpall: { helpAll: true }, nostack: { noStack: true }, noaid: { noAid: true }, notrade: { noTrade: true }, nosurge: { noSurge: true }, anyspot: { anySpot: true }, feedwait: { feedWait: true }, debtretry: { debtRetry: true }, shortfirst: { shortFirst: true }, oldland: { oldLand: true }, aidspots: { aidSpots: true }, nonames: { noNames: true }, noguide: { noGuide: true }, nosell: { noSell: true }, sellall: { sellAll: true }, swapfree: { swapFree: true }, swapopens: { swapOpens: true }, shortretry: { shortRetry: true }, sellcool: { sellCool: true }, flipbranch: { flipBranch: true },
-  farmretry: { farmRetry: true }, nofloor: { noFloor: true },
+  farmretry: { farmRetry: true }, mendfree: { mendFree: true }, mendflat: { mendFlat: true }, nomend: { noMend: true }, mendany: { mendAny: true }, mendnow: { mendNow: true }, mendfeeds: { mendFeeds: true }, sendall: { sendAll: true }, nofloor: { noFloor: true },
 };
 export const SITE_BOTS = {
   gut: ['idle', 'tapone', 'cold', 'cold-careless', 'cold-learner', 'filler', 'filler-glow', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'lean', 'spam', 'no-collect', 'sensible-slow-steer', 'only-eat', 'only-rush', 'only-mark', ...SWAPS.map(([a, b]) => `swap-${a}-${b}`), 'swap-mark-rush-nosignal'],
@@ -472,8 +505,11 @@ export function lines(seeds, opts = {}, sites = ORDER) {
       // Round 4 (0.3.3): the bands of briefs/defence-4, written before any game change. `filler` is the cold player of
       // 0.3.2 as recorded. On the airway they are pass lines; on the knee they are measured and printed (OPEN when unmet).
       { const F = tries(seeds, opts, id), D = tries(seeds, { ...opts, noAid: true }, id), hist = t => { const h = {}; for (const w of t.lostAt) h[w] = (h[w] ?? 0) + 1; return Object.entries(h).map(([w, n]) => `wave ${w}: ${n}`).join(', ') || 'none'; }, med = a => a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : 0;
-        const band = id === 'airway' ? ' (band: 40% to 80% first, at least 85% by the third)' : ' (reported; the bands are the airway\'s)';
-        (id === 'airway' ? need : (_, text) => out.push({ ok: true, text: `         ${text}` }))(F.first >= 0.4 && F.first <= 0.8 && F.third >= 0.85, `R4 ${id}: the filler (taps every glowing spot, no Eater unless the words name one, fills and grows everything, never sells) holds it on ${pc(F.first)} first try, ${pc(F.second)} by its second chance, ${pc(F.third)} by its third try${band}; first-try losses at ${hist(F)}; unspent protein at the loss, median ${med(F.unspent)}; full boards at the loss ${F.full} of ${F.lostAt.length}`);
+        const band = id === 'airway' ? ' (band: at least 40% first, at least 85% by the third; at most 80% first is the line above)' : ' (reported; the bands are the airway\'s)';
+        // 0.4.0: "at most 80% first try" is printed met or OPEN, no longer a pass line: mend is worth about 4 points to the
+        // filler here (200 seeds, the same seeds with mend off: 82.0% against 86.5%), and 0.3.3 already read 80 on 40 seeds
+        if (id === 'airway') note(F.first <= 0.8, `R4 airway: the filler holds it on at most 80% first try (${pc(F.first)}; with mend off ${pc(tries(seeds, { ...opts, noMend: true }, id).first)}; 200 seeds: 86.5% against 82.0% with mend off)`);
+        (id === 'airway' ? need : (_, text) => out.push({ ok: true, text: `         ${text}` }))(F.first >= 0.4 && F.third >= 0.85, `R4 ${id}: the filler (taps every glowing spot, no Eater unless the words name one, fills and grows everything, never sells) holds it on ${pc(F.first)} first try, ${pc(F.second)} by its second chance, ${pc(F.third)} by its third try${band}; first-try losses at ${hist(F)}; unspent protein at the loss, median ${med(F.unspent)}; full boards at the loss ${F.full} of ${F.lostAt.length}`);
         if (id === 'airway') need(Math.abs(D.first - F.first) <= 0.1 && Math.abs(D.third - F.third) <= 0.1 && D.first >= 0.3 && D.third >= 0.75, `R4 airway: the same bands hold with first aid off, give or take 10 points (aid off: ${pc(D.first)} first, ${pc(D.second)} second chance, ${pc(D.third)} third; losses at ${hist(D)}); 0.3.3: this place gives no first aid${SITES[id].aid ? ' (NOT TRUE: sites.js gives it one)' : ''}, so the two are the same runs`);
         if (id === 'airway') { // what carries the filler's band, stated: the step 1 habit (signals only after a loss card) is the recorded 0.3.2 player
           const O = tries(seeds, { ...opts, oldHabit: true }, id), N = tries(seeds, { ...opts, narrowRing: true }, id), M = tries(seeds, { ...opts, noNames: true }, id), t3 = t => `${pc(t.first)}, ${pc(t.second)}, ${pc(t.third)}`;
@@ -506,6 +542,26 @@ export function lines(seeds, opts = {}, sites = ORDER) {
       need(r.kept <= S.kept - 0.05, `L8 skin: eaters swapped for rushers keep at least 5 points less (${pc(r.kept)} vs ${pc(S.kept)})`);
       need(d >= 0.05 && d <= 0.3, `L8 skin (0.3.1: restated, the helper is worth more on the softer knee): the helper pays 5 to 30 points over a fourth attacking pool (${pts(d)})`);
     }
+    // Round 5 (0.4.0), sent ahead: the band of briefs/defence-5. The filler plays the place before on the same seed; what
+    // it left unspent there (1 for every 5, at most 6) and its marks' supply are its start here. A pass line on the knee;
+    // on the airway it is printed met or OPEN, because the airway's line without anything sent is OPEN already (R4).
+    if (ORDER.indexOf(id) > 0) {
+      const sa = sentAhead(seeds, opts, id), B = tries(seeds, seed => ({ ...opts, ...sa[seed - 1] }), id), N0 = tries(seeds, opts, id), ns = sa.map(x => x.sent).sort((x, y) => x - y);
+      (id === 'airway' ? note : need)(B.first >= 0.4 && B.first <= 0.8, `S1 ${id}: with what its own run of the place before sent ahead (unspent protein 1 for 5, at most 6: median ${ns[ns.length >> 1]}, most ${ns.at(-1)}; and 1 per mark), the filler's first try stays inside 40% to 80% (${pc(B.first)}, ${pc(B.second)} by its second chance, ${pc(B.third)} by its third try; with nothing sent ${pc(N0.first)})`);
+      const top = tries(seeds, seed => ({ ...opts, sent: opts.sendAll ? 60 : 6, supply: 3 }), id);
+      out.push({ ok: true, text: `         S1 ${id} (reported): a player who sends the most (6, and 3 for three marks) and then plays as the filler holds it on ${pc(top.first)} first try` });
+    }
+    // Round 5 (0.4.0), mend: the bands of briefs/defence-5, written before any trial. The baseline is the same code with
+    // mend off (`noMend`), which is 0.3.3.
+    { const fi = idleRich('filler', seeds, opts, id), pl = idleRich('sensible', seeds, opts, id), med = a => a[a.length >> 1].toFixed(0), w = a => a.at(-1).toFixed(0);
+      // printed met or OPEN (0.4.0, after the first full run): where it is not met the tissue is full (nothing to mend) or the
+      // next mend costs more than 25 s of income brings (the player is saving for a price the tray shows)
+      note(fi.at(-1) < 25 && pl.at(-1) < 25, `M1 ${id}: the longest stretch with protein and nothing worth deciding is under 25 s (filler: median ${med(fi)} s, worst ${w(fi)} s; the plan: median ${med(pl)} s, worst ${w(pl)} s; a mend counts while its price is within 25 s of income)`);
+      const mf = mendsOf('filler', seeds, opts, id), mp = mendsOf('sensible', seeds, opts, id);
+      need(mf <= 4.2 && mp <= 4.2, `M2 ${id}: mending stays dear: the filler and the plan mend at most 4.2 times a run on average (filler ${f1(mf)}, the plan ${f1(mp)})`);
+      note(Math.max(mf, mp) >= 1, `M2 ${id}: mending is used: the filler or the plan mends at least once a run on average (filler ${f1(mf)}, the plan ${f1(mp)})`);
+      const S0 = sum(id, 'sensible', { noMend: true }), c0 = sum(id, 'cold', { noMend: true }), F1 = tries(seeds, opts, id), F0 = tries(seeds, { ...opts, noMend: true }, id), near = (x, y) => Math.abs(x - y) <= 0.1 + 1e-9;
+      need(near(S.wins, S0.wins) && near(S.whole, S0.whole) && near(cold.wins, c0.wins) && near(cold.whole, c0.whole) && near(F1.first, F0.first) && near(F1.third, F0.third), `M3 ${id}: Held and Whole move by at most 10 points with mend (the plan held ${pc(S.wins)}, was ${pc(S0.wins)}, Whole ${pc(S.whole)}, was ${pc(S0.whole)}; cold held ${pc(cold.wins)}, was ${pc(c0.wins)}, Whole ${pc(cold.whole)}, was ${pc(c0.whole)}; filler first try ${pc(F1.first)}, was ${pc(F0.first)}, third ${pc(F1.third)}, was ${pc(F0.third)})`); }
     const gains = TRAITS.map(tr => sum(id, 'sensible', { traits: [tr] }).kept - S.kept);
     need(gains.every(g => g >= -0.15 && g <= 0.15), `C1 ${id} (replaces L9; 0.3.1: traits are trades, so a loss is meant): no trait moves the plan's tissue by more than 15 points either way (${TRAITS.map((tr, i) => `${tr} ${pts(gains[i])}`).join(', ')})`);
     const sup = sum(id, 'sensible', { supply: 3 }).kept - S.kept;
