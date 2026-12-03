@@ -1,11 +1,13 @@
 // Body Defence: the campaign between sites. Pure (no window): the page and check.mjs both use it.
-// One value under defence:campaign:v1: which sites are held and with which marks, the traits chosen in the marrow, and
-// what the field guide has met. Nothing here is ever spent: marks only add, a trait can be changed at any time, and no
-// field depends on the clock, so stepping away costs nothing.
+// defence:campaign:v1 holds the sites, marks, marrow traits and field guide. Marks also have individual award keys
+// so a writer that predates a mark cannot erase it. No campaign field depends on the clock.
 import { SITES, ORDER } from './sites.js';
 
 export const CAMPAIGN_KEY = 'defence:campaign:v1';
 export const CAMPAIGN_VERSION = 1;
+const AWARDS = 'defence:campaign:award:v1:';
+export const UNREADABLE = 'defence:campaign:unreadable:v1:';
+const CHALLENGE = 'defence:challenge:v1:';
 export const MARKS = ['held', 'whole', 'third'];
 export const TRAITS = ['quick', 'patient', 'keen', 'cool', 'deep'];
 // What opens a trait: a held site, or a count of marks.
@@ -33,8 +35,8 @@ export function load(o) {
   const c = fresh();
   for (const id of ORDER) {
     const x = o.sites[id]; if (x === undefined) continue;
-    if (!obj(x) || MARKS.some(m => typeof x[m] !== 'boolean')) return null;
-    c.sites[id] = withSent({ held: x.held, whole: x.held && x.whole, third: x.held && x.third, best: Number.isFinite(x.best) ? Math.max(0, Math.min(1, x.best)) : 0, plays: Number.isFinite(x.plays) ? Math.max(0, Math.floor(x.plays)) : 0 }, sentIn(x));
+    if (!obj(x) || typeof x.held !== 'boolean' || ['whole', 'third'].some(m => x[m] !== undefined && typeof x[m] !== 'boolean')) return null;
+    c.sites[id] = withSent({ held: x.held, whole: x.held && x.whole === true, third: x.held && x.third === true, best: Number.isFinite(x.best) ? Math.max(0, Math.min(1, x.best)) : 0, plays: Number.isFinite(x.plays) ? Math.max(0, Math.floor(x.plays)) : 0 }, sentIn(x));
     if (x.held && x.wild === true) c.sites[id].wild = true;
   }
   for (const k of GUIDE) if (o.seen[k] === true) c.seen[k] = true;
@@ -43,6 +45,7 @@ export function load(o) {
   c.traits = chosen(c);
   return c;
 }
+export function loadRaw(raw) { try { return load(JSON.parse(raw)); } catch { return null; } }
 // A player of rounds 1 and 2 who won the gut there holds it here (their best run decides Whole).
 export function fromOldPrefs(prefs) {
   const c = fresh();
@@ -88,6 +91,39 @@ export function merge(mine, theirs) {
   c.traits = [...mine.traits]; c.traits = chosen(c);
   return c;
 }
+
+// Each storage call stands alone. Different tabs can earn different awards at once without replacing each other's
+// awards, and older builds only write CAMPAIGN_KEY. On read, an award requires a matching Held mark.
+const AWARD_MARKS = [...MARKS, 'wild'];
+const awardKey = (id, mark) => `${AWARDS}${id}:${mark}`;
+export const isAwardKey = key => key?.startsWith(AWARDS);
+export function keepAwards(c, read, write) {
+  for (const id of ORDER) if (held(c, id)) {
+    for (const mark of AWARD_MARKS) if (c.sites[id][mark] && read(awardKey(id, mark)) !== '1') write(awardKey(id, mark), '1');
+  }
+}
+export function readAwards(c, read) {
+  const awards = fresh();
+  for (const id of ORDER) if (held(c, id) || read(awardKey(id, 'held')) === '1') {
+    const has = mark => read(awardKey(id, mark)) === '1';
+    awards.sites[id] = { held: true, whole: has('whole'), third: has('third'), best: 0, plays: 0 };
+    if (has('wild')) awards.sites[id].wild = true;
+  }
+  return merge(c, awards);
+}
+
+// A wave reached is also permanent. At most one entry per challenge wave is written, even across simultaneous runs.
+const challengeKey = (id, wave) => `${CHALLENGE}${id}:${wave}`;
+const challengeWaves = id => Object.hasOwn(SITES, id) ? SITES[id].waves.length : 0;
+export function challengeBest(id, read) {
+  for (let wave = challengeWaves(id); wave > 0; wave--) if (read(challengeKey(id, wave)) === '1') return wave;
+  return 0;
+}
+export function rememberChallenge(r, read, write) {
+  if (r.wild !== true || !Number.isInteger(r.wave) || r.wave <= challengeBest(r.site, read) || r.wave > challengeWaves(r.site)) return;
+  write(challengeKey(r.site, r.wave), '1');
+}
+
 // A finished run. Marks only ever add. Returns the marks this run earned that were not held before.
 export function record(c, r) {
   if (!Object.hasOwn(SITES, r.site)) return [];

@@ -1,6 +1,6 @@
 // Body Defence: what the cards say, worked out from the rules. Pure (no window), so check.mjs can hold every claim
 // against the sim. The page turns the keys into words (words.js) and pictures (art.js).
-import { VERSUS, FOES, COST, GROW, RANGE, SITES, siteFor, poolFacts, signalCost, SIGNAL, LEAN, WHOLE, nextWave, at, laneLength, rangeOf, wavesOf, waveCount, worth, swapCost, sellFor, canSell, canSignal, signalOpen, signalFree, done, TPS, mendable, mendCost, mendGain, filmsOf, filmDue, peelers, filmReach, FILM } from './sim.js';
+import { VERSUS, FOES, COST, GROW, RANGE, SITES, siteFor, poolFacts, signalCost, SIGNAL, LEAN, WHOLE, nextWave, at, laneLength, rangeOf, wavesOf, waveCount, worth, swapCost, sellFor, canSell, canSignal, signalOpen, signalFree, done, TPS, mendable, mendCost, mendGain, filmsOf, filmDue, peelers, filmReach, FILM, eaterCanReach } from './sim.js';
 
 // A kind's card: which of this site's pathogens it is for (2 in VERSUS) and which it cannot touch (0).
 export function versus(kind, siteId) {
@@ -130,7 +130,7 @@ const NEAR = new Map();
 // one that would (the nearest), `never` when no spot is close enough even fully grown.
 export function hostReach(s, i) {
   const h = s.hosts[i], site = SITES[s.site];
-  const pools = s.pools.map((p, n) => p && p.kind === 'eat' && Math.hypot(p.x - h.x, p.y - h.y) <= rangeOf(p) + 10 ? n : -1).filter(n => n >= 0);
+  const pools = s.pools.map((p, n) => eaterCanReach(p, h) ? n : -1).filter(n => n >= 0);
   if (pools.length) return { state: 'eater', pools, spot: null };
   const spots = site.niches.map(([x, y], n) => [Math.hypot(x - h.x, y - h.y), n]).filter(([d]) => d <= RANGE[2] + 10).sort((a, b) => a[0] - b[0]);
   return { state: spots.length ? 'spot' : 'never', pools: [], spot: spots[0]?.[1] ?? null };

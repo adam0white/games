@@ -17,14 +17,43 @@ the purchase tick and whether the guard was used. Old runs without it load as be
 The new 25-second line counts immediately affordable mends, guards, and calls that pay protein during calm. It keeps
 the earlier definition of spare protein and a full-grown board. The old M1 lines keep their 25-second estimate of
 incoming protein. Without a guard the new line failed for filler and plan on the gut (35.80/40.05 s) and the airway
-(68.55/68.35 s). The paired trial gives the usual filler and plan a guard purchase only when they have no other
-action and a moving pathogen nears the vessel. Regular bots retain their earlier habits. The trial measures the
-gaps through actual cooldowns and compares Held and Whole against those bots. It measures opportunity to buy
-insurance. A run that would let nothing through can end without using it.
+(68.55/68.35 s). The paired trial gives the usual filler and plan Guard as their last choice when a moving pathogen
+is within 80 board units of the vessel. Filler decides from 20 s, then every 6 s, and loses one tap in ten.
+The first guided Signal retains its separate prompt. Guard uses filler’s regular decision and missed-tap rule.
+The plan decides once a second. Regular bots retain their earlier habits. Guard may change Held and Whole by at
+most 10 percentage points each from the matching regular bot.
 
-On 40 seeds the maximum new gap for filler/plan was 16.85/3.95 s gut, 17.65/3.95 s airway, 19.95/0 s knee,
-0/3.95 s gum, and 19.70/3.95 s eye. The patrol prevented 19 points on the gut and 10 on the airway for filler.
-The largest change was Eye filler Held (67.5% to 75%). Whole stayed the same on all five places in that trial.
+The cold player reported about 70 s on the gut and 60 s on the airway with spare protein and nothing worth doing.
+The 25-second bot line measures how long actions are unavailable, so it can end a gap before a bot takes a turn.
+For example, it counts Guard whenever affordable, while the bot waits for a nearby moving threat. It counts
+protein-paying Calls in calm. The trial bots never Call. There is no next wave to call once the last wave starts.
+With spare protein and every pool fully grown in the final wave, the filler used Mend, Signal and Guard 26, 7
+and 8 times on the gut and 64, 215 and 6 times on the airway across 40 seeds. The plan used them 42, 139 and 0
+times on the gut and 59, 59 and 2 times on the airway. The filler Mends the ringed cell and Signals when a crowd
+of five enters a pool’s ring after learning it. The plan Signals on a crowd reaching the crossing (five on the
+gut, ten on the airway) or a fungus in a crossing ring (any pool’s ring on the gut). The bank message had
+displaced the Call label, and a pool or Mend selection hid Guard. Guard unlocks in waves after every spot has a
+pool and every pool has grown twice.
+
+The tray now keeps the wave Call visible alongside the bank hint, offers the ringed cell's Mend directly, offers
+a shortcut to the Signal pool when it has a crowd, and highlights Guard for the same vessel threat. A filled but
+partly grown board shows the growth requirement. The Signal shortcut selects the pool and leaves the hold action
+to the player. The Eye's gap counts use the actual start-now split. Waiting can advance the random stream and
+change that split without changing the wave's totals.
+
+The fix round reran `node experiments/defence/bots.mjs 40` after the Call and Guard fixes. It exited zero with
+206 gates and the same 33 OPEN lines. These are all changes from the closure sweep:
+
+| Gate measure | Before | After |
+| --- | ---: | ---: |
+| Filler’s longest gap without an affordable action, Gut | 16.85 s | 19.95 s |
+| Same, Airway | 17.65 s | 12.65 s |
+| Same, Knee | 19.95 s | 16.95 s |
+| Same, Eye | 19.70 s | 19.95 s |
+| Eye filler Held with Guard | 75% | 72.5% |
+
+Gum’s gap, every plan gap, every Whole rate, and the other printed gate measurements stayed the same. The
+regular bot tables also matched all five places.
 
 ### 2. Fifth place design, before tuning
 
@@ -43,6 +72,9 @@ in wave 1. The clock, fork, mark counter and first diversion expose the rule in 
 
 The Eye starts with 7 protein. Two sent protein pays for a Marker and Rushers at the fork at the start, separately
 from the marks' supply. In a paired wave-one check this protected 21 of 22 tissue against 15 with the Marker alone.
+The Eye is exempt from the original four places' leak-free lone Rusher opener. Tears switch untagged bacteria
+across the fork, and the first Marker tip shows that split. On seed 7 the original opener loses 5 of the Eye's
+22 tissue. The paired opener has its own check in `r6e` and preserves the existing difficulty.
 In the 40-seed filler trial with both marks and protein arriving from the gum, mending increased mean tissue from
 4.92 to 6.48 (32 vs 31 holds). Holding the marks' supply fixed and removing only sent protein gave 7.09 tissue and
 32 holds. Early protein creates an option. The filler's order spent it in ways that did not improve this average.
@@ -50,11 +82,29 @@ In the 40-seed filler trial with both marks and protein arriving from the gum, m
 Bot habit on the Eye only: cold and filler follow the first Marker glow. The Eye plan starts with rushers at the
 fork and adds that Marker when it can afford it. The previous four places use their earlier plans and hints.
 
+The ring on a taken cell links to its Eater. A solid line means it is on the way. A dashed line means an awake
+Eater could take the cell next. The cell card estimates travel time beside the scar countdown. An Eater may
+rest after a meal or take a pathogen first. Arrival and cleaning take separate time.
+The Eye spread bot fills spots 0, 6, 3, 2, 4, 5, 1, 7 with Marker, Rusher, Eater, Rusher, Marker, Rusher, Marker,
+Eater. It Calls in calm. The plain spread buys no growth, and spread-grow tries up to 30 purchases with random
+spots and branches. After placing and growing, from wave 3 it has a 2% chance per decision to Signal at a random
+eligible pool. The plan’s crowd-signal threshold on the Eye is eight at a crossing pool.
+
+The round 6 Eye bands require filler to hold 40–75% on its first try and less often than on the Gum, the plan to
+hold every seed, random to hold at most 5%, and every single-kind bot to hold zero. Most inherited Eye bands are
+advisory. The new Knee first-try filler band is 40–80%. Each of the five unassisted challenges must hold 40–80%
+for its plan. The affordable-action gap must stay below 25 seconds for each place and both trial bots. Earlier
+bands retain their bounds and pass criteria.
+
 ### 3. Optional challenges
 
 The map offers the challenge only after a place is held. It explains the rule before starting. A challenge hold
 earns a diamond, recorded separately from the fifteen ordinary marks. It adds no normal marks or supply and has no
 second chance. Players may start it again. An active challenge saves under the existing run key.
+Its options carry a rule proof tied to the checkpoint. A previous build can keep the unknown option while it
+plays the old waves, but its next write invalidates the proof. The menu asks the player to restart that challenge.
+The `r40-gut-challenge.json` fixture was captured on wave 8 of a seed-1 sensible run using the 0.4.0 sim and bots
+from commit `98604a5d` with the unknown `wild: true` option left in place.
 
 Unassisted sensible plan, seeds 1–40. Some initial screens used fewer seeds as noted.
 
@@ -87,10 +137,11 @@ also reads OPEN for the Knee (28 s filler, 10 s plan). The new patrol decision i
 The 320×568 assertions stay in `walks/layout.mjs`. The shared phone runner has a static Defence callback with no
 game-local hook, so running them there requires a kit edit. Browser checks were outside this sandboxed run.
 
-The full 40-seed sweep exited zero with 33 OPEN lines printed. The Eye's Whole line is OPEN at 2.5% for the plan,
-which earns Clear on 75%. The other Eye gates are 67.5% first-try filler, 100% plan and 0% random, idle and
-single-kind. The Node check passed 192 lines, including old fixtures and restore fuzz. All 123 mutations were
-caught. The lane check passed with one offline lab lookup skipped. All 12 small-catalogue checks passed.
+Before the fix round, the full 40-seed sweep exited zero with 33 OPEN lines printed. The Eye's Whole line was
+OPEN at 2.5% for the plan, which earned Clear on 75%. The other Eye gates were 67.5% first-try filler, 100% plan
+and 0% random, idle and single-kind. The Node check passed 192 lines, including old fixtures and restore fuzz.
+All 123 mutations were caught. The lane check passed with one offline lab lookup skipped. All 12 small-catalogue
+checks passed.
 
 ## Round 5b (2026-12-03, version 0.4.0, branch exp/defence-four, PR 740): fix round before merge
 

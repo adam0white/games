@@ -196,7 +196,7 @@ function cold(id, every, learn = false, lesson = null) {
 // a loss card); anywhere else it puts the kind whose card says "for" the most of what is on the board or in the wave
 // preview, Eater left out. It fills every spot, then grows everything to full as it can afford it. It never sells. It
 // leaves the collector alone. It signals only after a loss card told it to (`cards`: the advice of its earlier tries).
-function filler(id, every = 6, cards = [], glowKind = false) {
+function filler(id, every = 6, cards = [], glowKind = false, guard = () => null) {
   const site = SITES[id], plan = lessonPlan(cards.flat());
   return {
     collect: false, teach: true,
@@ -204,8 +204,8 @@ function filler(id, every = 6, cards = [], glowKind = false) {
       const sec = Math.floor(s.tick / TPS);
       // 0.3.3: the page rings a pool and holds the game for the one guided signal; it does that one
       const g = s.opts.noGuide ? null : guide(s); if (g !== null && s.site === 'gut') return { t: 'signal', n: g };
-      if (sec < 20 || (sec - 20) % every) return null;
-      if (r() < 0.1) return null;
+      if (sec < 20 || (sec - 20) % every) return s.opts.guardOffbeat ? guard(s) : null;
+      if (r() < 0.1) return s.opts.guardMissed ? guard(s) : null;
       // it signals once something taught it to: a loss card, or (0.3.3) the guided signal of the first place.
       // This habit was changed AFTER step 1: the recorded 0.3.2 player signalled only after a loss card. Off the gut it
       // now signals from wave 1 at a crowd of 5, on the strength of one cold play of 0.3.3 (about 9 signals on the
@@ -224,7 +224,7 @@ function filler(id, every = 6, cards = [], glowKind = false) {
       if (done0 < plan.swap.length && stand) { const kind = plan.swap[done0], n = pickSwap(s, kind); if (n === null) { s.botSwaps = done0 + 1; return null; } if (!canSwap(s, n, kind)) return null; s.botSwaps = done0 + 1; return { t: 'swap', n, kind }; }
       // the glowing spot. Its words name a kind (0.3.2: the "later" glow had none, `mute`).
       const w = !stand ? ((!s.opts.noEase && (tearNeed(s) ?? filmNeed(s))) || { n: site.crossing[1], kind: 'rush' }) : s.opts.noEase ? null : need(s);
-      if (w?.swap) return canSwap(s, w.n, w.kind) ? { t: 'swap', n: w.n, kind: w.kind } : null; // 0.3.3: a ringed pool, "change it to ..."
+      if (w?.swap) return canSwap(s, w.n, w.kind) ? { t: 'swap', n: w.n, kind: w.kind } : guard(s); // 0.3.3: a ringed pool, "change it to ..."
       if (empty.length) {
         const told = plan.open.find(k => !s.pools.some(p => p && p.kind === k)); // a loss card said this kind was missing
         const kind = told ?? (w && (!w.mute || glowKind) ? w.kind : plain());
@@ -234,7 +234,7 @@ function filler(id, every = 6, cards = [], glowKind = false) {
         return { t: 'open', n, kind };
       }
       const mine = site.niches.map((_, n) => n).filter(n => canGrow(s, n));
-      if (!mine.length) return mendIdle(s);
+      if (!mine.length) return mendIdle(s) ?? guard(s);
       const n = mine[Math.floor(r() * mine.length)], any = r() < 0.5 ? 'a' : 'b';
       return { t: 'grow', n, br: any }; // it does not read the growth panel: either second growth, as it comes
     },
@@ -268,14 +268,15 @@ export function tries(seeds, opts = {}, site = 'airway') {
 // cell can be mended and its price is covered now or by 25 s of what the whole cells give (one protein per cell per
 // feed). Saving for a dearer mend than that counts as nothing to decide. Sorted, seconds.
 export const mendNear = s => { const cost = mendCost(s); return s.hosts.some((_, h) => mendable(s, h)) && cost <= s.prot + 25 * s.hosts.filter(q => q.inf === 0).length / feedOf(s); };
-// Round 6's paired trial preserves every existing bot choice. A guard is last priority when a moving foe approaches
-// the vessel. Buy on the usual decision tick, including on the last wave.
+function guardNear(s) {
+  return canGuard(s) && s.foes.some(f => (!f.held || (f.k === 'fun' && !f.grip)) && laneLength(f.lane, s.site) - f.d <= 80)
+    ? { t: 'guard' } : null;
+}
+// Round 6's paired trial preserves every existing bot choice. Guard is last priority, on the bot's usual turn.
 export function guardBot(name, site) {
+  if (name === 'filler') return filler(site, 6, [], false, guardNear);
   const bot = botFor(name, site);
-  return { ...bot, decide: (s, r) => bot.decide(s, r) ?? (
-    canGuard(s) && s.foes.some(f => (!f.held || (f.k === 'fun' && !f.grip)) && laneLength(f.lane, site) - f.d <= 80)
-      ? { t: 'guard' } : null
-  ) };
+  return { ...bot, decide: (s, r) => bot.decide(s, r) ?? guardNear(s) };
 }
 export function idleRich(name, seeds, opts = {}, site = 'airway', round6 = false) {
   const worst = [], bot = round6 ? guardBot(name, site) : name;
@@ -482,6 +483,7 @@ export function rich(name, seeds, opts = {}, site = 'airway') {
 
 export const OPTS = {
   noguardrule: { noGuard: true },
+  guardoffbeat: { guardOffbeat: true }, guardmissed: { guardMissed: true },
   notears: { noTears: true },
   latecluster: { lateClusterTip: true },
   wildgut: { noWild: 'gut' }, wildairway: { noWild: 'airway' }, wildskin: { noWild: 'skin' }, wildgum: { noWild: 'gum' }, wildeye: { noWild: 'eye' },

@@ -1,8 +1,7 @@
 // Drawing for Body Defence, on a 2D canvas, in world units (360 x 600) through a view { s, ox, oy }.
 // Everything is drawn in code. Rules and visuals agree: a pathogen's size is its health (sim.foeRadius), a drop shrinks
 // as it fades, a pool's ring is its reach, the lining's colour is the tissue's health, the path's flow is the breath.
-import { HOME, WORLD, SIGNAL, BREATH, TPS, foeRadius, zonesNow, COLLECTOR, ringOf, siteFor, rangeOf, breathAt, openLanes, helpAt, nextWave, RANGE, scarIn, filmsOf, filmDue, peelers, FILM, guardLeft, at } from './sim.js';
-import { hostReach } from './explain.js';
+import { HOME, WORLD, SIGNAL, BREATH, TPS, foeRadius, zonesNow, COLLECTOR, ringOf, siteFor, rangeOf, breathAt, openLanes, helpAt, nextWave, nextByLane, RANGE, scarIn, filmsOf, filmDue, peelers, FILM, guardLeft, at, eaterForHost } from './sim.js';
 import { ORDER, PLANNED } from './sites.js';
 
 const TAU = Math.PI * 2;
@@ -147,11 +146,17 @@ export function films(g, s, t) {
     g.restore();
   }
 }
-export function coming(g, s, t, low = 0, warn = null, then = null) {
+export function coming(g, s, t, low = 0, warn = null, then = null, forecastLabel = null) {
   const next = nextWave(s); if (!next) return;
   const dy = Math.max(0, low + 8 - 54);
   const site = siteFor(s), at = site.lanes.map(() => []), plates = [];
-  for (const e of next) for (const l of e.lanes) at[l].push({ k: e.k, n: Math.max(1, Math.round(e.n / e.lanes.length)) });
+  if (forecastLabel) {
+    for (const e of nextByLane(s)) at[e.lane].push(e);
+    g.fillStyle = '#fff1e6'; g.font = '700 11px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(forecastLabel, 180, 48 + dy);
+  } else {
+    for (const e of next) for (const l of e.lanes) at[l].push({ k: e.k, n: Math.max(1, Math.round(e.n / e.lanes.length)) });
+  }
   for (const [l, list] of at.entries()) {
     if (!list.length) continue;
     const [x] = site.lanes[l][0], w = list.length * 30, x0 = Math.max(4, Math.min(356 - w, x - w / 2)), bob = 2 * Math.sin(t * 2 + l);
@@ -193,15 +198,20 @@ export function hosts(g, s, t) {
     // inflammation shows on your own tissue: a cell inside a hot zone pulses red
     if (h.inf !== 3 && zonesNow(s).some(z => Math.hypot(z.x - h.x, z.y - h.y) <= SIGNAL.r)) { g.strokeStyle = `rgba(255,70,50,${0.45 + 0.35 * Math.sin(t * 7)})`; g.lineWidth = 3; g.beginPath(); g.arc(h.x, h.y, r + 3, 0, TAU); g.stroke(); }
     if (h.cleanse > 0) { g.strokeStyle = C.eat; g.lineWidth = 3; g.beginPath(); g.arc(h.x, h.y, r + 5, -Math.PI / 2, -Math.PI / 2 + TAU * h.cleanse / 3); g.stroke(); }
-    // 0.3.2: a taken cell counts down to its scar; the eater pools that reach it are tied to it, and with none the count is red
+    // Link a taken cell to its assigned Eater or an awake Eater that could go next. Red counts down without one.
     const left = scarIn(s, h);
     if (left !== null) {
-      const reach = hostReach(s, i);
-      for (const n of reach.pools) { const p = s.pools[n]; g.strokeStyle = C.eat; g.lineWidth = 2; g.setLineDash([4, 4]); g.lineDashOffset = -t * 12; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(h.x, h.y); g.stroke(); g.setLineDash([]); g.beginPath(); g.arc(p.x, p.y, 21, 0, TAU); g.stroke(); }
+      const eater = eaterForHost(s, i);
+      if (eater) {
+        g.strokeStyle = C.eat; g.lineWidth = 2;
+        g.setLineDash(eater.state === 'assigned' ? [] : [4, 4]);
+        g.beginPath(); g.moveTo(eater.x, eater.y); g.lineTo(h.x, h.y); g.stroke();
+        g.beginPath(); g.arc(h.x, h.y, r + 5, 0, TAU); g.stroke(); g.setLineDash([]);
+      }
       const label = String(Math.ceil(left)), by = h.y - r - 12;
       g.font = '700 11px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillStyle = reach.pools.length ? '#1a0c14dd' : '#7a1420ee'; roundRect(g, h.x - 12, by - 8, 24, 16, 8); g.fill();
-      g.fillStyle = reach.pools.length ? '#fff1e6' : '#ffd0c0'; g.fillText(label, h.x, by);
+      g.fillStyle = eater ? '#1a0c14dd' : '#7a1420ee'; roundRect(g, h.x - 12, by - 8, 24, 16, 8); g.fill();
+      g.fillStyle = eater ? '#fff1e6' : '#ffd0c0'; g.fillText(label, h.x, by);
     }
   }
 }

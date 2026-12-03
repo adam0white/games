@@ -11,6 +11,8 @@
 import { read, readJson, readNumber, write, writeJson } from '../kit/save.js';
 import { SMALL } from './catalog.js';
 import { askedDay, seeded } from '../kit/seed.js';
+import * as camp from '../defence/campaign.js';
+import { ORDER } from '../defence/sites.js';
 
 // ---------- days ----------
 // Seeded by the UTC date so everyone has the same pick and the same three; ?day=YYYY-MM-DD for checks.
@@ -123,15 +125,9 @@ const P = {
   // 0.4.0 campaign reads 12 of 15. See CAMPAIGN_KEY and MARKS in defence/campaign.js and ORDER in defence/sites.js.
   // With no campaign marks, the card reads completed runs and wins from defence:prefs for round 2 saves.
   defence() {
-    const c = J('defence:campaign:v1');
-    if (c?.sites && typeof c.sites === 'object') {
-      const places = ['gut', 'airway', 'skin', 'gum', 'eye'];
-      const marks = ['held', 'whole', 'third'];
-      const of = places.length * marks.length;
-      let score = 0;
-      for (const id of places) for (const mark of marks) if (c.sites[id]?.[mark] === true) score++;
-      if (score > 0) return { score, of, finished: score === of };
-    }
+    const c = camp.readAwards(camp.loadRaw(read(camp.CAMPAIGN_KEY)) ?? camp.fresh(), read);
+    const score = camp.marksTotal(c), of = ORDER.length * camp.MARKS.length;
+    if (score > 0) return { score, of, finished: score === of };
     const p = J('defence:prefs') || {}; return { score: num(p.runs, 1e6), finished: num(p.wins, 1e6) > 0 };
   },
   // Know Each Other: pair:prefs `games` counts games played to the end (main.js); a game has no level to finish.
