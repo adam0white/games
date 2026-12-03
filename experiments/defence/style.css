@@ -55,6 +55,8 @@ button[hidden] { display: none; }
 #tray .dots i { width: 10px; height: 10px; border-radius: 50%; background: #ffffff22; }
 #tray .dots i.done { background: #ffd98a; }
 #tray .dots i.now { background: #ff8a5a; }
+#tray .filmCount { margin-top: 4px; font-size: 12px; opacity: .8; text-align: center; font-variant-numeric: tabular-nums; }
+#tray .filmCount.over { opacity: .55; }
 .pick { min-width: 0; flex: 1 1 0; max-width: 132px; height: 80px; min-height: 0; margin: 0; padding: 2px 4px; border-radius: 18px; display: grid; grid-template-rows: 40px auto; place-items: center; font-size: .78em; line-height: 1.1; position: relative; overflow: hidden; }
 .pick canvas { width: 40px; height: 40px; }
 .pick .cost { display: inline-flex; align-items: center; gap: 3px; }
@@ -246,3 +248,26 @@ h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
 @media (max-height: 620px) { .siteCard.done .marks { grid-template-columns: 1fr 1fr 1fr; max-width: none; } .siteCard.done .mark { grid-template-columns: 22px 1fr; } .siteCard.done .mark i { display: none; } .siteCard.done .todo { display: block; } .sites p { display: none; } .siteCard button.link { font-size: .74em; } .siteCard .trade .nums { display: none; } .siteCard .trade .nums + .tn::before { content: ' · '; } .siteCard button.link { min-height: 32px; margin: .15em 0; padding: .15em .5em; } }
 /* 0.4.0: the win card gained a mended row and the sent-ahead line; on a short screen the time row gives way and the two lines about what goes ahead are set smaller, so Next and the marrow button stay in view */
 @media (max-height: 620px) { #results .r_time, #results .r_gathered { display: none; } #end .went { margin: .1em 0; } #end .went > b { flex-basis: auto; } #end .advice p { margin: .15em 0; padding-block: .25em; } #endSends, #endSent { font-size: .74em; } #end .story { font-size: .9em; } }
+
+/* Fix round (cold play 8): each caption of the top bar takes room in it, so that no two run together ("PROTEINNEXT")
+   and none is cut: a stat is as wide as the wider of its number and its caption. The narrowest screens keep "known". */
+#hud .stat { display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; grid-template-rows: 26px auto; align-items: center; justify-items: center; column-gap: 4px; min-height: 0; }
+#hud .stat small { position: static; grid-row: 2; grid-column: 1 / -1; margin-top: -4px; }
+#hud .stat:first-child { grid-template-columns: auto minmax(14px, 120px) auto; min-width: min-content; }
+#hud .stat:first-child small { justify-self: end; }
+#hud .stat:first-child .bar { justify-self: stretch; max-width: none; }
+#hud .memBox { justify-items: end; }
+@media (max-width: 360px) { #memCap:not([hidden]) { display: block; } #hud .stat:first-child { grid-template-columns: auto minmax(0, 120px) auto; } #hud .stat:first-child .bar { min-width: 0; } #hud { gap: 4px; } #hud .stat { column-gap: 2px; } #hud canvas { width: 20px; height: 20px; } }
+/* the pause panel on a short screen: all of it on the screen, the last row too (it was cut at 320x568) */
+@media (max-height: 620px) {
+  #paused h2 { font-size: 1em; margin: 0; } #paused p { margin: .3em 0; } #paused .controls { margin-top: .2em; } #paused button.main { min-height: 44px; font-size: 1.05em; }
+  /* the settings two abreast; the one with long choices (placing a pool) keeps a row to itself */
+  #paused .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; align-items: end; } #paused .opts .setting { margin: .05em 0; font-size: .8em; min-width: 0; } #paused .opts .setting:nth-child(3) { grid-column: 1 / -1; }
+  #paused .opts .setting button { margin: .05em 0; padding: 0 .55em; }
+}
+/* the Signal button's second line (hold, and what it burns) may take two lines on a narrow button: room for both, clear of the edge */
+#p_signal { grid-template-rows: 36px auto auto; align-content: center; }
+#p_signal small { padding: 0 2px 3px; }
+@media (max-height: 620px) { #p_signal { grid-template-rows: 30px auto auto; } }
+/* the map on a short screen: of the place just held, the line that says what is next stays; its first line and the next place's rule (the start card says it) give way so that Play is on the screen */
+@media (max-height: 620px) { .siteCard .beat.one, .siteCard .ruleAfter { display: none; } }

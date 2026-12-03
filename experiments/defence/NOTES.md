@@ -4,6 +4,83 @@ Built 2026-11-30 on branch exp/defence from DESIGN.md. Address: /defence/. Liste
 (`fresh`) and in experiments/experiments/catalog.js (EXPERIMENTS), not in the small games. First playable slice: one
 rung (the gut lining), 8 waves, a win, a loss, and a locked next rung (organ) on the end card.
 
+## Round 5b (2026-12-03, version 0.4.0, branch exp/defence-four, PR 740): fix round before merge
+
+Brief: briefs/defence-5b (the review's two gaps and stale mutations, the cold player's eight items). No new features,
+no wave retuned, no storage key or save format changed.
+
+### Bot habit change, and one band not met
+
+`explain.need` (the tip the screen shows, and the tip the bots `cold`, `cold-learner` and `filler` follow) no longer
+names a path that is closed two waves on (`explain.stays`; only the knee closes paths). Known bad: `closingtips`.
+Measured with `node bots.mjs 40`, and with `--mutate=closingtips` for the tip as it was (sim, Node):
+
+| Knee line | Tip as it was | Tip now |
+|---|---|---|
+| A1 cold-learner first try (band 35 to 75%) | 60% | **78%, OPEN** |
+| plain cold | 63% | 78% |
+| filler first try, second chance, third try (reported) | 50%, 70%, 80% | 38%, 55%, 80% |
+| filler, longest stretch with protein and nothing to buy (OPEN before) | 31 s | 42 s |
+| S1 knee (band 40 to 80%; with nothing sent) | 57% (50%) | 55% (38%) |
+| S1 gum (a note; the knee run before it sends less) | 68% | 78% |
+
+- A1 knee is over its band by one seed of 40. The band is not moved and the waves are not retuned (the brief forbids
+  it); the line is printed OPEN on the knee and stays a pass line on the airway.
+- Considered and not built: keep the old tip for the bots and the new one for the page. A1 is the bot that follows
+  the screen; it would then pass by following a screen no player sees.
+- The filler got worse on the knee. Leaks by wave (`--who=filler`): 0.0 1.2 2.0 2.8 2.0 3.7 1.6 0.5 1.4 now against
+  0.0 1.3 1.9 2.2 1.5 4.0 1.7 0.2 2.3; more is lost in waves 4 and 5. Cause not traced further (the filler builds
+  only where a tip glows, so a path in its last two waves gets no new pool from it). Unresolved.
+- Compared with round 5 and unchanged: S1 airway 80% (85% with nothing sent), R4 airway filler 85%, gum G1 to G6,
+  A1 gum 73% against 80%. The other gut and airway lines were not compared one by one (no path closes there).
+- `walks/layout.mjs` is run by hand; no CI job runs the walks.
+- `explain.losses` now rounds the largest part so that tissue minus parts plus mended equals the kept figure the card
+  shows. `advise` reads it, so a threshold can shift by one in a fractional case; with `closingtips` the knee numbers
+  are the round 5 numbers, so it moved no bot line at 40 seeds.
+
+### From the review
+
+- M1: check v3 (a mend in the last wave is paid out at the win). Known bad `nowonsettle`, `mendwave0`.
+- M2: `sane()` clamps mends, mended, filmSecs, owed and skip on load; check v4 fuzzes them. Known bad `looseload`.
+- Mutations re-anchored: a1, guidemenu, oldcost, holdstays, nospare; new: filmearly, noretarget, mendwave0, guidemap;
+  `notrade` is the sim half, `notradeline` the page half.
+- `node check.mjs --mutate=all [--jobs=N] [--names=a,b]` runs every name and needs each to fail a line.
+  `mutants.mjs` maps a name to the lines it must fail (so one name costs seconds) and lists names not run:
+  `aidspots` (no place has a third first-aid number any more, so the mutant is the game).
+- Easier since planned bots mend (round 5), and still passing with mend off: C3 (airway margin 34.6 against 22.1),
+  L11 (16.6 against 4.1), L2 gut and the gut spam line. C1 now spans four places.
+
+### From the cold play
+
+1. The Mend card went away because a cell's card expired after 4.5 s (`INSPECT_SHOW_MS`), not because the wave ended.
+   A cell that can be mended keeps its card, and the card is redrawn each frame so the price shown is the price paid.
+   Check v5 (`mendfades`), walks/layout.mjs D.
+2. The mend tip comes with the first scar and gives the scar price against the +1 price. Check v6 (`latemendtip`).
+3. The start card's pool rows show the price. Check f11 (`nobriefprice`).
+4. Tips: see above; check v7 (`closingtips`). The knee loss card no longer blames a sale on a place where paths
+   close (`adv_sold_back_shut`); "Fill it before you grow" is worded as advice; the Cloud card says its second line
+   once. Check v8 (`soldblame`, `cloudtwice`). The tissue sum: kept showed ceil(6.4) = 7 while the parts summed
+   round(19.6) = 20; check f7 with the old sum as known bad. A held place's map entry says what a replay starts with
+   (`supplyReplay`), not who sent; check h1 (`stalesent`).
+5. Signals: the price was 0.54 shown as 0.5 (three made 1.62, shown 1.6). The button shows two decimals; the running
+   total stays in the top bar only. Check v9 (`roundprice`). The ring on a count is explained in the tip's words
+   ("ringed above"), no check beyond the words table. The second trait: the marrow says how many marks open it
+   (`slot2Open`; `SECOND_SLOT` is 5 in the code, the player noticed at 6); `noslotsaid`. Film: a counter under the
+   wave dots on film places, red past 30 s; `nofilmcount`.
+6. The map shows the two story lines of the place before under the place now selected. Check h1 (`nomapbeat`).
+   At height 620 or less it shows the second line only and drops the next place's rule line, so the card fits.
+   `beat_gum_2` no longer promises more places.
+7. On the gut with a full grown board, spare protein could change or sell a pool, or mend a cell when tissue was
+   missing; at 32 of 32 that is nothing. The status line now counts what goes ahead ("banked for the airway: n",
+   1 per 5 unspent, at most 6, so nothing past 30 unspent; it says so at the cap). The gum has no next place and
+   keeps the old line. Check f15 (`nobank`). No wave retuned; the dead time itself is as it was.
+8. Top bar: captions sit in their own row under the figures, so they cannot run together or be cut; at 320 "known"
+   stays. The Signal button has three rows. The pause panel puts settings two abreast on short screens.
+   `experiments/kit/check/phone.mjs` has no hook for one game and the kit is not mine to edit, so these are asserted
+   in `walks/layout.mjs` (320 and 390, both languages, both browsers), which failed on the code before the fix.
+
+A lesson for check.mjs: `going(id, wave)` never returns if the run is lost before that wave (`going('gum', 3)`).
+
 ## Round 5 (2026-12-03, version 0.4.0, branch exp/defence-four)
 
 Brief: briefs/defence-5 (mend, send ahead, a fourth place, the map between places, a wildcard), in that order.
@@ -220,6 +297,9 @@ ever peeled) wins at most 10%; G6 the filler earns Bare on at least half its run
 | G6 filler earns Bare | at least 50% | 78% |
 | S1 send ahead into the gum | 40 to 80% | 68% (78% with nothing sent; a max sender 88%, reported) |
 
+On the gum every line written for the first three places is a note (`need = note` in bots.mjs): S1, M2 and M3 are
+measured and printed there, met or OPEN, and cannot fail the run. G1 to G6 are pass lines.
+
 OPEN on the gum (printed, bands not moved): following the screen does not beat ignoring it (cold-learner 73%, cold
 80%; inside noise at 40 seeds, standard error near 6 points, but not met); M1 the plan's longest idle stretch (median
 21 s, worst 35 s; filler 0 / 22 s); M3 the plan's Whole moves from 75% to 100% with mend; C1 trait spread (quick
@@ -288,7 +368,7 @@ gain on the fresh seeds).
   is dropped there.
 - The gum loss card: a run lost with film standing over 60 s of the waves is told so first (`adv_film_stood`).
   A second chance counts the film from where that try began (`stats.from.filmSecs`, on film places only).
-- check.mjs h1 (mutations nobeat, notrade) and g6; walks/round5.mjs section E.
+- check.mjs h1 (mutations nobeat, notradeline, guidemap, nomapbeat, stalesent) and g6; walks/round5.mjs section E.
 
 ### Step 5, the wildcard (a rule-changing replay): not built
 
@@ -310,8 +390,7 @@ stopped with an error after its tables. `--site=` runs never reach those lines.
 
 `experiments/small/marks.js` counts Body Defence marks over four places (n of 12), with a test in
 `scripts/small-catalog.test.mjs`, in its own commit. A 0.3.x player who held all nine marks read "Finished" and now
-reads 9 of 12. `experiments/small/catalog.js` still says "Hold three places" (not mine to edit; the patch is in the
-round's report).
+reads 9 of 12. `experiments/small/catalog.js` reads "four places" since commit c3b0c1e9 (the coordinator's edit).
 
 ### Short screens (320 x 568), changed in this round
 

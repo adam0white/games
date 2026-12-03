@@ -29,7 +29,7 @@ export function signalFacts(s, n) {
 // 0.3.3: the numbers add up to the tissue that was lost. The last blow of a lost run can be larger than the tissue
 // left (a fungus costs 3 when 1 is left); the part that had nothing left to take is not counted, and the parts are
 // rounded so that their sum is the whole.
-export function losses(r) {
+export function losses(r, as040 = false) {
   const by = { ...r.leakBy }; by.clu = (by.clu ?? 0) + (by.coc ?? 0); delete by.coc;
   let out = Object.entries(by).filter(([, n]) => n > 0).map(([what, n]) => ({ what, n }));
   if (r.scars) out.push({ what: 'scar', n: r.scars * 2 });
@@ -39,7 +39,10 @@ export function losses(r) {
   const gone = r.tissue - r.left + (r.mended ?? 0); let over = out.reduce((a, b) => a + b.n, 0) - gone;
   if (over > 1e-9) { const last = out.find(o => o.what === r.lastLeak) ?? [...out].sort((a, b) => b.n - a.n)[0]; if (last) { const cut = Math.min(last.n, over); last.n -= cut; over -= cut; } }
   // largest remainder: whole numbers that sum to the whole
-  const whole = Math.round(gone), floor = out.map(o => Math.floor(o.n + 1e-9)); let left = whole - floor.reduce((a, b) => a + b, 0);
+  // Fix round: the whole is the one the card shows. Tissue kept is shown rounded up (6.4 reads 7), so the parts sum to
+  // tissue − kept as shown + mended; 0.4.0 rounded the true loss instead and a card read 24 − 20 + 2 = 7 (`as040`).
+  const whole = as040 ? Math.round(gone) : Math.max(0, Math.round(r.tissue - keptOf(r).a + (r.mended ?? 0))), floor = out.map(o => Math.floor(o.n + 1e-9)); let left = whole - floor.reduce((a, b) => a + b, 0);
+  while (left < 0) { const i = floor.indexOf(Math.max(...floor)); if (!(floor[i] > 0)) break; floor[i]--; left++; }
   const order = out.map((o, i) => [o.n - floor[i], i]).sort((a, b) => b[0] - a[0]);
   for (const [, i] of order) { if (left <= 0) break; floor[i]++; left--; }
   out = out.map((o, i) => ({ what: o.what, n: floor[i] })).filter(o => o.n > 0);
@@ -153,6 +156,12 @@ export function filmNeed(s, empty = SITES[s.site].niches.map((_, n) => n).filter
   }
   return null;
 }
+// Fix round (cold play 4): a tip never sends a pool to a path that closes within two waves. A path stays when it is
+// still open two waves after the one that comes (or that runs). Known bad: opts.closingTips (the tip as it was).
+export function stays(s, lane) {
+  const site = SITES[s.site]; if (!site.open || s.opts.classic || s.opts.closingTips) return true;
+  const at = Math.min(s.wave - (s.phase === 'wave' ? 1 : 0) + 2, site.open.length - 1); return site.open[Math.max(0, at)].includes(lane);
+}
 export function need(s) {
   const site = SITES[s.site], empty = site.niches.map((_, n) => n).filter(n => !s.pools[n]);
   if (s.phase === 'won' || s.phase === 'lost') return null;
@@ -171,7 +180,7 @@ export function need(s) {
   const touch = (kind, lane) => s.pools.some(p => p && p.kind === kind && nearLane(s.site, lane, p.x, p.y) <= rangeOf(p));
   for (const [key] of [...want].sort((a, b) => b[1] - a[1])) {
     const [foe, l] = key.split('|'), lane = +l, kind = site.kinds.find(k => VERSUS[k][foe] === 2);
-    if (!kind || reach(kind, lane)) continue;
+    if (!kind || reach(kind, lane) || !stays(s, lane)) continue;
     const spots = empty.filter(n => nearLane(s.site, lane, ...site.niches[n]) <= RANGE[0] - 14);
     if (!spots.length) continue;
     // the reaching spot the path passes latest (nearest the vessel), so a pool there also covers what was missed above
@@ -182,7 +191,7 @@ export function need(s) {
   if (empty.length <= site.niches.length - 3) for (const foe of site.foes) {
     const kind = site.kinds.find(k => VERSUS[k][foe] === 2);
     if (!kind || s.pools.some(p => p && p.kind === kind)) continue;
-    const lanes = site.lanes.map((_, i) => i), spots = empty.filter(n => lanes.some(l => nearLane(s.site, l, ...site.niches[n]) <= RANGE[0] - 14));
+    const lanes = site.lanes.map((_, i) => i).filter(l => stays(s, l)), spots = empty.filter(n => lanes.some(l => nearLane(s.site, l, ...site.niches[n]) <= RANGE[0] - 14));
     if (spots.length) return { why: foe, kind, n: spots.sort((a, b) => site.niches[b][1] - site.niches[a][1])[0], lane: 0, later: true, ...(s.opts.noNames ? { mute: true } : {}) };
   }
   for (const h of s.hosts) if ((h.inf === 1 || h.inf === 2) && !s.pools.some(p => p && p.kind === 'eat' && Math.hypot(p.x - h.x, p.y - h.y) <= RANGE[p.lv] + 10)) {
