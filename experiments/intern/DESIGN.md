@@ -95,6 +95,61 @@ The bench, the coached handoff and the workshop. Pass lines (the full list with 
 
 ---
 
+### Build 2.2.0 (round 3 part 1): the first fifteen minutes
+
+A first-time player stopped in the town; the owner never reached the second handoff. Part 1 changes no chapter's verb. It removes the chores around the verbs: crews route themselves (one routing question is left, for the crew just taught), truing the jig is hand work at the bench, both watches and the solo can be skipped, every purchase states its target and its before and after, and a standing strip under the main action always shows the next unlock, the crews and one suggested purchase. On the page, the words sit above a spring and the controls sit at the bottom, so a quote never moves a control. A bench lesson is recorded where it was given, and the strip and the map show it. Pass lines, results and every band that moved are in NOTES.md.
+
+## Chapter 4, the Company: design (written in round 3; NOT built)
+
+Status: design only. Chapters 4 to 7 still run on the frozen round 1 rules in build 2.2.0. Part 1 took the round; this section is the plan the next round builds from. Every number is a starting value to be tuned against the bands at the end.
+
+### The verb
+
+Bench: your hands. Street: teaching one person. Town: sending crews. **Company: setting how work is checked.** The player no longer sends anyone. Jo runs the town and the screen shows it running. The player runs the line: three workshops ship units to the towns around, and the player decides what is sampled, reads samples at the bench, and gives each workshop a standard to work to.
+
+### The model
+
+- **Three workshops**, each with a method carried from the run (the first works the way the player's hands taught Mina, the second on the jig, the third on the gauge fixture). A workshop makes units at a rate (start: 2.0, 1.6 and 1.2 a second). Each unit lands at an offset from the mark, drawn from the workshop's centre and spread (start: spreads 3, 5 and 7 gauge units; the first workshop's spread comes from the standard Mina ended on). The centre drifts slowly (0.02 to 0.05 units a second) up to a cap, the way a jig wears. The customer's band is the same ±12 as the player's bench.
+- **A standard** is two numbers the player sets for one workshop: a correction of the centre, and a band (4, 8, 12 or 16; start: none). The workshop checks every unit against its band and reworks the ones outside it, which costs it that unit's time again. A unit shipped outside ±12 comes back: it is not counted and its rework takes the workshop twice the time.
+- So a tight band costs throughput (good units are reworked for nothing) and a loose band costs comebacks. Neither extreme wins: the best band is roughly 12 less twice the spread for a centred workshop, differs by workshop, and no band rescues a centre that has drifted. Only a correction does that, and a correction needs a reading.
+- **Sampling.** The player pulls a unit from a workshop to the bench (a button on its row; at most three wait in the tray; a full tray pauses sampling, it never discards or charges). At the bench the unit shows where its piece actually rests: the player slides the same gauge until the picture fits (the same warm and flicker feedback as Part 1) and reads it off. The reading, less the mark, is that unit's offset. Three readings from one workshop give its centre well enough to correct. A careless reading (off by more than 3) sets a correction that is itself off: the bench skill still matters.
+- **A new method arrives twice** (at one third and two thirds of the goal): one workshop changes method, its spread and drift change, and the standard that was right is now wrong in a visible way (its comebacks or its rework jump within about 20 s, and Jo says which workshop changed).
+- **The town on screen.** The map becomes the county: the town (complete, lit) in the middle, three workshops feeding roads out to villages that light as good units arrive. In the first minute after the handoff, with no standards set, about five units a second leave and villages light without a press: the handoff visibly sped things up. Comebacks show as red marks returning along the road of the workshop that sent them, so the player can see which one is drifting before sampling.
+- **Goal, with a bar:** 2,400 good units delivered. The count never falls. An idle player stalls: with no correction every centre drifts to its cap, where nearly every unit comes back and the rate is close to nothing. Coming back after an absence costs nothing earned: the count is where it was and the workshops are merely slow until corrected.
+- **Handoff:** at the goal, "Let Ravi keep the standards". Chapter 5 onwards is the frozen path as today.
+
+### Saves, and the join to the frozen chapters
+
+- A Company run needs state the 2.1.x loader does not know. The run moves to a new key, `intern:run:v3` (state `v: 3`), written from the first save made by the new build; `intern:run:v2` is then read once and never written, as `v1` is today. A 2.1.x tab that meets no v2 change keeps working on its own copy; this is the existing rule for an older tab.
+- A v2 save in chapters 1 to 3 continues and meets the new Company at its third handoff. A v2 save already inside chapter 4 on the old rules (`stage 3` with `late` set) **stays on the frozen path** and finishes there; it is not migrated mid-chapter. Saves in chapters 5 to 7 are untouched. The fixtures `saves-2.0.0.json` and `saves-2.1.1.json` hold all three cases and must load and reach the ending.
+- At the Company's handoff the rules build `late` exactly as `lateFrom` does today, at stage 4 with `completed[3]` at its goal and a ledger row for the Company (crews from the town, branches from the workshops with a standard, trust from the comeback rate). The check: `v1.restore(state.late)` accepts it and the frozen scripted player reaches the ending from it on 20 seeds.
+
+### Screen (320 x 568 first)
+
+Tabs: Line, Bench, People. Line: the goal bar, then three workshop rows, each with its rate, its comebacks in 100, its band (four buttons), "Pull a sample", and its last readings as dots against the band. Bench: one sampled unit on the gauge, whose it is, and after the reading the proposed correction with "Set it" and "Leave it". The strip stays: goal bar, tray, and one suggestion (the workshop with the most comebacks). Budget at 320 x 568: three rows of 64 px, strip 70 px, 24 px spare.
+
+### Bots and bands (each can fail; written before any trial)
+
+- `sensible` (samples the workshop with the most comebacks three times, corrects it, sets its band from its spread, repeats after a method change): 6 to 10 minutes to the goal.
+- `all-tight` (band 4 everywhere, never samples): at least 1.3 times sensible.
+- `all-loose` (band 16 everywhere, never samples): stalls, or at least 1.5 times sensible.
+- `never-sample` (changes bands from the comeback counts, never corrects a centre): at least 1.3 times sensible.
+- `cold` (one action every 5 s, follows the suggestion): finishes, within 1.6 times sensible, never over 20 s with nothing worth deciding.
+- Idle stalls. Tap bots (pull samples and never read them; press one band button) deliver no more than idle.
+- Sensible with every reading off by 6: at least 1.2 times sensible, so the gauge skill is worth something.
+
+### Wildcard (behind a setting, measured)
+
+**Run chart.** Each workshop row draws its last twelve readings as dots against its band, so a drift is seen as a slope before comebacks rise. Setting `chart`, default on, recorded. Measure: a bot that samples round-robin and corrects on a three-reading mean, against one that corrects as soon as three dots sit on one side; time to goal and comebacks, same seeds, and against no sampling plan at all.
+
+### Lab events
+
+`sample {shop}`, `read {shop, off}` (the reading error in gauge units), `standard {shop, band, shift}`, and the existing `prestige`. No free text.
+
+### What I would cut first
+
+The third workshop (two already give "the right setting differs by workshop"), then the second method change.
+
 ## Round 1 design (kept for the record; the tables above replace its numbers)
 
 The proposed Turkish title is **Stajyerden CEO’ya**. A battery reading lamp on the kitchen table goes dark when someone turns the page. A bent contact has stopped pressing on the battery. By the last shift, people on separate planets can repair their own lamps. The run ends when the last settlement lights up.

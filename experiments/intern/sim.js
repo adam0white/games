@@ -421,7 +421,7 @@ function test(s) {
   s.std[b.kind] = Math.max(before, b.quality);
   if (b.src === 'lesson') {
     s.shown[b.kind]++;
-    say(s, precise ? 'lessonFine' : 'lessonRough', b.quality);
+    say(s, b.quality === 100 ? 'lessonExact' : precise ? 'lessonFine' : 'lessonRough', b.quality);
     return;
   }
   if (b.src === 'rush') {

@@ -73,7 +73,9 @@ function town(s, v, theme, names, selected, lock) {
     const def = SITES[site], st = s.sites[site], open = isOpen(s, site), done = complete(s, site);
     const crews = v.crewsAt[site - 1], flags = st.flag[1] + st.flag[2];
     const cls = done ? 'done' : open ? 'open' : 'shut';
-    out += `<g class="d ${cls}${selected === site ? ' sel' : ''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" class="tile"/>`;
+    // A district the player has taught in carries a small mark; for a while after a lesson its tile glows.
+    const taught = !done && s.lesson.site === site && s.lesson.crew >= 0 && s.t - s.lesson.at < 20000;
+    out += `<g class="d ${cls}${selected === site ? ' sel' : ''}${taught ? ' taught' : ''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" class="tile"/>`;
     out += `<text x="${x + 6}" y="${y + 15}" class="dn">${names[k]}</text>`;
     // Twelve small places per tile; they fill as the district does.
     const shown = Math.floor(12 * st.done / def.n);
@@ -84,7 +86,9 @@ function town(s, v, theme, names, selected, lock) {
     out += `<rect x="${x + 6}" y="${y + h - 19}" width="${w - 12}" height="4" class="track"/><rect x="${x + 6}" y="${y + h - 19}" width="${(w - 12) * st.done / def.n}" height="4" class="fill"/>`;
     const label = !open ? lock(def.trust) : `${st.done}/${def.n}`;
     out += `<text x="${x + 6}" y="${y + h - 5}" class="dc">${label}</text>`;
-    for (let c = 0; c < crews; c++) out += `<circle cx="${x + w - 10 - c * 11}" cy="${y + h - 8}" r="4" class="crewDot"/>`;
+    // A finished district shows no crew: whoever stands there has nothing left to do in it.
+    for (let c = 0; c < (done ? 0 : crews); c++) out += `<circle cx="${x + w - 10 - c * 11}" cy="${y + h - 8}" r="4" class="crewDot"/>`;
+    if (st.hand > 0) out += `<path d="M${x + w - 42} ${y + h - 13}l4 5 7 -9" class="handMark" fill="none"/>`;
     if (flags) out += flagMark(x + w - 24, y + 4, 30) + `<text x="${x + w - 5}" y="${y + 15}" class="df" text-anchor="end">${flags}</text>`;
     out += '</g>';
   });

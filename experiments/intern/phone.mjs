@@ -18,7 +18,7 @@ const settle = page => page.evaluate(key => (navigator.locks?.request ? navigato
 
 // Spare height wanted under the last control on the smallest phone: CI's fonts set wider and taller than this Mac's.
 const SPARE = 24;
-async function layout(page, where, controls = [], { still = false, spare = 0 } = {}) {
+async function layout(page, where, controls = [], { still = false, spare = 0, picture = true } = {}) {
   const size = page.viewportSize();
   const fit = await page.evaluate(selectors => {
     const paper = document.querySelector('#picture svg');
@@ -31,15 +31,17 @@ async function layout(page, where, controls = [], { still = false, spare = 0 } =
     return { picture: Boolean(image?.width && image.height && paper.querySelector('path, ellipse, rect')), controls,
       width: document.documentElement.clientWidth, scrollWidth: document.scrollingElement.scrollWidth,
       tall: document.scrollingElement.scrollHeight - innerHeight,
-      // Room under the lowest thing drawn in the play column: what a wider or taller font may use before a control leaves the screen.
-      room: innerHeight - Math.max(0, ...[...document.querySelectorAll('#entry *')].map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0).map(r => r.bottom)) };
+      // In chapters 1 to 3 the controls sit at the bottom and a spring above them holds the slack: its height is the room.
+      // Elsewhere, room under the lowest thing drawn in the play column: what a wider or taller font may use before a control leaves the screen.
+      room: document.body.dataset.fill === 'true' ? document.getElementById('spring').getBoundingClientRect().height : innerHeight - Math.max(0, ...[...document.querySelectorAll('#entry *')].map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0).map(r => r.bottom)) };
   }, controls);
-  assert.equal(fit.picture, true, `${where}: missing illustration`);
+  if (picture) assert.equal(fit.picture, true, `${where}: missing illustration`);
   assert.equal(fit.width, size.width, `${where}: the layout widened the viewport`);
   assert.ok(fit.scrollWidth <= size.width + 1, `${where}: sideways scroll at ${fit.scrollWidth}px`);
   assert.deepEqual(fit.controls.filter(control => !control.fits).map(control => control.selector), [],
     `${where}: controls do not fit on the screen`);
   if (still) assert.ok(fit.tall <= 1, `${where}: the page scrolls ${fit.tall}px during play`);
+  if (spare && process.env.INTERN_SPARE) console.log(`spare ${Math.round(fit.room)} px: ${where}`);
   if (spare) assert.ok(fit.room >= spare, `${where}: only ${Math.round(fit.room)}px spare under the last control (${spare} wanted, so another font still fits)`);
 }
 
@@ -66,19 +68,20 @@ const SHAPES = {
   prestige: { stage: [1, 2, 3, 4, 5, 6] },
   miss: { blind: [true, false], src: ['lesson', 'guide', 'street', 'pile', 'rush', 'back'], trait: [0, 1, 2] },
   repair: { cause: [0, 1, 2, 3], crew: 'n', quality: 'n', src: ['lesson', 'guide', 'street', 'pile', 'rush', 'back'], stage: 'n', trait: [0, 1, 2] },
-  skip: { unit: [1] },
+  skip: { unit: [0, 1, 2] },
   coach: { moved: [true, false], unit: [0, 1] },
-  buy: { crew: 'n', level: 'n', what: ['hands', 'crew', 'jig', 'gauge', 'true'] },
+  buy: { crew: 'n', level: 'n', what: ['hands', 'crew', 'jig', 'gauge'] },
   method: { to: ['a', 'b'] },
   policy: { to: ['a', 'b'] },
-  send: { crew: 'n', site: 'n' },
+  send: { asked: [0, 1], crew: 'n', site: 'n' },
+  stay: { crew: 'n' },
   order: { choice: ['a', 'b'], stage: 'n' },
   tab: { to: ['work', 'bench', 'shop', 'people'] },
   away: { lit: 'n', seconds: 'n', waiting: 'n' },
 };
 const SETTINGS = { look: ['print', 'blueprint'], sound: ['on', 'off'], chime: ['on', 'off'], theme: THEME_IDS };
 
-function checkLab(records) {
+function checkLab(records, { redirected }) {
   const events = [], starts = [];
   for (const record of records) {
     assert.equal(record.runSource, 'agent');
@@ -128,10 +131,12 @@ function checkLab(records) {
   assert.ok(has('miss', d => d.blind && d.src === 'lesson'), 'the blind test was not recorded as a miss');
   assert.ok(has('repair', d => d.src === 'lesson') && has('repair', d => d.src === 'pile'), 'lessons and flagged repairs are recorded');
   assert.ok(has('coach', d => d.unit === 0) && has('coach', d => d.unit === 1), 'both coaching answers are recorded');
-  for (const what of ['hands', 'crew', 'jig', 'true']) assert.ok(has('buy', d => d.what === what), `no record of buying ${what}`);
+  for (const what of ['hands', 'crew', 'jig']) assert.ok(has('buy', d => d.what === what), `no record of buying ${what}`);
   assert.ok(has('repair', d => d.src === 'back' && d.crew >= 1 && d.cause === 1), 'no returned unit was put right at the bench');
   assert.ok(has('skip', d => d.unit === 1), 'the second watch was not skipped');
-  for (const type of ['method', 'policy', 'send', 'order', 'tab', 'away']) assert.ok(has(type), `no ${type} record`);
+  for (const type of ['method', 'policy', 'order', 'tab', 'away']) assert.ok(has(type), `no ${type} record`);
+  assert.ok(has('send', d => d.asked === 1) || has('stay'), 'the routing question was never answered');
+  if (redirected) assert.ok(has('send', d => d.asked === 0), 'no record of the player redirecting a crew');
   assert.ok(starts.some(s => s.stage === 0) && starts.every(s => s.build === BUILD));
   const wins = records.filter(r => r.kind === 'run' && r.data.final && r.data.outcome === 'won');
   assert.equal(wins.length, 1, 'the browser sent one finish');
@@ -172,18 +177,59 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   async function press(g, action) {
     const [key, a, b] = action;
     const want = ['open', 'adjust', 'test', 'next'].includes(key) ? 'bench' : ['buy', 'method', 'policy'].includes(key) ? 'shop' : 'work';
-    if (g.state.stage > 0 && g.tab !== want) await tap(page, '#tab-' + want);
+    if (g.state.stage > 0 && g.tab !== want) { await tap(page, '#tab-' + want); await settle(page); await unmoved('after a tab'); }
     if (key === 'adjust') return setGauge(page, a);
-    if (key === 'send') { await tap(page, '#crew-' + a); await tap(page, '#site-' + b); } else if (key === 'buy') await tap(page, a === 'hands' ? '#buy-hands-' + b : '#buy-' + a);
+    if (key === 'open' || key === 'next') {
+      // The page opens the waiting unit itself when the bench is entered or a fit settles; otherwise one button does it.
+      const now = (await snapshot(page)).state.bench.phase;
+      if (now === (key === 'open' ? 'closed' : 'lit')) await tap(page, (await page.locator('#' + key).count()) ? '#' + key : key === 'next' ? '#next, #toWork' : '#open');
+    } else if (key === 'send') {
+      const route = view(g.state).route;
+      if (route && route.crew === a && route.sites[0] === b) await tap(page, '#routeGo');
+      else { await tap(page, '#crew-' + a); await tap(page, '#site-' + b); }
+    } else if (key === 'buy') await tap(page, a === 'hands' ? '#buy-hands-' + b : '#buy-' + a);
     else await tap(page, '#' + key);
     await settle(page);
+    // The Grow tab after the player's own purchase or switch: the card just pressed is rewritten, and on a small phone
+    // its new words can wrap differently and move the cards under it by a line. That one case is not held here.
+    if (['buy', 'method', 'policy'].includes(key)) seen = null;
+  }
+  // Nothing moves under a finger (chapters 1 to 3): while the screen and the tab are the same, the top of every
+  // tappable control stays where it was (but see the Grow tab in press). On a full phone, something to use or read is always in the lower third.
+  let seen = null;
+  async function unmoved(where) {
+    const now = await page.evaluate(() => {
+      const g = window.internState();
+      if (g.screen !== 'play' || !g.state || g.state.stage > 2 || g.paused || g.away) return null;
+      const tops = {};
+      let low = 0;
+      for (const el of document.querySelectorAll('#entry button, #entry input, #entry progress, #hud *, header button')) {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') continue;
+        // Where the layout puts it: a press animation scales a control for a moment without moving it.
+        const place = el => { let y = 0; for (let at = el; at; at = at.offsetParent) y += at.offsetTop; return y; };
+        if (el.id && el.matches('button, input')) tops[el.id] = place(el);
+        if (el.closest('#entry')) low = Math.max(low, r.bottom);
+      }
+      const parts = ['lead', 'instrument', 'actions', 'strip', 'panel', 'facts', 'voice'].map(id => id + ' ' + Math.round(document.getElementById(id).getBoundingClientRect().height)).join(', ');
+      return { key: [g.key, document.documentElement.lang, innerWidth, innerHeight].join('|'), tops, low, height: innerHeight, parts };
+    });
+    if (!now) { seen = null; return; }
+    if (seen && seen.key === now.key) {
+      for (const [id, top] of Object.entries(now.tops)) {
+        if (id in seen.tops) assert.ok(Math.abs(seen.tops[id] - top) <= 1, `${where}: #${id} moved from ${seen.tops[id]} to ${top} on the same screen (${now.key}; heights were ${seen.parts}; now ${now.parts})`);
+      }
+    }
+    if (now.height >= 800) assert.ok(now.low > now.height * 2 / 3 + 40, `${where}: the lower third of the phone is empty (${now.key}; lowest control ends at ${Math.round(now.low)})`);
+    seen = now;
   }
   async function drive(stop, what) {
     for (let i = 0; i < 3000; i++) {
       const g = await snapshot(page);
+      await unmoved(what);
       assert.ok(!g.away && !g.paused, `${what}: a dialog opened by itself`);
       if (stop(g.state, g)) return g.state;
-      if (g.screen !== 'play') throw new Error(`${what}: the page left play`);
+      if (g.screen !== 'play') throw new Error(`${what}: the page left play for ${g.screen} (chapter ${g.state?.stage}, turn ${i})`);
       const v = view(g.state), action = choose('sensible', g.state, v);
       if (!action) { await skip(g.state.late?.order ? Math.min(20, v.late.eta + 0.3) : 2); continue; }
       await press(g, action);
@@ -203,7 +249,9 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
         await tap(page, '#tab-' + name);
         tops.add(Math.round(await page.evaluate(() => document.getElementById('tabs').getBoundingClientRect().top)));
         assert.equal(tops.size, 1, `320px ${label} ${name}, ${language}: the tab row moved`);
-        await layout(page, `320px ${label} ${name}, ${language}`, ['#language', '#pause', '#tab-work', '#tab-bench', '#tab-people', ...(controls[name] ?? [])], { still: true, spare: SPARE });
+        await layout(page, `320px ${label} ${name}, ${language}`, ['#language', '#pause', '#tab-work', '#tab-bench', '#tab-people', ...(controls[name] ?? [])],
+          // On a short phone the offers and the people take the picture's place in chapters 2 and 3.
+          { still: true, spare: SPARE, picture: !(await page.evaluate(() => document.body.dataset.fill === 'true')) || !['shop', 'people'].includes(name) });
       }
     }
     await tap(page, '#tab-work');
@@ -263,13 +311,20 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await settle(page);
   const first = (await snapshot(page)).state.bench;
   assert.equal(first.phase, 'open');
-  await layout(page, '320px open unit', ['#gauge', '#test'], { still: true });
+  await layout(page, '320px open unit', ['#gauge', '#test'], { still: true, spare: SPARE });
+  // A finger that starts on the gauge's label and drags up over the words selects nothing.
+  const from = await page.locator('#gaugeValue').boundingBox(), to = await page.locator('#heading').boundingBox();
+  await page.mouse.move(from.x + 4, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 6 });
+  await page.mouse.up();
+  assert.equal(await page.evaluate(() => String(getSelection())), '', 'dragging from the gauge selected text');
   await tap(page, '#test');
   await settle(page);
   let run = (await snapshot(page)).state;
   assert.deepEqual([run.bench.failed, run.hand.n, run.hand.misses, run.hand.blind], [true, 0, 1, 1], 'an untouched test is a miss');
   assert.equal(await page.locator('#test').isDisabled(), true, 'the bench pauses after a miss');
-  await layout(page, '320px missed fit', ['#gauge', '#test'], { still: true });
+  await layout(page, '320px missed fit', ['#gauge', '#test'], { still: true, spare: SPARE });
   await skip(LOCK / 1000 + 0.1);
   assert.equal(await page.locator('#test').isDisabled(), false, 'the pause ends');
   run = await drive(s => s.hand.n === 1 && s.bench.phase === 'lit', 'the first fit');
@@ -278,10 +333,13 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   assert.deepEqual([run.hand.n, run.stage], [4, 0], 'coaching starts after four shown fits');
   assert.equal(await page.locator('#handoff, #open, #test').count(), 0, 'nothing to press while Mina tries');
   run = await drive(s => s.coach && s.bench.phase === 'open', 'Mina asks');
-  await layout(page, '320px coaching question', ['#gauge', '#test'], { still: true });
+  await layout(page, '320px coaching question', ['#gauge', '#test'], { still: true, spare: SPARE });
+  await tap(page, '#language');
+  await layout(page, '320px coaching question, Turkish', ['#gauge', '#test'], { still: true, spare: SPARE });
+  await tap(page, '#language');
   run = await drive(s => Boolean(s.solo), 'the watched solo');
   assert.equal(run.coachDone, true);
-  assert.equal(await page.locator('#actions button').count(), 0, 'the solo is watched, not pressed');
+  assert.equal(await page.locator('#actions button:not(#skip)').count(), 0, 'the solo is watched or skipped, nothing else');
   run = await drive(s => s.stage === 1, 'the first handoff');
   assert.ok(run.marks[1] >= 50000 && run.marks[1] <= 120000, `the first handoff came at ${run.marks[1] / 1000} s`);
 
@@ -303,6 +361,10 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await waitScreen('menu', 'cover after a real reload');
   assert.deepEqual((await snapshot(page)).state, beforeReload.state);
   assert.deepEqual(await saved(page), beforeReload, 'loading wrote nothing');
+  // The cover of a saved run on the smallest phone: Play and the recording switch are both whole and on the screen.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await layout(page, '320px cover with a save', ['#play', '#recordCover input[type=checkbox]', '#recordCover'], { still: true });
+  await page.setViewportSize(phoneSize);
 
   // A second, older cover of the same save never overwrites newer work.
   const stale = await page.context().newPage();
@@ -344,7 +406,13 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await waitOptions(false);
   await settle(page);
   assert.match(await text(page, '#capLit'), /fed/i, 'the header counts in the theme’s own noun');
-  await compact('town in the kitchen theme', ['work', 'bench', 'shop', 'people'], { work: ['#crew-0', '#site-1'], shop: ['#buy-hands-0', '#policy'] });
+  await compact('town in the kitchen theme', ['work', 'bench', 'shop', 'people'], { work: ['#crew-0', '#suggest'], shop: ['#buy-hands-0', '#policy'] });
+  // Redirecting a crew on the smallest phone: the districts and the way back fit, in the same place in both languages.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await tap(page, '#crew-0');
+  await layout(page, '320px town, a crew picked', ['#site-1', '#site-8', '#cancelSend', '#crew-0'], { still: true, spare: SPARE, picture: false });
+  await tap(page, '#cancelSend');
+  await page.setViewportSize(phoneSize);
   await tap(page, '#pause');
   await waitOptions(true);
   await tap(page, '[data-setting="theme"] [data-value="lamp"]');
@@ -352,8 +420,19 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await tap(page, '#resume');
   await waitOptions(false);
   await settle(page);
-  run = await drive(s => s.crews.length >= 2 && view(s).idleCrews.length === 0 && s.bench.phase === 'closed', 'two crews at work');
+  run = await drive(s => s.stage === 2 && s.crews.length >= 2 && s.crews.some(c => c.w.some(w => w.task === 1)) && s.bench.phase !== 'hold', 'two crews at work');
+  if ((await snapshot(page)).tab !== 'work') { await tap(page, '#tab-work'); await settle(page); }
   await shot(page, 'intern-town');
+  // The player can still redirect a crew: pick it in the strip, then a district with room.
+  const town = await snapshot(page), other = town.view.free.find(site => site !== town.state.crews[0].site);
+  let redirected = false;
+  if (other) {
+    await tap(page, '#crew-0');
+    await tap(page, '#site-' + other);
+    await settle(page);
+    redirected = (await snapshot(page)).state.crews[0].to === other || (await snapshot(page)).state.crews[0].site === other;
+    assert.ok(redirected, 'a picked crew did not go where it was sent');
+  }
 
   // Ninety-five seconds away: the work went on, nothing was decided, and a short note says what waits.
   await page.clock.fastForward(95000);
@@ -361,8 +440,9 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await until(page, () => window.internState().away, 'the note for a returning player');
   const back = (await snapshot(page)).state;
   assert.ok(back.lit > run.lit && back.coins >= run.coins && back.trust >= run.trust, 'the crews stopped while the player was away');
-  assert.deepEqual([back.stage, back.method, back.policy, back.jig, back.gauge, back.crews.map(c => c.hands), back.crews.map(c => c.site)],
-    [run.stage, run.method, run.policy, run.jig, run.gauge, run.crews.map(c => c.hands), run.crews.map(c => c.site)], 'something was decided while away');
+  // Crews route themselves, away or not, so where they stand is not held here: nothing was bought, switched or handed on.
+  assert.deepEqual([back.stage, back.method, back.policy, back.jig, back.gauge, back.crews.map(c => c.hands)],
+    [run.stage, run.method, run.policy, run.jig, run.gauge, run.crews.map(c => c.hands)], 'something was decided while away');
   assert.equal(await page.locator('#awayBody p').count() >= 3, true, 'the note lists what happened');
   await layout(page, 'returning note', ['#awayOk']);
   await shot(page, 'intern-away');
@@ -385,7 +465,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   assert.deepEqual([run.late.worlds, run.lit, run.done], [3, 1500, true]);
   assert.equal(await page.locator('#ledger > ol > li').count(), 8, 'the ending reads back the run and names all seven');
   assert.match(await text(page, '#ledger .readback'), new RegExp(`\\b${run.hand.n}\\b`), 'the read-back counts the hand repairs');
-  await layout(page, 'ending');
+  await layout(page, 'ending', [], { still: true });
   await shot(page, 'intern-finish');
 
   const hasWin = () => runRecords().some(r => r.kind === 'run' && r.data.final && r.data.outcome === 'won');
@@ -423,6 +503,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   run = await drive(s => s.crews[0].hands >= 1 && s.lit >= 10, 'the continued run plays on');
   assert.equal(await page.evaluate(key => localStorage.getItem(key), OLD), oldText, 'the round 1 save was changed');
   assert.equal((await saved(page)).state.crews[0].hands, run.crews[0].hands);
+  await tap(page, '#tab-work');
   await layout(page, 'continued run', ['#tab-work'], { still: true });
 
   // The clock moves back an hour: the run does not freeze, the save follows the clock, and the hour is remembered.
@@ -471,5 +552,5 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   assert.equal(await raw('intern:run:v2:kept'), unread);
 
   await nap(400);
-  checkLab(runRecords());
+  checkLab(runRecords(), { redirected });
 }

@@ -1,6 +1,6 @@
 # Intern to CEO play notes
 
-Build 2.1.0 (fix round 2.1, 2026-12-02; build 2.0.0 was never published, so its save shape could still gain fields). The design and its target rows are in DESIGN.md. This file holds the pass lines, what was measured, what was tried and dropped, and what nobody has checked.
+Build 2.2.0 (round 3 part 1, 2026-12-02) is the current build: see "Build 2.2.0 part 1" below for what it changed; where that section differs from the older ones it is the rule. Chapter 4's new design is in DESIGN.md and is not built. Older header: build 2.1.0 (fix round 2.1, 2026-12-02; build 2.0.0 was never published, so its save shape could still gain fields). The design and its target rows are in DESIGN.md. This file holds the pass lines, what was measured, what was tried and dropped, and what nobody has checked.
 
 ## What is in the build
 
@@ -117,6 +117,91 @@ Each has a check and a mutation that fails it (check.mjs: 20 checks, 57 mutation
 
 - **Fonts on other machines.** CI's Linux runners set the fallback faces wider and taller and pushed the second choice in chapters 4 to 7 off a 320 × 568 screen. Under 700 px of height those chapters now draw a lower picture and tighter choice cards. The phone check requires 48 px spare under the lowest thing drawn on every 320 × 568 play screen (measured here: 53 px at the least, 73 px on the chapter 4 choice; 12 px before). Tried once by hand with every face forced to a wide fallback: all those screens still fit (47 px spare at the least). That forced-font run is not part of the check.
 
+## Build 2.2.0 part 1: the page stops fighting the player (round 3, 2026-12-02)
+
+Evidence: a first-time player's 13.7 minutes on build 2.1.1 (stopped in the town) and an earlier cold read of 2.1. Each finding was checked against the code or a bot before it was changed. Numbers are `bots.mjs`, seeds 1 to 3, one input every 2 s unless a pace is given. Old saves (v1, 2.0.0, 2.1.x) load: `saves-2.0.0.json` and `saves-2.1.1.json` are loaded and finished by `check.mjs`.
+
+### Pass lines written before the trials
+
+- P1 no dead time. The first-time bot (`cold`: one action every 5 s, buys the cheapest thing, answers prompts, goes to the bench when the badge shows) is never over 20 s in the town with nothing worth deciding; crews stand idle under 150 crew-seconds in a whole town; coins in hand never pass 500 and under 300 are left at handoff 3.
+- P2 no dead end. `new-stock` (buys new parts from the first moment, so recovers none) still reaches handoff 3, within 25 minutes.
+- P3 watches. Both watches and the solo can be skipped; `skips-all` reaches handoff 1 sooner than `sensible` and not under 30 s. With nothing to press, no stretch in the first five minutes is over 2 s that cannot be skipped.
+- P4 routing. Crews move themselves; the one question left (the crew just taught: go where its lesson is waited for, or stay) is asked. If `route-go` and `route-stay` end within 5% of each other the question is reported as thin.
+- P5 truing. Truing the jig is bench time (a worn-jig unit fixed by hand trues it, 2 s or more at the bench), not a purchase; `jig-worn` (never fixes one) has over 1.3 times the returns of `sensible`.
+- P6 page. Across the scripted run of chapters 1 to 3 in the real page, no tappable control's top changes while the screen and tab are the same; at 390 x 844 the lower third always holds a control or a bar; at 320 x 568 nothing scrolls and 24 px or more of slack is left, in both languages.
+
+### Results
+
+| Line | Result |
+|---|---|
+| P1 | Met. `cold` at one action every 5 s: longest quiet stretch 10 s on all three seeds (2.1.1: 15, 15, 20 s); idle 70 to 100 crew-s (2.1.1: 225 to 250); coin peak 366 to 393 (2.1.1: 397 to 476); 0 left. Handoff 3 at 15.8 to 15.9 min |
+| P2 | Met. `new-stock` at one action every 5 s reaches handoff 3 at 19.4 to 20.0 min (17.5 at one every 2 s). Its quiet stretches are 50 to 60 s (it waits on parts); the 20 s line is the cold bot's |
+| P3 | Met. `skips-all` handoff 1 at about 50 s against 62 for `sensible` |
+| P4 | Thin, as feared. `route-go` 11.9 to 12.4 min, `route-stay` 11.8 to 12.3 on seeds 1 to 5; returns and bench inputs within noise; asked about three times a run. Kept because the brief asks for one routing decision; it is the first thing I would cut |
+| P5 | Met. `jig-worn` 1.4 to 1.7 times the returns |
+| P6 | Met in WebKit (iPhone) and Chromium (Pixel) emulation, with one case left out (below). The check fails on a page whose controls follow the text (`#spring` fixed at 26 px and the quote slot collapsed): "#suggest moved from 588 to 561 on the same screen" |
+
+Sensible, seeds 1 to 3: handoff 3 at 11.8, 12.2, 12.3 min (2.1.1: 12.9 to 13.0).
+
+### The stranger's findings, one by one
+
+- "80 s with nothing to do while coins rose from 184 to 701": **not reproduced by a bot that buys when it can** (2.1.1 cold bot: longest 20 s, peak 476). It was a prompt problem: nothing on the Work screen said what the coins were for. The standing strip now shows one suggested purchase with its before and after on every chapter 2 and 3 screen.
+- "The parts economy can strand you": **refuted for finishing** (P2). What is true: buying new stock earns no parts, and the card did not say so. It does now (`partsFrom`).
+- "Quotes move the button under my finger": **confirmed**. Fixed by layout: the words sit at the top of the play column, a spring takes the slack, and the gauge, the action and the strip sit at the bottom. The quote keeps a three-line slot when it is empty.
+- "Idle crews hide": **confirmed** (225 to 250 idle crew-seconds for the cold bot). Crews now route themselves.
+- "Hires are 0% cheaper": **confirmed**; the line is gone and the perk shows only above zero.
+
+### What changed in the rules, and every band that moved
+
+- **Crews route themselves.** A crew whose district is finished, or that has just been formed, goes to the open district with the fewest crews, then the nearest, then the lowest number; never more than two in a district; a crew stuck on units it cannot do stays and the bench badge shows. Jo says where it went. The player can still pick a crew in the strip and send it.
+- **The routing question.** A crew that has just learned a wrinkle is asked once: go to the district where that wrinkle waits, or stay. The Work badge counts only this.
+- **Truing is hand work.** `buy true` and its price are gone. A returned unit whose cause is the worn jig, fixed at the bench, trues the jig. Old saves with wear keep it.
+- **Skips.** Both watches and the solo have a Skip button (2.1.1: only the second watch). The sensible bot still skips only the second watch, so the 50 to 120 s band for handoff 1 holds.
+- **Offers.** `view.offers` gives every purchase its before and after (places a minute, comebacks in 100), its target and the price after this one; `view.suggest` is the one shown in the strip.
+- **Crew prices** 40 / 110 / 180 became 40 / 85 / 160: with crews no longer idle, the second crew came late enough for the cold bot to sit over 20 s.
+- **A lesson is recorded where it was given** (crew, district, comebacks before and after), so the strip can say "Canal Side: 15 in 100 came back, now 4" and the map marks the district.
+- Bands restated in `check.mjs`, each with its reason:
+  - Idle player in the town: was "crews do nothing until sent"; now "an idle player's crews light over 100 places but the town never completes, because flagged units wait". Crews route themselves.
+  - Tap bots (`tap-method`, `tap-policy`): "not more places and coins" became "not more places, coins and trust". With crews working unprompted, switching customers changes trust alone.
+  - "Never over 10 s with nothing to do in the first five minutes" became "never over 2 s that cannot be skipped". The watches are skippable now, so the honest measure is time with no control at all; 2 s is the settle after a test.
+  - `jig-worn` returns over 1.5 times `sensible` became over 1.3 times (measured 1.4 to 1.7): hand truing happens as a side effect of fixing returns, so the sensible player trues less often than the one who bought it.
+  - `route-pair` against `route-spread` is replaced by P4.
+  - Customers: "large orders reach handoff 3 sooner than locals" became "base is not slower than locals and sooner than large-only" on the measured rows; with self-routing crews the trust from locals opens districts that crews fill at once.
+  - A returned unit fixed by hand is compared against the state after the 2.1 s settle, not at the test.
+  - `--off=bench` also sets jig wear to zero, because truing is now bench work (without it the bench-off run was 7.1 against 7.8 min for a reason that was not the bench).
+
+### What changed on the page
+
+- One screen per repair: entering the bench (tab, or "Go to the bench") opens the waiting flagged or returned unit on the gauge with one line saying whose it is; after a test the fit stays on the screen and the next flagged or returned unit comes to the gauge by itself. A plain unit waits for the button: the first build chained every unit, and the scripted player in the real page then never left the bench (576 tests, one crew, the whole town by hand). When nothing waits the button is "Back to the work".
+- The standing strip (chapters 1 to 3): the next unlock with a bar, the next tool with a bar, the crews (tap one to send it), one suggested purchase, and the last lesson's before and after.
+- Purchases: target, before and after, and the next price on every card; a bought-out card stays in its place and says so.
+- The bench picture warms as the gauge nears the mark and flickers just outside the band; the map marks a district that carries the player's hand and pulses the one just taught for 20 s.
+- On a phone the tab row sits directly under the header in chapters 2 and 3, above the picture, so a tab whose picture gives way (Grow, People under 800 px of height) does not move the row.
+- Words: one unit for quality ("fit N of 100", "N in 100 come back"); Jo is the first hired hand, by name; Mina's "right on the mark" only at 100; no "d0"; trust in the strip is live; the screen reader hears the heading, the line under it and the quote that are on the screen.
+- The ending is one screen at 390 x 844, 390 x 664 and 1280 x 720.
+
+### Left out, on purpose
+
+- **Grow tab after the player's own purchase.** The card just pressed is rewritten, and its new words can wrap differently and move the cards under it by a line (measured: 2 px at 412 x 839). Reserving lines for nine cards does not fit 320 x 568 (five rows of 70 px against 302 px free). The no-move check therefore starts again after a purchase or a switch on Grow. Everything driven by time or by a quote is held.
+- **Landscape quote.** On a phone turned sideways the quote is still one line cut with an ellipsis; other labels wrap.
+- **The 24 px slack is measured differently in chapters 1 to 3**: it is the height of the spring, not the room under the last control (the controls are at the bottom by design).
+
+### Tried and dropped in round 3
+
+- Chaining every unit after a test (above): the scripted player never left the bench.
+- Hiding the picture on Grow and People with the tabs under it: the tab row jumped 120 px on a tab press. The tabs moved above the picture instead.
+- Fixed-height rows for the Grow cards: 5 rows of 56 px at 320 x 568 cut the two-line switch cards; 70 px rows do not fit.
+- `route-go` as a rule (always go): same times as asking (P4), and it removes the only routing choice.
+
+### Not verified in build 2.2.0
+
+- No person has played it. Whether the strip reads as help or as clutter, and whether the routing question is noticed at all, is unknown.
+- The phone check was run on this Mac only (WebKit iPhone and Chromium Pixel emulation). CI's Linux faces set taller; the slack at 320 x 568 on the checked screens is 60 px or more here (the old tightest screen lost 31 px there). The late-town Grow tab with nine cards has about 38 px here and is seen only by the walk.
+- A phone turned sideways is checked for overflow only. There the quote is one line cut with an ellipsis, the strip shows the bars and crews only, and the two switch cards do not say what a tap changes to.
+- The flicker and the pulse on the map were seen in still screenshots, not moving. Sound unchanged and unheard.
+- The new Turkish lines were not read by a native speaker. The screen-reader text was compared as text, not listened to.
+- Heights other than 568, 664, 802 and 844 at phone width were not opened.
+
 ## Tried and dropped
 
 Build 2.1:
@@ -145,6 +230,7 @@ A second design was written blind to this one from the same private brief. Taken
 - `PLAYWRIGHT=/path/to/a/playwright/install timeout 600 node experiments/kit/check/phone.mjs intern`: in WebKit iPhone and Chromium Pixel emulation the scripted sensible player's decisions are made by tapping the page's own controls, from the first unit to the ending, with the gauge set by a touch on its track. It asserts the blind miss, a first handoff between 50 and 120 s, no scroll in any tab at 320 × 568 in both languages, a reload, a stale second tab, the options, the returning note after 95 seconds, one finish record, the lab event shapes and the build in the start record, and a round 1 save that continues without being written. While it was being written it failed on three real defects (a sideways scroll in the Turkish shop at 320 px, a 10 px scroll in the town at 390 × 664, a map with nothing to draw in the kitchen theme), now fixed.
 - `PLAYWRIGHT=… timeout 600 node experiments/intern/walks/walk.mjs [--quick]`: plays chapter 1 by touch at 390 × 844, then opens saved positions at 390 × 844, 390 × 664, 1280 × 720, 320 × 568, 568 × 320 and 768 × 1024, prints how far each screen overflows, and leaves screenshots in a temp folder. Every play screen is 0. The ending overflows (141 px at 390 × 844, 305 px at 1280 × 720 in build 2.1; 97 and 261 in 2.0.0): it is a page to read, and scrolls.
 - `npm run check:lane`: 295 tests pass.
+- Build 2.2.0: `check.mjs` has 22 checks and 66 mutations. `phone.mjs` also holds the no-move rule, the lower-third rule, the drag-selects-nothing test, the saved-run cover at 320 x 568 and the one-screen ending. `walk.mjs` adds 390 x 802 (just above the short-phone rules).
 - The seed 1 to 5 figures in the 2.1 section come from `row(name, { seed })` and `row(name, { seed, off: 'bench' })` exported by `bots.mjs`; `node bots.mjs` prints seed 1.
 
 ## Not verified

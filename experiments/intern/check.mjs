@@ -713,9 +713,10 @@ const checks = {
     assert.ok(va.idleCrews.includes(0) && va.free.length === 1 && va.free[0] === 1, 'the fixture is not a crew whose own district is the only one with room');
     assert.deepEqual(va.sendable, [], 'a crew with nowhere else to go is listed as one to send');
     assert.ok(!va.waiting.includes('send'), 'a crew with nowhere else to go gets a send prompt');
-    // The page (source text, not a browser): the Work badge and the send hint both read that same list, and the
-    // "Go to the bench" button does nothing when there is no run (after a save this tab could not read).
-    assert.equal(ctx.page.split('v.sendable.length').length - 1, 2, 'the Work badge or the send hint does not use the list the prompt uses');
+    // The page (source text, not a browser): the Work badge counts the one routing question and nothing else, the
+    // question's buttons read the same view, and the "Go to the bench" button does nothing when there is no run
+    // (after a save this tab could not read).
+    assert.ok(ctx.page.includes('const idle = v.route ? 1 : 0;') && ctx.page.includes("action('routeGo', t('routeGo', { crew: v.route.crew + 1,"), 'the Work badge and the routing question do not read the same view');
     assert.match(ctx.page, /id === 'goBench'[\s\S]{0,500}?if \(!state\) return null;/, 'Go to the bench is not guarded when there is no run');
   },
 
@@ -975,7 +976,7 @@ const mutations = {
   'send-to-own': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle',
     from: 'const sendable = idleCrews.filter(i => free.some(site => site !== s.crews[i].site));', to: 'const sendable = idleCrews.filter(() => free.length > 0);' },
   'badge-any-room': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle', file: './main.js',
-    from: 'const idle = v.sendable.length;', to: 'const idle = v.free.length ? v.idleCrews.length : 0;' },
+    from: 'const idle = v.route ? 1 : 0;', to: 'const idle = v.idleCrews.length;' },
   'bench-on-nothing': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle', file: './main.js',
     from: "    if (!state) return null;\n", to: '' },
   'send-round': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle', file: './bots.mjs',
