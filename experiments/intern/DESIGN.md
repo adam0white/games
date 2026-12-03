@@ -164,6 +164,22 @@ Tabs: Line, Bench, People. Line: the goal bar, then three workshop rows, each wi
 
 The third workshop (two already give "the right setting differs by workshop"), then the second method change.
 
+### Chapter 4 as rebuilt (2.3.0 fix round, 2026-12-03; replaces "The model" and "Bots and bands" above)
+
+The first model let centres creep with every unit made. The review measured that with the reset's stop removed, resetting on every reading beat waiting for three (7.9 against 8.4 min): on a line that keeps moving, frequent correction is right, so the lesson the chapter told was false in its own rules. The rebuilt model is about the real distinction, ordinary scatter against something changed.
+
+- **Between events a centre does not move.** Each unit lands at the workshop's centre plus its own scatter. A reset from one reading of a workshop that had nothing wrong moves a good centre by that unit's scatter.
+- **Events move a centre in one step**, always away from the mark, never back toward it: tool wear after a stated amount of work (a unit redone or sent back wears the tool like four), and the two changes of method at one third and two thirds of the goal. A tool at the end of its travel stops wearing. A neglected workshop therefore ends where nothing it makes is good, and stays there: idle stalls for good.
+- **Signs.** Every reading is a dot on the workshop's bar. The pale band is that workshop's ordinary scatter (twice its spread). A dot outside the band, or five in a row on one side of the mark, is a sign. Jo names the two signs once, when the first appears.
+- **The skill.** Leave a workshop alone while its dots scatter about the mark. Sample and reset when its chart shows a sign. A reset from one far-out dot after a real step is offered and is not scolded: Jo's line two readings after a reset says whether the centre was actually off (helped), was nearer before (made worse), or much the same. It does not depend on how many readings the reset used.
+- **Samples carry a stamp** (the workshop's reset count and method). A unit pulled before a reset or a change of method is struck through on the tray, cannot be read into an estimate, and can be put back at no cost. Any tray unit can be put back. "Another from workshop N" puts a workshop N unit on the gauge.
+- **The strip** names the workshop whose chart shows a sign, or says nothing needs the player and offers a routine sample.
+- **Door checks** stop work beyond their limit before it ships. Looking at each unit costs time, so a check pays only while a workshop is off its mark.
+- **The reset's stop is 5 s** and carries no band: every band is measured with the stop at 0 and as built (NOTES, fix round).
+- **Line numbers are counted from finished batches** and band previews from the player's own readings: nothing on the screen follows a centre the player has not measured.
+- **Away:** unchanged. No wear, no step and no change of method happens while the player is away.
+- **Screen.** The bench picture is the three run charts, with the workshop on the gauge marked. The county map is still not built.
+
 ## Round 1 design (kept for the record; the tables above replace its numbers)
 
 The proposed Turkish title is **Stajyerden CEO’ya**. A battery reading lamp on the kitchen table goes dark when someone turns the page. A bent contact has stopped pressing on the battery. By the last shift, people on separate planets can repair their own lamps. The run ends when the last settlement lights up.

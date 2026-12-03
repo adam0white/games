@@ -200,6 +200,11 @@ function autoRoute(s, c) {
   const from = c.site < 0 ? 0 : c.site;
   const open = TOWN.filter(site => site !== c.site && isOpen(s, site) && !complete(s, site) && standing(s, site, c) < SHARE)
     .sort((x, y) => standing(s, x, c) - standing(s, y, c) || Math.abs(x - from) - Math.abs(y - from) || x - y);
+  // Once every district is open and none has room, a crew whose own district is finished joins the district with
+  // the most houses left: the last houses of the town are worked by every crew, not by two while the others stand.
+  // (Before that, a standing crew is what a locked district costs, and trust is what opens it.)
+  if (!open.length && TOWN.every(site => isOpen(s, site))) open.push(...TOWN.filter(site => site !== c.site && isOpen(s, site) && !complete(s, site) && SITES[site].n > s.sites[site].next)
+    .sort((x, y) => (SITES[y].n - s.sites[y].next) - (SITES[x].n - s.sites[x].next) || x - y));
   if (!open.length) return;
   c.to = open[0];
   if (c.site >= 0) say(s, 'autoSent', (s.crews.indexOf(c) + 1) * 100 + open[0]);
@@ -719,6 +724,10 @@ export function view(s) {
   // Purchases on offer, each with what it changes, and the one to suggest: the best pace for its price among those
   // that can be paid for now, else the one nearest to being paid for.
   const offers = [];
+  // What the two settings on Grow change, in numbers: the crews' pace as set now and as it would be switched.
+  const paceAll = x => round1(x.crews.reduce((sum, c) => sum + crewPace(x, c), 0));
+  const flip = { a: 'b', b: 'a' };
+  const turn = s.stage >= 1 && s.stage <= 2 ? { method: [paceAll(s), paceAll({ ...s, method: flip[s.method] })], policy: [paceAll(s), paceAll({ ...s, policy: flip[s.policy] })] } : null;
   if (s.stage >= 1 && !s.late) {
     const offer = (what, index, cost, have, cur) => { if (cost !== null) offers.push({ what, index, cost, have, cur, ...preview(s, what, index) }); };
     s.crews.forEach((c, i) => offer('hands', i, priceOf(s, 'hands', i), s.coins, 'coins'));
@@ -748,7 +757,7 @@ export function view(s) {
     late, places, pile, piled: pile[1] + pile[2] + s.back.filter(u => teaches(s, u)).length, back: s.back.length, wear: wearOf(s), discount: discount(s),
     flaw: s.crews.map(c => flawRate(s, c)), rate: Math.round(rate * 10) / 10, busy, benches, total, done,
     co: s.co && !s.late ? company.view(s.co) : null,
-    canHandoff: canHandoff(s), source, idleCrews, sendable, free, crewsAt, waiting, crewState, route, offers, suggest, unlock,
+    canHandoff: canHandoff(s), source, idleCrews, sendable, free, crewsAt, waiting, crewState, route, offers, turn, suggest, unlock,
     crewRate: s.crews.map(c => round1(crewPace(s, c))),
     // How far along each bench is, 0 to 1, for the bars on the page.
     work: s.crews.map(c => c.w.map(w => (w.task === 0 ? 0 :

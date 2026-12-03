@@ -2,6 +2,7 @@
 // the real page: the scripted sensible player (bots.mjs) decides, and every decision is made by tapping the page's
 // own controls, with the gauge set by a touch on its track. Time passes on the page's clock, two seconds an input.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { view, BUILD, LOCK } from './sim.js';
 import * as old from './sim-v1.js';
 import { choose } from './bots.mjs';
@@ -31,6 +32,7 @@ async function layout(page, where, controls = [], { still = false, spare = 0, pi
     return { picture: Boolean(image?.width && image.height && paper.querySelector('path, ellipse, rect')), controls,
       width: document.documentElement.clientWidth, scrollWidth: document.scrollingElement.scrollWidth,
       tall: document.scrollingElement.scrollHeight - innerHeight,
+      clip: (voice => (!voice.hidden && getComputedStyle(voice).display !== 'none' && getComputedStyle(voice).whiteSpace !== 'nowrap' ? voice.scrollHeight - voice.clientHeight : 0))(document.getElementById('voice')),
       // In chapters 1 to 3 the controls sit at the bottom and a spring above them holds the slack: its height is the room.
       // Elsewhere, room under the lowest thing drawn in the play column: what a wider or taller font may use before a control leaves the screen.
       room: document.body.dataset.fill === 'true' ? document.getElementById('spring').getBoundingClientRect().height : innerHeight - Math.max(0, ...[...document.querySelectorAll('#entry *')].map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0).map(r => r.bottom)) };
@@ -41,6 +43,7 @@ async function layout(page, where, controls = [], { still = false, spare = 0, pi
   assert.deepEqual(fit.controls.filter(control => !control.fits).map(control => control.selector), [],
     `${where}: controls do not fit on the screen`);
   if (still) assert.ok(fit.tall <= 1, `${where}: the page scrolls ${fit.tall}px during play`);
+  assert.ok(fit.clip <= 1, `${where}: the words of whoever is speaking are cut off by ${fit.clip}px`);
   if (spare && process.env.INTERN_SPARE) console.log(`spare ${Math.round(fit.room)} px: ${where}`);
   if (spare) assert.ok(fit.room >= spare, `${where}: only ${Math.round(fit.room)}px spare under the last control (${spare} wanted, so another font still fits)`);
 }
@@ -81,8 +84,10 @@ const SHAPES = {
   away: { lit: 'n', seconds: 'n', waiting: 'n' },
   // The Company. 'z': a small whole number of gauge units, either side of nothing.
   sample: { shop: [1, 2, 3] },
-  read: { shop: [1, 2, 3], off: 'z' },
-  standard: { shop: [1, 2, 3], band: [0, 4, 8, 12, 16], shift: 'z' },
+  read: { shop: [1, 2, 3], off: 'z', old: [0, 1] },
+  putback: { shop: [1, 2, 3], old: [0, 1] },
+  standard: { shop: [1, 2, 3], band: [0, 4, 8, 12, 16], shift: 'z', sign: ['', 'out', 'run'], n: 'n' },
+  slip: {},
 };
 const SETTINGS = { look: ['print', 'blueprint'], sound: ['on', 'off'], chime: ['on', 'off'], chart: ['on', 'off'], theme: THEME_IDS };
 
@@ -188,14 +193,17 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     const [key, a, b] = action;
     const line = Boolean(g.state.co && !g.state.late);
     // The Company: a correction is offered on the bench right after a reading, and from the strip on the Line tab.
-    const onTable = line && key === 'set' && await page.locator('#coSet').count() > 0;
-    const want = onTable || ['open', 'adjust', 'test', 'next', 'take', 'read'].includes(key) ? 'bench' : ['buy', 'method', 'policy'].includes(key) ? 'shop' : 'work';
+    const onTable = line && key === 'set' && g.shown === a && await page.locator('#coSet').count() > 0;
+    const want = onTable || ['open', 'adjust', 'test', 'next', 'read'].includes(key) || (key === 'back' && line) || (key === 'take' && !line) ? 'bench' : ['buy', 'method', 'policy'].includes(key) ? 'shop' : 'work';
     if (g.state.stage > 0 && g.tab !== want) { await tap(page, '#tab-' + want); await settle(page); await unmoved('after a tab'); }
     if (key === 'adjust') return setGauge(page, a);
     if (line) {
-      if (key === 'take') { if (!(await snapshot(page)).state.co.at) await tap(page, '#coTake'); }
+      // The scripted player here does what the strip offers, so the strip's one button is what is pressed.
+      const offered = () => page.locator('#suggest').getAttribute('data-co');
+      if (key === 'take') { assert.equal(await offered(), `take-${a}-`, 'the strip does not offer the sample the scripted player takes'); await tap(page, '#suggest'); }
       else if (key === 'read') await tap(page, '#coRead');
-      else if (key === 'pull') await tap(page, '#co-pull-' + a);
+      else if (key === 'back') await tap(page, a === -1 ? '#coBackAt' : '#co-back-' + a);
+      else if (key === 'pull') { assert.equal(await offered(), `pull-${a}-`, 'the strip does not offer the workshop the scripted player samples'); await tap(page, '#suggest'); }
       else if (key === 'set') {
         if (!onTable) assert.equal(await page.locator('#suggest').getAttribute('data-co'), `set-${a}-`, 'the strip does not offer the correction the scripted player wants');
         await tap(page, onTable ? '#coSet' : '#suggest');
@@ -221,22 +229,65 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     } else if (key === 'stay') {
       // The town runs on the page's own clock: between the snapshot the scripted player decided on and this tap, the
       // wrinkle can stop waiting anywhere (another crew met it), and the question leaves the screen. Then there is nothing to press.
-      // The question's card is taller than the line that replaces it, so the crews under it move by about 10 px when
-      // it leaves by itself (chapter 3, as merged in 2.2.1; see NOTES, not verified). That one case is not held here.
-      if (!(await snapshot(page)).view.route) { seen = null; return null; }
+      if (!(await snapshot(page)).view.route) return null;
       await tap(page, '#stay');
     } else if (key === 'send') {
       const then = view(g.state).route, live = (await snapshot(page)).view.route;
       const route = then && live && live.crew === then.crew && live.sites[0] === then.sites[0] ? then : null;
-      if (then && !route) seen = null;
       if (route && route.crew === a && route.sites[0] === b) await tap(page, '#routeGo');
       else { await tap(page, '#crew-' + a); await tap(page, '#site-' + b); }
-    } else if (key === 'buy') await tap(page, a === 'hands' ? '#buy-hands-' + b : '#buy-' + a);
+    } else if (key === 'buy') {
+      const id = a === 'hands' ? '#buy-hands-' + b : '#buy-' + a;
+      if (!done.split) { done.split = true; await splitPress(id); }
+      else if (!done.slip) { done.slip = true; await slipPress(id); }
+      else await tap(page, id);
+    }
     else await tap(page, '#' + key);
     await settle(page);
     // The Grow tab after the player's own purchase or switch: the card just pressed is rewritten, and on a small phone
     // its new words can wrap differently and move the cards under it by a line. That one case is not held here.
     if (['buy', 'method', 'policy'].includes(key)) seen = null;
+  }
+  // What the player owns that a purchase changes.
+  const owned = s => JSON.stringify([s.crews.map(c => c.hands), s.jig, s.gauge]);
+  const done = { split: false, slip: false };
+  // A press that starts before the page is redrawn and ends after it still buys: the card under the finger is not
+  // replaced while the finger is down (a redraw is forced here; in play a changed rate on any card causes one).
+  async function splitPress(id) {
+    const before = owned((await snapshot(page)).state), box = await page.locator(id).boundingBox();
+    const node = await page.locator(id).elementHandle();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+    await page.clock.fastForward(500);
+    await settle(page);
+    assert.equal(await node.evaluate(el => el.isConnected), true, 'the card under a held finger was replaced by a redraw');
+    await page.mouse.up();
+    await settle(page);
+    assert.notEqual(owned((await snapshot(page)).state), before, 'a press that began before a redraw and ended after it bought nothing');
+    await page.clock.fastForward(300);
+    await settle(page);
+    assert.equal(await node.evaluate(el => el.isConnected), false, 'the redraw that waited for the finger never ran');
+  }
+  // A tap on a card that has just moved under the finger, at a point the card did not cover before, does nothing;
+  // the same tap 400 ms later buys.
+  async function slipPress(id) {
+    const before = owned((await snapshot(page)).state);
+    await page.evaluate(() => { document.getElementById('voice').style.marginTop = '40px'; });
+    await page.clock.fastForward(250);
+    await settle(page);
+    const box = await page.locator(id).boundingBox();
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 4);
+    await settle(page);
+    assert.equal(owned((await snapshot(page)).state), before, 'a tap on a card that had just moved under the finger bought it');
+    await page.clock.fastForward(500);
+    await settle(page);
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 4);
+    await settle(page);
+    assert.notEqual(owned((await snapshot(page)).state), before, 'a tap on a card that has stood still for 400 ms did nothing');
+    await page.evaluate(() => { document.getElementById('voice').style.marginTop = ''; });
+    await page.clock.fastForward(500);
+    await settle(page);
   }
   // Nothing moves under a finger (chapters 1 to 3): while the screen and the tab are the same, the top of every
   // tappable control stays where it was (but see the Grow tab in press). On a full phone, something to use or read is always in the lower third.
@@ -258,9 +309,11 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       const parts = ['lead', 'instrument', 'actions', 'strip', 'panel', 'facts', 'voice'].map(id => id + ' ' + Math.round(document.getElementById(id).getBoundingClientRect().height)).join(', ');
       // The words of the panel go into a failure message, so a card that rewrapped names itself.
       const words = document.getElementById('panel').innerText.replace(/\s*\n\s*/g, ' / ').slice(0, 700);
-      return { key: [g.key, document.documentElement.lang, innerWidth, innerHeight].join('|'), tops, low, height: innerHeight, parts: parts + '; panel: ' + words };
+      const voice = document.getElementById('voice'), heard = !voice.hidden && getComputedStyle(voice).display !== 'none' && getComputedStyle(voice).whiteSpace !== 'nowrap';
+      return { clip: heard ? voice.scrollHeight - voice.clientHeight : 0, said: voice.textContent, key: [g.key, document.documentElement.lang, innerWidth, innerHeight].join('|'), tops, low, height: innerHeight, parts: parts + '; panel: ' + words };
     });
     if (!now) { seen = null; return; }
+    assert.ok(now.clip <= 1, `${where}: the words of whoever is speaking are cut off by ${now.clip}px (${now.key}: ${now.said})`);
     if (seen && seen.key === now.key) {
       for (const [id, top] of Object.entries(now.tops)) {
         if (id in seen.tops) assert.ok(Math.abs(seen.tops[id] - top) <= 1, `${where}: #${id} moved from ${seen.tops[id]} to ${top} on the same screen (${now.key}; heights were ${seen.parts}; now ${now.parts})`);
@@ -276,7 +329,8 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       assert.ok(!g.away && !g.paused, `${what}: a dialog opened by itself`);
       if (stop(g.state, g)) return g.state;
       if (g.screen !== 'play') throw new Error(`${what}: the page left play for ${g.screen} (chapter ${g.state?.stage}, turn ${i})`);
-      const v = view(g.state), action = choose('sensible', g.state, v);
+      // In the Company the scripted player does what the strip offers, so every press there is the strip's own button or the bench's.
+      const v = view(g.state), action = choose(g.state.co && !g.state.late ? 'line-cold' : 'sensible', g.state, v);
       if (!action) { await skip(g.state.late?.order ? Math.min(20, v.late.eta + 0.3) : 2); continue; }
       await press(g, action);
       await skip(2);
@@ -551,10 +605,48 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   if (wide) await wide.evaluate(el => el.remove());
   await page.setViewportSize(phoneSize);
   await shot(page, 'intern-company-bench');
-  await tap(page, '#coLeave');
-  await settle(page);
+  // Another sample from the workshop on the table is that workshop's, whatever else is on the tray.
+  await tap(page, '#tab-work'); await settle(page);
+  await tap(page, '#co-pull-2'); await settle(page);
+  await tap(page, '#tab-bench'); await settle(page);
+  run = (await snapshot(page)).state;
+  if (!run.co.at) { await tap(page, '#co-unit-0'); await settle(page); run = (await snapshot(page)).state; }
+  assert.equal(run.co.at.shop, 2, 'the tray did not hand over the unit that was asked for');
+  // A unit on the gauge can go back, at no cost; so can one on the tray. The bars and the count lose nothing.
+  const count = run.co.count;
+  await tap(page, '#coBackAt'); await settle(page);
+  run = (await snapshot(page)).state;
+  assert.ok(!run.co.at && run.co.tray.length === 0 && run.co.count >= count, 'putting a unit back did not clear the gauge, or cost something');
+  await tap(page, '#tab-work'); await settle(page);
+  for (const i of [1, 0, 2]) { await tap(page, '#co-pull-' + i); await settle(page); }
+  run = (await snapshot(page)).state;
+  assert.equal(run.co.tray.length, 3, 'three samples did not fit the tray');
+  assert.ok(await page.locator('#co-pull-0').isDisabled() && (await page.locator('#suggest').getAttribute('data-co')).startsWith('take-'), 'with a full tray the strip does not send the player to the bench');
+  await tap(page, '#suggest'); await settle(page);
+  run = (await snapshot(page));
+  assert.ok(run.tab === 'bench' && run.state.co.at, 'the strip did not put a sample on the gauge');
+  const asked = run.state.co.at.shop;
+  { const off = run.state.co.at.off; await setGauge(page, Math.max(0, Math.min(100, 50 + off + (off >= 0 ? 9 : -9)))); }
+  await tap(page, '#coRead'); await settle(page);
+  await tap(page, '#coMore'); await settle(page);
+  run = (await snapshot(page)).state;
+  assert.equal(run.co.at?.shop, asked, `“another from workshop ${asked + 1}” put workshop ${(run.co.at?.shop ?? -2) + 1} on the gauge`);
+  { const off = run.co.at.off; await setGauge(page, Math.max(0, Math.min(100, 50 + off + (off >= 0 ? 9 : -9)))); }
+  await tap(page, '#coRead'); await settle(page);
+  // A reset from the bench leaves the player at the bench, and the unit pulled before it is struck out on the tray.
+  assert.equal(await page.locator('#coSet').isDisabled(), false, 'readings nine off the mark offered no reset');
+  const sets = (await snapshot(page)).state.co.sets;
+  await tap(page, '#coSet'); await settle(page);
+  run = await snapshot(page);
+  assert.ok(run.state.co.sets === sets + 1 && run.tab === 'bench', `a reset from the bench moved the player to the ${run.tab} tab`);
+  const struck = run.view.co.tray.findIndex(unit => unit.shop === asked && unit.stale);
+  if (struck >= 0) {
+    assert.ok(await page.locator('#co-unit-' + struck).isDisabled() && await page.locator('#co-unit-' + struck).evaluate(el => el.classList.contains('struck')), 'a unit pulled before the reset is not struck out');
+    await tap(page, '#co-back-' + struck); await settle(page);
+  }
+  await tap(page, '#tab-work'); await settle(page);
   run = await drive(s => s.stage === 4, 'the fourth handoff');
-  assert.ok(run.late && run.co.count === 2_100_000, 'the Company was handed over before its goal');
+  assert.ok(run.late && run.co.count === 1_860_000, 'the Company was handed over before its goal');
   // Chapters 5 to 7 keep the round 1 rules: two orders, a timer, a handoff.
   await compact('conglomerate', ['work', 'bench', 'people'], { work: ['#a', '#b'] });
   run = await drive(s => s.stage === 6, 'the last handoff');
@@ -653,4 +745,30 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
 
   await nap(400);
   checkLab(runRecords(), { redirected });
+
+  // Every 2.3.0 fixture opens in the page itself: the run it holds, on the screen of its chapter, with no script error,
+  // and every tab of that chapter draws.
+  const fixtures = JSON.parse(await readFile(new URL('./saves-2.3.0.json', import.meta.url), 'utf8')).saves;
+  const broke = [];
+  const onError = error => broke.push(error.message);
+  page.on('pageerror', onError);
+  for (const [name, save] of Object.entries(fixtures)) {
+    assert.ok(Number.isFinite(save.at), `fixture “${name}” has no time`);
+    await page.evaluate(([SAVE, text]) => { localStorage.clear(); localStorage.setItem(SAVE, text); }, [SAVE, JSON.stringify(save)]);
+    await page.reload();
+    await waitScreen('menu', `cover over the fixture “${name}”`);
+    assert.equal((await snapshot(page)).blocked, false, `fixture “${name}” was not read by the page`);
+    await tap(page, '#play');
+    await waitScreen('play', `fixture “${name}” in play`);
+    await settle(page);
+    if ((await snapshot(page)).away) { await tap(page, '#awayOk'); await settle(page); }
+    const got = await snapshot(page);
+    assert.equal(got.state.stage, save.state.stage, `fixture “${name}” opened in another chapter`);
+    assert.equal(Boolean(got.state.co), Boolean(save.state.co), `fixture “${name}” lost the Company`);
+    if (got.state.co) assert.ok(got.state.co.count >= save.state.co.count && got.state.co.readsN === save.state.co.readsN, `fixture “${name}” lost count or readings`);
+    if (got.state.stage > 0) for (const tab of ['bench', 'people', 'work']) { await tap(page, '#tab-' + tab); await settle(page); await page.clock.fastForward(600); await settle(page); }
+    assert.deepEqual(broke, [], `fixture “${name}” threw in the page`);
+  }
+  page.off('pageerror', onError);
+  console.log(`     ${Object.keys(fixtures).length} fixtures of 2.3.0 opened in the page`);
 }

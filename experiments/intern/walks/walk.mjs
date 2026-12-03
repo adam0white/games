@@ -160,16 +160,20 @@ async function companyByHand(page, tag) {
   for (let n = 1; n <= 3; n++) {
     await setGauge(page, 50 + (await game(page)).state.co.at.off);
     await tap(page, 'coRead');
-    await page.waitForSelector('#coSet');
+    await page.waitForSelector('#coLeave');
     await shot(page, `${tag}-company-3-read-${n}`);
     if (n < 3) { await tap(page, 'coMore'); await until(page, () => Boolean(window.internState().state.co.at), 'the next sample'); }
   }
-  await tap(page, 'coSet');
-  await until(page, () => window.internState().tab === 'work' && window.internState().state.co.sets > 0, 'the reset and the Line tab');
-  assert.equal((await game(page)).state.co.shops[shop].held, true, 'walk: the reset did not hold');
-  await shot(page, tag + '-company-4-reset');
+  // A reset when the readings ask for one (it keeps the player at the bench); otherwise the workshop is left alone.
+  if (await page.locator('#coSet').isEnabled()) {
+    await tap(page, 'coSet');
+    await until(page, () => window.internState().state.co.sets > 0, 'the reset');
+    assert.equal((await game(page)).tab, 'bench', 'walk: the reset moved the player off the bench');
+  } else await tap(page, 'coLeave');
+  await shot(page, tag + '-company-4-after-bench');
+  await tap(page, 'tab-work');
   await sleep(1500);
-  await shot(page, tag + '-company-5-after');
+  await shot(page, tag + '-company-5-line');
 }
 
 // A saved position from the scripted player, opened as a returning player would open it.
@@ -198,7 +202,8 @@ const positions = {
   // on the chart, and the goal reached.
   company: rules.advance(play('sensible', { until: s => s.stage === 3 }).state, 21),
   companyMid: play('sensible', { until: s => s.stage === 3 && s.co.changes === 1 && s.co.shops.filter(shop => shop.reads.length >= 3).length >= 2 && !s.co.at }).state,
-  companyDone: play('sensible', { until: s => s.stage === 3 && s.co.count >= 2_100_000 }).state,
+  companySign: play('sensible', { until: s => s.stage === 3 && !s.co.at && rules.view(s).co.shops.some(shop => shop.sign) }).state,
+  companyDone: play('sensible', { until: s => s.stage === 3 && s.co.count >= 1_860_000 }).state,
   late: play('sensible', { until: s => s.stage === 4 && s.late.order }).state,
   almost: play('sensible', { until: s => s.stage === 6 && s.late.worlds === 2 && s.late.order && rules.view(s).late.eta < 3 }).state,
 };
@@ -223,6 +228,7 @@ try {
     await seeded(page, size.tag, 'company', positions.company, {});
     await companyByHand(page, size.tag);
     await seeded(page, size.tag, 'company-mid', positions.companyMid, { tabs: ['bench', 'people'] });
+    await seeded(page, size.tag, 'company-sign', positions.companySign, { tabs: ['bench'] });
     await seeded(page, size.tag, 'company-mid-tr-kitchen', positions.companyMid, { lang: 'tr', theme: 'kitchen', tabs: ['people'] });
     await seeded(page, size.tag, 'company-done-garden', positions.companyDone, { theme: 'garden' });
     if (onlyCompany) { await browser.close(); if (failed) break; continue; }

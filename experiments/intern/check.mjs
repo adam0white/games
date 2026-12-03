@@ -400,7 +400,10 @@ const checks = {
       // Customers: locals bring trust, large orders bring coins.
       const locals = run('policy-locals'), large = run('policy-large');
       assert.ok(locals.state.trust > 1.5 * large.state.trust, `seed ${seed}: locals did not bring more trust`);
-      assert.ok(t3(base) < t3(large) && t3(base) <= t3(locals), `seed ${seed}: one kind of customer alone is as quick as switching (${minutes(t3(base))}, ${minutes(t3(locals))}, ${minutes(t3(large))})`);
+      // (Since 2.3.0 the crews work the last houses of the town together, which took away what large orders alone used to
+      // lose at the end: switching is now within 1% of large orders alone, not ahead of them. See NOTES, fix round.)
+      assert.ok(t3(base) <= 1.01 * t3(large) && t3(base) <= t3(locals), `seed ${seed}: one kind of customer alone is quicker than switching (${minutes(t3(base))}, ${minutes(t3(locals))}, ${minutes(t3(large))})`);
+      assert.ok(t3(large) >= t3(base) - 6 && t3(locals) >= t3(base) - 6, `seed ${seed}: one kind of customer alone beats switching by over six seconds`);
       // Coins have a use to the end: nobody leaves the town with a pile.
       for (const rich of [base, large, run('large-reuse')]) assert.ok(rich.state.coins <= 700, `seed ${seed}: ${rich.state.coins} coins left with nothing to spend them on`);
       // Coaching: trusting her setting is faster, correcting it earns more trust.
@@ -517,13 +520,26 @@ const checks = {
     assert.ok(lines.has('autoSent'), 'nobody said the crews moved');
     const there = moved, at = there.crews.map(c => (c.to >= 0 ? c.to : c.site)).sort();
     assert.deepEqual(at, [2, 3, 4], `crews in a finished district did not spread over the nearest districts with work (${at})`);
-    // With work left in one district only, two crews go and the third has nowhere: no more than two share a district.
+    // With houses left in one district only, every crew goes there, and says so: no crew stands while the last
+    // houses of the town are done by two.
     const one = structuredClone(done);
     for (const site of sim.TOWN) if (site > 2) set(one, site, 0);
     let last = sim.act(one, 'stay');
-    for (let i = 0; i < 60; i++) last = sim.advance(last, 0.5);
-    assert.deepEqual(last.crews.map(c => (c.to >= 0 ? c.to : c.site)).sort(), [1, 2, 2], 'three crews crowded one district');
-    assert.ok(sim.view(last).crewState.includes('done'), 'the crew with nowhere to go is not shown as finished');
+    const told = new Set();
+    for (let i = 0; i < 60; i++) { last = sim.advance(last, 0.5); if (last.said.k === 'autoSent') told.add(Math.floor(last.said.a / 100)); }
+    assert.deepEqual(last.crews.map(c => (c.to >= 0 ? c.to : c.site)).sort(), [2, 2, 2], 'a crew stood by while houses were left in the town');
+    assert.ok(told.size >= 1, 'no crew that moved to the last district said so');
+    assert.ok(sim.view(last).idleCrews.length === 0 && !sim.view(last).crewState.includes('done'), 'a crew at the last district stands idle');
+    // Only units for the bench left there: a third crew has nothing to go for, and is shown as finished.
+    const flagged = structuredClone(done);
+    for (const site of sim.TOWN) if (site > 2) set(flagged, site, 0);
+    set(flagged, 1, 0);
+    set(flagged, 2, 4, [0, 2, 2]);
+    flagged.gauge = 0;
+    let rest = sim.act(flagged, 'stay');
+    for (let i = 0; i < 60; i++) rest = sim.advance(rest, 0.5);
+    assert.deepEqual(rest.crews.map(c => (c.to >= 0 ? c.to : c.site)).sort(), [1, 2, 2], 'a third crew walked to a district with only flagged units left');
+    assert.ok(sim.view(rest).crewState.includes('done'), 'the crew with nowhere to go is not shown as finished');
     assert.ok(sim.view(there).idleCrews.length === 0, 'a crew that arrived stands idle');
     assert.ok(walking.crews.find(c => c.to >= 0).walk - walking.t > sim.WALK - 600, 'the walk took no time');
     // The player can still redirect a crew.
@@ -1332,6 +1348,7 @@ const mutations = {
     from: 'hands: [[6, 8, 12, 16, 20, 24, 60, 75,', to: 'hands: [[36, 48, 72, 96, 120, 144, 160, 175,' },
   'flags-clear-themselves': { check: 'doing nothing stalls every chapter, and pressing one control never moves a chapter on',
     from: 'const canDo = (s, c, tr) => knows(c, tr) || s.gauge >= tr;', to: 'const canDo = () => true;' },
+  'crews-stand-at-the-end': { check: ROUTES, from: '  if (!open.length && TOWN.every(site => isOpen(s, site))) open.push(', to: '  if (false) open.push(' },
   'crews-stand': { check: 'doing nothing stalls every chapter, and pressing one control never moves a chapter on',
     from: '  if (s.stage === 2) for (const c of s.crews) autoRoute(s, c);', to: '' },
   'away-tax': { check: 'absence: one long advance equals the same time in slices, loses nothing and decides nothing',
