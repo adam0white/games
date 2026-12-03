@@ -346,6 +346,9 @@ const checks = {
       // The bench in the town: a player who puts returned units right has crews that work closer, and finishes sooner.
       const town = r => r.marks[3] - r.marks[2], tol = r => Math.min(...r.state.crews.map(c => c.tol));
       assert.ok(town(base) <= 0.88 * town(noBench), `seed ${seed}: the bench saved under 12% of the town (${minutes(town(base))} against ${minutes(town(noBench))})`);
+      // With the bench switched off (every crew exact from the start) the same two players finish the town within 3%.
+      const offA = play('sensible', { sim, seed, off: 'bench' }), offB = play('manager-no-bench', { sim, seed, off: 'bench' });
+      assert.ok(Math.abs(town(offA) - town(offB)) <= 0.03 * town(offB), `seed ${seed}: with the bench off the gap stayed (${minutes(town(offA))} against ${minutes(town(offB))})`);
       assert.ok(tol(base) >= tol(noBench) + 30, `seed ${seed}: the crews of a player at the bench work no closer`);
       assert.ok(base.state.flawed / base.state.made <= 0.5 * noBench.state.flawed / noBench.state.made, `seed ${seed}: as much came back with the bench as without`);
       // Method: reusing keeps parts, buying is quicker per unit; switching when the parts are spent beats both.

@@ -130,8 +130,8 @@ async function firstChapter(page, tag) {
   await tap(page, 'tab-work');
   await until(page, () => window.internState().view.piled > 0, 'a flagged place', 90000);
   await shot(page, tag + '-15-flagged');
-  await tap(page, 'goBench');
-  await tap(page, 'open');
+  await tap(page, 'goBench');                    // opens the waiting unit by itself
+  await until(page, () => window.internState().tab === 'bench' && window.internState().state.bench.phase === 'open', 'the waiting unit to open');
   await shot(page, tag + '-16-springy');
 }
 

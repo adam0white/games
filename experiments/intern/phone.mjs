@@ -123,7 +123,9 @@ function checkLab(records) {
   assert.ok(has('miss', d => d.blind && d.src === 'lesson'), 'the blind test was not recorded as a miss');
   assert.ok(has('repair', d => d.src === 'lesson') && has('repair', d => d.src === 'pile'), 'lessons and flagged repairs are recorded');
   assert.ok(has('coach', d => d.unit === 0) && has('coach', d => d.unit === 1), 'both coaching answers are recorded');
-  for (const what of ['hands', 'crew', 'jig']) assert.ok(has('buy', d => d.what === what), `no record of buying ${what}`);
+  for (const what of ['hands', 'crew', 'jig', 'true']) assert.ok(has('buy', d => d.what === what), `no record of buying ${what}`);
+  assert.ok(has('repair', d => d.src === 'back' && d.crew >= 1 && d.cause === 1), 'no returned unit was put right at the bench');
+  assert.ok(has('skip', d => d.unit === 1), 'the second watch was not skipped');
   for (const type of ['method', 'policy', 'send', 'order', 'tab', 'away']) assert.ok(has(type), `no ${type} record`);
   assert.ok(starts.some(s => s.stage === 0) && starts.every(s => s.build === BUILD));
   const wins = records.filter(r => r.kind === 'run' && r.data.final && r.data.outcome === 'won');
@@ -191,8 +193,11 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     for (const language of ['tr', 'en']) {
       await tap(page, '#language');
       assert.equal(await page.locator('html').getAttribute('lang'), language);
+      const tops = new Set();
       for (const name of tabs) {
         await tap(page, '#tab-' + name);
+        tops.add(Math.round(await page.evaluate(() => document.getElementById('tabs').getBoundingClientRect().top)));
+        assert.equal(tops.size, 1, `320px ${label} ${name}, ${language}: the tab row moved`);
         await layout(page, `320px ${label} ${name}, ${language}`, ['#language', '#pause', '#tab-work', '#tab-bench', '#tab-people', ...(controls[name] ?? [])], { still: true });
       }
     }
@@ -210,6 +215,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   assert.equal(await title(), 'Intern to CEO');
   assert.equal(await page.evaluate(() => window.audioLog?.made ?? 0), 0);
   assert.ok(await page.locator('#recording').isVisible());
+  assert.ok(await page.locator('#recordCover input[type=checkbox]').isVisible(), 'the cover names a switch that is not on it');
   assert.ok((await text(page, '#buildFoot')).includes(BUILD), 'the cover shows the build');
   await layout(page, 'phone cover', ['#play', '#pause', '#language']);
 

@@ -551,7 +551,7 @@ function peopleTab() {
   const hands = s.crews.reduce((n, c) => n + c.w.length, 0), skilled = s.crews.reduce((n, c) => n + c.w.filter(w => w.skill).length, 0);
   card(t('pMina'), { more: t('pMinaLine') }, t('pStd', { a: s.std[0], b: s.std[1], ...kinds() }), t('pHabit_' + s.habit),
     t('pOdd', { a: s.learn[1], b: s.learn[2], n: LESSONS }), { more: t('pHands', { n: hands, m: skilled }) });
-  if (s.stage >= 2) card(t('pJo'), t('pJoLine'));
+  if (s.stage >= 2) { card(t('pJo'), { more: t('pJoLine') }); host.lastChild.classList.add('aside'); }
   // What each crew can do, and what the bench changes about it.
   if (s.stage >= 1 && !s.late) card(t('pCrews'), { more: t('pCrewHow') }, ...s.crews.map((c, i) => t('pCrewLine', { n: i + 1, tol: c.tol, flaw: flawRate(s, c).total })));
   card(t('pYou'), t('pYouLine', { n: s.hand.n, avg: average(), misses: s.hand.misses }));
