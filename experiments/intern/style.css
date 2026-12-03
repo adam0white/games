@@ -127,7 +127,7 @@ body[data-theme=garden][data-look=blueprint]{--paper:#e2ece4;--ink:#183326;--rul
 #hud{display:flex;gap:4px;padding:5px 0;border-bottom:1px solid var(--ink);position:sticky;top:0;background:var(--paper);z-index:1}
 .chip{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;line-height:1.05}
 .chip b{font:700 15px var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
-.chip small{font:600 9px var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.chip small{font:600 9px var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);white-space:nowrap;max-width:100%}
 #chipLit b{color:var(--accent)}
 h1:empty{display:none}
 #voice{font:italic 15px/1.3 var(--serif);border-left:3px solid var(--accent);padding:2px 0 2px 9px;margin:8px 0 0;min-height:2.6em;display:flex;align-items:center}
@@ -152,12 +152,12 @@ h1:empty{display:none}
 .cell[data-state=shut]{border-style:dotted}
 .crews{display:flex;gap:4px;margin-bottom:5px}
 .crew{flex:1 1 0;min-width:0;min-height:40px;padding:2px 4px;border:1px solid var(--ruling);border-radius:4px;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
-.crew b{font-size:12px}.crew small{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.crew b{font-size:12px}.crew small{font-size:10px;color:var(--muted);text-align:center;overflow-wrap:anywhere;max-width:100%}
 .crew[aria-pressed=true]{border:2px solid var(--ink)}
-.crew[data-idle=true]{background:color-mix(in srgb,var(--accent) 18%,transparent)}
+.crew[data-state=stuck]{background:color-mix(in srgb,var(--accent) 18%,transparent)}.crew[data-state=done]{border-style:dotted}
 .benches .row{display:grid;grid-template-columns:48px 1fr 7.5em;align-items:center;gap:8px;min-height:26px;font-size:13px}
 .benches .row progress{margin:0;height:9px}
-.benches .row small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.benches .row small{font-size:11px;color:var(--muted);line-height:1.1}
 .flagNote{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;margin-top:6px;padding:4px 10px;border:2px solid var(--accent);border-radius:4px;background:color-mix(in srgb,var(--accent) 10%,transparent);text-align:left}
 .flagNote small{font-size:13px}.flagNote b{font-size:13px;white-space:nowrap}
 .card{padding:6px 0;border-top:1px solid var(--ruling);display:grid;gap:1px}
@@ -247,10 +247,10 @@ body[data-mode=manage] .facts{margin-top:8px;border-bottom:0}
   body[data-mode=bench] .eyebrow{display:none}body[data-mode=bench] h1{font-size:24px;margin:2px 0}body[data-mode=bench] .facts{padding:3px 0;margin-top:4px}
   #voice{font-size:12px;min-height:0;margin-top:0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #tabs{margin-top:3px}#tabs button{min-height:36px;font-size:13px}
-  #panel{margin-top:4px}.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}.cell{min-height:40px;padding:2px 6px}.cell b{font-size:11.5px}.cell small{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cell i{font-size:10px}
+  #panel{margin-top:4px}.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}.cell{min-height:40px;padding:2px 6px}.cell b{font-size:11.5px}.cell small{font-size:10px;line-height:1.15}.cell i{font-size:10px}
   body[data-mode=manage] #story:empty{display:none}
   body[data-mode=manage][data-tab=bench] #voice,body[data-mode=manage][data-tab=bench] .facts{display:none!important}
-  .districts .cell b,.cell.toggle i,.cell.toggle b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .districts .cell b,.cell.toggle b{font-size:11px;line-height:1.1}.cell.toggle i{display:none}
   .action{padding:6px 12px;min-height:40px}.action small{font-size:11px;line-height:1.15}
   .flagNote{min-height:34px;margin-top:3px;padding:2px 10px}.districts .cell{min-height:36px}
   .card.aside{display:none}
@@ -267,3 +267,126 @@ body[data-mode=manage] .facts{margin-top:8px;border-bottom:0}
   body[data-mode=bench] #voice{display:none}
   #instrument,#status{margin-top:5px}
 }
+
+/* Round 3: nothing moves under a finger. In chapters 1 to 3 the words sit above, a spring takes up the slack, and the
+   controls and the standing strip sit at the bottom of the play column. The quote keeps its height when it is empty. */
+#spring{flex:1 1 0;min-height:0}
+#lead{display:grid;gap:6px}
+#lead:not(:empty){margin-top:8px}
+body[data-fill=true] #workspace{align-items:stretch}
+body[data-fill=true] .entry{display:flex;flex-direction:column}
+body[data-fill=true] #voice{min-height:3.9em}
+#voice[data-quiet=true]{visibility:hidden}
+body[data-fill=true]:is([data-tab=shop],[data-tab=people]) #spring{order:2}
+body[data-fill=true]:is([data-tab=shop],[data-tab=people]) :is(#strip,#playFoot,#ledger,#menuLinks){order:3}
+/* The advice under the offers, so a new line of advice never moves an offer. */
+body[data-fill=true][data-tab=shop] #facts{order:1}
+/* Nothing on the play screen can be selected: a finger that starts on the gauge and slides off it marks no text. */
+body[data-screen=play] #workspace,#tabs,#hud{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.shop .cell .fxs{display:none}
+/* On Grow and People the strip is the two bars only: the offers are the screen. */
+body:is([data-tab=shop],[data-tab=people]) :is(#stripCrews,#suggest,#lessonLine){display:none}
+body[data-fill=true][data-mode=manage] .eyebrow{display:none}
+#strip{margin-top:8px;padding-top:6px;border-top:1px solid var(--ink);display:grid;gap:5px}
+.bars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#strip[data-stage="0"] .bars{grid-template-columns:minmax(0,1fr)}
+.bar{min-width:0;display:flex;flex-direction:column;justify-content:flex-end;min-height:34px}
+.bar small{font:500 11px/1.15 var(--sans);color:var(--muted)}
+.bar progress{margin-top:3px}
+#strip .crews{margin:0;min-height:40px}
+.handsLine{align-self:center;font:500 12px var(--sans);color:var(--muted)}
+#suggest{min-height:46px}
+#suggest:disabled{opacity:.8;border-style:dotted}
+#lessonLine{display:block;min-height:1.25em;font:500 11px/1.25 var(--sans);color:var(--green)}
+#lessonLine.fresh{animation:said .9s ease-out}
+.cell[data-state=done]{border-color:var(--green)}
+/* The bench picture warms as the gauge nears the mark, and flickers just outside the band. */
+.visual::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 42% 52%,#f6c75299,transparent 62%);opacity:var(--fit,0);transition:opacity .12s linear}
+.visual[data-flicker=true]::after{animation:flicker .32s steps(2,jump-none) infinite}
+@keyframes flicker{50%{opacity:calc(var(--fit,0)*.35)}}
+body:not([data-mode=bench]):not([data-tab=bench]) .visual::after{display:none}
+/* The map: a district that carries the player's hand, and one just taught. */
+.map .handMark{fill:none;stroke:var(--green);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.map .d.taught .tile{stroke:var(--green);stroke-width:3;animation:taught 1.6s ease-in-out infinite}
+@keyframes taught{50%{fill:color-mix(in srgb,var(--green) 16%,var(--paper))}}
+@media(max-width:720px) and (orientation:portrait){
+  body[data-fill=true] .sheet{min-height:100svh;display:flex;flex-direction:column}
+  body[data-fill=true] #workspace{flex:1 1 auto;display:flex;flex-direction:column}
+  body[data-fill=true] .entry{flex:1 1 auto}
+  body[data-fill=true][data-mode=bench] .visual{height:clamp(96px,26svh,300px)}
+  body[data-fill=true][data-mode=manage] .visual{aspect-ratio:auto;height:clamp(118px,24svh,240px)}
+}
+@media (max-height:800px) and (orientation:portrait){
+  body[data-fill=true] #voice{min-height:3.66em}
+  body[data-fill=true][data-mode=manage] .visual{height:112px}
+  body[data-fill=true]:is([data-tab=shop],[data-tab=people],[data-view$=send]) .plate{display:none}
+  body[data-view$=send] :is(.bars,#suggest,#lessonLine){display:none}
+  #strip{margin-top:5px;padding-top:4px;gap:4px}.bar{min-height:30px}.bar small{font-size:10.5px}
+  #strip .crews{min-height:36px}#suggest{min-height:42px}
+  #lead:not(:empty){margin-top:5px}
+  body[data-fill=true][data-mode=bench] .visual{height:100px}
+  .legend,#strip .handsLine{display:none}#strip[data-stage="1"] .crews{display:none}
+  body[data-fill=true]:not([data-tab=work]) :is(#suggest,#lessonLine){display:none}
+  .shop .cell :is(.fx,.more){display:none}.shop .cell .fxs{display:inline}
+  body[data-fill=true][data-tab=shop] .facts{display:none!important}
+  .action small{font-size:11.5px;line-height:1.2}
+}
+@media (max-height:470px) and (orientation:landscape){
+  body[data-fill=true] #voice{min-height:0}
+  #strip :is(#suggest,#lessonLine,.handsLine){display:none}#strip[data-stage="1"] .crews{display:none}
+  body:is([data-tab=shop],[data-tab=people],[data-tab=bench]) #strip{display:none}
+  #strip{margin-top:4px;padding-top:3px;gap:3px}.bar{min-height:0}.bar small{font-size:10.5px}#strip .crews{min-height:32px}
+}
+@media (min-width:721px) and (max-height:780px){
+  .shop .cell{padding-top:4px;padding-bottom:4px}.shop .cell :is(.more){display:none}
+  body[data-fill=true] #voice{min-height:3.2em}
+  body[data-fill=true][data-tab=people] .card{padding:3px 0}
+}
+/* Grow and People on a phone: the offers and the people are the screen, so the picture gives way. */
+@media(max-width:720px) and (orientation:portrait){
+  body[data-fill=true]:is([data-tab=shop],[data-tab=people]) .visual{height:112px}
+  body[data-fill=true]:is([data-tab=shop],[data-tab=people]) figcaption{display:none}
+}
+@media(max-width:720px) and (max-height:800px) and (orientation:portrait){
+  body[data-fill=true]:is([data-tab=shop],[data-tab=people]) .plate{display:none}
+}
+/* The ending is one screen: the readback and one line a person, with nothing to scroll. */
+body[data-view^=finish] #ledger{max-height:none;overflow:visible;margin-top:6px}
+body[data-view^=finish] #ledger li{padding:3px 0;font-size:13px;line-height:1.25}
+body[data-view^=finish] #ledger li:not(.readback) small{display:inline;margin-left:6px}
+body[data-view^=finish] #ledger li.readback small{font-size:11.5px;line-height:1.25}
+body[data-view^=finish] .eyebrow{display:none}
+body[data-view^=finish] h1{font-size:clamp(24px,3vw,36px);margin:4px 0}
+body[data-view^=finish] #story{font-size:14px;line-height:1.3;margin-top:4px}
+body[data-view^=finish] .facts{font-size:11.5px;padding:4px 0;margin-top:6px}
+@media(max-width:720px) and (orientation:portrait){
+  body[data-view^=finish] .visual{height:clamp(84px,15svh,150px);aspect-ratio:auto}
+  body[data-view^=finish] figcaption{display:none}
+}
+@media (min-width:721px){body[data-view^=finish] #ledger ol{columns:2;column-gap:18px}body[data-view^=finish] #ledger li{break-inside:avoid}}
+@media (max-height:600px) and (orientation:portrait){
+  body[data-fill=true][data-mode=bench] .visual{height:84px}
+  /* The cover on the smallest phone: a smaller picture and title, so a wider face that wraps the title or the notice still fits. */
+  body[data-screen=menu] .visual{height:84px}body[data-screen=menu] figcaption{display:none}
+  body[data-screen=menu] h1{font-size:34px;margin:3px 0 4px}
+  body[data-fill=true][data-mode=bench] .eyebrow,body[data-fill=true][data-mode=bench] figcaption{display:none}
+  body[data-fill=true][data-mode=bench] h1{font-size:24px;margin:4px 0 2px}
+  body[data-fill=true][data-mode=bench] #story{font-size:14px;line-height:1.28}
+  body[data-fill=true][data-mode=manage][data-tab=bench] .visual{height:80px}
+  body[data-fill=true][data-mode=manage][data-tab=bench] #stripCrews{display:none}
+  body[data-fill=true][data-mode=manage][data-tab=bench] h1{font-size:20px;margin:4px 0 0}
+}
+/* On a phone the tab row sits above the picture in chapters 2 and 3, so a tab whose picture gives way never moves the row. */
+@media(max-width:720px) and (orientation:portrait){
+  body[data-fill=true][data-mode=manage] .entry{display:contents}
+  body[data-fill=true][data-mode=manage] #workspace{gap:0}
+  body[data-fill=true][data-mode=manage] #tabs{order:-2;margin-top:6px}
+  body[data-fill=true][data-mode=manage] .plate{order:-1;margin-top:6px}
+}
+@media(max-width:720px) and (max-height:740px) and (orientation:portrait){
+  body[data-view^=finish] .visual{height:56px}
+  body[data-view^=finish] h1{font-size:22px}
+  body[data-view^=finish] #ledger li{padding:2px 0}
+}
+/* At the bench the strip leaves the suggested purchase out: a returned unit can need three lines of words. */
+body[data-fill=true][data-tab=bench] #suggest{display:none!important}

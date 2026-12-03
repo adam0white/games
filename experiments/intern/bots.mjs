@@ -1,6 +1,6 @@
 // Scripted players for Intern to CEO. They issue the same actions the page does and pay the seconds a person pays:
 // one input every `pace` seconds (2 by default). Run: node experiments/intern/bots.mjs [--off=NAME]
-//   --off=bench    flagged houses never wait for the bench (every wrinkle is known from the start)
+//   --off=bench    flagged houses never wait for the bench (every wrinkle is known from the start, the jig never wears)
 //   --off=prices   every price is multiplied by four
 // Either switch must move the table; check.mjs holds the bands.
 import { pathToFileURL } from 'node:url';
@@ -19,8 +19,8 @@ function benchStep(state, aim = 0) {
 
 // The policy table. Each entry is one kind of player; `sensible` is the reference and the others change one thing.
 const BASE = {
-  aim: 1, coach: 'fix', handoff: true, bench: 'pile', buy: ['hands', 'jig', 'true', 'crew'], method: 'auto', policy: 'auto',
-  send: true, orders: true, rush: false, route: 'first',
+  aim: 1, coach: 'fix', handoff: true, bench: 'pile', buy: ['hands', 'jig', 'crew'], method: 'auto', policy: 'auto',
+  send: true, orders: true, rush: false, route: 'auto', skip: 'second', trueJig: true,
 };
 export const BOTS = {
   idle: null,
@@ -41,14 +41,19 @@ export const BOTS = {
   'policy-locals': { policy: 'a' },
   'policy-large': { policy: 'b' },
   'buys-nothing': { buy: [] },
-  'jig-worn': { buy: ['hands', 'jig', 'crew'] },
+  'jig-worn': { trueJig: false },
   'bench-flags': { bench: 'flags' },
   'bench-all': { bench: 'all' },
-  'route-pair': { route: 'pair' },
+  'route-go': { route: 'go' },
   'large-buy': { policy: 'b', method: 'b' },
   'locals-buy': { policy: 'a', method: 'b' },
   'large-reuse': { policy: 'b', method: 'a' },
-  'route-spread': { route: 'spread' },
+  'route-stay': { route: 'stay' },
+  'skips-all': { skip: 'all' },
+  // The stranger: buys the cheapest thing on offer, sends a crew when asked, goes to the bench when its badge shows,
+  // and never touches a setting. Played at one input every five seconds. 'new-stock' also buys new parts from the start.
+  cold: { buy: ['hands', 'jig', 'gauge', 'crew'], method: 'a', policy: 'a', route: 'go' },
+  'new-stock': { buy: ['hands', 'jig', 'gauge', 'crew'], method: 'b', policy: 'a', route: 'go' },
 };
 // One control, pressed again and again from the start of a chapter. None of them may move the chapter on.
 export const TAPS = {
@@ -61,6 +66,8 @@ export const TAPS = {
   'tap-method': s => ['method', s.method === 'a' ? 'b' : 'a'],
   'tap-policy': s => ['policy', s.policy === 'a' ? 'b' : 'a'],
   'tap-send': () => ['send', 0, 1],
+  'tap-skip': () => ['skip'],
+  'tap-stay': () => ['stay'],
   'tap-order': () => ['a'],
 };
 
@@ -69,14 +76,14 @@ function benchOr(p, state, view) {
   return src === 'pile' || (src === 'back' && view.source.teach) ? benchStep(state, p.aim) : null;
 }
 function decide(p, state, view) {
-  if (state.solo) return null;
+  if (state.solo) return p.skip === 'all' && state.solo.phase < 2 ? ['skip'] : null;
   const b = state.bench;
   if (b.phase === 'open' || b.phase === 'hold') {
     // Mina's second coached try: let it stand, or nudge it exact.
     if (b.src === 'guide' && state.coach?.unit === 1 && p.coach === 'trust' && !b.failed) return b.until > state.t || b.phase === 'hold' ? null : ['test'];
     return benchStep(state, p.aim);
   }
-  if (state.coach) return view.canSkip ? ['skip'] : null;
+  if (state.coach) return view.canSkip && (p.skip === 'all' || state.coach.unit === 1) ? ['skip'] : null;
   if (view.canHandoff && p.handoff) return ['handoff'];
   if (state.stage === 0) return benchStep(state, p.aim);
   if (state.late) {
@@ -90,22 +97,24 @@ function decide(p, state, view) {
   // A flagged unit that waits comes before a move: a crew left idle by the pile gets its work back from the bench,
   // and sending it on instead can go round for ever.
   if (p.send && p.bench !== 'never' && view.source?.src === 'pile' && view.sendable.length) return benchStep(state, p.aim);
+  // The one routing decision: a crew that has just learned a wrinkle goes where that wrinkle waits, or stays.
+  // 'auto' goes when four or more wait there; 'go' always goes; 'stay' never does.
+  if (view.route) {
+    const go = p.route === 'go' || (p.route === 'auto' && view.route.waiting[0] >= 4);
+    return go ? ['send', view.route.crew, view.route.sites[0]] : ['stay'];
+  }
   if (p.send) {
-    // The first idle crew goes to the first district with room that is not the one it already stands in.
-    for (const i of view.idleCrews) {
+    // A crew stopped where it stands (only units it cannot do are left) goes to the first district with room.
+    for (const i of view.sendable) {
       const open = view.free.filter(site => site !== state.crews[i].site);
-      // 'first': the first district with room. 'pair': beside another crew when there is one (lessons there teach
-      // both, and a crew that knows a wrinkle clears the other's flags). 'spread': an empty district when there is one.
-      const beside = open.find(site => view.crewsAt[site - 1] > 0), alone = open.find(site => view.crewsAt[site - 1] === 0);
-      const best = p.route === 'pair' ? beside ?? open[0] : p.route === 'spread' ? alone ?? open[0] : open[0];
-      if (best !== undefined) return ['send', i, best];
+      if (open.length) return ['send', i, open[0]];
     }
   }
   // Cheapest thing that can be paid for now.
   const offers = [];
   if (p.buy.includes('hands')) view.price.hands.forEach((cost, i) => { if (cost !== null && state.coins >= cost) offers.push([cost, ['buy', 'hands', i]]); });
   if (p.buy.includes('crew') && view.price.crew !== null && state.coins >= view.price.crew) offers.push([view.price.crew, ['buy', 'crew']]);
-  for (const what of ['jig', 'gauge', 'true']) {
+  for (const what of ['jig', 'gauge']) {
     if (p.buy.includes(what) && view.price[what] !== null && state.salvage >= view.price[what]) offers.push([view.price[what], ['buy', what]]);
   }
   // 'first' names a purchase that is made before anything else is bought.
@@ -113,7 +122,7 @@ function decide(p, state, view) {
   if (offers.length) return offers.sort((x, y) => x[0] - y[0])[0][1];
   // The bench: flagged units always; a returned unit while it can still teach its crew ('all': every returned unit).
   const src = view.source?.src;
-  if (p.bench !== 'never' && (src === 'pile' || (src === 'back' && p.bench !== 'flags' && (view.source.teach || p.bench === 'all')))) return benchStep(state, p.aim);
+  if (p.bench !== 'never' && (src === 'pile' || (src === 'back' && p.bench !== 'flags' && ((view.source.teach && (p.trueJig || view.source.cause !== 2)) || p.bench === 'all')))) return benchStep(state, p.aim);
   // Reuse while a fixture is still wanted, then buy new for pace.
   const wantsParts = ['jig', 'gauge'].some(what => p.buy.includes(what) && view.price[what] !== null);
   const method = p.method === 'auto' ? (wantsParts ? 'a' : 'b') : p.method;
@@ -132,7 +141,7 @@ export function choose(name, state, view) {
   return BOTS[name] === null ? null : decide({ ...BASE, ...BOTS[name] }, state, view);
 }
 
-const DECISION = new Set(['handoff', 'buy', 'send', 'method', 'policy', 'a', 'b', 'skip']);
+const DECISION = new Set(['handoff', 'buy', 'send', 'stay', 'method', 'policy', 'a', 'b', 'skip']);
 
 // Play one policy. `from` is a state to start from (a chapter's first moment); `off` breaks a rule on purpose.
 export function play(name, { seed = 1, maxSeconds = 3600, sim = rules, from = null, until = () => false, pace = 2, off = null, tap = null } = {}) {
@@ -140,13 +149,13 @@ export function play(name, { seed = 1, maxSeconds = 3600, sim = rules, from = nu
   if (!tap && !(name in BOTS)) throw new Error(`Unknown bot ${name}`);
   let state = from ?? sim.create(seed);
   // With the bench off, every crew is born knowing every wrinkle and working to a perfect tolerance.
-  const benchOff = s => ({ ...s, crews: s.crews.map(c => ({ ...c, learn: [0, sim.LESSONS, sim.LESSONS], tol: 100 })) });
+  const benchOff = s => ({ ...s, worn: 0, crews: s.crews.map(c => ({ ...c, learn: [0, sim.LESSONS, sim.LESSONS], tol: 100 })) });
   const startT = state.t;
   const inputs = [], decisions = [], marks = [];
   let seen = state.stage;
   const wait = step => { state = sim.advance(state, step); };
   while ((state.t - startT) / 1000 < maxSeconds && !state.done && !until(state)) {
-    if (off === 'bench' && state.crews.some(c => c.tol < 100)) state = benchOff(state);
+    if (off === 'bench' && (state.worn > 0 || state.crews.some(c => c.tol < 100))) state = benchOff(state);
     wait(pace);
     if (state.stage !== seen) { marks[state.stage] = state.t / 1000; seen = state.stage; }
     if (state.done || until(state)) break;
@@ -178,6 +187,24 @@ export function longestGap(decisions, from, span) {
   let gap = 0;
   for (let i = 1; i < inside.length; i++) gap = Math.max(gap, inside[i] - inside[i - 1]);
   return gap;
+}
+
+// The town as a first-time player meets it: the longest stretch with nothing the named player would do, the time
+// crews stood with no work, and the most coins held (at all, and with nothing left to pay for).
+export function town(name, { seed = 1, pace = 5, sim = rules, maxSeconds = 5400 } = {}) {
+  let prev = 0, from = null, quiet = 0, idle = 0, peak = 0, spare = 0;
+  const { state, marks } = play(name, { seed, pace, sim, maxSeconds, until: s => {
+    if (s.stage !== 2 || s.t === prev) { prev = s.t; return false; }
+    const dt = s.t - prev, v = sim.view(s);
+    prev = s.t;
+    idle += v.idleCrews.length * dt;
+    peak = Math.max(peak, s.coins);
+    if (![...v.price.hands, v.price.crew].some(cost => cost !== null)) spare = Math.max(spare, s.coins);
+    if (decide({ ...BASE, ...BOTS[name] }, s, v)) from = null;
+    else { from ??= s.t - dt; quiet = Math.max(quiet, s.t - from); }
+    return false;
+  } });
+  return { state, marks, quiet: quiet / 1000, idle: idle / 1000, peak, spare };
 }
 
 export function row(name, options = {}) {
