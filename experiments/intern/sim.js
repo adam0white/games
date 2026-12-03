@@ -4,7 +4,7 @@
 // rules (sim-v1.js), carried inside this state as `late`.
 import * as v1 from './sim-v1.js';
 
-export const BUILD = '2.1.1';
+export const BUILD = '2.2.0';
 export const NEED = 2;            // demonstrations of each shape before Mina tries
 export const LESSONS = 6;         // lessons on a wrinkle before a lead does it alone
 export const HOLD = 2000;         // a tested unit proves itself for this long before the next
@@ -16,7 +16,6 @@ export const CART = 3;            // flawed units a crew carries before it stops
 export const QUEUE = 12;          // four crews, three each
 export const LARGE = 1;            // coins a large order pays over the plain fee, a unit
 export const BULK = 88;           // a large order's units sit side by side: this per cent of the time each
-export const TRUE_COST = 15;      // recovered parts to true a worn jig
 export const WEAR = 300;          // jig-units of work for each point of wear
 // The street, then four town districts: houses, share with each wrinkle (per cent), pay, and the trust that opens it early.
 export const SITES = [
@@ -35,7 +34,7 @@ export const SHARE = 2;           // crews that can work one district at a time
 export const PRICE = {
   // Coins, by crew. A hand is hired, then trained: even steps hire, odd steps train the newest hand.
   hands: [[6, 8, 12, 16, 20, 24, 60, 75, 260, 320], [20, 25, 30, 36, 42, 50, 90, 110, 300, 360], [45, 55, 65, 75, 90, 105, 150, 175, 340, 400], [80, 95, 110, 125, 145, 165, 200, 230, 380, 440]],
-  crew: [40, 110, 180],                                                      // coins
+  crew: [40, 85, 160],                                                      // coins
   jig: [3, 6, 10, 15, 21, 45, 70, 100, 140],                                                  // recovered parts
   gauge: [12, 36],                                                           // recovered parts
 };
@@ -86,11 +85,14 @@ export function create(seed = 1) {
     hand: { n: 0, sum: 0, misses: 0, blind: 0, piled: 0 },
     lit: 0, coins: 0, salvage: 0, trust: 0, trustAcc: 0, recovered: 0, bought: 0, large: 0, flagged: 0,
     method: 'a', policy: 'a', jig: 0, gauge: 0, learn: [0, 0, 0],
-    crews: [], sites: SITES.map(() => ({ next: 0, done: 0, flag: [0, 0, 0] })),
+    crews: [], sites: SITES.map(() => ({ next: 0, done: 0, flag: [0, 0, 0], hand: 0 })),
     marks: [0, 0, 0, 0, 0, 0, 0], said: { k: 'start', a: 0, at: 0 }, late: null,
     // Build 2.1: units a crew made that do not work wait in `back` to be put right; `made` counts crew units,
     // `flawed` those that came back, `worn` the wear on the jig.
     back: [], made: 0, flawed: 0, worn: 0,
+    // Build 2.2: the last tolerance lesson (which crew, where it stands, comebacks in a hundred before and after), and
+    // the crew that has just learned a wrinkle and can be sent where that wrinkle waits. -1 is none.
+    lesson: { crew: -1, site: -1, was: 0, now: 0, at: 0 }, fresh: { crew: -1, tr: 0 },
   };
   s.bench = unit(s, 'lesson', seed % 2, 0);
   return s;
@@ -117,7 +119,6 @@ const reduced = (s, cost) => (cost === undefined ? null : Math.ceil(cost * (100 
 function priceOf(s, what, index = 0) {
   if (what === 'hands') return s.crews[index] ? reduced(s, PRICE.hands[index][s.crews[index].hands]) : null;
   if (what === 'crew') return s.stage === 2 ? reduced(s, PRICE.crew[s.crews.length - 1]) : null;
-  if (what === 'true') return wearOf(s) > 0 ? TRUE_COST : null;
   return PRICE[what]?.[s[what]] ?? null;
 }
 
@@ -186,6 +187,22 @@ function wake(s) {
     if (c.to >= 0 && c.walk && c.walk <= s.t) { c.site = c.to; c.to = -1; c.walk = 0; }
     for (const w of c.w) if (w.task === 0) pick(s, c, w);
   }
+  if (s.stage === 2) for (const c of s.crews) autoRoute(s, c);
+}
+
+const standing = (s, site, but = null) => s.crews.filter(o => o !== but && (o.to === site || (o.to < 0 && o.site === site))).length;
+// A crew with no district, or whose district is finished, walks to the nearest district with work and room (fewest
+// crews first, then nearest, then lowest). A crew stopped by units it cannot do stays: those wait for the bench.
+function autoRoute(s, c) {
+  if (c.to >= 0 || (c.site >= 0 && !complete(s, c.site)) || c.w.some(w => w.task !== 0)) return;
+  const from = c.site < 0 ? 0 : c.site;
+  const open = TOWN.filter(site => site !== c.site && isOpen(s, site) && !complete(s, site) && standing(s, site, c) < SHARE)
+    .sort((x, y) => standing(s, x, c) - standing(s, y, c) || Math.abs(x - from) - Math.abs(y - from) || x - y);
+  if (!open.length) return;
+  c.to = open[0];
+  if (c.site >= 0) say(s, 'autoSent', (s.crews.indexOf(c) + 1) * 100 + open[0]);
+  c.walk = s.t + (c.site < 0 ? 0 : WALK);
+  if (c.walk <= s.t) { c.site = c.to; c.to = -1; c.walk = 0; for (const w of c.w) if (w.task === 0) pick(s, c, w); }
 }
 
 function settle(s, c, w) {
@@ -319,7 +336,9 @@ const v1Resources = ['cash', 'parts', 'reused', 'newParts', 'trust', 'crews', 'b
   'freight', 'depots', 'kits', 'relays', 'worlds', 'ready'];
 
 export const TAUGHT = 90;          // a crew working this close has little left to learn from its returns
-const teaches = (s, u) => u.cause === 1 && s.crews[u.crew] && s.crews[u.crew].tol < TAUGHT;
+// A returned unit worth the player's hand: one that can still teach its crew, or one from the worn jig (putting it
+// right at the bench trues the jig).
+const teaches = (s, u) => (u.cause === 1 && Boolean(s.crews[u.crew]) && s.crews[u.crew].tol < TAUGHT) || (u.cause === 2 && wearOf(s) > 0);
 function benchSource(s) {
   // What the bench would take next: a flagged house first, then the next house of the place being worked.
   if (s.stage === 0) return s.coach ? null : { src: 'lesson' };
@@ -328,8 +347,10 @@ function benchSource(s) {
   for (const site of places) for (const tr of [1, 2]) if (s.sites[site].flag[tr] > 0) return { src: 'pile', site, tr };
   if (s.back.length) {
     // A return that can still teach its crew comes first; the others the crews will redo themselves in time.
-    const i = s.back.findIndex(u => teaches(s, u));
-    return { src: 'back', index: Math.max(0, i), site: s.back[Math.max(0, i)].site, teach: i >= 0 };
+    let i = s.back.findIndex(u => u.cause === 1 && teaches(s, u));
+    if (i < 0) i = s.back.findIndex(u => teaches(s, u));
+    const u = s.back[Math.max(0, i)];
+    return { src: 'back', index: Math.max(0, i), site: u.site, crew: u.crew, cause: u.cause, teach: i >= 0 };
   }
   for (const site of places) if (isOpen(s, site) && s.sites[site].next < SITES[site].n) return { src: 'street', site };
   return null;
@@ -424,22 +445,33 @@ function test(s) {
     const c = s.crews[b.crew];
     if (b.cause === 1 && c) {
       // The crew that made it now works halfway nearer to this fit, and never looser than before.
+      const was = flawRate(s, c).total;
       c.tol = Math.max(c.tol, Math.round((c.tol + b.quality) / 2));
+      const at = c.to >= 0 ? c.to : c.site >= 0 ? c.site : b.site;
+      s.lesson = { crew: b.crew, site: at, was, now: flawRate(s, c).total, at: s.t };
+      s.sites[at].hand++;
       say(s, 'backCrew', (b.crew + 1) * 1000 + c.tol);
-    } else say(s, b.cause === 2 ? 'backJig' : 'backHaste', b.crew + 1);
+    } else if (b.cause === 2) {
+      // The player's hand trues the jig: its wear is gone, and the units it spoiled stop.
+      s.worn = 0;
+      say(s, 'trued', b.crew + 1);
+    } else say(s, 'backHaste', b.crew + 1);
   } else if (b.trait) {
     s.hand.piled++;
     // Every crew standing in that district watches the lesson; with nobody there, Mina's own crew takes it.
     let pupils = s.crews.filter(c => c.to < 0 && c.site === b.site);
     if (!pupils.length) pupils = [s.crews[0]];
-    let fresh = false;
+    let fresh = false, mask = 0;
     for (const c of pupils) {
       const had = c.learn[b.trait];
       c.learn[b.trait] = Math.min(LESSONS, had + (precise ? 2 : 1));
-      if (had < LESSONS && knows(c, b.trait)) fresh = true;
+      mask |= 1 << s.crews.indexOf(c);
+      if (had < LESSONS && knows(c, b.trait)) { fresh = true; if (s.stage === 2) s.fresh = { crew: s.crews.indexOf(c), tr: b.trait }; }
     }
     s.learn[b.trait] = Math.max(...s.crews.map(c => c.learn[b.trait]));
-    say(s, fresh ? 'learned' : 'lessonOdd', b.trait);
+    site.hand++;
+    // Which crews watched is part of the line: trait + 10 × (one bit a crew).
+    say(s, fresh ? 'learned' : 'lessonOdd', b.trait + 10 * mask);
   } else if (s.std[b.kind] > before) say(s, 'retaught', b.quality);
   if (complete(s, b.site)) say(s, b.site === 0 ? 'streetDone' : 'districtDone', b.site);
 }
@@ -501,11 +533,6 @@ function buy(s, what, index = 0) {
     if (cost === undefined || s.salvage < cost) return;
     s.salvage -= cost; s[what]++;
     say(s, what === 'jig' ? 'jigBuilt' : 'gaugeBuilt', s[what]);
-  } else if (what === 'true') {
-    const cost = priceOf(s, 'true');
-    if (cost === null || s.salvage < cost) return;
-    s.salvage -= cost; s.worn = 0;
-    say(s, 'trued');
   }
 }
 
@@ -515,11 +542,12 @@ function send(s, index, site) {
   if (s.crews.filter(o => o !== c && (o.to === site || (o.to < 0 && o.site === site))).length >= SHARE) return;
   if ((c.to < 0 && c.site === site) || c.to === site) return;
   c.to = site;
+  if (s.fresh.crew === index) s.fresh = { crew: -1, tr: 0 };
   say(s, 'sent', site);
 }
 
 export function act(state, action, value, extra) {
-  if (state.done || state.solo) return state;
+  if (state.done || (state.solo && action !== 'skip')) return state;
   const s = structuredClone(state);
   const b = s.bench;
   switch (action) {
@@ -536,8 +564,13 @@ export function act(state, action, value, extra) {
       break;
     case 'handoff': handoff(s); break;
     case 'skip':
-      // Mina's second try has been watched once already: the watching can be cut short, her question cannot.
-      if (s.coach && s.coach.unit === 1 && s.coach.step < 3) { s.coach.step = 2; s.coach.until = s.t + 1; }
+      // Watching Mina can always be cut short; her question cannot. Her solo can be left to her too.
+      if (s.coach && s.coach.step < 3) { s.coach.step = 2; s.coach.until = s.t + 1; }
+      else if (s.solo) { s.solo.phase = 2; s.solo.start = s.t + 1 - 3 * s.solo.step; s.solo.end = s.t + 1; }
+      break;
+    case 'stay':
+      // The crew that has just learned a wrinkle stays where it is.
+      if (s.fresh.crew >= 0) s.fresh = { crew: -1, tr: 0 };
       break;
     case 'method':
       if (s.stage >= 1 && !s.late && (value === 'a' || value === 'b') && s.method !== value) { s.method = value; say(s, 'method_' + value); }
@@ -576,6 +609,23 @@ export function advance(state, seconds) {
   return s;
 }
 
+// What one crew makes in a minute at its present speed, less what comes back. It does not follow one bench starting
+// or stopping, and it does not count the player's own hands.
+const crewPace = (s, c) => c.w.reduce((sum, w) => sum + 60000 / cycleMs(s, 0, false, s.method === 'b', w.skill), 0) * (100 - flawRate(s, c).total) / 100;
+const round1 = n => Math.round(n * 10) / 10;
+// A purchase seen before it is made: lamps a minute and comebacks in a hundred, now and after, for the crew it is for
+// (a hire) or for every crew (a tool, a new crew). Worked from the rules on a copy; nothing is spent.
+function preview(s, what, index = 0) {
+  const after = structuredClone(s);
+  after.coins = after.salvage = Number.MAX_SAFE_INTEGER;
+  buy(after, what, index);
+  const one = what === 'hands';
+  const pace = (x, crews) => round1(crews.reduce((sum, c) => sum + crewPace(x, c), 0));
+  const back = (x, crews) => Math.round(crews.reduce((sum, c) => sum + flawRate(x, c).total, 0) / Math.max(1, crews.length));
+  const pick = x => (one ? [x.crews[index]] : x.crews);
+  return { rate: [pace(s, pick(s)), pace(after, pick(after))], back: [back(s, pick(s)), back(after, pick(after))] };
+}
+
 // Everything the page and the scripted players read that is not stored: prices, what can be done now, rates.
 export function view(s) {
   const late = s.late ? v1.view(s.late) : null;
@@ -590,8 +640,8 @@ export function view(s) {
     const placed = c.to < 0 && c.site >= 0 && !complete(s, c.site);
     for (const w of c.w) {
       if (w.task === 1 || w.task === 3) busy++;
-      if (placed) rate += 60000 / cycleMs(s, 0, false, s.method === 'b', w.skill) * (100 - flawRate(s, c).total) / 100;
     }
+    if (placed) rate += crewPace(s, c);
   }
   const total = places.reduce((sum, site) => sum + SITES[site].n, 0);
   const done = places.reduce((sum, site) => sum + s.sites[site].done, 0);
@@ -604,19 +654,50 @@ export function view(s) {
     .sort((x, y) => crewsAt[x - 1] - crewsAt[y - 1] || x - y);
   // An idle crew that has somewhere else to go: its own district does not count.
   const sendable = idleCrews.filter(i => free.some(site => site !== s.crews[i].site));
+  // What each crew is doing: walking, working, stopped by units only the bench can do, or with nowhere left to go.
+  const crewState = s.crews.map((c, i) => (c.to >= 0 ? 'walking' : !idleCrews.includes(i) ? 'working' :
+    c.site >= 0 && !complete(s, c.site) ? 'stuck' : 'done'));
+  // The one routing decision: a crew that has just learned a wrinkle, and the districts where that wrinkle waits.
+  let route = null;
+  if (s.stage === 2 && s.fresh.crew >= 0 && s.crews[s.fresh.crew]) {
+    const c = s.crews[s.fresh.crew], here = c.to >= 0 ? c.to : c.site;
+    const sites = TOWN.filter(site => site !== here && isOpen(s, site) && !complete(s, site) && s.sites[site].flag[s.fresh.tr] > 0 &&
+      standing(s, site, c) < SHARE).sort((x, y) => s.sites[y].flag[s.fresh.tr] - s.sites[x].flag[s.fresh.tr] || x - y);
+    if (sites.length) route = { crew: s.fresh.crew, tr: s.fresh.tr, here, sites, waiting: sites.map(site => s.sites[site].flag[s.fresh.tr]) };
+  }
+  // Purchases on offer, each with what it changes, and the one to suggest: the best pace for its price among those
+  // that can be paid for now, else the one nearest to being paid for.
+  const offers = [];
+  if (s.stage >= 1 && !s.late) {
+    const offer = (what, index, cost, have, cur) => { if (cost !== null) offers.push({ what, index, cost, have, cur, ...preview(s, what, index) }); };
+    s.crews.forEach((c, i) => offer('hands', i, priceOf(s, 'hands', i), s.coins, 'coins'));
+    offer('crew', 0, priceOf(s, 'crew'), s.coins, 'coins');
+    offer('jig', 0, priceOf(s, 'jig'), s.salvage, 'parts');
+    offer('gauge', 0, priceOf(s, 'gauge'), s.salvage, 'parts');
+  }
+  const gain = o => (o.rate[1] - o.rate[0]) / o.cost;
+  const can = offers.filter(o => o.have >= o.cost && o.rate[1] > o.rate[0]);
+  const suggest = can.sort((x, y) => gain(y) - gain(x))[0] ?? offers.filter(o => o.rate[1] > o.rate[0]).sort((x, y) => y.have / y.cost - x.have / x.cost)[0] ?? null;
+  // The next thing that opens: a district on trust, and the next tool on parts.
+  const nextSite = s.stage === 2 ? TOWN.find(site => !isOpen(s, site)) ?? null : null;
+  const unlock = {
+    district: nextSite === null ? null : { site: nextSite, have: s.trust, need: SITES[nextSite].trust },
+    tool: s.stage >= 1 && !s.late && priceOf(s, 'jig') !== null ? { what: 'jig', have: s.salvage, need: priceOf(s, 'jig') } : null,
+  };
   const waiting = [];
   if (!s.done) {
     if (canHandoff(s)) waiting.push('handoff');
     if (pile[1] + pile[2] > 0) waiting.push('pile');
     if (s.back.some(u => teaches(s, u))) waiting.push('back');
-    if (sendable.length) waiting.push('send');
+    if (route) waiting.push('route');
     if (s.coach?.step === 3 && s.bench.phase === 'open') waiting.push('coach');
     if (late && !s.late.order && !late.canHandoff) waiting.push('order');
   }
   return {
     late, places, pile, piled: pile[1] + pile[2] + s.back.filter(u => teaches(s, u)).length, back: s.back.length, wear: wearOf(s), discount: discount(s),
     flaw: s.crews.map(c => flawRate(s, c)), rate: Math.round(rate * 10) / 10, busy, benches, total, done,
-    canHandoff: canHandoff(s), source, idleCrews, sendable, free, crewsAt, waiting,
+    canHandoff: canHandoff(s), source, idleCrews, sendable, free, crewsAt, waiting, crewState, route, offers, suggest, unlock,
+    crewRate: s.crews.map(c => round1(crewPace(s, c))),
     // How far along each bench is, 0 to 1, for the bars on the page.
     work: s.crews.map(c => c.w.map(w => (w.task === 0 ? 0 :
       clamp(1 - (w.end - s.t) / (w.task === 2 ? INSPECT : cycleMs(s, w.kind, w.via, w.buy, w.skill) * (w.task === 3 ? 1.5 : 1)), 0, 1)))),
@@ -624,13 +705,13 @@ export function view(s) {
     quality: [0, 1].map(k => workQuality(s, k, false, s.method === 'b')),
     price: {
       hands: s.crews.map((c, i) => priceOf(s, 'hands', i)), crew: priceOf(s, 'crew'),
-      jig: priceOf(s, 'jig'), gauge: priceOf(s, 'gauge'), true: priceOf(s, 'true'),
+      jig: priceOf(s, 'jig'), gauge: priceOf(s, 'gauge'),
       // The step after the one on offer, so a jump in price is seen before it is met.
       then: { hands: s.crews.map((c, i) => reduced(s, PRICE.hands[i][c.hands + 1])), jig: PRICE.jig[s.jig + 1] ?? null, gauge: PRICE.gauge[s.gauge + 1] ?? null },
     },
     soloEta: s.solo ? (s.solo.end - s.t) / 1000 : 0,
     coachEta: s.coach && s.coach.step < 3 ? (s.coach.until - s.t + (2 - s.coach.step) * COACH_STEP) / 1000 : 0,
-    canSkip: Boolean(s.coach && s.coach.unit === 1 && s.coach.step < 3),
+    canSkip: Boolean((s.coach && s.coach.step < 3) || s.solo),
     lockEta: s.bench.until > s.t ? (s.bench.until - s.t) / 1000 : 0,
   };
 }
@@ -722,7 +803,8 @@ const WORKER = worker(), CREW = { site: 0, to: 0, walk: 0, hands: 0, tol: 0, lea
 // A save written by build 2.0.0 has no returned units, no wear and no crew tolerances: it gets the values a run of
 // that build would plausibly hold. Nothing it had is changed.
 function upgrade(data) {
-  const d = { back: [], made: 0, flawed: 0, worn: 0, ...data };
+  const d = { back: [], made: 0, flawed: 0, worn: 0, lesson: { crew: -1, site: -1, was: 0, now: 0, at: 0 }, fresh: { crew: -1, tr: 0 }, ...data };
+  if (Array.isArray(d.sites)) d.sites = d.sites.map(site => (site && typeof site === 'object' ? { hand: 0, ...site } : site));
   if (d.bench && typeof d.bench === 'object') d.bench = { crew: -1, cause: 0, ...d.bench };
   if (Array.isArray(d.crews)) {
     d.crews = d.crews.map((c, i) => (c && typeof c === 'object' ?
@@ -754,6 +836,7 @@ export function restore(data) {
     if (!c.w.every(w => shaped(w, WORKER) && w.task <= 3 && w.trait <= 2 && w.skill <= 1 && (!w.task || w.end > data.t))) return null;
   }
   if (data.sites.some((site, i) => site.next > SITES[i].n || site.done > site.next)) return null;
+  if (data.fresh.crew >= crews.length || data.fresh.tr > 2 || data.fresh.tr < 0 || data.lesson.crew > 3 || data.lesson.site >= SITES.length) return null;
   if (coach !== null && (!coach || data.stage !== 0 || ![0, 1].includes(coach.unit) || !natural(coach.step) || coach.step > 3 || !natural(coach.until))) return null;
   if (solo !== null && (!solo || data.stage !== 0 || !natural(solo.start) || !natural(solo.step) || !solo.step ||
       solo.end !== solo.start + 3 * solo.step || solo.end <= data.t || !natural(solo.phase) || solo.phase > 2)) return null;

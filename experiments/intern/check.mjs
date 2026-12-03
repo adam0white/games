@@ -10,7 +10,7 @@ import { renderArt } from './art.js';
 import * as maps from './map.js';
 import * as saves from './save.js';
 import { readFileSync } from 'node:fs';
-import { play, choose, longestGap, BOTS, TAPS } from './bots.mjs';
+import { play, choose, longestGap, town as townRun, BOTS, TAPS } from './bots.mjs';
 import * as cards from '../small/marks.js';
 
 const STAGES = ['bench', 'workshop', 'business', 'company', 'conglomerate', 'world', 'planets'];
@@ -49,7 +49,7 @@ function samples(sim, seed = 1, every = 9) {
 const counters = s => [s.lit, s.coins, s.salvage, s.trust, s.recovered, s.bought, s.hand.n, s.std[0], s.std[1], s.learn[1], s.learn[2],
   s.jig, s.gauge, s.crews.length, ...s.crews.map(c => c.hands), ...s.sites.map(site => site.done)];
 const choicesOf = s => ({ stage: s.stage, method: s.method, policy: s.policy, jig: s.jig, gauge: s.gauge, crews: s.crews.map(c => c.hands),
-  bound: s.crews.map(c => (c.to >= 0 ? c.to : c.site)), gaugeAt: s.bench.phase === 'open' ? s.bench.gauge : -1, coachDone: s.coachDone, habit: s.habit,
+  fresh: s.fresh.crew, gaugeAt: s.bench.phase === 'open' ? s.bench.gauge : -1, coachDone: s.coachDone, habit: s.habit,
   shown: s.shown.join(), hand: s.hand.n });
 
 // A round 1 run, played on the frozen round 1 rules, to make real old saves.
@@ -68,6 +68,8 @@ function oldRun(until, seed = 1) {
   return s;
 }
 
+const ROUTES = 'crews route themselves; the crew just taught is the one routing question; a lesson is recorded where it was given';
+const OFFERS = 'both watches and the solo can be skipped; every offer says what it changes; the first-time player is never quiet over 20 s in the town and never stranded';
 const checks = {
   'every theme has the same complete word tables in English and Turkish'(ctx) {
     const { THEME_IDS, THEMES, COMMON } = ctx.themes, { GROWTH, NOUNS } = ctx.growth;
@@ -219,7 +221,7 @@ const checks = {
     console.log(`     instant hands, seed 1: ${play('sensible', { sim, pace: 0.1, until: x => x.stage === 1 }).marks[1].toFixed(1)} s`);
   },
 
-  'the sensible player hands over between 50 and 120 s, is never left over 10 s with nothing to do in the first five minutes, and never waits over 30 s for a decision before minute ten'(ctx) {
+  'the sensible player hands over between 50 and 120 s, is never left with nothing to do in the first five minutes, and never waits over 30 s for a decision before minute ten'(ctx) {
     const sim = ctx.sim, rows = [];
     for (const seed of SEEDS) {
       const { marks, decisions, state } = play('sensible', { sim, seed });
@@ -228,11 +230,11 @@ const checks = {
       let since = 0, longest = 0;
       play('sensible', { sim, seed, pace: 0.5, maxSeconds: 300, until: s => {
         const v = sim.view(s);
-        const nothing = Boolean(s.solo) || Boolean(s.coach && s.bench.phase !== 'open' && !v.canSkip);
+        const nothing = !v.canSkip && (Boolean(s.solo) || Boolean(s.coach && s.bench.phase !== 'open'));
         if (!nothing) since = s.t; else longest = Math.max(longest, s.t - since);
         return false;
       } });
-      assert.ok(longest <= 10000, `seed ${seed}: ${longest / 1000} s with nothing to do or decide in the first five minutes`);
+      assert.ok(longest <= 2000, `seed ${seed}: ${longest / 1000} s with nothing to do or decide in the first five minutes`);
       const gap = longestGap(decisions, marks[1], 600 - marks[1]);
       assert.ok(gap <= 30, `seed ${seed}: ${gap} s between decisions before minute ten`);
       assert.ok(marks[2] >= 180 && marks[2] <= 420, `seed ${seed}: second handoff at ${marks[2]} s`);
@@ -255,7 +257,11 @@ const checks = {
         assert.ok(!sim.complete(idle, 0) && idle.sites[0].flag[1] > 0, 'the street finished itself: no flagged work waited for the player');
         assert.ok(idle.lit > from.lit, 'Mina stopped working when the player looked away');
       }
-      if (chapter === 2) assert.equal(idle.lit, from.lit, 'crews chose their own district');
+      if (chapter === 2) {
+        // Crews find their own district and work; the flagged places still wait for the player, so the town never finishes.
+        assert.ok(idle.lit > from.lit + 100, 'crews stood still until the player sent them');
+        assert.ok(sim.view(idle).waiting.includes('pile') && sim.TOWN.some(site => !sim.complete(idle, site)), 'the town finished itself');
+      }
       if (chapter === 3) assert.equal(idle.late.completed[3], 0, 'an order started itself');
       for (const tap of Object.keys(TAPS)) {
         const five = play('idle', { sim, from, maxSeconds: 300 }).state;
@@ -267,7 +273,7 @@ const checks = {
         }
         // Flipping a switch back and forth is a trade (places against coins or trust), never more of everything.
         if (['tap-method', 'tap-policy'].includes(tap)) {
-          assert.ok(!(state.lit > five.lit && state.coins > five.coins) && state.hand.n === from.hand.n,
+          assert.ok(!(state.lit > five.lit && state.coins > five.coins && state.trust >= five.trust) && state.hand.n === from.hand.n,
             `chapter ${chapter + 1}: ${tap} earned more of everything`);
         }
       }
@@ -295,7 +301,7 @@ const checks = {
         // A handoff already pressed finishes its watched solo: the chapter moves on by exactly one, by the player's press.
         if (s.solo || s.late?.solo) {
           assert.ok(back.stage - s.stage <= 1, `at ${s.t} ms: more than the pressed handoff happened`);
-          for (const k of ['stage', 'crews', 'bound', 'gaugeAt']) after[k] = before[k];
+          for (const k of ['stage', 'crews', 'fresh', 'gaugeAt']) after[k] = before[k];
         }
         assert.deepEqual(after, before, `at ${s.t} ms: ${away} s away changed a decision`);
         // Late chapters: an order the player started may finish; no order may start.
@@ -340,10 +346,12 @@ const checks = {
       assert.equal(run('no-bench-no-gauge').marks[2], undefined, `seed ${seed}: a player with no bench and no gauge fixture got past the flagged places`);
       assert.ok(t3(run('fixture-both')) >= 0.97 * t3(base), `seed ${seed}: the gauge fixture also paid for a player who teaches`);
       // The jig: faster and looser. Never trued, more comes back; never built, the town is slow.
-      assert.ok(run('jig-worn').state.flawed > 1.5 * base.state.flawed, `seed ${seed}: a worn jig sent nothing more back`);
-      // Routing: two crews in one district share each lesson; one crew a district finishes sooner.
-      const pair = run('route-pair'), spread = run('route-spread'), benchInputs = r => r.inputs.filter(i => i.stage === 2 && ['open', 'adjust', 'test', 'next'].includes(i.action[0])).length;
-      assert.ok(benchInputs(pair) < benchInputs(spread) && (t3(spread) < t3(pair) || spread.state.flawed < pair.state.flawed), `seed ${seed}: where a crew goes does not matter (${benchInputs(pair)} and ${benchInputs(spread)} bench inputs, ${minutes(t3(pair))} and ${minutes(t3(spread))} min)`);
+      assert.ok(run('jig-worn').state.flawed > 1.3 * base.state.flawed, `seed ${seed}: a worn jig sent nothing more back`);
+      // Routing: crews route themselves; the one choice left (go or stay after a lesson) is real but small. Neither
+      // answer is better by more than 5% of the run.
+      const go = run('route-go'), stay = run('route-stay');
+      assert.ok(go.inputs.some(i => i.action[0] === 'send') && stay.inputs.some(i => i.action[0] === 'stay'), `seed ${seed}: the routing question was never asked`);
+      assert.ok(Math.abs(t3(go) - t3(stay)) <= 0.05 * t3(stay), `seed ${seed}: one routing answer is simply better (${minutes(t3(go))} and ${minutes(t3(stay))} min)`);
       // The bench in the town: a player who puts returned units right has crews that work closer, and finishes sooner.
       const town = r => r.marks[3] - r.marks[2], tol = r => Math.min(...r.state.crews.map(c => c.tol));
       assert.ok(town(base) <= 0.88 * town(noBench), `seed ${seed}: the bench saved under 12% of the town (${minutes(town(base))} against ${minutes(town(noBench))})`);
@@ -359,7 +367,7 @@ const checks = {
       // Customers: locals bring trust, large orders bring coins.
       const locals = run('policy-locals'), large = run('policy-large');
       assert.ok(locals.state.trust > 1.5 * large.state.trust, `seed ${seed}: locals did not bring more trust`);
-      assert.ok(t3(large) < t3(locals), `seed ${seed}: large orders were not quicker`);
+      assert.ok(t3(base) < t3(large) && t3(base) <= t3(locals), `seed ${seed}: one kind of customer alone is as quick as switching (${minutes(t3(base))}, ${minutes(t3(locals))}, ${minutes(t3(large))})`);
       // Coins have a use to the end: nobody leaves the town with a pile.
       for (const rich of [base, large, run('large-reuse')]) assert.ok(rich.state.coins <= 700, `seed ${seed}: ${rich.state.coins} coins left with nothing to spend them on`);
       // Coaching: trusting her setting is faster, correcting it earns more trust.
@@ -416,10 +424,10 @@ const checks = {
       // The symptom: it stands just outside the band, nearer the closer the crew works.
       const off = Math.abs(b.gauge - b.target);
       assert.ok(off > b.band && off <= b.band + 12, `seed ${seed}: a tolerance return stood ${off} from the mark`);
-      const done = fit(sim, open), after = done.crews[b.crew];
+      const ready = settled(sim, open), done = fit(sim, open), after = done.crews[b.crew];
       assert.equal(after.tol, Math.round((c.tol + 100) / 2), 'an exact hand fix did not bring the crew halfway to it');
       assert.ok(sim.flawRate(done, after).parts[1] < sim.flawRate(at, c).parts[1], 'the crew sends back as many as before');
-      assert.deepEqual([done.coins, done.lit, done.sites[b.site].done], [at.coins, at.lit + 1, at.sites[b.site].done + 1], 'a returned unit put right by hand is one more done and pays no coins');
+      assert.deepEqual([done.coins, done.lit, done.sites[b.site].done], [ready.coins, ready.lit + 1, ready.sites[b.site].done + 1], 'a returned unit put right by hand is one more done and pays no coins');
       counters(done).forEach((n, i) => assert.ok(n >= counters(at)[i], `seed ${seed}: counter ${i} went down`));
       // A rough fix teaches less, and never loosens a crew.
       const rough = fit(sim, open, 5).crews[b.crew];
@@ -440,9 +448,135 @@ const checks = {
     }
     // The other two causes point elsewhere and teach nothing.
     const worn = play('jig-worn', { sim, until: s => s.back.some(u => u.cause === 2) && s.bench.phase === 'closed' }).state;
-    assert.ok(sim.view(worn).wear >= 1 && sim.view(worn).price.true === sim.TRUE_COST, 'a worn jig cannot be trued');
-    const trued = sim.act({ ...worn, salvage: 50 }, 'buy', 'true');
-    assert.deepEqual([trued.worn, trued.salvage, sim.view(trued).wear, sim.view(trued).price.true], [0, 50 - sim.TRUE_COST, 0, null]);
+    // Truing the jig costs time at the bench: a unit the worn jig sent back, put right by hand, trues it. Nothing is sold.
+    worn.back = worn.back.filter(u => u.cause === 2);
+    worn.sites = worn.sites.map(site => ({ ...site, flag: [0, 0, 0] }));
+    const wv = sim.view(worn);
+    assert.ok(wv.wear >= 1 && wv.source?.src === 'back' && wv.source.cause === 2 && wv.source.teach, 'a worn jig brings nothing to the bench');
+    assert.equal(wv.price.true, undefined, 'truing is still for sale');
+    const trued = fit(sim, sim.act(worn, 'open'));
+    assert.deepEqual([trued.worn, sim.view(trued).wear, trued.said.k], [0, 0, 'trued'], 'a worn-jig unit put right by hand did not true the jig');
+    assert.ok(trued.t - worn.t >= 2000, 'truing took no time at the bench');
+    assert.ok(!trued.back.some(u => u.cause === 2) || !sim.view(trued).source?.teach || sim.view(trued).source.cause !== 2, 'a true jig still calls the player to the bench');
+  },
+
+  [ROUTES](ctx) {
+    const sim = ctx.sim, base = structuredClone(reach(sim, 2));
+    // A town with three crews and three open districts, built by hand so each rule is seen alone.
+    const set = (state, site, left, flag = [0, 0, 0]) => { const n = sim.SITES[site].n; state.sites[site] = { ...state.sites[site], next: flag[1] + flag[2] ? n : n - left, done: n - left, flag }; };
+    const town = structuredClone(base);
+    town.trust = 100000; town.gauge = 0;
+    while (town.crews.length < 3) town.crews.push(structuredClone(town.crews[0]));
+    town.crews.forEach(c => { c.site = 1; c.to = -1; c.walk = 0; c.learn = [0, 0, 0]; for (const w of c.w) w.task = 0; });
+    for (const site of sim.TOWN) assert.ok(sim.isOpen(town, site), 'the fixture has a closed district');
+    // 1. A finished district: its crews walk on by themselves, to the nearest district with work, no more than two to one.
+    const done = structuredClone(town);
+    done.gauge = 2;
+    set(done, 1, 3);
+    let moved = sim.act(done, 'stay'), walking = null;
+    const lines = new Set();
+    for (let i = 0; i < 200; i++) {
+      moved = sim.advance(moved, 0.5);
+      lines.add(moved.said.k);
+      if (!walking && moved.crews.some(c => c.to >= 0)) walking = moved;
+    }
+    assert.ok(walking && sim.complete(walking, 1) && sim.view(walking).crewState.includes('walking'), 'no crew left the finished district by itself');
+    assert.ok(lines.has('autoSent'), 'nobody said the crews moved');
+    const there = moved, at = there.crews.map(c => (c.to >= 0 ? c.to : c.site)).sort();
+    assert.deepEqual(at, [2, 3, 4], `crews in a finished district did not spread over the nearest districts with work (${at})`);
+    // With work left in one district only, two crews go and the third has nowhere: no more than two share a district.
+    const one = structuredClone(done);
+    for (const site of sim.TOWN) if (site > 2) set(one, site, 0);
+    let last = sim.act(one, 'stay');
+    for (let i = 0; i < 60; i++) last = sim.advance(last, 0.5);
+    assert.deepEqual(last.crews.map(c => (c.to >= 0 ? c.to : c.site)).sort(), [1, 2, 2], 'three crews crowded one district');
+    assert.ok(sim.view(last).crewState.includes('done'), 'the crew with nowhere to go is not shown as finished');
+    assert.ok(sim.view(there).idleCrews.length === 0, 'a crew that arrived stands idle');
+    assert.ok(walking.crews.find(c => c.to >= 0).walk - walking.t > sim.WALK - 600, 'the walk took no time');
+    // The player can still redirect a crew.
+    assert.equal(sim.act(there, 'send', 0, 4).crews[0].to, 4, 'the player cannot redirect a crew');
+    // 2. A crew stopped by units only the bench can do stays: those wait for the player.
+    const stuck = structuredClone(town);
+    set(stuck, 1, 3, [0, 0, 3]);
+    const held = sim.advance(stuck, 30);
+    assert.deepEqual(held.crews.map(c => [c.site, c.to]), [[1, -1], [1, -1], [1, -1]], 'a crew left the flagged units behind');
+    assert.ok(sim.view(held).crewState.every(k => k === 'stuck') && sim.view(held).waiting.includes('pile'));
+    // 3. A lesson at the bench is watched by every crew in that district, and the line names them.
+    let lesson = sim.act(held, 'open');
+    assert.equal(lesson.bench.src, 'pile');
+    lesson = fit(sim, lesson);
+    assert.deepEqual(lesson.crews.map(c => c.learn[2]), [2, 2, 2], 'a lesson beside other crews did not teach them all');
+    assert.equal(Math.floor(lesson.said.a / 10), 0b111, 'the line does not name the crews that watched');
+    assert.equal(lesson.sites[1].hand, held.sites[1].hand + 1, 'the district does not carry the lesson');
+    // 4. The crew just taught is the one routing question: asked only when that wrinkle waits somewhere else with room.
+    const asked = play('sensible', { sim, until: s => s.stage === 2 && sim.view(s).route !== null }).state, r = sim.view(asked).route;
+    assert.ok(r && asked.fresh.crew === r.crew && sim.view(asked).waiting.includes('route'), 'a crew that learned a wrinkle raised no question');
+    assert.ok(r.sites.every(site => site !== r.here && asked.sites[site].flag[r.tr] > 0) && r.waiting[0] === Math.max(...r.waiting), 'the question offers a district where that wrinkle does not wait');
+    const stays = sim.act(asked, 'stay'), goes = sim.act(asked, 'send', r.crew, r.sites[0]);
+    assert.ok(sim.view(stays).route === null && stays.crews[r.crew].to === asked.crews[r.crew].to, 'staying did not answer the question');
+    assert.ok(sim.view(goes).route === null && goes.crews[r.crew].to === r.sites[0], 'going did not answer the question');
+    assert.deepEqual(sim.restore(JSON.parse(JSON.stringify(asked))), asked, 'a run with the question open does not load');
+    // 5. A returned unit put right records what changed for that crew, in comebacks in a hundred.
+    const back = play('manager-no-bench', { sim, until: s => s.stage === 2 && s.bench.phase === 'closed' && sim.view(s).source?.src === 'back' && sim.view(s).source.cause === 1 }).state;
+    const fixed = fit(sim, sim.act(back, 'open'));
+    assert.ok(fixed.lesson.crew >= 0 && fixed.lesson.was > fixed.lesson.now && fixed.sites[fixed.lesson.site].hand === back.sites[fixed.lesson.site].hand + 1,
+      `the lesson was not recorded (${JSON.stringify(fixed.lesson)})`);
+    assert.equal(fixed.lesson.now, sim.flawRate(fixed, fixed.crews[fixed.lesson.crew]).total);
+  },
+
+  [OFFERS](ctx) {
+    const sim = ctx.sim;
+    // Skipping: Mina's first watch, her second, and her solo.
+    const first = play('sensible', { sim, until: s => Boolean(s.coach) && s.coach.unit === 0 && s.coach.step < 2 && s.bench.phase !== 'open' }).state;
+    assert.ok(sim.view(first).canSkip, 'the first watch cannot be skipped');
+    const asked = sim.advance(sim.act(first, 'skip'), 1);
+    assert.ok(asked.coach.step === 3 && asked.t - first.t <= 1000, 'skipping the first watch did not bring her question');
+    const solo = play('sensible', { sim, until: s => Boolean(s.solo) }).state;
+    assert.ok(sim.view(solo).canSkip && solo.stage === 0);
+    const over = sim.advance(sim.act(solo, 'skip'), 1);
+    assert.ok(over.stage === 1 && !over.solo && over.t >= solo.t, 'skipping the solo did not hand the bench over');
+    const whole = sim.advance(solo, 60);
+    assert.deepEqual([over.lit, over.coins, over.trust], [whole.lit, whole.coins, whole.trust].map((n, i) => Math.min(n, [over.lit, over.coins, over.trust][i])), 'skipping the solo earned more than watching it');
+    for (const seed of [1, 2, 3]) {
+      const quick = play('skips-all', { sim, seed, until: s => s.stage === 1 }).marks[1], usual = play('sensible', { sim, seed, until: s => s.stage === 1 }).marks[1];
+      assert.ok(quick < usual && quick >= 30, `seed ${seed}: skipping everything handed over at ${quick} s (${usual} s without)`);
+    }
+    // Offers: each says the pace and the comebacks before and after, in the player's units; the suggestion can be paid for when anything can.
+    let seen = 0, suggested = 0;
+    play('sensible', { sim, until: s => {
+      if (s.stage < 1 || s.late) return s.stage > 2;
+      const v = sim.view(s);
+      for (const o of v.offers) {
+        seen++;
+        assert.ok(o.cost > 0 && o.rate[1] >= o.rate[0] && o.rate.concat(o.back).every(Number.isFinite), `an offer does not say what it changes (${JSON.stringify(o)})`);
+        if (o.what === 'hands' || o.what === 'crew') assert.ok(o.rate[1] > o.rate[0], `more hands promise no more pace (${JSON.stringify(o)})`);
+        const bought = sim.act({ ...s, coins: 1e6, salvage: 1e6 }, 'buy', o.what, o.index);
+        if (o.what === 'gauge') assert.ok(bought.gauge > s.gauge);
+      }
+      if (v.suggest) {
+        suggested++;
+        if (v.offers.some(o => o.have >= o.cost && o.rate[1] > o.rate[0])) assert.ok(v.suggest.have >= v.suggest.cost, 'the suggestion cannot be paid for while another offer can');
+      }
+      if (v.unlock.district) assert.ok(v.unlock.district.have < v.unlock.district.need && !sim.isOpen(s, v.unlock.district.site), 'the next district shown is already open');
+      return false;
+    } });
+    assert.ok(seen > 500 && suggested > 100, `offers were hardly seen (${seen}, ${suggested})`);
+    // What an offer promises is what buying it does: the jig's pace, one more pair of hands.
+    const street = play('sensible', { sim, until: s => s.stage === 1 && sim.view(s).offers.some(o => o.what === 'hands') }).state;
+    const o = sim.view(street).offers.find(x => x.what === 'hands');
+    assert.equal(sim.view(sim.act({ ...street, coins: 1e6 }, 'buy', 'hands', o.index)).crewRate[o.index], o.rate[1], 'buying hands did not give the pace the offer showed');
+    // The first-time player (one input every five seconds, cheapest thing, bench when its badge shows): never quiet
+    // over 20 s in the town, coins never pile, and the town ends. Buying new stock from the first day also ends.
+    const rows = [];
+    for (const seed of [1, 2, 3]) {
+      const cold = townRun('cold', { sim, seed }), stock = townRun('new-stock', { sim, seed });
+      assert.ok(cold.state.done && cold.quiet <= 20, `seed ${seed}: the first-time player sat ${cold.quiet} s with nothing to do in the town`);
+      assert.ok(cold.peak <= 500 && cold.spare <= 300, `seed ${seed}: ${cold.peak} coins piled (${cold.spare} with nothing to buy)`);
+      assert.ok(cold.idle <= 150, `seed ${seed}: crews stood ${cold.idle} crew-seconds with no work`);
+      assert.ok(stock.state.done && stock.marks[3] <= 1500, `seed ${seed}: a player who buys new stock from the start was stranded (handoff 3 at ${stock.marks[3]} s)`);
+      rows.push(`${cold.quiet}/${Math.round(cold.idle)}/${cold.peak}`);
+    }
+    console.log(`     first-time player, quiet s / idle crew-s / coin peak by seed: ${rows.join(', ')}`);
   },
 
   'a save loads exactly, and a damaged one is refused'(ctx) {
@@ -564,7 +698,7 @@ const checks = {
     const stuck = sim.advance(town, 30), v = sim.view(stuck);
     assert.ok(!sim.complete(stuck, 1) && stuck.crews[0].site === 1, 'the fixture is not a stuck crew');
     assert.ok(v.idleCrews.includes(0), 'a crew with nothing it can do is not shown as idle');
-    assert.ok(v.waiting.includes('send'), 'the stuck crew gets no send prompt');
+    assert.ok(v.crewState[0] === 'stuck' && v.waiting.includes('pile'), 'the stuck crew is not shown as waiting on the bench');
     assert.deepEqual(v.sendable, [0], 'the stuck crew is not listed as one that can be sent');
     const other = v.free.find(site => site !== 1);
     assert.notEqual(sim.act(stuck, 'send', 0, other).crews[0].to, -1, 'the stuck crew cannot be sent on');
@@ -738,16 +872,16 @@ const mutations = {
     from: 'b.quality = 100 - error * (b.band === 6 ? 10 : 5);', to: 'b.quality = 100;' },
   'quick-coach': { check: 'the first handoff needs four shown fits, two coached tries and a watched solo: never under 30 s',
     from: 'export const COACH_STEP = 3000;', to: 'export const COACH_STEP = 500;' },
-  'slow-coach': { check: 'the sensible player hands over between 50 and 120 s, is never left over 10 s with nothing to do in the first five minutes, and never waits over 30 s for a decision before minute ten',
-    from: 'export const COACH_STEP = 3000;', to: 'export const COACH_STEP = 5000;' },
+  'watch-to-the-end': { check: 'the sensible player hands over between 50 and 120 s, is never left with nothing to do in the first five minutes, and never waits over 30 s for a decision before minute ten',
+    from: 'canSkip: Boolean((s.coach && s.coach.step < 3) || s.solo),', to: 'canSkip: Boolean(s.coach && s.coach.unit === 1 && s.coach.step < 3),' },
   'early-handoff': { check: 'the first handoff needs four shown fits, two coached tries and a watched solo: never under 30 s',
     from: 'export const NEED = 2; ', to: 'export const NEED = 1; ' },
-  'dear-hands': { check: 'the sensible player hands over between 50 and 120 s, is never left over 10 s with nothing to do in the first five minutes, and never waits over 30 s for a decision before minute ten',
+  'dear-hands': { check: 'the sensible player hands over between 50 and 120 s, is never left with nothing to do in the first five minutes, and never waits over 30 s for a decision before minute ten',
     from: 'hands: [[6, 8, 12, 16, 20, 24, 60, 75,', to: 'hands: [[36, 48, 72, 96, 120, 144, 160, 175,' },
   'flags-clear-themselves': { check: 'doing nothing stalls every chapter, and pressing one control never moves a chapter on',
     from: 'const canDo = (s, c, tr) => knows(c, tr) || s.gauge >= tr;', to: 'const canDo = () => true;' },
-  'crews-pick': { check: 'doing nothing stalls every chapter, and pressing one control never moves a chapter on',
-    from: "for (const c of s.crews) { c.site = -1; c.to = -1; c.walk = 0; for (const w of c.w) w.task = 0; }", to: "for (const c of s.crews) { c.site = 1; c.to = -1; c.walk = 0; for (const w of c.w) w.task = 0; }" },
+  'crews-stand': { check: 'doing nothing stalls every chapter, and pressing one control never moves a chapter on',
+    from: '  if (s.stage === 2) for (const c of s.crews) autoRoute(s, c);', to: '' },
   'away-tax': { check: 'absence: one long advance equals the same time in slices, loses nothing and decides nothing',
     from: '  s.t = until;\n  if (s.late) {', to: '  s.t = until;\n  if (seconds > 3000) s.coins = Math.floor(s.coins / 2);\n  if (s.late) {' },
   'away-switch': { check: 'absence: one long advance equals the same time in slices, loses nothing and decides nothing',
@@ -770,7 +904,7 @@ const mutations = {
     from: 'const wearOf = s => Math.min(10, Math.floor(s.worn / WEAR));', to: 'const wearOf = () => 0;' },
   'crews-born-exact': { check: 'each choice beats doing neither, and neither alternative is simply better',
     from: 'const parts = [0, Math.round((100 - c.tol) / 4), wearOf(s), HASTE[s.habit]];', to: 'const parts = [0, 0, wearOf(s), HASTE[s.habit]];' },
-  'lesson-for-one': { check: 'each choice beats doing neither, and neither alternative is simply better',
+  'lesson-for-one': { check: ROUTES,
     from: 'let pupils = s.crews.filter(c => c.to < 0 && c.site === b.site);', to: 'let pupils = s.crews.filter(c => c.to < 0 && c.site === b.site).slice(0, 1);' },
   'no-teaching': { check: 'a unit that does not work comes back to the bench; putting it right teaches the crew that made it, and no counter goes down',
     from: 'c.tol = Math.max(c.tol, Math.round((c.tol + b.quality) / 2));', to: 'c.tol = c.tol + 0;' },
@@ -780,8 +914,26 @@ const mutations = {
     from: 'b.gauge = clamp(b.target + side * (b.band + 2 + Math.round((100 - (c ? c.tol : 0)) / 10)), 0, 100);', to: 'b.gauge = b.gauge + 0;' },
   'lost-return': { check: 'a unit that does not work comes back to the bench; putting it right teaches the crew that made it, and no counter goes down',
     from: "    // It does not work. Nothing is paid and nothing counted until it is put right, by hand or by the crew.\n", to: "    s.lit--;\n" },
-  'free-truing': { check: 'a unit that does not work comes back to the bench; putting it right teaches the crew that made it, and no counter goes down',
-    from: 's.salvage -= cost; s.worn = 0;', to: 's.worn = 0;' },
+  'hand-does-not-true': { check: 'a unit that does not work comes back to the bench; putting it right teaches the crew that made it, and no counter goes down',
+    from: "      s.worn = 0;\n      say(s, 'trued', b.crew + 1);", to: "      say(s, 'trued', b.crew + 1);" },
+  'stuck-crew-wanders': { check: ROUTES,
+    from: 'if (c.to >= 0 || (c.site >= 0 && !complete(s, c.site)) || c.w.some(w => w.task !== 0)) return;', to: 'if (c.to >= 0 || c.w.some(w => w.task !== 0)) return;' },
+  'crowded-district': { check: ROUTES,
+    from: '!complete(s, site) && standing(s, site, c) < SHARE)\n    .sort(', to: '!complete(s, site))\n    .sort(' },
+  'route-anywhere': { check: ROUTES,
+    from: "!complete(s, site) && s.sites[site].flag[s.fresh.tr] > 0 &&", to: "!complete(s, site) &&" },
+  'route-nags': { check: ROUTES,
+    from: "      if (s.fresh.crew >= 0) s.fresh = { crew: -1, tr: 0 };", to: '' },
+  'lesson-unrecorded': { check: ROUTES,
+    from: '      s.sites[at].hand++;\n', to: '' },
+  'solo-to-the-end': { check: OFFERS,
+    from: 'else if (s.solo) { s.solo.phase = 2;', to: 'else if (s.solo && s.late) { s.solo.phase = 2;' },
+  'offer-lies': { check: OFFERS,
+    from: 'const can = offers.filter(o => o.have >= o.cost && o.rate[1] > o.rate[0]);', to: 'const can = offers.filter(o => o.rate[1] > o.rate[0]);' },
+  'dear-crews': { check: OFFERS,
+    from: 'crew: [40, 85, 160]', to: 'crew: [40, 150, 300]' },
+  'no-parts-no-town': { check: OFFERS,
+    from: "const canDo = (s, c, tr) => knows(c, tr) || s.gauge >= tr;", to: "const canDo = (s, c, tr) => (knows(c, tr) && s.jig > 3) || s.gauge >= tr;" },
   'paid-hand': { check: 'the bench deepens: flagged units settle back or need a finer fit, and each one done is a lesson',
     from: '  s.salvage++; s.recovered++;\n  earnTrust(s, b.quality, 3);', to: '  s.salvage++; s.recovered++; s.coins += 2 * feeOf(s, b.site);\n  earnTrust(s, b.quality, 3);' },
   'no-lesson': { check: 'the bench deepens: flagged units settle back or need a finer fit, and each one done is a lesson',
@@ -833,7 +985,7 @@ const mutations = {
   'debt-cleared': { check: 'a clock that moves backwards does not freeze the run, and the rewound time is not credited twice', file: './save.js',
     from: 'owed: owed - used,', to: 'owed: 0,' },
   'unfrozen-ending': { check: 'the run ends once, and the ending does not move',
-    from: 'if (state.done || state.solo) return state;', to: 'if (state.solo) return state;' },
+    from: "if (state.done || (state.solo && action !== 'skip')) return state;", to: "if (state.solo && action !== 'skip') return state;" },
 };
 
 const pageSource = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
