@@ -20,7 +20,7 @@ Every file and field, in order.
 
 | # | File | What to add | Checked by |
 |---|------|-------------|------------|
-| 1 | `experiments/small/catalog.js` | One `g(slug, href, name, line, time, kind, extra)` line in `SMALL`. `name` and `line` have `en` and `tr`. `extra`: `tr: true` when the game itself has Turkish; `players:` `'solo'`, `'same-phone'`, `'friend-link'` or `'online'`, or a list of them (anything but solo also puts the game under Play together); `of: <number>` when the game has a fixed number of levels. A game without `of` needs a one-line comment on why. | test |
+| 1 | `experiments/small/catalog.js` | One `g(slug, href, name, line, time, kind, extra)` line at the **end** of `SMALL` (never between existing games), and its join day in `JOINED` (step 10). `name` and `line` have `en` and `tr`. `extra`: `tr: true` when the game itself has Turkish; `players:` `'solo'`, `'same-phone'`, `'friend-link'` or `'online'`, or a list of them (anything but solo also puts the game under Play together); `of: <number>` when the game has a fixed number of levels. A game without `of` needs a one-line comment on why. | test (`small-catalog.test.mjs`, `stable-picks.test.mjs`) |
 | 2 | `experiments/experiments/catalog.js` | Remove the game from `EXPERIMENTS` (or `TRIALS`) when it graduates. A folder on two lists fails. | test (`lab-catalog.test.mjs` and `small-catalog.test.mjs`) |
 | 3 | `experiments/small/words.js` | `'hook:<slug>'` in both `en` and `tr`: a short line, 5 to 44 characters, that shows on the card under the preview. | test |
 | 4 | `experiments/small/arrivals.js` (or `art.js`) | A still in `ART`: a 160x120 SVG string whose first element is `<rect width="160" height="120" fill="#hex"/>`, the ground color. | test |
@@ -29,7 +29,7 @@ Every file and field, in order.
 | 7 | `scripts/small-catalog.test.mjs` | A save fixture under `finished` (games with `of`) or `played` (games without), using the game's real keys. The test also checks that each key appears in the game's folder. A game with no counted progress goes in `UNCOUNTED`; a game the page cannot read at all goes in `NO_PROGRESS` with a reason. | test |
 | 8 | `README.md` | A link `[Name](https://play.adamwhite.work<href>)` under "Small games", in its kind's line, and the count in "holds N short games". | test |
 | 9 | `experiments/kit/games.json` | Top-level games only: an entry for the slug. | test |
-| 10 | `experiments/kit/check/pages.mjs` | Move the check day. Picks are seeded over the whole list, so any change to `SMALL` changes tonight's pick and three. Find the first day whose pick is `night-podwire` and whose three are `wild-pour, night-sand, thankful` (script below) and set `DAY` and `YESTERDAY`. | phone check |
+| 10 | `experiments/small/catalog.js` `JOINED`, `scripts/stable-picks.test.mjs` | The join day: the first whole UTC day after the game ships (the day after the merge, in UTC). Today's pick and tonight's three draw only from games joined by that day, and each game is ranked by its own seed, so the new game changes no earlier day and, from its join day, either wins a pick or stop or changes nothing (when it takes the pick, the old pick may take its own kind's stop). Add the slug to the end of `KNOWN_SMALL` in the test. Do not move the check day in `pages.mjs`: it is fixed at 2026-11-24. | test |
 | 11 | `experiments/small/NOTES.md` | A dated section: who asked, what moved, the kind and time with whether each is measured or assumed, and what is not verified. Update the count in the Files table. | by hand |
 | 12 | The game's own `NOTES.md` | Say it is a small game now, with the date. | by hand |
 
@@ -40,21 +40,6 @@ Only if it applies:
 - **The game needs its own phone check.** Add a run in `experiments/kit/check/pages.mjs`; `phone.mjs <name>` runs it.
 - The game calls `home(...)` from `experiments/kit/home.js`. It takes the slug from the address, so the back link to `/small/` needs nothing more. Check that it does call it.
 
-Finding the check day (step 10), from the repo root:
-
-```sh
-node --input-type=module -e "
-globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-const { pickFor, threeFor } = await import('./experiments/small/marks.js');
-for (let t = Date.parse('2026-11-25T12:00:00Z'); ; t += 864e5) {
-  const d = new Date(t).toISOString().slice(0, 10);
-  if (pickFor(d).slug === 'night-podwire' && threeFor(d).map(g => g.slug).join() === 'wild-pour,night-sand,thankful') {
-    console.log(d, new Date(t - 864e5).toISOString().slice(0, 10)); break; }
-}"
-```
-
-If the search runs past a few hundred thousand days, one of those four games has left the list; choose a new pick and three and change the assertions in `pages.mjs` with the day.
-
 ## Removing a game
 
 1. Remove its line from `SMALL`.
@@ -62,13 +47,13 @@ If the search runs past a few hundred thousand days, one of those four games has
 3. Remove its README link and lower the count.
 4. If it goes back to the experiments page, add it to `EXPERIMENTS`. If it is archived, move it under `archive/` and list it in `archive/README.md` (see `AGENTS.md`).
 5. If its address stops serving, add a redirect (next section).
-6. Move the check day (step 10 above). Write a dated NOTES section.
+6. Plan for the days it was drawn (AGENTS.md, "Consistency for players"). From the day it goes, the days it would have won go to the next-ranked game; no other day changes. Remove it at the start of a UTC day on which it is neither the pick nor one of tonight's three (`node --input-type=module -e "globalThis.localStorage={getItem:()=>null};const m=await import('./experiments/small/marks.js');for(const d of ['YYYY-MM-DD'])console.log(d,m.pickFor(d).slug,m.threeFor(d).map(g=>g.slug))"`), and take it out of `KNOWN_SMALL` in `stable-picks.test.mjs`. A game's `kind` changing counts as leaving one kind and joining another. Write a dated NOTES section.
 
 Old `hub:` saves for the slug stay in players' browsers and do no harm.
 
 ## Renaming a game
 
-Change only `name` and `line` in `catalog.js` (both languages), the hook if it names the game, the README link text, and the game's own title. Keep the slug, folder, saves and lab recording name. No check day move is needed: picks depend on the slugs, not the names.
+Change only `name` and `line` in `catalog.js` (both languages), the hook if it names the game, the README link text, and the game's own title. Keep the slug, folder, saves and lab recording name. Picks depend on the slugs and join days, not the names, so a rename changes no day.
 
 ## Moving a game's address
 

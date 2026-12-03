@@ -7,7 +7,12 @@
 // (hub:opened, hub:results, hub:c:night), so it never changes, even when the address does.
 // name, line: { en, tr }; a name with no tr is the game's own English title. time: [words key, minutes].
 // kind: quick, think or calm, the three stops of "Three tonight" and the three rows of the collection. tr: true when
-// the game itself plays in Turkish. Adding a game changes future picks (marks.js seeds over this list); that is fine.
+// the game itself plays in Turkish.
+// joined: the first whole UTC day the game was on the home (JOINED below, read from git history on 2026-12-03). Today's
+// pick and tonight's three draw only from games that joined on or before the day, so a new game changes no day before
+// its join date. Set it to the first UTC day after the game ships (docs/runbooks/small-games.md, step 10).
+// Order is append-only: a new game goes at the end of SMALL, and no existing game moves. The deck, the three rows and the
+// root page's tiles read this order. scripts/stable-picks.test.mjs fails when a known game moves or a selection shifts.
 // of: how many levels the game has, for the card's "n / of" (marks.js); left out for a game with no fixed count. It must
 // equal the game's own count: scripts/small-catalog.test.mjs reads that from the game's code and fails when they differ.
 // players: how the game is played, one of PLAYERS or an array when it has several (the first is the main way). Read
@@ -15,7 +20,18 @@
 // Paper Pitch is older and stays for whatever reads it.
 export const PLAYERS = ['solo', 'same-phone', 'friend-link', 'online'];
 export const playersOf = game => [].concat(game.players ?? []);
-const g = (slug, href, name, line, time, kind, extra = {}) => ({ slug, href, name, line, time, kind, ...extra });
+// UTC days. The first twelve were on the three draft homes (archive/lab/hub-a, -b, -c) by 2026-11-24 with the same seeds;
+// the ten from the experiments page shipped 2026-11-29 06:15 UTC; Two Advisors 2026-12-02 08:17 UTC; Body Defence, Know
+// Each Other and Intern to CEO 2026-12-02 23:03 UTC (PR 725), so their first whole day is 2026-12-03.
+export const JOINED = {
+  'night-bells': '2026-11-24', 'wild-pour': '2026-11-24', 'night-podwire': '2026-11-24', 'wild2-face-shift': '2026-11-24',
+  'night-channels': '2026-11-24', 'night-sand': '2026-11-24', 'night-splitlight': '2026-11-24', ring: '2026-11-24',
+  pitch: '2026-11-24', 'night-saltplate': '2026-11-24', 'night-rubbing': '2026-11-24', thankful: '2026-11-24',
+  fixit: '2026-11-29', ducklings: '2026-11-29', harvest: '2026-11-29', duel: '2026-11-29', alibi: '2026-11-29',
+  grapevine: '2026-11-29', borrowed: '2026-11-29', flock: '2026-11-29', sling: '2026-11-29', vine: '2026-11-29',
+  advisors: '2026-12-02', defence: '2026-12-03', pair: '2026-12-03', intern: '2026-12-03',
+};
+const g = (slug, href, name, line, time, kind, extra = {}) => ({ slug, href, name, line, time, kind, joined: JOINED[slug], ...extra });
 export const SMALL = [
   g('night-bells', '/small/night-bells/', { en: 'Night Bells', tr: 'Gece Çanları' }, { en: 'Tap each bell as its ring glows. Twenty-four nights of peals.', tr: 'Halkası parlayınca çana dokun. Yirmi dört gece çan sesi.' }, ['minLevel', 1], 'quick', { tr: true, of: 24, players: 'solo' }),
   g('wild-pour', '/small/wild-pour/', { en: 'Pour' }, { en: 'Tip a jug of real drops and fill the glass to the line.', tr: 'Gerçek damlalarla dolu sürahiyi eğ, bardağı çizgiye kadar doldur.' }, ['minLevel', 1], 'quick', { tr: true, of: 8, players: 'solo' }),
