@@ -131,9 +131,10 @@ test('the order check catches a moved game', () => {
 // The invariant for a daily that draws from a content list (experiments/kit/daily.js): append an entry, with a step that
 // dates it, and every day before that date is unchanged, from 2026-11-20 through 2027-12-31; the new entry is drawn on some
 // day from its date on. A daily made by a generator (no list) is pinned to what it gave on days players saw. Pins come
-// from the code live on each day: each value below was computed by main as of 2026-12-03 and by main as of the start and
-// the end of that day (git history), and all three agreed. Days that did not agree changed before this test existed
-// (experiments/small/NOTES.md, "Stable dailies"). A pin that fails means a past day changed: keep the old behaviour for
+// from the code live on each day: each value below was computed by main as of 2026-12-03 and by main as of the end of that
+// day (git history), and by main as of its start where that code could run (not for 2026-11-24 and 11-25, nor before a
+// game's daily existed); they agreed. 2026-12-03 is today's draw, matched against main at its start. Days that did not
+// agree changed before this test existed (experiments/small/NOTES.md, "Stable dailies"). A pin that fails means a past day changed: keep the old behaviour for
 // days before a dated switch (as Pour's TARGETS_FROM or Vine's DAILY_FAIR_FROM do) instead of moving the pin.
 //
 // On main before this change, appending to Pour's TARGETS, Harvest's SHAPES, Saltplate's DAILY_POOL, Carbon Cabinet's
@@ -193,17 +194,18 @@ const FP = {
   channels: d => hashOf(channels.create(1, d)),
   thankful: d => thankful.TRAY.map(k => thankful.species(d, k)).join(','),
 };
-// Vine: from main on 2026-12-03 only (its daily's seed moved into gardener.js that day, PR 732, which kept these days);
+// Vine: from main on 2026-12-03 only, not checked against older code (its daily's seed moved into gardener.js that day,
+// PR 732, which says it kept these days);
 // flock and fixit: today's run only, as their sims changed on 2026-12-02; Flock's evening numbers back to 2026-11-25.
 const PINS = {
-  bells: { '2026-11-25': '10ecbd32 handstroke', '2026-11-27': 'f6e273b0 chain', '2026-11-30': '39949943 muffled', '2026-12-02': '5c9b05e handstroke' },
-  pour: { '2026-11-25': 'fc35d951 undefined 2c58200a', '2026-11-27': '8d870552 undefined e3f9b20d', '2026-11-30': 'af94ca12 undefined c35b305e', '2026-12-02': 'f40dc6b4 undefined b21eae11' },
-  harvest: { '2026-11-30': 'b7a14d95 oval w', '2026-12-01': 'b15a3d13 two e', '2026-12-02': '53fc3ba6 L e' },
+  bells: { '2026-11-25': '10ecbd32 handstroke', '2026-11-27': 'f6e273b0 chain', '2026-11-30': '39949943 muffled', '2026-12-02': '5c9b05e handstroke', '2026-12-03': '9ed19421 chain' },
+  pour: { '2026-11-25': 'fc35d951 undefined 2c58200a', '2026-11-27': '8d870552 undefined e3f9b20d', '2026-11-30': 'af94ca12 undefined c35b305e', '2026-12-02': 'f40dc6b4 undefined b21eae11', '2026-12-03': 'e6fe6751 41 a069b8a' },
+  harvest: { '2026-11-30': 'b7a14d95 oval w', '2026-12-01': 'b15a3d13 two e', '2026-12-02': '53fc3ba6 L e', '2026-12-03': 'e1e36081 diamond e' },
   flock: { '2026-12-03': '6 e4b79d8d' },
-  face: { '2026-11-25': 'a2bd639b owl/pinch/snooty/happy/happy 5055379a', '2026-11-27': 'cc73e149 yawn/mouse/squash/owl/squash 7151eedc', '2026-11-30': '6e318eec sour/snooty/mouse/pig/startled 7c0c76c5', '2026-12-02': 'c6ec0dfe happy/sour/cat/dog/sleepy 7f4629b5' },
-  salt: { '2026-11-25': 'violin/v-cross b0b8502b', '2026-11-27': 'triangle/t2 fef7131f', '2026-11-30': 'triangle/t6 b7d3d5d2', '2026-12-02': 'violin/v-arch 8ea27191' },
-  rubbing: { '2026-11-25': 'juvenile/glaze 60b5e055', '2026-11-27': 'scallop/lead c97255de', '2026-11-30': 'brittle/lead 7f04a590', '2026-12-02': 'trilobite/glaze abd2a015' },
-  podwire: { '2026-11-25': '17 3051244979 66a27188', '2026-11-27': '18 579542012 5e3100b7', '2026-11-30': '17 3475491073 246f0659', '2026-12-02': '9 2780094083 4781775e' },
+  face: { '2026-11-25': 'a2bd639b owl/pinch/snooty/happy/happy 5055379a', '2026-11-27': 'cc73e149 yawn/mouse/squash/owl/squash 7151eedc', '2026-11-30': '6e318eec sour/snooty/mouse/pig/startled 7c0c76c5', '2026-12-02': 'c6ec0dfe happy/sour/cat/dog/sleepy 7f4629b5', '2026-12-03': 'ae18d9fd bunny/startled/cat/smug/startled 67601d17' },
+  salt: { '2026-11-25': 'violin/v-cross b0b8502b', '2026-11-27': 'triangle/t2 fef7131f', '2026-11-30': 'triangle/t6 b7d3d5d2', '2026-12-02': 'violin/v-arch 8ea27191', '2026-12-03': 'triangle/t3 74aff1dd' },
+  rubbing: { '2026-11-25': 'juvenile/glaze 60b5e055', '2026-11-27': 'scallop/lead c97255de', '2026-11-30': 'brittle/lead 7f04a590', '2026-12-02': 'trilobite/glaze abd2a015', '2026-12-03': 'fern/lead 20204960' },
+  podwire: { '2026-11-25': '17 3051244979 66a27188', '2026-11-27': '18 579542012 5e3100b7', '2026-11-30': '17 3475491073 246f0659', '2026-12-02': '9 2780094083 4781775e', '2026-12-03': '9 667818773 8bc4969b' },
   split: { '2026-11-25': 'slide 14525894', '2026-11-27': 'grating 324bcc0e', '2026-11-30': 'slide 4895a132', '2026-12-02': 'lamps 50ee53fd' },
   fixit: { '2026-12-03': '1e4eba00' },
   sling: { '2026-11-30': 'd162d648', '2026-12-01': '89d4126d', '2026-12-02': '736c4c42' },
@@ -233,6 +235,7 @@ const every = n => ALL_DAYS.filter((_, i) => i % n === 0 || ALL_DAYS[i] === '202
 const LISTS = [
   { name: 'Night Bells DAILY_IDEAS', list: bells.DAILY_IDEAS, steps: bells.IDEA_STEPS, fake: { gust: { every: 5, push: .2 }, idea: 'zz-fake' }, draw: d => JSON.stringify(bells.dailySpec(d)), won: d => bells.dailySpec(d).idea === 'zz-fake' },
   { name: 'Pour TARGETS', list: pourDaily.TARGETS, steps: pourDaily.TARGET_STEPS, fake: 99, draw: FP.pour, won: d => pourDaily.dailyPour(new Date(d + 'T12:00:00Z')).target === 99 },
+  { name: 'Harvest DIRS', list: harvest.DIRS, steps: harvest.DIR_STEPS, fake: 'zz', draw: FP.harvest, won: d => FP.harvest(d).endsWith(' zz') },
   { name: 'Harvest SHAPES', list: harvest.SHAPES, steps: harvest.SHAPE_STEPS, fake: 'zz-fake', draw: FP.harvest, won: d => FP.harvest(d).endsWith('zz-fake ' + FP.harvest(d).split(' ').pop()) },
   { name: 'Flock evenings', steps: flock.DAILY_EVENINGS, step: 20, draw: FP.flock, won: d => flockLevel(d) === 21 },
   { name: 'Face Shift DAILY_MODS', list: face.DAILY_MODS, steps: face.MOD_STEPS, fake: 'zz-fake', draw: d => JSON.stringify(face.dailyRungs(d)), won: d => face.dailyRungs(d)[0].mods.includes('zz-fake') },
@@ -260,7 +263,7 @@ test('every daily list is counted whole by its last step, and the counted part k
   // dated switch and say so in the game's NOTES.
   const seen = Object.fromEntries(LISTS.filter(c => c.list).map(c => [c.name, fnvHex(c.list.slice(0, c.steps[0][1] + (c.less ?? 0)).map(x => typeof x === 'function' ? x.toString() : JSON.stringify(x)).join('\n'))]));
   assert.deepEqual(seen, {
-    'Night Bells DAILY_IDEAS': '79ce5dd4', 'Pour TARGETS': 'cc5d90e4', 'Harvest SHAPES': '6bbdea51', 'Face Shift DAILY_MODS': '71c4f173',
+    'Night Bells DAILY_IDEAS': '79ce5dd4', 'Pour TARGETS': 'cc5d90e4', 'Harvest SHAPES': '6bbdea51', 'Harvest DIRS': 'e20f0073', 'Face Shift DAILY_MODS': '71c4f173',
     'Face Shift DAILY_NAMES': 'b994fb45', 'Saltplate DAILY_POOL': '4118bc90', 'Carbon Cabinet PLATES': '6d1c5628', 'Carbon Cabinet DAILY_KINDS': '95104328',
     'Podwire plates': '829f4f05', 'Splitlight FAMILIES': '96de0c87', 'Splitlight CUTS': '810f89f5', 'Fix-It KINDS': '15e5b256',
   });
