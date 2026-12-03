@@ -20,7 +20,7 @@
 <div id="card" hidden><canvas id="cardIcon" width="96" height="96"></canvas><div><b id="cardTitle"></b><span id="cardText"></span><span id="cardVs"></span><span id="cardMore"></span></div></div>
 <div id="toast" hidden></div>
 <div id="tray">
-  <div id="status" role="button" tabindex="0" aria-disabled="true"><div class="status" id="statusLine"></div><div class="dots" id="dots"></div></div>
+  <div id="status" role="button" tabindex="0" aria-disabled="true"><div class="status" id="statusLine"></div><div class="dots" id="dots"></div><div class="filmCount" id="filmCount" hidden></div></div>
   <button class="pick" id="p_eat" data-kind="eat"><canvas width="80" height="80"></canvas><span><span data-i18n="open_eat"></span> <span class="cost"></span></span></button>
   <button class="pick" id="p_rush" data-kind="rush"><canvas width="80" height="80"></canvas><span><span data-i18n="open_rush"></span> <span class="cost"></span></span></button>
   <button class="pick" id="p_mark" data-kind="mark"><canvas width="80" height="80"></canvas><span><span data-i18n="open_mark"></span> <span class="cost"></span></span></button>
@@ -28,6 +28,7 @@
   <button class="pick" id="p_grow"><canvas width="80" height="80"></canvas><span><span id="growWord"></span> <span class="cost"></span></span></button>
   <button class="pick" id="p_growb"><canvas width="80" height="80"></canvas><span><span id="growbWord"></span> <span class="cost"></span></span></button>
   <button class="pick" id="p_swap"><canvas width="80" height="80"></canvas><span data-i18n="change"></span></button>
+  <button class="pick" id="p_mend"><canvas width="80" height="80"></canvas><span><span data-i18n="mend"></span> <span class="cost"></span></span></button>
   <button class="pick" id="p_sell"><canvas width="80" height="80"></canvas><span><span data-i18n="sell"></span> <span class="cost back"></span></span></button>
   <button class="pick" id="p_signal"><i class="fill"></i><canvas width="80" height="80"></canvas><span id="signalWord"></span><small id="signalHold"></small></button>
 </div>
@@ -60,6 +61,7 @@
   <div class="advice" id="endAdvice"></div>
   <div class="results" id="results"></div>
   <p class="small" id="endSends"></p>
+  <p class="small" id="endSent"></p>
   <p class="row"><button id="endNext" class="main" hidden></button><button id="endRetry" class="main" hidden></button><button id="endAgain" data-i18n="playAgain"></button><button id="endMarrow" hidden data-i18n="chooseMarrow"></button></p>
   <p class="small" id="retryNote" hidden data-i18n="retryNote"></p>
   <p class="row"><button id="endMap" data-i18n="map"></button><button id="endMenu" data-i18n="menu"></button></p>

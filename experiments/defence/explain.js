@@ -1,6 +1,6 @@
 // Body Defence: what the cards say, worked out from the rules. Pure (no window), so check.mjs can hold every claim
 // against the sim. The page turns the keys into words (words.js) and pictures (art.js).
-import { VERSUS, FOES, COST, GROW, RANGE, SITES, poolFacts, signalCost, SIGNAL, LEAN, WHOLE, nextWave, at, laneLength, rangeOf, wavesOf, waveCount, worth, swapCost, sellFor, canSell, canSignal, signalOpen, signalFree, done, TPS } from './sim.js';
+import { VERSUS, FOES, COST, GROW, RANGE, SITES, poolFacts, signalCost, SIGNAL, LEAN, WHOLE, nextWave, at, laneLength, rangeOf, wavesOf, waveCount, worth, swapCost, sellFor, canSell, canSignal, signalOpen, signalFree, done, TPS, mendable, mendCost, mendGain, filmsOf, filmDue, peelers, filmReach, FILM } from './sim.js';
 
 // A kind's card: which of this site's pathogens it is for (2 in VERSUS) and which it cannot touch (0).
 export function versus(kind, siteId) {
@@ -29,16 +29,20 @@ export function signalFacts(s, n) {
 // 0.3.3: the numbers add up to the tissue that was lost. The last blow of a lost run can be larger than the tissue
 // left (a fungus costs 3 when 1 is left); the part that had nothing left to take is not counted, and the parts are
 // rounded so that their sum is the whole.
-export function losses(r) {
+export function losses(r, as040 = false) {
   const by = { ...r.leakBy }; by.clu = (by.clu ?? 0) + (by.coc ?? 0); delete by.coc;
   let out = Object.entries(by).filter(([, n]) => n > 0).map(([what, n]) => ({ what, n }));
   if (r.scars) out.push({ what: 'scar', n: r.scars * 2 });
   if (r.tissue === undefined || r.raw) { if (r.burned >= 1) out.push({ what: 'burn', n: Math.round(r.burned) }); return out.sort((a, b) => b.n - a.n); }
   if (r.burned > 0) out.push({ what: 'burn', n: r.burned });
-  const gone = r.tissue - r.left; let over = out.reduce((a, b) => a + b.n, 0) - gone;
+  // 0.4.0: tissue mended back is not a loss undone in these parts: they sum to all that was lost, and the card's Mended row says what came back
+  const gone = r.tissue - r.left + (r.mended ?? 0); let over = out.reduce((a, b) => a + b.n, 0) - gone;
   if (over > 1e-9) { const last = out.find(o => o.what === r.lastLeak) ?? [...out].sort((a, b) => b.n - a.n)[0]; if (last) { const cut = Math.min(last.n, over); last.n -= cut; over -= cut; } }
   // largest remainder: whole numbers that sum to the whole
-  const whole = Math.round(gone), floor = out.map(o => Math.floor(o.n + 1e-9)); let left = whole - floor.reduce((a, b) => a + b, 0);
+  // Fix round: the whole is the one the card shows. Tissue kept is shown rounded up (6.4 reads 7), so the parts sum to
+  // tissue − kept as shown + mended; 0.4.0 rounded the true loss instead and a card read 24 − 20 + 2 = 7 (`as040`).
+  const whole = as040 ? Math.round(gone) : Math.max(0, Math.round(r.tissue - keptOf(r).a + (r.mended ?? 0))), floor = out.map(o => Math.floor(o.n + 1e-9)); let left = whole - floor.reduce((a, b) => a + b, 0);
+  while (left < 0) { const i = floor.indexOf(Math.max(...floor)); if (!(floor[i] > 0)) break; floor[i]--; left++; }
   const order = out.map((o, i) => [o.n - floor[i], i]).sort((a, b) => b[0] - a[0]);
   for (const [, i] of order) { if (left <= 0) break; floor[i]++; left--; }
   out = out.map((o, i) => ({ what: o.what, n: floor[i] })).filter(o => o.n > 0);
@@ -63,6 +67,8 @@ export function advise(r, told = []) {
   if (aware) { const f = lost.findIndex(o => o.what === 'fun'); if (f > 0 && !has('eat')) lost.unshift(...lost.splice(f, 1)); }
   const w = told.length ? where(r) : null;
   if (w) add(w.key, w.n, w);
+  // 0.4.0, the gum: a lost run in which film stood for long is told so first (an eater in reach, or a pool changed into one)
+  if (aware && r.lost && (r.filmSecs ?? 0) > 2 * FILM.bare) add('film_stood', r.filmSecs);
   // many pools and none grown all the way: the first thing to say, whatever came through
   if (pools.length > LEAN && !pools.some(p => p.lv === 2) && (r.lost || r.kept < WHOLE)) add('bac_spread', pools.length);
   for (const { what, n } of lost) {
@@ -88,6 +94,7 @@ export function advise(r, told = []) {
 export function doable(a, r) {
   const pools = r.pools.filter(Boolean), free = r.pools.some(p => !p), small = k => pools.some(p => p.kind === k && p.lv < 2), has = k => pools.some(p => p.kind === k);
   switch (a.key) {
+    case 'film_stood': return free || !!r.sells;
     case 'bac_grow': return small('rush');
     case 'grow_more': return small(a.kind);
     case 'vir_more': case 'cap_late': return free || small('mark');
@@ -137,9 +144,31 @@ export function nearLane(siteId, lane, x, y) {
 // the spot; check.mjs holds the claim against the sim. { why: a pathogen kind | 'host', kind, n, lane } or null.
 //  - a pathogen kind on the board or in the next wave, on a lane no pool of its answering kind reaches;
 //  - a taken tissue cell with no eater pool in reach.
+export function filmNeed(s, empty = SITES[s.site].niches.map((_, n) => n).filter(n => !s.pools[n])) {
+  const site = SITES[s.site], fs = filmsOf(s);
+  for (let i = 0; i < fs.length; i++) {
+    if (!(s.films?.[i]?.up || filmDue(s, i)) || peelers(s, i).length) continue;
+    const spots = empty.filter(n => filmReach(site, n, i));
+    if (spots.length) return { why: 'film', kind: 'eat', n: spots.sort((a, b) => Math.hypot(site.niches[a][0] - fs[i].x, site.niches[a][1] - fs[i].y) - Math.hypot(site.niches[b][0] - fs[i].x, site.niches[b][1] - fs[i].y))[0], lane: 0, film: i, ...(s.opts.noNames ? { mute: true } : {}) };
+    if (s.opts.noNames || s.opts.noFilmSwap) continue;
+    const pools = site.niches.map((_, n) => n).filter(n => s.pools[n] && s.pools[n].kind !== 'eat' && s.pools[n].kind !== 'help' && filmReach(site, n, i, s.pools[n].lv) && canSell(s, n));
+    if (pools.length) { const n = pools.sort((a, b) => swapCost(s.pools[a], 'eat') - swapCost(s.pools[b], 'eat') || a - b)[0]; return { why: 'film', kind: 'eat', n, swap: true, cost: swapCost(s.pools[n], 'eat'), lane: 0, film: i }; }
+  }
+  return null;
+}
+// Fix round (cold play 4): a tip never sends a pool to a path that closes within two waves. A path stays when it is
+// still open two waves after the one that comes (or that runs). Known bad: opts.closingTips (the tip as it was).
+export function stays(s, lane) {
+  const site = SITES[s.site]; if (!site.open || s.opts.classic || s.opts.closingTips) return true;
+  const at = Math.min(s.wave - (s.phase === 'wave' ? 1 : 0) + 2, site.open.length - 1); return site.open[Math.max(0, at)].includes(lane);
+}
 export function need(s) {
   const site = SITES[s.site], empty = site.niches.map((_, n) => n).filter(n => !s.pools[n]);
   if (s.phase === 'won' || s.phase === 'lost') return null;
+  // the film (0.4.0): a patch that stands, or is due, with no eater pool in reach asks for an Eater at the nearest
+  // empty spot that reaches it; with no such spot left, for the cheapest pool in reach to be changed into one. First
+  // of all: nothing else on the board works on what walks under a patch.
+  { const f = filmNeed(s, empty); if (f) return f; }
   if (!empty.length) return change(s);
   const want = new Map();   // 'kind|lane' -> count
   for (const f of s.foes) if (!f.dead && !f.gone) want.set(`${f.k}|${f.lane}`, (want.get(`${f.k}|${f.lane}`) ?? 0) + 1);
@@ -151,7 +180,7 @@ export function need(s) {
   const touch = (kind, lane) => s.pools.some(p => p && p.kind === kind && nearLane(s.site, lane, p.x, p.y) <= rangeOf(p));
   for (const [key] of [...want].sort((a, b) => b[1] - a[1])) {
     const [foe, l] = key.split('|'), lane = +l, kind = site.kinds.find(k => VERSUS[k][foe] === 2);
-    if (!kind || reach(kind, lane)) continue;
+    if (!kind || reach(kind, lane) || !stays(s, lane)) continue;
     const spots = empty.filter(n => nearLane(s.site, lane, ...site.niches[n]) <= RANGE[0] - 14);
     if (!spots.length) continue;
     // the reaching spot the path passes latest (nearest the vessel), so a pool there also covers what was missed above
@@ -162,7 +191,7 @@ export function need(s) {
   if (empty.length <= site.niches.length - 3) for (const foe of site.foes) {
     const kind = site.kinds.find(k => VERSUS[k][foe] === 2);
     if (!kind || s.pools.some(p => p && p.kind === kind)) continue;
-    const lanes = site.lanes.map((_, i) => i), spots = empty.filter(n => lanes.some(l => nearLane(s.site, l, ...site.niches[n]) <= RANGE[0] - 14));
+    const lanes = site.lanes.map((_, i) => i).filter(l => stays(s, l)), spots = empty.filter(n => lanes.some(l => nearLane(s.site, l, ...site.niches[n]) <= RANGE[0] - 14));
     if (spots.length) return { why: foe, kind, n: spots.sort((a, b) => site.niches[b][1] - site.niches[a][1])[0], lane: 0, later: true, ...(s.opts.noNames ? { mute: true } : {}) };
   }
   for (const h of s.hosts) if ((h.inf === 1 || h.inf === 2) && !s.pools.some(p => p && p.kind === 'eat' && Math.hypot(p.x - h.x, p.y - h.y) <= RANGE[p.lv] + 10)) {
@@ -239,7 +268,18 @@ export function sinceTry(r) {
   const f = r.from; if (!f) return r;
   const leakBy = {}; for (const k of Object.keys(r.leakBy)) leakBy[k] = Math.max(0, r.leakBy[k] - (f.leakBy?.[k] ?? 0));
   const leakAt = {}; for (const k of Object.keys(r.leakAt ?? {})) { const n = r.leakAt[k] - (f.leakAt?.[k] ?? 0); if (n > 0) leakAt[k] = n; }
-  return { ...r, leakBy, leakAt, called: Math.max(0, r.called - (f.called ?? 0)), faded: Math.max(0, r.faded - (f.faded ?? 0)), scars: Math.max(0, r.scars - f.scars), burned: Math.max(0, r.burned - f.burned), signals: r.signals - f.signals, gathered: r.gathered - f.gathered, seconds: r.seconds - f.tick / TPS, tissue: f.vit, whole: r.tissue };
+  return { ...r, leakBy, leakAt, called: Math.max(0, r.called - (f.called ?? 0)), faded: Math.max(0, r.faded - (f.faded ?? 0)), scars: Math.max(0, r.scars - f.scars), mends: Math.max(0, (r.mends ?? 0) - (f.mends ?? 0)), mended: Math.max(0, (r.mended ?? 0) - (f.mended ?? 0)), ...(r.filmSecs !== undefined ? { filmSecs: Math.max(0, r.filmSecs - (f.filmSecs ?? 0)) } : {}), burned: Math.max(0, r.burned - f.burned), signals: r.signals - f.signals, gathered: r.gathered - f.gathered, seconds: r.seconds - f.tick / TPS, tissue: f.vit, whole: r.tissue };
+}
+// 0.4.0 Mend. When the board is full and fully grown, protein has one more use: the page rings a tissue cell and says
+// what mending it costs. Between waves a scarred cell comes first (it gives 2 back and feeds again). While a wave walks
+// a whole cell comes first: a scar made whole can be taken again by the viruses still on the path. Among equals, the
+// cell whose next gift is furthest off. { h, cost, gain, can } or null.
+export function mendHint(s) {
+  if (!s || done(s) || s.opts.classic || s.opts.noMend || s.wave < 1 || s.pools.some(p => !p || p.lv < 2)) return null;
+  const cells = s.hosts.map((_, h) => h).filter(h => mendable(s, h)); if (!cells.length) return null;
+  const scar = h => (s.hosts[h].inf === 3) === (s.phase === 'calm') ? 1 : 0;
+  const h = cells.sort((a, b) => scar(b) - scar(a) || s.hosts[b].timer - s.hosts[a].timer || a - b)[0];
+  return { h, cost: mendCost(s), gain: mendGain(s, h), can: s.prot >= mendCost(s) };
 }
 // The tissue kept, as the end card shows it: whole numbers, and the share of those same numbers (30 of 32 is 94%).
 export const keptOf = r => { const a = Math.max(0, Math.ceil(r.left - 1e-9)) || 0, b = r.tissue; return { a, b, p: a / b }; };

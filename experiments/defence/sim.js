@@ -64,6 +64,25 @@ const RETRY_CALM = 20;                  // a second chance begins this long befo
 const DROP_LIFE = 30, CARRY = 3, COLLECTOR_RATE = 1.6, COLLECTOR_TOP = 50;
 const FUNGUS_DRAG = 0.5;               // a held fungus moves at this share of its speed
 const HOST_EVERY = 16, INCUBATE = 7, SHED_EVERY = 6, SHEDS = 5, SCAR = 2;
+// 0.4.0 Mend: protein repairs tissue. Tap a tissue cell that no pathogen sits on and pay. A whole cell gives back 1
+// tissue (only while tissue is missing); a scarred cell is whole again and gives back up to what its scar cost. Paid in
+// a wave, the tissue is back when that wave is over (`stats.owed`); paid between waves, at once. The mended cell skips
+// its next gift of protein (`skip` on the cell). The price is 12, then 3 more with each mend in the place, at most 21.
+// From wave 1. A whole-cell mend changes nothing else in the run: the random stream and the ids go on as they would.
+// Known bad, for check.mjs and bots.mjs: `mendFree` (price 0), `mendFlat` (always the first price), `noMend` (the
+// rule off), `mendAny` (also a cell a pathogen holds), `mendNow` (tissue at once in a wave), `mendFeeds` (no gift skipped).
+// 0.4.0 Sent ahead: protein left unspent when the place before was held, 1 for every 5 and at most 6 (campaign.js
+// counts it), is starting protein here beside the marks' supply. Known bad: `sendAll` (every unspent protein, at most 60).
+export const SENT_MAX = 6;
+const sentIn = opts => opts.classic ? 0 : Math.max(0, Math.min(opts.sendAll ? 60 : SENT_MAX, opts.sent | 0));
+export const MEND = { base: 12, step: 3, cap: 21, skip: 1, gain: 1 }; // the price: 12, 15, 18, then 21 for every later mend in the place
+export const mendCost = s => s.opts.mendFree ? 0 : Math.min(MEND.cap, MEND.base + MEND.step * (s.opts.mendFlat ? 0 : s.stats.mends ?? 0));
+export const mendGain = (s, h) => { const q = s.hosts[h]; return q ? Math.max(0, Math.min(q.inf === 3 ? SCAR : MEND.gain, siteFor(s).vit - s.vit - (s.stats.owed ?? 0))) : 0; };
+export function mendable(s, h) { const q = Number.isInteger(h) ? s.hosts[h] : null; return !done(s) && modern(s) && !s.opts.noMend && (s.wave >= 1 || !!s.opts.mendWave0) && !!q && (q.inf === 0 || q.inf === 3 || !!s.opts.mendAny) && (q.inf === 3 || mendGain(s, h) >= MEND.gain - 1e-9); }
+// tissue mended during a wave is owed until that wave is over (stats.owed: an optional field, like `cool`)
+export const owedOf = s => s.stats.owed ?? 0;
+function settle(s, quiet = false) { const n = owedOf(s); if (n > 0) { s.vit += n; s.stats.owed = 0; s.stats.mended = (s.stats.mended ?? 0) + n; if (!quiet) s.ev.push({ e: 'mended', n }); } }
+export const canMend = (s, h) => mendable(s, h) && s.prot >= mendCost(s);
 export const TRAITS = ['quick', 'patient', 'keen', 'cool', 'deep'];
 const TRAIT = { quick: 1.25, patient: 0.5, keen: 5, cool: 0.6, deep: 4 };
 export const WHOLE = 0.6;               // the Whole mark: tissue kept
@@ -129,7 +148,7 @@ export const wavesOf = s => s.opts?.classic ? CLASSIC_WAVES : siteFor(s).waves;
 export const waveCount = s => wavesOf(s).length;
 // 0.3.1 rules: every run but one continued from rounds 1 and 2. `noEase` is the known-bad switch for the first-minute changes.
 const modern = s => !s.opts.classic;
-const feedOf = s => (eased(s) && siteFor(s).feed) || HOST_EVERY; // seconds between a tissue cell's gifts of protein
+export const feedOf = s => (eased(s) && siteFor(s).feed) || HOST_EVERY; // seconds between a tissue cell's gifts of protein
 const eased = s => modern(s) && !s.opts.noEase;
 // 0.3.1 (C1): each trait is a trade. What it costs (off with noTrade; classic runs keep the round 2 traits):
 // quick: eaters rest x1.5; patient: rushers regrow x0.85 as fast; keen: markers puff x0.75 as often;
@@ -147,7 +166,7 @@ export function newRun(seed = 1, opts = {}, siteId = 'gut') {
   return {
     v: RUN_VERSION, site: site.id, seed, r: (seed * 2654435761) >>> 0, opts: { ...opts }, tick: 0, id: 1,
     phase: 'calm', wave: 0, next: site.firstAt * TPS, queue: [],
-    vit: site.vit, prot: site.prot + Math.max(0, Math.min(3, opts.supply | 0)) + (!opts.classic && !opts.noTraits && !opts.noTrade && opts.traits?.includes('deep') ? TRADE.deep : 0),
+    vit: site.vit, prot: site.prot + Math.max(0, Math.min(3, opts.supply | 0)) + sentIn(opts) + (!opts.classic && !opts.noTraits && !opts.noTrade && opts.traits?.includes('deep') ? TRADE.deep : 0),
     pools: site.niches.map(() => null),
     cells: [], foes: [], puffs: [], drops: [], nets: [],
     hosts: site.hosts.map(([x, y, lane], i) => ({ x, y, lane, inf: 0, timer: HOST_EVERY * TPS * (0.4 + 0.15 * i), shed: 0, cleanse: 0 })),
@@ -155,6 +174,7 @@ export function newRun(seed = 1, opts = {}, siteId = 'gut') {
     mem: { bac: 0, vir: 0, fun: 0, cap: 0, clu: 0 },
     stats: { gathered: 0, spent: 0, bound: 0, leaks: 0, burned: 0, signals: 0, infectedSecs: 0, leakBy: { bac: 0, vir: 0, fun: 0 }, scars: 0, called: 0, cleansed: 0, cleared: 0, opened: 0, grown: 0, firstOpen: null, waveAt: [], leakLane: [], leakWave: [], faded: 0, retries: 0, split: 0 },
     cp: null, ev: [],
+    ...(!opts.classic && site.films ? { films: site.films.map(f => ({ up: f.from === 0, t: 0 })) } : {}),
   };
 }
 export const done = s => s.phase === 'won' || s.phase === 'lost';
@@ -218,6 +238,13 @@ export function act(s, a) {
     s.ev.push({ e: 'grow', n: a.n, lv: p.lv, br: p.br ?? null, kind: p.kind });
     return true;
   }
+  if (a.t === 'mend') {
+    if (!canMend(s, a.h)) { s.ev.push({ e: 'refuse', h: a.h, why: mendable(s, a.h) ? 'protein' : 'mend', need: mendCost(s) }); return false; }
+    const q = s.hosts[a.h], cost = mendCost(s), gain = mendGain(s, a.h), scar = q.inf === 3;
+    s.prot -= cost; s.stats.spent += cost; s.stats.mends = (s.stats.mends ?? 0) + 1; s.stats.owed = (s.stats.owed ?? 0) + gain; if (s.phase === 'calm' || s.opts.mendNow) settle(s, true); // in a wave the tissue is back when that wave is over
+    if (scar) { q.inf = 0; q.cleanse = 0; q.shed = 0; q.timer = feedOf(s) * TPS; } q.skip = (q.skip ?? 0) + MEND.skip;
+    s.ev.push({ e: 'mend', h: a.h, gain, cost, scar, now: s.phase === 'calm' || !!s.opts.mendNow }); return true;
+  }
   if (a.t === 'sell') {
     if (!canSell(s, a.n)) { s.ev.push({ e: 'refuse', n: a.n, why: 'sell' }); return false; }
     const p = s.pools[a.n], back = s.opts.sellAll ? worth(p) : sellFor(p);
@@ -269,6 +296,29 @@ export function helpAt(s, n) {
 }
 // The breath (site rule): a slow sine on every pathogen's speed. Above 1 is the in-breath.
 export const breathAt = s => siteFor(s).rule === 'breath' && !s.opts.noBreath ? 1 + BREATH.swing * Math.sin(s.tick / TPS / BREATH.secs * Math.PI * 2) : 1;
+// The film (site rule, 0.4.0): a patch on the path. While it stands, nothing can target a pathogen under it. An eater
+// pool whose ring reaches the patch peels it (FILM.peel seconds by the pool's level) and it never forms where an eater
+// reaches; with no eater in reach it forms again in FILM.grow seconds. A patch with `from` > 0 first forms in the calm
+// after that wave. s.films is one { up, t } per patch of the site; t counts toward the next change.
+export const FILM = { peel: [9, 7, 5], grow: 20, reach: 10, bare: 30, heal: 0.15 }; // heal: share of full health a second, under a standing patch
+export const filmsOf = s => (!s.opts?.classic && !s.opts?.noFilm && siteFor(s).films) || [];
+export const filmDue = (s, i) => { const f = filmsOf(s)[i]; return !!f && (s.wave > f.from || (s.wave === f.from && (f.from === 0 || s.phase === 'calm' || !!s.opts.filmEarly))); };
+export const peelers = (s, i) => { const f = filmsOf(s)[i]; return f && !s.opts.filmStays ? s.pools.map((p, n) => p && p.kind === 'eat' && Math.hypot(p.x - f.x, p.y - f.y) <= RANGE[p.lv] + FILM.reach ? n : -1).filter(n => n >= 0) : []; };
+export const filmReach = (site, n, i, lv = 0) => Math.hypot(site.niches[n][0] - site.films[i].x, site.niches[n][1] - site.films[i].y) <= RANGE[lv] + FILM.reach;
+export const under = (s, f) => { const fs = filmsOf(s); for (let i = 0; i < fs.length; i++) if (s.films?.[i]?.up && Math.hypot(f.x - fs[i].x, f.y - fs[i].y) <= fs[i].r) return true; return false; };
+function films(s) {
+  const fs = filmsOf(s); if (!fs.length || !s.films) return;
+  for (let i = 0; i < fs.length; i++) {
+    const m = s.films[i], by = peelers(s, i);
+    if (m.up) {
+      if (s.phase === 'wave') s.stats.filmSecs = (s.stats.filmSecs ?? 0) + DT;
+      if (by.length) { m.t += DT; if (m.t >= FILM.peel[Math.max(...by.map(n => s.pools[n].lv))]) { m.up = false; m.t = 0; s.stats.peeled = (s.stats.peeled ?? 0) + 1; s.ev.push({ e: 'peel', i, n: by[0] }); } } else m.t = 0;
+    } else if (by.length || !filmDue(s, i)) m.t = 0;
+    else { m.t += DT; if (m.t >= FILM.grow) { m.up = true; m.t = 0; s.ev.push({ e: 'film', i }); } }
+  }
+  // what walks under a standing patch also recovers: hurt above it, it comes out whole
+  if (!s.opts.noFilmHeal && s.films.some(m => m.up)) for (const f of s.foes) if (!f.dead && !f.gone && f.hp < f.max && under(s, f)) f.hp = Math.min(f.max, f.hp + f.max * FILM.heal * DT);
+}
 // Which gaps are open in wave w (0-based)?
 export const openLanes = (s, w = Math.max(0, s.wave - (s.phase === 'wave' ? 1 : 0))) => { const site = siteFor(s); return (!s.opts.classic && site.open?.[Math.min(w, site.open.length - 1)]) || site.lanes.map((_, i) => i); };
 
@@ -304,6 +354,7 @@ export function step(s) {
   const finalWaveCleared = s.phase === 'wave' && s.wave >= waveCount(s) && !s.queue.length && !s.foes.length;
   hosts(s);
   foes(s);
+  films(s);
   cells(s);
   puffs(s);
   collector(s);
@@ -316,7 +367,7 @@ export function step(s) {
   { const before = s.drops.length; s.drops = s.drops.filter(d => d.age < DROP_LIFE * TPS); if (s.stats.faded !== undefined) s.stats.faded += before - s.drops.length - (s._picked ?? 0); s._picked = 0; }
   if (s.vit <= 0) { s.vit = 0; s.phase = 'lost'; s.ev.push({ e: 'lost', wave: s.wave }); }
   else if (finalWaveCleared && !s.foes.length) {
-    s.phase = 'won'; s.ev.push({ e: 'won' });
+    if (!s.opts.noWonSettle) settle(s); s.phase = 'won'; s.ev.push({ e: 'won' }); // tissue mended in the last wave arrives at the win
   }
 }
 export function runFor(s, seconds) { for (let i = 0; i < seconds * TPS && !done(s); i++) step(s); }
@@ -351,7 +402,7 @@ function waves(s) {
   if (s.phase === 'wave') {
     while (s.queue.length && s.queue[0].at <= s.tick) { const q = s.queue.shift(); spawn(s, q.k, q.lane, 0, q.hp, q.speed); }
     if (s.wave < waveCount(s) && !s.queue.length && !s.foes.length) {
-      s.phase = 'calm'; s.next = s.tick + siteFor(s).calm * TPS; s.ev.push({ e: 'calm', wave: s.wave });
+      settle(s); s.phase = 'calm'; s.next = s.tick + siteFor(s).calm * TPS; s.ev.push({ e: 'calm', wave: s.wave });
     }
   }
 }
@@ -369,7 +420,12 @@ function hosts(s) {
   for (const [i, h] of s.hosts.entries()) {
     if (!h.inf) {
       if (waiting(s) && !s.opts.feedWait) { /* 0.3.2: nothing is fed while the first wave waits for the first pool */ }
-      else if (--h.timer <= 0) { h.timer = feedOf(s) * TPS; s.drops.push({ id: s.id++, x: h.x + (rand(s) - 0.5) * 20, y: h.y + 16, age: 0 }); s.ev.push({ e: 'feed', h: i }); }
+      else if (--h.timer <= 0) {
+        h.timer = feedOf(s) * TPS; const x = h.x + (rand(s) - 0.5) * 20;
+        // 0.4.0: a mended cell skips its next gift (`skip`, an optional field). The random number is drawn all the same, so a mend changes nothing else in the run.
+        if (h.skip > 0 && !s.opts.mendFeeds) { h.skip--; s.id++; s.ev.push({ e: 'rest', h: i }); }
+        else { s.drops.push({ id: s.id++, x, y: h.y + 16, age: 0 }); s.ev.push({ e: 'feed', h: i }); }
+      }
       continue;
     }
     s.stats.infectedSecs += DT; // a taken or scarred cell: lost cell-seconds
@@ -412,7 +468,7 @@ function foes(s) {
   }
 }
 
-function targetsIn(s, p, range) { return s.foes.filter(f => !f.dead && !f.gone && Math.hypot(f.x - p.x, f.y - p.y) <= range); }
+function targetsIn(s, p, range) { return s.foes.filter(f => !f.dead && !f.gone && Math.hypot(f.x - p.x, f.y - p.y) <= range && !(s.films && under(s, f))); }
 // Free virus particles are too small for eaters and rushers to catch: only the markers' antibodies neutralise them.
 // A capsule's coat is too slick to hold until a puff has stripped it.
 const catchable = f => f.k !== 'vir' && !f.coat;
@@ -447,7 +503,7 @@ function cells(s) {
     if (c.spent) continue;
     const p = s.pools[c.n], hot = hotAt(s, c.n), range = RANGE[p.lv], boost = helpAt(s, c.n);
     let tgt = c.tgt && byId.get(c.tgt);
-    if (tgt && (tgt.dead || tgt.gone || Math.hypot(tgt.x - p.x, tgt.y - p.y) > range * 1.3)) { if (tgt.held === c.id) { tgt.held = 0; tgt.grip = false; } tgt = null; c.tgt = null; }
+    if (tgt && (tgt.dead || tgt.gone || Math.hypot(tgt.x - p.x, tgt.y - p.y) > range * 1.3 || (s.films && !s.opts.noRetarget && tgt.held !== c.id && under(s, tgt)))) { if (tgt.held === c.id) { tgt.held = 0; tgt.grip = false; } tgt = null; c.tgt = null; }
     if (c.kind === 'rush') {
       if (!tgt) { const ts = nearOf(c.n, p, range).filter(f => catchable(f) && !(claimed.has(f.id) && f.hp <= RUSH.burst)); ts.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y)); tgt = ts[0]; c.tgt = tgt?.id ?? null; if (tgt) claimed.add(tgt.id); }
       const sp = RUSH.speed * (hot ? HOT.move : 1);
@@ -568,7 +624,7 @@ export const signalCost = s => signalFree(s) ? 0 : HOT.burn * (s && has(s, 'cool
 // ---------------------------------------------------------------- results and saves
 export function marksOf(s) {
   const site = siteFor(s), won = s.phase === 'won', clean = won && !(s.stats.retries > 0), kept = Math.max(0, s.vit) / site.vit;
-  const third = { lean: s.stats.opened <= LEAN, calm: s.stats.burned <= CALM_BURN, clean: (s.stats.scars ?? 0) === 0 }[site.third];
+  const third = { lean: s.stats.opened <= LEAN, calm: s.stats.burned <= CALM_BURN, clean: (s.stats.scars ?? 0) === 0, bare: (s.stats.filmSecs ?? 0) <= FILM.bare }[site.third];
   return { held: won, whole: clean && kept >= WHOLE, third: clean && !!third };
 }
 export function result(s) {
@@ -583,7 +639,7 @@ export function result(s) {
     retries: s.stats.retries ?? 0, faded: s.stats.faded ?? 0, leakLane: [...(s.stats.leakLane ?? [])].map(x => x ?? 0), leakWave: [...(s.stats.leakWave ?? [])].map(x => x ?? 0),
     pools: s.pools.map(p => p && { kind: p.kind, lv: p.lv, br: p.br ?? null }), leakAt: { ...(s.stats.leakAt ?? {}) },
     prot: s.prot, tissue: site.vit, left: Math.max(0, s.vit), sells: modern(s) && !s.opts.noSell, lastLeak: s.stats.lastLeak ?? null,
-    from: s.stats.from ?? null, soldBy: { ...(s.stats.soldBy ?? {}) },
+    from: s.stats.from ?? null, soldBy: { ...(s.stats.soldBy ?? {}) }, mends: s.stats.mends ?? 0, mended: s.stats.mended ?? 0, ...(site.films ? { filmSecs: s.stats.filmSecs ?? 0 } : {}),
   };
 }
 export function toSave(s) { const { ev, _picked, ...rest } = s; return JSON.parse(JSON.stringify({ ...rest, ev: [] }, (k, v) => v === Infinity ? 1e9 : v)); }
@@ -597,12 +653,25 @@ function shape(o, site) {
   if (!['calm', 'wave', 'won', 'lost'].includes(o.phase)) return false;
   return true;
 }
-const mend = o => { const { x, y, ax, ay } = o.col; return { ...o, col: { ...o.col, ax: num(ax) ? ax : x, ay: num(ay) ? ay : y }, ev: [] }; };
+// 0.4.0 fix round: the optional fields mend, film and the mended cell's rest added are made sane on load (a hand-edited
+// save with negative mends paid protein; a string `owed` pushed tissue over the place's own). Absent fields stay absent.
+const within = (v, lo, hi) => (num(v) ? Math.min(hi, Math.max(lo, v)) : lo);
+function sane(o) {
+  if (o.opts?.looseLoad) return o; // known bad, for check.mjs
+  const st = { ...o.stats }, full = SITES[o.site]?.vit ?? HOSTS.length;
+  if ('mends' in st) st.mends = Math.floor(within(st.mends, 0, 1e6));
+  if ('mended' in st) st.mended = within(st.mended, 0, 1e6);
+  if ('filmSecs' in st) st.filmSecs = within(st.filmSecs, 0, 1e7);
+  if ('owed' in st) st.owed = within(st.owed, 0, Math.max(0, full - (num(o.vit) ? o.vit : 0)));
+  return { ...o, stats: st, hosts: o.hosts.map(h => ('skip' in h ? { ...h, skip: Math.floor(within(h.skip, 0, 8 * MEND.skip)) } : h)) };
+}
+const mend = o => { const { x, y, ax, ay } = o.col; return sane({ ...o, col: { ...o.col, ax: num(ax) ? ax : x, ay: num(ay) ? ay : y }, ev: [] }); };
 // A campaign run (defence:run:v2).
 export function fromSave(o) {
   if (!obj(o) || o.v !== RUN_VERSION || typeof o.site !== 'string' || !Object.hasOwn(SITES, o.site) || !shape(o, SITES[o.site])) return null;
   if (!o.foes.every(f => obj(f) && Object.hasOwn(FOES, f.k) && num(f.lane) && f.lane >= 0 && f.lane < SITES[o.site].lanes.length)) return null;
   if (o.cp != null && typeof o.cp !== 'string') return null;
+  { const fs = SITES[o.site].films; if (fs && !(Array.isArray(o.films) && o.films.length === fs.length && o.films.every(m => obj(m) && typeof m.up === 'boolean' && num(m.t)))) return null; }
   return mend({ ...o, nets: Array.isArray(o.nets) ? o.nets : [] });
 }
 // A run saved by rounds 1 and 2 (defence:run:v1): checked exactly as it was then, and continued on the gut under the
@@ -630,6 +699,6 @@ export function retry(s) {
     if (!s.opts.farmRetry) for (const h of o.hosts) if (num(h.timer)) h.timer += add;
   }
   // where this try began, so the end card can say what this try cost (an optional field, like `cool`)
-  o.stats.from = { vit: o.vit, burned: o.stats.burned, signals: o.stats.signals, scars: o.stats.scars ?? 0, gathered: o.stats.gathered, tick: o.tick, leakBy: { ...(o.stats.leakBy ?? {}) }, leakAt: { ...(o.stats.leakAt ?? {}) }, called: o.stats.called ?? 0, faded: o.stats.faded ?? 0 };
+  o.stats.from = { vit: o.vit, mends: o.stats.mends ?? 0, mended: o.stats.mended ?? 0, burned: o.stats.burned, signals: o.stats.signals, scars: o.stats.scars ?? 0, gathered: o.stats.gathered, tick: o.tick, leakBy: { ...(o.stats.leakBy ?? {}) }, leakAt: { ...(o.stats.leakAt ?? {}) }, called: o.stats.called ?? 0, faded: o.stats.faded ?? 0, ...(o.stats.filmSecs !== undefined ? { filmSecs: o.stats.filmSecs } : {}) };
   return o;
 }
