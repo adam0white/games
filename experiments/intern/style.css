@@ -396,6 +396,9 @@ body[data-fill=true][data-tab=bench] #suggest{display:none!important}
 .shopHead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;white-space:nowrap}
 .shopHead small{min-width:0}.shopHead b{font-size:14px;color:var(--green)}.shopHead small,.shopRow .now{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .shopRow .now{color:var(--ink);font-variant-numeric:tabular-nums}
+.shopHead .flag{margin-left:7px;font:600 11px/1 var(--sans);color:var(--accent);letter-spacing:.02em}.shopHead .flag:empty{display:none}
+body[data-co=true] #voice span{white-space:pre-line}
+.shop .cell:disabled,#suggest:disabled{pointer-events:none}
 .chart{height:20px;border:1px solid var(--ruling);border-radius:3px}
 .chart svg{display:block;width:100%;height:100%}
 .chart .ok{fill:color-mix(in srgb,var(--green) 16%,transparent)}.chart line{stroke:var(--ruling);stroke-width:1}
@@ -437,7 +440,7 @@ body[data-co=true] #story{font-size:14px;line-height:1.3;margin-top:4px}
   body[data-co=true] #voice{display:none}
 }
 /* A wide screen 720 px tall: three rows and the strip end above the fold. */
-@media (min-width:721px) and (max-height:780px){.shopRow{padding:2px 0 3px;gap:2px}.chart{height:14px}.shopKeys .cell{min-height:32px;padding-top:2px;padding-bottom:2px}.chartKey{font-size:11px;line-height:1.2;padding-bottom:3px}body[data-co=true] #voice{--say:2}}
+@media (min-width:721px) and (max-height:780px){.shopRow{padding:2px 0 3px;gap:2px}.chart{height:14px}.shopKeys .cell{min-height:32px;padding-top:2px;padding-bottom:2px}.chartKey{font-size:11px;line-height:1.2;padding-bottom:3px}body[data-co=true] #voice{--say:2}body[data-co=true] #voice span{white-space:normal}}
 /* Five settings since 2.3.0: on a short phone the options still end above the fold. */
 @media (max-height:600px){dialog{padding:12px 18px}dialog h2{font-size:26px}.setting{padding:3px 0}}
 /* Round 4b. The Company's bench: the picture is the three run charts; the marker shows round the mark when it sits on it. */

@@ -142,7 +142,7 @@ export function advance(co, ticks, away = false, said = []) {
         // The first 40 since a reset are its verdict: how many of them went out good, against how many did before.
         // "Helped" is said only of a workshop these 40 show steady; one still failing is told so, better or not.
         if (!shop.proved && shop.judge) {
-          const now = Math.min(40, Math.round(shop.lg / 1000)), was = shop.judge.was, fine = shop.lb < LEVEL * 1000 && shop.lg >= FLOOR * 1000;
+          const now = Math.min(40, Math.round(shop.lg / 1000)), was = shop.judge.was, fine = Math.round(shop.lb / 1000) < LEVEL && Math.round(shop.lg / 1000) >= FLOOR;
           said.push([now < was ? 'coHurt' : !fine ? 'coShort' : now > was ? 'coHelped' : 'coSame', (i + 1) * 10000 + now * 100 + was]);
           shop.judge = null;
         }
@@ -210,8 +210,11 @@ export function sign(shop) {
 export function need(shop) {
   if (sign(shop)) return 'sign';
   if (!shop.held && shop.epoch > 0) return 'new';
-  if (!shop.proved) return null;
-  return shop.lb >= LEVEL * 1000 ? 'back' : shop.lg < FLOOR * 1000 ? 'thin' : null;
+  // On its first 40 since a reset or a change: failing as soon as LEVEL of them have come back (no later one can undo that).
+  // (The counts are rounded as the row shows them, so the row and the flag beside it cannot disagree.)
+  const n = thousandths => Math.round(thousandths / 1000);
+  if (!shop.proved) return n(shop.bb) >= LEVEL ? 'back' : null;
+  return n(shop.lb) >= LEVEL ? 'back' : n(shop.lg) < FLOOR ? 'thin' : null;
 }
 // Steady: nothing above, and a batch of 40 finished since its last reset or change of method says so.
 export const steady = shop => shop.proved && need(shop) === null;
@@ -303,6 +306,9 @@ export function act(co, key, a, b) {
     case 'band':
       if (!shop || !BANDS.includes(b) || shop.band === b) return null;
       shop.band = b;
+      // Its counts so far were made under the old door check: the first 40 under the new one are counted afresh, and
+      // until they are in nothing is forecast for it and the line is not called steady.
+      Object.assign(shop, { proved: false, bm: 0, bg: 0, bb: 0, bs: 0 });
       return [b ? 'coBand' : 'coNoCheck', (a + 1) * 1000 + b];
   }
   return null;
@@ -327,7 +333,7 @@ export function view(co) {
     return {
       // rate: what it shipped a second over its last batch; since a reset or a change of method, over what it has
       // made since (nothing while its centre is being reset).
-      rate: shop.stop > 0 ? 0 : shop.proved ? run : now, run, back: per100(shop.lg, shop.lb), batch: [Math.round((shop.lg + shop.lb) / 1000), Math.round(shop.lb / 1000)],
+      rate: shop.stop > 0 ? 0 : shop.proved ? run : now, run, back: per100(shop.lg, shop.lb), batch: shop.proved ? [Math.round((shop.lg + shop.lb) / 1000), Math.round(shop.lb / 1000)] : [Math.round((shop.bg + shop.bb) / 1000), Math.round(shop.bb / 1000)],
       proved: shop.proved, since: [Math.round(shop.bm / 1000), Math.round(shop.bb / 1000)], need: need(shop), steady: steady(shop),
       stop: shop.stop, band: shop.band, held: shop.held, reads: shop.reads, fresh: Math.min(shop.fresh, shop.reads.length), scatter: scatter(shop), seen: shop.seen,
       sign: plan && plan.kind !== 'none' ? plan.kind : null, proposal: plan, tool: Math.round(shop.every / 1000),
@@ -355,7 +361,8 @@ export function view(co) {
   else if (live) suggest = { what: 'take', shop: live.shop };
   else if (better >= 0) suggest = { what: 'band', shop: better, band: shops[better].bands.slice().sort((x, y) => y.rate - x.rate)[0].band };
   else if (done && line) suggest = { what: 'handoff', shop: -1 };
-  else if (done) suggest = { what: 'wait', shop: shops.findIndex(shop => !shop.proved) };
+  // The count is met and a workshop is on its first 40 since a reset: a dot from it shows early where the reset left it.
+  else if (done) { const on = shops.findIndex(shop => !shop.proved); suggest = room > 0 ? { what: 'pull', shop: on, why: 'proving' } : { what: 'wait', shop: on }; }
   else suggest = { what: 'pull', shop: ids.sort((x, y) => shops[x].seen - shops[y].seen || x - y)[0], why: 'calm' };
   return { goal: GOAL, count: co.count, done, shops, tray, room, at: co.at ? { ...co.at, stale: stale(co, co.at) } : null,
     rate: shops.reduce((sum, shop) => sum + shop.rate, 0), suggest, need: top, steady: line, canHandoff: done && line,
@@ -365,12 +372,18 @@ export function view(co) {
 // The four voices of the line, as data: the page only words them. rows: each workshop's need. badge: how many
 // need the player. card: the bottom card's suggestion. jo: Jo's standing line, about the workshop on screen
 // (`focus`: the one on the gauge or on the bench table), else about the one that needs the player most.
-export function voices(v, focus = -1) {
+// `said`: the last thing that happened on the line ({ k, a }), while it is still fresh. Jo says it only when it is
+// about the workshop on screen (or none is on screen); otherwise her standing line stands.
+const VERDICTS = ['coHelped', 'coHurt', 'coSame', 'coShort'];
+export const about = said => (said.k === 'coCountOk' ? -1 : said.k === 'coFirst' || said.k === 'coMethod' ? said.a - 1 : Math.floor(said.a / (VERDICTS.includes(said.k) ? 10000 : 1000)) - 1);
+export function voices(v, focus = -1, said = null) {
   const rows = v.shops.map(shop => shop.need), badge = rows.filter(Boolean).length;
   const on = v.at ? v.at.shop : focus >= 0 ? focus : v.need;
   const shop = v.shops[on];
   const k = on < 0 ? (v.done ? (v.steady ? 'ready' : 'proving') : 'calm') : shop.need ? shop.need : shop.stop > 0 || !shop.proved ? 'proving' : 'fine';
-  return { rows, badge, card: v.suggest, jo: { k, shop: on < 0 && k === 'proving' ? v.shops.findIndex(s => !s.proved) : on, wait: v.done } };
+  const standing = { event: false, k, shop: on < 0 && k === 'proving' ? v.shops.findIndex(s => !s.proved) : on, wait: v.done };
+  const heard = said && said.k.startsWith('co') && (about(said) < 0 || about(said) >= v.shops.length || on < 0 || v.at === null && focus < 0 || about(said) === on);
+  return { rows, badge, card: v.suggest, jo: heard ? { event: true, k: said.k, a: said.a, shop: about(said), wait: v.done } : standing };
 }
 
 export function restore(co) {
