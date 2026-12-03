@@ -60,11 +60,17 @@ export const slingSeed = d => { let h = 2166136261; for (const c of `sling ${d}`
  * The three runs follow the build's route and run no search; they share THUMB.budget ticks (policies.mjs). Over the 150 days from
  * 2026-12-01, in Node: Quick finished all 150 at par, Careful all 150, Shaky 112; on 4 days a lower bot scored above a
  * higher one. The three runs took 0.5 ms on average and at most 8 ms (workers/lab-ai/test/sling.test.mjs). */
+// Aiming (2026-12-03). A bot's run spends no ticks aiming, so its clock was the flights alone: par in 3 to 6 seconds
+// (995,997), a time no person can reach, since a person's clock runs while they aim. Each bot now pays aim seconds for
+// every seed it throws, on top of the run's own seconds. A person who finishes at par and aims faster than Quick bot
+// beats all three; the order Quick, Careful, Shaky holds whenever they use the same seeds.
+export const SLING_AIM = { quick: 5, careful: 8, shaky: 12 };
+export const slingBotScore = (policy, s) => slingScore(s.seeds, s.tick / 60 + s.seeds * (SLING_AIM[policy] ?? SLING_AIM.shaky));
 export function slingBots(day, sql = null, later = null) {
   if (later && !keptGarden(day, sql)) { later(); return null; }
   const { l, route } = slingBuild(day, sql), rows = [];
   for (const [policy, { s }] of Object.entries(slingPlay(l, route, slingSeed(day)))) {
-    if (s.status === 'won') rows.push({ id: `bot:${policy}`, n: BOT_NAMES[policy], s: slingScore(s) });
+    if (s.status === 'won') rows.push({ id: `bot:${policy}`, n: BOT_NAMES[policy], s: slingBotScore(policy, s) });
   }
   return rows;
 }
