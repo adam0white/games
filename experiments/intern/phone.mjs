@@ -59,10 +59,11 @@ async function setGauge(page, want) {
 
 const SHAPES = {
   prestige: { stage: [1, 2, 3, 4, 5, 6] },
-  miss: { blind: [true, false], src: ['lesson', 'guide', 'street', 'pile', 'rush'], trait: [0, 1, 2] },
-  repair: { quality: 'n', src: ['lesson', 'guide', 'street', 'pile', 'rush'], stage: 'n', trait: [0, 1, 2] },
+  miss: { blind: [true, false], src: ['lesson', 'guide', 'street', 'pile', 'rush', 'back'], trait: [0, 1, 2] },
+  repair: { cause: [0, 1, 2, 3], crew: 'n', quality: 'n', src: ['lesson', 'guide', 'street', 'pile', 'rush', 'back'], stage: 'n', trait: [0, 1, 2] },
+  skip: { unit: [1] },
   coach: { moved: [true, false], unit: [0, 1] },
-  buy: { crew: 'n', level: 'n', what: ['hands', 'crew', 'jig', 'gauge'] },
+  buy: { crew: 'n', level: 'n', what: ['hands', 'crew', 'jig', 'gauge', 'true'] },
   method: { to: ['a', 'b'] },
   policy: { to: ['a', 'b'] },
   send: { crew: 'n', site: 'n' },
@@ -271,7 +272,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   assert.equal(run.coachDone, true);
   assert.equal(await page.locator('#actions button').count(), 0, 'the solo is watched, not pressed');
   run = await drive(s => s.stage === 1, 'the first handoff');
-  assert.ok(run.marks[1] >= 60000 && run.marks[1] <= 180000, `the first handoff came at ${run.marks[1] / 1000} s`);
+  assert.ok(run.marks[1] >= 50000 && run.marks[1] <= 120000, `the first handoff came at ${run.marks[1] / 1000} s`);
 
   // Chapter 2: the street.
   assert.equal(await page.locator('#tabs').isVisible(), true);

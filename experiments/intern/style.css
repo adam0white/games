@@ -131,7 +131,7 @@ h1:empty{display:none}
 #tabs{display:flex;gap:4px;margin-top:8px;border-bottom:2px solid var(--ink)}
 #tabs button{flex:1 1 0;min-width:0;min-height:44px;padding:4px 2px;border:1px solid var(--ruling);border-bottom:0;border-radius:5px 5px 0 0;background:transparent;font-weight:650;font-size:14px;white-space:nowrap}
 #tabs button[aria-pressed=true]{background:var(--ink);color:var(--button-ink);border-color:var(--ink)}
-#benchBadge{display:inline-block;margin-left:5px;min-width:18px;padding:1px 4px;border-radius:9px;background:var(--accent);color:#fff;font:700 11px var(--mono);animation:badge 1.2s ease-in-out infinite}
+#tabs .badge{display:inline-block;margin-left:5px;min-width:18px;padding:1px 4px;border-radius:9px;background:var(--accent);color:#fff;font:700 11px var(--mono);animation:badge 1.2s ease-in-out infinite}
 @keyframes badge{50%{transform:scale(1.18)}}
 #panel{margin-top:8px}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
@@ -141,7 +141,8 @@ h1:empty{display:none}
 .cell i{grid-column:2;grid-row:1;font:700 11px var(--mono);font-style:normal;text-align:right;white-space:nowrap;color:var(--accent)}
 .cell:not(:disabled):active{transform:translateY(1px)}
 .cell:not(:disabled){background:color-mix(in srgb,var(--green) 9%,transparent)}
-.cell.toggle{border-style:dashed;grid-template-columns:minmax(0,1fr)}.cell.toggle i{grid-column:1;grid-row:auto;text-align:left;order:-1}
+.cell.toggle{border-width:1px 1px 1px 5px;border-color:var(--accent);background:transparent;grid-template-columns:minmax(0,1fr)}.cell.toggle i{grid-column:1;grid-row:auto;text-align:left;white-space:normal;color:var(--ink)}
+.legend{display:block;margin-top:5px;font-size:11px;color:var(--muted)}
 .cell[data-state=done]{border-color:var(--green);opacity:.8}
 .cell[data-state=shut]{border-style:dotted}
 .crews{display:flex;gap:4px;margin-bottom:5px}
@@ -199,7 +200,6 @@ body[data-mode=manage] .facts{margin-top:8px;border-bottom:0}
 @media(max-width:720px) and (orientation:portrait){
   body[data-mode=manage] #workspace{padding-top:6px}
   body[data-mode=manage] .visual{height:auto;aspect-ratio:460/200}
-  body[data-mode=manage][data-tab=bench] .visual{aspect-ratio:auto;height:clamp(84px,20svh,220px)}
   body[data-mode=manage] figcaption{padding:2px 0;font-size:10px}
   body[data-mode=manage] .entry{padding-top:4px}
   body[data-mode=manage] .eyebrow{display:none}
@@ -222,10 +222,13 @@ body[data-mode=manage] .facts{margin-top:8px;border-bottom:0}
   body[data-mode=manage] figcaption{display:none}
   body[data-mode=manage] .facts{font-size:11px;padding:3px 0;margin-top:4px}
   .benches .row{min-height:23px}
+  .districts .cell{min-height:36px;padding:2px 6px}.flagNote{min-height:38px}
+  .card .more{display:none}body[data-stage="2"][data-tab=shop] .facts{display:none!important}
+  body[data-mode=manage] h1:empty,body[data-mode=manage] #story:empty{display:none}
+  .cell.toggle small{display:none}.cell.toggle i{font-size:10px}.legend{font-size:10px;margin-top:3px}
   .card{padding:3px 0}.card small{font-size:11.5px;line-height:1.22}.card b{font-size:13px}
   body[data-mode=bench] h1{font-size:28px}
   body[data-mode=bench] .visual{height:19svh}
-  body[data-mode=manage][data-tab=bench] .visual{height:15svh}
 }
 @media (max-height:470px) and (orientation:landscape){
   #hud{padding:1px 0}.chip{flex-direction:row;justify-content:center;gap:4px;align-items:baseline}.chip b{font-size:12px}

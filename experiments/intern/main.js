@@ -1,5 +1,5 @@
 // The clock and input live here. The simulation receives only a seed, actions and elapsed seconds.
-import { create, restore, migrate, act, advance, view, summary, isOpen, complete, BUILD, NEED, LESSONS, SITES, TOWN, SHARE } from './sim.js';
+import { create, restore, migrate, act, advance, view, summary, isOpen, complete, flawRate, BUILD, NEED, LESSONS, SITES, TOWN, SHARE } from './sim.js';
 import { renderArt } from './art.js';
 import { renderMap, places } from './map.js';
 import { t, unit, apply, setLang, lang, setTheme, theme } from './words.js';
@@ -31,6 +31,7 @@ const audio = sound({ on: () => options.get('sound') === 'on' });
 const { fx, bump } = feedback({ canSound: () => options.get('sound') === 'on' });
 rec.notice($('recording'));
 rec.toggle($('recordToggle'));
+rec.toggle($('recordCover'));      // the notice on the cover names this switch, so it is on the cover too
 
 // Which save this tab plays is decided in save.js (and checked there): a readable v2 run, a round 1 run continued,
 // nothing, or 'blocked' when the v2 save cannot be read by this build.
@@ -47,9 +48,13 @@ let migrated = Boolean(saved?.migrated);       // continued from round 1 and not
 let pristine = oldAt !== null;                 // continued from round 1 with no input stored since
 let blocked = first.kind === 'blocked';        // an unreadable v2 save is in storage: this tab writes nothing over it
 let screen = 'menu', tab = 'work', touched = false, recording = false, awayNote = null, readingLedger = false;
-let pickCrew = -1, artKey = '', lastPage = '', lastChime = 0, lastSaid = -1, live = [], shownPlaces = null;
+let pickCrew = -1, picked = false, artKey = '', lastPage = '', lastChime = 0, lastSaid = -1, live = [], shownPlaces = null;
 
 const method = kind => (kind === 0 ? 'kind0' : 'kind1');
+const kinds = () => ({ k0: t('kind0'), k1: t('kind1') });
+// Lines spoken about a unit at the bench: shown at the bench only, never over the town.
+const BENCH_SAID = new Set(['lessonFine', 'lessonRough', 'lessonOdd', 'learned', 'retaught', 'rushDone', 'backCrew', 'backJig', 'backHaste', 'coachMiss', 'coachFixed', 'coachTrusted']);
+const SAID_FOR = 15000;         // ms of run time a spoken line stays up after the first chapter
 const clock = seconds => {
   const n = Math.max(0, Math.ceil(seconds));
   return Math.floor(n / 60) + '∶' + String(n % 60).padStart(2, '0');
@@ -156,7 +161,7 @@ function afterTransition(previous, input = false) {
       previous.coach?.step !== state.coach?.step) store();
   if (previous.stage !== state.stage) {
     rec.event('prestige', { stage: state.stage });
-    tab = 'work'; pickCrew = -1; shownPlaces = null;
+    tab = 'work'; pickCrew = -1; picked = false; shownPlaces = null;
     if (screen === 'play') chirp('prestige', 660, $('picture'));
   }
   if (state.lit > previous.lit && screen === 'play' && !document.hidden) {
@@ -225,13 +230,15 @@ function report(key, value, extra, previous) {
   if (key === 'test') {
     if (state.hand.misses > previous.hand.misses) rec.event('miss', { src: previous.bench.src, blind: !previous.bench.moved, trait: previous.bench.trait });
     else if (b.phase === 'hold' && previous.bench.phase === 'open') {
-      rec.event('repair', { src: b.src, quality: b.quality, trait: b.trait, stage: state.stage });
+      rec.event('repair', { src: b.src, quality: b.quality, trait: b.trait, stage: state.stage, cause: b.cause, crew: b.crew + 1 });
       if (b.src === 'guide') rec.event('coach', { unit: previous.coach.unit, moved: b.moved });
     }
   } else if (key === 'buy') {
     if (state.coins !== previous.coins || state.salvage !== previous.salvage) {
-      rec.event('buy', { what: value, crew: value === 'hands' ? extra : 0, level: value === 'hands' ? state.crews[extra].hands : value === 'crew' ? state.crews.length : state[value] });
+      rec.event('buy', { what: value, crew: value === 'hands' ? extra : 0, level: value === 'hands' ? state.crews[extra].hands : value === 'crew' ? state.crews.length : value === 'true' ? view(previous).wear : state[value] });
     }
+  } else if (key === 'skip') {
+    if (state.coach?.step !== previous.coach?.step) rec.event('skip', { unit: previous.coach.unit });
   } else if (key === 'method' || key === 'policy') {
     if (state[key] !== previous[key]) rec.event(key, { to: value });
   } else if (key === 'send') {
@@ -374,7 +381,8 @@ function board(v, rebuilt) {
   }
   if (watching) {
     section(kicker, t('coachTitle'), t('coachStep' + coach.step));
-    meter(t('timeLeft'), clock(v.coachEta), 15 - v.coachEta, 15);
+    meter(t('timeLeft'), clock(v.coachEta), 9 - v.coachEta, 9);
+    if (rebuilt && v.canSkip) action('skip', t('skip'));
     return;
   }
   const open = b.phase === 'open', hold = b.phase === 'hold', lit = b.phase === 'lit';
@@ -386,6 +394,7 @@ function board(v, rebuilt) {
     if (hold) line = t('benchHold', vars);
     else if (b.failed) line = t(!b.moved ? 'benchBlind' : 'benchMiss', vars);
     else if (b.src === 'guide') line = t('coachAsk' + coach.unit, vars);
+    else if (b.src === 'back') line = t('benchBack' + (b.cause || 3), { ...vars, crew: b.crew + 1, tol: s.crews[b.crew]?.tol ?? 0 });
     else line = t(b.spring && b.band === 6 ? 'benchBoth' : b.spring ? 'benchSpring' : b.band === 6 ? 'benchFine' : 'benchLesson', vars);
   } else if (lit) {
     title = t('litTitle');
@@ -397,7 +406,8 @@ function board(v, rebuilt) {
   } else {
     title = t('closedReturnTitle');
     const src = v.source?.src;
-    line = src === 'pile' ? t('benchPile', { n: v.piled }) : src === 'street' ? t('benchStreet') : src === 'rush' ? t('benchRush') : t('benchNone');
+    const unitBack = src === 'back' ? s.back[v.source.index] : null;
+    line = unitBack ? t(v.source.teach ? 'benchBack' : 'benchBackFree', { crew: unitBack.crew + 1, district: t('d' + unitBack.site) }) : src === 'pile' ? t('benchPile', { n: v.piled }) : src === 'street' ? t('benchStreet') : src === 'rush' ? t('benchRush') : t('benchNone');
   }
   section(kicker, title, line);
   if (open || hold) {
@@ -418,16 +428,19 @@ function board(v, rebuilt) {
   const testButton = $('test');
   if (testButton) {
     testButton.disabled = locked || hold;
-    put2(testButton, locked || hold ? t('benchWait') : t('test'));
+    const lasting = open && b.src === 'guide' && coach?.unit === 1 && !b.failed;
+    put2(testButton, locked || hold ? t('benchWait') : lasting ? t(b.moved ? 'exactTest' : 'trustTest') : t('test'));
   }
   if (!rebuilt) return;
   const lines = [];
-  if (s.stage === 0) lines.push(t('benchShown', { a: Math.min(NEED, s.shown[0]), b: Math.min(NEED, s.shown[1]), need: NEED }));
-  if (lit && b.src !== 'lesson' && b.src !== 'guide' && b.src !== 'rush') lines.push(t('benchEarned', { coins: 2 * (SITES[b.site].fee + (s.stage >= 2 && s.policy === 'b' ? 1 : 0)) }));
+  if (s.stage === 0) lines.push(t('benchShown', { a: Math.min(NEED, s.shown[0]), b: Math.min(NEED, s.shown[1]), need: NEED, ...kinds() }));
+  if (lit && b.src !== 'lesson' && b.src !== 'guide' && b.src !== 'rush') lines.push(t('benchEarned'));
   if (s.stage > 0 && s.hand.n) lines.push(t('pYouLine', { n: s.hand.n, avg: average(), misses: s.hand.misses }));
   facts(lines);
   if (s.stage === 0 && v.canHandoff) action('handoff', t(s.coachDone ? 'soloButton' : 'coachButton'), null, true);
-  if (open || hold) action('test', locked || hold ? t('benchWait') : t('test'), null, true, locked || hold);
+  // Mina's near miss: the lasting effect of either answer is on the button before the tap.
+  const lasting = open && b.src === 'guide' && coach?.unit === 1 && !b.failed;
+  if (open || hold) action('test', locked || hold ? t('benchWait') : lasting ? t(b.moved ? 'exactTest' : 'trustTest') : t('test'), lasting ? t(b.moved ? 'exactNote' : 'trustNote') : null, true, locked || hold);
   else if (lit) { if (!coach) action('next', t('next'), null, !v.canHandoff); }
   else action('open', t('open'), null, !v.canHandoff, s.stage > 0 && !v.source);
 }
@@ -444,7 +457,7 @@ function workTab(v) {
     s.crews[0].w.forEach((w, i) => {
       const bar = make('progress', { max: '1', value: '0' });
       const status = make('small');
-      rows.append(make('div', { class: 'row' }, make('b', { text: i === 0 ? t('roleName1') : String(i + 1) }), bar, status));
+      rows.append(make('div', { class: 'row' }, make('b', { text: i === 0 ? t('roleName1') : t('hand' + Math.min(6, i)) }), bar, status));
       live.push(vv => {
         const now = state.crews[0]?.w[i];
         if (!now) return;
@@ -453,10 +466,11 @@ function workTab(v) {
         if (status.textContent !== text) status.textContent = text;
       });
     });
-    host.append(rows);
+    host.append(rows, make('small', { class: 'legend', text: t('legend') }));
   } else {
     const chips = make('div', { class: 'crews' });
-    if (pickCrew < 0 || pickCrew >= s.crews.length) pickCrew = v.idleCrews[0] ?? 0;
+    // The selection follows the crew that is waiting, unless the player picked another one since.
+    if (pickCrew < 0 || pickCrew >= s.crews.length || (!picked && v.idleCrews.length && !v.idleCrews.includes(pickCrew))) pickCrew = v.idleCrews[0] ?? 0;
     s.crews.forEach((c, i) => {
       const where = make('small');
       const chip = make('button', { id: 'crew-' + i, type: 'button', class: 'crew', 'aria-pressed': String(i === pickCrew) }, make('b', { text: t('crewN', { n: i + 1 }) }), where);
@@ -493,14 +507,17 @@ function workTab(v) {
     host.append(make('button', { id: 'goBench', type: 'button', class: 'flagNote' }, note, make('b', { text: t('goBench') + ' →' })));
     live.push(vv => { const text = t('flaggedNote', { n: vv.piled }); if (note.textContent !== text) note.textContent = text; });
   }
-  if (v.canHandoff) action('handoff', t('handoff' + s.stage), t('handoffTerms'), true);
-  else if (s.stage === 1) facts([t('needStreet')]);
+  const next = TOWN.find(site => !isOpen(s, site));
+  const trust = s.stage === 1 ? t('trustStreet') : next ? t('trustNext', { n: s.trust, district: t('d' + next), m: SITES[next].trust, d: v.discount }) : t('trustAll', { n: s.trust, d: v.discount });
+  if (v.canHandoff) action('handoff', t('handoff' + s.stage), t('handoffTerms' + s.stage), true);
+  else if (s.stage === 1) facts([t('needStreet'), trust]);
   else if (v.idleCrews.length && v.free.length) facts([t('sendHint', { n: pickCrew + 1 })]);
+  else facts([trust]);
 }
-function cell(id, label, note, cost, purse) {
+function cell(id, label, note, cost, purse, then = null) {
   if (cost === null) return null;       // bought out: nothing left to show
   const price = make('i');
-  const button = make('button', { id, type: 'button', class: 'cell' }, make('b', { text: label }), make('small', { text: note }), price);
+  const button = make('button', { id, type: 'button', class: 'cell' }, make('b', { text: label }), make('small', { text: note + (then ? ' · ' + t('thenPrice', { n: then }) : '') }), price);
   $('panel').firstChild.append(button);
   price.textContent = t(purse, { n: cost });
   live.push(() => { button.disabled = (purse === 'coins' ? state.coins : state.salvage) < cost; });
@@ -511,23 +528,32 @@ function shopTab(v) {
   $('panel').append(make('div', { class: 'grid shop' }));
   s.crews.forEach((c, i) => {
     const label = t(c.hands % 2 ? 'buyTrain' : 'buyHire') + (s.stage === 2 ? ' · ' + (i + 1) : '');
-    cell('buy-hands-' + i, label, t(c.hands % 2 ? 'noteTrain' : 'noteHire'), v.price.hands[i], 'coins');
+    cell('buy-hands-' + i, label, t(c.hands >= 8 && c.hands % 2 === 0 ? 'noteExtra' : c.hands % 2 ? 'noteTrain' : 'noteHire'), v.price.hands[i], 'coins', v.price.then.hands[i]);
   });
   if (s.stage === 2) cell('buy-crew', t('buyCrew'), t('noteCrew'), v.price.crew, 'coins');
-  cell('buy-jig', t('buyJig'), t('noteJig'), v.price.jig, 'parts');
-  cell('buy-gauge', t('buyGauge'), t(s.gauge === 0 ? 'noteGauge1' : 'noteGauge2'), v.price.gauge, 'parts');
-  const toggle = (id, label, name, note) => $('panel').firstChild.append(
-    make('button', { id, type: 'button', class: 'cell toggle' }, make('b', { text: name }), make('small', { text: note }), make('i', { text: label + ' ⇄' })));
-  toggle('method', t('methodLabel'), t(s.method + '1'), t(s.method === 'a' ? 'noteA1' : 'noteB1'));
-  if (s.stage === 2) toggle('policy', t('policyLabel'), t(s.policy + '2'), t(s.policy === 'a' ? 'noteA2' : 'noteB2'));
+  cell('buy-jig', t('buyJig'), t('noteJig'), v.price.jig, 'parts', v.price.then.jig);
+  cell('buy-true', t('buyTrue'), t('noteTrue', { n: v.wear }), v.price.true, 'parts');
+  cell('buy-gauge', t('buyGauge'), t(s.gauge === 0 ? 'noteGauge1' : 'noteGauge2'), v.price.gauge, 'parts', v.price.then.gauge);
+  // A setting, not a purchase: it shows what is set now and what a tap changes it to.
+  const toggle = (id, label, key, note) => $('panel').firstChild.append(
+    make('button', { id, type: 'button', class: 'cell toggle' }, make('b', { text: label + ': ' + t(s[key] + (key === 'method' ? '1' : '2')) }), make('small', { text: note }),
+      make('i', { text: '⇄ ' + t('switchTo', { name: t((s[key] === 'a' ? 'b' : 'a') + (key === 'method' ? '1' : '2')) }) })));
+  toggle('method', t('methodLabel'), 'method', t(s.method === 'a' ? 'noteA1' : 'noteB1'));
+  if (s.stage === 2) toggle('policy', t('policyLabel'), 'policy', t(s.policy === 'a' ? 'noteA2' : 'noteB2'));
+  // One line on what is the right buy now, and what is not.
+  const advice = v.price.jig === null && s.method === 'a' ? t('adviceParts') : v.wear >= 2 ? t('adviceWear', { n: v.wear })
+    : v.price.gauge !== null && (v.pile[1] + v.pile[2] > 0) ? t('adviceGauge') : v.price.jig !== null ? t('adviceJig') : '';
+  if (advice) facts([advice]);
 }
 function peopleTab() {
   const s = state, host = $('panel');
-  const card = (name, ...lines) => host.append(make('div', { class: 'card' }, make('b', { text: name }), ...lines.map(text => make('small', { text }))));
+  const card = (name, ...lines) => host.append(make('div', { class: 'card' }, make('b', { text: name }), ...lines.map(text => (typeof text === 'string' ? make('small', { text }) : make('small', { class: 'more', text: text.more })))));
   const hands = s.crews.reduce((n, c) => n + c.w.length, 0), skilled = s.crews.reduce((n, c) => n + c.w.filter(w => w.skill).length, 0);
-  card(t('pMina'), t('pMinaLine'), t('pStd', { a: s.std[0], b: s.std[1] }) + ' · ' + t('pHabit_' + s.habit),
-    t('pOdd', { a: s.learn[1], b: s.learn[2], n: LESSONS }), t('pHands', { n: hands, m: skilled }));
+  card(t('pMina'), { more: t('pMinaLine') }, t('pStd', { a: s.std[0], b: s.std[1], ...kinds() }), t('pHabit_' + s.habit),
+    t('pOdd', { a: s.learn[1], b: s.learn[2], n: LESSONS }), { more: t('pHands', { n: hands, m: skilled }) });
   if (s.stage >= 2) card(t('pJo'), t('pJoLine'));
+  // What each crew can do, and what the bench changes about it.
+  if (s.stage >= 1 && !s.late) card(t('pCrews'), { more: t('pCrewHow') }, ...s.crews.map((c, i) => t('pCrewLine', { n: i + 1, tol: c.tol, flaw: flawRate(s, c).total })));
   card(t('pYou'), t('pYouLine', { n: s.hand.n, avg: average(), misses: s.hand.misses }));
   if (s.late) foot('chain', t('ledger'));
 }
@@ -577,11 +603,21 @@ function hud(v) {
   put('hudTrust', String(late ? late.trust : s.trust));
   $('benchBadge').hidden = v.piled === 0;
   put('benchBadge', String(v.piled));
+  const idle = v.free.length ? v.idleCrews.length : 0;
+  $('workBadge').hidden = idle === 0;
+  put('workBadge', String(idle));
+  // The badge is not part of the tab's name: a screen reader hears "Bench, 3 waiting".
+  for (const [id, key, n] of [['tab-bench', 'tabBench', v.piled], ['tab-work', 'tabWork', idle]]) {
+    const name = n ? t('tabWaiting', { tab: t(key), n }) : t(key);
+    if ($(id).getAttribute('aria-label') !== name) $(id).setAttribute('aria-label', name);
+  }
 }
 function voice() {
   const said = state.said, key = 'say_' + said.k;
   const line = t(key, { a: said.a, crew: Math.floor(said.a / 1000), tol: said.a % 1000, district: said.a >= 1 && said.a <= 8 ? t('d' + said.a) : '', who: t('roleName' + Math.min(6, Math.max(0, said.a))) });
-  const show = line !== key && screen === 'play' && !state.solo;
+  const atBench = state.stage === 0 || tab === 'bench';
+  const stale = state.stage > 0 && state.t - said.at > SAID_FOR;
+  const show = line !== key && screen === 'play' && !state.solo && !stale && (atBench || !BENCH_SAID.has(said.k));
   $('voice').hidden = !show;
   if (!show) return;
   put('voice', line);
@@ -624,7 +660,8 @@ function render(force = false) {
   const signature = [screen, lang(), theme(), options.get('look'), tab, readingLedger, s?.stage, s?.done, s?.benchN, s?.bench.phase,
     s?.bench.failed, s?.bench.src, s?.coach?.unit, s?.coach?.step, s?.solo?.phase, s?.coachDone, s?.crews.map(c => c.hands).join(','),
     s?.jig, s?.gauge, s?.method, s?.policy, pickCrew, v?.canHandoff, v && v.piled > 0, v?.idleCrews.join(','), v?.source?.src,
-    s?.late?.order?.start, s?.late?.completed.join(','), s?.late?.worlds, s?.hand.n].join('|');
+    s?.late?.order?.start, s?.late?.completed.join(','), s?.late?.worlds, s?.hand.n, s?.bench.moved, v?.canSkip, v?.wear, v?.discount, v?.source?.teach,
+    s?.crews.map(c => c.tol).join(','), s && TOWN.filter(site => isOpen(s, site)).length, v && v.pile[1] + v.pile[2] > 0, picked].join('|');
   const changed = force || signature !== lastPage;
   const focused = changed ? document.activeElement?.id : null;
   if (changed) {
@@ -692,7 +729,7 @@ function refreshWords() {
   const hintLabel = document.querySelector('.kit-hint .label');
   if (hintLabel) hintLabel.textContent = t('open');
   document.title = t('title');
-  $('resume').textContent = t(screen === 'menu' ? 'close' : 'resume');
+  $('resume').textContent = t('close');      // the work does not stop while Options is open, so the button does not say Resume
   $('buildLine').textContent = t('build', { v: BUILD });
 }
 const drawOptions = options.panel($('settingRows'), { label: t, name: (_, value) => t(value),
@@ -708,7 +745,7 @@ const drawOptions = options.panel($('settingRows'), { label: t, name: (_, value)
   } });
 function openOptions() {
   if ($('optionsDialog').open || $('awayDialog').open) return;
-  $('resume').textContent = t(screen === 'menu' ? 'close' : 'resume');
+  $('resume').textContent = t('close');
   $('toMenu').hidden = screen === 'menu';
   $('optionsDialog').showModal();
 }
@@ -750,19 +787,24 @@ $('entry').addEventListener('click', e => {
     $(id)?.focus({ preventScroll: true });
     return;
   }
-  if (id.startsWith('tab-')) { tab = id.slice(4); readingLedger = false; artKey = ''; rec.event('tab', { to: tab }); return render(true); }
-  if (id === 'goBench') { tab = 'bench'; artKey = ''; return render(true); }
+  if (id.startsWith('tab-')) { tab = id.slice(4); readingLedger = false; picked = false; artKey = ''; rec.event('tab', { to: tab }); return render(true); }
+  if (id === 'goBench') {
+    // Straight to the unit that waits: a result still on the bench is put away and the next one opened.
+    tab = 'bench'; artKey = ''; render(true);
+    const fresh = () => (state.bench.phase === 'closed' && view(state).source ? doAction('open') : null);
+    return state.bench.phase === 'lit' && !state.late ? doAction('next').then(fresh) : state.late ? null : fresh();
+  }
   if (id === 'role' || id === 'chain') { readingLedger = id === 'chain'; artKey = ''; return render(true); }
-  if (id.startsWith('crew-')) { pickCrew = Number(id.slice(5)); return render(true); }
+  if (id.startsWith('crew-')) { pickCrew = Number(id.slice(5)); picked = true; return render(true); }
   if (id.startsWith('site-')) {
     const crew = pickCrew, site = Number(id.slice(5));
-    pickCrew = -1;
+    pickCrew = -1; picked = false;
     return doAction('send', crew, site);
   }
   if (id.startsWith('buy-hands-')) return doAction('buy', 'hands', Number(id.slice(10)));
   if (id.startsWith('buy-')) return doAction('buy', id.slice(4));
   if (id === 'method' || id === 'policy') return doAction(id, state[id] === 'a' ? 'b' : 'a');
-  if (['open', 'test', 'next', 'handoff', 'a', 'b'].includes(id)) doAction(id);
+  if (['open', 'test', 'next', 'handoff', 'skip', 'a', 'b'].includes(id)) doAction(id);
 });
 const help = hint($('entry'), { key: 'intern:hint', kind: 'tap', played: Boolean(saved),
   label: t('open'), delay: 3000, manual: true,
