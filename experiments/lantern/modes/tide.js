@@ -3,9 +3,9 @@
 // river, the boat, the dark and the embers as on a story night; this file draws the water on it (the channel, its flecks, the
 // lees) through the page's water() hook, plays the water's sounds and keeps Tide's own save. How a mode plugs in is in
 // ../NOTES.md ("How a mode plugs in"); why Tide is built this way is under "Tide is a mode inside Lantern".
-import { start, tick, jet, strength, rating, reach, centre, half, NIGHTS } from './tide-sim.js?v=7';
+import { start, tick, jet, strength, rating, reach, centre, half, NIGHTS } from './tide-sim.js?v=8';
 import { read, readJson, writeJson } from '../../kit/save.js';
-import { t } from '../words.js?v=23';
+import { t } from '../words.js?v=24';
 
 // Save. lantern-mode-tide:save is { v: 1, best: highest stage open, stars: { stage: 0..3 }, far: { stage: best % reached }, played: runs }.
 // The lab page's save (lantern-tide:night, '2' once its first night was won) is read once to open stage 2, and never written.
@@ -36,10 +36,12 @@ const idea = n => t(`tideIdea${n}`);
 // page: what index.html lends a mode. See ../NOTES.md for each name.
 export function mode(page) {
   const save = load();
-  let night = save.best, e = null, rushGain = null, lastLee = 0, W = 1, H = 1, unit = 1, left = 0, dpr = 1;
+  let night = save.best, e = null, rushGain = null, lastLee = 0, W = 1, H = 1, unit = 1, left = 0, dpr = 1, row = 0.74;
   if (!document.getElementById('modeNightsStyle')) { const css = document.createElement('style'); css.id = 'modeNightsStyle'; css.textContent = STYLE; document.head.append(css); }
-  const size = () => ({ W, H, unit, left, dpr } = page.size());
-  const sx = x => left + x * unit, sy = y => H * 0.74 - (y - e.s.y) * unit;
+  // Round thirteen (a code review: the channel and the lees were drawn at 74% of the height while the page draws the river, its rocks
+  // and the hull at its own row, 86% on a phone on its side): the page's row.
+  const size = () => { ({ W, H, unit, left, dpr } = page.size()); row = page.size().row ?? 0.74; };
+  const sx = x => left + x * unit, sy = y => H * row - (y - e.s.y) * unit;
 
   // ------------------------------------------------------------ the mode's card: stages, stars, play
   function card(box) {
@@ -108,7 +110,7 @@ export function mode(page) {
   function water(now) {
     if (!e) return;
     size();
-    const g = page.g(), s = e.s, tt = now / 1000, top = s.y + 0.74 * H / unit + 0.1, bot = s.y - 0.3 * H / unit - 0.1;
+    const g = page.g(), s = e.s, tt = now / 1000, top = s.y + row * H / unit + 0.1, bot = s.y - (1.04 - row) * H / unit - 0.1;
     const edge = (y, side) => { const c = centre(s, y), h = half(s, y), j = jet(e, y, s.t); return sx(c + h * Math.max(-1, Math.min(1, j + side * 0.3))); };
     // The channel: a band of bright water that winds down the river, dim where the tide is slack.
     g.save(); g.globalCompositeOperation = 'lighter';

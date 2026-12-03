@@ -1,5 +1,5 @@
 // Race rules only. Lantern owns every river, collision and pickup rule.
-import { centre, half, sight, boat, speed, nightPace } from '../sim.js?v=22';
+import { centre, half, sight, boat, speed, nightPace } from '../sim.js?v=23';
 export const DISTANCE = 100000;
 export const SEND_MS = 200;
 export const NIGHTS = [1, 3, 6];
@@ -64,6 +64,12 @@ export function position(x, d, alive) { return { t: 'p', x: Math.round(clamp(x *
 // Every comparison has a total ordering, including ties and unfinished boats.
 export function ranking(entries) {
   return entries.map(p => ({ ...p })).sort((a, b) => b.d - a.d || (a.s ?? Infinity) - (b.s ?? Infinity) || a.id - b.id);
+}
+// Round thirteen (a code review: two boats that reached dawn on the same tick got different places, by connection id): the place of
+// each entry of a ranking. Equal distance and equal time share a place, and the next place skips (1, 1, 3); the id only orders the rows.
+export function places(ranked) {
+  const out = []; ranked.forEach((p, i) => { const q = ranked[i - 1]; out.push(q && q.d === p.d && (q.s ?? Infinity) === (p.s ?? Infinity) ? out[i - 1] : i + 1); });
+  return out;
 }
 export function ghostTrack(packet, at, old = null) {
   // Ignore regressive distances (a delayed packet must not pull a ghost upriver).

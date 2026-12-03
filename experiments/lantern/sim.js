@@ -392,7 +392,7 @@ export function step(s, target) {
     e.got = true;
     if (e.kind === 'wisp') { s.light = dim(s.light, 0.2, 0.05); s.events.push('wisp'); }
     else if (e.kind === 'shield') { s.field = FIELD + 1.5 * s.st.barrier; s.events.push('shield'); }
-    else if (e.kind === 'heart') { s.hearts = Math.min(3, s.hearts + 1); s.events.push('heart'); }
+    else if (e.kind === 'heart') { s.hearts = Math.max(s.hearts, Math.min(3, s.hearts + 1)); s.events.push('heart'); } // round thirteen: a heart never takes one away (a gentle river with Hearts +2 starts at 4)
     else {
       const before = Math.max(0, s.light);
       s.taken++;
@@ -447,7 +447,9 @@ export function step(s, target) {
     }
     else { if (blow(s, 'bank', c + Math.sign(s.x - c) * half(s, s.y), s.y)) return s; s.x = c + Math.sign(s.x - c) * (edge - 0.03); }
   } else if (s.brushed && Math.abs(s.x - c) < edge - 0.02) s.brushed = false;
-  if (s.light <= 0) { s.light = 0; s.over = 'dark'; s.events.push('out'); return s; }
+  // Round thirteen (a code review: a Flare taken on the tick the flame ran out still ended the run in the dark; its fill comes on the next
+  // tick): a Flare that burns keeps the run. Every other tick is as before.
+  if (s.light <= 0) { s.light = 0; if (!s.flare) { s.over = 'dark'; s.events.push('out'); return s; } }
   if (!s.endless && s.y + s.bonus >= GOAL) { s.over = 'dawn'; s.events.push('dawn'); }
   if (s.rocks.length && s.rocks[0].y0 < s.y - 1.5) s.rocks = s.rocks.filter(k => k.y0 >= s.y - 1.5);
   while (s.embers.length && s.embers[0].y < s.y - 1) s.embers.shift();

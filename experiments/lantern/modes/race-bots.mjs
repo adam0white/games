@@ -3,14 +3,21 @@
 // Independent race-layer assertions. --mutate reverses distance ranking: the SAME checks must fail.
 // No alternate Lantern rules, artificial lives or disabled collisions are used.
 import assert from 'node:assert/strict';
-import { create, step, progress } from '../sim.js?v=22';
-import { ranking, interpolate, ghostTrack, position, decode, decodeRoomFrame, validMessage, bytes, botControl, botTarget, nightForSeed, NIGHTS, countdown, cleanName, roomCode, makeCode, dailySeed } from './race-sim.js?v=7';
+import { create, step, progress } from '../sim.js?v=23';
+import { ranking, places, interpolate, ghostTrack, position, decode, decodeRoomFrame, validMessage, bytes, botControl, botTarget, nightForSeed, NIGHTS, countdown, cleanName, roomCode, makeCode, dailySeed } from './race-sim.js?v=8';
 let failures = 0, checks = 0;
 const claim = (name, fn) => { checks++; try { fn(); console.log('ok  ' + name); } catch (e) { failures++; console.error('FAIL ' + name + ': ' + e.message); } };
 const rank = process.argv.includes('--mutate') ? entries => ranking(entries).reverse() : ranking;
 claim('distance first, time second, stable ID last; unfinished time sorts last', () => {
   const input = [{ id: 4, d: 100000, s: 90000 }, { id: 2, d: 70000, s: 15000 }, { id: 3, d: 100000, s: 80000 }, { id: 1, d: 100000, s: 80000 }, { id: 5, d: 100000 }];
   const before = structuredClone(input); assert.deepEqual(rank(input).map(p => p.id), [1, 3, 4, 5, 2]); assert.deepEqual(input, before);
+});
+claim('round thirteen: equal distance and time share a place, whatever the ids; a wreck short of dawn ranks below', () => {
+  for (const [x, y] of [[1, 2], [2, 1]]) {
+    const list = rank([{ id: x, d: 100000, s: 74800 }, { id: y, d: 100000, s: 74800 }, { id: 7, d: 60000, s: 50000 }]);
+    assert.deepEqual(places(list), [1, 1, 3]); assert.equal(list[2].id, 7);
+  }
+  assert.deepEqual(places(rank([{ id: 1, d: 90000, s: 70000 }, { id: 2, d: 90000, s: 71000 }])), [1, 2], 'a later time is a later place');
 });
 claim('interpolation: exact start/mid/end, no extrapolation or distance regression', () => {
   let track = ghostTrack({ x: -.8, d: 1000, a: 1 }, 1000);
