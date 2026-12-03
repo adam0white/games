@@ -268,6 +268,11 @@ test('the four of 2026-12-02 count what their saves say was done', () => {
   // Round 3: the campaign save counts marks; the round 2 counts only while there is no campaign save.
   seed({ 'defence:campaign:v1': { v: 1, sites: { gut: { held: true, whole: true }, airway: { held: true } }, traits: [], seen: {} }, 'defence:prefs': { v: 1, runs: 30, wins: 9 } });
   assert.equal(progress('defence').score, 3, 'Body Defence: three marks earned in the campaign');
+  // A campaign opened with no mark yet does not hide the round 2 counts.
+  seed({ 'defence:campaign:v1': { v: 1, sites: {}, traits: [], seen: {} }, 'defence:prefs': { v: 1, runs: 3, wins: 1 } });
+  assert.deepEqual(progress('defence'), { score: 3, of: null, finished: true }, 'Body Defence: a campaign with no mark falls back to the round 2 counts');
+  seed({ 'defence:campaign:v1': { v: 1, sites: {}, traits: [], seen: {} } });
+  assert.equal(progress('defence').score, 0, 'Body Defence: a campaign with no mark and no earlier runs is not played');
   // Know Each Other: games played to the end
   seed({ 'pair:prefs': { v: 1, sound: true, games: 0, names: ['A', 'B'] } });
   assert.equal(progress('pair').score, 0, 'Know Each Other: names typed, no game ended');
