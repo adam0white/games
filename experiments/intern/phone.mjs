@@ -269,12 +269,15 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     } else if (key === 'stay') {
       // The town runs on the page's own clock: between the snapshot the scripted player decided on and this tap, the
       // wrinkle can stop waiting anywhere (another crew met it), and the question leaves the screen. Then there is nothing to press.
-      if (!(await snapshot(page)).view.route) return null;
+      why.stay++;
+      if (!(await snapshot(page)).view.route) { why.gone++; return null; }
       await askedFits();
       await tap(page, '#stay');
     } else if (key === 'send') {
       const then = view(g.state).route, live = (await snapshot(page)).view.route;
       const route = then && live && live.crew === then.crew && live.sites[0] === then.sites[0] ? then : null;
+      if (then) why.send++;
+      if (then && !route) why.gone++;
       if (route && route.crew === a && route.sites[0] === b) { await askedFits(); await tap(page, '#routeGo'); }
       else { await tap(page, '#crew-' + a); await tap(page, '#site-' + b); }
     } else if (key === 'buy') {
@@ -294,11 +297,16 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   // What the player owns that a purchase changes.
   const owned = s => JSON.stringify([s.crews.map(c => c.hands), s.jig, s.gauge]);
   const done = { split: false, slip: false, touch: false, twice: false, lack: false, asked: false };
+  // Why the routing question went unmeasured, for the message when it does: times the player chose to stay or send
+  // with a question up, and how each chance was lost (question gone by the tap, another tab, no button drawn).
+  const why = { stay: 0, send: 0, gone: 0, tab: 0, button: 0 };
   const seenIn = { agree: 0, needy: 0, resets: 0, badge: 0, advice: 0, stand: 0 };
   // The routing question on the smallest phone, once: both answers and the suggestion under them are on the screen in
   // both languages and nothing scrolls (at 2.2.1 the question pushed the page ten pixels with no press).
   async function askedFits() {
-    if (done.asked || (await snapshot(page)).tab !== 'work' || !(await page.locator('#routeGo').count())) return;
+    if (done.asked) return;
+    if ((await snapshot(page)).tab !== 'work') { why.tab++; return; }
+    if (!(await page.locator('#routeGo').count())) { why.button++; return; }
     done.asked = true;
     await page.setViewportSize({ width: 320, height: 568 });
     const wide = process.env.INTERN_WIDE ? await page.addStyleTag({ content: `*{letter-spacing:${Number(process.env.INTERN_WIDE)}em!important}` }) : null;
@@ -1182,7 +1190,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   checkLab(runRecords(), { redirected });
   console.log(`     taps the page dropped because the button had just moved, tapped again 320 ms later: ${retaps}; because the button had just replaced another under the finger: ${freshTaps}`);
   assert.equal(retaps, 0, 'the page dropped a tap of the scripted player as a moved button');
-  assert.ok(done.asked, 'the routing question was never measured on the smallest phone');
+  assert.ok(done.asked, `the routing question was never measured on the smallest phone (${JSON.stringify(why)})`);
   assert.ok(done.touch && done.twice && done.lack, `a press was never tried: touch split ${done.touch}, two quick taps ${done.twice}, greyed card ${done.lack}`);
   console.log(`     chapters 2 and 3: the Bench badge matched ${seenIn.badge} times with a unit waiting; advice checked against greyed cards ${seenIn.advice} times; the speaking slot was filled ${seenIn.stand} times while something waited`);
   assert.ok(seenIn.badge >= 5 && seenIn.stand >= 20, 'too few looks at the badge and the speaking slot');
