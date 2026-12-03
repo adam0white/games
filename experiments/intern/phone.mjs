@@ -80,7 +80,7 @@ const SHAPES = {
   tab: { to: ['work', 'bench', 'shop', 'people'] },
   away: { lit: 'n', seconds: 'n', waiting: 'n' },
 };
-const SETTINGS = { look: ['print', 'blueprint'], sound: ['on', 'off'], chime: ['on', 'off'], theme: THEME_IDS };
+const SETTINGS = { look: ['print', 'blueprint'], sound: ['on', 'off'], chime: ['on', 'off'], chart: ['on', 'off'], theme: THEME_IDS };
 
 function checkLab(records, { redirected }) {
   const events = [], starts = [];
@@ -91,11 +91,11 @@ function checkLab(records, { redirected }) {
     for (const part of [data, data.sofar].filter(Boolean)) {
       if (part.start) {
         starts.push(part.start);
-        assert.deepEqual(Object.keys(part.start).sort(), ['build', 'chime', 'lang', 'look', 'sound', 'stage', 'theme']);
+        assert.deepEqual(Object.keys(part.start).sort(), ['build', 'chart', 'chime', 'lang', 'look', 'sound', 'stage', 'theme']);
         assert.equal(part.start.build, BUILD, 'the start record names the build');
         assert.ok(THEME_IDS.includes(part.start.theme));
         assert.ok(['en', 'tr'].includes(part.start.lang));
-        for (const name of ['look', 'sound', 'chime']) assert.ok(SETTINGS[name].includes(part.start[name]));
+        for (const name of ['look', 'sound', 'chime', 'chart']) assert.ok(SETTINGS[name].includes(part.start[name]));
         assert.ok(Number.isInteger(part.start.stage) && part.start.stage >= 0 && part.start.stage <= 6);
       }
       for (const event of part.events) {
@@ -169,10 +169,11 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   const waitScreen = (screen, label = screen) => until(page, screen => window.internState?.().screen === screen, label, 8000, screen);
   const waitOptions = open => until(page, open => window.internState().paused === open, open ? 'options open' : 'options closed', 8000, open);
   const title = () => text(page, '#heading');
-  // Time on the page's clock. Jumps stay under the half minute that counts as having been away.
-  async function skip(seconds) {
-    for (let left = Math.ceil(seconds * 1000); left > 0; left -= 20000) {
-      await page.clock.fastForward(Math.min(left, 20000));
+  // Time on the page's clock. Jumps stay under the half minute that counts as having been away; in the Company a
+  // jump over five seconds is time away (save.js), so its waits are taken two seconds at a time.
+  async function skip(seconds, step = 20000) {
+    for (let left = Math.ceil(seconds * 1000); left > 0; left -= step) {
+      await page.clock.fastForward(Math.min(left, step));
       await settle(page);
     }
   }
@@ -498,11 +499,19 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   assert.equal(await page.locator('#tab-shop').isVisible(), false, 'the Company has no shop');
   const rows = ['#co-pull-0', '#co-pull-1', '#co-pull-2', '#shop-2 .shopKeys button:first-child', '#suggest'];
   // The line runs by itself: with no press, the count climbs and Jo names the first decision inside a minute.
-  await skip(22);
+  await skip(22, 2000);
   run = (await snapshot(page)).state;
   assert.ok(run.co.count > 60_000 && run.co.pulls === 0, 'the line did not run by itself after the handoff');
   assert.equal(run.said.k, 'coFirst', 'Jo did not name the first decision');
   assert.match(await text(page, '#voice'), /Jo/);
+  // Seconds played at the page are saved as played: a reload with no press since the handoff loses none of them.
+  await page.reload();
+  await waitScreen('menu', 'cover inside the Company');
+  await tap(page, '#play');
+  await waitScreen('play', 'the Company after a reload');
+  const again = (await snapshot(page)).state;
+  assert.ok(again.co.count >= run.co.count && again.co.told, `a reload took the line back from ${run.co.count} to ${again.co.count}`);
+  run = again;
   await shot(page, 'intern-company-line');
   // INTERN_WIDE=0.04 sets every letter that much wider (em): three workshops must still fit the smallest phone.
   const wide = process.env.INTERN_WIDE ? await page.addStyleTag({ content: `*{letter-spacing:${Number(process.env.INTERN_WIDE)}em!important}` }) : null;

@@ -948,7 +948,7 @@ const checks = {
     console.log(`     minutes to the goal by seed: sensible ${sensible.join(', ')}; all-tight ${co.minutes('all-tight').join(', ')}; all-loose ${co.minutes('all-loose').join(', ')}; never-sample ${co.minutes('never-sample').join(', ')} (slowest sensible ${slowest})`);
   },
 
-  'the Company: correcting on every single reading is at least 1.15 times slower than waiting for three; readings off by 6 cost a tenth; reading the chart beats no plan'(ctx) {
+  'the Company: a correction from one reading leaves a workshop that was on its mark worse than three readings do; correcting on every reading is at least 1.15 times slower than waiting for three; readings off by 6 cost a tenth; reading the chart beats no plan'(ctx) {
     const sim = ctx.sim, co = companyRuns(sim), mean = list => list.reduce((a, b) => a + b, 0) / list.length;
     const sensible = co.minutes('sensible'), tamper = co.minutes('tamper'), three = co.minutes('waits-three'), off = co.minutes('reads-off-6'), side = co.minutes('chart-side'), eager = co.minutes('eager');
     // The same sampling, round and round the workshops: a correction after every reading against one after three.
@@ -958,13 +958,31 @@ const checks = {
     // The wildcard's measurement: correct when three dots sit on one side of the mark, against the mean of three, against no sampling.
     const none = co.minutes('never-sample');
     assert.ok(side.every((m, i) => m < none[i] && m <= 1.25 * three[i]), `reading the chart took ${side.join(', ')} minutes; three-reading mean ${three.join(', ')}; no plan ${none.join(', ')}`);
+    // The noise itself, with the stop left out: a workshop standing exactly on its mark, corrected from n true
+    // readings, 300 times over. What it then ships a second, running, against what it shipped untouched.
+    const lost = [1, 3].map(n => co.starts[0].co.shops.map((_, i) => {
+      let s = structuredClone(co.starts[0]), sum = 0, base = 0;
+      for (let k = 0; k < 300; k++) {
+        s.co.shops[i].centre = 0; s.co.shops[i].stop = 0; s.co.shops[i].band = 12;
+        base = sim.view(s).co.shops[i].run;
+        for (let r = 0; r < n; r++) { s = sim.act(s, 'pull', i); s = sim.act(s, 'take'); s = sim.act(s, 'adjust', line.MARK + s.co.at.off); s = sim.act(s, 'read'); }
+        s = sim.act(s, 'set', i);
+        sum += sim.view(s).co.shops[i].run;
+      }
+      return Math.round(1000 * (1 - sum / 300 / base)) / 10;
+    }));
+    assert.ok(lost[0].every((one, i) => one >= 3 && one >= 1.5 * lost[1][i] && lost[1][i] >= 0), `set from one reading a workshop on its mark lost ${lost[0].join(', ')} in 100; from three, ${lost[1].join(', ')}`);
+    console.log(`     a workshop on its mark, corrected: from one reading it ships ${lost[0].join(', ')} in 100 fewer (by workshop); from three, ${lost[1].join(', ')}`);
     console.log(`     minutes by seed: every reading ${tamper.join(', ')}; waits for three ${three.join(', ')}; one reading after a signal ${eager.join(', ')}; off by 6 ${off.join(', ')}; chart ${side.join(', ')}`);
   },
 
   'the Company: the line runs with no press, Jo names the first decision inside a minute, and the first-time player finishes within 1.6 times and never waits 20 s'(ctx) {
-    const sim = ctx.sim, co = companyRuns(sim);
+    const sim = ctx.sim, co = companyRuns(sim), quiets = [];
     const sensible = co.minutes('sensible');
     co.starts.forEach((from, i) => {
+      // A player who left at the handoff hears Jo in the first second back, whatever the length of the gap.
+      const back = sim.advance(sim.advance(from, 3600, true), 1);
+      assert.ok(back.said.k === 'coFirst' && back.co.told && back.co.count < 10_000, `seed ${co.seeds[i]}: back from an hour away, Jo said ${back.said.k}`);
       // No press for a minute: the count climbs every ten seconds, and Jo speaks at twenty.
       let s = from, last = s.co.count;
       for (let k = 1; k <= 6; k++) {
@@ -981,12 +999,13 @@ const checks = {
       const cold = play('line-cold', { sim, from, pace: 5, maxSeconds: 2 * HOUR, until: st => st.stage > 3 });
       const moments = [from.t / 1000, ...cold.decisions, cold.state.marks[4] / 1000];
       const quiet = 1000 * Math.max(...moments.slice(1).map((at, k) => at - moments[k]));
+      quiets.push(quiet / 1000);
       const took = (cold.state.marks[4] - from.t) / 60000;
       assert.ok(cold.state.stage > 3 && took <= 1.6 * sensible[i], `seed ${co.seeds[i]}: the first-time player took ${took.toFixed(1)} minutes (sensible ${sensible[i]})`);
       assert.ok(quiet <= 20_000, `seed ${co.seeds[i]}: the first-time player sat ${quiet / 1000} s with nothing worth deciding`);
       assert.ok(cold.decisions[0] - from.t / 1000 <= 60, 'the first decision came after the first minute');
     });
-    console.log(`     first-time player, minutes by seed: ${co.minutes('line-cold', 5).join(', ')}`);
+    console.log(`     first-time player, minutes by seed: ${co.minutes('line-cold', 5).join(', ')}; longest stretch in which the strip changed nothing: ${quiets.join(', ')} s`);
   },
 
   'the Company: an hour away and ten years away leave the same centres and no smaller count, and leaving never passes a change of method or the goal'(ctx) {
@@ -1089,8 +1108,8 @@ const checks = {
 const mutations = {
   'co-short-goal': { check: 'the Company: the sensible player delivers in 6 to 10 minutes; one band everywhere, no sampling or no action stalls or takes 1.3 times as long; one tap repeated delivers no more than nothing', file: './company.js', from: 'export const GOAL = 2_100_000;', to: 'export const GOAL = 1_200_000;' },
   'co-tap-earns': { check: 'the Company: the sensible player delivers in 6 to 10 minutes; one band everywhere, no sampling or no action stalls or takes 1.3 times as long; one tap repeated delivers no more than nothing', file: './company.js', from: '      co.tray.push(', to: '      co.count = Math.min(GOAL, co.count + 30_000); co.tray.push(' },
-  'co-free-reset': { check: 'the Company: correcting on every single reading is at least 1.15 times slower than waiting for three; readings off by 6 cost a tenth; reading the chart beats no plan', file: './company.js', from: 'export const STOP = 15;', to: 'export const STOP = 0;' },
-  'co-reset-is-exact': { check: 'the Company: correcting on every single reading is at least 1.15 times slower than waiting for three; readings off by 6 cost a tenth; reading the chart beats no plan', file: './company.js', from: 'shop.centre = clamp(shop.centre - shift * 1000, -CAP, CAP);', to: 'shop.centre = 0;' },
+  'co-free-reset': { check: 'the Company: a correction from one reading leaves a workshop that was on its mark worse than three readings do; correcting on every reading is at least 1.15 times slower than waiting for three; readings off by 6 cost a tenth; reading the chart beats no plan', file: './company.js', from: 'export const STOP = 15;', to: 'export const STOP = 0;' },
+  'co-reset-is-exact': { check: 'the Company: a correction from one reading leaves a workshop that was on its mark worse than three readings do; correcting on every reading is at least 1.15 times slower than waiting for three; readings off by 6 cost a tenth; reading the chart beats no plan', file: './company.js', from: 'shop.centre = clamp(shop.centre - shift * 1000, -CAP, CAP);', to: 'shop.centre = 0;' },
   'co-jo-silent': { check: 'the Company: the line runs with no press, Jo names the first decision inside a minute, and the first-time player finishes within 1.6 times and never waits 20 s', from: "if (s.co.changes === 0 && s.co.count < company.GOAL) { const v = company.view(s.co); say(s, 'coFirst'", to: "if (s.co.changes > 0) { const v = company.view(s.co); say(s, 'coFirst'" },
   'co-no-suggestion': { check: 'the Company: the line runs with no press, Jo names the first decision inside a minute, and the first-time player finishes within 1.6 times and never waits 20 s', file: './company.js', from: "    else suggest = { what: 'pull', shop: shops.map(", to: "    else suggest = null; if (done) suggest = { what: 'pull', shop: shops.map(" },
   'co-away-wear': { check: 'the Company: an hour away and ten years away leave the same centres and no smaller count, and leaving never passes a change of method or the goal', file: './company.js', from: '      if (away) shop.next += n * made;\n      else while', to: '      while' },
