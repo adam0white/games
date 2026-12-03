@@ -103,6 +103,7 @@ export function create(seed = 1) {
 // it was last shown at the bench on one of its own returned units.
 const crew = (tol = 0) => ({ site: -1, to: -1, walk: 0, hands: 0, tol, learn: [0, 0, 0], w: [worker(1)] });
 const worker = (skill = 0) => ({ task: 0, end: 0, trait: 0, kind: 0, skill, flag: false, buy: false, via: false, site: -1 });
+const FIRST = 20;   // seconds into the Company before Jo names the first decision
 const say = (s, k, a = 0) => { s.said = { k, a, at: s.t }; };
 
 const knows = (c, tr) => c.learn[tr] >= LESSONS;
@@ -631,11 +632,20 @@ export function advance(state, seconds, away = false) {
   }
   s.t = until;
   if (s.co && !s.late) {
-    const ticks = Math.floor((until - s.coT) / 1000), before = s.co.changes;
-    if (ticks > 0) {
-      company.advance(s.co, ticks, away);
-      s.coT += ticks * 1000;
-      if (s.co.changes > before) say(s, 'coMethod', company.METHODS[s.co.changes - 1].shop + 1);
+    let ticks = Math.floor((until - s.coT) / 1000);
+    while (ticks > 0) {
+      // Jo names the first decision: twenty seconds in, if no sample has been pulled, she points at the workshop
+      // that sends the most back.
+      const first = FIRST - (s.coT - s.marks[3]) / 1000;
+      if (first > 0 && first <= ticks && !away && s.co.pulls === 0 && s.co.changes === 0) {
+        company.advance(s.co, first, away);
+        s.coT += first * 1000; ticks -= first;
+        if (s.co.changes === 0) { const v = company.view(s.co); say(s, 'coFirst', v.suggest ? v.suggest.shop + 1 : 1); s.said.at = s.coT; }
+        continue;
+      }
+      const before = s.co.changes, used = company.advance(s.co, first > 0 && !away && s.co.pulls === 0 && s.co.changes === 0 ? Math.min(ticks, first) : ticks, away);
+      s.coT += used * 1000; ticks -= used;
+      if (s.co.changes > before) { say(s, 'coMethod', company.METHODS[s.co.changes - 1].shop + 1); s.said.at = s.coT; }
     }
   }
   if (s.late) {

@@ -26,6 +26,7 @@ const options = settings('intern', {
   look: { values: ['print', 'blueprint'], def: 'print' },
   sound: { values: ['on', 'off'], def: 'on' },
   chime: { values: ['on', 'off'], def: 'on' },
+  chart: { values: ['on', 'off'], def: 'on' },     // the Company's wildcard: each workshop's readings drawn as dots
 }, { rec });
 const audio = sound({ on: () => options.get('sound') === 'on' });
 const { fx, bump } = feedback({ canSound: () => options.get('sound') === 'on' });
@@ -49,6 +50,7 @@ let pristine = oldAt !== null;                 // continued from round 1 with no
 let blocked = first.kind === 'blocked';        // an unreadable v2 save is in storage: this tab writes nothing over it
 let screen = 'menu', tab = 'work', touched = false, recording = false, awayNote = null, readingLedger = false;
 let pickCrew = -1, artKey = '', lastPage = '', lastChime = 0, lastSaid = -1, live = [], shownPlaces = null;
+let coShown = -1;                              // the Company's bench: the workshop whose readings are on the table
 let chain = false, lastFit = null, lastLesson = -1, lastSpoken = '';     // the bench: take the next unit after this one; the fit just made
 
 const method = kind => (kind === 0 ? 'kind0' : 'kind1');
@@ -146,7 +148,7 @@ function tick(wall = Date.now()) {
   if (back) { store(); return; }
   if (step.credit <= 0) return;
   const previous = state, gap = step.credit;
-  state = advance(state, gap / 1000);
+  state = advance(state, gap / 1000, step.away);
   if (gap >= 30_000) {
     // A note for the returning player. It lists what happened and what waits; it decides nothing.
     const note = summary(previous, state);
@@ -250,6 +252,13 @@ function report(key, value, extra, previous) {
     if (was && is && was.to !== extra && was.site !== extra && (is.to === extra || is.site === extra)) rec.event('send', { crew: value, site: extra, asked: previous.fresh.crew === value ? 1 : 0 });
   } else if (key === 'stay') {
     if (previous.fresh.crew >= 0 && state.fresh.crew < 0) rec.event('stay', { crew: previous.fresh.crew });
+  } else if (key === 'pull') {
+    if (state.co && state.co.pulls > previous.co.pulls) rec.event('sample', { shop: value + 1 });
+  } else if (key === 'read') {
+    if (state.co && state.co.readsN > previous.co.readsN) rec.event('read', { shop: previous.co.at.shop + 1, off: previous.co.at.gauge - 50 });
+  } else if (key === 'set' || key === 'band') {
+    const was = previous.co?.shops[value], is = state.co?.shops[value];
+    if (was && is && (state.co.sets > previous.co.sets || was.band !== is.band)) rec.event('standard', { shop: value + 1, band: is.band, shift: (is.centre - was.centre) / 1000 });
   } else if (key === 'a' || key === 'b') {
     if (state.late?.order && !previous.late?.order) rec.event('order', { stage: state.stage, choice: key });
   }
@@ -661,7 +670,11 @@ function peopleTab() {
     t('pOdd', { a: s.learn[1], b: s.learn[2], n: LESSONS }), { more: t('pHands', { n: hands, m: skilled }) });
   if (s.stage >= 2) { card(t('pJo'), { more: t('pJoLine') }); host.lastChild.classList.add('aside'); }
   // What each crew can do, and what the bench changes about it.
-  if (s.stage >= 1 && !s.late) card(t('pCrews'), { more: t('pCrewHow') }, ...s.crews.map((c, i) => t('pCrewLine', { n: i + 1, tol: c.tol, flaw: flawRate(s, c).total })));
+  if (s.co && !s.late) {
+    card(t('pRavi'), { more: t('pRaviLine') });
+    card(t('pLine'), t('pLineLine', { reads: s.co.readsN, sets: s.co.sets }));
+  }
+  if (s.stage >= 1 && !s.late && !s.co) card(t('pCrews'), { more: t('pCrewHow') }, ...s.crews.map((c, i) => t('pCrewLine', { n: i + 1, tol: c.tol, flaw: flawRate(s, c).total })));
   card(t('pYou'), t('pYouLine', { n: s.hand.n, avg: average(), misses: s.hand.misses }));
   if (s.late) foot('chain', t('ledger'));
 }
@@ -698,6 +711,143 @@ function operation(v, rebuilt) {
     const cost = lookupNumbers(offer.cost, '−'), gain = lookupNumbers(offer.gain, '+');
     action(key, t(key + i), [clock(offer.seconds), cost, gain].filter(Boolean).join(' · '), !L.canHandoff && key === 'a', !L[key === 'a' ? 'canA' : 'canB']);
   }
+}
+
+// Chapter 4, the Company: a line of workshops, a bench for samples, one standard.
+const perSecond = n => (n / 1000).toLocaleString(lang(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
+const bandName = b => '±' + b;
+const BAND_ORDER = [4, 8, 12, 16, 0];
+const give = (shop, n) => Math.max(1, Math.round(shop.spread / 1000 / Math.sqrt(n)));
+function chartOf(shop, i) {
+  // The last twelve readings as dots about the mark; the customer's band is the shaded strip. Dots since the last
+  // reset are filled.
+  const W = 240, H = 20, mid = H / 2, y = r => mid - Math.max(-18, Math.min(18, r)) * (mid - 2) / 18;
+  const dots = shop.reads.map((r, k) => {
+    const fresh = k >= shop.reads.length - shop.fresh;
+    return `<circle cx="${10 + k * 20}" cy="${y(r).toFixed(1)}" r="2.6" class="${fresh ? 'new' : 'old'}"/>`;
+  }).join('');
+  const label = shop.reads.length ? t('coDots', { n: i + 1, list: shop.reads.map(signed).join(', ') }) : t('coNoDots', { n: i + 1 });
+  const svg = make('div', { class: 'chart', role: 'img', 'aria-label': label });
+  svg.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="${y(12).toFixed(1)}" width="${W}" height="${(y(-12) - y(12)).toFixed(1)}" class="ok"/><line x1="0" x2="${W}" y1="${mid}" y2="${mid}"/>${dots}</svg>`;
+  return svg;
+}
+function lineTab(v) {
+  const host = $('panel');
+  v.co.shops.forEach((shop, i) => {
+    const now = make('small', { class: 'now' }), check = make('small', { class: 'check' });
+    const at = BAND_ORDER.indexOf(shop.band), tighter = BAND_ORDER[at - 1], looser = BAND_ORDER[at + 1];
+    const cell = (id, name, off) => {
+      const note = make('small');
+      const button = make('button', { id, type: 'button', class: 'cell' }, make('b', { text: name }), note);
+      button.disabled = off;
+      return [button, note];
+    };
+    const [tight, tightNote] = cell('co-band-' + i + '-' + (tighter ?? 'x'), tighter === undefined ? t('coEdge') : t('coTighter', { band: bandName(tighter) }), tighter === undefined);
+    const [loose, looseNote] = cell('co-band-' + i + '-' + (looser ?? 'x'), looser === undefined ? t('coNone') : looser === 0 ? t('coNone') : t('coLooser', { band: bandName(looser) }), looser === undefined);
+    const [pull, pullNote] = cell('co-pull-' + i, t('coPull'), false);
+    host.append(make('div', { class: 'shopRow', id: 'shop-' + i },
+      make('div', { class: 'shopHead' }, make('b', { text: t('coShop', { n: i + 1 }) }), check), now,
+      options.get('chart') === 'on' ? chartOf(shop, i) : null,
+      make('div', { class: 'shopKeys' }, tight, loose, pull)));
+    live.push(vv => {
+      const sh = vv.co.shops[i], would = b => { const o = sh.bands.find(x => x.band === b); return t('coWould', { rate: perSecond(o.rate), back: o.back }); };
+      const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+      set(check, sh.band ? t('coCheck', { band: bandName(sh.band) }) : t('coCheck0'));
+      set(now, sh.stop > 0 ? t('coStopped', { n: sh.stop }) : t('coNow', { rate: perSecond(sh.rate), back: sh.back }));
+      set(tightNote, tighter === undefined ? '' : would(tighter));
+      set(looseNote, looser === undefined ? '' : would(looser));
+      set(pullNote, vv.co.room > 0 ? t('coPullNote') : t('coTrayFull'));
+      pull.disabled = vv.co.room <= 0 || vv.co.done;
+    });
+  });
+}
+function coBench(v, rebuilt) {
+  const co = v.co, at = co.at, kicker = t('tabBench');
+  const shown = !at && coShown >= 0 ? co.shops[coShown]?.proposal : null;
+  if (at) {
+    section(kicker, t('coBenchTitle', { n: at.shop + 1 }), t('coBenchAsk'));
+    $('instrument').hidden = false;
+    $('gauge').disabled = false;
+    if (document.activeElement !== $('gauge') || $('gauge').valueAsNumber !== at.gauge) $('gauge').value = at.gauge;
+    const reading = signed(at.gauge - 50);
+    put('gaugeValue', reading);
+    if ($('gauge').getAttribute('aria-valuetext') !== reading) $('gauge').setAttribute('aria-valuetext', reading);
+    const place = n => 'calc(11px + (100% - 22px) * ' + Math.max(0, Math.min(100, n)) / 100 + ')';
+    $('target').style.left = place(50);
+    $('band').style.left = place(50 - 12);
+    $('band').style.width = 'calc((100% - 22px) * ' + 24 / 100 + ')';
+    $('aim').hidden = false;
+    $('aim').style.left = place(50 + at.off);
+    $('rest').hidden = true;
+    if (rebuilt) action('coRead', t('coRead'), t('coReadNote'), true, !at.moved);
+    // The note keeps its line when it has nothing to say, so the button does not move under the finger.
+    const button = $('coRead'), note = button.querySelector('small'), text = at.moved ? '\u00a0' : t('coReadNote');
+    button.disabled = !at.moved;
+    if (note.textContent !== text) note.textContent = text;
+    return;
+  }
+  if (!rebuilt) return;
+  if (shown) {
+    const shop = state.co.shops[coShown], n = coShown + 1, k = shown.n;
+    section(kicker, t('coPropTitle', { n, k }), t('coProp', { n, k, shift: signed(shown.shift), g1: give(shop, 1), g2: give(shop, 2), g3: give(shop, 3) }));
+    action('coMore', t('coMore', { n }), co.room > 0 ? t('coMoreNote', { give: give(shop, k + 1) }) : t('coTrayFull'), k < 3, co.room <= 0);
+    action('coSet', t('coSet', { shift: signed(-shown.shift) }), t('coSetNote', { give: shown.give }), k >= 3);
+    action('coLeave', t('coLeave'));
+    return;
+  }
+  section(kicker, t('coBenchNone'), t('coBenchNoneStory'));
+  if (co.tray) action('coTake', t('coTake'), null, true);
+  action('toLine', t('coToLine'));
+}
+function coStrip() {
+  $('strip').hidden = false;
+  $('strip').dataset.stage = '3';
+  $('stripCrews').replaceChildren();
+  $('stripCrews').hidden = true;
+  $('lessonLine').hidden = true;
+  $('barB').hidden = false;
+  $('suggest').hidden = false;
+  const bar = (id, text, have, need) => {
+    put(id + 'Text', text);
+    $(id + 'Fill').max = Math.max(1, need);
+    $(id + 'Fill').value = Math.max(0, Math.min(need, have));
+    $(id + 'Fill').setAttribute('aria-label', text);
+  };
+  live.push(vv => {
+    const co = vv.co, n = Math.floor(co.count / 1000), m = co.goal / 1000;
+    bar('barA', co.done ? t('coGoalDone', { m }) : t('coGoal', { n, m, rate: perSecond(co.rate) }), n, m);
+    bar('barB', t('coTray', { n: co.tray + (co.at ? 1 : 0), m: 3 }), co.tray + (co.at ? 1 : 0), 3);
+    const g = co.suggest, button = $('suggest');
+    let name = '', note = '', what = '';
+    if (co.done) { name = t('coHandoff'); note = t('coReady'); what = 'handoff'; }
+    else if (g) {
+      const sh = co.shops[g.shop], vars = { n: g.shop + 1 };
+      what = [g.what, g.shop, g.band ?? ''].join('-');
+      if (g.what === 'read') { name = t('coSugRead'); note = t('coSugReadNote'); }
+      else if (g.what === 'take') { name = t('coSugTake'); note = t('coSugTakeNote'); }
+      else if (g.what === 'pull') { name = t('coSugPull', vars); note = sh.held || sh.back >= 3 ? t('coSugPullNote', { back: sh.back }) : t('coSugPullNew'); }
+      else if (g.what === 'set') { name = t('coSugSet', { ...vars, k: sh.fresh }); note = t('coSugSetNote', { shift: signed(-sh.proposal.shift) }); }
+      else { name = t('coSugBand', vars); note = t('coSugBandNote', { a: perSecond(sh.rate), b: perSecond(sh.bands.find(o => o.band === g.band).rate) }); }
+    }
+    put('suggestName', name); put('suggestNote', note); put('suggestCost', '');
+    button.disabled = !what;
+    button.dataset.buy = '';
+    button.dataset.co = what;
+  });
+}
+function coSuggest() {
+  const [what, shop, band] = ($('suggest').dataset.co || '').split('-');
+  if (what === 'handoff') return doAction('handoff');
+  if (what === 'pull') return doAction('pull', Number(shop));
+  if (what === 'set') { coShown = -1; return doAction('set', Number(shop)); }
+  if (what === 'band') return doAction('band', Number(shop), Number(band));
+  if (what === 'read' || what === 'take') {
+    tab = 'bench'; artKey = ''; rec.event('tab', { to: tab });
+    render(true);
+    return what === 'take' ? doAction('take') : null;
+  }
+  return null;
 }
 
 function hud(v) {
@@ -775,13 +925,15 @@ function render(force = false) {
   const s = state;
   const managing = screen === 'play' && s.stage > 0 && !readingLedger;
   if (managing && s.stage >= 3 && tab === 'shop') tab = 'work';
-  const onBench = screen === 'play' && (s.stage === 0 || (managing && tab === 'bench'));
+  const co = screen === 'play' && Boolean(s.co) && !s.late && !readingLedger;      // the Company's own screens
+  const onBench = screen === 'play' && !co && (s.stage === 0 || (managing && tab === 'bench'));
   const signature = [screen, lang(), theme(), options.get('look'), tab, readingLedger, s?.stage, s?.done, s?.benchN, s?.bench.phase,
     s?.bench.failed, s?.bench.src, s?.coach?.unit, s?.coach?.step, s?.solo?.phase, s?.coachDone, s?.crews.map(c => c.hands).join(','),
     s?.jig, s?.gauge, s?.method, s?.policy, pickCrew, v?.canHandoff, v && v.piled > 0, v?.route?.crew, v?.route?.sites[0], v?.source?.src, lastFit,
     s?.late?.order?.start, s?.late?.completed.join(','), s?.late?.worlds, s?.hand.n, s?.bench.moved, v?.canSkip, v?.wear, v?.discount, v?.source?.teach,
     s?.crews.map(c => c.tol).join(','), s && TOWN.filter(site => isOpen(s, site)).length, v && v.pile[1] + v.pile[2] > 0, s?.crews[0]?.w.length,
-    v?.offers?.map(o => o.rate.join('>') + '/' + o.back.join('>')).join(',')].join('|');
+    v?.offers?.map(o => o.rate.join('>') + '/' + o.back.join('>')).join(','),
+    co && [coShown, options.get('chart'), s.co.readsN, s.co.sets, s.co.changes, s.co.tray.length, s.co.at?.shop, s.co.shops.map(shop => shop.band).join(','), v.co.done].join(',')].join('|');
   const changed = force || signature !== lastPage;
   const focused = changed ? document.activeElement?.id : null;
   if (changed) {
@@ -791,7 +943,7 @@ function render(force = false) {
     for (const id of ['facts', 'instrument', 'playFoot', 'status', 'ledger', 'panel', 'strip']) $(id).hidden = true;
     $('menuLinks').hidden = screen !== 'menu' && screen !== 'finish';
     $('recording').hidden = screen !== 'menu';
-    $('hud').hidden = !managing;
+    $('hud').hidden = !managing || co;
     $('tabs').hidden = !managing;
     $('tab-shop').hidden = !managing || s.stage >= 3;
     for (const name of ['work', 'bench', 'shop', 'people']) $('tab-' + name).setAttribute('aria-pressed', String(tab === name));
@@ -800,9 +952,12 @@ function render(force = false) {
     document.body.dataset.tab = managing ? tab : '';
     document.body.dataset.stage = String(s?.stage ?? 0);
     // Chapters 1 to 3 use the whole phone: the words above, the controls and the standing strip at the bottom.
-    const fill = screen === 'play' && s.stage <= 2 && !readingLedger;
+    const fill = screen === 'play' && (s.stage <= 2 || co) && !readingLedger;
+    document.body.dataset.co = String(co);
+    $('tab-work').firstElementChild.textContent = t(co ? 'tabLine' : 'tabWork');
+    if (!co) { delete $('suggest').dataset.co; coShown = -1; }
     document.body.dataset.fill = String(fill);
-    const sub = !fill ? '' : onBench ? (s.solo || (s.coach && s.coach.step < 3) ? 'watch' : 'bench') : tab === 'work' && s.stage === 2 && pickCrew >= 0 ? 'send' : tab;
+    const sub = !fill ? '' : co ? tab : onBench ? (s.solo || (s.coach && s.coach.step < 3) ? 'watch' : 'bench') : tab === 'work' && s.stage === 2 && pickCrew >= 0 ? 'send' : tab;
     document.body.dataset.view = [screen, s?.stage ?? 0, sub].join('/');
     document.body.dataset.look = options.get('look');
     document.body.dataset.theme = theme();
@@ -828,10 +983,19 @@ function render(force = false) {
     if (!finished) foot('role', t('returnRole'));
     return;
   }
-  if (managing) hud(v);
+  if (managing && !co) hud(v);
   voice();
   if (changed && s.stage <= 2) strip(v);
-  if (onBench) board(v, changed);
+  if (changed && co) coStrip();
+  if (co) {
+    art('company', { lit: 0 });
+    if (tab === 'bench') coBench(v, changed);
+    else if (changed) {
+      section(t('chapter', { n: 4 }) + ' / ' + t('stage3'), '', '');
+      $('panel').hidden = false;
+      if (tab === 'work') lineTab(v); else peopleTab();
+    }
+  } else if (onBench) board(v, changed);
   else if (s.late && tab === 'work') operation(v, changed);
   else {
     if (s.late) art(SCENES[s.stage], { lit: s.late.worlds }); else drawMap(v);
@@ -935,6 +1099,8 @@ $('entry').addEventListener('click', e => {
   if (id.startsWith('tab-')) {
     tab = id.slice(4); readingLedger = false; pickCrew = -1; chain = false; lastFit = null; artKey = ''; rec.event('tab', { to: tab });
     render(true);
+    // The Company's bench takes the next sample from the tray by itself.
+    if (state?.co && !state.late) return tab === 'bench' && !state.co.at && state.co.tray.length && coShown < 0 ? doAction('take') : null;
     // The bench opens straight on the unit that waits.
     if (tab === 'bench' && state && state.stage > 0 && !state.late) {
       // A result left on the bench is put away on the way back in, so no old fit greets the player.
@@ -949,6 +1115,15 @@ $('entry').addEventListener('click', e => {
     return state.bench.phase === 'lit' && !state.late ? doAction('next') : render(true);
   }
   if (id === 'cancelSend') { pickCrew = -1; return render(true); }
+  if (id === 'suggest' && state?.co && !state.late) return coSuggest();
+  if (id.startsWith('co-pull-')) return doAction('pull', Number(id.slice(8)));
+  if (id.startsWith('co-band-')) { const [shop, band] = id.slice(8).split('-').map(Number); return Number.isFinite(band) ? doAction('band', shop, band) : null; }
+  if (id === 'coRead') { const shop = state.co?.at?.shop ?? -1; return doAction('read').then(() => { if (state?.co && !state.late && state.co.shops[shop]?.fresh) { coShown = shop; render(true); } }); }
+  if (id === 'coTake') return doAction('take');
+  if (id === 'coSet') { const shop = coShown; coShown = -1; tab = 'work'; artKey = ''; return doAction('set', shop); }
+  if (id === 'coMore') { const shop = coShown; coShown = -1; return doAction('pull', shop).then(() => (state?.co && !state.late && !state.co.at ? doAction('take') : null)); }
+  if (id === 'coLeave') { coShown = -1; if (state.co?.tray.length) return doAction('take'); tab = 'work'; artKey = ''; return render(true); }
+  if (id === 'toLine') { tab = 'work'; artKey = ''; rec.event('tab', { to: tab }); return render(true); }
   if (id === 'suggest') {
     const [, what, index] = ($('suggest').dataset.buy || '').split('-');
     return what ? doAction('buy', what, what === 'hands' ? Number(index) : undefined) : null;

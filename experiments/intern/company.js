@@ -82,12 +82,15 @@ function methodChange(co) {
 }
 // Seconds of the line. While the player is away no centre moves, and only a workshop whose standard was set from
 // readings (since its last change of method) keeps shipping: leaving never costs, and never plays the chapter either.
+// Returns the seconds used: all of them, or fewer when a method changed (the caller calls again with the rest).
 export function advance(co, ticks, away = false) {
   let left = ticks;
   while (left > 0 && co.count < GOAL) {
     const working = co.shops.filter(shop => !away || shop.held);
     const each = working.map(shop => (shop.stop > 0 ? [0, 0, 0] : second(shop)));
     const gain = each.reduce((sum, one) => sum + one[1], 0);
+    // Away, the count stops one second short of the next change of method and of the goal: those are the player's.
+    if (away && gain > 0 && co.count + gain >= limit(co)) return ticks;
     // A stretch in which nothing changes is taken at once: up to the second before a threshold of the count, a
     // workshop's next wear, or the end of a reset. Those seconds are taken singly.
     let n = left;
@@ -106,9 +109,12 @@ export function advance(co, ticks, away = false) {
       else while (shop.made >= shop.next) { shop.next += shop.every; shop.centre = clamp(shop.centre + shop.wear, -CAP, CAP); }
     });
     co.count = Math.min(GOAL, co.count + n * gain);
+    const before = co.changes;
     methodChange(co);
     left -= n;
+    if (co.changes > before) return ticks - left;   // the caller says so at this second, then carries on
   }
+  return ticks;
 }
 
 // A unit's offset, drawn from the workshop as it stands: a fixed draw for the run's seed and the pull's number.
@@ -129,18 +135,18 @@ export function act(co, key, a, b) {
   switch (key) {
     case 'pull':
       if (!shop || co.count >= GOAL || co.tray.length + (co.at ? 1 : 0) >= TRAY) return null;
-      co.tray.push({ shop: a, off: clamp(Math.round((shop.centre + Math.round(shop.spread * draw(co.seed, co.pulls++) / 1000)) / 1000), -MARK, MARK) });
+      co.tray.push({ shop: a, off: clamp(Math.round((shop.centre + Math.round(shop.spread * draw(co.seed, co.pulls++) / 1000)) / 1000), -MARK, MARK) + 0 });   // + 0: never a negative zero, which a save would not give back
       return null;
     case 'take':
       if (co.at || !co.tray.length) return null;
-      co.at = { ...co.tray.shift(), gauge: MARK, moved: false };
+      co.at = { ...co.tray.shift(), gauge: 0, moved: false };   // the gauge starts at the end: a reading is always the player's
       return null;
     case 'adjust':
       if (!co.at || !natural(a) || a > 100) return null;
       co.at.gauge = a; co.at.moved = true;
       return null;
     case 'read': {
-      if (!co.at) return null;
+      if (!co.at || !co.at.moved) return null;
       const from = co.shops[co.at.shop], value = co.at.gauge - MARK;
       co.readsN++;
       // A reading taken before the workshop changed its method tells nothing about the new one.
@@ -153,13 +159,14 @@ export function act(co, key, a, b) {
       if (!shop || !shop.fresh) return null;
       const shift = Math.round(shop.sum / shop.fresh);
       shop.centre = clamp(shop.centre - shift * 1000, -CAP, CAP);
-      shop.fresh = 0; shop.sum = 0; shop.reads = []; shop.held = true; shop.stop = STOP; co.sets++;
-      return ['coSet', (a + 1) * 1000 + Math.min(999, Math.abs(shift))];
+      const one = shop.fresh === 1;
+      shop.fresh = 0; shop.sum = 0; shop.held = true; shop.stop = STOP; co.sets++;   // the chart keeps its dots
+      return [one ? 'coSetOne' : 'coSet', (a + 1) * 1000 + Math.min(999, Math.abs(shift))];
     }
     case 'band':
       if (!shop || !BANDS.includes(b) || shop.band === b) return null;
       shop.band = b;
-      return ['coBand', (a + 1) * 1000 + b];
+      return [b ? 'coBand' : 'coNoCheck', (a + 1) * 1000 + b];
   }
   return null;
 }
