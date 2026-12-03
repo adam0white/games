@@ -54,8 +54,14 @@ export const towerStage = climb => Math.min(20, 6 + Math.floor((climb - 1) / 2))
 export function gradeOf(s, points = s.t * 10) {
   if (s.tower) return grade(s.climb - 1, 40);
   if (s.endless) return grade(points / 300, 10);
-  return grade(s.stage - 1, 20);
+  return grade(s.stage === 2 ? NIGHT2_STEP : s.stage - 1, 20);
 }
+// Round fifteen (owner: approved "ease night 2 only so the step from night 1 is smaller"): story night 2 sits half-way along the
+// gradient between nights 1 and 2 (pace, row spacing, narrowing, swinging rocks), and its ice comes on ICE_NIGHT2 of rows, not ICE.
+// Night 3 and later are as they were. Wherever a story night 2 river is built (Spark's night 2, Tide's stages on river 2, Duet's
+// night 2 pace through nightPace) it is the eased one.
+export const NIGHT2_STEP = 0.5, ICE = 0.3, ICE_NIGHT2 = 0.18;
+const iceChance = s => !s.endless && !s.tower && s.stage === 2 ? ICE_NIGHT2 : ICE;
 const storyPace = D => toward(1, 1 + 1.3 * 69 / 49, D);
 // Keep the exact initial pace. Subtracting the limit in toward rounds it up by one ULP at D = 0.
 const towerPace = D => D === 0 ? 1.2 : toward(1.2, 1.2 + 1.8 * 139 / 99, D);
@@ -240,6 +246,11 @@ function special(s, y, c, h, k, lv) {
 // and up to about twenty seconds each row is a gentle night's easy row: one rock on the far side, an ember beside it. Then
 // the endless river goes on as usual: its rows take their difficulty from the distance, so from there it is as hard as ever. The page (index.html), its dares and the server's bot rows (workers/lab-ai/src/bots.mjs) all make it here, so
 // they ride the same river. A dare link marks it with the gentle bit, which an endless link never used (dare-river.js).
+// Round fifteen (owner: "daily should offer a preset selection of stats for everyone"): from DAILY_SET.from (a UTC day) today's river
+// is played by every player and the server's bots with one loadout: these powers on and these stats, whatever the player owns. Days
+// before it keep their old rule (the player's own powers, no stats; the bots none), so the boards and pins of those days stand.
+export const DAILY_SET = { from: '2026-12-10', powers: [...POWERS], stats: { hearts: 1, calm: 1, pull: 1 } };
+export const dailyLoadout = day => typeof day === 'string' && day >= DAILY_SET.from ? { powers: [...DAILY_SET.powers], stats: { ...DAILY_SET.stats } } : null;
 export function dailyRiver(seed, powers = [], stats = {}) { const s = create(seed, 1, true, powers, stats); s.daily = true; return s; }
 
 // Distance at unboosted full speed before the first waterfall. Use full speed
@@ -304,7 +315,7 @@ function spawn(s) {
     // Ice drifts into the row ahead of it, so that row keeps one small rock on the ice's side and the far side stays open.
     const iced = y - s.ice < 1.5;
     if (iced) { first.rad = Math.min(rad, 0.035); first.x0 = first.x = c + s.iceSide * Math.abs(off); s.r(); s.r(); }
-    else if (lv >= 2 && s.r() < 0.3) { first.ice = true; first.rad = 0.05 + s.r() * 0.025; first.vy = 0.22; first.x0 = first.x = c + (s.r() * 2 - 1) * (h - first.rad - 0.01); s.ice = y; s.iceSide = first.x < c ? -1 : 1;
+    else if (lv >= 2 && s.r() < iceChance(s)) { first.ice = true; first.rad = 0.05 + s.r() * 0.025; first.vy = 0.22; first.x0 = first.x = c + (s.r() * 2 - 1) * (h - first.rad - 0.01); s.ice = y; s.iceSide = first.x < c ? -1 : 1;
       if (lv >= 14 && s.r() < 0.4) { first.a = Math.min(0.07, Math.max(0, h - Math.abs(first.x0 - c) - first.rad - 0.01)); first.w = 1 + s.r(); first.ph = s.r() * 6.28; } // night 14: ice that slides from side to side
     }
     else if (s.r() < Math.min(0.7, Math.max(0, (k - 0.5) * 1.1) + swingChance(s, D))) {

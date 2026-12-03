@@ -5,8 +5,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { handleBoard, handlePulse, validateScore, shownName, boardTop, boardPut, boardRemove, boardBots, boardPulse, peopleToday, BOARD, DAILY, LIMITS, DEFAULT_LIMITS, limitsFor, BOT_NAMES, FEED, PULSE_GAMES, PEOPLE, botStamp } from '../src/board.mjs';
 import { existsSync } from 'node:fs';
 import { lanternBots, daySeed, seederFor, BOT_RUN, PROVERS } from '../src/bots.mjs';
-import { create, dailyRiver, step, score } from '../../../experiments/lantern/sim.js?v=23';
-import { policies } from '../../../experiments/lantern/policies.mjs?v=3';
+import { create, dailyRiver, dailyLoadout, step, score } from '../../../experiments/lantern/sim.js?v=24';
+import { policies } from '../../../experiments/lantern/policies.mjs?v=4';
 
 // Per-game limits, bot rows, the feed and /lab-api/pulse (2026-11-30). The Board class runs here as it does in the
 // Worker (index.mjs loaded with a stand-in for the platform base class, as table.test.mjs does), on real SQLite.
@@ -53,8 +53,10 @@ const pageSeed = new Function(`${/const daySeed = d => \{.*\};/.exec(page)[0]} r
 // The page makes its daily run with dailyRiver (the calm opening, 2026-11-30); the check reads that out of the page too, so
 // a page that went back to a plain endless river (or a bot that did) fails here.
 const pageDaily = /opening \? dailyRiver\(runSeed, abilities, runStats\)/.test(page) && /: daily && endless\)/.test(page);
-function reference(day, make = dailyRiver) {
-  return Object.entries(policies).map(([name, p]) => { const s = make(pageSeed(day)); while (!s.over) step(s, p(s)); return { n: BOT_NAMES[name], s: score(s), b: 1 }; });
+// From sim.js DAILY_SET.from every player and bot rides today's river with the same loadout (round fifteen); before it, none.
+const withLoadout = (seed, day) => { const set = dailyLoadout(day); return dailyRiver(seed, set ? set.powers : [], set ? set.stats : {}); };
+function reference(day, make = withLoadout) {
+  return Object.entries(policies).map(([name, p]) => { const s = make(pageSeed(day), day); while (!s.over) step(s, p(s)); return { n: BOT_NAMES[name], s: score(s), b: 1 }; });
 }
 
 test('limits per game: Lantern has its own line (2026-12-01); an unknown game gets the old shared ones', () => {
