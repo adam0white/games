@@ -437,7 +437,7 @@ function cardNow() {
   if (!s || done(s) || paused) return null;
   if (hold && s.pools[hold.n]) { const f = explain.signalFacts(s, hold.n); return { icon: 'signal', title: '', text: t('sigCard', { x: t(signalRate(s) < 2 ? 'sigSlow' : 'sigTwice'), pools: f.pools, secs: f.secs, burn: f.burn <= 0 ? t('sigBurn0') : Math.round(1 / f.burn) <= 1 ? t('sigBurn1') : t('sigBurn', { n: Math.round(1 / f.burn) }) }) }; }
   if (inspect) return inspect.card;
-  const tp = teachPool(); if (tp !== null && sel === null) return { icon: 'signal', title: t('g_signal'), text: t('teachCard', { x: t(signalRate(s) < 2 ? 'sigSlow' : 'sigTwice'), secs: SIGNAL.secs }), more: t(guided() ? 'teachWait' : 'teachSignal') };
+  const tp = teachPool(); if (tp !== null && sel === null) return { icon: 'signal', title: t('g_signal'), text: t('teachCard', { x: t(signalRate(s) < 2 ? 'sigSlow' : 'sigTwice'), secs: SIGNAL.secs, n: loose(Math.round(signalCost({ ...s, stats: { ...s.stats, signals: 1 } }) * 10) / 10) }), more: t(guided() ? 'teachWait' : 'teachSignal') };
   if (sel !== null) {
     const p = s.pools[sel];
     if (p) return poolCard(p);

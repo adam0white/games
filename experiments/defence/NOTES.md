@@ -82,8 +82,8 @@ Bands (written in the brief before tuning):
 | Cold-learner at least 5 points over cold, airway | **met at the edge**: 80% against 75% |
 | Cold-learner at least 5 points over cold, knee | **OPEN**: 60% against 63% |
 | Idle and one tap 0%; the plan holds every seed | met on all three places |
-| Gut unchanged within 5 points | plan, random, idle unchanged. **Moved, with cause:** cold 88% to 100% wins, 32% to 39% kept (the guided signal: it now signals from wave 2) |
-| No stretch over 20 s with protein and nothing to buy | **OPEN**: airway filler median 171 s, worst 250 s; airway plan 124 s, 142 s; knee plan about 1 s, worst 16 s. The measure counts a full, fully grown board with 4 protein or more. Changing or selling a pool is now always possible there and the status line says so, but nothing new to buy was added |
+| Gut unchanged within 5 points | **OPEN**: plan, random, idle unchanged; cold 88% to 100% wins, 32% to 39% kept, outside the 5 points. Cause, assumed from the one rule that changed there and not isolated by a run: the guided signal (cold now signals from wave 2). Printed by bots.mjs as the line "R4 gut" |
+| No stretch over 20 s with protein and nothing to buy | **OPEN**: airway filler median 171 s, worst 250 s; airway plan 124 s, 142 s; knee filler 0 s, worst 89 s; knee plan about 1 s, worst 16 s; gut filler 28 s, worst 74 s; gut plan 91 s, worst 107 s. The measure counts a full, fully grown board with 4 protein or more. Changing or selling a pool is now always possible there and the status line says so, but nothing new to buy was added |
 
 ### As built (0.3.3)
 
@@ -98,6 +98,10 @@ Design in DESIGN.md ("0.3.3 as built"). Decisions taken by the builder, each cha
 - **The opening card is a card in play**, not a screen before play: the kit's phone check needs Play to start play.
 - **The guided signal holds the game at most 20 s, once per run**, and only with hints on.
 - **A second chance begins 20 s before its wave** (was 8).
+- **The signal lesson states the price** (0.5 tissue, the number the button shows from the second signal on); the
+  first, guided signal is free and the button says so.
+- **A glowing spot, once tapped, says the kind it asks for and the threat** (`spotWants`); on a full board that lacks an
+  answer the pool to change is ringed and the status line gives the price (`need_swap`).
 - **The filler keeps a random second growth; the cold-learner takes the marked one** (`explain.branchFor`). The
   cold-learner fills every spot before it grows. Plain cold is the 0.3.2 newcomer plus the guided signal.
 - **The win card's two lines were shortened** in both languages so Next stays on a 320 x 568 screen in Turkish.
@@ -111,6 +115,8 @@ Design in DESIGN.md ("0.3.3 as built"). Decisions taken by the builder, each cha
 - **z9** (the signal is taught by wave 4, a crowd of three) is replaced by the guided signal rule; its mutation
   `lateteach` went with it (`noguide`, `nohold` replace it).
 - **z11** asserted a ring of 170; it is 250.
+- **The learner-over-cold comparison** in bots.mjs reads `first >= cold + 0.05 - 1e-9`: 0.80 against 0.75 + 0.05 failed
+  on floating point alone. The band is the same 5 points.
 
 ### Tried and dropped (40 seeds unless said)
 
@@ -137,24 +143,25 @@ Design in DESIGN.md ("0.3.3 as built"). Decisions taken by the builder, each cha
   and capsules did, at wave 8, because every spot held a Rusher or a Marker and nothing held the line while the fungus
   dragged. The loss card names the fungus first when it did come through with no Eater (check.mjs f8 builds that case
   by hand, because no bot run produces it).
-- A scar costs 2 tissue in the sim (`SCAR_COST`); the cold player's "drops by 4" was two scars or a scar and a leak.
-  The toast says the true number.
+- A scar costs 2 tissue in the sim (`SCAR_COST`); the cold player's "drops by 4" is not reproduced. Assumed, not
+  confirmed: two scars, or a scar and a leak, within one glance. The toast says the true number.
 
 ### Verified where (0.3.3)
 
 | What | Where | Result |
 | --- | --- | --- |
-| check.mjs, 148 lines, 30 seeds | Node | all pass |
-| Each new mutation makes its line fail: nosell, sellall, sellcool, nonames, noguide, flipbranch, nohold, quietrefuse, onetapsell, guidemenu, nospare, oldcost, noaid | Node, the one line each | 13 of 13 fail as they should |
+| check.mjs, 149 lines, 30 seeds | Node | all pass |
+| Each new mutation makes its line fail: nosell, sellall, sellcool, nonames (f9, f17), noguide, flipbranch, nohold, quietrefuse, onetapsell, onetapswap, guidemenu, nospare, oldcost, noaid, swapfree, swapopens, shortretry, noretrytip, nobrief, nothen, nospotcard | Node, the one line each | 21 of 21 fail as they should |
 | bots.mjs 40 | Node | pass lines pass; OPEN lines printed |
 | Restore fuzz with sell and change (f6): 15 runs, random orders, save at a random tick, a second chance | Node | same end state; known bad (a save without `cool`) differs |
 | Saves of 0.3.2 mid-run (fixtures/r32-run-*.json, written by the merged 0.3.2 code), 0.3.1, 0.3.0, round 2 | Node | load and finish |
-| walks/campaign.mjs, 390 x 844 and 320 x 568, English and Turkish | Chromium, touch events, local server | no failed step, no page error; screenshots in the lab's shots folder (not in the repo) |
-| The new screens at 320 x 568, both languages (opening card, KNOWN clear of pause, Change tray, guide from pause) | WebKit, one-off script, not kept | pass |
+| walks/campaign.mjs, 390 x 844 and 320 x 568, English and Turkish, after the knee's final waves | Chromium, touch events, local server | no failed step, no page error; screenshots in the lab's shots folder (not in the repo). The walk reads the signal lesson's price against the button, taps a glowing spot for its card, and fills the airway with Rushers until a pool is ringed for change |
+| The new screens at 320 x 568, both languages (opening card, KNOWN clear of pause, Change tray, guide from pause) | WebKit, one-off script, not kept; run before the knee's final waves and the spot card | pass |
 | experiments/kit/check/phone.mjs defence | WebKit iPhone 13, Chromium Pixel 7 | ok, hint ok |
 | npm run check:lane | Node | pass |
 
-Not checked by anything: a real finger on a real phone; whether a person reads the opening card (it shows while the
+Not checked by anything: the words' numbers in the Node harness (it reads keys, not sentences; the walk reads four of
+them in a browser); the spot card and the ringed pool in WebKit at 320 wide; a real finger on a real phone; whether a person reads the opening card (it shows while the
 first wave waits, after two story lines, about 10 s in); the "then" plate's place on the board (it avoids spots and
 gap plates, but a tissue cell can cover part of it at 320 wide); sound; the live site.
 

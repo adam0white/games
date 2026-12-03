@@ -111,9 +111,10 @@ try {
   for (let i = 0; i < 120 && !(s = await st()).guided && s.wave < 4 && s.screen === 'play'; i++) await adv('idle', 1);
   must(s.guided, 'the signal was never taught on the gut'); res.teach = s.card; res.teachStatus = s.status;
   if (s.guided) {
-    await wait(300); await shot('42-guided-signal'); res.capsClear = await page.evaluate(() => { const a = document.querySelector('#hud .stat:nth-child(3) small').getBoundingClientRect(), b = document.getElementById('memCap').getBoundingClientRect(); return b.width === 0 || a.right <= b.left + 1; }); must(res.capsClear, 'the KNOWN legend lies on the WAVE legend'); const t0 = (await st()).tick; await wait(1500); must((await st()).tick === t0, 'the game went on under the signal lesson');
+    await wait(300); res.teachText = await text('#card'); await shot('42-guided-signal'); res.capsClear = await page.evaluate(() => { const a = document.querySelector('#hud .stat:nth-child(3) small').getBoundingClientRect(), b = document.getElementById('memCap').getBoundingClientRect(); return b.width === 0 || a.right <= b.left + 1; }); must(res.capsClear, 'the KNOWN legend lies on the WAVE legend'); const t0 = (await st()).tick; await wait(1500); must((await st()).tick === t0, 'the game went on under the signal lesson');
     const g = s.niches[s.teach]; if ((await st()).sel !== s.teach) { await tap(g.x, g.y); await wait(300); } res.signalButton = await text('#p_signal');
     const [sx, sy] = await centre('#p_signal'); await hold(sx, sy, 1300); await wait(900); const a = await st(); must(a.zones === 1 && a.tick > t0, 'the guided signal was not given, or the game did not go on after it'); await shot('43-after-signal');
+    if (a.sel !== s.teach) { await tap(g.x, g.y); await wait(300); } for (let i = 0; i < 30 && !/\d[.,]\d/.test(res.signalAfter = (await text('#p_signal')) ?? ''); i++) { await adv('idle', 1); await wait(120); } const price = /\d+[.,]\d+/.exec(res.signalAfter ?? '')?.[0]; must(!!price && (res.teachText ?? '').includes(price), 'the signal lesson does not say the price the button shows afterwards');
   }
   s = await st(); if (s.sel !== 5) { await tap(s.niches[5].x, s.niches[5].y); await wait(300); }
   await page.tap('#p_swap'); await wait(300); res.changeCard = (await st()).card; await shot('44-change-open'); res.fitChange = await fits(); must(res.fitChange.card?.inside !== false, 'the change card runs off the screen');
@@ -126,12 +127,19 @@ try {
   // the airway as the cold player met it: the opening card, the fungus named two waves ahead, the loss card and the second chance
   await fresh(); await page.tap('#play'); await wait(400); await adv('sensible', 900); await wait(1500); await page.tap('#endNext'); await wait(10600); s = await st(); res.briefAirway = await text('#card');
   must(s.site === 'airway' && Array.isArray(s.card?.brief), 'the airway does not open with what will come'); await shot('50-brief-airway');
+  { const w = s.want; must(w && !w.swap && s.pools[w.n] === null, 'no spot glows on the airway before the first build'); if (w) { const c = s.niches[w.n]; await tap(c.x, c.y); await wait(400); const t = await st(); res.spotWants = { want: w, card: t.card, text: await text('#card'), status: t.status }; must(t.sel === w.n && !t.card?.brief && !!t.card?.text, 'the glowing spot does not say which kind it asks for and why'); await shot('51-spot-wants'); await tap(c.x, c.y); await wait(250); } }
   
   for (let i = 0; i < 500 && !((s = await st()).wave === 5 && s.phase === 'calm') && s.screen === 'play'; i++) await adv('spread', 1);
   await wait(500); res.thenAt = { wave: s.wave, phase: s.phase, status: s.status }; await shot('52-airway-then-fungus');
   for (let i = 0; i < 300 && !((s = await st()).wave >= 7) && s.screen === 'play'; i++) await adv('spread', 1); await wait(300); res.late = { status: s.status, prot: s.prot }; await shot('53-airway-late');
   await adv('spread', 900); await wait(1500); s = await st(); res.fillerEnd = { lost: s.result?.lost, wave: s.wave, went: await text('#endWent'), advice: await text('#endAdvice'), retry: await text('#endRetry') }; await shot('54-airway-loss-card');
   if (s.result?.lost && res.fillerEnd.retry) { await page.tap('#endRetry'); await wait(700); s = await st(); res.retryCard = s.card; must(s.phase === 'calm' && !!s.card?.text, 'the second chance does not say what to change'); await shot('55-retry-card'); }
+  // a full board that lacks an answer: the pool to change is ringed and the status line says so
+  for (let go = 0; go < 4 && !s.want?.swap; go++) { // the seed is new each time: on some the last rusher is not paid for before the capsules break through
+    await fresh(); await page.tap('#play'); await wait(400); await adv('sensible', 900); await wait(1500); await page.tap('#endNext'); await wait(600);
+    for (let i = 0; i < 200 && !(s = await st()).want?.swap && s.screen === 'play' && s.wave < 6; i++) await adv('only-rush', 1);
+  }
+  await wait(400); s = await st(); res.needSwap = { want: s.want, status: s.status, wave: s.wave, pools: s.pools?.map(p => p?.kind ?? '-').join(' ') }; must(!!s.want?.swap && (s.status ?? '').includes(`(${s.want.cost} `), 'a full board with no answer to what comes is not asked to change a pool, with the price'); await shot('56-need-swap');
 } catch (e) { bad.push('walk threw: ' + String(e).slice(0, 300)); }
 await browser.close(); server.close();
 console.log(JSON.stringify(res, null, 1)); console.log('errors', JSON.stringify(errs)); console.log('failed', JSON.stringify(bad));

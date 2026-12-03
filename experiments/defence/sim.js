@@ -228,8 +228,8 @@ export function act(s, a) {
   }
   if (a.t === 'swap') {
     if (!canSwap(s, a.n, a.kind)) { s.ev.push({ e: 'refuse', n: a.n, why: s.pools[a.n] && s.pools[a.n].kind !== a.kind && site.kinds.includes(a.kind) && canSell(s, a.n) ? 'protein' : 'swap', need: s.pools[a.n] ? swapCost(s.pools[a.n], a.kind) : 0 }); return false; }
-    const p = s.pools[a.n], cost = swapCost(p, a.kind), from = p.kind;
-    s.prot -= cost; s.stats.spent += cost; s.stats.swapped = (s.stats.swapped ?? 0) + 1;
+    const p = s.pools[a.n], cost = s.opts.swapFree ? 0 : swapCost(p, a.kind), from = p.kind; // swapFree, swapOpens, shortRetry: known-bad rules for check.mjs
+    s.prot -= cost; s.stats.spent += cost; s.stats.swapped = (s.stats.swapped ?? 0) + 1; if (s.opts.swapOpens) s.stats.opened++;
     clear(s, a.n); p.kind = a.kind; p.regen = 0; p.fire = 0; if (p.lv === 2) p.br = a.kind === 'help' ? 'a' : p.br ?? 'a';
     if (a.kind === 'eat') addCell(s, a.n, 'eat');
     if (a.kind === 'rush') for (let i = 0; i < 2; i++) addCell(s, a.n, 'rush');
@@ -618,6 +618,6 @@ export function retry(s) {
   if (!o || done(o)) return null;
   o.cp = s.cp; o.stats.retries = (s.stats.retries ?? 0) + 1;
   if (!s.opts.debtRetry) o.prot = Math.max(0, o.prot); // 0.3.2: a checkpoint stored by 0.3.1 after a piled call could hold less than nothing
-  if (o.next <= o.tick + TPS) o.next = o.tick + RETRY_CALM * TPS; // a few seconds to build before the wave comes again
+  if (o.next <= o.tick + TPS) o.next = o.tick + (s.opts.shortRetry ? 8 : RETRY_CALM) * TPS; // a few seconds to build before the wave comes again
   return o;
 }

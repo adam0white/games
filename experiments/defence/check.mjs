@@ -8,7 +8,7 @@
 // campaign runs under the round 2 key). 0.3.2: anyspot, feedwait, debtretry, shortfirst, oldland, aidspots (sim rules);
 // tapthrough, quiettap, onetapcamp, a4gap, a5gap, nomarrow, oldagain, campearly, holdstays (page rules).
 // 0.3.3: nosell, sellall, sellcool, nonames, noguide, flipbranch (sim and screen rules); nohold, quietrefuse, onetapsell,
-// guidemenu, nospare, oldcost (page rules). lateteach went with the rule it mutated (the crowd of three from wave 4).
+// guidemenu, nospare, oldcost, nobrief, nothen, onetapswap, noretrytip, nospotcard (page rules); swapfree, swapopens, shortretry (sim rules). lateteach went with the rule it mutated (the crowd of three from wave 4).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -215,6 +215,11 @@ if (mutate === 'nohold') swapIn('if (guided()) { guideHeld += dt; acc = 0; } els
 if (mutate === 'quietrefuse') swapIn("if (e.why === 'protein' && e.need > 0) toast(t('short', { need: e.need, have: s.prot, miss: e.need - s.prot }));", '');
 if (mutate === 'onetapsell') swapIn("if (pending.t !== 'sell') { pending = { t: 'sell' }; lastHud = ''; fx('preview', voice.select, null); return; }", '');
 if (mutate === 'guidemenu') swapIn("if (guideFrom === 'paused' && s && !done(s)) { show('play'); pause(); } else show('menu');", "show('menu');");
+if (mutate === 'nobrief') swapIn("if (s.wave === 0 && !s.opts.classic && hintsOn()) { const brief", "if (false) { const brief");
+if (mutate === 'nothen') swapIn("const thenList = () => { if (!hintsOn() || s.opts.classic) return null;", "const thenList = () => { if (true) return null;");
+if (mutate === 'onetapswap') swapIn("if (!(pending.t === 'swap' && pending.kind === k)) {", "if (false) {");
+if (mutate === 'noretrytip') swapIn("if (retryTip && s.phase === 'calm') return", "if (false) return");
+if (mutate === 'nospotcard') swapIn("if (w && w.n === sel && !w.swap && !w.mute && w.why !== 'host') return", "if (false) return");
 if (mutate === 'nospare') swapIn(": spare() ? t('spare') : '';", ": '';");
 if (mutate === 'oldcost') swapIn("signalFree(s) ? t('signalFree') : t('signalCostWord', { n: loose(Math.round(signalCost(s) * 10) / 10) })", "t(signalFree(s) ? 'signalFree' : 'holdWord')");
 if (mutate === 'onetapcamp') swapIn('if (campRefused && !(same && armed.camp)) {', 'if (false) {');
@@ -1407,12 +1412,26 @@ line('f15. the page: protein sitting unspent on a full, fully grown board is giv
   const gap = full(30); gap.run('act(s, { t: "sell", n: 0 }); s.ev.length = 0; s.prot = 30; lastHud = ""; hud();'); assert.notEqual(gap.text('statusLine'), 'spare');
 });
 line('f16. a second chance can be re-planned: it begins 20 s before its wave, the card says what the loss card said to change, and one sale and one change later the board is another one', () => {
-  const lost = retryFacts({}).lost, again = retry(lost);
+  const lost = retryFacts({}).lost; lost.opts = { ...lost.opts, ...opts }; const again = retry(lost);
   assert.equal(again.next - again.tick, 20 * TPS);
   const live = fromSave(JSON.parse(lost.cp)); live.cp = lost.cp; live.vit = 0.001;
   const p = page(live); p.fire('play:click'); lose(p); p.later(); p.fire('endRetry:click');
   assert.equal(p.state().phase, 'calm'); assert.equal(p.state().card.title, 'retryTitle'); assert.ok(p.state().card.text.length > 0, 'the card on a second chance says nothing');
   const n = p.state().pools.findIndex(Boolean); assert.ok(n >= 0); p.run(`s.prot += 40; act(s, { t: "sell", n: ${n} }); act(s, { t: "open", n: ${n}, kind: "eat" }); s.ev.length = 0;`); assert.equal(p.state().pools[n].kind, 'eat');
+});
+line('f17. a glowing spot says which kind it asks for and why, and on a full board the pool to change is ringed with the price; with hints off, or with the names off, neither is said; mutations nospotcard, nonames', () => {
+  // a threat that comes later and has no answer: three pools stand on the airway, none an Eater
+  const later = conf => { const p = page(newRun(3, {}, 'airway'), { conf }); p.fire('play:click'); p.run('s.prot = 99; act(s, { t: "open", n: 0, kind: "rush" }); act(s, { t: "open", n: 1, kind: "mark" }); act(s, { t: "open", n: 2, kind: "rush" }); s.ev.length = 0; s.wave = 3; s.phase = "calm"; s.next = s.tick + 400; wantAt = -99; lastHud = ""; hud();'); return p; };
+  const p = later({}), w = p.state().want;
+  assert.deepEqual([w.why, w.kind, w.later, p.state().pools[w.n]], ['fun', 'eat', true, null]); assert.equal(p.text('statusLine'), 'need_later');
+  p.fire('keydown', { key: String(w.n + 1) }); assert.equal(p.state().sel, w.n); assert.equal(p.state().card.text, 'spotWants');
+  const off = later({ hints: 'off' }); assert.equal(off.state().want, null); assert.notEqual(off.text('statusLine'), 'need_later');
+  // a full board of rushers on the airway before wave 6: capsules come and no Marker stands
+  const full = extra => { const p = page(newRun(3, {}, 'airway')); p.fire('play:click'); p.run(`${extra} s.prot = 99; for (let i = 0; i < s.pools.length; i++) act(s, { t: "open", n: i, kind: "rush" }); s.ev.length = 0; s.wave = 5; s.phase = "calm"; s.next = s.tick + 400; wantAt = -99; lastHud = ""; hud();`); return p; };
+  const f = full(mutate === "nonames" ? "s.opts.noNames = true;" : ""), c = f.state().want;
+  assert.ok(c && c.swap && c.kind === 'mark' && f.state().pools[c.n]?.kind === 'rush' && c.cost === sim.swapCost({ kind: 'rush', lv: 0 }, 'mark'), 'a full board with no Marker before the capsules is not asked to change');
+  assert.equal(f.text('statusLine'), 'need_swap');
+  const mute = full('s.opts.noNames = true;'); assert.equal(mute.state().want, null); assert.notEqual(mute.text('statusLine'), 'need_swap');
 });
 
 console.log(`\n${passed} passed, ${failed} failed${mutate ? ` (mutation: ${mutate})` : ''}`);
