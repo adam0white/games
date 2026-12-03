@@ -40,6 +40,12 @@ try {
   await page.tap('#p_eat'); await wait(250); await shot('05-preview-eat');
   await page.tap('#p_eat'); await wait(350); s = await st(); must(s.pools[5]?.kind === 'eat' && s.pending === null, 'the second tap did not place the pool');
   await wait(2500); s = await st(); res.story2 = s.card?.text; await shot('06-placed-wave-preview');
+  // 0.3.2: the card never lies over the wave chips, with a spot's panel open too
+  const clear = async name => { const q = await st(), f = await fits(); if (q.chipsTop !== null && f.card) must(f.card.y + f.card.h <= q.chipsTop + 1, `${name}: the card (bottom ${f.card.y + f.card.h}) covers the wave chips (top ${q.chipsTop})`); return q.chipsTop !== null && !!f.card; };
+  res.chipsClear = await clear('after the first pool'); await tap(s.niches[4].x, s.niches[4].y); await wait(350); res.chipsClearPanel = await clear('with a spot chosen'); await shot('06b-panel-and-chips');
+  // a tap on open ground with a card asked for only closes it; the next one moves the ring
+  { const h0 = s.things.hosts[0]; await tap(s.niches[4].x, s.niches[4].y); await wait(250); must((await st()).sel === null, 'a second tap on a spot did not close its panel'); await hold(h0.x, h0.y, 650); await wait(200); const a0 = await st(); const gx = s.view.ox + 120 * s.view.s, gy = s.view.oy + 470 * s.view.s;
+    if (a0.inspect) { await tap(gx, gy); await wait(250); const a1 = await st(); must(a1.inspect === null && a1.rest.x === a0.rest.x && a1.rest.y === a0.rest.y, 'a tap that closed a card moved the collector'); await tap(gx, gy); await wait(250); const a2 = await st(); must(a2.rest.x !== a0.rest.x || a2.rest.y !== a0.rest.y, 'a tap on open ground did not move the collector'); res.closeThenMove = true; await shot('06c-ring-moving'); } }
   // hold on a tissue cell, then on a gap: the card answers, the collector's order stands
   const host = s.things.hosts[0]; await hold(host.x, host.y, 650, async () => { res.inspectHost = (await st()).inspect; res.hostCard = (await st()).card?.text; await shot('07-hold-tissue'); });
   must(res.inspectHost === 'host', 'holding a tissue cell did not explain it');
@@ -57,7 +63,7 @@ try {
   s = await adv('sensible', 60); await wait(300); s = await st();
   if (s.sel === null) { const n = s.pools.findIndex(Boolean); await tap(s.niches[n].x, s.niches[n].y); await wait(300); }
   res.signalShown = await page.$eval('#p_signal', e => !e.hidden);
-  if (res.signalShown) { const [sx, sy] = await centre('#p_signal'); const z0 = (await st()).zones; await hold(sx, sy, 380, async () => { res.signalCard = (await st()).card?.text; await shot('12-signal-held'); }); await wait(200); must((await st()).zones === z0, 'letting go early still signalled'); await hold(sx, sy, 820); await wait(200); res.signalled = (await st()).zones > z0; await shot('13-signal-burning'); must(res.signalled, 'a full hold did not signal'); }
+  if (res.signalShown) { const [sx, sy] = await centre('#p_signal'); const z0 = (await st()).zones; res.signalLabel = await text('#p_signal'); await hold(sx, sy, 380, async () => { res.signalCard = (await st()).card?.text; await shot('12-signal-held'); }); await wait(200); must((await st()).zones === z0, 'letting go early still signalled'); res.shortTap = await text('#toast'); must(!!res.shortTap, 'a short tap on Signal said nothing'); await shot('12b-short-tap'); await hold(sx, sy, 1000); await wait(200); res.signalled = (await st()).zones > z0; await shot('13-signal-burning'); must(res.signalled, 'a full hold did not signal'); }
   // 3. pause, and the menu with a run waiting
   await page.tap('#pause'); await wait(400); await shot('14-paused'); must(await page.$eval('#card', e => e.hidden) && await page.$eval('#toast', e => e.hidden), 'a card or a toast lies over the pause screen'); await page.tap('#toMenu'); await wait(500); await shot('15-menu-run-waiting'); res.menuWaiting = await text('#play');
   // 4. the spread player on the gut: the end card says why

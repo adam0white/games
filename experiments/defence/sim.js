@@ -56,7 +56,7 @@ export const BREATH = { secs: 12, swing: 0.55 };
 const GATHER = 40;                      // rounds 1 to 3.0: the collector picks up drops this near its resting spot
 const RING = 110;                        // 0.3.1: it gathers everything inside this ring around its resting spot, and walks home by itself
 export const REST = [180, 404];         // where it rests before the player says otherwise
-export const FIRST_AFTER = 8, FIRST_CAP = 75; // the first wave comes this long after the first pool; with no pool, after the cap
+export const FIRST_AFTER = 12, FIRST_CAP = 75; // the first wave comes this long after the first pool; with no pool, after the cap
 const RETRY_CALM = 8;                   // a second chance begins this long before its wave
 const DROP_LIFE = 30, CARRY = 3, COLLECTOR_RATE = 1.6, COLLECTOR_TOP = 50;
 const FUNGUS_DRAG = 0.5;               // a held fungus moves at this share of its speed
@@ -148,7 +148,7 @@ export function newRun(seed = 1, opts = {}, siteId = 'gut') {
     pools: site.niches.map(() => null),
     cells: [], foes: [], puffs: [], drops: [], nets: [],
     hosts: site.hosts.map(([x, y, lane], i) => ({ x, y, lane, inf: 0, timer: HOST_EVERY * TPS * (0.4 + 0.15 * i), shed: 0, cleanse: 0 })),
-    col: opts.classic || opts.noEase ? { x: HOME.x, y: HOME.y - 30, ax: HOME.x, ay: HOME.y - 30, carry: 0 } : { x: HOME.x, y: HOME.y - 30, ax: (site.rest ?? REST)[0], ay: (site.rest ?? REST)[1], carry: 0 },
+    col: opts.classic || opts.noEase ? { x: HOME.x, y: HOME.y - 30, ax: HOME.x, ay: HOME.y - 30, carry: 0 } : { x: HOME.x, y: HOME.y - 30, ax: ((!opts.oldLand && site.rest) || REST)[0], ay: ((!opts.oldLand && site.rest) || REST)[1], carry: 0 },
     mem: { bac: 0, vir: 0, fun: 0, cap: 0, clu: 0 },
     stats: { gathered: 0, spent: 0, bound: 0, leaks: 0, burned: 0, signals: 0, infectedSecs: 0, leakBy: { bac: 0, vir: 0, fun: 0 }, scars: 0, called: 0, cleansed: 0, cleared: 0, opened: 0, grown: 0, firstOpen: null, waveAt: [], leakLane: [], leakWave: [], faded: 0, retries: 0, split: 0 },
     cp: null, ev: [],
@@ -158,8 +158,10 @@ export const done = s => s.phase === 'won' || s.phase === 'lost';
 export const vitOf = s => siteFor(s).vit;
 
 // ---------------------------------------------------------------- inputs
-export function canOpen(s, n, kind) { const site = siteFor(s); return !done(s) && n >= 0 && n < site.niches.length && !s.pools[n] && site.kinds.includes(kind) && s.prot >= COST[kind]; }
+export function canOpen(s, n, kind) { const site = siteFor(s); return !done(s) && (Number.isInteger(n) || !!s.opts.anySpot) && n >= 0 && n < site.niches.length && !s.pools[n] && site.kinds.includes(kind) && s.prot >= COST[kind]; }
 export const branching = s => !!siteFor(s).branches && !s.opts.classic && !s.opts.noBranch;
+// The cheapest thing the board still offers: a rusher pool while a spot is empty, else (0.3.2) the smallest growth. Null when nothing is left.
+export function cheapest(s) { if (s.pools.some(p => !p)) return COST.rush; if (s.opts.aidSpots || !siteFor(s).aid?.[2]) return null; const g = s.pools.filter(p => p && p.lv < 2).map(p => GROW[p.lv]); return g.length ? Math.min(...g) : null; }
 export function canGrow(s, n) { const p = s.pools[n]; return !done(s) && !!p && p.lv < 2 && s.prot >= GROW[p.lv]; }
 export const PILE = 4; // protein for calling the next wave on top of the one on the board
 // 0.3.1: once every pathogen of a wave has walked in, the next wave can be called on top of it (a real risk, well paid).
@@ -259,7 +261,10 @@ export function step(s) {
   waves(s);
   // the teaching place never leaves a newcomer with nothing to do: in its first waves, a stretch of `aid[1]` seconds
   // with an empty spot and less than the cheapest pool costs ends with the marrow making the protein up to that cost
-  { const aid = eased(s) && !s.opts.noAid && siteFor(s).aid; if (aid && s.wave >= 1 && s.wave <= aid[0] && s.prot < COST.rush && s.pools.some(p => !p)) { s.dry = (s.dry ?? 0) + 1; if (s.dry >= aid[1] * TPS) { s.ev.push({ e: 'aid', n: COST.rush - s.prot }); s.stats.aid = (s.stats.aid ?? 0) + COST.rush - s.prot; s.prot = COST.rush; s.dry = 0; } } else if (s.dry) s.dry = 0; }
+  // First aid (sites.js `aid`: [last wave, seconds]): in a place's early waves, after that long with nothing affordable
+  // (no spot to open, no pool to grow), protein is topped up to the cheapest of them. 0.3.2: it counts growths too.
+  { const aid = eased(s) && !s.opts.noAid && !oldLand(s) && siteFor(s).aid, least = aid && s.wave >= 1 && s.wave <= aid[0] ? cheapest(s) : null;
+    if (least !== null && s.prot < least) { s.dry = (s.dry ?? 0) + 1; if (s.dry >= aid[1] * TPS) { s.ev.push({ e: 'aid', n: least - s.prot }); s.stats.aid = (s.stats.aid ?? 0) + least - s.prot; s.prot = least; s.dry = 0; } } else if (s.dry) s.dry = 0; }
   const finalWaveCleared = s.phase === 'wave' && s.wave >= waveCount(s) && !s.queue.length && !s.foes.length;
   hosts(s);
   foes(s);
@@ -291,12 +296,12 @@ export function nextWave(s) {
 export const waiting = s => eased(s) && s.wave === 0 && s.phase === 'calm' && s.stats.opened === 0 && s.tick < FIRST_CAP * TPS;
 function waves(s) {
   // the first wave waits for the first pool (a newcomer reads before anything walks in); with no pool it comes anyway
-  if (waiting(s)) s.next = Math.max(s.next, s.tick + FIRST_AFTER * TPS);
+  if (waiting(s)) s.next = Math.max(s.next, s.tick + (s.opts.shortFirst ? 8 : FIRST_AFTER) * TPS);
   if ((s.phase === 'calm' && s.tick >= s.next) || s.early) {
     const over = !!s.early; delete s.early;
     // the second chance goes back to here: the moment before this wave, with the protein held then. A wave called on
     // top of another goes back to the moment before the call: the call's protein is not kept.
-    if (modern(s)) { s.cp = null; const snap = toSave(s); if (over) { snap.prot -= PILE; snap.stats.called--; snap.stats.piled--; } s.cp = JSON.stringify(snap); }
+    if (modern(s)) { s.cp = null; const snap = toSave(s); if (over) { snap.prot = s.opts.debtRetry ? snap.prot - PILE : Math.max(0, snap.prot - PILE); snap.stats.called--; snap.stats.piled--; } s.cp = JSON.stringify(snap); }
     const site = siteFor(s), w0 = wavesOf(s)[s.wave], w = s.opts.noSurge && site.surge && s.wave === waveCount(s) - 1 ? w0.slice(0, -1) : w0, g = GRADE.at(site.base + s.wave, { pace: 1 }), open = openLanes(s, s.wave);
     s.queue = [];
     for (const [k, n, lane, gap, off, hpf = 1] of w) for (let i = 0; i < n; i++) {
@@ -327,7 +332,8 @@ function hosts(s) {
   const G = geo(s.site);
   for (const [i, h] of s.hosts.entries()) {
     if (!h.inf) {
-      if (--h.timer <= 0) { h.timer = feedOf(s) * TPS; s.drops.push({ id: s.id++, x: h.x + (rand(s) - 0.5) * 20, y: h.y + 16, age: 0 }); s.ev.push({ e: 'feed', h: i }); }
+      if (waiting(s) && !s.opts.feedWait) { /* 0.3.2: nothing is fed while the first wave waits for the first pool */ }
+      else if (--h.timer <= 0) { h.timer = feedOf(s) * TPS; s.drops.push({ id: s.id++, x: h.x + (rand(s) - 0.5) * 20, y: h.y + 16, age: 0 }); s.ev.push({ e: 'feed', h: i }); }
       continue;
     }
     s.stats.infectedSecs += DT; // a taken or scarred cell: lost cell-seconds
@@ -501,10 +507,12 @@ function collector(s) {
   if (c.carry && Math.hypot(c.x - HOME.x, c.y - HOME.y) <= HOME.r) { s.prot += c.carry; s.stats.gathered += c.carry; s.ev.push({ e: 'unload', n: c.carry }); c.carry = 0; }
 }
 // Speed factor, load and pick-up distance: the teaching place sets its own (sites.js `col`); elsewhere the round 3 numbers.
-const colOf = s => siteFor(s).col ?? [1, CARRY, 16];
+// (`oldLand`: a test switch, the later places as they were before 0.3.2: the small ring, the slow collector, no first aid.)
+const oldLand = s => !!s.opts.oldLand && s.site !== 'gut';
+const colOf = s => (!oldLand(s) && siteFor(s).col) || [1, CARRY, 16];
 export const carryOf = s => eased(s) ? colOf(s)[1] + (has(s, 'deep') ? (colOf(s)[1] > CARRY ? 2 : 1) : 0) : has(s, 'deep') ? TRAIT.deep : CARRY;
 export const COLLECTOR = { rate: COLLECTOR_RATE, top: COLLECTOR_TOP, carry: CARRY, dropLife: DROP_LIFE, gather: GATHER, ring: RING };
-export const ringOf = s => eased(s) ? siteFor(s).ring ?? RING : GATHER;
+export const ringOf = s => eased(s) ? (!oldLand(s) && siteFor(s).ring) || RING : GATHER;
 
 // What the page's cards show: the real numbers of a pool of this kind at this level and branch.
 export function poolFacts(kind, lv = 0, br = 'a') {
@@ -514,6 +522,9 @@ export function poolFacts(kind, lv = 0, br = 'a') {
   if (kind === 'mark') return { range, every: markEvery(p), tag: isB(p) ? MARK.cloudTag : MARK.tag, cloud: isB(p) ? MARK.cloudR : 0 };
   return { range: HELP.range[lv], rate: HELP.rate[lv] };
 }
+// Seconds until a taken tissue cell scars (null when it is not taken): the rest of its incubation, then its sheds.
+export function scarIn(s, h) { if (h.inf !== 1 && h.inf !== 2) return null; const all = modern(s) ? siteFor(s).sheds ?? SHEDS : SHEDS; return (h.shed + (h.inf === 1 ? all : Math.max(0, all - h.sheds)) * SHED_EVERY * TPS) / TPS; }
+export const SCAR_COST = SCAR;
 export const signalFree = s => !!s && !!s.opts.teach && modern(s) && s.stats.signals === 0;
 export const signalCost = s => signalFree(s) ? 0 : HOT.burn * (s && has(s, 'cool') ? TRAIT.cool : 1) * signalSecs(s);
 
@@ -568,6 +579,7 @@ export function retry(s) {
   let o = null; try { o = fromSave(JSON.parse(s.cp)); } catch { return null; }
   if (!o || done(o)) return null;
   o.cp = s.cp; o.stats.retries = (s.stats.retries ?? 0) + 1;
+  if (!s.opts.debtRetry) o.prot = Math.max(0, o.prot); // 0.3.2: a checkpoint stored by 0.3.1 after a piled call could hold less than nothing
   if (o.next <= o.tick + TPS) o.next = o.tick + RETRY_CALM * TPS; // a few seconds to build before the wave comes again
   return o;
 }

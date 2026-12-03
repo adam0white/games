@@ -44,7 +44,7 @@ export const SITES = {
   // 2. The airway: one long path with three bends. The breath pushes and stalls what walks it; capsules need a mark
   // before anything can hold them; the second growth is a choice of two.
   airway: {
-    id: 'airway', n: 2, base: 1, vit: 22, prot: 7, firstAt: 15, calm: 14, signalFrom: 1, pile: true, surge: true,
+    id: 'airway', n: 2, base: 1, vit: 22, prot: 7, firstAt: 15, calm: 14, signalFrom: 1, pile: true, surge: true, ring: 170, rest: [200, 330], col: [1.4, 3, 20], aid: [4, 10, true],
     kinds: ['eat', 'rush', 'mark'], branches: true, rule: 'breath', third: 'calm',
     foes: ['bac', 'cap', 'vir', 'fun'],
     lanes: [[[70, 30], [70, 120], [290, 170], [290, 262], [70, 318], [70, 402], [250, 458], [250, 610]]],
@@ -57,15 +57,16 @@ export const SITES = {
       [['vir', 8, 0, 1.4, 0], ['bac', 6, 0, 2, 3]],
       [['bac', 14, 0, 1.1, 0], ['cap', 6, 0, 2.6, 4]],
       [['cap', 11, 0, 1.7, 0], ['vir', 9, 0, 1.2, 5]],
-      [['bac', 24, 0, 0.75, 0], ['cap', 9, 0, 2.1, 6]],
-      [['fun', 1, 0, 1, 2], ['cap', 13, 0, 1.45, 0], ['bac', 11, 0, 1.1, 6]],
-      [['fun', 1, 0, 1, 0], ['bac', 22, 0, 0.8, 2], ['cap', 13, 0, 1.35, 4], ['vir', 11, 0, 1, 8], ['bac', 8, 0, 0.45, 20]],
+      // 0.3.2: with the fairer economy (the wide ring, first aid) the last three waves each send one more of each kind
+      [['bac', 25, 0, 0.75, 0], ['cap', 10, 0, 2.1, 6]],
+      [['fun', 1, 0, 1, 2], ['cap', 14, 0, 1.45, 0], ['bac', 12, 0, 1.1, 6]],
+      [['fun', 1, 0, 1, 0], ['bac', 23, 0, 0.8, 2], ['cap', 14, 0, 1.35, 4], ['vir', 12, 0, 1, 8], ['bac', 8, 0, 0.45, 20]],
     ],
   },
   // 3. Skin, a scraped knee: three gaps. The wound knits from the edges, so the left gap closes after wave 3 and the
   // right one after wave 6. Clusters break into small ones under a rusher's burst; the helper cell arrives.
   skin: {
-    id: 'skin', n: 3, base: 1, vit: 24, prot: 9, firstAt: 15, calm: 14, signalFrom: 1, pile: true,
+    id: 'skin', n: 3, base: 1, vit: 24, prot: 9, firstAt: 15, calm: 14, signalFrom: 1, pile: true, ring: 170, col: [1.4, 3, 20], aid: [4, 10],
     kinds: ['eat', 'rush', 'mark', 'help'], branches: true, rule: 'knit', third: 'clean',
     foes: ['bac', 'clu', 'vir', 'cap', 'fun'],
     lanes: [

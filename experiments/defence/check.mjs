@@ -5,7 +5,8 @@
 // nobranch, notraits, nobreath, noease, noaid, looseaim, markhit, nostack, helpall, nopile, notrade (sim rules); a1 to a5
 // (page rules of the 0.3.1 code review); unversioned (loaders that skip the version); nolock (round 2 runs on the
 // new waves); noretry (no second chance); onetap (the page places a pool on the first tap); oldkey (the page saves
-// campaign runs under the round 2 key).
+// campaign runs under the round 2 key). 0.3.2: anyspot, feedwait, debtretry, shortfirst, oldland, aidspots (sim rules);
+// tapthrough, quiettap, lateteach, onetapcamp, a4gap, a5gap, nomarrow (page rules).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -17,7 +18,7 @@ import {
 import { PLANNED } from './sites.js';
 import * as camp from './campaign.js';
 import * as explain from './explain.js';
-import { play, summary, drive, botFor, OPTS, SWAPS } from './bots.mjs';
+import { play, summary, drive, botFor, OPTS, SWAPS, twice } from './bots.mjs';
 import { tables } from './words.js';
 
 const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) ?? '').split('=')[1];
@@ -204,8 +205,15 @@ const swapIn = (from, to) => { assert.ok(source.includes(from), `mutation ${muta
 if (mutate === 'a1') swapIn('if (!live || (armed && armed.button === button', 'if (true || (armed && armed.button === button');
 if (mutate === 'a2') swapIn("if (s === completed && screen === 'play') show('end');", "if (s === completed) show('end');");
 if (mutate === 'a3') swapIn("if (canRetry(s) && opts.get('retry') === 'on' && ownsCheckpoint()) writeCheckpoint(s); else forget();", 'forget();');
-if (mutate === 'a4') { swapIn('catch (err) { console.error(err); return null; } };', "catch (err) { write(RUN_KEY, 'null'); return null; } };"); swapIn('const storeCamp = () => { if (!campRefused) writeJson', 'const storeCamp = () => { writeJson'); }
-if (mutate === 'a5') { swapIn('if (read(RUN_KEY) === checkpoint && read(SAVE_KEY) === oldSeen) return;', 'if (read(RUN_KEY) === checkpoint) return;'); swapIn('if (readJson(SAVE_KEY, null) !== null && read(SAVE_KEY) === oldSeen) {', 'if (readJson(SAVE_KEY, null) !== null) {'); }
+if (mutate === 'a4') { swapIn('catch (err) { console.error(err); return null; } };', "catch (err) { write(RUN_KEY, 'null'); return null; } };"); swapIn('  if (campRefused) return;\n  if (there) C = camp.merge(C, there);', '  if (there) C = camp.merge(C, there);'); }
+if (mutate === 'a5') { swapIn('if (read(RUN_KEY) === checkpoint && read(SAVE_KEY) === oldSeen) return;', 'if (read(RUN_KEY) === checkpoint) return;'); swapIn('if (readJson(SAVE_KEY, null) !== null && read(SAVE_KEY) === oldSeen && (tookOld || parse(oldSeen, fromOldSave) === null)) {', 'if (readJson(SAVE_KEY, null) !== null) {'); }
+if (mutate === 'tapthrough') swapIn("  if (asked) { lastHud = ''; return; }\n", '');
+if (mutate === 'quiettap') swapIn("else { endHold(); toast(t('signal')); rec.event('signal_short', { wave: s?.wave ?? 0 });", 'else { endHold();');
+if (mutate === 'lateteach') swapIn('CROWD_LATE = 3', 'CROWD_LATE = 9');
+if (mutate === 'onetapcamp') swapIn('if (campRefused && !(armed && armed.camp', 'if (false && !(armed && armed.camp');
+if (mutate === 'a4gap') swapIn('  if (there) C = camp.merge(C, there);\n', '');
+if (mutate === 'a5gap') swapIn(' && (tookOld || parse(oldSeen, fromOldSave) === null)) {', ') {');
+if (mutate === 'nomarrow') swapIn("$('endMarrow').hidden = !(r.won && (newTraits.length > 0 || free));", "$('endMarrow').hidden = true;");
 if (mutate === 'oldkey') swapIn('if (write(RUN_KEY, value)) { checkpoint = value; runRefused = false; }', 'if (write(SAVE_KEY, value)) { checkpoint = value; runRefused = false; }');
 const leave = readFileSync(new URL('../kit/pause.js', import.meta.url), 'utf8').replace(/^export /gm, '');
 function page(initial, { old = null, conf = {}, store = {} } = {}) {
@@ -337,7 +345,10 @@ line('A4. a stored value the page refuses (newer, damaged, or breaking on its fi
   assert.match(c.text('leftNote'), /refused/);
   c.fire('play:click'); c.run('for (let i = 0; i < 40; i++) { step(s); for (const e of s.ev) handle(e); s.ev.length = 0; }'); c.fire('pagehide');
   assert.equal(c.data.get(camp.CAMPAIGN_KEY), newer, 'going on with a run wrote over a campaign this page could not read');
-  const n = page(null, { store: { [camp.CAMPAIGN_KEY]: newer } }); n.fire('play:click'); assert.notEqual(n.data.get(camp.CAMPAIGN_KEY), newer);
+  // 0.3.2: one tap never writes over it; the menu says what a second tap would do, and that second tap starts over it
+  const n = page(null, { store: { [camp.CAMPAIGN_KEY]: newer } }); n.fire('play:click');
+  assert.deepEqual([n.state().screen, n.data.get(camp.CAMPAIGN_KEY)], ['menu', newer], 'one tap wrote over a campaign this page could not read'); assert.match(n.text('menuWarn'), /campOver/);
+  n.fire('play:click'); assert.equal(n.state().screen, 'play'); assert.notEqual(n.data.get(camp.CAMPAIGN_KEY), newer);
 });
 line('A5. mixed builds: a round 2 run another tab stored after this page loaded is found before a new run begins, and its key is never set to null under that tab', () => {
   const sv = LOCK.saves[0], raw = JSON.stringify(sv.save), later2 = JSON.stringify({ ...sv.save, tick: sv.save.tick + 99 });
@@ -356,13 +367,13 @@ line('A6. the collector cannot be sent to a point that is not a number: the orde
   }
   const ok = newRun(1, opts); assert.equal(act(ok, { t: 'aim', x: '120', y: 300 }), true); assert.deepEqual([ok.col.ax, ok.col.ay], [120, 300]);
 });
-line('0. a run and a campaign saved by 0.3.0 (fixtures/r3-*.json) load, go on and finish under 0.3.1; the page continues them', () => {
-  for (const id of ['airway', 'skin']) {
-    const raw = R3(`r3-run-${id}`), run = fromSave(JSON.parse(raw));
-    assert.ok(run, `${id}: the 0.3.0 run did not load`); assert.deepEqual([run.site, run.wave], [id, 4]);
+line('0. a run and a campaign saved by 0.3.0 and a run saved by 0.3.1 mid-wave (fixtures/r3-*.json, r31-*.json) load, go on and finish under 0.3.2; the page continues them', () => {
+  for (const [id, name, wave] of [['airway', 'r3-run-airway', 4], ['skin', 'r3-run-skin', 4], ['airway', 'r31-run-airway', 3], ['skin', 'r31-run-skin', 4]]) {
+    const raw = R3(name), run = fromSave(JSON.parse(raw));
+    assert.ok(run, `${name}: the run did not load`); assert.deepEqual([run.site, run.wave], [id, wave]);
     drive(run, 'sensible', 900 * TPS); assert.ok(done(run)); const r = result(run); assert.ok(Number.isFinite(r.kept) && r.kept >= 0 && r.kept <= 1);
     const p = page(null, { store: { [RUN_KEY]: raw, [camp.CAMPAIGN_KEY]: R3('r3-campaign') } }); p.fire('play:click');
-    assert.deepEqual([p.state().screen, p.state().site, p.state().wave, p.state().marks], ['play', id, 4, 4]);
+    assert.deepEqual([p.state().screen, p.state().site, p.state().wave, p.state().marks], ['play', id, wave, 4]);
     p.run('for (let i = 0; i < 200; i++) { step(s); for (const e of s.ev) handle(e); s.ev.length = 0; }'); p.fire('pagehide'); assert.ok(fromSave(JSON.parse(p.data.get(RUN_KEY))));
   }
   const c = camp.load(JSON.parse(R3('r3-campaign'))); assert.ok(c); assert.equal(camp.marksTotal(c), 4); assert.ok(camp.held(c, 'gut') && camp.held(c, 'airway'));
@@ -524,8 +535,12 @@ line('16. a tap on a pathogen or a tissue cell shows its card at once and moves 
   assert.equal(state().inspect, 'host'); assert.match(state().card.more, /i_host_noreach/); assert.deepEqual(state().rest, rest0);
   assert.equal(run('JSON.stringify(toSave(s))'), before);
   fire('c:pointerup', { pointerId: 2 });
-  // open field: the ring moves at once; a finger that stays asks what is there (home, here)
+  // 0.3.2: with that card open, a tap on open ground only closes it; nothing moves
   const home = run('JSON.stringify(HOME)'), H = JSON.parse(home);
+  fire('c:pointerdown', { clientX: H.x, clientY: H.y - 2 + oy, pointerId: 9, preventDefault: noop }); fire('c:pointerup', { pointerId: 9 });
+  assert.equal(state().inspect, null, 'the tap did not close the card'); assert.deepEqual(state().rest, rest0, 'the tap that closed a card moved the collector');
+  assert.equal(run('JSON.stringify(toSave(s))'), before);
+  // open field with nothing open: the ring moves at once; a finger that stays asks what is there (home, here)
   fire('c:pointerdown', { clientX: H.x, clientY: H.y - 2 + oy, pointerId: 3, preventDefault: noop });
   assert.ok(Math.hypot(state().rest.x - H.x, state().rest.y - (H.y - 2)) < 0.01, 'the tap did not move the ring at once');
   const mid = run('JSON.stringify(toSave(s))');
@@ -564,7 +579,7 @@ line('17. everything the page sends to the lab is a number, a boolean or a short
 });
 
 line('a signal resolves on release at the threshold and ignores other pointers', () => {
-  for (const [event, ms, zones] of [['pointerup', 699, 0], ['pointerup', 701, 1], ['pointercancel', 701, 0]]) {
+  for (const [event, ms, zones] of [['pointerup', 799, 0], ['pointerup', 801, 1], ['pointercancel', 801, 0]]) {
     const s = newRun(1); s.wave = 3; act(s, { t: 'open', n: 0, kind: 'eat' });
     const { fire, state, time } = page(s);
     fire('play:click'); fire('keydown', { key: '1' });
@@ -837,8 +852,9 @@ line('e4. a second loss is told something else, and something concrete: the path
     const s = play(bot, seed, opts, { site: id }), r = result(s); if (!r.lost) continue; runs++;
     const first = explain.advise(r), second = explain.advise(r, first.map(a => a.key));
     assert.ok(second.length >= 1 && second.length <= 2);
-    const all = explain.advise(r, ['zz']).length + first.length;   // only when nothing else is left may a line come twice
-    if (all > first.length + 1 || second.some(a => !first.some(b => b.key === a.key))) assert.ok(!second.every(a => first.some(b => b.key === a.key)), `${id} ${bot} ${seed}: the second loss heard only ${second.map(a => a.key)} again`);
+    // only when nothing else is left may a line come twice (0.3.2: said exactly; two lines that are all there is may repeat)
+    const other = explain.advise(r, ['zz']).some(a => !first.some(b => b.key === a.key));
+    if (other || second.some(a => !first.some(b => b.key === a.key))) assert.ok(!second.every(a => first.some(b => b.key === a.key)), `${id} ${bot} ${seed}: the second loss heard only ${second.map(a => a.key)} again`);
     const w = second.find(a => a.key.startsWith('where_')); if (!w) continue; named++;
     assert.equal(second[0], w, 'the concrete line comes first');
     assert.ok(r.leakAt[`${w.foe}|${w.lane}`] >= 2, `${id} ${bot} ${seed}: named a path that did not leak`);
@@ -1025,6 +1041,127 @@ line('words: scientific names of cells are written only in the field guide (show
 });
 line('words: no line of story or advice gives health advice (no "should", "doctor", "medicine", "wash your")', () => {
   for (const [k, v] of Object.entries(tables.en)) assert.ok(!/\b(should|doctor|medicine|treat|cure|wash your|see a)\b/i.test(v), `${k}: ${v}`);
+});
+
+// ---------------------------------------------------------------- 0.3.2: the step from place 1 to place 2
+line('z1. a pool cannot be opened at a spot that is not a whole number: the order is refused and nothing is paid', () => {
+  for (const n of [1.5, '2', NaN, null, 0.0001]) { const s = newRun(1, opts); s.prot = 30; let ok = null; assert.doesNotThrow(() => { ok = act(s, { t: 'open', n, kind: 'rush' }); }); assert.equal(ok, false, `spot ${n} was taken`); assert.equal(s.prot, 30); assert.ok(!s.pools.some(Boolean)); for (let i = 0; i < 40; i++) step(s); }
+});
+line('z2. nothing is fed while the first wave waits for the first pool: a minute of waiting earns no protein on any place', () => {
+  for (const id of ORDER) {
+    const s = newRun(1, opts, id), p0 = s.prot; for (let i = 0; i < 70 * TPS; i++) step(s);
+    assert.ok(sim.waiting(s), `${id}: the wave did not wait`); assert.equal(s.drops.length, 0, `${id}: ${s.drops.length} protein lay on the ground`); assert.equal(s.prot, p0);
+    act(s, { t: 'open', n: SITES[id].crossing[1], kind: 'rush' }); let fed = 0; for (let i = 0; i < 40 * TPS; i++) { step(s); fed += s.ev.filter(e => e.e === 'feed').length; s.ev.length = 0; }
+    assert.ok(fed > 0, `${id}: no cell fed once the first pool stood`);
+  }
+});
+line('z3. the first wave comes at least 12 s after the first pool, however late that pool is opened', () => {
+  for (const id of ORDER) for (const wait of [2, 14, 30, 74]) {
+    const s = newRun(1, opts, id); for (let i = 0; i < wait * TPS; i++) step(s);
+    act(s, { t: 'open', n: SITES[id].crossing[1], kind: 'rush' }); const t0 = s.tick; while (s.wave < 1 && s.tick < t0 + 200 * TPS) step(s);
+    assert.ok(s.wave === 1 && (s.tick - t0) / TPS >= 12, `${id}, pool at ${wait} s: the wave came ${((s.tick - t0) / TPS).toFixed(1)} s after it`);
+  }
+});
+line('z4. a second chance never starts below 0 protein: not from a call piled on a wave whose bonus was spent at once, not from a checkpoint 0.3.1 stored', () => {
+  const start = () => { const s = newRun(3, opts, 'airway'); s.prot = 40; act(s, { t: 'open', n: SITES.airway.crossing[1], kind: 'rush' }); while (s.wave < 2) step(s); s.ev.length = 0; return s; };
+  const s = start(); while (!sim.piling(s) && s.tick < 400 * TPS) step(s);
+  assert.ok(sim.piling(s), 'no moment to pile a call'); s.prot = 0; assert.ok(act(s, { t: 'call' })); assert.equal(s.prot, sim.PILE);
+  const free = s.pools.findIndex(p => !p); s.prot = COST.rush; assert.ok(act(s, { t: 'open', n: free, kind: 'rush' })); assert.equal(s.prot, 0); step(s);
+  assert.ok(JSON.parse(s.cp).prot >= 0, `the checkpoint holds ${JSON.parse(s.cp).prot} protein`);
+  const old = start(), snap = JSON.parse(old.cp); snap.prot = -4; old.cp = JSON.stringify(snap); old.vit = 0; old.phase = 'lost';
+  const again = retry(old); assert.ok(again, 'a checkpoint an older build stored no longer loads'); assert.ok(again.prot >= 0, `the second chance starts with ${again.prot} protein`);
+  for (let i = 0; i < 20 * TPS; i++) step(again);
+});
+line('z5. first aid on the airway counts growths: a full board with no growth affordable for 10 s in waves 1 to 4 is topped up to the cheapest growth; not on the gut, not in wave 5', () => {
+  const full = (id, wave) => { const s = newRun(3, opts, id); for (const n of SITES[id].niches.keys()) { s.prot = 9; act(s, { t: 'open', n, kind: 'rush' }); } assert.ok(s.pools.every(Boolean)); s.wave = wave; s.prot = 0; s.next = 1e9; s.phase = 'calm'; s.queue = []; s.ev.length = 0; return s; };
+  const dry = s => { let aid = 0; for (let i = 0; i < 11 * TPS; i++) { s.drops.length = 0; s.col.carry = 0; s.next = 1e9; step(s); aid += s.ev.filter(e => e.e === 'aid').reduce((n, e) => n + e.n, 0); s.ev.length = 0; } return aid; };
+  assert.equal(dry(full('airway', 3)), sim.GROW[0]); assert.equal(dry(full('gut', 3)), 0, 'the gut made up a growth'); assert.equal(dry(full('airway', 5)), 0, 'first aid in wave 5');
+});
+line('z6. a taken cell says when it scars: the count the page shows is the tick the sim scars it', () => {
+  for (const id of ORDER) {
+    const s = going(id, 2); s.next = 1e9; const h = s.hosts[0]; h.inf = 1; h.shed = 7 * TPS; const t0 = s.tick, said = sim.scarIn(s, h);
+    assert.ok(said > 0); while (h.inf !== 3 && s.tick < t0 + 200 * TPS) { step(s); if (h.inf === 1 || h.inf === 2) assert.ok(Math.abs(sim.scarIn(s, h) - (said - (s.tick - t0) / TPS)) <= 0.11, `${id}: the count jumped`); }
+    assert.ok(Math.abs((s.tick - t0) / TPS - said) <= 0.11, `${id}: said ${said} s, scarred after ${(s.tick - t0) / TPS} s`); assert.equal(sim.scarIn(s, h), null);
+  }
+});
+line('z6. a cell and the eaters: which eater pools reach it is what the sim uses, and with none the card names the nearest spot', () => {
+  const s = going('airway', 2), i = 0, h = s.hosts[i];
+  assert.equal(explain.hostReach(s, i).state, 'spot'); const n = explain.hostReach(s, i).spot; assert.ok(Number.isInteger(n) && !s.pools[n]);
+  s.prot = 30; act(s, { t: 'open', n, kind: 'eat' }); s.next = 1e9; const r = explain.hostReach(s, i); assert.deepEqual([r.state, r.pools], ['eater', [n]]);
+  h.inf = 1; h.shed = 7 * TPS; for (let k = 0; k < 30 * TPS && h.inf; k++) step(s); assert.equal(h.inf, 0, 'the eater the card named did not clean the cell');
+  const p = page(going('airway', 2)); p.fire('play:click'); p.run('s.hosts[0].inf = 1; s.hosts[0].shed = 140;');
+  const v = p.state().view; p.fire('c:pointerdown', { clientX: v.ox + SITES.airway.hosts[0][0] * v.s, clientY: v.oy + SITES.airway.hosts[0][1] * v.s, pointerId: 1, preventDefault: noop });
+  assert.match(p.state().card.more, /i_host_in/); assert.match(p.state().card.more, /i_host_noreach/);
+});
+line('z7. the campaign of two tabs is joined, never written over: marks, plays and the guide only add; this page keeps its own traits', () => {
+  const a = camp.fresh(), b = camp.fresh();
+  camp.record(a, { site: 'gut', won: true, kept: 0.5, marks: { held: true, whole: false, third: false } }); camp.toggleTrait(a, 'quick'); camp.see(a, ['eat']);
+  camp.record(b, { site: 'gut', won: true, kept: 0.9, marks: { held: true, whole: true, third: false } }); camp.record(b, { site: 'airway', won: true, kept: 0.7, marks: { held: true, whole: true, third: true } }); camp.toggleTrait(b, 'keen'); camp.see(b, ['bac']);
+  const m = camp.merge(a, b);
+  assert.deepEqual([camp.marksTotal(m), m.sites.gut.best, m.sites.gut.plays, m.runs, camp.chosen(m), Object.keys(m.seen).sort()], [5, 0.9, 1, 2, ['quick'], ['bac', 'eat']]);
+  assert.deepEqual(camp.load(JSON.parse(JSON.stringify(m))), m); assert.deepEqual(camp.merge(m, camp.fresh()), m);
+});
+line('z7. the page: a campaign another tab stored after this page loaded is still there after this page saves (no storage event needed)', () => {
+  const p = page(null); p.fire('play:click');
+  const other = camp.fresh(); camp.record(other, { site: 'gut', won: true, kept: 0.9, marks: { held: true, whole: true, third: true } }); p.data.set(camp.CAMPAIGN_KEY, JSON.stringify(other));
+  p.run('meet(["rush"], true); storeCamp();'); lose(p); p.later();
+  const stored = camp.load(JSON.parse(p.data.get(camp.CAMPAIGN_KEY))); assert.equal(camp.marksTotal(stored), 3, 'the other tab\'s marks were written over'); assert.equal(p.state().marks, 3);
+  // and one this page cannot read, stored after load, is refused from then on: never written over
+  const q = page(null); q.fire('play:click'); const newer = '{"v":99,"sites":{}}'; q.data.set(camp.CAMPAIGN_KEY, newer); lose(q); q.later(); q.fire('endAgain:click');
+  assert.equal(q.data.get(camp.CAMPAIGN_KEY), newer);
+});
+line('z8. mixed builds: while a lost campaign run waits for its second chance, an old tab\'s round 2 run is never set to null by Again; it loads once the campaign run is gone', () => {
+  const sv = LOCK.saves[0], raw = JSON.stringify(sv.save), later2 = JSON.stringify({ ...sv.save, tick: sv.save.tick + 99 });
+  const lost = page(going('gut', 2)); lost.fire('play:click'); lose(lost); lost.later(); const waitingRun = lost.data.get(RUN_KEY);
+  assert.ok(waitingRun && waitingRun !== 'null', 'no lost run was kept for its second chance');
+  for (const [name, change] of [['there at load', false], ['stored after load', true]]) {
+    const p = page(null, { store: { [RUN_KEY]: waitingRun }, old: raw });
+    assert.equal(p.state().screen, 'end'); if (change) p.data.set(SAVE_KEY, later2);
+    p.fire('endAgain:click'); assert.equal(p.state().screen, 'play');
+    assert.equal(p.data.get(SAVE_KEY), change ? later2 : raw, `${name}: Again set the old tab's run to null`);
+    const next = page(null, { store: { [SAVE_KEY]: p.data.get(SAVE_KEY), [RUN_KEY]: 'null' } }); next.fire('play:click');
+    assert.deepEqual([next.state().screen, next.state().classic], ['play', true], `${name}: the old run no longer loads`);
+  }
+  // a round 2 run this page did continue is still let go when the player starts new
+  const own = page(null, { old: raw }); own.fire('play:click'); assert.equal(own.state().classic, true); own.fire('toMenu:click'); own.later(); own.fire('again2:click'); own.fire('again2:click');
+  assert.equal(own.state().classic, false); assert.equal(own.data.get(SAVE_KEY), 'null');
+});
+line('z9. the signal button says Signal with "hold" beneath; a short tap says to hold and signals nothing; a held finger signals when the ring fills, without letting go', () => {
+  const s = newRun(1); s.wave = 3; act(s, { t: 'open', n: 0, kind: 'eat' });
+  const p = page(s); p.fire('play:click'); p.fire('keydown', { key: '1' }); p.run('lastHud = ""; hud();');
+  assert.equal(p.text('signalWord'), 'g_signal'); assert.equal(p.text('signalHold'), 'holdWord');
+  p.fire('p_signal:pointerdown', { pointerId: 1, preventDefault: noop }); p.time(300); p.fire('p_signal:pointerup', { pointerId: 1 });
+  assert.equal(p.state().zones, 0); assert.equal(p.text('toast'), 'signal'); assert.ok(p.shown('toast')); assert.ok(p.recs.some(r => r[1] === 'signal_short'));
+  p.fire('p_signal:pointerdown', { pointerId: 2, preventDefault: noop }); p.time(300 + 790); p.run('last = now(); frame();'); assert.equal(p.state().zones, 0);
+  p.time(300 + 810); p.run('last = now(); frame();'); assert.equal(p.state().zones, 1, 'the full ring did not signal');
+  const f = page(null); f.fire('play:click'); f.run('s.wave = 3; act(s, { t: "open", n: 0, kind: "eat" }); s.ev.length = 0;'); f.fire('keydown', { key: '1' }); f.run('lastHud = ""; hud();');
+  assert.equal(f.text('signalHold'), 'signalFree', 'the first, free signal is not named beneath the word');
+});
+line('z9. the signal is taught by wave 4 of the gut at the latest: from there three in a ring are a crowd, and the lesson is a card on the board', () => {
+  const crowd = (wave, n) => { const p = page(null); p.fire('play:click'); p.run(`s.prot = 40; act(s, { t: "open", n: ${SITES.gut.crossing[1]}, kind: "rush" }); s.ev.length = 0; s.wave = ${wave}; s.phase = "wave"; s.next = 1e9; const q = s.pools[${SITES.gut.crossing[1]}]; for (let i = 0; i < ${n}; i++) s.foes.push({ id: 9e5 + i, k: "bac", lane: 0, d: 10, x: q.x + i, y: q.y, hp: 9, max: 9, speed: 0, tag: 0, held: 0 });`); return p; };
+  const late = crowd(4, 3); assert.equal(late.run('teachPool()'), SITES.gut.crossing[1]); assert.match(late.state().card.text, /teachSignal/);
+  assert.equal(crowd(3, 3).run('teachPool()'), null, 'wave 3 teaches at three'); assert.equal(crowd(3, 4).run('teachPool()'), SITES.gut.crossing[1]); assert.equal(crowd(4, 2).run('teachPool()'), null);
+});
+line('z10. the win card offers the marrow when a trait is new or a slot stands empty, and the button opens the marrow', () => {
+  const win = p => { p.run('s.wave = waveCount(s); s.phase = "wave"; s.queue = []; s.foes = []; while (!done(s)) step(s); for (const e of s.ev) handle(e); s.ev.length = 0;'); p.later(); };
+  const p = page(going()); p.fire('play:click'); win(p);
+  assert.equal(p.state().screen, 'end'); assert.ok(p.state().held.includes('gut')); assert.ok(p.shown('endMarrow'), 'the first win opened traits and the card did not say so');
+  p.fire('endMarrow:click'); assert.equal(p.state().screen, 'map'); assert.equal(p.run('mapTab'), 'marrow'); assert.ok(p.recs.some(r => r[1] === 'marrow_from_win'));
+  // a loss never offers it; a win with the one slot filled and nothing new does not either
+  const l = page(going()); l.fire('play:click'); lose(l); l.later(); assert.ok(!l.shown('endMarrow'));
+  const c = camp.fresh(); camp.record(c, { site: 'gut', won: true, kept: 0.7, marks: { held: true, whole: true, third: false } }); camp.toggleTrait(c, 'quick');
+  const f = page(null, { store: { [camp.CAMPAIGN_KEY]: JSON.stringify(c) } }); f.run('beginRun("gut")'); win(f); assert.equal(f.state().screen, 'end'); assert.ok(!f.shown('endMarrow'));
+});
+line('z11. each place says its own tissue at its start, and where the collector rests until the place has been played once', () => {
+  const p = page(null); p.run('beginRun("gut")'); assert.equal(p.text('toast'), 'ownTissue'); assert.equal(p.run('restGhost()'), true);
+  p.run('lastHud = ""; hud();'); assert.equal(p.text('capTissue'), 'cap_tissue_of');
+  lose(p); p.later(); p.fire('endAgain:click'); assert.equal(p.run('restGhost()'), false, 'the resting spot was named a second time');
+  for (const id of ['airway', 'skin']) { const [x, y] = SITES[id].rest ?? [180, 300], ring = SITES[id].ring; assert.equal(ring, 170); if (id === 'airway') for (const [hx, hy] of SITES[id].hosts) assert.ok(Math.hypot(hx - x, hy - y) <= ring, `${id}: a tissue cell lies outside the ring at the spot the board names`); }
+});
+line('z12. the cold-learner: the airway holds for it on its first try within the band, and following the screen is not worse than ignoring it', () => {
+  const tw = twice(few, opts, 'airway'), cold = sum('cold', opts, few, 'airway');
+  assert.ok(tw.first >= 0.4 && tw.first <= 0.95, `first try ${pc(tw.first)}`); assert.ok(tw.second >= tw.first);
+  const old = twice(few, { ...opts, oldLand: true }, 'airway'); assert.ok(tw.first >= old.first + 0.3, `${pc(tw.first)} now, ${pc(old.first)} with the 0.3.1 economy`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed${mutate ? ` (mutation: ${mutate})` : ''}`);

@@ -5,7 +5,7 @@
 // the campaign's pass lines (DESIGN.md L1 to L12); exits non-zero when one fails. With --mutate=<rule> the whole run
 // uses that known-bad rule and must exit 1.
 import { zonesNow, newRun, step, act, done, result, retry, canRetry, canOpen, canGrow, canSignal, canCall, signalOpen, siteFor, SITES, ORDER, RANGE, HOME, TPS, COLLECTOR, KINDS, TRAITS, VERSUS, COST, nextWave, carryOf, waveCount } from './sim.js';
-import { need } from './explain.js';
+import { need, advise, nearLane } from './explain.js';
 
 // Each site's careful plan. ['open', spot, kind] or ['grow', spot, branch].
 // Gut: rushers at the low crossing, markers above, eaters by the upper tissue cells, then growth, then the low cells.
@@ -98,19 +98,34 @@ function spread(id, grows) {
 // furthest along; the kind whose card says "for" the most of what is on the board or in the wave preview, and which it
 // has fewest of. It fills every spot before it grows anything, leaves the collector alone, and never signals until the
 // page teaches it (a crowd of five inside one pool's ring), then signals at such a crowd. When the page names something the board has no answer for (explain.need) it places that.
-function cold(id, every) {
+// `learn` (0.3.2, the cold-learner): the same newcomer after the first place. The pool panel has told it that a growth
+// costs about what another small pool does and widens the ring, so whenever the page asks for nothing (no pulsing spot)
+// it grows its lowest small pool once before it opens another spot. `lesson` is the loss card of its first try on this
+// place: the answering kind goes where the card pointed first, and pools are grown all the way. Like the cold bot it
+// answers the pre-wave warning (explain.need) and never taps the collector: the ring rests where the board showed it.
+function cold(id, every, learn = false, lesson = null) {
   const site = SITES[id];
+  const pointed = lesson?.find(a => a.key === 'where_none' || a.key === 'where_small') ?? null;
   return {
     collect: false, teach: true,
     decide(s, r) {
       const sec = Math.floor(s.tick / TPS);
       if (sec < 20 || (sec - 20) % every) return null;
       if (r() < 0.1) return null; // a tap that missed
-      if (signalOpen(s) && !zonesNow(s).length) for (let n = 0; n < s.pools.length; n++) if (canSignal(s, n) && inRange(s, n).length >= 5) return { t: 'signal', n };
+      if (signalOpen(s) && !zonesNow(s).length) for (let n = 0; n < s.pools.length; n++) if (canSignal(s, n) && inRange(s, n).length >= (id === 'gut' && s.wave >= 4 && s.stats.signals === 0 ? 3 : 5)) return { t: 'signal', n }; // 0.3.2: from wave 4 of the gut the page teaches the signal at three in a ring
       const empty = site.niches.map((_, n) => n).filter(n => !s.pools[n]);
       // the page says what the board has no answer for and pulses a spot: it does that, once it has the protein
       const ask = s.pools.some(Boolean) && !s.opts.noEase ? need(s) : null;
       if (ask) return s.prot >= COST[ask.kind] ? { t: 'open', n: ask.n, kind: ask.kind } : null;
+      const stand = s.pools.filter(Boolean).length;
+      if (pointed && stand >= 1 && empty.length) { // the loss card named a path and a kind: that first
+        const spot = empty.filter(n => nearLane(id, pointed.lane, ...site.niches[n]) <= RANGE[0] - 14).sort((a, b) => site.niches[b][1] - site.niches[a][1])[0];
+        if (spot !== undefined && !s.pools.some(p => p && p.kind === pointed.kind && nearLane(id, pointed.lane, p.x, p.y) <= RANGE[p.lv] - 14)) return s.prot >= COST[pointed.kind] ? { t: 'open', n: spot, kind: pointed.kind } : null;
+      }
+      if (learn && stand >= 1) {
+        const small = site.niches.map((_, n) => n).filter(n => s.pools[n] && s.pools[n].lv < (lesson ? 2 : 1) && s.pools[n].kind !== 'help');
+        if (small.length) { const n = small.sort((a, b) => site.niches[b][1] - site.niches[a][1])[0]; return canGrow(s, n) ? { t: 'grow', n, br: 'a' } : null; }
+      }
       if (empty.length) {
         const seen = new Map(); for (const f of s.foes) seen.set(f.k, (seen.get(f.k) ?? 0) + 1); for (const e of nextWave(s) ?? []) seen.set(e.k, (seen.get(e.k) ?? 0) + e.n);
         let kind = 'rush', top = -1;
@@ -136,6 +151,7 @@ export function botFor(name, id = 'gut') {
   switch (name) {
     case 'cold': return cold(id, 6);
     case 'cold-careless': return cold(id, 10);
+    case 'cold-learner': return cold(id, 6, true);
     case 'idle': return { collect: false, decide: () => null };
     // one tap: a pool on the last line, and never another input
     case 'tapone': return { collect: false, decide: s => s.pools[site.crossing[1]] ? null : { t: 'open', n: site.crossing[1], kind: 'rush' } };
@@ -233,6 +249,18 @@ export function play(name, seed, opts = {}, { maxSeconds = 1500, onTick, site = 
   }
 }
 
+// The learner's second try on a place: where its first try was lost, it plays again (another seed) with that loss
+// card's advice. Returns { first, second }: the share of seeds held on the first try, and held by the second.
+export function twice(seeds, opts = {}, site = 'airway') {
+  let first = 0, second = 0;
+  for (let seed = 1; seed <= seeds; seed++) {
+    const r = result(play('cold-learner', seed, opts, { site }));
+    if (r.won) { first++; second++; continue; }
+    const again = result(play(cold(site, 6, true, advise(r)), seed + 500, opts, { site }));
+    if (again.won) second++;
+  }
+  return { first: first / seeds, second: second / seeds };
+}
 export function summary(name, seeds, opts = {}, how = {}) {
   const out = { name, n: seeds, wins: 0, kept: 0, wave: 0, seconds: 0, bound: 0, burned: 0, signals: 0, infected: 0, gathered: 0, leaks: 0, whole: 0, third: 0, opened: 0, scars: 0, retries: 0 };
   for (let seed = 1; seed <= seeds; seed++) {
@@ -247,20 +275,35 @@ export function summary(name, seeds, opts = {}, how = {}) {
 
 // Waiting for protein (B0): per seed, the longest stretch in waves 1 to 3 with an empty spot and under 4 protein
 // (nothing affordable). Returns the seconds, sorted.
-export function waits(name, seeds, opts = {}, site = 'gut') {
+export function waits(name, seeds, opts = {}, site = 'gut', upTo = 3) {
   const worst = [];
-  for (let seed = 1; seed <= seeds; seed++) { let run = 0, max = 0; play(name, seed, opts, { site, onTick: s => { if (s.wave >= 1 && s.wave <= 3 && s.pools.some(p => !p)) { if (s.prot < 4) { run++; max = Math.max(max, run); } else run = 0; } } }); worst.push(max / TPS); }
+  for (let seed = 1; seed <= seeds; seed++) { let run = 0, max = 0; play(name, seed, opts, { site, onTick: s => { if (s.wave >= 1 && s.wave <= upTo && s.pools.some(p => !p)) { if (s.prot < 4) { run++; max = Math.max(max, run); } else run = 0; } } }); worst.push(max / TPS); }
+  return worst.sort((x, y) => x - y);
+}
+// The longest stretch, per seed, in waves 1 to `upTo` with nothing affordable: no spot it could open and no pool it
+// could grow. Sorted, in seconds.
+export function stalls(name, seeds, opts = {}, site = 'airway', upTo = 4) {
+  const worst = [], kinds = SITES[site].kinds, niches = SITES[site].niches.map((_, n) => n);
+  for (let seed = 1; seed <= seeds; seed++) {
+    let run = 0, max = 0;
+    play(name, seed, opts, { site, onTick: s => {
+      if (s.wave < 1 || s.wave > upTo || done(s)) return;
+      const can = niches.some(n => (!s.pools[n] && kinds.some(k => canOpen(s, n, k))) || (s.pools[n] && canGrow(s, n)));
+      if (can) run = 0; else max = Math.max(max, ++run);
+    } });
+    worst.push(max / TPS);
+  }
   return worst.sort((x, y) => x - y);
 }
 
 export const OPTS = {
   nobind: { noBind: true }, noinflame: { noInflame: true }, nomemory: { noMemory: true },
-  nocoat: { noCoat: true }, nosplit: { noSplit: true }, nohelp: { noHelp: true }, nobranch: { noBranch: true }, notraits: { noTraits: true }, nobreath: { noBreath: true }, noease: { noEase: true }, looseaim: { looseAim: true }, markhit: { markHit: true }, nopile: { noPile: true }, helpall: { helpAll: true }, nostack: { noStack: true }, noaid: { noAid: true }, notrade: { noTrade: true }, nosurge: { noSurge: true },
+  nocoat: { noCoat: true }, nosplit: { noSplit: true }, nohelp: { noHelp: true }, nobranch: { noBranch: true }, notraits: { noTraits: true }, nobreath: { noBreath: true }, noease: { noEase: true }, looseaim: { looseAim: true }, markhit: { markHit: true }, nopile: { noPile: true }, helpall: { helpAll: true }, nostack: { noStack: true }, noaid: { noAid: true }, notrade: { noTrade: true }, nosurge: { noSurge: true }, anyspot: { anySpot: true }, feedwait: { feedWait: true }, debtretry: { debtRetry: true }, shortfirst: { shortFirst: true }, oldland: { oldLand: true }, aidspots: { aidSpots: true },
 };
 export const SITE_BOTS = {
-  gut: ['idle', 'tapone', 'cold', 'cold-careless', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'lean', 'spam', 'no-collect', 'sensible-slow-steer', 'only-eat', 'only-rush', 'only-mark', ...SWAPS.map(([a, b]) => `swap-${a}-${b}`), 'swap-mark-rush-nosignal'],
-  airway: ['idle', 'tapone', 'cold', 'only-eat', 'only-rush', 'only-mark', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'gut-plan', 'one-growth', 'marks-late', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
-  skin: ['idle', 'tapone', 'cold', 'only-eat', 'only-rush', 'only-mark', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'gut-plan', 'one-growth', 'no-helper', 'clean', 'marks-low', 'no-eat', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
+  gut: ['idle', 'tapone', 'cold', 'cold-careless', 'cold-learner', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'lean', 'spam', 'no-collect', 'sensible-slow-steer', 'only-eat', 'only-rush', 'only-mark', ...SWAPS.map(([a, b]) => `swap-${a}-${b}`), 'swap-mark-rush-nosignal'],
+  airway: ['idle', 'tapone', 'cold', 'cold-learner', 'only-eat', 'only-rush', 'only-mark', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'gut-plan', 'one-growth', 'marks-late', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
+  skin: ['idle', 'tapone', 'cold', 'cold-learner', 'only-eat', 'only-rush', 'only-mark', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'gut-plan', 'one-growth', 'no-helper', 'clean', 'marks-low', 'no-eat', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
 };
 const pc = x => `${Math.round(100 * x)}%`, f1 = x => x.toFixed(1);
 export function table(id, rows) {
@@ -289,7 +332,18 @@ export function lines(seeds, opts = {}, sites = ORDER) {
       need(cold.wins >= 0.8, `B0 gut: the cold player (first pool at 20 s, one action every 6 s, follows only what the screen says) holds the gut on at least 80% of seeds (${pc(cold.wins)})`);
       need(care.wins >= 0.5, `B0 gut: the careless cold player (one action every 10 s) holds it on at least 50% (${pc(care.wins)})`);
       need(w.at(-1) <= 10, `B0 gut: in waves 1 to 3 the cold player never waits more than 10 s with nothing affordable (within 10 s on ${pc(within)}; median ${w[w.length >> 1].toFixed(1)} s, worst ${w.at(-1).toFixed(1)} s)`);
-    } else need(cold.wins <= 0.2, `B0 ${id}: later places keep their teeth: the cold player holds it on at most 20% (${pc(cold.wins)})`);
+    } else {
+      // 0.3.2: the step from place 1 to place 2. The learner is the cold bot plus what the screen told it on the gut.
+      const [lo, hi] = id === 'airway' ? [0.5, 0.85] : [0.35, 0.75], tw = twice(seeds, opts, id);
+      need(tw.first >= lo && tw.first <= hi, `A1 ${id}: the cold-learner holds it on ${pc(lo)} to ${pc(hi)} of seeds on its first try (${pc(tw.first)}; the plain cold player ${pc(cold.wins)})`);
+      if (id === 'airway') {
+        need(tw.second >= 0.8, `A2 airway: by its second try, with the loss card's advice, the cold-learner holds it on at least 80% (${pc(tw.second)})`);
+        const st = stalls('cold-learner', seeds, opts, id);
+        need(st.at(-1) <= 12, `A5 airway: in waves 1 to 4 the cold-learner never has nothing affordable for more than 12 s (median ${st[st.length >> 1].toFixed(1)} s, worst ${st.at(-1).toFixed(1)} s)`);
+      } else out.push({ ok: true, text: `A2 ${id} (reported, no band in the brief): by its second try the cold-learner holds it on ${pc(tw.second)}` });
+      need(S.wins >= 0.999, `A4 ${id}: the site's plan holds it on every seed (${pc(S.wins)})`);
+      need(cold.wins < 1, `A6 ${id} (replaces B0 "at most 20%"): the plain cold player may still lose (${pc(cold.wins)} held)`);
+    }
     if (id === 'gut') need(sp.kept <= S.kept - 0.2 && sp.whole <= 0.35 && sp.third === 0, `L2 gut (0.3.1: the teaching place may be held by it): the spread plan keeps 20 points less than the plan, earns Whole on at most 35% of seeds and never Lean (${pc(sp.wins)} wins; ${pc(sp.kept)} vs ${pc(S.kept)}; Whole ${pc(sp.whole)}, Lean ${pc(sp.third)})`);
     if (id === 'airway') need(sp.wins <= 0.25 && sum(id, 'spread-grow').wave >= sp.wave + 0.5, `L2 airway (0.3.1: restated, the last wave's surge ends both): the spread plan without growth wins at most 25% (${pc(sp.wins)}); with growth it gets at least half a wave further (wave ${f1(sum(id, 'spread-grow').wave)} vs ${f1(sp.wave)}; wins ${pc(sum(id, 'spread-grow').wins)})`);
     if (id !== 'gut') {

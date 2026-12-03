@@ -96,12 +96,13 @@ const P = {
   advisors() { const save = ['advisors:season:v3', 'advisors:season:v2', 'advisors:season:v1'].map(J).find(s => s && typeof s === 'object'), begun = Array.isArray(save?.seasons) ? save.seasons.length : 0; return { score: Math.max(num(J('advisors:prefs')?.seasons, 1e6), num(begun - 1, 8)) }; },
   // Body Defence: a campaign of three places with three marks each. defence:campaign:v1 { sites: { gut | airway | skin:
   // { held, whole, third } } } (campaign.js CAMPAIGN_KEY, MARKS; marks only add), so the card reads n of 9. With no
-  // campaign save (a player from rounds 1 and 2 who has not opened the game since) it falls back to defence:prefs:
+  // campaign save, or one with no mark yet (0.3.2: a round 2 player who opened the campaign and has earned nothing in
+  // it must not read as new), it falls back to defence:prefs:
   // `runs` counts runs ended and `wins` the runs that held all eight waves (main.js). The run in progress
   // (defence:run:v1, defence:run:v2) is not read: it is the whole sim state.
   defence() {
     const c = J('defence:campaign:v1');
-    if (c && typeof c === 'object' && c.sites && typeof c.sites === 'object') { let n = 0; for (const id of ['gut', 'airway', 'skin']) for (const m of ['held', 'whole', 'third']) if (c.sites[id]?.[m] === true) n++; return { score: n, of: 9, finished: n >= 9 }; }
+    if (c && typeof c === 'object' && c.sites && typeof c.sites === 'object') { let n = 0; for (const id of ['gut', 'airway', 'skin']) for (const m of ['held', 'whole', 'third']) if (c.sites[id]?.[m] === true) n++; if (n > 0) return { score: n, of: 9, finished: n >= 9 }; }
     const p = J('defence:prefs') || {}; return { score: num(p.runs, 1e6), finished: num(p.wins, 1e6) > 0 };
   },
   // Know Each Other: pair:prefs `games` counts games played to the end (main.js); a game has no level to finish.

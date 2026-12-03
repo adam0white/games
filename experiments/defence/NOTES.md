@@ -4,6 +4,44 @@ Built 2026-11-30 on branch exp/defence from DESIGN.md. Address: /defence/. Liste
 (`fresh`) and in experiments/experiments/catalog.js (EXPERIMENTS), not in the small games. First playable slice: one
 rung (the gut lining), 8 waves, a win, a loss, and a locked next rung (organ) on the end card.
 
+## Round 3.2 (2026-12-02, version 0.3.2): the step from place 1 to place 2
+
+Source: a first-time player held the gut twice, then lost the airway twice at wave 5 with 0% and would stop. No new
+place and no new system. Brief: the airway is a fair second place; the signal is a thing the player knows they have;
+taps; things a player could not see; every closure item of the 0.3.1 review.
+
+### Pass lines (written before the trials; sim, Node, `node bots.mjs 40`)
+
+- A1 `cold-learner` (the cold bot plus what the screen has told it by then) holds the airway on 50 to 85% of seeds on
+  its first try.
+- A2 `cold-learner` holds the airway on at least 80% of seeds by its second try (another seed, the loss card's advice).
+- A3 `cold-learner` holds the knee on 35 to 75% of seeds on its first try.
+- A4 `sensible` holds the airway and the knee on 100% of seeds.
+- A5 no stretch over 12 s with nothing affordable for `cold-learner` in airway waves 1 to 4 (median seed).
+- A6 the plain `cold` bot may still lose a later place; it must not hold either on 100%.
+- Each closure rule (no feeding while the first wave waits, retry never below 0, non-integer spot refused, 12 s after
+  the first pool) has a check and a mutation that fails it.
+
+### Before (tip 4a335970, 40 seeds; sim)
+
+| place  | cold | cold-learner first | sensible (kept) |
+|--------|------|--------------------|-----------------|
+| airway | 0%   | 0%                 | 100% (74%)      |
+| knee   | 0%   | 0%                 | 100% (52 to 54%)|
+
+Cold carried 32 protein home on the airway and lost at wave 5.8 on average.
+
+### Tried and dropped (airway, 20 seeds unless said; cold / learner / sensible kept)
+
+- The gut's whole economy on the airway (ring 170, col [2.2,4,24], feed 7): cold 85%, sensible 88% kept, 268 protein
+  home. Too rich: the place stops asking for a plan. With first aid [4,8] on top: cold 95%.
+- Ring 170 and the rest spot only: cold 40%, learner 20%.
+- Ring 170, rest spot, feed 9: cold 85%, learner 55%.
+- Ring 170, rest spot, col [1.5,3,20] and no first aid (40 seeds): airway learner 55% first, 85% second, cold 72.5%;
+  knee learner 32.5% first (below the band).
+- col [1.3,3,18] with first aid (30 seeds): airway learner 50% / 80%, knee 17% / 30%.
+- Knee with ring 170 only: cold 45%, learner 30%.
+
 ## Round 3.1 (2026-12-02, version 0.3.1): the first place for a cold player
 
 Brief: the four round 3 reviews (code, two cold plays, depth). A cold player lost the gut three times and never saw

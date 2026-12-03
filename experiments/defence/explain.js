@@ -76,6 +76,15 @@ export function where(r) {
 
 // How near a point is to a lane's path (sampled every 6 units; cached per site, lane and point).
 const NEAR = new Map();
+// A tissue cell and the eaters: `eater` when an eater pool reaches it now (which ones), `spot` when a spot could hold
+// one that would (the nearest), `never` when no spot is close enough even fully grown.
+export function hostReach(s, i) {
+  const h = s.hosts[i], site = SITES[s.site];
+  const pools = s.pools.map((p, n) => p && p.kind === 'eat' && Math.hypot(p.x - h.x, p.y - h.y) <= rangeOf(p) + 10 ? n : -1).filter(n => n >= 0);
+  if (pools.length) return { state: 'eater', pools, spot: null };
+  const spots = site.niches.map(([x, y], n) => [Math.hypot(x - h.x, y - h.y), n]).filter(([d]) => d <= RANGE[2] + 10).sort((a, b) => a[0] - b[0]);
+  return { state: spots.length ? 'spot' : 'never', pools: [], spot: spots[0]?.[1] ?? null };
+}
 export function nearLane(siteId, lane, x, y) {
   const key = `${siteId}|${lane}|${x}|${y}`;
   if (!NEAR.has(key)) { let best = Infinity; for (let d = 0, len = laneLength(lane, siteId); d <= len; d += 6) { const [px, py] = at(lane, d, siteId); best = Math.min(best, Math.hypot(px - x, py - y)); } NEAR.set(key, best); }

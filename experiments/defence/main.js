@@ -2,7 +2,7 @@
 // the cards say; this file draws, listens, sounds and saves.
 import {
   newRun, step, act, done, result, toSave, fromSave, fromOldSave, retry, canRetry, canOpen, canGrow, canSignal, signalOpen, memoryOf, canCall, callBonus,
-  zonesNow, siteFor, waveCount, branching, nextWave, openLanes, foeRadius, breathAt, waiting, ringOf, carryOf, signalFree, rangeOf,
+  zonesNow, siteFor, waveCount, branching, nextWave, openLanes, foeRadius, breathAt, waiting, ringOf, carryOf, signalFree, rangeOf, scarIn, SCAR_COST,
   COST, GROW, ALL_KINDS, TPS, DT, SAVE_KEY, RUN_KEY, SIGNAL, HOME, COLLECTOR, ORDER, SITES, signalRate,
 } from './sim.js';
 import * as camp from './campaign.js';
@@ -21,7 +21,7 @@ import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { home } from '../kit/home.js';
 
-const VERSION = '0.3.1';
+const VERSION = '0.3.2';
 playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const $ = id => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -44,7 +44,16 @@ const hadSave = readJson(SAVE_KEY, null) !== null || readJson(RUN_KEY, null) !==
 const stored = raw => raw !== null && raw !== 'null';
 let campRefused = stored(read(camp.CAMPAIGN_KEY)) && camp.load(readJson(camp.CAMPAIGN_KEY, null)) === null;
 let C = camp.load(readJson(camp.CAMPAIGN_KEY, null)) ?? camp.fromOldPrefs(readJson(PREFS, null));
-const storeCamp = () => { if (!campRefused) writeJson(camp.CAMPAIGN_KEY, C); };
+// Every write of the campaign looks at what is stored first (0.3.2): a value this page cannot read is left alone and
+// refused from then on; a readable one (another tab's) is joined with ours, so nothing it earned is written over.
+function storeCamp() {
+  const raw = read(camp.CAMPAIGN_KEY), there = stored(raw) ? camp.load(readJson(camp.CAMPAIGN_KEY, null)) : null;
+  if (stored(raw) && !there && !campYes) campRefused = true;
+  if (campRefused) return;
+  if (there) C = camp.merge(C, there);
+  campYes = false; writeJson(camp.CAMPAIGN_KEY, C);
+}
+let campYes = false; // the player has tapped twice to start over a campaign that could not be read
 let checkpoint = read(RUN_KEY), oldSeen = read(SAVE_KEY);
 // A run to go on with, or a lost run that still has its second chance (kept so a reload on the end card keeps it).
 const usable = run => !!run && (!done(run) || canRetry(run));
@@ -54,10 +63,11 @@ function parse(value, from) {
 const loadRun = value => parse(value, fromSave) ?? (stored(value) ? null : parse(read(SAVE_KEY), fromOldSave));
 // A save that passes its checks but breaks the rules on its first step is refused too, never left to freeze the page.
 const sound1 = run => { if (!run || done(run)) return run; try { step(structuredClone(run)); return run; } catch (err) { console.error(err); return null; } };
-let runRefused = false;
+let runRefused = false, tookOld = false;
 function takeStored() {
   checkpoint = read(RUN_KEY); oldSeen = read(SAVE_KEY);
   const run = sound1(loadRun(checkpoint));
+  tookOld = !!run && parse(checkpoint, fromSave) === null;
   runRefused = !run && (stored(checkpoint) || (stored(oldSeen) && parse(oldSeen, fromOldSave) === null));
   return run;
 }
@@ -67,7 +77,9 @@ function writeCheckpoint(run) {
 }
 const ownsCheckpoint = () => read(RUN_KEY) === checkpoint;
 // The round 2 key is let go once its run is over or replaced, and only if no other tab has written it since we looked.
-const dropOld = () => { if (readJson(SAVE_KEY, null) !== null && read(SAVE_KEY) === oldSeen) { if (write(SAVE_KEY, 'null')) oldSeen = 'null'; } };
+// 0.3.2: and never while it holds a run this page did not take (an old tab's run, left where it is while a lost
+// campaign run waited here for its second chance).
+const dropOld = () => { if (readJson(SAVE_KEY, null) !== null && read(SAVE_KEY) === oldSeen && (tookOld || parse(oldSeen, fromOldSave) === null)) { if (write(SAVE_KEY, 'null')) { oldSeen = 'null'; tookOld = false; } } };
 const forget = () => { if (!runRefused && ownsCheckpoint()) { writeCheckpoint(null); dropOld(); } };
 let s = takeStored();
 const store = () => { if (screen === 'play' && s && !done(s) && ownsCheckpoint()) writeCheckpoint(s); };
@@ -156,7 +168,7 @@ let pending = null;   // a choice shown but not yet paid for: { t: 'open', kind 
 let inspect = null;   // what a held finger asked about: { what, card, x, y, r, fid, until }
 let press = null;     // a finger down on the field: { id, x, y, t0 }
 let aimed = false, toastUntil = 0, gained = [], lastSite = 'gut', mapSel = null;
-const SIGNAL_HOLD_MS = 700, INSPECT_MS = 450, INSPECT_SHOW_MS = 4500;
+const SIGNAL_HOLD_MS = 800, INSPECT_MS = 450, INSPECT_SHOW_MS = 4500;
 let hold = null; // a signal being held: { n, pointerId, t0 }
 const playing = () => screen === 'play' && !paused && s && !done(s);
 const site = () => siteFor(s);
@@ -174,10 +186,12 @@ function want() {
 }
 // The signal is taught the first time a crowd stands in a pool's ring: that pool is ringed, the status line says what
 // to do, and this first signal burns nothing (sim: opts.teach). The game does not stop for it.
-const CROWD = 4;
+// 0.3.2: on the first place, from wave 4 on, three pathogens in a ring are crowd enough (the cold bot sees one by
+// wave 4 on 39 of 40 seeds); and the lesson is a card on the board, not only the status line.
+const CROWD = 4, CROWD_LATE = 3, TEACH_BY = 4;
 function teachPool() {
   if (!s || done(s) || !hintsOn() || !signalFree(s) || !signalOpen(s) || s.phase !== 'wave') return null;
-  let best = null, most = CROWD - 1;
+  let best = null, most = (s.site === 'gut' && s.wave >= TEACH_BY ? CROWD_LATE : CROWD) - 1;
   for (const [n, p] of s.pools.entries()) { if (!p || !canSignal(s, n)) continue; const c = s.foes.filter(f => !f.dead && !f.gone && Math.hypot(f.x - p.x, f.y - p.y) <= rangeOf(p)).length; if (c > most) { most = c; best = n; } }
   return best;
 }
@@ -187,13 +201,20 @@ const strayDrop = () => hintsOn() && !aimed && s.wave >= 1 ? s.drops.find(d => d
 function beginRun(id = camp.nextSite(C)) {
   if (!camp.open(C, id)) id = camp.nextSite(C);
   s = newRun((Date.now() ^ (Math.random() * 1e9)) >>> 0, { traits: camp.chosen(C), supply: camp.supplyFor(C, id), ...(C.seen.signal ? {} : { teach: true }) }, id);
-  oldSeen = read(SAVE_KEY); runRefused = false; campRefused = false; // the player starts new: this is the one write over a refused value
+  runRefused = false; // the player starts new: this is the one write over a refused run
   dropOld(); writeCheckpoint(s); storeCamp(); enterPlay(true);
 }
 // Starting a run where another one waits (here or in another tab) asks for a second tap on the same button and says
 // which run would end. A lost run on its end card is not a waiting run.
 let armed = null;
 function mayReplace(button, sayIn) {
+  // 0.3.2: a campaign in storage that this page cannot read is written over only on a second tap that says so
+  if (campRefused && !(armed && armed.camp && armed.button === button && performance.now() < armed.until)) {
+    armed = { button, camp: true, until: performance.now() + 8000 };
+    if (sayIn) { sayIn.textContent = t('campOver'); sayIn.hidden = false; }
+    say(t('campOver')); fx('ask', voice.refuse, () => bump(button)); return false;
+  }
+  if (campRefused) { campRefused = false; campYes = true; armed = null; rec.event('camp_over', {}); }
   const mine = s && !done(s) ? s : null, live = mine ?? (() => { const r = sound1(loadRun(read(RUN_KEY))); return r && !done(r) ? r : null; })();
   if (!live || (armed && armed.button === button && performance.now() < armed.until)) { armed = null; if (sayIn) sayIn.hidden = true; return true; }
   armed = { button, until: performance.now() + 8000 };
@@ -207,7 +228,9 @@ function enterPlay(fresh) {
   const here = site();
   $('mem').replaceChildren(...here.foes.filter(k => !s.opts.classic || ['bac', 'vir', 'fun'].includes(k)).map(k => { const c = pic(k, 20); c.id = 'm_' + k; return c; }));
   if (camp.see(C, ['col', 'tissue', ...(here.rule === 'breath' ? ['breath'] : [])])) storeCamp();
-  show('play');
+  show('play'); ringAt = null;
+  // 0.3.2: each place says its own tissue as its own, so a smaller number does not read as damage carried over
+  if (fresh && !s.opts.classic) toast(t('ownTissue', { site: t('site_' + s.site), n: here.vit }));
   rec.start({ ...opts.snapshot(), v: VERSION, seed: s.seed, wave: s.wave, fresh: !!fresh, lang: lang(), site: s.site, traits: (s.opts.traits ?? []).join('+'), supply: s.opts.supply ?? 0, classic: !!s.opts.classic, retries: s.stats.retries ?? 0 });
   fx('enter', fresh ? voice.wave : voice.button, () => bump('#statusLine'));
 }
@@ -268,15 +291,16 @@ const loose = x => new Intl.NumberFormat(lang(), { maximumFractionDigits: 2 }).f
 const pct = x => new Intl.NumberFormat(lang(), { style: 'percent' }).format(x);
 function shakeTray() { for (const b of document.querySelectorAll('.pick')) if (!b.hidden) { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); } }
 
-let advice = []; const told = {};
+let advice = [], newTraits = []; const told = {};
 const adviceLine = a => { const text = a.foe ? t('adv_' + a.key, { n: num(Math.round(a.n)), foe: t('k_' + a.foe), kind: t('open_' + a.kind), side: t('side_' + a.side) }) : t('adv_' + a.key, { n: num(Math.round(a.n)) }); return text.charAt(0).toLocaleUpperCase(lang()) + text.slice(1); };
 function finish() {
   const r = result(s);
   // what this place's losses were already told is not told again; a second loss gets the concrete line first
   advice = explain.advise(r, told[r.site] ?? []); if (r.lost) told[r.site] = [...(told[r.site] ?? []), ...advice.map(a => a.key)];
   prefs.runs++; if (r.won) prefs.wins++; prefs.best = Math.max(prefs.best, r.won ? r.kept : 0); storePrefs();
-  C = camp.load(readJson(camp.CAMPAIGN_KEY, null)) ?? C; // another tab may have earned something meanwhile
-  gained = camp.record(C, r); storeCamp();
+  const before = camp.TRAITS.filter(tr => camp.traitOpen(C, tr));
+  gained = camp.record(C, r); storeCamp(); // storeCamp joins what another tab earned meanwhile
+  newTraits = camp.TRAITS.filter(tr => camp.traitOpen(C, tr) && !before.includes(tr));
   for (const m of gained) rec.event('mark', { site: r.site, mark: m === 'third' ? site().third : m });
   const { pools, ...flat } = r;
   rec.end(r.won ? 'won' : 'lost', { ...flat, v: VERSION, marks: Object.keys(r.marks).filter(m => r.marks[m]).length, gained: gained.length, advice: advice.map(a => a.key).join('+'), seed: s.seed, seconds: Math.round(r.seconds), played: Math.round((performance.now() - (playAt ?? loadAt)) / 1000) });
@@ -314,6 +338,9 @@ function endCard(r) {
   $('endNext').hidden = !(r.won && next); if (next) $('endNext').textContent = t('next', { site: t('site_' + next) });
   $('endRetry').hidden = !again; $('retryNote').hidden = !again; if (again) $('endRetry').textContent = t('retry', { n: r.wave });
   $('endAgain').classList.toggle('main', !(r.won && next) && !again);
+  // 0.3.2: the marrow is offered on the win card when a trait is new or a slot stands empty
+  const openTraits = camp.TRAITS.filter(tr => camp.traitOpen(C, tr)), free = camp.chosen(C).length < Math.min(camp.slots(C), openTraits.length);
+  $('endMarrow').hidden = !(r.won && (newTraits.length > 0 || free));
 }
 
 // ---------------------------------------------------------------- the frame
@@ -337,6 +364,8 @@ function frame() {
   if (screen === 'play') hud();
   if (screen === 'map') drawMap(tn);
 }
+let ringAt = null, ringT = 0, cardLow = 0;
+const restGhost = () => !!s && hintsOn() && !s.opts.classic && s.wave === 0 && !aimed && (C.sites[s.site]?.plays ?? 0) === 0;
 function draw(tn) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#2a1420'; g.fillRect(0, 0, W, H);
   if (!s || !V) return;
@@ -346,7 +375,8 @@ function draw(tn) {
   g.setTransform(dpr * V.s, 0, 0, dpr * V.s, dpr * V.ox, dpr * V.oy);
   g.save(); g.beginPath(); g.rect(0, 0, 360, 600); g.clip();
   art.field(g, s, tt);
-  if (s.phase === 'calm' && !done(s)) art.coming(g, s, tt);
+  const w0 = sel === null ? want() : null;
+  if (s.phase === 'calm' && !done(s)) art.coming(g, s, tt, cardLow, w0 && !w0.first && !w0.later && w0.why !== 'host' ? w0.why : null);
   art.zones(g, s, tt);
   art.hosts(g, s, tt);
   const w = sel === null ? want() : null, tp = teachPool();
@@ -354,7 +384,10 @@ function draw(tn) {
   art.drops(g, s, tt);
   art.cells(g, s, tt);
   art.foes(g, s, tt);
-  art.collector(g, s, tt, !!strayDrop());
+  // 0.3.2: the ring is seen moving to where it was sent; at the start of a place never played, the board says once where it rests
+  if (!ringAt || reduced) ringAt = { x: s.col.ax, y: s.col.ay }; else { const k = Math.min(1, (tn - ringT) * 10); ringAt.x += (s.col.ax - ringAt.x) * k; ringAt.y += (s.col.ay - ringAt.y) * k; }
+  ringT = tn;
+  art.collector(g, s, tt, !!strayDrop() || restGhost(), ringAt, restGhost() ? t('restHere') : null);
   if (tp !== null && sel !== tp) { const q = s.pools[tp]; art.inspectRing(g, q.x, q.y, 30, tt); }
   if (inspect) { const f = inspect.fid ? s.foes.find(x => x.id === inspect.fid) : null; art.inspectRing(g, f?.x ?? inspect.x, f?.y ?? inspect.y, inspect.r, tt); }
   sparks = sparks.filter(q => tn - q.t0 < q.life); art.sparks(g, sparks, tn);
@@ -381,6 +414,7 @@ function cardNow() {
   if (!s || done(s) || paused) return null;
   if (hold && s.pools[hold.n]) { const f = explain.signalFacts(s, hold.n); return { icon: 'signal', title: '', text: t('sigCard', { x: t(signalRate(s) < 2 ? 'sigSlow' : 'sigTwice'), pools: f.pools, secs: f.secs, burn: f.burn <= 0 ? t('sigBurn0') : Math.round(1 / f.burn) <= 1 ? t('sigBurn1') : t('sigBurn', { n: Math.round(1 / f.burn) }) }) }; }
   if (inspect) return inspect.card;
+  const tp = teachPool(); if (tp !== null && sel === null) return { icon: 'signal', title: t('g_signal'), text: t('teachSignal') };
   if (sel !== null) {
     const p = s.pools[sel];
     if (p) return poolCard(p);
@@ -397,7 +431,7 @@ let lastCard = '';
 function drawCard() {
   const c = cardNow(), key = JSON.stringify(c) + lang() + opts.get('names');
   if (key === lastCard) return; lastCard = key;
-  $('card').hidden = !c; if (!c) return;
+  $('card').hidden = !c; if (!c) { cardLow = 0; return; }
   $('card').classList.toggle('story', !!c.story);
   art.icon($('cardIcon').getContext('2d'), c.icon, 96);
   $('cardTitle').textContent = c.title ?? ''; $('cardTitle').hidden = !c.title;
@@ -409,6 +443,8 @@ function drawCard() {
   if (c.by) row(t('stoppedBy'), c.by.map(k => ({ k })), 'open_');
   $('cardVs').replaceChildren(...chips); $('cardVs').hidden = !chips.length;
   $('cardMore').textContent = c.more ?? ''; $('cardMore').hidden = !c.more;
+  // 0.3.2: the wave preview is drawn below a card that lies over the top of the field, never under it
+  const box = $('card').getBoundingClientRect?.(); cardLow = V && box && Number.isFinite(box.bottom) && box.right > V.ox && box.left < V.ox + V.w ? Math.max(0, (box.bottom - V.oy) / V.s) : 0;
 }
 
 // A held finger asks what is under it. The answer is a card and a ring; nothing in the run changes.
@@ -422,7 +458,7 @@ function look(cx, cy) {
     what = q.k; fid = q.id; r = foeRadius(q);
     card = { icon: k, title: '', text: t('i_' + k), by: explain.answers(q.k, s.site), more: [t('i_health', { a: Math.ceil(q.hp), b: Math.ceil(q.max) }), mem > 1.005 ? t('i_known', { n: Math.round((mem - 1) * 100) }) : '', q.tag > s.tick ? t('i_tagged') : ''].filter(Boolean).join(' · ') };
     meet([q.k === 'coc' ? 'clu' : q.k], true);
-  } else if (h && h[0] <= 22) { const q = h[1]; what = 'host'; x = q.x; y = q.y; r = 16; const eater = s.pools.some(p => p && p.kind === 'eat' && Math.hypot(p.x - q.x, p.y - q.y) <= rangeOf(p) + 10); card = { icon: 'tissue', title: '', text: t(q.inf === 3 ? 'i_host_scar' : q.inf ? 'i_host_inf' : 'i_host'), more: q.inf === 3 ? '' : t(eater ? 'i_host_reach' : 'i_host_noreach'), by: q.inf === 1 || q.inf === 2 ? ['eat'] : null }; }
+  } else if (h && h[0] <= 22) { const q = h[1]; what = 'host'; x = q.x; y = q.y; r = 16; const reach = explain.hostReach(s, s.hosts.indexOf(q)), left = scarIn(s, q); card = { icon: 'tissue', title: '', text: t(q.inf === 3 ? 'i_host_scar' : q.inf ? 'i_host_inf' : 'i_host'), more: q.inf === 3 ? '' : [left !== null ? t('i_host_in', { n: Math.ceil(left), cost: SCAR_COST }) : '', t(reach.state === 'eater' ? 'i_host_reach' : reach.state === 'spot' ? 'i_host_noreach' : 'i_host_never')].filter(Boolean).join(' '), by: q.inf === 1 || q.inf === 2 ? ['eat'] : null }; rec.event('look_cell', { taken: q.inf === 1 || q.inf === 2, reach: reach.state }); }
   else if (near(s.col.x, s.col.y) <= 20) { what = 'col'; x = s.col.x; y = s.col.y; card = { icon: 'col', title: '', text: t('i_col', { n: carryOf(s) }) }; }
   else if (s.drops.some(d => near(d.x, d.y) <= 14)) { const d = s.drops.find(q => near(q.x, q.y) <= 14); what = 'drop'; x = d.x; y = d.y; r = 6; card = { icon: 'protein', title: '', text: t('i_drop', { n: COLLECTOR.dropLife }) }; }
   else if (near(HOME.x, HOME.y) <= HOME.r + 4) { what = 'home'; x = HOME.x; y = HOME.y; r = HOME.r; card = { icon: 'protein', title: '', text: t('i_home') }; }
@@ -454,7 +490,7 @@ function hud() {
   $('status').classList.toggle('call', canCall(s)); $('status').setAttribute('aria-disabled', String(!canCall(s)));
   const key = [vit, burning, canCall(s), s.prot, s.wave, s.phase, sel, JSON.stringify(pending), status, lang(), secs, holds, tp, w?.n, w?.kind, ...s.pools.map(p => p ? p.kind + p.lv + (p.cd > s.tick ? Math.ceil((p.cd - s.tick) / TPS) : 0) : '-'), Object.values(s.mem).map(m => m > 0).join()].join('|');
   if (key === lastHud) return; lastHud = key;
-  $('vitBar').classList.toggle('burn', burning);
+  $('vitBar').classList.toggle('burn', burning); $('capTissue').textContent = t('cap_tissue_of', { n: here.vit });
   $('vit').textContent = vit; $('vitBar').style.width = `${100 * Math.max(0, s.vit) / here.vit}%`;
   $('prot').textContent = s.prot; $('waveHud').textContent = t('waveShort', { n: s.wave, of: waveCount(s) }) + (s.phase === 'calm' && !holds ? ` · ${t('unit_s', { n: secs })}` : '');
   for (const k of here.foes) { const m = $('m_' + k); if (m) { m.hidden = !(s.mem[k] > 0); m.style.opacity = String(0.6 + 0.4 * Math.min(1, (memoryOf(s, k) - 1) / 0.6)); } }
@@ -480,7 +516,7 @@ function hud() {
     if (two) $('growbWord').textContent = t(`br_${p.kind}_b`);
   }
   $('p_signal').hidden = !p || !signalOpen(s);
-  if (p) { const wait = Math.ceil((p.cd - s.tick) / TPS); $('signalWord').textContent = wait > 0 ? t('signalWait', { n: wait }) : signalFree(s) ? t('signalFree') : t('signal'); $('p_signal').classList.toggle('poor', wait > 0); $('p_signal').classList.toggle('want', tp !== null && tp === sel); }
+  if (p) { const wait = Math.ceil((p.cd - s.tick) / TPS); $('signalWord').textContent = wait > 0 ? t('signalWait', { n: wait }) : t('g_signal'); $('signalHold').textContent = wait > 0 ? '' : t(signalFree(s) ? 'signalFree' : 'holdWord'); $('p_signal').classList.toggle('poor', wait > 0); $('p_signal').classList.toggle('want', tp !== null && tp === sel); }
 }
 
 // ---------------------------------------------------------------- input
@@ -500,6 +536,7 @@ function nicheAt(x, y) {
 function choose(n) { sel = sel === n ? null : n; pending = null; inspect = null; lastHud = ''; if (sel !== null && s.pools[sel]?.lv === 1 && branching(s)) meet(['branch'], true); }
 canvas.addEventListener('pointerdown', e => {
   if (!playing()) return;
+  const asked = !!inspect; // 0.3.2: a card someone asked for is a panel too: a tap on open ground only closes it
   e.preventDefault(); help.done(); inspect = null;
   const n = nicheAt(e.clientX, e.clientY);
   if (n !== null) { choose(n); fx('select', voice.select, () => { const [x, y] = site().niches[n]; if (!reduced) sparks.push({ x, y, col: '#ffffff', r0: 18, r1: 14, life: 0.3, t0: now() }); }); return; }
@@ -511,6 +548,7 @@ canvas.addEventListener('pointerdown', e => {
   const cardBox = $('card').hidden ? null : $('card').getBoundingClientRect();
   if (cardBox && e.clientX >= cardBox.left && e.clientX <= cardBox.right && e.clientY >= cardBox.top && e.clientY <= cardBox.bottom) { lastHud = ''; return; }
   if (s.hosts.some(h => Math.hypot(h.x - w.x, h.y - w.y) <= 18) || s.foes.some(f => !f.dead && !f.gone && Math.hypot(f.x - w.x, f.y - w.y) <= foeRadius(f) + 8)) { look(e.clientX, e.clientY); return; }
+  if (asked) { lastHud = ''; return; }
   if (dragging !== null) return;
   dragging = e.pointerId; canvas.setPointerCapture?.(e.pointerId);
   // The ring moves at once; a finger that then stays put for a moment also asks what is there.
@@ -555,7 +593,7 @@ function completeSignal(n) { endHold(); act(s, { t: 'signal', n }); pump(); }
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) sig.addEventListener(type, e => {
   if (!hold || hold.pointerId !== e.pointerId) return;
   if (type === 'pointerup' && playing() && performance.now() - hold.t0 >= SIGNAL_HOLD_MS) completeSignal(hold.n);
-  else { endHold(); fx('cancel', () => tone(180, 0.1, 0.03, 'sine'), null); }
+  else { endHold(); toast(t('signal')); rec.event('signal_short', { wave: s?.wave ?? 0 }); fx('cancel', () => tone(180, 0.1, 0.03, 'sine'), () => bump('#p_signal')); } // 0.3.2: a short tap says what the button wants
 });
 sig.addEventListener('click', e => { if (e.detail === 0 && sel !== null && playing()) { act(s, { t: 'signal', n: sel }); pump(); } });
 
@@ -660,6 +698,7 @@ let cameFrom = 'menu';
 const openMap = from => { cameFrom = from; fx('map', voice.button, null); show('map'); };
 $('mapButton').addEventListener('click', () => openMap('menu'));
 $('endMap').addEventListener('click', () => { forget(); s = null; mapSel = camp.nextSite(C); openMap('menu'); });
+$('endMarrow').addEventListener('click', () => { fx('marrow', voice.button, null); rec.event('marrow_from_win', { fresh: newTraits.length }); forget(); s = null; mapSel = camp.nextSite(C); mapTab = 'marrow'; openMap('menu'); });
 $('mapBack').addEventListener('click', () => { fx('back', voice.button, null); show(cameFrom); });
 $('guideButton').addEventListener('click', () => { fx('guide', voice.button, null); rec.event?.('guide_open', { met: camp.GUIDE.filter(k => C.seen[k]).length }); show('guide'); });
 $('guideBack').addEventListener('click', () => { fx('back', voice.button, null); show('menu'); });
@@ -723,10 +762,10 @@ function refreshRun() {
   if (s && done(s)) showLost(); else show('menu');
 }
 // A lost run that still has its second chance, found in storage: its end card again, counted once (finish() is not run).
-function showLost() { gained = []; lastSite = s.site; advice = explain.advise(result(s), told[s.site] ?? []); endCard(result(s)); show('end'); }
+function showLost() { gained = []; newTraits = []; lastSite = s.site; advice = explain.advise(result(s), told[s.site] ?? []); endCard(result(s)); show('end'); }
 addEventListener('storage', e => {
   if (e.key === RUN_KEY || e.key === SAVE_KEY || e.key === null) refreshRun();
-  if (e.key === camp.CAMPAIGN_KEY) { C = camp.load(readJson(camp.CAMPAIGN_KEY, null)) ?? C; if (screen !== 'play') show(screen); }
+  if (e.key === camp.CAMPAIGN_KEY) { const there = camp.load(readJson(camp.CAMPAIGN_KEY, null)); if (there) C = camp.merge(C, there); else if (stored(read(camp.CAMPAIGN_KEY))) campRefused = true; if (screen !== 'play') show(screen); }
 });
 
 // ---------------------------------------------------------------- first-time help
@@ -749,6 +788,7 @@ window.defenceState = () => ({
   card: (() => { const c = s && screen === 'play' ? cardNow() : null; return c && { icon: c.icon, title: c.title, text: c.text, more: c.more ?? '' }; })(),
   inspect: inspect?.what ?? null, marks: camp.marksTotal(C), held: ORDER.filter(id => camp.held(C, id)), traits: camp.chosen(C), seen: Object.keys(C.seen).length,
   firstOpenMs: firstOpenAt === null ? null : Math.round(firstOpenAt - (playAt ?? loadAt)), result: s && done(s) ? result(s) : null,
+  teach: s && screen === 'play' ? teachPool() : null, restGhost: !!s && restGhost(), chipsTop: s && V && s.phase === 'calm' && !done(s) ? Math.round(V.oy + (54 + Math.max(0, cardLow + 8 - 54) - 2) * V.s) : null,
   fx: fxLog().slice(-30), hint: !!help?.shown, frames,
 });
 // Checks play a run forward with the scripted players in bots.mjs (the same inputs a player has), to reach a screen.

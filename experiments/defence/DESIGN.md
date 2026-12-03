@@ -147,6 +147,32 @@ Sim lines run in Node over seeds 1..N (bots.mjs, check.mjs). Page lines run in a
 - **P4 (page). The loss card** names what leaked and one answer; the win card shows the marks; the map shows the next
   site open after a win and the trait row.
 
+## 0.3.2 as built (2026-12-02; ledger, tables and dropped tries in NOTES.md)
+
+The step from place 1 to place 2. No new place and no new system.
+
+- **The airway and the knee pay a newcomer.** The collector's ring is 170 on both (it was 110), and the collector
+  carries as in `col [1.4, 3, 20]`. On the airway the board names a resting spot from which every tissue cell is inside
+  the ring; a ghost ring shows it once, at wave 0 of a place never played. First aid counts growths on the airway only:
+  in waves 1 to 4, ten seconds with nothing affordable (a pool while a spot is free, else the cheapest growth) tops
+  protein up to that price. Airway waves 6 to 8 each carry one more of each kind, so the place still asks for a plan.
+- **Nothing is fed while the first wave waits** for the first pool. The first wave comes at least 12 s after that pool.
+- **Advice before the loss.** The pre-wave chip of a kind no pool can stop on its path is ringed, next to the existing
+  warning card; the breath line says what the breath is for.
+- **Own tissue.** A place says its tissue at its start ("Airway: 22 cells") and under the tissue bar ("of 22").
+- **The signal.** The button reads "Signal" with "hold" beneath (or "hold · first is free"), fills while held and fires
+  when full at 0.8 s. A short tap says "Hold the button to signal". On the gut from wave 4, three pathogens inside a
+  pool's ring bring the lesson card (before: four, which a newcomer could miss until wave 8).
+- **Taps.** A tap on open ground with a card or a panel open only closes it. With nothing open it moves the ring, and
+  the ring is drawn travelling to the new spot. The top card pushes the wave chips down; it never covers them.
+- **A taken cell** shows seconds until it scars, and dashed lines to the eater pools that reach it. Its card says the
+  time, the cost, and whether an eater reaches it (or which spot would).
+- **Win card:** "Choose from the marrow" when a trait is new or a slot is empty.
+- **Storage.** No key or format changed. The campaign is re-read and joined (marks, best, plays, guide only add) at
+  every write; one this build cannot read is never written over without a second, warned tap. An old tab's round 2 run
+  is only cleared by the page that continued it. A second chance never starts below 0 protein, also from a checkpoint an
+  older build stored. A pool order with a spot that is not a whole number is refused.
+
 ## 0.3.1 as built (2026-12-02; ledger, tables and dropped tries in NOTES.md)
 
 - **The gut is the teaching place.** Wave 1 waits for the first pool, one spot beats, the collector gathers on its

@@ -1,7 +1,8 @@
 // Drawing for Body Defence, on a 2D canvas, in world units (360 x 600) through a view { s, ox, oy }.
 // Everything is drawn in code. Rules and visuals agree: a pathogen's size is its health (sim.foeRadius), a drop shrinks
 // as it fades, a pool's ring is its reach, the lining's colour is the tissue's health, the path's flow is the breath.
-import { HOME, WORLD, SIGNAL, BREATH, TPS, foeRadius, zonesNow, COLLECTOR, ringOf, siteFor, rangeOf, breathAt, openLanes, helpAt, nextWave, RANGE } from './sim.js';
+import { HOME, WORLD, SIGNAL, BREATH, TPS, foeRadius, zonesNow, COLLECTOR, ringOf, siteFor, rangeOf, breathAt, openLanes, helpAt, nextWave, RANGE, scarIn } from './sim.js';
+import { hostReach } from './explain.js';
 import { ORDER, PLANNED } from './sites.js';
 
 const TAU = Math.PI * 2;
@@ -107,19 +108,25 @@ export function field(g, s, t) {
 }
 
 // Between waves, each gap shows what will come out of it: small pictures and a count.
-export function coming(g, s, t) {
+// 0.3.2: `low` is where a card over the top of the field ends (world units): the preview is drawn below it. `warn`
+// is a kind the board has no answer for: its picture is ringed.
+export function coming(g, s, t, low = 0, warn = null) {
   const next = nextWave(s); if (!next) return;
+  const dy = Math.max(0, low + 8 - 54);
   const site = siteFor(s), at = site.lanes.map(() => []);
   for (const e of next) for (const l of e.lanes) at[l].push({ k: e.k, n: Math.max(1, Math.round(e.n / e.lanes.length)) });
   for (const [l, list] of at.entries()) {
     if (!list.length) continue;
     const [x] = site.lanes[l][0], w = list.length * 30, x0 = Math.max(4, Math.min(356 - w, x - w / 2)), bob = 2 * Math.sin(t * 2 + l);
-    g.fillStyle = '#1a0c14cc'; roundRect(g, x0 - 2, 60 + bob, w + 4, 22, 9); g.fill();
+    g.fillStyle = '#1a0c14cc'; roundRect(g, x0 - 2, 60 + dy + bob, w + 4, 22, 9); g.fill();
     g.strokeStyle = '#ffd98a55'; g.lineWidth = 1; g.stroke();
-    g.beginPath(); g.moveTo(x - 5, 60 + bob); g.lineTo(x, 54 + bob); g.lineTo(x + 5, 60 + bob); g.fillStyle = '#1a0c14cc'; g.fill();
+    g.beginPath(); g.moveTo(x - 5, 60 + dy + bob); g.lineTo(x, 54 + dy + bob); g.lineTo(x + 5, 60 + dy + bob); g.fillStyle = '#1a0c14cc'; g.fill();
     for (const [i, e] of list.entries()) {
-      g.save(); g.translate(x0 + i * 30 + 9, 71 + bob); g.scale(0.55, 0.55); glyph(g, e.k, t); g.restore();
-      g.fillStyle = '#fff1e6'; g.font = '700 10px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(String(e.n), x0 + i * 30 + 17, 72 + bob);
+      // the fungus and the cluster are drawn wide: scaled so the picture ends before its count begins
+      const sc = e.k === 'fun' || e.k === 'clu' ? 0.36 : 0.55;
+      g.save(); g.translate(x0 + i * 30 + 9, 71 + dy + bob); g.scale(sc, sc); glyph(g, e.k, t); g.restore();
+      if (e.k === warn) { g.strokeStyle = `rgba(255,120,70,${0.6 + 0.4 * Math.sin(t * 6)})`; g.lineWidth = 2; g.beginPath(); g.arc(x0 + i * 30 + 9, 71 + dy + bob, 8, 0, TAU); g.stroke(); }
+      g.fillStyle = '#fff1e6'; g.font = '700 10px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(String(e.n), x0 + i * 30 + 17, 72 + dy + bob);
     }
   }
 }
@@ -136,6 +143,16 @@ export function hosts(g, s, t) {
     // inflammation shows on your own tissue: a cell inside a hot zone pulses red
     if (h.inf !== 3 && zonesNow(s).some(z => Math.hypot(z.x - h.x, z.y - h.y) <= SIGNAL.r)) { g.strokeStyle = `rgba(255,70,50,${0.45 + 0.35 * Math.sin(t * 7)})`; g.lineWidth = 3; g.beginPath(); g.arc(h.x, h.y, r + 3, 0, TAU); g.stroke(); }
     if (h.cleanse > 0) { g.strokeStyle = C.eat; g.lineWidth = 3; g.beginPath(); g.arc(h.x, h.y, r + 5, -Math.PI / 2, -Math.PI / 2 + TAU * h.cleanse / 3); g.stroke(); }
+    // 0.3.2: a taken cell counts down to its scar; the eater pools that reach it are tied to it, and with none the count is red
+    const left = scarIn(s, h);
+    if (left !== null) {
+      const reach = hostReach(s, i);
+      for (const n of reach.pools) { const p = s.pools[n]; g.strokeStyle = C.eat; g.lineWidth = 2; g.setLineDash([4, 4]); g.lineDashOffset = -t * 12; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(h.x, h.y); g.stroke(); g.setLineDash([]); g.beginPath(); g.arc(p.x, p.y, 21, 0, TAU); g.stroke(); }
+      const label = String(Math.ceil(left)), by = h.y - r - 12;
+      g.font = '700 11px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = reach.pools.length ? '#1a0c14dd' : '#7a1420ee'; roundRect(g, h.x - 12, by - 8, 24, 16, 8); g.fill();
+      g.fillStyle = reach.pools.length ? '#fff1e6' : '#ffd0c0'; g.fillText(label, h.x, by);
+    }
   }
 }
 
@@ -296,9 +313,11 @@ export function cells(g, s, t) {
   }
 }
 
-export function collector(g, s, t, beat = false) {
-  const c = s.col;
+// 0.3.2: `ring` is where the ring is drawn while it moves to the resting spot; `label` names it on the board.
+export function collector(g, s, t, beat = false, ring = null, label = null) {
+  const c0 = s.col, c = ring ? { ...c0, ax: ring.x, ay: ring.y } : c0;
   if (beat) { g.strokeStyle = `rgba(255,212,90,${0.35 + 0.35 * Math.sin(t * 5)})`; g.lineWidth = 3; g.beginPath(); g.arc(c.ax, c.ay, ringOf(s), 0, TAU); g.stroke(); }
+  if (label) { g.font = '700 11px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const w = g.measureText(label).width + 12, y = Math.max(96, c.ay - 16); g.fillStyle = '#1a0c14cc'; roundRect(g, c.ax - w / 2, y - 9, w, 18, 9); g.fill(); g.fillStyle = '#ffd45a'; g.fillText(label, c.ax, y); }
   // the resting spot you set: a ring as wide as the collector gathers by itself
   g.strokeStyle = '#ffd45a55'; g.lineWidth = 1.5; g.setLineDash([3, 7]); g.lineDashOffset = t * 5; g.beginPath(); g.arc(c.ax, c.ay, ringOf(s), 0, TAU); g.stroke(); g.setLineDash([]);
   g.strokeStyle = '#ffd45a99'; g.lineWidth = 2; g.beginPath(); g.moveTo(c.ax - 5, c.ay); g.lineTo(c.ax + 5, c.ay); g.moveTo(c.ax, c.ay - 5); g.lineTo(c.ax, c.ay + 5); g.stroke();

@@ -59,6 +59,19 @@ export function toggleTrait(c, tr) {
   c.traits = now.includes(tr) ? now.filter(x => x !== tr) : [...now, tr].slice(-slots(c));
   return true;
 }
+// What another tab stored since this page loaded is kept (0.3.2): marks, plays, the guide and the run count only ever
+// add, so the two are joined; the chosen traits are this page's, the ones the player is looking at.
+export function merge(mine, theirs) {
+  const c = fresh();
+  for (const id of ORDER) {
+    const a = mine.sites[id], b = theirs.sites[id]; if (!a && !b) continue;
+    c.sites[id] = { held: !!(a?.held || b?.held), whole: !!(a?.whole || b?.whole), third: !!(a?.third || b?.third), best: Math.max(a?.best ?? 0, b?.best ?? 0), plays: Math.max(a?.plays ?? 0, b?.plays ?? 0) };
+  }
+  for (const k of GUIDE) if (mine.seen[k] || theirs.seen[k]) c.seen[k] = true;
+  c.runs = Math.max(mine.runs, theirs.runs);
+  c.traits = [...mine.traits]; c.traits = chosen(c);
+  return c;
+}
 // A finished run. Marks only ever add. Returns the marks this run earned that were not held before.
 export function record(c, r) {
   if (!Object.hasOwn(SITES, r.site)) return [];
