@@ -51,6 +51,113 @@ Protein with nothing to buy (every spot taken, every pool full, at least 4 prote
 filler median 234 s, worst 346 s; the airway plan median 274 s, worst 284 s; gut plan median 91 s, worst 107 s; knee
 plan median 3 s, worst 22 s. Band: 20 s.
 
+### After (0.3.3, 40 seeds, `node bots.mjs 40`; sim, Node)
+
+The filler's policy did not change after step 1. What changed is what the screen says (it now names the Eater for the
+fungus two waves ahead, so the filler keeps or makes a spot for one) and the economy.
+
+| Filler, airway | First try | By second chance | By third try | First-try losses |
+| --- | --- | --- | --- | --- |
+| 0.3.2, aid on | 5% | 38% | 90% | wave 6: 4, wave 7: 13, wave 8: 21 |
+| 0.3.2, aid off | 0% | 15% | 73% | wave 6: 31 |
+| 0.3.3 (the airway gives no first aid: on and off are the same runs) | 80% | 88% | 95% | wave 6: 1, wave 7: 1, wave 8: 6 |
+
+| Bot (wins; tissue kept) | Gut | Airway | Knee |
+| --- | --- | --- | --- |
+| sensible (the plan) | 100%; 92% | 100%; 84% | 100%; 66% |
+| cold | 100%; 39% (was 88%; 32%) | 75% (was 75%, 58% aid off) | 63% (was 55%, 40% aid off) |
+| cold-learner, first try | 100% | 80% | 60% |
+| filler | 100% (was 15%) | 80% | 50%, 60%, 73% over three tries |
+| random | 98% | 3% (was 30%, 5% aid off) | 5% (was 25%, 10% aid off) |
+| idle, one tap | 0% | 0% | 0% |
+
+Bands (written in the brief before tuning):
+
+| Band | Result |
+| --- | --- |
+| Filler first try on the airway 40 to 80% | **met at the edge**: 80% (32 of 40) |
+| Within three tries at least 85% | met: 95% |
+| The same with first aid off, give or take 10 points | met by construction: the airway and the knee give no first aid, so no band there rests on it |
+| Random at most 5% on airway and knee | met: 3% and 5% (the knee at the edge) |
+| Cold-learner at least 5 points over cold, airway | **met at the edge**: 80% against 75% |
+| Cold-learner at least 5 points over cold, knee | **OPEN**: 60% against 63% |
+| Idle and one tap 0%; the plan holds every seed | met on all three places |
+| Gut unchanged within 5 points | plan, random, idle unchanged. **Moved, with cause:** cold 88% to 100% wins, 32% to 39% kept (the guided signal: it now signals from wave 2) |
+| No stretch over 20 s with protein and nothing to buy | **OPEN**: airway filler median 171 s, worst 250 s; airway plan 124 s, 142 s; knee plan about 1 s, worst 16 s. The measure counts a full, fully grown board with 4 protein or more. Changing or selling a pool is now always possible there and the status line says so, but nothing new to buy was added |
+
+### As built (0.3.3)
+
+Design in DESIGN.md ("0.3.3 as built"). Decisions taken by the builder, each changeable:
+
+- **First aid only on the gut.** On the airway and the knee the collector's ring is 250, the whole path. The airway's
+  waves are the 0.3.2 ones; the knee's waves 5 to 9 are about a fifth larger.
+- **Sell gives back half, rounded down** (`SELL` in sim.js). A change costs the new pool at the same size less that
+  refund. A change does not count against Lean; a sale and a new pool does. A spot's signal wait outlives a sale
+  (`s.cool`, an optional field of the saved run; the save version is unchanged).
+- **Change and Sell always take two taps**, whatever the "placing a pool" setting says: they cannot be undone for free.
+- **The opening card is a card in play**, not a screen before play: the kit's phone check needs Play to start play.
+- **The guided signal holds the game at most 20 s, once per run**, and only with hints on.
+- **A second chance begins 20 s before its wave** (was 8).
+- **The filler keeps a random second growth; the cold-learner takes the marked one** (`explain.branchFor`). The
+  cold-learner fills every spot before it grows. Plain cold is the 0.3.2 newcomer plus the guided signal.
+- **The win card's two lines were shortened** in both languages so Next stays on a 320 x 568 screen in Turkish.
+
+### Lines that moved (stated, not loosened in silence)
+
+- **A5 airway** (0.3.2: the cold-learner never waits more than 12 s with nothing affordable in waves 1 to 4) is
+  retired to a printed OPEN line: it was a first-aid band, and the airway has no first aid. Measured: median 27.6 s,
+  worst 63.3 s.
+- **z5** in check.mjs said first aid counts growths on the airway. It now says first aid lives on the gut only.
+- **z9** (the signal is taught by wave 4, a crowd of three) is replaced by the guided signal rule; its mutation
+  `lateteach` went with it (`noguide`, `nohold` replace it).
+- **z11** asserted a ring of 170; it is 250.
+
+### Tried and dropped (40 seeds unless said)
+
+- Tissue cells feeding 11, or 9 protein at the start, or a faster collector, in place of the wide ring: each lifts the
+  random player to 13 to 22% on the airway.
+- Airway last waves 30 to 40% larger: hurts cold, the learner and the plan more than the filler.
+- Airway with first aid `[2, 10]` and waves 15% larger: aid moved the filler 15 points (65% against 50%), so the
+  "aid off" band broke; rush branches 76% against 49% (L6), Cool minus 21.8 (C1), Calm 0% (breath line).
+- Airway with no first aid and waves 8% larger: filler 68%, 75%, 93%, random 0%, learner 78% against cold 68%, the
+  centre of the band; dropped because it broke three standing lines (L6 rush 81% against 62%; C1 Patient minus 18.7;
+  Calm 5% against 13% without the breath). Waves 4% larger: filler 73%, 90%, 100%, and L6 still broke (84% against
+  65%). The 0.3.2 waves break nothing, so the filler sits at the edge of its band.
+- Knee with the 0.3.2 waves: cold and cold-learner 83% (above the A1 band of 35 to 75%), random 8%. Waves about a
+  tenth larger: cold 78%, learner 80%, random 5%; A1 still above its band.
+- The filler taking the marked growth: 95 to 100% on the airway; it would no longer be the person. Dropped.
+- The filler or the learner growing in a fixed order, or the learner growing once before opening more: worse than
+  filling first.
+- The screen's names alone, under the 0.3.2 economy: filler 90% with first aid, 60% without. The names carry most of
+  the change; with them off (check.mjs f9, 12 seeds) the filler holds 50% under the 0.3.3 economy.
+
+### Findings worth keeping
+
+- **The fungus is not what ends the filler's run.** In its 0.3.2 losses the fungus never reached the vessel; bacteria
+  and capsules did, at wave 8, because every spot held a Rusher or a Marker and nothing held the line while the fungus
+  dragged. The loss card names the fungus first when it did come through with no Eater (check.mjs f8 builds that case
+  by hand, because no bot run produces it).
+- A scar costs 2 tissue in the sim (`SCAR_COST`); the cold player's "drops by 4" was two scars or a scar and a leak.
+  The toast says the true number.
+
+### Verified where (0.3.3)
+
+| What | Where | Result |
+| --- | --- | --- |
+| check.mjs, 148 lines, 30 seeds | Node | all pass |
+| Each new mutation makes its line fail: nosell, sellall, sellcool, nonames, noguide, flipbranch, nohold, quietrefuse, onetapsell, guidemenu, nospare, oldcost, noaid | Node, the one line each | 13 of 13 fail as they should |
+| bots.mjs 40 | Node | pass lines pass; OPEN lines printed |
+| Restore fuzz with sell and change (f6): 15 runs, random orders, save at a random tick, a second chance | Node | same end state; known bad (a save without `cool`) differs |
+| Saves of 0.3.2 mid-run (fixtures/r32-run-*.json, written by the merged 0.3.2 code), 0.3.1, 0.3.0, round 2 | Node | load and finish |
+| walks/campaign.mjs, 390 x 844 and 320 x 568, English and Turkish | Chromium, touch events, local server | no failed step, no page error; screenshots in the lab's shots folder (not in the repo) |
+| The new screens at 320 x 568, both languages (opening card, KNOWN clear of pause, Change tray, guide from pause) | WebKit, one-off script, not kept | pass |
+| experiments/kit/check/phone.mjs defence | WebKit iPhone 13, Chromium Pixel 7 | ok, hint ok |
+| npm run check:lane | Node | pass |
+
+Not checked by anything: a real finger on a real phone; whether a person reads the opening card (it shows while the
+first wave waits, after two story lines, about 10 s in); the "then" plate's place on the board (it avoids spots and
+gap plates, but a tissue cell can cover part of it at 320 wide); sound; the live site.
+
 ## Round 3.2 (2026-12-02, version 0.3.2): the step from place 1 to place 2
 
 Source: a first-time player held the gut twice, then lost the airway twice at wave 5 with 0% and would stop. No new

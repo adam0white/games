@@ -220,7 +220,8 @@ h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
    pathogens are drawn smaller on a phone, and the narrowest screens drop the seconds (the status line has them) */
 #hud .stat:first-child { flex: 1 1 0; min-width: 0; }
 #hud .bar { flex: 1 1 0; width: auto; min-width: 14px; max-width: 120px; }
-#hud .memBox { flex: none; }
+#hud .memBox { flex: none; justify-content: flex-end; }
+@media (min-width: 361px) { #hud .memBox:has(#memCap:not([hidden])) { min-width: 50px; } } /* the legend is wider than one picture: it must not lie on the wave's */
 @media (max-width: 430px) { #hud { gap: 7px; } #hud .mem canvas { width: 16px !important; height: 16px !important; } #hud .mem { gap: 1px; } }
 @media (max-width: 360px) { #hud { gap: 5px; } #waveSecs { display: none; } #hud .mem canvas { width: 14px !important; height: 14px !important; } #hud .mem { gap: 0; } }
 /* changing and selling a pool; what a place sends, on its opening card */
@@ -229,3 +230,6 @@ h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
 .brief .vs { gap: 4px; }
 .brief .vs b { font-weight: 600; opacity: .8; }
 #paused .row button { min-width: 6em; }
+/* 0.3.3: with Change open on the knee the tray holds five buttons */
+@media (max-width: 400px) { #tray:has(#p_sell:not([hidden])) { gap: 4px; padding-left: calc(4px + env(safe-area-inset-left)); padding-right: calc(4px + env(safe-area-inset-right)); } #tray:has(#p_sell:not([hidden])) .pick { font-size: .7em; padding: 2px 1px; border-radius: 14px; } }
+@media (max-width: 340px) { #tray:has(#p_sell:not([hidden])) .pick { font-size: .62em; letter-spacing: -.02em; } }

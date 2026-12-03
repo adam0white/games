@@ -86,11 +86,13 @@ export const SITES = {
       [['clu', 2, 1, 5, 0, 0.7], ['bac', 5, 'a', 2.6, 2, 0.7]],
       [['vir', 6, 2, 1.6, 0], ['clu', 3, 'a', 3.6, 3, 0.8], ['bac', 4, 'a', 2.6, 5, 0.8]],
       [['clu', 5, 'a', 3, 0], ['bac', 7, 'a', 1.8, 4]],
-      [['cap', 4, 'a', 2.8, 0], ['vir', 7, 'a', 1.3, 4], ['clu', 3, 'a', 3.2, 6]],
-      [['clu', 7, 'a', 2.3, 0], ['bac', 9, 'a', 1.3, 5]],
-      [['fun', 1, 1, 1, 2], ['clu', 5, 1, 2.6, 0], ['bac', 7, 1, 1.4, 6]],
-      [['cap', 4, 1, 2.2, 0], ['clu', 6, 1, 2.3, 3], ['vir', 7, 1, 1.2, 8]],
-      [['fun', 2, 1, 10, 0], ['clu', 8, 1, 2.1, 1], ['bac', 8, 1, 1.2, 5]],
+      // 0.3.3: the ring takes in the whole wound (250) and there is no first aid here, so waves 5 to 9 each send one or
+      // two more of each kind (about a fifth): with the 0.3.2 waves a newcomer held the knee on 83% and a random player on 8%.
+      [['cap', 5, 'a', 2.8, 0], ['vir', 8, 'a', 1.3, 4], ['clu', 4, 'a', 3.2, 6]],
+      [['clu', 8, 'a', 2.3, 0], ['bac', 11, 'a', 1.3, 5]],
+      [['fun', 1, 1, 1, 2], ['clu', 6, 1, 2.6, 0], ['bac', 9, 1, 1.4, 6]],
+      [['cap', 5, 1, 2.2, 0], ['clu', 7, 1, 2.3, 3], ['vir', 9, 1, 1.2, 8]],
+      [['fun', 2, 1, 10, 0], ['clu', 10, 1, 2.1, 1], ['bac', 10, 1, 1.2, 5]],
     ],
   },
 };

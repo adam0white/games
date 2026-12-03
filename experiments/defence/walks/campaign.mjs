@@ -1,5 +1,6 @@
 // A walk through the real page with real touch events: the first minute, the cards, both end cards, the three places,
-// the map, the marrow, the field guide, and a round 2 save that continues. Not run in CI.
+// the map, the marrow, the field guide, a round 2 save that continues, and (0.3.3) the opening card, the guided
+// signal, change and sell, the guide from the pause card and the airway's loss card. Not run in CI.
 //   PLAYWRIGHT=<folder with playwright in node_modules> VW=390 VH=844 [LOC=tr-TR] node campaign.mjs <path to experiments> <shots dir> <tag>
 // Prints one JSON result and an `errors [...]` line; exits 1 when a step did not do what it should. One walk at a time.
 import { createServer } from 'node:http'; import { readFile } from 'node:fs/promises'; import { join, normalize } from 'node:path'; import { createRequire } from 'node:module';
@@ -26,6 +27,7 @@ try {
   const adv = (bot, secs) => page.evaluate(([b, n]) => window.defenceAdvance(b, n), [bot, secs]);
   const text = sel => page.$eval(sel, e => (e.hidden || getComputedStyle(e).display === 'none' ? null : e.innerText.replace(/\n+/g, ' | ')));
   const fits = async () => page.evaluate(() => ({ scroll: document.scrollingElement.scrollHeight > innerHeight + 1 || document.scrollingElement.scrollWidth > innerWidth + 1, card: (() => { const c = document.getElementById('card'); if (!c || c.hidden) return null; const r = c.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), inside: r.x >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight }; })() }));
+  const beside = (a, b) => page.evaluate(([a, b]) => { const r = document.querySelector(a).getBoundingClientRect(), q = document.querySelector(b).getBoundingClientRect(); return { right: Math.round(r.right), left: Math.round(q.left), clear: r.width > 0 && (r.right <= q.left + 0.5 || r.bottom <= q.top || r.top >= q.bottom) }; }, [a, b]);
   const fresh = async () => { await page.goto(`${base}/defence/?test`); await page.evaluate(() => localStorage.clear()); await page.reload(); await menu(); await wait(500); };
 
   // 1. the first minute
@@ -84,9 +86,9 @@ try {
   await page.tap('#endNext'); await wait(900); s = await st(); must(s.screen === 'play' && s.site === 'airway', 'Next did not open the airway'); res.airwayStart = { prot: s.prot, card: s.card?.text }; await shot('20-airway-start');
   s = await adv('sensible', 120); await wait(300); const one = s.pools.findIndex(p => p && p.lv === 1);
   if (one >= 0) { await tap(s.niches[one].x, s.niches[one].y); await wait(350); res.branchCard = (await st()).card; await shot('21-airway-two-growths'); if (await page.$eval('#p_growb', e => !e.hidden)) { await page.tap('#p_growb'); await wait(300); res.branchPreview = (await st()).pending; await shot('22-airway-branch-preview'); await tap(s.niches[one].x, s.niches[one].y); } }
-  await wait(200); await adv('sensible', 30); await wait(400); await shot('23-airway-mid');
+  await wait(200); await adv('sensible', 30); await wait(400); await shot('23-airway-mid'); res.hudAirway = await beside('.memBox', '#pause'); must(res.hudAirway.clear, 'KNOWN runs under the pause button on the airway');
   await adv('sensible', 900); await wait(1500); s = await st(); res.airway = { won: s.result?.won, marks: s.result?.marks }; await shot('24-end-airway');
-  if (s.result?.won) { await page.tap('#endNext'); await wait(900); s = await st(); must(s.site === 'skin', 'Next did not open the knee'); await shot('25-knee-start'); await adv('clean', 200); await wait(500); await shot('26-knee-mid'); await adv('clean', 900); await wait(1500); s = await st(); res.skin = { won: s.result?.won, marks: s.result?.marks, next: await text('#endNext') }; await shot('27-end-knee'); }
+  if (s.result?.won) { await page.tap('#endNext'); await wait(900); s = await st(); must(s.site === 'skin', 'Next did not open the knee'); await shot('25-knee-start'); await adv('clean', 200); await wait(500); await shot('26-knee-mid'); res.hudKnee = await beside('.memBox', '#pause'); must(res.hudKnee.clear, 'KNOWN runs under the pause button on the knee'); { const q = await st(), n = q.pools.findIndex(Boolean); await tap(q.niches[n].x, q.niches[n].y); await wait(300); await page.tap('#p_swap'); await wait(300); res.trayKnee = await page.evaluate(() => [...document.querySelectorAll('#tray .pick')].filter(b => !b.hidden).map(b => ({ id: b.id, w: Math.round(b.getBoundingClientRect().width), cut: [...b.querySelectorAll('span')].some(e => e.scrollWidth > e.clientWidth + 1) || b.scrollWidth > b.clientWidth + 1 }))); must(res.trayKnee.length === 5 && !res.trayKnee.some(b => b.cut), 'a tray button is cut off with Change open on the knee'); await shot('26b-knee-change'); await page.tap('#p_swap'); await wait(200); await tap(q.niches[n].x, q.niches[n].y); await wait(250); } await adv('clean', 900); await wait(1500); s = await st(); res.skin = { won: s.result?.won, marks: s.result?.marks, next: await text('#endNext') }; await shot('27-end-knee'); }
   await page.tap('#endMap'); await wait(700); s = await st(); res.map = { screen: s.screen, held: s.held, marks: s.marks, count: await text('#mapCount'), card: await text('#siteCard'), next: await text('#siteList p') }; await shot('28-map'); res.fitMap = await fits();
   const whole = sel => page.$eval(sel, e => e.scrollHeight <= e.clientHeight + 2); res.mapWhole = await whole('#map > div'); must(res.mapWhole, 'the places page of the map is cut off');
   await page.tap('#tabMarrow'); await wait(300); res.marrowWhole = await whole('#map > div'); must(res.marrowWhole, 'the marrow page is cut off');
@@ -100,6 +102,36 @@ try {
   await page.tap('#play'); await wait(600); s = await st(); res.old = { classic: s.classic, site: s.site, waves: s.waves, tickAhead: s.tick - old.tick, wave: s.wave };
   must(s.screen === 'play' && s.classic && s.tick >= old.tick && s.tick - old.tick < 60, 'the round 2 save did not continue where it stopped'); await shot('34-old-save-playing');
   res.oldKeyUntouched = await page.evaluate(v => localStorage.getItem('defence:run:v1') === JSON.stringify(v), old); must(res.oldKeyUntouched, 'the round 2 key was rewritten');
+  // 8. round 4 (0.3.3): what will come, a pool that cannot be afforded, the guided signal, change and sell, the guide from the pause card
+  await fresh(); await page.tap('#play'); await wait(10600); s = await st(); res.brief = s.card;
+  must(Array.isArray(s.card?.brief) && s.card.brief.some(b => b.foe === 'fun' && b.kind === 'eat'), 'the opening card does not list what will come'); await shot('40-brief-gut'); res.fitBrief = await fits(); must(res.fitBrief.card?.inside, 'the opening card runs off the screen');
+  res.briefText = await text('#card');
+  { const c = s.niches[5]; await tap(c.x, c.y); await wait(300); await page.tap('#p_rush'); await wait(250); await page.tap('#p_rush'); await wait(350); must((await st()).pools[5]?.kind === 'rush', 'the rusher pool was not placed');
+    const d = s.niches[4]; await tap(d.x, d.y); await wait(300); await page.tap('#p_eat'); await wait(250); await page.tap('#p_eat'); await wait(350); res.short = await text('#toast'); must(/\d/.test(res.short ?? '') && (await st()).pools[4] === null, 'a pool that cannot be afforded says nothing'); await shot('41-short-of-protein'); await tap(d.x, d.y); await wait(250); }
+  for (let i = 0; i < 120 && !(s = await st()).guided && s.wave < 4 && s.screen === 'play'; i++) await adv('idle', 1);
+  must(s.guided, 'the signal was never taught on the gut'); res.teach = s.card; res.teachStatus = s.status;
+  if (s.guided) {
+    await wait(300); await shot('42-guided-signal'); res.capsClear = await page.evaluate(() => { const a = document.querySelector('#hud .stat:nth-child(3) small').getBoundingClientRect(), b = document.getElementById('memCap').getBoundingClientRect(); return b.width === 0 || a.right <= b.left + 1; }); must(res.capsClear, 'the KNOWN legend lies on the WAVE legend'); const t0 = (await st()).tick; await wait(1500); must((await st()).tick === t0, 'the game went on under the signal lesson');
+    const g = s.niches[s.teach]; if ((await st()).sel !== s.teach) { await tap(g.x, g.y); await wait(300); } res.signalButton = await text('#p_signal');
+    const [sx, sy] = await centre('#p_signal'); await hold(sx, sy, 1300); await wait(900); const a = await st(); must(a.zones === 1 && a.tick > t0, 'the guided signal was not given, or the game did not go on after it'); await shot('43-after-signal');
+  }
+  s = await st(); if (s.sel !== 5) { await tap(s.niches[5].x, s.niches[5].y); await wait(300); }
+  await page.tap('#p_swap'); await wait(300); res.changeCard = (await st()).card; await shot('44-change-open'); res.fitChange = await fits(); must(res.fitChange.card?.inside !== false, 'the change card runs off the screen');
+  await page.evaluate(() => window.defenceAdvance('idle', 0)); await page.tap('#p_mark'); await wait(300); s = await st(); res.swapPreview = s.card; must(s.pending?.t === 'swap' && s.pools[5].kind === 'rush', 'the first tap on a kind changed the pool, or did nothing'); await shot('45-change-preview');
+  if (s.prot >= 4) { await page.tap('#p_mark'); await wait(350); s = await st(); res.swapped = s.pools[5]?.kind; res.swapToast = await text('#toast'); }
+  await page.tap('#p_swap'); await wait(250); await page.tap('#p_sell'); await wait(300); s = await st(); res.sellCard = s.card; must(!!s.pools[5] && s.pending?.t === 'sell', 'one tap sold the pool'); await shot('46-sell-preview');
+  await page.tap('#p_sell'); await wait(350); s = await st(); must(s.pools[5] === null, 'the second tap did not sell the pool'); res.sellToast = await text('#toast'); await shot('47-sold');
+  await page.tap('#pause'); await wait(400); await shot('48-paused-with-guide'); await page.tap('#pauseGuide'); await wait(400); must((await st()).screen === 'guide', 'the pause card does not open the field guide'); await shot('49-guide-from-pause');
+  await page.tap('#guideBack'); await wait(400); s = await st(); must(s.screen === 'play' && s.paused, 'Back from the guide did not return to the paused run'); await page.tap('#resume'); await wait(300);
+  // the airway as the cold player met it: the opening card, the fungus named two waves ahead, the loss card and the second chance
+  await fresh(); await page.tap('#play'); await wait(400); await adv('sensible', 900); await wait(1500); await page.tap('#endNext'); await wait(10600); s = await st(); res.briefAirway = await text('#card');
+  must(s.site === 'airway' && Array.isArray(s.card?.brief), 'the airway does not open with what will come'); await shot('50-brief-airway');
+  
+  for (let i = 0; i < 500 && !((s = await st()).wave === 5 && s.phase === 'calm') && s.screen === 'play'; i++) await adv('spread', 1);
+  await wait(500); res.thenAt = { wave: s.wave, phase: s.phase, status: s.status }; await shot('52-airway-then-fungus');
+  for (let i = 0; i < 300 && !((s = await st()).wave >= 7) && s.screen === 'play'; i++) await adv('spread', 1); await wait(300); res.late = { status: s.status, prot: s.prot }; await shot('53-airway-late');
+  await adv('spread', 900); await wait(1500); s = await st(); res.fillerEnd = { lost: s.result?.lost, wave: s.wave, went: await text('#endWent'), advice: await text('#endAdvice'), retry: await text('#endRetry') }; await shot('54-airway-loss-card');
+  if (s.result?.lost && res.fillerEnd.retry) { await page.tap('#endRetry'); await wait(700); s = await st(); res.retryCard = s.card; must(s.phase === 'calm' && !!s.card?.text, 'the second chance does not say what to change'); await shot('55-retry-card'); }
 } catch (e) { bad.push('walk threw: ' + String(e).slice(0, 300)); }
 await browser.close(); server.close();
 console.log(JSON.stringify(res, null, 1)); console.log('errors', JSON.stringify(errs)); console.log('failed', JSON.stringify(bad));

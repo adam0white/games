@@ -1235,5 +1235,185 @@ line('y4. the second try follows the loss card it was given: "signals burned" ma
   for (let seed = 1; seed <= 6; seed++) { const r = result(play('cold-learner', seed, { ...opts, oldLand: true }, { site: 'airway' })); if (!r.lost) continue; for (const a of explain.advise(r)) assert.ok(!a.key.startsWith('where_'), 'a first loss card named a path'); }
 });
 
+// ---------------------------------------------------------------- round 4 (0.3.3): sell and change, threats named ahead, advice that can be acted on
+const fresh = (id = 'gut', wave = 2, o = opts) => { const s = newRun(3, o, id); s.prot = 60; act(s, { t: 'open', n: SITES[id].crossing[1], kind: 'eat' }); while ((s.wave < wave || s.phase !== 'wave') && !done(s)) step(s); s.ev.length = 0; return s; };
+const wealth = s => s.prot + s.pools.filter(Boolean).reduce((a, p) => a + sim.worth(p), 0);
+line('f1. a pool can be sold at any time for half of what it cost (opening and growths), rounded down: the spot is free, its cells and puffs are gone and what they held walks on; a run begun under round 2 cannot sell', () => {
+  let heldSeen = 0;
+  for (const id of ORDER) {
+    const s = fresh(id), n = SITES[id].crossing[1]; act(s, { t: 'grow', n });
+    const mine = () => new Set(s.cells.filter(c => c.n === n).map(c => c.id));
+    for (let i = 0; i < 90 * TPS && !s.foes.some(f => f.held && mine().has(f.held)); i++) step(s);
+    const held = s.foes.filter(f => f.held && mine().has(f.held)).map(f => f.id); heldSeen += held.length;
+    const p = s.pools[n], before = s.prot, w = sim.worth(p);
+    assert.equal(w, COST.eat + GROW[0]); assert.equal(sim.sellFor(p), Math.floor(w / 2)); assert.equal(sim.SELL, 0.5);
+    s.ev.length = 0; assert.ok(act(s, { t: 'sell', n }), `${id}: the sale was refused`);
+    assert.equal(s.prot, before + Math.floor(w / 2), `${id}: the refund`); assert.equal(s.pools[n], null);
+    assert.equal(s.cells.filter(c => c.n === n).length, 0); assert.equal(s.puffs.filter(q => q.n === n).length, 0);
+    for (const f of s.foes) if (held.includes(f.id)) assert.equal(f.held, 0, `${id}: a pathogen is held by a cell that is gone`);
+    assert.deepEqual(s.ev.filter(e => e.e === 'sell'), [{ e: 'sell', n, kind: 'eat', back: Math.floor(w / 2) }]);
+    assert.ok(act(s, { t: 'open', n, kind: 'rush' }), `${id}: the freed spot cannot be used`);
+    for (let i = 0; i < 20 * TPS && !done(s); i++) step(s); // and the run goes on
+  }
+  assert.ok(heldSeen > 0, 'no pathogen was ever held when the pool was sold: the release is not checked');
+  const old = newRun(3, { classic: true }); old.prot = 20; act(old, { t: 'open', n: 4, kind: 'rush' }); old.ev.length = 0;
+  assert.equal(act(old, { t: 'sell', n: 4 }), false); assert.equal(act(old, { t: 'swap', n: 4, kind: 'eat' }), false); assert.ok(old.pools[4]); assert.equal(result(old).sells, false);
+  assert.equal(act(fresh(), { t: 'sell', n: 0 }), false, 'an empty spot was sold'); assert.equal(act(fresh(), { t: 'sell', n: 4.5 }), false);
+});
+line('f2. a pool can be changed to another kind at any time: it costs what the same pool of the new kind would, less the refund; size and branch stay, the new cells stand at once, the old ones are gone; short of protein it is refused with the price', () => {
+  for (const id of ORDER) {
+    const s = fresh(id), n = SITES[id].crossing[1]; act(s, { t: 'grow', n }); act(s, { t: 'grow', n, br: 'b' });
+    const p = s.pools[n], opened = s.stats.opened, cost = sim.swapCost(p, 'rush'), before = s.prot;
+    assert.equal(cost, COST.rush + GROW[0] + GROW[1] - Math.floor((COST.eat + GROW[0] + GROW[1]) / 2));
+    s.prot = cost - 1; s.ev.length = 0; assert.equal(act(s, { t: 'swap', n, kind: 'rush' }), false); assert.deepEqual(s.ev.at(-1), { e: 'refuse', n, why: 'protein', need: cost }); assert.equal(s.pools[n].kind, 'eat');
+    s.prot = before; assert.ok(act(s, { t: 'swap', n, kind: 'rush' }));
+    assert.equal(s.prot, before - cost); assert.deepEqual([s.pools[n].kind, s.pools[n].lv, s.pools[n].br], ['rush', 2, SITES[id].branches ? 'b' : 'a']);
+    assert.ok(s.cells.filter(c => c.n === n).every(c => c.kind === 'rush') && s.cells.filter(c => c.n === n).length >= 2);
+    assert.equal(s.stats.opened, opened, 'a change counted as a pool opened'); assert.equal(s.stats.swapped, 1);
+    assert.equal(act(s, { t: 'swap', n, kind: 'rush' }), false, 'changed to the kind it already is'); assert.equal(act(s, { t: 'swap', n, kind: 'nope' }), false);
+    if (!SITES[id].kinds.includes('help')) assert.equal(act(s, { t: 'swap', n, kind: 'help' }), false, 'a kind this place does not offer');
+    for (let i = 0; i < 20 * TPS && !done(s); i++) step(s);
+  }
+});
+line('f3. a spot\'s signal wait outlives a sale: selling a pool that has just signalled and opening another there does not give a second signal early (a change keeps it too)', () => {
+  const s = fresh('airway'), n = SITES.airway.crossing[1];
+  assert.ok(act(s, { t: 'signal', n })); const cd = s.pools[n].cd; assert.ok(cd > s.tick);
+  act(s, { t: 'swap', n, kind: 'rush' }); assert.equal(s.pools[n].cd, cd);
+  act(s, { t: 'sell', n }); act(s, { t: 'open', n, kind: 'mark' });
+  assert.equal(s.pools[n].cd, cd, 'the new pool can signal at once'); assert.equal(sim.canSignal(s, n), false);
+  const back = fromSave(toSave(s)); assert.equal(back.pools[n].cd, cd);
+});
+let f4n = 0;
+line('f4. selling and changing never pay: each sale or change lowers protein plus the worth of the board by exactly the half that is not refunded; first aid cannot be farmed by selling', () => {
+  for (const id of ORDER) for (let seed = 1; seed <= 4; seed++) {
+    const s = newRun(seed, opts, id); let r = seed * 7919; const rnd = k => { r = (r * 1664525 + 1013904223) >>> 0; return r % k; };
+    for (let i = 0; i < 400 * TPS && !done(s); i++) {
+      if (i % 40 === 0) {
+        const spot = rnd(s.pools.length), kind = SITES[id].kinds[rnd(SITES[id].kinds.length)], p = s.pools[spot], w0 = wealth(s), what = rnd(4);
+        if (!p) act(s, { t: 'open', n: spot, kind });
+        else if (what === 0) { const lose = sim.worth(p) - sim.sellFor(p); if (act(s, { t: 'sell', n: spot })) { f4n++; assert.equal(wealth(s), w0 - lose, `${id}: a sale`); assert.ok(lose > 0); } }
+        else if (what === 1) { const lose = sim.worth(p) - sim.sellFor(p); if (act(s, { t: 'swap', n: spot, kind })) { f4n++; assert.equal(wealth(s), w0 - lose, `${id}: a change`); } }
+        else act(s, { t: 'grow', n: spot, br: rnd(2) ? 'a' : 'b' });
+      }
+      step(s); s.ev.length = 0;
+    }
+  }
+  assert.ok(f4n >= 40, `only ${f4n} sales and changes were tried`);
+  // the gut's first aid (waves 1 to 3, an empty spot, nothing affordable): a player who sells and reopens the same pool over and over ends no richer
+  const farm = sells => { let aid = 0; const s = newRun(5, opts, 'gut'); act(s, { t: 'open', n: 4, kind: 'rush' }); for (let i = 0; s.wave < 4 && !done(s) && i < 300 * TPS; i++) { if (sells && i % (4 * TPS) === 0) { if (s.pools[4]) act(s, { t: 'sell', n: 4 }); act(s, { t: 'open', n: 4, kind: 'rush' }); } step(s); aid += s.ev.filter(e => e.e === 'aid').reduce((a, e) => a + e.n, 0); s.ev.length = 0; } return { w: wealth(s), aid, sold: s.stats.sold ?? 0 }; };
+  const keep = farm(false), churn = farm(true);
+  assert.ok(churn.sold >= 5, `the churner sold ${churn.sold} times`); assert.ok(churn.w <= keep.w, `selling and reopening ended richer (${churn.w} against ${keep.w}; first aid ${churn.aid} against ${keep.aid})`);
+});
+line('f5. Lean is honest: a pool sold and opened again counts as two pools opened; a change counts as none', () => {
+  const s = fresh('gut'), n = SITES.gut.crossing[1]; s.prot = 200;
+  for (let i = 0; i < LEAN - 1; i++) act(s, { t: 'open', n: i, kind: 'rush' });
+  assert.equal(s.stats.opened, LEAN); for (let i = 0; i < 4; i++) act(s, { t: 'swap', n, kind: i % 2 ? 'eat' : 'mark' }); assert.equal(s.stats.opened, LEAN);
+  act(s, { t: 'sell', n }); act(s, { t: 'open', n, kind: 'eat' }); assert.equal(s.stats.opened, LEAN + 1);
+});
+line('f6. restore fuzz with selling and changing: a run saved and loaded at a random moment, then given the same orders (open, grow, signal, sell, change, call), ends tick for tick like the unbroken one; a second chance after it too', () => {
+  let sales = 0, swaps = 0, cools = 0, retried = 0, saved = 0;
+  for (const id of ORDER) for (let seed = 1; seed <= 5; seed++) {
+    let a = newRun(seed, opts, id), b = null, r = seed * 104729 + id.length; const rnd = k => { r = (r * 1664525 + 1013904223) >>> 0; return r % k; };
+    const cut = (15 + rnd(90)) * TPS + rnd(TPS), kinds = SITES[id].kinds;
+    const order = () => { const spot = rnd(a.pools.length), what = rnd(10), kind = kinds[rnd(kinds.length)]; return !a.pools[spot] ? { t: 'open', n: spot, kind } : what < 2 ? { t: 'sell', n: spot } : what < 4 ? { t: 'swap', n: spot, kind } : what < 6 ? { t: 'signal', n: spot } : what === 6 ? { t: 'call' } : { t: 'grow', n: spot, br: rnd(2) ? 'a' : 'b' }; };
+    for (let i = 0; i < 700 * TPS; i++) {
+      if (i === cut) { b = load(JSON.parse(JSON.stringify(toSave(a)))); assert.ok(b, `${id} seed ${seed}: the save did not load`); if (a.cool && Object.keys(a.cool).length) cools++; }
+      if (done(a)) { if (b) assert.equal(done(b), true); if (!canRetry(a) || retried > 40 || (a.stats.retries ?? 0) >= 1) break; a = retry(a); if (b) { b = retry(b); assert.ok(b); } retried++; }
+      if (i % 30 === 0) { const o = order(), ok = act(a, o); if (ok && o.t === 'sell') sales++; if (ok && o.t === 'swap') swaps++; if (b) assert.equal(act(b, o), ok, `${id} seed ${seed}: an order was taken by one copy only`); }
+      if (i % 10 === 3) { const aim = { t: 'aim', x: 40 + rnd(280), y: 60 + rnd(500) }; act(a, aim); if (b) act(b, aim); }
+      step(a); a.ev.length = 0; if (b) { step(b); b.ev.length = 0; }
+    }
+    if (!b) continue; saved++;
+    assert.deepEqual(toSave(b), toSave(a), `${id} seed ${seed}`);
+  }
+  assert.ok(saved >= 12 && sales >= 20 && swaps >= 20 && retried >= 3, `too little happened: ${saved} of 15 runs saved, ${sales} sales, ${swaps} changes, ${retried} second chances`);
+  // a sale in the middle of that pool's signal, saved before the spot is used again; and the known bad: a save that forgets the spot's wait
+  const two = strip => { const a = fresh('skin'), n = SITES.skin.crossing[1]; act(a, { t: 'signal', n }); for (let i = 0; i < 2 * TPS; i++) step(a); act(a, { t: 'sell', n }); const sv = JSON.parse(JSON.stringify(toSave(a))); if (strip) delete sv.cool; const b = load(sv); for (const x of [a, b]) { act(x, { t: 'open', n, kind: 'mark' }); for (let i = 0; i < 3 * TPS; i++) step(x); act(x, { t: 'signal', n }); for (let i = 0; i < 30 * TPS; i++) step(x); x.ev.length = 0; } return [toSave(a), toSave(b)]; };
+  assert.deepEqual(...two(false)); assert.notDeepEqual(...two(true), 'known bad passed: the wait of a sold pool\'s spot is not in the save');
+});
+const ENDS = (() => { let all = null; return () => all ??= ORDER.flatMap(id => ['cold', 'filler', 'random', 'spread', 'cold-learner', 'idle', 'no-eat', 'swap-mark-rush', 'only-mark'].filter(b => botFor(b, id)).flatMap(b => Array.from({ length: Math.min(SEEDS, 8) }, (_, i) => result(play(b, i + 1, opts, { site: id }))))); })();
+line('f7. the loss card\'s breakdown adds up: over every bot and place the parts sum to the tissue that was lost, whole numbers, none of them zero (0.3.2 summed 24 against 22)', () => {
+  let over = 0;
+  for (const r of ENDS()) {
+    const parts = explain.losses(r), total = parts.reduce((a, b) => a + b.n, 0);
+    assert.equal(total, Math.round(r.tissue - r.left), `${r.site}: the parts sum to ${total} of ${r.tissue - r.left} lost`); assert.ok(parts.every(o => Number.isInteger(o.n) && o.n > 0));
+    if (explain.losses({ ...r, raw: true }).reduce((a, b) => a + b.n, 0) > Math.round(r.tissue - r.left)) over++;
+  }
+  assert.ok(over > 0, 'known bad passed: the 0.3.2 sum never overshoots on these runs');
+});
+line('f8. every line of advice can be done on the board the run ended on, on the first card and on the second; a fungus that came through with no Eater standing is named first', () => {
+  let bad = 0, fungus = 0, lines = 0, late = 0;
+  // with the runs of the person the round is about (the filler with the screen's names off, a full board and no Eater), as they ended and with a fungus let through
+  const blind = Array.from({ length: 6 }, (_, i) => result(play('filler', i + 1, { ...opts, noNames: true }, { site: 'airway' }))).flatMap(r => r.left > 3 ? [r, { ...r, leakBy: { ...r.leakBy, fun: 3 }, left: r.left - 3, kept: (r.left - 3) / r.tissue }] : [r]);
+  for (const r of [...ENDS(), ...blind]) {
+    if (!r.lost && r.kept >= WHOLE) continue;
+    const first = explain.advise(r), second = explain.advise(r, first.map(a => a.key));
+    for (const a of [...first, ...second]) { lines++; assert.ok(explain.doable(a, r), `${r.site}: "${a.key}" cannot be done (pools ${r.pools.map(p => p ? p.kind[0] + p.lv : '-').join('')})`); }
+    if (explain.advise({ ...r, raw: true }).some(a => !explain.doable(a, r))) bad++;
+    if ((r.leakBy.fun ?? 0) > 0 && !r.pools.some(p => p?.kind === 'eat')) { fungus++; const top = first.find(a => a.key !== 'bac_spread'); assert.ok(top && (top.key === 'fun_noeat' || (top.key === 'swap_none' && top.foe === 'fun')), `${r.site}: the fungus came through and the card leads with "${top?.key}"`); const old = explain.advise({ ...r, raw: true })[0]; if (old.key !== 'fun_noeat') late++; }
+  }
+  assert.ok(lines > 60, `only ${lines} lines were checked`); assert.ok(bad > 0, 'known bad passed: the 0.3.2 advice is always doable on these runs'); assert.ok(fungus > 0, 'no run let a fungus through without an Eater: the rule is not checked'); assert.ok(late > 0, 'known bad passed: the 0.3.2 card also leads with the fungus');
+});
+line('f9. the names on the screen pay: the filler (which builds only what the screen names) holds the airway at least 15 points more often than with the names off, and with the names off no pool is asked to change', () => {
+  const on = sum('filler', opts, few, 'airway'), off = sum('filler', { ...opts, noNames: true }, few, 'airway');
+  assert.ok(on.wins >= off.wins + 0.15, `with names ${pc(on.wins)}, without ${pc(off.wins)}`);
+  const s = newRun(3, opts, 'airway'); s.prot = 200; for (let i = 0; i < s.pools.length; i++) act(s, { t: 'open', n: i, kind: 'rush' }); s.wave = 5; s.phase = 'calm';
+  const c = explain.change(s); assert.ok(c && c.swap && s.pools[c.n] && c.cost === sim.swapCost(s.pools[c.n], c.kind) && VERSUS[c.kind][c.why] === 2, 'a board of rushers on the airway is not asked to change');
+  assert.equal(explain.change({ ...s, opts: { ...s.opts, noNames: true } }), null); assert.equal(explain.change({ ...s, opts: { ...s.opts, classic: true } }), null);
+});
+line('f10. the growth the screen marks is the better one: the cold-learner (which takes the marked growth) keeps the airway at least as often as with the marks turned the other way, and more tissue', () => {
+  const on = sum('cold-learner', opts, few, 'airway'), flip = sum('cold-learner', { ...opts, flipBranch: true }, few, 'airway');
+  assert.ok(on.wins >= flip.wins && on.kept > flip.kept, `marked: ${pc(on.wins)}, tissue ${pc(on.kept)}; flipped: ${pc(flip.wins)}, tissue ${pc(flip.kept)}`);
+});
+line('f11. threats before the first build: each place\'s opening card lists every pathogen it sends with its first wave and the pool that answers it, the fungus included; the wave chip names what comes two waves ahead', () => {
+  for (const id of ORDER) {
+    const b = explain.brief(id), site = SITES[id];
+    assert.deepEqual(b.map(x => x.foe).sort(), [...site.foes].sort(), id);
+    for (const x of b) { let first = 0; site.waves.forEach((w, i) => { if (!first && w.some(g => g[0] === x.foe)) first = i + 1; }); assert.equal(x.wave, first); assert.equal(VERSUS[x.kind][x.foe], 2); assert.ok(site.kinds.includes(x.kind)); }
+    assert.deepEqual(b.map(x => x.wave), [...b.map(x => x.wave)].sort((p, q) => p - q)); assert.equal(b.find(x => x.foe === 'fun').kind, 'eat');
+    for (let w = 0; w < site.waves.length; w++) { const s = newRun(1, opts, id); s.wave = w; const a = explain.ahead(s, 2); for (const [i, wave] of [site.waves[w], site.waves[w + 1]].entries()) { if (!wave) continue; for (const k of new Set(wave.map(g => g[0]))) assert.equal(a.find(e => e.k === k && e.in === i + 1)?.n, wave.filter(g => g[0] === k).reduce((n, g) => n + g[1], 0), `${id} wave ${w + i + 1} ${k}`); } assert.ok(a.every(e => e.in >= 1 && e.in <= 2)); }
+  }
+  // the page: the card at wave 0, the status line when a late threat has no answer, the "then" plate at the calm two waves before the fungus
+  const p = page(newRun(3, {}, 'airway')); p.fire('play:click'); p.time(11000);
+  assert.deepEqual(p.state().card.brief, JSON.parse(JSON.stringify(explain.brief('airway')))); assert.equal(p.state().card.title, 'briefTitle'); assert.equal(p.state().card.more, 'briefFun');
+  const off = page(newRun(3, {}, 'airway'), { conf: { hints: 'off' } }); off.fire('play:click'); off.time(11000); assert.equal(off.state().card?.brief, undefined);
+  const funWave = explain.brief('airway').find(x => x.foe === 'fun').wave;
+  p.run(`s.wave = ${funWave - 2}; s.phase = 'calm'; s.next = s.tick + 99;`); assert.deepEqual(p.run('JSON.stringify(thenList())'), JSON.stringify({ label: 'then', list: [{ k: 'fun', n: 1 }] }));
+  p.run(`s.wave = ${funWave - 3};`); assert.ok(!JSON.parse(p.run('JSON.stringify(thenList())'))?.list.some(e => e.k === 'fun'));
+});
+line('f12. the page: a pool that cannot be afforded says what it costs and how much is missing; mutation quietrefuse', () => {
+  const p = page(null); p.fire('play:click'); p.run('s.prot = 2;'); p.fire('keydown', { key: '1' }); p.fire('p_eat:click', { detail: 0 }); p.fire('p_eat:click', { detail: 0 });
+  assert.equal(p.state().pools[0], null); assert.equal(p.text('toast'), 'short'); assert.equal(p.shown('toast'), true);
+});
+line('f13. the page: Change opens the choice, each kind and Sell take two taps (the first says the price), and the pool is changed or sold; the wait is over at once on a second chance (20 s before the wave)', () => {
+  const p = page(null); p.fire('play:click'); p.run('s.prot = 60; act(s, { t: "open", n: 0, kind: "rush" }); s.ev.length = 0;'); p.fire('keydown', { key: '1' });
+  p.fire('p_mark:click', { detail: 0 }); assert.equal(p.state().pools[0].kind, 'rush', 'a kind button changed a pool with Change closed');
+  p.fire('p_swap:click', { detail: 0 }); assert.deepEqual(p.state().pending, { t: 'change' });
+  p.fire('p_mark:click', { detail: 0 }); assert.deepEqual([p.state().pools[0].kind, p.state().pending], ['rush', { t: 'swap', kind: 'mark' }]);
+  p.fire('p_mark:click', { detail: 0 }); assert.equal(p.state().pools[0].kind, 'mark'); assert.equal(p.text('toast'), 'swapped');
+  p.fire('p_swap:click', { detail: 0 }); const before = p.state().prot; p.fire('p_sell:click', { detail: 0 }); assert.ok(p.state().pools[0], 'one tap sold the pool'); assert.deepEqual(p.state().pending, { t: 'sell' });
+  p.fire('p_sell:click', { detail: 0 }); assert.equal(p.state().pools[0], null); assert.equal(p.state().prot, before + Math.floor(COST.mark / 2)); assert.equal(p.text('toast'), 'sold');
+  assert.ok(p.recs.some(r => r[1] === 'sell') && p.recs.some(r => r[1] === 'swap'), 'the lab record does not say a pool was sold or changed');
+});
+line('f14. the page: the pause card opens the field guide, and Back returns to the paused run, not to the menu; mutation guidemenu', () => {
+  const p = page(null); p.fire('play:click'); p.fire('pause:click', { preventDefault: noop });
+  assert.equal(p.state().paused, true); p.fire('pauseGuide:click'); assert.equal(p.shown('guide') || p.state().screen === 'guide', true);
+  p.fire('guideBack:click'); assert.deepEqual([p.state().screen, p.state().paused], ['play', true]);
+  p.fire('toMenu:click'); p.fire('guideButton:click'); p.fire('guideBack:click'); assert.equal(p.state().screen, 'menu');
+});
+line('f15. the page: protein sitting unspent on a full, fully grown board is given a use in the status line ("change or sell a pool"); with a spot free or little protein it is not said; mutation nospare', () => {
+  const full = prot => { const p = page(null); p.fire('play:click'); p.run(`s.prot = 999; for (let i = 0; i < s.pools.length; i++) { act(s, { t: "open", n: i, kind: ["rush", "mark", "eat"][i % 3] }); act(s, { t: "grow", n: i }); act(s, { t: "grow", n: i }); } s.ev.length = 0; s.wave = 3; s.phase = "calm"; s.next = s.tick + 400; s.prot = ${prot}; lastHud = ""; hud();`); return p; };
+  assert.equal(full(10).text('statusLine'), 'spare'); assert.notEqual(full(9).text('statusLine'), 'spare');
+  const gap = full(30); gap.run('act(s, { t: "sell", n: 0 }); s.ev.length = 0; s.prot = 30; lastHud = ""; hud();'); assert.notEqual(gap.text('statusLine'), 'spare');
+});
+line('f16. a second chance can be re-planned: it begins 20 s before its wave, the card says what the loss card said to change, and one sale and one change later the board is another one', () => {
+  const lost = retryFacts({}).lost, again = retry(lost);
+  assert.equal(again.next - again.tick, 20 * TPS);
+  const live = fromSave(JSON.parse(lost.cp)); live.cp = lost.cp; live.vit = 0.001;
+  const p = page(live); p.fire('play:click'); lose(p); p.later(); p.fire('endRetry:click');
+  assert.equal(p.state().phase, 'calm'); assert.equal(p.state().card.title, 'retryTitle'); assert.ok(p.state().card.text.length > 0, 'the card on a second chance says nothing');
+  const n = p.state().pools.findIndex(Boolean); assert.ok(n >= 0); p.run(`s.prot += 40; act(s, { t: "sell", n: ${n} }); act(s, { t: "open", n: ${n}, kind: "eat" }); s.ev.length = 0;`); assert.equal(p.state().pools[n].kind, 'eat');
+});
+
 console.log(`\n${passed} passed, ${failed} failed${mutate ? ` (mutation: ${mutate})` : ''}`);
 process.exit(failed ? 1 : 0);
