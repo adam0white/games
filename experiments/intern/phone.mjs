@@ -201,6 +201,9 @@ function oldSave() {
 }
 
 export async function checkInternPhone(page, { base, shot, labSent, until }) {
+  // INTERN_FACE=Verdana draws every word in that face, about as wide as the faces a Linux runner falls back to
+  // (the page's first choices, Gill Sans and Iowan, are narrow and exist only on a Mac).
+  if (process.env.INTERN_FACE) await page.addInitScript(face => addEventListener('DOMContentLoaded', () => { const el = document.createElement('style'); el.textContent = `:root{--sans:${face},sans-serif!important;--serif:Georgia,serif!important;--mono:"Courier New",monospace!important}`; document.head.append(el); }), process.env.INTERN_FACE);
   const phoneSize = page.viewportSize();
   const runRecords = () => labSent(page).filter(record => record.game === 'intern');
   const waitScreen = (screen, label = screen) => until(page, screen => window.internState?.().screen === screen, label, 8000, screen);
