@@ -50,12 +50,16 @@ async function layout(page, where, controls = [], { still = false, spare = 0, pi
     return { picture: Boolean(image?.width && image.height && paper.querySelector('path, ellipse, rect')), controls,
       width: document.documentElement.clientWidth, scrollWidth: document.scrollingElement.scrollWidth,
       tall: document.scrollingElement.scrollHeight - innerHeight,
+      // On the Company's screens no row, door-check button, bar or card ends in "…": a number cut short is a number not shown.
+      cut: document.body.dataset.co === 'true' ? [...document.querySelectorAll('.shopKeys .cell b, .shopKeys .cell small, .shopHead small, .shopRow .now, .bar small, #suggest small, #suggest b')]
+        .filter(el => el.getClientRects().length && el.scrollWidth > el.clientWidth + 1).map(el => el.textContent) : [],
       clip: (voice => (!voice.hidden && getComputedStyle(voice).display !== 'none' && getComputedStyle(voice).whiteSpace !== 'nowrap' ? voice.scrollHeight - voice.clientHeight : 0))(document.getElementById('voice')),
       // In chapters 1 to 3 the controls sit at the bottom and a spring above them holds the slack: its height is the room.
       // Elsewhere, room under the lowest thing drawn in the play column: what a wider or taller font may use before a control leaves the screen.
       room: document.body.dataset.fill === 'true' ? document.getElementById('spring').getBoundingClientRect().height : innerHeight - Math.max(0, ...[...document.querySelectorAll('#entry *')].map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0).map(r => r.bottom)) };
   }, controls);
   if (picture) assert.equal(fit.picture, true, `${where}: missing illustration`);
+  assert.deepEqual(fit.cut, [], `${where}: words cut short with an ellipsis`);
   assert.equal(fit.width, size.width, `${where}: the layout widened the viewport`);
   assert.ok(fit.scrollWidth <= size.width + 1, `${where}: sideways scroll at ${fit.scrollWidth}px`);
   if (process.env.INTERN_SHOT && fit.controls.some(c => !c.fits)) { await page.screenshot({ path: process.env.INTERN_SHOT }); console.log(await page.evaluate(() => JSON.stringify([window.internState?.().tab, document.body.dataset.tab, [...document.querySelectorAll('#entry button')].map(b => b.id)]))); }
@@ -749,6 +753,14 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   const again = (await snapshot(page)).state;
   assert.ok(again.co.count >= run.co.count && again.co.told, `a reload took the line back from ${run.co.count} to ${again.co.count}`);
   run = again;
+  // Twenty seconds with the page not ticking: the line stood. Two attended seconds after it: the line runs again.
+  await skip(20, 20000);
+  const stood = (await snapshot(page)).state.co;
+  assert.equal(stood.count, run.co.count, `the line made ${stood.count - run.co.count} while the player was away`);
+  assert.deepEqual(stood.shops.map(shop => shop.worn), run.co.shops.map(shop => shop.worn), 'tools wore while the player was away');
+  await skip(4, 2000);
+  run = (await snapshot(page)).state;
+  assert.ok(run.co.count > stood.count, 'the line did not start again after the player came back');
   await shot(page, 'intern-company-line');
   // INTERN_WIDE=0.04 sets every letter that much wider (em): three workshops must still fit the smallest phone.
   const wide = process.env.INTERN_WIDE ? await page.addStyleTag({ content: `*{letter-spacing:${Number(process.env.INTERN_WIDE)}em!important}` }) : null;
