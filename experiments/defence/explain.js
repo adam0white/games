@@ -1,6 +1,6 @@
 // Body Defence: what the cards say, worked out from the rules. Pure (no window), so check.mjs can hold every claim
 // against the sim. The page turns the keys into words (words.js) and pictures (art.js).
-import { VERSUS, FOES, COST, GROW, RANGE, SITES, poolFacts, signalCost, SIGNAL, LEAN, WHOLE, nextWave, at, laneLength, rangeOf, wavesOf, waveCount, worth, swapCost, sellFor, canSell, canSignal, signalOpen, signalFree, done, TPS, mendable, mendCost, mendGain, filmsOf, filmDue, peelers, filmReach, FILM } from './sim.js';
+import { VERSUS, FOES, COST, GROW, RANGE, SITES, siteFor, poolFacts, signalCost, SIGNAL, LEAN, WHOLE, nextWave, at, laneLength, rangeOf, wavesOf, waveCount, worth, swapCost, sellFor, canSell, canSignal, signalOpen, signalFree, done, TPS, mendable, mendCost, mendGain, filmsOf, filmDue, peelers, filmReach, FILM, eaterCanReach } from './sim.js';
 
 // A kind's card: which of this site's pathogens it is for (2 in VERSUS) and which it cannot touch (0).
 export function versus(kind, siteId) {
@@ -130,7 +130,7 @@ const NEAR = new Map();
 // one that would (the nearest), `never` when no spot is close enough even fully grown.
 export function hostReach(s, i) {
   const h = s.hosts[i], site = SITES[s.site];
-  const pools = s.pools.map((p, n) => p && p.kind === 'eat' && Math.hypot(p.x - h.x, p.y - h.y) <= rangeOf(p) + 10 ? n : -1).filter(n => n >= 0);
+  const pools = s.pools.map((p, n) => eaterCanReach(p, h) ? n : -1).filter(n => n >= 0);
   if (pools.length) return { state: 'eater', pools, spot: null };
   const spots = site.niches.map(([x, y], n) => [Math.hypot(x - h.x, y - h.y), n]).filter(([d]) => d <= RANGE[2] + 10).sort((a, b) => a[0] - b[0]);
   return { state: spots.length ? 'spot' : 'never', pools: [], spot: spots[0]?.[1] ?? null };
@@ -145,7 +145,7 @@ export function nearLane(siteId, lane, x, y) {
 //  - a pathogen kind on the board or in the next wave, on a lane no pool of its answering kind reaches;
 //  - a taken tissue cell with no eater pool in reach.
 export function filmNeed(s, empty = SITES[s.site].niches.map((_, n) => n).filter(n => !s.pools[n])) {
-  const site = SITES[s.site], fs = filmsOf(s);
+  const site = siteFor(s), fs = filmsOf(s);
   for (let i = 0; i < fs.length; i++) {
     if (!(s.films?.[i]?.up || filmDue(s, i)) || peelers(s, i).length) continue;
     const spots = empty.filter(n => filmReach(site, n, i));
@@ -156,6 +156,9 @@ export function filmNeed(s, empty = SITES[s.site].niches.map((_, n) => n).filter
   }
   return null;
 }
+export const tearNeed = s => SITES[s.site].tear && !s.opts.noTears && s.wave === 0 && !s.pools.some(Boolean)
+  ? { n: 0, kind: 'mark', why: 'tears', first: true }
+  : null;
 // Fix round (cold play 4): a tip never sends a pool to a path that closes within two waves. A path stays when it is
 // still open two waves after the one that comes (or that runs). Known bad: opts.closingTips (the tip as it was).
 export function stays(s, lane) {
@@ -187,8 +190,11 @@ export function need(s) {
     const n = spots.sort((a, b) => site.niches[b][1] - site.niches[a][1])[0];
     return { why: foe, kind, n, lane, ...(touch(kind, lane) ? { edge: true } : {}) };
   }
-  // three pools stand and a kind of pathogen this place sends later has no pool of its answering kind anywhere
-  if (empty.length <= site.niches.length - 3) for (const foe of site.foes) {
+  // Give the knee time to open an Eater on a path that will stay open before clusters arrive in wave 2.
+  const built = site.niches.length - empty.length;
+  for (const foe of site.foes) {
+    const minPools = s.site === 'skin' && foe === 'clu' && !s.opts.lateClusterTip ? 2 : 3;
+    if (built < minPools) continue;
     const kind = site.kinds.find(k => VERSUS[k][foe] === 2);
     if (!kind || s.pools.some(p => p && p.kind === kind)) continue;
     const lanes = site.lanes.map((_, i) => i).filter(l => stays(s, l)), spots = empty.filter(n => lanes.some(l => nearLane(s.site, l, ...site.niches[n]) <= RANGE[0] - 14));

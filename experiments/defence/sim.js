@@ -16,8 +16,8 @@
 import { gradient } from '../kit/curve.js';
 import { share } from '../kit/econ.js';
 import { follow } from '../kit/feel.js';
-import { mulberry32 as rng } from '../kit/seed.js';
-import { SITES, CLASSIC_WAVES, ORDER, siteOf } from './sites.js';
+import { fnv1a, mulberry32 as rng } from '../kit/seed.js';
+import { SITES, CLASSIC_WAVES, ORDER, siteOf, WILD_SITES } from './sites.js';
 
 export { SITES, ORDER, siteOf };
 export const SAVE_KEY = 'defence:run:v1';   // rounds 1 and 2: read, never written with a new shape
@@ -56,6 +56,7 @@ const NET = { r: 24, secs: 3, slow: 0.5 };
 const HOT = { r: 100, secs: 12, cd: 20, rate: 2.0, move: 1.5, hold: 0.6, burn: 0.045 };
 export const SIGNAL = HOT;
 export const BREATH = { secs: 12, swing: 0.55 };
+export const TEARS = { clear: 20 };
 const GATHER = 40;                      // rounds 1 to 3.0: the collector picks up drops this near its resting spot
 const RING = 110;                        // 0.3.1: it gathers everything inside this ring around its resting spot, and walks home by itself
 export const REST = [180, 404];         // where it rests before the player says otherwise
@@ -83,6 +84,12 @@ export function mendable(s, h) { const q = Number.isInteger(h) ? s.hosts[h] : nu
 export const owedOf = s => s.stats.owed ?? 0;
 function settle(s, quiet = false) { const n = owedOf(s); if (n > 0) { s.vit += n; s.stats.owed = 0; s.stats.mended = (s.stats.mended ?? 0) + n; if (!quiet) s.ev.push({ e: 'mended', n }); } }
 export const canMend = (s, h) => mendable(s, h) && s.prot >= mendCost(s);
+// A fully grown board can spend on a short patrol at the vessel. The patrol can prevent one point of leak damage.
+export const GUARD = { cost: 4, secs: 14, cooldown: 20 };
+export const guardReady = s => modern(s) && !s.opts.noGuard && s.phase === 'wave' && s.pools.every(p => p?.lv === 2);
+export const guardWait = s => s.guard ? Math.max(0, (s.guard.at + GUARD.cooldown * TPS - s.tick) / TPS) : 0;
+export const guardLeft = s => s.guard && !s.guard.used ? Math.max(0, (s.guard.at + GUARD.secs * TPS - s.tick) / TPS) : 0;
+export const canGuard = s => guardReady(s) && !guardWait(s) && s.prot >= GUARD.cost;
 export const TRAITS = ['quick', 'patient', 'keen', 'cool', 'deep'];
 const TRAIT = { quick: 1.25, patient: 0.5, keen: 5, cool: 0.6, deep: 4 };
 export const WHOLE = 0.6;               // the Whole mark: tissue kept
@@ -143,8 +150,9 @@ export const laneLength = (lane, id = 'gut') => geo(id).paths[lane].len;
 export const at = (lane, d, id = 'gut') => atG(geo(id), lane, d);
 // A run begun under rounds 1 and 2 keeps the gut exactly as it was then (22 tissue, signal from wave 3, the old waves).
 const CLASSIC = { ...SITES.gut, vit: 22, signalFrom: 3, waves: CLASSIC_WAVES, ring: undefined, feed: undefined, rest: undefined, col: undefined };
-export const siteFor = s => s.opts?.classic ? CLASSIC : siteOf(s.site);
-export const wavesOf = s => s.opts?.classic ? CLASSIC_WAVES : siteFor(s).waves;
+export const wildRun = s => s?.opts?.wild === true && !s.opts.classic;
+export const siteFor = s => s.opts?.classic ? CLASSIC : (wildRun(s) && s.opts.noWild !== s.site ? WILD_SITES[s.site] : null) ?? siteOf(s.site);
+export const wavesOf = s => siteFor(s).waves;
 export const waveCount = s => wavesOf(s).length;
 // 0.3.1 rules: every run but one continued from rounds 1 and 2. `noEase` is the known-bad switch for the first-minute changes.
 const modern = s => !s.opts.classic;
@@ -162,7 +170,7 @@ const has = (s, trait) => !!s.opts.traits && !s.opts.noTraits && s.opts.traits.i
 
 // ---------------------------------------------------------------- a new run
 export function newRun(seed = 1, opts = {}, siteId = 'gut') {
-  const site = opts.classic ? CLASSIC : siteOf(siteId);
+  const site = siteFor({ site: siteId, opts });
   return {
     v: RUN_VERSION, site: site.id, seed, r: (seed * 2654435761) >>> 0, opts: { ...opts }, tick: 0, id: 1,
     phase: 'calm', wave: 0, next: site.firstAt * TPS, queue: [],
@@ -204,8 +212,8 @@ function clear(s, n) {
 export const PILE = 4; // protein for calling the next wave on top of the one on the board
 // 0.3.1: once every pathogen of a wave has walked in, the next wave can be called on top of it (a real risk, well paid).
 export const piling = s => modern(s) && !s.opts.noPile && !!siteFor(s).pile && !s.early && s.phase === 'wave' && !s.queue.length && s.foes.length > 0 && s.wave < waveCount(s);
-export const callBonus = s => piling(s) ? PILE : Math.min(3, Math.floor((s.next - s.tick) / TPS / 4));
-export function canCall(s) { return !done(s) && s.wave > 0 && s.wave < waveCount(s) && (s.phase === 'calm' || piling(s)); }
+export const callBonus = s => piling(s) ? PILE : s.stats.legacyPaidCall === s.wave ? 0 : Math.min(3, Math.floor((s.next - s.tick) / TPS / 4));
+export function canCall(s) { return !done(s) && !s.early && s.wave > 0 && s.wave < waveCount(s) && (s.phase === 'calm' || piling(s)); }
 export function signalOpen(s) { return s.wave >= siteFor(s).signalFrom; }
 export function canSignal(s, n) { const p = s.pools[n]; return !done(s) && !!p && signalOpen(s) && s.tick >= p.cd; }
 export function act(s, a) {
@@ -214,8 +222,14 @@ export function act(s, a) {
   if (a.t === 'aim') { if (!s.opts.looseAim && (!Number.isFinite(+a.x) || !Number.isFinite(+a.y))) return false; s.col.ax = Math.max(8, Math.min(WORLD.w - 8, +a.x)); s.col.ay = Math.max(40, Math.min(WORLD.h - 8, +a.y)); return true; }
   if (a.t === 'call') {
     if (!canCall(s)) return false;
-    const bonus = Math.max(0, callBonus(s)); if (piling(s)) { s.early = true; s.stats.piled = (s.stats.piled ?? 0) + 1; } s.prot += bonus; s.next = s.tick; s.stats.called = (s.stats.called ?? 0) + 1;
-    s.ev.push({ e: 'call', bonus, over: !!s.early });
+    const bonus = Math.max(0, callBonus(s)), over = piling(s);
+    s.next = s.tick;
+    if (modern(s) && !wildRun(s)) saveBeforeWave(s);
+    s.early = true;
+    if (over) s.stats.piled = (s.stats.piled ?? 0) + 1;
+    s.prot += bonus;
+    s.stats.called = (s.stats.called ?? 0) + 1;
+    s.ev.push({ e: 'call', bonus, over });
     return true;
   }
   if (a.t === 'open') {
@@ -251,6 +265,13 @@ export function act(s, a) {
     clear(s, a.n); if (!s.opts.sellCool) (s.cool ??= {})[a.n] = p.cd; s.pools[a.n] = null;
     s.prot += back; s.stats.sold = (s.stats.sold ?? 0) + 1; s.stats.back = (s.stats.back ?? 0) + back; (s.stats.soldBy ??= {})[p.kind] = (s.stats.soldBy[p.kind] ?? 0) + 1;
     s.ev.push({ e: 'sell', n: a.n, kind: p.kind, back });
+    return true;
+  }
+  if (a.t === 'guard') {
+    if (!canGuard(s)) return false;
+    s.prot -= GUARD.cost; s.stats.spent += GUARD.cost;
+    s.guard = { at: s.tick, used: false };
+    s.ev.push({ e: 'guard', cost: GUARD.cost });
     return true;
   }
   if (a.t === 'swap') {
@@ -344,6 +365,7 @@ export const foeRadius = f => FOES[f.k].r * Math.max(0.42, Math.sqrt(Math.max(0,
 export function step(s) {
   if (done(s)) return;
   s.tick++;
+  if (s.guard && !s.guard.used && s.tick === s.guard.at + GUARD.secs * TPS) s.ev.push({ e: 'guardExpired' });
   waves(s);
   // the teaching place never leaves a newcomer with nothing to do: in its first waves, a stretch of `aid[1]` seconds
   // with an empty spot and less than the cheapest pool costs ends with the marrow making the protein up to that cost
@@ -380,21 +402,56 @@ export function nextWave(s) {
   return [...by.values()].map(e => ({ k: e.k, n: e.n, lanes: [...e.lanes].sort() }));
 }
 
+// This is the per-gap forecast for Call now. While waiting or taking other actions, the sim can draw more random
+// numbers before a wave begins. The shared totals in nextWave() are independent of those draws.
+export function nextByLane(s) {
+  if (s.phase !== 'calm' || s.wave >= waveCount(s)) return [];
+  const random = { r: s.r }, by = new Map();
+  for (const { k, lane } of waveQueue(s, s.tick + 1, () => rand(random))) {
+    const key = `${k}|${lane}`, entry = by.get(key) ?? { k, lane, n: 0 };
+    entry.n++; by.set(key, entry);
+  }
+  return [...by.values()].sort((a, b) => a.lane - b.lane);
+}
+
+function waveQueue(s, tick, rnd) {
+  const site = siteFor(s), w0 = wavesOf(s)[s.wave], w = s.opts.noSurge && site.surge && s.wave === waveCount(s) - 1 ? w0.slice(0, -1) : w0;
+  const g = GRADE.at(site.base + s.wave, { pace: 1 }), open = openLanes(s, s.wave), queue = [];
+  for (const [k, n, lane, gap, off, hpf = 1] of w) for (let i = 0; i < n; i++) {
+    const jitter = (rnd() - 0.5) * gap * 0.4;
+    queue.push({ at: tick + Math.round((off + i * gap + jitter + 0.5) * TPS), k, lane: lane === 'a' ? open[(i + (rnd() < 0.15)) % open.length] : lane, hp: FOES[k].hp * g.hp * hpf, speed: FOES[k].speed * g.speed });
+  }
+  return queue;
+}
+
+function saveBeforeWave(s, legacyOverlap = false) {
+  const snap = toSave({ ...s, cp: null });
+  if (legacyOverlap) {
+    // A saved overlap from an earlier build paid the bonus already, without storing the pre-call state.
+    snap.prot = s.opts.debtRetry ? snap.prot - PILE : Math.max(0, snap.prot - PILE);
+    snap.stats.called--; snap.stats.piled--;
+    if (snap.guard?.at === snap.tick - 1) delete snap.guard;
+  }
+  s.cp = JSON.stringify(snap);
+}
+
+function savedBeforeCall(s) {
+  try {
+    const cp = JSON.parse(s.cp);
+    return cp?.tick === s.tick - 1 && cp.next === cp.tick && cp.wave === s.wave;
+  } catch { return false; }
+}
+
 export const waiting = s => eased(s) && s.wave === 0 && s.phase === 'calm' && s.stats.opened === 0 && s.tick < FIRST_CAP * TPS;
 function waves(s) {
   // the first wave waits for the first pool (a newcomer reads before anything walks in); with no pool it comes anyway
   if (waiting(s)) s.next = Math.max(s.next, s.tick + (s.opts.shortFirst ? 8 : FIRST_AFTER) * TPS);
   if ((s.phase === 'calm' && s.tick >= s.next) || s.early) {
-    const over = !!s.early; delete s.early;
+    const called = !!s.early; delete s.early;
     // the second chance goes back to here: the moment before this wave, with the protein held then. A wave called on
     // top of another goes back to the moment before the call: the call's protein is not kept.
-    if (modern(s)) { s.cp = null; const snap = toSave(s); if (over) { snap.prot = s.opts.debtRetry ? snap.prot - PILE : Math.max(0, snap.prot - PILE); snap.stats.called--; snap.stats.piled--; } s.cp = JSON.stringify(snap); }
-    const site = siteFor(s), w0 = wavesOf(s)[s.wave], w = s.opts.noSurge && site.surge && s.wave === waveCount(s) - 1 ? w0.slice(0, -1) : w0, g = GRADE.at(site.base + s.wave, { pace: 1 }), open = openLanes(s, s.wave);
-    s.queue = [];
-    for (const [k, n, lane, gap, off, hpf = 1] of w) for (let i = 0; i < n; i++) {
-      const jitter = (rand(s) - 0.5) * gap * 0.4;
-      s.queue.push({ at: s.tick + Math.round((off + i * gap + jitter + 0.5) * TPS), k, lane: lane === 'a' ? open[(i + (rand(s) < 0.15)) % open.length] : lane, hp: FOES[k].hp * g.hp * hpf, speed: FOES[k].speed * g.speed });
-    }
+    if (modern(s) && !wildRun(s) && !(called && savedBeforeCall(s))) saveBeforeWave(s, called && s.phase === 'wave');
+    s.queue = waveQueue(s, s.tick, () => rand(s));
     s.queue.sort((a, b) => a.at - b.at);
     s.phase = 'wave'; s.wave++; s.stats.waveAt.push(s.tick);
     s.ev.push({ e: 'wave', wave: s.wave });
@@ -410,7 +467,7 @@ function waves(s) {
 export const spawnFoe = (s, k, lane, d) => spawn(s, k, lane, d, FOES[k].hp, FOES[k].speed);
 function spawn(s, k, lane, d, hp, speed) {
   const [x, y] = atG(geo(s.site), lane, d);
-  const f = { id: s.id++, k, lane, d, x, y, hp, max: hp, speed, tag: 0, held: 0, seen: (s.mem[memKind(k)] ?? 0) > 0 };
+  const f = { id: s.id++, k, lane, d, x, y, hp, max: hp, speed: speed * (siteFor(s).foeSpeed ?? 1), tag: 0, held: 0, seen: (s.mem[memKind(k)] ?? 0) > 0 };
   if (k === 'cap' && !s.opts.noCoat) f.coat = true;
   s.foes.push(f);
 }
@@ -442,7 +499,7 @@ function hosts(s) {
 }
 
 function foes(s) {
-  const zs = zonesNow(s), G = geo(s.site), breath = breathAt(s), nets = s.nets ?? [];
+  const zs = zonesNow(s), G = geo(s.site), breath = breathAt(s), nets = s.nets ?? [], tear = siteFor(s).tear;
   for (const f of s.foes) {
     if (f.dead) continue;
     // held in an eater's grip: small pathogens stop; the fungus drags the eater along at half speed (a glutton stops it)
@@ -451,7 +508,12 @@ function foes(s) {
     const tagS = f.tag > s.tick ? MARK.slow : 1, netS = nets.length && nets.some(q => Math.hypot(q.x - f.x, q.y - f.y) <= NET.r) ? NET.slow : 1;
     const sticky = modern(s) && !s.opts.noStack ? tagS * netS : Math.min(tagS, netS); // 0.3.1: a net and a tag together slow to a quarter
     const slow = (f.held ? FUNGUS_DRAG : 1) * sticky * (zs.length && zs.some(z => Math.hypot(z.x - f.x, z.y - f.y) <= HOT.r) ? HOT.hold : 1);
+    const d0 = f.d;
     f.d += f.speed * slow * breath * DT;
+    if (tear && !s.opts.noTears && f.lane === 0 && f.k !== 'fun' && d0 < tear.d && f.d >= tear.d && f.tag <= s.tick) {
+      f.lane = 1; s.stats.swept = (s.stats.swept ?? 0) + 1;
+      s.ev.push({ e: 'tear', x: tear.x, y: tear.y });
+    }
     [f.x, f.y] = atG(G, f.lane, f.d);
     if (f.k === 'vir') {
       for (const [i, h] of s.hosts.entries()) if (!h.inf && h.lane === f.lane && Math.abs(f.d - G.hostD[i]) < 6) {
@@ -459,8 +521,15 @@ function foes(s) {
       }
     }
     if (!f.gone && f.d >= G.paths[f.lane].len) {
-      const leak = FOES[f.k].leak;
-      f.gone = true; s.vit -= leak; s.stats.leaks += leak; s.stats.leakBy ??= {}; s.stats.leakBy[f.k] = (s.stats.leakBy[f.k] ?? 0) + leak;
+      let leak = FOES[f.k].leak;
+      f.gone = true;
+      if (guardLeft(s)) {
+        s.guard.used = true; leak--;
+        s.stats.guardSaved = (s.stats.guardSaved ?? 0) + 1;
+        s.ev.push({ e: 'guarded', k: f.k, lane: f.lane, x: f.x });
+      }
+      if (!leak) continue;
+      s.vit -= leak; s.stats.leaks += leak; s.stats.leakBy ??= {}; s.stats.leakBy[f.k] = (s.stats.leakBy[f.k] ?? 0) + leak;
       if (s.stats.leakLane) { s.stats.leakLane[f.lane] = (s.stats.leakLane[f.lane] ?? 0) + leak; s.stats.leakWave[s.wave] = (s.stats.leakWave[s.wave] ?? 0) + leak; const kl = `${f.k === 'coc' ? 'clu' : f.k}|${f.lane}`; (s.stats.leakAt ??= {})[kl] = (s.stats.leakAt[kl] ?? 0) + leak; }
       s.stats.lastLeak = f.k === 'coc' ? 'clu' : f.k;
       s.ev.push({ e: 'leak', k: f.k, lane: f.lane });
@@ -472,6 +541,33 @@ function targetsIn(s, p, range) { return s.foes.filter(f => !f.dead && !f.gone &
 // Free virus particles are too small for eaters and rushers to catch: only the markers' antibodies neutralise them.
 // A capsule's coat is too slick to hold until a puff has stripped it.
 const catchable = f => f.k !== 'vir' && !f.coat;
+const taken = h => h?.inf === 1 || h?.inf === 2;
+const EATER_TOUCH = 12;
+const EATER_GRIP = 8;
+export const eaterCanReach = (p, h) => p?.kind === 'eat' && Math.hypot(p.x - h.x, p.y - h.y) <= rangeOf(p) + 10;
+const nextHost = (s, c, p) => s.hosts.findIndex((h, i) => taken(h) && eaterCanReach(p, h) && !s.cells.some(o => o !== c && o.host === i));
+const eaterSpeed = (s, c) => EAT.speed * (hotAt(s, c.n) ? HOT.move : 1);
+
+// Forecast the next walk from the current board. An awake Eater can change targets before the next step.
+export function eaterForHost(s, i) {
+  const h = s.hosts[i];
+  if (!taken(h)) return null;
+  let best = null;
+  for (const c of s.cells) {
+    const p = s.pools[c.n];
+    if (c.kind !== 'eat' || c.spent || c.tgt || !eaterCanReach(p, h)) continue;
+    const assigned = c.host === i;
+    if (!assigned && (c.host != null || (c.rest ?? 0) > s.tick || nextHost(s, c, p) !== i
+      || targetsIn(s, p, rangeOf(p)).some(f => catchable(f) && (!f.held || f.held === c.id)))) continue;
+    const { x, y } = c;
+    const secs = Math.max(0, Math.hypot(x - h.x, y - h.y) - EATER_TOUCH) / eaterSpeed(s, c);
+    const answer = { x, y, secs, state: assigned ? 'assigned' : 'awake' };
+    if (assigned) return answer;
+    if (!best || secs < best.secs) best = answer;
+  }
+  return best;
+}
+
 function cells(s) {
   for (const [n, p] of s.pools.entries()) {
     if (!p || p.kind === 'help') continue;
@@ -517,25 +613,25 @@ function cells(s) {
         }
       } else home(c, p, sp);
     } else if (c.kind === 'eat') {
-      const sp = EAT.speed * (hot ? HOT.move : 1), rate = workRate(s, hot, boost), glut = isB(p);
+      const sp = eaterSpeed(s, c), rate = workRate(s, hot, boost), glut = isB(p);
       if (tgt?.held && tgt.held !== c.id) { tgt = null; c.tgt = null; c.hold = 0; }
       // an infected tissue cell in range is cleaned when nothing walks nearer
-      if (c.host != null && !(s.hosts[c.host].inf === 1 || s.hosts[c.host].inf === 2)) c.host = null;
+      if (c.host != null && !taken(s.hosts[c.host])) c.host = null;
       const resting = (c.rest ?? 0) > s.tick;
       if (!tgt && c.host == null && !resting) {
         const ts = nearOf(c.n, p, range).filter(f => catchable(f) && (!f.held || f.held === c.id));
         ts.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y));
         tgt = ts[0]; c.tgt = tgt?.id ?? null;
-        if (!tgt) { const hi = s.hosts.findIndex(h => (h.inf === 1 || h.inf === 2) && Math.hypot(h.x - p.x, h.y - p.y) <= range + 10 && !s.cells.some(o => o !== c && o.host === s.hosts.indexOf(h))); if (hi >= 0) c.host = hi; }
+        if (!tgt) { const hi = nextHost(s, c, p); if (hi >= 0) c.host = hi; }
       }
       if (tgt) {
-        if (moveTo(c, tgt.x, tgt.y, sp) <= foeRadius(tgt) + 8) {
+        if (moveTo(c, tgt.x, tgt.y, sp) <= foeRadius(tgt) + EATER_GRIP) {
           tgt.held = c.id; tgt.grip = glut; c.hold = 1; hurt(s, tgt, EAT.dps * (glut ? EAT.glut : 1) * (tgt.k === 'clu' ? EAT.vsCluster : 1) * rate * DT, 'eat');
           if (tgt.dead) { c.tgt = null; c.hold = 0; c.rest = glut ? 0 : s.tick + Math.round(EAT.rest * (has(s, 'patient') ? TRAIT.patient : 1) * (costs(s, 'quick') ? TRADE.quick : 1) / rate * TPS); }
         }
       } else if (c.host != null) {
         const h = s.hosts[c.host];
-        if (moveTo(c, h.x, h.y, sp) <= 12) {
+        if (moveTo(c, h.x, h.y, sp) <= EATER_TOUCH) {
           h.cleanse += DT * rate;
           if (h.cleanse >= EAT.cleanse) { h.inf = 0; h.cleanse = 0; h.timer = feedOf(s) * TPS; s.stats.cleansed++; s.drops.push({ id: s.id++, x: h.x, y: h.y + 14, age: 0 }); s.ev.push({ e: 'cleanse', h: c.host }); c.host = null; }
         }
@@ -552,14 +648,14 @@ function moveTo(c, x, y, sp) {
 function home(c, p, sp) { const k = c.id % 6, a = k / 6 * Math.PI * 2; moveTo(c, p.x + Math.cos(a) * 9, p.y + Math.sin(a) * 9, sp * 0.6); }
 
 function puffs(s) {
-  const byId = new Map(s.foes.map(f => [f.id, f]));
+  const byId = new Map(s.foes.map(f => [f.id, f])), tagTime = siteFor(s).tagTime ?? 1;
   for (const q of s.puffs) {
     const f = byId.get(q.to);
     if (!f || f.dead || f.gone) { q.life = 0; continue; }
     const hot = hotAt(s, q.n), p = s.pools[q.n], cloud = !!p && p.kind === 'mark' && isB(p);
     const dx = f.x - q.x, dy = f.y - q.y, d = Math.hypot(dx, dy), sp = MARK.speed * (hot ? HOT.move : 1) * DT;
     if (d <= sp + foeRadius(f)) {
-      const tag = (cloud ? MARK.cloudTag : has(s, 'keen') ? TRAIT.keen : MARK.tag) * TPS;
+      const tag = (cloud ? MARK.cloudTag : has(s, 'keen') ? TRAIT.keen : MARK.tag) * TPS * tagTime;
       const stick = o => { o.tag = s.tick + tag; if (o.coat) { o.coat = false; s.ev.push({ e: 'strip', x: o.x, y: o.y }); } };
       stick(f);
       hurt(s, f, f.k === 'vir' ? f.max * 2 : modern(s) && !s.opts.markHit && f.k !== 'coc' ? MARK.touch : MARK.hit, 'mark');
@@ -624,7 +720,8 @@ export const signalCost = s => signalFree(s) ? 0 : HOT.burn * (s && has(s, 'cool
 // ---------------------------------------------------------------- results and saves
 export function marksOf(s) {
   const site = siteFor(s), won = s.phase === 'won', clean = won && !(s.stats.retries > 0), kept = Math.max(0, s.vit) / site.vit;
-  const third = { lean: s.stats.opened <= LEAN, calm: s.stats.burned <= CALM_BURN, clean: (s.stats.scars ?? 0) === 0, bare: (s.stats.filmSecs ?? 0) <= FILM.bare }[site.third];
+  if (wildRun(s)) return { held: false, whole: false, third: false, wild: clean };
+  const third = { lean: s.stats.opened <= LEAN, calm: s.stats.burned <= CALM_BURN, clean: (s.stats.scars ?? 0) === 0, bare: (s.stats.filmSecs ?? 0) <= FILM.bare, clear: (s.stats.swept ?? 0) <= TEARS.clear }[site.third];
   return { held: won, whole: clean && kept >= WHOLE, third: clean && !!third };
 }
 export function result(s) {
@@ -640,9 +737,34 @@ export function result(s) {
     pools: s.pools.map(p => p && { kind: p.kind, lv: p.lv, br: p.br ?? null }), leakAt: { ...(s.stats.leakAt ?? {}) },
     prot: s.prot, tissue: site.vit, left: Math.max(0, s.vit), sells: modern(s) && !s.opts.noSell, lastLeak: s.stats.lastLeak ?? null,
     from: s.stats.from ?? null, soldBy: { ...(s.stats.soldBy ?? {}) }, mends: s.stats.mends ?? 0, mended: s.stats.mended ?? 0, ...(site.films ? { filmSecs: s.stats.filmSecs ?? 0 } : {}),
+    guardSaved: s.stats.guardSaved ?? 0,
+    ...(site.tear ? { swept: s.stats.swept ?? 0 } : {}), ...(wildRun(s) ? { wild: true } : {}),
   };
 }
-export function toSave(s) { const { ev, _picked, ...rest } = s; return JSON.parse(JSON.stringify({ ...rest, ev: [] }, (k, v) => v === Infinity ? 1e9 : v)); }
+// Older writers preserve unknown opts but continue under their own waves. Bind the current challenge rules and
+// serialized checkpoint together so an old writer cannot move a stamped save forward under different rules.
+const challengeRule = '0.5.0';
+function challengeProof(o) {
+  const { ruleProof, ...opts } = o.opts;
+  return fnv1a(JSON.stringify([challengeRule, WILD_SITES[o.site], { ...o, opts }]));
+}
+export function incompatibleChallengeSave(o) {
+  const rules = o?.opts;
+  if (!obj(rules) || (rules.wild !== true && !Object.hasOwn(rules, 'ruleProof'))) return false;
+  const allowed = ['wild', 'traits', 'supply', 'sent', 'ruleProof'];
+  const smallInt = (n, max) => n === undefined || (Number.isInteger(n) && n >= 0 && n <= max);
+  const traits = rules.traits;
+  if (rules.wild !== true || !Object.hasOwn(WILD_SITES, o.site) || Object.keys(rules).some(key => !allowed.includes(key))
+    || !smallInt(rules.supply, 3) || !smallInt(rules.sent, SENT_MAX) || o.cp != null
+    || (traits !== undefined && (!Array.isArray(traits) || traits.length > 2 || !traits.every(tr => TRAITS.includes(tr)) || new Set(traits).size !== traits.length))) return true;
+  try { return rules.ruleProof !== challengeProof(o); } catch { return true; }
+}
+export function toSave(s) {
+  const { ev, _picked, ...rest } = s;
+  const saved = JSON.parse(JSON.stringify({ ...rest, ev: [] }, (k, v) => v === Infinity ? 1e9 : v));
+  if (saved.opts?.wild === true) saved.opts.ruleProof = challengeProof(saved);
+  return saved;
+}
 const obj = x => !!x && typeof x === 'object' && !Array.isArray(x), num = x => typeof x === 'number' && Number.isFinite(x);
 function shape(o, site) {
   if (!num(o.tick) || !num(o.vit) || !num(o.prot) || !num(o.wave) || !num(o.next) || !num(o.r)) return false;
@@ -656,32 +778,91 @@ function shape(o, site) {
 // 0.4.0 fix round: the optional fields mend, film and the mended cell's rest added are made sane on load (a hand-edited
 // save with negative mends paid protein; a string `owed` pushed tissue over the place's own). Absent fields stay absent.
 const within = (v, lo, hi) => (num(v) ? Math.min(hi, Math.max(lo, v)) : lo);
+function paidCalmCall(o) {
+  const { called, piled } = o.stats;
+  return modern(o) && !wildRun(o) && o.wave > 0 && o.wave < waveCount(o)
+    && Number.isInteger(called) && called > (piled ?? 0);
+}
+function guardSaveLimit(o) {
+  const { guard, stats: st } = o, spots = o.pools.length;
+  const firstWave = num(st.waveAt?.[0]) ? st.waveAt[0] : 0;
+  if (!guard || o.wave < 1 || o.opts.noGuard || guard.at < firstWave
+    || !(st.opened >= spots && st.grown >= 2 * spots) || !num(st.spent)) return 0;
+  // A later Guard overwrites the last one, so older blocks are bounded by cooldown time and total spend.
+  const boardCost = spots * Math.min(...siteFor(o).kinds.map(kind => worth({ kind, lv: 2 })));
+  const paid = Math.floor((st.spent - boardCost) / GUARD.cost);
+  const previous = Math.floor((guard.at - firstWave) / (GUARD.cooldown * TPS));
+  return Math.max(0, Math.min(paid, previous + Number(guard.used && guard.at < o.tick)));
+}
 function sane(o) {
   if (o.opts?.looseLoad) return o; // known bad, for check.mjs
   const st = { ...o.stats }, full = SITES[o.site]?.vit ?? HOSTS.length;
   if ('mends' in st) st.mends = Math.floor(within(st.mends, 0, 1e6));
   if ('mended' in st) st.mended = within(st.mended, 0, 1e6);
   if ('filmSecs' in st) st.filmSecs = within(st.filmSecs, 0, 1e7);
+  if ('swept' in st) st.swept = Math.floor(within(st.swept, 0, 1e7));
+  if ('legacyPaidCall' in st && (!Number.isInteger(st.legacyPaidCall) || st.legacyPaidCall < 1 || st.legacyPaidCall > o.wave
+    || !paidCalmCall(o) || !(st.retries > 0 && st.from?.called > 0 && st.from.called <= st.called))) delete st.legacyPaidCall;
+  if ('guardSaved' in st && (!Number.isInteger(st.guardSaved) || st.guardSaved < 0)) delete st.guardSaved;
   if ('owed' in st) st.owed = within(st.owed, 0, Math.max(0, full - (num(o.vit) ? o.vit : 0)));
-  return { ...o, stats: st, hosts: o.hosts.map(h => ('skip' in h ? { ...h, skip: Math.floor(within(h.skip, 0, 8 * MEND.skip)) } : h)) };
+  const saved = { ...o, stats: st, hosts: o.hosts.map(h => ('skip' in h ? { ...h, skip: Math.floor(within(h.skip, 0, 8 * MEND.skip)) } : h)) };
+  if (Object.hasOwn(o, 'guard')) {
+    const g = o.guard;
+    if (obj(g) && Number.isInteger(g.at) && g.at >= 0 && g.at <= o.tick && typeof g.used === 'boolean' && !o.opts.classic) saved.guard = { at: g.at, used: g.used };
+    else delete saved.guard;
+  }
+  if ('guardSaved' in st) st.guardSaved = Math.min(st.guardSaved, guardSaveLimit(saved));
+  return saved;
 }
 const mend = o => { const { x, y, ax, ay } = o.col; return sane({ ...o, col: { ...o.col, ax: num(ax) ? ax : x, ay: num(ay) ? ay : y }, ev: [] }); };
+const waveGroups = [CLASSIC, ...Object.values(SITES), ...Object.values(WILD_SITES)].flatMap(site => site.waves.flat());
+const slowestFoe = Math.min(...Object.values(FOES).map(f => f.speed));
+// Give older wave tables room above today's authored maximum health and arrival delay.
+const mostFoeHp = 3 * Math.max(...waveGroups.map(([k, , , , , hp = 1]) => FOES[k].hp * hp));
+const lastArrival = 2 * TPS * Math.ceil(Math.max(...waveGroups.map(([, n, , gap, offset]) => offset + n * gap + 1)));
+function restoreFoes(o) {
+  const onLane = f => obj(f) && Object.hasOwn(FOES, f.k) && Number.isInteger(f.lane) && f.lane >= 0 && f.lane < SITES[o.site].lanes.length;
+  // Live movement never spawns a slower foe. A positive subnormal speed can still make no progress.
+  const mobile = f => num(f.speed) && f.speed >= slowestFoe;
+  // A checkpoint with an unknown path before the first wave has no running wave to salvage.
+  if (o.wave === 0 && o.foes.some(f => !onLane(f))) return null;
+  const eaters = new Map(o.cells.filter(c => c?.kind === 'eat' && !c.spent && c.hold === 1 && Number.isSafeInteger(c.n)
+    && o.pools[c.n]?.kind === 'eat' && num(c.x) && num(c.y)).map(c => [c.id, c]));
+  const heldByEater = f => {
+    if (f.held === 0) return true;
+    const c = eaters.get(f.held);
+    return Number.isSafeInteger(f.held) && f.held > 0 && c?.tgt === f.id
+      && Math.hypot(c.x - f.x, c.y - f.y) <= FOES[f.k].r + EATER_GRIP + 1e-6;
+  };
+  const ids = new Set();
+  const foes = o.foes.filter(f => {
+    if (!(onLane(f) && Number.isSafeInteger(f.id) && f.id > 0 && !ids.has(f.id)
+      && num(f.d) && f.d >= 0 && [f.x, f.y, f.hp, f.tag].every(num)
+      && num(f.max) && f.max > 0 && f.max <= mostFoeHp && f.hp <= f.max && mobile(f)
+      && heldByEater(f))) return false;
+    ids.add(f.id);
+    return true;
+  });
+  const queue = o.queue.filter(q => onLane(q) && num(q.at) && q.at <= o.tick + lastArrival
+    && num(q.hp) && q.hp > 0 && q.hp <= mostFoeHp && mobile(q));
+  return mend({ ...o, foes, queue });
+}
 // A campaign run (defence:run:v2).
 export function fromSave(o) {
   if (!obj(o) || o.v !== RUN_VERSION || typeof o.site !== 'string' || !Object.hasOwn(SITES, o.site) || !shape(o, SITES[o.site])) return null;
-  if (!o.foes.every(f => obj(f) && Object.hasOwn(FOES, f.k) && num(f.lane) && f.lane >= 0 && f.lane < SITES[o.site].lanes.length)) return null;
+  if (incompatibleChallengeSave(o)) return null;
   if (o.cp != null && typeof o.cp !== 'string') return null;
-  { const fs = SITES[o.site].films; if (fs && !(Array.isArray(o.films) && o.films.length === fs.length && o.films.every(m => obj(m) && typeof m.up === 'boolean' && num(m.t)))) return null; }
-  return mend({ ...o, nets: Array.isArray(o.nets) ? o.nets : [] });
+  { const fs = siteFor(o).films; if (fs && !(Array.isArray(o.films) && o.films.length === fs.length && o.films.every(m => obj(m) && typeof m.up === 'boolean' && num(m.t)))) return null; }
+  return restoreFoes({ ...o, nets: Array.isArray(o.nets) ? o.nets : [] });
 }
 // A run saved by rounds 1 and 2 (defence:run:v1): checked exactly as it was then, and continued on the gut under the
 // rules it was begun on (opts.classic: the round 2 waves, no branches, no second chance).
 export function fromOldSave(o) {
   if (!obj(o) || o.v !== SAVE_VERSION || !shape(o, { niches: NICHES, hosts: HOSTS, kinds: KINDS })) return null;
-  return mend({ ...o, v: RUN_VERSION, site: 'gut', opts: { ...o.opts, classic: true }, nets: [], cp: null });
+  return restoreFoes({ ...o, v: RUN_VERSION, site: 'gut', opts: { ...o.opts, classic: true }, nets: [], cp: null });
 }
 // The second chance: a lost run as it stood when the calm before its last wave began. Null when there is none.
-export function canRetry(s) { return !!s && s.phase === 'lost' && typeof s.cp === 'string' && !s.opts.classic && !s.opts.noRetry; }
+export function canRetry(s) { return !!s && s.phase === 'lost' && typeof s.cp === 'string' && !s.opts.classic && !wildRun(s) && !s.opts.noRetry; }
 // A second chance that even the place's plan would lose: the tissue held when the lost wave began is under the
 // place's floor for that wave (sites.js `floor`, measured by bots.mjs). The page then offers the place's start instead.
 export function retryAt(s) { if (!canRetry(s)) return null; try { const o = JSON.parse(s.cp); return num(o.vit) && num(o.wave) ? { vit: o.vit, wave: o.wave } : null; } catch { return null; } }
@@ -690,6 +871,11 @@ export function retry(s) {
   if (!canRetry(s)) return null;
   let o = null; try { o = fromSave(JSON.parse(s.cp)); } catch { return null; }
   if (!o || done(o)) return null;
+  // An older overlap captured the tick after Call. It could include a Guard bought with the Call's protein.
+  if (o.phase === 'wave' && o.next === o.tick - 1 && o.guard?.at === o.next) delete o.guard;
+  // Old calm checkpoints already included the payment. Its amount was never saved, so keep that balance but pay
+  // nothing for calling the same wave again. New checkpoints restore the exact pre-payment balance instead.
+  if (o.phase === 'calm' && o.next === o.tick - 1 && paidCalmCall(o)) o.stats.legacyPaidCall = o.wave;
   o.cp = s.cp; o.stats.retries = (s.stats.retries ?? 0) + 1;
   if (!s.opts.debtRetry) o.prot = Math.max(0, o.prot); // 0.3.2: a checkpoint stored by 0.3.1 after a piled call could hold less than nothing
   if (o.next <= o.tick + TPS) {

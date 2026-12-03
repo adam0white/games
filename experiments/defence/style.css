@@ -57,6 +57,13 @@ button[hidden] { display: none; }
 #tray .dots i.now { background: #ff8a5a; }
 #tray .filmCount { margin-top: 4px; font-size: 12px; opacity: .8; text-align: center; font-variant-numeric: tabular-nums; }
 #tray .filmCount.over { opacity: .55; }
+#guardSlot { flex: none; width: 112px; height: 80px; }
+#guardSlot:not([hidden]) { display: grid; place-items: center; }
+#guard { width: 100%; min-height: 44px; padding: 4px 5px; font-size: .78em; line-height: 1.2; }
+#guard small { display: block; margin-top: 3px; }
+#guard:disabled { opacity: .72; }
+#tray:has(#guardSlot:not([hidden])) #status { min-width: 0; }
+@media (max-width: 360px) { #tray:has(#guardSlot:not([hidden])) .status { font-size: .82em; } }
 .pick { min-width: 0; flex: 1 1 0; max-width: 132px; height: 80px; min-height: 0; margin: 0; padding: 2px 4px; border-radius: 18px; display: grid; grid-template-rows: 40px auto; place-items: center; font-size: .78em; line-height: 1.1; position: relative; overflow: hidden; }
 .pick canvas { width: 40px; height: 40px; }
 .pick .cost { display: inline-flex; align-items: center; gap: 3px; }
@@ -159,6 +166,9 @@ h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
 .stars { display: inline-flex; gap: 1px; }
 .siteCard { border: 1px solid #ffd98a33; border-radius: 14px; padding: 6px 10px; margin: .5em 0; }
 .siteCard .supply { color: #ffb347; opacity: 1; font-weight: 700; }
+.siteCard .wildButton { display: grid; grid-template-columns: 22px 1fr; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: .3em 0 0; padding: .35em .5em; border-color: #91e2d677; text-align: left; font-size: .86em; }
+.wildButton small { display: block; line-height: 1.24; font-weight: 400; opacity: .9; }
+#hud .stat small.wildMode { color: #91e2d6; opacity: 1; }
 .traits { display: grid; gap: 5px; }
 .traits button { justify-content: flex-start; }
 .traits button span, .entry span { display: flex; flex-direction: column; min-width: 0; }
@@ -212,7 +222,7 @@ h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
 /* 0.3.1: a phone held sideways: the map's places in one row, a place's marks in one row, the rule line dropped */
 @media (max-height: 430px) {
   .sites { grid-template-columns: 1fr 1fr 1fr; } .sites p { display: none; }
-  .siteCard { padding: 4px 10px; } .siteCard .small:not(.supply):not(.lock) { display: none; } .siteCard .marks { grid-template-columns: 1fr 1fr 1fr; max-width: none; }
+  .siteCard { padding: 4px 10px; } .siteCard .small:not(.supply):not(.lock):not(.warn) { display: none; } .siteCard .marks { grid-template-columns: 1fr 1fr 1fr; max-width: none; }
   #mapCount, #guideCount { display: none; }
 }
 /* 0.3.2: on a short screen the win card scrolls; the marrow button comes before Play again so it is seen without scrolling */
@@ -271,3 +281,65 @@ h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
 @media (max-height: 620px) { #p_signal { grid-template-rows: 30px auto auto; } }
 /* the map on a short screen: of the place just held, the line that says what is next stays; its first line and the next place's rule (the start card says it) give way so that Play is on the screen */
 @media (max-height: 620px) { .siteCard .beat.one, .siteCard .ruleAfter { display: none; } }
+
+/* Keep the next wave action visible beside the other choices for a full board. */
+#status { flex: 1 1 auto; min-width: 0; max-width: 28em; }
+#status[hidden], #callAction[hidden] { display: none; }
+#callAction { display: block; color: #ffd98a; font-size: .82em; text-align: center; }
+#status[data-pending="true"] { background: #57354b; border: 1px solid #ffd98a; border-radius: 12px; padding: 6px; }
+#status[data-pending="true"] #statusLine { display: none; }
+#tray .filmCount { position: absolute; inset: auto 8px 100%; width: max-content; max-width: calc(100% - 16px); margin: 0 auto; padding: 2px 7px; border-radius: 8px; color: #ffe3c8; background: #2b1422ee; white-space: nowrap; pointer-events: none; }
+#tray .filmCount[hidden] { display: none; }
+#guard { margin: 0; }
+#guard b { white-space: nowrap; }
+#guard small { font-size: .78em; white-space: pre-line; }
+#guard.imminent { border-color: #b6f8ed; background: #2d4545; }
+#quickSignal { flex: 0 0 72px; min-width: 0; margin: 0; padding: 3px; font-size: .7em; white-space: pre-line; }
+#tray:has(#quickSignal:not([hidden])) .status { font-size: .78em; }
+#tray:has(#guardSlot:not([hidden])) .pick { font-size: .72em; }
+#p_mend { min-width: 54px; }
+@media (max-width: 340px) and (max-aspect-ratio: 6/5) {
+  #tray:has(#guardSlot:not([hidden])) { column-gap: 4px; }
+}
+@media (max-height: 430px) and (min-aspect-ratio: 6/5) {
+  #tray:has(#guardSlot:not([hidden])) { row-gap: 4px; }
+  #tray:has(#guardSlot:not([hidden])) .pick { min-height: 44px; }
+}
+@media (max-width: 430px) and (max-aspect-ratio: 6/5) {
+  #tray.on:has(#quickSignal:not([hidden])) {
+    display: grid; grid-template-columns: 72px minmax(54px, 1fr) 112px;
+    grid-template-rows: minmax(0, 1fr); gap: 6px;
+  }
+  #tray:has(#quickSignal:not([hidden])) #status { display: none; }
+  #tray:has(#quickSignal:not([hidden])) #status.call:not([hidden]) { display: grid; place-items: center; position: absolute; bottom: 100%; left: 8px; right: 8px; min-height: 44px; background: #2b1422ee; border: 1px solid #ffd98a88; border-radius: 12px; box-sizing: border-box; }
+  #tray:has(#quickSignal:not([hidden])) #statusLine,
+  #tray:has(#quickSignal:not([hidden])) .dots { display: none; }
+  #tray:has(#quickSignal:not([hidden])):has(#status.call:not([hidden])) .filmCount { bottom: calc(100% + 44px); }
+  #tray:has(#quickSignal:not([hidden])) #quickSignal { grid-column: 1; }
+  #tray:has(#quickSignal:not([hidden])) #p_mend { grid-column: 2; height: 60px; grid-template-rows: 28px auto; }
+  #tray:has(#quickSignal:not([hidden])) #p_mend canvas { width: 28px; height: 28px; }
+  #tray:has(#quickSignal:not([hidden])) #guardSlot { grid-column: 3; }
+}
+#guardNotice { position: fixed; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 4px 12px; border: 1px solid #91e2d6; border-radius: 12px; background: #1a0c14ee; color: #b6f8ed; font-size: .8em; text-align: center; pointer-events: none; z-index: 2; }
+body.side #guardNotice { left: calc(50% - 62px); }
+.pick .cost.back::before { content: none; }
+.pick #sellProtein { width: 12px; height: 12px; }
+#wildHistory { margin: .3em 0; color: #b6f8ed; font-size: .8em; }
+@media (max-height: 620px) {
+  #bodyMap { display: block; width: 55px; height: 83px; }
+  .sites button b { overflow-wrap: anywhere; }
+  #endNav button { min-width: 5.5em; }
+  #p_signal { grid-template-rows: 30px auto auto; }
+}
+@media (min-aspect-ratio: 6/5) {
+  #status { flex: 0 1 auto; }
+  #quickSignal { flex: 0 1 auto; width: 100%; }
+  #tray .filmCount { position: static; margin: 0; }
+  #menu > div { max-width: 42em; }
+  #menu .lab-notice { max-width: 48em; }
+}
+
+/* 0.5.0 fix round: the layout walk found Guard's first line wider than its button and Play under the fold of a long
+   map card. The line is set smaller; Play stays at the card's bottom edge while the card scrolls behind it. */
+#guard b { font-size: .86em; letter-spacing: -.01em; }
+#mapPlay { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 -10px 12px 6px #2b1422; }

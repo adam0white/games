@@ -19,8 +19,12 @@
 <button id="pause" data-i18n-aria="pause"></button>
 <div id="card" hidden><canvas id="cardIcon" width="96" height="96"></canvas><div><b id="cardTitle"></b><span id="cardText"></span><span id="cardVs"></span><span id="cardMore"></span></div></div>
 <div id="toast" hidden></div>
+<div id="guardNotice" hidden></div>
 <div id="tray">
-  <div id="status" role="button" tabindex="0" aria-disabled="true"><div class="status" id="statusLine"></div><div class="dots" id="dots"></div><div class="filmCount" id="filmCount" hidden></div></div>
+  <div id="status" role="button" tabindex="0" aria-disabled="true"><div class="status" id="statusLine"></div><strong id="callAction" hidden></strong><div class="dots" id="dots"></div></div>
+  <div class="filmCount" id="filmCount" hidden></div>
+  <button id="quickSignal" hidden></button>
+  <div id="guardSlot" hidden><button id="guard" hidden><b id="guardLabel"></b><small id="guardDetail"></small></button></div>
   <button class="pick" id="p_eat" data-kind="eat"><canvas width="80" height="80"></canvas><span><span data-i18n="open_eat"></span> <span class="cost"></span></span></button>
   <button class="pick" id="p_rush" data-kind="rush"><canvas width="80" height="80"></canvas><span><span data-i18n="open_rush"></span> <span class="cost"></span></span></button>
   <button class="pick" id="p_mark" data-kind="mark"><canvas width="80" height="80"></canvas><span><span data-i18n="open_mark"></span> <span class="cost"></span></span></button>
@@ -29,7 +33,7 @@
   <button class="pick" id="p_growb"><canvas width="80" height="80"></canvas><span><span id="growbWord"></span> <span class="cost"></span></span></button>
   <button class="pick" id="p_swap"><canvas width="80" height="80"></canvas><span data-i18n="change"></span></button>
   <button class="pick" id="p_mend"><canvas width="80" height="80"></canvas><span><span data-i18n="mend"></span> <span class="cost"></span></span></button>
-  <button class="pick" id="p_sell"><canvas width="80" height="80"></canvas><span><span data-i18n="sell"></span> <span class="cost back"></span></span></button>
+  <button class="pick" id="p_sell"><canvas width="80" height="80"></canvas><span><span data-i18n="sell"></span> <span class="cost back"><canvas id="sellProtein" width="32" height="32" aria-hidden="true"></canvas><span class="backAmount"></span></span></span></button>
   <button class="pick" id="p_signal"><i class="fill"></i><canvas width="80" height="80"></canvas><span id="signalWord"></span><small id="signalHold"></small></button>
 </div>
 <div id="menu" class="screen on"><div>
@@ -40,10 +44,14 @@
   <p class="small warn" id="menuWarn" hidden></p>
   <p class="row"><button id="mapButton" data-i18n="map"></button><button id="guideButton" data-i18n="guide"></button></p>
   <p class="small" id="menuMarks"></p>
+  <div id="menuLab" class="small"></div>
   <div id="menuOpts" class="opts" hidden></div>
+  <div id="campaignReset" hidden>
+    <button id="startCampaign" data-i18n="campaignAgain"></button>
+    <p class="small warn" id="campaignWarn" hidden></p>
+  </div>
   <p class="small version" id="version" hidden></p>
   <p class="controls"><button id="optsButton" data-i18n="options" aria-expanded="false"></button><button id="sound"></button><button type="button" class="language"></button></p>
-  <div id="menuLab" class="small"></div>
 </div></div>
 <div id="paused" class="screen"><div>
   <h2 data-i18n="paused"></h2>
@@ -57,6 +65,7 @@
   <p class="story" id="endStory"></p>
   <div class="marks" id="endMarks"></div>
   <p class="small" id="endSub"></p>
+  <p id="endNav" class="row"><button id="endMap" data-i18n="map"></button><button id="endMenu" data-i18n="menu"></button></p>
   <div class="went" id="endWent"></div>
   <div class="advice" id="endAdvice"></div>
   <div class="results" id="results"></div>
@@ -64,7 +73,6 @@
   <p class="small" id="endSent"></p>
   <p class="row"><button id="endNext" class="main" hidden></button><button id="endRetry" class="main" hidden></button><button id="endAgain" data-i18n="playAgain"></button><button id="endMarrow" hidden data-i18n="chooseMarrow"></button></p>
   <p class="small" id="retryNote" hidden data-i18n="retryNote"></p>
-  <p class="row"><button id="endMap" data-i18n="map"></button><button id="endMenu" data-i18n="menu"></button></p>
 </div></div>
 <div id="map" class="screen"><div>
   <h2 data-i18n="mapTitle"></h2>
@@ -72,7 +80,7 @@
   <div id="mapPlaces">
   <p class="small" id="mapCount"></p>
   <div class="mapRow"><canvas id="bodyMap" width="400" height="600"></canvas><div class="sites" id="siteList"></div></div>
-  <div class="siteCard" id="siteCard"></div>
+  <div class="siteCard" id="siteCard"><p id="wildHistory" hidden></p></div>
   </div>
   <div id="mapMarrow" hidden>
   <p class="small" id="marrowSub"></p>

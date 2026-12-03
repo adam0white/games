@@ -122,8 +122,46 @@ export const SITES = {
       [['fun', 1, 0, 1, 0], ['bac', 18, 0, 0.95, 2], ['cap', 13, 0, 1.45, 4], ['vir', 14, 0, 1.0, 8]],
     ],
   },
+  // The tear current carries untagged pathogens from the left approach onto the right route at the shared bend.
+  eye: {
+    id: 'eye', n: 5, base: 1, vit: 22, prot: 7, firstAt: 15, calm: 14, signalFrom: 1, pile: true, ring: 250, col: [1.4, 3, 20],
+    kinds: ['eat', 'rush', 'mark', 'help'], branches: true, rule: 'tears', third: 'clear', floor: [0, 9, 9, 8, 7, 6, 4, 3, 2],
+    foes: ['bac', 'vir', 'cap', 'fun'],
+    lanes: [
+      [[70, 30], [70, 135], [180, 222], [110, 338], [104, 448], [122, 610]],
+      [[290, 30], [290, 135], [180, 222], [250, 338], [256, 448], [238, 610]],
+    ],
+    tear: { x: 180, y: 222, d: 105 + Math.hypot(110, 87) },
+    niches: [[128, 213], [247, 139], [180, 285], [62, 347], [298, 347], [135, 420], [225, 420], [180, 492]],
+    hosts: [[36, 204, 0], [320, 226, 1], [146, 464, 0], [216, 462, 1]],
+    crossing: [2, 6],
+    waves: [
+      [['bac', 7, 0, 2.55, 0, 0.65]],
+      [['bac', 10, 'a', 1.7, 0, 0.5525], ['vir', 4, 0, 2.1, 6, 0.65]],
+      [['cap', 5, 0, 2.6, 0, 0.5525], ['bac', 9, 1, 1.55, 3, 0.65]],
+      [['bac', 13, 0, 1.15, 0, 0.65], ['vir', 9, 1, 1.35, 4, 0.65]],
+      [['cap', 10, 'a', 1.5, 0, 0.65], ['bac', 14, 'a', 1.05, 4, 0.65]],
+      [['vir', 12, 'a', 1.2, 0, 0.65], ['bac', 16, 'a', 1.0, 2, 0.65]],
+      [['fun', 1, 1, 1, 3, 0.75], ['cap', 10, 0, 1.6, 0, 0.75], ['bac', 14, 'a', 1.1, 5, 0.75]],
+      [['bac', 18, 'a', 0.95, 0, 0.75], ['vir', 13, 'a', 1, 4, 0.75], ['cap', 11, 1, 1.3, 8, 0.75]],
+      [['fun', 2, 'a', 8, 2, 0.75], ['bac', 22, 'a', 0.85, 0, 0.75], ['cap', 12, 'a', 1.35, 4, 0.75], ['vir', 13, 'a', 1.15, 9, 0.75]],
+    ],
+  },
 };
-export const ORDER = ['gut', 'airway', 'skin', 'gum'];
-// The tissue rung as planned: the sites above, then three that are not built. Shown on the map, locked and named.
-export const PLANNED = ['eye', 'tonsil'];
+export const ORDER = ['gut', 'airway', 'skin', 'gum', 'eye'];
+// One more tissue site is planned.
+export const PLANNED = ['tonsil'];
 export const siteOf = id => SITES[id] ?? SITES.gut;
+
+// Challenge data overlays the same maps. Review the first-place teaching wave with the regular wave table.
+const changeGroups = (waves, kind, after, change) => waves.map((wave, w) => w < after ? wave :
+  wave.map(group => group[0] === kind ? change(group) : group));
+export const WILD_SITES = {
+  gut: { ...SITES.gut, waves: changeGroups(SITES.gut.waves, 'bac', 1,
+    ([k, n, l, gap, ...rest]) => [k, Math.ceil(n * 3.3), l, gap / 3.3, ...rest]) },
+  airway: { ...SITES.airway, foeSpeed: 1.7 },
+  skin: { ...SITES.skin, waves: changeGroups(SITES.skin.waves, 'clu', 2,
+    ([k, n, l, gap, offset, hp = 1]) => [k, n, l, gap, offset, hp * 7]) },
+  gum: { ...SITES.gum, films: [...SITES.gum.films, { x: 152, y: 350, r: 130, from: 6 }] },
+  eye: { ...SITES.eye, tagTime: 0.25 },
+};

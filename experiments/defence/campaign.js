@@ -1,11 +1,13 @@
 // Body Defence: the campaign between sites. Pure (no window): the page and check.mjs both use it.
-// One value under defence:campaign:v1: which sites are held and with which marks, the traits chosen in the marrow, and
-// what the field guide has met. Nothing here is ever spent: marks only add, a trait can be changed at any time, and no
-// field depends on the clock, so stepping away costs nothing.
+// defence:campaign:v1 holds the sites, marks, marrow traits and field guide. Marks also have individual award keys
+// so a writer that predates a mark cannot erase it. No campaign field depends on the clock.
 import { SITES, ORDER } from './sites.js';
 
 export const CAMPAIGN_KEY = 'defence:campaign:v1';
 export const CAMPAIGN_VERSION = 1;
+const AWARDS = 'defence:campaign:award:v1:';
+export const UNREADABLE = 'defence:campaign:unreadable:v1:';
+const CHALLENGE = 'defence:challenge:v1:';
 export const MARKS = ['held', 'whole', 'third'];
 export const TRAITS = ['quick', 'patient', 'keen', 'cool', 'deep'];
 // What opens a trait: a held site, or a count of marks.
@@ -20,11 +22,11 @@ export const sendOf = (prot, all = false) => Math.max(0, all ? Math.min(60, Math
 const sentIn = x => Number.isFinite(x?.sent) ? Math.max(0, Math.min(SEND.cap, Math.floor(x.sent))) : 0;
 const withSent = (site, n) => { if (n > 0 && site.held) site.sent = n; else delete site.sent; return site; };
 // Everything the field guide can hold, in its order.
-export const GUIDE = ['eat', 'rush', 'mark', 'help', 'col', 'tissue', 'signal', 'memory', 'bac', 'vir', 'fun', 'cap', 'clu', 'breath', 'knit', 'branch', 'film'];
+export const GUIDE = ['eat', 'rush', 'mark', 'help', 'col', 'tissue', 'signal', 'memory', 'bac', 'vir', 'fun', 'cap', 'clu', 'breath', 'knit', 'branch', 'film', 'tear'];
 
 // 0.4.0: what a place is remembered for on the map (the field guide entries first met there; the gut's cells and the
 // body's own parts are left out of this short list).
-export const MET = { gut: ['bac', 'vir', 'fun', 'signal'], airway: ['cap', 'breath', 'branch'], skin: ['clu', 'help', 'knit'], gum: ['film'] };
+export const MET = { gut: ['bac', 'vir', 'fun', 'signal'], airway: ['cap', 'breath', 'branch'], skin: ['clu', 'help', 'knit'], gum: ['film'], eye: ['tear'] };
 export const fresh = () => ({ v: CAMPAIGN_VERSION, sites: {}, traits: [], seen: {}, runs: 0 });
 const obj = x => !!x && typeof x === 'object' && !Array.isArray(x);
 // A stored value: checked field by field; anything broken or of another version gives null (the page then starts fresh).
@@ -33,14 +35,26 @@ export function load(o) {
   const c = fresh();
   for (const id of ORDER) {
     const x = o.sites[id]; if (x === undefined) continue;
-    if (!obj(x) || MARKS.some(m => typeof x[m] !== 'boolean')) return null;
-    c.sites[id] = withSent({ held: x.held, whole: x.held && x.whole, third: x.held && x.third, best: Number.isFinite(x.best) ? Math.max(0, Math.min(1, x.best)) : 0, plays: Number.isFinite(x.plays) ? Math.max(0, Math.floor(x.plays)) : 0 }, sentIn(x));
+    if (!obj(x) || typeof x.held !== 'boolean' || ['whole', 'third'].some(m => x[m] !== undefined && typeof x[m] !== 'boolean')) return null;
+    c.sites[id] = withSent({ held: x.held, whole: x.held && x.whole === true, third: x.held && x.third === true, best: Number.isFinite(x.best) ? Math.max(0, Math.min(1, x.best)) : 0, plays: Number.isFinite(x.plays) ? Math.max(0, Math.floor(x.plays)) : 0 }, sentIn(x));
+    if (x.held && x.wild === true) c.sites[id].wild = true;
   }
   for (const k of GUIDE) if (o.seen[k] === true) c.seen[k] = true;
   c.runs = Number.isFinite(o.runs) ? Math.max(0, Math.floor(o.runs)) : 0;
   c.traits = o.traits.filter(tr => TRAITS.includes(tr));
   c.traits = chosen(c);
   return c;
+}
+export function loadRaw(raw) { try { return load(JSON.parse(raw)); } catch { return null; } }
+// Compare the saved fields without treating whitespace or property order as a change.
+function sameFields(a, b) {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+  const keys = Object.keys(a);
+  return Array.isArray(a) === Array.isArray(b) && keys.length === Object.keys(b).length && keys.every(k => Object.hasOwn(b, k) && sameFields(a[k], b[k]));
+}
+export function needsArchive(raw, loaded = loadRaw(raw)) {
+  return raw !== null && raw !== 'null' && (!loaded || !sameFields(JSON.parse(raw), loaded));
 }
 // A player of rounds 1 and 2 who won the gut there holds it here (their best run decides Whole).
 export function fromOldPrefs(prefs) {
@@ -51,6 +65,7 @@ export function fromOldPrefs(prefs) {
 export const marksAt = (c, id) => MARKS.reduce((n, m) => n + (c.sites[id]?.[m] ? 1 : 0), 0);
 export const marksTotal = c => ORDER.reduce((n, id) => n + marksAt(c, id), 0);
 export const held = (c, id) => !!c.sites[id]?.held;
+export const wildHeld = (c, id) => held(c, id) && c.sites[id].wild === true;
 // A site is open when it is the first, or the one before it is held.
 export const open = (c, id) => { const i = ORDER.indexOf(id); return i === 0 || (i > 0 && held(c, ORDER[i - 1])); };
 // Where Play goes: the first site not yet held, or the last one when all are.
@@ -79,18 +94,56 @@ export function merge(mine, theirs) {
   for (const id of ORDER) {
     const a = mine.sites[id], b = theirs.sites[id]; if (!a && !b) continue;
     c.sites[id] = withSent({ held: !!(a?.held || b?.held), whole: !!(a?.whole || b?.whole), third: !!(a?.third || b?.third), best: Math.max(a?.best ?? 0, b?.best ?? 0), plays: Math.max(a?.plays ?? 0, b?.plays ?? 0) }, Math.max(sentIn(a), sentIn(b)));
+    if (wildHeld(mine, id) || wildHeld(theirs, id)) c.sites[id].wild = true;
   }
   for (const k of GUIDE) if (mine.seen[k] || theirs.seen[k]) c.seen[k] = true;
   c.runs = Math.max(mine.runs, theirs.runs);
   c.traits = [...mine.traits]; c.traits = chosen(c);
   return c;
 }
+
+// Each storage call stands alone. Different tabs can earn different awards at once without replacing each other's
+// awards, and older builds only write CAMPAIGN_KEY. On read, an award requires a matching Held mark.
+const AWARD_MARKS = [...MARKS, 'wild'];
+const awardKey = (id, mark) => `${AWARDS}${id}:${mark}`;
+export const isAwardKey = key => key?.startsWith(AWARDS);
+export const isChallengeKey = key => key?.startsWith(CHALLENGE);
+export function keepAwards(c, read, write) {
+  for (const id of ORDER) if (held(c, id)) {
+    for (const mark of AWARD_MARKS) if (c.sites[id][mark] && read(awardKey(id, mark)) !== '1') write(awardKey(id, mark), '1');
+  }
+}
+export function readAwards(c, read) {
+  const awards = fresh();
+  for (const id of ORDER) if (held(c, id) || read(awardKey(id, 'held')) === '1') {
+    const has = mark => read(awardKey(id, mark)) === '1';
+    awards.sites[id] = { held: true, whole: has('whole'), third: has('third'), best: 0, plays: 0 };
+    if (has('wild')) awards.sites[id].wild = true;
+  }
+  return merge(c, awards);
+}
+export const readProgress = (raw, readPrefs, read) => readAwards(loadRaw(raw) ?? (raw === null || raw === 'null' ? fromOldPrefs(readPrefs()) : fresh()), read);
+
+// A wave reached is also permanent. At most one entry per challenge wave is written, even across simultaneous runs.
+const challengeKey = (id, wave) => `${CHALLENGE}${id}:${wave}`;
+const challengeWaves = id => Object.hasOwn(SITES, id) ? SITES[id].waves.length : 0;
+export function challengeBest(id, read) {
+  for (let wave = challengeWaves(id); wave > 0; wave--) if (read(challengeKey(id, wave)) === '1') return wave;
+  return 0;
+}
+export function rememberChallenge(r, read, write) {
+  if (r.wild !== true || !Number.isInteger(r.wave) || r.wave <= challengeBest(r.site, read) || r.wave > challengeWaves(r.site)) return;
+  write(challengeKey(r.site, r.wave), '1');
+}
+
 // A finished run. Marks only ever add. Returns the marks this run earned that were not held before.
 export function record(c, r) {
   if (!Object.hasOwn(SITES, r.site)) return [];
   const was = c.sites[r.site] ?? { held: false, whole: false, third: false, best: 0, plays: 0 }, gained = [];
   const now = { ...was, plays: was.plays + 1 };
-  if (r.won) { for (const m of MARKS) if (r.marks[m] && !was[m]) { now[m] = true; gained.push(m); } now.best = Math.max(was.best, r.kept); withSent(now, Math.max(sentIn(was), sendOf(r.prot))); }
+  if (r.wild === true) {
+    if (r.won && r.marks?.wild === true && was.held && !wildHeld(c, r.site)) { now.wild = true; gained.push('wild'); }
+  } else if (r.won) { for (const m of MARKS) if (r.marks[m] && !was[m]) { now[m] = true; gained.push(m); } now.best = Math.max(was.best, r.kept); withSent(now, Math.max(sentIn(was), sendOf(r.prot))); }
   c.sites[r.site] = now; c.runs++;
   return gained;
 }

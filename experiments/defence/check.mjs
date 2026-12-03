@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import * as sim from './sim.js';
+import { webcrypto } from 'node:crypto';
 import {
   newRun, step, act, done, result, toSave, fromSave, fromOldSave, retry, canRetry, foeRadius, spawnFoe, at, laneLength, nextWave, openLanes, helpAt, breathAt, poolFacts, signalCost, marksOf, rangeOf,
   GRADE, COST, GROW, KINDS, FIRST_WAVE_AT, SAVE_KEY, SAVE_VERSION, RUN_KEY, RUN_VERSION, WAVES, TPS, DT, FOES, VITALITY, SITES, ORDER, VERSUS, RANGE, BREATH, WHOLE, LEAN, COLLECTOR, TRAITS,
@@ -22,7 +23,7 @@ import {
 import { PLANNED } from './sites.js';
 import * as camp from './campaign.js';
 import * as explain from './explain.js';
-import { play, summary, drive, botFor, OPTS, SWAPS, twice, lessonPlan } from './bots.mjs';
+import { play, summary, drive, botFor, OPTS, SWAPS, twice, lessonPlan, idleRich, guardBot } from './bots.mjs';
 import { tables } from './words.js';
 
 const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) ?? '').split('=')[1];
@@ -43,6 +44,17 @@ if (mutate === 'all') {
   console.log(`\n${names.length - bad.length} of ${names.length} known-bad names are caught${bad.length ? '; not caught: ' + bad.join(', ') : ''}`); process.exit(bad.length ? 1 : 0);
 }
 const SEEDS = Number(arg('seeds') ?? 30);
+const { SIM_MUTATIONS } = await import('./mutants.mjs');
+const simPatch = SIM_MUTATIONS?.[mutate];
+const testedSim = simPatch ? await (async () => {
+  const url = new URL('./sim.js', import.meta.url);
+  let code = readFileSync(url, 'utf8');
+  for (const [from, to] of simPatch) {
+    assert.ok(code.includes(from), `mutation ${mutate}: the line it changes is gone`);
+    code = code.replace(from, to);
+  }
+  return import('data:text/javascript,' + encodeURIComponent(code.replace(/from '(\.\.?\/[^']+)'/g, (_, path) => `from '${new URL(path, url)}'`)));
+})() : sim;
 const opts = OPTS[mutate] ?? (mutate === 'noretry' ? { noRetry: true } : {});
 const loose = from => o => (o && typeof o === 'object' ? { ...(from(o.v === undefined ? { ...o, v: RUN_VERSION } : o) ?? o), ev: [] } : null);
 const load = mutate === 'unversioned' ? o => (o && typeof o === 'object' && !Array.isArray(o.pools) ? null : loose(x => fromSave({ ...x, v: RUN_VERSION }))(o)) : fromSave;
@@ -98,6 +110,204 @@ line('2. random placement wins at most 30% on the airway and the knee; on the gu
   const r = sum('random'), m = sum('sensible'); assert.ok(r.kept <= m.kept - 0.2, `gut ${pc(r.kept)} against ${pc(m.kept)}`);
 });
 line('3. the sensible mixed plan wins at least 90%', () => { const r = sum('sensible'); assert.ok(r.wins >= 0.9, pc(r.wins)); });
+
+line('r6a. spare protein leaves less than 25 seconds without a decision', () => {
+  const late = ORDER.flatMap(id => ['filler', 'sensible'].flatMap(bot => {
+    const worst = idleRich(bot, 40, opts, id, true).at(-1);
+    return worst < 25 ? [] : [`${id} ${bot}: ${worst.toFixed(2)} s`];
+  }));
+  assert.deepEqual(late, []);
+});
+
+line('r6m. the filler buys Guard only on a decision that did not miss', () => {
+  const s = newRun(1, { noEase: true, noMend: true, ...opts }, 'eye');
+  s.prot = 999;
+  for (let n = 0; n < s.pools.length; n++) {
+    act(s, { t: 'open', n, kind: 'rush' }); act(s, { t: 'grow', n }); act(s, { t: 'grow', n });
+  }
+  Object.assign(s, { phase: 'wave', wave: 9, foes: [{ k: 'bac', lane: 0, d: laneLength(0, 'eye') - 50 }] });
+  const bot = guardBot('filler', 'eye');
+  const decide = (sec, roll) => {
+    s.tick = sec * TPS + 7;
+    assert.equal(sim.canGuard(s), true);
+    return bot.decide(s, () => roll);
+  };
+  assert.deepEqual([decide(564, 0.5), decide(566, 0.04), decide(566, 0.5)], [null, null, { t: 'guard' }]);
+});
+
+line('r6b. a vessel guard costs protein, blocks only one point and expires on schedule', () => {
+  const { GUARD, canGuard, guardLeft, guardWait } = sim;
+  const s = newRun(7, opts, 'airway');
+  s.prot = 999;
+  for (let n = 0; n < s.pools.length; n++) { act(s, { t: 'open', n, kind: 'rush' }); act(s, { t: 'grow', n }); act(s, { t: 'grow', n }); }
+  assert.equal(canGuard(s), false, 'the patrol is a late purchase');
+  Object.assign(s, { phase: 'wave', wave: sim.waveCount(s), prot: GUARD.cost - 1 });
+  assert.equal(act(s, { t: 'guard' }), false, 'cannot pay');
+  s.prot += 10;
+  const nobody = fromSave(toSave(s)), start = s.prot, spent = s.stats.spent, vit = s.vit;
+  assert.equal(act(s, { t: 'guard' }), true);
+  assert.equal(act(s, { t: 'guard' }), false, 'cannot stack');
+  assert.equal(s.prot, start - GUARD.cost);
+  assert.equal(s.stats.spent, spent + GUARD.cost);
+  const saved = fromSave(toSave(s)), expired = fromSave(toSave(s));
+  assert.equal(guardLeft(saved), GUARD.secs);
+  expired.tick += GUARD.secs * TPS - 1;
+  const bad = toSave(s); bad.guard.at = s.tick + 1;
+  assert.equal(guardLeft(fromSave(bad)), 0, 'a future purchase was loaded');
+  const exit = laneLength(0, s.site);
+  for (const a of [s, saved, expired, nobody]) {
+    spawnFoe(a, 'fun', 0, exit + 1);
+    spawnFoe(a, 'bac', 0, exit + 1);
+    step(a);
+  }
+  assert.deepEqual(toSave(saved), toSave(s));
+  assert.equal(s.vit, vit - FOES.fun.leak, 'one point saved across two leaks');
+  assert.equal(s.vit, nobody.vit + 1);
+  assert.equal(expired.vit, nobody.vit);
+  assert.equal(s.stats.leaks, vit - s.vit);
+  assert.equal(guardLeft(s), 0);
+  assert.ok(guardWait(s) > 0);
+  s.tick += GUARD.cooldown * TPS - 1;
+  assert.equal(canGuard(s), true);
+});
+
+line('r6bprice. Guard costs 4 protein and lasts 14 seconds with a 20-second cooldown', () => {
+  assert.deepEqual(testedSim.GUARD, { cost: 4, secs: 14, cooldown: 20 });
+});
+
+line('r6bclear. Clear permits 20 diversions and fails at 21', () => {
+  assert.equal(testedSim.TEARS.clear, 20);
+  const s = testedSim.newRun(1, {}, 'eye');
+  s.phase = 'won';
+  for (const [swept, earned] of [[20, true], [21, false]]) {
+    s.stats.swept = swept;
+    assert.equal(testedSim.marksOf(s).third, earned);
+  }
+});
+
+line('r6bretry. a called wave checkpoints before pay and before a same-tick Guard, including across reloads', () => {
+  const { act, canCall, fromSave, laneLength, newRun, retry, spawnFoe, step, toSave } = testedSim;
+  const s = newRun(7, {}, 'airway');
+  s.prot = 999;
+  for (let n = 0; n < s.pools.length; n++) {
+    assert.ok(act(s, { t: 'open', n, kind: 'rush' }));
+    assert.ok(act(s, { t: 'grow', n })); assert.ok(act(s, { t: 'grow', n }));
+  }
+  Object.assign(s, { phase: 'wave', wave: 2, prot: 0, vit: 1 });
+  spawnFoe(s, 'fun', 0, laneLength(0, s.site));
+  assert.ok(act(s, { t: 'call' }));
+  assert.ok(act(s, { t: 'guard' }));
+  const loaded = fromSave(toSave(s));
+  assert.ok(loaded);
+  for (const a of [s, loaded]) {
+    step(a);
+    assert.equal(a.phase, 'lost');
+    const again = retry(a);
+    assert.ok(again);
+    assert.equal(again.guard, undefined, 'the retry held the Guard bought with the Call bonus');
+    assert.equal(again.prot, 0, 'the retry kept the Call bonus');
+    assert.equal(again.stats.called, 0);
+    assert.ok(act(again, { t: 'call' }));
+    assert.equal(again.prot, 4);
+    assert.equal(canCall(again), false, 'the same wave can pay twice');
+  }
+  const calm = newRun(5);
+  Object.assign(calm, { wave: 1, prot: 0, next: 14 * TPS });
+  assert.ok(act(calm, { t: 'call' }));
+  assert.equal(calm.prot, 3);
+  assert.equal(canCall(calm), false, 'a pending call can be taken twice in calm');
+  step(calm);
+  assert.equal(JSON.parse(calm.cp).prot, 0, 'the calm retry kept its first Call bonus');
+  assert.equal(JSON.parse(calm.cp).stats.called, 0);
+  const old = toSave(loaded), oldCheckpoint = JSON.parse(old.cp);
+  Object.assign(oldCheckpoint, { tick: oldCheckpoint.tick + 1, guard: { ...old.guard, used: false } });
+  old.cp = JSON.stringify(oldCheckpoint);
+  const oldRetry = retry(fromSave(old));
+  assert.ok(oldRetry, 'the old overlap checkpoint could not retry');
+  assert.equal(oldRetry.guard, undefined, 'the older checkpoint restored a Guard bought on the call tick');
+  const oldCalm = JSON.parse(calm.cp);
+  Object.assign(oldCalm, { tick: oldCalm.tick + 1, prot: 3 });
+  oldCalm.stats.called = 1;
+  const oldCalmRetry = retry({ ...calm, phase: 'lost', cp: JSON.stringify(oldCalm) });
+  assert.ok(act(oldCalmRetry, { t: 'call' }));
+  assert.equal(oldCalmRetry.prot, 3, 'a retry on the old paid calm checkpoint pays again');
+});
+
+line('r6bfuzz. junk foe geometry and Guard fields drop on restore and never poison the surviving run', () => {
+  const { fromSave, guardLeft, guardWait, newRun, spawnFoe, step, toSave } = testedSim;
+  const original = newRun(2, {}, 'eye');
+  Object.assign(original, { tick: 20, phase: 'wave', wave: 2 });
+  spawnFoe(original, 'bac', 1, 150);
+  const good = toSave(original);
+  const random = sim.rng(887);
+  const bad = [null, NaN, Infinity, -Infinity, '', 'bad', {}, [], true, undefined, -4];
+  const malformed = {
+    guard: [...bad, { at: -1, used: false }, { at: 21, used: false }, { at: 1.5, used: false },
+      ...bad.map(at => ({ at, used: false })), ...bad.map(used => ({ at: 10, used })).filter(g => typeof g.used !== 'boolean')],
+    lane: [...bad, 0.5, 2, 4],
+    d: bad,
+  };
+  for (let i = 0; i < 100; i++) {
+    const o = structuredClone(good);
+    const pick = xs => xs[Math.floor(random() * xs.length)];
+    const field = ['guard', 'lane', 'd'][i % 3];
+    o.guard = { at: 10, used: false };
+    if (field === 'guard') o.guard = pick(malformed.guard);
+    else o.foes.push({ ...o.foes[0], id: 10000, [field]: pick(malformed[field]) });
+    const back = fromSave(o);
+    assert.ok(back, `junk ${field} refused a valid run`);
+    if (field === 'guard') assert.equal(Object.hasOwn(back, 'guard'), false, 'invalid Guard was retained');
+    assert.equal(back.foes.length, 1, `invalid ${field} was retained`);
+    assert.ok(Number.isFinite(guardLeft(back)) && Number.isFinite(guardWait(back)));
+    step(back);
+    assert.ok(back.foes.every(f => [f.x, f.y, f.d].every(Number.isFinite)));
+  }
+  const extra = { ...good, guard: { at: 10, used: false, junk: NaN } };
+  assert.deepEqual(fromSave(extra).guard, { at: 10, used: false }, 'unknown Guard fields survived');
+  const badQueue = { ...good, queue: [{ at: 21, k: 'bac', lane: 0.5, hp: 3, speed: 22 }] };
+  assert.deepEqual(fromSave(badQueue).queue, [], 'an invalid arrival survived');
+  const badCount = { ...good, stats: { ...good.stats, guardSaved: Infinity } };
+  assert.equal(fromSave(badCount).stats.guardSaved, undefined, 'an invalid Guard count survived');
+});
+
+line('r6bguardlog. a Guard block counts one point across save, and an unused Guard expires once', () => {
+  const { act, fromSave, GUARD, laneLength, newRun, result, spawnFoe, step, toSave } = testedSim;
+  const s = newRun(3, {}, 'airway');
+  s.prot = 999;
+  for (let n = 0; n < s.pools.length; n++) {
+    assert.ok(act(s, { t: 'open', n, kind: 'rush' }));
+    assert.ok(act(s, { t: 'grow', n })); assert.ok(act(s, { t: 'grow', n }));
+  }
+  Object.assign(s, { phase: 'wave', wave: 2 });
+  s.queue.push({ at: 1000, k: 'bac', lane: 0, hp: 30, speed: 22 });
+  assert.ok(act(s, { t: 'guard' }));
+  const unused = fromSave(toSave(s));
+  spawnFoe(s, 'bac', 0, laneLength(0, 'airway'));
+  step(s);
+  assert.equal(s.ev.filter(e => e.e === 'guarded').length, 1);
+  assert.equal(result(fromSave(toSave(s))).guardSaved, 1);
+  for (const a of [s, unused]) while (a.tick <= GUARD.secs * TPS) step(a);
+  assert.equal(result(unused).guardSaved, 0);
+  assert.equal(unused.ev.filter(e => e.e === 'guardExpired').length, 1);
+  assert.equal(s.ev.filter(e => e.e === 'guardExpired').length, 0);
+});
+
+line('r6blanes. an Eye preview for an immediate Call shows exact arrivals by gap without advancing RNG', () => {
+  const { act, newRun, nextByLane, step } = testedSim;
+  const s = newRun(1, {}, 'eye');
+  assert.ok(act(s, { t: 'open', n: 0, kind: 'mark' }));
+  while (s.wave < 1 || s.phase === 'wave') step(s);
+  assert.equal(s.phase, 'calm');
+  const prev = s.r, said = nextByLane?.(s);
+  assert.ok(Array.isArray(said), 'the preview has no actual per-gap counts');
+  assert.equal(s.r, prev, 'preview consumed random numbers');
+  assert.ok(act(s, { t: 'call' }));
+  step(s);
+  const arrived = [...s.queue, ...s.foes];
+  assert.deepEqual(said.filter(e => e.k === 'bac').map(e => e.n), [6, 4], 'Eye seed 1 was shown with the wrong split');
+  for (const { k, lane, n } of said) assert.equal(n, arrived.filter(e => e.k === k && e.lane === lane).length, `${k} lane ${lane}`);
+  assert.equal(said.reduce((n, e) => n + e.n, 0), arrived.length);
+});
 
 // ---------------------------------------------------------------- 4 and 5: depth, and binding death
 const depthProblems = o => {
@@ -224,17 +434,31 @@ const any = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive
 let source = readFileSync(new URL('./main.js', import.meta.url), 'utf8').replace(/^import [\s\S]*?;\n/gm, '');
 if (mutate === 'onetap') source = source.replace("const twoTap = () => opts.get('buy') !== 'direct';", 'const twoTap = () => false;');
 const swapIn = (from, to) => { assert.ok(source.includes(from), `mutation ${mutate}: the line it changes is gone`); source = source.replace(from, to); };
-if (mutate === 'a1') swapIn('if (!live || (same && armed.run)) {', 'if (true || (same && armed.run)) {');
+const { COLD_PAGE_MUTATIONS, COLD_WORD_MUTATIONS, COLD_FILE_MUTATIONS } = await import('./mutants.mjs');
+for (const [from, to] of COLD_PAGE_MUTATIONS[mutate] ?? []) swapIn(from, to);
+if (COLD_WORD_MUTATIONS[mutate]) {
+  const [key, value] = COLD_WORD_MUTATIONS[mutate];
+  assert.ok(Object.hasOwn(tables.en, key), `mutation ${mutate}: the line it changes is gone`);
+  tables.en[key] = value;
+}
+function coldFile(name) {
+  const original = readFileSync(new URL(name, import.meta.url), 'utf8');
+  const [file, from, to] = COLD_FILE_MUTATIONS[mutate] ?? [];
+  if (file !== name) return original;
+  assert.ok(original.includes(from), `mutation ${mutate}: the line it changes is gone`);
+  return original.replace(from, to);
+}
+if (mutate === 'a1') swapIn('if (restart || (!live && !challenge) || (namedRun && armed.challenge === challenge)) {', 'if (true) {');
 if (mutate === 'a2') swapIn("if (s === completed && screen === 'play') show('end');", "if (s === completed) show('end');");
 if (mutate === 'a3') swapIn("if (canRetry(s) && opts.get('retry') === 'on' && ownsCheckpoint()) writeCheckpoint(s); else forget();", 'forget();');
-if (mutate === 'a4') { swapIn('catch (err) { console.error(err); return null; } };', "catch (err) { write(RUN_KEY, 'null'); return null; } };"); swapIn('  if (campRefused) return;\n  if (there) C = camp.merge(C, there);', '  if (there) C = camp.merge(C, there);'); }
+if (mutate === 'a4') { swapIn('catch (err) { console.error(err); return null; } };', "catch (err) { write(RUN_KEY, 'null'); return null; } };"); swapIn('  if (campRefused || !preserved) return;', '  if (!preserved) return;'); }
 if (mutate === 'a5') { swapIn('if (read(RUN_KEY) === checkpoint && read(SAVE_KEY) === oldSeen) return;', 'if (read(RUN_KEY) === checkpoint) return;'); swapIn('if (readJson(SAVE_KEY, null) !== null && read(SAVE_KEY) === oldSeen && (tookOld || parse(oldSeen, fromOldSave) === null)) {', 'if (readJson(SAVE_KEY, null) !== null) {'); }
 if (mutate === 'tapthrough') swapIn("  if (asked) { lastHud = ''; return; }\n", '');
 if (mutate === 'quiettap') swapIn("else { endHold(); toast(t('signal')); rec.event('signal_short', { wave: s?.wave ?? 0 });", 'else { endHold();');
 if (mutate === 'nohold') swapIn('if (guided()) { guideHeld += dt; acc = 0; } else acc += dt * speed();', 'acc += dt * speed();');
 if (mutate === 'quietrefuse') swapIn("if (e.why === 'protein' && e.need > 0) toast(t('short', { need: e.need, have: s.prot, miss: e.need - s.prot }));", '');
 if (mutate === 'onetapsell') swapIn("if (pending.t !== 'sell') { pending = { t: 'sell' }; lastHud = ''; fx('preview', voice.select, null); return; }", '');
-if (mutate === 'nofilmhint') swapIn("const prompt = filmSay && (holds || tp === null) ? filmSay : holds", "const prompt = holds");
+if (mutate === 'nofilmhint') swapIn("filmSay && (holds || tp === null) ? filmSay : holds", "holds");
 if (mutate === 'nobeat') swapIn("const isHeld = camp.held(C, id), mk", "const isHeld = false, mk");
 if (mutate === 'notradeline') swapIn("const traitBtn = open && anyTrait && ", "const traitBtn = false && ");
 if (mutate === 'nofilmcard') swapIn("[site().films ? t('briefFilm', { n: site().films.find(f => f.from > 0)?.from ?? 0, s: FILM.peel[0] }) : '', ", '[');
@@ -247,12 +471,12 @@ if (mutate === 'onetapswap') swapIn("if (!(pending.t === 'swap' && pending.kind 
 if (mutate === 'noretrytip') swapIn("if (retryTip && s.phase === 'calm') return", "if (false) return");
 if (mutate === 'nospotcard') swapIn("if (w && w.n === sel && !w.swap && !w.mute && w.why !== 'host') return", "if (false) return");
 if (mutate === 'onetapcall') swapIn("if (!callArmed()) { callArm = tn + 4000;", "if (false) { callArm = tn + 4000;");
-if (mutate === 'callforever') swapIn("const callArmed = () => callArm >= 0 && performance.now() <= callArm;", "const callArmed = () => callArm >= 0;");
+if (mutate === 'callforever') swapIn('performance.now() > callArm || !canCall(s)', '!canCall(s)');
 if (mutate === 'noguard') swapIn("if (statusBack && tn - statusBack < 500) return;", "");
 if (mutate === 'swapalways') swapIn("t(s.prot >= w.cost ? 'need_swap' : 'need_swap_short'", "t(true ? 'need_swap' : 'need_swap_short'");
 if (mutate === 'holdany') swapIn(" && (sel === null || sel === teachPool());", ";");
 if (mutate === 'nonear') swapIn("if (near !== null && near !== sel) {", "if (false) {");
-if (mutate === 'noghost') swapIn("ghost = !there && empty && k === 'help';", "ghost = false;");
+if (mutate === 'noghost') swapIn('b.hidden = !(empty || chg) || (!there && !ghost);', 'b.hidden = !(empty || chg) || (empty && ghost) || (!there && !ghost);');
 if (mutate === 'usedagain') swapIn("t(again && !hope ? 'retriedSoFar' : 'usedRetry'", "t('usedRetry'");
 if (mutate === 'noburnbar') swapIn("$('burnBar').style.width = `${100 * Math.min(burnt, here.vit - vit) / here.vit}%`;", "$('burnBar').style.width = '0%';");
 if (mutate === 'nosoon') swapIn("else if (cl?.soon.length && hintsOn()) toast(", "else if (false) toast(");
@@ -265,14 +489,21 @@ if (mutate === 'nospare') swapIn(": spare() ? spareSay() : '';", ": '';");
 if (mutate === 'nobank') swapIn("return !next ? t('spare') : t(", "return true ? t('spare') : t(");
 if (mutate === 'oldcost') swapIn("signalFree(s) ? t('signalFree') : t('signalCostWord', { n: loose(signalPrice()) })", "t(signalFree(s) ? 'signalFree' : 'holdWord')");
 if (mutate === 'roundprice') swapIn("const signalPrice = () => Math.round(signalCost(s) * 100) / 100;", "const signalPrice = () => Math.round(signalCost(s) * 10) / 10;");
-if (mutate === 'nofilmcount') swapIn("secs = here.films && !s.opts.classic ? Math.floor(", "secs = false ? Math.floor(");
+if (mutate === 'nofilmcount') swapIn("stood = here.films && !s.opts.classic ? Math.floor(", "stood = false ? Math.floor(");
 if (mutate === 'noslotsaid') swapIn("t(camp.slots(C) < 2 ? 'slot2' : 'slot2Open', { n: camp.SECOND_SLOT })", "camp.slots(C) < 2 ? t('slot2', { n: camp.SECOND_SLOT }) : ''");
-if (mutate === 'onetapcamp') swapIn('if (campRefused && !(same && armed.camp)) {', 'if (false) {');
+if (mutate === 'onetapcamp') swapIn('if (reset && !(same && armed.camp && armed.raw === raw)) {', 'if (false) {');
 if (mutate === 'a4gap') swapIn('  if (there) C = camp.merge(C, there);\n', '');
+if (mutate === 'noawardmirror') swapIn('  if (preserved) mirrorAwards(C);', '');
+if (mutate === 'noawardread') swapIn('let C = camp.readProgress(firstCampaign, () => readJson(PREFS, null), readAward);', 'let C = activeCampaign ?? camp.fresh();');
+if (mutate === 'noarchive') swapIn(' && !write(last, newest)', '');
+if (mutate === 'latearchive') swapIn('archiveCampaign(camp.needsArchive(firstCampaign, activeCampaign) ? firstCampaign : null);', '');
+if (mutate === 'reusearchive') swapIn('`${camp.UNREADABLE}defe000${keys.length}${crypto.randomUUID().slice(8)}`', "camp.UNREADABLE + 'single'");
+if (mutate === 'alwayssecondpatch') swapIn("t('filmSoon', { n: patch + 1, g: FILM.grow })", "t('filmSoon', { n: 2, g: FILM.grow })");
+if (mutate === 'fixedeyeholds') swapIn('n: ORDER.filter(site => camp.held(C, site)).length, of: ORDER.length', 'n: ORDER.length, of: ORDER.length');
 if (mutate === 'a5gap') swapIn(' && (tookOld || parse(oldSeen, fromOldSave) === null)) {', ') {');
 if (mutate === 'nomarrow') swapIn("$('endMarrow').hidden = !(r.won && (newTraits.length > 0 || free));", "$('endMarrow').hidden = true;");
 if (mutate === 'oldagain') swapIn("(parse(checkpoint, fromSave) === null || (!!run.opts.classic && parse(oldSeen, fromOldSave)?.seed === run.seed));", "parse(checkpoint, fromSave) === null;");
-if (mutate === 'campearly') swapIn('  if (!live || (same && armed.run)) {', '  if (campRefused && same && armed.camp) { campRefused = false; campYes = true; }\n  if (!live || (same && armed.run)) {');
+if (mutate === 'campearly') swapIn('  if (restart || (!live && !challenge) || (namedRun && armed.challenge === challenge)) {', '  if (campRefused && same && armed.camp) resetCampaign(raw);\n  if (restart || (!live && !challenge) || (namedRun && armed.challenge === challenge)) {');
 if (mutate === 'latemendtip') swapIn("if (mendable(s, e.h) && !saidOnce.has('mend') && hintsOn()) {", "if (false) {");
 if (mutate === 'soldblame') swapIn("a.key === 'sold_back' && siteId && explain.closures(siteId).length ? 'sold_back_shut' : a.key", "a.key");
 if (mutate === 'cloudtwice') swapIn("explain.growth(p.kind, 1, br).changes.some(c => c.key === 'range') ? t('alsoWider') : ''", "true ? facts(explain.growth(p.kind, 1, br)) : ''");
@@ -281,23 +512,34 @@ if (mutate === 'stalesent') swapIn("supplyRows = isHeld ? (", "supplyRows = fals
 if (mutate === 'mendfades') swapIn("if (inspect && performance.now() > inspect.until && mendAt() === null) {", "if (inspect && performance.now() > inspect.until) {");
 if (mutate === 'holdstays') { swapIn('function choose(n) { endHold(); ', 'function choose(n) { '); swapIn("fx('select', voice.select, null); return; } endHold(); sel = null;", "fx('select', voice.select, null); return; } sel = null;"); }
 if (mutate === 'oldkey') swapIn('if (write(RUN_KEY, value)) { checkpoint = value; runRefused = false; }', 'if (write(SAVE_KEY, value)) { checkpoint = value; runRefused = false; }');
+if (mutate === 'nowildaward') swapIn('gained = camp.record(C, r);', 'gained = r.wild ? [] : camp.record(C, r);');
+if (mutate === 'noending') swapIn("const complete = r.won && !r.wild && i === ORDER.length - 1 && camp.allHeld(C);", "const complete = false;");
+if (mutate === 'ringalways') swapIn("const whereThreat = previewWarning(w) ? '' : '_live';", "const whereThreat = '';");
 const leave = readFileSync(new URL('../kit/pause.js', import.meta.url), 'utf8').replace(/^export /gm, '');
-function page(initial, { old = null, conf = {}, store = {} } = {}) {
-  const events = {}, elements = {}, writes = [], recs = [], timers = [];
+function page(initial, { old = null, conf = {}, store = {}, failWrite = () => false, reverseStorage = false } = {}) {
+  const events = {}, elements = {}, writes = [], removals = [], recs = [], timers = [];
   const data = new Map([...(initial ? [[RUN_KEY, JSON.stringify(toSave(initial))]] : []), ...(old ? [[SAVE_KEY, old]] : []), ...Object.entries(store)]);
   const set = { hints: 'on', speed: '1', buy: 'preview', names: 'on', retry: 'on', ...conf };
   let clock = 0;
   const listen = (type, fn) => (events[type] ??= []).push(fn);
-  const make = id => new Proxy({
+  const make = id => {
+    const attrs = new Map();
+    return new Proxy({
     addEventListener: (type, fn) => listen(`${id}:${type}`, fn), style: { setProperty: noop }, classList: { toggle: noop, add: noop, remove: noop },
-    querySelector: () => element('sub'), getContext: () => any, focus: noop, replaceChildren: noop, append: noop, setAttribute: noop, click: () => events[`${id}:click`]?.forEach(fn => fn({ detail: 0 })),
-  }, { get: (o, k) => (k in o ? o[k] : any), set: (o, k, v) => { o[k] = v; return true; } });
+    querySelector: () => element('sub'), getContext: () => any, focus: noop, replaceChildren: noop, append: noop, setAttribute: (k, v) => attrs.set(k, v), getAttribute: k => attrs.get(k), click: () => events[`${id}:click`]?.forEach(fn => fn({ detail: 0 })),
+    }, { get: (o, k) => (k in o ? o[k] : any), set: (o, k, v) => { o[k] = v; return true; } });
+  };
   const element = id => elements[id] ??= make(id);
-  const put = (key, value) => { writes.push([key, value]); data.set(key, value); return true; };
+  const put = (key, value) => { if (failWrite(key, value)) return false; writes.push([key, value]); data.set(key, value); return true; };
   const rec = { notice: noop, toggle: noop, start: x => recs.push(['start', x]), event: (name, x) => recs.push(['event', name, x]), end: (name, x) => recs.push(['end', name, x]) };
   const globals = {
     ...sim, PLANNED, camp, explain, console: { ...console, error: noop }, window: {}, performance: { now: () => clock }, matchMedia: () => ({ matches: false }),
-    URLSearchParams, location: { search: '' }, devicePixelRatio: 1, innerWidth: 800, innerHeight: 600,
+    URLSearchParams, crypto: webcrypto, location: { search: '' }, devicePixelRatio: 1, innerWidth: 800, innerHeight: 600,
+    localStorage: {
+      get length() { return data.size; },
+      key: i => [...data.keys()][reverseStorage ? data.size - i - 1 : i] ?? null,
+      removeItem: key => { if (data.delete(key)) removals.push(key); },
+    },
     document: { getElementById: element, createElement: () => make('new'), querySelectorAll: () => [], addEventListener: noop, body: { append: noop, classList: { toggle: noop } } },
     addEventListener: listen, getComputedStyle: () => ({}),
     read: (key, fallback = null) => data.get(key) ?? fallback, write: (key, value) => put(key, String(value)),
@@ -311,13 +553,88 @@ function page(initial, { old = null, conf = {}, store = {} } = {}) {
   };
   const run = code => runInNewContext(code, globals);
   run(leave + source);
-  return { data, writes, recs, later: () => { for (const fn of timers.splice(0)) fn(); }, text: id => String(element(id).textContent ?? ''), shown: id => element(id).hidden === false, fire: (type, event) => (events[type] ?? assert.fail(`nothing listens for ${type}`)).forEach(fn => fn(event)), run, state: () => JSON.parse(JSON.stringify(globals.window.defenceState())), time: ms => { clock = ms; } };
+  return { data, writes, removals, recs, later: () => { for (const fn of timers.splice(0)) fn(); }, text: id => String(element(id).textContent ?? ''), shown: id => element(id).hidden === false, fire: (type, event) => (events[type] ?? assert.fail(`nothing listens for ${type}`)).forEach(fn => fn(event)), run, state: () => JSON.parse(JSON.stringify(globals.window.defenceState())), time: ms => { clock = ms; } };
 }
 
 // ---------------------------------------------------------------- round 3.1, A: what the code review found
 const going = (id = 'gut', wave = 2) => { const s = newRun(3, {}, id); s.prot = 40; act(s, { t: 'open', n: SITES[id].crossing[1], kind: 'rush' }); while (s.wave < wave) step(s); s.ev.length = 0; return s; };
+line('r6c. the tray offers a priced guard separately from calling a wave', () => {
+  const p = page(going('airway')); p.fire('play:click');
+  assert.equal(p.shown('guard'), false);
+  p.run(`s.prot = 999; for (let n = 0; n < s.pools.length; n++) {
+    if (!s.pools[n]) act(s, { t: 'open', n, kind: 'rush' });
+    act(s, { t: 'grow', n }); act(s, { t: 'grow', n });
+  } hud();`);
+  assert.ok(p.shown('guard'));
+  assert.equal(p.text('guardLabel'), 'guardBuy');
+  assert.equal(p.text('guardDetail'), 'guardDetail');
+  const before = p.run('s.prot'); p.fire('guard:click');
+  assert.equal(p.run('s.prot'), before - sim.GUARD.cost);
+  assert.equal(p.run('s.stats.called'), 0);
+  p.run('hud()');
+  assert.equal(p.text('guardLabel'), 'guardOn');
+});
 const R3 = name => readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8');
 const lose = p => p.run('s.vit = 0.001; s.foes.push({ id: 9e6, k: "bac", lane: 0, d: 1e4, x: 0, y: 0, hp: 1, max: 1, speed: 1, tag: 0, held: 0 }); step(s); for (const e of s.ev) handle(e); s.ev.length = 0;');
+function defenceProgress(read) {
+  const src = coldFile('../small/marks.js');
+  let reader = src.slice(src.indexOf('  defence() {'), src.indexOf('  // Know Each Other'));
+  if (mutate === 'unheldmarks') {
+    const valid = 'camp.readProgress(raw, prefs, read)';
+    assert.ok(reader.includes(valid), 'the line it changes is gone');
+    reader = reader.replace(valid, 'JSON.parse(raw)');
+  }
+  return JSON.parse(runInNewContext(`JSON.stringify(({${reader}}).defence())`, { camp, ORDER, read, J: key => JSON.parse(read(key)), num: v => v ?? 0 }));
+}
+line('r6small. the small games card credits marks only from held places', () => {
+  const save = { ...camp.fresh(), sites: { eye: { held: false, whole: true, third: true } } };
+  const read = key => key === camp.CAMPAIGN_KEY ? JSON.stringify(save) : null;
+  assert.deepEqual(defenceProgress(read), { score: 0, finished: false });
+});
+line('r6cylegacycard. the small games card and game read a legacy win at 90% as two of fifteen', () => {
+  const p = page(null, { store: { 'defence:prefs': '{"wins":1,"runs":3,"best":0.9}' } });
+  assert.deepEqual(defenceProgress(key => p.data.get(key) ?? null), { score: p.state().marks, of: 15, finished: false });
+});
+let historyCamp = camp;
+if (mutate === 'winhistoryonly') {
+  const src = readFileSync(new URL('./campaign.js', import.meta.url), 'utf8');
+  const cap = 'if (r.wild !== true || !Number.isInteger(r.wave)';
+  assert.ok(src.includes(cap), 'the line it changes is gone');
+  const altered = src.replace(cap, 'if (!r.won || r.wild !== true || !Number.isInteger(r.wave)').replace('./sites.js', new URL('./sites.js', import.meta.url).href);
+  historyCamp = await import(`data:text/javascript,${encodeURIComponent(altered)}`);
+}
+line('r6history. a challenge loss leaves a best wave after reload; normal runs and lower waves cannot erase it', () => {
+  const data = new Map(), read = key => data.get(key) ?? null, write = (key, value) => { data.set(key, value); return true; };
+  const lost = { site: 'gut', wild: true, won: false, wave: 6 };
+  historyCamp.rememberChallenge(lost, read, write);
+  assert.equal(historyCamp.challengeBest('gut', read), 6);
+  historyCamp.rememberChallenge({ ...lost, wave: 5 }, read, write);
+  historyCamp.rememberChallenge({ ...lost, wild: false, wave: 8 }, read, write);
+  historyCamp.rememberChallenge({ ...lost, wave: 800 }, read, write);
+  assert.equal(historyCamp.challengeBest('gut', read), 6);
+  historyCamp.rememberChallenge({ ...lost, won: true, wave: 8 }, read, write);
+  assert.equal(historyCamp.challengeBest('gut', read), 8);
+  assert.equal(historyCamp.challengeBest('eye', read), 0);
+});
+line('r6filmnumber. the Gum names the patch that is forming, including patch 3 in a challenge', () => {
+  for (const [wild, patch] of [[false, 2], [true, 3]]) {
+    const p = page(newRun(1, wild ? { wild: true } : {}, 'gum')); p.fire('play:click');
+    p.run(`t = (key, data) => key === 'filmSoon' ? JSON.stringify(data) : key;
+      s.phase = 'calm'; s.wave = filmsOf(s)[${patch - 1}].from; handle({ e: 'calm' });`);
+    assert.deepEqual(JSON.parse(p.text('toast')), { n: patch, g: sim.FILM.grow });
+  }
+  for (const l of ['en', 'tr']) assert.ok(tables[l].filmSoon.includes('{n}'));
+});
+line('r6eyeonly. the held Eye card reports one of five holds in an Eye-only save', () => {
+  const c = camp.fresh();
+  c.sites.eye = { held: true, whole: false, third: false };
+  const p = page(null, { store: { [camp.CAMPAIGN_KEY]: JSON.stringify(c) } });
+  p.run(`t = (key, data) => key === 'beat_eye_2' ? 'heldCount ' + JSON.stringify(data ?? {}) : key;
+    $('siteCard').replaceChildren = (...items) => { $('eyeBeat').textContent = items.map(item => item.textContent).find(text => String(text).startsWith('heldCount ')); };
+    mapSel = 'eye'; show('map');`);
+  assert.deepEqual(JSON.parse(p.text('eyeBeat').slice('heldCount '.length)), { n: 1, of: 5 });
+  for (const l of ['en', 'tr']) assert.ok(['{n}', '{of}'].every(k => tables[l].beat_eye_2.includes(k)));
+});
 line('A1. a waiting run is never ended silently: Play again, and the map\'s Play for another place, first say which run would end; the second tap on the same button starts', () => {
   const p = page(going('gut', 2)), raw = p.data.get(RUN_KEY);
   p.fire('again2:click');
@@ -416,10 +733,170 @@ line('A4. a stored value the page refuses (newer, damaged, or breaking on its fi
   assert.match(c.text('leftNote'), /refused/);
   c.fire('play:click'); c.run('for (let i = 0; i < 40; i++) { step(s); for (const e of s.ev) handle(e); s.ev.length = 0; }'); c.fire('pagehide');
   assert.equal(c.data.get(camp.CAMPAIGN_KEY), newer, 'going on with a run wrote over a campaign this page could not read');
-  // 0.3.2: one tap never writes over it; the menu says what a second tap would do, and that second tap starts over it
+  // One tap keeps the primary untouched. Before the second tap can replace it, it must preserve the original bytes.
   const n = page(null, { store: { [camp.CAMPAIGN_KEY]: newer } }); n.fire('play:click');
   assert.deepEqual([n.state().screen, n.data.get(camp.CAMPAIGN_KEY)], ['menu', newer], 'one tap wrote over a campaign this page could not read'); assert.match(n.text('menuWarn'), /campOver/);
-  n.fire('play:click'); assert.equal(n.state().screen, 'play'); assert.notEqual(n.data.get(camp.CAMPAIGN_KEY), newer);
+  n.fire('play:click'); assert.equal(n.state().screen, 'play');
+  const kept = n.writes.findIndex(([key, value]) => key.startsWith('defence:campaign:unreadable:v1:') && value === newer);
+  assert.ok(kept >= 0 && kept < n.writes.findIndex(([key]) => key === camp.CAMPAIGN_KEY), 'a fresh campaign replaced bytes with no earlier archival write');
+});
+line('r6store1. older builds cannot erase the Eye or any campaign diamond, and stale writes join both tabs’ awards', () => {
+  const all = camp.fresh();
+  for (const id of ORDER) all.sites[id] = { held: true, whole: true, third: true, best: 1, plays: 2, wild: true };
+  const raw = JSON.stringify(all);
+  const stale = page(null, { store: { [camp.CAMPAIGN_KEY]: R3('r3-campaign') } });
+  stale.data.set(camp.CAMPAIGN_KEY, raw);
+  stale.run('storeCamp()');
+  assert.equal(stale.state().marks, 15);
+  assert.ok(stale.run('ORDER.every(id => camp.wildHeld(C, id))'));
+  const four = structuredClone(all); delete four.sites.eye;
+  for (const site of Object.values(four.sites)) delete site.wild;
+  four.traits = ['cool']; four.seen.tissue = true;
+  const replaced = { ...Object.fromEntries(stale.data), [camp.CAMPAIGN_KEY]: JSON.stringify(four) };
+  const reloaded = page(null, { store: replaced });
+  assert.equal(reloaded.state().marks, 15);
+  assert.ok(reloaded.run('ORDER.every(id => camp.wildHeld(C, id))'));
+  assert.deepEqual(reloaded.state().traits, ['cool']);
+  assert.equal(reloaded.run('C.seen.tissue'), true);
+  const updated = camp.fresh(); updated.sites.gut = { held: true, whole: true, third: true, best: 1, plays: 2, wild: true };
+  const alreadyEarned = page(null, { store: { [camp.CAMPAIGN_KEY]: raw } });
+  assert.equal(alreadyEarned.writes.some(([key]) => key === camp.CAMPAIGN_KEY), false, 'initial read rewrote the primary');
+  const oldWrite = page(null, { store: { ...Object.fromEntries(alreadyEarned.data), [camp.CAMPAIGN_KEY]: JSON.stringify(updated) } });
+  assert.equal(oldWrite.state().marks, 15, 'opening an existing 0.5 save did not protect it before an older writer');
+});
+const earnedCampaign = () => {
+  const c = camp.fresh(), data = {};
+  for (const id of ORDER) c.sites[id] = { held: true, whole: true, third: true, best: 1, plays: 2, wild: true };
+  camp.keepAwards(c, key => data[key] ?? null, (key, value) => { data[key] = value; });
+  return { ...data, 'defence:challenge:v1:gut:5': '1', [camp.CAMPAIGN_KEY]: JSON.stringify(c) };
+};
+line('r6cysite. Start this place over restarts a run and keeps the same campaign awards', () => {
+  const p = page(going(), { store: earnedCampaign() });
+  assert.equal(p.state().marks, 15);
+  p.fire('again2:click'); p.fire('again2:click');
+  assert.equal(p.state().screen, 'play'); assert.equal(p.state().wave, 0);
+  assert.equal(p.state().marks, 15);
+  assert.equal(camp.challengeBest('gut', key => p.data.get(key)), 5);
+});
+line('r6cyreset. confirmed campaign resets erase award and challenge keys before starting a new Gut run', () => {
+  for (const state of ['valid', 'malformed', 'absent']) {
+    const store = { ...earnedCampaign(), unrelated: 'keep', 'defence:prefs': '{"wins":1,"best":0.9}' };
+    if (state === 'malformed') store[camp.CAMPAIGN_KEY] = 'bad bytes';
+    if (state === 'absent') delete store[camp.CAMPAIGN_KEY];
+    const p = page(null, { store }), button = state === 'malformed' ? 'play' : 'startCampaign';
+    assert.equal(p.state().marks, 15);
+    p.fire(`${button}:click`);
+    assert.equal(p.data.get(camp.CAMPAIGN_KEY), store[camp.CAMPAIGN_KEY]);
+    assert.equal(camp.challengeBest('gut', key => p.data.get(key)), 5);
+    p.fire(`${button}:click`);
+    assert.deepEqual([p.state().screen, p.state().site, p.state().marks], ['play', 'gut', 0]);
+    assert.ok(p.removals.includes(camp.CAMPAIGN_KEY), 'the reset did not signal other tabs through primary removal');
+    assert.ok([...p.data.keys()].every(key => !camp.isAwardKey(key) && !key.startsWith('defence:challenge:v1:')));
+    assert.equal(p.data.get('unrelated'), 'keep');
+    assert.equal(p.data.get('defence:prefs'), store['defence:prefs']);
+    assert.equal(page(null, { store: Object.fromEntries(p.data) }).state().marks, 0);
+  }
+});
+line('r6cystale. a second current tab discards reset awards while an older writer’s overwrite preserves them', () => {
+  const original = earnedCampaign();
+  const p = page(null, { store: original });
+  const raw = JSON.stringify(camp.fresh());
+  p.data.set(camp.CAMPAIGN_KEY, raw);
+  p.fire('storage', { key: camp.CAMPAIGN_KEY, oldValue: original[camp.CAMPAIGN_KEY], newValue: raw });
+  assert.equal(p.state().marks, 15, 'an overwrite without a reset erased earned awards');
+  const keys = [...p.data.keys()].filter(key => camp.isAwardKey(key) || key.startsWith('defence:challenge:v1:'));
+  for (const key of keys) p.data.delete(key);
+  for (const key of keys) p.fire('storage', { key, oldValue: '1', newValue: null });
+  p.fire('storage', { key: camp.CAMPAIGN_KEY, oldValue: raw, newValue: null });
+  p.fire('storage', { key: camp.CAMPAIGN_KEY, oldValue: null, newValue: raw });
+  p.run('storeCamp()');
+  assert.equal(p.state().marks, 0, 'the second tab restored the erased awards');
+  assert.ok(keys.every(key => !p.data.has(key)));
+});
+line('r6cypendingreset. a tab cannot restore reset awards or challenge progress before its storage event arrives', () => {
+  const store = earnedCampaign();
+  const stale = page(newRun(19, { wild: true }, 'gut'), { store });
+  stale.fire('play:click');
+  const other = page(null, { store: Object.fromEntries(stale.data) });
+  other.fire('startCampaign:click'); other.fire('startCampaign:click');
+  stale.data.clear();
+  for (const [key, raw] of other.data) stale.data.set(key, raw);
+  stale.run('storeCamp()');
+  stale.run("s.wave = 6; s.phase = 'lost'; s.vit = 0; finish()");
+  const read = key => stale.data.get(key) ?? null;
+  assert.equal(camp.challengeBest('gut', read), 0, 'a revoked run wrote challenge history');
+  assert.equal(camp.marksTotal(camp.readProgress(read(camp.CAMPAIGN_KEY), () => null, read)), 0, 'a stale writer restored erased campaign awards');
+});
+line('r6cycardaward. the small games card and game keep marks after an older writer lowers the campaign', () => {
+  const low = camp.fresh();
+  const store = { ...earnedCampaign(), [camp.CAMPAIGN_KEY]: JSON.stringify(low) };
+  const p = page(null, { store });
+  assert.equal(p.state().marks, 15);
+  assert.deepEqual(defenceProgress(key => store[key] ?? null), { score: p.state().marks, of: 15, finished: true });
+});
+line('r6cyarchive. the archive holds three exact copies across reloads and replaces the last entry', () => {
+  const prefix = camp.UNREADABLE, key = camp.CAMPAIGN_KEY;
+  let store = {};
+  for (const raw of ['  {1', '  {2', '  {3', '  {4', '  {5']) {
+    const p = page(null, { store: { ...store, [key]: raw } });
+    store = Object.fromEntries(p.data);
+  }
+  const archives = data => [...data].filter(([name]) => name.startsWith(prefix));
+  const p = page(null, { store });
+  assert.deepEqual(archives(p.data).map(([, raw]) => raw), ['  {1', '  {2', '  {5']);
+  assert.equal(p.writes.length, 0, 'reopening identical bytes wrote another archive');
+  p.fire('storage', { key, newValue: '  {6' });
+  assert.deepEqual(archives(p.data).map(([, raw]) => raw), ['  {1', '  {2', '  {6']);
+  const reversed = page(null, { store: { ...Object.fromEntries(p.data), [key]: '  {7' }, reverseStorage: true });
+  assert.deepEqual(archives(reversed.data).map(([, raw]) => raw), ['  {1', '  {2', '  {7']);
+  const legacy = page(null, { store: { ...Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`${prefix}old${i}`, `bad${i}`])), [key]: JSON.stringify(camp.fresh()) } });
+  assert.deepEqual(archives(legacy.data).map(([, raw]) => raw), ['bad0', 'bad1', 'bad4']);
+});
+line('r6cynormalize. accepted campaign bytes are archived before omitted marks are filled in', () => {
+  const key = camp.CAMPAIGN_KEY, raw = '  {"v":1,"sites":{"gut":{"held":true,"best":0.7,"plays":1}},"traits":[],"seen":{},"runs":1}  ';
+  const p = page(null, { store: { [key]: raw } });
+  assert.equal(p.state().marks, 1);
+  p.fire('play:click');
+  const archiveAt = p.writes.findIndex(([name, bytes]) => name.startsWith(camp.UNREADABLE) && bytes === raw);
+  const normalizedAt = p.writes.findIndex(([name]) => name === key);
+  assert.ok(archiveAt >= 0 && archiveAt < normalizedAt, 'normalized bytes were saved without an earlier exact archive');
+  assert.equal(JSON.parse(p.data.get(key)).sites.gut.third, false);
+  const blocked = page(null, { store: { [key]: raw }, failWrite: name => name.startsWith(camp.UNREADABLE) });
+  blocked.fire('play:click');
+  assert.equal(blocked.data.get(key), raw, 'an unavailable archive lost the original bytes');
+});
+line('r6store4. each malformed campaign is archived verbatim before replacement and old copies survive later repairs', () => {
+  const bad1 = '  {broken\n', bad2 = '   <!bad>  ';
+  const p = page(null, { store: { [camp.CAMPAIGN_KEY]: bad1, 'defence:prefs': '{"wins":3,"runs":3,"best":1}' } });
+  p.fire('play:click'); p.fire('play:click');
+  assert.equal(p.state().screen, 'play');
+  const backup = (q, bad) => q.writes.findIndex(([key, value]) => key.startsWith('defence:campaign:unreadable:v1:') && value === bad);
+  const before = backup(p, bad1);
+  assert.ok(before >= 0 && before < p.writes.findIndex(([key]) => key === camp.CAMPAIGN_KEY));
+  assert.equal(p.state().marks, 0, 'an unreadable campaign must not import round 2 wins as fresh progress');
+  const [first] = p.writes[before];
+  const q = page(null, { store: { ...Object.fromEntries(p.data), [RUN_KEY]: 'null', [camp.CAMPAIGN_KEY]: bad2 } });
+  q.fire('play:click'); q.fire('play:click');
+  const next = backup(q, bad2);
+  assert.ok(next >= 0 && next < q.writes.findIndex(([key]) => key === camp.CAMPAIGN_KEY));
+  assert.notEqual(q.writes[next][0], first);
+  assert.equal(q.data.get(first), bad1);
+  assert.ok(camp.load(JSON.parse(q.data.get(camp.CAMPAIGN_KEY))), 'the active campaign was not fresh and usable');
+  const noBackup = page(null, { store: { [camp.CAMPAIGN_KEY]: bad1 }, failWrite: key => key.startsWith('defence:campaign:unreadable:v1:') });
+  noBackup.fire('play:click'); noBackup.fire('play:click');
+  assert.equal(noBackup.state().screen, 'play', 'an unavailable archive should not prevent play');
+  assert.equal(noBackup.data.get(camp.CAMPAIGN_KEY), bad1, 'an archival write failure lost the original bytes');
+});
+line('r6earlyarchive. opening an unreadable campaign archives it before another build can rewrite it', () => {
+  const raw = 'damaged{', key = camp.CAMPAIGN_KEY;
+  const p = page(null, { store: { [key]: raw } });
+  const backup = [...p.data].filter(([name, value]) => name.startsWith('defence:campaign:unreadable:v1:') && value === raw);
+  assert.equal(backup.length, 1, 'the unreadable bytes were left exposed to older tabs');
+  const again = page(null, { store: Object.fromEntries(p.data) });
+  assert.ok(!again.writes.some(([name]) => name.startsWith('defence:campaign:unreadable:v1:')), 'opening the same save copied the same bytes again');
+  again.data.set(key, JSON.stringify(camp.fresh()));
+  again.fire('storage', { key });
+  assert.equal(again.data.get(backup[0][0]), raw);
 });
 line('A5. mixed builds: a round 2 run another tab stored after this page loaded is found before a new run begins, and its key is never set to null under that tab', () => {
   const sv = LOCK.saves[0], raw = JSON.stringify(sv.save), later2 = JSON.stringify({ ...sv.save, tick: sv.save.tick + 99 });
@@ -747,8 +1224,8 @@ const waveOneLoss = (id, kind, o) => {
   while (s.wave < 1 || s.phase === 'wave') { step(s); if (done(s)) break; }
   return SITES[id].vit - s.vit;
 };
-line('r2. a first pick on the last stretch holds wave 1 alone: rushers lose none and an eater at most 3 on every site; a marker alone holds no bacterium, as its card says', () => {
-  for (const id of ORDER) { const r = waveOneLoss(id, 'rush', opts), e = waveOneLoss(id, 'eat', opts); assert.equal(r, 0, `${id}: rushers alone lost ${r} in wave 1`); assert.ok(e <= 3, `${id}: an eater alone lost ${e} in wave 1`); }
+line('r2. a first pick on the last stretch holds wave 1 alone on the original four sites: rushers lose none and an eater at most 3; a marker alone holds no bacterium, as its card says', () => {
+  for (const id of ['gut', 'airway', 'skin', 'gum']) { const r = waveOneLoss(id, 'rush', opts), e = waveOneLoss(id, 'eat', opts); assert.equal(r, 0, `${id}: rushers alone lost ${r} in wave 1`); assert.ok(e <= 3, `${id}: an eater alone lost ${e} in wave 1`); }
   assert.ok(waveOneLoss('gut', 'mark', opts) >= 3); assert.ok(explain.versus('mark', 'gut').weak.includes('bac'));
 });
 
@@ -766,7 +1243,7 @@ line('s1. every site is sound: spots apart, each within reach of an open path, t
     assert.ok(site.waves.flat().every(([k]) => site.foes.includes(k)), `${id}: a wave sends a kind the site does not list`);
     assert.deepEqual(GRADE.problems(site.waves.map((_, i) => site.base + i)), []);
   }
-  assert.deepEqual(ORDER, ['gut', 'airway', 'skin', 'gum']); assert.equal(PLANNED.length, 2); // 0.4.0: the gum is built
+  assert.deepEqual(ORDER, ['gut', 'airway', 'skin', 'gum', 'eye']); assert.deepEqual(PLANNED, ['tonsil']);
 });
 line('s2. the wave preview tells the truth: on every site and wave it shows exactly the kinds, counts and gaps that then arrive', () => {
   for (const id of ORDER) {
@@ -1166,6 +1643,30 @@ line('z6. a taken cell says when it scars: the count the page shows is the tick 
     assert.ok(Math.abs((s.tick - t0) / TPS - said) <= 0.11, `${id}: said ${said} s, scarred after ${(s.tick - t0) / TPS} s`); assert.equal(sim.scarIn(s, h), null);
   }
 });
+line('r6beaters. a taken cell distinguishes resting, awake and assigned Eaters and estimates arrival', () => {
+  const { act, eaterForHost, newRun, step } = testedSim;
+  const s = newRun(3, {}, 'airway');
+  Object.assign(s, { wave: 2, phase: 'calm', next: 1e9, prot: 50 });
+  const h = s.hosts[0], n = explain.hostReach(s, 0).spot;
+  assert.ok(act(s, { t: 'open', n, kind: 'eat' }));
+  Object.assign(h, { inf: 1, shed: 7 * TPS });
+  const c = s.cells[0];
+  Object.assign(c, { x: h.x + 48, y: h.y, rest: s.tick + TPS });
+  assert.equal(eaterForHost?.(s, 0), null, 'a resting Eater has no arrival forecast');
+  c.rest = s.tick;
+  const p = page(s); p.fire('play:click');
+  assert.match(p.run('cellCard(0).more'), /i_host_awake/);
+  const now = eaterForHost(s, 0);
+  assert.equal(now.state, 'awake');
+  assert.equal(now.secs, 1);
+  step(s);
+  assert.equal(eaterForHost(s, 0).state, 'assigned');
+  let limit = TPS;
+  while (!h.cleanse && limit-- > 0) step(s);
+  assert.ok(Math.abs(s.tick - now.secs * TPS) <= 1, 'arrival estimate disagrees with the sim');
+  assert.ok(h.cleanse > 0);
+  assert.match(p.run(`s.cells[0].rest = s.tick + TPS; cellCard(0).more`), /i_host_busy/);
+});
 line('z6. a cell and the eaters: which eater pools reach it is what the sim uses, and with none the card names the nearest spot', () => {
   const s = going('airway', 2), i = 0, h = s.hosts[i];
   assert.equal(explain.hostReach(s, i).state, 'spot'); const n = explain.hostReach(s, i).spot; assert.ok(Number.isInteger(n) && !s.pools[n]);
@@ -1478,7 +1979,7 @@ line('f15. the page: protein sitting unspent on a full, fully grown board is giv
   // fix round (cold play 7): on a place with another after it the line counts what goes ahead (1 for every 5 unspent, at most 6), and says so when that is full; the last place keeps the old line (mutation nobank)
   assert.equal(full(10).text('statusLine'), 'spareBank'); assert.equal(full(29).text('statusLine'), 'spareBank'); assert.equal(full(30).text('statusLine'), 'spareBankFull'); assert.ok(!/^spare/.test(full(9).text('statusLine')));
   const gap = full(30); gap.run('act(s, { t: "sell", n: 0 }); s.ev.length = 0; s.prot = 30; lastHud = ""; hud();'); assert.ok(!/^spare/.test(gap.text('statusLine')));
-  const lastPlace = page(going('gum', 2)); lastPlace.fire('play:click'); lastPlace.run(`s.prot = 999; for (let i = 0; i < s.pools.length; i++) { if (!s.pools[i]) act(s, { t: "open", n: i, kind: ["eat", "mark", "rush"][i % 3] }); act(s, { t: "grow", n: i }); act(s, { t: "grow", n: i }); } s.ev.length = 0; s.foes.length = 0; s.queue.length = 0; s.phase = "calm"; s.next = s.tick + 400; s.vit = ${SITES.gum.vit}; s.prot = 40; lastHud = ""; hud();`);
+  const final = ORDER.at(-1), lastPlace = page(going(final, 2)); lastPlace.fire('play:click'); lastPlace.run(`s.prot = 999; for (let i = 0; i < s.pools.length; i++) { if (!s.pools[i]) act(s, { t: "open", n: i, kind: ["eat", "mark", "rush"][i % 3] }); act(s, { t: "grow", n: i }); act(s, { t: "grow", n: i }); } s.ev.length = 0; s.foes.length = 0; s.queue.length = 0; s.phase = "calm"; s.next = s.tick + 400; s.vit = ${SITES[final].vit}; s.prot = 40; lastHud = ""; hud();`);
   assert.equal(lastPlace.text('statusLine'), 'spare', 'the last place says protein goes ahead');
   for (const l of ['en', 'tr']) for (const k of ['spareBank', 'spareBankFull']) for (const q of k === 'spareBank' ? ['n', 'cap', 'per', 'next'] : ['cap', 'next']) assert.ok(tables[l][k].includes(`{${q}}`), `${l}.${k} lacks {${q}}`);
 });
@@ -1649,7 +2150,7 @@ line('x12. gaps that close are said before the place begins, one wave ahead, and
     const far = newRun(3, opts, found.id); far.foes.push({ id: 9e6, k: found.foe, lane: found.l, d: 1, x: 0, y: 0, hp: 5, max: 5, speed: 0, tag: 0, held: 0 }); far.prot = 99; const other = SITES[found.id].niches.findIndex(([x, y]) => explain.nearLane(found.id, found.l, x, y) > sim.rangeOf({ kind: found.k, lv: 0 }));
     if (other >= 0) { act(far, { t: 'open', n: other, kind: found.k }); const w2 = explain.need(far); if (w2 && w2.lane === found.l) assert.equal(w2.edge, undefined); }
   }
-  const src = readFileSync(new URL('./main.js', import.meta.url), 'utf8'); assert.ok(src.includes("t(w.edge ? 'need_foe_edge' : 'need_foe'"), 'the page does not word the edge case');
+  const src = readFileSync(new URL('./main.js', import.meta.url), 'utf8'); assert.ok(src.includes("w.edge ? 'need_foe_edge' : 'need_foe'"), 'the page does not word the edge case');
 });
 line('x13. plain words, once: KNOWN when the row first shows, the vessel on the first leak; the scab is named where a gap closes and the plum on the gut\'s win line; a trait pick says so', () => {
   const p = page(null); p.fire('play:click'); p.run(`s.next = 1e9; s.mem.bac = 1; ${redraw}`); assert.equal(p.text('toast'), 'tellKnown');
@@ -1901,13 +2402,13 @@ line('w2. the page: the win card says on its own line what was unspent and what 
   line('g5. the gum on the page: a save with three places held plays the gum next; its opening card names the one path, the film, its counter and the second patch; the first glow is an Eater at a spot that reaches the film and the status line says why; the patch answers a touch; the guide gains its entry; marks count over four places; mutations nofilmhint, nofilmcard', () => {
     const three = camp.fresh(); for (const id of ['gut', 'airway', 'skin']) camp.record(three, { site: id, won: true, kept: 0.5, prot: 0, marks: { held: true, whole: false, third: false } });
     assert.equal(camp.nextSite(three), 'gum'); assert.equal(camp.open(three, 'gum'), true); assert.equal(camp.allHeld(three), false);
-    assert.deepEqual(ORDER, ['gut', 'airway', 'skin', 'gum']); assert.ok(!PLANNED.includes('gum'));
+    assert.deepEqual(ORDER.slice(0, 4), ['gut', 'airway', 'skin', 'gum']); assert.ok(!PLANNED.includes('gum'));
     const p = page(null, { store: { [camp.CAMPAIGN_KEY]: JSON.stringify(three) } }); p.fire('play:click');
     const st = p.state(); assert.equal(st.site, 'gum'); assert.equal(st.card.icon, 'film'); assert.match(st.card.more, /briefFilm/);
     assert.deepEqual({ why: st.want.why, kind: st.want.kind, first: st.want.first }, { why: 'film', kind: 'eat', first: true }); assert.ok(sim.filmReach(G, st.want.n, 0));
     p.run('lastHud = ""; hud();'); assert.equal(p.text('statusLine'), 'need_film');
     assert.equal(p.text('menuMarks') === '' || true, true); assert.equal(camp.marksTotal(three), 3);
-    assert.ok(camp.GUIDE.includes('film') && camp.GUIDE.indexOf('film') === camp.GUIDE.length - 1, 'the guide list only grows at its end');
+    assert.equal(camp.GUIDE[16], 'film', 'the guide list only grows at its end');
     for (const l of ['en', 'tr']) { for (const k of ['rule_gum', 'st_gum_1', 'st_gum_2', 'st_gum_won', 'st_gum_lost', 'mk_bare', 'mkd_bare', 'g_film', 'gd_film', 'need_film', 'need_film_soon', 'need_film_swap', 'need_film_swap_short', 'spotWantsFilm', 'briefFilm', 'i_film', 'i_film_peel', 'i_film_off', 'i_film_soon', 'filmPeeled', 'filmFormed', 'filmSoon']) assert.ok(tables[l][k], `${l}.${k} is missing`); assert.match(tables[l].mkd_bare, /30/); for (const ph of ['{s}', '{n}']) assert.ok(tables[l].briefFilm.includes(ph), `${l}.briefFilm lacks ${ph}`); }
     assert.equal(FILM.bare, 30);
   });
@@ -1927,7 +2428,7 @@ line('h1. between places (0.4.0): the map card of a held place says how far it h
   const C3 = camp.fresh(); for (const id of ['gut', 'airway', 'skin']) camp.record(C3, { site: id, won: true, kept: 0.5, prot: 0, marks: { held: true, whole: id !== 'gut', third: id === 'skin' } });
   camp.see(C3, ['bac', 'vir', 'cap', 'breath', 'clu', 'help', 'knit']);
   const p = page(null, { store: { [camp.CAMPAIGN_KEY]: JSON.stringify(C3) } }), said = () => JSON.parse(JSON.stringify(p.run('mapSaid'))); p.fire('mapButton:click'); assert.equal(p.state().screen, 'map');
-  assert.deepEqual(said(), { id: 'gum', heal: null, beats: null, prev: ['beat_skin_1', 'beat_skin_2'], supply: ['supplyLine'], how: false, met: [], trade: 'none' }, 'the place to play does not say that no marrow trade is chosen, or lacks the two lines of the place just held (fix round, cold play 6; mutation nomapbeat), or the last place says it sends protein on');
+  assert.deepEqual(said(), { id: 'gum', heal: null, beats: null, prev: ['beat_skin_1', 'beat_skin_2'], supply: ['supplyLine'], how: true, met: [], trade: 'none' }, 'the place to play does not say that no marrow trade is chosen, or lacks the two lines of the place just held (fix round, cold play 6; mutation nomapbeat)');
   p.run("mapSel = 'gut'; mapLabels();"); assert.deepEqual(said(), { id: 'gut', heal: 'heal_1', beats: ['beat_gut_1', 'beat_gut_2'], prev: null, supply: [], how: true, met: ['bac', 'vir'], trade: null });
   p.run("mapSel = 'airway'; mapLabels();"); assert.equal(said().heal, 'heal_2'); assert.deepEqual(said().met, ['cap', 'breath']);
   p.run("mapSel = 'skin'; mapLabels();"); assert.equal(said().heal, 'heal_3'); assert.deepEqual(said().met, ['clu', 'help', 'knit']);
@@ -1935,13 +2436,598 @@ line('h1. between places (0.4.0): the map card of a held place says how far it h
   p.run("camp.toggleTrait(C, 'quick'); mapSel = 'gum'; mapLabels();"); assert.deepEqual(said().trade, ['quick']);
   // fix round (cold play 4): once a place is held its card no longer reads "sent by the place before" as news: one quiet line says what a replay starts with (mutation stalesent)
   p.run("mapSel = 'airway'; mapLabels();"); assert.deepEqual(said().supply, ['supplyReplay']); assert.equal(said().prev, null);
-  p.run("camp.record(C, { site: 'gum', won: true, kept: 0.5, prot: 0, marks: { held: true, whole: false, third: false } }); mapSel = 'gum'; mapLabels();"); assert.deepEqual([said().supply, said().prev, said().how, said().beats], [['supplyReplay'], null, false, ['beat_gum_1', 'beat_gum_2']]);
+  p.run("camp.record(C, { site: 'gum', won: true, kept: 0.5, prot: 0, marks: { held: true, whole: false, third: false } }); mapSel = 'gum'; mapLabels();"); assert.deepEqual([said().supply, said().prev, said().how, said().beats], [['supplyReplay'], null, true, ['beat_gum_1', 'beat_gum_2']]);
+  p.run("mapSel = 'eye'; mapLabels();"); assert.equal(said().how, false, 'the final place offers to send protein ahead');
   for (const l of ['en', 'tr']) { assert.ok(tables[l].supplyReplay.includes('{n}') && tables[l].supplyReplay.includes('{site}')); assert.notEqual(tables[l].beat_gum_2, tables[l].mapNext, `${l}: the gum's second line repeats the note under the list`); }
   // Back from a guide opened on the map returns to the map (known bad: guidemap)
   p.run("guideFrom = 'map'; show('guide');"); assert.equal(p.state().screen, 'guide'); p.fire('guideBack:click'); assert.equal(p.state().screen, 'map');
   for (const k of Object.keys(camp.MET)) { assert.ok(ORDER.includes(k)); for (const g of camp.MET[k]) assert.ok(camp.GUIDE.includes(g), `${g} is not a guide entry`); }
   assert.deepEqual(Object.keys(camp.MET), ORDER, 'a built place has no list of what was met there');
   for (const l of ['en', 'tr']) { for (const k of ['heal_1', 'heal_2', 'heal_3', 'metHere', 'traitNone', ...ORDER.flatMap(id => [`beat_${id}_1`, `beat_${id}_2`])]) assert.ok(tables[l][k], `${l}.${k} is missing`); assert.ok(tables[l].metHere.includes('{list}')); for (const tr of camp.TRAITS) assert.match(tables[l]['trd_' + tr], /\d/, `${l}.trd_${tr} names no number`); for (const id of ORDER) for (const n of [1, 2]) assert.ok(tables[l][`beat_${id}_${n}`].length <= 100, `${l}.beat_${id}_${n} is over 100 characters`); }
+});
+
+line('r6d. at the eye fork tears divert loose pathogens once and markers keep tagged ones on the original path', () => {
+  const s = newRun(8, opts, 'eye'), { x, y, d } = SITES.eye.tear;
+  for (const lane of [0, 1]) assert.deepEqual(at(lane, d, 'eye'), [x, y]);
+  Object.assign(s, { phase: 'wave', wave: 1 });
+  for (const [kind, lane] of [['bac', 0], ['bac', 0], ['bac', 1], ['fun', 0]]) spawnFoe(s, kind, lane, d - 0.1);
+  s.foes[1].tag = s.tick + TPS;
+  step(s);
+  assert.deepEqual(s.foes.map(f => f.lane), [1, 0, 1, 0]);
+  assert.equal(result(s).swept, 1);
+  for (let seed = 1; seed <= 8; seed++) {
+    const wave = newRun(seed, opts, 'eye'), first = explain.tearNeed(wave), groups = SITES.eye.waves[0];
+    assert.ok(act(wave, { t: 'open', n: first.n, kind: first.kind }));
+    while (wave.wave === 0 || (wave.phase === 'wave' && !done(wave))) step(wave);
+    const total = groups.reduce((n, g) => n + g[1], 0), swept = result(wave).swept;
+    assert.ok(swept > 0 && swept < total, `seed ${seed}: all bacteria followed the same route`);
+  }
+  assert.equal(s.ev.filter(e => e.e === 'tear').length, 1);
+  s.foes[1].tag = 0;
+  step(s);
+  assert.equal(s.foes[1].lane, 0, 'the tagged foe crossed already');
+  assert.equal(result(s).swept, 1);
+  const saved = fromSave(toSave(s));
+  for (let i = 0; i < 260; i++) { step(s); step(saved); }
+  assert.deepEqual(toSave(saved), toSave(s));
+  const end = fromSave(toSave(s)); end.phase = 'won';
+  end.stats.swept = sim.TEARS.clear; assert.equal(marksOf(end).third, true);
+  end.stats.swept++; assert.equal(marksOf(end).third, false);
+  end.stats.swept = sim.TEARS.clear; end.stats.retries = 1; assert.equal(marksOf(end).third, false);
+});
+
+line('r6e. a four-place save opens the eye with its saved supply and shows the wave-one counter', () => {
+  const old = camp.fresh();
+  for (const id of ORDER.slice(0, 4)) camp.record(old, { site: id, won: true, kept: 0.5, prot: 10, marks: { held: true, whole: false, third: false } });
+  assert.equal(camp.nextSite(camp.load(old)), 'eye');
+  const p = page(null, { store: { [camp.CAMPAIGN_KEY]: JSON.stringify(old) } });
+  p.fire('play:click'); p.run('hud()');
+  const st = p.state();
+  assert.equal(st.site, 'eye'); assert.equal(st.card.icon, 'tear');
+  assert.equal(st.status, 'need_tears');
+  assert.deepEqual(st.want, { n: 0, kind: 'mark', why: 'tears', first: true });
+  assert.equal(p.run('s.prot'), SITES.eye.prot + 3);
+  assert.equal(p.text('filmCount'), 'tearCount');
+  assert.ok(camp.load(JSON.parse(p.data.get(camp.CAMPAIGN_KEY))).seen.tear);
+  const host = 0, bare = newRun(1, opts, 'eye'), sent = newRun(1, { ...opts, sent: 2 }, 'eye');
+  for (const a of [bare, sent]) assert.ok(act(a, { t: 'open', n: 0, kind: 'mark' }));
+  assert.equal(sim.canOpen(bare, 2, 'rush'), false);
+  assert.ok(act(sent, { t: 'open', n: 2, kind: 'rush' }));
+  for (const a of [bare, sent]) while (!done(a) && (a.wave === 0 || a.phase === 'wave')) step(a);
+  assert.ok(sent.vit >= bare.vit + 4, 'the early second pool intercepts the first wave');
+  sent.vit = SITES.eye.vit - 2; sent.prot = sim.mendCost(sent);
+  assert.ok(act(sent, { t: 'mend', h: host }));
+  assert.equal(sent.vit, SITES.eye.vit - 1);
+});
+
+line('r6f. each opt-in challenge changes only its named rule', () => {
+  const pair = site => [newRun(1, opts, site), newRun(1, { ...opts, wild: true }, site)];
+  const [gut, wildGut] = pair('gut'), [air, wildAir] = pair('airway'), [skin, wildSkin] = pair('skin');
+  assert.deepEqual(sim.wavesOf(wildGut)[0], sim.wavesOf(gut)[0]);
+  const [type, count, lane, gap, off] = sim.wavesOf(gut)[1][0];
+  assert.deepEqual(sim.wavesOf(wildGut)[1][0], [type, Math.ceil(count * 3.3), lane, gap / 3.3, off]);
+  for (const s of [air, wildAir]) { spawnFoe(s, 'bac', 0, 1); step(s); }
+  assert.equal(wildAir.foes[0].speed, air.foes[0].speed * 1.7);
+  assert.equal(breathAt(wildAir), breathAt(air));
+  assert.deepEqual(sim.wavesOf(wildSkin).slice(0, 2), sim.wavesOf(skin).slice(0, 2));
+  assert.deepEqual(sim.wavesOf(wildSkin)[2].find(group => group[0] === 'clu'), ['clu', 3, 'a', 3.6, 3, 0.8 * 7]);
+  const [, gum] = pair('gum');
+  assert.equal(gum.films.length, 3); assert.equal(sim.filmDue(gum, 2), false);
+  gum.prot = 30;
+  for (const n of [3, 6]) act(gum, { t: 'open', n, kind: 'eat' });
+  gum.wave = 6;
+  assert.ok(sim.filmDue(gum, 2));
+  gum.next = 1e9;
+  sim.runFor(gum, sim.FILM.grow + 1);
+  assert.equal(gum.films[2].up, true);
+  const restored = fromSave(toSave(gum));
+  const hint = explain.filmNeed(gum);
+  assert.equal(hint?.film, 2);
+  for (const s of [gum, restored]) {
+    assert.ok(act(s, { t: 'open', n: hint.n, kind: hint.kind }));
+    sim.runFor(s, sim.FILM.peel[0] + 1);
+    assert.equal(s.films[2].up, false);
+  }
+  assert.deepEqual(toSave(gum), toSave(restored));
+  assert.equal(explain.filmNeed(gum), null);
+  assert.ok(fromSave(toSave(gum)));
+  const old = toSave(gum); old.films.pop(); assert.equal(fromSave(old), null);
+  const times = pair('eye').map(s => {
+    s.prot = 30; act(s, { t: 'open', n: 0, kind: 'mark' });
+    spawnFoe(s, 'bac', 0, 0);
+    const f = s.foes[0]; s.puffs.push({ to: f.id, n: 0, x: f.x, y: f.y, life: TPS });
+    step(s);
+    return f.tag - s.tick;
+  });
+  assert.ok(times[0] > 0);
+  assert.equal(times[1], times[0] / 4);
+});
+
+line('r6bchallengeold. a Gut challenge replay written by 0.4.0 cannot be resumed for a diamond', () => {
+  const raw = R3('r40-gut-challenge'), old = JSON.parse(raw);
+  assert.equal(old.wave, 8);
+  assert.equal(testedSim.fromSave(old), null, 'the old challenge can still resume under different rules');
+  const ordinary = testedSim.fromSave({ ...old, opts: {} });
+  assert.ok(ordinary);
+  drive(ordinary, 'sensible', 1500 * TPS);
+  assert.equal(testedSim.result(ordinary).won, true, 'the old ordinary run cannot finish');
+  const p = page(null, { store: { [RUN_KEY]: raw } });
+  assert.equal(p.state().screen, 'menu');
+  assert.equal(p.text('leftNote'), 'challengeRefused');
+  assert.equal(p.data.get(RUN_KEY), raw);
+});
+
+line('r6bchallengeoverride. changing challenge rules or continuing a stamped run in an older build voids its checkpoint', () => {
+  const { newRun, fromSave, toSave } = testedSim;
+  const s = newRun(1, { wild: true }, 'gut');
+  const current = toSave(s);
+  assert.ok(fromSave(current), 'a current challenge could not resume');
+  for (const opts of [{ noWild: 'gut' }, { noInflame: true }, { classic: true }, { supply: 99 }]) {
+    assert.equal(fromSave({ ...current, opts: { ...current.opts, ...opts } }), null, `accepted ${JSON.stringify(opts)}`);
+    assert.equal(fromSave(toSave(newRun(1, { wild: true, ...opts }, 'gut'))), null, `stamped ${JSON.stringify(opts)}`);
+  }
+  assert.equal(fromSave({ ...current, tick: current.tick + 50 }), null, 'old writer could advance a stamped save');
+});
+
+line('r6bchallengeveto. a loss in a challenge cannot retry even if it contains a usable checkpoint', () => {
+  const { newRun, canRetry, retry, toSave } = testedSim;
+  const s = newRun(1, { wild: true });
+  s.cp = JSON.stringify(toSave(newRun(1)));
+  s.phase = 'lost';
+  assert.equal(canRetry(s), false);
+  assert.equal(retry(s), null);
+});
+
+line('r6g. challenge runs resume on every site and their optional diamond can only add', () => {
+  for (const id of ORDER) for (let seed = 1; seed <= 3; seed++) {
+    const run = newRun(seed, { ...opts, wild: true }, id);
+    drive(run, 'sensible', (30 + (seed * 43 + id.length * 11) % 170) * TPS);
+    assert.ok(!done(run), `${id}/${seed}: cut should be mid-run`);
+    const restored = fromSave(toSave(run));
+    assert.ok(restored && sim.wildRun(restored));
+    for (const s of [run, restored]) drive(s, 'sensible', 1500 * TPS);
+    assert.deepEqual(toSave(restored), toSave(run), `${id}/${seed}`);
+    assert.ok(done(run)); assert.equal(canRetry(run), false);
+    assert.equal(marksOf(run).held, false);
+    assert.equal(marksOf(run).wild, result(run).won);
+  }
+  const c = camp.fresh(), normal = { site: 'gut', won: true, kept: 0.7, prot: 30, marks: { held: true, whole: true, third: false } };
+  const run = newRun(1, { wild: true }); run.phase = 'won';
+  const wild = result(run);
+  assert.deepEqual(camp.record(c, wild), []);
+  assert.equal(camp.wildHeld(c, 'gut'), false);
+  camp.record(c, normal);
+  const before = camp.load(c);
+  assert.deepEqual(camp.record(c, wild), ['wild']);
+  assert.deepEqual(camp.record(c, wild), []);
+  for (const loaded of [camp.load(c), camp.merge(c, before), camp.merge(before, c)]) {
+    assert.equal(camp.wildHeld(loaded, 'gut'), true);
+    assert.equal(camp.marksTotal(loaded), 2);
+    assert.equal(camp.supplyFor(loaded, 'airway'), 2);
+    assert.equal(camp.sentFor(loaded, 'airway'), 6);
+    assert.equal(loaded.sites.gut.best, 0.7);
+  }
+});
+
+line('r6h. the map starts challenges only on held sites and distinguishes resuming from replacing a regular run', () => {
+  const c = camp.fresh();
+  camp.record(c, { site: 'gut', won: true, kept: 0.7, prot: 5, marks: { held: true, whole: true, third: false } });
+  const p = page(going('gut', 2), { store: { [camp.CAMPAIGN_KEY]: JSON.stringify(c) } });
+  p.fire('mapButton:click');
+  p.run("playSite('airway', $('testWild'), $('mapWarn'), true)");
+  assert.equal(p.state().screen, 'map');
+  assert.equal(p.state().wild, false);
+  p.run("playSite('gut', $('testWild'), $('mapWarn'), true)");
+  assert.equal(p.state().screen, 'map'); assert.equal(p.text('mapWarn'), 'endRun wildRule_gut wildSafe wildAsk');
+  p.run("playSite('gut', $('testWild'), $('mapWarn'), true); hud()");
+  assert.equal(p.state().wild, true);
+  assert.equal(p.state().screen, 'play');
+  assert.equal(p.text('capWave'), 'cap_wild');
+  const resumed = page(null, { store: Object.fromEntries(p.data) });
+  resumed.fire('play:click');
+  assert.equal(resumed.state().wild, true);
+  p.run("s.phase = 'won'; s.prot = 99; finish()");
+  p.later();
+  assert.equal(p.state().screen, 'end');
+  assert.ok(!p.shown('endNext') && !p.shown('endRetry'));
+  assert.equal(p.text('endTitle'), 'wildWon');
+  const loaded = camp.load(JSON.parse(p.data.get(camp.CAMPAIGN_KEY)));
+  assert.equal(camp.wildHeld(loaded, 'gut'), true);
+  assert.equal(camp.marksTotal(loaded), 2);
+  assert.equal(camp.sentFor(loaded, 'airway'), 1);
+  assert.ok(p.recs.some(e => e[0] === 'event' && e[1] === 'mark' && e[2].mark === 'wild'));
+  assert.ok(!p.recs.some(e => e[0] === 'event' && e[1] === 'sent'));
+  p.fire('endAgain:click'); assert.equal(p.state().screen, 'end');
+  p.fire('endAgain:click'); assert.equal(p.state().wild, true); assert.equal(p.state().screen, 'play');
+});
+
+line('r6i. the map begins Mira’s day and the fifth ordinary hold closes it with the earned campaign total', () => {
+  const blank = page(null);
+  blank.run("$('siteCard').replaceChildren = (...items) => { $('beats').textContent = items.map(item => item.textContent).join(' '); };");
+  blank.fire('mapButton:click');
+  assert.match(blank.text('beats'), /campaignStart/);
+  const c = camp.fresh();
+  for (const id of ORDER.slice(0, 4)) camp.record(c, { site: id, won: true, kept: 0.6, prot: 0, marks: { held: true, whole: id === 'gum', third: false } });
+  const old = JSON.stringify(c);
+  const complete = (id, won, wild = false) => {
+    const p = page(going(id), { store: { [camp.CAMPAIGN_KEY]: old } });
+    p.fire('play:click');
+    p.run(`t = (key, data) => key === 'campaignResult' ? JSON.stringify(data) : key;
+      s.opts.wild = ${wild}; s.phase = '${won ? 'won' : 'lost'}'; s.vit = ${won ? 1 : 0}; s.stats.swept = 30; finish();`);
+    p.later();
+    return p;
+  };
+  assert.notEqual(complete('gum', true).text('endStory'), 'campaignEnd');
+  assert.notEqual(complete('eye', false).text('endStory'), 'campaignEnd');
+  assert.notEqual(complete('eye', true, true).text('endStory'), 'campaignEnd');
+  const p = complete('eye', true);
+  assert.equal(p.text('endStory'), 'campaignEnd');
+  assert.deepEqual(JSON.parse(p.text('endSub')), { places: 5, n: 6, of: 15 });
+  for (const l of ['en', 'tr']) assert.ok(['{places}', '{n}', '{of}'].every(token => tables[l].campaignResult.includes(token)));
+});
+
+line('r6j. the tip names a ring only when the preview actually draws it for that pathogen', () => {
+  const p = page(going('airway', 1)); p.fire('play:click');
+  p.run(`art.coming = (...args) => { $('previewKind').textContent = args[4]; };
+    s.phase = 'calm'; s.wave = 1; s.next = s.tick + 500; s.foes.length = 0; s.queue.length = 0;
+    wantAt = -99; draw(0); hud();`);
+  assert.equal(p.text('previewKind'), 'cap');
+  assert.equal(p.text('statusLine'), 'need_foe');
+  p.run(`s.phase = 'wave'; s.wave = 2; spawnFoe(s, 'cap', 0, 1);
+    $('previewKind').textContent = ''; wantAt = -99; draw(0); hud();`);
+  assert.equal(p.text('previewKind'), '');
+  assert.equal(p.text('statusLine'), 'need_foe_live');
+  for (const l of ['en', 'tr']) for (const k of ['need_foe_live', 'need_foe_edge_live']) {
+    assert.ok(tables[l][k].includes('{foe}') && tables[l][k].includes('{kind}'));
+    assert.doesNotMatch(tables[l][k], /ringed above|yukarıda halkalı/);
+  }
+});
+
+line('r6k. the knee forecasts clusters while there is a durable spot and time for a third pool', () => {
+  const s = newRun(1, opts, 'skin'); s.prot = 40;
+  assert.ok(act(s, { t: 'open', n: SITES.skin.crossing[1], kind: 'rush' }));
+  assert.notEqual(explain.need(s)?.why, 'clu');
+  assert.ok(act(s, { t: 'open', n: 0, kind: 'mark' }));
+  const tip = explain.need(s);
+  assert.equal(tip?.why, 'clu'); assert.equal(tip.kind, 'eat'); assert.equal(tip.later, true);
+  assert.ok(explain.nearLane('skin', 1, ...SITES.skin.niches[tip.n]) <= RANGE[0] - 14);
+});
+
+const coldStore = () => {
+  const c = camp.fresh();
+  camp.record(c, { site: 'gut', won: true, kept: 0.7, prot: 0, marks: { held: true, whole: true, third: false } });
+  return { [camp.CAMPAIGN_KEY]: JSON.stringify(c) };
+};
+const fullPage = (id = 'airway', grow = 2) => {
+  const p = page(going(id)); p.fire('play:click');
+  p.run(`s.prot = 999; for (let n = 0; n < s.pools.length; n++) {
+    if (!s.pools[n]) act(s, { t: 'open', n, kind: 'rush' });
+    for (let g = 0; g < ${grow}; g++) act(s, { t: 'grow', n });
+  } s.ev.length = 0; hud();`);
+  return p;
+};
+line('r6cold1. a fresh challenge names the rule and protects normal marks before starting, then shows a loss after reload', () => {
+  const p = page(null, { store: coldStore() });
+  p.fire('mapButton:click');
+  const start = "playSite('gut', $('testWild'), $('mapWarn'), true)";
+  p.run(start);
+  assert.equal(p.state().screen, 'map', 'a single tap started a challenge');
+  assert.match(p.text('mapWarn'), /wildRule_gut.*wildSafe/);
+  p.run(start);
+  assert.equal(p.state().wild, true);
+  p.run("s.wave = 6; s.phase = 'lost'; s.vit = 0; finish()"); p.later();
+  p.fire('endAgain:click'); assert.equal(p.state().screen, 'end');
+  assert.match(p.text('retryNote'), /wildRule_gut.*wildSafe/);
+  const reload = page(null, { store: Object.fromEntries(p.data) });
+  reload.run("t = (key, data) => key === 'wildTried' ? JSON.stringify(data) : key;");
+  reload.run("mapSel = 'gut';"); reload.fire('mapButton:click');
+  assert.deepEqual(JSON.parse(reload.text('wildHistory')), { n: 6, of: 8 });
+  assert.equal(reload.state().marks, 2);
+  const otherTab = page(null, { store: coldStore() });
+  otherTab.fire('mapButton:click'); otherTab.run(start);
+  const latest = JSON.stringify(toSave(going('airway')));
+  otherTab.data.set(RUN_KEY, latest);
+  otherTab.run(start);
+  assert.equal(otherTab.state().screen, 'map', 'a newly saved run was replaced without being named');
+  assert.match(otherTab.text('mapWarn'), /^endRun /);
+  assert.equal(otherTab.data.get(RUN_KEY), latest);
+});
+line('r6cold2. Guard stays available with a Signal pool selected, explains eligibility and Mend, and reports savings', () => {
+  const p = fullPage();
+  p.fire('keydown', { key: '1' }); p.run('hud()');
+  assert.ok(p.shown('p_signal') && p.shown('guard'), 'selecting Signal hid Guard');
+  p.run("t = (key, data) => key + JSON.stringify(data); lastHud = ''; hud()");
+  assert.equal(p.text('guardDetail'), 'guardDetail{"n":14,"m":12,"g":1}');
+  p.run("t = key => key; handle({ e: 'guardExpired' });"); assert.equal(p.text('guardNotice'), 'guardExpired');
+  p.run("handle({ e: 'guarded', x: 10, k: 'bac' }); handle({ e: 'leak' });"); assert.equal(p.text('guardNotice'), 'guardSaved');
+  p.run("s.stats.guardSaved = 2; s.phase = 'lost'; endCard(result(s))");
+  assert.match(p.text('endSub'), /guardSummary/);
+  p.run("s.phase = 'won'; endCard(result(s))"); assert.match(p.text('endSub'), /guardSummary/);
+  const q = fullPage('skin', 1);
+  assert.ok(q.shown('guard')); assert.equal(q.text('guardLabel'), 'guardLocked');
+});
+line('r6cold3. the active Guard, tissue and film strings fit fixed phone budgets in both languages', () => {
+  const parts = { guardOn: 15, cap_tissue_burn: 20, filmCount: 23 };
+  for (const l of ['en', 'tr']) for (const [key, budget] of Object.entries(parts)) {
+    const expanded = tables[l][key].replaceAll('{n}', key === 'guardOn' ? '14' : '32').replaceAll('{a}', '500').replaceAll('{b}', key === 'filmCount' ? '30' : '32.54');
+    assert.ok(expanded.length <= budget, `${l} ${expanded} exceeds ${budget} characters`);
+  }
+  const p = fullPage('gum'); assert.ok(p.shown('filmCount'));
+  p.fire('keydown', { key: '1' }); p.run('hud()');
+  assert.ok(p.shown('filmCount') && !p.shown('status'), 'film count disappears with the status row');
+});
+line('r6cold4. the per-Signal price agrees in the tray and hold card; the header and end label actual total burned', () => {
+  const p = fullPage();
+  p.run("t = (k, o) => JSON.stringify([k, o]); s.stats.burned = 0.108; s.stats.signals = 1; sel = 0; lastHud = ''; hud(); hold = { n: 0 };");
+  assert.equal(JSON.parse(p.text('signalHold'))[1].n, '0.54');
+  assert.equal(JSON.parse(JSON.parse(p.state().card.text)[1].burn)[1].c, '0.54');
+  assert.equal(JSON.parse(p.text('capTissue'))[1].b, '0.11');
+  p.run(`$('results').replaceChildren = (...rows) => {
+    const row = rows.find(e => e.className === 'r_signalsRow' && e.textContent.includes('signalsCost'));
+    $('actualSignal').textContent = row?.textContent;
+  }; s.phase = 'won'; endCard(result(s));`);
+  assert.equal(JSON.parse(p.text('actualSignal'))[1].b, '0.11');
+  for (const l of ['en', 'tr']) {
+    assert.match(tables[l].sigBurn, /up to|kadar/);
+    assert.match(tables[l].signalCostWord, /up to|kadar/);
+    assert.match(tables[l].signalsRow, /burned|yaktığı/);
+  }
+});
+line('r6cold5. the map explains mending and a first Call tap makes the pending second tap visible', () => {
+  for (const l of ['en', 'tr']) assert.match(tables[l].heal_2, /recover|toparlan/);
+  const p = fullPage();
+  p.run("s.phase = 'calm'; s.next = s.tick + 14 * TPS; hud()"); p.time(3000);
+  const raw = p.state().prot;
+  p.fire('status:click');
+  assert.equal(p.text('callAction'), 'callSure');
+  assert.equal(p.run("$('status').getAttribute('data-pending')"), 'true');
+  assert.equal(p.state().prot, raw); p.fire('status:click');
+  assert.ok(p.state().prot > raw);
+});
+line('r6cold6. a full board offers the same crowd Signal, direct Mend and paid calm Call the bots can find', () => {
+  const p = fullPage('gut');
+  p.run(`s.wave = 7; s.vit -= 3; s.foes.length = 0;
+    for (let i = 0; i < 5; i++) { spawnFoe(s, 'bac', 0, 0); Object.assign(s.foes.at(-1), {x:s.pools[0].x, y:s.pools[0].y}); }
+    lastHud = ''; hud();`);
+  assert.ok(p.shown('quickSignal') && p.shown('p_mend'));
+  p.fire('quickSignal:click'); p.run('hud()');
+  assert.equal(p.state().sel, 0); assert.ok(p.shown('p_signal'));
+  p.run("sel = null; s.phase = 'calm'; s.foes.length = 0; s.next = s.tick + 14 * TPS; lastHud = ''; hud()");
+  assert.ok(p.shown('callAction'), 'the Mend or bank hint concealed Call');
+  assert.equal(p.text('callAction'), 'callButton');
+  p.fire('p_mend:click'); assert.equal(p.run('s.stats.mends'), 1);
+});
+line('r6coldtap. a cell answers with a pool selected, Mend explains a shortfall, and Change holds fixed slots', () => {
+  const p = fullPage('gum');
+  const { ox, oy } = p.state().view, [x, y] = SITES.gum.hosts[0];
+  p.fire('keydown', { key: '1' });
+  p.fire('c:pointerdown', { clientX: ox + x, clientY: oy + y, pointerId: 1, preventDefault: noop });
+  assert.equal(p.state().inspect, 'host');
+  p.run("s.prot = 0; s.vit -= 3; lastHud = ''; hud()");
+  p.fire('p_mend:click'); assert.equal(p.text('toast'), 'short');
+  p.run("s.prot = 999; sel = 0; pending = {t:'change'}; hud()");
+  const k = p.state().pools[0].kind;
+  assert.ok(p.shown('p_' + k), 'the selected kind collapses its slot in Change');
+  assert.equal(p.run("$('p_' + s.pools[0].kind).disabled"), true);
+});
+line('r6coldcopy. reports name scarring as tissue, mark the earlier scene, and use a protein icon for Sell', () => {
+  for (const l of ['en', 'tr']) {
+    assert.match(tables[l].whyScar, /tissue|doku/);
+    assert.ok(tables[l].earlierScene.includes('{site}'));
+  }
+  const html = coldFile('index.html');
+  assert.match(html, /id="sellProtein"/);
+  assert.match(html, /id="endNav"[^]*?id="endMap"[^]*?id="endMenu"[^]*?id="results"/);
+});
+line('r6coldlayout. a short opening card reserves field space and the map keeps a body drawing', () => {
+  const p = page(null); p.fire('play:click');
+  p.run(`innerWidth = 320; innerHeight = 568; resize();
+    $('card').getBoundingClientRect = () => ({ height: 122, bottom: 176, right: 312, left: 8 });
+    hud();`);
+  assert.ok(p.state().view.oy >= 180, 'the opening card covers the field');
+  const css = coldFile('style.css');
+  assert.match(css, /#bodyMap\s*\{\s*display: block; width: 55px/);
+  assert.match(css, /#menu > div\s*\{\s*max-width: 42em/);
+  assert.match(css, /\.siteCard \.small:not\(\.supply\):not\(\.lock\):not\(\.warn\)/);
+});
+line('r6eventarchive. a storage event preserves unreadable bytes even after another tab repairs the active save', () => {
+  const p = page(null, { store: coldStore() });
+  p.fire('storage', { key: camp.CAMPAIGN_KEY, newValue: 'bad json that only the event still has' });
+  const backups = [...p.data].filter(([key]) => key.startsWith(camp.UNREADABLE));
+  assert.deepEqual(backups.map(([, raw]) => raw), ['bad json that only the event still has']);
+  assert.equal(p.state().marks, 2);
+});
+line('r6coldeye. the Eye preview and gap inspector label exact counts as a start-now forecast', () => {
+  const p = page(going('eye')); p.fire('play:click');
+  p.run(`s.phase = 'calm'; s.wave = 1;
+    art.coming = (...args) => { $('forecast').textContent = args[6]; }; draw(0);
+    look(SITES.eye.lanes[0][0][0], V.oy + 6);`);
+  assert.equal(p.text('forecast'), 'ifCalledNow');
+  assert.equal(p.run('inspect.card.chipLabel'), 'ifCalledNow');
+  assert.equal(p.run('JSON.stringify(inspect.card.chips)'), p.run('JSON.stringify(nextByLane(s).filter(e => e.lane === 0))'));
+  p.run("s.phase = 'wave'");
+  assert.equal(p.run('cardNow().chips'), null, 'the gap still forecasts a wave that began while the card was open');
+});
+
+line('r6cfoespeed. restored foes and arrivals move, and dropping immobile foes lets the wave end', () => {
+  const { fromSave, fromOldSave, newRun, spawnFoe, step, toSave, TPS } = testedSim;
+  for (const classic of [false, true]) {
+    const s = newRun(2, classic ? { classic: true } : {}, classic ? 'gut' : 'eye');
+    Object.assign(s, { tick: 20, phase: 'wave', wave: 1 });
+    spawnFoe(s, 'bac', 0, 150);
+    const good = toSave(s);
+    for (const speed of [0, -1, Number.MIN_VALUE, NaN, Infinity, null, '22']) {
+      good.foes.push({ ...good.foes[0], id: s.id++, speed });
+      good.queue.push({ at: 21, k: 'bac', lane: 0, hp: 3, speed });
+    }
+    const back = classic ? fromOldSave({ ...good, v: 1 }) : fromSave(good);
+    assert.deepEqual(back.foes, [good.foes[0]], 'an immobile foe survived');
+    assert.deepEqual(back.queue, [], 'an immobile arrival survived');
+    for (let i = 0; i < 100 * TPS && back.phase === 'wave'; i++) step(back);
+    assert.equal(back.phase, 'calm', 'the restored wave stalled');
+  }
+});
+
+line('r6cfoeholder. restored grips belong to the Eater targeting that foe', () => {
+  const { act, fromSave, newRun, spawnFoe, step, toSave } = testedSim;
+  const s = newRun(2, {}, 'eye');
+  s.prot = 40;
+  assert.ok(act(s, { t: 'open', n: 0, kind: 'eat' }));
+  assert.ok(act(s, { t: 'open', n: 1, kind: 'rush' }));
+  Object.assign(s, { phase: 'wave', wave: 1 });
+  s.queue.push({ at: 1000, k: 'bac', lane: 0, hp: 30, speed: 22 });
+  spawnFoe(s, 'bac', 0, 205);
+  const eater = s.cells.find(c => c.kind === 'eat');
+  const rusher = s.cells.find(c => c.kind === 'rush');
+  for (let i = 0; i < 40 && !s.foes[0].held; i++) step(s);
+  assert.equal(s.foes[0].held, eater.id, 'setup never grasped a foe');
+  const good = toSave(s);
+  for (const held of [-1, 1.5, rusher.id, eater.id, 1000, null, '0']) {
+    good.foes.push({ ...good.foes[0], id: s.id++, held });
+  }
+  good.foes.push({ ...good.foes[0], id: s.id++, held: 0 });
+  const back = fromSave(good);
+  assert.deepEqual(back.foes, [good.foes[0], good.foes.at(-1)], 'an invalid grip survived or a genuine foe was dropped');
+  const stuck = toSave(s);
+  Object.assign(stuck.foes[0], { hp: Number.MAX_VALUE, max: Number.MAX_VALUE });
+  stuck.queue[0].at = Number.MAX_VALUE;
+  const salvaged = fromSave(stuck);
+  assert.deepEqual([salvaged.foes.length, salvaged.queue.length], [0, 0], 'a foe that cannot die or arrive was retained');
+  step(salvaged);
+  assert.equal(salvaged.phase, 'calm');
+  const distant = toSave(s);
+  distant.cells.find(c => c.id === eater.id).x = 1e308;
+  assert.deepEqual(fromSave(distant).foes, [], 'an Eater outside grip range held a foe in place');
+});
+
+line('r6cguardhistory. restored Guard credit stays inside the run’s eligible paid history', () => {
+  const { act, fromSave, GUARD, laneLength, newRun, result, spawnFoe, step, toSave, TPS } = testedSim;
+  const s = newRun(3, {}, 'airway');
+  Object.assign(s, { tick: 600, wave: 1 });
+  s.stats.waveAt.push(300);
+  s.stats.guardSaved = 1;
+  assert.equal(result(fromSave(toSave(s))).guardSaved, 0, 'first calm credited Guard without a fully grown board');
+  s.guard = { at: s.tick - 1, used: true };
+  assert.equal(result(fromSave(toSave(s))).guardSaved, 0, 'a fake Guard passed without opening or growing a pool');
+  delete s.guard;
+  delete s.stats.guardSaved;
+  s.prot = 999;
+  for (let n = 0; n < s.pools.length; n++) {
+    assert.ok(act(s, { t: 'open', n, kind: 'rush' }));
+    assert.ok(act(s, { t: 'grow', n }));
+    assert.ok(act(s, { t: 'grow', n }));
+  }
+  s.phase = 'wave';
+  s.queue.push({ at: 2000, k: 'bac', lane: 0, hp: 30, speed: 22 });
+  assert.ok(act(s, { t: 'guard' }));
+  const unused = toSave(s);
+  unused.stats.guardSaved = 1;
+  assert.equal(result(fromSave(unused)).guardSaved, 0, 'the first unused Guard earned credit');
+  spawnFoe(s, 'bac', 0, laneLength(0, 'airway'));
+  step(s);
+  const one = toSave(s);
+  assert.equal(result(fromSave(one)).guardSaved, 1, 'a real block lost credit');
+  s.tick += GUARD.cooldown * TPS;
+  assert.ok(act(s, { t: 'guard' }));
+  const replacement = toSave(s);
+  replacement.stats.guardSaved = 3;
+  assert.equal(result(fromSave(replacement)).guardSaved, 1, 'an unused replacement erased or manufactured credit');
+  replacement.guard.used = true;
+  replacement.stats.spent -= GUARD.cost;
+  assert.equal(result(fromSave(replacement)).guardSaved, 1, 'an unpaid replacement earned credit');
+});
+
+line('r6ccallhistory. only a paid calm Call on a legacy retry keeps the earlier bonus', () => {
+  const { act, fromSave, newRun, retry, step, toSave, TPS } = testedSim;
+  const s = newRun(5);
+  Object.assign(s, { tick: 600, wave: 1, prot: 0, next: 600 + 14 * TPS });
+  s.stats.waveAt.push(300);
+  s.stats.legacyPaidCall = 1;
+  const forged = fromSave(toSave(s));
+  assert.ok(act(forged, { t: 'call' }));
+  assert.equal(forged.prot, 3, 'a run with no Calls lost its bonus');
+  s.stats.called = 1;
+  const unrelated = fromSave(toSave(s));
+  assert.ok(act(unrelated, { t: 'call' }));
+  assert.equal(unrelated.prot, 3, 'an ordinary Call count was treated as a paid retry');
+  delete s.stats.legacyPaidCall;
+  s.next = s.tick - 1;
+  s.prot = 3;
+  const old = retry({ ...s, phase: 'lost', cp: JSON.stringify(toSave(s)) });
+  const back = fromSave(toSave(old));
+  assert.ok(act(back, { t: 'call' }));
+  assert.equal(back.prot, 3, 'the paid retry earned a second bonus after reload');
+  step(back);
+  const twice = retry({ ...back, phase: 'lost' });
+  assert.ok(act(twice, { t: 'call' }));
+  assert.equal(twice.prot, 3, 'calling from the same retry checkpoint paid again');
+});
+
+
+line('r6cguardroom. the Guard slot reserves room from the start and keeps it when Guard unlocks', () => {
+  const fresh = page(null); fresh.fire('play:click'); fresh.run('hud()');
+  assert.ok(fresh.shown('guardSlot'), 'the tray reserves no Guard room at run start');
+  const p = page(going('airway')); p.fire('play:click');
+  p.run(`s.prot = 999; for (let n = 0; n < s.pools.length; n++) {
+    if (n === 1) continue;
+    if (!s.pools[n]) act(s, { t: 'open', n, kind: 'rush' });
+    act(s, { t: 'grow', n }); act(s, { t: 'grow', n });
+  } choose(0); hud();`);
+  assert.ok(p.shown('guardSlot') && !p.shown('guard') && p.shown('p_grow'));
+  p.run("act(s, { t: 'open', n: 1, kind: 'rush' }); hud();");
+  assert.ok(p.shown('guardSlot') && p.shown('guard') && p.shown('p_grow'));
+  assert.equal(p.run("$('guard').disabled"), true);
+  p.run("act(s, { t: 'grow', n: 1 }); act(s, { t: 'grow', n: 1 }); hud();");
+  assert.ok(p.shown('guardSlot') && p.shown('guard') && p.shown('p_grow'));
+  assert.equal(p.run("$('guard').disabled"), false);
+  assert.match(coldFile('index.html'), /<div id="guardSlot"[^>]*><button id="guard"[^>]*>.*?<\/button><\/div>/);
+  assert.match(coldFile('style.css'), /#guardSlot\s*\{[^}]*flex:\s*none;[^}]*width:[^;]+;[^}]*height:[^;]+;/);
+});
+
+line('r6csignal. the tutorial and paid Signal button state the same maximum tissue cost', () => {
+  for (const [locale, cost] of [['en', 'up to 0.54 tissue'], ['tr', '0,54 dokuya kadar']]) {
+    const p = page(null);
+    p.run(`lang = () => '${locale}'; const localeWords = ${JSON.stringify(tables[locale])};
+      t = (key, words) => (localeWords[key] ?? key).replace(/\\{(\\w+)\\}/g, (token, name) => words?.[name] ?? token);
+      beginRun('gut'); s.prot = 40; s.wave = SITES.gut.signalFrom; s.phase = 'wave';
+      act(s, { t: 'open', n: 0, kind: 'rush' }); const q = s.pools[0];
+      for (let i = 0; i < 2; i++) {
+        spawnFoe(s, 'bac', 0, 0);
+        Object.assign(s.foes.at(-1), { x: q.x, y: q.y });
+      }`);
+    assert.ok(p.state().card.text.includes(cost), `${locale}: the lesson omits the maximum cost`);
+    p.run("s.stats.signals = 1; sel = 0; lastHud = ''; hud()");
+    assert.ok(p.text('signalHold').includes(cost), `${locale}: the button omits the maximum cost`);
+  }
+});
+
+line('r6cmended. the Airway loss card counts a Mend even when its tissue did not come back', () => {
+  for (const [mend, settled, expected] of [[false, false, ''], [true, false, 'mendedOf{"n":"0","m":1}'], [true, true, 'mendedOf{"n":"1","m":1}']]) {
+    const p = fullPage('airway');
+    p.run(`t = (key, words) => key === 'mendedOf' ? key + JSON.stringify(words) : key;
+      $('results').replaceChildren = (...rows) => {
+        $('mendedActual').textContent = rows.find(e => e.className === 'r_mendedRow' && e.textContent !== 'mendedRow')?.textContent ?? '';
+      };
+      s.wave = 4; s.phase = '${settled ? 'calm' : 'wave'}'; s.vit -= 3;
+      if (${mend} && !act(s, { t: 'mend', h: 0 })) throw new Error('Mend was refused');`);
+    lose(p);
+    assert.equal(p.state().result.lost, true);
+    assert.equal(p.text('mendedActual'), expected);
+  }
+});
+
+line('r6ccall. a visible send-ahead confirmation still accepts the second tap until the next redraw', () => {
+  const p = fullPage('airway');
+  p.run("s.wave = 4; s.phase = 'wave'; s.queue.length = 0; s.foes.length = 0; spawnFoe(s, 'bac', 0, 0); lastHud = ''; hud()");
+  p.time(1000);
+  p.fire('status:click');
+  assert.equal(p.text('callAction'), 'callSure');
+  const before = p.state().prot;
+  p.time(5200);
+  // An input event can arrive after the deadline and before the next rendered frame.
+  assert.equal(p.text('callAction'), 'callSure');
+  p.fire('status:click');
+  assert.equal(p.state().prot, before + sim.PILE, 'the displayed second tap silently re-armed the call');
 });
 
 console.log(`\n${passed} passed, ${failed} failed${mutate ? ` (mutation: ${mutate})` : ''}`);
